@@ -61,8 +61,14 @@ import { _svWait } from './133-core-loading-skeletons.js';
     };
     const SI_PRICES = { monthly: 2997, quarterly: 7991 };
     // Standard termination clause — verbatim from Kasper (2026-07-02). The wording
-    // is quarterly-specific by design; for other deals Kasper picks Custom.
+    // is quarterly-specific, so four week deals use SI_FOUR_WEEK_TERMINATION instead.
     const SI_REGULAR_TERMINATION = 'This Agreement may not be terminated during any active Quarterly Term. Upon acceptance, the Client is committed to completing the full three (3) consecutive four-week terms and shall remain responsible for all fees associated with that Quarterly Term, whether billed in advance or outstanding, regardless of whether the Client continues to use the services.';
+    // Four week deals with the Regular ending: the client pays for four weeks and can
+    // stop after them. The n8n Build Row node holds the same three texts and writes them
+    // into the agreement itself, so change both together.
+    const SI_FOUR_WEEK_COMMITMENT = 'This Agreement runs in terms of four (4) weeks, billed in advance. The first term starts on the day the first content Synchro Social makes for the Client is posted.';
+    const SI_FOUR_WEEK_SCHEDULE = 'The first payment is due upon signing this Agreement and covers the first term. Each later payment is due on the first day of the next term and will be automatically charged using the card on file.';
+    const SI_FOUR_WEEK_TERMINATION = 'Either party may end this Agreement at the end of any four-week term by telling the other in writing (email is enough) before the next payment date. No further fees are charged after that. Fees already paid for the current term are not refunded. This replaces any other minimum term, renewal or notice period in this Agreement.';
     const SI_BILLING_LABELS = { monthly: 'Monthly - $2,997 / 4 weeks', quarterly: 'Quarterly - $7,991 / 12 weeks', custom_recurring: 'Custom recurring', one_time: 'One-time project fee' };
     const SI_CADENCE_LABELS = { four_week: 'Every 4 weeks', twelve_week: 'Every 12 weeks' };
     const SI_LINK_LABELS = { monthly: '4-week package link', quarterly: '12-week package link', custom: 'Custom link' };
@@ -83,6 +89,14 @@ import { _svWait } from './133-core-loading-skeletons.js';
         if (d.billing_type === 'quarterly') return 'twelve_week';
         if (d.billing_type === 'custom_recurring') return String(d.billing_cadence || '').trim();
         return '';
+    }
+    // A custom ending keeps the old wording around it: Kasper's typed text often
+    // refers to the "Quarterly Term" that the old commitment sentence defines.
+    function _siIsFourWeekRegular(d) {
+        return _siResolveBillingCadence(d) === 'four_week' && d.termination_clause_type !== 'custom';
+    }
+    function _siRegularTermination(d) {
+        return _siIsFourWeekRegular(d) ? SI_FOUR_WEEK_TERMINATION : SI_REGULAR_TERMINATION;
     }
     // Which payment-link radio a billing type locks to. Standard subscriptions
     // use fixed Stripe links; custom recurring and one-time require a pasted
@@ -138,9 +152,11 @@ import { _svWait } from './133-core-loading-skeletons.js';
             billing_period_words: isOneTime ? 'as a one-time project fee' : isTwelve ? 'per twelve (12) week period' : 'per four (4) week period',
             commitment_words: isOneTime
                 ? 'This is a one-time engagement with a fixed scope; no recurring commitment applies.'
+                : _siIsFourWeekRegular(d) ? SI_FOUR_WEEK_COMMITMENT
                 : 'This Agreement operates on a minimum commitment of three (3) consecutive four-week terms ("Quarterly Term"), billed in advance.',
             billing_schedule_words: isOneTime
                 ? 'The one-time project fee is due upon signing this Agreement.'
+                : _siIsFourWeekRegular(d) ? SI_FOUR_WEEK_SCHEDULE
                 : isTwelve
                 ? 'Payment is due on the same weekday every twelve (12) weeks from the original start date and will be automatically charged using the card on file.'
                 : 'Payment is due on the same weekday every four (4) weeks from the original start date and will be automatically charged using the card on file.'
@@ -207,7 +223,7 @@ import { _svWait } from './133-core-loading-skeletons.js';
             payment_link: _siResolvePaymentLink(d),
             payment_processor: d.payment_processor,
             termination_clause_type: d.termination_clause_type,
-            termination_clause_text: d.termination_clause_type === 'custom' ? String(d.termination_clause_custom || '').trim() : SI_REGULAR_TERMINATION,
+            termination_clause_text: d.termination_clause_type === 'custom' ? String(d.termination_clause_custom || '').trim() : _siRegularTermination(d),
             referred_by: String(d.referred_by || '').trim(),
             source: 'syncview-sales-intake',
             created_at: new Date().toISOString(),
@@ -294,7 +310,7 @@ import { _svWait } from './133-core-loading-skeletons.js';
             _siField({
                 id: 'termination_clause_type', label: 'Termination clause', type: 'radio', full: true,
                 options: [['regular', 'Regular'], ['custom', 'Custom']],
-                help: 'Regular is the standard minimum-commitment wording. One-time deals usually need Custom.',
+                help: 'Regular follows the billing: four week deals can stop after any four weeks, twelve week deals run the full 12 weeks. One-time deals need Custom.',
                 after: '<div class="si-clause" id="siClausePrev" style="display:none">' + _obEsc(SI_REGULAR_TERMINATION) + '</div>' +
                     '<textarea class="si-input" data-si="termination_clause_custom" rows="4" placeholder="Paste the custom termination clause..." style="display:none;margin-top:6px"></textarea>'
             });
@@ -981,7 +997,10 @@ import { _svWait } from './133-core-loading-skeletons.js';
             else prev.innerHTML = customPayment ? 'Paste the payment link Kasper created for this deal.' : (d.payment_processor ? '' : 'Pick a payment processor above.');
         }
         const clausePrev = document.getElementById('siClausePrev');
-        if (clausePrev) clausePrev.style.display = d.termination_clause_type === 'regular' ? '' : 'none';
+        if (clausePrev) {
+            clausePrev.style.display = d.termination_clause_type === 'regular' ? '' : 'none';
+            clausePrev.textContent = _siRegularTermination(d);
+        }
         const clauseTa = document.querySelector('[data-si="termination_clause_custom"]');
         if (clauseTa) clauseTa.style.display = d.termination_clause_type === 'custom' ? '' : 'none';
         _siRefreshMissingState();
