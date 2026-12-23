@@ -3210,6 +3210,20 @@
         .cal-nav-btn:hover { color: var(--text-primary); border-color: var(--sv-border-aaa); }
         .cal-month-label { flex: 1; min-width: 0; margin-left: 6px; font-size: 1.06rem; font-weight: 700; color: var(--text-primary); }
         .cal-month-none { margin-left: 8px; font-size: 0.82rem; font-weight: 500; color: var(--text-secondary); }
+        /* The client's month in one line (180 _calMonthSumHtml): beside its name on a computer, a row of its own under it on
+           a tablet or a phone. */
+        .cal-month-sum { display: flex; align-items: center; justify-content: flex-end; gap: 6px 16px; min-width: 412px; min-height: 20px; margin-left: auto; font-size: 0.82rem; font-weight: 500; line-height: 20px; color: var(--text-secondary); white-space: nowrap; }
+        .cal-month-sum b { font-weight: 700; color: var(--text-primary); }
+        .cal-month-sum-i::before { content: ''; display: inline-block; width: 9px; height: 9px; margin-right: 6px; border-radius: 3px; background: var(--border); }
+        .cal-month-sum-i[data-k="posted"]::before { background: var(--cal-status-posted-bg); }
+        .cal-month-sum-i[data-k="scheduled"]::before { background: var(--cal-status-scheduled-bg); }
+        .cal-month-sum-i[data-k="approved"]::before { background: var(--cal-status-approved-bg); }
+        .cal-month-sum-i[data-k="client-approval"]::before { background: var(--cal-status-client-approval-bg); }
+        @media (max-width: 1279px) { .cal-month-sum-all { display: none; } }
+        @media (max-width: 1023px) {
+            .cal-month-header:has(> .cal-month-sum) { flex-wrap: wrap; }
+            .cal-month-sum { flex: 0 0 100%; flex-wrap: wrap; justify-content: flex-start; min-width: 0; margin-left: 0; }
+        }
         .cal-today-btn { padding: 6px 14px; border-radius: 7px; border: 1px solid var(--border); background: var(--white); font-family: inherit; font-size: 0.76rem; font-weight: 700; cursor: pointer; color: var(--text-primary); }
         .cal-today-btn:hover { border-color: var(--sv-border-aaa); }
 
@@ -3227,6 +3241,7 @@
             html.sv-rs-full .cal-month-header { position: sticky; top: var(--sv-rs-head, 54px); z-index: 40; background: var(--bg); }
             html.sv-rs-full .cal-month-heads { top: calc(var(--sv-rs-head, 54px) + 48px); }
             html.sv-rs-full:has(#svReviewStage + * :is(.cal-month-wrap, .cal-week-wrap)) { scroll-padding-top: calc(var(--sv-rs-head, 54px) + 80px); }
+            @media (max-width: 1023px) { html.sv-rs-full .cal-month-header:has(> .cal-month-sum) ~ .cal-month-heads { top: calc(var(--sv-rs-head, 54px) + 76px); } }
         }
         .cal-month-head { padding: 0 9px 7px; font-size: 0.76rem; font-weight: 600; color: var(--text-secondary); }
         /* An empty day is as tall as a day holding one small card (padding 12 + date row 22 + gap 4 + the card, whose
@@ -5937,6 +5952,7 @@
             /* Shared: header, unscheduled tray. */
             html.boot-client .cal-tab-view .cal-month-header { gap: 8px; padding: 0; margin: 0 0 12px; }
             html.boot-client .cal-tab-view .cal-month-label { font-size: 1.08rem; font-weight: 800; letter-spacing: -0.01em; }
+            html.boot-client .cal-tab-view .cal-month-sum { min-height: 38px; padding: 4px 2px 0; font-size: 0.92rem; line-height: 22px; }
             html.boot-client .cal-tab-view .cal-nav-btn { width: 44px; height: 44px; font-size: 1.25rem; flex-shrink: 0; }
             html.boot-client .cal-tab-view .cal-today-btn { min-height: 44px; padding: 0 16px; font-size: 0.84rem; flex-shrink: 0; }
             html.boot-client .cal-tab-view .cal-week-year,

@@ -48,7 +48,7 @@ import {
   COMP_LABELS, _calCapGenBtnRefresh, _calCardSelectClick, _calWeekDatesHtml, _calWireDragOnCard, _calWithUndatedReserve,
   calMonthShift, calWeekShiftDays, renderCalMonth, renderCalTrials, renderCalWeek, wireCalOrganizerDrag
 } from './180-calendar-native-post-media.js';
-import { _calApprovalBadgeCount, _calClientAsked, _calPreviewSync, _calUpdateReviewBadge, _calWireReviewExpand, renderCalReview } from './190-calendar-approval-comments.js';
+import { _calApprovalBadgeCount, _calClientAsked, _calPreviewSync, _calUpdateReviewBadge, _calWaitsOn, _calWireReviewExpand, renderCalReview } from './190-calendar-approval-comments.js';
 import { PROD_WRITE_EF_URL } from './210-production-state-writes.js';
 import { svFrameSyncPlayIcon, svFrameTileAttrs } from './187-frame-viewer.js';
 import { _isClientLink } from './260-production-refresh-boot.js';
@@ -3793,6 +3793,15 @@ import { svCalAddress } from './199-card-links.js';
         if (!p) return false;
         return CAL_COMPONENTS.every(c => _CAL_CLIENT_READY_STATES.has(_calNormStatus(p[c + '_status'] || 'In Progress')));
     }
+    /* What a client sees on Month and Week with Collaborative mode off (Sidney, 23 Dec 2026): the finished posts, and the
+       ones that wait for the client's own OK. A post seen waiting stays for the visit, so it does not vanish from its day,
+       or its window close, the moment the client answers. The Sheet keeps to finished posts. */
+    const _calClientSeenWaiting = new Set();
+    function _calClientSees(p) {
+        if (!p || _calIsClientReady(p)) return !!p;
+        if (_calWaitsOn(p, 'client')) _calClientSeenWaiting.add(p.id);
+        return _calClientSeenWaiting.has(p.id);
+    }
     function _calClientCompPillsHtml(p) {
         p = _calClientAsked(p);
         // In the client view, Collaborative mode gates whether the in-progress
@@ -5946,7 +5955,7 @@ export {
   _calChevron, _calClearThumbnailFolderMeta, _calClientCompPillsHtml, _calClientHue,
   _calCompStatusLabel, _calCacheBustThumb, _calDeriveThumb, _calDeriveThumbInfo, _calDriveFileId, _calDriveWarnHtml,
   _calFillLookupExisting, _calFmtDateShort, _calFolderOpenUrl, _calFrameOpenUrl, _calIsBlankId,
-  _calCardStatusClearXHtml, _calCardStatusInOrganize, _calCardStatusLive, _calCardStatusPageHtml, _calCardStatusSummary, _calIsClientReady, _calIsFolderLink, _calIsFrameLink, _calLinearPileHtml, _calLinkFieldHtml,
+  _calCardStatusClearXHtml, _calCardStatusInOrganize, _calCardStatusLive, _calCardStatusPageHtml, _calCardStatusSummary, _calIsClientReady, _calClientSees, _calIsFolderLink, _calIsFrameLink, _calLinearPileHtml, _calLinkFieldHtml,
   _calMatchClients, _calMiniLinkBadgeHtml, _calMonthWarnChipHtml, _calNormZoom, _calOpenCardMeta,
   _calApplyFilterChoice, _calSyncOrganizeLabel, _calPendingLinkMove, _calPostPassesCardStatus, _calPostsEqualForRender, _calRefreshOrganize, _calRenderBody,
   _calRenderClientSearchResults, _calRenderShell, _calRenderTabs, _calResetSelection, _calSyncSheetSelection,

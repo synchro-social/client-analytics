@@ -210,10 +210,13 @@ async function trialWaits(browser, origin) {
   await t.ctx.close();
 }
 
-// Collaborative mode off: Month shows finished posts only. They open the same window, to watch, read and comment.
+// Collaborative mode off: Month shows the finished posts and the ones that wait for the client (Sidney, 23 Dec 2026: some
+// clients read "Nothing scheduled" while posts waited for their OK), never one the team still makes. A finished post opens
+// the same window, to watch, read and comment.
 async function finishedOnly(browser, origin) {
   const t = await visit(browser, origin, 'month', { collab: false });
-  expect(await t.page.locator('#calBody [data-preview-post]').count() === 2, 'Collaborative mode off: only the finished posts are in the month');
+  const shown = (await t.page.$$eval('#calBody [data-preview-post]', els => els.map(e => e.getAttribute('data-preview-post')))).sort().join();
+  expect(shown === 'w_all,w_done,w_half,w_out', 'Collaborative mode off: the finished posts and the ones waiting for the client are in the month, the one still being made is not (' + shown + ')');
   let s = await press(t, 'w_out');
   expect(!s.late && s.buttons.trim() === 'Posted', 'a posted one opens in the same window, says so and cannot be taken back (' + s.buttons.trim() + ')');
   const outside = new Set();

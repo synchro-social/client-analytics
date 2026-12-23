@@ -43,7 +43,7 @@ import { _calPushStatusToLinear } from './140-calendar-legacy-outbox.js';
 import { CAL_CACHE_KEY_PREFIX, _calCacheWrite, _calSetLastLocalWriteAt, loadCalendarPosts } from './150-calendar-hydration-import.js';
 import {
   _calClientScrapped, _calDayWords,
-  _CAL_WEEK_BUFFER, _calDeriveThumbInfo, _calCardStatusLive, _calIsBlankId, _calIsClientReady, _calMiniLinkBadgeHtml,
+  _CAL_WEEK_BUFFER, _calDeriveThumbInfo, _calCardStatusLive, _calIsBlankId, _calClientSees, _calMiniLinkBadgeHtml,
   _calMonthRevealToday, _calPhoneClient, _calPostPassesCardStatus, _calRenderBody, _calStaffPhoneActive, _calStatusLabel, _calSyncSheetSelection, _calThumbIconSvg, _calThumbImgTag
 } from './160-calendar-organize-ui.js';
 import {
@@ -4125,10 +4125,13 @@ import { _svWait } from './133-core-loading-skeletons.js';
     /* A carousel with no video in its folder has no video to make, so its video lane (left at "In Progress" by default)
        must not hold the badge back (Sidney, 12 Nov: an approved carousel showed no status on Month or Week). It is
        judged on its other lanes; a carousel whose folder also holds a video keeps the video lane. */
-    function _calPillBadgeHtml(p, info) {
+    function _calPillStatus(p, info) {
         const car = info && info.carousel;
+        return computeOverallStatus(car && car.state === 'ok' && !car.hasVideo ? Object.assign({}, p, { video_status: 'N/A' }) : p);
+    }
+    function _calPillBadgeHtml(p, info) {
         if (svTrialEnded(p)) return '<span class="cal-status cal-tile-ended" data-tip="The trial ended">Trial ended</span>';
-        const s = (car && car.state === 'ok' && !car.hasVideo) ? computeOverallStatus(Object.assign({}, p, { video_status: 'N/A' })) : computeOverallStatus(p);
+        const s = _calPillStatus(p, info);
         if (!_CAL_PILL_BADGE.has(s)) {
             // The client (Sidney, 21 Dec 2026): a post that is not approved yet says why, in the same small tag.
             if (!_isClientLink || s === 'N/A') return '';
@@ -4527,6 +4530,30 @@ import { _svWait } from './133-core-loading-skeletons.js';
             ? new Intl.DateTimeFormat('en-US', opts).format
             : date => date.toLocaleDateString('en-US', opts);
     }
+    /* The client's month in one line, beside its name (Sidney, 23 Dec 2026): how many of its posts are posted, scheduled,
+       approved, waiting for them, or still being made. Each post counts under the tag Month prints on it; the ones being
+       made count here also when Collaborative mode is off and they are not on a day yet. A cancelled post, a trial that
+       ended and a Trial only card are none of these. */
+    const _CAL_MONTH_SUM = [['posted', 'posted', 'posted'], ['scheduled', 'scheduled', 'scheduled'], ['approved', 'approved', 'approved'],
+        ['client-approval', 'needs your OK', 'need your OK'], ['making', 'being made', 'being made']];
+    function _calMonthSumHtml(month) {
+        if (!_isClientLink) return '';
+        if (calState.loading && !calState.posts.length) return `<div class="cal-month-sum" aria-hidden="true">${[72, 88, 108, 96].map(w => `<span class="sv-skeleton sv-skeleton-line" style="width:${w}px"></span>`).join('')}</div>`;
+        const n = {};
+        let all = 0;
+        for (const p of calState.posts) {
+            if (String(p.scheduled_date || '').slice(0, 7) !== month || svTrialOffCalendar(p) || _calClientScrapped(p) || svTrialEnded(p)) continue;
+            const s = _calPillStatus(p, _calDeriveThumbInfo(p));
+            if (s === 'N/A') continue;
+            const k = _CAL_PILL_BADGE.has(s) ? s.toLowerCase() : _calWaitsOn(_calClientAsked(p), 'client') ? 'client-approval' : 'making';
+            n[k] = (n[k] || 0) + 1;
+            all++;
+        }
+        // An empty month says so here, in the row the skeleton kept for the counts, so nothing moves when the posts arrive.
+        if (!all) return '<div class="cal-month-sum">No posts this month</div>';
+        return `<div class="cal-month-sum" role="group" aria-label="This month">${_CAL_MONTH_SUM.filter(([k]) => n[k]).map(([k, one, many]) =>
+            `<span class="cal-month-sum-i" data-k="${k}"><b>${n[k]}</b> ${n[k] === 1 ? one : many}</span>`).join('')}<b class="cal-month-sum-all">${all} this month</b></div>`;
+    }
     /* Beside the month or the week shown, when it holds no post and no placeholder. Not while the posts are loading. */
     function _calNothingHereHtml(days, byDate, phByDate, word) {
         if (calState.loading || days.some(iso => byDate.has(iso) || phByDate.has(iso))) return '';
@@ -4539,13 +4566,12 @@ import { _svWait } from './133-core-loading-skeletons.js';
         const cells = _calMonthDays(firstISO);
         const inMonth = iso => iso.slice(0,7) === firstISO.slice(0,7);
         const byDate = new Map();
-        // Client view + Collaborative mode off: same ready-only filter the
-        // Sheet tab uses, so the Month grid doesn't leak unfinished posts the
-        // Sheet tab is already hiding from the client.
+        // Client view + Collaborative mode off: finished posts and the ones waiting for the client's OK (160 _calClientSees).
+        // The posts still being made are only counted, in the line beside the month's name.
         const hideUnready = _isClientLink && !_calIsCollabOn();
         for (const p of calState.posts) {
             if (!p.scheduled_date || svTrialOffCalendar(p)) continue;
-            if (_calClientScrapped(p) || (hideUnready && !_calIsClientReady(p))) continue;
+            if (_calClientScrapped(p) || (hideUnready && !_calClientSees(p))) continue;
             if (!_calPostPassesCardStatus(p)) continue;
             const d = String(p.scheduled_date).slice(0,10);
             if (!byDate.has(d)) byDate.set(d, []);
@@ -4567,7 +4593,7 @@ import { _svWait } from './133-core-loading-skeletons.js';
                 <button class="cal-today-btn" onclick="calMonthToday()">Today</button>
                 <button class="cal-nav-btn" onclick="calMonthShift(-1)" data-tip="Previous month" aria-label="Previous month">‹</button>
                 <button class="cal-nav-btn" onclick="calMonthShift(1)" data-tip="Next month" aria-label="Next month">›</button>
-                <div class="cal-month-label">${_calEsc(monthLabel)}${_calNothingHereHtml(cells.filter(inMonth), byDate, phByDate, 'month')}</div>${_calTrayBtnHtml(unsched)}
+                <div class="cal-month-label">${_calEsc(monthLabel)}${_isClientLink ? '' : _calNothingHereHtml(cells.filter(inMonth), byDate, phByDate, 'month')}</div>${_calTrayBtnHtml(unsched)}${_calMonthSumHtml(firstISO.slice(0, 7))}
             </div>
             ${_calUnscheduledTrayHtml(unsched)}${_calUndatedReadOnlyHtml(undated)}
             <div class="cal-month-heads" aria-hidden="true">${headers.map(h => `<div class="cal-month-head">${h}</div>`).join('')}</div>
@@ -4714,7 +4740,7 @@ import { _svWait } from './133-core-loading-skeletons.js';
        carries no data-cal-day. Staff keep their own tray above. Hidden when there is nothing to show. */
     function _calClientUndatedPosts(hideUnready) {
         if (!_isClientLink) return [];
-        return calState.posts.filter(p => !p.scheduled_date && !svTrialOffCalendar(p) && !_calClientScrapped(p) && _calPostPassesCardStatus(p) && !(hideUnready && !_calIsClientReady(p)));
+        return calState.posts.filter(p => !p.scheduled_date && !svTrialOffCalendar(p) && !_calClientScrapped(p) && _calPostPassesCardStatus(p) && !(hideUnready && !_calClientSees(p)));
     }
     /* The list folds behind one "Not scheduled yet (N)" row that opens it, so Month and Week start with the calendar
        instead of every undated post (on a phone since 2026-10-31, owner's yes, session Linkpolish; on every screen since
@@ -4816,12 +4842,11 @@ import { _svWait } from './133-core-loading-skeletons.js';
         // in the viewport at rest; the buffer columns extend past the clip edge.
         const days = Array.from({ length: 7 + _CAL_WEEK_BUFFER * 2 }, (_, i) => _calAddDaysISO(start, i - _CAL_WEEK_BUFFER));
         const byDate = new Map();
-        // Mirror the Sheet/Month tabs' client-view filter: when Collaborative
-        // mode is off, unfinished posts stay hidden across all client tabs.
+        // The Month tab's client filter: with Collaborative mode off, posts still being made stay hidden.
         const hideUnready = _isClientLink && !_calIsCollabOn();
         for (const p of calState.posts) {
             if (!p.scheduled_date || svTrialOffCalendar(p)) continue;
-            if (_calClientScrapped(p) || (hideUnready && !_calIsClientReady(p))) continue;
+            if (_calClientScrapped(p) || (hideUnready && !_calClientSees(p))) continue;
             if (!_calPostPassesCardStatus(p)) continue;
             const d = String(p.scheduled_date).slice(0,10);
             if (!byDate.has(d)) byDate.set(d, []);
