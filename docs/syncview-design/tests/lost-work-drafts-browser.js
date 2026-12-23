@@ -372,6 +372,26 @@ async function openProd(S, page) {
     check(((await B.evaluate(() => (document.querySelector('#calNativePostOverlay input.cal-native-name-input') || {}).value)) || '') === '' && (await noteText(B, '#calNativePostOverlay')) === null, 'X1: the next dialog starts empty');
     await S.close();
   });
+  // ================= F: the SyncLinear list keeps its filters through a refresh =================
+  await section('SyncLinear filters', async () => {
+    const S = await createEnv(); const A = await S.newPage(); await S.openProduction(A);
+    const rows = (p) => p.locator('[data-prod-row]').count();
+    const all = await rows(A);
+    const status = await A.evaluate(() => _prodFilterFields().status.values()[0]);
+    const client = await A.evaluate(() => _prodFilterFields().client.values()[0]);
+    await A.evaluate(([s, c]) => { _prodToggleFilterValue('status', s); _prodToggleFilterValue('client', c); }, [status, client]);
+    const kept = await rows(A);
+    await S.openProduction(A);   // a full load in the same tab, as Refresh is
+    check(await A.locator('[data-prod-filter-pill]').count() === 2 && await rows(A) === kept, 'F1: both filters are still on after a refresh, with the same ' + kept + ' of ' + all + ' rows');
+    await A.evaluate(() => _prodClearFilters());
+    await S.openProduction(A);   // a full load in the same tab, as Refresh is
+    check(await A.locator('[data-prod-filter-pill]').count() === 0, 'F1: cleared filters stay cleared');
+    await A.evaluate((s) => _prodToggleFilterValue('status', s), status);
+    const B = await S.newPage(); await S.openProduction(B);
+    check(await B.locator('[data-prod-filter-pill]').count() === 0 && await rows(B) === all, 'F1: a new tab starts with the whole list');
+    check(A.errors.length === 0 && B.errors.length === 0, 'F1: no page errors ' + JSON.stringify(A.errors.concat(B.errors)));
+    await S.close();
+  });
   // ================= S: storage that throws =================
   await section('block 11', async () => {
     const S = await createEnv();

@@ -20,7 +20,7 @@ import {
 import { _prodSavesLink, _prodSavesPut, _prodSavesText } from './235-production-save-line.js';
 import { svTrialProdRows } from './245-production-trial-versions.js';
 import { _prodRender } from './260-production-refresh-boot.js';
-        const PROD_DESC_CHANGED = 'Description changed elsewhere. Your draft is preserved; review it against the refreshed version and save again.';
+        const PROD_DESC_CHANGED = 'Description changed elsewhere. Your text is kept: Save puts it in place of the version below.';
         // What the server holds: from a read, or from the answer to a save.
         function _prodAdoptDescriptionValue(id, value, updatedAt) {
             const state = _prodDescriptionState(id);
@@ -2656,13 +2656,18 @@ import { _prodRender } from './260-production-refresh-boot.js';
                         : state.sourceReason
                             ? '<div class="prod-description-state" data-prod-description-source-notice>' + _calEsc(state.sourceReason) + '</div>'
                             : '';
+                // Their text, to read before choosing: without it "changed elsewhere" asked for a blind choice.
+                const theirs = state.remoteChanged && state.hasValue
+                    ? '<div class="prod-description-theirs" data-prod-description-theirs tabindex="0" role="region" aria-label="The version saved by somebody else"><span class="prod-description-theirs-label">The version saved now</span><div class="prod-desc">'
+                        + _prodDescriptionHTML(state.value, true, 'It is empty now.', true) + '</div></div>'
+                    : '';
                 const restoredNote = state.restoredDraft
                     ? _svDraftNoteHtml('onclick="return _prodDescriptionDraftDiscard(' + _jsAttrArg(id) + ')"') : '';
                 return '<section class="prod-description" data-prod-description="' + _calEscAttr(id) + '" data-prod-description-state="' + _calEscAttr(status) + '" data-prod-description-mode="' + (source ? 'source' : 'rich') + '" aria-labelledby="prod-description-title-' + _calEscAttr(id) + '">'
                     + '<div class="prod-description-head"><span class="prod-description-title" id="prod-description-title-' + _calEscAttr(id) + '">Description</span>'
                     + '<div class="prod-description-actions">'
                     + '<button class="prod-description-action' + (source ? ' is-active' : '') + '" type="button" data-prod-description-control="markdown-tab" aria-pressed="' + (source ? 'true' : 'false') + '" onclick="return _prodSetDescriptionMode(' + _jsAttrArg(id) + ',' + _jsAttrArg(source ? 'rich' : 'source') + ')">Markdown</button>'
-                    + '</div></div>' + restoredNote + editor + foot + editorState + '</section>';
+                    + '</div></div>' + restoredNote + editor + foot + editorState + theirs + '</section>';
             }
             /* The read view is click-to-edit where a write is allowed: the
                text is the control, the way it is in Linear. The Edit button

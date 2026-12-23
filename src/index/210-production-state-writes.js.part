@@ -971,6 +971,34 @@ import { SXR_CACHE_PREFIX } from './270-samples-model.js';
                 }));
             } catch (e) {}
         }
+        /* The list's filters (status, person, client) stay through a refresh of
+           this tab. Kept for the tab only, unlike the grouping: a filter hides
+           work, so a new tab always starts with the whole list. */
+        const PROD_FILTERS_KEY = 'syncview_prod_filters_v1';
+        let _prodFiltersRestored = false;
+        function _prodSaveFilters() {
+            try {
+                if ((_prodState.filters || []).length) sessionStorage.setItem(PROD_FILTERS_KEY, JSON.stringify(_prodState.filters));
+                else sessionStorage.removeItem(PROD_FILTERS_KEY);
+            } catch (e) {}
+        }
+        function _prodRestoreFilters() {
+            if (_prodFiltersRestored) return;
+            _prodFiltersRestored = true;
+            try {
+                const saved = JSON.parse(sessionStorage.getItem(PROD_FILTERS_KEY) || '[]');
+                if (!Array.isArray(saved) || (_prodState.filters || []).length) return;
+                const seen = new Set();
+                _prodState.filters = saved.map(c => ({
+                    field: c && ['status', 'assignee', 'client'].includes(c.field) ? c.field : '',
+                    values: c && Array.isArray(c.values) ? c.values.filter(v => typeof v === 'string' && v) : []
+                })).filter(c => c.field && c.values.length && !seen.has(c.field) && seen.add(c.field));
+            } catch (e) {}
+        }
+        function _prodForgetFilters() {
+            _prodState.filters = [];
+            _prodSaveFilters();
+        }
         function _prodHeaders() {
             return { apikey: CAL_SUPABASE_ANON_KEY, Authorization: 'Bearer ' + CAL_SUPABASE_ANON_KEY, Accept: 'application/json' };
         }
@@ -3384,5 +3412,5 @@ export {
   _prodPostRows, _prodPreserveProjectedFields, _prodPreviewText, _prodRefreshAuthority,
   _prodRefreshLabelSurfaces, _prodResolveBatchParentNodes, _prodResolveParentLinks, _prodRestRows,
   _prodSaveDisplayPrefs, _prodScopeSignatures, _prodSmmArtifactGate, _prodStartAuthorityRefresh,
-  _prodState, _prodWarmAssigneeOptions
+  _prodState, _prodWarmAssigneeOptions, _prodForgetFilters, _prodRestoreFilters, _prodSaveFilters
 };

@@ -366,17 +366,21 @@ import { _kasperCalCachePrune } from './305-core-kasper-shared.js';
 
     // Undo puts every removed video back in its old place and keeps what was
     // typed into the others since. Empty boxes added after the removal give
-    // way, from the bottom, if the total would pass the cap.
+    // way, from the bottom, if the total would pass the cap; it never does.
     function undoLinearVideoCount() {
         if (!_linearCountUndo) return;
         const current = (saveLinearForm().videos || []).slice();
         let k = 0;
-        const entries = _linearCountUndo.map(e => e.removed ? e : { video: current[k++] || e.video, removed: false });
-        _linearCountUndo = null;
+        const entries = _linearCountUndo.map(e => ({ video: e.removed ? e.video : (current[k++] || e.video), removed: e.removed }));
         for (let i = entries.length - 1; i >= 0 && entries.length > LINEAR_MAX_VIDEOS; i--) {
-            if (!entries[i].removed && !_linearVideoHasContent(entries[i].video)) entries.splice(i, 1);
+            if (!_linearVideoHasContent(entries[i].video)) entries.splice(i, 1);
         }
-        _linearDrawVideos(entries.map(e => e.video));
+        // Still over the cap means every box is filled: only as many come back as fit, the rest stay on Undo.
+        let room = LINEAR_MAX_VIDEOS - entries.filter(e => !e.removed).length;
+        entries.forEach(e => { if (e.removed && room > 0) { e.removed = false; room--; } });
+        _linearCountUndo = entries.some(e => e.removed) ? entries : null;
+        _linearDrawVideos(entries.filter(e => !e.removed).map(e => e.video));
+        if (_linearCountUndo) { _linearCountUndoNote('One upload holds up to ' + LINEAR_MAX_VIDEOS + ' videos. Empty one to make room, or send the rest as a second upload.'); return; }
         _linearCountNote('Put back.');
     }
 

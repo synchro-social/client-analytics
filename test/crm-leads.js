@@ -78,7 +78,7 @@ function ok(cond, msg) { assert.ok(cond, msg); passed++; }
     ok(new RegExp('\\b' + fn + '\\b').test(exportBlock), fn + ' is exported on window for its inline onclick');
   }
   ok(/source_ad: person\.source_ad/.test(pageSrc) && /cash_collected: person\.cash_collected/.test(pageSrc), 'a saved person repaints the list with the four tracking fields');
-  ok(/'crmPAd', 'crmPCash'/.test(pageSrc), 'Source ad and Cash drafts survive a repaint');
+  ok(/crmPAd: \['source_ad'/.test(pageSrc) && /crmPCash: \['cash_collected'/.test(pageSrc) && /root\.addEventListener\('input', _crmPanelTyped\)/.test(pageSrc), 'Source ad and Cash are kept as they are typed, so they survive a repaint and a refresh');
   const trackMig = fs.readdirSync(path.join(ROOT, 'supabase/migrations')).find((f) => /_crm_booked_call_tracking\.sql$/.test(f));
   const tm = trackMig ? read('supabase/migrations/' + trackMig) : '';
   ok(/^-- ef-auto-deploy-applied-when: select count\(\*\) = 4 from information_schema\.columns/.test(tm) && /call_outcome in \('won', 'lost', 'follow_up', 'pending'\)/.test(tm) && /'call_tracking_set'/.test(tm), 'tracking migration: probe, outcome check, event kind');
@@ -103,6 +103,7 @@ function ok(cond, msg) { assert.ok(cond, msg); passed++; }
   // ── cards ──
   const card = c.cardOf({ id: 'i', display_name: 'N', email: 'secret@example.invalid', phone: '5550100000', lead_type: 'email', stage: 'contacted', next_step_due: '2026-10-01', state_version: 3 }, '2026-10-26');
   ok(card.overdue === true && !('email' in card) && !('phone' in card), 'cards mark overdue and leave contact details out of the list');
+  ok(card.is_test === false && c.cardOf({ tags: ['test'] }).is_test === true && c.cardOf({ email: 'Somebody@SynchroSocial.com' }).is_test === true, 'a card says when it is a test: tagged, or an address at our own domain');
   ok(c.cardOf({ stage: 'won', next_step_due: '2026-10-01' }, '2026-10-26').overdue === false, 'won is never overdue');
 
   // ── import ──
@@ -178,7 +179,7 @@ function ok(cond, msg) { assert.ok(cond, msg); passed++; }
   ok(/window\._crmOnIdentity\(\)/.test(chrome.slice(0, 3000)), 'the staff chrome refresh re-renders Leads');
   ok(/_crmState\.gen\+\+/.test(frag) && /gen !== _crmState\.gen/.test(frag), 'reads still in flight at an identity change are ignored');
   ok(/if \(_crmState\.openId === p\.id && _crmState\.person && _crmState\.person\.id === p\.id\)/.test(frag), 'a note answer only touches the panel if it still shows that person');
-  ok(/function _crmColChoices\(key\)[^]*?_crmState\.people\.forEach/.test(frag) && /_crmPaintBoard\(\); _crmPaintHome\(\); _crmPaintResults\(\);/.test(frag), 'column filter choices come from the list just loaded');
+  ok(/function _crmColChoices\(key\)[^]*?_crmShown\(\)\.forEach/.test(frag) && /_crmPaintBoard\(\); _crmPaintHome\(\); _crmPaintToday\(\); _crmPaintResults\(\);/.test(frag), 'column filter choices come from the list just loaded');
   ok(!/\bconfirm\(|\balert\(/.test(frag), 'no native dialogs');
   ok(!/#[0-9a-fA-F]{3,8}\b|rgba?\(/.test(frag.slice(frag.indexOf('_crmInjectStyles'))), 'styles use theme tokens only');
   ok(/'leads': 'leads'/.test(read('src/index/003-sv-route.html.part')), 'clean route /leads');

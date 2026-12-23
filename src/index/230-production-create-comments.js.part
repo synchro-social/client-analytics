@@ -1014,8 +1014,11 @@ import {
         // already replaced them everywhere, and an ES module refuses duplicates.
         /* The comment and reply composer keeps its unsaved text in the shared
            draft store (131), keyed by the deliverable: it survives a reload and a
-           new tab, is dropped when the comment is acknowledged, and an edit of an
-           existing comment is never stored (the server already holds that text). */
+           new tab, and is dropped when the comment is acknowledged. So does the
+           text of an edit once it differs from the comment being edited: it comes
+           back as that same edit, against the version it was started from, so a
+           comment changed meanwhile goes through the usual "newer version" step
+           (until 23 Dec 2026 an edit was never stored and a refresh lost it). */
         function _prodCommentDraftClient(id) {
             const issue = _prodIssue(id);
             return String((issue && (issue.project || issue.clientSlug)) || '');
@@ -1030,7 +1033,14 @@ import {
                     lifecycleRequestId: '', currentBody: '', rebased: false, restored: false
                 };
                 const kept = _svDraftRead('prod', _prodCommentDraftClient(id), id, 'comment');
-                if (kept) {
+                if (kept && kept.meta.action === 'edit' && kept.meta.commentId) {
+                    Object.assign(fresh, {
+                        action: 'edit', body: kept.text, commentId: String(kept.meta.commentId), restored: true,
+                        audience: kept.meta.audience === 'client' ? 'client' : 'internal',
+                        expectedVersion: kept.meta.expectedVersion == null ? null : kept.meta.expectedVersion,
+                        expectedUpdatedAt: String(kept.meta.expectedUpdatedAt || ''), currentBody: String(kept.meta.currentBody || '')
+                    });
+                } else if (kept) {
                     fresh.body = kept.text;
                     fresh.parentId = String(kept.meta.parentId || '');
                     fresh.audience = kept.meta.audience === 'client' ? 'client' : 'internal';
@@ -1047,7 +1057,14 @@ import {
             return _prodState.commentDrafts.get(id);
         }
         function _prodCommentDraftKeep(id, draft) {
-            if (!draft || draft.action !== 'add') return;
+            if (!draft) return;
+            if (draft.action === 'edit') {
+                const changed = String(draft.body || '') !== String(draft.currentBody || '');
+                _svDraftSave('prod', _prodCommentDraftClient(id), String(id), 'comment', changed ? draft.body : '',
+                    { action: 'edit', commentId: draft.commentId, audience: draft.audience || 'internal', expectedVersion: draft.expectedVersion,
+                        expectedUpdatedAt: draft.expectedUpdatedAt || '', currentBody: draft.currentBody || '' });
+                return;
+            }
             _svDraftSave('prod', _prodCommentDraftClient(id), String(id), 'comment', draft.body,
                 { parentId: draft.parentId || '', audience: draft.audience || 'internal',
                     requestId: draft.requestId || '', sentBody: draft.requestId ? draft.body : '' });
@@ -1055,8 +1072,7 @@ import {
         function _prodDraftDiscard(id) {
             id = String(id || '');
             _svDraftClear('prod', _prodCommentDraftClient(id), id, 'comment');
-            const draft = _prodCommentDraftFor(id);
-            draft.body = ''; draft.parentId = ''; draft.restored = false; draft.requestId = ''; draft.error = '';
+            _prodState.commentDrafts.delete(id);   // a restored edit goes back to a new, empty comment too
             _prodRender();
             return false;
         }
@@ -1078,6 +1094,16 @@ import {
                the reply; Edit has to put the old comment's text in the box, so
                it asks first. */
             let unsent = draft.action === 'add' && String(draft.body || '').trim() ? draft.body : '';
+            /* The same for an edit in progress: its changed words are neither
+               dropped without asking nor turned into something else. */
+            const midEdit = draft.action === 'edit' && String(draft.body || '') !== String(draft.currentBody || '');
+            if (midEdit && !discardUnsent && comment) {
+                if (action === 'edit' && String(draft.commentId) === String(comment.id)) { _prodRender(); return false; }
+                showConfirm('Discard your unsaved edit?',
+                    'You changed a comment and have not saved it yet. Save it first, or discard the change.',
+                    () => { _prodCommentBegin(id, action, commentId, true); }, action === 'edit' ? 'Discard and edit' : 'Discard and reply');
+                return false;
+            }
             /* NEVER ACROSS AUDIENCES. A reply takes its thread's audience and
                the composer shows no audience switch for a reply. Carrying an
                unsent INTERNAL comment into a reply on a client-visible thread
@@ -1113,8 +1139,10 @@ import {
             draft.rebased = false;
             draft.requestId = '';
             draft.error = '';
-            // The stored copy follows the carried text to its new thread.
-            if (unsent && action === 'add') _prodCommentDraftKeep(id, draft);
+            /* The stored copy follows the box: the carried text to its new thread,
+               and nothing when the person chose to discard it (it used to come
+               back after a refresh). */
+            _prodCommentDraftKeep(id, draft);
             _prodRender();
             setTimeout(() => {
                 const form = document.querySelector('[data-prod-comment-form="' + CSS.escape(String(id || '')) + '"]');
@@ -1168,7 +1196,7 @@ import {
             const visibility = canOfferClient
                 ? '<button class="prod-comment-action" type="button" onclick="_prodCommentDraftAudience(' + _jsAttrArg(issue.id) + ',' + _jsAttrArg(draft.audience === 'client' ? 'internal' : 'client') + ');_prodRender()">' + (draft.audience === 'client' ? 'Client can see' : 'Team only') + '</button>'
                 : '<span class="prod-write-state" data-prod-client-visible-disabled="1" data-prod-tip="Only works when a matching Samples card is linked to this deliverable.">Team only</span>';
-            const restoredNote = (draft.restored && draft.action === 'add' && String(draft.body || '').trim())
+            const restoredNote = (draft.restored && String(draft.body || '').trim())
                 ? _svDraftNoteHtml('onclick="_prodDraftDiscard(' + _jsAttrArg(issue.id) + ')"') : '';
             return restoredNote + '<div class="prod-composer"><span>' + _prodAvatar(null, 18) + '</span><form class="prod-composer-form" data-prod-comment-form="' + _calEscAttr(issue.id) + '" onsubmit="return _prodSubmitComment(event,' + _jsAttrArg(issue.id) + ')">'
                 + (context ? '<div class="prod-composer-actions"><b class="prod-write-state">' + _calEsc(context) + '</b><span class="prod-spacer"></span><button class="prod-comment-action" type="button" onclick="_prodCommentCancel(' + _jsAttrArg(issue.id) + ')">Cancel</button></div>' : '')
@@ -1229,7 +1257,10 @@ import {
             _prodRender();
             _prodCommentWrite(id, comment, draft.requestId).then(result => {
                 draft.saving = false;
-                if (_prodState.commentDrafts.get(String(id)) === draft) _prodState.commentDrafts.delete(String(id));
+                if (_prodState.commentDrafts.get(String(id)) === draft) {
+                    _prodState.commentDrafts.delete(String(id));
+                    _svDraftClear('prod', _prodCommentDraftClient(id), String(id), 'comment');
+                }
                 _prodComments.adopt(id, result.comment);
                 _prodRender();
                 _prodComments.refresh(id);
@@ -1283,8 +1314,29 @@ import {
                 throw new Error(_prodWriteErrorText(error, _prodIssue(id), 'comment'));
             }
         }
-        // The comments still on their way, at the end of the thread. A saved one stays until the thread itself holds it.
-        function _prodWaitingCommentsHTML(id, items) {
+        /* The order a thread is read in: each reply under the comment it answers, by
+           time inside that thread (a reply used to stand under whichever comment was
+           newest when it was written). A reply whose comment is not loaded yet keeps
+           its place in time. */
+        function _prodCommentThreadOrder(items) {
+            const ids = new Set(items.map(c => String(c.id)));
+            const replies = new Map();
+            const parentOf = c => { const p = String(c.parent_id || ''); return p && p !== String(c.id) && ids.has(p) ? p : ''; };
+            items.forEach(c => { const p = parentOf(c); if (p) replies.set(p, (replies.get(p) || []).concat(c)); });
+            const out = [], placed = new Set();
+            const place = c => {
+                if (placed.has(String(c.id))) return;
+                placed.add(String(c.id));
+                out.push(c);
+                (replies.get(String(c.id)) || []).forEach(place);
+            };
+            items.filter(c => !parentOf(c)).forEach(place);
+            items.forEach(place);   // two that name each other: still shown
+            return out;
+        }
+        /* The comments still on their way: a new one at the end of the thread, a reply under its comment.
+           A saved one stays until the thread itself holds it. */
+        function _prodWaitingComments(id, items) {
             const canSend = _prodCanWrite(_prodIssue(id), 'comment');
             const shown = e => !!e.server_id && items.some(c => String(c.id) === e.server_id);
             _noteOutboxFor(String(id), e => e.surface === 'prod' && e.state === 'sent' && shown(e)).forEach(e => _noteOutboxDrop(e.id));
@@ -1292,13 +1344,13 @@ import {
                 if (canSend) e = _noteOutboxResume(e);
                 const c = _noteOutboxAsComment(e);
                 const why = c._outbox === 'failed' && c._outboxError ? '<div class="prod-feedback-context">' + _calEsc(c._outboxError) + '</div>' : '';
-                return '<div class="prod-comment is-outbox is-outbox-' + c._outbox + (e.parent_id ? ' is-reply' : '') + '" data-prod-comment-id="' + _calEscAttr(e.id) + '">'
+                return { id: String(e.id), parent_id: e.parent_id || '', html: '<div class="prod-comment is-outbox is-outbox-' + c._outbox + (e.parent_id ? ' is-reply' : '') + '" data-prod-comment-id="' + _calEscAttr(e.id) + '">'
                     + _prodAvatar(null, 18)
                     + '<div class="prod-comment-main"><div class="prod-comment-meta"><span class="prod-comment-author">' + _calEsc(e.author) + '</span>'
                     + '<span aria-hidden="true">·</span><time>' + _calEsc(_prodCommentTime(e).text) + '</time>'
                     + '<span class="prod-comment-pill">' + (e.audience === 'client' ? 'Client can see' : 'Team only') + '</span></div>'
-                    + '<div class="prod-comment-body">' + _prodLinkify(e.body) + '</div>' + why + _noteOutboxStatusHtml(c) + '</div></div>';
-            }).join('');
+                    + '<div class="prod-comment-body">' + _prodLinkify(e.body) + '</div>' + why + _noteOutboxStatusHtml(c) + '</div></div>' };
+            });
         }
         const PROD_COMMENT_DELETE_ARM_MS = 4000;
         function _prodCommentDeleteArmed(id, commentId) {
@@ -1377,7 +1429,10 @@ import {
             const anchor = u => '<a href="' + u + '" target="_blank" rel="noopener noreferrer">' + u + '</a>';
             const namedAnchor = (l, u) => '<a href="' + u + '" target="_blank" rel="noopener noreferrer">' + linkLabel(l) + '</a>';
             const trimLinkTail = u => {
-                let suffix = '';
+                // A quote mark is never part of an address: it closes the words around it.
+                const quote = u.search(/&quot;|[“”«»]/);
+                let suffix = quote > 0 ? u.slice(quote) : '';
+                if (quote > 0) u = u.slice(0, quote);
                 while (u) {
                     if (u.endsWith('**')) {
                         suffix = '**' + suffix;
@@ -1388,7 +1443,7 @@ import {
                     } else if (u.endsWith('&gt;')) {
                         suffix = '&gt;' + suffix;
                         u = u.slice(0, -4);
-                    } else if (/[)\].,!?;]$/.test(u)) {
+                    } else if (/[)\].,!?;'’]$/.test(u)) {
                         suffix = u.slice(-1) + suffix;
                         u = u.slice(0, -1);
                     } else {
@@ -1447,6 +1502,11 @@ import {
             s = s.replace(/(https?:\/\/[^\s<]+)/g, (m, u) => {
                 const out = trimLinkTail(u);
                 return keep(anchor(out.url)) + out.suffix;
+            });
+            // An address typed without https:// is still an address when it starts with www.
+            s = s.replace(/(^|[^\w./@-])(www\.[^\s<]+\.[^\s<]+)/gi, (m, before, u) => {
+                const out = trimLinkTail(u);
+                return before + keep('<a href="https://' + out.url + '" target="_blank" rel="noopener noreferrer">' + out.url + '</a>') + out.suffix;
             });
             s = s.replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>');
             s = s.replace(/\*([^*\n]+)\*/g, '<em>$1</em>');
@@ -2178,7 +2238,8 @@ import {
             }
             function render(id) {
                 const state = stateFor(id);
-                const waiting = _prodWaitingCommentsHTML(id, state && state.items || []);
+                const waitingRows = _prodWaitingComments(id, state && state.items || []);
+                const waiting = waitingRows.map(c => c.html).join('');
                 if (!state || state.status === 'loading') return (state && state.busy ? '<div class="prod-comment-state" data-prod-comments-state="busy">Many threads were opened in a few minutes. This one comes by itself, usually within a minute or two.</div>' : '')
                     + _prodCommentLoadingHTML() + waiting;
                 if (state.status === 'signin') return '<div class="prod-comment-state" data-prod-comments-state="signin">Sign in with your staff account to view comments.<br><button class="prod-comment-state-action" type="button" onclick="_prodComments.signIn(' + _jsAttrArg(id) + ')">Sign in to view comments</button></div>' + waiting;
@@ -2186,13 +2247,14 @@ import {
                 if (state.status === 'error') return '<div class="prod-comment-state is-error" data-prod-comments-state="error">' + (state.timedOut ? 'Comments took too long to load.' : 'Comments could not load.') + '<br><button class="prod-comment-state-action" type="button" onclick="_prodComments.retry(' + _jsAttrArg(id) + ')">Retry</button></div>' + waiting;
                 const feedback = _prodFeedbackHTML(state.feedback, state.items, id, !!(state.hasMore || state.pageIncomplete || state.moreError || state.refreshError));
                 if (!state.items.length && !feedback && !waiting) return '<div class="prod-comment-state" data-prod-comments-state="empty">No comments yet.</div>';
-                const rows = svNoteActsView('prod', id, state.items.map(_prodCommentNormalize)).map(_prodCommentHTML).join('');
+                const rows = _prodCommentThreadOrder(svNoteActsView('prod', id, state.items.map(_prodCommentNormalize)).concat(waitingRows))
+                    .map(c => c.html || _prodCommentHTML(c)).join('');
                 const refreshError = state.refreshError ? '<div class="prod-comment-state is-error">' + _calEsc(state.refreshError) + ' <button class="prod-comment-state-action" type="button" onclick="_prodComments.refresh(' + _jsAttrArg(id) + ')">Retry</button></div>' : '';
                 const more = state.hasMore
                     ? '<button class="prod-comment-more" type="button" data-prod-comments-more="1" onclick="_prodComments.loadOlder(' + _jsAttrArg(id) + ')"' + (state.loadingMore ? ' disabled aria-busy="true"' : '') + '>Load older comments</button>'
                     : '';
                 const moreError = state.moreError ? '<div class="prod-comment-state is-error">' + _calEsc(state.moreError) + ' <button class="prod-comment-state-action" type="button" onclick="_prodComments.loadOlder(' + _jsAttrArg(id) + ')">Retry</button></div>' : '';
-                return svNoteActsFailureHtml('prod', id) + refreshError + '<div class="prod-comment-feed" data-prod-comments-state="ready">' + rows + waiting + '</div>' + moreError + more + feedback;
+                return svNoteActsFailureHtml('prod', id) + refreshError + '<div class="prod-comment-feed" data-prod-comments-state="ready">' + rows + '</div>' + moreError + more + feedback;
             }
             function rows(id) {
                 const state = stateFor(id);

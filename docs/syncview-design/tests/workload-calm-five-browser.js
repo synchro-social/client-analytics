@@ -154,5 +154,44 @@ const ratio = (a, b) => { const x = luminance(a), y = luminance(b); return (Math
     } finally { await h.close(); }
   }
 
+  // ── 4. The filters under View: kept through a refresh of the tab, and the menu holds still while they are picked ──
+  h = await F.launchCalmBoard({ calm: true, viewport: { width: 1280, height: 640 } });
+  try {
+    const p = h.page;
+    await p.waitForTimeout(700);
+    console.log('--- the filters under View');
+    // A board whose height follows the filter, scrolled to its end: the page shortens under the open menu.
+    await p.evaluate(() => {
+      const pad = document.createElement('div'); pad.id = 'qaPad'; document.querySelector('.workload-view').prepend(pad);
+      new MutationObserver(() => { pad.style.height = wlState.team === 'all' ? '290px' : '0px'; }).observe(document.getElementById('wlTeamPills'), { subtree: true, attributes: true });
+      pad.style.height = '290px';
+    });
+    await p.click('[data-wl-calm-view-btn]');
+    const menuTop = () => p.evaluate(() => Math.round(document.getElementById('wlCalmViewMenu').getBoundingClientRect().top));
+    await p.locator('[data-wl-team="video"]').scrollIntoViewIfNeeded();
+    const before = await menuTop();
+    await p.click('[data-wl-team="video"]');
+    await p.waitForTimeout(120);
+    expect(Math.abs(await menuTop() - before) <= 1, 'the open menu stays where it was when a pick moves the page (' + before + ' then ' + await menuTop() + ')');
+    await p.click('[data-wl-dropdown-trigger="editor"]');
+    await p.click('[data-wl-dropdown-item="editor"][data-wl-value="' + F.EDITOR_1.id + '"]');
+    await p.click('[data-wl-calm-view-btn]').catch(() => {});
+    await p.evaluate(() => { const i = document.getElementById('wlClientSearchInput'); i.focus(); i.value = 'Client A'; i.dispatchEvent(new Event('input', { bubbles: true })); });
+    await p.evaluate(() => { const r = document.querySelector('[data-wl-client-pick="Client A"]'); r.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true })); r.click(); });
+    const filters = () => p.evaluate(() => [wlState.team, wlState.editor, wlState.client]);
+    const want = JSON.stringify(['video', F.EDITOR_1.id, 'Client A']);
+    expect(JSON.stringify(await filters()) === want, 'team, editor and client are picked (' + JSON.stringify(await filters()) + ')');
+    const again = p.url().replace(/\/workload.*/, '/#workload');
+    await p.goto(again, { waitUntil: 'domcontentloaded' });
+    await F.waitForPlanSettled(p);
+    await p.waitForTimeout(500);
+    expect(JSON.stringify(await filters()) === want, 'after a refresh all three are still on (' + JSON.stringify(await filters()) + ')');
+    expect(await p.evaluate(() => document.querySelector('[data-wl-calm-view-btn]').classList.contains('has-filter') && document.querySelector('[data-wl-team="video"]').classList.contains('active')), 'and the View button and the menu say so');
+    const tab = await h.context.newPage();
+    await tab.goto(again, { waitUntil: 'domcontentloaded' });
+    await tab.waitForFunction(() => typeof wlState === 'object' && wlState.allActiveSubs.length > 0, null, { timeout: 15000 });
+    expect(await tab.evaluate(() => wlState.team + wlState.client) === 'allall', 'a new tab starts with the whole board');
+  } finally { await h.close(); }
+
   console.log('OK workload-calm-five-browser: ' + checks + ' checks');
 })().catch(error => { console.error(error); process.exit(1); });

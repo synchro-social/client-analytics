@@ -69,6 +69,20 @@ function blank(context) {
       await jump(page, 'workload');
       expect(await page.evaluate(() => currentNav) === 'workload', 'workload: a tab alone did not open it');
 
+      // The pages without a client: Today, Messages, Time Off, Onboarding and Leads (every one said "Nothing matches").
+      for (const [typed, page_] of [['today', 'today'], ['messages', 'messages'], ['onboarding', 'staff-onboarding'], ['leads', 'leads']]) {
+        await page.evaluate(() => navTo('workload')); await page.waitForTimeout(200);
+        await page.click('body', { position: { x: 5, y: 600 } });
+        await jump(page, typed);
+        const at = await page.evaluate(() => currentNav);
+        expect(at === page_, typed + ': did not open its page (on ' + at + ')');
+      }
+      // Time Off follows its own switch: offered as soon as the staff menu offers it, by either of its words.
+      expect(await page.evaluate(() => { const item = document.getElementById('headerTimeOffMenuItem'), was = item.hidden; const at = q => (svQuickJumpOptions(q)[0] || { tab: {} }).tab.page; item.hidden = false; const on = ['time off', 'time', 'pto'].every(q => at(q) === 'time-off'); item.hidden = true; const off = at('time off') !== 'time-off'; item.hidden = was; return on && off; }), 'time off: not offered with its menu item');
+      // Two letters that start both a client and such a page: the client comes first.
+      expect(await page.evaluate(() => { WL_CLIENT_NAMES.push('Lena Fixture'); const o = svQuickJumpOptions('le'); WL_CLIENT_NAMES.pop(); return o[0].client === 'Lena Fixture' && o.some(x => !x.client && x.tab.page === 'leads'); }), 'le: the client should come before the Leads page');
+      await page.evaluate(() => navTo('workload')); await page.waitForTimeout(200);
+
       // Tab stays inside the dialog.
       await page.click('body', { position: { x: 5, y: 600 } });
       await page.keyboard.press('/');

@@ -18,7 +18,7 @@ import {
   _prodInitials, _prodLoadDeliverableProjection, _prodLoadDisplayPrefs,
   _prodPostRows, _prodPreserveProjectedFields, _prodPreviewText, _prodRefreshAuthority, _prodRestRows,
   _prodScopeSignatures, _prodSmmArtifactGate, _prodStartAuthorityRefresh, _prodState,
-  _prodTerminalCopyRead, _prodTerminalCopyWrite, _prodWarmAssigneeOptions
+  _prodTerminalCopyRead, _prodTerminalCopyWrite, _prodWarmAssigneeOptions, _prodRestoreFilters
 } from './210-production-state-writes.js';
 import {
   PROD_REFRESH_ICON, _prodAdapter, _prodApplySubIssueVisibility, _prodAvatar, _prodBatch,
@@ -1188,6 +1188,7 @@ import {
                 const statePrefs = history.state && history.state.prod ? history.state.prod : null;
                 if (statePrefs) _prodApplyDisplayPrefs(statePrefs);
                 else _prodLoadDisplayPrefs();
+                _prodRestoreFilters();
                 _prodState.detailFrom = history.state && history.state.prodFrom || null;
                 const q = new URLSearchParams(svRoute.search());
                 const group = q.get('group');

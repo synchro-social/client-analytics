@@ -74,12 +74,72 @@ const fresh = body => ({ body, audience: 'internal', requestId: '', action: 'add
   ok(reply.draft.body === '' && reply.draft.parentId === 'c1', 'Reply with an empty box starts empty');
 }
 
-// --- leaving an edit for a reply does not carry the OLD comment's text -----------
+// --- an edit in progress is not lost to another comment's Reply or Edit ----------
 {
-  const editing = Object.assign(fresh('old comment text, being edited'), { action: 'edit', commentId: 'c1' });
+  const editing = Object.assign(fresh('old comment text, being edited'), { action: 'edit', commentId: 'c1', currentBody: 'old comment text' });
   const env = composer(editing);
   env.begin('d1', 'add', 'c1');
-  ok(env.draft.body === '', 'text from an edit in progress is not turned into a reply');
+  ok(env.confirms.length === 1 && env.draft.action === 'edit' && env.draft.body === 'old comment text, being edited',
+    'Reply asks before dropping a changed edit');
+  env.confirms[0].onYes();
+  ok(env.draft.action === 'add' && env.draft.body === '', 'and its text is not turned into a reply');
+  const again = composer(Object.assign({}, editing, { action: 'edit', commentId: 'c1', body: 'old comment text, being edited' }));
+  again.begin('d1', 'edit', 'c1');
+  ok(again.confirms.length === 0 && again.draft.body === 'old comment text, being edited', 'Edit on the comment being edited keeps the change');
+}
+
+// --- what was discarded stays gone, and an edit survives a refresh ----------------
+{
+  const page = store => new Function('store', `
+    const comments = { c1: { id: 'c1', body: 'old comment text', audience: 'client', version: 3, row_updated_at: 'T1', parent_id: '' } };
+    const _prodState = { commentDrafts: new Map() };
+    const _prodComments = { find: (id, commentId) => comments[commentId] || null };
+    const _prodCommentDraftClient = () => 'fixture';
+    const _svDraftSave = (s, c, card, f, text, meta) => { if (String(text).trim()) store.set(card, JSON.parse(JSON.stringify({ text, meta: meta || {} }))); else store.delete(card); return true; };
+    const _svDraftRead = (s, c, card) => store.get(card) || null;
+    const _svDraftClear = (s, c, card) => { store.delete(card); };
+    const _prodRender = () => {};
+    const showConfirm = (title, msg, onYes) => onYes();
+    const setTimeout = () => 0;
+    ${lift('_prodCommentDraftFor')}
+    ${lift('_prodCommentDraftKeep')}
+    ${lift('_prodDraftDiscard')}
+    ${lift('_prodCommentDraftInput')}
+    ${lift('_prodCommentCancel')}
+    ${lift('_prodCommentBegin')}
+    return { begin: _prodCommentBegin, input: _prodCommentDraftInput, draft: _prodCommentDraftFor, discard: _prodDraftDiscard, cancel: _prodCommentCancel };
+  `)(store);
+  const store = new Map();
+  const a = page(store);
+  a.input('d1', 'a new comment, not sent');
+  a.begin('d1', 'edit', 'c1');   // "Discard and edit"
+  ok(page(store).draft('d1').body === '', 'the comment the person discarded does not come back after a refresh');
+  a.input('d1', 'old comment text, made better');
+  const back = page(store).draft('d1');
+  ok(back.action === 'edit' && back.commentId === 'c1' && back.body === 'old comment text, made better' && back.restored === true,
+    'an unsaved edit comes back after a refresh, as that edit');
+  ok(back.expectedVersion === 3 && back.expectedUpdatedAt === 'T1' && back.currentBody === 'old comment text' && back.audience === 'client',
+    'against the version it was started from');
+  a.input('d1', 'old comment text');
+  ok(!store.size, 'an edit put back to the original leaves nothing behind');
+  a.input('d1', 'changed again');
+  a.cancel('d1');
+  ok(page(store).draft('d1').action === 'add' && page(store).draft('d1').body === '', 'Cancel ends it for good');
+  const b = page(store);
+  b.begin('d1', 'edit', 'c1'); b.input('d1', 'changed a third time');
+  const c = page(store); c.draft('d1'); c.discard('d1');
+  ok(c.draft('d1').action === 'add' && c.draft('d1').body === '' && !store.size, 'Discard on a restored edit goes back to an empty comment');
+  ok(/_prodState\.commentDrafts\.delete\(String\(id\)\);\s*_svDraftClear\('prod', _prodCommentDraftClient\(id\), String\(id\), 'comment'\);\s*\}\s*_prodComments\.adopt/.test(lift('_prodSubmitComment')),
+    'a saved edit drops its stored copy');
+}
+
+// --- a reply stands under the comment it answers -----------------------------------
+{
+  const order = new Function(`${lift('_prodCommentThreadOrder')} return _prodCommentThreadOrder;`)();
+  const ids = list => order(list.map(([id, parent_id]) => ({ id, parent_id: parent_id || '' }))).map(c => c.id).join(',');
+  ok(ids([['a'], ['b'], ['a1', 'a'], ['b1', 'b'], ['a2', 'a']]) === 'a,a1,a2,b,b1', 'replies follow their own comment, by time');
+  ok(ids([['x1', 'gone'], ['a'], ['a1', 'a']]) === 'x1,a,a1', 'a reply to a comment that is not loaded keeps its place');
+  ok(ids([['a', 'b'], ['b', 'a']]).split(',').length === 2, 'two that name each other are both still shown');
 }
 
 // --- resolved time ---------------------------------------------------------------

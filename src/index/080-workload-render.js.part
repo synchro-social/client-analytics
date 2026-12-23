@@ -2,7 +2,7 @@ import { svLayerOpen, svLayerRelease } from './041-core-layers.js';
 import { _writeUiErrWhere, _writeUiReviewEvent, _writeUiStackWhere, _writeUiTrackSave } from './120-calendar-flags-write-repair.js';
 import { showNotify } from './040-shared-briefs.js';
 import { svCalmHtml, svCalmSet } from './097-today.js';
-import { WL_DEADLINE_PREF_KEY, WL_VIEW_PREF_KEY, wlState } from './066-core-workload-state.js';
+import { WL_DEADLINE_PREF_KEY, WL_FILTERS_KEY, WL_VIEW_PREF_KEY, wlState } from './066-core-workload-state.js';
 import {
   WL_LINEAR_WRITE_TIMEOUT_MS, WL_NATIVE_DUE_RECEIPT_RETRY_DELAYS_MS,
   WL_NATIVE_DUE_RECEIPT_SIGNAL_KEY, WL_NATIVE_DUE_RECEIPT_SIGNAL_SCHEMA, WL_PLAN_WRITE_TIMEOUT_MS,
@@ -33,7 +33,7 @@ import {
   wlIsInProgress, wlIsToDo, wlIsTweaksNeeded, wlIssueDragHandleHtml, wlPlanOriginHtml,
   wlValidRfc3339Timestamp, wlWorkloadBadgeHtml, wlWorkloadUnits, wlWorkloadWeight
 } from './069-workload-planning-helpers.js';
-import { WL_CLIENT_NAMES, wlCanonicalClient, wlNormalizeClient } from './070-core-client-names.js';
+import { WL_CLIENT_NAMES, wlCanonicalClient, wlClientIdsKnown, wlNormalizeClient } from './070-core-client-names.js';
 import {
   wlAutoPlacementTip, wlBucketByDisplayDate, wlComputeAutoPlacements, wlDayOverCapacity,
   wlDisplayDate, wlDisplayName, wlEditorCapacity, wlInitials, wlPlacementMode, wlPlanDate,
@@ -58,6 +58,23 @@ import { _prodApplyGatewayRow } from './230-production-create-comments.js';
      * dropped the moment the person picks an editor themselves. */
     let _wlCreativeDefaultDone = false;
     let _wlCreativePending = null;
+    let _wlFiltersRestored = false;
+    function wlSaveFilters() {
+        try { sessionStorage.setItem(WL_FILTERS_KEY, JSON.stringify({ team: wlState.team, editor: wlState.editor, client: wlState.client })); } catch {}
+    }
+    // Once per load. The editor waits for the rows like the smart default does, since an id the board does not know yet
+    // would be reset; whatever the person had picked, "All editors" included, wins over that default.
+    function wlRestoreFilters() {
+        if (_wlFiltersRestored) return;
+        _wlFiltersRestored = true;
+        let saved = null;
+        try { saved = JSON.parse(sessionStorage.getItem(WL_FILTERS_KEY) || 'null'); } catch {}
+        if (!saved || typeof saved !== 'object') return;
+        if (saved.team === 'video' || saved.team === 'graphics') wlState.team = saved.team;
+        if (typeof saved.client === 'string' && saved.client) wlState.client = saved.client;
+        _wlCreativeDefaultDone = true;
+        _wlCreativePending = typeof saved.editor === 'string' && saved.editor && saved.editor !== 'all' ? { id: saved.editor, name: '' } : null;
+    }
     function _wlCreativeDefaultInit() {
         if (_wlCreativeDefaultDone) return;
         _wlCreativeDefaultDone = true;
@@ -74,6 +91,7 @@ import { _prodApplyGatewayRow } from './230-production-create-comments.js';
         // Filters can name a client or editor; forget them and hide the
         // toolbar around the board, so only the sign-in note is left.
         wlState.client = 'all'; wlState.editor = 'all'; wlState.team = 'all';
+        try { sessionStorage.removeItem(WL_FILTERS_KEY); } catch {}
         const bodyEl = document.getElementById('wlBody');
         if (!bodyEl) return;
         bodyEl.innerHTML = '<div class="wl-signed-out" data-wl-signed-out>Sign in as staff to see Workload.</div>';
@@ -90,6 +108,7 @@ import { _prodApplyGatewayRow } from './230-production-create-comments.js';
     }
     async function initWorkloadView() {
         // Guarded: unit suites run this mount alone in a sandbox.
+        if (typeof wlRestoreFilters === 'function') wlRestoreFilters();
         if (typeof _wlCreativeDefaultInit === 'function') _wlCreativeDefaultInit();
         if (wlStaffSignedOut()) {
             wlRenderSignedOut();
@@ -1630,7 +1649,7 @@ import { _prodApplyGatewayRow } from './230-production-create-comments.js';
                 e.preventDefault();
                 const kind  = ddItem.getAttribute('data-wl-dropdown-item');
                 const value = ddItem.getAttribute('data-wl-value');
-                if (kind === 'editor') { wlState.editor = value; _wlCreativePending = null; }
+                if (kind === 'editor') { wlState.editor = value; _wlCreativePending = null; wlSaveFilters(); }
                 wlCloseDropdowns(null);
                 renderWorkloadAll();
                 return;
@@ -1681,6 +1700,7 @@ import { _prodApplyGatewayRow } from './230-production-create-comments.js';
             }
             if (teamBtn && root.contains(teamBtn)) {
                 wlState.team = teamBtn.getAttribute('data-wl-team') || 'all';
+                wlSaveFilters();
                 renderWorkloadAll();
                 return;
             }
@@ -1861,7 +1881,8 @@ import { _prodApplyGatewayRow } from './230-production-create-comments.js';
             if (hit) { _wlCreativePending = null; if (wlState.editor === 'all') wlState.editor = hit[0]; }
         }
         if (wlState.editor !== 'all' && !editors.some(([id]) => id === wlState.editor)) wlState.editor = 'all';
-        if (wlState.client !== 'all' && !clients.includes(wlState.client))              wlState.client = 'all';
+        // A picked client the list does not know yet is only wrong once the real client list has arrived.
+        if (wlState.client !== 'all' && !clients.includes(wlState.client) && wlClientIdsKnown()) wlState.client = 'all';
 
         const editorItems = [['all', 'All editors'], ...editors];
 
@@ -1936,6 +1957,7 @@ import { _prodApplyGatewayRow } from './230-production-create-comments.js';
         };
         const pick = (value) => {
             wlState.client = value;
+            wlSaveFilters();
             input.value = value === 'all' ? '' : value;
             if (clearBtn) clearBtn.hidden = value === 'all';
             close();
