@@ -742,3 +742,21 @@ Why: the brief this workflow writes is posted in Slack and kept in a Data Table,
 Not changed: every other node, the save of the logins in SyncView, and the finalizer (it copies the Account access block as it stands, so `scripts/n8n-finalizer-build-kickoff.js` stays byte for byte the live code; its comment and test still say "logins stay in Slack", which is out of date).
 Tested: old and new code run side by side on invented forms, also through the finalizer's code: no login came out, everything else the same. The live code was read back. Not run by hand; the next real new client is the end-to-end check.
 Undo: restore the "before" version in n8n's workflow history and publish.
+
+## 2026-12-22, the new experts landing page gets its own form, follow-up and booking messages (owner's go, 22 Dec 23:10 UTC)
+
+Workflows, before and after (all published unless it says draft):
+- New: "Experts page: form and follow-up" (`wul7vHEPSmZqhkoC`), live `d02013d7`. Saves the form, and when nobody booked within 10 minutes sends one text (8 AM to 6 PM where they live) or else one email, then one email the next day at 10 AM.
+- New: "Experts page: after booking" (`uoy85AtPwqjLR3A5`), live `bd114262`. Confirmation, next morning and day before emails, and a short brief for the person who sells on the call.
+- New data table "experts_page_leads" (`U47zoZcv2QEadIl8`).
+- Booking Handler (`ghpbQQJizAnR6p2b`): before `4ef6e4ff`, after `4f6abea8`. Leaves bookings from the new calendar to the new workflow.
+- Call Booked router (`xoPqojySDriQ8Mzh`): before `13faad0f`, after `cfc7b7bb`. Sends the new calendar's bookings to the new workflow.
+- Call Rescheduled (`lpnLIPUFSo7bURWf`): before `2d96ab44`, after `a9c49f6e`. Same, for moved calls.
+- Instant Booking Link (`cM3G9REliKpwicnR`): before `455b9abb`, after `4732fb51`. The new page's submitted forms go to the new workflow.
+- Partial Lead Capture (`8nq6jGbpmCDZxnQz`): before `f93dfcdf`, after `897eea9d`. Knows the new page.
+- Lead Guard (`BKJgWtWqRjEcuyGz`): before `29167dcf`, after `382c74eb`. Knows the new page; Meta hears about its people only once the form is submitted.
+- Lead Guard Alerts (`CX9lNwHapmF2yibK`): before `b2fd62cf`, after `6518dd4f`. The morning list also names the new page's "unsure" people.
+- DRAFT ONLY, not published: Booked Call to Meta (`s8lsPpKqWYhscLPV`), live stays `eadf6395`, draft `426662fe`. Waits for the owner's go on Meta.
+Why: the new page has its own calendar and wording. Every other page keeps its messages.
+Tested: each draft compared with the live version (only the changes above); pretend runs of the Meta step for the new and an old calendar (734480, 734481) and of the morning list (734482); one pretend lead on the live page (734489, 734490, 734493), first follow-up email arrived after 10 minutes. Not tested: a real booking.
+Undo: restore the "before" versions in n8n's workflow history and publish; unpublish the two new workflows.
