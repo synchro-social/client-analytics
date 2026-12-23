@@ -576,7 +576,11 @@ import { KASPER_SUBTABS } from './320-core-kasper-subtabs.js';
         const post = item.post, base = post._patchBase, text = v => (v == null ? '' : String(v));
         const waits = k => KASPER_COMP_STATUS_KEYS.indexOf(k) < 0 || !!(item._saving && item._saving[k.replace(/_status$/, '')]);
         const pressed = base && _kasperCardBusy(post.id) ? KASPER_PATCH_SCALARS.filter(k => text(post[k]) !== text(base[k]) && waits(k)) : [];
-        const kept = pressed.length ? _kasperKeepPressed(item, pressed, base, fresh) : [];
+        // A part noted before is still judged against the card he answered it on, never against what came after.
+        const noted = item._overtaken, was = Object.assign({}, base);
+        delete item._overtaken;
+        if (noted) noted.keys.concat(noted.keys.includes('caption_status') ? 'caption' : []).forEach(k => { was[k] = noted.base[k]; });
+        const kept = pressed.length ? _kasperKeepPressed(item, pressed, was, fresh) : [];
         _kasperAdoptServerFields(post, fresh, kept);
         post.updated_at = String(fresh.updated_at || post.updated_at || '');
         post._baseAt = post.updated_at;
@@ -611,6 +615,13 @@ import { KASPER_SUBTABS } from './320-core-kasper-subtabs.js';
             if (!_kasperPersistCache()) throw _writeUiGatewayError(507, 'repair_storage_unavailable');
         };
         checkpointCommittedSource();
+        /* A part he answered during the save before this one, which somebody else had changed too (_kasperKeepPressed). The
+           note stays until the server has been asked. If his answer was put back since (that question failed), the part is
+           not his to send: it takes the server's value, and the rest of this save goes. */
+        const overtaken = item._overtaken;
+        if (overtaken && item.post._patchBase) overtaken.keys.forEach(k => {
+            if (String(item.post[k] == null ? '' : item.post[k]) === String(overtaken.base[k] == null ? '' : overtaken.base[k])) item.post[k] = item.post._patchBase[k];
+        });
         let overall = computeOverallStatus(item.post);
         // Field-level patch: send the id, the comment cells (always — the upsert
         // 3-way-merges them), and ONLY the scalar columns that changed since this
@@ -634,9 +645,6 @@ import { KASPER_SUBTABS } from './320-core-kasper-subtabs.js';
         const began = {};   // the card as this save leaves with it: what differs later, he changed meanwhile
         for (const k of KASPER_PATCH_SCALARS) began[k] = item.post[k] == null ? '' : String(item.post[k]);
         const clashError = (conflicts, fresh) => Object.assign(new Error(_kasperConflictSentence(conflicts)), { _kasperConflict: { fields: conflicts.map(c => c.field), conflicts, fresh } });
-        // A part he answered during the save before this one, which somebody else had changed too (_kasperKeepPressed).
-        const overtaken = item._overtaken;
-        delete item._overtaken;
         const asked = overtaken ? overtaken.keys.filter(k => Object.prototype.hasOwnProperty.call(wire, k)) : [];
         if (asked.length) {
             const now = await _calReadFreshCardStamp(item.slug, item.post.id, KASPER_FRESH_COLUMNS);
@@ -649,6 +657,7 @@ import { KASPER_SUBTABS } from './320-core-kasper-subtabs.js';
                 throw clash;
             }
         }
+        if (item._overtaken === overtaken) delete item._overtaken;
         // overall status rides along only when it actually moved (or no snapshot)
         if (!base || overall !== (base.status == null ? '' : String(base.status))) wire.status = overall;
         /* Trial version card step 8 (16.3 M4): on a v2 trial card a save that carries the card's link, thumbnail, caption

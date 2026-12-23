@@ -130,6 +130,29 @@ async function refusedMixed(browser, origin) {
   expect((await alerts(t)).some(a => /caption is now at Tweaks Needed/.test(a)) && (await answered(t, ['caption']))[0] === 'Tweaks Needed', '11: ...and he is told, with the part as it is now (' + JSON.stringify(await alerts(t)) + ')');
   await t.ctx.close();
 
+  // The same, and the card cannot be read again when his caption goes: theirs still stands after his next press, that press
+  // lands, and once he reloads the card he can decide again.
+  t = await openKasper(browser, origin, STALE);
+  let reads = 0;
+  await t.ctx.route(u => /\/rest\/v1\/calendar_posts$/.test(u.pathname) && u.searchParams.get('id') === 'eq.rs1' && /kasper_seen/.test(u.searchParams.get('select') || ''), route => {
+    reads++;
+    return reads === 2 ? route.abort('failed') : route.fallback();   // 1: the refused video save; 2: the question about the caption
+  });
+  await press(t, 'video'); await sleep(300);
+  Object.assign(card(t), { caption_status: 'Tweaks Needed', updated_at: new Date(Date.now() + 1000).toISOString() });
+  await press(t, 'caption');
+  await settled(t); await sleep(500);
+  expect(reads === 2 && (await alerts(t)).some(a => /could not be re-checked/.test(a)), '11: a caption that cannot be checked is not sent, and he is told (' + reads + ' reads, ' + JSON.stringify(await alerts(t)) + ')');
+  await press(t, 'graphic');
+  await settled(t); await sleep(500);
+  expect(card(t).caption_status === 'Tweaks Needed' && card(t).graphic_status === 'Client Approval', '11: his next press lands and leaves the caption as somebody else set it (caption ' + card(t).caption_status + ', graphic ' + card(t).graphic_status + ')');
+  Object.assign(card(t), { caption_status: 'Kasper Approval', status: 'Kasper Approval', updated_at: new Date(Date.now() + 2000).toISOString() });
+  await t.page.evaluate(() => _kasperReloadCard('rs1')); await sleep(1500);
+  await press(t, 'caption');
+  await settled(t); await sleep(500);
+  expect(card(t).caption_status === 'Client Approval' && !(await alerts(t)).length, '11: ...and after Reload card his new decision goes (caption ' + card(t).caption_status + ', ' + JSON.stringify(await alerts(t)) + ')');
+  await t.ctx.close();
+
   // The first press is refused for good (the caption's words changed under it): the one pressed meanwhile still goes.
   t = await openKasper(browser, origin, STALE);
   Object.assign(card(t), { caption: 'Other words now.', updated_at: new Date().toISOString() });
