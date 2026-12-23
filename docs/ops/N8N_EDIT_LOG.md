@@ -770,3 +770,13 @@ Undo: restore the "before" versions in n8n's workflow history and publish; unpub
 Why: the first wording did not look like our usual emails and spoke about money.
 Tested: three real test bookings on the live page (734540, 734577 and one for the short message). The confirmation email arrived, the follow-up stopped for people who booked (734534), nothing went to Meta. Two were cancelled and the cancellations are recorded; that the later emails stay away shows on 23 Dec 14:00 UTC.
 Undo: restore the "before" versions in n8n's workflow history and publish.
+
+## 2026-12-23, the experts landing page: follow-up link and lead source (found in the pre-launch check)
+
+- Experts page: form and follow-up (`wul7vHEPSmZqhkoC`): before `ee8c7813-f383-4d56-92aa-f9d46e3b0c81`, after `aac51604-ffed-4593-b2ad-6bf6fb9154bc` (published 23 Dec, about 02:10 UTC).
+  - "Send Text": the link now carries the person's own answers, so the calendar does not ask again. The emails already did this.
+  - "Send Email": the link uses the calendar's new price question (`price-within-reach`), which has no number in it.
+  - "CRM: Log Form": source is `experts-ad` only for visits that carry a campaign or a paid medium, otherwise `experts-page`. Tests stay `test`.
+Why: the calendar asked for a different price than the page, the text opened an empty calendar, and every visitor counted as coming from an ad.
+Tested: live form and one test booking (734722, 734723, 734729), cancelled again; the calendar opened straight on the times and received the price answer. The text message was only built with sample data, not sent.
+Undo: restore the "before" version in n8n's workflow history and publish.
