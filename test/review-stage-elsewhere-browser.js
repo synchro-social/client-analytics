@@ -165,7 +165,7 @@ function posts(t) {
     expect((await title(t)) === k0, '4: the card stays on stage after it left his lists');
     expect((await inS(t.page, '#ta').inputValue().catch(() => '')) === 'Kasper: lift the voice a touch.', '4: his typed words are still on screen');
     const kn = t.state.upserts.length;
-    await inS(t.page, '#sendBtn').click();
+    await inS(t.page, '[data-fn-send]').click();
     await sleep(2000);
     const kup = t.state.upserts.slice(kn).filter(u => JSON.stringify(u).includes('lift the voice'));
     expect(kup.length === 1 && kup[0].id === 'rs1', '4: the words reach that card once (' + kup.map(u => u.id).join(',') + ')');

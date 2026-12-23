@@ -281,6 +281,14 @@
       "note": "Calendar drag order (calendar-reorder). Recorded as calendar_reorder.",
       "moments": "not yet"
     },
+    "188-frame-notes.js.part|_svFnAsk|SV_FN_URL|POST": {
+      "status": "reports-in-callers",
+      "callers": [
+        "svFnTick",
+        "_svFnDrain"
+      ],
+      "note": "What was asked on a video in Frame.io (frame-notes): a read, the editor's tick, and a round of notes sent there. A failed read shows nothing. A tick or a round is retried; a refusal says so and is recorded as frame_note_tick or frame_notes_post."
+    },
     "191-carousel-preview.js.part|svCarouselList|THUMBNAIL_FOLDER_RESOLVE_EF_URL|POST": {
       "status": "read",
       "note": "Asks the server for every picture of a Drive folder, to flip through a carousel (folder_preview with list). A read: it saves nothing."

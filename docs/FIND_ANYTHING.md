@@ -47,8 +47,9 @@ the native fictional-data runner `qa/staff-phone-final-pass.js`.
 
 | Question | Open |
 |---|---|
-| I'm a new session — what is this system? | `docs/truth/BRIEFING.md` (**always first**) |
-| What do C3, gates, lanes, fingerprints, Track B, and other project terms mean? | `docs/GLOSSARY.md` (plain-English definitions; check `docs/STATE_OF_THINGS.md` for today's status) |
+| I'm a new session — what is this system? | `docs/START_HERE.md` (**always first**) |
+| Why is it like this, and was it tried before? | The logbook: `node scripts/repair-notes.js <words>`. New notes are files in `docs/ops/repairs/`; 1 to 933 are in `docs/ops/OPEN_REPAIRS.md` |
+| What do C3, gates, lanes, fingerprints, Track B, and other project terms mean? | `docs/GLOSSARY.md` (plain-English definitions) |
 | Where does file/folder X live? | `REPO_MAP.md` |
 | Which n8n webhooks / Edge Functions does the app call? | `docs/truth/ENDPOINTS.md` |
 | Supabase tables, flags, write contracts | `docs/truth/SUPABASE.md` |
@@ -78,11 +79,12 @@ the native fictional-data runner `qa/staff-phone-final-pass.js`.
 
 | You saw… | It lives in | Grep |
 |---|---|---|
-| `F123` (system finding) | `docs/independence/CUTOVER_AUDIT_2026-07-13.md` + `docs/truth/BRIEFING.md` (current boundary) | `rg '\bF123\b'` |
+| `F123` (system finding) | `docs/independence/CUTOVER_AUDIT_2026-07-13.md` | `rg '\bF123\b'` |
 | `D-36` (owner decision) | `ROLLBACK.md` Live State + `EXECUTION_LOG.md` | `rg '\bD-36\b'` |
 | `OQ-12` / `KQ-2` (owner/Kasper question) | Atlas — `docs/ATLAS.md` in the `synchrosocial` repo | `rg 'OQ-12'` there |
 | `VA-3` (vault-audit finding) | `docs/audits/2026-07-19-vault-audit.md` | `rg '\bVA-3\b'` |
 | `P3` (owner pin) | `docs/vision/STEP_BACK_2026-07-18.md` | — |
+| `OPEN_REPAIRS 733` or `repairs/2026-12-24-…` (a logbook note) | `docs/ops/OPEN_REPAIRS.md` or that file in `docs/ops/repairs/` | `node scripts/repair-notes.js 733` |
 | A dated audit | `docs/audits/` (immutable evidence; conclusions live in `docs/truth/`) | — |
 | F27 corrective source proof | `docs/audits/2026-07-21-f27-corrective-source-proof.md` | `rg 'P1-1|P1-2|Safe drill contract'` |
 | F27 install operator toolkit proof | `docs/audits/2026-07-22-f27-install-operator-toolkit.md` | `rg 'Preparatory|private round-trip|source-exact|nothing live'` |

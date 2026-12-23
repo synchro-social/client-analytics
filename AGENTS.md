@@ -97,8 +97,8 @@ popups, and number spinners are not acceptable on branded surfaces; reuse the
 documented SyncView controls and verify keyboard, tooltip, theme, and mobile
 states as part of the feature, not as optional cleanup.
 
-**New session? Read `docs/truth/BRIEFING.md` first** — it front-loads what you'd otherwise
-re-discover (system shape, where truth lives, enforced invariants, live-system safety).
+**New session? Read `docs/START_HERE.md` first**: one short page with the parts, where each
+question is answered, how to check what is live, and the rules that protect clients.
 Check `docs/truth/` before re-auditing anything; those docs are current-state,
 updated in place, and drift-checked by `test/truth-sync.js`.
 
@@ -331,7 +331,7 @@ two or more, up to 41): serious P1 points kept arriving at about one per round
 in the deep PRs, and smaller P2 points at about 0.9 per round. So:
 
 - UI, display and flagged feature PRs stop at **2 rounds**. Leftover P2 points
-  go to `docs/ops/OPEN_REPAIRS.md` as follow-ups, not into more fixes. A P1 fix
+  go to a GitHub issue or the change's note in `docs/ops/repairs/` as follow-ups, not into more fixes. A P1 fix
   pushed in round 2 still gets one re-check of that commit, and any PR that
   matches the next bullet (saving, permissions, migrations, Edge Functions) uses
   that bullet, whatever else it changes.

@@ -17,3 +17,6 @@
 - Guards: `archive-moves-tasks-postgres`, `create-post-names-kept-browser`, `typed-words-survive-refresh-browser` (T10),
   `calendar-sheet-caption-wheel-browser`, `review-stage-gauntlet3-browser` ("caption editor survives post switch"), `card-links-browser`, and the two archive
   suites. Undo: revert the merge, then run the rollback in the migration's header.
+- **23 Dec, later.** The click test repeated on the real site: all six pass, and the small ones. It found one more: a card restored within a minute of its
+  archive, with a refresh before the answer, stayed hidden although it was back. The browser's own note of archived cards is now taken away before the
+  restore is sent (186 `_arxSaveCard`), not after the answer. Guard: `archived-restore-browser`, "refresh at once", Calendar and Samples.

@@ -7,16 +7,29 @@
             localStorage.removeItem('syncview_linearIssuesCache_v1');
         }
     } catch (e) {}
-    // The cache mode for the REST reads the page repeats all day. Usually none: Chrome asks the CORS permission question
-    // again on every call that has one, and the REST answers carry nothing a browser may keep them by. But until the load
-    // event has ended, a page reached with Back (or a restored tab) reuses any stored answer whatever its age, so until
-    // then these reads say no-store. A browser that cannot tell says no-store too. (test/calls-ask-once-browser.js)
+    // The cache mode for the reads the page repeats all day. Usually none: Chrome asks the CORS permission question again
+    // on every call that has one, and the REST answers carry nothing a browser may keep them by. But a page reached with
+    // Back, or a restored, duplicated or woken tab (all "back_forward"), reuses any stored answer whatever its age until
+    // its load event has ended, so until then its reads say no-store. A browser that cannot tell says no-store too.
     window.__svReadCache = function () {
         try {
             var nav = performance.getEntriesByType('navigation')[0];
-            return nav && nav.loadEventEnd > 0 ? 'default' : 'no-store';
+            return nav && (nav.type !== 'back_forward' || nav.loadEventEnd > 0) ? 'default' : 'no-store';
         } catch (e) { return 'no-store'; }
     };
+    // On such a page every read of ours that sets no mode gets it here; on any other page fetch is left alone.
+    // (test/calls-ask-once-browser.js)
+    if (window.fetch && window.__svReadCache() === 'no-store') {
+        window.fetch = (function (ask) {
+            return function (input, init) {
+                var ours = !(input instanceof Request) && String(input).indexOf('https://uzltbbrjidmjwwfakwve.supabase.co/') === 0;
+                if (ours && !(init && (init.cache || (init.method && init.method !== 'GET'))) && window.__svReadCache() === 'no-store') {
+                    init = Object.assign({}, init, { cache: 'no-store' });
+                }
+                return ask.call(window, input, init);
+            };
+        })(window.fetch);
+    }
     (function () {
         try {
             var de = document.documentElement;

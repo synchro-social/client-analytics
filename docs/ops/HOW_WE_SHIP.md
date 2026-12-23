@@ -26,7 +26,7 @@ Nobody picks the speed by hand. `scripts/ci-changes.js` reads the files of the p
 5. **Merge** (squash). Light and Normal: the thread merges its own change. Careful: the supervisor merges after one independent review. Never merge on red, never skip or weaken a test to get green.
 6. **Live.** The site publishes by itself on merge. Edge Functions deploy by themselves on merge, the saving functions too. A merge that adds a migration holds its functions until the migration is applied.
 7. **Check it on the real site, then say it is live.** "Live" means merged, published, and seen working.
-8. **Write it down once:** the pull request text says what and why; the supervisor's daily record gets one line.
+8. **Write it down once:** the pull request text says what and why; the supervisor's daily record gets one line. A change in how the system behaves also gets a logbook note (below).
 
 ## What runs when
 
@@ -50,6 +50,10 @@ Nobody picks the speed by hand. `scripts/ci-changes.js` reads the files of the p
 - A really big feature ships behind a runtime flag, on for the owner first. Normal fixes and polish ship to everyone.
 - n8n workflows are never edited without the owner's go in that same request.
 
-## Follow-ups
+## The logbook
 
-`docs/ops/OPEN_REPAIRS.md` stays append-only for anything that changes how the system behaves. A small leftover from a review goes in a GitHub issue, not the ledger.
+Anything that changes how the system behaves gets one note, in **its own small file**: `docs/ops/repairs/YYYY-MM-DD-few-words.md`, with `# Title` on the first line, then why, what changed, what is left, the tests and the undo. No number; refer to it by its file name. [How to write one](repairs/README.md). `node scripts/repair-notes.js <words>` searches all notes, old and new.
+
+`OPEN_REPAIRS.md` holds notes 1 to 933 and is closed since 23 Dec 2026: everyone wrote to its end, so changes made at the same time clashed there. The safety checks refuse a new entry in it. If your branch still has one, move its text to a new file and take main's copy of `OPEN_REPAIRS.md`.
+
+A small leftover from a review goes in a GitHub issue, not the logbook.

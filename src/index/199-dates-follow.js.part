@@ -59,7 +59,7 @@ import { _isClientLink } from './260-production-refresh-boot.js';
     }
     async function _dfWrite(slug, part, due, retried) {
         const response = await fetch(PROD_WRITE_EF_URL, {
-            method: 'POST', cache: 'no-store',
+            method: 'POST',
             headers: _syncviewEfHeaders(Object.assign(_dfKey(), { 'Content-Type': 'application/json' }), PROD_WRITE_EF_URL),
             body: JSON.stringify({ operation: 'due', surface: 'production', entity: 'deliverable', id: part.id, client_slug: slug,
                 request_id: 'calendar:due:' + crypto.randomUUID(), source_edited_at: new Date().toISOString(), expected_updated_at: part.seen, due_date: due })

@@ -38,6 +38,7 @@ import {
   _calShowUrgent, _calStringifyComments, _kasperCompReviewable, _kasperOpenTweakCount,
   _kasperPanelComps, _kasperUndecidedComps
 } from './190-calendar-approval-comments.js';
+import { svFnLanded } from './188-frame-notes.js';
 import { _sxrKasperLoadQueue, _sxrKasperRenderCard, _sxrKasperRenderHistorySection, _sxrKasperState } from './290-samples-writes-review.js';
 import {
   KASPER_FRESH_COLUMNS, _kasperLocalFlagLive, _kasperSamplesEnabled, _kasperUrgentSupersedes, _kasperTakeServer, _kasperIsFinished,
@@ -1869,6 +1870,7 @@ import { svTrialErrorText, svTrialPrimeAll, svTrialRouted, svTrialScrap, svTrial
         _kasperRepaintCard(pid);
         try {
             await _kasperPersistPost(item, press && { owner: press.owner });
+            svFnLanded(pid, body);
             // Deliberately NO _calPostLinearComment — plain notes don't ping the editor.
             item._saving[comp] = false;
             _kasperPersistCache();
@@ -1961,7 +1963,7 @@ import { svTrialErrorText, svTrialPrimeAll, svTrialRouted, svTrialScrap, svTrial
         item._errors[comp] = null;
         const free = _kasperBusyStart(pid);
         _kasperRepaintCard(pid);
-        let nativeCommentCommitted = false;
+        let nativeCommentCommitted = false, saved = false;
         try {
             const linUrl = _calLinearUrlFor(item.post, comp);
             const fits = _kasperFits(press, () => 'Tweaks Needed', 'your change request');
@@ -1984,6 +1986,7 @@ import { svTrialErrorText, svTrialPrimeAll, svTrialRouted, svTrialScrap, svTrial
                 refs: acknowledgement && acknowledgement.source_repair ? [acknowledgement.source_repair] : [],
                 companions, owner: press && press.owner, answered: { [comp]: press && press.seen && press.seen[comp] ? press.seen[comp].status : prev[subKey] }
             });
+            saved = true;
             item._saving[comp] = false;
             // Persist now so a page reload before the next 30 s poll still
             // remembers the touched flag + TN status.
@@ -2025,6 +2028,7 @@ import { svTrialErrorText, svTrialPrimeAll, svTrialRouted, svTrialScrap, svTrial
                 _kasperNoteSaveFailure(item, e, approveAfterTweaks ? 'Approve after tweaks' : 'Your change request', press && press.resumed && !nativeCommentCommitted ? [body] : null);
             }
         } finally {
+            if (saved || nativeCommentCommitted) svFnLanded(pid, body);   // his timed notes go on Frame.io (188)
             _kasperPressDone(press);
             free();
         }
@@ -2510,7 +2514,7 @@ import { svTrialErrorText, svTrialPrimeAll, svTrialRouted, svTrialScrap, svTrial
         }
         if (press.act === 'message') return noted() ? null : () => _kasperAddCommentComp(pid, comps[0], '', press);
         if (press.act === 'change') {
-            if (noted() && !waits(comps[0])) return null;
+            if (noted() && !waits(comps[0])) { svFnLanded(pid, press.note.body); return null; }
             if (word(comps[0]) === 'Tweaks Needed' || same(comps[0])) return () => _kasperRequestTweakComp(pid, comps[0], press.aat, { kept: press });
             _kasperWordsBack(item, comps[0], press.note.body, comps[0]);
             _kasperSetSaveAlert(pid, post.name, item.client, 'conflict', 'Not saved: the ' + _kasperPartWords(comps).toLowerCase() + ' changed before your change request was sent.', [press.note.body]);
