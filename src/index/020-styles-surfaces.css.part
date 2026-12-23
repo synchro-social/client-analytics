@@ -1179,13 +1179,13 @@
 
         /* Organizer — inline-editable cards */
         .cal-organizer-wrap { padding: 4px 0; }
-        .cal-organizer-strip { display: flex; gap: 14px; overflow-x: auto; padding: 10px 4px 6px; align-items: flex-start; min-height: 320px;
-            /* Generous right runway so the user can scroll past the last
-               card into empty canvas — and so a newly added card can be
-               scrolled into the centre of the viewport instead of pinning
-               against the right edge of the strip. Clamped so the empty
-               space stays sensible on tiny and wide screens. */
-            scroll-padding-right: clamp(120px, 40vw, 800px); }
+        .cal-organizer-strip { display: flex; gap: 14px; overflow-x: auto; padding: 10px 4px 6px; align-items: flex-start; min-height: 320px; }
+        /* Generous right runway so the user can scroll past the last card into
+           empty canvas, and so a newly added card can be scrolled into the
+           centre of the viewport instead of pinning against the right edge of
+           the strip. Clamped so the empty space stays sensible on tiny and wide
+           screens. Never scroll-padding for it: the browser keeps the caret out
+           of that part too, so typing there threw the Sheet sideways. */
         .cal-organizer-strip::after { content: ''; flex: 0 0 clamp(120px, 40vw, 800px); align-self: stretch; }
         /* Staff desktop Sheet (owner, 2026-10-31): the strip runs the full width
            of the window, so a card scrolling sideways slides off the screen
@@ -3211,6 +3211,20 @@
         .cal-nav-btn:hover { color: var(--text-primary); border-color: var(--sv-border-aaa); }
         .cal-month-label { flex: 1; min-width: 0; margin-left: 6px; font-size: 1.06rem; font-weight: 700; color: var(--text-primary); }
         .cal-month-none { margin-left: 8px; font-size: 0.82rem; font-weight: 500; color: var(--text-secondary); }
+        /* The client's month in one line (180 _calMonthSumHtml): beside its name on a computer, a row of its own under it on
+           a tablet or a phone. */
+        .cal-month-sum { display: flex; align-items: center; justify-content: flex-end; gap: 6px 16px; min-width: 412px; min-height: 20px; margin-left: auto; font-size: 0.82rem; font-weight: 500; line-height: 20px; color: var(--text-secondary); white-space: nowrap; }
+        .cal-month-sum b { font-weight: 700; color: var(--text-primary); }
+        .cal-month-sum-i::before { content: ''; display: inline-block; width: 9px; height: 9px; margin-right: 6px; border-radius: 3px; background: var(--border); }
+        .cal-month-sum-i[data-k="posted"]::before { background: var(--cal-status-posted-bg); }
+        .cal-month-sum-i[data-k="scheduled"]::before { background: var(--cal-status-scheduled-bg); }
+        .cal-month-sum-i[data-k="approved"]::before { background: var(--cal-status-approved-bg); }
+        .cal-month-sum-i[data-k="client-approval"]::before { background: var(--cal-status-client-approval-bg); }
+        @media (max-width: 1279px) { .cal-month-sum-all { display: none; } }
+        @media (max-width: 1023px) {
+            .cal-month-header:has(> .cal-month-sum) { flex-wrap: wrap; }
+            .cal-month-sum { flex: 0 0 100%; flex-wrap: wrap; justify-content: flex-start; min-width: 0; margin-left: 0; }
+        }
         .cal-today-btn { padding: 6px 14px; border-radius: 7px; border: 1px solid var(--border); background: var(--white); font-family: inherit; font-size: 0.76rem; font-weight: 700; cursor: pointer; color: var(--text-primary); }
         .cal-today-btn:hover { border-color: var(--sv-border-aaa); }
 
@@ -3228,6 +3242,7 @@
             html.sv-rs-full .cal-month-header { position: sticky; top: var(--sv-rs-head, 54px); z-index: 40; background: var(--bg); }
             html.sv-rs-full .cal-month-heads { top: calc(var(--sv-rs-head, 54px) + 48px); }
             html.sv-rs-full:has(#svReviewStage + * :is(.cal-month-wrap, .cal-week-wrap)) { scroll-padding-top: calc(var(--sv-rs-head, 54px) + 80px); }
+            @media (max-width: 1023px) { html.sv-rs-full .cal-month-header:has(> .cal-month-sum) ~ .cal-month-heads { top: calc(var(--sv-rs-head, 54px) + 76px); } }
         }
         .cal-month-head { padding: 0 9px 7px; font-size: 0.76rem; font-weight: 600; color: var(--text-secondary); }
         /* An empty day is as tall as a day holding one small card (padding 12 + date row 22 + gap 4 + the card, whose
@@ -3243,7 +3258,7 @@
         .cal-month-cell.today { background: var(--sv-bg-eff3ff); }
         .cal-month-cell.today:hover { background: var(--sv-bg-e7edff); }
         .cal-month-cell.today .cal-month-num { background: var(--sv-bg-4f46e5); color: var(--text-inverse); border-radius: 7px; width: 22px; height: 22px; display: inline-flex; align-items: center; justify-content: center; }
-        .cal-month-cellhead { display: flex; align-items: center; gap: 5px; min-height: 22px; }
+        .cal-month-cellhead { display: flex; align-items: center; gap: 5px; min-height: 22px; user-select: none; -webkit-user-select: none; }
         .cal-month-dow { font-size: 0.6rem; font-weight: 800; color: var(--text-muted); text-transform: uppercase; letter-spacing: 0.05em; }
         /* The row above names the weekday, so in the grid only a screen reader hears it with each date. A phone lists the days and shows it. */
         @media (min-width: 768px) { .cal-month-dow { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; } }
@@ -5073,13 +5088,16 @@
            would turn its label to mush: show "off" as a quiet fill instead. */
         html.pocket-admin-phone[data-theme="dark"] #kasperContent :is(.si-btn, .cc-btn, .pto-submit, .hp-btn.primary):disabled { opacity: 1; background: var(--field-bg-hover); border-color: var(--border); color: var(--disabled-fg); }
         /* Toast (Undo + confirmations) */
-        .sv-toast { position: fixed; bottom: 24px; left: 50%; transform: translateX(-50%) translateY(10px); background: var(--toast-bg); color: var(--toast-color); border-radius: 12px; padding: 11px 16px; display: flex; align-items: center; gap: 14px; font-size: 0.84rem; font-weight: 600; box-shadow: 0 10px 32px var(--sv-shadow-rgba-0-0-0-0_28); z-index: 3000; opacity: 0; transition: opacity 0.18s ease, transform 0.18s ease; max-width: min(92vw, 480px); }
+        .sv-toast { position: fixed; bottom: 24px; left: 50%; transform: translateX(-50%) translateY(10px); background: var(--toast-bg); color: var(--toast-color); border-radius: 12px; padding: 11px 16px; display: flex; align-items: center; gap: 14px; font-size: 0.84rem; font-weight: 600; box-shadow: 0 10px 32px var(--sv-shadow-rgba-0-0-0-0_28); z-index: 3000; opacity: 0; transition: opacity 0.18s ease, transform 0.18s ease; width: max-content; max-width: min(92vw, 480px); }
+        .sv-toast:has(.is-quiet) { max-width: min(92vw, 560px); }
         .sv-toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
         /* Reserve the review controls' room even before the optional header chrome has mounted. */
         body:has(> .sv-toast) #svReviewStage { --rs-toast: 96px; }
-        .sv-toast-msg { line-height: 1.35; }
+        .sv-toast-msg { line-height: 1.35; text-wrap: pretty; }
         .sv-toast-action { background: var(--sv-bg-rgba-255-255-255-0_16); border: none; color: var(--sv-fg-fff); font-family: inherit; font-size: 0.8rem; font-weight: 800; border-radius: 8px; padding: 6px 13px; cursor: pointer; flex-shrink: 0; transition: background 0.13s; }
         .sv-toast-action:hover { background: var(--sv-bg-rgba-255-255-255-0_28); }
+        .sv-toast-action.is-quiet { background: none; padding: 6px 4px; margin-left: -4px; }
+        .sv-toast-action.is-quiet:hover { text-decoration: underline; }
         /* Kasper queue: which components still need his decision (collapsed card) */
         .kcard-comp-pills { display: inline-flex; gap: 4px; align-items: center; }
         .kcard-comp-pill { font-size: 0.6rem; font-weight: 800; text-transform: uppercase; letter-spacing: 0.05em; background: var(--sv-bg-fff7ed); color: var(--sv-fg-9a3412); border: 1px solid var(--sv-border-fed7aa); border-radius: 99px; padding: 1px 8px; line-height: 1.5; }
@@ -5326,6 +5344,7 @@
         .pto-upcoming-list { display: grid; gap: 8px; }
         .pto-upcoming-row { display: flex; align-items: center; justify-content: space-between; gap: 14px; border: 1px solid var(--border-light); border-radius: 11px; padding: 11px 12px; background: var(--surface-subtle); }
         .pto-upcoming-row strong { color: var(--text-primary); font-size: 0.73rem; }
+        .pto-cover-pick { flex: none; width: 190px; max-width: 100%; }
         .pto-admin-history { margin-top: 14px; border-top: 1px solid var(--border-light); padding-top: 12px; }
         .pto-admin-history summary { color: var(--text-secondary); font-size: 0.67rem; font-weight: 800; cursor: pointer; list-style: none; display: flex; align-items: center; justify-content: space-between; gap: 10px; }
         .pto-admin-history summary::-webkit-details-marker { display: none; }
@@ -5938,6 +5957,7 @@
             /* Shared: header, unscheduled tray. */
             html.boot-client .cal-tab-view .cal-month-header { gap: 8px; padding: 0; margin: 0 0 12px; }
             html.boot-client .cal-tab-view .cal-month-label { font-size: 1.08rem; font-weight: 800; letter-spacing: -0.01em; }
+            html.boot-client .cal-tab-view .cal-month-sum { min-height: 38px; padding: 4px 2px 0; font-size: 0.92rem; line-height: 22px; }
             html.boot-client .cal-tab-view .cal-nav-btn { width: 44px; height: 44px; font-size: 1.25rem; flex-shrink: 0; }
             html.boot-client .cal-tab-view .cal-today-btn { min-height: 44px; padding: 0 16px; font-size: 0.84rem; flex-shrink: 0; }
             html.boot-client .cal-tab-view .cal-week-year,
@@ -6823,6 +6843,7 @@
         .sv-jump-touch { display: none; flex: none; width: 30px; height: 30px; margin-left: 6px; place-items: center; border: 1px solid var(--border); border-radius: 8px; background: var(--white); color: var(--text-secondary); cursor: pointer; }
         @media (hover: none) and (pointer: coarse) { .sv-jump-touch { display: inline-grid; } }
         .sv-client-row-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        .sv-client-row-who { flex: none; max-width: 50%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 0.74rem; font-weight: 500; color: var(--text-muted); }
         .sv-client-item { position: relative; }
         .sv-client-item.has-forget .sv-client-row { padding-right: 36px; }
         .sv-client-forget { position: absolute; top: 50%; right: 6px; transform: translateY(-50%); width: 22px; height: 22px; display: grid; place-items: center; border: 0; border-radius: 6px; background: transparent; color: var(--text-muted); cursor: pointer; opacity: 0; }

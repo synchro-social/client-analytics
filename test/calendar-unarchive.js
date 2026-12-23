@@ -181,6 +181,8 @@ function rest() {
   ok(p.action === 'to' && p.target === 'canceled', 'a parked finished item goes back to that finished status');
   p = P({ current: { status: 'backlog' }, events: [ev({ from_status: 'backlog' })] });
   ok(p.action === 'to' && p.target === 'todo' && p.text === 'to To do', 'already in Backlog before the archive -> To do');
+  p = P({ current: { status: 'backlog' }, events: [ev({ ts: '2026-09-28T10:00:07Z', from_status: 'backlog' }), ev({ action: 'card_archived' })] });
+  ok(p.action === 'to' && p.target === 'smm_approval', 'parked by the server and again by an old page -> the first line has the answer');
   p = P({ current: { status: 'backlog' }, events: [] });
   ok(p.action === 'to' && p.target === 'todo' && p.reason === 'no_record', 'Backlog with no record of where it came from -> To do (owner, A1)');
   for (const st of ['approved', 'scheduled', 'posted', 'canceled', 'duplicate']) {

@@ -35,6 +35,12 @@ import { clientMap } from './040-shared-briefs.js';
      *      client. It never changes who owns a client: the roster, the review
      *      queue and n8n do not read it. A staff member with no roster entry
      *      sees only their grants (svAlsoSeesNames).
+     *   7. COVER (Sidney, 23 Dec 2026): while an account manager is away, the
+     *      person named on their time off (Time Off, "Who covers") also sees
+     *      that manager's clients, under "Covering for ... until ...", on
+     *      those days only (svCoverGroups). Served beside the roster, days
+     *      included. Like rule 6 it never changes who owns a client, and a
+     *      client the person already has stays where it is.
      *
      * Everything here is pure over its inputs except svCurrentClients, which
      * reads the loaded Clients Info rows. */
@@ -130,6 +136,32 @@ import { clientMap } from './040-shared-briefs.js';
         }
         return out;
     }
+    /* Rule 7: the covers of today, [{ viewer_member_id, viewer_name,
+       manager_slug, away_name, from, until }]. The day is checked here as
+       well as on the server, so a page left open overnight is right. */
+    const _svFirst = name => String(name || '').trim().split(/\s+/)[0];
+    function svCoversOn(covers, day) {
+        return (Array.isArray(covers) ? covers : []).filter(c => c && c.manager_slug && c.from <= day && c.until >= day);
+    }
+    // One group per person covered for: { away, until, names }, longest away last. Two leaves in a row are one group.
+    function svCoverGroups(covers, managers, memberId, day) {
+        const mine = svCoversOn(covers, day).filter(c => String(c.viewer_member_id || '') === String(memberId || '') && memberId);
+        const groups = new Map();
+        for (const c of mine) {
+            const g = groups.get(c.manager_slug);
+            if (g) { if (c.until > g.until) g.until = c.until; continue; }
+            groups.set(c.manager_slug, { away: _svFirst(c.away_name), until: c.until, names: svAlsoSeesNames([c], managers, memberId) });
+        }
+        return [...groups.values()].filter(g => g.names.length).sort((a, b) => a.until.localeCompare(b.until));
+    }
+    // "Ana", or "Ana, Maya covers" while Ana is away. '' for a client nobody runs, or before the roster is here.
+    function svWhoRuns(name, managers, covers, day) {
+        const key = svClientKey(name);
+        const m = key && svActiveManagers(managers).find(x => Array.isArray(x.source_clients) && x.source_clients.some(c => svClientKey(c) === key));
+        if (!m) return '';
+        const by = [...new Set(svCoversOn(covers, day).filter(c => String(c.manager_slug) === String(m.slug)).map(c => _svFirst(c.viewer_name)).filter(Boolean))];
+        return _svFirst(m.name) + (by.length ? ', ' + by.join(' and ') + (by.length > 1 ? ' cover' : ' covers') : '');
+    }
     /* Which clients a Today-style view shows: 'mine' or 'all'.
        isAdmin: the signed-in role is admin. onRoster: an active roster entry
        matched them. Only an admin who is not on the roster sees all. */
@@ -144,4 +176,4 @@ import { clientMap } from './040-shared-briefs.js';
         return [...cur].filter(([k]) => !owned.has(k)).map(([, n]) => n);
     }
 
-export { svAlsoSeesNames, svClientKey, svCurrentClients, svOwnTestClients, svRosterEntryFor, svScopeMode, svSmmCurrentClients };
+export { svAlsoSeesNames, svClientKey, svCoverGroups, svCurrentClients, svOwnTestClients, svRosterEntryFor, svScopeMode, svSmmCurrentClients, svWhoRuns };

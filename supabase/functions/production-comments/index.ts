@@ -16,6 +16,7 @@ import { chunkIds } from "./chunks.mjs";
 import { readLegacyFeedback } from "./feedback.mjs";
 import { makePictureCache, picturePlan, resolvePictures } from "./pictures.mjs";
 import { buildConversation, clientKey, collectMessages, inboxScope, inboxView, isClosedPost, rosterEntryFor, unreadMark, visibleMessages } from "./inbox.mjs";
+import { coverToday, loadCoverGrants } from "../_shared/time-off-cover.mjs";
 import {
   audienceAllowed,
   clean,
@@ -672,8 +673,10 @@ async function inboxScopeFor(
   }
   const names = new Map<string, string>();
   for (const c of (clients.data || []) as unknown as JsonMap[]) names.set(clean(c.slug), clean(c.display_name));
-  // smm_also_sees is optional: a missing grant list narrows, never widens.
-  return { scope: inboxScope(member, managers.data || [], also.error ? [] : (also.data || []), clients.data || []), names, smmIds };
+  // smm_also_sees is optional: a missing grant list narrows, never widens. So are the covers of today.
+  const today = coverToday();
+  const grants = [...(also.error ? [] : (also.data || [])), ...await loadCoverGrants(supabase, managers.data || [], today, today)];
+  return { scope: inboxScope(member, managers.data || [], grants, clients.data || []), names, smmIds };
 }
 
 async function handleInbox(supabase: SupabaseClient, principal: Principal, body: JsonMap): Promise<Response> {

@@ -191,6 +191,8 @@ const PICKER_SOURCES = [
      so it renders nothing -- stubbed rather than extracted with its storage
      readers. */
   "function _calNativeSavedBoxHtml() { return ''; }",
+  // Keeping the names and who does the work in this browser: test/create-post-names-kept-browser.js.
+  'function _calNativeDraftKeep() {}',
   extract('_calRenderNativePostChoice'),
   extract('_calNativePrevBatchPick'),
   // 180 is a module: it writes 170's dialog state through these setters.

@@ -3,6 +3,7 @@
   "scope": "Unit CI plus separately required isolated/private-input preparation profiles; deferred is NOT_RUN, never PASS",
   "unit": [
     "note-reactions.js",
+    "archive-moves-tasks-postgres.js",
     "scrapped-clip-closes-tasks-postgres.js",
     "card-file-reaches-task-postgres.js",
     "early-warnings.js",
@@ -37,6 +38,7 @@
     "browser-guards-wired.js",
     "prod-comment-restored-request-id.js",
     "samples-notes-lifecycle-busy.js",
+    "time-off-cover.js",
     "tiktok-create-keeps-key.js",
     "post-folder-sort.js",
     "post-source-logic.js",
@@ -1639,6 +1641,14 @@
       "ci": "representative"
     },
     {
+      "file": "create-post-names-kept-browser.js",
+      "route": "isolated_browser",
+      "required_for_release": true,
+      "required_inputs": "Installed repository Playwright and Chromium; every backend call answered locally, no hosted credentials and no live data. Drives Create Post in the Calendar and in Samples: names and who does the work after a refresh, during a create and after a refused one, the window's name, the saved line and the 160 letter limit.",
+      "reproduce": "node test/create-post-names-kept-browser.js (after repository Playwright/Chromium setup; CHROME_PATH=<chrome> to use an installed Chrome)",
+      "ci": "representative"
+    },
+    {
       "file": "create-post-batch-description-browser.js",
       "route": "isolated_browser",
       "required_for_release": true,
@@ -2267,6 +2277,22 @@
       "ci": "representative"
     },
     {
+      "file": "dates-follow-browser.js",
+      "route": "isolated_browser",
+      "required_for_release": true,
+      "required_inputs": "Installed repository Playwright and Chromium; every backend call answered locally, fictional test client and cards, no hosted credentials. Moving a post offers to move the due date of its unfinished parts by the same days, from the Month, the card date box and Set days; nothing is written unless it is pressed, a conflict is resolved, a refusal can be tried again and Undo puts it back.",
+      "reproduce": "node test/dates-follow-browser.js (after repository Playwright/Chromium setup)",
+      "ci": "representative"
+    },
+    {
+      "file": "time-off-cover-browser.js",
+      "route": "isolated_browser",
+      "required_for_release": true,
+      "required_inputs": "Installed repository Playwright and Chromium; every backend call answered locally, invented people and clients, no hosted credentials. Approving an account manager time off asks who covers and saves it on that time off; the person who covers sees those clients on Today and in the client menu until the last day; searching a client says who runs it and who covers.",
+      "reproduce": "node test/time-off-cover-browser.js (after repository Playwright/Chromium setup)",
+      "ci": "representative"
+    },
+    {
       "file": "calendar-quiet-bar-browser.js",
       "route": "isolated_browser",
       "required_for_release": true,
@@ -2496,6 +2522,14 @@
       "required_for_release": true,
       "required_inputs": "Installed repository Playwright and Chromium; every backend call answered locally (the shared fixture in test/fixtures/review-stage-fixture.js: fictional cards and staff member), no hosted credentials and no live data. A card link opens the card in the window over Month and marks it; the mark survives redraws, clicks and a refresh; Open in Sheet centres the marked card and goes back; every link button offers the team's and the client's link; a client's link for one post opens on it; Kasper's ping opens that card; a phone keeps its full-screen card.",
       "reproduce": "node test/card-links-browser.js (after repository Playwright/Chromium setup)",
+      "ci": "representative"
+    },
+    {
+      "file": "client-phone-review-bar-browser.js",
+      "route": "isolated_browser",
+      "required_for_release": true,
+      "required_inputs": "Installed repository Playwright and Chromium; every backend call answered locally (the shared fixture in test/fixtures/review-stage-fixture.js: fictional client and cards), no hosted credentials and no live data. On a client's phone, seven sizes from 320 wide: the whole video stands between the steps and the bar, both answers are on screen without scrolling and nothing sticks out sideways; the bar gives way to a change being written and to the keyboard, and carries Next or Finish. In Month with Collaborative mode off: posts waiting for the client show, posts being made do not, a part still being made is covered, and one line counts the month.",
+      "reproduce": "node test/client-phone-review-bar-browser.js (after repository Playwright/Chromium setup)",
       "ci": "representative"
     },
     {

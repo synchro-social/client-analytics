@@ -33,7 +33,7 @@ import {
 } from './140-calendar-legacy-outbox.js';
 import { _calMarkLocalStatus, _calV2Log } from './150-calendar-hydration-import.js';
 import {
-  _calClientFirstName, _calClientScrapped, _calIsClientReady,
+  _calClientFirstName, _calClientScrapped, _calClientSees,
   _calClientCompPillsHtml, _calCompStatusLabel, _calDeriveThumb, _calDeriveThumbInfo,
   _calPhoneClient, _calPhoneSectionHtml,
   _calFolderOpenUrl, _calFrameOpenUrl, _calIsFolderLink, _calIsFrameLink, _calMiniLinkBadgeHtml,
@@ -1706,7 +1706,7 @@ import { svCalOpened, svCalOpenInSheet } from './199-card-links.js';
         const p = calState.posts.find(x => x.id === id);
         // Gone meanwhile: archived by a teammate, or (client link) scrapped or taken back by the team, as on the client's
         // Sheet. A post being typed in is still in the list (150), so nothing typed is lost here.
-        if (!p || _calClientScrapped(p) || (_isClientLink && !_calIsCollabOn() && !_calIsClientReady(p))) {
+        if (!p || _calClientScrapped(p) || (_isClientLink && !_calIsCollabOn() && !_calClientSees(p))) {
             closeCalPreview();
             if (!_isClientLink) showToast('This post is no longer on the calendar.');
             return true;

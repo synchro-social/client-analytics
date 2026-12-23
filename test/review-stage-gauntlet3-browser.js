@@ -134,10 +134,20 @@ async function regressions(browser, origin, role, width) {
   if (role === 'client') await runCase(browser, origin, role, width, 'caption editor survives post switch', async t => {
     await step(t, 'caption'); await inS(t.page, '#editBtn').click();
     await inS(t.page, '#capTa').fill('Unsent caption العربية 👋');
-    await post(t, 'rs2'); await post(t, 'rs1'); await step(t, 'caption');
-    if (!await inS(t.page, '#capTa').count()) await inS(t.page, '#editBtn').click();
-    assert.equal(await inS(t.page, '#capTa').inputValue(), 'Unsent caption العربية 👋');
+    const open = async why => {
+      // The editor is open on the words by itself, and the old caption has no Approve beside them.
+      await until(() => inS(t.page, '#capTa').count(), why + ': the unsent words are not on screen');
+      assert.equal(await inS(t.page, '#capTa').inputValue(), 'Unsent caption العربية 👋', why);
+      assert.equal(await inS(t.page, '#drow [data-ok="caption"]:visible').count(), 0, why + ': Approve would take the old caption');
+    };
+    await post(t, 'rs2'); await post(t, 'rs1'); await step(t, 'caption'); await open('after another post');
+    await step(t, 'video'); await step(t, 'caption'); await open('after another part');
     assert.equal(t.state.upserts.length, 0);
+    // Cancel throws them away, and they stay away.
+    await inS(t.page, '#capCancel').click();
+    await step(t, 'video'); await step(t, 'caption'); await sleep(300);
+    assert.equal(await inS(t.page, '#capTa').count(), 0, 'cancelled words came back');
+    assert.equal(await inS(t.page, '#drow [data-ok="caption"]:visible').count(), 1);
   });
   if (role === 'client') await runCase(browser, origin, role, width, 'refused caption keeps editable words', async t => {
     await step(t, 'caption'); await inS(t.page, '#editBtn').click();

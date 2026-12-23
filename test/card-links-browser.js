@@ -111,6 +111,8 @@ async function staffPlaces(browser, origin) {
   t = await page(browser, origin, LINK + 'k42');
   s = await until(t, x => x.notice);
   expect(s.notice === 'This card was archived', 'an archived card says so: ' + s.notice);
+  s = await until(t, x => x.path === '/calendar/' + TEAM_SLUG);
+  expect(s.path === '/calendar/' + TEAM_SLUG, 'and the address lets go of it, so a refresh does not say it again: ' + s.path);
   await t.ctx.close();
   t = await page(browser, origin, LINK + 'nothere');
   s = await until(t, x => x.notice);

@@ -10,12 +10,14 @@
  *   1. Source: no POST sets no-store (a POST answer is never read back from a browser's store).
  *   2. Source: the GET reads that went without it are the ones listed here. Those to a function set no cache mode, and
  *      that function sends Cache-Control: no-store. Those to the REST address (which sends no caching headers) take
- *      their mode from window.__svReadCache (005): no-store until the load event has ended, none after it.
+ *      their mode from window.__svReadCache (005): none, but no-store while a page reached with Back is loading.
  *   3. Source: the functions the page calls most let the yes be kept.
  *   4. In real engines, against servers that answer like those two: every read gets a new answer, also right after a
  *      save and when two run at once; and in Chromium five calls ask once.
  *   5. After Back, while the page loads, a browser reuses any stored answer whatever its age (the REST answers are
- *      stored, having no caching headers). With the page's own __svReadCache no read shows an old answer then either.
+ *      stored, having no caching headers). With the head's own guard no read shows an old answer then either, also one
+ *      that sets no cache mode; on a page opened the usual way the guard leaves fetch alone
+ *      (docs/ops/repairs/2026-12-23-back-button-old-answers.md).
  *
  * ASK_ONCE_ENGINES=chromium,webkit,firefox (default chromium).
  */
@@ -113,12 +115,15 @@ async function engineChecks(name, page, api, log) {
 }
 
 /* Back to a page that reads while it loads. The page is served no-store so the browser loads it again instead of
-   bringing the old one back whole. The helper is the page's own, cut from the head. */
+   bringing the old one back whole. The guard is the page's own, cut from the head, with this test's server as "ours". */
 const HELPER = (() => {
   const s = read('src/index/005-head-boot.html.part').replace(/\r\n/g, '\n');
-  const m = s.match(/ {4}window\.__svReadCache = function \(\) \{\n[\s\S]*?\n {4}\};\n/);
-  assert(m, 'the head defines window.__svReadCache');
-  return m[0];
+  const m = s.match(/ {4}window\.__svReadCache = function \(\) \{\n[\s\S]*?\n {4}\};\n[\s\S]*?\n {8}\}\)\(window\.fetch\);\n {4}\}\n/);
+  assert(m, 'the head defines window.__svReadCache and the guard on fetch');
+  const live = s.match(/var svBase = '(https:[^']+)'/)[1] + '/';
+  assert.equal(m[0].split(live).length, 2, 'the guard is for the address the head reads from');
+  assert(s.indexOf(m[0]) < s.search(/[^.\w]fetch\(/), 'the guard stands before the first read of the head');
+  return at => m[0].replace(live, at + '/');
 })();
 async function backChecks(name, page, site, log) {
   const at = 'http://localhost:' + site.address().port;
@@ -135,17 +140,20 @@ async function backChecks(name, page, site, log) {
   assert.equal(back.early, current, name + ': after Back, a read while the page loads shows the last save');
   assert.equal(back.fn, current, name + ': after Back, a read from a function shows the last save');
   assert.equal(back.late, current, name + ': after Back, a read once the page has loaded shows the last save');
-  assert.deepEqual([back.earlyMode, back.lateMode], ['no-store', 'default'], name + ': no-store until the page has loaded, nothing after');
-  if (name === 'chromium') assert.equal(back.bare, first.bare, 'chromium: the same early read without __svReadCache shows the old answer, which is what the helper is for');
-  ok(name + ', after Back: every read shows the last save, while the page loads and after (the same read without the helper: ' + (back.bare === current ? 'current' : 'OLD') + ')');
+  assert.equal(back.plain, current, name + ': after Back, a read that sets no cache mode shows the last save');
+  assert.deepEqual([first.earlyMode, first.lateMode, first.guarded], ['default', 'default', false], name + ': a page opened the usual way sets no mode and leaves fetch alone');
+  assert.deepEqual([back.earlyMode, back.lateMode, back.guarded], ['no-store', 'default', true], name + ': after Back, no-store until the page has loaded, nothing after');
+  if (name === 'chromium') assert.equal(back.bare, first.bare, 'chromium: the same early read without the guard shows the old answer, which is what the guard is for');
+  ok(name + ', after Back: every read shows the last save, while the page loads and after (the same read without the guard: ' + (back.bare === current ? 'current' : 'OLD') + ')');
 }
 let apiPort = 0;
 const READER = () => `<!doctype html><title>reader</title><script>
-${HELPER}
-window.out = { opened: Math.random() };
-const get = (key, path, cache) => fetch('http://127.0.0.1:${apiPort}/' + path, Object.assign({ headers: { apikey: 'k' } }, cache ? { cache } : {})).then(r => r.json()).then(j => { out[key] = j.value; });
+const bareFetch = window.fetch;
+${HELPER('http://127.0.0.1:' + apiPort)}
+window.out = { opened: Math.random(), guarded: window.fetch !== bareFetch };
+const get = (key, path, cache, ask) => (ask || fetch)('http://127.0.0.1:${apiPort}/' + path, Object.assign({ headers: { apikey: 'k' } }, cache ? { cache } : {})).then(r => r.json()).then(j => { out[key] = j.value; });
 out.earlyMode = window.__svReadCache();
-const early = [get('early', 'rest-early', out.earlyMode), get('fn', 'function-early'), get('bare', 'rest-bare')];
+const early = [get('early', 'rest-early', out.earlyMode), get('plain', 'rest-plain'), get('fn', 'function-early'), get('bare', 'rest-bare', '', bareFetch)];
 addEventListener('load', () => setTimeout(async () => { out.lateMode = window.__svReadCache(); await Promise.all(early); await get('late', 'rest-early', out.lateMode); window.done = true; }, 50));
 </script><script src="/slow.js"></script>`;
 

@@ -1,0 +1,12 @@
+# The client's review on a phone is one big post, and Month shows what waits for their OK
+
+- **Why:** two ideas the owner picked on 23 Dec 2026. On a phone the video was about 130 px wide and Approve was below the first screen. And a client without Collaborative mode saw "Nothing scheduled" on days that held a post waiting for that client's own OK.
+- **Phone review (`195-review-stage`, "THE PHONE REVIEW" in `RS_CSS_CP`, client page only, up to 767 px):** the strip and the page's name give way to one line (`#pLine`, `_rsPline`), the video takes the height that is left at its own shape, and the answers are a fixed bar. It is the same Approve and Ask buttons and the same press function, placed by CSS. `--pv` is everything that is not the video; change it together with the line, the steps or the bar.
+- The bar is gone while a change is written and while any words are typed (keyboard), carries Next or Finish once the part is answered, and does not exist when the window is under 431 px high (a phone on its side).
+- `_rsFit` puts the shown thing's shape (`--fv-ar`) on `#view`, so a wide video or thumbnail takes only the height it needs. A carousel keeps one height for all its pictures.
+- "Done ... Undo" shows at the top on a phone: at the bottom it lay over Approve.
+- **Month and Week (`_calClientSees`, 160):** finished posts, plus those that wait for the client, plus those seen waiting during this visit, so an answered post does not vanish from its day. The Sheet keeps its rule. With Collaborative mode off, `_calClientPartLocked` (170) now also covers a part still being made, which could not be reached before.
+- **One line counts the month** (`_calMonthSumHtml`, 180), client link only. It also counts the posts being made. An empty month says "No posts this month" in the same row, so nothing moves when the posts arrive.
+- **Found on the way:** anything that sticks out sideways makes a phone zoom the whole page out, and taps then land beside the buttons. The new test checks this on seven sizes.
+- **Known and left:** with the Trials tab showing, and on phones up to 360 wide, the page's name stays above the tabs, so the video is about 60 px shorter there.
+- Guards: `test/client-phone-review-bar-browser.js` (new), `test/month-client-review-browser.js`, `test/client-calendar-read-only-browser.js`, `test/client-trial-answers-browser.js`, `test/calendar-month-week-skeleton-shape-browser.js`. No migration, no function, no switch. Undo: revert the merge.
