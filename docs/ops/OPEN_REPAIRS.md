@@ -39165,3 +39165,15 @@ Sidney, 22 Dec: "is the description the best it can be?", with Create Post's edi
 
 - Leads' Today, the Subtitles form, the reasons a post failed, and Hiring: the pictures the owner picked. Lines in place of boxes in boxes; nothing was taken away.
 - Guard: `test/plain-lists-browser.js` (new). Page files only.
+
+## 926. [2026-12-23 UTC, branch] The signed-in look after the big check: whom a waiting note is for, and six small faults
+
+- **A note for the client came back as team only.** The reader (and the part) was kept with the draft only when another key was typed after the pick. Type, pick the client, refresh: the words came back for the team, and the answer would have stayed inside without anybody noticing. The pick is kept as it is made, and the question with it (190).
+- **Enter with no reader picked** did nothing visible but a short move. The question now says "Pick who reads it first".
+- **The notes list stopped short of the newest note.** When the box under the list gets shorter the browser moves the list up by itself, and that was read as the person scrolling away. Only a move while the sizes stay the same counts as theirs now (190 `_calPlaceNotesFeed`).
+- **Compare versions** stops the card's own video behind it when a version plays (189): two voices were heard.
+- **Kasper's X:** its box and the message after it said two different things about when a card comes back. Both are true, so both say both. The box no longer stays open over the next card (195).
+- **SyncLinear's due date box** says that words like "friday" work (250).
+- Guards: `test/notes-who-reads-it-browser.js`, `test/trial-compare-browser.js`, `test/review-stage-kasper-layout2-browser.js`. Page files only. Undo: revert the merge.
+- **Looked into and left:** a client who asks for a change and closes the page within about five seconds, on a slow first answer: the comment is saved, the card moves only when they open their link again in that browser. Of 182 changes asked by clients in 45 days, one had not reached its card (11 November; that post is out). The client's sending path stays as it is.
+- **Known and left:** the grey loading shape on Kasper's page has the old button places; a note written on Kasper's page by somebody else signed in there shows Kasper's name until the page reads it again.

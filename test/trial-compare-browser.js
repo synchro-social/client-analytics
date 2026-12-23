@@ -124,7 +124,10 @@ async function run(width, height, theme) {
   const until = async (fn, ms = 9000) => { const end = Date.now() + ms; for (;;) { const x = await play(); if (fn(x) || Date.now() > end) return x; await H.sleep(60); } };
   let q = await play();
   ok(q.all === 'Play all' && q.v.every((x) => !x.on && /^Play Version/.test(x.say)) && !E.asked.length, tag + ': nothing plays, and Frame.io is not asked, until somebody presses play');
+  // The card's own video plays in the window behind: it stops, or two voices are heard at once (OPEN_REPAIRS 926).
+  await page.evaluate(() => { const v = document.createElement('video'); v.id = 'behind'; let on = true; Object.defineProperty(v, 'paused', { get: () => !on }); v.pause = () => { on = false; }; document.body.appendChild(v); });
   await page.click('.trl-cmp-all');
+  ok(await page.evaluate(() => { const v = document.getElementById('behind'), was = v.paused; v.remove(); return was; }), tag + ': Play all stops the video playing behind the window');
   q = await until((x) => [0, 1, 3].every((i) => x.v[i].on && x.v[i].at > 0.1));
   ok([0, 1, 3].every((i) => q.v[i].on && q.v[i].file === 'small.webm') && q.all === 'Pause all', tag + ': Play all plays them next to each other, on Frame.io\'s small copies (' + JSON.stringify(q.v.map((x) => x.on)) + ')');
   ok(q.v.filter((x) => x.loud).length === 1 && q.v[0].loud, tag + ': one has the sound');

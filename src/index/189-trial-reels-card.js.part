@@ -4574,6 +4574,8 @@ import { _isClientLink } from './260-production-refresh-boot.js';
     async function _trlCmpStart(letters) {
         const pics = _trlCmpPics().filter(x => letters.includes(x.letter)), first = pics.map(x => x.letter);
         if (!first.length) return;
+        // The card's own video may still play in the window behind: two voices at once.
+        document.querySelectorAll('video').forEach(v => { if (!v.paused && !v.closest('#trlCmpOverlay')) v.pause(); });
         if (!Object.entries(_trlCmpPlay).some(([l, r]) => l === _trlCmpLoud && r.want)) _trlCmpLoud = first[0];
         await Promise.all(pics.map(async ({ letter, link }) => {
             let r = _trlCmpPlay[letter];
