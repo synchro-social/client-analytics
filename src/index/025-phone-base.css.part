@@ -220,5 +220,6 @@
         html.sv-phone-new #svUpdateWall .sv-wall-body { font-size: 16px; color: var(--svp-soft); }
         html.sv-phone-new #svUpdateWall .sv-up-reload { width: 100%; min-height: 52px; border-radius: 15px; background: var(--svp-main); color: var(--svp-onmain); font-size: 17px; }
         @media (prefers-reduced-motion: reduce) {
-            #svp *, #svp *::before, #svp *::after { transition-duration: .01ms !important; }
+            /* None at all: even a very short one starts anew at every step of a finger, and what hangs on it stands still. */
+            #svp *, #svp *::before, #svp *::after { transition: none !important; }
         }
