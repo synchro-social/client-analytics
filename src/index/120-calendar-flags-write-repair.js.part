@@ -1721,12 +1721,11 @@ import { svRsClientPolishOn, svRsStageOn } from './188-review-stage-switch.js';
     const WRITE_REFUSAL_BEACON_IDS = ['id', 'client_slug', 'card', 'component', 'comment', 'parent'];
     const WRITE_REFUSAL_BEACON_MAX = 20;
     let _writeRefusalBeaconBudget = WRITE_REFUSAL_BEACON_MAX;
-    // The served page's last-modified time (GitHub Pages sets it on every
-    // deploy), as YYYY-MM-DDTHH:MM in UTC: enough to tell which build a
-    // person had open without a build step stamping a version in.
+    // When this page was opened, as YYYY-MM-DDTHH:MM in UTC: the release that was live then is the one the person had
+    // open. (It used to be document.lastModified, which Cloudflare does not send, so it read as the time of the report.)
     function _writeRefusalAppVersion() {
         try {
-            const at = new Date(document.lastModified);
+            const at = new Date(performance.timeOrigin);
             return isNaN(at.getTime()) ? '' : at.toISOString().slice(0, 16);
         } catch (e) { return ''; }
     }
@@ -1963,6 +1962,7 @@ import { svRsClientPolishOn, svRsStageOn } from './188-review-stage-switch.js';
        - another site's script: the scheme and host and the file's own name only (no path, no query, no fragment,
          which can carry a token), written without "://" so the server's link redaction keeps it;
        - a browser extension: the word "extension", never its id;
+       - code with no file (only "<anonymous>:line:col" frames): the words "injected code";
        - nothing at all when the error has no frame (it used to read as the page's own address, "workload:0:0").
        Only fixed words, this site's own file and function names and numbers are sent; never the message. */
     const WRITE_UI_ERR_KINDS = [
@@ -1989,6 +1989,8 @@ import { svRsClientPolishOn, svRsStageOn } from './188-review-stage-switch.js';
         const raw = String(file || '');
         if (!raw) return null;
         if (/^(chrome|moz|safari|safari-web|ms-browser)-extension:/i.test(raw)) return { kind: 'extension', text: 'extension' };
+        // Code with no file of its own: put into the page by an extension, a bot or the console. This site has none.
+        if (raw === '<anonymous>') return { kind: 'injected', text: 'injected code' };
         let u;
         try { u = new URL(raw, location.href); } catch (e) { return null; }
         const base = (u.pathname.split('/').pop() || '').replace(/[^A-Za-z0-9._-]/g, '');
@@ -2012,7 +2014,7 @@ import { svRsClientPolishOn, svRsStageOn } from './188-review-stage-switch.js';
     function _writeUiStackWhere(err) {
         const st = String(err && err.stack || '');
         // Chrome/Edge: "at fn (url:l:c)" or "at url:l:c"; Safari/Firefox: "fn@url:l:c".
-        const re = /(?:at\s+(?:async\s+)?([^\s(]+)\s+\(|at\s+\(?|^\s*([^@\s]*)@)((?:[a-z][a-z0-9+.-]*:)?\/\/[^\s)]+?):(\d+):(\d+)/gm;
+        const re = /(?:at\s+(?:async\s+)?([^\s(]+)\s+\(|at\s+\(?|^\s*([^@\s]*)@)((?:[a-z][a-z0-9+.-]*:)?\/\/[^\s)]+?|<anonymous>):(\d+):(\d+)/gm;
         let mm, first = null;
         while ((mm = re.exec(st))) {
             const fn = String(mm[1] || mm[2] || '').split('.').pop();

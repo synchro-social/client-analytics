@@ -64,6 +64,11 @@ check(errWhere('TypeError', '', 0, 0, ''), 'TypeError', '5: an empty file is no 
 check(stackWhere(err('AbortError', 'signal is aborted without reason', 'AbortError: signal is aborted without reason')), 'AbortError aborted', '5: an abort');
 check(stackWhere(err('TypeError', SECRET, 'TypeError: ' + SECRET)), 'TypeError other', '5: a message it does not know is "other", never the message');
 
+// Code with no file of its own (an extension's or a bot's, put into the page): said so, and this site's own frame still wins.
+check(stackWhere(err('TypeError', "Cannot read properties of null (reading 'x')", 'TypeError: Cannot read properties of null\n    at <anonymous>:3:14\n    at Array.forEach (<anonymous>)')), 'TypeError cannot_read_properties at injected code', 'injected code is named');
+check(stackWhere(err('TypeError', 'a is not iterable', 'TypeError: a is not iterable\n    at run (<anonymous>:1:1)\n    at go (https://syncview.example.test/js/sv-04-workload-1d9b3f5f40a0.js:7:8)')), 'TypeError not_iterable at sv-04-workload.js:7:8 in go', 'our frame wins over injected code');
+check(stackWhere(err('TypeError', 'a is not iterable', 'TypeError: a is not iterable\n    at Array.forEach (<anonymous>)')), 'TypeError not_iterable', "the browser's own frame is no place");
+
 // 6. Nothing from any message, path or query reaches a report.
 const all = JSON.stringify(results);
 for (const bad of ['SECRET', 'Card title', 'token', 'frag', '/npm/', 'abcdefghijklmnop', ':0:0', '1d9b3f5f40a0']) assert(!all.includes(bad), 'no report carries "' + bad + '": ' + all);

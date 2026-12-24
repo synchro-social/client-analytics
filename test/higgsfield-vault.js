@@ -118,18 +118,31 @@ const dir = path.join(__dirname, '..', 'supabase', 'functions', 'higgsfield-mcp'
   assert.ok(/vaultDeps\(passOf, args\.who\)/.test(runToolSrc), 'the vault deps are built inside runTool');
 
   // The vault keeps files for every active client on the roster, also one without a filming plan.
-  const { findVaultClient } = await import(path.join(dir, 'clientinfo.ts'));
+  const { findVaultClient, findClient, listClients, clientNameMap, filmingPlan } = await import(path.join(dir, 'clientinfo.ts'));
   const tables = {
-    clients: [{ slug: 'noplanfixture', display_name: 'No Plan Fixture', active: true }, { slug: 'fixtureclient', display_name: 'Fixture Client', active: true }, { slug: 'goneclient', display_name: 'Gone Client', active: false }],
+    clients: [{ slug: 'noplanfixture', display_name: 'No Plan Fixture', active: true, kind: 'client' }, { slug: 'fixtureclient', display_name: 'Fixture Client', active: true, kind: 'client' }, { slug: 'goneclient', display_name: 'Gone Client', active: false }, { slug: 'testone', display_name: 'Test One', active: true, kind: 'test' }],
     filming_plans: [{ client_slug: 'fixtureclient', client_name: 'Fixture Client', doc_id: 'd', plan_months: '' }],
   };
   const rosterDb = (broken) => ({ from: (t) => ({ select: () => ({
-    eq: async (k, v) => (broken ? { data: null, error: { message: 'down' } } : { data: tables[t].filter((r) => r[k] === v), error: null }),
+    eq: (k, v) => {
+      const answer = (rows) => Object.assign(Promise.resolve(broken ? { data: null, error: { message: 'down' } } : { data: rows, error: null }), { eq: (k2, v2) => answer(rows.filter((r) => r[k2] === v2)) });
+      return answer(tables[t].filter((r) => r[k] === v));
+    },
     order: async () => ({ data: tables[t], error: null }),
   }) }) });
   assert.deepStrictEqual(await findVaultClient(rosterDb(), 'no plan fixture'), { slug: 'noplanfixture', name: 'No Plan Fixture', choices: [] });
-  assert.strictEqual((await findVaultClient(rosterDb(), 'Fixture')).slug, 'fixtureclient', 'a short name still finds a client with a plan');
+  assert.strictEqual((await findVaultClient(rosterDb(), 'Fixture Cl')).slug, 'fixtureclient', 'a short name still finds a client with a plan');
   assert.strictEqual((await findVaultClient(rosterDb(), 'Gone Client')).slug, '', 'an inactive client is not matched');
   assert.strictEqual((await findVaultClient(rosterDb(true), 'Fixture Client')).slug, 'fixtureclient', 'a failed roster read falls back to the plan list');
+
+  // And every tool knows them. A client created on 15 Dec 2026 was refused by every tool but the vault for nine days
+  // ("Which client?"), because it had no filming plan linked yet.
+  assert.strictEqual((await findClient(rosterDb(), 'No Plan')).plan.client_slug, 'noplanfixture', 'a client without a plan is found');
+  assert.strictEqual((await findClient(rosterDb(), 'fixtureclient')).plan.doc_id, 'd', 'a client with a plan keeps its plan row');
+  assert.ok(!(await findClient(rosterDb(), 'Gone Client')).plan && !(await findClient(rosterDb(), 'Test One')).plan, 'an inactive client or a test one is not added');
+  assert.strictEqual(await listClients(rosterDb()), 'Clients:\n- Fixture Client\n- No Plan Fixture (no filming plan linked)');
+  assert.strictEqual(await filmingPlan(rosterDb(), 'No Plan Fixture', ''), 'No Plan Fixture has no filming plan linked in SyncView.');
+  assert.deepStrictEqual([...await clientNameMap(rosterDb())], [['fixtureclient', 'Fixture Client'], ['noplanfixture', 'No Plan Fixture']]);
+  assert.strictEqual((await findClient(rosterDb(true), 'Fixture Client')).plan.client_slug, 'fixtureclient', 'a failed roster read leaves the plan list');
   console.log('higgsfield-vault: ok');
 })().catch((e) => { console.error(e); process.exit(1); });
