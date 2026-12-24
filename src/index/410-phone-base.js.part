@@ -46,7 +46,7 @@ import { svpAgain } from './440-phone-today.js';
     function svpWhen(iso, none = 'Add date') {
         if (!iso) return none;
         const d = svpAt(iso);
-        return `${SVP_DAY[d.getDay()]} ${d.getDate()} ${SVP_MON[d.getMonth()].slice(0, 3)}` + (d.getFullYear() !== new Date().getFullYear() ? ' ' + d.getFullYear() : '');
+        return `${SVP_DAY[d.getDay()]} ${d.getDate()} ${SVP_MON[d.getMonth()].slice(0, 3)}` + (d.getFullYear() !== new Date().getFullYear() && Math.abs(d - Date.now()) > 180 * 864e5 ? ' ' + d.getFullYear() : '');
     }
 
     /* ---- movement ---- */
@@ -78,7 +78,7 @@ import { svpAgain } from './440-phone-today.js';
         const made = new Promise(done => {
             const img = new Image();
             img.crossOrigin = 'anonymous'; img.decoding = 'async';
-            img.onload = () => { try { done(_svpSoften(img)); } catch (e) { done({ fog: `url("${small.replace(/["\\]/g, '')}")`, rows: null, ratio: img.naturalHeight / img.naturalWidth }); } };
+            img.onload = () => { try { done(_svpSoften(img)); } catch (e) { done({ fog: `url("${small.replace(/["\\]/g, '')}")`, lit: 1, rows: null, ratio: img.naturalHeight / img.naturalWidth }); } };
             img.onerror = () => done(null);
             img.src = small;
         });
@@ -96,7 +96,8 @@ import { svpAgain } from './440-phone-today.js';
         const pass = (n, lines, step, jump) => { const r = 3; for (let l = 0; l < lines; l++) for (let ch = 0; ch < 3; ch++) { const at = l * jump + ch; for (let i = 0; i < n; i++) { let s = 0; for (let k = -r; k <= r; k++) s += px[at + Math.max(0, Math.min(n - 1, i + k)) * step]; t[i] = s / (2 * r + 1); } for (let i = 0; i < n; i++) px[at + i * step] = t[i]; } };
         for (let i = 0; i < 3; i++) { pass(w, h, 4, w * 4); pass(h, w, w * 4, 4); }
         x.putImageData(data, 0, 0);
-        return { fog: `url(${c.toDataURL('image/jpeg', .8)})`, rows, ratio: h / w };
+        let lit = 0; for (let i = 0; i < px.length; i += 4) lit = Math.max(lit, px[i] * .3 + px[i + 1] * .59 + px[i + 2] * .11);
+        return { fog: `url(${c.toDataURL('image/jpeg', .8)})`, lit: Math.max(.1, lit / 255).toFixed(2), rows, ratio: h / w };
     }
     // The slice of the picture with the most in it, near the middle when nothing stands out. 0 to 100, for object-position.
     function svpCrop(tiny, boxRatio) {
@@ -121,8 +122,10 @@ import { svpAgain } from './440-phone-today.js';
         const none = () => {
             if (box._svpKey !== key) return;
             svpOne('img', box)?.remove();
-            if (wide < 200) return;
             const waits = info.carousel?.state === 'loading';
+            // The first picture of a carousel is still being asked for (191): drawn here as soon as it is known, on every screen.
+            if (waits) addEventListener('sv-carousel-preview', () => { if (box.isConnected && box._svpKey === key) { box._svpKey = ''; svpPicIn(box, p, wide); } }, { once: true });
+            if (wide < 200) return;
             const words = locked ? 'In production' : waits ? '' : _isClientLink ? 'No picture yet' : info.frameKind === 'frame' ? 'The thumbnail is in Frame.io' : info.carousel?.state === 'not_shared' ? 'The Drive folder is not shared' : p.thumbnail_url ? 'The thumbnail did not open' : 'No thumbnail yet';
             box.insertAdjacentHTML('beforeend', `<span class="svp-none">${waits ? '' : svpIcon('graphic', 30)}${words}</span>`);
         };
@@ -143,8 +146,8 @@ import { svpAgain } from './440-phone-today.js';
         el.style.removeProperty('--svp-fog');
         const url = p && svpPicUrl(p);
         if (!url) return;
-        const set = t => { if (t && el.isConnected !== false) el.style.setProperty('--svp-fog', t.fog); }, have = _svpFogs.get(_svpBase(url));
-        if (have && !have.then) el.style.setProperty('--svp-fog', have.fog); else _svpTiny(url).then(set);
+        const put = t => { el.style.setProperty('--svp-fog', t.fog); el.style.setProperty('--svp-lit', t.lit); }, have = _svpFogs.get(_svpBase(url));
+        if (have && !have.then) put(have); else _svpTiny(url).then(t => { if (t && el.isConnected !== false) put(t); });
     }
 
     /* ---- the small message at the bottom. One at a time (040); the app's own go through the same box. ---- */
@@ -264,7 +267,7 @@ import { svpAgain } from './440-phone-today.js';
     const svpHere = () => _svpOn && _svpHere;
     // Leaves every sheet and page first, in the browser's history too, then goes.
     const svpGo = (page, before) => window.svpStep.leave(() => { before?.(); if (currentNav !== page) navTo(page); else { _svpViews[page]?.top?.(); if (before) _svpRoute(); } });
-    const SVP_PLACES = { workload: 'Workload', production: 'SyncLinear', linear: 'Submit', 'tiktok-upload': 'Post', 'sample-reviews': 'Samples', samples: 'Samples', templates: 'Templates', 'filming-plans': 'Filming plans', leads: 'Leads', 'time-off': 'Time off', 'staff-onboarding': 'Onboarding', 'client-credentials': 'Client logins', 'smm-weekly-reports': 'Weekly reports', home: 'Analytics', kasper: 'Kasper' };
+    const SVP_PLACES = { workload: 'Workload', production: 'SyncLinear', linear: 'Submit work', 'tiktok-upload': 'Post', 'sample-reviews': 'Samples', samples: 'Samples', templates: 'Templates', 'filming-plans': 'Filming plans', leads: 'Leads', 'time-off': 'Time off', 'staff-onboarding': 'Onboarding', 'client-credentials': 'Client logins', 'smm-weekly-reports': 'Weekly reports', home: 'Analytics', kasper: 'Kasper' };
     // Sections of the admin page that also have a place of their own: one name in both.
     const SVP_SAME = { 'Client Credentials': 'Client logins', 'Time Off': 'Time off', 'Sales Intake': 'Sales intake', 'Hiring Process': 'Hiring' };
     function svpHead(title, pick) {

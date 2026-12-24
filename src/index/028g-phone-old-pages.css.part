@@ -32,6 +32,9 @@
         html.sv-phone-new:not(.svp-own) body > .header { display: none !important; }
         html.sv-phone-new:not(.svp-own) body > #mainWrap { padding-top: var(--svp-head) !important; padding-bottom: calc(var(--svp-room) + 10px) !important; background: none !important; }
         html.sv-phone-new:not(.svp-own) body { background: var(--svp-page); }
+        /* Nothing of the page shows around or under the bottom bar, as on the new screens. */
+        html.sv-phone-new:not(.svp-own) #svp .svp-bar { position: relative; }
+        html.sv-phone-new:not(.svp-own) #svp .svp-bar::before { content: ''; position: absolute; z-index: -1; inset: -8px -10px calc(-12px - env(safe-area-inset-bottom, 0px)); background: var(--svp-page); }
         /* The old page's own sheets and boxes lie over the header and bar, unless a sheet of the new interface is open. */
         html.sv-phone-new:not(.svp-own) #svp:not(:has(> [inert])) { z-index: 60; }
         html.sv-phone-new body :is(.main, #content, .tk-page, .tk-header, .kasper-wrap, .workload-view)::before, html.sv-phone-new body :is(.main, #content, .tk-page, .tk-header, .kasper-wrap, .workload-view)::after { display: none !important; }
@@ -246,6 +249,10 @@
         html.sv-phone-new body #content .fp-doc-icon { background: var(--svp-second) !important; color: var(--svp-ink) !important; }
         html.sv-phone-new body #content .fp-actions .fp-btn { min-height: 48px; border: 0 !important; background: var(--svp-second) !important; font-size: 15px !important; }
         html.sv-phone-new body #content .fp-actions .fp-btn.primary { flex: 1; background: var(--svp-main) !important; color: var(--svp-onmain) !important; }
+        html.sv-phone-new body #content .fp-actions .fp-btn:not(.primary) { background: none !important; color: var(--svp-soft) !important; }
+        html.sv-phone-new body #content .fp-empty { padding: 48px 0 !important; border: 0 !important; background: none !important; font-size: 17px; color: var(--svp-soft); }
+        html.sv-phone-new body #content :is(.tpl-link-add, .tpl-set-add, .tpl-edit-btn, .tpl-brain-change-btn, .linear-copy-btn) { border: 0 !important; background: var(--svp-second) !important; color: var(--svp-ink) !important; box-shadow: none !important; font-size: 15px !important; font-weight: 600; }
+        html.sv-phone-new body #content .tpl-lrow { border: 0 !important; }
         /* Submit */
         html.sv-phone-new body #content .linear-view :is(input, textarea):not([type=checkbox]) { border-color: transparent !important; background: var(--field-bg) !important; }
         html.sv-phone-new body #content .linear-view .linear-submit-btn { min-height: 54px; background: var(--svp-main) !important; color: var(--svp-onmain) !important; }
@@ -254,6 +261,11 @@
         /* SyncLinear: read a task, open its post. */
         html.sv-phone-new[data-sv-page=production] body > #mainWrap > .main { padding: 0 !important; }
         html.sv-phone-new body #prodRoot { width: 100% !important; max-width: none !important; margin: 0 !important; border: 0 !important; border-radius: 0 !important; background: var(--svp-page) !important; }
+        html.sv-phone-new body #prodRoot, html.sv-phone-new body :is(.prod-layer, .prod-toast) { --prod-font: 'Plus Jakarta Sans', system-ui, sans-serif; font-family: var(--prod-font); }
+        html.sv-phone-new body #prodRoot :is(button, input, textarea, select) { font-family: inherit; }
+        html.sv-phone-new body #prodRoot :is(.prod-chip, .prod-subchip, .prod-filter-pill) { border: 0 !important; background: var(--svp-second) !important; }
+        html.sv-phone-new body #prodRoot :is(.prod-row, .prod-subrow, .prod-card) :is(.prod-chip, .prod-subchip) { padding: 0; background: none !important; }
+        html.sv-phone-new body #prodRoot :is(.prod-topbar, .prod-filterbar, .prod-toolbar, .prod-group-head) { border: 0 !important; }
         html.sv-phone-new body #prodRoot .prod-main { margin: 0 !important; border: 0 !important; border-radius: 0 !important; background: var(--svp-page) !important; box-shadow: none !important; }
         html.sv-phone-new body #prodRoot .prod-group { background: var(--svp-page) !important; }
         /* Samples: whose samples, and More, over the two views. */

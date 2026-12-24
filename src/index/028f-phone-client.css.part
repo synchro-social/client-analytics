@@ -68,20 +68,18 @@
 
         #svp .svp-c-days { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; padding: 0 12px; }
         #svp .svp-c-days > b { height: 26px; display: grid; place-items: center; font-size: 13px; font-weight: 600; color: var(--svp-soft); }
-        #svp .svp-c-days button { position: relative; aspect-ratio: 5 / 6.4; border-radius: 10px; display: grid; place-items: center; color: var(--svp-soft); }
-        #svp .svp-c-days button > i { position: relative; font-size: 15px; font-weight: 600; font-variant-numeric: tabular-nums; }
+        #svp .svp-c-days button { position: relative; aspect-ratio: 5 / 6.4; border-radius: 10px; display: grid; place-items: start center; color: var(--svp-soft); }
+        /* The number stands where it does on the team's Month (028a): on top, on a picture in its dark corner. */
+        #svp .svp-c-days button > i { position: relative; justify-content: center; min-width: 28px; height: 23px; margin-top: 6px; border-radius: 7px; font-size: 15px; line-height: 23px; font-weight: 600; font-variant-numeric: tabular-nums; }
         #svp .svp-c-days .svp-pic { position: absolute; inset: 0; border-radius: inherit; }
-        #svp .svp-c-days .svp-pic:has(img.ok)::after { content: ''; position: absolute; inset: 0; background: linear-gradient(0deg, var(--svp-shade), transparent 60%); }
         #svp .svp-c-days .svp-pic .svp-none { display: none; }
-        #svp .svp-c-days .has { place-items: end center; padding-bottom: 5px; }
-        #svp .svp-c-days .has > i { color: var(--svp-ink); font-weight: 800; }
-        #svp .svp-c-days .has:has(img.ok) > i { color: var(--svp-onpic); }
-        #svp .svp-c-days .is-plan > i, #svp .svp-c-days .is-now > i { color: var(--svp-ink); font-weight: 800; }
+        #svp .svp-c-days .has { place-items: start; }
+        #svp .svp-c-days .has > i { min-width: 27px; margin: 0; border-radius: 10px 0 9px 0; font-weight: 700; color: var(--svp-ink); }
+        #svp .svp-c-days .has:has(img.ok) > i { color: var(--svp-onpic); background: var(--svp-numb); }
         #svp .svp-c-days .is-plan { background: var(--svp-card); }
-        #svp .svp-c-days .is-now:not(.has)::after { content: ''; position: absolute; left: 50%; bottom: 20%; width: 16px; height: 3px; margin-left: -8px; border-radius: 2px; background: currentColor; color: var(--svp-ink); }
-        #svp .svp-c-days .is-now.has { padding-bottom: 10px; }
-        #svp .svp-c-days .is-now.has::after { content: ''; position: absolute; left: 50%; bottom: 6px; width: 16px; height: 3px; margin-left: -8px; border-radius: 2px; background: var(--svp-onpic); }
-        #svp .svp-c-days em { position: absolute; top: 4px; right: 4px; min-width: 20px; height: 20px; padding: 0 5px; border-radius: 6px; display: grid; place-items: center; font-style: normal; font-size: 12px; font-weight: 800; color: var(--svp-onpic); background: var(--svp-picbtn); }
+        #svp .svp-c-days .is-plan > i { color: var(--svp-ink); font-weight: 700; }
+        #svp .svp-c-days .is-now > i, #svp .svp-c-days .is-now.has:has(img.ok) > i { font-weight: 700; color: var(--svp-onmain); background: var(--svp-main); }
+        #svp .svp-c-days em { position: absolute; right: 4px; bottom: 4px; padding: 0 5px; border-radius: 6px; font-style: normal; font-size: 12px; line-height: 18px; font-weight: 700; color: var(--svp-onpic); background: var(--svp-picbtn); }
         #svp .svp-c-days [data-on] { box-shadow: 0 0 0 2px var(--svp-page), 0 0 0 4px var(--svp-ink); z-index: 1; }
 
         /* ---- writing ---- */
@@ -111,10 +109,10 @@
             #svp .svp-c-rev, #svp .svp-c-cal { padding-left: env(safe-area-inset-left, 0px); padding-right: env(safe-area-inset-right, 0px); }
             #svp .is-card.is-page .svp-rvc { inset: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px) env(safe-area-inset-bottom, 0px) env(safe-area-inset-left, 0px); }
             #svp .is-card .svp-rvc { display: grid; grid-template: auto auto 1fr auto auto / minmax(0, 1fr) clamp(250px, 36vw, 320px); }
-            #svp .is-card .svp-rvs { grid-area: 1 / 1 / -1 / 2; margin: 10px 0 8px 16px; }
-            #svp .is-card.is-page .svp-rvs { margin-left: 70px; }
-            #svp .is-card .svp-rvx { grid-area: 1 / 1 / -1 / 2; align-self: end; margin: 0 10px 8px 26px; }
-            #svp .is-card.is-page .svp-rvx { margin-left: 80px; }
+            #svp .is-card .svp-rvs { grid-area: 1 / 1 / -1 / 2; width: min(100% - 16px, var(--rv-w, 999px)); margin: 10px 0 8px 16px; }
+            #svp .is-card.is-page .svp-rvs { width: min(100% - 70px, var(--rv-w, 999px)); margin-left: 70px; }
+            #svp .is-card .svp-rvx { grid-area: 1 / 1 / -1 / 2; align-self: end; width: min(100% - 36px, var(--rv-w, 999px) - 20px); margin: 0 10px 8px 26px; }
+            #svp .is-card.is-page .svp-rvx { width: min(100% - 90px, var(--rv-w, 999px) - 20px); margin-left: 80px; }
             #svp .is-card .svp-rvh, #svp .is-card.is-page .svp-rvh { grid-area: 1 / 2; padding: 10px 16px 4px; }
             #svp .is-card .svp-rvc h2 { font-size: 21px; -webkit-line-clamp: 1; }
             #svp .is-card .svp-rvh p { font-size: 14px; }

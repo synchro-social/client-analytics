@@ -53,7 +53,7 @@
         #svp .is-full .svp-tabs:has(> :nth-child(4)) button { min-width: 44px; }
         #svp .svp-rvw { font-size: 15px; font-weight: 600; line-height: 1.35; overflow-wrap: anywhere; }
         #svp .svp-rvl .svp-pair.is-one { grid-template-columns: 1fr; }
-        #svp .svp-rvl .svp-pair button { padding: 0 4px; min-height: 50px; font-size: clamp(14px, 4.4vw, 17px); }
+        #svp .svp-rvl .svp-pair button { padding: 0 4px; min-height: 50px; font-size: clamp(14px, 4.1vw, 16px); }
 
         /* full: the picture fills the page. Always on dark, like every video viewer, in both themes. */
         #svp .svp-rv.is-full {
@@ -120,6 +120,7 @@
         #svp .is-card.is-page { background: var(--svp-page); }
         #svp .is-card.is-page .svp-rvc { inset: env(safe-area-inset-top, 0px) 0 env(safe-area-inset-bottom, 0px); }
         #svp .is-card.is-page .svp-rvh { padding-left: 68px; }
+        #svp .is-card > .svp-rb { background: var(--svp-second); box-shadow: none; }
         #svp .is-card .svp-rvl { display: contents; }
         #svp .is-card .svp-rvg, #svp .is-card .svp-rvd, #svp .is-card .svp-rvq { display: none; }
         #svp .is-card .svp-rvh { order: 1; flex: none; padding: 10px 16px 6px; }
@@ -127,12 +128,12 @@
         #svp .is-card .svp-rvo, #svp .is-card .svp-rvh p { font-size: 16px; color: var(--svp-soft); padding-top: 2px; }
         #svp .is-card .svp-tabs { order: 2; padding: 0 8px; margin-bottom: 10px; }
         #svp .is-card .svp-tabs button { font-size: 17px; white-space: nowrap; }
-        #svp .is-card .svp-rvs { order: 3; position: relative; flex: 1; min-height: 0; margin: 0 16px; border-radius: 16px; background: var(--svp-card) var(--svp-fog, none) center/cover; }
+        #svp .is-card .svp-rvs { order: 3; position: relative; flex: 1; min-height: 0; width: min(100% - 32px, var(--rv-w, 999px)); margin: 0 auto; justify-self: center; border-radius: 16px; background: var(--svp-card) var(--svp-fog, none) center/cover; }
         #svp .is-card .svp-rvc[data-part=caption] .svp-rvs, #svp .is-card .svp-rvc[data-part=title] .svp-rvs { background: var(--svp-card); }
         #svp .is-card .is-near .svp-rvs > .svp-pic img, #svp .is-card .is-near .svp-vid video { object-fit: cover; }
         #svp .is-card .svp-rvt { padding: 18px 18px 24px; }
         #svp .is-card .svp-rvt .is-none { color: var(--svp-soft); }
-        #svp .is-card .svp-rvx { order: 4; height: 0; margin: 0 26px; z-index: 1; }
+        #svp .is-card .svp-rvx { order: 4; height: 0; width: min(100% - 52px, var(--rv-w, 999px) - 20px); margin: 0 auto; justify-self: center; z-index: 1; }
         #svp .is-card .svp-rvx .svp-scrub { left: 0; right: 0; bottom: 4px; }
         #svp .is-card .svp-rvx .svp-scrub::before { content: ''; position: absolute; z-index: -1; inset: -20px -10px -4px; border-radius: 0 0 16px 16px; background: linear-gradient(transparent, var(--svp-shade)); }
         #svp .is-card .svp-rvw { order: 5; flex: none; padding: 12px 18px 0; color: var(--svp-soft); }

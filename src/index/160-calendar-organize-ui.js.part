@@ -1004,7 +1004,7 @@ import { svDatesFollow } from './199-dates-follow.js';
             case 'channel_archived':
                 return 'This client\'s Slack channel is archived, so nothing was sent.';
             case 'no_slack_channel':
-                return 'This client has no private Slack channel on the roster yet, so there is nowhere to send this.';
+                return window.svPhoneNew?.() ? 'This client has no Slack channel yet, so there is nowhere to send this.' : 'This client has no private Slack channel on the roster yet, so there is nowhere to send this.';
             case 'review_token_missing':
                 return 'This client has no review link yet. Use "Copy client link" once to create it, then try again.';
             case 'sending_not_enabled':

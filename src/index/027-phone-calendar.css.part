@@ -10,9 +10,9 @@
         #svp .svp-play svg[data-n=play] { margin-left: 2px; }
         #svp .svp-play.is-n { display: flex; align-items: center; justify-content: center; gap: 6px; width: auto; height: 36px; padding: 0 12px; border-radius: 12px; font-size: 15px; font-weight: 700; }
         #svp .svp-trial { position: absolute; left: 12px; bottom: 12px; padding: 6px 11px 7px; border-radius: 10px; font-size: 14px; font-weight: 700; color: var(--svp-onpic); background: var(--svp-picbtn); }
-        #svp .svp-meta { flex: none; display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 4px 14px 0 16px; }
-        #svp .svp-name { flex: 1; height: 48px; font-weight: 800; font-size: 20px; letter-spacing: -.01em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-        #svp .svp-day { flex: none; height: 48px; padding: 0 4px 0 14px; font-size: 15px; color: var(--svp-soft); }
+        #svp .svp-meta { flex: none; display: flex; align-items: center; justify-content: space-between; gap: 6px; padding: 4px 14px 0 16px; }
+        #svp .svp-name { flex: 1; height: 48px; font-weight: 800; font-size: 19px; letter-spacing: -.01em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        #svp .svp-day { flex: none; min-width: 44px; height: 48px; padding: 0 2px 0 6px; font-size: 14px; color: var(--svp-soft); }
         #svp .svp-day.is-bad { color: var(--svp-bad); font-weight: 700; }
         #svp .svp-card .svp-bars { flex: none; padding: 0 12px 11px; }
         #svp .svp-stale { flex: none; height: 44px; margin-top: -8px; text-align: center; font-size: 14px; font-weight: 600; color: var(--svp-soft); }
@@ -24,8 +24,8 @@
         #svp .svp-media .svp-pic { position: absolute; inset: 0; border-radius: 0; }
         #svp .svp-media .svp-pic img { object-position: 50% 45%; }
         #svp .svp-media .svp-pic.is-flat { background: none; }
-        #svp .svp-media .svp-pic.is-flat img, #svp .svp-slides img { object-fit: contain; object-position: 50% 50%; height: var(--gap); }
-        #svp .svp-media .svp-pic.is-flat, #svp .svp-pic.is-flat ~ .svp-vid, #svp .svp-pic.is-flat ~ .svp-slides { transform: translateY(var(--up, 0)); }
+        #svp .svp-media .svp-pic.is-flat img, #svp .svp-pic.is-flat ~ .svp-first, #svp .svp-slides img { object-fit: contain; object-position: 50% 50%; height: var(--gap); }
+        #svp .svp-media .svp-pic.is-flat, #svp .svp-pic.is-flat ~ .svp-first, #svp .svp-pic.is-flat ~ .svp-vid, #svp .svp-pic.is-flat ~ .svp-slides { transform: translateY(var(--up, 0)); }
         #svp .svp-media .svp-none { height: 56%; }
         #svp .svp-media .svp-vid { height: min(100%, var(--gap)); opacity: 0; }
         #svp .svp-media.is-on .svp-vid { opacity: 1; }
@@ -33,21 +33,22 @@
         #svp .svp-pan { position: absolute; inset: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
         #svp .svp-pan::-webkit-scrollbar { display: none; }
         #svp .svp-gap { height: calc(100% - var(--peek)); }
-        #svp .svp-panel { position: relative; isolation: isolate; min-height: calc(100% - 64px - env(safe-area-inset-top, 0px)); border-radius: 32px 32px 0 0; padding-bottom: calc(34px + env(safe-area-inset-bottom, 0px)); transition: transform .32s var(--svp-ease); }
+        #svp .svp-panel { position: relative; isolation: isolate; min-height: calc(66% + 1px); border-radius: 32px 32px 0 0; padding-bottom: calc(34px + env(safe-area-inset-bottom, 0px)); transition: transform .32s var(--svp-ease); }
         #svp .svp-open[data-under] .svp-panel { transform: translateY(100%); }
         #svp .svp-in { padding: 0 20px; }
         #svp .svp-in h1 { font-size: 31px; line-height: 1.15; font-weight: 800; letter-spacing: -.02em; }
         #svp .svp-in h1 button { width: 100%; padding: 8px 4px 2px; overflow-wrap: anywhere; font: inherit; letter-spacing: inherit; -webkit-user-select: none; }
         #svp .svp-in .svp-row { padding: 0 4px; }
         #svp .svp-in .svp-row > svg { width: 29px; height: 29px; }
-        #svp .svp-in .svp-bars { gap: 3px; padding-top: calc(var(--peek) - 124px); }
-        #svp .svp-in .svp-tabs { margin: calc(var(--peek) - 124px) 0 10px; }
+        #svp .svp-in .svp-bars { gap: 3px; padding-top: 8px; transition: opacity .15s; }
+        #svp .svp-open.is-low .svp-in .svp-bars { opacity: 0; pointer-events: none; }   /* a tall phone would show a slice of the first one */
+        #svp .svp-in .svp-tabs { margin: 8px 0 10px; }
         #svp .svp-in .svp-tabs[hidden] { display: none; }
         #svp .svp-in .svp-tabs:not([hidden]) + .svp-bars { padding-top: 0; }
         #svp .svp-in .svp-st { height: 48px; font-size: 15px; padding: 0 14px; gap: 12px; }
         #svp .svp-in .svp-st svg { width: 26px; height: 26px; }
         #svp .svp-in h2 { font-size: 19px; font-weight: 700; color: var(--svp-soft); padding: 22px 4px 6px; }
-        #svp .svp-in h2 + .svp-one { display: block; width: 100%; min-height: 44px; padding: 0 4px 10px; font-size: 17px; line-height: 1.5; overflow-wrap: anywhere; }
+        #svp .svp-in h2 + .svp-one { display: block; width: 100%; min-height: 44px; padding: 0 4px 18px; font-size: 17px; line-height: 1.5; overflow-wrap: anywhere; }
         #svp .svp-words { position: relative; min-height: 48px; padding: 0 4px 16px; cursor: text; }
         #svp .svp-words p { font-size: 17px; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; }
         #svp .svp-words.is-cut p { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; }
@@ -90,11 +91,15 @@
         }
         @media (min-width: 600px) and (min-height: 481px) { #svp .svp-strip { padding: 0 calc(50% - 170px); } }
         @media (max-width: 374px) {
+            #svp .svp-name { font-size: 16px; }
+            #svp .svp-day { font-size: 13px; }
             #svp .svp-strip { padding: 0 9%; }
             #svp .svp-card .svp-st { font-size: 12px; padding: 0 11px; gap: 8px; }
             #svp .svp-in .svp-st { font-size: 13.5px; padding: 0 12px; gap: 9px; }
         }
         @media (max-width: 340px) {
+            #svp .svp-meta { gap: 4px; padding: 4px 8px 0 10px; }
+            #svp .svp-name { font-size: 15.5px; }
             #svp .svp-card .svp-bars { padding-left: 8px; padding-right: 8px; }
             #svp .svp-card .svp-st { font-size: 11px; gap: 6px; padding: 0 8px; }
             #svp .svp-card .svp-st svg { width: 20px; height: 20px; }

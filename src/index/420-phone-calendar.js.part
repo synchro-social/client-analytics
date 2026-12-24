@@ -102,11 +102,11 @@ import { svpPickFirst } from './450-phone-menu.js';
         svpOne('.svp-stale', root).hidden = !C.staleNotice;
         svpCalToast();
     }
-    // The small message goes over the picture, never on a status: on the Sheet above the name, elsewhere above the bar.
+    // The small message goes over the picture, never on a status or the Play button: on the Sheet above those, elsewhere above the bar.
     function svpCalToast() {
         if (svpOpenPid()) return;
         const m = _svpCal.root && _svpCal.tab === 'sheet' && svpOne('.svp-strip:not([hidden]) .svp-card .svp-meta', _svpCal.root), r = m && m.getBoundingClientRect();
-        svpToastAt(r && r.top > 200 ? Math.round(innerHeight - r.top + 8) : 92);
+        svpToastAt(r && r.top > 200 ? Math.round(innerHeight - r.top + 66) : 92);
     }
     // Shows one post of the client on screen, on its card. open: also open it; a function: where it closes to (430, home).
     function svpCalShow(pid, open) { _svpCal.tab = 'sheet'; _svpCal.want = String(pid); _svpCal.open = open || false; svpCalPaint(); }

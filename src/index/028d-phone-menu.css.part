@@ -49,9 +49,9 @@
         #svp .svp-edge { position: absolute; z-index: 2; left: 0; top: 0; bottom: 0; width: 24px; touch-action: pan-y; }
 
         /* ---- the client list, search ---- */
-        #svp .svp-tall { height: calc(100% - 60px - env(safe-area-inset-top, 0px)); max-height: none; padding-bottom: 0; overflow: hidden; }
-        #svp .svp-find { flex: none; display: flex; align-items: center; gap: 11px; height: 50px; margin: 2px 16px 8px; padding: 0 14px; border-radius: 14px; background: var(--svp-second); color: var(--svp-soft); }
-        #svp .svp-find input { flex: 1; height: 50px; line-height: 24px; }
+        #svp .svp-tall { max-height: calc(100% - 60px - env(safe-area-inset-top, 0px)); padding-bottom: 0; overflow: hidden; }
+        #svp .svp-find { flex: none; display: flex; align-items: center; gap: 11px; height: 46px; margin: 2px 16px 8px; padding: 0 14px; border-radius: 14px; background: var(--svp-second); color: var(--svp-soft); }
+        #svp .svp-find input { flex: 1; height: 46px; line-height: 24px; }
         #svp .svp-clist { flex: 1; padding: 0 8px 22px; }
         #svp .svp-whose { flex: 1; }
         #svp .svp-whose h2 { margin: 0; padding: 26px 20px 10px; font-size: 26px; font-weight: 750; letter-spacing: -.02em; line-height: 1.15; }
@@ -62,8 +62,7 @@
         #svp .svp-crow.is-s { min-height: 56px; font-size: 18px; font-weight: 600; }
         #svp .svp-crow.is-s .svp-face { width: 40px; height: 40px; font-size: 14px; }
         #svp .svp-crow.is-s[aria-current] { background: var(--svp-here); font-weight: 700; }
-        #svp .svp-search .svp-find { margin: calc(8px + env(safe-area-inset-top, 0px)) 14px 8px 70px; height: 46px; }
-        #svp .svp-search .svp-find input { height: 46px; }
+        #svp .svp-search .svp-find { margin: calc(8px + env(safe-area-inset-top, 0px)) 14px 8px 70px; }
         #svp .svp-search .svp-ph { position: absolute; left: 0; top: 0; width: 70px; min-height: 0; padding: 0; z-index: 2; }
         #svp .svp-search .svp-rb { top: calc(9px + env(safe-area-inset-top, 0px)); }
         #svp .svp-found { padding: 4px 8px 40px; }
