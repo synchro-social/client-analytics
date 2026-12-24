@@ -314,6 +314,7 @@ async function runReviewTweakCase({
       if (saveOk) delete post._saveError;
       else post._saveError = 'save failed';
     },
+    _sxrClientReadSpent() {},   // only a client link has a read to drop (client-first-month.js)
     _writeUiReportFailure: () => { events.push('gateway-report'); },
     _writeUiRecordFailure: () => {},
     _sxrRenderBody: () => {},
