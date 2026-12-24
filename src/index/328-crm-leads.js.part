@@ -139,6 +139,7 @@ import { _svLoadingSkeletonHtml } from './133-core-loading-skeletons.js';
         if (s === 403) return 'Leads is open to admins. Ask an admin for access.';
         if (s === 404 && e.code === 'not_found') return 'That person is no longer in Leads.';
         if (s === 400 && e.code === 'bad_id') return 'That person is not in Leads.';   // a mistyped or cut address
+        if (window.svPhoneNew?.()) return !s ? 'No answer. Check your internet.' : 'Leads did not answer.';
         if (s === 404 || s === 0 || !s) return 'Leads could not be reached. Check your connection and try again.';
         return 'Leads did not answer (' + (e.code || ('HTTP ' + s)) + '). Try again in a minute.';
     }
@@ -543,7 +544,7 @@ import { _svLoadingSkeletonHtml } from './133-core-loading-skeletons.js';
         if (_crmState.tab === 'person') _crmOpenPerson(_crmState.openId, { page: true });
         if (_crmState.tab === 'seq') { const cur = document.querySelector('#crmSide [aria-current="page"]'); if (cur && cur.scrollIntoView) cur.scrollIntoView({ block: 'nearest' }); }
         if (window.scrollY > 0 && window.innerWidth > 720) window.scrollTo({ top: 0, behavior: 'instant' });
-        if (window.svPhoneNew?.()) { window.scrollTo(0, 0); document.querySelector('#crmTop .crm-crumb.is-here')?.scrollIntoView({ block: 'nearest', inline: 'center' }); return; }   // the new phone interface: from the top, the chosen section in sight
+        if (window.svPhoneNew?.()) { window.scrollTo(0, 0); const n = document.querySelector('#crmTop .crm-crumbs'), b = n?.querySelector('.is-here'); if (b) n.scrollTo({ left: b.offsetLeft - n.offsetLeft - (n.clientWidth - b.offsetWidth) / 2, behavior: 'smooth' }); return; }   // the new phone interface: from the top, the chosen section in sight
         const main = document.querySelector('.crm-main'); if (main && main.scrollIntoView && window.innerWidth <= 720) main.scrollIntoView({ block: 'start' });
     }
     function _crmSetTab(tab) { _crmGo(tab); }
@@ -555,10 +556,18 @@ import { _svLoadingSkeletonHtml } from './133-core-loading-skeletons.js';
         el.hidden = false;
         document.body.classList.add('crm-ads-bare');   // every Leads page stands on its own, without the SyncView bar (Sidney, 5 Dec)
         el.classList.toggle('is-home', t === 'home');
+        // The new phone interface: the sections and the search stand still, only the page under them changes.
+        const own = !!window.svPhoneNew?.(), row = own && el.querySelector('.crm-crumbs');
+        const edge = n => { n.toggleAttribute('data-more-left', n.scrollLeft > 4); n.toggleAttribute('data-more-right', n.scrollLeft + n.clientWidth < n.scrollWidth - 4); };
+        if (row && row.children.length === _crmTiles().length + 1) {
+            row.querySelectorAll('[data-crm-nav]').forEach(b => { const on = b.dataset.crmNav === (t === 'seq' || t === 'step' ? 'sequences' : t); b.classList.toggle('is-here', on); b.toggleAttribute('aria-current', on); });
+            return;
+        }
         const here = k => k === t || (k === 'sequences' && (t === 'seq' || t === 'step'));
-        const up = t === 'home' ? '' : '<button type="button" class="crm-up" onclick="_crmUp()" aria-label="' + _calEscAttr('Back to ' + _crmUpLabel()) + '"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 4L6 8l4 4"/></svg>Back</button>';
+        const up = t === 'home' || own ? '' : '<button type="button" class="crm-up" onclick="_crmUp()" aria-label="' + _calEscAttr('Back to ' + _crmUpLabel()) + '"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 4L6 8l4 4"/></svg>Back</button>';
         el.innerHTML = '<nav class="crm-crumbs" aria-label="Leads sections">' + up + [['home', 'Home']].concat(_crmTiles()).map(x => '<button type="button" class="crm-crumb' + (here(x[0]) ? ' is-here' : '') + '" data-crm-nav="' + x[0] + '"' + (here(x[0]) ? ' aria-current="page"' : '') + ' onclick="_crmGo(' + _jsAttrArg(x[0]) + ')">' + (x[0] === 'home' ? '' : '<i class="crm-dot crm-c-' + x[0] + '" aria-hidden="true"></i>') + _calEsc(x[1]) + '</button>').join('')
-            + '</nav>' + (t === 'home' ? '' : _crmSearchHtml());
+            + '</nav>' + (t === 'home' && !own ? '' : _crmSearchHtml());
+        if (own) { const n = el.firstChild; n.onscroll = () => edge(n); edge(n); }
     }
     const CRM_HOME_TILES = [['today', 'Today', 'Calls to mark and follow-ups due'], ['pipeline', 'Leads', 'Everyone we might work with'], ['ads', 'Ads', 'Who booked from an ad, and their answers'], ['report', 'Report', 'Calls and wins by where they came from'], ['sequences', 'Automations', 'Every email and text that goes out by itself']];
     /* The Clients tile and tab only exist while the leads_clients_v1 switch is on for this person. */
@@ -602,13 +611,31 @@ import { _svLoadingSkeletonHtml } from './133-core-loading-skeletons.js';
     function _crmPaintHome() {
         const el = document.getElementById('crmHome');
         if (!el) return;
-        const facts = _crmHomeFacts();
+        const facts = _crmHomeFacts(), own = !!window.svPhoneNew?.();
+        /* The new phone interface: a tile keeps its shape while its number is on the way, and only the number changes.
+           A read that failed is told once, above the tiles; its tile stands there without a number. */
+        const dead = k => k === 'today' ? _crmState.todayError || _crmState.error : k === 'ads' ? _crmState.adsError : k === 'clients' ? _crmState.clientsError : k === 'sequences' ? _crmState.seqError : _crmState.error;
+        const fact = k => { const f = facts[k]; return f && f[0] !== '?' ? '<b>' + f[0] + '</b><span>' + _calEsc(f[1]) + '</span>' : own && dead(k) ? '' : '<span class="sv-skeleton crm-fact-skel" aria-hidden="true"></span>'; };
+        const sad = !own ? '' : _crmTiles().some(x => dead(x[0])) ? '<div class="crm-sad" role="alert"><p>' + (_crmTiles().every(x => !facts[x[0]] || facts[x[0]][0] === '?') ? 'Leads did not open' : 'Not everything is up to date') + '</p><button type="button" onclick="_crmAgain()">Try again</button></div>' : '';
+        if (own && el.querySelector('.crm-home-tiles')) {
+            const top = el.querySelector('.crm-sad-at');
+            if (top.innerHTML !== sad) top.innerHTML = sad;
+            el.querySelectorAll('.crm-home-tile').forEach(b => { const n = b.querySelector('.crm-tile-fact'), html = fact(b.dataset.crmNav); if (n._was !== html) { n._was = html; n.innerHTML = html; } });
+            _crmPaintResults();
+            return;
+        }
         const keep = document.activeElement && document.activeElement.id === 'crmSearch';
         const h = new Date().getHours();
-        el.innerHTML = '<header class="crm-home-head"><h1>Leads</h1><p>' + (h < 12 ? 'Good morning.' : h < 18 ? 'Good afternoon.' : 'Good evening.') + ' Here is where things stand.</p></header>' + _crmSearchHtml()
-            + '<div class="crm-home-tiles">' + _crmTiles().map(x => { const f = facts[x[0]]; return '<button type="button" class="crm-home-tile crm-c-' + x[0] + '" data-crm-nav="' + x[0] + '" onclick="_crmGo(' + _jsAttrArg(x[0]) + ')"><span class="crm-tile-name">' + _calEsc(x[1]) + '</span><span class="crm-tile-desc">' + _calEsc(x[2]) + '</span><span class="crm-tile-fact">' + (f ? '<b>' + f[0] + '</b><span>' + _calEsc(f[1]) + '</span>' : '<span class="sv-skeleton crm-fact-skel" aria-hidden="true"></span>') + '</span></button>'; }).join('') + '</div>';
+        el.innerHTML = '<header class="crm-home-head"><h1>Leads</h1><p>' + (h < 12 ? 'Good morning.' : h < 18 ? 'Good afternoon.' : 'Good evening.') + ' Here is where things stand.</p></header>' + (own ? '<div class="crm-sad-at">' + sad + '</div>' : _crmSearchHtml())
+            + '<div class="crm-home-tiles">' + _crmTiles().map(x => { return '<button type="button" class="crm-home-tile crm-c-' + x[0] + '" data-crm-nav="' + x[0] + '" onclick="_crmGo(' + _jsAttrArg(x[0]) + ')"><span class="crm-tile-name">' + _calEsc(x[1]) + '</span><span class="crm-tile-desc">' + _calEsc(x[2]) + '</span><span class="crm-tile-fact">' + fact(x[0]) + '</span></button>'; }).join('') + '</div>';
         if (keep) { const n = document.getElementById('crmSearch'); if (n) { n.focus({ preventScroll: true }); n.setSelectionRange(n.value.length, n.value.length); } }
         _crmPaintResults();
+    }
+    // Try again on the home of the new phone interface: everything that did not come.
+    function _crmAgain() {
+        ['error', 'todayError', 'seqError', 'adsError', 'clientsError'].forEach(k => { _crmState[k] = ''; });
+        _crmLoad(false); _crmLoadToday(false); _crmLoadSequences(false); _crmLoadAds(false); _crmLoadClients(false);
+        _crmPaintHome();
     }
     function _crmPaintBody() {
         const body = document.getElementById('crmBody');
@@ -2249,7 +2276,7 @@ import { _svLoadingSkeletonHtml } from './133-core-loading-skeletons.js';
 
     // ---- window exports (generated by `node scripts/check-modules.js --write-window-exports`; do not edit) ----
     Object.assign(window, {
-        _crmAddNote, _crmApproveStep, _crmClColClick, _crmClLink, _crmClLinkSearch, _crmClearCols,
+        _crmAddNote, _crmAgain, _crmApproveStep, _crmClColClick, _crmClLink, _crmClLinkSearch, _crmClearCols,
         _crmClientRow, _crmClosePanel, _crmCloseStepEditor, _crmColClick, _crmColPick, _crmDiscardNote,
         _crmEditPanel, _crmEditStep, _crmEnrol, _crmEnrolmentOp, _crmFoldGroup, _crmGo, _crmLoad,
         _crmLoadClients, _crmMarkCall, _crmMerge, _crmOpenNote, _crmOpenPersonById, _crmOpenProfile,

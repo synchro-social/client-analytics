@@ -2501,6 +2501,7 @@ import { _prodApplyGatewayRow } from './230-production-create-comments.js';
        column of days that opened on the 1st, three screens above today (big check, 22 Dec 2026; OPEN_REPAIRS 921). On a
        computer a day that is already on screen does not move anything. */
     function wlShowTodayCell() {
+        if (typeof window !== 'undefined' && window.svPhoneNew?.()) return;   // the new phone interface starts its Week with today
         const day = document.querySelector('#wlBody [data-wl-day="' + wlWorkloadTodayISO() + '"]');
         if (!day || !day.getClientRects().length) return;
         const stacked = day.getBoundingClientRect().width > window.innerWidth * 0.6;
@@ -2536,7 +2537,9 @@ import { _prodApplyGatewayRow } from './230-production-create-comments.js';
         if (!root.dataset.thumbWorkload) {
             if (window.svPhoneNew?.()) wlPhone.mode = 'agenda';   // the new phone interface (480): Workload always opens on its Agenda
             const header = document.createElement('div'); header.className = 'thumb-wl-header'; header.dataset.thumbWlNode = '';
-            header.innerHTML = '<div><strong>Agenda</strong><small class="thumb-wl-scope"></small></div>'+(window.svPhoneNew?.() ? '<button type="button" class="thumb-wl-now" hidden>Today</button>' : '')+'<button type="button" data-thumb-wl-filter>Filters</button><button type="button" data-thumb-wl-refresh aria-label="Refresh workload">↻</button>';
+            // The new phone interface: the week with its arrows, above the list, the same in Agenda and Week. Refresh is in the filters.
+            const own = !!window.svPhoneNew?.(), sign = d => '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="'+d+'"/></svg>';
+            header.innerHTML = '<div><strong>Agenda</strong><small class="thumb-wl-scope"></small></div>'+(own ? '<button type="button" class="thumb-wl-now" hidden>Today</button><button type="button" data-thumb-wl-step="-1" aria-label="Week before">'+sign('M14.5 5l-7 7 7 7')+'</button><button type="button" data-thumb-wl-step="1" aria-label="Week after">'+sign('M9.5 5l7 7-7 7')+'</button><button type="button" data-thumb-wl-filter aria-label="Filters">'+sign('M5 8h14M8 12h8M10.5 16h3')+'</button>' : '<button type="button" data-thumb-wl-filter>Filters</button><button type="button" data-thumb-wl-refresh aria-label="Refresh workload">↻</button>');
             const agenda = document.createElement('section'); agenda.className = 'thumb-wl-agenda'; agenda.dataset.thumbWlNode = ''; agenda.setAttribute('aria-label','Workload agenda');
             const nav = document.createElement('nav'); nav.className = 'thumb-wl-nav'; nav.dataset.thumbWlNode = ''; nav.setAttribute('aria-label','Workload views');
             nav.innerHTML = ['agenda','week','month'].map(mode => '<button type="button" data-thumb-wl-mode="'+mode+'">'+({agenda:'☰',week:'▤',month:'▦'}[mode])+'<span>'+mode[0].toUpperCase()+mode.slice(1)+'</span></button>').join('');
@@ -2546,9 +2549,9 @@ import { _prodApplyGatewayRow } from './230-production-create-comments.js';
             content.append(agenda,...root.querySelectorAll('#wlOverview,.workload-calendar-module,#wlUnassigned,#wlUndated,.workload-legend'));
             const filters = root.querySelectorAll('.workload-toolbar-row')[1];
             const dialog = document.createElement('dialog'); dialog.className = 'thumb-wl-filters'; dialog.dataset.thumbWlNode = ''; dialog.setAttribute('aria-label','Workload filters'); dialog.setAttribute('data-backdrop-dismiss','');
-            dialog.innerHTML = '<header><h2>Filters</h2><button type="button" data-thumb-wl-close>Done</button></header><div class="thumb-wl-filter-contents"></div>';
+            dialog.innerHTML = '<header><h2>Filters</h2><button type="button" data-thumb-wl-close>Done</button></header><div class="thumb-wl-filter-contents"></div>'+(own ? '<button type="button" data-thumb-wl-refresh>Refresh</button>' : '');
             const home = document.createElement('span'); home.className = 'thumb-wl-filter-home'; home.dataset.thumbWlNode = ''; filters.before(home);
-            dialog.lastElementChild.append(filters); root.append(dialog);
+            dialog.querySelector('.thumb-wl-filter-contents').append(filters); root.append(dialog);
             if (window.svPhoneNew?.()) dialog.querySelectorAll('[data-wl-deadline-mode]').forEach(b => { b.textContent = b.dataset.wlDeadlineMode === 'plan' ? 'Work days' : 'With due dates'; });
             const close = () => { wlCloseDropdowns(null); dialog.close(); };
             dialog.querySelector('[data-thumb-wl-close]').onclick = close;
@@ -2557,13 +2560,15 @@ import { _prodApplyGatewayRow } from './230-production-create-comments.js';
             header.querySelector('[data-thumb-wl-filter]').onclick = e => {
                 dialog.showModal(); svLayerOpen({key:'thumb-workload-filters',region:dialog,opener:e.currentTarget,isOpen:()=>dialog.open,close});
             };
-            header.querySelector('[data-thumb-wl-refresh]').onclick = () => root.querySelector('[data-wl-nav=refresh]').click();
+            root.querySelector('[data-thumb-wl-refresh]').onclick = () => { if (own) close(); root.querySelector('[data-wl-nav=refresh]').click(); };
             const onPhoneClick = e => {
                 if (e.target.closest('[data-thumb-wl-retry]')) { wlManualRefresh(); return; }
                 const mode = e.target.closest('[data-thumb-wl-mode]');
                 if (mode) {
                     if (wlState.popoverAnchor) wlClosePopover(false);
                     wlPhone.person = null; wlPhone.mode = mode.dataset.thumbWlMode; content.scrollTop = 0;
+                    // The new phone interface: both show the same week.
+                    if (own) { const at = wlPhone.date || wlWorkloadTodayISO(); if (wlPhone.mode === 'week') wlState.weekStart = wlDefaultWeekStartISO(at); else if (wlDefaultWeekStartISO(at) !== wlState.weekStart) wlPhone.date = wlState.weekStart === wlDefaultWeekStartISO(wlWorkloadTodayISO()) ? null : wlState.weekStart; }
                     if (wlPhone.mode !== 'agenda') {
                         if (wlPhone.mode === 'month' && wlState.showDeadlines) {
                             // The native Month guard still owns this boundary.
@@ -2573,6 +2578,9 @@ import { _prodApplyGatewayRow } from './230-production-create-comments.js';
                     }
                     wlPhoneRender(); wlShowTodayCell(); return;
                 }
+                const step = Number(e.target.closest('[data-thumb-wl-step]')?.dataset.thumbWlStep || 0);
+                if (step) { content.scrollTop = 0; if (wlPhone.mode === 'agenda') { wlPhone.date = wlAddDays(wlPhone.date || wlWorkloadTodayISO(), 7 * step); wlPhoneRender(); } else { wlShiftPeriod(step); renderWorkloadAll(); } return; }
+                if (wlPhone.mode === 'week' && e.target.closest('.thumb-wl-now')) { content.scrollTop = 0; wlState.weekStart = wlDefaultWeekStartISO(wlWorkloadTodayISO()); renderWorkloadAll(); return; }
                 const date = e.target.closest('[data-thumb-wl-date]');
                 if (date) { wlPhone.date = date.dataset.thumbWlDate; wlPhoneRender(); return; }
                 const person = e.target.closest('[data-thumb-wl-person]');
@@ -2602,11 +2610,19 @@ import { _prodApplyGatewayRow } from './230-production-create-comments.js';
             button.setAttribute('aria-label',button.disabled ? 'Month unavailable. Choose Plan only in Filters.' : button.dataset.thumbWlMode);
         });
         root.querySelector('.thumb-wl-header strong').textContent = wlPhone.mode === 'agenda' ? 'Agenda' : 'Plan the '+wlPhone.mode;
+        root.toggleAttribute('data-thumb-wl-queue', wlPhone.person !== null);
         const host = root.querySelector('.thumb-wl-agenda');
         const today = wlWorkloadTodayISO(), date = wlPhone.date || today;
         // The new phone interface: the way back to today, only while another day is open.
         const now = root.querySelector('.thumb-wl-now');
-        if (now) { now.dataset.thumbWlDate = today; now.hidden = date === today || wlPhone.person !== null || wlPhone.mode !== 'agenda'; }
+        if (now) {
+            const week = wlPhone.mode === 'week', from = week ? wlState.weekStart : wlDefaultWeekStartISO(date);
+            now.dataset.thumbWlDate = today; now.hidden = week ? from === wlDefaultWeekStartISO(today) : date === today;
+            if (window.svPhoneSpan) root.querySelector('.thumb-wl-header strong').textContent = window.svPhoneSpan(wlParseISO(from), wlParseISO(wlAddDays(from, 6)));
+            const only = [wlState.client !== 'all' && wlState.client, wlState.team !== 'all' && (wlState.team === 'graphics' ? 'Graphics' : 'Video'), wlState.editor !== 'all' && (wlDisplayName(wlState.editorRoster.find(e => e.id === wlState.editor)?.name) || 'One person')].filter(Boolean).join(', ');
+            root.querySelector('.thumb-wl-scope').textContent = only;
+            root.querySelector('[data-thumb-wl-filter]').toggleAttribute('data-on', !!only);
+        }
         const rows = (wlState.allActiveSubs || []).filter(wlPassesFilters);
         const loading = !_wlBoardHasAnyData() && (wlState.loading || wlState.planStatus === 'loading');
         if (loading) { host.innerHTML = Array.from({length:3},()=>_svLoadingSkeletonHtml('linear-search')).join(''); return; }
@@ -3600,7 +3616,27 @@ import { _prodApplyGatewayRow } from './230-production-create-comments.js';
         </div>`;
     }
 
+    /* The new phone interface: the week in the rows of the Agenda. Today comes first; days that are over stand under it,
+       and only when they still hold work; a day without work is one line. A row opens that person's work of that day. */
+    function wlPhoneWeek() {
+        const today = wlWorkloadTodayISO(), start = wlState.weekStart, all = Array.from({ length: 7 }, (_, i) => wlAddDays(start, i));
+        const day = iso => {
+            const groups = wlGroupRollups((wlState.calendarByDate.get(iso) || []).filter(wlPassesFilters)), people = new Map();
+            for (const g of groups) { const k = g.assigneeId || '?', p = people.get(k) || { ...g, of: [], units: 0, n: 0 }; p.of.push(g); p.units += wlWorkloadUnits(g.subs); p.n += g.count; people.set(k, p); }
+            const words = wlParseISO(iso).toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' }), gfx = p => wlTeamBucket(p.teamKey, p.teamName) === 'graphics';
+            if (!people.size) return iso < today || iso > wlAddDays(start, 4) ? '' : `<section class="wl-week-none" data-wl-day="${iso}"><h2>${words}</h2><p>Nothing planned</p></section>`;
+            return `<section data-wl-day="${iso}"><h2>${words}</h2>${[...people.values()].sort((a, b) => gfx(a) - gfx(b) || wlDisplayName(a.assigneeName).localeCompare(wlDisplayName(b.assigneeName))).map(p => {
+                const name = wlDisplayName(p.assigneeName) || 'Unassigned', over = Math.max(0, p.units - wlEditorCapacity(p.teamKey, p.teamName));
+                const of = p.of.slice().sort((a, b) => wlCompareClientGroups(a, b, iso)).map(g => (g.clientName || 'No client') + (g.count > 1 ? ' ' + g.count : '')).join(', ');
+                return `<button type="button" class="thumb-wl-person" data-wl-rollup="1" data-wl-count-badge="1" data-wl-assignee-id="${wlEscape(p.assigneeId || '')}" data-wl-client="" data-wl-in-progress="0" data-wl-date="${iso}" data-wl-editor-name="${wlEscape(name)}"><span class="thumb-wl-avatar">${wlEscape(wlInitials(name))}</span><span><strong>${wlEscape(name)}</strong><small></small><small>${wlEscape(of)}</small></span><span class="thumb-wl-person-count"><strong>${p.n}</strong>${over ? `<small class="is-overdue">${over} too many</small>` : ''}</span><span aria-hidden="true">›</span></button>`;
+            }).join('')}</section>`;
+        };
+        if (!all.some(iso => (wlState.calendarByDate.get(iso) || []).some(wlPassesFilters))) return '<div class="wl-week"><p class="thumb-wl-empty">Nothing planned this week</p></div>';
+        const over = all.filter(iso => iso < today).map(day).join(''), next = all.filter(iso => iso >= today).map(day).join('');
+        return `<div class="wl-week">${next}${next && over ? '<h3>Earlier this week</h3>' : ''}${over}</div>`;
+    }
     function renderWeekGrid() {
+        if (typeof window !== 'undefined' && window.svPhoneNew?.()) return wlPhoneWeek();
         const todayISO = wlWorkloadTodayISO();
         const start = wlState.weekStart; // Monday of the visible work week
         const dayLabels = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];

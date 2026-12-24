@@ -1,8 +1,10 @@
-import { dismissConfirm, showConfirm, showNotify } from './040-shared-briefs.js';
+import { dismissConfirm, showConfirm, showNotify, showToast, svAreaApi } from './040-shared-briefs.js';
 import { svLayerClose, svLayerKeys } from './041-core-layers.js';
+import { navTo } from './092-core-submit-form-navigation.js';
+import { svSharedClientApply, svSharedClientGet, svSharedClientNote } from './095-shared-client.js';
 import { _prodOpenTeamView, _prodSetView } from './250-production-controls-data.js';
 import { _isClientLink } from './260-production-refresh-boot.js';
-import { SVP_MON, _svpRoute, svpEsc, svpOn, svpPost, svpRoot, svpSettle, svpSheet } from './410-phone-base.js';
+import { SVP_MON, _svpRoute, svpEsc, svpHead, svpIcon, svpOn, svpPost, svpRoot, svpSettle, svpSheet } from './410-phone-base.js';
 import { svpSaidWhy, svpTrouble } from './413-phone-unsaved.js';
 import { svpRowHtml } from './432-phone-more.js';
     /* THE NEW PHONE INTERFACE: the pages the old app still draws, between the new header and the new bar. Their look is all
@@ -19,7 +21,7 @@ import { svpRowHtml } from './432-phone-more.js';
     function _svpOldPart() {
         const seen = sel => [...document.querySelectorAll('#content ' + sel)].find(_svpOldSeen);
         if (seen(':is(.fp-edit, .fp-add-card)')) return () => window._fpShut?.();
-        const at = _svpOldOpen.map(seen).find(Boolean);
+        const at = _svpOldOpen.map(sel => [...document.querySelectorAll('#content ' + sel)].find(el => _svpOldSeen(el.parentElement))).find(Boolean);   // the button itself is in the header
         return !at ? null : () => (at.dataset.calView ? document.querySelector('#sxrView [data-cal-view=organizer]') : at)?.click();
     }
     // What closes the top one, or null when nothing is open. A box under a screen of the new interface does not count.
@@ -92,6 +94,73 @@ import { svpRowHtml } from './432-phone-more.js';
         showNotify(gone ? 'No internet' : may ? 'Maybe not saved' : 'Not saved', gone ? 'Look at it again when you are back online, before you repeat it.' : may && d.kind !== 'wait' ? 'Look at it again before you repeat it.' : why);
         return true;
     });
+    /* The header of an old page. A page about one client has that client as its title, as the Calendar has, and its own name
+       small under it; the same sheet of clients changes it. Something opened in the page (an applicant, a card, a person's
+       work) is closed by the button on the left: the page's own button, which is not drawn any more (028g). */
+    const _svpOldBacks = ['#prodRoot [data-prod-back-card]', '#prodRoot .prod-detail-top > .prod-icon-btn:first-child', '#hpBody[data-open] .hp-back', '.obv-detail > .obv-back', '.thumb-wl-queue-head [data-thumb-wl-back]', '#sxrView .thumb-detail-head button:first-of-type'];
+    const _svpOldBack = () => _svpOldBacks.map(sel => [...document.querySelectorAll('#content ' + sel)].find(el => _svpOldSeen(el.parentElement))).find(Boolean);
+    // Post keeps its client twice: TikTok in the one form, the other places in the other.
+    const _svpOldPost = () => ['igClient', 'tkClientInput'].map(id => document.getElementById(id)).find(x => x && _svpOldSeen(x.closest('.tk-card'))) || document.getElementById('tkClientInput');
+    let _svpOldAll = false, _svpOldLast = '';   // every client was chosen on this page; the next page starts with the one client again
+    const _svpOldName = { templates: 'Templates', 'filming-plans': 'Filming plans', 'tiktok-upload': 'Post', 'sample-reviews': 'Samples', samples: 'Samples', 'client-credentials': 'Client logins', home: 'Analytics' };
+    // { page, name, all }: the client an old page shows ('' for every client) and whether it can show every client; null for the other pages.
+    window.svpOldOf = () => {
+        const html = document.documentElement;
+        if (!window.svPhoneNew?.() || _isClientLink || html.classList.contains('svp-own')) return null;
+        const at = html.getAttribute('data-sv-page'), page = at === 'kasper' && document.getElementById('ccKasperBody') ? 'client-credentials' : at, all = /^(filming-plans|client-credentials|home)$/.test(page);
+        if (page !== _svpOldLast) { _svpOldLast = page; _svpOldAll = false; }
+        if (!_svpOldName[page]) return null;
+        const el = sel => document.querySelector('#content ' + sel), shared = svSharedClientGet(), name = page === 'home' ? history.state?.client : all && _svpOldAll ? ''
+            : page === 'tiktok-upload' && _svpOldPost() ? _svpOldPost().getAttribute('value') : page === 'templates' ? el('.tpl-client-name')?.textContent.trim() || (el('.tpl-index-title') ? '' : shared) : shared;
+        return { page, all, name: name || '' };
+    };
+    // Another client on the page itself. false: the app's own switch does it (095).
+    window.svpOldPick = name => {
+        const of = window.svpOldOf();
+        if (!of) return false;
+        const post = svAreaApi('tiktok'), go = () => {
+            if (name) svSharedClientNote(name);
+            _svpOldAll = !name;
+            if (of.page === 'filming-plans') { svAreaApi('templates')?.fpSetQueryQuiet(name); window._fpShut?.(); }
+            else if (of.page === 'client-credentials') window._ccSetKasperSearch?.('');
+            else if (of.page === 'tiktok-upload') { const b = _svpOldPost(); if (b?.id === 'igClient') { b.value = name; b.dispatchEvent(new Event('change', { bubbles: true })); } else post.pick(name); }
+            else { svSharedClientApply(of.page, true); navTo(of.page, false); }
+            window.scrollTo(0, 0);
+            _svpOldBar();
+        };
+        if (of.page === 'home' ? name : /^sample/.test(of.page) || of.page === 'tiktok-upload' && !post) return false;
+        if (of.page === 'templates') {
+            const typed = [...document.querySelectorAll('#content .tpl-brain-add :is(textarea, input[type=text])')].some(f => f.value.trim() && f.value !== f.defaultValue);
+            if (name === of.name) return true;
+            if (typed) showConfirm('Go to another client?', 'What you typed here is not sent yet.', () => { document.querySelectorAll('#content .tpl-brain-add :is(textarea, input)').forEach(f => { f.value = f.defaultValue; }); go(); }, 'Go without sending', null, null, { label: 'Keep typing', run() {} }); else go();
+            return true;
+        }
+        if (of.page === 'tiktok-upload' && document.querySelector('#tkClientInput:disabled, #igClient:disabled, #igClientWrap.is-disabled')) { showToast('A post is on its way. Try again in a moment.'); return true; }
+        go();
+        return true;
+    };
+    let _svpOldAt = '';
+    window.svpOldHead = (page, own) => {
+        if (_svpOldAt && page !== _svpOldAt && !own) window.scrollTo(0, 0);   // another page starts at its top, not where the last one stood
+        _svpOldAt = page;
+        const me = document.querySelector('#svp .svp-top .svp-me'), back = !own && _svpOldBack();
+        if (me && me.classList.contains('is-back') !== !!back) {
+            if (!me.querySelector('.svp-mb')) me.insertAdjacentHTML('beforeend', `<span class="svp-mb">${svpIcon('left')}</span>`);
+            me.classList.toggle('is-back', !!back);
+            me._svpWas ||= [me.dataset.svp, me.getAttribute('aria-label')];
+            me.dataset.svp = back ? 'oldback' : me._svpWas[0];
+            me.setAttribute('aria-label', back ? 'Back' : me._svpWas[1]);
+        }
+        const of = !own && window.svpOldOf(), card = back && back.closest('#prodRoot') && (document.querySelector('#prodRoot .prod-detail-top [data-phone-issue-label]')?.dataset.phoneIssueLabel || document.querySelector('#prodRoot .prod-detail-top') && 'Project');
+        document.documentElement.toggleAttribute('data-svp-all', !!of?.all && !of.name);
+        document.documentElement.toggleAttribute('data-svp-client', !!of?.name);
+        if (card || of) svpHead(card || of.name || (of.all ? 'All clients' : 'Pick a client'), !card, card ? '' : _svpOldName[of.page]);
+        return !!(card || of);
+    };
+    let _svpOldRaf = 0;
+    const _svpOldBar = () => { _svpOldRaf = 0; if (window.svPhoneNew?.() && !document.documentElement.classList.contains('svp-own')) _svpRoute(); };
+    new MutationObserver(() => { _svpOldRaf ||= requestAnimationFrame(_svpOldBar); }).observe(document.getElementById('content'), { subtree: true, childList: true, attributes: true, attributeFilter: ['hidden', 'data-open', 'data-thumb-wl-queue'] });
+    svpRoot().addEventListener('click', e => { if (e.target.closest('[data-svp=oldback]')) _svpOldBack()?.click(); });
     /* SyncLinear: its own search from the header, and its other lists behind the name of the page. */
     const _svpProdViews = [['Issues', 'list', () => _prodOpenTeamView('all', 'list')], ['My issues', 'check', () => _prodSetView('my', 'all')], ['Projects', 'box', () => _prodOpenTeamView('all', 'board')],
         ['Video issues', 'video', () => _prodOpenTeamView('video', 'list')], ['Video projects', 'video', () => _prodOpenTeamView('video', 'board')], ['Graphics issues', 'graphic', () => _prodOpenTeamView('graphics', 'list')], ['Graphics projects', 'graphic', () => _prodOpenTeamView('graphics', 'board')]];

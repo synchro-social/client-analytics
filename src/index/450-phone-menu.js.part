@@ -49,6 +49,7 @@ import { svpSmmList, svpSmmReview } from './460-phone-kasper.js';
        (095): it saves what is still open on the old client. A page that is about people goes to the Calendar. */
     function svpPickClient(name) {
         window.svpStep.leave(() => {
+            if (window.svpOldPick?.(name)) return;
             if (SV_CLIENT_FOLLOW_TABS.includes(currentNav)) svSharedClientPick(name);
             else { svSharedClientNote(name); navTo('calendar'); }
             window.svpTell('cal');
@@ -351,7 +352,7 @@ import { svpSmmList, svpSmmReview } from './460-phone-kasper.js';
         svpSheet({ label: 'Clients', cls: 'svp-tall', html: `<label class="svp-find">${svpIcon('search', 22)}<input type="text" inputmode="search" enterkeyhint="go" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Search clients" aria-label="Search clients"></label><div class="svp-box svp-clist"></div>`,
             onClose() { _svpClientsRedraw = null; },
             wire(el, sheet) {
-                const input = svpOne('input', el), box = svpOne('.svp-clist', el), cur = svSharedClientGet();
+                const input = svpOne('input', el), box = svpOne('.svp-clist', el), of = window.svpOldOf?.(), cur = of ? of.name : svSharedClientGet();   // of: an old page about one client (480)
                 const draw = () => {
                     const q = _svpPlain(input.value).trim(), un = _svpUnread(), all = getClientRoster().map(n => _svCanon(n) || n), rows = names => names.map(n => _svpClientRow(n, cur, un, 'is-s')).join('');
                     let html = '';
@@ -361,7 +362,7 @@ import { svpSmmList, svpSmmReview } from './460-phone-kasper.js';
                     } else {
                         const mine = svMyClients(), covers = _svCovers(), seen = new Set(mine.concat(...covers.map(g => g.names))), recent = [cur, ...svRecentClients()].filter((n, i, a) => n && !seen.has(n) && a.indexOf(n) === i).slice(0, 4);
                         const part = (h, names) => names.length ? `<h3>${svpEsc(h)}</h3>${rows(names)}` : '';
-                        html = part('My clients', mine) + covers.map(g => part(svCoverLabel(g), g.names)).join('') + part('Recent', recent) + part(seen.size || recent.length ? 'All other clients' : 'All clients', [...new Set(all)].filter(n => !seen.has(n) && !recent.includes(n)));
+                        html = (of?.all ? `<button type="button" class="svp-crow is-s is-soft" data-c=""${cur ? '' : ' aria-current="true"'}>${svpIcon('people')}<span>All clients</span></button>` : '') + part('My clients', mine) + covers.map(g => part(svCoverLabel(g), g.names)).join('') + part('Recent', recent) + part(seen.size || recent.length ? 'All other clients' : 'All clients', [...new Set(all)].filter(n => !seen.has(n) && !recent.includes(n)));
                     }
                     if (box._was === html) return;
                     box._was = html; box.innerHTML = html;

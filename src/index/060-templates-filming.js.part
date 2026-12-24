@@ -2446,7 +2446,7 @@ import { _kasperRefreshTabCounts } from './322-core-kasper-tab-counts.js';
         </div>`;
     }
     function _fpFilteredRows() {
-        const q = _fpQuery.trim().toLowerCase();
+        const q = (window.svpOldOf?.()?.name || _fpQuery).trim().toLowerCase();   // the new phone interface: the client in its header
         const rows = _fpRows();
         if (!q) return rows;
         return rows.filter(r => (r.clientName + ' ' + r.docUrl + ' ' + r.notes).toLowerCase().includes(q));
@@ -2476,7 +2476,7 @@ import { _kasperRefreshTabCounts } from './322-core-kasper-tab-counts.js';
             ? (filmingPlansLoadError && !filmingPlansLoadPromise && window.svpOldFail?.('The filming plans did not open', 'onclick="_fpRefresh()"', filmingPlansLoadError)) || `<div class="fp-loading"><div class="tpl-skeleton fp-skel-row"></div><div class="tpl-skeleton fp-skel-row"></div><div class="tpl-skeleton fp-skel-row"></div></div>`
             : rows.length
                 ? `<div class="fp-list">${rows.map(_fpRowHtml).join('')}</div>`
-                : `<div class="fp-empty">${window.svPhoneNew?.() ? (_fpRows().length ? 'No filming plan with that name' : 'No filming plans yet') : 'No filming plans found.'}</div>`;
+                : `<div class="fp-empty">${window.svPhoneNew?.() ? (_fpRows().length ? (window.svpOldOf?.()?.name ? 'No filming plan yet' : 'No filming plan with that name') : 'No filming plans yet') : 'No filming plans found.'}</div>`;
         return `<div class="fp-view">
             <button class="back-btn" type="button" onclick="navTo('calendar')" style="margin-bottom:12px;">${_tplBackLabel(false)}</button>
             <div class="fp-head">
