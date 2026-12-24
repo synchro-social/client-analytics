@@ -33,6 +33,39 @@ import { svWorkloadCalmOn, svWorkloadCalmPending } from './188-review-stage-swit
     function wlCalmOpenGroupsSave() {
         try { sessionStorage.setItem(WL_CALM_OPEN_KEY, JSON.stringify([..._openGroups].slice(-60))); } catch (e) {}
     }
+    // Where the page was scrolled to, for this tab: a refresh and Back return there. The browser cannot do it by itself,
+    // because the board is not drawn yet when it tries.
+    const WL_CALM_SCROLL_KEY = 'syncview_workloadScroll_v1';
+    let _poppedAt = -1e9, _scrollRoot = null, _scrollTo = 0, _scrollSet = 0, _scrollMounts = 0;
+    window.addEventListener('popstate', () => { _poppedAt = performance.now(); });
+    window.addEventListener('scroll', () => {
+        if (!_calm || !document.querySelector('.workload-view .workload-day-card') || _scrollTo) return;
+        try { sessionStorage.setItem(WL_CALM_SCROLL_KEY, String(Math.round(window.scrollY))); } catch (e) {}
+    }, { passive: true });
+    // A person who moves the page themselves is never moved back.
+    for (const kind of ['wheel', 'touchmove', 'keydown', 'mousedown']) window.addEventListener(kind, () => { _scrollTo = 0; }, { passive: true, capture: true });
+    function wlCalmScrollBack(root) {
+        if (_scrollRoot !== root) {
+            _scrollRoot = root;
+            _scrollSet = 0;
+            const nav = performance.getEntriesByType ? performance.getEntriesByType('navigation')[0] : null;
+            const cameBack = (_scrollMounts++ === 0 && nav && (nav.type === 'reload' || nav.type === 'back_forward'))
+                || performance.now() - _poppedAt < 1500;
+            try { _scrollTo = cameBack ? Number(sessionStorage.getItem(WL_CALM_SCROLL_KEY)) || 0 : 0; } catch (e) { _scrollTo = 0; }
+            if (_scrollTo) setTimeout(() => { _scrollTo = 0; }, 4000);
+        }
+        if (!_scrollTo) return;
+        requestAnimationFrame(() => {
+            if (!_scrollTo || !root.isConnected || !root.querySelector('.workload-day-card')) return;
+            if (Math.abs(window.scrollY - _scrollSet) > 2 && window.scrollY > 2) { _scrollTo = 0; return; }
+            window.scrollTo({ top: _scrollTo, behavior: 'instant' });
+            _scrollSet = window.scrollY;
+        });
+    }
+    // "Video 6 — Video 6 - Five things" says its number twice, and the part that tells it apart was cut off.
+    function wlCalmTitle(title) {
+        return String(title || '').trim().replace(/^((?:sample\s+)?(?:video|thumbnail)\s*#?\d+)\s*[—–:|-]\s*\1(?!\d)\s*[—–:|-]?\s*(?=\S)/i, '$1 — ');
+    }
     // "Needs assignment" and "Needs a work day" start closed on every visit and stay as the person left them.
     const _looseOpen = { wlUnassigned: false, wlUndated: false };
 
@@ -79,6 +112,7 @@ import { svWorkloadCalmOn, svWorkloadCalmPending } from './188-review-stage-swit
             wlCalmLooseDress(root, true);
             wlCalmViewDot(root);
             wlCalmWeekendLayer(root);
+            if (!phone) wlCalmScrollBack(root);
         } else if (root.classList.contains('wl-calm')) {
             wlCalmMenuSet(root, false);
             wlCalmLooseDress(root, false);
@@ -160,6 +194,7 @@ import { svWorkloadCalmOn, svWorkloadCalmPending } from './188-review-stage-swit
         if (!menu || menu.hidden) return;
         menu.hidden = true;
         menu.style.marginTop = '';
+        root.style.paddingBottom = '';
         if (btn) btn.setAttribute('aria-expanded', 'false');
         svLayerRelease('wl-calm-view');
         if (returnFocus && btn && typeof btn.focus === 'function') btn.focus();
@@ -180,15 +215,29 @@ import { svWorkloadCalmOn, svWorkloadCalmPending } from './188-review-stage-swit
         });
     }
     // Choosing in the menu redraws the board, and a shorter or longer board moves the whole page under the menu, so the
-    // next press missed it and closed it. Until it closes, the open menu stays where the person's pointer is.
+    // next press missed it and closed it. Until it closes, the open menu stays where the person's pointer is: the page is
+    // scrolled by what it moved (at the very end of the page there is room added to do so), so the button above it comes too.
     function wlCalmMenuHoldPlace(root) {
         const menu = root.querySelector('#wlCalmViewMenu');
         if (!menu || menu.hidden) return;
         const top = menu.getBoundingClientRect().top;
         requestAnimationFrame(() => {
             if (menu.hidden || !menu.isConnected) return;
-            const moved = menu.getBoundingClientRect().top - top;
-            if (Math.abs(moved) >= 1) menu.style.marginTop = ((parseFloat(menu.style.marginTop) || 0) - moved) + 'px';
+            const pushed = parseFloat(menu.style.marginTop) || 0;
+            let moved = menu.getBoundingClientRect().top - top;
+            if (moved > 0 && pushed > 0) {
+                menu.style.marginTop = Math.max(0, pushed - moved) + 'px';
+                moved = menu.getBoundingClientRect().top - top;
+            }
+            if (Math.abs(moved) < 1) return;
+            window.scrollBy({ top: moved, behavior: 'instant' });
+            let left = menu.getBoundingClientRect().top - top;
+            if (left >= 1) {
+                root.style.paddingBottom = Math.ceil((parseFloat(getComputedStyle(root).paddingBottom) || 0) + left) + 'px';
+                window.scrollBy({ top: left, behavior: 'instant' });
+                left = menu.getBoundingClientRect().top - top;
+            }
+            if (left <= -1) menu.style.marginTop = ((parseFloat(menu.style.marginTop) || 0) - left) + 'px';
         });
     }
     // The weekend list is a pop-up like any other: Escape or a press anywhere else closes it. It used to stay open over
@@ -315,8 +364,8 @@ import { svWorkloadCalmOn, svWorkloadCalmPending } from './188-review-stage-swit
             const name = one ? [one.identifier || '', one.title || '', one.clientName || ''].filter(Boolean).join(' · ')
                 : t.subs[0].title + ' to ' + t.subs[t.subs.length - 1].title + ', open the batch';
             const named = one && t.label !== String(one.title || '').trim() && !/^\s*\S+\s*#?\d+\s*$/.test(one.title || '');
-            const tip = one ? (named ? String(one.title).trim() : '') : t.subs.filter(s => /\d\s*[—–:|-]/.test(s.title || '')).map(s => s.title).join('\n');
-            const tipAttr = tip ? ' data-tip="' + wlEscape(tip) + '"' : '';
+            const tip = one ? (named ? wlCalmTitle(one.title) : '') : t.subs.filter(s => /\d\s*[—–:|-]/.test(s.title || '')).map(s => wlCalmTitle(s.title)).join('\n');
+            const tipAttr = tip ? ' data-tip-lines data-tip="' + wlEscape(tip) + '"' : '';
             return href
                 ? '<a class="wl-calm-loose-item" href="' + wlEscape(href) + '" target="_blank" rel="noopener noreferrer" aria-label="' + wlEscape(name) + '"' + tipAttr + '>' + wlEscape(t.label) + '</a>'
                 : '<span class="wl-calm-loose-item">' + wlEscape(t.label) + '</span>';
@@ -379,7 +428,7 @@ import { svWorkloadCalmOn, svWorkloadCalmPending } from './188-review-stage-swit
         const canEditDue = !tweak && wlLinearEditingEnabled(s) && !_wlDueWriteInFlight.has(id);
         const canDrag = !!o.drag && wlPlanEditingEnabled() && !savingPlan;
         const rowUrl = wlSyncLinearUrl(s.nativeId || s.identifier) || s.url || '';
-        const titleText = wlEscape(s.title || s.identifier || 'Work');
+        const titleText = wlEscape(wlCalmTitle(s.title) || s.identifier || 'Work');
         const title = rowUrl
             ? '<a class="wl-calm-row-title" href="' + wlEscape(rowUrl) + '" target="_blank" rel="noopener noreferrer" aria-label="' + wlEscape('Open ' + (s.title || s.identifier || 'work') + ' in SyncView') + '">' + titleText + '</a>'
             : '<span class="wl-calm-row-title">' + titleText + '</span>';

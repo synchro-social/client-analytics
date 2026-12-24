@@ -30,20 +30,38 @@ const issues = [
   row('102', { parent_id: 'p1', title: 'Video 2', due_date: day(3) }),
   row('103', { parent_id: 'p2', client_name: 'Client B', due_date: day(3) }),
   row('104', { parent_id: 'p1', title: 'Video 3', due_date: day(5) }),
+  // Pinned to Friday and due after it, with a name of two lines: its deadline box shares the Friday column.
+  parent('p3', 'Client Long Name Of Several Words'),
+  row('105', { parent_id: 'p3', client_name: 'Client Long Name Of Several Words', assignee_id: 'ed-2', assignee_name: 'editor-2', title: 'Video 6 \u2014 Video 6 - Five things', due_date: day(9) }),
+  // A test client's work, hidden until "test clients" is on.
+  parent('p4', 'Client Trial'), row('106', { parent_id: 'p4', client_name: 'Client Trial', due_date: day(1) }),
   ...[1, 2, 3, 4].map(n => row('20' + n, { parent_id: 'p2', client_name: 'Client B', assignee_id: null, assignee_name: null, title: 'Video ' + n + ' \u2014 A long working title number ' + n, due_date: day(8) })),
 ];
 
 (async () => {
   const h = await H.launchWorkloadHarness({
-    nativeSnapshot: true, issues, plans: [],
+    nativeSnapshot: true, issues, plans: [{ issue_id: '105', plan_date: day(4) }],
     flagRows: [{ key: 'workload_calm_staff', value: { all: true, staff: ['qa_staff'] } }],
   });
   const p = h.page;
   p.setDefaultTimeout(5000);
   const wait = (ms = 250) => p.waitForTimeout(ms);
+  // The list of test clients can be held back, as on a slow line.
+  let holdTests = null, testReads = 0;
+  await h.context.route(url => /\/rest\/v1\/clients$/.test(url.pathname) && url.searchParams.get('kind') === 'eq.test', async route => {
+    testReads++;
+    if (holdTests) await holdTests;
+    return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify([{ slug: 'client-trial', display_name: 'Client Trial' }]) });
+  });
+  // The address the app writes, so a refresh is a real refresh here too.
+  await h.context.route(url => url.pathname === '/workload', async route => route.fulfill({ response: await route.fetch({ url: new URL('/', route.request().url()).href }) }));
+  const hasTrial = () => p.evaluate(() => /Client Trial/.test(document.querySelector('.workload-view').innerText));
   try {
+    await p.reload({ waitUntil: 'domcontentloaded' });
+    await p.waitForSelector('.workload-day-card');
     await H.waitForPlanSettled(p);
     await wait(800);
+    expect(!(await hasTrial()), 'a test client is not on the board');
 
     console.log('--- the weekend list');
     const notice = p.locator('#wlWeekendNotice');
@@ -80,6 +98,30 @@ const issues = [
     expect((await p.locator('#wlUnassigned .wl-calm-loose-work').first().innerText()).trim() === '1 to 4', 'four named videos read as "1 to 4"');
     expect(/A long working title number 3/.test(await p.locator('#wlUnassigned .wl-calm-loose-item').first().getAttribute('data-tip')), 'their names are in the tip');
 
+    expect(await p.evaluate(() => {
+      const el = document.querySelector('#wlUnassigned .wl-calm-loose-item');
+      el.dispatchEvent(new MouseEvent('mouseover', { bubbles: true }));
+      return new Promise(res => setTimeout(() => { const t = document.querySelector('.global-tip'); res(!!t && getComputedStyle(t).whiteSpace === 'pre-line'); }, 900));
+    }), 'with one name to a line');
+    await p.mouse.move(2, 2);
+
+    console.log('--- the open View menu at the very end of the page');
+    await p.setViewportSize({ width: 1440, height: 620 });
+    await p.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight)); await wait();
+    await p.locator('[data-wl-calm-view-btn]').evaluate(b => b.click()); await wait();
+    const spots = () => p.evaluate(() => ({ menu: document.getElementById('wlCalmViewMenu').getBoundingClientRect().top, btn: document.querySelector('[data-wl-calm-view-btn]').getBoundingClientRect().bottom }));
+    const before = await spots();
+    await p.evaluate(() => document.querySelector('#wlTeamPills [data-wl-team="graphics"]').click()); await wait();
+    const after = await spots();
+    expect(Math.abs(after.menu - before.menu) < 2 && after.menu >= after.btn - 1, 'the menu stays put and never covers its button ' + JSON.stringify({ before, after }));
+    await p.evaluate(() => document.querySelector('#wlTeamPills [data-wl-team="all"]').click()); await wait();
+    const back = await spots();
+    expect(Math.abs(back.menu - before.menu) < 2 && Math.abs(back.btn - before.btn) < 2, 'and both are back where they were when the board grows again ' + JSON.stringify(back));
+    await p.keyboard.press('Escape'); await wait();
+    expect(await p.evaluate(() => !document.querySelector('.workload-view').style.paddingBottom && !document.getElementById('wlCalmViewMenu').style.marginTop), 'and nothing is left behind once it closes');
+    await p.setViewportSize({ width: 1440, height: 900 });
+    await p.evaluate(() => window.scrollTo(0, 0)); await wait();
+
     console.log('--- redraws');
     const writes = await p.evaluate(async () => {
       let n = 0;
@@ -104,6 +146,19 @@ const issues = [
     await p.evaluate(() => document.querySelector('[data-wl-deadline-mode="deadlines"]').click()); await wait();
     const squeezed = await p.evaluate(() => [...document.querySelectorAll('.workload-timeline-plan-chip .workload-day-card-chip-name')].map(n => n.getBoundingClientRect()).filter(r => r.width < 20 || r.height > 40).length);
     expect(await p.locator('.workload-timeline-plan-chip').count() > 0 && squeezed === 0, 'no client name is squeezed to a letter a line');
+    const boxes = await p.evaluate(() => {
+      const wrap = document.querySelector('.workload-timeline-wrap'); let covered = 0, shared = 0;
+      for (const track of document.querySelectorAll('.workload-timeline-relationship')) {
+        const c = track.querySelector('.workload-timeline-plan-chip').getBoundingClientRect();
+        for (const d of track.querySelectorAll('.workload-timeline-due')) {
+          const r = d.getBoundingClientRect();
+          if (r.left < c.right && r.right > c.left) { shared++; if (r.top < c.bottom) covered++; }
+        }
+      }
+      return { covered, shared, sideways: wrap.scrollWidth - wrap.clientWidth };
+    });
+    expect(boxes.shared > 0 && boxes.covered === 0, 'a deadline box in the same column never covers the name ' + JSON.stringify(boxes));
+    expect(boxes.sideways <= 0, 'and the week fits without sideways scrolling');
     await p.evaluate(() => document.querySelector('[data-wl-deadline-mode="plan"]').click()); await wait();
 
     console.log('--- narrow for a moment, then wide');
@@ -125,18 +180,31 @@ const issues = [
 
     console.log('--- refresh: the group stays open, and the first paint is the week');
     await p.locator('details.workload-day-client-group > summary').first().click(); await wait();
-    const settled = await p.evaluate(() => [...wlState.calendarByDate].map(([d, l]) => d + ':' + l.map(s => s.id).sort()).sort().join(' '));
+    // 105 is pinned by hand, and saved plans are never kept in the browser: it takes its place when they arrive.
+    const settled = await p.evaluate(() => [...wlState.calendarByDate].map(([d, l]) => d + ':' + l.map(s => s.id).filter(id => id !== '105').sort()).filter(d => !d.endsWith(':')).sort().join(' '));
     expect(settled.includes('101'), 'the far deadline is on the board');
+    const title = await p.evaluate(() => { document.querySelectorAll('details.workload-day-client-group').forEach(d => { d.open = true; }); return document.querySelector('.workload-view').innerText; });
+    expect(/Video 6 \u2014 Five things/.test(title) && !/Video 6 \u2014 Video 6/.test(title), 'a title says its number once');
+    await p.evaluate(() => document.querySelectorAll('details.workload-day-client-group').forEach((d, i) => { d.open = i === 0; })); await wait();
+    await p.setViewportSize({ width: 1440, height: 500 });
+    await p.evaluate(() => window.scrollTo(0, 180)); await wait();
+    const scrolled = await p.evaluate(() => Math.round(window.scrollY));
+    let letTests; holdTests = new Promise(r => { letTests = r; });
+    const readsBefore = testReads;
     h.state.holdNativeRead();
-    await p.goto(p.url().replace(/\/workload.*$/, '/') + '#workload', { waitUntil: 'domcontentloaded' });
-    await p.reload({ waitUntil: 'domcontentloaded' }).catch(() => {});
-    if (!(await p.locator('.workload-view').count())) await p.goto(new URL('/#workload', p.url()).href, { waitUntil: 'domcontentloaded' });
+    await p.reload({ waitUntil: 'domcontentloaded' });
     await p.waitForSelector('.workload-day-card');
-    const drawn = await p.evaluate(() => ({ loading: wlState.planLoading, days: [...wlState.calendarByDate].map(([d, l]) => d + ':' + l.map(s => s.id).sort()).sort().join(' ') }));
+    const drawn = await p.evaluate(() => ({ loading: wlState.planLoading, days: [...wlState.calendarByDate].map(([d, l]) => d + ':' + l.map(s => s.id).filter(id => id !== '105').sort()).filter(d => !d.endsWith(':')).sort().join(' ') }));
     expect(drawn.loading && drawn.days === settled, 'the saved copy already shows every card on its final day');
+    expect(!(await hasTrial()), 'and the test client is not drawn first and taken away after');
+    letTests(); holdTests = null;
     h.state.releaseNative();
     await H.waitForPlanSettled(p); await wait(500);
     expect(await p.locator('details.workload-day-client-group[open]').count() === 1, 'the opened client is still open');
+    expect(testReads > readsBefore, 'the list of test clients is still asked for again');
+    const landed = await p.evaluate(() => Math.round(window.scrollY));
+    expect(scrolled > 100 && Math.abs(landed - scrolled) < 4, 'the page is where it was scrolled to (' + landed + ' of ' + scrolled + ')');
+    await p.setViewportSize({ width: 1440, height: 900 });
     expect(h.state.pageErrors.length === 0, 'no page error (' + h.state.pageErrors.join(' | ') + ')');
     console.log('--- a load that failed, and Try again');
     await p.evaluate(() => { wlState.planned = []; wlState.nowWorking = []; wlState.undated = []; wlState.unassigned = []; wlState.error = 'Workload could not load a complete snapshot. Please retry.'; wlState.loading = false; wlState.planStatus = 'ready'; renderWorkloadAll(); });

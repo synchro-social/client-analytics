@@ -3513,7 +3513,8 @@ import { _prodApplyGatewayRow } from './230-production-create-comments.js';
 
     function wlRenderTimelineTrack(track, editor, trackNumber) {
         const sourceY = 24;
-        let nextSameColumnY = 24 + (track.endpoints.length * 44);
+        // A long client name takes two lines in the calm view: its deadline box starts lower, so it never covers the name.
+        let nextSameColumnY = 24 + (track.endpoints.length * 44) + (typeof wlCalmOn === 'function' && wlCalmOn() ? 14 : 0);
         const endpointYs = track.endpoints.map((endpoint, index) => {
             const y = 24 + (index * 44);
             // A deadline just beyond a visible edge clamps into the plan
