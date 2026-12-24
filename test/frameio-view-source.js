@@ -197,15 +197,44 @@ function deps(f, over = {}) {
 
   // ---- the token source: kept in memory until just before it ends, never invented
   {
-    let t = NOW; let n = 0; const seen = [];
-    const fetchFn = async (url, init) => { n++; seen.push({ url, key: init.headers['x-broker-key'] }); return { ok: true, status: 200, json: async () => ({ access_token: 'tok' + n, expires_in: 3599 }) }; };
+    let t = NOW; let n = 0; const seen = []; const reuse = [];
+    const fetchFn = async (url, init) => { n++; seen.push({ url, key: init.headers['x-broker-key'] }); reuse.push(init.headers['x-broker-reuse'] || ''); return { ok: true, status: 200, json: async () => ({ access_token: 'tok' + n, expires_in: 3599 }) }; };
     const ts = tokenSource({ fetchFn, brokerUrl: 'https://project.test/functions/v1/frameio-token', brokerKey: 'k'.repeat(40), now: () => t });
     eq([await ts.get(), await ts.get()], ['tok1', 'tok1'], 'the token is reused while fresh');
     t += 3500 * 1000; eq(await ts.get(), 'tok2', 'and renewed before it runs out');
     ts.drop(); eq(await ts.get(), 'tok3', 'dropped means renewed');
+    eq(reuse, ['1', '1', ''], 'the saved token will do, except after Frame.io refused one');
+    t += 3500 * 1000; eq([await Promise.all([ts.get(), ts.get()]), n, reuse[3]], [['tok4', 'tok4'], 4, '1'], 'calls at the same moment share one request');
     eq(seen[0], { url: 'https://project.test/functions/v1/frameio-token', key: 'k'.repeat(40) }, 'the key keeper is asked with the broker key');
     const login = tokenSource({ fetchFn: async () => ({ ok: false, status: 401, json: async () => ({ error: 'login_needed' }) }), brokerUrl: 'x', brokerKey: 'k', now: () => t });
     eq(await code(login.get()), 'frameio_login_needed', 'login_needed from the keeper is passed on in words');
+  }
+
+  // ---- the accounts are remembered, and what is in a share is asked for together with the share
+  {
+    let t = NOW; const calls = []; let off = false; let waiting = null; let listed = false;
+    const A = '11111111-1111-4111-8111-111111111111', S = '22222222-2222-4222-8222-222222222222', F = '33333333-3333-4333-8333-333333333333';
+    const answer = (o) => ({ ok: true, status: 200, headers: { get: () => null }, json: async () => o });
+    const file = { id: F, type: 'file', media_type: 'video/mp4', name: 'x', status: 'transcoded', media_links: { high_quality: { download_url: 'https://stream-download.frame.io/v' } } };
+    const fetchFn = async (url) => {
+      const p = String(url).replace(/^https:\/\/api\.frame\.io\/v4/, '').replace(/\?.*/, ''); calls.push(p);
+      if (p === '/accounts') return answer({ data: [{ id: A }] });
+      if (p.endsWith('/shares/' + S)) { if (!listed) await new Promise((r) => { waiting = r; setTimeout(r, 500); }); return answer({ data: { id: S, enabled: !off } }); }
+      if (p.endsWith('/assets')) { listed = true; if (waiting) waiting(); return answer({ data: [file] }); }
+      if (p.endsWith('/metadata')) return answer({ metadata: [] });
+      return answer({ data: file });
+    };
+    const cache = new Map(); const deps = { fetchFn, getToken: async () => 'tok', dropToken() {}, clientId: 'c', now: () => t, cache };
+    const LINK_S = 'https://next.frame.io/share/' + S; const started = Date.now();
+    ok((await lookup(LINK_S, deps, { client: true })).ok, 'a share plays');
+    ok(Date.now() - started < 400, 'the list did not wait for the share');
+    const count = (p) => calls.filter((c) => c === p).length;
+    t += 61000; await lookup(LINK_S, deps, { client: true });
+    eq([count('/accounts'), count('/accounts/' + A + '/shares/' + S)], [1, 2], 'a minute later the share is read again, the accounts are not');
+    t += 61000; off = true;
+    eq(await code(lookup(LINK_S, deps, { client: true })), 'share_off', 'a share switched off is refused, whatever its list said');
+    t += 61000; off = false; await lookup(LINK_S, deps, { client: true });
+    eq(count('/accounts'), 2, 'after a refusal the accounts are asked for again');
   }
 
   // ---- the handler
@@ -494,6 +523,10 @@ function deps(f, over = {}) {
     eq(await refused({ token: TOK_A, cardId: 'card-1' }, fakeDb({ down: true })), 'authorization_unavailable 503', 'a database that does not answer is refused, not guessed');
     eq([flagAllows({ all: false, clients: ['Client One'] }, 'clientone'), flagAllows({ clients: 'clientone' }, 'clientone'), flagAllows(null, 'clientone')], [true, false, false], 'the flag reads display names like the page does');
     eq(normalizeClient('Client One'), 'clientone', 'client names are normalized like the other client functions');
+    { let told = 0; await authorizeClientCard({ token: TOK_A, cardId: 'card-1' }, fakeDb().rest, () => { told++; }); eq(told, 1, 'a good client link: the Frame.io token may be fetched early');
+      for (const [args, db] of [[{ token: 'wrong-token', cardId: 'card-1' }, fakeDb()], [{ token: TOK_A, cardId: 'card-1' }, fakeDb({ flag: { all: false, clients: [] } })]]) {
+        await authorizeClientCard(args, db.rest, () => { told++; }).catch(() => {}); }
+      eq(told, 1, 'a wrong token or a client that is switched off fetches nothing'); }
     { const db = fakeDb(); await authorizeClientCard({ token: TOK_A, cardId: 'card-1' }, db.rest); ok(db.asked.every((a) => /^(client_access|syncview_runtime_flags|clients|calendar_posts)\?/.test(a)), 'only the four tables are read'); }
 
     // Trial reels (plan section 10 item 1): a version of THIS card the client may see plays by its link; nothing else does.

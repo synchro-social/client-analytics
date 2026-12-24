@@ -10,6 +10,9 @@ export const SCOPE = 'openid,additional_info.roles,offline_access,email,profile'
 export const LEASE_MS = 45000; // longer than one Adobe call (ADOBE_TIMEOUT_MS) plus the save
 export const CLAIM_WAIT_MS = 30000; // how long a second caller waits for the first one's refresh
 export const LOGIN_STATE_MS = 15 * 60 * 1000;
+export const REUSE_MIN_MS = 20 * 60 * 1000; // a saved access token is handed out again while it has this long left
+const REUSE_BUSY_MIN_MS = 5 * 60 * 1000; // while another caller refreshes, or Adobe is down, a shorter rest will do
+const BUSY_POLL_MS = 400;
 const ADOBE_TIMEOUT_MS = 20000;
 const TABLE = 'frameio_token_keeper';
 
@@ -65,18 +68,33 @@ async function saveWithRetry(fn, tries = 3) {
   return false;
 }
 
-// POST: one refresh. Returns { status, body } where body is the JSON to send.
-export async function refreshAccessToken({ store, fetchFn, clientId, clientSecret, loginUrl, leaseId, now = Date.now, sleep }) {
+// POST: one access token. Returns { status, body } where body is the JSON to send.
+// reuse: the caller takes the saved access token of an earlier refresh while it still has time left, so an open
+// video does not wait for Adobe. Without it every call refreshes: for a caller whose token was refused, and for a
+// long job that needs the full hour.
+export async function refreshAccessToken({ store, fetchFn, clientId, clientSecret, loginUrl, leaseId, reuse = false, now = Date.now, sleep }) {
   const loginNeeded = { status: 401, body: { error: 'login_needed', login_url: loginUrl } };
+  const saved = async (minMs) => {
+    const row = reuse ? await store.savedAccess() : null;
+    const left = row && row.token ? Date.parse(row.expires) - now() : 0;
+    return left > minMs ? { status: 200, body: accessBody({ access_token: row.token, expires_in: left / 1000 }, now()) } : null;
+  };
+  const ready = await saved(REUSE_MIN_MS);
+  if (ready) return ready;
   const deadline = now() + CLAIM_WAIT_MS;
   let claim;
   for (;;) {
     claim = await store.claim(leaseId, iso(now()), iso(now() + LEASE_MS));
     if (claim.state !== 'busy') break;
+    const meanwhile = await saved(REUSE_BUSY_MIN_MS);
+    if (meanwhile) return meanwhile;
     if (now() >= deadline) return { status: 503, body: { error: 'busy', message: 'Another refresh is still running. Try again in a minute.' } };
-    await sleep(1000);
+    await sleep(BUSY_POLL_MS);
   }
   if (claim.state === 'missing') return loginNeeded;
+  // Another caller may have finished its refresh between our look and our claim: then its token is ours too.
+  const justSaved = await saved(REUSE_MIN_MS);
+  if (justSaved) { await store.release(leaseId, 'ok: saved access token'); return justSaved; }
 
   const r = await adobeToken(fetchFn, { grant_type: 'refresh_token', client_id: clientId, client_secret: clientSecret, refresh_token: claim.refresh_token });
   if (!r.ok) {
@@ -91,6 +109,8 @@ export async function refreshAccessToken({ store, fetchFn, clientId, clientSecre
     }
     // Adobe down or slow: the saved refresh token was not spent, so it stays good.
     await store.release(leaseId, 'adobe_unavailable: ' + why);
+    const rest = await saved(REUSE_BUSY_MIN_MS);
+    if (rest) return rest;
     return { status: 502, body: { error: 'adobe_unavailable', message: 'Adobe did not answer. The saved login is unchanged; try again later.' } };
   }
   const body = accessBody(r.data, now());
@@ -106,6 +126,7 @@ export async function refreshAccessToken({ store, fetchFn, clientId, clientSecre
   } else {
     await store.release(leaseId, 'ok: same refresh token');
   }
+  await store.saveAccess(body.access_token, body.expires_at);
   return { status: 200, body };
 }
 
@@ -138,6 +159,7 @@ export async function finishLogin({ store, fetchFn, clientId, clientSecret, allo
   }
   const saved = await saveWithRetry(() => store.saveLogin(refreshToken, 'ok: login', iso(now())));
   if (!saved) return { status: 500, text: 'Adobe accepted the login but it could not be saved. Open the login link again.' };
+  await store.saveAccess(null, null); // a token of the login before this one is not handed out again
   return { status: 200, text: 'Frame.io connected. You can close this tab.' };
 }
 
@@ -170,6 +192,17 @@ export function supabaseStore(db) {
         await t().update({ lease_id: null, lease_until: null, last_result: result, last_result_at: new Date().toISOString() })
           .eq('id', 1).eq('lease_id', leaseId);
       } catch { /* the lease runs out by itself */ }
+    },
+    // The saved access token is a shortcut, never a need: without its columns, or when a read or write fails, the
+    // caller simply refreshes as before.
+    async savedAccess() {
+      try {
+        const row = must(await t().select('access_token,access_token_expires').eq('id', 1))[0];
+        return row && row.access_token ? { token: row.access_token, expires: row.access_token_expires } : null;
+      } catch { return null; }
+    },
+    async saveAccess(token, expiresIso) {
+      try { must(await t().update({ access_token: token, access_token_expires: expiresIso }).eq('id', 1).select('id')); } catch { /* see above */ }
     },
     async setLoginState(state, expiresIso) {
       must(await t().upsert({ id: 1, login_state: state, login_state_expires: expiresIso }, { onConflict: 'id' }).select('id'));

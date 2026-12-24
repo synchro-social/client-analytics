@@ -49,11 +49,16 @@ export function flagAllows(value, slug) {
 }
 
 // rest(path) -> parsed JSON rows from the database (GET only), or throws.
-export async function authorizeClientCard({ token, cardId, link }, rest) {
+// The reads that do not need each other's answer are asked for together, so the video starts sooner; the answers are
+// still judged one by one, in the order above. onClient() is called once the token has proved to be a client's own
+// and that client is switched on.
+export async function authorizeClientCard({ token, cardId, link }, rest, onClient) {
   const t = clean(token), id = clean(cardId);
   if (!t) throw refuse('credentials_required', 401);
   if (t.length > 200 || !id || !SAFE_CARD_ID.test(id)) throw refuse('invalid_scope', 400);
 
+  const together = (path) => { const p = rest(path); p.catch(() => {}); return p; };
+  const flagRead = together('syncview_runtime_flags?select=value&key=eq.' + FLAG_KEY + '&limit=1');
   let accessRows;
   try { accessRows = await rest('client_access?select=slug,review_token'); } catch { throw refuse('authorization_unavailable', 503); }
   const owners = (Array.isArray(accessRows) ? accessRows : []).filter((r) => clean(r && r.review_token) && sameSecret(t, clean(r.review_token)));
@@ -63,17 +68,18 @@ export async function authorizeClientCard({ token, cardId, link }, rest) {
   if (!slug) throw refuse('invalid_client_token', 401);
 
   let flagRows;
-  try { flagRows = await rest('syncview_runtime_flags?select=value&key=eq.' + FLAG_KEY + '&limit=1'); } catch { throw refuse('not_enabled', 403); }
+  try { flagRows = await flagRead; } catch { throw refuse('not_enabled', 403); }
   if (!flagAllows(Array.isArray(flagRows) && flagRows[0] ? flagRows[0].value : null, slug)) throw refuse('not_enabled', 403);
 
+  if (onClient) onClient();
+
+  const cardRead = together('calendar_posts?select=id,client,asset_url&client=eq.' + encodeURIComponent(slug) + '&id=eq.' + encodeURIComponent(id) + '&limit=1');
   let active;
   try { active = await rest('clients?select=slug&active=is.true&slug=eq.' + encodeURIComponent(slug) + '&limit=1'); } catch { throw refuse('authorization_unavailable', 503); }
   if (!Array.isArray(active) || active.length === 0) throw refuse('inactive_client', 403);
 
   let cards;
-  try {
-    cards = await rest('calendar_posts?select=id,client,asset_url&client=eq.' + encodeURIComponent(slug) + '&id=eq.' + encodeURIComponent(id) + '&limit=1');
-  } catch { throw refuse('authorization_unavailable', 503); }
+  try { cards = await cardRead; } catch { throw refuse('authorization_unavailable', 503); }
   const card = Array.isArray(cards) ? cards[0] : null;
   if (!card || normalizeClient(card.client) !== slug) throw refuse('not_found', 404);
   const cardLink = clean(card.asset_url);

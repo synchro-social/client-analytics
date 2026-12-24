@@ -516,7 +516,27 @@ const summary = (v) => {
 // Order of moving: the oldest notes first, then the biggest extra rule fields
 // (never the standard look fields, never a FUNDAMENTAL rule). Pure and idempotent:
 // feeding main and older back in changes nothing.
+// The lasting rules the brain's daily run adds from review notes (synchro-brain scripts/look_rules.py).
+// Only the brain writes them: a save here keeps exactly what the brain's file holds, also with replace.
+export const RULE_FIELDS = ["review_rules", "review_rules_undone"];
+export function keepRules(doc, fromFile) {
+  if (!isObj(doc)) return doc;
+  const out = { ...doc };
+  for (const k of RULE_FIELDS) {
+    delete out[k];
+    if (isObj(fromFile) && k in fromFile) out[k] = fromFile[k];
+  }
+  return out;
+}
+
 export function splitProfileForCap(profile, olderDoc, opts = {}) {
+  // The review rules always stay in the live profile and never count against its size limit.
+  if (isObj(profile) && RULE_FIELDS.some((k) => k in profile)) {
+    const rest = { ...profile };
+    for (const k of RULE_FIELDS) delete rest[k];
+    const r = splitProfileForCap(rest, olderDoc, opts);
+    return r.ok ? { ...r, main: keepRules(r.main, profile) } : r;
+  }
   const max = opts.max || PROFILE_MAX_CHARS;
   const olderMax = opts.olderMax || OLDER_MAX_CHARS;
   const entriesAll = isObj(olderDoc) && Array.isArray(olderDoc.entries) ? olderDoc.entries : [];

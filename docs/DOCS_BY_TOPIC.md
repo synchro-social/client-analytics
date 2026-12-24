@@ -112,6 +112,7 @@ These files retain old names to redirect readers; none is a current runbook.
 | Document | What it helps you find |
 |---|---|
 | [New client onboarding](ops/NEW_CLIENT_ONBOARDING.md) | The setup checklist, including warnings about retired steps and native-provisioning gaps. |
+| [New client list](ops/CLIENT_ONBOARDING_LIST.md) | Every new client from agreement sent to four weeks after the first post: what is late, who moves next, how to update it. |
 | [New staff onboarding](ops/NEW_STAFF_ONBOARDING.md) | Setting up a new hire: sign-in, Slack, manager list, Time Off. |
 | [Monitoring coverage](ops/MONITORING.md) | Which critical paths are watched, where alerts go, and what the dated gaps are. |
 | [Section 4 capture](ops/F27_SECTION4_CAPTURE_PLAYBOOK.md) | How the owner handles the sealed rollback bundle before a manual release. |
