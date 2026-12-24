@@ -429,10 +429,7 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         if (!post || !entry.edits) return;
         Object.assign(post, entry.edits);
         _crqShowNote(entry, post);
-        /* Another answer on this post went down with the same save and is told so right after this one: with the failure off
-           the card it read as saved, and was forgotten. The new phone interface only, for now. */
-        const more = window.svPhoneNew?.() && ['video', 'graphic', 'caption'].some(c => _crqRun.inflight.has(post.id + '|' + c) && post._calFailedIntent?.edits?.[c + '_status']);
-        if (!more) delete post._saveError;
+        delete post._saveError;
         try { _calRenderBody({ preserveScroll: true }); } catch (e) {}
     }
     /* Put a dropped approve back to what the server holds, on screen. */
