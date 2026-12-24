@@ -13,6 +13,7 @@
  *   - once open it stays what it is: a key that is lost, the live switch or a choice in another tab count from the next opening;
  *   - the page itself never scrolls, on no page, so nothing pulls it to refresh; an old page scrolls inside it and keeps its place;
  *   - an opened post pulled past its end shows more panel, never the picture; its name is never cut by the header;
+ *   - on a slow line the kept posts stand before the app's files are here, and a tap on them is done when it can be;
  *   - ?phone=old goes back to the page as it was, with its cards drawn; no page errors.
  */
 const fs = require('fs'), path = require('path');
@@ -228,6 +229,41 @@ function ok(c, m) { if (!c) { failures.push(m); console.error('FAIL  ' + m); } e
     }
     ok(seen.every((x) => x[1] === x[0] && x[2] > 4 && !x[3]), `a page opened again shows its own name and grey blocks at once (${JSON.stringify(seen)})`);
     await p3.close();
+  }
+
+  // A slow line: the kept posts stand before the app's files are here, in the app's own words, and a tap meanwhile is done when it can be.
+  {
+    const p6 = await S.newPage(); let free; const gate = new Promise((r) => { free = r; });
+    await p6.setViewportSize({ width: 390, height: 844 });
+    await p6.addInitScript(() => localStorage.setItem('sv-phone-ui', 'new'));
+    await S.openCalendar(p6); await p6.waitForFunction(() => document.querySelector('#svp .svp-card .svp-name'), null, { timeout: 15000 }); await sleep(900);
+    // The old pages' questions about the whole page, asked as classes: every rule moved, every class true, also after a change.
+    await p6.waitForFunction(() => svpHas.done, null, { timeout: 15000 }).catch(() => {});
+    const has = await p6.evaluate(async () => {
+      const all = [['body', '.pocket-staff-bar', 'sv-has-bar'], ['body', '#calView[data-pocket-staff-phone]', 'sv-has-cal'], ['body', '#sxrView[data-pocket-staff-samples]', 'sv-has-sxr'], ['.cal-card-thumb', '.sv-phone-card-tools', 'sv-has-tools']];
+      const wrong = () => all.filter(([h, q, c]) => { const a = [...document.querySelectorAll(`${h}:has(${q})`)], b = [...document.querySelectorAll('.' + c)]; return a.length !== b.length || a.some((x) => !b.includes(x)); }).map((x) => x[2]).join();
+      const seen = [wrong()]; for (const to of ['templates', 'sample-reviews', 'calendar']) { navTo(to); await new Promise((r) => setTimeout(r, 700)); seen.push(wrong()); }
+      let left = 0; const walk = (l) => { for (const r of l) { if (/body:has\((\.pocket-staff-bar|#calView\[|#sxrView\[)/.test(r.selectorText || '')) left++; if (r.cssRules) walk(r.cssRules); } }; for (const x of document.styleSheets) try { walk(x.cssRules); } catch (e) {}
+      return { done: svpHas.done, left, wrong: seen.join('') };
+    });
+    ok(has.done > 700 && !has.left && !has.wrong, `the costly questions of the old pages are classes, and true ones (${JSON.stringify(has)})`);
+    const cards = () => p6.evaluate(() => [...document.querySelectorAll('#svp .svp-strip > .svp-card')].filter((c) => c.firstChild).slice(0, 2).map((c) => [c.dataset.id, ...['.svp-name', '.svp-day', '.svp-bars'].map((q) => c.querySelector(q).textContent)].join(' ')).join(' | '));
+    await p6.evaluate(() => svpCalShow(calState.posts[0].id)); await sleep(700);
+    await p6.route((url) => !/\.\w+$/.test(url.pathname), async (route) => route.request().isNavigationRequest() ? route.fulfill({ response: await route.fetch({ url: new URL('/index.html', route.request().url()).href }) }) : route.fallback());
+    await p6.route(/\/js\/sv-\d+-core/, async (route) => { await gate; await route.fallback().catch(() => {}); });
+    await p6.evaluate(() => navTo('calendar')); await sleep(300); p6.reload({ waitUntil: 'commit' }).catch(() => {});
+    await p6.waitForFunction(() => window.svpEarly?.strip?.querySelector('.svp-name'), null, { timeout: 12000 }).catch(() => {}); await sleep(300);
+    const early = await cards(), here = await p6.evaluate(() => { window.__strip = svpEarly.strip; return svpEarly.ids[svpEarly.here]; });
+    await p6.locator(`#svp .svp-card[data-id="${here}"] [data-part=caption]`).click().catch(() => {});
+    const held = await p6.evaluate(() => [document.querySelectorAll('#svp .is-held').length, document.querySelectorAll('#svp .svp-sheet').length, typeof calState].join());
+    free(); await p6.waitForFunction(() => document.querySelector('#svp .svp-sheet'), null, { timeout: 15000 }).catch(() => {}); await sleep(500);
+    ok(early && early === await cards() && await p6.evaluate(() => window.__strip && __strip === document.querySelector('#svp .svp-strip')), `the first cards stand before the app's files, and are the ones it goes on with (${early})`);
+    ok(held === '1,0,undefined' && await p6.evaluate(() => document.querySelectorAll('#svp .svp-sheet').length === 1 && !document.querySelector('#svp .is-held')), `a status tapped before that waits, says so, and then opens its sheet (${held})`);
+    // Nobody signed in: nothing that was kept is shown.
+    await p6.addInitScript(() => { localStorage.removeItem('syncview_staff_identity_v1'); });
+    await p6.route(/\/js\/sv-\d+-/, () => {}); p6.reload({ waitUntil: 'commit' }).catch(() => {}); await sleep(2500);
+    ok(await p6.evaluate(() => !!window.svpEarly && !svpEarly.strip && !document.querySelector('#svp .svp-card .svp-name') && Object.keys(localStorage).some((k) => /^syncview_calCache_v2/.test(k))), 'without a sign in no kept post is shown');
+    await p6.close();
   }
 
   // Nothing changes it under a person's hands: a key that is lost, or a choice made in another tab, while someone signs in.
