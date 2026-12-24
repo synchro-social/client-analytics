@@ -56,6 +56,8 @@ import { svpRimSet } from './450-phone-menu.js';
     /* ---- movement ---- */
     const svpNow = el => { const c = getComputedStyle(el); return { transform: c.transform, opacity: c.opacity }; };
     const svpMove = (el, frames, ms = 320) => el.animate(frames, { duration: svpCalm.matches ? 1 : ms, easing: 'cubic-bezier(.2,.8,.2,1)', fill: 'both' });
+    // Something new comes in softly. from: how it begins.
+    const svpSoft = (el, from = { opacity: 0 }, ms = 160, more) => { if (!svpCalm.matches) el.animate([from, { opacity: 1, transform: 'none' }], { duration: ms, easing: 'cubic-bezier(.2,.8,.2,1)', fill: 'backwards', ...more }); };
     /* What follows a finger, for every screen the same: caught at any moment where it is, and let go it runs on at the
        finger's own speed. svpPace() hears the finger, svpGoes() decides, svpHang() carries it. */
     // The last speed of a finger, px in a ms, by the clock of its own events: a finger that stopped has no speed left.
@@ -494,4 +496,4 @@ import { svpRimSet } from './450-phone-menu.js';
         else if (document.getElementById('content')?.childElementCount) navTo(currentNav, false);
     }
     svAreaRegister('phone', { start: _svpStart, stop: _svpStop });
-export { SVP_ICON, SVP_MON, _svpBarOn, _svpInert, _svpLayers, _svpRoute, _svpWide, svpAll, svpAsk, svpAt, svpBack, svpBars, svpCalm, svpEsc, svpFogOn, svpGo, svpGoes, svpHang, svpHead, svpHere, svpIcon, svpIso, svpLayer, svpMove, svpNow, svpOn, svpOne, svpPace, svpPage, svpParts, svpPicFit, svpPicIn, svpPicUrl, svpPost, svpRatio, svpReal, svpRoot, svpSay, svpSettle, svpSheet, svpShown, svpSkin, svpTag, svpToastAt, svpView, svpWhen };
+export { SVP_ICON, SVP_MON, _svpBarOn, _svpInert, _svpLayers, _svpRoute, _svpWide, svpAll, svpAsk, svpAt, svpBack, svpBars, svpCalm, svpEsc, svpFogOn, svpGo, svpGoes, svpHang, svpHead, svpHere, svpIcon, svpIso, svpLayer, svpMove, svpNow, svpOn, svpOne, svpPace, svpPage, svpParts, svpPicFit, svpPicIn, svpPicUrl, svpPost, svpRatio, svpReal, svpRoot, svpSay, svpSettle, svpSheet, svpShown, svpSkin, svpSoft, svpTag, svpToastAt, svpView, svpWhen };
