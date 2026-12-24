@@ -229,7 +229,7 @@ import { svpBlocks, svpGrow, svpNoteHtml, svpNoteMenu, svpNoteTap, svpPut, svpRe
         make(v) {
             const M = _svpMg;
             M.root = v; M.many = 30;
-            v.innerHTML = '<div class="svp-tabs" role="group" aria-label="Which messages"><button type="button" data-tab="all">All</button><button type="button" data-tab="new">Not read</button></div><div class="svp-scroll"><div class="svp-mg-find" hidden><input type="search" enterkeyhint="search" autocomplete="off" placeholder="Search your messages" aria-label="Search your messages"></div><div class="svp-mg-list"></div></div>';
+            v.innerHTML = '<div class="svp-tabs" role="group" aria-label="Which messages"><button type="button" data-tab="all">All</button><button type="button" data-tab="new">Not read</button></div><div class="svp-scroll"><label class="svp-find svp-mg-find" hidden>' + svpIcon('search', 22) + '<input type="search" enterkeyhint="search" autocomplete="off" placeholder="Search your messages" aria-label="Search your messages"></label><div class="svp-mg-list"></div></div>';
             M.scroll = svpOne('.svp-scroll', v); M.list = svpOne('.svp-mg-list', v);
             const f = svpOne('input', v);
             f.value = M.find;

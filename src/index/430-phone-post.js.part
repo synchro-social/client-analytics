@@ -62,7 +62,7 @@ import { svpNotes } from './435-phone-notes.js';
         svpPicIn(pic, svTrialNotesCopy(p), 390);
         // The picture already on the card is there at once; the sharper one takes its place when it is in.
         const small = from && svpOne('img.ok', from);
-        if (small) pic.after(Object.assign(small.cloneNode(), { className: 'svp-first' }));
+        if (small) pic.after(Object.assign(small.cloneNode(), { className: 'svp-first', decoding: 'sync' }));
         if (folder) _svpSlides(N, p, folder);
         const pan = _svpPanel.pan;
         const flat = !from || folder || pic.classList.contains('is-flat') || from.classList.contains('is-wide'), img = !flat && svpOne('img', from), first = flat ? { transform: 'scale(.94)', clipPath: _SVP_FULL.clipPath, opacity: 0 } : _svpSpot(spot, from, N);
@@ -109,7 +109,7 @@ import { svpNotes } from './435-phone-notes.js';
         const N = _svpNow;
         if (!N) return;
         const media = svpOne('.svp-media', N.el), t = svpOne('.svp-pic', media)._svpTiny, y = N.opened ? _svpPanel.pan.scrollTop : N.start, gap = N.gap;
-        svpOne('.svp-head', N.el).classList.toggle('is-on', y > gap - 60);
+        svpOne('.svp-head', N.el).classList.toggle('is-on', y > gap - 60); N.el.classList.toggle('is-low', y < 20);
         // A picture that does not fill the screen stays in the middle of what the panel leaves free, its top never cut.
         media.style.setProperty('--up', t && t.ratio < 1.5 ? -Math.max(0, Math.min(y / 2, _svpPanel.half() / 2, (gap - Math.min(N.W, 460) * t.ratio) / 2 - 8)) + 'px' : '0px');
     }
@@ -185,16 +185,16 @@ import { svpNotes } from './435-phone-notes.js';
         const tabs = svpOne('.svp-tabs', box); tabs.hidden = !ver;
         if (ver) put('.svp-tabs', svpVersions(p).map(v => `<button type="button" data-ver="${svpEsc(v.letter)}"${v.letter === ver.letter ? ' aria-current="true"' : ''}>Video ${svpEsc(v.letter)}</button>`).join(''));
         if (bh._was !== bars) { bh._was = bars; _svpBarsPaint(bh, bars); }
-        const more = (fld, val) => `<h2>${SVP_FIELD[fld]}</h2><button type="button" class="svp-one${val ? '' : ' is-none'}" data-a="${fld}">${svpEsc(val || 'Add it')}</button>`;
+        const more = (fld, val) => `<h2>${SVP_FIELD[fld]}</h2><button type="button" class="svp-one${val ? '' : ' is-none'}" data-a="${fld}">${svpEsc(val || (fld === 'cta' ? 'Add a call to action' : 'Add a YouTube title'))}</button>`;
         put('.svp-title', _calTitlePillShown(p) || p.youtube_title ? more('youtube_title', String(p.youtube_title || '').trim()) : '');
         const words = f => String((ver && !ver.on_card ? ver.effective?.[f] ?? ver[f] : p[f]) || '').trim();
         put('.svp-cta', words('cta') ? more('cta', words('cta')) : '');
         const w = svpOne('.svp-words', box), t = svpOne('p', w), cap = ver ? words('caption') : String(p.caption || '');
         if (t.textContent !== (cap || 'Add a caption')) t.textContent = cap || 'Add a caption';
         t.classList.toggle('is-none', !cap); if (w.classList.contains('is-cut') && w._cap !== cap) { w._cap = cap; requestAnimationFrame(() => w.classList.toggle('is-long', t.scrollHeight > t.clientHeight + 4)); }
-        put('[data-a=notes] em', notes ? String(notes) : _calHasUnreadNotes(p) ? 'New' : '');
+        put('[data-a=notes] em', notes ? notes + ' open' : _calHasUnreadNotes(p) ? 'New' : '');
         const pic = svpOne('.svp-media .svp-pic', el), flat = () => { pic.classList.toggle('is-flat', !!pic._svpTiny && pic._svpTiny.ratio < 1.5); _svpHeadOn(); };
-        svpPicIn(pic, svTrialNotesCopy(p), 390); flat(); if (!pic._flat) { pic._flat = true; pic.addEventListener('svp-pic', () => { flat(); svpOne('.svp-first', el)?.remove(); }); }
+        svpPicIn(pic, svTrialNotesCopy(p), 390); flat(); if (!pic._flat) { pic._flat = true; pic.addEventListener('svp-pic', () => { flat(); setTimeout(() => svpOne('.svp-first', el)?.remove(), 260); }); }   // once the sharp one has faded in under it
     }
     addEventListener('resize', () => { if (_svpNow) { const pan = _svpPanel.pan, low = pan.scrollTop < 2; _svpSize(); if (!low && pan.scrollTop < _svpPanel.half()) pan.scrollTop = _svpPanel.half(); } });
     for (const n of ['sv-note-outbox', 'sv-trial-notes', 'sv-staff-names']) addEventListener(n, () => svpPostPaint());

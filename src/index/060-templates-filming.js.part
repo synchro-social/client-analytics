@@ -1731,10 +1731,11 @@ import { _kasperRefreshTabCounts } from './322-core-kasper-tab-counts.js';
     // The page is opened from the Calendar's globe menu, so Back goes to the client's calendar. Only a client
     // picked on the "All templates" list goes back to that list.
     let _tplFromList = false;
-    function _tplBack() { if (_tplFromList) backToTemplatesIndex(); else navTo('calendar'); }
+    const _tplToList = () => _tplFromList || !!window.svPhoneNew?.();   // the new phone interface has Calendar at the bottom of every page
+    function _tplBack() { if (_tplToList()) backToTemplatesIndex(); else navTo('calendar'); }
     // "← Back to calendar". On a phone the arrow is a drawn icon, not a text character; wider screens keep the original text.
     function _tplBackLabel(list) {
-        const words = (list === undefined ? _tplFromList : list) ? 'All templates' : 'Back to calendar';
+        const words = (list === undefined ? _tplToList() : list) ? 'All templates' : 'Back to calendar';
         const phone = window.matchMedia && window.matchMedia('(max-width: 767px)').matches;
         return phone
             ? '<svg class="tpl-back-svg" width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5l-5 5 5 5"/></svg> ' + words
@@ -2469,19 +2470,19 @@ import { _kasperRefreshTabCounts } from './322-core-kasper-tab-counts.js';
     function renderFilmingPlansView() {
         const hasData = !!filmingPlansData;
         const rows = _fpFilteredRows();
-        const status = _fpStatusMsg ? `<span class="fp-count">${svBusyHtml(_fpStatusMsg)}</span>` : `<span class="fp-count">${rows.length} / ${_fpRows().length}</span>`;
+        const status = _fpStatusMsg ? `<span class="fp-count">${svBusyHtml(_fpStatusMsg)}</span>` : window.svPhoneNew?.() ? '' : `<span class="fp-count">${rows.length} / ${_fpRows().length}</span>`;
         const body = !hasData
             ? (filmingPlansLoadError && !filmingPlansLoadPromise && window.svpOldFail?.('The filming plans did not open', 'onclick="_fpRefresh()"', filmingPlansLoadError)) || `<div class="fp-loading"><div class="tpl-skeleton fp-skel-row"></div><div class="tpl-skeleton fp-skel-row"></div><div class="tpl-skeleton fp-skel-row"></div></div>`
             : rows.length
                 ? `<div class="fp-list">${rows.map(_fpRowHtml).join('')}</div>`
-                : `<div class="fp-empty">No filming plans found.</div>`;
+                : `<div class="fp-empty">${window.svPhoneNew?.() ? (_fpRows().length ? 'No filming plan with that name' : 'No filming plans yet') : 'No filming plans found.'}</div>`;
         return `<div class="fp-view">
             <button class="back-btn" type="button" onclick="navTo('calendar')" style="margin-bottom:12px;">${_tplBackLabel(false)}</button>
             <div class="fp-head">
                 <div><div class="fp-title">Filming Plans</div><div class="fp-sub">Master Google Docs for each client</div></div>
                 <div class="fp-actions">
                     <button class="fp-btn" type="button" onclick="_fpRefresh()">Refresh</button>
-                    <button class="fp-btn primary" data-staff-capability="onboarding"${_syncviewStaffCan('onboarding') ? '' : ' hidden'} type="button" onclick="_fpToggleAdd()">Add / update</button>
+                    <button class="fp-btn primary" data-staff-capability="onboarding"${_syncviewStaffCan('onboarding') ? '' : ' hidden'} type="button" onclick="_fpToggleAdd()">${window.svPhoneNew?.() ? 'Add a filming plan' : 'Add / update'}</button>
                 </div>
             </div>
             <div class="fp-toolbar">

@@ -92,9 +92,11 @@ import { svpName } from './415-phone-edit.js';
             const c = card.el, k = c.dataset.part, v = k === 'video' && svpOne('.svp-vid video', c), tiny = svpOne('.svp-pic', c)._svpTiny;
             const r = k === 'video' ? (v && v.videoWidth ? v.videoHeight / v.videoWidth : 0) : svpOne('.svp-slides', c) ? 1.2 : tiny ? tiny.ratio : 0;
             if (r) c.classList.toggle('is-short', r < 1.5);
-            // Nearly the shape of the frame: fill it. Otherwise all of it is shown, never cut.
-            const f = svpOne('.svp-rvs', c), box = f.clientHeight / (f.clientWidth || 1);
-            if (r) c.classList.toggle('is-near', Math.abs(1 - box / r) < .06);
+            // Nearly the shape of the frame: fill it. Otherwise all of it is shown, never cut, and the client's frame gets as narrow as a tall picture.
+            c.style.removeProperty('--rv-w');
+            const f = svpOne('.svp-rvs', c), all = /caption|title/.test(k) ? 0 : r || (tiny ? tiny.ratio : 0), box = f.clientHeight / (f.clientWidth || 1), near = box / all > .84 && box / all < 1.06;
+            if (all) c.classList.toggle('is-near', near);
+            if (all > box && !near && !svpOne('.svp-slides', c)) c.style.setProperty('--rv-w', Math.round(f.clientHeight / all) + 'px');
         }
         function words(it, k) {
             const p = it.post, more = [], t = k === 'title' ? String(p.youtube_title || '').trim() || String(p.name || '').trim() : String(p.caption || '').trim();

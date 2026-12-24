@@ -275,6 +275,7 @@ import { svpSmmList, svpSmmReview } from './460-phone-kasper.js';
                     }
                     if (box._was === html) return;
                     box._was = html; box.innerHTML = html;
+                    if (!q) { el.style.height = ''; el.style.height = el.offsetHeight + 'px'; }   // as high as the whole list, also while a name is typed
                 };
                 _svpClientsRedraw = draw;
                 draw();

@@ -22,6 +22,7 @@
             --svp-glassrule: rgba(15,16,19,.14);
             --svp-round: rgba(255,255,255,.78);
             --svp-roundline: rgba(15,16,19,.08);
+            --svp-fogcap: 1;
             --svp-main: #111215;
             --svp-onmain: #ffffff;
             --svp-second: rgba(15,16,19,.07);
@@ -52,7 +53,8 @@
             --svp-bar2: #222329;
             --svp-barline: rgba(255,255,255,.13);
             --svp-glass: linear-gradient(180deg,rgba(48,44,44,.2),rgba(26,25,27,.42) 55%);
-            --svp-glass2: rgba(34,31,33,.36);
+            --svp-glass2: rgba(34,31,33,.46);
+            --svp-fogcap: .54;
             --svp-glassline: rgba(255,255,255,.27);
             --svp-glasssoft: rgba(255,255,255,.78);
             --svp-glassrule: rgba(255,255,255,.2);
@@ -148,7 +150,8 @@
 
         /* ---- Frosted glass: a tiny, already blurred copy of the picture, so an old phone pays nothing for it. ---- */
         #svp .svp-fog { position: absolute; inset: 0; z-index: -1; border-radius: inherit; overflow: hidden; background: var(--svp-lift); }
-        #svp .svp-fog::before { content: ''; position: absolute; inset: -37% -2px -2px; background: var(--svp-fog, none) center/100% 100%; }
+        /* In dark a light picture is dimmed (its brightest spot, --svp-lit, down to --svp-fogcap), so white words can be read over any picture. */
+        #svp .svp-fog::before { content: ''; position: absolute; inset: -37% -2px -2px; background: var(--svp-fog, none) center/100% 100%; filter: brightness(min(1, calc(var(--svp-fogcap) / var(--svp-lit, .1)))); }
         #svp .svp-fog::after { content: ''; position: absolute; inset: 0; border-radius: inherit; background: var(--svp-glass); box-shadow: inset 0 0 0 1px var(--svp-glassline); }
 
         /* ---- sheets, from the bottom ---- */
@@ -160,6 +163,8 @@
         #svp .svp-grab::after { content: ''; width: 38px; height: 5px; border-radius: 3px; background: currentColor; opacity: .42; }
         #svp .svp-sh { flex: none; padding: 8px 20px 14px; display: flex; align-items: center; gap: 13px; font-size: 27px; line-height: 1.2; font-weight: 800; letter-spacing: -.02em; }
         #svp .svp-sh .svp-pic { flex: none; width: 54px; height: 76px; border-radius: 10px; }
+        /* Tight lines that are cut after a line or two: room for the tails of g, y and p, which the layout does not see. */
+        #svp :is(.svp-sh .svp-nm, .svp-rvc h2, .svp-crow > span, .svp-mw-head h2, .svp-c-top h1, .svp-kbox h2) { padding-bottom: .1em; margin-bottom: -.1em; }
         #svp .svp-sh .svp-nm { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }
         #svp .svp-sh small { display: block; font-size: 16px; font-weight: 500; letter-spacing: 0; color: var(--svp-soft); margin-top: 3px; }
         #svp .svp-box { overflow-y: auto; min-height: 0; overscroll-behavior: contain; scrollbar-width: none; }

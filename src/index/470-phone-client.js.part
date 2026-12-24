@@ -455,7 +455,7 @@ import { svpReview } from './455-phone-review.js';
             } });
     }
     function svpCSettings() {
-        const dark = document.documentElement.getAttribute('data-theme') === 'dark', help = svRsHelpUrl() || '/start#review', row = (a, icon, words) => `<button type="button" class="svp-row" data-a="${a}">${svpIcon(icon)}<span>${words}</span><i>${svpIcon('right', 22)}</i></button>`;
+        const dark = document.documentElement.getAttribute('data-theme') === 'dark', help = svRsHelpUrl() || '/start#review', row = (a, icon, words) => `<button type="button" class="svp-row" data-a="${a}">${svpIcon(icon)}<span>${words}</span></button>`;
         svpSheet({ label: 'More', html: `<div class="svp-sh"><span>More</span></div><div class="svp-box">${_calIsCollabOn() ? row('new', 'plus', 'Suggest a post') : ''}${row('look', 'eye', dark ? 'Light colours' : 'Dark colours')}${row('help', 'out', 'How this page works')}</div>`,
             wire(el, sheet) { el.onclick = e => { const a = e.target.closest('[data-a]')?.dataset.a; if (!a) return; sheet.close(); if (a === 'new') svpCSuggest(); else if (a === 'look') toggleSyncViewTheme(); else window.open(help, '_blank', 'noopener'); }; } });
     }

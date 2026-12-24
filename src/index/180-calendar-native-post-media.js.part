@@ -1617,7 +1617,7 @@ import { _svWait } from './133-core-loading-skeletons.js';
         // the action originated from.
         const slug = calClientSlug(calState.client);
         showConfirm('Archive ' + ids.length + ' post' + (ids.length === 1 ? '' : 's') + '?',
-            'The posts are removed from this calendar. You can bring them back from Archived cards.',
+            'The posts are removed from this calendar. You can bring them back from Archived ' + _calCardWord() + 's.',
             async () => {
                 if (_isClientLink || !slug || calClientSlug(calState.client) !== slug) return;
                 const idSet = new Set(ids);
@@ -1677,17 +1677,19 @@ import { _svWait } from './133-core-loading-skeletons.js';
                 if (failedCount) {
                     showNotify('Some posts were not archived', failedCount + ' of ' + ids.length + ' could not be archived. They are back on the calendar.');
                     if (calClientSlug(calState.client) === slug) loadCalendarPosts();
-                } else _calArchivedToast(slug, ids, ids.length === 1 ? 'Card archived' : ids.length + ' cards archived');
+                } else _calArchivedToast(slug, ids, ids.length === 1 ? (window.svPhoneNew?.() ? 'Post' : 'Card') + ' archived' : ids.length + ` ${_calCardWord()}s archived`);
             }, 'Archive', null, 'cal-archive');
     }
+    // The new phone interface says post, like all its screens.
+    const _calCardWord = () => window.svPhoneNew?.() ? 'post' : 'card';
     function _calArchivedToast(slug, ids, msg) {
         if (!_arxCan()) { showToast(msg); return; }
         showToast(msg, { duration: 8000, actionLabel: 'Undo', onAction: async () => {
             const back = await _calRunPooled(ids, CAL_BULK_ARCHIVE_CONCURRENCY, id => svArxUndo(slug, id));
             const failed = back.filter(r => r.status === 'rejected').length, look = back.map(r => r.value).find(Boolean);
             if (calClientSlug(calState.client) === slug) loadCalendarPosts();
-            if (failed) showNotify('Still archived', (ids.length === 1 ? 'The card' : failed + ' of ' + ids.length + ' cards') + ' could not be brought back. Restore from Archived cards.');
-            else showToast((ids.length === 1 ? 'The card is back.' : ids.length + ' cards are back.') + (look ? ' Check ' + look + '.' : ''));
+            if (failed) showNotify('Still archived', (ids.length === 1 ? 'The ' + _calCardWord() : failed + ' of ' + ids.length + ` ${_calCardWord()}s`) + ` could not be brought back. Restore from Archived ${_calCardWord()}s.`);
+            else showToast((ids.length === 1 ? `The ${_calCardWord()} is back.` : ids.length + ` ${_calCardWord()}s are back.`) + (look ? ' Check ' + look + '.' : ''));
         } });
     }
     function archiveCalPost(id) {
@@ -1696,7 +1698,7 @@ import { _svWait } from './133-core-loading-skeletons.js';
         const slug = calClientSlug(calState.client);
         const running = svTrialOut(calState.posts.find(p => p.id === id));
         const named = String(calState.posts.find(p => p.id === id)?.name || '').trim();
-        showConfirm(named ? 'Archive “' + named + '”?' : 'Archive this post?', (running ? 'Its trial is still running. ' : '') + 'The post is removed from this calendar. You can bring it back from Archived cards.', async () => {
+        showConfirm(named ? 'Archive “' + named + '”?' : 'Archive this post?', (running ? 'Its trial is still running. ' : '') + 'The post is removed from this calendar. You can bring it back from Archived ' + _calCardWord() + 's.', async () => {
             if (_isClientLink || !slug || calClientSlug(calState.client) !== slug) return;
             const target = calState.posts.find(p => p.id === id);
             if (!target) { showToast('This card is no longer on the calendar.'); return; }
@@ -1714,7 +1716,7 @@ import { _svWait } from './133-core-loading-skeletons.js';
                 // this row from calState.posts -- see the comment on
                 // `preCapturedPost` in _calArchiveOne.
                 await _calArchiveOne(id, slug, target || null);
-                _calArchivedToast(slug, [id], named ? '“' + named + '” is archived' : 'Card archived');
+                _calArchivedToast(slug, [id], named ? '“' + named + '” is archived' : (window.svPhoneNew?.() ? 'Post' : 'Card') + ' archived');
             } catch (e) {
                 console.warn('[Calendar] archive failed', e);
                 _calArchivedRemove(slug, refs);
