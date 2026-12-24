@@ -46,7 +46,7 @@
         #svp button.svp-c-row:active { background: var(--svp-press); }
         #svp .svp-c-row > .svp-pic { flex: none; width: 84px; height: 104px; border-radius: 14px; }
         #svp .svp-c-row > .svp-pic > svg { position: absolute; left: 50%; top: 50%; margin: -12px 0 0 -12px; color: var(--svp-soft); }
-        #svp .svp-c-row > .svp-pic .svp-none, #svp .svp-c-row > .svp-pic:has(img.ok) > svg { display: none; }
+        #svp .svp-c-row > .svp-pic .svp-none, #svp .svp-c-row > .svp-pic > img.ok ~ svg { display: none; }
         #svp .svp-c-row > span:last-child { flex: 1; display: grid; justify-items: start; gap: 4px; }
         #svp .svp-c-row small { font-size: 15px; color: var(--svp-soft); }
         #svp .svp-c-row b { max-width: 100%; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; font-size: 18px; line-height: 1.28; font-weight: 700; letter-spacing: -.01em; }
@@ -75,11 +75,11 @@
         #svp .svp-c-days .svp-pic { position: absolute; inset: 0; border-radius: inherit; }
         #svp .svp-c-days .svp-pic .svp-none { display: none; }
         #svp .svp-c-days .has { place-items: start; }
-        #svp .svp-c-days .has > i { min-width: 27px; margin: 0; border-radius: 10px 0 9px 0; font-weight: 700; color: var(--svp-ink); }
-        #svp .svp-c-days .has:has(img.ok) > i { color: var(--svp-onpic); background: var(--svp-numb); }
+        #svp .svp-c-days .has > i { min-width: 27px; margin: 0; border-radius: 10px 0 9px 0; font-weight: 700; color: var(--day-c, var(--svp-ink)); background: var(--day-b, none); }
+        #svp .svp-c-days .has:has(img.ok) { --day-c: var(--svp-onpic); --day-b: var(--svp-numb); }
         #svp .svp-c-days .is-plan { background: var(--svp-card); }
         #svp .svp-c-days .is-plan > i { color: var(--svp-ink); font-weight: 700; }
-        #svp .svp-c-days .is-now > i, #svp .svp-c-days .is-now.has:has(img.ok) > i { font-weight: 700; color: var(--svp-onmain); background: var(--svp-main); }
+        #svp .svp-c-days .is-now > i { font-weight: 700; color: var(--svp-onmain); background: var(--svp-main); }
         #svp .svp-c-days em { position: absolute; right: 4px; bottom: 4px; padding: 0 5px; border-radius: 6px; font-style: normal; font-size: 12px; line-height: 18px; font-weight: 700; color: var(--svp-onpic); background: var(--svp-picbtn); }
         #svp .svp-c-days [data-on] { box-shadow: 0 0 0 2px var(--svp-page), 0 0 0 4px var(--svp-ink); z-index: 1; }
 

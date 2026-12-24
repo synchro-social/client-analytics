@@ -69,14 +69,14 @@
         html.sv-phone-new body .thumb-wl-week small { font-size: 13px !important; font-weight: 500; opacity: .66; }
         html.sv-phone-new body .thumb-wl-week strong { font-size: 18px !important; }
         html.sv-phone-new body .thumb-wl-week button[aria-pressed=true] small { opacity: 1; }
-        html.sv-phone-new body .thumb-wl-date-heading { order: 1; margin: 8px 0 0 !important; font-size: 21px !important; font-weight: 800; letter-spacing: -.01em; }
-        html.sv-phone-new body .thumb-wl-summary { order: 2; justify-content: flex-start !important; gap: 14px !important; min-height: 44px; padding: 0 0 4px !important; border: 0 !important; font-size: 15px !important; text-transform: lowercase; }
+        html.sv-phone-new body .thumb-wl-date-heading { order: var(--wl-in, 1); margin: 8px 0 0 !important; font-size: 21px !important; font-weight: 800; letter-spacing: -.01em; }
+        html.sv-phone-new body .thumb-wl-summary { order: var(--wl-in, 2); justify-content: flex-start !important; gap: 14px !important; min-height: 44px; padding: 0 0 4px !important; border: 0 !important; font-size: 15px !important; text-transform: lowercase; }
         html.sv-phone-new body .thumb-wl-summary span { order: 1; }
         html.sv-phone-new body .thumb-wl-summary span:first-child { order: 2; }
         html.sv-phone-new body .thumb-wl-summary strong { display: inline !important; margin: 0 2px 0 0 !important; font-size: 15px !important; }
         html.sv-phone-new body .workload-view[data-thumb-workload] .thumb-wl-summary button { order: 3; margin-left: auto; padding: 0 10px; border: 0; background: none; font-size: 15px; font-weight: 700; text-transform: none; }
-        html.sv-phone-new body .thumb-wl-agenda > :is(.thumb-wl-person, .thumb-wl-item, .thumb-wl-empty, h3) { order: 3; }
-        html.sv-phone-new body .thumb-wl-agenda:has(.thumb-wl-queue-head) > * { order: 0; }
+        html.sv-phone-new body .thumb-wl-agenda > :is(.thumb-wl-person, .thumb-wl-item, .thumb-wl-empty, h3) { order: var(--wl-in, 3); }
+        html.sv-phone-new body .thumb-wl-agenda:has(.thumb-wl-queue-head) { --wl-in: 0; }      /* never `:has(...) > *`: every tap then restyles the whole page (030 svpHas) */
         html.sv-phone-new body #content .workload-view[data-thumb-workload] :is(.thumb-wl-person, .thumb-wl-item) { min-height: 76px; padding: 12px 0; border-radius: 0 !important; }
         html.sv-phone-new body :is(.thumb-wl-person, .thumb-wl-item) strong { font-size: 17px !important; line-height: 1.35 !important; }
         html.sv-phone-new body :is(.thumb-wl-person, .thumb-wl-item) small { font-size: 14px !important; }
@@ -954,9 +954,8 @@
         /* The header of an old page: the client with the page's name small under it, and Back for what is open in the page.
            The page's own title, search and back button for the same go. */
         #svp .svp-who small { display: none; }
-        #svp .svp-who:has(small:not(:empty)) { display: grid; grid-template-columns: minmax(0, auto) auto; gap: 0 6px; align-content: center; min-width: 0; }
+        #svp .svp-who:has(small:not(:empty)) { display: grid; grid-template-columns: minmax(0, auto) auto; gap: 0 6px; align-content: center; min-width: 0; line-height: 1.25; }
         #svp .svp-who small:not(:empty) { display: block; grid-area: 2 / 1; font-size: 13px; text-align: center; font-weight: 600; letter-spacing: 0; line-height: 1.2; color: var(--svp-soft); }
-        #svp .svp-who:has(small:not(:empty)) span { line-height: 1.25; }
         #svp .svp-mb, #svp .svp-me.is-back > :not(.svp-mb) { display: none; }
         #svp .svp-me.is-back .svp-mb { display: grid; }
         html.sv-phone-new body #content :is(.hp-wrap .hp-back, .obv-detail > .obv-back, .tpl-view .back-btn, .thumb-wl-queue-head [data-thumb-wl-back]), html.sv-phone-new body #sxrView .thumb-detail-head button:first-of-type, html.sv-phone-new body #prodRoot .prod-detail-top > .prod-icon-btn:first-child, html.sv-phone-new body #prodRoot .prod-detail-top .prod-detail-crumb { display: none !important; }

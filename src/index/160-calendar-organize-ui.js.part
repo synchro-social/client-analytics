@@ -834,10 +834,16 @@ import { svDatesFollow } from './199-dates-follow.js';
         else mid.appendChild(node);
     }
 
+    // The new phone interface (420) covers this page: coming back to the same client, the page that stood here goes back as
+    // it was. Drawing and measuring it anew held a slow phone for a quarter of a second, for something nobody sees.
+    let _calShellKept = null;
     function _calRenderShell() {
         _calStaffPhoneRestore();
         const view = document.getElementById('calView');
         if (!view) return;
+        const keep = globalThis.svPhoneNew?.() && !_isClientLink && calState.client && !calState.embedded && !calState.selectMode ? calState.client + '|' + (_syncviewStaffIdentityForHeaders()?.member?.id || '') : '';
+        if (keep && _calShellKept?.keep === keep && !_calShellKept.view.isConnected) return view.replaceWith(_calShellKept.view);
+        _calShellKept = keep ? { keep, view } : null;
         svRsToolsDrop();   // the client link's new header holds the old bar's tools (188); this shell draws fresh ones
         if (_calPhoneShells.has(view)) {
             const nativeTabs = view.querySelector('.view-tab-toggle');

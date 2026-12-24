@@ -67,7 +67,8 @@
         #svp .svp-when .svp-row { flex: 1; min-width: 0; }
         #svp .svp-when .svp-row span { white-space: nowrap; }
         #svp .svp-when:has(.svp-notsaved) .svp-row { flex: none; width: auto; }
-        #svp .svp-when:has(.svp-notsaved) .svp-row i { display: none; }
+        #svp .svp-when:has(.svp-notsaved) { --when-i: none; }
+        #svp .svp-when .svp-row i { display: var(--when-i, inline-flex); }
         #svp .svp-fixes { flex: 1; min-width: 0; }
         #svp .svp-fixes:empty { flex: none; }
         #svp .svp-when .svp-notsaved { display: grid; justify-content: end; justify-items: end; align-content: center; gap: 0; padding-left: 10px; text-align: right; line-height: 1.35; }

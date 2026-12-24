@@ -115,64 +115,16 @@ import { svpRimSet } from './450-phone-menu.js';
     const svpTag = (words, status) => `<span class="svp-tag" style="${svpSkin(status)}">${svpEsc(words)}</span>`;
 
     /* ---- pictures. A post keeps only a link; every address is worked out from it (160). ---- */
-    const _svpWide = css => Math.min(1600, Math.ceil(css * Math.min(3, devicePixelRatio || 1) / 160) * 160);
-    const _svpSized = (url, w) => url.replace(/(=w|sz=w)\d+/, '$1' + w);
-    const _svpBase = url => url.replace(/([?&])_cb=[^&]*/, '$1');
-    const _svpFogs = new Map();   // address without its clock -> { fog, rows } or a promise of it
-    /* A picture 40 dots wide, softened here once: the frosted glass, the ground under a picture that is still coming, and
-       where its words and faces sit (rows), so a short card shows that part. */
-    function _svpTiny(url) {
-        const key = _svpBase(url);
-        if (_svpFogs.has(key)) return Promise.resolve(_svpFogs.get(key));
-        const file = /[?&]id=([\w-]+)/.exec(url), small = file && /drive\.google/.test(url) ? 'https://lh3.googleusercontent.com/d/' + file[1] + '=w64' : _svpSized(url, 64);
-        const made = new Promise(done => {
-            const img = new Image();
-            img.crossOrigin = 'anonymous'; img.decoding = 'async';
-            img.onload = () => { if (_svpSoftQ.push(() => { try { done(_svpSoften(img)); } catch (e) { done({ fog: `url("${small.replace(/["\\]/g, '')}")`, lit: 1, rows: null, ratio: img.naturalHeight / img.naturalWidth }); } }) === 1) requestAnimationFrame(_svpSoftNext); };
-            img.onerror = () => done(null);
-            img.src = small;
-        });
-        _svpFogs.set(key, made);
-        made.then(v => { if (v) _svpFogs.set(key, v); else _svpFogs.delete(key); });
-        if (_svpFogs.size > 400) _svpFogs.delete(_svpFogs.keys().next().value);
-        return made;
-    }
-    // One picture per frame: a list of them in one go makes the screen stand still.
-    const _svpSoftQ = [], _svpSoftNext = () => { _svpSoftQ[0](); _svpSoftQ.shift(); if (_svpSoftQ.length) requestAnimationFrame(_svpSoftNext); };
-    function _svpSoften(img) {
-        const w = 40, h = Math.max(12, Math.min(90, Math.round(w * img.naturalHeight / img.naturalWidth))), c = document.createElement('canvas'), x = c.getContext('2d', { willReadFrequently: true });
-        c.width = w; c.height = h; x.drawImage(img, 0, 0, w, h);
-        const data = x.getImageData(0, 0, w, h), px = data.data, rows = [];
-        for (let y = 0; y < h; y++) { let e = 0; for (let i = 1; i < w; i++) { const a = (y * w + i) * 4, b = a - 4; e += Math.abs(px[a] - px[b]) + Math.abs(px[a + 1] - px[b + 1]) + Math.abs(px[a + 2] - px[b + 2]); } rows.push(e); }
-        const t = new Float32Array(Math.max(w, h));
-        const pass = (n, lines, step, jump) => { const r = 3; for (let l = 0; l < lines; l++) for (let ch = 0; ch < 3; ch++) { const at = l * jump + ch; for (let i = 0; i < n; i++) { let s = 0; for (let k = -r; k <= r; k++) s += px[at + Math.max(0, Math.min(n - 1, i + k)) * step]; t[i] = s / (2 * r + 1); } for (let i = 0; i < n; i++) px[at + i * step] = t[i]; } };
-        for (let i = 0; i < 3; i++) { pass(w, h, 4, w * 4); pass(h, w, w * 4, 4); }
-        x.putImageData(data, 0, 0);
-        let lit = 0; for (let i = 0; i < px.length; i += 4) lit = Math.max(lit, px[i] * .3 + px[i + 1] * .59 + px[i + 2] * .11);
-        return { fog: `url(${c.toDataURL('image/jpeg', .8)})`, lit: Math.max(.1, lit / 255).toFixed(2), rows, ratio: h / w };
-    }
-    // The slice of the picture with the most in it, near the middle when nothing stands out. 0 to 100, for object-position.
-    function svpCrop(tiny, boxRatio) {
-        if (!tiny?.rows || tiny.ratio <= boxRatio * 1.02) return 45;
-        const n = tiny.rows.length, len = Math.max(1, Math.round(n * boxRatio / tiny.ratio)), all = tiny.rows.reduce((a, b) => a + b, 0) || 1;
-        let best = 0, bestAt = 0;
-        for (let i = 0; i + len <= n; i++) { let s = 0; for (let k = i; k < i + len; k++) s += tiny.rows[k]; const mid = n === len ? 0 : i / (n - len); s = s / all - Math.abs(mid - .5) * .12 - (tiny.rows[i] + tiny.rows[i + len - 1]) / all * n * .04;   // not cut through words
-            if (!i || s > best) { best = s; bestAt = i; } }
-        return n === len ? 45 : Math.round(bestAt / (n - len) * 100);
-    }
-    // A picture that is wide is shown whole; a tall or square one fills its box.
-    const _svpWideShape = t => !!t && t.ratio < .8;
+    // Their engine is in the start file (030, svpPics): it draws the first picture before this file is here.
+    const _svpWide = css => window.svpPics.fine(css), svpRatio = box => window.svpPics.ratio(box), svpPicFit = (...boxes) => window.svpPics.fit(...boxes);
     const svpPicUrl = p => _calClientThumbLocked(p) ? '' : _calDeriveThumbInfo(p).url;
     /* Draws a post's picture in box (.svp-pic): the soft ground first, then the real one. An unchanged picture is left
        alone, also when only its clock moved (every save changes it). wide = css width; tiny pictures ask for a small file.
        far: not in sight yet, so its cut is worked out a frame later, when nothing has to be laid out for it. */
     function svpPicIn(box, p, wide = box.clientWidth || 390, far = false) {
-        const info = _calDeriveThumbInfo(p), locked = _calClientThumbLocked(p), url = locked ? '' : info.url, key = url ? _svpBase(url) + '|' + (wide > 200) : 'none:' + (locked ? 'l' : (info.carousel?.state || info.frameKind || ''));
+        const info = _calDeriveThumbInfo(p), locked = _calClientThumbLocked(p), url = locked ? '' : info.url, key = url ? window.svpPics.key(url, wide) : 'none:' + (locked ? 'l' : (info.carousel?.state || info.frameKind || ''));
         if (box._svpKey === key) return;
-        box._svpKey = key;
-        let img = svpOne('img', box);
-        svpOne('.svp-none', box)?.remove();
-        const none = () => {
+        window.svpPics.put(box, key, url, wide, () => {
             if (box._svpKey !== key) return;
             svpOne('img', box)?.remove();
             const waits = info.carousel?.state === 'loading', off = navigator.onLine === false && (url || info.carousel);
@@ -183,35 +135,16 @@ import { svpRimSet } from './450-phone-menu.js';
             if (wide < 200) { if (wide >= 40 && !waits) box.insertAdjacentHTML('beforeend', `<span class="svp-none is-small">${svpIcon('graphic', 22)}</span>`); return; }
             const words = locked ? 'In production' : waits ? '' : off ? 'No internet' : _isClientLink ? 'No picture yet' : info.frameKind === 'frame' ? 'The thumbnail is in Frame.io' : info.carousel?.state === 'not_shared' ? 'The Drive folder is not shared' : p.thumbnail_url ? 'The thumbnail did not open' : 'No thumbnail yet';
             box.insertAdjacentHTML('beforeend', `<span class="svp-none">${waits ? '' : svpIcon('graphic', 30)}${words}</span>`);
-        };
-        box.style.removeProperty('--svp-fog'); box._svpTiny = null;
-        if (!url) return none();
-        if (!img) { img = new Image(); img.alt = ''; img.draggable = false; img.decoding = 'async'; box.prepend(img); }
-        img.classList.remove('ok');
-        const soft = t => { if (box._svpKey !== key || !t) return; box._svpTiny = t; box.dispatchEvent(new Event('svp-shape')); if (_svpFitQ.push(box) === 1) queueMicrotask(() => { const all = _svpFitQ.splice(0); svpPicFit(...all); all.forEach(b => b._svpTiny && b.style.setProperty('--svp-fog', b._svpTiny.fog)); }); };
-        _svpTiny(url).then(t => far ? requestAnimationFrame(() => soft(t)) : soft(t));
-        const steps = [...new Set([_svpSized(url, _svpWide(wide)), url])];
-        const next = () => { const u = steps.shift(); if (u) img.src = u; else none(); };
-        img.onload = () => { img.classList.add('ok'); box.dispatchEvent(new Event('svp-pic')); };
-        img.onerror = next;
-        next();
-    }
-    // Height by width of the picture in a box: of the big one once it is there, else of the small soft one. Either can come first. 0 = not known yet.
-    const svpRatio = box => { const m = svpOne('img.ok', box); return m ? m.naturalHeight / m.naturalWidth : box._svpTiny?.ratio || 0; };
-    // All sizes are read before anything is written: in turns, each picture makes the browser lay out the page again.
-    const _svpFitQ = [];
-    function svpPicFit(...boxes) {
-        const sizes = boxes.map(b => [b.clientWidth, b.clientHeight]);
-        boxes.forEach((b, i) => { const t = b._svpTiny, [w, h] = sizes[i]; b.classList.toggle('is-wide', _svpWideShape(t) && w > 130); if (t && w) b.style.setProperty('--y', svpCrop(t, h / w) + '%'); });
+        }, far);
     }
     // Frosted glass for el (a .svp-fog inside it shows it) in the colours of this post's picture.
     function svpFogOn(el, p) {
-        const url = p && svpPicUrl(p), key = url ? _svpBase(url) : '';
+        const url = p && svpPicUrl(p), key = url ? window.svpPics.base(url) : '';
         if (key && el._svpFog === key) return;
         el._svpFog = ''; el.style.removeProperty('--svp-fog');
         if (!key) return;
-        const put = t => { el._svpFog = key; el.style.setProperty('--svp-fog', t.fog); el.style.setProperty('--svp-lit', t.lit); }, have = _svpFogs.get(key);
-        if (have && !have.then) put(have); else _svpTiny(url).then(t => { if (t && el.isConnected !== false) put(t); });
+        const put = t => { el._svpFog = key; el.style.setProperty('--svp-fog', t.fog); el.style.setProperty('--svp-lit', t.lit); }, have = window.svpPics.fogs.get(key);
+        if (have && !have.then) put(have); else window.svpPics.tiny(url).then(t => { if (t && el.isConnected !== false) put(t); });
     }
 
     /* ---- the small message at the bottom. One at a time (040); the app's own go through the same box. ---- */
@@ -296,8 +229,8 @@ import { svpRimSet } from './450-phone-menu.js';
             return Promise.race([H.to(tall, layer.pace), new Promise(done => setTimeout(done, 240))]);
         });
         _svpPull(el, H, pace => { layer.pace = pace; svpBack(); });
-        el.focus({ preventScroll: true });
         wire?.(el, layer);
+        if (!el.contains(document.activeElement)) el.focus({ preventScroll: true });     // last, as in svpPage
         // Last: filled, it has its real height, and a text box that takes the focus must not be under the screen (the browser would lift the whole page to it).
         if (layer.open) { tall = el.offsetHeight + 20; H.put(tall); H.to(0).then(H.off); }
         return layer;
@@ -423,12 +356,13 @@ import { svpRimSet } from './450-phone-menu.js';
         if (!_isClientLink) svpOne('.svp-me b').textContent = String(me?.member?.name || '').trim().slice(0, 1).toUpperCase();
         // After a reload (002): what was open on this page opens again.
         if (!_svpBegun) { _svpBegun = true; window.svpStep.held(svpAgain()); }
-        if (window.svpOldHead?.(page, own)) return;
-        if (!own) { const named = page === 'kasper' && document.querySelector('.pocket-admin-heading h1')?.textContent; svpHead(SVP_SAME[named] || named || window.svpNames[page] || def?.title || 'SyncView', page === 'production' && 'views'); return; }
+        if (window.svpOldHead?.(page, own)) return window.svpEarly.ready();
+        if (!own) { const named = page === 'kasper' && document.querySelector('.pocket-admin-heading h1')?.textContent; svpHead(SVP_SAME[named] || named || window.svpNames[page] || def?.title || 'SyncView', page === 'production' && 'views'); window.svpEarly.ready(); return; }
         let v = svpOne(`.svp-main > [data-v="${page}"]`);
         if (!v) { v = document.createElement('div'); v.className = 'svp-v'; v.dataset.v = page; main.append(v); def.make?.(v); }
         svpHead(def.title || '', false);
         def.show?.(v, fresh);
+        window.svpEarly.ready(page === 'calendar');
     }
     let _svpPaints = new Map(), _svpRaf = 0;
     function _svpHear(kind, data) {
@@ -450,8 +384,9 @@ import { svpRimSet } from './450-phone-menu.js';
     }
     // Signed out: nothing of the person before stays on this phone's screen.
     function _svpWipe() {
+        window.svpEarly.stop();
         window.svpStep.leave(() => {});
-        _svpFogs.clear();
+        window.svpPics.fogs.clear();
         for (const k in _svpViews) _svpViews[k].wipe?.();
         if (_isClientLink) { svpRoot().replaceChildren(); window.svpFrame(); } else svpOne('.svp-main')?.replaceChildren();
         _svpHere = '';
@@ -508,7 +443,7 @@ import { svpRimSet } from './450-phone-menu.js';
             if (own) localStorage.setItem(KEY, JSON.stringify({ at: Date.now(), css: own }));
         }).catch(() => {});
     }
-    function _svpStart() { if (_svpOn) return; _svpOn = true; window.svpFrame(); _svpWire(); _svpRoute(); svpNotesGoOn(); setTimeout(_svpLetters, 5000); }
+    function _svpStart() { if (_svpOn || !window.svPhoneNew()) return; window.svpFrame(); if (window.svpEarly.busy()) return void setTimeout(_svpStart, 60); _svpOn = true; _svpWire(); _svpRoute(); svpNotesGoOn(); setTimeout(_svpLetters, 5000); }
     function _svpStop() {
         if (!_svpOn) return;
         window.svpStep.leave(() => {});
