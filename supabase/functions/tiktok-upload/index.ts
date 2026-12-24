@@ -34,6 +34,7 @@ import { authorizeStaffKey, staffAuthFailureStatus } from "../_shared/staff-role
 import { googleToken, serviceAccount } from "../_shared/roster-sheet-copy.mjs";
 import { sheetRange } from "../_shared/roster-native.mjs";
 import { OPEN, SHEET_TAB, WEBHOOK_HEADER, webhookFor } from "../_shared/tiktok-queue.mjs";
+import { cardTries } from "../_shared/card-upload.mjs";
 import { handleResultWebhook, handleTiktokUpload } from "./handler.mjs";
 
 const PFM = "https://api.postforme.dev/v1";
@@ -90,6 +91,14 @@ function tableStore(db: any) {
       const { error } = await db.from("tiktok_uploads").update(patch).eq("id", row.id);
       fail(error);
     },
+    async startRetry(row: any, next: any) {
+      const patch: Record<string, unknown> = { options_json: next.options_json };
+      for (const k of SAVE_COLUMNS) if (k in next) patch[k] = next[k] ?? null;
+      const { data, error } = await db.from("tiktok_uploads").update(patch).eq("id", row.id).eq("status", "failed").eq("updated_at", row.updated_at).select("id");
+      fail(error);
+      return (data || []).length === 1;
+    },
+    cardTries: (ref: any) => cardTries(db, ref),
     async list(limit: number) {
       const { data, error } = await db.from("tiktok_uploads").select("*").order("sort_at", { ascending: false }).limit(limit);
       fail(error);

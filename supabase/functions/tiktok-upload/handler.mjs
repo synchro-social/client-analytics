@@ -8,18 +8,24 @@
 //        (rows whose id is already there are kept as they are)
 //        dueOpen(limit) -> open rows whose time has come, least recently asked first (the safety net)
 //        byPostId(postId) -> row|null
+//        startRetry(row, next) -> true when the row was still the failed one we read, and now is `next`
+//        cardTries({ card_id, card_client }) -> { instagram, tiktok }: every queue row made from that card
 // readSheet: () -> values (the TikTokUpload tab, first row = headers), or null when no Sheet is configured
 // webhookUrl: the URL Post For Me should POST results to (admin webhook_status / webhook_register)
 import {
-  applyCreateResponse, applyResults, buildCreate, expectedAccountId, findClientProfile, needsRefresh, planSheetCopy,
-  platformMismatch, publicRow, refreshCandidates, resultState, retryPlan, sameSecret, sweepCandidates, WEBHOOK_EVENT, webhookFor,
+  applyCreateResponse, applyResults, buildCreate, expectedAccountId, findClientProfile, planSheetCopy,
+  platformMismatch, publicRow, refreshCandidates, retryPlan, sameSecret, sweepCandidates, WEBHOOK_EVENT, webhookFor,
 } from '../_shared/tiktok-queue.mjs';
+import { alreadyOut, alreadyOutBody, cardRef } from '../_shared/card-upload.mjs';
+import { createPost, findPost, isUnconfirmed, triedIds, wantsFind } from '../_shared/pfm-once.mjs';
+import { settleTiktokRow } from '../_shared/tiktok-settle.mjs';
 
 export const LIST_LIMIT = 100;
 export const REFRESH_PER_LIST = 10;
 export const SWEEP_LIMIT = 25;
 export const COPY_CHUNK = 200;
 
+const COULD_NOT_CHECK = 'Could not check Post For Me for an earlier attempt, so nothing was sent. Try again.';
 const clean = (v) => String(v == null ? '' : v).trim();
 const reply = (status, body) => ({ status, body });
 
@@ -48,7 +54,7 @@ export async function handleResultWebhook(args) {
 }
 
 export async function handleTiktokUpload(args) {
-  const { body, role, actor, pfm, store, readSheet, now, webhookUrl } = args;
+  const { body, role, actor, pfm, store, readSheet, now, webhookUrl, sleep } = args;
   const input = body && typeof body === 'object' ? body : {};
   const action = clean(input.action);
   const nowMs = () => (typeof now === 'function' ? now() : Date.now());
@@ -56,43 +62,15 @@ export async function handleTiktokUpload(args) {
 
   // Asks Post For Me how a post went; saves the answer when the row can still change.
   const refresh = async (row) => {
-    let adopted = false;
-    if (!row.upload_post_id && OPEN_STATUSES.includes(row.status)) {
-      // A row that never got its post id back: the direct submit sent the row id as external_id.
-      const look = await pfm('GET', '/social-posts?external_id=' + encodeURIComponent(row.id));
-      const list = look.ok && look.data && Array.isArray(look.data.data) ? look.data.data : null;
-      const hit = list ? list.find((x) => x && x.id && String(x.external_id || '') === row.id) : null;
-      if (!hit) {
-        // Nothing to ask about yet (or a row from before Post For Me): note the try so others go first.
-        if (list) { try { await store.save({ ...row, last_checked_at: nowIso() }); } catch {} }
-        return { row, pfm: null };
-      }
-      row = applyCreateResponse(row, hit, nowIso());
-      adopted = true;
-    }
-    if (!row.upload_post_id) return { row, pfm: null };
-    const r = await pfm('GET', '/social-post-results?post_id=' + encodeURIComponent(row.upload_post_id));
-    const at = nowIso();
-    if (!r.ok) {
-      // The found post id is worth keeping even when the result lookup failed.
-      if (adopted) { try { await store.save(row); } catch {} }
-      return { row, pfm: { state: 'unknown' } };
-    }
-    const state = resultState(r.data, row.upload_post_id);
-    if (!needsRefresh(row)) {
-      if (adopted) { const kept = { ...row, last_checked_at: at }; try { await store.save(kept); return { row: kept, pfm: state }; } catch {} }
-      return { row, pfm: state };
-    }
-    const next = { ...applyResults(row, r.data, at), last_checked_at: at };
-    try { await store.save(next); } catch { return { row, pfm: state }; }
-    return { row: next, pfm: state };
+    const out = await settleTiktokRow(row, pfm, nowIso());
+    // No answer changes nothing, but a post id that was found is worth keeping.
+    if (out.row !== row && (out.asked || out.found)) { try { await store.save(out.row); } catch { return { row, pfm: out.state }; } }
+    return { row: out.row, pfm: out.state };
   };
 
   // Sends a built post to Post For Me and stores the answer on the row.
   const send = async (row, postBody) => {
-    const created = await pfm('POST', '/social-posts', postBody);
-    const answer = created.ok ? created.data : { message: (created.data && (created.data.message || created.data.error)) || ('Post For Me answered ' + created.status) };
-    const next = applyCreateResponse(row, answer, nowIso());
+    const next = applyCreateResponse(row, await createPost(pfm, postBody, { tried: triedIds(row), sleep }), nowIso());
     await store.save(next);
     return next;
   };
@@ -130,17 +108,21 @@ export async function handleTiktokUpload(args) {
 
     if (existing) {
       // An earlier attempt with this key never got a post id back. If Post For Me did accept it, adopt it.
-      const found = await pfm('GET', '/social-posts?external_id=' + encodeURIComponent(row.id));
-      if (!found.ok) return reply(502, { ok: false, error: 'Could not check Post For Me for an earlier attempt. Try again.' });
-      const list = found.data && Array.isArray(found.data.data) ? found.data.data : [];
-      const hit = list.find((x) => x && x.id && String(x.external_id || '') === row.id);
-      if (hit) {
-        const adopted = applyCreateResponse({ ...existing }, hit, nowIso());
+      const found = await findPost(pfm, row.id, triedIds(existing));
+      if (!found.ok) return reply(502, { ok: false, error: COULD_NOT_CHECK });
+      if (found.hit) {
+        const adopted = applyCreateResponse({ ...existing }, found.hit, nowIso());
         await store.save(adopted);
         return created(adopted);
       }
       await store.save({ ...existing, ...row, created_at: existing.created_at });
     } else {
+      const ref = cardRef({ cardId: row.options_json.card_id, cardClient: row.options_json.card_client });
+      if (ref.card_id && input.again !== true && store.cardTries) {
+        const tries = await store.cardTries(ref);
+        const nets = alreadyOut(tries.instagram, tries.tiktok, ['tiktok']);
+        if (nets.length) return reply(409, alreadyOutBody(nets));
+      }
       await store.insert(row);
     }
     return created(await send(row, built.postBody));
@@ -150,6 +132,7 @@ export async function handleTiktokUpload(args) {
   const sweep = async (pageRows, limit) => {
     const due = sweepCandidates((await store.dueOpen(limit)).concat(refreshCandidates(pageRows || [], nowMs(), limit)), nowMs(), limit);
     const fresh = new Map();
+    due.push(...(pageRows || []).filter((r) => isUnconfirmed(r) && wantsFind(r, nowMs())).slice(0, 5));
     await Promise.all(due.map(async (r) => { fresh.set(r.id, (await refresh(r)).row); }));
     return fresh;
   };
@@ -202,8 +185,20 @@ export async function handleTiktokUpload(args) {
     }
     const plan = retryPlan(row, nowMs());
     if (!plan.ok) return reply(plan.code === 'not_found' ? 404 : 409, { ok: false, code: plan.code, error: plan.error });
-    await store.save(plan.row);
-    const next = await send(plan.row, plan.postBody);
+    // The try that failed may have been taken after all: ask first, and never send past a question nobody answered.
+    const known = clean(row.upload_post_id), tried = [...new Set(triedIds(row).concat(known || []))];
+    const found = await findPost(pfm, row.id, tried);
+    if (!found.ok) return reply(502, { ok: false, code: 'not_checked', error: COULD_NOT_CHECK });
+    if (found.hit) {
+      const adopted = applyCreateResponse(row, found.hit, nowIso());
+      await store.save(adopted);
+      const now = (await refresh(adopted)).row;
+      return reply(200, { ok: now.status !== 'failed', error: now.error || undefined, row: publicRow(now) });
+    }
+    const again = { ...plan.row, options_json: { ...(row.options_json || {}), ...(tried.length ? { tried_post_ids: tried } : {}) } };
+    // Two people pressing Retry on one row: the second finds it no longer failed.
+    if (!await store.startRetry(row, again)) return reply(409, { ok: false, code: 'not_failed', error: 'Somebody else is already sending this one again.' });
+    const next = await send(again, plan.postBody);
     return reply(200, { ok: next.status !== 'failed', error: next.error || undefined, row: publicRow(next) });
   }
 

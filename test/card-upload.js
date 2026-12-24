@@ -32,7 +32,7 @@ const same = (a, b, m) => ok(JSON.stringify(a) === JSON.stringify(b), m + (JSON.
   // Past due, and nobody has asked yet: the row still says "scheduled" while Post For Me knows it failed.
   const S = await import(path.join(__dirname, '..', 'supabase', 'functions', '_shared', 'instagram-settle.mjs'));
   const NOW = '2026-12-24T12:00:00.000Z', due = row({ post_id: 'sp_1' }), saves = [];
-  const io = (r) => ({ results: async () => r, save: async (id, patch) => { saves.push([id, patch.status]); return {}; } });
+  const io = (r) => ({ pfm: async () => r, save: async (id, patch) => { saves.push([id, patch.status]); return {}; } });
   ok(U.isPastDue(due, at(NOW)) && !U.isPastDue(later, at(NOW)), 'only a post whose time has come is asked about');
   let got = await S.settleInstagramRow(due, io({ ok: true, data: { data: [{ post_id: 'sp_1', success: false, error: 'expired' }] } }), NOW);
   ok(got.row.status === 'failed' && got.asked && saves.join() === 'ig_1,failed' && U.cardHold([got.row], [], at(NOW)) === 'failed', 'a failure nobody had read is read, saved, and holds the card');

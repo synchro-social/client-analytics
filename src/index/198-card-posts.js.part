@@ -1,4 +1,4 @@
-import { showNotify } from './040-shared-briefs.js';
+import { showConfirm, showNotify } from './040-shared-briefs.js';
 import { navTo } from './092-core-submit-form-navigation.js';
 import { svSharedClientNote } from './095-shared-client.js';
 import { CAL_SUPABASE_URL } from './100-onboarding-staff-controls.js';
@@ -24,7 +24,7 @@ import { _isClientLink } from './260-production-refresh-boot.js';
     const _cpKept = new Map();        // slug -> { at, cards, busy }
     let _cpWant = null;               // "Try again": the card the Post page should pick, { client, cardId, side }
     const _cpAsk = (body) => fetch(CAL_SUPABASE_URL + '/functions/v1/instagram-upload', {
-        method: 'POST', keepalive: body.action === 'card_scheduled',
+        method: 'POST', keepalive: /^card_(un)?scheduled$/.test(body.action),
         headers: _syncviewEfHeaders({ 'Content-Type': 'application/json', Accept: 'application/json' }, CAL_SUPABASE_URL + '/functions/v1/instagram-upload'),
         body: JSON.stringify(body),
     }).then(r => r.json().then(j => (r.ok && j && j.ok ? j : null)));
@@ -45,11 +45,14 @@ import { _isClientLink } from './260-production-refresh-boot.js';
     }
     // The Post page made a post from a card: the card moves to Scheduled. The post is already made, so nothing here can
     // stop it, and a card that could not be moved is simply set by hand, as before.
-    function svCardPostSent(client, side, id) {
+    const svCardPostSent = (client, side, id) => _cpMove('card_scheduled', client, side, id);
+    // A scheduled post was cancelled: the parts it had moved go back to Approved, and the card stops saying "Goes out".
+    const svCardPostCancelled = (client, side, id) => _cpMove('card_unscheduled', client, side, id);
+    function _cpMove(action, client, side, id) {
         const slug = calClientSlug(client), again = () => { const k = _cpKept.get(slug); if (k) k.at = 0; svCardPostsLoad(slug); };
         if (!slug || !id) return;
-        _cpAsk({ action: 'card_scheduled', side, id }).catch(() => null).then(j => {
-            if (!j) _writeUiRecordFailure('tiktok', 'post_card_scheduled', { message: 'the card was not moved' }, {});
+        _cpAsk({ action, side, id }).catch(() => null).then(j => {
+            if (!j) _writeUiRecordFailure('tiktok', 'post_' + action, { message: 'the card was not moved' }, {});
             again();
         });
     }
@@ -73,6 +76,19 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         if (n.status === 'failed') return "Didn't go out" + (w ? ', ' + w.time : '');
         return n.status === 'posted' ? 'Posted' + at : n.status === 'scheduled' && Date.parse(n.due) > Date.now() ? 'Goes out' + at : 'Going out now';
     };
+    /* The server would not send a card a second time to a network it already has a post on (409 card_already_out). The
+       person decides: only the networks that are left, or all of it again. `names`: the networks this press was for.
+       go({ skip }) sends the rest, go({ again: true }) sends everything. */
+    function svCardAlreadyOut(nets, names, go) {
+        const out = nets.map(_cpName), rest = names.filter(n => !out.includes(n));
+        const line = (n) => {
+            const w = _cpWhen(n.posted || n.due || n.made, n.tz);
+            return _cpName(n) + ': ' + (n.status === 'unconfirmed' ? 'may have gone out' + (w ? ' ' + w.words + ', ' + w.time : '') + ', look at the account first' : _cpLine(n).toLowerCase().replace(/[ap]m$/, x => x.toUpperCase())) + '.';
+        };
+        showConfirm('Post this card again?', 'It already has a post. ' + nets.map(line).join(' '),
+            () => go(rest.length ? { skip: nets.map(n => n.name) } : { again: true }),
+            rest.length ? 'Send to ' + rest.join(' and ') + ' only' : 'Post it again');
+    }
     /* What the date line of one card says, or null for a card the Post page never sent. `failed`: the networks that did
        not take it. */
     function svCardPostState(p) {
@@ -128,4 +144,4 @@ import { _isClientLink } from './260-production-refresh-boot.js';
     Object.assign(window, {
         svCardPostAgain
     });
-export { SV_POSTFORME_URL, svCardPostEndHtml, svCardPostPickWanted, svCardPostSent, svCardPostState, svCardPostWanted, svCardPostsLoad };
+export { SV_POSTFORME_URL, svCardAlreadyOut, svCardPostCancelled, svCardPostEndHtml, svCardPostPickWanted, svCardPostSent, svCardPostState, svCardPostWanted, svCardPostsLoad };

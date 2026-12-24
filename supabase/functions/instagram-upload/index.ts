@@ -21,6 +21,9 @@
 //   POST { action: "card_posts", cardClient }        { ok, cards: { id: [...] } }  for the Calendar: how the newest
 //                                                    post from each of this client's cards went, per network, both queues
 //   POST { action: "card_scheduled", side, id }      { ok, moved, why? }    that post's card: Approved parts to Scheduled
+//   POST { action: "card_unscheduled", side, id }    { ok, moved, why? }    that post was cancelled: those parts back to Approved
+//   (a create from a card that already has a post on one of its networks answers 409 card_already_out, with `nets`;
+//    again: true sends it anyway)
 //   (create takes cardId and cardClient, the calendar slug, when the post is made from a Calendar card)
 //
 // Safety: a staff role key is required; the account must be an Instagram account according to Post For Me itself;
@@ -37,7 +40,12 @@ import {
   expectedAccountId, expectedFacebookAccountId, facebookPart, findClientProfile, markCancelled, needsRefresh, networkParts,
   platformMismatch, publicRow, refreshCandidates,
 } from "./logic.mjs";
-import { CARD_FIELDS, cardPosts, cardRef, cardSlug, moveToScheduled } from "../_shared/card-upload.mjs";
+import {
+  alreadyOut, alreadyOutBody, CARD_FIELDS, cardPosts, cardRef, cardSlug, cardTries, moveBack, moveToScheduled, networksOf, noteMoved,
+} from "../_shared/card-upload.mjs";
+import { createPost, findPost, wantsFind } from "../_shared/pfm-once.mjs";
+import { settleTiktokInTable } from "../_shared/tiktok-settle.mjs";
+import { refreshCandidates as tiktokCandidates } from "../_shared/tiktok-queue.mjs";
 import { accountHealth, DISCONNECTED_MSG } from "../_shared/account-health.mjs";
 import { settleInstagramRow } from "../_shared/instagram-settle.mjs";
 
@@ -95,8 +103,9 @@ Deno.serve(async (req) => {
   const actor = clean(req.headers.get("x-syncview-actor")) || auth.role || "staff";
 
   // Asks Post For Me how a not-yet-finished post went and saves the answer.
+  const ask = (method: string, path: string, sent?: unknown) => pfm(pfmKey, method, path, sent);
   const refresh = async (row: any) => (await settleInstagramRow(row, {
-    results: (postId: string) => pfm(pfmKey, "GET", "/social-post-results?post_id=" + encodeURIComponent(postId)),
+    pfm: ask,
     save: (id: string, patch: Record<string, unknown>) => db.from("instagram_uploads").update(patch).eq("id", id),
   }, new Date().toISOString())).row;
 
@@ -177,22 +186,29 @@ Deno.serve(async (req) => {
       ({ row, postBody } = applyProfileSettings(row, postBody, profile));
 
       if (existing) {
-        // An earlier attempt with this key never got a post id back. If Post For Me did accept it, adopt it: never a second post.
-        const found = await pfm(pfmKey, "GET", "/social-posts?external_id=" + encodeURIComponent(row.id));
-        const hit = Array.isArray(found.data?.data) ? found.data.data.find((x: any) => x && x.id && (!x.external_id || String(x.external_id) === row.id)) : null;
-        if (hit) {
-          const adopted = applyCreateResponse({ ...existing }, hit, new Date().toISOString());
+        // An earlier attempt with this key never got a post id back. If Post For Me did accept it, adopt it: never a second
+        // post. When it cannot be asked, nothing is sent: a lost look-up used to be read as "not there".
+        const found = await findPost(ask, row.id);
+        if (!found.ok) return json({ ok: false, error: "Could not check Post For Me for an earlier attempt, so nothing was sent. Try again." }, 502);
+        if (found.hit) {
+          const adopted = applyCreateResponse({ ...existing }, found.hit, new Date().toISOString());
           await db.from("instagram_uploads").update({ status: adopted.status, post_id: adopted.post_id, error: "", options: adopted.options, updated_at: adopted.updated_at }).eq("id", row.id);
           return json({ ok: true, id: adopted.id, status: adopted.status, scheduled_for: adopted.scheduled_for, row: publicRow(adopted) });
         }
         const { error: rErr } = await db.from("instagram_uploads").update({ status: row.status, error: "", options: row.options, updated_at: row.updated_at }).eq("id", row.id);
         if (rErr) throw rErr;
       } else {
+        // The card may have gone out already, on some or all of these networks ("Facebook didn't go out, Try again" sent the
+        // Instagram a second time). The page then asks, and sends only the rest, or everything with again: true.
+        if (row.options.card_id && body.again !== true) {
+          const tries = await cardTries(db, row.options);
+          const nets = alreadyOut(tries.instagram, tries.tiktok, networksOf(row));
+          if (nets.length) return json(alreadyOutBody(nets), 409);
+        }
         const { error: insErr } = await db.from("instagram_uploads").insert(row);
         if (insErr) throw insErr;
       }
-      const created = await pfm(pfmKey, "POST", "/social-posts", postBody);
-      const next = applyCreateResponse(row, created.ok ? created.data : { message: created.data?.message || created.data?.error || ("Post For Me answered " + created.status) }, new Date().toISOString());
+      const next = applyCreateResponse(row, await createPost(ask, postBody), new Date().toISOString());
       const { error: upErr } = await db.from("instagram_uploads").update({
         status: next.status, post_id: next.post_id, error: next.error, posted_at: next.posted_at, options: next.options, updated_at: next.updated_at,
       }).eq("id", row.id);
@@ -207,7 +223,7 @@ Deno.serve(async (req) => {
       const { data, error } = await q;
       if (error) throw error;
       const rows = data || [];
-      const stale = refreshCandidates(rows, Date.now(), REFRESH_PER_LIST);
+      const stale = refreshCandidates(rows, Date.now(), REFRESH_PER_LIST).concat(rows.filter((r: any) => wantsFind(r, Date.now())).slice(0, 5));
       const fresh = new Map<string, any>();
       await Promise.all(stale.map(async (r: any) => { fresh.set(r.id, await refresh(r)); }));
       return json({ ok: true, rows: rows.map((r: any) => publicRow(fresh.get(r.id) || r)) });
@@ -232,18 +248,24 @@ Deno.serve(async (req) => {
         return data || [];
       };
       const [ig, tk] = await Promise.all([read("instagram_uploads", "options"), read("tiktok_uploads", "options_json")]);
-      // Instagram's queue is settled when somebody reads it, so it is here too; TikTok's has its own timer.
-      const fresh = new Map<string, any>();
-      await Promise.all(refreshCandidates(ig, Date.now(), REFRESH_PER_LIST).map(async (r: any) => { fresh.set(r.id, await refresh(r)); }));
-      const rows = ig.map((r: any) => fresh.get(r.id) || r);
+      // Both queues are settled when somebody reads them, so here too: TikTok's results come by webhook, and one can be missed.
+      const fresh = new Map<string, any>(), now = Date.now();
+      const lost = (list: any[]) => list.filter((r: any) => wantsFind(r, now)).slice(0, 5);
+      await Promise.all([
+        ...refreshCandidates(ig, now, REFRESH_PER_LIST).concat(lost(ig)).map(async (r: any) => { fresh.set(r.id, await refresh(r)); }),
+        ...tiktokCandidates(tk, now, REFRESH_PER_LIST).concat(lost(tk)).map(async (r: any) => { fresh.set(r.id, await settleTiktokInTable(db, r, ask).then((x) => x.row)); }),
+      ]);
+      const rows = ig.map((r: any) => fresh.get(r.id) || r), tkRows = tk.map((r: any) => fresh.get(r.id) || r);
       // Posts still to go out to an Instagram that is signed out: the card says so before the day comes.
       const waiting = [...new Set(rows.filter((r: any) => r.status === "scheduled" && !r.options?.network).map((r: any) => clean(r.account_id)))].slice(0, 3) as string[];
       const out = new Set<string>();
       await Promise.all(waiting.map(async (id) => { if ((await health(id)).state) out.add(id); }));
-      return json({ ok: true, cards: cardPosts(rows, tk, out) });
+      return json({ ok: true, cards: cardPosts(rows, tkRows, out) });
     }
 
-    if (action === "card_scheduled") {
+    // A post made from a card, or cancelled: its parts go to Scheduled, or back to Approved.
+    if (action === "card_scheduled" || action === "card_unscheduled") {
+      const back = action === "card_unscheduled";
       const id = clean(body.id), table = body.side === "tiktok" ? "tiktok_uploads" : "instagram_uploads";
       if (!id) return json({ ok: false, error: "id required" }, 400);
       const { data: row, error } = await db.from(table).select("*").eq("id", id).maybeSingle();
@@ -260,7 +282,7 @@ Deno.serve(async (req) => {
           return { ok: r.ok && answer.ok === true, conflict: answer.conflict === true };
         } catch { return { ok: false, conflict: false }; }
       };
-      const out = await moveToScheduled({
+      const out = await (back ? moveBack : moveToScheduled)({
         card: async (client: string, card: string) => {
           const { data, error: e } = await db.from("calendar_posts").select(CARD_FIELDS.join(",")).eq("client", client).eq("id", card).limit(2);
           if (e) throw e;
@@ -277,12 +299,14 @@ Deno.serve(async (req) => {
           return data === true;
         },
         push: (p: any) => call("production-write", {
-          operation: "status", surface: "calendar", entity: "deliverable", id: p.deliverable_id, status: "scheduled",
-          request_id: `card-upload:${id}:${p.component}:${p.expected_updated_at}`.replace(/[^a-zA-Z0-9:_-]/g, "-").slice(0, 200),
+          operation: "status", surface: "calendar", entity: "deliverable", id: p.deliverable_id, status: back ? "approved" : "scheduled",
+          request_id: `card-upload:${back ? "back:" : ""}${id}:${p.component}:${p.expected_updated_at}`.replace(/[^a-zA-Z0-9:_-]/g, "-").slice(0, 200),
           source_edited_at: new Date().toISOString(), expected_status: p.expected_status, expected_updated_at: p.expected_updated_at,
         }),
         save: (client: string, card: string, patch: Record<string, unknown>, baseAt: string) =>
           call("calendar-upsert", { client, post: { id: card, ...patch }, comments_base_at: baseAt }),
+        note: (r: any, lanes: string[]) => noteMoved(db, r, lanes),
+        tries: (client: string, card: string) => cardTries(db, { card_client: client, card_id: card }),
       }, row);
       return json({ ok: true, ...out });
     }

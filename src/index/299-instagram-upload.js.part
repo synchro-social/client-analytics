@@ -9,7 +9,7 @@ import { _calDeriveThumb } from './160-calendar-organize-ui.js';
 import { svRsFlagsLoaded, svRsFlagsReady, svPostAccountPickOn, svPostNetworksOn, svPostSourcesOn, svTrialReelsOn, svTrialVersionsV2On } from './188-review-stage-switch.js';
 import { svTrialListShared, svTrialPostWord } from './189-trial-reels-card.js';
 import { _svWait } from './133-core-loading-skeletons.js';
-import { SV_POSTFORME_URL, svCardPostPickWanted, svCardPostSent, svCardPostWanted } from './198-card-posts.js';
+import { SV_POSTFORME_URL, svCardAlreadyOut, svCardPostCancelled, svCardPostPickWanted, svCardPostSent, svCardPostWanted } from './198-card-posts.js';
     /* ============================================================
        INSTAGRAM UPLOAD (the Instagram side of the Post tab, once called TikTok Upload)
        Posts a video to a client's Instagram through Post For Me. Unlike TikTok, which
@@ -1729,7 +1729,7 @@ import { SV_POSTFORME_URL, svCardPostPickWanted, svCardPostSent, svCardPostWante
         svPostSourceBind('ig', _igSrc(), { client: igState.client, side: 'instagram', rerender: () => { _igRenderForm(); _igRenderPreview(); }, onDone: _igCardCopied, onLeave: _igCardLeaves, onFiles: () => _igTryCaptionFill(igState.file),
             free: () => !igState.submitting && !igState.file && !igState.items.length && (!igState.title.trim() || igState.title === igState.titleFromCard) });
         $('igCapKeptUse')?.addEventListener('click', () => { svCaptionKeptUse(igState); igState.titleFromCard = igState.title; _igRenderForm(); _igRenderPreview(); });
-        $('igSubmit')?.addEventListener('click', _igSubmit);
+        $('igSubmit')?.addEventListener('click', () => _igSubmit());
         $('igAbort')?.addEventListener('click', () => { if (_igAbort) _igAbort.abort(); if (_igActiveXhr) _igActiveXhr.abort(); });
         const drop = $('igDrop');
         if (drop) {
@@ -1881,7 +1881,8 @@ import { SV_POSTFORME_URL, svCardPostPickWanted, svCardPostSent, svCardPostWante
     // storage URL, (2) PUT the video straight there from the browser, (3) tell the function to create the post.
     // Cancel works for steps 1 and 2. Once step 3 is sent its outcome may be unknown (a timeout, a dropped
     // connection), so the same retry-safe key is kept and sent again: a second press can never post twice.
-    async function _igSubmit() {
+    // `again`: this card has gone out before and the person said post it again. `skip`: leave out the networks it is on.
+    async function _igSubmit({ again = false, skip = [] } = {}) {
         _igFromCard();
         if (_igTrialHold()) return;
         if (_igTrialVersionsOn()) return _igSubmitTrialVersions();
@@ -1900,15 +1901,15 @@ import { SV_POSTFORME_URL, svCardPostPickWanted, svCardPostSent, svCardPostWante
         const coverKey = cv.mode === 'image' ? (cv.blob ? 'img:' + cv.name + ':' + cv.blob.size : (cv.remoteUrl ? 'card-thumb:' + src.cardId : '')) : (cv.frameMs > 0 ? 'frame:' + cv.frameMs : '');
         const trial = igState.trial ? 'manual' : '';
         const fbState = _igFacebookState();
-        const facebookAccountId = _igInstagramOn() && fbState.enabled && fbState.checked ? _igResolveFacebook(igState.client) : '';
+        const facebookAccountId = _igInstagramOn() && fbState.enabled && fbState.checked && !skip.includes('facebook') ? _igResolveFacebook(igState.client) : '';
         // post_networks_v1: Instagram may be unticked; YouTube and LinkedIn ride on the same one post. A cover goes
         // only where it can (Instagram, YouTube or LinkedIn).
-        const instagramOn = _igInstagramOn();
+        const instagramOn = _igInstagramOn() && !skip.includes('instagram');
         const ytState = _igMoreState('youtube'), liState = _igMoreState('linkedin');
         const facts = _igVideoFacts();
         const youtube = ytState.checked ? { accountId: ytState.id, title: _igYtTitle().trim(), format: igState.yt.format, ...(facts.secs ? { durationSeconds: Math.round(facts.secs) } : {}), ...(facts.w && facts.h ? { width: facts.w, height: facts.h } : {}) } : null;
         const linkedin = liState.checked ? { accountId: liState.id } : null;
-        const names = _igTickedNames();
+        const names = _igTickedNames().filter(n => !skip.includes(n.toLowerCase()));
         const coverOn = instagramOn || !!youtube || !!linkedin;
         // A card is named by its id, not by the copy's address: a copy made again (after 20 h) is the same post.
         const media = fromCard ? ['card', src.cardId] : [file.name, file.size, file.lastModified];
@@ -1978,19 +1979,26 @@ import { SV_POSTFORME_URL, svCardPostPickWanted, svCardPostSent, svCardPostWante
                 ...(instagramOn ? {} : { instagram: false }),
                 ...(youtube ? { youtube } : {}),
                 ...(linkedin ? { linkedin } : {}),
-                ...(fromCard && !trial ? { cardId: src.cardId, cardClient: calClientSlug(igState.client) } : {}),   // the card knows it was posted (198)
+                ...(fromCard && !trial ? { cardId: src.cardId, cardClient: calClientSlug(igState.client), ...(again ? { again } : {}) } : {}),   // the card knows it was posted (198)
             }, 'instagram_create');
             if (!created.ok) {
                 // An answer that says no (4xx) is final. A server error or an unreadable answer leaves the outcome unknown.
                 const final = _igCreateAnswerIsFinal(created);
                 if (final) { igState.attempt = null; _igTriedSet(fp, null); }
+                if (created.json && created.json.code === 'card_already_out') {
+                    Object.assign(igState, { submitting: false, progress: 0, phase: '' }); _igAbort = null;
+                    _igRenderForm();
+                    svCardAlreadyOut(created.json.nets, names, _igSubmit);
+                    return;
+                }
                 // Post For Me did not accept it, and said why: show the reason and the failed row
                 // (it used to read "could not confirm", with the reason hidden). The attempt is kept.
                 const reason = final ? '' : _igCreateRefusalReason(created);
                 if (reason) {
                     const failedRow = created.json.row;
                     if (failedRow && failedRow.id) { igState.uploads = [failedRow].concat(igState.uploads.filter(r => r.id !== failedRow.id)); _igRenderQueue(); }
-                    throw Object.assign(new Error('Instagram did not take this post: ' + reason + ' Pressing the button again retries this same post; it cannot post twice.'), { igUnknown: false });
+                    if (/could not be confirmed/.test(reason)) throw new Error(reason);   // neither a yes nor a no: said below
+                    throw Object.assign(new Error(_igAnd(names) + ' did not take this post: ' + reason + ' Pressing the button again retries this same post; it cannot post twice.'), { igUnknown: false });
                 }
                 throw Object.assign(new Error((created.json && created.json.error) || ('The post could not be confirmed (HTTP ' + (created.status || 'no response') + ').')), { igUnknown: !final });
             }
@@ -2015,7 +2023,7 @@ import { SV_POSTFORME_URL, svCardPostPickWanted, svCardPostSent, svCardPostWante
             igState.submitting = false; igState.progress = 0; igState.phase = '';
             const cancelled = !!(e && (e.igCancelled || e.name === 'AbortError')) && !inCreate;
             if (cancelled) { igState.attempt = null; igState.error = 'Upload cancelled.'; }
-            else if (inCreate && !(e && e.igUnknown === false)) igState.error = 'We could not confirm whether Instagram received this post. Press the button again: it will not post twice. You can also check the queue.';
+            else if (inCreate && !(e && e.igUnknown === false)) igState.error = 'We could not confirm whether ' + _igAnd(names) + ' received this post. Press the button again: it will not post twice. You can also check the queue.';
             else igState.error = e && e.message ? e.message : 'The upload failed. Try again.';
             _igRenderForm();
         }
@@ -2240,6 +2248,7 @@ import { SV_POSTFORME_URL, svCardPostPickWanted, svCardPostSent, svCardPostWante
                 if (!r.ok) throw new Error((r.json && r.json.error) || 'Post For Me did not cancel it.');
                 igState.uploads = igState.uploads.map(x => x.id === id ? r.json.row : x);
                 _igRenderQueue();
+                svCardPostCancelled(r.json.row.client, 'instagram', id);
             } catch (e) { showNotify('Could not cancel', (e && e.message) || 'The cancel did not go through.'); }
         });
     }

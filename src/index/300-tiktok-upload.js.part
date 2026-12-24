@@ -19,7 +19,7 @@ import {
   svPostSourceOffered, svPostSourceReady, svPostSourceYoung, svRedrawKeepingFocus, teardownInstagramPanel
 } from './299-instagram-upload.js';
 import { _svWait } from './133-core-loading-skeletons.js';
-import { svCardPostSent } from './198-card-posts.js';
+import { svCardAlreadyOut, svCardPostCancelled, svCardPostSent } from './198-card-posts.js';
 import { calClientSlug } from './130-calendar-model-cache.js';
     /* ============================================================
        TIKTOK UPLOAD MODULE
@@ -2242,7 +2242,7 @@ import { calClientSlug } from './130-calendar-model-cache.js';
         if (!out || out.ok) return false;
         return !(out.status >= 400 && out.status < 500);
     }
-    async function _tkCreateViaFunction(media, idempotencyKey, scheduledAtWall, scheduledAtUTC, target, what) {
+    async function _tkCreateViaFunction(media, idempotencyKey, scheduledAtWall, scheduledAtUTC, target, what, postAgain) {
         // Until a clear answer comes back, this create may have reached Post For Me: keep its key and media.
         // A video from a card, unless it only lands in TikTok's drafts: the card knows it was posted (198).
         const src = _tkSrc(), card = _tkFromCard() && src.cardId && target.options.post_mode !== 'MEDIA_UPLOAD' ? { card_id: src.cardId, card_client: calClientSlug(target.client) } : null;
@@ -2257,6 +2257,7 @@ import { calClientSlug } from './130-calendar-model-cache.js';
                 socialAccountId: target.profile,
                 title: target.title,
                 options: card ? { ...target.options, ...card } : target.options,
+                ...(postAgain ? { again: true } : {}),
                 scheduledAt: scheduledAtWall,
                 scheduledAtUTC,
                 timezone: target.tz,
@@ -2288,6 +2289,17 @@ import { calClientSlug } from './130-calendar-model-cache.js';
         _tkActivePhotoAbort = null;
         tkState.submitting = false;
         _tkSetRetryCreate(_tkCreateAnswerKeepsKey(out) ? ambiguous : null);
+        if (out.json && out.json.code === 'card_already_out') {
+            // This card has gone out here before. Nothing was sent; the video is in storage, so a yes only creates the post.
+            tkState.progress = 0;
+            _tkRenderForm();
+            svCardAlreadyOut(out.json.nets, ['TikTok'], () => {
+                Object.assign(tkState, { submitting: true, error: null, progress: 90 });
+                _tkRenderForm();
+                _tkCreateViaFunction(media, idempotencyKey, scheduledAtWall, scheduledAtUTC, target, what, true);
+            });
+            return;
+        }
         if (!out.ok) {
             tkState.progress = 0;
             _tkRecordFailure('tiktok_upload', out.json && out.json.ok === false && out.status < 300 ? 0 : out.status);
@@ -2554,6 +2566,7 @@ import { calClientSlug } from './130-calendar-model-cache.js';
             // The row only says Cancelled when the server proved Post For Me no longer has the post.
             if (r.ok && j && j.ok) {
                 _tkSavePending(_tkLoadPending().filter(p => p.id !== id));
+                svCardPostCancelled((tkState.uploads.find(x => x.id === id) || {}).client, 'tiktok', id);
             } else if (j && j.code === 'already_posted') {
                 showNotify('Already posted, could not cancel', 'Post For Me has already published this upload, or is publishing it now.');
             } else {

@@ -11,6 +11,7 @@
 // stays, and so does a card somebody changes meanwhile. Posted is not set here: calendar-auto-posted does that once the
 // scheduled day has ended, exactly as for a card scheduled by hand, and not while a post from the card failed or has not gone out yet.
 
+import { isUnconfirmed } from "./pfm-once.mjs";
 import { COMPONENTS, normStatus, overallStatus } from "../calendar-auto-posted/logic.mjs";
 
 const CARD_ID_RE = /^[A-Za-z0-9_-]{1,120}$/;
@@ -24,6 +25,7 @@ export function cardRef(body) {
 }
 export const cardSlug = (v) => (SLUG_RE.test(clean(v)) ? clean(v) : "");
 
+const GONE = new Set(["failed", "cancelled"]);
 const optionsOf = (row) => (row && (row.options || row.options_json)) || {};
 const iso = (v) => { const t = Date.parse(clean(v)); return Number.isFinite(t) ? new Date(t).toISOString() : ""; };
 
@@ -57,21 +59,57 @@ export function cardPosts(instagramRows, tiktokRows, signedOut) {
   for (const id of Object.keys(out)) if (!out[id].length) delete out[id];
   return out;
 }
+/** The networks one Instagram-queue row goes to. */
+export const networksOf = (row) => rowNets(row, "instagram").map((n) => n.name);
+/** The networks in `names` this card already went out on, is on its way to, or may have reached: { name, status, ... }.
+ *  Every try counts here, not only the newest: one that went out is out, whatever failed after it. */
+export function alreadyOut(instagramRows, tiktokRows, names) {
+  const out = [];
+  for (const [side, rows] of [["instagram", instagramRows], ["tiktok", tiktokRows]]) {
+    for (const row of rows || []) {
+      for (const net of rowNets(row, side)) {
+        if (GONE.has(net.status) && !isUnconfirmed(row)) continue;
+        if (names.includes(net.name) && !out.some((n) => n.name === net.name)) out.push({ ...net, status: GONE.has(net.status) ? "unconfirmed" : net.status });
+      }
+    }
+  }
+  return out;
+}
+export const alreadyOutBody = (nets) => ({ ok: false, code: "card_already_out", error: "This card already has a post on " + nets.map((n) => n.name).join(" and ") + ".", nets });
+/** Every queue row made from one card, newest first. db: supabase-js, or anything with its query calls. */
+export async function cardTries(db, ref) {
+  const read = async (table, options) => {
+    const { data, error } = await db.from(table).select("*").eq(`${options}->>card_client`, ref.card_client).eq(`${options}->>card_id`, ref.card_id)
+      .order("created_at", { ascending: false }).limit(20);
+    if (error) throw error;
+    return data || [];
+  };
+  const [instagram, tiktok] = await Promise.all([read("instagram_uploads", "options"), read("tiktok_uploads", "options_json")]);
+  return { instagram, tiktok };
+}
+/** Remembers on a queue row which parts of its card it moved. */
+export async function noteMoved(db, row, lanes) {
+  const [table, key] = row.options_json ? ["tiktok_uploads", "options_json"] : ["instagram_uploads", "options"];
+  const { error } = await db.from(table).update({ [key]: { ...row[key], card_moved: lanes } }).eq("id", row.id);
+  if (error) throw error;
+}
 /** How long an unfinished or failed post holds its card, counted from the moment it was due. After that the old rule
  *  applies, so a forgotten card is not held for good. */
 export const HOLD_DAYS = 14;
 const dueAt = (n) => Math.max(Date.parse(n.due) || 0, Date.parse(n.made) || 0);
-/** Why calendar-auto-posted must not call this card Posted yet: "failed" or "waiting" (the newest try on some network
+/** Why calendar-auto-posted must not call this card Posted yet: "cancelled", "failed" or "waiting" (the newest try on some network
  *  has not gone out, or nobody knows yet), else "". A card with no post of its own is never held. */
 export function cardHold(instagramRows, tiktokRows, nowMs) {
   const open = Object.values(cardPosts(instagramRows, tiktokRows)).flat()
     .filter((n) => n.status !== "posted" && dueAt(n) + HOLD_DAYS * 86400000 > nowMs);
-  return open.some((n) => n.status === "failed") ? "failed" : open.length ? "waiting" : "";
+  if (open.length) return open.some((n) => n.status === "failed") ? "failed" : "waiting";
+  // Cancelled, and the card could not be put back to Approved: nothing went out, so its day ending says nothing.
+  const all = [...(instagramRows || []), ...(tiktokRows || [])], left = (r) => (optionsOf(r).card_moved || []).length > 0;
+  return all.some((r) => clean(r.status) === "cancelled" && left(r)) && all.every((r) => GONE.has(clean(r.status))) ? "cancelled" : "";
 }
 /** An Instagram row whose time has come: how it went is worth asking before the card is judged. */
 export const isPastDue = (row, nowMs) => dueAt({ due: iso(row && row.scheduled_for), made: iso(row && row.created_at) }) <= nowMs;
 
-const GONE = new Set(["failed", "cancelled"]);
 const LINKS = { video: ["video_deliverable_id", "linear_issue_id"], graphic: ["graphic_deliverable_id", "graphic_linear_issue_id"] };
 export const CARD_FIELDS = ["client", "id", "status", "updated_at", "scheduled_date", "video_status", "graphic_status", "caption_status",
   "video_deliverable_id", "linear_issue_id", "graphic_deliverable_id", "graphic_linear_issue_id"];
@@ -79,30 +117,34 @@ export const CARD_FIELDS = ["client", "id", "status", "updated_at", "scheduled_d
 /** What a sent post does to its card: { skip } or { pushes, lanes }. `items`: the card's work items by id. */
 export function planScheduled(row, card, items) {
   if (!row || GONE.has(clean(row.status))) return { skip: "not_sent" };
+  return planMove(card, items, "Approved", COMPONENTS);
+}
+/* Which of `comps` stand at `from` on the card and on their work item. */
+function planMove(card, items, from, comps) {
   if (!card || clean(card.status).toLowerCase() === "archived") return { skip: "no_card" };
-  const pushes = [], lanes = [];
-  for (const comp of COMPONENTS) {
-    if (normStatus(card[comp + "_status"]) !== "Approved") continue;
+  const pushes = [], lanes = [], fromItem = from.toLowerCase();
+  for (const comp of comps) {
+    if (normStatus(card[comp + "_status"]) !== from) continue;
     const link = LINKS[comp];
     if (link) {
       const id = clean(card[link[0]]), item = items && items[id];
       if (!id) { if (clean(card[link[1]])) continue; }   // linked only the old way: nothing here can move its work item
       else {
-        if (!item || clean(item.status).toLowerCase() !== "approved") continue;
-        pushes.push({ component: comp, deliverable_id: id, expected_status: "approved", expected_updated_at: clean(item.updated_at) });
+        if (!item || clean(item.status).toLowerCase() !== fromItem) continue;
+        pushes.push({ component: comp, deliverable_id: id, expected_status: fromItem, expected_updated_at: clean(item.updated_at) });
       }
     }
     lanes.push(comp);
   }
-  return lanes.length ? { pushes, lanes } : { skip: "nothing_approved" };
+  return lanes.length ? { pushes, lanes } : { skip: "nothing_" + fromItem };
 }
 
 /** The Calendar save after the pushes, from a fresh read. A card with no day gets the day it goes out. */
-export function scheduledPatch(plan, fresh, day) {
+export function scheduledPatch(plan, fresh, day, from = "Approved", to = "Scheduled") {
   const patch = {}, after = { ...fresh };
   for (const comp of plan.lanes) {
-    if (normStatus(fresh[comp + "_status"]) !== "Approved") continue;   // moved by the status bridge, or by a person
-    patch[comp + "_status"] = after[comp + "_status"] = "Scheduled";
+    if (normStatus(fresh[comp + "_status"]) !== from) continue;   // moved by the status bridge, or by a person
+    patch[comp + "_status"] = after[comp + "_status"] = to;
   }
   const status = overallStatus(after);
   if (clean(fresh.status) !== status) patch.status = status;
@@ -118,7 +160,8 @@ export function dayOf(row) {
   try { return day(clean(row.timezone) || "America/New_York"); } catch { return day("America/New_York"); }
 }
 
-/** deps: card(client, id), items(ids), held(client, id), push(push), save(client, id, patch, baseAt). */
+/** deps: card(client, id), items(ids), held(client, id), push(push), save(client, id, patch, baseAt), note(row, lanes),
+ *  tries(client, id). */
 export async function moveToScheduled(deps, row) {
   const ref = optionsOf(row), client = clean(ref.card_client), id = clean(ref.card_id);
   if (!client || !id) return { moved: false, why: "no_card" };
@@ -129,6 +172,37 @@ export async function moveToScheduled(deps, row) {
   const ids = ["video_deliverable_id", "graphic_deliverable_id"].map((k) => clean(card[k])).filter(Boolean);
   const plan = planScheduled(row, card, ids.length ? await deps.items(ids) : {});
   if (plan.skip) return { moved: false, why: plan.skip };
+  const out = await carryOut(deps, client, id, plan, (fresh) => scheduledPatch(plan, fresh, dayOf(row)));
+  // Kept on the row, so a cancelled post can put back what it moved, and only that.
+  if (out.moved && deps.note) await deps.note(row, plan.lanes);
+  return out;
+}
+
+/** THE POST WAS CANCELLED: nothing is going out, so the parts it had moved to Scheduled go back to Approved. They used to
+ *  stay, and calendar-auto-posted then called the card Posted when its day ended. A part a person set to Scheduled by hand
+ *  is not touched, and nothing moves while another post from the card is on its way or has gone out. */
+export async function moveBack(deps, row) {
+  const ref = optionsOf(row), client = clean(ref.card_client), id = clean(ref.card_id);
+  if (!client || !id) return { moved: false, why: "no_card" };
+  if (clean(row.status) !== "cancelled") return { moved: false, why: "not_cancelled" };
+  const tries = await deps.tries(client, id), all = tries.instagram.concat(tries.tiktok);
+  if (alreadyOut(tries.instagram, tries.tiktok, ["instagram", "facebook", "youtube", "linkedin", "tiktok"]).length) return { moved: false, why: "another_post" };
+  const lanes = COMPONENTS.filter((c) => all.some((r) => (optionsOf(r).card_moved || []).includes(c)));
+  if (!lanes.length) return { moved: false, why: "set_by_hand" };
+  const card = await deps.card(client, id);
+  if (!card) return { moved: false, why: "no_card" };
+  if (await deps.held(client, id)) return { moved: false, why: "trial" };
+  const ids = ["video_deliverable_id", "graphic_deliverable_id"].map((k) => clean(card[k])).filter(Boolean);
+  const plan = planMove(card, ids.length ? await deps.items(ids) : {}, "Scheduled", lanes);
+  if (plan.skip) return { moved: false, why: plan.skip };
+  const out = await carryOut(deps, client, id, plan, (fresh) => scheduledPatch(plan, fresh, "", "Scheduled", "Approved"));
+  // Given back: from here on, Scheduled on this card is somebody's own.
+  if (out.moved && deps.note) for (const r of all) if (optionsOf(r).card_moved) await deps.note(r, []);
+  return out;
+}
+
+/* The work items first, then one save of the card, made again once if somebody saved it in between. */
+async function carryOut(deps, client, id, plan, patchFor) {
   const refused = [];
   for (const push of plan.pushes) {
     const r = await deps.push(push);
@@ -139,7 +213,7 @@ export async function moveToScheduled(deps, row) {
   for (let round = 0; round < 2; round++) {
     const fresh = await deps.card(client, id);
     if (!fresh || clean(fresh.status).toLowerCase() === "archived") return { moved: false, why: "no_card" };   // archived meanwhile stays archived
-    const patch = scheduledPatch(plan, fresh, dayOf(row));
+    const patch = patchFor(fresh);
     if (!Object.keys(patch).length) return { moved: plan.lanes.length > 0, refused };
     const saved = await deps.save(client, id, patch, clean(fresh.updated_at));
     if (saved && saved.ok) return { moved: plan.lanes.length > 0, refused };

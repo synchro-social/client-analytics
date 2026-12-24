@@ -23,6 +23,9 @@
 //  12. (23 Dec, repairs/2026-12-23-hidden-posts-old-files-warnings.md) an Instagram that is signed out is said when the client
 //      is chosen and nothing can be scheduled to it; "I reconnected it" or a good answer opens the form again; TikTok and a
 //      check that gets no answer are not in the way;
+//  13. (24 Dec, repairs/2026-12-24-approved-to-published.md) a card that already has a post is not sent again without asking:
+//      Instagram went out and Facebook did not, so the press offers Facebook only; TikTok asks "Post it again"; Cancel in
+//      that box sends nothing. A scheduled post cancelled in either queue sends its card back;
 //   7. (Codex on #2555) a copy still on its way when the person goes back to "From files" never fills the caption or
 //      cover; Cancel while an old copy is made again creates nothing; a TikTok retry after a lost answer copies an old
 //      card again, under the same key.
@@ -73,7 +76,7 @@ async function newPage(browser, opts) {
     if (/key-verify/.test(url)) return reply(200, { ok: true, role: 'admin', member: ADMIN });
     if (/\/gviz\/tq/.test(url)) {
       const sheet = new URL(url).searchParams.get('sheet') || '';
-      return route.fulfill({ status: 200, contentType: 'text/csv', headers: cors, body: sheet === 'Clients Info' ? CLIENTS_CSV : 'col\r\n' });
+      return route.fulfill({ status: 200, contentType: 'text/csv', headers: cors, body: sheet === 'Clients Info' ? (o.facebook ? CLIENTS_CSV.replace(/,(\r\n)$/, ',"spc_fixtureFacebook01"$1') : CLIENTS_CSV) : 'col\r\n' });
     }
     if (/\/rest\/v1\/syncview_runtime_flags/.test(url)) {
       const rows = [];
@@ -93,14 +96,18 @@ async function newPage(browser, opts) {
       log.previews.push(JSON.parse(req.postData() || '{}'));
       return reply(200, { ok: true, video: { url: SMALL, renditions: { efficient: SMALL, high_quality: SMALL + '?hq' } } });
     }
-    if (/functions\/v1\/(instagram-upload|tiktok-upload)\b/.test(url)) {
+    if (/functions\/v1\/(instagram-upload|tiktok-upload)(\?|$)/.test(url)) {
       const body = JSON.parse(req.postData() || '{}');
       if (body.action === 'card_posts') return reply(200, { ok: true, cards: log.cards || {} });
       if (body.action === 'card_scheduled') { log.sent.push([body.side, body.id].join(':')); return reply(200, { ok: true, moved: true }); }
+      if (body.action === 'card_unscheduled') { log.sent.push(['back', body.side, body.id].join(':')); return reply(200, { ok: true, moved: true }); }
+      if (body.action === 'list' && o.rows) return reply(200, { ok: true, rows: o.rows });
+      if (body.action === 'cancel') return reply(200, { ok: true, row: { ...o.rows[0], status: 'cancelled' } });
       if (body.action === 'account_check') { log.checks = (log.checks || 0) + 1; return o.health ? reply(200, Object.assign({ ok: true, account: 'spc_fixtureInstagram01', state: '', at: '' }, o.health)) : reply(500, { ok: false }); }
       if (body.action === 'mint') { log.mints++; return reply(200, { ok: true, upload_url: 'https://storage.postforme.test/put', media_url: 'https://data.postforme.dev/up' }); }
       if (body.action === 'create') {
         log.creates.push(Object.assign({ fn: /instagram/.test(url) ? 'instagram' : 'tiktok' }, body));
+        if (o.already && !body.again && body.instagram !== false) return reply(409, { ok: false, code: 'card_already_out', error: 'This card already has a post.', nets: [{ name: o.already, status: 'posted', posted: new Date().toISOString(), due: '', tz: 'UTC' }] });
         if (o.createFailsOnce && log.creates.length === 1) return reply(502, { ok: false, error: 'upstream' });
         return reply(200, { ok: true, row: { id: 'row_' + log.creates.length, status: 'scheduled', client_name: body.clientName, title: body.title, created_at: new Date().toISOString() } });
       }
@@ -118,6 +125,7 @@ async function newPage(browser, opts) {
       }
       return reply(200, POSTS);
     }
+    if (/functions\/v1\/tiktok-upload-cancel\b/.test(url)) return reply(200, { ok: true, code: 'cancelled' });
     if (/write-diagnostics/.test(url)) return reply(200, { ok: true });
     if (req.method() === 'PUT') { log.puts.push(url); return route.fulfill({ status: 200, headers: cors, body: '' }); }
     return route.fulfill({ status: 200, contentType: 'application/json', headers: cors, body: /\/rest\/v1\//.test(url) || /tiktok-uploads-list/.test(url) ? '[]' : '{}' });
@@ -652,6 +660,60 @@ const noSideScroll = (page) => page.evaluate(() => document.documentElement.scro
         ok(await page.isEnabled('#igSubmit') && await page.inputValue('#igTitle') === 'The Instagram caption', 'connected again: open by itself, nothing on the form lost');
       }
       ok(log.creates.length === 0, 'and nothing was posted meanwhile');
+      assert.deepEqual(errors, []); checks++;
+      await context.close();
+    }
+
+    // ---- 13. a card that already has a post, and a cancelled one
+    const boxText = (page) => textOf(page, '#confirmMsg');
+    {
+      const { context, page, log, errors } = await newPage(browser, { already: 'instagram', facebook: true });
+      await openTikTok(page, base);
+      await page.click('#tkPlatInstagram');
+      await page.waitForSelector('#igFormCol:not([hidden])');
+      if (!(await page.locator('#igFormCol .tk-profile-line').count())) await pickSv(page, 'igClient', TEST_CLIENT);
+      await pickSv(page, 'igSrcCard', 'p_card_a');
+      await page.waitForSelector('#igSrcReady');
+      ok(await page.isChecked('#igFacebook'), 'Instagram and Facebook, as the client has them');
+      await page.click('#igSubmit');
+      await page.waitForSelector('#confirmOverlay.active');
+      ok(/^It already has a post\. Instagram: posted today, \d+:\d\d [AP]M\.$/.test(await boxText(page)), 'Instagram went out before: it says so (' + await boxText(page) + ')');
+      assert.equal(await textOf(page, '#confirmYes'), 'Send to Facebook only'); checks++;
+      await page.keyboard.press('Escape');
+      ok(log.creates.length === 1 && await page.isEnabled('#igSubmit') && await page.inputValue('#igTitle') === 'The Instagram caption', 'no: nothing sent, and the form is as it was');
+      await page.click('#igSubmit');
+      await page.waitForSelector('#confirmOverlay.active');
+      await page.click('#confirmYes');
+      await page.waitForFunction(() => /Sent to Facebook/.test((igState.notice || '')));
+      const c = log.creates[2];
+      ok(c.instagram === false && c.socialAccountId === '' && c.alsoFacebook === true && !c.again && c.cardId === 'p_card_a', 'yes: Facebook alone, still the card\'s own post');
+      assert.deepEqual(errors, []); checks++;
+      await context.close();
+    }
+    {
+      const row = { id: 'row_x', client: TEST_CLIENT, title: 't', status: 'scheduled', scheduled_for: new Date(Date.now() + 86400000).toISOString(), created_at: new Date().toISOString(), upload_post_id: 'sp_x' };
+      const { context, page, log, errors } = await newPage(browser, { already: 'tiktok', rows: [row] });
+      await openTikTok(page, base);
+      await pickSv(page, 'tkSrcCard', 'p_card_a');
+      await page.waitForSelector('#tkSrcReady');
+      await page.click('#tkSubmit');
+      await page.waitForSelector('#confirmOverlay.active');
+      ok(/TikTok: posted today/.test(await boxText(page)) && await textOf(page, '#confirmYes') === 'Post it again', 'TikTok asks before it posts the card again');
+      await page.click('#confirmYes');
+      await page.waitForFunction(() => !tkState.submitting && !tkState.source.cardId);
+      ok(log.creates.length === 2 && log.creates[1].again === true && log.creates[1].mediaUrl === log.creates[0].mediaUrl && log.copies.length === 1, 'yes: the same video, not copied again');
+      if (await page.locator('#confirmOverlay.active').count()) await page.keyboard.press('Escape');
+      log.sent.length = 0;
+      await page.click('#tkQueueCol button:text-is("Cancel")');
+      await page.click('#confirmYes');
+      await page.waitForFunction(() => !document.querySelector('#confirmOverlay.active'));
+      await page.waitForTimeout(400);
+      assert.deepEqual(log.sent, ['back:tiktok:row_x']); checks++;
+      await page.click('#tkPlatInstagram');
+      await page.click('[data-ig-cancel="row_x"]');
+      await page.click('#confirmYes');
+      await page.waitForTimeout(400);
+      assert.deepEqual(log.sent, ['back:tiktok:row_x', 'back:instagram:row_x']); checks++;
       assert.deepEqual(errors, []); checks++;
       await context.close();
     }

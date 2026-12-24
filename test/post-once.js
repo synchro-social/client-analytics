@@ -1,0 +1,127 @@
+'use strict';
+// One press, one post (repairs/2026-12-24-approved-to-published.md). Each case below was first made to happen on a private
+// copy with a stand-in for Post For Me: an answer that got lost made a second post, a cancelled post ended as Posted, and
+// "Facebook didn't go out, Try again" sent the Instagram again. The real function code against fakes; no network.
+const path = require('path');
+const { fakePostForMe, fakeQueueTable } = require('./helpers/tiktok-upload-fakes.js');
+const at = (p) => path.join(__dirname, '..', 'supabase', 'functions', p);
+let failed = 0, passed = 0;
+const same = (a, b, name) => { const good = JSON.stringify(a) === JSON.stringify(b); if (good) passed++; else failed++; console.log((good ? 'ok   ' : 'FAIL ') + name + (good ? '' : '\n       got  ' + JSON.stringify(a) + '\n       want ' + JSON.stringify(b))); };
+const ACCOUNT = 'spc_fixtureTiktok01', H = 3600000;
+
+(async () => {
+  const O = await import(at('_shared/pfm-once.mjs')), U = await import(at('_shared/card-upload.mjs'));
+  const T = await import(at('_shared/tiktok-settle.mjs')), I = await import(at('_shared/instagram-settle.mjs'));
+  const C = await import(at('tiktok-upload-cancel/logic.mjs'));
+  const { handleTiktokUpload } = await import(at('tiktok-upload/handler.mjs'));
+  const now = Date.now(), ago = (h) => new Date(now - h * H).toISOString(), NOW = ago(0);
+
+  // --- 1. The TikTok function, from the press to the queue's Retry.
+  const setup = () => {
+    const pfm = fakePostForMe({ accounts: { [ACCOUNT]: 'tiktok' } });
+    const store = fakeQueueTable({ profiles: [{ slug: 'fixturea', display_name: 'Fixture A', postforme_account_id: ACCOUNT }] });
+    const waits = [];
+    const call = (body) => handleTiktokUpload({ body, role: 'smm', actor: 'QA', pfm, store, readSheet: async () => null, now: () => now, sleep: async (ms) => { waits.push(ms); } });
+    const create = (over) => call({ action: 'create', clientName: 'Fixture A', socialAccountId: ACCOUNT, title: 'Hi', mediaUrl: 'https://data.postforme.dev/v/1', timezone: 'UTC', idempotencyKey: 'k1', options: { privacy_level: 'PUBLIC_TO_EVERYONE', post_mode: 'DIRECT_POST' }, ...over });
+    const tries = () => pfm.calls.filter((c) => c.method === 'POST' && c.path === '/social-posts').length;
+    return { pfm, store, call, create, tries, waits, made: () => Object.keys(pfm.posts).length };
+  };
+  {
+    const w = setup(); w.pfm.mode = 'answer_lost';
+    const r = await w.create();
+    same([r.body.ok, r.body.row.status, w.store.table.get('k1').upload_post_id, w.made()], [true, 'processing', 'sp_fixture_1', 1], 'taken, but the answer got lost: the post is found, and the row is not "failed"');
+    same(w.waits, [800], 'asked after a moment');
+  }
+  {
+    const w = setup(); w.pfm.mode = 'answer_lost'; w.pfm.lookup = 'down';
+    const r = await w.create();
+    same([r.body.ok, w.store.table.get('k1').status, /could not be confirmed/.test(w.store.table.get('k1').error), w.waits], [false, 'failed', true, [800, 2500]], 'nobody answers at all: the row says it could not be confirmed');
+    w.pfm.mode = '';
+    const no = await w.call({ action: 'retry', id: 'k1' });
+    same([no.status, no.body.code, w.made()], [502, 'not_checked', 1], 'Retry while it still cannot be asked sends nothing');
+    w.pfm.lookup = '';
+    const yes = await w.call({ action: 'retry', id: 'k1' });
+    same([yes.body.ok, w.store.table.get('k1').upload_post_id, w.made(), w.tries()], [true, 'sp_fixture_1', 1, 1], 'Retry finds the post that was made: never a second one');
+  }
+  {
+    const w = setup(); w.pfm.mode = 'answer_lost'; w.pfm.lookup = 'down'; await w.create(); w.pfm.mode = w.pfm.lookup = '';
+    const list = await w.call({ action: 'list' });
+    same([list.body.rows[0].status, w.made()], ['processing', 1], 'the queue heals such a row by itself when it is read');
+  }
+  {
+    const w = setup(); w.pfm.mode = 'never_came'; await w.create(); w.pfm.mode = '';
+    const again = await w.call({ action: 'retry', id: 'k1' });
+    same([again.body.ok, w.made(), w.tries()], [true, 1, 2], 'one that never reached Post For Me is sent by Retry');
+    w.store.table.set('k1', { ...w.store.table.get('k1'), status: 'failed', error: 'spam' });   // TikTok turned it down
+    const third = await w.call({ action: 'retry', id: 'k1' });
+    same([third.body.ok, w.store.table.get('k1').upload_post_id, w.store.table.get('k1').options_json.tried_post_ids], [true, 'sp_fixture_2', ['sp_fixture_1']], 'a post TikTok turned down is not mistaken for the new try');
+    const row = { ...w.store.table.get('k1') };
+    same(C.findByExternalId({ data: Object.values(w.pfm.posts) }, 'k1', row.options_json.tried_post_ids), 'sp_fixture_2', 'and Cancel looks past it too');
+    w.store.table.set('k1', { ...row, status: 'failed', updated_at: 'T1' });
+    const real = w.store.get; w.store.get = async (id) => { const r = await real(id); w.store.table.set(id, { ...r, status: 'uploading', updated_at: 'T2' }); return r; };
+    const race = await w.call({ action: 'retry', id: 'k1' }); w.store.get = real;
+    same([race.status, w.made()], [409, 2], 'two people pressing Retry together: one post');
+  }
+
+  // --- 2. The same card pressed again.
+  {
+    const w = setup(), card = { options: { privacy_level: 'PUBLIC_TO_EVERYONE', post_mode: 'DIRECT_POST', card_id: 'c1', card_client: 'fixturea' } };
+    await w.create(card);
+    const twice = await w.create({ ...card, idempotencyKey: 'k2' });
+    same([twice.status, twice.body.code, twice.body.nets.map((n) => n.name + ':' + n.status), w.made(), w.store.table.has('k2')], [409, 'card_already_out', ['tiktok:processing'], 1, false], 'a card already on TikTok is not sent again without asking');
+    same([(await w.create({ ...card, idempotencyKey: 'k2', again: true })).body.ok, w.made()], [true, 2], 'the person said post it again: it is');
+    same((await w.create({ ...card, idempotencyKey: 'k1' })).body.ok, true, 'the same press sent twice is still the same post, with no question');
+  }
+  const ig = (over) => ({ id: 'ig_1', client: 'Fixture', status: 'posted', created_at: ago(1), scheduled_for: null, post_id: 'sp_1', error: '', options: { card_id: 'c1', card_client: 'fixturea', facebook: { status: 'failed' } }, ...over });
+  const lost = 'Post For Me did not answer (502), so this post could not be confirmed.';
+  const outOf = (rows, names) => U.alreadyOut(rows, [], names).map((n) => n.name + ':' + n.status);
+  same(outOf([ig()], ['instagram', 'facebook']), ['instagram:posted'], 'Facebook did not go out, Instagram did: only Instagram is in the way');
+  same(outOf([ig({ id: 'n', status: 'failed', options: { card_id: 'c1' } }), ig()], ['instagram']), ['instagram:posted'], 'one that went out counts, whatever failed after it');
+  same(outOf([ig({ status: 'cancelled' }), ig({ status: 'failed', error: 'spam' })], ['instagram']), [], 'cancelled and turned down posts are in nobody\'s way');
+  same(outOf([ig({ status: 'failed', post_id: '', error: lost, options: { card_id: 'c1' } })], ['instagram']), ['instagram:unconfirmed'], 'one nobody could confirm may be out');
+  same(outOf([ig()], ['youtube']), [], 'another network is free');
+
+  // --- 3. A row nobody knew the end of.
+  const tk = (over) => ({ id: 'k1', status: 'scheduled', source: 'syncview', upload_post_id: 'sp_1', created_at: ago(30), scheduled_for: ago(20), error: '', options_json: {}, ...over });
+  const net = (posts, results) => async (m, p) => ({ ok: true, status: 200, data: { data: /results/.test(p) ? results : posts } });
+  let got = await T.settleTiktokRow(tk(), net([], [{ post_id: 'sp_1', success: true, platform_data: { url: 'https://e.test/1' } }]), NOW);
+  same([got.row.status, got.asked], ['posted', true], 'a TikTok whose webhook never came is asked about');
+  got = await T.settleTiktokRow(tk({ upload_post_id: '', created_at: ago(1), status: 'failed', error: lost }), net([], []), NOW);
+  same([got.row.status, got.row.error], ['failed', O.NEVER_CAME_MSG], 'not there an hour later: it says so, and Retry is safe');
+  got = await T.settleTiktokRow(tk({ upload_post_id: '', source: 'sheet' }), net([], []), NOW);
+  same(got.row.status, 'scheduled', 'a row from the old Sheet carried no id of ours, so "not there" says nothing');
+  got = await T.settleTiktokRow(tk(), async () => ({ ok: false, status: 0, data: {} }), NOW);
+  same([got.row.status, got.asked], ['scheduled', false], 'no answer changes nothing');
+  const saves = [], settle = (row, pfm) => I.settleInstagramRow(row, { pfm, save: async (id, p) => { saves.push(p.status); return {}; } }, NOW);
+  got = await settle(ig({ status: 'failed', post_id: '', error: lost, options: { card_id: 'c1' } }), net([{ id: 'sp_9', external_id: 'ig_1', status: 'processed' }, { id: 'sp_x', external_id: '' }], [{ post_id: 'sp_9', success: true, platform_data: { url: 'u' } }]));
+  same([got.row.status, got.row.post_id, saves], ['posted', 'sp_9', ['processing', 'posted']], 'an Instagram that could not be confirmed is found, then read');
+  saves.length = 0;
+  got = await settle(ig({ status: 'failed', post_id: '', error: lost, options: { card_id: 'c1' } }), net([{ id: 'sp_x', external_id: '' }], []));
+  same([got.row.status, got.row.post_id, got.row.error], ['failed', '', O.NEVER_CAME_MSG], 'a post with no id of ours is never taken for it');
+
+  // --- 4. The post is cancelled: the card goes back, but only what the post had moved.
+  const world = (over, tries) => {
+    const w = { saves: 0, notes: [], items: { v1: { status: 'scheduled', updated_at: 'T' } }, card: { id: 'c1', status: 'Scheduled', updated_at: 'C', scheduled_date: '2027-01-05', video_status: 'Scheduled', graphic_status: 'Scheduled', caption_status: 'Scheduled', video_deliverable_id: 'v1', ...over } };
+    w.deps = { card: async () => ({ ...w.card }), items: async () => w.items, held: async () => false, push: async (x) => { w.pushed = x; w.card.video_status = 'Approved'; return { ok: true }; },
+      save: async (c, id, patch) => { w.saves++; Object.assign(w.card, patch); return { ok: true }; }, note: async (r, lanes) => { w.notes.push(r.id + ':' + lanes); }, tries: async () => tries };
+    return w;
+  };
+  const words = (w) => [w.card.video_status, w.card.graphic_status, w.card.caption_status, w.card.status].join();
+  const gone = ig({ status: 'cancelled', options: { card_id: 'c1', card_client: 'fixturea', card_moved: ['video', 'graphic', 'caption'] } });
+  let w = world({}, { instagram: [gone], tiktok: [] }), out = await U.moveBack(w.deps, gone);
+  same([out.moved, words(w), w.pushed.deliverable_id, w.pushed.expected_status, w.card.scheduled_date, w.notes], [true, 'Approved,Approved,Approved,Approved', 'v1', 'scheduled', '2027-01-05', ['ig_1:']], 'card and work item back to Approved, the day stays');
+  const some = { ...gone, options: { ...gone.options, card_moved: ['caption'] } };
+  w = world({}, { instagram: [some], tiktok: [] }); await U.moveBack(w.deps, some);
+  same(words(w), 'Scheduled,Scheduled,Approved,Approved', 'a part a person had set to Scheduled stays');
+  for (const [name, row, tries, why] of [
+    ['a TikTok from the same card still goes out', gone, { instagram: [gone], tiktok: [tk({ scheduled_for: ago(-9) })] }, 'another_post'],
+    ['the card was scheduled by hand', { ...gone, options: { card_id: 'c1', card_client: 'fixturea' } }, null, 'set_by_hand'],
+    ['the post is not cancelled', ig(), null, 'not_cancelled'], ['no card', { ...gone, options: {} }, null, 'no_card']]) {
+    w = world({}, tries || { instagram: [row], tiktok: [] }); out = await U.moveBack(w.deps, row);
+    same([out.why, words(w), w.saves], [why, 'Scheduled,Scheduled,Scheduled,Scheduled', 0], name + ': nothing moves');
+  }
+  same([U.cardHold([gone], [], now), U.cardHold([{ ...gone, options: { ...gone.options, card_moved: [] } }], [], now), U.cardHold([gone, ig({ options: { card_id: 'c1' } })], [], now)], ['cancelled', '', ''], 'if the card could not be put back, its day ending never makes it Posted');
+
+  console.log(failed ? '\n' + failed + ' check(s) failed' : '\npost-once: ' + passed + ' checks passed');
+  process.exit(failed ? 1 : 0);
+})().catch((e) => { console.error(e); process.exit(1); });
