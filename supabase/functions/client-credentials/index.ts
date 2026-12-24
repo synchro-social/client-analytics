@@ -14,6 +14,7 @@
 
 import { createClient, SupabaseClient } from "npm:@supabase/supabase-js@2";
 import { authorizeStaffKey, staffAuthFailureStatus } from "../_shared/staff-role-auth.ts";
+import { withStaffPass } from "../_shared/staff-pass.ts";
 
 const CORS: Record<string, string> = {
   "Access-Control-Allow-Origin": "*",
@@ -818,7 +819,7 @@ async function actionOnboardingImport(supabase: SupabaseClient, req: Request, bo
   });
 }
 
-Deno.serve(async (req: Request) => {
+Deno.serve(withStaffPass(async (req: Request) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: CORS });
   if (req.method !== "POST") return json({ ok: false, error: "method" }, 405);
 
@@ -857,4 +858,4 @@ Deno.serve(async (req: Request) => {
   } catch (_e) {
     return json({ ok: false, error: "request failed" }, 500);
   }
-});
+}));

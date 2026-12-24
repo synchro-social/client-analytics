@@ -18,6 +18,7 @@ import { matchingRoleForKey } from "../_shared/staff-role-auth.ts";
 import { tokenSource, ViewError } from "../frameio-view/logic.mjs";
 import { keyFitsMember } from "../note-reactions/logic.mjs";
 import { askedNotes, MAX_BODY, postNotes, shapeRequest } from "./logic.mjs";
+import { withStaffPass } from "../_shared/staff-pass.ts";
 
 const CORS: Record<string, string> = {
   "Access-Control-Allow-Origin": "*",
@@ -35,7 +36,7 @@ const resolved = new Map();
 type Tick = { state: string; reason: string; by: string; at: string };
 type Note = { id: string };
 
-Deno.serve(async (req: Request): Promise<Response> => {
+Deno.serve(withStaffPass(async (req: Request): Promise<Response> => {
   if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: CORS });
   if (req.method !== "POST") return json({ ok: false, error: "method_not_allowed" }, 405);
   const role = matchingRoleForKey(req.headers.get("x-syncview-key") || "");
@@ -86,4 +87,4 @@ Deno.serve(async (req: Request): Promise<Response> => {
     console.error("frame-notes failed", (e as { code?: string })?.code || (e as Error)?.name);
     return json({ ok: false, error: "unavailable" }, 503);
   }
-});
+}));

@@ -21,6 +21,7 @@ import {
 } from "../_shared/browser-write-auth.ts";
 import { matchingRoleForKey } from "../_shared/staff-role-auth.ts";
 import { bearerToken, guestRefusal, sessionClaims } from "../_shared/syncview-session-policy.mjs";
+import { withStaffPass } from "../_shared/staff-pass.ts";
 
 const CORS: Record<string, string> = {
   "Access-Control-Allow-Origin": "*",
@@ -33,7 +34,7 @@ function json(obj: unknown, status = 200): Response {
   return new Response(JSON.stringify(obj), { status, headers: { ...CORS, "Content-Type": "application/json" } });
 }
 
-Deno.serve(async (req) => {
+Deno.serve(withStaffPass(async (req) => {
   if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: CORS });
   if (req.method !== "POST") return json({ ok: false, error: "method_not_allowed" }, 405);
 
@@ -81,4 +82,4 @@ Deno.serve(async (req) => {
   if (updateError) return json({ ok: false, error: "session_unavailable" }, 503);
 
   return json({ ok: true, scope: claims.svc_scope, client: claims.svc_client || null, role: claims.svc_role || null, expires_at: claims.svc_expires_at, refresh: true });
-});
+}));

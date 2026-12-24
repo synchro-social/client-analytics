@@ -12,6 +12,7 @@
 
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { authorizeStaffKey, staffAuthFailureStatus } from "../_shared/staff-role-auth.ts";
+import { withStaffPass } from "../_shared/staff-pass.ts";
 
 const CORS: Record<string, string> = {
   "Access-Control-Allow-Origin": "*",
@@ -24,7 +25,7 @@ function json(obj: unknown, status = 200): Response {
   return new Response(JSON.stringify(obj), { status, headers: { ...CORS, "Content-Type": "application/json" } });
 }
 
-Deno.serve(async (req: Request) => {
+Deno.serve(withStaffPass(async (req: Request) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: CORS });
 
   // The `credentials` column is never selected below, so admin, SMM, and
@@ -53,4 +54,4 @@ Deno.serve(async (req: Request) => {
     fields: Array.isArray(r.fields) ? r.fields : [],
   }));
   return json({ ok: true, count: submissions.length, submissions });
-});
+}));

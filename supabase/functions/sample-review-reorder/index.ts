@@ -15,6 +15,7 @@ import {
   browserWriteAuthResponse,
   normalizeBrowserWriteClient,
 } from "../_shared/browser-write-auth.ts";
+import { withStaffPass } from "../_shared/staff-pass.ts";
 
 const CORS: Record<string, string> = {
   "Access-Control-Allow-Origin": "*",
@@ -53,7 +54,7 @@ function parsePayload(body: JsonMap): { client: string; items: ReorderItem[] } {
   return { client, items };
 }
 
-Deno.serve(async (req: Request) => {
+Deno.serve(withStaffPass(async (req: Request) => {
   const started = Date.now();
   if (req.method === "OPTIONS") return new Response("ok", { headers: CORS });
   if (req.method !== "POST") return json({ ok: false, error: "method" }, 405);
@@ -130,4 +131,4 @@ Deno.serve(async (req: Request) => {
       ms: Date.now() - started,
     }));
   }
-});
+}));

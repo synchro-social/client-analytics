@@ -54,6 +54,7 @@ import {
   stripPrivate,
   updatePayload,
 } from "./logic.mjs";
+import { withStaffPass } from "../_shared/staff-pass.ts";
 
 const FN = "calendar-card-write";
 
@@ -162,7 +163,7 @@ async function insertEvents(supabase: SupabaseClient, events: JsonMap[]): Promis
   if (error) throw error;
 }
 
-Deno.serve(async (req: Request) => {
+Deno.serve(withStaffPass(async (req: Request) => {
   const started = Date.now();
   if (req.method === "OPTIONS") return new Response("ok", { headers: CORS });
   if (req.method !== "POST") return json({ ok: false, error: "method" }, 405);
@@ -269,4 +270,4 @@ Deno.serve(async (req: Request) => {
       ms: Date.now() - started,
     }));
   }
-});
+}));

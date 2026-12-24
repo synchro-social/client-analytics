@@ -10,8 +10,9 @@ import { authorizeStaffKey } from "../_shared/staff-role-auth.ts";
 import { buildHandler } from "../_shared/client-onboarding.mjs";
 import { makeStore } from "../_shared/roster-handlers.mjs";
 import { copyToSheet } from "../_shared/roster-sheet-copy.mjs";
+import { withStaffPass } from "../_shared/staff-pass.ts";
 
-Deno.serve(buildHandler({
+Deno.serve(withStaffPass(buildHandler({
   authorize: (key: string, roles: string[]) => authorizeStaffKey(key, roles as ("admin" | "smm" | "creative")[]),
   makeClient: () => {
     const url = Deno.env.get("SUPABASE_URL");
@@ -22,4 +23,4 @@ Deno.serve(buildHandler({
   newId: () => crypto.randomUUID(),
   // After a real "Create client", the same best-effort Sheet copy client-profile-write runs.
   copyToSheet: (db: unknown) => copyToSheet({ store: makeStore(db), env: Deno.env, fetchFn: fetch }),
-}));
+})));

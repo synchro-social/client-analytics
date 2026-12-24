@@ -1,0 +1,51 @@
+# Personal staff sign-in
+
+Every person gets their own sign-in, with their Google account, in place of the three shared role keys (admin, account manager, creative).
+When somebody leaves, they are switched off on the team list and are out from the next request. Nobody else has to change anything.
+
+Owner's go: 24 Dec 2026. Client links are not part of this and do not change.
+
+## How it works
+
+- **A personal pass** is a random key that belongs to one person. It starts with `svp_` and travels where the role key travels, in the
+  `X-Syncview-Key` header. The database holds only its SHA-256 (`staff_passes`).
+- **Every function that checks a role key** has its handler inside `withStaffPass(...)` (`supabase/functions/_shared/staff-pass.ts`). For
+  a request with a pass it looks the pass up, checks the person is active on the team list, and gives the handler the same request with
+  the role key of that person's role and that person's real name. The function's own check does not change.
+- **A request without a pass is not touched**: role keys, client links and robots work as before, with no extra database read.
+- **`key-verify`** reads a pass itself, also from the body, and answers with the pass's own person, whatever name was asked for.
+
+| Pass | What it is | Ends |
+| --- | --- | --- |
+| `session` | One signed-in browser | 90 days after the person last opened SyncView |
+| `robot` | A robot's own key | When it is cancelled |
+| `code` | An emergency code that works without Google. It only opens the sign-in, never a function | When it is cancelled |
+
+`staff_logins` says which Google account belongs to which person. It is its own table because the browser can read `team_members`.
+
+## What the answers mean
+
+- **401 `staff_pass_not_valid`**: unknown, cancelled or ended pass, or a person who is switched off. The person has to sign in again.
+- **503 `authorization_unavailable`**: the database did not answer twice, or a role key secret is missing. Nobody was refused; try again.
+
+## Not covered
+
+- `calendar-upsert` and `sample-review-upsert` are open on purpose and frozen (`AGENTS.md`). They are not changed.
+- A few functions read a team member from the request body (`member_id`), as they always did. A signed-in person can still name a
+  colleague there, inside their own role, like with a shared key.
+
+## Cancel
+
+- **A person:** switch them off on the team list (`team_members.active = false`). All their passes stop at once.
+- **One pass:** `update public.staff_passes set revoked_at = now() where id = '...'`.
+
+## The four steps, and the way back from each
+
+1. **The server accepts passes.** Nothing visible. Back: revert the merge; the tables can stay.
+2. **The Google button and the emergency codes**, behind a switch, for the owner first. Back: switch off.
+3. **Robots get their own passes.** Back: give them the role key again.
+4. **The shared role keys stop working for people:** the three secrets get new random values that nobody is told. The functions keep
+   using them between themselves, so no code changes. Only on the owner's yes, after nothing signs in with them any more. Back: the old
+   values.
+
+Tests: `test/staff-pass.js` (it also fails when a new function checks a staff key without accepting a pass), `test/key-verify-behavior.js`.

@@ -16,6 +16,7 @@ import {
   thumbnailRevisionV2AllowsClient,
   thumbnailRevisionV2Config,
 } from "../_shared/thumbnail-revisions.ts";
+import { withStaffPass } from "../_shared/staff-pass.ts";
 
 type JsonMap = Record<string, unknown>;
 type Member = {
@@ -175,7 +176,7 @@ async function signedUrl(supabase: SupabaseClient, path: unknown): Promise<strin
   return clean(data.signedUrl);
 }
 
-Deno.serve(async (req: Request): Promise<Response> => {
+Deno.serve(withStaffPass(async (req: Request): Promise<Response> => {
   if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: CORS });
   if (req.method !== "POST") return json({ ok: false, error: "method_not_allowed" }, 405);
 
@@ -379,4 +380,4 @@ Deno.serve(async (req: Request): Promise<Response> => {
     if (message === "thumbnail revision flag read failed") return json({ ok: false, error: "service_unavailable" }, 503);
     return json({ ok: false, error: "read_failed" }, 500);
   }
-});
+}));
