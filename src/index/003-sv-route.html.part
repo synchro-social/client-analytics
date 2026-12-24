@@ -324,11 +324,23 @@
            every step: a client link without it shows "link isn't valid" on the way back. */
         var stack = [], moving = 0, then = [];
         function depth() { return (history.state && history.state.svp) || 0; }
+        /* The app goes somewhere by itself while a box of an old page (480) is the top step: the app's place takes over that
+           step, so Back leads to the page and not to a box that is gone. During our own move back it waits for that. */
+        var push = history.pushState;
+        history.pushState = function (state) {
+            var top = stack[stack.length - 1], all = [].slice.call(arguments);
+            if (moving) { then.push(function () { history.pushState.apply(history, all); }); return; }
+            if (!top || !top.old) { push.apply(history, all); return; }
+            stack.pop();
+            all[0] = Object.assign({}, state, { svp: 0 });
+            history.replaceState.apply(history, all);
+            setTimeout(function () { top('push'); even(); }, 0);
+        };
         function even() {
             if (moving) return;
             var d = depth();
             if (d > stack.length) { moving = setTimeout(landed, 600); history.go(stack.length - d); return; }
-            while (d < stack.length) { d++; history.pushState(Object.assign({}, history.state, { svp: d }), '', location.href); }
+            while (d < stack.length) { d++; push.call(history, Object.assign({}, history.state, { svp: d }), '', location.href); }
             while (then.length && !moving) then.shift()();
         }
         function landed() { clearTimeout(moving); moving = 0; even(); }

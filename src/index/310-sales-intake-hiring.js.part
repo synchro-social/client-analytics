@@ -300,7 +300,7 @@ import { _svWait } from './133-core-loading-skeletons.js';
             });
         return '<div class="si-wrap">' +
             '<div class="si-head"><div class="si-title">Fill this right after closing a client</div>' +
-            '<div class="si-sub">It creates the Sales &amp; Service Agreement and emails the client the signing link with their invoice — one email, both links.</div></div>' +
+            '<div class="si-sub">It creates the Sales &amp; Service Agreement and emails the client the signing link with their invoice' + (window.svPhoneNew?.() ? '. One email, both links.' : ' — one email, both links.') + '</div></div>' +
             '<div class="si-card" id="siCard"><form id="siForm" onsubmit="return false;" novalidate>' +
             '<div class="si-grid">' + fields + '</div>' +
             '<div class="si-preview" id="siEmailPreview"></div>' +

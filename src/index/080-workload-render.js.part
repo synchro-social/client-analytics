@@ -2534,6 +2534,7 @@ import { _prodApplyGatewayRow } from './230-production-create-comments.js';
         if (!wlStaffMayView()) return;
         if (wlPhone.mode === 'month' && wlState.showDeadlines) wlPhone.mode = 'week';
         if (!root.dataset.thumbWorkload) {
+            if (window.svPhoneNew?.()) wlPhone.mode = 'agenda';   // the new phone interface (480): Workload always opens on its Agenda
             const header = document.createElement('div'); header.className = 'thumb-wl-header'; header.dataset.thumbWlNode = '';
             header.innerHTML = '<div><strong>Agenda</strong><small class="thumb-wl-scope"></small></div><button type="button" data-thumb-wl-filter>Filters</button><button type="button" data-thumb-wl-refresh aria-label="Refresh workload">↻</button>';
             const agenda = document.createElement('section'); agenda.className = 'thumb-wl-agenda'; agenda.dataset.thumbWlNode = ''; agenda.setAttribute('aria-label','Workload agenda');

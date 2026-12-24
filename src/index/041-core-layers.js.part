@@ -215,6 +215,7 @@
         } else {
             _svLayers.push(next);
         }
+        window.svpTell?.('layer', next);   // the new phone interface (480): phone Back closes it
         return next.key;
     }
     /* A modal that is an overlay element with an `open` class: Escape and a

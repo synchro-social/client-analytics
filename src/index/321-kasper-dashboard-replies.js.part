@@ -726,6 +726,7 @@ import { svTrialFromSave, svTrialOnChange } from './189-trial-reels-card.js';
         if (tab === 'leads') {
             if (!_syncviewStaffCan('leads')) { _syncviewOfferStaffSignIn('leads'); return; }
             _kasperSetMoreOpen(false, false, false);
+            if (window.svPhoneNew?.()) { navTo('leads'); return; }   // the new phone interface: its header and Back lead out again
             window.open('/leads', '_blank', 'noopener');
             return;
         }
@@ -2866,7 +2867,7 @@ import { svTrialFromSave, svTrialOnChange } from './189-trial-reels-card.js';
             }
             const selected = wrap.querySelector('.kasper-more-item.active .kasper-tab-label-full');
             const title = selected ? selected.textContent : (wrap.querySelector('.kasper-title')?.textContent || 'Client Credentials');
-            if (heading.firstChild.textContent !== title) heading.firstChild.textContent = title;
+            if (heading.firstChild.textContent !== title) { heading.firstChild.textContent = title; window.svpTell?.('place'); }   // the new phone interface (410) shows it in its header
             const actions = heading.lastChild;
             const more = wrap.querySelector('.kasper-more');
             if (more && more.parentNode !== actions) actions.append(more);

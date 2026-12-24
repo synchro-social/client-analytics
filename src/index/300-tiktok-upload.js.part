@@ -985,7 +985,7 @@ import { calClientSlug } from './130-calendar-model-cache.js';
                     <div class="tk-drop-icon">
                         <svg width="16" height="16" viewBox="0 0 16 16" fill="none"><path d="M8 11V2" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/><path d="M4.5 5.5L8 2L11.5 5.5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/><path d="M2 11v2.5h12V11" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
                     </div>
-                    <div class="tk-drop-title">Drop a video here, or ${window.svIsStaffPhone?.() ? 'tap' : 'click'} to browse</div>
+                    <div class="tk-drop-title">${window.svPhoneNew?.() ? 'Choose a video' : `Drop a video here, or ${window.svIsStaffPhone?.() ? 'tap' : 'click'} to browse`}</div>
                     ${reattachHint}
                 </div>`;
         }
@@ -996,7 +996,7 @@ import { calClientSlug } from './130-calendar-model-cache.js';
                 <div class="tk-drop-icon">
                     <svg width="16" height="16" viewBox="0 0 16 16" fill="none"><path d="M8 11V2" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/><path d="M4.5 5.5L8 2L11.5 5.5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/><path d="M2 11v2.5h12V11" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
                 </div>
-                <div class="tk-drop-title">${tkState.photos.length ? 'Drop more images, or ' + (window.svIsStaffPhone?.() ? 'tap' : 'click') + ' to add' : 'Drop images here, or ' + (window.svIsStaffPhone?.() ? 'tap' : 'click') + ' to browse'}</div>
+                <div class="tk-drop-title">${window.svPhoneNew?.() ? (tkState.photos.length ? 'Add more images' : 'Choose images') : tkState.photos.length ? 'Drop more images, or ' + (window.svIsStaffPhone?.() ? 'tap' : 'click') + ' to add' : 'Drop images here, or ' + (window.svIsStaffPhone?.() ? 'tap' : 'click') + ' to browse'}</div>
                 <div class="tk-drop-sub">JPEG, PNG or WEBP · 1 to ${TIKTOK_MAX_PHOTOS} images, up to ${_tkFormatBytes(TIKTOK_PHOTO_MAX_BYTES)} each</div>
             </div>`;
         const photoReattachHint = (!tkState.photos.length && tkState.photosMeta && tkState.photosMeta.length)
@@ -1071,7 +1071,7 @@ import { calClientSlug } from './130-calendar-model-cache.js';
                 <h3>Caption</h3>
                 <div class="tk-row">
                     <label for="tkTitle">Title / caption</label>
-                    <textarea class="tpl-textarea" id="tkTitle" placeholder="What this post is about — include hashtags here." rows="4" ${tkState.submitting ? 'disabled' : ''}>${_tkEscape(tkState.title)}</textarea>
+                    <textarea class="tpl-textarea" id="tkTitle" placeholder="${window.svPhoneNew?.() ? 'What this post is about. Hashtags go here too.' : 'What this post is about — include hashtags here.'}" rows="4" ${tkState.submitting ? 'disabled' : ''}>${_tkEscape(tkState.title)}</textarea>
                     <div class="tk-counter ${titleOver ? 'over' : ''}">${titleCount} / 2200</div>
                     <div class="tk-help" id="tkCapLines"${_tkCaptionLinesNote() ? '' : ' hidden'}>${_tkEscape(TK_CAPTION_LINES_NOTE)}</div>
                     ${tkState.captionFill ? svCaptionFillHtml('tkCapFill', tkState.captionFill.name, tkState.captionFill.from) : ''}
@@ -1152,7 +1152,7 @@ import { calClientSlug } from './130-calendar-model-cache.js';
                 </div>
                 ${tkState.mediaType === 'video' ? `
                 <div class="tk-row">
-                    <label for="tkCover">Cover timestamp (ms) <span class="tk-help">— which frame TikTok grabs as the thumbnail.</span></label>
+                    <label for="tkCover">Cover timestamp (ms) <span class="tk-help">${window.svPhoneNew?.() ? 'The frame TikTok shows as the cover.' : '— which frame TikTok grabs as the thumbnail.'}</span></label>
                     <input class="tpl-input" id="tkCover" type="number" min="0" step="100" value="${Number(opts.cover_timestamp_ms) || 0}">
                 </div>` : `
                 <div class="tk-row">

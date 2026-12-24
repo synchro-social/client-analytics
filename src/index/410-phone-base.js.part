@@ -255,7 +255,7 @@ import { COMP_LABELS } from './180-calendar-native-post-media.js';
     const svpHere = () => _svpOn && _svpHere;
     // Leaves every sheet and page first, in the browser's history too, then goes.
     const svpGo = (page, before) => window.svpStep.leave(() => { before?.(); if (currentNav !== page) navTo(page); else { _svpViews[page]?.top?.(); if (before) _svpRoute(); } });
-    const SVP_PLACES = { workload: 'Workload', production: 'SyncLinear', linear: 'Submit', 'tiktok-upload': 'Post', 'sample-reviews': 'Samples', samples: 'Samples', templates: 'Templates', 'filming-plans': 'Filming plans', leads: 'Leads', 'time-off': 'Time off', 'staff-onboarding': 'Onboarding', 'client-credentials': 'Client logins', home: 'Analytics', kasper: 'Kasper' };
+    const SVP_PLACES = { workload: 'Workload', production: 'SyncLinear', linear: 'Submit', 'tiktok-upload': 'Post', 'sample-reviews': 'Samples', samples: 'Samples', templates: 'Templates', 'filming-plans': 'Filming plans', leads: 'Leads', 'time-off': 'Time off', 'staff-onboarding': 'Onboarding', 'client-credentials': 'Client logins', 'smm-weekly-reports': 'Weekly reports', home: 'Analytics', kasper: 'Kasper' };
     function svpHead(title, pick) {
         const who = svpOne('.svp-who');
         if (!who) return;
@@ -277,7 +277,7 @@ import { COMP_LABELS } from './180-calendar-native-post-media.js';
         svpAll('.svp-bar button').forEach(b => { if (b.dataset.svpGo === page) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); });
         const me = _syncviewStaffIdentityForHeaders() || _syncviewStaffIdentityLoad();
         svpOne('.svp-me b').textContent = String(me?.member?.name || '').trim().slice(0, 1).toUpperCase();
-        if (!own) { svpHead(def?.title || SVP_PLACES[page] || 'SyncView'); return; }
+        if (!own) { svpHead(page === 'kasper' && document.querySelector('.pocket-admin-heading h1')?.textContent || SVP_PLACES[page] || def?.title || 'SyncView'); return; }
         let v = svpOne(`.svp-main > [data-v="${page}"]`);
         if (!v) { v = document.createElement('div'); v.className = 'svp-v'; v.dataset.v = page; main.append(v); def.make?.(v); }
         svpHead(def.title || '', false);
@@ -348,4 +348,4 @@ import { COMP_LABELS } from './180-calendar-native-post-media.js';
         if (document.getElementById('content')?.childElementCount) navTo(currentNav, false);
     }
     svAreaRegister('phone', { start: _svpStart, stop: _svpStop });
-export { SVP_MON, _svpWide, svpAll, svpAt, svpBars, svpCalm, svpEsc, svpFogOn, svpHead, svpHere, svpIcon, svpIso, svpLayer, svpMove, svpNow, svpOn, svpOne, svpPage, svpParts, svpPicFit, svpPicIn, svpPost, svpRoot, svpSay, svpSettle, svpSheet, svpSkin, svpToastAt, svpView, svpWhen };
+export { SVP_MON, _svpRoute, _svpWide, svpAll, svpAt, svpBars, svpCalm, svpEsc, svpFogOn, svpHead, svpHere, svpIcon, svpIso, svpLayer, svpMove, svpNow, svpOn, svpOne, svpPage, svpParts, svpPicFit, svpPicIn, svpPost, svpRoot, svpSay, svpSettle, svpSheet, svpSkin, svpToastAt, svpView, svpWhen };
