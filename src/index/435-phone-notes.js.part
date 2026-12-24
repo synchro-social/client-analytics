@@ -14,7 +14,7 @@ import { _prodCanonicalCommentGate, _prodCardCommentsPending, _prodProjectCanoni
 import { _isClientLink } from './260-production-refresh-boot.js';
 import { _msgCanUse, _msgMark, _msgPaintCounts, _msgState } from './326-core-messages-inbox.js';
 import { svpAll, svpAsk, svpEsc, svpHere, svpIcon, svpOn, svpOne, svpPage, svpPost, svpSay, svpSheet, svpSkin, svpTag } from './410-phone-base.js';
-import { svpLanded, svpTrouble } from './413-phone-unsaved.js';
+import { svpLanded, svpNoRoom, svpTrouble } from './413-phone-unsaved.js';
 import { svpName, svpOwnStatus, svpSetStatus } from './415-phone-edit.js';
     /* THE NEW PHONE INTERFACE: the notes of a post. What still has to change first, then the notes, then what is done.
        How a note looks and the box to write in are shared with Messages (445). Everything is saved by the notes' own
@@ -33,7 +33,7 @@ import { svpName, svpOwnStatus, svpSetStatus } from './415-phone-edit.js';
     function svpNotSent(why) {
         const t = String(why || '');
         const say = navigator.onLine === false || /failed to fetch|load failed|network|aborted|never got an answer/i.test(t) ? 'Check your internet.'
-            : /invalid_comment_body/.test(t) ? 'It is too long.' : /forbidden/i.test(t) ? 'You are not allowed to write here.' : /comment_parent/.test(t) ? 'The note it answers is gone.'
+            : svpNoRoom(t) ? svpNoRoom(t) : /invalid_comment_body/.test(t) ? 'It is too long.' : /forbidden/i.test(t) ? 'You are not allowed to write here.' : /comment_parent/.test(t) ? 'The note it answers is gone.'
             : /\(code: |native|gateway|service|HTTP|_|^[a-z]/.test(t) ? '' : t.replace(/ — /g, ', ');
         return ('Not sent. ' + say).trim();
     }

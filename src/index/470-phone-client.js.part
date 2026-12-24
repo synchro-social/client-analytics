@@ -15,7 +15,7 @@ import { svCarouselFolderOf } from './191-carousel-preview.js';
 import { _calClientScrapAsk, _calClientScrapOffered } from './197-client-scrap.js';
 import { _isClientLink } from './260-production-refresh-boot.js';
 import { SVP_MON, svpAll, svpAsk, svpAt, svpEsc, svpFogOn, svpHere, svpIcon, svpIso, svpOn, svpOne, svpPage, svpPicIn, svpPost, svpReal, svpRoot, svpSay, svpSheet, svpTag, svpToastAt, svpView, svpWhen } from './410-phone-base.js';
-import { svpFix, svpTrouble } from './413-phone-unsaved.js';
+import { svpFix, svpNoRoom, svpTrouble } from './413-phone-unsaved.js';
 import { svpDayPick, svpName } from './415-phone-edit.js';
 import { svpDay, svpOut } from './420-phone-calendar.js';
 import { svpChanged, svpReview } from './455-phone-review.js';
@@ -80,8 +80,8 @@ import { svpChanged, svpReview } from './455-phone-review.js';
     function svpCWhy(words) {
         if (/changed this caption a moment ago/.test(words)) return svpChanged('Caption', 'caption');      // 170, compared with the server
         if (/legacy_tweak_confirmation_pending|still being confirmed/i.test(words)) return 'Your last request is still being saved. Please try again in a moment.';
-        const w = _calCrqClientWords(words);
-        return w.whole ? w.text : navigator.onLine === false ? 'No internet, so this was not saved. Please try again.' : 'This was not saved. Please try again.';
+        const w = _calCrqClientWords(words), full = svpNoRoom(words);
+        return full ? full : w.whole ? w.text : navigator.onLine === false ? 'No internet, so this was not saved. Please try again.' : 'This was not saved. Please try again.';
     }
     function svpCItem(p) {
         const review = svpCOnReview(), pid = String(p.id), S = _calReviewState, api = svAreaApi('trialclient'), parts = [], open = {};

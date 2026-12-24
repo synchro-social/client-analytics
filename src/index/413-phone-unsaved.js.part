@@ -256,6 +256,8 @@ import { svpOnClient } from './450-phone-menu.js';
     let _svpFailAt = {}, _svpFailBox = null;      // the message on screen about a save, to take it back when it went through after all
     const svpSaidWhy = pid => { _svpFailAt[pid] = Date.now() + 2500; hideToast(); };    // a box just said why it was refused (480): no second message
     const _svpSaved = () => { if (_toastEl?.textContent !== 'Saved') svpSay('Saved'); };
+    // The app's own check refused it: there is no room on this phone for the copy it keeps of a save (120). Trying again alone does not help.
+    const svpNoRoom = why => /repair_storage|recovery copy|quota/i.test(why || '') ? 'This phone is full. Make some room, then try again.' : '';
     const _svpShort = name => name.length > 40 ? name.slice(0, 36).trim() + '…' : name;
     async function svpFailed(pid) {
         pid = String(pid);
@@ -268,7 +270,7 @@ import { svpOnClient } from './450-phone-menu.js';
             if (svpMarkSeen(pid)) return hideToast();      // the open post says it itself
         }
         const kept = _svpStorePut();
-        svpSay(navigator.onLine === false ? kept ? 'No internet. Not saved yet.' : 'No internet, and this phone is full. Keep the app open.' : /\b429\b|too many/i.test(p?._saveError) ? 'The server is busy. Try again in a minute.' : `Not ${left?.edits.archived ? 'archived' : 'saved'}: ${_svpShort(p ? svpName(p) : left.name)}${p ? '' : ', ' + left.client}`, 'Try again', () => svpFix(pid), 9000);
+        svpSay(navigator.onLine === false ? kept ? 'No internet. Not saved yet.' : 'No internet, and this phone is full. Keep the app open.' : svpNoRoom(p?._saveError) || (/\b429\b|too many/i.test(p?._saveError) ? 'The server is busy. Try again in a minute.' : `Not ${left?.edits.archived ? 'archived' : 'saved'}: ${_svpShort(p ? svpName(p) : left.name)}${p ? '' : ', ' + left.client}`), 'Try again', () => svpFix(pid), 9000);
         _svpFailBox = { pid, el: _toastEl };
     }
     // A post or a conversation opens: the small message goes, but not one about a change of another post that is not saved.
@@ -521,4 +523,4 @@ import { svpOnClient } from './450-phone-menu.js';
     window.svpHear.push((kind, d) => kind === 'ask' && _svpAskedToo(d.title, d.msg));
     // It can have asked just before this interface was there.
     setTimeout(() => { if (document.querySelector('#confirmOverlay.active') && _svpAskedToo(document.getElementById('confirmTitle').textContent, document.getElementById('confirmMsg').textContent)) dismissConfirm(); }, 0);
-export { svpAskAgain, svpAskWhose, svpClash, svpDayForget, svpDayKeep, svpDaysKept, svpFix, svpHearSave, svpHush, svpKeep, svpKeepNow, svpLanded, svpLetGo, svpLine, svpSaidWhy, svpTrouble, svpTroubleHtml, svpTurn, svpUndoRefused, svpUnsaved, svpVerKey, svpVersionSave, svpVersionWish, svpWho, svpWish, svpWrittenDown };
+export { svpAskAgain, svpAskWhose, svpClash, svpDayForget, svpDayKeep, svpDaysKept, svpFix, svpHearSave, svpHush, svpKeep, svpKeepNow, svpLanded, svpLetGo, svpLine, svpNoRoom, svpSaidWhy, svpTrouble, svpTroubleHtml, svpTurn, svpUndoRefused, svpUnsaved, svpVerKey, svpVersionSave, svpVersionWish, svpWho, svpWish, svpWrittenDown };
