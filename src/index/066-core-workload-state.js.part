@@ -14,6 +14,8 @@
     const LINEAR_ISSUES_TTL_MS    = 5 * 60 * 1000;
     const WL_VIEW_PREF_KEY        = 'syncview_workloadView_v1';
     const WL_DEADLINE_PREF_KEY    = 'syncview_workloadDeadlineOverlay_v1';
+    // Team, editor and client: kept through a refresh of this tab only, since a filter hides work.
+    const WL_FILTERS_KEY          = 'syncview_workloadFilters_v1';
 
 
     function wlReadDeadlinePref() {
@@ -120,5 +122,5 @@
     }
 export {
   LINEAR_ISSUES_CACHE_KEY, LINEAR_ISSUES_TTL_MS, LINEAR_ISSUES_WEBHOOK, WL_CACHED_BOARD_MAX_AGE_MS,
-  WL_DEADLINE_PREF_KEY, WL_LEGACY_CACHE_KEY, WL_VIEW_PREF_KEY, _wlV2Enabled, wlState
+  WL_DEADLINE_PREF_KEY, WL_FILTERS_KEY, WL_LEGACY_CACHE_KEY, WL_VIEW_PREF_KEY, _wlV2Enabled, wlState
 };

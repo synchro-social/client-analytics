@@ -3820,6 +3820,12 @@ ${RS_CORNERS}
         };
         setTimeout(go, 40);
     }
+    // A client's answer was refused. On a phone the reason stands under the steps and the buttons are a bar that is in reach
+    // from anywhere on the page, so the page goes up to it. Never while words are being typed.
+    function _rsRefusedTop(k) {
+        const box = R.root.activeElement;   // the change box keeps the cursor after a send, empty: nothing is being typed
+        if (R.mode === 'client' && R.S.step === k && !(box && box.value) && window.matchMedia('(max-width:767px)').matches) _rsTopSoon(k);
+    }
     // The client's change box can stand under this part: it is theirs to answer, or to change their mind about.
     function _rsChangeFits(m, k) {
         const x = R.mode === 'client' && _rsActive(m) && m.parts.find(p => p.key === k);
@@ -5820,7 +5826,7 @@ ${RS_CORNERS}
             const cur = _rsModelById(m.id) || m;
             if (!seen) {
                 if (_rsSaving(cur, comp)) { seen = true; t0 = Date.now(); }
-                else if (_rsError(cur, comp)) { _rsRender(); return; }
+                else if (_rsError(cur, comp)) { _rsRender(); _rsRefusedTop(comp); return; }
                 else { if (Date.now() - t0 < RS_PRE_MS) setTimeout(tick, 50); return; }
             }
             if (!_rsSaving(cur, comp)) {
@@ -5850,6 +5856,7 @@ ${RS_CORNERS}
                     delete S.failedAct[key];
                 }
                 _rsRender();
+                if (_rsError(cur, comp)) _rsRefusedTop(comp);
                 return;
             }
             // Offline the reason is known, so it is said at once.

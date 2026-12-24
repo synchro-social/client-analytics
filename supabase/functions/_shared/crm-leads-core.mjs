@@ -286,6 +286,8 @@ export function effectivePatch(before, patch) {
   return out;
 }
 
+// An address at our own domain is somebody on the team trying the booking page, tagged `test` or not.
+const OWN_EMAIL = /@synchrosocial\.com$/i;
 /** Row → what the Pipeline card needs. Contact details stay on the person
  *  read, not the list. */
 export function cardOf(row, today) {
@@ -309,6 +311,7 @@ export function cardOf(row, today) {
     call_outcome: row.call_outcome || '',
     cash_collected: row.cash_collected == null ? null : Number(row.cash_collected),
     client_slug: row.client_slug || '',
+    is_test: (Array.isArray(row.tags) && row.tags.includes('test')) || OWN_EMAIL.test(normalizeEmail(row.email)),
     opted_out: !!row.opted_out_at,
     state_version: row.state_version,
     updated_at: row.updated_at || null,

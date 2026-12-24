@@ -290,7 +290,7 @@ async function call(extra = {}) {
     assert.ok(moduleStart > 0 && apiLine > moduleStart && moduleEnd > apiLine, 'could not locate the comments module');
     const MODULE = INDEX.slice(moduleStart, moduleEnd + '})();'.length);
 
-    const helpers = ['_prodCommentTruthy', '_prodHashText', '_writeUiCommentRound', '_prodCommentNormalize', '_prodCommentMerge', '_prodFeedbackState']
+    const helpers = ['_prodCommentTruthy', '_prodHashText', '_writeUiCommentRound', '_prodCommentNormalize', '_prodCommentMerge', '_prodCommentThreadOrder', '_prodFeedbackState']
       .map(name => {
         const fn = extractFunction(INDEX, name);
         assert.ok(fn, 'could not extract ' + name);
@@ -316,7 +316,7 @@ async function call(extra = {}) {
       _isClientLink: false,
       _prodIssue: () => null,
       _prodRender: () => {},
-      _prodWaitingCommentsHTML: () => '',   // comments still on their way (OPEN_REPAIRS 846), none here
+      _prodWaitingComments: () => [],   // comments still on their way (OPEN_REPAIRS 846), none here
       _prodState: { quietIds: new Set() },
       _prodClientCommentSurfaceKey: surface => JSON.stringify(surface || null),
       _syncviewEfHeaders: () => ({ 'content-type': 'application/json' }),
