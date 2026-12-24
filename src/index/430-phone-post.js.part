@@ -209,6 +209,7 @@ import { svpNotes, svpNotesNew, svpNotesStuck } from './435-phone-notes.js';
         pan.addEventListener('touchstart', e => { touching = true; aim = null; if (!e.isTrusted) pan.classList.add('is-hand'); }, { passive: true });
         for (const n of ['touchend', 'touchcancel']) pan.addEventListener(n, e => {
             touching = false;
+            if (_svpNow !== N) return;      // the same finger closed it
             const y = pan.scrollTop, h = _svpPanel.half();
             if (e.isTrusted || y < 1 || y > h - 1) return near();
             e.preventDefault(); to(down ? 0 : h);       // from the left edge: straight to where the finger was going

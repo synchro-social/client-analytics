@@ -13,6 +13,7 @@
  *   - once open it stays what it is: a key that is lost, the live switch or a choice in another tab count from the next opening;
  *   - the page itself never scrolls, on no page, so nothing pulls it to refresh; an old page scrolls inside it and keeps its place;
  *   - an opened post pulled past its end shows more panel, never the picture; its name is never cut by the header;
+ *   - the picture of an opened post pulled down closes it; a post that did not go out says so, on its card and open;
  *   - ?phone=old goes back to the page as it was, with its cards drawn; no page errors.
  */
 const fs = require('fs'), path = require('path');
@@ -94,6 +95,15 @@ function ok(c, m) { if (!c) { failures.push(m); console.error('FAIL  ' + m); } e
   ok(await layers() === 1 && await steps() === 1, 'let go early, it stands again');
   await pull(260); await sleep(900);
   ok(await layers() === 0 && await steps() === 0 && await page.evaluate(() => svpHere() === 'calendar' && !history.state?.svp), 'let go further, it is closed, one step back');
+  // The picture of an opened post pulled down hangs on the finger too, and goes back into its card.
+  await page.evaluate((p) => svpOpen(p), pid); await sleep(800);
+  const down = async (to, end) => { if (!end) await touch('touchstart', 200, 150); for (let i = 1; i <= 8; i++) { await touch('touchmove', 200, 150 + (to - 150) * i / 8); await sleep(16); } await sleep(120); await touch('touchmove', 200, to); };
+  await down(230);
+  const hung = await page.evaluate(() => [new DOMMatrix(getComputedStyle(document.querySelector('#svp .svp-media')).transform).m42 > 40, +getComputedStyle(document.querySelector('#svp .svp-bgd')).opacity < 1, document.querySelector('#svp .svp-pan').scrollTop > 100].join());
+  await touch('touchend', 200, 230); await sleep(700);
+  ok(hung === 'true,true,true' && await layers() === 1 && await page.evaluate(() => getComputedStyle(document.querySelector('#svp .svp-media')).transform === 'none'), `the picture of an opened post follows the finger down, and let go early it stands again (${hung})`);
+  await down(420); await touch('touchend', 200, 420); await sleep(700);
+  ok(await layers() === 0 && await steps() === 0 && await page.evaluate(() => svpHere() === 'calendar'), 'pulled further down, it is closed, one step back');
   // Back by the browser's own swipe has slid the page already: ours goes at once, without a second movement.
   await page.evaluate((p) => { svpOpen(p); Object.defineProperty(PopStateEvent.prototype, 'hasUAVisualTransition', { configurable: true, get: () => true }); const slid = svpStep.slid; svpStep.slid = (e) => { svpStep.slid = slid; setTimeout(() => { window._left = document.querySelectorAll('#svp .svp-open').length; }); return slid(e); }; }, pid); await sleep(700);
   await page.goBack(); await page.waitForFunction(() => window._left != null, null, { timeout: 5000 }).catch(() => {});
@@ -138,6 +148,17 @@ function ok(c, m) { if (!c) { failures.push(m); console.error('FAIL  ' + m); } e
   refuse = false;
   await page.locator(`#svp .svp-card[data-id="${pid}"] .svp-day`).click(); await sleep(2500);
   ok(S.card(pid).caption_status === 'Posted' && !/Not saved/.test(await day()), `Try again saves it (${S.card(pid).caption_status})`);
+
+  // A post that did not go out says so on its card and when it is open, and the way on opens Publish a post. Its own words choose their side.
+  await S.ctx.route('**/functions/v1/instagram-upload', (route) => /card_posts/.test(route.request().postData() || '') ? route.fulfill({ status: 200, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: JSON.stringify({ ok: true, cards: { [pid]: [{ name: 'instagram', side: 'instagram', status: 'failed', due: new Date(Date.now() - 36e5).toISOString(), error: 'Signed out.' }] } }) }) : route.fallback());
+  const high = await page.evaluate((p) => document.querySelector(`#svp .svp-card[data-id="${p}"] .svp-pic`).offsetHeight, pid);
+  await page.evaluate(() => svCardPostSent(calState.client, 'instagram', 'x')); await sleep(1500);
+  ok(/Didn't go out/.test(await day()) && high === await page.evaluate((p) => document.querySelector(`#svp .svp-card[data-id="${p}"] .svp-pic`).offsetHeight, pid), `a post that did not go out says so on its card, which stays as it is (${await day()})`);
+  await page.evaluate((p) => svpOpen(p, false, null), pid); await sleep(800);
+  await page.locator('#svp .svp-open [data-went]').click(); await sleep(500);
+  ok(/Signed out\./.test(await page.locator('#svp .svp-sheet').innerText()), 'the open post says why');
+  ok(await page.evaluate(() => getComputedStyle(document.querySelector('#svp .svp-words p')).unicodeBidi === 'plaintext' && document.querySelector('#svp .svp-in h1 button').dir === 'auto'), 'a name and a caption choose their own side');
+  await page.goBack(); await sleep(400); await page.goBack(); await sleep(700);
 
   // An opened post at its end: what an iPhone shows when it is pulled further is panel too.
   await page.evaluate((p) => svpOpen(p, false, null), pid); await sleep(900);
