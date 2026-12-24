@@ -12,6 +12,7 @@
         #svp .svp-trial { position: absolute; left: 12px; bottom: 12px; padding: 6px 11px 7px; border-radius: 10px; font-size: 14px; font-weight: 700; color: var(--svp-onpic); background: var(--svp-picbtn); }
         #svp .svp-meta { flex: none; display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 4px 14px 0 16px; }
         #svp .svp-name { flex: 1; height: 48px; font-weight: 800; font-size: 20px; letter-spacing: -.01em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        #svp .is-c::before { content: ''; display: inline-block; width: .55em; height: .55em; margin-right: .4em; border-radius: 50%; background: var(--c); vertical-align: .06em; }
         #svp .svp-day { flex: none; height: 48px; padding: 0 4px 0 14px; font-size: 15px; color: var(--svp-soft); }
         #svp .svp-day.is-bad { color: var(--svp-bad); font-weight: 700; }
         #svp .svp-card .svp-bars { flex: none; padding: 0 12px 11px; }
@@ -25,7 +26,8 @@
         #svp .svp-media .svp-pic img { object-position: 50% 45%; }
         #svp .svp-media .svp-pic.is-flat { background: none; }
         #svp .svp-media .svp-pic.is-flat img, #svp .svp-slides img { object-fit: contain; object-position: 50% 50%; height: var(--gap); }
-        #svp .svp-media .svp-pic.is-flat, #svp .svp-pic.is-flat ~ .svp-vid, #svp .svp-pic.is-flat ~ .svp-slides { transform: translateY(var(--up, 0)); }
+        #svp .svp-slides img.is-tall { height: 100%; object-fit: cover; }
+        #svp .svp-media .svp-pic.is-flat, #svp .svp-pic.is-flat ~ .svp-vid, #svp .svp-pic.is-flat ~ .svp-slides img:not(.is-tall) { transform: translateY(var(--up, 0)); }
         #svp .svp-media .svp-none { height: 56%; }
         #svp .svp-media .svp-vid { height: min(100%, var(--gap)); opacity: 0; }
         #svp .svp-media.is-on .svp-vid { opacity: 1; }
@@ -38,6 +40,16 @@
         #svp .svp-in { padding: 0 20px; }
         #svp .svp-in h1 { font-size: 31px; line-height: 1.15; font-weight: 800; letter-spacing: -.02em; }
         #svp .svp-in h1 button { width: 100%; padding: 8px 4px 2px; overflow-wrap: anywhere; font: inherit; letter-spacing: inherit; -webkit-user-select: none; }
+        #svp .svp-in h1 span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; padding-bottom: .1em; }
+        /* The day, and beside it what did not save: nothing under it moves. */
+        #svp .svp-when { display: flex; align-items: center; }
+        #svp .svp-when .svp-row { flex: 1; min-width: 0; }
+        #svp .svp-when .svp-row span { white-space: nowrap; }
+        #svp .svp-when:has(.svp-notsaved) .svp-row { flex: none; width: auto; }
+        #svp .svp-when:has(.svp-notsaved) .svp-row i { display: none; }
+        #svp .svp-fixes { flex: 1; min-width: 0; }
+        #svp .svp-fixes:empty { flex: none; }
+        #svp .svp-when .svp-notsaved { display: grid; justify-content: end; justify-items: end; align-content: center; gap: 0; padding-left: 10px; text-align: right; line-height: 1.35; }
         #svp .svp-in .svp-row { padding: 0 4px; }
         #svp .svp-in .svp-row > svg { width: 29px; height: 29px; }
         #svp .svp-in .svp-bars { gap: 3px; padding-top: calc(var(--peek) - 124px); }
@@ -61,7 +73,7 @@
         #svp .svp-open > .svp-head b { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
         #svp .svp-open .svp-scrub { position: absolute; left: 18px; right: 18px; top: -46px; z-index: -2; }
         #svp .svp-open .svp-scrub::before { content: ''; position: absolute; z-index: -1; inset: -34px -18px -36px; background: linear-gradient(transparent, var(--svp-shade) 60%); pointer-events: none; }
-        #svp .svp-slides { position: absolute; left: 0; right: 0; top: 0; height: var(--gap); display: flex; overflow-x: auto; overflow-y: hidden; scroll-snap-type: x mandatory; scrollbar-width: none; }
+        #svp .svp-slides { position: absolute; inset: 0; display: flex; overflow-x: auto; overflow-y: hidden; scroll-snap-type: x mandatory; scrollbar-width: none; }
         #svp .svp-slides::-webkit-scrollbar { display: none; }
         #svp .svp-slides img { flex: 0 0 100%; width: 100%; scroll-snap-align: center; }
         #svp .svp-open .svp-slides { overflow: hidden; scroll-snap-type: none; }      /* follows .svp-slip */
@@ -79,6 +91,7 @@
             #svp .svp-name, #svp .svp-day { height: 44px; }
             #svp .svp-meta { padding-top: 0; }
             #svp .svp-card .svp-bars { padding-bottom: 8px; }
+            #svp .svp-in h1 span { -webkit-line-clamp: 2; }
         }
         @media (max-height: 480px) {
             /* Held sideways: the picture on the left, the words and statuses beside it. */
@@ -87,6 +100,9 @@
             #svp .svp-card > .svp-pic { grid-row: 1 / 3; height: 100%; }
             #svp .svp-card .svp-bars { align-self: center; min-height: 0; }
             #svp .svp-card .svp-st { height: 36px; }
+            #svp .svp-in h1 { font-size: 25px; }
+            #svp .svp-in h1 span { -webkit-line-clamp: 1; }
+            #svp .svp-in .svp-bars { grid-template-columns: 1fr 1fr; column-gap: 8px; }
         }
         @media (min-width: 600px) and (min-height: 481px) { #svp .svp-strip { padding: 0 calc(50% - 170px); } }
         @media (max-width: 374px) {

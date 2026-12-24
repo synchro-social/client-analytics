@@ -10,12 +10,14 @@ import { svpSay } from './410-phone-base.js';
        face('play' | 'pause' | 'wait') paints the button. on() when the first picture moves, off() when it is over. */
     const svpClock = s => isFinite(s) ? Math.floor(s / 60) + ':' + String(Math.floor(s % 60)).padStart(2, '0') : '0:00';
     const SVP_SCRUB = '<div class="svp-scrub" hidden><span>0:00</span><input type="range" min="0" max="1000" value="0" aria-label="Place in the video"><span>0:00</span></div>';
+    // The words as a link, or '' when they are not one.
+    const svpUrl = u => { const s = String(u || '').trim(); return /^(https?:\/\/)?([\w-]+\.)+[a-z]{2,}(:\d+)?([/?#]\S*)?$/i.test(s) ? svpLink(s) : ''; };
     const svpLink = u => /^https?:\/\//i.test(u) ? u : 'https://' + u;
     // 'here' plays in SyncView, 'away' only has a page elsewhere, '' has no video (a carousel, or nothing yet).
     function svpHasVideo(p) {
         if (!p || _calClientPartLocked(p, 'video')) return '';
         const link = String(p.asset_url || '').trim();
-        if (!link || svCarouselFolderOf(p) === link) return '';
+        if (!svpUrl(link) || svCarouselFolderOf(p) === link) return '';
         return svFrameStageFor(p) || svFrameStagePending(p) ? 'here' : 'away';
     }
     function svpPlayer({ host, scrub, face, on, off }) {
@@ -75,4 +77,4 @@ import { svpSay } from './410-phone-base.js';
         };
         return me;
     }
-export { SVP_SCRUB, svpHasVideo, svpPlayer };
+export { SVP_SCRUB, svpHasVideo, svpPlayer, svpUrl };

@@ -5,7 +5,7 @@
  *   - it is OFF by itself: on a phone and on a computer nobody gets it, and its layer is not there;
  *   - with ?phone=new a phone gets it, the key leaves the address, and a computer still does not;
  *   - a status and a caption changed in it go through the app's own saves; Back closes one layer at a time and keeps the
- *     words; a save that is refused says so and Try again sends it;
+ *     words; a save that is refused says so, also after a refresh, and Try again sends it;
  *   - ?phone=old goes back to the page as it was, with its cards drawn; no page errors.
  */
 const fs = require('fs'), path = require('path');
@@ -70,6 +70,9 @@ function ok(c, m) { if (!c) { failures.push(m); console.error('FAIL  ' + m); } e
   await page.locator('#svp .svp-pick .svp-st', { hasText: 'Posted' }).click(); await sleep(2500);
   const day = () => page.locator(`#svp .svp-card[data-id="${pid}"] .svp-day`).textContent();
   ok(/Not saved/.test(await day()), `a refused save says so on the card (${await day()})`);
+  await S.openCalendar(page); await sleep(1500);
+  await page.evaluate((p) => svpCalShow(p), pid); await sleep(500);
+  ok(/Not saved/.test(await day()) && S.card(pid).caption_status !== 'Posted', `also after a refresh, and nothing went out by itself (${await day()}, ${S.card(pid).caption_status})`);
   refuse = false;
   await page.locator(`#svp .svp-card[data-id="${pid}"] .svp-day`).click(); await sleep(2500);
   ok(S.card(pid).caption_status === 'Posted' && !/Not saved/.test(await day()), `Try again saves it (${S.card(pid).caption_status})`);

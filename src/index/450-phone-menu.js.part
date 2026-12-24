@@ -8,9 +8,8 @@ import { _syncviewStaffCan, _syncviewStaffIdentityForHeaders, _syncviewStaffIden
 import { _ptoEnabled } from './110-time-off.js';
 import { _calNormStatus, _syncviewIssueClientShareUrl, _syncviewShareClipboardHold, _syncviewShareCopyCurrent, _syncviewShareCopyTicket } from './120-calendar-flags-write-repair.js';
 import { _calSplitSettings, calClientSlug, calState } from './130-calendar-model-cache.js';
-import { _calV2FetchPosts, loadCalendarPosts } from './150-calendar-hydration-import.js';
+import { _calV2FetchPosts } from './150-calendar-hydration-import.js';
 import { _calFilesEnsurePlans, _calSocialLinksFor, _calStatusLabel, notifyClientOpen } from './160-calendar-organize-ui.js';
-import { _calDropUnsent, _calKeepFailedIntent, _calSaveFailure, _calTextDraftDiscard, _calUnsentFields } from './170-calendar-links-status.js';
 import { COMP_LABELS, _calPhByDate } from './180-calendar-native-post-media.js';
 import { _arxCan, _arxClose, _arxOpen, arxState } from './186-archived-restore.js';
 import { svStaffNoAnalytics } from './188-review-stage-switch.js';
@@ -25,7 +24,7 @@ import { _kasperGotoTab, _kasperState } from './305-core-kasper-shared.js';
 import { _msgState } from './326-core-messages-inbox.js';
 import { _svuPictures } from './327-core-unread-badges.js';
 import { svpAll, svpAsk, svpAt, svpEsc, svpGo, svpHere, svpIcon, svpLayer, svpMove, svpOn, svpOne, svpPage, svpParts, svpPicIn, svpPost, svpRoot, svpSay, svpSettle, svpSheet, svpTag, svpWhen } from './410-phone-base.js';
-import { SVP_FIELD, svpFailed, svpFix, svpName, svpOwnStatus } from './415-phone-edit.js';
+import { svpName, svpOwnStatus } from './415-phone-edit.js';
 import { _svpCal, svpCalShow, svpSorted } from './420-phone-calendar.js';
 import { svpMonthDay } from './425-phone-month.js';
 import { svpOpen } from './430-phone-post.js';
@@ -64,69 +63,6 @@ import { svpSmmList, svpSmmReview } from './460-phone-kasper.js';
             if (in_) fn();
         }, 120);
     }
-
-    /* ---- a change of a post that was not saved ----
-       The app keeps it on the post itself (170), and reading the client again or opening another one replaces the post. So
-       the values are kept here too, with their client, until they are in or the person lets them go. 415 shows and sends them. */
-    const _svpKeep = (() => { try { return new Map(JSON.parse(sessionStorage.getItem('svp-not-saved') || '[]')); } catch (e) { return new Map(); } })(), _svpOnWay = new Map();
-    const _svpKeepPut = () => { try { sessionStorage.setItem('svp-not-saved', JSON.stringify([..._svpKeep])); } catch (e) {} };
-    function svpLostDrop(pid, keys) {
-        const l = _svpKeep.get(String(pid));
-        if (!l) return;
-        for (const k of keys || Object.keys(l.edits)) delete l.edits[k];
-        if (!Object.keys(l.edits).some(_svpWish)) _svpKeep.delete(String(pid));
-        _svpKeepPut();
-    }
-    // What the person chose; the time stamps and the overall status only go with it.
-    const _svpWish = k => !/_at$|^status$|after_tweaks$/.test(k);
-    /* { client, name, edits } or nothing. Gone when the post, read again, has these values after all: the save had arrived and
-       only its answer was lost, or somebody else did the same. */
-    function svpLost(pid) {
-        const l = _svpKeep.get(String(pid)), p = l && svpPost(pid), still = p && _calUnsentFields(p.id);
-        if (p && !_calSaveFailure(p) && Object.keys(l.edits).filter(_svpWish).every(k => !still.includes(k) && String(p[k] ?? '') === String(l.edits[k] ?? ''))) { svpLostDrop(pid); return; }
-        return l;
-    }
-    // Puts it back on the post for the app's own Try again; what that does not carry (words) is the answer.
-    function svpLostBack(pid) {
-        const l = svpLost(pid), p = svpPost(pid);
-        if (!l || !p) return {};
-        _calKeepFailedIntent(p, l.edits);
-        return p._calFailedIntentLabel ? {} : l.edits;
-    }
-    const svpLostGo = (pid, fn) => { const l = svpLost(pid); svpOnClient(l.client, () => { if (svpPost(pid)) return fn(); svpLostDrop(pid); svpSay(`${l.name} is not on this Calendar any more`, '', null, 4000); }); };
-    // Refused again: the way out.
-    function svpLostAsk(pid) {
-        const l = svpLost(pid), p = svpPost(pid);
-        if (!l || !p) return;
-        const word = k => k === 'scheduled_date' ? 'Day' : COMP_LABELS[k.replace(/_status$/, '')] || SVP_FIELD[k], say = (k, v) => k === 'scheduled_date' ? svpWhen(v, 'No date') : /_status$/.test(k) ? _calStatusLabel(v) : String(v || '').trim() || 'Empty';
-        svpSheet({ label: 'Not saved', post: p, html: `<div class="svp-sh"><span>Still not saved</span></div><div class="svp-box svp-clash">${Object.keys(l.edits).filter(k => word(k)).map(k => `<b>${svpEsc(word(k))}</b><p>${svpEsc(say(k, l.edits[k]))}</p>`).join('')}</div><div class="svp-ask svp-pair"><button type="button" class="svp-main2">Let it go</button><button type="button" class="svp-main1">Try again</button></div>`,
-            wire(el, sheet) {
-                svpOne('.svp-main1', el).onclick = () => { sheet.close(); svpFix(pid); };
-                svpOne('.svp-main2', el).onclick = () => {
-                    sheet.close();
-                    const now = svpPost(pid), keys = Object.keys(l.edits);
-                    svpLostDrop(pid);
-                    keys.forEach(k => { _calDropUnsent(pid, k); _calTextDraftDiscard(pid, k); });
-                    if (now) for (const k of ['_saveError', '_calFailedIntent', '_calFailedIntentLabel']) delete now[k];
-                    loadCalendarPosts({ background: true, skipCache: true });
-                    window.svpTell('cal');
-                };
-            } });
-    }
-    svpOn((kind, d) => {
-        if (kind === 'staff' && !_isClientLink && !svpMe()) { _svpKeep.clear(); _svpKeepPut(); }
-        if (kind !== 'save' || !d || _isClientLink) return;
-        const pid = String(d.pid), way = _svpOnWay.get(pid);
-        // A thread of notes is never sent from here again: the notes have their own saving (435).
-        if (d.state === 'saving' && d.edits) _svpOnWay.set(pid, { client: calState.client, name: svpName(svpPost(pid)), edits: Object.fromEntries(Object.entries(d.edits).filter(([k]) => !/^_|^comments$|^(\w+_)?tweaks$/.test(k))) });
-        if (d.state === 'saving' || !way) return;
-        _svpOnWay.delete(pid);
-        if (d.state !== 'error') return svpLostDrop(pid, Object.keys(way.edits));
-        if (!Object.keys(way.edits).some(_svpWish)) return;
-        way.edits = { ..._svpKeep.get(pid)?.edits, ...way.edits };
-        _svpKeep.set(pid, way); _svpKeepPut();
-        if (!svpPost(pid)) svpFailed(pid);
-    });
 
     /* ---- the menu itself ---- */
     let _svpM = null;            // the open menu, or one that a finger is pulling out: { el, scrim, w, x, run, layer }
@@ -509,4 +445,4 @@ import { svpSmmList, svpSmmReview } from './460-phone-kasper.js';
         if (kind === 'counts' || kind === 'clients' || kind === 'msg' || kind === 'staff') { if (_svpM && !_svpT) _svpMenuDraw(); _svpClientsRedraw?.(); if (kind === 'clients' && !calState.client) window.svpTell('cal'); _svpFirstDots(); }
         if (kind === 'cal') _svpFindRedraw?.();
     });
-export { svpLost, svpLostAsk, svpLostBack, svpLostDrop, svpLostGo, svpMe, svpOnClient, svpPickFirst };
+export { svpMe, svpOnClient, svpPickFirst };

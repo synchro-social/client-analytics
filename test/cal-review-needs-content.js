@@ -119,7 +119,7 @@ for (const fn of WRITERS) {
    are derived here, and a new one without the gate is a failure. */
 const STAGES_THROUGH = { _calSetAllStage: '_calStageStatuses', _sxrSetAllStatus: '_sxrStageStatuses' };
 for (const [stager, gate, known] of [
-  ['_calStageStatuses', '_calReviewBlockReason', ['_calSetAllStage', '_calTypedResume']],
+  ['_calStageStatuses', '_calReviewBlockReason', ['_calSetAllStage', '_calSendAgain']],
   ['_sxrStageStatuses', '_sxrReviewBlockReason', ['_sxrSetAllStatus', '_sxrTypedResume']],
 ]) {
   const src = stripComments(INDEX, ' ');

@@ -1,13 +1,14 @@
 import { hideToast } from './040-shared-briefs.js';
 import { _calNormStatus } from './120-calendar-flags-write-repair.js';
-import { _calIsCollabOn, calState } from './130-calendar-model-cache.js';
+import { CAL_COLOR_HEX, _calIsCollabOn, _calPostColor, calState } from './130-calendar-model-cache.js';
 import { loadCalendarPosts } from './150-calendar-hydration-import.js';
 import { _calClientScrapped, _calDeriveThumbInfo, _calIsClientReady, _calStatusLabel } from './160-calendar-organize-ui.js';
 import { _trlPartShown, _trlShape, svTrialEnded, svTrialKind, svTrialOffCalendar, svTrialOnChange, svTrialOut } from './189-trial-reels-card.js';
 import { _isClientLink } from './260-production-refresh-boot.js';
 import { svpAll, svpBars, svpCalm, svpEsc, svpHead, svpHere, svpIcon, svpOne, svpParts, svpPicFit, svpPicIn, svpPost, svpSkin, svpToastAt, svpView, svpWhen } from './410-phone-base.js';
 import { svpHasVideo } from './412-phone-player.js';
-import { svpDaySheet, svpFix, svpName, svpOwnStatus, svpSign, svpStatusSheet } from './415-phone-edit.js';
+import { svpFix, svpTrouble, svpWish } from './413-phone-unsaved.js';
+import { svpDaySheet, svpOwnStatus, svpStatusSheet } from './415-phone-edit.js';
 import { svpMonthPaint } from './425-phone-month.js';
 import { svpOpen, svpOpenPid, svpPostPaint } from './430-phone-post.js';
 import { svpPickFirst } from './450-phone-menu.js';
@@ -28,17 +29,20 @@ import { svpPickFirst } from './450-phone-menu.js';
     const svpCalTo = (i, smooth) => _svpStrip().scrollTo({ left: Math.max(0, Math.min(_svpCal.ids.length - 1, i)) * _svpStep(), behavior: smooth && !svpCalm.matches ? 'smooth' : 'instant' });
     const svpCard = pid => [..._svpCards()].find(c => c.dataset.id === String(pid));
 
+    // The colour a post was given (432): a small dot before its name. As attributes, for the name's own element.
+    const svpColor = p => { const c = CAL_COLOR_HEX[_calPostColor(p)]; return c ? ` class="is-c" style="--c:${c}"` : ''; };
     // What a card says besides its picture. One string per piece, so only a piece that changed is touched.
     function _svpCardDraw(c) {
         const p = svpPost(c.dataset.id);
         if (!p) return;
         if (!c.firstChild) c.innerHTML = '<button type="button" class="svp-pic"></button><div class="svp-meta"><button type="button" class="svp-name"></button><button type="button" class="svp-day"></button></div><div class="svp-bars"></div>';
-        const [pic, meta, bars] = c.children, name = svpName(p), trouble = svpSign(p.id), kind = svpHasVideo(p), car = _calDeriveThumbInfo(p).carousel;
+        const [pic, meta, bars] = c.children, name = svpWish(p, 'name').trim() || 'Untitled', dot = svpColor(p), trouble = svpTrouble(p.id), kind = svpHasVideo(p), car = _calDeriveThumbInfo(p).carousel;
         svpPicIn(pic, p, 340);      // given, not measured: measuring every card is slow
         const mark = car?.state === 'ok' ? `<span class="svp-play is-n">${svpIcon('graphic', 18)}${car.count}</span>` : kind === 'here' ? `<span class="svp-play">${svpIcon('play', 22)}</span>` : '';
         const say = [mark, svTrialKind(p) ? svpTrialWord(p) : ''].join('|');
         if (pic.dataset.say !== say) { pic.dataset.say = say; svpAll('.svp-play, .svp-trial', pic).forEach(x => x.remove()); pic.insertAdjacentHTML('beforeend', mark + (svTrialKind(p) ? `<span class="svp-trial">${svpEsc(svpTrialWord(p))}</span>` : '')); }
         if (pic.dataset.name !== name) { pic.dataset.name = name; pic.setAttribute('aria-label', 'Open ' + name); meta.children[0].textContent = name; c.setAttribute('aria-label', name); }
+        if (meta._dot !== dot) { meta._dot = dot; meta.children[0].classList.toggle('is-c', !!dot); meta.children[0].style.setProperty('--c', CAL_COLOR_HEX[_calPostColor(p)] || ''); }
         const day = trouble ? (trouble === 'ask' ? 'Choose' : 'Not saved') : svpWhen(svpDay(p)), d = meta.children[1];
         if (d.textContent !== day) d.textContent = day;
         d.classList.toggle('is-bad', !!trouble);
@@ -60,9 +64,13 @@ import { svpPickFirst } from './450-phone-menu.js';
     const svpVersionWord = (p, v) => { const shape = _trlShape(p), all = ['video', 'thumbnail', 'caption'].map(k => _trlPartShown(p, shape, v, k)); return v.status === 'winner' ? 'Winner' : v.status === 'lost' ? 'Not picked' : all.every(w => w === all[0]) ? all[0] : v.card_status || all[0]; };
     const svpTrialBars = p => svpVersions(p).map(v => { const s = svpVersionWord(p, v); return `<button type="button" class="svp-st" data-ver="${svpEsc(v.letter)}" style="${svpVersionSkin(s === 'Winner' ? 'Posted' : s === 'Not picked' ? 'N/A' : s)}">${svpIcon('video', 22)}<span>Video ${svpEsc(v.letter)}</span><span>${svpEsc(_calStatusLabel(s))}</span></button>`; }).join('');
 
+    // The card on show, kept so a refresh comes back to it.
+    let _svpAt = null;
+    try { _svpAt = JSON.parse(sessionStorage.getItem('svp_place')); } catch (e) {}
     // Only the card on show and its neighbours have anything in them: 160 posts cost as much as 5.
     function _svpFill() {
-        const cards = _svpCards(), at = _svpCal.here;
+        const cards = _svpCards(), at = _svpCal.here, pid = _svpCal.ids[at];
+        if (pid && !_svpCal.fresh && _svpAt?.p !== pid) { _svpAt = { c: _svpCal.client, p: pid, at: Date.now() }; try { sessionStorage.setItem('svp_place', JSON.stringify(_svpAt)); } catch (e) {} }
         for (let i = 0; i < cards.length; i++) { const near = Math.abs(i - at) <= 2; if (near) _svpCardDraw(cards[i]); else if (cards[i].firstChild && Math.abs(i - at) > 6) { cards[i].replaceChildren(); cards[i]._bars = null; } }
     }
     function _svpCalSay(html) { const s = svpOne('.svp-calsay', _svpCal.root); s.innerHTML = html; s.hidden = !html; _svpStrip().hidden = !!html; }
@@ -91,7 +99,8 @@ import { svpPickFirst } from './450-phone-menu.js';
             const by = new Map([...strip.children].map(c => [c.dataset.id, c]));
             strip.replaceChildren(...ids.map(id => { let c = by.get(id); if (!c) { c = document.createElement('article'); c.className = 'svp-card'; c.dataset.id = id; } return c; }));
             S.ids = ids;
-            let go = S.fresh ? Math.min(ids.length - 1, list.length ? svpSorted().reduce((k, p, i) => svpOut(p) ? i + 1 : k, 0) : 0) : ids.indexOf(at);
+            const back = S.fresh && _svpAt?.c === S.client && Date.now() - _svpAt.at < 6 * 36e5 ? ids.indexOf(_svpAt.p) : -1;
+            let go = back >= 0 ? back : S.fresh ? Math.min(ids.length - 1, list.length ? svpSorted().reduce((k, p, i) => svpOut(p) ? i + 1 : k, 0) : 0) : ids.indexOf(at);
             if (go < 0) go = Math.min(S.here, ids.length - 1);
             S.here = go; svpCalTo(go);
         }
@@ -128,8 +137,8 @@ import { svpPickFirst } from './450-phone-menu.js';
                 if (!c) return;
                 const pid = c.dataset.id, i = _svpCal.ids.indexOf(pid), st = t.closest('.svp-st');
                 if (i !== _svpAtNow()) return svpCalTo(i, true);
-                if (st) st.dataset.ver ? svpOpen(pid) : svpStatusSheet(pid, st.dataset.part);
-                else if (t.closest('.svp-day')) svpSign(pid) ? svpFix(pid) : svpDaySheet(pid);
+                if (st) st.dataset.ver ? svpOpen(pid, false, undefined, undefined, st.dataset.ver) : svpStatusSheet(pid, st.dataset.part);
+                else if (t.closest('.svp-day')) svpTrouble(pid) ? svpFix(pid) : svpDaySheet(pid);
                 else if (t.closest('.svp-play:not(.is-n)')) svpOpen(pid, true);
                 else if (t.closest('.svp-pic, .svp-name')) svpOpen(pid);
             });
@@ -138,9 +147,9 @@ import { svpPickFirst } from './450-phone-menu.js';
         paint() { svpCalPaint(); },
         size() { if (_svpCal.root && _svpCal.tab === 'sheet') { const h = _svpCal.here; svpCalTo(h); requestAnimationFrame(() => { svpCalTo(h); _svpCal.here = h; svpAll('.svp-card .svp-pic', _svpCal.root).forEach(svpPicFit); }); } },
         top() { if (_svpCal.tab !== 'sheet') svpCalTab('sheet'); else svpCalTo(Math.min(_svpCal.ids.length - 1, svpSorted().reduce((k, p, i) => svpOut(p) ? i + 1 : k, 0)), true); },
-        wipe() { Object.assign(_svpCal, { root: null, client: null, ids: [], here: 0, fresh: true }); },
+        wipe() { _svpAt = null; Object.assign(_svpCal, { root: null, client: null, ids: [], here: 0, fresh: true }); },
     });
     addEventListener('sv-carousel-preview', () => { if (svpHere() === 'calendar') svpCalPaint(); });
     addEventListener('sv-frame-switch', () => { if (svpHere() === 'calendar') svpCalPaint(); });
     svTrialOnChange(() => { if (svpHere() === 'calendar') svpCalPaint(); });
-export { _svpBarsPaint, _svpCal, svpCalPaint, svpCalShow, svpCalToast, svpCard, svpDay, svpOut, svpSorted, svpTrialWord, svpVersionSkin, svpVersions };
+export { _svpBarsPaint, _svpCal, svpCalPaint, svpCalShow, svpCalToast, svpCard, svpColor, svpDay, svpOut, svpSorted, svpTrialWord, svpVersionSkin, svpVersions };

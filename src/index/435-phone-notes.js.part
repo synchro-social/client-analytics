@@ -14,7 +14,8 @@ import { _prodCanonicalCommentGate, _prodCardCommentsPending, _prodProjectCanoni
 import { _isClientLink } from './260-production-refresh-boot.js';
 import { _msgCanUse, _msgMark, _msgPaintCounts, _msgState } from './326-core-messages-inbox.js';
 import { svpAsk, svpCalm, svpEsc, svpHere, svpIcon, svpOn, svpOne, svpPage, svpPost, svpSay, svpSheet, svpSkin, svpTag } from './410-phone-base.js';
-import { svpLanded, svpName, svpSetStatus, svpTrouble } from './415-phone-edit.js';
+import { svpLanded, svpTrouble } from './413-phone-unsaved.js';
+import { svpName, svpSetStatus } from './415-phone-edit.js';
     /* THE NEW PHONE INTERFACE: the notes of a post. What still has to change first, then the notes, then what is done.
        How a note looks and the box to write in are shared with Messages (445). Everything is saved by the notes' own
        paths (190, 196, 197): a note waits in their outbox, with its words, until the server has it.
@@ -516,9 +517,9 @@ import { svpLanded, svpName, svpSetStatus, svpTrouble } from './415-phone-edit.j
        about it (040, 120) stays away. Elsewhere on these two screens its technical words become one plain sentence. */
     svpOn((kind, d) => {
         if (kind !== 'ask' || !d.only || _isClientLink) return;
-        if (_svpNtOwn.size && /\(code: |Press Save again/.test(d.msg)) d.said = true;
+        if (_svpNtOwn.size && (/\(code: |Press Save again/.test(d.msg) || /^(Maybe not saved|Not saved|No internet)$/.test(d.title))) d.said = true;      // the second: 480's words
         else if (/^The native /.test(d.msg) && ['calendar', 'messages'].includes(svpHere())) { d.said = true; svpSay(navigator.onLine === false ? 'No internet. Not saved yet.' : 'Not saved. Try again.', '', null, 5000); }
     });
     for (const n of ['sv-note-outbox', 'sv-staff-names', 'sv-frame-feed', 'sv-trial-notes', 'online', 'offline']) addEventListener(n, _svpNtSoon);
     addEventListener('resize', () => { if (_svpNt) svpGrow(_svpNt.box); });
-export { svpBlocks, svpGrow, svpNoteHtml, svpNoteMenu, svpNoteTap, svpNotes, svpPut, svpReads, svpToSlack, svpWriteHtml, svpWriteWire };
+export { svpBlocks, svpGrow, svpNoteHtml, svpNoteMenu, svpNoteTap, svpNotes, svpNotesStuck, svpPut, svpReads, svpToSlack, svpWriteHtml, svpWriteWire };
