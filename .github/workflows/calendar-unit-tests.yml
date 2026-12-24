@@ -1,12 +1,731 @@
-name: calendar-unit-tests
+name: Calendar unit tests
+
+# The unit lane checks source/logic with disposable PostgreSQL. Separate browser
+# lanes exercise the generated UI against fictional transports. Staff phone
+# matrices run only for staff phone/shared UI, harness or gate changes.
+# `push` is restricted to main ON PURPOSE. With `branches: ['**']` a commit on
+# an open pull request's branch matched BOTH triggers and ran this suite twice
+# on the same source. Measured on fc068d15 (2026-08-26): run #3499 (push) passed
+# and run #3500 (pull_request) failed — the second run's two jobs never left
+# `queued`, so the red mark on that pull request carried no information about
+# the code at all. Two runs of identical source doubled the cost and doubled the
+# exposure to that. The pull_request trigger covers every branch under review;
+# the push trigger covers what actually lands. See docs/ops/CI_GATE_AUDIT.md.
+#
+# Speed (2026-10-17, session Turbo): the slow browser jobs are split into
+# parallel parts, a pull request runs only the suites its files can reach
+# (the `changes` job), and a new push to a pull request cancels the run it
+# replaces. A run on main is never cancelled once it has started, and always
+# runs everything. Pushes to main share one group (2026-11-03, OPEN_REPAIRS 679):
+# a newer push replaces a main run that is still WAITING (GitHub keeps one
+# running and one waiting per group), so a busy merge evening tests main's tip
+# instead of stacking one full run per merge (14 waited at once on 2 Nov night
+# and starved every pull request for hours). Manual runs keep a group per commit.
+#
+# No runner seats (2026-12-15, OPEN_REPAIRS 798). From 17 Oct each slow job on a
+# pull request waited for one of fourteen named seats, shared by every open pull
+# request, so that pull requests could not starve the production robots that ran
+# on this account every 5 minutes. Those robots now run as Supabase timers, and on
+# 15 Dec the seats were most of the wait: jobs that ran 4 to 25 minutes waited up
+# to 43 minutes for a seat (run 49565776078). Every job now starts at once; the
+# account's own limit of 20 jobs is the only queue. Paragraphs below that mention
+# seats describe the history.
+#
+# Lanes (2026-10-19, session Express). The seats were the right guard but the jobs
+# in them were too long: a measured 3 days of pull-request runs (1,075 runs, 6,663
+# jobs) showed every browser job running about 6 to 21 minutes yet WAITING up to
+# 3.8 hours, because one pull request held a seat for 20 to 21 minutes (two phone
+# widths on one seat; the 21 minute guards job alone on one seat) and eight open
+# pull requests queued behind each other. The browser suites mostly wait on timers
+# (a 128 s suite used 39 s of CPU), so each slow job now runs three of them side by
+# side on its 4-CPU runner (scripts/ci-lanes.js; every suite still runs, in the
+# same job family, and a red one no longer hides the ones after it). A pull request
+# now holds about 90 runner-minutes instead of about 175, and no seat for longer
+# than about 9 minutes. The seats also stay a fair queue now: each width of the
+# phone matrix has its own seat, and the guards job is three parts, so no seat is
+# loaded twice as long as another. To add a check, add a line to a lane step.
+#
+# Review page (2026-10-19, session Pitstop). The Gauntlet Three added in #2237 ran
+# nine 11-to-23-minute legs one after another on one shared seat for EVERY page
+# pull request (about 2 h 20 min of seat time each), so two small pull requests
+# waited over four hours. On a pull request it now runs only when the review page
+# can change (`review` from scripts/ci-changes.js), as one job on chromium at 1440
+# with its three halves side by side (review-gauntlet-pr); the review phones are
+# gated the same way. The night run and a manual run do the wider pass
+# (review-gauntlet-three): two legs since 2026-12-16, chromium and webkit at 1440
+# (OPEN_REPAIRS 807; it was nine, three engines by three widths, about 50 minutes
+# a night). Firefox still runs in the browser guards.
+# docs/ops/CI_CHECKS.md has the whole audit.
+#
+# Browser installs (2026-10-25, session Apt, OPEN_REPAIRS 502). Every browser job
+# installs through .github/actions/playwright-browsers, never `playwright install
+# --with-deps`: that apt-installed the system libraries from the Ubuntu mirror on
+# every run, and when the mirror served 96 kB/s three jobs hit their timeout
+# before or during the tests. The action installs the same libraries (playwright's
+# own list) from a cache of their .deb files, and the browsers from a cache of
+# ~/.cache/ms-playwright; only a cache miss goes to the mirror.
 on:
+  push:
+    branches: [main]
+    # A push to main that changes only docs or notes runs nothing (Overseer, 16 Dec 2026:
+    # 26 main runs in one day, most for docs). Everything else still runs (later lines
+    # override earlier ones; the design suites under docs/syncview-design stay in).
+    paths:
+      - '**'
+      - '!docs/**'
+      - 'docs/syncview-design/**'
+      - '!**/*.md'
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review]
   workflow_dispatch:
-permissions:
-  contents: read
+  # The nightly deep run (OPEN_REPAIRS 799): every suite, the slow walks marked [night], the
+  # staff phone matrix and the two Gauntlet legs, on main. No GitHub timer (Sidney, 16 Dec 2026:
+  # scheduled robots do not run on GitHub): a Supabase pg_cron job starts it at 08:23 UTC
+  # (2:23 AM Guatemala) as a manual run (workflow_dispatch), which runs exactly what the old
+  # schedule did. The `schedule` checks below are kept so an old run still reads right.
+
+concurrency:
+  group: calendar-unit-tests-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number) || github.event_name == 'push' && 'main' || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
-  probe:
+  gate:
+    # Fewer runs (owner's go 18 Dec 2026, OPEN_REPAIRS 837). Two cases skip the whole run, and it
+    # fails SAFE: any doubt or error leaves skip=false and everything runs as before.
+    #  1. A DRAFT pull request runs nothing; marking it ready for review runs the checks.
+    #  2. A push to main whose tree is byte for byte the tree of the pull request head that was
+    #     merged, when that head already passed calendar-ci-result, tests the same files again.
+    #     (A squash merge of a branch that was behind main has a different tree and still runs.)
     runs-on: ubuntu-24.04
-    timeout-minutes: 12
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      pull-requests: read
+      checks: read
+    outputs:
+      skip: ${{ steps.same.outputs.skip }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          filter: blob:none
+      - id: same
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EVENT: ${{ github.event_name }}
+          DRAFT: ${{ github.event.pull_request.draft }}
+          REPO: ${{ github.repository }}
+          SHA: ${{ github.sha }}
+        run: |
+          skip=false
+          if [[ "$EVENT" == "pull_request" && "$DRAFT" == "true" ]]; then
+            skip=true
+            echo "Draft pull request: no checks until it is marked ready for review."
+          elif [[ "$EVENT" == "push" ]]; then
+            pr=$(gh api "repos/$REPO/commits/$SHA/pulls" --jq '.[0].number // empty' 2>/dev/null || true)
+            if [[ -n "$pr" ]]; then
+              head=$(gh api "repos/$REPO/pulls/$pr" --jq .head.sha 2>/dev/null || true)
+              if [[ -n "$head" ]] && git fetch -q origin "refs/pull/$pr/head" 2>/dev/null; then
+                t1=$(git rev-parse "$head^{tree}" 2>/dev/null || true)
+                t2=$(git rev-parse "$SHA^{tree}" 2>/dev/null || true)
+                if [[ -n "$t1" && "$t1" == "$t2" ]]; then
+                  # Every calendar-ci-result on that head must be a success (none failed or pending), and a real
+                  # `unit` job must have passed there: a draft's skipped run reports a green result that tested nothing.
+                  ok=$(gh api "repos/$REPO/commits/$head/check-runs?per_page=100" --jq '[.check_runs[] | select(.name=="calendar-ci-result")] as $r | [.check_runs[] | select((.name|startswith("unit")) and .conclusion=="success")] as $u | if ($r|length) >= 1 and ([$r[] | select(.conclusion!="success")] | length) == 0 and ($u|length) >= 1 then 1 else 0 end' 2>/dev/null || echo 0)
+                  if [[ "$ok" == "1" ]]; then
+                    skip=true
+                    echo "Same tree as the green head of pull request $pr: nothing new to test."
+                  fi
+                fi
+              fi
+            fi
+          fi
+          echo "skip=$skip" >> "$GITHUB_OUTPUT"
+
+  changes:
+    needs: gate
+    if: needs.gate.outputs.skip != 'true'
+    # What this change can break (scripts/ci-changes.js). A pull request that
+    # only touches docs, or Edge Functions no browser suite loads, skips the
+    # browser jobs; page code, the build or the shared browser helpers run
+    # everything. A push to main or a manual run always runs everything. A
+    # skipped job reports success, and `calendar-ci-result` at the bottom is the
+    # one check that sums the run up.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      browser: ${{ steps.files.outputs.browser }}
+      phone: ${{ steps.files.outputs.phone }}
+      review: ${{ steps.files.outputs.review }}
+      # Quick lane (2026-12-16): a display change with no careful file runs only the fast jobs below
+      # (unit, identity, module check) plus the preview build; every browser job reads false above
+      # and waits for the nightly run. calendar-ci-result still reports on every pull request.
+      quick: ${{ steps.files.outputs.quick }}
+      # Free again (2026-12-15 evening): the repository is public, so the label is gone and
+      # a pull request runs its browser jobs on every push, without waiting. A push to
+      # main still runs only the unit and module jobs; the full run on main moves to a
+      # nightly run (OPEN_REPAIRS 798).
+      full: ${{ github.event_name == 'workflow_dispatch' || github.event_name == 'schedule' || github.event_name == 'pull_request' }}
+      # Deep (OPEN_REPAIRS 799): true on the nightly and a manual run, and on a pull request that touches
+      # saving, permissions, the database, a function or the checks (scripts/ci-changes.js). A deep run
+      # also runs the lane lines marked [night]; any other pull request leaves those for the night.
+      deep: ${{ steps.files.outputs.deep }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # the changed-file list needs the merge base
+          filter: blob:none # history without old file contents (OPEN_REPAIRS 693)
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - id: files
+        env:
+          EVENT: ${{ github.event_name }}
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
+          HEAD: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: node scripts/ci-changes.js "$EVENT" "$PR_BASE" "$HEAD"
+
+  staff-phone-rules:
+    # Two parts per width, each running its checks three side by side (2026-10-19,
+    # session Express; before that four parts per width, 2026-10-17 session Turbo:
+    # one job per width took 37 minutes, 28 of them in the state inventory, which
+    # runs in four quarters, --shard). Part 1 runs quarters 1 and 3, part 2 quarters
+    # 2 and 4, and the other checks are split between them by measured time.
+    # test/ci-shards-wired.js checks that nothing is dropped or run twice.
+    needs: changes
+    if: needs.changes.outputs.full == 'true' && needs.changes.outputs.phone == 'true'
+    runs-on: ubuntu-24.04
+    env:
+      CI_DEEP: ${{ needs.changes.outputs.deep }}
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        width: [390, 430]
+        part: [1, 2]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Build index.html and js/ from src/index/ (build output, not committed)
+        uses: ./.github/actions/build-index
+      - name: Install the pinned browser harness
+        uses: ./.github/actions/playwright-browsers
+        with:
+          browsers: chromium
+      - name: Staff phone checks, three side by side (part 1 of 2)
+        if: ${{ matrix.part == 1 }}
+        env:
+          NODE_PATH: ${{ runner.temp }}/pw/node_modules
+        run: |
+          node scripts/ci-lanes.js --lanes=3 <<'LANES'
+          Existing staff phone state inventory with overlap and scroll checks (quarter 1 of 4)|node qa/staff-phone-final-pass.js --all-states --widths=${{ matrix.width }} --shard=1/4
+          Existing staff phone state inventory with overlap and scroll checks (quarter 3 of 4)|node qa/staff-phone-final-pass.js --all-states --widths=${{ matrix.width }} --shard=3/4
+          Phone rules on every staff screen and menu|node qa/staff-phone-rules-browser.js --widths=${{ matrix.width }}
+          The same native-icon Tabs grid on every staff phone screen|node qa/staff-phone-tabs-grid.js --widths=${{ matrix.width }}
+          Phone client selection, status colours and sheet dismissal|node qa/staff-phone-round-two.js --matrix --widths=${{ matrix.width }}
+          Thumb phone Messages list, threads, drafts, composer and unread markers|node qa/staff-phone-messages.js --widths=${{ matrix.width }}
+          Phone polish behind its switches (staff and client page), off as before, desktop unchanged|node docs/syncview-design/tests/phone-polish-browser.js --widths=${{ matrix.width }}
+          LANES
+      - name: Staff phone checks, three side by side (part 2 of 2)
+        if: ${{ matrix.part == 2 }}
+        env:
+          NODE_PATH: ${{ runner.temp }}/pw/node_modules
+        run: |
+          node scripts/ci-lanes.js --lanes=3 <<'LANES'
+          Existing staff phone state inventory with overlap and scroll checks (quarter 2 of 4)|node qa/staff-phone-final-pass.js --all-states --widths=${{ matrix.width }} --shard=2/4
+          Existing staff phone state inventory with overlap and scroll checks (quarter 4 of 4)|node qa/staff-phone-final-pass.js --all-states --widths=${{ matrix.width }} --shard=4/4
+          Every reviewer and admin state with overlap and scroll checks|node docs/syncview-design/tests/kasper-admin-expanded-browser.js --width=${{ matrix.width }}
+          Phone responsiveness, refresh continuity and shared segments|node qa/staff-phone-responsiveness.js --widths=${{ matrix.width }}
+          Thumb collection grid, detail, menus and native List continuity|node qa/staff-phone-collections.js --widths=${{ matrix.width }}
+          Native card design, safe actions and media refresh|node qa/staff-phone-design-browser.js --widths=${{ matrix.width }}
+          Thumb phone Workload agenda, queues, filters and native planning|node qa/staff-phone-workload.js --widths=${{ matrix.width }}
+          LANES
+
+
+  unit:
+    needs: gate
+    if: needs.gate.outputs.skip != 'true'
+    runs-on: ubuntu-24.04
+    # The expanded classified suite completed close to the ten-minute limit.
+    # Keep a bounded margin for runner variance without changing any assertions.
+    timeout-minutes: 15
+    # Three parts with their own disposable PostgreSQL (2026-10-17, session
+    # Turbo; the runner's own one since 24 Dec 2026): test/run-all.js runs every third suite per part (UNIT_SHARD), so
+    # the three together run the whole classified list exactly once.
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3]
+    env:
+      PGHOST: localhost
+      PGPORT: 5432
+      PGUSER: postgres
+      PGPASSWORD: postgres
+      PGDATABASE: postgres
+      F63_REQUIRE_POSTGRES: '1'
+      # The artifact projection proof executes the real thumbnail-revision
+      # trigger against this same disposable PostgreSQL. Both attach defects it
+      # covers are invisible to source-only assertions.
+      ARTIFACT_REQUIRE_POSTGRES: '1'
+    steps:
+      # The runner image has PostgreSQL 16, switched off. It used to be a container image fetched at the start of
+      # every part, and on a busy day the registry answered "too many requests" and the part was red before a test ran.
+      - name: Start the runner's own PostgreSQL 16
+        run: |
+          sudo systemctl start postgresql.service
+          for i in $(seq 30); do pg_isready -q -h localhost && break; sleep 1; done
+          sudo -u postgres env -u PGHOST -u PGPASSWORD psql -qc "alter role postgres password 'postgres'"
+          psql -tAc 'show server_version' | tee /dev/stderr | grep -q '^16\.'
+      - uses: actions/checkout@v4
+        with:
+          # Full history WITH old file contents, not blobless (OPEN_REPAIRS 693):
+          # qa/native-label-catalog/write-proof.mjs reads an old commit's
+          # production-write source with on-demand fetching switched off, by design.
+          fetch-depth: 0 # truth-sync verifies freshness anchors resolve and are ancestors
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Build index.html and js/ from src/index/ (build output, not committed)
+        uses: ./.github/actions/build-index
+      - name: Check index.html is exactly the assembled src/index/ fragments
+        run: npm run check:index
+      - name: Run unit suite (test/*.js), one third per part
+        env:
+          UNIT_SHARD: ${{ matrix.shard }}/3
+        run: node test/run-all.js
+
+  identity-exposure:
+    # THIS REPOSITORY IS PUBLIC AND THE ROSTER IS IN IT. Measured 2026-09-02:
+    # 45 of the 50 identifying terms on the live roster already appear in the
+    # tree. This job is the only thing standing between that number and the
+    # next one -- it scans what a pull request ADDS (added lines and added file
+    # paths) for a client slug or a colleague's full name, and fails on any.
+    #
+    # WHY IT IS A SEPARATE JOB. The `unit` job above is documented as reaching
+    # no live backend, and this needs the roster to know what an identity IS.
+    # It reads exactly two columns (clients.slug, team_members.name) with the
+    # browser publishable key that already ships in index.html, so it exposes
+    # nothing a page load does not. Folding it into `unit` would have quietly
+    # falsified that job's own contract.
+    #
+    # THE JOB NEVER PRINTS WHAT IT MATCHED, in either output mode -- a leak
+    # detector whose CI log names the clients has made one more public copy of
+    # exactly the thing it exists to bound. It reports counts and file paths.
+    #
+    # A ROSTER READ THAT FAILS IS NOT A RED BUILD. Exit 2 means the check could
+    # not run (network, an outage); only exit 1 means a real finding, and a
+    # forked pull request with no network gets exit 2 rather than a false green
+    # or a false red. The tree-mode baseline in PRE_FLIP_HEALTH_CHECK.md is the
+    # backstop for anything a skipped run would have missed.
+    needs: gate
+    if: needs.gate.outputs.skip != 'true' && github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # the diff scan needs the merge base
+          filter: blob:none # old file contents are fetched when read (OPEN_REPAIRS 693)
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Build index.html and js/ from src/index/ (build output, not committed)
+        uses: ./.github/actions/build-index
+      - name: Four small safety checks (fixture months, revoke roles, repair numbers, built page)
+        run: node scripts/safety-checks.js --diff="origin/${{ github.base_ref }}"
+      - name: Does this change name a client or a colleague?
+        run: |
+          set +e
+          node scripts/repo-identity-exposure-check.js --diff="origin/${{ github.base_ref }}"
+          code=$?
+          set -e
+          if [[ $code -eq 1 ]]; then
+            echo "::error::This change names a client or a colleague. See the file list above — the tool deliberately does not print what it matched; run the same command locally to see it."
+            exit 1
+          fi
+          if [[ $code -eq 3 ]]; then
+            echo "::error::identity exposure check could not CLASSIFY the roster (exit 3) — clients.kind returned a value the guard does not know is a person or not. This is not an availability failure: the read worked. Classify it in NON_PERSON_KINDS, or the gate is off for everyone."
+            exit 1
+          fi
+          if [[ $code -ne 0 ]]; then
+            echo "::warning::identity exposure check could not run (exit $code) — not a finding, and not a reason to block. The tree-mode baseline in PRE_FLIP_HEALTH_CHECK.md still covers this."
+          fi
+          exit 0
+
+      # `git diff --check` is the whitespace gate, and .gitattributes makes it
+      # blind to every `-text` pinned path -- 98 files on this branch, most of
+      # them the exit installer's own executable code. Reproduced 2026-09-16: a
+      # CRLF-to-LF flip on a pinned capture passed `git diff --check` with
+      # exit 0 and no output. This closes that hole using the same pin list.
+      - name: Did a byte-pinned file quietly change its line endings?
+        run: |
+          set +e
+          node scripts/byte-pinned-line-ending-check.js --diff="origin/${{ github.base_ref }}"
+          code=$?
+          set -e
+          if [[ $code -eq 1 ]]; then
+            echo "::error::A byte-pinned (.gitattributes -text) file changed its line-ending composition. If the capture was deliberately re-taken, re-run with --accept-recapture=<path> and say so in the PR."
+            exit 1
+          fi
+          if [[ $code -ne 0 ]]; then
+            echo "::warning::byte-pinned line-ending check could not run (exit $code) — not a finding."
+          fi
+          exit 0
+
+  module-check:
+    needs: gate
+    if: needs.gate.outputs.skip != 'true'
+    # Phase C step C3 (docs/plans/2026-09-24-modularization-c3-plan.md). Proves
+    # the src/index/ script fragments can be converted to ES modules one at a
+    # time: each parses on its own, the assembled script parses as a module, no
+    # new duplicate top-level name, and no code running at load uses a name a
+    # later fragment declares. A separate job because it needs the acorn
+    # parser and the `unit` job is dependency-free. package.json is
+    # content-pinned (F27 closure, leave-evidence fingerprint), so acorn is
+    # installed into a temp prefix at an exact version and never declared.
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      # A shallow checkout. fetch-depth 0 fetched every branch's full history,
+      # which outgrew this job's 5-minute limit on 3 Nov 2026 (the checkout
+      # alone ran 5 min and the job was cancelled). Only the annotate-only step
+      # needs the base, and it fetches that one commit itself, below.
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 1
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Build index.html and js/ from src/index/ (build output, not committed)
+        uses: ./.github/actions/build-index
+      - name: Install the parser and scope analyser into a temp prefix (package.json untouched)
+        run: npm install --no-save --no-package-lock --prefix "$RUNNER_TEMP/c3" acorn@8.15.0 eslint-scope@9.1.2
+      - name: Module readiness checks
+        env:
+          NODE_PATH: ${{ runner.temp }}/c3/node_modules
+        run: node scripts/check-modules.js --report
+      # On-demand loading safety nets (docs/plans/2026-09-28-load-per-tab-plan.md):
+      # the approve path stays in core, and no new button or typeof guard may
+      # reach into another on-demand area without being recorded.
+      - name: On-demand loading safety nets
+        env:
+          NODE_PATH: ${{ runner.temp }}/c3/node_modules
+        run: node scripts/check-lazy-safety.js
+      # An annotate-only step (imports/exports added, nothing moved) must leave
+      # the served page byte-identical to the base branch. check:index cannot
+      # prove that: it compares the build with the working tree and HEAD, and
+      # the PR commits the regenerated page. Opt in with the label.
+      - name: Served page is byte-identical to the base branch (label annotate-only)
+        if: github.event_name == 'pull_request' && contains(github.event.pull_request.labels.*.name, 'annotate-only')
+        env:
+          NODE_PATH: ${{ runner.temp }}/c3/node_modules
+        run: |
+          git fetch --no-tags --depth=1 origin "+refs/heads/${{ github.base_ref }}:refs/remotes/origin/${{ github.base_ref }}"
+          node scripts/check-modules.js --against="origin/${{ github.base_ref }}"
+
+  entry-links-boot:
+    # Every signed-out special entry link (?intake=1, ?onboarding=1,
+    # ?onboarding=ai, #smm-weekly-report) must reach its own screen in a real
+    # browser. On 2026-09-24 ?intake=1 hung on its skeleton because boot read a
+    # later fragment's `let` before it initialised; moving fragments and making
+    # them modules (phase C) changes exactly that load order, so this runs on
+    # every pull request. Fully offline: every backend call is answered empty.
+    # package.json is content-pinned, so Playwright goes into a temp prefix.
+    # 40, not 25: the job grew to about 20 minutes on main by 2026-10-08 as
+    # suites were added, so an ordinary slow runner crossed 25 and was cancelled
+    # mid-suite with nothing failing (three times that day).
+    #
+    # Split into parallel parts (2026-10-17, session Turbo): as one job it took 31
+    # minutes on a pull request and hit its 40-minute limit on main (cancelled four
+    # times on 2026-10-16). Three parts since 2026-10-19 (session Express), each
+    # running its suites three side by side (scripts/ci-lanes.js). Every suite runs
+    # in exactly one part, chosen from measured times so the parts finish together;
+    # test/ci-shards-wired.js fails if a suite has no part or a part is missing.
+    # A suite runs even after an earlier one in its part failed, so one red run
+    # names every broken suite.
+    needs: changes
+    if: needs.changes.outputs.full == 'true' && needs.changes.outputs.browser == 'true'
+    runs-on: ubuntu-24.04
+    env:
+      CI_DEEP: ${{ needs.changes.outputs.deep }}
+    # 25, not 15 (3 Nov 2026): part 3's suites alone ran about 12.5 minutes, and
+    # an ordinary checkout takes 1 to 3 minutes, so the job was cancelled at 15
+    # with nothing failing (#2579, and 12 to 14.5 minutes on other PRs that day).
+    # The lasting fix is to move suites into a fourth part; until then this
+    # limit is a safety net, not a test budget.
+    # 40, not 25 (15 Dec 2026): part 3 had grown past 25 minutes on every run with nothing failing (all 85 of its
+    # suites passed, then the job was cancelled), and the fourth part is still to be made.
+    # 25 again (15 Dec 2026, OPEN_REPAIRS 798): the old part 3 is now parts 3, 4 and 5, about a third each.
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3, 4, 5, 6]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Build index.html and js/ from src/index/ (build output, not committed)
+        uses: ./.github/actions/build-index
+      - name: Install Playwright into a temp prefix (package.json untouched)
+        uses: ./.github/actions/playwright-browsers
+        with:
+          browsers: chromium
+      - name: Entry link and client browser checks, three side by side (part 1 of 6)
+        if: ${{ matrix.part == 1 }}
+        env:
+          NODE_PATH: ${{ runner.temp }}/pw/node_modules
+        run: |
+          node scripts/ci-lanes.js --lanes=3 <<'LANES'
+          Trial reels: every action on every surface (card 1440 and 390, Production, SMM, Kasper, client, Notes, two tabs, slow and refused answers); findings marked KNOWN when open (OPEN_REPAIRS 576)|node test/trial-reels-action-matrix-browser.js
+          [night] Trialcheck2 audit, 20 Nov: words typed for a version survive a failed save; a refusal reads the card again|node test/trialcheck2-card-browser.js
+          [night] Caption helper (call to action, platform, note, title ideas, hashtags, redo; desktop and phone, light and dark)|node test/caption-helper-browser.js
+          [night] Trial reels card polish: every action shows at once and a refusal puts it back; no dropped pill; unboxed switch and row buttons|node test/trial-reels-polish-browser.js
+          [night] Round-5 unread badges for every signed-in staff member, whatever the old row says: people bubbles, Needs you, To answer (mocked)|node docs/syncview-design/tests/unread-badges-v2-browser.js
+          A comment in SyncLinear or Samples shows the moment it is sent, never locks the box or loses the caret, and retries by itself (slow server, errors, refusal, leaving the item) (mocked)|node docs/syncview-design/tests/comments-instant-send-browser.js
+          [night] The boot flags read, the review switch read and the roster Sheets read retry once (mocked)|node test/boot-reads-retry-browser.js
+          [night] Kasper Clients tab is admin-only and read-only|node docs/syncview-design/tests/clients-admin-browser.js
+          Trial version card (step 6): Notes per version|node test/trial-step6-notes-browser.js
+          Client link Analytics reads the database behind its flag, Sheets as fallback|node docs/syncview-design/tests/analytics-mirror-read-browser.js
+          Trial reels timing: the winner toast shows on the click, and a card set to Posted shows On trial in about a second|node test/trial-reels-timing-browser.js
+          Trial version card (step 8 part 2): staff send-back after Scheduled on the review boards|node test/trial-step8b-boards-browser.js
+          Expanded client Samples and Analytics phone states|node docs/syncview-design/tests/client-links-expanded-browser.js
+          Moving a post offers to move its thumbnail's and video's due date too (Month, date box, Set days; mocked)|node test/dates-follow-browser.js
+          Trial card polish (items 3, 4, 5): one quiet trial line, compact rows (1440 and 390)|node test/trial-polish-compact-browser.js
+          Client link Sheet: a caption or a suggested post is never lost (refresh, offline, closed tab, busy server, the team on the same card)|node test/client-sheet-never-lost-browser.js
+          Trial version card (step 4): the staff card's trial strip and the selected version's parts|node test/trial-step4-card-browser.js
+          A client's answer on a trial card lands on its version, also with the tab closed|CLIENT_TRIALS_QUICK=1 node test/client-trial-answers-browser.js
+          Two notes sent close together both stay in the thread and in the card's calendar copy, whichever the server answers first (desktop and phone) (mocked)|node docs/syncview-design/tests/note-send-overlap-browser.js
+          Create Post batch description editor (mocked)|node test/create-post-batch-description-browser.js
+          Create posts from the filming plan: ticks, texts, refresh, closed plan and phone (mocked)|node test/create-post-plan-browser.js
+          Who has it: the name on the Sheet's status bars, nobody yet, a failed read and a client link (mocked)|node test/who-has-it-browser.js
+          A second status pick while the first is still saving reaches production-write (mocked)|node docs/syncview-design/tests/cal-status-pick-during-save-browser.js
+          Trial reels: a change is about the version it was asked on, and Approve after tweaks names it|node test/trial-reels-change-naming-browser.js
+          The team's Calendar bar has no box, and the cards use the room that is left (bar, menus, five window and card sizes)|node test/calendar-quiet-bar-browser.js
+          Leads page: pipeline, drag, person panel, refused saves logged (mocked)|node docs/syncview-design/tests/crm-leads-browser.js
+          Templates client page shows Audience and copies the brief|node docs/syncview-design/tests/templates-audience-copy-browser.js
+          Calendar card video and thumbnail buttons each have their own icon and tooltip|node docs/syncview-design/tests/calendar-prod-button-icons-browser.js
+          Top bar keeps flat tabs on a page with no tab of its own (Messages)|node docs/syncview-design/tests/header-nav-no-active-tab-browser.js
+          Saves outside the gateway report their refusals to the failed-saves log|node docs/syncview-design/tests/failed-saves-beacon-browser.js
+          A reply under an old round-0 comment saves with no round, never a 500 (mocked)|node docs/syncview-design/tests/comment-round-zero-browser.js
+          The client link shows staff notes as the team and never receives a staff name (mocked)|node docs/syncview-design/tests/note-author-client-browser.js
+          Projects Hub page: This week and Projects read the local answers (mocked)|node test/projects-hub-page-browser.js
+          LANES
+      - name: Entry link and client browser checks, three side by side (part 2 of 6)
+        if: ${{ matrix.part == 2 }}
+        env:
+          NODE_PATH: ${{ runner.temp }}/pw/node_modules
+        run: |
+          node scripts/ci-lanes.js --lanes=3 <<'LANES'
+          Kasper's answers on a trial card: one press each, shown at once, never lost (slow line, lost answer, reload, Undo, Scrap, Drop)|node test/trial-kasper-answers-browser.js
+          [night] Trialcheck audit, 19 Nov: the staff card's findings on a v2 trial card|node test/trialcheck-card-browser.js
+          [night] Trial version card (step 1b): on a v2 card the SMM tab, Kasper and the client link list a card when a version's part waits, whatever the card's status (Scheduled included); the Review badge agrees; rules null reads as today|node test/trial-v2-queues-browser.js
+          [night] Month and Week loading skeleton is the loaded grid (desktop light and dark)|node test/calendar-month-week-skeleton-shape-browser.js
+          The one Trial menu: the switch, the Trial reels button, the strip's menu and Set all behave as one menu, fully offline|node test/trial-one-menu-browser.js
+          [night] Time off lifecycle from request to return, 35 coverage gates (mocked backend)|NODE_OPTIONS=--require=./test/helpers/single-file-index.js node qa/pto-lifecycle/run.js
+          Split load, opt-out and on-demand areas (browser)|node docs/syncview-design/tests/split-load-browser.js
+          [night] Make trial reels button on an approved video card: picker, one request, its status|node test/trial-request-button-browser.js
+          Trial card, 18 Nov feedback (items 1 and 3): the tabs and their + only; the + has two choices; Drop-only menu|node test/trial-minimal-card-browser.js
+          [night] A client scraps a trial card, every view and every case|node test/client-trial-scrap-browser.js
+          Every button's code exists (staff tabs, entry links, client link)|node docs/syncview-design/tests/inline-handlers-browser.js
+          Trialcheck audit, 19 Nov (finding 8): the review boards' Thumbnail and Caption steps keep the version switch|node test/trialcheck-review-browser.js
+          Templates, Filming plans, Post, Submit, Time off and the weekly report keep what was typed over a refresh (mocked)|node test/words-stay-in-forms-browser.js
+          A client link opens its page in one step, in the right order, and says so when it cannot|node qa/boot/client-entry-sequence.js
+          Trial card, 18 Nov feedback (item 4): each version's own Generate caption|node test/trial-version-caption-browser.js
+          Mark done, Reopen and Delete on a note show at once and are never lost (slow or lost server, click while opening, fast clicks, two people, refusal, reload; Calendar, Samples, SyncLinear) (mocked)|node docs/syncview-design/tests/notes-mark-done-instant-browser.js
+          Calendar write guard (fresh flag read, hold, pause, zero n8n)|node test/calendar-write-guard-browser.js
+          Trial version card (step 8 part 1): each part approves by itself|node test/trial-step8a-parts-browser.js
+          Frame.io comments in a card's Notes without the player, kept five minutes (every signed-in staff member, whatever the old row says; mocked)|node test/frame-comments-in-notes-browser.js
+          Client link accepts the split way-back key and still refuses every other key|node docs/syncview-design/tests/client-link-split-key-browser.js
+          Trial reels: a refused link or drop on the version on the card puts the card's link back|node test/trial-reels-link-guard-browser.js
+          A carousel on Kasper's board says so and opens in Drive from the card|node test/review-stage-kasper-carousel-browser.js
+          Notify client button and confirm box (Calendar and Samples, desktop and phone)|node docs/syncview-design/tests/notify-client-browser.js
+          Trial versions: a status pill's tooltip never sits over its menu and never comes back after it closes|node test/trial-hover-tooltip-browser.js
+          The YouTube title is added to and removed from one card at a time (mocked)|node test/yt-title-add-browser.js
+          Flipping through a carousel's pictures (arrows, keys, swipe, full screen; client link, computer and phone; mocked)|node test/carousel-flip-browser.js
+          Create Post names and who does the work survive a refresh, and are not offered twice (mocked)|node test/create-post-names-kept-browser.js
+          Trial version card (step 9): Post tab and Today treat a picked winner as an ordinary post|node test/trial-step9-post-today-browser.js
+          Instagram Calendar cover stays with the client it was picked for|node test/instagram-cover-client-switch-browser.js
+          Notes composer (comment / client / request change) and folding threads (mocked)|node docs/syncview-design/tests/notes-composer-threads-browser.js
+          Client credentials dialog shows and edits only its own client|node test/credentials-modal-client-switch-browser.js
+          Hub page gate: staff-only, signed-out and non-admin visitors see nothing (mocked)|node test/hub-page-gate-browser.js
+          LANES
+      - name: Entry link and client browser checks, three side by side (part 3 of 6)
+        if: ${{ matrix.part == 3 }}
+        env:
+          NODE_PATH: ${{ runner.temp }}/pw/node_modules
+        run: |
+          node scripts/ci-lanes.js --lanes=3 <<'LANES'
+          [night] Trial reels round 2 on the review page: the client's Not this one, Kasper's tiles drawn with the card and a video mark for no picture, the player's shape|node test/trial-reels-round2-review-browser.js
+          Kasper's review page: nothing pressed is lost (every press cut off by a reload, no internet, the next card at once) and nothing is saved twice|node test/review-stage-kasper-press-kept-browser.js
+          [night] Messages inbox (list, read and unread, reply through Notes, posted drops out, phone) (mocked)|node docs/syncview-design/tests/messages-inbox-browser.js
+          Client review link works on phones (approve + request change)|node docs/syncview-design/tests/client-phone-review-browser.js
+          Trial card, Post it (743): a v2 trial card can be marked Posted from its strip, and several cards at once in select mode|node test/trial-post-it-browser.js
+          [night] Trial reels client link safety: a kept change carries the version's revision, and is dropped (never re-sent) once the version moved or the post is scheduled; a lost version Approve is kept and re-sent|node test/trial-reels-held-change-browser.js
+          [night] Trial versions (V2): import several versions from a Frame folder behind trial_versions_v2, one all-or-nothing write|node test/trial-versions-import-browser.js
+          Caption history (icon behind its switch, versions, highlights, put back with Undo; desktop and phone, light and dark)|node test/caption-history-browser.js
+          Trial reels switched on for everyone: non-trial cards unchanged on the client link, and Kasper's queue not held back by the trial reads|node test/trial-reels-everyone-browser.js
+          Trialcheck2 audit, 20 Nov: the client's unsent change keeps its version; the change box on the review pages|node test/trialcheck2-review-browser.js
+          Trial versions (V1): each version row's status picker is the card's own, behind trial_versions_v2, admin and SMM only|node test/trial-version-status-browser.js
+          Create Post and the Calendar dialog save through the one server door (mocked)|node docs/syncview-design/tests/prod-write-gateway-browser.js
+          Trial version card (step 8 part 2): Tweaks Needed on a Scheduled trial card asks first|node test/trial-step8b-card-browser.js
+          Trial reels on a card the AI editor has not logged: switch on, add Video A and B by pasting their links|node test/trial-reels-empty-card-browser.js
+          What was asked on a video in Frame.io, on the review page, and a round of timed notes sent there (retry, refresh, refusal, narrow screen) (mocked)|node test/review-stage-frame-notes-browser.js
+          Messages button badge live from page load, icon stays put (mocked)|node docs/syncview-design/tests/messages-badge-boot-browser.js
+          [night] Time off page walk (requests, balances and the admin views; mocked backend)|node docs/syncview-design/tests/pto-ui-polish.js
+          An emoji on a note shows at once, is kept and answers the note (slow server, errors, refusal, live from a teammate, Samples, Messages, phone, the client sees Synchro team) (mocked)|node docs/syncview-design/tests/note-reactions-browser.js
+          TikTok queue poll backs off when quiet and resumes on a change|node test/tiktok-poll-backoff-browser.js
+          Promo cards and day labels behind calendar_marks (staff, client link, failed save)|node test/calendar-marks-browser.js
+          Trial card: another version's thumbnail keeps its shape on the Calendar card|node test/trial-tab-thumb-shape-browser.js
+          Samples keeps the caret in the same box across a hide and return|node docs/syncview-design/tests/sxr-focus-return-browser.js
+          A client scraps a trial card, and none of its versions stays behind|CLIENT_TRIALS_QUICK=1 node test/client-trial-scrap-browser.js
+          Calendar work item hover card and per-card files menu|node docs/syncview-design/tests/calendar-hover-files-browser.js
+          Calendar globe menu: profiles, filming plan, Templates, and back|node docs/syncview-design/tests/calendar-client-menu-browser.js
+          Expanded staff Selection and Samples phone states|node docs/syncview-design/tests/staff-selection-samples-browser.js
+          Who covers for an account manager who is away (Time Off, Today, client menu; mocked)|node test/time-off-cover-browser.js
+          A click on a pop-up's backdrop never falls through to the page underneath|node docs/syncview-design/tests/backdrop-press-fallthrough-browser.js
+          Messages chat day dividers follow the reader's day and read as dates|node docs/syncview-design/tests/messages-day-divider-browser.js
+          Trial reels on the editor's Today: a version asked to change while the card keeps its review stage is listed with the tweaks, and leaves once the new cut is in|node test/trial-reels-today-browser.js
+          Client Credentials: notes are hidden until somebody shows them, and showing them is recorded|node test/credentials-notes-hidden-browser.js
+          LANES
+      - name: Entry link and client browser checks, three side by side (part 4 of 6)
+        if: ${{ matrix.part == 4 }}
+        env:
+          NODE_PATH: ${{ runner.temp }}/pw/node_modules
+        run: |
+          node scripts/ci-lanes.js --lanes=3 <<'LANES'
+          [night] Watch here viewer (Calendar card, SMM and Kasper review, desktop and phone, no button for clients)|node test/frameio-viewer-browser.js
+          Trials, Dec 2026: a press is kept until it lands (lost answer, offline, server down), and the winner steps can be finished|node test/trial-press-kept-browser.js
+          A background Calendar refresh keeps the card in view in place on every view|node docs/syncview-design/tests/calendar-refresh-scroll-browser.js
+          [night] Urgent ping uses the stamp the database holds, and a refused ping can be refreshed|node docs/syncview-design/tests/urgent-ping-fresh-round-browser.js
+          Every pop-up closes the same way, part two (SyncLinear, Kasper, Workload, Analytics)|node docs/syncview-design/tests/popup-behaviour-areas-browser.js
+          [night] Trial reels on the review page: Video B of 5, one version at a time, today's saves once a stage is done|node test/trial-reels-review-browser.js
+          Trial cards: a change asked in the video window reaches the version on screen, and a new cut moves only its version|node test/trial-notes-change-browser.js
+          [night] Generate caption off n8n (no n8n fallback, function path, transcript box, desktop and phone)|node test/caption-generate-browser.js
+          Trial reels in Production's Assets: one Deliverable file row per version, its state and its Edit|node test/trial-reels-production-browser.js
+          A note shows the moment it is sent and is never lost (slow server, error then retry, double click, refresh mid-send; desktop and phone) (mocked)|node docs/syncview-design/tests/note-send-outbox-browser.js
+          A Calendar Retry sends the status the person chose (mocked)|node docs/syncview-design/tests/lost-work-retry-intent-browser.js
+          Notes reopen without a needless skeleton, and a reply sent while loading goes at once (staff; mocked)|node docs/syncview-design/tests/notes-quick-open-reply-browser.js
+          Trial card polish (item 2): a trial starts from the card's own In Progress pills|node test/trial-polish-normal-start-browser.js
+          Trial version card (step 5b): the editor's and designer's side in Production|node test/trial-step5b-editor-browser.js
+          Trial version card (step 5): pick the winner, each step reported, then winner_set|node test/trial-step5-card-browser.js
+          Trial version card (step 4): Production mirrors the Calendar per version|node test/trial-step4-production-browser.js
+          Expanded staff Calendar phone states in both themes|node docs/syncview-design/tests/staff-calendar-expanded-browser.js
+          Client approve and request-changes requests are unchanged|node test/client-review-requests-unchanged-browser.js
+          Trial reels, many clients in one read: one Kasper queue load makes one trial-reels request, an old function falls back to one per client, and a 429 is retried after Retry-After|node test/trial-reels-batch-browser.js
+          Client link Sheet loading skeleton has the client Sheet's shape (desktop and phone)|node test/client-sheet-skeleton-shape-browser.js
+          Carousel preview (first image, About this post, a carousel opening the card; client link and staff; mocked)|node test/carousel-preview-browser.js
+          The new-version reminder works on a host that sends no ETag or Last-Modified: it compares the build's own name (fake clock; mocked)|node test/app-update-build-stamp-browser.js
+          Client approve and request-changes always save through the function|node test/calendar-client-approve-function-browser.js
+          Templates client page shows the optional Call notes tab next to Editor spec|node docs/syncview-design/tests/templates-call-notes-browser.js
+          A Calendar card moves only by its grip, and a cut-off title shows the app's own tooltip|node docs/syncview-design/tests/calendar-grip-drag-tooltip-browser.js
+          [night] Kasper's Log time off card (mocked backend)|node docs/syncview-design/tests/pto-admin-log-browser.js
+          The new-version bar asks a working tab once per burst of publishes and never reloads a draft away (fake clock; mocked)|node test/app-update-quiet-browser.js
+          Calendar status filter (Show only / Hide) on desktop and phone|node docs/syncview-design/tests/calendar-card-status-filter-browser.js
+          Calendar card "No video linked" warning stays clear of the button pile|node docs/syncview-design/tests/calendar-warn-pile-overlap-browser.js
+          Templates client page shows the client's social links|node docs/syncview-design/tests/templates-social-links-browser.js
+          Desktop parity read snapshots retain the write refusal|node docs/syncview-design/tests/desktop-parity-relay.js
+          LANES
+      - name: Entry link and client browser checks, three side by side (part 5 of 6)
+        if: ${{ matrix.part == 5 }}
+        env:
+          NODE_PATH: ${{ runner.temp }}/pw/node_modules
+        run: |
+          node scripts/ci-lanes.js --lanes=3 <<'LANES'
+          [night] Trial version card (step 7): Month, Week and phone show one dot per live version|node test/trial-step7-month-browser.js
+          Typed captions, notes, comments and descriptions survive a closed tab or a failed save (mocked)|node docs/syncview-design/tests/lost-work-drafts-browser.js
+          Trial reels: one card's whole journey across the card, Production, the SMM, Kasper and the client link (Probe's check)|node test/trial-reels-journey-browser.js
+          [night] Trial reels, Nightreel's live walk: Not this one stays said in Tweaks Needed, the SMM gets a new cut in Tweaks Needed, Kasper's Client dropped tile and undated header|node test/trial-reels-nightreel-browser.js
+          [night] Trial card: the Ping Kasper button when a version waits on him, its message and its marker|node test/trial-kasper-ping-browser.js
+          Kasper Clients "New client" previews, creates and stays admin-only|node docs/syncview-design/tests/clients-create-browser.js
+          [night] Kasper Clients profile shows onboarding checklist, resources and HubSpot state to admins only|node docs/syncview-design/tests/clients-onboarding-browser.js
+          [night] Trial versions (V4, 688): the review boards' Version tabs, each version's own thumbnail and caption on its parts, one Approve covers its parts, a change picks its part|node test/trial-version-review-parts-browser.js
+          One tip per hover: no browser tooltip next to a styled one, on Production, a batch page and the Calendar|node test/no-double-tooltip-browser.js
+          Trial version card (step 5b part 2): Production list rows show each version's status|node test/trial-step5b-list-browser.js
+          Trial card polish (item 7): the Trial reels switch shows only to the listed staff|node test/trial-polish-switch-gate-browser.js
+          Trial version card (step 5 part 3): the Drop swap and switching a v2 trial off|node test/trial-step5-swaps-browser.js
+          Trials in SyncLinear: a press shows at the click; slow, lost and refused answers, a refresh mid-save, two people|node test/trial-production-saves-browser.js
+          Samples write guard (fresh flag read, hold, pause, zero n8n)|node test/samples-write-guard-browser.js
+          Words and statuses on the Calendar and Samples survive a refresh right after them (mocked)|node test/typed-words-survive-refresh-browser.js
+          A Calendar save that failed offline is resent when the browser is back online (mocked)|node docs/syncview-design/tests/cal-offline-resend-browser.js
+          Sheet loading skeleton has the loaded Sheet's shape (desktop light and dark, phone, first paint)|node test/calendar-sheet-skeleton-shape-browser.js
+          Client Calendar Expanded layout, sections and dialogs|node docs/syncview-design/tests/client-calendar-expanded-browser.js
+          The status in the video window: the Sheet's bar, menu and saving line, computer, phone and client link (mocked)|node test/notes-status-browser.js
+          Trial version card (step 1b, the route gate): on a v2 trial card a client's change-request root and the approve after a client's caption edit write no status (the words still save); a v1 card as today|node test/trial-route-gate-browser.js
+          Messages New and All switch, what counts as new, live badge (mocked)|node docs/syncview-design/tests/messages-new-view-browser.js
+          Quick jump opens a client on a tab from the keyboard|node docs/syncview-design/tests/quick-jump-browser.js
+          Creatives open on their own work in Workload and SyncLinear|node docs/syncview-design/tests/smart-defaults-browser.js
+          Staff sign-in, account menu keyboard, wrong-role refusals and sign-out purge (mocked)|node docs/syncview-design/tests/b4-staff-login.js
+          What to change in the video on the SyncLinear task: Done and "Can't do it", kept through a redraw and a slow server (mocked)|node docs/syncview-design/tests/frame-notes-task-browser.js
+          A task in SyncLinear opens on the work: the description first and whole, the cut plays next to what to change, the client's rules, Files (mocked)|node docs/syncview-design/tests/task-opens-on-the-work-browser.js
+          Samples Sheet and Review loading skeletons have the loaded shape (desktop light and dark)|node test/samples-sheet-skeleton-shape-browser.js
+          Sheet strip wheel reads a long open caption (scrolls it, stops at its end, slides between cards)|node test/calendar-sheet-caption-wheel-browser.js
+          The thumbnail folder opens from the card's Files menu, not its own row icon (desktop and phone)|node test/calendar-thumb-folder-in-files-browser.js
+          Entry links reach their screens|node docs/syncview-design/tests/entry-links-boot-browser.js
+          Ads Hub page: Insights, Dashboard, Analysis and Ads read the local answers (mocked)|node test/ads-hub-page-browser.js
+          LANES
+      - name: Entry link and client browser checks, three side by side (part 6 of 6)
+        if: ${{ matrix.part == 6 }}
+        env:
+          NODE_PATH: ${{ runner.temp }}/pw/node_modules
+        run: |
+          node scripts/ci-lanes.js --lanes=3 <<'LANES'
+          [night] A client answers a trial card on Review and in Notes, every case: a lost line, a reload, a closed tab, newer work|node test/client-trial-answers-browser.js
+          Every pop-up closes the same way (Escape, outside click, focus return, kept text, refresh)|node docs/syncview-design/tests/popup-behaviour-browser.js
+          Two people on one Calendar card get a notice, not an overwrite (mocked)|node docs/syncview-design/tests/lost-work-conflict-browser.js
+          [night] One shared client follows the client tabs; team tabs and client links ignore it|node docs/syncview-design/tests/shared-client-browser.js
+          [night] Trial reels round 3 on the card: a client's change shows at once (the broadcast), every row says its state, Client dropped, small tags, + Add version, one list after the pencil and Escape|node test/trial-reels-round3-card-browser.js
+          Trials tab: trial only cards leave the calendar, labels and the folded undated list|node test/trials-tab-browser.js
+          [night] Trial versions (V3): each version's own thumbnail and caption behind trial_versions_v2, and the winner's copied onto the card with Undo|node test/trial-version-fields-browser.js
+          [night] Trial reels on the staff card behind its switch: today's height, versions, trophy, winner through today's attach, Undo|node test/trial-reels-card-browser.js
+          [night] Trial reels round 2 on the card: the link rows' colour to the end, the state never cut, the versions read again by themselves, Client passed, the Notes player's shape|node test/trial-reels-round2-card-browser.js
+          Switching tabs right after opening, by a signed-in member and by a client link|node docs/syncview-design/tests/tab-switch-boot-browser.js
+          Trial versions on the card (688 part 2): Version A/B/C tabs on the picture in the Quiet look behind trial_versions_v2, the picked version's row, picture and caption shown read only, nothing written; desktop and phone|node test/trial-version-card-tabs-browser.js
+          Trial reels: two staff picking a winner at once never leave the card on another version's link|node test/trial-reels-race-browser.js
+          Trial card polish (items 1 and 6): the card's own link is Version A|node test/trial-polish-version-a-browser.js
+          Production thumbnail titles: batch and sub-issue buttons, per-row states, toast, review, retry, undo, a teammate's run (mocked)|node docs/syncview-design/tests/thumbnail-title-buttons-browser.js
+          Trial reels in the Notes view: a version switch under the player, its Frame.io comments, notes that name it|node test/trial-reels-notes-browser.js
+          Trial card: Compare versions side by side, copy caption, full size picture|node test/trial-compare-browser.js
+          Caption prompts read and save guard (table read, fallback, pause switch)|node test/caption-prompts-guard-browser.js
+          Status rows stay one line and the same height with Urgent on (Calendar and Samples, desktop and phone, both themes and palettes)|node test/calendar-status-row-urgent-height-browser.js
+          Trial version card (step 5 part 2): the Video row's Versions menu|node test/trial-step5-menu-browser.js
+          Trial reels in the Notes view: the status is the picked version's, also when it cannot play there|node test/trial-notes-status-browser.js
+          Notes view previous and next card arrows (mocked)|node test/calendar-notes-prev-next-browser.js
+          Trial version card (step 8 part 3): deleting a change note withdraws that change|node test/trial-step8c-withdraw-browser.js
+          A cold link to a batch parent asks production-comments for no thread and shows no scope refusal (mocked)|node test/prod-batch-parent-comments-cold-browser.js
+          A client link made with tab=review opens on the Review view (Calendar and Samples)|node docs/syncview-design/tests/client-link-review-tab-browser.js
+          Thumbnail zoom: a click on the thumbnail opens it full screen on the client link, the SMM Review tab and Kasper's Review Session (Esc, outside, X; carousel Open in Drive; phone)|node test/thumbzoom-browser.js
+          Samples client approve and request-changes always save through the function|node test/samples-client-approve-function-browser.js
+          Sheet strip runs the full window width and the smallest card size keeps every control (1280, 1440, 1920, phone)|node test/calendar-sheet-full-width-browser.js
+          Kasper's review page: a change note from an earlier round reads grey, last round, instead of staying orange|node test/review-stage-last-round-note-browser.js
+          A client Samples link stays on the Samples review with the new review page on|node test/samples-client-link-review-stage-browser.js
+          Calendar card writes route to calendar-card-write only for clients on its switch (calendar-upsert otherwise)|node test/calendar-card-write-routing-browser.js
+          Phone picture grid reaches the Review bar (no empty band, last row not cut off)|node docs/syncview-design/tests/phone-collection-bottom-gap-browser.js
+          LANES
+
+
+  browser-guards:
+    # Offline browser regression guards that no workflow ran until 2026-10-10
+    # (OPEN_REPAIRS 408). Each was written as the proof of a fix and then never
+    # started again; run on that day's main, 9 of 30 had drifted to failing and
+    # one (clean-urls) was catching a real crash: a fresh Kasper sub-tab address
+    # showed an admin "Could not load data". Fully mocked: no backend, no
+    # credentials. Every step runs even after an earlier one fails, so one red
+    # run names every broken guard. test/browser-guards-wired.js (unit job)
+    # fails when a browser test is added that no workflow runs.
+    needs: changes
+    if: needs.changes.outputs.full == 'true' && needs.changes.outputs.browser == 'true'
+    runs-on: ubuntu-24.04
+    env:
+      CI_DEEP: ${{ needs.changes.outputs.deep }}
+    # Three parts, three suites side by side in each (two since 2026-10-19, session Express; three since 2026-12-23,
+    # OPEN_REPAIRS 930: a part had reached 875 to 894 of its 900 seconds). In a full run each part now takes about 9
+    # minutes. Add a new guard as a line in the shortest part, and a slow one near the top: a part is only as quick as
+    # its last long suite. The lines were shared out again by measured time, slowest first, on 24 Dec 2026.
+    timeout-minutes: 15
     strategy:
       fail-fast: false
       matrix:
@@ -16,18 +735,492 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: '22'
-      - uses: ./.github/actions/build-index
-      - uses: ./.github/actions/playwright-browsers
+      - name: Build index.html and js/ from src/index/ (build output, not committed)
+        uses: ./.github/actions/build-index
+      - name: Install Playwright into a temp prefix (package.json untouched)
+        uses: ./.github/actions/playwright-browsers
         with:
           browsers: chromium
-      - env:
+      - name: Browser regression guards, three side by side (part 1 of 3)
+        if: ${{ matrix.part == 1 }}
+        env:
           NODE_PATH: ${{ runner.temp }}/pw/node_modules
-          ONLY: 'SyncLinear \| (status|assignee|description) \| no internet'
-          TIMES: '10'
-          SHOW: '1'
-          LOG: '1'
         run: |
-          for i in 1 2 3; do node docs/syncview-design/tests/zz-bm-probe.js > out$i 2>&1 & done
-          wait
-          cat out1 out2 out3
-          grep -c FAIL out1 out2 out3 || true
+          node scripts/ci-lanes.js --lanes=3 <<'LANES'
+          [night] A refresh paints the right skeleton and keeps the tab|node test/refresh-skeleton-browser.js
+          Upload forms never lose what was typed (failures, lost answers, full storage)|node docs/syncview-design/tests/upload-never-lost-browser.js
+          Client link Review tab: a comment, a change or words left in a box are never lost (refresh, offline, closed tab)|node test/review-client-never-lost-browser.js
+          [night] Review page owner feedback round 7 (Kasper list button and one-row heading, Notify client by the menu, play buttons autoplay, Analytics hidden behind analytics_hidden)|node test/review-stage-curtain-seven-browser.js
+          [night] The client review page, finishing touches (Finish waits while saving, plain not-saved words, speed button, opens on Review, thumbnails open the viewer, words kept across a reload)|node test/review-stage-finish-polish-browser.js
+          Month, Week and Trials open the Sheet's own card (the same controls and the same saves; staff and client, computer and phone)|node test/month-window-same-as-sheet-browser.js
+          Kasper review polish for every signed-in staff member (check at the click with a rollback, change box stays open, quick note without a spinner, threaded Reply in team threads, the same with no switch row)|node test/review-kasper-polish-browser.js
+          Production pixel checks against the reference|node docs/syncview-design/tests/pixel-wired.js
+          Staff pages first paint, frame by frame (header never moves, no bare Loading line, phone title bar first)|node test/staff-first-paint-browser.js
+          A client's review on a phone (big video, answers in a bar at the bottom, every phone size) and the Month that shows what waits for their OK|node test/client-phone-review-bar-browser.js
+          A Kasper sub-tab address opens even when the later script files are slow|node test/kasper-deep-link-split-race-browser.js
+          A client reviews one post from Month and Week in their own Review page (approve, change, caption, scrap, what is not theirs yet, phone)|node test/month-client-review-browser.js
+          Client link, Ask for a change always clickable (a comment is only a message; with no part picked it asks what should change, inline; one part sends at once; Escape closes)|node test/review-stage-client-ask-change-browser.js
+          Calm Workload switch off leaves the old Workload byte-identical|node docs/syncview-design/tests/workload-calm-off-browser.js
+          Links that open one card (window over Month, the mark that stays, Open in Sheet and back, copy for the team or the client, a client's link for one post, Kasper's ping, phone)|node test/card-links-browser.js
+          Kasper's tab has no header and boots behind one still screen (hard refresh at 1440 and 1280 sampled every frame, empty queue, side panel open and close, phone and client link unchanged)|node test/kasper-page-shell-browser.js
+          Calm Workload view behind its switch (one click to details, saves once)|node docs/syncview-design/tests/workload-calm-browser.js
+          Client link, Collaborative mode on: a part not yet at the client is locked (blurred picture, no video link, caption hidden; collab off and staff unchanged)|node test/collablock-client-parts-browser.js
+          SyncLinear after the big check: posts as headings, keyboard, undo, unsaved words, too many threads, Delete, phone (mocked)|node test/synclinear-big-check-browser.js
+          Smooth part switching on the new review page (only the media fades; panel, header, strip never blink)|node test/review-stage-smooth-browser.js
+          Kasper's Tweaks are on Frame and a typed change on a SAMPLE save from his Review Session, polish on and off (OPEN_REPAIRS 539)|node test/review-stage-kasper-sample-frame-browser.js
+          Client link notes are read only once on screen (390 waits for the conversation, 1440 at once), a reply in a done thread never counts as new, and the Review page names only the team|node test/client-notes-fixes-browser.js
+          Client link first paint, frame by frame (saved theme from the first frame, review-shaped loading screen, no old-page flash)|node test/first-paint-theme-browser.js
+          Every staff switch takes all:true (on for staff in no list, never the client link, a list still a list, a bad row off)|node docs/syncview-design/tests/staff-switch-all-browser.js
+          Kasper's queue waits for the client list (skeleton, then every card at once; the notice names no client)|node docs/syncview-design/tests/kasper-roster-race-browser.js
+          A status pressed with the same client open in a second tab is saved, and a tab in the way is named|node test/two-tabs-status-save-browser.js
+          Client link Sheet and Notes get the team's unread badges behind the same switch (one Synchro team picture, corner count for new, plain number for a waiting question, own notes never count, no staff names, no inbox read; today's look when off)|node test/client-unread-badges-browser.js
+          The public upload page does not list the clients|node test/upload-link-client-search-browser.js
+          Calendar Frame folder button|node docs/syncview-design/tests/calendar-frame-folder-button-browser.js
+          Post tab YouTube and LinkedIn as their own sides behind post_networks_v1 (the switch, Instagram keeps only Also post to Facebook, the YouTube card and Short check, the body per side, each side's queue; switch off is today's page)|node test/post-networks-browser.js
+          A background refresh rebuilds nothing on Workload and Production when nothing changed (list scroll and focus stay, a real change equals a fresh drawing)|node test/calm-refresh-pages-browser.js
+          Archived cards restore|node docs/syncview-design/tests/archived-restore-browser.js
+          Today upload dates: sort order and colours|node docs/syncview-design/tests/today-upload-dates-browser.js
+          Download on a card (full-size video and thumbnail as two files, caption copied, carousels, missing parts, staff only)|node test/card-download-browser.js
+          Public start-here page at /start (loads clean, both tutorial players play, client and videographer views)|node test/start-page-browser.js
+          Today opens new tabs, SyncLinear offers Back to card|node docs/syncview-design/tests/back-to-card-browser.js
+          Staff can reply to a change request in Notes (threaded, post status unchanged); the client link never gets Reply there (OPEN_REPAIRS 744)|node test/staff-reply-on-change-request-browser.js
+          Kasper hiring renders on open and reload|node test/kasper-hiring-reload-browser.js
+          A client sees a post with an N/A part, never a scrapped clip|node test/client-na-posts-browser.js
+          A client deleting their own change request on a Production-linked part also deletes the Production copy (OPEN_REPAIRS 690)|node test/client-delete-front-door-browser.js
+          Instagram cover image|node test/instagram-cover-browser.js
+          Instagram also to Facebook (box on by default, off for a trial, a video carousel or no Page; results apart)|node test/instagram-facebook-browser.js
+          Templates page works for a client with no row yet|node docs/syncview-design/tests/templates-no-row-browser.js
+          Staff Notes composer offers the client audience as soon as Caption is picked on a Production-linked card (Video stays team only)|node test/notes-caption-composer-browser.js
+          TikTok upload steps|node test/tiktok-upload-steps-browser.js
+          Workload, test-client cards only when chosen|node docs/syncview-design/tests/workload-test-clients-browser.js
+          TikTok Cancel stops the post|node test/tiktok-cancel-browser.js
+          Today captions: tweaks needed shows, approved does not|node docs/syncview-design/tests/today-caption-tweaks-browser.js
+          Kasper hiring, an application without a video renders cleanly|node test/kasper-hiring-no-video-browser.js
+          LANES
+      - name: Browser regression guards, three side by side (part 2 of 3)
+        if: ${{ matrix.part == 2 }}
+        env:
+          NODE_PATH: ${{ runner.temp }}/pw/node_modules
+        run: |
+          node scripts/ci-lanes.js --lanes=3 <<'LANES'
+          [night] Kasper's tab boots fast behind kasper_fast_boot (no Refreshing pill, the review page's code and the player's switch start at page start, the first video is asked for before the card paints, a loader instead of the old page on a second visit; off, someone else and wrong shape change nothing)|node test/kasper-fast-boot-browser.js
+          [night] Kasper's second review layout behind review_stage_kasper_layout2 (list on the left, every part on stage, Finish at the top right, vertical and wide videos, today's page when off or narrow)|node test/review-stage-kasper-layout2-browser.js
+          Every everyday save at the same bad moments, first half (refresh, lost answer, no internet, refusal, a second change; mocked)|node docs/syncview-design/tests/bad-moments-browser.js 1/2
+          Clean addresses reach their screens, Kasper sub-tabs included|node test/clean-urls-browser.js
+          [night] Client link header and strip on every width (a picked post wholly in the strip, phone tabs keep their count inside, the open step in view at 320)|node test/review-stage-client-strip-tabs-browser.js
+          Post tab From a card on both sides behind post_sources_v1 (copied server side, no browser upload, same key after a re-copy; switch off is today's page)|node test/post-from-card-browser.js
+          Client link as one page under the new review header (one header on every tab, no Analytics, no frame, Frame.io player on the video step)|node test/review-stage-client-layout-browser.js
+          [night] New review page as one system (one Kasper header on every section, Messages inside the tab, no page scroll, the app's colour tokens)|node test/review-stage-one-system-browser.js
+          The client review page, gauntlet 2 (a post that left the list, words kept per post, a long caption, Escape, arrow keys)|node test/review-stage-gauntlet2-browser.js
+          Calm Workload, every click (pills, chips, one Open link, close three ways, folds, filters, weeks, dark, phone)|node docs/syncview-design/tests/workload-calm-interactions-browser.js
+          Saved submission never traps (Submit and Create Post)|node docs/syncview-design/tests/saved-submission-browser.js
+          Client link opening: everything asked once and early, each tab's own loading shape, the next post ready, the next part at once|node test/client-opening-browser.js
+          A post answered elsewhere stays on the review stage, marked, and typed words go to the team as a note|node test/review-stage-elsewhere-browser.js
+          Finish reviewing draws the eye once every part is answered (slow breathing ring, still with reduced motion)|node test/review-stage-finish-browser.js
+          Post tab trial card: each approved version its own Instagram trial reel (own video, thumbnail, caption, key per letter; a press again sends only what did not go)|node test/post-trial-versions-browser.js
+          Review page player never re-asks for a video it is leaving|node test/review-stage-player-leaving-browser.js
+          The manager's Review tab asks once (no second pop-up, open change requests marked done with Undo, Notes panel opens at the newest message)|node test/review-stage-one-question-browser.js
+          Client link Notes on a post with no video (the box offers only the parts the post has, a change request lands on the first try, a refused status names its part; OPEN_REPAIRS 733)|node test/client-notes-no-video-part-browser.js
+          Client link end state, a held answer and a quoted caption (no lone divider, offline names the connection, caption edit keeps its lines)|node test/review-stage-client-end-words-browser.js
+          Calendar placeholders (planned content slots: staff add, edit, move, delete on Month; client sees them read only on Month and Week)|node test/calendar-placeholders-browser.js
+          Client review message box and caption edits (part chips, comment or change request, the caption itself changes, thin scrollbars)|node test/review-stage-client-composer-browser.js
+          Dialogs stay open on a press that starts inside them (OPEN_REPAIRS 215)|node test/dialog-backdrop-press-browser.js
+          Upload forms: same requests, count control, thumbnail switch, hidden Title|node docs/syncview-design/tests/upload-form-browser.js
+          Post tab names the account each network posts to and lets staff pick one behind post_account_pick_v1 (name beside the toggle, second account saved by the button only, none saved, switch off is today's page)|node test/post-account-pick-browser.js
+          SyncLinear work item opens its Calendar card in a new tab|node docs/syncview-design/tests/open-in-calendar-browser.js
+          Client link small fixes: Full screen on narrow vertical players, Back goes back a tab, Escape closes Notes|node test/review-stage-curtain-ten-browser.js
+          Client link copy, the link pasted is the client it was copied on|node test/client-link-copy-matches-client-browser.js
+          Calm Workload for everyone (workload_calm_staff all:true, hint holds the loader, old staff list still works)|node docs/syncview-design/tests/workload-calm-all-browser.js
+          Review page skeleton has the shape of what loads (client link, 1440 and 390)|node test/review-stage-skeleton-browser.js
+          Post tab folder drop on both sides behind post_sources_v1 (video, cover and caption; pick lists; images as a carousel; one folder at a time; switch off is today's page)|node test/post-folder-drop-browser.js
+          Card rename, read-only for clients, synced for staff|node docs/syncview-design/tests/rename-sync-browser.js
+          TikTok keeps its press key across a reload while the post's outcome is unknown (dropped on success or a 4xx; re-uploads after 20 hours under the same key)|node test/tiktok-press-key-reload-browser.js
+          Polish audit 18 Nov, Production (rename box survives a redraw, comment right-click, Escape goes back, list names, wording)|node docs/syncview-design/tests/polish-production-browser.js
+          Kasper board, urgent cards arrive with a draft open|node test/kasper-board-browser.js
+          A card this browser just saved still takes everyone else's changes to its other fields (OPEN_REPAIRS 636)|node test/calendar-recent-save-adopts-others-browser.js
+          Client review, approve and request changes on the client link|node docs/syncview-design/tests/client-review-write-browser.js
+          Client review notes badges behind the same switch (corner count for new, plain number for waiting, never both, read on open, none when off)|node test/review-client-badges-browser.js
+          Leads Today, Subtitles form, failed posts and hiring rows say it plainly (light, dark, phone)|node test/plain-lists-browser.js
+          Workload, signed out shows no board|node docs/syncview-design/tests/workload-signed-out-browser.js
+          Instagram and TikTok switch|node test/instagram-platform-switch-browser.js
+          Polish audit 18 Nov, Kasper's empty board (the card starts at the top and scrolls)|node test/polish-kasper-empty-board-browser.js
+          Calm Workload, a client row with 3+ days of buffer keeps its green dot (red, orange, mixed grey, dark)|node docs/syncview-design/tests/workload-calm-buffer-dot-browser.js
+          TikTok queue, overdue rows say so|node test/tiktok-overdue-status-browser.js
+          Staff Notes button never counts a reply inside a done thread (history in Notes)|node test/staff-done-thread-badge-browser.js
+          Instagram carousel picker (2 to 10 items, reorder, remove, one create in order)|node test/instagram-carousel-browser.js
+          Onboarding page from the staff menu|node docs/syncview-design/tests/staff-onboarding-page-browser.js
+          Open Post for Me beside every no-account message on the Post tab (desktop and phone; none with an account)|node test/postforme-link-browser.js
+          Today phone actions on one line|node docs/syncview-design/tests/today-phone-actions-browser.js
+          TikTok preview clears when the form empties|node test/tiktok-preview-empty-clearance-browser.js
+          Today: own test client shows for its SMM only|node docs/syncview-design/tests/today-own-test-client-browser.js
+          Refused-write beacon from the built page|node --require ./test/helpers/single-file-index.js test/linear-exit-write-diagnostics-browser.js
+          LANES
+      - name: Browser regression guards, three side by side (part 3 of 3)
+        if: ${{ matrix.part == 3 }}
+        env:
+          NODE_PATH: ${{ runner.temp }}/pw/node_modules
+        run: |
+          node scripts/ci-lanes.js --lanes=3 <<'LANES'
+          [night] Staff never see Analytics while it is hidden (Home, client addresses, logo, Back and Forward open the Calendar; shown changes nothing)|node test/staff-analytics-hidden-routing-browser.js
+          [night] Client link Calendar is read only and its video button opens the in-app viewer (caption, call to action, dates, Month and Week drag; staff unchanged)|node test/client-calendar-read-only-browser.js
+          Every everyday save at the same bad moments, second half (mocked)|node docs/syncview-design/tests/bad-moments-browser.js 2/2
+          A status pressed on a card that still says Saved, syncing is never lost (one tab, two tabs, a closed tab)|node test/status-on-syncing-card-browser.js
+          [night] Client link in a dark browser, frame by frame (dark from the first frame, loading screen in the page's shape)|node test/client-link-dark-first-paint-browser.js
+          Client review page polish behind its switch (Approve spinner then check, no wait cursor, a sent change keeps its box open, no Sending text, delete cross with a confirm, old page when off)|node test/review-client-polish-browser.js
+          Review page first switch, chat and update bar (old list never paints on the first Sheet to Review, phone-style conversation, bar clear of the stage buttons)|node test/review-stage-chat-switch-browser.js
+          Staff Calendar Review tab under the staff bar (toggle never moves, no second heading, old page when off)|node test/review-stage-staff-layout-browser.js
+          Every save on the new review stage ends on screen (no stuck Saving, a slow server says so, a refused save offers Try again)|node test/review-stage-save-browser.js
+          Client link, six owner-approved changes (Enter is a new line on touch screens, calm violet for Ready for your review, no change-your-mind line when empty, phones fold undated posts, your team, clean help poster)|node test/review-stage-client-linkpolish-browser.js
+          [night] Production keyboard focus and accessibility|node docs/syncview-design/tests/prod-a11y-focus.js
+          A client's sent caption edit is their answer for the caption step (saves, tells the team, approves once, moves on; refused save stays)|node test/review-stage-caption-send-browser.js
+          The review page answers every approve, change and note at once (under 150 ms, three modes, phone and desktop, slow server)|node test/review-stage-instant-browser.js
+          A renamed client keeps their address (850): every page, address and client link opens on their own cards|node test/renamed-client-browser.js
+          Calendar and Samples, a failed save, archive or reschedule says so|node test/calendar-samples-save-honesty-browser.js
+          Client review notes in the quiet design behind the same switch (rows, first names, day lines, quiet status words, Reply on hover on team comments only, bubbles when off)|node test/review-client-notes-browser.js
+          The review stage's play button has its final look from the first frame (frame by frame, light and dark, 1440 and 390)|node test/review-stage-first-frame-browser.js
+          A background refresh never moves the review pages (scrolled list and conversation stay, nothing rebuilt when nothing changed, only the changed card replaced, the editor bell beside the title)|node test/review-calm-refresh-browser.js
+          SyncLinear is redrawn in place: a press survives a redraw, 120 changes equal a fresh page, typing keeps its caret, and assigning eight at once saves all eight (mocked)|node test/prod-page-paint-browser.js
+          New review page behind its switches (client link, SMM Review tab, Kasper Review Session; old page when off)|node test/review-stage-browser.js
+          The small card of Month and Week does what the Sheet's card does (status bars, the same saves, failed save, notes, play, moving, phone, client)|node test/month-small-card-browser.js
+          Kasper's With the editors rows: Client · Title on one line, a small grey date below|node test/review-stage-with-editors-row-browser.js
+          Polish audit 18 Nov, Calendar (toolbar order, Month opens on today, view kept, preview)|node test/polish-calendar-browser.js
+          Notes ask who reads the answer when the client wrote last|node test/notes-who-reads-it-browser.js
+          Calendar and Samples, an edit stays with its client|node test/calendar-edit-stays-with-its-client-browser.js
+          Review request scope, assignment, confirmation, refusal recovery and local style drafts|node test/review-stage-kit-browser.js
+          Placeholder to content is a fade (Kasper, Today; none with reduced motion)|node test/loading-fade-browser.js
+          Desktop cards display while checking the full list and never replay an early press|node test/review-first-card-browser.js
+          Calm Workload, no flashing warning on refresh, plan-origin marks, editor name colour|node docs/syncview-design/tests/workload-calm-five-browser.js
+          A new tab opens what its address names however slow the staff check (SyncLinear from a card stays SyncLinear)|node docs/syncview-design/tests/new-tab-slow-staff-check-browser.js
+          Clean tab addresses and default landing|node docs/syncview-design/tests/clean-address-landing-browser.js
+          Production comment thread|node docs/syncview-design/tests/prod-comments-browser.js
+          Notes on a switched-on client link opens straight into the player view (no old dialog first, final shape from the first frame)|node test/review-stage-notes-browser.js
+          The client link's "Open the thumbnail" card fits its tile (Frame.io thumbnail, small icon, whole label, light and dark, 1440 and 390)|node test/review-stage-thumb-frame-browser.js
+          A card shows what the Post page did with it (goes out, posted, did not go out; no taller; nothing guessed)|node test/card-posts-browser.js
+          One scrollbar for the whole app (6px, rounded, the theme's thumb, light and dark; hidden ones stay hidden)|node test/scrollbars-browser.js
+          Production opens within its boot budget (visible root, no Analytics skeleton leak)|node docs/syncview-design/tests/prod-boot-budget.js
+          Post tab (name, platform tint, caption from the Calendar)|node test/post-tab-browser.js
+          Today, Open card carries the card in the address|node docs/syncview-design/tests/today-open-card-address-browser.js
+          The history of a card (one press one line, names, no guessing, window, Sheet and phone; staff only)|node test/card-history-browser.js
+          Post tab caption keeps its exact lines and spaces from the card to the request (Windows paste, From Content Calendar, draft reload); a TikTok photo post with line breaks says TikTok can show one paragraph|node test/post-caption-format-browser.js
+          Staff-only team page at /team (closed until a SyncView key is accepted, then every chapter and screenshot)|node test/team-page-browser.js
+          Post tab source choice: From Content Calendar by default, in the house's small two-option row (not the post-type control); switch off is today's page|node test/post-source-choice-browser.js
+          TikTok upload through the functions|node test/tiktok-upload-browser.js
+          TikTok upload layout|node --require ./test/helpers/single-file-index.js test/tiktok-upload-redesign-browser.js
+          Production list scrolls inside its frame|node docs/syncview-design/tests/prod-list-scroll-containment.js
+          Calendar and Samples link boxes, Escape and Enter|node test/calendar-link-box-keys-browser.js
+          TikTok queue, a failed first read is not an empty queue|node test/tiktok-queue-first-read-browser.js
+          Staff gate stub refuses invented keys beside the fake gateway|node test/staff-gate-stub-refusal-local.js
+          Production rows keep long ids inside the row|node test/prod-row-cell-overflow.js
+          Staff gate seed answers trial-reels reads sent with an invented key in the browser (no live 401s)|node test/staff-gate-trial-reels-stub-local.js
+          LANES
+
+
+  review-stage-phones:
+    # Review page only on a pull request (Pitstop). Two legs side by side, the client's
+    # page and the reviewer's (15 Dec 2026): as one job it ran 15 to 23 minutes.
+    needs: changes
+    if: needs.changes.outputs.full == 'true' && needs.changes.outputs.review == 'true'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        role: [client, kasper]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: ./.github/actions/build-index
+      - name: Install the pinned Safari and Android engines
+        uses: ./.github/actions/playwright-browsers
+        with:
+          browsers: 'webkit chromium'
+      - name: Client and staff review on iPhone and Android, both orientations and themes
+        env:
+          NODE_PATH: ${{ runner.temp }}/pw/node_modules
+          PHONE_SHOTS: ${{ runner.temp }}/review-stage-phones
+          PHONE_ROLE: ${{ matrix.role }}
+        run: node test/review-stage-phone-browser.js
+      - name: Retain fictional phone screenshots, including failures
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: review-stage-phones-${{ matrix.role }}
+          path: ${{ runner.temp }}/review-stage-phones
+          if-no-files-found: error
+
+  repair-checkpoint:
+    needs: changes
+    if: needs.changes.outputs.full == 'true' && needs.changes.outputs.browser == 'true'
+    runs-on: ubuntu-24.04
+    env:
+      CI_DEEP: ${{ needs.changes.outputs.deep }}
+    # Two parts, three suites side by side in each (15 Dec 2026, OPEN_REPAIRS 798). As 30 steps one after
+    # another the job ran about 19 minutes and stopped at its first red step, hiding the ones after it.
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: ./.github/actions/build-index
+      - name: Install the three browser engines
+        uses: ./.github/actions/playwright-browsers
+        with:
+          browsers: 'chromium firefox webkit'
+      - name: Review, Calendar and trial checks on three engines, three side by side (part 1 of 2)
+        if: ${{ matrix.part == 1 }}
+        env:
+          NODE_PATH: ${{ runner.temp }}/pw/node_modules
+        run: |
+          node scripts/ci-lanes.js --lanes=3 <<'LANES'
+          [night] The review boards' layout guard (Chromium and WebKit; Kasper's Review Session and the client link at 1280 to 2560 wide and 125 and 150% zoom, light; no two controls overlap, none cut off, nothing cut short without a tooltip, no sideways scroll; OPEN_REPAIRS 714)|LAYOUT_GUARD_REQUIRE_WEBKIT=1 node test/review-layout-guard-browser.js
+          Kasper's review board and the client link under his conditions (Chromium and WebKit; approves in a row, double click, slow and lost answers, reload during a save, two tabs, an old tab, a full store, the refusal log's reports)|REVIEW_GAUNTLET_REQUIRE_WEBKIT=1 node test/review-board-gauntlet-browser.js
+          An SMM's change request survives another client opened right after it, and a dropped connection (OPEN_REPAIRS 863)|node test/change-request-client-switch-browser.js
+          [night] A client's change request after a reload on a slow line keeps its words, or says it was not saved (OPEN_REPAIRS 691; Chromium and WebKit)|REVIEW_SLOW_WORDS_REQUIRE_WEBKIT=1 node test/review-reload-slow-words-browser.js
+          The client's Scrap clip (Review board top right and Sheet card top right; one press opens a confirm box and writes nothing, Cancel leaves it, Yes writes one row: video, thumbnail and caption N/A plus a note; a refused save puts the card back; never on a team page)|node test/review-stage-client-scrap-browser.js
+          [night] Trial version tabs on the review boards in WebKit (688; the segmented control, each version's own parts once, the Trial chip, 1440 and 390)|TRIAL_TABS_ENGINE=webkit TRIAL_TABS_REQUIRE_WEBKIT=1 node test/trial-version-review-parts-browser.js
+          The staff usage log reports pages, tabs, times and where an SMM approval came from, with no words, and nothing from a test robot|node test/staff-usage-browser.js
+          Polish audit 18 Nov, second pass, Calendar (Chromium and WebKit; a card dragged onto a day in Month and Week saves once and a refused save puts it back; the phone grid's placeholder is centred)|node test/polish2-calendar-browser.js
+          The graphics board lists only graphics at Rocio Approval, the video board only videos at Video Review; Approve hands them to the SMM|node test/rocio-board-browser.js
+          The content Calendar reports what goes wrong, like the review boards and Workload (a refused save and its landing, a reload during a save, a dropped press, an uncaught error, no words)|node test/calendar-reports-browser.js
+          The Workload calendar reports what goes wrong, like the review boards (Chromium and WebKit; a dropped second move, a refused move that later lands, a reload during a save, an uncaught error, no words)|WORKLOAD_REPORTS_REQUIRE_WEBKIT=1 node test/workload-reports-browser.js
+          Saves and frequent reads ask the browser's permission question once, and no read shows an old answer (Chromium, WebKit and Firefox)|ASK_ONCE_ENGINES=chromium,webkit,firefox node test/calls-ask-once-browser.js
+          The Alfred review board lists only parts at Alfred Review and Approve hands them to Kasper|node test/alfred-board-browser.js
+          Alfred board saves - a committed approval is not shown as Not saved, and change requests are judged at Alfred Review|node test/alfred-board-saves-browser.js
+          Video Review is on the Calendar status menu only for the edit bot's videos|node test/video-review-menu-browser.js
+          Calendar Sheet cards can be dragged along the strip|node test/calendar-strip-drag-browser.js
+          LANES
+      - name: Review, Calendar and trial checks on three engines, three side by side (part 2 of 2)
+        if: ${{ matrix.part == 2 }}
+        env:
+          NODE_PATH: ${{ runner.temp }}/pw/node_modules
+        run: |
+          node scripts/ci-lanes.js --lanes=3 <<'LANES'
+          Kasper's change request during a backend stall reaches the Calendar card by itself, once, with no Try again that would post it twice (OPEN_REPAIRS 724; Chromium and WebKit)|KASPER_STALL_REQUIRE_WEBKIT=1 node test/kasper-tweak-stall-recovery-browser.js
+          A client's change request refused after a reload offers the words and Try again, and lands once (OPEN_REPAIRS 697; Chromium and WebKit)|REVIEW_RETRY_REQUIRE_WEBKIT=1 node test/review-reload-retry-browser.js
+          [night] The Calendar Sheet fits the window behind sheet_fit_v1 (Mac and Windows sizes, Chromium and WebKit, wheel, switch off unchanged)|SHEET_FIT_REQUIRE_WEBKIT=1 node test/calendar-sheet-fit-window-browser.js
+          [night] Trial version card queues in WebKit (step 1b; the SMM tab, Kasper and the client link read a v2 card's versions, not its status; 1440 and 390)|TRIAL_TABS_ENGINE=webkit TRIAL_TABS_REQUIRE_WEBKIT=1 node test/trial-v2-queues-browser.js
+          [night] A reload while a client's change request saves says when that save lands, and never for a lost one (Chromium and WebKit)|REVIEW_RELOAD_REQUIRE_WEBKIT=1 node test/review-reload-landed-browser.js
+          [night] Trial card in WebKit (the Ping Kasper button when a version waits on him, its message and its marker; 1440 and 390)|TRIAL_TABS_ENGINE=webkit TRIAL_TABS_REQUIRE_WEBKIT=1 node test/trial-kasper-ping-browser.js
+          [night] A trial version's refused change is sent again unchanged and lands once; a different one is still refused (OPEN_REPAIRS 699; Chromium and WebKit)|TRIAL_RETRY_REQUIRE_WEBKIT=1 node test/trial-change-retry-browser.js
+          Kasper's Scrap clip (Chromium and WebKit; the first press arms it and writes nothing, the second writes one team-only note and sets video, thumbnail and caption to N/A, left alone it disarms; never on the client's or the SMM's page)|KASPER_SCRAP_REQUIRE_WEBKIT=1 node test/review-stage-kasper-scrap-browser.js
+          Checkpoint ownership survives recovery, another tab, storage failure and reload|node test/repair-checkpoint-browser.js
+          [night] Kasper's Redo on each part (Chromium and WebKit; the first click arms it and sends nothing, the second sends the fixed team-only note once and the part goes to Tweaks Needed, left alone it disarms; a post, a sample, phone width; never on the client's or the SMM's page; OPEN_REPAIRS 694)|KASPER_REDO_REQUIRE_WEBKIT=1 node test/review-stage-kasper-redo-browser.js
+          The Calendar Sheet's repaint after one card changes swaps only that card (the whole board's markup is not read in again; same result as a full repaint; a card in use waits; scroll place kept)|node test/calendar-sheet-quick-repaint-browser.js
+          A staff refresh draws the Calendar Sheet's cards once, with the Trial button and the play icon already there (the two switch reads are sent when the page opens and never asked twice)|node test/calendar-boot-switches-browser.js
+          Polish audit 18 Nov, second pass, Production (Chromium and WebKit; a comment's Delete asks first, a deleted comment has no tags, Team only, Check links again, Open in Calendar clear of the breadcrumb)|node docs/syncview-design/tests/polish2-production-browser.js
+          Polish audit 18 Nov, second pass, review pages (Chromium and WebKit; the client's thumbnail step shows it is loading; Kasper's Redo and Ask for a change tooltips)|node test/polish2-review-browser.js
+          Trial card in WebKit (another version's thumbnail keeps its shape on the Calendar card; 1440 and 390)|TRIAL_TABS_ENGINE=webkit TRIAL_TABS_REQUIRE_WEBKIT=1 node test/trial-tab-thumb-shape-browser.js
+          Alfred Review status behind alfred_review_staff (menus, SMM approve routing, ranking, word maps; switch off unchanged)|node test/alfred-review-switch-browser.js
+          Caption boxes on the Calendar Sheet are sized together (a 118-card redraw lays the page out a handful of times; same result; pinned caption keeps its place; hidden spinner still)|node test/calendar-caption-sizing-browser.js
+          The Review page chooses its strip from each card's parts alone (same parts as the whole model; a conversation is built only for the cards on the strip)|node test/review-strip-light-choice-browser.js
+          A test run's diagnostics reports say they are automation and never outlive the test (OPEN_REPAIRS 674)|node test/diagnostics-test-traffic-browser.js
+          A calendar card moves only by its grip (dragging across text selects it; the grip carries the card; a picture cannot)|node test/calendar-grip-only-drag-browser.js
+          LANES
+
+  split-preview:
+    # Plan docs/plans/2026-09-28-load-per-tab-plan.md, step 2: the page with everyone on the parts, forms and
+    # signed-out visitors too, which src/index/split.json does not serve yet. Built in the runner's checkout only.
+    # A first part used to build the split version "as it would ship". The split has shipped since, so that build was
+    # byte for byte the page every other job here checks, and it was dropped on 24 Dec 2026; the three walks that ran
+    # only there moved to entry-links-boot.
+    needs: changes
+    if: needs.changes.outputs.full == 'true' && needs.changes.outputs.browser == 'true'
+    runs-on: ubuntu-24.04
+    env:
+      CI_DEEP: ${{ needs.changes.outputs.deep }}
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Build index.html and js/ from src/index/ (build output, not committed)
+        uses: ./.github/actions/build-index
+      - name: Install Playwright into a temp prefix (package.json untouched)
+        uses: ./.github/actions/playwright-browsers
+        with:
+          browsers: chromium
+      - name: Build with everyone on the parts (runner checkout only)
+        run: node scripts/build-index.js --force-split=parts
+      - name: Split load, on its own (it counts downloads, so it gets the whole runner)
+        env:
+          NODE_PATH: ${{ runner.temp }}/pw/node_modules
+        run: node docs/syncview-design/tests/split-load-browser.js
+      - name: Gates with everyone on the parts, three side by side
+        if: ${{ !cancelled() }}
+        env:
+          NODE_PATH: ${{ runner.temp }}/pw/node_modules
+        run: |
+          node scripts/ci-lanes.js --lanes=3 <<'LANES'
+          entry links boot|node docs/syncview-design/tests/entry-links-boot-browser.js
+          client phone review|node docs/syncview-design/tests/client-phone-review-browser.js
+          staff calendar expanded|node docs/syncview-design/tests/staff-calendar-expanded-browser.js
+          client links expanded|node docs/syncview-design/tests/client-links-expanded-browser.js
+          client calendar expanded|node docs/syncview-design/tests/client-calendar-expanded-browser.js
+          inline handlers|node docs/syncview-design/tests/inline-handlers-browser.js
+          LANES
+
+
+  f27-team-rollback-proof:
+    needs: gate
+    if: needs.gate.outputs.skip != 'true' && (contains(github.event.head_commit.message || '', 'F27') || github.event_name == 'pull_request')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    services:
+      postgres:
+        image: public.ecr.aws/docker/library/postgres:17.11
+        env:
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      PGHOST: localhost
+      PGPORT: 5432
+      PGUSER: postgres
+      PGPASSWORD: postgres
+      PGDATABASE: postgres
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build index.html and js/ from src/index/ (build output, not committed)
+        uses: ./.github/actions/build-index
+      - name: Detect F27 proof source
+        id: source
+        run: |
+          if [[ -f scripts/f27-team-rollback-proof.sql ]]; then
+            echo "present=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "present=false" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Run isolated TEST transaction
+        if: steps.source.outputs.present == 'true'
+        run: |
+          set -o pipefail
+          mkdir -p f27-proof
+          psql -X -v ON_ERROR_STOP=1 -f scripts/f27-team-rollback-proof.sql | tee f27-proof/terminal.txt
+          sha256sum f27-proof/terminal.txt | tee f27-proof/terminal.sha256
+      - name: Outside-n8n terminal observer
+        if: steps.source.outputs.present == 'true'
+        run: |
+          grep -q "F27_PROOF_OK" f27-proof/terminal.txt
+          {
+            echo "## F27 isolated TEST proof"
+            echo
+            echo "- observer: GitHub Actions (outside n8n)"
+            echo "- terminal: F27_PROOF_OK"
+            echo "- receipt hash: $(cut -d' ' -f1 f27-proof/terminal.sha256)"
+          } >> "$GITHUB_STEP_SUMMARY"
+      - uses: actions/upload-artifact@v4
+        if: steps.source.outputs.present == 'true'
+        with:
+          name: f27-team-rollback-proof
+          path: f27-proof/
+          retention-days: 30
+
+  review-gauntlet-pr:
+    # The Gauntlet Three's pull-request form (session Pitstop, 2026-10-19): chromium
+    # at 1440 only, the width staff and clients use most, and the engine the other
+    # browser jobs already run; its three halves (client, reviewer, YouTube title)
+    # side by side on one runner. Only when the review page can change. The other
+    # eight engine and width legs run after merge, on every push to main
+    # (review-gauntlet-three below).
+    needs: changes
+    if: needs.changes.outputs.full == 'true' && github.event_name == 'pull_request' && needs.changes.outputs.review == 'true'
+    runs-on: ubuntu-24.04
+    # Guards seat 1 holds browser-guards part 1 (about 9 min) and repair-checkpoint
+    # (about 2 min); this adds about 6 to 7 min on a review pull request only.
+    timeout-minutes: 25
+    env:
+      CI_DEEP: ${{ needs.changes.outputs.deep }}
+      G3_ENGINES: chromium
+      G3_WIDTHS: '1440'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: ./.github/actions/build-index
+      - name: Install chromium
+        uses: ./.github/actions/playwright-browsers
+        with:
+          browsers: chromium
+      - name: Gauntlet Three on chromium at 1440, three halves side by side
+        env:
+          NODE_PATH: ${{ runner.temp }}/pw/node_modules
+        run: |
+          node scripts/ci-lanes.js --lanes=3 --title="Gauntlet Three (chromium 1440)" <<'LANES'
+          Review action and failure matrix, client|G3_ROLES=client node test/review-stage-gauntlet3-browser.js
+          Review action and failure matrix, reviewer|G3_ROLES=kasper node test/review-stage-gauntlet3-browser.js
+          Engaged YouTube title action and failure matrix|G3_TITLE=1 G3_MODE=matrix node test/review-stage-gauntlet3-browser.js
+          LANES
+
+  review-gauntlet-three:
+    # The wider Gauntlet Three: chromium and webkit at 1440, side by side. Night run
+    # and manual runs only; a pull request runs review-gauntlet-pr. It was three
+    # engines by three widths (nine legs, about 50 min) until 2026-12-16, OPEN_REPAIRS 807.
+    needs: changes
+    if: github.event_name == 'workflow_dispatch' || github.event_name == 'schedule'
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        engine: [chromium, webkit]
+        width: [1440]
+    # Never runs on a pull request.
+    timeout-minutes: 35
+    env:
+      G3_ENGINES: ${{ matrix.engine }}
+      G3_WIDTHS: '${{ matrix.width }}'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: ./.github/actions/build-index
+      - name: Install the selected browser
+        uses: ./.github/actions/playwright-browsers
+        with:
+          browsers: '${{ matrix.engine }}'
+      - name: Review action and failure matrix
+        env:
+          NODE_PATH: ${{ runner.temp }}/pw/node_modules
+        run: node test/review-stage-gauntlet3-browser.js
+      - name: Engaged YouTube title action and failure matrix
+        if: ${{ !cancelled() }}
+        env:
+          G3_TITLE: '1'
+          G3_MODE: matrix
+          NODE_PATH: ${{ runner.temp }}/pw/node_modules
+        run: node test/review-stage-gauntlet3-browser.js
+
+  calendar-ci-result:
+    # The one check that sums this workflow up: red when any job failed or was
+    # cancelled, green when every job passed or was not needed by this change.
+    # Make this the required check, not the individual parts: a part a change
+    # does not need is skipped, and its matrix names never appear.
+    if: always()
+    needs: [gate, changes, unit, identity-exposure, module-check, entry-links-boot, browser-guards, review-stage-phones, repair-checkpoint, split-preview, staff-phone-rules, f27-team-rollback-proof, review-gauntlet-pr, review-gauntlet-three]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Every job passed, or was not needed by this change
+        env:
+          RESULTS: ${{ toJSON(needs) }}
+        run: |
+          echo "$RESULTS" | jq -r 'to_entries[] | "\(.key): \(.value.result)"'
+          bad=$(echo "$RESULTS" | jq -r '[to_entries[] | select(.value.result == "failure" or .value.result == "cancelled") | .key] | join(", ")')
+          if [[ -n "$bad" ]]; then
+            echo "::error::Not green: $bad"
+            exit 1
+          fi
