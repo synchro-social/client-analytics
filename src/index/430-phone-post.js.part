@@ -9,7 +9,7 @@ import { svCarouselFolderOf, svCarouselImageUrl, svCarouselList } from './191-ca
 import { _isClientLink } from './260-production-refresh-boot.js';
 import { _svpWide, svpAll, svpBars, svpCalm, svpEsc, svpFogOn, svpHere, svpIcon, svpLayer, svpMove, svpNow, svpOn, svpOne, svpPicIn, svpPost, svpRoot, svpSay, svpSettle, svpToastAt, svpWhen } from './410-phone-base.js';
 import { SVP_SCRUB, svpHasVideo, svpPlayer } from './412-phone-player.js';
-import { svpFix, svpTroubleHtml, svpWish } from './413-phone-unsaved.js';
+import { svpFix, svpTroubleHtml, svpVersionWish, svpWish } from './413-phone-unsaved.js';
 import { SVP_FIELD, svpDaySheet, svpName, svpOwnStatus, svpStatusSheet, svpText, svpVersionStatus, svpVersionText } from './415-phone-edit.js';
 import { _svpBarsPaint, _svpCal, svpCalToast, svpCard, svpColor, svpVersionSkin, svpVersions } from './420-phone-calendar.js';
 import { svpPostMore } from './432-phone-more.js';
@@ -195,7 +195,7 @@ import { svpNotes, svpNotesStuck } from './435-phone-notes.js';
         if (ver) put('.svp-tabs', svpVersions(p).map(v => `<button type="button" data-ver="${svpEsc(v.letter)}"${v.letter === ver.letter ? ' aria-current="true"' : ''}>Video ${svpEsc(v.letter)}</button>`).join(''));
         if (bh._was !== bars) { bh._was = bars; _svpBarsPaint(bh, bars); }
         const more = (fld, val) => `<h2>${SVP_FIELD[fld]}</h2><button type="button" class="svp-one${val ? '' : ' is-none'}" data-a="${fld}">${svpEsc(val || 'Add it')}</button>`;
-        const words = f => String((ver && !ver.on_card ? ver.effective?.[f] ?? ver[f] : svpWish(p, f)) || '').trim();
+        const words = f => (ver && !ver.on_card ? svpVersionWish(p, ver, f) : svpWish(p, f)).trim();
         put('.svp-title', _calTitlePillShown(p) || p.youtube_title ? more('youtube_title', words('youtube_title')) : '');
         put('.svp-cta', words('cta') ? more('cta', words('cta')) : '');
         const w = svpOne('.svp-words', box), t = svpOne('p', w), cap = ver ? words('caption') : svpWish(p, 'caption');

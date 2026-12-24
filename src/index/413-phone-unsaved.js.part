@@ -5,21 +5,24 @@ import { _svDraftClear, _svDraftNorm } from './131-core-html.js';
 import { _svTypedRead, svTypedDrop, svTypedMine } from './137-core-typed-boxes.js';
 import { loadCalendarPosts } from './150-calendar-hydration-import.js';
 import { _calIsBlankId, _calStatusLabel } from './160-calendar-organize-ui.js';
-import { CAL_TEXT_FIELDS, _calAwaitCardSave, _calConflictResolve, _calConflicts, _calDropUnsent, _calEditBase, _calFreshFields, _calIsAlfredBlock, _calNoteEditBase, _calRetrySave, _calReviewBlockReason, _calSaveFailure, _calSendAgain, _calTextDraftDiscard, _calTextDraftView, _calUnsentFields } from './170-calendar-links-status.js';
+import { CAL_TEXT_FIELDS, _calAwaitCardSave, _calConflictResolve, _calConflicts, _calDropUnsent, _calEditBase, _calForgetUnsent, _calFreshFields, _calIsAlfredBlock, _calNoteEditBase, _calRetrySave, _calReviewBlockReason, _calSaveFailure, _calSendAgain, _calTextDraftDiscard, _calTextDraftView, _calUnsentFields, _calUnsentKeys } from './170-calendar-links-status.js';
+import { _trlFind, _trlFresh, _trlShape, _trlTextKey, _trlTextPut, _trlTextWrite } from './189-trial-reels-card.js';
 import { _isClientLink } from './260-production-refresh-boot.js';
 import { svpAll, svpEsc, svpHere, svpOn, svpPost, svpSay, svpSheet, svpWhen } from './410-phone-base.js';
 import { SVP_FIELD, svpFrame, svpName } from './415-phone-edit.js';
 import { svpCalShow } from './420-phone-calendar.js';
+import { svpDayLook } from './425-phone-month.js';
 import { svpMarkSeen, svpOpenPid } from './430-phone-post.js';
 import { svpOnClient } from './450-phone-menu.js';
     /* THE NEW PHONE INTERFACE: a change of a post that did not save. The app keeps words that are typed (131) and sends a
        status or a day that a refresh cut off by itself (137). What it lacks is here: every save that leaves is written down on
        this phone, for its person, client and post, until the server has it, the person lets it go, or two days have passed.
        The rest of the interface asks svpTrouble(pid) whether something is wrong and svpWish(p, field) what to show.
-       Nothing is sent from here without a tap. */
+       Nothing is sent from here without a tap. Ideas and names of days that did not save (425) are kept in the same place. */
     const SVP_PART = { video_status: 'Video', graphic_status: 'Thumbnail', caption_status: 'Caption', title_status: 'Title', scheduled_date: 'Day' };
     const SVP_KEPT = 'svp_unsaved_v1', SVP_KEPT_MS = 2 * 864e5;
     // { 'person|client|post': { client, name, edits, was, at, no } }. was: what the server said before; no: it was refused. A phone without room still has it until it is closed.
+    // An idea or the name of a day is { client, at, day, ... } (425), under its own id.
     let _svpStore = null;
     const _svpStoreAll = () => {
         if (!_svpStore) try { _svpStore = JSON.parse(localStorage.getItem(SVP_KEPT)) || {}; } catch (e) { _svpStore = {}; }
@@ -30,14 +33,27 @@ import { svpOnClient } from './450-phone-menu.js';
     addEventListener('storage', e => { if (e.key === SVP_KEPT && e.newValue) { _svpStore = null; window.svpTell('cal'); } });
     // The posts stay a moment while another client is read: they are not this client's.
     const _svpOnShow = pid => calState.postsClient && calState.postsClient !== calState.client ? undefined : svpPost(pid);
-    const _svpMine = () => { const me = _writeUiPrincipalKey(); return me && !_isClientLink ? Object.keys(_svpStoreAll()).filter(k => k.startsWith(me + '|')) : []; };
+    // On a client's own link only the names of days are kept.
+    const svpWho = () => _isClientLink ? 'link' : _writeUiPrincipalKey();
+    const _svpMine = () => { const me = svpWho(); return me ? Object.keys(_svpStoreAll()).filter(k => k.startsWith(me + '|')) : []; };
+    const _svpDayKey = o => [svpWho(), calClientSlug(o.client), o.id].join('|');
+    const svpDaysKept = () => _svpMine().map(k => _svpStore[k]).filter(o => o.day);
+    const svpDayKeep = o => { if (!svpWho()) return; _svpStoreAll()[_svpDayKey(o)] = Object.assign(o, { at: Date.now() }); _svpStorePut(); };
+    const svpDayForget = o => { delete _svpStoreAll()[_svpDayKey(o)]; _svpStorePut(); };
     // The post is named by its own client: the one on screen, or for a post that is not on screen the one it was changed on.
     const _svpKeyOf = pid => { const end = `|${calClientSlug(calState.client)}|${pid}`, mine = _svpMine(); return mine.find(k => k.endsWith(end)) || (_svpOnShow(pid) ? '' : mine.find(k => k.endsWith('|' + pid)) || ''); };
     // What a person chose; the time stamps and the overall status only go with it.
     const _svpChosen = k => !/_at$|^status$|after_tweaks$|_platform$/.test(k);
     const _svpFlat = (k, v) => k === 'scheduled_date' ? String(v || '').slice(0, 10) : /_status$/.test(k) ? _calNormStatus(v || 'In Progress') : _svDraftNorm(v);
     const _svpSame = (k, a, b) => _svpFlat(k, a) === _svpFlat(k, b);
-    const _svpBusy = p => !!(_calSaveInFlight[p.id] || _calPendingEdits[p.id] || p._writeUiRetrySourceAt);
+    /* The caption or call to action of another version of a trial is kept with its post, as 'caption@B@its id' (a letter can
+       be used again). It has its own reading and saving (189). */
+    const svpVerKey = (v, f) => [f, v.letter, v.id].join('@');
+    const _svpVerOf = (p, k) => { const [, letter, id] = k.split('@'), v = p && _trlFind(_trlShape(p), letter); return v && String(v.id) === id ? v : null; };
+    // What the post says now; undefined: not known (the versions are not read yet, or this one is gone).
+    const _svpNowOf = (p, k) => { if (!k.includes('@')) return p[k] ?? ''; const v = _svpVerOf(p, k); return v ? v[k.split('@')[0]] ?? '' : undefined; };
+    const _svpVerOut = new Set();        // posts with such words on their way
+    const _svpBusy = p => !!(_calSaveInFlight[p.id] || _calPendingEdits[p.id] || p._writeUiRetrySourceAt || _svpVerOut.has(String(p.id)));
     function _svpForget(pid, keys) {
         const id = _svpKeyOf(pid), it = _svpStoreAll()[id];
         if (!it) return;
@@ -45,6 +61,7 @@ import { svpOnClient } from './450-phone-menu.js';
         if (!Object.keys(it.edits).some(_svpChosen)) delete _svpStore[id];
         _svpStorePut();
     }
+    const _svpIs = (p, k, v) => { const now = _svpNowOf(p, k); return now !== undefined && _svpSame(k, now, v); };
     /* Is something of this post not saved, and what: { client, name, edits, was }, or null while it is fine or on its way.
        What the server has after all (only the answer was lost, or a teammate did the same) is over. */
     function svpUnsaved(pid) {
@@ -53,7 +70,7 @@ import { svpOnClient } from './450-phone-menu.js';
         if (!p) return it || null;
         if (_svpBusy(p) || C.fromCache && navigator.onLine !== false && !it?.no) return null;     // the kept copy can be older than a save nobody heard of
         const still = _calUnsentFields(p.id);
-        if (it && !C.fromCache) { const over = Object.keys(it.edits).filter(k => _svpChosen(k) && !still.includes(k) && _svpSame(k, p[k], it.edits[k])); if (over.length) _svpForget(pid, over); }
+        if (it && !C.fromCache) { const over = Object.keys(it.edits).filter(k => _svpChosen(k) && !still.includes(k) && _svpIs(p, k, it.edits[k])); if (over.length) _svpForget(pid, over); }
         const now = _svpStoreAll()[_svpKeyOf(pid)], out = { client: C.client, name: svpName(p), edits: { ...now?.edits }, was: { ...now?.was } };
         for (const f of CAL_TEXT_FIELDS) { const d = _calTextDraftView(p, f); if (d) { out.edits[f] = d.text; if (d.meta?.base != null) out.was[f] = d.meta.base; } }
         return Object.keys(out.edits).some(_svpChosen) ? out : null;
@@ -63,7 +80,8 @@ import { svpOnClient } from './450-phone-menu.js';
         const p = _svpOnShow(pid), open = _calConflicts[pid]?.fields || {}, out = {};
         for (const k in open) if (!open[k].resolved) out[k] = open[k];
         if (p && left && !calState.fromCache) for (const k in left.edits) {
-            if (_svpChosen(k) && !out[k] && k in left.was && ![left.was[k], left.edits[k]].some(v => _svpSame(k, v, p[k])) && !svTypedMine('cal', calClientSlug(calState.client), pid, k, p[k])) out[k] = { mine: left.edits[k], theirs: p[k] };
+            const now = _svpNowOf(p, k);
+            if (_svpChosen(k) && !out[k] && k in left.was && now !== undefined && ![left.was[k], left.edits[k]].some(v => _svpSame(k, v, now)) && !svTypedMine('cal', calClientSlug(calState.client), pid, k, now)) out[k] = { mine: left.edits[k], theirs: now };
         }
         return out;
     }
@@ -76,23 +94,44 @@ import { svpOnClient } from './450-phone-menu.js';
         return left || p && _calSaveFailure(p) && !_svpBusy(p) ? 'fail' : '';
     }
     // A field as this person last wanted it, also while that is not saved.
-    function svpWish(p, f) { const left = svpUnsaved(p.id), k = left && f in left.edits && !(f in svpClash(p.id, left)) ? left.edits[f] : p[f]; return String(k ?? ''); }
+    function svpWish(p, f, now = p[f]) { const left = svpUnsaved(p.id), k = left && f in left.edits && !(f in svpClash(p.id, left)) ? left.edits[f] : now; return String(k ?? ''); }
+    // The same for the words of another version, which shows those of the first one while it has none of its own.
+    const svpVersionWish = (p, v, f) => svpWish(p, svpVerKey(v, f), v.effective?.[f] ?? v[f]);
     function svpTroubleHtml(pid) {
-        const t = svpTrouble(pid), names = new Set(Object.keys(svpUnsaved(pid)?.edits || {}).map(k => SVP_PART[k] || SVP_FIELD[k]).filter(Boolean));
-        return t ? `<button type="button" class="svp-notsaved" data-fix="${svpEsc(pid)}"><span>${t === 'ask' ? 'Changed by two people' : svpEsc((names.size === 1 ? [...names][0] + ' n' : 'N') + 'ot saved')}</span><b>${t === 'ask' ? 'Choose' : 'Try again'}</b></button>` : '';
+        const t = svpTrouble(pid), names = new Set(Object.keys(svpUnsaved(pid)?.edits || {}).map(_svpName).filter(Boolean));
+        return t ? svpLine(t, `data-fix="${svpEsc(pid)}"`, (names.size === 1 ? [...names][0] + ' n' : 'N') + 'ot saved') : '';
     }
+    // The line itself: t as in svpTrouble.
+    const svpLine = (t, act, words) => `<button type="button" class="svp-notsaved" ${act}><span>${t === 'ask' ? 'Changed by two people' : svpEsc(words)}</span><b>${t === 'ask' ? 'Choose' : 'Try again'}</b></button>`;
 
     /* Gives a change up: let go, theirs was chosen, or the person picked what the post says now. */
     function svpLetGo(pid, keys) {
-        const p = _svpOnShow(pid), left = svpUnsaved(pid), slug = calClientSlug(calState.client);
+        const p = _svpOnShow(pid), left = svpUnsaved(pid);
         if (!left) return;
-        for (const k of keys = (keys || Object.keys(left.edits)).filter(k => k in left.edits)) {
-            if (k in left.was && _svpSame(k, p[k], left.edits[k])) p[k] = left.was[k];      // words stay on the post when they are refused
-            svTypedDrop('cal', slug, pid, k); _calDropUnsent(pid, k); _calTextDraftDiscard(pid, k);
-        }
-        _svpForget(pid, keys);
+        keys = (keys || Object.keys(left.edits)).filter(k => k in left.edits);
+        for (const k of keys) if (k in p && k in left.was && _svpSame(k, p[k], left.edits[k])) p[k] = left.was[k];      // words stay on the post when they are refused
+        _svpDrop(pid, keys);
         _svpClean(p);
         window.svpTell('cal');
+    }
+    // Out of every place that would send or show it again.
+    function _svpDrop(pid, keys) {
+        const slug = calClientSlug(calState.client);
+        for (const k of keys) { svTypedDrop('cal', slug, pid, k); _calDropUnsent(pid, k); _calTextDraftDiscard(pid, k); }
+        _svpForget(pid, keys);
+    }
+    /* Undo of statuses ({ key: what was set }) that the server refused meanwhile: they are given up and nothing is sent. The
+       server is asked first, for one whose answer was lost is in. Answers the keys that are done with. */
+    async function svpUndoRefused(pid, set) {
+        const p = _svpOnShow(pid), it = _svpStoreAll()[_svpKeyOf(pid)], keys = Object.keys(set).filter(k => p && it && k in it.edits && !_svpSame(k, p[k], set[k]) && _svpSame(k, it.edits[k], set[k]));
+        if (!keys.length) return [];
+        const now = await _calFreshFields(calClientSlug(calState.client), pid, keys).catch(() => null), done = keys.filter(k => !now || !_svpSame(k, now[k], set[k])), q = _svpOnShow(pid);
+        if (!q) return keys;
+        _svpDrop(pid, keys);
+        for (const k of keys) if (!done.includes(k)) q[k] = set[k];
+        if (!_svpBusy(q)) _svpClean(q);
+        window.svpTell('cal');
+        return done;
     }
     // The app's own note of a refused change (170): this one is complete and lives longer.
     function _svpClean(p) { delete p._saveError; delete p._calFailedIntent; delete p._calFailedIntentLabel; }
@@ -102,14 +141,19 @@ import { svpOnClient } from './450-phone-menu.js';
     async function svpRetry(pid, only) {
         const left = svpUnsaved(pid), client = calState.client, slug = calClientSlug(client);
         if (!left) { _calRetrySave(pid); return _svpIn(pid); }
-        const keys = Object.keys(left.edits).filter(k => _svpChosen(k) && (!only || only.includes(k)));
-        const now = await _calFreshFields(slug, pid, keys).catch(() => null), p = _svpOnShow(pid);
+        const keys = Object.keys(left.edits).filter(k => _svpChosen(k) && (!only || only.includes(k))), vers = keys.filter(k => k.includes('@')), own = keys.filter(k => !vers.includes(k));
+        const [row, trial] = await Promise.all([own.length ? _calFreshFields(slug, pid, own).catch(() => null) : {}, vers.length ? _trlFresh(svpPost(pid)) : true]), p = _svpOnShow(pid);
         if (!p || calState.client !== client || _svpBusy(p)) return _svpIn(pid);
+        if (!row || !trial) return;                                                             // nobody can say what is there now: nothing is written over it
         const send = {}, over = [];
         for (const k of keys) {
-            if (now && k in now && (now[k] || !/_status$/.test(k))) {
-                if (_svpSame(k, now[k], left.edits[k])) { p[k] = now[k]; over.push(k); continue; }
-                if (k in left.was && !_svpSame(k, now[k], left.was[k])) { p[k] = now[k]; continue; }
+            const now = k.includes('@') ? _svpNowOf(p, k) : row[k];
+            if (now === undefined && k.includes('@')) { over.push(k); svpSay(`Version ${k.split('@')[1]} is not there any more`, '', null, 4000); continue; }
+            if (now || !/_status$/.test(k)) {
+                const theirs = k in left.was && !_svpSame(k, now, left.was[k]), in_ = _svpSame(k, now, left.edits[k]);
+                if (k in row && (in_ || theirs)) p[k] = now;
+                if (in_) over.push(k);
+                if (in_ || theirs) continue;
             }
             send[k] = left.edits[k];
         }
@@ -121,8 +165,30 @@ import { svpOnClient } from './450-phone-menu.js';
         }
         // The stamps of an approval go with their own status.
         for (const k in left.edits) if (left.edits[k] && !_svpChosen(k) && k !== 'status' && (k === 'caption_alt_platform' ? 'caption_alt' in send : (/^client_(\w+)_approved_at$/.exec(k)?.[1] || '') + '_status' in send || /^(kasper|posted)_/.test(k) && Object.keys(send).some(s => /_status$/.test(s)))) send[k] = left.edits[k];
+        for (const k of vers) if (k in send) { await _svpVerSend(p, k, send[k], left.was[k]); delete send[k]; }
         if (Object.keys(send).length) { for (const k in send) { if (k in left.was) _calNoteEditBase(pid, k, left.was[k]); _calDropUnsent(pid, k); } _calSendAgain(pid, send); }
         return _svpIn(pid);
+    }
+    async function _svpVerSend(p, k, words, base) {
+        const pid = String(p.id), [f, letter] = k.split('@'), key = _trlTextKey(p, _svpVerOf(p, k), f);
+        _svpVerOut.add(pid);
+        const run = _trlTextWrite(p.id, letter, f, words, key, String(base ?? ''), _svpName(k));
+        window.svpTell('cal');
+        const ok = await run;
+        _svpVerOut.delete(pid);
+        if (ok) _svpInNow(pid, { [k]: words }); else _trlTextPut(key, null);       // refused, they are kept here
+    }
+    // New words for another version: read first, then sent. true when they are in.
+    async function svpVersionSave(pid, k, words, was) {
+        _svpWrite({ pid, edits: { [k]: words, _calPriorStatus: { [k]: was } } });
+        _svpTrying.add(pid = String(pid)); window.svpTell('cal');
+        const on = () => _svpOnShow(pid);
+        try {
+            for (let i = 0; i < 80 && on() && _svpBusy(on()); i++) await new Promise(r => setTimeout(r, 150));       // after what is on its way already
+            if (on() && k in (svpUnsaved(pid)?.edits || {})) await svpRetry(pid, [k]);
+        } finally { _svpTrying.delete(pid); }
+        const left = _svpStoreAll()[_svpKeyOf(pid)]?.edits || {};
+        return !(k in left && !_svpSame(k, left[k], words)) && await svpLanded(pid) && !(k in left);       // newer words say it themselves
     }
     const _svpIn = async pid => { await svpFrame(); await _calAwaitCardSave(pid); };
 
@@ -146,28 +212,29 @@ import { svpOnClient } from './450-phone-menu.js';
         if (after === 'ask') _svpChoose(pid); else if (!after) _svpSaved(); else if (navigator.onLine === false || !svpUnsaved(pid)) svpFailed(pid); else _svpStillNot(pid);
     }
     const _svpWords = (k, v) => k === 'scheduled_date' ? svpWhen(String(v || '').slice(0, 10), 'No date') : /_status$/.test(k) ? _calStatusLabel(v || 'In Progress') : String(v || '').trim() || 'Empty';
-    const _svpName = k => SVP_PART[k] || SVP_FIELD[k] || '';
-    function _svpAskSheet(pid, title, html, no, yes, act) {
-        svpSheet({ label: title, post: _svpOnShow(pid), html: `<div class="svp-sh"><span>${title}</span></div><div class="svp-box svp-clash">${html}</div><div class="svp-ask svp-pair"><button type="button" class="svp-main2">${no}</button><button type="button" class="svp-main1">${yes}</button></div>`,
+    function _svpName(k) { const [f, letter] = k.split('@'); return (SVP_PART[f] || SVP_FIELD[f] || '') + (letter ? ' ' + letter : ''); }
+    // Two answers: act(true) for yes.
+    function _svpAskSheet(post, title, html, no, yes, act) {
+        svpSheet({ label: title, post, html: `<div class="svp-sh"><span>${title}</span></div><div class="svp-box svp-clash">${html}</div><div class="svp-ask svp-pair"><button type="button" class="svp-main2">${no}</button><button type="button" class="svp-main1">${yes}</button></div>`,
             wire(el, sheet) { svpAll('.svp-pair button', el).forEach((b, i) => { b.onclick = () => { if (!sheet.open) return; sheet.close(); act(!!i); }; }); } });
     }
     // Refused again: the way out.
     function _svpStillNot(pid) {
         const e = svpUnsaved(pid).edits;
-        _svpAskSheet(pid, 'Still not saved', Object.keys(e).filter(_svpName).map(k => `<b>${_svpName(k)}</b><p>${svpEsc(_svpWords(k, e[k]))}</p>`).join(''), 'Let it go', 'Try again', yes => {
-            if (yes) return svpFix(pid);
-            svpLetGo(pid);
-            loadCalendarPosts({ background: true, skipCache: true });
-        });
+        svpAskAgain(_svpOnShow(pid), Object.keys(e).filter(_svpName).map(k => [_svpName(k), _svpWords(k, e[k])]), () => svpFix(pid), () => { svpLetGo(pid); loadCalendarPosts({ background: true, skipCache: true }); });
     }
+    // all: [[what, the words]]
+    const svpAskAgain = (post, all, again, drop) => _svpAskSheet(post, 'Still not saved', all.map(([a, b]) => `<b>${svpEsc(a)}</b><p>${svpEsc(b)}</p>`).join(''), 'Let it go', 'Try again', yes => yes ? again() : drop());
+    // all: [[what, mine, theirs]]
+    const svpAskWhose = (post, all, act) => _svpAskSheet(post, 'Someone else changed this too', all.map(([a, b, c]) => `<h3>${svpEsc(a)}</h3><b>Yours</b><p>${svpEsc(b)}</p><b>Theirs</b><p>${svpEsc(c)}</p>`).join(''), 'Use theirs', 'Keep mine', act);
     function _svpChoose(pid) {
         const all = svpClash(pid), keys = Object.keys(all);
-        _svpAskSheet(pid, 'Someone else changed this too', keys.map(k => `<h3>${svpEsc(_svpName(k) || k)}</h3><b>Yours</b><p>${svpEsc(_svpWords(k, all[k].mine))}</p><b>Theirs</b><p>${svpEsc(_svpWords(k, all[k].theirs))}</p>`).join(''), 'Use theirs', 'Keep mine', async mine => {
+        svpAskWhose(_svpOnShow(pid), keys.map(k => [_svpName(k) || k, _svpWords(k, all[k].mine), _svpWords(k, all[k].theirs)]), async mine => {
             const p = _svpOnShow(pid), held = _calConflicts[pid]?.fields || {}, own = keys.filter(k => !held[k]);
             if (!p) return;
             const it = _svpStoreAll()[_svpKeyOf(pid)];
             if (!mine) { if (own.length) svpLetGo(pid, own); _svpForget(pid, keys); }
-            else if (it) for (const k of own) it.was[k] = p[k];                       // seen, and still wanted
+            else if (it) for (const k of own) it.was[k] = _svpNowOf(p, k);                       // seen, and still wanted
             if (own.length < keys.length) _calConflictResolve(pid, mine ? 'mine' : 'theirs');
             await _svpIn(pid);
             if (mine && own.length) return svpFix(pid);
@@ -217,18 +284,31 @@ import { svpOnClient } from './450-phone-menu.js';
         _svpLooked = name;
         setTimeout(() => {                                 // the app sends what it can by itself first (137)
             if (calState.client !== name || svpHere() !== 'calendar') return;
-            const other = _svpMine().map(k => k.split('|').pop()), pid = [...calState.posts.map(p => String(p.id)).filter(svpTrouble), ...other.filter(id => !_svpOnShow(id) && !_calSaveInFlight[id] && svpUnsaved(id)?.client !== name)].find(id => !_svpTold.has(id));
-            if (!pid || svpOpenPid() === pid) return;
+            const other = _svpMine().filter(k => !_svpStore[k].day).map(k => k.split('|').pop()), pid = [...calState.posts.map(p => String(p.id)).filter(svpTrouble), ...other.filter(id => !_svpOnShow(id) && !_calSaveInFlight[id] && svpUnsaved(id)?.client !== name)].find(id => !_svpTold.has(id));
+            if (!pid) return svpDayLook();
+            if (svpOpenPid() === pid) return;
             const p = _svpOnShow(pid), left = svpUnsaved(pid);
             _svpTold.add(pid);
             svpSay(`Not saved: ${_svpShort(p ? svpName(p) : left.name)}${p ? '' : ', ' + left.client}`, 'Show', () => p ? svpCalShow(pid, true) : svpOnClient(left.client, () => svpCalShow(pid, true)), 9000);
         }, 1500);
     }
 
+    const _svpSentBy = {};               // whose save of a post left last
+    /* Signed out: what this person did not get saved is given up, also what the app would send by itself when the internet is
+       back (170). There it is kept in memory, without a name on it. pid: only this post, its save was still on its way then. */
+    function _svpOut(pid) {
+        for (const p of calState.posts) if (!pid || String(p.id) === pid) { svpLetGo(p.id); _svpClean(p); }
+        for (const id of pid ? [pid] : Object.keys(_calUnsentKeys)) _calForgetUnsent(id);
+        if (pid) return loadCalendarPosts({ background: true, skipCache: true });
+        for (const k of _svpMine()) delete _svpStore[k];
+        _svpStorePut();
+    }
+
     // A save leaves. Notes have their own saving (435).
     function _svpWrite({ pid, edits }) {
         const me = _writeUiPrincipalKey(), slug = calClientSlug(calState.client), keys = Object.keys(edits).filter(k => !/^_|^comments$|^(\w+_)?tweaks$/.test(k));
         if (!me || _isClientLink || _calIsBlankId(pid) || !keys.some(_svpChosen)) return;
+        _svpSentBy[pid] = me;
         const all = _svpStoreAll(), id = [me, slug, pid].join('|'), it = all[id] || (all[id] = { edits: {}, was: {} }), typed = _svTypedRead('cal', slug)[pid] || {};
         Object.assign(it, { client: calState.client, name: svpName(_svpOnShow(pid)), at: Date.now(), no: 0 });
         for (const k of keys) {
@@ -238,27 +318,31 @@ import { svpOnClient } from './450-phone-menu.js';
         }
         _svpStorePut();
     }
+    // The server has these now; what was picked or typed since is still to come.
+    function _svpInNow(pid, edits) {
+        const it = _svpStoreAll()[_svpKeyOf(pid)];
+        if (it) _svpForget(pid, Object.keys(edits).filter(k => { if (_svpSame(k, it.edits[k], edits[k])) return true; if (k in it.edits) it.was[k] = edits[k]; }));
+    }
     const _svpSaves = new Set();
     const svpHearSave = fn => { _svpSaves.add(fn); return () => _svpSaves.delete(fn); };
     svpOn((kind, d) => {
-        if (kind === 'out') { for (const k of _svpMine()) delete _svpStore[k]; _svpStorePut(); }
+        if (kind === 'out') _svpOut();
         if (kind === 'cal') _svpLook();
         if (kind === 'sending') return _svpWrite(d);
         if (kind !== 'save' || !d) return;
         const pid = String(d.pid);
         _svpSaves.forEach(fn => fn(d.pid, d.state));
         if (_isClientLink) return;
-        if (d.state === 'saved' && d.edits) {
-            const it = _svpStoreAll()[_svpKeyOf(pid)];
-            if (it) _svpForget(pid, Object.keys(d.edits).filter(k => { if (_svpSame(k, it.edits[k], d.edits[k])) return true; if (k in it.edits) it.was[k] = d.edits[k]; }));
-        }
+        if (d.state === 'saved' && d.edits) _svpInNow(pid, d.edits);
         const it = _svpStoreAll()[_svpKeyOf(pid)];
         if (d.state === 'error' && it) { it.no = 1; _svpStorePut(); }
         // The app puts a refused part back as it was right after it says so.
         queueMicrotask(() => {
             const p = _svpOnShow(pid), it = _svpStoreAll()[_svpKeyOf(pid)];
             if (d.state === 'syncing' && p && it) _svpForget(pid, Object.keys(it.edits).filter(k => /_status$/.test(k) && _svpSame(k, p[k], it.edits[k])));    // those are in, the app finishes the rest (290)
+            if (d.state === 'error' && _svpSentBy[pid] && _svpSentBy[pid] !== _writeUiPrincipalKey()) return void _svpOut(pid);       // signed out meanwhile
             if (d.state === 'error') { if (!_svpSaves.size && (!p || svpTrouble(pid))) svpFailed(pid); }
+            else if (d.state === 'saved' && it && !_svpSaves.size) svpLanded(pid);       // one part of several was refused: only the rest is in
             else if (_svpFailBox?.pid === pid && !p?._saveError) { if (_toastEl === _svpFailBox.el) _svpSaved(); _svpFailBox = null; }
         });
     });
@@ -267,4 +351,4 @@ import { svpOnClient } from './450-phone-menu.js';
     window.svpHear.push((kind, d) => kind === 'ask' && _svpAskedToo(d.title, d.msg));
     // It can have asked just before this interface was there.
     setTimeout(() => { if (document.querySelector('#confirmOverlay.active') && _svpAskedToo(document.getElementById('confirmTitle').textContent, document.getElementById('confirmMsg').textContent)) dismissConfirm(); }, 0);
-export { svpClash, svpFix, svpHearSave, svpLanded, svpLetGo, svpSaidWhy, svpTrouble, svpTroubleHtml, svpTurn, svpUnsaved, svpWish };
+export { svpAskAgain, svpAskWhose, svpClash, svpDayForget, svpDayKeep, svpDaysKept, svpFix, svpHearSave, svpLanded, svpLetGo, svpLine, svpSaidWhy, svpTrouble, svpTroubleHtml, svpTurn, svpUndoRefused, svpUnsaved, svpVerKey, svpVersionSave, svpVersionWish, svpWho, svpWish };
