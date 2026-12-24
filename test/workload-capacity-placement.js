@@ -720,8 +720,9 @@ check('the settle animation covers the cards the capacity pass moved', () => {
     source.indexOf('if (fastPainted && wlState.planHasSnapshot) {'),
     source.indexOf('_wlSettleAnimIds = moved.size ? moved : null;'),
   );
-  assert.ok(/for \(const issueId of wlState\.autoPlacementByIssueId\.keys\(\)\) moved\.add/.test(loader),
-    'moved automatic cards settle with the manually planned ones instead of jumping');
+  // The first paint already runs the pass, so only a card whose day CHANGED from what was drawn may settle.
+  assert.ok(/of wlState\.calendarByDate/.test(loader) && /drawnDays\.get\(id\) !== day\) moved\.add\(id\)/.test(loader),
+    'every card that lands on another day than the one drawn settles, pinned or automatic');
 });
 
 console.log(failures.length
