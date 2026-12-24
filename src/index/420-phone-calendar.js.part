@@ -114,7 +114,7 @@ import { svpOpen, svpOpenPid, svpPostPaint } from './430-phone-post.js';
     svpView('calendar', {
         make(v) {
             Object.assign(_svpCal, { root: v, client: null, ids: [] });   // a new strip starts empty
-            v.innerHTML = '<div class="svp-tabs"><button type="button" data-tab="sheet">Sheet</button><button type="button" data-tab="month">Month</button><button type="button" data-tab="week">Week</button></div><button type="button" class="svp-stale" data-again hidden>Could not refresh. Tap to try again.</button><div class="svp-calsheet"><div class="svp-calsay" hidden></div><div class="svp-strip" tabindex="0" aria-label="Posts"></div></div><div class="svp-calmonth" hidden></div><div class="svp-calweek" hidden></div>';
+            v.innerHTML = '<div class="svp-tabs"><button type="button" data-tab="sheet">Sheet</button><button type="button" data-tab="month">Month</button><button type="button" data-tab="week">Week</button></div><button type="button" class="svp-stale" data-again hidden>Could not refresh. Tap to try again.</button><div class="svp-calsheet"><div class="svp-calsay" hidden></div><div class="svp-strip" tabindex="0" aria-label="Posts"></div><div class="svp-edge"></div></div><div class="svp-calmonth" hidden></div><div class="svp-calweek" hidden></div>';
             const strip = _svpStrip();
             let raf = 0;
             strip.addEventListener('scroll', () => { _svpCal.touched = true; if (!raf) raf = requestAnimationFrame(() => { raf = 0; const h = _svpAtNow(); if (h !== _svpCal.here && !strip.hidden && strip.clientWidth) { _svpCal.here = h; _svpFill(); } }); }, { passive: true });

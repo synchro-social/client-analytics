@@ -17,6 +17,7 @@ import { svpNotes } from './435-phone-notes.js';
        pulled up and down: low for the picture or the video, half for the statuses, up for the words. Editing is 415, the
        video 412, notes 435, everything rare 432 (More). */
     let _svpNow = null;       // the open post: { pid, el, layer, player, card }
+    const _svpArchiving = new Set();   // archived from here (432): the app's own words with Undo say it
     const svpOpenPid = () => _svpNow && _svpNow.pid;
     const _svpPanel = {
         get pan() { return svpOne('.svp-pan', _svpNow.el); },
@@ -172,7 +173,7 @@ import { svpNotes } from './435-phone-notes.js';
     function svpPostPaint() {
         const N = _svpNow, p = N && svpPost(N.pid);
         if (!N) return;
-        if (!p) { if (calState.postsClient === calState.client && !calState.loading) { N.layer?.close(); svpSay('This post is no longer on the calendar'); } return; }
+        if (!p) { if (calState.postsClient === calState.client && !calState.loading) { N.layer?.close(); if (!_svpArchiving.has(N.pid)) svpSay('This post is no longer on the calendar'); } return; }
         const el = N.el, box = svpOne('.svp-in', el), name = svpName(p), notes = _calOpenCommentCount(p);
         svpFogOn(el, p);
         svpOne('.svp-head b', el).textContent = name;
@@ -198,4 +199,4 @@ import { svpNotes } from './435-phone-notes.js';
     addEventListener('resize', () => { if (_svpNow) { const pan = _svpPanel.pan, low = pan.scrollTop < 2; _svpSize(); if (!low && pan.scrollTop < _svpPanel.half()) pan.scrollTop = _svpPanel.half(); } });
     for (const n of ['sv-note-outbox', 'sv-trial-notes', 'sv-staff-names']) addEventListener(n, () => svpPostPaint());
     svpOn(kind => { if (kind === 'notes') svpPostPaint(); });
-export { svpOpen, svpOpenPid, svpPostPaint };
+export { _svpArchiving, svpOpen, svpOpenPid, svpPostPaint };

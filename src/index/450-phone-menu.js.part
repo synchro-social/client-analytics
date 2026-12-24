@@ -1,4 +1,412 @@
-    function svpMenu() { }
-    function svpClients() { }
-    function svpSearch() { }
-    document.getElementById('svp').addEventListener('click', e => { const b = e.target.closest('[data-svp=menu], [data-svp=client], [data-svp=search]'); if (b) ({ menu: svpMenu, client: svpClients, search: svpSearch })[b.dataset.svp](); });
+import { hideToast, svAreaApi, toggleSyncViewStatusPalette, toggleSyncViewTheme } from './040-shared-briefs.js';
+import { currentNav } from './065-core-nav-intake-state.js';
+import { getClientRoster, wlShortName } from './070-core-client-names.js';
+import { navTo } from './092-core-submit-form-navigation.js';
+import { SV_CLIENT_FOLLOW_TABS, _svCanon, _svClientHue, _svClientInitials, _svCovers, svMyClients, svOpenAnalytics, svRecentClients, svSharedClientGet, svSharedClientNote, svSharedClientPick } from './095-shared-client.js';
+import { svCoverLabel } from './097-today.js';
+import { _syncviewStaffCan, _syncviewStaffIdentityForHeaders, _syncviewStaffIdentityLoad, _syncviewStaffSignOut } from './100-onboarding-staff-controls.js';
+import { _ptoEnabled } from './110-time-off.js';
+import { _calNormStatus, _syncviewIssueClientShareUrl, _syncviewShareClipboardHold, _syncviewShareCopyCurrent, _syncviewShareCopyTicket } from './120-calendar-flags-write-repair.js';
+import { _calSplitSettings, calClientSlug, calState } from './130-calendar-model-cache.js';
+import { _calV2FetchPosts } from './150-calendar-hydration-import.js';
+import { _calFilesEnsurePlans, _calSocialLinksFor, _calStatusLabel, notifyClientOpen } from './160-calendar-organize-ui.js';
+import { COMP_LABELS } from './180-calendar-native-post-media.js';
+import { _arxCan, _arxClose, _arxOpen, arxState } from './186-archived-restore.js';
+import { svStaffNoAnalytics } from './188-review-stage-switch.js';
+import { svTrialNotesCopy } from './189-trial-reels-card.js';
+import { _kasperRealAdmin } from './200-intake-data-startup.js';
+import { _prodAccessAllowed } from './210-production-state-writes.js';
+import { _isClientLink } from './260-production-refresh-boot.js';
+import { _sxrEnabled } from './270-samples-model.js';
+import { _kasperGotoTab } from './305-core-kasper-shared.js';
+import { _msgState } from './326-core-messages-inbox.js';
+import { _svuPictures } from './327-core-unread-badges.js';
+import { svpAll, svpAsk, svpAt, svpEsc, svpHere, svpIcon, svpLayer, svpMove, svpOn, svpOne, svpPage, svpParts, svpPicIn, svpRoot, svpSay, svpSettle, svpSheet, svpTag, svpWhen } from './410-phone-base.js';
+import { svpName, svpOwnStatus } from './415-phone-edit.js';
+import { svpCalShow, svpSorted } from './420-phone-calendar.js';
+import { svpHold, svpRowHtml } from './432-phone-more.js';
+    /* THE NEW PHONE INTERFACE: the menu from the left, the client list, search, more places, settings.
+       The menu slides in with the page beside it, on a tap on the person or by pulling it out with a finger. It holds only
+       the person, their clients and a few places; the rest is one tap further (more places, settings, a client's links). */
+    const svpMe = () => _syncviewStaffIdentityForHeaders() || _syncviewStaffIdentityLoad();
+    const svpCan = c => !!_syncviewStaffIdentityForHeaders() && _syncviewStaffCan(c);
+    const _svpFaceUrl = u => typeof u === 'string' && /^https:\/\/[^\s"'<>]+$/.test(u) ? u : '';
+    const _svpImg = u => u ? `<img src="${svpEsc(u)}" alt="" draggable="false" referrerpolicy="no-referrer">` : '';
+    // A client's picture when the app knows one (the Messages list brings them), else two letters in their own colour.
+    const svpFace = name => `<span class="svp-face" style="--h:${_svClientHue(name)}">${svpEsc(_svClientInitials(name))}${_svpImg(_svpFaceUrl((_svuPictures().clients || {})[calClientSlug(name)]))}</span>`;
+    function svpMyFace() { const m = svpMe()?.member; return _svpImg(_svpFaceUrl(m && (_svuPictures().members || {})[String(m.id)])); }
+    const _svpUnread = () => new Set((_msgState.conversations || []).filter(c => Number(c.unread) > 0).map(c => c.client_slug));
+    const _svpClientRow = (name, cur, un, cls = '') => `<button type="button" class="svp-crow ${cls}" data-c="${svpEsc(name)}"${name === cur ? ' aria-current="true"' : ''}>${svpFace(name)}<span>${svpEsc(name)}</span>${un.has(calClientSlug(name)) ? '<u class="svp-un" role="img" aria-label="New messages"></u>' : ''}</button>`;
+
+    /* Switching client. Every sheet and page closes first, in the browser's history too, then the app's own switch runs
+       (095): it saves what is still open on the old client. A page that is about people goes to the Calendar. */
+    function svpPickClient(name) {
+        window.svpStep.leave(() => {
+            if (SV_CLIENT_FOLLOW_TABS.includes(currentNav)) svSharedClientPick(name);
+            else { svSharedClientNote(name); navTo('calendar'); }
+            window.svpTell('cal');
+        });
+    }
+
+    /* ---- the menu itself ---- */
+    let _svpM = null;            // the open menu, or one that a finger is pulling out: { el, scrim, w, x, run, layer }
+    // An old page under the new header stays where it is: moving it would tear its own bars apart.
+    const _svpMenuPage = () => document.documentElement.classList.contains('svp-own') ? ['top', 'main', 'bar'].map(c => svpOne(`:scope > .svp-${c}`)).filter(Boolean) : [];
+    const _svpMenuAt = (M, x) => [[M.el, { transform: `translateX(${x - M.w}px)` }], [M.scrim, { transform: `translateX(${x}px)`, opacity: x / M.w }], ...M.page.map(n => [n, { transform: `translateX(${x}px)` }])];
+    function _svpMenuPut(M, x) { M.x = x; for (const [n, s] of _svpMenuAt(M, x)) Object.assign(n.style, s); }
+    // Where it is right now, also in the middle of a slide.
+    function _svpMenuHold(M) { if (M.run) { const x = new DOMMatrix(getComputedStyle(M.scrim).transform).m41; M.run.forEach(a => a.cancel()); M.run = null; _svpMenuPut(M, x); } return M.x; }
+    function _svpMenuTo(M, x, ms = 300) {
+        const from = _svpMenuAt(M, _svpMenuHold(M)), to = _svpMenuAt(M, x);
+        _svpMenuPut(M, x);
+        const run = M.run = from.map(([n, s], i) => svpMove(n, [s, to[i][1]], ms));
+        return run[0].finished.then(() => { if (M.run !== run) return; run.forEach(a => a.cancel()); M.run = null; if (!x) M.page.forEach(n => { n.style.transform = ''; }); }).catch(() => {});
+    }
+    const _svpMenuWide = () => Math.round(Math.min(340, (svpRoot().clientWidth || 390) * .8));
+    function _svpMenuMake() {
+        hideToast();
+        const el = document.createElement('section'), scrim = document.createElement('div'), M = _svpM = { el, scrim, w: _svpMenuWide(), x: 0, page: _svpMenuPage() };
+        el.className = 'svp-menu'; el.tabIndex = -1; el.style.width = M.w + 'px';
+        el.setAttribute('role', 'dialog'); el.setAttribute('aria-modal', 'true'); el.setAttribute('aria-label', 'Menu');
+        scrim.className = 'svp-scrim svp-mscrim';
+        svpRoot().append(scrim, el);
+        _svpMenuDraw();
+        _svpMenuPut(M, 0);
+        el.onclick = e => {
+            const c = e.target.closest('[data-c]')?.dataset.c, m = e.target.closest('[data-m]')?.dataset.m;
+            if (c) { svpAll('[data-c]', el).forEach(b => b.toggleAttribute('aria-current', b.dataset.c === c)); return svpPickClient(c); }
+            if (m) ({ all: svpClients, links: svpClientLinks, places: svpPlaces, settings: svpSettings })[m]();
+        };
+        scrim.onclick = () => { if (M.layer?.open) M.layer.close(); };
+        // Push it back with a finger, from anywhere on it or beside it.
+        let x0 = null, y0 = 0, at = 0, t0 = 0, dx = 0, on = false;
+        const down = e => { if (!M.layer?.open || e.isPrimary === false) return; x0 = e.clientX; y0 = e.clientY; t0 = performance.now(); dx = 0; on = false; };
+        const move = e => {
+            if (x0 === null) return;
+            dx = e.clientX - x0;
+            if (!on) {
+                if (Math.abs(e.clientY - y0) > 10 && Math.abs(e.clientY - y0) > Math.abs(dx)) { x0 = null; return; }
+                if (dx > -8 || e.pointerType === 'mouse') return;
+                on = true; try { e.currentTarget.setPointerCapture(e.pointerId); } catch (x) {} x0 = e.clientX; dx = 0; at = _svpMenuHold(M);
+            }
+            _svpMenuPut(M, Math.max(0, Math.min(M.w, at + dx)));
+        };
+        const up = () => {
+            if (x0 === null) return;
+            x0 = null;
+            if (!on) return;
+            on = false;
+            if (M.x < M.w * .65 || (dx < -16 && -dx / (performance.now() - t0) > .35)) { svpSettle(120); M.layer.close(); } else _svpMenuTo(M, M.w, 200);
+        };
+        for (const n of [el, scrim]) { n.addEventListener('pointerdown', down); n.addEventListener('pointermove', move); n.addEventListener('pointerup', up); n.addEventListener('pointercancel', up); }
+        return M;
+    }
+    function _svpMenuOpen(M) {
+        _svpMenuTo(M, M.w);
+        M.layer = svpLayer(M.el, M.scrim, () => { _svpM = null; return _svpMenuTo(M, 0, 260); });
+        M.el.focus({ preventScroll: true });
+    }
+    function svpMenu() { if (_svpM || !svpHere() || _isClientLink) return; svpSettle(); _svpMenuOpen(_svpMenuMake()); }
+
+    function _svpMenuNames(cur) {
+        const mine = svMyClients(), room = innerHeight < 600 ? 3 : innerHeight < 700 ? 4 : 5;
+        const from = mine.length ? mine : svRecentClients();
+        if (from.length <= room) return cur && !from.includes(cur) ? [cur, ...from].slice(0, room) : from;
+        // More than fit: the one on screen, who has something new, who was open last; shown in their usual order.
+        const un = _svpUnread(), first = [...new Set([cur, ...from.filter(n => un.has(calClientSlug(n))), ...svRecentClients().filter(n => from.includes(n)), ...from].filter(Boolean))].slice(0, room);
+        return [...first.filter(n => !from.includes(n)), ...from.filter(n => first.includes(n))];
+    }
+    function _svpMenuDraw() {
+        const M = _svpM;
+        if (!M) return;
+        const me = String(svpMe()?.member?.name || '').trim(), cur = svSharedClientGet(), un = _svpUnread(), row = (at, icon, words) => `<button type="button" class="svp-mrow" ${at}>${svpIcon(icon, 26)}<span>${words}</span></button>`;
+        const html = `<div class="svp-mface"><span>${svpEsc(me.slice(0, 1).toUpperCase() || '?')}</span>${svpMyFace()}</div><b class="svp-mname">${svpEsc(me.split(/\s+/)[0] || 'SyncView')}</b>
+            <h3>Clients</h3><div class="svp-mclients">${_svpMenuNames(cur).map(n => n === cur ? `<div class="svp-mcur">${_svpClientRow(n, cur, un)}<button type="button" data-m="links" aria-label="Links of ${svpEsc(n)}">${svpIcon('more')}</button></div>` : _svpClientRow(n, cur, un)).join('')}</div>
+            ${row('data-m="all"', 'search', 'All clients').replace('svp-mrow', 'svp-mrow is-soft')}
+            <div class="svp-mplaces">${_kasperRealAdmin() ? row('data-svp-go="kasper"', 'eye', 'Reviews') : ''}${row('data-svp-go="workload"', 'load', 'Workload')}${row('data-svp-go="tiktok-upload"', 'send', 'Post')}${row('data-m="places"', 'layers', 'More places')}${row('data-m="settings"', 'gear', 'Settings')}</div>`;
+        if (M.html === html) return;
+        M.html = html;
+        const top = M.el.firstChild?.scrollTop || 0;
+        M.el.innerHTML = `<div class="svp-mbox">${html}</div>`; M.el.firstChild.scrollTop = top;
+    }
+    addEventListener('resize', () => { const M = _svpM; if (!M?.layer || M.run) return; M.w = _svpMenuWide(); M.el.style.width = M.w + 'px'; _svpMenuPut(M, M.w); });
+
+    /* Pulling the menu out. Anywhere in the left half where nothing itself moves sideways; on the Calendar's strip, its
+       Month and Week, and anything marked data-side only from the first 24 px. */
+    const _svpSideways = t => { for (let n = t; n && n.nodeType === 1 && n !== document.body; n = n.parentElement) if (n.matches('[data-side], .svp-calsheet, .svp-calmonth, .svp-calweek, input, textarea, select, iframe, video, canvas') || (n.scrollWidth > n.clientWidth + 4 && /auto|scroll/.test(getComputedStyle(n).overflowX))) return true; return false; };
+    const _svpOldBox = () => [...document.querySelectorAll('dialog[open], [aria-modal="true"]')].some(n => !svpRoot().contains(n) && n.getClientRects().length);
+    let _svpT = null;
+    document.addEventListener('touchstart', e => {
+        if (_svpT) { _svpPullEnd(false); return; }
+        if (e.touches.length !== 1 || !svpHere() || _isClientLink || _svpM || window.svpStep.size() || document.documentElement.classList.contains('boot-gate')) return;
+        const t = e.touches[0];
+        if (t.clientX > 24 && (t.clientX > innerWidth / 2 || _svpSideways(e.target))) return;
+        if (_svpOldBox()) return;
+        _svpT = { x: t.clientX, y: t.clientY, at: performance.now(), M: null };
+    }, { passive: true });
+    document.addEventListener('touchmove', e => {
+        const T = _svpT;
+        if (!T) return;
+        const t = e.touches[0], dx = t.clientX - T.x, dy = t.clientY - T.y;
+        if (!T.M) {
+            if (Math.abs(dx) < 9 && Math.abs(dy) < 9) return;
+            if (dx < 9 || dx < Math.abs(dy) * 1.4 || e.defaultPrevented || window.svpStep.size()) { _svpT = null; return; }
+            T.M = _svpMenuMake(); T.x = t.clientX; T.at = performance.now(); T.dx = 0;
+            svpRoot().classList.add('svp-pulling');
+            return;
+        }
+        T.dx = dx;
+        _svpMenuPut(T.M, Math.max(0, Math.min(T.M.w, dx)));
+    }, { passive: true });
+    function _svpPullEnd(open) {
+        const T = _svpT, M = T?.M;
+        _svpT = null;
+        if (!M) return;
+        svpRoot().classList.remove('svp-pulling');
+        if (open ?? (M.x > M.w * .4 || (T.dx > 16 && T.dx / (performance.now() - T.at) > .35))) return _svpMenuOpen(M);
+        _svpM = null;
+        _svpMenuTo(M, 0, 200).then(() => { M.el.remove(); M.scrim.remove(); });
+    }
+    document.addEventListener('touchend', () => _svpPullEnd(), { passive: true });
+    document.addEventListener('touchcancel', () => _svpPullEnd(), { passive: true });
+    /* The strip scrolls by itself the moment a finger moves, so its first 24 px are a thin piece that does not (.svp-edge,
+       420). A plain tap on it goes to what is under it. */
+    function _svpEdgeTap(n, e) { n.style.display = 'none'; const under = document.elementFromPoint(e.clientX, e.clientY); n.style.display = ''; if (n.parentNode.contains(under)) under.click(); }
+
+    /* ---- every client ---- */
+    const _svpPlain = s => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+    let _svpClientsRedraw = null;
+    function svpClients() {
+        if (_isClientLink) return;
+        svpSheet({ label: 'Clients', cls: 'svp-tall', html: `<label class="svp-find">${svpIcon('search', 22)}<input type="text" inputmode="search" enterkeyhint="go" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Search clients" aria-label="Search clients"></label><div class="svp-box svp-clist"></div>`,
+            onClose() { _svpClientsRedraw = null; },
+            wire(el, sheet) {
+                const input = svpOne('input', el), box = svpOne('.svp-clist', el), cur = svSharedClientGet();
+                const draw = () => {
+                    const q = _svpPlain(input.value).trim(), un = _svpUnread(), all = getClientRoster().map(n => _svCanon(n) || n), rows = names => names.map(n => _svpClientRow(n, cur, un, 'is-s')).join('');
+                    let html = '';
+                    if (q) {
+                        const hit = _svpFindClients(q, all);
+                        html = hit.length ? rows(hit) : '<div class="svp-say"><b>No client with that name</b></div>';
+                    } else {
+                        const mine = svMyClients(), covers = _svCovers(), seen = new Set(mine.concat(...covers.map(g => g.names))), recent = [cur, ...svRecentClients()].filter((n, i, a) => n && !seen.has(n) && a.indexOf(n) === i).slice(0, 4);
+                        const part = (h, names) => names.length ? `<h3>${svpEsc(h)}</h3>${rows(names)}` : '';
+                        html = part('My clients', mine) + covers.map(g => part(svCoverLabel(g), g.names)).join('') + part('Recent', recent) + part(seen.size || recent.length ? 'All other clients' : 'All clients', [...new Set(all)].filter(n => !seen.has(n) && !recent.includes(n)));
+                    }
+                    if (box._was === html) return;
+                    box._was = html; box.innerHTML = html;
+                };
+                _svpClientsRedraw = draw;
+                draw();
+                input.oninput = () => { draw(); box.scrollTop = 0; };
+                input.onkeydown = e => { if (e.key === 'Enter' && !e.isComposing && input.value.trim()) { e.preventDefault(); svpOne('[data-c]', box)?.click(); } };
+                box.onclick = e => {
+                    const b = e.target.closest('[data-c]');
+                    if (!b || !sheet.open) return;
+                    input.blur();
+                    if (b.dataset.c === cur && currentNav === 'calendar') return window.svpStep.leave(() => {});
+                    svpAll('[data-c]', box).forEach(x => x.toggleAttribute('aria-current', x.dataset.c === b.dataset.c));
+                    svpPickClient(b.dataset.c);
+                };
+            } });
+    }
+    function _svpFindClients(q, all = getClientRoster().map(n => _svCanon(n) || n)) {
+        const names = [...new Set(all)].map(n => [n, _svpPlain(n)]), rank = n => n.startsWith(q) ? 0 : n.split(/\s+/).some(w => w.startsWith(q)) ? 1 : 2;
+        return names.filter(x => x[1].includes(q)).sort((a, b) => rank(a[1]) - rank(b[1]) || a[1].localeCompare(b[1])).map(x => x[0]);
+    }
+
+    /* ---- one client's links ---- */
+    function svpClientLinks() {
+        const name = svSharedClientGet();
+        if (!name) return;
+        const out = (href, icon, words, em = '') => `<a class="svp-row" href="${svpEsc(href)}" target="_blank" rel="noopener noreferrer">${svpIcon(icon)}<span>${svpEsc(words)}</span><em>${svpEsc(em)}</em></a>`;
+        const ICON = { instagram: ['insta', 'Instagram'], tiktok: ['note', 'TikTok'], youtube: ['video', 'YouTube'] };
+        svpSheet({ label: 'Links of ' + name, html: `<div class="svp-sh">${svpFace(name)}<span class="svp-nm">${svpEsc(name)}</span></div><div class="svp-box">
+            ${_calSocialLinksFor(name).map(l => out(l.url, ...ICON[l.key], l.sub === 'Channel' ? '' : l.sub)).join('')}<div class="svp-plan"></div>${svpRowHtml('templates', 'copy', 'Templates')}
+            ${svpCan('review-link') ? svpRowHtml('share', 'link', 'Copy the link for the client') : ''}${svpCan('notify-client') ? svpRowHtml('notify', 'bell', 'Notify the client') : ''}</div>`,
+            wire(el, sheet) {
+                const plan = svpOne('.svp-plan', el), slug = calClientSlug(name), put = () => {
+                    const tpl = svAreaApi('templates'), url = tpl?.fpLoaded() ? tpl.fpLinkForClient(slug) : '';
+                    plan.innerHTML = url ? out(url, 'film', 'Filming plan') : svpRowHtml('filming-plans', 'film', 'Filming plan', tpl?.fpLoaded() ? 'Not linked yet' : '');
+                };
+                put();
+                Promise.resolve(_calFilesEnsurePlans()).then(() => { if (sheet.open && svAreaApi('templates')?.fpLoaded()) put(); });
+                el.onclick = e => {
+                    const a = e.target.closest('[data-a]')?.dataset.a;
+                    if (!a || !sheet.open) return;
+                    if (a === 'share') { _svpShare(name); return sheet.close(); }
+                    if (a === 'notify') { sheet.close(); notifyClientOpen('calendar', { client: name }); const d = document.getElementById('notifyClientDialog'); return svpHold(() => !!d?.open, () => d.close()); }
+                    window.svpStep.leave(() => { svSharedClientNote(name); navTo(a); });
+                };
+            } });
+    }
+    // As the Calendar's own Copy link (134), for the client named in the menu, also when their Calendar was not opened yet.
+    async function _svpShare(name) {
+        const ticket = _syncviewShareCopyTicket(), hold = _syncviewShareClipboardHold();   // the copy starts inside the tap
+        let url;
+        try { url = await _syncviewIssueClientShareUrl(name, 'calendar'); } catch (e) { hold.fail(); if (_syncviewShareCopyCurrent(ticket)) svpSay((e && e.message) || 'Could not make the client link', '', null, 5000); return; }
+        if (!_syncviewShareCopyCurrent(ticket)) { hold.fail(); return; }
+        svpSay(await hold.finish(url) ? 'Link copied. It opens only the posts of this client.' : 'The link could not be copied', '', null, 4000);
+    }
+
+    /* ---- more places: what this person may open, by the app's own rules (100, 110, 188, 200, 210, 270) ---- */
+    function svpPlaces() {
+        const go = (page, icon, words, may = true) => may ? `<button type="button" class="svp-row" data-svp-go="${page}">${svpIcon(icon)}<span>${words}</span></button>` : '';
+        const kasper = (key, icon, words) => `<button type="button" class="svp-row" data-kasper="${key}">${svpIcon(icon)}<span>${words}</span></button>`;
+        svpPage({ label: 'More places', title: 'More places', cls: 'svp-places', html: `<div class="svp-scroll">
+            ${go('templates', 'copy', 'Templates')}${go('filming-plans', 'film', 'Filming plans')}${go('sample-reviews', 'layers', 'Samples', _sxrEnabled())}${go('leads', 'people', 'Leads', svpCan('leads'))}
+            ${go('time-off', 'sun', 'Time off', _ptoEnabled())}${go('staff-onboarding', 'list', 'Onboarding', svpCan('onboarding'))}${go('client-credentials', 'key', 'Client logins', svpCan('credentials'))}
+            ${go('linear', 'plus', 'Submit work')}${go('production', 'check', 'SyncLinear', _prodAccessAllowed())}${svStaffNoAnalytics() ? '' : `<button type="button" class="svp-row" data-kasper="home">${svpIcon('load')}<span>Analytics</span></button>`}
+            ${_kasperRealAdmin() ? `<h3>Admin</h3>${kasper('clients', 'person', 'Clients')}${kasper('sales-intake', 'caption', 'Sales intake')}${kasper('hiring-process', 'eye', 'Hiring')}` : ''}
+            ${_arxCan() && svSharedClientGet() && currentNav === 'calendar' ? `<h3>${svpEsc(svSharedClientGet())}</h3><button type="button" class="svp-row" data-kasper="archived">${svpIcon('box')}<span>Archived posts</span></button>` : ''}</div>`,
+            wire(el) {
+                el.onclick = e => {
+                    const k = e.target.closest('[data-kasper]')?.dataset.kasper;
+                    if (!k) return;
+                    window.svpStep.leave(() => {
+                        if (k === 'home') return svOpenAnalytics();
+                        if (k === 'archived') { _arxOpen('cal'); return svpHold(() => arxState.open, _arxClose); }
+                        if (currentNav !== 'kasper') navTo('kasper');
+                        _kasperGotoTab(k);
+                    });
+                };
+            } });
+    }
+
+    /* ---- settings ---- */
+    const _svpDark = matchMedia('(prefers-color-scheme: dark)');
+    const _svpKept = k => { try { return localStorage.getItem(k) || ''; } catch (e) { return ''; } };
+    const svpLook = () => _svpKept('sv-phone-theme') === 'phone' ? 'phone' : document.documentElement.getAttribute('data-theme') === 'dark' ? 'dark' : 'light';
+    const _svpTheme = dark => { if ((document.documentElement.getAttribute('data-theme') === 'dark') !== dark) toggleSyncViewTheme(); };
+    function svpSetLook(k) {
+        try { if (k === 'phone') localStorage.setItem('sv-phone-theme', 'phone'); else localStorage.removeItem('sv-phone-theme'); } catch (e) {}
+        _svpTheme(k === 'phone' ? _svpDark.matches : k === 'dark');
+    }
+    _svpDark.addEventListener?.('change', () => { if (window.svPhoneNew() && svpLook() === 'phone') _svpTheme(_svpDark.matches); });
+    if (window.svPhoneNew() && svpLook() === 'phone') _svpTheme(_svpDark.matches);
+    function svpSettings() {
+        const me = svpMe(), old = () => document.documentElement.getAttribute('data-status-palette') === 'classic';
+        svpPage({ label: 'Settings', title: 'Settings', cls: 'svp-places', html: `<div class="svp-scroll"><h3>Look</h3><div class="svp-three" role="radiogroup" aria-label="Look">${[['light', 'Light'], ['dark', 'Dark'], ['phone', 'As phone']].map(x => `<button type="button" role="radio" data-look="${x[0]}" aria-checked="${x[0] === svpLook()}">${x[1]}</button>`).join('')}</div>
+            <h3>Status colours</h3><div class="svp-three is-2" role="radiogroup" aria-label="Status colours">${[['new', 'New'], ['old', 'Old']].map(x => `<button type="button" role="radio" data-pal="${x[0]}" aria-checked="${(x[0] === 'old') === old()}">${x[1]}</button>`).join('')}</div>
+            <h3>App</h3>${svpRowHtml('again', 'again', 'Refresh the app')}${me ? svpRowHtml('exit', 'exit', 'Sign out', String(me.member?.name || '').trim()) : ''}</div>`,
+            wire(el) {
+                el.onclick = e => {
+                    const l = e.target.closest('[data-look]'), c = e.target.closest('[data-pal]'), a = e.target.closest('[data-a]')?.dataset.a, on = (all, b) => svpAll(all, el).forEach(x => x.setAttribute('aria-checked', x === b));
+                    if (l) { svpSetLook(l.dataset.look); on('[data-look]', l); }
+                    else if (c) { if ((c.dataset.pal === 'old') !== old()) toggleSyncViewStatusPalette(); on('[data-pal]', c); }
+                    else if (a === 'again') svpRefresh();
+                    else if (a === 'exit') svpAsk({ title: 'Sign out?', text: 'You need your key to sign in again on this phone.', yes: 'Sign out', act: () => window.svpStep.leave(() => _syncviewStaffSignOut()) });
+                };
+            } });
+    }
+    function svpRefresh() {
+        if (navigator.onLine === false) return svpSay('No internet. Try again when you are back online.');
+        if (window.svCalSaveBusy?.() || window.svReviewSaveBusy?.() || window.svKasperSaveBusy?.()) return svpSay('Still saving. Try again in a moment.');
+        window.svpStep.leave(() => location.reload());
+    }
+
+    /* ---- search: posts of this client, and clients ---- */
+    let _svpFindRedraw = null;
+    function svpSearch() {
+        if (_isClientLink || !svpHere()) return;
+        const name = svSharedClientGet(), short = name ? wlShortName(name) : '';
+        let posts = null, index = [], failed = false;
+        const load = () => {
+            // Their Calendar is open: its own posts, live. Else they are read once, for this page only.
+            if (name && calState.client === name && calState.posts.length) posts = svpSorted();
+            else if (name && !posts && navigator.onLine === false) { posts = null; failed = true; }
+            else if (name && posts === null && !failed) { posts = undefined; _calV2FetchPosts(calClientSlug(name)).then(j => { posts = _calSplitSettings(j.posts).posts.filter(p => String(p.status).toLowerCase() !== 'archived'); make(); draw?.(); }, () => { posts = null; failed = true; draw?.(); }); }
+            make();
+        };
+        const make = () => {
+            const now = Date.now();
+            index = (posts || []).map(p => {
+                const parts = svpOwnStatus(p) ? svpParts(p).map(c => { const s = _calNormStatus(p[c + '_status'] || 'In Progress'); return [_svpPlain(COMP_LABELS[c] + ' ' + _calStatusLabel(s) + ' ' + s), s]; }) : [];
+                return { id: String(p.id), p, name: _svpPlain(p.name), cap: _svpPlain(p.caption).replace(/\s+/g, ' '), day: _svpPlain(p.scheduled_date ? svpWhen(p.scheduled_date) : 'no date'), parts, far: p.scheduled_date ? Math.abs(svpAt(p.scheduled_date) - now) : 9e12 };
+            });
+        };
+        let draw = null;
+        load();
+        svpPage({ label: 'Search', from: 'up', cls: 'svp-search', html: `<label class="svp-find">${svpIcon('search', 22)}<input type="text" inputmode="search" enterkeyhint="search" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="${svpEsc(short ? 'Posts of ' + short + ', or a client' : 'Find a client')}" aria-label="Search"></label><div class="svp-scroll svp-found" tabindex="-1"></div>`,
+            onClose() { draw = _svpFindRedraw = null; },
+            wire(el, layer) {
+                const input = svpOne('input', el), box = svpOne('.svp-found', el);
+                let rows = [], shown = 0;
+                const say = (b, t = '') => { box.innerHTML = `<div class="svp-say"><b>${svpEsc(b)}</b>${svpEsc(t)}</div>`; };
+                const eye = new IntersectionObserver(all => all.forEach(x => { if (!x.isIntersecting) return; eye.unobserve(x.target); if (x.target.matches('.svp-pic')) { const p = posts?.find(q => String(q.id) === x.target.parentNode.dataset.p); if (p) svpPicIn(x.target, svTrialNotesCopy(p), 60); } else more(); }), { root: box, rootMargin: '300px 0px' });
+                const more = () => {
+                    svpOne('.svp-end', box)?.remove();
+                    const t = document.createElement('template');
+                    t.innerHTML = rows.slice(shown, shown + 25).join('');
+                    shown += 25;
+                    const pics = [...t.content.querySelectorAll('.svp-pic')];
+                    if (shown < rows.length) t.content.append(Object.assign(document.createElement('i'), { className: 'svp-end' }));
+                    box.append(t.content);
+                    pics.forEach(x => eye.observe(x));
+                    const end = svpOne('.svp-end', box);
+                    if (end) eye.observe(end);
+                };
+                const cut = (p, words) => { const text = String(p.caption || '').replace(/\s+/g, ' ').trim(), low = _svpPlain(text), at = low.indexOf(words[0]); return (at > 24 ? '…' + text.slice(text.lastIndexOf(' ', at - 12) + 1) : text).slice(0, 120); };
+                draw = () => {
+                    const q = _svpPlain(input.value).trim(), words = q.split(/\s+/).filter(Boolean);
+                    eye.disconnect(); box.replaceChildren(); rows = []; shown = 0;
+                    if (!q) {
+                        // Nothing typed: the statuses these posts are at, one tap each.
+                        const n = new Map();
+                        index.forEach(x => new Set(x.parts.map(y => y[1])).forEach(s => { if (s !== 'N/A' && s !== 'Posted') n.set(s, (n.get(s) || 0) + 1); }));
+                        if (n.size) box.innerHTML = `<div class="svp-hints">${[...n].sort((a, b) => b[1] - a[1]).slice(0, 8).map(([s, k]) => `<button type="button" data-q="${svpEsc(_calStatusLabel(s))}" aria-label="${svpEsc(_calStatusLabel(s))}, ${k} posts">${svpTag(_calStatusLabel(s), s)}<em>${k}</em></button>`).join('')}</div>`;
+                        return;
+                    }
+                    const people = _svpFindClients(q).slice(0, 4), hits = [];
+                    for (const x of index) {
+                        const all = x.name + ' ' + x.cap + ' ' + x.day + ' ' + x.parts.map(y => y[0]).join(' ');
+                        if (!words.every(w => all.includes(w))) continue;
+                        const inName = words.every(w => x.name.includes(w)), part = x.parts.find(y => y[0].includes(q)) || (words.length > 1 && x.parts.find(y => words.every(w => y[0].includes(w))));
+                        hits.push([inName ? (x.name.startsWith(q) ? 0 : 1) : part ? 2 : 3, x.far, x, part, !inName && !part && words.some(w => x.cap.includes(w))]);
+                    }
+                    hits.sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+                    const un = _svpUnread(), cur = '';
+                    if (people.length) rows.push(`${hits.length || posts === undefined ? '<h3>Clients</h3>' : ''}${people.map(n => _svpClientRow(n, cur, un, 'is-s')).join('')}${hits.length ? '<h3>Posts</h3>' : ''}`);
+                    for (const [, , x, part, inCap] of hits) {
+                        const s = part ? part[1] : _calNormStatus(x.p.status || 'In Progress');
+                        rows.push(`<button type="button" class="svp-hit" data-p="${svpEsc(x.id)}"><span class="svp-pic"></span><span><b>${svpEsc(svpName(x.p))}</b>${inCap ? `<q>${svpEsc(cut(x.p, words))}</q>` : ''}<small>${svpTag(_calStatusLabel(s), s)}${svpEsc(svpWhen(x.p.scheduled_date, 'No date'))}</small></span></button>`);
+                    }
+                    if (rows.length) more();
+                    if (posts === undefined && !failed) box.insertAdjacentHTML('beforeend', '<div class="svp-wait"><span class="svp-skel"></span><span class="svp-skel"></span><span class="svp-skel"></span></div>');
+                    else if (failed) { if (!rows.length) say('The posts did not open', navigator.onLine === false ? 'You have no internet.' : 'Check your internet, then search again.'); }
+                    else if (!rows.length) say('Nothing found', short ? 'Search looks in the posts of ' + short + ' and in the names of clients.' : 'Pick a client first to search their posts.');
+                };
+                _svpFindRedraw = () => { if (!calState.loading) { load(); if (!box.scrollTop) draw(); } };
+                draw();
+                input.oninput = () => { box.scrollTop = 0; if (failed) { failed = false; load(); } draw(); };
+                input.onkeydown = e => { if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); input.blur(); } };
+                // Scrolling the list puts the keyboard away.
+                box.addEventListener('touchmove', () => { if (document.activeElement === input) input.blur(); }, { passive: true });
+                box.onclick = e => {
+                    const c = e.target.closest('[data-c]'), p = e.target.closest('[data-p]'), h = e.target.closest('[data-q]');
+                    if (!layer.open) return;
+                    if (h) { input.value = h.dataset.q; draw(); return; }
+                    if (c) { input.blur(); return svpPickClient(c.dataset.c); }
+                    if (p) { input.blur(); svpFindOpen(p.dataset.p); }
+                };
+                input.focus({ preventScroll: true });
+            } });
+    }
+    // Opens one post of the current client from anywhere.
+    function svpFindOpen(pid) {
+        window.svpStep.leave(() => {
+            if (currentNav === 'calendar') return svpCalShow(pid, true);
+            navTo('calendar');
+            setTimeout(() => svpCalShow(pid, true), 0);
+        });
+    }
+
+    svpRoot().addEventListener('click', e => { if (e.target.matches('.svp-edge')) return _svpEdgeTap(e.target, e); const b = e.target.closest('[data-svp=menu], [data-svp=client], [data-svp=search]'); if (b) ({ menu: svpMenu, client: svpClients, search: svpSearch })[b.dataset.svp](); });
+    // A picture that does not open leaves the letters under it.
+    svpRoot().addEventListener('error', e => { if (e.target.matches?.('.svp-face img, .svp-mface img, .svp-me img')) e.target.remove(); }, true);
+    function _svpMeDraw() { const at = svpOne('.svp-me'), html = svpMyFace(); if (!at || at._was === html) return; at._was = html; svpOne('img', at)?.remove(); at.insertAdjacentHTML('beforeend', html); }
+    svpOn(kind => {
+        _svpMeDraw();
+        if (kind === 'counts' || kind === 'clients' || kind === 'msg' || kind === 'staff') { if (_svpM && !_svpT) _svpMenuDraw(); _svpClientsRedraw?.(); }
+        if (kind === 'cal') _svpFindRedraw?.();
+    });

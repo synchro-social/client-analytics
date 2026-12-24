@@ -840,7 +840,7 @@ window.svpFrame = function () {
         return;
     }
     // Today as this person last saw it today (440 keeps it), else its rows in grey, in their final size.
-    var today = '', who = '', id = null;
+    var today = '', who = '', id = null, kept, now;
     if (nav === 'today') try {
         id = JSON.parse(localStorage.getItem('syncview_staff_identity_v1')), kept = JSON.parse(localStorage.getItem('sv-phone-today')), now = new Date();
         who = id.member.id + '|' + String(id.role || id.member.role || '').toLowerCase();
