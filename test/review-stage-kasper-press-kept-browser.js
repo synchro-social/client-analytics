@@ -17,6 +17,10 @@
  *  9. Words not sent yet are still in their card's box after a reload; a second message can be typed right after the first.
  * 10. Approve, Undo and a change request at once, then two reloads: the change lands once and nothing says it was refused.
  * 12. His computer's clock is minutes behind or ahead of the server's: every kind of press still lands, once.
+ * 15. He leaves for another SyncView page by its address: every kind of press lands from there, once, and never when somebody
+ *     else is signed in. FAILED ON MAIN: it waited until his review page was opened again.
+ * 16. The part changed meanwhile, or the save is refused: that page says so, and a refusal is still on his board later.
+ * 17. He is back on his review page while that page's save still runs: it lands once and the card does not wait again.
  * 11. The row under the video is drawn again while he types (the Undo message comes and goes): every letter stays.
  */
 const { chromium } = require('playwright');
@@ -43,6 +47,17 @@ async function goKasper(t, origin) {
   await t.page.evaluate(name => { try { _syncviewStaffIdentityVerified = true; } catch (e) {} try { wlMergeClientsFromSheet([name]); } catch (e) {} navTo('kasper'); }, CLIENT);
   await t.page.waitForFunction(() => { const r = (document.getElementById('svReviewStage') || {}).shadowRoot; return !!(r && r.querySelector('#l2bar button')) && !_kasperState.loading && !_kasperState.freshUnpainted; }, null, { timeout: 30000 });
 }
+// Any other SyncView page, opened by its address: his review page is never on it.
+async function goCalendar(t, origin, who) {
+  await t.page.goto(origin + '/index.html', { waitUntil: 'domcontentloaded' });
+  await t.page.waitForFunction(() => typeof navTo === 'function', null, { timeout: 30000 });
+  await t.page.evaluate(([name, id]) => {
+    if (id) { const now = _syncviewStaffIdentityLoad(); _syncviewStaffIdentityMem = Object.assign({}, now, { member: Object.assign({}, now.member, { id }) }); }
+    try { _syncviewStaffIdentityVerified = true; } catch (e) {} try { wlMergeClientsFromSheet([name]); } catch (e) {} navTo('calendar');
+  }, [CLIENT, who || '']);
+}
+const sentAll = t => until(() => t.page.evaluate(() => !svKasperSaveBusy()).catch(() => false), 20000);   // the same, where the review page never loaded
+const said = (t, re) => t.page.evaluate(src => new RegExp(src).test(document.body.innerText), re.source);
 // The old page's requests that the server was holding never arrive.
 function release(t) { t.state.gatewayHang = false; t.state.writeHang = false; const h = t.state.hung || []; t.state.hung = []; h.forEach(f => f()); }
 
@@ -186,6 +201,51 @@ const PRESSES = {
       expect(await until(() => inS(t.page, '#approveTogether').first().isVisible().catch(() => false), 15000), '14: All is offered again');
       await press(t, '#approveTogether');
       expect(await until(() => PRESSES['approve all'].landed(t), 20000), '14: and it lands');
+    });
+    const cutOff = async (t, p) => { hold(t); await p.go(t); await sleep(40); await t.page.goto('about:blank'); release(t); };
+    for (const [name, p] of Object.entries(PRESSES).filter(([name]) => !/^(approve|Tweaks are on Frame)$/.test(name))) await run('15', name + ', and he opens another SyncView page', async t => {
+      await cutOff(t, p);
+      expect(!p.landed(t), '15: ' + name + ': the server has nothing yet');
+      await goCalendar(t, origin);
+      expect(await until(() => p.landed(t), 25000), '15: ' + name + ' lands from there (' + words(card(t)) + ')');
+      await sentAll(t); await sleep(500);
+      expect(p.once(t) && !(await t.page.evaluate(() => !!document.getElementById('kasperContent'))), '15: ' + name + ': once, without his review page');
+      expect(!(await said(t, /not saved|did not go through/i)) && !t.errors.length, '15: ' + name + ': nothing says it was refused (' + t.errors.join(' | ') + ')');
+    });
+    await run('15', 'somebody else is signed in on that page', async t => {
+      const before = JSON.stringify(card(t));
+      await cutOff(t, PRESSES['approve all']);
+      await goCalendar(t, origin, '00000000-0000-4000-8000-0000000000ff');
+      await sleep(9000);
+      expect(JSON.stringify(card(t)) === before && !statuses(t).length, '15: nothing goes under the other name');
+    });
+    await run('16', 'the part changed before the other page is open', async t => {
+      await cutOff(t, PRESSES.approve);
+      Object.assign(card(t), { asset_url: 'https://f.io/anothercut', video_status_at: new Date().toISOString(), updated_at: new Date().toISOString() });
+      await goCalendar(t, origin);
+      expect(await until(() => said(t, /changed after you pressed/), 20000), '16: that page says it changed');
+      expect(card(t).video_status === 'Kasper Approval' && !statuses(t).length, '16: the cut he never saw is not approved');
+    });
+    await run('16', 'the save is refused on the other page', async t => {
+      await cutOff(t, PRESSES.approve);
+      t.state.refusal = { code: 'fixture_refused', status: 403 };
+      await goCalendar(t, origin);
+      expect(await until(() => said(t, /Not saved/), 20000), '16: a refusal is said on that page');
+      await sentAll(t);
+      t.state.refusal = null;
+      await goKasper(t, origin);
+      expect(await t.page.evaluate(() => Object.values(_kasperState.saveAlerts || {}).some(a => a.pid === 'rs1')), '16: and it is on his board when he opens it');
+    });
+    await run('17', 'he is back on his review page while it still saves', async t => {
+      await cutOff(t, PRESSES['approve all']);
+      Object.assign(t.state, { gatewayDelay: 4000, writeDelay: 1500 });
+      await goCalendar(t, origin);
+      expect(await until(() => t.page.evaluate(() => svKasperSaveBusy()), 20000), '17: the other page is sending');
+      await t.page.evaluate(() => navTo('kasper'));
+      expect(await until(() => PRESSES['approve all'].landed(t), 25000), '17: all of it lands (' + words(card(t)) + ')');
+      await sentAll(t); await sleep(1500);
+      expect(PRESSES['approve all'].once(t), '17: once (' + statuses(t).length + ' status saves)');
+      expect(!(await t.page.evaluate(() => _kasperState.items.some(i => i.post.id === 'rs1' && ['video', 'graphic', 'caption'].some(k => i.post[k + '_status'] === 'Kasper Approval')))), '17: the card does not wait for him again');
     });
     await run('8', 'the part changed after he pressed', async t => {
       hold(t);
