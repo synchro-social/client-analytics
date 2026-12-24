@@ -130,7 +130,7 @@ export async function editBotFinish(deps, a) {
   const note = clean(a.note);
   if (!note) return out;
   // The video is handed in either way: a note that will not save is reported, never a reason to undo or repeat the hand-in.
-  try { out.note_saved = await deps.cardNote(d.id, `[${BOT_LABEL}] ${note.slice(0, 2000)}`, runId); } catch { out.note_saved = false; }
+  try { out.note_saved = await deps.cardNote(d.id, `[${BOT_LABEL}] ${note.replace(new RegExp(`^(\\[${BOT_LABEL}\\]\\s*)+`, "i"), "").slice(0, 2000)}`, runId); } catch { out.note_saved = false; }
   if (!out.note_saved) out.note_problem = "The video was handed in, but the note was not saved on the card. Leave it as a Frame comment instead.";
   return out;
 }
