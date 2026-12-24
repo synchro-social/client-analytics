@@ -201,6 +201,11 @@ async function findInShare(ctx, acct, shareId, id) {
 
 async function resolveShare(ctx, accounts, link) {
   for (const acct of accounts) {
+    // The share and what is in it are asked for together (Frame.io's list is the slowest call of an open). The list
+    // is looked at only after the share itself has been found switched on and in date.
+    const inside = link.assetId ? findInShare(ctx, acct, link.shareId, link.assetId)
+      : api(ctx, '/accounts/' + acct + '/shares/' + link.shareId + '/assets');
+    inside.catch(() => {});
     const share = await api(ctx, '/accounts/' + acct + '/shares/' + link.shareId);
     if (share.missing || !share.data) continue;
     const s = share.data;
@@ -211,7 +216,7 @@ async function resolveShare(ctx, accounts, link) {
     let fromFolder = false;
     if (link.assetId) {
       // A link that names a file plays that file or is refused: it never falls back to another video.
-      const found = await findInShare(ctx, acct, link.shareId, link.assetId);
+      const found = await inside;
       if (!found) throw fail('file_not_in_share');
       pick = found.file || found.pick;
       file = found.file || (await fileFromAsset(ctx, acct, found.pick));
@@ -219,7 +224,7 @@ async function resolveShare(ctx, accounts, link) {
     } else {
       // A bare share (a folder sent as a whole) plays its first video, as before. It counts as one file only when
       // the share holds exactly one item and that item is not a folder.
-      const assets = await api(ctx, '/accounts/' + acct + '/shares/' + link.shareId + '/assets');
+      const assets = await inside;
       const list = (assets && assets.data) || [];
       pick = list[0] || null;
       fromFolder = list.length !== 1 || !!(assets.links && assets.links.next) || (pick && pick.type === 'folder');
@@ -503,13 +508,22 @@ function cacheKey(link) {
   if (link.kind === 'share') return 'sh:' + link.shareId + ':' + (link.assetId || '');
   return 'v:' + link.projectId + ':' + link.fileId + ':' + (link.versionId || '');
 }
+// Which Frame.io accounts our login sees hardly ever changes, so it is asked for once in ten minutes.
+export const ACCOUNTS_TTL_MS = 600000;
+async function knownAccounts(ctx, cache) {
+  const hit = cache && cache.get('accounts');
+  if (hit && ctx.now() - hit.at < ACCOUNTS_TTL_MS) return hit.found;
+  const found = await accountIds(ctx);
+  if (cache) cache.set('accounts', { at: ctx.now(), found });
+  return found;
+}
 export async function resolveLink(ctx, link, cache) {
   const key = cacheKey(link);
   const hit = cache && cache.get(key);
   if (hit && ctx.now() - hit.at < RESOLVE_TTL_MS) return hit.found;
   const run = async () => {
     const resolved = link.kind === 'short' ? await followShortLink(ctx, link.code) : link;
-    const accounts = await accountIds(ctx);
+    const accounts = await knownAccounts(ctx, cache);
     return resolved.kind === 'share' ? await resolveShare(ctx, accounts, resolved) : await resolveView(ctx, accounts, resolved);
   };
   if (!cache) return run();
@@ -518,7 +532,7 @@ export async function resolveLink(ctx, link, cache) {
   const found = run();
   if (cache.size >= RESOLVE_CACHE_MAX) cache.clear();
   cache.set(key, { at: ctx.now(), found });
-  found.catch(() => { const cur = cache.get(key); if (cur && cur.found === found) cache.set(key, { at: 0, found }); });
+  found.catch(() => { cache.set('accounts', { at: 0, found: [] }); const cur = cache.get(key); if (cur && cur.found === found) cache.set(key, { at: 0, found }); });
   return found;
 }
 
@@ -623,22 +637,29 @@ export async function lookup(rawLink, deps, opts = {}) {
 // The key keeper hands out an Adobe access token (about an hour). It is kept in memory for this instance only.
 export function tokenSource({ fetchFn, brokerUrl, brokerKey, now = Date.now }) {
   let cached = null;
+  let asking = null; // calls that need a token at the same moment share one request
+  let refused = false; // Frame.io refused the last token: the next one must be a new one
+  const ask = async () => {
+    let resp;
+    try {
+      resp = await fetchFn(brokerUrl, { method: 'POST', headers: { 'x-broker-key': brokerKey, ...(refused ? {} : { 'x-broker-reuse': '1' }) }, signal: AbortSignal.timeout(30000) });
+    } catch { throw fail('frameio_unavailable'); }
+    if (resp.status === 401) throw fail('frameio_login_needed');
+    if (!resp.ok) throw fail('frameio_unavailable');
+    const body = await resp.json().catch(() => ({}));
+    const token = clean(body.access_token);
+    if (!token) throw fail('frameio_unavailable');
+    const lifeMs = Math.max(0, Number(body.expires_in) || 0) * 1000;
+    cached = { token, until: now() + lifeMs - TOKEN_MARGIN_MS };
+    refused = false;
+    return token;
+  };
   return {
     async get() {
       if (cached && cached.until > now()) return cached.token;
-      let resp;
-      try {
-        resp = await fetchFn(brokerUrl, { method: 'POST', headers: { 'x-broker-key': brokerKey }, signal: AbortSignal.timeout(30000) });
-      } catch { throw fail('frameio_unavailable'); }
-      if (resp.status === 401) throw fail('frameio_login_needed');
-      if (!resp.ok) throw fail('frameio_unavailable');
-      const body = await resp.json().catch(() => ({}));
-      const token = clean(body.access_token);
-      if (!token) throw fail('frameio_unavailable');
-      const lifeMs = Math.max(0, Number(body.expires_in) || 0) * 1000;
-      cached = { token, until: now() + lifeMs - TOKEN_MARGIN_MS };
-      return token;
+      if (!asking) asking = ask().finally(() => { asking = null; });
+      return asking;
     },
-    drop() { cached = null; },
+    drop() { cached = null; refused = true; },
   };
 }

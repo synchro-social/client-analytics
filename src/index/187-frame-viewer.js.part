@@ -481,7 +481,19 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         if (!res.status) return 'The video could not be loaded. Check your connection.';
         return 'The video could not be loaded from Frame.io.';
     }
+    // The video itself comes from Frame.io's own address. The connection to it is opened while our server is still
+    // looking the video up, so the first bytes do not wait for it. The hint is put back each time: a browser closes
+    // a connection nobody used.
+    function _fvOpenLine() {
+        try {
+            const old = document.getElementById('fv-line'); if (old) old.remove();
+            const l = document.createElement('link');
+            l.id = 'fv-line'; l.rel = 'preconnect'; l.href = 'https://stream-download.frame.io';
+            document.head.appendChild(l);
+        } catch (e) {}
+    }
     async function _fvFetchVideo(link, cardId, ask) {
+        _fvOpenLine();
         // A client link sends only the card's id (and its own token, added by _syncviewEfHeaders): the server decides
         // from the card which video this client may play, and never answers with comments. A trial reels version
         // (`ask`, 194) also names its link; the server plays it only when it is one of this card's own versions.

@@ -81,6 +81,8 @@ function fakeStore() {
       Object.assign(row, { refresh_token: token, saved_at: nowIso, last_result: result, lease_id: null, lease_until: null });
       return true;
     },
+    async savedAccess() { return row.access_token ? { token: row.access_token, expires: row.access_token_expires } : null; },
+    async saveAccess(token, expires) { row.access_token = token; row.access_token_expires = expires; },
   };
   return s;
 }
@@ -249,9 +251,52 @@ function fakeStore() {
     eq(late.status, 400, 'an expired login state is refused');
   }
 
+  // The saved access token: handed out again on request, so an open video does not wait for Adobe.
+  {
+    const store = fakeStore(); const adobe = fakeAdobe();
+    await login(store, adobe);
+    eq(store.row.access_token, null, 'a new login leaves no older access token to hand out');
+    let t = Date.now(); const now = () => t;
+    const at = (o) => refresh(store, adobe, { now, ...o });
+    const refreshes = () => adobe.calls.length;
+    const first = await at({ reuse: true });
+    let n = refreshes();
+    const again = await at({ reuse: true });
+    eq([again.body.access_token, refreshes() - n], [first.body.access_token, 0], 'reuse: the same token again, Adobe is not asked');
+    ok(again.body.expires_in <= first.body.expires_in && again.body.expires_in > 0, 'it says how long the token really has left');
+    const full = await at({});
+    ok(full.body.access_token !== first.body.access_token, 'without reuse every call still refreshes');
+    eq((await at({ reuse: true })).body.access_token, full.body.access_token, 'and the newest token is the one handed out next');
+    t = Date.parse(store.row.access_token_expires) - L.REUSE_MIN_MS + 1000; n = refreshes();
+    const renewed = await at({ reuse: true });
+    ok(renewed.body.access_token !== full.body.access_token && refreshes() === n + 1, 'under 20 minutes left: refreshed');
+
+    t = Date.parse(store.row.access_token_expires) - 10 * 60 * 1000;
+    store.row.lease_id = 'someone'; store.row.lease_until = new Date(t + 40000).toISOString(); n = refreshes();
+    eq([(await at({ reuse: true })).body.access_token, refreshes() - n], [renewed.body.access_token, 0], 'while another caller refreshes, nobody waits in line');
+    store.row.lease_id = null; store.row.lease_until = null;
+    const down = await refresh(store, { fn: async () => { throw new Error('down'); } }, { now, reuse: true });
+    eq([down.status, down.body.access_token], [200, renewed.body.access_token], 'Adobe down: the saved token still serves');
+    eq((await refresh(store, { fn: async () => { throw new Error('down'); } }, { now })).status, 502, 'a caller that needs a new token is told the truth');
+
+    // Another caller refreshes between our look and our claim: its token is ours too and no refresh token is spent.
+    const claim = store.claim; const spent = store.row.refresh_token;
+    store.claim = async (...a) => { store.row.access_token = 'theirs'; store.row.access_token_expires = new Date(t + 3600000).toISOString(); return claim(...a); };
+    eq((await at({ reuse: true })).body.access_token, 'theirs', 'a refresh that just finished is shared');
+    eq([store.row.lease_id, store.row.refresh_token], [null, spent], 'the claim is given back and nothing was spent');
+    store.claim = claim;
+
+    // Without the columns (migration not applied) the real store answers nothing and the caller refreshes.
+    const failing = { select: () => failing, update: () => failing, eq: async () => ({ error: { message: 'column does not exist' } }) };
+    const real = L.supabaseStore({ from: () => failing });
+    eq(await real.savedAccess(), null, 'no columns: no saved token, no error');
+  }
+
   // Static: the handler, the store and the migration.
   const src = read('supabase/functions/frameio-token/index.ts');
   const logic = read('supabase/functions/frameio-token/logic.mjs');
+  ok(/reuse: clean\(req\.headers\.get\("x-broker-reuse"\)\) === "1"/.test(src), 'the saved token is handed out only when asked for');
+  ok(!/^\s*grant\b/im.test(read('migrations/2026-12-24-frameio-saved-access-token.sql').replace(/^--.*$/gm, '')), 'the new columns get no grant of their own');
   const sql = read('migrations/2026-10-13-frameio-token-keeper.sql');
   ok(/brokerKey\.length < 32/.test(src) && /timingSafeEqual\(given, brokerKey\)/.test(src) && src.includes('"x-broker-key"'), 'POST needs a 32+ character broker key, compared in constant time');
   ok(src.split('\n').filter((l) => /console\./.test(l)).every((l) => !/refresh_token|refreshToken|token\b/i.test(l.replace(/frameio-token/g, ''))), 'no log line mentions a token');
