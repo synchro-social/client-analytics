@@ -228,11 +228,11 @@ import { COMP_LABELS } from './180-calendar-native-post-media.js';
             wire(el, sheet) { svpOne('.svp-main1', el).onclick = () => { sheet.close(); act(); }; svpOne('.svp-main2', el).onclick = () => sheet.close(); } });
     }
     /* A page over everything, in from the side ('side') or up ('up'). body is the html under its header. */
-    function svpPage({ label, title = '', sub = '', html = '', cls = '', from = 'side', wire, onClose, right = '' }) {
+    function svpPage({ label, title, sub = '', html = '', cls = '', from = 'side', wire, onClose, right = '' }) {
         hideToast(); svpSettle(260);
         const el = document.createElement('section'), away = from === 'side' ? 'translateX(100%)' : 'translateY(40px)', dim = from === 'side' ? 1 : 0;
-        el.className = 'svp-page ' + cls; el.tabIndex = -1; el.setAttribute('role', 'dialog'); el.setAttribute('aria-modal', 'true'); el.setAttribute('aria-label', label || title);
-        el.innerHTML = `<header class="svp-ph"><button type="button" class="svp-rb is-l" data-svp="back" aria-label="Back">${svpIcon('left')}</button><b>${svpEsc(title)}</b><small>${svpEsc(sub)}</small>${right}</header>${html}`;
+        el.className = 'svp-page ' + cls; el.tabIndex = -1; el.setAttribute('role', 'dialog'); el.setAttribute('aria-modal', 'true'); el.setAttribute('aria-label', label || title || '');
+        el.innerHTML = `<header class="svp-ph"><button type="button" class="svp-rb is-l" data-svp="back" aria-label="Back">${svpIcon('left')}</button><b>${svpEsc(title || '')}</b><small>${svpEsc(sub)}</small>${right}</header>${html}`;
         svpRoot().append(el);
         const a = svpMove(el, [{ transform: away, opacity: dim }, { transform: 'none', opacity: 1 }], 260);
         a.finished.then(() => a.cancel()).catch(() => {});

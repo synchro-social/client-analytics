@@ -25,6 +25,7 @@
         #svp .svp-media .svp-pic img { object-position: 50% 45%; }
         #svp .svp-media .svp-pic.is-flat { background: none; }
         #svp .svp-media .svp-pic.is-flat img, #svp .svp-slides img { object-fit: contain; object-position: 50% 50%; height: var(--gap); }
+        #svp .svp-media .svp-pic.is-flat, #svp .svp-pic.is-flat ~ .svp-vid, #svp .svp-pic.is-flat ~ .svp-slides { transform: translateY(var(--up, 0)); }
         #svp .svp-media .svp-none { height: 56%; }
         #svp .svp-media .svp-vid { height: min(100%, var(--gap)); opacity: 0; }
         #svp .svp-media.is-on .svp-vid { opacity: 1; }
@@ -74,10 +75,14 @@
             #svp .svp-card .svp-bars { padding-bottom: 8px; }
         }
         @media (max-height: 480px) {
-            #svp .svp-calsheet { overflow-y: auto; }
-            #svp .svp-strip { flex: none; height: 400px; }
+            /* Held sideways: the picture on the left, the words and statuses beside it. */
+            #svp .svp-strip { padding: 0 calc(50% - 250px); }
+            #svp .svp-card { display: grid; grid-template: auto 1fr / 40% 1fr; }
+            #svp .svp-card > .svp-pic { grid-row: 1 / 3; height: 100%; }
+            #svp .svp-card .svp-bars { align-self: center; min-height: 0; }
+            #svp .svp-card .svp-st { height: 36px; }
         }
-        @media (min-width: 600px) { #svp .svp-strip { padding: 0 calc(50% - 170px); } }
+        @media (min-width: 600px) and (min-height: 481px) { #svp .svp-strip { padding: 0 calc(50% - 170px); } }
         @media (max-width: 374px) {
             #svp .svp-strip { padding: 0 9%; }
             #svp .svp-card .svp-st { font-size: 12px; padding: 0 11px; gap: 8px; }

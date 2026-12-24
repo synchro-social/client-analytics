@@ -24,7 +24,7 @@ import { svpNotes } from './435-phone-notes.js';
     function _svpSize() {
         const el = _svpNow?.el;
         if (!el) return;
-        const H = el.clientHeight, W = el.clientWidth, peek = Math.max(132, Math.round(H - W * 16 / 9));
+        const H = svpRoot().clientHeight, W = svpRoot().clientWidth, peek = Math.max(132, Math.round(H - W * 16 / 9));
         el.style.setProperty('--peek', peek + 'px'); el.style.setProperty('--gap', H - peek + 'px');
         svpOne('.svp-media', el).style.width = Math.min(W, 460) + 'px'; svpOne('.svp-media', el).style.left = Math.max(0, (W - 460) / 2) + 'px';
     }
@@ -40,7 +40,7 @@ import { svpNotes } from './435-phone-notes.js';
         const p = svpPost(pid);
         if (!p || _svpNow) return;
         hideToast(); svpSettle();
-        _calNotesWarm(pid);
+        setTimeout(() => _calNotesWarm(pid), 350);
         svTrialTabReset(pid);
         const el = document.createElement('section'), folder = svCarouselFolderOf(p);
         el.className = 'svp-open' + (folder ? ' is-slides' : ''); el.tabIndex = -1; el.setAttribute('role', 'dialog'); el.setAttribute('aria-modal', 'true'); el.setAttribute('aria-label', svpName(p));
@@ -96,7 +96,14 @@ import { svpNotes } from './435-phone-notes.js';
         };
         put(await svCarouselList(folder, p.client || calState.client));
     }
-    function _svpHeadOn() { const N = _svpNow; if (N) svpOne('.svp-head', N.el).classList.toggle('is-on', _svpPanel.pan.scrollTop > svpOne('.svp-gap', N.el).offsetHeight - 60); }
+    function _svpHeadOn() {
+        const N = _svpNow;
+        if (!N) return;
+        const y = _svpPanel.pan.scrollTop, gap = svpOne('.svp-gap', N.el).offsetHeight, media = svpOne('.svp-media', N.el), t = svpOne('.svp-pic', media)._svpTiny;
+        svpOne('.svp-head', N.el).classList.toggle('is-on', y > gap - 60);
+        // A picture that does not fill the screen stays in the middle of what the panel leaves free, its top never cut.
+        media.style.setProperty('--up', t && t.ratio < 1.5 ? -Math.max(0, Math.min(y / 2, _svpPanel.half() / 2, (gap - media.clientWidth * t.ratio) / 2 - 8)) + 'px' : '0px');
+    }
     // The small message sits above the panel, never on a status.
     function _svpToastPlace() {
         const N = _svpNow;
@@ -165,7 +172,7 @@ import { svpNotes } from './435-phone-notes.js';
         if (t.textContent !== (cap || 'Add a caption')) t.textContent = cap || 'Add a caption';
         t.classList.toggle('is-none', !cap); if (w.classList.contains('is-cut')) w.classList.toggle('is-long', t.scrollHeight > t.clientHeight + 4);
         put('[data-a=notes] em', notes ? String(notes) : _calHasUnreadNotes(p) ? 'New' : '');
-        const pic = svpOne('.svp-media .svp-pic', el), flat = () => pic.classList.toggle('is-flat', !!pic._svpTiny && pic._svpTiny.ratio < 1.5);
+        const pic = svpOne('.svp-media .svp-pic', el), flat = () => { pic.classList.toggle('is-flat', !!pic._svpTiny && pic._svpTiny.ratio < 1.5); _svpHeadOn(); };
         svpPicIn(pic, svTrialNotesCopy(p), 390); flat(); if (!pic._flat) { pic._flat = true; pic.addEventListener('svp-pic', () => { flat(); svpOne('.svp-first', el)?.remove(); }); }
     }
     addEventListener('resize', () => { if (_svpNow) { const pan = _svpPanel.pan, low = pan.scrollTop < 2; _svpSize(); if (!low && pan.scrollTop < _svpPanel.half()) pan.scrollTop = _svpPanel.half(); } });

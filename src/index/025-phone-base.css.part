@@ -68,6 +68,7 @@
             --svp-bad: #ff8a80;
             --svp-shadow: rgba(0,0,0,.35);
         }
+        html.sv-phone-new.svp-own { overscroll-behavior: none; }
         html.sv-phone-new.svp-own body { background: var(--svp-page); }
         html.sv-phone-new.svp-own:not(.boot-gate) body { overflow: hidden; }
         /* The old page stays mounted under a screen drawn here (its data, saving and live updates run there), out of sight. */
@@ -82,9 +83,10 @@
         #svp [hidden] { display: none !important; }
         #svp i { display: inline-flex; flex: none; font-style: normal; }
         #svp svg { display: block; flex: none; }
+        #svp img { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
         #svp :focus { outline: 0; }
         #svp :focus-visible { outline: 2px solid var(--svp-ink); outline-offset: 2px; }
-        #svp.svp-touch :focus-visible { outline: 0; }
+        #svp.svp-touch :focus-visible, #svp textarea:focus-visible, #svp input:not([type=range]):focus-visible, #svp [tabindex="-1"]:focus-visible { outline: 0; }
 
         /* ---- header, tabs, bottom bar ---- */
         #svp .svp-top { flex: none; display: flex; align-items: center; justify-content: space-between; padding: calc(8px + env(safe-area-inset-top, 0px)) 14px 0; background: var(--svp-page); pointer-events: auto; }

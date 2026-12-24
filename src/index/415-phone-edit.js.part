@@ -108,6 +108,8 @@ import { SVP_MON, svpAll, svpAt, svpEsc, svpFogOn, svpIcon, svpIso, svpOn, svpOn
         const p = svpPost(pid);
         if (!p || _calConflicts[pid]?.fields[u.key] && !_calConflicts[pid].fields[u.key].resolved) return;
         if (p[u.key] !== u.set) return svpSay('It was changed again since');
+        const no = _calReviewBlockReason(p, u.key.replace('_status', ''), u.was);
+        if (no) return svpSay(no);
         _calStageStatuses(p, pid, { [u.key]: u.was });
         const b = _calPendingEdits[pid];
         if (!b) return;                                    // an empty bucket would send the whole card

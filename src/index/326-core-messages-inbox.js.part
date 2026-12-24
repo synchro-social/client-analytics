@@ -292,7 +292,7 @@ import { _isClientLink } from './260-production-refresh-boot.js';
     }
     function _msgPaintCounts() {
         if (_msgState.unavailable) return;
-        window.svpTell?.('counts');   // the new phone interface (400)
+        globalThis.svpTell?.('counts');   // the new phone interface (400)
         if (_msgCanUse() && typeof svuActive === 'function' && svuActive()) { svuPaintCounts(); return; }
         const n = _msgCanUse() ? _msgUnreadConversations() : 0;
         // Write only what changed: an unchanged rewrite still wakes every page-wide observer (the phone bar's popup
