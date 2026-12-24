@@ -49,6 +49,8 @@
         #svp .svp-rvc .svp-tabs i.is-bad { width: 17px; height: 17px; border-radius: 50%; justify-content: center; align-items: center; vertical-align: 1px; font-size: 12px; font-weight: 800; background: var(--svp-stagebad); color: var(--svp-onpic); }
         #svp .svp-rvc .svp-tabs:has(> :nth-child(4)) button { font-size: clamp(12.5px, 3.9vw, 15px); }
         #svp .svp-rvc .svp-tabs:has(> :nth-child(4)) i { margin-left: 2px; }
+        #svp .is-full .svp-tabs:has(> :nth-child(4)) { grid-auto-columns: auto; justify-content: space-between; }
+        #svp .is-full .svp-tabs:has(> :nth-child(4)) button { min-width: 44px; }
         #svp .svp-rvw { font-size: 15px; font-weight: 600; line-height: 1.35; overflow-wrap: anywhere; }
         #svp .svp-rvl .svp-pair.is-one { grid-template-columns: 1fr; }
         #svp .svp-rvl .svp-pair button { padding: 0 4px; min-height: 50px; font-size: clamp(14px, 4.4vw, 17px); }
@@ -100,6 +102,18 @@
         #svp .is-full .is-clear .svp-rvd, #svp .is-full .is-next .svp-rvd { opacity: 0; }
         #svp .is-full .is-clear .svp-rvx { transform: translateY(74px); transition: transform .22s .12s; }
         #svp .is-full .is-clear .svp-rvh { transition-duration: .12s; }
+        /* Sideways: what is judged has the whole height on the left, the name and the buttons stand beside it. */
+        @media (orientation: landscape) and (max-height: 500px) {
+            #svp .svp-rv.is-full { --rv-peek: 0px; --rv-side: 322px; --rv-in: calc(var(--rv-side) + env(safe-area-inset-right, 0px)); }
+            #svp .is-full .svp-rvc { border-radius: 0; }
+            #svp .is-full .svp-rvs, #svp .is-full .is-short .svp-rvs, #svp .is-full .svp-rvc[data-part=caption] .svp-rvs, #svp .is-full .svp-rvc[data-part=title] .svp-rvs { top: 0; bottom: 0; right: var(--rv-in); height: auto; -webkit-mask: none; mask: none; }
+            #svp .is-full .svp-rvt { padding: 20px 24px 24px calc(76px + env(safe-area-inset-left, 0px)); }
+            #svp .is-full .svp-tabs { left: auto; right: calc(10px + env(safe-area-inset-right, 0px)); width: calc(var(--rv-side) - 20px); }
+            #svp .is-full .svp-rvl, #svp .is-full.is-last .svp-rvl { left: auto; right: env(safe-area-inset-right, 0px); width: var(--rv-side); padding-bottom: calc(14px + env(safe-area-inset-bottom, 0px)); }
+            #svp .is-full .svp-rvd { display: none; }
+            #svp .is-full .is-clear .svp-tabs, #svp .is-full .is-clear .svp-rvh { opacity: 1; pointer-events: auto; }
+            #svp .is-full .is-clear .svp-rvx { transform: none; }
+        }
 
         /* card: the client's page. Name on top, the picture in a frame, the buttons in a frosted panel. */
         #svp .is-card .svp-rvc { position: absolute; inset: 0; display: flex; flex-direction: column; background: var(--svp-page); touch-action: pan-y; }
@@ -131,7 +145,19 @@
         #svp .svp-askc .svp-box { padding: 0 20px; }
         #svp .svp-askc .svp-ask { padding-top: 14px; }
         #svp .svp-askc .svp-ask p { font-size: 15px; padding-bottom: 2px; }
-        @media (max-height: 600px) { #svp .svp-askc textarea { min-height: 72px; } }
+        @media (max-height: 600px) {
+            #svp .svp-askc textarea { min-height: 72px; }
+            #svp .svp-askc.svp-sheet { max-height: calc(100% - 24px); }
+            #svp .svp-askc .svp-ask { gap: 4px; padding-top: 4px; }
+            html.svp-typing #svp .svp-askc .svp-tick { display: none; }
+        }
+        /* Sideways: the words on the left, who gets them and the button beside them. */
+        @media (orientation: landscape) and (max-height: 500px) {
+            #svp .svp-askc.svp-sheet { display: grid; grid-template: auto auto minmax(0, 1fr) / minmax(0, 1fr) 290px; }
+            #svp .svp-askc > .svp-grab, #svp .svp-askc > .svp-sh { grid-column: 1 / -1; }
+            #svp .svp-askc > .svp-box { grid-area: 3 / 1; }
+            #svp .svp-askc > .svp-ask { grid-area: 3 / 2; align-content: start; }
+        }
         #svp .svp-chip { display: inline-flex; align-items: center; height: 44px; font-size: 15px; font-weight: 600; text-align: left; }
         #svp .svp-momb, #svp .svp-quick { display: flex; flex-wrap: wrap; justify-content: space-between; column-gap: 18px; padding-top: 4px; }
         #svp .svp-chip[data-k=when] { font-variant-numeric: tabular-nums; }
@@ -187,3 +213,5 @@
         html.sv-phone-new.svp-kold #svp .svp-bar { display: none; }
         #svp .svp-kback { z-index: 5; pointer-events: auto; background: var(--svp-page); }
         html.sv-phone-new.svp-kold .pocket-admin-heading { visibility: hidden; }
+        /* Sideways a phone is as wide as a small computer: Kasper's menu button of the computer version stays away. */
+        html.sv-phone-new .sv-krail { display: none; }
