@@ -666,7 +666,7 @@ import {
             return x;
         }
         function _prodFmtDue(d) {
-            return PROD_MON[d.getMonth()] + ' ' + d.getDate();
+            return globalThis.svPhoneDay?.(d) || PROD_MON[d.getMonth()] + ' ' + d.getDate();
         }
         function _prodFmtWk(d) {
             return PROD_WK[d.getDay()] + ', ' + d.getDate() + ' ' + PROD_MON[d.getMonth()];

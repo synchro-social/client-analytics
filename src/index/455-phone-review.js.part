@@ -82,15 +82,18 @@ import { svpName } from './415-phone-edit.js';
         /* ---- one post ---- */
         // Words and wide videos end above the name. Watched, not measured at every drawing: that costs a slow phone a whole layout.
         const lows = full && new ResizeObserver(all => all.forEach(x => { const h = x.target.offsetHeight; if (h) x.target.parentNode.style.setProperty('--rv-low', h + 'px'); }));
+        // The frame gets its size after the words and buttons under it are there: only then can the shape be right.
+        const fits = new ResizeObserver(all => all.forEach(x => x.target.isConnected && x.contentRect.height && shape(x.target._svpCard)));
         function build(id) {
             const c = document.createElement('article'), it = item(id);
             c.className = 'svp-rvc'; c.dataset.id = id;
             c.innerHTML = `<div class="svp-rvg"></div><div class="svp-rvs"><span class="svp-pic"></span><div class="svp-vid"></div><div class="svp-rvt" tabindex="0"></div><div class="svp-rvn"></div><button type="button" class="svp-rvp" data-r="play" aria-label="Play">${svpIcon('play', 30)}</button></div><div class="svp-rvd"></div><nav class="svp-tabs"></nav><div class="svp-rvl"><div class="svp-rvx">${SVP_SCRUB}<div class="svp-rvq" aria-hidden="true"></div></div><div class="svp-rvh"><h2></h2><span class="svp-rvo"></span><p></p><div class="svp-rvi">${o.notes ? `<button type="button" data-r="notes" aria-label="Notes">${svpIcon('msg', 22)}<em></em></button>` : ''}${o.more ? `<button type="button" data-r="more" aria-label="More">${svpIcon('more', 22)}</button>` : ''}</div></div><p class="svp-rvw" role="status" hidden></p><div class="svp-pair"></div></div>`;
             const card = { id, el: c, face: 'play', saw: {}, news: new Set() }, stage = svpOne('.svp-rvs', c);
             if (full) lows.observe(svpOne('.svp-rvl', c));
+            fits.observe(stage); stage._svpCard = card;
             svpPicIn(svpOne('.svp-pic', c), it.pic || it.post, 390);
             setTimeout(() => svpFogOn(c, it.pic || it.post), 0);        // once it is on the page
-            svpOne('.svp-pic', c).addEventListener('svp-pic', () => shape(card));
+            for (const said of ['svp-pic', 'svp-shape']) svpOne('.svp-pic', c).addEventListener(said, () => shape(card));      // its shape is often known after the picture itself
             card.player = svpPlayer({ host: svpOne('.svp-vid', c), scrub: svpOne('.svp-scrub', c),
                 face: n => { const b = svpOne('.svp-rvp', c); card.face = n; b.classList.toggle('svp-spin', n === 'wait'); c.classList.toggle('is-playing', n === 'pause'); if (n !== 'pause') clear(card, false); else { clearTimeout(card.t); card.t = setTimeout(() => card.player.playing && clear(card, true), 2200); } b.setAttribute('aria-label', n === 'pause' ? 'Pause' : 'Play'); },
                 on: () => { stage.classList.add('is-moving'); shape(card); }, off: () => { stage.classList.remove('is-moving'); clear(card, false); } });

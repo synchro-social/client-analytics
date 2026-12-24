@@ -1171,7 +1171,7 @@ import { svDatesFollow } from './199-dates-follow.js';
         }
         if (_notifyClient.error) body += '<p class="nc-alert" role="alert">' + _calEsc(_notifyClient.error) + '</p>';
         const canSend = !!st && !_notifyClient.loading && st.has_channel && st.link_ready && st.sending_enabled;
-        const sendLabel = busy === 'send' ? svBusyHtml('Sending…') : _calEsc(st && st.recent ? 'Send anyway' : _notifyClientTicked().length ? 'Send reminder' : 'Send alert');
+        const sendLabel = busy === 'send' ? svBusyHtml('Sending…') : _calEsc(st && st.recent ? 'Send anyway' : _notifyClientTicked().length ? 'Send reminder' : globalThis.svPhoneNew?.() ? 'Notify' : 'Send alert');
         dlg.innerHTML = `<h2 id="notifyClientTitle">Notify ${who}</h2>
             ${body}
             <div class="nc-actions">

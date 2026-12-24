@@ -2451,7 +2451,7 @@ import { calClientSlug } from './130-calendar-model-cache.js';
         }
         const diffDays = Math.round((Date.parse(dayKey) - Date.parse(todayKey)) / 86400000);
         const day = diffDays === 0 ? 'Today' : diffDays === 1 ? 'Tomorrow' : diffDays === -1 ? 'Yesterday'
-            : d.toLocaleDateString(undefined, { month: 'short', day: 'numeric', timeZone: tz });
+            : globalThis.svPhoneDay?.(dayKey) || d.toLocaleDateString(undefined, { month: 'short', day: 'numeric', timeZone: tz });
         return { day, time, rel: _tkRelative(d.getTime() - Date.now()) };
     }
 

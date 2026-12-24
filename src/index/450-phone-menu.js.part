@@ -140,7 +140,7 @@ import { svpSmmList, svpSmmReview } from './460-phone-kasper.js';
         const html = `<div class="svp-mface"><span>${svpEsc(me.slice(0, 1).toUpperCase() || '?')}</span>${svpMyFace()}</div><b class="svp-mname">${svpEsc(me.split(/\s+/)[0] || 'SyncView')}</b>
             <h3>Clients</h3><div class="svp-mclients">${_svpMenuNames(cur).map(n => n === cur ? `<div class="svp-mcur">${_svpClientRow(n, cur, un)}<button type="button" data-m="links" aria-label="Links of ${svpEsc(n)}">${svpIcon('more')}</button></div>` : _svpClientRow(n, cur, un)).join('')}</div>
             ${row('data-m="all"', 'search', 'All clients').replace('svp-mrow', 'svp-mrow is-soft')}
-            <div class="svp-mplaces">${_kasperRealAdmin() ? row('data-svp-go="kasper"', 'eye', 'Reviews') : ''}${row('data-svp-go="workload"', 'load', 'Workload')}${row('data-svp-go="tiktok-upload"', 'send', 'Post')}${row('data-m="places"', 'layers', 'More places')}${row('data-m="settings"', 'gear', 'Settings')}</div>`;
+            <div class="svp-mplaces">${_kasperRealAdmin() ? row('data-svp-go="kasper"', 'eye', 'Review') : ''}${row('data-svp-go="workload"', 'load', 'Workload')}${row('data-svp-go="tiktok-upload"', 'send', 'Post')}${row('data-m="places"', 'layers', 'More places')}${row('data-m="settings"', 'gear', 'Settings')}</div>`;
         if (M.html === html) return;
         M.html = html;
         const top = M.el.firstChild?.scrollTop || 0;

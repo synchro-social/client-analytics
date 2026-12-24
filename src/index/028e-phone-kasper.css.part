@@ -51,6 +51,9 @@
         #svp .svp-rvc .svp-tabs:has(> :nth-child(4)) i { margin-left: 2px; }
         #svp .is-full .svp-tabs:has(> :nth-child(4)) { grid-auto-columns: auto; justify-content: space-between; }
         #svp .is-full .svp-tabs:has(> :nth-child(4)) button { min-width: 44px; }
+        /* Four words: room after Back, the same at the right, and the line only as wide as its word. */
+        @media (orientation: portrait) and (min-width: 360px) { #svp .is-full .svp-tabs.svp-tabs:has(> :nth-child(4)) { left: 74px; right: 16px; } }
+        #svp .is-full .svp-tabs:has(> :nth-child(4)) [aria-current]::after { left: 0; width: 100%; margin: 0; }
         #svp .svp-rvw { font-size: 15px; font-weight: 600; line-height: 1.35; overflow-wrap: anywhere; }
         #svp .svp-rvl .svp-pair.is-one { grid-template-columns: 1fr; }
         #svp .svp-rvl .svp-pair button { padding: 0 4px; min-height: 50px; font-size: clamp(14px, 4.1vw, 16px); }

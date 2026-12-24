@@ -105,7 +105,7 @@ import { _svLoadingSkeletonHtml } from './133-core-loading-skeletons.js';
         if (isNaN(d.getTime())) return value;
         const t = _crmToday();
         if (value === t) return 'Today';
-        return d.toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
+        return globalThis.svPhoneDay?.(d) || d.toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
     }
     // The day a moment falls on here, not in UTC (last night's call is not "Today").
     function _crmLocalDay(iso) { const d = new Date(iso); return isNaN(d.getTime()) ? String(iso || '').slice(0, 10) : _crmDayKey(d); }
@@ -113,7 +113,7 @@ import { _svLoadingSkeletonHtml } from './133-core-loading-skeletons.js';
         if (!iso) return '';   // an empty date is blank, never 1 Jan 1970
         const d = new Date(iso);
         if (isNaN(d.getTime())) return '';
-        return d.toLocaleString(undefined, { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
+        return globalThis.svPhoneDay?.(d, { hour: 1 }) || d.toLocaleString(undefined, { day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' });
     }
     function _crmOverdue(p) { return !!(p.next_step_due && p.next_step_due < _crmToday() && p.stage !== 'won' && p.stage !== 'lost'); }
 
@@ -904,7 +904,7 @@ import { _svLoadingSkeletonHtml } from './133-core-loading-skeletons.js';
     function _crmDay(iso) {
         if (!iso) return '';
         const d = new Date(iso);
-        return isNaN(d.getTime()) ? '' : d.toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
+        return isNaN(d.getTime()) ? '' : globalThis.svPhoneDay?.(String(iso).slice(0, 10)) || d.toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' });
     }
     function _crmClientHref(slug) { return '/#calendar/' + encodeURIComponent(slug); }
     function _crmDealHtml(p) {
@@ -1433,7 +1433,7 @@ import { _svLoadingSkeletonHtml } from './133-core-loading-skeletons.js';
     // The day and hour of a call that is over: "Thu, Dec 17, 2:30 PM".
     function _crmCallDay(iso) {
         const d = new Date(iso || NaN);
-        return isNaN(d.getTime()) ? 'No date' : d.toLocaleString(undefined, { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', ...(d.getFullYear() === new Date().getFullYear() ? {} : { year: 'numeric' }) });
+        return isNaN(d.getTime()) ? 'No date' : globalThis.svPhoneDay?.(d, { weekday: 1, hour: 1 }) || d.toLocaleString(undefined, { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', ...(d.getFullYear() === new Date().getFullYear() ? {} : { year: 'numeric' }) });
     }
     function _crmStepWhen(st) {
         const day = 'Day ' + st.day_offset;
@@ -1500,7 +1500,7 @@ import { _svLoadingSkeletonHtml } from './133-core-loading-skeletons.js';
             return '<li class="crm-row crm-agenda"><span class="crm-when">' + _calEsc(_crmTime(x.due_at)) + '</span><button type="button" class="crm-row-main" onclick="_crmOpenPersonById(' + _jsAttrArg(x.person_id) + ')"><span class="crm-row-name">' + _calEsc(x.display_name || 'Unnamed') + '</span><span class="crm-row-meta">' + _calEsc(x.sequence + ', ' + (CRM_CHANNELS[x.channel] || x.channel)) + '</span></button><span class="crm-tag' + (x.state === 'send' || x.state === 'wait' ? '' : ' is-held') + '">' + _calEsc(state) + '</span></li>';
         }).join('');
         const total = t.calls.length + t.due.length;
-        const dateLine = new Date().toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' });
+        const dateLine = globalThis.svPhoneDay?.(new Date(), { weekday: 1, month: 'long' }) || new Date().toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' });
         const head = '<header class="crm-view-head crm-home-head crm-auto-head"><h1>Today</h1><p class="crm-sub" role="status">' + _calEsc(dateLine) + (total ? (t.calls.length > 1 ? '. Newest call first.' : '') : ', nothing needs you') + '</p></header>';
         const group = (id, title, n, rows, tip) => rows ? '<section class="crm-group crm-day" aria-labelledby="' + id + '"><h3 class="crm-group-title" id="' + id + '"' + (tip ? ' data-tip="' + _calEscAttr(tip) + '"' : '') + '>' + _calEsc(title) + '<span class="crm-group-n">' + n + '</span></h3><ul class="crm-rows">' + rows + '</ul></section>' : '';
         if (!total && !t.sends.length) {
@@ -2217,7 +2217,7 @@ import { _svLoadingSkeletonHtml } from './133-core-loading-skeletons.js';
     }
     function _crmAdDate(iso) {
         const d = new Date(iso || '');
-        return isNaN(d.getTime()) ? '' : d.toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
+        return isNaN(d.getTime()) ? '' : globalThis.svPhoneDay?.(d) || d.toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
     }
     function _crmToggleAd(id) { _crmState.adOpen = _crmState.adOpen === id ? '' : id; _crmPaintAds(); }
     function _crmToggleAdTests() { _crmState.adTests = !_crmState.adTests; _crmPaintAds(); }

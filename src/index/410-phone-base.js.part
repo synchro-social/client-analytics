@@ -137,7 +137,7 @@ import { svpAgain } from './440-phone-today.js';
         if (!url) return none();
         if (!img) { img = new Image(); img.alt = ''; img.draggable = false; img.decoding = 'async'; box.prepend(img); }
         img.classList.remove('ok');
-        const soft = t => { if (box._svpKey !== key || !t) return; box._svpTiny = t; if (_svpFitQ.push(box) === 1) queueMicrotask(() => { const all = _svpFitQ.splice(0); svpPicFit(...all); all.forEach(b => b._svpTiny && b.style.setProperty('--svp-fog', b._svpTiny.fog)); }); };
+        const soft = t => { if (box._svpKey !== key || !t) return; box._svpTiny = t; box.dispatchEvent(new Event('svp-shape')); if (_svpFitQ.push(box) === 1) queueMicrotask(() => { const all = _svpFitQ.splice(0); svpPicFit(...all); all.forEach(b => b._svpTiny && b.style.setProperty('--svp-fog', b._svpTiny.fog)); }); };
         _svpTiny(url).then(t => far ? requestAnimationFrame(() => soft(t)) : soft(t));
         const steps = [...new Set([_svpSized(url, _svpWide(wide)), url])];
         const next = () => { const u = steps.shift(); if (u) img.src = u; else none(); };
@@ -283,7 +283,8 @@ import { svpAgain } from './440-phone-today.js';
     const svpHere = () => _svpOn && _svpHere;
     // Leaves every sheet and page first, in the browser's history too, then goes.
     const svpGo = (page, before) => window.svpStep.leave(() => { before?.(); if (currentNav !== page) navTo(page); else { _svpViews[page]?.top?.(); if (before) _svpRoute(); } });
-    const _svpBarOn = page => svpAll('.svp-bar button').forEach(b => { if (b.dataset.svpGo === page) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); });
+    // Kasper's other pages (Hiring, Clients…) are not his Review: they light nothing.
+    const _svpBarOn = (page, own = true) => svpAll('.svp-bar button').forEach(b => { if (own && b.dataset.svpGo === page) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); });
     /* A tap on the bar. The button and, when it is drawn already, the place itself show at once; the app makes its own page
        behind it after that picture, which takes a slow phone a while. The last tap counts. */
     let _svpTapped = '';
@@ -327,7 +328,7 @@ import { svpAgain } from './440-phone-today.js';
         if (bar && !own1 !== !first) own1 ? own1.remove() : bar.insertAdjacentHTML('afterbegin', first);
         const third = svpOne('.svp-bar:not(.svp-c-bar) button:last-child'), inbox = !me || /^(admin|smm)$/i.test(me.role || me.member?.role || '');
         if (third && (third.dataset.svpGo === 'messages') !== inbox) third.outerHTML = window.svpThird(inbox);
-        _svpBarOn(page);
+        _svpBarOn(page, own || page !== 'kasper');
         if (!_isClientLink) svpOne('.svp-me b').textContent = String(me?.member?.name || '').trim().slice(0, 1).toUpperCase();
         // After a reload (002): what was open on this page opens again.
         if (!_svpBegun) { _svpBegun = true; window.svpStep.held(svpAgain()); }

@@ -1194,7 +1194,7 @@ import { svTrialFromSave, svTrialOnChange } from './189-trial-reels-card.js';
        of every import: filed correctly, awaiting a human glance. */
     function _ccIsTrulyUnmatched(r) { return String(r.client_slug || '').startsWith('unmatched:'); }
     function _ccIsUnmatched(r) { return _ccIsTrulyUnmatched(r) || r.status === 'needs_review'; }
-    function _ccPrettyDate(v) { if (!v) return 'never'; const d = new Date(v); return isNaN(d) ? String(v) : d.toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }); }
+    function _ccPrettyDate(v) { if (!v) return 'never'; const d = new Date(v); return isNaN(d) ? String(v) : globalThis.svPhoneDay?.(d, { hour: 1 }) || d.toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }); }
     function _ccPlatformLabel(v) { return String(v || 'account').replace(/[_-]+/g, ' '); }
     function _ccSelectItemsFromValues(values) { return values.map(v => ({ value: v, label: _ccPlatformLabel(v) })); }
     function _ccClientSelectItems(selectedSlug) { return _ccKnownClients().map(n => ({ value: wlNormalizeClient(n) + '|' + n, label: n, active: wlNormalizeClient(n) === selectedSlug })); }
@@ -1277,7 +1277,7 @@ import { svTrialFromSave, svTrialOnChange } from './189-trial-reels-card.js';
             <div class="cc-topbar">
                 <div><h2 class="cc-title">Client Credentials</h2><p class="cc-sub">The one place for client Instagram, TikTok, Facebook, LinkedIn, YouTube, and custom account logins. Password reveals and every edit are audited.</p></div>
                 <div class="cc-actions">
-                    <input class="cc-search" id="ccKasperSearch" placeholder="Search client, platform, handle, notes…" value="${_ccEscAttr(_ccState.kasper.search)}" oninput="_ccSetKasperSearch(this.value)">
+                    <input class="cc-search" id="ccKasperSearch" placeholder="${globalThis.svPhoneNew?.() ? 'Search logins' : 'Search client, platform, handle, notes…'}" value="${_ccEscAttr(_ccState.kasper.search)}" oninput="_ccSetKasperSearch(this.value)">
                     <button class="cc-btn" type="button" onclick="_ccLoadKasper(false)">Refresh</button>
                     ${_syncviewStaffRoleValue(_syncviewStaffIdentityForHeaders()) === 'admin'
                         ? '<button class="cc-btn" type="button" onclick="_ccOpenOnboardingImport()">Import from onboarding</button>'

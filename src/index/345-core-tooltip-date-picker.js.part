@@ -452,11 +452,12 @@ import { _svSyncDateControl } from './100-onboarding-staff-controls.js';
             const months = monthOnly();
             const monthLabel = months ? String(y) : new Date(y, m - 1, 1).toLocaleDateString('en-US', { month: 'long', year: 'numeric' });
             // Always show a full year or six complete weeks, for a stable height.
-            const firstDow = new Date(y, m - 1, 1).getDay();
+            const own = globalThis.svPhoneNew?.();   // the new phone interface: Monday first, and its own words
+            const firstDow = (new Date(y, m - 1, 1).getDay() + (own ? 6 : 0)) % 7;
             const days = Array.from({ length: months ? 12 : 42 }, (_, i) =>
                 months ? new Date(y, i, 1) : new Date(y, m - 1, 1 - firstDow + i));
             const today = currentUnit();
-            const dows = months ? [] : ['S','M','T','W','T','F','S'];
+            const dows = months ? [] : own ? ['Mon','Tue','Wed','Thu','Fri','Sat','Sun'] : ['S','M','T','W','T','F','S'];
             const step = months ? 12 : 1;
             const unit = months ? 'year' : 'month';
             const format = months ? { month: 'long', year: 'numeric' } : { month: 'long', day: 'numeric', year: 'numeric' };
@@ -488,7 +489,7 @@ import { _svSyncDateControl } from './100-onboarding-staff-controls.js';
                     ${cellHtml}
                 </div>
                 <div class="dp-foot">
-                    <button type="button" class="dp-foot-btn" data-dp-act="clear">${months ? 'All months' : 'Clear'}</button>
+                    <button type="button" class="dp-foot-btn" data-dp-act="clear">${months ? 'All months' : own ? 'Remove the date' : 'Clear'}</button>
                     <button type="button" class="dp-foot-btn is-primary" data-dp-act="today"${inBounds(today) ? '' : ' disabled'}>${months ? 'This month' : 'Today'}</button>
                 </div>`;
             // Reposition AFTER innerHTML in case content height changed
