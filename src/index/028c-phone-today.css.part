@@ -63,11 +63,6 @@
         #svp .svp-tx b { display: block; font-size: 16px; font-weight: 700; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
         #svp .svp-tx span { font-size: 14px; color: var(--svp-soft); }
 
-        /* The ring over a list that is pulled down (svpPull). */
-        #svp .svp-v:has(> .svp-pull) { overflow: hidden; }
-        #svp .svp-pull { position: absolute; left: 50%; top: 8px; width: 24px; height: 24px; margin-left: -12px; border-radius: 50%; border: 2.5px solid var(--svp-line); border-top-color: var(--svp-ink); opacity: 0; pointer-events: none; }
-        #svp .svp-pull.is-on { animation: svp-pull-spin var(--sv-spin-dur) linear infinite; }
-        @keyframes svp-pull-spin { from { transform: translateY(14px) rotate(0); } to { transform: translateY(14px) rotate(1turn); } }
         /* The list stays on show over the Calendar until the post it opens is there. */
         #svp .svp-v.is-held { z-index: 1; background: var(--svp-page); pointer-events: none; }
         #svp.is-held .svp-who { visibility: hidden; }

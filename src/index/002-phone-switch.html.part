@@ -3,20 +3,29 @@
        Before the first paint, so a phone that has it never shows the old page first. Off for everyone unless
          - this browser asked for it: ?phone=new (kept here; ?phone=old goes back, ?phone=auto forgets the choice), or
          - the switch phone_ui_v1 named this person or client the last time it was read (400 keeps that answer here).
+       Decided once, here, for as long as this page is open: the live switch, a choice made in another tab, or a store that
+       lost its key count from the next opening, so nothing changes under a person's hands. Only the width of the window
+       still counts at once. The person's own choice is kept twice, in the store and in a cookie: one brings back the other.
        The key leaves the address at once: a client link refuses any key it does not know.
        Who does not have it downloads none of it: the build (scripts/index-split.js, phoneStart) takes its styles and the
        lines between "phone-start" and "/phone-start" here and in 030 out of the page and into one file, FILE. A phone that
        has it asks for that file now and runs it at the end of the head (030), still before the first paint. The page
-       waits for it there, white: after 4 s it is read again without it (LATE), the old page opens, and the new one comes
-       when the file does. */
+       waits for it there, white: after 4 s it is read again without it (LATE) and the old page opens, until the next time. */
     (function () {
-        var de = document.documentElement, KEY = 'sv-phone-ui', SEEN = 'sv-phone-ui-seen', cur = false;
+        var de = document.documentElement, KEY = 'sv-phone-ui', SEEN = 'sv-phone-ui-seen', cur = false, mine = '';
         var FILE = '%SV_PHONE_START%', head = true, asked = null, LATE = 'sv-phone-late', late = false;
         try { late = sessionStorage.getItem(LATE) === '1'; sessionStorage.removeItem(LATE); } catch (e) {}
+        function keep(v) {
+            mine = v;
+            try { document.cookie = KEY + '=' + v + ';path=/;SameSite=Lax;max-age=' + (v ? 31536000 : 0); } catch (e) {}
+            try { if (v) localStorage.setItem(KEY, v); else localStorage.removeItem(KEY); } catch (e) {}
+        }
+        try { mine = localStorage.getItem(KEY) || ''; } catch (e) {}
+        try { var also = (/(?:^|; )sv-phone-ui=(new|old)/.exec(document.cookie) || [])[1] || ''; if ((mine || also) && mine !== also) keep(mine || also); } catch (e) {}
         try {
             var q = /[?&]phone=([^&]*)/.exec(location.search);
             if (q) {
-                if (q[1] === 'new' || q[1] === 'old') localStorage.setItem(KEY, q[1]); else localStorage.removeItem(KEY);
+                keep(q[1] === 'new' || q[1] === 'old' ? q[1] : '');
                 // Gone back: where its screens stood goes too. Words not sent and changes not saved stay.
                 if (q[1] !== 'new') { ['svp_place', 'sv-phone-today-place', 'sv-phone-review-at'].forEach(function (k) { sessionStorage.removeItem(k); }); localStorage.removeItem('sv-phone-today'); }
                 var rest = location.search.replace(/([?&])phone=[^&]*(&|$)/, function (m, a, b) { return b ? a : ''; });
@@ -25,26 +34,24 @@
         } catch (e) {}
         var mq = window.matchMedia ? window.matchMedia('(max-width: 767px), (max-height: 500px) and (pointer: coarse)') : null;   // also the same phone held sideways
         var who = /[?&](c|t)=/.test(location.search) ? '-client' : '';
-        function want() {
-            if (!mq || !mq.matches) return false;
+        var yes = !late && (function () {
             if (/[?&](v=(sample-reviews|samples)|sxr=1)(&|$)/.test(location.search)) return false;   // a client's samples keep their page
             if (/[?&](onboarding|intake|onboarding_view)=/.test(location.search) || /^\/(intake|onboarding\/)/.test(location.pathname)) return false;
-            try { var v = localStorage.getItem(KEY); return v ? v === 'new' : localStorage.getItem(SEEN + who) === '1'; } catch (e) { return false; }
-        }
+            try { return mine ? mine === 'new' : localStorage.getItem(SEEN + who) === '1'; } catch (e) { return false; }
+        })();
         /* Put on the home screen, it is an app of its own: an iPhone gives that empty storage and no address bar. So the
            choice made in this browser goes along in the address the icon starts from (the manifest). Not for who only the
            live switch names, or it could not switch them off again, and not on a client's link: that address is its key. */
         function icon(on) {
             if (!on) { document.querySelectorAll('[data-svp-icon]').forEach(function (e) { e.remove(); }); return; }
             if (who || document.querySelector('link[rel=apple-touch-icon]')) return;
-            var mine = false;
-            try { mine = localStorage.getItem(KEY) === 'new'; } catch (e) {}
-            document.head.insertAdjacentHTML('beforeend', '<link data-svp-icon rel="apple-touch-icon" href="/syncview-favicon.png"><meta data-svp-icon name="apple-mobile-web-app-title" content="SyncView">' + (mine ? '<link data-svp-icon rel="manifest" href="/nav-icons/phone-app.webmanifest">' : ''));
+            document.head.insertAdjacentHTML('beforeend', '<link data-svp-icon rel="apple-touch-icon" href="/syncview-favicon.png"><meta data-svp-icon name="apple-mobile-web-app-title" content="SyncView">' + (mine === 'new' ? '<link data-svp-icon rel="manifest" href="/nav-icons/phone-app.webmanifest">' : ''));
         }
-        /* Is its first file here? Switched on later (the live switch, or a window made narrow), it is fetched first, but never
-           before the page itself is complete: a file that hangs would keep that from ending. */
+        /* Is its first file here? In a window made narrow it is fetched first, but never before the page itself is complete:
+           a file that hangs would keep that from ending. It did not come with the page: then not in this opening. */
         function ready() {
-            if (head && !late || window.svpStep) return true;
+            if (head || window.svpStep) return true;
+            if (cur) return yes = false;
             if (asked) return false;
             if (document.readyState !== 'complete') { asked = true; window.addEventListener('load', function () { asked = null; window.svPhoneNewSync(); }); return false; }
             asked = document.createElement('script');
@@ -61,10 +68,9 @@
             setTimeout(function () { if (!window.svpStep && !document.body) try { sessionStorage.setItem(LATE, '1'); location.reload(); } catch (e) {} }, 4000);
         };
         window.svPhoneNew = function () { return cur; };
-        window.svPhoneNewChosen = function () { try { return localStorage.getItem(KEY) || ''; } catch (e) { return ''; } };
         window.svPhoneNewListed = function (on) { try { if (on) localStorage.setItem(SEEN + who, '1'); else localStorage.removeItem(SEEN + who); } catch (e) {} };
         window.svPhoneNewSync = function () {
-            var on = want() && ready(), was = cur;
+            var on = yes && !!mq && mq.matches && ready(), was = cur;
             cur = on;
             // Edge to edge, so the bar and the sheets can keep clear of an iPhone's bottom line themselves.
             var vp = document.querySelector('meta[name=viewport]');
@@ -78,6 +84,7 @@
         window.svPhoneNewSync();
         if (!cur) try { if (history.state && history.state.svp) history.replaceState(Object.assign({}, history.state, { svp: 0, at: null }), ''); } catch (e) {}   // a step of it, come back to
         if (cur && !/^%/.test(FILE)) document.head.insertAdjacentHTML('beforeend', '<link rel="preload" as="script" href="/' + FILE + '">');
+        if (late) window.addEventListener('load', function () { fetch('/' + FILE).catch(function () {}); });   // here for the next opening
         if (mq && mq.addEventListener) mq.addEventListener('change', window.svPhoneNewSync);
 
         /* The app tells the new interface what changed; it answers true when it draws that itself. The page being opened, or
@@ -183,6 +190,63 @@
             held: function (gone) { var i = stack.indexOf(lost); if (i < 0) return; if (gone && !i) stack[i++] = waits = gone; stack.length = i; if (!i) flat = true; even(); }
         };
         try { if (depth()) { again(); } } catch (e) {}
+    })();
+    /* The page itself never scrolls on a phone: Safari pulls it to refresh, bounces it, and makes its address bar grow and
+       shrink with it. The body scrolls inside it (025). The old pages ask the window where they stand: they get the
+       body's answer, so not one of them had to change. */
+    (function () {
+        var win = window, doc = document, on = function () { return win.svPhoneNew() && doc.body; };
+        if (!Object.getOwnPropertyDescriptor(win, 'scrollY')) return;
+        ['scrollY', 'pageYOffset'].forEach(function (k) {
+            var own = Object.getOwnPropertyDescriptor(win, k);
+            Object.defineProperty(win, k, { configurable: true, get: function () { return on() ? doc.body.scrollTop : own.get.call(win); }, set: own.set });
+        });
+        ['scrollTo', 'scroll', 'scrollBy'].forEach(function (k) {
+            var own = win[k];
+            win[k] = function () { var b = on(); return b ? b[k].apply(b, arguments) : own.apply(win, arguments); };
+        });
+        Object.defineProperty(doc, 'scrollingElement', { configurable: true, get: function () { return on() || doc.documentElement; } });
+        /* The browser puts a page back where it stood after Back and after a reload, but only when the page itself scrolls:
+           so here by address. The app fills its pages late: tried for a moment, until a finger comes. */
+        var places = {}, stand = null, KEY = 'svp_stood';
+        function put(y, ms) {
+            var me = stand = {}, end = performance.now() + ms;
+            (function go() {
+                if (stand !== me) return;
+                if (on() && doc.body.scrollTop !== y) doc.body.scrollTop = y;
+                if (performance.now() < end) requestAnimationFrame(go); else stand = null;
+            })();
+        }
+        doc.addEventListener('scroll', function (e) {
+            if (e.target !== doc.body || !on()) return;
+            if (!stand) places[location.href] = doc.body.scrollTop;
+            doc.dispatchEvent(new Event('scroll', { bubbles: true }));
+        }, { capture: true, passive: true });
+        win.addEventListener('popstate', function () { var y = places[location.href]; if (y && on() && Math.abs(y - doc.body.scrollTop) > 1) put(y, 1500); }, true);
+        ['touchstart', 'wheel', 'keydown'].forEach(function (k) { win.addEventListener(k, function () { stand = null; }, { capture: true, passive: true }); });
+        win.addEventListener('pagehide', function () { try { sessionStorage.setItem(KEY, JSON.stringify([location.href, on() ? doc.body.scrollTop : 0])); } catch (e) {} });
+        try {
+            var last = JSON.parse(sessionStorage.getItem(KEY)), how = performance.getEntriesByType('navigation')[0];
+            if (last && last[1] && last[0] === location.href && how && how.type !== 'navigate') put(last[1], 4000);
+        } catch (e) {}
+        /* Where nothing can scroll up or down (a header, the bar, a short list) a finger would still take hold of the page. */
+        var from = null;
+        function room(e) {
+            for (var path = e.composedPath(), i = 0; i < path.length && path[i] !== doc.documentElement; i++) {
+                var el = path[i], css = el.nodeType === 1 && getComputedStyle(el);
+                if (!css) continue;
+                if (el.type === 'range' || el.scrollHeight > el.clientHeight + 1 && /auto|scroll/.test(css.overflowY)) return true;
+                if (css.position === 'fixed') return false;
+            }
+            return false;
+        }
+        doc.addEventListener('touchstart', function (e) { var t = e.touches[0]; from = on() && e.touches.length === 1 ? { x: t.clientX, y: t.clientY } : null; }, { capture: true, passive: true });
+        doc.addEventListener('touchmove', function (e) {
+            if (!from || e.touches.length !== 1 || !e.cancelable) return;
+            var t = e.touches[0];
+            if (from.room === undefined) from.room = room(e) || !getSelection().isCollapsed;
+            if (!from.room && Math.abs(t.clientY - from.y) >= Math.abs(t.clientX - from.x)) e.preventDefault();
+        }, { capture: true, passive: false });
     })();
     /* /phone-start */
     </script>

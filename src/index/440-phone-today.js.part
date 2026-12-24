@@ -17,7 +17,7 @@ import { svpOpen } from './430-phone-post.js';
        updates included; nothing here writes. A row opens its post over the list, and Back lands on the same row. */
     const SVP_TDY_SAVED = 'sv-phone-today';     // { who, day, html, cards }: the list as it was, drawn by 030 before the scripts are in
     const _SVP_FOLD = { need: 8, out: 6, msgs: 3, due: 4, away: 3, own: 4, also: 4 };
-    const _svpTdy = { root: null, box: null, list: null, more: {}, job: '', rows: new Map(), cards: new Map(), asked: null, top: 0, open: null, went: null, days: '', full: false };
+    const _svpTdy = { root: null, box: null, list: null, more: {}, job: '', rows: new Map(), cards: new Map(), asked: null, top: 0, open: null, went: null, days: '', full: false, known: false, till: 0 };
     // What 030 drew for the first moment. Its rows are kept and only what differs is changed.
     const _svpTdyBoot = document.querySelector('#svp [data-v=boot] .svp-tdy');
 
@@ -81,6 +81,25 @@ import { svpOpen } from './430-phone-post.js';
                 tags: [...(d.urgent.includes(r.id) ? [['Urgent', 'Tweaks Needed']] : []), [(r.trialAsk || []).length ? _tdyAsked(r).replace(/^\W+c/, 'C') : say[0], say[1]]], act: !i && q.length > 1 ? 'skip' : '' };
         });
     }
+    /* The messages and the time off come a moment after the posts. Until they are in, or for 4 seconds, grey rows stand from
+       their place down, so nothing a person is reading is pushed away. */
+    function _svpTdyMore() {
+        const S = _svpTdy;
+        if (!S.asked1 && _syncviewStaffCan('messages-button')) { S.asked1 = true; if (!_msgState.loaded && !_msgState.loading) _msgLoad(false); }
+        if (S.asked2 || !_ptoEnabled() || _ptoState.overview || _ptoState.loading) return;
+        S.asked2 = true;
+        _ptoLoadOverview().then(() => { if (svpHere() === 'today') svpTodayPaint(); });
+    }
+    function _svpTdyWaits() {
+        const S = _svpTdy, m = _msgState;
+        if (S.known) return false;
+        _svpTdyMore();
+        const open = _syncviewStaffCan('messages-button') && !m.unavailable && !m.loaded && !m.error && !m.conversations.length || _ptoEnabled() && !_ptoState.overview && !_ptoState.error;
+        if (!S.till) { S.till = performance.now() + 4000; setTimeout(() => { if (svpHere() === 'today') svpTodayPaint(); }, 4020); }
+        return !(S.known = !open || performance.now() > S.till);
+    }
+    const _svpTdySkel = css => `<span class="svp-skel" style="${css}"></span>`;
+    const SVP_TDY_GREY = '<div data-k="wait" aria-hidden="true">' + _svpTdySkel('width:42%;height:22px;margin:36px 0 24px') + ('<div class="svp-tr is-s"><span class="svp-tile svp-skel"></span><span class="svp-tw">' + _svpTdySkel('width:38%;height:14px') + _svpTdySkel('width:62%;height:18px;margin:6px 0') + _svpTdySkel('width:80%;height:14px') + '</span></div>').repeat(3) + '</div>';
     const _svpTdyTalks = () => _syncviewStaffCan('messages-button') && !_msgState.unavailable ? _msgState.conversations.filter(c => Number(c.unread) > 0) : [];
     // Who is away now or in the next three days. The Time off page reads it (110); here only what that read holds.
     function _svpTdyAway(d) {
@@ -107,6 +126,22 @@ import { svpOpen } from './430-phone-post.js';
         return rows.slice(0, cut).map(draw).join('') + (cut < rows.length ? `<button type="button" class="svp-tm" data-k="m:${key}" data-more="${key}">Show ${Math.min(30, rows.length - cut)} more</button>` : '');
     }
     const _svpTdyClient = c => `<button type="button" class="svp-row svp-tl" data-k="c:${svpEsc(c.slug)}" data-client="${svpEsc(c.name)}"><b>${svpEsc(_tdyInitials(c.name))}</b><span>${svpEsc(c.name)}</span><i>${svpIcon('right', 20)}</i></button>`;
+    // What stands above everything that is read later: the one line, the jobs and what needs this person.
+    function _svpTdyTop(me, d, need, unit) {
+        const S = _svpTdy;
+        const n = need.length, kinds = Object.keys(SVP_TDY_JOBS).map(j => [j, need.filter(x => x.jobs.includes(j)).length]).filter(j => j[1]);
+        const tabs = n > _SVP_FOLD.need + 2 && kinds.length > 1;
+        if (S.job && !(tabs && kinds.some(j => j[0] === S.job))) S.job = '';
+        const shown = S.job ? need.filter(x => x.jobs.includes(S.job)) : need;
+        const none = !me.editor && d.notListed;
+        const big = none ? 'No clients are listed for you yet' : n ? `${n} ${unit}${n === 1 ? ' needs' : 's need'} you` : `All clear${me.first ? ', ' + me.first : ''}.`;
+        const small = none ? 'Ask an admin to add yours to the SMM list.' : !n ? 'Nothing is waiting for you right now.' : '';
+        return `<button type="button" class="svp-stale" data-k="stale" data-again${tdyState.error ? '' : ' hidden'}>Could not refresh. Tap to try again.</button><h1 data-k="big">${svpEsc(big)}</h1>`
+            + (small ? `<p class="svp-tp" data-k="small">${svpEsc(small)}</p>` : '')
+            + (d.trials ? `<p class="svp-tp" data-k="trials">${d.trials} trial${d.trials === 1 ? '' : 's'} running. Pick a winner.</p>` : '')
+            + (tabs ? `<div class="svp-tj" data-k="jobs" role="group" aria-label="Show">${[['', n], ...kinds].map(([j, c]) => `<button type="button" data-k="j:${j}" data-job="${j}" aria-pressed="${S.job === j}">${j ? SVP_TDY_JOBS[j] : 'All'} <span>${c}</span></button>`).join('')}</div>` : '')
+            + _svpTdyFold('need', shown, x => _svpTdyRow(x));
+    }
     function _svpTdyHtml(me, d) {
         const S = _svpTdy, more = [];
         let need, unit = 'post';
@@ -117,6 +152,7 @@ import { svpOpen } from './430-phone-post.js';
             need = all.need;
             if (all.going) more.push(_svpTdyHead('Going out', all.ready + ' of ' + all.going + ' ready') + (all.out.length ? _svpTdyFold('out', all.out, x => _svpTdyRow(x, true)) : '<p class="svp-tp" data-k="outabove">They are all in the list above.</p>'));
             const talks = _svpTdyTalks();
+            if (_svpTdyWaits()) return _svpTdyTop(me, d, need, unit) + more.join('') + SVP_TDY_GREY;
             if (talks.length) more.push(_svpTdyHead('New messages') + _svpTdyFold('msgs', talks, c => { const k = 't:' + c.post_id; S.cards.set(k, c); return _svpTdyRow({ k, pic: k, talk: c.post_id, unread: true, client: String(c.last_author || '').trim() || c.client_name || '', name: c.title || 'Untitled post', tags: [], note: String(c.last_body || '').replace(/\s+/g, ' ').trim() }, true); }));
             if (all.due.length) more.push(_svpTdyHead('Late work') + _svpTdyFold('due', all.due, x => _svpTdyRow(x, true)));
             const away = _svpTdyAway(d);
@@ -126,19 +162,8 @@ import { svpOpen } from './430-phone-post.js';
                 for (const [key, words] of [['own', 'Your clients'], ['also', 'Also seeing']]) if (m[key]?.length) more.push(_svpTdyHead(words) + _svpTdyFold(key, m[key], _svpTdyClient));
             }
         }
-        const n = need.length, kinds = Object.keys(SVP_TDY_JOBS).map(j => [j, need.filter(x => x.jobs.includes(j)).length]).filter(j => j[1]);
-        const tabs = n > _SVP_FOLD.need + 2 && kinds.length > 1;
-        if (S.job && !(tabs && kinds.some(j => j[0] === S.job))) S.job = '';
-        const shown = S.job ? need.filter(x => x.jobs.includes(S.job)) : need;
-        const none = !me.editor && d.notListed;
-        const big = none ? 'No clients are listed for you yet' : n ? `${n} ${unit}${n === 1 ? ' needs' : 's need'} you` : `All clear${me.first ? ', ' + me.first : ''}.`;
-        const small = none ? 'Ask an admin to add yours to the SMM list.' : !n ? 'Nothing is waiting for you right now.' : '';
         const done = _tdyToday(d.done || []), week = (d.done || []).length;
-        return `<button type="button" class="svp-stale" data-k="stale" data-again${tdyState.error ? '' : ' hidden'}>Could not refresh. Tap to try again.</button><h1 data-k="big">${svpEsc(big)}</h1>`
-            + (small ? `<p class="svp-tp" data-k="small">${svpEsc(small)}</p>` : '')
-            + (d.trials ? `<p class="svp-tp" data-k="trials">${d.trials} trial${d.trials === 1 ? '' : 's'} running. Pick a winner.</p>` : '')
-            + (tabs ? `<div class="svp-tj" data-k="jobs" role="group" aria-label="Show">${[['', n], ...kinds].map(([j, c]) => `<button type="button" data-k="j:${j}" data-job="${j}" aria-pressed="${S.job === j}">${j ? SVP_TDY_JOBS[j] : 'All'} <span>${c}</span></button>`).join('')}</div>` : '')
-            + _svpTdyFold('need', shown, x => _svpTdyRow(x)) + more.join('')
+        return _svpTdyTop(me, d, need, unit) + more.join('')
             + (week ? `<button type="button" class="svp-row svp-tl svp-td" data-k="done" data-done aria-expanded="${!!S.done}"><b>${svpIcon('check', 20)}</b><span>${done.length ? done.length + ' cleared today, ' + week + ' this week' : week + ' cleared this week'}</span>${done.length ? `<i>${svpIcon('down', 20)}</i>` : ''}</button>`
                 + (S.done ? done.map(r => `<p class="svp-tx" data-k="x:${svpEsc(r.id)}"><b>${svpEsc(_svpWorkName(r.title))}</b><span>${svpEsc([d.names[r.client_slug], _tdyTimeOf(r.status_at)].filter(Boolean).join(', '))}</span></p>`).join('') : '') : '');
     }
@@ -159,6 +184,7 @@ import { svpOpen } from './430-phone-post.js';
         }
         if (S.days !== tdyState.day) { S.days = tdyState.day; if (S.full) { S.more = {}; S.done = false; S.top = S.box.scrollTop = 0; } }
         const html = _svpTdyHtml(me, d), first = !S.full, glide = move && S.full && svpHere() === 'today' && !svpCalm.matches;
+        if (first && !S.known && !me.editor && svpOne('[data-k]', S.list)) return;   // the list as last seen today stands until the new one is whole
         if (html !== S.html || !S.full) {
             // Rows that stay glide to their new place, and what a person is looking at stays where it is.
             const was = glide ? new Map([...S.list.children].map(r => [r, r.getBoundingClientRect().top])) : null, top0 = S.box.getBoundingClientRect().top;
@@ -195,7 +221,7 @@ import { svpOpen } from './430-phone-post.js';
     /* The list as it stands, for the next opening. Only as it opens: nothing unfolded, no job chosen. */
     function _svpTdySave() {
         const S = _svpTdy;
-        if (!S.full || S.job || S.done || tdyState.error || Object.keys(S.more).length || !tdyState.who || svpHere() !== 'today') return;
+        if (!S.full || svpOne('[data-k=wait]', S.list) || S.job || S.done || tdyState.error || Object.keys(S.more).length || !tdyState.who || svpHere() !== 'today') return;
         const copy = S.list.cloneNode(true), cards = {};
         svpAll('.svp-pic[data-pic]', copy).forEach((b, i) => { const c = S.cards.get(b.dataset.pic); if (c && !b.dataset.pic.startsWith('t:')) cards[b.dataset.pic] = { id: c.id, client: c.client, name: c.name, thumbnail_url: c.thumbnail_url, asset_url: c.asset_url, graphic_status_at: c.graphic_status_at, updated_at: c.updated_at }; if (i > 9) { b.replaceChildren(); b.removeAttribute('style'); } });
         try { localStorage.setItem(SVP_TDY_SAVED, JSON.stringify({ who: tdyState.who, day: tdyState.day, html: copy.innerHTML, cards })); } catch (e) {}
@@ -310,34 +336,6 @@ import { svpOpen } from './430-phone-post.js';
         window.svpStep.leave(() => { history.pushState({ nav: 'production', client: null }, '', '/?prod=1&d=' + encodeURIComponent(id) + '#production'); navTo('production', false); });
     }
 
-    /* ---- pull down to refresh, for any scroller: svpPull(box, fn); fn returns a promise ---- */
-    function svpPull(box, fn) {
-        const ring = document.createElement('span'), HOLD = 54;
-        let x0 = 0, y0 = null, d = 0, busy = false;
-        ring.className = 'svp-pull'; ring.setAttribute('aria-hidden', 'true'); box.before(ring);
-        const put = (px, ms = 0) => {
-            box.style.transition = ring.style.transition = ms ? `transform ${ms}ms var(--svp-ease), opacity ${ms}ms` : 'none';
-            box.style.transform = px ? `translateY(${px}px)` : ''; ring.style.opacity = Math.min(1, px / HOLD); ring.style.transform = `translateY(${px - 40}px) rotate(${px * 4}deg)`;
-        };
-        const end = () => {
-            if (y0 === null) return;
-            y0 = null;
-            if (d < HOLD) { if (d) put(0, 220); d = 0; return; }
-            d = 0; busy = true; put(HOLD, 180); ring.classList.add('is-on');
-            const over = () => { busy = false; ring.classList.remove('is-on'); put(0, 260); };
-            Promise.all([Promise.race([Promise.resolve().then(fn).catch(() => {}), new Promise(r => setTimeout(r, 15000))]), new Promise(r => setTimeout(r, 450))]).then(over);
-        };
-        box.addEventListener('touchstart', e => { y0 = busy || box.scrollTop > 0 || e.touches.length > 1 ? null : e.touches[0].clientY; x0 = e.touches[0].clientX; d = 0; }, { passive: true });
-        box.addEventListener('touchmove', e => {
-            if (y0 === null) return;
-            const dy = e.touches[0].clientY - y0;
-            if (!d && (dy < 0 || Math.abs(e.touches[0].clientX - x0) > dy)) { y0 = null; return; }
-            if (e.cancelable) e.preventDefault();
-            d = dy > 0 ? 110 * (1 - Math.exp(-dy / 150)) : 0; put(d);
-        }, { passive: false });
-        box.addEventListener('touchend', end); box.addEventListener('touchcancel', end);
-    }
-
     svpView('today', {
         title: '',
         make(v) {
@@ -348,7 +346,6 @@ import { svpOpen } from './430-phone-post.js';
             else v.innerHTML = '<div class="svp-scroll svp-tdy"><div class="svp-tls"></div></div>';
             S.box = v.firstChild; S.list = S.box.firstChild; _svpTdyPlace();
             S.eye = new IntersectionObserver(_svpTdyNear, { root: S.box, rootMargin: '900px 0px' });
-            svpPull(S.box, () => { S.asked = null; _msgLoad(true); return mountTodayView(true); });
             S.box.addEventListener('scroll', () => { if (S.full && svpHere() === 'today') S.top = S.box.scrollTop; }, { passive: true });
             v.addEventListener('click', e => {
                 const t = e.target, at = s => t.closest(s), row = S.rows.get(at('.svp-tr')?.dataset.k), act = at('[data-act]');
@@ -372,11 +369,11 @@ import { svpOpen } from './430-phone-post.js';
             // The read of a moment ago does not know what was done on the post meanwhile.
             if (S.went && Date.now() < S.went.till) { S.asked = null; mountTodayView(true); }
             else if (tdyState.error) _svpTdyOnline();
-            if (_ptoEnabled() && !_ptoState.overview && !_ptoState.loading) setTimeout(() => { if (svpHere() === 'today') _ptoLoadOverview().then(() => { if (svpHere() === 'today') svpTodayPaint(); }); }, 1500);
+            S.asked1 = S.asked2 = false; _svpTdyMore();
         },
         paint() { svpTodayPaint(); },
         top() { _svpTdy.box?.scrollTo({ top: 0, behavior: svpCalm.matches ? 'instant' : 'smooth' }); },
-        wipe() { clearTimeout(_svpTdy.keep); _svpTdy.eye?.disconnect(); try { localStorage.removeItem(SVP_TDY_SAVED); } catch (e) {} Object.assign(_svpTdy, { root: null, box: null, list: null, html: '', more: {}, job: '', done: false, asked: null, top: 0, went: null, full: false }); _svpTdy.rows.clear(); _svpTdy.cards.clear(); },
+        wipe() { clearTimeout(_svpTdy.keep); _svpTdy.eye?.disconnect(); try { localStorage.removeItem(SVP_TDY_SAVED); } catch (e) {} Object.assign(_svpTdy, { root: null, box: null, list: null, html: '', more: {}, job: '', done: false, asked: null, top: 0, went: null, full: false, known: false, till: 0 }); _svpTdy.rows.clear(); _svpTdy.cards.clear(); },
     });
     svpOn((kind, d) => {
         const w = _svpTdy.went;

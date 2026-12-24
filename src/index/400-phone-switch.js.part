@@ -4,8 +4,8 @@ import { navTo } from './092-core-submit-form-navigation.js';
 import { svPhoneUiListed } from './188-review-stage-switch.js';
 import { _isClientLink, _syncviewClientEntryCapability } from './260-production-refresh-boot.js';
     /* THE NEW PHONE INTERFACE (session Phone Redesign, 2026-12-24), part 1: its switch, always loaded, so it stays tiny.
-       003 decides before the first paint from what this browser remembers; here the answer of the live switch
-       phone_ui_v1 is kept for the next time. The screens are the lazy area "phone" (410 to 480): a computer never fetches
+       002 decides before the first paint from what this browser remembers; here the answer of the live switch
+       phone_ui_v1 is kept for the next opening. The screens are the lazy area "phone" (410 to 480): a computer never fetches
        them. Older parts never call a function of 400 to 480; they send window.svpTell (003) and work without it. */
     let _svpArea = null;
     function _svpListed() {
@@ -13,7 +13,6 @@ import { _isClientLink, _syncviewClientEntryCapability } from './260-production-
         const on = svPhoneUiListed(cap && cap.verified ? cap.slug : '');
         if (on === null) return;
         window.svPhoneNewListed(on);
-        window.svPhoneNewSync();
     }
     function _svpSwitch(changed) {
         // Off before the new screens were here: the page under them was not drawn (002), so it is now.
