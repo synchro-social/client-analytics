@@ -77,6 +77,46 @@ function ok(c, m) { if (!c) { failures.push(m); console.error('FAIL  ' + m); } e
   await page.goBack(); await sleep(700);
   ok(await layers() === 0 && await page.evaluate(() => svpHere() === 'calendar'), 'Back again closes the post, on the same page');
 
+  // Words the app writes: the box waits quietly, and words a person typed meanwhile stay.
+  {
+    const own = String(S.card(pid).caption);
+    await page.route(/functions\/v1\/caption-generate/, async (route) => { await sleep(route.request().method() === 'POST' ? 1500 : 0); await route.fulfill({ status: 200, contentType: 'application/json', headers: { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*' }, body: JSON.stringify({ ok: true, caption: 'From the app.' }) }); });
+    await page.evaluate((p) => svpText(p), pid); await sleep(500);
+    ok(await page.evaluate(() => document.querySelector('#svp .svp-foot').textContent) === 'Rewrite or copy', 'a caption can be rewritten or copied');
+    const box = page.locator('#svp .svp-write textarea');
+    await box.fill(''); await sleep(1500); await page.locator('#svp .svp-foot button').click(); await sleep(450);
+    if (await page.locator('#svp .svp-wsheet [data-a=go]').isDisabled()) await page.locator('#svp .svp-wsheet [data-f=transcript]').fill('What is said in it.');
+    await page.locator('#svp .svp-wsheet [data-a=go]').click(); await sleep(500);
+    ok(/^Writing the caption/.test(await page.evaluate(() => document.querySelector('#svp .svp-foot').textContent)) && await page.evaluate(() => !document.querySelector('#svp .svp-waits').hidden), 'while the app writes, the page says so, with grey lines');
+    await box.fill(own); await sleep(3200);
+    ok(await box.inputValue() === own && S.card(pid).caption === own, 'words typed meanwhile are never replaced');
+    await page.goBack(); await sleep(700); await page.unroute(/functions\/v1\/caption-generate/);
+  }
+  // Behind More: the platforms, saved at the tap.
+  {
+    const was = String(S.card(pid).platforms || '');
+    await page.evaluate((p) => svpPlatforms(p), pid); await sleep(450);
+    const n = await page.locator('#svp .svp-sheet .svp-sw').count();
+    if (n) { await page.locator('#svp .svp-sheet .svp-sw').first().click(); await sleep(1400); ok(String(S.card(pid).platforms || '') !== was, `a platform is switched and saved (${was} to ${S.card(pid).platforms})`); await page.locator('#svp .svp-sheet .svp-sw').first().click(); await sleep(1200); }
+    else ok(/Choose them in Calendar settings/.test(await page.evaluate(() => document.querySelector('#svp .svp-sheet').textContent)), 'without platforms the sheet says where they are chosen');
+    await page.goBack(); await sleep(500);
+  }
+  // Several posts: a finger that stays on a card picks it, and Back leaves that without a change.
+  {
+    const hold = () => page.evaluate(async (p) => { const el = document.querySelector(`#svp .svp-card[data-id="${p}"] .svp-pic`), b = el.getBoundingClientRect(), o = { bubbles: true, cancelable: true, isPrimary: true, pointerType: 'touch', pointerId: 7, clientX: b.x + 60, clientY: b.y + 60 }; el.dispatchEvent(new PointerEvent('pointerdown', o)); await new Promise((r) => setTimeout(r, 600)); el.dispatchEvent(new PointerEvent('pointerup', o)); el.dispatchEvent(new MouseEvent('click', o)); }, pid);
+    const said = () => page.evaluate(() => document.querySelector('#svp .svp-sev.is-top span')?.textContent || '');
+    await hold(); await sleep(200);
+    ok(await said() === '1 post picked' && !await layers(), 'a long press picks a post and opens nothing');
+    await page.goBack(); await sleep(400);
+    ok(!await said() && await page.evaluate(() => svpHere() === 'calendar' && !calState.selectMode), 'Back leaves it, on the same page');
+    const color = String(S.card(pid).color || '');
+    await hold(); await sleep(200); await page.locator('#svp .svp-sev button', { hasText: 'Colour' }).click(); await sleep(450);
+    await page.locator('#svp .svp-sheet .svp-row', { hasText: 'Emerald' }).click(); await sleep(1200);
+    ok(S.card(pid).color === 'emerald' && !await said(), `a colour for what was picked is saved, and it is over (${S.card(pid).color})`);
+    await page.locator('.sv-toast-action', { hasText: 'Undo' }).click(); await sleep(1200);
+    ok(String(S.card(pid).color || '') === color, 'and Undo takes it back');
+  }
+
   // The left edge is ours (an iPhone starts its own Back there): refused at the first touch, then it follows the finger.
   const touch = (type, x, y = 420) => page.evaluate(([type, x, y]) => {
     const el = type === 'touchstart' ? (window._edge = document.elementFromPoint(x, y)) : window._edge, end = /end|cancel/.test(type), one = [{ identifier: 1, target: el, clientX: x, clientY: y }];
