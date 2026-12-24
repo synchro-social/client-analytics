@@ -86,6 +86,7 @@ import {
   versionStatusPatches,
   importPlan,
 } from "./logic.mjs";
+import { withStaffPass } from "../_shared/staff-pass.ts";
 
 const FN = "trial-reels";
 
@@ -1189,7 +1190,7 @@ const SETTLE_MS = 4000;
 /* How long a press may still be at its last step (a push waits 30 s for the gateway), and how often its second copy looks. */
 const FIRST_COPY_MS = 35_000, FIRST_COPY_LOOKS = 8;
 
-Deno.serve(async (req: Request) => {
+Deno.serve(withStaffPass(async (req: Request) => {
   const started = Date.now();
   if (req.method === "OPTIONS") return new Response("ok", { headers: CORS });
   if (req.method !== "POST") return json({ ok: false, error: "method" }, 405);
@@ -2039,4 +2040,4 @@ Deno.serve(async (req: Request) => {
     if (routeAfter && on) keepRunning(reconcileCard(supabase, client, routeAfter, on, action === "unschedule" && outcome === "ok" ? action : ""));
     console.log(JSON.stringify({ fn: FN, action, client, post_id: postId, who: principal ? principal.role : null, outcome, ms: Date.now() - started }));
   }
-});
+}));

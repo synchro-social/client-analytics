@@ -31,6 +31,7 @@ import { authorizeStaffKey, staffAuthFailureStatus } from "../_shared/staff-role
 import { lookup, tokenSource } from "../frameio-view/logic.mjs";
 import { likeExact } from "../trial-reels/logic.mjs";
 import { handlePostSource } from "./handler.mjs";
+import { withStaffPass } from "../_shared/staff-pass.ts";
 
 const PFM = "https://api.postforme.dev/v1";
 const CORS: Record<string, string> = {
@@ -47,7 +48,7 @@ function json(obj: unknown, status = 200): Response {
 
 let tokens: ReturnType<typeof tokenSource> | null = null;
 
-Deno.serve(async (req) => {
+Deno.serve(withStaffPass(async (req) => {
   if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: CORS });
   if (req.method !== "POST") return json({ ok: false, error: "method_not_allowed" }, 405);
   const auth = authorizeStaffKey(clean(req.headers.get("x-syncview-key")), ["admin", "smm", "creative"]);
@@ -113,4 +114,4 @@ Deno.serve(async (req) => {
     console.error("post-source failed", e instanceof Error ? e.name : "error");
     return json({ ok: false, error: "copy_failed", message: "The copy did not finish. Download it from Frame and drop the file on the Post tab instead." }, 502);
   }
-});
+}));

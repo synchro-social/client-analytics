@@ -16,6 +16,7 @@
 import { createClient } from "npm:@supabase/supabase-js@2.49.8";
 import { authorizeStaffKey, staffAuthFailureStatus } from "../_shared/staff-role-auth.ts";
 import { coverToday, loadCoverGrants, shiftDay } from "../_shared/time-off-cover.mjs";
+import { withStaffPass } from "../_shared/staff-pass.ts";
 
 const CORS: Record<string, string> = {
   "Access-Control-Allow-Origin": "*",
@@ -330,7 +331,7 @@ async function syncManagers(body: JsonMap): Promise<Response> {
   return json({ ok: true, synced: rows.length, managers: rows.map(serializeManager) });
 }
 
-Deno.serve(async (req: Request): Promise<Response> => {
+Deno.serve(withStaffPass(async (req: Request): Promise<Response> => {
   if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: CORS });
 
   try {
@@ -369,4 +370,4 @@ Deno.serve(async (req: Request): Promise<Response> => {
   } catch (e) {
     return json({ ok: false, error: e instanceof Error ? e.message : String(e) }, 500);
   }
-});
+}));

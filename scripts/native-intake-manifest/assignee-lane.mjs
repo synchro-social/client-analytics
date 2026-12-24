@@ -67,6 +67,8 @@ source = rewriteOnce(source,
   `import { createClient, SupabaseClient } from "${shimUrl}";`);
 source = rewriteOnce(source, 'from "../_shared/staff-role-auth.ts";',
   `from "${pathToFileURL(path.join(ROOT, 'supabase', 'functions', '_shared', 'staff-role-auth.ts')).href}";`);
+if (source.includes('from "../_shared/staff-pass.ts";')) source = rewriteOnce(source, 'from "../_shared/staff-pass.ts";',
+  `from "${pathToFileURL(path.join(ROOT, 'supabase', 'functions', '_shared', 'staff-pass.ts')).href}";`);
 source = rewriteOnce(source, 'from "./policy.mjs";', `from "${pathToFileURL(path.join(FN_DIR, 'policy.mjs')).href}";`);
 source = rewriteOnce(source, 'from "./selected-label-pages.mjs";',
   `from "${pathToFileURL(path.join(FN_DIR, 'selected-label-pages.mjs')).href}";`);
