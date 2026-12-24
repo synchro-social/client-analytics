@@ -1,2 +1,451 @@
-    function svpNotes(pid) { }
-export { svpNotes };
+import { _calComponentsFor, _calNormStatus, _writeUiNativeId } from './120-calendar-flags-write-repair.js';
+import { _calCommentsFor, _calCommentsForView, _calCompLinked, _calMsgAudience, _calMsgIsTweak, calClientSlug, calState } from './130-calendar-model-cache.js';
+import { _svDraftFields, _svDraftRead, _svDraftSave } from './131-core-html.js';
+import { _calStatusLabel } from './160-calendar-organize-ui.js';
+import { _calAutoResolveDestStatus, _calNotifyReviewBlock, _calReviewBlockReason } from './170-calendar-links-status.js';
+import { COMP_LABELS, _calReviewState, _notesMarkSeen } from './180-calendar-native-post-media.js';
+import { svFrameFeed, svFrameNotesFeed, svFrameNotesUse, svFrameTime } from './187-frame-viewer.js';
+import { svFrameCommentsInNotesOn } from './188-review-stage-switch.js';
+import { svTrialClientWords, svTrialNotesBody, svTrialNotesFilter, svTrialNotesLetter, svTrialNotesLocked, svTrialNotesPost, svTrialRouted, svTrialStaffAsk, svTrialStaffChange } from './189-trial-reels-card.js';
+import { _calApplyAutoStatus, _calAvatarInitial, _calCaptionEditBodyHtml, _calClientWaits, _calCommentReplies, _calCommentRole, _calCommentRoots, _calComposeCompOf, _calComposeCompsFor, _calCurrentAuthor, _calCurrentAuthorId, _calDropRequest, _calFmtCommentTime, _calKeepRequest, _calMintCommentId, _calNoteAuthorName, _calNotesWarm, _calOpenTweaksForComp, _calRedrawNotes, _calRefreshCommentsBtn, _calRequestArrived, _calRequestPrefix, _calResolveDestReason, _calResolveDestRecommend, _calReviewSendingNote, _calSaveCommentEdit, _calSetNoteDone, _calUpdateCardStatusDisplay, _calWatchNoteSave, _noteOutboxAsComment, _noteOutboxDrop, _noteOutboxFor, _noteOutboxGet, _noteOutboxInList, _noteOutboxLive, _noteOutboxPut, _noteOutboxResume, _noteOutboxRetry, _noteOutboxSend } from './190-calendar-approval-comments.js';
+import { svNoteAct } from './196-note-actions.js';
+import { svReactionsOf } from './197-note-reactions.js';
+import { _prodCanonicalCommentGate, _prodCardCommentsPending, _prodProjectCanonicalCardComments } from './230-production-create-comments.js';
+import { _isClientLink } from './260-production-refresh-boot.js';
+import { svpAsk, svpCalm, svpEsc, svpIcon, svpOn, svpOne, svpPage, svpPost, svpSay, svpSheet, svpSkin, svpTag, svpToastAt } from './410-phone-base.js';
+import { svpLanded, svpName } from './415-phone-edit.js';
+    /* THE NEW PHONE INTERFACE: the notes of a post. What still has to change first, then the notes, then what is done.
+       How a note looks and the box to write in are shared with Messages (445). Everything is saved by the notes' own
+       paths (190, 196, 197): a note waits in their outbox, with its words, until the server has it.
+       The box is one element that is never drawn again while the page is open, so nothing typed can go. */
+    const SVP_EMOJI = { '❤️': 'Heart', '👍': 'Thumbs up', '🔥': 'Fire', '😂': 'Laughing', '🎉': 'Party', '🙏': 'Thank you' };
+    let _svpNt = null;
+    const svpNotesShowing = pid => !!_svpNt && _svpNt.pid === String(pid);
+    window.svpNotesShowing = svpNotesShowing;   // 190 and 196: a refusal is said on this page, not in a small message too
+
+    /* ---- one note ---- */
+    const _svpWholeIds = new Set();   // long notes a person opened
+    const svpNoteHurt = c => String(c.id).replace(/[^\w-]/g, '');
+    // Under a note of mine that is not in yet.
+    function svpNoteOut(c) {
+        if (!c._outbox || c._outbox === 'sent') return '';
+        if (c._outbox === 'failed') {
+            if (c._outboxRequest) return `<div class="svp-nt-out is-bad" role="alert"><span>Not sent yet. It goes when the connection is back.</span><button type="button" data-n="again-ask">Try again</button></div>`;
+            return `<div class="svp-nt-out is-bad" role="alert"><span>Not sent. ${svpEsc(String(c._outboxError || '').replace(/ — /g, ', '))}</span><button type="button" data-n="again" data-id="${svpEsc(c.id)}">Try again</button><button type="button" data-n="drop" data-id="${svpEsc(c.id)}">Discard</button></div>`;
+        }
+        return navigator.onLine === false && !c._ask ? '<div class="svp-nt-out" role="status"><span>Waiting for your connection. It sends by itself.</span></div>'
+            : '<div class="svp-nt-out"><span class="svp-nt-spin svp-spin" role="status" aria-label="Sending"></span></div>';
+    }
+    // The emojis under a note. A tap puts yours on or takes it back; a client only sees them.
+    function svpNoteEmojis(holder, c) {
+        const by = new Map(), me = _isClientLink ? '' : String(_calCurrentAuthorId() || '');
+        for (const r of svReactionsOf('calendar', holder, c)) { if (!by.has(r.e)) by.set(r.e, []); by.get(r.e).push(r); }
+        if (!by.size || c.deleted) return '';
+        return `<div class="svp-nt-emo">${[...by].map(([e, all]) => { const says = `${SVP_EMOJI[e] || 'Emoji'} from ${_isClientLink ? 'the Synchro team' : all.map(r => String(r.by || 'the team').trim()).join(', ')}`, face = svpEsc(e) + (all.length > 1 && !_isClientLink ? ` ${all.length}` : ''); return _isClientLink ? `<span role="img" aria-label="${svpEsc(says)}">${face}</span>` : `<button type="button" data-n="emo" data-e="${svpEsc(e)}" data-id="${svpEsc(c.id)}" aria-pressed="${all.some(r => String(r.m) === me)}" aria-label="${svpEsc(says)}">${face}</button>`; }).join('')}</div>`;
+    }
+    const svpNoteWords = (p, c) => c.deleted ? 'Deleted.' : _calCaptionEditBodyHtml(_isClientLink && p ? { ...c, body: svTrialClientWords(p, c) } : c);
+    /* o: who, tag (html), line (small words under it), more (it has a menu), first (its picture letter shows) */
+    function svpNoteHtml(p, c, o) {
+        const files = Array.isArray(c.attachments) ? c.attachments.filter(a => /^https?:/i.test(String(a?.url))).map(a => `<a class="svp-nt-file" href="${svpEsc(a.url)}" target="_blank" rel="noopener noreferrer">${svpEsc(a.title || a.name || 'File')}</a>`).join('') : '';
+        return `<div class="svp-nt${o.cls || ''}" data-note="${svpEsc(c.id)}">${o.first === false ? '' : `<span class="svp-nt-who${c.role === 'client' ? ' is-client' : ''}" aria-hidden="true">${svpEsc(_calAvatarInitial(o.who, c.role))}</span>`}<div class="svp-nt-in"><div class="svp-nt-top"><b>${svpEsc(o.who)}</b><time>${svpEsc(_calFmtCommentTime(c.created_at))}${c.edited && !c.deleted ? ', edited' : ''}</time>${o.more ? `<button type="button" class="svp-nt-more" data-n="more" data-id="${svpEsc(c.id)}" aria-label="More for the note of ${svpEsc(o.who)}">${svpIcon('more', 20)}</button>` : ''}</div>${o.tag || ''}<div class="svp-nt-txt${c.deleted ? ' is-gone' : ''}${_svpWholeIds.has(String(c.id)) ? '' : ' is-cut'}">${svpNoteWords(p, c)}</div><button type="button" class="svp-nt-all" data-n="all" data-id="${svpEsc(c.id)}" hidden>Show all</button>${c.deleted ? '' : files}${o.line ? `<small class="svp-nt-line">${o.line}</small>` : ''}${svpNoteEmojis(p, c)}${svpNoteOut(c)}</div></div>`;
+    }
+    /* Puts blocks { k, html } into host one by one: what did not change is not touched, so nothing blinks, a note stays
+       open, and what a person reads stays where it is. */
+    function svpBlocks(host, scroll, list) {
+        const top = scroll.scrollTop, old = new Map([...host.children].map(n => [n.dataset.k, n]));
+        const see = top > 4 ? [...host.children].find(n => n.offsetTop + n.offsetHeight > top) : null, at = see && see.offsetTop;
+        let i = 0;
+        for (const b of list) {
+            let n = old.get(b.k);
+            old.delete(b.k);
+            if (!n) { n = document.createElement('div'); n.dataset.k = b.k; }
+            if (n._was !== b.html) {
+                const open = n._was ? [...n.querySelectorAll('details')].map(d => d.open) : [];
+                n._was = b.html; n.className = b.cls || ''; n.innerHTML = b.html;
+                [...n.querySelectorAll('details')].forEach((d, k) => { if (open[k]) d.open = true; });
+                n._new = true;
+            }
+            if (host.children[i] !== n) host.insertBefore(n, host.children[i] || null);
+            i++;
+        }
+        old.forEach(n => n.remove());
+        for (const n of host.children) if (n._new) { n._new = false; for (const t of n.querySelectorAll('.svp-nt-txt.is-cut')) t.nextElementSibling.hidden = t.scrollHeight <= t.clientHeight + 4; }
+        if (see?.isConnected && see.offsetTop !== at) scroll.scrollTop = top + see.offsetTop - at;
+    }
+    // Taps every list of notes shares. True when it was one of them.
+    function svpNoteTap(b, pid) {
+        const id = b.dataset.id, a = b.dataset.n;
+        if (a === 'again') window._noteOutboxRetry(id);
+        else if (a === 'again-ask') window._noteOutboxRetryRequest();
+        else if (a === 'drop') window._noteOutboxDiscard(id);
+        else if (a === 'emo') window.svReact('calendar', pid, id, b.dataset.e);
+        else if (a === 'all') { _svpWholeIds.add(id); b.hidden = true; b.previousElementSibling.classList.remove('is-cut'); }
+        else return false;
+        return true;
+    }
+    /* What can be done with one note: emojis in a row, then plain words. rows: [[key, words, icon, do]] */
+    function svpNoteMenu({ holder, c, who, rows, post }) {
+        const mine = svReactionsOf('calendar', holder, c), me = String(_calCurrentAuthorId() || ''), can = !_isClientLink && Array.isArray(holder.note_reactions) && !c.deleted;
+        const from = [...new Set(mine.map(r => r.e))].map(e => e + ' ' + mine.filter(r => r.e === e).map(r => String(r.by || 'The team').trim()).join(', ')).join('   ');
+        svpSheet({ label: 'Note of ' + who, post, html: `<div class="svp-sh svp-nt-sh"><div><span class="svp-nm">${svpEsc(who)}</span><small>${svpEsc(String(c.body || '').replace(/\s+/g, ' ').slice(0, 90))}</small></div></div>${can ? `<div class="svp-nt-pick">${Object.keys(SVP_EMOJI).map(e => `<button type="button" data-e="${e}" aria-label="${SVP_EMOJI[e]}" aria-pressed="${mine.some(r => r.e === e && String(r.m) === me)}">${e}</button>`).join('')}</div>${from ? `<p class="svp-nt-from">${svpEsc(from)}</p>` : ''}${c.role === 'client' ? '<p class="svp-nt-from">The client sees your emoji. It counts as an answer.</p>' : ''}` : ''}${rows.map(r => `<button type="button" class="svp-row" data-r="${r[0]}">${svpIcon(r[2])}<span>${svpEsc(r[1])}</span></button>`).join('')}`,
+            wire(el, sheet) {
+                let done = false;
+                el.addEventListener('click', e => {
+                    const emo = e.target.closest('[data-e]'), r = e.target.closest('[data-r]');
+                    if (done || (!emo && !r)) return;
+                    done = true; sheet.close();
+                    if (emo) window.svReact('calendar', String(holder.post_id || holder.id), String(c.id), emo.dataset.e); else rows.find(x => x[0] === r.dataset.r)[3]();
+                });
+            } });
+    }
+
+    /* ---- the box to write in ---- */
+    const svpWriteHtml = label => `<div class="svp-cmp"><div class="svp-cmp-top"></div><textarea rows="1" placeholder="${label}" aria-label="${label}"></textarea><div class="svp-cmp-end"></div></div>`;
+    const svpPut = (n, html) => { if (n._was !== html) { n._was = html; n.innerHTML = html; } };
+    function svpGrow(box) { const page = box.closest('.svp-page'); if (!page) return; box.style.height = 'auto'; box.style.height = Math.min(Math.max(48, page.clientHeight * .3), Math.max(48, box.scrollHeight)) + 'px'; }
+    /* Open (its choices and buttons show) while somebody is in it or it holds words. paint() draws those. */
+    function svpWriteWire(cmp, paint, held) {
+        const box = svpOne('textarea', cmp), open = () => { const on = document.activeElement === box || !!box.value.trim() || !!held?.(); if (cmp.classList.contains('is-open') !== on) { cmp.classList.toggle('is-open', on); paint(); } };
+        // The small message stands just above the box, however high that is; where it was before comes back with stop().
+        const was = document.documentElement.style.getPropertyValue('--svp-tb') || '92px', see = new ResizeObserver(() => svpToastAt(cmp.offsetHeight + 10));
+        see.observe(cmp); cmp._stop = () => { see.disconnect(); svpToastAt(parseFloat(was)); };
+        cmp.addEventListener('mousedown', e => { if (e.target !== box) e.preventDefault(); });   // the keyboard stays while its buttons are used
+        box.addEventListener('focus', open);
+        box.addEventListener('blur', () => setTimeout(open, 180));
+        return open;
+    }
+    const svpToSlack = (p, comp) => (comp === 'video' || comp === 'graphic') && (!p || _calCompLinked(p, comp));
+
+    /* ---- the page ---- */
+    function _svpNtStore(field, text, meta) {   // text undefined: reads
+        const pid = _svpNt.pid;
+        if (_isClientLink) {
+            const k = (field === 'note' ? 'sv_noteDraft_' : 'sv_noteDraft_' + field + '_') + pid;
+            try { if (text === undefined) { const t = sessionStorage.getItem(k); return t ? { text: t, meta: {} } : null; } if (text.trim()) sessionStorage.setItem(k, text); else sessionStorage.removeItem(k); } catch (e) {}
+            return null;
+        }
+        const key = ['cal', calClientSlug(calState.client), pid, field];
+        return text === undefined ? _svDraftRead(...key) : _svDraftSave(...key, text, meta);
+    }
+    const _svpNtField = N => N.edit ? 'edit/' + N.edit : N.reply ? 'reply/' + N.reply : 'note';
+    function _svpNtKeep() {
+        const N = _svpNt;
+        if (!N) return;
+        const root = !N.edit && !N.reply, t = N.box.value;
+        if (N.held && root) { if (t === N.held.draft.text) return; _calDropRequest(N.held); N.held = null; }   // its own copy is still there while it is untouched
+        _svpNtStore(_svpNtField(N), t, root ? { comp: N.comp, ...N.who === 'client' && { who: 'client', asked: N.asks } } : {});
+    }
+    // The box is for a new note, for an answer, or for changing one. Each keeps its own words.
+    function _svpNtMode(reply, edit, words) {
+        const N = _svpNt;
+        _svpNtKeep();
+        N.reply = reply || ''; N.edit = edit || ''; N.err = '';
+        const kept = _svpNtStore(_svpNtField(N));
+        N.box.value = kept ? kept.text : N.held && !reply && !edit ? N.held.draft.text : words || '';
+        N.open(); _svpNtBox(); svpGrow(N.box);
+    }
+    function _svpNtLoad(p) {
+        const N = _svpNt, d = _svpNtStore('note');
+        N.comp = _calComposeCompOf(p, '');
+        if (d) { N.box.value = d.text; if (d.meta.comp) N.comp = _calComposeCompOf(p, d.meta.comp); if (d.meta.who === 'client') { N.who = 'client'; N.asks = !!d.meta.asked; N.waits = 'draft'; } return; }
+        if (_isClientLink) return;
+        // A change that was asked for, and the page went away before it was in.
+        const at = ['cal', calClientSlug(calState.client), N.pid];
+        for (const f of _svDraftFields(...at, _calRequestPrefix())) {
+            const draft = _svDraftRead(...at, f), comp = draft?.meta.comp;
+            if (!draft || !_calComposeCompsFor(p).includes(comp) || _calReviewSendingNote(p.id, comp)) continue;
+            const held = { key: [...at, f], draft, comp };
+            if (_calRequestArrived(p, held)) _calDropRequest(held); else if (!N.held || draft.at > N.held.draft.at) N.held = held;
+        }
+        if (N.held) { N.box.value = N.held.draft.text; N.comp = N.held.comp; N.err = 'This change was not sent yet.'; }
+    }
+
+    function _svpNtFeed(p) {
+        const all = [], pid = p.id;
+        _noteOutboxFor(pid, e => !!e.cut && e.state === 'sending').forEach(_noteOutboxResume);
+        _noteOutboxFor(pid, e => !_noteOutboxLive.has(e.id) && !e.cut && _noteOutboxInList(p, e.id) && _noteOutboxGet(e.id)?.state === 'sending').forEach(e => _noteOutboxDrop(e.id));
+        // Marked as not sent, yet the server's own list has it (a reload cut off its answer): finish it, once. The same id never makes a second note.
+        _noteOutboxFor(pid, e => e.state === 'failed' && !_noteOutboxLive.has(e.id) && !_svpNt.again.has(e.id) && _calComponentsFor(p).some(c => _calCommentsFor(p, c).some(m => m.canonical && m.id === e.id))).forEach(e => { _svpNt.again.add(e.id); setTimeout(_noteOutboxRetry, 0, e.id); });
+        const mark = new Map(_noteOutboxFor(pid, e => _noteOutboxInList(p, e.id)).map(e => [e.id, _noteOutboxAsComment(e)])), marked = c => mark.has(c.id) ? { ...c, _outbox: mark.get(c.id)._outbox, _outboxError: mark.get(c.id)._outboxError } : c;
+        const waiting = _noteOutboxFor(pid, e => !_noteOutboxInList(p, e.id)), put = new Set();
+        for (const comp of _calComponentsFor(p)) {
+            const list = _calCommentsForView(p, comp);
+            for (const root of _calCommentRoots(list)) {
+                const late = waiting.filter(e => e.parent_id === root.id);
+                late.forEach(e => put.add(e.id));
+                all.push({ comp, root: marked(root), replies: _calCommentReplies(list, root.id).map(marked).concat(late.map(_noteOutboxAsComment)) });
+            }
+            const ask = _calReviewSendingNote(pid, comp);
+            if (ask) {
+                const has = all.find(t => t.root.id === ask.id), out = { _outbox: ask.held ? 'failed' : 'sending', _outboxRequest: !!ask.held, _ask: true };
+                if (has) Object.assign(has, { root: { ...has.root, ...out } });
+                else all.push({ comp, root: { ..._noteOutboxAsComment(ask), id: ask.id || 'sending-' + comp, is_tweak: true, audience: _isClientLink ? 'client' : 'internal', ...out }, replies: [] });
+            }
+        }
+        for (const e of waiting) if (!put.has(e.id)) all.push({ comp: e.comp || 'video', root: _noteOutboxAsComment(e), replies: [], loose: !!e.parent_id });
+        if (!_isClientLink) {
+            svFrameNotesUse(svFrameCommentsInNotesOn());
+            const f = svFrameFeed(pid) || svFrameNotesFeed(svTrialNotesPost(p));
+            if (f?.state === 'ok') for (const c of f.comments) all.push({ comp: 'frame', root: { id: 'fio_' + svpNoteHurt(c), author: c.author, body: c.text, created_at: c.created_at, done: c.done, _at: c.time }, replies: c.replies.map((r, i) => ({ id: 'fio_' + svpNoteHurt(c) + '_' + i, author: r.author, body: r.text, created_at: r.created_at })) });
+        }
+        return all.filter(t => !t.root.deleted || t.replies.some(r => !r.deleted)).sort((a, b) => String(b.root.created_at).localeCompare(String(a.root.created_at)));
+    }
+    const _svpNtIsAsk = t => t.comp !== 'frame' && !t.loose && !t.root.deleted && _calMsgIsTweak(t.root);
+    // Who may do what with this note (map section 15).
+    function _svpNtCan(t, c) {
+        const root = c === t.root, sent = !c._outbox && !c.deleted && t.comp !== 'frame';
+        return {
+            reply: sent && !t.root.done && !t.root.deleted && !t.root._outbox,
+            done: sent && root && !_isClientLink && (c.done || _calMsgIsTweak(c)) && (c.canonical ? !!c.can_resolve : _calMsgIsTweak(c)),
+            edit: sent && !!c.canonical && !!c.can_edit,
+            del: sent && (c.canonical ? !!c.can_delete : !_isClientLink || c.role === 'client'),
+        };
+    }
+    const _svpNtWho = c => _calNoteAuthorName(c, c.role === 'client' ? 'Client' : 'Synchro team');
+    function _svpNtThread(p, t) {
+        const r = t.root, fr = t.comp === 'frame', ask = _svpNtIsAsk(t), can = _svpNtCan(t, r), name = c => fr ? c.author || 'Guest' : _svpNtWho(c);
+        const more = c => { const w = _svpNtCan(t, c); return w.edit || w.del || (!_isClientLink && !c._outbox && !c.deleted && !fr && Array.isArray(p.note_reactions)); };
+        const line = fr ? 'Frame.io' + (r._at == null ? '' : ', at ' + svFrameTime(r._at)) : t.loose ? '' : [COMP_LABELS[t.comp], _isClientLink || r.role === 'client' ? '' : _calMsgAudience(r) === 'client' ? 'The client reads this' : 'Team only'].filter(Boolean).join(' · ');
+        const kept = can.reply && !!_svpNtStore('reply/' + r.id), half = [r, ...t.replies].filter(c => c.id !== _svpNt.edit && _svpNtCan(t, c).edit && _svpNtStore('edit/' + c.id)), acts = [...half.map(c => `<button type="button" data-n="edit" data-id="${svpEsc(c.id)}">Go on with your change</button>`), can.reply ? `<button type="button" data-n="reply" data-id="${svpEsc(r.id)}">${kept ? 'Go on with your reply' : 'Reply'}</button>` : '', can.done ? `<button type="button" data-n="${r.done ? 'reopen' : 'done'}" data-id="${svpEsc(r.id)}">${r.done ? 'Open it again' : 'Mark done'}</button>` : ''].join('');
+        return svpNoteHtml(p, r, { who: name(r), more: more(r), line: svpEsc(line), tag: ask && !r.done ? svpTag('Change asked', 'Tweaks Needed') : '' })
+            + t.replies.filter(c => !c.deleted || c.canonical).map(c => svpNoteHtml(p, c, { who: name(c), more: more(c), cls: ' is-reply' })).join('')
+            + (acts ? `<div class="svp-nt-acts">${acts}</div>` : '');
+    }
+    const _svpNtSkel = () => [1, 2, 3].map(i => `<div class="svp-nt" aria-hidden="true"><span class="svp-skel" style="flex:none;width:38px;height:38px;border-radius:50%"></span><div class="svp-nt-in" style="display:grid;gap:9px;padding-top:4px"><span class="svp-skel" style="width:38%;height:15px"></span><span class="svp-skel" style="width:${94 - i * 9}%;height:15px"></span><span class="svp-skel" style="width:${70 - i * 12}%;height:15px"></span></div></div>`).join('');
+
+    function _svpNtPaint() {
+        const N = _svpNt, p = N && svpPost(N.pid);
+        if (!p) return;
+        N.threads = _svpNtFeed(p);
+        // A refresh swaps the post for a new copy without what the server said about its notes (who may change or delete them): ask that again.
+        if (N.post !== p) { N.post = p; if (N.read && !_isClientLink && N.threads.some(t => !t.root._outbox && !t.root.canonical && t.comp !== 'frame' && _prodCanonicalCommentGate(p, t.comp).linked)) _prodProjectCanonicalCardComments('calendar', N.pid).then(_svpNtSoon, () => {}); }
+        const bad = _calComponentsFor(p).some(c => { const g = _prodCanonicalCommentGate(p, c); return g.linked && g.status === 'error'; });
+        const block = t => ({ k: 't' + t.root.id, cls: 'svp-nt-thr', html: _svpNtThread(p, t) });
+        const asks = N.threads.filter(t => _svpNtIsAsk(t) && !t.root.done), old = N.threads.filter(t => t.root.done), rest = N.threads.filter(t => !asks.includes(t) && !old.includes(t)), list = [];
+        if (bad) list.push({ k: 'bad', html: N.threads.length ? '<button type="button" class="svp-notsaved" data-n="load"><span>Some notes did not come in</span><b>Try again</b></button>' : '<div class="svp-say"><b>The notes did not come in</b><button type="button" class="svp-main2" data-n="load">Try again</button></div>' });
+        else if (!N.threads.length) list.push(!N.read && _prodCardCommentsPending(p, 'calendar') ? { k: 'skel', html: _svpNtSkel() } : { k: 'none', cls: 'svp-nt-none', html: '<div class="svp-say"><b>No notes yet</b><span>Write the first one below.</span></div>' });
+        if (asks.length) list.push({ k: 'h1', html: '<h2>To change</h2>' }, ...asks.map(block));
+        if (rest.length) list.push(...asks.length ? [{ k: 'h2', html: '<h2>Notes</h2>' }] : [], ...rest.map(block));
+        if (old.length) list.push({ k: 'old', html: `<button type="button" class="svp-row svp-nt-old" data-n="old" aria-expanded="${N.old}">${svpIcon('check')}<span>Done</span><em>${old.length}</em><i>${svpIcon('down', 22)}</i></button>` }, ...N.old ? old.map(block) : []);
+        svpBlocks(N.feed, N.scroll, list);
+        if (!_isClientLink) _svpNtWaits(_calClientWaits(N.threads.filter(t => t.comp !== 'frame').flatMap(t => [t.root, ...t.replies])));
+        _svpNtBox();
+    }
+    /* Who reads a new note. Team only, unless the client wrote last: then nobody, until it is picked. Words in the box keep
+       the reader picked for them; only a new message of the client asks again (190, _calClientWaits and its dialog). */
+    function _svpNtWaits(waits) {
+        const N = _svpNt, typed = !N.reply && !N.edit && !!N.box.value.trim();
+        if (waits === N.waits || (N.asks && (typed || (N.who && !N.sent)) && !(waits === 'ask' && N.who !== 'client'))) return;
+        N.waits = waits; N.sent = false; N.asks = !!waits;
+        if (!(typed && N.who === 'client')) N.who = waits === 'ask' ? '' : 'internal';
+    }
+    const _svpNtThreadOf = id => _svpNt.threads.find(t => t.root.id === id || t.replies.some(r => r.id === id));
+    function _svpNtBox() {
+        const N = _svpNt, p = N && svpPost(N.pid);
+        if (!p) return;
+        const words = !!N.box.value.trim(), part = c => (COMP_LABELS[c] || c).toLowerCase(), seg = (key, cur, all) => `<div class="svp-seg" role="group">${all.map(([v, w]) => `<button type="button" data-${key}="${v}" aria-pressed="${v === cur}">${svpEsc(w)}</button>`).join('')}</div>`;
+        const back = w => `<div class="svp-cmp-to"><span>${w}</span><button type="button" data-n="cancel" aria-label="Stop">${svpIcon('close', 20)}</button></div>`;
+        let top = '', hint = '', end = '', ph = 'Write a note';
+        const b = (key, w, main, off) => `<button type="button" class="svp-main${main ? 1 : 2}" data-n="${key}"${off || N.busy ? ' disabled' : ''}>${w}</button>`;
+        const err = N.err ? `<p class="svp-cmp-err" role="alert">${svpEsc(N.err)}</p>` : '';
+        if (N.edit) { ph = 'Change your note'; top = back('Changing a note'); end = b('save', 'Save', true, !words); }
+        else if (N.reply) {
+            const t = _svpNtThreadOf(N.reply), r = t?.root, toClient = !!r && _calMsgAudience(r) === 'client';
+            ph = 'Write your reply';
+            top = back(r ? `Reply to <b>${svpEsc(_svpNtWho(r))}</b>` : 'Reply');
+            hint = _isClientLink ? '' : toClient ? `The client reads this.${svpToSlack(p, t.comp) ? ' The team gets it in Slack too.' : ''}` : svpToSlack(p, t?.comp) ? 'Team only. They get it in Slack.' : 'Team only.';
+            end = b('send', _isClientLink ? 'Send' : toClient ? 'Send to the client' : 'Send to the team', true, !words);
+        } else {
+            const comps = _calComposeCompsFor(p), letter = c => c === 'video' ? svTrialNotesLetter(p) : svTrialNotesFilter(p), st = _calNormStatus(p[N.comp + '_status'] || '');
+            if (!comps.includes(N.comp)) N.comp = comps[0];
+            top = seg('comp', N.comp, comps.map(c => [c, COMP_LABELS[c] + (letter(c) ? ' ' + letter(c) : '')]));
+            if (_isClientLink) {
+                const can = st === 'Client Approval' || st === 'Tweaks Needed';
+                end = can ? `<div class="svp-pair">${b('send', 'Send a note', false, !words)}${b('ask', 'Ask for a change', true, !words)}</div>` : b('send', 'Send a note', true, !words);
+            } else {
+                const slack = svpToSlack(p, N.comp), noAsk = svTrialNotesLocked(p);
+                top += `<div class="svp-cmp-who">${N.asks ? '<span>Who reads it?</span>' : ''}${seg('who', N.who, [['internal', 'Team only'], ['client', 'The client too']])}</div>`;
+                if (!N.who) end = b('none', 'Pick who reads it first', true, true);
+                else if (N.who === 'client') { hint = 'The client reads this on their page.' + (slack ? ' The team gets it in Slack too.' : ''); end = b('send', 'Send to the client', true, !words); }
+                else {
+                    hint = (slack ? 'The team gets it in Slack.' : 'Your team reads it here.') + (noAsk ? ' This version is out on trial, so it cannot change now.' : ` A change also sets the ${part(N.comp)} to Tweaks Needed.`);
+                    end = noAsk ? b('send', 'Send to the team', true, !words) : `<div class="svp-pair">${b('send', 'Send to the team', false, !words)}${b('ask', 'Ask for a change', true, !words || !!_calReviewState.saving[p.id + '|' + N.comp])}</div>`;
+                }
+            }
+        }
+        if (N.box.placeholder !== ph) { N.box.placeholder = ph; N.box.setAttribute('aria-label', ph); }
+        svpPut(svpOne('.svp-cmp-top', N.cmp), top); svpPut(svpOne('.svp-cmp-end', N.cmp), err + (hint ? `<p>${hint}</p>` : '') + end);
+    }
+    // A note just written comes into view.
+    function _svpNtSee(id) { const n = svpOne(`[data-note="${CSS.escape(String(id))}"]`, _svpNt?.feed); if (n) n.scrollIntoView({ block: 'nearest', behavior: 'instant' }); }
+
+    function _svpNtSend() {
+        const N = _svpNt, p = svpPost(N.pid), words = N.box.value.trim(), role = _calCommentRole();
+        if (!p) return svpSay('This post is no longer on the calendar. Your words are kept.');
+        if (!words || N.busy || (!N.reply && !N.who)) return;
+        let comp = '', body = words;
+        if (N.reply) {
+            const t = _svpNtThreadOf(N.reply);
+            if (!t || t.root.deleted || t.root._outbox) { N.err = 'That note is gone. Your words are still here.'; return _svpNtBox(); }
+            comp = t.comp;
+        } else {
+            comp = _calComposeCompOf(p, N.comp);
+            if (comp === 'video' || svTrialNotesFilter(p)) body = svTrialNotesBody(p, words, comp);
+        }
+        const e = _noteOutboxPut({ id: _calMintCommentId(), surface: 'notes', kind: N.reply ? 'reply' : 'note', pid: p.id, comp, parent_id: N.reply || null, body, author: _calCurrentAuthor(), author_member_id: _calCurrentAuthorId() || undefined, role,
+            audience: N.reply ? undefined : role === 'client' ? 'client' : N.who, is_tweak: false, created_at: new Date().toISOString(), at: Date.now(), state: 'sending' });
+        const reply = N.reply;
+        if (!reply) { N.sent = true; if (N.held) { _calDropRequest(N.held); N.held = null; } }
+        N.err = ''; N.box.value = '';
+        _svpNtKeep();
+        // Read once more when it is in: only then does the server say that these words can still be changed.
+        _noteOutboxSend(e.id).then(ok => { if (ok && _svpNt === N && svpPost(N.pid)) return _prodProjectCanonicalCardComments('calendar', N.pid); }).then(_svpNtSoon, () => {});
+        if (reply) _svpNtMode(); else if (role !== 'client' && !N.asks) N.who = 'internal';
+        N.box.blur(); svpGrow(N.box); _svpNtPaint(); _svpNtSee(e.id);
+    }
+    /* "Ask for a change": the review's own request (190, _calSubmitComposerAsTweak is the same steps in the old dialog).
+       It sets the part to Tweaks Needed, so the words wait here until it is really in. */
+    async function _svpNtAsk() {
+        const N = _svpNt, p = svpPost(N.pid), words = N.box.value.trim();
+        if (!p) return svpSay('This post is no longer on the calendar. Your words are kept.');
+        if (!words || N.busy || N.reply || N.edit || (!_isClientLink && N.who !== 'internal')) return;
+        const pid = p.id, comp = _calComposeCompOf(p, N.comp), key = pid + '|' + comp, R = _calReviewState;
+        if (R.saving[key]) return svpSay(`The change before this one is still on its way`);
+        const was = N.held && N.held.comp === comp && N.held.draft.text.trim() === words ? N.held.draft.meta : null;
+        let trial = _isClientLink ? null : svTrialStaffChange(p, comp, was ? was.message : words);
+        if (trial?.then) {
+            N.busy = true; _svpNtBox();
+            try { trial = await trial; } finally { N.busy = false; }
+            if (_svpNt !== N || N.box.value.trim() !== words) { if (_svpNt === N) _svpNtBox(); return; }
+        }
+        const message = trial ? trial.message : comp === 'video' || svTrialNotesFilter(p) ? svTrialNotesBody(p, words, comp) : words;
+        const id = was && was.message === message ? was.id : R.drafts[key] === message && R.draftActionIds[key] || _calMintCommentId();
+        const old = N.held, held = _isClientLink ? null : _calKeepRequest(pid, comp, words, message, id);
+        if (old && old.draft.meta.id !== id) _calDropRequest(old);
+        N.held = null; N.err = ''; N.sent = true;
+        R.draftActionIds[key] = id; R.drafts[key] = message;
+        N.box.value = '';
+        if (held || _isClientLink) _svpNtKeep();   // no room for the second copy: the first one stays until the answer
+        N.box.blur(); svpGrow(N.box);
+        if (trial) {
+            R.saving[key] = true; R.errors[key] = '';
+            R.sendingNotes[key] = { id, body: message, role: _calCommentRole(), author: _calCurrentAuthor(), created_at: new Date().toISOString(), is_tweak: true };
+            _svpNtPaint();
+            const no = await svTrialStaffAsk(p, trial, id);
+            delete R.saving[key];
+            if (no) { delete R.sendingNotes[key]; R.errors[key] = no; } else if (no === null) trial = null;
+        }
+        if (!trial || !R.errors[key]) window._calReviewRequestTweak(pid, comp, trial ? { keepStatus: true } : undefined);
+        if (_svpNt === N) { _svpNtPaint(); _svpNtSee(id); }
+        window.svpTell('cal');
+        while (R.saving[key]) await new Promise(r => setTimeout(r, 100));
+        const no = R.errors[key], here = _svpNt === N;
+        window.svpTell('cal');
+        if (!no) { _calDropRequest(held); if (!held && here && !N.box.value) _svpNtKeep(); if (here) _svpNtPaint(); return; }
+        if (here && !N.box.value.trim() && !N.reply && !N.edit) {
+            N.box.value = words; N.comp = comp; if (!_isClientLink) N.who = 'internal';
+            N.held = held; N.err = 'Not sent. ' + String(no).replace(/ — /g, ', '); delete R.errors[key];
+            if (!held) _svpNtKeep();
+            N.open(); svpGrow(N.box); _svpNtPaint();
+        } else svpSay('Your change was not sent. The words are kept.', here ? '' : 'Open', () => svpNotes(pid), 9000);
+    }
+    async function _svpNtSave() {
+        const N = _svpNt, id = N.edit, words = N.box.value.trim();
+        if (!words || N.busy) return;
+        const t = _svpNtThreadOf(id), c = t && [t.root, ...t.replies].find(x => x.id === id);
+        if (c && String(c.body).trim() === words) return _svpNtLeave();
+        N.busy = true; N.err = ''; _svpNtBox();
+        let ok = false;
+        try { ok = await _calSaveCommentEdit(N.pid, id, words); } catch (e) {}
+        N.busy = false;
+        if (_svpNt !== N) return;                       // the words are kept as a draft of this note
+        if (ok && N.edit === id) _svpNtLeave(); else { if (!ok) N.err = 'Not saved. Your words are still here.'; _svpNtBox(); }
+        _svpNtPaint();
+    }
+    // Out of an answer or a change, back to a new note. What was typed there goes: it was sent, or let go on purpose.
+    function _svpNtLeave() { const N = _svpNt; N.box.value = ''; _svpNtKeep(); _svpNtMode(); N.box.blur(); _svpNtPaint(); }
+
+    /* ---- done, and where it goes then ---- */
+    function _svpNtDone(id) {
+        const N = _svpNt, p = svpPost(N.pid), t = _svpNtThreadOf(id), c = t?.root;
+        if (!p || !c || c.id !== id || !_svpNtCan(t, c).done) return;
+        const comp = t.comp, pid = p.id;
+        if (c.done) { _svpNtMark(p, comp, c, false); svpSay('Open again'); return _svpNtPaint(); }
+        const undo = () => { const q = svpPost(pid), r = q && _calCommentsForView(q, comp).find(x => x.id === id); if (r?.done) _svpNtMark(q, comp, r, false); };
+        const out = p.status === 'Posted' || p.status === 'Scheduled' || (comp !== 'title' && svTrialRouted(p));
+        if (out || _calOpenTweaksForComp(p, comp).some(x => x.id !== id)) { _svpNtMark(p, comp, c, true); svpSay('Done', 'Undo', undo); return _svpNtPaint(); }
+        // The last change on this part: somebody has to say where the part goes now.
+        const first = _calResolveDestRecommend(p, comp), part = COMP_LABELS[comp].toLowerCase(), all = [first, ...['kasper', 'client'].filter(d => d !== first), 'approved'];
+        const go = dest => {
+            const q = svpPost(pid), s = dest !== 'stay' && _calAutoResolveDestStatus(dest), block = q && s && _calReviewBlockReason(q, comp, s);
+            if (!q) return;
+            if (block) return _calNotifyReviewBlock(q, block, () => go(dest), ' Nothing changed: the change is still open.');
+            const rows = _calOpenTweaksForComp(q, comp).filter(x => x.id === id), moved = !!s && _calApplyAutoStatus(pid, 'smm_resolved_last', comp, dest);
+            rows.forEach(x => _svpNtMark(q, comp, x, true, moved));
+            if (moved) _calWatchNoteSave(pid);
+            _calUpdateCardStatusDisplay(pid); _calRedrawNotes(pid); window.svpTell('cal');
+            svpSay(moved ? `Done. ${COMP_LABELS[comp]}: ${_calStatusLabel(s)}` : 'Done', moved ? '' : 'Undo', undo);
+            if (moved) svpLanded(pid);
+        };
+        svpSheet({ label: 'Where does it go now?', post: p, html: `<div class="svp-sh"><span>Where does the ${part} go now?</span></div><p class="svp-nt-why">${svpEsc(_calResolveDestReason(p, comp).replace(/’/g, "'"))}</p><div class="svp-box svp-pick">${all.map(d => { const s = _calAutoResolveDestStatus(d); return `<button type="button" class="svp-st" data-d="${d}" style="${svpSkin(s)}"><span style="margin:0">${svpEsc(_calStatusLabel(s))}</span></button>`; }).join('')}</div><button type="button" class="svp-off" data-d="stay">Mark done, keep the status</button>`,
+            wire(el, sheet) { let done = false; el.addEventListener('click', e => { const b = e.target.closest('[data-d]'); if (!b || done) return; done = true; sheet.close(); go(b.dataset.d); }); } });
+    }
+    function _svpNtEdit(c) { _svpNtMode('', c.id, String(c.body || '')); _svpNt.box.focus({ preventScroll: true }); _svpNtPaint(); }
+    /* A note the server holds, but whose own copy was not read back yet (sent a moment ago, or the board was just refreshed):
+       done or deleted on the card alone, the next read would bring it back. 196 finds it on the server by its id. */
+    const _svpNtLate = (p, comp, c) => !_isClientLink && !c.canonical && !!_writeUiNativeId(p, comp);   // 196 asks the link itself
+    function _svpNtMark(p, comp, c, done, sentOn) {
+        if (_svpNtLate(p, comp, c)) svNoteAct('calendar', p.id, comp, _writeUiNativeId(p, comp), c, { kind: 'done', done, sentOn: !!sentOn }); else _calSetNoteDone(p, comp, c, done, sentOn);
+    }
+    function _svpNtDrop(id) {
+        const N = _svpNt, p = N && svpPost(N.pid), t = p && _svpNtThreadOf(id), c = t && [t.root, ...t.replies].find(x => x.id === id);
+        if (c && _svpNtLate(p, t.comp, c)) svNoteAct('calendar', p.id, t.comp, _writeUiNativeId(p, t.comp), c, { kind: 'delete' }); else if (p) window._calDeleteComment(id, p.id, true);
+    }
+    function _svpNtMore(id) {
+        const N = _svpNt, p = svpPost(N.pid), t = _svpNtThreadOf(id), c = t && [t.root, ...t.replies].find(x => x.id === id);
+        if (!p || !c) return;
+        const can = _svpNtCan(t, c), rows = [];
+        if (can.edit) rows.push(['edit', 'Change the words', 'pen', () => _svpNtEdit(c)]);
+        if (can.del) rows.push(['del', 'Delete', 'trash', () => svpAsk({ title: 'Delete this note?', text: (c === t.root && t.replies.length ? c.canonical ? 'The replies under it stay. ' : 'The replies under it go too. ' : '') + "This can't be undone.", yes: 'Delete', no: 'Keep it', post: p, act: () => { _svpNtDrop(id); _svpNtPaint(); } })]);
+        svpNoteMenu({ holder: p, c, who: _svpNtWho(c), rows, post: p });
+    }
+
+    function svpNotes(pid) {
+        const p = svpPost(pid);
+        if (!p || _svpNt) return;
+        const N = { pid: String(p.id), threads: [], again: new Set(), old: false, read: false, comp: '', who: 'internal', asks: false, waits: '', sent: false, reply: '', edit: '', held: null, err: '', busy: false };
+        const read = () => { const run = _calNotesWarm(p.id, true); _svpNtPaint(); return Promise.resolve(run).catch(() => {}).then(() => { N.read = true; if (_svpNt === N) { _notesMarkSeen(p.id); _svpNtPaint(); } }); };
+        svpPage({ label: 'Notes', title: 'Notes', sub: svpName(p), from: 'up', cls: 'svp-notes', html: `<div class="svp-scroll"><div class="svp-nts"></div></div>${svpWriteHtml('Write a note')}`,
+            onClose() { _svpNtKeep(); N.cmp._stop(); _svpNt = null; if (svpPost(N.pid)) { _notesMarkSeen(N.pid); _calRefreshCommentsBtn(N.pid); } window.svpTell('notes', { pid: N.pid }); },
+            wire(page) {
+                N.scroll = svpOne('.svp-scroll', page); N.feed = svpOne('.svp-nts', page); N.cmp = svpOne('.svp-cmp', page); N.box = svpOne('textarea', page);
+                _svpNt = N;
+                N.open = svpWriteWire(N.cmp, _svpNtBox, () => N.reply || N.edit);
+                _svpNtLoad(p); N.open();
+                N.box.oninput = () => { N.err = ''; svpGrow(N.box); _svpNtKeep(); _svpNtBox(); };
+                N.cmp.addEventListener('click', e => {
+                    const b = e.target.closest('button');
+                    if (!b || b.disabled) return;
+                    if (b.dataset.comp) { N.comp = b.dataset.comp; _svpNtKeep(); return _svpNtBox(); }
+                    if (b.dataset.who) { N.who = b.dataset.who; N.sent = false; _svpNtKeep(); return _svpNtBox(); }
+                    ({ send: _svpNtSend, ask: _svpNtAsk, save: _svpNtSave, cancel: _svpNtLeave })[b.dataset.n]?.();
+                });
+                N.feed.addEventListener('click', e => {
+                    const b = e.target.closest('button[data-n]'), id = b?.dataset.id;
+                    if (!b || svpNoteTap(b, N.pid)) return;
+                    if (b.dataset.n === 'old') { N.old = !N.old; return _svpNtPaint(); }
+                    if (b.dataset.n === 'load') { N.read = false; return read(); }
+                    if (b.dataset.n === 'more') return _svpNtMore(id);
+                    if (b.dataset.n === 'edit') { const h = _svpNtThreadOf(id), c = h && [h.root, ...h.replies].find(x => x.id === id); return c && _svpNtEdit(c); }
+                    if (b.dataset.n === 'done' || b.dataset.n === 'reopen') return _svpNtDone(id);
+                    if (b.dataset.n === 'reply') { _svpNtMode(id); N.box.focus({ preventScroll: true }); setTimeout(() => { if (_svpNt === N) b.closest('.svp-nt-thr')?.scrollIntoView({ block: 'end', behavior: svpCalm.matches ? 'instant' : 'smooth' }); }, 260); }
+                });
+                _notesMarkSeen(p.id);
+                read(); svpGrow(N.box);
+            } });
+    }
+    const _svpNtSoon = () => { if (_svpNt && !_svpNt.raf) { const N = _svpNt; N.raf = requestAnimationFrame(() => { N.raf = 0; if (_svpNt === N) _svpNtPaint(); }); } };
+    svpOn((kind, d) => { if (_svpNt && (kind === 'cal' || (kind === 'notes' && (!d || String(d.pid) === _svpNt.pid)))) _svpNtSoon(); });
+    for (const n of ['sv-note-outbox', 'sv-staff-names', 'sv-frame-feed', 'sv-trial-notes', 'online', 'offline']) addEventListener(n, _svpNtSoon);
+    addEventListener('resize', () => { if (_svpNt) svpGrow(_svpNt.box); });
+export { svpBlocks, svpGrow, svpNoteHtml, svpNoteMenu, svpNoteTap, svpNotes, svpPut, svpToSlack, svpWriteHtml, svpWriteWire };

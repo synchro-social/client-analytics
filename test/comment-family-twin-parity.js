@@ -292,6 +292,7 @@ const EXCLUDED = {
     _sxrCommentsForAction: 'Samples-only; the calendar has no _calCommentsForAction at all — same open question',
     _sxrPostLinearComment: 'the Samples transport 105.3 repaired; the calendar gates one level up, in _calAppendComment',
     _calRenderCommentsModal: 'reads gate readiness only to draw comment actions disabled while the canonical thread loads (refusal-log triage 2026-09-25, calendar-only refusals); not a write operation',
+    _svpNtPaint: 'the new phone Notes page (435): reads the gate only to say that notes did not come in and to read them again after a refresh; it writes through _calAppendComment, _calSaveCommentEdit, _calDeleteComment and svNoteAct',
     _calReviewApprove: 'Review-tab Approve & send resolves via the canonical lifecycle when linked (OPEN_REPAIRS 414); Samples has no Review-tab twin',
     _calReviewResolveCanonical: 'the canonical half of _calReviewApprove; no Samples twin',
     svCalResolveVersionTweaks: 'trial reels, per-version routing (OPEN_REPAIRS 605): the SMM Review tab marks one trial version\'s change requests done when its new cut passes the SMM while the card is further on, canonically when linked (through _calReviewResolveCanonical); Samples have no trial versions, so no twin',
