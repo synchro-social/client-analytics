@@ -121,7 +121,7 @@ import { svpChanged, svpReview } from './455-phone-review.js';
     }
     const _svpKQueue = (id, fn) => _svpKRun(id, (_svpK.run.get(id) || Promise.resolve()).then(fn));      // samples: one after the other
     const _svpKChecking = () => _kasperState.oldList || _kasperState.freshUnpainted;
-    const _svpKLeft = 'This post is not in your list any more', _svpKMoved = c => svpChanged(COMP_LABELS[c], c);
+    const _svpKLeft = 'This post is not in your list any more', _svpKMoved = c => svpChanged(COMP_LABELS[c], c), _svpKNot = c => `The ${COMP_LABELS[c].toLowerCase()} is not waiting for you any more`;
     function _svpKDone(id, parts) {
         const why = svpPlain(_svpKWhy(id, parts)), bad = Object.values(_svpKFind(id)?._errors || {}).some(Boolean);
         if (!why && !bad && _kasperState.saveAlerts?.[_svpKPid(id)]) window._kasperAckAlert(_svpKPid(id));
@@ -187,6 +187,9 @@ import { svpChanged, svpReview } from './455-phone-review.js';
             const on = press ? press.comps = await _svpKTurn(id, press) : parts;
             if (on.length) await window._kasperApproveComp(pid, on.length > 1 ? on : on[0], 'client', press); else _kasperPressDone(press);
             const why = on.length ? _svpKDone(id, on) : '', now = _svpKFind(id);
+            if (/not there any more/.test(why)) _kasperReloadReview();
+            // Refused because it was taken back, or answered by someone else: a new version is not what he has to look at.
+            if (now && !Array.isArray(part) && why === _svpKMoved(part) && _calNormStatus(now.post[part + '_status'] || '') !== 'Kasper Approval') return _svpKNot(part);
             const say = c => !on.includes(c) ? _svpKMoved(c) : now && _calNormStatus(now.post[c + '_status'] || '') === 'Kasper Approval' ? why || 'Not saved. Try again.' : '';
             return Array.isArray(part) ? Object.fromEntries(parts.map(c => [c, say(c)])) : why || say(part);
         })());
@@ -281,7 +284,7 @@ import { svpChanged, svpReview } from './455-phone-review.js';
                 if (n) svpAsk({ title: n === 1 ? 'Approve without your note?' : `Approve without your ${n} notes?`, text: (n === 1 ? 'It was' : 'They were') + ' not sent to the editor. Approving removes ' + (n === 1 ? 'it.' : 'them.'), yes: 'Approve video', no: 'Go back', post: _svpKFind(id)?.post, act: () => { svFnRoundSet(id, []); go(); } });
                 return !!n;
             },
-            answered: id => { if (!one) _svpKAnswered(id); },
+            answered: id => { if (!one) _svpKAnswered(id); }, has: id => !!_svpKFind(id),
             more: (id, c) => _svpKMore(id, c, !!one), notes: _svpKNotes,
             end: () => `<b>All done</b>${_svpKSplit().trials.length ? 'Your trial reels are still waiting in the list.' : 'Nothing is waiting for you.'}<button type="button" class="svp-main1" data-svp="back">Back to the list</button>`,
             onClose() { _svpK.rv = null; _svpKPaint(); },
@@ -534,11 +537,14 @@ import { svpChanged, svpReview } from './455-phone-review.js';
             if (!p) return 'This post is no longer on the calendar';
             const why = _calReviewBlockReason(p, c, to);
             if (why && !_calIsAlfredBlock(why)) return why;
-            const saw = _kasperPartSeen(seen || p, c).shows, mine = !!_calPendingEdits[id] || !!_calSaveInFlight[id];
+            const saw = _kasperPartSeen(seen || p, c).shows, st = c + '_status', mine = !!_calPendingEdits[id] || !!_calSaveInFlight[id];
             _svpSmmTry(id, c);
             await _svpKUntil(() => !S.saving[k]);
             // Never a version she did not see: what the server has now is what she had on screen. Not while her own words are on their way.
-            const now = mine ? null : await _calReadFreshCardStamp(calClientSlug(calState.client), id, ['asset_url', 'video_deliverable_id', 'thumbnail_url', 'thumb_rev', 'graphic_deliverable_id', 'caption', 'name', 'youtube_title']);
+            const now = mine ? null : await _calReadFreshCardStamp(calClientSlug(calState.client), id, ['asset_url', 'video_deliverable_id', 'thumbnail_url', 'thumb_rev', 'graphic_deliverable_id', 'caption', 'name', 'youtube_title', 'status', st]);
+            if (now?.status === 'Archived') { _svpSmmOut(k, null); loadCalendarPosts({ background: true, skipCache: true }); return 'This post is no longer on the calendar'; }
+            // Taken back, or answered by someone else, a moment ago: that stands.
+            if (now && _calNormStatus(now[st] || '') !== _calNormStatus(was || '')) { _svpSmmOut(k, null); if (svpPost(id)) svpPost(id)[st] = now[st]; loadCalendarPosts({ background: true, skipCache: true }); return _svpKNot(c); }
             if (now && _kasperPartSeen(now, c).shows !== saw) { _svpSmmOut(k, null); loadCalendarPosts({ background: true, skipCache: true }); return svpChanged(COMP_LABELS[c], c); }
             S.errors[k] = '';
             svCalReviewApproveKeeping(id, c, dest, null);
@@ -573,9 +579,11 @@ import { svpChanged, svpReview } from './455-phone-review.js';
                 return '';
             },
             ask: (id, c) => ({ words: svpKept('m|' + key(id, c), undefined, svpPost(id) ? _calCommentsFor(svpPost(id), c) : []), keep: w => svpKept('m|' + key(id, c), w), label: c === 'video' || c === 'graphic' ? 'Send to the editor' : 'Send to the team', tells: c === 'video' || c === 'graphic' ? 'The editor gets this in Slack.' : 'The team sees this on the post.' }),
-            notes: id => svpNotes(id),
+            notes: id => svpNotes(id), has: id => !!svpPost(id),
             more(id, c) {
-                const p = svpPost(id), d = other(best(p, c)), waitsNow = _calNormStatus(p?.[c + '_status'] || '') === 'For SMM Approval';
+                const p = svpPost(id);
+                if (!p) return;
+                const d = other(best(p, c)), waitsNow = _calNormStatus(p[c + '_status'] || '') === 'For SMM Approval';
                 svpSheet({ label: 'More', post: p, html: `<div class="svp-sh"><span class="svp-pic"></span><div><span class="svp-nm">${svpEsc(svpName(p))}</span></div></div><div class="svp-box">${waitsNow ? `<button type="button" class="svp-row" data-m="to">${svpIcon('send')}<span>${svpEsc(word(p, c, d))} instead</span></button>` : ''}<button type="button" class="svp-row" data-m="open">${svpIcon('cal')}<span>Open the post</span></button></div>`,
                     wire(el, sheet) { el.addEventListener('click', e => { const m = e.target.closest('[data-m]')?.dataset.m; if (!m) return; sheet.close(); if (m === 'to') _svpSmm?.all(id, [c], post => { touched.add(id); return send(id, c, d, post); }); else { _svpSmm?.close(); setTimeout(svpOpen, 260, id); } }); } });
             },

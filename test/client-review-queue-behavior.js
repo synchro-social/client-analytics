@@ -48,6 +48,7 @@ function sandbox(opts) {
         _calNoteEditBase: (pid, field, value) => log.bases.push([pid, field, value]),
         _calDropUnsent: (pid, field) => log.dropped.push(field),
         _calSaveFailure: saveFailure,
+        _calPartFailure: saveFailure,   // the same rule for one part (170); what it adds is for the new phone interface
         _calClientCaptionToTeam: (pid, text) => log.toTeam.push(text),
         _calRenderBody: () => {},
         _svDraftRead: () => o.draft || null,

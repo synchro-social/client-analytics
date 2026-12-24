@@ -54,7 +54,7 @@ import { svpAgain } from './440-phone-today.js';
     const svpNow = el => { const c = getComputedStyle(el); return { transform: c.transform, opacity: c.opacity }; };
     const svpMove = (el, frames, ms = 320) => el.animate(frames, { duration: svpCalm.matches ? 1 : ms, easing: 'cubic-bezier(.2,.8,.2,1)', fill: 'both' });
     // A tap that lands while something is still sliding belongs to nothing on purpose.
-    let _svpCalmUntil = 0, _svpTopUntil = 0;
+    let _svpCalmUntil = 0, _svpTopUntil = 0, _svpBackAt = { x: 0, y: 0 };
     const svpSettle = (ms = 340) => { _svpCalmUntil = performance.now() + (svpCalm.matches ? 60 : ms); };
 
     /* ---- status: words, colours, bars ---- */
@@ -385,9 +385,10 @@ import { svpAgain } from './440-phone-today.js';
         });
         root.addEventListener('click', e => {
             if (performance.now() < _svpCalmUntil && e.isTrusted && e.target.closest('.svp-sheet, .svp-scrim, .svp-page, .svp-open')) { e.stopPropagation(); e.preventDefault(); return; }
-            // Under a Back button lies the header: the second half of a double tap must not open the menu there.
-            if (performance.now() < _svpTopUntil && e.isTrusted && e.target.closest('.svp-top')) { e.stopPropagation(); e.preventDefault(); return; }
-            if (e.target.closest('[data-svp=back]')) { e.stopPropagation(); svpSettle(); _svpTopUntil = performance.now() + 650; svpBack(); return; }
+            // Under a Back button lies the header, or a post: the second half of a double tap must not open the menu or that post.
+            const back = e.target.closest('[data-svp=back]');
+            if (performance.now() < _svpTopUntil && e.isTrusted && (e.target.closest('.svp-top') || !back && Math.hypot(e.clientX - _svpBackAt.x, e.clientY - _svpBackAt.y) < 40)) { e.stopPropagation(); e.preventDefault(); return; }
+            if (back) { e.stopPropagation(); svpSettle(); _svpTopUntil = performance.now() + 650; _svpBackAt = { x: e.clientX, y: e.clientY }; svpBack(); return; }
             const go = e.target.closest('[data-svp-go]');
             if (go) { e.stopPropagation(); _svpTap(go.dataset.svpGo); }
         }, true);
