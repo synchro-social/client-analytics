@@ -25,7 +25,7 @@ import { svpChanged, svpReview } from './455-phone-review.js';
        Nothing here saves by itself: answers go through the Calendar's review (190) and its queue (185), notes through the
        note outbox (190), captions through 170, suggested posts through 175, scraps through 197.
        calState.view is always the place on screen: what a client may see of an unfinished post depends on it (170). */
-    const _svpC = { root: null, client: '', r: null, one: null, thread: null, step: null, last: 'organizer', seen: new Set(), acted: new Set(), day: '', want: '', again: 0, busy: 0, top: true, pen: null, lost: new Set(), noted: new Set(), sent: false, tap: null, quiet: 0, slide: null };
+    const _svpC = { root: null, client: '', r: null, one: null, thread: null, step: null, last: 'organizer', seen: new Set(), acted: new Set(), day: '', want: '', again: 0, busy: 0, top: true, pen: null, lost: new Set(), noted: new Set(), sent: false, tap: null, quiet: 0, slide: null, soon: 0 };
     const svpCWait = ms => new Promise(done => setTimeout(done, ms));
     const svpCOnReview = () => calState.view === 'review';
 
@@ -490,6 +490,7 @@ import { svpChanged, svpReview } from './455-phone-review.js';
 
     // Reading a post can ask for a paint itself (a trial's list): never one inside another.
     function svpCPaint() {
+        clearTimeout(_svpC.soon);
         if (!_svpC.root) return;
         if (_svpC.busy) { _svpC.busy = 2; return; }
         _svpC.busy = 1;
@@ -543,7 +544,8 @@ import { svpChanged, svpReview } from './455-phone-review.js';
                 if (!svpCOnReview()) _svpC.last = calState.view;
                 svpCPaint();
             },
-            paint: svpCPaint,
+            // One save tells it twice within a frame or two: drawn once.
+            paint(kind) { if (kind === 'cal') return svpCPaint(); clearTimeout(_svpC.soon); _svpC.soon = setTimeout(svpCPaint, 40); },
             size: svpCPaint,
             open(pid) { svpCOpen(pid); },
             ask: svpCQuestion,

@@ -87,7 +87,12 @@ import { svpName } from './415-phone-edit.js';
         // Words and wide videos end above the name. Watched, not measured at every drawing: that costs a slow phone a whole layout.
         const lows = full && new ResizeObserver(all => all.forEach(x => { const h = x.target.offsetHeight; if (h) x.target.parentNode.style.setProperty('--rv-low', h + 'px'); }));
         // The frame gets its size after the words and buttons under it are there: only then can the shape be right.
-        const fits = new ResizeObserver(all => all.forEach(x => x.target.isConnected && x.contentRect.height && shape(x.target._svpCard)));
+        // It changes the frame it watches: let go of it meanwhile, or the browser reports a loop.
+        const fits = new ResizeObserver(all => all.forEach(({ target: f, contentRect: { height } }) => {
+            if (!f.isConnected || !height || f._svpTall === height) return;
+            f._svpTall = height; fits.unobserve(f); shape(f._svpCard);
+            requestAnimationFrame(() => fits.observe(f));
+        }));
         function build(id) {
             const c = document.createElement('article'), it = item(id);
             c.className = 'svp-rvc'; c.dataset.id = id;
