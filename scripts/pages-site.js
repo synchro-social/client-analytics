@@ -157,7 +157,28 @@ function build(outDir, root = ROOT) {
     fs.copyFileSync(path.join(root, f), to);
   }
   for (const page of STAMPED_PAGES) if (files.includes(page)) stampAssets(path.join(abs, page), abs);
-  return { out: abs, files };
+  const styleFile = splitStyle(abs);
+  return { out: abs, files: [...files, styleFile].sort() };
+}
+
+// THE PAGE'S STYLING BECOMES ITS OWN FILE, js/sv-style-<content hash>.css (24 Dec 2026). Cloudflare gives an HTML page no
+// version mark, so a browser downloads all of it at every opening, and 285 of its 338 KB (compressed) were this one block.
+// As a file the browser keeps it, and a new style gets a new name. Only the built site: the repository's index.html, and
+// every test that reads it, stays one page. A link in <head> holds the first paint back exactly like the block did.
+// A page can miss a file in the first moment after a publish (docs/ops/PAGES_SITE_ALLOWLIST.md), so it asks again.
+const STYLE_MIN = 100000;
+const STYLE_AGAIN = "var l=this,n=l.n=(l.n||0)+1;if(n<6)setTimeout(function(){l.href=l.href.split('?')[0]+'?again='+n},n*400)";
+function splitStyle(siteDir) {
+  const page = path.join(siteDir, 'index.html');
+  const html = fs.readFileSync(page, 'utf8');
+  const big = [...html.matchAll(/<style>([\s\S]*?)<\/style>/g)].filter(m => m[1].length > STYLE_MIN);
+  if (big.length !== 1 || big[0].index > html.indexOf('</head>')) throw new Error('pages-site: expected one large <style> block in the head of index.html, found ' + big.length);
+  const css = Buffer.from(big[0][1], 'utf8');
+  const file = 'js/sv-style-' + crypto.createHash('sha256').update(css).digest('hex').slice(0, 12) + '.css';
+  fs.writeFileSync(path.join(siteDir, file), css);
+  const link = `<link rel="stylesheet" href="/${file}" onerror="${STYLE_AGAIN}">`;
+  fs.writeFileSync(page, html.slice(0, big[0].index) + link + html.slice(big[0].index + big[0][0].length));
+  return file;
 }
 
 // Pages whose own .js and .css links get ?v=<content hash> in the built site, so a browser that

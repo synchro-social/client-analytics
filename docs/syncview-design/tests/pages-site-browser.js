@@ -226,6 +226,28 @@ async function runFallback(browser, dir) {
   }
 }
 
+// The page's styling is its own file (scripts/pages-site.js, splitStyle). Missing in the first moment after a publish, it is asked for again.
+async function runStyle(browser, dir) {
+  const server = await site.pagesServer(dir);
+  const origin = 'http://127.0.0.1:' + server.address().port;
+  const context = await browser.newContext();
+  const asked = [];
+  try {
+    await context.route(u => !u.href.startsWith(origin), r => r.abort());
+    await context.route('**/js/sv-style-*', r => {
+      asked.push(r.request().url());
+      return asked.length < 3 ? r.fulfill({ status: 404, contentType: 'text/html', body: 'not yet' }) : r.continue();
+    });
+    const page = await context.newPage();
+    await page.goto(origin + '/calendar', { waitUntil: 'domcontentloaded' });
+    await page.waitForFunction(() => [...document.styleSheets].some(s => { try { return s.cssRules.length > 5000; } catch (e) { return false; } }), null, { timeout: 10000 }).catch(() => {});
+    return asked.length === 3 && await page.evaluate(() => [...document.styleSheets].some(s => { try { return s.cssRules.length > 5000; } catch (e) { return false; } }));
+  } finally {
+    await context.close();
+    server.close();
+  }
+}
+
 async function main() {
   const arg = n => (process.argv.find(a => a.startsWith('--' + n + '=')) || '').split('=').slice(1).join('=');
   const compare = process.argv.includes('--compare');
@@ -257,6 +279,9 @@ async function main() {
       if (!r.ok) failed++;
       console.log(`${r.ok ? 'PASS' : 'FAIL'} ${r.name.padEnd(38)} ${String(r.parts).padStart(2)} js parts  ends on ${r.finalPath}${r.ok ? '' : '  <- ' + r.problems.join(' | ')}`);
     }
+    const styled = await runStyle(browser, path.resolve(siteDir));
+    if (!styled) failed++;
+    console.log((styled ? 'PASS' : 'FAIL') + ' the style file, missing twice after a publish, is asked for again and applied');
     if (control) {
       console.log('pages-site-browser: control run against ' + control.label);
       let differs = 0;

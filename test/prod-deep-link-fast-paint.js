@@ -143,7 +143,7 @@ function newHarness(opts) {
     _prodAdvanceBatchDeltaCursor() {},
     _prodInvalidateBatchDescriptionReads() {},
     _prodInvalidateScopedReads() {},
-    _prodCacheWrite() { log.cacheWrites++; },
+    _prodCacheSoon() { log.cacheWrites++; },   // the live swap writes the copy after the new list is drawn (24 Dec 2026)
     _prodCachePurge() {},
     _prodApplyDeepLinkFallback(authoritative) {
       const s = sandbox._prodState;
