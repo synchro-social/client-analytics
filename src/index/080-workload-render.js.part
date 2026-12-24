@@ -458,6 +458,8 @@ import { _prodApplyGatewayRow } from './230-production-create-comments.js';
         if (shouldRebaseMirror) wlState.sourceSyncedAt = null;
         wlState.refreshing = true;
         wlSpinnerOn();
+        // After a failed load the Refresh button may be tucked away: the board itself shows the try is under way.
+        if (wlState.error) renderWorkloadAll();
         try {
             const payload = await wlLoadSnapshot(true, null);
             if (!document.querySelector('.workload-view')) return;
@@ -736,10 +738,12 @@ import { _prodApplyGatewayRow } from './230-production-create-comments.js';
         // above ran against the ideal days (membership only depends on whether
         // a day exists at all, never on which one), so this pass can now see
         // the whole planned set and move automatic work off full days before
-        // the calendar buckets it. It needs the authoritative plan snapshot to
-        // know which items are pinned, so during the fast first paint — and
-        // after a plan-read failure — placement stays exactly as it was.
-        wlState.autoPlacementByIssueId = wlState.planHasSnapshot
+        // the calendar buckets it. The fast first paint runs it too, as an
+        // estimate that knows no pins yet (24 Dec 2026): on the ideal days
+        // alone most of this week's work was missing until the plans landed,
+        // and the board drew twice. The cards still say "Planning…" and stay
+        // uneditable. After a plan-read failure placement stays as it was.
+        wlState.autoPlacementByIssueId = (wlState.planHasSnapshot || wlState.planLoading)
             ? wlComputeAutoPlacements(planned, todayISO)
             : new Map();
         wlState.calendarByDate = wlBucketByDisplayDate(planned);
@@ -1899,9 +1903,9 @@ import { _prodApplyGatewayRow } from './230-production-create-comments.js';
     }
 
     // Wire the client search bar: typing filters the suggestions list,
-    // clicking a suggestion (or pressing Enter when it's the only match)
-    // sets the workload's client filter, and the × button or Escape clears
-    // it back to "all clients".
+    // clicking a suggestion (or Enter: the one the arrow keys are on, else the
+    // first) sets the workload's client filter, and the × button clears it
+    // back to "all clients".
     function wlWireClientSearch() {
         const input    = document.getElementById('wlClientSearchInput');
         const results  = document.getElementById('wlClientSearchResults');
@@ -1909,7 +1913,13 @@ import { _prodApplyGatewayRow } from './230-production-create-comments.js';
         if (!input || !results || input.dataset.wired === '1') return;
         input.dataset.wired = '1';
 
-        const close = () => { results.hidden = true; results.innerHTML = ''; };
+        const close = () => { results.hidden = true; results.innerHTML = ''; svLayerRelease('wl-client-list'); };
+        const options = () => [...results.querySelectorAll('[data-wl-client-pick]')];
+        const mark = (next) => {
+            const list = options();
+            list.forEach(o => o.classList.toggle('active', o === list[next]));
+            if (list[next]) list[next].scrollIntoView({ block: 'nearest' });
+        };
         const matches = (q) => {
             const opts = wlState.clientOptions || [];
             if (!q) return opts;
@@ -1936,6 +1946,20 @@ import { _prodApplyGatewayRow } from './230-production-create-comments.js';
                 ).join('');
             }
             results.hidden = false;
+            // In the View menu, Escape closes the list and keeps the filter; the menu closes with the next one.
+            if (input.closest('#wlCalmViewMenu')) svLayerOpen({
+                key: 'wl-client-list',
+                region: '.wl-client-search',
+                opener: input,
+                focusOnClose: false,
+                isOpen: () => !results.hidden && results.isConnected,
+                holdRefresh: false,
+                close: () => {
+                    input.value = wlState.client === 'all' ? '' : wlState.client;
+                    if (clearBtn) clearBtn.hidden = wlState.client === 'all';
+                    close();
+                },
+            });
         };
         const pick = (value) => {
             wlState.client = value;
@@ -1953,15 +1977,24 @@ import { _prodApplyGatewayRow } from './230-production-create-comments.js';
             render(q);
         });
         input.addEventListener('keydown', (e) => {
-            if (e.key === 'Escape')      { e.preventDefault(); pick('all'); input.blur(); }
+            const now = options().findIndex(o => o.classList.contains('active'));
+            // Outside the View menu (phone, or the calm view off) there is no layer: hide the list, keep the words.
+            if (e.key === 'Escape' && !input.closest('#wlCalmViewMenu')) return close();
+            if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+                e.preventDefault();
+                if (results.hidden) render(input.value.trim());
+                const count = options().length;
+                if (count) mark(e.key === 'ArrowDown' ? (now + 1) % count : (now <= 0 ? count : now) - 1);
+            }
             else if (e.key === 'Enter')  {
                 e.preventDefault();
+                if (!results.hidden && now >= 0) return pick(options()[now].getAttribute('data-wl-client-pick'));
                 const q = input.value.trim();
                 if (!q) return pick('all');
                 const list = matches(q);
                 const exact = list.find(c => c.toLowerCase() === q.toLowerCase());
                 if (exact) pick(exact);
-                else if (list.length === 1) pick(list[0]);
+                else if (list.length) pick(list[0]);
             }
         });
         results.addEventListener('mousedown', (e) => {
@@ -2007,6 +2040,24 @@ import { _prodApplyGatewayRow } from './230-production-create-comments.js';
        snapshot would remove the need for the message; that is a projection
        change in the calendar's own region and is recorded in OPEN_REPAIRS 169
        rather than done here. */
+
+    function wlClearFilters() {
+        wlState.team = 'all'; wlState.editor = 'all'; wlState.client = 'all';
+        _wlCreativePending = null;
+        wlSaveFilters();
+        renderWorkloadAll();
+    }
+
+    /* Write a region only when its drawing changed. Pressing Next, or a refresh that brought nothing new, used to read
+       the whole team table, the loose strips and the board again just to find them the same. The first node is part of
+       the check, so a region somebody emptied or replaced meanwhile is always written. */
+    function wlDraw(el, html, write) {
+        const same = el.__calmHtml === html && el.__wlFirst && el.__wlFirst === el.firstElementChild;
+        if (same && typeof wlCalmOn === 'function' && wlCalmOn()) return;
+        (write || svCalmSet)(el, html);
+        wlDrawn(el, html);
+    }
+    function wlDrawn(el, html) { el.__calmHtml = html; el.__wlFirst = el.firstElementChild; }
 
     function wlPassesFilters(sub) {
         if (wlState.team !== 'all' && wlTeamBucket(sub.teamKey, sub.teamName) !== wlState.team) return false;
@@ -2106,7 +2157,8 @@ import { _prodApplyGatewayRow } from './230-production-create-comments.js';
         }
         notice.hidden = false;
         label.textContent = `Weekend dates · ${exceptions.planned.length} planned · ${exceptions.due.length} due`;
-        panel.innerHTML = exceptions.rows.map(row => {
+        const calm = typeof wlCalmOn === 'function' && wlCalmOn();
+        wlDraw(panel, exceptions.rows.map(row => {
             const sub = row.sub || {};
             const date = wlParseISO(row.date).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' });
             const title = sub.title || sub.identifier || 'Work';
@@ -2114,10 +2166,10 @@ import { _prodApplyGatewayRow } from './230-production-create-comments.js';
             const accessible = [sub.identifier || '', title, sub.clientName || '', date, roles].filter(Boolean).join(' · ');
             return `<button type="button" class="workload-weekend-row" data-wl-issue-open="1" data-wl-issue-id="${wlEscape(sub.id || '')}" data-wl-parent-id="${wlEscape(sub.parentId || '')}" data-wl-assignee-id="${wlEscape(sub.assigneeId || '')}" data-wl-client="${wlEscape(sub.clientName || '')}" data-wl-date="${wlEscape(row.date)}" aria-label="${wlEscape(accessible)}">
                 <span class="workload-weekend-row-date">${wlEscape(date)}</span>
-                <span class="workload-weekend-row-title">${wlEscape(title)}</span>
+                <span class="workload-weekend-row-title">${wlEscape(calm && sub.clientName ? sub.clientName + ' · ' + title : title)}</span>
                 <span class="workload-weekend-row-role">${wlEscape(roles)}</span>
             </button>`;
-        }).join('');
+        }).join(''));
     }
 
     /* The sentence the board owes a reader whose rows it removed. Pure, so the
@@ -2477,8 +2529,12 @@ import { _prodApplyGatewayRow } from './230-production-create-comments.js';
             bodyEl.innerHTML = _svLoadingSkeletonHtml('workload');
             return;
         }
+        if (wlState.error && wlState.refreshing && !hasAnyData) {
+            bodyEl.innerHTML = _svLoadingSkeletonHtml('workload');
+            return;
+        }
         if (wlState.error && !hasAnyData) {
-            bodyEl.innerHTML = window.svpOldFail?.('Workload did not open', 'data-thumb-wl-retry', wlState.error) || '<div class="workload-error">Could not load Linear issues: ' + wlEscape(wlState.error) + '</div>';
+            bodyEl.innerHTML = window.svpOldFail?.('Workload did not open', 'data-thumb-wl-retry', wlState.error) || '<div class="workload-error"><span data-tip="' + wlEscape(wlState.error) + '">Workload could not load.</span> <button type="button" class="workload-error-retry" data-wl-nav="refresh">Try again</button></div>';
             return;
         }
         if (wlState.loading && !hasAnyData) {
@@ -2492,8 +2548,8 @@ import { _prodApplyGatewayRow } from './230-production-create-comments.js';
            the week or month, or a filter is the person's own move and is
            drawn fresh, as before. */
         const viewSig = [wlState.viewMode, wlState.showDeadlines, wlState.weekStart, wlState.year, wlState.month, wlState.team, wlState.editor, wlState.client].join('|');
-        if (bodyEl.__wlViewSig === viewSig && bodyEl.firstElementChild && !bodyEl.querySelector('.sv-skeleton-line,.wl-signed-out,.workload-error')) svCalmHtml(bodyEl, boardHtml);
-        else bodyEl.innerHTML = boardHtml;
+        if (bodyEl.__wlViewSig === viewSig && bodyEl.firstElementChild && !bodyEl.querySelector('.sv-skeleton-line,.wl-signed-out,.workload-error')) wlDraw(bodyEl, boardHtml, svCalmHtml);
+        else { bodyEl.innerHTML = boardHtml; wlDrawn(bodyEl, boardHtml); }
         bodyEl.__wlViewSig = viewSig;
     }
 
@@ -2956,7 +3012,7 @@ import { _prodApplyGatewayRow } from './230-production-create-comments.js';
             </div>`;
         };
 
-        svCalmSet(rowsEl, editors.map(editor => {
+        wlDraw(rowsEl, editors.map(editor => {
             const capacity = wlEditorCapacity(editor.teamKey, editor.teamName);
             const days = editor.units === 0 ? 0 : Math.max(1, Math.ceil(editor.units / capacity));
             const capacityClass = days <= 1 ? 'free' : (days <= 2 ? 'light' : (days <= 4 ? 'busy' : 'full'));
@@ -3216,7 +3272,11 @@ import { _prodApplyGatewayRow } from './230-production-create-comments.js';
        find. Read-only navigation, never a write. */
     function wlSyncLinearUrl(identifier) {
         const ident = String(identifier || '').trim();
-        return ident ? svRoute.fast('/?prod=1&d=' + encodeURIComponent(ident)) : '';
+        if (!ident) return '';
+        // The same few hundred addresses are asked for on every redraw.
+        const made = wlSyncLinearUrl.made || (wlSyncLinearUrl.made = new Map());
+        if (!made.has(ident)) made.set(ident, svRoute.fast('/?prod=1&d=' + encodeURIComponent(ident)));
+        return made.get(ident);
     }
 
     /* The parent a loose sub-issue hangs off, as far as this board can see it.
@@ -3476,13 +3536,16 @@ import { _prodApplyGatewayRow } from './230-production-create-comments.js';
 
     function wlRenderTimelineTrack(track, editor, trackNumber) {
         const sourceY = 24;
-        let nextSameColumnY = 24 + (track.endpoints.length * 44);
+        // A long client name takes two lines in the calm view: every deadline box in its column goes below it, in the
+        // order of the dates, and starts 14 px lower so it never covers the name.
+        const calm = typeof wlCalmOn === 'function' && wlCalmOn();
+        let nextSameColumnY = calm ? 24 + 44 + 14 : 24 + (track.endpoints.length * 44);
         const endpointYs = track.endpoints.map((endpoint, index) => {
             const y = 24 + (index * 44);
             // A deadline just beyond a visible edge clamps into the plan
             // column. Stack that endpoint below the source instead of laying
             // two pills on top of each other.
-            if (endpoint.targetIndex === track.planIndex && Math.abs(y - sourceY) < 38) {
+            if (endpoint.targetIndex === track.planIndex && (calm || Math.abs(y - sourceY) < 38)) {
                 const stacked = nextSameColumnY;
                 nextSameColumnY += 44;
                 return stacked;
@@ -3642,11 +3705,12 @@ import { _prodApplyGatewayRow } from './230-production-create-comments.js';
         const todayISO = wlWorkloadTodayISO();
         const start = wlState.weekStart; // Monday of the visible work week
         const dayLabels = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+        const calm = typeof wlCalmOn === 'function' && wlCalmOn();
         let weekdayHtml = '<div class="workload-weekdays week">';
         for (let i = 0; i < 5; i++) {
             const iso = wlAddDays(start, i);
             const d = wlParseISO(iso);
-            weekdayHtml += `<div class="workload-weekday">${dayLabels[d.getDay()]} · ${d.getDate()}</div>`;
+            weekdayHtml += `<div class="workload-weekday${calm && iso === todayISO ? ' is-today' : ''}">${dayLabels[d.getDay()]} · ${d.getDate()}</div>`;
         }
         weekdayHtml += '</div>';
 
@@ -3684,10 +3748,12 @@ import { _prodApplyGatewayRow } from './230-production-create-comments.js';
         const todayISO = wlWorkloadTodayISO();
         const firstDow = new Date(year, month, 1).getDay();
         const daysInMonth = new Date(year, month + 1, 0).getDate();
-        const leading = firstDow;
+        // The calm Month starts on Monday, like its Week and like the Calendar.
+        const mondayFirst = typeof wlCalmOn === 'function' && wlCalmOn();
+        const leading = mondayFirst ? (firstDow + 6) % 7 : firstDow;
         const totalCells = Math.ceil((leading + daysInMonth) / 7) * 7;
 
-        const weekdays = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+        const weekdays = mondayFirst ? ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'] : ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
         let weekdayHtml = '<div class="workload-weekdays month">' +
             weekdays.map(w => `<div class="workload-weekday">${w}</div>`).join('') +
             '</div>';
@@ -3837,7 +3903,7 @@ import { _prodApplyGatewayRow } from './230-production-create-comments.js';
             return `<div class="workload-day-card team-${team}">
                 <div class="workload-day-card-head">
                     ${calmHead ? `<span class="workload-day-card-badge" aria-hidden="true">${wlEscape(wlInitials(name).charAt(0))}</span>` : ''}<span class="workload-day-card-name">${wlEscape(name)}</span>${calmHead && statusCounts ? wlEditorStatusPillsHtml(ed.assigneeId, name, statusCounts, true) : ''}
-                    <button type="button" class="workload-day-card-total${overBy ? ' over-capacity' : ''}" data-wl-rollup="1" data-wl-count-badge="1" data-wl-assignee-id="${wlEscape(ed.assigneeId || '')}" data-wl-client="" data-wl-in-progress="0" data-wl-date="${wlEscape(dayISO || '')}" data-wl-editor-name="${wlEscape(name)}" aria-label="${overBy ? `${name} is ${overBy} workload unit${overBy === 1 ? '' : 's'} over the ${capacity}-unit daily capacity; all work remains visible` : `See ${ed.total} workload unit${ed.total === 1 ? '' : 's'} across ${ed.subs.length} sub-issue${ed.subs.length === 1 ? '' : 's'}`}">${overBy ? `${ed.total}/${capacity} · ${overBy} over` : ed.total}</button>
+                    <button type="button" class="workload-day-card-total${overBy ? ' over-capacity' : ''}" data-wl-rollup="1" data-wl-count-badge="1" data-wl-assignee-id="${wlEscape(ed.assigneeId || '')}" data-wl-client="" data-wl-in-progress="0" data-wl-date="${wlEscape(dayISO || '')}" data-wl-editor-name="${wlEscape(name)}" aria-label="${overBy ? `${name} is ${overBy} workload unit${overBy === 1 ? '' : 's'} over the ${capacity}-unit daily capacity; all work remains visible` : `See ${ed.total} workload unit${ed.total === 1 ? '' : 's'} across ${ed.subs.length} sub-issue${ed.subs.length === 1 ? '' : 's'}`}"${calmHead ? ` data-tip="${wlEscape(ed.total + ' of ' + capacity + ' for the day')}"` : ''}>${overBy ? `${ed.total}/${capacity} · ${overBy} over` : ed.total}</button>
                 </div>
                 ${statusCounts && !calmHead ? wlEditorStatusPillsHtml(ed.assigneeId, name, statusCounts) : ''}
                 <div class="workload-day-card-clients">${clientGroups}</div>
@@ -3847,6 +3913,6 @@ import { _prodApplyGatewayRow } from './230-production-create-comments.js';
 export {
   initWorkloadView, renderWorkloadAll, wlAdoptNativeDueGatewayRow, wlApplyData,
   wlClearBackgroundRefreshFailure, wlDueWriteRoute, wlEscape, wlMarkBackgroundRefreshFailure,
-  wlLooseParentInfo, wlPublishNativeDueReceipt, wlRefetchSilent, wlRefreshSensitiveStateSilent,
+  wlClearFilters, wlDraw, wlLooseParentInfo, wlPublishNativeDueReceipt, wlRefetchSilent, wlRefreshSensitiveStateSilent,
   wlSortSubIssues, wlSyncLinearUrl
 };

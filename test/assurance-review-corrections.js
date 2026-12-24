@@ -105,8 +105,11 @@ process.on('exit', c => { if (!finished && c === 0) { console.log('FAIL  the sui
     ok(await run('Not saved yet: Video to Approved.') === '2 posts are now red', 'Calendar: bulk colour on a card with an older unsaved status still says the colour is on');
     ok(await run('HTTP 500') === 'Some colors were not saved', 'Calendar: a colour that really failed is still reported');
     // Since the note outbox (2026-10-15) the review comment's save runs in
-    // _calReviewCommentSend, which keeps the same rule.
-    ok(/_saveError && !\/\^Not saved yet: \/\.test\(String\(current\._saveError\)\)/.test(lift('_calReviewCommentSend')),
+    // _calReviewCommentSend, which asks _calSaveFailure (the same rule, in one place since 2026-12-24).
+    const why = new Function('const _calFailedFields = {}; return ' + lift('_calSaveFailure'))();
+    ok(why({ id: 'p', _saveError: 'Not saved yet: Video to Approved.' }, ['video_tweaks']) === ''
+      && why({ id: 'p', _saveError: 'HTTP 500' }, ['video_tweaks']) === 'HTTP 500'
+      && /_calSaveFailure\(current, \[entry\.comp \+ '_tweaks'\]\)/.test(lift('_calReviewCommentSend')),
       'Calendar Review: the same older-change chip is not shown as "Comment not saved yet"');
   } catch (e) { ok(false, 'this block could not run: ' + String(e && e.message || e).slice(0, 120)); }
 

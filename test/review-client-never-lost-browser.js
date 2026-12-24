@@ -5,6 +5,7 @@
  * switches as they are live for every client.
  *   comment  a comment on its way holds no button: Approve works at once, and both land;
  *   line     a comment sent while the line is down goes by itself once it is back, once;
+ *   drop     quick approvals in a row while the line is down: every one of them arrives once it is back;
  *   leave    a comment, a change and a second change behind it, and the page gone right after: all three reach the team,
  *            each once, in the order they were written;
  *   more     one more thing about a part they already asked a change on: that part is offered again, so the words never
@@ -121,6 +122,25 @@ async function change(t, part, words) {
       await sleep(4000);
       expect(times(t, 'video_tweaks', words) === 1 && !/not sent|tap to retry/i.test(await text(t)), 'line: once, and nothing says it was not sent');
     });
+
+    // Quick approvals in a row and the line drops under all of them. The next save took the failure mark off the card
+    // before the first one was asked how it went: the page said "Approved", and that approval was forgotten.
+    for (const order of [['caption', 'video'], ['caption', 'video', 'graphic'], ['video', 'caption', 'graphic']]) {
+      await part('drop', async t => {
+        Object.assign(t.state, { writeDelay: 1200, writeOffline: true });
+        await R(t, async (r, parts) => {
+          const wait = ms => new Promise(done => setTimeout(done, ms));
+          for (const p of parts) { r.querySelector('[data-step="' + p + '"]').click(); await wait(60); r.querySelector('#dec [data-ok="' + p + '"]').click(); await wait(150); }
+        }, order);
+        await sleep(5000);
+        const word = order.join(', ');
+        expect(order.every(p => card(t)[p + '_status'] === 'Client Approval'), 'drop: ' + word + ': nothing arrived while the line was down');
+        Object.assign(t.state, { writeDelay: 0, writeOffline: false });
+        await t.page.evaluate(() => dispatchEvent(new Event('online')));
+        const all = await until(() => order.every(p => card(t)[p + '_status'] === 'Approved'), 25000);
+        expect(all, 'drop: ' + word + ': all of them arrive once it is back (' + order.map(p => card(t)[p + '_status']).join(', ') + ')');
+      });
+    }
 
     await part('leave', async t => {
       Object.assign(t.state, { writeDelay: 700 });
