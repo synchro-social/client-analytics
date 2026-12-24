@@ -12,7 +12,7 @@ import {
 import { _svDraftRead } from './131-core-html.js';
 import { _calPostLinearComment } from './140-calendar-legacy-outbox.js';
 import { _calRenderBody } from './160-calendar-organize-ui.js';
-import { _calClientCaptionToTeam, _calDropUnsent, _calFlushCardSave, _calNoteEditBase, _calSaveFailure } from './170-calendar-links-status.js';
+import { _calClientCaptionToTeam, _calDropUnsent, _calFlushCardSave, _calNoteEditBase, _calPartFailure } from './170-calendar-links-status.js';
 import { _calReviewState } from './180-calendar-native-post-media.js';
 import { svRsClientPolishOn, svRsFlagsReady, svRsOneOn, svRsStageOn, svTrialReelsOn } from './188-review-stage-switch.js';
 import {
@@ -69,8 +69,9 @@ import { _isClientLink } from './260-production-refresh-boot.js';
     // own: the parts answered from this browser. left: the entries _crqLeave has sent. edits: captions rewritten on the
     // review page whose approval is being pressed. checking: the entries whose post is being read again before they may go
     // (a card id alone: its caption, read by 170). memory: the queue itself, when the browser keeps nothing for this site.
+    // moved: the row of a post whose part the team had moved on when its approval was read against the server (_calCrqStill).
     const _crqRun = { timer: null, attempt: 0, busy: false, toast: false, memory: null,
-        inflight: new Set(), replaying: new Set(), own: new Set(), left: new Set(), checking: new Set(), edits: new Map() };
+        inflight: new Set(), replaying: new Set(), own: new Set(), left: new Set(), checking: new Set(), edits: new Map(), moved: new Map() };
 
     function _crqActive() {
         return typeof _isClientLink !== 'undefined' && !!_isClientLink;
@@ -297,6 +298,27 @@ import { _isClientLink } from './260-production-refresh-boot.js';
     }
     // 170 has read the card's caption as the server holds it: what the client answered may go now, also from a closing page.
     function _calCrqChecked(pid, checked) { _crqRun.checking[checked ? 'delete' : 'add'](pid); }
+    /* An approval is for what the client saw, on the new phone interface for now: the parts in this save are read against
+       the server first (170), as a caption always was. One the team has replaced or taken back since is not approved over;
+       its row is kept for the screen (_calCrqMoved). While the server does not say, the answer waits like any other. */
+    async function _calCrqStill(pid, edits) {
+        for (const entry of _crqMine()) {
+            const c = entry.comp, key = pid + '|' + c, shows = CLIENT_REVIEW_QUEUE_SHOWS[c];
+            if (entry.pid !== pid || entry.kind !== 'approve' || !shows || edits[c + '_status'] !== 'Approved' || !_crqRun.inflight.has(key)) continue;
+            let row;
+            try { row = await _crqReadServerRow(entry); } catch (e) { throw new Error('The server has not answered yet.'); }
+            const now = row && _crqNorm(row[c + '_status']);
+            if (row && _crqNorm(row.status) !== 'archived' && (now === 'approved' || now === _crqNorm((entry.serverStatus || {})[c]))
+                && (shows.some(k => k in edits) || _crqShowsSame(entry, row))) { _crqRun.moved.delete(key); continue; }
+            _crqRun.moved.set(key, row || { status: 'Archived' });
+            throw new Error('Your team changed this post a moment ago. Please look at it again.');
+        }
+    }
+    function _calCrqMoved(pid, comp) {
+        const key = pid + '|' + comp, row = _crqRun.moved.get(key);
+        _crqRun.moved.delete(key);
+        return row;
+    }
     // True for a part answered from this browser: its save landing is not news from another window or the team.
     function _calCrqOwn(pid, comp) { return _crqRun.own.has(pid + '|' + comp); }
     // True for a failed save this queue holds and sends again by itself: there is nothing to announce (120).
@@ -373,6 +395,7 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         if (_crqApprovalSourcePending(entry)) _crqTellSavedSyncing();
         else if (_crqIsConnectionFailure(errorText)) _crqTellExpired(entry);
         // The review page says it on the part itself, with the words kept and Try again: no dialog on top.
+        else if (_crqRun.moved.has(key)) _crqQuiet();
         else if (typeof svRsStageOn === 'function' && svRsStageOn(pid) && (entry.note || svRsClientPolishOn(calState.client))) _crqQuiet();
         else {
             const words = _calCrqClientWords(errorText);
@@ -636,7 +659,7 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         try { await _calFlushCardSave(entry.pid); }
         catch (e) { post._saveError = _writeUiFailureSentence(e); }
         _crqSaving(entry, false);
-        const current = _crqPost(entry) || post, error = _calSaveFailure(current);
+        const current = _crqPost(entry) || post, error = _calPartFailure(current, entry.comp);
         if (!error) { _calCrqDone(entry.pid, entry.comp); _crqEdited(entry, current); }
         else if (_calCrqFailed(entry.pid, entry.comp, error)) return '';
         else Object.keys(entry.prev || {}).filter(k => k !== 'caption').forEach(k => { current[k] = entry.prev[k]; });
@@ -820,7 +843,7 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         });
     }
 export {
-  _calCrqAfterLoad, _calCrqBegin, _calCrqChecked, _calCrqClientWords, _calCrqDone, _calCrqEdit, _calCrqEntry, _calCrqFailed, _calCrqHeld, _calCrqKeeps,
+  _calCrqAfterLoad, _calCrqBegin, _calCrqChecked, _calCrqClientWords, _calCrqDone, _calCrqEdit, _calCrqEntry, _calCrqFailed, _calCrqHeld, _calCrqKeeps, _calCrqMoved, _calCrqStill,
   _calCrqOwn, _calCrqResend, _calCrqResolve, _calCrqSendEdit, _calCrqWarm, _calCrqWords, _calCrqWordsLanded, _crqHeldNotes, _crqIsConnectionFailure, _crqTellChanged,
   calCrqSetTrial
 };

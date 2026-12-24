@@ -42,7 +42,7 @@ import {
   _kcardReuseThumbInto, _thumbCompareScheduleAvailability, _thumbCompareSlotHtml
 } from './160-calendar-organize-ui.js';
 import {
-  _calSaveFailure,
+  _calPartFailure, _calSaveFailure,
   _calAutoResolveDestStatus, _calAutosizeTextareas, _calRenderInlineCard, _calContentSizing, _calDesktopEditing, _calFlushCardSave, _calParkRequestIfAway, _calReviewBlockReason, _calNotifyReviewBlock, _calSmmApproveTo,
   _calStatusSlug, _calClientPartLocked, _calClientThumbLocked
 } from './170-calendar-links-status.js';
@@ -1037,7 +1037,7 @@ import { svWhoPaint } from './199-who-has-it.js';
             current._saveError = _writeUiFailureSentence(e);
         }).then(() => {
             _calReviewState.saving[key] = false;
-            const current = calState.posts.find(p => p.id === pid) || post, failed = _calSaveFailure(current);
+            const current = calState.posts.find(p => p.id === pid) || post, failed = _calPartFailure(current, comp);
             if (failed) {
                 if (mode === 'client' && _calCrqFailed(pid, comp, failed)) return;
                 if (!current._writeUiRetrySourceAt) Object.assign(current, prev);

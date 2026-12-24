@@ -7,7 +7,7 @@ import { _calClientScrapped, _calClientSees, _calNextBlankId } from './160-calen
 import { _calAwaitCardSave, _calClientMayEditText, _calClientPartLocked, _calFlushCardSave, _calOnFieldBlur, _calOnFieldInput, _calReviewBlockReason, _calSaveFailure } from './170-calendar-links-status.js';
 import { _calNewPostId, _calNewPostKeep, _calNewPostUnmade } from './175-client-new-posts.js';
 import { _calHasUnreadNotes, _calPhLoad, _calPhRows, _calReviewState, _notesMarkSeen } from './180-calendar-native-post-media.js';
-import { _calCrqClientWords, _calCrqHeld, _calCrqSendEdit } from './185-client-review-queue.js';
+import { _calCrqClientWords, _calCrqHeld, _calCrqMoved, _calCrqSendEdit } from './185-client-review-queue.js';
 import { svRsHelpUrl } from './188-review-stage-switch.js';
 import { svTrialClientWords, svTrialEnded, svTrialOffCalendar, svTrialOut, svTrialReviewWanted, svTrialRouted } from './189-trial-reels-card.js';
 import { _calCaptionEditOf, _calClientAsked, _calCommentRole, _calCurrentAuthor, _calDeleteComment, _calMintCommentId, _calNotesWarm, _calReviewApprove, _calReviewRequestTweak, _calReviewSendingNote, _noteOutboxAsComment, _noteOutboxDiscard, _noteOutboxFor, _noteOutboxInList, _noteOutboxPut, _noteOutboxRetry, _noteOutboxSend, closeCalPreview } from './190-calendar-approval-comments.js';
@@ -18,7 +18,7 @@ import { SVP_MON, svpAll, svpAsk, svpAt, svpEsc, svpFogOn, svpHere, svpIcon, svp
 import { svpFix, svpTrouble } from './413-phone-unsaved.js';
 import { svpDayPick, svpName } from './415-phone-edit.js';
 import { svpDay, svpOut } from './420-phone-calendar.js';
-import { svpReview } from './455-phone-review.js';
+import { svpChanged, svpReview } from './455-phone-review.js';
     /* THE NEW PHONE INTERFACE: what a client sees from their private link. Two places: Review (one post at a time, drawn by
        455) and Calendar (their posts, as a list or a month). An opened post is the same card as in Review.
        Nothing here saves by itself: answers go through the Calendar's review (190) and its queue (185), notes through the
@@ -78,6 +78,7 @@ import { svpReview } from './455-phone-review.js';
 
     /* ---- the card (455): one item per post ---- */
     function svpCWhy(words) {
+        if (/changed this caption a moment ago/.test(words)) return svpChanged('Caption', 'caption');      // 170, compared with the server
         if (/legacy_tweak_confirmation_pending|still being confirmed/i.test(words)) return 'Your last request is still being saved. Please try again in a moment.';
         const w = _calCrqClientWords(words);
         return w.whole ? w.text : navigator.onLine === false ? 'No internet, so this was not saved. Please try again.' : 'This was not saved. Please try again.';
@@ -122,7 +123,17 @@ import { svpReview } from './455-phone-review.js';
         const now = svpPost(pid);
         return !held && now && svpCState(now, part) === 'wait' ? SVP_C_MOVED : '';
     }
-    const svpCApprove = (pid, part) => svpCAnswer(pid, part, () => _calReviewApprove(pid, part), p => svpCState(p, part) === 'ok' ? '' : SVP_C_MOVED);
+    const SVP_C_GONE = 'Your team changed this post';
+    // Approved for what they saw, and nothing newer (185 asks the server first): what the team has changed since comes on screen.
+    async function svpCApprove(pid, part) {
+        const why = await svpCAnswer(pid, part, () => _calReviewApprove(pid, part), p => svpCState(p, part) === 'ok' ? '' : SVP_C_MOVED), row = _calCrqMoved(pid, part), p = row && svpPost(pid);
+        if (!row) return why;
+        loadCalendarPosts({ background: true, skipCache: true });
+        _calReviewState.errors[pid + '|' + part] = '';
+        if (!p) return SVP_C_GONE;
+        Object.assign(p, row);
+        return row.status === 'Archived' ? 'This post is no longer on your calendar.' : svpCState(p, part) === 'wait' ? svpChanged(svpCName(p, part), part) : SVP_C_GONE;
+    }
     async function svpCChange(pid, part, text) {
         const why = await svpCAnswer(pid, part, (p, K, S) => {
             const api = svAreaApi('trialclient');
@@ -143,7 +154,7 @@ import { svpReview } from './455-phone-review.js';
         return why && /was not saved\. Please try again\.$/.test(why) ? 'Your request was not sent. Your words are kept, please send it again.' : why;
     }
     const svpCAsk = (pid, part) => ({ hint: part === 'caption' ? 'For example: leave out the last line' : part === 'title' ? 'Write the title you want' : 'For example: start with the second sentence', words: svpCWords(pid + '|' + part), keep: t => svpCWords(pid + '|' + part, t), tells: 'Your team gets this at once.', label: 'Send to your team' });
-    const svpCCard = o => svpReview(Object.assign({ look: 'card', auto: false, gone: 'Your team changed this post', approve: svpCApprove, change: svpCChange, ask: svpCAsk, notes: svpCThread, more: svpCMore, moved: svpCPen }, o));
+    const svpCCard = o => svpReview(Object.assign({ look: 'card', auto: false, gone: SVP_C_GONE, has: id => (svpPost(id)?.status || 'Archived') !== 'Archived', approve: svpCApprove, change: svpCChange, ask: svpCAsk, notes: svpCThread, more: svpCMore, moved: svpCPen }, o));
 
     // Rewriting the caption yourself: a small button under its words.
     function svpCPen(pid, part) {
@@ -353,7 +364,7 @@ import { svpReview } from './455-phone-review.js';
         if (!p || _svpC.one) return;
         hideToast(); _calNotesWarm(pid);
         _svpC.one = true;
-        _svpC.one = svpCCard({ at: String(pid), part: part || svpCItem(p).parts.find(x => x.st === 'wait')?.key, stay: 'Message your team', list: () => { const q = svpPost(pid); return q && !_calClientScrapped(q) ? [svpCItem(q)] : []; }, onClose() { _svpC.one = null; svpCPaint(); } });
+        _svpC.one = svpCCard({ at: String(pid), part: part || svpCItem(p).parts.find(x => x.st === 'wait')?.key, stay: 'Message your team', list: () => { const q = svpPost(pid); return q && q.status !== 'Archived' && !_calClientScrapped(q) ? [svpCItem(q)] : []; }, onClose() { _svpC.one = null; svpCPaint(); } });
         svpCPen(_svpC.one.id, _svpC.one.part);
     }
     const svpCTop = () => { _svpC.top = true; };       // the next paint of the calendar begins at its place: today in the list, else the top
