@@ -1058,15 +1058,17 @@
         html.sv-phone-new body #content .si-q { gap: 8px; }
         html.sv-phone-new body #content .si-label { font-size: 15px; font-weight: 700; color: var(--svp-ink); }
         html.sv-phone-new body #content .si-help { margin-top: -4px; font-size: 14px; line-height: 1.4; color: var(--svp-soft); }
-        html.sv-phone-new body #content .si-q:not(.si-missing) .si-input { border-color: transparent; }
+        html.sv-phone-new body #content .si-input { border-color: transparent !important; }
         html.sv-phone-new body #content .si-q button.sv-date-trigger { border-color: transparent !important; background: var(--svp-card) !important; box-shadow: none !important; }
         html.sv-phone-new body #content :is(.si-input, .si-q button.sv-date-trigger) { min-height: 48px; border-radius: 12px; font-size: 16px !important; }
         html.sv-phone-new body #content .si-radios { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 0; padding: 0; border: 0; }
         html.sv-phone-new body #content [data-si-radio=billing_type] { grid-template-columns: 1fr; }
         html.sv-phone-new body #content .si-pill { margin: 0; padding: 0; }
         html.sv-phone-new body #content .si-pill span { display: flex; width: 100%; min-height: 48px; padding: 0 16px; background: var(--svp-card); color: var(--svp-ink); font-size: 16px; }
-        html.sv-phone-new body #content .si-q:not(.si-missing) .si-pill span { border-color: transparent !important; }
         html.sv-phone-new body #content .si-pill input:checked + span { border-color: transparent !important; background: var(--svp-main) !important; color: var(--svp-onmain) !important; }
+        html.sv-phone-new body #content .si-missing :is(.si-input, .sv-date-trigger, .si-radios:not(:has(:checked)) .si-pill span) { box-shadow: inset 0 0 0 1.5px var(--svp-bad) !important; border-radius: 12px; }   /* what is still empty after a press on the button */
+        html.sv-phone-new body #content .si-missing .si-label { color: var(--svp-bad); }
+        html.sv-phone-new body #content .si-pill span { border-color: transparent !important; }
         html.sv-phone-new body #content :is(.si-locked-value, .si-clause, .si-email-preview) { border: 0; border-radius: 12px; background: var(--svp-card); }
         html.sv-phone-new body #content .si-preview { border: 0; }
         html.sv-phone-new body #content .si-preview-title { font-size: 21px; }
@@ -1115,3 +1117,55 @@
         html.sv-phone-new body #content .uf-copy.uf-copy { min-height: 44px; padding: 0; background: none !important; font-size: 16px !important; font-weight: 700; }
         html.sv-phone-new body #prodRoot :is(.prod-subbar, .prod-group) { border: 0; }
         html.sv-phone-new body #sxrView .thumb-create { min-height: 48px; padding: 0 22px; border: 0; background: var(--svp-second); color: var(--svp-ink); font-size: 16px; font-weight: 700; }
+        html.sv-phone-new body #prodRoot .prod-assets-save { padding: 0 16px; border-radius: 11px; background: var(--svp-main); color: var(--svp-onmain); font-weight: 700; }
+        html.sv-phone-new body #prodRoot .prod-assets-input:focus { box-shadow: inset 0 0 0 2px var(--svp-ink); }
+        html.sv-phone-new body .cal-import-overlay .cc-field :is(input:not([type=hidden]), textarea, .cc-select-trigger) { min-height: 48px; border-color: transparent; border-radius: 12px; background: var(--svp-card); font-size: 16px; }
+        html.sv-phone-new body .cal-import-overlay .cc-field .cc-select-trigger { background-image: none; color: var(--svp-ink); text-transform: none; }
+        html.sv-phone-new body #content [data-si-q=invoice_amount]:not(:has(> .si-input[style*=none])) .si-help { display: none; }   /* once there is a box or an amount */
+        html.sv-phone-new body #content :is(.ca-allbtn, .ca-newbtn) { border: 0; background: var(--svp-second); }
+        /* Templates, what the brain knows: words on the page under plain headings. No boxes, no signs, no coloured edges. */
+        html.sv-phone-new body #content .tpl-client-head .tpl-head-right:last-child { margin-left: auto; }
+        html.sv-phone-new body #content :is(.tpl-brief-sec, .tpl-aud-card, .tpl-brain-card) { border: 0; border-radius: 0; background: none; }
+        html.sv-phone-new body #content .tpl-brief-sec { --k: var(--svp-soft); --kbg: transparent; --kink: var(--svp-soft); overflow: visible; }
+        html.sv-phone-new body #content .tpl-brief-avoid { --k: var(--svp-bad); }
+        html.sv-phone-new body #content .tpl-brief-cols > .tpl-brief-sec { margin-bottom: 18px; }
+        html.sv-phone-new body #content .tpl-brief-ico { display: none; }
+        html.sv-phone-new body #content .tpl-brief-h { padding: 8px 0 2px; background: none; font-size: 17px; font-weight: 800; }
+        html.sv-phone-new body #content .tpl-brief-body { padding: 0; }
+        html.sv-phone-new body #content .tpl-brief-group { gap: 0; padding: 4px 0; }
+        html.sv-phone-new body #content .tpl-brief-group + .tpl-brief-group { margin: 0; padding-top: 6px; border: 0; }
+        html.sv-phone-new body #content .tpl-brief-label { padding: 0; border-radius: 0; background: none; font-size: 14px; font-weight: 600; }
+        html.sv-phone-new body #content :is(.tpl-brief-text, .tpl-brain-body) { font-size: 16px; line-height: 1.5; }
+        html.sv-phone-new body #content .tpl-brief-li { padding: 0 0 0 20px; line-height: 1.5; }
+        html.sv-phone-new body #content .tpl-brief-li::before { left: 2px; top: 19px; width: 5px; height: 5px; }
+        html.sv-phone-new body #content :is(.tpl-brief-avoid, .tpl-brief-asks) .tpl-brief-li::before { top: 8px; left: 0; width: auto; height: auto; }
+        html.sv-phone-new body #content .tpl-brief-row { gap: 4px; }
+        html.sv-phone-new body #content .tpl-brief-text { padding: 9px 0; }
+        html.sv-phone-new body #content .tpl-brief-more { top: 0; right: -10px; border: 0; background: none; color: var(--svp-soft); }
+        html.sv-phone-new body #content .tpl-brief-note { padding: 0; background: none; font-size: 14px; }
+        html.sv-phone-new body #content .tpl-brief-hex { padding: 2px 8px 2px 4px; border: 0; border-radius: 8px; background: var(--svp-card); font-size: 15px; }
+        html.sv-phone-new body #content :is(.tpl-brief-sources, .tpl-brain-quote) { margin: 6px 0; padding: 12px 14px; border: 0; border-radius: 12px; background: var(--svp-card); font-size: 15px; }
+        html.sv-phone-new body #content .tpl-brief-acts { flex-wrap: wrap; gap: 0 20px; }
+        html.sv-phone-new body #content :is(.tpl-brief-act, .tpl-copy-btn) { min-height: 44px; padding: 0; border: 0; background: none; color: var(--svp-soft); font: 700 15px/1.2 'Plus Jakarta Sans', system-ui, sans-serif; }
+        html.sv-phone-new body #content .tpl-copy-btn { font-size: 16px; color: var(--svp-ink); }
+        html.sv-phone-new body #content .tpl-aud-title { font-size: 21px; font-weight: 800; letter-spacing: -.01em; }
+        html.sv-phone-new body #content .tpl-aud-intro { font-size: 15px; color: var(--svp-soft); }
+        html.sv-phone-new body #content .tpl-aud-card { padding: 4px 0; }
+        html.sv-phone-new body #content .tpl-aud-h { font-size: 17px; font-weight: 800; }
+        html.sv-phone-new body #content .tpl-aud-sure { padding: 0; border: 0; background: none; color: var(--svp-soft); font-size: 14px; }
+        html.sv-phone-new body #content .tpl-aud-sure-k { color: inherit; font-weight: 600; }
+        html.sv-phone-new body #content .tpl-brain-card { margin: 0; padding: 14px 0; border-bottom: 1px solid var(--svp-line); }
+        html.sv-phone-new body #content .tpl-brain-title { font-size: 17px; }
+        html.sv-phone-new body #content :is(.tpl-brain-metas, .tpl-brain-meta, .tpl-brain-source, .tpl-brain-sent, .tpl-brain-err) { font-size: 14px; font-style: normal; }
+        html.sv-phone-new body #content .tpl-brain-status { padding: 0; border: 0; font-style: normal; font-weight: 600; }
+        html.sv-phone-new body #content :is(.tpl-brain-allfacts, .tpl-brain-missing) > summary { display: flex; align-items: center; min-height: 44px; font-size: 16px; font-weight: 700; color: var(--svp-ink); }
+        html.sv-phone-new body #content .tpl-toggle-row { display: flex; gap: 2px; margin: 4px 0 6px; padding: 0; overflow-x: auto; border: 0; border-radius: 0; background: none; scrollbar-width: none; }
+        html.sv-phone-new body #content .tpl-toggle-btn { flex: none; min-height: 44px; padding: 0 14px 0 0; border-radius: 0; background: none; font-size: 16px; color: var(--svp-soft); }
+        html.sv-phone-new body #content .tpl-toggle-btn.active { color: var(--svp-ink); font-weight: 800; }
+        html.sv-phone-new body #content :is(.tpl-brain-text, .tpl-brain-from) { min-height: 48px; padding: 12px 14px; border: 0; border-radius: 12px; background: var(--svp-card); font-size: 16px; }
+        html.sv-phone-new body #content :is(.tpl-brain-text, .tpl-brain-from):focus { outline: 0; box-shadow: inset 0 0 0 2px var(--svp-ink); }
+        html.sv-phone-new body #content .tpl-brain-from { flex: 1 0 100%; box-sizing: border-box; }
+        html.sv-phone-new body #content :is(.tpl-brain-send, .tpl-brain-cancel) { flex: 1; font-family: inherit; min-height: 50px; border: 0; border-radius: 12px; background: var(--svp-second); color: var(--svp-ink); font-size: 16px; font-weight: 700; }
+        html.sv-phone-new body #content .tpl-brain-send { order: 1; background: var(--svp-main); color: var(--svp-onmain); }
+        html.sv-phone-new body #content :is(.tpl-spec-empty, .tpl-not-set, .tpl-view-prose-empty, .tpl-set-add-max) { font-size: 15px; font-style: normal; }
+        html.sv-phone-new body #content :is(.tpl-spec-card h3, .tpl-spec-card h4, .tpl-spec-head) { font-size: 16px; }

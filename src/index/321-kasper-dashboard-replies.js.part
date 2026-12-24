@@ -1195,7 +1195,7 @@ import { svTrialFromSave, svTrialOnChange } from './189-trial-reels-card.js';
     function _ccIsTrulyUnmatched(r) { return String(r.client_slug || '').startsWith('unmatched:'); }
     function _ccIsUnmatched(r) { return _ccIsTrulyUnmatched(r) || r.status === 'needs_review'; }
     function _ccPrettyDate(v) { if (!v) return 'never'; const d = new Date(v); return isNaN(d) ? String(v) : globalThis.svPhoneDay?.(d, { hour: 1 }) || d.toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }); }
-    const CC_PLATFORM_NAMES = { tiktok: 'TikTok', youtube: 'YouTube', linkedin: 'LinkedIn', snapchat: 'Snapchat', x: 'X' };
+    const CC_PLATFORM_NAMES = { instagram: 'Instagram', facebook: 'Facebook', tiktok: 'TikTok', youtube: 'YouTube', linkedin: 'LinkedIn', snapchat: 'Snapchat', x: 'X' };
     function _ccPlatformLabel(v) { return window.svPhoneNew?.() && CC_PLATFORM_NAMES[String(v).trim().toLowerCase()] || String(v || 'account').replace(/[_-]+/g, ' '); }
     function _ccSelectItemsFromValues(values) { return values.map(v => ({ value: v, label: _ccPlatformLabel(v) })); }
     function _ccClientSelectItems(selectedSlug) { return _ccKnownClients().map(n => ({ value: wlNormalizeClient(n) + '|' + n, label: n, active: wlNormalizeClient(n) === selectedSlug })); }
