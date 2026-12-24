@@ -80,7 +80,7 @@ import { svpName, svpOwnStatus, svpSetStatus } from './415-phone-edit.js';
     /* Puts blocks { k, html } into host one by one: what did not change is not touched, so nothing blinks, a note stays
        open, and what a person reads stays where it is. */
     function svpBlocks(host, scroll, list) {
-        const top = scroll.scrollTop, old = new Map([...host.children].map(n => [n.dataset.k, n]));
+        const top = host.firstChild ? scroll.scrollTop : 0, old = new Map([...host.children].map(n => [n.dataset.k, n]));
         const see = top > 4 ? [...host.children].find(n => n.offsetTop + n.offsetHeight > top) : null, at = see && see.offsetTop;
         let i = 0;
         for (const b of list) {
@@ -97,7 +97,9 @@ import { svpName, svpOwnStatus, svpSetStatus } from './415-phone-edit.js';
             i++;
         }
         old.forEach(n => n.remove());
-        for (const n of host.children) if (n._new) { n._new = false; for (const t of n.querySelectorAll('.svp-nt-txt.is-cut')) t.nextElementSibling.hidden = t.scrollHeight <= t.clientHeight + 4; }
+        // Read them all, then write: in turns the browser lays the page out for each.
+        const cut = [...host.children].flatMap(n => { if (!n._new) return []; n._new = false; return [...n.querySelectorAll('.svp-nt-txt.is-cut')]; }), fits = cut.map(t => t.scrollHeight <= t.clientHeight + 4);
+        cut.forEach((t, k) => { t.nextElementSibling.hidden = fits[k]; });
         if (see?.isConnected && see.offsetTop !== at) scroll.scrollTop = top + see.offsetTop - at;
     }
     // Taps every list of notes shares. True when it was one of them.
@@ -134,10 +136,11 @@ import { svpName, svpOwnStatus, svpSetStatus } from './415-phone-edit.js';
     function svpGrow(box) {
         const page = box.closest('.svp-page');
         if (!page) return;
-        for (const [k, h] of [['is-low', 520], ['is-lower', 420], ['is-lowest', 365]]) page.classList.toggle(k, page.clientHeight <= h);
+        const high = page.clientHeight;
+        for (const [k, h] of [['is-low', 520], ['is-lower', 420], ['is-lowest', 365]]) page.classList.toggle(k, high <= h);
         box.style.height = 'auto';
-        const room = page.clientHeight - page.firstElementChild.offsetHeight - (box.parentNode.offsetHeight - box.offsetHeight) - 56;
-        box.style.height = Math.max(48, Math.min(page.clientHeight * .3, room, box.scrollHeight)) + 'px';
+        const room = high - page.firstElementChild.offsetHeight - (box.parentNode.offsetHeight - box.offsetHeight) - 56;
+        box.style.height = Math.max(48, Math.min(high * .3, room, box.scrollHeight)) + 'px';
         svpSight(box.parentNode.previousElementSibling);
     }
     /* The note that is being answered stands just above the box, also when the keyboard comes up or the box grows, until the

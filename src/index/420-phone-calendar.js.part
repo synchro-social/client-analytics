@@ -75,20 +75,26 @@ import { svpPickFirst } from './450-phone-menu.js';
         for (let i = 0; i < cards.length; i++) { const near = Math.abs(i - at) <= 2; if (near) _svpCardDraw(cards[i], Math.abs(i - at) > 1); else if (cards[i].firstChild && Math.abs(i - at) > 6) { cards[i].replaceChildren(); cards[i]._bars = null; } }
     }
     function _svpCalSay(html) { const s = svpOne('.svp-calsay', _svpCal.root); if (s._was !== html) { s._was = html; s.innerHTML = html; } s.hidden = !html; _svpStrip().hidden = !!html; }
-    const _svpCalSkel = () => `<div class="svp-strip is-skel"><article class="svp-card"><span class="svp-skel" style="flex:1;border-radius:24px"></span><div class="svp-meta"><span class="svp-skel" style="width:58%;height:20px;margin:14px 0"></span></div><div class="svp-bars">${'<span class="svp-skel" style="height:38px;margin:3px 0"></span>'.repeat(3)}</div></article></div>`;
 
     function svpCalPaint() {
         const S = _svpCal, root = S.root, C = calState;
         if (!root || _isClientLink) return;      // a client's link has its own Month (470)
         svpHead(C.client || 'Pick a client', true);
-        if (S.client !== C.client) { S.client = C.client; S.ids = []; S.here = 0; S.fresh = true; _svpStrip().replaceChildren(); _svpStrip().scrollLeft = 0; }
+        if (S.client !== C.client) {
+            S.client = C.client; S.fresh = true;
+            // The strip that stood here before the app did (030): the same cards go on, on the same post.
+            const E = window.svpEarly, had = E.strip && E.strip === _svpStrip() && E.client === C.client;
+            S.ids = had ? E.ids : []; S.here = had ? E.here : 0;
+            if (had) { S.touched = E.touched; _svpAt = { c: S.client, p: S.ids[S.here], at: Date.now() }; svpCalTo(S.here); } else { E.done(); _svpStrip().replaceChildren(); _svpStrip().scrollLeft = 0; }
+        }
         const list = svpPosts(), wait = C.client && !list.length && (C.loading || C.postsClient !== C.client) && !C.error;
         for (const b of svpAll('.svp-tabs button', root)) if ((b.dataset.tab === S.tab) !== b.hasAttribute('aria-current')) { if (b.dataset.tab === S.tab) b.setAttribute('aria-current', 'true'); else b.removeAttribute('aria-current'); }
         svpOne('.svp-calsheet', root).hidden = S.tab !== 'sheet'; svpOne('.svp-calmonth', root).hidden = S.tab !== 'month'; svpOne('.svp-calweek', root).hidden = S.tab !== 'week';
         svpPostPaint();
         if (S.tab !== 'sheet') { svpMonthPaint(S.tab, wait); return; }
         if (!C.client) return _svpCalSay(svpPickFirst());
-        if (wait) return _svpCalSay(_svpCalSkel());
+        if (wait) return _svpCalSay(window.svpEarly.live() ? '' : window.svpCalSkel());
+        if (!list.length) window.svpEarly.stop();
         if (!list.length) return _svpCalSay(C.error ? `<div class="svp-say"><b>The posts did not open</b>${navigator.onLine === false ? 'You have no internet.' : 'Check your internet, then try again.'}<button type="button" class="svp-main1" data-again>Try again</button></div>` : '<div class="svp-say"><b>No posts yet</b>New posts of this client show up here.</div>');
         _svpCalSay('');
         // The list: as it was, without what is gone, new ones at the end. Fresh: by day.
@@ -109,6 +115,7 @@ import { svpPickFirst } from './450-phone-menu.js';
         const want = S.want || (C.focusPid && String(C.focusPid) !== S.hot ? String(C.focusPid) : '');
         if (want && ids.includes(want)) { S.hot = want; S.want = ''; S.here = ids.indexOf(want); svpCalTo(S.here); if (S.open) { S.open = false; _svpFill(); svpOpen(want); } }
         _svpFill();
+        window.svpEarly.done();
         svpOne('.svp-stale', root).hidden = !C.staleNotice;
         svpCalToast();
     }
@@ -128,6 +135,7 @@ import { svpPickFirst } from './450-phone-menu.js';
         make(v) {
             Object.assign(_svpCal, { root: v, client: null, ids: [] });   // a new strip starts empty
             v.innerHTML = '<div class="svp-tabs"><button type="button" data-tab="sheet">Sheet</button><button type="button" data-tab="month">Month</button><button type="button" data-tab="week">Week</button></div><button type="button" class="svp-stale" data-again hidden>Could not refresh. Tap to try again.</button><div class="svp-calsheet"><div class="svp-calsay" hidden></div><div class="svp-strip" tabindex="0" aria-label="Posts"></div></div><div class="svp-calmonth" hidden></div><div class="svp-calweek" hidden></div>';
+            if (window.svpEarly.strip) _svpStrip().replaceWith(window.svpEarly.strip);
             const strip = _svpStrip();
             let raf = 0;
             strip.addEventListener('scroll', () => { _svpCal.touched = true; if (!raf) raf = requestAnimationFrame(() => { raf = 0; const h = _svpAtNow(); if (h !== _svpCal.here && !strip.hidden && strip.clientWidth) { _svpCal.here = h; _svpFill(); } }); }, { passive: true });

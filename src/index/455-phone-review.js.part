@@ -25,6 +25,7 @@ import { svpName } from './415-phone-edit.js';
              has(id),                 // optional: false = the post itself is gone (archived), and those two buttons with it
              end(),                   // html when nothing is left to judge
              stay: 'Words',           // one opened post: nothing moves on, and a part that does not wait has this one button (it opens notes)
+             pre,                     // optional: the picture box of the first post, drawn already (030)
              gone: 'Words',           // said when the post does not wait for this person any more
              back: {},                // optional, on a page of its own: kept on its browser step, so a reload can open it again (440)
              front(then),             // optional, with host: bring this page back into view, then call then()
@@ -53,7 +54,7 @@ import { svpName } from './415-phone-edit.js';
     const svpChanged = (word, k) => `The ${word.toLowerCase()} was just changed. ${k === 'caption' || k === 'title' ? 'Read' : 'Look at'} it again.`;
     function svpReview(o) {
         const full = o.look !== 'card', el = document.createElement('section'), key = (id, part) => id + '|' + part;
-        const S = { ids: [], live: new Map(), kept: new Map(), did: new Map(), why: new Map(), cur: null, nxt: null, part: '', back: null, had: {}, told: new Set(), gone: new Set(), quiet: 0, calm: 0, open: true, timer: 0 };
+        const S = { ids: [], live: new Map(), kept: new Map(), did: new Map(), why: new Map(), cur: null, nxt: null, part: '', back: null, had: {}, told: new Set(), gone: new Set(), quiet: 0, calm: 0, open: true, timer: 0, pre: o.pre };
         el.className = 'svp-rv ' + (full ? 'is-full' : 'is-card') + (o.host ? '' : ' is-page'); el.tabIndex = -1;
         const item = id => S.live.get(id) || S.kept.get(id);
         const partOf = (id, k) => item(id)?.parts.find(p => p.key === k);

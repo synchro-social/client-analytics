@@ -494,6 +494,7 @@ import { svpKName, svpSmmList, svpSmmReview } from './460-phone-kasper.js';
 
     /* ---- search: posts of this client, and clients ---- */
     let _svpFindRedraw = null;
+    const _svpLong = new Intl.DateTimeFormat('en-GB', { weekday: 'long', month: 'long' });     // one, kept: making one takes a slow phone half a millisecond
     function svpSearch() {
         if (_isClientLink || !svpHere()) return;
         if (svpHere() === 'production') return _prodOpenPalette();   // SyncLinear finds its own cards
@@ -506,19 +507,27 @@ import { svpKName, svpSmmList, svpSmmReview } from './460-phone-kasper.js';
             else if (name && posts === null && !failed) { posts = undefined; _calV2FetchPosts(calClientSlug(name)).then(j => { posts = _calSplitSettings(j.posts).posts.filter(p => String(p.status).toLowerCase() !== 'archived'); make(); draw?.(); }, () => { posts = null; failed = true; draw?.(); }); }
             make();
         };
+        // The words to look in are made at the first letter, or a moment later when the phone rests: not while the page opens.
+        let made = true, soon = 0;
         const make = () => {
-            const now = Date.now(), long = iso => svpAt(iso).toLocaleDateString('en-GB', { weekday: 'long', month: 'long' }), own = name && calState.client === name;
+            made = false; clearTimeout(soon); soon = setTimeout(words, 500);
+            index = (posts || []).map(p => ({ id: String(p.id), p, parts: svpOwnStatus(p) ? svpParts(p).map(c => [c, _calNormStatus(p[c + '_status'] || 'In Progress')]) : [] }));
+        };
+        const words = () => {
+            if (made) return;
+            made = true; clearTimeout(soon);
+            const now = Date.now(), long = iso => _svpLong.format(svpAt(iso)), own = name && calState.client === name;
             // Planned posts and the labels of days, when their Calendar is the one that is open.
             days = own ? [...[..._calPhByDate().values()].flat().map(r => ({ iso: String(r.scheduled_date).slice(0, 10), name: String(r.title || '').trim() || 'Planned post', sub: r.kind && r.kind !== 'Other' ? r.kind + ', planned' : 'Planned', icon: 'idea' })), ...svDayLabels().map(([iso, label]) => ({ iso, name: label, sub: 'Label', icon: 'tag' }))].map(d => ({ ...d, has: _svpPlain([d.name, d.sub, svpWhen(d.iso), long(d.iso)].join(' ')) })) : [];
-            index = (posts || []).map(p => {
-                const parts = svpOwnStatus(p) ? svpParts(p).map(c => { const s = _calNormStatus(p[c + '_status'] || 'In Progress'); return [_svpPlain(COMP_LABELS[c] + ' ' + _calStatusLabel(s) + ' ' + s), s]; }) : [];
-                return { id: String(p.id), p, name: _svpPlain(p.name), cap: _svpPlain(p.caption).replace(/\s+/g, ' '), day: _svpPlain(p.scheduled_date ? svpWhen(p.scheduled_date) + ' ' + long(p.scheduled_date) : 'no date'), parts, far: p.scheduled_date ? Math.abs(svpAt(p.scheduled_date) - now) : 9e12 };
-            });
+            for (const x of index) {
+                const p = x.p, iso = p.scheduled_date;
+                Object.assign(x, { name: _svpPlain(p.name), cap: _svpPlain(p.caption).replace(/\s+/g, ' '), day: _svpPlain(iso ? svpWhen(iso) + ' ' + long(iso) : 'no date'), far: iso ? Math.abs(svpAt(iso) - now) : 9e12, parts: x.parts.map(([c, s]) => [_svpPlain(COMP_LABELS[c] + ' ' + _calStatusLabel(s) + ' ' + s), s]) });
+            }
         };
         let draw = null;
         load();
         svpPage({ label: 'Search', from: 'up', cls: 'svp-search', html: `<label class="svp-find">${svpIcon('search', 22)}<input type="text" inputmode="search" enterkeyhint="search" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="${svpEsc(short ? 'Posts or clients' : 'Find a client')}" aria-label="Search"></label><div class="svp-scroll svp-found" tabindex="-1"></div>`,
-            onClose() { draw = _svpFindRedraw = null; },
+            onClose() { draw = _svpFindRedraw = null; clearTimeout(soon); },
             wire(el, layer) {
                 const input = svpOne('input', el), box = svpOne('.svp-found', el);
                 let rows = [], shown = 0;
@@ -538,7 +547,7 @@ import { svpKName, svpSmmList, svpSmmReview } from './460-phone-kasper.js';
                 };
                 const cut = (p, words) => { const text = String(p.caption || '').replace(/\s+/g, ' ').trim(), low = _svpPlain(text), at = low.indexOf(words[0]); return (at > 24 ? '…' + text.slice(text.lastIndexOf(' ', at - 12) + 1) : text).slice(0, 120); };
                 draw = () => {
-                    const q = _svpPlain(input.value).trim(), words = q.split(/\s+/).filter(Boolean);
+                    const q = _svpPlain(input.value).trim(), said = q.split(/\s+/).filter(Boolean);
                     eye.disconnect(); box.replaceChildren(); rows = []; shown = 0;
                     if (!q) {
                         // Nothing typed: the statuses these posts are at, one tap each.
@@ -547,19 +556,20 @@ import { svpKName, svpSmmList, svpSmmReview } from './460-phone-kasper.js';
                         if (n.size) box.innerHTML = `<div class="svp-hints">${[...n].sort((a, b) => b[1] - a[1]).slice(0, 8).map(([s, k]) => `<button type="button" data-q="${svpEsc(_calStatusLabel(s))}" aria-label="${svpEsc(_calStatusLabel(s))}, ${k} posts">${svpTag(_calStatusLabel(s), s)}<em>${k}</em></button>`).join('')}</div>`;
                         return;
                     }
+                    words();
                     const people = _svpFindClients(q).slice(0, 4), hits = [];
                     for (const x of index) {
                         const all = x.name + ' ' + x.cap + ' ' + x.day + ' ' + x.parts.map(y => y[0]).join(' ');
-                        if (!words.every(w => all.includes(w))) continue;
-                        const inName = words.every(w => x.name.includes(w)), part = x.parts.find(y => y[0].includes(q)) || (words.length > 1 && x.parts.find(y => words.every(w => y[0].includes(w))));
-                        hits.push([inName ? (x.name.startsWith(q) ? 0 : 1) : part ? 2 : 3, x.far, x, part, !inName && !part && words.some(w => x.cap.includes(w))]);
+                        if (!said.every(w => all.includes(w))) continue;
+                        const inName = said.every(w => x.name.includes(w)), part = x.parts.find(y => y[0].includes(q)) || (said.length > 1 && x.parts.find(y => said.every(w => y[0].includes(w))));
+                        hits.push([inName ? (x.name.startsWith(q) ? 0 : 1) : part ? 2 : 3, x.far, x, part, !inName && !part && said.some(w => x.cap.includes(w))]);
                     }
                     hits.sort((a, b) => a[0] - b[0] || a[1] - b[1]);
-                    const un = _svpUnread(), cur = '', on = days.filter(d => words.every(w => d.has.includes(w)));
+                    const un = _svpUnread(), cur = '', on = days.filter(d => said.every(w => d.has.includes(w)));
                     if (people.length) rows.push(`${hits.length || on.length || posts === undefined ? '<h3>Clients</h3>' : ''}${people.map(n => _svpClientRow(n, cur, un, 'is-s')).join('')}${hits.length ? '<h3>Posts</h3>' : ''}`);
                     for (const [, , x, part, inCap] of hits) {
                         const s = part ? part[1] : _calNormStatus(x.p.status || 'In Progress');
-                        rows.push(`<button type="button" class="svp-hit" data-p="${svpEsc(x.id)}"><span class="svp-pic"></span><span><b>${svpEsc(svpName(x.p))}</b>${inCap ? `<q>${svpEsc(cut(x.p, words))}</q>` : ''}<small>${svpTag(_calStatusLabel(s), s)}${svpEsc(svpWhen(x.p.scheduled_date, 'No date'))}</small></span></button>`);
+                        rows.push(`<button type="button" class="svp-hit" data-p="${svpEsc(x.id)}"><span class="svp-pic"></span><span><b>${svpEsc(svpName(x.p))}</b>${inCap ? `<q>${svpEsc(cut(x.p, said))}</q>` : ''}<small>${svpTag(_calStatusLabel(s), s)}${svpEsc(svpWhen(x.p.scheduled_date, 'No date'))}</small></span></button>`);
                     }
                     if (on.length) rows.push(`${rows.length ? '<h3>On the calendar</h3>' : ''}${on.map(d => `<button type="button" class="svp-hit" data-d="${d.iso}"><span class="svp-pic is-sign">${svpIcon(d.icon, 24)}</span><span><b>${svpEsc(d.name)}</b><small>${svpEsc(d.sub + ', ' + svpWhen(d.iso))}</small></span></button>`).join('')}`);
                     if (rows.length) more();

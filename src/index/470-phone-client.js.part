@@ -439,13 +439,15 @@ import { svpChanged, svpReview } from './455-phone-review.js';
         const v = svpOne('.svp-c-rev', _svpC.root), C = calState, posts = svpCMine(), wait = !posts.length && (C.loading || C.postsClient !== C.client) && !C.error, say = svpOne('.svp-c-hold', v);
         const html = wait ? '<div class="svp-c-boot"><span class="svp-skel" style="width:58%;height:32px"></span><span class="svp-skel" style="width:40%;height:18px"></span><span class="svp-skel" style="flex:1;border-radius:16px;margin-top:22px"></span><span class="svp-skel" style="height:56px;border-radius:15px"></span></div>'
             : C.error && !posts.length ? `<div class="svp-say"><b>Your posts did not open</b>${navigator.onLine === false ? 'You have no internet.' : 'Check your internet, then try again.'}<button type="button" class="svp-main1" data-c="again">Try again</button></div>` : '';
-        if (say._was !== html) { say._was = html; say.innerHTML = html; }
+        const early = wait && window.svpEarly.box;      // the first post, drawn before the app was here (030): it stays until the card itself can
+        if (early) { if (early.parentNode !== say) say.replaceChildren(early); } else if (say._was !== html) { say._was = html; say.innerHTML = html; }
         say.hidden = !html;
         if (html) return;
         if (_svpC.r) return _svpC.r.paint();
         const at = svTrialReviewWanted() || _svpC.want;
-        _svpC.r = svpCCard({ host: svpOne('.svp-c-host', v), at, list: () => svpCQueue().map(svpCItem), end: svpCEnd, front: then => window.svpStep.leave(() => { svpCGo('review'); then(); }) });
+        _svpC.r = svpCCard({ host: svpOne('.svp-c-host', v), at, pre: window.svpEarly.pic, list: () => svpCQueue().map(svpCItem), end: svpCEnd, front: then => window.svpStep.leave(() => { svpCGo('review'); then(); }) });
         svpCPen(_svpC.r.id, _svpC.r.part);
+        window.svpEarly.done();
         if (at && !C.loading) { _svpC.want = ''; svTrialReviewWanted(true); }
     }
     // The finish: short, and honest about what is still on its way.
@@ -476,7 +478,7 @@ import { svpChanged, svpReview } from './455-phone-review.js';
         const n = svpCMine().filter(svpCWaits).length, b = svpOne('.svp-c-bar b');
         if (b) { b.hidden = !n; b.textContent = n; }
         svpAll('.svp-c-bar button').forEach(x => { if ((x.dataset.cGo === 'review') === review) x.setAttribute('aria-current', 'page'); else x.removeAttribute('aria-current'); });
-        if (review) svpCReview(); else { if (!_svpC.one) svpToastAt(92); svpCCalendar(); }
+        if (review) svpCReview(); else { window.svpEarly.stop(); if (!_svpC.one) svpToastAt(92); svpCCalendar(); }
         // A message that failed on an earlier visit goes once more by itself; after half a day the person decides.
         if (!_svpC.sent && svpCMine().length && !C.loading) { _svpC.sent = true; for (const p of svpCMine()) for (const e of _noteOutboxFor(p.id, x => Date.now() - x.at < 432e5)) if (e.state === 'failed') setTimeout(_noteOutboxRetry, 0, e.id); }
         if (_svpC.one?.paint) _svpC.one.paint();
