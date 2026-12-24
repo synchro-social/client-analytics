@@ -978,6 +978,12 @@ function installBfcacheSyntheticNetwork(config) {
       state.sensitiveClientReads.push({ kind: 'today_items', at, url: url.href });
       return jsonResponse([]);
     }
+    // Who has a part (199, staff's Sheet only): recorded as a read, so a client page that asks is still seen.
+    if (method === 'GET' && url.pathname === '/rest/v1/production_deliverables_browser_v1'
+      && url.search.startsWith('?select=id,assignee_id,created_at&id=in.(')) {
+      state.sensitiveClientReads.push({ kind: 'who_has_it', at, url: url.href });
+      return jsonResponse([]);
+    }
     state.unmocked.push({ at, method, url: url.href });
     return jsonResponse({ ok: false, error: 'synthetic_unmocked_request' }, 599);
   };
@@ -1501,6 +1507,13 @@ async function installSyntheticNetwork(context, origin, config = {}) {
     // Today's own work-item reads (see the fetch harness above): answered empty.
     if (request.method() === 'GET' && url.pathname === '/rest/v1/production_deliverables_browser_v1'
       && (url.search.includes('select=id,client_slug,team,kind,title,status,status_at,assignee_id') || url.searchParams.has('raw_issue_parent_id'))) {
+      await fulfillJson(route, []);
+      return;
+    }
+    // Who has a part (199, staff's Sheet only): recorded as a read, so a client page that asks is still seen.
+    if (request.method() === 'GET' && url.pathname === '/rest/v1/production_deliverables_browser_v1'
+      && url.search.startsWith('?select=id,assignee_id,created_at&id=in.(')) {
+      state.sensitiveClientReads.push({ kind: 'who_has_it', at, url: rawUrl });
       await fulfillJson(route, []);
       return;
     }
