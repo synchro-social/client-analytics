@@ -1836,6 +1836,7 @@ import { WL_FILTERS_KEY, wlState } from './066-core-workload-state.js';
         return true;
     }
     function _syncviewStaffSignOut() {
+        if (window.svpTell?.('leaving')) return;   // the new phone interface (413): it saves first, or asks, and comes back
         _syncviewCloseStaffAccount();
         window.svpTell?.('out');   // the new phone interface (413)
         _syncviewStaffIdentityClear();

@@ -1702,6 +1702,7 @@ import { _svWait } from './133-core-loading-skeletons.js';
             if (_isClientLink || !slug || calClientSlug(calState.client) !== slug) return;
             const target = calState.posts.find(p => p.id === id);
             if (!target) { showToast('This card is no longer on the calendar.'); return; }
+            if (globalThis.svpTell?.('archive', target)) return;   // the new phone interface keeps it on screen until it is archived (413)
             const snapshot = calState.posts.slice();
             const refs = _calRefsForPost(target);
             // Pre-populate ledger so a poll racing the archive write
@@ -5502,4 +5503,4 @@ export {
   _kasperGetSeenAt, _kasperHasUnreadReply, _kasperLatestInternalComp, _kasperMarkSeenAt,
   _kasperOwnedThreadRoots, _kasperRepliesSeenBasis, _nativePostViewSlug, _notesGetSeen,
   _notesMarkSeen, _calTileBarsSync, _calTileNotesSync, _calWeekDatesHtml, _calWithUndatedReserve, archiveCalPost, calMonthShift,
-  calWeekShiftDays, renderCalMonth, renderCalTrials, renderCalWeek, wireCalOrganizerDrag, _calTrayShow, _calPhLoad, _calPhRows, CAL_PH_KINDS, _calPh, _calPhByDate, _calPhCanEdit, _calPhCreate, _calPhUpdate, _calPillStatus, _calCloseCaptionPromptModal, _calPhRun };
+  calWeekShiftDays, renderCalMonth, renderCalTrials, renderCalWeek, wireCalOrganizerDrag, _calTrayShow, _calPhLoad, _calPhRows, CAL_PH_KINDS, _calPh, _calPhByDate, _calPhCanEdit, _calPhCreate, _calPhUpdate, _calPillStatus, _calCloseCaptionPromptModal, _calPhRun, _calArchiveOne, _calArchivedToast };

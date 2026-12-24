@@ -2139,7 +2139,7 @@ import { svWhoHtml, svWhoNobody, svWhoPaint } from './199-who-has-it.js';
     async function _calFlushCardSave(pid, replay) {
         let edits = _calPendingEdits[pid];
         if (!edits) return;
-        globalThis.svpTell?.('sending', { pid, edits });   // the new phone interface writes it down until it is in (413)
+        globalThis.svpTell?.('sending', { pid, edits, replay });   // the new phone interface writes it down until it is in (413)
         // Do not inspect or consume the shared pending bucket while another
         // save owns this card. The owner will dequeue the complete trailing
         // batch (including its repair refs) from finally.
@@ -2227,7 +2227,7 @@ import { svWhoHtml, svWhoNobody, svWhoPaint } from './199-who-has-it.js';
         try { if (!_isClientLink) _calPrefetchSaveGuards(_saveSlug); } catch (e) {}
         let _releaseSave;
         _calSaveInFlight[pid] = Object.assign(new Promise(res => { _releaseSave = res; }), { edits });   // what it carries (290)
-        let realId = pid;
+        let realId = pid, unread = false;
         _calInflightNote(1, _calIsBlankId(pid) ? '' : pid);
         try {
         const isBlank = _calIsBlankId(pid);
@@ -2255,7 +2255,7 @@ import { svWhoHtml, svWhoNobody, svWhoPaint } from './199-who-has-it.js';
                 _calSendingText.set(_calSaveInFlight[pid], { slug: _saveSlug, principal: _writeUiPrincipalKey(), edits });
             }
             const hadKeys = Object.keys(edits).length;
-            await _calConflictGate(realId, _saveSlug, edits);
+            unread = await _calConflictGate(realId, _saveSlug, edits);
             if (hadKeys && !Object.keys(edits).length) return;
         }
         if (!isBlank && (calClientSlug(calState.client) !== _saveSlug || _calLostItsCard(realId))) {
@@ -2349,6 +2349,7 @@ import { svWhoHtml, svWhoNobody, svWhoPaint } from './199-who-has-it.js';
         };
         try {
             checkpointCommittedSource();
+            if (unread) throw new Error('The server has not answered yet.');   // new phone interface only
             if (clientAnswer) await _calClientCaptionRead(_saveSlug, post, edits);
             if (_isClientLink && !isBlank && window.svPhoneNew?.()) await _calCrqStill(realId, edits);
             // Comments now live in per-component columns: video_tweaks,
@@ -3330,11 +3331,11 @@ import { svWhoHtml, svWhoNobody, svWhoPaint } from './199-who-has-it.js';
         _calUpsertFetchPinned(slug, { client: slug, post: Object.assign(row, words), comments_base_at: '' }, 'ui', '').catch(() => {});
     }
     // The stored row, whatever its status: { row } (null when there is none), or null when the server did not say.
-    async function _calFreshRow(slug, pid, select) {
+    async function _calFreshRow(slug, pid, select, ms = CAL_CONFLICT_READ_TIMEOUT_MS) {
         if (typeof CAL_SUPABASE_URL !== 'string' || !CAL_SUPABASE_URL || !CAL_SUPABASE_ANON_KEY) return null;
         const ctl = new AbortController();
         _calFreshReads.add(ctl);
-        const timer = setTimeout(() => { try { ctl.abort(); } catch (e) {} }, CAL_CONFLICT_READ_TIMEOUT_MS);
+        const timer = setTimeout(() => { try { ctl.abort(); } catch (e) {} }, ms);
         try {
             const url = CAL_SUPABASE_URL + '/rest/v1/calendar_posts?select=' + select
                 + '&client=eq.' + encodeURIComponent(slug) + '&id=eq.' + encodeURIComponent(pid) + '&limit=1';
@@ -3419,7 +3420,13 @@ import { svWhoHtml, svWhoNobody, svWhoPaint } from './199-who-has-it.js';
         const statusFields = ['status', 'video_status', 'graphic_status', 'caption_status'];
         const checkStatus = real.some(f => statusFields.includes(f)) && _calDesktopEditing();
         if (checkStatus) fields.push(...statusFields.filter(f => !fields.includes(f)));
-        const fresh = real.length ? await _calFreshFields(slug, pid, fields) : null;
+        let fresh = real.length ? await _calFreshFields(slug, pid, fields) : null;
+        // New phone interface: a card the server says nothing about is not written over. One longer look, then the save waits.
+        if (real.length && !fresh && !_isClientLink && globalThis.svPhoneNew?.()) {
+            const again = await _calFreshRow(slug, pid, ['id'].concat(fields).join(','), 12000);
+            if (!again) return true;
+            fresh = again.row;
+        }
         const held = [], shown = fresh && checkStatus && statusFields.every(f => f in fresh)
             ? _calMigratePostShape({ ...fresh }, { statusesOnly: true }) : null;
         if (fresh) {
