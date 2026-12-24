@@ -1640,6 +1640,10 @@ import { svArxMissing } from './186-archived-restore.js';
             calState.posts = _calDedupeByLinearIssue(cacheSplit.posts
                 .filter(p => !_calIsArchivedRef(p, cacheArchivedRefs)))
                 .map(p => {
+                    // A change still being saved is not in the saved copy yet: the card keeps showing it (a change
+                    // resent after a refresh used to flip back to the old value until the save ended).
+                    const unsaved = Object.assign({}, _calSaveInFlight[p.id]?.edits, _calPendingEdits[p.id]);
+                    for (const k in unsaved) if (k[0] !== '_') p[k] = unsaved[k];
                     p.scheduled_date = _calCoerceDate(p.scheduled_date);
                     p.status = _calNormStatus(p.status);
                     _calMigratePostShape(p);

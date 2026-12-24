@@ -13,6 +13,8 @@
  *   2. a reload while a card save was on its way is reported once the Calendar is back (calendar_reload_mid_save);
  *   3. a press dropped because the same part is still saving is reported (calendar_double_click / save_in_flight);
  *   4. an uncaught error while the Calendar is open is reported by kind and place, never by its message;
+ *   6. on a page without a report of its own (Templates) an error is reported once under that page's name; a browser
+ *      extension's error and a read that found no connection are not;
  *   5. no report carries the card's title or any words (ids and the client slug only).
  * Case 2 holds back the split build's later parts on the reload: the reload check once ran before the part that says
  * whether this is a client link, and the report was dropped.
@@ -171,6 +173,27 @@ async function laterParts(page) {
       const off = await until(() => ops(reports, 'calendar_uncaught').find(r => r.message === 'TypeError not_a_function at https cdn.example.net lib.min.js'), 'the off-site rejection says where');
       assert(fl && off && !/:0:0|token|frag|boom-secret/.test(JSON.stringify(ops(reports, 'calendar_uncaught'))), 'no invented place, query, fragment or message');
       ok('a frameless rejection says what it is and an off-site one says where, with no query and no message');
+      noWords(reports);
+    } finally { await S.close(); }
+  }
+
+  // 6. Every other page reports an error under its own name.
+  {
+    const { S, page, reports } = await env();
+    try {
+      await page.evaluate(() => navTo('templates'));
+      await until(() => page.evaluate(() => /^\/templates/.test(location.pathname) && !document.querySelector('#calView')), 'Templates is open');
+      await page.evaluate(() => {
+        const fail = (message, stack) => { const e = new TypeError(message); if (stack) e.stack = stack; Promise.reject(e); };
+        fail('Failed to fetch', 'TypeError: Failed to fetch');
+        fail('x is not a function', 'TypeError: x\n    at f (chrome-extension://abcdef/content.js:2:3)');
+        setTimeout(() => { throw new TypeError('boom-secret'); }, 0);
+      });
+      await until(() => ops(reports, 'templates_uncaught').length, 'the error on Templates is reported');
+      await sleep(400);
+      const errors = reports.filter(r => /_uncaught$/.test(r.operation));
+      assert.deepEqual(errors.map(r => [r.operation, r.env.code, r.env.board]), [['templates_uncaught', 'uncaught_error', undefined]], 'once, under the page\'s own name, and nothing for the extension or the lost connection');
+      ok('an error on a page without a report of its own is reported once, under that page\'s name');
       noWords(reports);
     } finally { await S.close(); }
   }

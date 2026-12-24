@@ -6,7 +6,9 @@
 -- What it reads: the hourly card and calendar status compare (its last beat), notifications that
 -- did not go out, timer runs that failed in the last 24 hours, timers that are switched off,
 -- timer calls that got an error answer (pg_net keeps about six hours of answers), and the n8n usage
--- robot's last run, how full Frame.io is, and files that differ between a card and its task. The night run, the morning walk and the backups are not in the database:
+-- robot's last run, how full Frame.io is, files that differ between a card and its task, posts that are out but
+-- that the client's own link does not show, posts stuck on their way to a network, and the problem reports of the
+-- pages (refused saves and page errors): a kind never seen before, and one kind many times in a day. The night run, the morning walk and the backups are not in the database:
 -- docs/ops/MORNING_HEALTH.md has those reads.
 with drift as (
   select (payload->>'drift_count')::int as n,
@@ -48,6 +50,38 @@ with drift as (
   join public.deliverables d on d.id = p.task and d.client_slug = c.client and d.card_id = c.id and d.origin = c.origin and d.team = p.team
   where lower(coalesce(c.status, '')) not in ('posted', 'archived') and coalesce(p.word, '') not in ('N/A', 'Posted')
     and btrim(coalesce(p.link, '')) <> '' and btrim(coalesce(d.file_url, '')) <> '' and d.file_url <> p.link
+), hidden as (
+  -- With Collaborative mode off a client link shows a post once every part is finished or N/A (_calIsClientReady, src/index/160).
+  -- A posted one it leaves out is out in the world and missing on the client's page. All three N/A was scrapped on purpose.
+  select count(*) as n
+  from public.calendar_posts p
+  cross join lateral (values (array[coalesce(nullif(p.video_status, ''), 'In Progress'), coalesce(nullif(p.graphic_status, ''), 'In Progress'), coalesce(nullif(p.caption_status, ''), 'In Progress')])) w(words)
+  where p.status = 'Posted' and not w.words <@ array['N/A', 'Approved', 'Scheduled', 'Posted']
+    and not exists (select 1 from public.calendar_posts s where s.client = p.client and s.id = 'p_cal_settings' and s.caption ~ '"collab_mode"\s*:\s*true')
+), stuck as (
+  -- A post that a network took and never finished. After a week it is history: only the first days can still be saved.
+  select count(*) as n from public.site_post_parts_v1()
+  where status in ('queued', 'uploading', 'processing') and updated_at between now() - interval '7 days' and now() - interval '1 day'
+), kinds as (
+  -- What the pages reported in 30 days, by kind. Left out as in site_problems_v1 (test robots, a page asking what a role may
+  -- see, a reload, a second press), and browser extensions. A page error's kind is its place without the line numbers, which
+  -- move with every release.
+  select x.what, min(x.recorded_at) as first_at, bool_and(x.code = 'network_failure') as only_the_line,
+         coalesce(sum(x.times) filter (where x.recorded_at > now() - interval '24 hours'), 0) as last_day
+  from (
+    select recorded_at, code, greatest(coalesce(attempts, 1), 1) as times,
+           coalesce(nullif(ui_action, ''), operation) || ': ' || case when ui_action ~ '_uncaught$' then regexp_replace(coalesce(detail, code), ':[0-9]+:[0-9]+', '', 'g') else code end as what
+    from write_refusal_diagnostics.receipts_v1
+    where recorded_at > now() - interval '30 days' and traffic is distinct from 'automation'
+      and code not in ('description_scope_forbidden', 'asset_scope_forbidden')
+      and coalesce(ui_action, '') !~ '(reload_mid_save|double_click)$' and coalesce(detail, '') !~ 'extension at extension'
+  ) x group by x.what
+), problems as (
+  select count(*) filter (where first_at > now() - interval '24 hours' and not only_the_line) as new_n,
+         coalesce(string_agg(what, ', ' order by what) filter (where first_at > now() - interval '24 hours' and not only_the_line), '') as new_names,
+         count(*) filter (where last_day > 20) as loud_n,
+         coalesce(string_agg(what || ', ' || last_day || ' times', ', ' order by last_day desc) filter (where last_day > 20), '') as loud_names
+  from kinds
 ), facts as (
   select
     coalesce((select n from drift), -1) as drift_n,
@@ -64,6 +98,12 @@ with drift as (
     (select percent from frame) as frame_percent,
     (select at from frame) as frame_at,
     (select n from files) as files_differ,
+    (select n from hidden) as posted_hidden,
+    (select n from stuck) as posts_stuck,
+    (select new_n from problems) as new_problems,
+    (select new_names from problems) as new_problem_names,
+    (select loud_n from problems) as loud_problems,
+    (select loud_names from problems) as loud_problem_names,
     coalesce((select alerted from quota), '[]'::jsonb) as quota_alerted
 )
 select
@@ -85,11 +125,16 @@ select
     case when frame_at is null then 'Frame.io space: not checked yet.'
          when frame_at < now() - interval '36 hours' then 'Frame.io space: NOT CHECKED since ' || to_char(frame_at at time zone 'utc', 'DD Mon HH24:MI') || ' UTC.'
          else format('Frame.io is %s percent full.', floor(frame_percent)) end,
-    case when files_differ > 0 then format('%s file(s) on a card differ from the task.', files_differ) end
+    case when files_differ > 0 then format('%s file(s) on a card differ from the task.', files_differ) end,
+    case when posted_hidden > 0 then format('%s posted post(s) do not show on the client''s own page.', posted_hidden) end,
+    case when posts_stuck > 0 then format('%s post(s) stuck on their way for more than a day.', posts_stuck) end,
+    case when loud_problems > 0 then format('The same problem more than 20 times in a day (%s).', loud_problem_names) end,
+    case when new_problems > 0 then format('%s problem(s) never seen before (%s).', new_problems, new_problem_names) end
   ) as line,
   (drift_at is not null and drift_at >= now() - interval '3 hours' and drift_err is null and drift_n = 0
     and stuck_24h = 0 and failed_runs = 0 and timers_off = 0 and call_errors = 0
     and quota_at is not null and quota_at >= now() - interval '36 hours' and jsonb_array_length(quota_alerted) = 0
-    and frame_at is not null and frame_at >= now() - interval '36 hours' and frame_percent < 90 and files_differ = 0) as ok,
+    and frame_at is not null and frame_at >= now() - interval '36 hours' and frame_percent < 90 and files_differ = 0
+    and posted_hidden = 0 and posts_stuck = 0 and loud_problems = 0 and new_problems = 0) as ok,
   to_jsonb(facts) as detail
 from facts;

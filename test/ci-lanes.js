@@ -77,5 +77,15 @@ const ok = (c, m) => { assert(c, m); checks++; };
   const only = cli('[night] Slow walk|exit 9', '');
   ok(only.status === 0 && /runs in the nightly run/.test(only.stdout), 'a part with only [night] lines passes outside a deep run');
 
+  // A long log read slowly still arrives whole, with its table at the end.
+  const { spawn } = require('child_process');
+  const long = spawn(process.execPath, [path.join(__dirname, '..', 'scripts', 'ci-lanes.js'), '--lanes=1', '--retries=0'], { stdio: ['pipe', 'pipe', 'inherit'] });
+  long.stdin.end(`Long log|node -e "process.stdout.write('x'.repeat(100).concat('\\n').repeat(8000))"`);
+  let tail = '';
+  await new Promise(resolve => setTimeout(resolve, 1500));
+  long.stdout.on('data', d => { tail = (tail + d).slice(-2000); });
+  const longCode = await new Promise(resolve => long.on('close', resolve));
+  ok(longCode === 0 && /1 of 1 commands ran/.test(tail) && /runner headroom/.test(tail), 'the end of a long log is not cut off');
+
   console.log(`ci-lanes: ${checks} checks passed`);
 })().catch(e => { console.error(e); process.exit(1); });

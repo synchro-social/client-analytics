@@ -5,6 +5,7 @@ import {
   _toastEl, hideToast, showConfirm, showNotify, showToast
 } from './040-shared-briefs.js';
 import { currentNav } from './065-core-nav-intake-state.js';
+import { svTypedKeep } from './137-core-typed-boxes.js';
 import { wlNormalizeClient } from './070-core-client-names.js';
 import {
   CAL_STATUSES, _calIsTitleReviewOn, _calLoadCommentsField, _calNormStatus, _calTitleEngaged,
@@ -783,6 +784,7 @@ import { _isClientLink } from './260-production-refresh-boot.js';
             _calCloseColorPicker();
             return;
         }
+        svTypedKeep('cal', calClientSlug(calState.client), pid, 'color', post.color, color);   // a refresh before the save is done keeps it (137)
         post.color = String(color || '');
         if (!_calPendingEdits[pid]) _calPendingEdits[pid] = {};
         _calPendingEdits[pid].color = post.color;
@@ -835,7 +837,9 @@ import { _isClientLink } from './260-production-refresh-boot.js';
     async function _calSaveColors(colors) {
         const ids = [...colors.keys()].filter(id => calState.posts.some(p => p.id === id));
         ids.forEach(pid => {
-            calState.posts.find(p => p.id === pid).color = colors.get(pid);
+            const post = calState.posts.find(p => p.id === pid);
+            svTypedKeep('cal', calClientSlug(calState.client), pid, 'color', post.color, colors.get(pid));
+            post.color = colors.get(pid);
             (_calPendingEdits[pid] ||= {}).color = colors.get(pid);
         });
         _calRenderBody({ preserveScroll: true });
@@ -886,6 +890,7 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         const i = current.indexOf(key);
         if (i >= 0) current.splice(i, 1); else current.push(key);
         const csv = current.join(',');
+        svTypedKeep('cal', calClientSlug(calState.client), pid, 'platforms', post.platforms, csv);
         post.platforms = csv;
         // Removing YouTube ends any title review on this card: title_status is
         // meaningful only on an engaged YouTube card, so leaving it set strands
@@ -894,7 +899,10 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         // status — the title_tweaks comment history is kept — and persist the
         // cleared value alongside the platform change.
         const _titleStranded = (key === 'youtube' && i >= 0 && _calTitleEngaged(post));
-        if (_titleStranded) post.title_status = '';
+        if (_titleStranded) {
+            svTypedKeep('cal', calClientSlug(calState.client), pid, 'title_status', post.title_status, '');
+            post.title_status = '';
+        }
         // Reflect on the strip without redrawing the whole card so the
         // toggle feels instant. Other strips for this post (if any) get
         // refreshed too.

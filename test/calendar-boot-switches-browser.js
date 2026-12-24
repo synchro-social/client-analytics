@@ -136,9 +136,19 @@ async function open(browser, origin, o) {
         const { x, y, width } = cards[n].getBoundingClientRect();
         return { x, y, width, n: n + 1 };
       });
-      let release, reads = 0;
+      let release;
       const hold = new Promise(resolve => { release = resolve; });
-      await t.page.route('**/rest/v1/calendar_posts*', r => { reads++; return r.fallback(); });
+      // Counted in the page itself: Today's background read of the old page (097 _tdyGoWaits) can still leave as the
+      // reload starts, and reach the route handler here after the new page has opened.
+      await t.page.addInitScript(() => {
+        const real = window.fetch;
+        window.__cardReads = 0;
+        window.fetch = function (input) {
+          if (/\/rest\/v1\/calendar_posts/.test(String(input?.url || input))) window.__cardReads++;
+          return real.apply(this, arguments);
+        };
+      });
+      const reads = () => t.page.evaluate(() => window.__cardReads);
       await t.page.route('**/functions/v1/key-verify', async r => {
         if (r.request().method() === 'POST') {
           await hold;
@@ -146,9 +156,6 @@ async function open(browser, origin, o) {
         }
         return r.fallback();
       });
-      // Count the new page's reads only: Today's background read of the old
-      // page (097 _tdyGoWaits) can still leave as the reload starts.
-      t.page.once('framenavigated', () => { reads = 0; });
       await t.page.reload({ waitUntil: 'domcontentloaded' });
       const saved = await t.page.evaluate(() => {
         const root = document.querySelector('[data-cal-remembered]');
@@ -164,15 +171,15 @@ async function open(browser, origin, o) {
       expect(saved.grid === (phone ? 'grid' : 'sheet'), 'a reload keeps the previous layout in this tab');
       expect(saved.title === 'Post ' + first.n && saved.bars, 'the visible positions and status colors are already present');
       expect(saved.x === first.x && saved.y === first.y && saved.width === first.width, 'first visible card stays in place');
-      expect(!saved.private && !saved.live && saved.consumed && !reads, 'no private text, controls, shared state or reads before verification');
+      expect(!saved.private && !saved.live && saved.consumed && await reads() === 0, 'no private text, controls, shared state or reads before verification');
       release();
       await t.page.waitForSelector('[data-cal-remembered]', { state: 'detached' });
       if (phone) {
         await t.page.waitForTimeout(300);
-        expect(!reads && !(await t.page.locator('#calStrip').count()), 'denial clears the drawing and never opens the Sheet');
+        expect(await reads() === 0 && !(await t.page.locator('#calStrip').count()), 'denial clears the drawing and never opens the Sheet');
       } else {
         await t.page.waitForSelector('#calStrip .cal-card');
-        expect((await t.page.locator('#calStrip .cal-card').count()) === N, 'verification replaces the drawing with the real Sheet');
+        expect((await t.page.locator('#calStrip .cal-card').count()) === N && await reads() > 0, 'verification replaces the drawing with the real Sheet');
       }
       expect(!t.errors.length, 'no reload errors: ' + t.errors.join(' | '));
       await t.ctx.close();

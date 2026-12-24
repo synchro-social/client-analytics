@@ -1,5 +1,5 @@
 import { svLayerOverlay, svLayerRelease } from './041-core-layers.js';
-import { svCarouselArrowsSync, svCarouselAt, svCarouselGo, svCarouselKnown, svCarouselShownUrl, svCarouselStart, svCarouselSwipe } from './191-carousel-preview.js';
+import { svCarouselArrowsSync, svCarouselAt, svCarouselGo, svCarouselKnown, svCarouselPressAgain, svCarouselShownUrl, svCarouselStart, svCarouselSwipe } from './191-carousel-preview.js';
     /* THUMBNAIL ZOOM (session Thumbzoom, 2026-11-06; Sidney: "when [Kasper] clicks on the thumbnails it opens up in full
        screen ... and the same for the client's review board and the SMM review board"). One full-screen viewer for the
        three review boards: Kasper's Review Session, the client link and the SMM's Review tab, on the new review page (195)
@@ -162,7 +162,8 @@ import { svCarouselArrowsSync, svCarouselAt, svCarouselGo, svCarouselKnown, svCa
         const img = button ? button.parentElement.querySelector('img') : t.closest(TZ_DOC_SEL);
         // A picture inside its own button or link keeps that control's job (the expanded preview's button opens the surface's own lightbox).
         if (!img || img.closest('a, button, [data-cl-thumb-lock]') || !(img.getAttribute('src') || '')) return;
-        if (_tzDocOpen(img)) { e.stopPropagation(); e.preventDefault(); }
+        const turning = !button && img.closest('.sv-car-frame[data-car-url]');
+        if ((turning && svCarouselPressAgain(e, turning.dataset.carUrl)) || _tzDocOpen(img)) { e.stopPropagation(); e.preventDefault(); }
     }, true);
     // Keyboard: Enter or Space on a focused strip thumbnail (the card lists mark it role=button, tabindex=0).
     document.addEventListener('keydown', e => {

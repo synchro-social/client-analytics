@@ -115,7 +115,9 @@ async function open(browser, origin, kind, extra) {
       else { _calSavePins([name]); calState.client = name; navTo('calendar'); }
     }, { kind, name: A.name });
   };
+  // A page that is only starting has neither state yet: it is not ready, that is all.
   const ready = () => page.waitForFunction(({ kind, id }) => {
+    if (typeof sxrState !== 'object' || typeof calState !== 'object') return false;
     const s = kind === 'sxr' ? sxrState : calState;
     return !s.loading && !s.fromCache && s.posts.some(p => p.id === id);
   }, { kind, id }, { timeout: 20000 });

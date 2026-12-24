@@ -506,7 +506,7 @@ assert.strictEqual(
 
 const unitJob = workflow.match(/\n  unit:\n([\s\S]*?)(?=\n  [A-Za-z0-9_-]+:\n|$)/);
 assert.ok(unitJob, 'calendar-unit-tests defines the always-on unit job');
-assert.match(unitJob[1], /\bimage:\s*(?:public\.ecr\.aws\/docker\/library\/)?postgres:16\b/, 'always-on unit job pins PostgreSQL 16');
+assert.match(unitJob[1], /systemctl start postgresql\.service[\s\S]*show server_version[\s\S]*grep -q '\^16\\\.'/, 'always-on unit job starts the runner PostgreSQL and refuses any version but 16');
 assert.match(unitJob[1], /\bF63_REQUIRE_POSTGRES:\s*['"]?1['"]?/, 'always-on unit job requires F63 PostgreSQL execution');
 assert.match(unitJob[1], /\bPGHOST:\s*localhost\b/, 'F63 CI PostgreSQL is loopback-only');
 assert.match(unitJob[1], /\bnode test\/run-all\.js\b/, 'F63 remains auto-discovered by the unit runner');

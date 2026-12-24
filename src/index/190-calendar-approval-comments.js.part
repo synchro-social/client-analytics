@@ -2118,6 +2118,11 @@ import { svWhoPaint } from './199-who-has-it.js';
     function _calMoreSendWords(toClient) {
         return _calNoAsk ? 'This version is out on trial, so it cannot change now' : toClient ? 'Change requests are team only' : 'More send options';
     }
+    // A team change request waits while the one before it, on the same part, is still on its way.
+    function _calSendWaitsTurn(box) {
+        return !!box?.querySelector('.cal-cm-send-more') && _calComposeAudience !== 'client'
+            && !!_calReviewState.saving[_calOpenCommentsPid + '|' + _calComposeComp];
+    }
     function _calUpdateSendButtons(box) {
         const more = box?.querySelector('.cal-cm-send-more');
         if (!more) return;
@@ -2126,7 +2131,7 @@ import { svWhoPaint } from './199-who-has-it.js';
         const loading = send.hasAttribute('data-send-pending');
         const empty = !box.querySelector('textarea').value.trim();
         const noReader = _calAsksWho && !_calWhoPicked;
-        const waiting = !toClient && !!_calReviewState.saving[_calOpenCommentsPid + '|' + _calComposeComp];
+        const waiting = _calSendWaitsTurn(box);
         send.classList.toggle('is-tweak', !toClient && !noReader && !_calNoAsk);
         more.classList.toggle('is-tweak', !toClient && !noReader && !_calNoAsk);
         send.disabled = loading || empty || waiting || noReader;
@@ -4229,7 +4234,7 @@ import { svWhoPaint } from './199-who-has-it.js';
         const matches = () => held.text === modal.querySelector('#calCommentComposer')?.value && held.destination === _calEnterTarget();
         const send = modal.querySelector('.cal-cm-send');
         if (!send || !matches()) return _calCancelHeldEnter();
-        if (send.hasAttribute('data-send-pending')) {
+        if (send.hasAttribute('data-send-pending') || _calSendWaitsTurn(send.closest('.cal-cm-composer'))) {
             if (!send.hasAttribute('aria-busy')) {
                 send.setAttribute('aria-busy', 'true');
                 send.insertAdjacentHTML('beforeend', svSpinHtml('Waiting to send'));
@@ -4259,10 +4264,11 @@ import { svWhoPaint } from './199-who-has-it.js';
             // Enter follows the send button: nothing is sent while it waits.
             const sendBtn = e.target && e.target.closest && e.target.closest('.cal-cm-composer')
                 ? e.target.closest('.cal-cm-composer').querySelector('.cal-cm-send') : null;
-            if (sendBtn && sendBtn.hasAttribute('data-send-pending')) {
+            if (sendBtn && (sendBtn.hasAttribute('data-send-pending') || _calSendWaitsTurn(sendBtn.closest('.cal-cm-composer')))) {
                 // Enter inside the short window while the card's link is looked up used to do nothing at all
                 // and say nothing: the words stayed in the box, unsent, and the person believed they had sent
-                // them. It now counts as the send and goes the moment the notes finish loading.
+                // them. It now counts as the send and goes the moment the notes finish loading. The same for a second
+                // request written while the first is still being sent: it goes right after it.
                 if (_calOpenCommentsPid && e.target.value.trim()) {
                     _calEnterWhenReady = { destination: _calEnterTarget(), text: e.target.value };
                     _calCheckHeldEnter(document.getElementById('calCommentsModal'));

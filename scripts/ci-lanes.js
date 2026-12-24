@@ -199,5 +199,8 @@ if (require.main === module) {
   const retries = get('retries') === null ? 1 : Number(get('retries'));
   if (!(retries >= 0 && retries <= 1)) throw new Error('--retries must be 0 or 1');
   runLanes(items, { lanes, retries, title: get('title') || 'Checks', summaryFile: process.env.GITHUB_STEP_SUMMARY })
-    .then(r => process.exit(r.failed.length || r.stopped ? 1 : 0), e => { console.error(e); process.exit(2); });
+    // Exit only once the log is written: it goes down a pipe, and leaving at once cut its end off, the table of
+    // results and the last checks' output with it (seen on every run of one part, 23 Dec 2026).
+    .then(r => (r.failed.length || r.stopped ? 1 : 0), e => { console.error(e); return 2; })
+    .then(code => process.stdout.write('', () => process.exit(code)));
 }

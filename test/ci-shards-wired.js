@@ -50,8 +50,6 @@ const SPLIT = {
   'browser-guards': { key: 'part' },
   'repair-checkpoint': { key: 'part' },
   'staff-phone-rules': { key: 'part', quarters: 4 },
-  // The two parts run the same gates against two different builds of the page, on purpose.
-  'split-preview': { key: 'part', sameInEveryPart: true },
 };
 for (const [job, spec] of Object.entries(SPLIT)) {
   const block = jobBlock(WF, job);
@@ -71,7 +69,7 @@ for (const [job, spec] of Object.entries(SPLIT)) {
     assert(st.cmds.length > 0, `${job}: part ${part} runs no test`);
     for (const c of st.cmds) {
       assert(c.name && /\bnode\s/.test(c.cmd), `${job}: lane line "${c.name}" needs a name and a node command`);
-      assert(spec.sameInEveryPart || !seenCmd.has(c.cmd), `${job}: "${c.cmd}" runs in part ${seenCmd.get(c.cmd)} and part ${part}`);
+      assert(!seenCmd.has(c.cmd), `${job}: "${c.cmd}" runs in part ${seenCmd.get(c.cmd)} and part ${part}`);
       seenCmd.set(c.cmd, part);
       const q = c.cmd.match(/--shard=(\d+)\/(\d+)/);
       if (q) { assert.equal(Number(q[2]), spec.quarters, `${job}: "${c.name}" splits into ${q[2]} but the job expects ${spec.quarters}`); quarters.push(Number(q[1])); }

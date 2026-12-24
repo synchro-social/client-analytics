@@ -18,19 +18,21 @@ import { _isClientLink } from './260-production-refresh-boot.js';
        reads the card and the switches, and a refresh in that second lost it. Two things differ from words. One that had
        left and is something else by now has landed and moved on, so nothing is asked. And one older than ten minutes is
        not set by itself: the card may have changed under it, so the page asks. A day a post was moved to is the same
-       (OPEN_REPAIRS 919): dragged to one day and then another, a refresh kept only the first. */
+       (OPEN_REPAIRS 919): dragged to one day and then another, a refresh kept only the first. So are a card's color and
+       the platforms picked on it. */
     const SV_TYPED_PREFIX = 'sv_typed_boxes_v1:';
     const SV_TYPED_KEPT_MS = 7 * 24 * 60 * 60 * 1000;
     const SV_TYPED_OTHER_TAB_MS = 30 * 1000;
     const SV_TYPED_SENT_MAX = 6;
     const SV_TYPED_STATUS_FRESH_MS = 10 * 60 * 1000;
     const SV_TYPED_REPAIR_WAIT_MS = 2 * 1000;
-    const _svTypedIsStatus = field => field === 'scheduled_date' || /_status$/.test(field);   // picked, not typed
+    const _svTypedIsStatus = field => /_status$|^(scheduled_date|color|platforms)$/.test(field);   // picked, not typed
     const SV_TYPED_BOXES = {
         sxr: { name: 'title', creative_direction: 'creative direction', asset_url: 'video link', thumbnail_url: 'thumbnail link',
             video_status: 'video status', graphic_status: 'thumbnail status' },
         cal: { asset_url: 'video link', thumbnail_url: 'thumbnail link',
-            video_status: 'video status', graphic_status: 'thumbnail status', caption_status: 'caption status', title_status: 'title status', scheduled_date: 'date' },
+            video_status: 'video status', graphic_status: 'thumbnail status', caption_status: 'caption status', title_status: 'title status', scheduled_date: 'date',
+            color: 'color', platforms: 'platform choice' },
         // A list of links holds them all; 050 fills the older one-link field from it.
         tpl: { reels_reference_link_list: 'reference reel links', thumbnails_photos_link_list: 'client photos links', thumbnails_canva_link_list: 'Canva links', reels_editor_folder_link: 'editor folder link' }
     };
@@ -160,7 +162,7 @@ import { _isClientLink } from './260-production-refresh-boot.js';
                 else if (started && !(status && Date.now() - row.at > SV_TYPED_STATUS_FRESH_MS)) {
                     again[field] = row.t;
                     _svTypedHere.add(key);
-                    if (Date.now() - row.at > 60 * 1000) { if (status) statusBack = field === 'scheduled_date' ? 'date' : 'status'; else back = true; }
+                    if (Date.now() - row.at > 60 * 1000) { if (status) statusBack = /_status$/.test(field) ? 'status' : SV_TYPED_BOXES[surface][field]; else back = true; }
                 } else asks.push({ pid, field, row, key });
             }
             if (Object.keys(again).length) view.send(pid, again);

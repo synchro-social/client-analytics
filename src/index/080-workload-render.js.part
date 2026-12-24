@@ -1,5 +1,5 @@
 import { svLayerOpen, svLayerRelease } from './041-core-layers.js';
-import { _writeUiErrWhere, _writeUiReviewEvent, _writeUiStackWhere, _writeUiTrackSave } from './120-calendar-flags-write-repair.js';
+import { _writeUiReviewEvent, _writeUiWatchErrors, _writeUiTrackSave } from './120-calendar-flags-write-repair.js';
 import { showNotify } from './040-shared-briefs.js';
 import { svCalmHtml, svCalmSet } from './097-today.js';
 import { WL_DEADLINE_PREF_KEY, WL_FILTERS_KEY, WL_VIEW_PREF_KEY, wlState } from './066-core-workload-state.js';
@@ -848,22 +848,7 @@ import { _prodApplyGatewayRow } from './230-production-create-comments.js';
             }
         } catch (e) {}
         const on = () => !!document.querySelector('.workload-view');
-        addEventListener('error', e => {
-            try {
-                if (!on() || !e) return;
-                const msg = String(e.message || '');
-                // OPEN_REPAIRS 645: a cross-origin "Script error." is kept (as script_error); other empty ones are noise.
-                if (!e.error && (/ResizeObserver/.test(msg) || (!e.filename && !/^script error\.?$/i.test(msg)))) return;
-                _wlReport('workload_uncaught', 'uncaught_error', null, e.error && e.error.stack ? _writeUiStackWhere(e.error) : _writeUiErrWhere(e.error && e.error.name, e.filename, e.lineno, e.colno, (e.error && e.error.message) || msg));
-            } catch (x) {}
-        });
-        addEventListener('unhandledrejection', e => {
-            try {
-                if (!on() || !e) return;
-                const r = e.reason;
-                _wlReport('workload_uncaught', 'unhandled_rejection', null, r && typeof r === 'object' ? _writeUiStackWhere(r) : 'NonError');
-            } catch (x) {}
-        });
+        _writeUiWatchErrors(on, (code, where) => _wlReport('workload_uncaught', code, null, where));
     }
 
     async function _wlPlanWriteRequest(issue, planDate) {
