@@ -152,9 +152,74 @@ async function run(cardWrite) {
   } finally { await S.close(); }
 }
 
+// 5. Each change answers for itself: a failure of one is never read as the failure, or the success, of another.
+async function apart() {
+  const fresh = async (what, go) => {
+    const S = await createEnv({});
+    try {
+      const A = await S.newPage();
+      await S.openCalendar(A);
+      await go(S, A);
+      check(A.errors.length === 0, what + ': no page errors ' + JSON.stringify(A.errors));
+    } finally { await S.close(); }
+  };
+  const idle = A => waitFor(() => A.evaluate(() => !_calSaveInFlight.p_t1 && !_calPendingEdits.p_t1), 20000);
+  const put = (A, field, value) => A.evaluate(([field, value]) => {
+    const post = calState.posts.find(p => p.id === 'p_t1');
+    post[field] = value;
+    (_calPendingEdits.p_t1 = _calPendingEdits.p_t1 || {})[field] = value;
+    _calFlushCardSave('p_t1');
+  }, [field, value]);
+
+  // The server refused a link while its person was signing out, and a teammate has set a newer one since.
+  await fresh('refused while signing out', async (S, A) => {
+    S.behave['cal-upsert'] = { delay: 1500, mode: 'http', status: 400, body: { ok: false, error: 'refused' }, commit: false, times: 1 };
+    await put(A, 'asset_url', 'https://example.invalid/older.mp4');
+    await waitFor(async () => S.upserts.length > 0, 8000);
+    const identity = await A.evaluate(() => { const was = _syncviewStaffIdentityLoad(); _syncviewStaffSignOut(); return was; });
+    await idle(A);
+    S.setCardField('p_t1', { asset_url: 'https://example.invalid/newer.mp4' }, 'teammate later');
+    await S.realtime();
+    await sleep(3000);
+    await A.evaluate(was => { _syncviewStaffIdentitySave(was); _syncviewAcceptStaffVerification(); _calUnsentSignedIn(); }, identity);
+    await sleep(2500);
+    check(S.card('p_t1').asset_url === 'https://example.invalid/newer.mp4', 'refused while signing out: the newer link stays (' + S.card('p_t1').asset_url + ')');
+  });
+
+  // A caption note whose card save failed while another change on the card waited its turn.
+  await fresh('caption note', async (S, A) => {
+    S.behave['cal-upsert'] = { delay: 1500, mode: 'reject', times: 2 };
+    await A.evaluate(() => {
+      const now = new Date().toISOString();
+      _noteOutboxPut({ id: 'cmt_cap_1', surface: 'notes', kind: 'note', pid: 'p_t1', comp: 'caption', parent_id: null, body: 'Caption note words', author: 'x', role: 'smm', audience: 'internal', is_tweak: false, created_at: now, at: Date.now(), state: 'sending' });
+      _noteOutboxSend('cmt_cap_1').then(ok => { window.noteSent = ok; });
+    });
+    await waitFor(async () => S.upserts.length > 0, 8000);
+    await put(A, 'cta', 'Queued behind the note');
+    await waitFor(() => A.evaluate(() => 'noteSent' in window), 15000);
+    const kept = await A.evaluate(() => [window.noteSent, (_noteOutboxGet('cmt_cap_1') || {}).state]);
+    check(kept[0] === false && kept[1] === 'failed', 'caption note: not saved, so it is kept and says so (' + kept.join(', ') + ')');
+  });
+
+  // Words for one trial version move no status: an older status the server refused is not theirs.
+  await fresh('words only', async (S, A) => {
+    S.behave['gw:status'] = { mode: 'http', status: 409, body: { ok: false, error: 'invalid_transition' }, commit: false, times: 5 };
+    await A.evaluate(() => _calStatusPick('p_t1', 'For SMM Approval', 'video'));
+    await waitFor(async () => await markOf(A, 'p_t1') === 'error', 8000);
+    await idle(A);
+    delete S.behave['gw:status'];
+    await A.evaluate(() => { _calReviewState.drafts['p_t1|video'] = 'Shorten the intro'; _calReviewRequestTweak('p_t1', 'video', { keepStatus: true }); });
+    await waitFor(async () => /Shorten the intro/.test(S.card('p_t1').video_tweaks || ''), 15000);
+    await waitFor(() => A.evaluate(() => !_calReviewState.saving['p_t1|video']), 15000);
+    const now = await A.evaluate(() => [_calReviewState.errors['p_t1|video'] || '', _calReviewState.drafts['p_t1|video'] || '']);
+    check(/Shorten the intro/.test(S.card('p_t1').video_tweaks || '') && !now[0] && !now[1], 'words only: saved, and shown as saved (' + now.join(' | ') + ')');
+  });
+}
+
 (async () => {
   await run(false);
   await run(true);
+  await apart();
   if (failures.length) { console.error('\ncal-offline-resend: ' + failures.length + ' FAILED\n- ' + failures.join('\n- ')); process.exit(1); }
   console.log('\ncal-offline-resend: all checks passed');
 })().catch(e => { console.error(e); process.exit(1); });

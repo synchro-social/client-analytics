@@ -2768,6 +2768,8 @@ import { svWhoHtml, svWhoNobody, svWhoPaint } from './199-who-has-it.js';
             }
         } catch (e) {
             console.warn('[Calendar] save failed', e);
+            // Read before the report below, which signs a refused key out by itself: that is a refusal, not somebody leaving.
+            const leftMeanwhile = !_isClientLink && !!madeBy && _writeUiPrincipalKey() !== madeBy;
             /* OPEN_REPAIRS 733: the report names the part whose status push was refused (video or graphic), when one
                was. The first native_link_required from a client link named only the card, which has a thumbnail work
                item, so it read as a linked card being refused; it was the card's video, which has none. */
@@ -2797,10 +2799,12 @@ import { svWhoHtml, svWhoNobody, svWhoPaint } from './199-who-has-it.js';
             const saveError = _writeUiFailureSentence(e, 'save failed');
             _calNoteFailed(realId, edits, saveError);
             // The line was down or the server busy: on a client link what they wrote goes again by itself.
+            const lineDown = CAL_NETWORK_FAILURE_RE.test(String(saveError));
             // On a staff page: they signed out while it was on its way, so it goes when they are back (_calUnsentSignedIn).
-            const signedOut = !_isClientLink && !!madeBy && _writeUiPrincipalKey() !== madeBy;
+            // What the server refused for another reason stays with Retry: sent later, it could undo somebody's newer change.
+            const signedOut = leftMeanwhile && (lineDown || Number(e?.status) === 401 || /^HTTP 401$/.test(String(e?.message)));
             if (signedOut) _calUnsentWaits = true;
-            const goesAgain = signedOut || CAL_NETWORK_FAILURE_RE.test(String(saveError))
+            const goesAgain = signedOut || lineDown
                 || (_isClientLink && CAL_CLIENT_GOES_AGAIN_RE.test(String(e && e.message || '')));
             // A status the server refused, and said so, is not tried again after a refresh. One newer than this save stays.
             if (!goesAgain) CAL_COMPONENTS.concat('title').map(c => c + '_status').concat('scheduled_date').forEach(f => {

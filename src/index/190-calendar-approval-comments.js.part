@@ -1513,7 +1513,7 @@ import { svWhoPaint } from './199-who-has-it.js';
                             : 'Change request already saved')));
                 return;
             }
-            const failed = _calSaveFailure(current, [comp + '_status', comp + '_tweaks']);
+            const failed = _calSaveFailure(current, keepStatus ? [comp + '_tweaks'] : [comp + '_status', comp + '_tweaks']);
             if (failed) {
                 const confirmed = _writeUiLegacyCommittedTweak(
                     'calendar', _legacySlug, pid, comp, current
@@ -2737,10 +2737,9 @@ import { svWhoPaint } from './199-who-has-it.js';
                     const post = calState.posts.find(p => p.id === pid);
                     // A caption or title note lives only on the card row: its
                     // card save failing means it is not saved.
-                    if (ok && post && post._saveError && !_writeUiComponentHasWorkItem(entry.comp || _calFindCompForCommentId(post, entry.id))
-                        && !/^Not saved yet: /.test(String(post._saveError))) {
-                        ok = false; error = post._saveError;
-                    }
+                    const part = ok && post ? entry.comp || _calFindCompForCommentId(post, entry.id) : '';
+                    const failed = ok && post && !_writeUiComponentHasWorkItem(part) ? _calSaveFailure(post, [part + '_tweaks']) : '';
+                    if (failed) { ok = false; error = failed; }
                 }
             } catch (e) { ok = false; error = _writeUiFailureSentence(e); }
             if (ok === null) {   // stopped, not refused: it goes on when its notes are open again
