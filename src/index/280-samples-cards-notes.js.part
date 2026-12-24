@@ -808,6 +808,13 @@ import { svSxrMark, svClientPostStart } from './199-card-links.js';
         // side of the coverage comparison so the two sets stay comparable.
         return _prodRootAudienceClientRows(_sxrCommentsFor(post, comp));
     }
+    /* A client's thread read is as old as the last time Notes was opened. Once they send something from the Review
+       panel it no longer holds their newest note, and the open page left that note out (2026-12-24). So the read is
+       dropped: the card's own notes are shown, as on a fresh load, and Notes reads the thread again when it opens. */
+    function _sxrClientReadSpent(post, comp) {
+        const reads = _isClientLink && post && post._canonicalCommentReads;
+        if (reads) delete reads[_writeUiNativeId(post, comp)];
+    }
     function _sxrCommentsForView(post, comp) {
         if (!_isClientLink) {
             const list = svNoteActsView('sxr', post && post.id, _sxrCommentsFor(post, comp));
@@ -1430,6 +1437,7 @@ import { svSxrMark, svClientPostStart } from './199-card-links.js';
         const _now = new Date().toISOString();
         list.push({ id: _sxrMintCommentId(), parent_id: null, author: _sxrCurrentAuthor(), role, is_tweak: false, audience: (role === 'client') ? 'client' : 'internal', body, created_at: _now, updated_at: _now, done: false, done_at: '', done_by: '' });
         _sxrSetCommentsFor(post, comp, list);
+        _sxrClientReadSpent(post, comp);
         post.updated_at = _now;
         _sxrReviewState.drafts[key] = ''; _sxrReviewState.saving[key] = true; _sxrReviewState.errors[key] = '';
         delete _sxrReviewState.draftActionIds[key];
@@ -1793,6 +1801,7 @@ import { svSxrMark, svClientPostStart } from './199-card-links.js';
                 _sxrRenderBody({ preserveScroll: true });
                 return;
             }
+            _sxrClientReadSpent(current, comp);
             let deliveryPending = false;
             let deliveryOutcome = null;
             if (deferredLegacyOutboxIds.length) {

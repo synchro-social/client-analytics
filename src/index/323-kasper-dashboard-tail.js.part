@@ -51,7 +51,7 @@ import { _kasperLoadReview, _kasperReviewInFlight } from './330-kasper-review-hi
         if (_syncviewStaffCan('onboarding')) {
             const loadOnboarding = tpl => {
                 if (tpl.obvLoading() || Array.isArray(tpl.obvSubs())) return;
-                tpl.obvSetMode('full');
+                tpl.obvSetMode(_syncviewStaffCan('clients-admin') ? 'full' : 'edge');   // as the page itself (321)
                 tpl.obvEnsureLoaded();
             };
             const tpl = svAreaApi('templates');
@@ -770,7 +770,7 @@ import { _kasperLoadReview, _kasperReviewInFlight } from './330-kasper-review-hi
         return `${_caPhone() ? '<div class="ca-scrim" onclick="_caMgrClose()"></div>' : ''}<div class="ca-mgr-pop" id="caMgrPop" role="menu" aria-label="Social media manager for ${_calEscAttr(_caName(r))}">
                 <div class="ca-mgr-title">Social media manager${_caPhone() ? ' for ' + _calEsc(_caName(r)) : ''}</div>
                 ${opts || '<div class="ca-none">No managers yet.</div>'}
-                <div class="ca-mgr-foot">One manager per client. The change is kept in the history, and the Sheet copy follows.</div>
+                <div class="ca-mgr-foot">One manager per client. The change is kept in the history.</div>
             </div>`;
     }
     async function _caMgrPick(managerSlug) {

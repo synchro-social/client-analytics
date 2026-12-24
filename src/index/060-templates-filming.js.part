@@ -177,12 +177,15 @@ import { _kasperRefreshTabCounts } from './322-core-kasper-tab-counts.js';
     function _obvSetWarn(value) { _obvWarn = value; }
     function _obvSetLoadedAt(value) { _obvLoadedAt = value; }
     function _obvSetLoading(value) { _obvLoading = value; }
-    function _obvSetMode(value) { _obvMode = value; }
+    // The two lists differ (with and without logins), so one is never shown as the other: a change of mode reads again.
+    function _obvSetMode(value) { if (value !== _obvMode) { _obvSubs = null; _obvSelected = null; } _obvMode = value; }
     let _obvSlugSet = null, _obvSlugLoading = false;  // slugs that have any onboarding record (client-profile button)
     let _obvSlugFresh = false;  // true once this page load has fetched the lists (the saved copy alone is not fresh)
 
     const OBV_GENRE = { inspirational:'Inspirational', ambient:'Ambient / Cinematic', lofi:'Lofi / Chill', piano:'Emotional Piano', guitar:'Acoustic Guitar', synth:'Synth', spiritual:'Spiritual', classical:'Classical', trending:'Trending / TikTok' };
     const OBV_SUB = { elegant:'Elegant', native:'Native', bold:'Bold', banner:'Banner', boxed:'Boxed banner', minimal:'Minimal', none:'No subtitles' };
+    const OBV_STYLING = { yes:'Yes', maybe:'Maybe', no:'No' };
+    const OBV_FILM_AT = { home:'Home', office:'Office', studio:'Studio', clinic:'Clinic', other:'Other' };
     const OBV_BROLL = { stock:'Stock footage', ai:'AI-generated', mix:'Mix of both', own:'My own footage', none:'No B-roll' };
     const OBV_FRAMING = { closeup:'Close-up', mid:'Mid-shot', wide:'Wide', mixed:'Mixed' };
     const OBV_CLOTHING = { formal:'Formal / suit', smart_casual:'Smart casual', casual:'Casual', streetwear:'Streetwear', athletic:'Activewear', branded:'Branded merch', elegant:'Elegant' };
@@ -350,7 +353,9 @@ import { _kasperRefreshTabCounts } from './322-core-kasper-tab-counts.js';
     function _obvRenderStandalone(){
       const wrap = document.getElementById('obvStandaloneWrap'); if(!wrap) return;
       if (_obvSubs === null) { wrap.innerHTML = _svLoadingSkeletonHtml('onboarding'); return; }
-      const sub = (_obvSubs||[]).find(s => (s.slug||'') === _obvStandaloneSlug);
+      // The same doubled name _obvHasOnboarding accepts: it showed the button, and this page then said "no form".
+      const at = slug => (_obvSubs||[]).find(s => (s.slug||'') === slug);
+      const sub = at(_obvStandaloneSlug) || at(_obvStandaloneSlug + _obvStandaloneSlug);
       if (!sub) { wrap.innerHTML = `<div class="obv-empty">No onboarding form on file for this client.</div>`; return; }
       wrap.innerHTML = _obvDetail(sub, { contact:false, creds:false }).replace(/<button class="obv-back"[\s\S]*?<\/button>/, '');
     }
@@ -434,7 +439,7 @@ import { _kasperRefreshTabCounts } from './322-core-kasper-tab-counts.js';
       }
       let body;
       if (_obvSubs === null) body = _svLoadingSkeletonHtml('onboarding');
-      else if (_obvError && !_obvSubs.length) body = `<div class="obv-empty">Couldn't load submissions (${_obvEsc(_obvError)}).<br><small>The current onboarding reader failed. Keep the access boundary in place and ask the SyncView operator to investigate.</small></div>`;
+      else if (_obvError && !_obvSubs.length) body = `<div class="obv-empty">Couldn't load submissions (${_obvEsc(_obvError)}).<br><small>Try the refresh button. If it stays like this, tell Sidney.</small></div>`;
       else if (!_obvSubs.length) body = `<div class="obv-empty">No onboarding submissions yet.</div>`;
       else {
         // Three sections: Standard = client_onboarding; AI = ai_client_onboarding;
@@ -495,7 +500,7 @@ import { _kasperRefreshTabCounts } from './322-core-kasper-tab-counts.js';
     function _obvText(a,k){ const v=a[k]; return (v==null||v==='')?'':String(v); }
     function _obvLink(v){ if(!v) return ''; const u=String(v); const safe=_obvEsc(u); const href = /^https?:\/\//i.test(u) ? safe : ('https://'+safe); return `<a href="${href}" target="_blank" rel="noopener">${safe}</a>`; }
     function _obvRow(label, valueHtml){ if(!valueHtml) return ''; return `<div class="obv-row"><div class="obv-row-l">${_obvEsc(label)}</div><div class="obv-row-v">${valueHtml}</div></div>`; }
-    function _obvList(arr, map){ if(!Array.isArray(arr)||!arr.length) return ''; return _obvEsc(arr.map(x=>(map&&map[x])||x).join(', ')); }
+    function _obvList(arr, map){ if(typeof arr==='string'&&arr) arr=[arr]; if(!Array.isArray(arr)||!arr.length) return ''; return _obvEsc(arr.map(x=>(map&&map[x])||x).join(', ')); }
     // Reference fields are free-text textareas where clients paste links (often several, with
     // notes). Preserve line breaks and turn any URLs into clickable links.
     function _obvLinkify(v){ if(v==null||v==='') return ''; return _obvEsc(String(v)).replace(/\n/g,'<br>').replace(/(https?:\/\/[^\s<]+)/g,'<a href="$1" target="_blank" rel="noopener">$1</a>'); }
@@ -598,7 +603,9 @@ import { _kasperRefreshTabCounts } from './322-core-kasper-tab-counts.js';
         // legacy field from the earlier form version — kept so old submissions still render.
         _obvRow('Clips they like', (Array.isArray(a.clips)&&a.clips.length) ? a.clips.map(c=>_obvLink(c&&c.link)).filter(Boolean).join('<br>') : _obvLink(_obvText(a,'clips_you_like'))),
         _obvRow('Subtitles', _obvSubtitle(a)),
+        // The form keeps one choice as a word, not a list, so it never showed here (24 Dec 2026).
         _obvRow('B-roll', _obvList(a.broll, OBV_BROLL)),
+        _obvRow('Their own B-roll', _obvLinkify(_obvText(a,'broll_link'))),
         _obvRow('Music genres', _obvList(a.music, OBV_GENRE)),
         _obvRow('Music reference', _obvLink(_obvText(a,'music_refs'))),
         _obvRow('Video reference', _obvLinkify(_obvText(a,'video_reference'))),
@@ -622,8 +629,8 @@ import { _kasperRefreshTabCounts } from './322-core-kasper-tab-counts.js';
         _obvRow('Outfits they love', _obvLink(_obvText(a,'outfit_photos'))),
         _obvRow('Colours they wear / never wear', _obvEsc(_obvText(a,'colours_wear'))),
         _obvRow('Signature items', _obvEsc(_obvText(a,'signature_items'))),
-        _obvRow('Styling help', _obvEsc(_obvText(a,'styling_help'))),
-        _obvRow('Where they film', _obvEsc(_obvText(a,'film_location'))),
+        _obvRow('Styling help', _obvEsc(OBV_STYLING[a.styling_help]||_obvText(a,'styling_help'))),
+        _obvRow('Where they film', _obvEsc(OBV_FILM_AT[a.film_location]||_obvText(a,'film_location'))),
         _obvRow('Filming space video', _obvLink(_obvText(a,'film_space_video'))),
         _obvRow('Filming spaces (other)', _obvEsc(_obvText(a,'film_location_other'))),
         _obvRow('Filming space photos', _obvLink(_obvText(a,'film_space_photos'))),
@@ -663,6 +670,7 @@ import { _kasperRefreshTabCounts } from './322-core-kasper-tab-counts.js';
         <button class="obv-back" onclick="_obvBack()">← All submissions</button>
         <div class="obv-detail-head"><div class="obv-detail-name">${_obvEsc(name)}</div>
           <div class="obv-detail-meta">${metaStr}</div></div>
+        ${contact ? sec('People', _obvRow('Keep in the loop', _obvEsc(_obvText(a,'comms_people')).replace(/\n/g,'<br>'))) : ''}
         ${sec('Brand &amp; audience', brand)}
         ${sec('Style', style)}
         ${sec('Photos &amp; source', assets)}

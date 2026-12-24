@@ -174,7 +174,7 @@ add('client-manager-menu','clients',clientMenus,async page=>{
     const viewport=page.viewportSize();
     await page.setViewportSize({width:1440,height:900});
     await page.waitForFunction(()=>!document.documentElement.classList.contains('pocket-admin-phone'));
-    expect((await page.locator('.ca-mgr-foot').textContent()).includes('the Sheet copy follows'),'Clients: desktop manager footer is restored');
+    expect((await page.locator('.ca-mgr-foot').textContent()).includes('The change is kept in the history'),'Clients: desktop manager footer is restored');
     await page.setViewportSize(viewport);
     await page.waitForFunction(()=>document.querySelector('.ca-mgr-foot')?.classList.contains('pocket-admin-manager-copy'));
     expect(await page.locator('.ca-mgr-foot').textContent()===phoneCopy,'Clients: phone manager footer returns after resizing');
