@@ -4,7 +4,6 @@ import {
 } from './066-core-workload-state.js';
 import { wlIsActiveStatus, wlIsAllowedEditor, wlValidRfc3339Timestamp } from './069-workload-planning-helpers.js';
 import { wlCanonicalClient, wlIsAllowedClient } from './070-core-client-names.js';
-import { wlAutoPlanDate, wlPlanDate } from './071-workload-planner.js';
 import {
   renderWorkloadAll, wlApplyData, wlClearBackgroundRefreshFailure, wlDueWriteRoute,
   wlMarkBackgroundRefreshFailure, wlRefetchSilent
@@ -2614,22 +2613,24 @@ import { _prodBrowserProjectionMissing, _prodDeliverableLive, _prodHeaders } fro
             wlState.refreshMissing = 0;
             wlState.refreshMissingPinned = 0;
         }
+        const drawnDays = new Map();
+        if (fastPainted) {
+            for (const [day, issues] of wlState.calendarByDate) for (const issue of issues) drawnDays.set(String(issue.id || ''), day);
+        }
         wlApplyData(payload.issues, payload.fetchedAt);
         // If this load fast-painted at automatic estimates, flag the items whose
-        // authoritative day differs from that estimate so the next render can
-        // animate only their bounded settle. Two sources: a manually planned
-        // item whose saved day differs, and an automatic item the capacity pass
-        // moved off a full day (that pass can only run once the plan snapshot
-        // reveals which items are pinned, so it too lands after the fast paint).
+        // authoritative day differs from the day they were drawn on, so the next
+        // render can animate only their bounded settle: a saved day the estimate
+        // could not know, or a card such a pin made room for or pushed on.
         // Cleared and consumed by the settle pass in initWorkloadView.
         if (fastPainted && wlState.planHasSnapshot) {
             const moved = new Set();
-            for (const issue of payload.issues || []) {
-                if (!issue || !issue.isSubIssue) continue;
-                const manual = wlPlanDate(issue);
-                if (manual && manual !== wlAutoPlanDate(issue)) moved.add(String(issue.id || ''));
+            for (const [day, issues] of wlState.calendarByDate) {
+                for (const issue of issues) {
+                    const id = String(issue.id || '');
+                    if (drawnDays.has(id) && drawnDays.get(id) !== day) moved.add(id);
+                }
             }
-            for (const issueId of wlState.autoPlacementByIssueId.keys()) moved.add(String(issueId));
             _wlSettleAnimIds = moved.size ? moved : null;
         }
         return payload;
