@@ -12,28 +12,38 @@ import { svNoteAct } from './196-note-actions.js';
 import { svReactionsOf } from './197-note-reactions.js';
 import { _prodCanonicalCommentGate, _prodCardCommentsPending, _prodProjectCanonicalCardComments } from './230-production-create-comments.js';
 import { _isClientLink } from './260-production-refresh-boot.js';
-import { svpAsk, svpCalm, svpEsc, svpIcon, svpOn, svpOne, svpPage, svpPost, svpSay, svpSheet, svpSkin, svpTag, svpToastAt } from './410-phone-base.js';
-import { svpLanded, svpName } from './415-phone-edit.js';
+import { _msgCanUse, _msgMark, _msgPaintCounts, _msgState } from './326-core-messages-inbox.js';
+import { svpAsk, svpCalm, svpEsc, svpHere, svpIcon, svpOn, svpOne, svpPage, svpPost, svpSay, svpSheet, svpSkin, svpTag } from './410-phone-base.js';
+import { svpLanded, svpName, svpSetStatus, svpTrouble } from './415-phone-edit.js';
     /* THE NEW PHONE INTERFACE: the notes of a post. What still has to change first, then the notes, then what is done.
        How a note looks and the box to write in are shared with Messages (445). Everything is saved by the notes' own
        paths (190, 196, 197): a note waits in their outbox, with its words, until the server has it.
        The box is one element that is never drawn again while the page is open, so nothing typed can go. */
     const SVP_EMOJI = { '❤️': 'Heart', '👍': 'Thumbs up', '🔥': 'Fire', '😂': 'Laughing', '🎉': 'Party', '🙏': 'Thank you' };
     let _svpNt = null;
+    const _svpNtAsked = new Set(), _svpNtOwn = new Set();   // changes asked for here; what is being saved from here
     const svpNotesShowing = pid => !!_svpNt && _svpNt.pid === String(pid);
     window.svpNotesShowing = svpNotesShowing;   // 190 and 196: a refusal is said on this page, not in a small message too
 
     /* ---- one note ---- */
     const _svpWholeIds = new Set();   // long notes a person opened
     const svpNoteHurt = c => String(c.id).replace(/[^\w-]/g, '');
+    // Why it was not sent, in a few plain words. The app's own words for a refusal are for who repairs it, and stay out of here.
+    function svpNotSent(why) {
+        const t = String(why || '');
+        const say = navigator.onLine === false || /failed to fetch|load failed|network|aborted|never got an answer/i.test(t) ? 'Check your internet.'
+            : /invalid_comment_body/.test(t) ? 'It is too long.' : /forbidden/i.test(t) ? 'You are not allowed to write here.' : /comment_parent/.test(t) ? 'The note it answers is gone.'
+            : /\(code: |native|gateway|service|HTTP|_|^[a-z]/.test(t) ? '' : t.replace(/ — /g, ', ');
+        return ('Not sent. ' + say).trim();
+    }
     // Under a note of mine that is not in yet.
     function svpNoteOut(c) {
         if (!c._outbox || c._outbox === 'sent') return '';
         if (c._outbox === 'failed') {
             if (c._outboxRequest) return `<div class="svp-nt-out is-bad" role="alert"><span>Not sent yet. It goes when the connection is back.</span><button type="button" data-n="again-ask">Try again</button></div>`;
-            return `<div class="svp-nt-out is-bad" role="alert"><span>Not sent. ${svpEsc(String(c._outboxError || '').replace(/ — /g, ', '))}</span><button type="button" data-n="again" data-id="${svpEsc(c.id)}">Try again</button><button type="button" data-n="drop" data-id="${svpEsc(c.id)}">Discard</button></div>`;
+            return `<div class="svp-nt-out is-bad" role="alert"><span>${svpEsc(svpNotSent(c._outboxError))}</span><button type="button" data-n="again" data-id="${svpEsc(c.id)}">Try again</button><button type="button" data-n="drop" data-id="${svpEsc(c.id)}">Discard</button></div>`;
         }
-        return navigator.onLine === false && !c._ask ? '<div class="svp-nt-out" role="status"><span>Waiting for your connection. It sends by itself.</span></div>'
+        return navigator.onLine === false ? '<div class="svp-nt-out" role="status"><span>Waiting for your connection. It sends by itself.</span></div>'
             : '<div class="svp-nt-out"><span class="svp-nt-spin svp-spin" role="status" aria-label="Sending"></span></div>';
     }
     // The emojis under a note. A tap puts yours on or takes it back; a client only sees them.
@@ -43,7 +53,10 @@ import { svpLanded, svpName } from './415-phone-edit.js';
         if (!by.size || c.deleted) return '';
         return `<div class="svp-nt-emo">${[...by].map(([e, all]) => { const says = `${SVP_EMOJI[e] || 'Emoji'} from ${_isClientLink ? 'the Synchro team' : all.map(r => String(r.by || 'the team').trim()).join(', ')}`, face = svpEsc(e) + (all.length > 1 && !_isClientLink ? ` ${all.length}` : ''); return _isClientLink ? `<span role="img" aria-label="${svpEsc(says)}">${face}</span>` : `<button type="button" data-n="emo" data-e="${svpEsc(e)}" data-id="${svpEsc(c.id)}" aria-pressed="${all.some(r => String(r.m) === me)}" aria-label="${svpEsc(says)}">${face}</button>`; }).join('')}</div>`;
     }
-    const svpNoteWords = (p, c) => c.deleted ? 'Deleted.' : _calCaptionEditBodyHtml(_isClientLink && p ? { ...c, body: svTrialClientWords(p, c) } : c);
+    // A web address in the words can be tapped. html is escaped already; an address ends at a space, a quote or a bracket.
+    const svpLinks = html => html.replace(/\b(?:https?:\/\/|www\.)(?:(?!&(?:lt|gt|quot|#39|#x27);)[^\s<])+/gi, u => { const at = u.match(/[.,:!?)\]]*$/)[0].length, a = at ? u.slice(0, -at) : u; return `<a href="${/^www/i.test(a) ? 'https://' : ''}${a}" target="_blank" rel="noopener noreferrer">${a}</a>${u.slice(a.length)}`; });
+    const svpNoteWords = (p, c) => c.deleted ? 'Deleted.' : svpLinks(_calCaptionEditBodyHtml(_isClientLink && p ? { ...c, body: svTrialClientWords(p, c) } : c));
+    const svpReads = c => _calMsgAudience(c) === 'client' ? 'The client reads this' : 'Team only';
     /* o: who, tag (html), line (small words under it), more (it has a menu), first (its picture letter shows) */
     function svpNoteHtml(p, c, o) {
         const files = Array.isArray(c.attachments) ? c.attachments.filter(a => /^https?:/i.test(String(a?.url))).map(a => `<a class="svp-nt-file" href="${svpEsc(a.url)}" target="_blank" rel="noopener noreferrer">${svpEsc(a.title || a.name || 'File')}</a>`).join('') : '';
@@ -102,13 +115,21 @@ import { svpLanded, svpName } from './415-phone-edit.js';
     /* ---- the box to write in ---- */
     const svpWriteHtml = label => `<div class="svp-cmp"><div class="svp-cmp-top"></div><textarea rows="1" placeholder="${label}" aria-label="${label}"></textarea><div class="svp-cmp-end"></div></div>`;
     const svpPut = (n, html) => { if (n._was !== html) { n._was = html; n.innerHTML = html; } };
-    function svpGrow(box) { const page = box.closest('.svp-page'); if (!page) return; box.style.height = 'auto'; box.style.height = Math.min(Math.max(48, page.clientHeight * .3), Math.max(48, box.scrollHeight)) + 'px'; }
+    // As high as its words, but the buttons under it stay above the keyboard and some of the notes stays in sight.
+    function svpGrow(box) {
+        const page = box.closest('.svp-page');
+        if (!page) return;
+        for (const [k, h] of [['is-low', 520], ['is-lower', 420], ['is-lowest', 365]]) page.classList.toggle(k, page.clientHeight <= h);
+        box.style.height = 'auto';
+        const room = page.clientHeight - page.firstElementChild.offsetHeight - (box.parentNode.offsetHeight - box.offsetHeight) - 56;
+        box.style.height = Math.max(48, Math.min(page.clientHeight * .3, room, box.scrollHeight)) + 'px';
+    }
     /* Open (its choices and buttons show) while somebody is in it or it holds words. paint() draws those. */
     function svpWriteWire(cmp, paint, held) {
         const box = svpOne('textarea', cmp), open = () => { const on = document.activeElement === box || !!box.value.trim() || !!held?.(); if (cmp.classList.contains('is-open') !== on) { cmp.classList.toggle('is-open', on); paint(); } };
-        // The small message stands just above the box, however high that is; where it was before comes back with stop().
-        const was = document.documentElement.style.getPropertyValue('--svp-tb') || '92px', see = new ResizeObserver(() => svpToastAt(cmp.offsetHeight + 10));
-        see.observe(cmp); cmp._stop = () => { see.disconnect(); svpToastAt(parseFloat(was)); };
+        // The keyboard came or went, or the rows around the box changed. The small message stands just above it all (028b).
+        const de = document.documentElement.style, see = new ResizeObserver(() => { svpGrow(box); de.setProperty('--svp-cmp', cmp.offsetHeight + 10 + 'px'); });
+        see.observe(cmp); see.observe(cmp.parentNode); cmp._stop = () => { see.disconnect(); de.removeProperty('--svp-cmp'); };
         cmp.addEventListener('mousedown', e => { if (e.target !== box) e.preventDefault(); });   // the keyboard stays while its buttons are used
         box.addEventListener('focus', open);
         box.addEventListener('blur', () => setTimeout(open, 180));
@@ -144,6 +165,21 @@ import { svpLanded, svpName } from './415-phone-edit.js';
         N.box.value = kept ? kept.text : N.held && !reply && !edit ? N.held.draft.text : words || '';
         N.open(); _svpNtBox(); svpGrow(N.box);
     }
+    /* A change that was asked for and is in, while the page went away before the part was set to Tweaks Needed: that is the
+       second of its two saves. It is said under the note, and the person decides: the status may have moved on since. */
+    function _svpNtHalf(p, held) {
+        if (!_calRequestArrived(p, held)) return false;
+        const note = _calCommentsFor(p, held.comp).find(m => m && m.id === held.draft.meta.id);
+        if (_calNormStatus(p[held.comp + '_status'] || '') === 'Tweaks Needed' || !note || note.done || note.deleted || svTrialRouted(p)) _calDropRequest(held); else _svpNt.half = held;
+        return true;
+    }
+    async function _svpNtSet() {
+        const N = _svpNt, half = N.half, key = half.comp + '_status';
+        N.half = null; _svpNtPaint();
+        await svpSetStatus(N.pid, half.comp, 'Tweaks Needed');
+        if (_calNormStatus(svpPost(N.pid)?.[key] || '') === 'Tweaks Needed' && !svpTrouble(N.pid)) _calDropRequest(half); else N.half = half;
+        _svpNtSoon();
+    }
     function _svpNtLoad(p) {
         const N = _svpNt, d = _svpNtStore('note');
         N.comp = _calComposeCompOf(p, '');
@@ -155,7 +191,7 @@ import { svpLanded, svpName } from './415-phone-edit.js';
             const draft = _svDraftRead(...at, f), comp = draft?.meta.comp;
             if (!draft || !_calComposeCompsFor(p).includes(comp) || _calReviewSendingNote(p.id, comp)) continue;
             const held = { key: [...at, f], draft, comp };
-            if (_calRequestArrived(p, held)) _calDropRequest(held); else if (!N.held || draft.at > N.held.draft.at) N.held = held;
+            if (!_svpNtHalf(p, held) && (!N.held || draft.at > N.held.draft.at)) N.held = held;
         }
         if (N.held) { N.box.value = N.held.draft.text; N.comp = N.held.comp; N.err = 'This change was not sent yet.'; }
     }
@@ -166,7 +202,9 @@ import { svpLanded, svpName } from './415-phone-edit.js';
         _noteOutboxFor(pid, e => !_noteOutboxLive.has(e.id) && !e.cut && _noteOutboxInList(p, e.id) && _noteOutboxGet(e.id)?.state === 'sending').forEach(e => _noteOutboxDrop(e.id));
         // Marked as not sent, yet the server's own list has it (a reload cut off its answer): finish it, once. The same id never makes a second note.
         _noteOutboxFor(pid, e => e.state === 'failed' && !_noteOutboxLive.has(e.id) && !_svpNt.again.has(e.id) && _calComponentsFor(p).some(c => _calCommentsFor(p, c).some(m => m.canonical && m.id === e.id))).forEach(e => { _svpNt.again.add(e.id); setTimeout(_noteOutboxRetry, 0, e.id); });
-        const mark = new Map(_noteOutboxFor(pid, e => _noteOutboxInList(p, e.id)).map(e => [e.id, _noteOutboxAsComment(e)])), marked = c => mark.has(c.id) ? { ...c, _outbox: mark.get(c.id)._outbox, _outboxError: mark.get(c.id)._outboxError } : c;
+        const mark = new Map(_noteOutboxFor(pid, e => _noteOutboxInList(p, e.id)).map(e => [e.id, _noteOutboxAsComment(e)])), me = _isClientLink ? '' : _calCurrentAuthorId();
+        // The card's own copy of a change I asked for says "Synchro Social": until the server's copy is read, my name comes from here.
+        const marked = c => ({ ...c, ...mark.has(c.id) && { _outbox: mark.get(c.id)._outbox, _outboxError: mark.get(c.id)._outboxError }, ...me && !c.author_member_id && _svpNtAsked.has(c.id) && { author_member_id: me } });
         const waiting = _noteOutboxFor(pid, e => !_noteOutboxInList(p, e.id)), put = new Set();
         for (const comp of _calComponentsFor(p)) {
             const list = _calCommentsForView(p, comp);
@@ -179,7 +217,7 @@ import { svpLanded, svpName } from './415-phone-edit.js';
             if (ask) {
                 const has = all.find(t => t.root.id === ask.id), out = { _outbox: ask.held ? 'failed' : 'sending', _outboxRequest: !!ask.held, _ask: true };
                 if (has) Object.assign(has, { root: { ...has.root, ...out } });
-                else all.push({ comp, root: { ..._noteOutboxAsComment(ask), id: ask.id || 'sending-' + comp, is_tweak: true, audience: _isClientLink ? 'client' : 'internal', ...out }, replies: [] });
+                else all.push({ comp, root: { ..._noteOutboxAsComment(ask), author_member_id: me || undefined, id: ask.id || 'sending-' + comp, is_tweak: true, audience: _isClientLink ? 'client' : 'internal', ...out }, replies: [] });
             }
         }
         for (const e of waiting) if (!put.has(e.id)) all.push({ comp: e.comp || 'video', root: _noteOutboxAsComment(e), replies: [], loose: !!e.parent_id });
@@ -205,10 +243,11 @@ import { svpLanded, svpName } from './415-phone-edit.js';
     function _svpNtThread(p, t) {
         const r = t.root, fr = t.comp === 'frame', ask = _svpNtIsAsk(t), can = _svpNtCan(t, r), name = c => fr ? c.author || 'Guest' : _svpNtWho(c);
         const more = c => { const w = _svpNtCan(t, c); return w.edit || w.del || (!_isClientLink && !c._outbox && !c.deleted && !fr && Array.isArray(p.note_reactions)); };
-        const line = fr ? 'Frame.io' + (r._at == null ? '' : ', at ' + svFrameTime(r._at)) : t.loose ? '' : [COMP_LABELS[t.comp], _isClientLink || r.role === 'client' ? '' : _calMsgAudience(r) === 'client' ? 'The client reads this' : 'Team only'].filter(Boolean).join(' · ');
+        const line = fr ? 'Frame.io' + (r._at == null ? '' : ', at ' + svFrameTime(r._at)) : t.loose ? '' : [COMP_LABELS[t.comp], _isClientLink || r.role === 'client' ? '' : svpReads(r)].filter(Boolean).join(' · ');
         const kept = can.reply && !!_svpNtStore('reply/' + r.id), half = [r, ...t.replies].filter(c => c.id !== _svpNt.edit && _svpNtCan(t, c).edit && _svpNtStore('edit/' + c.id)), acts = [...half.map(c => `<button type="button" data-n="edit" data-id="${svpEsc(c.id)}">Go on with your change</button>`), can.reply ? `<button type="button" data-n="reply" data-id="${svpEsc(r.id)}">${kept ? 'Go on with your reply' : 'Reply'}</button>` : '', can.done ? `<button type="button" data-n="${r.done ? 'reopen' : 'done'}" data-id="${svpEsc(r.id)}">${r.done ? 'Open it again' : 'Mark done'}</button>` : ''].join('');
         return svpNoteHtml(p, r, { who: name(r), more: more(r), line: svpEsc(line), tag: ask && !r.done ? svpTag('Change asked', 'Tweaks Needed') : '' })
             + t.replies.filter(c => !c.deleted || c.canonical).map(c => svpNoteHtml(p, c, { who: name(c), more: more(c), cls: ' is-reply' })).join('')
+            + (_svpNt.half?.draft.meta.id === r.id ? `<div class="svp-nt-out is-bad svp-nt-half" role="alert"><span>The ${COMP_LABELS[t.comp].toLowerCase()} still says ${svpEsc(_calStatusLabel(_calNormStatus(p[t.comp + '_status'] || '')))}.${svpToSlack(p, t.comp) ? ' Tweaks Needed tells the team in Slack.' : ''}</span><button type="button" data-n="set">Set to Tweaks Needed</button><button type="button" data-n="leave">Leave it</button></div>` : '')
             + (acts ? `<div class="svp-nt-acts">${acts}</div>` : '');
     }
     const _svpNtSkel = () => [1, 2, 3].map(i => `<div class="svp-nt" aria-hidden="true"><span class="svp-skel" style="flex:none;width:38px;height:38px;border-radius:50%"></span><div class="svp-nt-in" style="display:grid;gap:9px;padding-top:4px"><span class="svp-skel" style="width:38%;height:15px"></span><span class="svp-skel" style="width:${94 - i * 9}%;height:15px"></span><span class="svp-skel" style="width:${70 - i * 12}%;height:15px"></span></div></div>`).join('');
@@ -248,7 +287,7 @@ import { svpLanded, svpName } from './415-phone-edit.js';
         let top = '', hint = '', end = '', ph = 'Write a note';
         const b = (key, w, main, off) => `<button type="button" class="svp-main${main ? 1 : 2}" data-n="${key}"${off || N.busy ? ' disabled' : ''}>${w}</button>`;
         const err = N.err ? `<p class="svp-cmp-err" role="alert">${svpEsc(N.err)}</p>` : '';
-        if (N.edit) { ph = 'Change your note'; top = back('Changing a note'); end = b('save', 'Save', true, !words); }
+        if (N.edit) { ph = 'Change your note'; top = back('Changing a note'); const t = _svpNtThreadOf(N.edit); hint = _isClientLink || !t ? '' : svpReads(t.root) + '.'; end = b('save', 'Save', true, !words); }
         else if (N.reply) {
             const t = _svpNtThreadOf(N.reply), r = t?.root, toClient = !!r && _calMsgAudience(r) === 'client';
             ph = 'Write your reply';
@@ -274,7 +313,7 @@ import { svpLanded, svpName } from './415-phone-edit.js';
             }
         }
         if (N.box.placeholder !== ph) { N.box.placeholder = ph; N.box.setAttribute('aria-label', ph); }
-        svpPut(svpOne('.svp-cmp-top', N.cmp), top); svpPut(svpOne('.svp-cmp-end', N.cmp), err + (hint ? `<p>${hint}</p>` : '') + end);
+        svpPut(svpOne('.svp-cmp-top', N.cmp), top); svpPut(svpOne('.svp-cmp-end', N.cmp), err + (hint ? `<p${N.edit || N.reply ? '' : ' class="svp-cmp-more"'}>${hint}</p>` : '') + end);
     }
     // A note just written comes into view.
     function _svpNtSee(id) { const n = svpOne(`[data-note="${CSS.escape(String(id))}"]`, _svpNt?.feed); if (n) n.scrollIntoView({ block: 'nearest', behavior: 'instant' }); }
@@ -324,6 +363,7 @@ import { svpLanded, svpName } from './415-phone-edit.js';
         if (old && old.draft.meta.id !== id) _calDropRequest(old);
         N.held = null; N.err = ''; N.sent = true;
         R.draftActionIds[key] = id; R.drafts[key] = message;
+        _svpNtAsked.add(id); _svpNtOwn.add(id);
         N.box.value = '';
         if (held || _isClientLink) _svpNtKeep();   // no room for the second copy: the first one stays until the answer
         N.box.blur(); svpGrow(N.box);
@@ -340,11 +380,12 @@ import { svpLanded, svpName } from './415-phone-edit.js';
         window.svpTell('cal');
         while (R.saving[key]) await new Promise(r => setTimeout(r, 100));
         const no = R.errors[key], here = _svpNt === N;
+        _svpNtOwn.delete(id);
         window.svpTell('cal');
         if (!no) { _calDropRequest(held); if (!held && here && !N.box.value) _svpNtKeep(); if (here) _svpNtPaint(); return; }
         if (here && !N.box.value.trim() && !N.reply && !N.edit) {
             N.box.value = words; N.comp = comp; if (!_isClientLink) N.who = 'internal';
-            N.held = held; N.err = 'Not sent. ' + String(no).replace(/ — /g, ', '); delete R.errors[key];
+            N.held = held; N.err = svpNotSent(no).replace(/^Not sent\.$/, '$& Your words are still here.'); delete R.errors[key];
             if (!held) _svpNtKeep();
             N.open(); svpGrow(N.box); _svpNtPaint();
         } else svpSay('Your change was not sent. The words are kept.', here ? '' : 'Open', () => svpNotes(pid), 9000);
@@ -356,7 +397,9 @@ import { svpLanded, svpName } from './415-phone-edit.js';
         if (c && String(c.body).trim() === words) return _svpNtLeave();
         N.busy = true; N.err = ''; _svpNtBox();
         let ok = false;
+        _svpNtOwn.add(id);
         try { ok = await _calSaveCommentEdit(N.pid, id, words); } catch (e) {}
+        _svpNtOwn.delete(id);
         N.busy = false;
         if (_svpNt !== N) return;                       // the words are kept as a draft of this note
         if (ok && N.edit === id) _svpNtLeave(); else { if (!ok) N.err = 'Not saved. Your words are still here.'; _svpNtBox(); }
@@ -379,13 +422,14 @@ import { svpLanded, svpName } from './415-phone-edit.js';
         const go = dest => {
             const q = svpPost(pid), s = dest !== 'stay' && _calAutoResolveDestStatus(dest), block = q && s && _calReviewBlockReason(q, comp, s);
             if (!q) return;
+            if (s && navigator.onLine === false) return svpSay('No internet. The change is still open.');   // the note would wait for the connection, the status does not
             if (block) return _calNotifyReviewBlock(q, block, () => go(dest), ' Nothing changed: the change is still open.');
             const rows = _calOpenTweaksForComp(q, comp).filter(x => x.id === id), moved = !!s && _calApplyAutoStatus(pid, 'smm_resolved_last', comp, dest);
             rows.forEach(x => _svpNtMark(q, comp, x, true, moved));
             if (moved) _calWatchNoteSave(pid);
             _calUpdateCardStatusDisplay(pid); _calRedrawNotes(pid); window.svpTell('cal');
             svpSay(moved ? `Done. ${COMP_LABELS[comp]}: ${_calStatusLabel(s)}` : 'Done', moved ? '' : 'Undo', undo);
-            if (moved) svpLanded(pid);
+            if (moved) { _svpNtOwn.add(id); svpLanded(pid).finally(() => _svpNtOwn.delete(id)); }
         };
         svpSheet({ label: 'Where does it go now?', post: p, html: `<div class="svp-sh"><span>Where does the ${part} go now?</span></div><p class="svp-nt-why">${svpEsc(_calResolveDestReason(p, comp).replace(/’/g, "'"))}</p><div class="svp-box svp-pick">${all.map(d => { const s = _calAutoResolveDestStatus(d); return `<button type="button" class="svp-st" data-d="${d}" style="${svpSkin(s)}"><span style="margin:0">${svpEsc(_calStatusLabel(s))}</span></button>`; }).join('')}</div><button type="button" class="svp-off" data-d="stay">Mark done, keep the status</button>`,
             wire(el, sheet) { let done = false; el.addEventListener('click', e => { const b = e.target.closest('[data-d]'); if (!b || done) return; done = true; sheet.close(); go(b.dataset.d); }); } });
@@ -410,11 +454,20 @@ import { svpLanded, svpName } from './415-phone-edit.js';
         svpNoteMenu({ holder: p, c, who: _svpNtWho(c), rows, post: p });
     }
 
+    // The words kept from a change that was cut off are in the box, and now the server's list has them after all.
+    function _svpNtCame() { const N = _svpNt, p = svpPost(N.pid), h = N.held; if (p && h && !N.reply && !N.edit && N.box.value === h.draft.text && _svpNtHalf(p, h)) { N.held = null; N.err = ''; N.box.value = ''; } }
+    // Read here is read in Messages too, unless what is new sits in the closed list of what is done.
+    function _svpNtSeen() {
+        const N = _svpNt, c = !_isClientLink && _msgCanUse() && _msgState.conversations.find(x => String(x.post_id) === N.pid), at = c?.messages ? c.messages.findIndex(m => m.id === c.first_unread_id) : -1;
+        if (!c || !(Number(c.unread) > 0) || svpOne('[data-n=load]', N.feed) || (!N.old && at >= 0 && c.messages.slice(at).some(m => N.threads.find(t => t.root.id === m.root_id)?.root.done))) return;
+        c.unread = 0; _msgPaintCounts(); _msgMark(N.pid, 'read');
+    }
+
     function svpNotes(pid) {
         const p = svpPost(pid);
         if (!p || _svpNt) return;
-        const N = { pid: String(p.id), threads: [], again: new Set(), old: false, read: false, comp: '', who: 'internal', asks: false, waits: '', sent: false, reply: '', edit: '', held: null, err: '', busy: false };
-        const read = () => { const run = _calNotesWarm(p.id, true); _svpNtPaint(); return Promise.resolve(run).catch(() => {}).then(() => { N.read = true; if (_svpNt === N) { _notesMarkSeen(p.id); _svpNtPaint(); } }); };
+        const N = { pid: String(p.id), threads: [], again: new Set(), old: false, read: false, comp: '', who: 'internal', asks: false, waits: '', sent: false, reply: '', edit: '', held: null, half: null, err: '', busy: false };
+        const read = () => { const run = _calNotesWarm(p.id, true); _svpNtPaint(); return Promise.resolve(run).catch(() => {}).then(() => { N.read = true; if (_svpNt === N) { _notesMarkSeen(p.id); _svpNtCame(); _svpNtPaint(); _svpNtSeen(); } }); };
         svpPage({ label: 'Notes', title: 'Notes', sub: svpName(p), from: 'up', cls: 'svp-notes', html: `<div class="svp-scroll"><div class="svp-nts"></div></div>${svpWriteHtml('Write a note')}`,
             onClose() { _svpNtKeep(); N.cmp._stop(); _svpNt = null; if (svpPost(N.pid)) { _notesMarkSeen(N.pid); _calRefreshCommentsBtn(N.pid); } window.svpTell('notes', { pid: N.pid }); },
             wire(page) {
@@ -433,7 +486,9 @@ import { svpLanded, svpName } from './415-phone-edit.js';
                 N.feed.addEventListener('click', e => {
                     const b = e.target.closest('button[data-n]'), id = b?.dataset.id;
                     if (!b || svpNoteTap(b, N.pid)) return;
-                    if (b.dataset.n === 'old') { N.old = !N.old; return _svpNtPaint(); }
+                    if (b.dataset.n === 'old') { N.old = !N.old; _svpNtPaint(); return _svpNtSeen(); }
+                    if (b.dataset.n === 'set') return _svpNtSet();
+                    if (b.dataset.n === 'leave') { _calDropRequest(N.half); N.half = null; return _svpNtPaint(); }
                     if (b.dataset.n === 'load') { N.read = false; return read(); }
                     if (b.dataset.n === 'more') return _svpNtMore(id);
                     if (b.dataset.n === 'edit') { const h = _svpNtThreadOf(id), c = h && [h.root, ...h.replies].find(x => x.id === id); return c && _svpNtEdit(c); }
@@ -446,6 +501,13 @@ import { svpLanded, svpName } from './415-phone-edit.js';
     }
     const _svpNtSoon = () => { if (_svpNt && !_svpNt.raf) { const N = _svpNt; N.raf = requestAnimationFrame(() => { N.raf = 0; if (_svpNt === N) _svpNtPaint(); }); } };
     svpOn((kind, d) => { if (_svpNt && (kind === 'cal' || (kind === 'notes' && (!d || String(d.pid) === _svpNt.pid)))) _svpNtSoon(); });
+    /* A save of this page that was refused is said on this page, in plain words, with the way to try again: the app's own box
+       about it (040, 120) stays away. Elsewhere on these two screens its technical words become one plain sentence. */
+    svpOn((kind, d) => {
+        if (kind !== 'ask' || !d.only || _isClientLink) return;
+        if (_svpNtOwn.size && /\(code: |Press Save again/.test(d.msg)) d.said = true;
+        else if (/^The native /.test(d.msg) && ['calendar', 'messages'].includes(svpHere())) { d.said = true; svpSay(navigator.onLine === false ? 'No internet. Not saved yet.' : 'Not saved. Try again.', '', null, 5000); }
+    });
     for (const n of ['sv-note-outbox', 'sv-staff-names', 'sv-frame-feed', 'sv-trial-notes', 'online', 'offline']) addEventListener(n, _svpNtSoon);
     addEventListener('resize', () => { if (_svpNt) svpGrow(_svpNt.box); });
-export { svpBlocks, svpGrow, svpNoteHtml, svpNoteMenu, svpNoteTap, svpNotes, svpPut, svpToSlack, svpWriteHtml, svpWriteWire };
+export { svpBlocks, svpGrow, svpNoteHtml, svpNoteMenu, svpNoteTap, svpNotes, svpPut, svpReads, svpToSlack, svpWriteHtml, svpWriteWire };

@@ -299,6 +299,7 @@ import { _isClientLink, _syncviewClientEntryCapability } from './260-production-
         for (const fn of _svpHeard) fn(kind, data);
         const of = { cal: 'calendar', save: 'calendar', notes: 'calendar', today: 'today', msg: 'messages', kasper: 'kasper' }[kind];
         if (kind === 'open') return !!(_svpViews[_svpHere]?.open && document.documentElement.classList.contains('svp-own') && (_svpViews[_svpHere].open(data.pid), true));
+        if (kind === 'ask' && data.said) return true;   // said on the screen itself already (435)
         if (kind === 'ask') return !!_svpViews[_svpHere]?.ask && document.documentElement.classList.contains('svp-own') && _svpViews[_svpHere].ask(data) !== false;
         if (kind === 'link') { if (!data && _syncviewClientEntryCapability) _svpRoute(); else if (_svpHere) _svpWipe(); return false; }
         if (kind === 'staff') { if (_isClientLink) return false; if (!_syncviewStaffIdentityForHeaders() && !_syncviewStaffIdentityLoad()) _svpWipe(); else _svpRoute(); return false; }

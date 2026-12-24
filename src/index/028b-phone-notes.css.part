@@ -1,4 +1,5 @@
         /* Notes of a post (435) and Messages (445). */
+        #svp :is(.svp-notes, .svp-talk) > .svp-scroll { position: relative; }   /* places in the list are measured from here */
         #svp .svp-nts { min-height: 100%; padding: 4px 20px 24px; }
         #svp .svp-nts h2 { padding: 18px 0 2px; font-size: 24px; line-height: 1.2; font-weight: 800; letter-spacing: -.02em; }
         #svp .svp-nts .svp-say { min-height: 46vh; }
@@ -20,6 +21,7 @@
         #svp .svp-nt-txt.is-gone { color: var(--svp-soft); }
         #svp .svp-nt-all { height: 44px; padding-right: 20px; font-weight: 700; }
         #svp .svp-nt-line { display: block; padding-top: 3px; font-size: 14px; color: var(--svp-soft); }
+        #svp .svp-nt-txt a { font-weight: 600; color: var(--svp-ink); text-decoration: underline; text-underline-offset: 3px; }
         #svp .svp-nt-file { display: block; padding: 11px 0; font-weight: 600; color: var(--svp-ink); text-decoration: underline; text-underline-offset: 3px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
         #svp .svp-nt-emo { display: flex; flex-wrap: wrap; gap: 2px; margin-left: -6px; }
         #svp .svp-nt-emo > * { min-width: 44px; height: 44px; display: grid; place-items: center; font-size: 19px; font-weight: 600; }
@@ -27,6 +29,7 @@
         #svp .svp-nt-out { display: flex; flex-wrap: wrap; align-items: center; gap: 0 14px; min-height: 26px; font-size: 14px; font-weight: 600; color: var(--svp-soft); }
         #svp .svp-nt-out.is-bad span { flex: 1 1 100%; padding-top: 4px; color: var(--svp-bad); }
         #svp .svp-nt-out button { min-width: 44px; height: 44px; padding-right: 6px; font-weight: 700; color: var(--svp-ink); }
+        #svp .svp-nt-half { padding-left: 50px; }
         #svp .svp-nt-spin { position: relative; width: 16px; height: 16px; }
         #svp .svp-nt-acts { display: flex; gap: 22px; padding-left: 50px; }
         #svp .svp-nt-acts button { min-width: 44px; height: 44px; font-weight: 700; }
@@ -70,11 +73,23 @@
         #svp .svp-cmp-who { display: flex; align-items: center; flex-wrap: wrap; margin-bottom: 4px; }
         #svp .svp-cmp-who > span { padding: 0 6px 0 4px; font-size: 15px; font-weight: 700; }
         @media (max-width: 359px) { #svp .svp-cmp-end .svp-pair button { padding: 0 4px; font-size: 15px; } }
-        @media (max-height: 520px) {
-            #svp .svp-cmp-end > .svp-pair, #svp .svp-cmp-end > button { margin-top: 6px; }
-            #svp .svp-cmp-end button { min-height: 44px; }
-            #svp .svp-cmp-who { margin-bottom: 0; }
+        /* Little height, mostly the keyboard. An iPhone keeps the window as high as it was, so the page measures itself (435, svpGrow). */
+        #svp .is-low .svp-cmp-end > .svp-pair, #svp .is-low .svp-cmp-end > button { margin-top: 6px; }
+        #svp .is-low .svp-cmp-end button { min-height: 44px; }
+        #svp .is-low .svp-cmp-who { margin-bottom: 0; }
+        #svp .is-lower :is(.svp-ph, .svp-mg-post) { min-height: 48px; }
+        #svp .is-lower .svp-mg-post .svp-pic { height: 40px; }
+        #svp .is-lower .svp-cmp { padding-top: 4px; padding-bottom: 8px; }
+        #svp .is-lowest .svp-cmp-more { display: none; }   /* the choices and the buttons say who reads it */
+        @media (min-width: 600px) {
+            #svp .is-lower .svp-cmp.is-open { display: grid; grid-template-columns: 1fr minmax(240px, max-content); gap: 0 10px; align-items: end; }
+            #svp .is-lower .svp-cmp-top { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 0 14px; }
+            #svp .is-lower .svp-cmp-end > .svp-pair, #svp .is-lower .svp-cmp-end > button { margin-top: 0; }
+            #svp .is-lower .svp-cmp-end p { padding: 0 4px 2px; white-space: nowrap; }
         }
+        #svp .svp-cmp { position: relative; }
+        #svp .svp-mg-down { position: absolute; left: 50%; bottom: calc(100% + 8px); transform: translateX(-50%); min-height: 44px; padding: 0 18px; border-radius: 13px; background: var(--svp-main); color: var(--svp-onmain); font-size: 15px; font-weight: 700; white-space: nowrap; }
+        html.sv-phone-new body .sv-toast { bottom: calc(var(--svp-cmp, var(--svp-tb, 92px)) + env(safe-area-inset-bottom, 0px)); }   /* above the box to write in (435) */
 
         /* ---- Messages: the list ---- */
         #svp .svp-mg-find { padding: 0 16px 6px; }
