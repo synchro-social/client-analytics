@@ -39,6 +39,7 @@ Nobody picks the speed by hand. `scripts/ci-changes.js` reads the files of the p
 ## Undo
 
 - **A page that is broken for people right now:** press [SyncView undo](https://github.com/synchro-social/client-analytics/actions/workflows/syncview-undo.yml), "Run workflow", and leave the boxes as they are. The release before the live one is back within a minute or two, with no build and no pull request, and the run ends with a look at the real site. To put a certain release back, type its commit; to see first what it would do, tick "Only say what would happen". Then **revert the merge**, because the next publish of main replaces the page again.
+  - If a publish is running, wait for it to end first: GitHub keeps one waiting run only, so another merge behind it can push a waiting undo out. After pressing, see that the run started.
   - Only the page goes back. Edge Functions and the database stay as they are, so a release that needs a new function or column is undone with the two lines below.
   - Without GitHub: Cloudflare, Workers & Pages, `syncview`, Deployments, the three dots beside a release, "Rollback to this deployment". Cloudflare keeps 30 days of releases, and always the newest 100.
   - Forward again: run [SyncView Cloudflare deploy](https://github.com/synchro-social/client-analytics/actions/workflows/syncview-cloudflare-deploy.yml) by hand; it publishes main.

@@ -252,7 +252,7 @@ async function runSurface(browser, origin, kind) {
   await page.click('#arxOverlay [data-arx-act="restore"][data-id="a3"]');
   await waitDialog(page);
   let txt = await dialogText(page);
-  expect(txt.includes('Live card one'), `${label}: blocked, and names the live ${kind === 'cal' ? 'card' : 'sample'}`);
+  expect(/can.t restore/i.test(txt) && txt.includes('Live card one'), `${label}: blocked, and names the live ${kind === 'cal' ? 'card' : 'sample'}`);
   await clickDialog(page, 'yes');
   expect(w.writes.length === before, `${label}: the blocked restore wrote nothing`);
 
@@ -273,7 +273,7 @@ async function runSurface(browser, origin, kind) {
   await waitDialog(page);
   txt = await dialogText(page);
   expect(/To do/i.test(taskLine(txt, 'Video')), `${label}: "already in Backlog" goes "to To do"`);
-  expect(/moved/.test(taskLine(txt, 'Thumbnail')), `${label}: a moved item is "left alone, it moved since"`);
+  expect(/left/i.test(taskLine(txt, 'Thumbnail')) && /moved/.test(taskLine(txt, 'Thumbnail')), `${label}: a moved item is "left alone, it moved since"`);
   await clickDialog(page, 'yes');
   // Everything went as the question said, so a small note is enough: no second box to close.
   await page.waitForFunction(() => [...document.querySelectorAll('.sv-toast, .toast, [role="status"]')].some(e => /Behind the scenes reel/.test(e.textContent) && /back/.test(e.textContent) && e.getClientRects().length), null, { timeout: 15000 });

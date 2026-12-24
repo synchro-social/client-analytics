@@ -559,6 +559,22 @@ export function pickTab(tabs, createdAt, tabMonthOf) {
   return { tab: null, reason: "no_month_tab", via: "" };
 }
 
+// "Video 14 — Launch hook" -> "Launch hook".
+export function barePostName(name) {
+  return String(name || "").replace(/^\s*(?:sample\s+)?(?:video|vid|reel|short|thumbnail)\s*#?\s*\d{1,3}\s*[-–—:.)]*\s*/i, "").trim();
+}
+
+// The tab a post was made from, for a post named after its video (Create Post, "From the filming plan"): the one tab
+// that holds the post's name word for word. A January post is often made in December, when December's own tab is still
+// there and its video 3 is another video. Null when no tab holds the name, or several do.
+export function tabByPostName(tabs, postName) {
+  const words = (value) => ` ${normalizedText(value).trim()} `;
+  const name = words(barePostName(postName));
+  if (name.trim().length < 12 || name.trim().split(" ").length < 3) return null;
+  const holds = (tabs || []).filter((t) => words(t && t.text).includes(name));
+  return holds.length === 1 ? holds[0] : null;
+}
+
 const STOPWORDS = new Set([
   "a", "an", "and", "are", "as", "at", "be", "but", "by", "can", "for", "from",
   "has", "have", "how", "in", "into", "is", "it", "its", "of", "on", "or", "that",

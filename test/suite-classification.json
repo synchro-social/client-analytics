@@ -401,6 +401,7 @@
     "f88-safe-sensitive-read-revocations.js",
     "filming-plan-from-client.js",
     "filming-plan-tabs-source.js",
+    "filming-plan-videos.js",
     "filming-plans-source.js",
     "first-paint-not-cdn-hostage.js",
     "foreign-write-strand-check.js",
@@ -1651,6 +1652,14 @@
       "required_for_release": true,
       "required_inputs": "Installed repository Playwright and Chromium; every backend call answered locally, no hosted credentials and no live data. Drives Create Post in the Calendar and in Samples: names and who does the work after a refresh, during a create and after a refused one, the window's name, the saved line and the 160 letter limit.",
       "reproduce": "node test/create-post-names-kept-browser.js (after repository Playwright/Chromium setup; CHROME_PATH=<chrome> to use an installed Chrome)",
+      "ci": "representative"
+    },
+    {
+      "file": "create-post-plan-browser.js",
+      "route": "isolated_browser",
+      "required_for_release": true,
+      "required_inputs": "Installed repository Playwright and Chromium; every backend call answered locally, no hosted credentials and no live data. Drives Create Post from an invented filming plan: ticks, changed names and texts, another part of the plan, a refresh, a create with no answer, a plan that cannot be opened, a client without one, Samples and a phone.",
+      "reproduce": "node test/create-post-plan-browser.js (after repository Playwright/Chromium setup; CHROME_PATH=<chrome> to use an installed Chrome)",
       "ci": "representative"
     },
     {
