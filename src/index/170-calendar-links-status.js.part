@@ -1967,6 +1967,28 @@ import { svWhoHtml, svWhoNobody, svWhoPaint } from './199-who-has-it.js';
         return restored;
     }
     // A link typed on a card when the page was refreshed or closed too early (137).
+    // Puts fields a refresh cut off, or a save did not bring in (413), back on the card and saves them.
+    function _calSendAgain(pid, fields) {
+        const post = calState.posts.find(p => p && p.id === pid), words = {}, picks = {};
+        for (const key of Object.keys(fields)) {
+            if (!/_status$/.test(key)) { words[key] = fields[key]; continue; }
+            // Alfred's turn was already answered at the press. An empty part still cannot go to review.
+            const why = _calReviewBlockReason(post, key.slice(0, -7), fields[key]);
+            if (why && !_calIsAlfredBlock(why)) svTypedStatusRefused('cal', calClientSlug(calState.client), pid, key, why);
+            else picks[key] = fields[key];
+        }
+        // A day the server refuses goes back to the one the post is on, as with a drag (160).
+        if ('scheduled_date' in words) {
+            const bucket = _calPendingEdits[pid] || (_calPendingEdits[pid] = {});
+            bucket._calPriorStatus = Object.assign({ scheduled_date: post.scheduled_date }, bucket._calPriorStatus);
+        }
+        Object.assign(post, words);
+        if ('thumbnail_url' in words) _calClearThumbnailFolderMeta(post);
+        if (Object.keys(words).length) _calPendingEdits[pid] = Object.assign(_calPendingEdits[pid] || {}, words);
+        if (!_calStageStatuses(post, pid, picks) && !Object.keys(words).length) return;
+        _calFlushCardSave(pid);
+        try { _calRenderBody({ preserveScroll: true }); } catch (e) {}
+    }
     function _calTypedResume(slug) {
         svTypedResume('cal', slug, {
             posts: () => calClientSlug(calState.client) === slug ? calState.posts || [] : null,
@@ -1974,27 +1996,7 @@ import { svWhoHtml, svWhoNobody, svWhoPaint } from './199-who-has-it.js';
             repairing: pid => _writeUiJournalFinishing('calendar', slug, pid, _writeUiPrincipalKey()),
             words: (value, field) => field === 'scheduled_date' ? _calDayWords(String(value).slice(0, 10))
                 : field === 'platforms' ? String(value).split(',').map(k => CAL_PLATFORM_BY_KEY[k]?.label || k).join(', ') : value,
-            send: (pid, fields) => {
-                const post = calState.posts.find(p => p && p.id === pid), words = {}, picks = {};
-                for (const key of Object.keys(fields)) {
-                    if (!/_status$/.test(key)) { words[key] = fields[key]; continue; }
-                    // Alfred's turn was already answered at the press. An empty part still cannot go to review.
-                    const why = _calReviewBlockReason(post, key.slice(0, -7), fields[key]);
-                    if (why && !_calIsAlfredBlock(why)) svTypedStatusRefused('cal', slug, pid, key, why);
-                    else picks[key] = fields[key];
-                }
-                // A day the server refuses goes back to the one the post is on, as with a drag (160).
-                if ('scheduled_date' in words) {
-                    const bucket = _calPendingEdits[pid] || (_calPendingEdits[pid] = {});
-                    bucket._calPriorStatus = Object.assign({ scheduled_date: post.scheduled_date }, bucket._calPriorStatus);
-                }
-                Object.assign(post, words);
-                if ('thumbnail_url' in words) _calClearThumbnailFolderMeta(post);
-                if (Object.keys(words).length) _calPendingEdits[pid] = Object.assign(_calPendingEdits[pid] || {}, words);
-                if (!_calStageStatuses(post, pid, picks) && !Object.keys(words).length) return;
-                _calFlushCardSave(pid);
-                try { _calRenderBody({ preserveScroll: true }); } catch (e) {}
-            }
+            send: _calSendAgain
         });
     }
     window.peekCalParkedEdits = function () {
@@ -2134,6 +2136,7 @@ import { svWhoHtml, svWhoNobody, svWhoPaint } from './199-who-has-it.js';
     async function _calFlushCardSave(pid, replay) {
         let edits = _calPendingEdits[pid];
         if (!edits) return;
+        globalThis.svpTell?.('sending', { pid, edits });   // the new phone interface writes it down until it is in (413)
         // Do not inspect or consume the shared pending bucket while another
         // save owns this card. The owner will dequeue the complete trailing
         // batch (including its repair refs) from finally.
@@ -2712,7 +2715,7 @@ import { svWhoHtml, svWhoNobody, svWhoPaint } from './199-who-has-it.js';
                card state and no save ordering -- only the outbound copy to
                Linear is gone. */
             _calCacheWriteIfCurrent(_saveSlug, { clearRepairIds: [realId] });
-            _calSetCardStatus(realId, 'saved');
+            _calSetCardStatus(realId, 'saved', '', edits);
             if (['video_status', 'graphic_status', 'caption_status', 'status'].some(k => k in edits)) svTrialCardSaved(_saveSlug, realId);
             // An earlier change that failed and is still unsent keeps its Retry chip.
             if (_okPost && _okPost._saveError) { try { _calRenderBody({ preserveScroll: true }); } catch (e) {} }
@@ -5024,4 +5027,4 @@ export {
   _calRefreshMediaWarning, _calRenderInlineCard, _calSelectionOverlayHtml, _calParkRequestIfAway, _calRestoreParkedEdits, _calTypedResume, _calReviewBlockReason, _calNotifyReviewBlock, _calUnsentFields,
   _calSetNativeBatchOptionsHtml, _calSetNativePostState, _calSetOpenStatusMenu, _calSmmApproveTo,
   _calAttachStatusMenu, _calPrepareSheetMenu, _calContentSizing, _calDesktopEditing, _calStatusMenuTitleHtml, _calStatusSlug, _calThumbSrcBase, _svSaveIndApply, _svSaveIndHtml,
-  _calSaveChipHtml, _calStatusShort, _calSaveLine, _calStatusBarHtml, _calStatusConflictHtml, svCalNativeSent, CAL_CONFLICT_LABEL, _calConflictResolve, _calConflicts, _calIsAlfredBlock, _calRetrySave, _calStatusPick, _calTextDraftDiscard, _calTextDraftSave, _calTextDraftView, _calUnsentKeys, _calSetAllStatus, _calKeepFailedIntent };
+  _calSaveChipHtml, _calStatusShort, _calSaveLine, _calStatusBarHtml, _calStatusConflictHtml, svCalNativeSent, _calConflictResolve, _calConflicts, _calIsAlfredBlock, _calRetrySave, _calStatusPick, _calTextDraftDiscard, _calTextDraftView, _calSetAllStatus, CAL_TEXT_FIELDS, _calSetAllSkipKey, _CAL_SETALL_TERMINAL, _calEditBase, _calFreshFields, _calSendAgain };

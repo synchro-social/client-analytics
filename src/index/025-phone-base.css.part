@@ -145,6 +145,7 @@
         #svp .svp-pic.is-wide img { object-fit: contain; object-position: 50% 50%; }
         #svp .svp-pic .svp-none { position: absolute; inset: 0; display: grid; place-items: center; align-content: center; gap: 8px; padding: 16px; text-align: center; font-size: 15px; font-weight: 600; color: var(--svp-soft); }
         #svp .svp-first { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 50% 45%; }
+        #svp .svp-pic .svp-none.is-small { padding: 0; }
         #svp .svp-notsaved { display: flex; align-items: center; justify-content: space-between; gap: 10px; width: 100%; min-height: 44px; font-size: 14px; font-weight: 600; color: var(--svp-bad); }
         #svp .svp-notsaved b { flex: none; color: var(--svp-ink); font-weight: 700; }
 
@@ -190,7 +191,10 @@
 
         /* ---- the app's own small message and question boxes, in the same look ---- */
         html.sv-phone-new body .sv-toast { bottom: calc(var(--svp-tb, 92px) + env(safe-area-inset-bottom, 0px)); max-width: calc(100vw - 28px); min-height: 48px; padding: 0 8px 0 18px; gap: 4px; border-radius: 14px; background: var(--svp-toast); color: var(--svp-ontoast); font: 500 15px/1.25 'Plus Jakarta Sans', system-ui, sans-serif; box-shadow: 0 6px 26px var(--svp-shadow); }
-        html.sv-phone-new body .sv-toast-msg { padding: 8px 10px 8px 0; overflow-wrap: anywhere; }
+        html.sv-phone-new body .sv-toast-msg { padding: 8px 10px 8px 0; overflow-wrap: break-word; }
+        /* With two buttons the words get a line of their own. */
+        html.sv-phone-new body .sv-toast:has(.is-quiet) { flex-wrap: wrap; justify-content: flex-end; width: max-content; max-width: min(calc(100vw - 28px), 380px); }
+        html.sv-phone-new body .sv-toast:has(.is-quiet) .sv-toast-msg { flex: 1 0 100%; padding: 13px 10px 0 0; }
         html.sv-phone-new body .sv-toast-action { min-width: 44px; height: 48px; padding: 0 10px; background: none; color: inherit; font: inherit; font-weight: 700; }
         /* "There is a new version" (350): a line above the bottom bar, and hours later a sheet that stays. */
         #svp #svUpdateBar { position: static; flex: none; max-width: none; margin: 12px 10px 0; padding: 0 0 0 18px; gap: 0; border-radius: 14px; background: var(--svp-card); color: var(--svp-ink); font: 500 15px/1.25 'Plus Jakarta Sans', system-ui, sans-serif; box-shadow: none; transform: none; animation: none; pointer-events: auto; }

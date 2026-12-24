@@ -1837,6 +1837,7 @@ import { WL_FILTERS_KEY, wlState } from './066-core-workload-state.js';
     }
     function _syncviewStaffSignOut() {
         _syncviewCloseStaffAccount();
+        window.svpTell?.('out');   // the new phone interface (413)
         _syncviewStaffIdentityClear();
         try { showToast('Signed out'); } catch (e) {}
         const button = document.getElementById('headerMenuButton');

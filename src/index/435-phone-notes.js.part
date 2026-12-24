@@ -14,7 +14,8 @@ import { _prodCanonicalCommentGate, _prodCardCommentsPending, _prodProjectCanoni
 import { _isClientLink } from './260-production-refresh-boot.js';
 import { _msgCanUse, _msgMark, _msgPaintCounts, _msgState } from './326-core-messages-inbox.js';
 import { svpAll, svpAsk, svpEsc, svpHere, svpIcon, svpOn, svpOne, svpPage, svpPost, svpSay, svpSheet, svpSkin, svpTag } from './410-phone-base.js';
-import { svpLanded, svpName, svpOwnStatus, svpSetStatus, svpTrouble } from './415-phone-edit.js';
+import { svpLanded, svpTrouble } from './413-phone-unsaved.js';
+import { svpName, svpOwnStatus, svpSetStatus } from './415-phone-edit.js';
     /* THE NEW PHONE INTERFACE: the notes of a post. What still has to change first, then the notes, then what is done.
        How a note looks and the box to write in are shared with Messages (445). Everything is saved by the notes' own
        paths (190, 196, 197): a note waits in their outbox, with its words, until the server has it.
@@ -45,6 +46,17 @@ import { svpLanded, svpName, svpOwnStatus, svpSetStatus, svpTrouble } from './41
         }
         return navigator.onLine === false ? '<div class="svp-nt-out" role="status"><span>Waiting for your connection. It sends by itself.</span></div>'
             : '<div class="svp-nt-out"><span class="svp-nt-spin svp-spin" role="status" aria-label="Sending"></span></div>';
+    }
+    // Something written here did not get through: a note, an answer, or a change that was asked for. The post says so outside this page too.
+    function svpNotesStuck(p) {
+        if (_noteOutboxFor(String(p.id)).some(e => e.state === 'failed')) return true;
+        if (_isClientLink) return false;
+        const at = ['cal', calClientSlug(calState.client), String(p.id)];
+        return _svDraftFields(...at, _calRequestPrefix()).some(f => {
+            const draft = _svDraftRead(...at, f), comp = draft?.meta.comp;
+            return draft && _calComposeCompsFor(p).includes(comp) && !_calReviewSendingNote(p.id, comp)
+                && !(_calRequestArrived(p, { draft, comp }) && _calNormStatus(p[comp + '_status'] || '') === 'Tweaks Needed');
+        });
     }
     // The emojis under a note. A tap puts yours on or takes it back; a client only sees them.
     function svpNoteEmojis(holder, c) {
@@ -538,11 +550,11 @@ import { svpLanded, svpName, svpOwnStatus, svpSetStatus, svpTrouble } from './41
        about it (040, 120) stays away. Elsewhere on these two screens its technical words become one plain sentence. */
     svpOn((kind, d) => {
         if (kind !== 'ask' || !d.only || _isClientLink) return;
-        if (_svpNtOwn.size && /\(code: |Press Save again/.test(d.msg)) d.said = true;
+        if (_svpNtOwn.size && (/\(code: |Press Save again/.test(d.msg) || /^(Maybe not saved|Not saved|No internet)$/.test(d.title))) d.said = true;      // the second: 480's words
         else if (/^The native /.test(d.msg) && ['calendar', 'messages'].includes(svpHere())) { d.said = true; svpSay(navigator.onLine === false ? 'No internet. Not saved yet.' : 'Not saved. Try again.', '', null, 5000); }
     });
     svpOn(kind => { if (kind === 'counts' && _svpNt?.read) _svpNtSeen(); });
     document.addEventListener('visibilitychange', () => { if (_svpNt?.read) _svpNtSeen(); });
     for (const n of ['sv-note-outbox', 'sv-staff-names', 'sv-frame-feed', 'sv-trial-notes', 'online', 'offline']) addEventListener(n, _svpNtSoon);
     addEventListener('resize', () => { if (_svpNt) svpGrow(_svpNt.box); });
-export { svpBlocks, svpGrow, svpInSight, svpNoteHtml, svpNoteMenu, svpNoteTap, svpNotes, svpNotesNew, svpPut, svpReads, svpShort, svpSight, svpToSlack, svpWriteHtml, svpWriteWire };
+export { svpBlocks, svpGrow, svpInSight, svpNoteHtml, svpNoteMenu, svpNoteTap, svpNotes, svpNotesNew, svpNotesStuck, svpPut, svpReads, svpShort, svpSight, svpToSlack, svpWriteHtml, svpWriteWire };

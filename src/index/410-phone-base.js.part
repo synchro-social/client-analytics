@@ -125,7 +125,7 @@ import { svpAgain } from './440-phone-today.js';
             const waits = info.carousel?.state === 'loading';
             // The first picture of a carousel is still being asked for (191): drawn here as soon as it is known, on every screen.
             if (waits) addEventListener('sv-carousel-preview', () => { if (box.isConnected && box._svpKey === key) { box._svpKey = ''; svpPicIn(box, p, wide); } }, { once: true });
-            if (wide < 200) return;
+            if (wide < 200) { if (wide >= 40 && !waits) box.insertAdjacentHTML('beforeend', `<span class="svp-none is-small">${svpIcon('graphic', 22)}</span>`); return; }
             const words = locked ? 'In production' : waits ? '' : _isClientLink ? 'No picture yet' : info.frameKind === 'frame' ? 'The thumbnail is in Frame.io' : info.carousel?.state === 'not_shared' ? 'The Drive folder is not shared' : p.thumbnail_url ? 'The thumbnail did not open' : 'No thumbnail yet';
             box.insertAdjacentHTML('beforeend', `<span class="svp-none">${waits ? '' : svpIcon('graphic', 30)}${words}</span>`);
         };
@@ -140,7 +140,7 @@ import { svpAgain } from './440-phone-today.js';
         img.onerror = next;
         next();
     }
-    function svpPicFit(box) { box.classList.toggle('is-wide', _svpWideShape(box._svpTiny) && box.clientWidth > 200); if (box._svpTiny && box.clientWidth) box.style.setProperty('--y', svpCrop(box._svpTiny, box.clientHeight / box.clientWidth) + '%'); }
+    function svpPicFit(box) { box.classList.toggle('is-wide', _svpWideShape(box._svpTiny) && box.clientWidth > 130); if (box._svpTiny && box.clientWidth) box.style.setProperty('--y', svpCrop(box._svpTiny, box.clientHeight / box.clientWidth) + '%'); }
     // Frosted glass for el (a .svp-fog inside it shows it) in the colours of this post's picture.
     function svpFogOn(el, p) {
         el.style.removeProperty('--svp-fog');
@@ -254,8 +254,8 @@ import { svpAgain } from './440-phone-today.js';
             if (how === 'leave') return;
             return svpMove(el, [n, { transform: away, opacity: dim }], 220).finished;
         }, at);
-        el.focus({ preventScroll: true });
         wire?.(el, layer);
+        if (!el.contains(document.activeElement)) el.focus({ preventScroll: true });     // last, and once: every focus makes a slow phone work out the whole page again
         return layer;
     }
 
