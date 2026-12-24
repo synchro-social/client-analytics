@@ -1,4 +1,4 @@
-import { svBusyHtml, svBusyText } from './040-shared-briefs.js';
+import { svBusyHtml, svBusyText, showConfirm } from './040-shared-briefs.js';
 import { _writeUiRecordSaveFailure, _writeUiTrackSave } from './120-calendar-flags-write-repair.js';
 import { CAL_SUPABASE_URL, _obEsc, _obPost, _syncviewRequireStaffIdentity } from './100-onboarding-staff-controls.js';
 import { _syncviewEfHeaders } from './120-calendar-flags-write-repair.js';
@@ -306,7 +306,7 @@ import { _svWait } from './133-core-loading-skeletons.js';
             '<div class="si-preview" id="siEmailPreview"></div>' +
             '<div class="si-err" id="siErr"></div>' +
             '<div class="si-actions"><button type="button" class="si-btn" id="siSubmit" onclick="_siSubmit()">Create agreement &amp; send</button>' +
-            '<button type="button" class="si-btn-ghost" onclick="_siClearForm()">Clear form</button></div>' +
+            '<button type="button" class="si-btn-ghost" onclick="_siAskClearForm()">Clear form</button></div>' +
             '</form></div></div>';
     }
 
@@ -1004,6 +1004,14 @@ import { _svWait } from './133-core-loading-skeletons.js';
         form.querySelectorAll('[data-si]').forEach(el => { const k = el.getAttribute('data-si'); if (d[k] != null) el.value = d[k]; });
         form.querySelectorAll('[data-si-radio]').forEach(g => { const v = d[g.getAttribute('data-si-radio')]; if (v) { const i = g.querySelector('input[value="' + v + '"]'); if (i) i.checked = true; } });
     }
+    // "Clear form" sits beside the send button, so it asks before it empties anything a person typed.
+    function _siAskClearForm() {
+        const form = document.getElementById('siForm');
+        const typed = !!form && [...form.querySelectorAll('input:not([type="radio"]):not([type="checkbox"]), textarea')]
+            .some(el => String(el.value || '').trim() && el.value !== el.defaultValue);
+        if (!typed) { _siClearForm(); return; }
+        showConfirm('Clear this form?', 'Everything typed here is removed. This can\'t be undone.', _siClearForm, 'Clear form');
+    }
     function _siClearForm() {
         _siAgreementPreview = null;
         try { localStorage.removeItem(SI_DRAFT_KEY); } catch (e) {}
@@ -1165,7 +1173,7 @@ import { _svWait } from './133-core-loading-skeletons.js';
     Object.assign(window, {
         _hpLoadDetail, _hpLoadList, _hpQueueInvite, _hpQueuePracticalTest, _hpRetryInvite,
         _hpRetryPracticalTest, _hpSelect, _hpSetFilter, _hpSetPracticalTestVerdict, _hpSetRole, _hpSetStatus,
-        _siClearForm, _siGenerateAgreementPreview, _siSubmit
+        _siAskClearForm, _siClearForm, _siGenerateAgreementPreview, _siSubmit
     });
 export {
   _hpLoadList, _hpPaint, _hpPurgeSensitiveState, mountSalesIntakeView, renderHiringProcessView,

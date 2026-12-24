@@ -98,6 +98,7 @@ Roles used below: **Admin** (Kasper and the owner), **SMM** (social media manage
 
 - Press **/** anywhere (not while typing in a box, and not on SyncLinear, where / opens its own search). On touch screens use the magnifier next to the client picker.
 - Type part of a client and/or a tab, like "cal" or a client name plus "templates", and press Enter. The client becomes current and the tab opens. A tab alone just opens the tab; a client alone opens it on the tab you are on (or the Calendar from a team tab). Arrow keys move, Escape closes.
+- It also finds Today, Messages, Time Off, Onboarding and Leads by name, if you may open them.
 
 #### Phone layout
 
@@ -1090,6 +1091,8 @@ Double click the video to fill the screen. Double click again to return to the s
 - People are split into **Cold leads** (Dream 100, people we picked to reach out to) and **Warm leads** (ad leads, past calls, email list, referrals). Each section folds.
 - An **All / Cold / Warm** toggle shows one or both.
 - Overdue next steps are marked.
+- Test entries are held back; **Show N test entries** beside the count shows them. A client who is in Leads twice shows once, with "2 entries" beside the name; open them to see or merge the other.
+- A note or a change you typed but did not save is still there after a refresh, marked as not saved.
 
 **Stages:** To contact, Contacted, Replied, Call 1 booked, No-show, Call 1 done, Call 2 done, Gone quiet, Won, Lost. Hover a stage name for its meaning.
 

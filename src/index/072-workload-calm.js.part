@@ -133,6 +133,7 @@ import { svWorkloadCalmOn, svWorkloadCalmPending } from './188-review-stage-swit
         const btn = root.querySelector('[data-wl-calm-view-btn]');
         if (!menu || menu.hidden) return;
         menu.hidden = true;
+        menu.style.marginTop = '';
         if (btn) btn.setAttribute('aria-expanded', 'false');
         svLayerRelease('wl-calm-view');
         if (returnFocus && btn && typeof btn.focus === 'function') btn.focus();
@@ -150,6 +151,18 @@ import { svWorkloadCalmOn, svWorkloadCalmPending } from './188-review-stage-swit
             isOpen: () => { const m = document.getElementById('wlCalmViewMenu'); return !!m && !m.hidden; },
             holdRefresh: false,
             close: () => wlCalmMenuClose(root, false),
+        });
+    }
+    // Choosing in the menu redraws the board, and a shorter or longer board moves the whole page under the menu, so the
+    // next press missed it and closed it. Until it closes, the open menu stays where the person's pointer is.
+    function wlCalmMenuHoldPlace(root) {
+        const menu = root.querySelector('#wlCalmViewMenu');
+        if (!menu || menu.hidden) return;
+        const top = menu.getBoundingClientRect().top;
+        requestAnimationFrame(() => {
+            if (menu.hidden || !menu.isConnected) return;
+            const moved = menu.getBoundingClientRect().top - top;
+            if (Math.abs(moved) >= 1) menu.style.marginTop = ((parseFloat(menu.style.marginTop) || 0) - moved) + 'px';
         });
     }
     // A filter that is on while its control is tucked away must not be forgotten: a quiet dot on the button says so.
@@ -383,7 +396,11 @@ import { svWorkloadCalmOn, svWorkloadCalmPending } from './188-review-stage-swit
             if (d.open) _openGroups.add(key); else _openGroups.delete(key);
         }, true);
         // A change to the filters keeps the dot on the View button honest; the menu itself stays open for the next one.
-        root.addEventListener('click', () => { if (_calm) setTimeout(() => wlCalmViewDot(root), 0); }, true);
+        root.addEventListener('click', (e) => {
+            if (!_calm) return;
+            if (e.target.closest && e.target.closest('#wlCalmViewMenu')) wlCalmMenuHoldPlace(root);
+            setTimeout(() => wlCalmViewDot(root), 0);
+        }, true);
     }
 
     // The switch answered (or its read gave up) after the page first drew: draw again, calm or not.

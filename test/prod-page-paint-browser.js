@@ -305,6 +305,7 @@ function serve() {
     theirs('Theirs');
     await page.evaluate(() => { _prodRefreshDescription('vid-3'); });
     ok(await warned(), 'the one who is still writing is told that the text changed');
+    ok(/^Theirs$/.test((await page.locator('[data-prod-description-theirs]').innerText()).replace(/^The version saved now\s*/i, '').trim()), 'and sees the other text under their own, before choosing');
     await elsewhere();
     ok(await page.locator(rich).count() === 0 && await quiet() && /Theirs/.test(await page.innerText('.prod-description-body')), 'leaving sends nothing: theirs is on the page, mine is a draft');
     await page.click('[data-prod-description-control="edit"]');
@@ -323,6 +324,7 @@ function serve() {
     await warned();
     await page.click(notice + ' button');
     ok(await quiet() && !(await shelved()) && /^Theirs$/.test((await page.innerText('.prod-description-body')).trim()), 'Use theirs ends it');
+    ok(await page.locator('[data-prod-description-theirs]').count() === 0, 'and the second copy goes with it');
     await write(' plus');
     theirs('Theirs again');   // this page has not heard of it
     await elsewhere();

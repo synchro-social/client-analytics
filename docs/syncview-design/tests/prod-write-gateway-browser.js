@@ -1431,7 +1431,8 @@ function expect(value, message) { if (!value) throw new Error(marker() + message
       'an older description read was not invalidated by the newer same-issue read');
     expect(await parentSource.inputValue() === parentDraft
       && await parentSource.evaluate(element => element.selectionStart) === 11
-      && (await page.locator('[data-prod-description-write-error]').textContent()).includes('draft is preserved'),
+      && (await page.locator('[data-prod-description-write-error]').textContent()).includes('Your text is kept')
+      && (await page.locator('[data-prod-description-theirs]').textContent()).includes('Remote text'),
     'newer server description did not preserve the active parent draft/caret with visible conflict context');
 
     const parentDescriptionResponse = page.waitForResponse(response => response.url().includes('/functions/v1/production-write')
