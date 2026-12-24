@@ -1813,6 +1813,7 @@ import { svTrialErrorText, svTrialPrimeAll, svTrialRouted, svTrialScrap, svTrial
         _kasperBackInList(Object.assign({}, ctx, { item }));
         _kasperPersistCache();
         _kasperPaintReview();
+        if (!kept) window.svpTell?.('undone', { id: pid, comps });
         try {
             await _kasperPersistPost(item, press ? { owner: press.owner, sourceAt: press.at, fits: _kasperFits(press, c => prev[c + '_status'], 'Undo') } : null);
             comps.forEach(c => { item._saving[c] = false; });

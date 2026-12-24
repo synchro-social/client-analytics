@@ -246,6 +246,7 @@ import { svpOpen } from './430-phone-post.js';
         const at = history.state?.at, here = svpHere();
         if (_isClientLink || !at) return null;
         if (at.talk && here === 'messages') { window.svpTell('talk', at.talk); return () => window.svpTell('talk', ''); }
+        if (at.review && here === (at.review === 'kasper' ? 'kasper' : 'calendar')) { window.svpTell('review', at.review); return () => window.svpTell('review', ''); }       // 460
         if (!at.post || here !== 'calendar') return null;
         const O = _svpTdy.open = { pid: String(at.post), slug: at.slug, name: at.client || '', at: Date.now(), held: true, home: null };
         if (at.whole) O.home = () => _svpTdyBack(O);
