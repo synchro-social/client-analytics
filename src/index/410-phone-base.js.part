@@ -9,6 +9,7 @@ import { _calClientThumbLocked, _calStatusSlug } from './170-calendar-links-stat
 import { COMP_LABELS } from './180-calendar-native-post-media.js';
 import { _isClientLink, _syncviewClientEntryCapability } from './260-production-refresh-boot.js';
 import { svpHush } from './413-phone-unsaved.js';
+import { svpNotesGoOn } from './435-phone-notes.js';
 import { svpAgain } from './440-phone-today.js';
     /* THE NEW PHONE INTERFACE, part 2: what every screen shares. The frame (header, tabs, bottom bar), which screen shows,
        sheets, sliding pages, pictures, frosted glass, small words. Its css is 025. Screens: 420 to 480.
@@ -403,7 +404,7 @@ import { svpAgain } from './440-phone-today.js';
         // Android says 'resize' once while the phone is still turning: say it again when the width is really there.
         new ResizeObserver(() => { if (_svpOn && root.clientWidth !== wide) dispatchEvent(new Event('resize')); }).observe(root);
     }
-    function _svpStart() { if (_svpOn) return; _svpOn = true; window.svpFrame(); _svpWire(); _svpRoute(); }
+    function _svpStart() { if (_svpOn) return; _svpOn = true; window.svpFrame(); _svpWire(); _svpRoute(); svpNotesGoOn(); }
     function _svpStop() {
         if (!_svpOn) return;
         window.svpStep.leave(() => {});

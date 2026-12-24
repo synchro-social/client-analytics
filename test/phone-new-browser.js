@@ -125,6 +125,35 @@ function ok(c, m) { if (!c) { failures.push(m); console.error('FAIL  ' + m); } e
     await p2.close();
   }
 
+  {
+    // Turned, or made smaller: every picture is cut anew, not only the first.
+    const p3 = await at(390, 844, 'new'), cuts = () => p3.evaluate(() => [...document.querySelectorAll('#svp .svp-card .svp-pic')].map((b) => b.style.getPropertyValue('--y')).join());
+    await p3.evaluate(() => document.querySelectorAll('#svp .svp-card .svp-pic').forEach((b) => { b._svpTiny ||= { ratio: .5, rows: [1] }; b.style.setProperty('--y', '-7%'); }));
+    await p3.setViewportSize({ width: 390, height: 520 }); await sleep(700);
+    ok(!/-7%/.test(await cuts()), `a turn of the phone cuts every picture anew (${await cuts()})`);
+    // Notes half written in the app's own window go on in the new one when the window is made narrow.
+    await p3.setViewportSize({ width: 1000, height: 800 }); await sleep(1500);
+    await p3.evaluate((p) => openCalComments(p), pid); await sleep(900);
+    await p3.locator('#calCommentComposer').click(); await p3.keyboard.type('Half a note');
+    await p3.setViewportSize({ width: 390, height: 844 }); await sleep(1800);
+    ok(await p3.evaluate(() => document.querySelector('#svp .svp-notes textarea')?.value === 'Half a note' && !document.body.classList.contains('cal-modal-open')), 'a note half written in the old window goes on in the new one');
+    await p3.close();
+  }
+  {
+    // Its first file does not answer: the old page opens without it. Something else comes in its place: asked for once more, then left in peace.
+    for (const [how, answer] of [['never comes', () => {}], ['is a web page', (route) => route.fulfill({ contentType: 'text/html', body: '<!doctype html><p>x</p>' })]]) {
+      const p4 = await S.newPage(), before = errs.length; let asked = 0;
+      p4.on('pageerror', () => { asked++; });
+      await p4.addInitScript(() => localStorage.setItem('sv-phone-ui', 'new'));
+      await p4.route(/sv-phone-start/, answer);
+      await p4.setViewportSize({ width: 390, height: 844 });
+      await S.openCalendar(p4); await sleep(2500);
+      const o = await look(p4);
+      ok(!o.on && o.old > 0 && await p4.evaluate(() => document.readyState) === 'complete' && asked < 4, `when its first file ${how}, the old page opens (${JSON.stringify(o)}, ${asked} errors)`);
+      await p4.close(); errs.length = before;
+    }
+  }
+
   ok(!errs.length, 'no page errors (' + errs.slice(0, 3).join(' | ') + ')');
   await S.ctx.close();
   if (failures.length) { console.error(`\n${failures.length} check(s) failed`); process.exit(1); }
