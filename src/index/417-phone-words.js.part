@@ -1,0 +1,228 @@
+import { _calCaptionJobs } from './120-calendar-flags-write-repair.js';
+import { CAL_PLATFORMS, CAL_PLATFORM_BY_KEY, _calAltCapDraftPlat, _calAltCapPlatKey, _calPendingEdits, calState } from './130-calendar-model-cache.js';
+import { _calAwaitCardSave, _calFlushCardSave, _calOnFieldBlur, _calOnFieldInput } from './170-calendar-links-status.js';
+import { CAL_CAPTION_TRANSCRIPT_MAX, CAL_CAP_NOTE_MAX, _calCancelCaptionJob, _calCapHistIconOn, _calCapJobActive, _calCapLiveAssetUrl, _calCapTarget, _calCloseCaptionPromptModal, _calGenerateCaption, _calLoadCtaOptions, _calOpenCaptionHistory, _calRedoCaption, _calYtGenerate, _calYtJobs, _calYtPicksClose } from './180-calendar-native-post-media.js';
+import { _trlFind, _trlShape, svTrialCapLive } from './189-trial-reels-card.js';
+import { _isClientLink } from './260-production-refresh-boot.js';
+import { svpAll, svpEsc, svpIcon, svpOn, svpOne, svpPost, svpSay, svpSheet } from './410-phone-base.js';
+import { svpLanded, svpVerKey, svpVersionSave, svpWish } from './413-phone-unsaved.js';
+import { svpName, svpText, svpVersionText } from './415-phone-edit.js';
+import { svpHold, svpRowHtml } from './432-phone-more.js';
+import { svpOnClient } from './450-phone-menu.js';
+    /* THE NEW PHONE INTERFACE: words the app writes. One quiet button at the bottom of the caption page: "Write it for me"
+       while there is no caption, "Rewrite or copy" when there is one; the YouTube title has "Ideas for a title". The writing
+       itself, its checks, its queue and its history are the Calendar's own (180); this draws them, and says once how it ended,
+       wherever the person is by then. Words a person typed are never replaced: what was there comes back with Undo. */
+    const _svpAsked = new Map();                            // key -> what was asked for, from the tap until it ends
+    const _svpKey = (pid, letter) => letter ? pid + '~' + letter : String(pid);
+    const _svpJob = key => { const j = _calCaptionJobs.get(key); return _calCapJobActive(j) ? j : null; };
+    // Is the app writing here: 'new' for an empty caption, 'again' over one, '' for neither.
+    const svpWriting = (pid, letter = '') => { const key = _svpKey(pid, letter), j = _svpJob(key), a = _svpAsked.get(key); return j ? (j.redo ? 'again' : 'new') : a ? (a.redo ? 'again' : 'new') : ''; };
+    // Why it did not work, in the words of this interface.
+    const _svpWhyNot = w => /failed to fetch|load failed|networkerror/i.test(w) || navigator.onLine === false ? 'No internet, so nothing was written'
+        : /caption prompt/i.test(w) ? 'The caption prompt of this client did not open. Try again in a moment.'
+        : /already generating/i.test(w) ? 'It is being written already' : /already (set|has)/i.test(w) ? 'There is a caption already, so that one was kept'
+        : /empty caption|no transcript|HTTP|^error$|^[a-z0-9]*_[a-z0-9_]*$/i.test(w) || !w ? 'The caption was not written' : String(w).replace(/\s*[\u2013\u2014]\s*/g, ', ').replace(/\bcard\b/g, 'post');
+    // Puts words in the caption the way typing does, so the save, the draft and the check for two people are the usual ones.
+    async function _svpPut(pid, letter, words, was) {
+        if (_svpBar?.key === _svpKey(pid, letter)) _svpBar.take(words);
+        if (letter) { const v = _trlFind(_trlShape(svpPost(pid)), letter); return v && svpVersionSave(pid, svpVerKey(v, 'caption'), words, was); }
+        const box = { dataset: { pid: String(pid), fld: 'caption' }, value: words };
+        _calOnFieldInput(box); _calOnFieldBlur(box); window.svpTell('cal');
+        return svpLanded(pid);
+    }
+    const _svpNow1 = (pid, letter) => letter ? svTrialCapLive(pid, letter) : String(svpWish(svpPost(pid) || {}, 'caption'));
+    async function _svpEnded(key, pid, letter, client, was, job, r) {
+        _svpAsked.delete(key);
+        const here = calState.client === client && svpPost(pid), name = here ? svpName(here) : '', open = _svpBar?.key === key;
+        window.svpTell('cal'); _svpBar?.paint();
+        const again = () => { const go = () => svpWriteSheet(pid, letter); calState.client === client ? go() : svpOnClient(client, go, () => !!svpPost(pid)); };
+        if (r?.cancelled && !/written on this card/.test(r.error || '')) return svpSay('Stopped. Nothing was changed.');
+        if (!r?.ok) return r?.cancelled ? svpSay('Your own words were kept') : svpSay(_svpWhyNot(r?.error || ''), 'Try again', again, 9000);
+        if (!here) return svpSay('The caption is written', 'Read it', () => svpOnClient(client, () => letter ? svpVersionText(pid, letter, 'caption') : svpText(pid), () => !!svpPost(pid)), 9000);
+        const got = String(job?.caption || '').trim();
+        for (let i = 0; letter && i < 40 && _svpNow1(pid, letter).trim() !== got; i++) await new Promise(f => setTimeout(f, 200));     // a version is saved a moment later (189)
+        if (!svpPost(pid)) return;
+        const now = _svpNow1(pid, letter).trim();
+        if (got && now !== got) return svpSay('You wrote your own words, so those were kept', 'Use the new ones', () => svpPost(pid) && _svpPut(pid, letter, got, now), 9000);
+        if (was && was !== now) return svpSay('The caption is rewritten', 'Undo', () => { if (svpPost(pid)) _svpPut(pid, letter, was, now); }, 9000);
+        if (open) return svpSay('The caption is written', 'Undo', () => { if (svpPost(pid)) _svpPut(pid, letter, '', now); }, 6000);
+        svpSay('Caption written for ' + name, 'Read it', () => { if (svpPost(pid)) letter ? svpVersionText(pid, letter, 'caption') : svpText(pid); }, 9000);
+    }
+    /* o: { platform, cta, note, transcript, redo }. Starts at once on the screen; the answer can take a minute. */
+    async function svpWrite(pid, letter, o) {
+        const key = _svpKey(pid, letter), client = calState.client, was = _svpNow1(pid, letter).trim();
+        if (svpWriting(pid, letter)) return;
+        if (navigator.onLine === false) return svpSay('No internet, so nothing was written', 'Try again', () => svpWrite(pid, letter, o), 9000);
+        _svpAsked.set(key, o); window.svpTell('cal'); _svpBar?.paint();
+        let r, job = null;
+        try {
+            // What was just typed goes first: the writer looks at the post as it is saved.
+            if (!letter && _calPendingEdits[pid]) { _calFlushCardSave(pid); await _calAwaitCardSave(pid); }
+            const run = o.redo ? _calRedoCaption(pid, { note: o.note }) : _calGenerateCaption(key, { platform: o.platform, cta: o.cta, note: o.note, transcript: o.transcript, silent: true });
+            const look = setInterval(() => { job ||= _calCaptionJobs.get(key) || null; }, 60);
+            r = await run; clearInterval(look);
+        } catch (e) { r = { ok: false, error: String(e?.message || '') }; }
+        _svpEnded(key, pid, letter, client, was, job, r);
+    }
+    // A caption that was being written when the page was refreshed: the app follows it on (180), and its end is said here too.
+    const _svpKnown = new WeakSet();
+    function _svpFollow() {
+        for (const [key, j] of _calCaptionJobs) {
+            if (_svpKnown.has(j) || !_calCapJobActive(j) || !j.promise) continue;
+            _svpKnown.add(j);
+            const t = _calCapTarget(key);
+            if (!_svpAsked.has(key) && !_svpMany) j.promise.then(r => _svpEnded(key, t.pid, t.letter, j.clientName, j.redo ? j.base : '', j, r));
+        }
+    }
+    let _svpMany = false;                                   // several at once (426) say it in one message of their own
+    const svpWriteMany = on => { _svpMany = on; };
+
+    /* ---- the line at the bottom of the words ---- */
+    let _svpBar = null;
+    /* page, el: the page and its box. take(words): the box shows words the app wrote, and they count as saved. */
+    function svpWriteBar(page, el, { pid, letter = '', fld = 'caption', take }) {
+        const key = _svpKey(pid, letter), foot = document.createElement('div'), wait = document.createElement('div');
+        if (_isClientLink) return null;
+        foot.className = 'svp-foot'; page.append(foot);
+        wait.className = 'svp-waits'; wait.hidden = true; wait.innerHTML = '<span class="svp-skel"></span>'.repeat(4); el.before(wait);
+        let was = '', from = null, stop = false, ended = 0;
+        const paint = () => {
+            _svpFollow();
+            const on = fld === 'caption' ? svpWriting(pid, letter) : '', job = _svpJob(key), p = svpPost(pid);
+            if (!p) return;
+            if (on && from === null) { from = el.value; ended = 0; }
+            if (stop && on && job && !job.cancelRequested) { stop = false; svpSay('It could not be stopped, so it is still being written'); }
+            if (!on && from !== null) {
+                const now = _svpNow1(pid, letter); ended ||= Date.now();
+                if (el.value === from && now !== from) take(now); else if (letter && Date.now() - ended < 8000) return;      // a version is saved a moment later (189)
+                from = null; stop = false;
+            }
+            wait.hidden = on !== 'new' || !!el.value;
+            page.classList.toggle('is-writing', !!on);
+            const words = el.value.trim();
+            const html = on ? `<span role="status">${stop ? 'Stopping' : on === 'again' ? 'Writing a new one' : 'Writing the caption'}</span>${stop ? '' : '<button type="button" data-w="stop">Stop</button>'}`
+                : fld === 'youtube_title' ? '<button type="button" data-w="titles">Ideas for a title</button>'
+                : fld === 'caption_alt' ? `<button type="button" data-w="platform">For ${svpEsc(_svpAltName(pid))}</button>`
+                : letter && words ? '' : `<button type="button" data-w="write">${words ? 'Rewrite or copy' : 'Write it for me'}</button>`;
+            if (html !== was) { was = html; foot.innerHTML = html; }
+        };
+        foot.addEventListener('pointerdown', e => { if (e.target.closest('[data-w=stop]')) e.preventDefault(); });   // the keyboard stays
+        foot.onclick = e => {
+            const w = e.target.closest('[data-w]')?.dataset.w;
+            if (w === 'write') svpWriteSheet(pid, letter);
+            if (w === 'titles') _svpTitles(pid, take);
+            if (w === 'platform') svpAltPick(pid, el);
+            if (w === 'stop') { stop = true; const j = _svpJob(key); if (j) _calCancelCaptionJob(key); paint(); }
+        };
+        el.addEventListener('input', paint);
+        const tick = setInterval(paint, 700), me = _svpBar = { key, paint, take, busy: () => from !== null, end() { clearInterval(tick); if (_svpBar === me) _svpBar = null; } };
+        paint();
+        return me;
+    }
+    svpOn(kind => { if (kind === 'cal') { _svpFollow(); _svpBar?.paint(); } });
+
+    /* ---- what it should be, before it is written ---- */
+    const _svpLast = { platform: 'instagram' };
+    const svpThree = (name, all, cur) => `<div class="svp-three${all.length === 2 ? ' is-2' : ''}" role="radiogroup" aria-label="${svpEsc(name)}">${all.map(([k, w]) => `<button type="button" role="radio" data-r="${svpEsc(k)}" aria-checked="${k === cur}">${svpEsc(w)}</button>`).join('')}</div>`;
+    function svpWriteSheet(pid, letter = '') {
+        const p = svpPost(pid), has = p && _svpNow1(pid, letter).trim();
+        if (!p || _isClientLink) return;
+        if (has && letter) return _svpCopy(has);
+        const film = /f\.io|frame\.io/i.test(_calCapLiveAssetUrl(_svpKey(pid, letter), p, null)), old = !letter && _calCapHistIconOn(p), client = calState.client, alt = !String(p.caption_alt || '').trim() && !letter;
+        const box = (k, hint, max, hide) => `<textarea data-f="${k}" rows="3" maxlength="${max}" placeholder="${hint}" aria-label="${hint}"${hide ? ' hidden' : ''}></textarea>`;
+        const older = old || has ? svpRowHtml('old', 'clock', 'Earlier versions') : '';
+        const html = has
+            ? `<div class="svp-ask svp-wr">${box('note', 'What should change?', CAL_CAP_NOTE_MAX)}<button type="button" class="svp-main1" data-a="go" disabled>Rewrite it</button></div>${older}${svpRowHtml('copy', 'copy', 'Copy the caption')}${alt ? svpRowHtml('alt', 'plus', 'For another platform') : ''}`
+            : `<div class="svp-ask svp-wr">${film ? '' : `<p>${String(p.asset_url || '').trim() ? 'The video is not on Frame.io' : 'This post has no video yet'}, so the app needs the words that are said in it.</p>${box('transcript', 'Paste the words of the video', CAL_CAPTION_TRANSCRIPT_MAX)}`}
+                ${svpThree('Where it is for', [['instagram', 'Instagram'], ['tiktok', 'TikTok'], ['youtube', 'YouTube']], _svpLast.platform)}
+                <div class="svp-ctas" role="radiogroup" aria-label="Call to action" hidden></div>${box('note', 'Anything it should know?', CAL_CAP_NOTE_MAX)}${film ? box('transcript', 'Paste the words of the video', CAL_CAPTION_TRANSCRIPT_MAX, true) : ''}
+                <button type="button" class="svp-main1" data-a="go"${film ? '' : ' disabled'}>Write it</button></div>${film ? svpRowHtml('paste', 'caption', 'Paste the words yourself') : ''}${older}${alt ? svpRowHtml('alt', 'plus', 'For another platform') : ''}`;
+        svpSheet({ label: has ? 'Rewrite the caption' : 'Write the caption', post: p, cls: 'svp-wsheet', html: `<div class="svp-sh"><div><span class="svp-nm">${has ? 'Rewrite the caption' : 'Write the caption'}</span>${has ? '' : `<small>${film ? 'From what is said in the video' : ''}</small>`}</div></div><div class="svp-box">${html}</div>`,
+            wire(el, sheet) {
+                const f = k => svpOne(`[data-f=${k}]`, el), go = svpOne('[data-a=go]', el), v = k => String(f(k)?.value || '').trim(), ready = () => { go.disabled = has ? !v('note') : !film && !v('transcript'); };
+                const kept = _svpDraft.get(_svpKey(pid, letter)) || {};      // a sheet closed by accident gives its words back
+                for (const k of ['note', 'transcript']) if (f(k) && kept[k]) { f(k).value = kept[k]; f(k).hidden = false; }
+                ready();
+                el.addEventListener('input', () => { _svpDraft.set(_svpKey(pid, letter), { note: f('note')?.value, transcript: f('transcript')?.value }); ready(); });
+                const ctas = svpOne('.svp-ctas', el);
+                if (ctas) _calLoadCtaOptions(client).then(list => { if (!sheet.open || !list.length) return; ctas.hidden = false; ctas.innerHTML = `<h3>Call to action</h3>` + ['', ...list].map((c, i) => `<button type="button" role="radio" data-c="${svpEsc(c)}" aria-checked="${!i}">${svpEsc(c || 'The app chooses')}</button>`).join(''); }).catch(() => {});
+                el.addEventListener('click', e => {
+                    const r = e.target.closest('[role=radio]'), a = e.target.closest('[data-a]')?.dataset.a, then = fn => { sheet.close(); fn(); };
+                    if (r) return svpAll('[role=radio]', r.parentElement).forEach(b => b.setAttribute('aria-checked', b === r));
+                    if (!a || !sheet.open) return;
+                    if (a === 'paste') { e.target.closest('.svp-row').hidden = true; f('transcript').hidden = false; return f('transcript').focus(); }
+                    if (a === 'copy') return then(() => _svpCopy(has));
+                    if (a === 'old') return then(() => svpOldWords(pid));
+                    if (a === 'alt') return then(() => svpAltPick(pid));
+                    if (a !== 'go' || go.disabled) return;
+                    const on = k => svpOne(`${k}[aria-checked=true]`, el)?.dataset;
+                    if (!has) _svpLast.platform = on('[data-r]')?.r || 'instagram';
+                    const o = { redo: !!has, note: v('note'), transcript: v('transcript'), platform: _svpLast.platform, cta: on('[data-c]')?.c || '' };
+                    then(() => { _svpDraft.delete(_svpKey(pid, letter)); svpWrite(pid, letter, o); });
+                });
+            } });
+    }
+    const _svpDraft = new Map();
+    function _svpCopy(words) {
+        const no = () => svpSay('The caption could not be copied');
+        try { navigator.clipboard.writeText(words).then(() => svpSay('Caption copied'), no); } catch (e) { no(); }
+    }
+    // The app's own window of earlier captions; phone Back closes it first.
+    function svpOldWords(pid) {
+        const up = () => !!document.getElementById('calPromptOverlay')?.classList.contains('open');
+        _calOpenCaptionHistory(svpPost(pid).id);
+        up() ? svpHold(up, () => _calCloseCaptionPromptModal()) : svpSay('There are no earlier versions');
+    }
+
+    /* ---- a caption for one other platform ---- */
+    const _svpAltName = pid => CAL_PLATFORM_BY_KEY[_calAltCapPlatKey(pid, svpPost(pid))]?.label || 'another platform';
+    // el: the open box of that caption. Without it: where it is for comes first, then its page opens.
+    function svpAltPick(pid, el) {
+        const p = svpPost(pid), id = p?.id;
+        if (!p) return;
+        const cur = el || String(p.caption_alt || '').trim() ? _calAltCapPlatKey(id, p) : '';
+        svpSheet({ label: 'Which platform is it for?', post: p, html: `<div class="svp-sh"><span>Which platform is it for?</span></div><div class="svp-box">${CAL_PLATFORMS.map(x => `<button type="button" class="svp-row" data-p="${x.key}"><span>${svpEsc(x.label)}</span>${x.key === cur ? `<i>${svpIcon('check')}</i>` : ''}</button>`).join('')}${el && el.value.trim() ? svpRowHtml('drop', 'trash', 'Take this caption away') : ''}</div>`,
+            wire(box, sheet) {
+                box.onclick = e => {
+                    const k = e.target.closest('[data-p]')?.dataset.p, drop = e.target.closest('[data-a=drop]');
+                    if (!sheet.open || !k && !drop) return;
+                    sheet.close();
+                    if (drop) { _calAltCapDraftPlat.delete(id); el.dataset.altPlatform = ''; el.value = ''; el.dispatchEvent(new Event('input')); return; }          // Undo is in the message when the page closes
+                    _calAltCapDraftPlat.set(id, k);
+                    if (!el) return svpText(pid, 'caption_alt');
+                    el.dataset.altPlatform = k;
+                    if (el.value.trim()) { _calPendingEdits[id] ||= {}; p.caption_alt_platform = _calPendingEdits[id].caption_alt_platform = k; el.dispatchEvent(new Event('input')); }
+                    _svpBar?.paint();
+                };
+            } });
+    }
+
+    /* ---- YouTube titles: up to three, and the person picks one ---- */
+    function _svpTitles(pid, take) {
+        const p = svpPost(pid), id = p?.id;
+        if (!p) return;
+        if (navigator.onLine === false) return svpSay('No internet, so there are no ideas now');
+        if (_calYtJobs.get(id)?.status !== 'done') _calYtGenerate(null, id);
+        svpSheet({ label: 'Ideas for a title', post: p, html: '<div class="svp-sh"><div><span class="svp-nm">Ideas for a title</span><small></small></div></div><div class="svp-box svp-ideas"></div>',
+            wire(el, sheet) {
+                let was = '';
+                const draw = () => {
+                    if (!sheet.open) return clearInterval(t);
+                    const j = _calYtJobs.get(id), st = j?.status || 'error', html = st === 'running' ? '<span class="svp-skel"></span>'.repeat(3) : st === 'done' ? j.titles.map((x, i) => `<button type="button" class="svp-row" data-i="${i}"><span>${svpEsc(x)}</span></button>`).join('') + svpRowHtml('more', 'again', 'Other ideas')
+                        : `<div class="svp-ask"><p>There are no ideas now. ${navigator.onLine === false ? 'You have no internet.' : 'Try again in a moment.'}</p><button type="button" class="svp-main1" data-a="more">Try again</button></div>`;
+                    if (html === was) return;
+                    was = html; svpOne('.svp-ideas', el).innerHTML = html;
+                    svpOne('.svp-sh small', el).textContent = st === 'running' ? 'This can take a minute' : st === 'done' ? 'Tap one to use it' : '';
+                }, t = setInterval(draw, 300);
+                draw();
+                el.onclick = e => {
+                    const i = e.target.closest('[data-i]')?.dataset.i, title = i && _calYtJobs.get(id)?.titles[i];
+                    if (e.target.closest('[data-a=more]')) { _calYtPicksClose(null, id); _calYtGenerate(null, id); return draw(); }
+                    if (!title || !sheet.open) return;
+                    sheet.close(); _calYtPicksClose(null, id);
+                    take(String(title).slice(0, 100), true);
+                };
+            } });
+    }
+export { svpAltPick, svpWriteBar, svpWriteMany, svpWriting };

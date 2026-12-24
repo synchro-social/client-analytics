@@ -12,6 +12,7 @@ import { SVP_ICON, SVP_MON, svpAll, svpAt, svpCalm, svpEsc, svpHere, svpIcon, sv
 import { svpAskAgain, svpAskWhose, svpDayForget, svpDayKeep, svpDaysKept, svpFix, svpLine, svpTrouble, svpTroubleHtml, svpWho } from './413-phone-unsaved.js';
 import { svpDayPick, svpDaySheet, svpName, svpOwnStatus } from './415-phone-edit.js';
 import { _svpCal, svpCalPaint, svpDay, svpSorted, svpTrialWord } from './420-phone-calendar.js';
+import { svpSevDraw } from './426-phone-several.js';
 import { svpOpen } from './430-phone-post.js';
 import { svpOnClient, svpPickFirst } from './450-phone-menu.js';
     /* THE NEW PHONE INTERFACE: Month and Week of the Calendar (420 owns the frame and the three words on top). Only the month
@@ -227,6 +228,7 @@ import { svpOnClient, svpPickFirst } from './450-phone-menu.js';
             _svpWeekDraw(pane, wait); _svpWeekRoom(pane);
             if (!S.seen) { _svpWeekToday(pane); S.seen = sure; }
         }
+        svpSevDraw();
         if (S.list?.isConnected) _svpNoDateDraw();
     }
 

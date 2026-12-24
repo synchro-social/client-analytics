@@ -1165,6 +1165,7 @@ import { _isClientLink } from './260-production-refresh-boot.js';
                     const resp = await _calUpsertFetch(_saveSlug, { client: _saveSlug, post: wirePost, comments_base_at: '' });
                     const j = await resp.json();
                     if (!j || !j.ok) throw new Error((j && j.error) || ('HTTP ' + resp.status));
+                    calState._settingsUnsaved = false;
                     return true;
                 } catch (e) {
                     /* n8n exit, PR 2: the shared save guard refused this write
@@ -1182,6 +1183,7 @@ import { _isClientLink } from './260-production-refresh-boot.js';
                     // without surfacing a scary modal.
                     console.warn('[Calendar] settings backend sync failed after 3 attempts; local value will reconcile to the backend once the trust window lapses', e);
                     _writeUiRecordSaveFailure('calendar', 'calendar_settings_save', e, null, { client_slug: _saveSlug });
+                    calState._settingsUnsaved = true;      // said by the new phone interface (434)
                     return true;
                 }
             }
@@ -1722,4 +1724,4 @@ export {
   _calSetFocusRequestLoadFailed, _calSetPendingDeepLink, _calShiftMonthIso,
   _calShouldBumpThumbRevForGraphicStatus, _calSplitSettings, _calSyncCollabSwitch,
   _calSyncTitleReviewSwitch, _calSyncUrlCard, _calSyncUrlClient, _calThumbRev, calClientSlug,
-  calState, CAL_COLORS, CAL_COLOR_HEX, _calSetCardColor };
+  calState, CAL_COLORS, CAL_COLOR_HEX, _calSetCardColor, CAL_PLATFORMS, _calAltCapPlatKey, _calApplyBulkColor, _calEnabledPlatforms, _calSetEnabledPlatforms, _calToggleCollabMode, _calTogglePostPlatform, _calToggleTitleReviewMode };

@@ -224,6 +224,8 @@ import { _isClientLink } from './260-production-refresh-boot.js';
             () => { on ? M.promo.add(id) : M.promo.delete(id); },
             () => { before ? M.promo.add(id) : M.promo.delete(id); });
     }
+    // Promo of one post for the new phone interface (434): with on it is saved, without it says { on }, or nothing when this person may not set it.
+    const svPromo = (id, on) => on === undefined ? (M.canPromo && M.slug === calClientSlug(calState.client) ? { on: M.promo.has(String(id)) } : null) : setPromo(String(id), on);
     function setDay(iso, label) {
         const before = M.days.get(iso) || '';
         const next = marksLabelClean(label);
@@ -313,4 +315,4 @@ import { _isClientLink } from './260-production-refresh-boot.js';
     if (typeof document !== 'undefined') {
         if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', marksInit); else marksInit();
     }
-export { svDayLabel, setDay, svDayLabelCan, svDayLabelClient, svDayLabels, marksLoad };
+export { svDayLabel, setDay, svDayLabelCan, svDayLabelClient, svDayLabels, marksLoad, svPromo };

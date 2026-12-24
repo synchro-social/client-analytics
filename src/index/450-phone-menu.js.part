@@ -28,8 +28,10 @@ import { _svpInert, _svpLayers, svpAll, svpAsk, svpAt, svpBack, svpEsc, svpGo, s
 import { svpName, svpOwnStatus } from './415-phone-edit.js';
 import { _svpCal, svpCalShow, svpSorted } from './420-phone-calendar.js';
 import { svpMonthDay } from './425-phone-month.js';
+import { svpSelect } from './426-phone-several.js';
 import { svpOpen } from './430-phone-post.js';
 import { svpHold, svpRowHtml } from './432-phone-more.js';
+import { svpCalSettings } from './434-phone-extras.js';
 import { svpKName, svpSmmList, svpSmmReview } from './460-phone-kasper.js';
     /* THE NEW PHONE INTERFACE: the menu from the left, the client list, search, more places, settings.
        The menu slides in with the page beside it, on a tap on the person or by pulling it out with a finger. It holds only
@@ -406,7 +408,8 @@ import { svpKName, svpSmmList, svpSmmReview } from './460-phone-kasper.js';
         const waits = calState.client === name ? svpSmmList().length : 0;       // posts waiting for the social media manager
         svpSheet({ label: 'Links for ' + name, html: `<div class="svp-sh">${svpFace(name)}<span class="svp-nm">${svpEsc(name)}</span></div><div class="svp-box">
             ${waits ? svpRowHtml('review', 'check', svpMe()?.member?.role === 'smm' ? 'Your review' : "The manager's review", String(waits)) : ''}${_calSocialLinksFor(name).map(l => out(l.url, ...ICON[l.key], l.sub === 'Channel' ? '' : l.sub)).join('')}<div class="svp-plan"></div>${svpRowHtml('templates', 'copy', 'Templates')}
-            ${svpCan('review-link') ? svpRowHtml('share', 'link', 'Copy the link for the client') : ''}${svpCan('notify-client') ? svpRowHtml('notify', 'bell', 'Notify the client') : ''}</div>`,
+            ${svpCan('review-link') ? svpRowHtml('share', 'link', 'Copy the link for the client') : ''}${svpCan('notify-client') ? svpRowHtml('notify', 'bell', 'Notify the client') : ''}
+            ${svpRowHtml('several', 'check', 'Select posts')}${svpRowHtml('settings', 'gear', 'Calendar settings')}</div>`,
             wire(el, sheet) {
                 const plan = svpOne('.svp-plan', el), slug = calClientSlug(name), put = () => {
                     const tpl = svAreaApi('templates'), url = tpl?.fpLoaded() ? tpl.fpLinkForClient(slug) : '';
@@ -418,6 +421,7 @@ import { svpKName, svpSmmList, svpSmmReview } from './460-phone-kasper.js';
                     const a = e.target.closest('[data-a]')?.dataset.a;
                     if (!a || !sheet.open) return;
                     if (a === 'review') return svpGo('calendar', () => setTimeout(() => svpSmmReview(), 60));
+                    if (a === 'several' || a === 'settings') { const go = () => a === 'several' ? svpSelect() : svpCalSettings(name); return svpHere() === 'calendar' && calState.client === name && calState.postsClient === name ? (sheet.close(), go()) : svpOnClient(name, go); }
                     if (a === 'share') { _svpShare(name); return sheet.close(); }
                     if (a === 'notify') { sheet.close(); notifyClientOpen('calendar', { client: name }); const d = document.getElementById('notifyClientDialog'); return svpHold(() => !!d?.open, () => d.close()); }
                     window.svpStep.leave(() => { svSharedClientNote(name); navTo(a); });
