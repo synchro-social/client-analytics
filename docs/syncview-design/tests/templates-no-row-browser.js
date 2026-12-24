@@ -10,7 +10,8 @@
 //   - saving the thumbnail Canva link goes through the normal save
 //     (templates-save) with the client's name, the link list and the single
 //     link, and nothing else;
-//   - the saved link then shows on the page.
+//   - the saved link then shows on the page;
+//   - Quick look values saved to the brain say honestly how long they take, after a refresh too, until they are in.
 // Fixture names only; this repo is public.
 
 const { chromium } = require('playwright');
@@ -26,7 +27,8 @@ function check(cond, msg) { console.log((cond ? 'PASS ' : 'FAIL ') + msg); if (!
   const server = await serveStatic();
   const port = server.address().port;
   const browser = await chromium.launch({ headless: true });
-  const saves = [];
+  const saves = [], brainChanges = [];
+  let brainFacts = [];
   try {
     const context = await browser.newContext({ viewport: { width: 1280, height: 1000 } });
     await seedStaffGate(context);
@@ -40,6 +42,9 @@ function check(cond, msg) { console.log((cond ? 'PASS ' : 'FAIL ') + msg); if (!
           ok: true, template: Object.assign({ client_name: body.clientName }, body.patch, { updated_at: new Date().toISOString() }),
         }) });
       }
+      const asked = (() => { try { return JSON.parse(route.request().postData() || '{}'); } catch (e) { return {}; } })();
+      if (asked.action === 'read') return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, found: true, folder: 'fixture', facts: brainFacts, brief: [], audience: [] }) });
+      if (asked.action === 'change') brainChanges.push(asked);
       // No client has a Templates row: the table answers empty.
       if (/\/rest\/v1\/templates$/.test(url.pathname)) return route.fulfill({ status: 200, contentType: 'application/json', body: '[]' });
       if (/\/functions\/v1\//.test(url.pathname)) return route.fulfill({ status: 200, contentType: 'application/json', body: '{"ok":true}' });
@@ -79,6 +84,29 @@ function check(cond, msg) { console.log((cond ? 'PASS ' : 'FAIL ') + msg); if (!
     await page.evaluate(() => setTemplatesEditMode(false));
     await page.waitForTimeout(500);
     check(await page.evaluate(l => !!document.querySelector(`#content a[href="${l}"]`), LINK), 'the saved link shows on the page');
+
+    const openAgain = async () => {
+      await page.goto(`http://127.0.0.1:${port}/templates`);
+      await page.waitForFunction(() => typeof currentNav === 'string' && currentNav === 'templates', null, { timeout: 20000 });
+      await page.evaluate(n => { _templatesSelected = n; navTo('templates'); }, NAME);
+      await page.waitForSelector('.tpl-spec-card .tpl-spec-btn', { timeout: 15000 });
+    };
+    const subtitles = () => page.evaluate(() => document.querySelector('.tpl-spec-card').innerText.replace(/\s+/g, ' '));
+    check(/Not set/.test(await subtitles()), 'Quick look: nothing saved yet reads "Not set"');
+    await page.click('.tpl-spec-card .tpl-spec-btn');
+    await page.fill('.tpl-spec-form [data-f=font]', 'Montserrat Bold');
+    await page.click('.tpl-spec-form .tpl-brain-send');
+    await page.waitForSelector('[data-tpl-spec-waiting]', { timeout: 10000 }).catch(() => {});
+    const honest = /Saved\. Shows here within about three hours\./;
+    check(brainChanges.length === 1 && honest.test(await subtitles()) && !/Not set/.test(await subtitles()), 'saved: it says how long it takes, and not "Not set" (' + await subtitles() + ')');
+    await openAgain();
+    check(honest.test(await subtitles()), 'and still says so after a refresh (' + await subtitles() + ')');
+    brainFacts = [{ id: 'client.fixture.editing.subtitle-spec', heading: 'Subtitle spec', status: 'written', spec: 'font=Montserrat Bold' }];
+    await openAgain();
+    await page.waitForFunction(() => /Montserrat/.test(document.querySelector('.tpl-spec-card').innerText), null, { timeout: 10000 }).catch(() => {});
+    if (!/Montserrat/.test(await subtitles())) await page.evaluate(n => { _tplBrainEnsure(n, true); }, NAME).catch(() => {});
+    await page.waitForTimeout(500);
+    check(/Montserrat/.test(await subtitles()) && !honest.test(await subtitles()), 'once the values are in, the note is gone (' + await subtitles() + ')');
     check(!errors.length, 'no page errors: ' + errors.join(' | '));
     await context.close();
   } finally {

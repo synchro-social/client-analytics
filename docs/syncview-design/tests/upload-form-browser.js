@@ -266,6 +266,27 @@ async function behaviour(browser, port) {
     await page.locator('#linearVideoCount').fill('3');
     await page.locator('#linearVideoCount').press('Enter');
     await page.locator('#vid_side_1').fill('');
+    // A removed video, then a number past the limit: Undo brings the video back and the form never passes 24.
+    await page.locator('#linearCountMinus').click();
+    await page.locator('#linearVideoCount').fill('99');
+    await page.locator('#linearVideoCount').press('Enter');
+    await page.locator('#linearCountUndo').click();
+    check(await cardCount(page) === 24 && await page.locator('#vid_notes_3').inputValue() === 'a note only', 'Undo after a too large number stays at 24 and keeps the removed video (' + await cardCount(page) + ')');
+    // The same with something in every box: the video that doesn't fit waits, it is not lost and there is no 25th.
+    await page.locator('#linearVideoCount').fill('3');
+    await page.locator('#linearVideoCount').press('Enter');
+    await page.locator('#linearCountMinus').click();
+    await page.locator('#linearVideoCount').fill('99');
+    await page.locator('#linearVideoCount').press('Enter');
+    for (let i = 3; i <= 24; i++) await page.locator('#vid_notes_' + i).fill('note ' + i);
+    await page.locator('#linearCountUndo').click();
+    check(await cardCount(page) === 24 && /24/.test(await note(page)) && await page.locator('#linearCountUndo').count() === 1,
+      'Undo with 24 filled videos adds no 25th, says why and stays on offer (' + await cardCount(page) + ', ' + await note(page) + ')');
+    for (let i = 3; i <= 24; i++) await page.locator('#vid_notes_' + i).fill('');
+    await page.locator('#linearCountUndo').click();
+    check(await cardCount(page) === 24 && await page.locator('#vid_notes_3').inputValue() === 'a note only', 'with room again, the same Undo puts it back');
+    await page.locator('#linearVideoCount').fill('3');
+    await page.locator('#linearVideoCount').press('Enter');
     const savedCount = await page.evaluate(() => JSON.parse(localStorage.getItem('syncview_linear_form')).videos.length);
     check(savedCount === 3, 'the saved draft follows the count');
 

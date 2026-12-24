@@ -22,7 +22,7 @@ import {
   wlNormalizeClient
 } from './070-core-client-names.js';
 import { navTo } from './092-core-submit-form-navigation.js';
-import { tdySetClientsInfoReady } from './097-today.js';
+import { svCalmHtml, tdySetClientsInfoReady } from './097-today.js';
 import {
   CAL_SUPABASE_ANON_KEY, CAL_SUPABASE_URL, CLIENT_TOKEN_VERIFY_URL, SMM_WEEKLY_REPORTS_URL,
   SYNCVIEW_CLIENT_ENTRY_PROTOCOL, _obSetDraftKey, _obSetSubIdKey, _obSetVariant,
@@ -64,8 +64,9 @@ import {
   _prodOpenRowId, _prodPickerEmptyState, _prodPillsHTML, _prodProjectGlyph, _prodReadonlyGuard,
   _prodRowOverdue, _prodRowOverdueText, _prodStatusAge, _prodStatusBreakdown, _prodStatusIcon,
   _prodStatusLabel, _prodStatusSVG, _prodSubProgress, _prodSyncTip, _prodTeamLabel, _prodToast,
-  _prodWriteGateAttrs
+  _prodWriteGateAttrs, _prodWriteTeam
 } from './220-production-attribution-views.js';
+import { svFnTaskHtml } from './188-frame-notes.js';
 import { _prodComments, _prodComposerHTML, _prodDescriptionHTML, _prodLabelsButtonHTML } from './230-production-create-comments.js';
 import { _prodSavesSending, _prodSavesText } from './235-production-save-line.js';
 import {
@@ -1750,10 +1751,20 @@ import { _kasperResolveSubtab, _kasperState } from './305-core-kasper-shared.js'
                     ? { slots: ['filming_plan', 'raw_footage', 'delivery_folder'], readOnly: !batchAssetSource }
                     : parentSlots ? { slots: parentSlots } : undefined)
                 + subSection
+                + _prodVideoNotesHTML(d)
                 + '<div class="prod-activity"><div class="prod-activity-head"><span class="prod-activity-title">Feedback &amp; tweaks</span><span class="prod-spacer"></span></div>' + _prodComments.render(d.id) + _prodComposerHTML(d) + '</div>'
                 + '</div></div><aside class="prod-right">' + _prodProps(d, parent, assignee, d.file || '') + '</aside></div>'
                 + _prodSelectionBar();
         }
+        /* What the notes on Frame.io ask for, to tick (188): on a video still being worked on. The box holds its own
+           redraw, so a tick or the notes arriving never draws the whole task again. */
+        const PROD_NOTES_OVER = /^(approved|scheduled|posted|archived|canceled|duplicate)$/;
+        function _prodVideoNotesHTML(d) {
+            if (_prodWriteTeam(d.team) !== 'video' || PROD_NOTES_OVER.test(String(d.status || '').toLowerCase())) return '';
+            const a = _prodAssetState(d.id, d), url = String((a && a.assets && a.assets.deliverable_file || {}).url || '');
+            return '<div class="prod-frame-notes" data-frame-notes="' + _calEscAttr(url) + '">' + svFnTaskHtml(url) + '</div>';
+        }
+        window.addEventListener('sv-frame-asked', () => document.querySelectorAll('.prod-frame-notes').forEach(el => svCalmHtml(el, svFnTaskHtml(el.dataset.frameNotes))));
         function _prodProjectDetail() {
             const c = _prodClient(_prodState.openProjectId);
             /* The sibling panes were never given this guard, and the fallback

@@ -1,7 +1,7 @@
 # docs/truth/ — the living current-truth layer
 
 > Last verified: 2026-12-15 @ c685a24 (Restamp only: the automated checks in test/truth-sync.js pass against this commit, the prose below was not re-read. Earlier stamp: 2026-10-22 @ db3bf24; GitHub commit 340efb0c; the history restarted on GitLab, and the snapshot db3bf24 of 13 Nov carries that commit's verified tree. Not re-verified on the restamp.) — re-verified against the folder itself: all seven
-> docs listed in the table below exist and no truth doc is missing from it, every path and
+> docs listed in the table below (six since 23 Dec 2026, when the session briefing moved to `docs/archive/`) exist and no truth doc is missing from it, every path and
 > enforcement clause in the contract is still one `test/truth-sync.js` checks, and the
 > 30-day limit in clause 2 is still the constant the test uses. This page describes the
 > contract, not live-system state; the per-area docs carry their own stamps.
@@ -31,7 +31,6 @@ whose bottom floor links back down into these docs.
    when:
    - a truth doc is missing its exact date + commit freshness stamp, the commit is not a resolvable
      ancestor, or the date is older than 30 days,
-   - the read-first briefing's `through Fxx` boundary is behind/ahead of the cutover audit register,
    - an open P0/P1 cutover finding is absent from all operative control docs,
    - a simple base-plus-suffix Edge Function call or the literal/composed endpoint count drifts,
    - the endpoint inventory in `ENDPOINTS.md` no longer matches what `index.html` actually
@@ -49,7 +48,6 @@ whose bottom floor links back down into these docs.
 
 | Doc | Covers |
 |---|---|
-| `docs/truth/BRIEFING.md` | **Read first in every new session** — what this system is, where truth lives, what's enforced. |
 | `docs/truth/ENDPOINTS.md` | Machine-enforced inventory: every n8n webhook + Edge Function `index.html` calls, plus Supabase tables (curated). |
 | `docs/truth/LINEAR.md` | Live Linear reality: teams, states (incl. hazards), users, batch shapes, what is/isn't synced. |
 | `docs/truth/SUPABASE.md` | Tables, runtime flags, event ledgers, Edge Functions, write contracts. |

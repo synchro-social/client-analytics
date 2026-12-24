@@ -331,7 +331,7 @@ async function exercise(t, role, action, condition) {
       else if (condition !== 'status-moved') throw Error('missing change control');
     }
     await enterWords(t, '#ta', text, condition === 'long-unicode');
-    button = inS(t.page, kind === 'note' || (condition === 'status-moved' && !await inS(t.page, '#sendBtn').count()) ? (role === 'client' ? '#cmtBtn' : '#noteBtn') : '#sendBtn');
+    button = inS(t.page, kind === 'note' || (condition === 'status-moved' && !await inS(t.page, '#sendBtn').count()) ? (role === 'client' ? '#cmtBtn' : '#noteBtn') : '#sendBtn, [data-fn-send]');
     if (role === 'kasper' && kind === 'note') button = inS(t.page, '#noteBtn');
   }
   if (!await button.count() && condition === 'status-moved') { assert.equal(t.state.upserts.length, 0); return; }
@@ -436,7 +436,7 @@ async function auxiliary(browser, origin, role, width) {
     try {
       await inS(peer.page, '[data-chg="video"]').click();
       await inS(peer.page, '#ta').fill('Change from the other tab');
-      await Promise.all([inS(t.page, '[data-ok="video"]').click(), inS(peer.page, '#sendBtn').click()]);
+      await Promise.all([inS(t.page, '[data-ok="video"]').click(), inS(peer.page, '#sendBtn, [data-fn-send]').click()]);
       await until(() => JSON.parse(t.state.cards[0].video_tweaks || '[]').some(n => n.body === 'Change from the other tab'), 'concurrent change lost');
       await sleep(1000);
       assert.equal(JSON.parse(t.state.cards[0].video_tweaks).filter(n => n.body === 'Change from the other tab').length, 1);

@@ -91,7 +91,7 @@ check locally and read the page yourself; don't widen the report.
 **Findings earn their name:** before calling a ❌ a product bug, re-run that one flow
 once (`gh workflow run` again or locally). A failure that does not reproduce is
 reported as "flaky once", not as a bug. A reproduced one goes to
-`docs/ops/OPEN_REPAIRS.md` as a candidate, value-free, and the owner decides its tier
+its own note in `docs/ops/repairs/` as a candidate, value-free, and the owner decides its tier
 (`docs/QUALITY_TIERS.md`) — a one-line question, never absorbed.
 
 Pairs with: `/master-test` (everything, on demand), `/overnight-test` (continuous

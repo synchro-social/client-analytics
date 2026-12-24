@@ -2,7 +2,7 @@
 
 **How a change ships (checks, who merges, previews, undo) is one page: `docs/ops/HOW_WE_SHIP.md`.**
 
-**Every session: read `docs/STATE_OF_THINGS.md` first.** It is the live-verified list of what is open, dormant and done, outranks older plans, and opens with the owner's priority order.
+**Every session: read `docs/START_HERE.md` first.** One short page: the parts, where each question is answered, how to check what is live, and the rules that protect clients. It lists nothing open or live, because such lists went stale.
 
 index.html is a build output; edit src/index/ fragments and run npm run build:index, never edit index.html directly. It is NOT committed (since 2026-10-15): never `git add` index.html, js/sv-*.js or src/index/INDEX.md; the site deploy and CI build them
 
@@ -136,9 +136,9 @@ fingerprint and JWT setting). A mismatch turns the run red and pages the owner r
   `index.html` change to the Calendar or Production write surfaces. This line
   used to say all lanes fail here; reading that as "none of it runs" is what
   put a red `production-polish` on #1353.
-- `docs/ops/OPEN_REPAIRS.md` is the ledger and the owner cares about it. Append,
-  never rewrite. **Check for duplicate `## N.` headers after any merge** —
-  concurrent branches routinely claim the same number.
+- The logbook is one small file per note in `docs/ops/repairs/` (since 2026-12-23; its `README.md` says how), and the owner cares about
+  it. `docs/ops/OPEN_REPAIRS.md` holds the older notes, 1 to 933, and is closed: `scripts/safety-checks.js` refuses a new entry there.
+  Find either with `node scripts/repair-notes.js <words>`. Never rewrite what a note said; add a dated line.
 - With the browser publishable key you can READ many tables (not the card tables
   closed in #1691 phase 0) but write nothing;
   `production_comments` and every `production_comment_*` table return 42501.

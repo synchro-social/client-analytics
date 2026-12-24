@@ -89,7 +89,7 @@ async function sendChange(t) {
   await inS(t.page, '[data-chg="video"]').first().click();
   await sleep(400);
   await inS(t.page, 'textarea').first().fill(NOTE);
-  await inS(t.page, '#sendBtn').first().click();
+  await inS(t.page, '[data-fn-send]').first().click();
 }
 
 async function runEngine(type, origin) {
@@ -131,12 +131,12 @@ async function runEngine(type, origin) {
       await sendChange(t);
       const seen = [];
       for (let i = 0; i < 24; i++) { await sleep(500); seen.push((await partIssue(t))); }
-      const calm = await t.page.evaluate(() => { const e = document.getElementById('svReviewStage').shadowRoot.querySelector('.cp-st'); return e && e.offsetWidth ? e.textContent.trim() : ''; });
+      const calm = await t.page.evaluate(() => { const e = document.getElementById('svReviewStage').shadowRoot.querySelector('[data-pd="video"] .rv-st, .dst.chg'); return e && e.offsetWidth ? e.textContent.trim() : ''; });
       // The page waits for the connection before it sends (863), so no request has to leave the browser here.
       expect(t.state.comments.length === 0, 'offline: the note has not gone out yet (' + t.state.comments.length + ')');
       expect(!(await notices(t)).length, 'offline: no dialog (' + JSON.stringify((await notices(t)).map(n => n.title)) + ')');
       expect(!seen.some(s => s.err || s.retry), 'offline: never "Not saved", never Try again (' + JSON.stringify(seen.find(s => s.err || s.retry) || {}) + ')');
-      expect(/^Waiting for your connection\. It sends by itself\.$/.test(calm), 'offline: one calm line says it waits, not "Sent" (' + JSON.stringify(calm) + ')');
+      expect(/^Waiting for your connection$/.test(calm), 'offline: one calm line says it waits, not "Sent" (' + JSON.stringify(calm) + ')');
       const asksToStay = () => t.page.evaluate(() => { const e = new Event('beforeunload', { cancelable: true }); window.dispatchEvent(e); return e.defaultPrevented; });
       expect((await presses(t)).some(p => p.note && p.note.body === NOTE) && !await asksToStay(), 'offline: the words are kept in this browser, so leaving asks nothing');
       await sleep(1500);

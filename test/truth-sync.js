@@ -9,8 +9,7 @@
  *   3. a truth doc references a repo path that no longer exists,
  *   4. a truth doc references a `symbol()` that no longer exists in
  *      index.html, scripts/, or supabase/functions/.
- *   5. BRIEFING advertises a different finding boundary from the cutover register,
- *   6. an open P0/P1 cutover finding appears in none of the operative control docs.
+ *   5. an open P0/P1 cutover finding appears in none of the operative control docs.
  *
  * Change an endpoint or rename a symbol → update docs/truth/ in the same change.
  *
@@ -119,22 +118,11 @@ if (symbols.size) {
   for (const s of symbols) ok(corpus.includes(s), `truth-doc symbol \`${s}()\` exists in code`);
 }
 
-// 5. The read-first briefing must advertise the latest numbered finding in the register.
+// 5. Every non-closed P0/P1 finding must be present in at least one operator control surface.
 const auditPath = path.join(ROOT, 'docs', 'independence', 'CUTOVER_AUDIT_2026-07-13.md');
-const briefing = docs.find(d => d.name.endsWith('BRIEFING.md'));
 ok(fs.existsSync(auditPath), 'cutover audit register exists');
-if (briefing && fs.existsSync(auditPath)) {
+if (fs.existsSync(auditPath)) {
   const audit = fs.readFileSync(auditPath, 'utf8');
-  const findingNumbers = [...audit.matchAll(/^\|\s*F(\d+)\s*\|/gm)].map(m => Number(m[1]));
-  const briefingBoundary = briefing.text.match(/\bthrough F(\d+)\b/);
-  ok(findingNumbers.length > 0, 'cutover audit register contains numbered findings');
-  ok(!!briefingBoundary, 'BRIEFING declares its reconciled finding boundary');
-  if (findingNumbers.length && briefingBoundary) {
-    ok(Number(briefingBoundary[1]) === Math.max(...findingNumbers),
-      'BRIEFING finding boundary equals the cutover register maximum');
-  }
-
-  // 6. Every non-closed P0/P1 finding must be present in at least one operator control surface.
   const controlPaths = [
     'docs/independence/GO_LIVE_CHECKLIST.md',
     'docs/independence/B4_READINESS.md',
@@ -156,7 +144,7 @@ if (briefing && fs.existsSync(auditPath)) {
   }
 }
 
-// 7. Current feature contracts must not regress into completed rollout instructions.
+// 6. Current feature contracts must not regress into completed rollout instructions.
 const reconciledFeatureDocs = [
   'docs/features/YOUTUBE_TITLE_REVIEW_DESIGN.md',
   'docs/features/KASPER_REVIEW_GLOBAL_ROLLOUT.md',

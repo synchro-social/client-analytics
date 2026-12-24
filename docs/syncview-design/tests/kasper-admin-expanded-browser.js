@@ -836,12 +836,18 @@ async function runMain() {
               expect(await page.evaluate(()=>document.activeElement?.matches('[data-kasper-more-trigger]')),'Account Escape returns focus to More');
             }
             if (!before && !desktop && t.label === 'sales-draft') {
+              await page.locator('.si-actions .si-btn-ghost').click();
+              expect(await page.locator('#confirmOverlay.active').count()===1,'Clear form asks first');
+              await page.keyboard.press('Escape');
+              expect(await page.locator('[data-si=client_name]').inputValue()==='Example customer','Saying no keeps what was typed');
               await page.setViewportSize({width:1280,height:844}); await page.waitForTimeout(100);
               expect(await page.locator('.pocket-admin-heading').count()===0,'Desktop removes phone header');
               expect(await page.locator('html.pocket-admin-phone').count()===0,'Desktop removes phone marker');
               expect(await page.locator('.kasper-subtabs .kasper-more').count()===1,'Desktop restores native More location');
               expect(await page.locator('[data-si=client_name]').inputValue()==='Example customer','Resize preserves saved draft');
               await page.setViewportSize({width,height:heightFor(width,arg('height'))});await page.waitForTimeout(100);
+              await page.locator('.si-actions .si-btn-ghost').click(); await page.locator('#confirmYes').click();
+              expect(await page.locator('[data-si=client_name]').inputValue()==='','Clear form clears after a yes');
             }
           } catch (e) { failures.push(t.label+' '+theme+' '+width+': '+e.message.slice(0,180)); }
         }

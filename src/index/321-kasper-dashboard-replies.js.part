@@ -34,7 +34,7 @@ import {
   KASPER_FILMING_CACHE_KEY, KASPER_ONBOARDING_SEEN_KEY, _ccCloseSelect, _ccEsc, _ccEscAttr,
   _ccOpenSelectId, _ccSelectHtml, _kasperCalCachePrune, _kasperFallbackToReview, _kasperGotoTab, _kasperOnboardingStamp,
   _kasperOnboardingSubs, _kasperResolveSubtab, _kasperSamplesEnabled, _kasperSetTabCount,
-  _kasperState, _kasperSyncMoreNotificationCount
+  _kasperState, _kasperSyncMoreNotificationCount, _kasperAddressTab
 } from './305-core-kasper-shared.js';
 import {
   _hpLoadList, _hpPaint, mountSalesIntakeView, renderHiringProcessView, renderSalesIntakeView
@@ -737,7 +737,12 @@ import { svTrialFromSave, svTrialOnChange } from './189-trial-reels-card.js';
         _kasperSetMoreOpen(false, false, false);
         _kasperState.tab = tab;
         try { localStorage.setItem(KASPER_SUBTAB_KEY, tab); } catch (e) {}
-        try { history.replaceState({ nav: 'kasper' }, '', '/' + svRoute.search() + '#kasper' + (tab === 'review' ? '' : '/' + tab)); } catch {}
+        // Moving to another section is a step Back can undo. The same section again, or one the address already names
+        // (Back and Forward themselves, a reload), is not a new step.
+        try {
+            const from = _kasperAddressTab();
+            history[from && from !== tab ? 'pushState' : 'replaceState']({ nav: 'kasper' }, '', '/' + svRoute.search() + '#kasper' + (tab === 'review' ? '' : '/' + tab));
+        } catch {}
         _kasperSyncTabNav();
         _kasperRenderTab();
         if (returnFocusToMore) {

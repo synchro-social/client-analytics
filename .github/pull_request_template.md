@@ -6,6 +6,10 @@
 
 - [ ] If this PR adds or changes a tab, button, toggle or runtime switch a teammate can see, the [Team guide in `docs/ATLAS.md`](../docs/ATLAS.md#team-guide-every-tab-button-and-switch) is updated in this PR.
 
+## Logbook
+
+- [ ] If this changes how the system behaves, it has a note in its own file in `docs/ops/repairs/` ([how](../docs/ops/repairs/README.md)). Nothing is added to `docs/ops/OPEN_REPAIRS.md`.
+
 ## Production Tab Checklist
 
 If this PR touches `?prod=1`, `_prod*`, `docs/syncview-design/**`, or Production UI behavior:
