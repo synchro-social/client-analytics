@@ -366,6 +366,18 @@ function ok(c, m) { if (!c) { failures.push(m); console.error('FAIL  ' + m); } e
     await p5.locator('#svp .svp-clist [data-c=""]').click(); await sleep(700);
     ok(await head() === 'All clients / Client logins / menu' && await shown('#ccKasperSearch') === 1, `every client is the first row of the sheet, and brings the search back (${await head()})`);
 
+    // Words typed in a form of an old page stay on the phone until they are saved: never a password.
+    await p5.route(/functions\/v1\/client-credentials/, (route) => route.fulfill({ status: 500, contentType: 'application/json', headers: { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*' }, body: '{"ok":false,"error":"lab_refused"}' }));
+    const login = () => p5.evaluate(() => { document.querySelector('#ccEditClose')?.closest('.cal-import-overlay')?.remove(); _ccOpenEdit(null, 'kasper', 'one'); });
+    await login(); await p5.fill('#ccEditHandle', '@typed'); await p5.fill('#ccEditPassword', 'secret-word');
+    await p5.click('#ccEditSave'); await sleep(900);
+    const refused = await p5.evaluate(() => [document.querySelector('.cal-import-overlay .svp-notsaved')?.innerText || '', document.querySelector('#ccEditSave').textContent, JSON.stringify(localStorage).includes('secret-word')].join(' | '));
+    ok(/^Not saved\. [^_]+\| Try again \| false$/.test(refused), `a login the server refused says so in plain words, and its password is not kept (${refused})`);
+    await login();
+    ok(await p5.evaluate(() => document.querySelector('#ccEditHandle').value === '@typed' && !document.querySelector('#ccEditPassword').value && !!document.querySelector('#ccEditDiscard')), 'the form opened again has the typed words, with Discard');
+    await p5.click('#ccEditDiscard'); await sleep(200);
+    ok(await p5.evaluate(() => { const v = document.querySelector('#ccEditHandle').value; document.querySelector('#ccEditClose').click(); return v === '' && !svpKept('login', 'new one'); }), 'Discard lets them go');
+
     await go('workload');
     ok(await shown('#wlView .svp-oldfail, .workload-view .svp-oldfail') === 1 && !await shown('.thumb-wl-header'), 'Workload that did not load says so once, without empty dates over it');
     // The lab has no board, so it gets one that loaded, with one piece of work today.
@@ -376,6 +388,11 @@ function ok(c, m) { if (!c) { failures.push(m); console.error('FAIL  ' + m); } e
     ok(wl.tabs >= 44 && wl.tabs < 120 && /\d+ to \d+/.test(wl.week) && !wl.boxes && !wl.at, `the Week of Workload opens from the top, with its tabs and its dates, and no empty boxes (${JSON.stringify(wl)})`);
     await p5.locator('[data-thumb-wl-step="1"]').click(); await sleep(400);
     ok(await p5.evaluate((w) => document.querySelector('.thumb-wl-header strong').textContent !== w, wl.week) && await shown('.thumb-wl-now') === 1, 'its arrow goes a week on, and Today is there to come back');
+
+    await p5.locator('.thumb-wl-now').click(); await sleep(400); await board(); await p5.evaluate(() => document.querySelector('.wl-week .thumb-wl-person').click()); await sleep(600);
+    const tabs = S.ctx.pages().length, link = await p5.evaluate(() => { const a = [...document.querySelectorAll('.workload-popover.open a[target=_blank]')].find((e) => /prod=1/.test(e.href)); a?.click(); return !!a; });
+    await sleep(900);
+    ok(link && S.ctx.pages().length === tabs && await p5.evaluate(() => currentNav) === 'production', 'a piece of work in the Week opens in place, not in a second app');
 
     let dead = true;
     await p5.route(/functions\/v1\/crm-leads/, (route) => route.fulfill({ status: dead ? 500 : 200, contentType: 'application/json', headers: { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*' }, body: JSON.stringify(dead ? { ok: false } : { ok: true, people: [], due_people: [], calls_passed: [], sends_today: [], sequences: [], n8n: [], rows: [] }) }));
