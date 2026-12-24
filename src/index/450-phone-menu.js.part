@@ -8,22 +8,26 @@ import { _syncviewStaffCan, _syncviewStaffIdentityForHeaders, _syncviewStaffIden
 import { _ptoEnabled } from './110-time-off.js';
 import { _calNormStatus, _syncviewIssueClientShareUrl, _syncviewShareClipboardHold, _syncviewShareCopyCurrent, _syncviewShareCopyTicket } from './120-calendar-flags-write-repair.js';
 import { _calSplitSettings, calClientSlug, calState } from './130-calendar-model-cache.js';
-import { _calV2FetchPosts } from './150-calendar-hydration-import.js';
+import { _calV2FetchPosts, loadCalendarPosts } from './150-calendar-hydration-import.js';
 import { _calFilesEnsurePlans, _calSocialLinksFor, _calStatusLabel, notifyClientOpen } from './160-calendar-organize-ui.js';
-import { COMP_LABELS } from './180-calendar-native-post-media.js';
+import { _calDropUnsent, _calKeepFailedIntent, _calSaveFailure, _calTextDraftDiscard, _calUnsentFields } from './170-calendar-links-status.js';
+import { COMP_LABELS, _calPhByDate } from './180-calendar-native-post-media.js';
 import { _arxCan, _arxClose, _arxOpen, arxState } from './186-archived-restore.js';
 import { svStaffNoAnalytics } from './188-review-stage-switch.js';
 import { svTrialNotesCopy } from './189-trial-reels-card.js';
+import { svDayLabels } from './193-calendar-marks.js';
 import { _kasperRealAdmin } from './200-intake-data-startup.js';
 import { _prodAccessAllowed } from './210-production-state-writes.js';
 import { _isClientLink } from './260-production-refresh-boot.js';
 import { _sxrEnabled } from './270-samples-model.js';
-import { _kasperGotoTab } from './305-core-kasper-shared.js';
+import { _kasperGotoTab, _kasperState } from './305-core-kasper-shared.js';
 import { _msgState } from './326-core-messages-inbox.js';
 import { _svuPictures } from './327-core-unread-badges.js';
-import { svpAll, svpAsk, svpAt, svpEsc, svpGo, svpHere, svpIcon, svpLayer, svpMove, svpOn, svpOne, svpPage, svpParts, svpPicIn, svpRoot, svpSay, svpSettle, svpSheet, svpTag, svpWhen } from './410-phone-base.js';
-import { svpName, svpOwnStatus } from './415-phone-edit.js';
-import { svpCalShow, svpSorted } from './420-phone-calendar.js';
+import { svpAll, svpAsk, svpAt, svpEsc, svpGo, svpHere, svpIcon, svpLayer, svpMove, svpOn, svpOne, svpPage, svpParts, svpPicIn, svpPost, svpRoot, svpSay, svpSettle, svpSheet, svpTag, svpWhen } from './410-phone-base.js';
+import { SVP_FIELD, svpFailed, svpFix, svpName, svpOwnStatus } from './415-phone-edit.js';
+import { _svpCal, svpCalShow, svpSorted } from './420-phone-calendar.js';
+import { svpMonthDay } from './425-phone-month.js';
+import { svpOpen } from './430-phone-post.js';
 import { svpHold, svpRowHtml } from './432-phone-more.js';
 import { svpSmmList, svpSmmReview } from './460-phone-kasper.js';
     /* THE NEW PHONE INTERFACE: the menu from the left, the client list, search, more places, settings.
@@ -37,7 +41,8 @@ import { svpSmmList, svpSmmReview } from './460-phone-kasper.js';
     const svpFace = name => `<span class="svp-face" style="--h:${_svClientHue(name)}">${svpEsc(_svClientInitials(name))}${_svpImg(_svpFaceUrl((_svuPictures().clients || {})[calClientSlug(name)]))}</span>`;
     function svpMyFace() { const m = svpMe()?.member; return _svpImg(_svpFaceUrl(m && (_svuPictures().members || {})[String(m.id)])); }
     const _svpUnread = () => new Set((_msgState.conversations || []).filter(c => Number(c.unread) > 0).map(c => c.client_slug));
-    const _svpClientRow = (name, cur, un, cls = '') => `<button type="button" class="svp-crow ${cls}" data-c="${svpEsc(name)}"${name === cur ? ' aria-current="true"' : ''}>${svpFace(name)}<span>${svpEsc(name)}</span>${un.has(calClientSlug(name)) ? '<u class="svp-un" role="img" aria-label="New messages"></u>' : ''}</button>`;
+    const SVP_UN = '<u class="svp-un" role="img" aria-label="New messages"></u>';
+    const _svpClientRow = (name, cur, un, cls = '') => `<button type="button" class="svp-crow ${cls}" data-c="${svpEsc(name)}"${name === cur ? ' aria-current="true"' : ''}>${svpFace(name)}<span>${svpEsc(name)}</span>${un.has(calClientSlug(name)) ? SVP_UN : ''}</button>`;
 
     /* Switching client. Every sheet and page closes first, in the browser's history too, then the app's own switch runs
        (095): it saves what is still open on the old client. A page that is about people goes to the Calendar. */
@@ -48,6 +53,79 @@ import { svpSmmList, svpSmmReview } from './460-phone-kasper.js';
             window.svpTell('cal');
         });
     }
+
+    // Another client's Calendar, and fn once it is read (ready: what else must be in). Not when the person goes on elsewhere.
+    function svpOnClient(name, fn, ready = () => true) {
+        window.svpStep.leave(() => { if (currentNav === 'calendar') svSharedClientPick(name); else { svSharedClientNote(name); navTo('calendar'); } window.svpTell('cal'); });
+        const until = Date.now() + 20000, tick = setInterval(() => {
+            const in_ = calState.client === name && calState.postsClient === name && !calState.loading && !calState.fromCache && ready();
+            if (in_ || Date.now() > until) clearInterval(tick);
+            if (in_) fn();
+        }, 120);
+    }
+
+    /* ---- a change of a post that was not saved ----
+       The app keeps it on the post itself (170), and reading the client again or opening another one replaces the post. So
+       the values are kept here too, with their client, until they are in or the person lets them go. 415 shows and sends them. */
+    const _svpKeep = (() => { try { return new Map(JSON.parse(sessionStorage.getItem('svp-not-saved') || '[]')); } catch (e) { return new Map(); } })(), _svpOnWay = new Map();
+    const _svpKeepPut = () => { try { sessionStorage.setItem('svp-not-saved', JSON.stringify([..._svpKeep])); } catch (e) {} };
+    function svpLostDrop(pid, keys) {
+        const l = _svpKeep.get(String(pid));
+        if (!l) return;
+        for (const k of keys || Object.keys(l.edits)) delete l.edits[k];
+        if (!Object.keys(l.edits).some(_svpWish)) _svpKeep.delete(String(pid));
+        _svpKeepPut();
+    }
+    // What the person chose; the time stamps and the overall status only go with it.
+    const _svpWish = k => !/_at$|^status$|after_tweaks$/.test(k);
+    /* { client, name, edits } or nothing. Gone when the post, read again, has these values after all: the save had arrived and
+       only its answer was lost, or somebody else did the same. */
+    function svpLost(pid) {
+        const l = _svpKeep.get(String(pid)), p = l && svpPost(pid), still = p && _calUnsentFields(p.id);
+        if (p && !_calSaveFailure(p) && Object.keys(l.edits).filter(_svpWish).every(k => !still.includes(k) && String(p[k] ?? '') === String(l.edits[k] ?? ''))) { svpLostDrop(pid); return; }
+        return l;
+    }
+    // Puts it back on the post for the app's own Try again; what that does not carry (words) is the answer.
+    function svpLostBack(pid) {
+        const l = svpLost(pid), p = svpPost(pid);
+        if (!l || !p) return {};
+        _calKeepFailedIntent(p, l.edits);
+        return p._calFailedIntentLabel ? {} : l.edits;
+    }
+    const svpLostGo = (pid, fn) => { const l = svpLost(pid); svpOnClient(l.client, () => { if (svpPost(pid)) return fn(); svpLostDrop(pid); svpSay(`${l.name} is not on this Calendar any more`, '', null, 4000); }); };
+    // Refused again: the way out.
+    function svpLostAsk(pid) {
+        const l = svpLost(pid), p = svpPost(pid);
+        if (!l || !p) return;
+        const word = k => k === 'scheduled_date' ? 'Day' : COMP_LABELS[k.replace(/_status$/, '')] || SVP_FIELD[k], say = (k, v) => k === 'scheduled_date' ? svpWhen(v, 'No date') : /_status$/.test(k) ? _calStatusLabel(v) : String(v || '').trim() || 'Empty';
+        svpSheet({ label: 'Not saved', post: p, html: `<div class="svp-sh"><span>Still not saved</span></div><div class="svp-box svp-clash">${Object.keys(l.edits).filter(k => word(k)).map(k => `<b>${svpEsc(word(k))}</b><p>${svpEsc(say(k, l.edits[k]))}</p>`).join('')}</div><div class="svp-ask svp-pair"><button type="button" class="svp-main2">Let it go</button><button type="button" class="svp-main1">Try again</button></div>`,
+            wire(el, sheet) {
+                svpOne('.svp-main1', el).onclick = () => { sheet.close(); svpFix(pid); };
+                svpOne('.svp-main2', el).onclick = () => {
+                    sheet.close();
+                    const now = svpPost(pid), keys = Object.keys(l.edits);
+                    svpLostDrop(pid);
+                    keys.forEach(k => { _calDropUnsent(pid, k); _calTextDraftDiscard(pid, k); });
+                    if (now) for (const k of ['_saveError', '_calFailedIntent', '_calFailedIntentLabel']) delete now[k];
+                    loadCalendarPosts({ background: true, skipCache: true });
+                    window.svpTell('cal');
+                };
+            } });
+    }
+    svpOn((kind, d) => {
+        if (kind === 'staff' && !_isClientLink && !svpMe()) { _svpKeep.clear(); _svpKeepPut(); }
+        if (kind !== 'save' || !d || _isClientLink) return;
+        const pid = String(d.pid), way = _svpOnWay.get(pid);
+        // A thread of notes is never sent from here again: the notes have their own saving (435).
+        if (d.state === 'saving' && d.edits) _svpOnWay.set(pid, { client: calState.client, name: svpName(svpPost(pid)), edits: Object.fromEntries(Object.entries(d.edits).filter(([k]) => !/^_|^comments$|^(\w+_)?tweaks$/.test(k))) });
+        if (d.state === 'saving' || !way) return;
+        _svpOnWay.delete(pid);
+        if (d.state !== 'error') return svpLostDrop(pid, Object.keys(way.edits));
+        if (!Object.keys(way.edits).some(_svpWish)) return;
+        way.edits = { ..._svpKeep.get(pid)?.edits, ...way.edits };
+        _svpKeep.set(pid, way); _svpKeepPut();
+        if (!svpPost(pid)) svpFailed(pid);
+    });
 
     /* ---- the menu itself ---- */
     let _svpM = null;            // the open menu, or one that a finger is pulling out: { el, scrim, w, x, run, layer }
@@ -220,9 +298,11 @@ import { svpSmmList, svpSmmReview } from './460-phone-kasper.js';
     function svpPickFirst() {
         const mine = svMyClients().slice(0, 8), un = _svpUnread(), words = 'Whose posts do you want to see?';
         if (!mine.length) return `<div class="svp-say"><b>${words}</b><button type="button" class="svp-main1" data-svp="client">Pick a client</button></div>`;
-        return `<div class="svp-first svp-scroll"><h2>${words}</h2><div class="svp-clist">${mine.map(n => _svpClientRow(n, '', un, 'is-s')).join('')}<button type="button" class="svp-crow is-s is-soft" data-svp="client">${svpIcon('search')}<span>All clients</span></button></div></div>`;
+        return `<div class="svp-whose svp-scroll"><h2>${words}</h2><div class="svp-clist">${mine.map(n => _svpClientRow(n, '', un, 'is-s')).join('')}<button type="button" class="svp-crow is-s is-soft" data-svp="client">${svpIcon('search')}<span>All clients</span></button></div></div>`;
     }
-    document.addEventListener('click', e => { const b = e.target.closest?.('#svp .svp-first [data-c]'); if (b) svpPickClient(b.dataset.c); });
+    // New messages that come in while it stands there.
+    function _svpFirstDots() { const un = _svpUnread(); svpAll('.svp-whose [data-c]').forEach(b => { const dot = svpOne('.svp-un', b), on = un.has(calClientSlug(b.dataset.c)); if (on && !dot) b.insertAdjacentHTML('beforeend', SVP_UN); if (!on) dot?.remove(); }); }
+    document.addEventListener('click', e => { const b = e.target.closest?.('#svp .svp-whose [data-c]'); if (b) svpPickClient(b.dataset.c); });
 
     /* ---- one client's links ---- */
     function svpClientLinks() {
@@ -277,7 +357,8 @@ import { svpSmmList, svpSmmReview } from './460-phone-kasper.js';
                     window.svpStep.leave(() => {
                         if (k === 'home') return svOpenAnalytics();
                         if (k === 'archived') { _arxOpen('cal'); return svpHold(() => arxState.open, _arxClose); }
-                        if (currentNav !== 'kasper') navTo('kasper');
+                        // One step, so Back returns to the page before: the page takes the step, its section only names it.
+                        if (currentNav !== 'kasper') { _kasperState.tab = k; navTo('kasper'); }
                         _kasperGotoTab(k);
                     });
                 };
@@ -321,7 +402,7 @@ import { svpSmmList, svpSmmReview } from './460-phone-kasper.js';
     function svpSearch() {
         if (_isClientLink || !svpHere()) return;
         const name = svSharedClientGet(), short = name ? wlShortName(name) : '';
-        let posts = null, index = [], failed = false;
+        let posts = null, index = [], days = [], failed = false;
         const load = () => {
             // Their Calendar is open: its own posts, live. Else they are read once, for this page only.
             if (name && calState.client === name && calState.posts.length) posts = svpSorted();
@@ -330,15 +411,17 @@ import { svpSmmList, svpSmmReview } from './460-phone-kasper.js';
             make();
         };
         const make = () => {
-            const now = Date.now();
+            const now = Date.now(), long = iso => svpAt(iso).toLocaleDateString('en-GB', { weekday: 'long', month: 'long' }), own = name && calState.client === name;
+            // Ideas and the names of days, when their Calendar is the one that is open.
+            days = own ? [...[..._calPhByDate().values()].flat().map(r => ({ iso: String(r.scheduled_date).slice(0, 10), name: String(r.title || '').trim() || 'Idea', sub: r.kind && r.kind !== 'Other' ? 'Idea for a ' + r.kind.toLowerCase() : 'Idea', icon: 'idea' })), ...svDayLabels().map(([iso, label]) => ({ iso, name: label, sub: 'Name of the day', icon: 'cal' }))].map(d => ({ ...d, has: _svpPlain([d.name, d.sub, svpWhen(d.iso), long(d.iso)].join(' ')) })) : [];
             index = (posts || []).map(p => {
                 const parts = svpOwnStatus(p) ? svpParts(p).map(c => { const s = _calNormStatus(p[c + '_status'] || 'In Progress'); return [_svpPlain(COMP_LABELS[c] + ' ' + _calStatusLabel(s) + ' ' + s), s]; }) : [];
-                return { id: String(p.id), p, name: _svpPlain(p.name), cap: _svpPlain(p.caption).replace(/\s+/g, ' '), day: _svpPlain(p.scheduled_date ? svpWhen(p.scheduled_date) : 'no date'), parts, far: p.scheduled_date ? Math.abs(svpAt(p.scheduled_date) - now) : 9e12 };
+                return { id: String(p.id), p, name: _svpPlain(p.name), cap: _svpPlain(p.caption).replace(/\s+/g, ' '), day: _svpPlain(p.scheduled_date ? svpWhen(p.scheduled_date) + ' ' + long(p.scheduled_date) : 'no date'), parts, far: p.scheduled_date ? Math.abs(svpAt(p.scheduled_date) - now) : 9e12 };
             });
         };
         let draw = null;
         load();
-        svpPage({ label: 'Search', from: 'up', cls: 'svp-search', html: `<label class="svp-find">${svpIcon('search', 22)}<input type="text" inputmode="search" enterkeyhint="search" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="${svpEsc(short ? 'Posts of ' + short + ', or a client' : 'Find a client')}" aria-label="Search"></label><div class="svp-scroll svp-found" tabindex="-1"></div>`,
+        svpPage({ label: 'Search', from: 'up', cls: 'svp-search', html: `<label class="svp-find">${svpIcon('search', 22)}<input type="text" inputmode="search" enterkeyhint="search" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="${svpEsc(short ? 'Posts or clients' : 'Find a client')}" aria-label="Search"></label><div class="svp-scroll svp-found" tabindex="-1"></div>`,
             onClose() { draw = _svpFindRedraw = null; },
             wire(el, layer) {
                 const input = svpOne('input', el), box = svpOne('.svp-found', el);
@@ -376,16 +459,17 @@ import { svpSmmList, svpSmmReview } from './460-phone-kasper.js';
                         hits.push([inName ? (x.name.startsWith(q) ? 0 : 1) : part ? 2 : 3, x.far, x, part, !inName && !part && words.some(w => x.cap.includes(w))]);
                     }
                     hits.sort((a, b) => a[0] - b[0] || a[1] - b[1]);
-                    const un = _svpUnread(), cur = '';
-                    if (people.length) rows.push(`${hits.length || posts === undefined ? '<h3>Clients</h3>' : ''}${people.map(n => _svpClientRow(n, cur, un, 'is-s')).join('')}${hits.length ? '<h3>Posts</h3>' : ''}`);
+                    const un = _svpUnread(), cur = '', on = days.filter(d => words.every(w => d.has.includes(w)));
+                    if (people.length) rows.push(`${hits.length || on.length || posts === undefined ? '<h3>Clients</h3>' : ''}${people.map(n => _svpClientRow(n, cur, un, 'is-s')).join('')}${hits.length ? '<h3>Posts</h3>' : ''}`);
                     for (const [, , x, part, inCap] of hits) {
                         const s = part ? part[1] : _calNormStatus(x.p.status || 'In Progress');
                         rows.push(`<button type="button" class="svp-hit" data-p="${svpEsc(x.id)}"><span class="svp-pic"></span><span><b>${svpEsc(svpName(x.p))}</b>${inCap ? `<q>${svpEsc(cut(x.p, words))}</q>` : ''}<small>${svpTag(_calStatusLabel(s), s)}${svpEsc(svpWhen(x.p.scheduled_date, 'No date'))}</small></span></button>`);
                     }
+                    if (on.length) rows.push(`${rows.length ? '<h3>On the calendar</h3>' : ''}${on.map(d => `<button type="button" class="svp-hit" data-d="${d.iso}"><span class="svp-pic is-sign">${svpIcon(d.icon, 24)}</span><span><b>${svpEsc(d.name)}</b><small>${svpEsc(d.sub + ', ' + svpWhen(d.iso))}</small></span></button>`).join('')}`);
                     if (rows.length) more();
                     if (posts === undefined && !failed) box.insertAdjacentHTML('beforeend', '<div class="svp-wait"><span class="svp-skel"></span><span class="svp-skel"></span><span class="svp-skel"></span></div>');
                     else if (failed) { if (!rows.length) say('The posts did not open', navigator.onLine === false ? 'You have no internet.' : 'Check your internet, then search again.'); }
-                    else if (!rows.length) say('Nothing found', short ? 'Search looks in the posts of ' + short + ' and in the names of clients.' : 'Pick a client first to search their posts.');
+                    else if (!rows.length) say('Nothing found', short ? 'Search looks in the calendar of ' + short + ' and in the names of clients.' : 'Pick a client first to search their posts.');
                 };
                 _svpFindRedraw = () => { if (!calState.loading) { load(); if (!box.scrollTop) draw(); } };
                 draw();
@@ -394,11 +478,12 @@ import { svpSmmList, svpSmmReview } from './460-phone-kasper.js';
                 // Scrolling the list puts the keyboard away.
                 box.addEventListener('touchmove', () => { if (document.activeElement === input) input.blur(); }, { passive: true });
                 box.onclick = e => {
-                    const c = e.target.closest('[data-c]'), p = e.target.closest('[data-p]'), h = e.target.closest('[data-q]');
+                    const c = e.target.closest('[data-c]'), p = e.target.closest('[data-p]'), d = e.target.closest('[data-d]'), h = e.target.closest('[data-q]');
                     if (!layer.open) return;
                     if (h) { input.value = h.dataset.q; draw(); return; }
                     if (c) { input.blur(); return svpPickClient(c.dataset.c); }
                     if (p) { input.blur(); svpFindOpen(p.dataset.p); }
+                    if (d) { input.blur(); window.svpStep.leave(() => { if (currentNav !== 'calendar') navTo('calendar'); setTimeout(svpMonthDay, 0, d.dataset.d); }); }
                 };
                 input.focus({ preventScroll: true });
             } });
@@ -406,7 +491,8 @@ import { svpSmmList, svpSmmReview } from './460-phone-kasper.js';
     // Opens one post of the current client from anywhere.
     function svpFindOpen(pid) {
         window.svpStep.leave(() => {
-            if (currentNav === 'calendar') return svpCalShow(pid, true);
+            // Month and Week stay where they are, so Back returns there.
+            if (currentNav === 'calendar') return _svpCal.tab !== 'sheet' && svpPost(pid) ? svpOpen(pid) : svpCalShow(pid, true);
             navTo('calendar');
             setTimeout(() => svpCalShow(pid, true), 0);
         });
@@ -418,7 +504,7 @@ import { svpSmmList, svpSmmReview } from './460-phone-kasper.js';
     function _svpMeDraw() { const at = svpOne('.svp-me'), html = svpMyFace(); if (!at || at._was === html) return; at._was = html; svpOne('img', at)?.remove(); at.insertAdjacentHTML('beforeend', html); }
     svpOn(kind => {
         _svpMeDraw();
-        if (kind === 'counts' || kind === 'clients' || kind === 'msg' || kind === 'staff') { if (_svpM && !_svpT) _svpMenuDraw(); _svpClientsRedraw?.(); if (kind === 'clients' && !calState.client) window.svpTell('cal'); }
+        if (kind === 'counts' || kind === 'clients' || kind === 'msg' || kind === 'staff') { if (_svpM && !_svpT) _svpMenuDraw(); _svpClientsRedraw?.(); if (kind === 'clients' && !calState.client) window.svpTell('cal'); _svpFirstDots(); }
         if (kind === 'cal') _svpFindRedraw?.();
     });
-export { svpPickFirst };
+export { svpLost, svpLostAsk, svpLostBack, svpLostDrop, svpLostGo, svpMe, svpOnClient, svpPickFirst };

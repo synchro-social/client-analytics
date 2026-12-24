@@ -70,7 +70,7 @@ import { svpPickFirst } from './450-phone-menu.js';
 
     function svpCalPaint() {
         const S = _svpCal, root = S.root, C = calState;
-        if (!root) return;
+        if (!root || _isClientLink) return;      // a client's link has its own Month (470)
         svpHead(C.client || 'Pick a client', true);
         if (S.client !== C.client) { S.client = C.client; S.ids = []; S.here = 0; S.fresh = true; _svpStrip().replaceChildren(); _svpStrip().scrollLeft = 0; }
         const list = svpPosts(), wait = C.client && !list.length && (C.loading || C.postsClient !== C.client) && !C.error;
@@ -143,4 +143,4 @@ import { svpPickFirst } from './450-phone-menu.js';
     addEventListener('sv-carousel-preview', () => { if (svpHere() === 'calendar') svpCalPaint(); });
     addEventListener('sv-frame-switch', () => { if (svpHere() === 'calendar') svpCalPaint(); });
     svTrialOnChange(() => { if (svpHere() === 'calendar') svpCalPaint(); });
-export { _svpBarsPaint, _svpCal, svpCalShow, svpCalToast, svpCard, svpDay, svpOut, svpSorted, svpTrialWord, svpVersionSkin, svpVersions };
+export { _svpBarsPaint, _svpCal, svpCalPaint, svpCalShow, svpCalToast, svpCard, svpDay, svpOut, svpSorted, svpTrialWord, svpVersionSkin, svpVersions };
