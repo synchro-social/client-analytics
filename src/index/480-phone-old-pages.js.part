@@ -1,6 +1,10 @@
-import { dismissConfirm, showConfirm } from './040-shared-briefs.js';
+import { dismissConfirm, showConfirm, showNotify } from './040-shared-briefs.js';
 import { svLayerClose, svLayerKeys } from './041-core-layers.js';
-import { _svpRoute, svpOn } from './410-phone-base.js';
+import { _prodOpenTeamView, _prodSetView } from './250-production-controls-data.js';
+import { _isClientLink } from './260-production-refresh-boot.js';
+import { _svpRoute, svpEsc, svpOn, svpPost, svpRoot, svpSheet } from './410-phone-base.js';
+import { svpSaidWhy, svpTrouble } from './415-phone-edit.js';
+import { svpRowHtml } from './432-phone-more.js';
     /* THE NEW PHONE INTERFACE: the pages the old app still draws, between the new header and the new bar. Their look is all
        css (028g). This part gives their own sheets, menus and boxes the phone's Back: while one is open there is one step
        (003), and Back closes the top one the way Escape does on a computer, so a box that asks before it throws typed
@@ -18,7 +22,12 @@ import { _svpRoute, svpOn } from './410-phone-base.js';
         if (box) return () => { const x = box.querySelector('#resolveDestClose'); if (x) x.click(); else dismissConfirm(); };
         const dialog = last('dialog[open]');
         if (dialog) return () => { if (dialog.dispatchEvent(new Event('cancel', { cancelable: true })) && dialog.open) dialog.close(); };
+        const list = last(':is(.search-dropdown, .linear-search-dropdown).open'), box2 = list?.parentNode.querySelector('input');   // the names under a search box
         const form = last('.cal-import-overlay.open:not(.is-entry)');
+        if (!form && box2) return () => {   // Submit's box gets its focus back after an Escape, and focus opens its list again: there only the list goes
+            if (!list.matches('.linear-search-dropdown')) box2.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+            list.classList.remove('open');
+        };
         if (!form) return null;
         return () => {
             const shut = () => form.querySelector('.cal-import-x, #staffIdentityCancel')?.click();
@@ -41,11 +50,43 @@ import { _svpRoute, svpOn } from './410-phone-base.js';
         // Old boxes close in a dozen ways and tell nobody: look a few times a second, only while one is open.
         const tick = setInterval(() => { if (window.svpStep.size() === at && !_svpOldTop()) window.svpStep.close(step); }, 150);
     }
+    /* What an old page says when something did not work, in the phone's plain words. All of them answer '' while the
+       switch is off, so the page keeps its own words there: window.svpNoNet?.(error) || 'the old words'. */
+    const _svpOldGone = e => navigator.onLine === false || /load failed|failed to fetch|networkerror|network request|offline|internet|aborted|timed? ?out/i.test(String(e?.message || e || ''));
+    window.svpNoNet = e => window.svPhoneNew?.() && _svpOldGone(e) ? 'No internet. Try again when you are back online.' : '';
+    // A page or list that did not open: what, why, and Try again (does: the button's own attribute).
+    window.svpOldFail = (words, does, e) => !window.svPhoneNew?.() ? '' : `<div class="svp-oldfail" role="alert"><b>${svpEsc(words)}</b><p>${window.svpNoNet(e) ? 'You have no internet.' : 'Check your internet, then try again.'}</p><button type="button" ${does}>Try again</button></div>`;
+    /* A save the server did not take (120). A status on a post of this Calendar is already told where it was tapped (415,
+       "Not saved"), so only the reason that a second try cannot change is a box; the rest gets one plain box, no codes. */
+    const _svpOldWhy = {
+        conflict: 'Someone else changed this first. Look at it again, then make your change once more.', reload: 'What you see here is old. Refresh the app, then make your change once more.',
+        artifact: 'The finished work has no link yet. Add the link first, then ask for approval again.', storage: 'This phone has no room left to keep your change. Make some room, then try again.',
+        wait: 'The server did not answer. Try again in a moment.', repair: 'Refresh the app and look at the post before you try again.' };
+    window.svpHear.push((kind, d) => {
+        if (kind !== 'refused') return false;
+        const gone = _svpOldGone(d.code), may = gone || !d.status || d.status >= 500 || d.kind === 'wait';
+        const here = d.surface === 'calendar' && d.operation !== 'comment' && document.documentElement.classList.contains('svp-own') && svpPost(d.card);
+        if (here && (may || svpTrouble(d.card) === 'ask')) return true;
+        if (here) svpSaidWhy(d.card);
+        const why = _svpOldWhy[d.kind] || (d.status === 409 ? _svpOldWhy.conflict : _isClientLink ? 'Please tell your social media manager.' : 'Trying again will not help. Ask the person who looks after SyncView.');
+        showNotify(gone ? 'No internet' : may ? 'Maybe not saved' : 'Not saved', gone ? 'Look at it again when you are back online, before you repeat it.' : may && d.kind !== 'wait' ? 'Look at it again before you repeat it.' : why);
+        return true;
+    });
+    /* SyncLinear: its own search from the header, and its other lists behind the name of the page. */
+    const _svpProdViews = [['Issues', 'list', () => _prodOpenTeamView('all', 'list')], ['My issues', 'check', () => _prodSetView('my', 'all')], ['Projects', 'box', () => _prodOpenTeamView('all', 'board')],
+        ['Video issues', 'video', () => _prodOpenTeamView('video', 'list')], ['Video projects', 'video', () => _prodOpenTeamView('video', 'board')], ['Graphics issues', 'graphic', () => _prodOpenTeamView('graphics', 'list')], ['Graphics projects', 'graphic', () => _prodOpenTeamView('graphics', 'board')]];
+    svpRoot().addEventListener('click', e => {
+        if (!e.target.closest('[data-svp=views]')) return;
+        svpSheet({ label: 'SyncLinear', html: `<div class="svp-sh"><span class="svp-nm">SyncLinear</span></div><div class="svp-box">${_svpProdViews.map((v, i) => svpRowHtml(i, v[1], v[0])).join('')}</div>`,
+            wire(el) { el.onclick = x => { const a = x.target.closest('[data-a]')?.dataset.a; if (a) window.svpStep.leave(_svpProdViews[a][2]); }; } });
+    });
     svpOn((kind, d) => {
         if (kind === 'layer') { _svpOldLayers.set(d.key, d); setTimeout(_svpOldLook, 0); }
         if (kind === 'place') _svpRoute();
     });
+    for (const k of ['focusin', 'input']) document.addEventListener(k, e => { if (e.target.matches?.('.search-bar-input, .linear-search-input')) setTimeout(_svpOldLook, 60); });
+    setTimeout(_svpOldLook, 0);   // a box that was there before this file
     const _svpOldEyes = new MutationObserver(_svpOldLook);
     _svpOldEyes.observe(document.body, { childList: true });
-    new MutationObserver(_svpOldLook).observe(document.body, { subtree: true, attributes: true, attributeFilter: ['open'] });   // its own: a second look at the same element replaces the first
+    new MutationObserver(() => { _svpOldLook(); setTimeout(_svpOldLook, 300); }).observe(document.body, { subtree: true, attributes: true, attributeFilter: ['open'] });   // its own: a second look at the same element replaces the first
     document.querySelectorAll('.confirm-overlay').forEach(el => _svpOldEyes.observe(el, { attributes: true, attributeFilter: ['class'] }));

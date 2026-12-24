@@ -1956,7 +1956,7 @@ import { _prodRender, _prodRowSetComplete } from './260-production-refresh-boot.
             const bd = document.createElement('div');
             bd.className = 'prod-cmd-bd';
             if (typeof bd.setAttribute === 'function') bd.setAttribute('data-backdrop-dismiss', '');
-            bd.innerHTML = '<div class="prod-cmd"><input class="prod-cmd-input" placeholder="Search issues, projects, people…" spellcheck="false"><div class="prod-cmd-list"></div></div>';
+            bd.innerHTML = '<div class="prod-cmd"><input class="prod-cmd-input" placeholder="Search issues, projects, people…" spellcheck="false">' + (window.svPhoneNew?.() ? '<button type="button" class="prod-cmd-x" aria-label="Close"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M6.5 6.5l11 11M17.5 6.5l-11 11"/></svg></button>' : '') + '<div class="prod-cmd-list"></div></div>';
             document.body.appendChild(bd);
             const inp = bd.querySelector('.prod-cmd-input');
             const list = bd.querySelector('.prod-cmd-list');
@@ -2008,6 +2008,7 @@ import { _prodRender, _prodRowSetComplete } from './260-production-refresh-boot.
                     if (item && item.go) item.go();
                 }
             });
+            bd.querySelector('.prod-cmd-x')?.addEventListener('click', close);
             bd.addEventListener('click', e => {
                 if (e.target === bd && bd._backdropPressBegan) close();
             });
@@ -3053,5 +3054,4 @@ export {
   _prodRenewCreateIntent, _prodRowOverdue, _prodRowOverdueText, _prodStatusAge,
   _prodStatusBreakdown, _prodStatusIcon, _prodStatusLabel, _prodStatusSVG, _prodSubProgress, _prodSyncTip,
   _prodTeamLabel, _prodToast, _prodUniqueRows, _prodWriteGateAttrs, _prodWriteGateText,
-  _prodWriteRequestId, _prodWriteTeam
-};
+  _prodWriteRequestId, _prodWriteTeam, _prodOpenPalette };

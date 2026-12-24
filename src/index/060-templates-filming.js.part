@@ -434,7 +434,7 @@ import { _kasperRefreshTabCounts } from './322-core-kasper-tab-counts.js';
       }
       let body;
       if (_obvSubs === null) body = _svLoadingSkeletonHtml('onboarding');
-      else if (_obvError && !_obvSubs.length) body = `<div class="obv-empty">Couldn't load submissions (${_obvEsc(_obvError)}).<br><small>The current onboarding reader failed. Keep the access boundary in place and ask the SyncView operator to investigate.</small></div>`;
+      else if (_obvError && !_obvSubs.length) body = window.svpOldFail?.('The onboarding forms did not open', 'onclick="_obvRefresh()"', _obvError) || `<div class="obv-empty">Couldn't load submissions (${_obvEsc(_obvError)}).<br><small>The current onboarding reader failed. Keep the access boundary in place and ask the SyncView operator to investigate.</small></div>`;
       else if (!_obvSubs.length) body = `<div class="obv-empty">No onboarding submissions yet.</div>`;
       else {
         // Three sections: Standard = client_onboarding; AI = ai_client_onboarding;
@@ -2320,6 +2320,11 @@ import { _kasperRefreshTabCounts } from './322-core-kasper-tab-counts.js';
         const content = document.getElementById('content');
         if (content) { content.innerHTML = renderFilmingPlansView(); mountFilmingPlansView(); }
     }
+    // The new phone interface: the page with its failure and Try again. Nothing is asked for again by itself, that went on and on.
+    function _fpFailed() {
+        const content = document.getElementById('content');
+        if (content && currentNav === 'filming-plans' && !filmingPlansData) content.innerHTML = renderFilmingPlansView();
+    }
     // The shared top-bar client pre-fills the search before the page renders.
     function _fpSetQueryQuiet(v) { _fpQuery = String(v || ''); }
     function _fpSetQuery(v) {
@@ -2346,8 +2351,9 @@ import { _kasperRefreshTabCounts } from './322-core-kasper-tab-counts.js';
     }
     function _fpRefresh() {
         _fpLivePending = null;
+        if (window.svPhoneNew?.()) filmingPlansLoadError = '';   // grey rows while it tries again
         _fpSetStatus('');
-        _fpEnsureLoaded(true).then(() => { _fpSetStatus('Refreshed'); _fpRenderPage(); }, e => _fpSetStatus((e && e.message) || 'Refresh failed'));
+        _fpEnsureLoaded(true).then(() => { _fpSetStatus('Refreshed'); _fpRenderPage(); }, e => !window.svPhoneNew?.() ? _fpSetStatus((e && e.message) || 'Refresh failed') : filmingPlansData ? _fpSetStatus('Not refreshed') : _fpFailed());
     }
     function _fpUpsertLocal(row) {
         _fpLivePending = null;   // read before this save; the next poll re-reads
@@ -2465,7 +2471,7 @@ import { _kasperRefreshTabCounts } from './322-core-kasper-tab-counts.js';
         const rows = _fpFilteredRows();
         const status = _fpStatusMsg ? `<span class="fp-count">${svBusyHtml(_fpStatusMsg)}</span>` : `<span class="fp-count">${rows.length} / ${_fpRows().length}</span>`;
         const body = !hasData
-            ? `<div class="fp-loading"><div class="tpl-skeleton fp-skel-row"></div><div class="tpl-skeleton fp-skel-row"></div><div class="tpl-skeleton fp-skel-row"></div></div>`
+            ? (filmingPlansLoadError && !filmingPlansLoadPromise && window.svpOldFail?.('The filming plans did not open', 'onclick="_fpRefresh()"', filmingPlansLoadError)) || `<div class="fp-loading"><div class="tpl-skeleton fp-skel-row"></div><div class="tpl-skeleton fp-skel-row"></div><div class="tpl-skeleton fp-skel-row"></div></div>`
             : rows.length
                 ? `<div class="fp-list">${rows.map(_fpRowHtml).join('')}</div>`
                 : `<div class="fp-empty">No filming plans found.</div>`;
@@ -2510,7 +2516,7 @@ import { _kasperRefreshTabCounts } from './322-core-kasper-tab-counts.js';
             }
         }
         const hadData = !!filmingPlansData;
-        _fpEnsureLoaded(false).then(() => { if (currentNav === 'filming-plans' && !hadData) _fpRenderPage(); }, e => _fpSetStatus((e && e.message) || 'Could not load filming plans'));
+        _fpEnsureLoaded(false).then(() => { if (currentNav === 'filming-plans' && !hadData) _fpRenderPage(); }, e => window.svPhoneNew?.() ? _fpFailed() : _fpSetStatus((e && e.message) || 'Could not load filming plans'));
     }
 
     window._fpSetQuery = _fpSetQuery;

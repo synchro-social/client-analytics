@@ -1282,7 +1282,7 @@ import { svTrialFromSave, svTrialOnChange } from './189-trial-reels-card.js';
                     ${_syncviewStaffRoleValue(_syncviewStaffIdentityForHeaders()) === 'admin'
                         ? '<button class="cc-btn" type="button" onclick="_ccOpenOnboardingImport()">Import from onboarding</button>'
                         : ''}
-                    <button class="cc-btn primary" type="button" onclick="_ccOpenEdit('', 'kasper')">Add credential</button>
+                    <button class="cc-btn primary" type="button" onclick="_ccOpenEdit('', 'kasper')">${window.svPhoneNew?.() ? 'Add login' : 'Add credential'}</button>
                 </div>
             </div>
             <div class="cc-body" id="ccKasperBody"></div>
@@ -1332,9 +1332,9 @@ import { svTrialFromSave, svTrialOnChange } from './189-trial-reels-card.js';
         const body = document.getElementById('ccKasperBody');
         if (!body) return;
         if (_ccState.kasper.loading && !_ccState.kasper.loaded) { body.innerHTML = _calLoaderHtml('Loading credentials…'); return; }
-        if (_ccState.kasper.error) { body.innerHTML = `<div class="cc-empty"><strong>Could not load credentials.</strong><br>${_ccEsc(_ccState.kasper.error)}</div>`; return; }
+        if (_ccState.kasper.error) { body.innerHTML = window.svpOldFail?.('The logins did not open', 'onclick="_ccLoadKasper(false)"', _ccState.kasper.error) || `<div class="cc-empty"><strong>Could not load credentials.</strong><br>${_ccEsc(_ccState.kasper.error)}</div>`; return; }
         const rows = _ccFilteredKasperRows();
-        if (!rows.length) { body.innerHTML = `<div class="cc-empty">No credentials found yet.${_ccState.kasper.search ? '<br>Try a different search.' : '<br>Use Add credential to start.'}</div>`; return; }
+        if (!rows.length) { body.innerHTML = `<div class="cc-empty">${window.svPhoneNew?.() ? (_ccState.kasper.search ? 'Nothing found.' : 'No logins yet.') : 'No credentials found yet.'}${_ccState.kasper.search ? '<br>Try a different search.' : window.svPhoneNew?.() ? '' : '<br>Use Add credential to start.'}</div>`; return; }
         const grouped = new Map();
         rows.forEach(r => {
             const key = String(r.client_slug || 'unknown');
@@ -1357,7 +1357,7 @@ import { svTrialFromSave, svTrialOnChange } from './189-trial-reels-card.js';
         // (single client) is never collapsible.
         const collapsible = scope === 'kasper';
         const open = !collapsible || _ccExpanded.has(slug);
-        const titleHtml = `<div><div class="cc-client">${unmatched ? 'Unmatched: ' : ''}${_ccEsc(clientName)}</div><div class="cc-client-meta"><span>${rows.length} credential${rows.length === 1 ? '' : 's'}</span>${unmatched ? '<span class="cc-chip warn">no matching client — reassign</span>' : (needsReview ? '<span class="cc-chip">imported — glance &amp; confirm</span>' : '')}</div></div>`;
+        const titleHtml = `<div><div class="cc-client">${unmatched ? 'Unmatched: ' : ''}${_ccEsc(clientName)}</div><div class="cc-client-meta"><span>${rows.length} ${window.svPhoneNew?.() ? 'login' : 'credential'}${rows.length === 1 ? '' : 's'}</span>${unmatched ? '<span class="cc-chip warn">' + (window.svPhoneNew?.() ? 'Choose a client' : 'no matching client — reassign') + '</span>' : (needsReview ? '<span class="cc-chip">' + (window.svPhoneNew?.() ? 'To check' : 'imported — glance &amp; confirm') + '</span>' : '')}</div></div>`;
         const headMain = collapsible
             ? `<button class="cc-card-toggle" type="button" aria-expanded="${open ? 'true' : 'false'}" aria-label="Expand or collapse ${_ccEscAttr(clientName)}" onclick="_ccToggleCard(${slugArg}, this)">${CC_ICON_CHEV}${titleHtml}</button>`
             : titleHtml;
@@ -1405,7 +1405,7 @@ import { svTrialFromSave, svTrialOnChange } from './189-trial-reels-card.js';
         const hasPw = String(r.password || '').length > 0;
         const revealed = _ccRevealed.has(r.id);
         const pass = hasPw ? (revealed ? _ccEsc(r.password) : CC_MASK) : 'empty';
-        const statusChip = r.status === 'needs_review' ? '<span class="cc-chip warn">needs review</span>' : (r.status === 'archived' ? '<span class="cc-chip">archived</span>' : '');
+        const statusChip = r.status === 'needs_review' ? '<span class="cc-chip warn">' + (window.svPhoneNew?.() ? 'To check' : 'needs review') + '</span>' : (r.status === 'archived' ? '<span class="cc-chip">archived</span>' : '');
         // The inline "Updated {time} by {person}" line was removed for every role —
         // clicking History gives the full, audited change log. Only the notes (and
         // the reassign control for unmatched rows) remain under the platform.
@@ -1486,7 +1486,7 @@ import { svTrialFromSave, svTrialOnChange } from './189-trial-reels-card.js';
         ov.className = 'cal-import-overlay open cc-sensitive-overlay';
         if (typeof ov.setAttribute === 'function') ov.setAttribute('data-backdrop-dismiss', '');
         ov.innerHTML = `<div class="cal-import-modal cc-modal-wide" role="dialog" aria-modal="true">
-            <div class="cal-import-head"><button class="cal-import-x" type="button" id="ccEditClose">×</button><h3>${row ? 'Edit credential' : 'Add credential'}</h3><p>${scope === 'modal' ? _ccEsc(_ccState.modal.client) : 'Kasper credentials store'}</p></div>
+            <div class="cal-import-head"><button class="cal-import-x" type="button" id="ccEditClose">×</button><h3>${window.svPhoneNew?.() ? (row ? 'Edit login' : 'Add login') : row ? 'Edit credential' : 'Add credential'}</h3><p>${scope === 'modal' ? _ccEsc(_ccState.modal.client) : 'Kasper credentials store'}</p></div>
             <div class="cal-import-body">
                 <div class="cc-form-grid">
                     <div class="cc-field full" ${fixedClient ? 'style="display:none;"' : ''}><label>Client</label>${_ccSelectHtml('ccEditClient', _ccClientSelectItems(fixedClient), '', 'Choose client', true)}</div>

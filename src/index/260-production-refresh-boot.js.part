@@ -16,7 +16,7 @@ import {
   _autoSummaryAttempted, _templatesSelected, _templatesSetActiveTab, _templatesSetSelected,
   loadTemplates, render
 } from './050-market-briefs.js';
-import { NAV_KEY, _isSmmWeeklyRoute, _syncviewNavEpoch, currentNav } from './065-core-nav-intake-state.js';
+import { NAV_KEY, _isSmmWeeklyRoute, _syncviewNavEpoch, _syncviewSetCurrentNav, currentNav } from './065-core-nav-intake-state.js';
 import {
   WL_CLIENT_NAMES, getClientRoster, wlCanonicalClient, wlClientAtAddress, wlIsAllowedClient, wlLearnClientIds,
   wlNormalizeClient
@@ -2507,7 +2507,13 @@ import { _kasperResolveSubtab, _kasperState } from './305-core-kasper-shared.js'
             // normal chrome, not a half-gated one.
             document.documentElement.removeAttribute('data-boot-nav');
             document.documentElement.removeAttribute('data-boot-subtab');
-            document.getElementById('content').innerHTML=`<div class="error-state">Could not load data. Make sure the Google Sheet is set to "Anyone with the link can view".<br><br><small style="color:var(--sv-fg-aaa)">${err.message}</small></div>`;
+            if (window.svPhoneNew?.()) {   // the words come with a later file (480), and a tap may have opened another page by then
+                for (let i = 0; i < 100 && !window.svpOldFail; i++) await new Promise(r => setTimeout(r, 50));
+                if (document.documentElement.dataset.svPage) return;
+            }
+            const phoneFail = window.svpOldFail?.('This page did not open', 'onclick="location.reload()"', err);
+            if (phoneFail) _syncviewSetCurrentNav('home');   // the new phone interface takes its grey page away once a page is named
+            document.getElementById('content').innerHTML=phoneFail||`<div class="error-state">Could not load data. Make sure the Google Sheet is set to "Anyone with the link can view".<br><br><small style="color:var(--sv-fg-aaa)">${err.message}</small></div>`;
         }
     }
 

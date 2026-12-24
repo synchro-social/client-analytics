@@ -16,9 +16,10 @@ import { svStaffNoAnalytics } from './188-review-stage-switch.js';
 import { svTrialNotesCopy } from './189-trial-reels-card.js';
 import { _kasperRealAdmin } from './200-intake-data-startup.js';
 import { _prodAccessAllowed } from './210-production-state-writes.js';
+import { _prodOpenPalette } from './220-production-attribution-views.js';
 import { _isClientLink } from './260-production-refresh-boot.js';
 import { _sxrEnabled } from './270-samples-model.js';
-import { _kasperGotoTab } from './305-core-kasper-shared.js';
+import { _kasperGotoTab, _kasperState } from './305-core-kasper-shared.js';
 import { _msgState } from './326-core-messages-inbox.js';
 import { _svuPictures } from './327-core-unread-badges.js';
 import { svpAll, svpAsk, svpAt, svpEsc, svpGo, svpHere, svpIcon, svpLayer, svpMove, svpOn, svpOne, svpPage, svpParts, svpPicIn, svpRoot, svpSay, svpSettle, svpSheet, svpTag, svpWhen } from './410-phone-base.js';
@@ -267,7 +268,7 @@ import { svpSmmList, svpSmmReview } from './460-phone-kasper.js';
         svpPage({ label: 'More places', title: 'More places', cls: 'svp-places', html: `<div class="svp-scroll">
             ${go('templates', 'copy', 'Templates')}${go('filming-plans', 'film', 'Filming plans')}${go('sample-reviews', 'layers', 'Samples', _sxrEnabled())}${go('leads', 'people', 'Leads', svpCan('leads'))}
             ${go('time-off', 'sun', 'Time off', _ptoEnabled())}${go('staff-onboarding', 'list', 'Onboarding', svpCan('onboarding'))}${go('client-credentials', 'key', 'Client logins', svpCan('credentials'))}
-            ${go('linear', 'plus', 'Submit work')}${go('production', 'check', 'SyncLinear', _prodAccessAllowed())}${svStaffNoAnalytics() ? '' : `<button type="button" class="svp-row" data-kasper="home">${svpIcon('load')}<span>Analytics</span></button>`}
+            ${go('smm-weekly-reports', 'caption', 'Weekly reports', svpCan('weekly-report-manage'))}${go('linear', 'plus', 'Submit work')}${go('production', 'check', 'SyncLinear', _prodAccessAllowed())}${svStaffNoAnalytics() ? '' : `<button type="button" class="svp-row" data-kasper="home">${svpIcon('load')}<span>Analytics</span></button>`}
             ${_kasperRealAdmin() ? `<h3>Admin</h3>${kasper('clients', 'person', 'Clients')}${kasper('sales-intake', 'caption', 'Sales intake')}${kasper('hiring-process', 'eye', 'Hiring')}` : ''}
             ${_arxCan() && svSharedClientGet() && currentNav === 'calendar' ? `<h3>${svpEsc(svSharedClientGet())}</h3><button type="button" class="svp-row" data-kasper="archived">${svpIcon('box')}<span>Archived posts</span></button>` : ''}</div>`,
             wire(el) {
@@ -277,7 +278,8 @@ import { svpSmmList, svpSmmReview } from './460-phone-kasper.js';
                     window.svpStep.leave(() => {
                         if (k === 'home') return svOpenAnalytics();
                         if (k === 'archived') { _arxOpen('cal'); return svpHold(() => arxState.open, _arxClose); }
-                        if (currentNav !== 'kasper') navTo('kasper');
+                        // One step, so Back returns to the page before: the page takes the step, its section only names it.
+                        if (currentNav !== 'kasper') { _kasperState.tab = k; navTo('kasper'); }
                         _kasperGotoTab(k);
                     });
                 };
@@ -320,6 +322,7 @@ import { svpSmmList, svpSmmReview } from './460-phone-kasper.js';
     let _svpFindRedraw = null;
     function svpSearch() {
         if (_isClientLink || !svpHere()) return;
+        if (svpHere() === 'production') return _prodOpenPalette();   // SyncLinear finds its own cards
         const name = svSharedClientGet(), short = name ? wlShortName(name) : '';
         let posts = null, index = [], failed = false;
         const load = () => {

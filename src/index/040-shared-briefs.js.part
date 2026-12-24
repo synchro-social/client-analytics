@@ -113,8 +113,8 @@ import { _svLoadingSkeletonHtml, _svWait } from './133-core-loading-skeletons.js
         svArea(name).then(loaded => { if (stillWaiting()) draw(loaded); }, () => {
             if (!stillWaiting()) return;
             content.innerHTML = '<div class="sv-area-loading" data-sv-area-wait="' + seq + '" role="alert" style="padding:48px 24px;text-align:center;">'
-                + 'This page could not be loaded. Check your connection. '
-                + '<button type="button" class="btn btn-secondary" data-sv-area-retry>Retry</button></div>';
+                + (window.svpOldFail?.('This page did not open', 'data-sv-area-retry') || 'This page could not be loaded. Check your connection. '
+                + '<button type="button" class="btn btn-secondary" data-sv-area-retry>Retry</button>') + '</div>';
             const b = content.querySelector('[data-sv-area-retry]');
             if (b) b.addEventListener('click', () => { if (typeof retry === 'function') retry(); else svWithArea(name, content, draw, retry); });
         });

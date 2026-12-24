@@ -1921,7 +1921,9 @@ import { WL_FILTERS_KEY, wlState } from './066-core-workload-state.js';
         const current = _syncviewStaffIdentityLoad();
         const selectedId = current && current.member ? String(current.member.id || '') : '';
         const memberItems = [{ value: '', label: 'Choose your name' }].concat(roster.map(member => ({ value: String(member.id), label: String(member.name) })));
-        const memberSelectHtml = _ccSelectHtml('staffIdentityMember', memberItems, selectedId, 'Choose your name');
+        const phone = !!window.svPhoneNew?.();   // the new phone interface: no empty name in the list, and our own words when something is missing
+        const memberSelectHtml = phone ? _ccSelectHtml('staffIdentityMember', memberItems.slice(1), selectedId, 'Choose your name', true)
+            : _ccSelectHtml('staffIdentityMember', memberItems, selectedId, 'Choose your name');
         overlay.innerHTML = '<form class="staff-auth-card" id="staffIdentityForm" role="dialog" aria-modal="true" aria-labelledby="staffIdentityTitle" aria-describedby="staffIdentityIntro staffIdentitySecure">'
             + _syncviewStaffAuthTopHtml(entry)
             + '<div class="staff-auth-fields">'
@@ -1933,6 +1935,7 @@ import { WL_FILTERS_KEY, wlState } from './066-core-workload-state.js';
             + '<button class="cal-import-btn-primary" type="submit" id="staffIdentitySubmit">Continue</button></div>'
             + '</form>';
         const form = overlay.querySelector('#staffIdentityForm');
+        form.noValidate = phone;
         const memberInput = overlay.querySelector('#staffIdentityMember');
         const memberTrigger = overlay.querySelector('#staffIdentityMemberBtn');
         const key = overlay.querySelector('#staffIdentityKey');
@@ -1990,7 +1993,7 @@ import { WL_FILTERS_KEY, wlState } from './066-core-workload-state.js';
             } catch (e) {
                 if (!overlay.isConnected || overlay._syncviewClosed) return;
                 setBusy(false);
-                showError(e && e.message ? e.message : 'Could not verify this sign-in.', key);
+                showError(window.svpNoNet?.(e) || (e && e.message ? e.message : 'Could not verify this sign-in.'), key);
                 key.select();
             }
         };
@@ -2047,7 +2050,7 @@ import { WL_FILTERS_KEY, wlState } from './066-core-workload-state.js';
             }
         })().catch(error => {
             if (!options.silent) {
-                try { showNotify('Staff sign-in unavailable', error && error.message ? error.message : 'Try again shortly.'); } catch (e) {}
+                try { showNotify('Staff sign-in unavailable', window.svpNoNet?.(error) || (error && error.message ? error.message : 'Try again shortly.')); } catch (e) {}
             }
             return null;
         }).finally(() => { _syncviewStaffPromptPromise = null; });
