@@ -35,8 +35,9 @@ import { svpNotes } from './435-phone-notes.js';
     }
     const _SVP_FULL = { transform: 'none', clipPath: 'inset(0px 0 0px 0 round 0px)', opacity: 1 };
 
-    /* from: the element (.svp-pic) it grows out of; without one it fades in. */
-    function svpOpen(pid, play, from = svpHere() === 'calendar' && _svpCal.tab === 'sheet' ? svpCard(pid)?.firstChild : null) {
+    /* from: the element (.svp-pic) it grows out of; without one it fades in. home(): where it closes to when that is not
+       the Calendar (440): goes there and answers the picture to shrink into. */
+    function svpOpen(pid, play, from = svpHere() === 'calendar' && _svpCal.tab === 'sheet' ? svpCard(pid)?.firstChild : null, home) {
         const p = svpPost(pid);
         if (!p || _svpNow) return;
         hideToast(); svpSettle();
@@ -66,7 +67,7 @@ import { svpNotes } from './435-phone-notes.js';
         N.layer = svpLayer(el, null, how => {
             _svpNow = null;
             N.player.stop();
-            const box = how !== 'leave' && svpHere() === 'calendar' && _svpCal.tab === 'sheet' && !flat ? svpCard(pid)?.firstChild : null, now = [media, svpOne('.svp-bgd', el), pan].map(svpNow);
+            const card = how === 'leave' ? null : home ? home() : svpHere() === 'calendar' && _svpCal.tab === 'sheet' ? svpCard(pid)?.firstChild : null, box = flat ? null : card, now = [media, svpOne('.svp-bgd', el), pan].map(svpNow);
             const clip = getComputedStyle(media).clipPath;
             N.anims.forEach(a => a.cancel());
             svpCalToast();

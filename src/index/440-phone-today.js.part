@@ -1,2 +1,335 @@
-import { svpView } from './410-phone-base.js';
-    svpView('today', { title: 'Today', make(v) { v.innerHTML = ''; }, show() { }, paint() { } });
+import { navTo } from './092-core-submit-form-navigation.js';
+import { svSharedClientNote } from './095-shared-client.js';
+import { _tdyAsked, _tdyBand, _tdyEditorQueue, _tdyGoAct, _tdyGoList, _tdyIdentity, _tdyIn, _tdyInitials, _tdyJobs, _tdyRest, _tdySkip, _tdyTimeOf, _tdyToday, mountTodayView, svCalmHtml, tdyState } from './097-today.js';
+import { _ptoState, _syncviewStaffCan } from './100-onboarding-staff-controls.js';
+import { _ptoEnabled, _ptoLoadOverview } from './110-time-off.js';
+import { _calNormStatus } from './120-calendar-flags-write-repair.js';
+import { calState } from './130-calendar-model-cache.js';
+import { _calSmmMediaGap } from './190-calendar-approval-comments.js';
+import { _prodAccessAllowed } from './210-production-state-writes.js';
+import { _msgLoad, _msgState } from './326-core-messages-inbox.js';
+import { svpAll, svpCalm, svpEsc, svpGo, svpHere, svpIcon, svpIso, svpMove, svpOn, svpOne, svpPicIn, svpPost, svpRoot, svpSay, svpTag, svpView, svpWhen } from './410-phone-base.js';
+import { svpCalShow } from './420-phone-calendar.js';
+import { svpOpen } from './430-phone-post.js';
+    /* THE NEW PHONE INTERFACE: Today. One line says what needs this person, then one list: what needs them, what goes out,
+       new messages, late work, time off, clients. Everything comes from the old Today (097), its reads, saved copy and live
+       updates included; nothing here writes. A row opens its post over the list, and Back lands on the same row. */
+    const SVP_TDY_SAVED = 'sv-phone-today';     // { who, day, html, cards }: the list as it was, drawn by 030 before the scripts are in
+    const _SVP_FOLD = { need: 8, out: 6, msgs: 3, due: 4, away: 3, own: 4, also: 4 };
+    const _svpTdy = { root: null, box: null, list: null, more: {}, job: '', rows: new Map(), cards: new Map(), asked: null, top: 0, open: null, went: null, days: '', full: false };
+    // What 030 drew for the first moment. Its rows are kept and only what differs is changed.
+    const _svpTdyBoot = document.querySelector('#svp [data-v=boot] .svp-tdy');
+
+    /* ---- what is on the list ---- */
+    const _svpAnd = (a, b) => a && b ? a + ' and ' + b : a || b;
+    // A work item is called "Video 8 (dash) the name": the name is what people know.
+    const _svpWorkName = t => String(t || '').replace(/^\s*(video|thumbnail|graphic)s?\s*\d*\s*[\u2014\u2013:-]\s*/i, '').trim() || String(t || '').trim() || 'Untitled';
+    const _svpNear = (iso, due) => { const b = iso ? _tdyBand(iso) : null, n = due ? 'Due ' : ''; return !b ? '' : iso < svpIso(new Date()) ? 'Late' : b.text === 'Today' ? (due ? n + 'today' : 'Today') : b.text === 'Tomorrow' ? (due ? n + 'tomorrow' : 'Tomorrow') : ''; };
+    const _svpCardKey = (slug, id) => slug + '|' + id;
+    /* The post a person just came back from: the Calendar has their change, the read behind Today may not have it yet.
+       For a few seconds the Calendar's word counts for that one post, so what they just did is gone from the list. */
+    function _svpTdyData() {
+        const d = tdyState.data, w = _svpTdy.went, p = w && Date.now() < w.till && calState.client === w.name && svpPost(w.pid);
+        const own = p && d?.posts?.find(x => String(x.id) === w.pid && x.client === w.slug);
+        if (!p || !d?.posts || own && String(own.updated_at || '') > String(p.updated_at || '')) return d;   // a newer word than the Calendar's
+        const mine = x => String(x.id) === w.pid && x.client === w.slug, mix = x => mine(x) ? { ...x, ...p, id: x.id, client: x.client } : x;
+        const still = r => String(r.card_id || '') !== w.pid || r.client_slug !== w.slug || r.trialV2 || r.trialWaits || r.status !== 'smm_approval' || _calNormStatus(p[(r.team === 'video' ? 'video' : 'graphic') + '_status']) === 'For SMM Approval';
+        return { ...d, posts: d.posts.map(mix), capTweaks: (d.capTweaks || []).map(mix), open: d.open.filter(still) };
+    }
+    const SVP_TDY_JOBS = { approve: 'Approve', links: 'Links', captions: 'Captions', schedule: 'Schedule' };
+    function _svpTdyRows(d) {
+        const jobs = Object.fromEntries(_tdyJobs(d).map(j => [j.key, j.rows])), by = new Map(), names = d.names, cards = _svpTdy.cards;
+        (d.posts || []).forEach(p => cards.set(_svpCardKey(p.client, p.id), p));
+        const row = (slug, id, own, at, name) => {
+            const k = id ? _svpCardKey(slug, id) : 'w:' + own;
+            let x = by.get(k);
+            if (!x) by.set(k, x = { k, slug, id, sync: own, client: names[slug] || slug || '', name: cards.get(k)?.name || name, at, jobs: [], tags: [] });
+            if (!x.at) x.at = at;
+            return x;
+        };
+        const parts = new Map();
+        jobs.approve.forEach(({ r, at }) => {
+            const x = row(r.client_slug, r.origin === 'calendar' ? r.card_id : '', r.id, at, _svpWorkName(r.title)), p = parts.get(x) || {};
+            p[r.team === 'video' ? 'video' : 'graphic'] = true; if (r.trialWaits) p.trial = r.trialWaits;
+            parts.set(x, p);
+        });
+        parts.forEach((p, x) => { x.jobs.push('approve'); x.tags.push(['Approve ' + (p.trial || (p.video && p.graphic ? 'video + thumbnail' : p.video ? 'the video' : 'the thumbnail')), 'For SMM Approval']); });
+        const of = (list, job, tag) => list.forEach(o => { const p = o.p, x = row(p.client, p.id, '', o.at, p.name || 'Untitled post'); x.jobs.push(job); x.tags.push(tag(p, o)); if (o.tweak && o.tweak !== true) x.note = o.tweak; });
+        of(jobs.links, 'links', p => { const g = _calSmmMediaGap(p) || {}; return ['Add the ' + _svpAnd(g.video && 'video', g.thumb && 'thumbnail') + ' link', 'In Progress']; });
+        of(jobs.captions, 'captions', (p, o) => o.tweak ? ['Change the caption', 'Tweaks Needed'] : ['Write the caption', 'In Progress']);
+        of(jobs.schedule, 'schedule', () => ['Not scheduled', 'Approved']);
+        const need = [...by.values()].map((x, i) => [x, i]).sort((a, b) => !a[0].at - !b[0].at || String(a[0].at).localeCompare(String(b[0].at)) || a[1] - b[1]).map(a => a[0]);
+        need.forEach(x => { x.when = _svpNear(x.at); });
+        // Going out: a post that is already above is not said twice, it only gets the button that belongs to it.
+        const go = _tdyGoList(d), out = [];
+        const AS = { scheduled: 'Scheduled', tweaks: 'Tweaks Needed', making: 'In Progress', smm: 'For SMM Approval', kasper: 'Kasper Approval', client: 'Client Approval', approved: 'Approved' };
+        go.forEach(({ p, s }) => {
+            const k = _svpCardKey(p.client, p.id), above = by.get(k), act = s.act === 'remind' && !_syncviewStaffCan('notify-client') ? '' : /^(remind|ping|schedule)$/.test(s.act) ? s.act : '';
+            if (above) { if (act) above.act = act; return; }
+            const day = _tdyBand(p.scheduled_date).text;
+            out.push({ k, slug: p.client, id: p.id, client: names[p.client] || p.client, name: p.name || 'Untitled post', when: day === 'Today' || day === 'Tomorrow' ? day : svpWhen(p.scheduled_date).split(' ')[0], tags: [[s.head, AS[s.key] || 'In Progress']], sub: s.key === 'approved' ? '' : String(s.sub || '').replace(/^.*changes since (.*) ago$/i, '$1'), act });
+        });
+        const due = jobs.dates.map(({ r, at }) => ({ k: 'd:' + r.id, sync: r.id, slug: r.client_slug, pic: r.origin === 'calendar' && r.card_id ? _svpCardKey(r.client_slug, r.card_id) : '', client: names[r.client_slug] || r.client_slug || '', name: cards.get(_svpCardKey(r.client_slug, r.card_id))?.name || _svpWorkName(r.title), tags: [[(r.team === 'video' ? 'Video' : 'Thumbnail') + ' was due ' + svpWhen(at), 'Tweaks Needed']] }));
+        return { need, out, due, ready: go.filter(x => x.s.key === 'scheduled').length, going: go.length };
+    }
+    function _svpTdyWork(d) {
+        const q = _tdyEditorQueue(d), SAY = { tweak: ['Changes asked', 'Tweaks Needed'], in_progress: ['In progress', 'In Progress'] };
+        return q.map((r, i) => {
+            const k = r.origin === 'calendar' && r.card_id ? _svpCardKey(r.client_slug, r.card_id) : '', say = SAY[r.status] || ['To do', 'N/A'];
+            return { k: 'e:' + r.id, sync: r.id, pic: k, slug: r.client_slug, client: d.names[r.client_slug] || r.client_slug || '', name: _svpTdy.cards.get(k)?.name || _svpWorkName(r.title), when: _svpNear(r.due_date, true), jobs: [],
+                tags: [...(d.urgent.includes(r.id) ? [['Urgent', 'Tweaks Needed']] : []), [(r.trialAsk || []).length ? _tdyAsked(r).replace(/^\W+c/, 'C') : say[0], say[1]]], act: !i && q.length > 1 ? 'skip' : '' };
+        });
+    }
+    const _svpTdyTalks = () => _syncviewStaffCan('messages-button') && !_msgState.unavailable ? _msgState.conversations.filter(c => Number(c.unread) > 0) : [];
+    // Who is away now or in the next three days. The Time off page reads it (110); here only what that read holds.
+    function _svpTdyAway(d) {
+        const o = _ptoEnabled() && _ptoState.overview, me = _tdyIdentity();
+        if (!o) return [];
+        const from = svpIso(new Date()), end = new Date(); end.setDate(end.getDate() + 3);
+        const to = svpIso(end), said = new Set((d.mine?.cover || []).map(g => g.away));
+        return (o.absences || []).filter(a => a.start_date <= to && a.end_date >= from).map(a => { const you = String(a.member_id || '') === me?.id, n = you ? 'You' : String(a.member_name || a.name || 'Someone').split(' ')[0]; return said.has(n) || said.has(a.member_name) ? null : n + (you ? ' are' : ' is') + ' away ' + (a.start_date > from ? svpWhen(a.start_date) + (a.end_date > a.start_date ? ' to ' + svpWhen(a.end_date) : '') : a.end_date > from ? 'until ' + svpWhen(a.end_date) : 'today'); }).filter(Boolean);
+    }
+
+    /* ---- the list, as html ---- */
+    const SVP_TDY_ACT = { remind: 'Remind client', ping: 'Ping editor', schedule: 'Schedule', skip: 'Skip' };
+    function _svpTdyRow(x, small) {
+        _svpTdy.rows.set(x.k, x);
+        const say = [x.client, x.name, x.when, ...x.tags.map(t => t[0]), x.sub, x.note].filter(Boolean).join(', ');
+        const act = x.act ? `<button type="button" class="svp-ta" data-act="${x.act}">${SVP_TDY_ACT[x.act]}</button>` : '';
+        return `<div class="svp-tr${small ? ' is-s' : ''}" data-k="${svpEsc(x.k)}"><button type="button" class="svp-tb" data-open aria-label="${svpEsc(say)}"></button><span class="svp-tile"><span class="svp-pic" data-pic="${svpEsc(x.pic ?? (x.id ? _svpCardKey(x.slug, x.id) : ''))}"></span><i>${svpIcon('graphic', small ? 22 : 28)}</i></span>`
+            + `<div class="svp-tw"><span class="svp-tc"><span>${svpEsc(x.client)}</span>${x.when ? `<em${x.when === 'Late' ? ' class="is-bad"' : ''}>${svpEsc(x.when)}</em>` : ''}</span><b>${svpEsc(x.name)}</b>${x.tags.length ? `<span class="svp-tgl"><span class="svp-tgs">${x.tags.map(t => svpTag(t[0], t[1])).join('')}${x.sub ? `<small>${svpEsc(x.sub)}</small>` : ''}</span>${act}</span>` : ''}${x.note ? `<small class="svp-tn">${svpEsc(x.note)}</small>` : ''}</div>${x.unread ? '<span class="svp-new"></span>' : ''}</div>`;
+    }
+    const _svpTdyHead = (words, right = '') => `<h2 data-k="h:${svpEsc(words)}">${svpEsc(words)}${right ? `<span>${svpEsc(right)}</span>` : ''}</h2>`;
+    // A long list shows its first rows. Two or fewer hidden rows are simply shown.
+    function _svpTdyFold(key, rows, draw) {
+        const n = _svpTdy.more[key] || _SVP_FOLD[key], cut = rows.length > n + 2 ? n : rows.length;
+        return rows.slice(0, cut).map(draw).join('') + (cut < rows.length ? `<button type="button" class="svp-tm" data-k="m:${key}" data-more="${key}">Show ${Math.min(30, rows.length - cut)} more</button>` : '');
+    }
+    const _svpTdyClient = c => `<button type="button" class="svp-row svp-tl" data-k="c:${svpEsc(c.slug)}" data-client="${svpEsc(c.name)}"><b>${svpEsc(_tdyInitials(c.name))}</b><span>${svpEsc(c.name)}</span><i>${svpIcon('right', 20)}</i></button>`;
+    function _svpTdyHtml(me, d) {
+        const S = _svpTdy, more = [];
+        let need, unit = 'post';
+        S.rows.clear();
+        if (me.editor) { need = _svpTdyWork(d); unit = me.team === 'video' ? 'video' : 'thumbnail'; }
+        else {
+            const all = _svpTdyRows(d), m = d.mine || {};
+            need = all.need;
+            if (all.going) more.push(_svpTdyHead('Going out', all.ready + ' of ' + all.going + ' ready') + (all.out.length ? _svpTdyFold('out', all.out, x => _svpTdyRow(x, true)) : '<p class="svp-tp" data-k="outabove">They are all in the list above.</p>'));
+            const talks = _svpTdyTalks();
+            if (talks.length) more.push(_svpTdyHead('New messages') + _svpTdyFold('msgs', talks, c => { const k = 't:' + c.post_id; S.cards.set(k, c); return _svpTdyRow({ k, pic: k, talk: c.post_id, unread: true, client: String(c.last_author || '').trim() || c.client_name || '', name: c.title || 'Untitled post', tags: [], note: String(c.last_body || '').replace(/\s+/g, ' ').trim() }, true); }));
+            if (all.due.length) more.push(_svpTdyHead('Late work') + _svpTdyFold('due', all.due, x => _svpTdyRow(x, true)));
+            const away = _svpTdyAway(d);
+            if (away.length) more.push(_svpTdyHead('Time off') + _svpTdyFold('away', away, t => `<button type="button" class="svp-row svp-tl" data-k="a:${svpEsc(t)}" data-svp-go="time-off"><b>${svpIcon('person', 20)}</b><span>${svpEsc(t)}</span><i>${svpIcon('right', 20)}</i></button>`));
+            if (m.mode === 'mine') {
+                (m.cover || []).forEach(g => more.push(_svpTdyHead(`Covering for ${g.away} until ${svpWhen(g.until)}`) + g.list.map(_svpTdyClient).join('')));
+                for (const [key, words] of [['own', 'Your clients'], ['also', 'Also seeing']]) if (m[key]?.length) more.push(_svpTdyHead(words) + _svpTdyFold(key, m[key], _svpTdyClient));
+            }
+        }
+        const n = need.length, kinds = Object.keys(SVP_TDY_JOBS).map(j => [j, need.filter(x => x.jobs.includes(j)).length]).filter(j => j[1]);
+        const tabs = n > _SVP_FOLD.need + 2 && kinds.length > 1;
+        if (S.job && !(tabs && kinds.some(j => j[0] === S.job))) S.job = '';
+        const shown = S.job ? need.filter(x => x.jobs.includes(S.job)) : need;
+        const none = !me.editor && d.notListed;
+        const big = none ? 'No clients are listed for you yet' : n ? `${n} ${unit}${n === 1 ? ' needs' : 's need'} you` : `All clear${me.first ? ', ' + me.first : ''}.`;
+        const small = none ? 'Ask an admin to add yours to the SMM list.' : !n ? 'Nothing is waiting for you right now.' : '';
+        const done = _tdyToday(d.done || []), week = (d.done || []).length;
+        return `<button type="button" class="svp-stale" data-k="stale" data-again${tdyState.error ? '' : ' hidden'}>Could not refresh. Tap to try again.</button><h1 data-k="big">${svpEsc(big)}</h1>`
+            + (small ? `<p class="svp-tp" data-k="small">${svpEsc(small)}</p>` : '')
+            + (d.trials ? `<p class="svp-tp" data-k="trials">${d.trials} trial${d.trials === 1 ? '' : 's'} running. Pick a winner.</p>` : '')
+            + (tabs ? `<div class="svp-tj" data-k="jobs" role="group" aria-label="Show">${[['', n], ...kinds].map(([j, c]) => `<button type="button" data-k="j:${j}" data-job="${j}" aria-pressed="${S.job === j}">${j ? SVP_TDY_JOBS[j] : 'All'} <span>${c}</span></button>`).join('')}</div>` : '')
+            + _svpTdyFold('need', shown, x => _svpTdyRow(x)) + more.join('')
+            + (week ? `<button type="button" class="svp-row svp-tl svp-td" data-k="done" data-done aria-expanded="${!!S.done}"><b>${svpIcon('check', 20)}</b><span>${done.length ? done.length + ' cleared today, ' + week + ' this week' : week + ' cleared this week'}</span>${done.length ? `<i>${svpIcon('down', 20)}</i>` : ''}</button>`
+                + (S.done ? done.map(r => `<p class="svp-tx" data-k="x:${svpEsc(r.id)}"><b>${svpEsc(_svpWorkName(r.title))}</b><span>${svpEsc([d.names[r.client_slug], _tdyTimeOf(r.status_at)].filter(Boolean).join(', '))}</span></p>`).join('') : '') : '');
+    }
+    const _svpTdySkel = () => `<div class="svp-tk"><span class="svp-skel" style="width:74%;height:35px;margin:20px 0 18.6px"></span>${'<div class="svp-tr"><span class="svp-tile svp-skel"></span><span class="svp-tw"><span class="svp-skel" style="width:46%;height:15px"></span><span class="svp-skel" style="width:88%;height:21px;margin:7px 0 9px"></span><span class="svp-skel" style="width:64%;height:27px"></span></span></div>'.repeat(6)}</div>`;
+
+    /* ---- drawing ---- */
+    // Only what differs is written; a picture and a button that is sending keep what is in them.
+    const _SVP_TDY_KEEP = {
+        attr: (a, name) => !(a.classList.contains('svp-pic') && name !== 'data-pic') && !(a.classList.contains('svp-ta') && a.dataset.urgentIdle),
+        inside: a => !a.classList.contains('svp-pic') && !(a.classList.contains('svp-ta') && a.dataset.urgentIdle),
+    };
+    function svpTodayPaint(move = true) {
+        const S = _svpTdy, me = _tdyIdentity(), d = _svpTdyData();
+        if (!S.root) return;
+        if (!me || !d) {
+            if (me && tdyState.error) { S.full = false; S.list.innerHTML = `<div class="svp-say"><b>Today did not open</b>${navigator.onLine === false ? 'You have no internet.' : svpEsc(tdyState.error)}<button type="button" class="svp-main1" data-again>Try again</button></div>`; }
+            else if (!S.list.firstChild || svpOne('.svp-say', S.list)) S.list.innerHTML = _svpTdySkel();
+            return;
+        }
+        if (S.days !== tdyState.day) { S.days = tdyState.day; if (S.full) { S.more = {}; S.done = false; S.top = S.box.scrollTop = 0; } }
+        const html = _svpTdyHtml(me, d), glide = move && S.full && svpHere() === 'today' && !svpCalm.matches;
+        if (html !== S.html || !S.full) {
+            // Rows that stay glide to their new place, and what a person is looking at stays where it is.
+            const was = glide ? new Map([...S.list.children].map(r => [r, r.getBoundingClientRect().top])) : null, top0 = S.box.getBoundingClientRect().top;
+            const hold = was && S.box.scrollTop > 20 ? [...was].find(([r, y]) => r.dataset.k && y >= top0) : null;
+            svpOne('.svp-tk', S.list)?.remove(); svpOne('.svp-say', S.list)?.remove();
+            svCalmHtml(S.list, html, _SVP_TDY_KEEP);
+            if (hold?.[0].isConnected) S.box.scrollTop += hold[0].getBoundingClientRect().top - hold[1];
+            if (was) for (const r of S.list.children) {
+                const y0 = was.get(r), y = r.getBoundingClientRect().top;
+                if (y > innerHeight || y < -200) continue;
+                if (y0 === undefined) svpMove(r, [{ opacity: 0 }, { opacity: 1 }], 220).finished.then(a => a.cancel()).catch(() => {});
+                else if (Math.abs(y - y0) > 1) svpMove(r, [{ transform: `translateY(${Math.max(-500, Math.min(500, y0 - y))}px)` }, { transform: 'none' }], 280).finished.then(a => a.cancel()).catch(() => {});
+            }
+            S.html = html; S.full = true;
+        }
+        svpAll('.svp-pic[data-pic]', S.list).forEach(b => { S.eye.observe(b); if (b._near) _svpTdyPic(b); });
+        _svpTdyCards(d);
+        clearTimeout(S.keep); S.keep = setTimeout(_svpTdySave, 700);
+    }
+    // A picture is fetched when its row is near the screen.
+    const _svpTdyNear = all => all.forEach(e => { if (e.isIntersecting && !e.target._near) { e.target._near = true; _svpTdyPic(e.target); } });
+    function _svpTdyPic(box) { const c = _svpTdy.cards.get(box.dataset.pic); if (c && ('thumbnail_url' in c)) svpPicIn(box, c, box.clientWidth || 113); }
+    // The old Today knows an approval by its work item only: the picture and the name are on the post.
+    function _svpTdyCards(d) {
+        const S = _svpTdy, all = svpAll('.svp-pic[data-pic]', S.list).map(b => b.dataset.pic).filter(k => k && !k.startsWith('t:') && !(S.cards.get(k) && 'thumbnail_url' in S.cards.get(k)));
+        const want = all.join();
+        if (!want || S.asked === want) return;
+        S.asked = want;
+        const ids = [...new Set(all.map(k => k.slice(k.indexOf('|') + 1)))], who = tdyState.who, reads = [];
+        for (let i = 0; i < ids.length; i += 80) reads.push(_tdyRest('calendar_posts', 'select=id,client,name,thumbnail_url,asset_url,graphic_status_at,updated_at&id=' + _tdyIn(ids.slice(i, i + 80).map(encodeURIComponent)) + '&order=client.asc,id.asc'));
+        Promise.all(reads).then(r => { if (who !== tdyState.who) return; r.flat().forEach(p => S.cards.set(_svpCardKey(p.client, p.id), p)); if (svpHere() === 'today' || S.open) svpTodayPaint(); }).catch(() => { S.asked = null; });
+    }
+    /* The list as it stands, for the next opening. Only as it opens: nothing unfolded, no job chosen. */
+    function _svpTdySave() {
+        const S = _svpTdy;
+        if (!S.full || S.job || S.done || tdyState.error || Object.keys(S.more).length || !tdyState.who || svpHere() !== 'today') return;
+        const copy = S.list.cloneNode(true), cards = {};
+        svpAll('.svp-pic[data-pic]', copy).forEach((b, i) => { const c = S.cards.get(b.dataset.pic); if (c && !b.dataset.pic.startsWith('t:')) cards[b.dataset.pic] = { id: c.id, client: c.client, name: c.name, thumbnail_url: c.thumbnail_url, asset_url: c.asset_url, graphic_status_at: c.graphic_status_at, updated_at: c.updated_at }; if (i > 9) { b.replaceChildren(); b.removeAttribute('style'); } });
+        try { localStorage.setItem(SVP_TDY_SAVED, JSON.stringify({ who: tdyState.who, day: tdyState.day, html: copy.innerHTML, cards })); } catch (e) {}
+    }
+
+    /* ---- opening a row ---- */
+    /* A post is opened by the Calendar of its client, so its saving and its live updates are the ones people know. The list
+       stays on show until the post is there and grows out of its picture; Back lands on the list again, never on the Calendar. */
+    function _svpTdyHold(on) {
+        const S = _svpTdy;
+        if (!S.root) return;
+        S.root.classList.toggle('is-held', on); svpRoot().classList.toggle('is-held', on);
+        if (on) { S.root.hidden = false; S.box.scrollTop = S.top; } else if (svpHere() !== 'today') S.root.hidden = true;
+        svpAll('.svp-bar button').forEach(b => { if (b.dataset.svpGo === (on ? 'today' : svpHere())) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); });
+    }
+    function svpTodayOpen(x, tile) {
+        const S = _svpTdy, name = tdyState.data?.names[x.slug];
+        if (S.open || !name) return;
+        S.top = S.box.scrollTop;
+        const O = S.open = { pid: String(x.id), slug: x.slug, name, tile, k: x.k, at: Date.now() };
+        O.wait = setTimeout(() => tile.classList.add('svp-spin'), 220);
+        svpGo('calendar', () => svSharedClientNote(name));
+        Promise.resolve().then(() => { if (svpHere() !== 'calendar') return _svpTdyGiveUp(O); _svpTdyHold(true); svpCalShow(O.pid); O.tick = setInterval(_svpTdyLook, 150); _svpTdyLook(); });
+    }
+    function _svpTdyGiveUp(O, words) { clearTimeout(O.wait); clearInterval(O.tick); O.tile.classList.remove('svp-spin'); if (_svpTdy.open === O) _svpTdy.open = null; _svpTdyHold(false); if (words) svpSay(words); }
+    function _svpTdyLook() {
+        const O = _svpTdy.open, C = calState;
+        if (!O?.tick || O.on) return;
+        if (svpHere() !== 'calendar') return _svpTdyGiveUp(O);
+        const mine = C.client === O.name && C.postsClient === C.client;
+        if (mine && svpPost(O.pid)) {
+            O.on = true; clearTimeout(O.wait); clearInterval(O.tick); O.tile.classList.remove('svp-spin');
+            const near = O.tile.isConnected && svpOne('img.ok', O.tile) ? O.tile : null;
+            svpOpen(O.pid, false, near, () => _svpTdyBack(O));
+            setTimeout(() => { if (_svpTdy.open === O && svpHere() === 'calendar') _svpTdyHold(false); }, 360);
+        }
+        else if (C.error && !C.loading) _svpTdyGiveUp(O);
+        else if (mine && !C.loading && !C.fromCache && Date.now() - O.at > 1200) _svpTdyGiveUp(O, 'This post is no longer on the calendar');
+        else if (Date.now() - O.at > 15000) _svpTdyGiveUp(O);
+    }
+    // The post closes: the list is back under it, and the picture shrinks into its row when that row is still there.
+    function _svpTdyBack(O) {
+        const S = _svpTdy;
+        if (S.open === O) S.open = null;
+        if (svpHere() !== 'calendar') return null;
+        S.went = { pid: O.pid, slug: O.slug, name: O.name, till: Date.now() + 9000 };
+        clearTimeout(S.again); S.again = setTimeout(() => { if (svpHere() === 'today') svpTodayPaint(); }, 9100);
+        _svpTdyHold(true);
+        svpTodayPaint(false);
+        window.svpStep.leave(() => history.back());
+        const row = [...S.list.children].find(r => r.dataset.k === O.k), box = row && svpOne('.svp-pic', row), r = box && box.getBoundingClientRect(), b = S.box.getBoundingClientRect();
+        return r && r.top > b.top - 40 && r.bottom < b.bottom + 40 && svpOne('img.ok', box) ? box : null;
+    }
+    // SyncLinear opens in this window, on that one item, so Back comes back here (the old Today opened a new tab).
+    function svpWorkOpen(id) {
+        if (!id) return;
+        if (!_prodAccessAllowed()) return svpSay('SyncLinear is not open to you');
+        window.svpStep.leave(() => { history.pushState({ nav: 'production', client: null }, '', '/?prod=1&d=' + encodeURIComponent(id) + '#production'); navTo('production', false); });
+    }
+
+    /* ---- pull down to refresh, for any scroller: svpPull(box, fn); fn returns a promise ---- */
+    function svpPull(box, fn) {
+        const ring = document.createElement('span'), HOLD = 54;
+        let x0 = 0, y0 = null, d = 0, busy = false;
+        ring.className = 'svp-pull'; ring.setAttribute('aria-hidden', 'true'); box.before(ring);
+        const put = (px, ms = 0) => {
+            box.style.transition = ring.style.transition = ms ? `transform ${ms}ms var(--svp-ease), opacity ${ms}ms` : 'none';
+            box.style.transform = px ? `translateY(${px}px)` : ''; ring.style.opacity = Math.min(1, px / HOLD); ring.style.transform = `translateY(${px - 40}px) rotate(${px * 4}deg)`;
+        };
+        const end = () => {
+            if (y0 === null) return;
+            y0 = null;
+            if (d < HOLD) { if (d) put(0, 220); d = 0; return; }
+            d = 0; busy = true; put(HOLD, 180); ring.classList.add('is-on');
+            const over = () => { busy = false; ring.classList.remove('is-on'); put(0, 260); };
+            Promise.all([Promise.race([Promise.resolve().then(fn).catch(() => {}), new Promise(r => setTimeout(r, 15000))]), new Promise(r => setTimeout(r, 450))]).then(over);
+        };
+        box.addEventListener('touchstart', e => { y0 = busy || box.scrollTop > 0 || e.touches.length > 1 ? null : e.touches[0].clientY; x0 = e.touches[0].clientX; d = 0; }, { passive: true });
+        box.addEventListener('touchmove', e => {
+            if (y0 === null) return;
+            const dy = e.touches[0].clientY - y0;
+            if (!d && (dy < 0 || Math.abs(e.touches[0].clientX - x0) > dy)) { y0 = null; return; }
+            if (e.cancelable) e.preventDefault();
+            d = dy > 0 ? 110 * (1 - Math.exp(-dy / 150)) : 0; put(d);
+        }, { passive: false });
+        box.addEventListener('touchend', end); box.addEventListener('touchcancel', end);
+    }
+
+    svpView('today', {
+        title: '',
+        make(v) {
+            const S = _svpTdy;
+            S.root = v; S.full = false; S.html = '';
+            const boot = _svpTdyBoot && !_svpTdyBoot._used && _svpTdyBoot.dataset.who === tdyState.who ? _svpTdyBoot : null;
+            if (boot) { boot._used = true; v.append(boot); try { const c = JSON.parse(localStorage.getItem(SVP_TDY_SAVED)).cards; for (const k in c) S.cards.set(k, c[k]); } catch (e) {} }
+            else v.innerHTML = '<div class="svp-scroll svp-tdy"><div class="svp-tls"></div></div>';
+            S.box = v.firstChild; S.list = S.box.firstChild; S.top = S.box.scrollTop;
+            S.eye = new IntersectionObserver(_svpTdyNear, { root: S.box, rootMargin: '900px 0px' });
+            svpPull(S.box, () => { S.asked = null; _msgLoad(true); return mountTodayView(true); });
+            S.box.addEventListener('scroll', () => { if (svpHere() === 'today') S.top = S.box.scrollTop; }, { passive: true });
+            v.addEventListener('click', e => {
+                const t = e.target, at = s => t.closest(s), row = S.rows.get(at('.svp-tr')?.dataset.k), act = at('[data-act]');
+                if (S.open) return;
+                if (at('[data-again]')) { tdyState.error = ''; svpTodayPaint(); mountTodayView(true); }
+                else if (at('[data-more]')) { const k = at('[data-more]').dataset.more; S.more[k] = (S.more[k] || _SVP_FOLD[k]) + 30; svpTodayPaint(false); }
+                else if (at('[data-job]')) { S.job = at('[data-job]').dataset.job; delete S.more.need; svpTodayPaint(false); }
+                else if (at('[data-done]')) { S.done = !S.done; svpTodayPaint(false); }
+                else if (at('[data-client]')) { const n = at('[data-client]').dataset.client; svpGo('calendar', () => svSharedClientNote(n)); }
+                else if (act && row) act.dataset.act === 'skip' ? _tdySkip(row.sync) : _tdyGoAct({ currentTarget: act, target: act, preventDefault() {}, stopPropagation() {} }, act.dataset.act, row.slug, row.id);
+                else if (row && at('[data-open]')) { if (row.talk) { svpGo('messages'); window.svpTell('talk', row.talk); } else if (row.id) svpTodayOpen(row, svpOne('.svp-pic', at('.svp-tr'))); else svpWorkOpen(row.sync); }
+            });
+        },
+        show(v, fresh) {
+            const S = _svpTdy;
+            if (S.open) _svpTdyGiveUp(S.open);
+            _svpTdyHold(false);
+            svpTodayPaint(false);
+            if (!fresh) return;
+            S.box.scrollTop = S.top;
+            // The read of a moment ago does not know what was done on the post meanwhile.
+            if (S.went && Date.now() < S.went.till) { S.asked = null; mountTodayView(true); }
+            if (_ptoEnabled() && !_ptoState.overview && !_ptoState.loading) setTimeout(() => { if (svpHere() === 'today') _ptoLoadOverview().then(() => { if (svpHere() === 'today') svpTodayPaint(); }); }, 1500);
+        },
+        paint() { svpTodayPaint(); },
+        top() { _svpTdy.box?.scrollTo({ top: 0, behavior: svpCalm.matches ? 'instant' : 'smooth' }); },
+        wipe() { clearTimeout(_svpTdy.keep); _svpTdy.eye?.disconnect(); try { localStorage.removeItem(SVP_TDY_SAVED); } catch (e) {} Object.assign(_svpTdy, { root: null, box: null, list: null, html: '', more: {}, job: '', done: false, asked: null, top: 0, went: null, full: false }); _svpTdy.rows.clear(); _svpTdy.cards.clear(); },
+    });
+    svpOn((kind, d) => {
+        const w = _svpTdy.went;
+        if (kind === 'cal') _svpTdyLook();
+        // Something of the post just left still moves here (Undo, a save that lands late): show it now, and ask once it is in.
+        if (w && svpHere() === 'today' && (kind === 'cal' || kind === 'save' && d?.pid === w.pid && d.state !== 'saving')) {
+            w.till = Date.now() + 9000; svpTodayPaint();
+            clearTimeout(_svpTdy.ask); _svpTdy.ask = setTimeout(() => { if (svpHere() === 'today') mountTodayView(true); }, 1200);
+        }
+        if ((kind === 'counts' || kind === 'msg') && svpHere() === 'today') svpTodayPaint();
+    });
+    addEventListener('sv-carousel-preview', () => { if (svpHere() === 'today') svpAll('.svp-pic[data-pic]', _svpTdy.list).forEach(b => { if (b._near) _svpTdyPic(b); }); });

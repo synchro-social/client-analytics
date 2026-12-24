@@ -884,6 +884,7 @@ import { _calSmmMediaGap } from './190-calendar-approval-comments.js';
     function _tdyCacheClear() {
         try { localStorage.removeItem(TDY_CACHE_KEY); } catch (e) {}
         try { localStorage.removeItem(TDY_PAINT_KEY); } catch (e) {}
+        try { localStorage.removeItem('sv-phone-today'); } catch (e) {}   // the same day, as the new phone interface keeps it (440)
     }
     /* What to paint the moment the tab opens: the last answer for this
        person if there is one, the skeleton otherwise. */
@@ -1309,5 +1310,4 @@ import { _calSmmMediaGap } from './190-calendar-approval-comments.js';
     });
 export {
   _tdyPurgeSensitiveState, _tdyTeardown, mountTodayView, renderTodayView, svCalmHtml, svCalmNode, svCalmSet, svClientRunBy, svCoverLabel,
-  tdyMyClientNames, tdySetClientsInfoReady
-};
+  tdyMyClientNames, tdySetClientsInfoReady, _tdyAsked, _tdyBand, _tdyEditorQueue, _tdyGoAct, _tdyGoList, _tdyIdentity, _tdyIn, _tdyInitials, _tdyJobs, _tdyRest, _tdySkip, _tdyTimeOf, _tdyToday, tdyState };

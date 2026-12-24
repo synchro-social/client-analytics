@@ -832,18 +832,34 @@ window.svpFrame = function () {
     var client = '';
     try { client = localStorage.getItem('syncview_shared_client') || ''; } catch (e) {}
     var skel = function (css) { return '<span class="svp-skel" style="' + css + '"></span>'; };
+    // Today as this person last saw it today (440 keeps it), else its rows in grey, in their final size.
+    var today = '', who = '', id = null;
+    if (nav === 'today') try {
+        id = JSON.parse(localStorage.getItem('syncview_staff_identity_v1')), kept = JSON.parse(localStorage.getItem('sv-phone-today')), now = new Date();
+        who = id.member.id + '|' + String(id.role || id.member.role || '').toLowerCase();
+        if (kept && kept.who === who && kept.day === now.getFullYear() + '-' + String(now.getMonth() + 1).padStart(2, '0') + '-' + String(now.getDate()).padStart(2, '0')) today = kept.html;
+    } catch (e) {}
+    if (nav === 'today' && !today) today = '<div class="svp-tk">' + skel('width:74%;height:35px;margin:20px 0 18.6px') + [1, 2, 3, 4, 5, 6].map(function () { return '<div class="svp-tr"><span class="svp-tile svp-skel"></span><span class="svp-tw">' + skel('width:46%;height:15px') + skel('width:88%;height:21px;margin:7px 0 9px') + skel('width:64%;height:27px') + '</span></div>'; }).join('') + '</div>';
     root.innerHTML = '<header class="svp-top"><button type="button" class="svp-me" data-svp="menu" aria-label="Menu"><b></b></button>'
         + '<button type="button" class="svp-who" data-svp="client"><span></span><i>' + svg('M6 9.5l6 6 6-6') + '</i></button>'
         + '<button type="button" class="svp-ib" data-svp="search" aria-label="Search">' + svg('M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14M20.500 20.500L16 16') + '</button></header>'
         + '<main class="svp-main"><div class="svp-v" data-v="boot" aria-hidden="true">'
-        + (nav === 'today' || nav === 'messages' || nav === 'kasper'
+        + (nav === 'today' ? '<div class="svp-scroll svp-tdy"><div class="svp-tls">' + today + '</div></div>'
+            : nav === 'messages' || nav === 'kasper'
             ? '<div style="padding:18px 20px;display:grid;gap:18px">' + skel('width:62%;height:34px') + [1, 2, 3, 4, 5].map(function () { return '<div style="display:flex;gap:14px;align-items:center">' + skel('width:64px;height:84px;border-radius:14px;flex:none') + '<div style="flex:1;display:grid;gap:9px">' + skel('width:40%;height:14px') + skel('width:78%;height:20px') + '</div></div>'; }).join('') + '</div>'
             : '<div style="flex:1;margin:56px 9% 0;display:flex;flex-direction:column;border-radius:24px;overflow:hidden;background:var(--svp-card)">' + skel('flex:1;border-radius:24px') + '<div style="padding:16px 14px;display:grid;gap:9px">' + skel('width:60%;height:22px') + skel('height:38px') + skel('height:38px') + skel('height:38px') + '</div></div>')
         + '</div></main><nav class="svp-bar" aria-label="Main">'
         + '<button type="button" data-svp-go="calendar"><i>' + svg('M4 8a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2zM4 10h16M8 3.500V7M16 3.500V7', fill('M4 10.500V8a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v2.500z')) + '</i>Calendar</button>'
-        + '<button type="button" data-svp-go="today" data-nav="navToday"><i>' + svg('M12 3.500a8.500 8.500 0 1 0 0 17 8.500 8.500 0 0 0 0-17M8.300 12.300l2.600 2.600 4.900-5.200') + '</i>Today</button>'
+        + '<button type="button" data-svp-go="today" data-nav="navToday"><i>' + svg('M12 3.500a8.500 8.500 0 1 0 0 17 8.500 8.500 0 0 0 0-17M8.300 12.300l2.600 2.600 4.900-5.200', fill('M12 3.500a8.500 8.500 0 1 0 0 17 8.500 8.500 0 0 0 0-17')).replace('</svg>', '<path class="svp-fill" style="stroke:var(--svp-bar1)" d="M8.300 12.300l2.600 2.600 4.900-5.200"/></svg>') + '</i>Today</button>'
         + '<button type="button" data-svp-go="messages"><i>' + svg('M12 4a8 8 0 0 0-7 11.900L4 20l4.200-1A8 8 0 1 0 12 4') + '<span class="svp-dot" hidden></span></i>Messages</button></nav>';
-    root.querySelector('.svp-who span').textContent = nav === 'today' ? 'Today' : nav === 'messages' ? 'Messages' : nav === 'kasper' ? 'Reviews' : client;
+    if (nav === 'today') {
+        root.querySelector('.svp-tdy').setAttribute('data-who', who);
+        root.querySelector('.svp-who i').hidden = true;
+        if (id && id.member) root.querySelector('.svp-me b').textContent = String(id.member.name || '').trim().slice(0, 1).toUpperCase();
+    }
+    var tab = root.querySelector('[data-svp-go="' + nav + '"]');
+    if (tab) tab.setAttribute('aria-current', 'page');
+    root.querySelector('.svp-who span').textContent = nav === 'today' ? '' : nav === 'messages' ? 'Messages' : nav === 'kasper' ? 'Reviews' : client;
 };
 if (window.svPhoneNew && window.svPhoneNew()) {
     // A page the new interface does not draw keeps its own place under the new header and bar.
