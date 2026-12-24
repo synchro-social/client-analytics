@@ -106,7 +106,7 @@ import { svpPostFrom } from './440-phone-today.js';
             T.first = false;
             const at = svpOne('.is-new', T.feed);
             T.scroll.scrollTop = at ? at.offsetTop - 20 : T.scroll.scrollHeight;
-        } else if (low && !T.scroll._note) T.scroll.scrollTop = T.scroll.scrollHeight;
+        } else if (low && !T.scroll._note) T.scroll.scrollTop = T.scroll.scrollHeight - T.scroll.clientHeight - new DOMMatrix(getComputedStyle(T.feed).transform).m42;   // still on its way up (svpNoteUp): not twice
         else if (last && last.id !== T.last && !_msgIsMine(last)) T.down.hidden = false;    // it came in below what is being read
         T.last = last?.id;
         _svpMgBox(c); _svpMgSeen();

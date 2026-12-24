@@ -91,7 +91,7 @@ import { svpPickFirst } from './450-phone-menu.js';
         // Another client: grey boxes only when it takes a moment, and what comes in comes in softly.
         const soft = S.soft, come = svpOne('.svp-cal' + S.tab, root);
         if (soft === 1 && wait) { S.soft = 2; svpSoft(come, undefined, 160, { delay: 150 }); }
-        else if (soft && !wait) { S.soft = 0; svpSoft(come, { opacity: 0, transform: 'translateY(8px)' }, 200); }
+        else if (soft && !wait) { S.soft = 0; svpSoft(come, soft === 2 ? { opacity: .4 } : { opacity: 0, transform: 'translateY(8px)' }, 200); }
         if (S.tab !== 'sheet') { svpMonthPaint(S.tab, wait); return; }
         if (!C.client) return _svpCalSay(svpPickFirst());
         if (wait) return _svpCalSay(_svpCalSkel());
