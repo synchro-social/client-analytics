@@ -664,6 +664,34 @@ const MAIN = { width: 390, height: 844 };   // the phone, where this Messages pa
           check(await opened(), `${tag}: Messages opens once more`);
           await pg.goBack();
           await back('browser Back');
+          // 5. On to another page from Messages, then Back twice: Messages, then the Calendar, not that other page again.
+          check(await opened(), `${tag}: Messages opens before another page`);
+          await pg.evaluate(() => navTo('linear'));
+          const on = nav => until(() => pg.evaluate(n => currentNav === n && !!document.getElementById('msgPage') === (n === 'messages'), nav), 8000);
+          await pg.goBack();
+          check(await on('messages'), `${tag}: Back from the next page is Messages`);
+          await pg.goForward();
+          check(await on('linear'), `${tag}: Forward is the next page again`);
+          await pg.goBack();
+          check(await on('messages'), `${tag}: and Back is Messages once more`);
+          await pg.goBack();
+          check(await on('calendar'), `${tag}: Back once more is the Calendar, not the page after Messages`);
+          await back('Back twice');
+          if (name === 'desktop' && t === 'light') {
+            // Kasper's pages share one name, so only the address tells the section before Messages from the one after it.
+            const at = async (nav, tab) => check(await until(() => pg.evaluate(([n, k]) => currentNav === n && (!k || _kasperState.tab === k), [nav, tab]), 8000), `${tag}: Back leads to ${nav} ${tab || ''}`);
+            await pg.evaluate(() => { _kasperUnlocked = true; navTo('kasper'); });
+            await pg.waitForSelector('#kasperContent', { timeout: 8000 });
+            await pg.evaluate(() => _kasperGotoTab('sales-intake'));
+            await at('kasper', 'sales-intake');
+            await pg.evaluate(() => _msgOpenPage()); await at('messages');
+            await pg.evaluate(() => { navTo('kasper'); _kasperGotoTab('review'); });
+            await at('kasper', 'review');
+            for (let i = 0; i < 4 && await pg.evaluate(() => currentNav !== 'messages'); i++) { await pg.goBack(); await pg.waitForTimeout(400); }
+            await at('messages');
+            await pg.goBack();
+            await at('kasper', 'sales-intake');
+          }
           check(!pg.errors.length, `${tag}: no page errors ` + JSON.stringify(pg.errors));
           await pg.close();
         }

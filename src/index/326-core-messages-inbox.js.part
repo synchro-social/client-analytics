@@ -116,7 +116,7 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         _msgState.unavailable = true;
         _msgCacheClear();
         if (_msgTimer) { clearInterval(_msgTimer); _msgTimer = null; }
-        _msgReturn = null;
+        _msgReturn = _msgAhead = null;
         _msgLeavePage();
         const btn = document.getElementById('navMessages');
         if (btn) btn.style.display = 'none';
@@ -316,7 +316,7 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         }
         if (!_msgCanUse()) {
             if (_msgTimer) { clearInterval(_msgTimer); _msgTimer = null; }
-            _msgReturn = null;
+            _msgReturn = _msgAhead = null;
             _msgPhone.unread.clear();_msgPhone.query='';
             _msgState.conversations = []; _msgState.loaded = false; _msgState.fromCache = false; _msgState.openId = '';
             _msgState.readWhenFresh = '';
@@ -880,11 +880,12 @@ import { _isClientLink } from './260-production-refresh-boot.js';
        open, and every scroll position. Opened straight from a link (nothing
        to go back to), they land on the Calendar. Nothing typed is thrown away. */
     let _msgReturn = null;           // where the person was when Messages opened
+    let _msgAhead = null;            // Messages reached by Back or Forward: the page just left (Forward goes there, Back goes to _msgReturn)
     let _msgLeftBoot = false;        // the page was first loaded on Messages itself
     const _msgBootOnMessages = /^\/messages\/?$/.test(location.pathname) || /^#\/?messages/.test(location.hash);
     const _msgSig = el => el.id ? '#' + el.id : el.tagName.toLowerCase() + '.' + [...el.classList].slice(0, 2).join('.');
     function _msgCapture() {
-        if (_msgBootOnMessages && !_msgLeftBoot) { _msgReturn = null; return; }
+        if (_msgBootOnMessages && !_msgLeftBoot) return null;
         const scrollers = [];
         const content = document.getElementById('content');
         if (content) {
@@ -900,14 +901,19 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         // The card that is open or marked on the Calendar (named in the address), and how it was being looked at (199).
         const cardId = document.getElementById('calView') ? String(calState.previewId || calState.markPid || (_calStaffPhoneActive() && calState.focusPid) || '') : '';
         const how = cardId ? { id: cardId, view: calState.view, open: !!calState.previewId, keep: true } : null;   // keep: the places come back below
-        _msgReturn = {
-            nav: currentNav, client: String(calState.client || ''), cardId, how,
+        return {
+            at: location.href, nav: currentNav, client: String(calState.client || ''), cardId, how,
             scrollY: window.scrollY || 0, scrollers
         };
     }
     // navTo tells this before it changes anything, so the page being left is still whole.
-    window.svMessagesNavHook = function (page) {
-        if (page === 'messages') { if (currentNav !== 'messages') _msgCapture(); }
+    window.svMessagesNavHook = function (page, push) {
+        if (page === 'messages') {
+            if (currentNav === 'messages') return;
+            const here = _msgCapture();
+            if (push === false) _msgAhead = here;
+            else { _msgReturn = here; _msgAhead = null; }
+        }
         else if (currentNav === 'messages') _msgLeftBoot = true;
     };
     // Put the places back, and keep doing it for a few seconds: the Calendar paints in stages (cards arrive, its own
@@ -929,7 +935,7 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         else if (r.off) r.off();
     }
     function _msgRestore(push) {
-        const r = _msgReturn; _msgReturn = null;
+        const r = _msgAhead || _msgReturn; _msgAhead = null;
         const nav = r && r.nav && r.nav !== 'messages' ? r.nav : 'calendar';
         // Ask the Calendar for the card (or the client, when a reply loaded another one) only when it is needed:
         // a bare request would also move it off the view the person had.
@@ -937,6 +943,10 @@ import { _isClientLink } from './260-production-refresh-boot.js';
             _calSetFocusRequest({ client: r.client, cardId: r.cardId || null, how: r.how });
         }
         navTo(nav, push);
+        _msgKeepPlaces(r);
+    }
+    function _msgKeepPlaces(kept) {
+        const r = kept && { ...kept };   // _msgReturn can be used again (Forward, then Back once more): stop and off belong to this one restore
         if (r && (r.scrollY || r.scrollers.length)) {
             // The press that CAUSED this restore (Escape, the Close button) is still travelling up to the window when
             // it runs, and a listener added now would catch it and end the restore at once, leaving the strip to
@@ -965,9 +975,20 @@ import { _isClientLink } from './260-production-refresh-boot.js';
     }
     // Browser Back (and Forward) out of the page: where the person was, not just the same tab.
     window.svMessagesConsumeReturn = function (e) {
-        if (!document.getElementById('msgPage') || !_msgReturn) return false;
+        if (!document.getElementById('msgPage') || !(_msgReturn || _msgAhead)) return false;
         const st = e.state;
         if (st && (st.nav === 'messages' || st.thumbMessagesParent || st.thumbMessagesThread)) return false;
+        if (_msgAhead) {
+            // Messages itself was reached by Back or Forward, so there is a page on each side of it. The address says which
+            // one this press goes to; the router (050) opens it, and only the places on it are put back here.
+            const r = _msgReturn && _msgReturn.at === location.href ? _msgReturn : st && st.nav === _msgAhead.nav ? _msgAhead : null;
+            if (!r || r.nav !== 'calendar') {
+                _msgAhead = null;
+                _msgKeepPlaces(r);
+                return false;
+            }
+            _msgAhead = r;
+        }
         _msgRestore(false);
         return true;
     };

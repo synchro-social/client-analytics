@@ -1704,7 +1704,8 @@ import {
                 + c.attachments.map(asset => '<div class="prod-comment-asset"><span class="prod-asset-label">' + _calEsc(asset.title) + '</span>'
                     + (asset.url ? '<a href="' + _calEscAttr(asset.url) + '" target="_blank" rel="noopener noreferrer">' + _calEsc(_prodFileLinkLabel(asset.url)) + '</a>' : '<span class="prod-asset-value">No usable link</span>')
                     + '<span class="prod-asset-state" data-state="' + _calEscAttr(asset.state) + '">' + _calEsc(_prodAssetStateLabel(asset.state)) + '</span></div>').join('') + '</div>';
-            const issueId = String(_prodState.openId || '');
+            // The row's own id, never the number a link can open it by (VID-123): the thread is kept under the id.
+            const issueId = _prodOpenRowId();
             const deleteArmed = !!issueId && _prodCommentDeleteArmed(issueId, c.id);
             const actions = c.deleted || c.source_only ? '' : '<div class="prod-comment-actions">'
                 + (!c.done ? '<button class="prod-comment-action" type="button" onclick="_prodCommentBegin(' + _jsAttrArg(issueId) + ',\'add\',' + _jsAttrArg(c.id) + ')">Reply</button>' : '')

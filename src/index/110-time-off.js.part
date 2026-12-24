@@ -15,7 +15,7 @@ import {
   _syncviewStaffIdentitySignature, _syncviewStaffRoleLabel
 } from './100-onboarding-staff-controls.js';
 import { _calRuntimeFlagClient, _syncviewEfHeaders, _writeUiPrincipalKey } from './120-calendar-flags-write-repair.js';
-import { _jsAttrArg, _svDraftClear, _svDraftRead, _svDraftSave } from './131-core-html.js';
+import { _jsAttrArg, _svDraftClear, _svDraftNoteHtml, _svDraftRead, _svDraftSave } from './131-core-html.js';
 import { _svSkel } from './133-core-loading-skeletons.js';
 import { _kasperFallbackToReview, _kasperGotoTab, _kasperSetTabCount, _kasperState } from './305-core-kasper-shared.js';
     function _ptoClearValidation(errorId, controlIds) {
@@ -416,13 +416,21 @@ import { _kasperFallbackToReview, _kasperGotoTab, _kasperSetTabCount, _kasperSta
         try { ask = JSON.parse((_svDraftRead(..._ptoAskKey()) || {}).text || 'null'); } catch (e) {}
         // It did arrive (its answer was lost on the way): never offer the same request a second time.
         if (ask && requests.some(r => r.type === ask.type && r.start_date === ask.start && r.end_date === ask.end && ['pending', 'approved'].includes(r.status))) {
-            _svDraftClear(..._ptoAskKey());
-            _svDraftClear(..._ptoNoteKey());
+            _ptoForgetAsk();
             ask = null;
         }
         const day = v => /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : '';
         ask = ask && typeof ask === 'object' ? ask : {};
         return { type: types.some(t => t.value === ask.type && !t.disabled) ? ask.type : 'wellness', start: day(ask.start), end: day(ask.end), days: /^\d+(\.5)?$/.test(ask.days) ? ask.days : '' };
+    }
+    function _ptoForgetAsk() {
+        _svDraftClear(..._ptoNoteKey());
+        _svDraftClear(..._ptoAskKey());
+        _ptoState.restored = false;
+    }
+    function _ptoDiscardAsk() {
+        _ptoForgetAsk();
+        _ptoPaint();
     }
     function _ptoPaint() {
         const root = document.getElementById('ptoRoot');
@@ -456,6 +464,9 @@ import { _kasperFallbackToReview, _kasperGotoTab, _kasperSetTabCount, _kasperSta
             { value: 'unpaid', label: 'Unpaid', tone: 'unpaid' },
         ];
         const kept = enabled ? _ptoKeptAsk(typeItems, requests) : { type: 'wellness', start: '', end: '', days: '' };
+        const keptNote = (_svDraftRead(..._ptoNoteKey()) || { text: '' }).text;
+        // Said when the form comes back with something in it, never over what is being typed now.
+        _ptoState.restored = !!(kept.start || kept.type !== 'wellness' || keptNote) && (_ptoState.restored || !document.getElementById('ptoRequestForm'));
         const wellnessAdjustmentMetric = balance.wellness_adjustment === 0 ? '' : '<div class="pto-balance-metric"><strong>' + (balance.wellness_adjustment > 0 ? '+' : '') + _ptoFmtDays(balance.wellness_adjustment) + '</strong>' + _svExplainLabel('wellness-adjustments', 'adjustments', 'Credits add to your balance and deductions reduce it; approved leave is shown separately.') + '</div>';
         const balanceHtml = '<section class="pto-card pto-balance-card"><div class="pto-balance-label">' + _svExplainLabel('wellness-available', 'Wellness available', 'Days you can request now after grants, approved leave, and adjustments.') + '</div>'
             + '<div class="pto-balance-number' + availableClass + '">' + _ptoFmtDays(balance.wellness_available) + '<span>days</span></div>'
@@ -468,12 +479,13 @@ import { _kasperFallbackToReview, _kasperGotoTab, _kasperSetTabCount, _kasperSta
         const setupNote = enabled ? '' : '<div class="pto-notice">Your Time Off profile is not enabled yet. An Admin can finish setup from Kasper → Time Off.</div>';
         const requestHtml = '<section class="pto-card"><div class="pto-card-head"><div><div class="pto-card-title-row">' + _svExplainLabel('request-time-off', 'Request time off', 'Weekends and observed company holidays are skipped automatically. The server checks the final count again when you submit.', 'pto-card-title') + '</div><div class="pto-card-sub">Pick your dates and SyncView will count the business days.</div></div></div>'
             + '<form class="pto-form" id="ptoRequestForm" onsubmit="_ptoSubmitRequest(event)" oninput="_ptoClearValidation(\'ptoFormError\', \'ptoRequestTypeBtn ptoStartDateBtn ptoEndDateBtn ptoDays\')" onchange="_ptoClearValidation(\'ptoFormError\', \'ptoRequestTypeBtn ptoStartDateBtn ptoEndDateBtn ptoDays\'); _ptoKeepAsk()">' + setupNote
+            + (enabled && _ptoState.restored ? '<div class="pto-field full">' + _svDraftNoteHtml('onclick="_ptoDiscardAsk()"') + '</div>' : '')
             + '<div class="pto-field full"><label for="ptoRequestTypeBtn">' + _svExplainLabel('request-type', 'Type', 'Wellness and sick use their matching balances. A floating holiday is one flexible paid day; unpaid leave does not change a balance.') + '</label>' + _svSelectHtml('ptoRequestType', typeItems, kept.type, 'Choose type', { disabled: !enabled, onchange: '_ptoSyncRequestForm(false)' }) + '</div>'
             + '<div class="pto-field"><label for="ptoStartDateBtn">Start date</label>' + _svDateHtml('ptoStartDate', kept.start, { disabled: !enabled, required: true, today: asOf, onchange: '_ptoSyncRequestForm(true)' }) + '</div>'
             + '<div class="pto-field"><label for="ptoEndDateBtn">End date</label>' + _svDateHtml('ptoEndDate', kept.end, { disabled: !enabled, required: true, today: asOf, onchange: '_ptoSyncRequestForm(true)' }) + '</div>'
             + '<div class="pto-field full"><label for="ptoDays">' + _svExplainLabel('days-requested', 'Days requested', 'This is calculated from your dates. Use minus or plus only when one endpoint is a half day.') + '</label>' + _svStepperHtml('ptoDays', kept.days, { min: 0.5, step: 0.5, disabled: true, downTip: 'Use one half-day endpoint', upTip: 'Return to the full business-day count' }) + '<div class="pto-field-help" id="ptoDaysHelp">Choose a date range to count business days.</div></div>'
             + '<div class="pto-notice" id="ptoNotice" hidden>Less than 14 days’ notice. This is allowed, but the policy asks for two weeks when possible.</div>'
-            + '<div class="pto-field full"><label for="ptoNote">Note <span style="font-weight:500;color:var(--text-muted);">(optional)</span></label><textarea id="ptoNote" maxlength="1000" placeholder="Anything Kasper should know" oninput="_ptoKeepNote(this)"' + (enabled ? '' : ' disabled') + '>' + _ptoEsc((_svDraftRead(..._ptoNoteKey()) || { text: '' }).text) + '</textarea></div>'
+            + '<div class="pto-field full"><label for="ptoNote">Note <span style="font-weight:500;color:var(--text-muted);">(optional)</span></label><textarea id="ptoNote" maxlength="1000" placeholder="Anything Kasper should know" oninput="_ptoKeepNote(this)"' + (enabled ? '' : ' disabled') + '>' + _ptoEsc(keptNote) + '</textarea></div>'
             + '<div class="pto-form-error" id="ptoFormError" role="alert"></div><button class="pto-submit" id="ptoSubmit" type="submit"' + (enabled && !writeLocked ? '' : ' disabled') + '>' + (writeLocked ? 'Refresh to verify' : 'Send request') + '</button></form></section>';
         const requestRows = requests.length ? '<div class="pto-table-scroll pto-staff-history-table"><table class="pto-table"><thead><tr><th>Type</th><th>Dates</th><th>Days</th><th>Status</th><th></th></tr></thead><tbody>' + requests.map(row => '<tr><td>' + _ptoTypePill(row.type) + '</td><td>' + _ptoEsc(_ptoFmtDate(row.start_date, { month: 'short', day: 'numeric' })) + ' – ' + _ptoEsc(_ptoFmtDate(row.end_date, { month: 'short', day: 'numeric', year: 'numeric' })) + _ptoLoggedNoteHtml(row) + (row.decision_note ? '<div class="pto-table-note"><strong>Decision note:</strong> ' + _ptoEsc(row.decision_note) + '</div>' : '') + '</td><td>' + _ptoFmtDays(row.days) + '</td><td>' + _ptoStatusHtml(row.status) + '</td><td>' + (String(row.status) === 'pending' ? '<button class="pto-row-btn" type="button"' + (writeLocked ? ' disabled' : '') + ' onclick="_ptoCancelRequest(' + _jsAttrArg(row.id) + ',this)">Cancel</button>' : '') + '</td></tr>').join('') + '</tbody></table></div>'
             + '<div class="pto-request-history-cards">' + requests.map(row => '<article class="pto-request-history-card type-' + _svTone(row.type === 'floating_holiday' ? 'floating' : row.type) + '"><div class="pto-request-history-top">' + _ptoTypePill(row.type) + _ptoStatusHtml(row.status) + '</div><div class="pto-request-history-dates">' + _ptoEsc(_ptoFmtDate(row.start_date, { month: 'short', day: 'numeric' })) + ' – ' + _ptoEsc(_ptoFmtDate(row.end_date, { month: 'short', day: 'numeric', year: 'numeric' })) + '</div>' + _ptoLoggedNoteHtml(row) + (row.decision_note ? '<div class="pto-table-note"><strong>Decision note:</strong> ' + _ptoEsc(row.decision_note) + '</div>' : '') + '<div class="pto-request-history-actions"><span class="pto-request-history-meta">' + _ptoFmtDays(row.days) + ' days requested</span>' + (String(row.status) === 'pending' ? '<button class="pto-row-btn" type="button"' + (writeLocked ? ' disabled' : '') + ' onclick="_ptoCancelRequest(' + _jsAttrArg(row.id) + ',this)">Cancel request</button>' : '') + '</div></article>').join('') + '</div>'
@@ -618,8 +630,7 @@ import { _kasperFallbackToReview, _kasperGotoTab, _kasperSetTabCount, _kasperSta
         try {
             await _ptoApi('request', 'POST', { type, start_date: start, end_date: end, days, note });
             form.reset();
-            _svDraftClear(..._ptoNoteKey());
-            _svDraftClear(..._ptoAskKey());
+            _ptoForgetAsk();
             _ptoShowToast('Time off request sent');
             _ptoInvalidateOverviewCaches();
             await _ptoLoadOverview(true);
@@ -1722,9 +1733,9 @@ import { _kasperFallbackToReview, _kasperGotoTab, _kasperSetTabCount, _kasperSta
         _ptoAdminAdjust, _ptoAdminCancel, _ptoAdminDecide, _ptoAdminLog, _ptoAdminPickMember,
         _ptoAdminSetCover, _ptoAdminSetMember, _ptoAdminSignIn, _ptoCalClearDay, _ptoCalDetailKeydown,
         _ptoCalGoToday, _ptoCalGridKeydown, _ptoCalPickDay, _ptoCalReviewRequest, _ptoCalSetView,
-        _ptoCalShiftMonth, _ptoCancelRequest, _ptoClearValidation, _ptoKeepAsk, _ptoKeepNote, _ptoLoadAdmin,
-        _ptoLoadOverview, _ptoLogEndPicked, _ptoLogShowOnCalendar, _ptoLogSync, _ptoOpenFromMenu,
-        _ptoShiftMonth, _ptoSubmitRequest, _ptoSyncRequestForm
+        _ptoCalShiftMonth, _ptoCancelRequest, _ptoClearValidation, _ptoDiscardAsk, _ptoKeepAsk, _ptoKeepNote,
+        _ptoLoadAdmin, _ptoLoadOverview, _ptoLogEndPicked, _ptoLogShowOnCalendar, _ptoLogSync,
+        _ptoOpenFromMenu, _ptoShiftMonth, _ptoSubmitRequest, _ptoSyncRequestForm
     });
 export {
   _ptoAdminPending, _ptoCalResetView, _ptoDate, _ptoEnabled, _ptoLoadAdmin, _ptoLoadOverview,
