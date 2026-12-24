@@ -1,0 +1,374 @@
+import { _calEsc, _calEscAttr } from './131-core-html.js';
+import { _svSkel } from './133-core-loading-skeletons.js';
+import { _svSelectHtml, CAL_SUPABASE_ANON_KEY, CAL_SUPABASE_URL } from './100-onboarding-staff-controls.js';
+import { _syncviewEfHeaders } from './120-calendar-flags-write-repair.js';
+import { calClientSlug, calState } from './130-calendar-model-cache.js';
+import {
+  _calNativeCleanName, _calNativeCurrentBatchChoice, _calNativeDraftKeep, _calNativeNameFull, _calNativePostCount,
+  _calNativePostCountMax, _calNativePostState, _calNativeSyncReceipt
+} from './170-calendar-links-status.js';
+import { _calRenderNativePostChoice } from './180-calendar-native-post-media.js';
+import {
+  _prodDescRichBuild, _prodDescRichCaret, _prodDescRichInsertText, _prodDescRichKeydown, _prodDescRichNormalize,
+  _prodDescRichSerialize, _prodDescRichSetCaret, _prodDescRichShortcut
+} from './240-production-description.js';
+    /* CREATE POSTS FROM THE FILMING PLAN (Sidney, 23 Dec 2026: "Yeah, this is an amazing idea, so yes").
+       Create Post on the calendar reads the client's filming plan and lists its videos. Tick the ones to make: each
+       becomes a post with the plan's name, and its video says what the plan says about it. Nothing is ticked at first,
+       and a video that already has a card is grey, so nobody makes the same post twice by accident.
+         - The plan is read by filming-plan-tabs (?videos=<client>), straight from the Google Doc every time.
+         - A client whose plan has no videos to offer sees the window as it always was. Samples too.
+         - The thumbnail's description stays empty on purpose: that is where the automatic title goes.
+         - What was ticked and changed is kept in this browser with the typed names (170, _calNativeDraftKeep).
+       `state.source` says which half of the window counts, 'plan' or 'type'; `state.plan` holds everything else. */
+    const PLAN_TABS_URL = CAL_SUPABASE_URL + '/functions/v1/filming-plan-tabs';
+    const PLAN_WAIT_MS = 30000;
+    const PLAN_FRESH_MS = 60000;
+    const PLAN_SEEN_KEY = 'syncview_plan_videos_v1';   // { <client>: 1 | 0 }: did the plan have videos last time. Never plan text.
+    const _planKept = new Map();     // client -> the last answer, so a second look opens at once
+    const _planPressed = new Map();  // client -> the half somebody chose last
+
+    function _planSeen(slug, value) {
+        try {
+            const all = JSON.parse(localStorage.getItem(PLAN_SEEN_KEY) || '{}') || {};
+            if (value === undefined) return all[slug];
+            if (all[slug] !== value) { all[slug] = value; localStorage.setItem(PLAN_SEEN_KEY, JSON.stringify(all)); }
+        } catch (e) {}
+    }
+    /* What Create Post starts with. status: 'none' (nothing to offer), 'wait' (being read; most clients have a plan, so
+       only one whose plan had no videos last time starts without), 'ready', 'closed' (the Doc can't be opened). */
+    function svPlanStart(state) {
+        const kept = _planKept.get(state.clientSlug);
+        state.plan = { status: 'none', url: '', tabs: [], tab: '', picked: new Set(), edits: new Map(), open: '' };
+        if (kept) Object.assign(state.plan, kept.answer);
+        else if (_planSeen(state.clientSlug) !== 0) state.plan.status = 'wait';
+        state.source = state.plan.status === 'none' ? 'type' : _planPressed.get(state.clientSlug) || 'plan';
+    }
+    const _planShown = state => !!(state && state.plan && state.plan.status !== 'none');
+    const svPlanOn = state => _planShown(state) && state.source === 'plan';
+
+    async function _planRead(slug) {
+        const url = PLAN_TABS_URL + '?videos=' + encodeURIComponent(slug);
+        const resp = await fetch(url, {
+            headers: _syncviewEfHeaders({ apikey: CAL_SUPABASE_ANON_KEY, Authorization: 'Bearer ' + CAL_SUPABASE_ANON_KEY, Accept: 'application/json' }, url),
+            cache: 'no-store', signal: AbortSignal.timeout(PLAN_WAIT_MS),
+        });
+        const json = await resp.json().catch(() => null);
+        if (json && json.error === 'plan_unreadable') return { status: 'closed', url: String(json.url || ''), tabs: [] };
+        if (!resp.ok || !json || json.ok !== true || !Array.isArray(json.tabs)) throw new Error('plan_read_failed');
+        const tabs = json.tabs.filter(tab => tab && Array.isArray(tab.videos) && tab.videos.length).map(tab => ({
+            id: String(tab.id || ''), title: String(tab.title || 'Filming plan'), url: String(tab.url || json.url || ''),
+            videos: tab.videos.map(v => ({ key: [tab.id, v.number, v.name].join('|'), number: Number(v.number), name: String(v.name || ''), brief: String(v.brief || '') })),
+        }));
+        return { status: tabs.length ? 'ready' : 'none', url: String(json.url || ''), tabs };
+    }
+    async function svPlanLoad(state, again) {
+        const slug = state && state.clientSlug, plan = state && state.plan;
+        if (!plan) return;
+        const kept = _planKept.get(slug);
+        if (!again && kept && Date.now() - kept.at < PLAN_FRESH_MS) return;
+        let answer = null;
+        try {
+            answer = await _planRead(slug);
+            // A Doc that can't be opened now may open on the next look: not kept.
+            if (answer.status === 'closed') _planKept.delete(slug);
+            else { _planKept.set(slug, { at: Date.now(), answer }); _planSeen(slug, answer.status === 'ready' ? 1 : 0); }
+        } catch (e) {}
+        // While posts are being made the list they came from stays as it is.
+        if (_calNativePostState !== state || state.creating) return;
+        if (!answer) {
+            if (plan.status !== 'wait') return;     // a list on screen stays
+            answer = { status: _planSeen(slug) === 1 ? 'closed' : 'none', url: '', tabs: [] };   // a plan never seen here is not a fault to show
+        }
+        const saved = plan.tabs.filter(tab => tab.id === PLAN_SAVED_TAB);
+        if (saved.length) answer = { status: 'ready', url: answer.url, tabs: saved.concat(answer.tabs) };
+        if (plan.status === answer.status && JSON.stringify(plan.tabs) === JSON.stringify(answer.tabs)) return;
+        const wasShown = _planShown(state);
+        Object.assign(plan, answer);
+        if (plan.status === 'none') {
+            if (state.source === 'plan' && !state.batchName) state.restoredDraft = false;   // what was ticked is not in the plan any more
+            state.source = 'type';
+        }
+        else if (!wasShown && plan.status === 'ready' && _planUntouched(state)) state.source = _planPressed.get(slug) || 'plan';
+        if (wasShown && _planShown(state) && document.getElementById('calNativePlanSlot')) _planPaint();
+        else _calRenderNativePostChoice();
+    }
+    // Nobody has pressed or typed anything yet, so the window may still open on the plan.
+    function _planUntouched(state) {
+        const modal = document.querySelector('#calNativePostOverlay .cal-import-modal'), at = document.activeElement;
+        return state.postCount <= 1 && !state.postNames.some(name => String(name || '').trim())
+            && (!at || at === document.body || at === modal);
+    }
+
+    /* ---- What is ticked ---- */
+    const _planTab = plan => plan.tabs.find(tab => tab.id === plan.tab) || plan.tabs[0] || null;
+    const _planVideos = state => (_planTab(state.plan) || { videos: [] }).videos;
+    const _planBare = name => String(name || '').toLowerCase().replace(/^\s*(?:sample\s+)?(?:video|vid|reel|short|post)?\s*#?\s*\d{1,3}(?:\.\d)?\s*(?:[-–—:.)]+\s*|\s+|$)/, '')
+        .replace(/['’]/g, '').replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+    /* Has this video a card already? Same name, whatever number stands in front of it; a long name may be cut on one side. */
+    function _planOnCalendar(state) {
+        if (calClientSlug(calState.client) !== state.clientSlug) return () => false;
+        const cards = new Set(calState.posts.map(post => _planBare(post && post.name)).filter(Boolean));
+        return video => {
+            const name = _planBare(video.name);
+            if (!name || video.saved) return false;
+            if (cards.has(name)) return true;
+            return name.length >= 24 && [...cards].some(card => card.length >= 24 && (card.startsWith(name) || name.startsWith(card)));
+        };
+    }
+    function _planName(state, video) {
+        const edit = state.plan.edits.get(video.key);
+        return edit && edit.name != null ? edit.name : video.name;
+    }
+    function _planBrief(state, video) {
+        const edit = state.plan.edits.get(video.key);
+        if (edit && edit.brief != null) return edit.brief;
+        if (video.saved) return video.brief;
+        const tab = _planTab(state.plan), link = tab && tab.url || state.plan.url;
+        return '**Video ' + video.number + ' in the filming plan**' + (link ? ' [Open](' + link + ')' : '') + (video.brief ? '\n\n' + video.brief : '');
+    }
+    /* The posts this window would make: [{ number, name, brief }], in the plan's order. */
+    function svPlanPicked(state) {
+        if (!svPlanOn(state)) return [];
+        const taken = _planOnCalendar(state);
+        return _planVideos(state).filter(video => state.plan.picked.has(video.key) && !taken(video))
+            .slice(0, _calNativePostCountMax(state.mode))
+            .map(video => ({ key: video.key, number: video.number, name: _calNativeCleanName(_planName(state, video)), brief: _planBrief(state, video) }));
+    }
+    /* A new batch keeps the plan's own numbers, so "Video 7" is video 7 in the Doc too; a list with a number twice, or
+       with a 21.5 in it, is counted from 1 instead. */
+    function svPlanNumbers(state, count) {
+        const numbers = svPlanPicked(state).map(video => video.number);
+        const own = numbers.length === count && new Set(numbers).size === count && numbers.every(n => Number.isInteger(n) && n > 0);
+        return own ? numbers : Array.from({ length: count }, (unused, index) => index + 1);
+    }
+    const svPlanCreateWord = state => {
+        if (!svPlanOn(state)) return 'Create post';
+        const count = _calNativePostCount(state);
+        return count === 1 ? 'Create 1 post' : count ? 'Create ' + count + ' posts' : 'Create posts';
+    };
+
+    /* ---- Kept with the typed names, and brought back ---- */
+    function svPlanDraft(state) {
+        const picked = svPlanPicked(state).map(({ key, name }) => ({ key, name }));
+        const edits = {};
+        if (svPlanOn(state)) state.plan.edits.forEach((edit, key) => { edits[key] = edit; });
+        return picked.length || Object.keys(edits).length ? { tab: (_planTab(state.plan) || {}).id || '', picked, edits } : null;
+    }
+    function svPlanDraftBack(state, kept) {
+        if (!state.plan || !kept || !Array.isArray(kept.picked)) return false;
+        const plan = state.plan;
+        plan.tab = String(kept.tab || '');
+        plan.picked = new Set(kept.picked.map(video => String(video && video.key || '')));
+        plan.edits = new Map(Object.entries(kept.edits || {}));
+        if (plan.status === 'none') plan.status = 'wait';
+        state.source = 'plan';
+        return true;
+    }
+    function svPlanForget(state) {
+        if (!state.plan) return;
+        state.plan.picked.clear();
+        state.plan.edits.clear();
+        state.plan.open = '';
+    }
+    /* A create that was not sent, back in the window: its own names and texts, as a list of their own beside the plan's. */
+    const PLAN_SAVED_TAB = 'saved-post';
+    function svPlanSaved(state, items, numbers, nameOf) {
+        if (!state.plan) return;
+        const videos = numbers.map(number => ({
+            key: PLAN_SAVED_TAB + '|' + number, saved: true, number, name: nameOf(number),
+            brief: String((items.find(item => Number(item.videoNumber) === number && item.team === 'video') || {}).brief || ''),
+        }));
+        svPlanForget(state);
+        const plan = state.plan;
+        plan.tabs = [{ id: PLAN_SAVED_TAB, title: 'Saved post', url: '', videos }].concat(plan.tabs.filter(tab => tab.id !== PLAN_SAVED_TAB));
+        plan.tab = PLAN_SAVED_TAB;
+        plan.picked = new Set(videos.map(video => video.key));
+        plan.status = 'ready';
+        state.source = 'plan';
+    }
+
+    /* ---- Drawing ---- */
+    const PLAN_CHEVRON = '<svg viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 4.5 6 8l3.5-3.5"/></svg>';
+    const PLAN_OUT = '<svg viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3.5 8.5l5-5M4.5 3.5h4v4"/></svg>';
+    const _planLink = (url, cls) => /^https:\/\//.test(url) ? `<a class="${cls}" href="${_calEscAttr(url)}" target="_blank" rel="noopener">Open the plan${PLAN_OUT}</a>` : '';
+    /* The two halves, "From the filming plan" and "Type them". Nothing at all when there is no plan to offer. */
+    function svPlanToggleHtml(state) {
+        if (!_planShown(state)) return '';
+        const half = (value, words) => `<label><input type="radio" name="calNativeSource" value="${value}"${state.source === value ? ' checked' : ''} onchange="_calPlanSource(this.value)"><span>${words}</span></label>`;
+        return `<div class="cal-native-mode-toggle cal-plan-toggle" role="radiogroup" aria-label="Where the posts come from">${half('plan', 'From the filming plan')}${half('type', 'Type them')}</div>`;
+    }
+    function svPlanHtml(state) {
+        const plan = state.plan;
+        if (plan.status === 'wait') {
+            return `<div class="cal-plan-list" role="status" aria-label="Reading the filming plan">${[82, 270, 320, 290, 210, 230, 190, 280].map(w =>
+                `<div class="cal-plan-row">${_svSkel('', 'width:16px;height:16px;border-radius:4px')}${_svSkel('sv-skeleton-line', 'width:' + w + 'px;max-width:70%')}</div>`).join('')}</div>`;
+        }
+        if (plan.status === 'closed') {
+            return `<div class="cal-plan-closed" role="alert"><b>We can’t open this filming plan</b><span>${plan.url
+                ? 'It may not be shared with SyncView yet. Share it as “Anyone with the link”, then try again.'
+                : 'Google did not answer. Try again in a moment.'} You can also type the posts.</span>
+                <div>${_planLink(plan.url, 'cal-import-btn-ghost')}<button type="button" class="cal-import-btn-ghost" onclick="_calPlanAgain()">Try again</button></div></div>`;
+        }
+        const tab = _planTab(plan), taken = _planOnCalendar(state), max = _calNativePostCountMax(state.mode);
+        const count = videos => videos.length === 1 ? '1 video' : videos.length + ' videos';
+        const picked = svPlanPicked(state).length, full = picked >= max;
+        const free = tab.videos.filter(video => !taken(video));
+        const rows = tab.videos.map((video, index) => {
+            const name = _planName(state, video), on = plan.picked.has(video.key), number = `<b aria-hidden="true">${_calEsc(video.number)}</b>`;
+            if (taken(video)) {
+                return `<div class="cal-plan-row is-taken"><input type="checkbox" disabled aria-label="${_calEscAttr(name + ', on the calendar')}">${number}<span class="cal-plan-name">${_calEsc(name)}</span><em>On the calendar</em></div>`;
+            }
+            const open = plan.open === video.key, body = 'calPlanBody' + index;
+            return `<div class="cal-plan-row${open ? ' is-open' : ''}"><input type="checkbox" id="calPlanTick${index}"${on ? ' checked' : ''}${!on && full ? ' disabled' : ''} aria-label="${_calEscAttr('Video ' + video.number + ', ' + (name || 'no name'))}" onchange="_calPlanTick(${index}, this.checked)">${number}${open
+                ? `<input type="text" class="cal-native-name-input" id="calPlanName" value="${_calEscAttr(name)}" maxlength="160" aria-label="Post name" autocomplete="off" oninput="_calPlanName(${index}, this.value)">`
+                : `<label class="cal-plan-name" for="calPlanTick${index}">${_calEsc(name) || '&nbsp;'}</label>`}<button type="button" class="cal-plan-open" id="calPlanOpen${index}" aria-expanded="${open}" aria-controls="${body}" aria-label="${open ? 'Close' : 'Check or change'} video ${_calEscAttr(video.number)}" onclick="_calPlanOpen(${index})">${PLAN_CHEVRON}</button></div>`
+                + (open ? `<div class="cal-plan-body" id="${body}">${state.mode === 'thumbnail'
+                    ? '<p class="cal-native-name-hint">The thumbnail gets its title from the plan by itself.</p>'
+                    : `<span class="cal-native-field-label" id="calPlanBriefLabel">What the editor gets</span>
+                    <div class="cal-native-desc"><div class="cal-native-desc-box"><div class="cal-native-desc-ed prod-desc" id="calPlanBrief" contenteditable="true" role="textbox" aria-multiline="true" aria-labelledby="calPlanBriefLabel" spellcheck="true" oninput="_calPlanBrief(${index}, this)" onkeydown="return _calPlanKey(event, ${index}, this)" onpaste="return _calPlanPaste(event, ${index}, this)">${_prodDescRichBuild(_planBrief(state, video))}</div></div></div>`}</div>` : '');
+        }).join('');
+        return `<div class="cal-plan-head"><label class="sr-only" for="calPlanTabBtn">Part of the plan</label>${_svSelectHtml('calPlanTab',
+                plan.tabs.map(item => ({ value: item.id, label: item.title, tag: count(item.videos) })), tab.id, 'Choose', { onchange: '_calPlanTab(this.value)' })}${_planLink(tab.url || plan.url, 'cal-plan-link')}</div>
+            <div class="cal-plan-list" role="group" aria-label="Videos in the plan">
+                <div class="cal-plan-row is-all"><input type="checkbox" id="calPlanAll"${free.length ? '' : ' disabled'} aria-label="Tick every video" onchange="_calPlanAll(this.checked)"><label for="calPlanAll">${picked} of ${count(tab.videos)}</label>${full ? `<em>${max} at most in one go</em>` : ''}</div>
+                <div class="cal-plan-scroll${tab.videos.some(video => video.key === plan.open) ? ' has-open' : ''}" id="calPlanScroll">${rows}</div>
+            </div>`;
+    }
+    // The half ticked box is a property, not something HTML can say; the button follows what is ticked.
+    function svPlanSync() {
+        const state = _calNativePostState;
+        if (!state || !state.plan) return;
+        const button = document.getElementById('calNativePostCreate'), word = svPlanCreateWord(state);
+        if (button && !state.creating) {
+            const off = !!state.createBlocked || !_calNativePostCount(state);
+            if (button.dataset.descWait === '1') { button.dataset.descWaitLabel = word; button.dataset.descWaitWas = off ? '1' : ''; }
+            else { button.textContent = word; button.disabled = off; }
+        }
+        const all = document.getElementById('calPlanAll');
+        if (!all) return;
+        const picked = svPlanPicked(state).length, taken = _planOnCalendar(state);
+        const free = _planVideos(state).filter(video => !taken(video)).length;
+        all.checked = picked > 0 && picked >= Math.min(free, _calNativePostCountMax(state.mode));
+        all.indeterminate = picked > 0 && !all.checked;
+    }
+    /* Only the list is drawn again: the batch, the editor and the text below stay as they are. */
+    function _planPaint(focusId) {
+        const state = _calNativePostState, slot = document.getElementById('calNativePlanSlot');
+        if (!state || !slot || !svPlanOn(state)) return;
+        const top = (document.getElementById('calPlanScroll') || {}).scrollTop || 0;
+        const at = document.activeElement, kept = focusId || (slot.contains(at) ? at.id : '');
+        const caret = kept === 'calPlanBrief' ? _prodDescRichCaret(at) : null;
+        const range = kept === 'calPlanName' && at.id === kept ? [at.selectionStart, at.selectionEnd] : null;
+        slot.innerHTML = svPlanHtml(state);
+        const scroll = document.getElementById('calPlanScroll'), target = kept && document.getElementById(kept);
+        if (scroll) scroll.scrollTop = top;
+        if (target) {
+            target.focus({ preventScroll: true });
+            if (caret) _prodDescRichSetCaret(target, caret);
+            if (range) target.setSelectionRange(range[0], range[1]);
+        }
+        svPlanSync();
+        _calNativeSyncReceipt();
+    }
+
+    /* ---- Pressing and typing ---- */
+    function _planChanged(focusId) {
+        _calNativeDraftKeep(_calNativePostState);
+        _planPaint(focusId);
+    }
+    function _calPlanSource(source) {
+        const state = _calNativePostState;
+        if (!_planShown(state) || !['plan', 'type'].includes(source)) return;
+        state.source = source;
+        _planPressed.set(state.clientSlug, source);
+        state.batchChoice = _calNativeCurrentBatchChoice(state);
+        _calNativeDraftKeep(state);
+        _calRenderNativePostChoice();
+    }
+    function _calPlanAgain() {
+        const state = _calNativePostState;
+        if (!_planShown(state)) return;
+        state.plan.status = 'wait';
+        _planPaint();
+        svPlanLoad(state, true);
+    }
+    function _calPlanTab(id) {
+        const state = _calNativePostState;
+        if (!state || !state.plan) return;
+        state.plan.tab = String(id || '');
+        state.plan.open = '';
+        const scroll = document.getElementById('calPlanScroll');
+        if (scroll) scroll.scrollTop = 0;
+        _planChanged('calPlanTabBtn');
+    }
+    function _calPlanTick(index, on) {
+        const state = _calNativePostState, video = state && state.plan && _planVideos(state)[index];
+        if (!video) return;
+        if (on) state.plan.picked.add(video.key); else state.plan.picked.delete(video.key);
+        _planChanged();
+    }
+    function _calPlanAll(on) {
+        const state = _calNativePostState;
+        if (!state || !state.plan) return;
+        const taken = _planOnCalendar(state);
+        _planVideos(state).forEach(video => state.plan.picked.delete(video.key));
+        if (on) _planVideos(state).filter(video => !taken(video)).slice(0, _calNativePostCountMax(state.mode)).forEach(video => state.plan.picked.add(video.key));
+        _planChanged();
+    }
+    function _calPlanOpen(index) {
+        const state = _calNativePostState, video = state && state.plan && _planVideos(state)[index];
+        if (!video) return;
+        state.plan.open = state.plan.open === video.key ? '' : video.key;
+        _planPaint();
+        if (state.plan.open) try { document.getElementById('calPlanBody' + index).scrollIntoView({ block: 'nearest' }); } catch (e) {}
+    }
+    /* Typing never draws the list again, or the caret would jump. Changing a video means it is wanted: it is ticked. */
+    function _planEdit(index, change) {
+        const state = _calNativePostState, video = state && state.plan && _planVideos(state)[index];
+        if (!video) return;
+        state.plan.edits.set(video.key, Object.assign({}, state.plan.edits.get(video.key), change));
+        const box = document.getElementById('calPlanTick' + index);
+        if (box && !box.checked && !box.disabled) { box.checked = true; state.plan.picked.add(video.key); }
+        _calNativeDraftKeep(state);
+        const all = document.querySelector('label[for="calPlanAll"]');
+        if (all) all.textContent = all.textContent.replace(/^\d+/, svPlanPicked(state).length);
+        svPlanSync();
+        _calNativeSyncReceipt();
+    }
+    function _calPlanName(index, value) {
+        const state = _calNativePostState, video = state && state.plan && _planVideos(state)[index];
+        if (video) _calNativeNameFull(_planName(state, video), value);
+        _planEdit(index, { name: String(value == null ? '' : value) });
+    }
+    function _calPlanBrief(index, root, fromKey) {
+        if (!fromKey) { _prodDescRichShortcut(root); _prodDescRichNormalize(root); }
+        _planEdit(index, { brief: _prodDescRichSerialize(root) });
+    }
+    function _calPlanKey(event, index, root) {
+        if (_prodDescRichKeydown(event, root)) { _calPlanBrief(index, root, true); return false; }
+        if (event.key === 'Escape') { event.stopPropagation(); root.blur(); return false; }
+        return true;
+    }
+    function _calPlanPaste(event, index, root) {
+        const text = event && event.clipboardData ? String(event.clipboardData.getData('text/plain') || '') : '';
+        event.preventDefault();
+        if (!text) return false;
+        _prodDescRichInsertText(root, text);
+        const caret = _prodDescRichCaret(root);
+        root.innerHTML = _prodDescRichBuild(_prodDescRichSerialize(root));
+        _prodDescRichNormalize(root);
+        if (caret) _prodDescRichSetCaret(root, caret);
+        _calPlanBrief(index, root);
+        return false;
+    }
+
+    // ---- window exports (generated by `node scripts/check-modules.js --write-window-exports`; do not edit) ----
+    Object.assign(window, {
+        _calPlanAgain, _calPlanAll, _calPlanBrief, _calPlanKey, _calPlanName, _calPlanOpen, _calPlanPaste,
+        _calPlanSource, _calPlanTab, _calPlanTick
+    });
+export {
+  svPlanCreateWord, svPlanDraft, svPlanDraftBack, svPlanForget, svPlanHtml, svPlanLoad, svPlanNumbers, svPlanOn,
+  svPlanPicked, svPlanSaved, svPlanStart, svPlanSync, svPlanToggleHtml
+};

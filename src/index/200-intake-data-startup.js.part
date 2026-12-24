@@ -1070,7 +1070,9 @@ import { _kasperCalCachePrune } from './305-core-kasper-shared.js';
        longer blocks generation, it is joined with a labelled generated line
        instead of being replaced by or replacing it. */
     function _linearThumbnailBrief(video) {
-        return String(video && video.notes || '').trim();
+        // A post from the filming plan leaves this empty, for the automatic title (242-create-post-plan).
+        const notes = video && (video.thumbnail_notes != null ? video.thumbnail_notes : video.notes);
+        return String(notes || '').trim();
     }
 
     function _linearIntakeBatchTitle(clientName, surface) {

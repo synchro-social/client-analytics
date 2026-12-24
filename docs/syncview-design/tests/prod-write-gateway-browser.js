@@ -228,6 +228,9 @@ function expect(value, message) { if (!value) throw new Error(marker() + message
   await page.route('**/functions/v1/filming-plans**', async route => {
     await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, plans: [] }) });
   });
+  // The fixture clients have no videos in a filming plan, and this browser has seen so (test/create-post-plan-browser.js covers one that has).
+  await page.route('**/functions/v1/filming-plan-tabs**', route => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ ok: true, url: '', tabs: [] }) }));
+  await page.addInitScript(() => localStorage.setItem('syncview_plan_videos_v1', JSON.stringify({ calendarfixture: 0 })));
   await page.route('**/webhook/linear-projects', async route => {
     legacyProjectReads.push({ method: route.request().method(), url: route.request().url() });
     await route.fulfill({

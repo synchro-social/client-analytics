@@ -10,6 +10,10 @@
 //   GET ?docs=<id>,<id>,...       many Docs, { ok, docs: { <id>: {...} } }
 //   add &refresh=1                skip the cache and re-read from Google
 //   GET ?whoami=1                 { ok, configured, service_account_email }
+//   GET ?videos=<client slug>     the videos written in that client's plan, for Create Post on the calendar:
+//                                 { ok, url, tabs: [{ id, title, url, videos: [{ number, name, brief }] }] }.
+//                                 Only a Doc saved as a client's filming plan is ever read this way, always
+//                                 straight from Google and never cached, so an edit in the Doc is there at once.
 //
 // A Doc the service account cannot read falls back to the old n8n webhook for
 // that Doc only, and the answer then also carries `share_with` (the service
@@ -26,11 +30,13 @@ import { createClient } from "npm:@supabase/supabase-js@2.49.8";
 import { authorizeStaffKey, staffAuthFailureStatus } from "../_shared/staff-role-auth.ts";
 import {
   DOCS_FIELDS,
+  DOC_ID_RE,
   buildResponse,
   parseDocIds,
   resolveDocs,
   shapeTabs,
 } from "./tabs.mjs";
+import { VIDEO_DOC_FIELDS, planVideos } from "./videos.mjs";
 
 const CORS: Record<string, string> = {
   "Access-Control-Allow-Origin": "*",
@@ -42,6 +48,7 @@ const CORS: Record<string, string> = {
 const N8N_TABS_URL = "https://synchrosocial.app.n8n.cloud/webhook/filming-plan-tabs";
 const DOCS_SCOPE = "https://www.googleapis.com/auth/documents.readonly";
 const GOOGLE_TIMEOUT_MS = 10000;
+const PLAN_TIMEOUT_MS = 25000;
 const N8N_TIMEOUT_MS = 10000;
 
 function json(obj: unknown, status = 200): Response {
@@ -129,16 +136,16 @@ async function serviceAccountToken(creds: Creds): Promise<string> {
 
 // Result carries only an HTTP status and Google's own reason word (for example
 // PERMISSION_DENIED or SERVICE_DISABLED). Never a token, key, or response body.
-async function googleTabs(docId: string) {
+async function googleDoc(docId: string, fields: string, timeoutMs: number) {
   const creds = readCreds();
   if (!creds) return { ok: false, status: 0, reason: "service_account_not_configured" };
   try {
     const token = await serviceAccountToken(creds);
     const url = "https://docs.googleapis.com/v1/documents/" + encodeURIComponent(docId)
-      + "?includeTabsContent=true&fields=" + encodeURIComponent(DOCS_FIELDS);
+      + "?includeTabsContent=true&fields=" + encodeURIComponent(fields);
     const resp = await fetch(url, {
       headers: { Authorization: "Bearer " + token },
-      signal: AbortSignal.timeout(GOOGLE_TIMEOUT_MS),
+      signal: AbortSignal.timeout(timeoutMs),
     });
     const body = await resp.json().catch(() => ({}));
     if (!resp.ok) {
@@ -148,10 +155,15 @@ async function googleTabs(docId: string) {
         : "";
       return { ok: false, status: resp.status, reason: clean(detail || err.status) };
     }
-    return { ok: true, tabs: shapeTabs(docId, body) };
+    return { ok: true, doc: body };
   } catch (_) {
     return { ok: false, status: 0, reason: "request_failed" };
   }
+}
+
+async function googleTabs(docId: string) {
+  const read = await googleDoc(docId, DOCS_FIELDS, GOOGLE_TIMEOUT_MS);
+  return read.ok ? { ok: true, tabs: shapeTabs(docId, read.doc) } : read;
 }
 
 async function n8nTabs(docId: string) {
@@ -190,13 +202,26 @@ Deno.serve(async (req: Request): Promise<Response> => {
     return json({ ok: true, configured: !!creds, service_account_email: creds ? creds.email : "" });
   }
 
+  const videosFor = clean(url.searchParams.get("videos"));
   const parsed = parseDocIds(url.searchParams);
-  if (parsed.error) return json({ ok: false, error: parsed.error }, 400);
+  if (!videosFor && parsed.error) return json({ ok: false, error: parsed.error }, 400);
 
   const supabaseUrl = clean(Deno.env.get("SUPABASE_URL"));
   const serviceKey = clean(Deno.env.get("SUPABASE_SERVICE_ROLE_KEY"));
   if (!supabaseUrl || !serviceKey) return json({ ok: false, error: "service_unavailable" }, 503);
   const db = createClient(supabaseUrl, serviceKey, { auth: { persistSession: false } });
+
+  if (videosFor) {
+    const { data, error } = await db
+      .from("filming_plans").select("doc_id,doc_url").eq("client_slug", videosFor).maybeSingle();
+    if (error) return json({ ok: false, error: "plan_lookup_failed" }, 502);
+    const docId = clean(data && data.doc_id);
+    if (!DOC_ID_RE.test(docId)) return json({ ok: true, url: "", tabs: [] });
+    const read = await googleDoc(docId, VIDEO_DOC_FIELDS, PLAN_TIMEOUT_MS);
+    const link = clean(data && data.doc_url);
+    if (!read.ok) return json({ ok: false, error: "plan_unreadable", reason: read.reason, url: link }, 502);
+    return json({ ok: true, url: link, tabs: planVideos(docId, read.doc).filter((tab) => tab.videos.length) });
+  }
 
   const deps = {
     async cacheRead(ids: string[]) {

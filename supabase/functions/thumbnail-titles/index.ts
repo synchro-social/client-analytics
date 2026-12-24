@@ -30,6 +30,7 @@ import { createClient, type SupabaseClient } from "npm:@supabase/supabase-js@2.4
 import { tabMonth } from "../higgsfield-mcp/clientinfo.ts";
 import { readPlanTabs } from "./plan.ts";
 import {
+  barePostName,
   clientOn,
   effectivePrompt,
   borrowedMonthLabel,
@@ -54,6 +55,7 @@ import {
   resolveLine,
   shortError,
   SYSTEM_PROMPT,
+  tabByPostName,
   userMessage,
 } from "./logic.mjs";
 import { seedDefault } from "./seed.ts";
@@ -230,7 +232,10 @@ async function runClient(db: SupabaseClient, slug: string, jobs: Job[], apiKey: 
   // One request per filming-plan tab (one per month).
   const groups = new Map<string, { tab: { id: string; name: string; text: string }; posts: Post[] }>();
   for (const [i, { job, row }] of live.entries()) {
-    const picked = pickTab(tabs, clean(row.created_at), tabMonth);
+    const name = cardName.get(clean(row.card_id)) || "";
+    const postName = postNameFor(name, clean(row.title));
+    const named = tabByPostName(tabs, postName);
+    const picked = named ? { tab: named, reason: "", via: "" } : pickTab(tabs, clean(row.created_at), tabMonth);
     if (!picked.tab) {
       const outcome = picked.reason || "no_month_tab";
       const state = await apply(db, job.deliverable_id, needsInfoLine(outcome, { month: monthLabel(clean(row.created_at)) }), "needs_info", outcome);
@@ -242,9 +247,9 @@ async function runClient(db: SupabaseClient, slug: string, jobs: Job[], apiKey: 
       counts[state] = Number(counts[state] || 0) + 1;
       continue;
     }
-    const name = cardName.get(clean(row.card_id)) || "";
-    const videoNumber = numberFromCardName(name) ?? numberFromItemTitle(clean(row.title), perBatch.get(clean(row.batch_id)) || 0);
-    const post: Post = { key: `p${i + 1}`, job, videoNumber, postName: postNameFor(name, clean(row.title)), createdAt: clean(row.created_at), via: picked.via || "" };
+    // The name says which video it is. On a batch that already had posts the number is the batch's, not the plan's.
+    const videoNumber = named ? null : numberFromCardName(name) ?? numberFromItemTitle(clean(row.title), perBatch.get(clean(row.batch_id)) || 0);
+    const post: Post = { key: `p${i + 1}`, job, videoNumber, postName: named ? barePostName(postName) : postName, createdAt: clean(row.created_at), via: picked.via || "" };
     const key = picked.tab.id || picked.tab.name || "only";
     if (!groups.has(key)) groups.set(key, { tab: picked.tab, posts: [] });
     groups.get(key)!.posts.push(post);

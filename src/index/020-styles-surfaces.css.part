@@ -838,6 +838,48 @@
         .cal-native-batch-name::placeholder { color: var(--sv-fg-aaa); font-weight: 500; }
         .cal-native-batch-name:hover { border-color: var(--text-muted); }
         .cal-native-batch-name:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 1px; }
+        /* From the filming plan (Sidney, 23 Dec 2026): the videos of the plan as a list to tick, 242-create-post-plan. */
+        .cal-plan-toggle { grid-template-columns: 1fr 1fr; margin-top: 14px; }
+        .cal-plan-note { margin-top: 14px; }
+        .cal-plan-head { display: flex; align-items: center; gap: 12px; margin-top: 14px; }
+        .cal-plan-head .sv-select { flex: 0 1 auto; min-width: 150px; max-width: 72%; }
+        .cal-plan-head .sv-select-menu { min-width: 250px; }
+        .cal-plan-head .sv-option-tag { background: none; padding: 0; color: var(--text-muted); font-weight: 500; font-size: 0.74rem; }
+        .cal-plan-link { margin-left: auto; display: inline-flex; align-items: center; gap: 4px; flex: none; font-size: 0.78rem; font-weight: 600; color: var(--text-secondary); text-decoration: none; }
+        .cal-plan-link:hover { color: var(--text-primary); }
+        .cal-plan-link svg, .cal-plan-closed svg { width: 11px; height: 11px; }
+        .cal-plan-link:focus-visible, .cal-plan-open:focus-visible, .cal-plan-row input[type="checkbox"]:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 1px; }
+        .cal-plan-list { margin-top: 10px; border: 1px solid var(--border); border-radius: 10px; overflow: hidden; background: var(--white); }
+        .cal-plan-scroll { max-height: 378px; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }
+        .cal-plan-scroll.has-open { max-height: 600px; }
+        .cal-plan-row { display: flex; align-items: center; gap: 11px; min-height: 42px; box-sizing: border-box; padding: 0 4px 0 12px; border-top: 1px solid var(--border); font-size: 0.84rem; font-weight: 500; color: var(--text-primary); }
+        .cal-plan-list > .cal-plan-row:first-child { border-top: 0; }
+        .cal-plan-row.is-all { background: var(--bg); font-weight: 700; font-variant-numeric: tabular-nums; }
+        .cal-plan-row.is-all label { cursor: pointer; padding: 10px 0; }
+        .cal-plan-row input[type="checkbox"] { width: 16px; height: 16px; margin: 0; flex: none; accent-color: var(--notify-bg); cursor: pointer; }
+        .cal-plan-row input[type="checkbox"]:disabled { cursor: default; }
+        .cal-plan-row > b { flex: none; min-width: 17px; font-weight: 600; text-align: right; color: var(--text-muted); font-variant-numeric: tabular-nums; }
+        .cal-plan-name { flex: 1; min-width: 0; padding: 10px 0; line-height: 1.35; overflow-wrap: anywhere; cursor: pointer; }
+        .cal-plan-row .cal-native-name-input { flex: 1; min-width: 0; width: auto; height: 34px; margin-left: -6px; padding: 0 8px; font-size: 0.84rem; }
+        .cal-plan-row em { flex: none; margin-left: auto; padding-right: 8px; font-style: normal; font-size: 0.76rem; font-weight: 500; color: var(--text-muted); }
+        .cal-plan-row.is-taken, .cal-plan-row.is-taken .cal-plan-name { color: var(--text-muted); cursor: default; }
+        .cal-plan-open { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 32px; padding: 0; border: 0; border-radius: 7px; background: none; color: var(--text-muted); cursor: pointer; }
+        .cal-plan-open:hover { background: var(--bg); color: var(--text-primary); }
+        .cal-plan-open svg { width: 12px; height: 12px; }
+        .cal-plan-open[aria-expanded="true"] svg { transform: rotate(180deg); }
+        .cal-plan-body { padding: 4px 12px 14px 56px; }
+        .cal-plan-body .cal-native-desc { margin-top: 0; }
+        .cal-plan-closed { margin-top: 14px; border: 1px solid var(--border); border-radius: 10px; padding: 16px; font-size: 0.84rem; line-height: 1.5; color: var(--text-secondary); }
+        .cal-plan-closed b { display: block; font-weight: 700; color: var(--text-primary); }
+        .cal-plan-closed > div { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+        .cal-plan-closed a { display: inline-flex; align-items: center; gap: 5px; text-decoration: none; }
+        @media (max-width: 600px) {
+            .cal-plan-row { min-height: 48px; }
+            .cal-plan-open { width: 44px; height: 44px; }
+            .cal-plan-body { padding-left: 12px; }
+            .cal-plan-scroll, .cal-plan-scroll.has-open { max-height: none; overflow: visible; }
+            .cal-plan-row .cal-native-name-input, .cal-plan-body .cal-native-desc-ed.prod-desc { font-size: 16px; }
+        }
         /* Batch description in Create Post (2026-12-10). The editor is the
            Production description editor, so it needs the --prod-* colours it
            reads; they are mapped onto the dialog's own tokens here. */
