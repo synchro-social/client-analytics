@@ -97,7 +97,7 @@ import { svpPickFirst } from './450-phone-menu.js';
         }
         if (S.fresh && !C.loading) S.fresh = !!C.fromCache && !S.touched;     // the real list may still arrive after the kept copy
         const want = S.want || (C.focusPid && String(C.focusPid) !== S.hot ? String(C.focusPid) : '');
-        if (want && ids.includes(want)) { S.hot = want; S.want = ''; S.here = ids.indexOf(want); svpCalTo(S.here); if (S.open) { S.open = false; _svpFill(); svpOpen(want); } }
+        if (want && ids.includes(want)) { S.hot = want; S.want = ''; S.here = ids.indexOf(want); svpCalTo(S.here); if (S.open) { const home = S.open; S.open = false; _svpFill(); svpOpen(want, false, undefined, home === true ? undefined : home); } }
         _svpFill();
         svpOne('.svp-stale', root).hidden = !C.staleNotice;
         svpCalToast();
@@ -108,8 +108,8 @@ import { svpPickFirst } from './450-phone-menu.js';
         const m = _svpCal.root && _svpCal.tab === 'sheet' && svpOne('.svp-strip:not([hidden]) .svp-card .svp-meta', _svpCal.root), r = m && m.getBoundingClientRect();
         svpToastAt(r && r.top > 200 ? Math.round(innerHeight - r.top + 8) : 92);
     }
-    // Shows one post of the client on screen, on its card. open: also open it.
-    function svpCalShow(pid, open) { _svpCal.tab = 'sheet'; _svpCal.want = String(pid); _svpCal.open = !!open; svpCalPaint(); }
+    // Shows one post of the client on screen, on its card. open: also open it; a function: where it closes to (430, home).
+    function svpCalShow(pid, open) { _svpCal.tab = 'sheet'; _svpCal.want = String(pid); _svpCal.open = open || false; svpCalPaint(); }
     function svpCalTab(tab) { _svpCal.tab = tab; hideToast(); svpCalPaint(); if (tab === 'sheet') requestAnimationFrame(() => svpCalTo(_svpCal.here)); }
 
     svpView('calendar', {
