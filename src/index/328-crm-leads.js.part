@@ -526,9 +526,11 @@ import { _svLoadingSkeletonHtml } from './133-core-loading-skeletons.js';
         e.stopImmediatePropagation();
         _crmGo(st.crmView, { fromHistory: true });
     }, true);
+    const _crmStood = {};   // where each section stood when it was left: Back finds its place again
     function _crmGo(key, opts) {
         key = String(key || '');
         const was = _crmViewKey();
+        if (key !== was) _crmStood[was] = window.scrollY;
         if (_crmState.tab === 'person' && key !== was) { _crmState.personPage = false; _crmClosePanel(true); }
         else if (_crmState.openId && !/^person:/.test(key)) _crmClosePanel(true);
         if (!_crmApplyView(key)) return;
@@ -544,7 +546,7 @@ import { _svLoadingSkeletonHtml } from './133-core-loading-skeletons.js';
         if (_crmState.tab === 'person') _crmOpenPerson(_crmState.openId, { page: true });
         if (_crmState.tab === 'seq') { const cur = document.querySelector('#crmSide [aria-current="page"]'); if (cur && cur.scrollIntoView) cur.scrollIntoView({ block: 'nearest' }); }
         if (window.scrollY > 0 && window.innerWidth > 720) window.scrollTo({ top: 0, behavior: 'instant' });
-        if (window.svPhoneNew?.()) { window.scrollTo(0, 0); const n = document.querySelector('#crmTop .crm-crumbs'), b = n?.querySelector('.is-here'); if (b) n.scrollTo({ left: b.offsetLeft - n.offsetLeft - (n.clientWidth - b.offsetWidth) / 2, behavior: 'smooth' }); return; }   // the new phone interface: from the top, the chosen section in sight
+        if (window.svPhoneNew?.()) { if (key !== was) window.scrollTo(0, opts && opts.fromHistory && _crmStood[key] || 0); const n = document.querySelector('#crmTop .crm-crumbs'), b = n?.querySelector('.is-here'); if (b) n.scrollTo({ left: b.offsetLeft - n.offsetLeft - (n.clientWidth - b.offsetWidth) / 2, behavior: 'smooth' }); return; }   // the new phone interface: from the top, the chosen section in sight
         const main = document.querySelector('.crm-main'); if (main && main.scrollIntoView && window.innerWidth <= 720) main.scrollIntoView({ block: 'start' });
     }
     function _crmSetTab(tab) { _crmGo(tab); }

@@ -20,7 +20,7 @@ import {
 import { _ptoEnabled, _ptoRenderAdmin } from './110-time-off.js';
 import { _syncviewEfHeaders } from './120-calendar-flags-write-repair.js';
 import { _calMigratePostShape, calClientSlug } from './130-calendar-model-cache.js';
-import { _calEsc, _calEscAttr, _jsAttrArg } from './131-core-html.js';
+import { _calEsc, _calEscAttr, _jsAttrArg, _svDraftNoteHtml } from './131-core-html.js';
 import { _calLoaderHtml, _svLoadingSkeletonHtml } from './133-core-loading-skeletons.js';
 import { _calCoerceDate } from './134-calendar-prefs-mount.js';
 import { _calV2Client, _calV2ClientObj, _calV2FetchPosts, _calV2Ready } from './150-calendar-hydration-import.js';
@@ -1195,7 +1195,8 @@ import { svTrialFromSave, svTrialOnChange } from './189-trial-reels-card.js';
     function _ccIsTrulyUnmatched(r) { return String(r.client_slug || '').startsWith('unmatched:'); }
     function _ccIsUnmatched(r) { return _ccIsTrulyUnmatched(r) || r.status === 'needs_review'; }
     function _ccPrettyDate(v) { if (!v) return 'never'; const d = new Date(v); return isNaN(d) ? String(v) : globalThis.svPhoneDay?.(d, { hour: 1 }) || d.toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }); }
-    function _ccPlatformLabel(v) { return String(v || 'account').replace(/[_-]+/g, ' '); }
+    const CC_PLATFORM_NAMES = { tiktok: 'TikTok', youtube: 'YouTube', linkedin: 'LinkedIn', snapchat: 'Snapchat', x: 'X' };
+    function _ccPlatformLabel(v) { return window.svPhoneNew?.() && CC_PLATFORM_NAMES[String(v).trim().toLowerCase()] || String(v || 'account').replace(/[_-]+/g, ' '); }
     function _ccSelectItemsFromValues(values) { return values.map(v => ({ value: v, label: _ccPlatformLabel(v) })); }
     function _ccClientSelectItems(selectedSlug) { return _ccKnownClients().map(n => ({ value: wlNormalizeClient(n) + '|' + n, label: n, active: wlNormalizeClient(n) === selectedSlug })); }
     /* Resolve from the list the person is actually looking at.
@@ -1483,27 +1484,39 @@ import { svTrialFromSave, svTrialOnChange } from './189-trial-reels-card.js';
         const row = id ? _ccFindIn(id, scope) : null;
         const fixedClient = scope === 'modal' ? calClientSlug(_ccState.modal.client) : (clientSlug || (row && row.client_slug) || '');
         const fixedName = scope === 'modal' ? _ccState.modal.client : ((row && row.client_name) || _ccClientNameForSlug(fixedClient));
-        const noteHidden = !!row && _ccNoteIsSecret(row) && !_ccRevealed.has(row.id);   // saved as it is unless shown and changed
-        const platformValue = String((row && row.platform) || 'instagram').trim().toLowerCase();
+        /* The new phone interface keeps what is typed here until it is saved or let go (480): never the password, and no
+           note that holds one. */
+        const keptAt = row ? row.id : 'new ' + fixedClient, kept = window.svpKept?.('login', keptAt), had = kept || {};
+        const noteHidden = !!row && _ccNoteIsSecret(row) && !_ccRevealed.has(row.id) && had.notes === undefined;   // saved as it is unless shown and changed
+        const platformValue = String(had.platform || (row && row.platform) || 'instagram').trim().toLowerCase();
         const platformItems = (CC_PLATFORM_OPTIONS.includes(platformValue) ? CC_PLATFORM_OPTIONS : [platformValue].concat(CC_PLATFORM_OPTIONS)).filter(Boolean);
         const ov = document.createElement('div');
         ov.className = 'cal-import-overlay open cc-sensitive-overlay';
         if (typeof ov.setAttribute === 'function') ov.setAttribute('data-backdrop-dismiss', '');
         ov.innerHTML = `<div class="cal-import-modal cc-modal-wide" role="dialog" aria-modal="true">
-            <div class="cal-import-head"><button class="cal-import-x" type="button" id="ccEditClose">×</button><h3>${window.svPhoneNew?.() ? (row ? 'Edit login' : 'Add login') : row ? 'Edit credential' : 'Add credential'}</h3><p>${scope === 'modal' ? _ccEsc(_ccState.modal.client) : 'Kasper credentials store'}</p></div>
-            <div class="cal-import-body">
+            <div class="cal-import-head"><button class="cal-import-x" type="button" id="ccEditClose">×</button><h3>${window.svPhoneNew?.() ? (row ? 'Edit login' : 'Add login') : row ? 'Edit credential' : 'Add credential'}</h3><p>${scope === 'modal' ? _ccEsc(_ccState.modal.client) : window.svPhoneNew?.() ? _ccEsc(fixedName || '') : 'Kasper credentials store'}</p></div>
+            <div class="cal-import-body">${kept ? _svDraftNoteHtml('id="ccEditDiscard"') : ''}
                 <div class="cc-form-grid">
-                    <div class="cc-field full" ${fixedClient ? 'style="display:none;"' : ''}><label>Client</label>${_ccSelectHtml('ccEditClient', _ccClientSelectItems(fixedClient), '', 'Choose client', true)}</div>
+                    <div class="cc-field full" ${fixedClient ? 'style="display:none;"' : ''}><label>Client</label>${_ccSelectHtml('ccEditClient', _ccClientSelectItems(fixedClient), had.client || '', 'Choose client', true)}</div>
                     <div class="cc-field"><label>Platform</label>${_ccSelectHtml('ccEditPlatform', _ccSelectItemsFromValues(platformItems), platformValue, 'Choose platform')}</div>
-                    <div class="cc-field"><label>Handle</label><input id="ccEditHandle" value="${_ccEscAttr((row && row.handle) || '')}" placeholder="@client"></div>
+                    <div class="cc-field"><label>Handle</label><input id="ccEditHandle" value="${_ccEscAttr(had.handle ?? ((row && row.handle) || ''))}" placeholder="@client"></div>
                     <div class="cc-field full"><label>Password</label><div class="cc-password-wrap"><input id="ccEditPassword" type="password" value="${_ccEscAttr((row && row.password) || '')}" placeholder="Password"><button class="cc-pass-toggle" type="button" data-tip="Show password" aria-label="Show password" aria-pressed="false" onclick="_ccTogglePasswordField('ccEditPassword', this)">${CC_ICON_EYE}</button></div></div>
-                    <div class="cc-field full"><label>Notes</label>${noteHidden ? `<button class="cc-btn" type="button" id="ccEditNotesShow">Show note</button>` : ''}<textarea id="ccEditNotes"${noteHidden ? ' hidden' : ''} placeholder="2FA, backup codes, login quirks…">${_ccEsc((row && row.notes) || '')}</textarea></div>
+                    <div class="cc-field full"><label>Notes</label>${noteHidden ? `<button class="cc-btn" type="button" id="ccEditNotesShow">Show note</button>` : ''}<textarea id="ccEditNotes"${noteHidden ? ' hidden' : ''} placeholder="2FA, backup codes, login quirks…">${_ccEsc(had.notes ?? ((row && row.notes) || ''))}</textarea></div>
                 </div>
             </div>
             <div class="cal-import-foot"><button class="cal-import-btn-ghost" type="button" id="ccEditCancel">Cancel</button><button class="cal-import-btn-primary" type="button" id="ccEditSave">Save</button></div>
         </div>`;
         document.body.appendChild(ov);
-        const close = () => { _ccCloseSelect(); ov.remove(); };
+        const at = id => ov.querySelector('#' + id).value;
+        const keep = () => {
+            const now = { platform: at('ccEditPlatform'), handle: at('ccEditHandle'), notes: at('ccEditNotes'), client: at('ccEditClient') };
+            const same = now.platform.toLowerCase() === String((row && row.platform) || 'instagram').trim().toLowerCase() && now.handle === ((row && row.handle) || '') && now.notes === ((row && row.notes) || '') && (fixedClient || !now.client);
+            if (noteHidden && now.notes === row.notes || _ccNoteIsSecret({ notes: now.notes, password: at('ccEditPassword') || (row && row.password), raw_import: row && row.raw_import })) delete now.notes;
+            window.svpKeep('login', keptAt, same ? null : now);
+        };
+        if (window.svPhoneNew?.()) for (const k of ['input', 'change']) ov.addEventListener(k, keep);
+        const close = () => { _ccCloseSelect(); ov.remove(); window.svpKeep?.('login', keptAt, null); };
+        if (kept) ov.querySelector('#ccEditDiscard').onclick = () => { close(); _ccOpenEdit(id, scope, clientSlug); };
         ov.querySelector('#ccEditClose').onclick = close;
         ov.querySelector('#ccEditCancel').onclick = close;
         if (noteHidden) ov.querySelector('#ccEditNotesShow').onclick = e => {
@@ -1514,7 +1527,7 @@ import { svTrialFromSave, svTrialOnChange } from './189-trial-reels-card.js';
         };
         ov.onclick = e => { if (e.target === ov && ov._backdropPressBegan) close(); };
         ov.querySelector('#ccEditSave').onclick = async () => {
-            const btn = ov.querySelector('#ccEditSave'); btn.disabled = true;
+            const btn = ov.querySelector('#ccEditSave'); btn.disabled = true; ov.querySelector('.svp-notsaved')?.remove();
             try {
                 let slug = fixedClient, name = fixedName;
                 if (!slug) {
@@ -1549,9 +1562,14 @@ import { svTrialFromSave, svTrialOnChange } from './189-trial-reels-card.js';
                 if (row && typeof row.raw_import !== 'undefined') credential.raw_import = row.raw_import;
                 await _ccApi('upsert', { credential });
                 _ccLastLocalWriteAt = Date.now();
-                close(); showToast('Credential saved');
+                close(); showToast(window.svPhoneNew?.() ? 'Login saved' : 'Credential saved');
                 if (scope === 'modal') _ccLoadModal(true); else _ccLoadKasper(true);
-            } catch (e) { showToast((e && e.message) || 'Could not save'); btn.disabled = false; }
+            } catch (e) {
+                const said = window.svpNotSaved?.(e);
+                if (said) { btn.textContent = 'Try again'; btn.parentNode.insertAdjacentHTML('beforebegin', '<div class="svp-notsaved" role="alert"><span>' + _ccEsc(said) + '</span></div>'); }
+                else showToast((e && e.message) || 'Could not save');
+                btn.disabled = false;
+            }
         };
     }
 

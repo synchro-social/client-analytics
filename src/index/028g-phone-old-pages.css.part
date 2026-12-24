@@ -1022,3 +1022,10 @@
         @media (max-width: 359px) { html.sv-phone-new body #mainWrap #content .prod-tabs { gap: 10px !important; } html.sv-phone-new body #mainWrap #content .prod-tabs > button { padding: 0 2px !important; font-size: 15px !important; } html.sv-phone-new body #mainWrap #content .tk-platform-switch > button { padding: 0 !important; font-size: 14px !important; } }
         /* The old page that lies under a new one never makes the phone wider than its screen (a menu of the old Calendar did, at 320). */
         html.sv-phone-new.svp-own body #content { overflow-x: clip; }
+        /* ---- Words kept on the phone, and a save that did not land (480 svpKept, svpNotSaved) ---- */
+        html.sv-phone-new body :is(.sv-draft-note, .svp-notsaved) { display: flex; flex-wrap: nowrap; align-items: center; justify-content: space-between; gap: 12px; box-sizing: border-box; min-height: 48px; margin: 0 0 14px; padding: 2px 16px; border: 0; border-radius: 14px; background: var(--svp-card); color: var(--svp-soft); font: 600 15px/1.35 'Plus Jakarta Sans', system-ui, sans-serif; text-align: left; }
+        html.sv-phone-new body .svp-notsaved { color: var(--svp-bad); }
+        html.sv-phone-new body .svp-notsaved[hidden] { display: none; }
+        html.sv-phone-new body .svp-notsaved:not(:has(button)) { margin: 0; padding: 12px 20px 0; min-height: 0; background: none; }
+        html.sv-phone-new body :is(.sv-draft-note .sv-draft-discard, .svp-notsaved button) { flex: none; min-height: 44px; margin: 0 -8px 0 0; padding: 0 8px; border: 0; background: none; color: var(--svp-ink); font: 700 15px/1.2 'Plus Jakarta Sans', system-ui, sans-serif; text-decoration: none; }
+        html.sv-phone-new body .svp-notsaved button:disabled { opacity: .5; }

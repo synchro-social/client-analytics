@@ -2,9 +2,11 @@ import { dismissConfirm, showConfirm, showNotify, showToast, svAreaApi } from '.
 import { svLayerClose, svLayerKeys } from './041-core-layers.js';
 import { navTo } from './092-core-submit-form-navigation.js';
 import { svSharedClientApply, svSharedClientGet, svSharedClientNote } from './095-shared-client.js';
+import { _writeUiPrincipalKey } from './120-calendar-flags-write-repair.js';
+import { _svDraftRead, _svDraftSave } from './131-core-html.js';
 import { _prodOpenTeamView, _prodSetView } from './250-production-controls-data.js';
 import { _isClientLink } from './260-production-refresh-boot.js';
-import { SVP_MON, _svpRoute, svpEsc, svpHead, svpIcon, svpOn, svpPost, svpRoot, svpSettle, svpSheet } from './410-phone-base.js';
+import { SVP_MON, _svpRoute, svpEsc, svpHead, svpIcon, svpOn, svpPost, svpRoot, svpSay, svpSettle, svpSheet } from './410-phone-base.js';
 import { svpSaidWhy, svpTrouble } from './413-phone-unsaved.js';
 import { svpRowHtml } from './432-phone-more.js';
     /* THE NEW PHONE INTERFACE: the pages the old app still draws, between the new header and the new bar. Their look is all
@@ -76,6 +78,16 @@ import { svpRowHtml } from './432-phone-more.js';
        switch is off, so the page keeps its own words there: window.svpNoNet?.(error) || 'the old words'. */
     const _svpOldGone = e => navigator.onLine === false || /load failed|failed to fetch|networkerror|network request|offline|internet|aborted|timed? ?out/i.test(String(e?.message || e || ''));
     window.svpNoNet = e => window.svPhoneNew?.() && _svpOldGone(e) ? 'No internet. Try again when you are back online.' : '';
+    // A save that did not land, on an old page: what the server said when that is a sentence, never its code.
+    window.svpNotSaved = e => {
+        const said = String(e?.message || e || '').trim();
+        return !window.svPhoneNew?.() ? '' : _svpOldGone(e) ? 'Not saved. You have no internet.' : /^[A-Z][^_{}<>]* [^_{}<>]+$/.test(said) ? 'Not saved. ' + said.replace(/[.\s]*$/, '.') : 'Not saved. Try again in a moment.';
+    };
+    /* What is typed in a form of an old page, kept on this phone for the person signed in, from the first letter until it is
+       saved or let go (131: seven days). Never a password. svpKeep(place, form, null) lets go. */
+    const _svpKeptAt = (place, form) => ['form', _writeUiPrincipalKey(), place, form];
+    window.svpKeep = (place, form, words) => { if (window.svPhoneNew?.() && _writeUiPrincipalKey()) _svDraftSave(..._svpKeptAt(place, form), words ? JSON.stringify(words) : ''); };
+    window.svpKept = (place, form) => { try { return window.svPhoneNew?.() && _writeUiPrincipalKey() ? JSON.parse(_svDraftRead(..._svpKeptAt(place, form))?.text || 'null') : null; } catch (e) { return null; } };
     // A page or list that did not open: what, why, and Try again (does: the button's own attribute).
     window.svpOldFail = (words, does, e) => !window.svPhoneNew?.() ? '' : `<div class="svp-oldfail" role="alert"><b>${svpEsc(words)}</b><p>${window.svpNoNet(e) ? 'You have no internet.' : 'Check your internet, then try again.'}</p><button type="button" ${does}>Try again</button></div>`;
     /* A save the server did not take (120). A status on a post of this Calendar is already told where it was tapped (415,
@@ -85,6 +97,7 @@ import { svpRowHtml } from './432-phone-more.js';
         artifact: 'The finished work has no link yet. Add the link first, then ask for approval again.', storage: 'This phone has no room left to keep your change. Make some room, then try again.',
         wait: 'The server did not answer. Try again in a moment.', repair: 'Refresh the app and look at the post before you try again.' };
     window.svpHear.push((kind, d) => {
+        if (kind === 'notsaved') { svpSay(d.words, 'Try again', d.again, 8000); return true; }
         if (kind !== 'refused') return false;
         const gone = _svpOldGone(d.code), may = gone || !d.status || d.status >= 500 || d.kind === 'wait';
         const here = d.surface === 'calendar' && d.operation !== 'comment' && document.documentElement.classList.contains('svp-own') && svpPost(d.card);
@@ -168,6 +181,16 @@ import { svpRowHtml } from './432-phone-more.js';
         if (!e.target.closest('[data-svp=views]')) return;
         svpSheet({ label: 'SyncLinear', html: `<div class="svp-sh"><span class="svp-nm">SyncLinear</span></div><div class="svp-box">${_svpProdViews.map((v, i) => svpRowHtml(i, v[1], v[0])).join('')}</div>`,
             wire(el) { el.onclick = x => { const a = x.target.closest('[data-a]')?.dataset.a; if (a) window.svpStep.leave(_svpProdViews[a][2]); }; } });
+    });
+    /* A link to a card of SyncLinear on an old page opened a second app in a new tab. Here it opens in place, and Back
+       comes back to where it was tapped. */
+    document.addEventListener('click', e => {
+        const a = window.svPhoneNew?.() && !_isClientLink && e.target.closest?.('#content a[target=_blank]');
+        if (!a || a.origin !== location.origin) return;
+        const q = new URL(a.href).searchParams, d = q.get('d'), batch = q.get('batch');
+        if (q.get('prod') !== '1' || !(d || batch)) return;
+        e.preventDefault();
+        window.svpStep.leave(() => { history.pushState({ nav: 'production', client: null }, '', '/?prod=1&' + (d ? 'd=' + encodeURIComponent(d) : 'batch=' + encodeURIComponent(batch)) + '#production'); navTo('production', false); });
     });
     svpOn((kind, d) => {
         if (kind === 'layer') { _svpOldLayers.set(d.key, d); setTimeout(_svpOldLook, 0); }

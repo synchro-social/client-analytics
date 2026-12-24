@@ -2535,7 +2535,7 @@ import { _prodApplyGatewayRow } from './230-production-create-comments.js';
         if (!wlStaffMayView()) return;
         if (wlPhone.mode === 'month' && wlState.showDeadlines) wlPhone.mode = 'week';
         if (!root.dataset.thumbWorkload) {
-            if (window.svPhoneNew?.()) wlPhone.mode = 'agenda';   // the new phone interface (480): Workload always opens on its Agenda
+            if (window.svPhoneNew?.()) { wlPhone.mode = wlPhone.left || 'agenda'; wlPhone.left = ''; }   // the new phone interface (480): Workload opens on its Agenda, and Back on the view that was left
             const header = document.createElement('div'); header.className = 'thumb-wl-header'; header.dataset.thumbWlNode = '';
             // The new phone interface: the week with its arrows, above the list, the same in Agenda and Week. Refresh is in the filters.
             const own = !!window.svPhoneNew?.(), sign = d => '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="'+d+'"/></svg>';
@@ -2567,6 +2567,7 @@ import { _prodApplyGatewayRow } from './230-production-create-comments.js';
                 if (mode) {
                     if (wlState.popoverAnchor) wlClosePopover(false);
                     wlPhone.person = null; wlPhone.mode = mode.dataset.thumbWlMode; content.scrollTop = 0;
+                    if (own) history.replaceState({ ...history.state, thumbWorkloadMode: wlPhone.mode }, '');
                     // The new phone interface: both show the same week.
                     if (own) { const at = wlPhone.date || wlWorkloadTodayISO(); if (wlPhone.mode === 'week') wlState.weekStart = wlDefaultWeekStartISO(at); else if (wlDefaultWeekStartISO(at) !== wlState.weekStart) wlPhone.date = wlState.weekStart === wlDefaultWeekStartISO(wlWorkloadTodayISO()) ? null : wlState.weekStart; }
                     if (wlPhone.mode !== 'agenda') {
@@ -2664,6 +2665,7 @@ import { _prodApplyGatewayRow } from './230-production-create-comments.js';
     window.matchMedia?.('(max-width:767px)').addEventListener('change', () => {
         if (document.querySelector('.workload-view') && wlStaffMayView()) wlPhoneRender();
     });
+    window.addEventListener('popstate', e => { wlPhone.left = e.state?.thumbWorkloadMode || ''; }, true);   // read here: the page writes its own state over it
     window.addEventListener('popstate', e => {
         const root = document.querySelector('.workload-view[data-thumb-workload]');
         if (root && e.state?.thumbWorkloadQueue && typeof e.state.thumbWorkloadPerson === 'string') {
