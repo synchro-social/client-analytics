@@ -105,6 +105,7 @@ Roles used below: **Admin** (Kasper and the owner), **SMM** (social media manage
 
 - On a phone-width screen (767 px and narrower) staff pages drop the wide header for one title row: the screen name, **Tabs** (every tab you normally see) and **More** (account, appearance and client controls). Nothing new is added; every row presses the normal control.
 - Phone polish (staff, permanent since 2026-10-29, no switch): smoother phone design, for example Notes sits right under the statuses on an opened post, a quieter Delete on notes, two-line message previews in Messages, and Production rows that do not wrap. Desktop never changes.
+- **The new phone interface** (switch `phone_ui_v1`, **off for everyone** since 24 Dec 2026, being tried by the owner): its own calm screens on a phone, with Calendar, Today and Messages at the bottom, a menu that slides in from the left (clients, Workload, Post, More places, Settings), posts you swipe sideways, a review for Kasper, one for the client's link, and phone Back that closes one thing at a time. One browser gets it with `?phone=new` in the address and goes back with `?phone=old`. A computer never shows it. All saving is the Calendar's own.
 
 #### Unread badges
 
