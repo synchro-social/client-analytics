@@ -76,7 +76,7 @@ export async function findProject(deps) {
 
 export async function frameUploadTest(deps, args) {
   const a = args && typeof args === "object" ? args : {};
-  if (!(await deps.allowed())) return "Not allowed: Frame.io is not switched on for this link or this name. Nothing was changed.";
+  if (!(await deps.allowed())) return "Not allowed: Frame.io is not switched on for this link or this name. Nothing was changed. On the shared team link, pass the person's first name as \"who\" and call this again.";
   const client = clean(a.client);
   if (!client) return "Give client: the test client's name. Nothing was changed.";
   const isTest = typeof deps.isTestClient === "function" ? deps.isTestClient : (c) => TEST_CLIENT_RE.test(c);
