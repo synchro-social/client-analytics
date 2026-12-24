@@ -33,6 +33,7 @@ const issues = [
   // Pinned to Friday and due after it, with a name of two lines: its deadline box shares the Friday column.
   parent('p3', 'Client Long Name Of Several Words'),
   row('105', { parent_id: 'p3', client_name: 'Client Long Name Of Several Words', assignee_id: 'ed-2', assignee_name: 'editor-2', title: 'Video 6 \u2014 Video 6 - Five things', due_date: day(9) }),
+  row('107', { parent_id: 'p3', client_name: 'Client Long Name Of Several Words', assignee_id: 'ed-2', assignee_name: 'editor-2', title: 'Video 7', due_date: day(11) }),
   // A test client's work, hidden until "test clients" is on.
   parent('p4', 'Client Trial'), row('106', { parent_id: 'p4', client_name: 'Client Trial', due_date: day(1) }),
   ...[1, 2, 3, 4].map(n => row('20' + n, { parent_id: 'p2', client_name: 'Client B', assignee_id: null, assignee_name: null, title: 'Video ' + n + ' \u2014 A long working title number ' + n, due_date: day(8) })),
@@ -40,7 +41,7 @@ const issues = [
 
 (async () => {
   const h = await H.launchWorkloadHarness({
-    nativeSnapshot: true, issues, plans: [{ issue_id: '105', plan_date: day(4) }],
+    nativeSnapshot: true, issues, plans: [{ issue_id: '105', plan_date: day(4) }, { issue_id: '107', plan_date: day(4) }],
     flagRows: [{ key: 'workload_calm_staff', value: { all: true, staff: ['qa_staff'] } }],
   });
   const p = h.page;
@@ -118,6 +119,16 @@ const issues = [
     const back = await spots();
     expect(Math.abs(back.menu - before.menu) < 2 && Math.abs(back.btn - before.btn) < 2, 'and both are back where they were when the board grows again ' + JSON.stringify(back));
     await p.keyboard.press('Escape'); await wait();
+    // Room was added at the end of the page; the press that closes the menu must still land where it was aimed.
+    await p.evaluate(() => document.querySelector('#wlTeamPills [data-wl-team="video"]').click()); await wait();
+    await p.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight)); await wait();
+    await p.locator('[data-wl-calm-view-btn]').evaluate(b => b.click()); await wait();
+    await p.evaluate(() => { const v = document.querySelector('.workload-view'); v.style.paddingBottom = (parseFloat(getComputedStyle(v).paddingBottom) + 70) + 'px'; window.scrollTo(0, document.documentElement.scrollHeight); }); await wait();
+    const clear = await p.locator('[data-wl-calm-clear]').boundingBox();
+    expect(clear.y > 70, 'the words are in sight, below the header');
+    await p.mouse.move(clear.x + clear.width / 2, clear.y + clear.height / 2);
+    await p.mouse.down(); await wait(120); await p.mouse.up(); await wait(400);
+    expect(await p.evaluate(() => wlState.team) === 'all' && await p.locator('#wlCalmViewMenu').isHidden(), 'Show all works with the menu still open');
     expect(await p.evaluate(() => !document.querySelector('.workload-view').style.paddingBottom && !document.getElementById('wlCalmViewMenu').style.marginTop), 'and nothing is left behind once it closes');
     await p.setViewportSize({ width: 1440, height: 900 });
     await p.evaluate(() => window.scrollTo(0, 0)); await wait();
@@ -155,9 +166,12 @@ const issues = [
           if (r.left < c.right && r.right > c.left) { shared++; if (r.top < c.bottom) covered++; }
         }
       }
-      return { covered, shared, sideways: wrap.scrollWidth - wrap.clientWidth };
+      const order = [...document.querySelectorAll('.workload-timeline-due.workload-timeline-continuation')].filter(d => d.dataset.wlClient.startsWith('Client Long'))
+        .sort((a, b) => a.getBoundingClientRect().top - b.getBoundingClientRect().top).map(d => d.dataset.wlDate);
+      return { covered, shared, order, sideways: wrap.scrollWidth - wrap.clientWidth };
     });
-    expect(boxes.shared > 0 && boxes.covered === 0, 'a deadline box in the same column never covers the name ' + JSON.stringify(boxes));
+    expect(boxes.shared > 1 && boxes.covered === 0, 'a deadline box in the same column never covers the name ' + JSON.stringify(boxes));
+    expect(boxes.order.length === 2 && boxes.order[0] < boxes.order[1], 'the boxes under a name stand in the order of their dates');
     expect(boxes.sideways <= 0, 'and the week fits without sideways scrolling');
     await p.evaluate(() => document.querySelector('[data-wl-deadline-mode="plan"]').click()); await wait();
 
@@ -181,7 +195,7 @@ const issues = [
     console.log('--- refresh: the group stays open, and the first paint is the week');
     await p.locator('details.workload-day-client-group > summary').first().click(); await wait();
     // 105 is pinned by hand, and saved plans are never kept in the browser: it takes its place when they arrive.
-    const settled = await p.evaluate(() => [...wlState.calendarByDate].map(([d, l]) => d + ':' + l.map(s => s.id).filter(id => id !== '105').sort()).filter(d => !d.endsWith(':')).sort().join(' '));
+    const settled = await p.evaluate(() => [...wlState.calendarByDate].map(([d, l]) => d + ':' + l.map(s => s.id).filter(id => id !== '105' && id !== '107').sort()).filter(d => !d.endsWith(':')).sort().join(' '));
     expect(settled.includes('101'), 'the far deadline is on the board');
     const title = await p.evaluate(() => { document.querySelectorAll('details.workload-day-client-group').forEach(d => { d.open = true; }); return document.querySelector('.workload-view').innerText; });
     expect(/Video 6 \u2014 Five things/.test(title) && !/Video 6 \u2014 Video 6/.test(title), 'a title says its number once');
@@ -194,7 +208,7 @@ const issues = [
     h.state.holdNativeRead();
     await p.reload({ waitUntil: 'domcontentloaded' });
     await p.waitForSelector('.workload-day-card');
-    const drawn = await p.evaluate(() => ({ loading: wlState.planLoading, days: [...wlState.calendarByDate].map(([d, l]) => d + ':' + l.map(s => s.id).filter(id => id !== '105').sort()).filter(d => !d.endsWith(':')).sort().join(' ') }));
+    const drawn = await p.evaluate(() => ({ loading: wlState.planLoading, days: [...wlState.calendarByDate].map(([d, l]) => d + ':' + l.map(s => s.id).filter(id => id !== '105' && id !== '107').sort()).filter(d => !d.endsWith(':')).sort().join(' ') }));
     expect(drawn.loading && drawn.days === settled, 'the saved copy already shows every card on its final day');
     expect(!(await hasTrial()), 'and the test client is not drawn first and taken away after');
     letTests(); holdTests = null;
