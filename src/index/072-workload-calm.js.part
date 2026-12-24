@@ -49,10 +49,17 @@ import { svWorkloadCalmOn, svWorkloadCalmPending } from './188-review-stage-swit
             _scrollRoot = root;
             _scrollSet = 0;
             const nav = performance.getEntriesByType ? performance.getEntriesByType('navigation')[0] : null;
-            const cameBack = (_scrollMounts++ === 0 && nav && (nav.type === 'reload' || nav.type === 'back_forward'))
+            // A refresh counts only when it was a refresh of this page, not of the Calendar some minutes ago.
+            const here = !!nav && /^\/workload\b/.test(new URL(nav.name, location.href).pathname);
+            const cameBack = (_scrollMounts++ === 0 && here && (nav.type === 'reload' || nav.type === 'back_forward'))
                 || performance.now() - _poppedAt < 1500;
             try { _scrollTo = cameBack ? Number(sessionStorage.getItem(WL_CALM_SCROLL_KEY)) || 0 : 0; } catch (e) { _scrollTo = 0; }
-            if (_scrollTo) setTimeout(() => { _scrollTo = 0; }, 4000);
+            // Nothing is drawn while the tab is hidden, so the time to give up starts when it is seen.
+            const giveUp = () => setTimeout(() => {
+                if (document.hidden) document.addEventListener('visibilitychange', giveUp, { once: true });
+                else _scrollTo = 0;
+            }, 4000);
+            if (_scrollTo) giveUp();
         }
         if (!_scrollTo) return;
         requestAnimationFrame(() => {
@@ -194,10 +201,19 @@ import { svWorkloadCalmOn, svWorkloadCalmPending } from './188-review-stage-swit
         if (!menu || menu.hidden) return;
         menu.hidden = true;
         menu.style.marginTop = '';
-        root.style.paddingBottom = '';
+        wlCalmMenuRoomBack(root, menu);
         if (btn) btn.setAttribute('aria-expanded', 'false');
         svLayerRelease('wl-calm-view');
         if (returnFocus && btn && typeof btn.focus === 'function') btn.focus();
+    }
+    // The room wlCalmMenuHoldPlace added goes away when the menu closes, but never between the press that closed it and
+    // the click it becomes: the page would move under the pointer and the click would land on something else.
+    function wlCalmMenuRoomBack(root, menu) {
+        if (!root.style.paddingBottom) return;
+        const clear = () => { if (menu.hidden) root.style.paddingBottom = ''; };
+        const by = window.event ? window.event.type : '';
+        if (by !== 'pointerdown' && by !== 'mousedown' && by !== 'touchstart') { clear(); return; }
+        for (const end of ['pointerup', 'pointercancel']) window.addEventListener(end, () => setTimeout(clear, 150), { once: true, capture: true });
     }
     function wlCalmMenuOpen(root) {
         const menu = root.querySelector('#wlCalmViewMenu');
