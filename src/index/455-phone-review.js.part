@@ -1,0 +1,373 @@
+import { hideToast } from './040-shared-briefs.js';
+import { calState } from './130-calendar-model-cache.js';
+import { COMP_LABELS } from './180-calendar-native-post-media.js';
+import { svCarouselFolderOf, svCarouselImageUrl, svCarouselList } from './191-carousel-preview.js';
+import { _svpWide, svpCalm, svpEsc, svpFogOn, svpIcon, svpLayer, svpMove, svpNow, svpOne, svpPicIn, svpRoot, svpSay, svpSettle, svpSheet, svpToastAt } from './410-phone-base.js';
+import { SVP_SCRUB, svpHasVideo, svpPlayer } from './412-phone-player.js';
+import { svpName } from './415-phone-edit.js';
+    /* THE NEW PHONE INTERFACE: one post to judge at a time. Used by Kasper's review (460), the SMM's review of one client
+       (460) and the client's own review (470): they give the posts and what a press does, this draws and moves.
+
+         const r = svpReview({
+             look: 'full',            // 'full': the picture fills the screen, words over it, the next post peeks out below.
+                                      // 'card': name on top, picture in a frame, buttons in a frosted panel (the client's page).
+             host,                    // draw inside this element. Without it: a page of its own over everything, with Back.
+             list(),                  // [item] in order: every post that waits. Asked again at every r.paint().
+             at, part,                // begin at this post, this part (else the first post, its first part that waits)
+             auto: true,              // a video starts by itself on arrival (without sound when the phone refuses it)
+             approve(id, part),       // promise of '' (saved, or on its way) or of the words why not
+             change(id, part, words, { tick, notes }),   // the same, for a change asked in words
+             ask(id, part),           // how the box for a change looks, see svpAskChange below (all optional)
+             check(id, part, go),     // optional, before an approval: true = you ask something first and call go() yourself
+             answered(id),            // optional: the person answered here, leaves the post, and nothing on it waits any more
+             more(id), notes(id),     // optional: small buttons next to the name
+             end(),                   // html when nothing is left to judge
+             moved(id, part), onClose(how),
+         });
+         r.paint()   something changed: list() is read again, only what changed is touched, nobody loses their place
+         r.go(id, part)   r.next()   r.stop() (pause the video)   r.close()   r.id   r.part   r.left (posts that still wait)
+         r.all(id, parts, run)   several parts approved with one press     r.drop(id)   the post is taken out, the next one comes; returns a function that brings it back
+
+         item = { id, post, name, sub,          // sub: the line under the name (the day, the client)
+                  film, pic,                    // optional: other copies of the post for its video or picture (trial versions)
+                  notes,                        // optional: number next to the notes button
+                  parts: [{ key: 'video' | 'graphic' | 'caption' | 'title', label,      // label: 'Visual'. Default: the app's word
+                            st: 'wait' | 'ok' | 'chg',                                  // waits, approved, change asked
+                            yes, no,            // words on the buttons. Default 'Approve video' and 'Ask for a change'; '' = no such button
+                            say }] }            // optional: a sentence above the buttons (what went wrong, what happens now)
+
+       An answer shows at once and the post moves on; a refused one comes back with its words, and says so wherever the
+       person is by then. A post answered here stays until the person has moved on, also when list() no longer has it. */
+    const SVP_RV_SOFT = 900;    // ms a freshly answered part is shown before the next one comes
+    const svpPartWord = p => p.label || COMP_LABELS[p.key];
+    function svpReview(o) {
+        const full = o.look !== 'card', el = document.createElement('section'), key = (id, part) => id + '|' + part;
+        const S = { ids: [], live: new Map(), kept: new Map(), did: new Map(), why: new Map(), cur: null, nxt: null, part: '', last: null, told: new Set(), gone: new Set(), quiet: 0, open: true, timer: 0 };
+        el.className = 'svp-rv ' + (full ? 'is-full' : 'is-card') + (o.host ? '' : ' is-page'); el.tabIndex = -1;
+        const item = id => S.live.get(id) || S.kept.get(id);
+        const partOf = (id, k) => item(id)?.parts.find(p => p.key === k);
+        const st = (id, p) => S.did.get(key(id, p.key))?.st || p.st;
+        const waits = id => S.live.has(id) && item(id).parts.some(p => st(id, p) === 'wait');
+        const nextPart = (id, k) => { const all = item(id).parts, i = all.findIndex(p => p.key === k); return [...all.slice(i + 1), ...all.slice(0, i + 1)].find(p => st(id, p) === 'wait')?.key; };
+        const nextId = id => { const i = S.ids.indexOf(id); return [...S.ids.slice(i + 1), ...S.ids.slice(0, Math.max(0, i))].find(waits) || ''; };
+        const left = () => S.ids.filter(waits).length;
+
+        function read() {
+            const list = (o.list() || []).filter(it => !S.gone.has(String(it.id)));
+            S.live = new Map(list.map(it => [String(it.id), it]));
+            list.forEach(it => { const id = String(it.id); S.kept.set(id, it); if (!S.ids.includes(id) && (it.parts.some(p => p.st === 'wait') || id === String(o.at))) S.ids.push(id); });
+            // Gone before the person saw it (answered elsewhere): nothing to show for it.
+            S.ids = S.ids.filter(id => S.live.has(id) || id === S.cur?.id || S.told.has(id));
+            for (const [k, d] of S.did) { const [id, part] = k.split('|'), p = d.landed && S.live.get(id)?.parts.find(x => x.key === part); if (p && p.st === d.st) S.did.delete(k); }
+            // An approval that was undone: back to that post.
+            const L = S.last, p = L && L.landed && S.live.get(L.id)?.parts.find(x => x.key === L.part);
+            if (p && p.st === 'wait') { S.last = null; S.did.delete(key(L.id, L.part)); if (!S.ids.includes(L.id)) S.ids.unshift(L.id); setTimeout(() => S.open && go(L.id, L.part), 0); }
+        }
+
+        /* ---- one post ---- */
+        function build(id) {
+            const c = document.createElement('article'), it = item(id);
+            c.className = 'svp-rvc'; c.dataset.id = id;
+            c.innerHTML = `<div class="svp-rvg"></div><div class="svp-rvs"><span class="svp-pic"></span><div class="svp-vid"></div><div class="svp-rvt" tabindex="0"></div><div class="svp-rvn"></div><button type="button" class="svp-rvp" data-r="play" aria-label="Play">${svpIcon('play', 30)}</button></div><div class="svp-rvd"></div><nav class="svp-tabs"></nav><div class="svp-rvl"><div class="svp-rvx">${SVP_SCRUB}<div class="svp-rvq" aria-hidden="true"></div></div><div class="svp-rvh"><h2></h2><span class="svp-rvo"></span><p></p><div class="svp-rvi">${o.notes ? `<button type="button" data-r="notes" aria-label="Notes">${svpIcon('msg', 22)}<em></em></button>` : ''}${o.more ? `<button type="button" data-r="more" aria-label="More">${svpIcon('more', 22)}</button>` : ''}</div></div><p class="svp-rvw" role="status" hidden></p><div class="svp-pair"></div></div>`;
+            const card = { id, el: c, face: 'play' }, stage = svpOne('.svp-rvs', c);
+            svpPicIn(svpOne('.svp-pic', c), it.pic || it.post, 390);
+            setTimeout(() => svpFogOn(c, it.pic || it.post), 0);        // once it is on the page
+            svpOne('.svp-pic', c).addEventListener('svp-pic', () => shape(card));
+            card.player = svpPlayer({ host: svpOne('.svp-vid', c), scrub: svpOne('.svp-scrub', c),
+                face: n => { const b = svpOne('.svp-rvp', c); card.face = n; b.classList.toggle('svp-spin', n === 'wait'); c.classList.toggle('is-playing', n === 'pause'); if (n !== 'pause') clear(card, false); else { clearTimeout(card.t); card.t = setTimeout(() => card.player.playing && clear(card, true), 2200); } b.setAttribute('aria-label', n === 'pause' ? 'Pause' : 'Play'); },
+                on: () => { stage.classList.add('is-moving'); shape(card); }, off: () => { stage.classList.remove('is-moving'); clear(card, false); } });
+            return card;
+        }
+        // While a video runs, or after a tap on a picture, everything over it but the buttons steps aside.
+        const clear = (card, on) => card.el.classList.toggle('is-clear', full && on);
+        // A tall picture or video fills the page; a wide or square one sits between the words above and below.
+        function shape(card) {
+            const c = card.el, k = c.dataset.part, v = k === 'video' && svpOne('.svp-vid video', c), tiny = svpOne('.svp-pic', c)._svpTiny;
+            const r = k === 'video' ? (v && v.videoWidth ? v.videoHeight / v.videoWidth : 0) : svpOne('.svp-slides', c) ? 1.2 : tiny ? tiny.ratio : 0;
+            if (r) c.classList.toggle('is-short', r < 1.5);
+            // Nearly the shape of the frame: fill it. Otherwise all of it is shown, never cut.
+            const f = svpOne('.svp-rvs', c), box = f.clientHeight / (f.clientWidth || 1);
+            if (r) c.classList.toggle('is-near', Math.abs(1 - box / r) < .06);
+        }
+        function words(it, k) {
+            const p = it.post, more = [], t = k === 'title' ? String(p.youtube_title || '').trim() || String(p.name || '').trim() : String(p.caption || '').trim();
+            if (k === 'caption') { if (String(p.caption_alt || '').trim()) more.push(['Other caption', p.caption_alt]); if (String(p.cta || '').trim()) more.push(['Call to action', p.cta]); }
+            return (t ? `<p>${svpEsc(t)}</p>` : `<p class="is-none">${k === 'title' ? 'No title yet' : 'No caption yet'}</p>`) + more.map(([h, x]) => `<h3>${h}</h3><p>${svpEsc(String(x).trim())}</p>`).join('');
+        }
+        async function slides(card, it) {
+            const p = it.pic || it.post, folder = svCarouselFolderOf(p);
+            if (!folder || card.folder === folder) return;
+            card.folder = folder;
+            const ids = await svCarouselList(folder, p.client || calState.client), box = document.createElement('div'), n = document.createElement('span');
+            if (!S.open || ids.length < 2 || svpOne('.svp-slides', card.el)) return;
+            box.className = 'svp-slides'; n.className = 'svp-count';
+            box.innerHTML = ids.map((x, i) => `<img alt="Picture ${i + 1} of ${ids.length}" draggable="false" data-src="${svpEsc(svCarouselImageUrl(x, _svpWide(390)))}">`).join('');
+            const see = () => { const i = Math.round(box.scrollLeft / (box.clientWidth || 1)); n.textContent = `${i + 1} of ${ids.length}`; [i, i + 1, i - 1].forEach(k => { const m = box.children[k]; if (m?.dataset.src) { m.src = m.dataset.src; delete m.dataset.src; } }); };
+            box.addEventListener('scroll', see, { passive: true });
+            svpOne('.svp-pic', card.el).after(box, n); see(); shape(card);
+        }
+        // Shows one part of the post on screen.
+        function show(k, start) {
+            const card = S.cur, c = card.el, it = item(card.id), film = it.film || it.post, kind = k === 'video' ? svpHasVideo(film) : '';
+            clearTimeout(S.timer);
+            if (k !== S.part || c.dataset.part !== k) { card.player.stop(); clear(card, false); svpOne('.svp-rvt', c).scrollTop = 0; }
+            S.part = k; c.dataset.part = k; S.told.add(card.id);
+            const none = svpOne('.svp-rvn', c), folder = svCarouselFolderOf(it.pic || it.post);
+            const film_ = k === 'video' && !kind && folder;       // a carousel sent as the "video": its pictures are what is judged
+            c.classList.toggle('is-pics', !!film_ || (k === 'graphic' && !!folder));
+            none.innerHTML = k !== 'video' || kind === 'here' || film_ ? '' : kind === 'away' ? '<b>This video opens in a new tab</b><button type="button" class="svp-main1" data-r="play">Open the video</button>' : '<b>No video yet</b>';
+            svpOne('.svp-rvp', c).hidden = kind !== 'here';
+            if (film_ || k === 'graphic') slides(card, it);
+            c.classList.remove('is-short'); shape(card);
+            draw();
+            if (start !== false && kind === 'here' && o.auto !== false) card.player.toggle(film);
+            o.moved?.(card.id, k);
+        }
+
+        /* ---- what the page says. Only what changed is written. ---- */
+        const put = (n, html) => { if (n && n._was !== html) { n._was = html; n.innerHTML = html; } };
+        const MARK = { ok: 'check', chg: 'pen' };
+        function drawCard(card) {
+            const c = card.el, id = card.id, it = item(id), on = card === S.cur, p = partOf(id, S.part);
+            put(svpOne('h2', c), svpEsc(it.name || svpName(it.post))); put(svpOne('.svp-rvh p', c), svpEsc(it.sub || ''));
+            const n = S.ids.length, i = S.ids.indexOf(id);
+            put(svpOne('.svp-rvo', c), n > 1 ? `${i + 1} of ${n}` : '');
+            put(svpOne('.svp-rvq', c), n > 1 ? n > 16 ? `<i style="flex:${i + 1}" class="is-on"></i><i style="flex:${n - i - 1}"></i>` : S.ids.map((x, j) => `<i${j <= i ? ' class="is-on"' : ''}></i>`).join('') : '');
+            put(svpOne('.svp-rvi em', c), it.notes ? String(it.notes) : '');
+            svpPicIn(svpOne('.svp-pic', c), it.pic || it.post, 390);
+            put(svpOne('.svp-tabs', c), it.parts.map(x => { const s = st(id, x), bad = S.why.has(key(id, x.key)); return `<button type="button" data-p="${x.key}"${on && x.key === S.part ? ' aria-current="true"' : ''} aria-label="${svpEsc(svpPartWord(x))}${bad ? ', not saved' : s === 'ok' ? ', approved' : s === 'chg' ? ', change asked' : ''}"><span>${svpEsc(svpPartWord(x))}</span>${bad ? '<i class="is-bad">!</i>' : MARK[s] ? `<i>${svpIcon(MARK[s], 15)}</i>` : ''}</button>`; }).join(''));
+            if (!on || !p) return;
+            if (S.part === 'caption' || S.part === 'title') put(svpOne('.svp-rvt', c), words(it, S.part));
+            const s = st(id, p), why = S.why.get(key(id, S.part)), gone = !S.live.has(id) && !it.parts.some(x => S.did.has(key(id, x.key)) || S.told.has(key(id, x.key)));
+            const say = gone ? 'Someone else answered this one' : why || p.say || '', w = svpOne('.svp-rvw', c), word = svpPartWord(p).toLowerCase();
+            w.hidden = !say; w.classList.toggle('is-bad', !!why); if (w.textContent !== say) w.textContent = say;
+            const no = gone ? '' : p.no ?? 'Ask for a change', yes = gone || s === 'ok' ? '' : p.yes ?? 'Approve ' + word;
+            const on2 = s === 'wait' ? '' : nextPart(id, S.part) ? 'Next: ' + svpPartWord(partOf(id, nextPart(id, S.part))).toLowerCase() : nextId(id) ? 'Next post' : 'Done';
+            const right = s === 'wait' ? yes && ['yes', yes] : ['next', on2];
+            put(svpOne('.svp-pair', c), (no ? `<button type="button" class="svp-main2" data-r="no">${svpEsc(no)}</button>` : '') + (right ? `<button type="button" class="svp-main1" data-r="${right[0]}">${svpEsc(right[1])}</button>` : ''));
+            svpOne('.svp-pair', c).classList.toggle('is-one', !no || !right);
+            if (full) c.style.setProperty('--rv-low', svpOne('.svp-rvl', c).offsetHeight + 'px');      // words and wide videos end above the name
+        }
+        function peek() {
+            if (!full) return;
+            const id = S.cur ? nextId(S.cur.id) : '';
+            el.classList.toggle('is-last', !id);
+            if (S.nxt?.id === id) return;
+            S.nxt?.el.remove(); S.nxt = null;
+            if (!id) return;
+            S.nxt = build(id); S.nxt.el.inert = true; S.nxt.el.classList.add('is-next'); el.append(S.nxt.el);
+            svpMove(S.nxt.el, [{ transform: 'translateY(calc(100% + 80px))' }, { transform: 'translateY(calc(100% + 4px))' }], 260).finished.then(a => a.cancel()).catch(() => {});
+        }
+        function draw() { if (!S.cur) return; drawCard(S.cur); peek(); if (S.nxt) drawCard(S.nxt); toast(); }
+        function toast() {              // above the buttons; offsetTop, because the card can still be sliding in
+            const n = S.cur && svpOne(full ? '.svp-rvl' : '.svp-pair', S.cur.el);
+            if (n) svpToastAt(Math.round(innerHeight - el.getBoundingClientRect().top - S.cur.el.offsetTop - n.offsetTop + 10));
+        }
+        function finish() {
+            S.cur?.player.stop(); S.cur?.el.remove(); S.nxt?.el.remove(); S.cur = S.nxt = null; S.part = '';
+            el.classList.add('is-end');
+            put(svpOne('.svp-rve', el), o.end ? o.end() : '<b>All done</b>'); svpToastAt(92);
+        }
+
+        /* ---- moving ---- */
+        const leave = id => { if (item(id)?.parts.some(p => S.told.has(key(id, p.key))) && !waits(id)) o.answered?.(id); };
+        // from: how far the finger already moved it.
+        function go(id, part, back = false, from = 0) {
+            id = String(id);
+            if (!S.open || !item(id)) return;
+            const k = part && partOf(id, part) ? part : item(id).parts.find(p => st(id, p) === 'wait')?.key || item(id).parts[0]?.key;
+            if (S.cur?.id === id) return show(k);
+            const old = S.cur, card = S.nxt?.id === id ? S.nxt : build(id), axis = full ? 'Y' : 'X', dir = back ? -1 : 1;
+            clearTimeout(S.timer);
+            if (S.nxt && S.nxt !== card) S.nxt.el.remove();
+            S.nxt = null; S.cur = card; S.part = '';
+            el.classList.remove('is-end'); put(svpOne('.svp-rve', el), '');
+            card.el.classList.remove('is-next'); card.el.inert = false;
+            if (!card.el.isConnected) el.append(card.el);
+            S.quiet = performance.now() + 340;
+            if (old) {
+                old.player.stop(); old.el.inert = true;
+                const away = `translate${axis}(calc(${-dir * 100}% + ${-dir * 4}px))`, at = `translate${axis}(calc(${dir * 100}% + ${dir * 4 + from}px))`;
+                const gone = () => old.el.remove();
+                svpMove(old.el, [{ transform: `translate${axis}(${from}px)` }, { transform: away }], 320).finished.then(gone, gone);
+                svpMove(card.el, [{ transform: at }, { transform: 'none' }], 320).finished.then(a => a.cancel()).catch(() => {});
+                leave(old.id);
+            }
+            show(k);
+        }
+        // To the next part or post that waits; the end when nothing does.
+        function next(skip) {
+            if (!S.cur) return;
+            const id = S.cur.id, k = !skip && nextPart(id, S.part);
+            if (k) return show(k);
+            const n = nextId(id);
+            if (n) return go(n);
+            if (skip && waits(id)) return;
+            leave(id); finish();
+        }
+
+        /* ---- answers ---- */
+        function answer(id, k, as, run) {
+            const at = key(id, k), d = { st: as, landed: false };
+            S.did.set(at, d); S.why.delete(at); S.told.add(at);
+            if (as === 'ok') S.last = { id, part: k };
+            const L = S.last;
+            draw();
+            S.quiet = performance.now() + 300;
+            clearTimeout(S.timer);
+            S.timer = setTimeout(() => { if (S.open && S.cur?.id === id && S.part === k) next(); }, svpCalm.matches ? 200 : as === 'ok' ? 420 : SVP_RV_SOFT);
+            Promise.resolve(run()).then(why => why || '', e => (e && e.message) || 'Not saved').then(why => {
+                if (S.did.get(at) !== d) return;
+                d.landed = true;
+                if (!why) { if (as === 'ok' && S.last === L) L.landed = true; return S.open && paint(); }
+                if (S.cur?.id === id && S.part === k) clearTimeout(S.timer);     // stay with what went wrong
+                S.did.delete(at); S.why.set(at, why); if (S.last === L && as === 'ok') S.last = null;
+                if (!S.open) return svpSay(`Not saved: ${item(id)?.name || 'a post'}`);
+                if (!S.ids.includes(id)) S.ids.push(id);
+                paint();
+                if (S.cur?.id !== id || S.part !== k) svpSay(`Not saved: ${item(id)?.name || 'a post'}`, 'Show', () => go(id, k), 12000);
+            });
+        }
+        // Several parts answered with one press.
+        function all(id, parts, run) {
+            const one = Promise.resolve().then(run);
+            parts.forEach(k => answer(id, k, 'ok', () => one));
+            clearTimeout(S.timer);
+            S.timer = setTimeout(() => S.open && S.cur?.id === id && next(), SVP_RV_SOFT);
+        }
+        function yes() {
+            const id = S.cur.id, k = S.part, p = partOf(id, k);
+            if (!p || st(id, p) === 'ok') return;
+            const run = how => { if (S.open && st(id, partOf(id, k)) !== 'ok') answer(id, k, 'ok', () => o.approve(id, k, how)); };
+            if (o.check?.(id, k, run)) return;
+            run();
+        }
+        function no() {
+            const id = S.cur.id, k = S.part, card = S.cur, film = item(id).film || item(id).post;
+            if (card.player.playing) card.player.toggle(film);
+            const how = o.ask?.(id, k) || {};
+            svpAskChange(Object.assign({ post: item(id).pic || item(id).post, title: 'What should change?', words: how.words }, how, {
+                again: () => { if (S.cur === card && S.part === 'video' && !card.player.playing) card.player.toggle(film); },
+                send: (text, extra) => answer(id, k, 'chg', () => o.change(id, k, text, extra)) }));
+        }
+        el.addEventListener('click', e => {
+            const r = e.target.closest('[data-r]')?.dataset.r, tab = e.target.closest('[data-p]'), c = S.cur;
+            if (!c || performance.now() < S.quiet && e.isTrusted || S.drag) return;
+            if (tab) return show(tab.dataset.p);
+            const film = item(c.id).film || item(c.id).post;
+            if (r === 'yes') yes(); else if (r === 'no') no(); else if (r === 'next') next(); else if (r === 'more') o.more(c.id, S.part); else if (r === 'notes') o.notes(c.id, S.part);
+            else if (r === 'play') c.player.toggle(film);
+            else if (e.target.closest('.svp-rvs')) { if (S.part === 'video' && svpHasVideo(film) === 'here') c.player.toggle(film); else if (S.part === 'graphic') clear(c, !c.el.classList.contains('is-clear')); }
+        });
+        // A push up (or to the side, on the framed look) goes to the next post, down to the one before.
+        let g = null;
+        el.addEventListener('pointerdown', e => { S.drag = false; if (!S.cur || !e.isPrimary || performance.now() < S.quiet || e.target.closest('button:not(.svp-rvp), input, .svp-rvl .svp-rvx') || (full && e.target.closest('.svp-rvt')) || (!full && e.target.closest('.svp-slides'))) return; g = { x: e.clientX, y: e.clientY, t: performance.now(), d: 0, on: false }; });
+        el.addEventListener('pointermove', e => {
+            if (!g) return;
+            const a = full ? e.clientY - g.y : e.clientX - g.x, b = full ? e.clientX - g.x : e.clientY - g.y;
+            if (!g.on) {
+                if (Math.abs(b) > 10 && Math.abs(b) > Math.abs(a)) { g = null; return; }
+                if (Math.abs(a) < 10) return;
+                g.on = S.drag = true; g.off = a; g.up = nextId(S.cur.id); g.dn = S.ids[S.ids.indexOf(S.cur.id) - 1] || '';
+                try { el.setPointerCapture(e.pointerId); } catch (x) {}
+            }
+            g.d = a - g.off; if (g.d < 0 ? !g.up : !g.dn) g.d /= 4;
+            const ax = full ? 'Y' : 'X';
+            S.cur.el.style.transform = `translate${ax}(${g.d}px)`;
+            if (S.nxt) S.nxt.el.style.transform = `translate${ax}(calc(100% + ${4 + Math.min(0, g.d)}px))`;
+        });
+        const drop = () => {
+            const h = g; g = null;
+            if (!h || !h.on) return;
+            setTimeout(() => { S.drag = false; }, 0);
+            const d = h.d, fast = Math.abs(d) / (performance.now() - h.t) > .45 && Math.abs(d) > 24, to = Math.abs(d) > 110 || fast ? d < 0 ? h.up : h.dn : '';
+            [S.cur, S.nxt].forEach(c => { if (c) c.el.style.transform = ''; });
+            if (to) return go(to, '', d > 0, d);
+            const ax = full ? 'Y' : 'X';
+            svpMove(S.cur.el, [{ transform: `translate${ax}(${d}px)` }, { transform: 'none' }], 220).finished.then(a => a.cancel()).catch(() => {});
+            if (S.nxt) svpMove(S.nxt.el, [{ transform: `translate${ax}(calc(100% + ${4 + Math.min(0, d)}px))` }, { transform: `translate${ax}(calc(100% + 4px))` }], 220).finished.then(a => a.cancel()).catch(() => {});
+        };
+        el.addEventListener('pointerup', drop); el.addEventListener('pointercancel', drop);
+
+        function paint() {
+            if (!S.open) return;
+            read();
+            if (S.cur) return draw();
+            const id = nextId('') || (S.ids.includes(String(o.at)) ? String(o.at) : '');
+            if (id) go(id); else if (!el.classList.contains('is-end')) finish(); else put(svpOne('.svp-rve', el), o.end ? o.end() : '<b>All done</b>');
+        }
+        const shut = () => { S.open = false; clearTimeout(S.timer); S.cur?.player.stop(); if (S.cur) leave(S.cur.id); };
+        const me = {
+            paint, next: () => next(true), get id() { return S.cur?.id || ''; }, get part() { return S.part; }, get left() { return left(); }, el,
+            go(id, part) { read(); go(id, part); }, all, stop() { S.cur?.player.stop(); }, ask: no,
+            // The post is taken out (closed, scrapped): the next one comes.
+            drop(id) { id = String(id); const n = nextId(id), here = S.cur?.id === id; S.gone.add(id); if (here) { if (n) go(n); else finish(); } S.ids = S.ids.filter(x => x !== id); draw(); return () => { S.gone.delete(id); if (S.open) { read(); if (waits(id)) go(id); } }; },
+            close() { if (layer) layer.close(); else if (S.open) { shut(); el.remove(); o.onClose?.('close'); } },
+        };
+        let layer = null;
+        el.innerHTML = `<div class="svp-rve svp-say"></div>${o.host ? '' : `<button type="button" class="svp-rb is-l" data-svp="back" aria-label="Back">${svpIcon('left')}</button>`}`;
+        if (o.host) o.host.append(el);
+        else {
+            hideToast(); svpSettle(260);
+            el.setAttribute('role', 'dialog'); el.setAttribute('aria-modal', 'true'); el.setAttribute('aria-label', 'Review');
+            svpRoot().append(el);
+            const a = svpMove(el, [{ transform: 'translateY(60px)', opacity: 0 }, { transform: 'none', opacity: 1 }], 260);
+            a.finished.then(() => a.cancel()).catch(() => {});
+            layer = svpLayer(el, null, how => {
+                shut(); svpToastAt(92); o.onClose?.(how);
+                const n = svpNow(el); a.cancel();
+                if (how === 'leave') return;
+                return svpMove(el, [n, { transform: 'translateY(60px)', opacity: 0 }], 220).finished;
+            });
+            el.focus({ preventScroll: true });
+        }
+        read();
+        const first = S.ids.includes(String(o.at)) ? String(o.at) : S.ids.find(waits);
+        if (first) go(first, o.part); else finish();
+        return me;
+    }
+
+    /* The box for a change, on its own too. Every key stroke is given to keep(), so nothing is lost by Back or a reload.
+         svpAskChange({ post, title, words (what was typed before), keep(text), hint,
+             tells,        // plain words: who gets this ("The editor gets a message in Slack.")
+             label,        // the button, 'Send'
+             quick: [[words, text]],     // small buttons that fill the box
+             tick,         // words of one yes or no line; send() gets it as extra.tick
+             moments: { list(), set(notes), now() },     // notes with a second of the video: { t, text, file }. now(): { seconds, file } or null
+             send(text, { tick, notes }), again() }) */
+    function svpAskChange({ post, title, words = '', keep, hint = 'Write it in your own words', tells = '', label = 'Send', quick = [], tick = '', moments, send, again }) {
+        const at = moments?.now?.() || null;
+        let when = at && at.seconds >= 1 ? Math.floor(at.seconds) : null, done = false;
+        const clock = t => t == null ? 'Whole video' : 'At ' + Math.floor(t / 60) + ':' + String(Math.floor(t % 60)).padStart(2, '0');
+        return svpSheet({ label: title, post, cls: 'svp-askc', html: `<div class="svp-sh"><span>${svpEsc(title)}</span></div><div class="svp-box"><div class="svp-moms"></div><textarea rows="4" placeholder="${svpEsc(hint)}" aria-label="${svpEsc(title)}"></textarea>${moments ? '<div class="svp-momb"><button type="button" class="svp-chip" data-k="when"></button><button type="button" class="svp-chip" data-k="add">Keep it, watch on</button></div>' : ''}${quick.length ? `<div class="svp-quick">${quick.map((q, i) => `<button type="button" class="svp-chip" data-q="${i}">${svpEsc(q[0])}</button>`).join('')}</div>` : ''}${tick ? `<button type="button" class="svp-tick" role="checkbox" aria-checked="false"><i>${svpIcon('check', 16)}</i><span>${svpEsc(tick)}</span></button>` : ''}</div><div class="svp-ask">${tells ? `<p>${svpEsc(tells)}</p>` : ''}<button type="button" class="svp-main1">${svpEsc(label)}</button></div>`,
+            wire(el, sheet) {
+                const ta = svpOne('textarea', el), go = svpOne('.svp-main1', el), moms = svpOne('.svp-moms', el), notes = () => moments ? moments.list() : [];
+                ta.value = words;
+                const whole = () => { const t = ta.value.trim(); return notes().concat(t ? [{ t: when, text: t, file: at?.file || '' }] : []); };
+                const draw = () => {
+                    const list = notes(), has = !!ta.value.trim();
+                    go.disabled = !has && !list.length; go.textContent = list.length + (has ? 1 : 0) > 1 ? `Send ${list.length + (has ? 1 : 0)} notes` : label;
+                    moms.innerHTML = list.map((n, i) => `<div class="svp-mom"><b>${svpEsc(clock(n.t).replace('At ', ''))}</b><span>${svpEsc(n.text)}</span><button type="button" data-x="${i}" aria-label="Remove this note">${svpIcon('close', 18)}</button></div>`).join('');
+                    const w = svpOne('[data-k=when]', el); if (w) { w.hidden = !at || at.seconds < 1; w.textContent = clock(when); svpOne('[data-k=add]', el).hidden = !has; }
+                    ta.style.height = 'auto'; ta.style.height = Math.min(260, Math.max(innerHeight < 600 ? 72 : 112, ta.scrollHeight)) + 'px';
+                };
+                ta.oninput = () => { keep?.(ta.value); draw(); };
+                el.addEventListener('click', e => {
+                    const b = e.target.closest('button');
+                    if (!b || done) return;
+                    if (b.dataset.k === 'when') { when = when == null ? Math.floor(at.seconds) : null; draw(); }
+                    else if (b.dataset.k === 'add') { moments.set(whole()); ta.value = ''; keep?.(''); sheet.close(); again?.(); }
+                    else if (b.dataset.x) { moments.set(notes().filter((n, i) => i !== +b.dataset.x)); draw(); }
+                    else if (b.dataset.q) { ta.value = quick[b.dataset.q][1]; keep?.(ta.value); draw(); }
+                    else if (b.classList.contains('svp-tick')) b.setAttribute('aria-checked', b.getAttribute('aria-checked') !== 'true');
+                    else if (b === go) {
+                        done = true;
+                        const text = ta.value.trim(), all = whole();
+                        if (moments) moments.set(all);
+                        sheet.close(); send(text, { tick: svpOne('.svp-tick', el)?.getAttribute('aria-checked') === 'true', notes: all });
+                    }
+                });
+                draw(); if (matchMedia('(min-height: 560px)').matches || !words) ta.focus({ preventScroll: true });
+            } });
+    }
+export { svpReview };
