@@ -1,4 +1,6 @@
 import { svArea } from './040-shared-briefs.js';
+import { currentNav } from './065-core-nav-intake-state.js';
+import { navTo } from './092-core-submit-form-navigation.js';
 import { svPhoneUiListed } from './188-review-stage-switch.js';
 import { _isClientLink, _syncviewClientEntryCapability } from './260-production-refresh-boot.js';
     /* THE NEW PHONE INTERFACE (session Phone Redesign, 2026-12-24), part 1: its switch, always loaded, so it stays tiny.
@@ -13,8 +15,9 @@ import { _isClientLink, _syncviewClientEntryCapability } from './260-production-
         window.svPhoneNewListed(on);
         window.svPhoneNewSync();
     }
-    function _svpSwitch() {
-        if (!window.svPhoneNew?.()) { _svpArea?.stop(); return; }
+    function _svpSwitch(changed) {
+        // Off before the new screens were here: the page under them was not drawn (002), so it is now.
+        if (!window.svPhoneNew?.()) { if (_svpArea) _svpArea.stop(); else if (changed && !_isClientLink && document.getElementById('content')?.childElementCount) navTo(currentNav, false); return; }
         window.svpFrame();
         svArea('phone').then(area => { _svpArea = area; if (window.svPhoneNew()) area.start(); }, () => {
             const main = document.querySelector('#svp .svp-main');

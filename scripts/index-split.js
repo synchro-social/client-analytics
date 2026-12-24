@@ -230,6 +230,17 @@ function loaderSource({ full, parts, lazy, clients, force }) {
                 });
             }
         } catch (e) {}
+        // The new phone interface draws every page a phone opens (002 decided before the first paint): its script travels
+        // with the others, not after them. It still runs last, through svArea.
+        try {
+            if (list === PARTS && LAZY.phone && self.svPhoneNew && self.svPhoneNew()) {
+                var phone = document.createElement('link');
+                phone.rel = 'preload';
+                phone.as = 'script';
+                phone.href = '/' + LAZY.phone;
+                document.head.appendChild(phone);
+            }
+        } catch (e) {}
         for (var i = 0; i < list.length; i++) document.write('<script src="/' + list[i] + '"><\\/script>');
         document.write('<script>(' + function () {
             try {
