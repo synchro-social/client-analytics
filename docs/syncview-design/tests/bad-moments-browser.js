@@ -29,6 +29,8 @@ const work = S => S.deliv[0];
 const type = sel => (page, value) => page.fill(sel, value);
 const inBox = sel => page => page.inputValue(sel);
 const day = ahead => { const d = new Date(); d.setDate(d.getDate() + ahead); return [d.getFullYear(), d.getMonth() + 1, d.getDate()].map(n => String(n).padStart(2, '0')).join('-'); };
+// SyncLinear counts its days in Guatemala, wherever the browser is (220): at six in the evening there it is tomorrow in UTC.
+const workDay = ahead => new Date(Date.now() + ahead * 864e5).toLocaleDateString('en-CA', { timeZone: 'America/Guatemala' });
 const notes = (S, words) => S.comments.filter(c => String(c.body || '').includes(words)).length
   + ['comments', 'graphic_comments', 'caption_comments'].reduce((n, k) => n + (card(S)[k] || []).filter(c => JSON.stringify(c).includes(words)).length, 0);
 
@@ -108,8 +110,8 @@ const SAVES = {
   SyncLinear: {
     status: issuePick('status', { tweak: /Tweak/, in_progress: /In Progress/ }, S => work(S).status),
     assignee: issuePick('assignee', { none: /Unassigned|No assignee/, ed1: /Fixture Editor/ }, S => work(S).assignee_id || 'none'),
-    'due date': Object.assign(issuePick('due', { [day(1)]: /Tomorrow/, [day(7)]: /In one week/ }, S => work(S).due_date), {
-      shown: page => page.locator('[data-prod-prop=due]').textContent().then(t => [day(1), day(7)].find(d => t.includes(String(Number(d.slice(8))))) || t),
+    'due date': Object.assign(issuePick('due', { [workDay(1)]: /Tomorrow/, [workDay(7)]: /In one week/ }, S => work(S).due_date), {
+      shown: page => page.locator('[data-prod-prop=due]').textContent().then(t => [workDay(1), workDay(7)].find(d => t.includes(String(Number(d.slice(8))))) || t),
     }),
     description: {
       values: ['First text', 'Second text'],
