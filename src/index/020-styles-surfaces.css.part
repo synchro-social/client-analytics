@@ -838,6 +838,48 @@
         .cal-native-batch-name::placeholder { color: var(--sv-fg-aaa); font-weight: 500; }
         .cal-native-batch-name:hover { border-color: var(--text-muted); }
         .cal-native-batch-name:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 1px; }
+        /* From the filming plan (Sidney, 23 Dec 2026): the videos of the plan as a list to tick, 242-create-post-plan. */
+        .cal-plan-toggle { grid-template-columns: 1fr 1fr; margin-top: 14px; }
+        .cal-plan-note { margin-top: 14px; }
+        .cal-plan-head { display: flex; align-items: center; gap: 12px; margin-top: 14px; }
+        .cal-plan-head .sv-select { flex: 0 1 auto; min-width: 150px; max-width: 72%; }
+        .cal-plan-head .sv-select-menu { min-width: 250px; }
+        .cal-plan-head .sv-option-tag { background: none; padding: 0; color: var(--text-muted); font-weight: 500; font-size: 0.74rem; }
+        .cal-plan-link { margin-left: auto; display: inline-flex; align-items: center; gap: 4px; flex: none; font-size: 0.78rem; font-weight: 600; color: var(--text-secondary); text-decoration: none; }
+        .cal-plan-link:hover { color: var(--text-primary); }
+        .cal-plan-link svg, .cal-plan-closed svg { width: 11px; height: 11px; }
+        .cal-plan-link:focus-visible, .cal-plan-open:focus-visible, .cal-plan-row input[type="checkbox"]:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 1px; }
+        .cal-plan-list { margin-top: 10px; border: 1px solid var(--border); border-radius: 10px; overflow: hidden; background: var(--white); }
+        .cal-plan-scroll { max-height: 378px; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }
+        .cal-plan-scroll.has-open { max-height: 600px; }
+        .cal-plan-row { display: flex; align-items: center; gap: 11px; min-height: 42px; box-sizing: border-box; padding: 0 4px 0 12px; border-top: 1px solid var(--border); font-size: 0.84rem; font-weight: 500; color: var(--text-primary); }
+        .cal-plan-list > .cal-plan-row:first-child { border-top: 0; }
+        .cal-plan-row.is-all { background: var(--bg); font-weight: 700; font-variant-numeric: tabular-nums; }
+        .cal-plan-row.is-all label { cursor: pointer; padding: 10px 0; }
+        .cal-plan-row input[type="checkbox"] { width: 16px; height: 16px; margin: 0; flex: none; accent-color: var(--notify-bg); cursor: pointer; }
+        .cal-plan-row input[type="checkbox"]:disabled { cursor: default; }
+        .cal-plan-row > b { flex: none; min-width: 17px; font-weight: 600; text-align: right; color: var(--text-muted); font-variant-numeric: tabular-nums; }
+        .cal-plan-name { flex: 1; min-width: 0; padding: 10px 0; line-height: 1.35; overflow-wrap: anywhere; cursor: pointer; }
+        .cal-plan-row .cal-native-name-input { flex: 1; min-width: 0; width: auto; height: 34px; margin-left: -6px; padding: 0 8px; font-size: 0.84rem; }
+        .cal-plan-row em { flex: none; margin-left: auto; padding-right: 8px; font-style: normal; font-size: 0.76rem; font-weight: 500; color: var(--text-muted); }
+        .cal-plan-row.is-taken, .cal-plan-row.is-taken .cal-plan-name { color: var(--text-muted); cursor: default; }
+        .cal-plan-open { flex: none; display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 32px; padding: 0; border: 0; border-radius: 7px; background: none; color: var(--text-muted); cursor: pointer; }
+        .cal-plan-open:hover { background: var(--bg); color: var(--text-primary); }
+        .cal-plan-open svg { width: 12px; height: 12px; }
+        .cal-plan-open[aria-expanded="true"] svg { transform: rotate(180deg); }
+        .cal-plan-body { padding: 4px 12px 14px 56px; }
+        .cal-plan-body .cal-native-desc { margin-top: 0; }
+        .cal-plan-closed { margin-top: 14px; border: 1px solid var(--border); border-radius: 10px; padding: 16px; font-size: 0.84rem; line-height: 1.5; color: var(--text-secondary); }
+        .cal-plan-closed b { display: block; font-weight: 700; color: var(--text-primary); }
+        .cal-plan-closed > div { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+        .cal-plan-closed a { display: inline-flex; align-items: center; gap: 5px; text-decoration: none; }
+        @media (max-width: 600px) {
+            .cal-plan-row { min-height: 48px; }
+            .cal-plan-open { width: 44px; height: 44px; }
+            .cal-plan-body { padding-left: 12px; }
+            .cal-plan-scroll, .cal-plan-scroll.has-open { max-height: none; overflow: visible; }
+            .cal-plan-row .cal-native-name-input, .cal-plan-body .cal-native-desc-ed.prod-desc { font-size: 16px; }
+        }
         /* Batch description in Create Post (2026-12-10). The editor is the
            Production description editor, so it needs the --prod-* colours it
            reads; they are mapped onto the dialog's own tokens here. */
@@ -9835,8 +9877,48 @@ button.fv-ask-w { cursor: text; }
 .fv-ask-b.is-not { color: var(--warn-ink, var(--cal-notes-accent-fg)); border-color: currentColor; }
 .fv-ask-f { flex: 1 0 100%; display: flex; gap: 6px; margin: 4px 0 2px 40px; }
 .fv-ask-f input { flex: 1 1 0; min-width: 0; height: 28px; padding: 0 9px; border: 1px solid var(--border-light); border-radius: 6px; background: var(--white); font: inherit; color: var(--text-primary); }
-.prod-frame-notes:empty { display: none; }
-.prod-frame-notes { margin: 22px 0 4px; }
+/* A task in SyncLinear opens on the work (246): the cut or the picture, what to change next to it. */
+.prod-work { --fv-h: min(56vh, 480px); display: flex; align-items: flex-start; gap: 22px; margin: 4px 0 24px; }
+.prod-cut { flex: 0 0 auto; width: calc(var(--fv-h) * var(--fv-ar, 0.5625)); max-width: 48%; }
+.prod-cut > .fv-stage-foot { display: none; }
+.prod-cut > .fv-player { width: 100%; border-radius: 10px; }
+.prod-cut:empty { display: block; aspect-ratio: 9 / 16; border-radius: 10px; background: var(--sv-bg-000); }
+.prod-work:has(> .prod-cut[data-orient="landscape"]) { flex-direction: column; align-items: stretch; gap: 16px; }
+.prod-cut[data-orient="landscape"] { max-width: 100%; }
+.prod-pic { flex: 0 0 auto; width: min(38%, 250px); }
+.prod-pic > a { position: relative; display: flex; align-items: center; justify-content: center; min-height: 120px; border-radius: 10px; overflow: hidden; background: var(--prod-hover); color: var(--prod-faint); }
+.prod-pic img { display: block; width: 100%; max-height: 480px; object-fit: contain; }
+.prod-pic svg { display: none; width: 34px; height: 34px; }
+.prod-pic.is-broken img { display: none; }
+.prod-pic.is-broken svg { display: block; }
+.prod-pic-video { margin-top: 6px; }
+.prod-work-side { flex: 1 1 0; min-width: 0; }
+.prod-work:not(.is-bare):not(:has(.prod-asked > *)) > .prod-work-side { display: none; }
+.prod-asked:empty { display: none; }
+.prod-asked-when { color: var(--text-secondary); }
+.prod-asked-text { display: block; }
+.prod-asked-wait { display: grid; gap: 12px; padding-top: 4px; }
+.prod-asked-wait > i, .prod-rules-wait > i { display: block; height: 12px; width: 92%; }
+.prod-asked-wait > i:first-child, .prod-rules-wait > i:first-child { width: 46%; }
+.prod-rules-wait { display: grid; gap: 9px; padding: 6px 0; }
+.prod-rules-h { margin: 8px 0 3px; font-size: 12px; font-weight: 600; color: var(--prod-muted); }
+.prod-rules-l { margin: 0; padding-left: 15px; font-size: 12.5px; line-height: 18px; color: var(--prod-strong); }
+.prod-rules-l li { margin: 0 0 5px; overflow-wrap: anywhere; }
+.prod-rules-all { display: inline-block; margin-top: 4px; font-size: 12px; font-weight: 500; color: var(--prod-link); text-decoration: none; }
+.prod-rules-all:hover { text-decoration: underline; }
+.prod-rules-in { display: none; }
+/* A link that works says nothing; only a real problem is written next to it. */
+.prod-asset-row:not(.trl-prod-v, .trl-prod-row) > .prod-asset-state:is([data-state="available"], [data-state="unverified"], [data-state="missing"]) { display: none; }
+.prod-asset-row:not(.trl-prod-v, .trl-prod-row) { grid-template-columns: minmax(125px, .6fr) minmax(150px, 1.6fr) auto 42px; }
+.prod-asset-row:not(.trl-prod-v, .trl-prod-row) > .prod-asset-edit { grid-column: 4; }
+@media (max-width: 900px) { .prod-rules-in { display: block; margin: 0 0 18px; } }
+@media (max-width: 600px) {
+ .prod-work { --fv-h: 44dvh; flex-direction: column; align-items: stretch; gap: 16px; }
+ .prod-cut { max-width: 100%; align-self: center; }
+ .prod-pic { width: 100%; max-width: 260px; }
+ .prod-asset-row:not(.trl-prod-v, .trl-prod-row) { grid-template-columns: 1fr auto auto; }
+ .prod-asset-row:not(.trl-prod-v, .trl-prod-row) > .prod-asset-edit { grid-column: 3; }
+}
 .fv-bar { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; gap: 8px; }
 .fv-bar-left { justify-self: start; display: inline-flex; align-items: center; gap: 6px; min-width: 0; }
 .fv-clock { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: clip; font-size: 0.74rem; font-weight: 600; font-variant-numeric: tabular-nums; }

@@ -1,4 +1,7 @@
 import { _calNativeDescChanged, _calNativeDescClearDraft, _calNativeDescEntry, _calNativeDescForSubmit, _calNativeDescHtml, _calNativeDescRefreshSlot, _calNativeDescWriteExisting } from './241-create-post-description.js';
+import {
+  svPlanCreateWord, svPlanHtml, svPlanLoad, svPlanNumbers, svPlanOn, svPlanPicked, svPlanSaved, svPlanStart, svPlanSync, svPlanToggleHtml
+} from './242-create-post-plan.js';
 import { _prodDescRichCaret, _prodDescRichSetCaret } from './240-production-description.js';
 import { svLayerOverlay, svLayerRelease } from './041-core-layers.js';
 import { svCarouselMiniChipHtml } from './191-carousel-preview.js';
@@ -52,7 +55,7 @@ import {
   _calAutosizeTextareas, _calCloseNativePost, _calFlushCardSave, _calInsertLocalBlankCard,
   _calNativeBatchCompatible, _calNativeBatchDisplayName, _calNativeBatchLists,
   _calNativeBatchMatches, _calNativeBatchMaxOrdinal, _calNativeBatchNameFor, _calNativeBatchOptionsHtml,
-  _calNativeBatchStartMeta, _calNativeDraftClear, _calNativeDraftRestore, _calNativeParentUuids, _calNativePostCount, _calNativePostCountMax,
+  _calNativeBatchStartMeta, _calNativeDraftMade, _calNativeDraftRestore, _calNativeParentUuids, _calNativePostCount, _calNativePostCountMax,
   _calNativePostNamesFor, _calNativePostNamesHtml, _calNativePostState, _calNativeReceiptHtml,
   _calNativeTitleOrdinal, _calNativeVideoEditorPool, _calSetNativeBatchOptionsHtml,
   _calSetNativePostState, _calClientPartLocked, _calClientThumbLockAttr, _calClientThumbLocked, CAL_CLIENT_LOCKED_WORD,
@@ -253,7 +256,7 @@ import { _svWait } from './133-core-loading-skeletons.js';
         // single-team count staged comes back inside the halved ceiling.
         const postCount = _calNativePostCount(state);
         const postCountMax = _calNativePostCountMax(mode);
-        state.postCount = postCount;
+        if (!svPlanOn(state)) state.postCount = postCount;
         const lists = _calNativeBatchLists(state.batchOptions, mode, state.batchPostCounts);
         const compatible = lists.compatible;
         // Keep the batch the user already picked checked across a mode
@@ -437,7 +440,8 @@ import { _svWait } from './133-core-loading-skeletons.js';
                           onchange: '_calSetNativePostEditor()' })}`}
                 </div>` : '';
         const pending = state.batchesPending && state.videoEditorStatus === 'loading';
-        const blocked = pending || state.batchLoadFailed || (state.batchesPending && priorChoice?.value === 'batch');
+        state.createBlocked = !!(pending || state.batchLoadFailed || (state.batchesPending && priorChoice?.value === 'batch'));
+        const blocked = state.createBlocked || !postCount;   // nothing ticked in the filming plan yet
         const previous = state.batchesPending
             ? '<span id="calNativeBatchWait">' + _svWait('Loading batches', ['180px']) + '</span>'
             : compatible.length ? `<label><input type="radio" id="calNativePrevBatchRadio" name="calNativeBatchChoice" value="batch" data-batch-id="${_calEscAttr(prevBatchId)}"${prevBatchChecked ? ' checked' : ''} onchange="_calSetNativeBatchChoice()"><span class="cal-native-batch-title">Add to a previous batch</span></label>` : '';
@@ -477,7 +481,7 @@ import { _svWait } from './133-core-loading-skeletons.js';
                     focusKept = { sel: '#' + CSS.escape(el.id) };
                     /* The batch description is a contenteditable: its caret is
                        a block and an offset, not selectionStart. */
-                    if (el.id === 'calNativeDesc') focusKept.richCaret = _prodDescRichCaret(el);
+                    if (el.id === 'calNativeDesc' || el.id === 'calPlanBrief') focusKept.richCaret = _prodDescRichCaret(el);
                 }
                 else if (el.matches('.cal-import-x, .cal-import-btn-ghost')) {
                     focusKept = { sel: el.matches('.cal-import-x') ? '.cal-import-x' : '.cal-import-btn-ghost' };
@@ -510,6 +514,8 @@ import { _svWait } from './133-core-loading-skeletons.js';
                     <label><input type="radio" name="calNativeModeChoice" value="video"${mode === 'video' ? ' checked' : ''} onchange="_calSetNativePostMode(this.value)"><span>Video only</span></label>
                     <label><input type="radio" name="calNativeModeChoice" value="thumbnail"${mode === 'thumbnail' ? ' checked' : ''} onchange="_calSetNativePostMode(this.value)"><span>Thumbnail only</span></label>
                 </div>
+                ${svPlanToggleHtml(state)}
+                ${svPlanOn(state) ? `${state.restoredDraft ? `<div class="cal-plan-note">${_svDraftNoteHtml(`onclick="_calNativeDraftDiscard()"`)}</div>` : ''}<div id="calNativePlanSlot">${svPlanHtml(state)}</div>` : `
                 <div class="cal-native-count-row" oninput="_calSetNativePostCount(event.target.value, true)">
                     <label for="calNativePostCount">How many posts?</label>
                     ${_svStepperHtml('calNativePostCount', postCount, {
@@ -522,7 +528,7 @@ import { _svWait } from './133-core-loading-skeletons.js';
                     ${state.restoredDraft ? _svDraftNoteHtml(`onclick="_calNativeDraftDiscard()"`) : ''}
                     <div class="cal-native-name-label" id="calNativePostNamesLabel">${postCount === 1 ? 'Post name' : 'Post names'}<span class="cal-native-name-optional">optional</span></div>
                     <div id="calNativePostNames">${_calNativePostNamesHtml(state, postCount, mode)}</div>
-                </div>
+                </div>`}
                 ${editorPickerHtml}
                 ${designerPickerHtml}
                 <div class="cal-native-batch-block" style="margin-top: 14px;">
@@ -539,7 +545,7 @@ import { _svWait } from './133-core-loading-skeletons.js';
             </div>
             <div class="cal-import-foot">
                 <button class="cal-import-btn-ghost" type="button" onclick="_calCloseNativePost()">Cancel</button>
-                <button class="cal-import-btn-primary" type="button" id="calNativePostCreate" onclick="_calSubmitNativePost()"${blocked ? ' disabled' : ''}>Create post</button>
+                <button class="cal-import-btn-primary" type="button" id="calNativePostCreate" onclick="_calSubmitNativePost()"${blocked ? ' disabled' : ''}>${svPlanCreateWord(state)}</button>
             </div>`;
         if (focusKept) {
             try {
@@ -558,6 +564,7 @@ import { _svWait } from './133-core-loading-skeletons.js';
             const desc = document.getElementById('calNativeDesc');
             if (desc && keptDescScroll) desc.scrollTop = keptDescScroll;
         } catch (e) {}
+        svPlanSync();
         /*
          * The ends, on the FIRST paint.
          *
@@ -639,8 +646,12 @@ import { _svWait } from './133-core-loading-skeletons.js';
             return;
         }
         state.mode = ['video', 'thumbnail', 'both'].includes(context.mode) ? context.mode : state.mode;
-        state.postCount = numbers.length || 1;
-        state.postNames = numbers.map(nameOf);
+        if (context.posts_from === 'plan') svPlanSaved(state, items, numbers, nameOf);
+        else {
+            state.source = 'type';
+            state.postCount = numbers.length || 1;
+            state.postNames = numbers.map(nameOf);
+        }
         state.batchName = payload.batch && payload.batch.name ? String(payload.batch.name) : '';
         if (payload.batch && typeof payload.batch.description === 'string' && payload.batch.description.trim()) {
             /* Text written here since that submission is newer and stays. */
@@ -858,12 +869,14 @@ import { _svWait } from './133-core-loading-skeletons.js';
             batchName: '', postNames: [],
             videoEditors: [], graphicDesignerId: '', videoEditorId: '', videoEditorSuggestedId: '', videoEditorRankedFirstId: '', videoEditorStatus: 'loading',
         });
+        if (surface === 'calendar') svPlanStart(_calNativePostState);
         _calNativeDraftRestore(_calNativePostState);
         const editorState = _calNativePostState;
         // Post names and the new-batch draft are local. They need neither
         // the roster nor a batch read. Keep the original submission gate.
         _calRenderNativePostChoice();
         overlay.querySelector?.('.cal-import-modal')?.focus({ preventScroll: true });
+        svPlanLoad(editorState);   // the filming plan: never holds the window up, and says nothing when there is none
         /* Loaded alongside the batch options rather than before them: the
            picker must never hold the dialog open, and a roster or load read
            that fails leaves Create Post working exactly as it did before. */
@@ -974,7 +987,7 @@ import { _svWait } from './133-core-loading-skeletons.js';
                 overlay.dataset.busy = '0';
                 controls.forEach(el => { el.inert = false; });
                 modal.removeAttribute('aria-busy');
-                if (button) { button.disabled = false; button.textContent = 'Create post'; }
+                if (button) { button.disabled = false; button.textContent = svPlanCreateWord(state); }
                 const message = errorBox && !errorBox.hidden && errorBox.textContent;
                 if (state.refreshAfterCreate) {
                     state.refreshAfterCreate = false;
@@ -1133,7 +1146,9 @@ import { _svWait } from './133-core-loading-skeletons.js';
            comments, so a lone one here reads as an opening string and the
            extractor runs off the end of this function. This very comment
            caused that failure once, by spelling out the character.) */
+        const planned = svPlanOn(state) ? svPlanPicked(state) : null;   // ticked in the filming plan
         const postCount = _calNativePostCount(state);
+        if (!postCount) return;
         /*
          * Sent ONLY when the person overrode the suggestion.
          *
@@ -1174,9 +1189,11 @@ import { _svWait } from './133-core-loading-skeletons.js';
            a saved job named one thing must not resume under another. */
         const postNames = _calNativePostNamesFor(state, postCount);
         const batchName = _calNativeBatchNameFor(state);
+        const numbers = planned && choice === 'new' ? svPlanNumbers(state, postCount) : Array.from({ length: postCount }, (unused, index) => index + 1);
         const videos = Array.from({ length: postCount }, (unused, index) => ({
-            number: index + 1, main_cam: '', side_cam: '', audio: '', dueDate: dueISO,
-            name: postNames[index] || ''
+            number: numbers[index], main_cam: '', side_cam: '', audio: '', dueDate: dueISO,
+            name: postNames[index] || '',
+            ...(planned ? { notes: planned[index].brief, thumbnail_notes: '' } : {})
         }));
         // The mode is part of the intent: a saved "both" job and a new
         // "thumbnail" attempt are different work, and must conflict rather
@@ -1190,6 +1207,7 @@ import { _svWait } from './133-core-loading-skeletons.js';
             ...(graphicUnassigned ? { graphic_unassigned: true } : {}),
             ...(videoSelf ? { video_self: true } : {}),
             ...(graphicSelf ? { graphic_self: true } : {}),
+            ...(planned ? { posts_from: 'plan', post_numbers: numbers, post_briefs: planned.map(video => video.brief) } : {}),
             post_names: postNames, batch_name: choice === 'new' ? batchName : '',
             ...(choice === 'new' && desc.text ? { batch_description: desc.text } : {}),
             batch_id: choice === 'latest' ? String(latest.id || '') : '',
@@ -1212,6 +1230,7 @@ import { _svWait } from './133-core-loading-skeletons.js';
             }, {
                 surface, materialization_source: surface === 'sxr' ? 'samples-native' : 'calendar-native', batch_choice: choice,
                 clientSlug: state.clientSlug, clientName: state.clientName, mode,
+                ...(planned ? { posts_from: 'plan' } : {}),
                 videos: videos.map(video => ({ number: video.number })), ..._linearIntakeActorContext(identity)
             }, seed));
         let pending;
@@ -1247,7 +1266,7 @@ import { _svWait } from './133-core-loading-skeletons.js';
                 result = await _resumeNativeIntakeJob(reason, pending);
             }
             const first = result && Array.isArray(result.items) ? result.items.find(item => item && item.card_id) : null;
-            _calNativeDraftClear(state);   // created: the names are no longer unsaved
+            _calNativeDraftMade(state, planned ? 'plan' : 'type');   // created: no longer unsaved
             /* A new batch's description went with the posts. An existing batch's
                draft is cleared only by its own confirmed save, never here. */
             if (descTarget === 'new') _calNativeDescClearDraft(state, descTarget);

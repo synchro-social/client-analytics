@@ -22,7 +22,7 @@ import { _prodDescRichSerialize } from './240-production-description.js';
         'data-prod-group', 'data-prod-client-card', 'data-prod-col', 'data-prod-comment-id', 'data-prod-comment-form',
         'data-prod-description', 'data-prod-description-control', 'data-prod-assets', 'data-prod-asset-slot',
         'data-prod-assets-editor-slot', 'data-trl-slot', 'data-trl-editor', 'data-prod-prop', 'data-prod-fact', 'data-prod-section',
-        'data-prod-subissue-of', 'data-prod-row-check', 'data-prod-assign'
+        'data-prod-subissue-of', 'data-prod-row-check', 'data-prod-assign', 'data-prod-work', 'data-prod-cut', 'data-prod-pic', 'data-prod-asked'
     ];
     function _prodPaintKey(n) {
         if (n.nodeType !== 1) return '';
@@ -49,11 +49,12 @@ import { _prodDescRichSerialize } from './240-production-description.js';
         /* A grey loading shape carries the moment it was drawn (_prodSkeletonPhaseStyle). Its own animation is already
            running: only a different size is news to it. */
         attr(a, name, value) {
+            if (a.hasAttribute('data-prod-cut')) return false;   // the video's place belongs to the player (187)
             const now = name === 'style' && value ? a.getAttribute('style') || '' : '';
             return !(PROD_PAINT_DELAY_RX.test(now) && now.replace(PROD_PAINT_DELAY_RX, '') === value.replace(PROD_PAINT_DELAY_RX, ''));
         },
         inside(a) {
-            if (a.hasAttribute('data-prod-rows')) return false;
+            if (a.hasAttribute('data-prod-rows') || a.hasAttribute('data-prod-cut')) return false;
             if (a.getAttribute('data-prod-description-control') !== 'rich') return true;
             /* The description being written: while the box holds exactly the draft, its text, caret, selection and undo
                are the person's. Only a draft that was changed for them (an image that finished uploading) is written. */

@@ -281,6 +281,14 @@ Roles used below: **Admin** (Kasper and the owner), **SMM** (social media manage
 - **Who:** staff. Open it with **Create Post** on the Sheet.
 - **Choices in the dialog:**
   - **Video + Thumbnail**, **Video only** or **Thumbnail only**.
+  - **From the filming plan** or **Type them** (Calendar only, for a client whose filming plan has videos in it). The window opens on the choice you used last, and on the plan the first time.
+    - **From the filming plan** lists the videos of the plan's newest part, usually this month's. The month beside the list opens another part. Nothing is ticked at first. Tick the videos you want, or the box at the top for all of them, up to 50 at once when each has a thumbnail. **Create 3 posts** says how many you are about to make.
+    - A video that already has a card with the same name is grey and says "On the calendar".
+    - Press the arrow on a video to see its text. That text becomes the description of the video task, with a link back to the plan. You can change the name and the text there. This changes the posts, never the plan.
+    - In a new batch each post keeps its number from the plan. In a batch that already has posts, the numbers go on from there, and the text still says which video of the plan it is.
+    - The thumbnail's description stays empty, so its automatic title is written as usual.
+    - What you ticked and changed is kept, also while you look at **Type them**, close the window or refresh. If the plan was edited since, a renamed video keeps its tick and your text. One that was taken out stays in the list, marked "Not in the plan now", or a line says it is not ticked any more.
+    - If the plan can't be opened, the window says so, with **Try again**. **Type them** works as always.
   - **How many posts?** Type a number or use the minus and plus buttons. The name fields and preview update as you type. The limit is 100 sub-issues in total.
   - **Post name(s)** are optional, 160 letters at most (the window says so when a name is full). Names you have not created yet, and who does the work, come back after a refresh or a closed window. You can type as soon as the window opens, while the editor and batch lists load. A read error leaves the text in the window.
   - **Who edits the video?** Four choices, always in view:
@@ -1283,7 +1291,8 @@ Visibility below comes from page source and role checks. Shared rules live in [s
 | SyncLinear views and attribution | Staff. | [220-production-attribution-views.js.part](../src/index/220-production-attribution-views.js.part). List, board, filters, ownership and parents. |
 | SyncLinear create and canonical comments | Staff; client operations stay scoped. | [230-production-create-comments.js.part](../src/index/230-production-create-comments.js.part). Native creation and comment lifecycle. |
 | SyncLinear descriptions and images | Staff. | [240-production-description.js.part](../src/index/240-production-description.js.part). Brief editing and image attachments. |
-| SyncLinear trial reel file rows | Staff, behind `trial_reels_pages`. | [245-production-trial-versions.js.part](../src/index/245-production-trial-versions.js.part). One Deliverable file row per version in the video sub-issue's Assets. |
+| SyncLinear trial reel file rows | Staff, behind `trial_reels_pages`. | [245-production-trial-versions.js.part](../src/index/245-production-trial-versions.js.part). One Deliverable file row per version in the video sub-issue's Files. |
+| SyncLinear task opens on the work | Staff. | [246-production-task-work.js.part](../src/index/246-production-task-work.js.part). The description, the cut or the picture, what to change, and a few of the client's rules on an opened task. |
 | SyncLinear dates, assignees and labels | Staff; role and team gates apply. | [250-production-controls-data.js.part](../src/index/250-production-controls-data.js.part). Native work controls and read projection. |
 | SyncLinear thumbnail titles | Every signed-in staff member (no switch since 2026-10-29); only admins and SMMs can run it. | [255-production-thumbnail-titles.js.part](../src/index/255-production-thumbnail-titles.js.part). "Thumbnail titles" and "Write title" start a server run from the filming plan; a person's text is never overwritten without Keep mine. |
 | Submit | Admin and SMM; public intake has its own entry. | [200-intake-data-startup.js.part](../src/index/200-intake-data-startup.js.part). Native video and graphic submission. |
