@@ -23,6 +23,23 @@ Owner's go: 24 Dec 2026. Client links are not part of this and do not change.
 
 `staff_logins` says which Google account belongs to which person. It is its own table because the browser can read `team_members`.
 
+## Signing in
+
+`staff-sign-in` gives out the passes. The button on the page is Google's own (`101-google-sign-in.js.part`).
+
+- **Google:** the browser brings a token signed by Google. The function checks the signature, that it was made for our client id, that it is
+  fresh, and that Google itself runs the mailbox (Gmail, or the company's own Google account). Then the address must be in `staff_logins`. The
+  first time, the Google account is tied to the person (`google_sub`): after that the account counts, not the address.
+- **Emergency code:** works while Google does not. Only an admin signed in with their own pass can make one (staff menu, Emergency codes).
+- **A new person:** `insert into public.staff_logins (member_id, email) values ('...', '...')`, address in small letters. Never in this
+  public repository. **A person who changed Google account:** set `google_sub = null` and the new address.
+
+**The switch** is the runtime flag `staff_google_sign_in`: `{"mode": "off" | "preview" | "on", "client_id": "...", "member_ids": [...]}`. Preview
+is for the people listed only. Off hides the button and refuses new Google sign-ins; passes already given and codes keep working.
+
+The client id is public. It belongs to the company's Google Cloud project; the site address must be listed there under Authorized
+JavaScript origins, so the button does not work on preview addresses.
+
 ## What the answers mean
 
 - **401 `staff_pass_not_valid`**: unknown, cancelled or ended pass, or a person who is switched off. The person has to sign in again.
@@ -51,4 +68,4 @@ Owner's go: 24 Dec 2026. Client links are not part of this and do not change.
    values. `ONBOARDING_STAFF_KEY` and `CREDENTIALS_STAFF_KEY` open some functions too, with no person behind them (client passwords,
    onboarding answers, filming plans, caption jobs, weekly reports): they go in the same step, after the automations that send them moved.
 
-Tests: `test/staff-pass.js` (it also fails when a new function checks a staff key without accepting a pass), `test/key-verify-behavior.js`.
+Tests: `test/staff-sign-in.js`, `docs/syncview-design/tests/google-sign-in-browser.js`, `test/staff-pass.js` (it also fails when a new function checks a staff key without accepting a pass), `test/key-verify-behavior.js`.

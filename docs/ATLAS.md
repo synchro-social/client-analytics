@@ -54,7 +54,8 @@ Roles used below: **Admin** (Kasper and the owner), **SMM** (social media manage
 
 - Every staff page is covered by a sign-in screen until you sign in. Client links and the onboarding forms do not ask for it.
 - **Staff sign in** card: pick **Your name** from the team list, type your **Role key** (the eye button shows or hides it), press **Continue**. A wrong key says "That role key does not match the selected name."
-- Your role (Admin, SMM or Creative) comes from the key, and decides what you can do. The key stays saved on that device ("Verified on this device"), so you only sign in once per browser.
+- **Sign in with Google** (while the `staff_google_sign_in` switch is on for you): choose your work Google account and you are in, under your own name. **Use a role key or an emergency code** opens the two fields; an emergency code works without choosing a name and without Google. An account that is not on the team list is told so.
+- Your role (Admin, SMM or Creative) comes from the key or from the team list, and decides what you can do. The key stays saved on that device ("Verified on this device"), so you only sign in once per browser.
 - When a page needs a higher role you get a plain message, for example "Work-day planning requires an Admin or SMM account." Sign out and sign in with the right account.
 
 #### Account menu (person icon, top right)
@@ -64,6 +65,8 @@ Roles used below: **Admin** (Kasper and the owner), **SMM** (social media manage
 - **Time Off**: your leave page (shown while the `pto_v1` switch is on; it is on).
 - **Onboarding**: the onboarding forms inbox (Admin, SMM, Creative).
 - **Client Credentials**: the client logins vault (Admin, SMM).
+- **Sign in with Google**: moves you from the role key to your own Google account (only while you use a role key and the switch is on for you).
+- **Emergency codes** (Admin, signed in with Google): make a code that signs one person in when Google does not work, see who has one, and cancel it. A code is shown once. Cancelling it also signs out whoever used it.
 - **Dark mode** on/off, and **Original status colors** (use the classic workflow colour palette). Both are remembered per browser.
 - **Messages** sits beside the menu as its own button, for Admin and SMM only (editors have no inbox).
 
@@ -1318,7 +1321,7 @@ Visibility below comes from page source and role checks. Shared rules live in [s
 | SMM weekly report form and viewer | Admin and SMM submit; admin manages. | [112-smm-weekly-reports.js.part](../src/index/112-smm-weekly-reports.js.part). Manager updates and report history. |
 | Standard and AI onboarding forms | Public form entry. | [100-onboarding-staff-controls.js.part](../src/index/100-onboarding-staff-controls.js.part). Submission, autosave and fallback capture. |
 | Sales intake form | Admin Kasper form. | [310-sales-intake-hiring.js.part](../src/index/310-sales-intake-hiring.js.part). Sales agreement inputs. |
-| Staff sign in and account menu | Staff entry; verified roles afterward. | [100-onboarding-staff-controls.js.part](../src/index/100-onboarding-staff-controls.js.part). Roster and personal role key verification. |
+| Staff sign in and account menu | Staff entry; verified roles afterward. | [100-onboarding-staff-controls.js.part](../src/index/100-onboarding-staff-controls.js.part). Roster and personal role key verification; [Google and emergency codes](../src/index/101-google-sign-in.js.part). |
 | Phone staff shell | Staff on a phone-width screen (767px or narrower); nothing is built at desktop widths. | [099-staff-phone-bar.js.part](../src/index/099-staff-phone-bar.js.part) and [099-phone-staff-shell.js.part](../src/index/099-phone-staff-shell.js.part). One title row with Tabs and More in place of the desktop header; every row presses an existing control. |
 | Client link boot and update screen | Scoped client review entry. | [260-production-refresh-boot.js.part](../src/index/260-production-refresh-boot.js.part). Strict token validation, startup and stale callers. |
 | Quick jump and shared client picker | Staff. | [096-quick-jump.js.part](../src/index/096-quick-jump.js.part). Cross-screen navigation; 095-shared-client owns shared selection and 098-smm-clients the "My clients" rule. |
@@ -1686,6 +1689,7 @@ There are 75 entrypoint folders and one shared helper folder (`_shared`) here (c
 | <!-- atlas:edge thumbnail-revision-scan -->[`thumbnail-revision-scan`](../supabase/functions/thumbnail-revision-scan/index.ts) | The scheduled scanner (pg_cron dispatch every 10 minutes) discovers Drive thumbnail changes. | Live v80. [On merge](../.github/workflows/deploy-edge-functions-on-merge.yml) |
 | <!-- atlas:edge note-reactions -->[`note-reactions`](../supabase/functions/note-reactions/index.ts) | Signed-in staff put an emoji on a note, or take their own back; kept on the card (`note_reactions`). | [On merge](../.github/workflows/deploy-edge-functions-on-merge.yml) |
 | <!-- atlas:edge frame-notes -->[`frame-notes`](../supabase/functions/frame-notes/index.ts) | Signed-in staff: what was asked on a video in Frame.io, on this version and the one before; the editor's Done or "Can't do it" (`frame_note_ticks`); and Kasper's timed notes written on Frame.io. | [On merge](../.github/workflows/deploy-edge-functions-on-merge.yml) |
+| <!-- atlas:edge staff-sign-in -->[`staff-sign-in`](../supabase/functions/staff-sign-in/index.ts) | Signs one person in with their Google account or an emergency code, and gives their browser a personal pass; admins make and cancel codes; signing out cancels the pass ([guide](ops/STAFF_SIGN_IN.md)). | Switch `staff_google_sign_in`. [On merge](../.github/workflows/deploy-edge-functions-on-merge.yml) |
 | <!-- atlas:edge staff-usage -->[`staff-usage`](../supabase/functions/staff-usage/index.ts) | Signed-in staff pages report the pages and tabs opened, how long they took and which tab an SMM approval came from ([guide](ops/STAFF_USAGE.md)). Write only. | [On merge](../.github/workflows/deploy-edge-functions-on-merge.yml) |
 | <!-- atlas:edge weekly-backup -->[`weekly-backup`](../supabase/functions/weekly-backup/index.ts) | Weekly off-site backup: the Cloudflare Worker `syncview-weekly-backup` (Sundays 07:17 UTC) starts it with `WEEKLY_BACKUP_KEY`; it copies every `public` table in small signed gzip parts into a new folder in the SyncView Backups Shared Drive and starts its own next step until `manifest.json` is written. Read only on the database. [Runbook](ops/WEEKLY_BACKUP.md). | Live v7 (deployed by hand 15 Dec, full run tested). [On merge](../.github/workflows/deploy-edge-functions-on-merge.yml) |
 | <!-- atlas:edge workload-plan -->[`workload-plan`](../supabase/functions/workload-plan/index.ts) | Staff reads native Workload; admin and SMM edit internal plan dates. | Live v65. [On merge](../.github/workflows/deploy-edge-functions-on-merge.yml); fallback [deploy-single-function.yml](../.github/workflows/deploy-single-function.yml) |

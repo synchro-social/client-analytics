@@ -14,6 +14,9 @@ import {
   _ptoRenderAdmin
 } from './110-time-off.js';
 import { _srpPurgeSensitiveState } from './112-smm-weekly-reports.js';
+import {
+  svGoogleMenu, svGoogleOnCard, svGoogleOnForm, svGoogleSettings, svIsPass, svPassSignOut, svSignInWithCode
+} from './101-google-sign-in.js';
 import { _jsAttrArg } from './131-core-html.js';
 import { _svSkel } from './133-core-loading-skeletons.js';
 import { _thumbCompareScheduleAvailability } from './160-calendar-organize-ui.js';
@@ -1797,6 +1800,7 @@ import { WL_FILTERS_KEY, wlState } from './066-core-workload-state.js';
                 _syncviewOpenStaffIdentity({ reason: 'required' });
             };
         }
+        svGoogleMenu(identity);
         if (timeOffAction) timeOffAction.hidden = !(typeof _ptoEnabled === 'function' && _ptoEnabled());
         _syncviewApplyStatusPalette(_syncviewStoredStatusPalette());
         _syncviewApplyTheme(_syncviewStoredTheme(), false);
@@ -1837,6 +1841,7 @@ import { WL_FILTERS_KEY, wlState } from './066-core-workload-state.js';
     }
     function _syncviewStaffSignOut() {
         _syncviewCloseStaffAccount();
+        svPassSignOut(_syncviewStaffIdentityLoad());
         _syncviewStaffIdentityClear();
         try { showToast('Signed out'); } catch (e) {}
         const button = document.getElementById('headerMenuButton');
@@ -1917,7 +1922,7 @@ import { WL_FILTERS_KEY, wlState } from './066-core-workload-state.js';
             + SYNCVIEW_STAFF_AUTH_SECURE_HTML
             + '<div class="staff-auth-actions">' + _svSkel('staff-auth-skel is-send') + '</div></div>';
     }
-    function _syncviewRenderStaffIdentityForm(overlay, roster, entry) {
+    function _syncviewRenderStaffIdentityForm(overlay, roster, entry, google, moving) {
         const current = _syncviewStaffIdentityLoad();
         const selectedId = current && current.member ? String(current.member.id || '') : '';
         const memberItems = [{ value: '', label: 'Choose your name' }].concat(roster.map(member => ({ value: String(member.id), label: String(member.name) })));
@@ -1926,7 +1931,7 @@ import { WL_FILTERS_KEY, wlState } from './066-core-workload-state.js';
             + _syncviewStaffAuthTopHtml(entry)
             + '<div class="staff-auth-fields">'
             + '<div class="staff-auth-field"><label for="staffIdentityMemberBtn">Your name</label>' + memberSelectHtml + '</div>'
-            + '<div class="staff-auth-field"><label for="staffIdentityKey">Role key</label><div class="cc-password-wrap"><input id="staffIdentityKey" type="password" autocomplete="current-password" placeholder="Enter role key" aria-describedby="staffIdentityError" required><button class="cc-pass-toggle" type="button" id="staffIdentityKeyToggle" data-tip="Show role key" aria-label="Show role key" aria-pressed="false" onclick="_syncviewToggleStaffRoleKey(this)">' + CC_ICON_EYE + '</button></div></div>'
+            + '<div class="staff-auth-field"><label for="staffIdentityKey">' + (google ? 'Role key or emergency code' : 'Role key') + '</label><div class="cc-password-wrap"><input id="staffIdentityKey" type="password" autocomplete="current-password" placeholder="' + (google ? 'Enter role key or code' : 'Enter role key') + '" aria-describedby="staffIdentityError" required><button class="cc-pass-toggle" type="button" id="staffIdentityKeyToggle" data-tip="Show role key" aria-label="Show role key" aria-pressed="false" onclick="_syncviewToggleStaffRoleKey(this)">' + CC_ICON_EYE + '</button></div></div>'
             + '</div><div class="staff-auth-error" id="staffIdentityError" role="alert"></div><div class="staff-auth-status" id="staffIdentityStatus" role="status" aria-live="polite"></div>'
             + SYNCVIEW_STAFF_AUTH_SECURE_HTML
             + '<div class="staff-auth-actions">' + (entry ? '' : '<button class="cal-import-btn-ghost" type="button" id="staffIdentityCancel">Not now</button>')
@@ -1969,25 +1974,34 @@ import { WL_FILTERS_KEY, wlState } from './066-core-workload-state.js';
         if (cancel) cancel.onclick = () => _syncviewCloseStaffIdentity(null);
         memberInput.addEventListener('change', clearError);
         key.addEventListener('input', clearError);
+        const finish = verified => {
+            // Moving to Google with somebody else's account: start clean, as after a sign-out.
+            const other = moving && current && String(current.member.id) !== verified.member.id;
+            if (other) _syncviewStaffPurgeSensitiveState();
+            _syncviewAcceptStaffVerification();
+            _syncviewStaffIdentitySave(verified);
+            if (other) { location.reload(); return; }
+            if (_syncviewReturnAfterSignIn()) return;   // leaving for /team: drawing the app here would cancel that
+            _syncviewStaffRefreshChrome();
+            _syncviewCloseStaffIdentity(verified);
+            if (typeof _writeUiResumeLegacyQueues === 'function') _writeUiResumeLegacyQueues('staff-verified');
+            if (typeof _calUnsentSignedIn === 'function') _calUnsentSignedIn();
+            if (entry) _syncviewLiftStaffGate();
+            if (moving) showToast('You sign in with Google from now on');
+        };
         form.onsubmit = async event => {
             event.preventDefault();
             const member = roster.find(row => String(row.id) === String(memberInput.value));
             const roleKey = key.value.trim();
-            if (!member) { showError('Choose your name.', memberTrigger); return; }
+            const code = !!google && svIsPass(roleKey);   // an emergency code says by itself who it is
+            if (!member && !code) { showError('Choose your name.', memberTrigger); return; }
             if (!roleKey) { showError('Enter your role key.', key); return; }
             showError('');
             setBusy(true);
             try {
-                const verified = await _syncviewVerifyStaffIdentity({ key: roleKey, member }, 'staff-login');
+                const verified = code ? await svSignInWithCode(roleKey) : await _syncviewVerifyStaffIdentity({ key: roleKey, member }, 'staff-login');
                 if (!overlay.isConnected || overlay._syncviewClosed) return;
-                _syncviewAcceptStaffVerification();
-                _syncviewStaffIdentitySave(verified);
-                if (_syncviewReturnAfterSignIn()) return;   // leaving for /team: drawing the app here would cancel that
-                _syncviewStaffRefreshChrome();
-                _syncviewCloseStaffIdentity(verified);
-                if (typeof _writeUiResumeLegacyQueues === 'function') _writeUiResumeLegacyQueues('staff-verified');
-                if (typeof _calUnsentSignedIn === 'function') _calUnsentSignedIn();
-                if (entry) _syncviewLiftStaffGate();
+                finish(verified);
             } catch (e) {
                 if (!overlay.isConnected || overlay._syncviewClosed) return;
                 setBusy(false);
@@ -1995,6 +2009,11 @@ import { WL_FILTERS_KEY, wlState } from './066-core-workload-state.js';
                 key.select();
             }
         };
+        if (google) {
+            svGoogleOnForm(form, google, { done: finish, say: showError, busy: setBusy, only: moving });
+            setTimeout(() => { if (overlay.isConnected) form.querySelector('#staffGoogleOther, #staffIdentityCancel')?.focus({ focusVisible: false }); }, 20);
+            return;
+        }
         setTimeout(() => { if (overlay.isConnected) (selectedId ? key : memberTrigger).focus(); }, 20);
     }
     function _syncviewOpenStaffIdentity(options) {
@@ -2014,7 +2033,8 @@ import { WL_FILTERS_KEY, wlState } from './066-core-workload-state.js';
             }
             return _syncviewStaffAwaitBootPromise;
         }
-        const identity = _syncviewStaffIdentityForHeaders();
+        const moving = !!options.google && !!_syncviewStaffIdentityForHeaders();   // from the role key to Google, from the staff menu
+        const identity = moving ? null : _syncviewStaffIdentityForHeaders();
         if (identity) {
             if (!options.entry) _syncviewOpenStaffAccount();
             return Promise.resolve(identity);
@@ -2037,10 +2057,10 @@ import { WL_FILTERS_KEY, wlState } from './066-core-workload-state.js';
             _syncviewBindStaffIdentityOverlay(overlay, options.entry);
             setTimeout(() => overlay.querySelector('[role="dialog"]')?.focus(), 0);
             try {
-                const roster = await _syncviewStaffRoster();
+                const [roster, google] = await Promise.all([_syncviewStaffRoster(), svGoogleSettings()]);
                 if (!overlay.isConnected || overlay._syncviewClosed) return await result;
                 if (!roster.length) throw new Error('No active staff roster rows are available');
-                _syncviewRenderStaffIdentityForm(overlay, roster, options.entry);
+                _syncviewRenderStaffIdentityForm(overlay, roster, options.entry, moving || svGoogleOnCard(google) ? google : null, moving);
                 return await result;
             } catch (error) {
                 _syncviewCloseStaffIdentity(null, { restoreFocus: !options.silent });
