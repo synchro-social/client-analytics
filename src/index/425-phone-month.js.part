@@ -8,7 +8,7 @@ import { CAL_PH_KINDS, COMP_LABELS, _calPh, _calPhByDate, _calPhCanEdit, _calPhC
 import { svTrialOffCalendar, svTrialOut } from './189-trial-reels-card.js';
 import { marksLoad, setDay, svDayLabel, svDayLabelCan, svDayLabelClient } from './193-calendar-marks.js';
 import { _isClientLink } from './260-production-refresh-boot.js';
-import { SVP_ICON, SVP_MON, svpAll, svpAt, svpCalm, svpEsc, svpHere, svpIcon, svpIso, svpMove, svpOn, svpOne, svpPicIn, svpPicUrl, svpSay, svpSheet, svpShown, svpTag, svpToastAt, svpWhen } from './410-phone-base.js';
+import { SVP_ICON, SVP_MON, svpAll, svpAt, svpCalm, svpEsc, svpGoes, svpHang, svpHere, svpIcon, svpIso, svpOn, svpOne, svpPace, svpPicIn, svpPicUrl, svpSay, svpSheet, svpShown, svpSoft, svpTag, svpToastAt, svpWhen } from './410-phone-base.js';
 import { svpAskAgain, svpAskWhose, svpDayForget, svpDayKeep, svpDaysKept, svpFix, svpLine, svpTrouble, svpTroubleHtml, svpWho } from './413-phone-unsaved.js';
 import { svpDayPick, svpDaySheet, svpName, svpOwnStatus } from './415-phone-edit.js';
 import { _svpCal, svpCalPaint, svpDay, svpSorted, svpTrialWord } from './420-phone-calendar.js';
@@ -110,51 +110,59 @@ import { svpOnClient, svpPickFirst } from './450-phone-menu.js';
     }
 
     /* Sideways, with the finger or the arrows. The pane that comes in is the real one from the moment it is let go; the one
-       that leaves is thrown away after it. how: { step(d) the month beside, make(at) its pane, land(at), ready(pane) }. */
+       that leaves is thrown away after it. Its name and what lies under the month go with it: gone half way, then the new
+       ones. how: { step(d) the month beside, make(at) its pane, land(at), ready(pane) }. */
     const _svpMonCur = box => [...box.children].find(c => !c.classList.contains('is-side'));
     function _svpMonSlide(zone, box, how) {
-        let x0 = null, y0 = 0, dx = 0, t0 = 0, on = false, side = 0, next = null, stop = null, quiet = 0;
-        const wide = () => box.clientWidth + 16, tx = x => ({ transform: `translateX(${x}px)` });
-        const bring = (d, at) => { next?.remove(); side = d; next = how.make(at); next.classList.add('is-side'); next.style.transform = tx(d * wide()).transform; box.append(next); how.ready?.(next); };
-        const run = (stay, leave, sx, lx, h) => {
-            const all = [svpMove(stay, [tx(sx), tx(0)], 280), svpMove(leave, [tx(sx + lx), tx(lx)], 280)];
-            if (h) all.push(svpMove(box, [{ height: h + 'px' }, { height: box.offsetHeight + 'px' }], 280));
-            const end = stop = () => { if (stop !== end) return; stop = null; all.forEach(a => a.cancel()); leave.remove(); stay.style.transform = ''; };
-            all[0].finished.then(end, () => {});
+        const F = svpPace(), title = svpOne('h2', box.parentNode), wide = () => box.clientWidth + 16;
+        let g = null, S = null, quiet = 0;        // S: the pane on show, the one beside it (side 1: at its right) and the place x they hang on
+        const pair = (cur, next, side) => {
+            const W = wide(), more = next.offsetHeight - cur.offsetHeight, low = [];
+            for (let n = box.nextElementSibling; n; n = n.nextElementSibling) low.push(n);
+            S = { next, side, H: svpHang(at => {
+                const x = Math.max(-W, Math.min(W, at)), p = Math.abs(x) / W, opacity = Math.max(0, 1 - 2 * p);
+                return [[cur, { transform: `translateX(${x}px)` }], [next, { transform: `translateX(${x + side * W}px)` }], [title, { opacity }], ...low.map(n => [n, { opacity, transform: `translateY(${more * p}px)` }])];
+            }) };
         };
-        const go = (d, at = how.step(d), x = 0) => {
-            if (!next) { stop?.(); bring(d, at); }
-            const old = _svpMonCur(box), now = next, h = old.offsetHeight;
-            next = null; side = 0;
-            now.classList.remove('is-side'); old.classList.add('is-side');
-            how.land(at);
-            run(now, old, x + d * wide(), -d * wide(), now.offsetHeight !== h ? h : 0);
+        const rest = () => { if (!S) return; S.H.off(); S.next.remove(); S = null; };
+        const bring = (d, at) => { S?.next.remove(); const next = how.make(at); next.classList.add('is-side'); box.append(next); how.ready?.(next); pair(_svpMonCur(box), next, d); };
+        const land = pace => {
+            const { next, side, H } = S, x = H.hold(), old = _svpMonCur(box);
+            H.off();
+            next.classList.remove('is-side'); old.classList.add('is-side');
+            how.land(next.dataset.at);
+            pair(next, old, -side); S.H.put(x + side * wide());
+            S.H.to(0, pace).then(rest);
         };
-        zone.addEventListener('pointerdown', e => { if (!e.isPrimary || e.target.closest('[data-m]')) return; x0 = e.clientX; y0 = e.clientY; t0 = performance.now(); dx = 0; on = false; });
+        const go = (d, at = how.step(d)) => { rest(); bring(d, at); land(); };
+        // on from the start: caught while it moves.
+        zone.addEventListener('pointerdown', e => { if (!e.isPrimary || e.target.closest('[data-m]')) return; g = { x: e.clientX, y: e.clientY, on: !!S?.H.runs, base: S ? S.H.hold() : 0 }; F.add(e, g.x); });
         zone.addEventListener('pointermove', e => {
-            if (x0 === null) return;
-            dx = e.clientX - x0;
-            if (!on) {
-                if (Math.abs(e.clientY - y0) > 10 && Math.abs(e.clientY - y0) > Math.abs(dx)) { x0 = null; return; }
-                if (Math.abs(dx) < 9 || Math.abs(dx) < Math.abs(e.clientY - y0) * 1.2) return;
-                on = true; stop?.();
-                x0 += Math.sign(dx) * 9; dx = e.clientX - x0;
+            if (!g) return;
+            const dx = e.clientX - g.x;
+            F.add(e, e.clientX);
+            if (!g.on) {
+                if (Math.abs(e.clientY - g.y) > 10 && Math.abs(e.clientY - g.y) > Math.abs(dx)) { g = null; return; }
+                if (Math.abs(dx) < 9 || Math.abs(dx) < Math.abs(e.clientY - g.y) * 1.2) return;
+                g.on = g.went = true; g.x = e.clientX;
                 try { zone.setPointerCapture(e.pointerId); } catch (err) {}
+                return;
             }
-            const d = dx < 0 ? 1 : -1;
-            if (side !== d) bring(d, how.step(d));
-            _svpMonCur(box).style.transform = tx(dx).transform; next.style.transform = tx(dx + d * wide()).transform;
+            const x = g.base + dx, d = x < 0 ? 1 : -1;
+            g.went ||= Math.abs(dx) > 4;
+            if (!g.went) return;
+            if (S?.side !== d) bring(d, how.step(d));
+            S.H.put(x);
         });
         const end = e => {
-            if (x0 === null) return;
-            x0 = null;
-            if (!on) return;
-            on = false; quiet = performance.now() + 60;
-            const d = side, far = Math.abs(dx) > box.clientWidth * .3 || Math.abs(dx) > 24 && Math.abs(dx) / (performance.now() - t0) > .35;
-            _svpMonCur(box).style.transform = '';
-            if (far && e.type === 'pointerup') return go(d, how.step(d), dx);
-            const n = next; next = null; side = 0;
-            run(_svpMonCur(box), n, dx, d * wide());
+            const h = g, v = F.now(e);
+            g = null;
+            if (!h?.on || !S) return;
+            if (h.went) quiet = performance.now() + 60;
+            // A second push while the first is still sliding in: one further.
+            const far = Math.min(120, box.clientWidth * .3), d = e.clientX < h.x ? 1 : -1;
+            if (h.went && e.type === 'pointerup' && S.side !== d && svpGoes(Math.abs(e.clientX - h.x), -d * v, far)) { const x = S.H.x; bring(d, how.step(d)); S.H.put(x); return land(v); }
+            if (h.went && e.type === 'pointerup' && svpGoes(-S.side * S.H.x, -S.side * v, far)) land(v); else S.H.to(0, v).then(rest);
         };
         zone.addEventListener('pointerup', end); zone.addEventListener('pointercancel', end);
         zone.addEventListener('click', e => { if (performance.now() < quiet && !e.target.closest('[data-m]')) e.stopPropagation(); }, true);
@@ -173,7 +181,12 @@ import { svpOnClient, svpPickFirst } from './450-phone-menu.js';
         host.onclick = e => {
             const t = e.target, m = t.closest('[data-m]')?.dataset.m, day = t.closest('.svp-mw-day'), iso = t.closest('section')?.dataset.d, row = t.closest('.svp-mw-open') && t.closest('.svp-mw-row');
             if (m) return m === 'now' ? go(home() < S[at] ? -1 : 1, home()) : go(+m);
-            if (day) { S.day = day.dataset.d; S.set = true; svpMonthPaint(tab); return _svpShowDay(host); }
+            if (day) {
+                const other = S.day !== day.dataset.d;
+                S.day = day.dataset.d; S.set = true; svpMonthPaint(tab);
+                if (other) { svpSoft(day, { opacity: 0, transform: 'scale(.9)' }, 160, { pseudoElement: '::before' }); svpSoft(svpOne('.svp-mw-pick', host), { opacity: 0, transform: 'translateY(6px)' }); }
+                return _svpShowDay(host);
+            }
             if (t.closest('[data-fix]')) return svpFix(t.closest('[data-fix]').dataset.fix);
             if (t.closest('[data-send]')) return _svpDaySend(svpDaysKept().find(o => o.id === t.closest('[data-send]').dataset.send), true);
             if (t.closest('[data-none]')) return _svpNoDateSheet();
