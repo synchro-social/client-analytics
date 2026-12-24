@@ -2024,7 +2024,7 @@ import { _kasperRefreshTabCounts } from './322-core-kasper-tab-counts.js';
     function _fpFormFailed(form, msg) { _fpFormError = { form, msg }; _fpStatusMsg = ''; }
     // `form` is closed, or opened anew: its old message goes, and with `drop` the words in it.
     function _fpFormClean(form, drop) {
-        if (drop) { delete _fpDraft[form]; _fpBack.delete(form); window.svpKeep?.('plan', form, null); }
+        if (drop) { delete _fpDraft[form]; _fpBack.delete(form); globalThis.svpKeep?.('plan', form, null); }
         _fpFormError = { form: '', msg: '' };
         _fpStatusMsg = '';
     }

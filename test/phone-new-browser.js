@@ -343,7 +343,7 @@ function ok(c, m) { if (!c) { failures.push(m); console.error('FAIL  ' + m); } e
       return { done: svpHas.done, left, wrong: seen.join('') };
     });
     ok(has.done > 700 && !has.left && !has.wrong, `the costly questions of the old pages are classes, and true ones (${JSON.stringify(has)})`);
-    const cards = () => p6.evaluate(() => [...document.querySelectorAll('#svp .svp-strip > .svp-card')].filter((c) => c.firstChild).slice(0, 2).map((c) => [c.dataset.id, ...['.svp-name', '.svp-day', '.svp-bars'].map((q) => c.querySelector(q).textContent)].join(' ')).join(' | '));
+    const cards = () => p6.evaluate(() => [...document.querySelectorAll('#svp .svp-strip > .svp-card')].filter((c) => c.firstChild).slice(0, 2).map((c) => [c.dataset.id, ...['.svp-name', '.svp-day', '.svp-bars'].map((q) => (q === '.svp-day' ? c.querySelector(q).firstChild : c.querySelector(q)).textContent)].join(' ')).join(' | '));
     await p6.evaluate(() => svpCalShow(calState.posts[0].id)); await sleep(700);
     await p6.route((url) => !/\.\w+$/.test(url.pathname), async (route) => route.request().isNavigationRequest() ? route.fulfill({ response: await route.fetch({ url: new URL('/index.html', route.request().url()).href }) }) : route.fallback());
     await p6.route(/\/js\/sv-\d+-core/, async (route) => { await gate; await route.fallback().catch(() => {}); });
@@ -353,7 +353,7 @@ function ok(c, m) { if (!c) { failures.push(m); console.error('FAIL  ' + m); } e
     await p6.locator(`#svp .svp-card[data-id="${here}"] [data-part=caption]`).click().catch(() => {});
     const held = await p6.evaluate(() => [document.querySelectorAll('#svp .is-held').length, document.querySelectorAll('#svp .svp-sheet').length, typeof calState].join());
     free(); await p6.waitForFunction(() => document.querySelector('#svp .svp-sheet'), null, { timeout: 15000 }).catch(() => {}); await sleep(500);
-    ok(early && early === await cards() && await p6.evaluate(() => window.__strip && __strip === document.querySelector('#svp .svp-strip')), `the first cards stand before the app's files, and are the ones it goes on with (${early})`);
+    ok(early && early === await cards() && await p6.evaluate(() => window.__strip && __strip === document.querySelector('#svp .svp-strip')), `the first cards stand before the app's files, and are the ones it goes on with (${early} -> ${await cards()})`);
     ok(held === '1,0,undefined' && await p6.evaluate(() => document.querySelectorAll('#svp .svp-sheet').length === 1 && !document.querySelector('#svp .is-held')), `a status tapped before that waits, says so, and then opens its sheet (${held})`);
     // Nobody signed in: nothing that was kept is shown.
     await p6.addInitScript(() => { localStorage.removeItem('syncview_staff_identity_v1'); });

@@ -213,7 +213,7 @@ import { svpChanged, svpReview } from './455-phone-review.js';
     }
 
     // The plain edit, saved by the card's own save (170). '' = saved, else the words why not.
-    const svpCHas = (pid, words) => { const p = svpPost(pid); return !!p && String(p.caption || '').trim() === words && !svpTrouble(pid) && !_calSaveFailure(p) && !_calSaveInFlight[pid] && !_calPendingEdits[pid]; };
+    const svpCHas = (pid, words) => { const p = svpPost(pid); return !!p && String(p.caption || '').trim() === words && !svpTrouble(pid) && !_calSaveFailure(p, ['caption']) && !_calSaveInFlight[pid] && !_calPendingEdits[pid]; };
     async function svpCCaption(pid, value) {
         const box = { dataset: { pid, fld: 'caption' }, value };
         _calOnFieldInput(box); await _calOnFieldBlur(box); await _calAwaitCardSave(pid);
