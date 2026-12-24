@@ -17,6 +17,7 @@ import { _srpPurgeSensitiveState } from './112-smm-weekly-reports.js';
 import { _jsAttrArg } from './131-core-html.js';
 import { _svSkel } from './133-core-loading-skeletons.js';
 import { _thumbCompareScheduleAvailability } from './160-calendar-organize-ui.js';
+import { _calUnsentSignedIn } from './170-calendar-links-status.js';
 import { _kasperApplyAccess, _kasperForgetAdmin, _linearIntakePurgeSensitiveState } from './200-intake-data-startup.js';
 import { PROD_CREATE_DRAFT_KEY, _prodCachePurge, _prodState, _prodForgetFilters } from './210-production-state-writes.js';
 import { _prodClearLayer } from './220-production-attribution-views.js';
@@ -2002,6 +2003,7 @@ import { WL_FILTERS_KEY, wlState } from './066-core-workload-state.js';
                 _syncviewStaffRefreshChrome();
                 _syncviewCloseStaffIdentity(verified);
                 if (typeof _writeUiResumeLegacyQueues === 'function') _writeUiResumeLegacyQueues('staff-verified');
+                if (typeof _calUnsentSignedIn === 'function') _calUnsentSignedIn();
                 if (entry) _syncviewLiftStaffGate();
             } catch (e) {
                 if (!overlay.isConnected || overlay._syncviewClosed) return;
@@ -2158,6 +2160,7 @@ import { WL_FILTERS_KEY, wlState } from './066-core-workload-state.js';
                 _syncviewStaffIdentitySave(verified);
                 _syncviewStaffRefreshChrome();
                 if (typeof _writeUiResumeLegacyQueues === 'function') _writeUiResumeLegacyQueues('staff-verified');
+                if (typeof _calUnsentSignedIn === 'function') _calUnsentSignedIn();
                 if (_syncviewStaffGateRequired()) _syncviewLiftStaffGate();
                 return verified;
             } catch (e) {

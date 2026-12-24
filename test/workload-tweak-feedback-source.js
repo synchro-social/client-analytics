@@ -395,7 +395,7 @@ const page = (comments, extra = {}) => ({ value: { ok: true, canonical_thread: t
     if (!threw && rows) {
       const rendered = context.wlRenderTweakComments(rows);
       ok(/Couldn&rsquo;t load this deliverable&rsquo;s feedback/.test(rendered)
-        && !/No feedback is available here/.test(rendered),
+        && !/No open notes here/.test(rendered),
         '  ↳ and the refusal is visible on that row rather than read as an empty thread');
     }
   };
@@ -589,11 +589,11 @@ const page = (comments, extra = {}) => ({ value: { ok: true, canonical_thread: t
   }
   {
     // The same window with an empty canonical thread reaches the OTHER branch,
-    // where "No feedback is available here" is the identical silent claim.
+    // where "No open notes here" is the identical silent claim.
     const { context } = build({ pages: [page([])] });
     const rows = (await context.wlFetchTweakComments(['wl-1']))['wl-1'];
     const rendered = context.wlRenderTweakComments(rows);
-    ok(!rendered.includes('No feedback is available here'),
+    ok(!rendered.includes('No open notes here'),
       'an empty thread whose card projection could not be read never claims there is no feedback');
     ok(rendered.includes('may be incomplete'), 'it says the record could not be read whole');
   }
@@ -766,9 +766,9 @@ const page = (comments, extra = {}) => ({ value: { ok: true, canonical_thread: t
     ok(failed !== emptyButRead, 'a row we could not ask does not render the same box as a row with no feedback');
     ok(/Couldn&rsquo;t load this deliverable&rsquo;s feedback/.test(failed),
       'the failed row says the read failed, on that row');
-    ok(!/No feedback is available here/.test(failed),
+    ok(!/No open notes here/.test(failed),
       'and never claims there is no feedback — the claim an editor acts on by shipping the cut unchanged');
-    ok(emptyButRead.includes('No feedback is available here'),
+    ok(emptyButRead.includes('No open notes here'),
       'while a deliverable genuinely read whole with nothing on it still says so');
     ok(/class="wl-tweak-comments-status is-unavailable"/.test(failed),
       'the failed notice carries its own class, so it is not the muted italic "nothing here" voice');
@@ -907,7 +907,7 @@ const page = (comments, extra = {}) => ({ value: { ok: true, canonical_thread: t
     const emptyButRead = context.wlRenderTweakComments(Object.assign([], { native: true, sourceComplete: true }));
     ok(failed !== emptyButRead && /class="wl-tweak-comments-status is-unavailable"/.test(failed),
       'a row we could not ask still looks different from a row that genuinely has no feedback');
-    ok(!/No feedback is available here/.test(failed) && emptyButRead.includes('No feedback is available here'),
+    ok(!/No open notes here/.test(failed) && emptyButRead.includes('No open notes here'),
       'and still never claims a client said nothing');
   }
 
@@ -1067,7 +1067,7 @@ const page = (comments, extra = {}) => ({ value: { ok: true, canonical_thread: t
     const rendered = context.wlRenderTweakComments(out['wl-1']);
     ok(!!out['wl-1'] && out['wl-1'].failed === true && /Couldn&rsquo;t load this deliverable&rsquo;s feedback/.test(rendered),
       'and its partial rows are discarded rather than shown as the thread');
-    ok(!/No feedback is available here/.test(rendered),
+    ok(!/No open notes here/.test(rendered),
       'never as an empty one — an abandoned read is not evidence a client said nothing');
   }
 

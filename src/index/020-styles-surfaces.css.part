@@ -3250,6 +3250,7 @@
             pointer-events: none; white-space: normal; word-wrap: break-word; text-align: left;
             animation: globalTipFade 0.12s ease-out; }
         @keyframes globalTipFade { from { opacity: 0; transform: translateY(2px); } to { opacity: 1; transform: translateY(0); } }
+        .global-tip.is-lines { max-width: 340px; white-space: pre-line; }
         .global-tip::before { content: ''; position: absolute;
             left: var(--arrow-left, 50%); transform: translateX(-50%);
             border: 5px solid transparent; }
@@ -10481,7 +10482,7 @@ html .cal-comments-modal .cal-cm-fio-retry { min-width: 0 !important; min-height
  .workload-view.wl-calm .workload-day-card-name, .workload-view.wl-calm .workload-day-card-chip-name { white-space: normal; overflow: visible; text-overflow: clip; overflow-wrap: anywhere; }
  .workload-view.wl-calm .workload-day-card-chip-main { align-items: flex-start; min-width: 0; }
  .workload-view.wl-calm .workload-day-card-total { font-size: 0.66rem; }
- .workload-view.wl-calm .workload-day-card-total.over-capacity { background: var(--wl-overdue-accent); color: var(--wl-status-fg); border-radius: 999px; padding: 1px 8px; font-weight: 800; }
+ .workload-view.wl-calm .workload-day-card-total.over-capacity { background: var(--wl-overdue-accent); color: var(--wl-status-fg); border-radius: 6px; padding: 1px 8px; font-weight: 800; }
  .workload-view.wl-calm .workload-day-card-total.over-capacity:hover { background: var(--wl-overdue-accent-hover); color: var(--wl-status-fg); }
  .workload-view.wl-calm .wl-deadline-tag.is-green { color: var(--sv-fg-16a34a); --wl-proximity-dot: var(--wl-proximity-green); }
  .workload-view.wl-calm .wl-deadline-tag.is-green::before { background: var(--wl-proximity-dot); }
@@ -10536,6 +10537,56 @@ html .cal-comments-modal .cal-cm-fio-retry { min-width: 0 !important; min-height
             .workload-view.wl-calm .wl-calm-loose-item:not(:last-child)::after { white-space: pre; }
    .workload-view.wl-calm .wl-calm-loose-go { grid-column: 2; grid-row: 1 / span 4; align-self: start; }
    .workload-view.wl-calm .wl-calm-loose-open { width: 44px; height: 44px; align-items: center; justify-content: center; }
+ }
+ /* Polish, 24 Dec 2026 (docs/ops/repairs/2026-12-24-workload-polish.md): the filter in words, a weekend list that reads
+    in one line, plain rounded corners in the View menu, and a client name that never gives up room to a hidden control. */
+ .workload-view.wl-calm .workload-title-group { flex: 1 1 auto; display: flex; align-items: baseline; flex-wrap: wrap; gap: 2px 12px; }
+ .workload-view.wl-calm .wl-calm-filters { display: flex; align-items: baseline; gap: 6px; min-width: 0; font-size: 0.74rem; font-weight: 600; color: var(--text-secondary); }
+ .workload-view.wl-calm .wl-calm-filters[hidden] { display: none; }
+ .workload-view.wl-calm .wl-calm-filters button { border: 0; background: transparent; padding: 2px 6px; border-radius: 6px; font: inherit; color: var(--text-secondary); text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
+ .workload-view.wl-calm .wl-calm-filters button:hover { background: var(--bg); color: var(--text-primary); }
+ .workload-view.wl-calm .wl-calm-filters button:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 1px; }
+ .workload-view.wl-calm .workload-error-retry { margin-left: 8px; padding: 4px 10px; border: 1px solid currentColor; border-radius: 8px; background: transparent; color: inherit; font: inherit; font-weight: 700; cursor: pointer; }
+ .workload-view.wl-calm .wl-client-search-clear[hidden] { display: none; }
+ .workload-view.wl-calm .wl-client-search-result.active { background: var(--bg); color: var(--text-primary); }
+ @media (min-width: 768px) {
+   .workload-view.wl-calm .workload-calendar-heading { min-height: 0; }
+   .workload-view.wl-calm .workload-overview-row { padding: 4px 0; }
+   .workload-view.wl-calm .workload-toolbar-right .workload-weekend-notice { margin-left: 0; }
+   .workload-view.wl-calm .workload-weekend-notice summary { border-radius: 8px; font-size: 0.7rem; }
+   .workload-view.wl-calm .workload-weekend-notice summary:hover, .workload-view.wl-calm .workload-weekend-notice[open] summary { background: var(--bg); }
+   .workload-view.wl-calm .workload-weekend-notice-panel { z-index: 41; }
+   .workload-view.wl-calm .workload-weekend-row { font-size: 0.72rem; }
+   .workload-view.wl-calm .workload-weekend-row-date { width: auto; min-width: 74px; white-space: nowrap; font-size: 0.64rem; }
+   .workload-view.wl-calm .workload-weekend-row-role { font-size: 0.64rem; }
+   .workload-view.wl-calm .wl-calm-menu :is(.wl-client-search-input, .dropdown-trigger, .workload-pills, .workload-nav button) { border-radius: 8px; }
+   .workload-view.wl-calm .wl-calm-menu .workload-pills button { border-radius: 6px; }
+   .workload-view.wl-calm .wl-calm-menu .dropdown-menu { width: 100%; box-sizing: border-box; }
+   /* The date is already in the column's own heading. */
+   .workload-view.wl-calm .workload-grid.week .workload-day-num { display: none; }
+   .workload-view.wl-calm .workload-weekdays.week .workload-weekday.is-today { color: var(--text-primary); }
+   /* The total belongs to the names beside it, not to the far edge of the column. */
+   .workload-view.wl-calm .workload-overview-status-clients { flex: 0 1 auto; }
+   .workload-view.wl-calm .workload-overview-status-total { margin-left: 0; }
+   .workload-view.wl-calm .workload-day-card-chip { position: relative; }
+   .workload-view.wl-calm .workload-day-card-chip .workload-drag-handle { position: absolute; top: 50%; right: 2px; margin: 0; transform: translateY(-50%); }
+   .workload-view.wl-calm .workload-day-card-chip:hover .workload-drag-handle, .workload-view.wl-calm .workload-day-card-chip .workload-drag-handle:focus-visible { background: var(--white); opacity: 1; }
+   .workload-view.wl-calm .workload-grid.month .workload-day { padding: 8px; }
+   .workload-view.wl-calm .workload-grid.month .workload-day-card { padding: 5px 6px; }
+   .workload-view.wl-calm .workload-grid.month .workload-day-card-chip { padding: 3px 4px; margin: 0 -4px; }
+   .workload-view.wl-calm :is(.workload-day-card-name, .workload-day-card-chip-name) { overflow-wrap: break-word; }
+   .workload-view.wl-calm .workload-grid.month .workload-day-card-name { flex: 1 1 0; min-width: min-content; }
+   .workload-view.wl-calm .workload-grid.month .workload-day-card-head { gap: 4px; }
+   /* Plan + Due Date on a small laptop: the marks go under the name instead of squeezing it to one letter a line. */
+   .workload-view.wl-calm .workload-timeline-wrap { --wl-timeline-days-min: 740px; }
+   .workload-view.wl-calm .workload-timeline-plan-chip { flex-wrap: wrap; row-gap: 0; padding-right: 26px; }
+   .workload-view.wl-calm .workload-timeline-plan-chip .workload-day-card-chip-main { flex: 1 1 auto; max-width: 100%; }
+   .workload-view.wl-calm .workload-timeline-plan-chip > .workload-day-card-chip-meta { margin-left: auto; }
+   .workload-view.wl-calm .workload-timeline-plan-chip > .workload-day-card-chip-meta .workload-drag-handle { position: absolute; top: 50%; right: 2px; margin: 0; transform: translateY(-50%); }
+   .workload-popover.wl-calm-pop { width: 380px; box-sizing: border-box; }
+ }
+ @media (min-width: 768px) and (max-width: 1199px) {
+   .workload-view.wl-calm .workload-grid.month .workload-day { padding: 8px 3px; }
  }
  /* The flat popover: no box around any section */
  .workload-popover.wl-calm-pop { border: 0; border-radius: 14px; padding: 12px 14px 10px; min-width: 300px; box-shadow: 0 16px 48px var(--sv-shadow-rgba-0-0-0-0_18), 0 0 0 1px var(--border-light); }

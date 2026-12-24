@@ -511,7 +511,7 @@ import { wlCalmOn, wlCalmPopoverHtml } from './072-workload-calm.js';
         // nothing, which is this function's existing behaviour.
         if (!comments || !comments.length) {
             return native
-                ? incomplete || '<div class="wl-tweak-comments-status">No feedback is available here. Open the post in SyncView to check its review notes.</div>'
+                ? incomplete || '<div class="wl-tweak-comments-status">No open notes here: any notes on this item are done. Open the post in SyncView, or check Frame.io.</div>'
                 : '';
         }
         const shown = comments.slice(0, 3);
@@ -760,7 +760,9 @@ import { wlCalmOn, wlCalmPopoverHtml } from './072-workload-calm.js';
         // When the popover spans multiple clients (editor-total badge), label
         // each row with the client too so it's obvious whose work it is.
         const showClient = !clientName;
-        const items = subs.map(s => {
+        /* The calm view (072) draws this popover flat; the older markup is built only for a page without it. */
+        const calm = typeof wlCalmOn === 'function' && wlCalmOn();
+        const items = calm ? '' : subs.map(s => {
             const explicitPlan = wlPlanDate(s) || null;
             const workDate = wlDisplayDate(s) || '';
             const placementMode = wlPlacementMode(s);
@@ -830,9 +832,7 @@ import { wlCalmOn, wlCalmPopoverHtml } from './072-workload-calm.js';
             </div>`
             : '';
 
-        pop.innerHTML = header + frameNote + items;
-        /* The calm view (072) draws this popover flat instead; the old markup above is built for everyone else, untouched. */
-        const calm = typeof wlCalmOn === 'function' && wlCalmOn();
+        if (!calm) pop.innerHTML = header + frameNote + items;
         pop.classList.toggle('wl-calm-pop', calm);
         if (calm) {
             pop.innerHTML = wlCalmPopoverHtml({
@@ -914,7 +914,7 @@ import { wlCalmOn, wlCalmPopoverHtml } from './072-workload-calm.js';
         });
         const popW = Math.min(pop.offsetWidth || 320, 380);
         let left = window.scrollX + rect.left;
-        const maxLeft = window.scrollX + window.innerWidth - popW - 10;
+        const maxLeft = window.scrollX + document.documentElement.clientWidth - popW - 10;
         if (left > maxLeft) left = maxLeft;
         if (left < window.scrollX + 10) left = window.scrollX + 10;
         const popH = Math.min(pop.offsetHeight || 320, Math.max(160, window.innerHeight - 20));
