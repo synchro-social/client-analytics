@@ -137,7 +137,7 @@ export async function signIn(body: Record<string, unknown>, key: string, deps: D
     const codes = await store.codes();
     if (codes.filter((c) => c.member_id === member.id).length >= MAX_CODES) return refuse(409, "too_many_codes");
     const code = newStaffPass();
-    const id = await store.addPass({ member_id: member.id, kind: "code", token_hash: await staffPassHash(code), issued_by: me.member.id });
+    const id = await store.addPass({ member_id: member.id, kind: "code", token_hash: await staffPassHash(code), issued_by: me.issued_by || me.member.id });   // signed in with a code: its maker, so nobody outlives their own switch-off through a second code
     await store.log({ actor: me.member.name, role: me.role, ok: true, reason: "code_made", payload: { for_member_id: member.id, pass_id: id } });
     return { status: 200, body: { ok: true, code, id } };
   }

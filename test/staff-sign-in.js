@@ -136,6 +136,14 @@ const RSA = { name: 'RSASSA-PKCS1-v1_5', modulusLength: 2048, publicExponent: ne
   err(await w.ask({ action: 'code', code: second.code }), 401, 'code_not_valid', 'the admin who made it is switched off: they cannot come back in with it');
   err(await w.ask({ action: 'sign_out' }, viaSecond), 401, 'sign_in_needed', 'nor stay in with it');
   people.boss.active = true;
+  // An admin signs in with another admin's code and makes a second code there: it still ends with the first admin.
+  people.boss2 = { ...people.boss, id: 'boss2', name: 'Fixture Boss Two' };
+  const asTwo = (await w.ask({ action: 'code', code: (await w.ask({ action: 'code_add', member_id: 'boss2' }, boss)).body.code })).body.pass;
+  const chained = (await w.ask({ action: 'code_add', member_id: 'boss2' }, asTwo)).body.code;
+  ok((await w.ask({ action: 'code', code: chained })).status === 200, 'a code made while signed in with a code works');
+  people.boss.active = false;
+  err(await w.ask({ action: 'code', code: chained }), 401, 'code_not_valid', 'and ends with the admin the first code came from');
+  people.boss.active = true;
   w.onAdd = () => { w.passes.find(p => p.id === second.id).revoked_at = 'now'; };
   err(await w.ask({ action: 'code', code: second.code }), 401, 'code_not_valid', 'cancelled while it is being used: refused');
   ok(w.passes.at(-1).revoked_at === 'now', 'and no sign-in is left behind');

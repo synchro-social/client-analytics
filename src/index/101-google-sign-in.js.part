@@ -30,6 +30,7 @@ import { _ccSelectHtml } from './305-core-kasper-shared.js';
     };
     let _svGoogleSettings = null;
     let _svGoogleScript = null;
+    let _svGoogleReferrer = null;
 
     const svIsPass = key => String(key || '').startsWith('svp_');
 
@@ -90,6 +91,14 @@ import { _ccSelectHtml } from './305-core-kasper-shared.js';
         }).catch(() => {});
     }
 
+    /* SyncView's pages tell other sites nothing about where a request comes from, and Google then refuses to draw its button
+       ("origin is not allowed"). While the card is open Google is told the site's address, never the page's. */
+    function svGoogleReferrer(open) {
+        const meta = document.querySelector('meta[name="referrer"]');
+        if (!meta) return;
+        if (open && _svGoogleReferrer === null) { _svGoogleReferrer = meta.content; meta.content = 'strict-origin'; }
+        else if (!open && _svGoogleReferrer !== null) { meta.content = _svGoogleReferrer; _svGoogleReferrer = null; }
+    }
     function _svGoogleLoad() {
         if (_svGoogleScript) return _svGoogleScript;
         _svGoogleScript = new Promise((resolve, reject) => {
@@ -122,6 +131,7 @@ import { _ccSelectHtml } from './305-core-kasper-shared.js';
             if (intro) intro.textContent = 'Use Google, choose your name and enter your role key, or enter an emergency code on its own.';
         };
         if (other) other.onclick = () => { showKeys(); form.querySelector('#staffIdentityMemberBtn').focus(); };
+        svGoogleReferrer(true);
         try {
             const api = await _svGoogleLoad();
             if (!form.isConnected) return;
@@ -135,6 +145,7 @@ import { _ccSelectHtml } from './305-core-kasper-shared.js';
                         const identity = _svPassIdentity(await _svSignInAsk({ action: 'google', credential: String(answer && answer.credential || '') }));
                         try { localStorage.setItem(SV_GOOGLE_SEEN_KEY, '1'); } catch (e) {}
                         if (form.isConnected) done(identity);
+                        else svPassSignOut(identity);   // the card was closed meanwhile: nobody holds this pass
                     } catch (e) {
                         if (!form.isConnected) return;
                         busy(false);
@@ -163,7 +174,7 @@ import { _ccSelectHtml } from './305-core-kasper-shared.js';
         const settings = identity ? await svGoogleSettings() : { mode: 'off' };
         const open = _svGoogleFor(settings, identity), pass = !!identity && svIsPass(identity.key);
         move.hidden = !open || pass;
-        codes.hidden = !open || !pass || identity.role !== 'admin';
+        codes.hidden = !pass || identity.role !== 'admin';   // also with the switch off: codes still work then
     }
     /* Somebody signed in with a role key moves over to their Google account. */
     function svGoogleSwitch() {
@@ -224,7 +235,7 @@ import { _ccSelectHtml } from './305-core-kasper-shared.js';
         overlay.onclick = event => { if (event.target === overlay && overlay._backdropPressBegan) _svCodesClose(); };
         document.body.appendChild(overlay);
         overlay.querySelector('#staffCodesClose').onclick = _svCodesClose;
-        svLayerOpen({ key: 'staff-codes', region: '#staffCodesOverlay', opener: () => document.getElementById('headerMenuButton'), isOpen: () => !!_svCodesOverlay(), close: _svCodesClose });
+        svLayerOpen({ key: 'staff-codes', region: '#staffCodesOverlay', tabBounds: 'button', opener: () => document.getElementById('headerMenuButton'), isOpen: () => !!_svCodesOverlay(), close: _svCodesClose });
         overlay.querySelector('[role="dialog"]').focus();
         Object.assign(_svCodes, { list: null, fresh: null, error: '', busy: false });
         _svCodesRead();
@@ -258,4 +269,4 @@ import { _ccSelectHtml } from './305-core-kasper-shared.js';
     Object.assign(window, {
         svCodeAdd, svCodeCancel, svCodeCopy, svCodesOpen, svGoogleSwitch
     });
-export { svGoogleMenu, svGoogleOnCard, svGoogleOnForm, svGoogleSettings, svIsPass, svPassSignOut, svSignInWithCode };
+export { svGoogleMenu, svGoogleOnCard, svGoogleOnForm, svGoogleReferrer, svGoogleSettings, svIsPass, svPassSignOut, svSignInWithCode };

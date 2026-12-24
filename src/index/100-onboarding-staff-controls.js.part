@@ -15,7 +15,7 @@ import {
 } from './110-time-off.js';
 import { _srpPurgeSensitiveState } from './112-smm-weekly-reports.js';
 import {
-  svGoogleMenu, svGoogleOnCard, svGoogleOnForm, svGoogleSettings, svIsPass, svPassSignOut, svSignInWithCode
+  svGoogleMenu, svGoogleOnCard, svGoogleOnForm, svGoogleReferrer, svGoogleSettings, svIsPass, svPassSignOut, svSignInWithCode
 } from './101-google-sign-in.js';
 import { _jsAttrArg } from './131-core-html.js';
 import { _svSkel } from './133-core-loading-skeletons.js';
@@ -1852,6 +1852,7 @@ import { WL_FILTERS_KEY, wlState } from './066-core-workload-state.js';
         const overlay = document.getElementById('staffIdentityOverlay');
         if (!overlay) return;
         overlay._syncviewClosed = true;
+        svGoogleReferrer(false);
         if (overlay._syncviewKeydown) document.removeEventListener('keydown', overlay._syncviewKeydown, true);
         try { if (typeof _ccCloseSelect === 'function') _ccCloseSelect('staffIdentityMember'); } catch (e) {}
         document.getElementById('staffGateOverlay')?.classList.remove('is-carded');
@@ -2000,7 +2001,7 @@ import { WL_FILTERS_KEY, wlState } from './066-core-workload-state.js';
             setBusy(true);
             try {
                 const verified = code ? await svSignInWithCode(roleKey) : await _syncviewVerifyStaffIdentity({ key: roleKey, member }, 'staff-login');
-                if (!overlay.isConnected || overlay._syncviewClosed) return;
+                if (!overlay.isConnected || overlay._syncviewClosed) { svPassSignOut(verified); return; }
                 finish(verified);
             } catch (e) {
                 if (!overlay.isConnected || overlay._syncviewClosed) return;

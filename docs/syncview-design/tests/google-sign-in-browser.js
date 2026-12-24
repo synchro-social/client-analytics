@@ -9,6 +9,7 @@
  *   E Google's script blocked: the card says so and shows the role key and code
  *   F Preview: a listed person moves over from their staff menu; anybody else sees nothing of it
  *   G Emergency codes: made, shown once, cancelled; only for an admin with a pass
+ *   I With the switch off a code still opens the app
  *   H Signing out cancels the pass
  *
  * SHOTS=<folder> saves a picture of each step.
@@ -104,6 +105,8 @@ const ok = (c, m) => { if (c) console.log('  ok  ' + m); else { failures++; cons
       ok(!(await seen(w, '#staffIdentityKey')) && !(await seen(w, '#staffIdentitySubmit')) && await seen(w, '#staffGoogleOther'), 'B Google first, the other ways one press away');
       await w.shot('1-sign-in');
       ok(await w.page.evaluate(() => window.__gsi.client_id === 'fixture.apps.googleusercontent.com' && window.__gsi.ux_mode === 'popup'), 'B with our own client id, in a small window');
+      const referrer = () => w.page.evaluate(() => document.querySelector('meta[name="referrer"]').content);
+      ok(await referrer() === 'strict-origin', 'B Google is told the site’s address (without it Google does not draw the button)');
       await w.page.click('#staffGoogleOther');
       ok(await seen(w, '#staffIdentityKey') && await seen(w, '#staffIdentitySubmit') && await seen(w, '#fakeGoogle'), 'B the other ways open under it');
       await w.shot('2-other-ways');
@@ -111,6 +114,7 @@ const ok = (c, m) => { if (c) console.log('  ok  ' + m); else { failures++; cons
       ok(await signedIn(w), 'B the app opens');
       const id = await w.id();
       ok(id.key === PASS && id.member.id === BOSS.id && id.role === 'admin', 'B with the personal pass where the role key was');
+      ok(await referrer() === 'no-referrer', 'B and nobody is told anything once the card is closed');
       await w.page.reload();
       ok(await signedIn(w) && (await w.id()).key === PASS, 'B a reload keeps it');
       ok(!w.errors.length, 'B no errors ' + w.errors.join(' | '));
@@ -141,11 +145,13 @@ const ok = (c, m) => { if (c) console.log('  ok  ' + m); else { failures++; cons
       ok(await signedIn(w) && (await w.id()).key === PASS, 'D a good code opens the app without a name, and is not what is kept');
       await w.close();
     },
-    async D2() {
+    async I() {
       const w = await world({});
       await w.page.fill('#staffIdentityKey', CODE);
       await w.page.click('#staffIdentitySubmit');
-      ok(await signedIn(w) && (await w.id()).key === PASS, 'D2 with the Google switch off a code still opens the app');
+      ok(await signedIn(w) && (await w.id()).key === PASS, 'I with the Google switch off a code still opens the app');
+      await w.menu();
+      ok(await seen(w, '#staffCodesMenuItem'), 'I and an admin can still see and cancel codes');
       await w.close();
     },
     async E() {
@@ -190,6 +196,8 @@ const ok = (c, m) => { if (c) console.log('  ok  ' + m); else { failures++; cons
       await w.page.waitForSelector('.staff-code-none');
       await w.page.click('#staffCodeAdd');
       ok(/Choose a person/.test(await w.page.textContent('#staffCodesBody [role="alert"]')), 'G asks for a person first');
+      await w.page.focus('#staffCodesClose'); await w.page.keyboard.press('Tab');
+      ok(await w.page.evaluate(() => document.querySelector('#staffCodesOverlay').contains(document.activeElement)), 'G Tab stays in the window');
       await w.page.click('#staffCodeMemberBtn');
       await w.page.click('[data-cc-select-option][data-value="' + EDITOR.id + '"]');
       await w.page.click('#staffCodeAdd');
