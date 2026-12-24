@@ -14,7 +14,7 @@ import { svPostNetworksAny } from './188-review-stage-switch.js';
 import {
   instagramResumePolling, mountInstagramPanel, refreshInstagramForm, renderInstagramPanel, svCalendarCaptionFor,
   svCaptionFillHtml, svCaptionKeptHtml, svCaptionKeptUse, svPostCardCaption, svTitleKeptNote, svDropFoundLine, svDropNoteHtml, svDropPickHtml, svDropPicked, svDropSorted, svDropText, svDroppedFolder,
-  svAcctBind, svAcctView, svPlatformLogo, svPostButtonLabel, svPostFailedHtml, svPostForMeLinkHtml, svPostSourceActive, svPostSourceBind,
+  svAcctBind, svAcctView, svPlatformLogo, svPostButtonLabel, svPostCardDay, svPostCardDayHtml, svPostFailedHtml, svPostForMeLinkHtml, svPostSourceActive, svPostSourceBind,
   svPostSourceCaption, svPostSourceCardHtml, svPostSourceClear, svPostSourceFresh, svPostSourceModeHtml, svPostSourceNew,
   svPostSourceOffered, svPostSourceReady, svPostSourceYoung, svRedrawKeepingFocus, teardownInstagramPanel
 } from './299-instagram-upload.js';
@@ -697,7 +697,7 @@ import { calClientSlug } from './130-calendar-model-cache.js';
             tkState.titleFor = d.titleFor || null;
             if (d.client !== tkState.client) svTitleKeptNote(tkState, d.client);
             if (d.options && typeof d.options === 'object') Object.assign(tkState.options, d.options);
-            if (d.schedule && typeof d.schedule === 'object') Object.assign(tkState.schedule, d.schedule);
+            if (d.schedule && typeof d.schedule === 'object') Object.assign(tkState.schedule, d.schedule, { cardDay: '', day: '' });   // the card is not kept with the draft
             if (d.fileMeta && typeof d.fileMeta === 'object') tkState.fileMeta = d.fileMeta;
             if (d.mediaType === 'photo' || d.mediaType === 'video') tkState.mediaType = d.mediaType;
             if (Array.isArray(d.photosMeta)) tkState.photosMeta = d.photosMeta;
@@ -1024,6 +1024,9 @@ import { calClientSlug } from './130-calendar-model-cache.js';
         // If the current minute isn't on the 5-min grid we add it as its own option so picking it
         // doesn't silently round.
         const schedParts = _tkParseAt(tkState.schedule.at);
+        // A card's day with no time yet: the day stands, and the hour waits to be picked.
+        const schedNoTime = !schedParts.date && !!tkState.schedule.day;
+        if (schedNoTime) schedParts.date = tkState.schedule.day;
         const schedHours = [12, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11];
         const schedMinutes = ['00', '05', '10', '15', '20', '25', '30', '35', '40', '45', '50', '55'];
         if (schedParts.minute && !schedMinutes.includes(schedParts.minute)) schedMinutes.push(schedParts.minute);
@@ -1099,7 +1102,7 @@ import { calClientSlug } from './130-calendar-model-cache.js';
                             <label>Time</label>
                             <div class="tk-time-row">
                                 <select class="tk-select tk-time-select" id="tkScheduleHour">
-                                    ${schedHours.map(h => `<option value="${h}" ${String(h) === schedParts.hour12 ? 'selected' : ''}>${h}</option>`).join('')}
+                                    ${schedNoTime ? '<option value="" selected>Hour</option>' : ''}${schedHours.map(h => `<option value="${h}" ${String(h) === schedParts.hour12 ? 'selected' : ''}>${h}</option>`).join('')}
                                 </select>
                                 <span class="tk-time-sep">:</span>
                                 <select class="tk-select tk-time-select" id="tkScheduleMin">
@@ -1119,6 +1122,7 @@ import { calClientSlug } from './130-calendar-model-cache.js';
                         </select>
                     </div>
                     <div class="tk-schedule-preview" id="tkSchedulePreview" style="${schedPreview ? '' : 'display:none'}">${_tkEscape(schedPreview)}</div>
+                    ${svPostCardDayHtml('tkCardDay', tkState.schedule, schedParts.date, _tkSrc())}
                 </div>
             </div>
 
@@ -1216,7 +1220,7 @@ import { calClientSlug } from './130-calendar-model-cache.js';
         return [...WL_CLIENT_NAMES].sort((a, b) => a.localeCompare(b));
     }
     function _tkPickClient(name) {
-        if ((name || null) !== tkState.client) { _tkDropCaptionFill(); _tkDropForget(); svPostSourceClear(_tkSrc()); svTitleKeptNote(tkState, tkState.client); }
+        if ((name || null) !== tkState.client) { _tkDropCaptionFill(); _tkDropForget(); _tkCardDay(null); svPostSourceClear(_tkSrc()); svTitleKeptNote(tkState, tkState.client); }
         tkState.client = name || null;
         if (tkState.client) svSharedClientNote(tkState.client);
         const r = _tkResolveProfile(tkState.client);
@@ -1303,7 +1307,7 @@ import { calClientSlug } from './130-calendar-model-cache.js';
         const $ = (id) => document.getElementById(id);
 
         _tkWireClientSearch();
-        svPostSourceBind('tk', _tkSrc(), { client: tkState.client, side: 'tiktok', rerender: () => { _tkRenderForm(); _tkRenderPreview(); }, onDone: _tkCardCopied, onLeave: _tkCardLeaves, onFiles: () => _tkTryCaptionFill(tkState.file),
+        svPostSourceBind('tk', _tkSrc(), { client: tkState.client, side: 'tiktok', rerender: () => { _tkRenderForm(); _tkRenderPreview(); }, onDone: _tkCardCopied, onLeave: _tkCardLeaves, onDay: _tkCardDay, onFiles: () => _tkTryCaptionFill(tkState.file),
             free: () => !tkState.submitting && !tkState.file && !tkState.photos.length && (!tkState.title.trim() || (!!tkState.captionFill && tkState.title === tkState.captionFill.text)) });
         $('tkCapKeptUse')?.addEventListener('click', () => { svCaptionKeptUse(tkState); _tkSaveDraft(); _tkRenderForm(); _tkRenderPreview(); });
 
@@ -1397,6 +1401,8 @@ import { calClientSlug } from './130-calendar-model-cache.js';
             const minute = $('tkScheduleMin')?.value || '';
             const ampm = document.querySelector('#tkAmpm .tk-ampm-btn.active')?.dataset.ampm || 'AM';
             tkState.schedule.at = _tkComposeAt({ date, hour12, minute, ampm });
+            tkState.schedule.day = date;
+            if (date !== tkState.schedule.cardDay) $('tkCardDay')?.remove();
             _tkUpdateSchedulePreview();
             _tkSaveDraftSoon();
         };
@@ -1445,6 +1451,12 @@ import { calClientSlug } from './130-calendar-model-cache.js';
         svPostCardCaption(tkState, card, svPostSourceCaption(card, 'tiktok'), 2200);
         _tkSaveDraftSoon();
     }
+    // The schedule is one text, day and time together, so a day alone is kept beside it until a time is picked.
+    const _tkCardDay = (card) => {
+        const s = tkState.schedule;
+        svPostCardDay(s, () => _tkParseAt(s.at).date || s.day || '', (d) => { s.at = d && s.at ? d + s.at.slice(10) : ''; s.day = d; }, card);
+        _tkSaveDraftSoon();
+    };
     // The card (or the file) before this one is left: its caption goes with it, as on the Instagram side.
     function _tkCardLeaves() {
         _tkDropCaptionFill();

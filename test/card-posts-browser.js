@@ -7,6 +7,8 @@
  *  - Red only for a failure, gone once the card is Posted. A post on another day keeps the card's day on the line.
  *  - "Try again" is checked where the Post page is: test/post-from-card-browser.js, section 11.
  *  - A post still to go out to an Instagram that is signed out says so, with the way to connect it again.
+ *  - Month and Week say "Didn't go out" in red where they said Scheduled.
+ *  - Changes asked on a card that is set to go out: it asks if that post should be cancelled too, for every network.
  *  - A failed or old answer changes nothing.
  *
  * Fully offline, fictional cards, the page's clock pinned. CARD_POSTS_SHOT_DIR saves screenshots.
@@ -44,13 +46,20 @@ const line = (page, id) => page.evaluate(pid => {
 }, id);
 
 async function open(browser, origin, o) {
-  const T = { answer: { ok: true, cards: o && o.signedOut ? OUT : ANSWER }, asked: 0 }, list = cards(8);
+  const T = { answer: { ok: true, cards: (o && o.answer) || (o && o.signedOut ? OUT : ANSWER) }, asked: 0, cancels: [], back: [] }, list = cards(8);
   list.forEach((c, i) => { c.scheduled_date = DAYS[i]; if (i === 0 || i === 5) Object.assign(c, { status: 'Posted', video_status: 'Posted', graphic_status: 'Posted', caption_status: 'Posted' });
     if (i === 1 || i === 2 || i === 4 || i === 6) Object.assign(c, { status: 'Scheduled', video_status: 'Scheduled', graphic_status: 'Scheduled', caption_status: 'Scheduled' }); });
   const out = await openSheet(browser, origin, 8, Object.assign({ width: 1440, height: 900, zoom: 's', cards: list, before: async page => {
     await page.clock.setFixedTime(NOW);
+    await page.route('**/functions/v1/tiktok-upload-cancel', route => {
+      if (route.request().method() === 'OPTIONS') return route.fallback();
+      T.cancels.push('tiktok:' + JSON.parse(route.request().postData()).id);
+      return route.fulfill({ status: 200, headers: { 'access-control-allow-origin': '*' }, contentType: 'application/json', body: '{"ok":true,"code":"cancelled"}' });
+    });
     await page.route('**/functions/v1/instagram-upload', route => {
       const b = JSON.parse(route.request().postData() || '{}');
+      if (b.action === 'cancel') { T.cancels.push('instagram:' + b.id); return route.fulfill({ status: 200, headers: { 'access-control-allow-origin': '*' }, contentType: 'application/json', body: '{"ok":true}' }); }
+      if (b.action === 'card_unscheduled') T.back.push(b.id);
       if (b.action !== 'card_posts') return route.fallback();
       T.asked++; T.slug = b.cardClient;
       return route.fulfill({ status: T.status || 200, headers: { 'access-control-allow-origin': '*' }, contentType: 'application/json', body: JSON.stringify(T.answer) });
@@ -118,6 +127,57 @@ async function open(browser, origin, o) {
       await page.waitForFunction(() => !document.querySelector('a.cp-again'), null, { timeout: 5000 });
       expect((await line(page, 'c2')).text === 'Goes out today, 6:00 PM', 'connected again: the line goes back by itself');
       expect(!errors.length, 'signed out: no page errors (' + errors.join(' | ') + ')');
+      await ctx.close();
+    }
+    // Month and Week: the bar of a card whose post did not go out.
+    {
+      const { ctx, page, errors, T } = await open(browser, origin);
+      await page.waitForSelector('.cp-nets', { timeout: 10000 });
+      for (const view of ['month', 'week']) {
+        await page.evaluate(v => { calState.monthCursor = '2026-12-01'; calState.weekCursor = '2026-12-21'; onCalViewChange(v); }, view);
+        await page.waitForSelector('.cal-tile-notout', { timeout: 10000 });
+        const bars = await page.evaluate(() => [...document.querySelectorAll('.cal-tile-notout')].map(b => ({ id: b.closest('[data-preview-post]').dataset.previewPost, text: b.textContent.trim(), tip: b.dataset.tip, h: b.offsetHeight, all: Math.max(...[...document.querySelectorAll('.cal-tile-all:not(.cal-tile-notout)')].map(x => x.offsetHeight)) })));
+        expect(bars.map(b => b.id).sort().join() === 'c3,c5' && bars.every(b => b.text === "Didn't go out" && b.h === b.all), view + ': red on the two that failed, no taller; not on the one marked Posted (' + JSON.stringify(bars.map(b => [b.id, b.text, b.h, b.all])) + ')');
+        expect(/too long <b>/.test(bars.find(b => b.id === 'c3').tip), view + ': the reason is in the tip');
+        if (SHOTS) { fs.mkdirSync(SHOTS, { recursive: true }); await page.waitForTimeout(400); await page.screenshot({ path: path.join(SHOTS, view + '-notout.png') }); }
+      }
+      T.answer = { ok: true, cards: Object.assign({}, ANSWER, { c3: [], c5: [] }) };
+      await page.clock.setFixedTime(new Date(NOW.getTime() + 4 * 60000));
+      await page.evaluate(() => loadCalendarPosts({ background: true, quiet: true }));
+      await page.waitForFunction(() => !document.querySelector('.cal-tile-notout'), null, { timeout: 5000 });
+      expect(true, 'sent again: the red goes by itself');
+      expect(!errors.length, 'Month and Week: no page errors (' + errors.join(' | ') + ')');
+      await ctx.close();
+    }
+    // Changes asked on a card whose post is set to go out.
+    {
+      const both = [net('instagram', 'scheduled', '2026-12-24T00:00:00Z', { id: 'row1' }), net('facebook', 'scheduled', '2026-12-24T00:00:00Z', { id: 'row1' }), net('tiktok', 'scheduled', '2026-12-24T00:00:00Z', { id: 'row2' })];
+      const { ctx, page, errors, T } = await open(browser, origin, { flags: { calendar_upsert_ef_clients: { clients: ['testclient'] }, calendar_card_write_clients: { clients: ['testclient'] } }, answer: { c2: both, c7: [net('tiktok', 'scheduled', '2026-12-26T15:00:00Z', { id: 'row3' })], c3: ANSWER.c3 } });
+      await page.waitForSelector('.cp-nets', { timeout: 10000 });
+      const ask = (id, to) => page.evaluate(([p, st]) => { _calStatusPick(p, st, 'caption'); }, [id, to || 'Tweaks Needed']);
+      const box = () => page.evaluate(() => { const o = document.getElementById('confirmOverlay'); return o.classList.contains('active') ? o.textContent.replace(/\s+/g, ' ').trim() : ''; });
+      await ask('c2');
+      await page.waitForFunction(() => document.getElementById('confirmOverlay').classList.contains('active'), null, { timeout: 15000 });
+      const said = await box();
+      expect(/Cancel the scheduled post too\?/.test(said) && /Test card 2 is set to go out on Instagram, Facebook and TikTok today, 6:00 PM/.test(said) && /Let it go out/.test(said) && /Cancel the post/.test(said), 'it asks, naming the networks and the time (' + said + ')');
+      expect(!T.cancels.length, 'nothing is cancelled before the answer');
+      if (SHOTS) { fs.mkdirSync(SHOTS, { recursive: true }); await page.waitForTimeout(400); await page.screenshot({ path: path.join(SHOTS, 'ask-cancel.png') }); }
+      await page.click('#confirmOverlay >> text="Cancel the post"');
+      await page.waitForFunction(() => /cancelled/.test(document.body.innerText), null, { timeout: 5000 });
+      expect(T.cancels.join() === 'instagram:row1,tiktok:row2', 'each post is cancelled once, on its own side (' + T.cancels + ')');
+      expect(T.back.length === 1, 'and the card is told once (' + T.back + ')');
+
+      await ask('c7');
+      await page.waitForFunction(() => /Test card 7/.test(document.getElementById('confirmOverlay').textContent) && document.getElementById('confirmOverlay').classList.contains('active'), null, { timeout: 15000 });
+      await page.click('#confirmOverlay >> text="Let it go out"');
+      await page.waitForTimeout(300);
+      await ask('c7', 'Approved'); await page.waitForTimeout(1500); await ask('c7');
+      await page.waitForTimeout(2500);
+      expect(T.cancels.length === 2 && !(await box()), 'Let it go out: nothing is cancelled, and it does not ask again for the same post');
+      await ask('c4'); await ask('c3');
+      await page.waitForTimeout(2500);
+      expect(!(await box()), 'a card with no post on its way asks nothing');
+      expect(!errors.length, 'asking to cancel: no page errors (' + errors.join(' | ') + ')');
       await ctx.close();
     }
     // A phone: the Sheet is small tiles there, and the card opens from one.

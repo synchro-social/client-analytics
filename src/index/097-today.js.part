@@ -15,6 +15,7 @@ import { _calDayWords, notifyClientOpen } from './160-calendar-organize-ui.js';
 import { svRsFlagsReady, svTrialReelsOn, svTrialVersionsV2On } from './188-review-stage-switch.js';
 import { _trlBotFixes, _trlInherits, _trlPartWord, svTrialListSharedMany } from './189-trial-reels-card.js';
 import { _calSmmMediaGap } from './190-calendar-approval-comments.js';
+import { svCardPostRetry, svCardsNotOut, svNotOutWords } from './198-card-posts.js';
     /* TODAY (owner design 2026-09-27, session Compass).
      *
      * One summary page per person: what is waiting on YOU right now, pulled
@@ -374,7 +375,7 @@ import { _calSmmMediaGap } from './190-calendar-approval-comments.js';
             };
             const chips = list => list.map(bySlug).filter(Boolean).sort((a, b) => a.name.localeCompare(b.name));
             const mineClients = { mode: visible.mode, own: chips(visible.own), also: chips(visible.also), cover: visible.cover.map(g => ({ away: g.away, until: g.until, list: chips(g.names) })) };
-            return { trials, names, mine: mineClients, notListed: visible.notListed, provisional: visible.provisional, clientRows: visible.provisional ? clients : null, rosterEntry: visible.provisional ? visible.entry : null, open: openIn, upload, waits, done: done.filter(r => child(r) && inScope(r)), posts: posts.filter(inScope), capTweaks: (capTweaks || []).filter(inScope) };
+            return { trials, names, mine: mineClients, notListed: visible.notListed, provisional: visible.provisional, clientRows: visible.provisional ? clients : null, rosterEntry: visible.provisional ? visible.entry : null, open: openIn, upload, waits, done: done.filter(r => child(r) && inScope(r)), posts: posts.filter(inScope), capTweaks: (capTweaks || []).filter(inScope), scope: [...scope] };
         }
         // Editors: their own queue, read alongside the clients and parents.
         const mine = 'assignee_id=eq.' + encodeURIComponent(me.id);
@@ -612,6 +613,31 @@ import { _calSmmMediaGap } from './190-calendar-approval-comments.js';
     function _tdySortByDate(rows) {
         return rows.map((x, i) => ({ x, i })).sort((a, b) => (!a.x.at - !b.x.at) || String(a.x.at).localeCompare(String(b.x.at)) || a.i - b.i).map(o => o.x);
     }
+    /* DIDN'T GO OUT (Sidney, 24 Dec 2026): a post made from a card that some network did not take. Before, only that card
+       on the Sheet and the Post page's queue said so. First of the rings, and there only while there is one.
+       It comes from the posting service, not from the tables, so it is asked for on its own while Today is open: the page
+       never waits for it, and when it does not answer, what was known stays. */
+    const TDY_NOT_OUT_MS = 20 * 1000;
+    let _tdyNotOut = { who: '', at: 0, list: null };
+    function _tdyNotOutRead(me) {
+        const who = _tdyWho(me);
+        if (me.editor || (_tdyNotOut.who === who && Date.now() - _tdyNotOut.at < TDY_NOT_OUT_MS)) return;
+        const mine = _tdyNotOut = { who, at: Date.now(), list: _tdyNotOut.who === who ? _tdyNotOut.list : null };
+        svCardsNotOut().then(list => {
+            if (!list || mine !== _tdyNotOut || _tdyWho(_tdyIdentity()) !== who) return;
+            mine.list = list;
+            if (!tdyState.data || tdyState.who !== who) return;   // the day itself is still being read, and picks this up
+            _tdyCacheWrite(who, tdyState.data);
+            _tdyPaint();
+        });
+    }
+    const _tdyFailed = d => ((_tdyNotOut.who && _tdyNotOut.who === tdyState.who && _tdyNotOut.list) || d.notOut || []).filter(f => (d.scope || []).includes(f.client));
+    function _tdyFailedRow(f, d) {
+        const name = d.names[f.client] || f.client || '', s = svNotOutWords(f.nets), arg = _calEscAttr(JSON.stringify(String(f.client))) + ',' + _calEscAttr(JSON.stringify(String(f.id)));
+        return `<div class="tdy-rw" data-k="f:${_calEscAttr(f.client + '|' + f.id)}">${_tdyAvatar(f.client, name)}<div class="tdy-who"><div class="tdy-tt">${_calEsc(f.name || 'Untitled post')}</div><div class="tdy-cn">${_calEsc(name)} <span class="tdy-dp red">${_calEsc([s.nets, s.when].filter(Boolean).join(', '))}</span></div>${s.why ? `<div class="tdy-cn tdy-tw-note" data-tip="${_calEscAttr(s.why)}">${_calEsc(s.why)}</div>` : ''}</div>`
+            + `<button type="button" class="tdy-b" aria-label="Open card in Calendar" onclick="_tdyGoAct(event,'open',${arg})">${_tdyIco('calendar')}Open card</button><button type="button" class="tdy-b" aria-label="${_calEscAttr('Try again: ' + (f.name || 'Untitled post') + ', ' + name)}" onclick="_tdyGoAct(event,'again',${arg})">Try again</button></div>`;
+    }
+    const _tdyFailedFor = (d, p) => _tdyFailed(d).find(f => f.id === p.id && f.client === p.client);
     /* The newest change request still open on a caption: first line of its
        text, trimmed. caption_tweaks is the JSON list the Calendar card keeps
        (id, body, is_tweak, done, created_at). Anything unreadable gives ''. */
@@ -649,11 +675,13 @@ import { _calSmmMediaGap } from './190-calendar-approval-comments.js';
         const liveCal = p => !['Archived', 'Posted', 'Scheduled'].includes(p.status);
         const post = p => ({ kind: 'post', p, at: p.scheduled_date || '' });
         const up = (d.upload) || {};
+        const failed = _tdyFailed(d).sort((a, b) => String(b.nets[0].due || b.nets[0].made).localeCompare(String(a.nets[0].due || a.nets[0].made)));
         return [
+            ...(failed.length ? [{ key: 'failed', label: "Didn't go out", rows: failed.map(f => ({ kind: 'failed', f })) }] : []),
             { key: 'approve', label: 'To approve', rows: _tdySortByDate(d.open.filter(r => r.status === 'smm_approval').map(r => ({ kind: 'del', r, at: up[String(r.id)] || '' }))) },
             { key: 'links', label: 'Missing links', rows: _tdySortByDate(d.posts.filter(p => liveCal(p) && _calSmmMediaGap(p)).map(post)) },
             { key: 'captions', label: 'Captions to write', rows: _tdyCaptionRows(d) },
-            { key: 'schedule', label: 'To schedule', rows: _tdySortByDate(d.posts.filter(p => p.status === 'Approved').map(post)) },
+            { key: 'schedule', label: 'To schedule', rows: _tdySortByDate(d.posts.filter(p => p.status === 'Approved' && !_tdyFailedFor(d, p)).map(post)) },
             /* Only work items still in To Do: those are the ones Workload places
                by due date, so a past date strands them there. A tweak or an
                approval already sits in its own queue (owner, 2026-10-01). */
@@ -675,6 +703,7 @@ import { _calSmmMediaGap } from './190-calendar-approval-comments.js';
         return `<span class="tdy-dp ${b.cls}" aria-label="${due ? 'Due' : 'Upload'} date: ${_calEscAttr(b.text)}">${_calEsc(b.text)}</span>`;
     }
     function _tdySmmRow(x, d) {
+        if (x.kind === 'failed') return _tdyFailedRow(x.f, d);
         if (x.kind === 'del') {
             const r = x.r, name = d.names[r.client_slug] || r.client_slug || '';
             const card = r.origin === 'calendar' ? _tdyBtnCard('del', r.id) : '';
@@ -722,8 +751,9 @@ import { _calSmmMediaGap } from './190-calendar-approval-comments.js';
     }
     /* Who has this post now: { key, tone, head, sub, act }. The part furthest from done speaks for the card, so a video
        waiting on the client while the thumbnail is still being fixed reads "with the designer". */
-    function _tdyGoState(p, w) {
+    function _tdyGoState(p, w, failed) {
         w = w || {};
+        if (failed) return { key: 'failed', tone: 'r', head: "Didn't go out", sub: svNotOutWords(failed.nets).nets, act: 'again' };
         const norm = s => String(s || '').trim().toLowerCase().replace(/^for /, '');
         if (norm(p.status) === 'scheduled') return { key: 'scheduled', tone: 'g', head: 'Scheduled', sub: '', act: 'open' };
         const today = String(p.scheduled_date || '') <= _tdyIso(_tdyDays(0)), warn = today ? 'r' : 'a';
@@ -763,11 +793,11 @@ import { _calSmmMediaGap } from './190-calendar-approval-comments.js';
     function _tdyGoList(d) {
         const last = _tdyGoLast(), rank = { r: 0, a: 1, '': 2, g: 3 };
         return d.posts.filter(p => p.scheduled_date && p.scheduled_date <= last && !/^(archived|posted|n\/?a)$/i.test(String(p.status || '').trim()))
-            .map(p => ({ p, s: _tdyGoState(p, (d.waits || {})[p.client + '|' + p.id]) }))
+            .map(p => ({ p, s: _tdyGoState(p, (d.waits || {})[p.client + '|' + p.id], _tdyFailedFor(d, p)) }))
             .sort((a, b) => a.p.scheduled_date.localeCompare(b.p.scheduled_date) || rank[a.s.tone] - rank[b.s.tone]
                 || String(d.names[a.p.client] || a.p.client).localeCompare(String(d.names[b.p.client] || b.p.client)) || String(a.p.name || '').localeCompare(String(b.p.name || '')));
     }
-    const TDY_GO_ACTS = { remind: 'Remind client', schedule: 'Schedule', ping: 'Ping editor', caption: 'Write caption' };
+    const TDY_GO_ACTS = { remind: 'Remind client', schedule: 'Schedule', ping: 'Ping editor', caption: 'Write caption', again: 'Try again' };
     function _tdyGoRow(x, d) {
         const p = x.p, s = x.s, name = d.names[p.client] || p.client || '', arg = _calEscAttr(JSON.stringify(String(p.client))) + ',' + _calEscAttr(JSON.stringify(String(p.id)));
         // Reminding a client is for those who may (the same right as the Calendar's Notify client).
@@ -788,9 +818,10 @@ import { _calSmmMediaGap } from './190-calendar-approval-comments.js';
     }
     // The one button of a Going out row. Nothing is sent from here: the reminder and the ping each open their own box first.
     function _tdyGoAct(ev, act, client, id) {
-        const d = tdyState.data, p = d && d.posts.find(x => x.id === id && x.client === client);
+        const d = tdyState.data, failed = d && _tdyFailedFor(d, { id, client }), p = d && (d.posts.find(x => x.id === id && x.client === client) || failed);
         if (!p) return;
         const name = d.names[client] || client;
+        if (act === 'again') { if (failed) svCardPostRetry(name, id, failed.nets[0]); return; }
         if (act === 'remind') { notifyClientOpen('calendar', { client: name, card: id }); return; }
         if (act === 'schedule') { try { svSharedClientNote(name); } catch (e) {} navTo('tiktok-upload'); return; }
         if (act === 'ping') {
@@ -873,7 +904,7 @@ import { _calSmmMediaGap } from './190-calendar-approval-comments.js';
         return null;
     }
     function _tdyCacheWrite(who, data) {
-        try { localStorage.setItem(TDY_CACHE_KEY, JSON.stringify({ v: TDY_SAVED_V, who, at: Date.now(), day: _tdyIso(_tdyDays(0)), data: { ...data, clientRows: null, rosterEntry: null } })); } catch (e) {}
+        try { localStorage.setItem(TDY_CACHE_KEY, JSON.stringify({ v: TDY_SAVED_V, who, at: Date.now(), day: _tdyIso(_tdyDays(0)), data: { ...data, notOut: (_tdyNotOut.who === who && _tdyNotOut.list) || data.notOut || null, clientRows: null, rosterEntry: null } })); } catch (e) {}
     }
     /* The painted page, for the boot shell's instant paint on a reload. The
        "Updating" mark is left out; the boot shell adds it back, since what it
@@ -1122,6 +1153,7 @@ import { _calSmmMediaGap } from './190-calendar-approval-comments.js';
         _tdyClientRows = null;
         _tdyAlsoSees = null;
         _tdyCovers = [];
+        _tdyNotOut = { who: '', at: 0, list: null };
         _tdyCacheClear();
         const root = document.getElementById('tdyRoot');
         if (root) { root.innerHTML = _tdySkeletonHtml(); mountTodayView(); }
@@ -1146,6 +1178,7 @@ import { _calSmmMediaGap } from './190-calendar-approval-comments.js';
             // A newer read already landed (a live change restarted it): keep that one.
             if (seq < tdyState.applied) return tdyState.data;
             tdyState.applied = seq; tdyState.fromSaved = false;
+            if (tdyState.data && tdyState.who === who && !data.notOut) data.notOut = tdyState.data.notOut;
             tdyState.data = data; tdyState.who = who; tdyState.day = day; tdyState.error = ''; tdyState.freshAt = Date.now();
             _tdyCacheWrite(who, data);
             if (data.provisional) _tdyRecheckClients(who, data);
@@ -1207,6 +1240,7 @@ import { _calSmmMediaGap } from './190-calendar-approval-comments.js';
         // Paint what we have now (the cached day, or the skeleton), then read.
         _tdyPaint();
         _tdyEnsureLive();
+        _tdyNotOutRead(me);
         if (recent) return;
         if (opts === true) _tdyInflight = null;   // a live change: read again, do not join an older read
         const startDay = _tdyIso(_tdyDays(0));

@@ -32,7 +32,7 @@ const iso = (v) => { const t = Date.parse(clean(v)); return Number.isFinite(t) ?
 /** One queue row as one line per network it was sent to. No account id, no caption. `out`: Instagram accounts that are signed out. */
 function rowNets(row, side, out) {
   const o = optionsOf(row), made = iso(row.created_at);
-  const net = (name, p) => ({ name, side, status: clean(p.status), due: iso(row.scheduled_for), tz: clean(row.timezone), posted: iso(p.posted_at), error: clean(p.error).slice(0, 200), made });
+  const net = (name, p) => ({ name, side, id: clean(row.id), status: clean(p.status), due: iso(row.scheduled_for), tz: clean(row.timezone), posted: iso(p.posted_at), error: clean(p.error).slice(0, 200), made });
   const nets = [net(side === "tiktok" ? "tiktok" : clean(o.network) || "instagram", row)];
   if (side !== "tiktok") {
     if (nets[0].name === "instagram" && nets[0].status === "scheduled" && out && out.has(clean(row.account_id))) nets[0].signed_out = true;
@@ -57,6 +57,22 @@ export function cardPosts(instagramRows, tiktokRows, signedOut) {
     }
   }
   for (const id of Object.keys(out)) if (!out[id].length) delete out[id];
+  return out;
+}
+/** How far back a post that did not go out is still somebody's to send, counted from when it was due. */
+export const FAILED_DAYS = 14;
+/** For Today: the cards whose newest try on some network failed, { client, id, name, date, nets }. `rows`: every try made
+ *  from these cards. Only a card that still stands ready (Approved or Scheduled): one marked Posted went out some other
+ *  way, and one sent back for changes is with somebody else. */
+export function failedCards(instagramRows, tiktokRows, cards, nowMs) {
+  const of = (rows, c) => (rows || []).filter((r) => optionsOf(r).card_client === c.client && optionsOf(r).card_id === c.id);
+  const out = [];
+  for (const c of cards || []) {
+    if (!["approved", "scheduled"].includes(clean(c.status).toLowerCase())) continue;
+    const nets = (cardPosts(of(instagramRows, c), of(tiktokRows, c))[c.id] || [])
+      .filter((n) => n.status === "failed" && dueAt(n) + FAILED_DAYS * 86400000 > nowMs);
+    if (nets.length) out.push({ client: c.client, id: c.id, name: clean(c.name), date: clean(c.scheduled_date).slice(0, 10), nets });
+  }
   return out;
 }
 /** The networks one Instagram-queue row goes to. */

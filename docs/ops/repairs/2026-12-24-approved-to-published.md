@@ -18,7 +18,16 @@
   ask for it themselves (`_shared/tiktok-settle.mjs`, now the one place this is written).
 - Messages name the networks the post was for. They said "Instagram" on the YouTube and LinkedIn sides too.
 - **Known and left:** a post made without a card has nothing to compare with, so pressing twice with the same file is still two posts once the
-  first is accepted, as before. A trial reel does not count as the card's post. A post that is changed on the card after it was scheduled still
-  goes out as it was: that is a choice for the owner.
-- Guards: `test/post-once.js` (the functions), `test/post-from-card-browser.js` section 13 (the page), `test/card-upload.js`,
+  first is accepted, as before. A trial reel does not count as the card's post. When a client asks for changes on their link, nobody is asked
+  about the scheduled post: only staff are.
+- **Four additions the owner picked from pictures (all four, 24 Dec):**
+  1. Picking a card fills in the card's own day (`svPostCardDay`, 299). The form kept the day of the post before it, or stood on "Post
+     immediately". The time is never made up. A card for today leaves "Post immediately" as it is.
+  2. Staff asking for changes on a card that is set to go out are asked if that post should be cancelled too (`svCardPostAskCancel`, 198),
+     once the status is saved. "Let it go out" is not asked again for the same post.
+  3. Today lists posts that did not go out, with the reason and "Try again" (action `failed_cards` of `instagram-upload`, two weeks back, only
+     cards still at Approved or Scheduled). The page never waits for it.
+  4. Month and Week say "Didn't go out" in red where they said Scheduled.
+- Guards: `test/post-once.js` (the functions), `test/post-from-card-browser.js` section 13 and 14 (the page), `test/card-posts-browser.js`,
+  `test/today-render.js`, `test/card-upload.js`,
   `test/tiktok-upload-source.js`. No database change. Undo: revert the merge.

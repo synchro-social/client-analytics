@@ -19,6 +19,17 @@ const same = (a, b, m) => ok(JSON.stringify(a) === JSON.stringify(b), m + (JSON.
   ok(!/spc_|words/.test(JSON.stringify(many)), 'no account id and no caption goes to the page');
   const older = row({ status: 'failed', error: 'no' }), newer = row({ created_at: '2026-12-21T10:00:00Z', status: 'posted' });
   ok(U.cardPosts([older, newer]).c1[0].status === 'posted' && U.cardPosts([newer, older]).c1[0].status === 'posted', 'a retry that went out replaces the try that failed, in any order');
+  // What Today says did not go out: the newest try per network, of cards that still stand ready.
+  {
+    const NOW = Date.parse('2026-12-24T12:00:00Z'), card = (over) => ({ client: 'fixture', id: 'c1', name: ' Post one ', scheduled_date: '2026-12-24', status: 'Scheduled', ...over });
+    const bad = (over = {}) => ({ id: 'r1', status: 'failed', error: 'Too long', scheduled_for: '2026-12-24T01:00:00Z', created_at: '2026-12-23T01:00:00Z', title: '', options: { card_id: 'c1', card_client: 'fixture' }, ...over });
+    const names = (ig, tk, c) => U.failedCards(ig, tk, [c || card()], NOW).map((x) => [x.client, x.id, x.name, x.date, x.nets.map((n) => n.name + ':' + n.id).join()].join('|')).join();
+    ok(names([], [bad()]) === 'fixture|c1|Post one|2026-12-24|tiktok:r1', 'a failed post of a scheduled card is told, with its row (' + names([], [bad()]) + ')');
+    ok(names([], [bad(), bad({ id: 'r2', status: 'scheduled', created_at: '2026-12-24T02:00:00Z' })]) === '', 'not once it is on its way again');
+    ok(names([], [bad()], card({ status: 'Posted' })) === '' && names([], [bad()], card({ status: 'Tweaks Needed' })) === '', 'not for a card marked Posted, or sent back for changes');
+    ok(names([], [bad({ scheduled_for: '2026-12-01T01:00:00Z', created_at: '2026-12-01T00:00:00Z' })]) === '', 'and not for ever: two weeks');
+    ok(names([], [bad({ options: { card_id: 'c1', card_client: 'other' } })]) === '', "another client's card with the same id is not this one");
+  }
   same(U.cardPosts([row({ status: 'cancelled' })]), {}, 'a cancelled post is not shown');
   same(U.cardPosts([row({ options: {} }), row({ options: { card_id: '__proto__' } })]), {}, 'a post with no card is not shown');
   const at = (t) => Date.parse(t), DAY = '2026-12-24T12:00:00Z';

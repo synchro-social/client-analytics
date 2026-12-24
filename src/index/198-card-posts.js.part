@@ -1,4 +1,4 @@
-import { showConfirm, showNotify } from './040-shared-briefs.js';
+import { TIKTOK_UPLOAD_CANCEL_URL, showConfirm, showNotify, showToast } from './040-shared-briefs.js';
 import { navTo } from './092-core-submit-form-navigation.js';
 import { svSharedClientNote } from './095-shared-client.js';
 import { CAL_SUPABASE_URL } from './100-onboarding-staff-controls.js';
@@ -50,13 +50,68 @@ import { _isClientLink } from './260-production-refresh-boot.js';
     const svCardPostCancelled = (client, side, id) => _cpMove('card_unscheduled', client, side, id);
     function _cpMove(action, client, side, id) {
         const slug = calClientSlug(client), again = () => { const k = _cpKept.get(slug); if (k) k.at = 0; svCardPostsLoad(slug); };
-        if (!slug || !id) return;
-        _cpAsk({ action, side, id }).catch(() => null).then(j => {
+        if (!slug || !id) return Promise.resolve();
+        return _cpAsk({ action, side, id }).catch(() => null).then(j => {
             if (!j) _writeUiRecordFailure('tiktok', 'post_' + action, { message: 'the card was not moved' }, {});
             again();
         });
     }
 
+    /* CHANGES WERE ASKED ON A CARD THAT IS SET TO GO OUT (Sidney, 24 Dec 2026). The change request used to say nothing
+       about the post, which then went out in its old version. Asked once the status is saved, so nothing waits for the
+       answer: "Cancel the post" cancels it for every network, and its other parts go back to Approved; "Let it go out"
+       leaves it, and is not asked again for the same post. What the server says now counts, not what the page kept. */
+    const _cpList = a => a.length < 3 ? a.join(' and ') : a.slice(0, -1).join(', ') + ' and ' + a[a.length - 1];
+    const _cpAnswered = new Set();
+    async function svCardPostAskCancel(slug, id, name) {
+        if (_isClientLink || !slug || !id) return;
+        let cards = null;
+        try { const j = await _cpAsk({ action: 'card_posts', cardClient: slug }); cards = j && j.cards; } catch (e) {}
+        cards = cards || (_cpKept.get(slug) || { cards: {} }).cards;
+        const key = n => n.side + '|' + n.id, soon = () => ((Object.hasOwn(cards, id) && cards[id]) || []).filter(n => n.id && n.status === 'scheduled' && Date.parse(n.due) > Date.now() && !_cpAnswered.has(key(n)));
+        const box = document.getElementById('confirmOverlay');
+        for (let i = 0; i < 1200 && soon().length && box.classList.contains('active'); i++) await new Promise(r => setTimeout(r, 500));   // another question is open
+        const nets = soon(), here = calState.client && calClientSlug(calState.client) === slug && calState.posts.find(p => p.id === id);
+        // Put right again while this was on its way.
+        if (!nets.length || (here && !['video', 'graphic', 'caption', 'title'].some(c => here[c + '_status'] === 'Tweaks Needed'))) return;
+        const rows = [...new Map(nets.map(n => [key(n), n])).values()], at = new Map();
+        rows.forEach(n => _cpAnswered.add(key(n)));
+        nets.forEach(n => { const w = _cpWhen(n.due, n.tz), t = w.words + ', ' + w.time; at.set(t, (at.get(t) || []).concat(_cpName(n))); });
+        const when = [...at].map(([t, names]) => 'on ' + _cpList(names) + ' ' + t).join(', and ');
+        showConfirm('Cancel the scheduled post too?', (String(name || '').trim() || 'This card') + ' is set to go out ' + when + '. You asked for changes, but that post still goes out as it is.',
+            () => _cpCancel(slug, rows), 'Cancel the post', null, null, { label: 'Let it go out', run: () => {} });
+    }
+    async function _cpCancel(slug, rows) {
+        const left = [];
+        let gone = null;
+        for (const n of rows) {
+            const url = n.side === 'tiktok' ? TIKTOK_UPLOAD_CANCEL_URL : CAL_SUPABASE_URL + '/functions/v1/instagram-upload';
+            let j = null;
+            try {
+                const r = await fetch(url, { method: 'POST', headers: _syncviewEfHeaders({ 'Content-Type': 'application/json', Accept: 'application/json' }, url), body: JSON.stringify(n.side === 'tiktok' ? { id: n.id } : { action: 'cancel', id: n.id }) });
+                j = await r.json().catch(() => null);
+                if (r.ok && j && j.ok) { gone = n; continue; }
+            } catch (e) {}
+            left.push({ n, out: /already posted/i.test(String(j && (j.message || j.error) || '')) });
+            _writeUiRecordFailure('tiktok', n.side + '_cancel', { message: 'cancel from the card' }, {});
+        }
+        // The server looks at every post of the card, so one call after the last cancel is enough.
+        if (gone) await svCardPostCancelled(slug, gone.side, gone.id);
+        if (!left.length) { showToast('The scheduled post is cancelled.'); return; }
+        left.forEach(x => _cpAnswered.delete(x.n.side + '|' + x.n.id));
+        showNotify(left.some(x => !x.out) ? 'The post was not cancelled' : 'Already posted, could not cancel',
+            left.map(x => _cpName(x.n) + (x.out ? ' went out already.' : ' is still set to go out. Cancel it on the Post page, or try again there.')).join(' '));
+    }
+
+    // For Today: every client's cards whose post did not go out (the server picks them). null when it could not be read.
+    async function svCardsNotOut() {
+        try { const j = await _cpAsk({ action: 'failed_cards' }); return j && Array.isArray(j.cards) ? j.cards : null; } catch (e) { return null; }
+    }
+    // The same news in words, for a list: which networks, when, and why.
+    function svNotOutWords(nets) {
+        const w = nets.length ? _cpWhen(nets[0].due || nets[0].made, nets[0].tz) : null, why = [...new Set(nets.map(n => n.error).filter(Boolean))];
+        return { nets: _cpList(nets.map(_cpName)), when: w ? w.words + ' ' + w.time : '', why: why.join(' ') };
+    }
     const _cpNets = (p) => {
         const kept = !_isClientLink && calState.client && _cpKept.get(calClientSlug(calState.client));
         return (kept && Object.hasOwn(kept.cards, p.id) && kept.cards[p.id]) || [];
@@ -114,9 +169,11 @@ import { _isClientLink } from './260-production-refresh-boot.js';
     function svCardPostAgain(pid) {
         const p = calState.posts.find(x => x.id === pid), s = p && svCardPostState(p);
         if (!s || !s.failed.length) return;
-        const n = s.failed[0];
-        _cpWant = { client: calState.client, cardId: pid, side: n.side };
-        try { svSharedClientNote(calState.client); } catch (e) {}
+        svCardPostRetry(calState.client, pid, s.failed[0]);
+    }
+    function svCardPostRetry(client, pid, n) {
+        _cpWant = { client, cardId: pid, side: n.side };
+        try { svSharedClientNote(client); } catch (e) {}
         // The side that page opens on (300 TK_PLATFORM_KEY); its code may not be loaded yet.
         try { localStorage.setItem('syncview_uploadPlatform_v1', n.side === 'tiktok' || n.name === 'youtube' || n.name === 'linkedin' ? n.name : 'instagram'); } catch (e) {}
         navTo('tiktok-upload');
@@ -144,4 +201,7 @@ import { _isClientLink } from './260-production-refresh-boot.js';
     Object.assign(window, {
         svCardPostAgain
     });
-export { SV_POSTFORME_URL, svCardAlreadyOut, svCardPostCancelled, svCardPostEndHtml, svCardPostPickWanted, svCardPostSent, svCardPostState, svCardPostWanted, svCardPostsLoad };
+export {
+  SV_POSTFORME_URL, svCardAlreadyOut, svCardPostAskCancel, svCardPostCancelled, svCardPostEndHtml, svCardPostPickWanted, svCardPostRetry,
+  svCardPostSent, svCardPostState, svCardPostWanted, svCardPostsLoad, svCardsNotOut, svNotOutWords
+};

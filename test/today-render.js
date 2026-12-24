@@ -14,6 +14,7 @@ const body = splitModuleFragment(Buffer.from(src, 'utf8')).body.toString('utf8')
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
 const store = {};
 const fetched = [];
+const retried = [];
 let identity = null;
 const sandbox = {
   window: {}, document: { addEventListener() {} }, localStorage: { getItem: k => (k in store ? store[k] : null), setItem: (k, v) => { store[k] = String(v); }, removeItem: k => { delete store[k]; } },
@@ -21,10 +22,11 @@ const sandbox = {
   CAL_SUPABASE_URL: 'https://fixture.example', CAL_SUPABASE_ANON_KEY: 'fixture-key', SMM_WEEKLY_REPORTS_URL: 'https://fixture.example/functions/v1/smm-weekly-reports',
   _syncviewStaffIdentityForHeaders: () => identity, svCurrentClients: () => new Map(), svClientKey: x => x, svScopeMode: () => 'all', svSmmCurrentClients: () => [], svRosterEntryFor: () => null,
   _calEsc: esc, _calEscAttr: esc, _calSmmMediaGap: p => (p.asset_url ? null : { video: true }), _svSkel: c => `<div class="sv-skeleton ${c || ''}"></div>`,
+  svCardsNotOut: async () => null, svCardPostRetry: (...a) => { retried.push(a); }, svNotOutWords: nets => ({ nets: nets.map(n => ({ tiktok: 'TikTok', instagram: 'Instagram' })[n.name]).join(' and '), when: 'today 9:00 AM', why: nets.map(n => n.error).filter(Boolean).join(' ') }),
   _srpState: {}, console, _syncviewStaffCan: () => true,
 };
 vm.createContext(sandbox);
-vm.runInContext(body + '\nthis.api = { _tdyClientsHtml, _tdyJobs, _tdyEditorHtml, _tdySmmHtml, _tdySkeletonHtml, _tdyCacheRead, _tdyCacheWrite, _tdyLoad, _tdyIso, _tdyDays, _tdyGoList, _tdyGoState, tdyState, _tdyDropOldDay, _tdyTakeEarly };', sandbox);
+vm.runInContext(body + '\nthis.api = { _tdyClientsHtml, _tdyJobs, _tdyEditorHtml, _tdySmmHtml, _tdySkeletonHtml, _tdyCacheRead, _tdyCacheWrite, _tdyLoad, _tdyIso, _tdyDays, _tdyGoList, _tdyGoState, tdyState, _tdyDropOldDay, _tdyTakeEarly, _tdyGoAct };', sandbox);
 const api = sandbox.api;
 
 let failed = 0;
@@ -56,6 +58,26 @@ const capPost = (id, cs) => ({ id, client: 'fixture', name: 'Cap ' + id, schedul
 const capJobs = api._tdyJobs({ open: [], posts: [capPost('c1', 'N/A'), capPost('c2', 'n/a'), capPost('c3', 'In Progress'), capPost('c4', '')], capTweaks: [] });
 const capIds = capJobs.find(j => j.key === 'captions').rows.map(x => x.p.id).sort();
 ok(capIds.join(',') === 'c3,c4', 'Captions to write skips cards whose caption is N/A (got ' + capIds.join(',') + ')');
+
+// DIDN'T GO OUT (Sidney, 24 Dec 2026): a ring only while something did not, and Try again right there.
+{
+  const bad = { client: 'fixture', id: 'n1', name: 'Fixture <b>', date: soon, nets: [{ name: 'tiktok', side: 'tiktok', status: 'failed', error: 'Too <i>long', due: now, made: now }] };
+  const going = { id: 'n1', client: 'fixture', name: 'Fixture <b>', scheduled_date: soon, status: 'Approved', caption: 'x', asset_url: 'x', video_status: 'Approved', graphic_status: 'Approved', caption_status: 'Approved' };
+  const day = { ...smm, open: [], posts: [going], scope: ['fixture'], notOut: [bad] }, keys = d => api._tdyJobs(d).map(j => j.key).join();
+  ok(!/failed/.test(keys({ ...day, notOut: [] })) && !/failed/.test(keys(smm)), 'nothing failed: no such ring');
+  ok(/^failed,/.test(keys(day)) && api._tdyJobs(day).find(j => j.key === 'schedule').rows.length === 0, 'a post that did not go out comes first, and is not also under To schedule');
+  ok(!/failed/.test(keys({ ...day, scope: ['other'] })), "another account manager's client is not on this list");
+  api.tdyState.job = '';
+  const html = paints(() => api._tdySmmHtml(me, day, 'Rings'), 'the ring and its row paint');
+  ok(/Didn't go out|Didn&#39;t go out/.test(html) && /TikTok, today 9:00 AM/.test(html) && /Too &#60;i&#62;long/.test(html) && !/<i>long/.test(html), 'the row says which network, when and why, as text');
+  ok(/'again'/.test(html) && />Try again</.test(html) && />Open card</.test(html), 'with Try again and Open card');
+  const s = api._tdyGoState(going, {}, bad);
+  ok(s.head === "Didn't go out" && s.sub === 'TikTok' && s.tone === 'r' && s.act === 'again', 'Going out says it too');
+  api.tdyState.data = day; api.tdyState.who = 'x';
+  api._tdyGoAct({ stopPropagation() {}, preventDefault() {}, currentTarget: {} }, 'again', 'fixture', 'n1');
+  ok(retried.length === 1 && retried[0][0] === 'Fixture Client' && retried[0][1] === 'n1' && retried[0][2].side === 'tiktok', 'Try again opens the Post page on that card, on the side that failed');
+  api.tdyState.data = null; api.tdyState.who = '';
+}
 
 // GOING OUT: the next three days, and who has each post now.
 {

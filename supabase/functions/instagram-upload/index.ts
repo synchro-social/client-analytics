@@ -20,6 +20,8 @@
 //   POST { action: "account_check", clientName }     { ok, account, state, at }  is that client's Instagram signed out?
 //   POST { action: "card_posts", cardClient }        { ok, cards: { id: [...] } }  for the Calendar: how the newest
 //                                                    post from each of this client's cards went, per network, both queues
+//   POST { action: "failed_cards" }                 { ok, cards: [{ client, id, name, date, nets }] }  for Today: every
+//                                                    client's cards whose post did not go out, with why
 //   POST { action: "card_scheduled", side, id }      { ok, moved, why? }    that post's card: Approved parts to Scheduled
 //   POST { action: "card_unscheduled", side, id }    { ok, moved, why? }    that post was cancelled: those parts back to Approved
 //   (a create from a card that already has a post on one of its networks answers 409 card_already_out, with `nets`;
@@ -41,7 +43,7 @@ import {
   platformMismatch, publicRow, refreshCandidates,
 } from "./logic.mjs";
 import {
-  alreadyOut, alreadyOutBody, CARD_FIELDS, cardPosts, cardRef, cardSlug, cardTries, moveBack, moveToScheduled, networksOf, noteMoved,
+  alreadyOut, alreadyOutBody, CARD_FIELDS, cardPosts, cardRef, cardSlug, cardTries, failedCards, FAILED_DAYS, moveBack, moveToScheduled, networksOf, noteMoved,
 } from "../_shared/card-upload.mjs";
 import { createPost, findPost, wantsFind } from "../_shared/pfm-once.mjs";
 import { settleTiktokInTable } from "../_shared/tiktok-settle.mjs";
@@ -261,6 +263,37 @@ Deno.serve(async (req) => {
       const out = new Set<string>();
       await Promise.all(waiting.map(async (id) => { if ((await health(id)).state) out.add(id); }));
       return json({ ok: true, cards: cardPosts(rows, tkRows, out) });
+    }
+
+    if (action === "failed_cards") {
+      const now = Date.now(), since = new Date(now - CARD_POSTS_DAYS * 86400000).toISOString(), due = now - FAILED_DAYS * 86400000;
+      const QUEUES = [
+        ["instagram_uploads", "options", "status.eq.failed,options->facebook->>status.eq.failed,options->networks->youtube->>status.eq.failed,options->networks->linkedin->>status.eq.failed"],
+        ["tiktok_uploads", "options_json", "status.eq.failed"],
+      ];
+      const failed = (await Promise.all(QUEUES.map(async ([table, key, which]) => {
+        const { data, error } = await db.from(table).select("*").not(`${key}->>card_id`, "is", null).or(which)
+          .gte("created_at", since).order("created_at", { ascending: false }).limit(300);
+        if (error) throw error;
+        return (data || []).filter((r: any) => Math.max(Date.parse(r.scheduled_for) || 0, Date.parse(r.created_at) || 0) > due);
+      })));
+      const ids = [...new Set(failed.flatMap((rows, i) => rows.map((r: any) => clean(r[QUEUES[i][1]].card_id))))].slice(0, 200);
+      if (!ids.length) return json({ ok: true, cards: [] });
+      // Every try from those cards: one that went out after the failed one ends it.
+      const [cards, ...tries] = await Promise.all([
+        db.from("calendar_posts").select("client,id,name,status,scheduled_date").in("id", ids),
+        ...QUEUES.map(([table, key]) => db.from(table).select("*").in(`${key}->>card_id`, ids).order("created_at", { ascending: false }).limit(1000)),
+      ]);
+      for (const r of [cards, ...tries]) if (r.error) throw r.error;
+      // "Failed" on a post whose answer got lost is not known yet: it is asked for first, as the Calendar does.
+      const fresh = new Map<string, any>(), lost = (list: any[]) => list.filter((r: any) => wantsFind(r, now)).slice(0, 5);
+      const [ig, tk] = tries.map((r) => r.data || []);
+      await Promise.all([
+        ...lost(ig).map(async (r: any) => { fresh.set(r.id, await refresh(r)); }),
+        ...lost(tk).map(async (r: any) => { fresh.set(r.id, await settleTiktokInTable(db, r, ask).then((x) => x.row)); }),
+      ]);
+      const settled = (rows: any[]) => rows.map((r: any) => fresh.get(r.id) || r);
+      return json({ ok: true, cards: failedCards(settled(ig), settled(tk), cards.data || [], now) });
     }
 
     // A post made from a card, or cancelled: its parts go to Scheduled, or back to Approved.

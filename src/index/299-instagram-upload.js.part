@@ -1028,7 +1028,19 @@ import { SV_POSTFORME_URL, svCardAlreadyOut, svCardPostCancelled, svCardPostPick
         if (!k) { Object.assign(state, { title: '', captionFill: null, titleFor: null }); return; }
         Object.assign(state, { title: k.text, captionFill: { name: k.name, text: k.text }, captionKept: null });
     }
-    // Wires the controls drawn above. ctx: { client, side, rerender, onDone, onLeave, onFiles }. onLeave: another card,
+    /* THE CARD'S OWN DAY (Sidney, 24 Dec 2026). Picking a card puts its day in the schedule. The form used to keep the day of
+       the post before it, or stood on "Post immediately", so a card could go out on the wrong day with nobody noticing.
+       The time is never made up: the one already there stays, else the person picks it. A card for later switches "Post
+       immediately" off; one for today leaves it, and one with no day, or a day that is over, fills in nothing.
+       s: the side's schedule. get, set: its day. card null: the card before is left, and the day it brought goes too. */
+    function svPostCardDay(s, get, set, card) {
+        const day = card && card.date >= _igTodayIso() ? card.date : '';
+        if (day) set(day); else if (s.cardDay && get() === s.cardDay) set('');
+        if (day > _igTodayIso()) s.postNow = false;
+        s.cardDay = day;
+    }
+    const svPostCardDayHtml = (id, s, day, src) => (s.cardDay && day === s.cardDay && src.mode === 'card' && src.cardId ? `<div class="tk-step-note" id="${id}">From the card. Change it here if it should go out on another day.</div>` : '');
+    // Wires the controls drawn above. ctx: { client, side, rerender, onDone, onLeave, onDay, onFiles }. onLeave: another card,
     // no card or another source is chosen, so what the one before it filled in goes with it (OPEN_REPAIRS 908).
     function svPostSourceBind(prefix, src, ctx) {
         document.querySelectorAll(`input[name="${prefix}SrcMode"]`).forEach(r => r.addEventListener('change', (e) => {
@@ -1038,15 +1050,17 @@ import { SV_POSTFORME_URL, svCardAlreadyOut, svCardPostCancelled, svCardPostPick
             ctx.onLeave();
             // Back to a card whose copy is still here, or to a file still here: its own caption again.
             const card = src.mode === 'card' && svPostSourceReady(src) && _igCalendarCards(ctx.client).find(c => c.id === src.cardId);
+            ctx.onDay(card || null);
             if (card) ctx.onDone(card, src.data);
             else if (src.mode === 'files') ctx.onFiles();
             ctx.rerender();
         }));
         const pick = (id) => { ctx.onLeave(); svPostSourcePick(src, { client: ctx.client, cardId: id, side: ctx.side, rerender: ctx.rerender, onDone: ctx.onDone }); };
-        svCardPostPickWanted(ctx, src, _igCalendarCards(ctx.client), pick);
-        document.getElementById(prefix + 'SrcCard')?.addEventListener('change', (e) => { pick(e.target.value); });
+        const choose = (id) => { ctx.onDay(_igCalendarCards(ctx.client).find(c => c.id === id) || null); pick(id); };
+        svCardPostPickWanted(ctx, src, _igCalendarCards(ctx.client), choose);
+        document.getElementById(prefix + 'SrcCard')?.addEventListener('change', (e) => { choose(e.target.value); });
         document.getElementById(prefix + 'SrcRetry')?.addEventListener('click', () => { pick(src.cardId); });
-        document.getElementById(prefix + 'SrcRemove')?.addEventListener('click', () => { ctx.onLeave(); svPostSourceClear(src); ctx.rerender(); });
+        document.getElementById(prefix + 'SrcRemove')?.addEventListener('click', () => { ctx.onLeave(); ctx.onDay(null); svPostSourceClear(src); ctx.rerender(); });
     }
     /* ---- Caption from the Calendar (both sides of the Post tab) --------------------------------
        When the chosen video's file name names one of the client's Calendar cards, that card's caption
@@ -1183,6 +1197,8 @@ import { SV_POSTFORME_URL, svCardAlreadyOut, svCardPostCancelled, svCardPostPick
         // A folder still being read, or waiting on a pick, is retired (as _igDropForget, written out: this function
         // is lifted on its own by the assurance suites).
         igState.dropSeq = (igState.dropSeq || 0) + 1; igState.drop = null; igState.dropNote = '';
+        const sched = igState.schedule;   // the day a card of the client before brought
+        if (sched && sched.cardDay) { if (sched.date === sched.cardDay) sched.date = ''; sched.cardDay = ''; }
         if (igState.source) svPostSourceClear(igState.source);
     }
     async function _igUseCalendarCard(cardId) {
@@ -1533,6 +1549,7 @@ import { SV_POSTFORME_URL, svCardAlreadyOut, svCardPostCancelled, svCardPostPick
         igState.yt.format = d.ytFormat === 'regular' ? 'regular' : 'short';
         igState.schedule = Object.assign({}, igState.schedule, d.schedule);
         if (igState.schedule.date && igState.schedule.date < _igTodayIso()) igState.schedule.date = '';   // that day is over
+        igState.schedule.cardDay = '';   // the card is not kept with the draft
         igState.kind = insta && d.kind === 'carousel' ? 'carousel' : 'reel';
         igState.trial = insta && igState.kind === 'reel' && d.trial === true;
         igState.facebookOff = d.facebookOff === true;
@@ -1636,6 +1653,7 @@ import { SV_POSTFORME_URL, svCardAlreadyOut, svCardPostCancelled, svCardPostPick
                         ${_svSelectHtml('igAmPm', _igItems([['AM', 'AM'], ['PM', 'PM']]), igState.schedule.ampm, 'AM', { disabled: igState.submitting })}
                     </div>
                     <div style="margin-top:10px">${_svSelectHtml('igTz', _igItems(_igDeps.timezones.map(tz => [tz, tz])), igState.schedule.tz, 'Timezone', { disabled: igState.submitting })}</div>
+                    ${svPostCardDayHtml('igCardDay', igState.schedule, igState.schedule.date, _igSrc())}
                 </div>
             </div>
             <div class="tk-submit-bar">
@@ -1698,7 +1716,7 @@ import { SV_POSTFORME_URL, svCardAlreadyOut, svCardPostCancelled, svCardPostPick
             const c = $('igYtCount'); if (c) c.textContent = e.target.value.length + ' / ' + IG_YT_TITLE_MAX;
             syncSubmit();
         });
-        $('igDate')?.addEventListener('change', (e) => { igState.schedule.date = e.target.value; syncSubmit(); });
+        $('igDate')?.addEventListener('change', (e) => { igState.schedule.date = e.target.value; if (e.target.value !== igState.schedule.cardDay) $('igCardDay')?.remove(); syncSubmit(); });
         $('igHour')?.addEventListener('change', (e) => { igState.schedule.hour = e.target.value; syncSubmit(); });
         $('igMin')?.addEventListener('change', (e) => { igState.schedule.minute = e.target.value; syncSubmit(); });
         $('igAmPm')?.addEventListener('change', (e) => { igState.schedule.ampm = e.target.value; syncSubmit(); });
@@ -1726,7 +1744,7 @@ import { SV_POSTFORME_URL, svCardAlreadyOut, svCardPostCancelled, svCardPostPick
         }
         document.querySelectorAll('[data-ig-car-idx]').forEach(b => b.addEventListener('click', () => _igCarouselAction(Number(b.getAttribute('data-ig-car-idx')), b.getAttribute('data-action'))));
         $('igCapFillUndo')?.addEventListener('click', () => { _igDropCaptionFill(); _igRenderForm(); $('igTitle')?.focus(); });
-        svPostSourceBind('ig', _igSrc(), { client: igState.client, side: 'instagram', rerender: () => { _igRenderForm(); _igRenderPreview(); }, onDone: _igCardCopied, onLeave: _igCardLeaves, onFiles: () => _igTryCaptionFill(igState.file),
+        svPostSourceBind('ig', _igSrc(), { client: igState.client, side: 'instagram', rerender: () => { _igRenderForm(); _igRenderPreview(); }, onDone: _igCardCopied, onLeave: _igCardLeaves, onDay: _igCardDay, onFiles: () => _igTryCaptionFill(igState.file),
             free: () => !igState.submitting && !igState.file && !igState.items.length && (!igState.title.trim() || igState.title === igState.titleFromCard) });
         $('igCapKeptUse')?.addEventListener('click', () => { svCaptionKeptUse(igState); igState.titleFromCard = igState.title; _igRenderForm(); _igRenderPreview(); });
         $('igSubmit')?.addEventListener('click', () => _igSubmit());
@@ -1830,7 +1848,7 @@ import { SV_POSTFORME_URL, svCardAlreadyOut, svCardPostCancelled, svCardPostPick
             if (igState.kind !== 'reel') _igSetKind('reel');
             // The dropped video is the source now, not a card chosen earlier (Codex on #2566).
             const src = _igSrc();
-            if (src.mode === 'card') { src.mode = 'files'; if (src.state === 'copying') svPostSourceClear(src); _igCardLeaves(); }
+            if (src.mode === 'card') { src.mode = 'files'; if (src.state === 'copying') svPostSourceClear(src); _igCardLeaves(); _igCardDay(null); }
             _igHandleFile(sorted.video.file);
         } else if (sorted.images.length >= IG_CAROUSEL_MIN) {
             if (igState.kind !== 'carousel') _igSetKind('carousel');
@@ -1855,6 +1873,7 @@ import { SV_POSTFORME_URL, svCardAlreadyOut, svCardPostCancelled, svCardPostPick
     /* The card (or the file) before this one is left: its caption, its YouTube title, its thumbnail and the moment
        picked in its video go with it. Until 23 Dec 2026 the caption stayed, so the next card's video could be posted
        with it (OPEN_REPAIRS 908). What a person typed, or a cover they chose, stays. */
+    const _igCardDay = (card) => svPostCardDay(igState.schedule, () => igState.schedule.date, (d) => { igState.schedule.date = d; }, card);
     function _igCardLeaves() {
         _igDropCaptionFill();
         igState.captionKept = null;
@@ -2437,7 +2456,7 @@ import { SV_POSTFORME_URL, svCardAlreadyOut, svCardPostCancelled, svCardPostPick
 
 export {
   instagramResumePolling, mountInstagramPanel, refreshInstagramForm, renderInstagramPanel, svCalendarCaptionFor,
-  svCaptionFillHtml, svCaptionKeptHtml, svCaptionKeptUse, svPlatformLogo, svPostButtonLabel, svPostCardCaption, svPostFailedHtml, svTitleKeptNote, svPostForMeLinkHtml, svAcctBind, svAcctView, teardownInstagramPanel,
+  svCaptionFillHtml, svCaptionKeptHtml, svCaptionKeptUse, svPlatformLogo, svPostButtonLabel, svPostCardCaption, svPostCardDay, svPostCardDayHtml, svPostFailedHtml, svTitleKeptNote, svPostForMeLinkHtml, svAcctBind, svAcctView, teardownInstagramPanel,
   svPostSourceActive, svPostSourceBind, svPostSourceCaption, svPostSourceCardHtml, svPostSourceClear, svPostSourceFresh,
   svPostSourceModeHtml, svPostSourceNew, svPostSourceOffered, svPostSourceReady, svPostSourceYoung,
   svDropFoundLine, svDropNoteHtml, svDropPickHtml, svDropPicked, svDropSorted, svDropText, svDroppedFolder, svRedrawKeepingFocus
