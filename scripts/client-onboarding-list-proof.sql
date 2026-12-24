@@ -20,6 +20,8 @@ create table public.calendar_posts (client text, id text, status text, video_sta
 
 \i supabase/migrations/20261224050000_client_onboarding_list.sql
 \i supabase/migrations/20261224050000_client_onboarding_list.sql
+\i supabase/migrations/20261224210000_client_onboarding_form_date.sql
+\i supabase/migrations/20261224210000_client_onboarding_form_date.sql
 
 create function pg_temp.ago(n int) returns timestamptz language sql as $$ select ((now() at time zone 'America/Costa_Rica')::date - n + time '12:00') at time zone 'America/Costa_Rica' $$;
 create function pg_temp.iso(n int) returns text language sql as $$ select to_char(pg_temp.ago(n) at time zone 'utc', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') $$;
@@ -35,7 +37,7 @@ insert into public.clients (slug, display_name, creative_channel_id) values ('un
 insert into public.social_media_managers values ('m', 'Manager Fixture', true, '["unlinked fixture", "Posting Fixture"]');
 insert into public.client_onboarding values ('f3', 'unlinkedfixture', 'unlinked@example.test', pg_temp.iso(10)), ('f4', 'postingfixture', 'x@example.test', pg_temp.iso(39));
 insert into public.calendar_posts values ('postingfixture', '1', 'Posted', 'Posted', pg_temp.day(10)::text), ('postingfixture', '2', 'Scheduled', 'Scheduled', pg_temp.day(-2)::text),
-  ('postingfixture', '3', 'Client Approval', 'Client Approval', pg_temp.day(1)::text), ('postingfixture', '4', 'Archived', 'In Progress', pg_temp.day(2)::text), ('postingfixture', '5', '', '', 'soon');
+  ('postingfixture', '3', 'Client Approval', 'Client Approval', pg_temp.day(1)::text), ('postingfixture', '4', 'Archived', 'In Progress', pg_temp.day(2)::text), ('postingfixture', '5', '', '', 'soon'), ('postingfixture', '6', 'Client Approval', '', '2026-02-31');
 
 do $$ begin
   assert (select count(*) from public.client_onboarding_missing_v1 where since >= pg_temp.day(60)) >= 4, 'clients without a row are named';
@@ -71,6 +73,12 @@ do $$ declare r record; begin
   select * into r from public.client_onboarding_list_v1 where name = 'Older Fixture';
   assert r.step = 'Set up, kickoff call not recorded' or r.step = 'Client record made, no form found', 'a client from before the records';
   assert r.gaps @> array['No onboarding form found'], 'the missing form is a gap, not a wait';
+  update public.client_onboarding_tracker set form_due = pg_temp.day(-2) where name = 'Form Fixture';
+  select * into r from public.client_onboarding_list_v1 where name = 'Form Fixture';
+  assert r.late is null and r.coming_up[1] = 'Form not back (late from ' || pg_temp.day(-3) || ')', 'an agreed later start moves the form limit';
+  insert into public.calendar_posts values ('postingfixture', '7', 'Scheduled', 'Scheduled', '2099-12-31');
+  select * into r from public.client_onboarding_list_v1 where name = 'Posting Fixture';
+  assert r.scheduled_through = '2099-12-31' and array_to_string(r.late, ';') not like '%Fewer than 5 days%', 'the 31st counts, an impossible date is ignored';
   begin insert into public.client_onboarding_tracker (name, paid_on) values ('X', current_date); raise exception 'accepted'; exception when check_violation then null; end;
   assert public.client_onboarding_workday('2026-12-18', 1) = '2026-12-21' and public.client_onboarding_workday('2026-12-17', 3) = '2026-12-22', 'working days skip the weekend';
 end $$;
@@ -84,6 +92,8 @@ do $$ declare who text; obj text; begin
   end loop;
   assert (select bool_and(relrowsecurity) from pg_class where oid in ('public.client_onboarding_tracker'::regclass, 'public.client_onboarding_dates'::regclass)), 'row security is on';
 end $$;
+\i supabase/migrations/20261224210000_client_onboarding_form_date.ROLLBACK.sql
+do $$ begin assert (select late_since from public.client_onboarding_list_v1 where name = 'Form Fixture') = pg_temp.day(5), 'undo of the form date'; end $$;
 \i supabase/migrations/20261224050000_client_onboarding_list.ROLLBACK.sql
 do $$ begin assert to_regclass('public.client_onboarding_tracker') is null and to_regclass('public.client_onboarding_list_v1') is null, 'undo'; end $$;
 \echo CLIENT_ONBOARDING_LIST_PROOF_OK
