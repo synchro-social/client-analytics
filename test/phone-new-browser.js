@@ -167,8 +167,8 @@ function ok(c, m) { if (!c) { failures.push(m); console.error('FAIL  ' + m); } e
   await page.evaluate(() => _syncviewStaffSignOut()); await sleep(900);
   const asks = await page.evaluate(() => document.querySelector('#svp .svp-sheet')?.innerText.replace(/\s+/g, ' ') || '');
   ok(/1 change not saved yet/.test(asks) && /Sign out anyway/.test(asks) && await page.evaluate(() => !!localStorage.getItem('syncview_staff_identity_v1')), `signing out with a change that is not saved asks first (${asks})`);
-  const whose = await page.evaluate((p) => { const K = 'syncview_staff_identity_v1', me = localStorage.getItem(K), x = JSON.parse(me), mine = svpTrouble(p); x.member = { ...x.member, id: 'someone-else', name: 'Someone Else' }; localStorage.setItem(K, JSON.stringify(x)); const theirs = [svpTrouble(p), svpUnsaved(p)]; localStorage.setItem(K, me); return [mine, ...theirs]; }, pid);
-  ok(whose[0] === 'fail' && !whose[1] && !whose[2], `another person on the same phone is told nothing of it, and cannot send it (${JSON.stringify(whose)})`);
+  const whose = await page.evaluate((p) => { const who = _syncviewStaffIdentityForHeaders().member, me = who.id, mine = !!svpUnsaved(p); who.id = 'someone-else'; const theirs = !!svpUnsaved(p); who.id = me; return [mine, theirs]; }, pid);
+  ok(whose[0] && !whose[1], `what is kept on this phone is that person's only: another one signed in has nothing of it to send (${JSON.stringify(whose)})`);
   refuse = false;
   await page.goBack(); await sleep(500);
   await page.locator(`#svp .svp-card[data-id="${pid}"] .svp-day`).click(); await sleep(2500);

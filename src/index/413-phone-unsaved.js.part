@@ -9,7 +9,7 @@ import { _calPushStatusToLinear } from './140-calendar-legacy-outbox.js';
 import { _calCacheWrite, loadCalendarPosts } from './150-calendar-hydration-import.js';
 import { _calIsBlankId, _calRenderBody, _calStatusLabel } from './160-calendar-organize-ui.js';
 import { CAL_TEXT_FIELDS, CAL_WHOLE_CARD_STATUS_FIELDS, _calApplyClearSentinels, _calAwaitCardSave, _calBaseAfterSave, _calConflictResolve, _calConflicts, _calDropUnsent, _calEditBase, _calFlushCardSave, _calForgetUnsent, _calFreshFields, _calFreshRow, _calInflightNote, _calIsAlfredBlock, _calNoteEditBase, _calParkEditsForClient, _calParkedEdits, _calRestoreParkedEdits, _calRetrySave, _calReviewBlockReason, _calSaveFailure, _calSendAgain, _calSetCardStatus, _calTextDraftDiscard, _calTextDraftView, _calUnsentFields, _calUnsentKeys } from './170-calendar-links-status.js';
-import { _calArchiveOne, _calArchivedToast } from './180-calendar-native-post-media.js';
+import { _calArchiveOne, _calArchivedToast, _calReviewState } from './180-calendar-native-post-media.js';
 import { _trlFind, _trlFresh, _trlShape, _trlTextKey, _trlTextPut, _trlTextWrite } from './189-trial-reels-card.js';
 import { _isClientLink } from './260-production-refresh-boot.js';
 import { svpAll, svpEsc, svpHere, svpOn, svpPost, svpSay, svpSheet, svpWhen } from './410-phone-base.js';
@@ -329,10 +329,11 @@ import { svpOnClient } from './450-phone-menu.js';
         if (pid) return loadCalendarPosts({ background: true, skipCache: true });
         _svpTold.clear(); _svpLooked = '';
     }
-    // What is not in yet: the posts, on their way too, the planned posts and labels of days, and how many changes that is.
+    /* What is not in yet: the posts, on their way too, the planned posts and labels of days, the changes asked for in the
+       notes (435 keeps their words), and how many changes that is. */
     function _svpLeft() {
         const ids = new Set([...calState.posts.map(p => String(p.id)), ..._svpMine().filter(k => !_svpStore[k].day).map(k => k.split('|').pop())]), days = svpDaysKept();
-        let n = days.length;
+        let n = days.length + Object.values(_calReviewState.saving).filter(Boolean).length;
         const posts = [...ids].filter(id => { const k = Object.keys((svpUnsaved(id) || _svpStoreAll()[_svpKeyOf(id)])?.edits || {}).filter(_svpChosen).length; n += k; return k; });
         return { posts, days, n };
     }
@@ -340,7 +341,7 @@ import { svpOnClient } from './450-phone-menu.js';
     const _svpOutGo = () => { _svpOutSure = true; try { _syncviewStaffSignOut(); } finally { _svpOutSure = false; } };
     /* Sign out was tapped. What is on its way gets three seconds; when something is not saved after that, the person decides. */
     async function _svpLeave() {
-        const busy = () => window.svCalSaveBusy?.() || window.svReviewSaveBusy?.() || window.svKasperSaveBusy?.() || svpDaysBusy();
+        const busy = () => window.svCalSaveBusy?.() || window.svReviewSaveBusy?.() || window.svKasperSaveBusy?.() || svpDaysBusy() || Object.values(_calReviewState.saving).some(Boolean);
         _svpOutWait = true;
         if (busy()) svpSay('Saving your last change', '', null, 5000);
         for (let i = 0; i < 30 && busy(); i++) await new Promise(r => setTimeout(r, 100));
