@@ -2912,6 +2912,7 @@ import { svRsClientPolishOn, svRsStageOn } from './188-review-stage-switch.js';
             _syncviewOpenStaffIdentity({ reason: 'required' });
             return;
         }
+        if (typeof window !== 'undefined' && window.svpTell?.('refused', { surface, operation, status: error && error.status })) return;   // the new phone interface (415) says it on the post
         if (typeof showNotify !== 'function') return;
         const notice = _writeUiFailureText(
             operation,

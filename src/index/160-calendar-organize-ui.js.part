@@ -3128,7 +3128,7 @@ import { svDatesFollow } from './199-dates-follow.js';
         _calPendingEdits[id].scheduled_date = iso;
         _calRenderBody();
         const saved = _calFlushCardSave(id), name = String(post.name || '').trim() || 'The post';
-        const words = name + (iso ? ' moved to ' + _calDayWords(iso) : ' has no date again'), back = () => _calMovePostToDate(id, from, true);
+        const words = window.svPhoneNew?.() && iso ? 'Moved to ' + _calDayWords(iso) : name + (iso ? ' moved to ' + _calDayWords(iso) : ' has no date again'), back = () => _calMovePostToDate(id, from, true);
         showToast(words, undo ? {} : { actionLabel: 'Undo', onAction: back });
         if (!undo) svDatesFollow([{ id, from, to: iso }], saved, words, back);   // a due date left behind (199)
         // Not saved: it is back on its old day and says so itself.

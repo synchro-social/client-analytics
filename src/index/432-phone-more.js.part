@@ -1,27 +1,28 @@
-import { dismissConfirm } from './040-shared-briefs.js';
+import { dismissConfirm, hideToast } from './040-shared-briefs.js';
 import { _syncviewStaffCan } from './100-onboarding-staff-controls.js';
 import { CAL_COMPONENTS, CAL_REVIEW_COMPONENTS, CAL_STATUSES } from './120-calendar-flags-write-repair.js';
 import { CAL_COLORS, CAL_COLOR_HEX, _calPendingEdits, _calPostColor, _calSetCardColor } from './130-calendar-model-cache.js';
 import { _calSendKasperUrgentSlack, _calSendUrgentSlack, _calShowKasperUrgent, _calUrgentSentForCurrentRound } from './140-calendar-legacy-outbox.js';
 import { _calIsFrameLink, _calLinkLabel, _calRenderBody, _calStatusLabel } from './160-calendar-organize-ui.js';
-import { _calAwaitCardSave, _calConflicts, _calFlushCardSave, _calMarkPosted, _calReviewBlockReason, _calSetAllStatus, _calStageStatuses } from './170-calendar-links-status.js';
+import { _CAL_SETALL_TERMINAL, _calAwaitCardSave, _calConflicts, _calFlushCardSave, _calMarkPosted, _calReviewBlockReason, _calSetAllSkipKey, _calSetAllStatus, _calStageStatuses } from './170-calendar-links-status.js';
 import { _calCloseCaptionPromptModal, archiveCalPost } from './180-calendar-native-post-media.js';
 import { svAlfredStatusList } from './188-review-stage-switch.js';
-import { svTrialShownFiles } from './189-trial-reels-card.js';
+import { TRL_ERRORS, _trlAddNext, _trlCardState, _trlDraft, _trlEditing, _trlFieldEdit, _trlFind, _trlLinkError, _trlLinkLocked, _trlNextLetter, _trlPickable, _trlShape, _trlVersionsItems, svTrialCardStatusHtml, svTrialFieldSave, svTrialLinkSave, svTrialPick, svTrialPickV2, svTrialShownFiles, svTrialStripAct, svTrialVersionsPick, svTrialWinnerStripHtml } from './189-trial-reels-card.js';
 import { _calShowUrgent } from './190-calendar-approval-comments.js';
 import { svCardDownload } from './193-card-download.js';
 import { svCardHistoryIn } from './199-card-history.js';
 import { _clClientWhy, _clCopyClient, _clCopyTeam } from './199-card-links.js';
 import { _isClientLink } from './260-production-refresh-boot.js';
-import { svpAll, svpEsc, svpIcon, svpOne, svpPage, svpPost, svpSay, svpSheet, svpSkin } from './410-phone-base.js';
-import { SVP_FIELD, SVP_LOUD, SVP_STAMPS, svpLanded, svpName, svpOwnStatus, svpText } from './415-phone-edit.js';
-import { _svpArchiving } from './430-phone-post.js';
+import { svpAll, svpAsk, svpEsc, svpFogOn, svpIcon, svpOne, svpPage, svpPost, svpSay, svpSheet, svpSkin } from './410-phone-base.js';
+import { svpUrl } from './412-phone-player.js';
+import { SVP_FIELD, SVP_LOUD, SVP_STAMPS, svpAnswer, svpDraft, svpLanded, svpName, svpOwnStatus, svpText, svpVersionText } from './415-phone-edit.js';
+import { svpVersions } from './420-phone-calendar.js';
+import { _svpArchiving, _svpVer } from './430-phone-post.js';
     /* THE NEW PHONE INTERFACE: everything rare about one post. What a person does often is on the post itself (430); here
        are four quick ones (copy a link, download, open the video, history) and a short list. Saving is the Calendar's own
        (130, 170, 180); nothing here sends anything itself. */
     Object.assign(SVP_FIELD, { asset_url: 'Video link', thumbnail_url: 'Thumbnail link' });
-    const svpRowHtml = (a, icon, words, em = '', cls = '') => `<button type="button" class="svp-row ${cls}" data-a="${a}">${svpIcon(icon)}<span>${svpEsc(words)}</span>${em ? `<em>${svpEsc(em)}</em>` : ''}</button>`;
-    const _svpUrl = u => { const s = String(u || '').trim().split(/\s+/)[0]; return !s ? '' : /^https?:\/\//i.test(s) ? s : /^[\w-]+(\.[\w-]+)+/.test(s) ? 'https://' + s : ''; };
+    const svpRowHtml = (a, icon, words, em = '', cls = '', why = '') => `<button type="button" class="svp-row ${why ? 'is-off' : cls}" data-a="${a}"${why ? ` data-why="${svpEsc(why)}"` : ''}>${svpIcon(icon)}<span>${svpEsc(words)}</span>${em ? `<em>${svpEsc(em)}</em>` : ''}</button>`;
     const _svpAsking = () => document.getElementById('confirmOverlay')?.classList.contains('active');
     /* The app's own question boxes and windows know nothing of phone Back: while el is up it is one step (003).
        isUp(): is it still there; shut(): close it. */
@@ -37,7 +38,7 @@ import { _svpArchiving } from './430-phone-post.js';
         const p = svpPost(pid);
         if (!p || _isClientLink) return;
         _svpArchiving.delete(String(pid));
-        const own = svpOwnStatus(p), video = _svpUrl((svTrialShownFiles(p) || p).asset_url), color = _calPostColor(p), alt = String(p.caption_alt || '').trim() || String(p.caption_alt_platform || '').trim();
+        const own = svpOwnStatus(p), ver = _svpVer(p), video = svpUrl((ver || svTrialShownFiles(p) || p)[ver ? 'frame_url' : 'asset_url']), thumb = svpUrl(ver ? ver.effective?.thumbnail_url ?? ver.thumbnail_url : p.thumbnail_url), cta = String((ver && !ver.on_card ? ver.effective?.cta ?? ver.cta : svpDraft(p, 'cta')?.text ?? p.cta) || '').trim(), L = ver ? ' ' + ver.letter : '', color = _calPostColor(p), alt = String(p.caption_alt || '').trim() || String(p.caption_alt_platform || '').trim();
         const where = u => _calIsFrameLink(u) ? 'Frame.io' : _calLinkLabel(u);
         const told = k => _calUrgentSentForCurrentRound(p, k), ping = _calShowUrgent(p, 'video'), kasper = CAL_REVIEW_COMPONENTS.some(c => _calShowKasperUrgent(p, c));
         const tile = (tag, a, icon, words) => `<${tag} data-a="${a}">${svpIcon(icon, 26)}<span>${words}</span></${tag.split(' ')[0]}>`;
@@ -46,8 +47,10 @@ import { _svpArchiving } from './430-phone-post.js';
             ${own ? svpRowHtml('all', 'check', 'Set all statuses') : svpRowHtml('posted', 'check', 'Mark as posted')}
             ${ping ? svpRowHtml('ping', 'bolt', told('editor') ? 'The editor was told it is urgent' : 'Tell the editor it is urgent', '', told('editor') ? 'is-off' : '') : ''}
             ${kasper ? svpRowHtml('kasper', 'bolt', told('kasper') ? 'Kasper was told it is urgent' : 'Tell Kasper it is urgent', '', told('kasper') ? 'is-off' : '') : ''}
-            ${own ? svpRowHtml('asset_url', 'video', 'Video link', video ? where(p.asset_url) : 'Add it') : ''}
-            ${svpRowHtml('thumbnail_url', 'graphic', 'Thumbnail link', _svpUrl(p.thumbnail_url) ? where(p.thumbnail_url) : 'Add it')}
+            ${_trlShape(p)?.enabled ? svpRowHtml('trial', 'people', 'Trial versions', own ? '' : String(svpVersions(p).length || '')) : ''}
+            ${svpRowHtml('asset_url', 'video', `Video${L} link`, video ? where(video) : 'Add it')}
+            ${svpRowHtml('thumbnail_url', 'graphic', `Thumbnail${L} link`, thumb ? where(thumb) : 'Add it')}
+            ${cta ? '' : svpRowHtml('cta', 'msg', 'Call to action' + L, 'Add it')}
             ${alt ? svpRowHtml('caption_alt', 'caption', 'Other caption') : ''}
             <div class="svp-row svp-colors" role="radiogroup" aria-label="Colour">${svpIcon('drop')}<span>Colour</span>${['', ...CAL_COLORS].map(c => `<button type="button" role="radio" data-color="${c}" aria-checked="${c === color}" aria-label="${c ? c[0].toUpperCase() + c.slice(1) : 'No colour'}"${c ? ` style="--c:${CAL_COLOR_HEX[c]}"` : ''}></button>`).join('')}</div>
             ${svpRowHtml('archive', 'box', 'Archive')}</div>`,
@@ -72,15 +75,74 @@ import { _svpArchiving } from './430-phone-post.js';
                     if (a === 'posted') return then(() => { _calMarkPosted(pid); svpHoldAsk(); });
                     if (a === 'ping' || a === 'kasper') return then(() => svpUrgent(pid, a === 'kasper'));
                     if (a === 'archive') return then(() => { _svpArchiving.add(String(pid)); archiveCalPost(svpPost(pid).id); svpHoldAsk(); });
-                    then(() => _svpLinkText(pid, a));
+                    if (a === 'trial') return then(() => svpTrial(pid));
+                    if (a === 'cta') return then(() => ver ? svpVersionText(pid, ver.letter, a) : svpText(pid, a));
+                    then(() => ver ? svpVersionLink(pid, ver.letter, a) : svpText(pid, a));
                 };
             } });
     }
 
-    function _svpLinkText(pid, fld) {
-        const page = svpText(pid, fld), box = page && svpOne('textarea', page.el);
-        if (!box || !/_url$/.test(fld)) return;
-        box.placeholder = 'Paste the link'; box.inputMode = 'url'; box.autocapitalize = 'off'; box.setAttribute('autocorrect', 'off'); box.spellcheck = false;
+    /* ---- a trial: its versions and its steps. The app decides what can be done now, asks and saves (189). ---- */
+    const _svpHeld = (pid, v) => ['on trial', 'winner', 'lost'].includes(v.status) && !(v.status === 'on trial' && _trlLinkLocked(pid, v.letter));
+    /* The video or thumbnail link of one version; letter '+' adds a version with it. Sent when the page closes.
+       words: what was typed before and did not save. */
+    function svpVersionLink(pid, letter, fld = 'asset_url', words) {
+        const p = svpPost(pid), shape = p && _trlShape(p), v = shape && _trlFind(shape, letter), pic = fld === 'thumbnail_url';
+        if (!shape || (letter !== '+' && !v)) return;
+        if (pic && v.on_card) return svpText(pid, fld);
+        if (v && !pic && _svpHeld(p.id, v)) return svpSay('This version is on trial, so its link can\'t change now');
+        const start = String((pic ? v.thumbnail_url : v?.frame_url) || ''), name = `${pic ? 'Thumbnail' : 'Video'} ${v ? letter : _svpNext(p, shape)} link`;
+        let el;
+        const wrong = u => !u ? 'This is not a link' : pic ? (/^https:/i.test(u) ? '' : 'The link has to start with https') : TRL_ERRORS[_trlLinkError(u)] || (shape.versions.some(x => x.letter !== letter && x.frame_url === u) ? TRL_ERRORS.link_used_by_another_version : '');
+        const again = (say, w, label) => svpSay(say, label, () => svpVersionLink(pid, letter, fld, w), 9000);
+        svpPage({ label: name, title: name, from: 'up', cls: 'svp-write', html: `<div class="svp-fog"></div><textarea rows="1" enterkeyhint="done" placeholder="Paste the link" inputmode="url" autocapitalize="off" autocorrect="off" spellcheck="false" aria-label="${svpEsc(name)}"></textarea>`,
+            wire(page, layer) { svpFogOn(page, p); el = svpOne('textarea', page); el.value = words ?? start; el.focus({ preventScroll: true }); el.onkeydown = e => { if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); layer.close(); } }; },
+            async onClose() {
+                const w = el.value.trim(), u = svpUrl(w), no = w && wrong(u);
+                if (w === start || (!w && !pic)) return;
+                if (no) return again(no + (/\.$/.test(no) ? ' Nothing was saved.' : ', so nothing was saved'), w, 'Change it');
+                const box = { dataset: { pid: p.id, letter, k: fld }, value: u, isConnected: true, classList: { contains: () => false } };
+                delete _trlDraft[p.id]; delete _trlEditing[p.id];
+                if (pic) _trlFieldEdit[p.id] = { letter, k: fld };
+                const run = pic ? svTrialFieldSave(box) : svTrialLinkSave(box);
+                svpSay('Saving', '', null, 20000); window.svpTell('cal');
+                const ok = await run;
+                delete _trlDraft[p.id]; delete _trlEditing[p.id];
+                window.svpTell('cal');
+                if (ok) svpSay(v ? name + ' saved' : `Version ${name.split(' ')[1]} added`); else again(name + ' not saved', w, 'Try again');
+            } });
+    }
+    const _svpNext = (p, shape) => shape.rules === 'v2' ? _trlAddNext(p, shape) : shape.versions?.some(v => ['on trial', 'winner', 'lost'].includes(v.status)) ? '' : _trlNextLetter(p, shape.versions);
+    function svpTrial(pid) {
+        const p = svpPost(pid), shape = p && _trlShape(p);
+        if (!shape) return;
+        svTrialCardStatusHtml(p); svTrialWinnerStripHtml(p);       // works out which steps can be taken now
+        const st = _trlCardState(p, shape), next = _svpNext(p, shape), on = shape.versions.filter(v => v.status === 'on trial');
+        const steps = st.acts.filter(a => a.key !== 'post');       // "Mark as posted" is in More
+        if (shape.rules !== 'v2' && on.length) steps.push({ key: 'pick', label: 'Pick the winner', on: true });
+        const icon = { schedule: 'cal', unschedule: 'cal', start: 'play', pick: 'check', approveall: 'check', finish: 'check', end: 'close', clear: 'close', putback: 'left' };
+        const row = (a, ic, words, why, em) => svpRowHtml(a, ic, words, em, '', why);
+        svpSheet({ label: 'Trial versions', post: p, html: `<div class="svp-sh"><div>Trial versions${st.line ? `<small>${svpEsc(st.line.replace('…', ''))}</small>` : ''}</div></div><div class="svp-box">
+            ${next ? row('add', 'plus', 'Add version ' + next) : ''}
+            ${steps.map(a => row('step:' + a.key, icon[a.key] || 'check', a.label, a.on ? '' : a.why || 'Not now')).join('')}
+            ${_trlVersionsItems(p, shape).map(i => row(i.what + ':' + i.letter, i.what === 'drop' ? 'trash' : 'plus', i.label, i.off)).join('')}</div>`,
+            wire(el, sheet) {
+                svpOne('.svp-box', el).onclick = e => {
+                    const b = e.target.closest('[data-a]'), [a, k] = (b?.dataset.a || '').split(':');
+                    if (!a || !sheet.open) return;
+                    if (b.dataset.why) return svpSay(b.dataset.why, '', null, 4500);
+                    sheet.close();
+                    if (a === 'add') return svpVersionLink(pid, '+');
+                    if (k === 'pick') return _svpPickWinner(pid);
+                    if (a === 'step') return svTrialStripAct(null, p.id, k, null);
+                    Promise.resolve(svTrialVersionsPick(p.id, a, k)).then(r => { window.svpTell('cal'); if (r && a === 'back') svpSay(`Version ${k} is back`); else if (r && _trlFind(_trlShape(svpPost(pid)), k)?.status === 'dropped') svpSay(`Version ${k} dropped`, 'Undo', () => Promise.resolve(svTrialVersionsPick(p.id, 'back', k)).then(() => window.svpTell('cal'))); });
+                };
+            } });
+    }
+    function _svpPickWinner(pid) {
+        const p = svpPost(pid), shape = _trlShape(p), v2 = shape.rules === 'v2', can = v2 ? _trlPickable(shape) : shape.versions;
+        svpSheet({ label: 'Which version won?', post: p, html: `<div class="svp-sh"><span>Which version won?</span></div><div class="svp-ask">${shape.versions.filter(v => v.status === 'on trial').map(v => `<button type="button" class="svp-main2" data-l="${svpEsc(v.letter)}"${can.includes(v) ? '' : ' disabled'}>Version ${svpEsc(v.letter)}${can.includes(v) ? '' : ', not approved yet'}</button>`).join('')}</div>`,
+            wire(el, sheet) { el.onclick = e => { const l = e.target.closest('[data-l]:not(:disabled)')?.dataset.l; if (!l || !sheet.open) return; sheet.close(); Promise.resolve((v2 ? svTrialPickV2 : svTrialPick)(p.id, l)).then(() => window.svpTell('cal')); }; } });
     }
     function _svpDownload(pid) {
         svpSay('Getting the files. This can take a moment.', '', null, 20000);
@@ -107,21 +169,24 @@ import { _svpArchiving } from './430-phone-post.js';
         } });
     }
 
-    /* Slack: the app asks its own question first, sends once per round, and says how it went. */
+    /* Slack: asked once, in our words. The app's own question after it (140) is answered by that; it still sends once per
+       round and says in its own box when something is wrong. */
     function svpUrgent(pid, kasper) {
+        const p = svpPost(pid), who = kasper ? 'Kasper' : 'The editor';
+        if (p) svpAsk({ title: `Tell ${kasper ? 'Kasper' : 'the editor'} it is urgent?`, text: `${who} gets a message in Slack now. Only for what can't wait until tomorrow.`, yes: 'Send the message', post: p, act: () => _svpUrgentGo(pid, kasper, who) });
+    }
+    function _svpUrgentGo(pid, kasper, who) {
         const btn = document.createElement('button');    // the app writes "Sent" and "Queued" into the button that was pressed
         btn.dataset.urgentSent = '0';
+        let asked = false;
+        svpAnswer(d => {
+            if (d.run && !asked && /urgent|ping/i.test(d.title)) { asked = true; svpSay(`Telling ${kasper ? 'Kasper' : 'the editor'}`, '', null, 30000); d.run(); return true; }
+            svpAnswer(null);
+            if (!d.only || !/^(Urgent ping (sent|queued)|Kasper pinged)$/.test(d.title)) return hideToast();
+            svpSay(who + ' gets the message now'); window.svpTell('cal');
+            return true;
+        });
         (kasper ? _calSendKasperUrgentSlack : _calSendUrgentSlack)({ preventDefault() {}, stopPropagation() {}, currentTarget: btn }, svpPost(pid).id);
-        // Its boxes come one after the other, each one step for phone Back; in between the person sees that it is on its way.
-        let up = false, was = false, said = false;
-        const end = Date.now() + 60000, look = () => {
-            const now = _svpAsking();
-            if (now && !up) svpHoldAsk();
-            if ((up && !now && !(btn.disabled && !/^(Sent|Check|Queued|Earlier)/.test(btn.textContent))) || Date.now() > (was ? end : end - 40000)) return clearInterval(t);
-            if (!now && btn.disabled && !said) { said = true; svpSay('Telling them now', '', null, 15000); }
-            up = now; was ||= now;
-        }, t = setInterval(look, 80);
-        look();
     }
 
     /* ---- one status for every part ---- */
@@ -135,10 +200,11 @@ import { _svpArchiving } from './430-phone-post.js';
                 svpOne('.svp-pick', el).onclick = e => {
                     const s = e.target.closest('.svp-st')?.dataset.s;
                     if (!s) return;
-                    if (!SVP_LOUD.includes(s)) return go(s);
+                    const loud = SVP_LOUD.includes(s);
+                    if (!loud && (!_CAL_SETALL_TERMINAL.has(s) || localStorage.getItem(_calSetAllSkipKey(s)) === '1')) return go(s);      // the app asks for these too (170)
                     svpOne('.svp-sh', el).innerHTML = `<span>${svpEsc(_calStatusLabel(s))}</span>`;
                     const box = svpOne('.svp-pick', el); box.className = 'svp-ask'; box.onclick = null;
-                    box.innerHTML = '<p>Every part of this post changes, and the team gets a message in Slack about it.</p><button type="button" class="svp-main1">Change all statuses</button><button type="button" class="svp-main2">Not now</button>';
+                    box.innerHTML = '<p>Every part of this post changes' + (loud ? ', and the team gets a message in Slack about it' : '') + '.</p><button type="button" class="svp-main1">Change all statuses</button><button type="button" class="svp-main2">Not now</button>';
                     svpOne('.svp-main1', box).onclick = () => go(s); svpOne('.svp-main2', box).onclick = () => sheet.close();
                 };
             } });
@@ -148,13 +214,16 @@ import { _svpArchiving } from './430-phone-post.js';
         if (!p) return;
         if (navigator.onLine === false) return svpSay('No internet. The statuses did not change.');
         const was = Object.fromEntries([...keys, ...SVP_STAMPS].map(k => [k, p[k] || ''])), moved = () => keys.filter(k => svpPost(pid)?.[k] === s && was[k] !== s);
-        _calSetAllStatus(id, s);
-        svpHoldAsk();
+        // Asked above: the app's own "are you sure" is not needed too. What it left out is said in one message.
+        const skip = _calSetAllSkipKey(s), had = localStorage.getItem(skip);
+        let but = '';
+        svpAnswer(d => { but = d.only && /^Set without (.+)/.exec(d.title)?.[1] || ''; return !!but; });
+        try { localStorage.setItem(skip, '1'); _calSetAllStatus(id, s); } finally { if (had === null) localStorage.removeItem(skip); svpAnswer(null); }
         // The app may ask something first; whatever is answered, this only tells what really changed.
         while (!moved().length) { if (!_svpAsking()) { await new Promise(r => setTimeout(r, 200)); if (!moved().length && !_svpAsking()) return; } await new Promise(r => setTimeout(r, 100)); }
         const ks = moved();
         window.svpTell('cal');
-        if (!_svpAsking()) svpSay('All set to ' + _calStatusLabel(s), 'Undo', () => _svpUndoAll(pid, s, ks, was)); else { svpHoldAsk(); }
+        if (!_svpAsking()) svpSay(but ? `Set to ${_calStatusLabel(s)}. Still empty, so not changed: ${but}` : 'All set to ' + _calStatusLabel(s), 'Undo', () => _svpUndoAll(pid, s, ks, was)); else { svpHoldAsk(); }
         await svpLanded(pid);
     }
     async function _svpUndoAll(pid, s, keys, was) {
