@@ -74,3 +74,14 @@ Each step first copies the lines that a card's history needs to `card_history_ke
 deletes. Newer rows are refused by the journal's own guard. The space is reused by the database, not given back at once.
 What is gone for good: the full before and after of those rows (statuses, notes, captions and work items). Statuses, notes
 and captions have their own records.
+
+Since the owner's yes of 2026-12-24 it repeats by itself: migration `20261224050000_card_change_journal_monthly.sql` adds the timer
+`card-change-journal-monthly`, which runs the same step every five minutes from 09:02 to 10:57 UTC on the 1st of each month, after the
+nightly off-site backup. First run: 2027-01-01, 09:02 UTC. Did it run?
+
+```sql
+select r.start_time, r.status, r.return_message from cron.job_run_details r join cron.job j using (jobid)
+where j.jobname = 'card-change-journal-monthly' order by r.start_time desc limit 24;
+```
+
+Stop it: `select cron.unschedule('card-change-journal-monthly');`
