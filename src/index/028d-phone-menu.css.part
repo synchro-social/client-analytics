@@ -46,7 +46,12 @@
         #svp .svp-mplaces { margin-top: auto; padding-top: 14px; }
         #svp .svp-pulling .svp-scroll, #svp.svp-pulling .svp-scroll { overflow-y: hidden; }
         #svp .svp-calsheet { position: relative; }
-        #svp .svp-edge { position: absolute; z-index: 2; left: 0; top: 0; bottom: 0; width: 24px; touch-action: pan-y; }
+        /* The left edge (450): a thin clear piece over everything that hears the finger first. Wide while something it let go still slides, so that can be caught. */
+        html.sv-phone-new #svpRim:not([hidden]) { position: fixed; z-index: 901; left: 0; top: 0; bottom: 0; width: 20px; touch-action: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+        html.sv-phone-new #svpRim.is-wide { width: 100%; }
+        html.sv-phone-new.boot-gate #svpRim { visibility: hidden; }
+        #svp > .is-pulled { box-shadow: 0 0 0 1px var(--svp-barline), 0 0 34px var(--svp-shadow); will-change: transform; }
+        #svp.is-still .svp-panel { transition: none; }
 
         /* ---- the client list, search ---- */
         #svp .svp-tall { max-height: calc(100% - 60px - env(safe-area-inset-top, 0px)); padding-bottom: 0; overflow: hidden; }

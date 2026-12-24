@@ -68,14 +68,14 @@ import { svpNotes, svpNotesNew, svpNotesStuck } from './435-phone-notes.js';
         if (img) img.style.visibility = 'hidden';
         N.anims = [svpMove(media, [first, _SVP_FULL]), svpMove(svpOne('.svp-bgd', el), [{ opacity: 0 }, { opacity: 1 }]), svpMove(pan, [{ transform: 'translateY(70%)', opacity: 0 }, { transform: 'none', opacity: 1 }]), ...svpAll('.svp-rb', el).map(b => svpMove(b, [{ opacity: 0 }, { opacity: 1 }]))];
         N.anims[0].finished.then(() => { N.anims.forEach(a => a.cancel()); if (img) img.style.visibility = ''; }).catch(() => { if (img) img.style.visibility = ''; });
-        N.layer = svpLayer(el, null, how => {
+        N.layer = svpLayer(el, null, (how, slid) => {
             _svpNow = null;
             N.player.stop();
             const card = how === 'leave' ? null : home ? home() : svpHere() === 'calendar' && _svpCal.tab === 'sheet' ? svpCard(pid)?.firstChild : null, box = flat ? null : card, now = [media, svpOne('.svp-bgd', el), pan].map(svpNow);
             const clip = getComputedStyle(media).clipPath;
             N.anims.forEach(a => a.cancel());
             svpCalToast();
-            if (how === 'leave') return;
+            if (how === 'leave' || slid) return;
             const to = box ? _svpSpot(box.getBoundingClientRect(), box, N) : { transform: 'scale(.94)', clipPath: _SVP_FULL.clipPath, opacity: 0 }, bi = box && svpOne('img', box);
             if (bi) bi.style.visibility = 'hidden';
             svpMove(svpOne('.svp-bgd', el), [{ opacity: now[1].opacity }, { opacity: 0 }], 280);
@@ -84,6 +84,7 @@ import { svpNotes, svpNotesNew, svpNotesStuck } from './435-phone-notes.js';
             const end = () => { if (bi) bi.style.visibility = ''; };
             return svpMove(media, [{ transform: now[0].transform, opacity: now[0].opacity, clipPath: clip === 'none' ? _SVP_FULL.clipPath : clip }, to], 280).finished.then(end, end);
         }, { post: N.pid });
+        N.layer.peek = home?.peek;
         _svpWirePost(N, go);
         pan.scrollTop = N.start; N.opened = true;
         requestAnimationFrame(() => { if (_svpNow === N && !el.contains(document.activeElement)) el.focus({ preventScroll: true }); });

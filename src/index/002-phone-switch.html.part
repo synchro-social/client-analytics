@@ -123,7 +123,7 @@
             while (then.length && !moving) then.shift()();
         }
         function go(n) { moving = setTimeout(landed, 600); history.go(n); }
-        function pop(how) { var f = stack.pop(); if (f === waits) waits = null; f(how); }
+        function pop(how, slid) { var f = stack.pop(); if (f === waits) waits = null; f(how, slid); }
         function landed() { clearTimeout(moving); moving = 0; even(); }
         // Steps the browser has and the screen does not: 410 opens again what they say, or lets them go.
         function again() { if (!window.svPhoneNew()) return note({ svp: 0, at: null }); while (stack.length < depth()) stack.push(lost); setTimeout(function () { window.svpTell('again'); }, 0); }
@@ -151,12 +151,14 @@
             // Our own move. When it led to another page (at.whole) the app draws that page, unless we go elsewhere at once.
             if (moving) { if (stay || then.length) e.stopImmediatePropagation(); landed(); return; }
             if (!window.svPhoneNew()) return;
+            // Did the browser slide the page away itself (an iPhone's swipe from the edge)? Then ours goes at once: no second movement (450).
+            var slid = !!window.svpStep.slid && window.svpStep.slid(e);
             // A second, impatient Back while the first one is still closing something: stay where the first one led.
             if (shut && !stay && !stack.length && (now - shut < 340 || document.querySelector('#svp > [data-gone]'))) { shut = 0; e.stopImmediatePropagation(); go(1); return; }
             if (stack.length && n < stack.length) {
                 shut = now;
                 if (stay) e.stopImmediatePropagation();
-                while (stack.length > n) pop('back');
+                while (stack.length > n) pop('back', slid);
                 even();
             } else if (n > stack.length) { if (stay) e.stopImmediatePropagation(); again(); }   // Forward onto a closed step
         }, true);

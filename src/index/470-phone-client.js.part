@@ -14,7 +14,7 @@ import { _calCaptionEditOf, _calClientAsked, _calCommentRole, _calCurrentAuthor,
 import { svCarouselFolderOf } from './191-carousel-preview.js';
 import { _calClientScrapAsk, _calClientScrapOffered } from './197-client-scrap.js';
 import { _isClientLink } from './260-production-refresh-boot.js';
-import { SVP_MON, svpAll, svpAsk, svpAt, svpEsc, svpFogOn, svpHere, svpIcon, svpIso, svpOn, svpOne, svpPage, svpPicIn, svpPost, svpRoot, svpSay, svpSheet, svpTag, svpToastAt, svpView, svpWhen } from './410-phone-base.js';
+import { SVP_MON, svpAll, svpAsk, svpAt, svpEsc, svpFogOn, svpHere, svpIcon, svpIso, svpOn, svpOne, svpPage, svpPicIn, svpPost, svpReal, svpRoot, svpSay, svpSheet, svpTag, svpToastAt, svpView, svpWhen } from './410-phone-base.js';
 import { svpFix, svpTrouble } from './413-phone-unsaved.js';
 import { svpDayPick, svpName } from './415-phone-edit.js';
 import { svpDay, svpOut } from './420-phone-calendar.js';
@@ -531,7 +531,7 @@ import { svpChanged, svpReview } from './455-phone-review.js';
         addEventListener('sv-note-outbox', e => { if (svpHere() === 'calendar') svpCNotesLost(e.detail.pid); });
         // The second tap of a double tap on a button that closed or opened something is not meant for what lies there now.
         svpRoot().addEventListener('click', e => {
-            if (!e.isTrusted) return;
+            if (!svpReal(e)) return;
             const was = _svpC.tap, now = performance.now(), n = window.svpStep.size(), on = e.target.closest('.svp-sheet, .svp-page, .svp-rv.is-page');
             const same = was && Math.hypot(e.clientX - was.x, e.clientY - was.y) < 40, other = was && (was.n !== n || (was.on && (!was.on.isConnected || was.on.inert)));
             if (same && other && (now - was.at < (n > was.n ? 600 : 1000) || now < _svpC.quiet)) { e.stopImmediatePropagation(); e.preventDefault(); return; }

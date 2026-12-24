@@ -7,6 +7,8 @@
  *   - with ?phone=new a phone gets it, the key leaves the address, and a computer still does not;
  *   - a status and a caption changed in it go through the app's own saves; Back closes one layer at a time and keeps the
  *     words; a save that is refused says so, also after a refresh, and Try again sends it;
+ *   - a pull from the left edge brings the menu or slides a post away, following the finger, and a Back the browser drew
+ *     itself (an iPhone's swipe) gets no second movement of ours; a tap there still presses what lies under it;
  *   - a post opened from a message closes to Messages in one Back; the home screen icon keeps the choice;
  *   - ?phone=old goes back to the page as it was, with its cards drawn; no page errors.
  */
@@ -71,6 +73,35 @@ function ok(c, m) { if (!c) { failures.push(m); console.error('FAIL  ' + m); } e
   ok(/Kept\.$/.test(String(S.card(pid).caption)), 'and the words are saved');
   await page.goBack(); await sleep(700);
   ok(await layers() === 0 && await page.evaluate(() => svpHere() === 'calendar'), 'Back again closes the post, on the same page');
+
+  // The left edge is ours (an iPhone starts its own Back there): refused at the first touch, then it follows the finger.
+  const touch = (type, x, y = 420) => page.evaluate(([type, x, y]) => {
+    const el = type === 'touchstart' ? (window._edge = document.elementFromPoint(x, y)) : window._edge, end = /end|cancel/.test(type), one = [{ identifier: 1, target: el, clientX: x, clientY: y }];
+    return !el.dispatchEvent(Object.assign(new Event(type, { bubbles: true, cancelable: true }), { touches: end ? [] : one, targetTouches: end ? [] : one, changedTouches: one }));
+  }, [type, x, y]);
+  const pull = async (to, end = 'touchend') => { const no = await touch('touchstart', 5); for (let i = 1; i <= 8; i++) { await touch('touchmove', 5 + (to - 5) * i / 8); await sleep(16); } if (end) await touch(end, to); return no; };
+  const steps = () => page.evaluate(() => svpStep.size()), menus = () => page.evaluate(() => document.querySelectorAll('#svp .svp-menu').length);
+  ok(await pull(200, '') && await menus() === 1, 'a pull from the left edge brings the menu, and the browser gets nothing of it');
+  await touch('touchcancel', 200);
+  ok(await menus() === 0 && await page.evaluate(() => !document.querySelector('#svp .svp-main').style.transform), 'taken by the browser half way: the menu is away at once');
+  await page.evaluate((p) => svpOpen(p), pid); await sleep(700);
+  await pull(110, ''); await sleep(120);
+  ok(await page.evaluate(() => new DOMMatrix(getComputedStyle(document.querySelector('#svp .svp-open')).transform).m41 > 60), 'an opened post follows the finger');
+  await touch('touchend', 110); await sleep(500);
+  ok(await layers() === 1 && await steps() === 1, 'let go early, it stands again');
+  await pull(260); await sleep(900);
+  ok(await layers() === 0 && await steps() === 0 && await page.evaluate(() => svpHere() === 'calendar' && !history.state?.svp), 'let go further, it is closed, one step back');
+  // Back by the browser's own swipe has slid the page already: ours goes at once, without a second movement.
+  await page.evaluate((p) => { svpOpen(p); Object.defineProperty(PopStateEvent.prototype, 'hasUAVisualTransition', { configurable: true, get: () => true }); const slid = svpStep.slid; svpStep.slid = (e) => { svpStep.slid = slid; setTimeout(() => { window._left = document.querySelectorAll('#svp .svp-open').length; }); return slid(e); }; }, pid); await sleep(700);
+  await page.goBack(); await page.waitForFunction(() => window._left != null, null, { timeout: 5000 }).catch(() => {});
+  const left = await page.evaluate(() => window._left);
+  ok(left === 0, `a Back the browser drew itself closes the post at once (${left} left)`);
+  await page.evaluate(() => { delete PopStateEvent.prototype.hasUAVisualTransition; });
+  // What lies under those 20 px still hears a tap.
+  const me = await page.evaluate(() => { const r = document.querySelector('#svp .svp-me').getBoundingClientRect(); return r.top + r.height / 2; });
+  await touch('touchstart', 16, me); await touch('touchend', 16, me); await sleep(500);
+  ok(await menus() === 1, 'a tap there presses the button under it');
+  await page.goBack(); await sleep(700);
 
   // A post opened from another page is one step: Back is that page, and the post does not come again.
   await page.evaluate(() => navTo('messages')); await sleep(600);

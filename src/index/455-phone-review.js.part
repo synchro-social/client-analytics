@@ -3,7 +3,7 @@ import { calState } from './130-calendar-model-cache.js';
 import { _calDeriveThumbInfo, _calFrameOpenUrl } from './160-calendar-organize-ui.js';
 import { COMP_LABELS } from './180-calendar-native-post-media.js';
 import { svCarouselFolderOf, svCarouselImageUrl, svCarouselList } from './191-carousel-preview.js';
-import { _svpWide, svpAll, svpCalm, svpEsc, svpFogOn, svpIcon, svpLayer, svpMove, svpNow, svpOne, svpPicIn, svpRatio, svpRoot, svpSay, svpSettle, svpSheet, svpToastAt } from './410-phone-base.js';
+import { _svpWide, svpAll, svpCalm, svpEsc, svpFogOn, svpIcon, svpLayer, svpMove, svpNow, svpOne, svpPicIn, svpRatio, svpReal, svpRoot, svpSay, svpSettle, svpSheet, svpToastAt } from './410-phone-base.js';
 import { SVP_SCRUB, svpHasVideo, svpPlayer } from './412-phone-player.js';
 import { svpName } from './415-phone-edit.js';
     /* THE NEW PHONE INTERFACE: one post to judge at a time. Used by Kasper's review (460), the SMM's review of one client
@@ -339,7 +339,7 @@ import { svpName } from './415-phone-edit.js';
         }
         el.addEventListener('click', e => {
             const r = e.target.closest('[data-r]')?.dataset.r, tab = e.target.closest('[data-p]'), c = S.cur;
-            if (!c || S.drag || e.isTrusted && performance.now() < (e.target.closest('.svp-pair button') ? Math.max(S.quiet, S.calm) : S.quiet)) return;
+            if (!c || S.drag || svpReal(e) && performance.now() < (e.target.closest('.svp-pair button') ? Math.max(S.quiet, S.calm) : S.quiet)) return;
             if (tab) return show(tab.dataset.p);
             S.had = Object.assign({}, c.saw);
             if (r === 'yes') yes(); else if (r === 'no') no(); else if (r === 'next') next(); else if (r === 'skip') { if (o.stay) me.close(); else next(true); } else if (r === 'more') o.more(c.id, S.part); else if (r === 'notes') o.notes(c.id, S.part);
@@ -405,10 +405,10 @@ import { svpName } from './415-phone-edit.js';
             svpRoot().append(el);
             const a = svpMove(el, [{ transform: 'translateY(60px)', opacity: 0 }, { transform: 'none', opacity: 1 }], 260);
             a.finished.then(() => a.cancel()).catch(() => {});
-            layer = svpLayer(el, null, how => {
+            layer = svpLayer(el, null, (how, slid) => {
                 shut(); svpToastAt(92); o.onClose?.(how);
                 const n = svpNow(el); a.cancel();
-                if (how === 'leave') return;
+                if (how === 'leave' || slid) return;
                 return svpMove(el, [n, { transform: 'translateY(60px)', opacity: 0 }], 220).finished;
             }, o.back);
             el.focus({ preventScroll: true });

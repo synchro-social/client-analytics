@@ -9,7 +9,7 @@ import { _calSmmMediaGap } from './190-calendar-approval-comments.js';
 import { _prodAccessAllowed } from './210-production-state-writes.js';
 import { _isClientLink } from './260-production-refresh-boot.js';
 import { _msgLoad, _msgState } from './326-core-messages-inbox.js';
-import { svpAll, svpCalm, svpEsc, svpGo, svpHere, svpIcon, svpIso, svpMove, svpOn, svpOne, svpPicIn, svpPost, svpRoot, svpSay, svpTag, svpView, svpWhen } from './410-phone-base.js';
+import { _svpBarOn, _svpRoute, svpAll, svpCalm, svpEsc, svpGo, svpHead, svpHere, svpIcon, svpIso, svpMove, svpOn, svpOne, svpPicIn, svpPost, svpRoot, svpSay, svpTag, svpView, svpWhen } from './410-phone-base.js';
 import { svpCalShow } from './420-phone-calendar.js';
 import { svpOpen } from './430-phone-post.js';
     /* THE NEW PHONE INTERFACE: Today. One line says what needs this person, then one list: what needs them, what goes out,
@@ -235,7 +235,7 @@ import { svpOpen } from './430-phone-post.js';
     /* A post opened from another page: { pid, name (its client) }. The Calendar under it is not a place of its own: the post
        is the step, and one Back is that page again. talk: it was opened from that conversation, which opens again too (445). */
     function svpPostFrom(O) {
-        _svpTdy.open = O; O.at = Date.now(); O.home = () => _svpTdyBack(O);
+        _svpTdy.open = O; O.at = Date.now(); _svpTdyHome(O);
         window.svpStep.leave(() => {
             svSharedClientNote(O.name); navTo('calendar');
             Promise.resolve().then(() => {
@@ -256,9 +256,14 @@ import { svpOpen } from './430-phone-post.js';
         if (at.review && here === (at.review === 'kasper' ? 'kasper' : 'calendar')) { window.svpTell('review', at.review); return () => window.svpTell('review', ''); }       // 460
         if (!at.post || here !== 'calendar') return null;
         const O = _svpTdy.open = { pid: String(at.post), slug: at.slug, name: at.client || '', talk: at.talk, at: Date.now(), held: true, home: null };
-        if (at.whole) O.home = () => _svpTdyBack(O);
+        if (at.whole) _svpTdyHome(O);
         setTimeout(() => { if (O.held) _svpTdyWait(O); }, 0);
         return () => { O.held = false; _svpTdyGiveUp(O); };
+    }
+    // Where its post closes to, and what lies under it while a finger pulls it away (450): that page, not the Calendar.
+    function _svpTdyHome(O) {
+        O.home = () => _svpTdyBack(O);
+        O.home.peek = on => { if (!O.talk) return _svpTdyHold(on); if (!on) return _svpRoute(); for (const v of svpAll('.svp-main > *')) v.hidden = v.dataset.v !== 'messages'; svpHead('Messages', false); _svpBarOn('messages'); };
     }
     function _svpTdyGiveUp(O, words) {
         clearTimeout(O.wait); clearInterval(O.tick); O.tile?.classList.remove('svp-spin');
