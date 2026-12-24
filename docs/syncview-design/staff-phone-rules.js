@@ -298,7 +298,7 @@
                 if (rect.bottom > bottom || rect.top < top) field.scrollIntoView({ block: 'center', behavior: 'instant' });
             });
         }
-        const observer = new MutationObserver(schedule);
+        const observer = new MutationObserver(records => { if (!records.every(r => r.target.closest?.('#svp'))) schedule(); });
         observer.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['open', 'class', 'hidden', 'style'] });
         document.addEventListener('pointerdown', pointer, true);
         document.addEventListener('click', insideDialog, true);

@@ -33,7 +33,7 @@ import { svpOpen, svpOpenPid, svpPostPaint } from './430-phone-post.js';
         if (!p) return;
         if (!c.firstChild) c.innerHTML = '<button type="button" class="svp-pic"></button><div class="svp-meta"><button type="button" class="svp-name"></button><button type="button" class="svp-day"></button></div><div class="svp-bars"></div>';
         const [pic, meta, bars] = c.children, name = svpName(p), trouble = svpTrouble(p.id), kind = svpHasVideo(p), car = _calDeriveThumbInfo(p).carousel;
-        svpPicIn(pic, p);
+        svpPicIn(pic, p, 340);      // given, not measured: measuring every card is slow
         const mark = car?.state === 'ok' ? `<span class="svp-play is-n">${svpIcon('graphic', 18)}${car.count}</span>` : kind === 'here' ? `<span class="svp-play">${svpIcon('play', 22)}</span>` : '';
         const say = [mark, svTrialKind(p) ? svpTrialWord(p) : ''].join('|');
         if (pic.dataset.say !== say) { pic.dataset.say = say; svpAll('.svp-play, .svp-trial', pic).forEach(x => x.remove()); pic.insertAdjacentHTML('beforeend', mark + (svTrialKind(p) ? `<span class="svp-trial">${svpEsc(svpTrialWord(p))}</span>` : '')); }

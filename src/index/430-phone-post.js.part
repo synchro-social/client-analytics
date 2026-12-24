@@ -20,19 +20,22 @@ import { svpNotes } from './435-phone-notes.js';
     const svpOpenPid = () => _svpNow && _svpNow.pid;
     const _svpPanel = {
         get pan() { return svpOne('.svp-pan', _svpNow.el); },
-        half() { return svpOne('.svp-gap', _svpNow.el).offsetHeight - Math.round(_svpNow.el.clientHeight * .34); },
+        half() { return Math.round(_svpNow.gap - _svpNow.H * .34); },
     };
-    function _svpSize() {
+    /* Sizes are read once, before anything is added, and kept (N.H, N.W, N.gap). Reading them again after a change makes
+       the phone work out every style of the app again, which is what made opening a post slow. */
+    function _svpSize(H = svpRoot().clientHeight, W = svpRoot().clientWidth) {
         const el = _svpNow?.el;
         if (!el) return;
-        const H = svpRoot().clientHeight, W = svpRoot().clientWidth, peek = Math.max(132, Math.round(H - W * 16 / 9));
+        const peek = Math.max(132, Math.round(H - W * 16 / 9));
+        Object.assign(_svpNow, { H, W, gap: H - peek });
         el.style.setProperty('--peek', peek + 'px'); el.style.setProperty('--gap', H - peek + 'px');
         svpOne('.svp-media', el).style.width = Math.min(W, 460) + 'px'; svpOne('.svp-media', el).style.left = Math.max(0, (W - 460) / 2) + 'px';
     }
     // Where the picture sits inside its card, so it can grow out of it and shrink back into it.
-    function _svpSpot(box, media) {
-        const r = box.getBoundingClientRect(), a = svpRoot().getBoundingClientRect(), W = media.offsetWidth, s = r.width / W, full = W * 16 / 9 * s, cut = Math.max(0, full - r.height), y = (parseFloat(box.style.getPropertyValue('--y')) || 45) / 100, top = cut * y;
-        return { transform: `translate(${r.left - a.left - media.offsetLeft}px,${r.top - a.top - top}px) scale(${s})`, clipPath: `inset(${top / s}px 0 ${(cut - top) / s}px 0 round ${24 / s}px)`, opacity: 1 };
+    function _svpSpot(r, box, N) {
+        const W = Math.min(N.W, 460), s = r.width / W, full = W * 16 / 9 * s, cut = Math.max(0, full - r.height), y = (parseFloat(box.style.getPropertyValue('--y')) || 45) / 100, top = cut * y;
+        return { transform: `translate(${r.left - Math.max(0, (N.W - 460) / 2)}px,${r.top - top}px) scale(${s})`, clipPath: `inset(${top / s}px 0 ${(cut - top) / s}px 0 round ${24 / s}px)`, opacity: 1 };
     }
     const _SVP_FULL = { transform: 'none', clipPath: 'inset(0px 0 0px 0 round 0px)', opacity: 1 };
 
@@ -40,6 +43,7 @@ import { svpNotes } from './435-phone-notes.js';
     function svpOpen(pid, play, from = svpHere() === 'calendar' && _svpCal.tab === 'sheet' ? svpCard(pid)?.firstChild : null) {
         const p = svpPost(pid);
         if (!p || _svpNow) return;
+        const H = svpRoot().clientHeight, W = svpRoot().clientWidth, spot = from && from.getBoundingClientRect();
         hideToast(); svpSettle();
         setTimeout(() => _calNotesWarm(pid), 350);
         svTrialTabReset(pid);
@@ -48,10 +52,10 @@ import { svpNotes } from './435-phone-notes.js';
         el.innerHTML = `<div class="svp-bgd"></div><div class="svp-media"><span class="svp-pic"></span><div class="svp-vid"></div></div><div class="svp-pan"><div class="svp-gap"></div><div class="svp-panel"><div class="svp-fog"></div>${SVP_SCRUB}<div class="svp-grab"></div><div class="svp-in"></div></div></div><div class="svp-head"><b></b></div><button type="button" class="svp-rb is-l" data-svp="back" aria-label="Back">${svpIcon('left')}</button><button type="button" class="svp-rb is-r svp-go" aria-label="Play">${svpIcon('play')}</button>`;
         svpRoot().append(el);
         const media = svpOne('.svp-media', el), go = svpOne('.svp-go', el), pic = svpOne('.svp-pic', media);
-        const N = _svpNow = { pid: String(pid), el, card: from };
+        const N = _svpNow = { pid: String(pid), el, card: from, H, W };
         N.face = n => { go.classList.toggle('svp-spin', n === 'wait'); const k = n === 'pause' ? 'pause' : 'play'; if (n !== 'wait' && go.dataset.k !== k) { go.dataset.k = k; go.innerHTML = svpIcon(k); go.setAttribute('aria-label', k === 'pause' ? 'Pause' : 'Play'); } };
         N.player = svpPlayer({ host: svpOne('.svp-vid', el), scrub: svpOne('.svp-scrub', el), face: N.face, on: () => media.classList.add('is-on'), off: () => media.classList.remove('is-on') });
-        _svpSize();
+        _svpSize(H, W); N.start = play ? 0 : _svpPanel.half();
         svpPostPaint();
         svpPicIn(pic, svTrialNotesCopy(p), 390);
         // The picture already on the card is there at once; the sharper one takes its place when it is in.
@@ -59,8 +63,7 @@ import { svpNotes } from './435-phone-notes.js';
         if (small) pic.after(Object.assign(small.cloneNode(), { className: 'svp-first' }));
         if (folder) _svpSlides(N, p, folder);
         const pan = _svpPanel.pan;
-        pan.scrollTop = play ? 0 : _svpPanel.half(); _svpHeadOn();
-        const flat = !from || folder || pic.classList.contains('is-flat') || from.classList.contains('is-wide'), img = !flat && svpOne('img', from), first = flat ? { transform: 'scale(.94)', clipPath: _SVP_FULL.clipPath, opacity: 0 } : _svpSpot(from, media);
+        const flat = !from || folder || pic.classList.contains('is-flat') || from.classList.contains('is-wide'), img = !flat && svpOne('img', from), first = flat ? { transform: 'scale(.94)', clipPath: _SVP_FULL.clipPath, opacity: 0 } : _svpSpot(spot, from, N);
         if (img) img.style.visibility = 'hidden';
         N.anims = [svpMove(media, [first, _SVP_FULL]), svpMove(svpOne('.svp-bgd', el), [{ opacity: 0 }, { opacity: 1 }]), svpMove(pan, [{ transform: 'translateY(70%)', opacity: 0 }, { transform: 'none', opacity: 1 }]), ...svpAll('.svp-rb', el).map(b => svpMove(b, [{ opacity: 0 }, { opacity: 1 }]))];
         N.anims[0].finished.then(() => { N.anims.forEach(a => a.cancel()); if (img) img.style.visibility = ''; }).catch(() => { if (img) img.style.visibility = ''; });
@@ -72,7 +75,7 @@ import { svpNotes } from './435-phone-notes.js';
             N.anims.forEach(a => a.cancel());
             svpCalToast();
             if (how === 'leave') return;
-            const to = box ? _svpSpot(box, media) : { transform: 'scale(.94)', clipPath: _SVP_FULL.clipPath, opacity: 0 }, bi = box && svpOne('img', box);
+            const to = box ? _svpSpot(box.getBoundingClientRect(), box, N) : { transform: 'scale(.94)', clipPath: _SVP_FULL.clipPath, opacity: 0 }, bi = box && svpOne('img', box);
             if (bi) bi.style.visibility = 'hidden';
             svpMove(svpOne('.svp-bgd', el), [{ opacity: now[1].opacity }, { opacity: 0 }], 280);
             svpMove(pan, [now[2], { transform: 'translateY(70%)', opacity: 0 }], 280);
@@ -81,7 +84,8 @@ import { svpNotes } from './435-phone-notes.js';
             return svpMove(media, [{ transform: now[0].transform, opacity: now[0].opacity, clipPath: clip === 'none' ? _SVP_FULL.clipPath : clip }, to], 280).finished.then(end, end);
         });
         _svpWirePost(N, go);
-        el.focus({ preventScroll: true });
+        pan.scrollTop = N.start; N.opened = true;
+        requestAnimationFrame(() => { if (_svpNow === N && !el.contains(document.activeElement)) el.focus({ preventScroll: true }); });
         if (play) N.player.toggle(svTrialTabPost(p));
     }
     async function _svpSlides(N, p, folder) {
@@ -100,17 +104,17 @@ import { svpNotes } from './435-phone-notes.js';
     function _svpHeadOn() {
         const N = _svpNow;
         if (!N) return;
-        const y = _svpPanel.pan.scrollTop, gap = svpOne('.svp-gap', N.el).offsetHeight, media = svpOne('.svp-media', N.el), t = svpOne('.svp-pic', media)._svpTiny;
+        const media = svpOne('.svp-media', N.el), t = svpOne('.svp-pic', media)._svpTiny, y = N.opened ? _svpPanel.pan.scrollTop : N.start, gap = N.gap;
         svpOne('.svp-head', N.el).classList.toggle('is-on', y > gap - 60);
         // A picture that does not fill the screen stays in the middle of what the panel leaves free, its top never cut.
-        media.style.setProperty('--up', t && t.ratio < 1.5 ? -Math.max(0, Math.min(y / 2, _svpPanel.half() / 2, (gap - media.clientWidth * t.ratio) / 2 - 8)) + 'px' : '0px');
+        media.style.setProperty('--up', t && t.ratio < 1.5 ? -Math.max(0, Math.min(y / 2, _svpPanel.half() / 2, (gap - Math.min(N.W, 460) * t.ratio) / 2 - 8)) + 'px' : '0px');
     }
     // The small message sits above the panel, never on a status.
     function _svpToastPlace() {
         const N = _svpNow;
         if (!N) return;
-        const H = N.el.clientHeight, y = _svpPanel.pan.scrollTop, gap = svpOne('.svp-gap', N.el).offsetHeight, h = _svpPanel.half();
-        svpToastAt(y > h + 50 ? 18 : Math.round(H - (gap - y)) + (N.player.live ? 62 : 14));
+        const y = N.opened ? _svpPanel.pan.scrollTop : N.start, h = _svpPanel.half();
+        svpToastAt(y > h + 50 ? 18 : Math.round(N.H - (N.gap - y)) + (N.player.live ? 62 : 14));
     }
     function _svpWirePost(N, go) {
         const pan = _svpPanel.pan, el = N.el;
@@ -183,7 +187,7 @@ import { svpNotes } from './435-phone-notes.js';
         put('.svp-cta', words('cta') ? more('cta', words('cta')) : '');
         const w = svpOne('.svp-words', box), t = svpOne('p', w), cap = ver ? words('caption') : String(p.caption || '');
         if (t.textContent !== (cap || 'Add a caption')) t.textContent = cap || 'Add a caption';
-        t.classList.toggle('is-none', !cap); if (w.classList.contains('is-cut')) w.classList.toggle('is-long', t.scrollHeight > t.clientHeight + 4);
+        t.classList.toggle('is-none', !cap); if (w.classList.contains('is-cut') && w._cap !== cap) { w._cap = cap; requestAnimationFrame(() => w.classList.toggle('is-long', t.scrollHeight > t.clientHeight + 4)); }
         put('[data-a=notes] em', notes ? String(notes) : _calHasUnreadNotes(p) ? 'New' : '');
         const pic = svpOne('.svp-media .svp-pic', el), flat = () => { pic.classList.toggle('is-flat', !!pic._svpTiny && pic._svpTiny.ratio < 1.5); _svpHeadOn(); };
         svpPicIn(pic, svTrialNotesCopy(p), 390); flat(); if (!pic._flat) { pic._flat = true; pic.addEventListener('svp-pic', () => { flat(); svpOne('.svp-first', el)?.remove(); }); }
