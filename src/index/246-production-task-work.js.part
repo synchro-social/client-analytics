@@ -14,8 +14,9 @@ import { _prodRender } from './260-production-refresh-boot.js';
        files; the video was a link and what to change was at the very bottom. Now, on a video or a thumbnail that is still
        being worked on:
 
-         - the description comes first, always (Sidney, 23 Dec, after seeing it below the changes): whole, and edited where
-           it stands;
+         - the description comes first, always (Sidney, 23 Dec, after seeing it below the changes), and edited where it
+           stands. A long one shows its first lines and "Show all", so that the work under it is not a long scroll away
+           (Sidney, 24 Dec); with nothing under it but the files it stays whole;
          - then the cut (or the picture), with what to change next to it. No button that sends the new one: a new cut is
            stacked on the old one in Frame.io, so its link stays, and the status is changed where it always was;
          - the client's rules stand in the side column (under the files where there is no side column): a few of the lines
@@ -87,17 +88,56 @@ import { _prodRender } from './260-production-refresh-boot.js';
         return body ? '<section class="prod-rules prod-rules-in"><h4 class="prod-assets-title">' + _calEsc(_ptwRulesTitle(d)) + '</h4>' + body + '</section>' : '';
     }
 
+    /* ---------- a long description ---------- */
+    const PTW_FOLD_PX = 144, PTW_FOLD_LEAST_PX = 96;   // six lines (as in the styles, 020); a fold that would hide less than four is not worth a press
+    const _ptwWhole = new Set();     // the ones the person opened, until the page is loaded again
+    const _ptwFoldRow = id => document.querySelector('#prodRoot [data-prod-fold="' + CSS.escape(id) + '"]');
+    const _ptwFoldBody = row => row.previousElementSibling && row.previousElementSibling.querySelector('.prod-description-body');
+    // Measured after every drawing, before the browser paints it: a short description never moves.
+    function _ptwFoldMeasure() {
+        const row = document.querySelector('#prodRoot [data-prod-fold]');
+        if (!row) return;
+        const id = row.dataset.prodFold, body = _ptwFoldBody(row);
+        if (!body) { _ptwWhole.add(id); row.hidden = true; return; }   // being written: it stays whole afterwards
+        const long = body.scrollHeight > PTW_FOLD_PX + PTW_FOLD_LEAST_PX, whole = _ptwWhole.has(id), button = row.firstElementChild;
+        const cut = long && !whole, before = body.classList.contains('is-cut');
+        body.classList.toggle('is-cut', cut);
+        if (cut && !before) body.scrollTop = 0;   // it was opened by reaching something lower down: the first lines again
+        row.hidden = !long;
+        button.textContent = whole ? 'Show less' : 'Show all';
+        button.setAttribute('aria-expanded', String(whole));
+    }
+    function svTaskFold(id) {
+        if (!_ptwWhole.delete(id)) _ptwWhole.add(id);
+        _ptwFoldMeasure();
+        const row = _ptwFoldRow(id), panel = row && row.previousElementSibling, page = panel && panel.closest('.prod-detail-main');
+        // Folded again from far down: back to where it starts, not somewhere in the middle of what follows.
+        if (page && !_ptwWhole.has(id) && panel.getBoundingClientRect().top < page.getBoundingClientRect().top) panel.scrollIntoView({ block: 'start' });
+        return false;
+    }
+    // Something in the hidden part was reached (a link by the Tab key, a word by the browser's search): the rest opens.
+    window.addEventListener('scroll', e => {
+        const body = e.target;
+        if (!body.classList || !body.classList.contains('is-cut') || !body.scrollTop) return;
+        const row = document.querySelector('#prodRoot [data-prod-fold]');
+        if (row && _ptwFoldBody(row) === body) { _ptwWhole.add(row.dataset.prodFold); _ptwFoldMeasure(); }
+    }, true);
+    window.addEventListener('load', e => { if (e.target.closest && e.target.closest('.prod-description-body')) _ptwFoldMeasure(); }, true);   // a picture in it arrived
+    window.addEventListener('resize', _ptwFoldMeasure);
+
     /* ---------- the page ---------- */
     // The description, then the work.
     function svTaskWorkHtml(d, descriptionHtml) {
         if (!_ptwOn(d)) return descriptionHtml;
         const media = _ptwMediaHtml(d, _ptwUrl(d)), asked = _ptwAskedHtml(d);
         if (!media && !asked) return descriptionHtml;
-        return descriptionHtml + '<div class="prod-work' + (media ? '' : ' is-bare') + '" data-prod-work="' + _calEscAttr(d.id) + '">' + media
+        return descriptionHtml + '<div class="prod-fold" data-prod-fold="' + _calEscAttr(d.id) + '" hidden><button type="button" class="prod-assets-action" onclick="return svTaskFold(' + _jsAttrArg(d.id) + ')">Show all</button></div>'
+            + '<div class="prod-work' + (media ? '' : ' is-bare') + '" data-prod-work="' + _calEscAttr(d.id) + '">' + media
             + '<div class="prod-work-side"><div class="prod-asked" data-prod-asked="' + _calEscAttr(d.id) + '">' + asked + '</div></div></div>';
     }
     // After every drawing (260): the player goes into its place, and one that lost its place stops.
     function svTaskWorkDrawn() {
+        _ptwFoldMeasure();
         const host = document.querySelector('#prodRoot [data-prod-cut]'), at = svFrameStageHost();
         if (at && at.matches('[data-prod-cut]') && at !== host) svFrameStageUnmount();
         clearTimeout(_ptwTimer);
@@ -120,4 +160,8 @@ import { _prodRender } from './260-production-refresh-boot.js';
     window.addEventListener('sv-frame-asked', () => { if (document.querySelector('#prodRoot [data-prod-detail]')) _prodRender(); });
     window.addEventListener('sv-rules-ready', () => { if (document.querySelector('#prodRoot .prod-rules')) _prodRender(); });
 
+    // ---- window exports (generated by `node scripts/check-modules.js --write-window-exports`; do not edit) ----
+    Object.assign(window, {
+        svTaskFold
+    });
 export { svTaskRulesInlineHtml, svTaskRulesSideHtml, svTaskWorkDrawn, svTaskWorkHtml };
