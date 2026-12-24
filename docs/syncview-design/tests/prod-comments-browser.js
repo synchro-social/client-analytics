@@ -69,6 +69,12 @@ function expect(condition, message) {
       if (body && Object.keys(body).sort().join(',') === 'action,clients,readonly'
         && body.action === 'list_many' && body.readonly === true && Array.isArray(body.clients)) return;
     }
+    // An opened task shows a few of the client's rules (246): the brain's read, which writes nothing.
+    if (request.method() === 'POST' && new URL(request.url()).pathname === '/functions/v1/brain') {
+      let body = null;
+      try { body = JSON.parse(request.postData() || 'null'); } catch (e) {}
+      if (body && Object.keys(body).sort().join(',') === 'action,clientName' && body.action === 'read') return;
+    }
     if (request.method() === 'POST' && new URL(request.url()).pathname === '/functions/v1/production-write') {
       let body = null;
       try { body = JSON.parse(request.postData() || 'null'); } catch (e) {}

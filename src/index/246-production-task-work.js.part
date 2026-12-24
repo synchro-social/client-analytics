@@ -1,4 +1,5 @@
 import { svArea, svAreaApi } from './040-shared-briefs.js';
+import { _syncviewStaffIdentityValid } from './100-onboarding-staff-controls.js';
 import { _calEsc, _calEscAttr, _jsAttrArg } from './131-core-html.js';
 import { _calDeriveThumb, _calThumbIconSvg } from './160-calendar-organize-ui.js';
 import { svFrameMarks, svFrameStageFor, svFrameStageHost, svFrameStageMount, svFrameStageUnmount } from './187-frame-viewer.js';
@@ -66,7 +67,7 @@ import { _prodRender } from './260-production-refresh-boot.js';
 
     /* ---------- the client's rules ---------- */
     function _ptwRulesBody(d) {
-        if (!_prodAttributionResolved(d)) return '';
+        if (!_prodAttributionResolved(d) || !_syncviewStaffIdentityValid()) return '';   // without a sign-in the answer is a refusal
         const tpl = svAreaApi('templates');
         if (!tpl) svArea('templates').catch(() => { _ptwNoRules = true; }).then(() => window.dispatchEvent(new CustomEvent('sv-rules-ready')));
         const rules = tpl ? tpl.rulesShort(_prodDisplayClient(d.project), _prodWriteTeam(d.team)) : _ptwNoRules ? null : { waiting: true };
