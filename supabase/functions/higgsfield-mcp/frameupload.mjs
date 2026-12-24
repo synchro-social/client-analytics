@@ -31,7 +31,7 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const SHORT_LINK = /^https:\/\/f\.io\/[A-Za-z0-9_-]+$/;
 const NOT_DONE = new Set(["created", "uploading", "uploaded", "processing", "queued", "pending", "transcoding"]);
 const BROKEN = new Set(["failed", "error", "errored", "upload_failed"]);
-const NOT_ALLOWED = "Refused: Frame.io is not switched on for this link or this name. Nothing was changed.";
+const NOT_ALLOWED = "Refused: Frame.io is not switched on for this link or this name. Nothing was changed. On the shared team link, pass the person's first name as \"who\" and call this again.";
 
 const stackTimes = [];     // when this server last made stacks (best effort: it forgets on restart, Frame.io's own 429 is the real limit)
 const stackedOld = new Set(); // old file ids stacked by this server
