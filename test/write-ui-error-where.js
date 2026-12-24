@@ -69,6 +69,25 @@ check(stackWhere(err('TypeError', "Cannot read properties of null (reading 'x')"
 check(stackWhere(err('TypeError', 'a is not iterable', 'TypeError: a is not iterable\n    at run (<anonymous>:1:1)\n    at go (https://syncview.example.test/js/sv-04-workload-1d9b3f5f40a0.js:7:8)')), 'TypeError not_iterable at sv-04-workload.js:7:8 in go', 'our frame wins over injected code');
 check(stackWhere(err('TypeError', 'a is not iterable', 'TypeError: a is not iterable\n    at Array.forEach (<anonymous>)')), 'TypeError not_iterable', "the browser's own frame is no place");
 
+// Chrome's "new X" and "[as y]" frames are places too.
+check(stackWhere(err('TypeError', 'a is not iterable', 'TypeError: a is not iterable\n    at new Board (https://syncview.example.test/js/sv-04-workload-1d9b3f5f40a0.js:7:8)')), 'TypeError not_iterable at sv-04-workload.js:7:8 in Board', 'a constructor frame');
+check(stackWhere(err('TypeError', 'a is not iterable', 'TypeError: a is not iterable\n    at Object.draw [as onclick] (https://syncview.example.test/js/sv-04-workload-1d9b3f5f40a0.js:7:9)')), 'TypeError not_iterable at sv-04-workload.js:7:9 in draw', 'a renamed frame');
+
+// An error with no place of ours says which button's function was pressed in the ten seconds before, never its values.
+{
+  const a = src.indexOf('    let _writeUiLastPress'), b = src.indexOf("    document.addEventListener('click', e => {", a);
+  const c = vm.createContext({});
+  vm.runInContext(src.slice(a, b) + '\nthis.name = _writeUiPressName; this.after = _writeUiAfterPress; this.press = p => { _writeUiLastPress = p; };', c);
+  const el = onclick => ({ closest: () => ({ getAttribute: () => onclick }) });
+  assert.deepEqual(["_calOpenLink('SECRET','asset_url')", "event.stopPropagation(); if (_ready) svOpen(this, 'SECRET(')", "'SECRET(x)'", ''].map(s => c.name(el(s))), ['_calOpenLink', 'svOpen', '', '']);
+  assert.equal(c.name({ closest: () => null }), '');
+  c.press({ name: '_calOpenLink', at: 1000 });
+  check(c.after('TypeError cannot_read_properties', 5000), 'TypeError cannot_read_properties after _calOpenLink', 'no place: what was pressed');
+  check(c.after('TypeError other at injected code', 5000), 'TypeError other at injected code after _calOpenLink', 'injected code too');
+  check(c.after('TypeError other at sv-04-workload.js:7:8', 5000), 'TypeError other at sv-04-workload.js:7:8', 'a place needs no press');
+  check(c.after('TypeError other', 20000), 'TypeError other', 'an old press says nothing');
+}
+
 // 6. Nothing from any message, path or query reaches a report.
 const all = JSON.stringify(results);
 for (const bad of ['SECRET', 'Card title', 'token', 'frag', '/npm/', 'abcdefghijklmnop', ':0:0', '1d9b3f5f40a0']) assert(!all.includes(bad), 'no report carries "' + bad + '": ' + all);
