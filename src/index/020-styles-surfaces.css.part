@@ -9835,8 +9835,54 @@ button.fv-ask-w { cursor: text; }
 .fv-ask-b.is-not { color: var(--warn-ink, var(--cal-notes-accent-fg)); border-color: currentColor; }
 .fv-ask-f { flex: 1 0 100%; display: flex; gap: 6px; margin: 4px 0 2px 40px; }
 .fv-ask-f input { flex: 1 1 0; min-width: 0; height: 28px; padding: 0 9px; border: 1px solid var(--border-light); border-radius: 6px; background: var(--white); font: inherit; color: var(--text-primary); }
-.prod-frame-notes:empty { display: none; }
-.prod-frame-notes { margin: 22px 0 4px; }
+/* A task in SyncLinear opens on the work (246): the cut or the picture, what to change next to it, one button. */
+.prod-work { --fv-h: min(56vh, 480px); display: flex; align-items: flex-start; gap: 22px; margin: 4px 0 24px; }
+.prod-cut { flex: 0 0 auto; width: calc(var(--fv-h) * var(--fv-ar, 0.5625)); max-width: 48%; }
+.prod-cut > .fv-stage-foot { display: none; }
+.prod-cut > .fv-player { width: 100%; border-radius: 10px; }
+.prod-cut:empty { display: block; aspect-ratio: 9 / 16; border-radius: 10px; background: var(--sv-bg-000); }
+.prod-work:has(> .prod-cut[data-orient="landscape"]) { flex-direction: column; align-items: stretch; gap: 16px; }
+.prod-cut[data-orient="landscape"] { max-width: 100%; }
+.prod-pic { flex: 0 0 auto; width: min(38%, 250px); }
+.prod-pic > a { position: relative; display: flex; align-items: center; justify-content: center; min-height: 120px; border-radius: 10px; overflow: hidden; background: var(--prod-hover); color: var(--prod-faint); }
+.prod-pic img { display: block; width: 100%; max-height: 480px; object-fit: contain; }
+.prod-pic svg { display: none; width: 34px; height: 34px; }
+.prod-pic.is-broken img { display: none; }
+.prod-pic.is-broken svg { display: block; }
+.prod-pic-video { margin-top: 6px; }
+.prod-work-side { flex: 1 1 0; min-width: 0; }
+.prod-work:not(.is-bare):not(:has(.prod-asked > *, .prod-send-open, .prod-send)) > .prod-work-side { display: none; }
+.prod-asked:empty { display: none; }
+.prod-asked + .prod-send-open, .prod-asked + .prod-send { margin-top: 16px; }
+.prod-asked:empty + .prod-send-open, .prod-asked:empty + .prod-send { margin-top: 0; }
+.prod-asked-when { color: var(--text-secondary); }
+.prod-asked-text { display: block; }
+.prod-asked-wait { display: grid; gap: 12px; padding-top: 4px; }
+.prod-asked-wait > i, .prod-rules-wait > i { display: block; height: 12px; width: 92%; }
+.prod-asked-wait > i:first-child, .prod-rules-wait > i:first-child { width: 46%; }
+.prod-assets-action.prod-send-open { min-height: 34px; padding: 0 14px; font-size: 13px; font-weight: 600; }
+.prod-send { padding: 12px; border: 1px solid var(--prod-divider); border-radius: 9px; }
+.prod-send-h { display: block; font-size: 13px; font-weight: 600; color: var(--prod-strong); }
+.prod-send-p { margin: 3px 0 9px; font-size: 12px; line-height: 18px; color: var(--prod-muted); }
+.prod-rules-wait { display: grid; gap: 9px; padding: 6px 0; }
+.prod-rules-h { margin: 8px 0 3px; font-size: 12px; font-weight: 600; color: var(--prod-muted); }
+.prod-rules-l { margin: 0; padding-left: 15px; font-size: 12.5px; line-height: 18px; color: var(--prod-strong); }
+.prod-rules-l li { margin: 0 0 5px; overflow-wrap: anywhere; }
+.prod-rules-all { display: inline-block; margin-top: 4px; font-size: 12px; font-weight: 500; color: var(--prod-link); text-decoration: none; }
+.prod-rules-all:hover { text-decoration: underline; }
+.prod-rules-in { display: none; }
+/* A link that works says nothing; only a real problem is written next to it. */
+.prod-asset-row:not(.trl-prod-v, .trl-prod-row) > .prod-asset-state:is([data-state="available"], [data-state="unverified"], [data-state="missing"]) { display: none; }
+.prod-asset-row:not(.trl-prod-v, .trl-prod-row) { grid-template-columns: minmax(125px, .6fr) minmax(150px, 1.6fr) auto 42px; }
+.prod-asset-row:not(.trl-prod-v, .trl-prod-row) > .prod-asset-edit { grid-column: 4; }
+@media (max-width: 900px) { .prod-rules-in { display: block; margin: 0 0 18px; } }
+@media (max-width: 600px) {
+ .prod-work { --fv-h: 44dvh; flex-direction: column; align-items: stretch; gap: 16px; }
+ .prod-cut { max-width: 100%; align-self: center; }
+ .prod-pic { width: 100%; max-width: 260px; }
+ .prod-asset-row:not(.trl-prod-v, .trl-prod-row) { grid-template-columns: 1fr auto auto; }
+ .prod-asset-row:not(.trl-prod-v, .trl-prod-row) > .prod-asset-edit { grid-column: 3; }
+}
 .fv-bar { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; gap: 8px; }
 .fv-bar-left { justify-self: start; display: inline-flex; align-items: center; gap: 6px; min-width: 0; }
 .fv-clock { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: clip; font-size: 0.74rem; font-weight: 600; font-variant-numeric: tabular-nums; }

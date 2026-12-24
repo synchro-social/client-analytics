@@ -665,8 +665,8 @@ import {
             const copy = canAttach
                 ? 'Paste the finished video link so the SMM can review it.'
                 : single
-                    ? 'Add the finished video link in Assets first, so the SMM can review it.'
-                    : 'Add each finished video link in Assets first, so the SMM can review them.';
+                    ? 'Add the finished video link in Files first, so the SMM can review it.'
+                    : 'Add each finished video link in Files first, so the SMM can review them.';
             const pop = _prodLayerPop(
                 '<div class="prod-pop-hd prod-nofile-hd">' + _calEsc(title) + '</div>'
                 + '<form class="prod-nofile" data-prod-nofile="1" novalidate>'
@@ -2915,7 +2915,7 @@ import {
     });
 export {
   _prodAdoptRow, _prodApplyGatewayRow, 
-  _prodCanonicalCommentGate, _prodCommentsEmptyFeedHtml, _prodCommentsFeedHasRows, _prodClientCommentGatewayContext,
+  _prodCanonicalCommentGate, _prodCommentNormalize, _prodCommentsEmptyFeedHtml, _prodCommentsFeedHasRows, _prodClientCommentGatewayContext,
   _prodComments, _prodComposerHTML, _prodDescriptionHTML, _prodDescriptionReread, _prodDescriptionState,
   _prodDescriptionText, _prodDueIso, _prodGatewayWrite, _prodInvalidateScopedReads,
   _prodLabelColorStyle, _prodLabelsButtonHTML, _prodLabelsPopHTML, _prodLabelWaitRows, _prodLinkify,

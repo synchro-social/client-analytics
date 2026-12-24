@@ -1,0 +1,172 @@
+import { svArea, svAreaApi } from './040-shared-briefs.js';
+import { _calEsc, _calEscAttr, _jsAttrArg } from './131-core-html.js';
+import { _calDeriveThumb, _calThumbIconSvg } from './160-calendar-organize-ui.js';
+import { svFrameMarks, svFrameStageFor, svFrameStageHost, svFrameStageMount, svFrameStageUnmount } from './187-frame-viewer.js';
+import { svFnMarks, svFnTaskHas, svFnTaskHtml, svFnWaiting } from './188-frame-notes.js';
+import { _prodAssetState, _prodLinkSource, _prodLinkTrouble, _prodState } from './210-production-state-writes.js';
+import { _prodAttributionResolved, _prodCanWrite, _prodDisplayClient, _prodFmtDate, _prodIssue, _prodIssues, _prodWriteTeam } from './220-production-attribution-views.js';
+import { _prodCommentNormalize, _prodComments, _prodDescriptionHTML, _prodRunPickerWrite } from './230-production-create-comments.js';
+import { _prodSavesLink, _prodSavesPut } from './235-production-save-line.js';
+import { svTrialProdStatusWords } from './245-production-trial-versions.js';
+import { _prodRender } from './260-production-refresh-boot.js';
+    /* THE TASK OPENS ON THE WORK (Sidney, 23 Dec 2026). An issue in SyncLinear used to open on raw links and a table of
+       files; the video was a link and what to change was at the very bottom. Now, on a video or a thumbnail that is still
+       being worked on:
+
+         - the cut (or the picture) is on the page, with what to change next to it and one button that sends the new one;
+         - the description stays whole, and is edited where it stands. It comes first, except when changes were asked: then
+           the changes do, and the description follows them;
+         - the client's rules stand in the side column (under the files where there is no side column): a few of the lines
+           the Templates page shows, never the whole page.
+
+       A post's parent, a batch and a trial card's versions (245 has a block of its own for those) stay as they were. */
+    const PTW_OVER = /^(approved|scheduled|posted|archived|canceled|duplicate)$/;
+    const PTW_STAGE_WAIT_MS = 400;   // an issue flipped past is not worth asking Frame.io about
+    let _ptwAsked = '';              // the open issue whose changes stand on top: they stay there after it was sent
+    let _ptwSend = null;             // { id, draft, error }: the open "Send the new cut" box
+    let _ptwTimer = 0;
+    let _ptwNoRules = false;         // the page that holds the rules could not be fetched: the card stays away
+
+    const _ptwVideo = d => _prodWriteTeam(d.team) === 'video';
+    function _ptwOn(d) {
+        return !!d && !d.isHierarchyParent && !d.syntheticBatchParent && !PTW_OVER.test(String(d.status || '').toLowerCase())
+            && ['video', 'graphics'].includes(_prodWriteTeam(d.team)) && !svTrialProdStatusWords(d, !_ptwVideo(d));
+    }
+    // The file's link as the page shows it: one saved a moment ago counts.
+    function _ptwUrl(d) {
+        const waiting = _prodSavesLink(d, 'deliverable_file'), held = (_prodAssetState(d.id, d).assets || {}).deliverable_file || {};
+        return String(waiting === null ? held.url || '' : waiting).trim();
+    }
+    const _ptwPost = (d, url) => ({ id: 'task:' + d.id, asset_url: url, client: String(d.project || '') });
+
+    /* ---------- the cut, or the picture ---------- */
+    function _ptwMediaHtml(d, url) {
+        if (_ptwVideo(d)) return url && svFrameStageFor(_ptwPost(d, url)) ? '<div class="prod-cut" data-prod-cut="' + _calEscAttr(d.id + ' ' + url) + '"></div>' : '';
+        const pic = url ? _calDeriveThumb({ thumbnail_url: url }) : '';
+        if (!pic) return '';
+        const own = d.raw && d.raw.card_id, video = own && _prodIssues().find(x => x.raw && x.raw.card_id === own && x.id !== d.id && !x.isHierarchyParent && _ptwVideo(x));
+        return '<div class="prod-pic" data-prod-pic="' + _calEscAttr(d.id + ' ' + url) + '"><a href="' + _calEscAttr(url) + '" target="_blank" rel="noopener noreferrer" aria-label="Open the thumbnail"><img src="' + _calEscAttr(pic) + '" alt="" onerror="this.closest(\'.prod-pic\').classList.add(\'is-broken\')">' + _calThumbIconSvg() + '</a>'
+            + (video ? '<button type="button" class="prod-assets-action prod-pic-video" onclick="_prodOpenDeliverable(' + _jsAttrArg(video.id) + ')">Open its video</button>' : '') + '</div>';
+    }
+
+    /* ---------- what to change ---------- */
+    // The changes asked for in SyncView and still open, newest first, without the ones the notes on the video say already.
+    function _ptwCommentsHtml(d, url, more) {
+        const open = _prodComments.rows(d.id).map(_prodCommentNormalize).filter(c => c.is_tweak && !c.done && !c.deleted && !c.hidden && !c.parent_id && String(c.body || '').trim() && !(more && svFnTaskHas(url, c.body)));
+        if (!open.length) return '';
+        open.sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)));
+        return '<section class="fv-ask" aria-label="' + (more ? 'Also asked' : 'What to change') + '"><h4 class="fv-ask-h">' + (more ? 'Also asked' : 'What to change') + '</h4><ul class="fv-ask-l">'
+            + open.map(c => '<li class="fv-ask-r"><span class="fv-ask-w"><b>' + _calEsc(c.author) + '</b> <span class="prod-asked-when">' + _calEsc(_prodFmtDate(c.created_at)) + '</span><span class="prod-asked-text">' + _prodDescriptionHTML(c.body, true, '', 'links') + '</span></span></li>').join('') + '</ul></section>';
+    }
+    function _ptwAskedHtml(d) {
+        const url = _ptwVideo(d) ? _ptwUrl(d) : '';
+        if (d.status === 'tweak' && url && svFnWaiting(url)) return '<div class="prod-asked-wait" aria-hidden="true"><i class="prod-skeleton"></i><i class="prod-skeleton"></i><i class="prod-skeleton"></i></div>';
+        const notes = url && svFnTaskHtml(url) || '';
+        return notes + (d.status === 'tweak' ? _ptwCommentsHtml(d, url, !!notes) : '');
+    }
+
+    /* ---------- send the new one ---------- */
+    function _ptwSendHtml(d) {
+        if (d.status !== 'tweak' || !_prodCanWrite(d, 'status') || !_prodAssetState(d.id, d).scopeSignature) return '';
+        const id = _jsAttrArg(d.id), what = _ptwVideo(d) ? 'Send the new cut' : 'Send the new thumbnail';
+        if (!_ptwSend || _ptwSend.id !== d.id) return '<button type="button" class="prod-assets-action prod-assets-save prod-send-open" onclick="svTaskSendOpen(' + id + ')">' + what + '</button>';
+        const help = _ptwVideo(d) ? 'If you added it as a new version on Frame.io, the link stays the same. If not, paste the new one.' : 'If you replaced the file in its place, the link stays the same. If not, paste the new one.';
+        return '<form class="prod-send" onsubmit="return svTaskSend(event,' + id + ')" onkeydown="svTaskSendKey(event)"><label class="prod-send-h" for="prodSendLink">' + what + '</label><p class="prod-send-p">' + help + '</p>'
+            + '<input id="prodSendLink" class="prod-assets-input" type="url" maxlength="2048" autocomplete="off" spellcheck="false" placeholder="Paste the link to the file" value="' + _calEscAttr(_ptwSend.draft) + '" oninput="svTaskSendText(this.value)">'
+            + (_ptwSend.error ? '<div class="prod-assets-error" role="alert">' + _calEsc(_ptwSend.error) + '</div>' : '')
+            + '<div class="prod-assets-editor-actions"><span class="prod-spacer"></span><button type="button" class="prod-assets-action" onclick="svTaskSendClose()">Cancel</button><button type="submit" class="prod-assets-action prod-assets-save">Send for review</button></div></form>';
+    }
+    function svTaskSendOpen(id) {
+        const d = _prodIssue(id);
+        if (!d) return;
+        _ptwSend = { id: d.id, draft: _ptwUrl(d), error: '' };
+        _prodRender();
+        const box = document.getElementById('prodSendLink');
+        if (box) { box.focus(); box.select(); }
+    }
+    function svTaskSendClose() {
+        _ptwSend = null;
+        _prodRender();
+        const btn = document.querySelector('.prod-send-open');
+        if (btn) btn.focus();
+    }
+    const svTaskSendText = value => { if (_ptwSend) _ptwSend.draft = value; };
+    // Escape closes the box; it is not also the Escape that leaves the issue.
+    function svTaskSendKey(event) { if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); svTaskSendClose(); } }
+    // The link first when it changed, then the status: the save line (235) keeps that order, and without the link the status does not go either.
+    function svTaskSend(event, id) {
+        event.preventDefault();
+        const d = _prodIssue(id);
+        if (!d || !_ptwSend || _ptwSend.id !== d.id) return false;
+        const value = _ptwSend.draft.trim(), changed = value !== _ptwUrl(d);
+        _ptwSend.error = !value ? 'Paste the link to the file first.' : changed ? _prodLinkTrouble(d, 'attachment', value) : '';
+        if (_ptwSend.error) { _prodRender(); document.getElementById('prodSendLink')?.focus(); return false; }
+        _ptwSend = null;
+        if (changed) _prodSavesPut('attachment', d, value, _prodLinkSource(d, 'deliverable_file'), 'Deliverable file updated');
+        _prodRunPickerWrite('status', [d.id], 'smm', { skipFileCheck: true });
+        return false;
+    }
+
+    /* ---------- the client's rules ---------- */
+    function _ptwRulesBody(d) {
+        if (!_prodAttributionResolved(d)) return '';
+        const tpl = svAreaApi('templates');
+        if (!tpl) svArea('templates').catch(() => { _ptwNoRules = true; }).then(() => window.dispatchEvent(new CustomEvent('sv-rules-ready')));
+        const rules = tpl ? tpl.rulesShort(_prodDisplayClient(d.project), _prodWriteTeam(d.team)) : _ptwNoRules ? null : { waiting: true };
+        if (!rules) return '';
+        if (rules.waiting) return '<div class="prod-rules-wait" aria-hidden="true"><i class="prod-skeleton"></i><i class="prod-skeleton"></i><i class="prod-skeleton"></i></div>';
+        return rules.groups.map(g => '<h5 class="prod-rules-h">' + _calEsc(g.title) + '</h5><ul class="prod-rules-l">' + g.lines.map(l => '<li>' + l + '</li>').join('') + '</ul>').join('')
+            + '<a class="prod-rules-all" href="/#templates/' + encodeURIComponent(rules.name) + '" target="_blank" rel="noopener">All rules</a>';
+    }
+    const _ptwRulesTitle = d => { const name = _prodDisplayClient(d.project); return name + (/s$/i.test(name) ? '’' : '’s') + ' rules'; };
+    function svTaskRulesSideHtml(d) {
+        const body = _ptwOn(d) ? _ptwRulesBody(d) : '';
+        return body ? '<div class="prod-side-card prod-rules" data-prod-detail-card="rules"><div class="prod-side-card-head"><span>' + _calEsc(_ptwRulesTitle(d)) + '</span></div>' + body + '</div>' : '';
+    }
+    // Where there is no side column (a phone, a narrow window).
+    function svTaskRulesInlineHtml(d) {
+        const body = _ptwOn(d) ? _ptwRulesBody(d) : '';
+        return body ? '<section class="prod-rules prod-rules-in"><h4 class="prod-assets-title">' + _calEsc(_ptwRulesTitle(d)) + '</h4>' + body + '</section>' : '';
+    }
+
+    /* ---------- the page ---------- */
+    // The work and the description, in their order.
+    function svTaskWorkHtml(d, descriptionHtml) {
+        if (!_ptwOn(d)) return descriptionHtml;
+        if (d.status === 'tweak') _ptwAsked = d.id; else if (_ptwAsked !== d.id) _ptwAsked = '';
+        const media = _ptwMediaHtml(d, _ptwUrl(d)), asked = _ptwAskedHtml(d), send = _ptwSendHtml(d);
+        if (!media && !asked && !send) return descriptionHtml;
+        const work = '<div class="prod-work' + (media ? '' : ' is-bare') + '" data-prod-work="' + _calEscAttr(d.id) + '">' + media
+            + '<div class="prod-work-side"><div class="prod-asked" data-prod-asked="' + _calEscAttr(d.id) + '">' + asked + '</div>' + send + '</div></div>';
+        return _ptwAsked === d.id ? work + descriptionHtml : descriptionHtml + work;
+    }
+    // After every drawing (260): the player goes into its place, and one that lost its place stops.
+    function svTaskWorkDrawn() {
+        const host = document.querySelector('#prodRoot [data-prod-cut]'), at = svFrameStageHost();
+        if (at && at.matches('[data-prod-cut]') && at !== host) svFrameStageUnmount();
+        if (_ptwSend && _ptwSend.id !== _prodState.openId) _ptwSend = null;
+        clearTimeout(_ptwTimer);
+        if (!host) return;
+        const go = () => {
+            const d = _prodIssue(_prodState.openId), now = svFrameStageHost();
+            if (!host.isConnected || !d || (now && now !== host && now.isConnected)) return;
+            const url = _ptwUrl(d);
+            if (host.dataset.prodCut !== d.id + ' ' + url) return;
+            if (!host.__ptw) {
+                host.__ptw = true;
+                // Another page took its place: a video nobody sees any more does not go on talking.
+                host.addEventListener('timeupdate', () => { if (!host.isConnected && svFrameStageHost() === host) svFrameStageUnmount(); }, true);
+            }
+            svFrameStageMount(host, _ptwPost(d, url), '');
+            svFrameMarks(url, svFnMarks(url, true));
+        };
+        if (svFrameStageHost() === host) go(); else _ptwTimer = setTimeout(go, PTW_STAGE_WAIT_MS);
+    }
+    window.addEventListener('sv-frame-asked', () => { if (document.querySelector('#prodRoot [data-prod-detail]')) _prodRender(); });
+    window.addEventListener('sv-rules-ready', () => { if (document.querySelector('#prodRoot .prod-rules')) _prodRender(); });
+
+    // ---- window exports (generated by `node scripts/check-modules.js --write-window-exports`; do not edit) ----
+    Object.assign(window, {
+        svTaskSend, svTaskSendClose, svTaskSendKey, svTaskSendOpen, svTaskSendText
+    });
+export { svTaskRulesInlineHtml, svTaskRulesSideHtml, svTaskWorkDrawn, svTaskWorkHtml };

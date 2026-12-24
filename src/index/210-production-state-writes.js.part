@@ -2855,7 +2855,7 @@ import { SXR_CACHE_PREFIX } from './270-samples-model.js';
             const file = state.assets && state.assets.deliverable_file || {};
             const none = state.status === 'ready' && state.complete === true && file.state === 'missing' && !String(file.url || '').trim()
                 && !_prodSavesLink(issue, 'deliverable_file');   // one that was pasted a moment ago goes first
-            return none ? { ok: false, issue, guidance: String(file.guidance || 'Add the thumbnail link in Assets first.') } : { ok: true, issue, guidance: '' };
+            return none ? { ok: false, issue, guidance: String(file.guidance || 'Add the thumbnail link in Files first.') } : { ok: true, issue, guidance: '' };
         }
         function _prodRawHasAny(raw, keys) {
             const stack = raw && typeof raw === 'object' ? [raw] : [];
