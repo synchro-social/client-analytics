@@ -2421,8 +2421,8 @@ import { _prodApplyGatewayRow } from './230-production-create-comments.js';
                 const wsD = wlParseISO(ws), weD = wlParseISO(we);
                 const sameMonth = wsD.getMonth() === weD.getMonth() && wsD.getFullYear() === weD.getFullYear();
                 titleEl.textContent = sameMonth
-                    ? wlFormatShort(ws) + ' – ' + weD.getDate() + ', ' + weD.getFullYear()
-                    : wlFormatShort(ws) + ' – ' + wlFormatShort(we) + ', ' + weD.getFullYear();
+                    ? window.svPhoneNew?.() ? wsD.getDate() + ' to ' + wlFormatShort(we) : wlFormatShort(ws) + ' – ' + weD.getDate() + ', ' + weD.getFullYear()
+                    : window.svPhoneNew?.() ? wlFormatShort(ws) + ' to ' + wlFormatShort(we) : wlFormatShort(ws) + ' – ' + wlFormatShort(we) + ', ' + weD.getFullYear();
             } else {
                 titleEl.textContent = new Date(wlState.year, wlState.month, 1)
                     .toLocaleDateString('en-GB', { month: 'long', year: 'numeric' });
@@ -2478,7 +2478,7 @@ import { _prodApplyGatewayRow } from './230-production-create-comments.js';
             return;
         }
         if (wlState.error && !hasAnyData) {
-            bodyEl.innerHTML = '<div class="workload-error">Could not load Linear issues: ' + wlEscape(wlState.error) + '</div>';
+            bodyEl.innerHTML = window.svpOldFail?.('Workload did not open', 'data-thumb-wl-retry', wlState.error) || '<div class="workload-error">Could not load Linear issues: ' + wlEscape(wlState.error) + '</div>';
             return;
         }
         if (wlState.loading && !hasAnyData) {
@@ -2486,7 +2486,7 @@ import { _prodApplyGatewayRow } from './230-production-create-comments.js';
             return;
         }
         const boardHtml = wlState.viewMode === 'week'
-            ? (wlState.showDeadlines ? renderWeekDeadlineTimeline() : renderWeekGrid())
+            ? (wlState.showDeadlines ? (window.svPhoneNew?.() ? wlPhoneDueWeek() : renderWeekDeadlineTimeline()) : renderWeekGrid())
             : renderMonthGrid();
         /* A refresh of the same view is patched in place; changing the view,
            the week or month, or a filter is the person's own move and is
@@ -2606,7 +2606,7 @@ import { _prodApplyGatewayRow } from './230-production-create-comments.js';
         const rows = (wlState.allActiveSubs || []).filter(wlPassesFilters);
         const loading = !_wlBoardHasAnyData() && (wlState.loading || wlState.planStatus === 'loading');
         if (loading) { host.innerHTML = Array.from({length:3},()=>_svLoadingSkeletonHtml('linear-search')).join(''); return; }
-        if (wlState.error && !_wlBoardHasAnyData()) { host.innerHTML = '<div class="workload-error">Could not load workload. '+wlEscape(wlState.error)+' <button type="button" data-thumb-wl-retry>Try again</button></div>'; return; }
+        if (wlState.error && !_wlBoardHasAnyData()) { host.innerHTML = window.svpOldFail?.('Workload did not open', 'data-thumb-wl-retry', wlState.error) || '<div class="workload-error">Could not load workload. '+wlEscape(wlState.error)+' <button type="button" data-thumb-wl-retry>Try again</button></div>'; return; }
         const overdue = new Set((wlState.overdue || []).map(s => s.id));
         const due = s => String(s.dueDate || '').slice(0,10);
         const workday = s => wlDisplayDate(s) || '';
@@ -2639,7 +2639,7 @@ import { _prodApplyGatewayRow } from './230-production-create-comments.js';
             return '<button type="button" class="thumb-wl-person" data-thumb-wl-person="'+wlEscape(p.id)+'"><span class="thumb-wl-avatar">'+wlEscape(wlInitials(wlDisplayName(p.name)))+'</span><span><strong>'+wlEscape(wlDisplayName(p.name))+'</strong><small>'+wlEscape(p.team==='graphics'?'Graphics':'Video')+' · '+active.length+' active</small><small>'+units+' / '+capacity+' units on this day</small></span><span class="thumb-wl-person-count"><strong>'+assignedToday.length+'</strong><small'+(late?' class="is-overdue"':'')+'>'+(late?late+' overdue':'View queue')+'</small></span><span aria-hidden="true">›</span></button>';
         }).join('');
         const attention = sorted(rows.filter(s=>overdue.has(s.id))).slice(0,5);
-        host.innerHTML = '<div class="thumb-wl-period"><span>'+wlFormatShort(monday)+' – '+wlFormatShort(wlAddDays(monday,6))+'</span><button type="button" data-thumb-wl-date="'+wlAddDays(date,-7)+'" aria-label="Previous agenda week">‹</button><button type="button" data-thumb-wl-date="'+wlAddDays(date,7)+'" aria-label="Next agenda week">›</button></div><div class="thumb-wl-week">'+strip+'</div><div class="thumb-wl-summary"><span><strong>'+rows.filter(s=>overdue.has(s.id)).length+'</strong> Overdue</span><span><strong>'+dayRows.length+'</strong> On this day</span><button type="button" data-thumb-wl-date="'+today+'">Today</button></div><h2 class="thumb-wl-date-heading">'+wlParseISO(date).toLocaleDateString('en-GB',{weekday:'long',day:'numeric',month:'long'})+'</h2>'+personHtml+(persons.length?'':'<p class="thumb-wl-empty">No work matches these filters.</p>')+(attention.length?'<h3>Needs attention</h3>'+attention.map(item).join(''):'');
+        host.innerHTML = '<div class="thumb-wl-period"><span>'+wlFormatShort(monday)+(window.svPhoneNew?.() ? ' to ' : ' – ')+wlFormatShort(wlAddDays(monday,6))+'</span><button type="button" data-thumb-wl-date="'+wlAddDays(date,-7)+'" aria-label="Previous agenda week">‹</button><button type="button" data-thumb-wl-date="'+wlAddDays(date,7)+'" aria-label="Next agenda week">›</button></div><div class="thumb-wl-week">'+strip+'</div><div class="thumb-wl-summary"><span><strong>'+rows.filter(s=>overdue.has(s.id)).length+'</strong> Overdue</span><span><strong>'+dayRows.length+'</strong> On this day</span><button type="button" data-thumb-wl-date="'+today+'">Today</button></div><h2 class="thumb-wl-date-heading">'+wlParseISO(date).toLocaleDateString('en-GB',{weekday:'long',day:'numeric',month:'long'})+'</h2>'+personHtml+(persons.length?'':'<p class="thumb-wl-empty">No work matches these filters.</p>')+(attention.length?'<h3>Needs attention</h3>'+attention.map(item).join(''):'');
     }
     window.matchMedia?.('(max-width:767px)').addEventListener('change', () => {
         if (document.querySelector('.workload-view') && wlStaffMayView()) wlPhoneRender();
@@ -3522,6 +3522,18 @@ import { _prodApplyGatewayRow } from './230-production-create-comments.js';
         </div>`;
     }
 
+    // The new phone interface: the same week as a plain list. A row opens its work items, like the count in the other views.
+    function wlPhoneDueWeek() {
+        const editors = wlWeekDeadlineTracks(wlState.weekStart).map(ed => {
+            const name = wlDisplayName(ed.assigneeName) || 'Unknown';
+            const rows = ed.tracks.map(t => {
+                const due = [...(t.sameDaySubs.length ? [t.planDate] : []), ...t.endpoints.map(x => x.dueDate)].sort().map(wlFormatShort);
+                return `<button type="button" data-wl-rollup="1" data-wl-count-badge="1" data-wl-assignee-id="${wlEscape(ed.assigneeId || '')}" data-wl-client="${wlEscape(t.clientName || '')}" data-wl-date="${wlEscape(t.planDate)}" data-wl-editor-name="${wlEscape(name)}"><span>${wlEscape(t.clientName || 'No client')}</span><span>${t.subs.length}</span><small>Planned ${wlEscape(wlFormatShort(t.planDate))}, ${due.length ? 'due ' + wlEscape(due.join(' and ')) : 'no due date'}</small></button>`;
+            }).join('');
+            return `<section class="wl-due"><h3>${wlEscape(name)}</h3>${rows}</section>`;
+        }).join('');
+        return `<div class="workload-grid-wrap">${editors || '<div class="wl-due-none">No planned work in this week.</div>'}</div>`;
+    }
     function renderWeekDeadlineTimeline() {
         const todayISO = wlWorkloadTodayISO();
         const start = wlState.weekStart;

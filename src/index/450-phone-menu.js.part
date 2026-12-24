@@ -18,6 +18,7 @@ import { svTrialNotesCopy } from './189-trial-reels-card.js';
 import { svDayLabels } from './193-calendar-marks.js';
 import { _kasperRealAdmin } from './200-intake-data-startup.js';
 import { _prodAccessAllowed } from './210-production-state-writes.js';
+import { _prodOpenPalette } from './220-production-attribution-views.js';
 import { _isClientLink } from './260-production-refresh-boot.js';
 import { _sxrEnabled } from './270-samples-model.js';
 import { _kasperGotoTab, _kasperState } from './305-core-kasper-shared.js';
@@ -347,7 +348,7 @@ import { svpSmmList, svpSmmReview } from './460-phone-kasper.js';
         svpPage({ label: 'More places', title: 'More places', cls: 'svp-places', html: `<div class="svp-scroll">
             ${go('templates', 'copy', 'Templates')}${go('filming-plans', 'film', 'Filming plans')}${go('sample-reviews', 'layers', 'Samples', _sxrEnabled())}${go('leads', 'people', 'Leads', svpCan('leads'))}
             ${go('time-off', 'sun', 'Time off', _ptoEnabled())}${go('staff-onboarding', 'list', 'Onboarding', svpCan('onboarding'))}${go('client-credentials', 'key', 'Client logins', svpCan('credentials'))}
-            ${go('linear', 'plus', 'Submit work')}${go('production', 'check', 'SyncLinear', _prodAccessAllowed())}${svStaffNoAnalytics() ? '' : `<button type="button" class="svp-row" data-kasper="home">${svpIcon('load')}<span>Analytics</span></button>`}
+            ${go('smm-weekly-reports', 'caption', 'Weekly reports', svpCan('weekly-report-manage'))}${go('linear', 'plus', 'Submit work')}${go('production', 'check', 'SyncLinear', _prodAccessAllowed())}${svStaffNoAnalytics() ? '' : `<button type="button" class="svp-row" data-kasper="home">${svpIcon('load')}<span>Analytics</span></button>`}
             ${_kasperRealAdmin() ? `<h3>Admin</h3>${kasper('clients', 'person', 'Clients')}${kasper('sales-intake', 'caption', 'Sales intake')}${kasper('hiring-process', 'eye', 'Hiring')}` : ''}
             ${_arxCan() && svSharedClientGet() && currentNav === 'calendar' ? `<h3>${svpEsc(svSharedClientGet())}</h3><button type="button" class="svp-row" data-kasper="archived">${svpIcon('box')}<span>Archived posts</span></button>` : ''}</div>`,
             wire(el) {
@@ -401,6 +402,7 @@ import { svpSmmList, svpSmmReview } from './460-phone-kasper.js';
     let _svpFindRedraw = null;
     function svpSearch() {
         if (_isClientLink || !svpHere()) return;
+        if (svpHere() === 'production') return _prodOpenPalette();   // SyncLinear finds its own cards
         const name = svSharedClientGet(), short = name ? wlShortName(name) : '';
         let posts = null, index = [], days = [], failed = false;
         const load = () => {

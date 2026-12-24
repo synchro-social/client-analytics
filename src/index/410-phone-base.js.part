@@ -263,13 +263,15 @@ import { _isClientLink, _syncviewClientEntryCapability } from './260-production-
     // Leaves every sheet and page first, in the browser's history too, then goes.
     const svpGo = (page, before) => window.svpStep.leave(() => { before?.(); if (currentNav !== page) navTo(page); else { _svpViews[page]?.top?.(); if (before) _svpRoute(); } });
     const SVP_PLACES = { workload: 'Workload', production: 'SyncLinear', linear: 'Submit', 'tiktok-upload': 'Post', 'sample-reviews': 'Samples', samples: 'Samples', templates: 'Templates', 'filming-plans': 'Filming plans', leads: 'Leads', 'time-off': 'Time off', 'staff-onboarding': 'Onboarding', 'client-credentials': 'Client logins', 'smm-weekly-reports': 'Weekly reports', home: 'Analytics', kasper: 'Kasper' };
+    // Sections of the admin page that also have a place of their own: one name in both.
+    const SVP_SAME = { 'Client Credentials': 'Client logins', 'Time Off': 'Time off', 'Sales Intake': 'Sales intake', 'Hiring Process': 'Hiring' };
     function svpHead(title, pick) {
         const who = svpOne('.svp-who');
         if (!who) return;
         svpOne('span', who).textContent = title;
         svpOne('i', who).hidden = !pick;
-        who.dataset.svp = pick ? 'client' : 'none';
-        who.setAttribute('aria-label', pick ? title + ', change client' : title);
+        who.dataset.svp = pick === true ? 'client' : pick || 'none';
+        who.setAttribute('aria-label', pick ? title + (pick === true ? ', change client' : ', other lists') : title);
     }
     // A client's private link has no page name: it is the calendar once the link is checked (470), or not ours (400).
     const _svpPageNow = () => !_isClientLink ? document.documentElement.getAttribute('data-sv-page')
@@ -287,7 +289,7 @@ import { _isClientLink, _syncviewClientEntryCapability } from './260-production-
         svpAll('.svp-bar button').forEach(b => { if (b.dataset.svpGo === page) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); });
         const me = _syncviewStaffIdentityForHeaders() || _syncviewStaffIdentityLoad();
         if (!_isClientLink) svpOne('.svp-me b').textContent = String(me?.member?.name || '').trim().slice(0, 1).toUpperCase();
-        if (!own) { svpHead(page === 'kasper' && document.querySelector('.pocket-admin-heading h1')?.textContent || SVP_PLACES[page] || def?.title || 'SyncView'); return; }
+        if (!own) { const named = page === 'kasper' && document.querySelector('.pocket-admin-heading h1')?.textContent; svpHead(SVP_SAME[named] || named || SVP_PLACES[page] || def?.title || 'SyncView', page === 'production' && 'views'); return; }
         let v = svpOne(`.svp-main > [data-v="${page}"]`);
         if (!v) { v = document.createElement('div'); v.className = 'svp-v'; v.dataset.v = page; main.append(v); def.make?.(v); }
         svpHead(def.title || '', false);

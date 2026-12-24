@@ -30,7 +30,7 @@ import { _svWait } from './133-core-loading-skeletons.js';
     const ARX_WINDOW_DAYS = [30, 60, 90];
     const ARX_PAGE = 25;
     const ARX_KIND = {
-        cal: { noun: 'card', nouns: 'cards', title: 'Archived cards', where: 'the Calendar', table: 'calendar_posts', eventTable: 'calendar_post_events', eventKey: 'post_id', surface: 'calendar', second: 'Thumbnail' },
+        cal: { noun: 'card', nouns: 'cards', get title() { return window.svPhoneNew?.() ? 'Archived posts' : 'Archived cards'; }, where: 'the Calendar', table: 'calendar_posts', eventTable: 'calendar_post_events', eventKey: 'post_id', surface: 'calendar', second: 'Thumbnail' },
         sxr: { noun: 'sample', nouns: 'samples', title: 'Archived samples', where: 'Sample reviews', table: 'sample_reviews', eventTable: 'sample_review_events', eventKey: 'sample_id', surface: 'sxr', second: 'Thumbnail' }
     };
     /* Native work item statuses. A finished item stays as it is; everything a

@@ -46,6 +46,7 @@ import { svpLost, svpLostAsk, svpLostBack, svpLostDrop, svpLostGo } from './450-
             wire(el, sheet) { el.onclick = e => { const w = e.target.closest('[data-w]')?.dataset.w; if (!w) return; sheet.close(); if (w === 'theirs') svpLostDrop(pid, open); _calConflictResolve(pid, w); _calAwaitCardSave(pid).then(() => window.svpTell('cal')); }; } });
     }
     let _svpFailAt = {};
+    const svpSaidWhy = pid => { _svpFailAt[pid] = Date.now() + 2500; };   // a box just said why it was refused (480): no second message on top
     function svpFailed(pid) {
         const p = svpPost(pid), away = !p && svpLost(pid);
         if (!p && !away || Date.now() - (_svpFailAt[pid] || 0) < 1500) return;
@@ -246,4 +247,4 @@ import { svpLost, svpLostAsk, svpLostBack, svpLostDrop, svpLostGo } from './450-
     const _svpSaves = new Set();
     const svpHearSave = fn => { _svpSaves.add(fn); return () => _svpSaves.delete(fn); };
     svpOn((kind, d) => { if (kind === 'save' && d) { _svpSaves.forEach(fn => fn(d.pid, d.state)); if (d.state === 'error' && !_svpSaves.size && !_isClientLink) svpFailed(d.pid); } });
-export { SVP_FIELD, SVP_LOUD, SVP_STAMPS, svpDayPick, svpDaySheet, svpFailed, svpFix, svpLanded, svpName, svpOwnStatus, svpSetStatus, svpStatusSheet, svpText, svpTrouble, svpTroubleHtml, svpVersionStatus, svpVersionText };
+export { SVP_FIELD, SVP_LOUD, SVP_STAMPS, svpDayPick, svpDaySheet, svpFailed, svpFix, svpLanded, svpName, svpOwnStatus, svpSaidWhy, svpSetStatus, svpStatusSheet, svpText, svpTrouble, svpTroubleHtml, svpVersionStatus, svpVersionText };
