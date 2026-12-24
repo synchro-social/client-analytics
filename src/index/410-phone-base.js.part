@@ -265,7 +265,8 @@ import { svpRimSet } from './450-phone-menu.js';
             onClose?.(how);
             if (slid) return;
             tall = el.offsetHeight + 20;
-            return H.to(tall, layer.pace);
+            // Out of sight before its last px: what lies under it takes a tap by then.
+            return Promise.race([H.to(tall, layer.pace), new Promise(done => setTimeout(done, 240))]);
         });
         _svpPull(el, H, pace => { layer.pace = pace; svpBack(); });
         el.focus({ preventScroll: true });
@@ -318,16 +319,19 @@ import { svpRimSet } from './450-phone-menu.js';
         el.className = 'svp-page ' + cls; el.tabIndex = -1; el.setAttribute('role', 'dialog'); el.setAttribute('aria-modal', 'true'); el.setAttribute('aria-label', label || title || '');
         el.innerHTML = `<header class="svp-ph"><button type="button" class="svp-rb is-l" data-svp="back" aria-label="Back">${svpIcon('left')}</button><b>${svpEsc(title || '')}</b><small>${svpEsc(sub)}</small>${right}</header>${html}`;
         svpRoot().append(el);
-        const a = svpMove(el, [{ transform: away, opacity: dim }, { transform: 'none', opacity: 1 }], at?.talk && performance.now() < _svpStillUntil ? 1 : 260);     // back from its post, which was slid away
-        a.finished.then(() => a.cancel()).catch(() => {});
+        let a = null;
         const layer = svpLayer(el, null, (how, slid) => {
             onClose?.(how);
-            const n = svpNow(el); a.cancel();
+            const n = svpNow(el); a?.cancel();
             if (how === 'leave' || slid) return;
             return svpMove(el, [n, { transform: away, opacity: dim }], 220).finished;
         }, at);
         wire?.(el, layer);
         if (!el.contains(document.activeElement)) el.focus({ preventScroll: true });     // last, and once: every focus makes a slow phone work out the whole page again
+        if (!layer.open) return layer;
+        // After the focus, as with a sheet. At once when it comes back from its post, which was slid away.
+        a = svpMove(el, [{ transform: away, opacity: dim }, { transform: 'none', opacity: 1 }], at?.talk && performance.now() < _svpStillUntil ? 1 : 260);
+        a.finished.then(() => a.cancel()).catch(() => {});
         return layer;
     }
 
@@ -490,4 +494,4 @@ import { svpRimSet } from './450-phone-menu.js';
         else if (document.getElementById('content')?.childElementCount) navTo(currentNav, false);
     }
     svAreaRegister('phone', { start: _svpStart, stop: _svpStop });
-export { SVP_ICON, SVP_MON, _svpBarOn, _svpInert, _svpLayers, _svpRoute, _svpWide, svpAll, svpAsk, svpAt, svpBack, svpBars, svpCalm, svpEsc, svpFogOn, svpGo, svpHead, svpHere, svpIcon, svpIso, svpLayer, svpMove, svpNow, svpOn, svpOne, svpPage, svpParts, svpPicFit, svpPicIn, svpPicUrl, svpPost, svpRatio, svpReal, svpRoot, svpSay, svpSettle, svpSheet, svpShown, svpSkin, svpTag, svpToastAt, svpView, svpWhen };
+export { SVP_ICON, SVP_MON, _svpBarOn, _svpInert, _svpLayers, _svpRoute, _svpWide, svpAll, svpAsk, svpAt, svpBack, svpBars, svpCalm, svpEsc, svpFogOn, svpGo, svpGoes, svpHang, svpHead, svpHere, svpIcon, svpIso, svpLayer, svpMove, svpNow, svpOn, svpOne, svpPace, svpPage, svpParts, svpPicFit, svpPicIn, svpPicUrl, svpPost, svpRatio, svpReal, svpRoot, svpSay, svpSettle, svpSheet, svpShown, svpSkin, svpTag, svpToastAt, svpView, svpWhen };

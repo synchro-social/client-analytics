@@ -24,7 +24,7 @@ import { _sxrEnabled } from './270-samples-model.js';
 import { _kasperGotoTab, _kasperState } from './305-core-kasper-shared.js';
 import { _msgState } from './326-core-messages-inbox.js';
 import { _svuPictures } from './327-core-unread-badges.js';
-import { _svpInert, _svpLayers, svpAll, svpAsk, svpAt, svpBack, svpEsc, svpGo, svpHere, svpIcon, svpLayer, svpMove, svpOn, svpOne, svpPage, svpParts, svpPicIn, svpPost, svpRoot, svpSay, svpSettle, svpSheet, svpTag, svpWhen } from './410-phone-base.js';
+import { _svpInert, _svpLayers, svpAll, svpAsk, svpAt, svpBack, svpEsc, svpGo, svpGoes, svpHang, svpHere, svpIcon, svpLayer, svpOn, svpOne, svpPace, svpPage, svpParts, svpPicIn, svpPost, svpRoot, svpSay, svpSettle, svpSheet, svpTag, svpWhen } from './410-phone-base.js';
 import { svpName, svpOwnStatus } from './415-phone-edit.js';
 import { _svpCal, svpCalShow, svpSorted } from './420-phone-calendar.js';
 import { svpMonthDay } from './425-phone-month.js';
@@ -67,29 +67,22 @@ import { svpKName, svpSmmList, svpSmmReview } from './460-phone-kasper.js';
     }
 
     /* ---- the menu itself ---- */
-    let _svpM = null;            // the open menu, or one that a finger is pulling out: { el, scrim, w, x, run, layer }
+    let _svpM = null;            // the open menu, or one that a finger is pulling out: { el, scrim, w, H, layer, back }
     // An old page under the new header stays where it is: moving it would tear its own bars apart.
     const _svpMenuPage = () => document.documentElement.classList.contains('svp-own') ? ['.svp-top', '.svp-main', '#svUpdateBar', '.svp-bar'].map(c => svpOne(`:scope > ${c}`)).filter(Boolean) : [];
-    const _svpMenuAt = (M, x) => [[M.el, { transform: `translateX(${x - M.w}px)` }], [M.scrim, { transform: `translateX(${x}px)`, opacity: x / M.w }], ...M.page.map(n => [n, { transform: `translateX(${x}px)` }])];
-    function _svpMenuPut(M, x) { M.x = x; for (const [n, s] of _svpMenuAt(M, x)) Object.assign(n.style, s); }
-    // Where it is right now, also in the middle of a slide.
-    function _svpMenuHold(M) { if (M.run) { const x = new DOMMatrix(getComputedStyle(M.scrim).transform).m41; M.run.forEach(a => a.cancel()); M.run = null; _svpMenuPut(M, x); } return M.x; }
-    function _svpMenuTo(M, x, ms = 300) {
-        const from = _svpMenuAt(M, _svpMenuHold(M)), to = _svpMenuAt(M, x);
-        _svpMenuPut(M, x);
-        const run = M.run = from.map(([n, s], i) => svpMove(n, [s, to[i][1]], ms));
-        return run[0].finished.then(() => { if (M.run !== run) return; run.forEach(a => a.cancel()); M.run = null; if (!x) M.page.forEach(n => { n.style.transform = ''; }); }).catch(() => {});
-    }
+    // The menu, the dark part and the page beside it hang on one place x (H, 410): 0 is away, w is open.
+    const _svpMenuHang = M => svpHang(at => { const x = Math.max(0, Math.min(M.w, at)); return [[M.el, { transform: `translateX(${x - M.w}px)` }], [M.scrim, { transform: `translateX(${x}px)`, opacity: x / M.w }], ...M.page.map(n => [n, { transform: `translateX(${x}px)` }])]; });
     const _svpMenuWide = () => Math.round(Math.min(340, (svpRoot().clientWidth || 390) * .8));
     function _svpMenuMake() {
         hideToast();
-        const el = document.createElement('section'), scrim = document.createElement('div'), M = _svpM = { el, scrim, w: _svpMenuWide(), x: 0, page: _svpMenuPage() };
+        const el = document.createElement('section'), scrim = document.createElement('div'), M = _svpM = { el, scrim, w: _svpMenuWide(), page: _svpMenuPage() }, F = svpPace();
+        M.H = _svpMenuHang(M);
         el.className = 'svp-menu'; el.tabIndex = -1; el.style.width = M.w + 'px';
         el.setAttribute('role', 'dialog'); el.setAttribute('aria-modal', 'true'); el.setAttribute('aria-label', 'Menu');
         scrim.className = 'svp-scrim svp-mscrim';
         _svpMenuDraw();                                    // before it is in the page: measuring there is slow
         svpRoot().append(scrim, el);
-        _svpMenuPut(M, 0);
+        M.H.put(0);
         el.onclick = e => {
             const c = e.target.closest('[data-c]')?.dataset.c, m = e.target.closest('[data-m]')?.dataset.m;
             if (c) { svpAll('[data-c]', el).forEach(b => b.toggleAttribute('aria-current', b.dataset.c === c)); return svpPickClient(c); }
@@ -97,37 +90,43 @@ import { svpKName, svpSmmList, svpSmmReview } from './460-phone-kasper.js';
         };
         scrim.onclick = () => { if (M.layer?.open) M.layer.close(); };
         // Push it back with a finger, from anywhere on it or beside it.
-        let x0 = null, y0 = 0, at = 0, t0 = 0, dx = 0, on = false;
-        const down = e => { if (!M.layer?.open || e.isPrimary === false) return; x0 = e.clientX; y0 = e.clientY; t0 = performance.now(); dx = 0; on = false; };
+        let x0 = null, y0 = 0, at = 0, on = false, went = false;
+        const down = e => { if (!M.layer?.open || e.isPrimary === false) return; x0 = e.clientX; y0 = e.clientY; on = M.H.runs; went = false; at = M.H.hold(); F.add(e, x0); };
         const move = e => {
             if (x0 === null) return;
-            dx = e.clientX - x0;
+            const dx = e.clientX - x0;
+            F.add(e, e.clientX);
             if (!on) {
                 if (Math.abs(e.clientY - y0) > 10 && Math.abs(e.clientY - y0) > Math.abs(dx)) { x0 = null; return; }
                 if (dx > -8 || e.pointerType === 'mouse') return;
-                on = true; try { e.currentTarget.setPointerCapture(e.pointerId); } catch (x) {} x0 = e.clientX; dx = 0; at = _svpMenuHold(M);
+                on = true; try { e.currentTarget.setPointerCapture(e.pointerId); } catch (x) {} x0 = e.clientX;
             }
-            _svpMenuPut(M, Math.max(0, Math.min(M.w, at + dx)));
+            went ||= Math.abs(e.clientX - x0) > 4;
+            M.H.put(Math.min(M.w, at + e.clientX - x0));
         };
-        const up = () => {
+        const up = e => {
             if (x0 === null) return;
             x0 = null;
             if (!on) return;
             on = false;
-            if (M.x < M.w * .65 || (dx < -16 && -dx / (performance.now() - t0) > .35)) { svpSettle(120); M.layer.close(); } else _svpMenuTo(M, M.w, 200);
+            const v = F.now(e);
+            if (went && e.type === 'pointerup' && svpGoes(M.w - M.H.x, -v, M.w / 3)) { svpSettle(120); M.pace = v; M.layer.close(); } else M.H.to(M.w, v);
         };
         for (const n of [el, scrim]) { n.addEventListener('pointerdown', down); n.addEventListener('pointermove', move); n.addEventListener('pointerup', up); n.addEventListener('pointercancel', up); }
         return M;
     }
     // Gone at once.
-    function _svpMenuOff(M) { _svpMenuHold(M); M.page.forEach(n => { n.style.transform = ''; }); M.el.remove(); M.scrim.remove(); if (_svpM === M) _svpM = null; }
-    function _svpMenuOpen(M) {
-        _svpMenuTo(M, M.w);
-        M.layer = svpLayer(M.el, M.scrim, (how, slid) => { _svpM = null; return slid ? _svpMenuOff(M) : _svpMenuTo(M, 0, 260); });
+    function _svpMenuOff(M) { M.back = false; M.H.off(); M.el.remove(); M.scrim.remove(); if (_svpM === M) _svpM = null; svpRimSet(); }
+    // Slides away. Until it is gone a finger can catch it, or a tap on the person can bring it back.
+    function _svpMenuAway(M, pace) { M.back = true; svpRimSet(); return M.H.to(0, pace).then(() => _svpMenuOff(M)); }
+    function _svpMenuOpen(M, pace) {
+        M.back = false; M.pace = undefined;
+        for (const n of [M.el, M.scrim]) delete n.dataset.gone;
+        M.H.to(M.w, pace);
+        M.layer = svpLayer(M.el, M.scrim, (how, slid) => slid ? _svpMenuOff(M) : _svpMenuAway(M, M.pace));
         M.el.focus({ preventScroll: true });
     }
-    function svpMenu() { if (_svpM || !svpHere() || _isClientLink) return; svpSettle(); _svpMenuOpen(_svpMenuMake()); }
-
+    function svpMenu() { if (_svpM && !_svpM.back || !svpHere() || _isClientLink) return; svpSettle(); _svpMenuOpen(_svpM || _svpMenuMake()); }
     function _svpMenuNames(cur) {
         const mine = svMyClients(), room = innerHeight < 600 ? 3 : innerHeight < 700 ? 4 : 5;
         const from = mine.length ? mine : svRecentClients();
@@ -149,7 +148,7 @@ import { svpKName, svpSmmList, svpSmmReview } from './460-phone-kasper.js';
         const top = M.el.firstChild?.scrollTop || 0;
         M.el.innerHTML = `<div class="svp-mbox">${html}</div>`; if (top) M.el.firstChild.scrollTop = top;
     }
-    addEventListener('resize', () => { const M = _svpM; if (!M?.layer || M.run) return; M.w = _svpMenuWide(); M.el.style.width = M.w + 'px'; _svpMenuPut(M, M.w); });
+    addEventListener('resize', () => { const M = _svpM; if (!M?.layer?.open || M.H.runs) return; M.w = _svpMenuWide(); M.el.style.width = M.w + 'px'; M.H.put(M.w); });
 
     /* Pulling the menu out. From the left edge, and anywhere in the left half where nothing itself moves sideways. Let go
        and sliding back in, it can be caught again (M.back). */
@@ -158,43 +157,46 @@ import { svpKName, svpSmmList, svpSmmReview } from './460-phone-kasper.js';
     let _svpT = null;
     // Which way a finger goes: '' too early to say, 'side' to the right, else something else.
     const _svpWay = (dx, dy) => Math.abs(dx) < 9 && Math.abs(dy) < 9 ? '' : dx >= 9 && dx >= Math.abs(dy) * 1.4 ? 'side' : 'other';
-    // How fast it goes at this moment, px in a ms: over its last 100 ms, so a finger that stopped has no speed left. By the
-    // clock of the touch itself: a phone that is busy hears them late.
-    const _svpPace = (T, now) => { const all = T.path.filter(p => now - p[0] < 100); return all.length > 1 ? (all.at(-1)[1] - all[0][1]) / Math.max(8, now - all[0][0]) : 0; };
+    /* With a page open that came in from the side (Notes, a conversation) the same pull slides that page away: from anywhere on it. */
     document.addEventListener('touchstart', e => {
-        if (_svpT) { _svpPullEnd(false); return; }
-        const t = e.touches[0], M = _svpM;
-        if (e.touches.length === 1 && M?.back) { _svpT = { x: t.clientX, y: t.clientY, M, base: _svpMenuHold(M), path: [] }; M.back = false; return; }
-        if (e.touches.length !== 1 || !svpHere() || _isClientLink || M || window.svpStep.size() || document.documentElement.classList.contains('boot-gate')) return;
-        if (e.target === svpRim ? !_svpE : t.clientX > innerWidth / 2 || _svpSideways(e.target)) return;
+        if (_svpT) { _svpPullEnd(); return; }
+        const t = e.touches[0], M = _svpM, T = { x: t.clientX, y: t.clientY, M: null, base: 0, F: svpPace() };
+        T.F.add(e, T.x);
+        if (e.touches.length === 1 && M?.back) { _svpT = Object.assign(T, { M, tap: true, base: M.H.hold() }); return; }
+        if (e.touches.length !== 1 || !svpHere() || M || document.documentElement.classList.contains('boot-gate')) return;
+        if (window.svpStep.size()) { const top = e.target !== svpRim && !_svpS && _svpTopPage(); if (top && top.el.matches('.svp-page') && top.el.contains(e.target) && !_svpSideways(e.target)) _svpT = Object.assign(T, { page: top }); return; }
+        if (_isClientLink || (e.target === svpRim ? !_svpE : t.clientX > innerWidth / 2 || _svpSideways(e.target))) return;
         if (_svpOldBox()) return;
-        _svpT = { x: t.clientX, y: t.clientY, M: null, base: 0, path: [] };
+        _svpT = T;
     }, { passive: true });
     document.addEventListener('touchmove', e => {
         const T = _svpT;
         if (!T) return;
         const t = e.touches[0];
-        if (!T.M) {
+        T.F.add(e, t.clientX);
+        if (!T.M && !T.slide) {
             const way = _svpWay(t.clientX - T.x, t.clientY - T.y);
             if (!way) return;
-            if (way !== 'side' || e.defaultPrevented || window.svpStep.size()) { _svpT = null; return; }
-            T.M = _svpMenuMake(); T.x = t.clientX;
-            svpRoot().classList.add('svp-pulling');
+            if (way !== 'side' || e.defaultPrevented || (T.page ? _svpTopPage() !== T.page : window.svpStep.size())) { _svpT = null; return; }
+            T.x = t.clientX;
+            if (T.page) { _svpSlideOn(T.page); T.slide = true; }
+            else { T.M = _svpMenuMake(); svpRoot().classList.add('svp-pulling'); }
         }
-        T.path.push([e.timeStamp, t.clientX]);
-        _svpMenuPut(T.M, Math.max(0, Math.min(T.M.w, T.base + t.clientX - T.x)));
+        if (T.slide) { if (_svpS) _svpSlidePut(t.clientX - T.x); return; }
+        if (Math.abs(t.clientX - T.x) > 4) T.tap = false;
+        T.M.H.put(Math.max(0, Math.min(T.M.w, T.base + t.clientX - T.x)));
     }, { passive: true });
-    function _svpPullEnd(open, at) {
-        const T = _svpT, M = T?.M;
+    // Without e it was no letting go (a second finger): back to where it was.
+    function _svpPullEnd(e) {
+        const T = _svpT, M = T?.M, v = e ? T?.F.now(e) || 0 : 0;
         _svpT = null;
+        if (T?.slide) { if (_svpS) _svpSlideEnd(v); return; }
         if (!M) return;
         svpRoot().classList.remove('svp-pulling');
-        const v = _svpPace(T, at);
-        if (open ?? (v > .35 || (M.x > M.w * .4 && v > -.35))) return _svpMenuOpen(M);
-        M.back = true; svpRimSet();
-        _svpMenuTo(M, 0, 200).then(() => { if (M.back) { _svpMenuOff(M); svpRimSet(); } });
+        // Caught by a tap only: it goes on to where it went.
+        if (e && !T.tap && svpGoes(M.H.x, v, M.w / 3)) _svpMenuOpen(M, v); else _svpMenuAway(M, v);
     }
-    document.addEventListener('touchend', e => _svpPullEnd(undefined, e.timeStamp), { passive: true });
+    document.addEventListener('touchend', e => _svpPullEnd(e), { passive: true });
     document.addEventListener('touchcancel', () => _svpLoose(), { passive: true });
 
     /* ---- the left edge ----
@@ -205,20 +207,20 @@ import { svpKName, svpSmmList, svpSmmReview } from './460-phone-kasper.js';
        rolled, or Android), our half made movement goes at once: never two pages moving on one screen. */
     const svpRim = document.createElement('div');
     svpRim.id = 'svpRim'; svpRim.setAttribute('aria-hidden', 'true');
-    let _svpE = null;            // the finger on it: { x, y, on: what lies there, way, box, base, path }
-    let _svpS = null;            // the layer that moves with it, or by itself after it: { layer, el, x, run }
+    let _svpE = null;            // the finger on it: { x, y, on: what lies there, way, box, base, F }
+    let _svpS = null;            // the layer that moves with it, or by itself after it: { layer, el, H, out }
     let _svpRoll = 0;            // a list that rolls on
     const _svpIphone = CSS.supports('-webkit-touch-callout', 'none');
     // A client's link has no menu: with nothing open its edge stays the browser's.
     function svpRimSet() {
         svpRim.hidden = !window.svPhoneNew() || !svpHere() || (_isClientLink && !_svpLayers.length);
-        svpRim.classList.toggle('is-wide', !!(_svpS?.run || _svpM?.back));
+        svpRim.classList.toggle('is-wide', !!(_svpS?.H.runs || _svpM?.back));
     }
     // A page over the place it came from. A sheet closes downward, by its own way.
     const _svpTopPage = () => { const top = _svpLayers.at(-1); return top && !top.scrim && !_svpOldBox() ? top : null; };
-    function _svpSlidePut(x) { const S = _svpS; S.x = Math.max(0, x); S.el.style.transform = `translateX(${S.x}px)`; }
+    const _svpSlidePut = x => _svpS.H.put(Math.max(0, x));
     function _svpSlideOn(layer) {
-        _svpS = { layer, el: layer.el, x: 0, run: null };
+        _svpS = { layer, el: layer.el, H: svpHang(x => [[layer.el, { transform: `translateX(${Math.max(0, x)}px)` }]]) };
         _svpLayers.at(-2)?.el.removeAttribute('data-under');     // the panel of a post under it is back up
         layer.peek?.(true);
         layer.el.classList.add('is-pulled');
@@ -227,23 +229,23 @@ import { svpKName, svpSmmList, svpSmmReview } from './460-phone-kasper.js';
         const S = _svpS;
         _svpS = null;
         if (!S) return;
-        S.run?.cancel(); S.el.classList.remove('is-pulled'); S.el.style.transform = '';
+        S.H.off(); S.el.classList.remove('is-pulled');
         if (S.layer.open) { S.layer.peek?.(false); _svpInert(); }
         svpRimSet();
     }
-    function _svpSlideTo(x, ms, then) {
-        const S = _svpS, from = `translateX(${S.x}px)`;
-        S.el.style.transform = `translateX(${x}px)`;
-        const run = S.run = svpMove(S.el, [{ transform: from }, { transform: S.el.style.transform }], ms);
-        svpRimSet();
-        run.finished.then(() => { if (_svpS === S && S.run === run) then(); }).catch(() => {});
-    }
-    function _svpSlideHold() { const S = _svpS, x = new DOMMatrix(getComputedStyle(S.el).transform).m41; S.run.cancel(); S.run = null; _svpSlidePut(x); svpRimSet(); return x; }
-    function _svpSlideEnd(v) {
+    function _svpSlideHold() { const x = _svpS.H.hold(); svpRimSet(); return x; }
+    // tap: caught and let go without a movement, so it goes on to where it went.
+    function _svpSlideEnd(v, tap) {
         const S = _svpS, w = S.el.offsetWidth;
-        if (!(v > .35 || (S.x > w / 3 && v > -.35))) return _svpSlideTo(0, 240, _svpSlideOff);
-        // The normal Back step, once it is off the screen: until then it can be caught.
-        _svpSlideTo(w, Math.max(140, Math.min(240, (w - S.x) / Math.max(v, 1))), () => { S.layer.slid = true; svpSettle(60); S.layer.close(); _svpSlideOff(); });
+        S.out = tap ? S.out : svpGoes(S.H.x, v, w / 3);
+        if (!S.out) S.H.to(0, v).then(_svpSlideOff);
+        else {
+            // The normal Back step, once it is off the screen: until then it can be caught.
+            const gone = () => { if (_svpS !== S || !S.out || !S.H.runs && S.H.x < w) return; S.layer.slid = true; svpSettle(60); S.layer.close(); _svpSlideOff(); };
+            S.H.to(w + 40, v).then(gone);
+            clearTimeout(S.timer); S.timer = setTimeout(() => { if (S.H.x >= w) gone(); }, 230);
+        }
+        svpRimSet();
     }
     // What lies under the edge at this height.
     function _svpUnder(x, y) { svpRim.style.pointerEvents = 'none'; const n = document.elementFromPoint(x, y); svpRim.style.pointerEvents = ''; return n; }
@@ -278,11 +280,12 @@ import { svpKName, svpSmmList, svpSmmReview } from './460-phone-kasper.js';
     }
     addEventListener('touchstart', () => { cancelAnimationFrame(_svpRoll); _svpRoll = 0; }, { capture: true, passive: true });
     svpRim.addEventListener('touchstart', e => {
-        const t = e.touches[0], sliding = _svpS?.run || _svpM?.back;
+        const t = e.touches[0], sliding = _svpS?.H.runs || _svpM?.back;
         if (_svpE) return _svpLoose();                            // a second finger
         if (e.cancelable) e.preventDefault(); else if (_svpIphone && !sliding) return;      // too late to refuse: the swipe is Safari's
         if (e.touches.length > 1) return;
-        _svpE = { x: t.clientX, y: t.clientY, on: sliding ? null : _svpUnder(t.clientX, t.clientY), way: sliding ? 'caught' : '', base: _svpS?.run ? _svpSlideHold() : 0, path: [] };
+        _svpE = { x: t.clientX, y: t.clientY, on: sliding ? null : _svpUnder(t.clientX, t.clientY), way: sliding ? 'caught' : '', base: _svpS?.H.runs ? _svpSlideHold() : 0, F: svpPace() };
+        _svpE.F.add(e, t.clientX);
     }, { passive: false });
     svpRim.addEventListener('touchmove', e => {
         const E = _svpE, t = e.touches[0];
@@ -295,21 +298,22 @@ import { svpKName, svpSmmList, svpSmmReview } from './460-phone-kasper.js';
             if (layer) { _svpSlideOn(layer); E.way = 'slide'; E.x = t.clientX; }
             else if (way === 'side' && !_svpM && window.svpStep.size()) E.way = 'shut';      // a sheet, or a box of an old page
             else if (way === 'side' && _svpT) E.way = 'menu';                                // the lines above do it
-            else if (Math.abs(dy) > Math.abs(dx) && (E.box = _svpList(E.on, dy))) { E.way = 'list'; E.y = t.clientY; E.base = E.box.scrollTop; _svpRelay('touchstart', E.box, e); }
+            else if (Math.abs(dy) > Math.abs(dx) && (E.box = _svpList(E.on, dy))) { E.way = 'list'; E.F = svpPace(); E.y = t.clientY; E.base = E.box.scrollTop; _svpRelay('touchstart', E.box, e); }
             else if (E.on) { E.way = 'told'; _svpSend('pointerdown', E.on, E.x, E.y); }
             else E.way = 'none';
         }
         E.last = [t.clientX, t.clientY];
-        E.path.push([e.timeStamp, E.way === 'list' ? t.clientY : t.clientX]);
+        E.F.add(e, E.way === 'list' ? t.clientY : t.clientX);
+        if (Math.abs(dx) > 4) E.went = true;
         if (_svpS && (E.way === 'slide' || E.way === 'caught')) _svpSlidePut(E.base + t.clientX - E.x);
         else if (E.way === 'list') { E.box.scrollTop = E.base + E.y - t.clientY; _svpRelay('touchmove', E.box, e); }
         else if (E.way === 'told') _svpSend('pointermove', E.on, t.clientX, t.clientY);
     }, { passive: true });
     svpRim.addEventListener('touchend', e => {
-        const E = _svpE, v = E ? _svpPace(E, e.timeStamp) : 0;
+        const E = _svpE, v = E ? E.F.now(e) : 0;
         if (!E) return;
         if (e.cancelable) e.preventDefault();
-        if (_svpS && (E.way === 'slide' || E.way === 'caught')) _svpSlideEnd(v);
+        if (_svpS && (E.way === 'slide' || E.way === 'caught')) _svpSlideEnd(v, !E.went);
         else if (E.way === 'shut') { if (v > .35 || E.last[0] - E.x > innerWidth / 3) { if (_svpOldBox()) history.back(); else svpBack(); } }
         else if (E.way === 'list') { _svpRelay('touchend', E.box, e); if (Math.abs(v) > .1) _svpRollOn(E.box, -v); }
         else if (E.way === 'told') _svpSend('pointerup', E.on, ...E.last);
