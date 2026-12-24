@@ -14,7 +14,7 @@ import { getClientRoster, wlCanonicalClient, wlNormalizeClient } from './070-cor
 import { _linearInvalidatePlanMap, navTo, updateLinearFilmingPlan } from './092-core-submit-form-navigation.js';
 import { svSharedClientNote } from './095-shared-client.js';
 import {
-  CAL_SUPABASE_URL, _obZoom, _syncviewOfferStaffSignIn, _syncviewOpenStaffIdentity,
+  CAL_SUPABASE_URL, _obReached, _obZoom, _syncviewOfferStaffSignIn, _syncviewOpenStaffIdentity,
   _syncviewRequireStaffIdentity, _syncviewStaffCan, _syncviewStaffIdentityBoot,
   _syncviewStaffIdentityClear, _syncviewStaffIdentityForHeaders, _syncviewStaffIdentitySignature
 } from './100-onboarding-staff-controls.js';
@@ -229,6 +229,8 @@ import { _kasperRefreshTabCounts } from './322-core-kasper-tab-counts.js';
     // Slug index: which clients have ANY onboarding record, so a client's template
     // profile can show/hide its "Onboarding" button. Uses the credential-stripped
     // list functions, after the same verified admin staff sign-in as the inbox.
+    // Forms started and not sent come with the lists, as names and counts only. They stay in the same list, marked.
+    function _obvDrafts(d){ return ((d && d.drafts) || []).map(s => ({ ...s, first_name: s.name || '', draft: true })); }
     async function _obvFetchLists(retried){
       const ident = await _syncviewRequireStaffIdentity('onboarding');
       const pull = async (url, funnel) => {
@@ -238,7 +240,7 @@ import { _kasperRefreshTabCounts } from './322-core-kasper-tab-counts.js';
         let d=null; if(txt && txt.trim()){ try{ d=JSON.parse(txt); }catch(e){ d=null; } }
         const arr = Array.isArray(d) ? d : ((d && d.submissions) || []);
         arr.forEach(s=>{ s.funnel = funnel; });
-        return arr;
+        return arr.concat(_obvDrafts(d));
       };
       const settled = await Promise.allSettled([
         pull(ONBOARDING_LIST_URL, 'standard'),
@@ -420,7 +422,7 @@ import { _kasperRefreshTabCounts } from './322-core-kasper-tab-counts.js';
       const d = await r.json();
       const active = _syncviewStaffIdentityForHeaders();
       if (_syncviewStaffIdentitySignature(active) !== _syncviewStaffIdentitySignature(ident)) return { submissions: [], error: 'Staff sign-in changed.' };
-      return { submissions: (d && d.submissions) || [], warn: (d && d.warnings && d.warnings.length) ? d.warnings.join('; ') : '' };
+      return { submissions: ((d && d.submissions) || []).concat(_obvDrafts(d)), warn: (d && d.warnings && d.warnings.length) ? d.warnings.join('; ') : '' };
     }
 
     function _obvToggle(){
@@ -445,8 +447,9 @@ import { _kasperRefreshTabCounts } from './322-core-kasper-tab-counts.js';
         // Three sections: Standard = client_onboarding; AI = ai_client_onboarding;
         // Old forms = legacy_onboarding (historical Notion intake, rendered as-is).
         const warn = _obvWarn ? `<div class="obv-warn">${_obvEsc(_obvWarn)}</div>` : '';
-        const std = _obvSubs.filter(s=>s.funnel!=='ai' && s.funnel!=='legacy');
-        const aiSubs = _obvSubs.filter(s=>s.funnel==='ai');
+        const drafts = _obvSubs.filter(s=>s.draft);
+        const std = _obvSubs.filter(s=>!s.draft && s.funnel!=='ai' && s.funnel!=='legacy');
+        const aiSubs = _obvSubs.filter(s=>!s.draft && s.funnel==='ai');
         const legacy = _obvSubs.filter(s=>s.funnel==='legacy').sort((a,b)=>(((a.first_name||'')+' '+(a.last_name||'')).trim().toLowerCase()).localeCompare(((b.first_name||'')+' '+(b.last_name||'')).trim().toLowerCase()));
         const group = (label, arr) => `<div class="obv-group" data-obv-group><div class="obv-group-h">${label}<span class="obv-group-n" data-obv-count="${arr.length}">${arr.length}</span></div>`
           + (arr.length ? `<div class="obv-list">${arr.map(_obvCard).join('')}</div>` : `<div class="obv-group-empty">None yet.</div>`)
@@ -456,7 +459,7 @@ import { _kasperRefreshTabCounts } from './322-core-kasper-tab-counts.js';
           + `<button class="search-bar-icon" onclick="var i=document.getElementById('obvSearchInput'); if(i) i.focus();" aria-label="Search" data-tip="Search"><svg width="13" height="13" viewBox="0 0 16 16" fill="none"><circle cx="6.5" cy="6.5" r="4.5" stroke="currentColor" stroke-width="1.5"/><path d="M10.5 10.5L14 14" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg></button>`
           + `</div></div>`;
         body = warn + search + `<div id="obvNoMatch" class="obv-empty" style="display:none;">No clients match your search.</div>`
-          + group('Standard onboarding', std) + group('AI avatar onboarding', aiSubs) + group('Old forms', legacy);
+          + (drafts.length ? group('Started, not sent yet', drafts) : '') + group('Standard onboarding', std) + group('AI avatar onboarding', aiSubs) + group('Old forms', legacy);
       }
       return top + body + `</div>`;
     }
@@ -489,6 +492,16 @@ import { _kasperRefreshTabCounts } from './322-core-kasper-tab-counts.js';
       const name = ((s.first_name||'')+' '+(s.last_name||'')).trim() || s.email || 'Untitled';
       const ai = (s.ai_avatar==='yes' && s.funnel!=='ai') ? `<span class="obv-badge">AI avatar</span>` : '';
       const _q = _obvEsc((name+' '+(s.email||'')+' '+(s.slug||'')).toLowerCase());
+      if (s.draft) {
+        // Nothing to open: the answers stay with the client until they send the form.
+        const n = (s.answered||[]).length, at = _obReached(s.answered||[], s.funnel);
+        const line = s.sent ? 'Pressed Submit, but the form never arrived' : `${n} question${n===1?'':'s'} answered${at ? ', stopped at ' + at : ''}`;
+        return `<div class="obv-card obv-card-draft" data-obv-search="${_q}">
+        <div class="obv-card-main"><div class="obv-card-name">${_obvEsc(name)}</div>
+        <div class="obv-card-sub">${_obvEsc(line)}</div></div>
+        <div class="obv-card-meta"><span class="obv-card-date">Last opened ${_obvEsc(_obvFmtDate(s.updated_at))}</span></div>
+      </div>`;
+      }
       return `<button class="obv-card" data-obv-search="${_q}" onclick="_obvOpen('${_obvEsc(s.id)}')">
         <div class="obv-card-main"><div class="obv-card-name">${_obvEsc(name)}</div>
         <div class="obv-card-sub">${_obvEsc(s.email||'')}</div></div>
@@ -703,6 +716,8 @@ import { _kasperRefreshTabCounts } from './322-core-kasper-tab-counts.js';
       .obv-list{ display:flex; flex-direction:column; gap:8px; }
       .obv-card{ display:flex; align-items:center; justify-content:space-between; gap:12px; width:100%; text-align:left; background:var(--white); border:1px solid var(--border); border-radius:12px; padding:13px 16px; cursor:pointer; font-family:'Plus Jakarta Sans',sans-serif; transition:all 0.12s; }
       .obv-card:hover{ border-color:var(--text-muted); box-shadow:0 1px 3px var(--sv-shadow-rgba-0-0-0-0_06); }
+      .obv-card-draft{ cursor:default; }
+      .obv-card-draft:hover{ border-color:var(--border); box-shadow:none; }
       .obv-card-name{ font-size:0.92rem; font-weight:700; color:var(--text-primary); }
       .obv-card-sub{ font-size:0.78rem; color:var(--text-secondary); margin-top:1px; }
       .obv-card-meta{ display:flex; align-items:center; gap:10px; flex-shrink:0; }
@@ -2561,7 +2576,7 @@ import { _kasperRefreshTabCounts } from './322-core-kasper-tab-counts.js';
         },
         obvMountStandalone: _obvMountStandalone,
         obvSetMode: _obvSetMode,
-        obvSubs: () => _obvSubs,
+        obvSubs: () => _obvSubs && _obvSubs.filter(s => !s.draft),   // the count is of forms received
         obvLoading: () => _obvLoading,
         obvInjectStyles: _obvInjectStyles,
         renderOnboardingInbox,
