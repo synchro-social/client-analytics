@@ -132,12 +132,14 @@ export async function signIn(body: Record<string, unknown>, key: string, deps: D
   if (body.action === "codes") return { status: 200, body: { ok: true, codes: await store.codes() } };
 
   if (body.action === "code_add") {
+    // Only a sign-in made with a code has a maker. No code from a code: the second would outlive the end of the first.
+    if (me.issued_by) return refuse(403, "google_sign_in_needed");
     const member = await store.member(String(body.member_id || ""));
     if (!member || member.active !== true || !roleForStaffMember(member.role)) return refuse(400, "not_on_team_list");
     const codes = await store.codes();
     if (codes.filter((c) => c.member_id === member.id).length >= MAX_CODES) return refuse(409, "too_many_codes");
     const code = newStaffPass();
-    const id = await store.addPass({ member_id: member.id, kind: "code", token_hash: await staffPassHash(code), issued_by: me.issued_by || me.member.id });   // signed in with a code: its maker, so nobody outlives their own switch-off through a second code
+    const id = await store.addPass({ member_id: member.id, kind: "code", token_hash: await staffPassHash(code), issued_by: me.member.id });
     await store.log({ actor: me.member.name, role: me.role, ok: true, reason: "code_made", payload: { for_member_id: member.id, pass_id: id } });
     return { status: 200, body: { ok: true, code, id } };
   }

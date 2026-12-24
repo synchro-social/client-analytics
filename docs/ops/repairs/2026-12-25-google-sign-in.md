@@ -9,7 +9,8 @@
   Google's window: the card then says so and shows the other ways.
 - Guards: `test/staff-sign-in.js`, `google-sign-in-browser.js`. Undo: the flag to `off`, or revert the merge.
 
-Found in the two reviews before the merge and fixed: a code, and every sign-in made with it, now ends when the admin it came from is no
-longer an active admin (they have seen the code). The page's `no-referrer` rule made Google refuse to draw its button for our site; while
+Found in the reviews before the merge and fixed: a code, and every sign-in made with it, now ends when the admin it came from is no
+longer an active admin (they have seen the code), and
+somebody signed in with a code cannot make another one. The page's `no-referrer` rule made Google refuse to draw its button for our site; while
 the card is open the site's address, never the page's, is told. Seen with Google's real script at the real address. The browser test fakes
 Google's script, so it only checks that rule, not Google.
