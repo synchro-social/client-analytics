@@ -543,6 +543,7 @@ import { _svLoadingSkeletonHtml } from './133-core-loading-skeletons.js';
         if (_crmState.tab === 'person') _crmOpenPerson(_crmState.openId, { page: true });
         if (_crmState.tab === 'seq') { const cur = document.querySelector('#crmSide [aria-current="page"]'); if (cur && cur.scrollIntoView) cur.scrollIntoView({ block: 'nearest' }); }
         if (window.scrollY > 0 && window.innerWidth > 720) window.scrollTo({ top: 0, behavior: 'instant' });
+        if (window.svPhoneNew?.()) { window.scrollTo(0, 0); document.querySelector('#crmTop .crm-crumb.is-here')?.scrollIntoView({ block: 'nearest', inline: 'center' }); return; }   // the new phone interface: from the top, the chosen section in sight
         const main = document.querySelector('.crm-main'); if (main && main.scrollIntoView && window.innerWidth <= 720) main.scrollIntoView({ block: 'start' });
     }
     function _crmSetTab(tab) { _crmGo(tab); }

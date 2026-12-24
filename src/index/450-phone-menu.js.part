@@ -4,8 +4,8 @@ import { getClientRoster, wlShortName } from './070-core-client-names.js';
 import { navTo } from './092-core-submit-form-navigation.js';
 import { SV_CLIENT_FOLLOW_TABS, _svCanon, _svClientHue, _svClientInitials, _svCovers, svMyClients, svOpenAnalytics, svRecentClients, svSharedClientGet, svSharedClientNote, svSharedClientPick } from './095-shared-client.js';
 import { svCoverLabel } from './097-today.js';
-import { _syncviewStaffCan, _syncviewStaffIdentityForHeaders, _syncviewStaffIdentityLoad, _syncviewStaffSignOut } from './100-onboarding-staff-controls.js';
-import { _ptoEnabled } from './110-time-off.js';
+import { _ptoAdminState, _syncviewStaffCan, _syncviewStaffIdentityForHeaders, _syncviewStaffIdentityLoad, _syncviewStaffSignOut } from './100-onboarding-staff-controls.js';
+import { _ptoAdminPending, _ptoEnabled, _ptoLoadAdmin } from './110-time-off.js';
 import { _calNormStatus, _syncviewIssueClientShareUrl, _syncviewShareClipboardHold, _syncviewShareCopyCurrent, _syncviewShareCopyTicket } from './120-calendar-flags-write-repair.js';
 import { _calSplitSettings, calClientSlug, calState } from './130-calendar-model-cache.js';
 import { _calV2FetchPosts } from './150-calendar-hydration-import.js';
@@ -287,9 +287,11 @@ import { svpSmmList, svpSmmReview } from './460-phone-kasper.js';
             ${go('templates', 'copy', 'Templates')}${go('filming-plans', 'film', 'Filming plans')}${go('sample-reviews', 'layers', 'Samples', _sxrEnabled())}${go('leads', 'people', 'Leads', svpCan('leads'))}
             ${go('time-off', 'sun', 'Time off', _ptoEnabled())}${go('staff-onboarding', 'list', 'Onboarding', svpCan('onboarding'))}${go('client-credentials', 'key', 'Client logins', svpCan('credentials'))}
             ${go('smm-weekly-reports', 'caption', 'Weekly reports', svpCan('weekly-report-manage'))}${go('linear', 'plus', 'Submit work')}${go('production', 'check', 'SyncLinear', _prodAccessAllowed())}${svStaffNoAnalytics() ? '' : `<button type="button" class="svp-row" data-kasper="home">${svpIcon('load')}<span>Analytics</span></button>`}
-            ${_kasperRealAdmin() ? `<h3>Admin</h3>${kasper('clients', 'person', 'Clients')}${kasper('sales-intake', 'caption', 'Sales intake')}${kasper('hiring-process', 'eye', 'Hiring')}` : ''}
+            ${_kasperRealAdmin() ? `<h3>Admin</h3>${kasper('clients', 'person', 'Clients')}${kasper('sales-intake', 'caption', 'Sales intake')}${kasper('hiring-process', 'eye', 'Hiring')}${_ptoEnabled() && svpCan('pto-admin') ? kasper('time-off', 'sun', 'Time off requests<em data-pto></em>') : ''}` : ''}
             ${_arxCan() && svSharedClientGet() && currentNav === 'calendar' ? `<h3>${svpEsc(svSharedClientGet())}</h3><button type="button" class="svp-row" data-kasper="archived">${svpIcon('box')}<span>Archived posts</span></button>` : ''}</div>`,
             wire(el) {
+                const asks = svpOne('[data-pto]', el);   // how many people wait for an answer
+                if (asks) _ptoLoadAdmin(true).then(() => { const n = _ptoAdminPending(_ptoAdminState.overview).length; asks.textContent = n ? n + ' waiting' : ''; });
                 el.onclick = e => {
                     const k = e.target.closest('[data-kasper]')?.dataset.kasper;
                     if (!k) return;
