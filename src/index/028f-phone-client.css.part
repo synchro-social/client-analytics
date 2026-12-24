@@ -1,1 +1,101 @@
-        /* THE NEW PHONE INTERFACE: client. */
+        /* THE NEW PHONE INTERFACE: what a client sees from their private link (470). */
+        html.sv-phone-new.svp-off #svp { display: none; }
+        #svp .svp-c-boot { flex: 1; display: flex; flex-direction: column; gap: 10px; padding: 14px 16px 10px; }
+        #svp .svp-c-hold { position: absolute; inset: 0; display: flex; flex-direction: column; }
+        #svp .svp-c-hold .svp-say { flex: 1; }
+        #svp .svp-c-rev, #svp .svp-c-cal { position: absolute; inset: 0; display: flex; flex-direction: column; padding-top: env(safe-area-inset-top, 0px); }
+        #svp [data-v=boot] { padding-top: env(safe-area-inset-top, 0px); }
+        #svp .svp-c-host { position: relative; flex: 1; min-height: 0; }
+
+        /* Two places, in one low row, so the picture keeps its room. */
+        #svp .svp-c-bar { grid-template-columns: 1fr 1fr; height: 52px; margin: 0 10px calc(8px + env(safe-area-inset-bottom, 0px)); padding: 0; border-radius: 0; background: none; }
+        html.sv-phone-new[data-theme] #svp .svp-c-bar, html.sv-phone-new[data-theme]:not([data-theme="dark"]) #svp .svp-c-bar, html.sv-phone-new:not([data-theme]) #svp .svp-c-bar { box-shadow: none; }
+        #svp .svp-c-bar button { display: flex; align-items: center; justify-content: center; gap: 8px; font-size: 15px; font-weight: 600; color: var(--svp-soft); }
+        #svp .svp-c-bar [aria-current] { color: var(--svp-ink); font-weight: 800; }
+        #svp .svp-c-bar b { min-width: 22px; height: 22px; padding: 0 6px; border-radius: 7px; display: grid; place-items: center; background: var(--svp-dot); color: var(--svp-onpic); font-size: 13px; font-weight: 800; }
+
+        /* A video waits with its picture on until it plays. */
+        #svp .is-card .svp-rvc[data-part=video]:not(.is-held) .svp-rvs:not(.is-moving):has(> .svp-rvn:empty) > .svp-pic { opacity: 1; }
+        #svp .is-card .svp-rvt { touch-action: pan-y; }
+        #svp .svp-c-hold .svp-say, #svp .svp-c-host .svp-say, #svp .svp-c-none .svp-say, #svp .svp-c-says .svp-say { text-wrap: balance; }
+        #svp .is-card .svp-rvc[data-part=video] .svp-rvs > .svp-pic .svp-none { display: none; }
+        #svp .is-card .svp-rvc.is-held .svp-rvs > .svp-pic, #svp .is-card .svp-rvc.is-held .svp-rvt, #svp .is-card .svp-rvc.is-held .svp-rvp { display: none; }
+        #svp .svp-rvc .svp-rvs:has(> .svp-rvn:not(:empty)) > .svp-pic .svp-none { display: none; }
+        #svp .svp-rvn a.svp-main1 { text-decoration: none; }
+        #svp .is-card .svp-rvc.is-held .svp-rvn { color: var(--svp-soft); }
+        #svp .is-card .svp-rvp { color: var(--svp-ink); background: var(--svp-round); }
+        /* The name gets the whole line; the two small buttons stand in the line of the day. */
+        #svp .is-card .svp-rvi { position: absolute; right: 8px; bottom: -5px; margin: 0; }
+        #svp .is-card .svp-rvh p { grid-column: 1 / -1; padding-right: 88px; }
+        #svp .is-card .svp-rvh:has(em:not(:empty)) p { padding-right: 118px; }
+        @media (max-width: 359px) { #svp .is-card .svp-rvc h2 { font-size: 23px; } #svp .is-card .svp-rvh p { font-size: 15px; } }
+        #svp .svp-c-pen { position: absolute; right: 8px; bottom: 8px; display: flex; align-items: center; gap: 8px; height: 44px; padding: 0 14px 0 12px; border-radius: 12px; background: var(--svp-lift); box-shadow: inset 0 0 0 1px var(--svp-line); font-size: 15px; font-weight: 700; }
+        #svp .svp-rvs:has(> .svp-c-pen) .svp-rvt { padding-bottom: 72px; }
+        #svp .svp-c-done { width: 64px; height: 64px; margin-bottom: 10px; border-radius: 50%; display: grid; place-items: center; background: var(--svp-main); color: var(--svp-onmain); }
+
+        /* ---- the calendar ---- */
+        #svp .svp-c-top { flex: none; display: flex; align-items: center; padding: 8px 6px 2px 18px; }
+        #svp .svp-c-top h1 { flex: 1; font-size: 29px; line-height: 1.2; font-weight: 800; letter-spacing: -.02em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        #svp .svp-c-top button { flex: none; width: 44px; height: 44px; display: grid; place-items: center; border-radius: 12px; }
+        #svp .svp-c-top button:active { background: var(--svp-press); }
+        #svp .svp-c-cal .svp-tabs { margin-bottom: 6px; }
+        #svp .svp-stale { flex: none; min-height: 44px; padding: 0 18px; font-size: 15px; font-weight: 600; color: var(--svp-soft); text-align: center; }
+        #svp .svp-c-rows { padding: 4px 0 18px; }
+        #svp .svp-c-row { display: flex; align-items: center; gap: 16px; width: 100%; padding: 8px 18px; }
+        #svp button.svp-c-row:active { background: var(--svp-press); }
+        #svp .svp-c-row > .svp-pic { flex: none; width: 84px; height: 104px; border-radius: 14px; }
+        #svp .svp-c-row > .svp-pic > svg { position: absolute; left: 50%; top: 50%; margin: -12px 0 0 -12px; color: var(--svp-soft); }
+        #svp .svp-c-row > .svp-pic .svp-none, #svp .svp-c-row > .svp-pic:has(img.ok) > svg { display: none; }
+        #svp .svp-c-row > span:last-child { flex: 1; display: grid; justify-items: start; gap: 4px; }
+        #svp .svp-c-row small { font-size: 15px; color: var(--svp-soft); }
+        #svp .svp-c-row b { max-width: 100%; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; font-size: 18px; line-height: 1.28; font-weight: 700; letter-spacing: -.01em; }
+        #svp .svp-c-row .svp-tag { margin-top: 2px; }
+        #svp .svp-c-row em { font-style: normal; font-size: 15px; font-weight: 700; color: var(--svp-dot); }
+        #svp .svp-c-row.is-plan > .svp-pic { height: 64px; }
+        #svp .svp-c-row.is-plan .svp-tag { background: var(--svp-second); color: var(--svp-soft); }
+        #svp .svp-c-head { padding: 18px 18px 6px; }
+        #svp .svp-c-head h2 { font-size: 19px; font-weight: 800; letter-spacing: -.01em; }
+        #svp .svp-c-head p { font-size: 15px; color: var(--svp-soft); }
+        #svp .svp-c-rows > .svp-main2 { width: calc(100% - 36px); margin: 18px; }
+        #svp .svp-c-none .svp-say { padding: 72px 34px 40px; }
+        #svp .svp-c-skel { padding: 4px 18px; }
+        #svp .svp-c-skel > div { display: flex; align-items: center; gap: 16px; padding: 8px 0; }
+        #svp .svp-c-skel > div > span:last-child { flex: 1; display: grid; gap: 9px; }
+
+        #svp .svp-c-days { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; padding: 0 12px; }
+        #svp .svp-c-days > b { height: 26px; display: grid; place-items: center; font-size: 13px; font-weight: 600; color: var(--svp-soft); }
+        #svp .svp-c-days button { position: relative; aspect-ratio: 5 / 6.4; border-radius: 10px; display: grid; place-items: center; color: var(--svp-soft); }
+        #svp .svp-c-days button > i { position: relative; font-size: 15px; font-weight: 600; font-variant-numeric: tabular-nums; }
+        #svp .svp-c-days .svp-pic { position: absolute; inset: 0; border-radius: inherit; }
+        #svp .svp-c-days .svp-pic:has(img.ok)::after { content: ''; position: absolute; inset: 0; background: linear-gradient(0deg, var(--svp-shade), transparent 60%); }
+        #svp .svp-c-days .svp-pic .svp-none { display: none; }
+        #svp .svp-c-days .has { place-items: end center; padding-bottom: 5px; }
+        #svp .svp-c-days .has > i { color: var(--svp-ink); font-weight: 800; }
+        #svp .svp-c-days .has:has(img.ok) > i { color: var(--svp-onpic); }
+        #svp .svp-c-days .is-plan > i, #svp .svp-c-days .is-now > i { color: var(--svp-ink); font-weight: 800; }
+        #svp .svp-c-days .is-plan { background: var(--svp-card); }
+        #svp .svp-c-days .is-now:not(.has)::after { content: ''; position: absolute; left: 50%; bottom: 20%; width: 16px; height: 3px; margin-left: -8px; border-radius: 2px; background: currentColor; color: var(--svp-ink); }
+        #svp .svp-c-days em { position: absolute; top: 4px; right: 4px; min-width: 20px; height: 20px; padding: 0 5px; border-radius: 6px; display: grid; place-items: center; font-style: normal; font-size: 12px; font-weight: 800; color: var(--svp-onpic); background: var(--svp-picbtn); }
+        #svp .svp-c-days [data-on] { box-shadow: 0 0 0 2px var(--svp-page), 0 0 0 4px var(--svp-ink); z-index: 1; }
+
+        /* ---- writing ---- */
+        #svp .svp-c-send { flex: none; padding: 10px 14px calc(14px + env(safe-area-inset-bottom, 0px)); }
+        #svp .svp-c-send p { padding: 0 4px 10px; font-size: 15px; font-weight: 600; color: var(--svp-bad); }
+        #svp .svp-c-new .svp-scroll { padding: 6px 0 12px; }
+        #svp .svp-c-new label { display: block; padding: 10px 20px; font-size: 16px; font-weight: 700; }
+        #svp .svp-c-new textarea { display: block; margin-top: 8px; padding: 13px 15px; border-radius: 15px; background: var(--svp-second); }
+        #svp .svp-c-says { min-height: 100%; display: flex; flex-direction: column; justify-content: flex-end; gap: 8px; padding: 12px 16px; }
+        #svp .svp-c-says .svp-say { margin: auto; }
+        #svp .svp-c-says h3 { align-self: center; padding: 12px 0 4px; font-size: 14px; font-weight: 600; color: var(--svp-soft); }
+        #svp .svp-c-say { align-self: flex-start; max-width: 84%; }
+        #svp .svp-c-say > :first-child { display: block; min-height: 44px; padding: 10px 15px 11px; border-radius: 18px; background: var(--svp-card); font-size: 17px; line-height: 1.42; text-align: left; white-space: pre-wrap; overflow-wrap: anywhere; -webkit-user-select: text; user-select: text; }
+        #svp .svp-c-say.is-mine { align-self: flex-end; }
+        #svp .svp-c-say.is-mine > :first-child { background: var(--svp-main); color: var(--svp-onmain); }
+        #svp .svp-c-say.is-going > :first-child { opacity: .6; }
+        #svp .svp-c-say small { display: block; font-size: 14px; font-weight: 600; opacity: .72; }
+        #svp .svp-c-say em { display: block; padding: 4px 6px 0; font-style: normal; font-size: 14px; font-weight: 600; text-align: right; color: var(--svp-soft); }
+        #svp .svp-c-say em.is-bad { color: var(--svp-bad); }
+        #svp .svp-c-box { flex: none; display: flex; align-items: flex-end; gap: 10px; padding: 8px 12px calc(12px + env(safe-area-inset-bottom, 0px)); }
+        #svp .svp-c-box textarea { flex: 1; min-height: 50px; max-height: 132px; padding: 12px 15px; border-radius: 16px; background: var(--svp-second); }
+        #svp .svp-c-box .svp-main1 { flex: none; width: auto; min-width: 76px; min-height: 50px; }
+

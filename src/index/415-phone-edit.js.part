@@ -5,6 +5,7 @@ import { CAL_CONFLICT_LABEL, _calAwaitCardSave, _calConflictResolve, _calConflic
 import { COMP_LABELS } from './180-calendar-native-post-media.js';
 import { svAlfredStatusList } from './188-review-stage-switch.js';
 import { TRL_ERRORS, TRL_STATUS_REVIEW, _trlFind, _trlFollowed, _trlInherits, _trlPartWord, _trlShape, _trlStatusPickOn, _trlStatusWords, _trlTextPut, _trlTextState, _trlTextWrite, svTrialOffCalendar, svTrialPartPick, svTrialVersionsCarryStatus } from './189-trial-reels-card.js';
+import { _isClientLink } from './260-production-refresh-boot.js';
 import { SVP_MON, svpAll, svpAt, svpEsc, svpFogOn, svpIcon, svpIso, svpOn, svpOne, svpPage, svpPost, svpSay, svpSheet, svpSkin, svpWhen } from './410-phone-base.js';
     /* THE NEW PHONE INTERFACE: everything a person changes on a calendar post. Status, day, words, and what happened to a
        save. Every change goes through the Calendar's own saving (160, 170): nothing here sends anything itself.
@@ -242,5 +243,5 @@ import { SVP_MON, svpAll, svpAt, svpEsc, svpFogOn, svpIcon, svpIso, svpOn, svpOn
     }
     const _svpSaves = new Set();
     const svpHearSave = fn => { _svpSaves.add(fn); return () => _svpSaves.delete(fn); };
-    svpOn((kind, d) => { if (kind === 'save' && d) { _svpSaves.forEach(fn => fn(d.pid, d.state)); if (d.state === 'error' && !_svpSaves.size) svpFailed(d.pid); } });
-export { SVP_FIELD, svpDaySheet, svpFix, svpName, svpOwnStatus, svpStatusSheet, svpText, svpTrouble, svpTroubleHtml, svpVersionStatus, svpVersionText };
+    svpOn((kind, d) => { if (kind === 'save' && d) { _svpSaves.forEach(fn => fn(d.pid, d.state)); if (d.state === 'error' && !_svpSaves.size && !_isClientLink) svpFailed(d.pid); } });
+export { SVP_FIELD, svpDayPick, svpDaySheet, svpFix, svpName, svpOwnStatus, svpStatusSheet, svpText, svpTrouble, svpTroubleHtml, svpVersionStatus, svpVersionText };

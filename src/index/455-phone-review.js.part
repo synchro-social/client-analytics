@@ -1,5 +1,6 @@
 import { hideToast } from './040-shared-briefs.js';
 import { calState } from './130-calendar-model-cache.js';
+import { _calDeriveThumbInfo, _calFrameOpenUrl } from './160-calendar-organize-ui.js';
 import { COMP_LABELS } from './180-calendar-native-post-media.js';
 import { svCarouselFolderOf, svCarouselImageUrl, svCarouselList } from './191-carousel-preview.js';
 import { _svpWide, svpCalm, svpEsc, svpFogOn, svpIcon, svpLayer, svpMove, svpNow, svpOne, svpPicIn, svpRoot, svpSay, svpSettle, svpSheet, svpToastAt } from './410-phone-base.js';
@@ -22,6 +23,8 @@ import { svpName } from './415-phone-edit.js';
              answered(id),            // optional: the person answered here, leaves the post, and nothing on it waits any more
              more(id), notes(id),     // optional: small buttons next to the name
              end(),                   // html when nothing is left to judge
+             stay: 'Words',           // one opened post: nothing moves on, and a part that does not wait has this one button (it opens notes)
+             gone: 'Words',           // said when the post was answered elsewhere meanwhile
              moved(id, part), onClose(how),
          });
          r.paint()   something changed: list() is read again, only what changed is touched, nobody loses their place
@@ -34,6 +37,7 @@ import { svpName } from './415-phone-edit.js';
                   parts: [{ key: 'video' | 'graphic' | 'caption' | 'title', label,      // label: 'Visual'. Default: the app's word
                             st: 'wait' | 'ok' | 'chg',                                  // waits, approved, change asked
                             yes, no,            // words on the buttons. Default 'Approve video' and 'Ask for a change'; '' = no such button
+                            hold,               // optional: a sentence in place of the video, picture or words
                             say }] }            // optional: a sentence above the buttons (what went wrong, what happens now)
 
        An answer shows at once and the post moves on; a refused one comes back with its words, and says so wherever the
@@ -115,7 +119,9 @@ import { svpName } from './415-phone-edit.js';
             const none = svpOne('.svp-rvn', c), folder = svCarouselFolderOf(it.pic || it.post);
             const film_ = k === 'video' && !kind && folder;       // a carousel sent as the "video": its pictures are what is judged
             c.classList.toggle('is-pics', !!film_ || (k === 'graphic' && !!folder));
-            none.innerHTML = k !== 'video' || kind === 'here' || film_ ? '' : kind === 'away' ? '<b>This video opens in a new tab</b><button type="button" class="svp-main1" data-r="play">Open the video</button>' : '<b>No video yet</b>';
+            c.classList.toggle('is-held', !!partOf(card.id, k)?.hold);
+            const frame = k === 'graphic' && _calDeriveThumbInfo(it.pic || it.post), page = frame && frame.frameKind === 'frame' && !frame.url ? _calFrameOpenUrl(frame.frame) : '';
+            none.innerHTML = page && !partOf(card.id, k)?.hold ? `<b>This picture opens in a new tab</b><a class="svp-main1" href="${svpEsc(page)}" target="_blank" rel="noopener">Open the picture</a>` : partOf(card.id, k)?.hold ? `<b>${svpEsc(partOf(card.id, k).hold)}</b>` : k !== 'video' || kind === 'here' || film_ ? '' : kind === 'away' ? '<b>This video opens in a new tab</b><button type="button" class="svp-main1" data-r="play">Open the video</button>' : '<b>No video yet</b>';
             svpOne('.svp-rvp', c).hidden = kind !== 'here';
             if (film_ || k === 'graphic') slides(card, it);
             c.classList.remove('is-short'); shape(card);
@@ -139,11 +145,11 @@ import { svpName } from './415-phone-edit.js';
             if (!on || !p) return;
             if (S.part === 'caption' || S.part === 'title') put(svpOne('.svp-rvt', c), words(it, S.part));
             const s = st(id, p), why = S.why.get(key(id, S.part)), gone = !S.live.has(id) && !it.parts.some(x => S.did.has(key(id, x.key)) || S.told.has(key(id, x.key)));
-            const say = gone ? 'Someone else answered this one' : why || p.say || '', w = svpOne('.svp-rvw', c), word = svpPartWord(p).toLowerCase();
+            const say = gone ? o.gone || 'Someone else answered this one' : why || p.say || '', w = svpOne('.svp-rvw', c), word = svpPartWord(p).toLowerCase();
             w.hidden = !say; w.classList.toggle('is-bad', !!why); if (w.textContent !== say) w.textContent = say;
             const no = gone ? '' : p.no ?? 'Ask for a change', yes = gone || s === 'ok' ? '' : p.yes ?? 'Approve ' + word;
             const on2 = s === 'wait' ? '' : nextPart(id, S.part) ? 'Next: ' + svpPartWord(partOf(id, nextPart(id, S.part))).toLowerCase() : nextId(id) ? 'Next post' : 'Done';
-            const right = s === 'wait' ? yes && ['yes', yes] : ['next', on2];
+            const right = gone && !full ? ['skip', nextId(id) ? 'Next post' : 'Done'] : s === 'wait' ? yes && ['yes', yes] : o.stay ? ['notes', o.stay] : ['next', on2];
             put(svpOne('.svp-pair', c), (no ? `<button type="button" class="svp-main2" data-r="no">${svpEsc(no)}</button>` : '') + (right ? `<button type="button" class="svp-main1" data-r="${right[0]}">${svpEsc(right[1])}</button>` : ''));
             svpOne('.svp-pair', c).classList.toggle('is-one', !no || !right);
             if (full) c.style.setProperty('--rv-low', svpOne('.svp-rvl', c).offsetHeight + 'px');      // words and wide videos end above the name
@@ -184,7 +190,7 @@ import { svpName } from './415-phone-edit.js';
             el.classList.remove('is-end'); put(svpOne('.svp-rve', el), '');
             card.el.classList.remove('is-next'); card.el.inert = false;
             if (!card.el.isConnected) el.append(card.el);
-            S.quiet = performance.now() + 340;
+            S.quiet = old ? performance.now() + 340 : 0;
             if (old) {
                 old.player.stop(); old.el.inert = true;
                 const away = `translate${axis}(calc(${-dir * 100}% + ${-dir * 4}px))`, at = `translate${axis}(calc(${dir * 100}% + ${dir * 4 + from}px))`;
@@ -200,6 +206,7 @@ import { svpName } from './415-phone-edit.js';
             if (!S.cur) return;
             const id = S.cur.id, k = !skip && nextPart(id, S.part);
             if (k) return show(k);
+            if (o.stay) return draw();
             const n = nextId(id);
             if (n) return go(n);
             if (skip && waits(id)) return;
@@ -255,7 +262,7 @@ import { svpName } from './415-phone-edit.js';
             if (!c || performance.now() < S.quiet && e.isTrusted || S.drag) return;
             if (tab) return show(tab.dataset.p);
             const film = item(c.id).film || item(c.id).post;
-            if (r === 'yes') yes(); else if (r === 'no') no(); else if (r === 'next') next(); else if (r === 'more') o.more(c.id, S.part); else if (r === 'notes') o.notes(c.id, S.part);
+            if (r === 'yes') yes(); else if (r === 'no') no(); else if (r === 'next') next(); else if (r === 'skip') next(true); else if (r === 'more') o.more(c.id, S.part); else if (r === 'notes') o.notes(c.id, S.part);
             else if (r === 'play') c.player.toggle(film);
             else if (e.target.closest('.svp-rvs')) { if (S.part === 'video' && svpHasVideo(film) === 'here') c.player.toggle(film); else if (S.part === 'graphic') clear(c, !c.el.classList.contains('is-clear')); }
         });

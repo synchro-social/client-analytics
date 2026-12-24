@@ -315,6 +315,8 @@ import { _svLoadingSkeletonHtml, _svWait } from './133-core-loading-skeletons.js
         setTimeout(() => kinds.forEach(k => window.removeEventListener(k, stop, true)), 450);
     }
     function showConfirm(title, msg, onYes, yesLabel, checkboxLabel, owner, other) {
+        // The new phone interface asks it in its own sheet, which the phone's Back closes (a client's link, 470).
+        if (!checkboxLabel && !owner && typeof window !== 'undefined' && window.svpTell?.('ask', { title, msg, yes: yesLabel || 'Confirm', run: onYes, no: other })) return;
         document.getElementById('confirmTitle').textContent = title;
         document.getElementById('confirmMsg').textContent = msg;
         document.getElementById('confirmOverlay').classList.add('active');
@@ -415,6 +417,7 @@ import { _svLoadingSkeletonHtml, _svWait } from './133-core-loading-skeletons.js
        second button beside it (for example "Refresh this card"); clicking it
        closes the notice first and then runs the action. */
     function showNotify(title, msg, opts) {
+        if (typeof window !== 'undefined' && window.svpTell?.('ask', { title, msg, yes: 'OK', no: opts?.actionLabel ? { label: opts.actionLabel, run: opts.onAction } : null, only: !opts?.actionLabel })) return;
         document.getElementById('confirmTitle').textContent = title;
         document.getElementById('confirmMsg').textContent = msg;
         document.getElementById('confirmCheckWrap').hidden = true;
@@ -2398,5 +2401,4 @@ export {
   getWeekRow, growthChart, hideToast, isPhrase, latestPerClient, linearClientRows, linearProjects,
   monthPrevPerClient, n, parseCSV, parseViewCount, prevPerClient, renderBriefContent,
   renderTabSummary, savedHooks, setClientViewTab, showConfirm, showConfirmPick, showNotify, showToast, sortCol, sortDir, svArea, svBusyHtml, svBusyOn, svBusyText, svSpinHtml,
-  svAreaApi, svAreaRegister, svWithArea, topVideos, viewsChart, viewsPlat, weekPrevPerClient
-};
+  svAreaApi, svAreaRegister, svWithArea, topVideos, viewsChart, viewsPlat, weekPrevPerClient, toggleSyncViewTheme };

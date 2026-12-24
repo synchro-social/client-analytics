@@ -135,6 +135,7 @@ import { _isClientLink } from './260-production-refresh-boot.js';
     }
 
     function _crqSay(text, done) {
+        if (window.svPhoneNew?.()) return;   // the new phone interface (470) says it on the part itself
         _crqRun.toast = !done;
         try { showToast(text, { duration: done ? 3200 : 600000 }); } catch (e) {}
     }

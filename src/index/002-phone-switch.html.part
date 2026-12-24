@@ -18,6 +18,7 @@
         var who = /[?&](c|t)=/.test(location.search) ? '-client' : '';
         function want() {
             if (!mq || !mq.matches) return false;
+            if (/[?&](v=(sample-reviews|samples)|sxr=1)(&|$)/.test(location.search)) return false;   // a client's samples keep their page
             if (/[?&](onboarding|intake|onboarding_view)=/.test(location.search) || /^\/(intake|onboarding\/)/.test(location.pathname)) return false;
             try { var v = localStorage.getItem(KEY); return v ? v === 'new' : localStorage.getItem(SEEN + who) === '1'; } catch (e) { return false; }
         }
@@ -30,6 +31,8 @@
             // Edge to edge, so the bar and the sheets can keep clear of an iPhone's bottom line themselves.
             var vp = document.querySelector('meta[name=viewport]');
             if (vp && on !== /viewport-fit/.test(vp.content)) vp.content = on ? vp.content + ', viewport-fit=cover' : vp.content.replace(', viewport-fit=cover', '');
+            // Look 'As phone' (450): the kept theme follows the phone before the first paint reads it (005).
+            if (on) try { if (localStorage.getItem('sv-phone-theme') === 'phone') { if (window.matchMedia('(prefers-color-scheme: dark)').matches) localStorage.setItem('syncview_theme', 'dark'); else localStorage.removeItem('syncview_theme'); } } catch (e) {}
             if (on) de.classList.add('sv-phone-new'); else if (was) de.classList.remove('sv-phone-new', 'svp-own');
             if (on !== was) window.dispatchEvent(new Event('sv-phone-new'));
         };
@@ -55,10 +58,22 @@
             if (moving) return;
             var d = depth();
             if (d > stack.length) { moving = setTimeout(landed, 600); history.go(stack.length - d); return; }
-            while (d < stack.length) { d++; history.pushState(Object.assign({}, history.state, { svp: d }), '', location.href); }
+            while (d < stack.length) { d++; push.call(history, Object.assign({}, history.state, { svp: d }), '', location.href); }
             while (then.length && !moving) then.shift()();
         }
         function landed() { clearTimeout(moving); moving = 0; even(); }
+        /* The app goes somewhere by itself while a box of an old page (480) is the top step: the app's place takes over that
+           step, so Back leads to the page and not to a box that is gone. During our own move back it waits for that. */
+        var push = history.pushState;
+        history.pushState = function (state) {
+            var top = stack[stack.length - 1], all = [].slice.call(arguments);
+            if (moving) { then.push(function () { history.pushState.apply(history, all); }); return; }
+            if (!top || !top.old) { push.apply(history, all); return; }
+            stack.pop();
+            all[0] = Object.assign({}, state, { svp: 0 });
+            history.replaceState.apply(history, all);
+            setTimeout(function () { top('push'); even(); }, 0);
+        };
         var win = window;
         win.addEventListener('popstate', function (e) {
             if (moving) { e.stopImmediatePropagation(); landed(); return; }

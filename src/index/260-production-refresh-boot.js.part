@@ -2814,7 +2814,7 @@ import { _kasperResolveSubtab, _kasperState } from './305-core-kasper-shared.js'
         setTimeout(() => v.remove(), 220);
     }
     function _syncviewRsVeilShow(label) {
-        if (document.getElementById('svRsBootVeil')) return;
+        if (window.svPhoneNew?.() || document.getElementById('svRsBootVeil')) return;   // the new phone interface has its own first picture
         const v = document.createElement('div');
         v.id = 'svRsBootVeil';
         v.className = 'sv-rs-veil';
