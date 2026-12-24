@@ -8,6 +8,7 @@ What changed:
   and the lighter bar change (`svWhoWaits`, `199-who-has-it.js.part`). On 24 Dec 276 parts read In Progress and 32 were
   really started. Picking In Progress on such a part, or Set all to In Progress, starts its task. No card save follows, so
   no repair row is kept (`taskOnly` in `_calPushStatusToLinear`): a kept one would send In Progress again on a later visit.
+  Parking the tasks of an archived post or sample kept such a row too (made to happen, 2 rows); it no longer does.
 - **Create Post says who is off** between today and the due date, in the editor list and under the choice, and suggests
   someone who is working (`199-who-is-off.js.part`). It reads the Time Off overview once; if that fails, nothing is said.
 - **Archiving says who has already started what**, for one card and for several.

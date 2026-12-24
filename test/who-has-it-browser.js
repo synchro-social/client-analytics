@@ -16,6 +16,7 @@
  *   W8  Archiving asks with who has already started what; nothing is said about work that waits.
  *   W9  Starting a task that way leaves nothing behind that a later visit would send again, also when the answer is lost.
  *   W10 Set all to In Progress starts the parts that say To do.
+ *   W11 Archiving on a page whose server has not parked the tasks: the page does, and keeps nothing to send again.
  *   W6  The window over a video keeps the dot and the word. A client link reads and shows no name.
  */
 const { chromium } = require('playwright');
@@ -48,7 +49,7 @@ const TASK = { 'v-c1': 'todo', 'g-c1': 'backlog', 'v-c2': 'tweak', 'v-c3': 'in_p
 
 async function start(browser, origin, opts = {}) {
   const ctx = await browser.newContext({ viewport: { width: 1500, height: 900 }, serviceWorkers: 'block' });
-  const pushes = [], behave = { own: { ...OWN }, task: { ...TASK }, fail: !!opts.fail }, reads = [], pageErrors = [];
+  const pushes = [], saves = [], behave = { own: { ...OWN }, task: { ...TASK }, fail: !!opts.fail }, reads = [], pageErrors = [];
   await ctx.route(/^https?:\/\/(?!127\.0\.0\.1)/, async route => {
     const r = route.request(), u = new URL(r.url()), p = u.pathname, sp = u.searchParams;
     const json = (body, status) => route.fulfill({ status: status || 200, contentType: 'application/json', headers: CORS, body: JSON.stringify(body) }).catch(() => {});
@@ -69,7 +70,7 @@ async function start(browser, origin, opts = {}) {
     }
     if (/production-write/.test(p) && r.method() === 'POST') { pushes.push(JSON.parse(r.postData() || '{}')); const body = pushes[pushes.length - 1];
       return behave.lost ? route.abort('connectionreset') : json(body.operation === 'status' ? { ok: true, native_committed: true, mirror_pending: false, row: { id: body.id, status: body.status, updated_at: new Date().toISOString() } } : { ok: true }); }
-    if (/-upsert$/.test(p)) { const body = JSON.parse(r.postData() || '{}'); return json({ ok: true, post: Object.assign({ updated_at: CLOCK }, body.post) }); }
+    if (/-upsert$/.test(p)) { const body = JSON.parse(r.postData() || '{}'); saves.push(body); return json({ ok: true, post: Object.assign({ updated_at: CLOCK }, body.post) }); }
     return json(/\/rest\/v1\//.test(p) ? [] : {});
   });
   markProductionWriteMocked(ctx);
@@ -77,7 +78,7 @@ async function start(browser, origin, opts = {}) {
   const page = await ctx.newPage();
   page.on('pageerror', e => pageErrors.push(String(e.message || e).slice(0, 200)));
   const t = {
-    page, behave, reads, pushes,
+    page, behave, reads, pushes, saves,
     async load() {
       await page.goto(`${origin}/index.html?v=calendar`, { waitUntil: 'domcontentloaded' });
       await page.waitForFunction(() => typeof _calSavePins === 'function' && typeof navTo === 'function', null, { timeout: 30000 });
@@ -189,6 +190,16 @@ async function start(browser, origin, opts = {}) {
     await f.page.evaluate(() => { const now = Date.now; Date.now = () => now() + 31000; _calRenderBody({}); });
     expect(await until(async () => await f.left('c1', 'video') === 'Wim'), 'W5: the next drawing after 30 seconds reads again');
     await f.done('W5');
+
+    const a = await start(browser, origin);
+    await a.page.evaluate(() => { const p = calState.posts.find(x => x.id === 'c3'); return _calArchiveOne('c3', 'fixtureclient', p); });
+    await sleep(500);
+    expect(['v-c3', 'g-c3'].every(id => a.pushes.some(b => b.id === id && b.status === 'backlog')), 'W11: the page parks both tasks when the server has not (' + a.pushes.map(b => b.id + ' ' + b.status) + ')');
+    const rows = await a.page.evaluate(() => _writeUiRepairJournalRead().rows.length), before = a.pushes.length; const saves = a.saves.length;
+    await a.load();
+    await sleep(1500);
+    expect(rows === 0 && a.pushes.length === before && a.saves.length === saves, 'W11: and keeps nothing to park again later (' + rows + ' kept, ' + (a.pushes.length - before) + ' sent, saved ' + JSON.stringify(a.saves.slice(saves)).slice(0, 400) + ')');
+    await a.done('W11');
 
     const l = await start(browser, origin);
     await until(async () => (await l.bar('c1', 'video')).status === 'To do');

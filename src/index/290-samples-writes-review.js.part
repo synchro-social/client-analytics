@@ -138,7 +138,8 @@ import { svRsKasperOn } from './188-review-stage-switch.js';
         if (!targetKey) {
             return _writeUiClassifyTargetless('sxr', component, meta);
         }
-        const repair = meta && meta.repairRecord ? meta.repairRecord : _writeUiBuildSourceRepair('sxr', 'status', meta);
+        // taskOnly: no card save follows, as on the Calendar (140).
+        const repair = meta && meta.taskOnly ? null : meta && meta.repairRecord ? meta.repairRecord : _writeUiBuildSourceRepair('sxr', 'status', meta);
         // Inside a background replay: under the lock it holds already, as on the Calendar (140, OPEN_REPAIRS 724, 904).
         if (repair && meta && meta.repairFlightOwner && !repair._flightOwner) {
             try { Object.defineProperty(repair, '_flightOwner', { value: meta.repairFlightOwner }); } catch (e) {}

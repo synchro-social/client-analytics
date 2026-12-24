@@ -1526,6 +1526,7 @@ import { svOffLast, svOffLine, svOffReady, svOffWords } from './199-who-is-off.j
                     post,
                     component,
                     slug,
+                    taskOnly: true,
                     sourceEditedAt: post[component + '_status_updated_at'] || post.updated_at
                 });
                 parked += 1;
