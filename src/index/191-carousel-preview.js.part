@@ -255,7 +255,19 @@ import { _calClientPartLocked, _calClientThumbLocked, CAL_CLIENT_LOCKED_WORD } f
     function svCarouselTurn(button, event, step) {
         // Inside a card of the calendar the press must not also open the card; the review page wants to see it.
         if (button.getRootNode() === document) event.stopPropagation();
+        _svCarPress = { folder: svCarFolderId(button.dataset.f), step, at: Date.now(), x: event.clientX, y: event.clientY };
         svCarouselGo(button.dataset.f, step);
+    }
+    // A picture of another shape moves the arrow away from under a still mouse, so the next quick press lands on the
+    // picture. That press is one more on the arrow (true), never full screen.
+    let _svCarPress = null;
+    function svCarouselPressAgain(event, folderUrl) {
+        const was = _svCarPress;
+        if (!was || !event.detail || Date.now() - was.at > 700 || was.folder !== svCarFolderId(folderUrl)
+            || Math.hypot(event.clientX - was.x, event.clientY - was.y) > 6) return false;
+        was.at = Date.now();
+        svCarouselGo(folderUrl, was.step);
+        return true;
     }
     // Bring the arrows of one frame in line with the picture on show. The keyboard stays on an arrow that still works.
     function svCarouselArrowsSync(host, look, at) {
@@ -516,4 +528,4 @@ import { _calClientPartLocked, _calClientThumbLocked, CAL_CLIENT_LOCKED_WORD } f
     Object.assign(window, {
         svAboutToggle, svCarouselTurn
     });
-export { svAboutSync, svCarouselArrowsSync, svCarouselAt, svCarouselGo, svCarouselKnown, svCarouselList, svCarouselShownUrl, svCarouselStart, svCarouselSwipe, svAboutThisPostHtml, svCarouselChanged, svCarouselBadgeHtml, svCarouselFolderOf, svCarouselOverImageHtml, svCarouselImageUrl, svCarouselLook, svCarouselBigHtml, svCarouselMiniChipHtml, svCarouselMiniNote, svCarouselShareNoteHtml, svCarouselStageMount, svCarouselStageUnmount };
+export { svAboutSync, svCarouselArrowsSync, svCarouselAt, svCarouselGo, svCarouselKnown, svCarouselList, svCarouselPressAgain, svCarouselShownUrl, svCarouselStart, svCarouselSwipe, svAboutThisPostHtml, svCarouselChanged, svCarouselBadgeHtml, svCarouselFolderOf, svCarouselOverImageHtml, svCarouselImageUrl, svCarouselLook, svCarouselBigHtml, svCarouselMiniChipHtml, svCarouselMiniNote, svCarouselShareNoteHtml, svCarouselStageMount, svCarouselStageUnmount };

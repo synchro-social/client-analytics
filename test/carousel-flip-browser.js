@@ -136,6 +136,22 @@ async function desktop(browser, origin) {
   for (let i = 0; i < 3; i++) await go(page, 'next').click({ force: true });
   s = await at(page, 5);
   expect(s.n === 5, 'three quick presses land three pictures on');
+  // The fourth picture is wide, so its arrow moves away from under a mouse that stays where it was.
+  await page.keyboard.press('ArrowLeft'); await page.keyboard.press('ArrowLeft');
+  await at(page, 3);
+  const spot = await go(page, 'next').boundingBox();
+  await page.mouse.move(spot.x + spot.width / 2, spot.y + spot.height / 2);
+  await page.mouse.down(); await page.mouse.up();
+  await at(page, 4);
+  const moved = (await go(page, 'next').boundingBox()).x - spot.x;
+  await page.mouse.down(); await page.mouse.up();
+  s = await at(page, 5);
+  expect(moved > 36 && s.n === 5 && !await page.locator('.sv-tz.open').count(), 'a second quick press with the mouse still flips again, though the arrow moved away and the picture is under it now');
+  await sleep(750);
+  await inS(page, '#bigthumbImg').click();
+  await page.locator('.sv-tz.open').waitFor();
+  await page.keyboard.press('Escape');
+  expect(!await page.locator('.sv-tz.open').count(), 'a later press on the picture opens it full screen, as always');
   // Words being typed stay, with the keyboard still in their box.
   await inS(page, '#drow [data-chg]').first().click();
   await inS(page, '#ta').fill('Fixture words that stay.');

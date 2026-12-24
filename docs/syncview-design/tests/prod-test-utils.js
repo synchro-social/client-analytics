@@ -41,16 +41,22 @@ function pagesFallback(rootDir, full, requestPath) {
   return null;
 }
 
+// The host answers a clean address (/calendar/<client>) with the app page itself, by the rules in _redirects. Without
+// them a refresh here went through the 404 page and opened the app a second time, which no person's refresh does, and a
+// check that looked in between found no page.
+function appPath(pathname) {
+  return fs.readFileSync(path.join(root, '_redirects'), 'utf8').split('\n').map(line => line.split(/\s+/)).some(([from, to, code]) =>
+    to === '/' && code === '200' && (from.endsWith('/*') ? pathname.startsWith(from.slice(0, -1)) : pathname === from));
+}
+
 function serveStatic() {
   const server = http.createServer((req, res) => {
     const u = new URL(req.url, 'http://127.0.0.1');
-    let p = decodeURIComponent(u.pathname === '/' ? '/index.html' : u.pathname);
+    let p = decodeURIComponent(u.pathname === '/' || appPath(u.pathname) ? '/index.html' : u.pathname);
     p = path.normalize(p).replace(/^([.][\\/])+/, '');
     let full = path.join(root, p);
     let status = 200;
-    // Answer like GitHub Pages: /x serves x.html when it exists (the clean-path
-    // stubs), and any other missing path serves 404.html with a 404 status
-    // (which hands clean deep links such as /calendar/<client>/<card> to the app).
+    // Any other path, as on the host: /x serves x.html when it exists, and a missing one serves 404.html with a 404 status.
     if (!full.startsWith(root) || !fs.existsSync(full) || fs.statSync(full).isDirectory()) {
       if (full.startsWith(root) && fs.existsSync(full + '.html')) full = full + '.html';
       else if (fs.existsSync(path.join(root, '404.html')) && !path.extname(p)) { full = path.join(root, '404.html'); status = 404; }

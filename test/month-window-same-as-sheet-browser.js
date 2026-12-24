@@ -386,6 +386,7 @@ async function edit(t, box) {
     expect(await c.page.evaluate(() => calState.previewId) === 'w_done' && await shown.textContent() !== day, 'moved to another month by the team: the client still has it open, with its new day');
     await elsewhere(c, 'w_done', { video_status: 'Tweaks Needed' });
     await settles('!calState.previewId');
+    await shown.waitFor({ state: 'hidden' }).catch(() => {});   // the review page redraws a frame after the calendar lets go of the post
     expect(!await c.page.evaluate(() => calState.previewId) && !await shown.isVisible(), 'taken back by the team: it leaves the client\'s calendar and the window closes');
     expect(!a.errors.length && !b.errors.length && !c.errors.length, 'no page errors (' + a.errors.concat(b.errors, c.errors).slice(0, 2).join(' | ') + ')');
   } finally {

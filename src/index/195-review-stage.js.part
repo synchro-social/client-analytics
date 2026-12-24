@@ -6,7 +6,7 @@ import { svLayerOpen, svLayerRelease } from './041-core-layers.js';
 import { loadCalendarPosts } from './150-calendar-hydration-import.js';
 import { svThumbZoomOpen } from './192-thumb-zoom.js';
 import { wlShortName } from './070-core-client-names.js';
-import { svCarouselArrowsSync, svCarouselAt, svCarouselBadgeHtml, svCarouselGo, svCarouselImageUrl, svCarouselLook, svCarouselShownUrl, svCarouselStart, svCarouselSwipe } from './191-carousel-preview.js';
+import { svCarouselArrowsSync, svCarouselAt, svCarouselBadgeHtml, svCarouselGo, svCarouselImageUrl, svCarouselLook, svCarouselPressAgain, svCarouselShownUrl, svCarouselStart, svCarouselSwipe } from './191-carousel-preview.js';
 import { _calPreviewBarHtml, _calPreviewTile, _calApplyAutoStatus, _calUpdateReviewBadge, svCalReviewApproveKeeping, svCalResolveVersionTweaks } from './190-calendar-approval-comments.js';
 import { svNoteActsView } from './196-note-actions.js';
 import { svReactChipsHtml } from './197-note-reactions.js';
@@ -2831,6 +2831,7 @@ ${RS_CORNERS}
             let folder = '';
             try { const look = m && m.post ? svCarouselLook(m.post) : null; if (look && look.state === 'ok') folder = look.folderUrl || ''; } catch (err) { folder = ''; }
             e.stopPropagation();
+            if (folder && svCarouselPressAgain(e, folder)) return true;
             return svThumbZoomOpen(img.currentSrc || img.getAttribute('src'), { openUrl: folder, opener: img });
         };
         R.root.addEventListener('click', (e) => { zoom(e); });
