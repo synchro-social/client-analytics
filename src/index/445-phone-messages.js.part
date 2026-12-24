@@ -3,8 +3,8 @@ import { _writeUiPrincipalKey } from './120-calendar-flags-write-repair.js';
 import { _calMsgAudience } from './130-calendar-model-cache.js';
 import { _svDraftRead } from './131-core-html.js';
 import { COMP_LABELS, _notesMarkSeen } from './180-calendar-native-post-media.js';
-import { _calFmtCommentTime, _calNoteAuthorName, _noteOutboxAsComment, _noteOutboxDrop, _noteOutboxFor } from './190-calendar-approval-comments.js';
-import { _msgCanUse, _msgClientName, _msgIsMine, _msgLastAsNote, _msgLoad, _msgLocalDay, _msgMark, _msgOnDraft, _msgPaintCounts, _msgPhone, _msgReply, _msgSendQueued, _msgState, _msgUnreadConversations } from './326-core-messages-inbox.js';
+import { _calFmtCommentTime, _calNoteAuthorName, _noteOutboxAsComment, _noteOutboxDrop, _noteOutboxFor, _noteOutboxRetry } from './190-calendar-approval-comments.js';
+import { _msgCanUse, _msgClientName, _msgIsMine, _msgLastAsNote, _msgLoad, _msgLocalDay, _msgMark, _msgOnDraft, _msgPaintCounts, _msgPhone, _msgReply, _msgState, _msgUnreadConversations } from './326-core-messages-inbox.js';
 import { svpAll, svpCalm, svpEsc, svpIcon, svpOn, svpOne, svpPage, svpPicIn, svpSay, svpSheet, svpTag, svpView, svpWhen } from './410-phone-base.js';
 import { svpBlocks, svpGrow, svpInSight, svpNoteHtml, svpNoteMenu, svpNoteTap, svpPut, svpReads, svpShort, svpSight, svpToSlack, svpWriteHtml, svpWriteWire } from './435-phone-notes.js';
 import { svpPostFrom } from './440-phone-today.js';
@@ -22,8 +22,9 @@ import { svpPostFrom } from './440-phone-today.js';
 
     /* ---- the list ---- */
     const _svpMgSkel = () => Array.from({ length: 6 }, (_, i) => `<div class="svp-mg-row" aria-hidden="true"><span class="svp-skel" style="flex:none;width:64px;height:84px;border-radius:13px"></span><div style="display:grid;gap:9px"><span class="svp-skel" style="width:40%;height:13px"></span><span class="svp-skel" style="width:${82 - i % 3 * 12}%;height:18px"></span><span class="svp-skel" style="width:${66 + i % 2 * 14}%;height:13px"></span></div></div>`).join('');
-    // My newest answer that the inbox does not have yet: the row says so until it is in, or gone.
-    const _svpMgMine = c => _noteOutboxFor(c.post_id, e => e.surface === 'msg' && !(c.messages || []).some(m => m.id === e.id)).findLast((e, i, all) => e.state === 'failed' || !all.some(x => x.state === 'failed'));
+    // My newest answer, or note from the post (435), that the inbox does not have yet: the row says so until it is in, or gone.
+    const _svpMgOut = e => e.surface === 'msg' || !!e.to;
+    const _svpMgMine = c => _noteOutboxFor(c.post_id, e => _svpMgOut(e) && !(c.messages || []).some(m => m.id === e.id)).findLast((e, i, all) => e.state === 'failed' || !all.some(x => x.state === 'failed'));
     function _svpMgRow(c) {
         const n = Number(c.unread) || 0, mine = _svpMgMine(c), at = mine ? mine.created_at : c.last_at, who = mine ? 'You' : _svpMgWho(_msgLastAsNote(c)), stuck = mine?.state === 'failed';
         const how = stuck ? 'Not sent: ' : mine?.state === 'sending' ? navigator.onLine === false ? 'Waiting: ' : 'On its way: ' : who ? who + ': ' : '';
@@ -72,11 +73,11 @@ import { svpPostFrom } from './440-phone-today.js';
                 tag: (own && m.is_tweak ? svpTag('Change asked', 'Tweaks Needed') : '') + (!own && before !== m.root_id ? `<span class="svp-mg-re">To ${svpEsc(_svpMgWho(root))}: ${svpEsc(svpShort(root.body, 60))}</span>` : ''), line: svpEsc(about) }) });
             before = m.root_id;
         }
-        _noteOutboxFor(c.post_id, e => e.surface === 'msg').forEach(e => {
-            if (e.cut && e.state === 'sending') setTimeout(_msgSendQueued, 0, e.id);
+        _noteOutboxFor(c.post_id, _svpMgOut).forEach(e => {
+            if (e.cut && e.state === 'sending') setTimeout(_noteOutboxRetry, 0, e.id);
             if (c.messages.some(m => m.id === e.id)) { if (e.state === 'sent' || e.state === 'failed') _noteOutboxDrop(e.id); return; }
             const root = roots.get(e.parent_id);
-            list.push({ k: 'm' + e.id, html: svpNoteHtml(c, _noteOutboxAsComment(e), { who: 'You', cls: ' is-me', more: false, line: root ? svpReads(root) : '' }) });
+            list.push({ k: 'm' + e.id, html: svpNoteHtml(c, _noteOutboxAsComment(e), { who: 'You', cls: ' is-me', more: false, line: svpEsc([!e.parent_id && COMP_LABELS[e.comp || 'video'], root || e.to ? svpReads(root || e.to) : ''].filter(Boolean).join(' · ')) }) });
         });
         svpBlocks(T.feed, T.scroll, list);
     }

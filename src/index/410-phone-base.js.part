@@ -8,6 +8,7 @@ import { _calDeriveThumbInfo, _calRenderBody, _calRenderShell, _calStatusLabel }
 import { _calClientThumbLocked, _calStatusSlug } from './170-calendar-links-status.js';
 import { COMP_LABELS } from './180-calendar-native-post-media.js';
 import { _isClientLink, _syncviewClientEntryCapability } from './260-production-refresh-boot.js';
+import { svpHush } from './413-phone-unsaved.js';
 import { svpAgain } from './440-phone-today.js';
     /* THE NEW PHONE INTERFACE, part 2: what every screen shares. The frame (header, tabs, bottom bar), which screen shows,
        sheets, sliding pages, pictures, frosted glass, small words. Its css is 025. Screens: 420 to 480.
@@ -241,7 +242,7 @@ import { svpAgain } from './440-phone-today.js';
     }
     /* A page over everything, in from the side ('side') or up ('up'). body is the html under its header. */
     function svpPage({ label, title, sub = '', html = '', cls = '', from = 'side', wire, onClose, right = '', at }) {
-        hideToast(); svpSettle(260);
+        at?.talk ? svpHush() : hideToast(); svpSettle(260);
         const el = document.createElement('section'), away = from === 'side' ? 'translateX(100%)' : 'translateY(40px)', dim = from === 'side' ? 1 : 0;
         el.className = 'svp-page ' + cls; el.tabIndex = -1; el.setAttribute('role', 'dialog'); el.setAttribute('aria-modal', 'true'); el.setAttribute('aria-label', label || title || '');
         el.innerHTML = `<header class="svp-ph"><button type="button" class="svp-rb is-l" data-svp="back" aria-label="Back">${svpIcon('left')}</button><b>${svpEsc(title || '')}</b><small>${svpEsc(sub)}</small>${right}</header>${html}`;

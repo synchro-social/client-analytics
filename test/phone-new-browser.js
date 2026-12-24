@@ -77,6 +77,16 @@ function ok(c, m) { if (!c) { failures.push(m); console.error('FAIL  ' + m); } e
   await S.ctx.route('**/functions/v1/calendar-card-write', (route) => refuse && route.request().method() === 'POST' ? route.fulfill({ status: 400, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: '{"ok":false,"error":"refused"}' }) : route.fallback());
   await S.ctx.route('**/functions/v1/calendar-upsert', (route) => refuse && route.request().method() === 'POST' ? route.fulfill({ status: 400, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: '{"ok":false,"error":"refused"}' }) : route.fallback());
   await page.locator(`#svp .svp-card[data-id="${pid}"] [data-part=caption]`).click(); await sleep(450);
+  // "There is a new version" (350) sits on the page, so a sheet over the page is over that line too: a tap on Refresh must never choose a status.
+  const line = await page.evaluate(() => {
+    const css = document.createElement('style'), bar = document.createElement('div');
+    css.textContent = '#svUpdateBar{position:fixed;left:50%;bottom:22px;z-index:2147483000}'; bar.id = 'svUpdateBar'; bar.innerHTML = '<button>Refresh</button>';
+    document.head.prepend(css); svpOne(':scope > .svp-bar').before(bar);
+    const r = bar.firstChild.getBoundingClientRect(), sheet = !!document.elementsFromPoint(r.left + r.width / 2, r.top + r.height / 2)[0]?.closest('.svp-sheet, .svp-scrim'), z = getComputedStyle(bar).zIndex;
+    bar.remove(); css.remove();
+    return [sheet, z, Math.round(r.height)];
+  });
+  ok(line[0] && line[1] === 'auto' && line[2] > 0, `the line about a new version is behind an open sheet (${JSON.stringify(line)})`);
   await page.locator('#svp .svp-pick .svp-st', { hasText: 'Posted' }).click(); await sleep(2500);
   const day = () => page.locator(`#svp .svp-card[data-id="${pid}"] .svp-day`).textContent();
   ok(/Not saved/.test(await day()), `a refused save says so on the card (${await day()})`);

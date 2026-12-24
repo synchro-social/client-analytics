@@ -14,6 +14,7 @@ import { COMP_LABELS, _calPhByDate } from './180-calendar-native-post-media.js';
 import { _arxCan, _arxClose, _arxOpen, arxState } from './186-archived-restore.js';
 import { svStaffNoAnalytics } from './188-review-stage-switch.js';
 import { svTrialNotesCopy } from './189-trial-reels-card.js';
+import { _noteOutboxLeft } from './190-calendar-approval-comments.js';
 import { svDayLabels } from './193-calendar-marks.js';
 import { _kasperRealAdmin } from './200-intake-data-startup.js';
 import { _prodAccessAllowed } from './210-production-state-writes.js';
@@ -67,7 +68,7 @@ import { svpSmmList, svpSmmReview } from './460-phone-kasper.js';
     /* ---- the menu itself ---- */
     let _svpM = null;            // the open menu, or one that a finger is pulling out: { el, scrim, w, x, run, layer }
     // An old page under the new header stays where it is: moving it would tear its own bars apart.
-    const _svpMenuPage = () => document.documentElement.classList.contains('svp-own') ? ['top', 'main', 'bar'].map(c => svpOne(`:scope > .svp-${c}`)).filter(Boolean) : [];
+    const _svpMenuPage = () => document.documentElement.classList.contains('svp-own') ? ['.svp-top', '.svp-main', '#svUpdateBar', '.svp-bar'].map(c => svpOne(`:scope > ${c}`)).filter(Boolean) : [];
     const _svpMenuAt = (M, x) => [[M.el, { transform: `translateX(${x - M.w}px)` }], [M.scrim, { transform: `translateX(${x}px)`, opacity: x / M.w }], ...M.page.map(n => [n, { transform: `translateX(${x}px)` }])];
     function _svpMenuPut(M, x) { M.x = x; for (const [n, s] of _svpMenuAt(M, x)) Object.assign(n.style, s); }
     // Where it is right now, also in the middle of a slide.
@@ -325,7 +326,7 @@ import { svpSmmList, svpSmmReview } from './460-phone-kasper.js';
                     if (l) { svpSetLook(l.dataset.look); on('[data-look]', l); }
                     else if (c) { if ((c.dataset.pal === 'old') !== old()) toggleSyncViewStatusPalette(); on('[data-pal]', c); }
                     else if (a === 'again') svpRefresh();
-                    else if (a === 'exit') svpAsk({ title: 'Sign out?', text: 'You need your key to sign in again on this phone.', yes: 'Sign out', act: () => window.svpStep.leave(() => _syncviewStaffSignOut()) });
+                    else if (a === 'exit') svpAsk({ title: 'Sign out?', text: (n => n ? `${n} message${n > 1 ? 's are' : ' is'} not sent yet. ${n > 1 ? 'They wait' : 'It waits'} here until you sign in again with your key.` : 'You need your key to sign in again on this phone.')(_noteOutboxLeft()), yes: 'Sign out', act: () => window.svpStep.leave(() => _syncviewStaffSignOut()) });
                 };
             } });
     }

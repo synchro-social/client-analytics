@@ -269,6 +269,7 @@
         if (!el || el.nodeType !== 1 || !el.dataset) return;
         var type = String(el.type || '').toLowerCase();
         if (type === 'button' || type === 'submit' || type === 'reset' || type === 'image') return;
+        if (type === 'search' && el.closest('#svp')) return;   // what was looked for on the new phone interface is not work
         el.dataset[EDIT_MARK] = '1';
     }
     document.addEventListener('input', markEdited, true);
@@ -303,6 +304,7 @@
             }
             var type = String(el.type || 'text').toLowerCase();
             if (type === 'button' || type === 'submit' || type === 'reset' || type === 'image') continue;
+            if (type === 'search' && el.closest('#svp')) continue;
             if (!onRenderedSurface(el)) continue;
             /* A tick is a choice too. Skipping checkboxes lost "PTO enabled" on
              * the member-setup form, which is a checkbox and nothing else. */
