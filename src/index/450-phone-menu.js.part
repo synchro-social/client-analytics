@@ -268,7 +268,7 @@ import { svpKName, svpSmmList, svpSmmReview } from './460-phone-kasper.js';
     function _svpUnder(x, y) { svpRim.style.pointerEvents = 'none'; const n = document.elementFromPoint(x, y); svpRim.style.pointerEvents = ''; return n; }
     // The finger, told to what lies there: some of it (a sheet, the post of a review) listens to the finger itself.
     const _svpSend = (kind, n, x, y) => { const o = { bubbles: true, cancelable: true, composed: true, view: window, clientX: x, clientY: y, detail: 1 }, up = /up$|click/.test(kind); const e = kind.startsWith('pointer') ? new window.PointerEvent(kind, { ...o, pointerId: 99, pointerType: 'touch', isPrimary: true, buttons: up ? 0 : 1 }) : new window.MouseEvent(kind, { ...o, buttons: up ? 0 : 1 }); e.svpTap = true; n.dispatchEvent(e); };
-    const _svpRelay = (kind, n, e) => n.dispatchEvent(Object.assign(new Event(kind), { touches: e.touches, targetTouches: e.touches, changedTouches: e.changedTouches }));
+    const _svpRelay = (kind, n, e) => n.dispatchEvent(Object.assign(new Event(kind, { cancelable: true }), { touches: e.touches, targetTouches: e.touches, changedTouches: e.changedTouches }));
     function _svpTapThrough(n, x, y) {
         if (!n?.isConnected) return;
         for (const kind of ['pointerdown', 'mousedown', 'pointerup', 'mouseup']) _svpSend(kind, n, x, y);
@@ -332,7 +332,7 @@ import { svpKName, svpSmmList, svpSmmReview } from './460-phone-kasper.js';
         if (e.cancelable) e.preventDefault();
         if (_svpS && (E.way === 'slide' || E.way === 'caught')) _svpSlideEnd(v, !E.went);
         else if (E.way === 'shut') { if (v > .35 || E.last[0] - E.x > innerWidth / 3) { if (_svpOldBox()) history.back(); else svpBack(); } }
-        else if (E.way === 'list') { _svpRelay('touchend', E.box, e); if (Math.abs(v) > .1) _svpRollOn(E.box, -v); }
+        else if (E.way === 'list') { if (_svpRelay('touchend', E.box, e) && Math.abs(v) > .1) _svpRollOn(E.box, -v); }      // unless the box went on by itself (430)
         else if (E.way === 'told') _svpSend('pointerup', E.on, ...E.last);
         else if (!E.way) _svpTapThrough(E.on, E.x, E.y);
         _svpE = null;

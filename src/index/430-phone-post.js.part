@@ -189,7 +189,7 @@ import { svpNotes, svpNotesNew, svpNotesStuck } from './435-phone-notes.js';
     }
     function _svpWirePost(N, go) {
         const pan = _svpPanel.pan, el = N.el;
-        let touching = false, rest = 0, aim = null;
+        let touching = false, rest = 0, aim = null, last = 0, down = false;
         /* Let go between the two low places, the browser brings it to one of them (scroll-snap in 027). What it does not do
            is done here, once it stands still: a glide of our own that was held up goes on to where it was going, a finger on
            the left edge (450) scrolls by hand and has no run-out, and the name does not stay half under the header. */
@@ -205,9 +205,14 @@ import { svpNotes, svpNotesNew, svpNotesStuck } from './435-phone-notes.js';
             const under = Math.ceil(N.gap - N.top), past = under + 32 + svpOne('.svp-in h1', el).offsetHeight;
             if (y < past && past < pan.scrollHeight - pan.clientHeight) to(y < (under + past) / 2 ? under : past);
         }, 110); };
-        pan.addEventListener('scroll', () => { _svpHeadOn(); near(); _svpToastPlace(true); }, { passive: true });
+        pan.addEventListener('scroll', () => { const y = pan.scrollTop; if (y !== last) { down = y < last; last = y; } _svpHeadOn(); near(); _svpToastPlace(true); }, { passive: true });
         pan.addEventListener('touchstart', e => { touching = true; aim = null; if (!e.isTrusted) pan.classList.add('is-hand'); }, { passive: true });
-        for (const n of ['touchend', 'touchcancel']) pan.addEventListener(n, () => { touching = false; near(); }, { passive: true });
+        for (const n of ['touchend', 'touchcancel']) pan.addEventListener(n, e => {
+            touching = false;
+            const y = pan.scrollTop, h = _svpPanel.half();
+            if (e.isTrusted || y < 1 || y > h - 1) return near();
+            e.preventDefault(); to(down ? 0 : h);       // from the left edge: straight to where the finger was going
+        });
         const low = () => to(0);
         const playIt = () => { const p = svpPost(N.pid); if (!p || !svpHasVideo(p)) { if (p && !N.el.classList.contains('is-slides')) low(); return; } N.player.toggle(_isClientLink ? p : svTrialTabPost(p)); if (N.player.playing) low(); };
         go.onclick = playIt; svpOne('.svp-gap', el).onclick = playIt;
