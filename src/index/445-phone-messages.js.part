@@ -30,6 +30,7 @@ import { svpPostFrom } from './440-phone-today.js';
         const how = stuck ? 'Not sent: ' : mine?.state === 'sending' ? navigator.onLine === false ? 'Waiting: ' : 'On its way: ' : who ? who + ': ' : '';
         return { k: 'c' + c.post_id, html: `<button type="button" class="svp-mg-row${n ? ' is-new' : ''}" data-c="${svpEsc(c.post_id)}"><span class="svp-pic"></span><div><span class="svp-mg-1"><span>${svpEsc(_msgClientName(c))}</span>${n ? `<i class="svp-mg-dot" role="img" aria-label="${n} not read"></i>` : ''}<time>${svpEsc(_calFmtCommentTime(at))}</time></span><b>${svpEsc(_svpMgName(c))}</b><p${stuck ? ' class="is-bad"' : ''}>${svpEsc(how + svpShort(mine ? mine.body : c.last_body))}</p></div></button>` };
     }
+    const _svpMgNet = () => navigator.onLine === false ? 'You have no internet.' : 'Check your internet, then try again.';
     function _svpMgList() {
         const M = _svpMg, S = _msgState;
         if (!M.list) return;
@@ -38,7 +39,7 @@ import { svpPostFrom } from './440-phone-today.js';
         let rows;
         if (!can) rows = _syncviewStaffIdentityForHeaders() ? say('Messages are for the managers', 'Notes on your own work are in SyncLinear.') : [{ k: 'skel', html: _svpMgSkel() }];
         else if (S.unavailable) rows = say('Messages are switched off for now');
-        else if (!S.loaded && S.error) rows = S.failStatus === 401 || S.failStatus === 403 ? say('Sign in again', 'Your sign-in ended, so your messages did not come in.') : say('Your messages did not come in', '', 'Try again');
+        else if (!S.loaded && S.error) rows = S.failStatus === 401 || S.failStatus === 403 ? say('Sign in again', 'Your sign-in ended, so your messages did not come in.') : say('Your messages did not come in', _svpMgNet(), 'Try again');
         else if (!S.loaded) rows = [{ k: 'skel', html: _svpMgSkel() }];
         else {
             const list = (M.tab === 'new' ? fresh : all).filter(c => !find || [_msgClientName(c), c.title, c.last_body].join(' ').toLowerCase().includes(find));
@@ -96,7 +97,7 @@ import { svpPostFrom } from './440-phone-today.js';
         svpPicIn(svpOne('.svp-pic', T.head), _svpMgPic(c), 40);
         if (!Array.isArray(c.messages)) {
             const bad = !!_msgState.error && !_msgState.loading;
-            return svpBlocks(T.feed, T.scroll, bad ? [{ k: 'say', html: '<div class="svp-say" style="min-height:52vh"><b>The messages did not come in</b><button type="button" class="svp-main2" data-m="load">Try again</button></div>' }] : [{ k: 'skel', html: [62, 78, 54].map((w, i) => `<span class="svp-skel" style="width:${w}%;height:${58 + i * 12}px;border-radius:18px;margin:8px 0 8px ${i === 1 ? 100 - w : 0}%"></span>`).join('') }]);
+            return svpBlocks(T.feed, T.scroll, bad ? [{ k: 'say', html: '<div class="svp-say" style="min-height:52vh"><b>The messages did not come in</b><span>' + _svpMgNet() + '</span><button type="button" class="svp-main2" data-m="load">Try again</button></div>' }] : [{ k: 'skel', html: [62, 78, 54].map((w, i) => `<span class="svp-skel" style="width:${w}%;height:${58 + i * 12}px;border-radius:18px;margin:8px 0 8px ${i === 1 ? 100 - w : 0}%"></span>`).join('') }]);
         }
         const last = c.messages.at(-1), low = T.scroll.scrollHeight - T.scroll.clientHeight - T.scroll.scrollTop < 60;
         _svpMgTalk(c);

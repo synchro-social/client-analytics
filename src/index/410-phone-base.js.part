@@ -184,6 +184,7 @@ import { svpAgain } from './440-phone-today.js';
         const from = document.activeElement, layer = { el, scrim, open: true };
         layer.step = how => {
             layer.open = false;
+            el.dataset.gone = ''; if (scrim) scrim.dataset.gone = '';
             const i = _svpLayers.indexOf(layer);
             if (i >= 0) _svpLayers.splice(i, 1);
             _svpInert();
@@ -384,6 +385,8 @@ import { svpAgain } from './440-phone-today.js';
             if (e.key === 'Escape' && _svpOn && _svpLayers.length && !e.defaultPrevented) { e.preventDefault(); svpBack(); }
         });
         root.addEventListener('click', e => {
+            // On a slow phone what closes is still there after that time: it takes no tap at all.
+            if (e.target.closest('[data-gone]')) { e.stopPropagation(); e.preventDefault(); return; }
             if (performance.now() < _svpCalmUntil && e.isTrusted && e.target.closest('.svp-sheet, .svp-scrim, .svp-page, .svp-open')) { e.stopPropagation(); e.preventDefault(); return; }
             // Under a Back button lies the header: the second half of a double tap must not open the menu there.
             if (performance.now() < _svpTopUntil && e.isTrusted && e.target.closest('.svp-top')) { e.stopPropagation(); e.preventDefault(); return; }

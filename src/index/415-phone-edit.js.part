@@ -8,6 +8,7 @@ import { TRL_ERRORS, TRL_STATUS_REVIEW, _trlFind, _trlFollowed, _trlInherits, _t
 import { SVP_MON, svpAll, svpAt, svpEsc, svpFogOn, svpIcon, svpIso, svpOn, svpOne, svpPage, svpPost, svpSay, svpSheet, svpSkin, svpWhen } from './410-phone-base.js';
 import { svpUrl } from './412-phone-player.js';
 import { svpClash, svpFix, svpHearSave, svpLanded, svpLetGo, svpTrouble, svpTurn, svpUndoRefused, svpUnsaved, svpVerKey, svpVersionSave, svpWish } from './413-phone-unsaved.js';
+import { svpOnClient } from './450-phone-menu.js';
     /* THE NEW PHONE INTERFACE: everything a person changes on a calendar post. Status, day, words, and what happened to a
        save. Every change goes through the Calendar's own saving (160, 170): nothing here sends anything itself.
        Post objects are replaced by every read, so only ids are kept. */
@@ -156,6 +157,7 @@ import { svpClash, svpFix, svpHearSave, svpLanded, svpLetGo, svpTrouble, svpTurn
         if (!p) return;
         if (svpClash(pid)[fld]) return svpFix(pid);        // two people changed them: that comes first
         const long = fld === 'caption' || fld === 'caption_alt', link = /_url$/.test(fld), text = () => String(svpPost(pid)?.[fld] || ''), left = svpUnsaved(pid), kept = !!left && fld in left.edits;
+        const client = calState.client;
         let el, state, start = kept ? String(left.was[fld] ?? text()) : text(), seen = start, typed = false, timer = 0, gone = false, off = null;   // seen: what the server said when these words were looked at
         // A link box only ever saves a link: while it holds other words the post keeps the link it had.
         const bad = () => link && !!el.value.trim() && !svpUrl(el.value), box = v => ({ dataset: { pid: String(pid), fld }, value: v });
@@ -168,7 +170,8 @@ import { svpClash, svpFix, svpHearSave, svpLanded, svpLetGo, svpTrouble, svpTurn
             window.svpTell('cal');
             await run;
             if (!await svpLanded(pid)) return;
-            if (gone && words !== start) svpSay(SVP_FIELD[fld] + ' saved', 'Undo', () => { const n = box(start); _calOnFieldInput(n); _calOnFieldBlur(n); window.svpTell('cal'); svpLanded(pid); });
+            const undo = () => { const n = box(start); _calOnFieldInput(n); _calOnFieldBlur(n); window.svpTell('cal'); svpLanded(pid); };
+            if (gone && words !== start) svpSay(SVP_FIELD[fld] + ' saved', 'Undo', () => svpPost(pid) ? undo() : svpOnClient(client, undo));      // it can come while another client is open
         };
         const free = () => !_calPendingEdits[pid] && !_calSaveInFlight[pid] && !_calConflicts[pid]?.fields[fld] && !_calUnsentFields(pid).includes(fld);
         // Someone else changed it while this page is open. A box with nothing new in it shows theirs; my own words are never touched.

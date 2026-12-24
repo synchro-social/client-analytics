@@ -135,7 +135,7 @@
             if (moving) { if (stay || then.length) e.stopImmediatePropagation(); landed(); return; }
             if (!window.svPhoneNew()) return;
             // A second, impatient Back while the first one is still closing something: stay where the first one led.
-            if (shut && !stay && !stack.length && now - shut < 340) { shut = 0; e.stopImmediatePropagation(); go(1); return; }
+            if (shut && !stay && !stack.length && (now - shut < 340 || document.querySelector('#svp > [data-gone]'))) { shut = 0; e.stopImmediatePropagation(); go(1); return; }
             if (stack.length && n < stack.length) {
                 shut = now;
                 if (stay) e.stopImmediatePropagation();
