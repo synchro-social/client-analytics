@@ -7,6 +7,8 @@
  *   - with ?phone=new a phone gets it, the key leaves the address, and a computer still does not;
  *   - a status and a caption changed in it go through the app's own saves; Back closes one layer at a time and keeps the
  *     words; a save that is refused says so, also after a refresh, and Try again sends it;
+ *   - a choice counts from the tap: written down at once, the last one wins over an older save on its way, Undo too;
+ *     signing out with something not saved asks first;
  *   - a pull from the left edge brings the menu or slides a post away, following the finger, and a Back the browser drew
  *     itself (an iPhone's swipe) gets no second movement of ours; a tap there still presses what lies under it;
  *   - what follows a finger goes by its last movement, can be taken hold of on its way, and follows with reduced motion too;
@@ -161,6 +163,38 @@ function ok(c, m) { if (!c) { failures.push(m); console.error('FAIL  ' + m); } e
   ok(/Signed out\./.test(await page.locator('#svp .svp-sheet').innerText()), 'the open post says why');
   ok(await page.evaluate(() => getComputedStyle(document.querySelector('#svp .svp-words p')).unicodeBidi === 'plaintext' && document.querySelector('#svp .svp-in h1 button').dir === 'auto'), 'a name and a caption choose their own side');
   await page.goBack(); await sleep(400); await page.goBack(); await sleep(700);
+  // What a person chose counts from the tap: written down on the phone before the sheet is even away, and the last choice
+  // is the one that is kept while an older save of the same thing is still on its way. Undo is drawn, and kept, at its tap too.
+  let hold = 0;
+  await S.ctx.route('**/functions/v1/calendar-upsert', async (route) => { if (hold && route.request().method() === 'POST') await sleep(hold); return route.fallback(); });
+  const kept = () => page.evaluate(() => { const all = JSON.parse(localStorage.getItem('svp_unsaved_v1') || '{}'); return Object.values(all).map((x) => x.edits?.caption_status).filter(Boolean).join(); });
+  const pick = (words) => page.evaluate((w) => { const b = [...document.querySelectorAll('#svp .svp-pick .svp-st')].find((x) => x.textContent.trim() === w); b.click(); const all = JSON.parse(localStorage.getItem('svp_unsaved_v1') || '{}'); return Object.values(all).map((x) => x.edits?.caption_status).join(); }, words);
+  const sheet = async () => { await page.locator(`#svp .svp-card[data-id="${pid}"] [data-part=caption]`).click(); await sleep(450); };
+  hold = 1800;
+  await sheet(); const first = await pick('Approved'); await sleep(500);
+  await sheet(); const second = await pick('In Progress'); await sleep(200);
+  ok(first === 'Approved' && second === 'In Progress' && await kept() === 'In Progress', `a choice is written down in the tap itself, and the last one counts (${first}, ${second}, ${await kept()})`);
+  await page.waitForFunction(() => !localStorage.getItem('svp_unsaved_v1'), null, { timeout: 15000 }).catch(() => {});
+  ok(S.card(pid).caption_status === 'In Progress' && !await kept(), `and it is let go once the server has it (${S.card(pid).caption_status})`);
+  await sheet(); await pick('Approved'); await sleep(400);
+  await page.locator('.sv-toast button', { hasText: 'Undo' }).click(); await sleep(60);
+  const undone = await page.locator(`#svp .svp-card[data-id="${pid}"] [data-part=caption]`).textContent();
+  ok(/In Progress/i.test(undone) && await kept() === 'In Progress', `Undo shows at once, while the save is still on its way (${undone}, ${await kept()})`);
+  await page.waitForFunction(() => !localStorage.getItem('svp_unsaved_v1'), null, { timeout: 15000 }).catch(() => {});
+  ok(S.card(pid).caption_status === 'In Progress', `and that is what is saved (${S.card(pid).caption_status})`);
+  hold = 0;
+  // Signing out with something that is not saved asks first, and nothing is cleared.
+  refuse = true;
+  await sheet(); await pick('Approved'); await sleep(1500);
+  await page.evaluate(() => _syncviewStaffSignOut()); await sleep(900);
+  const asks = await page.evaluate(() => document.querySelector('#svp .svp-sheet')?.innerText.replace(/\s+/g, ' ') || '');
+  ok(/1 change not saved yet/.test(asks) && /Sign out anyway/.test(asks) && await page.evaluate(() => !!localStorage.getItem('syncview_staff_identity_v1')), `signing out with a change that is not saved asks first (${asks})`);
+  const whose = await page.evaluate((p) => { const who = _syncviewStaffIdentityForHeaders().member, me = who.id, mine = !!svpUnsaved(p); who.id = 'someone-else'; const theirs = !!svpUnsaved(p); who.id = me; return [mine, theirs]; }, pid);
+  ok(whose[0] && !whose[1], `what is kept on this phone is that person's only: another one signed in has nothing of it to send (${JSON.stringify(whose)})`);
+  refuse = false;
+  await page.goBack(); await sleep(500);
+  await page.locator(`#svp .svp-card[data-id="${pid}"] .svp-day`).click(); await sleep(2500);
+  ok(S.card(pid).caption_status === 'Approved', `and it can still be saved after that (${S.card(pid).caption_status})`);
 
   // An opened post at its end: what an iPhone shows when it is pulled further is panel too.
   await page.evaluate((p) => svpOpen(p, false, null), pid); await sleep(900);

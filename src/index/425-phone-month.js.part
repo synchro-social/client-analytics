@@ -189,7 +189,7 @@ import { svpOnClient, svpPickFirst } from './450-phone-menu.js';
                 return _svpShowDay(host);
             }
             if (t.closest('[data-fix]')) return svpFix(t.closest('[data-fix]').dataset.fix);
-            if (t.closest('[data-send]')) return _svpDaySend(svpDaysKept().find(o => o.id === t.closest('[data-send]').dataset.send), true);
+            if (t.closest('[data-send]')) return svpDaySend(svpDaysKept().find(o => o.id === t.closest('[data-send]').dataset.send), true);
             if (t.closest('[data-none]')) return _svpNoDateSheet();
             if (t.closest('[data-menu]')) return _svpDayMenu(iso);
             if (t.closest('[data-add]')) return _svpIdeaSheet(iso);
@@ -286,6 +286,7 @@ import { svpOnClient, svpPickFirst } from './450-phone-menu.js';
        a: 'add', 'idea' (its words), 'move', 'drop' or 'name' ('' takes the name off). day: its day. was: what the server said
        before, for a new idea the ones on that day. A new one takes the place of the one with its key. */
     const _svpDayOut = new Set();        // on their way
+    const svpDaysBusy = () => _svpDayOut.size > 0;
     const _svpDayLeft = () => svpDaysKept().filter(o => o.client === calState.client && !_svpDayOut.has(o.id));
     const _svpUnsavedOf = key => _svpDayLeft().find(o => o.key === key);
     const _svpIdeaSig = (kind, title) => (kind || 'Other') + '|' + String(title || '').trim(), _svpIdeaDay = r => String(r.scheduled_date || '').slice(0, 10);
@@ -324,10 +325,10 @@ import { svpOnClient, svpPickFirst } from './450-phone-menu.js';
     const _svpUnsavedName = o => o.a === 'name' ? (o.words || 'the label for ' + svpWhen(o.day)) : _svpIdeaWords({ kind: o.kind, title: o.words }).name;
     const _svpUnsavedSay = o => (o.a === 'drop' ? 'Not deleted: ' : o.a === 'move' ? 'Not moved: ' : o.a === 'name' && !o.words ? 'Not removed: ' : 'Not saved: ') + _svpUnsavedName(o) + (calState.client === o.client ? '' : ', ' + o.client);
     // again: it was tried before. Then the server is read first, so nothing is made twice and nobody's change is written over.
-    async function _svpDaySend(o, again) {
+    async function svpDaySend(o, again) {
         if (!o || _svpDayOut.has(o.id)) return;
         // Its own client first. Both kinds of rows must be read, or the app's own saving refuses.
-        if (calState.client !== o.client) return svpOnClient(o.client, () => _svpDaySend(o, again), () => { _calPhLoad(); return o.a === 'name' ? svDayLabelCan() : _calPh.slug === calClientSlug(o.client); });
+        if (calState.client !== o.client) return svpOnClient(o.client, () => svpDaySend(o, again), () => { _calPhLoad(); return o.a === 'name' ? svDayLabelCan() : _calPh.slug === calClientSlug(o.client); });
         for (const x of svpDaysKept()) if (x.id !== o.id && x.client === o.client && (x.key === o.key || o.a === 'drop' && x.idea === o.idea)) svpDayForget(x);
         const here = () => calState.client === o.client, look = () => _svpDayRead(o).then(now => [_svpDayIs(o, now), now], () => []);
         _svpDayOut.add(o.id); svpDayKeep(o); window.svpTell('cal');
@@ -343,12 +344,12 @@ import { svpOnClient, svpPickFirst } from './450-phone-menu.js';
         if (ok || is === 'gone') svpDayForget(o); else _svpDayTold.add(o.id);
         if (here() && is !== 'done') _svpDayFresh();
         window.svpTell('cal');
-        if (ok) { if (here() && o.undo) svpSay(o.a === 'drop' ? _svpUnsavedName(o) + ' is deleted' : o.a === 'move' ? `${_svpUnsavedName(o)} moved to ${svpWhen(o.to)}` : 'The label is removed', 'Undo', () => _svpDaySend(_svpDayOne(o.undo))); else if (again || is === 'in') svpSay('Saved'); }
+        if (ok) { if (here() && o.undo) svpSay(o.a === 'drop' ? _svpUnsavedName(o) + ' is deleted' : o.a === 'move' ? `${_svpUnsavedName(o)} moved to ${svpWhen(o.to)}` : 'The label is removed', 'Undo', () => svpDaySend(_svpDayOne(o.undo))); else if (again || is === 'in') svpSay('Saved'); }
         else if (!last) return;
         else if (is === 'gone') svpSay(_svpUnsavedName(o) + ' was deleted by someone else', '', null, 4000);
         else if (is === 'ask') _svpDayChoose(o, now);
-        else if (again && here() && navigator.onLine !== false) svpAskAgain(null, [[_svpDayWhat(o), _svpDayMine(o)]], () => _svpDaySend(o, true), () => _svpDayDrop(o));
-        else svpSay(navigator.onLine === false ? 'No internet. Not saved yet' : _svpUnsavedSay(o), 'Try again', () => _svpDaySend(o, true), 9000);
+        else if (again && here() && navigator.onLine !== false) svpAskAgain(null, [[_svpDayWhat(o), _svpDayMine(o)]], () => svpDaySend(o, true), () => _svpDayDrop(o));
+        else svpSay(navigator.onLine === false ? 'No internet. Not saved yet' : _svpUnsavedSay(o), 'Try again', () => svpDaySend(o, true), 9000);
         return ok;
     }
     const _svpDayDrop = o => { svpDayForget(o); window.svpTell('cal'); _svpDayFresh(); };
@@ -359,7 +360,7 @@ import { svpOnClient, svpPickFirst } from './450-phone-menu.js';
         svpAskWhose(null, [[_svpDayWhat(o), _svpDayMine(o), !r ? now || 'No label' : o.a === 'move' ? svpWhen(_svpIdeaDay(r)) : _svpIdeaSay(r) + (o.a === 'drop' ? ', ' + svpWhen(_svpIdeaDay(r)) : '')]], mine => {
             if (!mine) return _svpDayDrop(o);
             o.was = r ? _svpIdeaPart(o, r) : now;                        // seen, and still wanted
-            _svpDaySend(o, true);
+            svpDaySend(o, true);
         });
     }
     // Something of an earlier visit, that the server does not have either: said once, when the Calendar opens (413).
@@ -390,7 +391,7 @@ import { svpOnClient, svpPickFirst } from './450-phone-menu.js';
                 const save = () => {
                     if (done) return;
                     done = true; _svpDayKept(key, null); sheet.close();
-                    if (o.always || !same()) _svpDaySend(_svpDayOne({ ...o.make, client, words: words.trim().replace(/\s+/g, ' '), kind }), !!o.un); else if (o.un) _svpDayDrop(o.un);
+                    if (o.always || !same()) svpDaySend(_svpDayOne({ ...o.make, client, words: words.trim().replace(/\s+/g, ' '), kind }), !!o.un); else if (o.un) _svpDayDrop(o.un);
                 };
                 box.value = words; kinds();
                 box.oninput = () => { words = box.value; keep(); };
@@ -405,9 +406,9 @@ import { svpOnClient, svpPickFirst } from './450-phone-menu.js';
     }
     function _svpNameSheet(iso) {
         const was = svDayLabel(iso), un = _svpUnsavedOf('name@' + iso);
-        if (un && was !== un.was) return _svpDaySend(un, true);        // two people named it: that comes first
+        if (un && was !== un.was) return svpDaySend(un, true);        // two people named it: that comes first
         _svpDayWords({ key: 'name@' + iso, un, where: 'Shown with the date. ' + (_isClientLink ? 'Your team sees it too.' : svDayLabelClient() ? 'The client sees it too.' : 'Only the team sees it.'), title: was ? 'Change the label' : 'Add a label', sub: _svpDayName(iso), words: was, max: 40, hint: 'For example: Shoot day', yes: 'Save', more: was ? _svpDayAct('off', 'trash', 'Remove the label') : '', make: { a: 'name', day: iso, was },
-            act: () => _svpDaySend(_svpDayOne({ a: 'name', day: iso, words: '', was, undo: { client: calState.client, a: 'name', day: iso, words: was, was: '' } })) });
+            act: () => svpDaySend(_svpDayOne({ a: 'name', day: iso, words: '', was, undo: { client: calState.client, a: 'name', day: iso, words: was, was: '' } })) });
     }
     function _svpIdeaSheet(iso, r) {
         const un = r?.un, client = calState.client, max = 80, hint = 'What is it about?', where = 'Shown as planned. The client sees it too.';
@@ -416,10 +417,10 @@ import { svpOnClient, svpPickFirst } from './450-phone-menu.js';
         if (un?.a === 'add') return _svpDayWords({ key: un.id, title: 'Plan a post', sub: _svpDayName(iso), un, words: un.words, kind: un.kind, always: true, max, hint, where, yes: 'Add', more: _svpDayAct('drop', 'trash', 'Delete the planned post'), make: { a: 'add', day: iso, key: un.key, was: un.was }, act: () => _svpDayDrop(un) });
         if (r.__tmp) return svpSay('One moment, it is still being saved');
         const day = _svpIdeaDay(r), title = String(r.title || ''), kind = r.kind || 'Other', me = { client, idea: r.id, kind, words: title, day }, was = _svpIdeaSig(kind, title);
-        if (un?.a === 'idea' && un.was !== was) return _svpDaySend(un, true);
-        const move = to => _svpDaySend(_svpDayOne({ ...me, a: 'move', to, undo: { ...me, a: 'move', day: to, to: day } }));
-        const drop = () => _svpDaySend(_svpDayOne({ ...me, a: 'drop', was: was + '|' + day, undo: { ...me, a: 'add' } }));
+        if (un?.a === 'idea' && un.was !== was) return svpDaySend(un, true);
+        const move = to => svpDaySend(_svpDayOne({ ...me, a: 'move', to, undo: { ...me, a: 'move', day: to, to: day } }));
+        const drop = () => svpDaySend(_svpDayOne({ ...me, a: 'drop', was: was + '|' + day, undo: { ...me, a: 'add' } }));
         _svpDayWords({ key: 'idea:' + r.id, title: 'Change the planned post', un: _svpUnsavedOf('idea:' + r.id), sub: _svpDayName(day), words: title, kind, max, hint, where, yes: 'Save', more: _svpDayAct('move', 'cal', 'Move to another day') + _svpDayAct('drop', 'trash', 'Delete the planned post'), make: { a: 'idea', idea: r.id, day, was },
             act: a => { if (a === 'drop') drop(); else svpDayPick({ day, title: _svpIdeaWords(r).name, sub: 'Pick a day', then: move }); } });
     }
-export { _svpMonSlide, svpDayLook, svpMonthDay, svpMonthPaint };
+export { _svpMonSlide, svpDayLook, svpDaySend, svpDaysBusy, svpMonthDay, svpMonthPaint };

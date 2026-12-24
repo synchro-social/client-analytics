@@ -86,7 +86,7 @@ import { svpRowHtml } from './432-phone-more.js';
         wait: 'The server did not answer. Try again in a moment.', repair: 'Refresh the app and look at the post before you try again.' };
     window.svpHear.push((kind, d) => {
         if (kind !== 'refused') return false;
-        const gone = _svpOldGone(d.code), may = gone || !d.status || d.status >= 500 || d.kind === 'wait';
+        const gone = _svpOldGone(d.code), may = gone || !d.status || d.kind !== 'storage' && (d.status >= 500 || d.status === 429) || d.kind === 'wait';
         const here = d.surface === 'calendar' && d.operation !== 'comment' && document.documentElement.classList.contains('svp-own') && svpPost(d.card);
         if (here && (may || svpTrouble(d.card) === 'ask')) return true;
         if (here) svpSaidWhy(d.card);

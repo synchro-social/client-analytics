@@ -15,7 +15,7 @@ import { _sxrKasperAddCommentComp, _sxrKasperApproveAfterTweaksComp, _sxrKasperA
 import { _kasperFreshDrawn, _kasperPaintReview, _kasperReloadReview, _kasperState } from './305-core-kasper-shared.js';
 import { KASPER_UNDO_LANDS_MS, _kasperPartSame, _kasperPartSeen, _kasperPressDone, _kasperPressKeep, _kasperPressWrite } from './306-core-kasper-presses.js';
 import { svpAll, svpAsk, svpEsc, svpGo, svpHead, svpHere, svpIcon, svpIso, svpMove, svpOn, svpOne, svpPage, svpPicIn, svpPost, svpRoot, svpSay, svpSheet, svpTag, svpToastAt, svpView, svpWhen } from './410-phone-base.js';
-import { svpHearSave } from './413-phone-unsaved.js';
+import { svpHearSave, svpNoRoom } from './413-phone-unsaved.js';
 import { svpName, svpText } from './415-phone-edit.js';
 import { svpOpen } from './430-phone-post.js';
 import { svpNotes } from './435-phone-notes.js';
@@ -112,7 +112,7 @@ import { svpChanged, svpReview } from './455-phone-review.js';
         // Refused because someone else was at it: which part it was is all he needs.
         if (/could not be checked against/.test(w)) return navigator.onLine === false ? 'No internet. Not saved yet.' : 'Not saved. Try again.';
         if (/someone else changed this card after|changed after you pressed/i.test(w)) { const c = /no longer there/.test(w) ? '' : /the (video|thumbnail|caption|title) (?:was edited|is now|changed)/i.exec(w)?.[1]; return c ? svpChanged(c, c) : `This post ${/no longer there/.test(w) ? 'is not there any more.' : 'was just changed. Look at it again.'}`; }
-        return !w ? '' : _svpKNoNet.test(w) ? 'No internet. Not saved yet.' : !/\s/.test(w) || /\(code:|\bHTTP \d|\bnative\b/i.test(w) ? 'Not saved. Try again.' : w.replace(/\s*[\u2014\u2013]\s*/g, ', ');
+        return !w ? '' : svpNoRoom(w) ? svpNoRoom(w) : _svpKNoNet.test(w) ? 'No internet. Not saved yet.' : !/\s/.test(w) || /\(code:|\bHTTP \d|\bnative\b/i.test(w) ? 'Not saved. Try again.' : w.replace(/\s*[\u2014\u2013]\s*/g, ', ');
     };
     // So the app's own box about such a save, with its code, says nothing new over a review that shows it on the part.
     window.svpHear.push((kind, d) => kind === 'ask' && !!d?.only && (/\(code: /.test(d.msg) || /^(Card sync incomplete|Save failed|Reload before another action)$/.test(d.title)) && (!!_svpSmm || (svpHere() === 'kasper' && !_svpK.old)));

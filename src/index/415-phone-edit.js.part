@@ -1,13 +1,13 @@
 import { CAL_STATUSES, CAL_TITLE_STATUSES, _calNormStatus } from './120-calendar-flags-write-repair.js';
 import { _calCompLinked, _calPendingEdits, _calSaveInFlight, calState } from './130-calendar-model-cache.js';
 import { _calMovePostToDate, _calRenderBody, _calStatusLabel, _calVideoIsBots } from './160-calendar-organize-ui.js';
-import { _calAwaitCardSave, _calConflicts, _calFlushCardSave, _calIsAlfredBlock, _calNoteEditBase, _calOnFieldBlur, _calOnFieldInput, _calReviewBlockReason, _calStageStatuses, _calStatusPick, _calUnsentFields } from './170-calendar-links-status.js';
+import { _calConflicts, _calFlushCardSave, _calIsAlfredBlock, _calNoteEditBase, _calOnFieldBlur, _calOnFieldInput, _calReviewBlockReason, _calStageStatuses, _calStatusPick, _calUnsentFields } from './170-calendar-links-status.js';
 import { COMP_LABELS } from './180-calendar-native-post-media.js';
 import { svAlfredStatusList } from './188-review-stage-switch.js';
 import { TRL_ERRORS, TRL_STATUS_REVIEW, _trlFind, _trlFollowed, _trlInherits, _trlPartWord, _trlShape, _trlStatusPickOn, _trlStatusWords, _trlTextPut, _trlTextState, svTrialOffCalendar, svTrialPartPick, svTrialVersionsCarryStatus } from './189-trial-reels-card.js';
 import { SVP_MON, svpAll, svpAt, svpEsc, svpFogOn, svpIcon, svpIso, svpOn, svpOne, svpPage, svpPost, svpSay, svpSheet, svpSkin, svpWhen } from './410-phone-base.js';
 import { svpUrl } from './412-phone-player.js';
-import { svpClash, svpFix, svpHearSave, svpLanded, svpLetGo, svpTrouble, svpTurn, svpUndoRefused, svpUnsaved, svpVerKey, svpVersionSave, svpWish } from './413-phone-unsaved.js';
+import { svpClash, svpFix, svpHearSave, svpKeep, svpKeepNow, svpLanded, svpLetGo, svpTrouble, svpTurn, svpUndoRefused, svpUnsaved, svpVerKey, svpVersionSave, svpWish, svpWrittenDown } from './413-phone-unsaved.js';
 import { svpOnClient } from './450-phone-menu.js';
     /* THE NEW PHONE INTERFACE: everything a person changes on a calendar post. Status, day, words, and what happened to a
        save. Every change goes through the Calendar's own saving (160, 170): nothing here sends anything itself.
@@ -20,9 +20,9 @@ import { svpOnClient } from './450-phone-menu.js';
 
     /* ---- status ---- */
     const SVP_LOUD = ['Tweaks Needed', 'For SMM Approval'];
-    /* list: [{ s, why }] (why: it can't be chosen, and says so), cur: the status now, loud: the team hears of some in Slack. */
+    /* list: [{ s, why }] (why: it can't be chosen, and says so; asks: the app asks something first), cur: the status now, loud: the team hears of some in Slack. */
     function _svpPickStatus({ icon, title, word, post, cur, list, loud, pick, same }) {
-        const row = ({ s, why }) => `<button type="button" class="svp-st" data-s="${svpEsc(s)}" aria-pressed="${s === cur}"${why && s !== cur ? ` data-off data-why="${svpEsc(why)}"` : ''} style="${svpSkin(s)}"><span style="margin:0">${svpEsc(_calStatusLabel(s))}</span>${s === cur ? `<i>${svpIcon('check')}</i>` : ''}</button>`;
+        const row = ({ s, why, asks }) => `<button type="button" class="svp-st" data-s="${svpEsc(s)}" aria-pressed="${s === cur}"${asks ? ' data-asks' : ''}${why && s !== cur ? ` data-off data-why="${svpEsc(why)}"` : ''} style="${svpSkin(s)}"><span style="margin:0">${svpEsc(_calStatusLabel(s))}</span>${s === cur ? `<i>${svpIcon('check')}</i>` : ''}</button>`;
         svpSheet({ label: title + ' status', post, html: `<div class="svp-sh">${svpIcon(icon, 32)}<span>${svpEsc(title)}</span></div><div class="svp-box svp-pick">${list.map(row).join('')}</div>`,
             wire(el, sheet) {
                 let done = false;
@@ -42,7 +42,8 @@ import { svpOnClient } from './450-phone-menu.js';
                         return;
                     }
                     svpAll('.svp-pick i', el).forEach(i => i.remove()); b.insertAdjacentHTML('beforeend', `<i>${svpIcon('check')}</i>`);
-                    setTimeout(go, 130, s);
+                    if ('asks' in b.dataset) return void setTimeout(go, 130, s);
+                    done = true; setTimeout(sheet.close, 130); pick(s);        // it counts from the tap; only the sheet takes its time
                 };
             } });
     }
@@ -55,7 +56,7 @@ import { svpOnClient } from './450-phone-menu.js';
         if (!_calCompLinked(p, comp)) return svpSay(`The ${word} has no task yet, so its status can't change`);
         const cur = _calNormStatus(p[comp + '_status']), base = comp === 'title' ? CAL_TITLE_STATUSES : svAlfredStatusList(CAL_STATUSES, comp, comp === 'video' && _calVideoIsBots(p, null) === true);
         _svpPickStatus({ icon: comp, title: COMP_LABELS[comp], word, post: p, cur, loud: comp === 'video' || comp === 'graphic', pick: s => svpSetStatus(pid, comp, s), same: () => svpLetGo(pid, [comp + '_status']),
-            list: (base.includes(cur) ? base : [cur, ...base]).map(s => { const why = _calReviewBlockReason(p, comp, s); return { s, why: _calIsAlfredBlock(why) ? '' : why }; }) });
+            list: (base.includes(cur) ? base : [cur, ...base]).map(s => { const why = _calReviewBlockReason(p, comp, s); const asks = _calIsAlfredBlock(why); return { s, asks, why: asks ? '' : why }; }) });
     }
     // One part of one version of a trial (189 keeps and saves it).
     function svpVersionStatus(pid, letter, part) {
@@ -75,22 +76,26 @@ import { svpOnClient } from './450-phone-menu.js';
     async function svpSetStatus(pid, comp, status) {
         const p = svpPost(pid), key = comp + '_status';
         if (!p) return;
-        if (navigator.onLine === false && (comp === 'video' || comp === 'graphic')) return svpSay('No internet. The status did not change.');
+        if (navigator.onLine === false && (comp === 'video' || comp === 'graphic')) { svpKeep(pid, { [key]: status }, { [key]: p[key] }); return svpLanded(pid); }      // the task can't be reached: it waits here
         const was = { key, was: p[key], set: status, stamps: Object.fromEntries(SVP_STAMPS.map(k => [k, p[k] || ''])) };
         _calStatusPick(pid, status, comp);
         if (svpPost(pid)?.[key] !== status) return;        // the app asks something first, or said why not
+        svpKeepNow(pid);
         window.svpTell('cal');
         svpSay(`${COMP_LABELS[comp]}: ${_calStatusLabel(status)}`, 'Undo', () => _svpUndoStatus(pid, was));
         svpTurn(pid, comp);
         await svpLanded(pid);
     }
     async function _svpUndoStatus(pid, u) {
-        await _calAwaitCardSave(pid);
-        const p = svpPost(pid);
-        if (!p || _calConflicts[pid]?.fields[u.key] && !_calConflicts[pid].fields[u.key].resolved) return;
+        let p = svpPost(pid);
         const back = () => svpSay('Back to ' + _calStatusLabel(_calNormStatus(u.was)));
-        if ((await svpUndoRefused(pid, { [u.key]: u.set })).length) return back();
-        if (p[u.key] !== u.set) return svpSay('It was changed again since');
+        if (!p || _calConflicts[pid]?.fields[u.key] && !_calConflicts[pid].fields[u.key].resolved) return;
+        // While the status itself is still on its way the Undo goes right behind it. Is it not there any more, it was refused.
+        if (p[u.key] !== u.set) {
+            if ((await svpUndoRefused(pid, { [u.key]: u.set }, { [u.key]: u.was })).length) return back();
+            p = svpPost(pid);
+            if (p?.[u.key] !== u.set) return p && svpSay('It was changed again since');
+        }
         const no = _calReviewBlockReason(p, u.key.replace('_status', ''), u.was);
         if (no) return svpSay(no);
         _calStageStatuses(p, pid, { [u.key]: u.was });
@@ -99,7 +104,8 @@ import { svpOnClient } from './450-phone-menu.js';
         for (const k of SVP_STAMPS) if (u.stamps[k] && !p[k]) { p[k] = u.stamps[k]; b[k] = u.stamps[k]; }
         _calRenderBody({ preserveScroll: true, statusPost: p });
         _calFlushCardSave(pid);
-        if (await svpLanded(pid)) back();
+        window.svpTell('cal'); back();
+        await svpLanded(pid);
     }
 
     /* ---- the day ---- */
@@ -107,10 +113,10 @@ import { svpOnClient } from './450-phone-menu.js';
         const p = svpPost(pid);
         if (!p) return;
         if (svpClash(pid).scheduled_date) return svpFix(pid);
-        svpDayPick({ post: p, day: svpWish(p, 'scheduled_date').slice(0, 10), sub: 'Pick a day', off: p.scheduled_date ? 'Remove the date' : '', taken: q => String(q.id) !== String(pid), then: iso => svpSetDay(pid, iso) });
+        svpDayPick({ post: p, day: svpWish(p, 'scheduled_date').slice(0, 10), sub: 'Pick a day', off: p.scheduled_date ? 'Remove the date' : '', taken: q => String(q.id) !== String(pid), now: true, then: iso => svpSetDay(pid, iso) });
     }
-    /* Any day: then(iso) gets it, '' for the button that removes it. */
-    function svpDayPick({ post, day, title, sub = '', off = '', taken, then }) {
+    /* Any day: then(iso) gets it, '' for the button that removes it. now: in the tap itself, before the sheet closes. */
+    function svpDayPick({ post, day, title, sub = '', off = '', taken, now, then }) {
         const today = svpIso(new Date()), c = svpAt(day || today);
         c.setDate(1);
         const has = new Set(calState.posts.filter(q => q.scheduled_date && !svTrialOffCalendar(q) && (!taken || taken(q))).map(q => String(q.scheduled_date).slice(0, 10)));
@@ -133,7 +139,8 @@ import { svpOnClient } from './450-phone-menu.js';
                     if (done) return;
                     done = true;
                     if (b) { svpAll('.is-sel', days).forEach(x => x.classList.remove('is-sel')); b.classList.add('is-sel'); }
-                    setTimeout(() => { sheet.close(); if (iso !== day) then(iso); }, 130);
+                    setTimeout(() => { sheet.close(); if (!now && iso !== day) then(iso); }, 130);
+                    if (now && iso !== day) then(iso);
                 };
                 days.onclick = e => { const b = e.target.closest('[data-d]'); if (b) pick(b.dataset.d, b); };
                 const o = svpOne('.svp-off', el);
@@ -213,7 +220,7 @@ import { svpOnClient } from './450-phone-menu.js';
                     if (String(id) !== String(pid) || gone) return;
                     clearTimeout(timer);
                     if (st === 'saved' && typed) timer = setTimeout(() => { fresh(); if (!_calPendingEdits[pid] && !svpTrouble(pid)) state.textContent = 'Saved'; }, 60);
-                    if (st === 'error') state.textContent = navigator.onLine === false ? 'No internet. Kept on this phone.' : 'Not saved yet. Kept on this phone.';
+                    if (st === 'error') state.textContent = !svpWrittenDown(pid, fld, el.value) ? 'This phone is full. Copy your words.' : navigator.onLine === false ? 'No internet. Kept on this phone.' : 'Not saved yet. Kept on this phone.';
                 });
             } });
     }

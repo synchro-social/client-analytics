@@ -7,7 +7,7 @@ import { _calClientScrapped, _calClientSees, _calNextBlankId } from './160-calen
 import { _calAwaitCardSave, _calClientMayEditText, _calClientPartLocked, _calFlushCardSave, _calOnFieldBlur, _calOnFieldInput, _calReviewBlockReason, _calSaveFailure } from './170-calendar-links-status.js';
 import { _calNewPostId, _calNewPostKeep, _calNewPostUnmade } from './175-client-new-posts.js';
 import { _calHasUnreadNotes, _calPhLoad, _calPhRows, _calReviewState, _notesMarkSeen } from './180-calendar-native-post-media.js';
-import { _calCrqClientWords, _calCrqHeld, _calCrqMoved, _calCrqSendEdit } from './185-client-review-queue.js';
+import { _calCrqClientWords, _calCrqHeld, _calCrqMoved, _calCrqSendEdit, _crqRun } from './185-client-review-queue.js';
 import { svRsHelpUrl } from './188-review-stage-switch.js';
 import { svTrialClientWords, svTrialEnded, svTrialOffCalendar, svTrialOut, svTrialReviewWanted, svTrialRouted } from './189-trial-reels-card.js';
 import { _calCaptionEditOf, _calClientAsked, _calCommentRole, _calCurrentAuthor, _calDeleteComment, _calMintCommentId, _calNotesWarm, _calReviewApprove, _calReviewRequestTweak, _calReviewSendingNote, _noteOutboxAsComment, _noteOutboxDiscard, _noteOutboxFor, _noteOutboxInList, _noteOutboxPut, _noteOutboxRetry, _noteOutboxSend, closeCalPreview } from './190-calendar-approval-comments.js';
@@ -15,7 +15,7 @@ import { svCarouselFolderOf } from './191-carousel-preview.js';
 import { _calClientScrapAsk, _calClientScrapOffered } from './197-client-scrap.js';
 import { _isClientLink } from './260-production-refresh-boot.js';
 import { SVP_MON, svpAll, svpAsk, svpAt, svpEsc, svpFogOn, svpHere, svpIcon, svpIso, svpOn, svpOne, svpPage, svpPicIn, svpPost, svpReal, svpRoot, svpSay, svpSheet, svpTag, svpToastAt, svpView, svpWhen } from './410-phone-base.js';
-import { svpFix, svpTrouble } from './413-phone-unsaved.js';
+import { svpFix, svpNoRoom, svpTrouble } from './413-phone-unsaved.js';
 import { svpDayPick, svpName } from './415-phone-edit.js';
 import { svpDay, svpOut } from './420-phone-calendar.js';
 import { _svpMonSlide } from './425-phone-month.js';
@@ -81,12 +81,12 @@ import { svpChanged, svpReview } from './455-phone-review.js';
     function svpCWhy(words) {
         if (/changed this caption a moment ago/.test(words)) return svpChanged('Caption', 'caption');      // 170, compared with the server
         if (/legacy_tweak_confirmation_pending|still being confirmed/i.test(words)) return 'Your last request is still being saved. Please try again in a moment.';
-        const w = _calCrqClientWords(words);
-        return w.whole ? w.text : navigator.onLine === false ? 'No internet, so this was not saved. Please try again.' : 'This was not saved. Please try again.';
+        const w = _calCrqClientWords(words), full = svpNoRoom(words);
+        return full ? full : w.whole ? w.text : navigator.onLine === false ? 'No internet, so this was not saved. Please try again.' : 'This was not saved. Please try again.';
     }
     function svpCItem(p) {
         const review = svpCOnReview(), pid = String(p.id), S = _calReviewState, api = svAreaApi('trialclient'), parts = [], open = {};
-        const n = svpCHeld(), many = n > 1, kept = !n ? '' : navigator.onLine === false ? `No internet. Your answer${many ? 's are' : ' is'} kept.` : `Your last answer${many ? 's are' : ' is'} on the way.`;
+        const n = svpCHeld(), many = n > 1, kept = !n ? '' : navigator.onLine === false && _crqRun.memory ? 'No internet, and this phone is full. Keep this page open.' : navigator.onLine === false ? `No internet. Your answer${many ? 's are' : ' is'} kept.` : `Your last answer${many ? 's are' : ' is'} on the way.`;
         for (const [part, is] of svpCParts(p)) {
             const K = pid + '|' + part, noted = is === 'ok' && _svpC.noted.has(K), st = noted ? 'chg' : is, shut = _calClientPartLocked(p, part) && !_svpC.acted.has(K);
             if (st === 'make' && (review || !_calIsCollabOn())) continue;
