@@ -4450,12 +4450,13 @@ import { _svWait } from './133-core-loading-skeletons.js';
         return json;
     }
     async function _calPhRun(payload, optimistic, failMsg) {
-        const before = _calPh.rows;
+        // Another client was opened meanwhile (the new phone interface, 425): these rows are not theirs.
+        const before = _calPh.rows, slug = _calPh.slug, away = () => window.svPhoneNew?.() && _calPh.slug !== slug;
         _calPh.rows = optimistic(before.slice());
         _calRenderBody({ preserveScroll: true });
         try {
             const json = await _calPhWrite(payload);
-            if (json.placeholder && payload.action === 'create') {
+            if (json.placeholder && payload.action === 'create' && !away()) {
                 _calPh.rows = _calPh.rows.map(x => x.__tmp ? { id: json.placeholder.id, scheduled_date: json.placeholder.scheduled_date, kind: json.placeholder.kind, title: json.placeholder.title } : x);
                 _calRenderBody({ preserveScroll: true });
             }
@@ -4463,7 +4464,8 @@ import { _svWait } from './133-core-loading-skeletons.js';
             return true;
         } catch (e) {
             console.warn('[Calendar] placeholder write failed', e);
-            _writeUiRecordSaveFailure('calendar', 'calendar_placeholder', e, null, { client_slug: _calPh.slug });
+            _writeUiRecordSaveFailure('calendar', 'calendar_placeholder', e, null, { client_slug: slug });
+            if (away()) return;
             _calPh.rows = before;
             _calRenderBody({ preserveScroll: true });
             showToast(failMsg);
@@ -5498,4 +5500,4 @@ export {
   _kasperGetSeenAt, _kasperHasUnreadReply, _kasperLatestInternalComp, _kasperMarkSeenAt,
   _kasperOwnedThreadRoots, _kasperRepliesSeenBasis, _nativePostViewSlug, _notesGetSeen,
   _notesMarkSeen, _calTileBarsSync, _calTileNotesSync, _calWeekDatesHtml, _calWithUndatedReserve, archiveCalPost, calMonthShift,
-  calWeekShiftDays, renderCalMonth, renderCalTrials, renderCalWeek, wireCalOrganizerDrag, _calTrayShow, _calPhLoad, _calPhRows, CAL_PH_KINDS, _calPh, _calPhByDate, _calPhCanEdit, _calPhCreate, _calPhDelete, _calPhUpdate, _calPillStatus, _calCloseCaptionPromptModal };
+  calWeekShiftDays, renderCalMonth, renderCalTrials, renderCalWeek, wireCalOrganizerDrag, _calTrayShow, _calPhLoad, _calPhRows, CAL_PH_KINDS, _calPh, _calPhByDate, _calPhCanEdit, _calPhCreate, _calPhUpdate, _calPillStatus, _calCloseCaptionPromptModal, _calPhRun };
