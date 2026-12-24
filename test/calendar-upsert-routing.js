@@ -38,7 +38,7 @@ function ok(cond, msg) {
    opened saves its card for that card's own client (_trlSaveCard, 189).
    OPEN_REPAIRS 866: 14 -- Kasper's card save and its conflict retry are one call site now. */
 const frontendCalls = (INDEX.match(/_calUpsertFetch\(/g) || []).length;
-ok(frontendCalls === 15, 'expected _calUpsertFetch definition plus fourteen frontend call sites including native Submit materialization, deliverable-link adoption, component fill, the archived-card restore, a scrap sent as the page closes, the card save of a trial after a change of client, and the two urgent-marker writes (n8n exit PR 4: they now use the guarded step instead of a bare fetch) and the client words that go again, got ' + frontendCalls);
+ok(frontendCalls === 16, 'expected _calUpsertFetch definition plus fifteen frontend call sites including native Submit materialization, deliverable-link adoption, component fill, the archived-card restore, a scrap sent as the page closes, the card save of a trial after a change of client, and the two urgent-marker writes (n8n exit PR 4: they now use the guarded step instead of a bare fetch) and the client words that go again, and an answer from Messages on the new phone interface (326, _msgSendAway), got ' + frontendCalls);
 ok(!/fetch\(CALENDAR_UPSERT_URL/.test(INDEX), 'frontend must not fetch CALENDAR_UPSERT_URL directly');
 ok(/CALENDAR_UPSERT_N8N_URL/.test(INDEX), 'frontend n8n fallback URL constant missing');
 ok(/CALENDAR_UPSERT_EF_URL/.test(INDEX), 'frontend EF URL constant missing');
