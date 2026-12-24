@@ -70,8 +70,8 @@ import { svpSmmList, svpSmmReview } from './460-phone-kasper.js';
         el.className = 'svp-menu'; el.tabIndex = -1; el.style.width = M.w + 'px';
         el.setAttribute('role', 'dialog'); el.setAttribute('aria-modal', 'true'); el.setAttribute('aria-label', 'Menu');
         scrim.className = 'svp-scrim svp-mscrim';
+        _svpMenuDraw();                                    // before it is in the page: measuring there is slow
         svpRoot().append(scrim, el);
-        _svpMenuDraw();
         _svpMenuPut(M, 0);
         el.onclick = e => {
             const c = e.target.closest('[data-c]')?.dataset.c, m = e.target.closest('[data-m]')?.dataset.m;
@@ -128,7 +128,7 @@ import { svpSmmList, svpSmmReview } from './460-phone-kasper.js';
         if (M.html === html) return;
         M.html = html;
         const top = M.el.firstChild?.scrollTop || 0;
-        M.el.innerHTML = `<div class="svp-mbox">${html}</div>`; M.el.firstChild.scrollTop = top;
+        M.el.innerHTML = `<div class="svp-mbox">${html}</div>`; if (top) M.el.firstChild.scrollTop = top;
     }
     addEventListener('resize', () => { const M = _svpM; if (!M?.layer || M.run) return; M.w = _svpMenuWide(); M.el.style.width = M.w + 'px'; _svpMenuPut(M, M.w); });
 

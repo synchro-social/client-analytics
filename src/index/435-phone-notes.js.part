@@ -144,6 +144,17 @@ import { svpLanded, svpName } from './415-phone-edit.js';
         N.box.value = kept ? kept.text : N.held && !reply && !edit ? N.held.draft.text : words || '';
         N.open(); _svpNtBox(); svpGrow(N.box);
     }
+    // Something written here did not get through: a note, an answer, or a change that was asked for. The post says so outside this page too.
+    function svpNotesStuck(p) {
+        if (_noteOutboxFor(String(p.id)).some(e => e.state === 'failed')) return true;
+        if (_isClientLink) return false;
+        const at = ['cal', calClientSlug(calState.client), String(p.id)];
+        return _svDraftFields(...at, _calRequestPrefix()).some(f => {
+            const draft = _svDraftRead(...at, f), comp = draft?.meta.comp;
+            return draft && _calComposeCompsFor(p).includes(comp) && !_calReviewSendingNote(p.id, comp)
+                && !(_calRequestArrived(p, { draft, comp }) && _calNormStatus(p[comp + '_status'] || '') === 'Tweaks Needed');
+        });
+    }
     function _svpNtLoad(p) {
         const N = _svpNt, d = _svpNtStore('note');
         N.comp = _calComposeCompOf(p, '');
@@ -448,4 +459,4 @@ import { svpLanded, svpName } from './415-phone-edit.js';
     svpOn((kind, d) => { if (_svpNt && (kind === 'cal' || (kind === 'notes' && (!d || String(d.pid) === _svpNt.pid)))) _svpNtSoon(); });
     for (const n of ['sv-note-outbox', 'sv-staff-names', 'sv-frame-feed', 'sv-trial-notes', 'online', 'offline']) addEventListener(n, _svpNtSoon);
     addEventListener('resize', () => { if (_svpNt) svpGrow(_svpNt.box); });
-export { svpBlocks, svpGrow, svpNoteHtml, svpNoteMenu, svpNoteTap, svpNotes, svpPut, svpToSlack, svpWriteHtml, svpWriteWire };
+export { svpBlocks, svpGrow, svpNoteHtml, svpNoteMenu, svpNoteTap, svpNotes, svpNotesStuck, svpPut, svpToSlack, svpWriteHtml, svpWriteWire };

@@ -847,6 +847,7 @@ import { _isClientLink } from './260-production-refresh-boot.js';
     async function _msgBeforeNoteSend(entry) {
         const c = _msgState.conversations.find(x => x.post_id === entry.pid);
         if (!c) throw new Error('This conversation is no longer in your inbox.');
+        await window.svpMsgReady?.(c);   // the new phone interface (445) waits for the connection first
         const post = await _msgEnsureCard(c);
         if (!post) throw new Error('card not found');
         const comp = _calFindCompForCommentId(post, entry.parent_id) || 'video';

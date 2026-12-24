@@ -7,7 +7,7 @@ import { _trlPartShown, _trlShape, svTrialEnded, svTrialKind, svTrialOffCalendar
 import { _isClientLink } from './260-production-refresh-boot.js';
 import { svpAll, svpBars, svpCalm, svpEsc, svpHead, svpHere, svpIcon, svpOne, svpParts, svpPicFit, svpPicIn, svpPost, svpSkin, svpToastAt, svpView, svpWhen } from './410-phone-base.js';
 import { svpHasVideo } from './412-phone-player.js';
-import { svpDaySheet, svpFix, svpName, svpOwnStatus, svpStatusSheet, svpTrouble } from './415-phone-edit.js';
+import { svpDaySheet, svpFix, svpName, svpOwnStatus, svpSign, svpStatusSheet } from './415-phone-edit.js';
 import { svpMonthPaint } from './425-phone-month.js';
 import { svpOpen, svpOpenPid, svpPostPaint } from './430-phone-post.js';
 import { svpPickFirst } from './450-phone-menu.js';
@@ -33,7 +33,7 @@ import { svpPickFirst } from './450-phone-menu.js';
         const p = svpPost(c.dataset.id);
         if (!p) return;
         if (!c.firstChild) c.innerHTML = '<button type="button" class="svp-pic"></button><div class="svp-meta"><button type="button" class="svp-name"></button><button type="button" class="svp-day"></button></div><div class="svp-bars"></div>';
-        const [pic, meta, bars] = c.children, name = svpName(p), trouble = svpTrouble(p.id), kind = svpHasVideo(p), car = _calDeriveThumbInfo(p).carousel;
+        const [pic, meta, bars] = c.children, name = svpName(p), trouble = svpSign(p.id), kind = svpHasVideo(p), car = _calDeriveThumbInfo(p).carousel;
         svpPicIn(pic, p, 340);      // given, not measured: measuring every card is slow
         const mark = car?.state === 'ok' ? `<span class="svp-play is-n">${svpIcon('graphic', 18)}${car.count}</span>` : kind === 'here' ? `<span class="svp-play">${svpIcon('play', 22)}</span>` : '';
         const say = [mark, svTrialKind(p) ? svpTrialWord(p) : ''].join('|');
@@ -129,7 +129,7 @@ import { svpPickFirst } from './450-phone-menu.js';
                 const pid = c.dataset.id, i = _svpCal.ids.indexOf(pid), st = t.closest('.svp-st');
                 if (i !== _svpAtNow()) return svpCalTo(i, true);
                 if (st) st.dataset.ver ? svpOpen(pid) : svpStatusSheet(pid, st.dataset.part);
-                else if (t.closest('.svp-day')) svpTrouble(pid) ? svpFix(pid) : svpDaySheet(pid);
+                else if (t.closest('.svp-day')) svpSign(pid) ? svpFix(pid) : svpDaySheet(pid);
                 else if (t.closest('.svp-play:not(.is-n)')) svpOpen(pid, true);
                 else if (t.closest('.svp-pic, .svp-name')) svpOpen(pid);
             });

@@ -1,5 +1,7 @@
 import { _syncviewStaffIdentityForHeaders } from './100-onboarding-staff-controls.js';
+import { _writeUiConnectionBack } from './120-calendar-flags-write-repair.js';
 import { _calMsgAudience, _calSetFocusRequest, calState } from './130-calendar-model-cache.js';
+import { loadCalendarPosts } from './150-calendar-hydration-import.js';
 import { COMP_LABELS } from './180-calendar-native-post-media.js';
 import { _calFmtCommentTime, _calNoteAuthorName, _noteOutboxAsComment, _noteOutboxDrop, _noteOutboxFor } from './190-calendar-approval-comments.js';
 import { _msgCanUse, _msgClientName, _msgIsMine, _msgLastAsNote, _msgLoad, _msgLocalDay, _msgOnDraft, _msgPhone, _msgReply, _msgReplyTarget, _msgSendQueued, _msgState, _msgUnreadConversations } from './326-core-messages-inbox.js';
@@ -21,8 +23,8 @@ import { svpBlocks, svpGrow, svpNoteHtml, svpNoteMenu, svpNoteTap, svpPut, svpTo
     /* ---- the list ---- */
     const _svpMgSkel = () => Array.from({ length: 6 }, (_, i) => `<div class="svp-mg-row" aria-hidden="true"><span class="svp-skel" style="flex:none;width:64px;height:84px;border-radius:13px"></span><div style="display:grid;gap:9px"><span class="svp-skel" style="width:40%;height:13px"></span><span class="svp-skel" style="width:${82 - i % 3 * 12}%;height:18px"></span><span class="svp-skel" style="width:${66 + i % 2 * 14}%;height:13px"></span></div></div>`).join('');
     function _svpMgRow(c) {
-        const n = Number(c.unread) || 0, who = _svpMgWho(_msgLastAsNote(c));
-        return { k: 'c' + c.post_id, html: `<button type="button" class="svp-mg-row${n ? ' is-new' : ''}" data-c="${svpEsc(c.post_id)}"><span class="svp-pic"></span><div><span class="svp-mg-1"><span>${svpEsc(_msgClientName(c))}</span>${n ? `<i class="svp-mg-dot" role="img" aria-label="${n} not read"></i>` : ''}<time>${svpEsc(_calFmtCommentTime(c.last_at))}</time></span><b>${svpEsc(_svpMgName(c))}</b><p>${svpEsc((who ? who + ': ' : '') + String(c.last_body || '').replace(/\s+/g, ' '))}</p></div></button>` };
+        const n = Number(c.unread) || 0, who = _svpMgWho(_msgLastAsNote(c)), stuck = _noteOutboxFor(String(c.post_id)).findLast(e => e.surface === 'msg' && e.state === 'failed');
+        return { k: 'c' + c.post_id, html: `<button type="button" class="svp-mg-row${n ? ' is-new' : ''}" data-c="${svpEsc(c.post_id)}"><span class="svp-pic"></span><div><span class="svp-mg-1"><span>${svpEsc(_msgClientName(c))}</span>${n ? `<i class="svp-mg-dot" role="img" aria-label="${n} not read"></i>` : ''}<time>${svpEsc(_calFmtCommentTime(c.last_at))}</time></span><b>${svpEsc(_svpMgName(c))}</b><p${stuck ? ' class="is-bad"' : ''}>${svpEsc((stuck ? 'Not sent: ' : who ? who + ': ' : '') + String(stuck ? stuck.body : c.last_body || '').replace(/\s+/g, ' '))}</p></div></button>` };
     }
     function _svpMgList() {
         const M = _svpMg, S = _msgState;
@@ -143,7 +145,7 @@ import { svpBlocks, svpGrow, svpNoteHtml, svpNoteMenu, svpNoteTap, svpPut, svpTo
                 T.scroll = svpOne('.svp-scroll', page); T.feed = svpOne('.svp-nts', page); T.cmp = svpOne('.svp-cmp', page); T.box = svpOne('textarea', page); T.head = svpOne('.svp-mg-post', page);
                 window._msgOpen(T.id, false);            // read here and on the server, its draft back
                 T.box.value = _msgState.draft;
-                const open = svpWriteWire(T.cmp, () => { const x = _svpMgOf(T.id); if (x && Array.isArray(x.messages)) _svpMgBox(x); if (!T.first && T.near) requestAnimationFrame(() => { T.scroll.scrollTop = T.scroll.scrollHeight; }); });
+                const open = svpWriteWire(T.cmp, () => { const x = _svpMgOf(T.id); if (x && _svpMg.page === T && Array.isArray(x.messages)) _svpMgBox(x); if (!T.first && T.near) requestAnimationFrame(() => { T.scroll.scrollTop = T.scroll.scrollHeight; }); });
                 T.scroll.addEventListener('scroll', () => { T.near = T.scroll.scrollHeight - T.scroll.clientHeight - T.scroll.scrollTop < 60; }, { passive: true });
                 T.near = true;
                 T.box.oninput = () => { if (!_msgState.replyTo && T.root) _msgState.replyTo = T.root; _msgOnDraft(T.box); svpGrow(T.box); const x = _svpMgOf(T.id); if (x && !T.gone && Array.isArray(x.messages)) _svpMgBox(x); };
@@ -210,7 +212,14 @@ import { svpBlocks, svpGrow, svpNoteHtml, svpNoteMenu, svpNoteTap, svpPut, svpTo
     // Today names a conversation and comes here: it opens as soon as it is known.
     function _svpMgWant() { const id = _svpMg.want; if (id && !_svpMg.page && _svpMgOf(id)) { _svpMg.want = null; requestAnimationFrame(() => _svpMgOpen(id)); } }
     svpOn((kind, d) => { if (kind === 'counts' || kind === 'staff') _svpMgDot(); if (kind === 'talk') _svpMg.want = String(d); });
-    for (const n of ['sv-note-outbox', 'online', 'offline']) addEventListener(n, () => { if (_svpMg.page) requestAnimationFrame(_svpMgPage); });
+    for (const n of ['sv-note-outbox', 'online', 'offline']) addEventListener(n, () => { if (_svpMg.page) requestAnimationFrame(_svpMgPage); else if (n === 'sv-note-outbox') _svpMgList(); });
+    /* An answer goes through the post's own client, whose posts are read first (326). Without a connection that read came to
+       nothing and was never done again, so the answer was given up. So: the connection first, then the posts, then the answer. */
+    window.svpMsgReady = async c => {
+        if (!window.svPhoneNew?.()) return;
+        await _writeUiConnectionBack('kept');
+        if (calState.client === _msgClientName(c) && !calState.loading && !calState.posts.some(p => String(p.id) === String(c.post_id))) await loadCalendarPosts({ skipCache: true });
+    };
     addEventListener('resize', () => { const T = _svpMg.page; if (T) { svpGrow(T.box); if (T.near) T.scroll.scrollTop = T.scroll.scrollHeight; } });
     addEventListener('sv-phone-new', () => setTimeout(_svpMgDot, 60));
     setTimeout(_svpMgDot, 0);

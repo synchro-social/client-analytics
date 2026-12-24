@@ -1,12 +1,16 @@
-import { CAL_STATUSES, CAL_TITLE_STATUSES, _calNormStatus } from './120-calendar-flags-write-repair.js';
-import { _calCompLinked, _calPendingEdits, _calSaveInFlight, calState } from './130-calendar-model-cache.js';
+import { CAL_STATUSES, CAL_TITLE_STATUSES, _calNormStatus, _writeUiPrincipalKey } from './120-calendar-flags-write-repair.js';
+import { _calCompLinked, _calPendingEdits, _calSaveInFlight, calClientSlug, calState } from './130-calendar-model-cache.js';
+import { _svDraftNorm, _svDraftRead } from './131-core-html.js';
+import { _svTypedRead } from './137-core-typed-boxes.js';
 import { _calMovePostToDate, _calRenderBody, _calStatusLabel, _calVideoIsBots } from './160-calendar-organize-ui.js';
-import { CAL_CONFLICT_LABEL, _calAwaitCardSave, _calConflictResolve, _calConflicts, _calFlushCardSave, _calIsAlfredBlock, _calOnFieldBlur, _calOnFieldInput, _calRetrySave, _calReviewBlockReason, _calSaveFailure, _calStageStatuses, _calStatusPick, _calTextDraftDiscard, _calTextDraftSave, _calTextDraftView, _calUnsentKeys } from './170-calendar-links-status.js';
+import { CAL_CONFLICT_LABEL, _calAwaitCardSave, _calConflictResolve, _calConflicts, _calFlushCardSave, _calIsAlfredBlock, _calNoteEditBase, _calOnFieldBlur, _calOnFieldInput, _calRetrySave, _calReviewBlockReason, _calSaveFailure, _calStageStatuses, _calStatusPick, _calTextDraftDiscard, _calTextDraftSave, _calTextDraftView, _calUnsentKeys } from './170-calendar-links-status.js';
 import { COMP_LABELS } from './180-calendar-native-post-media.js';
 import { svAlfredStatusList } from './188-review-stage-switch.js';
 import { TRL_ERRORS, TRL_STATUS_REVIEW, _trlFind, _trlFollowed, _trlInherits, _trlPartWord, _trlShape, _trlStatusPickOn, _trlStatusWords, _trlTextPut, _trlTextState, _trlTextWrite, svTrialOffCalendar, svTrialPartPick, svTrialVersionsCarryStatus } from './189-trial-reels-card.js';
 import { _isClientLink } from './260-production-refresh-boot.js';
-import { SVP_MON, svpAll, svpAt, svpEsc, svpFogOn, svpIcon, svpIso, svpOn, svpOne, svpPage, svpPost, svpSay, svpSheet, svpSkin, svpWhen } from './410-phone-base.js';
+import { SVP_MON, svpAll, svpAt, svpEsc, svpFogOn, svpHere, svpIcon, svpIso, svpOn, svpOne, svpPage, svpPost, svpSay, svpSheet, svpSkin, svpWhen } from './410-phone-base.js';
+import { svpCalShow, svpSorted } from './420-phone-calendar.js';
+import { _svpNow } from './430-phone-post.js';
     /* THE NEW PHONE INTERFACE: everything a person changes on a calendar post. Status, day, words, and what happened to a
        save. Every change goes through the Calendar's own saving (160, 170): nothing here sends anything itself.
        Post objects are replaced by every read, so only ids are kept. */
@@ -23,6 +27,42 @@ import { SVP_MON, svpAll, svpAt, svpEsc, svpFogOn, svpIcon, svpIso, svpOn, svpOn
         if (_calSaveInFlight[pid] || _calPendingEdits[pid]) return '';
         return p && _calSaveFailure(p) && !p._writeUiRetrySourceAt ? 'fail' : '';
     }
+    /* Kept on this phone by an earlier visit and never arrived: words (170) and a status or a day (137). The app sends the
+       last two by itself a while after the Calendar opened; until then, and for words always, the post has to say so. */
+    function _svpLeft(pid) {
+        const C = calState, p = svpPost(pid), slug = calClientSlug(C.client), me = _writeUiPrincipalKey(), out = [], same = (a, b) => _svDraftNorm(a) === _svDraftNorm(b);
+        if (!p || _isClientLink || C.fromCache || C.postsClient && C.postsClient !== C.client || _calSaveInFlight[pid] || _calPendingEdits[pid]) return out;
+        for (const k of Object.keys(SVP_FIELD)) {
+            const d = _svDraftRead('cal', slug, pid, k);
+            if (!d || d.meta.owner && d.meta.owner !== me || same(d.text, p[k])) continue;
+            _calTextDraftView(p, k);                       // changed by someone else since: that is a choice, and svpTrouble says so
+            if (!_calConflicts[pid]?.fields[k]) out.push({ k, words: d.text });
+        }
+        const rows = _svpTyped(slug)[pid] || {};
+        for (const k in rows) {
+            const row = rows[k];
+            if (!/_status$|^scheduled_date$/.test(k) || row.owner !== me || same(row.t, p[k])) continue;
+            if (![row.base, ...row.sent].some(v => same(v, p[k])) && row.sent.includes(row.t)) continue;    // it arrived, and moved on since
+            out.push({ k, to: row.t });
+        }
+        return out;
+    }
+    // Read once for all the cards of one drawing.
+    let _svpTypedNow = null;
+    function _svpTyped(slug) { if (_svpTypedNow?.slug !== slug) { _svpTypedNow = { slug, all: _svTypedRead('cal', slug) }; queueMicrotask(() => { _svpTypedNow = null; }); } return _svpTypedNow.all; }
+    // What the post has to say about its saves: svpTrouble, or 'kept'.
+    function svpSign(pid) { const kept = _svpLeft(pid); return svpTrouble(pid) || (kept.length ? 'kept' : ''); }
+    // A client just opened, and one of the posts has something of an earlier visit: said once, for it can be any of them.
+    let _svpLooked = '';
+    function _svpLeftLook() {
+        const C = calState;
+        if (_isClientLink || C.fromCache || C.loading || !C.client || C.postsClient !== C.client || _svpLooked === C.client) return;
+        const name = _svpLooked = C.client;
+        setTimeout(() => {
+            const p = calState.client === name && svpHere() === 'calendar' && svpSorted().find(q => _svpLeft(q.id).length);
+            if (p && String(_svpNow?.pid) !== String(p.id)) svpSay(`Not saved yet: ${svpName(p)}`, 'Look', () => svpCalShow(p.id, true), 9000);
+        }, 1200);
+    }
     // The app's own Try again sends only the last kind of change; words typed before it are put back in first.
     function svpRetry(pid) {
         const rec = _calUnsentKeys[pid];
@@ -33,22 +73,61 @@ import { SVP_MON, svpAll, svpAt, svpEsc, svpFogOn, svpIcon, svpIso, svpOn, svpOn
         _calRetrySave(pid);
         return _calAwaitCardSave(pid);
     }
-    const svpTroubleHtml = pid => { const t = svpTrouble(pid); return t ? `<button type="button" class="svp-notsaved" data-fix="${svpEsc(pid)}"><span>${t === 'ask' ? 'Changed by someone else too' : 'Not saved'}</span><b>${t === 'ask' ? 'Choose' : 'Try again'}</b></button>` : ''; };
+    function svpTroubleHtml(pid) {
+        const t = svpSign(pid), k = t === 'kept' && _svpLeft(pid)[0];
+        const [say, act] = !t ? [] : t === 'ask' ? ['Changed by someone else too', 'Choose'] : t === 'fail' ? ['Not saved', 'Try again']
+            : 'words' in k ? [SVP_FIELD[k.k] + ' not saved yet', 'Look'] : [(k.k === 'scheduled_date' ? k.to ? 'Moved to ' + svpWhen(k.to.slice(0, 10)) : 'Date removed' : `${COMP_LABELS[k.k.replace('_status', '')]}: ${_calStatusLabel(k.to)}`) + ', not saved yet', 'Save'];
+        return t ? `<button type="button" class="svp-notsaved" data-fix="${svpEsc(pid)}"><span>${svpEsc(say)}</span><b>${act}</b></button>` : '';
+    }
     function svpFix(pid) {
-        const p = svpPost(pid), t = svpTrouble(pid);
+        const p = svpPost(pid), t = svpSign(pid);
         if (!p || !t) return;
+        if (t === 'kept') return _svpLeftFix(p, _svpLeft(pid)[0]);
         if (t === 'fail') { svpRetry(pid).then(() => { if (svpTrouble(pid) === 'fail') svpFailed(pid); else if (!svpTrouble(pid)) svpSay('Saved'); }); return; }
         const f = _calConflicts[pid].fields, open = Object.keys(f).filter(k => !f[k].resolved);
         const say = (k, v) => svpEsc(/_status$/.test(k) ? _calStatusLabel(v || 'In Progress') : String(v || '').trim() || 'Empty');
         svpSheet({ label: 'Choose what stays', post: p, html: `<div class="svp-sh"><span>Someone else changed this too</span></div><div class="svp-box svp-clash">${open.map(k => `<h3>${svpEsc(CAL_CONFLICT_LABEL[k] || SVP_FIELD[k] || k)}</h3><b>Yours</b><p>${say(k, f[k].mine)}</p><b>Theirs</b><p>${say(k, f[k].theirs)}</p>`).join('')}</div><div class="svp-ask svp-pair"><button type="button" class="svp-main2" data-w="theirs">Use theirs</button><button type="button" class="svp-main1" data-w="mine">Keep mine</button></div>`,
             wire(el, sheet) { el.onclick = e => { const w = e.target.closest('[data-w]')?.dataset.w; if (!w) return; sheet.close(); _calConflictResolve(pid, w); _calAwaitCardSave(pid).then(() => window.svpTell('cal')); }; } });
     }
-    let _svpFailAt = {};
+    function _svpLeftFix(p, { k, words, to }) {
+        const pid = String(p.id);
+        if (k === 'scheduled_date') return svpSetDay(pid, to.slice(0, 10));
+        if (words === undefined) return svpSetStatus(pid, k.replace('_status', ''), to);
+        svpSheet({ label: SVP_FIELD[k] + ' not saved yet', post: p, html: `<div class="svp-sh"><span>${SVP_FIELD[k]} not saved yet</span></div><div class="svp-box svp-clash"><b>Your words</b><p>${svpEsc(words.trim() || 'Empty')}</p><b>Saved now</b><p>${svpEsc(String(p[k] || '').trim() || 'Empty')}</p></div><div class="svp-ask svp-pair"><button type="button" class="svp-main2" data-w="drop">Discard</button><button type="button" class="svp-main1" data-w="save">Save</button></div>`,
+            wire(el, sheet) {
+                el.onclick = e => {
+                    const w = e.target.closest('[data-w]')?.dataset.w;
+                    if (!w) return;
+                    sheet.close();
+                    if (w === 'drop') { _calTextDraftDiscard(pid, k); return window.svpTell('cal'); }
+                    if (_calTextDraftView(svpPost(pid), k)) _calTextDraftSave(pid, k); else { const n = { dataset: { pid, fld: k }, value: words }; _calOnFieldInput(n); _calOnFieldBlur(n); }
+                    svpLanded(pid).then(ok => { if (ok) svpSay(SVP_FIELD[k] + ' saved'); });
+                };
+            } });
+    }
+    let _svpFailAt = {}, _svpFailSaid = null;
     function svpFailed(pid) {
         const p = svpPost(pid);
         if (!p || Date.now() - (_svpFailAt[pid] || 0) < 1500) return;
         _svpFailAt[pid] = Date.now();
-        svpSay(navigator.onLine === false ? 'No internet. Not saved yet.' : `Not saved: ${svpName(p)}`, 'Try again', () => svpFix(pid), 9000);
+        const words = navigator.onLine === false ? 'No internet. Not saved yet.' : `Not saved: ${svpName(p)}`;
+        _svpFailSaid = { pid: String(pid), words };
+        svpSay(words, 'Try again', () => svpFix(pid), 9000);
+    }
+    // It went through after all (the connection came back): what was said about it is no longer true.
+    function _svpFailOver(pid) {
+        const F = _svpFailSaid;
+        if (!F || F.pid !== String(pid)) return;
+        _svpFailSaid = null;
+        if (document.querySelector('.sv-toast .sv-toast-msg')?.textContent === F.words) svpSay('Saved');
+    }
+    /* Still on its way after most of a second: the bar's own little picture turns, until the answer. */
+    async function _svpSaving(pid, comp) {
+        const mark = on => svpAll(`[data-part="${comp}"]`).forEach(b => { if (b.classList.contains('svp-st') && String(b.closest('[data-id]')?.dataset.id || _svpNow?.pid) === String(pid)) on ? b.setAttribute('aria-busy', 'true') : b.removeAttribute('aria-busy'); });
+        let on = true;
+        const at = setInterval(() => { if (on) mark(true); }, 700);
+        await svpFrame(); await _calAwaitCardSave(pid);
+        on = false; clearInterval(at); mark(false);
     }
     // true when the change is in; says it when it is not.
     async function svpLanded(pid) {
@@ -117,6 +196,7 @@ import { SVP_MON, svpAll, svpAt, svpEsc, svpFogOn, svpIcon, svpIso, svpOn, svpOn
         if (svpPost(pid)?.[key] !== status) return;        // the app asks something first, or said why not
         window.svpTell('cal');
         svpSay(`${COMP_LABELS[comp]}: ${_calStatusLabel(status)}`, 'Undo', () => _svpUndoStatus(pid, was));
+        _svpSaving(pid, comp);
         await svpLanded(pid);
     }
     async function _svpUndoStatus(pid, u) {
@@ -185,8 +265,8 @@ import { SVP_MON, svpAll, svpAt, svpEsc, svpFogOn, svpIcon, svpIso, svpOn, svpOn
     function svpText(pid, fld = 'caption', at = null) {
         const p = svpPost(pid);
         if (!p) return;
-        const long = fld === 'caption' || fld === 'caption_alt', start = String(p[fld] || '');
-        let el, state, typed = false, timer = 0, gone = false, off = null;
+        const long = fld === 'caption' || fld === 'caption_alt', text = () => String(svpPost(pid)?.[fld] || '');
+        let el, state, start = text(), seen = start, typed = false, timer = 0, gone = false, off = null;   // seen: what the server said when these words were looked at
         const done = async () => {
             if (!typed) return;
             typed = false;
@@ -196,8 +276,16 @@ import { SVP_MON, svpAll, svpAt, svpEsc, svpFogOn, svpIcon, svpIso, svpOn, svpOn
             if (!await svpLanded(pid)) return;
             if (gone && words !== start) svpSay(SVP_FIELD[fld] + ' saved', 'Undo', () => { const n = { dataset: { pid: String(pid), fld }, value: start }; _calOnFieldInput(n); _calOnFieldBlur(n); window.svpTell('cal'); svpLanded(pid); });
         };
+        const free = () => !_calPendingEdits[pid] && !_calSaveInFlight[pid] && !_calConflicts[pid]?.fields[fld] && !(fld in (_calUnsentKeys[pid]?.vals || {}));
+        // Someone else changed it while this page is open. A box with nothing new in it shows theirs; my own words are never touched.
+        const fresh = () => {
+            const now = text();
+            if (gone || !svpPost(pid) || now === seen || !free()) return;
+            if (el.value === seen) { const [a, b] = [el.selectionStart, el.selectionEnd]; el.value = now; el.setSelectionRange(a, b); start = now; typed = false; state.textContent = 'Someone else just changed it'; }
+            if (el.value === now) seen = now;
+        };
         return svpPage({ label: SVP_FIELD[fld], title: SVP_FIELD[fld], from: 'up', cls: 'svp-write', html: `<div class="svp-fog"></div><div class="svp-kept" hidden></div><textarea ${long ? '' : 'rows="1" enterkeyhint="done" '}placeholder="${long ? 'Write the caption' : 'Write it here'}" aria-label="${SVP_FIELD[fld]}"></textarea>`,
-            onClose() { gone = true; clearTimeout(timer); off?.(); done(); },
+            onClose() { gone = true; clearTimeout(timer); off?.(); if (_svpBoxNew === fresh) _svpBoxNew = null; done(); },
             wire(page, layer) {
                 svpFogOn(page, p);
                 el = svpOne('textarea', page); state = svpOne('.svp-ph small', page);
@@ -209,18 +297,22 @@ import { SVP_MON, svpAll, svpAt, svpEsc, svpFogOn, svpIcon, svpIso, svpOn, svpOn
                     bar.onclick = e => { const k = e.target.closest('[data-k]')?.dataset.k; if (!k) return; bar.hidden = true; if (k === 'save') { _calTextDraftSave(pid, fld); svpLanded(pid).then(ok => { if (ok) state.textContent = 'Saved'; }); } else { _calTextDraftDiscard(pid, fld); el.value = String(svpPost(pid)?.[fld] || ''); } };
                 }
                 const i = at ?? el.value.length;
-                el.focus({ preventScroll: true }); el.setSelectionRange(i, i); el.scrollTop = 0;
-                if (at) { const m = document.createElement('div'), c = getComputedStyle(el); m.style.cssText = `position:absolute;visibility:hidden;white-space:pre-wrap;overflow-wrap:anywhere;font:${c.font};padding:0 22px;width:${el.clientWidth}px`; m.textContent = el.value.slice(0, at); page.append(m); el.scrollTop = m.offsetHeight - 170; m.remove(); }
+                const m = at ? document.createElement('div') : null;      // the words before the tapped place, to know how far down it is; in the page before anything is measured
+                if (m) { m.className = 'svp-write-at'; m.textContent = el.value.slice(0, at); page.append(m); }
+                el.focus({ preventScroll: true }); el.setSelectionRange(i, i); el.scrollTop = m ? m.offsetHeight - 170 : 0;
+                m?.remove();
                 el.oninput = () => {
                     if (!long && /\n/.test(el.value)) { const s = el.selectionStart; el.value = el.value.replace(/\s*\n\s*/g, ' '); el.setSelectionRange(s, s); }
+                    if (free() && text() !== seen) _calNoteEditBase(pid, fld, seen);   // theirs came in under these words: the save then asks, and never writes over it
                     typed = true; bar.hidden = true; state.textContent = ''; clearTimeout(timer);
                     _calOnFieldInput(el);
                 };
                 el.onkeydown = e => { if (!long && e.key === 'Enter' && !e.isComposing) { e.preventDefault(); layer.close(); } };
+                _svpBoxNew = fresh;
                 off = svpHearSave((id, st) => {
                     if (String(id) !== String(pid) || gone) return;
                     clearTimeout(timer);
-                    if (st === 'saved' && typed) timer = setTimeout(() => { if (!_calPendingEdits[pid] && !svpTrouble(pid)) state.textContent = 'Saved'; }, 60);
+                    if (st === 'saved' && typed) timer = setTimeout(() => { fresh(); if (!_calPendingEdits[pid] && !svpTrouble(pid)) state.textContent = 'Saved'; }, 60);
                     if (st === 'error') state.textContent = navigator.onLine === false ? 'No internet. Kept on this phone.' : 'Not saved yet. Kept on this phone.';
                 });
             } });
@@ -242,6 +334,7 @@ import { SVP_MON, svpAll, svpAt, svpEsc, svpFogOn, svpIcon, svpIso, svpOn, svpOn
             } });
     }
     const _svpSaves = new Set();
+    let _svpBoxNew = null;     // the open box of words hears of every new read
     const svpHearSave = fn => { _svpSaves.add(fn); return () => _svpSaves.delete(fn); };
-    svpOn((kind, d) => { if (kind === 'save' && d) { _svpSaves.forEach(fn => fn(d.pid, d.state)); if (d.state === 'error' && !_svpSaves.size && !_isClientLink) svpFailed(d.pid); } });
-export { SVP_FIELD, SVP_LOUD, SVP_STAMPS, svpDayPick, svpDaySheet, svpFix, svpLanded, svpName, svpOwnStatus, svpStatusSheet, svpText, svpTrouble, svpTroubleHtml, svpVersionStatus, svpVersionText };
+    svpOn((kind, d) => { if (kind === 'cal') { _svpBoxNew?.(); _svpLeftLook(); } if (kind === 'save' && d) { if (d.state === 'saved') _svpFailOver(d.pid); _svpSaves.forEach(fn => fn(d.pid, d.state)); if (d.state === 'error' && !_svpSaves.size && !_isClientLink) svpFailed(d.pid); } });
+export { SVP_FIELD, SVP_LOUD, SVP_STAMPS, svpDayPick, svpDaySheet, svpFix, svpLanded, svpName, svpOwnStatus, svpSign, svpStatusSheet, svpText, svpTrouble, svpTroubleHtml, svpVersionStatus, svpVersionText };
