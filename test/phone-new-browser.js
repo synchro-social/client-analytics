@@ -140,6 +140,57 @@ function ok(c, m) { if (!c) { failures.push(m); console.error('FAIL  ' + m); } e
     await p3.close();
   }
   {
+    // Words and first impressions (the owner's points of 24 December 2026).
+    const marks = (u) => /syncview_runtime_flags\?.*eq\.calendar_(marks|placeholders)/.test(decodeURIComponent(u.href));      // day labels (for clients too) and planned posts switched on
+    await S.ctx.route(marks, (route) => route.fulfill({ status: 200, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: '[{"value":{"enabled":true,"all":true,"clients":true}}]' }));
+    const p5 = await at(390, 844, 'new'), text = (q) => p5.evaluate((s) => [...document.querySelectorAll(s)].map((n) => n.innerText.replace(/\s*\n\s*/g, ' / ').trim()), q);
+    await p5.waitForFunction(() => document.querySelector('#svp .svp-card .svp-name'), null, { timeout: 15000 }).catch(() => {});
+    await p5.locator('#svp .svp-top button').first().click(); await sleep(600);
+    const menu = (await text('#svp .svp-mplaces button')).join(' | ');
+    ok(/Kasper's review/.test(menu) && /Publish a post/.test(menu) && !/(^|\| )(Post|Review)( \||$)/.test(menu), `the menu says whose review it is, and what Post does (${menu})`);
+    await p5.locator('#svp .svp-mplaces button', { hasText: 'Publish a post' }).click(); await sleep(1200);
+    ok(/Publish a post/.test((await text('#svp .svp-top')).join()), 'that page has the same name');
+    // Kasper's list, seen by another admin: whose it is, what each post outside it waits for, and the folded line stays under the finger.
+    await p5.evaluate(() => navTo('kasper')); await sleep(2000);
+    ok(/Kasper's review/.test((await text('#svp .svp-top')).join()), 'the review page says whose it is');
+    const fold = await p5.evaluate(async () => {
+      const posts = calState.posts.filter((p) => p.name).slice(0, 3), box = () => document.querySelector('#svp .svp-kbox'), line = () => box().querySelector('.svp-ksent'), wait = (ms) => new Promise((r) => setTimeout(r, ms));
+      _svpK.now = { urgent: [], waiting: [], tweaks: Array.from({ length: 12 }, (_, i) => ({ client: 'x', post: { ...posts[i % posts.length], id: 'fold' + i, video_status: 'Tweaks Needed' } })) };
+      _svpKPaint(); box().style.height = '300px'; box().style.flex = 'none'; await wait(100);
+      const run = async () => { const at = line().getBoundingClientRect().top, seen = []; line().click(); for (let i = 0; i < 12; i++) { await wait(40); seen.push(Math.abs(line().getBoundingClientRect().top - at)); } return Math.max(...seen); };
+      box().scrollTop = 9e3; const say = line().innerText, a = await run(); box().scrollTop += line().getBoundingClientRect().top - box().getBoundingClientRect().top; await wait(60);
+      const rows = box().querySelectorAll('.svp-krow').length, tag = box().querySelector('.svp-krow .svp-tag')?.innerText, b = await run();
+      return { say: say.replace(/\s+/g, ' '), rows, tag, a, b, left: box().querySelectorAll('.svp-krow').length };
+    });
+    ok(/^Sent back to the team 12/.test(fold.say) && fold.rows === 12 && /tweaks needed/i.test(fold.tag) && !fold.left && fold.a < 2 && fold.b < 2, `the folded list says what it is, and opens and shuts under the finger (${JSON.stringify(fold)})`);
+    // A day: a label and a planned post are two things, in those words, and the sheet says what comes where.
+    await p5.evaluate(() => { navTo('calendar'); }); await sleep(900);
+    await p5.locator('#svp .svp-tabs button', { hasText: 'Week' }).click(); await sleep(900);
+    await p5.waitForFunction(() => document.querySelector('#svp .svp-mw-week [data-menu]'), null, { timeout: 8000 }).catch(() => {});
+    await p5.locator('#svp .svp-mw-week [data-menu]').first().click(); await sleep(500);
+    const dayMenu = (await text('#svp .svp-sheet')).join();
+    ok(/(Add a|Change the) label/.test(dayMenu) && /Plan a post/.test(dayMenu) && !/an idea|day's note/i.test(dayMenu), `a day offers a label or a planned post (${dayMenu.slice(0, 160)})`);
+    await p5.locator('#svp .svp-sheet button', { hasText: /(Add a|Change the) label/ }).first().click(); await sleep(600);
+    ok(/Shown with the date\. The client sees it too/.test((await text('#svp .svp-sheet')).join()), 'and its sheet says where the label comes, and who sees it');
+    await p5.goBack(); await sleep(700);
+    // Sign in: small dots, a box that makes no iPhone zoom in, the button in reach of the thumb, nothing that moves while the key is looked up.
+    await p5.evaluate(() => { _syncviewStaffIdentityClear(); }).catch(() => {});
+    await p5.evaluate(() => { void _syncviewOpenStaffIdentity({ entry: true }); }); await p5.waitForSelector('#staffIdentityKey', { timeout: 8000 }); await sleep(700);
+    const places = () => p5.evaluate(() => ['staffIdentityTitle', 'staffIdentityKey', 'staffIdentitySubmit'].map((id) => { const r = document.getElementById(id).getBoundingClientRect(); return [Math.round(r.top), Math.round(r.height)]; }).join(' '));
+    const dots = await p5.evaluate(() => { const k = getComputedStyle(document.getElementById('staffIdentityKey')); return { family: k.fontFamily.split(',')[0].replace(/["']/g, ''), size: parseFloat(k.fontSize), loaded: [...document.fonts].some((f) => /SV Dots/.test(f.family) && f.status === 'loaded'), low: innerHeight - document.getElementById('staffIdentitySubmit').getBoundingClientRect().bottom }; });
+    ok(dots.family === 'SV Dots' && dots.loaded && dots.size >= 16 && dots.low >= 0 && dots.low < 60, `a hidden key shows small dots in a box of 16px or more, the button at the bottom (${JSON.stringify(dots)})`);
+    let answer; const held = new Promise((r) => { answer = r; });
+    await p5.route('**/functions/v1/key-verify', async (route) => { if (route.request().method() === 'OPTIONS') return route.fallback(); await held; return route.fulfill({ status: 401, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: '{"ok":false}' }); });
+    await p5.locator('#staffIdentityMemberBtn').click(); await sleep(300); await p5.locator('.cc-select-option').first().click(); await sleep(200);
+    await p5.locator('#staffIdentityKey').fill('not-a-key'); const before5 = await places();
+    await p5.locator('#staffIdentitySubmit').click(); await sleep(400);
+    const during = await places(), busy = await p5.evaluate(() => document.getElementById('staffIdentitySubmit').classList.contains('is-busy'));
+    answer(); await sleep(700);
+    ok(busy && before5 === during && during === await places(), `looking up the key moves nothing (${before5} | ${during} | ${await places()})`);
+    ok(/does not fit this name/.test((await text('#staffIdentityError')).join()), 'a wrong key says so in plain words');
+    await S.ctx.unroute(marks); await p5.close();
+  }
+  {
     // Its first file does not answer: the old page opens without it. Something else comes in its place: asked for once more, then left in peace.
     for (const [how, answer] of [['never comes', () => {}], ['is a web page', (route) => route.fulfill({ contentType: 'text/html', body: '<!doctype html><p>x</p>' })]]) {
       const p4 = await S.newPage(), before = errs.length; let asked = 0;

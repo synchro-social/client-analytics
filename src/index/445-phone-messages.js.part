@@ -28,7 +28,7 @@ import { svpPostFrom } from './440-phone-today.js';
     function _svpMgRow(c) {
         const n = Number(c.unread) || 0, mine = _svpMgMine(c), at = mine ? mine.created_at : c.last_at, who = mine ? 'You' : _svpMgWho(_msgLastAsNote(c)), stuck = mine?.state === 'failed';
         const how = stuck ? 'Not sent: ' : mine?.state === 'sending' ? navigator.onLine === false ? 'Waiting: ' : 'On its way: ' : who ? who + ': ' : '';
-        return { k: 'c' + c.post_id, html: `<button type="button" class="svp-mg-row${n ? ' is-new' : ''}" data-c="${svpEsc(c.post_id)}"><span class="svp-pic"></span><div><span class="svp-mg-1"><span>${svpEsc(_msgClientName(c))}</span>${n ? `<i class="svp-mg-dot" role="img" aria-label="${n} not read"></i>` : ''}<time>${svpEsc(_calFmtCommentTime(at))}</time></span><b>${svpEsc(_svpMgName(c))}</b><p${stuck ? ' class="is-bad"' : ''}>${svpEsc(how + svpShort(mine ? mine.body : c.last_body))}</p></div></button>` };
+        return { k: 'c' + c.post_id, html: `<button type="button" class="svp-mg-row${n ? ' is-new' : ''}" data-c="${svpEsc(c.post_id)}"><span class="svp-pic"></span><div><span class="svp-mg-1"><span>${svpEsc(_msgClientName(c))}</span>${n ? `<i class="svp-mg-dot" role="img" aria-label="${n} unread"></i>` : ''}<time>${svpEsc(_calFmtCommentTime(at))}</time></span><b>${svpEsc(_svpMgName(c))}</b><p${stuck ? ' class="is-bad"' : ''}>${svpEsc(how + svpShort(mine ? mine.body : c.last_body))}</p></div></button>` };
     }
     const _svpMgNet = () => navigator.onLine === false ? 'You have no internet.' : 'Check your internet, then try again.';
     function _svpMgList() {
@@ -52,7 +52,7 @@ import { svpPostFrom } from './440-phone-today.js';
         const tabs = svpOne('.svp-tabs', M.root), few = svpOne('.svp-mg-find', M.root);
         tabs.hidden = !can || S.unavailable;
         for (const b of tabs.children) { if (b.dataset.tab === M.tab) b.setAttribute('aria-current', 'true'); else b.removeAttribute('aria-current'); }
-        const w = fresh.length ? `Not read (${fresh.length})` : 'Not read';
+        const w = fresh.length ? `Unread (${fresh.length})` : 'Unread';
         if (tabs.children[1].textContent !== w) tabs.children[1].textContent = w;
         few.hidden = !can || !S.loaded || (all.length < 9 && !M.find);
         svpBlocks(M.list, M.scroll, rows);
@@ -217,7 +217,7 @@ import { svpPostFrom } from './440-phone-today.js';
         _svpMgPage();
     }
     function _svpMgMore(c) {
-        svpSheet({ label: 'This conversation', html: `<div class="svp-sh"><span class="svp-nm">${svpEsc(_svpMgName(c))}</span></div><button type="button" class="svp-row" data-r="post">${svpIcon('cal')}<span>Open the post</span></button><button type="button" class="svp-row" data-r="unread">${svpIcon('msg')}<span>Mark as not read</span></button>`,
+        svpSheet({ label: 'This conversation', html: `<div class="svp-sh"><span class="svp-nm">${svpEsc(_svpMgName(c))}</span></div><button type="button" class="svp-row" data-r="post">${svpIcon('cal')}<span>Open the post</span></button><button type="button" class="svp-row" data-r="unread">${svpIcon('msg')}<span>Mark as unread</span></button>`,
             wire(el, sheet) {
                 let done = false;
                 el.addEventListener('click', e => {
@@ -241,7 +241,7 @@ import { svpPostFrom } from './440-phone-today.js';
         make(v) {
             const M = _svpMg;
             M.root = v; M.many = 30;
-            v.innerHTML = '<div class="svp-tabs" role="group" aria-label="Which messages"><button type="button" data-tab="all">All</button><button type="button" data-tab="new">Not read</button></div><div class="svp-scroll"><label class="svp-find svp-mg-find" hidden>' + svpIcon('search', 22) + '<input type="search" enterkeyhint="search" autocomplete="off" placeholder="Search your messages" aria-label="Search your messages"></label><div class="svp-mg-list"></div></div>';
+            v.innerHTML = '<div class="svp-tabs" role="group" aria-label="Which messages"><button type="button" data-tab="all">All</button><button type="button" data-tab="new">Unread</button></div><div class="svp-scroll"><label class="svp-find svp-mg-find" hidden>' + svpIcon('search', 22) + '<input type="search" enterkeyhint="search" autocomplete="off" placeholder="Search your messages" aria-label="Search your messages"></label><div class="svp-mg-list"></div></div>';
             M.scroll = svpOne('.svp-scroll', v); M.list = svpOne('.svp-mg-list', v);
             const f = svpOne('input', v);
             f.value = M.find;

@@ -20,11 +20,11 @@ import { svpOnClient } from './450-phone-menu.js';
        status or a day that a refresh cut off by itself (137). What it lacks is here: every save that leaves is written down on
        this phone, for its person, client and post, until the server has it, the person lets it go, or two days have passed.
        The rest of the interface asks svpTrouble(pid) whether something is wrong and svpWish(p, field) what to show.
-       Nothing is sent from here without a tap. Ideas and names of days that did not save (425) are kept in the same place. */
+       Nothing is sent from here without a tap. Planned posts and labels of days that did not save (425) are kept in the same place. */
     const SVP_PART = { video_status: 'Video', graphic_status: 'Thumbnail', caption_status: 'Caption', title_status: 'Title', scheduled_date: 'Day' };
     const SVP_KEPT = 'svp_unsaved_v1', SVP_KEPT_MS = 2 * 864e5;
     // { 'person|client|post': { client, name, edits, was, at, no } }. was: what the server said before; no: it was refused. A phone without room still has it until it is closed.
-    // An idea or the name of a day is { client, at, day, ... } (425), under its own id.
+    // A planned post or the label of a day is { client, at, day, ... } (425), under its own id.
     let _svpStore = null;
     const _svpStoreAll = () => {
         if (!_svpStore) try { _svpStore = JSON.parse(localStorage.getItem(SVP_KEPT)) || {}; } catch (e) { _svpStore = {}; }
@@ -226,7 +226,7 @@ import { svpOnClient } from './450-phone-menu.js';
         svpAskAgain(_svpOnShow(pid), Object.keys(e).filter(_svpName).map(k => [_svpName(k), _svpWords(k, e[k])]), () => svpFix(pid), () => { svpLetGo(pid); loadCalendarPosts({ background: true, skipCache: true }); });
     }
     // all: [[what, the words]]
-    const svpAskAgain = (post, all, again, drop) => _svpAskSheet(post, 'Still not saved', all.map(([a, b]) => `<b>${svpEsc(a)}</b><p>${svpEsc(b)}</p>`).join(''), 'Let it go', 'Try again', yes => yes ? again() : drop());
+    const svpAskAgain = (post, all, again, drop) => _svpAskSheet(post, 'Still not saved', all.map(([a, b]) => `<b>${svpEsc(a)}</b><p>${svpEsc(b)}</p>`).join(''), 'Discard', 'Try again', yes => yes ? again() : drop());
     // all: [[what, mine, theirs]]
     const svpAskWhose = (post, all, act) => _svpAskSheet(post, 'Someone else changed this too', all.map(([a, b, c]) => `<h3>${svpEsc(a)}</h3><b>Yours</b><p>${svpEsc(b)}</p><b>Theirs</b><p>${svpEsc(c)}</p>`).join(''), 'Use theirs', 'Keep mine', act);
     function _svpChoose(pid) {

@@ -14,17 +14,20 @@ import { _sxrCommentsFor, _sxrMsgIsTweak } from './280-samples-cards-notes.js';
 import { _sxrKasperAddCommentComp, _sxrKasperApproveAfterTweaksComp, _sxrKasperApproveComp, _sxrKasperClose, _sxrKasperDismiss, _sxrKasperLoadQueue, _sxrKasperReadFresh, _sxrKasperRequestTweakComp, _sxrKasperSendUrgentSlack, _sxrKasperState, _sxrKasperUndecidedComps, _writeUiResumeSourceRepairs } from './290-samples-writes-review.js';
 import { _kasperFreshDrawn, _kasperPaintReview, _kasperReloadReview, _kasperState } from './305-core-kasper-shared.js';
 import { KASPER_UNDO_LANDS_MS, _kasperPartSame, _kasperPartSeen, _kasperPressDone, _kasperPressKeep, _kasperPressWrite } from './306-core-kasper-presses.js';
-import { svpAll, svpAsk, svpEsc, svpGo, svpHead, svpHere, svpIcon, svpIso, svpOn, svpOne, svpPage, svpPicIn, svpPost, svpRoot, svpSay, svpSheet, svpTag, svpToastAt, svpView, svpWhen } from './410-phone-base.js';
+import { svpAll, svpAsk, svpEsc, svpGo, svpHead, svpHere, svpIcon, svpIso, svpMove, svpOn, svpOne, svpPage, svpPicIn, svpPost, svpRoot, svpSay, svpSheet, svpTag, svpToastAt, svpView, svpWhen } from './410-phone-base.js';
 import { svpHearSave } from './413-phone-unsaved.js';
 import { svpName } from './415-phone-edit.js';
 import { svpOpen } from './430-phone-post.js';
 import { svpNotes } from './435-phone-notes.js';
+import { svpMe } from './450-phone-menu.js';
 import { svpChanged, svpReview } from './455-phone-review.js';
     /* THE NEW PHONE INTERFACE: Kasper's review, and the SMM's review of one client (svpSmmReview, at the end). First a list
        of what waits, by client; then one post at a time on the shared card (455). The queue, its order, every save, its
        retries and what survives a reload are the app's own (305, 306, 330; samples 290): his answers go through the same
        functions as on a computer. Trial reels with versions and the side boards stay on the old page. */
     const _svpK = { root: null, now: null, rv: null, old: false, had: {}, run: new Map(), notes: null, all: false };
+    // Kasper himself, or another admin who looks at his list: then every heading says whose it is.
+    const _svpKMe = () => /^kasper\b/i.test(String(svpMe()?.member?.name || '').trim()), _svpKWho = () => _svpKMe() ? 'you' : 'Kasper', svpKName = () => _svpKMe() ? 'Your review' : "Kasper's review";
     const svpKTab = () => (_kasperState.tab || 'review') === 'review' && !window.__svAlfredBoard;
     const _svpKFrame = 'Tweaks are on Frame.';      // word for word as 195: every page knows this note by its words
     const _svpKRedo = "Not there yet, and there's no one thing to fix. Take a fresh look, find what's holding it back, and bring back a stronger cut.";
@@ -90,7 +93,7 @@ import { svpChanged, svpReview } from './455-phone-review.js';
     }
     function _svpKFlag(it) {
         const p = it.post;
-        if (_calKasperUrgentActive(p)) { const by = _calKasperUrgentStamp(p).by; return (by ? by.split(' ')[0] : 'Someone') + ' pinged you'; }
+        if (_calKasperUrgentActive(p)) { const by = _calKasperUrgentStamp(p).by; return (by ? by.split(' ')[0] : 'Someone') + ' pinged ' + _svpKWho(); }
         if (it._sxr) return 'Sample';
         // Only when a part he asked something on is waiting again, not because he just approved another part of it.
         return window._kasperReturnInfo?.(it)?.back.some(c => _svpKNotesOf(it, c).some(m => m.role === 'kasper')) ? 'Back after changes' : '';
@@ -121,7 +124,7 @@ import { svpChanged, svpReview } from './455-phone-review.js';
     }
     const _svpKQueue = (id, fn) => _svpKRun(id, (_svpK.run.get(id) || Promise.resolve()).then(fn));      // samples: one after the other
     const _svpKChecking = () => _kasperState.oldList || _kasperState.freshUnpainted;
-    const _svpKLeft = 'This post is not in your list any more', _svpKMoved = c => svpChanged(COMP_LABELS[c], c), _svpKNot = c => `The ${COMP_LABELS[c].toLowerCase()} is not waiting for you any more`;
+    const _svpKLeft = 'This post is not in this list any more', _svpKMoved = c => svpChanged(COMP_LABELS[c], c), _svpKNot = c => `The ${COMP_LABELS[c].toLowerCase()} is not waiting for you any more`;
     function _svpKDone(id, parts) {
         const why = svpPlain(_svpKWhy(id, parts)), bad = Object.values(_svpKFind(id)?._errors || {}).some(Boolean);
         if (!why && !bad && _kasperState.saveAlerts?.[_svpKPid(id)]) window._kasperAckAlert(_svpKPid(id));
@@ -286,7 +289,7 @@ import { svpChanged, svpReview } from './455-phone-review.js';
             },
             answered: id => { if (!one) _svpKAnswered(id); }, has: id => !!_svpKFind(id),
             more: (id, c) => _svpKMore(id, c, !!one), notes: _svpKNotes,
-            end: () => `<b>All done</b>${_svpKSplit().trials.length ? 'Your trial reels are still waiting in the list.' : 'Nothing is waiting for you.'}<button type="button" class="svp-main1" data-svp="back">Back to the list</button>`,
+            end: () => `<b>All done</b>${_svpKSplit().trials.length ? 'The trial reels are still waiting in the list.' : `Nothing is waiting for ${_svpKWho()}.`}<button type="button" class="svp-main1" data-svp="back">Back to the list</button>`,
             onClose() { _svpK.rv = null; _svpKPaint(); },
         });
         return rv;
@@ -388,7 +391,9 @@ import { svpChanged, svpReview } from './455-phone-review.js';
     }
 
     /* ---- the list ---- */
-    const _svpKRow = (it, words) => `<button type="button" class="svp-krow" data-id="${svpEsc(svpKId(it))}"><span class="svp-pic"></span><span><b>${svpEsc(svpName(it.post))}</b><small>${svpEsc(words)}</small></span>${_svpKFlag(it) && _svpKFlag(it) !== 'Sample' ? svpTag(_svpKFlag(it).replace('Back after changes', 'New version'), _calKasperUrgentActive(it.post) ? 'Tweaks Needed' : 'Kasper Approval') : ''}</button>`;
+    // tag: what a post outside the list waits for now, in the colour of that status.
+    const _svpKAt = it => { const of = _calComponentsFor(it.post).map(c => _calNormStatus(it.post[c + '_status'] || '')).filter(s => s && s !== 'N/A'), s = ['Tweaks Needed', 'In Progress', 'For SMM Approval', 'Kasper Approval', 'Alfred Review', 'Client Approval'].find(x => of.includes(x)) || of[0]; return s ? svpTag(_calStatusLabel(s), s) : ''; };
+    const _svpKRow = (it, words, tag = '') => `<button type="button" class="svp-krow" data-id="${svpEsc(svpKId(it))}"><span class="svp-pic"></span><span><b>${svpEsc(svpName(it.post))}</b><small>${svpEsc(words)}</small>${tag}</span>${_svpKFlag(it) && _svpKFlag(it) !== 'Sample' ? svpTag(_svpKFlag(it).replace('Back after changes', 'New version'), _calKasperUrgentActive(it.post) ? 'Tweaks Needed' : 'Kasper Approval') : ''}</button>`;
     function _svpKPaint() {
         const v = _svpK.root, S = _kasperState;
         if (!v || !_svpK.now && !S.error) return;
@@ -397,13 +402,13 @@ import { svpChanged, svpReview } from './455-phone-review.js';
         const groups = new Map();
         L.mine.forEach(it => { const c = it.client || it.post.client || ''; groups.set(c, (groups.get(c) || []).concat(it)); });
         const alerts = Object.values(S.saveAlerts || {}).filter(Boolean), gaps = (S.unloaded || []).length || S.error || _sxrKasperState.error;
-        const tell = [...alerts.map(a => `<div class="svp-kbad"><b>Not saved: ${svpEsc(a.name)}</b><p>${svpEsc([a.kind === 'conflict' ? svpPlain(String(a.text).split(' Your words: ')[0].replace(/^Not saved: (.)/, (m, x) => x.toUpperCase())) : 'Your answer did not go through. Open the post and press again.', ...(a.words || []).map(w => 'Your words: ' + w)].join(' '))}</p><div><button type="button" data-k="again" data-pid="${svpEsc(a.pid)}">Show it as it is now</button><button type="button" data-k="ok" data-pid="${svpEsc(a.pid)}">I saw it</button></div></div>`),
+        const tell = [...alerts.map(a => `<div class="svp-kbad"><b>Not saved: ${svpEsc(a.name)}</b><p>${svpEsc([a.kind === 'conflict' ? svpPlain(String(a.text).split(' Your words: ')[0].replace(/^Not saved: (.)/, (m, x) => x.toUpperCase())) : 'Your answer did not go through. Open the post and press again.', ...(a.words || []).map(w => 'Your words: ' + w)].join(' '))}</p><div><button type="button" data-k="again" data-pid="${svpEsc(a.pid)}">Show the latest</button><button type="button" data-k="ok" data-pid="${svpEsc(a.pid)}">OK</button></div></div>`),
             gaps ? `<div class="svp-kbad"><b>${all ? 'Some posts did not open' : 'Your list did not open'}</b><p>${navigator.onLine === false ? 'You have no internet.' : 'Check your internet, then try again.'}</p><div><button type="button" data-k="load">Try again</button></div></div>` : ''];
         // One string per line of the list, so only a line that changed is touched. Under an open review nothing is: closing it paints.
-        const html = _svpK.rv ? null : [...tell, all ? `<h1>${all === 1 ? '1 post' : all + ' posts'} to review</h1>` : ready && !S.loading && !gaps ? `<div class="svp-say"><b>All done</b>Nothing is waiting for you.</div>` : '',
+        const html = _svpK.rv ? null : [...tell, all ? `<h1>${all === 1 ? '1 post' : all + ' posts'} waiting${_svpKMe() ? ' for you' : ''}</h1>` : ready && !S.loading && !gaps ? `<div class="svp-say"><b>All done</b>Nothing is waiting for ${_svpKWho()}.</div>` : '',
             ...[...groups].flatMap(([c, list]) => [`<h2><span>${svpEsc(c)}</span></h2>`, ...list.map(it => _svpKRow(it, say(it)))]),
             ...L.trials.length ? ['<h2><span>Trial reels</span></h2>', `<button type="button" class="svp-row" data-k="old">${svpIcon('video')}<span>${L.trials.length === 1 ? '1 trial reel' : L.trials.length + ' trial reels'} to review</span><i>${svpIcon('right', 22)}</i></button>`] : [],
-            ...L.sent.length ? [`<button type="button" class="svp-row svp-ksent" data-k="sent" aria-expanded="${_svpK.all}"><span>With the team</span><em>${L.sent.length}</em><i>${svpIcon('down', 22)}</i></button>`, ..._svpK.all ? L.sent.map(it => _svpKRow(it, it.client || '')) : []] : []].filter(Boolean);
+            ...L.sent.length ? [`<button type="button" class="svp-row svp-ksent" data-k="sent"><span>Sent back to the team</span><em>${L.sent.length}</em><i>${svpIcon('down', 22)}</i></button>`, ..._svpK.all ? L.sent.map(it => _svpKRow(it, it.client || it.post.client || '', _svpKAt(it))) : []] : []].filter(Boolean);
         const box = svpOne('.svp-kbox', v);
         if (html) {
             const old = [...box.children], had = new Map(old.map(n => [n._was, n])), keep = new Set(html), pics = new Map(old.filter(n => n.dataset.id).map(r => [r.dataset.id, r.firstElementChild])), y = box.scrollTop, t = document.createElement('template');
@@ -415,6 +420,7 @@ import { svpChanged, svpReview } from './455-phone-review.js';
                 if (!n) { t.innerHTML = h; n = t.content.firstElementChild; n._was = h; const p = n.dataset.id && pics.get(n.dataset.id); if (p) n.firstElementChild.replaceWith(p); }
                 box.insertBefore(n, at);
             }
+            svpOne('.svp-ksent', box)?.setAttribute('aria-expanded', _svpK.all);
             if (box.scrollTop !== y) box.scrollTop = y;
             const by = new Map([...L.mine, ...L.sent].map(it => [svpKId(it), it]));
             svpAll('.svp-krow', box).forEach(r => { const it = by.get(r.dataset.id); if (it) svpPicIn(r.firstElementChild, it.post, 60); });
@@ -424,7 +430,7 @@ import { svpChanged, svpReview } from './455-phone-review.js';
         svpOne('.svp-kskel', v).hidden = ready || !!all;
         box.hidden = !ready && !all;
         if (!_svpK.rv) svpToastAt(n ? 158 : 92);
-        svpHead('Review');
+        svpHead(svpKName());
         _svpK.rv?.paint(); _svpK.notes?.();
         if (_kasperState.resumed?.length) { const k = _kasperState.resumed.splice(0).length; svpSay(k === 1 ? 'Your last answer was sent again' : 'Your last answers were sent again'); }
         const back = _svpRvWant?.kind === 'kasper' && !S.wantCard && _svpRvWant;
@@ -438,6 +444,20 @@ import { svpChanged, svpReview } from './455-phone-review.js';
             else svpSay('That post is not waiting for you any more', '', null, 5000);
         }
     }
+    /* The posts that went back to the team, folded open and shut. The line that is tapped stays under the finger: opened,
+       everything comes below it; shut, the list keeps the room it needs to stay where it is until it is scrolled up. */
+    function _svpKFold() {
+        const box = svpOne('.svp-kbox', _svpK.root), rows = () => { const all = [...box.children], at = all.findIndex(n => n.matches('.svp-ksent')); return at < 0 ? [] : all.slice(at + 1); };
+        if (box._shut) return;
+        // What is missing under the list to stay where it is; it goes again as he scrolls up.
+        const room = v => { box._room = Math.max(0, Math.round(v)); box.style.setProperty('--svp-kroom', box._room + 'px'); };
+        box.onscroll = () => { const up = box._y - box.scrollTop; if (box._room > 0 && up > 0) { box._y = box.scrollTop; room(box._room - up); } };
+        if (!_svpK.all) { _svpK.all = true; _svpKPaint(); room(0); rows().slice(0, 12).forEach((n, i) => svpMove(n, [{ opacity: 0, transform: `translateY(${-10 - i * 4}px)` }, { opacity: 1, transform: 'none' }], 240)); return; }
+        svpOne('.svp-ksent', box)?.setAttribute('aria-expanded', false);
+        const out = rows().map(n => svpMove(n, [{ opacity: 1 }, { opacity: 0 }], 130));
+        box._shut = true;
+        Promise.allSettled(out.map(a => a.finished)).then(() => { box._shut = false; _svpK.all = false; const y = box._y = box.scrollTop; _svpKPaint(); room(y + box.clientHeight); box.scrollTop = 9e6; room(y + box._room - box.scrollTop); box.scrollTop = y; });
+    }
     /* The old page for what is not drawn here, under the same header, with its own buttons at the bottom in place of our
        bar. Back returns to the list. */
     function _svpKOld(pid) {
@@ -450,7 +470,7 @@ import { svpChanged, svpReview } from './455-phone-review.js';
         window.svpStep.open(() => { svpOne('.svp-kback')?.remove(); set(false); });
     }
     svpView('kasper', {
-        title: 'Review',
+        get title() { return svpKName(); },
         on() { const own = svpKTab() && !_svpK.old; if (!own) _svpK.rv?.close(); return own; },
         make(v) {
             _svpK.root = v;
@@ -461,7 +481,7 @@ import { svpChanged, svpReview } from './455-phone-review.js';
                 if (r) { const it = _svpKSplit().sent.find(x => svpKId(x) === r.dataset.id); return _svpKReview(r.dataset.id, it); }
                 if (!k) return;
                 if (k.k === 'old') _svpKOld(_svpKSplit().trials[0]?.post.id);
-                else if (k.k === 'sent') { _svpK.all = !_svpK.all; _svpKPaint(); }
+                else if (k.k === 'sent') _svpKFold();
                 else if (k.k === 'load') { _kasperReloadReview(true); if (_sxrKasperState.error) _sxrKasperLoadQueue(true); }
                 else if (k.k === 'ok') window._kasperAckAlert(k.pid);
                 else if (k.k === 'again') window._kasperReloadCard(k.pid);
@@ -587,9 +607,9 @@ import { svpChanged, svpReview } from './455-phone-review.js';
                 svpSheet({ label: 'More', post: p, html: `<div class="svp-sh"><span class="svp-pic"></span><div><span class="svp-nm">${svpEsc(svpName(p))}</span></div></div><div class="svp-box">${waitsNow ? `<button type="button" class="svp-row" data-m="to">${svpIcon('send')}<span>${svpEsc(word(p, c, d))} instead</span></button>` : ''}<button type="button" class="svp-row" data-m="open">${svpIcon('cal')}<span>Open the post</span></button></div>`,
                     wire(el, sheet) { el.addEventListener('click', e => { const m = e.target.closest('[data-m]')?.dataset.m; if (!m) return; sheet.close(); if (m === 'to') _svpSmm?.all(id, [c], post => { touched.add(id); return send(id, c, d, post); }); else { _svpSmm?.close(); setTimeout(svpOpen, 260, id); } }); } });
             },
-            end: () => '<b>All done</b>Nothing of this client waits for you.<button type="button" class="svp-main1" data-svp="back">Back to the calendar</button>',
+            end: () => '<b>All done</b>No post of this client waits for a review.<button type="button" class="svp-main1" data-svp="back">Back to the calendar</button>',
             onClose() { _svpSmm = null; quietSaves(); const off = () => { if (_svpSmm) return; if (quiet()) window.__svPhoneReview = ''; else setTimeout(off, 300); }; off(); window.svpTell('cal'); },
         });
     }
     svpOn(kind => { if (kind === 'cal') _svpSmmCut(); if (_svpSmm && (kind === 'cal' || kind === 'save' || kind === 'notes')) requestAnimationFrame(() => _svpSmm?.paint()); });
-export { svpSmmList, svpSmmReview };
+export { svpKName, svpSmmList, svpSmmReview };

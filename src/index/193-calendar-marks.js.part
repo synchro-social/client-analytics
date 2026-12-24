@@ -21,7 +21,7 @@ import { _isClientLink } from './260-production-refresh-boot.js';
     const MARKS_FLAG_URL = CAL_SUPABASE_URL + '/rest/v1/syncview_runtime_flags?select=value&key=eq.calendar_marks&limit=1';
     const MARKS_EF_URL = CAL_SUPABASE_URL + '/functions/v1/calendar-placeholder-write';
     const TAG_SVG = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 8.5V3a1 1 0 0 1 1-1h5.5l5.5 5.5-6 6z"/><circle cx="5.2" cy="5.2" r=".8" fill="currentColor"/></svg>';
-    const M = { pending: 0, again: false, decorated: false, visible: false, slug: '', promo: new Set(), days: new Map(), canPromo: false, canDay: false, at: 0, busy: false, sig: '' };
+    const M = { pending: 0, again: false, decorated: false, visible: false, slug: '', promo: new Set(), days: new Map(), canPromo: false, canDay: false, clients: false, at: 0, busy: false, sig: '' };
     let _pop = null;
     let _raf = 0;
     let _obs = null;
@@ -30,6 +30,7 @@ import { _isClientLink } from './260-production-refresh-boot.js';
     function svDayLabel(iso) { return M.visible && M.slug === calClientSlug(calState.client) ? M.days.get(iso) || '' : ''; }
     // For the new phone interface (425), which draws its own days and names them with setDay.
     function svDayLabelCan() { return M.visible && M.canDay && M.slug === calClientSlug(calState.client); }
+    const svDayLabelClient = () => M.clients;   // does the client see the labels too
     const svDayLabels = () => M.visible && M.slug === calClientSlug(calState.client) ? [...M.days] : [];
     function marksLabelClean(v) { return String(v == null ? '' : v).replace(/\s+/g, ' ').trim().slice(0, 40); }
     async function marksLoad(force) {
@@ -46,11 +47,12 @@ import { _isClientLink } from './260-production-refresh-boot.js';
             ]);
             let rows = [];
             if (rowsRes.ok) { const j = await rowsRes.json().catch(() => null); if (Array.isArray(j)) rows = j; }
-            let canPromo = false, canDay = false;
+            let canPromo = false, canDay = false, clients = false;
             if (flagRes && flagRes.ok) {
                 const f = await flagRes.json().catch(() => null);
                 const v = Array.isArray(f) && f[0] && f[0].value && typeof f[0].value === 'object' ? f[0].value : null;
                 if (v && v.enabled !== false) {
+                    clients = v.clients === true;
                     if (_isClientLink) { canDay = v.clients === true; }
                     else {
                         const idn = _syncviewStaffIdentityForHeaders();
@@ -66,7 +68,7 @@ import { _isClientLink } from './260-production-refresh-boot.js';
             const days = new Map(rows.filter(r => r.kind === 'day').map(r => [String(r.key), String(r.label || '')]));
             const sig = [...promo].sort().join(',') + '#' + [...days].map(x => x.join('=')).sort().join(';') + '#' + canPromo + canDay + M.visible;
             const changed = sig !== M.sig || M.slug !== slug;
-            M.slug = slug; M.promo = promo; M.days = days; M.canPromo = canPromo; M.canDay = canDay; M.sig = sig; M.at = Date.now();
+            M.slug = slug; M.promo = promo; M.days = days; M.canPromo = canPromo; M.canDay = canDay; M.clients = clients; M.sig = sig; M.at = Date.now();
             if (changed && days.size && document.querySelector('#calBody .pocket-run-head')) _calRenderBody();   // a phone folds empty days away before it knows their labels
             if (changed) { marksSchedule(); window.svpTell?.('cal'); }   // told: the new phone interface (425)
         } catch (e) {
@@ -311,4 +313,4 @@ import { _isClientLink } from './260-production-refresh-boot.js';
     if (typeof document !== 'undefined') {
         if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', marksInit); else marksInit();
     }
-export { svDayLabel, setDay, svDayLabelCan, svDayLabels, marksLoad };
+export { svDayLabel, setDay, svDayLabelCan, svDayLabelClient, svDayLabels, marksLoad };
