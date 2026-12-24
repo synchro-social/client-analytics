@@ -6,7 +6,8 @@ import { _writeRefusalIsNetworkFailure, _writeUiFreeRebuildableStorage, _writeUi
        All, and nothing said so. One failed answer in the middle did the same.
 
        - ONE ENTRY PER PRESS, in this browser's storage before anything is sent, and off again only once it has landed or
-         he was told that it did not. 330 makes them, and its first fresh list takes up what a page that is gone left.
+         he was told that it did not. 330 makes them, and its first fresh list takes up what a page that is gone left;
+         on every other SyncView page 330 does so without a list (_kasperPressesElsewhere).
        - AN ENTRY SAYS WHAT WAS ON SCREEN (_kasperPartSeen). One that waited is compared with the card as it is now, so
          an approval never lands on a version he has not seen.
        - A REQUEST IS SENT AGAIN BY ITSELF (_kasperSend): for as long as no answer comes, and for a minute while the server
@@ -55,6 +56,8 @@ import { _writeRefusalIsNetworkFailure, _writeUiFreeRebuildableStorage, _writeUi
     }
     // Somebody else is signed in now, or nobody.
     const _kasperNotTheirs = press => !!press.owner && press.owner !== _writeUiPrincipalKey();
+    // The cards of the presses this page took over: a list read meanwhile keeps showing these very ones (330).
+    const _kasperPressCards = () => [..._kasperPressesOut.values()].filter(press => press.resumed && press.item).map(press => press.item);
     function _kasperPressStays(pid) { return [..._kasperPressesOut.values()].some(press => press.pid === pid && _kasperNotTheirs(press)); }
     /* A page with presses on their way holds a lock under its own name, which is how another page tells them from those of
        a page that is gone. Only that long: a browser never keeps a page that holds a lock ready for Back. */
@@ -199,6 +202,6 @@ import { _writeRefusalIsNetworkFailure, _writeUiFreeRebuildableStorage, _writeUi
     }
 export {
   KASPER_UNDO_LANDS_MS,
-  _kasperBusyStart, _kasperCardBusy, _kasperPartSame, _kasperPartSeen, _kasperPressDone, _kasperPressKeep, _kasperPressStays, _kasperPressTake,
+  _kasperBusyStart, _kasperCardBusy, _kasperPartSame, _kasperPartSeen, _kasperPressCards, _kasperPressDone, _kasperPressKeep, _kasperPressStays, _kasperPressTake,
   _kasperPressWrite, _kasperPressesKept, _kasperPressesLeft, _kasperSend, _kasperSendCard, _kasperSending
 };

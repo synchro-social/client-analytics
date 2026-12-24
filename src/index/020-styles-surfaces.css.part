@@ -9892,6 +9892,9 @@ button.fv-ask-w { cursor: text; }
 .fv-ask-f { flex: 1 0 100%; display: flex; gap: 6px; margin: 4px 0 2px 40px; }
 .fv-ask-f input { flex: 1 1 0; min-width: 0; height: 28px; padding: 0 9px; border: 1px solid var(--border-light); border-radius: 6px; background: var(--white); font: inherit; color: var(--text-primary); }
 /* A task in SyncLinear opens on the work (246): the cut or the picture, what to change next to it. */
+.prod-description-body.is-cut { max-height: 144px; overflow: hidden; -webkit-mask-image: linear-gradient(#000 60%, transparent); mask-image: linear-gradient(#000 60%, transparent); }
+.prod-fold { margin: -12px 0 16px -8px; }
+.prod-fold[hidden] { display: none; }
 .prod-work { --fv-h: min(56vh, 480px); display: flex; align-items: flex-start; gap: 22px; margin: 4px 0 24px; }
 .prod-cut { flex: 0 0 auto; width: calc(var(--fv-h) * var(--fv-ar, 0.5625)); max-width: 48%; }
 .prod-cut > .fv-stage-foot { display: none; }
