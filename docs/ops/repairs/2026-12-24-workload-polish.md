@@ -43,3 +43,9 @@ show a different count for the same person and day because the phone counts twea
 
 Left on purpose: work pinned by hand takes its place when saved plans arrive, because saved plans are never kept in the browser.
 Checks for all of it are in `workload-polish-browser.js`. `workload-board-browser.js` and `workload-render-browser.js` fail the same way without this change and no workflow runs them.
+
+**24 Dec, third round**, from the look at the real site after the second:
+
+- With the View menu open at the end of a page, "Show all" (any press outside the menu) did nothing: closing took away the added room, and the page moved between the press and the click. The room now goes after the click.
+- Plan + Due Date: only the first deadline box in the planned column had been moved lower, so the second still covered 5 px of a long name and stood out of date order. All of them now go below the name, in date order.
+- The scroll place comes back only when Workload itself was refreshed, not another page, and also when the tab was hidden while it loaded.
