@@ -5,7 +5,7 @@
 //   - a problem report gets a name only from the team list, and a retry of a named report still counts as a retry;
 //   - the problem list shows stuck saves, failed posts and unsent notices, and leaves test robots out;
 //   - cleaning up old journal rows keeps every line of the history and never touches a newer row;
-//   - the monthly timer (20261224050000) is one job that runs that same step;
+//   - the monthly timer (20261224060000) is one job that runs that same step;
 //   - the migrations apply twice.
 // Needs WRITE_REFUSAL_TEST_PG=<psql connection args> naming a THROWAWAY server.
 const assert = require('assert/strict');
@@ -20,7 +20,7 @@ const psql = (sql, database) => run(['-c', sql], database), file = f => run(['-f
 const MIGRATION = 'supabase/migrations/20261223180000_card_history_and_site_problems.sql';
 const TRIAL_WORDS = 'supabase/migrations/20261223230000_card_history_trial_words.sql';
 const CLEANUP = 'supabase/migrations/20261223190000_card_change_journal_cleanup.sql';
-const MONTHLY = 'supabase/migrations/20261224050000_card_change_journal_monthly.sql';
+const MONTHLY = 'supabase/migrations/20261224060000_card_change_journal_monthly.sql';
 const rows = sql => JSON.parse(psql(`select coalesce(jsonb_agg(to_jsonb(x)), '[]') from (${sql}) x`));
 const history = (client = 'clienta', card = 'card1', surface = 'calendar') => rows(`select * from public.card_history_v1('${surface}', '${client}', '${card}')`);
 
@@ -172,7 +172,7 @@ try {
   assert.equal(JSON.stringify([history(), history('clientb')]), all, 'not one line of a card is lost');
   assert.throws(() => psql('select public.card_change_journal_cleanup_v1(100); delete from card_change_journal'), /card_change_journal_immutable/, 'closed again after each step');
 
-  // The monthly timer (20261224050000), on a stand-in for pg_cron: applied twice it is one job, and its command is the step above.
+  // The monthly timer (20261224060000), on a stand-in for pg_cron: applied twice it is one job, and its command is the step above.
   psql(`create schema cron; create table cron.job (jobid bigint generated always as identity, jobname text, schedule text, command text);
     create function cron.schedule(text, text, text) returns bigint language sql as 'insert into cron.job (jobname, schedule, command) values ($1, $2, $3) returning jobid';
     create function cron.unschedule(bigint) returns boolean language sql as 'delete from cron.job where jobid = $1 returning true'`);
