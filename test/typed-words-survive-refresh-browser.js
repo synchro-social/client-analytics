@@ -345,7 +345,7 @@ const BOXES = [
     await box.click(); await t.page.keyboard.press('Control+A'); await t.page.keyboard.type('New words');
     let go; t.behave.hold = new Promise(done => { go = done; });
     await pickAndRefresh(t, 'Tweaks Needed', 'caption');
-    const saving = () => t.page.evaluate(id => !!_calSaveInFlight[id], t.id);
+    const saving = () => t.page.evaluate(id => typeof _calSaveInFlight !== 'undefined' && !!_calSaveInFlight[id], t.id);
     expect(await until(saving), 'T10: the status is being saved again after the refresh');
     expect(await until(async () => await box.inputValue() === 'New words', 2000) && await saving(), 'T10: the words are in their box while it is (' + await box.inputValue() + ')');
     expect(/Caption not saved yet/.test(await t.page.locator(t.card).innerText()), 'T10: and the card says they are not saved');

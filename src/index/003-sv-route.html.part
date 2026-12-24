@@ -17,6 +17,14 @@
         //   /graphics_review  the graphic parts at Rocio Approval (?board=graphics inside; /rocio and ?board=rocio, its old addresses, still open it)
         //   /video_review     the edit bot's videos at Video Review (?board=video inside)
         // Read once, before anything else, so every later read agrees.
+        // A board open out of sight to send what was left on it (306) is a tab of its own: an iframe would share this tab's own storage.
+        if (window.name === 'sv-board-presses' && window.parent !== window) try {
+            var own = {};
+            Object.defineProperty(window, 'sessionStorage', { configurable: true, value: {
+                getItem: function (k) { return Object.prototype.hasOwnProperty.call(own, k) ? own[k] : null; }, setItem: function (k, v) { own[k] = String(v); },
+                removeItem: function (k) { delete own[k]; }, clear: function () { own = {}; }, key: function (i) { return Object.keys(own)[i] || null; }, get length() { return Object.keys(own).length; }
+            } });
+        } catch (e) {}
         try {
             var PARTS = {
                 graphic: { at: 'Rocio Approval', who: 'Rocio', next: 'SMM', nextStatus: 'For SMM Approval' },

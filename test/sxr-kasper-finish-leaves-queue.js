@@ -60,6 +60,9 @@ function _kasperPaintReview() {}
 let failOnce = false;
 function _sxrKasperPersist(it, patch) { if (failOnce) { failOnce = false; return Promise.reject(new Error('x')); } persisted.push(patch); return Promise.resolve(); }
 const _kasperState = { sxrRepairs: [] };
+function _sxrKasperPressKeep() { return null; }   // what keeps a press over a refresh, and what sends it again: sample-kasper-quick-presses-browser.js
+function _sxrKasperPressDone() {}
+const _kasperSend = send => send();
 function setTimeout() {}
 `;
 

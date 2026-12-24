@@ -46,7 +46,7 @@ import {
   _kasperPersistCache, _kasperPersistPost, _kasperSamplePartition, _kasperSetSaveAlert, _kasperSamplesMerged,
   _kasperScrapping, _kasperState, _kasperFreshDrawn, _kasperFreshLanded, _kasperOldListHold
 } from './305-core-kasper-shared.js';
-import {
+import { _kasperBoardsLeft,
   KASPER_UNDO_LANDS_MS, _kasperBusyStart, _kasperCardBusy, _kasperPartSame, _kasperPartSeen, _kasperPressDone, _kasperPressKeep, _kasperPressTake,
   _kasperPressCards, _kasperPressStays, _kasperPressWrite, _kasperPressesLeft, _kasperSend
 } from './306-core-kasper-presses.js';
@@ -2488,8 +2488,9 @@ import { svTrialErrorText, svTrialPrimeAll, svTrialRouted, svTrialScrap, svTrial
         else _kasperPressesResume(left, []);
     }
     if (typeof window !== 'undefined' && window.addEventListener) {
-        setTimeout(_kasperPressesElsewhere, 1000);
-        setInterval(_kasperPressesElsewhere, 15000);
+        const look = () => { _kasperPressesElsewhere(); _kasperBoardsLeft().catch(() => {}); };
+        setTimeout(look, 1000);
+        setInterval(look, 15000);
     }
     async function _kasperResumeCard(list, item) {
         const answers = press => ['approve', 'change', 'undo'].includes(press.act);

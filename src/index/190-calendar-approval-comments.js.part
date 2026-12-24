@@ -18,6 +18,7 @@ import {
   _calIsCollabOn, _calLabelColorTags, _calReviewCapCardHtml, _calSetCommentsFor, calClientSlug, calState
 } from './130-calendar-model-cache.js';
 import { _calEsc, _calEscAttr, _jsAttrArg, _svDraftClear, _svDraftClearIf, _svDraftFields, _svDraftNoteHtml, _svDraftNorm, _svDraftRead, _svDraftSave } from './131-core-html.js';
+import { svTypedKeep } from './137-core-typed-boxes.js';
 import { _calParseIso } from './132-calendar-dates-ids.js';
 import { _calNameSyncScheduleRefresh } from './125-title-name-rule.js';
 import {
@@ -4957,6 +4958,7 @@ import { svWhoPaint } from './199-who-has-it.js';
         // Only the component the comment belongs to flips status. Overall
         // card status is recomputed from all three sub-statuses (lower-wins).
         if (trigger === 'smm_resolved_last') svUsageDecision(post[subKey], next, which, 'calendar', calState.view);
+        svTypedKeep('cal', calClientSlug(calState.client), pid, subKey, post[subKey], next);   // a refresh before the save is done keeps it (137)
         post[subKey] = next;
         post.status = computeOverallStatus(post);
         post.updated_at = new Date().toISOString();

@@ -376,7 +376,7 @@ async function sectionsAndReload() {
 function samplesSandbox({ fresh, finishFails = false }) {
   const calls = { upsert: 0, status: 0, alerts: [], repaint: 0 };
   const fns = [constLine('SXR_COMPONENTS'), constLine('SXR_PRIORITY'), constLine('SXR_REVIEW_COMPONENTS'), must('computeSampleOverallStatus'),
-    must('_sxrKasperApplyAndPersist'), maybe('_sxrKasperReadFresh'), must('_sxrKasperFindItem')].join('\n\n');
+    must('_sxrKasperInTurn'), must('_sxrKasperApplyAndPersist'), maybe('_sxrKasperReadFresh'), must('_sxrKasperFindItem')].join('\n\n');
   const p = { id: 's1', name: 'Fixture sample', video_status: 'Kasper Approval', graphic_status: 'Kasper Approval', status: 'Kasper Approval', updated_at: '2026-10-01T16:00:00.000Z' };
   const it = { post: p, slug: 'testslug', client: 'Test Client' };
   const s = Object.assign({
@@ -384,6 +384,7 @@ function samplesSandbox({ fresh, finishFails = false }) {
     CAL_SUPABASE_URL: 'https://x', CAL_SUPABASE_ANON_KEY: 'k', SXR_TABLE: 'sample_reviews',
     fetch: async () => ({ ok: !!fresh, json: async () => [fresh] }),
     _sxrKasperState: { items: [it], saving: {}, writeGen: 0, drafts: {} },
+    _kasperSend: async (send, fits) => { if (fits) await fits(); return send(); }, _sxrKasperPressKeep: (act, item, comp, more) => Object.assign({}, more), _sxrKasperPressDone: () => {}, _sxrKasperTurn: {},   // 306 and 291: sent again while nothing answers, and written down first
     _kasperState: { sxrRepairs: [] },
     _writeUiOnlineFirst: async () => {},
     _sxrSetLastLocalWriteAt: () => {}, _sxrKasperRepaint: () => { calls.repaint++; },
@@ -457,6 +458,7 @@ async function samplesFinishAndCloseAreNotQuiet() {
     const s = {
       Date, JSON, Object, Array, String, Promise, console,
       _sxrKasperState: { items: [it], dismissed: {}, closed: {} },
+      _kasperSend: async (send, fits) => { if (fits) await fits(); return send(); }, _sxrKasperPressKeep: (act, item, comp, more) => Object.assign({}, more), _sxrKasperPressDone: () => {}, _sxrKasperTurn: {},   // 306 and 291: sent again while nothing answers, and written down first
       _sxrKasperFindItem: id => (s._sxrKasperState.items || []).find(x => x.post.id === id),
       _sxrKasperUndecidedComps: () => [], _sxrKasperPostHasUnresolvedKasperTweak: () => true,
       _sxrKasperLatestMsgAt: () => '2026-10-01T16:00:00.000Z', _sxrKasperAppendFinishLog: () => {}, _kasperMarkSeenAt: () => {},

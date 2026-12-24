@@ -41,7 +41,7 @@ const settle = page => page.waitForTimeout(400);
 
 async function newPage(browser, o) {
   const slug = o.client ? 'testclient' : 'fixtureclient';
-  const state = { flag: o.flag, marks: (o.marks || []).slice(), writes: [], failNext: false };
+  const state = { flag: o.flag, marks: (o.marks || []).slice(), writes: [], failNext: false, slowNext: 0 };
   const ctx = await browser.newContext(o.phone ? { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true } : { viewport: { width: 1440, height: 900 } });
   if (!o.client) await seedStaffGate(ctx);
   const page = await ctx.newPage();
@@ -56,6 +56,7 @@ async function newPage(browser, o) {
     if (/client-token-verify/.test(p)) { let bd = {}; try { bd = JSON.parse(r.postData() || '{}'); } catch (e) {} return json({ ok: true, valid: true, active: true, strict: true, protocol: 'syncview-client-entry-v1', slug: bd.slug, view: bd.view || 'calendar', display_name: NAME }); }
     if (p === '/functions/v1/calendar-placeholder-write') {
       const body = JSON.parse(r.postData() || '{}'); state.writes.push(body);
+      if (state.slowNext) { const ms = state.slowNext; state.slowNext = 0; await new Promise(r => setTimeout(r, ms)); }
       if (state.failNext) { state.failNext = false; return json({ ok: false, error: 'boom' }, 500); }
       if (body.action === 'promo_set') { state.marks = state.marks.filter(m => !(m.kind === 'promo' && m.key === body.post_id)); if (body.on) state.marks.push({ kind: 'promo', key: body.post_id, label: '' }); }
       if (body.action === 'day_label_set') { state.marks = state.marks.filter(m => !(m.kind === 'day' && m.key === body.date)); if (body.label) state.marks.push({ kind: 'day', key: body.date, label: body.label }); }
@@ -127,6 +128,15 @@ const count = (page, sel) => page.locator(sel).count();
       await page.waitForFunction(() => !document.querySelector('.cal-card[data-pid="c1"] [data-sv-mark="badge"]'));
       await settle(page);
       ok(state.writes.some(w => w.action === 'promo_set' && w.post_id === 'c1' && w.on === false), 'flipping off sends promo_set off');
+      // On and off again while the first is slow: what was pressed last stays, on the page and in the database.
+      state.slowNext = 1200;
+      const sent = state.writes.length;
+      await page.click('.cal-card[data-pid="c1"] [data-sv-mark="promo-sw"]');
+      await page.waitForSelector('.cal-card[data-pid="c1"] [data-sv-mark="badge"]');
+      await page.click('.cal-card[data-pid="c1"] [data-sv-mark="promo-sw"]');
+      await page.waitForTimeout(2600);
+      ok(state.writes.length === sent + 2 && !state.marks.some(m => m.kind === 'promo' && m.key === 'c1'), 'on and off in quick succession ends off in the database');
+      ok(await page.locator('.cal-card[data-pid="c1"] [data-sv-mark="badge"]').count() === 0, 'and on the page');
       await view(page, 'month');
       ok(await page.locator('.cal-month-pill [data-sv-mark="badge"]').count() === 1, 'Month shows one promo badge');
       ok(await page.locator('[data-sv-mark="day"]:not(.ghost)').first().textContent() === 'Shoot day', 'Month shows the day label');
@@ -152,6 +162,10 @@ const count = (page, sel) => page.locator(sel).count();
       await page.click('.cal-ph-pop .cal-ph-save');
       await page.waitForFunction(d => { const c = document.querySelector('.cal-month-cell[data-iso="' + d + '"] [data-sv-mark="day"]'); return c && c.classList.contains('ghost'); }, d2, { timeout: 8000 });
       ok(true, 'a failed save puts the label back');
+      await page.locator('.sv-toast button', { hasText: 'Try again' }).click();
+      await page.waitForFunction(d => { const c = document.querySelector('.cal-month-cell[data-iso="' + d + '"] [data-sv-mark="day"]'); return c && c.textContent === 'Will fail'; }, d2, { timeout: 8000 });
+      await settle(page);
+      ok(state.marks.some(m => m.key === d2 && m.label === 'Will fail'), 'Try again saves the same words');
       await view(page, 'week');
       ok(await page.locator('.cal-week-card [data-sv-mark="badge"]').count() >= 1, 'Week shows the promo badge');
       ok(await page.locator('.cal-week-col [data-sv-mark="day"]').count() >= 1, 'Week shows day chips');

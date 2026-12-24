@@ -192,24 +192,33 @@ import { _isClientLink } from './260-production-refresh-boot.js';
     }
     function marksSchedule() { if (!_raf) _raf = requestAnimationFrame(marksDecorate); }
 
-    async function marksWrite(payload, slug) {
-        const resp = await fetch(MARKS_EF_URL, { method: 'POST', headers: _calUpsertHeaders('ui', MARKS_EF_URL), body: JSON.stringify({ client: slug, ...payload }) });
+    /* One at a time, in the order they were pressed: promo on and off again within a slow moment went out side by side, and
+       the one the server took last won (24 Dec 2026). Each goes to the server even when the page is left meanwhile. */
+    let _marksTurn = Promise.resolve();
+    function marksWrite(payload, slug) {
+        const turn = _marksTurn.then(() => marksSend(payload, slug));
+        _marksTurn = turn.catch(() => {});
+        return turn;
+    }
+    async function marksSend(payload, slug) {
+        const resp = await fetch(MARKS_EF_URL, { method: 'POST', keepalive: true, headers: _calUpsertHeaders('ui', MARKS_EF_URL), body: JSON.stringify({ client: slug, ...payload }) });
         const json = await resp.json().catch(() => null);
         if (!resp.ok || !json || !json.ok) throw new Error((json && json.error) || ('HTTP ' + resp.status));
         return json;
     }
-    async function marksRun(payload, apply, revert) {
-        const slug = M.slug;
-        if (slug !== calClientSlug(calState.client)) { showToast('Could not save that. Please try again.'); return; }
+    async function marksRun(payload, apply, revert, slug = M.slug) {
+        const here = () => slug === M.slug;   // "Try again" can be pressed after another client was opened
+        if (here() && slug !== calClientSlug(calState.client)) { showToast('Could not save that. Please try again.'); return; }
         M.pending++;
-        apply(); marksSchedule();
+        if (here()) { apply(); marksSchedule(); }
         try { await marksWrite(payload, slug); M.pending--; M.at = 0; if (!M.pending) marksLoad(true); }
         catch (e) {
             M.pending = Math.max(0, M.pending - 1);
             console.warn('[Calendar] mark write failed', e);
-            try { _writeUiRecordSaveFailure('calendar', 'calendar_mark', e, null, { client_slug: M.slug }); } catch (_) {}
-            revert(); marksSchedule();
-            showToast('Could not save that. Please try again.');
+            try { _writeUiRecordSaveFailure('calendar', 'calendar_mark', e, null, { client_slug: slug }); } catch (_) {}
+            // Something newer pressed on the same one stays; otherwise what the server has is read again after the last save.
+            if (!M.pending) { if (here()) revert(); M.at = 0; marksSchedule(); marksLoad(true); }
+            showToast('Could not save that. Please try again.', { actionLabel: 'Try again', onAction: () => marksRun(payload, apply, revert, slug) });
         }
     }
     function setPromo(id, on) {

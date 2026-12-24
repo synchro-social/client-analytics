@@ -1,3 +1,4 @@
+import { showToast } from './040-shared-briefs.js';
 import { _writeRefusalIsNetworkFailure, _writeUiFreeRebuildableStorage, _writeUiGatewayError, _writeUiPrincipalKey } from './120-calendar-flags-write-repair.js';
     /* KASPER'S PRESSES: WRITTEN DOWN FIRST, SENT UNTIL THEY LAND (Sidney, 21 Dec 2026: "nothing should be ever lost").
 
@@ -70,11 +71,11 @@ import { _writeRefusalIsNetworkFailure, _writeUiFreeRebuildableStorage, _writeUi
         try { return JSON.parse(localStorage.getItem(key)); } catch (e) { return null; }
     }
     // Everything this person has on its way in this browser, oldest first.
-    function _kasperPressesKept() {
+    function _kasperPressesKept(from = KASPER_PRESS_KEY) {
         const owner = _writeUiPrincipalKey(), kept = [];
         try {
             for (const key of Object.keys(localStorage)) {
-                if (!key.startsWith(KASPER_PRESS_KEY)) continue;
+                if (!key.startsWith(from)) continue;
                 const press = _kasperPressRead(key);
                 if (!press || !(Date.now() - Date.parse(press.at) < KASPER_PRESS_MAX_MS)) localStorage.removeItem(key);
                 else if (press.owner === owner) kept.push(press);
@@ -116,6 +117,40 @@ import { _writeRefusalIsNetworkFailure, _writeUiFreeRebuildableStorage, _writeUi
         return true;
     }
 
+    /* THE OTHER BOARDS' PRESSES (bug hunt, 24 Dec 2026). Kasper's own, Alfred's, the graphics and the video board are one
+       page at four addresses: which status a part waits at, where an approval sends it and whose name it carries are read
+       from the address (003). So what one of them left is sent by that same board, open out of sight on this page for as
+       long as it takes, and by its own rules. Nothing is opened when nothing was left. What it has to say is said here (040). */
+    const KASPER_BOARD_PRESSES = { '': '', _alfred: 'alfred', _rocio: 'graphics', _video: 'video' };
+    const KASPER_FRAME = 'sv-board-presses', KASPER_FRAME_MS = 45000;
+    const _kasperBoardKey = suffix => 'syncview_kasper_press_v1' + suffix + ':';
+    let _kasperFrameTurns = 0, _kasperFrameNext = 0;
+    async function _kasperBoardsLeft() {
+        if (window.name === KASPER_FRAME || document.getElementById(KASPER_FRAME) || Date.now() < _kasperFrameNext || navigator.onLine === false || !_writeUiPrincipalKey()) return;
+        for (const [suffix, board] of Object.entries(KASPER_BOARD_PRESSES)) {
+            const key = _kasperBoardKey(suffix), kept = () => _kasperPressesKept(key);
+            if (key === KASPER_PRESS_KEY || !kept().length) continue;
+            const held = async () => (await navigator.locks.query()).held.map(lock => lock.name);
+            const sending = async () => { const open = await held(); return kept().some(press => open.includes(key + press.page)); };
+            if (await sending()) continue;   // a page of that board has them, or is about to answer for them
+            if (document.getElementById(KASPER_FRAME)) return;
+            const frame = document.createElement('iframe'), since = Date.now();
+            window.__svBoardSays = showToast;
+            Object.assign(frame, { id: KASPER_FRAME, name: KASPER_FRAME, hidden: true, tabIndex: -1, src: '/today' + (board ? '?board=' + board : '') });
+            frame.setAttribute('aria-hidden', 'true');
+            document.body.appendChild(frame);
+            const look = setInterval(async () => {
+                const left = kept().length;
+                if (left && (Date.now() - since < KASPER_FRAME_MS || await sending().catch(() => false))) return;
+                clearInterval(look);
+                frame.remove();
+                // It never got to them (the page did not open, or their card cannot be read now): again, each time later.
+                _kasperFrameTurns = left ? _kasperFrameTurns + 1 : 0;
+                _kasperFrameNext = left ? Date.now() + Math.min(30, 2 ** _kasperFrameTurns) * 60000 : 0;
+            }, 1500);
+            return;
+        }
+    }
     // The cards with a save of his running or queued. A new read of the list leaves these as they are (330).
     const _kasperBusy = new Map();   // card id -> how many
     function _kasperBusyStart(pid) {
@@ -201,7 +236,7 @@ import { _writeRefusalIsNetworkFailure, _writeUiFreeRebuildableStorage, _writeUi
         }
     }
 export {
-  KASPER_UNDO_LANDS_MS,
+  KASPER_UNDO_LANDS_MS, _kasperBoardsLeft,
   _kasperBusyStart, _kasperCardBusy, _kasperPartSame, _kasperPartSeen, _kasperPressCards, _kasperPressDone, _kasperPressKeep, _kasperPressStays, _kasperPressTake,
   _kasperPressWrite, _kasperPressesKept, _kasperPressesLeft, _kasperSend, _kasperSendCard, _kasperSending
 };
