@@ -254,7 +254,7 @@ import { svpNotes, svpNotesNew, svpNotesStuck } from './435-phone-notes.js';
         const s = svCardPostState(p);
         if (!s) return null;
         const bad = s.stuck || s.failed.length > 0, lead = s.lead, day = s.at?.day, time = s.at?.time, today = day === svpIso(new Date()), out = lead.status === 'posted' ? 'Posted' : Date.parse(lead.due) > Date.now() ? 'Goes out' : '';
-        if (bad) return { bad, stuck: s.stuck, failed: s.failed, card: s.stuck ? "Can't go out" : s.some ? 'Not on ' + _svpNet(lead).label : "Didn't go out", full: s.stuck ? 'Instagram signed out' : s.some ? `Didn't go out on ${_svpNet(lead).label}` : "Didn't go out" + (time ? ', ' + time : '') };
+        if (bad) return { bad, stuck: s.stuck, failed: s.failed, card: s.stuck ? "Can't go out" : s.some ? 'Not on ' + _svpNet(lead).label : "Didn't go out", full: s.stuck ? 'Instagram signed out' : s.some ? `Didn't go out on ${_svpNet(lead).label}` : "Didn't go out" + (time ? ', ' + time.replace(' ', '\u00a0') : '') };
         const own = !day || day === svpWish(p, 'scheduled_date').slice(0, 10), icons = s.nets.map(n => _svpNet(n).icon || '').join('');
         if (!time || !out) return { card: 'Going out now', full: 'Going out now', icons };
         return { card: own ? time : `${out} ${svpWhen(day).replace(/^\w+ /, '')}`, full: `${out} ${today ? 'today, ' : own ? '' : svpWhen(day) + ', '}${time}`, icons };

@@ -827,8 +827,9 @@ import { _isClientLink } from './260-production-refresh-boot.js';
     function _fvClock() {
         const v = FV_STAGE.video, d = _fvDuration();
         const now = _fvSp('.fv-now'), dur = _fvSp('.fv-dur'), scrub = _fvSp('.fv-scrub');
-        if (now) now.textContent = svFrameTime(v ? v.currentTime : 0);
-        if (dur) dur.textContent = d ? ' / ' + svFrameTime(d) : '';
+        // Written only when it says something else: every writing makes the phone work out the whole page again.
+        const put = (el, words) => { if (el && el.textContent !== words) el.textContent = words; };
+        put(now, svFrameTime(v ? v.currentTime : 0)); put(dur, d ? ' / ' + svFrameTime(d) : '');
         if (scrub && d && !FV_STAGE.scrubbing) {
             scrub.value = String(Math.round(((v ? v.currentTime : 0) / d) * 1000));
             scrub.style.setProperty('--fv-pos', ((v ? v.currentTime : 0) / d * 100).toFixed(2) + '%');
