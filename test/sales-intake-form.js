@@ -51,12 +51,17 @@ const src = [
   grabConst('SI_PROCESSOR_DOMAINS'),
   grabConst('SI_PRICES'),
   grabConst('SI_REGULAR_TERMINATION'),
+  grabConst('SI_FOUR_WEEK_COMMITMENT'),
+  grabConst('SI_FOUR_WEEK_SCHEDULE'),
+  grabConst('SI_FOUR_WEEK_TERMINATION'),
   grabConst('SI_BILLING_LABELS'),
   grabConst('SI_CADENCE_LABELS'),
   grabFunc('_siIsStandardBilling'),
   grabFunc('_siAllowsCustomAmount'),
   grabFunc('_siRequiresCadence'),
   grabFunc('_siResolveBillingCadence'),
+  grabFunc('_siIsFourWeekRegular'),
+  grabFunc('_siRegularTermination'),
   grabFunc('_siLinkChoiceForBilling'),
   grabFunc('_siAmountForBilling'),
   grabFunc('_siParseUsd'),
@@ -74,7 +79,7 @@ const src = [
 const api = new Function(src + `
   return { SI_STRIPE_LINKS, SI_COMMAS_LINKS, SI_PAYMENT_LINKS, SI_PROCESSOR_LABELS,
     SI_PROCESSOR_DOMAINS,
-    SI_PRICES, SI_REGULAR_TERMINATION, SI_BILLING_LABELS, SI_CADENCE_LABELS,
+    SI_PRICES, SI_REGULAR_TERMINATION, SI_FOUR_WEEK_COMMITMENT, SI_FOUR_WEEK_SCHEDULE, SI_FOUR_WEEK_TERMINATION, SI_BILLING_LABELS, SI_CADENCE_LABELS,
     _siIsStandardBilling, _siAllowsCustomAmount, _siRequiresCadence, _siResolveBillingCadence,
     _siLinkChoiceForBilling, _siAmountForBilling, _siParseUsd, _siPlainUsd, _siFmtUsd,
     _siContractDateWords, _siDisplayFields, _siResolvePaymentLink,
@@ -211,6 +216,36 @@ ok('one-time deal with pasted link + custom clause passes',
   ok('custom recurring billing label includes cadence', s.billing_display_label === 'Custom recurring - Every 4 weeks', s.billing_display_label);
   ok('custom recurring billing line previews the actual cadence', s.billing_line === 'custom recurring, billed every 4 weeks', s.billing_line);
   ok('custom recurring contract period matches cadence', s.billing_period_words === 'per four (4) week period', s.billing_period_words);
+}
+
+// 5b) Agreement wording per deal type. Only four week deals with the Regular ending
+// can stop after four weeks; every other deal keeps the wording it had.
+{
+  const OLD_COMMITMENT = 'This Agreement operates on a minimum commitment of three (3) consecutive four-week terms ("Quarterly Term"), billed in advance.';
+  const custom = { termination_clause_type: 'custom', termination_clause_custom: 'Typed ending.' };
+  const build = (over) => api._siBuildSubmission(valid(over));
+  const locksIn = (s) => /Quarterly Term|three \(3\)/.test(s.commitment_words + s.billing_schedule_words + s.termination_clause_text);
+  [{ billing_type: 'monthly' }, { billing_type: 'custom_recurring', billing_cadence: 'four_week' }].forEach(deal => {
+    const s = build(deal);
+    ok(deal.billing_type + ' four week deal, regular ending: no 12 week lock-in', !locksIn(s), s);
+    ok(deal.billing_type + ' four week deal, regular ending: uses the four week texts',
+      s.commitment_words === api.SI_FOUR_WEEK_COMMITMENT && s.billing_schedule_words === api.SI_FOUR_WEEK_SCHEDULE
+      && s.termination_clause_text === api.SI_FOUR_WEEK_TERMINATION, s);
+    const c = build(Object.assign({}, deal, custom));
+    ok(deal.billing_type + ' four week deal, typed ending: wording unchanged',
+      c.commitment_words === OLD_COMMITMENT && c.termination_clause_text === 'Typed ending.'
+      && c.billing_schedule_words.indexOf('every four (4) weeks from the original start date') > -1, c);
+  });
+  [{ billing_type: 'quarterly' }, { billing_type: 'custom_recurring', billing_cadence: 'twelve_week' }].forEach(deal => {
+    const s = build(deal);
+    ok(deal.billing_type + ' twelve week deal: wording unchanged',
+      s.commitment_words === OLD_COMMITMENT && s.termination_clause_text === api.SI_REGULAR_TERMINATION
+      && s.billing_schedule_words.indexOf('every twelve (12) weeks from the original start date') > -1, s);
+  });
+  const once = build(Object.assign({ billing_type: 'one_time' }, custom));
+  ok('one-time deal: wording unchanged',
+    once.commitment_words === 'This is a one-time engagement with a fixed scope; no recurring commitment applies.'
+    && once.termination_clause_text === 'Typed ending.', once);
 }
 
 // 6) Email preview link behavior.

@@ -61,7 +61,7 @@ to F106/F107's containment and truthful-completion gates.
 | 10 | Invoice amount | text currency (USD) | yes | Monthly standard ($2,997) and Quarterly standard ($7,991) show a fixed summary only. Free entry appears only for Custom recurring and One-time project fee. |
 | 11 | Payment processor | radio | yes | **Stripe** or **Commas**. Added 2026-08-20. Deliberately has **no default** — it decides which account the money lands in, so Kasper must pick it explicitly rather than inherit a silent one. |
 | 12 | Payment link | fixed summary or url | yes | Resolved from **processor × billing type**: Monthly standard shows that processor's fixed 4-week link, Quarterly standard its fixed 12-week link. Custom recurring and One-time show only a pasted custom link field, which must belong to the processor picked in field 11. The internal link-choice value remains hidden so the n8n payload stays compatible. |
-| 13 | Termination clause | radio | yes | **Regular** → the standard clause (verbatim text below; also to be hosted on synchrosocial.com, not Notion). **Custom** → a textarea appears and Kasper pastes the clause. Both options show for every billing type. |
+| 13 | Termination clause | radio | yes | **Regular** → the standard clause for the billing: twelve week wording or four week wording (both below). **Custom** → a textarea appears and Kasper pastes the clause. Both options show for every billing type. |
 | 14 | Referred by | text | no | From the reference form; the only optional field on it. |
 
 **Dropped:** the ACH-vs-credit-card payment-method option from call 2 — Kasper said
@@ -83,8 +83,16 @@ not re-deciding this.
 
 The wording is quarterly-specific ("full three (3) consecutive four-week terms").
 That's fine by design: per call 1 the form simply offers Regular/Custom on every
-deal and Kasper chooses — for non-quarterly deals he'll paste a Custom clause. Do
-not auto-couple the clause to the billing type.
+deal and Kasper chooses.
+
+### Four week deals (replaces "do not auto-couple the clause", December 2026)
+
+A four week deal (Monthly, or Custom recurring every 4 weeks) with the **Regular** ending gets
+its own commitment, payment and ending wording, so the client can stop after any four weeks.
+Before this, Regular put the 12 week minimum on every deal. Twelve week deals, one-time deals
+and every Custom ending keep their wording. The texts are `SI_FOUR_WEEK_COMMITMENT`,
+`SI_FOUR_WEEK_SCHEDULE` and `SI_FOUR_WEEK_TERMINATION` in the form, and the n8n Build Row node
+holds the same texts and writes them into the agreement: change both together.
 
 ### Pricing (current package)
 
