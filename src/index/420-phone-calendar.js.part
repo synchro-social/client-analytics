@@ -81,13 +81,17 @@ import { svpPickFirst } from './450-phone-menu.js';
         const S = _svpCal, root = S.root, C = calState;
         if (!root || _isClientLink) return;      // a client's link has its own Month (470)
         svpHead(C.client || 'Pick a client', true);
-        if (S.client !== C.client) { S.client = C.client; S.ids = []; S.here = 0; S.fresh = true; _svpStrip().replaceChildren(); _svpStrip().scrollLeft = 0; }
+        if (S.client !== C.client) { S.soft = S.client ? 1 : 0; S.client = C.client; S.ids = []; S.here = 0; S.fresh = true; _svpStrip().replaceChildren(); _svpStrip().scrollLeft = 0; }
         const list = svpPosts(), wait = C.client && !list.length && (C.loading || C.postsClient !== C.client) && !C.error;
         const tab = svpOne('.svp-tabs [aria-current]', root);
         for (const b of svpAll('.svp-tabs button', root)) if ((b.dataset.tab === S.tab) !== b.hasAttribute('aria-current')) { if (b.dataset.tab === S.tab) b.setAttribute('aria-current', 'true'); else b.removeAttribute('aria-current'); }
         svpOne('.svp-calsheet', root).hidden = S.tab !== 'sheet'; svpOne('.svp-calmonth', root).hidden = S.tab !== 'month'; svpOne('.svp-calweek', root).hidden = S.tab !== 'week';
         svpTabIn(svpTabTo(tab, svpOne('.svp-tabs [aria-current]', root)), svpOne('.svp-cal' + S.tab, root));
         svpPostPaint();
+        // Another client: grey boxes only when it takes a moment, and what comes in comes in softly.
+        const soft = S.soft, come = svpOne('.svp-cal' + S.tab, root);
+        if (soft === 1 && wait) { S.soft = 2; svpSoft(come, undefined, 160, { delay: 150 }); }
+        else if (soft && !wait) { S.soft = 0; svpSoft(come, { opacity: 0, transform: 'translateY(8px)' }, 200); }
         if (S.tab !== 'sheet') { svpMonthPaint(S.tab, wait); return; }
         if (!C.client) return _svpCalSay(svpPickFirst());
         if (wait) return _svpCalSay(_svpCalSkel());
