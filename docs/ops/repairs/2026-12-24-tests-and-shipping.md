@@ -18,3 +18,5 @@
   - `archived-restore` holds on to facts, no longer to whole sentences.
 - **Known and left:** the 47 saves without such a test (`node test/save-moments-coverage.js --list`).
 - **Undo:** revert the merge. Nothing in the database changed.
+
+24 Dec, later: with #244 in main, `calendar-thumb-folder-in-files-browser.js` failed on both tries, and also one time in four on main itself. A real fault on the page: on a phone card the open Files menu was redrawn whole when the filming plans answer arrived, so the row under the finger or the focus was gone. `_calFilesMenuRefresh` now replaces only a row whose link changed, as it already did on the desktop Sheet. The test holds the plans answer until the menu is open, so it checks this every time.

@@ -38,6 +38,8 @@ const card = (i, folder) => ({
 });
 const CARDS = [card(1, true), card(2, false), card(3, true)];
 
+// The filming plans answer waits here when a case holds it, so it lands while the Files menu is open.
+let plansWait = null;
 async function routeBackend(page, origin) {
   await page.route('**/*', async route => {
     const r = route.request(); const u = new URL(r.url());
@@ -47,6 +49,7 @@ async function routeBackend(page, origin) {
     const p = u.pathname; const sp = u.searchParams;
     if (u.hostname === 'example.invalid' && /thumb/.test(p)) return route.fulfill({ status: 200, contentType: 'image/svg+xml', body: THUMB_SVG });
     if (p === '/functions/v1/key-verify') return json({ ok: true, role: 'admin', member: { id: 'm1', name: 'Browser Staff', role: 'admin', team: null } });
+    if (/filming-plans/.test(p) && r.method() === 'GET') { if (plansWait) await plansWait; return json({}); }
     if (p === '/functions/v1/thumbnail-folder-resolve') return json({ ok: true, skipped: 'fixture' });
     if (r.method() === 'POST') return json({ ok: true });
     if (p === '/rest/v1/clients') return json([{ slug: SLUG, display_name: NAME, active: true, kind: 'video' }]);
@@ -137,8 +140,17 @@ async function cases(browser, origin, label, viewport, mobile) {
   // Keyboard: the menu opens from Enter, and the folder row takes focus like any other link.
   await page.keyboard.press('Escape');
   await page.waitForTimeout(150);
+  // The plans answer lands after the menu is open: the row under the finger or the focus must stay the same row.
+  let letPlansIn; plansWait = new Promise(r => { letPlansIn = r; });
+  const plansAnswer = page.waitForResponse(r => /filming-plans/.test(r.url()) && r.request().method() === 'GET', { timeout: 10000 });
   const k = await openFiles(page, 'c1', true);
   expect(!!k.focused, `${L}: Enter opens the Files menu with focus inside it (${k.focused})`);
+  await page.evaluate(() => { window.__filesRow = document.activeElement; });
+  letPlansIn(); plansWait = null;
+  await plansAnswer;
+  await page.waitForTimeout(200);
+  const kept = await page.evaluate(() => !!window.__filesRow && window.__filesRow.isConnected && document.activeElement === window.__filesRow);
+  expect(kept, `${L}: the open menu keeps its rows and the focus when the filming plans answer arrives`);
   const reach = await page.evaluate(() => { const a = document.querySelector('#calFilesMenu a[data-files-kind="thumbfolder"]'); if (!a) return false; a.focus(); return document.activeElement === a; });
   expect(reach, `${L}: the Thumbnail folder row can take keyboard focus`);
   await page.keyboard.press('Escape');
