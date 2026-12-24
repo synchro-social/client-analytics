@@ -64,11 +64,12 @@ function openStore(): Store {
     },
     async codes() {
       const { data, error } = await db.from("staff_passes")
-        .select("id,member_id,created_at,last_used_at,member:team_members!staff_passes_member_id_fkey(name)")
-        .eq("kind", "code").is("revoked_at", null).order("created_at", { ascending: false }).limit(200);
+        .select("id,member_id,created_at,last_used_at,member:team_members!staff_passes_member_id_fkey(name),issuer:team_members!staff_passes_issued_by_fkey!inner(id)")
+        .eq("kind", "code").is("revoked_at", null).eq("issuer.active", true).eq("issuer.role", "admin")   // the only codes that still work
+       .order("created_at", { ascending: false }).limit(200);
       if (error) throw error;
       return (data || []).map((row) => {
-        const { member, ...rest } = row as unknown as Omit<Code, "member"> & { member: { name: string } | null };
+        const { member, issuer: _issuer, ...rest } = row as unknown as Omit<Code, "member"> & { member: { name: string } | null; issuer: unknown };
         return { ...rest, member: member?.name || "" };
       });
     },

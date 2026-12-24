@@ -19,7 +19,7 @@ Owner's go: 24 Dec 2026. Client links are not part of this and do not change.
 | --- | --- | --- |
 | `session` | One signed-in browser | 90 days after the person last opened SyncView |
 | `robot` | A robot's own key | When it is cancelled |
-| `code` | An emergency code that works without Google. It only opens the sign-in, never a function | When it is cancelled |
+| `code` | An emergency code that works without Google. It only opens the sign-in, never a function | When it is cancelled, or when the admin who made it is no longer an active admin. Sign-ins made with it end then too |
 
 `staff_logins` says which Google account belongs to which person. It is its own table because the browser can read `team_members`.
 

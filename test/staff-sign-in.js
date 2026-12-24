@@ -76,7 +76,7 @@ const RSA = { name: 'RSASSA-PKCS1-v1_5', modulusLength: 2048, publicExponent: ne
       settings: async () => w.flag, loginBySub: async x => login(l => l.google_sub === x), loginByEmail: async x => login(l => l.email === x),
       bind: async (id, sub) => { const l = w.logins.find(r => r.member_id === id && !r.google_sub); if (l) l.google_sub = sub; return !!l; },
       member: async id => people[id] || null,
-      addPass: async r => { w.passes.push({ id: 'p' + (w.passes.length + 1), ...r }); return 'p' + w.passes.length; },
+      addPass: async r => { w.passes.push({ id: 'p' + (w.passes.length + 1), ...r }); if (w.onAdd) w.onAdd(); return 'p' + w.passes.length; },
       cancel: async id => { for (const p of w.passes) if (p.id === id || p.parent_id === id) p.revoked_at = 'now'; }, used: async id => { w.passes.find(p => p.id === id).last_used_at = 'now'; },
       codes: async () => w.passes.filter(p => p.kind === 'code' && !p.revoked_at).map(p => ({ id: p.id, member_id: p.member_id, member: people[p.member_id].name, created_at: '', last_used_at: p.last_used_at || null })),
       log: async e => { w.log.push(e); },
@@ -84,7 +84,9 @@ const RSA = { name: 'RSASSA-PKCS1-v1_5', modulusLength: 2048, publicExponent: ne
     const resolve = async (given, kinds) => {
       if (w.down) return { ok: false, status: 503, code: 'authorization_unavailable' };
       const hash = await P.staffPassHash(String(given)), p = w.passes.find(r => r.token_hash === hash && !r.revoked_at && kinds.includes(r.kind)), m = p && people[p.member_id];
-      return m && m.active ? { ok: true, id: p.id, kind: p.kind, role: P.roleForStaffMember(m.role), member: m } : { ok: false, status: 401, code: 'staff_pass_not_valid' };
+      const by = p && people[p.issued_by];
+      if (p && (p.kind === 'code' || p.parent_id) && !(by && by.active && by.role === 'admin')) return { ok: false, status: 401, code: 'staff_pass_not_valid' };
+      return m && m.active ? { ok: true, id: p.id, kind: p.kind, role: P.roleForStaffMember(m.role), member: m, issued_by: p.issued_by || null } : { ok: false, status: 401, code: 'staff_pass_not_valid' };
     };
     const google = async (cred, client) => cred && client === CLIENT ? { ok: true, identity: cred } : { ok: false, status: 401, code: 'google_not_valid' };
     w.ask = (body, key = '') => I.signIn(body, key, { store, google, resolve, now: () => NOW });
@@ -128,6 +130,16 @@ const RSA = { name: 'RSASSA-PKCS1-v1_5', modulusLength: 2048, publicExponent: ne
   ok((await w.ask({ action: 'code_cancel', id: w.passes.find(p => p.kind === 'code').id }, boss)).status === 200, 'an admin cancels it');
   err(await w.ask({ action: 'code', code }), 401, 'code_not_valid', 'then it does not work any more');
   err(await w.ask({ action: 'sign_out' }, byCode), 401, 'sign_in_needed', 'and the sign-in made with it has ended too');
+  const second = (await w.ask({ action: 'code_add', member_id: 'ed' }, boss)).body, viaSecond = (await w.ask({ action: 'code', code: second.code })).body.pass;
+  ok(w.passes.at(-1).parent_id === second.id && w.passes.at(-1).issued_by === 'boss', 'a sign-in made with a code remembers the code and the admin who made it');
+  people.boss.active = false;
+  err(await w.ask({ action: 'code', code: second.code }), 401, 'code_not_valid', 'the admin who made it is switched off: they cannot come back in with it');
+  err(await w.ask({ action: 'sign_out' }, viaSecond), 401, 'sign_in_needed', 'nor stay in with it');
+  people.boss.active = true;
+  w.onAdd = () => { w.passes.find(p => p.id === second.id).revoked_at = 'now'; };
+  err(await w.ask({ action: 'code', code: second.code }), 401, 'code_not_valid', 'cancelled while it is being used: refused');
+  ok(w.passes.at(-1).revoked_at === 'now', 'and no sign-in is left behind');
+  w.onAdd = null;
   for (let i = 0; i < 5; i++) await w.ask({ action: 'code_add', member_id: 'ed' }, boss);
   err(await w.ask({ action: 'code_add', member_id: 'ed' }, boss), 409, 'too_many_codes', 'five codes for a person at most');
   ok((await w.ask({ action: 'sign_out' }, ed)).status === 200 && (await w.ask({ action: 'sign_out' }, ed)).status === 401, 'signing out ends the pass');

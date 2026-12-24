@@ -141,6 +141,13 @@ const ok = (c, m) => { if (c) console.log('  ok  ' + m); else { failures++; cons
       ok(await signedIn(w) && (await w.id()).key === PASS, 'D a good code opens the app without a name, and is not what is kept');
       await w.close();
     },
+    async D2() {
+      const w = await world({});
+      await w.page.fill('#staffIdentityKey', CODE);
+      await w.page.click('#staffIdentitySubmit');
+      ok(await signedIn(w) && (await w.id()).key === PASS, 'D2 with the Google switch off a code still opens the app');
+      await w.close();
+    },
     async E() {
       const w = await world({ flag: ON, gsi: 'blocked' });
       await w.page.waitForSelector('#staffIdentityError:not(:empty)');

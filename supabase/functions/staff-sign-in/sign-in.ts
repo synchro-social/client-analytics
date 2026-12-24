@@ -58,7 +58,7 @@ export async function signIn(body: Record<string, unknown>, key: string, deps: D
   const now = deps.now || Date.now;
   const resolve = deps.resolve || ((given: unknown, kinds?: readonly string[]) => resolveStaffPass(given, {}, kinds));
 
-  async function open(member: StaffPassMember, via: string, parent: string | null): Promise<Answer> {
+  async function open(member: StaffPassMember, via: string, code: { id: string; issued_by?: string | null } | null): Promise<Answer> {
     const role = roleForStaffMember(member.role);
     if (!role) return refuse(403, "not_on_team_list");
     const pass = newStaffPass();
@@ -66,9 +66,18 @@ export async function signIn(body: Record<string, unknown>, key: string, deps: D
       member_id: member.id,
       kind: "session",
       token_hash: await staffPassHash(pass),
-      parent_id: parent,
+      parent_id: code && code.id,
+      issued_by: code && code.issued_by,
       expires_at: new Date(now() + SESSION_MS).toISOString(),
     });
+    // Cancelled while it was being used: the new sign-in was not there yet to be cancelled with it.
+    if (code) {
+      const still = await resolve(body.code, ["code"]);
+      if (!still.ok) {
+        await store.cancel(id);
+        return still.status === 503 ? refuse(503, "unavailable") : refuse(401, "code_not_valid");
+      }
+    }
     await store.log({ actor: member.name, role, ok: true, reason: "signed_in", payload: { via, member_id: member.id, pass_id: id } });
     return {
       status: 200,
@@ -106,7 +115,7 @@ export async function signIn(body: Record<string, unknown>, key: string, deps: D
       return refuse(401, "code_not_valid");
     }
     await store.used(found.id);
-    return await open(found.member, "code", found.id);
+    return await open(found.member, "code", found);
   }
 
   // Everything below is for somebody signed in with their own pass. A shared role key cannot make codes.

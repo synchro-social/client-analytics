@@ -1891,7 +1891,7 @@ import { WL_FILTERS_KEY, wlState } from './066-core-workload-state.js';
                 return;
             }
             if (event.key !== 'Tab') return;
-            const focusable = Array.from(overlay.querySelectorAll('button:not([disabled]), input:not([disabled]):not([type="hidden"]), [href], [tabindex]:not([tabindex="-1"])'))
+            const focusable = Array.from(overlay.querySelectorAll('button:not([disabled]), input:not([disabled]):not([type="hidden"]), iframe, [href], [tabindex]:not([tabindex="-1"])'))   // iframe: Google's button
                 .filter(element => !element.hidden && element.getClientRects().length);
             if (!focusable.length) {
                 event.preventDefault();
@@ -1993,7 +1993,7 @@ import { WL_FILTERS_KEY, wlState } from './066-core-workload-state.js';
             event.preventDefault();
             const member = roster.find(row => String(row.id) === String(memberInput.value));
             const roleKey = key.value.trim();
-            const code = !!google && svIsPass(roleKey);   // an emergency code says by itself who it is
+            const code = svIsPass(roleKey);   // an emergency code says by itself who it is, also when the Google switch is off
             if (!member && !code) { showError('Choose your name.', memberTrigger); return; }
             if (!roleKey) { showError('Enter your role key.', key); return; }
             showError('');
