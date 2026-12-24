@@ -1,8 +1,8 @@
         #svp { display: none; }   /* the new phone interface: its own styles (025) come only to who has it */
     </style>
 <!-- The new phone interface (002): its styles and first script, only for who has it. When the file did not come, the old page opens. -->
-<script id="svPhoneStart">svPhoneNewStart();</script>
-<script>if (svPhoneNew()) svPhoneNewSync();</script>
+<script id="svPhoneStart">window.svPhoneNewStart();</script>
+<script>if (window.svPhoneNew()) window.svPhoneNewSync();</script>
 </head>
 <body>
 <script>
