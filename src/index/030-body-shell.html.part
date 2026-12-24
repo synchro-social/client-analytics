@@ -888,7 +888,7 @@ window.svpPics = (function () {
         if (!img) { img = new Image(); img.alt = ''; img.draggable = false; img.decoding = 'async'; box.prepend(img); }
         img.classList.remove('ok');
         // far: not in sight yet, so its cut is worked out a frame later, when nothing has to be laid out for it.
-        const soft = t => { if (box._svpKey !== key || !t) return; box._svpTiny = t; box.dispatchEvent(new Event('svp-shape')); if (fitQ.push(box) === 1) queueMicrotask(() => { const all = fitQ.splice(0); fit(...all); all.forEach(b => b._svpTiny && b.style.setProperty('--svp-fog', b._svpTiny.fog)); }); };
+        const soft = t => { if (box._svpKey !== name || !t) return; box._svpTiny = t; box.dispatchEvent(new Event('svp-shape')); if (fitQ.push(box) === 1) queueMicrotask(() => { const all = fitQ.splice(0); fit(...all); all.forEach(b => b._svpTiny && b.style.setProperty('--svp-fog', b._svpTiny.fog)); }); };
         tiny(url).then(t => far ? requestAnimationFrame(() => soft(t)) : soft(t));
         const steps = [...new Set([sized(url, fine(wide)), url])];
         const next = () => { const u = steps.shift(); if (u) img.src = u; else none(); };
@@ -1005,8 +1005,8 @@ window.svpEarly = (function () {
         const tab = c => { const s = norm(p[c + '_status']); return waits(p, c) || /^(Approved|Scheduled|Posted|Tweaks Needed)$/.test(s) ? `<button type="button" data-p="${c}"${c === k ? ' aria-current="true"' : ''}><span>${c === 'graphic' ? 'Visual' : NAME[c]}</span></button>` : ''; };
         const words = k === 'title' ? said(p.youtube_title) || said(p.name) : k === 'caption' ? said(p.caption) : '';
         E.box = document.createElement('div'); E.box.className = 'svp-c-host';
-        E.box.innerHTML = `<section class="svp-rv is-card"><article class="svp-rvc" data-part="${k}"><div class="svp-rvs"><span class="svp-pic" data-id="${esc(p.id)}"></span><div class="svp-rvt">${words ? `<p>${esc(words)}</p>` : ''}</div>${k === 'video' && film(p) ? `<button type="button" class="svp-rvp" data-r="play" aria-label="Play">${icon('play', 30)}</button>` : ''}</div><nav class="svp-tabs">${parts(p).map(tab).join('')}</nav>`
-            + `<div class="svp-rvl"><div class="svp-rvh"><h2>${esc(said(p.name) || 'Untitled')}</h2><span class="svp-rvo">${list.length > 1 ? '1 of ' + list.length : ''}</span><p>${sub}</p><div class="svp-rvi"><button type="button" data-r="notes" aria-label="Notes">${icon('msg', 22)}</button><button type="button" data-r="more" aria-label="More">${icon('more', 22)}</button></div></div><div class="svp-pair">${skel('height:52px;border-radius:15px').repeat(2)}</div></div></article></section>`;
+        E.box.innerHTML = `<section class="svp-rv is-card"><article class="svp-rvc" data-part="${k}"><div class="svp-rvs"><span class="svp-pic" data-id="${esc(p.id)}"></span><div class="svp-rvt">${words ? `<p>${esc(words)}</p>` : ''}</div><div class="svp-rvn"></div>${k === 'video' && film(p) ? `<button type="button" class="svp-rvp" data-r="play" aria-label="Play">${icon('play', 30)}</button>` : ''}</div><nav class="svp-tabs">${parts(p).map(tab).join('')}</nav>`
+            + `<div class="svp-rvl"><div class="svp-rvh"><h2>${esc(said(p.name) || 'Untitled')}</h2><span class="svp-rvo">${list.length > 1 ? '1 of ' + list.length : ''}</span><p>${sub}</p><div class="svp-rvi"><button type="button" data-r="notes" aria-label="Notes">${icon('msg', 22)}</button><button type="button" data-r="more" aria-label="More">${icon('more', 22)}</button></div></div><div class="svp-pair">${skel('height:50px;border-radius:15px').repeat(2)}</div></div></article></section>`;
         v.removeAttribute('aria-hidden'); v.replaceChildren(E.box);
         E.pic = one('.svp-pic', E.box);
         // The frame takes the shape of the picture (455 shape).
