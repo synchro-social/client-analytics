@@ -33,3 +33,13 @@ purpose: the pop-up link reads "SyncLinear", the empty-notes wording, and the fi
 show a different count for the same person and day because the phone counts tweaks.
 
 **Undo.** Revert the merge. No data, setting or function changed.
+
+**24 Dec, second round.** The look at the real site after the first round found faults the invented board did not show; fixed the same day:
+
+- The board jumped 50 px when it opened: a test client's work was drawn until the list of test clients arrived. The browser now remembers that list for the first paint (`syncview_workload_test_client_keys_v1`); it is still read again on every load.
+- At the end of a page, a choice in the View menu left the menu over its own button. The page now scrolls by what moved, so menu and button keep their distance.
+- Plan + Due Date at 1024: a deadline box in the same column covered a name of two lines (it now starts 14 px lower), and the week needed sideways scrolling (its smallest width is 740 px, was 800).
+- Hover names stand one to a line; "Video 6 — Video 6 - ..." says its number once (display only, the saved title is untouched); a refresh or Back returns to the scroll place, for the tab only.
+
+Left on purpose: work pinned by hand takes its place when saved plans arrive, because saved plans are never kept in the browser.
+Checks for all of it are in `workload-polish-browser.js`. `workload-board-browser.js` and `workload-render-browser.js` fail the same way without this change and no workflow runs them.
