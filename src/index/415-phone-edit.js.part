@@ -210,4 +210,4 @@ import { SVP_MON, svpAll, svpAt, svpEsc, svpFogOn, svpIcon, svpIso, svpOn, svpOn
     const _svpSaves = new Set();
     const svpHearSave = fn => { _svpSaves.add(fn); return () => _svpSaves.delete(fn); };
     svpOn((kind, d) => { if (kind === 'save' && d) { _svpSaves.forEach(fn => fn(d.pid, d.state)); if (d.state === 'error' && !_svpSaves.size) svpFailed(d.pid); } });
-export { SVP_FIELD, svpDaySheet, svpFix, svpName, svpOwnStatus, svpStatusSheet, svpText, svpTrouble, svpTroubleHtml };
+export { SVP_FIELD, svpDaySheet, svpFix, svpLanded, svpName, svpOwnStatus, svpStatusSheet, svpText, svpTrouble, svpTroubleHtml };

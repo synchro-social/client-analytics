@@ -2770,7 +2770,7 @@ import { svWhoPaint } from './199-who-has-it.js';
                 const away = entry.surface === 'prod' ? !(document.getElementById('prodRoot') && _prodOpenRowId() === pid)
                     : entry.surface === 'sxr' ? _sxrOpenCommentsPid !== pid
                     : entry.surface === 'msg' ? !(typeof window._msgIsShowing === 'function' && window._msgIsShowing(pid))
-                    : entry.surface === 'notes' && _calOpenCommentsPid !== pid;
+                    : entry.surface === 'notes' && _calOpenCommentsPid !== pid && !window.svpNotesShowing?.(pid);
                 if (away) showToast('Your comment was not sent: \u201c' + String(entry.body || '').slice(0, 60) + '\u201d', { actionLabel: 'Retry', duration: 12000, onAction: () => _noteOutboxRetry(id) });
             }
             return ok;
@@ -5166,4 +5166,4 @@ export {
   _kasperCompReviewable, _kasperOpenTweakCount, _kasperPanelComps, _kasperUndecidedComps,
   _noteBackInBoxSet, _noteIsDoublePress, _noteOutboxAsComment, _noteOutboxDrop, _noteOutboxFor, _noteOutboxGet, _noteOutboxPut, _noteOutboxResume, _noteOutboxSend, _noteOutboxSet, _noteOutboxTry,
   _noteOutboxStatusHtml, renderCalReview, _calCaptionEditBodyHtml,
-  _calComposeComp, _calComposeCompOf, _calNotesStageSync, openCalPreview, _calNotesWarm };
+  _calComposeComp, _calComposeCompOf, _calNotesStageSync, openCalPreview, _calNotesWarm, _calAvatarInitial, _calClientWaits, _calCommentReplies, _calCommentRoots, _calComposeCompsFor, _calDropRequest, _calKeepRequest, _calOpenTweaksForComp, _calRequestArrived, _calRequestPrefix, _calResolveDestReason, _calResolveDestRecommend, _calReviewSendingNote, _calSaveCommentEdit, _calSetNoteDone, _noteOutboxInList, _noteOutboxLive, _noteOutboxRetry };
