@@ -82,6 +82,13 @@ export function pastWriteDeadline(startedMs, nowMs) {
    second; still losing after that many means something writes the card without end, and the page's Retry is the better answer. */
 export const SAVE_TRIES = 4;
 
+/* The time a save writes on the card: now, and always after the time the card has. An open page keeps the newer of two copies by
+   this time, so a save landing after somebody else's must not carry the earlier moment it was asked at. */
+export function saveTime(existingAt, nowMs) {
+  const before = Date.parse(clean(existingAt));
+  return new Date(Number.isFinite(before) && before >= nowMs ? before + 1 : nowMs).toISOString();
+}
+
 export function rosterAllows(value, client) {
   const slug = clean(client).toLowerCase();
   if (!slug || !value || typeof value !== "object" || Array.isArray(value)) return false;

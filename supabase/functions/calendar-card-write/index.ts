@@ -53,6 +53,7 @@ import {
   responsePayload,
   rosterAllows,
   SAVE_TRIES,
+  saveTime,
   scalarPayloadForExisting,
   stripPrivate,
 } from "./logic.mjs";
@@ -167,7 +168,6 @@ Deno.serve(async (req: Request) => {
   try { body = JSON.parse(await req.text()) as JsonMap; }
   catch (_e) { return json({ ok: false, error: "invalid body" }, 400); }
 
-  const now = isoNow();
   const actor = ledgerActor(req);
   let client = "";
   let id = "";
@@ -186,7 +186,7 @@ Deno.serve(async (req: Request) => {
   );
 
   try {
-    const built = buildIncoming(body, now, normalizeBrowserWriteClient) as { client: string; row: JsonMap };
+    const built = buildIncoming(body, isoNow(), normalizeBrowserWriteClient) as { client: string; row: JsonMap };
     client = built.client;
     id = clean(built.row.id);
     const principal = await authorizeBrowserWrite(supabase, req, client, FN);
@@ -200,6 +200,8 @@ Deno.serve(async (req: Request) => {
     for (tries = 1; ; tries += 1) {
       const existingRead = await readExisting(supabase, client, id);
       existing = existingRead.row;
+      const now = saveTime(existing.updated_at, Date.now());
+      built.row.updated_at = now;
       const incomingLink = has(built.row, "linear_issue_id") ? clean(built.row.linear_issue_id) : "";
       const twins = await readLinkTwins(supabase, client, incomingLink);
       const guarded = applyGuards(built.row, existing, twins, existingRead.failed, Date.now()) as JsonMap;

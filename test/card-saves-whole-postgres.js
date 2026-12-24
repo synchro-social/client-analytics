@@ -165,17 +165,27 @@ const meanwhile = (sql, always) => { beforeSave = async () => { if (!always) bef
     ok('refused: an error is answered', r.status === 500 && r.body.ok === false && r.body.error === 'calendar update failed');
     ok('and nothing is saved, not the notes either', now.caption === 'Stays' && noteIds(now.video_tweaks) === 'n1' && !events(id).length && changes(id) === 0);
 
-    // Somebody else saves in between.
+    // Somebody else saves in between. Their time on the card is later than the moment this save was asked at.
+    const later = new Date(Date.now() + 60000).toISOString();
     id = card({ video_status: 'In Progress', name: 'Old name', caption_tweaks: JSON.stringify([note('n1')]) });
-    meanwhile(`update public.calendar_posts set video_status = 'Kasper Approval', name = 'Their name', linear_issue_id = 'their-link', caption_tweaks = ${lit(JSON.stringify([note('n1'), note('theirs')]))}, updated_at = 'later' where id = '${id}'`);
+    meanwhile(`update public.calendar_posts set video_status = 'Kasper Approval', name = 'Their name', linear_issue_id = 'their-link', caption_tweaks = ${lit(JSON.stringify([note('n1'), note('theirs')]))}, updated_at = '${later}' where id = '${id}'`);
     r = await save({ id, video_status: 'Approved', linear_issue_id: '', caption_tweaks: JSON.stringify([note('n1'), note('mine')]) });
     now = row(id);
     ok('somebody else saved in between: read and decided again', r.body.ok === true && calls.filter((c) => c === 'rpc calendar_card_save_v1').length === 2);
     ok('their name, their link and both notes are there, and my status', now.name === 'Their name' && now.linear_issue_id === 'their-link'
       && noteIds(now.caption_tweaks) === 'n1,theirs,mine' && now.video_status === 'Approved');
+    ok('my save carries a later time than theirs, on the card and in the answer', now.updated_at > later && r.body.post.updated_at === now.updated_at);
     const status = events(id).find((e) => e.action === 'status_change');
     ok('the history says what the status really was, once', status.from_status === 'Kasper Approval' && events(id).filter((e) => e.action === 'status_change').length === 1);
     ok('and does not claim their link was taken off, or their note is mine', !events(id).some((e) => /link/.test(e.action)) && JSON.stringify(events(id).find((e) => e.action === 'comment_add').payload.added) === '["mine"]');
+
+    // The same with the time the page last saw the card, as Kasper's page, SyncMate and the auto-posted job send it: the known answer.
+    id = card({ name: 'Old name', updated_at: '2026-12-24T09:00:00.000Z', caption_tweaks: JSON.stringify([note('n1')]) });
+    meanwhile(`update public.calendar_posts set cta = 'Theirs', updated_at = '2026-12-24T09:05:00.000Z' where id = '${id}'`);
+    r = await save({ id, name: 'Mine', caption_tweaks: JSON.stringify([note('n1'), note('mine')]) }, { comments_base_at: '2026-12-24T09:00:00.000Z' });
+    now = row(id);
+    ok('with a base time: "someone else updated this card", even for another field, and nothing is written', r.status === 200 && r.body.conflict === true
+      && /someone else updated this card \(name\)/.test(r.body.error) && now.name === 'Old name' && now.cta === 'Theirs' && noteIds(now.caption_tweaks) === 'n1' && !events(id).length);
 
     // The same moment written another way is not a change: urgent times are time columns.
     id = card({ video_urgent_pinged_at: '2026-12-24T09:30:00.123456+02:00', video_status_at: '2026-12-24T09:30:00Z' });
