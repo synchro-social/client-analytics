@@ -18,7 +18,7 @@ import { _jsAttrArg } from './131-core-html.js';
 import { _svSkel } from './133-core-loading-skeletons.js';
 import { _thumbCompareScheduleAvailability } from './160-calendar-organize-ui.js';
 import { _kasperApplyAccess, _kasperForgetAdmin, _linearIntakePurgeSensitiveState } from './200-intake-data-startup.js';
-import { PROD_CREATE_DRAFT_KEY, _prodCachePurge, _prodState } from './210-production-state-writes.js';
+import { PROD_CREATE_DRAFT_KEY, _prodCachePurge, _prodState, _prodForgetFilters } from './210-production-state-writes.js';
 import { _prodClearLayer } from './220-production-attribution-views.js';
 import { _prodComments } from './230-production-create-comments.js';
 import {
@@ -30,6 +30,7 @@ import {
   CA_RECENT_KEY, CC_ICON_EYE, KASPER_FILMING_CACHE_KEY, _ccCloseSelect, _ccOpenSelectId,
   _ccSelectHtml, _ccTogglePasswordField, _kasperFallbackToReview, _kasperState
 } from './305-core-kasper-shared.js';
+import { WL_FILTERS_KEY, wlState } from './066-core-workload-state.js';
     /* ============================================================
        CLIENT ONBOARDING MODULE  (standalone, private-link page)
        Reachable ONLY via ?onboarding=<token>. Mirrors ?intake=1: bypasses the
@@ -853,7 +854,8 @@ import {
       form.querySelectorAll('[data-ob]').forEach(el=>{ const k=el.getAttribute('data-ob'); if(d[k]!=null && typeof d[k]!=='object') el.value=d[k]; });
       form.querySelectorAll('[data-ob-radio]').forEach(g=>{ const v=d[g.getAttribute('data-ob-radio')]; if(v){ const i=g.querySelector('input[value="'+v+'"]'); if(i) i.checked=true; } });
       form.querySelectorAll('[data-ob-multi]').forEach(g=>{ const arr=d[g.getAttribute('data-ob-multi')]; if(Array.isArray(arr)) arr.forEach(v=>{ const i=g.querySelector('input[value="'+v+'"]'); if(i) i.checked=true; }); });
-      form.querySelectorAll('[data-ob-toggle]').forEach(t=>{ if(d[t.getAttribute('data-ob-toggle')]) t.checked=true; });
+      // Off is an answer too: a switch that starts on (the thumbnail look) must come back off when it was turned off.
+      form.querySelectorAll('[data-ob-toggle]').forEach(t=>{ const v=d[t.getAttribute('data-ob-toggle')]; if(typeof v==='boolean') t.checked=v; });
       const af=document.querySelector('[data-ob="ai_accessories_other"]'); const ao=document.querySelector('[data-ob-multi="ai_accessories"] input[value="other"]'); if(af&&ao) af.style.display=ao.checked?'block':'none';
       _obStyleSel(); _obBrollSync(); _obFilmSync(); _obThumbSync(); _obThumbBuildSync();
       _obSyncSelects(); _obUpdateLikeness(); _obTogglePodcast();
@@ -1682,6 +1684,8 @@ import {
     }
     function _syncviewStaffPurgeSensitiveState() {
         try { const wl = svAreaApi('workload'); if (wl) wl.purgePlanSensitiveState(); } catch (e) {}   // in-memory only; nothing loaded before Workload runs
+        // Workload's filters name a client and an editor. They are kept for the tab, so they go here, also when Workload never opened.
+        try { sessionStorage.removeItem(WL_FILTERS_KEY); wlState.client = 'all'; wlState.editor = 'all'; wlState.team = 'all'; } catch (e) {}
         try { if (typeof _linearIntakePurgeSensitiveState === 'function') _linearIntakePurgeSensitiveState(); } catch (e) {}
         try {
             const tpl = svAreaApi('templates');
@@ -1707,6 +1711,7 @@ import {
         try {
             if (typeof _prodState !== 'undefined' && _prodState) {
                 _prodState.commentDrafts.clear();
+                _prodForgetFilters();
                 _prodState.writes.clear();
                 _prodState.labels.clear();
                 _prodState.createCatalogToken++;

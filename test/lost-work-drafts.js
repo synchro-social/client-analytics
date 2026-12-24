@@ -150,7 +150,7 @@ ok(/_noteOutboxPut\(\{[\s\S]*?body,/.test(notes) && /_calNoteDraftSet\(pid, ''\)
   && /_noteOutboxInList\(post, e\.id\)/.test(notes), 'Calendar note: kept in the outbox while on its way, the draft dropped at the click, not offered again when the thread already holds it');
 ok(!/sessionStorage\.setItem\('sv_noteDraft_' \+ _calOpenCommentsPid/.test(notes), 'Calendar note: staff no longer rely on tab-only storage');
 ok(/_svDraftSave\('prod', _prodCommentDraftClient\(id\), String\(id\), 'comment'/.test(prodC) && /_noteOutboxPut\(\{[\s\S]*?surface: 'prod'[\s\S]*?_svDraftClear\('prod', _prodCommentDraftClient\(id\), String\(id\), 'comment'\)[\s\S]*?_noteOutboxSend\(entry\.id\)/.test(prodC) && /_svDraftRead\('prod', _prodCommentDraftClient\(id\), id, 'comment'\)/.test(prodC), 'Production comment and reply composer: kept, restored, in the note outbox from the click');
-ok(/_prodCommentBegin[\s\S]*?draft\.restored = false/.test(prodC) && /action !== 'add'\) return;/.test(prodC), 'Production: an edit of an existing comment is never stored');
+ok(/_prodCommentBegin[\s\S]*?draft\.restored = false/.test(prodC) && /\{ action: 'edit', commentId: draft\.commentId/.test(prodC), 'Production: an edit of an existing comment is kept too, as an edit of that comment (prod-comment-unsent-and-resolved.js runs it)');
 // Since the save line (22 Dec 2026) Save closes the editor at the press: the text is written down there first, and only then is the draft let go.
 ok(/_svDraftSave\('prod', _prodDescDraftClient\(id\), String\(id\), 'description'/.test(prodD)
   && /_prodDescDraftRestore\(id, state, waiting === null \? state\.value : waiting\)/.test(prodD)

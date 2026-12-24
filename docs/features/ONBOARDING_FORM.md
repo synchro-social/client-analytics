@@ -192,7 +192,8 @@ AI avatar. (Markup ids `s1..s8` are stable; the displayed numbers are positional
        Controls are clustered next to the preview so the cursor barely moves; clicking any control swaps
        the preview instantly (all 24 preloaded). A **"Build my own thumbnail look"** toggle
        (`thumbnail_build`, default on) lets a client opt out — switch it off and the picker hides
-       (we design it for them). The current trio auto-saves as `thumbnail_font` + `thumbnail_text_style`
+       (we design it for them). Off is kept in the draft like any answer (until 23 Dec 2026 a refresh
+       turned it back on). The current trio auto-saves as `thumbnail_font` + `thumbnail_text_style`
        + `thumbnail_highlight` and restores from the draft. (Replaced the old Elegant/Box/Bold cards.)
        Below the picker a **disclaimer** (`.ob-tp-note`) makes clear this is *direction, not final* —
        nothing's locked in; the font, highlight colour, music, etc. can all change later. The Style

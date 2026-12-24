@@ -103,6 +103,14 @@ vm.runInContext([
 // with images ON below, because that is the only mode where they can appear.
 const render = s => ctx.inline(s, true);
 
+/* ---- 0. Plain addresses: a quote mark around one stays outside it, and www. is an address too (the click test, 23 Dec 2026) */
+const said = ctx.block('He wrote "https://example.com/a?b=1&c=2" and \'https://example.com/d\' and “https://example.com/e”.');
+ok(/href="https:\/\/example\.com\/a\?b=1&amp;c=2"/.test(said) && /<\/a>&quot; and/.test(said), 'a link in double quotes leaves the closing quote outside');
+ok(/href="https:\/\/example\.com\/d"/.test(said) && /href="https:\/\/example\.com\/e"/.test(said), 'and so do single and curly quotes');
+const www = ctx.block('See (www.example.com/page). Mail a@www.example.com, www.nothing, https://www.example.com/x');
+ok(/\(<a href="https:\/\/www\.example\.com\/page"[^>]*>www\.example\.com\/page<\/a>\)\./.test(www), 'an address that starts with www. can be pressed');
+ok((www.match(/<a /g) || []).length === 2 && /a@www\.example\.com/.test(www), 'a mail address, a bare "www.word" and a full address are left as they were');
+
 /* ---- 1. An https image becomes an image ---------------------------------- */
 
 const shot = render('![shot](https://cdn.example.com/a.png)');

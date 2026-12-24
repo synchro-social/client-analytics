@@ -1124,8 +1124,6 @@ import { _kasperRefreshTabCounts } from './322-core-kasper-tab-counts.js';
         // A background refresh keeps showing the current facts instead of a skeleton.
         _tplBrain[name] = cur && cur.state === 'ready' ? Object.assign({}, cur, { refreshing: true }) : { state: 'loading', facts: cur && cur.facts || [] };
         _tplBrainPost({ action: 'read', clientName: name }).then(j => {
-            // Fresh facts replace any "Saved, updating" note for this client.
-            Object.keys(_tplSpecSent).forEach(k => { if (k.indexOf(name + '::') === 0 && _tplSpecSent[k] === 'sent') delete _tplSpecSent[k]; });
             _tplBrain[name] = { state: 'ready', at: Date.now(), facts: Array.isArray(j.facts) ? j.facts : [], brief: Array.isArray(j.brief) ? j.brief : [], audience: Array.isArray(j.audience) ? j.audience : [], found: !!j.found, folder: j.folder || '' };
             _tplCachePut('brain', name, { facts: _tplBrain[name].facts, brief: _tplBrain[name].brief, audience: _tplBrain[name].audience, found: _tplBrain[name].found, folder: _tplBrain[name].folder });
         }).catch(e => {
@@ -1207,7 +1205,30 @@ import { _kasperRefreshTabCounts } from './322-core-kasper-tab-counts.js';
         { kind: 'thumbnail', label: 'Thumbnails', colour: 'Title colour', colourKey: 'title' },
     ];
     let _tplSpecForm = '';            // `${client}::${kind}` with its form open
-    const _tplSpecSent = {};          // `${client}::${kind}` -> 'sending' | 'sent' | 'error'
+    const _tplSpecSent = {};          // `${client}::${kind}` -> 'sending' | 'error'
+    // Saved values are filed by a check that runs every three hours. Until they are in, this browser says so, also after
+    // a refresh: "Not set" on its own read as if nothing had been saved. A day later the note goes whatever happened.
+    const TPL_SPEC_SAVED_KEY = 'syncview_tpl_spec_saved_v1';
+    const TPL_SPEC_SAVED_MS = 24 * 60 * 60 * 1000;
+    function _tplSpecSavedAll() { try { return JSON.parse(localStorage.getItem(TPL_SPEC_SAVED_KEY) || '{}') || {}; } catch (e) { return {}; } }
+    function _tplSpecSavedPut(key, entry) {
+        try {
+            const all = _tplSpecSavedAll();
+            Object.keys(all).forEach(k => { if (!all[k] || Date.now() - all[k].at > TPL_SPEC_SAVED_MS) delete all[k]; });
+            all[key] = entry;
+            localStorage.setItem(TPL_SPEC_SAVED_KEY, JSON.stringify(all));
+        } catch (e) {}
+    }
+    function _tplSpecWaiting(key, now) {
+        const saved = _tplSpecSavedAll()[key];
+        if (!saved || Date.now() - saved.at > TPL_SPEC_SAVED_MS || saved.was !== now) return false;
+        const shown = _tplSpecValues(now);
+        return (saved.parts || []).some(p => { const i = p.indexOf('='); return String(shown[p.slice(0, i)] || '').toLowerCase() !== p.slice(i + 1).toLowerCase(); });
+    }
+    function _tplSpecFact(name, kind) {
+        const fact = ((_tplBrain[name] || {}).facts || []).find(f => /(^|\.)editing\.(subtitle|thumbnail)-spec$/.test(f.id) && f.id.endsWith('.' + kind + '-spec'));
+        return fact && fact.status === 'written' && fact.spec ? fact.spec : '';
+    }
     const _tplSpecTyped = {};         // `${client}::${kind}` -> what the form says, so a redraw or a failed save keeps it
     function tplSpecTyped(form) {
         const box = f => form.querySelector(`[data-f=${f}]`);
@@ -1255,10 +1276,10 @@ import { _kasperRefreshTabCounts } from './322-core-kasper-tab-counts.js';
         _tplSpecSent[key] = 'sending'; _maybeRerenderTemplates();
         _tplBrainPost({ action: 'change', clientName: name, factId, heading: (k.kind === 'subtitle' ? 'Subtitle' : 'Thumbnail') + ' spec', from,
             text: `SPEC UPDATE, entered in the Quick look form. Write these exact values as this client's ${k.kind} spec:\nspec: ${parts.join('; ')}` })
-            .then(() => { _tplSpecSent[key] = 'sent';
+            .then(() => { delete _tplSpecSent[key];
+                _tplSpecSavedPut(key, { at: Date.now(), was: _tplSpecFact(name, k.kind), parts });
                 // Changed again while it was saving: the form stays open with those values.
-                if (JSON.stringify(_tplSpecTyped[key]) === sending) { delete _tplSpecTyped[key]; if (_tplSpecForm === key) _tplSpecForm = ''; }
-                [90, 240].forEach(sec => setTimeout(() => { if (_templatesSelected === name) _tplBrainEnsure(name, true); }, sec * 1000)); })
+                if (JSON.stringify(_tplSpecTyped[key]) === sending) { delete _tplSpecTyped[key]; if (_tplSpecForm === key) _tplSpecForm = ''; } })
             .catch(() => { _tplSpecSent[key] = 'error'; })
             .then(() => _maybeRerenderTemplates());
     }
@@ -1366,17 +1387,16 @@ import { _kasperRefreshTabCounts } from './322-core-kasper-tab-counts.js';
         const facts = b.facts || [];
         const core = TPL_SPEC_KINDS.map(k => {
             const key = name + '::' + k.kind;
-            const fact = facts.find(f => /(^|\.)editing\.(subtitle|thumbnail)-spec$/.test(f.id) && f.id.endsWith('.' + k.kind + '-spec'));
-            const has = fact && fact.status === 'written' && fact.spec;
-            const sent = _tplSpecSent[key] === 'sent';
+            const spec = _tplSpecFact(name, k.kind);
+            const waiting = _tplSpecWaiting(key, spec);
             const open = _tplSpecForm === key || _tplSpecSent[key] === 'sending' || _tplSpecSent[key] === 'error';
             // Open, the form has the whole width of Quick look and stands on the page itself (OPEN_REPAIRS 925).
-            if (open) return `<div class="tpl-spec-group tpl-spec-card is-open"><div class="tpl-spec-group-head"><span class="tpl-brain-spec-label">${k.label}</span></div>${_tplSpecForm_(name, k, has ? _tplSpecValues(fact.spec) : null, key)}</div>`;
+            if (open) return `<div class="tpl-spec-group tpl-spec-card is-open"><div class="tpl-spec-group-head"><span class="tpl-brain-spec-label">${k.label}</span></div>${_tplSpecForm_(name, k, spec ? _tplSpecValues(spec) : null, key)}</div>`;
             return `<div class="tpl-spec-group tpl-spec-card">
                 <div class="tpl-spec-group-head"><span class="tpl-brain-spec-label">${k.label}</span>
-                    <button type="button" class="tpl-spec-btn" data-k="${_tplEscAttr(key)}" onclick="tplSpecOpen(this.dataset.k)">${has ? 'Edit' : 'Add'}</button></div>
-                ${has ? _tplSpecPreview(k.kind, fact.spec) + _tplSpecList(fact.spec) : '<div class="tpl-spec-empty">Not set</div>'}
-                ${sent ? '<div class="tpl-spec-empty">Saved. Updating in a minute or two.</div>' : ''}
+                    <button type="button" class="tpl-spec-btn" data-k="${_tplEscAttr(key)}" onclick="tplSpecOpen(this.dataset.k)">${spec ? 'Edit' : 'Add'}</button></div>
+                ${spec ? _tplSpecPreview(k.kind, spec) + _tplSpecList(spec) : waiting ? '' : '<div class="tpl-spec-empty">Not set</div>'}
+                ${waiting ? '<div class="tpl-spec-empty" data-tpl-spec-waiting>Saved. Shows here within about three hours.</div>' : ''}
             </div>`;
         }).join('');
         const others = facts.filter(f => f.spec && f.status === 'written' && !/editing\.(subtitle|thumbnail)-spec$/.test(f.id));
@@ -1392,7 +1412,7 @@ import { _kasperRefreshTabCounts } from './322-core-kasper-tab-counts.js';
         // A change opened from a brief line shows its form on that line only.
         if (fact && !fromBrief && _tplBriefFormRow) return `<button type="button" class="tpl-brain-change-btn" data-k="${_tplEscAttr(key)}" onclick="tplBrainOpen(this.dataset.k)">${fact.status === 'written' ? 'Send a change' : 'Write this'}</button>`;
         const st = _tplBrainSent[key];
-        if (st === 'sent') return `<div class="tpl-brain-sent">Change sent. It is being processed into the brain and will show here once it is in. <button type="button" class="tpl-brain-change-btn" data-k="${_tplEscAttr(key)}" onclick="tplBrainAnother(this.dataset.k)">Send another</button></div>`;
+        if (st === 'sent') return `<div class="tpl-brain-sent">Change sent. It shows here within about three hours. <button type="button" class="tpl-brain-change-btn" data-k="${_tplEscAttr(key)}" onclick="tplBrainAnother(this.dataset.k)">Send another</button></div>`;
         if (_tplBrainOpenForm !== key) {
             const label = !fact ? 'Add something the brain is missing' : (fact.status === 'written' ? 'Send a change' : 'Write this');
             return `<button type="button" class="tpl-brain-change-btn" data-k="${_tplEscAttr(key)}" onclick="tplBrainOpen(this.dataset.k)">${label}</button>`;
@@ -1431,8 +1451,6 @@ import { _kasperRefreshTabCounts } from './322-core-kasper-tab-counts.js';
         _tplBrainPost({ action: 'change', clientName: name, factId: fact ? fact.id : '', heading: fact ? fact.heading : '', from, text })
             .then(() => {
                 _tplBrainSent[key] = 'sent'; _tplBrainOpenForm = ''; delete _tplBrainDraft[key]; _maybeRerenderTemplates();
-                // Processing takes a minute or two; pick the result up without a reload.
-                [90, 240].forEach(sec => setTimeout(() => { if (_templatesSelected === name) _tplBrainEnsure(name, true); }, sec * 1000));
             })
             .catch(() => {
                 _tplBrainSent[key] = 'error';
