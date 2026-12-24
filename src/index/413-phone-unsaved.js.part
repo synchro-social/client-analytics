@@ -350,11 +350,14 @@ import { svpOnClient } from './450-phone-menu.js';
         const kept = _svpStorePut(), one = n === 1;
         svpSheet({ label: 'Not saved yet', html: `<div class="svp-sh"><span>${one ? '1 change is' : n + ' changes are'} not saved yet</span></div><div class="svp-ask"><p>${kept ? `If you sign out, ${one ? 'it waits' : 'they wait'} on this phone until you sign in again.` : `This phone is full. If you sign out, ${one ? 'it is' : 'they are'} lost.`}</p><button type="button" class="svp-main1">Save ${one ? 'it' : 'them'} first</button><button type="button" class="svp-main2">Sign out anyway</button></div>`,
             wire(el, sheet) {
+                // The answer came after all while the question stands: there is nothing left to ask.
+                const look = setInterval(() => { if (!sheet.open) clearInterval(look); else if (!_svpLeft().n) { clearInterval(look); sheet.close(); _svpOutGo(); } }, 400);
                 svpAll('.svp-ask button', el).forEach((b, i) => { b.onclick = () => { if (!sheet.open) return; sheet.close(); if (i) _svpOutGo(); else _svpSaveAll(); }; });
             } });
     }
     // One after the other, and then the sign out. It stops at the first that needs an answer or still does not save: that one says so itself.
     async function _svpSaveAll() {
+        if (navigator.onLine !== false && calState.fromCache) await loadCalendarPosts({ background: true, skipCache: true });      // compared with what the server says now
         const { posts, days } = _svpLeft();
         if (navigator.onLine === false) return svpSay('No internet. Try again when you are back online.', '', null, 4000);
         for (const id of posts) { if (!_svpOnShow(id)) return svpFix(id); await _svpIn(id); if (svpTrouble(id)) await svpFix(id); if (svpTrouble(id)) return; }
