@@ -645,13 +645,13 @@ ok(!/planByIssueId\.(set|delete)/.test(capacityPlacement)
     && !/wlApplyPlanLocal|wlSetPlanDate|_wlPersistPlanDate|_wlPlanWriteRequest|WORKLOAD_PLAN_URL/.test(capacityPlacement)
     && !/fetch\(/.test(capacityPlacement),
 'a capacity move is derived only: the pass never writes a plan_date, calls the sidecar, or issues a request');
-ok(/wlState\.autoPlacementByIssueId = wlState\.planHasSnapshot\s*\?\s*wlComputeAutoPlacements\(planned, todayISO\)\s*:\s*new Map\(\)/.test(INDEX)
+ok(/wlState\.autoPlacementByIssueId = \(wlState\.planHasSnapshot \|\| wlState\.planLoading\)\s*\?\s*wlComputeAutoPlacements\(planned, todayISO\)\s*:\s*new Map\(\)/.test(INDEX)
     /* Scoped to the function, not to 2,500 characters: wlPurgePlanSensitiveState()
        is 1,958 long, so the window ran 542 characters into whatever followed it
        and this assertion could have matched a neighbour. Found by the widened
        window-integrity guard on PR #1244. */
     && /wlState\.autoPlacementByIssueId = new Map\(\)/.test(extractFunction(INDEX, 'wlPurgePlanSensitiveState')),
-'placement runs on the unfiltered planned set only behind an authoritative plan snapshot, and is purged with the pins it derives from');
+'placement runs on the unfiltered planned set behind an authoritative plan snapshot (or as the first paint\'s estimate), and is purged with the pins it derives from');
 // Regression guard for the review finding: the map is built once per
 // wlApplyData but read on every render, so a read that outlives midnight must
 // re-apply the same today floor wlAutoPlanDate applies, or an open tab paints

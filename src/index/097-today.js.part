@@ -1032,6 +1032,7 @@ import { _calSmmMediaGap } from './190-calendar-approval-comments.js';
         const t = document.createElement('template');
         t.innerHTML = html;
         _tdyMorphChildren(el, t.content, rules);
+        el.__calmHtml = html;   // what stands there now, for a page that skips an identical redraw
     }
     /* One drawn node takes the shape of another. */
     function svCalmNode(el, next, rules) { _tdyMorphNode(el, next, rules); }
