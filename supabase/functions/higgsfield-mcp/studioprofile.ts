@@ -10,7 +10,7 @@ import { parseBrainFacts, parseBrief } from "../brain/parse.mjs";
 import { recordChange } from "../brain/change.mjs";
 import { brainFolder, changeFileNames, changeText, findClient, gh } from "./clientinfo.ts";
 import { brainConfigured } from "../_shared/brain-repo.mjs";
-import { NO_LOOK_NOTE, OLDER_CHANGE_MAX_CHARS, OLDER_FILE, PROFILE_FILE, draftReply, hydrateMovedRules, mergeProfile, movedRulesBlock, lookAlert, oneVideoNotes, PROFILE_HARD_CHARS, similarFieldHint, olderReply, parseOlderRequest, pendingChangeNames, pickPendingProfile, profileChangeText, profileChecklist, profileFactId, profileJson, profileProblems, profileReply, splitProfileForCap, stampProfile, trimOversize } from "./profile.mjs";
+import { NO_LOOK_NOTE, OLDER_CHANGE_MAX_CHARS, OLDER_FILE, PROFILE_FILE, draftReply, hydrateMovedRules, keepRules, mergeProfile, movedRulesBlock, lookAlert, oneVideoNotes, PROFILE_HARD_CHARS, similarFieldHint, olderReply, parseOlderRequest, pendingChangeNames, pickPendingProfile, profileChangeText, profileChecklist, profileFactId, profileJson, profileProblems, profileReply, splitProfileForCap, stampProfile, trimOversize } from "./profile.mjs";
 import { asLines } from "./lookauto.mjs";
 
 async function readProfile(folder: string, file: string = PROFILE_FILE): Promise<{ text?: string; missing?: boolean; error?: string }> {
@@ -52,11 +52,16 @@ async function readPendingProfile(folder: string, file: string = PROFILE_FILE): 
 
 // The profile as readers should see it: the file, or a save filed after the file was last written that the
 // brain has not processed yet (so a session never starts from the old look). Any doubt returns the file as is.
+function parsed(text?: string): unknown {
+  try { return JSON.parse(text || ""); } catch (_e) { return null; }
+}
+
 async function readLiveProfile(folder: string): Promise<{ text?: string; missing?: boolean; error?: string }> {
   const prof = await readProfile(folder);
   if (prof.error) return prof;
   const pending = await readPendingProfile(folder);
-  if (pending) return { text: profileJson(pending) };
+  // A save still waiting was built before the brain's latest review rules: show them from the file.
+  if (pending) return { text: profileJson(keepRules(pending, parsed(prof.text))) };
   return prof;
 }
 
@@ -204,10 +209,14 @@ export async function studioProfileSave(db: SupabaseClient, client: string, prof
   const sorted = replace ? { change: profile, names: [] as string[] } : oneVideoNotes(hydrated, profile, new Date().toISOString().slice(0, 10));
   oneVideo = sorted.names;
   hint = replace ? "" : similarFieldHint(hydrated, sorted.change);
-  const stamped = stampProfile(mergeProfile(hydrated, sorted.change), member, new Date().toISOString());
+  const merged = stampProfile(mergeProfile(hydrated, sorted.change), member, new Date().toISOString());
   // The profile says how many older notes exist; if the file shows fewer, an earlier save is still being filed.
   const have = Array.isArray((olderDoc as { entries?: unknown[] } | null)?.entries) ? (olderDoc as { entries: unknown[] }).entries.length : 0;
   if (!replace && expected > have) return `Could not save yet: ${p.client_name}'s older notes from the last save are still being filed in the Synchro Brain. Wait a minute and save again; nothing was changed.`;
+  // Read the file again, also with replace: the review rules in it are kept as they are.
+  const rulesFile = await readProfile(where.folder);
+  if (rulesFile.error) return `Could not read ${p.client_name}'s current video profile (${rulesFile.error}), so nothing was saved. Try again in a minute.`;
+  const stamped = keepRules(merged, parsed(rulesFile.text)) as Record<string, unknown>;
   split = splitProfileForCap(stamped, olderDoc) as typeof split;
   if (!split.ok) return String(split.message);
   if (replace) break;

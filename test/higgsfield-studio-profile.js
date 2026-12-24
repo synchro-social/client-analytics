@@ -343,3 +343,16 @@ const read = (f) => fs.readFileSync(path.join(dir, f), 'utf8');
 
   console.log('higgsfield-studio-profile: permissive schema, merge, money and key refusal, filed through the brain change path, draft from the Look ✅');
 })().catch((e) => { console.error(e); process.exit(1); });
+
+// The brain's review rules (2026-12-24): kept on every save and never moved out to the older file.
+(async () => {
+  const a = require('assert');
+  const m = await import(require('path').join(__dirname, '../supabase/functions/higgsfield-mcp/profile.mjs'));
+  const file = { review_rules: [{ id: 'a', rule: 'x'.repeat(200) }], review_rules_undone: ['b'] };
+  a.deepStrictEqual(m.keepRules({ music: 'soft', review_rules: [] }, file), { music: 'soft', ...file });
+  a.deepStrictEqual(m.keepRules({ music: 'soft', review_rules: [1] }, {}), { music: 'soft' });
+  const r = m.splitProfileForCap({ music: 'soft', extra: 'y'.repeat(900), ...file }, null, { max: 600 });
+  a.ok(r.ok, 'rules never block a save');
+  a.deepStrictEqual(r.main.review_rules, file.review_rules);
+  a.ok(!('extra' in r.main));
+})().catch((e) => { console.error(e); process.exit(1); });
