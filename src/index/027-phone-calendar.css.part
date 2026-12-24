@@ -41,6 +41,9 @@
         #svp .svp-in .svp-row { padding: 0 4px; }
         #svp .svp-in .svp-row > svg { width: 29px; height: 29px; }
         #svp .svp-in .svp-bars { gap: 3px; padding-top: calc(var(--peek) - 124px); }
+        #svp .svp-in .svp-tabs { margin: calc(var(--peek) - 124px) 0 10px; }
+        #svp .svp-in .svp-tabs[hidden] { display: none; }
+        #svp .svp-in .svp-tabs:not([hidden]) + .svp-bars { padding-top: 0; }
         #svp .svp-in .svp-st { height: 48px; font-size: 15px; padding: 0 14px; gap: 12px; }
         #svp .svp-in .svp-st svg { width: 26px; height: 26px; }
         #svp .svp-in h2 { font-size: 19px; font-weight: 700; color: var(--svp-soft); padding: 22px 4px 6px; }

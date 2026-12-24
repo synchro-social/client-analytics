@@ -1,15 +1,16 @@
 import { hideToast } from './040-shared-briefs.js';
 import { _calTitlePillShown } from './120-calendar-flags-write-repair.js';
 import { calState } from './130-calendar-model-cache.js';
+import { _calStatusLabel } from './160-calendar-organize-ui.js';
 import { _calHasUnreadNotes } from './180-calendar-native-post-media.js';
-import { svTrialNotesCopy, svTrialNotesPost, svTrialTabPost, svTrialTabReset } from './189-trial-reels-card.js';
+import { _trlInherits, _trlPartShown, _trlShape, svTrialNotesCopy, svTrialNotesLetter, svTrialNotesPick, svTrialTabPost, svTrialTabReset } from './189-trial-reels-card.js';
 import { _calNotesWarm, _calOpenCommentCount } from './190-calendar-approval-comments.js';
 import { svCarouselFolderOf, svCarouselImageUrl, svCarouselList } from './191-carousel-preview.js';
 import { _isClientLink } from './260-production-refresh-boot.js';
 import { _svpWide, svpAll, svpBars, svpCalm, svpEsc, svpFogOn, svpHere, svpIcon, svpLayer, svpMove, svpNow, svpOn, svpOne, svpPicIn, svpPost, svpRoot, svpSay, svpSettle, svpToastAt, svpWhen } from './410-phone-base.js';
 import { SVP_SCRUB, svpHasVideo, svpPlayer } from './412-phone-player.js';
-import { SVP_FIELD, svpDaySheet, svpFix, svpName, svpOwnStatus, svpStatusSheet, svpText, svpTroubleHtml } from './415-phone-edit.js';
-import { _svpBarsPaint, _svpCal, svpCalToast, svpCard, svpDay, svpTrialBars } from './420-phone-calendar.js';
+import { SVP_FIELD, svpDaySheet, svpFix, svpName, svpOwnStatus, svpStatusSheet, svpText, svpTroubleHtml, svpVersionStatus, svpVersionText } from './415-phone-edit.js';
+import { _svpBarsPaint, _svpCal, svpCalToast, svpCard, svpDay, svpVersionSkin, svpVersions } from './420-phone-calendar.js';
 import { svpPostMore } from './432-phone-more.js';
 import { svpNotes } from './435-phone-notes.js';
     /* THE NEW PHONE INTERFACE: an opened post. The picture grows out of its card and stays behind a frosted panel that is
@@ -126,31 +127,40 @@ import { svpNotes } from './435-phone-notes.js';
         const box = svpOne('.svp-in', el);
         box.addEventListener('click', e => {
             const t = e.target, pid = N.pid, st = t.closest('.svp-st'), a = t.closest('[data-a]')?.dataset.a;
-            if (st) return st.dataset.ver ? svpVersion(st.dataset.ver) : svpStatusSheet(pid, st.dataset.part);
+            const ver = t.closest('[data-ver]')?.dataset.ver, on = _svpVer(svpPost(pid));
+            if (ver) return svpVersion(ver);
+            if (st) return on ? svpVersionStatus(pid, on.letter, st.dataset.part) : svpStatusSheet(pid, st.dataset.part);
             if (t.closest('[data-fix]')) return svpFix(pid);
             if (t.closest('.svp-more')) return svpOne('.svp-words', el).classList.remove('is-cut');
             if (a === 'day') return svpDaySheet(pid);
             if (a === 'notes') return svpNotes(pid);
             if (a === 'more') return svpPostMore(pid);
+            if (a === 'cta' && on) return svpVersionText(pid, on.letter, a);
             if (a === 'name' || a === 'cta' || a === 'youtube_title') return svpText(pid, a);
             if (t.closest('.svp-words')) {
                 let n = null;
                 const r = document.caretPositionFromPoint?.(e.clientX, e.clientY) || document.caretRangeFromPoint?.(e.clientX, e.clientY), node = r && (r.offsetNode || r.startContainer), p = svpPost(pid);
                 if (node && node === svpOne('.svp-words p', el).firstChild && p?.caption) n = r.offset ?? r.startOffset;
+                if (on && !on.on_card) return svpVersionText(pid, on.letter, 'caption');
                 svpText(pid, 'caption', n);
             }
         });
-        box.addEventListener('keydown', e => { if ((e.key === 'Enter' || e.key === ' ') && e.target.matches('.svp-words')) { e.preventDefault(); svpText(N.pid, 'caption'); } });
+        box.addEventListener('keydown', e => { if ((e.key === 'Enter' || e.key === ' ') && e.target.matches('.svp-words')) { e.preventDefault(); const v = _svpVer(svpPost(N.pid)); v ? svpVersionText(N.pid, v.letter, 'caption') : svpText(N.pid, 'caption'); } });
     }
     // Another version of a trial card: its video, its picture.
     function svpVersion(letter) {
         const N = _svpNow, p = N && svpPost(N.pid);
         if (!p) return;
-        window.svTrialNotesPick(p.id, letter);
+        const go = N.player.playing;
+        svTrialNotesPick(p.id, letter);
         N.player.stop();
         svpPicIn(svpOne('.svp-media .svp-pic', N.el), svTrialNotesCopy(p), 390); svpOne('.svp-first', N.el)?.remove();
-        N.player.toggle(svTrialNotesPost(p)); _svpPanel.pan.scrollTo({ top: 0, behavior: svpCalm.matches ? 'instant' : 'smooth' });
+        svpPostPaint();
+        if (go) N.player.toggle(svTrialTabPost(p));
     }
+    // The version of a trial that is on show, or null on a post with a status of its own.
+    const _svpVer = p => { if (!p || svpOwnStatus(p)) return null; const all = svpVersions(p); return all.find(v => v.letter === svTrialNotesLetter(p)) || all.find(v => v.on_card) || all[0] || null; };
+    const _svpVerBars = (p, v) => { const shape = _trlShape(p); return [['video', 'Video'], ['thumbnail', 'Thumbnail'], ['caption', 'Caption']].map(([k, w]) => { const s = _trlPartShown(p, shape, v, k); return `<button type="button" class="svp-st" data-part="${k}"${_trlInherits(shape, v, k) ? ' data-off' : ''} style="${svpVersionSkin(s)}">${svpIcon(k === 'thumbnail' ? 'graphic' : k, 22)}<span>${w}</span><span>${svpEsc(_calStatusLabel(s))}</span></button>`; }).join(''); };
     // Draws what changed in the open post. Called for every change the Calendar hears of.
     function svpPostPaint() {
         const N = _svpNow, p = N && svpPost(N.pid);
@@ -160,15 +170,18 @@ import { svpNotes } from './435-phone-notes.js';
         svpFogOn(el, p);
         svpOne('.svp-head b', el).textContent = name;
         svpOne('.svp-go', el).hidden = !svpHasVideo(p);
-        if (!box.firstChild) box.innerHTML = `<h1><button type="button" data-a="name"></button></h1><button type="button" class="svp-row" data-a="day">${svpIcon('cal')}<span></span><i>${svpIcon('right', 22)}</i></button><div class="svp-fixes"></div><div class="svp-bars"></div><div class="svp-title"></div><h2>Caption</h2><div class="svp-words is-cut" role="button" tabindex="0" aria-label="Change the caption"><p></p><button type="button" class="svp-more">Show all</button></div><div class="svp-cta"></div><div class="svp-line"></div><button type="button" class="svp-row" data-a="notes">${svpIcon('msg')}<span>Notes</span><em></em><i>${svpIcon('right', 22)}</i></button><button type="button" class="svp-row" data-a="more">${svpIcon('more')}<span>More</span><i>${svpIcon('right', 22)}</i></button>`;
+        if (!box.firstChild) box.innerHTML = `<h1><button type="button" data-a="name"></button></h1><button type="button" class="svp-row" data-a="day">${svpIcon('cal')}<span></span><i>${svpIcon('right', 22)}</i></button><div class="svp-fixes"></div><div class="svp-tabs" hidden></div><div class="svp-bars"></div><div class="svp-title"></div><h2>Caption</h2><div class="svp-words is-cut" role="button" tabindex="0" aria-label="Change the caption"><p></p><button type="button" class="svp-more">Show all</button></div><div class="svp-cta"></div><div class="svp-line"></div><button type="button" class="svp-row" data-a="notes">${svpIcon('msg')}<span>Notes</span><em></em><i>${svpIcon('right', 22)}</i></button><button type="button" class="svp-row" data-a="more">${svpIcon('more')}<span>More</span><i>${svpIcon('right', 22)}</i></button>`;
         const put = (sel, html) => { const n = svpOne(sel, box); if (n._was !== html) { n._was = html; n.innerHTML = html; } };
         put('h1 button', svpEsc(name)); put('[data-a=day] span', svpEsc(svpWhen(svpDay(p)))); put('.svp-fixes', svpTroubleHtml(p.id));
-        const bars = svpOwnStatus(p) ? svpBars(p) : svpTrialBars(p), bh = svpOne('.svp-bars', box);
+        const ver = _svpVer(p), bars = ver ? _svpVerBars(p, ver) : svpBars(p), bh = svpOne('.svp-bars', box);
+        const tabs = svpOne('.svp-tabs', box); tabs.hidden = !ver;
+        if (ver) put('.svp-tabs', svpVersions(p).map(v => `<button type="button" data-ver="${svpEsc(v.letter)}"${v.letter === ver.letter ? ' aria-current="true"' : ''}>Video ${svpEsc(v.letter)}</button>`).join(''));
         if (bh._was !== bars) { bh._was = bars; _svpBarsPaint(bh, bars); }
         const more = (fld, val) => `<h2>${SVP_FIELD[fld]}</h2><button type="button" class="svp-one${val ? '' : ' is-none'}" data-a="${fld}">${svpEsc(val || 'Add it')}</button>`;
         put('.svp-title', _calTitlePillShown(p) || p.youtube_title ? more('youtube_title', String(p.youtube_title || '').trim()) : '');
-        put('.svp-cta', String(p.cta || '').trim() ? more('cta', String(p.cta).trim()) : '');
-        const w = svpOne('.svp-words', box), t = svpOne('p', w), cap = String(p.caption || '');
+        const words = f => String((ver && !ver.on_card ? ver.effective?.[f] ?? ver[f] : p[f]) || '').trim();
+        put('.svp-cta', words('cta') ? more('cta', words('cta')) : '');
+        const w = svpOne('.svp-words', box), t = svpOne('p', w), cap = ver ? words('caption') : String(p.caption || '');
         if (t.textContent !== (cap || 'Add a caption')) t.textContent = cap || 'Add a caption';
         t.classList.toggle('is-none', !cap); if (w.classList.contains('is-cut')) w.classList.toggle('is-long', t.scrollHeight > t.clientHeight + 4);
         put('[data-a=notes] em', notes ? String(notes) : _calHasUnreadNotes(p) ? 'New' : '');

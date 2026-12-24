@@ -2,8 +2,8 @@ import { hideToast } from './040-shared-briefs.js';
 import { _calNormStatus } from './120-calendar-flags-write-repair.js';
 import { _calIsCollabOn, calState } from './130-calendar-model-cache.js';
 import { loadCalendarPosts } from './150-calendar-hydration-import.js';
-import { _calClientScrapped, _calDeriveThumbInfo, _calIsClientReady } from './160-calendar-organize-ui.js';
-import { _trlShape, svTrialEnded, svTrialKind, svTrialOffCalendar, svTrialOnChange, svTrialOut } from './189-trial-reels-card.js';
+import { _calClientScrapped, _calDeriveThumbInfo, _calIsClientReady, _calStatusLabel } from './160-calendar-organize-ui.js';
+import { _trlPartShown, _trlShape, svTrialEnded, svTrialKind, svTrialOffCalendar, svTrialOnChange, svTrialOut } from './189-trial-reels-card.js';
 import { _isClientLink } from './260-production-refresh-boot.js';
 import { svpAll, svpBars, svpCalm, svpEsc, svpHead, svpHere, svpIcon, svpOne, svpParts, svpPicFit, svpPicIn, svpPost, svpSkin, svpToastAt, svpView, svpWhen } from './410-phone-base.js';
 import { svpHasVideo } from './412-phone-player.js';
@@ -53,10 +53,11 @@ import { svpOpen, svpOpenPid, svpPostPaint } from './430-phone-post.js';
         a.forEach((x, i) => { if (x.style.cssText !== b[i].style.cssText) x.style.cssText = b[i].style.cssText; x.toggleAttribute('data-off', b[i].hasAttribute('data-off')); const l = x.lastElementChild, w = b[i].lastElementChild.textContent; if (l.textContent !== w) l.textContent = w; });
     }
     const svpTrialWord = p => svTrialEnded(p) ? 'Trial ended' : svTrialOut(p) ? 'On trial' : 'Trial reel';
-    // A trial card with versions: one bar per version, each with its own status.
-    const SVP_TRIAL_AS = { waiting: ['Client Approval', 'Waiting'], approved: ['Approved', 'Approved'], 'change asked': ['Tweaks Needed', 'Change asked'], 'on trial': ['On Trial', 'On trial'], winner: ['Posted', 'Winner'], lost: ['N/A', 'Not picked'] };
+    // A trial card with versions: one bar per version. Its three parts have a status each; the bar says the one furthest behind.
     const svpVersions = p => ((_trlShape(p) || {}).versions || []).filter(v => v.status !== 'dropped');
-    const svpTrialBars = p => svpVersions(p).map(v => { const s = SVP_TRIAL_AS[v.status] || ['In Progress', v.status]; return `<button type="button" class="svp-st" data-ver="${svpEsc(v.letter)}" style="${svpSkin(s[0])}">${svpIcon('video', 22)}<span>Video ${svpEsc(v.letter)}</span><span>${svpEsc(s[1])}</span></button>`; }).join('');
+    const svpVersionSkin = s => svpSkin(s === 'Trial' ? 'On Trial' : s);
+    const svpVersionWord = (p, v) => { const shape = _trlShape(p), all = ['video', 'thumbnail', 'caption'].map(k => _trlPartShown(p, shape, v, k)); return v.status === 'winner' ? 'Winner' : v.status === 'lost' ? 'Not picked' : all.every(w => w === all[0]) ? all[0] : v.card_status || all[0]; };
+    const svpTrialBars = p => svpVersions(p).map(v => { const s = svpVersionWord(p, v); return `<button type="button" class="svp-st" data-ver="${svpEsc(v.letter)}" style="${svpVersionSkin(s === 'Winner' ? 'Posted' : s === 'Not picked' ? 'N/A' : s)}">${svpIcon('video', 22)}<span>Video ${svpEsc(v.letter)}</span><span>${svpEsc(_calStatusLabel(s))}</span></button>`; }).join('');
 
     // Only the card on show and its neighbours have anything in them: 160 posts cost as much as 5.
     function _svpFill() {
@@ -141,4 +142,4 @@ import { svpOpen, svpOpenPid, svpPostPaint } from './430-phone-post.js';
     addEventListener('sv-carousel-preview', () => { if (svpHere() === 'calendar') svpCalPaint(); });
     addEventListener('sv-frame-switch', () => { if (svpHere() === 'calendar') svpCalPaint(); });
     svTrialOnChange(() => { if (svpHere() === 'calendar') svpCalPaint(); });
-export { _svpBarsPaint, _svpCal, svpCalToast, svpCard, svpDay, svpTrialBars };
+export { _svpBarsPaint, _svpCal, svpCalToast, svpCard, svpDay, svpVersionSkin, svpVersions };

@@ -4,7 +4,7 @@ import { _calMovePostToDate, _calRenderBody, _calStatusLabel, _calVideoIsBots } 
 import { CAL_CONFLICT_LABEL, _calAwaitCardSave, _calConflictResolve, _calConflicts, _calFlushCardSave, _calIsAlfredBlock, _calOnFieldBlur, _calOnFieldInput, _calRetrySave, _calReviewBlockReason, _calSaveFailure, _calStageStatuses, _calStatusPick, _calTextDraftDiscard, _calTextDraftSave, _calTextDraftView, _calUnsentKeys } from './170-calendar-links-status.js';
 import { COMP_LABELS } from './180-calendar-native-post-media.js';
 import { svAlfredStatusList } from './188-review-stage-switch.js';
-import { svTrialOffCalendar, svTrialVersionsCarryStatus } from './189-trial-reels-card.js';
+import { TRL_ERRORS, TRL_STATUS_REVIEW, _trlFind, _trlFollowed, _trlInherits, _trlPartWord, _trlShape, _trlStatusPickOn, _trlStatusWords, _trlTextPut, _trlTextState, _trlTextWrite, svTrialOffCalendar, svTrialPartPick, svTrialVersionsCarryStatus } from './189-trial-reels-card.js';
 import { SVP_MON, svpAll, svpAt, svpEsc, svpFogOn, svpIcon, svpIso, svpOn, svpOne, svpPage, svpPost, svpSay, svpSheet, svpSkin, svpWhen } from './410-phone-base.js';
     /* THE NEW PHONE INTERFACE: everything a person changes on a calendar post. Status, day, words, and what happened to a
        save. Every change goes through the Calendar's own saving (160, 170): nothing here sends anything itself.
@@ -60,37 +60,52 @@ import { SVP_MON, svpAll, svpAt, svpEsc, svpFogOn, svpIcon, svpIso, svpOn, svpOn
 
     /* ---- status ---- */
     const SVP_LOUD = ['Tweaks Needed', 'For SMM Approval'];
-    function svpStatusSheet(pid, comp) {
-        const p = svpPost(pid);
-        if (!p) return;
-        if (!svpOwnStatus(p)) return svpSay('Each version of this trial has its own status');
-        if (!_calCompLinked(p, comp)) return svpSay(`The ${COMP_LABELS[comp].toLowerCase()} has no task yet, so its status can't change`);
-        const cur = _calNormStatus(p[comp + '_status']), rows = () => {
-            const now = svpPost(pid), base = comp === 'title' ? CAL_TITLE_STATUSES : svAlfredStatusList(CAL_STATUSES, comp, comp === 'video' && _calVideoIsBots(now, null) === true);
-            return (base.includes(cur) ? base : [cur, ...base]).map(s => { const why = _calReviewBlockReason(now, comp, s), off = !!why && !_calIsAlfredBlock(why) && s !== cur; return `<button type="button" class="svp-st" data-s="${svpEsc(s)}" aria-pressed="${s === cur}"${off ? ` data-off data-why="${svpEsc(why)}"` : ''} style="${svpSkin(s)}"><span style="margin:0">${svpEsc(_calStatusLabel(s))}</span>${s === cur ? `<i>${svpIcon('check')}</i>` : ''}</button>`; }).join('');
-        };
-        svpSheet({ label: COMP_LABELS[comp] + ' status', post: p, html: `<div class="svp-sh">${svpIcon(comp, 32)}<span>${COMP_LABELS[comp]}</span></div><div class="svp-box svp-pick">${rows()}</div>`,
+    /* list: [{ s, why }] (why: it can't be chosen, and says so), cur: the status now, loud: the team hears of some in Slack. */
+    function _svpPickStatus({ icon, title, word, post, cur, list, loud, pick }) {
+        const row = ({ s, why }) => `<button type="button" class="svp-st" data-s="${svpEsc(s)}" aria-pressed="${s === cur}"${why && s !== cur ? ` data-off data-why="${svpEsc(why)}"` : ''} style="${svpSkin(s)}"><span style="margin:0">${svpEsc(_calStatusLabel(s))}</span>${s === cur ? `<i>${svpIcon('check')}</i>` : ''}</button>`;
+        svpSheet({ label: title + ' status', post, html: `<div class="svp-sh">${svpIcon(icon, 32)}<span>${svpEsc(title)}</span></div><div class="svp-box svp-pick">${list.map(row).join('')}</div>`,
             wire(el, sheet) {
                 let done = false;
-                const pick = s => { if (done) return; done = true; sheet.close(); svpSetStatus(pid, comp, s); };
+                const go = s => { if (done) return; done = true; sheet.close(); pick(s); };
                 svpOne('.svp-pick', el).onclick = e => {
                     const b = e.target.closest('.svp-st');
                     if (!b || done) return;
                     if (b.dataset.why) return svpSay(b.dataset.why, '', null, 3600);
                     const s = b.dataset.s;
                     if (s === cur) return sheet.close();
-                    if (SVP_LOUD.includes(s) && (comp === 'video' || comp === 'graphic')) {
+                    if (loud && SVP_LOUD.includes(s)) {
                         // These two tell the team in Slack at once, and no Undo takes that back: one more press.
                         svpOne('.svp-sh', el).innerHTML = `<span>${svpEsc(_calStatusLabel(s))}</span>`;
                         const box = svpOne('.svp-pick', el); box.className = 'svp-ask';
-                        box.innerHTML = `<p>The team gets a message in Slack about this ${COMP_LABELS[comp].toLowerCase()}.</p><button type="button" class="svp-main1">Change the status</button><button type="button" class="svp-main2">Not now</button>`;
-                        box.onclick = null; svpOne('.svp-main1', box).onclick = () => pick(s); svpOne('.svp-main2', box).onclick = () => sheet.close();
+                        box.innerHTML = `<p>The team gets a message in Slack about this ${word}.</p><button type="button" class="svp-main1">Change the status</button><button type="button" class="svp-main2">Not now</button>`;
+                        box.onclick = null; svpOne('.svp-main1', box).onclick = () => go(s); svpOne('.svp-main2', box).onclick = () => sheet.close();
                         return;
                     }
                     svpAll('.svp-pick i', el).forEach(i => i.remove()); b.insertAdjacentHTML('beforeend', `<i>${svpIcon('check')}</i>`);
-                    setTimeout(pick, 130, s);
+                    setTimeout(go, 130, s);
                 };
             } });
+    }
+    function svpStatusSheet(pid, comp) {
+        const p = svpPost(pid);
+        if (!p) return;
+        if (!svpOwnStatus(p)) return svpSay('Each version of this trial has its own status');
+        const word = COMP_LABELS[comp].toLowerCase();
+        if (!_calCompLinked(p, comp)) return svpSay(`The ${word} has no task yet, so its status can't change`);
+        const cur = _calNormStatus(p[comp + '_status']), base = comp === 'title' ? CAL_TITLE_STATUSES : svAlfredStatusList(CAL_STATUSES, comp, comp === 'video' && _calVideoIsBots(p, null) === true);
+        _svpPickStatus({ icon: comp, title: COMP_LABELS[comp], word, post: p, cur, loud: comp === 'video' || comp === 'graphic', pick: s => svpSetStatus(pid, comp, s),
+            list: (base.includes(cur) ? base : [cur, ...base]).map(s => { const why = _calReviewBlockReason(p, comp, s); return { s, why: _calIsAlfredBlock(why) ? '' : why }; }) });
+    }
+    // One part of one version of a trial (189 keeps and saves it).
+    function svpVersionStatus(pid, letter, part) {
+        const p = svpPost(pid), shape = p && _trlShape(p), v = shape && _trlFind(shape, letter);
+        if (!v) return;
+        if (_trlInherits(shape, v, part)) return svpSay(`Version ${letter} uses the ${part} of version ${_trlFollowed(shape)}`);
+        if (['lost', 'winner'].includes(v.status) || !_trlStatusPickOn(p, v)) return svpSay('This status can\'t change now');
+        const cur = _trlPartWord(v, part), t = part[0].toUpperCase() + part.slice(1) + ' ' + letter;
+        _svpPickStatus({ icon: part === 'thumbnail' ? 'graphic' : part, title: t, word: part, post: p, cur, loud: part !== 'caption',
+            list: _trlStatusWords(shape).map(s => ({ s, why: !v.frame_url && TRL_STATUS_REVIEW.includes(s) ? TRL_ERRORS.version_has_no_link : '' })),
+            pick: s => { Promise.resolve(svTrialPartPick(pid, letter, part, s)).then(r => { window.svpTell('cal'); if (r) svpSay(`${t}: ${_calStatusLabel(s)}`); }); window.svpTell('cal'); } });
     }
     async function svpSetStatus(pid, comp, status) {
         const p = svpPost(pid), key = comp + '_status';
@@ -209,7 +224,23 @@ import { SVP_MON, svpAll, svpAt, svpEsc, svpFogOn, svpIcon, svpIso, svpOn, svpOn
                 });
             } });
     }
+    // The caption or call to action of another version: its own, or none of its own and then it uses the first one's. Saved when the page closes.
+    function svpVersionText(pid, letter, fld) {
+        const p = svpPost(pid), v = p && _trlFind(_trlShape(p), letter);
+        if (!v || v.on_card) return svpText(pid, fld);
+        const st = _trlTextState(p, v, fld), uses = String(v.effective?.[fld] || ''), title = `${SVP_FIELD[fld]} ${letter}`;
+        let el;
+        const keep = () => { const w = el.value.trim(); if (st.key && w !== st.base) _trlTextPut(st.key, { base: st.base, words: w, at: Date.now() }); };
+        svpPage({ label: title, title, from: 'up', cls: 'svp-write', html: `<div class="svp-fog"></div><textarea placeholder="${uses ? svpEsc('Uses this one until you write its own: ' + uses.slice(0, 200)) : 'Write it here'}" aria-label="${svpEsc(title)}"></textarea>`,
+            wire(page) { svpFogOn(page, p); el = svpOne('textarea', page); el.value = st.words ?? st.base; el.focus({ preventScroll: true }); el.oninput = keep; },
+            onClose() {
+                const w = el.value.trim();
+                if (!st.key || w === st.base) { if (st.key) _trlTextPut(st.key, null); return; }
+                _trlTextWrite(pid, letter, fld, w, st.key, st.base, title).then(r => { window.svpTell('cal'); if (r) svpSay(title + ' saved'); });
+                window.svpTell('cal');
+            } });
+    }
     const _svpSaves = new Set();
     const svpHearSave = fn => { _svpSaves.add(fn); return () => _svpSaves.delete(fn); };
     svpOn((kind, d) => { if (kind === 'save' && d) { _svpSaves.forEach(fn => fn(d.pid, d.state)); if (d.state === 'error' && !_svpSaves.size) svpFailed(d.pid); } });
-export { SVP_FIELD, svpDaySheet, svpFix, svpName, svpOwnStatus, svpStatusSheet, svpText, svpTrouble, svpTroubleHtml };
+export { SVP_FIELD, svpDaySheet, svpFix, svpName, svpOwnStatus, svpStatusSheet, svpText, svpTrouble, svpTroubleHtml, svpVersionStatus, svpVersionText };
