@@ -3534,13 +3534,16 @@ import { _prodApplyGatewayRow } from './230-production-create-comments.js';
 
     function wlRenderTimelineTrack(track, editor, trackNumber) {
         const sourceY = 24;
-        let nextSameColumnY = 24 + (track.endpoints.length * 44);
+        // A long client name takes two lines in the calm view: every deadline box in its column goes below it, in the
+        // order of the dates, and starts 14 px lower so it never covers the name.
+        const calm = typeof wlCalmOn === 'function' && wlCalmOn();
+        let nextSameColumnY = calm ? 24 + 44 + 14 : 24 + (track.endpoints.length * 44);
         const endpointYs = track.endpoints.map((endpoint, index) => {
             const y = 24 + (index * 44);
             // A deadline just beyond a visible edge clamps into the plan
             // column. Stack that endpoint below the source instead of laying
             // two pills on top of each other.
-            if (endpoint.targetIndex === track.planIndex && Math.abs(y - sourceY) < 38) {
+            if (endpoint.targetIndex === track.planIndex && (calm || Math.abs(y - sourceY) < 38)) {
                 const stacked = nextSameColumnY;
                 nextSameColumnY += 44;
                 return stacked;
