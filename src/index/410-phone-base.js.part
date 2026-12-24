@@ -8,6 +8,7 @@ import { _calDeriveThumbInfo, _calRenderBody, _calRenderShell, _calStatusLabel }
 import { _calClientThumbLocked, _calStatusSlug } from './170-calendar-links-status.js';
 import { COMP_LABELS } from './180-calendar-native-post-media.js';
 import { _isClientLink, _syncviewClientEntryCapability } from './260-production-refresh-boot.js';
+import { svpAgain } from './440-phone-today.js';
     /* THE NEW PHONE INTERFACE, part 2: what every screen shares. The frame (header, tabs, bottom bar), which screen shows,
        sheets, sliding pages, pictures, frosted glass, small words. Its css is 025. Screens: 420 to 480.
        A screen says svpView('calendar', { title, show(root), hide(), paint(kind, data) }); the page name is navTo's. */
@@ -52,7 +53,7 @@ import { _isClientLink, _syncviewClientEntryCapability } from './260-production-
     const svpNow = el => { const c = getComputedStyle(el); return { transform: c.transform, opacity: c.opacity }; };
     const svpMove = (el, frames, ms = 320) => el.animate(frames, { duration: svpCalm.matches ? 1 : ms, easing: 'cubic-bezier(.2,.8,.2,1)', fill: 'both' });
     // A tap that lands while something is still sliding belongs to nothing on purpose.
-    let _svpCalmUntil = 0;
+    let _svpCalmUntil = 0, _svpTopUntil = 0;
     const svpSettle = (ms = 340) => { _svpCalmUntil = performance.now() + (svpCalm.matches ? 60 : ms); };
 
     /* ---- status: words, colours, bars ---- */
@@ -158,8 +159,9 @@ import { _isClientLink, _syncviewClientEntryCapability } from './260-production-
         _svpLayers.forEach(l => l.el.toggleAttribute('data-under', l !== top));
         for (const el of root.children) { const off = !!top && el !== top.el && el !== top.scrim; if (el.inert !== off) el.inert = off; }
     }
-    /* el is already in #svp. closing(how) animates it away and must return a promise; how is 'back', 'close' or 'leave'. */
-    function svpLayer(el, scrim, closing) {
+    /* el is already in #svp. closing(how) animates it away and must return a promise; how is 'back', 'close' or 'leave'.
+       at: what is open here ({ post } or { talk }), so a reload can open it again (440 svpAgain). */
+    function svpLayer(el, scrim, closing, at) {
         const from = document.activeElement, layer = { el, scrim, open: true };
         layer.step = how => {
             layer.open = false;
@@ -173,7 +175,7 @@ import { _isClientLink, _syncviewClientEntryCapability } from './260-production-
         layer.close = () => { if (layer.open) window.svpStep.close(layer.step); };
         _svpLayers.push(layer);
         _svpInert();
-        window.svpStep.open(layer.step);
+        window.svpStep.open(layer.step, at);
         return layer;
     }
     const svpBack = () => { if (_svpLayers.length) _svpLayers.at(-1).close(); else history.back(); };
@@ -235,7 +237,7 @@ import { _isClientLink, _syncviewClientEntryCapability } from './260-production-
             wire(el, sheet) { svpOne('.svp-main1', el).onclick = () => { sheet.close(); act(); }; svpOne('.svp-main2', el).onclick = () => sheet.close(); } });
     }
     /* A page over everything, in from the side ('side') or up ('up'). body is the html under its header. */
-    function svpPage({ label, title, sub = '', html = '', cls = '', from = 'side', wire, onClose, right = '' }) {
+    function svpPage({ label, title, sub = '', html = '', cls = '', from = 'side', wire, onClose, right = '', at }) {
         hideToast(); svpSettle(260);
         const el = document.createElement('section'), away = from === 'side' ? 'translateX(100%)' : 'translateY(40px)', dim = from === 'side' ? 1 : 0;
         el.className = 'svp-page ' + cls; el.tabIndex = -1; el.setAttribute('role', 'dialog'); el.setAttribute('aria-modal', 'true'); el.setAttribute('aria-label', label || title || '');
@@ -248,7 +250,7 @@ import { _isClientLink, _syncviewClientEntryCapability } from './260-production-
             const n = svpNow(el); a.cancel();
             if (how === 'leave') return;
             return svpMove(el, [n, { transform: away, opacity: dim }], 220).finished;
-        });
+        }, at);
         el.focus({ preventScroll: true });
         wire?.(el, layer);
         return layer;
@@ -256,7 +258,7 @@ import { _isClientLink, _syncviewClientEntryCapability } from './260-production-
 
     /* ---- the screens ---- */
     const _svpViews = {}, _svpHeard = [];
-    let _svpHere = '', _svpOn = false;
+    let _svpHere = '', _svpOn = false, _svpBegun = false;
     const svpView = (page, def) => { _svpViews[page] = def; };
     const svpOn = fn => { _svpHeard.push(fn); };          // fn(kind, data) for anything the app tells (003 svpTell)
     const svpHere = () => _svpOn && _svpHere;
@@ -286,7 +288,12 @@ import { _isClientLink, _syncviewClientEntryCapability } from './260-production-
         for (const v of main.children) v.hidden = v.dataset.v !== page;
         svpAll('.svp-bar button').forEach(b => { if (b.dataset.svpGo === page) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); });
         const me = _syncviewStaffIdentityForHeaders() || _syncviewStaffIdentityLoad();
+        // The third button is SyncLinear for who has no inbox (030).
+        const third = svpOne('.svp-bar:not(.svp-c-bar) button:last-child'), inbox = !me || /^(admin|smm)$/i.test(me.role || me.member?.role || '');
+        if (third && (third.dataset.svpGo === 'messages') !== inbox) third.outerHTML = window.svpThird(inbox);
         if (!_isClientLink) svpOne('.svp-me b').textContent = String(me?.member?.name || '').trim().slice(0, 1).toUpperCase();
+        // After a reload (002): what was open on this page opens again.
+        if (!_svpBegun) { _svpBegun = true; window.svpStep.held(svpAgain()); }
         if (!own) { svpHead(page === 'kasper' && document.querySelector('.pocket-admin-heading h1')?.textContent || SVP_PLACES[page] || def?.title || 'SyncView'); return; }
         let v = svpOne(`.svp-main > [data-v="${page}"]`);
         if (!v) { v = document.createElement('div'); v.className = 'svp-v'; v.dataset.v = page; main.append(v); def.make?.(v); }
@@ -300,6 +307,7 @@ import { _isClientLink, _syncviewClientEntryCapability } from './260-production-
         const of = { cal: 'calendar', save: 'calendar', notes: 'calendar', today: 'today', msg: 'messages', kasper: 'kasper' }[kind];
         if (kind === 'open') return !!(_svpViews[_svpHere]?.open && document.documentElement.classList.contains('svp-own') && (_svpViews[_svpHere].open(data.pid), true));
         if (kind === 'ask') return !!_svpViews[_svpHere]?.ask && document.documentElement.classList.contains('svp-own') && _svpViews[_svpHere].ask(data) !== false;
+        if (kind === 'again') { if (_svpHere) window.svpStep.held(svpAgain()); return false; }
         if (kind === 'link') { if (!data && _syncviewClientEntryCapability) _svpRoute(); else if (_svpHere) _svpWipe(); return false; }
         if (kind === 'staff') { if (_isClientLink) return false; if (!_syncviewStaffIdentityForHeaders() && !_syncviewStaffIdentityLoad()) _svpWipe(); else _svpRoute(); return false; }
         if (!of || _svpHere !== of || !document.documentElement.classList.contains('svp-own')) return false;
@@ -338,16 +346,23 @@ import { _isClientLink, _syncviewClientEntryCapability } from './260-production-
         });
         root.addEventListener('click', e => {
             if (performance.now() < _svpCalmUntil && e.isTrusted && e.target.closest('.svp-sheet, .svp-scrim, .svp-page, .svp-open')) { e.stopPropagation(); e.preventDefault(); return; }
-            if (e.target.closest('[data-svp=back]')) { e.stopPropagation(); svpSettle(); svpBack(); return; }
+            // Under a Back button lies the header: the second half of a double tap must not open the menu there.
+            if (performance.now() < _svpTopUntil && e.isTrusted && e.target.closest('.svp-top')) { e.stopPropagation(); e.preventDefault(); return; }
+            if (e.target.closest('[data-svp=back]')) { e.stopPropagation(); svpSettle(); _svpTopUntil = performance.now() + 650; svpBack(); return; }
             const go = e.target.closest('[data-svp-go]');
             if (go) { e.stopPropagation(); svpGo(go.dataset.svpGo); }
         }, true);
+        // The same for a box of the app's own, outside #svp (480): the second tap is not a tap beside it. Its buttons answer a little earlier.
+        addEventListener('click', e => { const box = '.confirm-overlay, dialog'; if (performance.now() < _svpCalmUntil - (e.target.matches?.(box) ? 0 : 230) && e.isTrusted && e.target.closest?.(box)) { e.stopPropagation(); e.preventDefault(); } }, true);
         window.visualViewport?.addEventListener('resize', _svpKeys);
         window.visualViewport?.addEventListener('scroll', _svpKeys);
         addEventListener('focusin', () => setTimeout(_svpKeys, 60)); addEventListener('focusout', () => setTimeout(_svpKeys, 60));
         window.svpHear.push(_svpHear);
         new MutationObserver(_svpRoute).observe(document.documentElement, { attributes: true, attributeFilter: ['data-sv-page'] });
-        addEventListener('resize', () => { if (_svpOn) _svpViews[_svpHere]?.size?.(); });
+        let wide = root.clientWidth;
+        addEventListener('resize', () => { wide = root.clientWidth; if (_svpOn) _svpViews[_svpHere]?.size?.(); });
+        // Android says 'resize' once while the phone is still turning: say it again when the width is really there.
+        new ResizeObserver(() => { if (_svpOn && root.clientWidth !== wide) dispatchEvent(new Event('resize')); }).observe(root);
     }
     function _svpStart() { if (_svpOn) return; _svpOn = true; window.svpFrame(); _svpWire(); _svpRoute(); }
     function _svpStop() {

@@ -1,6 +1,6 @@
 import { dismissConfirm, showConfirm } from './040-shared-briefs.js';
 import { svLayerClose, svLayerKeys } from './041-core-layers.js';
-import { _svpRoute, svpOn } from './410-phone-base.js';
+import { _svpRoute, svpOn, svpSettle } from './410-phone-base.js';
     /* THE NEW PHONE INTERFACE: the pages the old app still draws, between the new header and the new bar. Their look is all
        css (028g). This part gives their own sheets, menus and boxes the phone's Back: while one is open there is one step
        (003), and Back closes the top one the way Escape does on a computer, so a box that asks before it throws typed
@@ -35,7 +35,7 @@ import { _svpRoute, svpOn } from './410-phone-base.js';
             setTimeout(_svpOldLook, 0);   // another one under it, or one that did not want to close
         };
         step.old = true;
-        _svpOldStep = step;
+        _svpOldStep = step; svpSettle(450);
         window.svpStep.open(step);
         const at = window.svpStep.size();
         // Old boxes close in a dozen ways and tell nobody: look a few times a second, only while one is open.
