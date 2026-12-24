@@ -348,7 +348,7 @@ import { svpOnClient } from './450-phone-menu.js';
         const { n } = _svpLeft();
         if (!n) return _svpOutGo();
         const kept = _svpStorePut(), one = n === 1;
-        svpSheet({ label: 'Not saved yet', html: `<div class="svp-sh"><span>${one ? '1 change is' : n + ' changes are'} not saved yet</span></div><div class="svp-ask"><p>${kept ? `If you sign out, ${one ? 'it waits' : 'they wait'} on this phone until you sign in again.` : `This phone is full. If you sign out, ${one ? 'it is' : 'they are'} lost.`}</p><button type="button" class="svp-main1">Save ${one ? 'it' : 'them'} first</button><button type="button" class="svp-main2">Sign out anyway</button></div>`,
+        svpSheet({ label: 'Not saved yet', html: `<div class="svp-sh"><span>${one ? '1 change' : n + ' changes'} not saved yet</span></div><div class="svp-ask"><p>${kept ? `If you sign out, ${one ? 'it waits' : 'they wait'} on this phone until you sign in again.` : `This phone is full. If you sign out, ${one ? 'it is' : 'they are'} lost.`}</p><button type="button" class="svp-main1">Save ${one ? 'it' : 'them'} first</button><button type="button" class="svp-main2">Sign out anyway</button></div>`,
             wire(el, sheet) {
                 // The answer came after all while the question stands: there is nothing left to ask.
                 const look = setInterval(() => { if (!sheet.open) clearInterval(look); else if (!_svpLeft().n) { clearInterval(look); sheet.close(); _svpOutGo(); } }, 400);
