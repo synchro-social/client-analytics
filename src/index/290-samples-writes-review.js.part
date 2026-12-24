@@ -680,6 +680,9 @@ import { svRsKasperOn } from './188-review-stage-switch.js';
             post = item && item.post;
         } else if (group.lane === 'kasper-sxr' && typeof _sxrKasperState === 'object') {
             item = (_sxrKasperState.items || []).find(row => row && row.post && row.post.id === group.post_id && row.slug === group.client_slug);
+            // His last answer on it took the sample off his list: its own copy, kept with the note (the new phone interface).
+            const kept = !item && typeof window !== 'undefined' && window.svpTell && ((typeof _kasperState === 'object' && _kasperState && _kasperState.sxrRepairs) || []).find(row => row && row.id === group.post_id && row.slug === group.client_slug);
+            if (kept && kept.post) item = { post: Object.assign({}, kept.post, { _writeUiKasperRepair: kept }), slug: kept.slug };
             post = item && item.post;
         } else if (group.surface === 'calendar' && typeof calState === 'object'
             && calClientSlug(calState.client) === group.client_slug) {
@@ -1648,9 +1651,9 @@ import { svRsKasperOn } from './188-review-stage-switch.js';
             b.dataset.tip = has ? REVIEW_APPROVE_DRAFT_TITLE : (b.getAttribute('data-idle-title') || '');
         });
     }
-    async function _sxrKasperReadFresh(slug, id) {
+    async function _sxrKasperReadFresh(slug, id, more = '') {
         try {
-            const url = CAL_SUPABASE_URL + '/rest/v1/' + SXR_TABLE + '?select=updated_at,status,video_status,graphic_status&client=eq.' + encodeURIComponent(String(slug || '')) + '&id=eq.' + encodeURIComponent(String(id || '')) + '&limit=2';
+            const url = CAL_SUPABASE_URL + '/rest/v1/' + SXR_TABLE + '?select=updated_at,status,video_status,graphic_status' + more + '&client=eq.' + encodeURIComponent(String(slug || '')) + '&id=eq.' + encodeURIComponent(String(id || '')) + '&limit=2';
             const resp = await fetch(url, { cache: 'no-store', signal: typeof _calSaveSignal === 'function' ? _calSaveSignal() : undefined, headers: { apikey: CAL_SUPABASE_ANON_KEY, Authorization: 'Bearer ' + CAL_SUPABASE_ANON_KEY, Accept: 'application/json' } });
             if (!resp.ok) return null;
             const rows = await resp.json().catch(() => null);
@@ -1962,6 +1965,7 @@ import { svRsKasperOn } from './188-review-stage-switch.js';
             current.status = computeSampleOverallStatus(current);
             return { [comp + '_status']: prevStatus, status: current.status };
         });
+        window.svpTell?.('undone', { id: 's:' + p.id, comps: [comp] });
     }
     // Comment — internal-only note. No status change, no Linear ping; the card
     // stays exactly where it is (still awaiting his approval).
@@ -2138,4 +2142,4 @@ export {
   _sxrPushStatusToLinear, _sxrV2DrainPending, _sxrV2EnsureSubscribed, _sxrV2Teardown,
   _writeUiClearSupersededSourceRepair, _writeUiJournalCoversRepairRefs, _writeUiNewSinceRepair, _writeUiJournalFinishing,
   _writeUiReconcileReplayStatus, _writeUiResumeLegacyQueues, _writeUiResumeSourceRepairs,
-  _writeUiSourceRepairSuperseded, _sxrKasperAddCommentComp, _sxrKasperApproveAfterTweaksComp, _sxrKasperApproveComp, _sxrKasperClose, _sxrKasperDismiss, _sxrKasperRequestTweakComp, _sxrKasperSendUrgentSlack, _sxrKasperUndecidedComps };
+  _writeUiSourceRepairSuperseded, _sxrKasperAddCommentComp, _sxrKasperApproveAfterTweaksComp, _sxrKasperApproveComp, _sxrKasperClose, _sxrKasperDismiss, _sxrKasperRequestTweakComp, _sxrKasperSendUrgentSlack, _sxrKasperUndecidedComps, _sxrKasperReadFresh };
