@@ -7,6 +7,7 @@ import { _calCompLinked, _calPillDisplayStatus, calState } from './130-calendar-
 import { _calDeriveThumbInfo, _calRenderBody, _calRenderShell, _calStatusLabel } from './160-calendar-organize-ui.js';
 import { _calClientThumbLocked, _calStatusSlug } from './170-calendar-links-status.js';
 import { COMP_LABELS } from './180-calendar-native-post-media.js';
+import { svCarouselLook } from './191-carousel-preview.js';
 import { _isClientLink, _syncviewClientEntryCapability } from './260-production-refresh-boot.js';
 import { svpHush } from './413-phone-unsaved.js';
 import { svpNotesGoOn } from './435-phone-notes.js';
@@ -174,11 +175,13 @@ import { svpRimSet } from './450-phone-menu.js';
         const none = () => {
             if (box._svpKey !== key) return;
             svpOne('img', box)?.remove();
-            const waits = info.carousel?.state === 'loading';
-            // The first picture of a carousel is still being asked for (191): drawn here as soon as it is known, on every screen.
-            if (waits) addEventListener('sv-carousel-preview', () => { if (box.isConnected && box._svpKey === key) { box._svpKey = ''; svpPicIn(box, p, wide); } }, { once: true });
+            const waits = info.carousel?.state === 'loading', off = navigator.onLine === false && (url || info.carousel);
+            const again = () => { if (box.isConnected && box._svpKey === key) { box._svpKey = ''; svpPicIn(box, p, wide); } };
+            // The first picture of a carousel is still being asked for (191), or could not be: drawn here as soon as it is known, on every screen.
+            if (info.carousel && info.carousel.state !== 'ok') addEventListener('sv-carousel-preview', again, { once: true });
+            if (off) addEventListener('online', () => info.carousel ? svCarouselLook(p, true) : again(), { once: true });
             if (wide < 200) { if (wide >= 40 && !waits) box.insertAdjacentHTML('beforeend', `<span class="svp-none is-small">${svpIcon('graphic', 22)}</span>`); return; }
-            const words = locked ? 'In production' : waits ? '' : _isClientLink ? 'No picture yet' : info.frameKind === 'frame' ? 'The thumbnail is in Frame.io' : info.carousel?.state === 'not_shared' ? 'The Drive folder is not shared' : p.thumbnail_url ? 'The thumbnail did not open' : 'No thumbnail yet';
+            const words = locked ? 'In production' : waits ? '' : off ? 'No internet' : _isClientLink ? 'No picture yet' : info.frameKind === 'frame' ? 'The thumbnail is in Frame.io' : info.carousel?.state === 'not_shared' ? 'The Drive folder is not shared' : p.thumbnail_url ? 'The thumbnail did not open' : 'No thumbnail yet';
             box.insertAdjacentHTML('beforeend', `<span class="svp-none">${waits ? '' : svpIcon('graphic', 30)}${words}</span>`);
         };
         box.style.removeProperty('--svp-fog'); box._svpTiny = null;

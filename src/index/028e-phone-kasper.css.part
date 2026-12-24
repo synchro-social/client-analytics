@@ -24,6 +24,10 @@
         #svp .svp-rvi em { font-style: normal; font-weight: 700; }
         #svp .svp-rvi em:empty { display: none; }
         #svp .svp-rvs { overflow: hidden; }
+        #svp .svp-rvfly { position: fixed; left: 0; top: 0; max-width: none; transform-origin: 0 0; pointer-events: none; }
+        #svp .svp-rvfloor { position: absolute; inset: 0; }
+        #svp .is-page.is-fly.svp-rv, #svp .is-page.is-fly .svp-rvc { background: none; }
+        #svp .is-fly .svp-rvs { opacity: 0; }
         #svp .svp-rvs > .svp-pic, #svp .svp-rvs > .svp-slides { position: absolute; inset: 0; height: 100%; background: none; opacity: 0; }
         #svp .svp-rvs > .svp-pic img, #svp .svp-rvs > .svp-slides img { object-fit: contain; object-position: 50% 50%; }
         #svp .svp-rvc[data-part=graphic] .svp-rvs > .svp-pic, #svp .svp-rvc.is-pics .svp-rvs > .svp-pic, #svp .svp-rvc.is-next .svp-rvs > .svp-pic { opacity: 1; }
@@ -112,7 +116,7 @@
         #svp .is-full .is-clear .svp-rvx { transform: translateY(74px); transition: transform .22s .12s; }
         #svp .is-full .is-clear .svp-rvh { transition-duration: .12s; }
         /* Sideways: what is judged has the whole height on the left, the name and the buttons stand beside it. */
-        @media (orientation: landscape) and (max-height: 500px) {
+        @media (min-width: 560px) and (max-height: 500px) {
             #svp .svp-rv.is-full { --rv-peek: 0px; --rv-side: 322px; --rv-in: calc(var(--rv-side) + env(safe-area-inset-right, 0px)); }
             #svp .is-full .svp-rvc { border-radius: 0; }
             #svp .is-full .svp-rvs, #svp .is-full .is-short .svp-rvs, #svp .is-full .svp-rvc[data-part=caption] .svp-rvs, #svp .is-full .svp-rvc[data-part=title] .svp-rvs { top: 0; bottom: 0; right: var(--rv-in); height: auto; -webkit-mask: none; mask: none; }
@@ -162,7 +166,7 @@
             html.svp-typing #svp .svp-askc .svp-tick { display: none; }
         }
         /* Sideways: the words on the left, who gets them and the button beside them. */
-        @media (orientation: landscape) and (max-height: 500px) {
+        @media (min-width: 560px) and (max-height: 500px) {
             #svp .svp-askc.svp-sheet { display: grid; grid-template: auto auto minmax(0, 1fr) / minmax(0, 1fr) 290px; }
             #svp .svp-askc > .svp-grab, #svp .svp-askc > .svp-sh { grid-column: 1 / -1; }
             #svp .svp-askc > .svp-box { grid-area: 3 / 1; }
@@ -230,7 +234,7 @@
         #svp .svp-knw { display: flex; align-items: flex-end; gap: 6px; padding: 4px 4px 4px 16px; border-radius: 18px; background: var(--svp-card); }
         #svp .svp-knw textarea { padding: 9px 0; max-height: 150px; }
         #svp .svp-kns { flex: none; width: 44px; height: 44px; border-radius: 14px; display: grid; place-items: center; background: var(--svp-main); color: var(--svp-onmain); }
-        html.sv-phone-new.svp-kold #svp .svp-bar { display: none; }
+        html.sv-phone-new:is(.svp-kold, .svp-board[data-sv-page="kasper"]) #svp .svp-bar { display: none; }
         #svp .svp-kback { z-index: 5; pointer-events: auto; background: var(--svp-page); }
         html.sv-phone-new.svp-kold .pocket-admin-heading { visibility: hidden; }
         /* Sideways a phone is as wide as a small computer: Kasper's menu button of the computer version stays away. */

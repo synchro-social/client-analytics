@@ -18,13 +18,14 @@ import { SVP_MON, svpAll, svpAsk, svpAt, svpEsc, svpFogOn, svpHere, svpIcon, svp
 import { svpFix, svpTrouble } from './413-phone-unsaved.js';
 import { svpDayPick, svpName } from './415-phone-edit.js';
 import { svpDay, svpOut } from './420-phone-calendar.js';
+import { _svpMonSlide } from './425-phone-month.js';
 import { svpChanged, svpReview } from './455-phone-review.js';
     /* THE NEW PHONE INTERFACE: what a client sees from their private link. Two places: Review (one post at a time, drawn by
        455) and Calendar (their posts, as a list or a month). An opened post is the same card as in Review.
        Nothing here saves by itself: answers go through the Calendar's review (190) and its queue (185), notes through the
        note outbox (190), captions through 170, suggested posts through 175, scraps through 197.
        calState.view is always the place on screen: what a client may see of an unfinished post depends on it (170). */
-    const _svpC = { root: null, client: '', r: null, one: null, thread: null, step: null, last: 'organizer', seen: new Set(), acted: new Set(), day: '', want: '', again: 0, busy: 0, top: true, pen: null, lost: new Set(), noted: new Set(), sent: false, tap: null, quiet: 0 };
+    const _svpC = { root: null, client: '', r: null, one: null, thread: null, step: null, last: 'organizer', seen: new Set(), acted: new Set(), day: '', want: '', again: 0, busy: 0, top: true, pen: null, lost: new Set(), noted: new Set(), sent: false, tap: null, quiet: 0, slide: null, soon: 0 };
     const svpCWait = ms => new Promise(done => setTimeout(done, ms));
     const svpCOnReview = () => calState.view === 'review';
 
@@ -124,15 +125,17 @@ import { svpChanged, svpReview } from './455-phone-review.js';
         return !held && now && svpCState(now, part) === 'wait' ? SVP_C_MOVED : '';
     }
     const SVP_C_GONE = 'Your team changed this post';
+    // Not theirs to answer any more: approved already is what they wanted, and a change that was asked meanwhile stands.
+    const svpCOver = (p, part) => ({ ok: '', chg: { calm: 'A change was already asked here' } })[svpCState(p, part)];
     // Approved for what they saw, and nothing newer (185 asks the server first): what the team has changed since comes on screen.
     async function svpCApprove(pid, part) {
-        const why = await svpCAnswer(pid, part, () => _calReviewApprove(pid, part), p => svpCState(p, part) === 'ok' ? '' : SVP_C_MOVED), row = _calCrqMoved(pid, part), p = row && svpPost(pid);
+        const why = await svpCAnswer(pid, part, () => _calReviewApprove(pid, part), p => svpCOver(p, part) ?? SVP_C_MOVED), row = _calCrqMoved(pid, part), p = row && svpPost(pid);
         if (!row) return why;
         loadCalendarPosts({ background: true, skipCache: true });
         _calReviewState.errors[pid + '|' + part] = '';
         if (!p) return SVP_C_GONE;
         Object.assign(p, row);
-        return row.status === 'Archived' ? 'This post is no longer on your calendar.' : svpCState(p, part) === 'wait' ? svpChanged(svpCName(p, part), part) : SVP_C_GONE;
+        return row.status === 'Archived' ? 'This post is no longer on your calendar.' : svpCState(p, part) === 'wait' ? svpChanged(svpCName(p, part), part) : svpCOver(p, part) ?? SVP_C_GONE;
     }
     async function svpCChange(pid, part, text) {
         const why = await svpCAnswer(pid, part, (p, K, S) => {
@@ -179,7 +182,7 @@ import { svpChanged, svpReview } from './455-phone-review.js';
                 ta.value = svpCWords(key) || from;
                 const draw = () => { go.disabled = sent || !ta.value.trim() || ta.value.trim() === from.trim() && svpTrouble(pid) !== 'fail'; };
                 ta.oninput = () => { svpCWords(key, ta.value === from ? '' : ta.value); say.hidden = true; draw(); };
-                const over = words => { svpCWords(key, ''); _svpC.quiet = performance.now() + 900; layer.close(); svpSay(words || (!both ? 'Caption saved' : _calCrqHeld(pid, 'caption') ? 'Your caption is kept. It goes by itself.' : 'Caption saved and approved')); if (both) setTimeout(() => (_svpC.one || _svpC.r)?.next(), 420); };
+                const over = words => { svpCWords(key, ''); _svpC.quiet = performance.now() + 900; layer.close(); svpSay(words || (!both ? 'Caption saved' : _calCrqHeld(pid, 'caption') ? 'Your caption is kept. It goes by itself.' : 'Caption saved and approved')); if (both) setTimeout(() => (_svpC.one || _svpC.r)?.next(false), 420); };
                 // Nothing waits for them any more, so there is nothing to save their words on.
                 const moved = p => svpAsk({ title: svpCState(p, 'caption') === 'ok' ? 'This caption is approved already' : 'Your team changed this post', text: 'So your caption was not saved. Your words are still here. Send them to your team as a message?', yes: 'Send my words', no: 'Not now', act() { if (!svpPost(pid)) return gone(); svpCNote(pid, 'caption', 'I would write the caption like this:\n\n' + ta.value.trim(), true); over('Your words go to your team as a message'); } });
                 const tell = why => { say.textContent = why; say.hidden = false; };
@@ -364,7 +367,7 @@ import { svpChanged, svpReview } from './455-phone-review.js';
         if (!p || _svpC.one) return;
         hideToast(); _calNotesWarm(pid);
         _svpC.one = true;
-        _svpC.one = svpCCard({ at: String(pid), part: part || svpCItem(p).parts.find(x => x.st === 'wait')?.key, stay: 'Message your team', list: () => { const q = svpPost(pid); return q && q.status !== 'Archived' && !_calClientScrapped(q) ? [svpCItem(q)] : []; }, onClose() { _svpC.one = null; svpCPaint(); } });
+        _svpC.one = svpCCard({ at: String(pid), part: part || svpCItem(p).parts.find(x => x.st === 'wait')?.key, stay: 'Message your team', from: id => svpAll('.svp-c-row', _svpC.root).find(r => r.dataset.id === id)?.firstElementChild, list: () => { const q = svpPost(pid); return q && q.status !== 'Archived' && !_calClientScrapped(q) ? [svpCItem(q)] : []; }, onClose() { _svpC.one = null; svpCPaint(); } });
         svpCPen(_svpC.one.id, _svpC.one.part);
     }
     const svpCTop = () => { _svpC.top = true; };       // the next paint of the calendar begins at its place: today in the list, else the top
@@ -388,6 +391,29 @@ import { svpChanged, svpReview } from './455-phone-review.js';
         });
         if (next.length !== box.children.length || next.some((x, i) => box.children[i] !== x)) box.replaceChildren(...next);
     }
+    // The days of a month (its first day), with their posts.
+    function svpCDays(el, first) {
+        const month = first.slice(0, 7), d = svpAt(month + '-01'), today = svpIso(new Date()), has = new Map(), plan = new Set(_calPhRows().map(r => String(r.scheduled_date || '').slice(0, 10)));
+        svpCSeen().filter(p => !svTrialOffCalendar(p) && svpDay(p).startsWith(month)).sort(svpCByDay).forEach(p => { const k = svpDay(p); has.set(k, (has.get(k) || []).concat(p)); });
+        const html = '<span></span>'.repeat((d.getDay() + 6) % 7) + Array.from({ length: new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate() }, (_, i) => {
+            const iso = month + '-' + String(i + 1).padStart(2, '0'), list = has.get(iso);
+            return `<button type="button" data-c="day" data-day="${iso}" class="${list ? 'has' : plan.has(iso) ? 'is-plan' : ''}${iso === today ? ' is-now' : ''}" aria-label="${svpEsc(svpWhen(iso))}${list ? ', ' + list.length + (list.length > 1 ? ' posts' : ' post') : ''}">${list ? `<span class="svp-pic" data-id="${svpEsc(list[0].id)}"></span>` : ''}<i>${i + 1}</i>${list && list.length > 1 ? `<em>${list.length}</em>` : ''}</button>`;
+        }).join('');
+        if (el._was !== html) { el._was = html; el.innerHTML = html; }
+        svpAll('.svp-pic', el).forEach(b => { const p = svpPost(b.dataset.id); if (p) svpPicIn(b, p, 90); });
+        return has;
+    }
+    // Months beside each other, with the finger or the arrows, as on the team's Calendar (425).
+    function svpCSlide(v) {
+        const box = svpOne('.svp-c-mons', v), make = at => { const el = document.createElement('div'); el.className = 'svp-c-grid'; el.dataset.at = at; svpCDays(el, at); return el; };
+        _svpC.slide = _svpMonSlide(svpOne('.svp-scroll', v), box, { step: svpCShift, make, land(at) { svpCMonth(at); svpCPaint(); }, title: svpOne('h1', v), low: svpAll('.svp-c-none, .svp-c-rows', v), on: () => !svpOne('.svp-c-days', v).hidden });
+    }
+    // To another month: it slides when the days are on show.
+    function svpCTo(iso) {
+        const now = String(calState.monthCursor || svpIso(new Date())).slice(0, 7), to = iso.slice(0, 7);
+        if (to !== now && !svpOne('.svp-c-days', _svpC.root).hidden) return _svpC.slide(to > now ? 1 : -1, iso);
+        svpCMonth(iso); svpCTop(); svpCPaint();
+    }
     function svpCCalendar() {
         const v = svpOne('.svp-c-cal', _svpC.root), C = calState, all = svpCSeen(), month = String(C.monthCursor || svpIso(new Date())).slice(0, 7), grid = C.view === 'month';
         const wait = !all.length && (C.loading || C.postsClient !== C.client) && !C.error, d = svpAt(month + '-01'), today = svpIso(new Date());
@@ -407,15 +433,8 @@ import { svpChanged, svpReview } from './455-phone-review.js';
         const on = (day, list) => list.map(p => [svpDay(p), post(p)]).concat(plans.filter(r => !day || String(r.scheduled_date).slice(0, 10) === day).map(r => [String(r.scheduled_date).slice(0, 10), plan(r)])).sort((a, b) => a[0].localeCompare(b[0])).map(x => x[1]);
         let items;
         if (grid) {
-            const has = new Map(); here.forEach(p => { const k = svpDay(p); has.set(k, (has.get(k) || []).concat(p)); });
-            const plan1 = new Set(plans.map(r => String(r.scheduled_date).slice(0, 10)));
+            const has = svpCDays([...svpOne('.svp-c-mons', v).children].find(x => !x.classList.contains('is-side')), month);
             if (!_svpC.day.startsWith(month)) _svpC.day = has.has(today) ? today : svpDay(here.find(p => svpDay(p) >= today) || here.at(-1) || {}) || (today.startsWith(month) ? today : month + '-01');
-            const lead = (d.getDay() + 6) % 7, n = new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate();
-            put(days, 'MTWTFSS'.split('').map(x => `<b>${x}</b>`).join('') + '<span></span>'.repeat(lead) + Array.from({ length: n }, (_, i) => {
-                const iso = month + '-' + String(i + 1).padStart(2, '0'), list = has.get(iso);
-                return `<button type="button" data-c="day" data-day="${iso}" class="${list ? 'has' : plan1.has(iso) ? 'is-plan' : ''}${iso === today ? ' is-now' : ''}" aria-label="${svpEsc(svpWhen(iso))}${list ? ', ' + list.length + (list.length > 1 ? ' posts' : ' post') : ''}">${list ? `<span class="svp-pic" data-id="${svpEsc(list[0].id)}"></span>` : ''}<i>${i + 1}</i>${list && list.length > 1 ? `<em>${list.length}</em>` : ''}</button>`;
-            }).join(''));
-            svpAll('.svp-pic', days).forEach(b => { const p = svpPost(b.dataset.id); if (p) svpPicIn(b, p, 90); });
             svpAll('button', days).forEach(b => b.toggleAttribute('data-on', b.dataset.day === _svpC.day));
             const day = svpAt(_svpC.day), its = on(_svpC.day, here.filter(p => svpDay(p) === _svpC.day));
             items = [head('hd', `${['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'][day.getDay()]} ${day.getDate()} ${SVP_MON[day.getMonth()]}`, its.length ? '' : 'Nothing on this day')].concat(its);
@@ -443,16 +462,25 @@ import { svpChanged, svpReview } from './455-phone-review.js';
         say.hidden = !html;
         if (html) return;
         if (_svpC.r) return _svpC.r.paint();
-        const at = svTrialReviewWanted() || _svpC.want;
-        _svpC.r = svpCCard({ host: svpOne('.svp-c-host', v), at, list: () => svpCQueue().map(svpCItem), end: svpCEnd, front: then => window.svpStep.leave(() => { svpCGo('review'); then(); }) });
+        const at = svTrialReviewWanted() || _svpC.want, was = at ? null : svpCWas();
+        _svpC.r = svpCCard({ host: svpOne('.svp-c-host', v), at: at || was?.id, part: was?.part, moved(id, part) { svpCPen(id, part); svpCWas({ id, part }); }, list: () => svpCQueue().map(svpCItem), end: svpCEnd, front: then => window.svpStep.leave(() => { svpCGo('review'); then(); }) });
         svpCPen(_svpC.r.id, _svpC.r.part);
         if (at && !C.loading) { _svpC.want = ''; svTrialReviewWanted(true); }
+    }
+    // Where they were, for this tab: an iPhone loads the page again by itself after a while in another app. Only what still waits.
+    function svpCWas(now) {
+        const KEY = 'sv-phone-client-at', client = calClientSlug(calState.client);
+        try {
+            if (now) return void sessionStorage.setItem(KEY, JSON.stringify({ client, ...now }));
+            const was = JSON.parse(sessionStorage.getItem(KEY)), p = was?.client === client && svpPost(was.id);
+            return p && svpCWaits(p) ? { id: was.id, part: svpCState(p, was.part) === 'wait' ? was.part : '' } : null;
+        } catch (e) { return null; }
     }
     // The finish: short, and honest about what is still on its way.
     function svpCEnd() {
         const did = _svpC.acted.size, off = navigator.onLine === false, held = off ? svpCHeld() : 0, going = !held && svpCGoing(), next = did ? null : svpCSeen().filter(p => !svTrialOffCalendar(p) && !svpOut(p) && svpDay(p) >= svpIso(new Date())).sort(svpCByDay)[0];
         return (going ? '<span class="svp-c-done svp-spin"></span>' : `<span class="svp-c-done">${svpIcon('check', 34)}</span>`) + (going ? '<b>One moment</b>' : did ? '<b>That\'s everything, thank you</b>' : '<b>Nothing needs you right now</b>')
-            + (held ? `${held === 1 ? 'One answer is' : held + ' answers are'} waiting for your internet. ${held === 1 ? 'It goes' : 'They go'} by ${held === 1 ? 'itself' : 'themselves'}.` : going ? 'Your last answers are on their way to your team. Please keep this page open.' : did ? 'Your team has your answers.' : next ? 'Your next post goes out ' + svpEsc(svpWhen(svpDay(next))) + '.' : 'New posts show up here when they are ready.')
+            + (held ? `${held === 1 ? 'One answer is' : held + ' answers are'} waiting for your internet. ${held === 1 ? 'It goes' : 'They go'} by ${held === 1 ? 'itself' : 'themselves'}.` : going ? 'Your last answers are on their way to your team. Please keep this page open.' : did ? 'Your team has your answers.' : next ? 'Your next post g' + svpEsc(svpCDay(next).slice(1)) + '.' : 'New posts show up here when they are ready.')
             + '<button type="button" class="svp-main2" data-c-go="calendar">See your calendar</button>';
     }
     const svpCHeld = () => [..._svpC.acted].filter(k => { const i = k.lastIndexOf('|'); return _calCrqHeld(k.slice(0, i), k.slice(i + 1)); }).length;
@@ -462,6 +490,7 @@ import { svpChanged, svpReview } from './455-phone-review.js';
 
     // Reading a post can ask for a paint itself (a trial's list): never one inside another.
     function svpCPaint() {
+        clearTimeout(_svpC.soon);
         if (!_svpC.root) return;
         if (_svpC.busy) { _svpC.busy = 2; return; }
         _svpC.busy = 1;
@@ -506,15 +535,17 @@ import { svpChanged, svpReview } from './455-phone-review.js';
         svpView('calendar', {
             make(v) {
                 _svpC.root = v;
-                v.innerHTML = `<div class="svp-c-rev" hidden><div class="svp-c-host"></div><div class="svp-c-hold" hidden></div></div><div class="svp-c-cal" hidden><header class="svp-c-top"><h1></h1><button type="button" data-c="prev" aria-label="Month before">${svpIcon('left')}</button><button type="button" data-c="next" aria-label="Month after">${svpIcon('right')}</button><button type="button" data-c="more" aria-label="More">${svpIcon('more')}</button></header><div class="svp-tabs"><button type="button" data-view="organizer">List</button><button type="button" data-view="month">Month</button></div><button type="button" class="svp-stale" data-c="again" hidden>Could not refresh. Tap to try again.</button><div class="svp-scroll"><div class="svp-c-days" hidden></div><div class="svp-c-none"></div><div class="svp-c-rows"></div></div></div>`;
+                v.innerHTML = `<div class="svp-c-rev" hidden><div class="svp-c-host"></div><div class="svp-c-hold" hidden></div></div><div class="svp-c-cal" hidden><header class="svp-c-top"><h1></h1><button type="button" data-c="prev" aria-label="Month before">${svpIcon('left')}</button><button type="button" data-c="next" aria-label="Month after">${svpIcon('right')}</button><button type="button" data-c="more" aria-label="More">${svpIcon('more')}</button></header><div class="svp-tabs"><button type="button" data-view="organizer">List</button><button type="button" data-view="month">Month</button></div><button type="button" class="svp-stale" data-c="again" hidden>Could not refresh. Tap to try again.</button><div class="svp-scroll"><div class="svp-c-days" hidden><div class="svp-c-grid">${'MTWTFSS'.split('').map(x => `<b>${x}</b>`).join('')}</div><div class="svp-c-mons"><div class="svp-c-grid"></div></div></div><div class="svp-c-none"></div><div class="svp-c-rows"></div></div></div>`;
                 document.documentElement.classList.add('svp-client');
+                svpCSlide(v);
             },
             show() {
                 if (!['review', 'month'].includes(calState.view)) calState.view = 'organizer';
                 if (!svpCOnReview()) _svpC.last = calState.view;
                 svpCPaint();
             },
-            paint: svpCPaint,
+            // One save tells it twice within a frame or two: drawn once.
+            paint(kind) { if (kind === 'cal') return svpCPaint(); clearTimeout(_svpC.soon); _svpC.soon = setTimeout(svpCPaint, 40); },
             size: svpCPaint,
             open(pid) { svpCOpen(pid); },
             ask: svpCQuestion,
@@ -542,11 +573,11 @@ import { svpChanged, svpReview } from './455-phone-review.js';
             if (to && _svpC.root) {
                 if (to === 'review') svpCGo('review');
                 else if (svpCOnReview()) svpCGo(_svpC.last);
-                else { svpCMonth(svpIso(new Date()).slice(0, 7) + '-01'); svpCTop(); svpCPaint(); }     // again: back to this month
+                else svpCTo(svpIso(new Date()).slice(0, 7) + '-01');     // again: back to this month
                 return;
             }
             if (view) { _svpC.last = view; calState.view = view; _calSavePrefs(); svpCTop(); return svpCPaint(); }
-            if (a === 'prev' || a === 'next') { svpCMonth(svpCShift(a === 'next' ? 1 : -1)); svpCTop(); svpCPaint(); }
+            if (a === 'prev' || a === 'next') svpCTo(svpCShift(a === 'next' ? 1 : -1));
             else if (a === 'more') svpCSettings(); else if (a === 'new') svpCSuggest(); else if (a === 'pen') svpCWrite(b.dataset.id); else if (a === 'open') svpCOpen(b.dataset.id);
             else if (a === 'day') { _svpC.day = b.dataset.day; svpCPaint(); }
             else if (a === 'again') { svpAll('.svp-stale', _svpC.root).forEach(x => { x.hidden = true; }); loadCalendarPosts({ background: !!calState.posts.length, skipCache: true }); svpCPaint(); }

@@ -3,7 +3,7 @@ import { _calCommentsFor, _calCompLinked, _calMsgIsTweak, _calPendingEdits, _cal
 import { _calKasperUrgentActive, _calKasperUrgentStamp } from './140-calendar-legacy-outbox.js';
 import { loadCalendarPosts } from './150-calendar-hydration-import.js';
 import { _calStatusLabel } from './160-calendar-organize-ui.js';
-import { _calIsAlfredBlock, _calReviewBlockReason, _calSmmApproveTo } from './170-calendar-links-status.js';
+import { _calCompHasContent, _calIsAlfredBlock, _calReviewBlockReason, _calSmmApproveTo } from './170-calendar-links-status.js';
 import { COMP_LABELS, _calReviewState } from './180-calendar-native-post-media.js';
 import { _fvLinkOf, svFrameNow } from './187-frame-viewer.js';
 import { svFnRound, svFnRoundSet, svFnRoundText, svFnToFrame } from './188-frame-notes.js';
@@ -16,7 +16,7 @@ import { _kasperFreshDrawn, _kasperPaintReview, _kasperReloadReview, _kasperStat
 import { KASPER_UNDO_LANDS_MS, _kasperPartSame, _kasperPartSeen, _kasperPressDone, _kasperPressKeep, _kasperPressWrite } from './306-core-kasper-presses.js';
 import { svpAll, svpAsk, svpEsc, svpGo, svpHead, svpHere, svpIcon, svpIso, svpMove, svpOn, svpOne, svpPage, svpPicIn, svpPost, svpRoot, svpSay, svpSheet, svpTag, svpToastAt, svpView, svpWhen } from './410-phone-base.js';
 import { svpHearSave } from './413-phone-unsaved.js';
-import { svpName } from './415-phone-edit.js';
+import { svpName, svpText } from './415-phone-edit.js';
 import { svpOpen } from './430-phone-post.js';
 import { svpNotes } from './435-phone-notes.js';
 import { svpMe } from './450-phone-menu.js';
@@ -118,6 +118,9 @@ import { svpChanged, svpReview } from './455-phone-review.js';
     window.svpHear.push((kind, d) => kind === 'ask' && !!d?.only && (/\(code: /.test(d.msg) || /^(Card sync incomplete|Save failed|Reload before another action)$/.test(d.title)) && (!!_svpSmm || (svpHere() === 'kasper' && !_svpK.old)));
     // The presses of one post still on their way: answered() waits for all of them.
     function _svpKRun(id, p) {
+        // Said when one stays on its way, wherever he is by then.
+        const off = navigator.onLine === false, say = setTimeout(() => svpSay(navigator.onLine === false ? 'No internet. It goes by itself.' : 'Not saved yet. It goes by itself.', '', null, 4000), off ? 500 : 5000);
+        Promise.resolve(p).then(() => clearTimeout(say), () => clearTimeout(say));
         const all = Promise.allSettled([_svpK.run.get(id), p]);
         _svpK.run.set(id, all); all.then(() => { if (_svpK.run.get(id) === all) _svpK.run.delete(id); });
         return p;
@@ -278,7 +281,7 @@ import { svpChanged, svpReview } from './455-phone-review.js';
         if (_svpK.rv) return;
         const one = sent && _svpKItem(sent, true);
         const rv = _svpK.rv = svpReview({
-            at, part, look: 'full', back: one ? undefined : { review: 'kasper' },
+            at, part, look: 'full', back: one ? undefined : { review: 'kasper' }, from: id => svpAll('.svp-krow', _svpK.root).find(r => r.dataset.id === id)?.firstElementChild,
             moved: (id, c) => { if (!one) _svpRvAt('kasper', id, c); },
             list: () => one ? [one] : _svpKSplit().mine.map(it => _svpKItem(it)),
             approve: svpKApprove, change: svpKChange, ask: _svpKAsk,
@@ -471,7 +474,8 @@ import { svpChanged, svpReview } from './455-phone-review.js';
     }
     svpView('kasper', {
         get title() { return svpKName(); },
-        on() { const own = svpKTab() && !_svpK.old; if (!own) _svpK.rv?.close(); return own; },
+        // A side board (Alfred, Rocio) is the old page with its own buttons at the bottom: ours stays away (028e).
+        on() { document.documentElement.classList.toggle('svp-board', !!window.__svAlfredBoard); const own = svpKTab() && !_svpK.old; if (!own) _svpK.rv?.close(); return own; },
         make(v) {
             _svpK.root = v;
             v.innerHTML = `<div class="svp-kskel"><span class="svp-skel" style="width:62%;height:30px;margin:14px 0 30px"></span>${'<div><span class="svp-skel" style="width:48px;height:64px"></span><span class="svp-skel" style="width:52%;height:18px"></span></div>'.repeat(6)}</div><div class="svp-scroll svp-kbox" hidden></div><div class="svp-kgo" hidden><button type="button" class="svp-main1"></button></div>`;
@@ -543,10 +547,11 @@ import { svpChanged, svpReview } from './455-phone-review.js';
         // The place a button names stays the same while he is here, also after a refused save.
         const to = {}, best = (p, c) => to[key(p.id, c)] || (to[key(p.id, c)] = _calResolveDestRecommend(p, c)), other = d => d === 'client' ? 'kasper' : 'client';
         const word = (p, c, d) => _SVP_SMMTO[_calSmmApproveTo(d, p[c + '_status'], p)] || 'Approve';
+        const none = (p, c) => (c === 'caption' || c === 'title') && !_calCompHasContent(p, c);
         const parts = p => _calComponentsFor(p).map(c => {
             const s = _calNormStatus(p[c + '_status'] || ''), st = s === 'For SMM Approval' ? 'wait' : s === 'Tweaks Needed' ? 'chg' : ['Alfred Review', 'Kasper Approval', ..._SVP_KON].includes(s) ? 'ok' : '';
             if (!st) return null;
-            const part = { key: c, st, yes: word(p, c, best(p, c)) };
+            const part = { key: c, st, yes: none(p, c) ? `Write the ${COMP_LABELS[c].toLowerCase()}` : word(p, c, best(p, c)) };
             if (st === 'ok') { part.say = 'Now: ' + _calStatusLabel(s); part.no = ''; }
             else if (st === 'chg') { part.say = 'Now: ' + _calStatusLabel(s); part.no = 'Add to it'; }
             else if (best(p, c) === 'client') part.say = _calResolveDestReason(p, c);
@@ -582,6 +587,7 @@ import { svpChanged, svpReview } from './455-phone-review.js';
             at, part, look: 'full', back: { review: 'smm' }, moved: (id, c) => _svpRvAt('smm', id, c),
             list: () => waits().map(p => ({ id: String(p.id), post: p, name: svpName(p), sub: p.scheduled_date ? 'Goes out ' + svpWhen(p.scheduled_date) : 'No date yet', parts: parts(p), notes: _calOpenCommentCount(p) })),
             approve: (id, c, post) => { touched.add(id); return send(id, c, best(svpPost(id), c), post); },
+            check(id, c) { const p = svpPost(id), no = !!p && none(p, c); if (no) svpText(id, c === 'title' ? 'youtube_title' : c); return no; },
             async change(id, c, text) {
                 const k = key(id, c), gone = 'This post is no longer on the calendar. Your words are kept.', bad = why => { _svpSmmOut(k, null); svpKept('m|' + k, S.drafts[k] || text); return why; };
                 touched.add(id); svpKept('m|' + k, text); _svpSmmTry(id, c, text);
