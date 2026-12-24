@@ -37,14 +37,14 @@ import { svpOpen } from './430-phone-post.js';
     // end: the sign at the right of a post. Rows keep their element, so a change repaints words and not pictures.
     function _svpDayRows(host, posts, ideas = [], end = 'right') {
         const by = new Map([...host.children].map(c => [c.dataset.k, c])), all = [...posts.map(p => ['p' + p.id, p]), ...ideas.map(r => ['i' + r.id, r])];
-        const rows = all.map(([k]) => by.get(k) || Object.assign(document.createElement('div'), { className: 'svp-c-row' }));
+        const rows = all.map(([k]) => by.get(k) || Object.assign(document.createElement('div'), { className: 'svp-mw-row' }));
         rows.forEach((c, i) => { c.dataset.k = all[i][0]; });
         if (rows.length !== host.children.length || rows.some((c, i) => host.children[i] !== c)) host.replaceChildren(...rows);
         rows.forEach((c, i) => {
             const [k, x] = all[i], post = k[0] === 'p', w = post ? { name: svpName(x) } : _svpIdeaWords(x), pic = post && svpPicUrl(x), go = post || _calPhCanEdit(), fix = post ? svpTroubleHtml(x.id) : '';
             const html = `<b>${svpEsc(w.name)}</b>${post ? _svpMonTag(x) : `<small>${svpEsc(w.sub)}</small>`}`, was = [post, !!pic, go, fix].join('|');
-            if (c._was !== was) { c._was = was; c._html = ''; c.innerHTML = `<button type="button" class="svp-c-open"${go ? '' : ' disabled'}><span class="svp-pic${post ? '' : ' svp-c-idea'}">${pic ? '' : svpIcon(post ? 'graphic' : 'idea', 26)}</span><span class="svp-c-text"></span>${go ? `<i>${svpIcon(post ? end : 'right', 22)}</i>` : ''}</button>${fix}`; }
-            if (c._html !== html) { c._html = html; svpOne('.svp-c-text', c).innerHTML = html; }
+            if (c._was !== was) { c._was = was; c._html = ''; c.innerHTML = `<button type="button" class="svp-mw-open"${go ? '' : ' disabled'}><span class="svp-pic${post ? '' : ' svp-mw-idea'}">${pic ? '' : svpIcon(post ? 'graphic' : 'idea', 26)}</span><span class="svp-mw-text"></span>${go ? `<i>${svpIcon(post ? end : 'right', 22)}</i>` : ''}</button>${fix}`; }
+            if (c._html !== html) { c._html = html; svpOne('.svp-mw-text', c).innerHTML = html; }
             if (pic) svpPicIn(svpOne('.svp-pic', c), x, 72);
         });
     }
@@ -53,13 +53,13 @@ import { svpOpen } from './430-phone-post.js';
     function _svpDayDraw(sec, iso, week, wait) {
         const S = _svpMon, posts = S.by.get(iso) || [], ideas = S.ideas.get(iso) || [], none = !posts.length && !ideas.length, now = week && iso === S.today;
         const can = !wait && (svDayLabelCan() || _calPhCanEdit() || (!_isClientLink && posts.length)), word = svDayLabel(iso), name = (now ? 'Today, ' : '') + _svpDayName(iso);
-        if (!svpOne('.svp-c-name', sec)) sec.innerHTML = '<div class="svp-c-name"></div><div class="svp-c-rows"></div><div class="svp-c-none"></div>';
+        if (!svpOne('.svp-mw-name', sec)) sec.innerHTML = '<div class="svp-mw-name"></div><div class="svp-mw-rows"></div><div class="svp-mw-none"></div>';
         sec.dataset.d = iso;
         sec.classList.toggle('is-now', now); sec.classList.toggle('is-none', none);
         const put = (n, html) => { if (n._was !== html) { n._was = html; n.innerHTML = html; } };
         put(sec.children[0], (can ? `<button type="button" data-menu><span>${svpEsc(name)}</span><i>${svpIcon('down', 18)}</i></button>` : `<span>${svpEsc(name)}</span>`) + (word ? `<em>${svpEsc(word)}</em>` : ''));
         _svpDayRows(sec.children[1], posts, ideas);
-        put(sec.children[2], wait ? '<div class="svp-c-row"><span class="svp-c-open"><span class="svp-skel svp-pic"></span><span class="svp-c-text"><span class="svp-skel" style="width:62%;height:19px"></span><span class="svp-skel" style="width:44%;height:24px"></span></span></span></div>' : none && !week ? `<p>Nothing on this day yet</p>${_calPhCanEdit() ? '<button type="button" class="svp-main2" data-add>Add an idea</button>' : ''}` : '');
+        put(sec.children[2], wait ? '<div class="svp-mw-row"><span class="svp-mw-open"><span class="svp-skel svp-pic"></span><span class="svp-mw-text"><span class="svp-skel" style="width:62%;height:19px"></span><span class="svp-skel" style="width:44%;height:24px"></span></span></span></div>' : none && !week ? `<p>Nothing on this day yet</p>${_calPhCanEdit() ? '<button type="button" class="svp-main2" data-add>Add an idea</button>' : ''}` : '');
     }
     function _svpMonEnd(el, wait) {
         const n = wait ? 0 : _svpNoDate().length, html = n ? `<button type="button" class="svp-row" data-none><span>No date yet</span><em>${n}</em><i>${svpIcon('right', 22)}</i></button>` : '';
@@ -72,11 +72,11 @@ import { svpOpen } from './430-phone-post.js';
         if (!el.firstChild) {
             const days = _calMonthDays(first);
             el.dataset.n = days.length / 7;
-            el.innerHTML = days.map(d => d.slice(0, 7) === m ? `<button type="button" class="svp-c-day" data-d="${d}"></button>` : '<span></span>').join('');
+            el.innerHTML = days.map(d => d.slice(0, 7) === m ? `<button type="button" class="svp-mw-day" data-d="${d}"></button>` : '<span></span>').join('');
         }
-        for (const b of svpAll('.svp-c-day', el)) {
+        for (const b of svpAll('.svp-mw-day', el)) {
             const d = b.dataset.d, posts = S.by.get(d) || [], ideas = S.ideas.get(d) || [], p = posts.find(svpPicUrl) || posts[0], pic = !!p && !!svpPicUrl(p), more = posts.length + ideas.length - 1, word = svDayLabel(d), bad = posts.some(q => svpTrouble(q.id));
-            const html = `${p ? `<span class="svp-pic">${pic ? '' : svpIcon('graphic', 20)}</span>` : ideas.length ? `<span class="svp-pic svp-c-idea">${svpIcon('idea', 20)}</span>` : ''}<em>${+d.slice(8)}</em>${more > 0 ? `<small>+${more}</small>` : ''}${word ? `<u>${svpEsc(word)}</u>` : ''}`;
+            const html = `${p ? `<span class="svp-pic">${pic ? '' : svpIcon('graphic', 20)}</span>` : ideas.length ? `<span class="svp-pic svp-mw-idea">${svpIcon('idea', 20)}</span>` : ''}<em>${+d.slice(8)}</em>${more > 0 ? `<small>+${more}</small>` : ''}${word ? `<u>${svpEsc(word)}</u>` : ''}`;
             if (b._was !== html) { b._was = html; b.innerHTML = html; }
             if (pic) svpPicIn(b.firstChild, p, 54);
             const say = [svpWhen(d), posts.length && posts.length + (posts.length === 1 ? ' post' : ' posts'), ideas.length && ideas.length + (ideas.length === 1 ? ' idea' : ' ideas'), word, bad && 'not saved'].filter(Boolean).join(', ');
@@ -86,7 +86,7 @@ import { svpOpen } from './430-phone-post.js';
         }
     }
     function _svpWeekDraw(el, wait) {
-        if (!el.firstChild) el.innerHTML = '<section></section>'.repeat(7) + '<div class="svp-c-end"></div>';
+        if (!el.firstChild) el.innerHTML = '<section></section>'.repeat(7) + '<div class="svp-mw-end"></div>';
         for (let i = 0; i < 7; i++) _svpDayDraw(el.children[i], _calAddDaysISO(el.dataset.at, i), true, wait && i < 4);
         _svpMonEnd(el.lastElementChild, wait);
     }
@@ -157,17 +157,17 @@ import { svpOpen } from './430-phone-post.js';
         return go;
     }
 
-    const _svpMonHead = `<div class="svp-c-head"><h2></h2><button type="button" data-m="now" hidden>Today</button><button type="button" data-m="-1" aria-label="Before">${svpIcon('left')}</button><button type="button" data-m="1" aria-label="After">${svpIcon('right')}</button></div>`;
+    const _svpMonHead = `<div class="svp-mw-head"><h2></h2><button type="button" data-m="now" hidden>Today</button><button type="button" data-m="-1" aria-label="Before">${svpIcon('left')}</button><button type="button" data-m="1" aria-label="After">${svpIcon('right')}</button></div>`;
     function _svpMonMake(tab, host) {
         const S = _svpMon, month = tab === 'month', at = month ? 'month' : 'week';
-        host.innerHTML = month ? `<div class="svp-scroll svp-c-zone">${_svpMonHead}<div class="svp-c-dow">${'MTWTFSS'.split('').map(x => `<b>${x}</b>`).join('')}</div><div class="svp-c-box"></div><section class="svp-c-pick"></section><div class="svp-c-end"></div></div>` : `${_svpMonHead}<div class="svp-c-box svp-c-zone"></div>`;
-        const box = svpOne('.svp-c-box', host), make = to => { const el = _svpMonPane(month ? 'svp-c-grid' : 'svp-scroll svp-c-week', to); if (month) _svpMonDraw(el); else _svpWeekDraw(el); return el; };
+        host.innerHTML = month ? `<div class="svp-scroll svp-mw-zone">${_svpMonHead}<div class="svp-mw-dow">${'MTWTFSS'.split('').map(x => `<b>${x}</b>`).join('')}</div><div class="svp-mw-box"></div><section class="svp-mw-pick"></section><div class="svp-mw-end"></div></div>` : `${_svpMonHead}<div class="svp-mw-box svp-mw-zone"></div>`;
+        const box = svpOne('.svp-mw-box', host), make = to => { const el = _svpMonPane(month ? 'svp-mw-grid' : 'svp-scroll svp-mw-week', to); if (month) _svpMonDraw(el); else _svpWeekDraw(el); return el; };
         const step = n => month ? _calAddMonthsISO(S.month, n) : _calAddDaysISO(S.week, n * 7), home = () => month ? S.today.slice(0, 8) + '01' : _calIsoMondayOf(S.today);
-        const go = _svpMonSlide(svpOne('.svp-c-zone', host), box, { step, make, ready: month ? null : _svpWeekToday, land(to) { S[at] = to; if (month) { S.day = _svpFirstDay(); S.set = true; } else S.seen = true; svpMonthPaint(tab); } });
-        box.append(_svpMonPane(month ? 'svp-c-grid' : 'svp-scroll svp-c-week', S[at]));
+        const go = _svpMonSlide(svpOne('.svp-mw-zone', host), box, { step, make, ready: month ? null : _svpWeekToday, land(to) { S[at] = to; if (month) { S.day = _svpFirstDay(); S.set = true; } else S.seen = true; svpMonthPaint(tab); } });
+        box.append(_svpMonPane(month ? 'svp-mw-grid' : 'svp-scroll svp-mw-week', S[at]));
         if (!month) box.addEventListener('pointerdown', () => { S.seen = true; });
         host.onclick = e => {
-            const t = e.target, m = t.closest('[data-m]')?.dataset.m, day = t.closest('.svp-c-day'), iso = t.closest('section')?.dataset.d, row = t.closest('.svp-c-open') && t.closest('.svp-c-row');
+            const t = e.target, m = t.closest('[data-m]')?.dataset.m, day = t.closest('.svp-mw-day'), iso = t.closest('section')?.dataset.d, row = t.closest('.svp-mw-open') && t.closest('.svp-mw-row');
             if (m) return m === 'now' ? go(home() < S[at] ? -1 : 1, home()) : go(+m);
             if (day) { S.day = day.dataset.d; S.set = true; svpMonthPaint(tab); return _svpShowDay(host); }
             if (t.closest('[data-fix]')) return svpFix(t.closest('[data-fix]').dataset.fix);
@@ -181,7 +181,7 @@ import { svpOpen } from './430-phone-post.js';
     }
     // On a short phone the rows of the day can be below the edge: bring the first one in, and no more than that.
     function _svpShowDay(host) {
-        const z = svpOne('.svp-c-zone', host), sec = svpOne('.svp-c-pick', host), last = svpOne('.svp-c-row', sec) || sec, over = last.getBoundingClientRect().bottom - z.getBoundingClientRect().bottom;
+        const z = svpOne('.svp-mw-zone', host), sec = svpOne('.svp-mw-pick', host), last = svpOne('.svp-mw-row', sec) || sec, over = last.getBoundingClientRect().bottom - z.getBoundingClientRect().bottom;
         if (over > 24) z.scrollBy({ top: over + 6, behavior: svpCalm.matches ? 'instant' : 'smooth' });
     }
 
@@ -197,15 +197,15 @@ import { svpOpen } from './430-phone-post.js';
         for (const p of _svpMonPosts()) { const d = svpDay(p); if (d) (S.by.get(d) || S.by.set(d, []).get(d)).push(p); }
         S.ideas = _calPhByDate();
         if (host._key !== key) { host._key = key; _svpMonMake(tab, host); }
-        const sure = !wait && !C.loading && !C.fromCache, month = tab === 'month', pane = _svpMonCur(svpOne('.svp-c-box', host)), title = svpOne('h2', host), words = month ? _svpMonName(S.month) : _svpWeekName(S.week);
+        const sure = !wait && !C.loading && !C.fromCache, month = tab === 'month', pane = _svpMonCur(svpOne('.svp-mw-box', host)), title = svpOne('h2', host), words = month ? _svpMonName(S.month) : _svpWeekName(S.week);
         if (title.textContent !== words) title.textContent = words;
         svpOne('[data-m=now]', host).hidden = month ? S.month.slice(0, 7) === today.slice(0, 7) : S.week === _calIsoMondayOf(today);
         if (month) {
             if (!S.set) { S.day = wait ? today : _svpFirstDay(); S.set = sure; }
             _svpMonDraw(pane);
-            const sec = svpOne('.svp-c-pick', host);
-            if (S.day) _svpDayDraw(sec, S.day, false, wait); else sec.innerHTML = `<p class="svp-c-void">Nothing in ${_svpMonName(S.month)} yet</p>`;
-            _svpMonEnd(svpOne('.svp-c-end', host), wait);
+            const sec = svpOne('.svp-mw-pick', host);
+            if (S.day) _svpDayDraw(sec, S.day, false, wait); else sec.innerHTML = `<p class="svp-mw-void">Nothing in ${_svpMonName(S.month)} yet</p>`;
+            _svpMonEnd(svpOne('.svp-mw-end', host), wait);
         } else {
             _svpWeekDraw(pane, wait); _svpWeekRoom(pane);
             if (!S.seen) { _svpWeekToday(pane); S.seen = sure; }
@@ -216,15 +216,15 @@ import { svpOpen } from './430-phone-post.js';
     /* ---- posts without a day ---- */
     function _svpNoDateDraw() {
         const el = _svpMon.list, all = _svpNoDate(), done = svpOne('p', el);
-        _svpDayRows(svpOne('.svp-c-rows', el), all, [], _isClientLink ? 'right' : 'cal');
+        _svpDayRows(svpOne('.svp-mw-rows', el), all, [], _isClientLink ? 'right' : 'cal');
         done.hidden = !!all.length;
     }
     function _svpNoDateSheet() {
-        svpSheet({ label: 'No date yet', html: `<div class="svp-sh"><div><span class="svp-nm">No date yet</span>${_isClientLink ? '' : '<small>Tap a post to pick its day</small>'}</div></div><div class="svp-box svp-c-list"><div class="svp-c-rows"></div><p hidden>Every post has a day now.</p></div>`,
+        svpSheet({ label: 'No date yet', html: `<div class="svp-sh"><div><span class="svp-nm">No date yet</span>${_isClientLink ? '' : '<small>Tap a post to pick its day</small>'}</div></div><div class="svp-box svp-mw-list"><div class="svp-mw-rows"></div><p hidden>Every post has a day now.</p></div>`,
             wire(el, sheet) {
-                _svpMon.list = svpOne('.svp-c-list', el); _svpNoDateDraw();
+                _svpMon.list = svpOne('.svp-mw-list', el); _svpNoDateDraw();
                 _svpMon.list.onclick = e => {
-                    const fix = e.target.closest('[data-fix]'), id = e.target.closest('.svp-c-row')?.dataset.k.slice(1);
+                    const fix = e.target.closest('[data-fix]'), id = e.target.closest('.svp-mw-row')?.dataset.k.slice(1);
                     if (fix) return svpFix(fix.dataset.fix);
                     if (!id) return;
                     if (!_isClientLink) return svpDaySheet(id);
@@ -238,11 +238,11 @@ import { svpOpen } from './430-phone-post.js';
     function _svpDayMenu(iso) {
         const posts = _isClientLink ? [] : _svpMon.by.get(iso) || [];
         _svpMon.set = _svpMon.seen = true;
-        svpSheet({ label: _svpDayName(iso), html: `<div class="svp-sh"><div><span class="svp-nm">${svpEsc(_svpDayName(iso))}</span>${svDayLabel(iso) ? `<small>${svpEsc(svDayLabel(iso))}</small>` : ''}</div></div><div class="svp-box svp-c-menu">${posts.length === 1 ? _svpDayAct('move', 'cal', 'Move the post to another day') : posts.length ? `<h3>Move a post to another day</h3><div class="svp-c-rows"></div>` : ''}${_calPhCanEdit() ? _svpDayAct('idea', 'idea', 'Add an idea') : ''}${svDayLabelCan() ? _svpDayAct('name', 'pen', svDayLabel(iso) ? 'Change the name of this day' : 'Give this day a name') : ''}</div>`,
+        svpSheet({ label: _svpDayName(iso), html: `<div class="svp-sh"><div><span class="svp-nm">${svpEsc(_svpDayName(iso))}</span>${svDayLabel(iso) ? `<small>${svpEsc(svDayLabel(iso))}</small>` : ''}</div></div><div class="svp-box svp-mw-menu">${posts.length === 1 ? _svpDayAct('move', 'cal', 'Move the post to another day') : posts.length ? `<h3>Move a post to another day</h3><div class="svp-mw-rows"></div>` : ''}${_calPhCanEdit() ? _svpDayAct('idea', 'idea', 'Add an idea') : ''}${svDayLabelCan() ? _svpDayAct('name', 'pen', svDayLabel(iso) ? 'Change the name of this day' : 'Give this day a name') : ''}</div>`,
             wire(el, sheet) {
-                if (posts.length > 1) _svpDayRows(svpOne('.svp-c-rows', el), posts, [], 'cal');
+                if (posts.length > 1) _svpDayRows(svpOne('.svp-mw-rows', el), posts, [], 'cal');
                 el.addEventListener('click', e => {
-                    const a = e.target.closest('[data-a]')?.dataset.a, id = a === 'move' ? posts[0].id : e.target.closest('.svp-c-open') && e.target.closest('.svp-c-row').dataset.k.slice(1);
+                    const a = e.target.closest('[data-a]')?.dataset.a, id = a === 'move' ? posts[0].id : e.target.closest('.svp-mw-open') && e.target.closest('.svp-mw-row').dataset.k.slice(1);
                     if (!a && !id) return;
                     sheet.close();
                     if (id) svpDaySheet(id); else if (a === 'idea') _svpIdeaSheet(iso); else _svpNameSheet(iso);
@@ -263,7 +263,7 @@ import { svpOpen } from './430-phone-post.js';
             if (await o.save(words.trim(), kind)) _svpDayKept(key, null);
             else svpSay(navigator.onLine === false ? 'No internet. Not saved yet.' : `Not saved: ${words.trim() || kind || 'the name of the day'}`, 'Try again', send, 9000);
         };
-        svpSheet({ label: o.title, cls: 'svp-c-word', html: `<div class="svp-sh"><div><span class="svp-nm">${svpEsc(o.title)}</span><small>${svpEsc(o.sub)}</small></div></div><div class="svp-box"><input type="text" maxlength="${o.max}" enterkeyhint="done" autocomplete="off" placeholder="${svpEsc(o.hint)}" aria-label="${svpEsc(o.hint)}">${o.kind ? `<div class="svp-c-kinds">${CAL_PH_KINDS.map(k => `<button type="button" data-kind="${k}">${k}</button>`).join('')}</div>` : ''}${o.more || ''}</div><div class="svp-ask">${_isClientLink ? '' : '<p>The client sees this too.</p>'}<button type="button" class="svp-main1">${svpEsc(o.yes)}</button></div>`,
+        svpSheet({ label: o.title, cls: 'svp-mw-word', html: `<div class="svp-sh"><div><span class="svp-nm">${svpEsc(o.title)}</span><small>${svpEsc(o.sub)}</small></div></div><div class="svp-box"><input type="text" maxlength="${o.max}" enterkeyhint="done" autocomplete="off" placeholder="${svpEsc(o.hint)}" aria-label="${svpEsc(o.hint)}">${o.kind ? `<div class="svp-mw-kinds">${CAL_PH_KINDS.map(k => `<button type="button" data-kind="${k}">${k}</button>`).join('')}</div>` : ''}${o.more || ''}</div><div class="svp-ask">${_isClientLink ? '' : '<p>The client sees this too.</p>'}<button type="button" class="svp-main1">${svpEsc(o.yes)}</button></div>`,
             onClose() { if (!done && !same()) svpSay('Not saved', 'Open again', () => { if (calState.client === client) _svpDayWords(o); }); },
             wire(el, sheet) {
                 const box = svpOne('input', el), kinds = () => svpAll('[data-kind]', el).forEach(b => b.setAttribute('aria-pressed', b.dataset.kind === kind));
