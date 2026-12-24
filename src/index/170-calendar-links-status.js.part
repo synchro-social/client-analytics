@@ -1866,7 +1866,8 @@ import { svWhoHtml, svWhoNobody, svWhoPaint } from './199-who-has-it.js';
         list.push(note.comment);
         _calSetCommentsFor(shown, note.comp, list);
     }
-    function _calParkEditsForClient(slug, pid, note) {
+    // `card`: the card as the save before it left it, for the new phone interface.
+    function _calParkEditsForClient(slug, pid, note, card) {
         const edits = _calPendingEdits[pid];
         delete _calPendingEdits[pid];
         if (_calSaveTimers[pid]) { clearTimeout(_calSaveTimers[pid]); _calSaveTimers[pid] = null; }
@@ -1896,6 +1897,7 @@ import { svWhoHtml, svWhoNobody, svWhoPaint } from './199-who-has-it.js';
         if (calClientSlug(calState.client) === key) return;
         _writeUiQueueDiagnostic('calendar', 'queued_edit_parked_off_client',
             { kind: 'card_save' }, { code: 'client_changed_during_save' });
+        if (globalThis.svpTell?.('parked', { slug: key, pid, note, card, entry: forClient[pid] })) return;   // sends it by itself (413)
         if (note) {
             if (!note.quiet) showNotify('Your change request is not on the card yet',
                 'Another client was opened before it was saved. Open ' + key + ' again in this tab and it saves by itself. Do that before you reload this page.');
@@ -1917,6 +1919,7 @@ import { svWhoHtml, svWhoNobody, svWhoPaint } from './199-who-has-it.js';
         const principalNow = _writeUiPrincipalKey();
         for (const pid of Object.keys(forClient)) {
             const entry = forClient[pid] || {};
+            if (entry.sending) continue;   // on its way by itself (413)
             if (!(calState.posts || []).some(post => post && post.id === pid)) {
                 delete forClient[pid];
                 _writeUiQueueDiagnostic('calendar', 'parked_edit_card_gone',
@@ -2270,7 +2273,7 @@ import { svWhoHtml, svWhoNobody, svWhoPaint } from './199-who-has-it.js';
             if (companionRepairsForWrite.length) held._writeUiCompanionRepairs = companionRepairsForWrite.slice();
             if (pinnedSourceTransportForWrite) held._writeUiPinnedSourceTransport = pinnedSourceTransportForWrite;
             _calPendingEdits[realId] = held;
-            _calParkEditsForClient(_saveSlug, realId);
+            _calParkEditsForClient(_saveSlug, realId, null, retryPost);
             return;
         }
         _calNoteTextSent(realId, edits);
@@ -2890,7 +2893,7 @@ import { svWhoHtml, svWhoNobody, svWhoPaint } from './199-who-has-it.js';
             const queuedId = _calPendingEdits[realId] ? realId : (realId !== pid && _calPendingEdits[pid] ? pid : '');
             if (queuedId) {
                 if (calClientSlug(calState.client) === _saveSlug) _calFlushCardSave(queuedId);
-                else _calParkEditsForClient(_saveSlug, queuedId);
+                else _calParkEditsForClient(_saveSlug, queuedId, null, Object.assign({}, retryPost, edits));
             }
         }
     }
@@ -5037,4 +5040,4 @@ export {
   _calRefreshMediaWarning, _calRenderInlineCard, _calSelectionOverlayHtml, _calParkRequestIfAway, _calRestoreParkedEdits, _calTypedResume, _calReviewBlockReason, _calNotifyReviewBlock, _calUnsentFields,
   _calSetNativeBatchOptionsHtml, _calSetNativePostState, _calSetOpenStatusMenu, _calSmmApproveTo,
   _calAttachStatusMenu, _calPrepareSheetMenu, _calContentSizing, _calDesktopEditing, _calStatusMenuTitleHtml, _calStatusSlug, _calThumbSrcBase, _svSaveIndApply, _svSaveIndHtml,
-  _calSaveChipHtml, _calStatusShort, _calSaveLine, _calStatusBarHtml, _calStatusConflictHtml, svCalNativeSent, _calConflictResolve, _calConflicts, _calIsAlfredBlock, _calRetrySave, _calStatusPick, _calTextDraftDiscard, _calTextDraftView, _calSetAllStatus, CAL_TEXT_FIELDS, _calSetAllSkipKey, _CAL_SETALL_TERMINAL, _calEditBase, _calFreshFields, _calSendAgain, _calUnsentKeys };
+  _calSaveChipHtml, _calStatusShort, _calSaveLine, _calStatusBarHtml, _calStatusConflictHtml, svCalNativeSent, _calConflictResolve, _calConflicts, _calIsAlfredBlock, _calRetrySave, _calStatusPick, _calTextDraftDiscard, _calTextDraftView, _calSetAllStatus, CAL_TEXT_FIELDS, _calSetAllSkipKey, _CAL_SETALL_TERMINAL, _calEditBase, _calFreshFields, _calSendAgain, _calUnsentKeys, CAL_WHOLE_CARD_STATUS_FIELDS, _calApplyClearSentinels, _calBaseAfterSave, _calInflightNote, _calParkEditsForClient, _calParkedEdits, _calSetCardStatus };

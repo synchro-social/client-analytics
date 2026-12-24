@@ -1,11 +1,13 @@
 import { _toastEl, dismissConfirm, hideToast } from './040-shared-briefs.js';
-import { _calNormStatus, _writeUiPrincipalKey } from './120-calendar-flags-write-repair.js';
-import { _calPendingEdits, _calSaveInFlight, calClientSlug, calState } from './130-calendar-model-cache.js';
-import { _svDraftClear, _svDraftNorm } from './131-core-html.js';
-import { _svTypedRead, svTypedDrop, svTypedMine } from './137-core-typed-boxes.js';
+import { _calNormStatus, _calUpsertFetchPinned, _writeUiAppendRepairRef, _writeUiCompleteSourceRepairRefs, _writeUiPrincipalKey, _writeUiRecordFailure, computeOverallStatus } from './120-calendar-flags-write-repair.js';
+import { _calBumpThumbRev, _calLinearUrlFor, _calMigratePostShape, _calPendingEdits, _calSaveInFlight, _calShouldBumpThumbRevForGraphicStatus, calClientSlug, calState } from './130-calendar-model-cache.js';
+import { _svDraftClear, _svDraftClearIf, _svDraftNorm } from './131-core-html.js';
+import { _calGetPins } from './134-calendar-prefs-mount.js';
+import { _svTypedRead, svTypedDrop, svTypedMine, svTypedSaved } from './137-core-typed-boxes.js';
+import { _calPushStatusToLinear } from './140-calendar-legacy-outbox.js';
 import { loadCalendarPosts } from './150-calendar-hydration-import.js';
 import { _calIsBlankId, _calStatusLabel } from './160-calendar-organize-ui.js';
-import { CAL_TEXT_FIELDS, _calAwaitCardSave, _calConflictResolve, _calConflicts, _calDropUnsent, _calEditBase, _calForgetUnsent, _calFreshFields, _calIsAlfredBlock, _calNoteEditBase, _calRetrySave, _calReviewBlockReason, _calSaveFailure, _calSendAgain, _calTextDraftDiscard, _calTextDraftView, _calUnsentFields, _calUnsentKeys } from './170-calendar-links-status.js';
+import { CAL_TEXT_FIELDS, CAL_WHOLE_CARD_STATUS_FIELDS, _calApplyClearSentinels, _calAwaitCardSave, _calBaseAfterSave, _calConflictResolve, _calConflicts, _calDropUnsent, _calEditBase, _calFlushCardSave, _calForgetUnsent, _calFreshFields, _calFreshRow, _calInflightNote, _calIsAlfredBlock, _calNoteEditBase, _calParkEditsForClient, _calParkedEdits, _calRestoreParkedEdits, _calRetrySave, _calReviewBlockReason, _calSaveFailure, _calSendAgain, _calSetCardStatus, _calTextDraftDiscard, _calTextDraftView, _calUnsentFields, _calUnsentKeys } from './170-calendar-links-status.js';
 import { _trlFind, _trlFresh, _trlShape, _trlTextKey, _trlTextPut, _trlTextWrite } from './189-trial-reels-card.js';
 import { _isClientLink } from './260-production-refresh-boot.js';
 import { svpAll, svpEsc, svpHere, svpOn, svpPost, svpSay, svpSheet, svpWhen } from './410-phone-base.js';
@@ -311,7 +313,8 @@ import { svpOnClient } from './450-phone-menu.js';
     // A save leaves. Notes have their own saving (435).
     function _svpWrite({ pid, edits }) {
         const me = _writeUiPrincipalKey(), slug = calClientSlug(calState.client), keys = Object.keys(edits).filter(k => !/^_|^comments$|^(\w+_)?tweaks$/.test(k));
-        if (!me || _isClientLink || _calIsBlankId(pid) || !keys.some(_svpChosen)) return;
+        // One that still waits from another client was written down there, under its own name.
+        if (!me || _isClientLink || _calIsBlankId(pid) || !_svpOnShow(pid) || !keys.some(_svpChosen)) return;
         _svpOutBusy.delete(String(pid));
         const all = _svpStoreAll(), id = [me, slug, pid].join('|'), it = all[id] || (all[id] = { edits: {}, was: {} }), typed = _svTypedRead('cal', slug)[pid] || {};
         Object.assign(it, { client: calState.client, name: svpName(_svpOnShow(pid)), at: Date.now(), no: 0 });
@@ -327,6 +330,67 @@ import { svpOnClient } from './450-phone-menu.js';
         const it = _svpStoreAll()[_svpKeyOf(pid)];
         if (it) _svpForget(pid, Object.keys(edits).filter(k => { if (_svpSame(k, it.edits[k], edits[k])) return true; if (k in it.edits) it.was[k] = edits[k]; }));
     }
+    /* A change that waited behind another save when the person opened another client. The app keeps it until that client is
+       open again and says so in a box (170). Here it goes out by itself, under its own client, by the two doors every save of
+       a post takes: the work item, then the post. What does not get in stays with the app, and the small message says so.
+       A note has its thread on the post itself, so it waits for its client. */
+    async function _svpAway({ slug, pid, card, entry }) {
+        const edits = { ...entry.edits }, keys = Object.keys(edits).filter(k => k[0] !== '_'), states = keys.some(k => /_status$/.test(k));
+        const me = _writeUiPrincipalKey(), was = _svpStoreAll()[_svpKeyOf(pid)]?.was || {}, refs = [];
+        let free, bad = '', saved = null;
+        _calSaveInFlight[pid] = Object.assign(new Promise(done => { free = done; }), { edits });      // the app waits for it, and shows it when the client is opened meanwhile
+        _calInflightNote(1, pid);
+        entry.sending = true;
+        try {
+            if (!card || keys.some(k => /tweaks$|^comments$/.test(k)) || Object.keys(edits).some(k => /^_writeUi/.test(k))) throw Error('waits for its client');
+            const read = await _calFreshRow(slug, pid, [...new Set(['id', ...CAL_WHOLE_CARD_STATUS_FIELDS, ...keys])].join(','));
+            if (_writeUiPrincipalKey() !== me || states && !read) throw Error('not checked');
+            const now = read && read.row && _calMigratePostShape({ ...read.row }, { statusesOnly: true });
+            if (read && !now) throw Error(bad = 'gone');
+            if (now && keys.some(k => _svpChosen(k) && k in was && ![was[k], edits[k]].some(v => _svpSame(k, v, now[k])))) throw Error(bad = 'someone else changed it');
+            const before = { ...card };
+            if (now) for (const k of CAL_WHOLE_CARD_STATUS_FIELDS) before[k] = now[k];
+            const post = { ...before, ...edits, updated_at: new Date().toISOString() }, wire = { id: pid };
+            if (states) edits.status = post.status = computeOverallStatus(post);
+            for (const c of ['video', 'graphic']) {
+                const k = c + '_status', at = `client_${c}_approved_at`;
+                if (!(k in edits) || _svpSame(k, now[k], edits[k])) continue;
+                const ack = await _calPushStatusToLinear(_calLinearUrlFor(post, c), post[k], { post, component: c, clientSlug: slug, sourceEditedAt: post.updated_at, repairEdits: at in edits ? { [at]: edits[at] } : {} });
+                _writeUiAppendRepairRef(refs, ack?.source_repair);
+                if (ack?.native_committed) delete entry.edits[k];                       // in: the app finishes the post itself when the rest fails (290)
+            }
+            for (const k of Object.keys(edits)) if (k[0] !== '_') wire[k] = edits[k];
+            if ('thumbnail_url' in edits || 'asset_url' in edits || _calShouldBumpThumbRevForGraphicStatus(edits, before, post)) wire.thumb_rev = _calBumpThumbRev(pid);
+            _calApplyClearSentinels(wire);
+            const answer = await _calUpsertFetchPinned(slug, { client: slug, post: wire, comments_base_at: '' }, 'ui', ''), json = answer.ok && await answer.json();
+            if (!json?.ok) throw Error(json?.error || 'HTTP ' + answer.status);
+            saved = json.post || {};
+            await _writeUiCompleteSourceRepairRefs(refs);
+        } catch (e) { if (!saved) { bad = bad || 'again'; _writeUiRecordFailure('calendar', 'status', e, { card: pid }); } }
+        entry.sending = false;
+        const own = _calParkedEdits[slug], p = calClientSlug(calState.client) === slug && _svpOnShow(pid);
+        // In, gone, or the person is asked whose it is (svpFix): the app does not send it once more.
+        if (bad !== 'again' && own?.[pid] === entry) { delete own[pid]; if (!Object.keys(own).length) delete _calParkedEdits[slug]; }
+        if (!bad) {
+            if (p) { for (const k in edits) if (k[0] !== '_' && !(k in (_calPendingEdits[pid] || {}))) p[k] = edits[k]; p.updated_at = saved.updated_at || p.updated_at; }
+            _calForgetUnsent(pid, pid, edits); _calBaseAfterSave(pid, edits, saved); svTypedSaved('cal', slug, pid, edits, p);
+            for (const f of CAL_TEXT_FIELDS) if (f in edits) _svDraftClearIf('cal', slug, pid, f, edits[f]);
+        }
+        _calInflightNote(-1, pid);
+        delete _calSaveInFlight[pid];
+        if (_calPendingEdits[pid] && (p || calClientSlug(calState.client) !== slug)) p ? _calFlushCardSave(pid) : _calParkEditsForClient(slug, pid, null, { ...card, ...edits });
+        else if (bad === 'again' && p) _calRestoreParkedEdits(slug);
+        free();
+        _calSetCardStatus(pid, bad ? 'error' : 'saved', '', edits);
+        window.svpTell('cal');
+    }
+    window.svpHear.push((kind, d) => {
+        if (kind !== 'parked') return false;
+        if (!d.note) { _calSaveInFlight[d.pid] ? queueMicrotask(() => _svpAway(d)) : _svpAway(d); return true; }      // the save it waited for may still be ending
+        const name = _calGetPins().find(n => calClientSlug(n) === d.slug);
+        if (name) svpSay(`Not saved: your note, ${name}`, 'Try again', () => svpOnClient(name, () => {}), 9000);
+        return !!name;
+    });
     const _svpSaves = new Set();
     const svpHearSave = fn => { _svpSaves.add(fn); return () => _svpSaves.delete(fn); };
     svpOn((kind, d) => {
