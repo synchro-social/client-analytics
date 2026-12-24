@@ -44,9 +44,13 @@ async function start(browser, origin, where, first) {
     if (p === '/rest/v1/team_members') return json([{ ...SMM, active: true }]);
     if (p === '/rest/v1/clients') return json([{ slug: SLUG, display_name: NAME, active: true, kind: 'video' }]);
     if (p === (where === 'samples' ? '/rest/v1/sample_reviews' : '/rest/v1/calendar_posts')) return json(rows);
-    if (p === '/rest/v1/syncview_runtime_flags') return json([{ key: 'alfred_review_staff', value: { all: true } }]);
+    if (p === '/rest/v1/syncview_runtime_flags') {
+      const asked = decodeURIComponent(new URL(r.url()).searchParams.get('key') || '').replace(/^eq\.|^in\.\(|\)$/g, '').split(',');
+      return json([{ key: 'alfred_review_staff', value: { all: true } }, { key: 'sample_review_ef_clients', value: { clients: [SLUG] } },
+        { key: 'calendar_upsert_ef_clients', value: { clients: [SLUG] } }].filter(row => !asked[0] || asked.includes(row.key)));
+    }
     if (r.method() === 'POST') sent.push(r.postData() || '');
-    if (/-upsert$/.test(p)) { const body = JSON.parse(r.postData() || '{}'); return json({ ok: true, post: Object.assign({ updated_at: CLOCK }, body.post) }); }
+    if (/-upsert$/.test(p)) { const saved = Object.assign(rows[0], JSON.parse(r.postData() || '{}').post, { updated_at: new Date().toISOString() }); return json({ ok: true, post: saved }); }
     return json(/\/rest\/v1\//.test(p) ? [] : {});
   });
   await seedStaffIdentity(ctx, SMM);
@@ -91,6 +95,12 @@ async function cursor(browser, origin, where, name) {
   expect(await until(async () => (await t.see()).file === VIDEO + '-2'), name + ': and is brought up to date once they rest');
   const last = await t.see();
   expect(last.value === 'Named by a colleague' && !t.sent.some(b => /"name":"Video 1"/.test(b)), name + ': a colleague\'s new title is shown, and the old one is not saved over it (' + JSON.stringify([last.value, t.sent.length]) + ')');
+  // A title typed here and saved, the cursor still in it: what Create Post leaves behind. The next file shows as well.
+  await box.click(); await box.press('End'); await t.page.keyboard.type(' again');
+  await sleep(2500);
+  await t.arrive({ asset_url: VIDEO + '-3', name: 'Named by a colleague again' });
+  const typed = await until(async () => (await t.see()).file === VIDEO + '-3') && await t.see();
+  expect(!!typed && typed.at === 'name' && typed.value === 'Named by a colleague again', name + ': after typing a title and leaving the cursor in it, the next file shows too (' + JSON.stringify(typed) + ')');
   await t.done(name);
 }
 

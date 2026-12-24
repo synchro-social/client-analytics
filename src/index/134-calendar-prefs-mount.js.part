@@ -750,10 +750,13 @@ import { _isClientLink, _syncviewClientEntryCapability } from './260-production-
     ['keydown', 'input', 'pointerdown', 'compositionstart'].forEach(type =>
         document.addEventListener(type, () => { _calLastHandAt = Date.now(); }, { capture: true, passive: true }));
     // The box the cursor rests in, in the Calendar's or the Samples' Sheet; null while someone is at work in it.
-    function svRestingField(body) {
+    function svRestingField(body, posts) {
         const a = document.activeElement;
         if (!a || !body || !body.contains(a) || !a.dataset.pid || !a.dataset.fld || !/^(INPUT|TEXTAREA)$/.test(a.tagName)) return null;
         if (Date.now() - _calLastHandAt < CAL_RESTING_MS || a.closest('.cal-cap-wrap.expanded') || svLayerTouches(body)) return null;
+        // Words typed here are only drawn again when the card holds the same ones: never replaced under the cursor.
+        const post = posts.find(p => p.id === a.dataset.pid);
+        if (a.value !== a.defaultValue && (!post || String(post[a.dataset.fld] || '') !== a.value)) return null;
         return window.matchMedia('(min-width: 1024px) and (hover: hover)').matches ? a : null;
     }
     function svRestingRepaint(box, body, render) {
@@ -768,7 +771,7 @@ import { _isClientLink, _syncviewClientEntryCapability } from './260-production-
     function _calRestingField() {
         const preview = document.getElementById('calPreview');
         if (Object.keys(_calPendingEdits).length || _calOpenStatusMenu || (preview && svLayerTouches(preview))) return null;
-        return svRestingField(document.getElementById('calBody'));
+        return svRestingField(document.getElementById('calBody'), calState.posts);
     }
     function _calMaybeRunPendingRender() {
         if (!_calPendingBackgroundRender) return;

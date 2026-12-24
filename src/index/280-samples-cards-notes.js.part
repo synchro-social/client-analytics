@@ -2875,7 +2875,7 @@ import { svSxrMark, svClientPostStart } from './199-card-links.js';
             if (!_sxrPendingBackgroundRender) { clearInterval(_sxrPendingRenderInterval); _sxrPendingRenderInterval = null; return; }
             // A cursor left in a box, with nothing typed for five seconds, does not hold the new words back (134).
             const body = document.getElementById('sxrBody');
-            const resting = Object.keys(_sxrPendingEdits).length || _sxrOpenStatusMenu ? null : svRestingField(body);
+            const resting = Object.keys(_sxrPendingEdits).length || _sxrOpenStatusMenu ? null : svRestingField(body, sxrState.posts);
             if (!resting && _sxrIsBusy()) return;
             _sxrPendingBackgroundRender = false;
             clearInterval(_sxrPendingRenderInterval); _sxrPendingRenderInterval = null;

@@ -223,6 +223,7 @@ async function runReviewTweakCase({
     _sxrMintCommentId: () => 'review-comment-1',
     _sxrNextTweakRound: () => 1,
     _sxrCurrentAuthor: () => 'Fixture SMM',
+    _calCurrentAuthorId: () => 'fixture-smm-id',
     _sxrSetCommentsFor: (row, component, list) => { row[component + '_comments'] = list; },
     computeSampleOverallStatus: row => row.video_status,
     _sxrMarkLocalStatus: () => {},

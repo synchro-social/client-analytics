@@ -21,4 +21,5 @@
 - **The arrow in Kasper's change box covered the end of each line.**
 - **Known and left:** changes that alter what people see were not made, they went to the owner as a list to pick from. The trip stopped before
   a post is scheduled, and no filming plan was used.
+- Words typed under the cursor are only drawn again when the card holds the same ones (`sxr-focus-return-browser.js`).
 - Guards: `test/handoffs-between-roles-browser.js` (new), `test/who-has-it-browser.js` (W7). The arrow has no test. Undo: revert the merge.

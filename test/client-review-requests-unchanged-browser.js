@@ -63,6 +63,9 @@
  * on screen, marked "Sending…", while the request is on its way (UI state only); the requests above
  * are unchanged.
  *
+ * Post handoffs (2026-12-24): only the _calReviewRequestTweak hash (and its Samples twin) was re-pinned. A staff member's
+ * change request now carries who asked; a client has no staff id, so the requests above are unchanged.
+ *
  * calendar-card-write, retirement plan step 1 (2026-10-16): only the _calUpsertFetchGuarded hash was re-pinned.
  * It is the staff save path (a client link goes to _calUpsertFetchClientLink and never reaches it); it now sends a
  * staff save to calendar-card-write when calendar_card_write_clients lists the client. The requests above are unchanged.
