@@ -118,6 +118,17 @@ import { wlState } from './066-core-workload-state.js';
             });
         });
     }
+    /* A window that was narrowed and made wide again gets its own arrows back: the icons are only drawn on a phone, so
+       Workload's arrows were empty after that until the page was refreshed. */
+    function _fphPlainGlyphs() {
+        document.querySelectorAll('.fph-gl').forEach(icon => {
+            const entry = Object.entries(FPH_GLYPHS).find(([, name]) => icon.classList.contains('fph-gl-' + name));
+            if (entry) icon.replaceWith(document.createTextNode(entry[0]));
+        });
+        const refresh = document.querySelector('.workload-calendar-heading > .fph-wl-refresh');
+        const home = [...document.querySelectorAll('.workload-toolbar .workload-nav')].find(nav => !nav.children.length);
+        if (refresh && home) { refresh.classList.remove('fph-wl-refresh'); home.appendChild(refresh); }
+    }
     // Workload: the refresh button moves into the title row (same button, same click handler).
     function _fphWorkloadChrome() {
         const heading = document.querySelector('.workload-calendar-heading');
@@ -365,6 +376,7 @@ import { wlState } from './066-core-workload-state.js';
             root.classList.add('fph-on');
             root.setAttribute('data-fph', currentNav);
         } else {
+            if (root.classList.contains('fph-on')) _fphPlainGlyphs();
             root.classList.remove('fph-on');
             root.removeAttribute('data-fph');
             // The bar stays in the page once built; hide it so it never shows,
