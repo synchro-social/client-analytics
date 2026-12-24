@@ -10,6 +10,8 @@
  *   E the client's rules: a few lines in the side column, under the files where there is none, nothing without a brief
  *   F Files: the finished file first, a word next to a link only when something is wrong
  *   G approved work and a batch see no box
+ *   H a long description shows its first lines and "Show all" (24 Dec); a short one, one being written, and one with nothing
+ *     under it but the files stay whole
  *
  * SHOTS=<folder> saves pictures.
  */
@@ -33,6 +35,8 @@ const BRIEF = [
   { heading: 'What they usually ask to change', bullets: [{ text: 'What comes back most: pace', facts: [] }, { text: 'Remove breaths and long pauses', facts: [] }, { text: 'Subtitles higher, clear of the chin', facts: [] }, { text: 'Check the spelling of names', facts: [] }, { text: 'A fourth thing', facts: [] }] },
 ];
 const LONG = '## The idea\nA short video on why rest is not laziness.\n\n- Keep the hook as filmed\n- Show the book when it is named';
+
+const TALE = Array.from({ length: 30 }, (_, i) => i === 24 ? 'Reference: https://www.instagram.com/reel/fixture/' : 'Line ' + (i + 1) + ' of the story, told slowly.').join('\n');
 
 async function world(opt = {}) {
   const S = await createEnv({ context: Object.assign(SHOTS ? { deviceScaleFactor: 2 } : {}, opt.context) });
@@ -161,6 +165,49 @@ const PARTS = {
     await n.task('del_vid_1');
     ok(await until(async () => /Also asked[\s\S]*Also change the ending\./.test(await n.page.locator('.prod-asked').innerText())), 'A: a request only SyncView has stands under the notes');
     ok(await until(async () => !await n.page.locator('.prod-rules').count()), 'E: a client without a brief has no card');
+    await n.S.close();
+  },
+  async fold() {
+    const w = await world({ brief: TALE, context: { viewport: { width: 1360, height: 900 } } }), p = w.page;
+    const look = () => p.evaluate(() => { const b = document.querySelector('.prod-description-body'), r = document.querySelector('.prod-fold'), k = document.querySelector('.prod-work'); return { h: b && b.getBoundingClientRect().height, all: b && b.scrollHeight, says: r && r.offsetParent ? r.innerText.trim() : '', open: r && r.firstElementChild.getAttribute('aria-expanded'), work: k && k.getBoundingClientRect().top }; });
+    await w.task('del_vid_1');
+    ok(await until(() => p.locator('.prod-cut .fv-player[data-state="ready"]').count()), 'H: the cut is there');
+    let v = await look();
+    ok(v.h < 160 && v.all > 600 && v.says === 'Show all' && v.open === 'false' && v.work < 520, 'H: a long description shows its first lines, the video is near ' + JSON.stringify(v));
+    await w.shot('6-long-description');
+    await p.evaluate(() => { for (let i = 0; i < 3; i++) _prodRender(); });
+    ok((await look()).h < 160, 'H: a redraw leaves it');
+    await p.getByRole('button', { name: 'Show all' }).click();
+    v = await look();
+    ok(v.h > 600 && v.says === 'Show less' && v.open === 'true', 'H: "Show all" shows all of it ' + JSON.stringify(v));
+    await p.evaluate(() => { for (let i = 0; i < 3; i++) _prodRender(); });
+    ok((await look()).h > 600, 'H: and it stays open');
+    await w.shot('6b-shown-all');
+    await p.getByRole('button', { name: 'Show less' }).click();
+    ok((await look()).h < 160 && await p.evaluate(() => document.querySelector('[data-prod-description]').getBoundingClientRect().top >= document.querySelector('.prod-detail-main').getBoundingClientRect().top - 1), 'H: "Show less" goes back to where it starts');
+    await p.locator('.prod-description-body a').focus();
+    ok(await until(async () => (await look()).h > 600), 'H: a link reached with the keyboard opens the rest');
+    await p.getByRole('button', { name: 'Show less' }).click();
+    await sleep(200);
+    ok((await look()).h < 160 && await p.locator('.prod-description-body').evaluate(e => e.scrollTop) === 0, 'H: folded again, it is the first lines that show');
+    await p.setViewportSize({ width: 390, height: 844 }); await sleep(300);
+    v = await look();
+    ok(v.h < 160 && v.says === 'Show all' && await p.evaluate(() => document.querySelector('.prod-detail-main').scrollWidth <= document.querySelector('.prod-detail-main').clientWidth + 1), 'H: the same on a phone');
+    await w.shot('6c-phone');
+    await p.setViewportSize({ width: 1360, height: 900 });
+    await p.locator('.prod-description-body').click({ position: { x: 60, y: 30 } });
+    ok(await until(() => p.locator('[data-prod-description-control="rich"]').count()) && await p.locator('[data-prod-description-control="rich"]').evaluate(e => e.getBoundingClientRect().height > 600) && !(await look()).says, 'H: it is written whole');
+    await p.locator('[data-prod-description-control="cancel"]').click();
+    ok(await until(async () => (await look()).h > 600), 'H: and stays whole after that');
+    ok(!w.errors.length, 'no page errors ' + w.errors.join(' | '));
+    await w.S.close();
+    const s = await world({});
+    await s.task('del_vid_1'); await until(() => s.page.locator('.prod-cut').count());
+    ok(!await s.page.locator('.prod-fold').isVisible() && !await s.page.locator('.is-cut').count(), 'H: a short one has no button');
+    await s.S.close();
+    const n = await world({ status: 'in_progress', noFile: true, quiet: true, brief: TALE });
+    await n.task('del_vid_1'); await sleep(700);
+    ok(await n.page.locator('.prod-description-body').evaluate(e => e.getBoundingClientRect().height > 600), 'H: with no video yet the whole text shows');
     await n.S.close();
   },
   async over() {
