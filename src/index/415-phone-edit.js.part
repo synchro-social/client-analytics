@@ -63,6 +63,22 @@ import { _svpNow } from './430-phone-post.js';
             if (p && String(_svpNow?.pid) !== String(p.id)) svpSay(`Not saved yet: ${svpName(p)}`, 'Look', () => svpCalShow(p.id, true), 9000);
         }, 1200);
     }
+    function _svpLeftFix(p, { k, words, to }) {
+        const pid = String(p.id);
+        if (k === 'scheduled_date') return svpSetDay(pid, to.slice(0, 10));
+        if (words === undefined) return svpSetStatus(pid, k.replace('_status', ''), to);
+        svpSheet({ label: SVP_FIELD[k] + ' not saved yet', post: p, html: `<div class="svp-sh"><span>${SVP_FIELD[k]} not saved yet</span></div><div class="svp-box svp-clash"><b>Your words</b><p>${svpEsc(words.trim() || 'Empty')}</p><b>Saved now</b><p>${svpEsc(String(p[k] || '').trim() || 'Empty')}</p></div><div class="svp-ask svp-pair"><button type="button" class="svp-main2" data-w="drop">Discard</button><button type="button" class="svp-main1" data-w="save">Save</button></div>`,
+            wire(el, sheet) {
+                el.onclick = e => {
+                    const w = e.target.closest('[data-w]')?.dataset.w;
+                    if (!w) return;
+                    sheet.close();
+                    if (w === 'drop') { _calTextDraftDiscard(pid, k); return window.svpTell('cal'); }
+                    if (_calTextDraftView(svpPost(pid), k)) _calTextDraftSave(pid, k); else { const n = { dataset: { pid, fld: k }, value: words }; _calOnFieldInput(n); _calOnFieldBlur(n); }
+                    svpLanded(pid).then(ok => { if (ok) svpSay(SVP_FIELD[k] + ' saved'); });
+                };
+            } });
+    }
     // The app's own Try again sends only the last kind of change; words typed before it are put back in first.
     function svpRetry(pid) {
         const rec = _calUnsentKeys[pid];
@@ -89,23 +105,7 @@ import { _svpNow } from './430-phone-post.js';
         svpSheet({ label: 'Choose what stays', post: p, html: `<div class="svp-sh"><span>Someone else changed this too</span></div><div class="svp-box svp-clash">${open.map(k => `<h3>${svpEsc(CAL_CONFLICT_LABEL[k] || SVP_FIELD[k] || k)}</h3><b>Yours</b><p>${say(k, f[k].mine)}</p><b>Theirs</b><p>${say(k, f[k].theirs)}</p>`).join('')}</div><div class="svp-ask svp-pair"><button type="button" class="svp-main2" data-w="theirs">Use theirs</button><button type="button" class="svp-main1" data-w="mine">Keep mine</button></div>`,
             wire(el, sheet) { el.onclick = e => { const w = e.target.closest('[data-w]')?.dataset.w; if (!w) return; sheet.close(); _calConflictResolve(pid, w); _calAwaitCardSave(pid).then(() => window.svpTell('cal')); }; } });
     }
-    function _svpLeftFix(p, { k, words, to }) {
-        const pid = String(p.id);
-        if (k === 'scheduled_date') return svpSetDay(pid, to.slice(0, 10));
-        if (words === undefined) return svpSetStatus(pid, k.replace('_status', ''), to);
-        svpSheet({ label: SVP_FIELD[k] + ' not saved yet', post: p, html: `<div class="svp-sh"><span>${SVP_FIELD[k]} not saved yet</span></div><div class="svp-box svp-clash"><b>Your words</b><p>${svpEsc(words.trim() || 'Empty')}</p><b>Saved now</b><p>${svpEsc(String(p[k] || '').trim() || 'Empty')}</p></div><div class="svp-ask svp-pair"><button type="button" class="svp-main2" data-w="drop">Discard</button><button type="button" class="svp-main1" data-w="save">Save</button></div>`,
-            wire(el, sheet) {
-                el.onclick = e => {
-                    const w = e.target.closest('[data-w]')?.dataset.w;
-                    if (!w) return;
-                    sheet.close();
-                    if (w === 'drop') { _calTextDraftDiscard(pid, k); return window.svpTell('cal'); }
-                    if (_calTextDraftView(svpPost(pid), k)) _calTextDraftSave(pid, k); else { const n = { dataset: { pid, fld: k }, value: words }; _calOnFieldInput(n); _calOnFieldBlur(n); }
-                    svpLanded(pid).then(ok => { if (ok) svpSay(SVP_FIELD[k] + ' saved'); });
-                };
-            } });
-    }
-    let _svpFailAt = {}, _svpFailSaid = null;
+    let _svpFailAt = {};
     function svpFailed(pid) {
         const p = svpPost(pid);
         if (!p || Date.now() - (_svpFailAt[pid] || 0) < 1500) return;
@@ -114,6 +114,7 @@ import { _svpNow } from './430-phone-post.js';
         _svpFailSaid = { pid: String(pid), words };
         svpSay(words, 'Try again', () => svpFix(pid), 9000);
     }
+    let _svpFailSaid = null;
     // It went through after all (the connection came back): what was said about it is no longer true.
     function _svpFailOver(pid) {
         const F = _svpFailSaid;
