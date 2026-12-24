@@ -4471,7 +4471,7 @@ import { _svWait } from './133-core-loading-skeletons.js';
             if (away()) return;
             _calPh.rows = before;
             _calRenderBody({ preserveScroll: true });
-            showToast(failMsg);
+            if (!globalThis.svPhoneNew?.()) showToast(failMsg);   // the new phone interface says it itself (425)
         }
     }
     function _calPhCreate(iso, kind, title) {

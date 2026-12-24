@@ -220,7 +220,7 @@ import { svpOnClient } from './450-phone-menu.js';
                     if (String(id) !== String(pid) || gone) return;
                     clearTimeout(timer);
                     if (st === 'saved' && typed) timer = setTimeout(() => { fresh(); if (!_calPendingEdits[pid] && !svpTrouble(pid)) state.textContent = 'Saved'; }, 60);
-                    if (st === 'error') state.textContent = (navigator.onLine === false ? 'No internet. ' : 'Not saved yet. ') + (svpWrittenDown(pid, fld, el.value) ? 'Kept on this phone.' : 'This phone is full: copy your words, they are lost when the app closes.');
+                    if (st === 'error') state.textContent = !svpWrittenDown(pid, fld, el.value) ? 'This phone is full. Copy your words.' : navigator.onLine === false ? 'No internet. Kept on this phone.' : 'Not saved yet. Kept on this phone.';
                 });
             } });
     }
