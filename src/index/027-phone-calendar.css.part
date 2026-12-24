@@ -1,0 +1,91 @@
+        /* The swipe Calendar (420) and an opened post (430). */
+        #svp .svp-calsheet, #svp .svp-calmonth, #svp .svp-calweek { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+        #svp .svp-calsay { flex: 1; min-height: 0; display: flex; flex-direction: column; justify-content: center; }
+        #svp .svp-calsay .svp-strip { overflow: hidden; }
+        #svp .svp-strip { flex: 1; min-height: 0; display: flex; gap: 12px; overflow-x: auto; overflow-y: hidden; scroll-snap-type: x mandatory; padding: 0 9%; scrollbar-width: none; overscroll-behavior-x: contain; outline-offset: -4px; }
+        #svp .svp-strip::-webkit-scrollbar { display: none; }
+        #svp .svp-card { position: relative; flex: 0 0 100%; scroll-snap-align: center; scroll-snap-stop: always; display: flex; flex-direction: column; background: var(--svp-card); border-radius: 24px; box-shadow: inset 0 0 0 1px var(--svp-line); overflow: hidden; }
+        #svp .svp-card > .svp-pic { flex: 1; min-height: 0; width: 100%; border-radius: 24px; }
+        #svp .svp-play { position: absolute; right: 12px; bottom: 12px; width: 46px; height: 46px; border-radius: 50%; display: grid; place-items: center; color: var(--svp-onpic); background: var(--svp-picbtn); box-shadow: inset 0 0 0 1px var(--svp-picline); }
+        #svp .svp-play svg[data-n=play] { margin-left: 2px; }
+        #svp .svp-play.is-n { display: flex; align-items: center; justify-content: center; gap: 6px; width: auto; height: 36px; padding: 0 12px; border-radius: 12px; font-size: 15px; font-weight: 700; }
+        #svp .svp-trial { position: absolute; left: 12px; bottom: 12px; padding: 6px 11px 7px; border-radius: 10px; font-size: 14px; font-weight: 700; color: var(--svp-onpic); background: var(--svp-picbtn); }
+        #svp .svp-meta { flex: none; display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 4px 14px 0 16px; }
+        #svp .svp-name { flex: 1; height: 48px; font-weight: 800; font-size: 20px; letter-spacing: -.01em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        #svp .svp-day { flex: none; height: 48px; padding: 0 4px 0 14px; font-size: 15px; color: var(--svp-soft); }
+        #svp .svp-day.is-bad { color: var(--svp-bad); font-weight: 700; }
+        #svp .svp-card .svp-bars { flex: none; padding: 0 12px 11px; }
+        #svp .svp-stale { flex: none; height: 44px; margin-top: -8px; text-align: center; font-size: 14px; font-weight: 600; color: var(--svp-soft); }
+
+        #svp .svp-open { --svp-soft: var(--svp-glasssoft); --svp-line: var(--svp-glassrule); --peek: 150px; position: absolute; inset: 0; z-index: 10; overflow: hidden; pointer-events: auto; }
+        #svp .svp-bgd { position: absolute; inset: 0; background: var(--svp-page); }
+        #svp .svp-bgd::after { content: ''; position: absolute; inset: 0; background: var(--svp-fog, none) center/cover; opacity: .6; }
+        #svp .svp-media { position: absolute; left: 0; top: 0; width: 100%; aspect-ratio: 9/16; transform-origin: 0 0; }
+        #svp .svp-media .svp-pic { position: absolute; inset: 0; border-radius: 0; }
+        #svp .svp-media .svp-pic img { object-position: 50% 45%; }
+        #svp .svp-media .svp-pic.is-flat { background: none; }
+        #svp .svp-media .svp-pic.is-flat img, #svp .svp-slides img { object-fit: contain; object-position: 50% 50%; height: var(--gap); }
+        #svp .svp-media .svp-none { height: 56%; }
+        #svp .svp-media .svp-vid { height: min(100%, var(--gap)); opacity: 0; }
+        #svp .svp-media.is-on .svp-vid { opacity: 1; }
+        #svp .svp-media.is-on .svp-pic { opacity: 0; transition: opacity .15s .1s; }
+        #svp .svp-pan { position: absolute; inset: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
+        #svp .svp-pan::-webkit-scrollbar { display: none; }
+        #svp .svp-gap { height: calc(100% - var(--peek)); }
+        #svp .svp-panel { position: relative; isolation: isolate; min-height: calc(100% - 64px - env(safe-area-inset-top, 0px)); border-radius: 32px 32px 0 0; padding-bottom: calc(34px + env(safe-area-inset-bottom, 0px)); transition: transform .32s var(--svp-ease); }
+        #svp .svp-open[data-under] .svp-panel { transform: translateY(100%); }
+        #svp .svp-in { padding: 0 20px; }
+        #svp .svp-in h1 { font-size: 31px; line-height: 1.15; font-weight: 800; letter-spacing: -.02em; }
+        #svp .svp-in h1 button { width: 100%; padding: 8px 4px 2px; overflow-wrap: anywhere; font: inherit; letter-spacing: inherit; -webkit-user-select: none; }
+        #svp .svp-in .svp-row { padding: 0 4px; }
+        #svp .svp-in .svp-row > svg { width: 29px; height: 29px; }
+        #svp .svp-in .svp-bars { gap: 3px; padding-top: calc(var(--peek) - 124px); }
+        #svp .svp-in .svp-st { height: 48px; font-size: 15px; padding: 0 14px; gap: 12px; }
+        #svp .svp-in .svp-st svg { width: 26px; height: 26px; }
+        #svp .svp-in h2 { font-size: 19px; font-weight: 700; color: var(--svp-soft); padding: 22px 4px 6px; }
+        #svp .svp-in h2 + .svp-one { display: block; width: 100%; min-height: 44px; padding: 0 4px 10px; font-size: 17px; line-height: 1.5; overflow-wrap: anywhere; }
+        #svp .svp-words { position: relative; min-height: 48px; padding: 0 4px 16px; cursor: text; }
+        #svp .svp-words p { font-size: 17px; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; }
+        #svp .svp-words.is-cut p { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; }
+        #svp .svp-words p.is-none, #svp .svp-one.is-none { color: var(--svp-soft); }
+        #svp .svp-words .svp-more { display: none; height: 44px; margin: 0 0 -12px; padding-right: 20px; font-weight: 600; color: var(--svp-soft); }
+        #svp .svp-words.is-cut.is-long .svp-more { display: block; }
+        #svp .svp-line { height: 1px; background: var(--svp-line); margin: 0 0 4px; }
+        #svp .svp-open > .svp-rb { color: var(--svp-ink); }
+        #svp .svp-open > .svp-head { position: absolute; inset: 0 0 auto; height: calc(60px + env(safe-area-inset-top, 0px)); padding: env(safe-area-inset-top, 0px) 74px 0; display: grid; place-items: center; background: var(--svp-lift); opacity: 0; pointer-events: none; transition: opacity .15s; font-size: 17px; }
+        #svp .svp-open > .svp-head.is-on { opacity: 1; }
+        #svp .svp-open > .svp-head b { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        #svp .svp-open .svp-scrub { position: absolute; left: 18px; right: 18px; top: -46px; z-index: -2; }
+        #svp .svp-open .svp-scrub::before { content: ''; position: absolute; z-index: -1; inset: -34px -18px -36px; background: linear-gradient(transparent, var(--svp-shade) 60%); pointer-events: none; }
+        #svp .svp-slides { position: absolute; left: 0; right: 0; top: 0; height: var(--gap); display: flex; overflow-x: auto; overflow-y: hidden; scroll-snap-type: x mandatory; scrollbar-width: none; }
+        #svp .svp-slides::-webkit-scrollbar { display: none; }
+        #svp .svp-slides img { flex: 0 0 100%; width: 100%; scroll-snap-align: center; }
+        #svp .svp-count { position: absolute; left: 50%; top: calc(18px + env(safe-area-inset-top, 0px)); transform: translateX(-50%); padding: 5px 11px 6px; border-radius: 10px; font-size: 14px; font-weight: 700; color: var(--svp-onpic); background: var(--svp-picbtn); font-variant-numeric: tabular-nums; }
+        #svp .svp-open.is-slides .svp-gap { pointer-events: none; }
+
+        @media (max-height: 740px) {
+            #svp .svp-strip { padding: 0 11.5%; }
+            #svp .svp-card .svp-st { font-size: 12px; gap: 8px; }
+            #svp .svp-top { padding-top: calc(4px + env(safe-area-inset-top, 0px)); }
+            #svp .svp-tabs { margin-bottom: 4px; }
+            #svp .svp-bar { height: 56px; margin: 9px 10px calc(7px + env(safe-area-inset-bottom, 0px)); }
+            #svp .svp-name, #svp .svp-day { height: 44px; }
+            #svp .svp-meta { padding-top: 0; }
+            #svp .svp-card .svp-bars { padding-bottom: 8px; }
+        }
+        @media (max-height: 480px) {
+            #svp .svp-calsheet { overflow-y: auto; }
+            #svp .svp-strip { flex: none; height: 400px; }
+        }
+        @media (min-width: 600px) { #svp .svp-strip { padding: 0 calc(50% - 170px); } }
+        @media (max-width: 374px) {
+            #svp .svp-strip { padding: 0 9%; }
+            #svp .svp-card .svp-st { font-size: 12px; padding: 0 11px; gap: 8px; }
+            #svp .svp-in .svp-st { font-size: 13.5px; padding: 0 12px; gap: 9px; }
+        }
+        @media (max-width: 340px) {
+            #svp .svp-card .svp-bars { padding-left: 8px; padding-right: 8px; }
+            #svp .svp-card .svp-st { font-size: 11px; gap: 6px; padding: 0 8px; }
+            #svp .svp-card .svp-st svg { width: 20px; height: 20px; }
+            #svp .svp-in .svp-st { font-size: 12.5px; gap: 7px; padding: 0 10px; }
+        }

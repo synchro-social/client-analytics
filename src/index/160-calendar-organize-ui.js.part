@@ -2659,6 +2659,8 @@ import { svDatesFollow } from './199-dates-follow.js';
         ['pointerup', 'pointercancel', 'dragend', 'blur'].forEach(n => (n === 'blur' ? window : document).addEventListener(n, _calPressEnd, true));
     }
     function _calRenderBody(opts) {
+        // The new phone interface (420) draws the Calendar itself: it is told, and the hidden board is not painted.
+        if (window.svpTell?.('cal', opts)) { svNotesStatusSync(); return opts?.patchOnly ? true : undefined; }
         svNotesStatusSync();   // the video window over the board (198), also while the pointer holds the board's own paint
         const drawn = _calRenderBoard(opts);
         window.svCalMarkDraw?.();   // the mark on the card a link or "Open in Sheet" pointed at (199)
@@ -6033,5 +6035,4 @@ export {
   _calThumbnailFolderUrl, _calTitleRowHtml, _calUpdateTabScroll, _calVideoIsBots, _kcardHarvestThumbs,
   _kcardRestoreThumbs, _kcardReuseThumbInto, _thumbAdoptPersistedRevision,
   _thumbCompareClose, _thumbCompareScheduleAvailability, _thumbCompareSlotHtml, _thumbRefreshChangedCards,
-  onCalMonthFilterChange, onCalTabClick, onCalViewChange
-};
+  onCalMonthFilterChange, onCalTabClick, onCalViewChange, _calMovePostToDate };

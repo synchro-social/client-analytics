@@ -4634,6 +4634,7 @@ import { svWhoPaint } from './199-who-has-it.js';
     }
     // Everything on screen that shows this card's notes: the badge on the card and, when it is open, the panel.
     function _calRedrawNotes(pid) {
+        window.svpTell?.('notes', { pid });   // the new phone interface (400)
         _calRefreshCommentsBtn(pid);
         if (_calOpenCommentsPid !== pid) return;
         _calCaptureModalDrafts();
@@ -5165,5 +5166,4 @@ export {
   _kasperCompReviewable, _kasperOpenTweakCount, _kasperPanelComps, _kasperUndecidedComps,
   _noteBackInBoxSet, _noteIsDoublePress, _noteOutboxAsComment, _noteOutboxDrop, _noteOutboxFor, _noteOutboxGet, _noteOutboxPut, _noteOutboxResume, _noteOutboxSend, _noteOutboxSet, _noteOutboxTry,
   _noteOutboxStatusHtml, renderCalReview, _calCaptionEditBodyHtml,
-  _calComposeComp, _calComposeCompOf, _calNotesStageSync, openCalPreview
-};
+  _calComposeComp, _calComposeCompOf, _calNotesStageSync, openCalPreview, _calNotesWarm };

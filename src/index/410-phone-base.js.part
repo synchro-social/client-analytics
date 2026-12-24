@@ -1,0 +1,351 @@
+import { hideToast, showToast, svAreaRegister } from './040-shared-briefs.js';
+import { currentNav } from './065-core-nav-intake-state.js';
+import { navTo } from './092-core-submit-form-navigation.js';
+import { _syncviewStaffIdentityForHeaders, _syncviewStaffIdentityLoad } from './100-onboarding-staff-controls.js';
+import { CAL_COMPONENTS, _calComponentsFor, _calNormStatus } from './120-calendar-flags-write-repair.js';
+import { _calCompLinked, _calPillDisplayStatus, calState } from './130-calendar-model-cache.js';
+import { _calDeriveThumbInfo, _calStatusLabel } from './160-calendar-organize-ui.js';
+import { _calClientThumbLocked, _calStatusSlug } from './170-calendar-links-status.js';
+import { COMP_LABELS } from './180-calendar-native-post-media.js';
+    /* THE NEW PHONE INTERFACE, part 2: what every screen shares. The frame (header, tabs, bottom bar), which screen shows,
+       sheets, sliding pages, pictures, frosted glass, small words. Its css is 025. Screens: 420 to 480.
+       A screen says svpView('calendar', { title, show(root), hide(), paint(kind, data) }); the page name is navTo's. */
+    const SVP_ICON = {
+        down: 'M6 9.5l6 6 6-6', left: 'M14.5 5l-7 7 7 7', right: 'M9.5 5l7 7-7 7', close: 'M6.5 6.5l11 11M17.5 6.5l-11 11',
+        search: 'M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14M20.500 20.500L16 16', check: 'M5 12.500l4.500 4.500L19 7.500', play: 'M7.500 5v14l11-7z', pause: 'M8.500 5.500v13M15.500 5.500v13',
+        cal: 'M4 8a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2zM4 10h16M8 3.500V7M16 3.500V7',
+        today: 'M12 3.500a8.500 8.500 0 1 0 0 17 8.500 8.500 0 0 0 0-17M8.300 12.300l2.600 2.600 4.900-5.200',
+        msg: 'M12 4a8 8 0 0 0-7 11.900L4 20l4.200-1A8 8 0 1 0 12 4', video: 'M3.500 7.500a2 2 0 0 1 2-2h13a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2zM10.300 9.500v5l4-2.500z',
+        graphic: 'M3.500 7.500a2 2 0 0 1 2-2h13a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2zM4 16.500l4.500-4.500 3.500 3.500 2.500-2.500 5 4.500M8 9.200h.01',
+        caption: 'M4 7h16M4 12h16M4 17h9', title: 'M5 6.500h14M12 6.500V18.500', plus: 'M12 5v14M5 12h14', send: 'M4.500 11.500L20 4l-6.500 16-2.800-6.700z', more: 'M5 12h.01M12 12h.01M19 12h.01',
+        out: 'M10 5H6a1.500 1.500 0 0 0-1.500 1.500v11A1.500 1.500 0 0 0 6 19h11a1.500 1.500 0 0 0 1.500-1.500V14M13.500 4.500h6v6M19 5l-8 8', trash: 'M5 7h14M10 4.500h4M7 7l.8 12h8.400L17 7', pen: 'M5 19l1-4L16 5l3 3L9 18z',
+        gear: 'M12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6M12 3.500v2.500M12 18v2.500M3.500 12H6M18 12h2.500M6 6l1.800 1.800M16.200 16.200L18 18M18 6l-1.800 1.800M7.800 16.200L6 18',
+        load: 'M5 19V11M12 19V5M19 19v-6', eye: 'M3 12s3.200-6 9-6 9 6 9 6-3.200 6-9 6-9-6-9-6M12 9.500a2.500 2.500 0 1 0 0 5 2.500 2.500 0 0 0 0-5', person: 'M12 4.500a3.800 3.800 0 1 0 0 7.600 3.800 3.800 0 0 0 0-7.600M4.800 20c.6-3.700 3.500-5.600 7.200-5.600s6.600 1.900 7.200 5.600',
+    };
+    const svpIcon = (n, s = 24) => `<svg data-n="${n}" width="${s}" height="${s}" viewBox="0 0 24 24" fill="${n === 'play' ? 'currentColor' : 'none'}" stroke="currentColor" stroke-width="${n === 'pause' || n === 'more' ? 3 : 2}" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${SVP_ICON[n]}"/></svg>`;
+    const svpEsc = s => String(s ?? '').replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
+    const svpRoot = () => document.getElementById('svp');
+    const svpOne = (sel, root) => (root || svpRoot())?.querySelector(sel);
+    const svpAll = (sel, root) => [...((root || svpRoot())?.querySelectorAll(sel) || [])];
+    const svpPost = id => calState.posts.find(p => String(p.id) === String(id));
+    const svpCalm = matchMedia('(prefers-reduced-motion: reduce)');
+
+    /* ---- days ---- */
+    const SVP_DAY = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+    const SVP_MON = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+    const svpIso = d => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+    const svpAt = iso => { const [y, m, d] = String(iso).slice(0, 10).split('-').map(Number); return new Date(y, m - 1, d, 12); };
+    function svpWhen(iso, none = 'Add date') {
+        if (!iso) return none;
+        const d = svpAt(iso);
+        return `${SVP_DAY[d.getDay()]} ${d.getDate()} ${SVP_MON[d.getMonth()].slice(0, 3)}` + (d.getFullYear() !== new Date().getFullYear() ? ' ' + d.getFullYear() : '');
+    }
+
+    /* ---- movement ---- */
+    const svpNow = el => { const c = getComputedStyle(el); return { transform: c.transform, opacity: c.opacity }; };
+    const svpMove = (el, frames, ms = 320) => el.animate(frames, { duration: svpCalm.matches ? 1 : ms, easing: 'cubic-bezier(.2,.8,.2,1)', fill: 'both' });
+    // A tap that lands while something is still sliding belongs to nothing on purpose.
+    let _svpCalmUntil = 0;
+    const svpSettle = (ms = 340) => { _svpCalmUntil = performance.now() + (svpCalm.matches ? 60 : ms); };
+
+    /* ---- status: words, colours, bars ---- */
+    const svpSkin = s => { const k = _calStatusSlug(s || 'In Progress'); return `--b:var(--cal-status-${k}-bg);--f:var(--cal-status-${k}-fg)`; };
+    const svpParts = p => (_calComponentsFor(p) || CAL_COMPONENTS);
+    const svpShown = (p, comp) => _calPillDisplayStatus(p, comp, _calNormStatus(p[comp + '_status']));
+    const svpBar = (p, comp) => { const s = svpShown(p, comp); return `<button type="button" class="svp-st" data-part="${comp}"${_calCompLinked(p, comp) ? '' : ' data-off'} style="${svpSkin(s)}">${svpIcon(comp, 22)}<span>${COMP_LABELS[comp]}</span><span>${svpEsc(_calStatusLabel(s))}</span></button>`; };
+    const svpBars = p => svpParts(p).map(c => svpBar(p, c)).join('');
+    const svpTag = (words, status) => `<span class="svp-tag" style="${svpSkin(status)}">${svpEsc(words)}</span>`;
+
+    /* ---- pictures. A post keeps only a link; every address is worked out from it (160). ---- */
+    const _svpWide = css => Math.min(1600, Math.ceil(css * Math.min(3, devicePixelRatio || 1) / 160) * 160);
+    const _svpSized = (url, w) => url.replace(/(=w|sz=w)\d+/, '$1' + w);
+    const _svpBase = url => url.replace(/([?&])_cb=[^&]*/, '$1');
+    const _svpFogs = new Map();   // address without its clock -> { fog, rows } or a promise of it
+    /* A picture 40 dots wide, softened here once: the frosted glass, the ground under a picture that is still coming, and
+       where its words and faces sit (rows), so a short card shows that part. */
+    function _svpTiny(url) {
+        const key = _svpBase(url);
+        if (_svpFogs.has(key)) return Promise.resolve(_svpFogs.get(key));
+        const file = /[?&]id=([\w-]+)/.exec(url), small = file && /drive\.google/.test(url) ? 'https://lh3.googleusercontent.com/d/' + file[1] + '=w64' : _svpSized(url, 64);
+        const made = new Promise(done => {
+            const img = new Image();
+            img.crossOrigin = 'anonymous'; img.decoding = 'async';
+            img.onload = () => { try { done(_svpSoften(img)); } catch (e) { done({ fog: `url("${small.replace(/["\\]/g, '')}")`, rows: null, ratio: img.naturalHeight / img.naturalWidth }); } };
+            img.onerror = () => done(null);
+            img.src = small;
+        });
+        _svpFogs.set(key, made);
+        made.then(v => { if (v) _svpFogs.set(key, v); else _svpFogs.delete(key); });
+        if (_svpFogs.size > 400) _svpFogs.delete(_svpFogs.keys().next().value);
+        return made;
+    }
+    function _svpSoften(img) {
+        const w = 40, h = Math.max(12, Math.min(90, Math.round(w * img.naturalHeight / img.naturalWidth))), c = document.createElement('canvas'), x = c.getContext('2d');
+        c.width = w; c.height = h; x.drawImage(img, 0, 0, w, h);
+        const data = x.getImageData(0, 0, w, h), px = data.data, rows = [];
+        for (let y = 0; y < h; y++) { let e = 0; for (let i = 1; i < w; i++) { const a = (y * w + i) * 4, b = a - 4; e += Math.abs(px[a] - px[b]) + Math.abs(px[a + 1] - px[b + 1]) + Math.abs(px[a + 2] - px[b + 2]); } rows.push(e); }
+        const t = new Float32Array(Math.max(w, h));
+        const pass = (n, lines, step, jump) => { const r = 3; for (let l = 0; l < lines; l++) for (let ch = 0; ch < 3; ch++) { const at = l * jump + ch; for (let i = 0; i < n; i++) { let s = 0; for (let k = -r; k <= r; k++) s += px[at + Math.max(0, Math.min(n - 1, i + k)) * step]; t[i] = s / (2 * r + 1); } for (let i = 0; i < n; i++) px[at + i * step] = t[i]; } };
+        for (let i = 0; i < 3; i++) { pass(w, h, 4, w * 4); pass(h, w, w * 4, 4); }
+        x.putImageData(data, 0, 0);
+        return { fog: `url(${c.toDataURL('image/jpeg', .8)})`, rows, ratio: h / w };
+    }
+    // The slice of the picture with the most in it, near the middle when nothing stands out. 0 to 100, for object-position.
+    function svpCrop(tiny, boxRatio) {
+        if (!tiny?.rows || tiny.ratio <= boxRatio * 1.02) return 45;
+        const n = tiny.rows.length, len = Math.max(1, Math.round(n * boxRatio / tiny.ratio)), all = tiny.rows.reduce((a, b) => a + b, 0) || 1;
+        let best = 0, bestAt = 0;
+        for (let i = 0; i + len <= n; i++) { let s = 0; for (let k = i; k < i + len; k++) s += tiny.rows[k]; const mid = n === len ? 0 : i / (n - len); s = s / all - Math.abs(mid - .5) * .12 - (tiny.rows[i] + tiny.rows[i + len - 1]) / all * n * .04;   // not cut through words
+            if (!i || s > best) { best = s; bestAt = i; } }
+        return n === len ? 45 : Math.round(bestAt / (n - len) * 100);
+    }
+    // A picture that is wide is shown whole; a tall or square one fills its box.
+    const _svpWideShape = t => !!t && t.ratio < .8;
+    const svpPicUrl = p => _calClientThumbLocked(p) ? '' : _calDeriveThumbInfo(p).url;
+    /* Draws a post's picture in box (.svp-pic): the soft ground first, then the real one. An unchanged picture is left
+       alone, also when only its clock moved (every save changes it). wide = css width; tiny pictures ask for a small file. */
+    function svpPicIn(box, p, wide = box.clientWidth || 390) {
+        const info = _calDeriveThumbInfo(p), locked = _calClientThumbLocked(p), url = locked ? '' : info.url, key = url ? _svpBase(url) + '|' + (wide > 200) : 'none:' + (locked ? 'l' : (info.carousel?.state || info.frameKind || ''));
+        if (box._svpKey === key) return;
+        box._svpKey = key;
+        let img = svpOne('img', box);
+        svpOne('.svp-none', box)?.remove();
+        const none = () => {
+            if (box._svpKey !== key) return;
+            svpOne('img', box)?.remove();
+            if (wide < 200) return;
+            const waits = info.carousel?.state === 'loading';
+            const words = locked ? 'In production' : waits ? '' : info.frameKind === 'frame' ? 'The thumbnail is in Frame.io' : info.carousel?.state === 'not_shared' ? 'The Drive folder is not shared' : p.thumbnail_url ? 'The thumbnail did not open' : 'No thumbnail yet';
+            box.insertAdjacentHTML('beforeend', `<span class="svp-none">${waits ? '' : svpIcon('graphic', 30)}${words}</span>`);
+        };
+        box.style.removeProperty('--svp-fog'); box._svpTiny = null;
+        if (!url) return none();
+        if (!img) { img = new Image(); img.alt = ''; img.draggable = false; img.decoding = 'async'; box.prepend(img); }
+        img.classList.remove('ok');
+        _svpTiny(url).then(t => { if (box._svpKey !== key || !t) return; box._svpTiny = t; box.style.setProperty('--svp-fog', t.fog); svpPicFit(box); });
+        const steps = [...new Set([_svpSized(url, _svpWide(wide)), url])];
+        const next = () => { const u = steps.shift(); if (u) img.src = u; else none(); };
+        img.onload = () => { img.classList.add('ok'); box.dispatchEvent(new Event('svp-pic')); };
+        img.onerror = next;
+        next();
+    }
+    function svpPicFit(box) { box.classList.toggle('is-wide', _svpWideShape(box._svpTiny) && box.clientWidth > 200); if (box._svpTiny && box.clientWidth) box.style.setProperty('--y', svpCrop(box._svpTiny, box.clientHeight / box.clientWidth) + '%'); }
+    // Frosted glass for el (a .svp-fog inside it shows it) in the colours of this post's picture.
+    function svpFogOn(el, p) {
+        el.style.removeProperty('--svp-fog');
+        const url = p && svpPicUrl(p);
+        if (!url) return;
+        const set = t => { if (t && el.isConnected !== false) el.style.setProperty('--svp-fog', t.fog); }, have = _svpFogs.get(_svpBase(url));
+        if (have && !have.then) set(have); else _svpTiny(url).then(set);
+    }
+
+    /* ---- the small message at the bottom. One at a time (040); the app's own go through the same box. ---- */
+    const svpSay = (words, label, fn, ms) => showToast(words, label ? { actionLabel: label, onAction: fn, duration: ms || 6000 } : { duration: ms || 2400 });
+    const svpToastAt = px => document.documentElement.style.setProperty('--svp-tb', px + 'px');
+
+    /* ---- layers: sheets and pages. Only the top one can be used; phone Back closes it first (003). ---- */
+    const _svpLayers = [];
+    function _svpInert() {
+        const root = svpRoot(), top = _svpLayers.at(-1);
+        if (!root) return;
+        _svpLayers.forEach(l => l.el.toggleAttribute('data-under', l !== top));
+        for (const el of root.children) { const off = !!top && el !== top.el && el !== top.scrim; if (el.inert !== off) el.inert = off; }
+    }
+    /* el is already in #svp. closing(how) animates it away and must return a promise; how is 'back', 'close' or 'leave'. */
+    function svpLayer(el, scrim, closing) {
+        const from = document.activeElement, layer = { el, scrim, open: true };
+        layer.step = how => {
+            layer.open = false;
+            const i = _svpLayers.indexOf(layer);
+            if (i >= 0) _svpLayers.splice(i, 1);
+            _svpInert();
+            const gone = () => { el.remove(); scrim?.remove(); };
+            Promise.resolve(closing(how)).then(gone, gone);
+            if (from?.isConnected && svpRoot()?.contains(from)) from.focus({ preventScroll: true });
+        };
+        layer.close = () => { if (layer.open) window.svpStep.close(layer.step); };
+        _svpLayers.push(layer);
+        _svpInert();
+        window.svpStep.open(layer.step);
+        return layer;
+    }
+    const svpBack = () => { if (_svpLayers.length) _svpLayers.at(-1).close(); else history.back(); };
+
+    /* A sheet from the bottom. post: its picture colours the glass. wire(el, sheet) gets the element once it is in place.
+       Pull it down, tap beside it, or phone Back to close. Returns { el, close(), open }. */
+    function svpSheet({ label, html, post, cls = '', wire, onClose }) {
+        hideToast(); svpSettle();
+        const root = svpRoot(), scrim = document.createElement('div'), el = document.createElement('section');
+        scrim.className = 'svp-scrim';
+        scrim.onclick = () => { if (_svpLayers.at(-1)?.scrim === scrim) svpBack(); };
+        el.className = 'svp-sheet ' + (post ? '' : 'is-plain ') + cls; el.tabIndex = -1;
+        el.setAttribute('role', 'dialog'); el.setAttribute('aria-modal', 'true'); el.setAttribute('aria-label', label);
+        el.innerHTML = '<div class="svp-fog"></div><div class="svp-grab"></div>' + html;
+        root.append(scrim, el);
+        if (post) svpFogOn(el, post);
+        svpAll('.svp-sh .svp-pic', el).forEach(b => post && svpPicIn(b, post, 60));
+        const anims = [svpMove(el, [{ transform: 'translateY(105%)' }, { transform: 'none' }]), svpMove(scrim, [{ opacity: 0 }, { opacity: 1 }])];
+        anims[0].finished.then(() => anims.forEach(a => a.cancel())).catch(() => {});
+        const layer = svpLayer(el, scrim, how => {
+            onClose?.(how);
+            const a = svpNow(el), b = svpNow(scrim);
+            anims.forEach(x => x.cancel());
+            if (how === 'leave') return;
+            svpMove(scrim, [{ opacity: b.opacity }, { opacity: 0 }], 240);
+            return svpMove(el, [{ transform: a.transform }, { transform: 'translateY(105%)' }], 240).finished;
+        });
+        _svpPull(el);
+        el.focus({ preventScroll: true });
+        wire?.(el, layer);
+        return layer;
+    }
+    function _svpPull(el) {
+        let y0 = null, x0 = 0, dy = 0, t0 = 0, on = false;
+        const end = () => {
+            if (y0 === null) return;
+            const fast = dy / (performance.now() - t0) > .5;
+            y0 = null;
+            if (!on) return;
+            on = false;
+            if (dy > 90 || (fast && dy > 20)) return svpBack();
+            const b = el.style.transform; el.style.transform = '';
+            svpMove(el, [{ transform: b }, { transform: 'none' }], 200).finished.then(a => a.cancel()).catch(() => {});
+        };
+        el.addEventListener('pointerdown', e => { const l = e.target.closest('.svp-box, textarea'); if (l && l.scrollTop > 0) return; if (e.target.closest('input[type=range]')) return; y0 = e.clientY; x0 = e.clientX; t0 = performance.now(); dy = 0; on = false; });
+        el.addEventListener('pointermove', e => {
+            if (y0 === null) return;
+            dy = e.clientY - y0;
+            if (!on) { if (dy > 8 && dy > Math.abs(e.clientX - x0) && e.pointerType !== 'mouse') { on = true; el.setPointerCapture(e.pointerId); y0 += 8; dy -= 8; } else return; }
+            el.style.transform = `translateY(${Math.max(0, dy)}px)`;
+        });
+        el.addEventListener('pointerup', end); el.addEventListener('pointercancel', end);
+        // The browser may scroll a list in the sheet, but not when the sheet itself is being pulled down.
+        el.addEventListener('touchmove', e => { const l = e.target.closest('.svp-box, textarea'); if (on || !l || l.scrollHeight <= l.clientHeight + 1) e.preventDefault(); }, { passive: false });
+    }
+    /* A question with one clear button. yes(): what the button does, after the sheet is gone. */
+    function svpAsk({ title, text, yes, no = 'Not now', post, act }) {
+        svpSheet({ label: title, post, html: `<div class="svp-sh"><span>${svpEsc(title)}</span></div><div class="svp-ask">${text ? `<p>${svpEsc(text)}</p>` : ''}<button type="button" class="svp-main1">${svpEsc(yes)}</button><button type="button" class="svp-main2">${svpEsc(no)}</button></div>`,
+            wire(el, sheet) { svpOne('.svp-main1', el).onclick = () => { sheet.close(); act(); }; svpOne('.svp-main2', el).onclick = () => sheet.close(); } });
+    }
+    /* A page over everything, in from the side ('side') or up ('up'). body is the html under its header. */
+    function svpPage({ label, title = '', sub = '', html = '', cls = '', from = 'side', wire, onClose, right = '' }) {
+        hideToast(); svpSettle(260);
+        const el = document.createElement('section'), away = from === 'side' ? 'translateX(100%)' : 'translateY(40px)', dim = from === 'side' ? 1 : 0;
+        el.className = 'svp-page ' + cls; el.tabIndex = -1; el.setAttribute('role', 'dialog'); el.setAttribute('aria-modal', 'true'); el.setAttribute('aria-label', label || title);
+        el.innerHTML = `<header class="svp-ph"><button type="button" class="svp-rb is-l" data-svp="back" aria-label="Back">${svpIcon('left')}</button><b>${svpEsc(title)}</b><small>${svpEsc(sub)}</small>${right}</header>${html}`;
+        svpRoot().append(el);
+        const a = svpMove(el, [{ transform: away, opacity: dim }, { transform: 'none', opacity: 1 }], 260);
+        a.finished.then(() => a.cancel()).catch(() => {});
+        const layer = svpLayer(el, null, how => {
+            onClose?.(how);
+            const n = svpNow(el); a.cancel();
+            if (how === 'leave') return;
+            return svpMove(el, [n, { transform: away, opacity: dim }], 220).finished;
+        });
+        el.focus({ preventScroll: true });
+        wire?.(el, layer);
+        return layer;
+    }
+
+    /* ---- the screens ---- */
+    const _svpViews = {}, _svpHeard = [];
+    let _svpHere = '', _svpOn = false;
+    const svpView = (page, def) => { _svpViews[page] = def; };
+    const svpOn = fn => { _svpHeard.push(fn); };          // fn(kind, data) for anything the app tells (003 svpTell)
+    const svpHere = () => _svpOn && _svpHere;
+    // Leaves every sheet and page first, in the browser's history too, then goes.
+    const svpGo = (page, before) => window.svpStep.leave(() => { before?.(); if (currentNav !== page) navTo(page); else { _svpViews[page]?.top?.(); if (before) _svpRoute(); } });
+    const SVP_PLACES = { workload: 'Workload', production: 'SyncLinear', linear: 'Submit', 'tiktok-upload': 'Post', 'sample-reviews': 'Samples', samples: 'Samples', templates: 'Templates', 'filming-plans': 'Filming plans', leads: 'Leads', 'time-off': 'Time off', 'staff-onboarding': 'Onboarding', 'client-credentials': 'Client logins', home: 'Analytics', kasper: 'Kasper' };
+    function svpHead(title, pick) {
+        const who = svpOne('.svp-who');
+        if (!who) return;
+        svpOne('span', who).textContent = title;
+        svpOne('i', who).hidden = !pick;
+        who.dataset.svp = pick ? 'client' : 'none';
+        who.setAttribute('aria-label', pick ? title + ', change client' : title);
+    }
+    function _svpRoute() {
+        const root = svpRoot(), page = document.documentElement.getAttribute('data-sv-page');
+        if (!_svpOn || !root || !page) return;
+        const def = _svpViews[page], own = !!def && def.on?.() !== false, main = svpOne('.svp-main');
+        document.documentElement.classList.toggle('svp-own', own);
+        svpOne('.svp-v[data-v=boot]')?.remove();
+        if (_svpHere !== page) { _svpViews[_svpHere]?.hide?.(); svpToastAt(92); }
+        const fresh = _svpHere !== page;
+        _svpHere = page;
+        for (const v of main.children) v.hidden = v.dataset.v !== page;
+        svpAll('.svp-bar button').forEach(b => { if (b.dataset.svpGo === page) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); });
+        const me = _syncviewStaffIdentityForHeaders() || _syncviewStaffIdentityLoad();
+        svpOne('.svp-me b').textContent = String(me?.member?.name || '').trim().slice(0, 1).toUpperCase();
+        if (!own) { svpHead(def?.title || SVP_PLACES[page] || 'SyncView'); return; }
+        let v = svpOne(`.svp-main > [data-v="${page}"]`);
+        if (!v) { v = document.createElement('div'); v.className = 'svp-v'; v.dataset.v = page; main.append(v); def.make?.(v); }
+        svpHead(def.title || '', false);
+        def.show?.(v, fresh);
+    }
+    let _svpPaints = new Map(), _svpRaf = 0;
+    function _svpHear(kind, data) {
+        if (!_svpOn) return false;
+        for (const fn of _svpHeard) fn(kind, data);
+        const of = { cal: 'calendar', save: 'calendar', notes: 'calendar', today: 'today', msg: 'messages', kasper: 'kasper' }[kind];
+        if (kind === 'staff') { if (!_syncviewStaffIdentityForHeaders() && !_syncviewStaffIdentityLoad()) _svpWipe(); else _svpRoute(); return false; }
+        if (!of || _svpHere !== of || !document.documentElement.classList.contains('svp-own')) return false;
+        if (kind === 'save' || kind === 'notes') { _svpViews[of]?.paint?.(kind, data); return false; }
+        _svpPaints.set(of, kind);
+        if (!_svpRaf) _svpRaf = requestAnimationFrame(() => { _svpRaf = 0; const all = _svpPaints; _svpPaints = new Map(); all.forEach((k, page) => { if (_svpHere === page) _svpViews[page]?.paint?.(k); }); });
+        return true;
+    }
+    // Signed out: nothing of the person before stays on this phone's screen.
+    function _svpWipe() {
+        window.svpStep.leave(() => {});
+        _svpFogs.clear();
+        for (const k in _svpViews) _svpViews[k].wipe?.();
+        svpOne('.svp-main')?.replaceChildren();
+        _svpHere = '';
+    }
+    /* The keyboard: the whole interface becomes as high as what is left to see, so every bottom button stays in reach. */
+    function _svpKeys() {
+        const vv = window.visualViewport, de = document.documentElement;
+        if (!vv || !_svpOn) return;
+        const f = document.activeElement, typing = !!f && /^(TEXTAREA|INPUT)$/.test(f.tagName) && f.type !== 'range' && vv.scale < 1.05;
+        const up = typing && innerHeight - vv.height > 120;
+        if (up) { de.style.setProperty('--svp-h', vv.height + 'px'); de.style.setProperty('--svp-y', vv.offsetTop + 'px'); }
+        else { de.style.removeProperty('--svp-h'); de.style.removeProperty('--svp-y'); }
+        de.classList.toggle('svp-typing', typing && (up || innerHeight < 520));
+    }
+    let _svpWired = false;
+    function _svpWire() {
+        if (_svpWired) return;
+        _svpWired = true;
+        const root = svpRoot();
+        addEventListener('pointerdown', () => root.classList.add('svp-touch'), true);
+        addEventListener('keydown', e => {
+            if (e.key === 'Tab' || e.key.startsWith('Arrow')) root.classList.remove('svp-touch');
+            if (e.key === 'Escape' && _svpOn && _svpLayers.length && !e.defaultPrevented) { e.preventDefault(); svpBack(); }
+        });
+        root.addEventListener('click', e => {
+            if (performance.now() < _svpCalmUntil && e.isTrusted && e.target.closest('.svp-sheet, .svp-scrim, .svp-page, .svp-open')) { e.stopPropagation(); e.preventDefault(); return; }
+            if (e.target.closest('[data-svp=back]')) { e.stopPropagation(); svpSettle(); svpBack(); return; }
+            const go = e.target.closest('[data-svp-go]');
+            if (go) { e.stopPropagation(); svpGo(go.dataset.svpGo); }
+        }, true);
+        window.visualViewport?.addEventListener('resize', _svpKeys);
+        window.visualViewport?.addEventListener('scroll', _svpKeys);
+        addEventListener('focusin', () => setTimeout(_svpKeys, 60)); addEventListener('focusout', () => setTimeout(_svpKeys, 60));
+        window.svpHear.push(_svpHear);
+        new MutationObserver(_svpRoute).observe(document.documentElement, { attributes: true, attributeFilter: ['data-sv-page'] });
+        addEventListener('resize', () => { if (_svpOn) _svpViews[_svpHere]?.size?.(); });
+    }
+    function _svpStart() { if (_svpOn) return; _svpOn = true; window.svpFrame(); _svpWire(); _svpRoute(); }
+    function _svpStop() {
+        if (!_svpOn) return;
+        window.svpStep.leave(() => {});
+        _svpViews[_svpHere]?.hide?.();
+        _svpOn = false; _svpHere = '';
+        svpRoot().replaceChildren();
+        document.documentElement.classList.remove('svp-own', 'svp-typing');
+        // The old page under it was not painted meanwhile.
+        if (document.getElementById('content')?.childElementCount) navTo(currentNav, false);
+    }
+    svAreaRegister('phone', { start: _svpStart, stop: _svpStop });
+export { SVP_MON, _svpWide, svpAll, svpAt, svpBars, svpCalm, svpEsc, svpFogOn, svpHead, svpHere, svpIcon, svpIso, svpLayer, svpMove, svpNow, svpOn, svpOne, svpPage, svpParts, svpPicFit, svpPicIn, svpPost, svpRoot, svpSay, svpSettle, svpSheet, svpSkin, svpToastAt, svpView, svpWhen };

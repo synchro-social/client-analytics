@@ -3768,6 +3768,7 @@ import { svWhoHtml, svWhoNobody, svWhoPaint } from './199-who-has-it.js';
        (189) runs only this, so the card's own words above ("Saved, syncing", Retry) stay. With both on their way, the
        last one to land ends it. */
     function _calSaveLine(pid, state, msg, edits) {
+        window.svpTell?.('save', { pid, state, msg });   // the new phone interface (400)
         if (state !== 'saving' && state !== 'error' && svTrialStatusSaving(pid)) return;
         // Modern icon-only indicator at the END of the card title row. A
         // committed status that is still syncing reads as saved there.
@@ -5023,5 +5024,4 @@ export {
   _calRefreshMediaWarning, _calRenderInlineCard, _calSelectionOverlayHtml, _calParkRequestIfAway, _calRestoreParkedEdits, _calTypedResume, _calReviewBlockReason, _calNotifyReviewBlock, _calUnsentFields,
   _calSetNativeBatchOptionsHtml, _calSetNativePostState, _calSetOpenStatusMenu, _calSmmApproveTo,
   _calAttachStatusMenu, _calPrepareSheetMenu, _calContentSizing, _calDesktopEditing, _calStatusMenuTitleHtml, _calStatusSlug, _calThumbSrcBase, _svSaveIndApply, _svSaveIndHtml,
-  _calSaveChipHtml, _calStatusShort, _calSaveLine, _calStatusBarHtml, _calStatusConflictHtml, svCalNativeSent
-};
+  _calSaveChipHtml, _calStatusShort, _calSaveLine, _calStatusBarHtml, _calStatusConflictHtml, svCalNativeSent, CAL_CONFLICT_LABEL, _calConflictResolve, _calConflicts, _calIsAlfredBlock, _calRetrySave, _calStatusPick, _calTextDraftDiscard, _calTextDraftSave, _calTextDraftView, _calUnsentKeys };

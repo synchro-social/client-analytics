@@ -1,0 +1,144 @@
+import { hideToast } from './040-shared-briefs.js';
+import { _calNormStatus } from './120-calendar-flags-write-repair.js';
+import { _calIsCollabOn, calState } from './130-calendar-model-cache.js';
+import { loadCalendarPosts } from './150-calendar-hydration-import.js';
+import { _calClientScrapped, _calDeriveThumbInfo, _calIsClientReady } from './160-calendar-organize-ui.js';
+import { _trlShape, svTrialEnded, svTrialKind, svTrialOffCalendar, svTrialOnChange, svTrialOut } from './189-trial-reels-card.js';
+import { _isClientLink } from './260-production-refresh-boot.js';
+import { svpAll, svpBars, svpCalm, svpEsc, svpHead, svpHere, svpIcon, svpOne, svpParts, svpPicFit, svpPicIn, svpPost, svpSkin, svpToastAt, svpView, svpWhen } from './410-phone-base.js';
+import { svpHasVideo } from './412-phone-player.js';
+import { svpDaySheet, svpFix, svpName, svpOwnStatus, svpStatusSheet, svpTrouble } from './415-phone-edit.js';
+import { svpMonthPaint } from './425-phone-month.js';
+import { svpOpen, svpOpenPid, svpPostPaint } from './430-phone-post.js';
+    /* THE NEW PHONE INTERFACE: the Calendar. Sheet is a strip of cards you swipe sideways, one post each; Month and Week
+       are 425. The posts, their loading, saving and live updates are the Calendar's own (calState). Sorted by day once,
+       when the client opens, and then left alone: nothing jumps while a person looks. */
+    const _svpCal = { root: null, tab: 'sheet', client: null, ids: [], here: 0, hot: '', want: '', fresh: true };
+    const svpDay = p => String(p.scheduled_date || '').slice(0, 10);
+    const svpOut = p => { const st = svpParts(p).map(c => _calNormStatus(p[c + '_status'] || '')); return String(p.status).toLowerCase() === 'posted' || (st.includes('Posted') && st.every(s => s === 'Posted' || s === 'N/A')); };
+    // The posts of this client that belong on a calendar.
+    const svpPosts = () => calState.postsClient && calState.client && calState.postsClient !== calState.client ? [] : calState.posts.filter(p => (String(p.id) === String(calState.focusPid) || !svTrialOffCalendar(p)) && !_calClientScrapped(p) && (!_isClientLink || _calIsCollabOn() || _calIsClientReady(p)));
+    function svpSorted() { return svpPosts().map((p, i) => [p, i]).sort((a, b) => (svpDay(a[0]) || '9999').localeCompare(svpDay(b[0]) || '9999') || (+a[0].order_index || 0) - (+b[0].order_index || 0) || a[1] - b[1]).map(x => x[0]); }
+
+    const _svpStrip = () => svpOne('.svp-strip', _svpCal.root);
+    const _svpCards = () => _svpStrip().children;
+    const _svpStep = () => { const c = _svpCards(); return c.length > 1 ? c[1].offsetLeft - c[0].offsetLeft : 1; };
+    const _svpAtNow = () => Math.max(0, Math.min(_svpCal.ids.length - 1, Math.round(_svpStrip().scrollLeft / _svpStep())));
+    const svpCalTo = (i, smooth) => _svpStrip().scrollTo({ left: Math.max(0, Math.min(_svpCal.ids.length - 1, i)) * _svpStep(), behavior: smooth && !svpCalm.matches ? 'smooth' : 'instant' });
+    const svpCard = pid => [..._svpCards()].find(c => c.dataset.id === String(pid));
+
+    // What a card says besides its picture. One string per piece, so only a piece that changed is touched.
+    function _svpCardDraw(c) {
+        const p = svpPost(c.dataset.id);
+        if (!p) return;
+        if (!c.firstChild) c.innerHTML = '<button type="button" class="svp-pic"></button><div class="svp-meta"><button type="button" class="svp-name"></button><button type="button" class="svp-day"></button></div><div class="svp-bars"></div>';
+        const [pic, meta, bars] = c.children, name = svpName(p), trouble = svpTrouble(p.id), kind = svpHasVideo(p), car = _calDeriveThumbInfo(p).carousel;
+        svpPicIn(pic, p);
+        const mark = car?.state === 'ok' ? `<span class="svp-play is-n">${svpIcon('graphic', 18)}${car.count}</span>` : kind === 'here' ? `<span class="svp-play">${svpIcon('play', 22)}</span>` : '';
+        const say = [mark, svTrialKind(p) ? svpTrialWord(p) : ''].join('|');
+        if (pic.dataset.say !== say) { pic.dataset.say = say; svpAll('.svp-play, .svp-trial', pic).forEach(x => x.remove()); pic.insertAdjacentHTML('beforeend', mark + (svTrialKind(p) ? `<span class="svp-trial">${svpEsc(svpTrialWord(p))}</span>` : '')); }
+        if (pic.dataset.name !== name) { pic.dataset.name = name; pic.setAttribute('aria-label', 'Open ' + name); meta.children[0].textContent = name; c.setAttribute('aria-label', name); }
+        const day = trouble ? (trouble === 'ask' ? 'Choose' : 'Not saved') : svpWhen(svpDay(p)), d = meta.children[1];
+        if (d.textContent !== day) d.textContent = day;
+        d.classList.toggle('is-bad', !!trouble);
+        const html = svpOwnStatus(p) ? svpBars(p) : svpTrialBars(p);
+        if (c._bars !== html) { c._bars = html; _svpBarsPaint(bars, html); }
+    }
+    // Same parts in the same order: only colours and words change, so the colour glides instead of blinking.
+    function _svpBarsPaint(host, html) {
+        const t = document.createElement('template');
+        t.innerHTML = html;
+        const a = [...host.children], b = [...t.content.children];
+        if (a.length !== b.length || a.some((x, i) => x.dataset.part !== b[i].dataset.part || x.dataset.ver !== b[i].dataset.ver)) { host.replaceChildren(t.content); return; }
+        a.forEach((x, i) => { if (x.style.cssText !== b[i].style.cssText) x.style.cssText = b[i].style.cssText; x.toggleAttribute('data-off', b[i].hasAttribute('data-off')); const l = x.lastElementChild, w = b[i].lastElementChild.textContent; if (l.textContent !== w) l.textContent = w; });
+    }
+    const svpTrialWord = p => svTrialEnded(p) ? 'Trial ended' : svTrialOut(p) ? 'On trial' : 'Trial reel';
+    // A trial card with versions: one bar per version, each with its own status.
+    const SVP_TRIAL_AS = { waiting: ['Client Approval', 'Waiting'], approved: ['Approved', 'Approved'], 'change asked': ['Tweaks Needed', 'Change asked'], 'on trial': ['On Trial', 'On trial'], winner: ['Posted', 'Winner'], lost: ['N/A', 'Not picked'] };
+    const svpVersions = p => ((_trlShape(p) || {}).versions || []).filter(v => v.status !== 'dropped');
+    const svpTrialBars = p => svpVersions(p).map(v => { const s = SVP_TRIAL_AS[v.status] || ['In Progress', v.status]; return `<button type="button" class="svp-st" data-ver="${svpEsc(v.letter)}" style="${svpSkin(s[0])}">${svpIcon('video', 22)}<span>Video ${svpEsc(v.letter)}</span><span>${svpEsc(s[1])}</span></button>`; }).join('');
+
+    // Only the card on show and its neighbours have anything in them: 160 posts cost as much as 5.
+    function _svpFill() {
+        const cards = _svpCards(), at = _svpCal.here;
+        for (let i = 0; i < cards.length; i++) { const near = Math.abs(i - at) <= 2; if (near) _svpCardDraw(cards[i]); else if (cards[i].firstChild && Math.abs(i - at) > 6) { cards[i].replaceChildren(); cards[i]._bars = null; } }
+    }
+    function _svpCalSay(html) { const s = svpOne('.svp-calsay', _svpCal.root); s.innerHTML = html; s.hidden = !html; _svpStrip().hidden = !!html; }
+    const _svpCalSkel = () => `<div class="svp-strip is-skel"><article class="svp-card"><span class="svp-skel" style="flex:1;border-radius:24px"></span><div class="svp-meta"><span class="svp-skel" style="width:58%;height:20px;margin:14px 0"></span></div><div class="svp-bars">${'<span class="svp-skel" style="height:38px;margin:3px 0"></span>'.repeat(3)}</div></article></div>`;
+
+    function svpCalPaint() {
+        const S = _svpCal, root = S.root, C = calState;
+        if (!root) return;
+        svpHead(C.client || 'Pick a client', true);
+        if (S.client !== C.client) { S.client = C.client; S.ids = []; S.here = 0; S.fresh = true; _svpStrip().replaceChildren(); _svpStrip().scrollLeft = 0; }
+        const list = svpPosts(), wait = C.client && !list.length && (C.loading || C.postsClient !== C.client) && !C.error;
+        for (const b of svpAll('.svp-tabs button', root)) if (b.dataset.tab === S.tab) b.setAttribute('aria-current', 'true'); else b.removeAttribute('aria-current');
+        svpOne('.svp-calsheet', root).hidden = S.tab !== 'sheet'; svpOne('.svp-calmonth', root).hidden = S.tab !== 'month'; svpOne('.svp-calweek', root).hidden = S.tab !== 'week';
+        svpPostPaint();
+        if (S.tab !== 'sheet') { svpMonthPaint(S.tab, wait); return; }
+        if (!C.client) return _svpCalSay('<div class="svp-say"><b>Whose posts do you want to see?</b><button type="button" class="svp-main1" data-svp="client">Pick a client</button></div>');
+        if (wait) return _svpCalSay(_svpCalSkel());
+        if (!list.length) return _svpCalSay(C.error ? `<div class="svp-say"><b>The posts did not open</b>${navigator.onLine === false ? 'You have no internet.' : 'Check your internet, then try again.'}<button type="button" class="svp-main1" data-again>Try again</button></div>` : '<div class="svp-say"><b>No posts yet</b>New posts of this client show up here.</div>');
+        _svpCalSay('');
+        // The list: as it was, without what is gone, new ones at the end. Fresh: by day.
+        const have = new Set(list.map(p => String(p.id))), old = S.ids, at = old[S.here];
+        let ids = S.fresh ? svpSorted().map(p => String(p.id)) : old.filter(id => have.has(id));
+        if (!S.fresh) { const in_ = new Set(ids); svpSorted().forEach(p => { if (!in_.has(String(p.id))) ids.push(String(p.id)); }); }
+        const strip = _svpStrip();
+        if (ids.join() !== old.join()) {
+            const by = new Map([...strip.children].map(c => [c.dataset.id, c]));
+            strip.replaceChildren(...ids.map(id => { let c = by.get(id); if (!c) { c = document.createElement('article'); c.className = 'svp-card'; c.dataset.id = id; } return c; }));
+            S.ids = ids;
+            let go = S.fresh ? Math.min(ids.length - 1, list.length ? svpSorted().reduce((k, p, i) => svpOut(p) ? i + 1 : k, 0) : 0) : ids.indexOf(at);
+            if (go < 0) go = Math.min(S.here, ids.length - 1);
+            S.here = go; svpCalTo(go);
+        }
+        if (S.fresh && !C.loading) S.fresh = !!C.fromCache && !S.touched;     // the real list may still arrive after the kept copy
+        const want = S.want || (C.focusPid && String(C.focusPid) !== S.hot ? String(C.focusPid) : '');
+        if (want && ids.includes(want)) { S.hot = want; S.want = ''; S.here = ids.indexOf(want); svpCalTo(S.here); if (S.open) { S.open = false; _svpFill(); svpOpen(want); } }
+        _svpFill();
+        svpOne('.svp-stale', root).hidden = !C.staleNotice;
+        svpCalToast();
+    }
+    // The small message goes over the picture, never on a status: on the Sheet above the name, elsewhere above the bar.
+    function svpCalToast() {
+        if (svpOpenPid()) return;
+        const m = _svpCal.root && _svpCal.tab === 'sheet' && svpOne('.svp-strip:not([hidden]) .svp-card .svp-meta', _svpCal.root), r = m && m.getBoundingClientRect();
+        svpToastAt(r && r.top > 200 ? Math.round(innerHeight - r.top + 8) : 92);
+    }
+    // Shows one post of the client on screen, on its card. open: also open it.
+    function svpCalShow(pid, open) { _svpCal.tab = 'sheet'; _svpCal.want = String(pid); _svpCal.open = !!open; svpCalPaint(); }
+    function svpCalTab(tab) { _svpCal.tab = tab; hideToast(); svpCalPaint(); if (tab === 'sheet') requestAnimationFrame(() => svpCalTo(_svpCal.here)); }
+
+    svpView('calendar', {
+        make(v) {
+            _svpCal.root = v;
+            v.innerHTML = '<div class="svp-tabs"><button type="button" data-tab="sheet">Sheet</button><button type="button" data-tab="month">Month</button><button type="button" data-tab="week">Week</button></div><button type="button" class="svp-stale" data-again hidden>Could not refresh. Tap to try again.</button><div class="svp-calsheet"><div class="svp-calsay" hidden></div><div class="svp-strip" tabindex="0" aria-label="Posts"></div></div><div class="svp-calmonth" hidden></div><div class="svp-calweek" hidden></div>';
+            const strip = _svpStrip();
+            let raf = 0;
+            strip.addEventListener('scroll', () => { _svpCal.touched = true; if (!raf) raf = requestAnimationFrame(() => { raf = 0; const h = _svpAtNow(); if (h !== _svpCal.here && !strip.hidden && strip.clientWidth) { _svpCal.here = h; _svpFill(); } }); }, { passive: true });
+            strip.addEventListener('keydown', e => { const d = { ArrowRight: 1, ArrowLeft: -1 }[e.key]; if (d) { e.preventDefault(); svpCalTo(_svpCal.here + d, true); } });
+            v.addEventListener('click', e => {
+                const t = e.target;
+                if (t.closest('[data-tab]')) return svpCalTab(t.closest('[data-tab]').dataset.tab);
+                if (t.closest('[data-again]')) { svpOne('.svp-stale', v).hidden = true; loadCalendarPosts({ background: !!calState.posts.length, skipCache: true }); return svpCalPaint(); }
+                const c = t.closest('.svp-strip .svp-card[data-id]');
+                if (!c) return;
+                const pid = c.dataset.id, i = _svpCal.ids.indexOf(pid), st = t.closest('.svp-st');
+                if (i !== _svpAtNow()) return svpCalTo(i, true);
+                if (st) st.dataset.ver ? svpOpen(pid) : svpStatusSheet(pid, st.dataset.part);
+                else if (t.closest('.svp-day')) svpTrouble(pid) ? svpFix(pid) : svpDaySheet(pid);
+                else if (t.closest('.svp-play:not(.is-n)')) svpOpen(pid, true);
+                else if (t.closest('.svp-pic, .svp-name')) svpOpen(pid);
+            });
+        },
+        show(v, fresh) { svpCalPaint(); },
+        paint() { svpCalPaint(); },
+        size() { if (_svpCal.root && _svpCal.tab === 'sheet') { const h = _svpCal.here; svpCalTo(h); requestAnimationFrame(() => { svpCalTo(h); _svpCal.here = h; svpAll('.svp-card .svp-pic', _svpCal.root).forEach(svpPicFit); }); } },
+        top() { if (_svpCal.tab !== 'sheet') svpCalTab('sheet'); else svpCalTo(Math.min(_svpCal.ids.length - 1, svpSorted().reduce((k, p, i) => svpOut(p) ? i + 1 : k, 0)), true); },
+        wipe() { Object.assign(_svpCal, { root: null, client: null, ids: [], here: 0, fresh: true }); },
+    });
+    addEventListener('sv-carousel-preview', () => { if (svpHere() === 'calendar') svpCalPaint(); });
+    addEventListener('sv-frame-switch', () => { if (svpHere() === 'calendar') svpCalPaint(); });
+    svTrialOnChange(() => { if (svpHere() === 'calendar') svpCalPaint(); });
+export { _svpBarsPaint, _svpCal, svpCalToast, svpCard, svpDay, svpTrialBars };

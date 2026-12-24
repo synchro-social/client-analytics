@@ -1494,6 +1494,7 @@ import { WL_FILTERS_KEY, wlState } from './066-core-workload-state.js';
         } else button.removeAttribute('aria-busy');
     }
     function _syncviewStaffRefreshChrome() {
+        window.svpTell?.('staff');   // signed in, confirmed or signed out: the new phone interface (400) decides again
         const identity = _syncviewStaffIdentityForHeaders();
         const valid = !!identity;
         const role = _syncviewStaffRoleValue(identity);

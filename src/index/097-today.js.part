@@ -1043,6 +1043,7 @@ import { _calSmmMediaGap } from './190-calendar-approval-comments.js';
     }
     function _tdyPaint() {
         _tdyDropOldDay();
+        if (window.svpTell?.('today')) return;   // the new phone interface (400) draws the day itself
         const root = document.getElementById('tdyRoot');
         if (!root) return;
         const me = _tdyIdentity();

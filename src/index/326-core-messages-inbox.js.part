@@ -292,6 +292,7 @@ import { _isClientLink } from './260-production-refresh-boot.js';
     }
     function _msgPaintCounts() {
         if (_msgState.unavailable) return;
+        window.svpTell?.('counts');   // the new phone interface (400)
         if (_msgCanUse() && typeof svuActive === 'function' && svuActive()) { svuPaintCounts(); return; }
         const n = _msgCanUse() ? _msgUnreadConversations() : 0;
         // Write only what changed: an unchanged rewrite still wakes every page-wide observer (the phone bar's popup
@@ -608,6 +609,7 @@ import { _isClientLink } from './260-production-refresh-boot.js';
        itself, or an emoji put on an older message, never throws them to its end. */
     let _msgPaintedId = '';
     function _msgPaint() {
+        if (window.svpTell?.('msg')) return;   // the new phone interface (400) draws Messages itself
         const roots = document.querySelectorAll('[data-msg-root]');
         if (!roots.length) return;
         const box = document.getElementById('msgReplyBox');

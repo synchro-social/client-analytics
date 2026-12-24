@@ -291,6 +291,7 @@ import { _sxrPinClient, _sxrRenderShell, onSxrTabClick, sxrState } from './270-s
                 const covers = (r.covers || []).map(g => ({ away: g.away, until: g.until, names: tidy(g.names) }));
                 const same = _svMine && _svMine.id === meId && JSON.stringify([_svMine.names, _svCovers()]) === JSON.stringify([names, covers]);
                 _svMine = { id: meId, names, covers, day: _svToday(), fresh: true };
+                window.svpTell?.('clients');   // the new phone interface (400)
                 try { localStorage.setItem(SV_MY_CLIENTS_KEY, JSON.stringify({ id: meId, names, covers })); } catch (e) {}
                 if (same) return;
                 const pop = document.getElementById('svClientPop');

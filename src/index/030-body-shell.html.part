@@ -819,4 +819,36 @@
         </div>
     </div>
 </main>
+<!-- The new phone interface (400 to 480). Empty and hidden unless its switch is on; the scripts fill it. -->
+<div id="svp"></div>
+<script>
+/* Its frame, drawn before anything else is ready: header, a grey copy of the first screen, bottom bar. 410 takes it over. */
+window.svpFrame = function () {
+    var root = document.getElementById('svp');
+    if (!root || root.firstChild) return;
+    var svg = function (d, fill) { return '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + (fill || '') + '<path d="' + d + '"/></svg>'; };
+    var fill = function (d) { return '<path class="svp-fill" fill="currentColor" stroke="none" d="' + d + '"/>'; };
+    var nav = document.documentElement.getAttribute('data-boot-nav') || '';
+    var client = '';
+    try { client = localStorage.getItem('syncview_shared_client') || ''; } catch (e) {}
+    var skel = function (css) { return '<span class="svp-skel" style="' + css + '"></span>'; };
+    root.innerHTML = '<header class="svp-top"><button type="button" class="svp-me" data-svp="menu" aria-label="Menu"><b></b></button>'
+        + '<button type="button" class="svp-who" data-svp="client"><span></span><i>' + svg('M6 9.5l6 6 6-6') + '</i></button>'
+        + '<button type="button" class="svp-ib" data-svp="search" aria-label="Search">' + svg('M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14M20.500 20.500L16 16') + '</button></header>'
+        + '<main class="svp-main"><div class="svp-v" data-v="boot" aria-hidden="true">'
+        + (nav === 'today' || nav === 'messages' || nav === 'kasper'
+            ? '<div style="padding:18px 20px;display:grid;gap:18px">' + skel('width:62%;height:34px') + [1, 2, 3, 4, 5].map(function () { return '<div style="display:flex;gap:14px;align-items:center">' + skel('width:64px;height:84px;border-radius:14px;flex:none') + '<div style="flex:1;display:grid;gap:9px">' + skel('width:40%;height:14px') + skel('width:78%;height:20px') + '</div></div>'; }).join('') + '</div>'
+            : '<div style="flex:1;margin:56px 9% 0;display:flex;flex-direction:column;border-radius:24px;overflow:hidden;background:var(--svp-card)">' + skel('flex:1;border-radius:24px') + '<div style="padding:16px 14px;display:grid;gap:9px">' + skel('width:60%;height:22px') + skel('height:38px') + skel('height:38px') + skel('height:38px') + '</div></div>')
+        + '</div></main><nav class="svp-bar" aria-label="Main">'
+        + '<button type="button" data-svp-go="calendar"><i>' + svg('M4 8a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2zM4 10h16M8 3.500V7M16 3.500V7', fill('M4 10.500V8a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v2.500z')) + '</i>Calendar</button>'
+        + '<button type="button" data-svp-go="today" data-nav="navToday"><i>' + svg('M12 3.500a8.500 8.500 0 1 0 0 17 8.500 8.500 0 0 0 0-17M8.300 12.300l2.600 2.600 4.900-5.200') + '</i>Today</button>'
+        + '<button type="button" data-svp-go="messages"><i>' + svg('M12 4a8 8 0 0 0-7 11.900L4 20l4.200-1A8 8 0 1 0 12 4') + '<span class="svp-dot" hidden></span></i>Messages</button></nav>';
+    root.querySelector('.svp-who span').textContent = nav === 'today' ? 'Today' : nav === 'messages' ? 'Messages' : nav === 'kasper' ? 'Reviews' : client;
+};
+if (window.svPhoneNew && window.svPhoneNew()) {
+    // A page the new interface does not draw keeps its own place under the new header and bar.
+    if (!/^(workload|production|linear|tiktok-upload|sample-reviews|templates|filming-plans|leads|time-off|staff-onboarding|client-credentials|smm-weekly-reports?|home)$/.test(document.documentElement.getAttribute('data-boot-nav') || '')) document.documentElement.classList.add('svp-own');
+    window.svpFrame();
+}
+</script>
 <script>

@@ -1,0 +1,4 @@
+    function svpMenu() { }
+    function svpClients() { }
+    function svpSearch() { }
+    document.getElementById('svp').addEventListener('click', e => { const b = e.target.closest('[data-svp=menu], [data-svp=client], [data-svp=search]'); if (b) ({ menu: svpMenu, client: svpClients, search: svpSearch })[b.dataset.svp](); });
