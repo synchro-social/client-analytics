@@ -248,6 +248,32 @@ function loaderSource({ full, parts, lazy, clients, force }) {
 }
 
 /*
+ * THE NEW PHONE INTERFACE'S FIRST FILE (002-phone-switch.html.part).
+ *
+ * Its styles and its first script have to be there before the first paint, but only on a phone that has it. So a split
+ * build takes them out of the page into js/sv-phone-start-<hash>.js: every *-phone-*.css.part, and what stands between
+ * the "phone-start" comments of the page. The page names the file in one slot; 002 asks for it when its switch says
+ * yes, and nobody else downloads it. A build in one file (split.json off) keeps everything in the page, where it works
+ * the same.
+ */
+const PHONE_SLOT = '%SV_PHONE_START%';
+function phoneStart(outputs, entries, bufs, minify) {
+  let page = outputs.get('index.html').toString('utf8');
+  const css = entries.flatMap((e, i) => (/-phone-.*\.css\.part$/.test(e) ? [bufs[i].toString('utf8')] : []));
+  for (const part of css) {
+    if (page.split(part).length !== 2) throw new Error('index-split: the page does not hold each phone style part once');
+    page = page.replace(part, () => '');
+  }
+  const code = [];
+  page = page.replace(/[ \t]*\/\* phone-start \*\/\n([\s\S]*?)[ \t]*\/\* \/phone-start \*\/\n/g, (all, body) => { code.push(body); return ''; });
+  if (!css.length || !code.length || page.includes('phone-start */') || page.split(PHONE_SLOT).length !== 2) throw new Error('index-split: the phone interface\'s styles, its "phone-start" comments or its one slot are missing');
+  let body = Buffer.from(`(function () { var css = document.createElement('style'); css.textContent = ${JSON.stringify(css.join(''))}; document.currentScript.after(css); })();\n${code.join('')}`);
+  if (minify) body = minifyScript(body);
+  const name = `${JS_DIR}/sv-phone-start-${hash(body)}.js`;
+  return new Map([...outputs, ['index.html', Buffer.from(page.replace(PHONE_SLOT, name))], [name, body]]);
+}
+
+/*
  * THE BUILD'S OWN NAME (OPEN_REPAIRS 813).
  *
  * The page's update check (350-footer.html.part) holds one slot. The build (scripts/build-index.js) writes the
@@ -276,4 +302,4 @@ function stampBuild(page) {
   };
 }
 
-module.exports = { CONFIG_FILE, JS_DIR, BUILD_SLOT, VERSION_FILE, readSplitConfig, buildOutputs, stampBuild };
+module.exports = { CONFIG_FILE, JS_DIR, BUILD_SLOT, VERSION_FILE, readSplitConfig, buildOutputs, phoneStart, stampBuild };

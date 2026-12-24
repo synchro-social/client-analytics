@@ -7,7 +7,7 @@ const path = require('path');
 const os = require('os');
 const vm = require('vm');
 const { readModuleList, servedBytes } = require('../scripts/index-modules');
-const { buildOutputs, readSplitConfig, stampBuild, BUILD_SLOT } = require('../scripts/index-split');
+const { buildOutputs, phoneStart, readSplitConfig, stampBuild, BUILD_SLOT } = require('../scripts/index-split');
 
 const SRC = path.join(__dirname, '..', 'src', 'index');
 let failed = 0;
@@ -203,6 +203,19 @@ for (const force of ['split', 'parts']) {
   const fl = forced.slice(forced.indexOf('    /* SyncView loader.'));
   t(run(fl.slice(0, fl.indexOf('\n    })();\n') + '\n    })();\n'.length), { url: CLIENT }).client === true, 'loader: forced-parts preview still flags a client link, so it skips the quiet download');
   fs.rmSync(tmp, { recursive: true, force: true });
+}
+
+// The new phone interface's styles and first script are not in the page: only a phone that has it asks for them.
+{
+  const before = buildWith(false, 'split'), out = phoneStart(before, entries, bufs, false);
+  const name = [...out.keys()].find(k => /^js\/sv-phone-start-[0-9a-f]{12}\.js$/.test(k)), page = out.get('index.html').toString('utf8'), start = out.get(name).toString('utf8');
+  const css = entries.filter(e => /-phone-.*\.css\.part$/.test(e)).map(e => fs.readFileSync(path.join(SRC, e), 'utf8'));
+  t(out.size === before.size + 1 && css.length > 5 && start.includes(JSON.stringify(css.join(''))) && css.every(c => !page.includes(c)), 'phone: its styles leave the page whole, into one file of their own');
+  t(['window.svpStep =', 'window.svpFrame ='].every(w => start.includes(w) && !page.includes(w)) && !/phone-start \*\//.test(page), 'phone: so do its Back button and its frame');
+  t(page.split(name).length === 2 && !page.includes('%SV_PHONE_START%'), 'phone: the page names the file once, for the switch (002) to ask for');
+  t(Buffer.byteLength(page) < before.get('index.html').length - 180000, 'phone: the page is that much smaller (' + before.get('index.html').length + ' -> ' + Buffer.byteLength(page) + ' bytes)');
+  let refused = false; try { phoneStart(new Map([['index.html', Buffer.from('<html></html>')]]), entries, bufs, false); } catch (e) { refused = true; }
+  t(refused, 'phone: a page without them is refused');
 }
 
 // The build's own name (OPEN_REPAIRS 813): the page carries it and version.json publishes it, so an open tab can

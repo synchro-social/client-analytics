@@ -54,7 +54,7 @@
 const fs = require('fs');
 const path = require('path');
 const { readModuleList } = require('./index-modules');
-const { buildOutputs, stampBuild, VERSION_FILE } = require('./index-split');
+const { buildOutputs, phoneStart, readSplitConfig, stampBuild, VERSION_FILE } = require('./index-split');
 
 const ROOT = path.resolve(__dirname, '..');
 const SRC_DIR = path.join(ROOT, 'src', 'index');
@@ -228,7 +228,10 @@ function main() {
   const force = forceArg ? (forceArg.split('=')[1] || 'split') : null;
   if (force && force !== 'split' && force !== 'parts') fail('--force-split takes no value or =parts');
   let outputs;
-  try { outputs = buildOutputs(SRC_DIR, entries, fragmentBufs, modules, force); } catch (e) { fail(e.message); }
+  try {
+    outputs = buildOutputs(SRC_DIR, entries, fragmentBufs, modules, force);
+    if (outputs.size > 1) outputs = phoneStart(outputs, entries, fragmentBufs, readSplitConfig(SRC_DIR).minify === true);
+  } catch (e) { fail(e.message); }
   // The page gets its own name, and version.json beside it publishes that name (index-split.js, stampBuild).
   let stamped;
   try { stamped = stampBuild(outputs.get('index.html')); } catch (e) { fail(e.message); }

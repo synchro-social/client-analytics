@@ -269,7 +269,7 @@ async function open(browser, origin, o) {
         const v = await t.visit(reload);
         expect(v.rs.length === 1 && v.fv.length === 1, `${label}: each switch read is asked once (review pages ${v.rs.length}, viewer ${v.fv.length})`);
         expect(v.rs.length && v.fv.length && v.rs[0].at < v.verifiedAt && v.fv[0].at < v.verifiedAt, `${label}: both are asked before the staff check has answered`);
-        expect(v.rs.length && v.rs[0].keys.length === 19 && /^\?select=key,value&key=in\.\(/.test(v.rs[0].search), `${label}: the review pages' switches are asked with their reader's own address`);
+        expect(v.rs.length && v.rs[0].keys.length === 20 && /^\?select=key,value&key=in\.\(/.test(v.rs[0].search), `${label}: the review pages' switches are asked with their reader's own address`);
         expect(v.fv.length && v.fv[0].search === '?select=value&key=eq.' + FV + '&limit=1', `${label}: the viewer's switch is asked with its reader's own address`);
         const first = v.draws[0] || {};
         expect(first.cards === N && first.trial === N && first.play === N, `${label}: the first draw has the Trial button and the play icon on every card (${first.trial} and ${first.play} of ${first.cards})`);
