@@ -25,6 +25,21 @@ const checks = [
   ['the optional call-notes file has its own tab next to Editor spec', INDEX.includes("['editor-spec', 'Editor spec'], ['call-notes', 'Call notes']") && fs.readFileSync(path.join(__dirname, '..', 'supabase', 'functions', 'brain', 'index.ts'), 'utf8').includes('"editor-spec", "call-notes"')],
   ['a failed folders load says so and can be retried', INDEX.includes('function tplFoldersRetry()') && INDEX.includes("Couldn't load recent folders.")],
 ];
+// Run it: a saved copy that is being refreshed is asked for once, however often the page redraws.
+{
+  const { extractFunction } = require('./helpers/extract-function.js');
+  let asked = 0;
+  const ensure = new Function('asks', `
+    const _tplBrain = {}, TPL_BRAIN_STALE_MS = 180000, _templatesSelected = '';
+    const _tplCacheGet = () => ({ facts: ['kept'] }), _tplCachePut = () => {}, _maybeRerenderTemplates = () => {};
+    const _tplBrainPost = () => { asks(); return new Promise(() => {}); };
+    ${extractFunction(fs.readFileSync(path.join(__dirname, '..', 'src', 'index', '060-templates-filming.js.part'), 'utf8'), '_tplBrainEnsure')}
+    return _tplBrainEnsure;`)(() => asked++);
+  ensure('a'); ensure('a'); ensure('a');
+  checks.push(['three redraws during one refresh ask the brain once (' + asked + ')', asked === 1]);
+  ensure('a', true);
+  checks.push(['the Try again button still asks', asked === 2]);
+}
 let fail = 0;
 for (const [name, ok] of checks) { console.log((ok ? '  ok  ' : 'FAIL  ') + name); if (!ok) fail++; }
 assert.strictEqual(fail, 0, fail + ' templates-brain-page check(s) failed');

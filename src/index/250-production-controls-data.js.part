@@ -1088,7 +1088,7 @@ import {
                 if (project) _prodProjectRows(project).forEach(i => visible.add(i.id));
             }
             if (_prodState.view === 'detail' && _prodState.openId) {
-                _prodChildrenOf(_prodState.openId).forEach(i => visible.add(i.id));
+                _prodChildrenOf(_prodOpenRowId()).forEach(i => visible.add(i.id));
                 const openIssue = _prodIssue(_prodState.openId);
                 if (openIssue && openIssue.parent) _prodChildrenOf(openIssue.parent).forEach(i => visible.add(i.id));
             }

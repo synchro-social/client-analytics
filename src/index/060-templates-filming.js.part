@@ -1119,8 +1119,8 @@ import { _kasperRefreshTabCounts } from './322-core-kasper-tab-counts.js';
             if (c) _tplBrain[name] = { state: 'ready', at: 0, facts: c.facts || [], brief: c.brief || [], audience: c.audience || [], found: !!c.found, folder: c.folder || '' };
         }
         const cur = _tplBrain[name];
-        // Errors retry only from the button; a ready copy refreshes once stale.
-        if (cur && !force && (cur.state !== 'ready' || Date.now() - (cur.at || 0) < TPL_BRAIN_STALE_MS)) return;
+        // Errors retry only from the button; a ready copy refreshes once stale, and asks once however often the page redraws.
+        if (cur && !force && (cur.state !== 'ready' || cur.refreshing || Date.now() - (cur.at || 0) < TPL_BRAIN_STALE_MS)) return;
         // A background refresh keeps showing the current facts instead of a skeleton.
         _tplBrain[name] = cur && cur.state === 'ready' ? Object.assign({}, cur, { refreshing: true }) : { state: 'loading', facts: cur && cur.facts || [] };
         _tplBrainPost({ action: 'read', clientName: name }).then(j => {

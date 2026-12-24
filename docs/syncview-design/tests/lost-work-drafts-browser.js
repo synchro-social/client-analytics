@@ -321,9 +321,21 @@ async function openProd(S, page) {
     await D.evaluate((id) => _prodCommentBegin('del_vid_1', 'add', id), rid); await sleep(500);
     await D.fill('.prod-composer-input', 'A reply I did not post');
     await leave(D);
+    Object.assign(S.comments[0], { can_edit: true, can_resolve: true, can_delete: true });
     const E = await S.newPage(); await openProd(S, E);
     const rv = await E.evaluate(() => ({ v: (document.querySelector('.prod-composer-input') || {}).value, ctx: (document.querySelector('.prod-composer-form') || {}).textContent }));
     check(rv.v === 'A reply I did not post' && /Replying to thread/.test(rv.ctx || ''), 'P2: a reply draft comes back still marked as a reply');
+    // Opened by its number, as shared links do: the buttons under a comment work the same (24 Dec 2026).
+    await E.evaluate(() => { _prodDraftDiscard('del_vid_1'); _prodState.openId = 'VID-T1'; _prodRender(); }); await sleep(500);
+    const under = '[data-prod-comment-id="' + rid + '"] .prod-comment-action';
+    await E.click(under + ':text-is("Reply")'); await sleep(300);
+    check(/Replying to thread/.test(await E.evaluate(() => (document.querySelector('.prod-composer-form') || {}).textContent || '')), 'P3: Reply works on a task opened by its number');
+    const calls = await E.evaluate(() => [...document.querySelectorAll('.prod-comment-action')].map(b => b.getAttribute('onclick')));
+    check(calls.length >= 4 && calls.every(c => c.includes('del_vid_1')), 'P3: Reply, Edit, Resolve and Delete carry the row id, not the number (' + calls.length + ' buttons)');
+    const asked = E.waitForRequest(r => r.method() === 'POST' && /resolve/.test(r.postData() || '') && (r.postData() || '').includes(rid), { timeout: 5000 }).then(() => true, () => false);
+    await E.click(under + ':text-is("Resolve")', { timeout: 5000 }).catch(() => {});
+    check(await asked, 'P3: Resolve reaches the server on a task opened by its number');
+    check(E.errors.length === 0, 'P3: no page errors ' + JSON.stringify(E.errors));
     await S.close();
   });
   // ================= D: Production description =================
