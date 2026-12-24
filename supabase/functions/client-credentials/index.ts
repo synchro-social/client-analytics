@@ -839,6 +839,9 @@ Deno.serve(withStaffPass(async (req: Request) => {
   const action = clean(body.action);
   const actor = actorFrom(body);
   if (auth.via === "role" && auth.role) actor.role = auth.role;
+  // A personal pass arrives with its own person in this header (withStaffPass), so the log names them, not the body.
+  const signedIn = clean(req.headers.get("x-syncview-actor"));
+  if (auth.via === "role" && signedIn) actor.name = signedIn;
   const supabase = createClient(
     Deno.env.get("SUPABASE_URL")!,
     Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!,

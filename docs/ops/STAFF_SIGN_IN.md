@@ -33,6 +33,8 @@ Owner's go: 24 Dec 2026. Client links are not part of this and do not change.
 - `calendar-upsert` and `sample-review-upsert` are open on purpose and frozen (`AGENTS.md`). They are not changed.
 - A few functions read a team member from the request body (`member_id`), as they always did. A signed-in person can still name a
   colleague there, inside their own role, like with a shared key.
+- `syncview-session` can mark a guest login as staff for up to 8 hours, and that outlives switching a person off. Nothing uses it today;
+  solve it before anything does.
 
 ## Cancel
 
@@ -46,6 +48,7 @@ Owner's go: 24 Dec 2026. Client links are not part of this and do not change.
 3. **Robots get their own passes.** Back: give them the role key again.
 4. **The shared role keys stop working for people:** the three secrets get new random values that nobody is told. The functions keep
    using them between themselves, so no code changes. Only on the owner's yes, after nothing signs in with them any more. Back: the old
-   values.
+   values. `ONBOARDING_STAFF_KEY` and `CREDENTIALS_STAFF_KEY` open some functions too, with no person behind them (client passwords,
+   onboarding answers, filming plans, caption jobs, weekly reports): they go in the same step, after the automations that send them moved.
 
 Tests: `test/staff-pass.js` (it also fails when a new function checks a staff key without accepting a pass), `test/key-verify-behavior.js`.

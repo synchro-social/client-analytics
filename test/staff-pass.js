@@ -54,7 +54,11 @@ const ok = (c, m) => { assert.ok(c, m); passed++; console.log('  ok  ' + m); };
   t = setup(rows([row({ kind: 'robot', expires_at: null })])); await t.handler(post({ 'X-Syncview-Key': pass }));
   ok(t.seen.length === 1, 'a robot pass without an end date works');
   t = setup(rows([row({}, { name: 'Fixtúre Ñame 名' })])); await t.handler(post({ 'X-Syncview-Key': pass }));
-  ok(t.seen[0].req.headers.get('x-syncview-actor') === 'Fixture Name', 'an accented name still fits in a header');
+  ok(t.seen[0].req.headers.get('x-syncview-actor') === 'Fixture Name', 'a name a header cannot carry loses only what does not fit');
+  t = setup(rows([row({}, { name: 'Fixtu\u0301re \u00d1ame' })])); await t.handler(post({ 'X-Syncview-Key': pass }));
+  ok(t.seen[0].req.headers.get('x-syncview-actor') === 'Fixt\u00fare \u00d1ame', 'an accented name keeps its accents');
+  const creds = fs.readFileSync(path.join(ROOT, 'supabase/functions/client-credentials/index.ts'), 'utf8');
+  ok(/const signedIn = clean\(req\.headers\.get\("x-syncview-actor"\)\);\s*if \(auth\.via === "role" && signedIn\) actor\.name = signedIn;/.test(creds), 'the client password log names the signed-in person, not a name from the body');
 
   const refused = [
     ['unknown', []], ['switched-off person', [row({}, { active: false })]], ['revoked', [row({ revoked_at: '2026-12-24T00:00:00Z' })]],

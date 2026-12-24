@@ -100,9 +100,11 @@ export async function resolveStaffPass(
   return role ? { ok: true, id: row.id, kind: row.kind, role, member } : REFUSED;
 }
 
-/** A name as a header can carry it: the readers compare names without accents. */
+/** A name as a header can carry it: accents stay when they fit, otherwise the letters without them. */
 export function headerName(name: unknown): string {
-  return String(name == null ? "" : name).normalize("NFD").replace(/[^\x20-\x7e]/g, "").trim();
+  const text = String(name == null ? "" : name).normalize("NFC").trim();
+  if (/^[\x20-\x7e\xa0-\xff]*$/.test(text)) return text;
+  return text.normalize("NFD").replace(/[^\x20-\x7e]/g, "").trim();
 }
 
 function refusal(result: { status: number; code: string }): Response {

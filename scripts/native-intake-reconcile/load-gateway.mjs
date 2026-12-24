@@ -37,7 +37,7 @@ export async function loadGateway() {
     `import { createClient, SupabaseClient } from "${pathToFileURL(SHIM).href}";`);
   source = rewriteOnce(source, 'from "../_shared/staff-role-auth.ts";',
     `from "${pathToFileURL(path.join(ROOT, 'supabase', 'functions', '_shared', 'staff-role-auth.ts')).href}";`);
-  source = rewriteOnce(source, 'from "../_shared/staff-pass.ts";',
+  if (source.includes('from "../_shared/staff-pass.ts";')) source = rewriteOnce(source, 'from "../_shared/staff-pass.ts";',
     `from "${pathToFileURL(path.join(ROOT, 'supabase', 'functions', '_shared', 'staff-pass.ts')).href}";`);
   source = rewriteOnce(source, 'from "./policy.mjs";', `from "${pathToFileURL(path.join(FN_DIR, 'policy.mjs')).href}";`);
   source = rewriteOnce(source, 'from "./selected-label-pages.mjs";',
