@@ -3115,6 +3115,11 @@ import { svRsClientPolishOn, svRsStageOn } from './188-review-stage-switch.js';
         try { return (await navigator.locks.query()).held.filter(lock => lock.name.indexOf(WRITE_UI_TAB_LOCK) === 0).length; }
         catch (e) { return 1; }
     }
+    // The names of the open tabs, or null when the browser cannot tell.
+    async function _writeUiTabNames() {
+        try { return (await navigator.locks.query()).held.map(lock => lock.name).filter(name => name.indexOf(WRITE_UI_TAB_LOCK) === 0).map(name => name.slice(WRITE_UI_TAB_LOCK.length)); }
+        catch (e) { return null; }
+    }
     async function _writeUiOtherTabSaving(group) {
         _writeUiTab();
         await _writeUiTabReady;
@@ -4394,6 +4399,6 @@ export {
 };
 export { _prodCrosswalkInFlight, _prodCrosswalkRunEnd, _prodCrosswalkRunStart, _writeUiRecordSaveFailure, _writeUiTrackSave };
 export { _calClientKeepaliveFetch, _calFlagKnownOn, _calFlagRemember, _calReadWriteFlagFresh };
-export { _writeUiOtherTabSaving, _writeUiTab, _writeUiTabIsMine, _writeUiWatchErrors };
+export { _writeUiOtherTabSaving, _writeUiTabNames, _writeUiTab, _writeUiTabIsMine, _writeUiWatchErrors };
 export { _writeUiUnlinkedStatusRefused };
 export { CAL_PRIORITY, _prodCommentProvenanceKey, _writeUiBoardHinted, _writeUiPageBoard, _writeUiRecordLanded, _writeUiSetBoardHint };
