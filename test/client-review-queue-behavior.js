@@ -18,7 +18,7 @@ const src = splitModuleFragment(fs.readFileSync(path.join(root, 'src/index/185-c
 const c190 = fs.readFileSync(path.join(root, 'src/index/190-calendar-approval-comments.js.part'), 'utf8');
 const c170 = fs.readFileSync(path.join(root, 'src/index/170-calendar-links-status.js.part'), 'utf8');
 // Whether the save that just ended failed: the page's own rule (170), not a stub.
-const saveFailure = new Function('return ' + c170.match(/function _calSaveFailure\(post\) \{[\s\S]*?\n    \}/)[0])();
+const saveFailure = new Function('const _calFailedFields = {}; return ' + c170.match(/function _calSaveFailure\(post, keys\) \{[\s\S]*?\n    \}/)[0])();
 
 let failed = 0;
 const t = (ok, msg) => { console.log((ok ? '  ok  ' : '  ❌  ') + msg); if (!ok) failed++; };
