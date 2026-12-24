@@ -35,6 +35,7 @@
         #svp .svp-c-pen { position: absolute; right: 8px; bottom: 8px; display: flex; align-items: center; gap: 8px; height: 44px; padding: 0 14px 0 12px; border-radius: 12px; background: var(--svp-lift); box-shadow: inset 0 0 0 1px var(--svp-line); font-size: 15px; font-weight: 700; }
         #svp .svp-rvs:has(> .svp-c-pen) .svp-rvt { padding-bottom: 72px; }
         #svp .svp-c-done { width: 64px; height: 64px; margin-bottom: 10px; border-radius: 50%; display: grid; place-items: center; background: var(--svp-main); color: var(--svp-onmain); }
+        #svp .svp-c-done.svp-spin { position: relative; background: none; color: var(--svp-soft); }
 
         /* ---- the calendar ---- */
         #svp .svp-c-top { flex: none; display: flex; align-items: center; padding: 8px 6px 2px 18px; }
@@ -101,7 +102,8 @@
         #svp .svp-c-say small { display: block; font-size: 14px; font-weight: 600; opacity: .72; }
         #svp .svp-c-say em { display: block; padding: 4px 6px 0; font-style: normal; font-size: 14px; font-weight: 600; text-align: right; color: var(--svp-soft); }
         #svp .svp-c-say em.is-bad { color: var(--svp-bad); }
-        #svp .svp-c-box { flex: none; display: flex; align-items: flex-end; gap: 10px; padding: 8px 12px calc(12px + env(safe-area-inset-bottom, 0px)); }
+        #svp .svp-c-off { flex: none; padding: 8px 18px 2px; font-size: 15px; font-weight: 600; color: var(--svp-bad); }
+        #svp .svp-c-box { position: relative; flex: none; display: flex; align-items: flex-end; gap: 10px; padding: 8px 12px calc(12px + env(safe-area-inset-bottom, 0px)); }
         #svp .svp-c-box textarea { flex: 1; min-height: 50px; max-height: 132px; padding: 12px 15px; border-radius: 16px; background: var(--svp-second); }
         #svp .svp-c-box .svp-main1 { flex: none; width: auto; min-width: 76px; min-height: 50px; }
 
@@ -132,4 +134,15 @@
             #svp .svp-c-days button { aspect-ratio: auto; height: 44px; }
             #svp .svp-c-days ~ div { grid-column: 2; }
             #svp .svp-c-rows > .svp-c-head:first-child { padding-top: 4px; }
+            /* With the keyboard up only a strip is left: the button stands beside the words, not below them. */
+            html.svp-typing #svp .svp-askc { max-height: 100%; padding: 6px 0; flex-direction: row; align-items: flex-end; }
+            html.svp-typing #svp .svp-askc :is(.svp-grab, .svp-sh) { display: none; }
+            html.svp-typing #svp .svp-askc .svp-box { flex: 1; padding: 0 0 0 12px; }
+            html.svp-typing #svp .svp-askc textarea { min-height: 0; max-height: calc(var(--svp-h, 100dvh) - 32px); }
+            html.svp-typing #svp .svp-askc .svp-ask { flex: none; padding: 0 12px 2px; }
+            html.svp-typing #svp .svp-write:has(> .svp-c-send) { display: grid; grid-template: 60px auto minmax(0, 1fr) / minmax(0, 1fr) auto; }
+            html.svp-typing #svp .svp-write > .svp-c-send { display: contents; }
+            html.svp-typing #svp .svp-write > .svp-c-send .svp-main1 { grid-area: 1 / 2; align-self: center; width: auto; min-height: 44px; margin-right: 14px; }
+            html.svp-typing #svp .svp-write > .svp-c-send p { grid-area: 2 / 1 / 3 / -1; padding: 0 22px 4px; }
+            html.svp-typing #svp .svp-write:has(> .svp-c-send) > textarea { grid-area: 3 / 1 / 4 / -1; padding-bottom: 12px; }
         }

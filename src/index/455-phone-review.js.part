@@ -56,6 +56,8 @@ import { svpName } from './415-phone-edit.js';
         const nextPart = (id, k) => { const all = item(id).parts, i = all.findIndex(p => p.key === k); return [...all.slice(i + 1), ...all.slice(0, i + 1)].find(p => st(id, p) === 'wait')?.key; };
         const nextId = id => { const i = S.ids.indexOf(id); return [...S.ids.slice(i + 1), ...S.ids.slice(0, Math.max(0, i))].find(waits) || ''; };
         const left = () => S.ids.filter(waits).length;
+        // The team took this part back while it was on screen. The next one that waits comes (paint); with none the card says so.
+        const taken = (id, k) => S.live.has(id) && !partOf(id, k) && !S.did.has(key(id, k)) && (!S.told.has(key(id, k)) || S.why.has(key(id, k)));
 
         function read() {
             const list = (o.list() || []).filter(it => !S.gone.has(String(it.id)));
@@ -135,7 +137,7 @@ import { svpName } from './415-phone-edit.js';
         const put = (n, html) => { if (n && n._was !== html) { n._was = html; n.innerHTML = html; } };
         const MARK = { ok: 'check', chg: 'pen' };
         function drawCard(card) {
-            const c = card.el, id = card.id, it = item(id), on = card === S.cur, p = partOf(id, S.part);
+            const c = card.el, id = card.id, it = item(id), on = card === S.cur, off = on && taken(id, S.part), p = off ? { key: S.part, st: 'off' } : partOf(id, S.part);
             put(svpOne('h2', c), svpEsc(it.name || svpName(it.post))); put(svpOne('.svp-rvh p', c), svpEsc(it.sub || ''));
             const n = S.ids.length, i = S.ids.indexOf(id);
             put(svpOne('.svp-rvo', c), n > 1 ? `${i + 1} of ${n}` : '');
@@ -145,12 +147,12 @@ import { svpName } from './415-phone-edit.js';
             put(svpOne('.svp-tabs', c), it.parts.map(x => { const s = st(id, x), bad = S.why.has(key(id, x.key)); return `<button type="button" data-p="${x.key}"${on && x.key === S.part ? ' aria-current="true"' : ''} aria-label="${svpEsc(svpPartWord(x))}${bad ? ', not saved' : s === 'ok' ? ', approved' : s === 'chg' ? ', change asked' : ''}"><span>${svpEsc(svpPartWord(x))}</span>${bad ? '<i class="is-bad">!</i>' : MARK[s] ? `<i>${svpIcon(MARK[s], 15)}</i>` : ''}</button>`; }).join(''));
             if (!on || !p) return;
             if (S.part === 'caption' || S.part === 'title') put(svpOne('.svp-rvt', c), words(it, S.part));
-            const s = st(id, p), why = S.why.get(key(id, S.part)), gone = !S.live.has(id) && !it.parts.some(x => S.did.has(key(id, x.key)) || S.told.has(key(id, x.key)));
-            const say = gone ? o.gone || 'Someone else answered this one' : why || p.say || '', w = svpOne('.svp-rvw', c), word = svpPartWord(p).toLowerCase();
+            const s = st(id, p), why = !off && S.why.get(key(id, S.part)), gone = off || !S.live.has(id) && !it.parts.some(x => S.did.has(key(id, x.key)) || S.told.has(key(id, x.key)) && (full || !S.why.has(key(id, x.key))));
+            const say = (!full && why) || (gone ? o.gone || 'Someone else answered this one' : why || p.say || ''), w = svpOne('.svp-rvw', c), word = svpPartWord(p).toLowerCase();
             w.hidden = !say; w.classList.toggle('is-bad', !!why); if (w.textContent !== say) w.textContent = say;
             const no = gone ? '' : p.no ?? 'Ask for a change', yes = gone || s === 'ok' ? '' : p.yes ?? 'Approve ' + word;
             const on2 = s === 'wait' ? '' : nextPart(id, S.part) ? 'Next: ' + svpPartWord(partOf(id, nextPart(id, S.part))).toLowerCase() : nextId(id) ? 'Next post' : 'Done';
-            const right = gone && !full ? ['skip', nextId(id) ? 'Next post' : 'Done'] : s === 'wait' ? yes && ['yes', yes] : o.stay ? ['notes', o.stay] : ['next', on2];
+            const right = gone && !full && !(off && o.stay) ? ['skip', nextId(id) ? 'Next post' : 'Done'] : s === 'wait' ? yes && ['yes', yes] : o.stay ? ['notes', o.stay] : ['next', on2];
             put(svpOne('.svp-pair', c), (no ? `<button type="button" class="svp-main2" data-r="no">${svpEsc(no)}</button>` : '') + (right ? `<button type="button" class="svp-main1" data-r="${right[0]}">${svpEsc(right[1])}</button>` : ''));
             svpOne('.svp-pair', c).classList.toggle('is-one', !no || !right);
             if (full) c.style.setProperty('--rv-low', svpOne('.svp-rvl', c).offsetHeight + 'px');      // words and wide videos end above the name
@@ -217,7 +219,8 @@ import { svpName } from './415-phone-edit.js';
 
         /* ---- answers ---- */
         // The next part comes by itself, with its buttons in the same place: an impatient second tap is not an answer to it.
-        const later = (ms, fn) => { clearTimeout(S.timer); S.timer = setTimeout(fn, ms); S.calm = performance.now() + ms + 400; };
+        const still = ms => { S.calm = performance.now() + ms; };
+        const later = (ms, fn) => { clearTimeout(S.timer); S.timer = setTimeout(fn, ms); still(ms + 400); };
         function answer(id, k, as, run) {
             const at = key(id, k), d = { st: as, landed: false };
             S.did.set(at, d); S.why.delete(at); S.told.add(at);
@@ -264,7 +267,7 @@ import { svpName } from './415-phone-edit.js';
             if (!c || S.drag || e.isTrusted && performance.now() < (e.target.closest('.svp-pair .svp-main1') ? Math.max(S.quiet, S.calm) : S.quiet)) return;
             if (tab) return show(tab.dataset.p);
             const film = item(c.id).film || item(c.id).post;
-            if (r === 'yes') yes(); else if (r === 'no') no(); else if (r === 'next') next(); else if (r === 'skip') next(true); else if (r === 'more') o.more(c.id, S.part); else if (r === 'notes') o.notes(c.id, S.part);
+            if (r === 'yes') yes(); else if (r === 'no') no(); else if (r === 'next') next(); else if (r === 'skip') { if (o.stay) me.close(); else next(true); } else if (r === 'more') o.more(c.id, S.part); else if (r === 'notes') o.notes(c.id, S.part);
             else if (r === 'play') c.player.toggle(film);
             else if (e.target.closest('.svp-rvs')) { if (S.part === 'video' && svpHasVideo(film) === 'here') c.player.toggle(film); else if (S.part === 'graphic') clear(c, !c.el.classList.contains('is-clear')); }
         });
@@ -301,6 +304,8 @@ import { svpName } from './415-phone-edit.js';
         function paint() {
             if (!S.open) return;
             read();
+            const to = S.cur && taken(S.cur.id, S.part) && nextPart(S.cur.id, S.part);
+            if (to) { still(1000); show(to); return svpSay(o.gone || 'Someone else answered this one'); }
             if (S.cur) return draw();
             const id = nextId('') || (S.ids.includes(String(o.at)) ? String(o.at) : '');
             if (id) go(id); else if (!el.classList.contains('is-end')) finish(); else put(svpOne('.svp-rve', el), o.end ? o.end() : '<b>All done</b>');
@@ -310,7 +315,7 @@ import { svpName } from './415-phone-edit.js';
             paint, next: () => next(true), get id() { return S.cur?.id || ''; }, get part() { return S.part; }, get left() { return left(); }, el,
             go(id, part) { read(); go(id, part); }, all, stop() { S.cur?.player.stop(); }, ask: no,
             // The post is taken out (closed, scrapped): the next one comes.
-            drop(id) { id = String(id); const n = nextId(id), here = S.cur?.id === id; S.gone.add(id); if (here) { if (n) go(n); else finish(); } S.ids = S.ids.filter(x => x !== id); draw(); return () => { S.gone.delete(id); if (S.open) { read(); if (waits(id)) go(id); } }; },
+            drop(id) { id = String(id); const n = nextId(id), here = S.cur?.id === id; S.gone.add(id); if (here) { if (n) { go(n); still(1000); } else finish(); } S.ids = S.ids.filter(x => x !== id); draw(); return () => { S.gone.delete(id); if (S.open) { read(); if (waits(id)) go(id); } }; },
             close() { if (layer) layer.close(); else if (S.open) { shut(); el.remove(); o.onClose?.('close'); } },
         };
         let layer = null;

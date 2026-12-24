@@ -2105,6 +2105,7 @@ import { svArxMissing } from './186-archived-restore.js';
                         // Notes dots from the already-merged calState so the badge
                         // can't miss it — a cheap footer swap, never a focused field.
                         if (_calV2Ready()) { try { _calRefreshAllCommentsBtns(); } catch {} }
+                        window.svpTell?.('notes');   // the same note, in a conversation open in the new phone interface (400)
                     } else if (opts.background && _calIsCalBusy()) {
                         // Only a PASSIVE refresh (focus/visibility return, the
                         // sole caller that passes {background:true}) may defer
