@@ -7,6 +7,9 @@
 //
 //   POST /frameio-token            header x-broker-key: FRAMEIO_BROKER_KEY
 //        -> 200 { access_token, expires_in, expires_at }            (refreshed; the new refresh token is saved)
+//        header x-broker-reuse: 1 (optional): the access token of an earlier refresh will do while it has at least
+//        20 minutes left (5 while another refresh runs or Adobe is down), so the caller does not wait for Adobe
+//        (migrations/2026-12-24-frameio-saved-access-token.sql).
 //        -> 401 { error:"login_needed", login_url }                  (no saved login, or Adobe refused it)
 //        -> 502 { error:"adobe_unavailable", message }               (Adobe down; the saved login is unchanged)
 //        -> 503 { error:"busy", message }                            (another refresh held the lock too long)
@@ -79,6 +82,7 @@ Deno.serve(async (req) => {
     }
     const out = await refreshAccessToken({
       store, fetchFn: fetch, clientId, clientSecret, loginUrl: base + "/login",
+      reuse: clean(req.headers.get("x-broker-reuse")) === "1",
       leaseId: crypto.randomUUID(), sleep: (ms: number) => new Promise((r) => setTimeout(r, ms)),
     });
     const body = out.body as Record<string, unknown>;

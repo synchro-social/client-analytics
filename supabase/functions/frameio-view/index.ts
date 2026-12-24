@@ -70,6 +70,10 @@ Deno.serve(async (req) => {
     return json({ ok: false, error: "not_configured", message: "The Frame.io connection is not set up on the server." }, 500);
   }
 
+  if (!tokens) {
+    tokens = tokenSource({ fetchFn: fetch, brokerUrl: supabaseUrl + "/functions/v1/frameio-token", brokerKey });
+  }
+
   const body = await req.json().catch(() => ({}));
   let link = clean(body && body.link);
   if (clientToken) {
@@ -80,7 +84,7 @@ Deno.serve(async (req) => {
         const r = await fetch(supabaseUrl + "/rest/v1/" + path, { headers: { apikey: serviceKey, Authorization: "Bearer " + serviceKey, Accept: "application/json" } });
         if (!r.ok) throw new Error("read_failed");
         return await r.json();
-      });
+      }, () => { tokens!.get().catch(() => {}); }); // the Frame.io token is fetched while the card is still being read
       link = card.link;
     } catch (e) {
       const code = e instanceof ClientRefusal ? e.code : "authorization_unavailable";
@@ -91,9 +95,6 @@ Deno.serve(async (req) => {
   }
   if (!link || link.length > 2000) return json({ ok: false, error: "unsupported_link", message: "Send the card's Frame.io link." }, 400);
 
-  if (!tokens) {
-    tokens = tokenSource({ fetchFn: fetch, brokerUrl: supabaseUrl + "/functions/v1/frameio-token", brokerKey });
-  }
   try {
     const out = await lookup(link, { fetchFn: fetch, getToken: () => tokens!.get(), dropToken: () => tokens!.drop(), clientId, now: Date.now, cache: resolved }, clientToken ? { client: true } : { part: clean(body && body.part) });
     return json(out, 200);
