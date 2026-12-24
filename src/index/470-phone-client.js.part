@@ -67,6 +67,7 @@ import { svpReview } from './455-phone-review.js';
     function svpCTag(p) {
         const st = svpCParts(p).map(x => x[1]);
         if (svTrialEnded(p)) return svpTag('Trial ended', 'N/A');
+        if (svTrialOffCalendar(p) && !svpOut(p)) return svpTag(svTrialOut(p) ? 'On trial' : 'Trial', 'On Trial');
         if (st.includes('wait')) return svpTag('Waiting for you', 'Client Approval');
         if (svpOut(p)) return svpTag('Posted', 'Posted');
         if (st.includes('chg')) return svpTag('Changes in progress', 'Tweaks Needed');
@@ -88,7 +89,7 @@ import { svpReview } from './455-phone-review.js';
             open[part] = !shut || st === 'wait';
             const held = _calCrqHeld(pid, part), hold = open[part] ? '' : st === 'chg' ? 'Your team is making the change' : 'Your team is still working on this';
             parts.push({ key: part, label: svpCName(p, part), st, hold, yes: 'Approve ' + svpCName(p, part).toLowerCase(), no: st === 'wait' || api?.canReopen(p, part) ? 'Ask for a change' : '',
-                say: S.errors[K] ? st === 'wait' ? svpCWhy(S.errors[K]) : '' : held ? 'Waiting for your internet. It is sent by itself.' : hold ? '' : st === 'ok' ? (svpOut(p) ? 'Posted' : 'Approved') : st === 'chg' ? 'You asked for a change. Your team is on it.' : '' });
+                say: S.errors[K] ? st === 'wait' ? svpCWhy(S.errors[K]) : '' : held ? 'Waiting for your internet. It is sent by itself.' : hold ? '' : st === 'ok' ? (svpOut(p) ? 'Posted' : svTrialOffCalendar(p) ? 'A trial, for people who do not follow you yet' : 'Approved') : st === 'chg' ? 'You asked for a change. Your team is on it.' : '' });
         }
         // The locks (170) go by status. What they just answered stays in view, and a part that is not theirs yet never shows.
         const as = (part, off) => open[part] ? Object.assign({}, p, { [part + '_status']: 'Client Approval' }) : review ? Object.assign({}, p, off) : p;
