@@ -910,6 +910,7 @@ import { _syncviewNavEpoch, currentNav } from './065-core-nav-intake-state.js';
     }
     // Kasper's queue, from his own repaint (330). Answers true when the new page took the queue.
     function svRsKasperPaint(parts) {
+        if (window.svpTell?.('kasper', parts)) { if (document.documentElement.classList.contains('sv-rs-kasper')) svRsKasperLeave(); window.svKasperReady?.(); return true; }   // the new phone interface (400) draws the queue itself
         if (!svRsKasperHeadSync()) { svRsKasperLeave(); return false; }
         document.documentElement.classList.add('sv-rs-kasper');
         _rsChrome(document.documentElement.classList.contains('sv-rs-cal'), document.documentElement.classList.contains('sv-rs-full'));

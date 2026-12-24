@@ -4954,6 +4954,7 @@ import { _svWait } from './133-core-loading-skeletons.js';
         smm:    { reviewStatus: 'For SMM Approval', approveTo: 'Kasper Approval' },
     };
     function _calReviewMode() {
+        if (window.__svPhoneReview === 'smm' && !_isClientLink) return 'smm';   // the SMM's review in the new phone interface (460)
         return (!_isClientLink && calState.view === 'smmreview') ? 'smm' : 'client';
     }
     // A component is "in play" on a review surface only while it's sitting at
