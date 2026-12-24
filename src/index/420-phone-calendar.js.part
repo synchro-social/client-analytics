@@ -36,7 +36,7 @@ import { svpPickFirst } from './450-phone-menu.js';
     function _svpCardDraw(c, far) {
         const p = svpPost(c.dataset.id);
         if (!p) return;
-        if (!c.firstChild) c.innerHTML = '<button type="button" class="svp-pic"></button><div class="svp-meta"><button type="button" class="svp-name"></button><button type="button" class="svp-day"></button></div><div class="svp-bars"></div>';
+        if (!c.firstChild) c.innerHTML = '<button type="button" class="svp-pic"></button><div class="svp-meta"><button type="button" class="svp-name" dir="auto"></button><button type="button" class="svp-day"></button></div><div class="svp-bars"></div>';
         const [pic, meta, bars] = c.children, name = svpWish(p, 'name').trim() || 'Untitled', dot = svpColor(p), trouble = svpTrouble(p.id), kind = svpHasVideo(p), car = _calDeriveThumbInfo(p).carousel;
         svpPicIn(pic, p, 340, far);      // given, not measured: measuring every card is slow
         const mark = car?.state === 'ok' ? `<span class="svp-play is-n">${svpIcon('graphic', 18)}${car.count}</span>` : kind === 'here' ? `<span class="svp-play">${svpIcon('play', 22)}</span>` : '';

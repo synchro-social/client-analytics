@@ -90,6 +90,8 @@
         #svp button { font: inherit; letter-spacing: inherit; color: inherit; background: none; border: 0; border-radius: 0; padding: 0; text-align: inherit; cursor: pointer; touch-action: manipulation; -webkit-user-select: none; user-select: none; box-shadow: none; }
         #svp button:disabled { opacity: .45; }
         #svp [hidden] { display: none !important; }
+        /* A person's own words choose their side: Arabic and Hebrew begin at the right, also while they are typed. */
+        #svp :is(textarea, input, p, b, h2, small, .svp-nm, .svp-one, .svp-nt-txt, .svp-nt-txt > *, .svp-c-say span) { unicode-bidi: plaintext; }
         #svp i { display: inline-flex; flex: none; font-style: normal; }
         #svp svg { display: block; flex: none; }
         #svp img { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
