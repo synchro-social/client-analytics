@@ -684,10 +684,6 @@ import { svStaffClearMove, svStaffMarkMove, svStaffNoAnalytics } from './188-rev
         document.getElementById('navLinear').classList.toggle('active', page === 'linear');
         const navProd = document.getElementById('navProd');
         if (navProd) navProd.classList.toggle('active', page === 'production');
-        const navTpl = document.getElementById('navTemplates');
-        if (navTpl) navTpl.classList.toggle('active', page === 'templates');
-        const navFp = document.getElementById('navFilmingPlans');
-        if (navFp) navFp.classList.toggle('active', page === 'filming-plans');
         const navToday = document.getElementById('navToday');
         if (navToday) navToday.classList.toggle('active', page === 'today');
         const navWl = document.getElementById('navWorkload');
@@ -956,6 +952,7 @@ import { svStaffClearMove, svStaffMarkMove, svStaffNoAnalytics } from './188-rev
         selectLinearProject, wlOpenInContentCalendar
     });
 export {
+  _modClick,
   _linearInvalidatePlanMap, _linearResolveClientRow, _linearResolvedPlanUrl,
   _linearSetResolvedPlanUrl, _navFitSchedule, _navPillSync, _syncviewApplyTabFavicon,
   buildLinearTitle, loadLinearForm, navTo, renderLinearSearchResults, saveLinearForm,

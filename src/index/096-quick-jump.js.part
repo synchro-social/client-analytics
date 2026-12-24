@@ -18,8 +18,8 @@ import { _syncviewStaffCan } from './100-onboarding-staff-controls.js';
     const SV_JUMP_TABS = [
         { page: 'calendar', label: 'Calendar', nav: 'navCalendar', words: ['calendar', 'cal'] },
         { page: 'sample-reviews', label: 'Samples', nav: 'navSxr', words: ['samples', 'sample', 'sxr'] },
-        { page: 'templates', label: 'Templates', nav: 'navTemplates', words: ['templates', 'template', 'tpl'] },
-        { page: 'filming-plans', label: 'Filming Plans', nav: 'navFilmingPlans', words: ['filming', 'plans', 'plan', 'fp'] },
+        { page: 'templates', label: 'Templates', open: true, words: ['templates', 'template', 'tpl'] },
+        { page: 'filming-plans', label: 'Filming Plans', open: true, words: ['filming', 'plans', 'plan', 'fp'] },
         { page: 'tiktok-upload', label: 'Post', nav: 'navTiktokUpload', words: ['post', 'tiktok', 'instagram', 'upload', 'tt', 'ig'] },
         { page: 'home', label: 'Analytics', nav: 'navHome', words: ['analytics', 'stats'] },
         { page: 'workload', label: 'Workload', nav: 'navWorkload', words: ['workload', 'wl'] },
@@ -35,6 +35,7 @@ import { _syncviewStaffCan } from './100-onboarding-staff-controls.js';
     ];
     function _svJumpTabVisible(t) {
         if (t.page === 'home' && svStaffNoAnalytics()) return false; // Analytics is hidden (188): never offered
+        if (t.open) return true; // no tab in the top bar: every staff member can open it (from the Calendar's globe menu)
         if (t.can) return _syncviewStaffCan(t.can);
         if (t.menu) { const item = document.getElementById(t.menu); return !!item && !item.hidden; }
         const el = document.getElementById(t.nav);

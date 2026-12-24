@@ -11,7 +11,7 @@ import {
 } from './050-market-briefs.js';
 import { FP_SAVED_KEY, currentNav } from './065-core-nav-intake-state.js';
 import { getClientRoster, wlCanonicalClient, wlNormalizeClient } from './070-core-client-names.js';
-import { _linearInvalidatePlanMap, updateLinearFilmingPlan } from './092-core-submit-form-navigation.js';
+import { _linearInvalidatePlanMap, navTo, updateLinearFilmingPlan } from './092-core-submit-form-navigation.js';
 import { svSharedClientNote } from './095-shared-client.js';
 import {
   CAL_SUPABASE_URL, _obZoom, _syncviewOfferStaffSignIn, _syncviewOpenStaffIdentity,
@@ -754,6 +754,7 @@ import { _kasperRefreshTabCounts } from './322-core-kasper-tab-counts.js';
 
     function renderTemplatesView() {
         _obvInjectStyles();
+        _tplFromList = false;
         if (_templatesSelected) return renderClientTemplate(_templatesSelected);
         return renderTemplatesIndex();
     }
@@ -1038,6 +1039,7 @@ import { _kasperRefreshTabCounts } from './322-core-kasper-tab-counts.js';
     }
 
     function openClientTemplate(name) {
+        _tplFromList = true;
         svSharedClientNote(name);
         _templatesSetSelected(name);
         _templatesSetActiveTab('reels');
@@ -1726,19 +1728,24 @@ import { _kasperRefreshTabCounts } from './322-core-kasper-tab-counts.js';
         if (el) el.innerHTML = _tplSocialLinksHtml(_templatesSelected);
     }
 
-    // "← All templates". On a phone the arrow is a drawn icon, not a text character; wider screens keep the original text.
-    function _tplBackLabel() {
+    // The page is opened from the Calendar's globe menu, so Back goes to the client's calendar. Only a client
+    // picked on the "All templates" list goes back to that list.
+    let _tplFromList = false;
+    function _tplBack() { if (_tplFromList) backToTemplatesIndex(); else navTo('calendar'); }
+    // "← Back to calendar". On a phone the arrow is a drawn icon, not a text character; wider screens keep the original text.
+    function _tplBackLabel(list) {
+        const words = (list === undefined ? _tplFromList : list) ? 'All templates' : 'Back to calendar';
         const phone = window.matchMedia && window.matchMedia('(max-width: 767px)').matches;
         return phone
-            ? '<svg class="tpl-back-svg" width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5l-5 5 5 5"/></svg> All templates'
-            : '← All templates';
+            ? '<svg class="tpl-back-svg" width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5l-5 5 5 5"/></svg> ' + words
+            : '← ' + words;
     }
 
     function renderClientTemplate(name) {
         // Loading state — first paint while the GET is in flight.
         if (!_tplClientReady(name) && !templatesLoadError) {
             return `<div class="tpl-view">
-                <button class="back-btn" onclick="backToTemplatesIndex()" style="margin-bottom:12px;">${_tplBackLabel()}</button>
+                <button class="back-btn" onclick="_tplBack()" style="margin-bottom:12px;">${_tplBackLabel()}</button>
                 <div class="tpl-client-head"><div class="tpl-client-name">${_tplEsc(name)}</div></div>
                 <div class="tpl-skeleton tpl-skeleton-pill" style="width:160px;height:24px;margin-bottom:18px;"></div>
                 <div class="tpl-skeleton-card">
@@ -1755,7 +1762,7 @@ import { _kasperRefreshTabCounts } from './322-core-kasper-tab-counts.js';
         }
         if (templatesLoadError && !_tplClientReady(name)) {
             return `<div class="tpl-view">
-                <button class="back-btn" onclick="backToTemplatesIndex()" style="margin-bottom:12px;">${_tplBackLabel()}</button>
+                <button class="back-btn" onclick="_tplBack()" style="margin-bottom:12px;">${_tplBackLabel()}</button>
                 <div class="tpl-client-head"><div class="tpl-client-name">${_tplEsc(name)}</div></div>
                 <div class="tpl-config-banner">Couldn't load templates: ${_tplEsc(templatesLoadError)}. Try refreshing the page.</div>
             </div>`;
@@ -1807,7 +1814,7 @@ import { _kasperRefreshTabCounts } from './322-core-kasper-tab-counts.js';
             : '';
 
         return `<div class="tpl-view${isEdit?' editing':''}">
-            <button class="back-btn" onclick="backToTemplatesIndex()" style="margin-bottom:12px;">${_tplBackLabel()}</button>
+            <button class="back-btn" onclick="_tplBack()" style="margin-bottom:12px;">${_tplBackLabel()}</button>
             <div class="tpl-client-head">
                 <div class="tpl-client-name-wrap"><div class="tpl-client-name">${_tplEsc(name)}</div>${obBtn}<span class="tpl-social" data-tpl-social>${_tplSocialLinksHtml(name)}</span></div>
                 <div class="tpl-head-right">${_svSaveIndHtml('templates')}${editToggle}</div>
@@ -2463,6 +2470,7 @@ import { _kasperRefreshTabCounts } from './322-core-kasper-tab-counts.js';
                 ? `<div class="fp-list">${rows.map(_fpRowHtml).join('')}</div>`
                 : `<div class="fp-empty">No filming plans found.</div>`;
         return `<div class="fp-view">
+            <button class="back-btn" type="button" onclick="navTo('calendar')" style="margin-bottom:12px;">${_tplBackLabel(false)}</button>
             <div class="fp-head">
                 <div><div class="fp-title">Filming Plans</div><div class="fp-sub">Master Google Docs for each client</div></div>
                 <div class="fp-actions">
@@ -2526,6 +2534,8 @@ import { _kasperRefreshTabCounts } from './322-core-kasper-tab-counts.js';
         renderFilmingPlans: renderFilmingPlansView,
         mountFilmingPlans: mountFilmingPlansView,
         fpEnsureLoaded: _fpEnsureLoaded,
+        fpLoaded: () => !!filmingPlansData,
+        fpLinkForClient: _fpLinkForClient,
         fpSetQueryQuiet: _fpSetQueryQuiet,
         fpPurgeSensitiveState: _fpPurgeSensitiveState,
         // Sign-out / identity change: the full (credential-bearing) inbox
@@ -2556,9 +2566,9 @@ import { _kasperRefreshTabCounts } from './322-core-kasper-tab-counts.js';
     Object.assign(window, {
         _fpEdit, _fpLiveReload, _fpRefresh, _fpSaveExisting, _fpSaveNew, _fpSetQuery, _fpToggleAdd, _fpTyped,
         _obvBack, _obvFilter, _obvOpen, _obvOpenPreview, _obvOpenStandalone, _obvRefresh, _tplAddLink,
-        _tplBrainDraft, _tplGoTo, _tplOnSearchFocus, _tplOnSearchIconClick, _tplOnSearchInput,
-        _tplOnSearchKey, _tplRemoveLink, backToTemplatesIndex, setTemplatesEditMode, tplBrainAnother,
-        tplBrainCopy, tplBrainOpen, tplBrainRetry, tplBrainSend, tplBrainSetTab, tplBriefChange,
-        tplBriefCopyAll, tplBriefMenu, tplBriefToggleSource, tplFoldersRetry, tplLinkRowToggle,
-        tplSpecHexSync, tplSpecOpen, tplSpecSave, tplSpecTyped
+        _tplBack, _tplBrainDraft, _tplGoTo, _tplOnSearchFocus, _tplOnSearchIconClick, _tplOnSearchInput,
+        _tplOnSearchKey, _tplRemoveLink, setTemplatesEditMode, tplBrainAnother, tplBrainCopy, tplBrainOpen,
+        tplBrainRetry, tplBrainSend, tplBrainSetTab, tplBriefChange, tplBriefCopyAll, tplBriefMenu,
+        tplBriefToggleSource, tplFoldersRetry, tplLinkRowToggle, tplSpecHexSync, tplSpecOpen, tplSpecSave,
+        tplSpecTyped
     });

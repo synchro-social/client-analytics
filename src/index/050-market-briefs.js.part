@@ -1189,8 +1189,6 @@ import { _kasperResolveSubtab, _kasperState, _kasperAddressTab, _kasperGotoTab }
             document.body.classList.remove('prod-page'); // Back/Forward out of Production must restore body scroll
             document.getElementById('navHome').classList.toggle('active',nav==='home');
             document.getElementById('navLinear').classList.remove('active');
-            const navTpl=document.getElementById('navTemplates');
-            if(navTpl)navTpl.classList.remove('active');
             const navWl=document.getElementById('navWorkload');
             if(navWl)navWl.classList.remove('active');
             // Back/Forward into a client profile never reaches navTo, so the tab
