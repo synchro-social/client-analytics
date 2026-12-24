@@ -85,8 +85,9 @@
             #svp .svp-strip { padding: 0 calc(50% - 250px); }
             #svp .svp-card { display: grid; grid-template: auto 1fr / 40% 1fr; }
             #svp .svp-card > .svp-pic { grid-row: 1 / 3; height: 100%; }
-            #svp .svp-card .svp-bars { align-self: center; min-height: 0; }
-            #svp .svp-card .svp-st { height: 36px; }
+            /* 44px for the finger, a little less only where the browser's own bars leave no room. */
+            #svp .svp-card .svp-bars { min-height: 0; align-content: center; grid-auto-rows: minmax(32px, 44px); }
+            #svp .svp-card .svp-st { height: auto; min-height: 0; }
         }
         @media (min-width: 600px) and (min-height: 481px) { #svp .svp-strip { padding: 0 calc(50% - 170px); } }
         @media (max-width: 374px) {
