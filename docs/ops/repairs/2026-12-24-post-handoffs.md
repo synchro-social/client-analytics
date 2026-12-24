@@ -19,7 +19,22 @@
   part it stood under; a box with words in it stays.
 - **Kasper's closing line said "Sent to the editors"** after he approved, when somebody else had sent the other part back.
 - **The arrow in Kasper's change box covered the end of each line.**
-- **Known and left:** changes that alter what people see were not made, they went to the owner as a list to pick from. The trip stopped before
-  a post is scheduled, and no filming plan was used.
+- **Known and left:** the trip stopped before a post is scheduled, and no filming plan was used.
 - Words typed under the cursor are only drawn again when the card holds the same ones (`sxr-focus-return-browser.js`).
 - Guards: `test/handoffs-between-roles-browser.js` (new), `test/who-has-it-browser.js` (W7). The arrow has no test. Undo: revert the merge.
+
+## Changes the owner picked from a list, and one more like them (24 Dec)
+
+- **Today says which finished posts have no date.** They were in no list, so nobody saw that a post was ready and going nowhere.
+- **Editors and designers see due dates on Today, soonest first**, and pressing a row opens the task.
+- **Setting a video or thumbnail to "Tweaks Needed" asks what to change** and names who will read it. The words and the status go out as one
+  request, the same way as the change button (`_calReviewRequestTweak`, `_sxrReviewRequestTweak`). "Set without a note" keeps the old press. If the send fails the words stay in the
+  box. Not on client links, not for trials that go through their own review, not for several cards at once.
+- **A post's first day, or a move, says when its work is due after it goes out** and offers the day before. A move that already offers to
+  shift the dates still offers only that.
+- **A thumbnail sent for approval with no file asks for the link**, as a video does. There is no "send without file" for a thumbnail, because
+  the server refuses it, so the box says "Not now".
+- **A sample's task and its row on Today open the sample** ("Open in Samples", "Open sample"). Only Calendar posts had that button. Read live
+  that day: all 89 open sample tasks name a sample that exists (`open-in-calendar-browser.js`).
+- Guards: `today-upload-dates-browser.js`, `dates-follow-browser.js`, `handoffs-between-roles-browser.js` (H7), the gateway browser
+  suite's `thumbnail_missing_file` phase, `prod-asset-state-guidance.js`.

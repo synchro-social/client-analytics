@@ -15,11 +15,14 @@
  *       that is left. A box with words in it stays.
  *   H6  Kasper approves his part of a card whose other part somebody else sent back: the line does not say that he sent
  *       it to the editors.
+ *   H7  "Tweaks Needed" asks what to change, on a calendar card and on a sample: by name, in the menu's place. Escape
+ *       changes nothing and keeps the words; "Ask for the change" sends words and status together, once; "Set without a
+ *       note" is the old pick; a refused one says so and has the words again. Not for Set all.
  */
 const { chromium } = require('playwright');
 const { serveStatic } = require('../docs/syncview-design/tests/prod-test-utils.js');
 const F = require('./fixtures/review-stage-fixture.js');
-const { seedStaffIdentity } = require('../qa/staff-gate-seed.js');
+const { seedStaffIdentity, markProductionWriteMocked } = require('../qa/staff-gate-seed.js');
 
 const SMM = { id: 'qa_smm', name: 'Quill Manager', role: 'smm', team: null };
 const NAME = 'Fixture client', SLUG = 'fixtureclient', CLOCK = '2026-12-02T15:00:00.000Z';
@@ -33,26 +36,39 @@ const VIDEO = 'https://f.io/fixture-cut', COVER = 'https://drive.google.com/file
 const card = more => Object.assign({ id: 'c1', client: SLUG, name: 'Video 1', status: 'In Progress', video_status: 'In Progress', graphic_status: 'In Progress',
   caption_status: 'In Progress', asset_url: '', thumbnail_url: '', video_deliverable_id: 'v-1', graphic_deliverable_id: 'g-1', order_index: 1, updated_at: CLOCK }, more);
 
-async function start(browser, origin, where, first) {
-  const ctx = await browser.newContext({ viewport: { width: 1500, height: 900 }, serviceWorkers: 'block' });
+const MAKER = { id: 'qa_editor', name: 'Rowan Cutter', role: 'creative', team: 'video' };
+async function start(browser, origin, where, first, opts = {}) {
+  const ctx = await browser.newContext({ viewport: opts.viewport || { width: 1500, height: 900 }, serviceWorkers: 'block', colorScheme: opts.dark ? 'dark' : 'light' });
   const rows = [card(first)], sent = [], pageErrors = [];
   await ctx.route(/^https?:\/\/(?!127\.0\.0\.1)/, async route => {
     const r = route.request(), p = new URL(r.url()).pathname;
     const json = body => route.fulfill({ status: 200, contentType: 'application/json', headers: CORS, body: JSON.stringify(body) }).catch(() => {});
     if (r.method() === 'OPTIONS') return route.fulfill({ status: 204, headers: CORS });
     if (/key-verify/.test(p)) return json({ ok: true, role: 'smm', member: SMM });
-    if (p === '/rest/v1/team_members') return json([{ ...SMM, active: true }]);
+    if (p === '/rest/v1/team_members') return json([{ ...SMM, active: true }, { ...MAKER, active: true }]);
+    if (p === '/rest/v1/production_deliverables_browser_v1') return json([{ id: 'v-1', assignee_id: MAKER.id, status: 'smm_approval' }]);
     if (p === '/rest/v1/clients') return json([{ slug: SLUG, display_name: NAME, active: true, kind: 'video' }]);
     if (p === (where === 'samples' ? '/rest/v1/sample_reviews' : '/rest/v1/calendar_posts')) return json(rows);
     if (p === '/rest/v1/syncview_runtime_flags') {
       const asked = decodeURIComponent(new URL(r.url()).searchParams.get('key') || '').replace(/^eq\.|^in\.\(|\)$/g, '').split(',');
       return json([{ key: 'alfred_review_staff', value: { all: true } }, { key: 'sample_review_ef_clients', value: { clients: [SLUG] } },
-        { key: 'calendar_upsert_ef_clients', value: { clients: [SLUG] } }].filter(row => !asked[0] || asked.includes(row.key)));
+        { key: 'calendar_upsert_ef_clients', value: { clients: [SLUG] } },
+        ...(opts.work ? [{ key: 'write_ui_reroute_clients', value: { clients: [SLUG] } }, { key: 'prod_authority', value: { video: 'syncview', graphics: 'syncview' } }] : [])].filter(row => !asked[0] || asked.includes(row.key)));
     }
     if (r.method() === 'POST') sent.push(r.postData() || '');
-    if (/-upsert$/.test(p)) { const saved = Object.assign(rows[0], JSON.parse(r.postData() || '{}').post, { updated_at: new Date().toISOString() }); return json({ ok: true, post: saved }); }
+    if (opts.work && p === '/functions/v1/production-write') {
+      const b = JSON.parse(r.postData() || '{}'), row = opts.work;
+      if (opts.refuse) return route.fulfill({ status: 400, headers: CORS, contentType: 'application/json', body: '{"ok":false,"error":"fixture_refused"}' });
+      if (b.reconcile_only) return json({ ok: true, outcome: 'absent', row });
+      row.updated_at = new Date().toISOString();
+      if (b.operation === 'status') row.status = b.status;
+      if (b.operation === 'comment') opts.asked = (opts.asked || []).concat(b.comment);
+      return json({ ok: true, native_committed: true, complete: true, row, ...(b.operation === 'comment' ? { comment: { ...b.comment, id: b.comment.native_comment_id, deliverable_id: row.id, created_at: b.source_edited_at, updated_at: b.source_edited_at, source_comment_id: b.comment.id } } : {}) });
+    }
+    if (/-upsert$|\/calendar-card-write$/.test(p)) { const body = JSON.parse(r.postData() || '{}'), saved = Object.assign(rows[0], body.post || body.sample, { updated_at: new Date().toISOString() }); return json({ ok: true, post: saved }); }
     return json(/\/rest\/v1\//.test(p) ? [] : {});
   });
+  if (opts.work) markProductionWriteMocked(ctx);
   await seedStaffIdentity(ctx, SMM);
   const page = await ctx.newPage();
   page.on('pageerror', e => pageErrors.push(String(e.message || e).slice(0, 200)));
@@ -65,7 +81,7 @@ async function start(browser, origin, where, first) {
   const body = where === 'samples' ? '#sxrBody' : '#calBody';
   await page.waitForSelector(body + ' [data-fld="name"]', { timeout: 20000 });
   await page.waitForFunction(() => svRsFlagsLoaded(), null, { timeout: 20000 });
-  return { ctx, page, rows, sent, body,
+  return { ctx, page, rows, sent, body, opts,
     // Another person's save arrives.
     async arrive(change) {
       Object.assign(rows[0], change, { updated_at: new Date().toISOString() });
@@ -138,6 +154,68 @@ async function whoAsked(browser, origin, where) {
   await t.done('H4 ' + where);
 }
 
+async function askWhat(browser, origin, where) {
+  const name = 'H7 ' + where, shots = process.env.HANDOFFS_SHOT_DIR;
+  const t = await start(browser, origin, where, { video_status: 'For SMM Approval', graphic_status: 'For SMM Approval', asset_url: VIDEO, thumbnail_url: COVER, video_deliverable_id: 'v-1', graphic_deliverable_id: '' },
+    { work: { id: 'v-1', card_id: 'c1', client_slug: SLUG, team: 'video', status: 'smm_approval', updated_at: CLOCK } });
+  const p = t.page, comp = where === 'samples' ? 'sxr' : 'cal';
+  const open = async () => {
+    await p.evaluate(sel => document.querySelector(sel + ' .cal-fld-substatus-trigger').click(), t.body);
+    await p.locator('.cal-fld-status-menu .cal-fld-status-item', { hasText: /tweak/i }).click();
+    await p.waitForSelector('.tw-ask');
+  };
+  const card = () => p.evaluate(k => { const post = (k === 'sxr' ? sxrState : calState).posts[0], list = (k === 'sxr' ? _sxrCommentsFor : _calCommentsFor)(post, 'video');
+    return { status: post.video_status, notes: list.map(c => [c.body, !!c.is_tweak]), bar: document.querySelector((k === 'sxr' ? '#sxrBody' : '#calBody') + ' .cal-fld-substatus-wrap').innerText }; }, comp);
+  const saves = () => t.sent.filter(b => /"post"/.test(b) && /video_status|video_tweaks/.test(b)).length;
+  await open();
+  expect(await until(() => p.locator('.tw-q', { hasText: 'What should Rowan change?' }).count()), name + ': the question names who has the video (' + await p.locator('.tw-q').textContent() + ')');
+  expect(await p.evaluate(() => document.activeElement.className) === 'tw-text' && await p.locator('.tw-send').isDisabled(), name + ': the cursor is in the box, and an empty change can\'t be sent');
+  await p.keyboard.type('Start on the hook');
+  if (shots) await p.screenshot({ path: shots + '/ask-' + where + '.png' });
+  await p.keyboard.press('Escape');
+  await sleep(300);
+  expect(!await p.locator('.cal-fld-status-menu').count() && (await card()).status === 'For SMM Approval' && !saves(), name + ': Escape changes nothing');
+  await open();
+  expect(await p.locator('.tw-text').inputValue() === 'Start on the hook', name + ': and the words are there again');
+  t.opts.refuse = true;
+  await p.locator('.tw-send').click();
+  expect(await until(async () => /not sent/i.test(await p.evaluate(() => document.body.innerText)), 20000), name + ': a refused change says so');
+  t.opts.refuse = false;
+  expect(await until(async () => (await card()).status === 'For SMM Approval'), name + ': and the part keeps its status');
+  if (shots) { await sleep(1500); await p.screenshot({ path: shots + '/refused-' + where + '.png' }); }
+  await p.keyboard.press('Escape');
+  await p.evaluate(() => [...document.querySelectorAll('button')].filter(b => /^(ok|got it|close)$/i.test(b.textContent.trim()) && b.offsetParent).forEach(b => b.click()));
+  await open();
+  expect(await p.locator('.tw-text').inputValue() === 'Start on the hook', name + ': a refused change is in the box again');
+  await p.keyboard.press('Control+Enter');
+  expect(await until(async () => (await card()).status === 'Tweaks Needed'), name + ': sent, the part is at Tweaks Needed');
+  expect(await until(() => t.rows[0].video_status === 'Tweaks Needed' && JSON.parse(t.rows[0].video_tweaks || '[]').map(c => c.body).join() === 'Start on the hook'), name + ': words and status are saved, the words once (' + JSON.stringify([await p.evaluate(k => (k === 'sxr' ? _sxrReviewState : _calReviewState).errors, comp), t.sent.slice(-4).map(b => b.slice(0, 300))]) + ')');
+  expect((t.opts.asked || []).length === 1 && t.opts.asked[0].is_tweak !== false && t.opts.work.status === 'tweak', name + ': the editor\'s task has them, once (' + JSON.stringify([t.opts.asked, t.opts.work.status]) + ')');
+  await sleep(600);
+  const c = await card();
+  expect(JSON.stringify(c.notes) === '[["Start on the hook",true]]' && /tweak/i.test(c.bar), name + ': the card shows both, once (' + JSON.stringify(c) + ')');
+  await t.done(name);
+}
+async function askNothing(browser, origin, where) {
+  const name = 'H7 ' + where + ', no note', shots = process.env.HANDOFFS_SHOT_DIR, dark = where === 'samples';
+  const t = await start(browser, origin, where, { video_status: 'For SMM Approval', asset_url: VIDEO, video_deliverable_id: 'v-1', graphic_deliverable_id: '' },
+    { work: { id: 'v-1', card_id: 'c1', client_slug: SLUG, team: 'video', status: 'smm_approval', updated_at: CLOCK }, dark });
+  const p = t.page;
+  const row = await p.evaluate(sel => { const b = document.querySelector(sel + ' .cal-fld-substatus-trigger'); b.click(); return document.querySelectorAll('.cal-fld-status-menu .cal-fld-status-item').length; }, t.body);
+  expect(row > 4, name + ': the menu is as it was (' + row + ' choices)');
+  await p.locator('.cal-fld-status-menu .cal-fld-status-item', { hasText: /tweak/i }).click();
+  await p.waitForSelector('.tw-ask');
+  await sleep(300);
+  const fits = await p.evaluate(() => { const r = document.querySelector('.cal-fld-status-menu').getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth && r.top >= 0 && r.bottom <= innerHeight && document.activeElement.className === 'tw-text'; });
+  expect(fits, name + ': the box is on the screen, with the cursor in it');
+  if (shots) await p.screenshot({ path: shots + '/plain-' + where + '.png' });
+  await p.locator('.tw-plain').click();
+  expect(await until(() => t.opts.work.status === 'tweak' || t.rows[0].video_status === 'Tweaks Needed'), name + ': the status is set (' + JSON.stringify([t.opts.work, t.rows[0].video_status, t.sent.slice(-3).map(b => b.slice(0, 260)), await p.evaluate(sel => document.querySelector(sel).innerText.slice(0, 300), t.body)]) + ')');
+  await sleep(800);
+  expect(!t.opts.asked && !await p.locator('.cal-fld-status-menu').count(), name + ': and nothing is written');
+  await t.done(name);
+}
+
 async function changeBox(browser, origin, words) {
   const cards = F.cards('client'), name = 'H5 ' + (words ? 'words written' : 'empty box');
   cards[0].graphic_status = 'Client Approval';
@@ -184,6 +262,8 @@ async function kasperLine(browser, origin) {
   try {
     const jobs = { H1: () => cursor(browser, origin, 'calendar', 'H1'), H2: () => cursor(browser, origin, 'samples', 'H2'), H3: () => samplesApprove(browser, origin),
       H4: async () => { await whoAsked(browser, origin, 'calendar'); await whoAsked(browser, origin, 'samples'); },
+      H7: () => askWhat(browser, origin, 'calendar'), H7s: () => askWhat(browser, origin, 'samples'),
+      H7p: () => askNothing(browser, origin, 'calendar'), H7q: () => askNothing(browser, origin, 'samples'),
       H5: async () => { await changeBox(browser, origin, ''); await changeBox(browser, origin, 'Shorter end'); }, H6: () => kasperLine(browser, origin) };
     const only = (process.argv.find(a => a.startsWith('--only=')) || '').slice(7);
     await Promise.all(Object.keys(jobs).filter(k => !only || only.split(',').includes(k)).map(k => jobs[k]().catch(e => { failures.push(k); console.error('FAIL  ' + k + ': ' + String(e.message).split('\n')[0]); })));

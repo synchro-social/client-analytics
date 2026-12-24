@@ -64,6 +64,7 @@ import {
   _writeUiJournalCoversRepairRefs, _writeUiNewSinceRepair, _writeUiReconcileReplayStatus
 } from './290-samples-writes-review.js';
 import { svSxrMark, svClientPostStart } from './199-card-links.js';
+import { svTweakKeep } from './199-ask-tweak.js';
     /* A redraw takes the box somebody is typing in away and puts it back, and the browser calls that leaving it. It is not:
        the words wait for their own save. A save that failed redraws the card, so without this a box left open with no
        connection was sent again about thirty times a second (OPEN_REPAIRS 906). */
@@ -1449,6 +1450,27 @@ import { svSxrMark, svClientPostStart } from './199-card-links.js';
             if (current && current._saveError) { _sxrReviewState.errors[key] = 'Comment not saved yet: ' + current._saveError; _sxrReviewRepaintCard(pid); return; }
             if (current) _sxrReviewNoteSettle(pid);
             if (_sxrStaffPhoneActive() || (_isClientLink && window.matchMedia('(max-width: 767px)').matches)) _sxrReviewRepaintCard(pid); }).catch(e => { _sxrReviewState.saving[key] = false; _sxrReviewState.errors[key] = _writeUiFailureSentence(e); _sxrReviewRepaintCard(pid); });
+    }
+    /* A change asked from the status menu of a sample (270, 199-ask-tweak): the review page's own request. Refused, it says
+       so, and the words are in the box when it opens again. */
+    async function _sxrAskChange(pid, comp, body, again) {
+        const key = pid + '|' + comp, slug = sxrClientSlug(sxrState.client), box = 'sxr|' + slug + '|' + key;
+        if (_sxrReviewState.saving[key]) { svTweakKeep(box, body, again); showToast('The change before this one is still being sent. Try again in a moment.'); return; }
+        const id = again || _sxrMintCommentId();
+        _sxrReviewState.draftActionIds[key] = id;
+        _sxrReviewState.drafts[key] = body;
+        _sxrReviewRequestTweak(pid, comp);
+        let shown = false;
+        for (let i = 0; i < 1200 && _sxrReviewState.saving[key]; i++) {
+            const post = sxrClientSlug(sxrState.client) === slug && sxrState.posts.find(p => p.id === pid);
+            if (!shown && post && post[comp + '_status'] === 'Tweaks Needed') { shown = true; _sxrRenderBody({ preserveScroll: true }); }
+            await new Promise(resolve => setTimeout(resolve, shown ? 100 : 16));
+        }
+        if (_sxrReviewState.saving[key]) return;
+        const error = _sxrReviewState.errors[key];
+        if (!error) return;
+        svTweakKeep(box, body, id);
+        showNotify('Change request not sent', error);
     }
     function _sxrReviewRequestTweak(pid, comp) {
         const initialPost = sxrState.posts.find(p => p.id === pid);
@@ -3236,7 +3258,7 @@ import { svSxrMark, svClientPostStart } from './199-card-links.js';
         _sxrToggleCommentDone, _sxrToggleShowResolved, closeSxrComments, openSxrComments
     });
 export {
-  _SXR_ROLLBACK_FIELDS, _sxrApplyAutoStatus, _sxrApprovalBadgeCount, _sxrAutoResolveDestStatus, _sxrAwaitCardSave, _sxrMergePostComments,
+  _SXR_ROLLBACK_FIELDS, _sxrApplyAutoStatus, _sxrAskChange, _sxrApprovalBadgeCount, _sxrAutoResolveDestStatus, _sxrAwaitCardSave, _sxrMergePostComments,
   _sxrCanonicalCommentsFor, _sxrClientVisibleLegacyRows, _sxrCommentRole, _sxrCommentsBtnHtml,
   _sxrCommentsFor, _sxrCommentsForView, _sxrCurrentAuthor, _sxrDeleteComment, _sxrFlushAllPending,
   _sxrFlushCardSave, _sxrFmtCommentTime, _sxrIsBusy, _sxrIsClientReady, _sxrLastLocalWriteAt,

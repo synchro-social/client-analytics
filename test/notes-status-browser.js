@@ -76,6 +76,7 @@ async function pick(page, word) {
   await page.click(BAR);
   await page.waitForSelector(MENU_ITEM, { timeout: 4000 });
   await page.locator(MENU_ITEM, { hasText: word }).first().click();
+  if (word === 'Tweaks Needed') await page.locator('.tw-plain').click();   // it asks what to change first (199-ask-tweak)
 }
 const line = page => page.evaluate(() => window.__line.slice());
 const quiet = page => until(async () => !(await page.evaluate(() => document.querySelector('.cal-save-frame.is-saved, .cal-save-frame.is-saving'))), 6000);

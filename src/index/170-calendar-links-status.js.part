@@ -51,7 +51,7 @@ import {
 } from './180-calendar-native-post-media.js';
 import { _calCrqBegin, _calCrqChecked, _calCrqDone, _calCrqEdit, _calCrqFailed } from './185-client-review-queue.js';
 import { _calClientScrapOffered } from './197-client-scrap.js';
-import {
+import { _calAskChange,
   _calCommentsBtnHtml, _calCurrentAuthor, _calMergePostComments, _calMintCommentId, _calShowUrgent, _calSmmWarnOverlayHtml,
   _calStringifyComments, _calUpdateCardStatusDisplay, _kasperCompReviewable
 } from './190-calendar-approval-comments.js';
@@ -59,13 +59,14 @@ import { _linearIntakeBatchTitle, _linearSavedWork } from './200-intake-data-sta
 import { _isClientLink } from './260-production-refresh-boot.js';
 import { svFramePlayIconHtml } from './187-frame-viewer.js';
 import { SV_EDITOR_BOT_ID, svAlfredReviewOn, svAlfredStatusList } from './188-review-stage-switch.js';
-import { svTrialCardOn, svTrialCardSaved, svTrialCardStatusHtml, svTrialOneVersionOn, svTrialPostGate, svTrialSaving, svTrialStatusSaving, svTrialWinnerStripHtml } from './189-trial-reels-card.js';
+import { svTrialCardOn, svTrialCardSaved, svTrialCardStatusHtml, svTrialOneVersionOn, svTrialPostGate, svTrialRouted, svTrialSaving, svTrialStatusSaving, svTrialWinnerStripHtml } from './189-trial-reels-card.js';
 import { svNotesLine, svNotesStatusSync } from './198-notes-status.js';
 import { _writeUiClearSupersededSourceRepair, _writeUiJournalCoversRepairRefs, _writeUiNewSinceRepair, _writeUiJournalFinishing, _writeUiReconcileReplayStatus, _writeUiSourceRepairSuperseded } from './290-samples-writes-review.js';
 import { svCardPostEndHtml, svCardPostState } from './198-card-posts.js';
 import { svCardHistoryBtnHtml } from './199-card-history.js';
 import { svDatesFollow } from './199-dates-follow.js';
-import { svWhoHtml, svWhoNobody, svWhoPaint } from './199-who-has-it.js';
+import { svTweakBox } from './199-ask-tweak.js';
+import { svWhoHtml, svWhoName, svWhoNobody, svWhoPaint } from './199-who-has-it.js';
     function _calMoveLinkConfirm(pid) {
         const mv = _calPendingLinkMove[pid];
         if (!mv) return;
@@ -478,10 +479,12 @@ import { svWhoHtml, svWhoNobody, svWhoPaint } from './199-who-has-it.js';
            excluded from CAL_PRIORITY, so a lane that will never have content
            stops holding the whole card's status down. */
         const _menuBlocked = {};
+        const asks = !!which && currentStatus !== 'Tweaks Needed' && !_isClientLink && !svTrialRouted(post);
+        if (asks) svWhoName(post, which);   // on its way before the question that names the person
         let _menuAlfred = false;
         const item = s => {
             const blocked = _menuBlocked[s];
-            return `<button type="button" class="cal-fld-status-item cal-fld-status-${_calStatusSlug(s)}${s === currentStatus ? ' active' : ''}"${blocked ? ` disabled data-tip="${_calEscAttr(blocked)}"` : ''} onclick="_calStatusPick('${_calEscAttr(pid)}','${_calEscAttr(s)}','${_calEscAttr(which)}')">${_calEsc(_calStatusLabel(s))}</button>`;
+            return `<button type="button" class="cal-fld-status-item cal-fld-status-${_calStatusSlug(s)}${s === currentStatus ? ' active' : ''}"${blocked ? ` disabled data-tip="${_calEscAttr(blocked)}"` : ''} onclick="${asks && s === 'Tweaks Needed' ? `_calAskTweak('${_calEscAttr(pid)}','${_calEscAttr(which)}')` : `_calStatusPick('${_calEscAttr(pid)}','${_calEscAttr(s)}','${_calEscAttr(which)}')`}">${_calEsc(_calStatusLabel(s))}</button>`;
         };
         // The first look at a calendar may not know yet whose video this is: Video Review then joins at the end of the
         // open menu, so nothing moves under the pointer.
@@ -534,6 +537,18 @@ import { svWhoHtml, svWhoNobody, svWhoPaint } from './199-who-has-it.js';
         }
         menu.style.top = top + 'px';
         _calSetOpenStatusMenu({ pid, key: menuKey, comp: which, el: menu, triggerEl, anchor: rect, keyboard: event.detail === 0 });
+    }
+    // "Tweaks Needed" for one part: what should change (199-ask-tweak)?
+    function _calAskTweak(pid, comp) {
+        const open = _calOpenStatusMenu, post = calState.posts.find(p => p.id === pid);
+        if (!open || !post) return;
+        svTweakBox(open.el, {
+            key: 'cal|' + calClientSlug(calState.client) + '|' + pid + '|' + comp, anchor: open.triggerEl.getBoundingClientRect(),
+            part: comp === 'video' || comp === 'graphic' ? '' : String(COMP_LABELS[comp] || '').toLowerCase(), name: svWhoName(post, comp),
+            sheet: _calStaffPhoneActive(),
+            plain: () => _calStatusPick(pid, 'Tweaks Needed', comp),
+            send: (words, id) => { _calCloseStatusMenu(); _calAskChange(pid, comp, words, id); }
+        });
     }
     function _calStatusPick(pid, status, comp) {
         if (_isClientLink) return;   // status control is SMM-only (client review uses _calReviewApprove)
@@ -5039,9 +5054,8 @@ import { svWhoHtml, svWhoNobody, svWhoPaint } from './199-who-has-it.js';
         _calOnCaptionFocus, _calOnCaptionInput, _calOnCaptionKey, _calOnDateChange, _calOnFieldBlur,
         _calOnFieldInput, _calOpenSetAllMenu, _calOpenThumbLightbox, _calRetrySave, _calSetAllStatus,
         _calSetNativeBatchChoice, _calSetNativeBatchName, _calSetNativePostCount, _calSetNativePostEditor,
-        _calSetNativePostMode, _calSetNativePostName, _calSetNativePostWho, _calStatusPick,
-        _calStatusToggleMenu, _calTextDraftDiscard, _calTextDraftSave, _calThumbClick, _calToggleCaption,
-        closeCalLightbox
+        _calSetNativePostMode, _calSetNativePostName, _calSetNativePostWho, _calStatusToggleMenu,
+        _calTextDraftDiscard, _calTextDraftSave, _calThumbClick, _calToggleCaption, closeCalLightbox
     });
 export {
   _calRevealMonthForDate, _calSetAllSettable, _calSmmSkipsAlfred, _calStageStatuses,

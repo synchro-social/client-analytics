@@ -96,6 +96,12 @@ function check(cond, msg) { console.log((cond ? 'PASS ' : 'FAIL ') + msg); if (!
         window.open = url => { opened.push(url); };
         tdyState.data = data;
         row.querySelector('.tdy-open').click();
+        // A sample's row opens the sample, not the Calendar.
+        const smp = Object.assign({}, data, { open: [del('s1', 'smm_approval', { origin: 'samples', card_id: 'sample-1' })] });
+        tdyState.job = 'approve'; tdyState.data = smp; host.innerHTML = _tdySmmHtml(me, smp, 'Rings');
+        out.sampleWord = host.querySelector('.tdy-rw .tdy-b').textContent;
+        host.querySelector('.tdy-rw .tdy-open').click();
+        tdyState.data = data;
         window.open = realOpen;
         out.opened = opened;
 
@@ -132,7 +138,8 @@ function check(cond, msg) { console.log((cond ? 'PASS ' : 'FAIL ') + msg); if (!
         check(r.schedule.join() === 'Post p7,Post p6', 'To schedule: soonest first (' + r.schedule.join() + ')');
         check(r.noDay.join() === 'n1 2026-12-05T10:00:00Z' && r.noDayAsked.length === 2 && /or=\(scheduled_date\.is\.null,scheduled_date\.eq\.\)/.test(r.noDayAsked[0]), 'No date yet: finished posts without a day, ready since the last approval (' + r.noDay.join() + ')');
         check(r.undated.join() === 'Post u3,Post u1,Post u2' && r.since.slice(0, 2).every(t => /^Ready since .*\d/.test(t)) && r.since[2] === 'No date', 'No date yet: the longest waiting first (' + r.since.join() + ')');
-        check(r.opened.length === 1 && /u3/.test(r.opened[0]), 'pressing a row opens its card');
+        check(r.opened.length === 2 && /u3/.test(r.opened[0]), 'pressing a row opens its card');
+        check(r.sampleWord === 'Open sample' && /sample-reviews\/fixture\/sample-1$/.test(r.opened[1]), 'a sample opens in Samples (' + r.sampleWord + ', ' + r.opened[1] + ')');
         check(/^Item asked:Due .*\d,Item late:Due today,Item Video 2:Due tomorrow,Item Video 10:Due tomorrow,Item none:$/.test(r.editor.join()), 'an editor sees the due day, soonest first, and the same order every time (' + r.editor.join() + ')');
         check(JSON.stringify(r.bandOf) === JSON.stringify({ m1: 'red', 0: 'red', 1: 'amber', 2: 'amber', 3: 'soon', 7: 'soon', 8: 'later' }), 'bands: overdue and today red, 1-2 days amber, 3-7 neutral, later grey (' + JSON.stringify(r.bandOf) + ')');
         check(r.noDate === 'No date|none', 'no date reads "No date"');

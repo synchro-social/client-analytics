@@ -551,8 +551,8 @@ import { _calSmmMediaGap } from './190-calendar-approval-comments.js';
         const from = cardId && clientSlug ? `,${_calEscAttr(JSON.stringify(String(cardId)))},${_calEscAttr(JSON.stringify(String(clientSlug)))}` : '';
         return id ? `<button type="button" class="tdy-b" aria-label="Open in SyncLinear" onclick="_tdyOpenSync(${_calEscAttr(JSON.stringify(String(id)))}${from})">${_tdyIco('synclinear')}SyncLinear</button>` : '';
     }
-    function _tdyBtnCard(kind, id) {
-        return `<button type="button" class="tdy-b" aria-label="Open card in Calendar" onclick="_tdyOpenCard(${_calEscAttr(JSON.stringify(kind))},${_calEscAttr(JSON.stringify(String(id)))})">${_tdyIco('calendar')}Open card</button>`;
+    function _tdyBtnCard(kind, id, sample) {
+        return `<button type="button" class="tdy-b" aria-label="Open ${sample ? 'sample in Samples' : 'card in Calendar'}" onclick="_tdyOpenCard(${_calEscAttr(JSON.stringify(kind))},${_calEscAttr(JSON.stringify(String(id)))})">${_tdyIco(sample ? 'samples' : 'calendar')}Open ${sample ? 'sample' : 'card'}</button>`;
     }
     function _tdyTimeOf(iso) {
         const d = new Date(iso);
@@ -600,7 +600,7 @@ import { _calSmmMediaGap } from './190-calendar-approval-comments.js';
     }
     function _tdyEditorRow(r, d) {
         const name = d.names[r.client_slug] || r.client_slug || '';
-        return `<div class="tdy-rw" data-k="e:${_calEscAttr(r.id)}">${_tdyAvatar(r.client_slug, name)}${_tdyPipe(r.status)}<div class="tdy-who">${_tdyTitle(r.title || 'Untitled', 'Open in SyncLinear', _tdySyncArgs(r))}<div class="tdy-cn">${_calEsc(name)}${_tdyAsked(r)}${_tdyDuePill(r.due_date)}</div></div>${d.urgent.includes(r.id) ? '<span class="tdy-urg">Urgent</span>' : ''}${_tdyBtnSync(r.id, r.origin === 'calendar' ? r.card_id : '', r.client_slug)}</div>`;
+        return `<div class="tdy-rw" data-k="e:${_calEscAttr(r.id)}">${_tdyAvatar(r.client_slug, name)}${_tdyPipe(r.status)}<div class="tdy-who">${_tdyTitle(r.title || 'Untitled', _tdySyncArgs(r))}<div class="tdy-cn">${_calEsc(name)}${_tdyAsked(r)}${_tdyDuePill(r.due_date)}</div></div>${d.urgent.includes(r.id) ? '<span class="tdy-urg">Urgent</span>' : ''}${_tdyBtnSync(r.id, r.origin === 'calendar' ? r.card_id : '', r.client_slug)}</div>`;
     }
     function _tdyEditorHtml(me, d, view) {
         const q = _tdyEditorQueue(d);
@@ -693,7 +693,7 @@ import { _calSmmMediaGap } from './190-calendar-approval-comments.js';
     // An editor's or designer's row: what the pill counts to is said, because it is not the day the post goes out.
     const _tdyDuePill = iso => { const b = _tdyBand(iso); return iso ? ` <span class="tdy-dp ${b.cls}">Due ${_calEsc(b.text === 'Today' || b.text === 'Tomorrow' ? b.text.toLowerCase() : b.text)}</span>` : ''; };
     // A row opens where its first button goes (owner, 24 Dec 2026): the title is the button, and it covers the row.
-    const _tdyTitle = (text, tip, call) => `<button type="button" class="tdy-tt tdy-go-t tdy-open" data-tip="${tip}" onclick="${call}">${_calEsc(text)}</button>`;
+    const _tdyTitle = (text, call) => `<button type="button" class="tdy-tt tdy-go-t tdy-open" onclick="${call}">${_calEsc(text)}</button>`;
     const _tdyOpenArgs = (kind, id) => `_tdyOpenCard(${_calEscAttr(JSON.stringify(kind))},${_calEscAttr(JSON.stringify(String(id)))})`;
     const _tdySyncArgs = r => `_tdyOpenSync(${_calEscAttr(JSON.stringify(String(r.id)))}${r.origin === 'calendar' && r.card_id && r.client_slug ? ',' + _calEscAttr(JSON.stringify(String(r.card_id))) + ',' + _calEscAttr(JSON.stringify(String(r.client_slug))) : ''})`;
     function _tdyPill(iso, due) {
@@ -703,11 +703,11 @@ import { _calSmmMediaGap } from './190-calendar-approval-comments.js';
     function _tdySmmRow(x, d) {
         if (x.kind === 'del') {
             const r = x.r, name = d.names[r.client_slug] || r.client_slug || '';
-            const card = r.origin === 'calendar' ? _tdyBtnCard('del', r.id) : '';
-            return `<div class="tdy-rw" data-k="d:${_calEscAttr(r.id)}">${_tdyAvatar(r.client_slug, name)}${_tdyPipe(r.status)}<div class="tdy-who">${card ? _tdyTitle(r.title || 'Untitled', 'Open card in Calendar', _tdyOpenArgs('del', r.id)) : _tdyTitle(r.title || 'Untitled', 'Open in SyncLinear', _tdySyncArgs(r))}<div class="tdy-cn">${_calEsc(name + (r.trialWaits ? ' · ' + r.trialWaits : ''))} ${_tdyPill(x.at, x.due)}</div></div>${card}${_tdyBtnSync(r.id, r.origin === 'calendar' ? r.card_id : '', r.client_slug)}</div>`;
+            const sample = r.origin === 'samples' && !!r.card_id, card = r.origin === 'calendar' || sample ? _tdyBtnCard('del', r.id, sample) : '';
+            return `<div class="tdy-rw" data-k="d:${_calEscAttr(r.id)}">${_tdyAvatar(r.client_slug, name)}${_tdyPipe(r.status)}<div class="tdy-who">${card ? _tdyTitle(r.title || 'Untitled', _tdyOpenArgs('del', r.id)) : _tdyTitle(r.title || 'Untitled', _tdySyncArgs(r))}<div class="tdy-cn">${_calEsc(name + (r.trialWaits ? ' · ' + r.trialWaits : ''))} ${_tdyPill(x.at, x.due)}</div></div>${card}${_tdyBtnSync(r.id, r.origin === 'calendar' ? r.card_id : '', r.client_slug)}</div>`;
         }
         const p = x.p, name = d.names[p.client] || p.client || '';
-        return `<div class="tdy-rw" data-k="p:${_calEscAttr(p.id)}">${_tdyAvatar(p.client, name)}<div class="tdy-who">${_tdyTitle(p.name || 'Untitled post', 'Open card in Calendar', _tdyOpenArgs('post', p.id))}<div class="tdy-cn">${_calEsc(name)} ${x.since == null ? _tdyPill(x.at) : _tdySincePill(x.since)}</div>${x.tweak && x.tweak !== true ? `<div class="tdy-cn tdy-tw-note">${_calEsc(x.tweak)}</div>` : ''}</div>${x.tweak ? '<span class="tdy-tw">Tweaks needed</span>' : ''}${_tdyBtnCard('post', p.id)}${_tdyBtnSync(p.video_deliverable_id || p.graphic_deliverable_id, p.id, p.client)}</div>`;
+        return `<div class="tdy-rw" data-k="p:${_calEscAttr(p.id)}">${_tdyAvatar(p.client, name)}<div class="tdy-who">${_tdyTitle(p.name || 'Untitled post', _tdyOpenArgs('post', p.id))}<div class="tdy-cn">${_calEsc(name)} ${x.since == null ? _tdyPill(x.at) : _tdySincePill(x.since)}</div>${x.tweak && x.tweak !== true ? `<div class="tdy-cn tdy-tw-note">${_calEsc(x.tweak)}</div>` : ''}</div>${x.tweak ? '<span class="tdy-tw">Tweaks needed</span>' : ''}${_tdyBtnCard('post', p.id)}${_tdyBtnSync(p.video_deliverable_id || p.graphic_deliverable_id, p.id, p.client)}</div>`;
     }
     function _tdyShortDate(iso) {
         const d = new Date(String(iso || '') + 'T12:00:00');
@@ -1266,11 +1266,11 @@ import { _calSmmMediaGap } from './190-calendar-approval-comments.js';
     }
     /* "Open card" always opens its own tab, on that exact Calendar card, using
        the same address _tdyCardInAddress writes (#calendar/<slug>/<card>). */
-    function _tdyCardTab(clientSlug, cardId) {
+    function _tdyCardTab(clientSlug, cardId, sample) {
         try {
             const slug = calClientSlug(clientSlug);
             if (!slug) return;
-            window.open(svRoute.fast('/' + _tdyCardHash(slug, cardId)), '_blank', 'noopener');
+            window.open(svRoute.fast('/' + (sample ? _tdyCardHash(slug, cardId).replace('#calendar/', '#sample-reviews/') : _tdyCardHash(slug, cardId))), '_blank', 'noopener');
         } catch (e) {}
     }
     /* Vigil's hand test, 2026-09-28: the address held only the client, so a
@@ -1314,7 +1314,7 @@ import { _calSmmMediaGap } from './190-calendar-approval-comments.js';
            card, and the address never carried the card either. Measured
            2026-10-08: all 261 open calendar-origin items carry a card id that
            is a card of their own client. */
-        _tdyCardTab(r.client_slug, r.card_id ? String(r.card_id) : '');
+        _tdyCardTab(r.client_slug, r.card_id ? String(r.card_id) : '', r.origin === 'samples');
     }
     function _tdyTeardown() { tdyState.gen++; _tdyStopLive(); }
 
