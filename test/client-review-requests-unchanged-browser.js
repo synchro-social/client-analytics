@@ -98,6 +98,10 @@
  * docs/ops/repairs/2026-12-23-calls-ask-permission-once.md: only the _writeUiGatewayPost hash was re-pinned. Its POST no
  * longer carries `cache: 'no-store'`, which made the browser ask its permission question before every save. The requests
  * above were compared with main's recording before the pin moved: unchanged.
+ *
+ * docs/ops/repairs/2026-12-24-quick-answers-and-sign-out.md: only the _calReviewRequestTweak hash was re-pinned. It now
+ * asks _calSaveFailure about its own two fields. The requests above were compared with main's recording before the pin
+ * moved: unchanged.
  */
 require('./helpers/single-file-index.js'); // split switch on: reads of index.html get the single-file page
 const fs = require('fs');
