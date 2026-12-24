@@ -130,6 +130,35 @@ async function answering(browser, origin) {
   await c.ctx.close();
 }
 
+// The bar is always in reach, also far down the page: the page goes up to the reason a save was refused, under the steps.
+async function refused(browser, origin) {
+  const t = await phone(browser, origin, [390, 664], { linkedParts: false });
+  t.state.writeRefuse = 99;
+  const err = () => t.page.evaluate(() => { const e = document.getElementById('svReviewStage').shadowRoot.querySelector('#drow .err:not(.slow)'); if (!e) return null; const b = e.getBoundingClientRect(); return { t: Math.round(b.top), b: Math.round(b.bottom), text: e.innerText.replace(/\s+/g, ' ') }; });
+  const seen = async over => { let e; for (let i = 0; i < 80; i++) { e = await err(); if (e && e.t >= 0 && e.b <= over) return e; await sleep(100); } return Object.assign({ late: true }, e); };
+  await t.page.evaluate(() => { const r = document.getElementById('svReviewStage').shadowRoot; r.querySelector('.view').scrollIntoView({ block: 'end' }); window.scrollBy(0, 400); });
+  await sleep(300);
+  const from = await t.page.evaluate(() => document.getElementById('svReviewStage').shadowRoot.getElementById('stepper').getBoundingClientRect().top);
+  expect(from < 0, 'the page is scrolled down (' + Math.round(from) + ')');
+  await tap(t, '[data-ok="video"]');
+  let e = await seen(606);
+  expect(!e.late && /Not saved/.test(e.text), 'an approval refused from far down the page: the reason is on screen (' + JSON.stringify(e) + ')');
+  await sleep(800);
+  if (await t.page.locator('#confirmOverlay.active').count()) await t.page.locator('#confirmOverlay').getByText('OK', { exact: true }).tap();
+  await sleep(400);
+  await tap(t, '.pl-go >> nth=1');
+  await until(t, x => /^Three habits/.test(x.text) && x.ok); await sleep(500);
+  await tap(t, '[data-chg="video"]');
+  await until(t, x => x.compose && !x.ok);
+  await inS(t.page, '#ta').fill('Please cut the pause');
+  await t.page.evaluate(() => window.scrollBy(0, 400)); await sleep(300);
+  await tap(t, '.compose button:has-text("Ask for change")');
+  e = await seen(664);
+  expect(!e.late && /Not saved.*Your unsent words/.test(e.text), 'so does a refused change, with the words in it (' + JSON.stringify(e) + ')');
+  expect(!t.errors.length, 'no page errors (' + t.errors.join(' | ') + ')');
+  await t.ctx.close();
+}
+
 async function month(browser, origin) {
   const now = new Date(), day = n => now.getFullYear() + '-' + String(now.getMonth() + 1).padStart(2, '0') + '-' + String(n).padStart(2, '0');
   const mk = (id, n, [v, g, c]) => Object.assign({}, cards('client')[0], { id, name: 'Post ' + id, status: v, order_index: n, scheduled_date: day(n), video_status: v, graphic_status: g, caption_status: c, video_deliverable_id: 'del_' + id, graphic_deliverable_id: 'gra_' + id, video_tweaks: '[]' });
@@ -177,7 +206,7 @@ async function month(browser, origin) {
   const origin = 'http://127.0.0.1:' + server.address().port;
   const browser = await chromium.launch();
   try {
-    for (const part of [sizes, wide, answering, month]) if (!process.argv[2] || process.argv[2] === part.name) await part(browser, origin);
+    for (const part of [sizes, wide, answering, refused, month]) if (!process.argv[2] || process.argv[2] === part.name) await part(browser, origin);
   } finally { await browser.close(); server.close(); }
   if (failures.length) { console.error('\n' + failures.length + ' of ' + checks + ' failed'); process.exit(1); }
   console.log('\nclient-phone-review-bar-browser: ' + checks + ' checks passed');
