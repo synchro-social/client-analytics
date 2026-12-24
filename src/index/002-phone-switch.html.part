@@ -59,7 +59,8 @@
             while (then.length && !moving) then.shift()();
         }
         function landed() { clearTimeout(moving); moving = 0; even(); }
-        addEventListener('popstate', function (e) {
+        var win = window;
+        win.addEventListener('popstate', function (e) {
             if (moving) { e.stopImmediatePropagation(); landed(); return; }
             if (!cur) return;
             var n = (e.state && e.state.svp) || 0, nav = e.state && e.state.nav, here = de.getAttribute('data-sv-page');
