@@ -895,7 +895,10 @@
             const heading = root.querySelector('[class$="-heading"]');
             const workspace = document.createElement('button'); workspace.type = 'button'; workspace.className = 'thumb-workspace';
             workspace.setAttribute('aria-label','Change client');
-            workspace.innerHTML = '<span></span>' + icon('down'); workspace.onclick = () => window.svPhoneOpenClientPicker();
+            workspace.innerHTML = '<span></span>' + icon('down'); workspace.onclick = e => {
+                if (window.svPhoneNew?.()) e.stopPropagation();   // else the page's own click outside closes the list as it opens (today it does)
+                window.svPhoneOpenClientPicker();
+            };
             heading.append(workspace);
             const detailHead = document.createElement('div'); detailHead.className = 'thumb-detail-head'; detailHead.hidden = true;
             detailHead.innerHTML = '<button type="button" aria-label="Back to collection">' + icon('back') + '</button><strong></strong><button type="button" aria-label="More card options">' + icon('list') + '</button>';

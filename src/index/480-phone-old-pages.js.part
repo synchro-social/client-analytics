@@ -1,1 +1,51 @@
-    /* THE NEW PHONE INTERFACE: the app's other pages under the new header and bar (480). */
+import { dismissConfirm, showConfirm } from './040-shared-briefs.js';
+import { svLayerClose, svLayerKeys } from './041-core-layers.js';
+import { _svpRoute, svpOn } from './410-phone-base.js';
+    /* THE NEW PHONE INTERFACE: the pages the old app still draws, between the new header and the new bar. Their look is all
+       css (028g). This part gives their own sheets, menus and boxes the phone's Back: while one is open there is one step
+       (003), and Back closes the top one the way Escape does on a computer, so a box that asks before it throws typed
+       words away still asks. */
+    const _svpOldLayers = new Map();
+    let _svpOldStep = null;
+    const _svpOldSeen = el => !!el && (el.checkVisibility ? el.checkVisibility({ visibilityProperty: true }) : getComputedStyle(el).visibility !== 'hidden' && el.getClientRects().length > 0);
+    const _svpOldParts = v => { const r = typeof v === 'function' ? v() : v; return typeof r === 'string' ? [...document.querySelectorAll(r)] : [].concat(r?.nodeType ? r : [...(r || [])]); };
+    // What closes the top one, or null when nothing is open. A box under a screen of the new interface does not count.
+    function _svpOldTop() {
+        const key = svLayerKeys().reverse().find(k => _svpOldParts(_svpOldLayers.get(k)?.region).some(_svpOldSeen));
+        if (key) return () => svLayerClose(key, 'escape');
+        const last = sel => [...document.querySelectorAll(sel)].filter(el => !el.closest('#svp') && _svpOldSeen(el)).pop();
+        const box = last('.confirm-overlay.active');   // a client's page has no layers, only this question
+        if (box) return () => { const x = box.querySelector('#resolveDestClose'); if (x) x.click(); else dismissConfirm(); };
+        const dialog = last('dialog[open]');
+        if (dialog) return () => { if (dialog.dispatchEvent(new Event('cancel', { cancelable: true })) && dialog.open) dialog.close(); };
+        const form = last('.cal-import-overlay.open:not(.is-entry)');
+        if (!form) return null;
+        return () => {
+            const shut = () => form.querySelector('.cal-import-x, #staffIdentityCancel')?.click();
+            const typed = [...form.querySelectorAll('textarea, input:not([type=hidden]):not([type=checkbox]):not([type=file])')].some(f => f.value !== f.defaultValue);
+            if (typed) showConfirm('Close without saving?', 'What you typed here is not saved yet.', shut, 'Close it', null, null, { label: 'Keep typing', run() {} }); else shut();
+        };
+    }
+    function _svpOldLook() {
+        if (_svpOldStep || !window.svPhoneNew?.() || !_svpOldTop()) return;
+        const step = how => {
+            clearInterval(tick);
+            _svpOldStep = null;
+            if (how === 'back' || how === 'leave') _svpOldTop()?.();
+            setTimeout(_svpOldLook, 0);   // another one under it, or one that did not want to close
+        };
+        step.old = true;
+        _svpOldStep = step;
+        window.svpStep.open(step);
+        const at = window.svpStep.size();
+        // Old boxes close in a dozen ways and tell nobody: look a few times a second, only while one is open.
+        const tick = setInterval(() => { if (window.svpStep.size() === at && !_svpOldTop()) window.svpStep.close(step); }, 150);
+    }
+    svpOn((kind, d) => {
+        if (kind === 'layer') { _svpOldLayers.set(d.key, d); setTimeout(_svpOldLook, 0); }
+        if (kind === 'place') _svpRoute();
+    });
+    const _svpOldEyes = new MutationObserver(_svpOldLook);
+    _svpOldEyes.observe(document.body, { childList: true });
+    new MutationObserver(_svpOldLook).observe(document.body, { subtree: true, attributes: true, attributeFilter: ['open'] });   // its own: a second look at the same element replaces the first
+    document.querySelectorAll('.confirm-overlay').forEach(el => _svpOldEyes.observe(el, { attributes: true, attributeFilter: ['class'] }));
