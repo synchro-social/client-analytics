@@ -1319,6 +1319,8 @@ import { svTrialFromSave, svTrialOnChange } from './189-trial-reels-card.js';
     function _ccFilteredKasperRows() {
         const q = String(_ccState.kasper.search || '').trim().toLowerCase();
         let rows = (_ccState.kasper.credentials || []).slice();
+        const only = window.svpOldOf?.()?.name;   // the new phone interface: the client in its header
+        if (only) return rows.filter(r => r.client_slug === calClientSlug(only)).sort((a, b) => String(a.platform || '').localeCompare(String(b.platform || '')));
         if (q) rows = rows.filter(r => [r.client_name, r.platform, r.label, r.handle, r.notes, r.status].some(v => String(v || '').toLowerCase().includes(q)));
         rows.sort((a, b) => {
             const au = _ccIsUnmatched(a) ? 0 : 1, bu = _ccIsUnmatched(b) ? 0 : 1;
@@ -1355,7 +1357,7 @@ import { svTrialFromSave, svTrialOnChange } from './189-trial-reels-card.js';
         // acts as a disclosure control (the client name, credential count and
         // any "needs review" chip stay visible while collapsed). The modal
         // (single client) is never collapsible.
-        const collapsible = scope === 'kasper';
+        const collapsible = scope === 'kasper' && !window.svpOldOf?.()?.name;
         const open = !collapsible || _ccExpanded.has(slug);
         const titleHtml = `<div><div class="cc-client">${unmatched ? 'Unmatched: ' : ''}${_ccEsc(clientName)}</div><div class="cc-client-meta"><span>${rows.length} ${window.svPhoneNew?.() ? 'login' : 'credential'}${rows.length === 1 ? '' : 's'}</span>${unmatched ? '<span class="cc-chip warn">' + (window.svPhoneNew?.() ? 'Choose a client' : 'no matching client — reassign') + '</span>' : (needsReview ? '<span class="cc-chip">' + (window.svPhoneNew?.() ? 'To check' : 'imported — glance &amp; confirm') + '</span>' : '')}</div></div>`;
         const headMain = collapsible
@@ -1474,6 +1476,8 @@ import { svTrialFromSave, svTrialOnChange } from './189-trial-reels-card.js';
 
     function _ccOpenEdit(id, scope, clientSlug) {
         scope = scope || 'kasper';
+        const only = !id && !clientSlug && scope === 'kasper' && window.svpOldOf?.()?.name;   // the new phone interface: for the client in its header
+        if (only) clientSlug = calClientSlug(only);
         // From the list on screen, never the Kasper store's possibly older copy
         // (the 2026-08-22 _ccFindIn fix had reached Mark reviewed only).
         const row = id ? _ccFindIn(id, scope) : null;

@@ -154,6 +154,54 @@ function ok(c, m) { if (!c) { failures.push(m); console.error('FAIL  ' + m); } e
     }
   }
 
+  {
+    // The pages the old app draws, under the new header (Sidney's walk, 24 Dec 2026).
+    const p5 = await at(390, 844, 'new'), go = async (x) => { await p5.evaluate((n) => navTo(n), x); await sleep(1500); };
+    const head = () => p5.evaluate(() => [document.querySelector('#svp .svp-who span').textContent, document.querySelector('#svp .svp-who small')?.textContent || '', document.querySelector('#svp .svp-me').dataset.svp].join(' / '));
+    const shown = (sel) => p5.evaluate((q) => [...document.querySelectorAll(q)].filter((e) => e.checkVisibility({ visibilityProperty: true })).length, sel);
+    const client = await p5.evaluate(() => svSharedClientGet()), names = { templates: 'Templates', 'filming-plans': 'Filming plans', 'tiktok-upload': 'Post', 'sample-reviews': 'Samples', 'client-credentials': 'Client logins' };
+    for (const [place, word] of Object.entries(names)) {
+      await go(place);
+      if (place === 'tiktok-upload') { await p5.evaluate((c) => svpOldPick(c), client); await sleep(400); }   // the form of Post keeps its own client
+      ok(await head() === `${client} / ${word} / menu`, `${word}: the client is the title, its own name stands under it (${await head()})`);
+      ok(!await shown('#content :is(.tpl-client-name, .back-btn, #fpSearchInput, #tkClientInput, #ccKasperSearch), #sxrView .thumb-workspace'), `${word}: no second title, search or step for the client`);
+      if (place === 'tiktok-upload') {
+        for (const w of [320, 390, 430]) {
+          await p5.setViewportSize({ width: w, height: 844 }); await sleep(200);
+          const gap = await p5.evaluate(() => { document.querySelectorAll('.tk-platform-switch .tk-q-tab').forEach((b) => { b.hidden = false; }); const r = [...document.querySelectorAll('.tk-platform-switch .tk-q-tab')].map((b) => { const x = document.createRange(); x.selectNodeContents(b); return x.getBoundingClientRect(); }); return r.length === 4 && r[0].left >= 0 && r[3].right <= innerWidth ? Math.min(...r.slice(1).map((x, i) => x.left - r[i].right)) : -1; });
+          ok(gap >= 10, `the four places of Post have room at ${w} (${Math.round(gap)} px between the words)`);
+        }
+        await p5.setViewportSize({ width: 390, height: 844 });
+      }
+    }
+    await p5.locator('#svp .svp-who').click(); await sleep(500);
+    await p5.locator('#svp .svp-clist [data-c=""]').click(); await sleep(700);
+    ok(await head() === 'All clients / Client logins / menu' && await shown('#ccKasperSearch') === 1, `every client is the first row of the sheet, and brings the search back (${await head()})`);
+
+    await go('workload');
+    ok(await shown('#wlView .svp-oldfail, .workload-view .svp-oldfail') === 1 && !await shown('.thumb-wl-header'), 'Workload that did not load says so once, without empty dates over it');
+    // The lab has no board, so it gets one that loaded, with one piece of work today.
+    const board = () => p5.evaluate(() => { const day = wlWorkloadTodayISO(); wlState.error = null; wlState.loading = false; wlState.planStatus = 'ready'; const work = { id: 'w1', identifier: 'VID-1', title: 'One video', assigneeId: 'e1', assigneeName: 'Editor One', clientName: 'Client One', teamKey: 'VID', teamName: 'Video', dueDate: day, workloadUnits: 1 }; wlState.allActiveSubs = [work]; wlState.calendarByDate = new Map([[day, [work]]]); renderWorkloadAll(); });
+    await board(); await p5.evaluate(() => document.querySelector('[data-thumb-wl-mode=week]').click()); await board(); await sleep(400);
+    ok(await shown('.wl-week .thumb-wl-person') === 1 && await shown('.thumb-wl-header') === 1, 'a day with work shows who does it, one line each, under the dates');
+    const wl = await p5.evaluate(() => { const y = (q) => document.querySelector(q)?.getBoundingClientRect(); return { tabs: y('.thumb-wl-nav')?.top, week: document.querySelector('.thumb-wl-header strong').textContent, boxes: document.querySelectorAll('.workload-day').length, at: document.querySelector('.thumb-wl-content')?.scrollTop }; });
+    ok(wl.tabs >= 44 && wl.tabs < 120 && /\d+ to \d+/.test(wl.week) && !wl.boxes && !wl.at, `the Week of Workload opens from the top, with its tabs and its dates, and no empty boxes (${JSON.stringify(wl)})`);
+    await p5.locator('[data-thumb-wl-step="1"]').click(); await sleep(400);
+    ok(await p5.evaluate((w) => document.querySelector('.thumb-wl-header strong').textContent !== w, wl.week) && await shown('.thumb-wl-now') === 1, 'its arrow goes a week on, and Today is there to come back');
+
+    let dead = true;
+    await p5.route(/functions\/v1\/crm-leads/, (route) => route.fulfill({ status: dead ? 500 : 200, contentType: 'application/json', headers: { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*' }, body: JSON.stringify(dead ? { ok: false } : { ok: true, people: [], due_people: [], calls_passed: [], sends_today: [], sequences: [], n8n: [], rows: [] }) }));
+    await go('leads');
+    const leads = () => p5.evaluate(() => ({ fails: document.querySelectorAll('#crmPage [role=alert], .crm-sad').length, asks: /\?/.test(document.querySelector('.crm-home-tiles').textContent), high: [...document.querySelectorAll('.crm-home-tile')].map((b) => Math.round(b.offsetHeight)).join() }));
+    const bad = await leads(); dead = false;
+    ok(bad.fails === 1 && !bad.asks, `Leads that did not load say so once, without question marks (${JSON.stringify(bad)})`);
+    await p5.locator('.crm-sad button').click(); await sleep(1200);
+    const good = await leads();
+    ok(!good.fails && good.high === bad.high, `Try again fills the same tiles, in the same size (${JSON.stringify(good)})`);
+    ok(await p5.evaluate(() => { const n = document.querySelector('.crm-crumbs'); return n.scrollWidth <= n.clientWidth + 4 || n.hasAttribute('data-more-right'); }), 'its sections fit, or fade where they go on');
+    await p5.close();
+  }
+
   ok(!errs.length, 'no page errors (' + errs.slice(0, 3).join(' | ') + ')');
   await S.ctx.close();
   if (failures.length) { console.error(`\n${failures.length} check(s) failed`); process.exit(1); }

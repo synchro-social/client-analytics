@@ -2769,6 +2769,7 @@ import { calClientSlug } from './130-calendar-model-cache.js';
         mount: mountTiktokUploadView,
         teardown: _tkTeardown,
         isMounted: () => _tkMounted,
+        pick: _tkPickClient,
         // A roster arriving late redraws the form; the Instagram side needs the same refresh when it is the one showing.
         renderForm: () => { _tkRenderForm(); if (_tkPanelSide()) refreshInstagramForm(); }
     });
