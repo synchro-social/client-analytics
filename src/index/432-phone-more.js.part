@@ -1,2 +1,174 @@
-    function svpPostMore(pid) { }
-export { svpPostMore };
+import { dismissConfirm } from './040-shared-briefs.js';
+import { _syncviewStaffCan } from './100-onboarding-staff-controls.js';
+import { CAL_COMPONENTS, CAL_REVIEW_COMPONENTS, CAL_STATUSES } from './120-calendar-flags-write-repair.js';
+import { CAL_COLORS, CAL_COLOR_HEX, _calPendingEdits, _calPostColor, _calSetCardColor } from './130-calendar-model-cache.js';
+import { _calSendKasperUrgentSlack, _calSendUrgentSlack, _calShowKasperUrgent, _calUrgentSentForCurrentRound } from './140-calendar-legacy-outbox.js';
+import { _calIsFrameLink, _calLinkLabel, _calRenderBody, _calStatusLabel } from './160-calendar-organize-ui.js';
+import { _calAwaitCardSave, _calConflicts, _calFlushCardSave, _calMarkPosted, _calSetAllStatus, _calStageStatuses } from './170-calendar-links-status.js';
+import { _calCloseCaptionPromptModal, archiveCalPost } from './180-calendar-native-post-media.js';
+import { svAlfredStatusList } from './188-review-stage-switch.js';
+import { svTrialShownFiles } from './189-trial-reels-card.js';
+import { _calShowUrgent } from './190-calendar-approval-comments.js';
+import { svCardDownload } from './193-card-download.js';
+import { svCardHistoryIn } from './199-card-history.js';
+import { _clClientWhy, _clCopyClient, _clCopyTeam } from './199-card-links.js';
+import { _isClientLink } from './260-production-refresh-boot.js';
+import { svpAll, svpEsc, svpIcon, svpOne, svpPage, svpPost, svpSay, svpSheet, svpSkin } from './410-phone-base.js';
+import { SVP_FIELD, SVP_LOUD, SVP_STAMPS, svpLanded, svpName, svpOwnStatus, svpText } from './415-phone-edit.js';
+import { _svpArchiving } from './430-phone-post.js';
+    /* THE NEW PHONE INTERFACE: everything rare about one post. What a person does often is on the post itself (430); here
+       are four quick ones (copy a link, download, open the video, history) and a short list. Saving is the Calendar's own
+       (130, 170, 180); nothing here sends anything itself. */
+    Object.assign(SVP_FIELD, { asset_url: 'Video link', thumbnail_url: 'Thumbnail link' });
+    const svpRowHtml = (a, icon, words, em = '', cls = '') => `<button type="button" class="svp-row ${cls}" data-a="${a}">${svpIcon(icon)}<span>${svpEsc(words)}</span>${em ? `<em>${svpEsc(em)}</em>` : ''}</button>`;
+    const _svpUrl = u => { const s = String(u || '').trim().split(/\s+/)[0]; return !s ? '' : /^https?:\/\//i.test(s) ? s : /^[\w-]+(\.[\w-]+)+/.test(s) ? 'https://' + s : ''; };
+    const _svpAsking = () => document.getElementById('confirmOverlay')?.classList.contains('active');
+    /* The app's own question boxes and windows know nothing of phone Back: while el is up it is one step (003).
+       isUp(): is it still there; shut(): close it. */
+    function svpHold(isUp, shut) {
+        if (!isUp()) return;
+        let by = false;
+        const step = () => { by = true; clearInterval(t); if (isUp()) shut(); }, t = setInterval(() => { if (!isUp()) { clearInterval(t); if (!by) window.svpStep.close(step); } }, 120);
+        window.svpStep.open(step);
+    }
+    const svpHoldAsk = () => svpHold(_svpAsking, dismissConfirm);
+
+    function svpPostMore(pid) {
+        const p = svpPost(pid);
+        if (!p || _isClientLink) return;
+        _svpArchiving.delete(String(pid));
+        const own = svpOwnStatus(p), video = _svpUrl((svTrialShownFiles(p) || p).asset_url), color = _calPostColor(p), alt = String(p.caption_alt || '').trim() || String(p.caption_alt_platform || '').trim();
+        const where = u => _calIsFrameLink(u) ? 'Frame.io' : _calLinkLabel(u);
+        const told = k => _calUrgentSentForCurrentRound(p, k), ping = _calShowUrgent(p, 'video'), kasper = CAL_REVIEW_COMPONENTS.some(c => _calShowKasperUrgent(p, c));
+        const tile = (tag, a, icon, words) => `<${tag} data-a="${a}">${svpIcon(icon, 26)}<span>${words}</span></${tag.split(' ')[0]}>`;
+        svpSheet({ label: 'More', post: p, cls: 'svp-moresheet', html: `<div class="svp-sh"><span class="svp-pic"></span><span class="svp-nm">${svpEsc(svpName(p))}</span></div>
+            <div class="svp-box"><div class="svp-tiles">${tile('button type="button"', 'link', 'link', 'Copy link')}${tile('button type="button"', 'get', 'get', 'Download')}${video ? tile(`a href="${svpEsc(video)}" target="_blank" rel="noopener noreferrer"`, 'open', 'out', 'Open video') : ''}${tile('button type="button"', 'history', 'clock', 'History')}</div>
+            ${own ? svpRowHtml('all', 'check', 'Set all statuses') : svpRowHtml('posted', 'check', 'Mark as posted')}
+            ${ping ? svpRowHtml('ping', 'bolt', told('editor') ? 'The editor was told it is urgent' : 'Tell the editor it is urgent', '', told('editor') ? 'is-off' : '') : ''}
+            ${kasper ? svpRowHtml('kasper', 'bolt', told('kasper') ? 'Kasper was told it is urgent' : 'Tell Kasper it is urgent', '', told('kasper') ? 'is-off' : '') : ''}
+            ${own ? svpRowHtml('asset_url', 'video', 'Video link', video ? where(p.asset_url) : 'Add it') : ''}
+            ${svpRowHtml('thumbnail_url', 'graphic', 'Thumbnail link', _svpUrl(p.thumbnail_url) ? where(p.thumbnail_url) : 'Add it')}
+            ${alt ? svpRowHtml('caption_alt', 'caption', 'Other caption') : ''}
+            <div class="svp-row svp-colors" role="radiogroup" aria-label="Colour">${svpIcon('drop')}<span>Colour</span>${['', ...CAL_COLORS].map(c => `<button type="button" role="radio" data-color="${c}" aria-checked="${c === color}" aria-label="${c ? c[0].toUpperCase() + c.slice(1) : 'No colour'}"${c ? ` style="--c:${CAL_COLOR_HEX[c]}"` : ''}></button>`).join('')}</div>
+            ${svpRowHtml('archive', 'box', 'Archive')}</div>`,
+            wire(el, sheet) {
+                let done = false;
+                // A second sheet comes after this one, never on top of it.
+                const then = fn => { if (done) return; done = true; sheet.close(); fn(); };
+                svpOne('.svp-box', el).onclick = e => {
+                    const c = e.target.closest('[data-color]'), a = e.target.closest('[data-a]')?.dataset.a;
+                    if (c) {
+                        if (c.getAttribute('aria-checked') === 'true') return;
+                        svpAll('[data-color]', el).forEach(b => b.setAttribute('aria-checked', b === c));
+                        return _calSetCardColor(null, pid, c.dataset.color);
+                    }
+                    if (!a || !svpPost(pid)) return;
+                    if (a === 'open') return void setTimeout(() => then(() => {}), 60);
+                    if (e.target.closest('.is-off')) return;
+                    if (a === 'link') return then(() => svpCopyLink(pid));
+                    if (a === 'get') return then(() => _svpDownload(pid));
+                    if (a === 'history') return then(() => svpHistory(pid));
+                    if (a === 'all') return then(() => svpSetAll(pid));
+                    if (a === 'posted') return then(() => { _calMarkPosted(pid); svpHoldAsk(); });
+                    if (a === 'ping' || a === 'kasper') return then(() => svpUrgent(pid, a === 'kasper'));
+                    if (a === 'archive') return then(() => { _svpArchiving.add(String(pid)); archiveCalPost(svpPost(pid).id); svpHoldAsk(); });
+                    then(() => _svpLinkText(pid, a));
+                };
+            } });
+    }
+
+    function _svpLinkText(pid, fld) {
+        const page = svpText(pid, fld), box = page && svpOne('textarea', page.el);
+        if (!box || !/_url$/.test(fld)) return;
+        box.placeholder = 'Paste the link'; box.inputMode = 'url'; box.autocapitalize = 'off'; box.setAttribute('autocorrect', 'off'); box.spellcheck = false;
+    }
+    function _svpDownload(pid) {
+        svpSay('Getting the files. This can take a moment.', '', null, 20000);
+        svCardDownload(null, svpPost(pid).id);
+    }
+
+    /* A link to this post, for the team or for the client. The copy itself has to start inside the tap (199). */
+    function svpCopyLink(pid) {
+        const p = svpPost(pid);
+        if (!_syncviewStaffCan('review-link')) return _clCopyTeam('cal', p.id, null);
+        const why = _clClientWhy('cal', p.id);
+        svpSheet({ label: 'Copy a link', post: p, html: `<div class="svp-sh"><span>Copy a link</span></div><div class="svp-ask"><button type="button" class="svp-main1" data-k="team">For the team</button><button type="button" class="svp-main2" data-k="client"${why ? ' disabled' : ''}>For the client</button>${why ? `<p class="svp-why">${svpEsc(why.replace('’', "'"))}</p>` : ''}</div>`,
+            wire(el, sheet) { el.onclick = e => { const k = e.target.closest('[data-k]')?.dataset.k; if (!k || !sheet.open) return; (k === 'team' ? _clCopyTeam : _clCopyClient)('cal', p.id, null); sheet.close(); }; } });
+    }
+
+    /* What happened to this post, newest first: the app's own list (199-card-history) on a page of this interface. */
+    function svpHistory(pid) {
+        const p = svpPost(pid);
+        let out = null;
+        svpPage({ label: 'History', title: 'History', sub: svpName(p), cls: 'svp-hist', html: '<div class="svp-scroll svh-body" tabindex="-1"></div>', onClose() { out?.(); }, wire(el) {
+            out = svCardHistoryIn(el, p.id);
+            // "See the versions" opens the app's own window of captions (its button does that itself): phone Back closes it first.
+            el.addEventListener('click', e => { if (e.target.closest('.svh-lk')) setTimeout(() => svpHold(() => document.getElementById('calPromptOverlay')?.classList.contains('open'), () => _calCloseCaptionPromptModal()), 0); });
+        } });
+    }
+
+    /* Slack: the app asks its own question first, sends once per round, and says how it went. */
+    function svpUrgent(pid, kasper) {
+        const btn = document.createElement('button');    // the app writes "Sent" and "Queued" into the button that was pressed
+        btn.dataset.urgentSent = '0';
+        (kasper ? _calSendKasperUrgentSlack : _calSendUrgentSlack)({ preventDefault() {}, stopPropagation() {}, currentTarget: btn }, svpPost(pid).id);
+        // Its boxes come one after the other, each one step for phone Back; in between the person sees that it is on its way.
+        let up = false, was = false, said = false;
+        const end = Date.now() + 60000, look = () => {
+            const now = _svpAsking();
+            if (now && !up) svpHoldAsk();
+            if ((up && !now && !(btn.disabled && !/^(Sent|Check|Queued|Earlier)/.test(btn.textContent))) || Date.now() > (was ? end : end - 40000)) return clearInterval(t);
+            if (!now && btn.disabled && !said) { said = true; svpSay('Telling them now', '', null, 15000); }
+            up = now; was ||= now;
+        }, t = setInterval(look, 80);
+        look();
+    }
+
+    /* ---- one status for every part ---- */
+    function svpSetAll(pid) {
+        const p = svpPost(pid);
+        const list = svAlfredStatusList(CAL_STATUSES).map(s => `<button type="button" class="svp-st" data-s="${svpEsc(s)}" style="${svpSkin(s)}"><span style="margin:0">${svpEsc(_calStatusLabel(s))}</span></button>`).join('');
+        svpSheet({ label: 'Set all statuses', post: p, html: `<div class="svp-sh"><span>Set all statuses</span></div><div class="svp-box svp-pick">${list}</div>`,
+            wire(el, sheet) {
+                let done = false;
+                const go = s => { if (done) return; done = true; sheet.close(); _svpSetAllGo(pid, s); };
+                svpOne('.svp-pick', el).onclick = e => {
+                    const s = e.target.closest('.svp-st')?.dataset.s;
+                    if (!s) return;
+                    if (!SVP_LOUD.includes(s)) return go(s);
+                    svpOne('.svp-sh', el).innerHTML = `<span>${svpEsc(_calStatusLabel(s))}</span>`;
+                    const box = svpOne('.svp-pick', el); box.className = 'svp-ask'; box.onclick = null;
+                    box.innerHTML = '<p>Every part of this post changes, and the team gets a message in Slack about it.</p><button type="button" class="svp-main1">Change all statuses</button><button type="button" class="svp-main2">Not now</button>';
+                    svpOne('.svp-main1', box).onclick = () => go(s); svpOne('.svp-main2', box).onclick = () => sheet.close();
+                };
+            } });
+    }
+    async function _svpSetAllGo(pid, s) {
+        const p = svpPost(pid), id = p?.id, keys = CAL_COMPONENTS.map(c => c + '_status');
+        if (!p) return;
+        if (navigator.onLine === false) return svpSay('No internet. The statuses did not change.');
+        const was = Object.fromEntries([...keys, ...SVP_STAMPS].map(k => [k, p[k] || ''])), moved = () => keys.filter(k => svpPost(pid)?.[k] === s && was[k] !== s);
+        _calSetAllStatus(id, s);
+        svpHoldAsk();
+        // The app may ask something first; whatever is answered, this only tells what really changed.
+        while (!moved().length) { if (!_svpAsking()) { await new Promise(r => setTimeout(r, 200)); if (!moved().length && !_svpAsking()) return; } await new Promise(r => setTimeout(r, 100)); }
+        const ks = moved();
+        window.svpTell('cal');
+        if (!_svpAsking()) svpSay('All set to ' + _calStatusLabel(s), 'Undo', () => _svpUndoAll(pid, s, ks, was)); else { svpHoldAsk(); }
+        await svpLanded(pid);
+    }
+    async function _svpUndoAll(pid, s, keys, was) {
+        await _calAwaitCardSave(pid);
+        const p = svpPost(pid);
+        if (!p) return;
+        const back = keys.filter(k => p[k] === s && !(_calConflicts[pid]?.fields[k] && !_calConflicts[pid].fields[k].resolved));
+        if (!back.length) return svpSay('It was changed again since');
+        _calStageStatuses(p, p.id, Object.fromEntries(back.map(k => [k, was[k]])));
+        const b = _calPendingEdits[p.id];
+        if (!b) return;                                    // an empty bucket would send the whole card
+        for (const k of SVP_STAMPS) if (was[k] && !p[k]) { p[k] = was[k]; b[k] = was[k]; }
+        _calRenderBody({ preserveScroll: true, statusPost: p });
+        _calFlushCardSave(p.id);
+        if (await svpLanded(pid)) svpSay('The statuses are back as they were');
+    }
+export { svpHold, svpPostMore, svpRowHtml };

@@ -288,6 +288,13 @@ import { _svuAvatar } from './327-core-unread-badges.js';
         st.host.remove();
         svLayerRelease('card-history', { focus: true });
     }
+    // The same list inside a page of the new phone interface (432): host holds a .svh-body. Returns what to call when it closes.
+    function svCardHistoryIn(host, pid) {
+        svCardHistoryClose();
+        const st = _svh = { surface: 'calendar', pid, client: String(calState.client || ''), slug: calClientSlug(calState.client || ''), rows: null, host };
+        _svhRead();
+        return () => { if (_svh === st) _svh = null; };
+    }
     function _svhCaptionCan() { return !!_svh && _svh.surface === 'calendar' && svCaptionHistoryOn() && calState.posts.some(p => p.id === _svh.pid); }
     function _svhCaption() { if (_svhCaptionCan()) window._calOpenCaptionHistory(_svh.pid); }
     /* The button, for the card's window, the Sheet's card and the Samples card. */
@@ -300,4 +307,4 @@ import { _svuAvatar } from './327-core-unread-badges.js';
     Object.assign(window, {
         _svhCaption, _svhRead, svCardHistoryClose, svCardHistoryToggle
     });
-export { svCardHistoryBtnHtml };
+export { svCardHistoryBtnHtml, svCardHistoryIn };
