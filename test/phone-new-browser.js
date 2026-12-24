@@ -387,6 +387,32 @@ function ok(c, m) { if (!c) { failures.push(m); console.error('FAIL  ' + m); } e
     const good = await leads();
     ok(!good.fails && good.high === bad.high, `Try again fills the same tiles, in the same size (${JSON.stringify(good)})`);
     ok(await p5.evaluate(() => { const n = document.querySelector('.crm-crumbs'); return n.scrollWidth <= n.clientWidth + 4 || n.hasAttribute('data-more-right'); }), 'its sections fit, or fade where they go on');
+
+    // A review (455), given its posts by hand: the next post hangs beside this one under the finger, a second quick push counts,
+    // 'on' goes to the part that still waits before it leaves the post, and the box for a change keeps its width above a keyboard.
+    const rv = await p5.evaluate(async () => {
+      const base = calState.posts.find((p) => p.name), wait = (ms) => new Promise((r) => setTimeout(r, ms)), part = (key) => ({ key, st: 'wait' });
+      const items = [1, 2, 3, 4].map((n) => ({ id: 'rv' + n, post: { ...base, id: 'rv' + n, asset_url: '', caption: 'Words ' + n }, name: 'Post ' + n, parts: [part('graphic'), part('caption')] }));
+      const r = window.__rv = svpReview({ look: 'card', auto: false, list: () => items, approve: async () => '', change: async () => '' }); await wait(900);
+      const el = r.el, card = () => el.querySelector('.svp-rvc:not([inert])'), x = (n) => n && Math.round(n.getBoundingClientRect().left);
+      const fire = (type, at) => card().querySelector('h2').dispatchEvent(new PointerEvent(type, { bubbles: true, cancelable: true, composed: true, clientX: at, clientY: 90, pointerId: 5, pointerType: 'touch', isPrimary: true }));
+      const push = async (hold) => { fire('pointerdown', 300); for (const at of [280, 250, 210, 170]) { await wait(16); fire('pointermove', at); } if (hold) return; fire('pointerup', 170); };
+      await push(true); const mid = [x(card()), x(el.querySelector('.svp-rvc[inert]')), el.querySelector('.svp-rvc[inert] h2')?.textContent, innerWidth]; fire('pointerup', 170);
+      await wait(60); await push(); await wait(700); const two = r.id;
+      r.go('rv3', 'caption'); await wait(500); r.next(false); await wait(200);
+      return { mid, two, on: [r.id, r.part], cards: el.querySelectorAll('.svp-rvc').length };
+    });
+    ok(rv.mid[0] < -60 && rv.mid[2] === 'Post 2' && Math.abs(rv.mid[1] - rv.mid[0] - rv.mid[3] - 4) < 2, `the next post is there under the finger (${JSON.stringify(rv.mid)})`);
+    ok(rv.two === 'rv3' && rv.cards === 1, `two quick pushes go two posts on (${rv.two}, ${rv.cards})`);
+    ok(rv.on.join() === 'rv3,graphic', `on: the part that still waits comes first (${rv.on})`);
+    await p5.evaluate(() => { __rv.ask(); }); await p5.setViewportSize({ width: 390, height: 360 }); await sleep(500);
+    const box = await p5.evaluate(() => document.querySelector('#svp .svp-askc textarea').offsetWidth); await p5.setViewportSize({ width: 390, height: 844 });
+    ok(box > 300, `the box for a change stays wide above a keyboard (${box})`);
+    await p5.goBack(); await sleep(400); await p5.goBack(); await sleep(400);
+    // A side board is the old page with its own buttons at the bottom: the bar of places stays away from them.
+    const bar = () => p5.evaluate(() => getComputedStyle(document.querySelector('#svp .svp-bar')).display);
+    const was = await bar(); await p5.evaluate(() => { window.__svAlfredBoard = true; navTo('home'); navTo('kasper'); }); await sleep(900);
+    ok(was !== 'none' && await bar() === 'none', `a side board has no bar of places over its buttons (${was}, ${await bar()})`);
     await p5.close();
   }
 

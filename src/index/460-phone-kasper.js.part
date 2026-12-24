@@ -281,7 +281,7 @@ import { svpChanged, svpReview } from './455-phone-review.js';
         if (_svpK.rv) return;
         const one = sent && _svpKItem(sent, true);
         const rv = _svpK.rv = svpReview({
-            at, part, look: 'full', back: one ? undefined : { review: 'kasper' },
+            at, part, look: 'full', back: one ? undefined : { review: 'kasper' }, from: id => svpAll('.svp-krow', _svpK.root).find(r => r.dataset.id === id)?.firstElementChild,
             moved: (id, c) => { if (!one) _svpRvAt('kasper', id, c); },
             list: () => one ? [one] : _svpKSplit().mine.map(it => _svpKItem(it)),
             approve: svpKApprove, change: svpKChange, ask: _svpKAsk,

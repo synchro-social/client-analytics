@@ -28,6 +28,7 @@ import { svpName } from './415-phone-edit.js';
              stay: 'Words',           // one opened post: nothing moves on, and a part that does not wait has this one button (it opens notes)
              gone: 'Words',           // said when the post does not wait for this person any more
              back: {},                // optional, on a page of its own: kept on its browser step, so a reload can open it again (440)
+             from(id),                // optional, on a page of its own: this post's small picture in the list. It grows out of it and goes back into it
              front(then),             // optional, with host: bring this page back into view, then call then()
              moved(id, part), onClose(how),
          });
@@ -260,6 +261,7 @@ import { svpName } from './415-phone-edit.js';
         }
 
         /* ---- moving ---- */
+        let land = null;        // ends the flight of a picture that has not landed yet (fly)
         const leave = id => { if (item(id)?.parts.some(p => S.told.has(key(id, p.key))) && !waits(id)) o.answered?.(id); };
         /* The posts lie one after the other on a strip: the one on show, the next one, and beside them (side) the one that is
            pulled in or has just left. H carries the strip; its place is that of the one on show, so a finger can take it over at any moment. */
@@ -284,7 +286,7 @@ import { svpName } from './415-phone-edit.js';
             const k = part && partOf(id, part) ? part : opens(id);
             if (S.cur?.id === id) return show(k);
             const old = S.cur, x = old && H.hold(), card = [S.nxt, ...S.side.map(s => s.card)].find(c => c?.id === id) || build(id), dir = back ? -1 : 1;
-            clearTimeout(S.timer);
+            clearTimeout(S.timer); land?.();
             [S.nxt, ...S.side.map(s => s.card)].forEach(c => { if (c && c !== card) c.el.remove(); });
             S.nxt = null; S.cur = card; S.part = ''; S.side = old ? [{ card: old, at: -dir }] : [];
             el.classList.remove('is-end'); put(svpOne('.svp-rve', el), '');
@@ -442,21 +444,57 @@ import { svpName } from './415-phone-edit.js';
             drop(id) { id = String(id); const n = nextId(id), here = S.cur?.id === id; S.gone.add(id); if (here) { if (n) { go(n); still(SVP_RV_LOOK); } else finish(); } S.ids = S.ids.filter(x => x !== id); draw(); return () => { S.gone.delete(id); if (S.open) { read(); if (waits(id)) go(id); } }; },
             close() { if (layer) layer.close(); else if (S.open) { shut(); el.remove(); o.onClose?.('close'); } },
         };
-        let layer = null;
+        /* The picture of the row grows into its place here and goes back into it, as on the Calendar (430): a copy of it flies,
+           under the words of this page and over the list, while the one gives way to the other (.is-fly). Answers false when
+           there is no such picture in sight; else what the movement of closing waits for. */
+        function fly(back) {
+            const at = S.cur && !svpCalm.matches && o.from?.(S.cur.id), a = at && svpOne('img.ok', at), c = S.cur?.el, box = a && !/caption|title/.test(S.part) && !c.matches('.is-held, .is-pics') && svpOne('.svp-rvs > .svp-pic img', c), y = box && at.getBoundingClientRect();
+            if (!box || y.bottom < 60 || y.top > innerHeight - 60) return false;
+            const n = a.cloneNode(), ground = document.createElement('div'), W = a.naturalWidth, H = a.naturalHeight, spot = (m, round) => {
+                const r = m.getBoundingClientRect(), q = getComputedStyle(m), s = Math[q.objectFit === 'cover' ? 'max' : 'min'](r.width / W, r.height / H), [px, py] = q.objectPosition.split(' ').map(x => parseFloat(x) / 100), x = (r.width - W * s) * px, y = (r.height - H * s) * py, cut = v => Math.max(0, v) / s + 'px';
+                return { transform: `translate(${r.left + x}px,${r.top + y}px) scale(${s})`, clipPath: `inset(${cut(-y)} ${cut(W * s + x - r.width)} ${cut(H * s + y - r.height)} ${cut(-x)} round ${parseFloat(round) / s}px)` };
+            };
+            const low = () => spot(a, getComputedStyle(at).borderRadius), high = () => spot(box, getComputedStyle(box.closest('.svp-rvs')).borderRadius), first = back ? high() : low();
+            const words = svpAll(`.svp-rvc:not([inert]) > :not(.svp-rvs, .svp-rvg${full ? '' : ', .svp-rvl'}), ${full ? '.is-next' : '.svp-rvc:not([inert]) > .svp-rvl > *'}, :scope > .svp-rb`, el), under = [ground, svpOne('.svp-rvg', c)], to = back ? 0 : 1, all = [];
+            ground.className = 'svp-rvfloor'; ground.style.background = getComputedStyle(c).backgroundColor;
+            n.className = 'svp-rvfly'; n.width = W; n.height = H; Object.assign(n.style, first);
+            el.prepend(ground); svpOne('.svp-rvs', c).after(n); a.style.visibility = 'hidden'; el.classList.add('is-fly');
+            all.push(...under.map(x => svpMove(x, [{ opacity: 1 - to }, { opacity: to }], back ? 240 : 170)), ...words.map(x => svpMove(x, back ? [{ opacity: 1 }, { opacity: 0 }] : [{ opacity: 0 }, { opacity: 0, offset: .3 }, { opacity: 1 }], back ? 130 : 320)));
+            const mine = land = () => { land = null; a.style.visibility = ''; el.classList.remove('is-fly'); if (!back) all.forEach(x => x.cancel()); n.remove(); ground.remove(); };
+            const gone = () => { a.style.visibility = ''; n.remove(); };
+            if (back) return svpMove(n, [first, low()], 280).finished.then(gone, gone);
+            // The frame has its size one picture later (fits).
+            requestAnimationFrame(() => requestAnimationFrame(async () => {
+                if (land !== mine) return;
+                await svpMove(n, [first, high()]).finished;
+                if (land !== mine) return;
+                el.classList.remove('is-fly'); a.style.visibility = '';
+                await svpMove(n, [{ opacity: 1 }, { opacity: 0 }], 120).finished;
+                if (land === mine) mine();
+            }));
+            return true;
+        }
+        let layer = null, come = null;
         el.innerHTML = `<div class="svp-rve svp-say"></div>${o.host ? '' : `<button type="button" class="svp-rb is-l" data-svp="back" aria-label="Back">${svpIcon('left')}</button>`}`;
         if (o.host) o.host.append(el);
         else {
             hideToast(); svpSettle(260);
             el.setAttribute('role', 'dialog'); el.setAttribute('aria-modal', 'true'); el.setAttribute('aria-label', 'Review');
             svpRoot().append(el);
-            const a = svpMove(el, [{ transform: 'translateY(60px)', opacity: 0 }, { transform: 'none', opacity: 1 }], 260);
-            a.finished.then(() => a.cancel()).catch(() => {});
+            let a = { cancel() {} };
             layer = svpLayer(el, null, (how, slid) => {
                 shut(); svpToastAt(92); o.onClose?.(how);
-                const n = svpNow(el); a.cancel();
+                const n = svpNow(el); a.cancel(); land?.();
                 if (how === 'leave' || slid) return;
+                const down = fly(true);
+                if (down) return down;
                 return svpMove(el, [n, { transform: 'translateY(60px)', opacity: 0 }], 220).finished;
             }, o.back);
+            come = () => {
+                if (fly()) return;
+                a = svpMove(el, [{ transform: 'translateY(60px)', opacity: 0 }, { transform: 'none', opacity: 1 }], 260);
+                a.finished.then(() => a.cancel()).catch(() => {});
+            };
             el.focus({ preventScroll: true });
         }
         const pics = () => { if (!S.open) return removeEventListener('sv-carousel-preview', pics); [S.cur, S.nxt].forEach(c => { if (c?.folder === null) stage(c, c.el.dataset.part); }); };
@@ -466,6 +504,7 @@ import { svpName } from './415-phone-edit.js';
         read();
         const first = S.ids.includes(String(o.at)) ? String(o.at) : S.ids.find(waits);
         if (first) go(first, o.part); else finish();
+        if (layer) come();
         return me;
     }
 

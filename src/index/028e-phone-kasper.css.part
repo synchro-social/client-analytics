@@ -24,6 +24,10 @@
         #svp .svp-rvi em { font-style: normal; font-weight: 700; }
         #svp .svp-rvi em:empty { display: none; }
         #svp .svp-rvs { overflow: hidden; }
+        #svp .svp-rvfly { position: fixed; left: 0; top: 0; max-width: none; transform-origin: 0 0; pointer-events: none; }
+        #svp .svp-rvfloor { position: absolute; inset: 0; }
+        #svp .is-page.is-fly.svp-rv, #svp .is-page.is-fly .svp-rvc { background: none; }
+        #svp .is-fly .svp-rvs { opacity: 0; }
         #svp .svp-rvs > .svp-pic, #svp .svp-rvs > .svp-slides { position: absolute; inset: 0; height: 100%; background: none; opacity: 0; }
         #svp .svp-rvs > .svp-pic img, #svp .svp-rvs > .svp-slides img { object-fit: contain; object-position: 50% 50%; }
         #svp .svp-rvc[data-part=graphic] .svp-rvs > .svp-pic, #svp .svp-rvc.is-pics .svp-rvs > .svp-pic, #svp .svp-rvc.is-next .svp-rvs > .svp-pic { opacity: 1; }

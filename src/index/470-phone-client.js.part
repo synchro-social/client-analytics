@@ -367,7 +367,7 @@ import { svpChanged, svpReview } from './455-phone-review.js';
         if (!p || _svpC.one) return;
         hideToast(); _calNotesWarm(pid);
         _svpC.one = true;
-        _svpC.one = svpCCard({ at: String(pid), part: part || svpCItem(p).parts.find(x => x.st === 'wait')?.key, stay: 'Message your team', list: () => { const q = svpPost(pid); return q && q.status !== 'Archived' && !_calClientScrapped(q) ? [svpCItem(q)] : []; }, onClose() { _svpC.one = null; svpCPaint(); } });
+        _svpC.one = svpCCard({ at: String(pid), part: part || svpCItem(p).parts.find(x => x.st === 'wait')?.key, stay: 'Message your team', from: id => svpAll('.svp-c-row', _svpC.root).find(r => r.dataset.id === id)?.firstElementChild, list: () => { const q = svpPost(pid); return q && q.status !== 'Archived' && !_calClientScrapped(q) ? [svpCItem(q)] : []; }, onClose() { _svpC.one = null; svpCPaint(); } });
         svpCPen(_svpC.one.id, _svpC.one.part);
     }
     const svpCTop = () => { _svpC.top = true; };       // the next paint of the calendar begins at its place: today in the list, else the top
