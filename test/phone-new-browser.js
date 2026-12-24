@@ -2,7 +2,8 @@
 /*
  * The new phone interface (src/index 002, 02x-phone, 400 to 480; session Phone Redesign), IN A REAL BROWSER, fully offline
  * (docs/syncview-design/tests/lost-work-lib.js; fictional data). What must hold whatever it looks like:
- *   - it is OFF by itself: on a phone and on a computer nobody gets it, and its layer is not there;
+ *   - it is OFF by itself: on a phone and on a computer nobody gets it, its layer is not there, none of its files is
+ *     asked for, and an opened card has its row of tools;
  *   - with ?phone=new a phone gets it, the key leaves the address, and a computer still does not;
  *   - a status and a caption changed in it go through the app's own saves; Back closes one layer at a time and keeps the
  *     words; a save that is refused says so, also after a refresh, and Try again sends it;
@@ -32,6 +33,13 @@ function ok(c, m) { if (!c) { failures.push(m); console.error('FAIL  ' + m); } e
 
   for (const [w, h, name] of [[390, 844, 'a phone'], [1280, 800, 'a computer']]) {
     const page = await at(w, h), s = await look(page);
+    const files = await page.evaluate(() => performance.getEntriesByType('resource').map((r) => r.name).filter((n) => /sv-[^/]*phone/.test(n)));
+    ok(!files.length, `${name} without the choice asks for none of its files (${files})`);
+    if (w === 390) {
+      await page.evaluate((pid) => openCalPreview(pid), await page.evaluate(() => calState.posts[0].id)); await sleep(900);
+      ok(await page.evaluate(() => !!document.querySelector('#calPreview .sv-phone-card-tools .sv-phone-card-more')), 'a card opened later has its row of tools, with the "..." button');
+      await page.evaluate(() => closeCalPreview()); await sleep(300);
+    }
     ok(!s.on && !s.layer && !s.cards && s.old > 0, `${name} without the choice keeps the page as it is (${JSON.stringify(s)})`);
     await page.close();
   }

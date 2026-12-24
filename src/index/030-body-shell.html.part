@@ -1,4 +1,8 @@
+        #svp { display: none; }   /* the new phone interface: its own styles (025) come only to who has it */
     </style>
+<!-- The new phone interface (002): its styles and first script, only for who has it. When the file did not come, the old page opens. -->
+<script id="svPhoneStart">svPhoneNewStart();</script>
+<script>if (svPhoneNew()) svPhoneNewSync();</script>
 </head>
 <body>
 <script>
@@ -822,6 +826,7 @@
 <!-- The new phone interface (400 to 480). Empty and hidden unless its switch is on; the scripts fill it. -->
 <div id="svp"></div>
 <script>
+/* phone-start */
 /* Its frame, drawn before anything else is ready: header, a grey copy of the first screen, bottom bar. 410 takes it over. */
 (function () {
     var skel = function (css) { return '<span class="svp-skel" style="' + css + '"></span>'; };
@@ -894,6 +899,7 @@ window.svpFrame = function () {
     if (!nav) root.querySelector('.svp-who i').hidden = true;   // no page named and Analytics is shown: it is what opens
 };
 })();
+/* /phone-start */
 if (window.svPhoneNew && window.svPhoneNew()) {
     // A page the new interface does not draw keeps its own place under the new header and bar.
     if (!/^(workload|production|linear|tiktok-upload|sample-reviews|templates|filming-plans|leads|time-off|staff-onboarding|client-credentials|smm-weekly-reports?|home)$/.test(document.documentElement.getAttribute('data-boot-nav') || '')) document.documentElement.classList.add('svp-own');

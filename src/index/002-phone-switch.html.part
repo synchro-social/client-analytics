@@ -3,13 +3,19 @@
        Before the first paint, so a phone that has it never shows the old page first. Off for everyone unless
          - this browser asked for it: ?phone=new (kept here; ?phone=old goes back, ?phone=auto forgets the choice), or
          - the switch phone_ui_v1 named this person or client the last time it was read (400 keeps that answer here).
-       The key leaves the address at once: a client link refuses any key it does not know. */
+       The key leaves the address at once: a client link refuses any key it does not know.
+       Who does not have it downloads none of it: the build (scripts/index-split.js, phoneStart) takes its styles and the
+       lines between "phone-start" and "/phone-start" here and in 030 out of the page and into one file, FILE. A phone that
+       has it asks for that file now and runs it at the end of the head (030), still before the first paint. */
     (function () {
         var de = document.documentElement, KEY = 'sv-phone-ui', SEEN = 'sv-phone-ui-seen', cur = false;
+        var FILE = '%SV_PHONE_START%', head = true, asked = null;
         try {
             var q = /[?&]phone=([^&]*)/.exec(location.search);
             if (q) {
                 if (q[1] === 'new' || q[1] === 'old') localStorage.setItem(KEY, q[1]); else localStorage.removeItem(KEY);
+                // Gone back: where its screens stood goes too. Words not sent and changes not saved stay.
+                if (q[1] !== 'new') { ['svp_place', 'sv-phone-today-place', 'sv-phone-review-at'].forEach(function (k) { sessionStorage.removeItem(k); }); localStorage.removeItem('sv-phone-today'); }
                 var rest = location.search.replace(/([?&])phone=[^&]*(&|$)/, function (m, a, b) { return b ? a : ''; });
                 history.replaceState(history.state, '', location.pathname + rest + location.hash);
             }
@@ -25,28 +31,43 @@
         /* Put on the home screen, it is an app of its own: an iPhone gives that empty storage and no address bar. So the
            choice made in this browser goes along in the address the icon starts from (the manifest). Not for who only the
            live switch names, or it could not switch them off again, and not on a client's link: that address is its key. */
-        function icon() {
+        function icon(on) {
+            if (!on) { document.querySelectorAll('[data-svp-icon]').forEach(function (e) { e.remove(); }); return; }
             if (who || document.querySelector('link[rel=apple-touch-icon]')) return;
             var mine = false;
             try { mine = localStorage.getItem(KEY) === 'new'; } catch (e) {}
-            document.head.insertAdjacentHTML('beforeend', '<link rel="apple-touch-icon" href="/syncview-favicon.png"><meta name="apple-mobile-web-app-title" content="SyncView">' + (mine ? '<link rel="manifest" href="/nav-icons/phone-app.webmanifest">' : ''));
+            document.head.insertAdjacentHTML('beforeend', '<link data-svp-icon rel="apple-touch-icon" href="/syncview-favicon.png"><meta data-svp-icon name="apple-mobile-web-app-title" content="SyncView">' + (mine ? '<link data-svp-icon rel="manifest" href="/nav-icons/phone-app.webmanifest">' : ''));
         }
+        // Is its first file here? Switched on later (the live switch, or a window made narrow), it is fetched first.
+        function ready() {
+            if (head || window.svpStep) return true;
+            if (asked) return false;
+            asked = document.createElement('script');
+            asked.onload = asked.onerror = function (e) { asked = null; if (e.type === 'load') window.svPhoneNewSync(); };
+            asked.src = '/' + FILE;
+            document.getElementById('svPhoneStart').after(asked);
+            return false;
+        }
+        // 030 calls this at the end of the head, after the app's own styles.
+        window.svPhoneNewStart = function () { head = false; if (cur && !window.svpStep) document.write('<script src="/' + FILE + '"><\/script>'); };
         window.svPhoneNew = function () { return cur; };
         window.svPhoneNewChosen = function () { try { return localStorage.getItem(KEY) || ''; } catch (e) { return ''; } };
         window.svPhoneNewListed = function (on) { try { if (on) localStorage.setItem(SEEN + who, '1'); else localStorage.removeItem(SEEN + who); } catch (e) {} };
         window.svPhoneNewSync = function () {
-            var on = want(), was = cur;
+            var on = want() && ready(), was = cur;
             cur = on;
             // Edge to edge, so the bar and the sheets can keep clear of an iPhone's bottom line themselves.
             var vp = document.querySelector('meta[name=viewport]');
             if (vp && on !== /viewport-fit/.test(vp.content)) vp.content = on ? vp.content + ', viewport-fit=cover' : vp.content.replace(', viewport-fit=cover', '');
             // Look 'As phone' (450): the kept theme follows the phone before the first paint reads it (005).
             if (on) try { if (localStorage.getItem('sv-phone-theme') === 'phone') { if (window.matchMedia('(prefers-color-scheme: dark)').matches) localStorage.setItem('syncview_theme', 'dark'); else localStorage.removeItem('syncview_theme'); } } catch (e) {}
-            if (on) icon();
+            icon(on);
             if (on) de.classList.add('sv-phone-new'); else if (was) de.classList.remove('sv-phone-new', 'svp-own');
             if (on !== was) window.dispatchEvent(new Event('sv-phone-new'));
         };
         window.svPhoneNewSync();
+        if (!cur) try { if (history.state && history.state.svp) history.replaceState(Object.assign({}, history.state, { svp: 0, at: null }), ''); } catch (e) {}   // a step of it, come back to
+        if (cur && !/^%/.test(FILE)) document.head.insertAdjacentHTML('beforeend', '<link rel="preload" as="script" href="/' + FILE + '">');
         if (mq && mq.addEventListener) mq.addEventListener('change', window.svPhoneNewSync);
 
         /* The app tells the new interface what changed; it answers true when it draws that itself. */
@@ -57,7 +78,10 @@
             for (var i = 0; i < window.svpHear.length; i++) try { if (window.svpHear[i](kind, d) === true) mine = true; } catch (e) { setTimeout(function () { throw e; }); }
             return mine;
         };
-
+    })();
+    /* phone-start */
+    (function () {
+        var de = document.documentElement;
         /* Phone Back. Every sheet or page of the new interface is one step: Back closes the top one and nothing else hears it.
            The steps on screen (stack) and the steps in the browser (history.state.svp) are brought together by even(), one
            move at a time, because history.back() is only finished when its popstate arrives. The app's own state is kept in
@@ -83,7 +107,7 @@
         function pop(how) { var f = stack.pop(); if (f === waits) waits = null; f(how); }
         function landed() { clearTimeout(moving); moving = 0; even(); }
         // Steps the browser has and the screen does not: 410 opens again what they say, or lets them go.
-        function again() { if (!cur) return note({ svp: 0, at: null }); while (stack.length < depth()) stack.push(lost); setTimeout(function () { window.svpTell('again'); }, 0); }
+        function again() { if (!window.svPhoneNew()) return note({ svp: 0, at: null }); while (stack.length < depth()) stack.push(lost); setTimeout(function () { window.svpTell('again'); }, 0); }
         /* The app goes somewhere by itself while a box of an old page (480) is the top step: the app's place takes over that
            step, so Back leads to the page and not to a box that is gone. During our own move back it waits for that. */
         var push = history.pushState, put = history.replaceState;
@@ -107,7 +131,7 @@
             var n = (e.state && e.state.svp) || 0, nav = e.state && e.state.nav, here = de.getAttribute('data-sv-page'), stay = !nav || nav === here, now = performance.now();
             // Our own move. When it led to another page (at.whole) the app draws that page, unless we go elsewhere at once.
             if (moving) { if (stay || then.length) e.stopImmediatePropagation(); landed(); return; }
-            if (!cur) return;
+            if (!window.svPhoneNew()) return;
             // A second, impatient Back while the first one is still closing something: stay where the first one led.
             if (shut && !stay && !stack.length && now - shut < 340) { shut = 0; e.stopImmediatePropagation(); go(1); return; }
             if (stack.length && n < stack.length) {
@@ -139,4 +163,5 @@
         };
         try { if (depth()) { again(); } } catch (e) {}
     })();
+    /* /phone-start */
     </script>
