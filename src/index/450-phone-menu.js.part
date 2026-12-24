@@ -356,7 +356,8 @@ import { svpKName, svpSmmList, svpSmmReview } from './460-phone-kasper.js';
     addEventListener('touchstart', e => { const t = e.touches[0]; _svpSwipe = !_svpE && (t.clientX < 30 || t.clientX > innerWidth - 30) ? { x: t.clientX, at: 0 } : null; }, { passive: true });
     addEventListener('touchmove', e => { if (_svpSwipe && !_svpE && Math.abs(e.touches[0].clientX - _svpSwipe.x) > 30) _svpSwipe.at = performance.now(); }, { passive: true });
     addEventListener('touchcancel', () => { if (_svpSwipe) _svpSwipe.at = performance.now(); }, { passive: true });
-    window.svpStep.slid = e => {
+    // Pages with everything in one file (intake, a client's first form) run this too, without the first phone file.
+    if (window.svpStep) window.svpStep.slid = e => {
         const own = _svpSwipe?.at && performance.now() - _svpSwipe.at < 4000 && (!('hasUAVisualTransition' in e) || _svpIphone);
         _svpSwipe = null;
         const S = _svpS;

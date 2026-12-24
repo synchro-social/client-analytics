@@ -116,6 +116,7 @@ const REAL = [
   grabFunc('_calReviewComment'),
   grabFunc('_calReviewAddOutboxComment'),
   grabFunc('_calReviewRequestTweak'),
+  'const _calFailedFields = {};',
   grabFunc('_calSaveFailure'),
 ].join('\n\n');
 
