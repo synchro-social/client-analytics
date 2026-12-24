@@ -1,5 +1,4 @@
 import { svLayerOpen, svLayerOverlay, svLayerRelease } from './041-core-layers.js';
-import { svAlfredStatusList } from './188-review-stage-switch.js';
 import { _writeUiTrackSave } from './120-calendar-flags-write-repair.js';
 import { svCardHistoryBtnHtml } from './199-card-history.js';
 import {
@@ -173,6 +172,9 @@ import { svSxrMark, svClientSampleSettle } from './199-card-links.js';
     /* Status vocabulary: the calendar's set MINUS the publishing-only
        Scheduled/Posted (samples never schedule). Terminal = Approved (+Archived). */
     const SXR_STATUSES  = ['In Progress','For SMM Approval','Alfred Review','Kasper Approval','Client Approval','Tweaks Needed','Approved'];
+    /* Alfred's board shows no samples (they are Kasper's), so a sample sent to him waited where nobody looks (24 Dec 2026).
+       The word stays readable for a part that still has it; nothing offers it. */
+    const SXR_PICKS = SXR_STATUSES.filter(s => s !== 'Alfred Review');
     const SXR_PRIORITY  = { 'Tweaks Needed':0,'In Progress':1,'For SMM Approval':2,'Alfred Review':3,'Kasper Approval':4,'Client Approval':5,'Approved':6 };
     /* Two components only — no caption, no title. `graphic` renders as "Thumbnail". */
     const SXR_COMPONENTS = ['video','graphic'];
@@ -2537,12 +2539,12 @@ import { svSxrMark, svClientSampleSettle } from './199-card-links.js';
            components and both are expected to exist. */
         const _sxrMenuBlocked = {};
         if (which) {
-            for (const s of svAlfredStatusList(SXR_STATUSES)) {
+            for (const s of SXR_PICKS) {
                 const reason = _sxrReviewBlockReason(post, which, s);
                 if (reason) _sxrMenuBlocked[s] = reason;
             }
         }
-        menu.innerHTML = _sxrStatusMenuTitleHtml((which === 'graphic' ? 'Thumbnail' : which === 'video' ? 'Video' : 'Sample') + ' status') + SXR_STATUSES.map(s => {
+        menu.innerHTML = _sxrStatusMenuTitleHtml((which === 'graphic' ? 'Thumbnail' : which === 'video' ? 'Video' : 'Sample') + ' status') + SXR_PICKS.map(s => {
             const blocked = _sxrMenuBlocked[s];
             return `<button type="button" class="cal-fld-status-item cal-fld-status-${_sxrStatusSlug(s)}${s === currentStatus ? ' active' : ''}"${blocked ? ` disabled data-tip="${_sxrEscAttr(blocked)}"` : ''} onclick="_sxrStatusPick('${_sxrEscAttr(pid)}','${_sxrEscAttr(s)}','${_sxrEscAttr(which)}')">${_sxrEsc(_sxrStatusLabel(s))}</button>`;
         }).join('')
@@ -2652,7 +2654,7 @@ import { svSxrMark, svClientSampleSettle } from './199-card-links.js';
                 ? `Apply to ${sxrSettable.map(c => COMP_LABELS[c]).join(', ')} — ${sxrSkipped.map(c => COMP_LABELS[c]).join(' & ')} ${sxrSkipped.length === 1 ? 'has' : 'have'} no work item`
                 : 'Apply to Video & Thumbnail';
         menu.innerHTML = _sxrStatusMenuTitleHtml('Set all to…') + `<div class="cal-fld-setall-menu-head">${_sxrEsc(sxrHeadLabel)}</div>`
-            + svAlfredStatusList(SXR_STATUSES).map(s => `<button type="button" class="cal-fld-status-item cal-fld-status-${_sxrStatusSlug(s)}" onclick="_sxrSetAllStatus('${_sxrEscAttr(pid)}','${_sxrEscAttr(s)}')">${_sxrEsc(_sxrStatusLabel(s))}</button>`).join('');
+            + SXR_PICKS.map(s => `<button type="button" class="cal-fld-status-item cal-fld-status-${_sxrStatusSlug(s)}" onclick="_sxrSetAllStatus('${_sxrEscAttr(pid)}','${_sxrEscAttr(s)}')">${_sxrEsc(_sxrStatusLabel(s))}</button>`).join('');
         document.body.appendChild(menu);
         const rect = triggerEl.getBoundingClientRect();
         const menuW = Math.max(menu.offsetWidth, 220), menuH = menu.offsetHeight;

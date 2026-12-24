@@ -1176,7 +1176,7 @@ import { svWhoPaint } from './199-who-has-it.js';
         // is minted or adopted), so the saved note then takes its place.
         _calReviewState.sendingNotes[key] = {
             id: String(_calReviewState.draftActionIds[key] || ''), body, role: _calCommentRole(),
-            author: _calCurrentAuthor(), created_at: askedAt, is_tweak: true
+            author: _calCurrentAuthor(), author_member_id: _calCurrentAuthorId() || undefined, created_at: askedAt, is_tweak: true
         };
         if (!keepStatus) svUsageDecision(initialPost[comp + '_status'], 'Tweaks Needed', comp, 'calendar', calState.view);
         _calReviewState.saving[key] = true;
@@ -1263,6 +1263,9 @@ import { svWhoPaint } from './199-who-has-it.js';
                     id: commentId,
                     parent_id: null,
                     author,
+                    // Who asked, as on every other staff note: without it the card said "Synchro" to the whole team,
+                    // and New to the person who wrote it. A retry of an older request may be someone else's words.
+                    ...(!retryGate && _calCurrentAuthorId() ? { author_member_id: _calCurrentAuthorId() } : {}),
                     role,
                     is_tweak: true,
                     audience,

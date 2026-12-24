@@ -115,4 +115,8 @@ import { _isClientLink } from './260-production-refresh-boot.js';
     document.addEventListener('visibilitychange', () => {
         if (document.visibilityState === 'visible') svWhoPaint();
     });
+    // Work handed to somebody else changes no card, so nothing redraws and the old name would stay up: look again each minute.
+    setInterval(() => {
+        if (document.visibilityState === 'visible' && document.querySelector('.cal-fld-substatus-wrap .cal-who')) svWhoPaint();
+    }, 60000);
 export { svWhoHtml, svWhoNobody, svWhoPaint };
