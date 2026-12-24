@@ -1754,7 +1754,7 @@ import { svTrialFromSave, svTrialOnChange } from './189-trial-reels-card.js';
         ov.className = 'cal-import-overlay open cc-sensitive-overlay';
         if (typeof ov.setAttribute === 'function') ov.setAttribute('data-backdrop-dismiss', '');
         ov.innerHTML = `<div class="cal-import-modal cc-modal-wide" role="dialog" aria-modal="true">
-            <div class="cal-import-head"><button class="cal-import-x" type="button" id="ccObClose">&times;</button><h3>Import from onboarding</h3><p>Credentials clients entered on the onboarding form. Nothing is saved until you press Import, and everything imported is marked <strong>needs review</strong>.</p></div>
+            <div class="cal-import-head"><button class="cal-import-x" type="button" id="ccObClose">&times;</button><h3>Import from onboarding</h3><p>${window.svPhoneNew?.() ? 'Logins clients typed in the onboarding form. Each one gets the mark To check.' : `Credentials clients entered on the onboarding form. Nothing is saved until you press Import, and everything imported is marked <strong>needs review</strong>.`}</p></div>
             <div class="cal-import-body"><div class="cal-import-progress" id="ccObBody">Reading onboarding submissions...</div></div>
             <div class="cal-import-foot"><span class="cc-ob-summary" id="ccObSummary"></span><button class="cal-import-btn-ghost" type="button" id="ccObAllBtn" disabled onclick="_ccObAll(true)">Select all</button><button class="cal-import-btn-ghost" type="button" id="ccObNoneBtn" disabled onclick="_ccObAll(false)">Select none</button><button class="cal-import-btn-primary" type="button" id="ccObImportBtn" disabled>Import selected</button></div>
         </div>`;
@@ -1816,7 +1816,7 @@ import { svTrialFromSave, svTrialOnChange } from './189-trial-reels-card.js';
             body.innerHTML = '<div class="cc-empty">' + _ccEsc((e && e.message) || 'Could not read onboarding.') + '</div>';
             return;
         }
-        if (!groups.length) { body.innerHTML = '<div class="cc-empty">Nothing importable found.</div>'; return; }
+        if (!groups.length) { body.innerHTML = '<div class="cc-empty">' + (window.svPhoneNew?.() ? 'No new logins to import.' : 'Nothing importable found.') + '</div>'; return; }
 
         const chosen = new Set();
         groups.forEach((g, gi) => g.rows.forEach((r, ri) => { if (_ccOnboardingRowUsable(r)) chosen.add(gi + ':' + ri); }));

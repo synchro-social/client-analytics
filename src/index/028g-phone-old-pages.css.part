@@ -1169,3 +1169,6 @@
         html.sv-phone-new body #content .tpl-brain-send { order: 1; background: var(--svp-main); color: var(--svp-onmain); }
         html.sv-phone-new body #content :is(.tpl-spec-empty, .tpl-not-set, .tpl-view-prose-empty, .tpl-set-add-max) { font-size: 15px; font-style: normal; }
         html.sv-phone-new body #content :is(.tpl-spec-card h3, .tpl-spec-card h4, .tpl-spec-head) { font-size: 16px; }
+        html.sv-phone-new body #content .pto-admin-sub:not([data-say]) { display: none; }   /* the heading says it */
+        html.sv-phone-new body .cal-import-overlay:has(#ccObClose):has(.cc-empty) .cal-import-foot { display: none; }
+        html.sv-phone-new body .cal-import-overlay .cc-empty { padding: 20px 0; border: 0; background: none; font-size: 16px; color: var(--svp-soft); }
