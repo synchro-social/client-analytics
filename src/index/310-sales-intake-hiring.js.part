@@ -996,7 +996,11 @@ import { _svWait } from './133-core-loading-skeletons.js';
     }
 
     let _siDraftT = null;
-    function _siSaveDraftDebounced() { clearTimeout(_siDraftT); _siDraftT = setTimeout(() => { try { localStorage.setItem(SI_DRAFT_KEY, JSON.stringify(_siSerialize())); } catch (e) {} }, 500); }
+    function _siSaveDraftDebounced() {
+        const now = window.svPhoneNew?.() ? _siSerialize() : null;   // the new phone interface: read the form now, because after leaving the page there is no form and an empty draft would replace the typed one
+        if (now && !Object.keys(now).length) return;
+        clearTimeout(_siDraftT); _siDraftT = setTimeout(() => { try { localStorage.setItem(SI_DRAFT_KEY, JSON.stringify(now || _siSerialize())); } catch (e) {} }, 500);
+    }
     function _siRestoreDraft() {
         let d = null; try { d = JSON.parse(localStorage.getItem(SI_DRAFT_KEY) || 'null'); } catch (e) {}
         if (!d) return;

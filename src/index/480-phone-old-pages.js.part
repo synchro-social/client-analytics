@@ -47,5 +47,5 @@ import { _svpRoute, svpOn } from './410-phone-base.js';
     });
     const _svpOldEyes = new MutationObserver(_svpOldLook);
     _svpOldEyes.observe(document.body, { childList: true });
-    _svpOldEyes.observe(document.body, { subtree: true, attributes: true, attributeFilter: ['open'] });
+    new MutationObserver(_svpOldLook).observe(document.body, { subtree: true, attributes: true, attributeFilter: ['open'] });   // its own: a second look at the same element replaces the first
     document.querySelectorAll('.confirm-overlay').forEach(el => _svpOldEyes.observe(el, { attributes: true, attributeFilter: ['class'] }));

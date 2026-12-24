@@ -251,7 +251,7 @@
         html.sv-phone-new body #content .uf-count :is(button, span, strong, input) { color: var(--svp-ink) !important; }
         /* SyncLinear: read a task, open its post. */
         html.sv-phone-new[data-sv-page=production] body > #mainWrap > .main { padding: 0 !important; }
-        html.sv-phone-new body #prodRoot { width: 100% !important; margin: 0 !important; border: 0 !important; border-radius: 0 !important; background: var(--svp-page) !important; }
+        html.sv-phone-new body #prodRoot { width: 100% !important; max-width: none !important; margin: 0 !important; border: 0 !important; border-radius: 0 !important; background: var(--svp-page) !important; }
         html.sv-phone-new body #prodRoot .prod-main { margin: 0 !important; border: 0 !important; border-radius: 0 !important; background: var(--svp-page) !important; box-shadow: none !important; }
         html.sv-phone-new body #prodRoot .prod-group { background: var(--svp-page) !important; }
         /* Samples: whose samples, and More, over the two views. */
@@ -281,9 +281,11 @@
         html.sv-phone-new body #content .si-pill span { min-height: 44px; box-sizing: border-box; border-radius: 12px !important; font-size: 15px; }
         html.sv-phone-new body #content .ca-hero { border: 0 !important; background: var(--svp-card) !important; }
         /* Leads: the same calm as everything else. */
-        html.sv-phone-new body #crmPage .crm-home-head { display: none !important; }
+        html.sv-phone-new body #crmHome > .crm-home-head { display: none !important; }
+        html.sv-phone-new body #crmPage .crm-view-head { margin: 0 0 12px !important; padding: 0 !important; gap: 10px !important; text-align: left; }
         html.sv-phone-new body #crmPage .crm-crumbs { justify-content: flex-start !important; gap: 0 !important; padding: 0 !important; border: 0 !important; scrollbar-width: none; }
-        html.sv-phone-new body #crmPage .crm-crumb { flex: none; padding: 0 12px !important; background: none !important; color: var(--svp-soft); font-size: 16px !important; }
+        html.sv-phone-new body #crmPage .crm-crumbs .crm-up { display: none !important; }   /* the phone's Back does this */
+        html.sv-phone-new body #crmPage .crm-crumb { flex: none; padding: 0 10px !important; background: none !important; color: var(--svp-soft); font-size: 16px !important; }
         html.sv-phone-new body #crmPage .crm-crumb:first-child { padding-left: 0 !important; }
         html.sv-phone-new body #crmPage .crm-crumb.is-here { color: var(--svp-ink); font-weight: 800; }
         html.sv-phone-new body #crmPage .crm-crumb .crm-dot { display: none; }
@@ -317,3 +319,29 @@
         html.sv-phone-new.svp-typing body #content .ca-editbar { bottom: 12px !important; }
         html.sv-phone-new:not(.svp-own) body .prod-toast { bottom: var(--svp-room) !important; }
         html.sv-phone-new body #content .pto-cal-today { width: auto !important; padding: 0 12px !important; }
+        /* A wide table slides by itself; the page and the header never get wider than the phone. */
+        html.sv-phone-new:not(.svp-own) body > #mainWrap { overflow-x: clip; }
+        html.sv-phone-new body #crmPage :is(#crmReport, .crm-main) { max-width: 100%; overflow-x: auto; }
+        /* The old More menu on Samples */
+        html.sv-phone-new body dialog:is(.sv-phone-more, .sv-phone-tabs) :is(.sv-phone-menu-head, .sv-phone-sheet-handle, .cal-kebab-menu) { background: none !important; }
+        html.sv-phone-new body dialog:is(.sv-phone-more, .sv-phone-tabs) h3 { font-size: 14px !important; letter-spacing: 0 !important; text-transform: none !important; color: var(--svp-soft); }
+        html.sv-phone-new body dialog:is(.sv-phone-more, .sv-phone-tabs) :is(button, button span) { font-size: 16px !important; }
+        html.sv-phone-new body dialog.sv-phone-more .notify-client-btn { justify-content: flex-start !important; gap: 14px; padding: 0 10px !important; border: 0 !important; background: none !important; color: var(--svp-ink) !important; }
+        html.sv-phone-new body dialog.sv-phone-more .cal-zoom { border: 0 !important; background: none !important; }
+        html.sv-phone-new body dialog.sv-phone-more .cal-kebab-wrap { display: none; }
+        html.sv-phone-new body #confirmOverlay button { justify-content: center !important; text-align: center !important; }
+        html.sv-phone-new body .cal-import-overlay .cc-field label { font-size: 14px !important; letter-spacing: 0 !important; text-transform: none !important; }
+        html.sv-phone-new body #crmPage .crm-pill.is-main { background: var(--svp-main) !important; color: var(--svp-onmain) !important; }
+        html.sv-phone-new body #crmPage .crm-pill.is-main ~ .crm-pill.is-main { background: var(--svp-second) !important; color: var(--svp-ink) !important; }
+        html.sv-phone-new body #crmPage #crmToday .crm-row.crm-agenda { min-height: 0 !important; padding: 18px !important; border-radius: 18px !important; background: var(--svp-card) !important; }
+        html.sv-phone-new body #crmPage .crm-seg button[aria-pressed=true] { background: var(--svp-lift) !important; color: var(--svp-ink) !important; }
+        html.sv-phone-new body #content :is(.fp-view, .linear-view, .pto-wrap) { padding-top: 8px !important; }
+        html.sv-phone-new body #content .linear-search-pill { border-radius: 12px !important; }
+        /* Workload: the client's name gets the whole first line of the sheet. */
+        html.sv-phone-new body .workload-view #wlPopover .workload-popover-head { display: grid !important; grid-template-columns: 1fr auto; gap: 0 12px !important; }
+        html.sv-phone-new body .workload-view #wlPopover .workload-popover-head-title-group { display: contents !important; }
+        html.sv-phone-new body .workload-view #wlPopover .workload-popover-head-title { grid-area: 1 / 1; align-self: center; white-space: normal !important; overflow-wrap: anywhere; }
+        html.sv-phone-new body .workload-view #wlPopover .workload-popover-close { grid-area: 1 / 2; justify-self: end; margin: 0 !important; }
+        html.sv-phone-new body .workload-view #wlPopover .workload-popover-item-main { flex-wrap: wrap; row-gap: 2px; }
+        html.sv-phone-new body .workload-view #wlPopover .workload-popover-item-title { flex: 1 1 100%; white-space: normal !important; overflow-wrap: anywhere; }
+        html.sv-phone-new body .workload-view #wlPopover :is(.workload-popover-templates, .workload-popover-parent) { grid-row: 2; justify-self: start; margin: 0 !important; }
