@@ -250,9 +250,16 @@ import { _svWait } from './133-core-loading-skeletons.js';
     }
 
     // ---- view ----
+    const SI_PHONE_HELP = {   // the new phone interface: few words, and only where a person could go wrong
+        client_phone: 'Finds them again if they pay from another email.',
+        payment_processor: 'The account the money lands in.',
+        payment_link_choice: 'A custom amount needs its own link.',
+        termination_clause_type: 'One-time deals usually need Custom.'
+    };
     function _siField(f) {
         const req = f.required === false ? '' : '<span class="si-req">*</span>';
-        const help = f.help ? '<div class="si-help">' + f.help + '</div>' : '';
+        const words = window.svPhoneNew?.() ? SI_PHONE_HELP[f.id] : f.help;
+        const help = words ? '<div class="si-help">' + words + '</div>' : '';
         let inner;
         if (f.type === 'textarea') {
             inner = '<textarea class="si-input" data-si="' + f.id + '" rows="' + (f.rows || 4) + '" placeholder="' + _obEsc(f.placeholder || '') + '"></textarea>';
@@ -299,8 +306,9 @@ import { _svWait } from './133-core-loading-skeletons.js';
                     '<textarea class="si-input" data-si="termination_clause_custom" rows="4" placeholder="Paste the custom termination clause..." style="display:none;margin-top:6px"></textarea>'
             });
         return '<div class="si-wrap">' +
+            (window.svPhoneNew?.() ? '<div class="si-head"><div class="si-sub">For a client who just closed. Sends the agreement and the invoice in one email.</div></div>' :
             '<div class="si-head"><div class="si-title">Fill this right after closing a client</div>' +
-            '<div class="si-sub">It creates the Sales &amp; Service Agreement and emails the client the signing link with their invoice' + (window.svPhoneNew?.() ? '. One email, both links.' : ' — one email, both links.') + '</div></div>' +
+            '<div class="si-sub">It creates the Sales &amp; Service Agreement and emails the client the signing link with their invoice — one email, both links.</div></div>') +
             '<div class="si-card" id="siCard"><form id="siForm" onsubmit="return false;" novalidate>' +
             '<div class="si-grid">' + fields + '</div>' +
             '<div class="si-preview" id="siEmailPreview"></div>' +
