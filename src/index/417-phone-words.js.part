@@ -22,7 +22,7 @@ import { svpOnClient } from './450-phone-menu.js';
     const _svpWhyNot = w => /failed to fetch|load failed|networkerror/i.test(w) || navigator.onLine === false ? 'No internet, so nothing was written'
         : /caption prompt/i.test(w) ? 'The caption prompt of this client did not open. Try again in a moment.'
         : /already generating/i.test(w) ? 'It is being written already' : /already (set|has)/i.test(w) ? 'There is a caption already, so that one was kept'
-        : /empty caption|no transcript|HTTP|^error$|^[a-z0-9]*_[a-z0-9_]*$/i.test(w) || !w ? 'The caption was not written' : String(w).replace(/\s*[\u2013\u2014]\s*/g, ', ').replace(/\bcard\b/g, 'post');
+        : /empty caption|no transcript|HTTP|^error$|^[a-z0-9]*_[a-z0-9_]*$/i.test(w) || /^[a-z]/.test(w) || !w ? 'The caption was not written' : String(w).replace(/\s*[\u2013\u2014]\s*/g, ', ').replace(/\bcard\b/g, 'post');
     // Puts words in the caption the way typing does, so the save, the draft and the check for two people are the usual ones.
     async function _svpPut(pid, letter, words, was) {
         if (_svpBar?.key === _svpKey(pid, letter)) _svpBar.take(words);

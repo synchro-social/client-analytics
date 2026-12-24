@@ -2260,7 +2260,7 @@ import { _svWait } from './133-core-loading-skeletons.js';
             if (post) {
                 const card = document.querySelector('.cal-card[data-pid="' + _calCapEsc(job.pid) + '"]');
                 const ta = card ? card.querySelector('textarea[data-fld="caption"][data-pid="' + _calCapEsc(job.pid) + '"]') : null;
-                const typed = String((ta ? ta.value : ((_calPendingEdits[job.pid] || {}).caption || '')) || '').trim();
+                const typed = String((ta ? ta.value : ((_calPendingEdits[job.pid] || {}).caption ?? (globalThis.svPhoneNew?.() ? post.caption : '') ?? '')) || '').trim();   // the new phone interface has no box here: what is saved already are the person's words
                 // Never clobber text the user typed while the job ran.
                 if (!typed || typed === job.caption) {
                     post.caption = job.caption;

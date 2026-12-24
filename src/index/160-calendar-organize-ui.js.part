@@ -5346,7 +5346,7 @@ import { svDatesFollow } from './199-dates-follow.js';
                 'It is in Production, but this card could not be linked to it just yet. Press the button again in a moment and it will finish the job.');
             return;
         }
-        showNotify('Added', result && result.mirror_pending === true
+        showNotify('Added', result && result.mirror_pending === true && !globalThis.svPhoneNew?.()
             ? 'The ' + label + ' is on this post; the Linear mirror is still draining.'
             : 'The ' + label + ' is on this post.');
     }
