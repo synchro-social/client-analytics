@@ -7,6 +7,7 @@ import { _calCompLinked, _calPillDisplayStatus, calState } from './130-calendar-
 import { _calDeriveThumbInfo, _calRenderBody, _calRenderShell, _calStatusLabel } from './160-calendar-organize-ui.js';
 import { _calClientThumbLocked, _calStatusSlug } from './170-calendar-links-status.js';
 import { COMP_LABELS } from './180-calendar-native-post-media.js';
+import { svCarouselLook } from './191-carousel-preview.js';
 import { _isClientLink, _syncviewClientEntryCapability } from './260-production-refresh-boot.js';
 import { svpHush } from './413-phone-unsaved.js';
 import { svpNotesGoOn } from './435-phone-notes.js';
@@ -56,6 +57,40 @@ import { svpRimSet } from './450-phone-menu.js';
     /* ---- movement ---- */
     const svpNow = el => { const c = getComputedStyle(el); return { transform: c.transform, opacity: c.opacity }; };
     const svpMove = (el, frames, ms = 320) => el.animate(frames, { duration: svpCalm.matches ? 1 : ms, easing: 'cubic-bezier(.2,.8,.2,1)', fill: 'both' });
+    /* What follows a finger, for every screen the same: caught at any moment where it is, and let go it runs on at the
+       finger's own speed. svpPace() hears the finger, svpGoes() decides, svpHang() carries it. */
+    // The last speed of a finger, px in a ms, by the clock of its own events: a finger that stopped has no speed left.
+    function svpPace() {
+        let p = [];
+        return { add(e, at) { p = p.filter(q => e.timeStamp - q[0] < 90); p.push([e.timeStamp, at]); },
+            now(e) { const all = p.filter(q => e.timeStamp - q[0] < 90), z = all.at(-1); return all.length < 2 ? 0 : (z[1] - all[0][1]) / Math.max(12, (e.timeStamp - z[0] < 26 ? z[0] : e.timeStamp) - all[0][0]); } };
+    }
+    // Whether it goes on: where it would come to rest is past the limit, and the last movement did not turn back.
+    const svpGoes = (far, pace, limit) => pace > -.1 && far > 12 && far + pace * 150 > limit;
+    /* A thing that hangs on a finger. draw(x) answers what place x looks like: [[element, { transform, opacity }], ...], every time
+       the same ones. put(x) places it, hold() stops it where it is and answers x, to(x, pace) lets it run there: a spring without
+       a bounce, 350 ms at most, first as fast as the finger was (no pace: as after a tap). Its promise is kept when it arrives and
+       never when it was caught, so what clears up after it cannot touch a thing that is held again. off() takes its styles away. */
+    function svpHang(draw, x = 0) {
+        let run = null;
+        const H = {
+            get x() { return run ? run.at(Math.min(run.ms, run.all[0]?.currentTime ?? run.ms)) : x; },
+            get runs() { return !!run; },
+            put(to) { stop(); x = to; for (const [n, s] of draw(x)) Object.assign(n.style, s); },
+            hold() { if (run) H.put(H.x); return x; },
+            off() { const all = draw(x); stop(); for (const [n, s] of all) for (const k in s) n.style[k] = ''; },
+            to(to, pace) {
+                const from = H.hold(), far = from - to, v = pace ?? -far * .012, w = v * far < 0 && Math.abs(far) > 1 ? Math.max(.022, -v / far) : .022, ms = svpCalm.matches || Math.abs(far) < 1 && Math.abs(v) < .05 ? 1 : Math.min(350, Math.max(160, 8 / w));
+                const free = t => (far + (v + w * far) * t) * Math.exp(-w * t), rest = free(ms), at = t => ms === 1 ? to : to + free(t) - rest * t / ms, n = Math.max(1, Math.ceil(ms / 12)), frames = [];
+                for (let i = 0; i <= n; i++) draw(at(ms * i / n)).forEach(([el, s], k) => { (frames[k] ||= [el, []])[1].push(s); });
+                H.put(to);
+                const all = frames.map(([el, f]) => el.animate(f, { duration: ms, fill: 'both' })), mine = run = { all, at, ms };
+                return new Promise(done => { const end = () => { if (run === mine) { stop(); done(); } }; if (all[0]) all[0].onfinish = end; else end(); });
+            },
+        };
+        const stop = () => { const r = run; run = null; r?.all.forEach(a => a.cancel()); };
+        return H;
+    }
     // A tap that lands while something is still sliding belongs to nothing on purpose.
     let _svpCalmUntil = 0, _svpTopUntil = 0, _svpStillUntil = 0, _svpBackAt = { x: 0, y: 0 };
     const svpSettle = (ms = 340) => { _svpCalmUntil = performance.now() + (svpCalm.matches ? 60 : ms); };
@@ -129,11 +164,13 @@ import { svpRimSet } from './450-phone-menu.js';
         const none = () => {
             if (box._svpKey !== key) return;
             svpOne('img', box)?.remove();
-            const waits = info.carousel?.state === 'loading';
-            // The first picture of a carousel is still being asked for (191): drawn here as soon as it is known, on every screen.
-            if (waits) addEventListener('sv-carousel-preview', () => { if (box.isConnected && box._svpKey === key) { box._svpKey = ''; svpPicIn(box, p, wide); } }, { once: true });
+            const waits = info.carousel?.state === 'loading', off = navigator.onLine === false && (url || info.carousel);
+            const again = () => { if (box.isConnected && box._svpKey === key) { box._svpKey = ''; svpPicIn(box, p, wide); } };
+            // The first picture of a carousel is still being asked for (191), or could not be: drawn here as soon as it is known, on every screen.
+            if (info.carousel && info.carousel.state !== 'ok') addEventListener('sv-carousel-preview', again, { once: true });
+            if (off) addEventListener('online', () => info.carousel ? svCarouselLook(p, true) : again(), { once: true });
             if (wide < 200) { if (wide >= 40 && !waits) box.insertAdjacentHTML('beforeend', `<span class="svp-none is-small">${svpIcon('graphic', 22)}</span>`); return; }
-            const words = locked ? 'In production' : waits ? '' : _isClientLink ? 'No picture yet' : info.frameKind === 'frame' ? 'The thumbnail is in Frame.io' : info.carousel?.state === 'not_shared' ? 'The Drive folder is not shared' : p.thumbnail_url ? 'The thumbnail did not open' : 'No thumbnail yet';
+            const words = locked ? 'In production' : waits ? '' : off ? 'No internet' : _isClientLink ? 'No picture yet' : info.frameKind === 'frame' ? 'The thumbnail is in Frame.io' : info.carousel?.state === 'not_shared' ? 'The Drive folder is not shared' : p.thumbnail_url ? 'The thumbnail did not open' : 'No thumbnail yet';
             box.insertAdjacentHTML('beforeend', `<span class="svp-none">${waits ? '' : svpIcon('graphic', 30)}${words}</span>`);
         };
         box.style.removeProperty('--svp-fog'); box._svpTiny = null;
@@ -446,4 +483,4 @@ import { svpRimSet } from './450-phone-menu.js';
         else if (document.getElementById('content')?.childElementCount) navTo(currentNav, false);
     }
     svAreaRegister('phone', { start: _svpStart, stop: _svpStop });
-export { SVP_ICON, SVP_MON, _svpBarOn, _svpInert, _svpLayers, _svpRoute, _svpWide, svpAll, svpAsk, svpAt, svpBack, svpBars, svpCalm, svpEsc, svpFogOn, svpGo, svpHead, svpHere, svpIcon, svpIso, svpLayer, svpMove, svpNow, svpOn, svpOne, svpPage, svpParts, svpPicFit, svpPicIn, svpPicUrl, svpPost, svpRatio, svpReal, svpRoot, svpSay, svpSettle, svpSheet, svpShown, svpSkin, svpTag, svpToastAt, svpView, svpWhen };
+export { SVP_ICON, SVP_MON, _svpBarOn, _svpInert, _svpLayers, _svpRoute, _svpWide, svpAll, svpAsk, svpAt, svpBack, svpBars, svpCalm, svpEsc, svpFogOn, svpGo, svpGoes, svpHang, svpHead, svpHere, svpIcon, svpIso, svpLayer, svpMove, svpNow, svpOn, svpOne, svpPace, svpPage, svpParts, svpPicFit, svpPicIn, svpPicUrl, svpPost, svpRatio, svpReal, svpRoot, svpSay, svpSettle, svpSheet, svpShown, svpSkin, svpTag, svpToastAt, svpView, svpWhen };

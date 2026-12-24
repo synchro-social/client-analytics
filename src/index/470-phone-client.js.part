@@ -124,15 +124,17 @@ import { svpChanged, svpReview } from './455-phone-review.js';
         return !held && now && svpCState(now, part) === 'wait' ? SVP_C_MOVED : '';
     }
     const SVP_C_GONE = 'Your team changed this post';
+    // Not theirs to answer any more: approved already is what they wanted, and a change that was asked meanwhile stands.
+    const svpCOver = (p, part) => ({ ok: '', chg: { calm: 'A change was already asked here' } })[svpCState(p, part)];
     // Approved for what they saw, and nothing newer (185 asks the server first): what the team has changed since comes on screen.
     async function svpCApprove(pid, part) {
-        const why = await svpCAnswer(pid, part, () => _calReviewApprove(pid, part), p => svpCState(p, part) === 'ok' ? '' : SVP_C_MOVED), row = _calCrqMoved(pid, part), p = row && svpPost(pid);
+        const why = await svpCAnswer(pid, part, () => _calReviewApprove(pid, part), p => svpCOver(p, part) ?? SVP_C_MOVED), row = _calCrqMoved(pid, part), p = row && svpPost(pid);
         if (!row) return why;
         loadCalendarPosts({ background: true, skipCache: true });
         _calReviewState.errors[pid + '|' + part] = '';
         if (!p) return SVP_C_GONE;
         Object.assign(p, row);
-        return row.status === 'Archived' ? 'This post is no longer on your calendar.' : svpCState(p, part) === 'wait' ? svpChanged(svpCName(p, part), part) : SVP_C_GONE;
+        return row.status === 'Archived' ? 'This post is no longer on your calendar.' : svpCState(p, part) === 'wait' ? svpChanged(svpCName(p, part), part) : svpCOver(p, part) ?? SVP_C_GONE;
     }
     async function svpCChange(pid, part, text) {
         const why = await svpCAnswer(pid, part, (p, K, S) => {
@@ -179,7 +181,7 @@ import { svpChanged, svpReview } from './455-phone-review.js';
                 ta.value = svpCWords(key) || from;
                 const draw = () => { go.disabled = sent || !ta.value.trim() || ta.value.trim() === from.trim() && svpTrouble(pid) !== 'fail'; };
                 ta.oninput = () => { svpCWords(key, ta.value === from ? '' : ta.value); say.hidden = true; draw(); };
-                const over = words => { svpCWords(key, ''); _svpC.quiet = performance.now() + 900; layer.close(); svpSay(words || (!both ? 'Caption saved' : _calCrqHeld(pid, 'caption') ? 'Your caption is kept. It goes by itself.' : 'Caption saved and approved')); if (both) setTimeout(() => (_svpC.one || _svpC.r)?.next(), 420); };
+                const over = words => { svpCWords(key, ''); _svpC.quiet = performance.now() + 900; layer.close(); svpSay(words || (!both ? 'Caption saved' : _calCrqHeld(pid, 'caption') ? 'Your caption is kept. It goes by itself.' : 'Caption saved and approved')); if (both) setTimeout(() => (_svpC.one || _svpC.r)?.next(false), 420); };
                 // Nothing waits for them any more, so there is nothing to save their words on.
                 const moved = p => svpAsk({ title: svpCState(p, 'caption') === 'ok' ? 'This caption is approved already' : 'Your team changed this post', text: 'So your caption was not saved. Your words are still here. Send them to your team as a message?', yes: 'Send my words', no: 'Not now', act() { if (!svpPost(pid)) return gone(); svpCNote(pid, 'caption', 'I would write the caption like this:\n\n' + ta.value.trim(), true); over('Your words go to your team as a message'); } });
                 const tell = why => { say.textContent = why; say.hidden = false; };
@@ -443,16 +445,25 @@ import { svpChanged, svpReview } from './455-phone-review.js';
         say.hidden = !html;
         if (html) return;
         if (_svpC.r) return _svpC.r.paint();
-        const at = svTrialReviewWanted() || _svpC.want;
-        _svpC.r = svpCCard({ host: svpOne('.svp-c-host', v), at, list: () => svpCQueue().map(svpCItem), end: svpCEnd, front: then => window.svpStep.leave(() => { svpCGo('review'); then(); }) });
+        const at = svTrialReviewWanted() || _svpC.want, was = at ? null : svpCWas();
+        _svpC.r = svpCCard({ host: svpOne('.svp-c-host', v), at: at || was?.id, part: was?.part, moved(id, part) { svpCPen(id, part); svpCWas({ id, part }); }, list: () => svpCQueue().map(svpCItem), end: svpCEnd, front: then => window.svpStep.leave(() => { svpCGo('review'); then(); }) });
         svpCPen(_svpC.r.id, _svpC.r.part);
         if (at && !C.loading) { _svpC.want = ''; svTrialReviewWanted(true); }
+    }
+    // Where they were, for this tab: an iPhone loads the page again by itself after a while in another app. Only what still waits.
+    function svpCWas(now) {
+        const KEY = 'sv-phone-client-at', client = calClientSlug(calState.client);
+        try {
+            if (now) return void sessionStorage.setItem(KEY, JSON.stringify({ client, ...now }));
+            const was = JSON.parse(sessionStorage.getItem(KEY)), p = was?.client === client && svpPost(was.id);
+            return p && svpCWaits(p) ? { id: was.id, part: svpCState(p, was.part) === 'wait' ? was.part : '' } : null;
+        } catch (e) { return null; }
     }
     // The finish: short, and honest about what is still on its way.
     function svpCEnd() {
         const did = _svpC.acted.size, off = navigator.onLine === false, held = off ? svpCHeld() : 0, going = !held && svpCGoing(), next = did ? null : svpCSeen().filter(p => !svTrialOffCalendar(p) && !svpOut(p) && svpDay(p) >= svpIso(new Date())).sort(svpCByDay)[0];
         return (going ? '<span class="svp-c-done svp-spin"></span>' : `<span class="svp-c-done">${svpIcon('check', 34)}</span>`) + (going ? '<b>One moment</b>' : did ? '<b>That\'s everything, thank you</b>' : '<b>Nothing needs you right now</b>')
-            + (held ? `${held === 1 ? 'One answer is' : held + ' answers are'} waiting for your internet. ${held === 1 ? 'It goes' : 'They go'} by ${held === 1 ? 'itself' : 'themselves'}.` : going ? 'Your last answers are on their way to your team. Please keep this page open.' : did ? 'Your team has your answers.' : next ? 'Your next post goes out ' + svpEsc(svpWhen(svpDay(next))) + '.' : 'New posts show up here when they are ready.')
+            + (held ? `${held === 1 ? 'One answer is' : held + ' answers are'} waiting for your internet. ${held === 1 ? 'It goes' : 'They go'} by ${held === 1 ? 'itself' : 'themselves'}.` : going ? 'Your last answers are on their way to your team. Please keep this page open.' : did ? 'Your team has your answers.' : next ? 'Your next post g' + svpEsc(svpCDay(next).slice(1)) + '.' : 'New posts show up here when they are ready.')
             + '<button type="button" class="svp-main2" data-c-go="calendar">See your calendar</button>';
     }
     const svpCHeld = () => [..._svpC.acted].filter(k => { const i = k.lastIndexOf('|'); return _calCrqHeld(k.slice(0, i), k.slice(i + 1)); }).length;
