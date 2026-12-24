@@ -29,7 +29,7 @@ import { svpName } from './415-phone-edit.js';
          });
          r.paint()   something changed: list() is read again, only what changed is touched, nobody loses their place
          r.go(id, part)   r.next()   r.stop() (pause the video)   r.close()   r.id   r.part   r.left (posts that still wait)
-         r.all(id, parts, run)   several parts approved with one press     r.drop(id)   the post is taken out, the next one comes
+         r.all(id, parts, run)   several parts approved with one press     r.drop(id)   the post is taken out, the next one comes; returns a function that brings it back
 
          item = { id, post, name, sub,          // sub: the line under the name (the day, the client)
                   film, pic,                    // optional: other copies of the post for its video or picture (trial versions)
@@ -75,7 +75,7 @@ import { svpName } from './415-phone-edit.js';
             c.innerHTML = `<div class="svp-rvg"></div><div class="svp-rvs"><span class="svp-pic"></span><div class="svp-vid"></div><div class="svp-rvt" tabindex="0"></div><div class="svp-rvn"></div><button type="button" class="svp-rvp" data-r="play" aria-label="Play">${svpIcon('play', 30)}</button></div><div class="svp-rvd"></div><nav class="svp-tabs"></nav><div class="svp-rvl"><div class="svp-rvx">${SVP_SCRUB}<div class="svp-rvq" aria-hidden="true"></div></div><div class="svp-rvh"><h2></h2><span class="svp-rvo"></span><p></p><div class="svp-rvi">${o.notes ? `<button type="button" data-r="notes" aria-label="Notes">${svpIcon('msg', 22)}<em></em></button>` : ''}${o.more ? `<button type="button" data-r="more" aria-label="More">${svpIcon('more', 22)}</button>` : ''}</div></div><p class="svp-rvw" role="status" hidden></p><div class="svp-pair"></div></div>`;
             const card = { id, el: c, face: 'play' }, stage = svpOne('.svp-rvs', c);
             svpPicIn(svpOne('.svp-pic', c), it.pic || it.post, 390);
-            svpFogOn(c, it.pic || it.post);
+            setTimeout(() => svpFogOn(c, it.pic || it.post), 0);        // once it is on the page
             svpOne('.svp-pic', c).addEventListener('svp-pic', () => shape(card));
             card.player = svpPlayer({ host: svpOne('.svp-vid', c), scrub: svpOne('.svp-scrub', c),
                 face: n => { const b = svpOne('.svp-rvp', c); card.face = n; b.classList.toggle('svp-spin', n === 'wait'); c.classList.toggle('is-playing', n === 'pause'); if (n !== 'pause') clear(card, false); else { clearTimeout(card.t); card.t = setTimeout(() => card.player.playing && clear(card, true), 2200); } b.setAttribute('aria-label', n === 'pause' ? 'Pause' : 'Play'); },
@@ -126,7 +126,7 @@ import { svpName } from './415-phone-edit.js';
             if (film_ || k === 'graphic') slides(card, it);
             c.classList.remove('is-short'); shape(card);
             draw();
-            if (start !== false && kind === 'here' && o.auto !== false && st(card.id, partOf(card.id, k)) === 'wait') card.player.toggle(film);
+            if (start !== false && kind === 'here' && o.auto !== false) card.player.toggle(film);
             o.moved?.(card.id, k);
         }
 
@@ -152,6 +152,7 @@ import { svpName } from './415-phone-edit.js';
             const right = gone && !full ? ['skip', nextId(id) ? 'Next post' : 'Done'] : s === 'wait' ? yes && ['yes', yes] : o.stay ? ['notes', o.stay] : ['next', on2];
             put(svpOne('.svp-pair', c), (no ? `<button type="button" class="svp-main2" data-r="no">${svpEsc(no)}</button>` : '') + (right ? `<button type="button" class="svp-main1" data-r="${right[0]}">${svpEsc(right[1])}</button>` : ''));
             svpOne('.svp-pair', c).classList.toggle('is-one', !no || !right);
+            if (full) c.style.setProperty('--rv-low', svpOne('.svp-rvl', c).offsetHeight + 'px');      // words and wide videos end above the name
         }
         function peek() {
             if (!full) return;
@@ -238,6 +239,8 @@ import { svpName } from './415-phone-edit.js';
         function all(id, parts, run) {
             const one = Promise.resolve().then(run);
             parts.forEach(k => answer(id, k, 'ok', () => one));
+            clearTimeout(S.timer);
+            S.timer = setTimeout(() => S.open && S.cur?.id === id && next(), SVP_RV_SOFT);
         }
         function yes() {
             const id = S.cur.id, k = S.part, p = partOf(id, k);
@@ -305,7 +308,7 @@ import { svpName } from './415-phone-edit.js';
             paint, next: () => next(true), get id() { return S.cur?.id || ''; }, get part() { return S.part; }, get left() { return left(); }, el,
             go(id, part) { read(); go(id, part); }, all, stop() { S.cur?.player.stop(); }, ask: no,
             // The post is taken out (closed, scrapped): the next one comes.
-            drop(id) { id = String(id); const n = nextId(id), here = S.cur?.id === id; S.gone.add(id); if (here) { if (n) go(n); else finish(); } S.ids = S.ids.filter(x => x !== id); draw(); },
+            drop(id) { id = String(id); const n = nextId(id), here = S.cur?.id === id; S.gone.add(id); if (here) { if (n) go(n); else finish(); } S.ids = S.ids.filter(x => x !== id); draw(); return () => { S.gone.delete(id); if (S.open) { read(); if (waits(id)) go(id); } }; },
             close() { if (layer) layer.close(); else if (S.open) { shut(); el.remove(); o.onClose?.('close'); } },
         };
         let layer = null;
@@ -318,7 +321,7 @@ import { svpName } from './415-phone-edit.js';
             const a = svpMove(el, [{ transform: 'translateY(60px)', opacity: 0 }, { transform: 'none', opacity: 1 }], 260);
             a.finished.then(() => a.cancel()).catch(() => {});
             layer = svpLayer(el, null, how => {
-                shut(); o.onClose?.(how); svpToastAt(92);
+                shut(); svpToastAt(92); o.onClose?.(how);
                 const n = svpNow(el); a.cancel();
                 if (how === 'leave') return;
                 return svpMove(el, [n, { transform: 'translateY(60px)', opacity: 0 }], 220).finished;
@@ -343,7 +346,7 @@ import { svpName } from './415-phone-edit.js';
         const at = moments?.now?.() || null;
         let when = at && at.seconds >= 1 ? Math.floor(at.seconds) : null, done = false;
         const clock = t => t == null ? 'Whole video' : 'At ' + Math.floor(t / 60) + ':' + String(Math.floor(t % 60)).padStart(2, '0');
-        return svpSheet({ label: title, post, cls: 'svp-askc', html: `<div class="svp-sh"><span>${svpEsc(title)}</span></div><div class="svp-box"><div class="svp-moms"></div><textarea rows="4" placeholder="${svpEsc(hint)}" aria-label="${svpEsc(title)}"></textarea>${moments ? '<div class="svp-momb"><button type="button" class="svp-chip" data-k="when"></button><button type="button" class="svp-chip" data-k="add">Add another note</button></div>' : ''}${quick.length ? `<div class="svp-quick">${quick.map((q, i) => `<button type="button" class="svp-chip" data-q="${i}">${svpEsc(q[0])}</button>`).join('')}</div>` : ''}${tick ? `<button type="button" class="svp-tick" role="checkbox" aria-checked="false"><i>${svpIcon('check', 16)}</i><span>${svpEsc(tick)}</span></button>` : ''}</div><div class="svp-ask">${tells ? `<p>${svpEsc(tells)}</p>` : ''}<button type="button" class="svp-main1">${svpEsc(label)}</button></div>`,
+        return svpSheet({ label: title, post, cls: 'svp-askc', html: `<div class="svp-sh"><span>${svpEsc(title)}</span></div><div class="svp-box"><div class="svp-moms"></div><textarea rows="4" placeholder="${svpEsc(hint)}" aria-label="${svpEsc(title)}"></textarea>${moments ? '<div class="svp-momb"><button type="button" class="svp-chip" data-k="when"></button><button type="button" class="svp-chip" data-k="add">Keep it, watch on</button></div>' : ''}${quick.length ? `<div class="svp-quick">${quick.map((q, i) => `<button type="button" class="svp-chip" data-q="${i}">${svpEsc(q[0])}</button>`).join('')}</div>` : ''}${tick ? `<button type="button" class="svp-tick" role="checkbox" aria-checked="false"><i>${svpIcon('check', 16)}</i><span>${svpEsc(tick)}</span></button>` : ''}</div><div class="svp-ask">${tells ? `<p>${svpEsc(tells)}</p>` : ''}<button type="button" class="svp-main1">${svpEsc(label)}</button></div>`,
             wire(el, sheet) {
                 const ta = svpOne('textarea', el), go = svpOne('.svp-main1', el), moms = svpOne('.svp-moms', el), notes = () => moments ? moments.list() : [];
                 ta.value = words;
@@ -353,7 +356,7 @@ import { svpName } from './415-phone-edit.js';
                     go.disabled = !has && !list.length; go.textContent = list.length + (has ? 1 : 0) > 1 ? `Send ${list.length + (has ? 1 : 0)} notes` : label;
                     moms.innerHTML = list.map((n, i) => `<div class="svp-mom"><b>${svpEsc(clock(n.t).replace('At ', ''))}</b><span>${svpEsc(n.text)}</span><button type="button" data-x="${i}" aria-label="Remove this note">${svpIcon('close', 18)}</button></div>`).join('');
                     const w = svpOne('[data-k=when]', el); if (w) { w.hidden = !at || at.seconds < 1; w.textContent = clock(when); svpOne('[data-k=add]', el).hidden = !has; }
-                    ta.style.height = 'auto'; ta.style.height = Math.min(260, Math.max(112, ta.scrollHeight)) + 'px';
+                    ta.style.height = 'auto'; ta.style.height = Math.min(260, Math.max(innerHeight < 600 ? 72 : 112, ta.scrollHeight)) + 'px';
                 };
                 ta.oninput = () => { keep?.(ta.value); draw(); };
                 el.addEventListener('click', e => {

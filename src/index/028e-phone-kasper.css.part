@@ -46,7 +46,9 @@
         #svp .svp-rvp.svp-spin svg { opacity: 0; }
         #svp .svp-rvc.is-playing .svp-rvp { opacity: 0; pointer-events: none; }
         #svp .svp-rvc .svp-tabs i { margin-left: 5px; vertical-align: -2px; }
-        #svp .svp-rvc .svp-tabs i.is-bad { width: 17px; height: 17px; border-radius: 50%; justify-content: center; align-items: center; font-size: 12px; font-weight: 800; background: var(--svp-stagebad); color: var(--svp-onpic); }
+        #svp .svp-rvc .svp-tabs i.is-bad { width: 17px; height: 17px; border-radius: 50%; justify-content: center; align-items: center; vertical-align: 1px; font-size: 12px; font-weight: 800; background: var(--svp-stagebad); color: var(--svp-onpic); }
+        #svp .svp-rvc .svp-tabs:has(> :nth-child(4)) button { font-size: clamp(12.5px, 3.9vw, 15px); }
+        #svp .svp-rvc .svp-tabs:has(> :nth-child(4)) i { margin-left: 2px; }
         #svp .svp-rvw { font-size: 15px; font-weight: 600; line-height: 1.35; overflow-wrap: anywhere; }
         #svp .svp-rvl .svp-pair.is-one { grid-template-columns: 1fr; }
         #svp .svp-rvl .svp-pair button { padding: 0 4px; min-height: 50px; font-size: clamp(14px, 4.4vw, 17px); }
@@ -69,19 +71,19 @@
         #svp .is-full .svp-rvg { position: absolute; inset: 0; background: var(--svp-fog, none) center/cover; }
         #svp .is-full .svp-rvg::after { content: ''; position: absolute; inset: 0; background: var(--svp-stagefog); }
         #svp .is-full .svp-rvs { position: absolute; left: 0; right: 0; top: 0; height: min(100% - var(--rv-btns), 100vw * 16 / 9); }
-        #svp .is-full .is-short .svp-rvs { top: calc(62px + env(safe-area-inset-top, 0px)); height: auto; bottom: 200px; }
+        #svp .is-full .is-short .svp-rvs { top: calc(62px + env(safe-area-inset-top, 0px)); height: auto; bottom: calc(var(--rv-low, 190px) + 8px); }
         #svp .is-full .is-next .svp-pic img { object-fit: cover; object-position: 50% 0; }
         #svp .is-full .svp-rvt { padding: calc(86px + env(safe-area-inset-top, 0px)) 22px 24px; touch-action: pan-y; }
-        #svp .is-full .svp-rvc[data-part=caption] .svp-rvs, #svp .is-full .svp-rvc[data-part=title] .svp-rvs { height: auto; bottom: 176px; -webkit-mask: var(--svp-stagemask); mask: var(--svp-stagemask); }
+        #svp .is-full .svp-rvc[data-part=caption] .svp-rvs, #svp .is-full .svp-rvc[data-part=title] .svp-rvs { height: auto; bottom: var(--rv-low, 190px); -webkit-mask: var(--svp-stagemask); mask: var(--svp-stagemask); }
         #svp .is-full .svp-slides { touch-action: pan-x; }
         #svp .is-full .svp-rvd { position: absolute; inset: 0; pointer-events: none; background: var(--svp-stagefade); transition: opacity .25s; }
         #svp .is-full .svp-tabs { position: absolute; left: 66px; right: 10px; top: calc(8px + env(safe-area-inset-top, 0px)); padding: 0; margin: 0; transition: opacity .25s; }
-        #svp .is-full .svp-tabs button { color: var(--svp-stagesoft); font-size: 17px; text-shadow: var(--svp-stageink); white-space: nowrap; }
+        #svp .is-full .svp-tabs button { color: var(--svp-stagesoft); font-size: clamp(15px, 4.4vw, 17px); text-shadow: var(--svp-stageink); white-space: nowrap; }
         #svp .is-full .svp-tabs [aria-current] { color: var(--svp-onpic); }
         #svp .is-full .svp-rvl { position: absolute; left: 0; right: 0; bottom: 0; padding: 0 14px 26px; }
         #svp .is-full.is-last .svp-rvl { padding-bottom: calc(18px + env(safe-area-inset-bottom, 0px)); }
         #svp .is-full .svp-rvh { padding: 0 7px 17px; transition: opacity .25s; }
-        #svp .is-full .svp-rvc h2 { font-size: 25px; }
+        #svp .is-full .svp-rvc h2 { font-size: clamp(21px, 6.4vw, 25px); }
         #svp .is-full .svp-rvo { font-size: 15px; color: var(--svp-stagesoft); }
         #svp .is-full .svp-rvh p { font-size: 16px; color: var(--svp-stagesoft); padding-top: 3px; }
         #svp .svp-rvx { position: relative; height: 26px; }
@@ -96,7 +98,8 @@
         #svp .is-full .is-next .svp-tabs, #svp .is-full .is-next .svp-rvl { opacity: 0; }
         #svp .is-full .is-clear .svp-tabs, #svp .is-full .is-clear .svp-rvh, #svp .is-full .is-clear .svp-rvq { opacity: 0; pointer-events: none; }
         #svp .is-full .is-clear .svp-rvd, #svp .is-full .is-next .svp-rvd { opacity: 0; }
-        #svp .is-full .is-clear .svp-rvx { transform: translateY(74px); transition: transform .25s; }
+        #svp .is-full .is-clear .svp-rvx { transform: translateY(74px); transition: transform .22s .12s; }
+        #svp .is-full .is-clear .svp-rvh { transition-duration: .12s; }
 
         /* card: the client's page. Name on top, the picture in a frame, the buttons in a frosted panel. */
         #svp .is-card .svp-rvc { position: absolute; inset: 0; display: flex; flex-direction: column; background: var(--svp-page); touch-action: pan-y; }
@@ -128,6 +131,7 @@
         #svp .svp-askc .svp-box { padding: 0 20px; }
         #svp .svp-askc .svp-ask { padding-top: 14px; }
         #svp .svp-askc .svp-ask p { font-size: 15px; padding-bottom: 2px; }
+        @media (max-height: 600px) { #svp .svp-askc textarea { min-height: 72px; } }
         #svp .svp-chip { display: inline-flex; align-items: center; height: 44px; font-size: 15px; font-weight: 600; text-align: left; }
         #svp .svp-momb, #svp .svp-quick { display: flex; flex-wrap: wrap; justify-content: space-between; column-gap: 18px; padding-top: 4px; }
         #svp .svp-chip[data-k=when] { font-variant-numeric: tabular-nums; }
@@ -180,3 +184,6 @@
         #svp .svp-knw { display: flex; align-items: flex-end; gap: 6px; padding: 4px 4px 4px 16px; border-radius: 18px; background: var(--svp-card); }
         #svp .svp-knw textarea { padding: 9px 0; max-height: 150px; }
         #svp .svp-kns { flex: none; width: 44px; height: 44px; border-radius: 14px; display: grid; place-items: center; background: var(--svp-main); color: var(--svp-onmain); }
+        html.sv-phone-new.svp-kold #svp .svp-bar { display: none; }
+        #svp .svp-kback { z-index: 5; pointer-events: auto; background: var(--svp-page); }
+        html.sv-phone-new.svp-kold .pocket-admin-heading { visibility: hidden; }
