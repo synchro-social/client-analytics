@@ -247,4 +247,4 @@ import { svpLost, svpLostAsk, svpLostBack, svpLostDrop, svpLostGo } from './450-
     const _svpSaves = new Set();
     const svpHearSave = fn => { _svpSaves.add(fn); return () => _svpSaves.delete(fn); };
     svpOn((kind, d) => { if (kind === 'save' && d) { _svpSaves.forEach(fn => fn(d.pid, d.state)); if (d.state === 'error' && !_svpSaves.size && !_isClientLink) svpFailed(d.pid); } });
-export { SVP_FIELD, SVP_LOUD, SVP_STAMPS, svpDayPick, svpDaySheet, svpFailed, svpFix, svpLanded, svpName, svpOwnStatus, svpSaidWhy, svpSetStatus, svpStatusSheet, svpText, svpTrouble, svpTroubleHtml, svpVersionStatus, svpVersionText };
+export { SVP_FIELD, SVP_LOUD, SVP_STAMPS, svpDayPick, svpDaySheet, svpFailed, svpFix, svpHearSave, svpLanded, svpName, svpOwnStatus, svpSaidWhy, svpSetStatus, svpStatusSheet, svpText, svpTrouble, svpTroubleHtml, svpVersionStatus, svpVersionText };

@@ -288,11 +288,13 @@ import { svpAgain } from './440-phone-today.js';
         const fresh = _svpHere !== page;
         _svpHere = page;
         for (const v of main.children) v.hidden = v.dataset.v !== page;
-        svpAll('.svp-bar button').forEach(b => { if (b.dataset.svpGo === page) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); });
         const me = _syncviewStaffIdentityForHeaders() || _syncviewStaffIdentityLoad();
         // The third button is SyncLinear for who has no inbox (030).
+        const bar = svpOne('.svp-bar:not(.svp-c-bar)'), own1 = bar && svpOne('[data-svp-go=kasper]', bar), first = window.svpFirst(me?.member?.name);
+        if (bar && !own1 !== !first) own1 ? own1.remove() : bar.insertAdjacentHTML('afterbegin', first);
         const third = svpOne('.svp-bar:not(.svp-c-bar) button:last-child'), inbox = !me || /^(admin|smm)$/i.test(me.role || me.member?.role || '');
         if (third && (third.dataset.svpGo === 'messages') !== inbox) third.outerHTML = window.svpThird(inbox);
+        svpAll('.svp-bar button').forEach(b => { if (b.dataset.svpGo === page) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); });
         if (!_isClientLink) svpOne('.svp-me b').textContent = String(me?.member?.name || '').trim().slice(0, 1).toUpperCase();
         // After a reload (002): what was open on this page opens again.
         if (!_svpBegun) { _svpBegun = true; window.svpStep.held(svpAgain()); }

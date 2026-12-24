@@ -30,7 +30,7 @@ import { svpName } from './415-phone-edit.js';
          });
          r.paint()   something changed: list() is read again, only what changed is touched, nobody loses their place
          r.go(id, part)   r.next()   r.stop() (pause the video)   r.close()   r.id   r.part   r.left (posts that still wait)
-         r.all(id, parts, run)   several parts approved with one press     r.drop(id)   the post is taken out, the next one comes; returns a function that brings it back
+         r.all(id, parts, run)   several parts approved with one press; run() answers as approve does, or { part: words } when they differ     r.drop(id)   the post is taken out, the next one comes; returns a function that brings it back
 
          item = { id, post, name, sub,          // sub: the line under the name (the day, the client)
                   film, pic,                    // optional: other copies of the post for its video or picture (trial versions)
@@ -64,6 +64,8 @@ import { svpName } from './415-phone-edit.js';
             // Gone before the person saw it (answered elsewhere): nothing to show for it.
             S.ids = S.ids.filter(id => S.live.has(id) || id === S.cur?.id || S.told.has(id));
             for (const [k, d] of S.did) { const [id, part] = k.split('|'), p = d.landed && S.live.get(id)?.parts.find(x => x.key === part); if (p && p.st === d.st) S.did.delete(k); }
+            // What went wrong is over once the part has moved on: the save went through by itself, or was made elsewhere.
+            for (const [k, y] of S.why) { const [id, part] = k.split('|'), p = S.live.get(id)?.parts.find(x => x.key === part); if (p && p.st !== y.st) { S.why.delete(k); if (S.warned === k) { S.warned = ''; hideToast(); } } }
             // An approval that was undone: back to that post.
             const L = S.last, p = L && L.landed && S.live.get(L.id)?.parts.find(x => x.key === L.part);
             if (p && p.st === 'wait') { S.last = null; S.did.delete(key(L.id, L.part)); if (!S.ids.includes(L.id)) S.ids.unshift(L.id); setTimeout(() => S.open && go(L.id, L.part), 0); }
@@ -145,12 +147,12 @@ import { svpName } from './415-phone-edit.js';
             put(svpOne('.svp-tabs', c), it.parts.map(x => { const s = st(id, x), bad = S.why.has(key(id, x.key)); return `<button type="button" data-p="${x.key}"${on && x.key === S.part ? ' aria-current="true"' : ''} aria-label="${svpEsc(svpPartWord(x))}${bad ? ', not saved' : s === 'ok' ? ', approved' : s === 'chg' ? ', change asked' : ''}"><span>${svpEsc(svpPartWord(x))}</span>${bad ? '<i class="is-bad">!</i>' : MARK[s] ? `<i>${svpIcon(MARK[s], 15)}</i>` : ''}</button>`; }).join(''));
             if (!on || !p) return;
             if (S.part === 'caption' || S.part === 'title') put(svpOne('.svp-rvt', c), words(it, S.part));
-            const s = st(id, p), why = S.why.get(key(id, S.part)), gone = !S.live.has(id) && !it.parts.some(x => S.did.has(key(id, x.key)) || S.told.has(key(id, x.key)));
-            const say = gone ? o.gone || 'Someone else answered this one' : why || p.say || '', w = svpOne('.svp-rvw', c), word = svpPartWord(p).toLowerCase();
+            const s = st(id, p), why = S.why.get(key(id, S.part))?.why, gone = !S.live.has(id) && (!!why || !it.parts.some(x => S.did.has(key(id, x.key)) || S.told.has(key(id, x.key))));
+            const say = why || (gone ? o.gone || 'Someone else answered this one' : p.say || ''), w = svpOne('.svp-rvw', c), word = svpPartWord(p).toLowerCase();
             w.hidden = !say; w.classList.toggle('is-bad', !!why); if (w.textContent !== say) w.textContent = say;
-            const no = gone ? '' : p.no ?? 'Ask for a change', yes = gone || s === 'ok' ? '' : p.yes ?? 'Approve ' + word;
+            const no = gone && !why ? '' : p.no ?? 'Ask for a change', yes = gone || s === 'ok' ? '' : p.yes ?? 'Approve ' + word;
             const on2 = s === 'wait' ? '' : nextPart(id, S.part) ? 'Next: ' + svpPartWord(partOf(id, nextPart(id, S.part))).toLowerCase() : nextId(id) ? 'Next post' : 'Done';
-            const right = gone && !full ? ['skip', nextId(id) ? 'Next post' : 'Done'] : s === 'wait' ? yes && ['yes', yes] : o.stay ? ['notes', o.stay] : ['next', on2];
+            const right = gone ? ['skip', nextId(id) ? 'Next post' : 'Done'] : s === 'wait' ? yes && ['yes', yes] : o.stay ? ['notes', o.stay] : ['next', on2];
             put(svpOne('.svp-pair', c), (no ? `<button type="button" class="svp-main2" data-r="no">${svpEsc(no)}</button>` : '') + (right ? `<button type="button" class="svp-main1" data-r="${right[0]}">${svpEsc(right[1])}</button>` : ''));
             svpOne('.svp-pair', c).classList.toggle('is-one', !no || !right);
             if (full) c.style.setProperty('--rv-low', svpOne('.svp-rvl', c).offsetHeight + 'px');      // words and wide videos end above the name
@@ -231,17 +233,21 @@ import { svpName } from './415-phone-edit.js';
                 d.landed = true;
                 if (!why) { if (as === 'ok' && S.last === L) L.landed = true; return S.open && paint(); }
                 if (S.cur?.id === id && S.part === k) clearTimeout(S.timer);     // stay with what went wrong
-                S.did.delete(at); S.why.set(at, why); if (S.last === L && as === 'ok') S.last = null;
+                S.did.delete(at); read(); S.why.set(at, { why, st: partOf(id, k)?.st }); if (S.last === L && as === 'ok') S.last = null;
                 if (!S.open) return svpSay(`Not saved: ${item(id)?.name || 'a post'}`);
                 if (!S.ids.includes(id)) S.ids.push(id);
                 paint();
-                if (S.cur?.id !== id || S.part !== k) svpSay(`Not saved: ${item(id)?.name || 'a post'}`, 'Show', () => o.front ? o.front(() => go(id, k)) : go(id, k), 12000);
+                const see = () => o.front ? o.front(() => go(id, k)) : go(id, k);
+                if (S.cur?.id !== id) return (S.warned = at, svpSay(`Not saved: ${item(id)?.name || 'a post'}`, 'Show', see, 12000));
+                // On this very post: shown at once when the part he looks at is answered, else said.
+                if (S.part === k || S.why.has(key(id, S.part))) return;
+                if (st(id, partOf(id, S.part)) !== 'wait') show(k); else { S.warned = at; svpSay(svpPartWord(partOf(id, k)) + ' not saved', 'Show', see, 12000); }
             });
         }
         // Several parts answered with one press.
         function all(id, parts, run) {
             const one = Promise.resolve().then(run);
-            parts.forEach(k => answer(id, k, 'ok', () => one));
+            parts.forEach(k => answer(id, k, 'ok', () => one.then(why => why && typeof why === 'object' ? why[k] : why)));
             later(SVP_RV_SOFT, () => S.open && S.cur?.id === id && next());
         }
         function yes() {
@@ -350,7 +356,7 @@ import { svpName } from './415-phone-edit.js';
         const at = moments?.now?.() || null;
         let when = at && at.seconds >= 1 ? Math.floor(at.seconds) : null, done = false;
         const clock = t => t == null ? 'Whole video' : 'At ' + Math.floor(t / 60) + ':' + String(Math.floor(t % 60)).padStart(2, '0');
-        return svpSheet({ label: title, post, cls: 'svp-askc', html: `<div class="svp-sh"><span>${svpEsc(title)}</span></div><div class="svp-box"><div class="svp-moms"></div><textarea rows="4" placeholder="${svpEsc(hint)}" aria-label="${svpEsc(title)}"></textarea>${moments ? '<div class="svp-momb"><button type="button" class="svp-chip" data-k="when"></button><button type="button" class="svp-chip" data-k="add">Keep it, watch on</button></div>' : ''}${quick.length ? `<div class="svp-quick">${quick.map((q, i) => `<button type="button" class="svp-chip" data-q="${i}">${svpEsc(q[0])}</button>`).join('')}</div>` : ''}${tick ? `<button type="button" class="svp-tick" role="checkbox" aria-checked="false"><i>${svpIcon('check', 16)}</i><span>${svpEsc(tick)}</span></button>` : ''}</div><div class="svp-ask">${tells ? `<p>${svpEsc(tells)}</p>` : ''}<button type="button" class="svp-main1">${svpEsc(label)}</button></div>`,
+        return svpSheet({ label: title, post, cls: 'svp-askc', html: `<div class="svp-sh"><span>${svpEsc(title)}</span></div><div class="svp-box"><div class="svp-moms"></div><textarea rows="4" placeholder="${svpEsc(hint)}" aria-label="${svpEsc(title)}"></textarea>${moments ? '<div class="svp-momb"><button type="button" class="svp-chip" data-k="when"></button><button type="button" class="svp-chip" data-k="add">Keep it, watch on</button></div>' : ''}${quick.length ? `<div class="svp-quick">${quick.map((q, i) => `<button type="button" class="svp-chip" data-q="${i}">${svpEsc(q[0])}</button>`).join('')}</div>` : ''}</div><div class="svp-ask">${tick ? `<button type="button" class="svp-tick" role="checkbox" aria-checked="false"><i>${svpIcon('check', 16)}</i><span>${svpEsc(tick)}</span></button>` : ''}${tells ? `<p>${svpEsc(tells)}</p>` : ''}<button type="button" class="svp-main1">${svpEsc(label)}</button></div>`,
             wire(el, sheet) {
                 const ta = svpOne('textarea', el), go = svpOne('.svp-main1', el), moms = svpOne('.svp-moms', el), notes = () => moments ? moments.list() : [];
                 ta.value = words;
@@ -369,16 +375,21 @@ import { svpName } from './415-phone-edit.js';
                     if (b.dataset.k === 'when') { when = when == null ? Math.floor(at.seconds) : null; draw(); }
                     else if (b.dataset.k === 'add') { moments.set(whole()); ta.value = ''; keep?.(''); sheet.close(); again?.(); }
                     else if (b.dataset.x) { moments.set(notes().filter((n, i) => i !== +b.dataset.x)); draw(); }
-                    else if (b.dataset.q) { ta.value = quick[b.dataset.q][1]; keep?.(ta.value); draw(); }
+                    else if (b.dataset.q) {          // under what is typed already. On its own it is about the whole video.
+                        const q = quick[b.dataset.q][1], t = ta.value.trim();
+                        if (!t) when = null;
+                        if (!t.includes(q)) ta.value = t ? t + '\n' + q : q;
+                        keep?.(ta.value); draw();
+                    }
                     else if (b.classList.contains('svp-tick')) b.setAttribute('aria-checked', b.getAttribute('aria-checked') !== 'true');
                     else if (b === go) {
                         done = true;
                         const text = ta.value.trim(), all = whole();
-                        if (moments) moments.set(all);
+                        if (moments) { moments.set(all); keep?.(''); }        // the words are one of the notes now
                         sheet.close(); send(text, { tick: svpOne('.svp-tick', el)?.getAttribute('aria-checked') === 'true', notes: all });
                     }
                 });
-                draw(); if (matchMedia('(min-height: 560px)').matches || !words) ta.focus({ preventScroll: true });
+                draw(); if (matchMedia('(min-height: 560px)').matches) ta.focus({ preventScroll: true });       // on a low screen the keyboard would hide what the box says
             } });
     }
 export { svpReview };
