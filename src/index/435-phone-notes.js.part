@@ -7,7 +7,7 @@ import { COMP_LABELS, _calHasUnreadNotes, _calReviewState, _notesMarkSeen } from
 import { svFrameFeed, svFrameNotesFeed, svFrameNotesUse, svFrameTime } from './187-frame-viewer.js';
 import { svFrameCommentsInNotesOn } from './188-review-stage-switch.js';
 import { svTrialClientWords, svTrialNotesBody, svTrialNotesFilter, svTrialNotesLetter, svTrialNotesLocked, svTrialNotesPost, svTrialRouted, svTrialStaffAsk, svTrialStaffChange } from './189-trial-reels-card.js';
-import { _calApplyAutoStatus, _calAvatarInitial, _calCaptionEditBodyHtml, _calClientWaits, _calCommentReplies, _calCommentRole, _calCommentRoots, _calComposeCompOf, _calComposeCompsFor, _calCurrentAuthor, _calCurrentAuthorId, _calDropRequest, _calFmtCommentTime, _calKeepRequest, _calMintCommentId, _calNoteAuthorName, _calNotesWarm, _calOpenTweaksForComp, _calRedrawNotes, _calRefreshCommentsBtn, _calRequestArrived, _calRequestPrefix, _calResolveDestReason, _calResolveDestRecommend, _calReviewSendingNote, _calSaveCommentEdit, _calSetNoteDone, _calUpdateCardStatusDisplay, _calWatchNoteSave, _noteOutboxAsComment, _noteOutboxDrop, _noteOutboxFor, _noteOutboxGet, _noteOutboxInList, _noteOutboxLive, _noteOutboxPut, _noteOutboxResume, _noteOutboxRetry, _noteOutboxSend } from './190-calendar-approval-comments.js';
+import { _calApplyAutoStatus, _calAvatarInitial, _calCaptionEditBodyHtml, _calClientWaits, _calCommentReplies, _calCommentRole, _calCommentRoots, _calComposeCompOf, _calComposeCompsFor, _calCurrentAuthor, _calCurrentAuthorId, _calDropRequest, _calEditDrafts, _calEditTarget, _calEnsureCommentsOverlay, _calFmtCommentTime, _calKeepRequest, _calMintCommentId, _calNoteAuthorName, _calNotesWarm, _calOpenCommentsPid, _calOpenTweaksForComp, _calRedrawNotes, _calRefreshCommentsBtn, _calReplyDrafts, _calReplyTarget, _calRequestArrived, _calRequestPrefix, _calResolveDestReason, _calResolveDestRecommend, _calReviewSendingNote, _calSaveCommentEdit, _calSetNoteDone, _calUpdateCardStatusDisplay, _calWatchNoteSave, _noteOutboxAsComment, _noteOutboxDrop, _noteOutboxFor, _noteOutboxGet, _noteOutboxInList, _noteOutboxLive, _noteOutboxPut, _noteOutboxResume, _noteOutboxRetry, _noteOutboxSend, closeCalComments } from './190-calendar-approval-comments.js';
 import { svNoteAct } from './196-note-actions.js';
 import { svReactionsOf } from './197-note-reactions.js';
 import { _prodCanonicalCommentGate, _prodCardCommentsPending, _prodProjectCanonicalCardComments } from './230-production-create-comments.js';
@@ -546,6 +546,18 @@ import { svpName, svpOwnStatus, svpSetStatus } from './415-phone-edit.js';
                 read(); svpGrow(N.box);
             } });
     }
+    /* A window made narrow while the app's own notes are open (190): they go on here, with what was typed there. A new note
+       has one place for both; the words of an answer or of a changed note are brought along. The old board was drawn anew
+       for the new width and their window went with it: it is put back so that the app closes it in full. */
+    function svpNotesGoOn() {
+        const pid = _calOpenCommentsPid, edit = _calEditTarget, id = edit || _calReplyTarget;
+        if (!pid || svpHere() !== 'calendar' || !document.body.classList.contains('cal-modal-open')) return;
+        _calEnsureCommentsOverlay()?.classList.add('open'); closeCalComments(); svpNotes(pid);
+        if (!_svpNt || !id) return;
+        const words = (edit ? _calEditDrafts : _calReplyDrafts)[id], t = _svpNtThreadOf(id), c = t && [t.root, ...t.replies].find(x => x.id === id);
+        if (words && words !== c?.body) _svpNtStore((edit ? 'edit/' : 'reply/') + id, words, {});
+        if (c) { if (edit) _svpNtEdit(c); else { _svpNtMode(id); _svpNtPaint(); } }
+    }
     const _svpNtSoon = () => { if (_svpNt && !_svpNt.raf) { const N = _svpNt; N.raf = requestAnimationFrame(() => { N.raf = 0; if (_svpNt === N) _svpNtPaint(); }); } };
     svpOn((kind, d) => { if (_svpNt && (kind === 'cal' || (kind === 'notes' && (!d || String(d.pid) === _svpNt.pid)))) _svpNtSoon(); });
     /* A save of this page that was refused is said on this page, in plain words, with the way to try again: the app's own box
@@ -559,4 +571,4 @@ import { svpName, svpOwnStatus, svpSetStatus } from './415-phone-edit.js';
     document.addEventListener('visibilitychange', () => { if (_svpNt?.read) _svpNtSeen(); });
     for (const n of ['sv-note-outbox', 'sv-staff-names', 'sv-frame-feed', 'sv-trial-notes', 'online', 'offline']) addEventListener(n, _svpNtSoon);
     addEventListener('resize', () => { if (_svpNt) svpGrow(_svpNt.box); });
-export { svpBlocks, svpGrow, svpInSight, svpNoteHtml, svpNoteMenu, svpNoteTap, svpNotes, svpNotesNew, svpNotesStuck, svpPut, svpReads, svpShort, svpSight, svpToSlack, svpWriteHtml, svpWriteWire };
+export { svpBlocks, svpGrow, svpInSight, svpNoteHtml, svpNoteMenu, svpNoteTap, svpNotes, svpNotesGoOn, svpNotesNew, svpNotesStuck, svpPut, svpReads, svpShort, svpSight, svpToSlack, svpWriteHtml, svpWriteWire };

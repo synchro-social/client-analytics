@@ -150,7 +150,7 @@ import { svpPickFirst } from './450-phone-menu.js';
         head() { const c = svSharedClientGet() || calState.client; return !!c && c === _svpCal.client && [c, true]; },
         show(v, fresh) { svpCalPaint(); },
         paint() { svpCalPaint(); },
-        size() { if (_svpCal.root && _svpCal.tab === 'sheet') { const h = _svpCal.here; svpCalTo(h); requestAnimationFrame(() => { svpCalTo(h); _svpCal.here = h; svpAll('.svp-card .svp-pic', _svpCal.root).forEach(svpPicFit); }); } },
+        size() { if (_svpCal.root && _svpCal.tab === 'sheet') { const h = _svpCal.here; svpCalTo(h); requestAnimationFrame(() => { svpCalTo(h); _svpCal.here = h; svpPicFit(...svpAll('.svp-card .svp-pic', _svpCal.root)); }); } },
         top() { if (_svpCal.tab !== 'sheet') svpCalTab('sheet'); else svpCalTo(Math.min(_svpCal.ids.length - 1, svpSorted().reduce((k, p, i) => svpOut(p) ? i + 1 : k, 0)), true); },
         wipe() { _svpAt = null; Object.assign(_svpCal, { root: null, client: null, ids: [], here: 0, fresh: true }); },
     });

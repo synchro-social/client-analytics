@@ -6,10 +6,13 @@
        The key leaves the address at once: a client link refuses any key it does not know.
        Who does not have it downloads none of it: the build (scripts/index-split.js, phoneStart) takes its styles and the
        lines between "phone-start" and "/phone-start" here and in 030 out of the page and into one file, FILE. A phone that
-       has it asks for that file now and runs it at the end of the head (030), still before the first paint. */
+       has it asks for that file now and runs it at the end of the head (030), still before the first paint. The page
+       waits for it there, white: after 4 s it is read again without it (LATE), the old page opens, and the new one comes
+       when the file does. */
     (function () {
         var de = document.documentElement, KEY = 'sv-phone-ui', SEEN = 'sv-phone-ui-seen', cur = false;
-        var FILE = '%SV_PHONE_START%', head = true, asked = null;
+        var FILE = '%SV_PHONE_START%', head = true, asked = null, LATE = 'sv-phone-late', late = false;
+        try { late = sessionStorage.getItem(LATE) === '1'; sessionStorage.removeItem(LATE); } catch (e) {}
         try {
             var q = /[?&]phone=([^&]*)/.exec(location.search);
             if (q) {
@@ -38,18 +41,25 @@
             try { mine = localStorage.getItem(KEY) === 'new'; } catch (e) {}
             document.head.insertAdjacentHTML('beforeend', '<link data-svp-icon rel="apple-touch-icon" href="/syncview-favicon.png"><meta data-svp-icon name="apple-mobile-web-app-title" content="SyncView">' + (mine ? '<link data-svp-icon rel="manifest" href="/nav-icons/phone-app.webmanifest">' : ''));
         }
-        // Is its first file here? Switched on later (the live switch, or a window made narrow), it is fetched first.
+        /* Is its first file here? Switched on later (the live switch, or a window made narrow), it is fetched first, but never
+           before the page itself is complete: a file that hangs would keep that from ending. */
         function ready() {
-            if (head || window.svpStep) return true;
+            if (head && !late || window.svpStep) return true;
             if (asked) return false;
+            if (document.readyState !== 'complete') { asked = true; window.addEventListener('load', function () { asked = null; window.svPhoneNewSync(); }); return false; }
             asked = document.createElement('script');
-            asked.onload = asked.onerror = function (e) { asked = null; if (e.type === 'load') window.svPhoneNewSync(); };
+            asked.onload = asked.onerror = function () { asked = null; if (window.svpStep) window.svPhoneNewSync(); };
             asked.src = '/' + FILE;
             document.getElementById('svPhoneStart').after(asked);
             return false;
         }
         // 030 calls this at the end of the head, after the app's own styles.
-        window.svPhoneNewStart = function () { head = false; if (cur && !window.svpStep) document.write('<script src="/' + FILE + '"><\/script>'); };
+        window.svPhoneNewStart = function () {
+            head = false;
+            if (!cur || window.svpStep) return;
+            document.write('<script src="/' + FILE + '"><\/script>');
+            setTimeout(function () { if (!window.svpStep && !document.body) try { sessionStorage.setItem(LATE, '1'); location.reload(); } catch (e) {} }, 4000);
+        };
         window.svPhoneNew = function () { return cur; };
         window.svPhoneNewChosen = function () { try { return localStorage.getItem(KEY) || ''; } catch (e) { return ''; } };
         window.svPhoneNewListed = function (on) { try { if (on) localStorage.setItem(SEEN + who, '1'); else localStorage.removeItem(SEEN + who); } catch (e) {} };
