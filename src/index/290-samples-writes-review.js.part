@@ -1965,7 +1965,7 @@ import { svRsKasperOn } from './188-review-stage-switch.js';
             current.status = computeSampleOverallStatus(current);
             return { [comp + '_status']: prevStatus, status: current.status };
         });
-        window.svpTell?.('undone', { id: 's:' + p.id, comps: [comp] });
+        globalThis.svpTell?.('undone', { id: 's:' + p.id, comps: [comp] });
     }
     // Comment — internal-only note. No status change, no Linear ping; the card
     // stays exactly where it is (still awaiting his approval).
