@@ -92,11 +92,13 @@ import { svpNotes } from './435-phone-notes.js';
         const at = svpOne('.svp-media', N.el), put = ids => {
             if (_svpNow !== N || !ids.length) return;
             const w = _svpWide(Math.min(N.el.clientWidth, 460)), box = document.createElement('div'), n = document.createElement('span');
+            // The panel lies over the pictures and takes the finger, so the swipe happens in a clear strip on it.
+            const slip = document.createElement('div'); slip.className = 'svp-slip'; slip.innerHTML = '<i></i>'.repeat(ids.length);
             box.className = 'svp-slides'; n.className = 'svp-count';
             box.innerHTML = ids.map((id, i) => `<img alt="Picture ${i + 1} of ${ids.length}" draggable="false" data-src="${svpEsc(svCarouselImageUrl(id, w))}">`).join('');
-            const see = () => { const i = Math.round(box.scrollLeft / (box.clientWidth || 1)); n.textContent = `${i + 1} of ${ids.length}`; [i, i + 1, i - 1].forEach(k => { const m = box.children[k]; if (m && m.dataset.src) { m.src = m.dataset.src; delete m.dataset.src; } }); };
-            box.addEventListener('scroll', see, { passive: true });
-            at.append(box); N.el.insertBefore(n, svpOne('.svp-head', N.el)); see();
+            const see = () => { const i = Math.round(slip.scrollLeft / (slip.clientWidth || 1)); box.scrollLeft = slip.scrollLeft; n.textContent = `${i + 1} of ${ids.length}`; [i, i + 1, i - 1].forEach(k => { const m = box.children[k]; if (m && m.dataset.src) { m.src = m.dataset.src; delete m.dataset.src; } }); };
+            slip.addEventListener('scroll', see, { passive: true });
+            at.append(box); svpOne('.svp-gap', N.el).append(slip); N.el.insertBefore(n, svpOne('.svp-head', N.el)); see();
             box.children[0].addEventListener('load', () => { svpOne('.svp-pic', at).style.visibility = 'hidden'; }, { once: true });
         };
         put(await svCarouselList(folder, p.client || calState.client));

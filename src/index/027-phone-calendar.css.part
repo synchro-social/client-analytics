@@ -61,11 +61,12 @@
         #svp .svp-open > .svp-head b { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
         #svp .svp-open .svp-scrub { position: absolute; left: 18px; right: 18px; top: -46px; z-index: -2; }
         #svp .svp-open .svp-scrub::before { content: ''; position: absolute; z-index: -1; inset: -34px -18px -36px; background: linear-gradient(transparent, var(--svp-shade) 60%); pointer-events: none; }
-        #svp .svp-slides { position: absolute; left: 0; right: 0; top: 0; height: var(--gap); display: flex; overflow-x: auto; overflow-y: hidden; scroll-snap-type: x mandatory; scrollbar-width: none; }
-        #svp .svp-slides::-webkit-scrollbar { display: none; }
-        #svp .svp-slides img { flex: 0 0 100%; width: 100%; scroll-snap-align: center; }
+        #svp .svp-slides { position: absolute; left: 0; right: 0; top: 0; height: var(--gap); display: flex; overflow: hidden; }
+        #svp .svp-slides img { flex: 0 0 100%; width: 100%; }
+        #svp .svp-slip { height: 100%; display: flex; overflow-x: auto; overflow-y: hidden; scroll-snap-type: x mandatory; overscroll-behavior-x: contain; scrollbar-width: none; }
+        #svp .svp-slip::-webkit-scrollbar { display: none; }
+        #svp .svp-slip i { flex: 0 0 100%; height: 100%; scroll-snap-align: center; scroll-snap-stop: always; }
         #svp .svp-count { position: absolute; left: 50%; top: calc(18px + env(safe-area-inset-top, 0px)); transform: translateX(-50%); padding: 5px 11px 6px; border-radius: 10px; font-size: 14px; font-weight: 700; color: var(--svp-onpic); background: var(--svp-picbtn); font-variant-numeric: tabular-nums; }
-        #svp .svp-open.is-slides .svp-gap { pointer-events: none; }
 
         @media (max-height: 740px) {
             #svp .svp-strip { padding: 0 11.5%; }
