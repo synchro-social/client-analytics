@@ -87,9 +87,10 @@ import { svDatesFollow } from './199-dates-follow.js';
         if (!_calStaffPhoneActive()) return;
         const root = document.getElementById('calView');
         if (!root || _calStaffPhoneState) return;
+        root.setAttribute('data-pocket-staff-phone', 'calendar');
+        if (document.documentElement.classList.contains('svp-own')) return;   // the new phone interface (400) covers this page and has its own menus; the mark stays, windows over it are styled by it
         const state = { root, moved: [], observer: null, kebab: null };
         _calStaffPhoneState = state;
-        root.setAttribute('data-pocket-staff-phone', 'calendar');
         const heading = document.createElement('div');
         heading.className = 'pocket-staff-cal-heading';
         heading.innerHTML = '<h1>Calendar</h1><button type="button" data-staff-menu="tabs" aria-haspopup="dialog">Tabs <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 7 5 5 5-5"/></svg></button><button type="button" data-staff-menu="more" aria-haspopup="dialog" aria-label="More options"><svg viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><circle cx="4" cy="10" r="1.7"/><circle cx="10" cy="10" r="1.7"/><circle cx="16" cy="10" r="1.7"/></svg></button>';
@@ -1663,6 +1664,7 @@ import { svDatesFollow } from './199-dates-follow.js';
                     </div>
                 </div>
             </div>`;
+        if (document.documentElement.classList.contains('svp-own')) return;   // nobody sees the strip under the new phone interface (400): no measuring
         _calScrollTabStripToActive('calTabsScroll');
         _calUpdateTabScroll('calTabsScroll');
     }

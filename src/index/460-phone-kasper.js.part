@@ -394,22 +394,28 @@ import { svpChanged, svpReview } from './455-phone-review.js';
         const groups = new Map();
         L.mine.forEach(it => { const c = it.client || it.post.client || ''; groups.set(c, (groups.get(c) || []).concat(it)); });
         const alerts = Object.values(S.saveAlerts || {}).filter(Boolean), gaps = (S.unloaded || []).length || S.error || _sxrKasperState.error;
-        const tell = alerts.map(a => `<div class="svp-kbad"><b>Not saved: ${svpEsc(a.name)}</b><p>${svpEsc([a.kind === 'conflict' ? svpPlain(String(a.text).split(' Your words: ')[0].replace(/^Not saved: (.)/, (m, x) => x.toUpperCase())) : 'Your answer did not go through. Open the post and press again.', ...(a.words || []).map(w => 'Your words: ' + w)].join(' '))}</p><div><button type="button" data-k="again" data-pid="${svpEsc(a.pid)}">Show it as it is now</button><button type="button" data-k="ok" data-pid="${svpEsc(a.pid)}">I saw it</button></div></div>`).join('')
-            + (gaps ? `<div class="svp-kbad"><b>${all ? 'Some posts did not open' : 'Your list did not open'}</b><p>${navigator.onLine === false ? 'You have no internet.' : 'Check your internet, then try again.'}</p><div><button type="button" data-k="load">Try again</button></div></div>` : '');
-        const html = tell + (all ? `<h1>${all === 1 ? '1 post' : all + ' posts'} to review</h1>` : ready && !S.loading && !gaps ? `<div class="svp-say"><b>All done</b>Nothing is waiting for you.</div>` : '')
-            + [...groups].map(([c, list]) => `<h2><span>${svpEsc(c)}</span></h2>${list.map(it => _svpKRow(it, say(it))).join('')}`).join('')
-            + (L.trials.length ? `<h2><span>Trial reels</span></h2><button type="button" class="svp-row" data-k="old">${svpIcon('video')}<span>${L.trials.length === 1 ? '1 trial reel' : L.trials.length + ' trial reels'} to review</span><i>${svpIcon('right', 22)}</i></button>` : '')
-            + (L.sent.length ? `<button type="button" class="svp-row svp-ksent" data-k="sent" aria-expanded="${_svpK.all}"><span>With the team</span><em>${L.sent.length}</em><i>${svpIcon('down', 22)}</i></button>${_svpK.all ? L.sent.map(it => _svpKRow(it, it.client || '')).join('') : ''}` : '');
-        const box = svpOne('.svp-kbox', v), keep = v._was;
-        if (keep !== html) {
-            v._was = html;
-            const t = document.createElement('template'), pics = new Map(svpAll('.svp-krow', box).map(r => [r.dataset.id, r.firstElementChild]));
-            t.innerHTML = html;
-            t.content.querySelectorAll('.svp-krow').forEach(r => { const p = pics.get(r.dataset.id); if (p) r.firstElementChild.replaceWith(p); });
-            const y = box.scrollTop; box.replaceChildren(t.content); box.scrollTop = y;
+        const tell = [...alerts.map(a => `<div class="svp-kbad"><b>Not saved: ${svpEsc(a.name)}</b><p>${svpEsc([a.kind === 'conflict' ? svpPlain(String(a.text).split(' Your words: ')[0].replace(/^Not saved: (.)/, (m, x) => x.toUpperCase())) : 'Your answer did not go through. Open the post and press again.', ...(a.words || []).map(w => 'Your words: ' + w)].join(' '))}</p><div><button type="button" data-k="again" data-pid="${svpEsc(a.pid)}">Show it as it is now</button><button type="button" data-k="ok" data-pid="${svpEsc(a.pid)}">I saw it</button></div></div>`),
+            gaps ? `<div class="svp-kbad"><b>${all ? 'Some posts did not open' : 'Your list did not open'}</b><p>${navigator.onLine === false ? 'You have no internet.' : 'Check your internet, then try again.'}</p><div><button type="button" data-k="load">Try again</button></div></div>` : ''];
+        // One string per line of the list, so only a line that changed is touched. Under an open review nothing is: closing it paints.
+        const html = _svpK.rv ? null : [...tell, all ? `<h1>${all === 1 ? '1 post' : all + ' posts'} to review</h1>` : ready && !S.loading && !gaps ? `<div class="svp-say"><b>All done</b>Nothing is waiting for you.</div>` : '',
+            ...[...groups].flatMap(([c, list]) => [`<h2><span>${svpEsc(c)}</span></h2>`, ...list.map(it => _svpKRow(it, say(it)))]),
+            ...L.trials.length ? ['<h2><span>Trial reels</span></h2>', `<button type="button" class="svp-row" data-k="old">${svpIcon('video')}<span>${L.trials.length === 1 ? '1 trial reel' : L.trials.length + ' trial reels'} to review</span><i>${svpIcon('right', 22)}</i></button>`] : [],
+            ...L.sent.length ? [`<button type="button" class="svp-row svp-ksent" data-k="sent" aria-expanded="${_svpK.all}"><span>With the team</span><em>${L.sent.length}</em><i>${svpIcon('down', 22)}</i></button>`, ..._svpK.all ? L.sent.map(it => _svpKRow(it, it.client || '')) : []] : []].filter(Boolean);
+        const box = svpOne('.svp-kbox', v);
+        if (html) {
+            const old = [...box.children], had = new Map(old.map(n => [n._was, n])), keep = new Set(html), pics = new Map(old.filter(n => n.dataset.id).map(r => [r.dataset.id, r.firstElementChild])), y = box.scrollTop, t = document.createElement('template');
+            old.forEach(n => { if (!keep.has(n._was)) n.remove(); });
+            let at = box.firstElementChild;
+            for (const h of html) {
+                let n = had.get(h);
+                if (n && n === at) { at = at.nextElementSibling; continue; }
+                if (!n) { t.innerHTML = h; n = t.content.firstElementChild; n._was = h; const p = n.dataset.id && pics.get(n.dataset.id); if (p) n.firstElementChild.replaceWith(p); }
+                box.insertBefore(n, at);
+            }
+            if (box.scrollTop !== y) box.scrollTop = y;
+            const by = new Map([...L.mine, ...L.sent].map(it => [svpKId(it), it]));
+            svpAll('.svp-krow', box).forEach(r => { const it = by.get(r.dataset.id); if (it) svpPicIn(r.firstElementChild, it.post, 60); });
         }
-        const by = new Map([...L.mine, ...L.sent].map(it => [svpKId(it), it]));
-        svpAll('.svp-krow', box).forEach(r => { const it = by.get(r.dataset.id); if (it) svpPicIn(r.firstElementChild, it.post, 60); });
         const go = svpOne('.svp-kgo', v);
         go.hidden = !n; go.firstElementChild.textContent = n === 1 ? 'Review it' : 'Start reviewing';
         svpOne('.svp-kskel', v).hidden = ready || !!all;
@@ -444,7 +450,7 @@ import { svpChanged, svpReview } from './455-phone-review.js';
         title: 'Review',
         on() { const own = svpKTab() && !_svpK.old; if (!own) _svpK.rv?.close(); return own; },
         make(v) {
-            _svpK.root = v; v._was = null;
+            _svpK.root = v;
             v.innerHTML = `<div class="svp-kskel"><span class="svp-skel" style="width:62%;height:30px;margin:14px 0 30px"></span>${'<div><span class="svp-skel" style="width:48px;height:64px"></span><span class="svp-skel" style="width:52%;height:18px"></span></div>'.repeat(6)}</div><div class="svp-scroll svp-kbox" hidden></div><div class="svp-kgo" hidden><button type="button" class="svp-main1"></button></div>`;
             v.addEventListener('click', e => {
                 const r = e.target.closest('.svp-krow'), k = e.target.closest('[data-k]')?.dataset;

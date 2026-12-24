@@ -150,16 +150,18 @@ import { _svLoadingSkeletonHtml, _svWait } from './133-core-loading-skeletons.js
             el.addEventListener('animationend', done);
         };
         new MutationObserver(records => {
-            const dur = fadeMs();
-            if (!dur) return;
+            // The length is only read when a placeholder was involved: asking for a style makes the browser work out the
+            // whole page there and then, on every change of the page.
+            let ms;
+            const dur = () => ms ??= fadeMs();
             const now = performance.now();
             const places = new Set();
             for (const r of records) {
                 if (!r.addedNodes.length) continue;
                 const started = fading.get(r.target);
-                if (started !== undefined && now - started < dur) { places.add(r.target); continue; }
+                if (started !== undefined && now - started < dur()) { places.add(r.target); continue; }
                 if (!r.removedNodes.length) continue;
-                for (const n of r.removedNodes) if (_svIsSkel(n)) { fading.set(r.target, now); places.add(r.target); break; }
+                for (const n of r.removedNodes) if (_svIsSkel(n)) { if (dur()) { fading.set(r.target, now); places.add(r.target); } break; }
             }
             places.forEach(place => {
                 if (!place.isConnected) return;
@@ -502,6 +504,7 @@ import { _svLoadingSkeletonHtml, _svWait } from './133-core-loading-skeletons.js
             btn.onclick = () => { hideToast(); try { act.onAction(); } catch (e) { console.warn('[SyncView] toast action failed:', e); } };
             el.appendChild(btn);
         });
+        window.svpTell?.('toast', el);   // the new phone interface (410) says how high it stands
         document.body.appendChild(el);
         _toastEl = el;
         requestAnimationFrame(() => { if (el === _toastEl) el.classList.add('show'); });

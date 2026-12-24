@@ -1,4 +1,5 @@
 import { hideToast } from './040-shared-briefs.js';
+import { svSharedClientGet } from './095-shared-client.js';
 import { _calNormStatus } from './120-calendar-flags-write-repair.js';
 import { CAL_COLOR_HEX, _calIsCollabOn, _calPostColor, calState } from './130-calendar-model-cache.js';
 import { loadCalendarPosts } from './150-calendar-hydration-import.js';
@@ -32,12 +33,12 @@ import { svpPickFirst } from './450-phone-menu.js';
     // The colour a post was given (432): a small dot before its name. As attributes, for the name's own element.
     const svpColor = p => { const c = CAL_COLOR_HEX[_calPostColor(p)]; return c ? ` class="is-c" style="--c:${c}"` : ''; };
     // What a card says besides its picture. One string per piece, so only a piece that changed is touched.
-    function _svpCardDraw(c) {
+    function _svpCardDraw(c, far) {
         const p = svpPost(c.dataset.id);
         if (!p) return;
         if (!c.firstChild) c.innerHTML = '<button type="button" class="svp-pic"></button><div class="svp-meta"><button type="button" class="svp-name"></button><button type="button" class="svp-day"></button></div><div class="svp-bars"></div>';
         const [pic, meta, bars] = c.children, name = svpWish(p, 'name').trim() || 'Untitled', dot = svpColor(p), trouble = svpTrouble(p.id), kind = svpHasVideo(p), car = _calDeriveThumbInfo(p).carousel;
-        svpPicIn(pic, p, 340);      // given, not measured: measuring every card is slow
+        svpPicIn(pic, p, 340, far);      // given, not measured: measuring every card is slow
         const mark = car?.state === 'ok' ? `<span class="svp-play is-n">${svpIcon('graphic', 18)}${car.count}</span>` : kind === 'here' ? `<span class="svp-play">${svpIcon('play', 22)}</span>` : '';
         const say = [mark, svTrialKind(p) ? svpTrialWord(p) : ''].join('|');
         if (pic.dataset.say !== say) { pic.dataset.say = say; svpAll('.svp-play, .svp-trial', pic).forEach(x => x.remove()); pic.insertAdjacentHTML('beforeend', mark + (svTrialKind(p) ? `<span class="svp-trial">${svpEsc(svpTrialWord(p))}</span>` : '')); }
@@ -71,9 +72,9 @@ import { svpPickFirst } from './450-phone-menu.js';
     function _svpFill() {
         const cards = _svpCards(), at = _svpCal.here, pid = _svpCal.ids[at];
         if (pid && !_svpCal.fresh && _svpAt?.p !== pid) { _svpAt = { c: _svpCal.client, p: pid, at: Date.now() }; try { sessionStorage.setItem('svp_place', JSON.stringify(_svpAt)); } catch (e) {} }
-        for (let i = 0; i < cards.length; i++) { const near = Math.abs(i - at) <= 2; if (near) _svpCardDraw(cards[i]); else if (cards[i].firstChild && Math.abs(i - at) > 6) { cards[i].replaceChildren(); cards[i]._bars = null; } }
+        for (let i = 0; i < cards.length; i++) { const near = Math.abs(i - at) <= 2; if (near) _svpCardDraw(cards[i], Math.abs(i - at) > 1); else if (cards[i].firstChild && Math.abs(i - at) > 6) { cards[i].replaceChildren(); cards[i]._bars = null; } }
     }
-    function _svpCalSay(html) { const s = svpOne('.svp-calsay', _svpCal.root); s.innerHTML = html; s.hidden = !html; _svpStrip().hidden = !!html; }
+    function _svpCalSay(html) { const s = svpOne('.svp-calsay', _svpCal.root); if (s._was !== html) { s._was = html; s.innerHTML = html; } s.hidden = !html; _svpStrip().hidden = !!html; }
     const _svpCalSkel = () => `<div class="svp-strip is-skel"><article class="svp-card"><span class="svp-skel" style="flex:1;border-radius:24px"></span><div class="svp-meta"><span class="svp-skel" style="width:58%;height:20px;margin:14px 0"></span></div><div class="svp-bars">${'<span class="svp-skel" style="height:38px;margin:3px 0"></span>'.repeat(3)}</div></article></div>`;
 
     function svpCalPaint() {
@@ -82,7 +83,7 @@ import { svpPickFirst } from './450-phone-menu.js';
         svpHead(C.client || 'Pick a client', true);
         if (S.client !== C.client) { S.client = C.client; S.ids = []; S.here = 0; S.fresh = true; _svpStrip().replaceChildren(); _svpStrip().scrollLeft = 0; }
         const list = svpPosts(), wait = C.client && !list.length && (C.loading || C.postsClient !== C.client) && !C.error;
-        for (const b of svpAll('.svp-tabs button', root)) if (b.dataset.tab === S.tab) b.setAttribute('aria-current', 'true'); else b.removeAttribute('aria-current');
+        for (const b of svpAll('.svp-tabs button', root)) if ((b.dataset.tab === S.tab) !== b.hasAttribute('aria-current')) { if (b.dataset.tab === S.tab) b.setAttribute('aria-current', 'true'); else b.removeAttribute('aria-current'); }
         svpOne('.svp-calsheet', root).hidden = S.tab !== 'sheet'; svpOne('.svp-calmonth', root).hidden = S.tab !== 'month'; svpOne('.svp-calweek', root).hidden = S.tab !== 'week';
         svpPostPaint();
         if (S.tab !== 'sheet') { svpMonthPaint(S.tab, wait); return; }
@@ -114,8 +115,10 @@ import { svpPickFirst } from './450-phone-menu.js';
     // The small message goes over the picture, never on a status or the Play button: on the Sheet above those, elsewhere above the bar.
     function svpCalToast() {
         if (svpOpenPid()) return;
-        const m = _svpCal.root && _svpCal.tab === 'sheet' && svpOne('.svp-strip:not([hidden]) .svp-card .svp-meta', _svpCal.root), r = m && m.getBoundingClientRect();
-        svpToastAt(r && r.top > 200 ? Math.round(innerHeight - r.top + 66) : 92);
+        svpToastAt(() => {
+            const m = _svpCal.root && _svpCal.tab === 'sheet' && svpOne('.svp-strip:not([hidden]) .svp-card .svp-meta', _svpCal.root), r = m && m.getBoundingClientRect();
+            return r && r.top > 200 ? Math.round(innerHeight - r.top + 66) : 92;
+        });
     }
     // Shows one post of the client on screen, on its card. open: also open it.
     function svpCalShow(pid, open) { _svpCal.tab = 'sheet'; _svpCal.want = String(pid); _svpCal.open = open || false; svpCalPaint(); }
@@ -143,6 +146,8 @@ import { svpPickFirst } from './450-phone-menu.js';
                 else if (t.closest('.svp-pic, .svp-name')) svpOpen(pid);
             });
         },
+        // On the way here: what is drawn shows at once, unless another client was picked meanwhile.
+        head() { const c = svSharedClientGet() || calState.client; return !!c && c === _svpCal.client && [c, true]; },
         show(v, fresh) { svpCalPaint(); },
         paint() { svpCalPaint(); },
         size() { if (_svpCal.root && _svpCal.tab === 'sheet') { const h = _svpCal.here; svpCalTo(h); requestAnimationFrame(() => { svpCalTo(h); _svpCal.here = h; svpAll('.svp-card .svp-pic', _svpCal.root).forEach(svpPicFit); }); } },

@@ -78,7 +78,7 @@ import { svpAgain } from './440-phone-today.js';
         const made = new Promise(done => {
             const img = new Image();
             img.crossOrigin = 'anonymous'; img.decoding = 'async';
-            img.onload = () => { try { done(_svpSoften(img)); } catch (e) { done({ fog: `url("${small.replace(/["\\]/g, '')}")`, lit: 1, rows: null, ratio: img.naturalHeight / img.naturalWidth }); } };
+            img.onload = () => { if (_svpSoftQ.push(() => { try { done(_svpSoften(img)); } catch (e) { done({ fog: `url("${small.replace(/["\\]/g, '')}")`, lit: 1, rows: null, ratio: img.naturalHeight / img.naturalWidth }); } }) === 1) requestAnimationFrame(_svpSoftNext); };
             img.onerror = () => done(null);
             img.src = small;
         });
@@ -87,8 +87,10 @@ import { svpAgain } from './440-phone-today.js';
         if (_svpFogs.size > 400) _svpFogs.delete(_svpFogs.keys().next().value);
         return made;
     }
+    // One picture per frame: a list of them in one go makes the screen stand still.
+    const _svpSoftQ = [], _svpSoftNext = () => { _svpSoftQ[0](); _svpSoftQ.shift(); if (_svpSoftQ.length) requestAnimationFrame(_svpSoftNext); };
     function _svpSoften(img) {
-        const w = 40, h = Math.max(12, Math.min(90, Math.round(w * img.naturalHeight / img.naturalWidth))), c = document.createElement('canvas'), x = c.getContext('2d');
+        const w = 40, h = Math.max(12, Math.min(90, Math.round(w * img.naturalHeight / img.naturalWidth))), c = document.createElement('canvas'), x = c.getContext('2d', { willReadFrequently: true });
         c.width = w; c.height = h; x.drawImage(img, 0, 0, w, h);
         const data = x.getImageData(0, 0, w, h), px = data.data, rows = [];
         for (let y = 0; y < h; y++) { let e = 0; for (let i = 1; i < w; i++) { const a = (y * w + i) * 4, b = a - 4; e += Math.abs(px[a] - px[b]) + Math.abs(px[a + 1] - px[b + 1]) + Math.abs(px[a + 2] - px[b + 2]); } rows.push(e); }
@@ -112,8 +114,9 @@ import { svpAgain } from './440-phone-today.js';
     const _svpWideShape = t => !!t && t.ratio < .8;
     const svpPicUrl = p => _calClientThumbLocked(p) ? '' : _calDeriveThumbInfo(p).url;
     /* Draws a post's picture in box (.svp-pic): the soft ground first, then the real one. An unchanged picture is left
-       alone, also when only its clock moved (every save changes it). wide = css width; tiny pictures ask for a small file. */
-    function svpPicIn(box, p, wide = box.clientWidth || 390) {
+       alone, also when only its clock moved (every save changes it). wide = css width; tiny pictures ask for a small file.
+       far: not in sight yet, so its cut is worked out a frame later, when nothing has to be laid out for it. */
+    function svpPicIn(box, p, wide = box.clientWidth || 390, far = false) {
         const info = _calDeriveThumbInfo(p), locked = _calClientThumbLocked(p), url = locked ? '' : info.url, key = url ? _svpBase(url) + '|' + (wide > 200) : 'none:' + (locked ? 'l' : (info.carousel?.state || info.frameKind || ''));
         if (box._svpKey === key) return;
         box._svpKey = key;
@@ -133,26 +136,38 @@ import { svpAgain } from './440-phone-today.js';
         if (!url) return none();
         if (!img) { img = new Image(); img.alt = ''; img.draggable = false; img.decoding = 'async'; box.prepend(img); }
         img.classList.remove('ok');
-        _svpTiny(url).then(t => { if (box._svpKey !== key || !t) return; box._svpTiny = t; box.style.setProperty('--svp-fog', t.fog); svpPicFit(box); });
+        const soft = t => { if (box._svpKey !== key || !t) return; box._svpTiny = t; if (_svpFitQ.push(box) === 1) queueMicrotask(() => { const all = _svpFitQ.splice(0); svpPicFit(...all); all.forEach(b => b._svpTiny && b.style.setProperty('--svp-fog', b._svpTiny.fog)); }); };
+        _svpTiny(url).then(t => far ? requestAnimationFrame(() => soft(t)) : soft(t));
         const steps = [...new Set([_svpSized(url, _svpWide(wide)), url])];
         const next = () => { const u = steps.shift(); if (u) img.src = u; else none(); };
         img.onload = () => { img.classList.add('ok'); box.dispatchEvent(new Event('svp-pic')); };
         img.onerror = next;
         next();
     }
-    function svpPicFit(box) { box.classList.toggle('is-wide', _svpWideShape(box._svpTiny) && box.clientWidth > 130); if (box._svpTiny && box.clientWidth) box.style.setProperty('--y', svpCrop(box._svpTiny, box.clientHeight / box.clientWidth) + '%'); }
+    // All sizes are read before anything is written: in turns, each picture makes the browser lay out the page again.
+    const _svpFitQ = [];
+    function svpPicFit(...boxes) {
+        const sizes = boxes.map(b => [b.clientWidth, b.clientHeight]);
+        boxes.forEach((b, i) => { const t = b._svpTiny, [w, h] = sizes[i]; b.classList.toggle('is-wide', _svpWideShape(t) && w > 130); if (t && w) b.style.setProperty('--y', svpCrop(t, h / w) + '%'); });
+    }
     // Frosted glass for el (a .svp-fog inside it shows it) in the colours of this post's picture.
     function svpFogOn(el, p) {
-        el.style.removeProperty('--svp-fog');
-        const url = p && svpPicUrl(p);
-        if (!url) return;
-        const put = t => { el.style.setProperty('--svp-fog', t.fog); el.style.setProperty('--svp-lit', t.lit); }, have = _svpFogs.get(_svpBase(url));
+        const url = p && svpPicUrl(p), key = url ? _svpBase(url) : '';
+        if (key && el._svpFog === key) return;
+        el._svpFog = ''; el.style.removeProperty('--svp-fog');
+        if (!key) return;
+        const put = t => { el._svpFog = key; el.style.setProperty('--svp-fog', t.fog); el.style.setProperty('--svp-lit', t.lit); }, have = _svpFogs.get(key);
         if (have && !have.then) put(have); else _svpTiny(url).then(t => { if (t && el.isConnected !== false) put(t); });
     }
 
     /* ---- the small message at the bottom. One at a time (040); the app's own go through the same box. ---- */
     const svpSay = (words, label, fn, ms) => showToast(words, label ? { actionLabel: label, onAction: fn, duration: ms || 6000 } : { duration: ms || 2400 });
-    const svpToastAt = px => document.documentElement.style.setProperty('--svp-tb', px + 'px');
+    /* How high it stands, in px, or a function that measures it. Measured only when there is one (040 tells 'toast'), once per picture on screen, and written
+       on its own box: a value on the whole page makes a slow phone work out the whole page again. */
+    let _svpTb = 92;
+    let _svpTbRaf = 0;
+    const _svpToastPut = () => { _svpTbRaf ||= requestAnimationFrame(() => { _svpTbRaf = 0; const all = document.querySelectorAll('body > .sv-toast'); if (!all.length) return; const v = (typeof _svpTb === 'function' ? _svpTb() : _svpTb) + 'px'; all.forEach(el => { if (el.style.getPropertyValue('--svp-tb') !== v) el.style.setProperty('--svp-tb', v); }); }); };
+    const svpToastAt = at => { _svpTb = at; _svpToastPut(); };
 
     /* ---- layers: sheets and pages. Only the top one can be used; phone Back closes it first (003). ---- */
     const _svpLayers = [];
@@ -267,12 +282,26 @@ import { svpAgain } from './440-phone-today.js';
     const svpHere = () => _svpOn && _svpHere;
     // Leaves every sheet and page first, in the browser's history too, then goes.
     const svpGo = (page, before) => window.svpStep.leave(() => { before?.(); if (currentNav !== page) navTo(page); else { _svpViews[page]?.top?.(); if (before) _svpRoute(); } });
+    const _svpBarOn = page => svpAll('.svp-bar button').forEach(b => { if (b.dataset.svpGo === page) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); });
+    /* A tap on the bar. The button and, when it is drawn already, the place itself show at once; the app makes its own page
+       behind it after that picture, which takes a slow phone a while. The last tap counts. */
+    let _svpTapped = '';
+    function _svpTap(page) {
+        const def = _svpViews[page], v = svpOne(`.svp-main > [data-v="${page}"]`), head = v && def.on?.() !== false && (def.head ? def.head() : [def.title || '', false]);
+        _svpTapped = page;
+        _svpBarOn(page);
+        if (head && document.documentElement.classList.contains('svp-own')) { for (const x of v.parentNode.children) x.hidden = x !== v; svpHead(...head); }
+        requestAnimationFrame(() => setTimeout(() => { if (_svpTapped === page) svpGo(page); }));
+    }
     const SVP_PLACES = { workload: 'Workload', production: 'SyncLinear', linear: 'Submit work', 'tiktok-upload': 'Post', 'sample-reviews': 'Samples', samples: 'Samples', templates: 'Templates', 'filming-plans': 'Filming plans', leads: 'Leads', 'time-off': 'Time off', 'staff-onboarding': 'Onboarding', 'client-credentials': 'Client logins', 'smm-weekly-reports': 'Weekly reports', home: 'Analytics', kasper: 'Kasper' };
     // Sections of the admin page that also have a place of their own: one name in both.
     const SVP_SAME = { 'Client Credentials': 'Client logins', 'Time Off': 'Time off', 'Sales Intake': 'Sales intake', 'Hiring Process': 'Hiring' };
     function svpHead(title, pick) {
         const who = svpOne('.svp-who');
         if (!who) return;
+        const key = title + '|' + pick;
+        if (who._svpKey === key) return;
+        who._svpKey = key;
         svpOne('span', who).textContent = title;
         svpOne('i', who).hidden = !pick;
         who.dataset.svp = pick === true ? 'client' : pick || 'none';
@@ -297,7 +326,7 @@ import { svpAgain } from './440-phone-today.js';
         if (bar && !own1 !== !first) own1 ? own1.remove() : bar.insertAdjacentHTML('afterbegin', first);
         const third = svpOne('.svp-bar:not(.svp-c-bar) button:last-child'), inbox = !me || /^(admin|smm)$/i.test(me.role || me.member?.role || '');
         if (third && (third.dataset.svpGo === 'messages') !== inbox) third.outerHTML = window.svpThird(inbox);
-        svpAll('.svp-bar button').forEach(b => { if (b.dataset.svpGo === page) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); });
+        _svpBarOn(page);
         if (!_isClientLink) svpOne('.svp-me b').textContent = String(me?.member?.name || '').trim().slice(0, 1).toUpperCase();
         // After a reload (002): what was open on this page opens again.
         if (!_svpBegun) { _svpBegun = true; window.svpStep.held(svpAgain()); }
@@ -313,6 +342,7 @@ import { svpAgain } from './440-phone-today.js';
         for (const fn of _svpHeard) fn(kind, data);
         const of = { cal: 'calendar', save: 'calendar', notes: 'calendar', today: 'today', msg: 'messages', kasper: 'kasper' }[kind];
         if (kind === 'open') return !!(_svpViews[_svpHere]?.open && document.documentElement.classList.contains('svp-own') && (_svpViews[_svpHere].open(data.pid), true));
+        if (kind === 'toast') { _svpToastPut(); return false; }
         if (kind === 'ask' && data.said) return true;   // said on the screen itself already (435)
         if (kind === 'ask') return !!_svpViews[_svpHere]?.ask && document.documentElement.classList.contains('svp-own') && _svpViews[_svpHere].ask(data) !== false;
         if (kind === 'again') { if (_svpHere) window.svpStep.held(svpAgain()); return false; }
@@ -358,7 +388,7 @@ import { svpAgain } from './440-phone-today.js';
             if (performance.now() < _svpTopUntil && e.isTrusted && e.target.closest('.svp-top')) { e.stopPropagation(); e.preventDefault(); return; }
             if (e.target.closest('[data-svp=back]')) { e.stopPropagation(); svpSettle(); _svpTopUntil = performance.now() + 650; svpBack(); return; }
             const go = e.target.closest('[data-svp-go]');
-            if (go) { e.stopPropagation(); svpGo(go.dataset.svpGo); }
+            if (go) { e.stopPropagation(); _svpTap(go.dataset.svpGo); }
         }, true);
         // The same for a box of the app's own, outside #svp (480): the second tap is not a tap beside it. Its buttons answer a little earlier.
         addEventListener('click', e => { const box = '.confirm-overlay, dialog'; if (performance.now() < _svpCalmUntil - (e.target.matches?.(box) ? 0 : 230) && e.isTrusted && e.target.closest?.(box)) { e.stopPropagation(); e.preventDefault(); } }, true);

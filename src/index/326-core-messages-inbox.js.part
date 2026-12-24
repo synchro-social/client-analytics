@@ -657,7 +657,7 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         if (!root) return;
         root.setAttribute('data-msg-root', '1');
         _msgCacheHydrate();
-        root.innerHTML = _msgInboxHtml();
+        if (!window.svpTell?.('msg')) root.innerHTML = _msgInboxHtml();   // the new phone interface (400) draws Messages itself
         _msgLoad(false);
     }
 

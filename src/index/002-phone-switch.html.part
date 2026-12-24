@@ -49,13 +49,15 @@
         window.svPhoneNewSync();
         if (mq && mq.addEventListener) mq.addEventListener('change', window.svPhoneNewSync);
 
-        /* The app tells the new interface what changed; it answers true when it draws that itself. */
+        /* The app tells the new interface what changed; it answers true when it draws that itself. The page being opened, or
+           opened before the new screens are here, is theirs too: drawn under them it would only cost time, and its pictures data. */
+        var OWN = { cal: 'calendar', today: 'today', msg: 'messages' };
         window.svpHear = [];
         window.svpTell = function (kind, d) {
             if (!cur) return false;
             var mine = false;
             for (var i = 0; i < window.svpHear.length; i++) try { if (window.svpHear[i](kind, d) === true) mine = true; } catch (e) { setTimeout(function () { throw e; }); }
-            return mine;
+            return mine || !!OWN[kind] && OWN[kind] === de.getAttribute('data-sv-page');
         };
 
         /* Phone Back. Every sheet or page of the new interface is one step: Back closes the top one and nothing else hears it.

@@ -184,7 +184,7 @@ import { svpNotes, svpNotesNew, svpNotesStuck } from './435-phone-notes.js';
         if (!p) { if (calState.postsClient === calState.client && !calState.loading) { N.layer?.close(); if (!_svpArchiving.has(N.pid)) svpSay('This post is no longer on the calendar'); } return; }
         const el = N.el, box = svpOne('.svp-in', el), name = svpWish(p, 'name').trim() || 'Untitled', notes = _calOpenCommentCount(p);
         svpFogOn(el, p);
-        svpOne('.svp-head b', el).textContent = name;
+        const head = svpOne('.svp-head b', el); if (head.textContent !== name) head.textContent = name;
         svpOne('.svp-go', el).hidden = !svpHasVideo(p);
         if (!box.firstChild) box.innerHTML = `<h1><button type="button" data-a="name"></button></h1><div class="svp-when"><button type="button" class="svp-row" data-a="day">${svpIcon('cal')}<span></span><i>${svpIcon('right', 22)}</i></button><div class="svp-fixes"></div></div><div class="svp-tabs" hidden></div><div class="svp-bars"></div><div class="svp-title"></div><h2>Caption</h2><div class="svp-words is-cut" role="button" tabindex="0" aria-label="Change the caption"><p></p><button type="button" class="svp-more">Show all</button></div><div class="svp-cta"></div><div class="svp-line"></div><button type="button" class="svp-row" data-a="notes">${svpIcon('msg')}<span>Notes</span><em></em><i>${svpIcon('right', 22)}</i></button><button type="button" class="svp-row" data-a="more">${svpIcon('more')}<span>More</span><i>${svpIcon('right', 22)}</i></button>`;
         const put = (sel, html) => { const n = svpOne(sel, box); if (n._was !== html) { n._was = html; n.innerHTML = html; } };
@@ -201,11 +201,12 @@ import { svpNotes, svpNotesNew, svpNotesStuck } from './435-phone-notes.js';
         if (t.textContent !== (cap || 'Add a caption')) t.textContent = cap || 'Add a caption';
         t.classList.toggle('is-none', !cap); if (w.classList.contains('is-cut') && w._cap !== cap) { w._cap = cap; requestAnimationFrame(() => w.classList.toggle('is-long', t.scrollHeight > t.clientHeight + 4)); }
         const stuck = svpNotesStuck(p);
-        put('[data-a=notes] em', stuck ? 'Not sent' : [svpNotesNew(p) && 'New', notes && notes + ' open'].filter(Boolean).join(' \u00b7 ')); svpOne('[data-a=notes] em', box).classList.toggle('is-bad', stuck);
+        put('[data-a=notes] em', stuck ? 'Not sent' : [(N.unread = svpNotesNew(p)) && 'New', notes && notes + ' open'].filter(Boolean).join(' \u00b7 ')); svpOne('[data-a=notes] em', box).classList.toggle('is-bad', stuck);
         const pic = svpOne('.svp-media .svp-pic', el), flat = () => { pic.classList.toggle('is-flat', !!pic._svpTiny && pic._svpTiny.ratio < 1.5); _svpHeadOn(); };
         svpPicIn(pic, svTrialNotesCopy(p), 390); flat(); if (!pic._flat) { pic._flat = true; pic.addEventListener('svp-pic', () => { flat(); setTimeout(() => svpOne('.svp-first', el)?.remove(), 260); }); }   // once the sharp one has faded in under it
     }
     addEventListener('resize', () => { if (_svpNow) { const pan = _svpPanel.pan, low = pan.scrollTop < 2; _svpSize(); if (!low && pan.scrollTop < _svpPanel.half()) pan.scrollTop = _svpPanel.half(); } });
     for (const n of ['sv-note-outbox', 'sv-trial-notes', 'sv-staff-names']) addEventListener(n, () => svpPostPaint());
-    svpOn(kind => { if (kind === 'notes' || kind === 'counts') svpPostPaint(); });
+    // The counter tells its number every minute: drawn only when this post's own word changes, or lying still it would ask the server for more each time.
+    svpOn(kind => { const p = kind === 'counts' && _svpNow && svpPost(_svpNow.pid); if (kind === 'notes' || p && svpNotesNew(p) !== _svpNow.unread) svpPostPaint(); });
 export { _svpArchiving, _svpVer, svpMarkSeen, svpOpen, svpOpenPid, svpPostPaint };

@@ -80,11 +80,14 @@ import { svpName } from './415-phone-edit.js';
         }
 
         /* ---- one post ---- */
+        // Words and wide videos end above the name. Watched, not measured at every drawing: that costs a slow phone a whole layout.
+        const lows = full && new ResizeObserver(all => all.forEach(x => { const h = x.target.offsetHeight; if (h) x.target.parentNode.style.setProperty('--rv-low', h + 'px'); }));
         function build(id) {
             const c = document.createElement('article'), it = item(id);
             c.className = 'svp-rvc'; c.dataset.id = id;
             c.innerHTML = `<div class="svp-rvg"></div><div class="svp-rvs"><span class="svp-pic"></span><div class="svp-vid"></div><div class="svp-rvt" tabindex="0"></div><div class="svp-rvn"></div><button type="button" class="svp-rvp" data-r="play" aria-label="Play">${svpIcon('play', 30)}</button></div><div class="svp-rvd"></div><nav class="svp-tabs"></nav><div class="svp-rvl"><div class="svp-rvx">${SVP_SCRUB}<div class="svp-rvq" aria-hidden="true"></div></div><div class="svp-rvh"><h2></h2><span class="svp-rvo"></span><p></p><div class="svp-rvi">${o.notes ? `<button type="button" data-r="notes" aria-label="Notes">${svpIcon('msg', 22)}<em></em></button>` : ''}${o.more ? `<button type="button" data-r="more" aria-label="More">${svpIcon('more', 22)}</button>` : ''}</div></div><p class="svp-rvw" role="status" hidden></p><div class="svp-pair"></div></div>`;
             const card = { id, el: c, face: 'play', saw: {}, news: new Set() }, stage = svpOne('.svp-rvs', c);
+            if (full) lows.observe(svpOne('.svp-rvl', c));
             svpPicIn(svpOne('.svp-pic', c), it.pic || it.post, 390);
             setTimeout(() => svpFogOn(c, it.pic || it.post), 0);        // once it is on the page
             svpOne('.svp-pic', c).addEventListener('svp-pic', () => shape(card));
@@ -96,12 +99,12 @@ import { svpName } from './415-phone-edit.js';
         // While a video runs, or after a tap on a picture, everything over it but the buttons steps aside.
         const clear = (card, on) => card.el.classList.toggle('is-clear', full && on);
         // A tall picture or video fills the page; a wide or square one sits between the words above and below.
-        function shape(card) {
+        function shape(card, fresh) {
             const c = card.el, k = c.dataset.part, v = k === 'video' && svpOne('.svp-vid video', c), tiny = svpOne('.svp-pic', c)._svpTiny;
             const r = k === 'video' ? (v && v.videoWidth ? v.videoHeight / v.videoWidth : 0) : svpOne('.svp-slides', c) ? 1.2 : tiny ? tiny.ratio : 0;
-            if (r) c.classList.toggle('is-short', r < 1.5);
+            if (r || fresh) c.classList.toggle('is-short', !!r && r < 1.5);
             // Nearly the shape of the frame: fill it. Otherwise all of it is shown, never cut, and the client's frame gets as narrow as a tall picture.
-            c.style.removeProperty('--rv-w');
+            if (c.style.getPropertyValue('--rv-w')) c.style.removeProperty('--rv-w');
             const f = svpOne('.svp-rvs', c), all = /caption|title/.test(k) ? 0 : r || (tiny ? tiny.ratio : 0), box = f.clientHeight / (f.clientWidth || 1), near = box / all > .84 && box / all < 1.06;
             if (all) c.classList.toggle('is-near', near);
             if (all > box && !near && !svpOne('.svp-slides', c)) c.style.setProperty('--rv-w', Math.round(f.clientHeight / all) + 'px');
@@ -148,14 +151,14 @@ import { svpName } from './415-phone-edit.js';
             none.innerHTML = page && !p?.hold ? `<b>This picture opens in a new tab</b><a class="svp-main1" href="${svpEsc(page)}" target="_blank" rel="noopener">Open the picture</a>` : p?.hold ? `<b>${svpEsc(p.hold)}</b>` : k !== 'video' || kind === 'here' || film_ ? '' : kind === 'away' ? '<b>This video opens in a new tab</b><button type="button" class="svp-main1" data-r="play">Open the video</button>' : '<b>No video yet</b>';
             svpOne('.svp-rvp', c).hidden = kind !== 'here';
             if (film_ || k === 'graphic') slides(card, it);
-            c.classList.remove('is-short'); shape(card);
+            shape(card, true);
             return kind === 'here';
         }
         // Shows one part of the post on screen.
         function show(k) {
             const card = S.cur, c = card.el;
             clearTimeout(S.timer);
-            if (k !== S.part || c.dataset.part !== k) { card.player.stop(); clear(card, false); svpOne('.svp-rvt', c).scrollTop = 0; }
+            if (k !== S.part || c.dataset.part !== k) { card.player.stop(); clear(card, false); if (/caption|title/.test(k)) svpOne('.svp-rvt', c).scrollTop = 0; }
             S.part = k; c.dataset.part = k; S.told.add(card.id);
             looked(card, k);
             const plays = stage(card, k);
@@ -193,7 +196,6 @@ import { svpName } from './415-phone-edit.js';
             const right = gone && (p || !o.stay) ? [here ? 'next' : 'skip', on2] : s === 'wait' ? yes && ['yes', yes] : o.stay ? ['notes', o.stay] : ['next', on2];
             put(svpOne('.svp-pair', c), (no ? `<button type="button" class="svp-main2" data-r="no">${svpEsc(no)}</button>` : '') + (right ? `<button type="button" class="svp-main1" data-r="${right[0]}">${svpEsc(right[1])}</button>` : ''));
             svpOne('.svp-pair', c).classList.toggle('is-one', !no || !right);
-            if (full) c.style.setProperty('--rv-low', svpOne('.svp-rvl', c).offsetHeight + 'px');      // words and wide videos end above the name
         }
         function peek() {
             if (!full) return;
@@ -207,9 +209,13 @@ import { svpName } from './415-phone-edit.js';
         }
         function draw() { if (!S.cur) return; drawCard(S.cur); peek(); if (S.nxt) drawCard(S.nxt); toast(); }
         function toast() {              // above the buttons, the line over them and the client's pen (470); measured inside the card, because it can still be sliding in
-            if (!S.cur || !el.clientHeight) return;             // another place is on show, the message stands where that one wants it
-            const c = S.cur.el, top = c.getBoundingClientRect().top, n = svpAll(full ? '.svp-rvl' : '.svp-pair, .svp-rvw:not([hidden]), .svp-c-pen', c).map(x => x.getBoundingClientRect().top - top);
-            svpToastAt(Math.round(innerHeight - el.getBoundingClientRect().top - c.offsetTop - Math.min(...n) + 10));
+            if (!S.cur || o.host && !el.clientHeight) return;             // another place is on show, the message stands where that one wants it
+            svpToastAt(() => {
+                const c = S.cur?.el;
+                if (!c) return 92;
+                const top = c.getBoundingClientRect().top, n = svpAll(full ? '.svp-rvl' : '.svp-pair, .svp-rvw:not([hidden]), .svp-c-pen', c).map(x => x.getBoundingClientRect().top - top);
+                return Math.round(innerHeight - el.getBoundingClientRect().top - c.offsetTop - Math.min(...n) + 10);
+            });
         }
         function finish() {
             S.cur?.player.stop(); S.cur?.el.remove(); S.nxt?.el.remove(); S.cur = S.nxt = null; S.part = '';
