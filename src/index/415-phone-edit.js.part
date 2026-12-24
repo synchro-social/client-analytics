@@ -4,10 +4,10 @@ import { _calMovePostToDate, _calRenderBody, _calStatusLabel, _calVideoIsBots } 
 import { _calAwaitCardSave, _calConflicts, _calFlushCardSave, _calIsAlfredBlock, _calNoteEditBase, _calOnFieldBlur, _calOnFieldInput, _calReviewBlockReason, _calStageStatuses, _calStatusPick, _calUnsentFields } from './170-calendar-links-status.js';
 import { COMP_LABELS } from './180-calendar-native-post-media.js';
 import { svAlfredStatusList } from './188-review-stage-switch.js';
-import { TRL_ERRORS, TRL_STATUS_REVIEW, _trlFind, _trlFollowed, _trlInherits, _trlPartWord, _trlShape, _trlStatusPickOn, _trlStatusWords, _trlTextPut, _trlTextState, _trlTextWrite, svTrialOffCalendar, svTrialPartPick, svTrialVersionsCarryStatus } from './189-trial-reels-card.js';
+import { TRL_ERRORS, TRL_STATUS_REVIEW, _trlFind, _trlFollowed, _trlInherits, _trlPartWord, _trlShape, _trlStatusPickOn, _trlStatusWords, _trlTextPut, _trlTextState, svTrialOffCalendar, svTrialPartPick, svTrialVersionsCarryStatus } from './189-trial-reels-card.js';
 import { SVP_MON, svpAll, svpAt, svpEsc, svpFogOn, svpIcon, svpIso, svpOn, svpOne, svpPage, svpPost, svpSay, svpSheet, svpSkin, svpWhen } from './410-phone-base.js';
 import { svpUrl } from './412-phone-player.js';
-import { svpClash, svpFix, svpHearSave, svpLanded, svpLetGo, svpTrouble, svpTurn, svpUnsaved, svpWish } from './413-phone-unsaved.js';
+import { svpClash, svpFix, svpHearSave, svpLanded, svpLetGo, svpTrouble, svpTurn, svpUndoRefused, svpUnsaved, svpVerKey, svpVersionSave, svpWish } from './413-phone-unsaved.js';
     /* THE NEW PHONE INTERFACE: everything a person changes on a calendar post. Status, day, words, and what happened to a
        save. Every change goes through the Calendar's own saving (160, 170): nothing here sends anything itself.
        Post objects are replaced by every read, so only ids are kept. */
@@ -87,6 +87,8 @@ import { svpClash, svpFix, svpHearSave, svpLanded, svpLetGo, svpTrouble, svpTurn
         await _calAwaitCardSave(pid);
         const p = svpPost(pid);
         if (!p || _calConflicts[pid]?.fields[u.key] && !_calConflicts[pid].fields[u.key].resolved) return;
+        const back = () => svpSay('Back to ' + _calStatusLabel(_calNormStatus(u.was)));
+        if ((await svpUndoRefused(pid, { [u.key]: u.set })).length) return back();
         if (p[u.key] !== u.set) return svpSay('It was changed again since');
         const no = _calReviewBlockReason(p, u.key.replace('_status', ''), u.was);
         if (no) return svpSay(no);
@@ -96,7 +98,7 @@ import { svpClash, svpFix, svpHearSave, svpLanded, svpLetGo, svpTrouble, svpTurn
         for (const k of SVP_STAMPS) if (u.stamps[k] && !p[k]) { p[k] = u.stamps[k]; b[k] = u.stamps[k]; }
         _calRenderBody({ preserveScroll: true, statusPost: p });
         _calFlushCardSave(pid);
-        if (await svpLanded(pid)) svpSay('Back to ' + _calStatusLabel(_calNormStatus(u.was)));
+        if (await svpLanded(pid)) back();
     }
 
     /* ---- the day ---- */
@@ -216,16 +218,19 @@ import { svpClash, svpFix, svpHearSave, svpLanded, svpLetGo, svpTrouble, svpTurn
     function svpVersionText(pid, letter, fld) {
         const p = svpPost(pid), v = p && _trlFind(_trlShape(p), letter);
         if (!v || v.on_card) return svpText(pid, fld);
-        const st = _trlTextState(p, v, fld), uses = String(v.effective?.[fld] || ''), name = `${SVP_FIELD[fld]} ${letter}`;
+        const k = svpVerKey(v, fld);
+        if (svpClash(pid)[k]) return svpFix(pid);        // two people changed them: that comes first
+        const st = _trlTextState(p, v, fld), uses = String(v.effective?.[fld] || ''), name = `${SVP_FIELD[fld]} ${letter}`, start = svpUnsaved(pid)?.edits[k] ?? st.base;
         let el;
-        const keep = () => { const w = el.value.trim(); if (st.key && w !== st.base) _trlTextPut(st.key, { base: st.base, words: w, at: Date.now() }); };
+        // Typed words are kept in this tab until the page closes; from then on they are kept like every other change (413).
+        const keep = () => _trlTextPut(st.key, el.value.trim() === start ? null : { base: st.base, words: el.value.trim(), at: Date.now() });
+        const save = (words, was) => svpVersionSave(pid, k, words, was).then(ok => { if (ok) svpSay(name + ' saved', 'Undo', () => save(was, words)); });
         svpPage({ label: name, title: name, from: 'up', cls: 'svp-write', html: `<div class="svp-fog"></div><textarea placeholder="${uses ? svpEsc('Uses this one until you write its own: ' + uses.slice(0, 200)) : 'Write it here'}" aria-label="${svpEsc(name)}"></textarea>`,
-            wire(page) { svpFogOn(page, p); el = svpOne('textarea', page); el.value = st.words ?? st.base; el.focus({ preventScroll: true }); el.oninput = keep; },
+            wire(page) { svpFogOn(page, p); el = svpOne('textarea', page); el.value = st.words ?? start; el.focus({ preventScroll: true }); el.oninput = keep; },
             onClose() {
                 const w = el.value.trim();
-                if (!st.key || w === st.base) { if (st.key) _trlTextPut(st.key, null); return; }
-                _trlTextWrite(pid, letter, fld, w, st.key, st.base, name).then(r => { window.svpTell('cal'); if (r) svpSay(name + ' saved', 'Undo', () => { _trlTextWrite(pid, letter, fld, st.base, st.key, w, name).then(() => window.svpTell('cal')); window.svpTell('cal'); }); });
-                window.svpTell('cal');
+                _trlTextPut(st.key, null);
+                if (st.key && w !== start) w === st.base ? svpLetGo(pid, [k]) : save(w, st.base);
             } });
     }
     let _svpBoxNew = null;     // the open box of words hears of every new read

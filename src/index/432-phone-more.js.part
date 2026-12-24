@@ -15,7 +15,7 @@ import { _clClientWhy, _clCopyClient, _clCopyTeam } from './199-card-links.js';
 import { _isClientLink } from './260-production-refresh-boot.js';
 import { svpAll, svpAsk, svpEsc, svpFogOn, svpIcon, svpOne, svpPage, svpPost, svpSay, svpSheet, svpSkin } from './410-phone-base.js';
 import { svpUrl } from './412-phone-player.js';
-import { svpLanded, svpWish } from './413-phone-unsaved.js';
+import { svpLanded, svpUndoRefused, svpVersionWish, svpWish } from './413-phone-unsaved.js';
 import { SVP_FIELD, SVP_LOUD, SVP_STAMPS, svpAnswer, svpName, svpOwnStatus, svpText, svpVersionText } from './415-phone-edit.js';
 import { svpVersions } from './420-phone-calendar.js';
 import { _svpArchiving, _svpVer } from './430-phone-post.js';
@@ -39,7 +39,7 @@ import { _svpArchiving, _svpVer } from './430-phone-post.js';
         const p = svpPost(pid);
         if (!p || _isClientLink) return;
         _svpArchiving.delete(String(pid));
-        const own = svpOwnStatus(p), ver = _svpVer(p), video = svpUrl((ver || svTrialShownFiles(p) || p)[ver ? 'frame_url' : 'asset_url']), thumb = svpUrl(ver ? ver.effective?.thumbnail_url ?? ver.thumbnail_url : p.thumbnail_url), cta = String((ver && !ver.on_card ? ver.effective?.cta ?? ver.cta : svpWish(p, 'cta')) || '').trim(), L = ver ? ' ' + ver.letter : '', color = _calPostColor(p), alt = String(p.caption_alt || '').trim() || String(p.caption_alt_platform || '').trim();
+        const own = svpOwnStatus(p), ver = _svpVer(p), video = svpUrl((ver || svTrialShownFiles(p) || p)[ver ? 'frame_url' : 'asset_url']), thumb = svpUrl(ver ? ver.effective?.thumbnail_url ?? ver.thumbnail_url : p.thumbnail_url), cta = (ver && !ver.on_card ? svpVersionWish(p, ver, 'cta') : svpWish(p, 'cta')).trim(), L = ver ? ' ' + ver.letter : '', color = _calPostColor(p), alt = String(p.caption_alt || '').trim() || String(p.caption_alt_platform || '').trim();
         const where = u => _calIsFrameLink(u) ? 'Frame.io' : _calLinkLabel(u);
         const told = k => _calUrgentSentForCurrentRound(p, k), ping = _calShowUrgent(p, 'video'), kasper = CAL_REVIEW_COMPONENTS.some(c => _calShowKasperUrgent(p, c));
         const tile = (tag, a, icon, words) => `<${tag} data-a="${a}">${svpIcon(icon, 26)}<span>${words}</span></${tag.split(' ')[0]}>`;
@@ -224,16 +224,17 @@ import { _svpArchiving, _svpVer } from './430-phone-post.js';
         while (!moved().length) { if (!_svpAsking()) { await new Promise(r => setTimeout(r, 200)); if (!moved().length && !_svpAsking()) return; } await new Promise(r => setTimeout(r, 100)); }
         const ks = moved();
         window.svpTell('cal');
-        if (!_svpAsking()) svpSay(but ? `Set to ${_calStatusLabel(s)}. Still empty, so not changed: ${but}` : 'All set to ' + _calStatusLabel(s), 'Undo', () => _svpUndoAll(pid, s, ks, was)); else { svpHoldAsk(); }
+        if (!_svpAsking()) svpSay(but ? `Set to ${_calStatusLabel(s)}. Still empty, so not changed: ${but}` : `All statuses: ${_calStatusLabel(s)}`, 'Undo', () => _svpUndoAll(pid, s, ks, was)); else { svpHoldAsk(); }
         await svpLanded(pid);
     }
     async function _svpUndoAll(pid, s, keys, was) {
         await _calAwaitCardSave(pid);
         const p = svpPost(pid);
         if (!p) return;
+        const over = await svpUndoRefused(pid, Object.fromEntries(keys.map(k => [k, s])));
         const back = keys.filter(k => p[k] === s && !(_calConflicts[pid]?.fields[k] && !_calConflicts[pid].fields[k].resolved)
             && !_calReviewBlockReason(p, k.replace('_status', ''), was[k]));   // a part emptied since does not go back to a review
-        if (!back.length) return svpSay('It was changed again since');
+        if (!back.length) return svpSay(over.length ? 'The statuses are back as they were' : 'It was changed again since');
         _calStageStatuses(p, p.id, Object.fromEntries(back.map(k => [k, was[k]])));
         const b = _calPendingEdits[p.id];
         if (!b) return;                                    // an empty bucket would send the whole card
