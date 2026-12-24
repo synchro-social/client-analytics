@@ -63,17 +63,17 @@ import { _isClientLink } from './260-production-refresh-boot.js';
     function _svFnRow(c, tick, opt) {
         const t = c.time_seconds == null ? null : Math.max(0, c.time_seconds), state = tick ? tick.state : c.done ? 'done' : '';
         const when = t == null ? '<span class="fv-ask-t">All</span>' : opt.play
-            ? '<button type="button" class="fv-ask-t" aria-label="Show ' + svFrameTime(t) + ' in the video">' + svFrameTime(t) + '</button>' : '<span class="fv-ask-t">' + svFrameTime(t) + '</span>';
+            ? '<button type="button" class="fv-ask-t" aria-label="Show ' + svFrameTime(t) + ' in the video"' + (opt.tick ? ' onclick="svFnGo(this.closest(\'li\'))"' : '') + '>' + svFrameTime(t) + '</button>' : '<span class="fv-ask-t">' + svFrameTime(t) + '</span>';
         const who = opt.names && c.author ? '<b>' + _calEsc(c.author) + '</b> ' : '';
         const why = state === 'not_done' && tick.reason ? '<span class="fv-ask-why">Not done: ' + _calEsc(tick.reason) + '</span>' : '';
         const id = _jsAttrArg(c.id), link = _jsAttrArg(opt.link);
         const mark = state === 'done' ? '<span class="fv-ask-m is-done" role="img" aria-label="Done">' + SV_FN_CHECK + '</span>' : state === 'not_done' ? '<span class="fv-ask-m is-not" role="img" aria-label="Not done">' + SV_FN_DASH + '</span>' : '<span class="fv-ask-m"></span>';
         const act = !opt.tick ? mark : '<span class="fv-ask-acts"><button type="button" class="fv-ask-b' + (state === 'done' ? ' is-done' : '') + '" aria-pressed="' + (state === 'done') + '" onclick="svFnTick(' + link + ',' + id + ',' + (state === 'done' ? "''" : "'done'") + ')">' + SV_FN_CHECK + 'Done</button>'
             + '<button type="button" class="fv-ask-b' + (state === 'not_done' ? ' is-not' : '') + '" aria-pressed="' + (state === 'not_done') + '" aria-expanded="' + (_svFnAsking.id === c.id) + '" onclick="svFnWhy(' + link + ',' + id + ')">Can’t do it</button></span>';
-        return '<li class="fv-ask-r" data-fn-note="' + _calEscAttr(c.id) + '"' + (opt.play && t != null ? ' data-fn-at="' + t + '" onclick="svFnGo(this)"' : '') + '>' + when + '<span class="fv-ask-w">' + who + _calEsc(c.text) + why + '</span>' + act + (opt.tick ? _svFnWhyHtml(opt.link, c.id, tick) : '') + '</li>';
+        return '<li class="fv-ask-r" data-fn-note="' + _calEscAttr(c.id) + '"' + (opt.play && t != null ? ' data-fn-at="' + t + '"' + (opt.tick ? '' : ' onclick="svFnGo(this)"') : '') + '>' + when + '<span class="fv-ask-w">' + who + _calEsc(c.text) + why + '</span>' + act + (opt.tick ? _svFnWhyHtml(opt.link, c.id, tick) : '') + '</li>';
     }
     /* The list, '' when there is nothing to show. opt: { title, version (one of the answer's two), play (rows move the
-       player), tick (Done / Can't do it) } */
+       player; with tick, only the time does), tick (Done / Can't do it) } */
     function svFnListHtml(url, d, opt) {
         const v = opt.version, ticks = d.ticks || {}, list = v ? v.comments : [];
         if (!list.length) return '';
@@ -97,15 +97,25 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         return svFnListHtml(url, d, { version: p, play: true, title: 'What ' + (own ? 'you' : 'was') + ' asked last time' })
             + svFnListHtml(url, d, { version: d.current, play: true, title: 'On this version' });
     }
-    // The editor's task: the newest version that has notes is what there is to change.
+    // The editor's task: the newest version that has notes is what there is to change. The player is next to it (246).
+    const _svFnTaskNotes = d => d.current.comments.length ? d.current : d.previous;
     function svFnTaskHtml(url) {
-        const d = svFnAsked(url), v = d && (d.current.comments.length ? d.current : d.previous);
-        return v ? svFnListHtml(url, d, { version: v, tick: true, title: 'What to change in the video' }) : '';
+        const d = svFnAsked(url), v = d && _svFnTaskNotes(d);
+        return v ? svFnListHtml(url, d, { version: v, play: true, tick: true, title: 'What to change in the video' }) : '';
     }
-    // The seconds that get a mark on the player's track (187 draws the ones on this version itself).
-    function svFnMarks(url) {
-        const d = svFnAsked(url);
-        return d && d.previous ? d.previous.comments.map(c => c.time_seconds).filter(t => t != null) : [];
+    // Is a request written in SyncView already on that list? A round is saved as one text and as notes on Frame.io.
+    function svFnTaskHas(url, text) {
+        const d = svFnAsked(url), v = d && _svFnTaskNotes(d), flat = s => String(s || '').replace(/\s+/g, ' ').trim().toLowerCase();
+        const have = new Set((v ? v.comments : []).map(c => flat(c.text)));
+        return svFnSplit(text, null, '').every(n => have.has(flat(n.text)));
+    }
+    // A Frame.io link that nobody has had an answer about yet.
+    const svFnWaiting = url => { const link = svFnAsked(url) ? '' : _fvLinkOf(url), r = _svFnReads.get(link); return !!r && !r.at; };
+    // The seconds that get a mark on the player's track. On the review page 187 draws the ones on this version itself; on
+    // a task nothing else does, so `task` gives the ones on its list.
+    function svFnMarks(url, task) {
+        const d = svFnAsked(url), v = d && (task ? _svFnTaskNotes(d) : d.previous);
+        return v ? v.comments.map(c => c.time_seconds).filter(t => t != null) : [];
     }
     function svFnGo(row) {
         svFrameSeek(Number(row.dataset.fnAt));
@@ -262,4 +272,4 @@ import { _isClientLink } from './260-production-refresh-boot.js';
     Object.assign(window, {
         svFnGo, svFnTick, svFnWhy, svFnWhyDrop, svFnWhyKey, svFnWhySave, svFnWhyText
     });
-export { svFnAsked, svFnLanded, svFnMarks, svFnReviewHtml, svFnRound, svFnRoundHtml, svFnRoundSet, svFnRoundText, svFnSplit, svFnTaskHtml, svFnToFrame };
+export { svFnAsked, svFnLanded, svFnMarks, svFnReviewHtml, svFnRound, svFnRoundHtml, svFnRoundSet, svFnRoundText, svFnSplit, svFnTaskHas, svFnTaskHtml, svFnToFrame, svFnWaiting };

@@ -51,7 +51,7 @@ async function world(opt = {}) {
   return { S, net, page, errors, task: async id => { await page.evaluate(id => _prodOpenDeliverable(id), id); await page.waitForSelector('.prod-activity', { timeout: 8000 }); } };
 }
 const row = (page, id) => page.locator('[data-fn-note="' + id + '"]');
-const list = page => page.locator('.prod-frame-notes').innerText().catch(() => '');
+const list = page => page.locator('.prod-asked').innerText().catch(() => '');
 
 (async () => {
   let w = await world();

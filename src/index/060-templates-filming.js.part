@@ -1128,7 +1128,7 @@ import { _kasperRefreshTabCounts } from './322-core-kasper-tab-counts.js';
             _tplCachePut('brain', name, { facts: _tplBrain[name].facts, brief: _tplBrain[name].brief, audience: _tplBrain[name].audience, found: _tplBrain[name].found, folder: _tplBrain[name].folder });
         }).catch(e => {
             _tplBrain[name] = { state: 'error', facts: [], error: e && e.message || String(e) };
-        }).then(() => { if (_templatesSelected === name) _maybeRerenderTemplates(); });
+        }).then(() => { window.dispatchEvent(new CustomEvent('sv-rules-ready')); if (_templatesSelected === name) _maybeRerenderTemplates(); });
     }
     // Recent Frame folder / Raw footage links from production batches, via the
     // same staff-only helper (the page cannot read `batches` itself).
@@ -1520,6 +1520,26 @@ import { _kasperRefreshTabCounts } from './322-core-kasper-tab-counts.js';
         if (/^music/.test(h)) return 'music';
         if (/^about/.test(h)) return 'about';
         return 'know';
+    }
+    /* A few of the client's rules for one kind of work, for its task in SyncLinear (246): what they usually ask to change,
+       what to avoid and the music for a video; how a thumbnail looks and what to avoid for a designer. { waiting } while
+       they are being read, null when there are none. `sv-rules-ready` says when they are in. */
+    const TPL_RULES_ASKED = {
+        video: [['asks', 'They often ask', 3], ['avoid', 'Avoid', 2], ['music', 'Music', 1]],
+        graphics: [['look', 'Look', 4], ['avoid', 'Avoid', 2]],
+    };
+    const TPL_RULES_PICTURE = /thumbnail|cover|carousel|title|font|colou?r|photo/i;
+    function _tplRulesShort(client, team) {
+        const name = wlCanonicalClient(client) || client;
+        _tplBrainEnsure(name);
+        const b = _tplBrain[name];
+        if (b.state === 'loading') return { waiting: true };
+        const groups = (TPL_RULES_ASKED[team] || []).map(([kind, title, most]) => {
+            const lines = (b.brief || []).filter(s => _tplBriefKind(s.heading) === kind).flatMap(s => s.bullets || [])
+                .map(x => String(x.text || '')).filter(t => t && !/^\W*what comes back most/i.test(t) && (team !== 'graphics' || TPL_RULES_PICTURE.test(t)));
+            return { title, lines: lines.slice(0, most).map(t => _tplBriefText(t).html) };
+        }).filter(g => g.lines.length);
+        return groups.length ? { name, groups } : null;
     }
     // One small icon per section kind; unknown headings get the "good to know" look.
     const TPL_BRIEF_ICONS = {
@@ -2499,6 +2519,7 @@ import { _kasperRefreshTabCounts } from './322-core-kasper-tab-counts.js';
     // it reaches in through here (040 svAreaApi / svArea / svWithArea); state
     // is read through getters so callers always see the current value.
     svAreaRegister('templates', {
+        rulesShort: _tplRulesShort,
         renderTemplates: renderTemplatesView,
         mountTemplates: mountTemplatesView,
         renderClientTemplate,

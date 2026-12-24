@@ -2752,7 +2752,8 @@ import { _prodRender } from './260-production-refresh-boot.js';
             const id = String(issue.id || '');
             const state = _prodAssetState(id, issue);
             const allowedSlots = new Set(options.slots || PROD_ASSET_SPECS.map(spec => spec.key));
-            const specs = PROD_ASSET_SPECS.filter(spec => allowedSlots.has(spec.key));
+            // The finished file first: it is what this issue is about.
+            const specs = PROD_ASSET_SPECS.filter(spec => allowedSlots.has(spec.key)).sort((a, b) => (b.key === 'deliverable_file') - (a.key === 'deliverable_file'));
             const graphics = _prodWriteTeam(issue.team) === 'graphics';
             const editorHTML = spec => {
                 const batchWide = spec.write === 'batch_asset';
@@ -2956,7 +2957,7 @@ import { _prodRender } from './260-production-refresh-boot.js';
                     ? '<div class="prod-asset-value">' + _calEsc(gate) + '</div>'
                     : '';
             return '<section class="prod-assets" data-prod-assets="' + _calEscAttr(id) + '" data-prod-assets-status="' + _calEscAttr(state.status) + '">'
-                + '<div class="prod-assets-head"><span class="prod-assets-title">Assets</span><span class="prod-spacer"></span>'
+                + '<div class="prod-assets-head"><span class="prod-assets-title">Files</span><span class="prod-spacer"></span>'
                 /* Check links again (called Refresh access until 19 Nov 2026) re-probes Drive and Frame sharing through the
                    authenticated prober, which has no row to authorize on a
                    synthetic batch parent -- so there it toasted and changed
