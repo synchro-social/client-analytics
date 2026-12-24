@@ -159,6 +159,51 @@ const outbox = w => Object.keys(w.storage.box).filter(key => key.startsWith('syn
     ok(after.recorded.length === 0 && after.toasts.length === 0, 'without a false alarm');
   }
   {
+    // GitHub's computers, 24 Dec 2026, 62 of 270 refreshes: the retry without internet failed 4 ms after the page had said
+    // goodbye, and wrote "this page is open" over it. The next page then showed the old value for 25 seconds.
+    const w = world({ rows: issues(1) });
+    const before = w.page();
+    const old = before.state.deliverables.map(row => Object.assign({}, row));
+    w.server.plan.push({ drop: true, delay: 20 }, { drop: true, delay: 20 });
+    before.pick('status', ['d1'], 'approved');
+    await w.pass(10);
+    before.fire('pagehide', {});
+    await w.pass(50);   // the page is on its way out, and both its answers still reach it
+    before.close({ crash: true });
+    const after = w.page({ held: old });
+    ok(after.shown('d1').status === 'approved', 'a save that fails just after the page said goodbye does not hide the change from the next page');
+    await w.pass(1000);
+    ok(w.server.rows.get('d1').status === 'approved' && outbox(w).length === 0, 'which saves it at once');
+  }
+  {
+    const w = world({ rows: issues(1) });
+    const before = w.page();
+    w.server.plan.push({ status: 403, error: 'scope_forbidden', delay: 20 }, { status: 403, error: 'scope_forbidden', delay: 20 }, { status: 403, error: 'scope_forbidden' });
+    before.pick('status', ['d1'], 'approved');
+    await w.pass(10);
+    before.fire('pagehide', {});
+    await w.pass(50);
+    before.close({ crash: true });
+    const after = w.page();
+    after.shown('d1');
+    await w.pass(1000);
+    ok(after.toasts.length === 1 && /scope_forbidden/.test(after.toasts[0]) && outbox(w).length === 0, 'a refusal that comes in after the goodbye is said on the next page');
+  }
+  {
+    const w = world({ rows: issues(1) });
+    const page = w.page();
+    page.pick('status', ['d1'], 'approved');
+    await w.pass(10);
+    page.fire('pagehide', {});
+    await w.pass(3000);
+    page.fire('pageshow', { persisted: true });
+    ok(w.server.rows.get('d1').status === 'approved' && outbox(w).length === 0, 'Back to a page the browser had put aside: what landed meanwhile is not kept any longer');
+    page.pick('status', ['d1'], 'todo');
+    ok(outbox(w).length === 1, 'and a new change is written down again');
+    await w.pass(3000);
+    ok(w.server.rows.get('d1').status === 'todo' && outbox(w).length === 0, 'and saved');
+  }
+  {
     const w = world({ rows: issues(2) });
     const other = w.page();
     const page = w.page();
