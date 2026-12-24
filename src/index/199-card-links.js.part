@@ -72,7 +72,7 @@ import { _sxrIsClientReady } from './280-samples-cards-notes.js';
             const strip = card.classList.contains('cal-card') && card.closest('#calStrip, #sxrStrip');
             const box = card.getBoundingClientRect();
             if (!strip) { card.scrollIntoView({ behavior: 'auto', inline: 'center', block: 'center' }); return; }
-            // By hand: the strip keeps room at its right for the drag (scroll-padding), which scrollIntoView would count in.
+            // By hand: the strip runs under the page's left edge (scroll-padding), which scrollIntoView would count in.
             const row = strip.getBoundingClientRect();
             strip.scrollBy({ left: (box.left + box.right - row.left - row.right) / 2, behavior: 'instant' });
             if (box.top < 0 || box.top > innerHeight * 0.6) card.scrollIntoView({ behavior: 'auto', inline: 'nearest', block: 'start' });

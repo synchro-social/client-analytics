@@ -170,7 +170,7 @@ async function main(){
     else assert.equal(await dialog.getByRole('button',{name:'Write captions',exact:true}).count(),0,'Samples must not gain an unsupported caption writer');
     await rules.scrollLock(page,'dialog[open]');
     await shot(page,type+'-more',width,theme);
-    if(type==='calendar') { assert.equal(await dialog.getByText('Open profile',{exact:true}).count(),1,'Profile belongs in More exactly once'); assert.equal(await root.locator('.cal-toolbar .cal-client-links').count(),0,'Profile must not occupy a toolbar row'); }
+    if(type==='calendar') { assert.equal(await dialog.getByText('Profiles, plan and templates',{exact:true}).count(),1,'The client links belong in More exactly once'); assert.equal(await root.locator('.cal-toolbar .cal-client-links').count(),0,'Profile must not occupy a toolbar row'); }
     await dialog.locator('[class$="-body"]').evaluate(n=>n.scrollTop=n.scrollHeight);
     await shot(page,type+'-more-account',width,theme);
     await page.keyboard.press('Escape');assert(await root.locator('[data-staff-menu=more]').evaluate(n=>n===document.activeElement));

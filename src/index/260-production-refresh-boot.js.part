@@ -64,7 +64,7 @@ import {
   _prodOpenRowId, _prodPickerEmptyState, _prodPillsHTML, _prodProjectGlyph, _prodReadonlyGuard,
   _prodRowOverdue, _prodRowOverdueText, _prodStatusAge, _prodStatusBreakdown, _prodStatusIcon,
   _prodStatusLabel, _prodStatusSVG, _prodSubProgress, _prodSyncTip, _prodTeamLabel, _prodToast,
-  _prodWriteGateAttrs
+  _prodWriteGateAttrs,
 } from './220-production-attribution-views.js';
 import { _prodComments, _prodComposerHTML, _prodDescriptionHTML, _prodLabelsButtonHTML } from './230-production-create-comments.js';
 import { _prodSavesSending, _prodSavesText } from './235-production-save-line.js';
@@ -74,6 +74,7 @@ import {
   _prodRestoreDescriptionFocus, _prodRestoreFocus
 } from './240-production-description.js';
 import { svTrialProdRowWords, svTrialProdStatusWords } from './245-production-trial-versions.js';
+import { svTaskRulesInlineHtml, svTaskRulesSideHtml, svTaskWorkDrawn, svTaskWorkHtml } from './246-production-task-work.js';
 import {
   PROD_DELTA_REFRESH_MS, PROD_FULL_RECONCILE_MS, PROD_REFRESH_MAX_BACKOFF_MS, _prodBoardClients, _prodPolicyTodayISO,
   _prodCloseSub, _prodDeepLinkNoticeHTML, _prodDeliverableWatermark,
@@ -800,6 +801,7 @@ import { _kasperResolveSubtab, _kasperState } from './305-core-kasper-shared.js'
             }
             _prodSyncFreshnessControl();
             _prodSyncTip();
+            svTaskWorkDrawn();
             /* Symmetric with the capture: the pane that just painted is asked
                who it is, and the offset is only put back on the same item it
                was taken from. An empty key restores nothing, which also closes
@@ -1728,7 +1730,7 @@ import { _kasperResolveSubtab, _kasperState } from './305-core-kasper-shared.js'
                 + _prodDetailTitleHtml(d)
                 + _prodFactsRowHTML(d, assignee)
                 + _prodAttributionNoticeHTML(d)
-                + _prodDescriptionPanelHTML(d)
+                + svTaskWorkHtml(d, _prodDescriptionPanelHTML(d))   // the description, then the cut and what to change (246)
                 /* A synthesized batch parent is a container, not a deliverable:
                    deliverable_file is hardcoded empty for it by construction and
                    can never be anything else, so the row was pure noise. The
@@ -1749,6 +1751,7 @@ import { _kasperResolveSubtab, _kasperState } from './305-core-kasper-shared.js'
                        to be named here. */
                     ? { slots: ['filming_plan', 'raw_footage', 'delivery_folder'], readOnly: !batchAssetSource }
                     : parentSlots ? { slots: parentSlots } : undefined)
+                + svTaskRulesInlineHtml(d)
                 + subSection
                 + '<div class="prod-activity"><div class="prod-activity-head"><span class="prod-activity-title">Feedback &amp; tweaks</span><span class="prod-spacer"></span></div>' + _prodComments.render(d.id) + _prodComposerHTML(d) + '</div>'
                 + '</div></div><aside class="prod-right">' + _prodProps(d, parent, assignee, d.file || '') + '</aside></div>'
@@ -1986,6 +1989,7 @@ import { _kasperResolveSubtab, _kasperState } from './305-core-kasper-shared.js'
                 + sideRow(facts[2], d.due && _prodRowOverdue(d) ? 'dueover' : '')
                 + sideRow(_prodLabelsButtonHTML(d))
                 + '</div>'
+                + svTaskRulesSideHtml(d)
                 + (parent ? '<div class="prod-side-card" data-prod-detail-card="parent"><div class="prod-side-card-head"><span>Parent issue</span></div><div class="prod-side-row"><button class="prod-parent-link" type="button" onclick="_prodOpenDeliverable(' + _jsAttrArg(parent.id) + ')" data-prod-tip="Open parent">' + _prodStatusIcon(parent.status) + '<span>' + _prodParentNameHTML(parent) + '</span></button></div></div>' : '')
                 + '<div class="prod-side-card" data-prod-detail-card="project"><div class="prod-side-card-head"><span>Project</span></div><div class="prod-side-row">' + _prodAttributionProjectControlHTML(d) + '</div></div>'
                 + _prodSmmCardHTML(d)
@@ -2006,6 +2010,8 @@ import { _kasperResolveSubtab, _kasperState } from './305-core-kasper-shared.js'
                     ? 'changed status from ' + _prodStatusLabel(e.from_status) + ' to ' + _prodStatusLabel(e.to_status)
                     : e.action === 'scrap_closed' ? 'closed this from ' + _prodStatusLabel(e.from_status) + ': the clip was scrapped'
                     : e.action === 'scrap_reopened' ? 'opened this again at ' + _prodStatusLabel(e.to_status) + ': the clip is used after all'
+                    : e.action === 'card_archived' ? 'moved this from ' + _prodStatusLabel(e.from_status) + ' to ' + _prodStatusLabel(e.to_status) + ': its card was archived'
+                    : e.action === 'card_restored' ? 'moved this back to ' + _prodStatusLabel(e.to_status) + ': its card was restored'
                     : e.action === 'file_from_card' ? 'updated the file: it was replaced on the card'
                     : String(e.action || 'updated').replace(/_/g, ' ');
                 return '<div class="prod-act"><span>' + _prodAvatar(null, 16) + '</span><span class="prod-act-text"><b>' + _calEsc(actor) + '</b> ' + _calEsc(label) + ' <span class="prod-act-time">- ' + _calEsc(_prodFmtDate(e.ts)) + '</span></span></div>';

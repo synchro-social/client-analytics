@@ -915,6 +915,22 @@ async function runMain() {
       && await page.locator('#ptoDays').inputValue() === '2'
       && await page.locator('#ptoNote').inputValue() === 'TEST browser request',
     'browsing Team calendar months preserves the in-progress request draft');
+    assert(await page.locator('#ptoRequestForm [data-sv-draft-note]').count() === 0, 'nothing is called restored while the request is being typed');
+
+    // Refresh and a reload draw the form anew from what this browser kept.
+    await page.locator('#ptoDaysDown').click();
+    await page.evaluate(() => { document.getElementById('ptoRoot').innerHTML = ''; _ptoPaint(); });
+    assert(JSON.stringify(await page.evaluate(() => ['ptoRequestType', 'ptoStartDate', 'ptoEndDate', 'ptoDays', 'ptoNote'].map(id => document.getElementById(id).value)))
+      === JSON.stringify(['wellness', '2030-04-15', '2030-04-16', '1.5', 'TEST browser request']), 'a redraw keeps the type, both dates, the half day and the note of an unsent request');
+    assert(await page.locator('#ptoRequestForm [data-sv-draft-note]').isVisible(), 'a request that came back says it was restored, with Discard');
+    const keptRequest = await page.evaluate(() => Object.entries(sessionStorage).concat(Object.entries(localStorage)).filter(([k]) => k.startsWith('sv_draft_v1:') && k.includes('pto')));
+    await page.locator('#ptoRequestForm [data-sv-draft-discard]').click();
+    assert(await page.locator('#ptoStartDate').inputValue() === '' && await page.locator('#ptoNote').inputValue() === ''
+      && await page.locator('#ptoRequestForm [data-sv-draft-note]').count() === 0, 'Discard empties the restored request and takes the line away');
+    await page.evaluate(() => { document.getElementById('ptoRoot').innerHTML = ''; _ptoPaint(); });
+    assert(await page.locator('#ptoStartDate').inputValue() === '', 'and it does not come back on the next visit');
+    await page.evaluate(rows => { const store = _svDraftStore(); rows.forEach(([k, v]) => store.setItem(k, v)); document.getElementById('ptoRoot').innerHTML = ''; _ptoPaint(); }, keptRequest);
+    await page.locator('#ptoDaysUp').click();
 
     const lightStyle = await page.locator('#ptoRequestTypeBtn').evaluate(element => {
       const style = getComputedStyle(element);
@@ -948,6 +964,8 @@ async function runMain() {
     await page.waitForFunction(() => [...document.querySelectorAll('.pto-table tbody tr')].some(row => row.textContent.includes('Apr 15')));
     assert(await page.evaluate(() => _ptoState.writeOutcomeUnknown === false),
       'a successful staff overview refresh reconciles and clears the unknown-outcome lock');
+    assert(await page.locator('#ptoStartDate').inputValue() === '' && await page.locator('#ptoNote').inputValue() === '',
+      'a request that did arrive is not offered a second time');
     const submitCall = state.ptoCalls.find(call => call.action === 'request');
     assert(submitCall && submitCall.body.member_id === ADMIN.id && submitCall.body.type === 'wellness'
       && submitCall.body.start_date === '2030-04-15' && submitCall.body.end_date === '2030-04-16'

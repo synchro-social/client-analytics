@@ -1,9 +1,12 @@
 import { svUsageOpen } from './042-core-usage-log.js';
 import { svLayerLocate, svLayerOpen, svLayerRelease, svLayerTouches } from './041-core-layers.js';
 import { svCarouselChanged, svCarouselOverImageHtml, svCarouselImageUrl, svCarouselLook, svCarouselMiniNote, svCarouselShareNoteHtml } from './191-carousel-preview.js';
-import { _toastEl, clientMap, hideToast, showConfirm, showNotify, showToast, svArea, svBusyHtml } from './040-shared-briefs.js';
+import { _toastEl, clientMap, hideToast, showConfirm, showNotify, showToast, svArea, svAreaApi, svBusyHtml } from './040-shared-briefs.js';
 import { _mrExternalLink, igUrl, ttUrl, ytUrl } from './050-market-briefs.js';
+import { currentNav } from './065-core-nav-intake-state.js';
 import { WL_CLIENT_NAMES, wlShortName } from './070-core-client-names.js';
+import { _modClick, navTo } from './092-core-submit-form-navigation.js';
+import { svSharedClientNote } from './095-shared-client.js';
 import {
   CAL_SUPABASE_ANON_KEY, CAL_SUPABASE_URL, THUMBNAIL_FOLDER_RESOLVE_EF_URL,
   THUMBNAIL_REVISION_READ_EF_URL, _syncviewOpenStaffIdentity, _syncviewRequireStaffIdentity,
@@ -48,7 +51,7 @@ import {
   COMP_LABELS, _calCapGenBtnRefresh, _calCardSelectClick, _calWeekDatesHtml, _calWireDragOnCard, _calWithUndatedReserve,
   calMonthShift, calWeekShiftDays, renderCalMonth, renderCalTrials, renderCalWeek, wireCalOrganizerDrag
 } from './180-calendar-native-post-media.js';
-import { _calApprovalBadgeCount, _calClientAsked, _calPreviewSync, _calUpdateReviewBadge, _calWireReviewExpand, renderCalReview } from './190-calendar-approval-comments.js';
+import { _calApprovalBadgeCount, _calClientAsked, _calPreviewSync, _calUpdateReviewBadge, _calWaitsOn, _calWireReviewExpand, renderCalReview } from './190-calendar-approval-comments.js';
 import { PROD_WRITE_EF_URL } from './210-production-state-writes.js';
 import { svFrameSyncPlayIcon, svFrameTileAttrs } from './187-frame-viewer.js';
 import { _isClientLink } from './260-production-refresh-boot.js';
@@ -59,6 +62,7 @@ import { svTrialClientTagHtml, svTrialOffCalendar, svTrialOut, svTrialsTabShown,
 import { svNotesStatusSync } from './198-notes-status.js';
 import { _pickButtonsHtml } from './198-pick-several.js';
 import { svCalAddress } from './199-card-links.js';
+import { svDatesFollow } from './199-dates-follow.js';
     // Staff Calendar phone chrome delegates every action to its native control.
     // Nothing is mounted at desktop widths or on another staff surface.
     let _calStaffPhoneState = null;
@@ -669,11 +673,13 @@ import { svCalAddress } from './199-card-links.js';
         _calRefreshOrganize();
     }
 
-    /* Client social profiles — an SMM-only toolbar shortcut to open the active
-       client's own Instagram / TikTok / YouTube in a new tab. Handles come from
+    /* The globe menu: what belongs to the active client. First their own
+       Instagram / TikTok / YouTube in a new tab, then their filming plan (the
+       Google Doc) and their Templates page, which have no tab in the top bar
+       (owner, 24 Dec 2026). Handles come from
        the Clients Info sheet (clientMap, keyed by client name); the same fields
        and URL helpers the profile cards use. Hidden on the client-facing share
-       link (_isClientLink) and whenever no handles are on file. */
+       link (_isClientLink). */
     let _calClientLinksOutside = null;
     function _calClientLinks() {
         if (!calState.client || _isClientLink) return [];
@@ -693,23 +699,77 @@ import { svCalAddress } from './199-card-links.js';
         if (yt) out.push({ key: 'youtube',   sub: 'Channel', url: ytUrl(yt) });
         return out.filter(l => l.url);
     }
-    function _calClientLinksHtml() {
-        const links = _calClientLinks();
-        if (!links.length) return '';
-        const chev  = `<svg class="dd-arrow" width="9" height="9" viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M1.5 3.5L5 7l3.5-3.5"/></svg>`;
-        const globe = `<svg class="cal-client-links-ico" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="8" r="6.3"/><path d="M1.7 8h12.6"/><path d="M8 1.7c1.7 1.8 2.6 3.9 2.6 6.3S9.7 12.5 8 14.3C6.3 12.5 5.4 10.4 5.4 8 5.4 5.6 6.3 3.5 8 1.7z"/></svg>`;
-        const items = links.map(l => {
+    const _CAL_CLIENT_PAGE_ICONS = {
+        plan: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="6.2" width="12" height="7.3" rx="1.3"/><path d="M2.2 6l11.1-3.1M5.2 5.2L4.3 3M8.7 4.2L7.8 2"/></svg>',
+        templates: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.5" y="6.5" width="11" height="7" rx="1.3"/><path d="M4 4.3h8M5.5 2.2h5"/></svg>',
+    };
+    function _calClientLinkRow(attrs, color, icon, name, sub, out) {
+        return `<a class="cal-client-link-item" ${attrs}>`
+            + `<span class="cal-client-link-ico" style="color:${color || 'var(--text-secondary)'}">${icon || ''}</span>`
+            + `<span class="cal-client-link-txt"><span class="cal-client-link-name">${_calEsc(name)}</span><span class="cal-client-link-sub">${_calEsc(sub)}</span></span>`
+            + (out ? `<span class="cal-client-link-ext" aria-hidden="true">${_mrExternalLink}</span>` : '') + '</a>';
+    }
+    // What the menu shows: it is redrawn only when one of these changes.
+    function _calClientLinksKey() {
+        return _calClientLinks().map(l => l.url).concat(_calFilesPlansLoaded() ? '1' : '0', _calFilesPlanUrl()).join('\n');
+    }
+    function _calClientLinksItemsHtml() {
+        const profiles = _calClientLinks().map(l => {
             const p = CAL_PLATFORM_BY_KEY[l.key] || {};
             const lbl = p.label || l.key;
-            return `<a class="cal-client-link-item" href="${_calEscAttr(l.url)}" target="_blank" rel="noopener noreferrer" onclick="_calCloseClientLinks()" aria-label="Open ${_calEscAttr(lbl)}" data-tip="Open ${_calEscAttr(lbl)}">`
-                + `<span class="cal-client-link-ico" style="color:${p.color || 'var(--text-secondary)'}">${p.icon || ''}</span>`
-                + `<span class="cal-client-link-txt"><span class="cal-client-link-name">${_calEsc(lbl)}</span><span class="cal-client-link-sub">${_calEsc(l.sub)}</span></span>`
-                + `<span class="cal-client-link-ext" aria-hidden="true">${_mrExternalLink}</span></a>`;
+            return _calClientLinkRow(`href="${_calEscAttr(l.url)}" target="_blank" rel="noopener noreferrer" onclick="_calCloseClientLinks()" aria-label="Open ${_calEscAttr(lbl)}" data-tip="Open ${_calEscAttr(lbl)}"`, p.color, p.icon, lbl, l.sub, true);
         }).join('');
-        return `<div class="cal-client-links" id="calClientLinksWrap" data-client="${_calEscAttr(calState.client || '')}">
-            <button type="button" class="dropdown-trigger" id="calClientLinksBtn" onclick="_calToggleClientLinks(event)" data-tip="Open this client's social profiles" aria-haspopup="true" aria-expanded="false" aria-label="Open this client's social profiles">${globe}${chev}</button>
-            <div class="dropdown-menu" id="calClientLinksMenu" role="menu"><div class="cal-client-links-head">Open profiles</div>${items}</div>
+        // The Doc opens in one click. A client with no Doc on file goes to the Filming plans page, where it is added.
+        const url = _calFilesPlanUrl(), none = !url && _calFilesPlansLoaded();
+        const plan = _calClientLinkRow(url
+            ? `data-cal-client-page="plan" href="${_calEscAttr(url)}" target="_blank" rel="noopener noreferrer" onclick="_calCloseClientLinks()"`
+            : 'data-cal-client-page="plan" href="/filming-plans" onclick="_calOpenFilmingPlan(event)"',
+            '', _CAL_CLIENT_PAGE_ICONS.plan, 'Filming plan', none ? 'Not linked yet' : 'Google Doc', !none);
+        const templates = _calClientLinkRow(`data-cal-client-page="templates" href="/templates/${encodeURIComponent(calState.client || '')}" onclick="_calOpenClientPage('templates',event)"`,
+            '', _CAL_CLIENT_PAGE_ICONS.templates, 'Templates', 'Links, look and brain', false);
+        return profiles + (profiles ? '<div class="cal-kebab-sep" role="separator"></div>' : '') + plan + templates;
+    }
+    function _calClientLinksHtml() {
+        if (!calState.client || _isClientLink) return '';
+        const chev  = `<svg class="dd-arrow" width="9" height="9" viewBox="0 0 10 10" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M1.5 3.5L5 7l3.5-3.5"/></svg>`;
+        const globe = `<svg class="cal-client-links-ico" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="8" r="6.3"/><path d="M1.7 8h12.6"/><path d="M8 1.7c1.7 1.8 2.6 3.9 2.6 6.3S9.7 12.5 8 14.3C6.3 12.5 5.4 10.4 5.4 8 5.4 5.6 6.3 3.5 8 1.7z"/></svg>`;
+        return `<div class="cal-client-links" id="calClientLinksWrap" data-client="${_calEscAttr(calState.client || '')}" data-key="${_calEscAttr(_calClientLinksKey())}">
+            <button type="button" class="dropdown-trigger" id="calClientLinksBtn" onclick="_calToggleClientLinks(event)" data-tip="Profiles, filming plan and templates" aria-haspopup="true" aria-expanded="false" aria-label="Profiles, filming plan and templates">${globe}${chev}</button>
+            <div class="dropdown-menu" id="calClientLinksMenu" role="menu">${_calClientLinksItemsHtml()}</div>
         </div>`;
+    }
+    // The profiles or the plan arrived after the menu was drawn: only its rows change, so an open menu stays open.
+    function _calClientLinksRefresh() {
+        const wrap = document.getElementById('calClientLinksWrap');
+        const menu = document.getElementById('calClientLinksMenu');
+        if (!wrap || !menu || wrap.getAttribute('data-client') !== (calState.client || '')) return;
+        const key = _calClientLinksKey();
+        if (wrap.getAttribute('data-key') === key) return;
+        wrap.setAttribute('data-key', key);
+        menu.innerHTML = _calClientLinksItemsHtml();
+    }
+    function _calOpenClientPage(page, e) {
+        if (_modClick(e)) return;
+        if (e) e.preventDefault();
+        const name = calState.client;
+        _calCloseClientLinks();
+        if (name) svSharedClientNote(name);
+        navTo(page);
+    }
+    // Clicked before the list of plans is in, or for a client who has none.
+    function _calOpenFilmingPlan(e) {
+        if (_modClick(e)) return;
+        if (e) e.preventDefault();
+        const name = calState.client;
+        const go = () => {
+            if (calState.client !== name || currentNav !== 'calendar') return;
+            const url = _calFilesPlanUrl();
+            if (!url) { _calOpenClientPage('filming-plans'); return; }
+            _calCloseClientLinks();
+            window.open(url, '_blank', 'noopener');
+        };
+        if (_calFilesPlansLoaded()) go();
+        else Promise.resolve(_calFilesEnsurePlans()).then(go);
     }
     function _calToggleClientLinks(e) {
         if (e) e.stopPropagation();
@@ -717,6 +777,7 @@ import { svCalAddress } from './199-card-links.js';
         const btn  = document.getElementById('calClientLinksBtn');
         if (!menu || !btn) return;
         if (menu.classList.contains('open')) { _calCloseClientLinks(); return; }
+        _calFilesEnsurePlans();
         menu.classList.add('open');
         btn.classList.add('open');
         btn.setAttribute('aria-expanded', 'true');
@@ -754,12 +815,12 @@ import { svCalAddress } from './199-card-links.js';
         const html = _calClientLinksHtml();
         if (!html) { if (existing) existing.remove(); return; }
         if (existing) {
-            // Same client: leave the (possibly open) menu untouched so a background
-            // refresh can't close it mid-click. Different client (a tab switch does
+            // Same client: leave the (possibly open) menu in place so a background
+            // refresh can't close it mid-click (its rows are redrawn only if they changed). Different client (a tab switch does
             // NOT rebuild the toolbar): drop it and rebuild with the new client's
-            // handles — otherwise "Open profiles" keeps opening the PREVIOUS
+            // handles — otherwise the menu keeps opening the PREVIOUS
             // client's Instagram/TikTok/YouTube.
-            if (existing.getAttribute('data-client') === (calState.client || '')) return;
+            if (existing.getAttribute('data-client') === (calState.client || '')) { _calClientLinksRefresh(); return; }
             existing.remove();
         }
         const tmp = document.createElement('div');
@@ -3065,8 +3126,9 @@ import { svCalAddress } from './199-card-links.js';
         _calPendingEdits[id].scheduled_date = iso;
         _calRenderBody();
         const saved = _calFlushCardSave(id), name = String(post.name || '').trim() || 'The post';
-        showToast(name + (iso ? ' moved to ' + _calDayWords(iso) : ' has no date again'),
-            undo ? {} : { actionLabel: 'Undo', onAction: () => _calMovePostToDate(id, from, true) });
+        const words = name + (iso ? ' moved to ' + _calDayWords(iso) : ' has no date again'), back = () => _calMovePostToDate(id, from, true);
+        showToast(words, undo ? {} : { actionLabel: 'Undo', onAction: back });
+        if (!undo) svDatesFollow([{ id, from, to: iso }], saved, words, back);   // a due date left behind (199)
         // Not saved: it is back on its old day and says so itself.
         const toast = _toastEl;
         Promise.resolve(saved).then(() => {
@@ -3795,6 +3857,15 @@ import { svCalAddress } from './199-card-links.js';
         // were already out (repairs/2026-12-23-hidden-posts-old-files-warnings.md). With all three N/A the clip was scrapped, and stays hidden.
         const words = CAL_COMPONENTS.map(c => _calNormStatus(p[c + '_status'] || 'In Progress'));
         return words.every(w => w === 'N/A' || _CAL_CLIENT_READY_STATES.has(w)) && words.some(w => w !== 'N/A');
+    }
+    /* What a client sees on Month and Week with Collaborative mode off (Sidney, 23 Dec 2026): the finished posts, and the
+       ones that wait for the client's own OK. A post seen waiting stays for the visit, so it does not vanish from its day,
+       or its window close, the moment the client answers. The Sheet keeps to finished posts. */
+    const _calClientSeenWaiting = new Set();
+    function _calClientSees(p) {
+        if (!p || _calIsClientReady(p)) return !!p;
+        if (_calWaitsOn(p, 'client')) _calClientSeenWaiting.add(p.id);
+        return _calClientSeenWaiting.has(p.id);
     }
     function _calClientCompPillsHtml(p) {
         p = _calClientAsked(p);
@@ -5361,22 +5432,25 @@ import { svCalAddress } from './199-card-links.js';
     /* The filming plans list lives in the on-demand Templates area. Load it
        once per session, quietly (staff sign-in already present, never a
        prompt from here), the first time a files menu opens. */
-    let _calFilesPlans = null;   // Map slug -> doc url, once loaded
-    let _calFilesPlanAsked = false;
+    let _calFilesPlansBusy = null;
+    function _calFilesPlansLoaded() {
+        const tpl = svAreaApi('templates');
+        return !!(tpl && tpl.fpLoaded());
+    }
+    // Read from the area each time, so a plan linked a minute ago is there.
     function _calFilesPlanUrl() {
-        if (!_calFilesPlans || !calState.client) return '';
-        return _calFilesPlans.get(calClientSlug(calState.client)) || '';
+        if (!calState.client || !_calFilesPlansLoaded()) return '';
+        return svAreaApi('templates').fpLinkForClient(calClientSlug(calState.client));
     }
     function _calFilesEnsurePlans() {
-        if (_calFilesPlanAsked || typeof svArea !== 'function') return;
-        if (typeof _syncviewStaffIdentityForHeaders !== 'function' || !_syncviewStaffIdentityForHeaders()) return;
-        _calFilesPlanAsked = true;
-        svArea('templates').then(t => t.fpEnsureLoaded(true)).then(data => {
-            const m = new Map();
-            for (const r of (data && data.rows) || []) if (r && r.clientSlug && r.docUrl) m.set(r.clientSlug, r.docUrl);
-            _calFilesPlans = m;
+        if (_calFilesPlansBusy || _calFilesPlansLoaded()) return _calFilesPlansBusy;
+        if (typeof _syncviewStaffIdentityForHeaders !== 'function' || !_syncviewStaffIdentityForHeaders()) return null;
+        _calFilesPlansBusy = svArea('templates').then(t => t.fpEnsureLoaded(false)).catch(() => {}).then(() => {
+            _calFilesPlansBusy = null;
             _calFilesMenuRefresh();
-        }).catch(() => { _calFilesPlanAsked = false; });
+            _calClientLinksRefresh();
+        });
+        return _calFilesPlansBusy;
     }
     function _calFilesMenuHtml(pid) {
         const p = (calState.posts || []).find(x => String(x.id) === String(pid)) || {};
@@ -5461,9 +5535,8 @@ import { svCalAddress } from './199-card-links.js';
         const menu = document.getElementById('calFilesMenu');
         const open = _calFilesOpen;
         if (!menu || !open) return;
-        if (!open.desktop) { menu.innerHTML = _calFilesMenuHtml(open.pid); return; }
-        if (open.client !== calState.client) { _calCloseFilesMenu(); return; }
-        const moved = !open.btn.isConnected;
+        if (open.desktop && open.client !== calState.client) { _calCloseFilesMenu(); return; }
+        const moved = open.desktop && !open.btn.isConnected;
         if (moved) {
             const btn = open.locate?.();
             if (!btn?.closest(CAL_CARD_HOME)) { _calCloseFilesMenu(); return; }
@@ -5490,7 +5563,7 @@ import { svCalAddress } from './199-card-links.js';
             }
             open.markup = markup;
         }
-        _calPlaceFilesMenu(menu, open.btn);
+        if (open.desktop) _calPlaceFilesMenu(menu, open.btn);
     }
     let _calFilesDismissWired = false;
     function _calWireFilesDismiss() {
@@ -5931,17 +6004,17 @@ import { svCalAddress } from './199-card-links.js';
         _calCloseClientLinks, _calCloseFilesMenu, _calCloseKebab, _calEditLink, _calFillComponent,
         _calLinearClear, _calLinearCommit, _calLinearEdit, _calLinearKey, _calLinkConflictCancel,
         _calOnLinkBlur, _calOnLinkInput, _calOnLinkKey, _calOnMiniThumbError, _calOnReviewThumbError,
-        _calOnThumbImgError, _calOpenLink, _calPhoneCloseMenu, _calPhoneOpenMenu, _calTabScrollBy,
-        _calToggleCardStatusMenu, _calToggleClientLinks, _calToggleFilesMenu, _calToggleKebab,
-        _calToggleMonthWarnPop, _calUpdateTabScroll, _thumbCompareClose, _thumbCompareImgError,
-        _thumbCompareLoad, _thumbCompareOpen, _thumbCompareSignIn, _thumbRefreshMenuToggle, calZoom,
-        notifyClientOpen, onCalCardStatusClear, onCalCardStatusMode, onCalCardStatusToggle, onCalClearFilters,
-        onCalMonthFilterChange, onCalSortModeToggle, onCalStatusFilterChange, onCalTabAddClick, onCalTabClick,
-        onCalTabRemove, onCalViewChange
+        _calOnThumbImgError, _calOpenClientPage, _calOpenFilmingPlan, _calOpenLink, _calPhoneCloseMenu,
+        _calPhoneOpenMenu, _calTabScrollBy, _calToggleCardStatusMenu, _calToggleClientLinks,
+        _calToggleFilesMenu, _calToggleKebab, _calToggleMonthWarnPop, _calUpdateTabScroll, _thumbCompareClose,
+        _thumbCompareImgError, _thumbCompareLoad, _thumbCompareOpen, _thumbCompareSignIn,
+        _thumbRefreshMenuToggle, calZoom, notifyClientOpen, onCalCardStatusClear, onCalCardStatusMode,
+        onCalCardStatusToggle, onCalClearFilters, onCalMonthFilterChange, onCalSortModeToggle,
+        onCalStatusFilterChange, onCalTabAddClick, onCalTabClick, onCalTabRemove, onCalViewChange
     });
 export {
   notifyClientOpen,
-  _calDayWords, _calAgo, _calClientFirstName, _calClientScrapped,
+  _calDayWords, _calWork, _calAgo, _calClientFirstName, _calClientScrapped,
   onCalClientChange, _notifyClientBtnHtml, _calMonthRevealToday,
   _calStaffPhoneActive, _calPhoneClient, _calPhoneSectionHtml, _calProdBtnIconSvg, _calProdBtnTip,
   _calCaptureLiveUi, _calCaptureScroll, _calPatchItemInUse, _calPatchSwap, _calRestoreLiveUi, _calRestoreScroll,
@@ -5949,7 +6022,7 @@ export {
   _calChevron, _calClearThumbnailFolderMeta, _calClientCompPillsHtml, _calClientHue,
   _calCompStatusLabel, _calCacheBustThumb, _calDeriveThumb, _calDeriveThumbInfo, _calDriveFileId, _calDriveWarnHtml,
   _calFillLookupExisting, _calFmtDateShort, _calFolderOpenUrl, _calFrameOpenUrl, _calIsBlankId,
-  _calCardStatusClearXHtml, _calCardStatusInOrganize, _calCardStatusLive, _calCardStatusPageHtml, _calCardStatusSummary, _calIsClientReady, _calIsFolderLink, _calIsFrameLink, _calLinearPileHtml, _calLinkFieldHtml,
+  _calCardStatusClearXHtml, _calCardStatusInOrganize, _calCardStatusLive, _calCardStatusPageHtml, _calCardStatusSummary, _calIsClientReady, _calClientSees, _calIsFolderLink, _calIsFrameLink, _calLinearPileHtml, _calLinkFieldHtml,
   _calMatchClients, _calMiniLinkBadgeHtml, _calMonthWarnChipHtml, _calNormZoom, _calOpenCardMeta,
   _calApplyFilterChoice, _calSyncOrganizeLabel, _calPendingLinkMove, _calPostPassesCardStatus, _calPostsEqualForRender, _calRefreshOrganize, _calRenderBody,
   _calRenderClientSearchResults, _calRenderShell, _calRenderTabs, _calResetSelection, _calSyncSheetSelection,

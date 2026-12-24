@@ -74,6 +74,8 @@ function world(opts) {
     _calSaveInFlight: {},
     calClientSlug: () => 'clientx',
     _writeUiNativeId: (post, component) => (o.noNativeIds ? '' : (component === 'video' ? 'del_v' : 'del_g')),
+    // Whether the server already parked it in the card's save (186); an old database, or a task it could not move, says no.
+    svArxParked: async (nativeId) => (o.serverParked || []).includes(nativeId),
     _calPushStatusToLinear: async (url, status, ctx) => {
       if (o.throwOn && o.throwOn === ctx.component) throw new Error('push failed');
       pushes.push({ url, status, component: ctx.component, slug: ctx.slug });
@@ -153,6 +155,15 @@ function world(opts) {
   const bare = await w.park({ id: 'p_card_1' }, 'clientx', 'p_card_1');
   ok(bare.parked === 0 && bare.failed === 0 && !bare.unresolved,
     'a card with no links is a no-op, NOT an unresolved-card alarm');
+
+  // 7. The server parks both in the card's own save (migration 20261224040000): nothing is sent a second time, and a task it
+  //    could not move is still moved from here.
+  w = world({ serverParked: ['del_v', 'del_g'] });
+  await w.archiveOne('p_card_1', 'clientx');
+  ok(w.pushes.length === 0 && w.notices.length === 0, 'tasks the server already parked are not pushed again, and nothing alarming is said');
+  w = world({ serverParked: ['del_v'] });
+  await w.archiveOne('p_card_1', 'clientx');
+  ok(w.pushes.length === 1 && w.pushes[0].component === 'graphic', 'the one the server left open is still parked from the page');
 
   if (failures) { console.error('\n' + failures + ' failure(s)'); process.exit(1); }
   console.log('\nall green');

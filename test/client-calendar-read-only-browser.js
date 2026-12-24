@@ -408,13 +408,17 @@ setTimeout(() => { console.error('FAIL  no answer for too long. The last line be
       await t.ctx.close();
     }
 
-    // ---------- an unfinished undated post follows the same rule as an unfinished dated one ----------
+    // ---------- an undated post follows the same rule as a dated one: shown while it waits for the client, never while it is made ----------
     {
       console.log('--- client Month and Week, Collaborative mode off, undated post not finished ---');
       const t = await openClient(browser, origin, { flags: 'off', collab: false, unscheduled: true, finished: true });
+      t.state.cards.push(Object.assign({}, t.state.cards.find(c => c.id === 'ru1'), { id: 'ru2', name: 'An undated draft', status: 'In Progress', video_status: 'In Progress', graphic_status: 'In Progress', caption_status: 'In Progress' }));
+      await t.page.reload();
       for (const v of ['month', 'week']) {
         await ready(t, v);
-        expect(await t.page.locator('.cal-notyet').count() === 0, v + ': an unfinished undated post stays hidden while Collaborative mode is off, like a dated one');
+        const list = await t.page.locator('.cal-notyet').textContent({ timeout: 5000 }).catch(() => '');
+        expect(/An undated idea/.test(list), v + ': an undated post that waits for the client shows while Collaborative mode is off (' + list.replace(/\s+/g, ' ') + ')');
+        expect(!/An undated draft/.test(list), v + ': one the team still makes stays hidden, like a dated one');
       }
       await t.ctx.close();
     }

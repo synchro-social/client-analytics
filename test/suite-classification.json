@@ -2,12 +2,16 @@
   "format": "explicit-test-suite-routing-v1",
   "scope": "Unit CI plus separately required isolated/private-input preparation profiles; deferred is NOT_RUN, never PASS",
   "unit": [
+    "frame-notes.js",
     "note-reactions.js",
+    "archive-moves-tasks-postgres.js",
     "scrapped-clip-closes-tasks-postgres.js",
     "card-file-reaches-task-postgres.js",
     "early-warnings.js",
     "staff-usage.js",
     "safety-checks.js",
+    "repair-notes.js",
+    "start-here.js",
     "alfred-review-status-migration.js",
     "rocio-approval-status-migration.js",
     "video-review-status-migration.js",
@@ -35,6 +39,7 @@
     "browser-guards-wired.js",
     "prod-comment-restored-request-id.js",
     "samples-notes-lifecycle-busy.js",
+    "time-off-cover.js",
     "tiktok-create-keeps-key.js",
     "post-folder-sort.js",
     "post-source-logic.js",
@@ -396,6 +401,7 @@
     "f88-safe-sensitive-read-revocations.js",
     "filming-plan-from-client.js",
     "filming-plan-tabs-source.js",
+    "filming-plan-videos.js",
     "filming-plans-source.js",
     "first-paint-not-cdn-hostage.js",
     "foreign-write-strand-check.js",
@@ -655,6 +661,8 @@
     "prod-picker-pending-write.js",
     "today-clients-assurance.js",
     "upload-schedule-zone-and-queue-guards.js",
+    "onboarding-draft-toggle-off.js",
+    "prod-duration-words.js",
     "prod-parent-rows-not-overdue.js",
     "prod-polish-failure-location.js",
     "prod-polish-gate-failure-codes.js",
@@ -754,6 +762,8 @@
     "samples-review-stranded-media.js",
     "samples-title-flavour.js",
     "save-indicator-rollout.js",
+    "save-moments-coverage.js",
+    "site-undo.js",
     "setall-skips-what-it-cannot-set.js",
     "shadow-audit-attribution-classes.js",
     "sheets-mirror-parity-catchup.js",
@@ -1637,6 +1647,30 @@
       "ci": "representative"
     },
     {
+      "file": "create-post-names-kept-browser.js",
+      "route": "isolated_browser",
+      "required_for_release": true,
+      "required_inputs": "Installed repository Playwright and Chromium; every backend call answered locally, no hosted credentials and no live data. Drives Create Post in the Calendar and in Samples: names and who does the work after a refresh, during a create and after a refused one, the window's name, the saved line and the 160 letter limit.",
+      "reproduce": "node test/create-post-names-kept-browser.js (after repository Playwright/Chromium setup; CHROME_PATH=<chrome> to use an installed Chrome)",
+      "ci": "representative"
+    },
+    {
+      "file": "who-has-it-browser.js",
+      "route": "isolated_browser",
+      "required_for_release": true,
+      "required_inputs": "Installed repository Playwright and Chromium; every backend call answered locally, no hosted credentials and no live data. Drives the Sheet's status bars with invented people: names, Nobody yet, the parts that keep their word, a status picked, the page opened again, a read that fails, the Notes window and a client link.",
+      "reproduce": "node test/who-has-it-browser.js (after repository Playwright/Chromium setup; CHROME_PATH=<chrome> to use an installed Chrome)",
+      "ci": "representative"
+    },
+    {
+      "file": "create-post-plan-browser.js",
+      "route": "isolated_browser",
+      "required_for_release": true,
+      "required_inputs": "Installed repository Playwright and Chromium; every backend call answered locally, no hosted credentials and no live data. Drives Create Post from an invented filming plan: ticks, changed names and texts, another part of the plan, a refresh, a create with no answer, a plan that cannot be opened, a client without one, Samples and a phone.",
+      "reproduce": "node test/create-post-plan-browser.js (after repository Playwright/Chromium setup; CHROME_PATH=<chrome> to use an installed Chrome)",
+      "ci": "representative"
+    },
+    {
       "file": "create-post-batch-description-browser.js",
       "route": "isolated_browser",
       "required_for_release": true,
@@ -2265,6 +2299,22 @@
       "ci": "representative"
     },
     {
+      "file": "dates-follow-browser.js",
+      "route": "isolated_browser",
+      "required_for_release": true,
+      "required_inputs": "Installed repository Playwright and Chromium; every backend call answered locally, fictional test client and cards, no hosted credentials. Moving a post offers to move the due date of its unfinished parts by the same days, from the Month, the card date box and Set days; nothing is written unless it is pressed, a conflict is resolved, a refusal can be tried again and Undo puts it back.",
+      "reproduce": "node test/dates-follow-browser.js (after repository Playwright/Chromium setup)",
+      "ci": "representative"
+    },
+    {
+      "file": "time-off-cover-browser.js",
+      "route": "isolated_browser",
+      "required_for_release": true,
+      "required_inputs": "Installed repository Playwright and Chromium; every backend call answered locally, invented people and clients, no hosted credentials. Approving an account manager time off asks who covers and saves it on that time off; the person who covers sees those clients on Today and in the client menu until the last day; searching a client says who runs it and who covers.",
+      "reproduce": "node test/time-off-cover-browser.js (after repository Playwright/Chromium setup)",
+      "ci": "representative"
+    },
+    {
       "file": "calendar-quiet-bar-browser.js",
       "route": "isolated_browser",
       "required_for_release": true,
@@ -2494,6 +2544,14 @@
       "required_for_release": true,
       "required_inputs": "Installed repository Playwright and Chromium; every backend call answered locally (the shared fixture in test/fixtures/review-stage-fixture.js: fictional cards and staff member), no hosted credentials and no live data. A card link opens the card in the window over Month and marks it; the mark survives redraws, clicks and a refresh; Open in Sheet centres the marked card and goes back; every link button offers the team's and the client's link; a client's link for one post opens on it; Kasper's ping opens that card; a phone keeps its full-screen card.",
       "reproduce": "node test/card-links-browser.js (after repository Playwright/Chromium setup)",
+      "ci": "representative"
+    },
+    {
+      "file": "client-phone-review-bar-browser.js",
+      "route": "isolated_browser",
+      "required_for_release": true,
+      "required_inputs": "Installed repository Playwright and Chromium; every backend call answered locally (the shared fixture in test/fixtures/review-stage-fixture.js: fictional client and cards), no hosted credentials and no live data. On a client's phone, seven sizes from 320 wide: the whole video stands between the steps and the bar, both answers are on screen without scrolling and nothing sticks out sideways; the bar gives way to a change being written and to the keyboard, and carries Next or Finish. In Month with Collaborative mode off: posts waiting for the client show, posts being made do not, a part still being made is covered, and one line counts the month.",
+      "reproduce": "node test/client-phone-review-bar-browser.js (after repository Playwright/Chromium setup)",
       "ci": "representative"
     },
     {
@@ -2918,6 +2976,14 @@
       "required_for_release": true,
       "required_inputs": "Repository Playwright and Chromium. Local desktop fixtures hold the identity, full list and ordering replies. No credentials.",
       "reproduce": "node test/review-first-card-browser.js",
+      "ci": "representative"
+    },
+    {
+      "file": "review-stage-frame-notes-browser.js",
+      "route": "isolated_browser",
+      "required_for_release": true,
+      "required_inputs": "Repository Playwright and Chromium with local review fixtures. Checks what was asked on a video in Frame.io and a round of timed notes: add, change, keep through a refresh, send, retry and refusal.",
+      "reproduce": "node test/review-stage-frame-notes-browser.js",
       "ci": "representative"
     },
     {

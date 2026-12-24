@@ -62,6 +62,8 @@ function world(opts) {
     _sxrPendingEdits: {},
     _sxrSaveInFlight: {},
     _writeUiNativeId: (post, component) => String((component === 'graphic' ? post.graphic_deliverable_id : post.video_deliverable_id) || ''),
+    // Whether the server already parked it in the sample's save (186).
+    svArxParked: async (nativeId) => (o.serverParked || []).includes(nativeId),
     _sxrPushStatusToLinear: async (url, status, meta) => {
       order.push('park:' + meta.component);
       if (o.throwOn === meta.component) throw new Error('push failed');
@@ -128,6 +130,14 @@ function world(opts) {
   threw = false;
   try { await w.archiveOne('sx_fixture_1', 'fixture'); } catch (e) { threw = true; }
   ok(threw && w.pushes.length === 0, 'a failed archive throws and parks nothing');
+
+  // The server parks both in the sample's own save (migration 20261224040000): only what it left open is sent from here.
+  w = world({ serverParked: ['del_fixture_v', 'del_fixture_g'] });
+  await w.archiveOne('sx_fixture_1', 'fixture');
+  ok(w.pushes.length === 0 && w.notices.length === 0, 'work items the server already parked are not pushed again');
+  w = world({ serverParked: ['del_fixture_v'] });
+  await w.archiveOne('sx_fixture_1', 'fixture');
+  ok(w.pushes.length === 1 && w.pushes[0].component === 'graphic', 'the one the server left open is still parked from the page');
 
   // 8. Both archive callers hand over the row captured before their own
   //    optimistic removal.

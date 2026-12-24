@@ -95,6 +95,7 @@ process.on('exit', c => { if (!finished && c === 0) { console.log('FAIL  the sui
         const _calFlushCardSave = async pid => { if (pid === 'p1') posts[0]._saveError = chip; };
         const _calRunPooled = async (ids, n, fn) => Promise.allSettled(ids.map(fn));
         const showToast = (title, o) => { env.notices.push(title); env.undo = o && o.onAction; };
+        const calClientSlug = c => c, svTypedKeep = () => {};   // what it keeps: assurance-cycle2-saves-and-selection.js
         ${liftAsync('_calSaveColors')}
         ${liftAsync('_calApplyBulkColor')}
         return _calApplyBulkColor(null, 'red');

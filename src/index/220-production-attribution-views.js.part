@@ -10,7 +10,7 @@ import {
   _prodBoardStatus, _prodDeliverableLive, _prodEnabled, _prodHasOwn, _prodHashText, _prodInitials,
   _prodLinearRaw, _prodLoadDeliverableProjection, _prodNativeEpochOn, _prodPreviewText,
   _prodResolveBatchParentNodes, _prodResolveParentLinks, _prodRestRows, _prodSaveDisplayPrefs,
-  _prodState
+  _prodState, _prodForgetFilters, _prodSaveFilters
 } from './210-production-state-writes.js';
 import {
   
@@ -1513,8 +1513,8 @@ import { _prodRender, _prodRowSetComplete } from './260-production-refresh-boot.
         // copy derives the same tooltip text live from status_at and deliverable_events timestamps.
         function _prodDurationText(ms) {
             if (!(ms > 0)) return '';
-            const minutes = Math.floor(ms / 60000);
-            if (minutes < 60) return Math.max(1, minutes) + ' minute' + (minutes === 1 ? '' : 's');
+            const minutes = Math.max(1, Math.floor(ms / 60000));
+            if (minutes < 60) return minutes + ' minute' + (minutes === 1 ? '' : 's');
             const hours = Math.floor(minutes / 60);
             if (hours < 24) return hours + ' hour' + (hours === 1 ? '' : 's');
             const days = Math.floor(hours / 24);
@@ -1528,8 +1528,9 @@ import { _prodRender, _prodRowSetComplete } from './260-production-refresh-boot.
         function _prodStatusBreakdown(events, createdAtRaw, nowMs) {
             const now = isFinite(nowMs) ? nowMs : Date.now();
             // Native writes log action=status_change; Linear-synced changes log action=mirror_in_status_change; a scrapped clip
-            // closes its tasks with scrap_closed and opens them again with scrap_reopened (OPEN_REPAIRS 911).
-            const moves = ['status_change', 'mirror_in_status_change', 'scrap_closed', 'scrap_reopened'];
+            // closes its tasks with scrap_closed and opens them again with scrap_reopened (OPEN_REPAIRS 911); archiving a card
+            // and bringing it back move them with card_archived and card_restored (migration 20261224040000).
+            const moves = ['status_change', 'mirror_in_status_change', 'scrap_closed', 'scrap_reopened', 'card_archived', 'card_restored'];
             const changes = (events || [])
                 .filter(e => e && moves.includes(e.action) && e.ts && e.to_status && e.from_status !== e.to_status)
                 .map(e => ({ ts: Date.parse(e.ts), from: e.from_status, to: e.to_status }))
@@ -1652,16 +1653,18 @@ import { _prodRender, _prodRowSetComplete } from './260-production-refresh-boot.
             if (ix >= 0) c.values.splice(ix, 1);
             else c.values.push(value);
             if (!c.values.length) _prodState.filters = _prodState.filters.filter(x => x !== c);
+            _prodSaveFilters();
             _prodReconcileSelection();
             _prodRender();
         }
         function _prodRemoveFilter(field) {
             _prodState.filters = (_prodState.filters || []).filter(c => c.field !== field);
+            _prodSaveFilters();
             _prodReconcileSelection();
             _prodRender();
         }
         function _prodClearFilters() {
-            _prodState.filters = [];
+            _prodForgetFilters();
             _prodReconcileSelection();
             _prodRender();
         }
@@ -1930,6 +1933,7 @@ import { _prodRender, _prodRowSetComplete } from './260-production-refresh-boot.
                 const title = fields.assignee.name(id);
                 add(title, 'Assignee', '', title, () => ({ icon: fields.assignee.icon(id), title, meta: 'Assignee', go: () => {
                     _prodState.filters = [{ field: 'assignee', values: [id] }];
+                    _prodSaveFilters();
                     _prodState.view = 'list';
                     _prodState.openId = '';
                     _prodState.openBatchId = '';

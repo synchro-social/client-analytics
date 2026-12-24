@@ -123,12 +123,13 @@ async function accountIds(ctx) {
 
 const isVideo = (f) => /^video\//i.test(clean(f && f.media_type));
 
-async function fileFromStack(ctx, acct, stackId) {
+// Every version in a stack, newest first. Empty when the id is not a stack.
+export async function stackFiles(ctx, acct, stackId) {
   const kids = await api(ctx, '/accounts/' + acct + '/version_stacks/' + stackId + '/children');
   const list = ((kids && kids.data) || []).filter((f) => f && f.type === 'file');
-  list.sort((a, b) => clean(b.created_at).localeCompare(clean(a.created_at)));
-  return list[0] || null;
+  return list.sort((a, b) => clean(b.created_at).localeCompare(clean(a.created_at)));
 }
+async function fileFromStack(ctx, acct, stackId) { return (await stackFiles(ctx, acct, stackId))[0] || null; }
 
 // A share's asset is the file itself, a version stack (use its newest version), or a folder (use its first video).
 async function fileFromAsset(ctx, acct, asset) {
@@ -225,7 +226,7 @@ async function resolveShare(ctx, accounts, link) {
       file = await fileFromAsset(ctx, acct, pick);
     }
     if (!file) throw fail('empty_share');
-    return { acct, file, fromFolder, openUrl: 'https://next.frame.io/share/' + link.shareId + (pick && pick.id ? '/view/' + pick.id : '') };
+    return { acct, file, fromFolder, stackId: pick && pick.type === 'version_stack' ? pick.id : '', openUrl: 'https://next.frame.io/share/' + link.shareId + (pick && pick.id ? '/view/' + pick.id : '') };
   }
   throw fail('link_not_found');
 }
@@ -236,9 +237,10 @@ async function resolveView(ctx, accounts, link) {
     const got = await api(ctx, '/accounts/' + acct + '/files/' + id);
     if (got.missing || !got.data) continue;
     let file = got.data;
-    if (file.type === 'version_stack') file = await fileFromStack(ctx, acct, file.id);
+    const stackId = file.type === 'version_stack' ? file.id : '';
+    if (stackId) file = await fileFromStack(ctx, acct, stackId);
     if (!file) throw fail('empty_share');
-    return { acct, file, openUrl: 'https://next.frame.io/project/' + link.projectId + '/view/' + link.fileId + (link.versionId ? '?version=' + link.versionId : '') };
+    return { acct, file, stackId, openUrl: 'https://next.frame.io/project/' + link.projectId + '/view/' + link.fileId + (link.versionId ? '?version=' + link.versionId : '') };
   }
   throw fail('link_not_found');
 }
@@ -410,7 +412,7 @@ async function playable(ctx, acct, fileId) {
 // with a unit ("1080 px"); `fields` lists the field names (never values) so the live check can show Frame's real one
 // (P1a, OPEN_REPAIRS 650). Absent stays empty, and post-source reads an empty codec as "not known to be H.264".
 const SIZE_PAIR_RE = /^(resolution|dimensions|frame size|video size|image size)$/i;
-async function videoFacts(ctx, acct, fileId) {
+export async function videoFacts(ctx, acct, fileId) {
   const got = await api(ctx, '/accounts/' + acct + '/files/' + fileId + '/metadata', { optional: true });
   const out = { fps: null, duration: null, codec: '', width: null, height: null, fields: [] };
   const num = (v) => { const n = parseFloat(String(v == null ? '' : v)); return Number.isFinite(n) && n > 0 ? n : null; };
@@ -438,7 +440,7 @@ const person = (owner) => {
   return name ? { name, guest: false } : { name: '', guest: true };
 };
 
-async function commentsFor(ctx, acct, fileId, fps) {
+export async function commentsFor(ctx, acct, fileId, fps) {
   const out = []; let truncated = false;
   let path = '/accounts/' + acct + '/files/' + fileId + '/comments?include=owner,replies&page_size=' + COMMENT_PAGE;
   for (let page = 0; page < MAX_COMMENT_PAGES; page++) {
@@ -501,7 +503,7 @@ function cacheKey(link) {
   if (link.kind === 'share') return 'sh:' + link.shareId + ':' + (link.assetId || '');
   return 'v:' + link.projectId + ':' + link.fileId + ':' + (link.versionId || '');
 }
-async function resolveLink(ctx, link, cache) {
+export async function resolveLink(ctx, link, cache) {
   const key = cacheKey(link);
   const hit = cache && cache.get(key);
   if (hit && ctx.now() - hit.at < RESOLVE_TTL_MS) return hit.found;
@@ -520,6 +522,19 @@ async function resolveLink(ctx, link, cache) {
   return found;
 }
 
+// What every Frame.io call of one request shares: the token, the budget and the clock. Call end() when done.
+export function openContext(deps) {
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), BUDGET_MS);
+  const ctx = {
+    fetchFn: deps.fetchFn, clientId: deps.clientId, now: deps.now, calls: 0,
+    token: deps.getToken, dropToken: deps.dropToken,
+    timedOut: () => ctrl.signal.aborted,
+    signal: (ms) => (typeof AbortSignal.any === 'function' ? AbortSignal.any([ctrl.signal, AbortSignal.timeout(ms)]) : ctrl.signal),
+  };
+  return { ctx, end: () => clearTimeout(timer) };
+}
+
 // deps: { fetchFn, getToken(), dropToken(), clientId, now(), cache? }. Returns the body to send, or throws a ViewError.
 // opts.part: "all" (the default), "video" (the playable addresses only: fast, so the player can start) or "comments"
 // (the comments only, asked for in parallel so they never hold the video back).
@@ -529,14 +544,7 @@ export async function lookup(rawLink, deps, opts = {}) {
   const link = parseFrameLink(rawLink);
   if (!link) throw fail('unsupported_link');
   const started = deps.now();
-  const ctrl = new AbortController();
-  const timer = setTimeout(() => ctrl.abort(), BUDGET_MS);
-  const ctx = {
-    fetchFn: deps.fetchFn, clientId: deps.clientId, now: deps.now, calls: 0,
-    token: deps.getToken, dropToken: deps.dropToken,
-    timedOut: () => ctrl.signal.aborted,
-    signal: (ms) => (typeof AbortSignal.any === 'function' ? AbortSignal.any([ctrl.signal, AbortSignal.timeout(ms)]) : ctrl.signal),
-  };
+  const { ctx, end } = openContext(deps);
   const client = opts.client === true || opts.comments === false;
   const part = client ? 'video' : (['video', 'comments', 'list', 'folder'].includes(opts.part) ? opts.part : 'all');
   try {
@@ -607,7 +615,7 @@ export async function lookup(rawLink, deps, opts = {}) {
       fetched_at: fetchedAt,
       took_ms: deps.now() - started,
     };
-  } finally { clearTimeout(timer); }
+  } finally { end(); }
 }
 
 // ---------------------------------------------------------------- the access token

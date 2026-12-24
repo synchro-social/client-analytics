@@ -16,6 +16,8 @@
  *   T9  A status set on a calendar card or a sample, refreshed at once (OPEN_REPAIRS 897): it is saved and shown. One that
  *       had left and never arrived is sent again; one that arrived without its card's save is put on the card. One
  *       somebody changed meanwhile, or older than ten minutes, is asked about. One the server refused is not tried again.
+ *  T10  Words typed in a caption, a status pressed and a refresh at once: while the status is still being saved again, the words
+ *       show in their box with the "not saved yet" line, not only at the next opening.
  *
  * One made-up client; every backend answer is local. No request leaves the machine. Fixture names only.
  */
@@ -68,6 +70,7 @@ async function open(browser, origin, kind, extra) {
     if (r.method() === 'POST' && (p === '/functions/v1/calendar-upsert' || p === '/functions/v1/sample-review-upsert')) {
       if (behave.offline) return route.abort('internetdisconnected');
       if (behave.refuse) return json({ ok: false, error: 'not_allowed' }, 409);
+      if (behave.hold) await behave.hold;
       const body = JSON.parse(r.postData() || '{}'), patch = body.post || body.sample || {};
       writes.push(patch);
       for (const k of Object.keys(patch)) stored[k] = patch[k] === '__CLEAR_LINK__' ? '' : patch[k];
@@ -112,7 +115,9 @@ async function open(browser, origin, kind, extra) {
       else { _calSavePins([name]); calState.client = name; navTo('calendar'); }
     }, { kind, name: A.name });
   };
+  // A page that is only starting has neither state yet: it is not ready, that is all.
   const ready = () => page.waitForFunction(({ kind, id }) => {
+    if (typeof sxrState !== 'object' || typeof calState !== 'object') return false;
     const s = kind === 'sxr' ? sxrState : calState;
     return !s.loading && !s.fromCache && s.posts.some(p => p.id === id);
   }, { kind, id }, { timeout: 20000 });
@@ -333,6 +338,20 @@ const BOXES = [
     await t.refresh(); await sleep(700);
     expect(t.writes.length === n && t.asked.length === m, name + ': and it is not sent again at the next opening');
     await t.done(name);
+  });
+  runs.push(async () => {
+    const t = await start('cal', { caption: 'Old words', video_deliverable_id: linked.video_deliverable_id });
+    const box = t.box('textarea.cal-fld-cap');
+    await box.click(); await t.page.keyboard.press('Control+A'); await t.page.keyboard.type('New words');
+    let go; t.behave.hold = new Promise(done => { go = done; });
+    await pickAndRefresh(t, 'Tweaks Needed', 'caption');
+    const saving = () => t.page.evaluate(id => !!_calSaveInFlight[id], t.id);
+    expect(await until(saving), 'T10: the status is being saved again after the refresh');
+    expect(await until(async () => await box.inputValue() === 'New words', 2000) && await saving(), 'T10: the words are in their box while it is (' + await box.inputValue() + ')');
+    expect(/Caption not saved yet/.test(await t.page.locator(t.card).innerText()), 'T10: and the card says they are not saved');
+    go(); t.behave.hold = null;
+    expect(await until(() => t.stored.caption_status === 'Tweaks Needed'), 'T10: the status lands');
+    await t.done('T10');
   });
   // It had left for the work item, and the refresh cut it off before it arrived.
   for (const kind of ['cal', 'sxr']) runs.push(async () => {

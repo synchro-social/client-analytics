@@ -5,6 +5,7 @@ import { navTo } from './092-core-submit-form-navigation.js';
 import { svStaffNoAnalytics } from './188-review-stage-switch.js';
 import { SV_CLIENT_FOLLOW_TABS, svOpenAnalytics, svSharedClientGet, svSharedClientNote } from './095-shared-client.js';
 import { _calEsc, _calEscAttr } from './131-core-html.js';
+import { _syncviewStaffCan } from './100-onboarding-staff-controls.js';
     /* QUICK JUMP (owner decision 2026-09-27). Press / anywhere, type part of a
      * client and a tab ("luna cal"), press Enter: that client becomes the
      * shared client and the tab opens on it. A tab alone ("workload") just
@@ -17,17 +18,26 @@ import { _calEsc, _calEscAttr } from './131-core-html.js';
     const SV_JUMP_TABS = [
         { page: 'calendar', label: 'Calendar', nav: 'navCalendar', words: ['calendar', 'cal'] },
         { page: 'sample-reviews', label: 'Samples', nav: 'navSxr', words: ['samples', 'sample', 'sxr'] },
-        { page: 'templates', label: 'Templates', nav: 'navTemplates', words: ['templates', 'template', 'tpl'] },
-        { page: 'filming-plans', label: 'Filming Plans', nav: 'navFilmingPlans', words: ['filming', 'plans', 'plan', 'fp'] },
+        { page: 'templates', label: 'Templates', open: true, words: ['templates', 'template', 'tpl'] },
+        { page: 'filming-plans', label: 'Filming Plans', open: true, words: ['filming', 'plans', 'plan', 'fp'] },
         { page: 'tiktok-upload', label: 'Post', nav: 'navTiktokUpload', words: ['post', 'tiktok', 'instagram', 'upload', 'tt', 'ig'] },
         { page: 'home', label: 'Analytics', nav: 'navHome', words: ['analytics', 'stats'] },
         { page: 'workload', label: 'Workload', nav: 'navWorkload', words: ['workload', 'wl'] },
         { page: 'production', label: 'SyncLinear', nav: 'navProd', words: ['synclinear', 'linear', 'issues'] },
         { page: 'linear', label: 'Submit', nav: 'navLinear', words: ['submit'] },
         { page: 'kasper', label: 'Kasper', nav: 'navKasper', words: ['kasper'] },
+        // Pages without a client. `menu`: opened from the staff menu, so shown whenever that item is offered, open or not.
+        { page: 'today', label: 'Today', nav: 'navToday', words: ['today'], plain: true },
+        { page: 'messages', label: 'Messages', nav: 'navMessages', words: ['messages', 'inbox'], plain: true },
+        { page: 'time-off', label: 'Time Off', menu: 'headerTimeOffMenuItem', words: ['time', 'off', 'timeoff', 'pto'], plain: true },
+        { page: 'staff-onboarding', label: 'Onboarding', menu: 'headerOnboardingMenuItem', words: ['onboarding'], plain: true },
+        { page: 'leads', label: 'Leads', can: 'leads', words: ['leads'], plain: true },
     ];
     function _svJumpTabVisible(t) {
         if (t.page === 'home' && svStaffNoAnalytics()) return false; // Analytics is hidden (188): never offered
+        if (t.open) return true; // no tab in the top bar: every staff member can open it (from the Calendar's globe menu)
+        if (t.can) return _syncviewStaffCan(t.can);
+        if (t.menu) { const item = document.getElementById(t.menu); return !!item && !item.hidden; }
         const el = document.getElementById(t.nav);
         return !!el && el.getClientRects().length > 0 && getComputedStyle(el).display !== 'none';
     }
@@ -62,17 +72,23 @@ import { _calEsc, _calEscAttr } from './131-core-html.js';
             seen.add(key);
             out.push({ client, tab });
         };
+        // "time off" is one page, not a client on a page.
+        const page = tokens.length > 1 && SV_JUMP_TABS.find(t => t.plain && t.label.toLowerCase().startsWith(tokens.join(' ')) && _svJumpTabVisible(t));
+        if (page) add(null, page);
+        const late = [];
         // Try each token as the tab word (last token first: "luna cal").
         for (let i = tokens.length - 1; i >= 0; i--) {
             const tab = _svJumpTabFor(tokens[i]);
             if (!tab) continue;
             const rest = tokens.filter((_, j) => j !== i).join(' ');
-            if (!rest) { add(null, tab); continue; }
+            // Two or three letters are more likely a client ("tim") than one of the pages without a client.
+            if (!rest) { if (tab.plain && tokens[i].length < 4 && !tab.words.includes(tokens[i])) late.push(tab); else add(null, tab); continue; }
             if (!SV_CLIENT_FOLLOW_TABS.includes(tab.page)) continue;
             _svJumpClients(rest).forEach(c => add(c, tab));
         }
         // The whole query as a client, on the tab you are on.
         _svJumpClients(tokens.join(' ')).forEach(c => add(c, fallbackTab));
+        late.forEach(tab => add(null, tab));
         return out.slice(0, 8);
     }
     function svQuickJumpGo(opt) {

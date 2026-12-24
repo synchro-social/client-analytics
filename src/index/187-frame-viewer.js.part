@@ -543,6 +543,7 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         rec.video = _fvFetchVideo(link, cardId, ask).then((res) => {
             if (!res.ok) { if (FV_PRE.get(key) === rec) FV_PRE.delete(key); return res; }
             rec.open = res.open_url;
+            rec.fileId = res.video.file_id || '';
             if (!rec.adopted && FV_PRE.get(key) === rec) {
                 const v = _fvNewVideo();
                 v.muted = true;
@@ -763,6 +764,7 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         } catch (e) {}
         return null;
     }
+    const svFrameStageHost = () => FV_STAGE.host;   // where the player stands now, or null
     function svFrameStageUnmount() {
         FV_STAGE.seq++;
         svFrameExitFullscreen();
@@ -934,10 +936,19 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         if (!track) return;
         const d = _fvDuration();
         const f = FV_STAGE.frio;
-        const list = (f && f.ok && f.data.comments) || [];
-        if (!d || !list.length) { track.innerHTML = ''; return; }
-        track.innerHTML = list.filter((c) => c.time_seconds != null && c.time_seconds <= d)
-            .map((c) => `<span class="fv-mark" style="left:${Math.min(100, (c.time_seconds / d) * 100).toFixed(2)}%"></span>`).join('');
+        // The notes on this version, and those of 188: last round's and the ones being written.
+        const at = ((f && f.ok && f.data.comments) || []).map((c) => c.time_seconds).concat(FV_MARKS.link === FV_STAGE.link ? FV_MARKS.at : []);
+        const html = d ? at.filter((t) => t != null && t <= d).map((t) => `<span class="fv-mark" style="left:${Math.min(100, (t / d) * 100).toFixed(2)}%"></span>`).join('') : '';
+        if (track.innerHTML !== html) track.innerHTML = html;
+    }
+    const FV_MARKS = { link: '', at: [] };
+    function svFrameMarks(url, at) { FV_MARKS.link = _fvLinkOf(url); FV_MARKS.at = at; if (FV_STAGE.host) _fvStageMarkers(); }
+    /* What the player shows this moment, for a note at its second (195): null until it plays this link's video, and when
+       it is not known which version that is. */
+    function svFrameNow(url) {
+        const v = FV_STAGE.video, rec = FV_STAGE.rec;
+        if (!FV_STAGE.host || !v || v.readyState < 1 || !rec || !rec.fileId || !FV_STAGE.link || FV_STAGE.link !== _fvLinkOf(url)) return null;
+        return { file: rec.fileId, seconds: v.currentTime, paused: v.paused, video: v };
     }
 
     async function _fvStageLoad(fresh) {
@@ -1131,5 +1142,5 @@ import { _isClientLink } from './260-production-refresh-boot.js';
     });
 export {
   FV_MUTED_ICO, FV_PAUSE_ICO, FV_PLAY_ICO, FV_SOUND_ICO, _fvFetchVideo, _fvLinkOf, _fvStop, svFrameExitFullscreen, svFrameSmallCan, svFrameSmallVideo,
-  svFrameFeed, svFrameNotesFeed, svFrameNotesLink, svFrameNotesUse, svFrameFlagWait, svFrameIoLinkHtml, svFramePlayIconHtml, svFrameStageFor, svFrameStageMount, svFrameStagePending, svFrameStageUnmount, svFrameSyncPlayIcon, svFrameThumbAttrs, svFrameTileAttrs, svFrameTileLabelHtml, svFrameWarm, svFrameWatchBtnHtml, svFrameTime
+  svFrameFeed, svFrameMarks, svFrameNow, svFrameSeek, svFrameNotesFeed, svFrameNotesLink, svFrameNotesUse, svFrameFlagWait, svFrameIoLinkHtml, svFramePlayIconHtml, svFrameStageFor, svFrameStageHost, svFrameStageMount, svFrameStagePending, svFrameStageUnmount, svFrameSyncPlayIcon, svFrameThumbAttrs, svFrameTileAttrs, svFrameTileLabelHtml, svFrameWarm, svFrameWatchBtnHtml, svFrameTime
 };

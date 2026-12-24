@@ -2039,14 +2039,44 @@ import { svRsClientPolishOn, svRsStageOn } from './188-review-stage-switch.js';
                     if (ids && ids.component) item.component = String(ids.component);
                     if (ids && ids.client_slug) item.client_slug = String(ids.client_slug).slice(0, 120);
                     // OPEN_REPAIRS 638: the Workload calendar and the content Calendar report through here too.
-                    const env = { code: c, board: WRITE_UI_REVIEW_BOARDS.indexOf(ids && ids.board) >= 0 ? ids.board : 'kasper' };
+                    const env = { code: c };
+                    if (!ids || ids.board !== '') env.board = WRITE_UI_REVIEW_BOARDS.indexOf(ids && ids.board) >= 0 ? ids.board : 'kasper';
                     if (ids && WRITE_UI_REVIEW_PARTS.indexOf(ids.component) >= 0) env.part = ids.component;
-                    _writeRefusalBeacon(surface === 'sxr' || surface === 'workload' ? surface : 'calendar', 'ui_write_failure', item,
+                    _writeRefusalBeacon(['sxr', 'workload', 'unknown'].indexOf(surface) >= 0 ? surface : 'calendar', 'ui_write_failure', item,
                         { code: c, message: where ? String(where).slice(0, 120) : '', reviewEnv: env });
                 } catch (e) {}
             }, 0);
         } catch (e) {}
     }
+    /* Every page reports an uncaught error once (23 Dec 2026). The review boards, Workload and the Calendar give their own
+       report, with their board; an error on any other page is reported here under the page's own name from the address
+       ("post_uncaught", "templates_uncaught"). Left out there: a browser extension's error, and a read that found no
+       connection, which is the line and not the page. */
+    const _writeUiErrorWatchers = [];
+    function _writeUiWatchErrors(on, report) { _writeUiErrorWatchers.push({ on, report }); }
+    function _writeUiPageError(code, where) {
+        try {
+            const theirs = _writeUiErrorWatchers.filter(w => { try { return w.on(); } catch (e) { return false; } });
+            if (theirs.length) { theirs.forEach(w => w.report(code, where)); return; }
+            if (/^\w+ (extension|failed_to_fetch|load_failed|aborted)\b/.test(where)) return;
+            const page = _writeUiReviewCode(location.pathname.split('/')[1] || 'home').slice(0, 30);
+            _writeUiReviewEvent('unknown', page + '_uncaught', code, { board: '' }, where);
+        } catch (e) {}
+    }
+    addEventListener('error', e => {
+        try {
+            const msg = String(e.message || '');
+            // OPEN_REPAIRS 645: a cross-origin "Script error." is kept (as script_error); other empty ones are noise.
+            if (!e.error && (/ResizeObserver/.test(msg) || (!e.filename && !/^script error\.?$/i.test(msg)))) return;
+            _writeUiPageError('uncaught_error', e.error && e.error.stack ? _writeUiStackWhere(e.error) : _writeUiErrWhere(e.error && e.error.name, e.filename, e.lineno, e.colno, (e.error && e.error.message) || msg));
+        } catch (x) {}
+    });
+    addEventListener('unhandledrejection', e => {
+        try {
+            const r = e.reason;
+            _writeUiPageError('unhandled_rejection', r && typeof r === 'object' ? _writeUiStackWhere(r) : 'NonError');
+        } catch (x) {}
+    });
     window.peekWriteUiQueueDiagnostics = function () {
         try { const rows = JSON.parse(localStorage.getItem(WRITE_UI_QUEUE_DIAG_KEY) || '[]'); return Array.isArray(rows) ? rows : []; }
         catch (e) { return []; }
@@ -3763,8 +3793,8 @@ import { svRsClientPolishOn, svRsStageOn } from './188-review-stage-switch.js';
     }
     /* A client who types or presses and closes the page at once: with `keepalive` the browser finishes a save that is
        already on its way after the page is gone. It allows about 64 KB of these at a time and refuses one over that, so a
-       larger save goes the ordinary way. Client links, and the team's sample saves (270). Every other staff save first
-       reads its switch, which a closed page cannot finish anyway. */
+       larger save goes the ordinary way. Client links, the team's sample saves (270) and, once their switch was read, the
+       team's card saves: an archive pressed just before a refresh used to be dropped on its way. */
     const CAL_KEEPALIVE_MAX = 48 * 1024;
     let _calKeepaliveOut = 0;
     async function _calClientKeepaliveFetch(url, init) {
@@ -3779,7 +3809,7 @@ import { svRsClientPolishOn, svRsStageOn } from './188-review-stage-switch.js';
     async function _calSaveFetch(url, init) {
         try {
             init = Object.assign({}, init, { signal: _calSaveSignal() });
-            return await (_isClientLink ? _calClientKeepaliveFetch(url, init) : fetch(url, init));
+            return await _calClientKeepaliveFetch(url, init);
         } catch (error) {
             // The timer fired. Say so in words, and mark it a network failure like any other.
             if (error && (error.name === 'TimeoutError' || error.name === 'AbortError')) {
@@ -4364,6 +4394,6 @@ export {
 };
 export { _prodCrosswalkInFlight, _prodCrosswalkRunEnd, _prodCrosswalkRunStart, _writeUiRecordSaveFailure, _writeUiTrackSave };
 export { _calClientKeepaliveFetch, _calFlagKnownOn, _calFlagRemember, _calReadWriteFlagFresh };
-export { _writeUiErrWhere, _writeUiOtherTabSaving, _writeUiStackWhere, _writeUiTab, _writeUiTabIsMine };
+export { _writeUiOtherTabSaving, _writeUiTab, _writeUiTabIsMine, _writeUiWatchErrors };
 export { _writeUiUnlinkedStatusRefused };
 export { CAL_PRIORITY, _prodCommentProvenanceKey, _writeUiBoardHinted, _writeUiPageBoard, _writeUiRecordLanded, _writeUiSetBoardHint };

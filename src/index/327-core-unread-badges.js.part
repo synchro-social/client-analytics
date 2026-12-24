@@ -572,12 +572,17 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         const keep = c => { const s = _svuConvState(c); return f === 'all' || c.post_id === _msgState.openId || (f === 'answer' ? s.waitingIds.size > 0 : s.newTotal > 0); };
         const list = _msgState.conversations.filter(keep);
         if (!list.length) return `<div class="msg-list-empty">${f === 'answer' ? 'Nothing to answer' : f === 'new' ? 'Nothing new' : 'No conversations yet'}</div>`;
-        return list.map(c => {
-            const s = _svuConvState(c);
+        // The order follows the message each row shows. The server sorts by its newest entry of any kind,
+        // an approval included, which put rows saying "3w ago" above today's.
+        const rows = list.map(c => {
             const msgs = Array.isArray(c.messages) ? c.messages : [];
             const byId = new Map(msgs.map(m => [m.id, m]));
             const last = msgs.filter(m => !_svuIsAuto(m) && !_svuIsChangeMsg(m, byId)).slice(-1)[0]
                 || { author: c.last_author, author_member_id: c.last_author_member_id, role: c.last_role, body: c.last_body, created_at: c.last_at };
+            return { c, last, at: Date.parse(last.created_at || c.last_at) || 0 };
+        }).sort((x, y) => y.at - x.at);
+        return rows.map(({ c, last }) => {
+            const s = _svuConvState(c);
             const who = _svuIsMine(last) ? 'You' : _svuFirst(last);
             return `<button type="button" class="msg-conv svu-conv${c.post_id === _msgState.openId ? ' is-active' : ''}${s.newTotal ? ' is-unread' : ''}" data-msg-conv="${_calEscAttr(c.post_id)}" onclick="_msgOpen(${_jsAttrArg(c.post_id)})">
                 ${_svuAvatar({ role: 'client' }, 'svu-conv-av', c.client_slug)}

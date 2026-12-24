@@ -40,6 +40,11 @@ import { KASPER_SUBTABS } from './320-core-kasper-subtabs.js';
         const key = Object.prototype.hasOwnProperty.call(KASPER_SUBTAB_ALIASES, sub) ? KASPER_SUBTAB_ALIASES[sub] : sub;
         return KASPER_SUBTABS.some(t => t.key === key) ? key : '';
     }
+    // The section the address names ("" when it is not one of Kasper's pages).
+    function _kasperAddressTab() {
+        const at = /^#kasper(?:\/([^/?]*))?/.exec(svRoute.hash());
+        return at ? _kasperResolveSubtab(at[1] || 'review') : '';
+    }
     // Samples in Kasper's queue follow the samples feature switch.
     function _kasperSamplesEnabled() { return typeof _sxrEnabled === 'function' && _sxrEnabled(); }
     const KASPER_MORE_NOTIFICATION_KEYS = ['time-off', 'onboarding'];
@@ -1034,5 +1039,5 @@ export {
   _kasperFreshDrawn, _kasperFreshLanded, _kasperOldListHold,
   _kasperPersistCache, _kasperPersistPost, _kasperSetSaveAlert, _kasperResolveSubtab, _kasperResumeSourceRepairs,
   _kasperSampleOpenCount, _kasperSamplePartition, _kasperSamplesEnabled, _kasperSamplesMerged,
-  _kasperScrapping, _kasperSetTabCount, _kasperState, _kasperSyncMoreNotificationCount
+  _kasperScrapping, _kasperSetTabCount, _kasperState, _kasperSyncMoreNotificationCount, _kasperAddressTab
 };

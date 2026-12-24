@@ -1,4 +1,7 @@
 import { _calNativeDescChanged, _calNativeDescClearDraft, _calNativeDescEntry, _calNativeDescForSubmit, _calNativeDescHtml, _calNativeDescRefreshSlot, _calNativeDescWriteExisting } from './241-create-post-description.js';
+import {
+  svPlanCreateWord, svPlanHtml, svPlanLoad, svPlanNumbers, svPlanOn, svPlanPicked, svPlanSaved, svPlanStart, svPlanSync, svPlanToggleHtml
+} from './242-create-post-plan.js';
 import { _prodDescRichCaret, _prodDescRichSetCaret } from './240-production-description.js';
 import { svLayerOverlay, svLayerRelease } from './041-core-layers.js';
 import { svCarouselMiniChipHtml } from './191-carousel-preview.js';
@@ -38,12 +41,12 @@ import {
 import {
   _calArchivedAdd, _calArchivedRemove, _calGetSavedScroll, _calRefsForPost, _calSaveScroll, _calSaveClientFilters
 } from './134-calendar-prefs-mount.js';
-import { _arxCan, svArxUndo } from './186-archived-restore.js';
+import { _arxCan, svArxParked, svArxUndo } from './186-archived-restore.js';
 import { _calPushStatusToLinear } from './140-calendar-legacy-outbox.js';
 import { CAL_CACHE_KEY_PREFIX, _calCacheWrite, _calSetLastLocalWriteAt, loadCalendarPosts } from './150-calendar-hydration-import.js';
 import {
   _calClientScrapped, _calDayWords,
-  _CAL_WEEK_BUFFER, _calDeriveThumbInfo, _calCardStatusLive, _calIsBlankId, _calIsClientReady, _calMiniLinkBadgeHtml,
+  _CAL_WEEK_BUFFER, _calDeriveThumbInfo, _calCardStatusLive, _calIsBlankId, _calClientSees, _calMiniLinkBadgeHtml,
   _calMonthRevealToday, _calPhoneClient, _calPostPassesCardStatus, _calRenderBody, _calStaffPhoneActive, _calStatusLabel, _calSyncSheetSelection, _calThumbIconSvg, _calThumbImgTag
 } from './160-calendar-organize-ui.js';
 import {
@@ -52,7 +55,7 @@ import {
   _calAutosizeTextareas, _calCloseNativePost, _calFlushCardSave, _calInsertLocalBlankCard,
   _calNativeBatchCompatible, _calNativeBatchDisplayName, _calNativeBatchLists,
   _calNativeBatchMatches, _calNativeBatchMaxOrdinal, _calNativeBatchNameFor, _calNativeBatchOptionsHtml,
-  _calNativeBatchStartMeta, _calNativeDraftClear, _calNativeDraftRestore, _calNativeParentUuids, _calNativePostCount, _calNativePostCountMax,
+  _calNativeBatchStartMeta, _calNativeDraftMade, _calNativeDraftRestore, _calNativeParentUuids, _calNativePostCount, _calNativePostCountMax,
   _calNativePostNamesFor, _calNativePostNamesHtml, _calNativePostState, _calNativeReceiptHtml,
   _calNativeTitleOrdinal, _calNativeVideoEditorPool, _calSetNativeBatchOptionsHtml,
   _calSetNativePostState, _calClientPartLocked, _calClientThumbLockAttr, _calClientThumbLocked, CAL_CLIENT_LOCKED_WORD,
@@ -253,7 +256,7 @@ import { _svWait } from './133-core-loading-skeletons.js';
         // single-team count staged comes back inside the halved ceiling.
         const postCount = _calNativePostCount(state);
         const postCountMax = _calNativePostCountMax(mode);
-        state.postCount = postCount;
+        if (!svPlanOn(state)) state.postCount = postCount;
         const lists = _calNativeBatchLists(state.batchOptions, mode, state.batchPostCounts);
         const compatible = lists.compatible;
         // Keep the batch the user already picked checked across a mode
@@ -437,7 +440,8 @@ import { _svWait } from './133-core-loading-skeletons.js';
                           onchange: '_calSetNativePostEditor()' })}`}
                 </div>` : '';
         const pending = state.batchesPending && state.videoEditorStatus === 'loading';
-        const blocked = pending || state.batchLoadFailed || (state.batchesPending && priorChoice?.value === 'batch');
+        state.createBlocked = !!(pending || state.batchLoadFailed || (state.batchesPending && priorChoice?.value === 'batch'));
+        const blocked = state.createBlocked || !postCount;   // nothing ticked in the filming plan yet
         const previous = state.batchesPending
             ? '<span id="calNativeBatchWait">' + _svWait('Loading batches', ['180px']) + '</span>'
             : compatible.length ? `<label><input type="radio" id="calNativePrevBatchRadio" name="calNativeBatchChoice" value="batch" data-batch-id="${_calEscAttr(prevBatchId)}"${prevBatchChecked ? ' checked' : ''} onchange="_calSetNativeBatchChoice()"><span class="cal-native-batch-title">Add to a previous batch</span></label>` : '';
@@ -477,7 +481,7 @@ import { _svWait } from './133-core-loading-skeletons.js';
                     focusKept = { sel: '#' + CSS.escape(el.id) };
                     /* The batch description is a contenteditable: its caret is
                        a block and an offset, not selectionStart. */
-                    if (el.id === 'calNativeDesc') focusKept.richCaret = _prodDescRichCaret(el);
+                    if (el.id === 'calNativeDesc' || el.id === 'calPlanBrief') focusKept.richCaret = _prodDescRichCaret(el);
                 }
                 else if (el.matches('.cal-import-x, .cal-import-btn-ghost')) {
                     focusKept = { sel: el.matches('.cal-import-x') ? '.cal-import-x' : '.cal-import-btn-ghost' };
@@ -501,7 +505,7 @@ import { _svWait } from './133-core-loading-skeletons.js';
         modal.innerHTML = `
             <div class="cal-import-head">
                 <button class="cal-import-x" type="button" onclick="_calCloseNativePost()" aria-label="Close"><svg viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M3.5 3.5l7 7M10.5 3.5l-7 7"/></svg></button>
-                <h3 id="calNativePostTitle">Create Post</h3>
+                <h3 id="calNativePostTitle">${state.surface === 'sxr' ? 'Create Sample' : 'Create Post'}</h3>
             </div>
             <div class="cal-import-body">
                 <div id="calNativeSavedSlot">${_calNativeSavedBoxHtml()}</div>
@@ -510,6 +514,8 @@ import { _svWait } from './133-core-loading-skeletons.js';
                     <label><input type="radio" name="calNativeModeChoice" value="video"${mode === 'video' ? ' checked' : ''} onchange="_calSetNativePostMode(this.value)"><span>Video only</span></label>
                     <label><input type="radio" name="calNativeModeChoice" value="thumbnail"${mode === 'thumbnail' ? ' checked' : ''} onchange="_calSetNativePostMode(this.value)"><span>Thumbnail only</span></label>
                 </div>
+                ${svPlanToggleHtml(state)}
+                ${svPlanOn(state) ? `${state.restoredDraft ? `<div class="cal-plan-note">${_svDraftNoteHtml(`onclick="_calNativeDraftDiscard()"`)}</div>` : ''}<div id="calNativePlanSlot">${svPlanHtml(state)}</div>` : `
                 <div class="cal-native-count-row" oninput="_calSetNativePostCount(event.target.value, true)">
                     <label for="calNativePostCount">How many posts?</label>
                     ${_svStepperHtml('calNativePostCount', postCount, {
@@ -522,7 +528,7 @@ import { _svWait } from './133-core-loading-skeletons.js';
                     ${state.restoredDraft ? _svDraftNoteHtml(`onclick="_calNativeDraftDiscard()"`) : ''}
                     <div class="cal-native-name-label" id="calNativePostNamesLabel">${postCount === 1 ? 'Post name' : 'Post names'}<span class="cal-native-name-optional">optional</span></div>
                     <div id="calNativePostNames">${_calNativePostNamesHtml(state, postCount, mode)}</div>
-                </div>
+                </div>`}
                 ${editorPickerHtml}
                 ${designerPickerHtml}
                 <div class="cal-native-batch-block" style="margin-top: 14px;">
@@ -539,7 +545,7 @@ import { _svWait } from './133-core-loading-skeletons.js';
             </div>
             <div class="cal-import-foot">
                 <button class="cal-import-btn-ghost" type="button" onclick="_calCloseNativePost()">Cancel</button>
-                <button class="cal-import-btn-primary" type="button" id="calNativePostCreate" onclick="_calSubmitNativePost()"${blocked ? ' disabled' : ''}>Create post</button>
+                <button class="cal-import-btn-primary" type="button" id="calNativePostCreate" onclick="_calSubmitNativePost()"${blocked ? ' disabled' : ''}>${svPlanCreateWord(state)}</button>
             </div>`;
         if (focusKept) {
             try {
@@ -558,6 +564,7 @@ import { _svWait } from './133-core-loading-skeletons.js';
             const desc = document.getElementById('calNativeDesc');
             if (desc && keptDescScroll) desc.scrollTop = keptDescScroll;
         } catch (e) {}
+        svPlanSync();
         /*
          * The ends, on the FIRST paint.
          *
@@ -639,8 +646,12 @@ import { _svWait } from './133-core-loading-skeletons.js';
             return;
         }
         state.mode = ['video', 'thumbnail', 'both'].includes(context.mode) ? context.mode : state.mode;
-        state.postCount = numbers.length || 1;
-        state.postNames = numbers.map(nameOf);
+        if (context.posts_from === 'plan') svPlanSaved(state, items, numbers, nameOf);
+        else {
+            state.source = 'type';
+            state.postCount = numbers.length || 1;
+            state.postNames = numbers.map(nameOf);
+        }
         state.batchName = payload.batch && payload.batch.name ? String(payload.batch.name) : '';
         if (payload.batch && typeof payload.batch.description === 'string' && payload.batch.description.trim()) {
             /* Text written here since that submission is newer and stays. */
@@ -858,12 +869,14 @@ import { _svWait } from './133-core-loading-skeletons.js';
             batchName: '', postNames: [],
             videoEditors: [], graphicDesignerId: '', videoEditorId: '', videoEditorSuggestedId: '', videoEditorRankedFirstId: '', videoEditorStatus: 'loading',
         });
+        if (surface === 'calendar') svPlanStart(_calNativePostState);
         _calNativeDraftRestore(_calNativePostState);
         const editorState = _calNativePostState;
         // Post names and the new-batch draft are local. They need neither
         // the roster nor a batch read. Keep the original submission gate.
         _calRenderNativePostChoice();
         overlay.querySelector?.('.cal-import-modal')?.focus({ preventScroll: true });
+        svPlanLoad(editorState);   // the filming plan: never holds the window up, and says nothing when there is none
         /* Loaded alongside the batch options rather than before them: the
            picker must never hold the dialog open, and a roster or load read
            that fails leaves Create Post working exactly as it did before. */
@@ -892,7 +905,10 @@ import { _svWait } from './133-core-loading-skeletons.js';
             const firstPerson = list => (list.find(editor => editor.id !== SV_EDITOR_BOT_ID) || { id: '' }).id;
             _calNativePostState.videoEditorRankedFirstId = firstPerson(ranked);
             _calNativePostState.videoEditorSuggestedId = firstPerson(editors);
-            if (!_calNativePostState.videoEditorId) _calNativePostState.videoEditorId = _calNativePostState.videoEditorSuggestedId;
+            // An editor kept with the names (170) who is not on the list any more is not a choice either.
+            const picked = _calNativePostState.videoEditorId;
+            if (!picked || (!['self', 'none'].includes(_calNativeWhoOf('video', picked)) && !editors.some(editor => editor.id === picked)))
+                _calNativePostState.videoEditorId = _calNativePostState.videoEditorSuggestedId;
             try { _calRenderNativePostChoice('editors'); } catch (e) {}
         }).catch(() => {
             if (_calNativePostState !== editorState) return;
@@ -971,7 +987,7 @@ import { _svWait } from './133-core-loading-skeletons.js';
                 overlay.dataset.busy = '0';
                 controls.forEach(el => { el.inert = false; });
                 modal.removeAttribute('aria-busy');
-                if (button) { button.disabled = false; button.textContent = 'Create post'; }
+                if (button) { button.disabled = false; button.textContent = svPlanCreateWord(state); }
                 const message = errorBox && !errorBox.hidden && errorBox.textContent;
                 if (state.refreshAfterCreate) {
                     state.refreshAfterCreate = false;
@@ -1130,7 +1146,9 @@ import { _svWait } from './133-core-loading-skeletons.js';
            comments, so a lone one here reads as an opening string and the
            extractor runs off the end of this function. This very comment
            caused that failure once, by spelling out the character.) */
+        const planned = svPlanOn(state) ? svPlanPicked(state) : null;   // ticked in the filming plan
         const postCount = _calNativePostCount(state);
+        if (!postCount) return;
         /*
          * Sent ONLY when the person overrode the suggestion.
          *
@@ -1171,9 +1189,11 @@ import { _svWait } from './133-core-loading-skeletons.js';
            a saved job named one thing must not resume under another. */
         const postNames = _calNativePostNamesFor(state, postCount);
         const batchName = _calNativeBatchNameFor(state);
+        const numbers = planned && choice === 'new' ? svPlanNumbers(state, postCount) : Array.from({ length: postCount }, (unused, index) => index + 1);
         const videos = Array.from({ length: postCount }, (unused, index) => ({
-            number: index + 1, main_cam: '', side_cam: '', audio: '', dueDate: dueISO,
-            name: postNames[index] || ''
+            number: numbers[index], main_cam: '', side_cam: '', audio: '', dueDate: dueISO,
+            name: postNames[index] || '',
+            ...(planned ? { notes: planned[index].brief, thumbnail_notes: '' } : {})
         }));
         // The mode is part of the intent: a saved "both" job and a new
         // "thumbnail" attempt are different work, and must conflict rather
@@ -1187,6 +1207,7 @@ import { _svWait } from './133-core-loading-skeletons.js';
             ...(graphicUnassigned ? { graphic_unassigned: true } : {}),
             ...(videoSelf ? { video_self: true } : {}),
             ...(graphicSelf ? { graphic_self: true } : {}),
+            ...(planned ? { posts_from: 'plan', post_numbers: numbers, post_briefs: planned.map(video => video.brief) } : {}),
             post_names: postNames, batch_name: choice === 'new' ? batchName : '',
             ...(choice === 'new' && desc.text ? { batch_description: desc.text } : {}),
             batch_id: choice === 'latest' ? String(latest.id || '') : '',
@@ -1209,6 +1230,7 @@ import { _svWait } from './133-core-loading-skeletons.js';
             }, {
                 surface, materialization_source: surface === 'sxr' ? 'samples-native' : 'calendar-native', batch_choice: choice,
                 clientSlug: state.clientSlug, clientName: state.clientName, mode,
+                ...(planned ? { posts_from: 'plan' } : {}),
                 videos: videos.map(video => ({ number: video.number })), ..._linearIntakeActorContext(identity)
             }, seed));
         let pending;
@@ -1244,7 +1266,7 @@ import { _svWait } from './133-core-loading-skeletons.js';
                 result = await _resumeNativeIntakeJob(reason, pending);
             }
             const first = result && Array.isArray(result.items) ? result.items.find(item => item && item.card_id) : null;
-            _calNativeDraftClear(state);   // created: the names are no longer unsaved
+            _calNativeDraftMade(state, planned ? 'plan' : 'type');   // created: no longer unsaved
             /* A new batch's description went with the posts. An existing batch's
                draft is cleared only by its own confirmed save, never here. */
             if (descTarget === 'new') _calNativeDescClearDraft(state, descTarget);
@@ -1273,7 +1295,9 @@ import { _svWait } from './133-core-loading-skeletons.js';
                     return document.querySelector((surface === 'sxr' ? '#sxrView ' : '#calView ') + card);
                 };
             }
-            const savedWhat = mode === 'video' ? 'The video is saved'
+            const savedWhat = postCount > 1
+                ? (mode === 'both' ? `The ${postCount} videos and their thumbnails` : `The ${postCount} ${mode === 'video' ? 'videos' : 'thumbnails'}`) + ' are saved'
+                : mode === 'video' ? 'The video is saved'
                 : mode === 'thumbnail' ? 'The thumbnail is saved'
                     : 'The video and its thumbnail are saved';
             /*
@@ -1478,6 +1502,8 @@ import { _svWait } from './133-core-loading-skeletons.js';
             const url = component === 'video' ? post.linear_issue_id : post.graphic_linear_issue_id;
             const nativeId = _writeUiNativeId(post, component);
             if (!url && !nativeId) continue;
+            // The server parks it in the card's own save, so a page that is closed at once leaves nothing open.
+            if (await svArxParked(nativeId)) { parked += 1; continue; }
             try {
                 await _calPushStatusToLinear(url, 'Backlog', {
                     post,
@@ -4125,10 +4151,13 @@ import { _svWait } from './133-core-loading-skeletons.js';
     /* A carousel with no video in its folder has no video to make, so its video lane (left at "In Progress" by default)
        must not hold the badge back (Sidney, 12 Nov: an approved carousel showed no status on Month or Week). It is
        judged on its other lanes; a carousel whose folder also holds a video keeps the video lane. */
-    function _calPillBadgeHtml(p, info) {
+    function _calPillStatus(p, info) {
         const car = info && info.carousel;
+        return computeOverallStatus(car && car.state === 'ok' && !car.hasVideo ? Object.assign({}, p, { video_status: 'N/A' }) : p);
+    }
+    function _calPillBadgeHtml(p, info) {
         if (svTrialEnded(p)) return '<span class="cal-status cal-tile-ended" data-tip="The trial ended">Trial ended</span>';
-        const s = (car && car.state === 'ok' && !car.hasVideo) ? computeOverallStatus(Object.assign({}, p, { video_status: 'N/A' })) : computeOverallStatus(p);
+        const s = _calPillStatus(p, info);
         if (!_CAL_PILL_BADGE.has(s)) {
             // The client (Sidney, 21 Dec 2026): a post that is not approved yet says why, in the same small tag.
             if (!_isClientLink || s === 'N/A') return '';
@@ -4527,6 +4556,30 @@ import { _svWait } from './133-core-loading-skeletons.js';
             ? new Intl.DateTimeFormat('en-US', opts).format
             : date => date.toLocaleDateString('en-US', opts);
     }
+    /* The client's month in one line, beside its name (Sidney, 23 Dec 2026): how many of its posts are posted, scheduled,
+       approved, waiting for them, or still being made. Each post counts under the tag Month prints on it; the ones being
+       made count here also when Collaborative mode is off and they are not on a day yet. A cancelled post, a trial that
+       ended and a Trial only card are none of these. */
+    const _CAL_MONTH_SUM = [['posted', 'posted', 'posted'], ['scheduled', 'scheduled', 'scheduled'], ['approved', 'approved', 'approved'],
+        ['client-approval', 'needs your OK', 'need your OK'], ['making', 'being made', 'being made']];
+    function _calMonthSumHtml(month) {
+        if (!_isClientLink) return '';
+        if (calState.loading && !calState.posts.length) return `<div class="cal-month-sum" aria-hidden="true">${[72, 88, 108, 96].map(w => `<span class="sv-skeleton sv-skeleton-line" style="width:${w}px"></span>`).join('')}</div>`;
+        const n = {};
+        let all = 0;
+        for (const p of calState.posts) {
+            if (String(p.scheduled_date || '').slice(0, 7) !== month || svTrialOffCalendar(p) || _calClientScrapped(p) || svTrialEnded(p)) continue;
+            const s = _calPillStatus(p, _calDeriveThumbInfo(p));
+            if (s === 'N/A') continue;
+            const k = _CAL_PILL_BADGE.has(s) ? s.toLowerCase() : _calWaitsOn(_calClientAsked(p), 'client') ? 'client-approval' : 'making';
+            n[k] = (n[k] || 0) + 1;
+            all++;
+        }
+        // An empty month says so here, in the row the skeleton kept for the counts, so nothing moves when the posts arrive.
+        if (!all) return '<div class="cal-month-sum">No posts this month</div>';
+        return `<div class="cal-month-sum" role="group" aria-label="This month">${_CAL_MONTH_SUM.filter(([k]) => n[k]).map(([k, one, many]) =>
+            `<span class="cal-month-sum-i" data-k="${k}"><b>${n[k]}</b> ${n[k] === 1 ? one : many}</span>`).join('')}<b class="cal-month-sum-all">${all} this month</b></div>`;
+    }
     /* Beside the month or the week shown, when it holds no post and no placeholder. Not while the posts are loading. */
     function _calNothingHereHtml(days, byDate, phByDate, word) {
         if (calState.loading || days.some(iso => byDate.has(iso) || phByDate.has(iso))) return '';
@@ -4539,13 +4592,12 @@ import { _svWait } from './133-core-loading-skeletons.js';
         const cells = _calMonthDays(firstISO);
         const inMonth = iso => iso.slice(0,7) === firstISO.slice(0,7);
         const byDate = new Map();
-        // Client view + Collaborative mode off: same ready-only filter the
-        // Sheet tab uses, so the Month grid doesn't leak unfinished posts the
-        // Sheet tab is already hiding from the client.
+        // Client view + Collaborative mode off: finished posts and the ones waiting for the client's OK (160 _calClientSees).
+        // The posts still being made are only counted, in the line beside the month's name.
         const hideUnready = _isClientLink && !_calIsCollabOn();
         for (const p of calState.posts) {
             if (!p.scheduled_date || svTrialOffCalendar(p)) continue;
-            if (_calClientScrapped(p) || (hideUnready && !_calIsClientReady(p))) continue;
+            if (_calClientScrapped(p) || (hideUnready && !_calClientSees(p))) continue;
             if (!_calPostPassesCardStatus(p)) continue;
             const d = String(p.scheduled_date).slice(0,10);
             if (!byDate.has(d)) byDate.set(d, []);
@@ -4567,7 +4619,7 @@ import { _svWait } from './133-core-loading-skeletons.js';
                 <button class="cal-today-btn" onclick="calMonthToday()">Today</button>
                 <button class="cal-nav-btn" onclick="calMonthShift(-1)" data-tip="Previous month" aria-label="Previous month">‹</button>
                 <button class="cal-nav-btn" onclick="calMonthShift(1)" data-tip="Next month" aria-label="Next month">›</button>
-                <div class="cal-month-label">${_calEsc(monthLabel)}${_calNothingHereHtml(cells.filter(inMonth), byDate, phByDate, 'month')}</div>${_calTrayBtnHtml(unsched)}
+                <div class="cal-month-label">${_calEsc(monthLabel)}${_isClientLink ? '' : _calNothingHereHtml(cells.filter(inMonth), byDate, phByDate, 'month')}</div>${_calTrayBtnHtml(unsched)}${_calMonthSumHtml(firstISO.slice(0, 7))}
             </div>
             ${_calUnscheduledTrayHtml(unsched)}${_calUndatedReadOnlyHtml(undated)}
             <div class="cal-month-heads" aria-hidden="true">${headers.map(h => `<div class="cal-month-head">${h}</div>`).join('')}</div>
@@ -4714,7 +4766,7 @@ import { _svWait } from './133-core-loading-skeletons.js';
        carries no data-cal-day. Staff keep their own tray above. Hidden when there is nothing to show. */
     function _calClientUndatedPosts(hideUnready) {
         if (!_isClientLink) return [];
-        return calState.posts.filter(p => !p.scheduled_date && !svTrialOffCalendar(p) && !_calClientScrapped(p) && _calPostPassesCardStatus(p) && !(hideUnready && !_calIsClientReady(p)));
+        return calState.posts.filter(p => !p.scheduled_date && !svTrialOffCalendar(p) && !_calClientScrapped(p) && _calPostPassesCardStatus(p) && !(hideUnready && !_calClientSees(p)));
     }
     /* The list folds behind one "Not scheduled yet (N)" row that opens it, so Month and Week start with the calendar
        instead of every undated post (on a phone since 2026-10-31, owner's yes, session Linkpolish; on every screen since
@@ -4816,12 +4868,11 @@ import { _svWait } from './133-core-loading-skeletons.js';
         // in the viewport at rest; the buffer columns extend past the clip edge.
         const days = Array.from({ length: 7 + _CAL_WEEK_BUFFER * 2 }, (_, i) => _calAddDaysISO(start, i - _CAL_WEEK_BUFFER));
         const byDate = new Map();
-        // Mirror the Sheet/Month tabs' client-view filter: when Collaborative
-        // mode is off, unfinished posts stay hidden across all client tabs.
+        // The Month tab's client filter: with Collaborative mode off, posts still being made stay hidden.
         const hideUnready = _isClientLink && !_calIsCollabOn();
         for (const p of calState.posts) {
             if (!p.scheduled_date || svTrialOffCalendar(p)) continue;
-            if (_calClientScrapped(p) || (hideUnready && !_calIsClientReady(p))) continue;
+            if (_calClientScrapped(p) || (hideUnready && !_calClientSees(p))) continue;
             if (!_calPostPassesCardStatus(p)) continue;
             const d = String(p.scheduled_date).slice(0,10);
             if (!byDate.has(d)) byDate.set(d, []);
@@ -5438,7 +5489,7 @@ export {
   CAL_BULK_ARCHIVE_CONCURRENCY, CAL_REORDER_GUARD_MS, COMP_LABELS, COMP_PILL_COLORS,
   _CAL_REVIEW_CFG, _calCapAiRefresh, _calCapAiToolsHtml, _calCapGenBtnHtml, _calYtGenHtml, _calYtJobDrop, _calCapGenBtnRefresh, _calCapJobsRestore, _calCapLiveCaptionOf,
   _calCardSelectClick, _calClearApprovedAfterTweaks, _calHasBeenToKasper, _calHasUnreadNotes, _calLoadCaptionPrompts,
-  _calMarkKasperSeen, _calOpenNativePost, _calRecordApprovedAfterTweaks,
+  _calMarkKasperSeen, _calNativeSavedRefresh, _calOpenNativePost, _calRecordApprovedAfterTweaks,
   _calRecordKasperSeenOnPost, _calRenderNativePostChoice, _calReorderOptimistic,
   _calReviewComponentActive, _calReviewMode, _calReviewState, _calRunPooled,
   _calShowApprovedAfterTweaks, _calWireDragEdgeScroll, _calWireDragOnCard, _calWireShiftScroll,

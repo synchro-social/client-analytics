@@ -10,6 +10,7 @@
 //   - admin not on the SMM roster (Kasper): every client
 //   - anyone on the roster, admins included: their own clients, plus the
 //     smm_also_sees grants (the same rule as "My clients", 098-smm-clients)
+//     and, on the days they cover for someone away, that person's clients
 //   - editors and designers: nothing (they are not part of Messages)
 //   - a post that is posted or archived leaves the inbox (it stays on the card)
 //
@@ -27,6 +28,8 @@
 // messages never count as unread, nor do automatic records (see countsAsNew).
 
 import { safeAttachments } from "./policy.mjs";
+import { rosterEntryFor } from "../_shared/time-off-cover.mjs";
+export { rosterEntryFor };
 
 export const COMPONENTS = ["video", "graphic", "caption", "title"];
 export const UNREAD_WINDOW_DAYS = 14; // with no read mark, older messages count as read
@@ -42,19 +45,6 @@ export function clientKey(name) {
   try { t = t.normalize("NFD").replace(/[̀-ͯ]/g, ""); } catch (_e) { /* ascii fallback */ }
   t = t.replace(TITLES, "").replace(/&/g, " and ");
   return t.replace(/[^a-z0-9]+/g, "");
-}
-
-// Same match as svRosterEntryFor: email, then full name, then a unique first name.
-export function rosterEntryFor(managers, member) {
-  const norm = (v) => clean(v).toLowerCase().replace(/\s+/g, " ");
-  const list = (Array.isArray(managers) ? managers : []).filter((m) => m && m.active !== false && clean(m.name));
-  const email = norm(member && member.email);
-  const name = norm(member && member.name);
-  const first = name.split(" ")[0];
-  const byFirst = first ? list.filter((m) => norm(m.name).split(" ")[0] === first) : [];
-  return (email && list.find((m) => norm(m.email) === email))
-    || (name && list.find((m) => norm(m.name) === name))
-    || (byFirst.length === 1 ? byFirst[0] : null);
 }
 
 // Which client slugs a staff member's inbox covers. Returns "all", or a Set.

@@ -11,7 +11,7 @@ import {
 } from './050-market-briefs.js';
 import { FP_SAVED_KEY, currentNav } from './065-core-nav-intake-state.js';
 import { getClientRoster, wlCanonicalClient, wlNormalizeClient } from './070-core-client-names.js';
-import { _linearInvalidatePlanMap, updateLinearFilmingPlan } from './092-core-submit-form-navigation.js';
+import { _linearInvalidatePlanMap, navTo, updateLinearFilmingPlan } from './092-core-submit-form-navigation.js';
 import { svSharedClientNote } from './095-shared-client.js';
 import {
   CAL_SUPABASE_URL, _obZoom, _syncviewOfferStaffSignIn, _syncviewOpenStaffIdentity,
@@ -754,6 +754,7 @@ import { _kasperRefreshTabCounts } from './322-core-kasper-tab-counts.js';
 
     function renderTemplatesView() {
         _obvInjectStyles();
+        _tplFromList = false;
         if (_templatesSelected) return renderClientTemplate(_templatesSelected);
         return renderTemplatesIndex();
     }
@@ -1038,6 +1039,7 @@ import { _kasperRefreshTabCounts } from './322-core-kasper-tab-counts.js';
     }
 
     function openClientTemplate(name) {
+        _tplFromList = true;
         svSharedClientNote(name);
         _templatesSetSelected(name);
         _templatesSetActiveTab('reels');
@@ -1119,18 +1121,16 @@ import { _kasperRefreshTabCounts } from './322-core-kasper-tab-counts.js';
             if (c) _tplBrain[name] = { state: 'ready', at: 0, facts: c.facts || [], brief: c.brief || [], audience: c.audience || [], found: !!c.found, folder: c.folder || '' };
         }
         const cur = _tplBrain[name];
-        // Errors retry only from the button; a ready copy refreshes once stale.
-        if (cur && !force && (cur.state !== 'ready' || Date.now() - (cur.at || 0) < TPL_BRAIN_STALE_MS)) return;
+        // Errors retry only from the button; a ready copy refreshes once stale, and asks once however often the page redraws.
+        if (cur && !force && (cur.state !== 'ready' || cur.refreshing || Date.now() - (cur.at || 0) < TPL_BRAIN_STALE_MS)) return;
         // A background refresh keeps showing the current facts instead of a skeleton.
         _tplBrain[name] = cur && cur.state === 'ready' ? Object.assign({}, cur, { refreshing: true }) : { state: 'loading', facts: cur && cur.facts || [] };
         _tplBrainPost({ action: 'read', clientName: name }).then(j => {
-            // Fresh facts replace any "Saved, updating" note for this client.
-            Object.keys(_tplSpecSent).forEach(k => { if (k.indexOf(name + '::') === 0 && _tplSpecSent[k] === 'sent') delete _tplSpecSent[k]; });
             _tplBrain[name] = { state: 'ready', at: Date.now(), facts: Array.isArray(j.facts) ? j.facts : [], brief: Array.isArray(j.brief) ? j.brief : [], audience: Array.isArray(j.audience) ? j.audience : [], found: !!j.found, folder: j.folder || '' };
             _tplCachePut('brain', name, { facts: _tplBrain[name].facts, brief: _tplBrain[name].brief, audience: _tplBrain[name].audience, found: _tplBrain[name].found, folder: _tplBrain[name].folder });
         }).catch(e => {
             _tplBrain[name] = { state: 'error', facts: [], error: e && e.message || String(e) };
-        }).then(() => { if (_templatesSelected === name) _maybeRerenderTemplates(); });
+        }).then(() => { window.dispatchEvent(new CustomEvent('sv-rules-ready')); if (_templatesSelected === name) _maybeRerenderTemplates(); });
     }
     // Recent Frame folder / Raw footage links from production batches, via the
     // same staff-only helper (the page cannot read `batches` itself).
@@ -1207,7 +1207,30 @@ import { _kasperRefreshTabCounts } from './322-core-kasper-tab-counts.js';
         { kind: 'thumbnail', label: 'Thumbnails', colour: 'Title colour', colourKey: 'title' },
     ];
     let _tplSpecForm = '';            // `${client}::${kind}` with its form open
-    const _tplSpecSent = {};          // `${client}::${kind}` -> 'sending' | 'sent' | 'error'
+    const _tplSpecSent = {};          // `${client}::${kind}` -> 'sending' | 'error'
+    // Saved values are filed by a check that runs every three hours. Until they are in, this browser says so, also after
+    // a refresh: "Not set" on its own read as if nothing had been saved. A day later the note goes whatever happened.
+    const TPL_SPEC_SAVED_KEY = 'syncview_tpl_spec_saved_v1';
+    const TPL_SPEC_SAVED_MS = 24 * 60 * 60 * 1000;
+    function _tplSpecSavedAll() { try { return JSON.parse(localStorage.getItem(TPL_SPEC_SAVED_KEY) || '{}') || {}; } catch (e) { return {}; } }
+    function _tplSpecSavedPut(key, entry) {
+        try {
+            const all = _tplSpecSavedAll();
+            Object.keys(all).forEach(k => { if (!all[k] || Date.now() - all[k].at > TPL_SPEC_SAVED_MS) delete all[k]; });
+            all[key] = entry;
+            localStorage.setItem(TPL_SPEC_SAVED_KEY, JSON.stringify(all));
+        } catch (e) {}
+    }
+    function _tplSpecWaiting(key, now) {
+        const saved = _tplSpecSavedAll()[key];
+        if (!saved || Date.now() - saved.at > TPL_SPEC_SAVED_MS || saved.was !== now) return false;
+        const shown = _tplSpecValues(now);
+        return (saved.parts || []).some(p => { const i = p.indexOf('='); return String(shown[p.slice(0, i)] || '').toLowerCase() !== p.slice(i + 1).toLowerCase(); });
+    }
+    function _tplSpecFact(name, kind) {
+        const fact = ((_tplBrain[name] || {}).facts || []).find(f => /(^|\.)editing\.(subtitle|thumbnail)-spec$/.test(f.id) && f.id.endsWith('.' + kind + '-spec'));
+        return fact && fact.status === 'written' && fact.spec ? fact.spec : '';
+    }
     const _tplSpecTyped = {};         // `${client}::${kind}` -> what the form says, so a redraw or a failed save keeps it
     function tplSpecTyped(form) {
         const box = f => form.querySelector(`[data-f=${f}]`);
@@ -1255,10 +1278,10 @@ import { _kasperRefreshTabCounts } from './322-core-kasper-tab-counts.js';
         _tplSpecSent[key] = 'sending'; _maybeRerenderTemplates();
         _tplBrainPost({ action: 'change', clientName: name, factId, heading: (k.kind === 'subtitle' ? 'Subtitle' : 'Thumbnail') + ' spec', from,
             text: `SPEC UPDATE, entered in the Quick look form. Write these exact values as this client's ${k.kind} spec:\nspec: ${parts.join('; ')}` })
-            .then(() => { _tplSpecSent[key] = 'sent';
+            .then(() => { delete _tplSpecSent[key];
+                _tplSpecSavedPut(key, { at: Date.now(), was: _tplSpecFact(name, k.kind), parts });
                 // Changed again while it was saving: the form stays open with those values.
-                if (JSON.stringify(_tplSpecTyped[key]) === sending) { delete _tplSpecTyped[key]; if (_tplSpecForm === key) _tplSpecForm = ''; }
-                [90, 240].forEach(sec => setTimeout(() => { if (_templatesSelected === name) _tplBrainEnsure(name, true); }, sec * 1000)); })
+                if (JSON.stringify(_tplSpecTyped[key]) === sending) { delete _tplSpecTyped[key]; if (_tplSpecForm === key) _tplSpecForm = ''; } })
             .catch(() => { _tplSpecSent[key] = 'error'; })
             .then(() => _maybeRerenderTemplates());
     }
@@ -1366,17 +1389,16 @@ import { _kasperRefreshTabCounts } from './322-core-kasper-tab-counts.js';
         const facts = b.facts || [];
         const core = TPL_SPEC_KINDS.map(k => {
             const key = name + '::' + k.kind;
-            const fact = facts.find(f => /(^|\.)editing\.(subtitle|thumbnail)-spec$/.test(f.id) && f.id.endsWith('.' + k.kind + '-spec'));
-            const has = fact && fact.status === 'written' && fact.spec;
-            const sent = _tplSpecSent[key] === 'sent';
+            const spec = _tplSpecFact(name, k.kind);
+            const waiting = _tplSpecWaiting(key, spec);
             const open = _tplSpecForm === key || _tplSpecSent[key] === 'sending' || _tplSpecSent[key] === 'error';
             // Open, the form has the whole width of Quick look and stands on the page itself (OPEN_REPAIRS 925).
-            if (open) return `<div class="tpl-spec-group tpl-spec-card is-open"><div class="tpl-spec-group-head"><span class="tpl-brain-spec-label">${k.label}</span></div>${_tplSpecForm_(name, k, has ? _tplSpecValues(fact.spec) : null, key)}</div>`;
+            if (open) return `<div class="tpl-spec-group tpl-spec-card is-open"><div class="tpl-spec-group-head"><span class="tpl-brain-spec-label">${k.label}</span></div>${_tplSpecForm_(name, k, spec ? _tplSpecValues(spec) : null, key)}</div>`;
             return `<div class="tpl-spec-group tpl-spec-card">
                 <div class="tpl-spec-group-head"><span class="tpl-brain-spec-label">${k.label}</span>
-                    <button type="button" class="tpl-spec-btn" data-k="${_tplEscAttr(key)}" onclick="tplSpecOpen(this.dataset.k)">${has ? 'Edit' : 'Add'}</button></div>
-                ${has ? _tplSpecPreview(k.kind, fact.spec) + _tplSpecList(fact.spec) : '<div class="tpl-spec-empty">Not set</div>'}
-                ${sent ? '<div class="tpl-spec-empty">Saved. Updating in a minute or two.</div>' : ''}
+                    <button type="button" class="tpl-spec-btn" data-k="${_tplEscAttr(key)}" onclick="tplSpecOpen(this.dataset.k)">${spec ? 'Edit' : 'Add'}</button></div>
+                ${spec ? _tplSpecPreview(k.kind, spec) + _tplSpecList(spec) : waiting ? '' : '<div class="tpl-spec-empty">Not set</div>'}
+                ${waiting ? '<div class="tpl-spec-empty" data-tpl-spec-waiting>Saved. Shows here within about three hours.</div>' : ''}
             </div>`;
         }).join('');
         const others = facts.filter(f => f.spec && f.status === 'written' && !/editing\.(subtitle|thumbnail)-spec$/.test(f.id));
@@ -1392,7 +1414,7 @@ import { _kasperRefreshTabCounts } from './322-core-kasper-tab-counts.js';
         // A change opened from a brief line shows its form on that line only.
         if (fact && !fromBrief && _tplBriefFormRow) return `<button type="button" class="tpl-brain-change-btn" data-k="${_tplEscAttr(key)}" onclick="tplBrainOpen(this.dataset.k)">${fact.status === 'written' ? 'Send a change' : 'Write this'}</button>`;
         const st = _tplBrainSent[key];
-        if (st === 'sent') return `<div class="tpl-brain-sent">Change sent. It is being processed into the brain and will show here once it is in. <button type="button" class="tpl-brain-change-btn" data-k="${_tplEscAttr(key)}" onclick="tplBrainAnother(this.dataset.k)">Send another</button></div>`;
+        if (st === 'sent') return `<div class="tpl-brain-sent">Change sent. It shows here within about three hours. <button type="button" class="tpl-brain-change-btn" data-k="${_tplEscAttr(key)}" onclick="tplBrainAnother(this.dataset.k)">Send another</button></div>`;
         if (_tplBrainOpenForm !== key) {
             const label = !fact ? 'Add something the brain is missing' : (fact.status === 'written' ? 'Send a change' : 'Write this');
             return `<button type="button" class="tpl-brain-change-btn" data-k="${_tplEscAttr(key)}" onclick="tplBrainOpen(this.dataset.k)">${label}</button>`;
@@ -1431,8 +1453,6 @@ import { _kasperRefreshTabCounts } from './322-core-kasper-tab-counts.js';
         _tplBrainPost({ action: 'change', clientName: name, factId: fact ? fact.id : '', heading: fact ? fact.heading : '', from, text })
             .then(() => {
                 _tplBrainSent[key] = 'sent'; _tplBrainOpenForm = ''; delete _tplBrainDraft[key]; _maybeRerenderTemplates();
-                // Processing takes a minute or two; pick the result up without a reload.
-                [90, 240].forEach(sec => setTimeout(() => { if (_templatesSelected === name) _tplBrainEnsure(name, true); }, sec * 1000));
             })
             .catch(() => {
                 _tplBrainSent[key] = 'error';
@@ -1502,6 +1522,26 @@ import { _kasperRefreshTabCounts } from './322-core-kasper-tab-counts.js';
         if (/^music/.test(h)) return 'music';
         if (/^about/.test(h)) return 'about';
         return 'know';
+    }
+    /* A few of the client's rules for one kind of work, for its task in SyncLinear (246): what they usually ask to change,
+       what to avoid and the music for a video; how a thumbnail looks and what to avoid for a designer. { waiting } while
+       they are being read, null when there are none. `sv-rules-ready` says when they are in. */
+    const TPL_RULES_ASKED = {
+        video: [['asks', 'They often ask', 3], ['avoid', 'Avoid', 2], ['music', 'Music', 1]],
+        graphics: [['look', 'Look', 4], ['avoid', 'Avoid', 2]],
+    };
+    const TPL_RULES_PICTURE = /thumbnail|cover|carousel|title|font|colou?r|photo/i;
+    function _tplRulesShort(client, team) {
+        const name = wlCanonicalClient(client) || client;
+        _tplBrainEnsure(name);
+        const b = _tplBrain[name];
+        if (b.state === 'loading') return { waiting: true };
+        const groups = (TPL_RULES_ASKED[team] || []).map(([kind, title, most]) => {
+            const lines = (b.brief || []).filter(s => _tplBriefKind(s.heading) === kind).flatMap(s => s.bullets || [])
+                .map(x => String(x.text || '')).filter(t => t && !/^\W*what comes back most/i.test(t) && (team !== 'graphics' || TPL_RULES_PICTURE.test(t)));
+            return { title, lines: lines.slice(0, most).map(t => _tplBriefText(t).html) };
+        }).filter(g => g.lines.length);
+        return groups.length ? { name, groups } : null;
     }
     // One small icon per section kind; unknown headings get the "good to know" look.
     const TPL_BRIEF_ICONS = {
@@ -1688,19 +1728,24 @@ import { _kasperRefreshTabCounts } from './322-core-kasper-tab-counts.js';
         if (el) el.innerHTML = _tplSocialLinksHtml(_templatesSelected);
     }
 
-    // "← All templates". On a phone the arrow is a drawn icon, not a text character; wider screens keep the original text.
-    function _tplBackLabel() {
+    // The page is opened from the Calendar's globe menu, so Back goes to the client's calendar. Only a client
+    // picked on the "All templates" list goes back to that list.
+    let _tplFromList = false;
+    function _tplBack() { if (_tplFromList) backToTemplatesIndex(); else navTo('calendar'); }
+    // "← Back to calendar". On a phone the arrow is a drawn icon, not a text character; wider screens keep the original text.
+    function _tplBackLabel(list) {
+        const words = (list === undefined ? _tplFromList : list) ? 'All templates' : 'Back to calendar';
         const phone = window.matchMedia && window.matchMedia('(max-width: 767px)').matches;
         return phone
-            ? '<svg class="tpl-back-svg" width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5l-5 5 5 5"/></svg> All templates'
-            : '← All templates';
+            ? '<svg class="tpl-back-svg" width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5l-5 5 5 5"/></svg> ' + words
+            : '← ' + words;
     }
 
     function renderClientTemplate(name) {
         // Loading state — first paint while the GET is in flight.
         if (!_tplClientReady(name) && !templatesLoadError) {
             return `<div class="tpl-view">
-                <button class="back-btn" onclick="backToTemplatesIndex()" style="margin-bottom:12px;">${_tplBackLabel()}</button>
+                <button class="back-btn" onclick="_tplBack()" style="margin-bottom:12px;">${_tplBackLabel()}</button>
                 <div class="tpl-client-head"><div class="tpl-client-name">${_tplEsc(name)}</div></div>
                 <div class="tpl-skeleton tpl-skeleton-pill" style="width:160px;height:24px;margin-bottom:18px;"></div>
                 <div class="tpl-skeleton-card">
@@ -1717,7 +1762,7 @@ import { _kasperRefreshTabCounts } from './322-core-kasper-tab-counts.js';
         }
         if (templatesLoadError && !_tplClientReady(name)) {
             return `<div class="tpl-view">
-                <button class="back-btn" onclick="backToTemplatesIndex()" style="margin-bottom:12px;">${_tplBackLabel()}</button>
+                <button class="back-btn" onclick="_tplBack()" style="margin-bottom:12px;">${_tplBackLabel()}</button>
                 <div class="tpl-client-head"><div class="tpl-client-name">${_tplEsc(name)}</div></div>
                 <div class="tpl-config-banner">Couldn't load templates: ${_tplEsc(templatesLoadError)}. Try refreshing the page.</div>
             </div>`;
@@ -1769,7 +1814,7 @@ import { _kasperRefreshTabCounts } from './322-core-kasper-tab-counts.js';
             : '';
 
         return `<div class="tpl-view${isEdit?' editing':''}">
-            <button class="back-btn" onclick="backToTemplatesIndex()" style="margin-bottom:12px;">${_tplBackLabel()}</button>
+            <button class="back-btn" onclick="_tplBack()" style="margin-bottom:12px;">${_tplBackLabel()}</button>
             <div class="tpl-client-head">
                 <div class="tpl-client-name-wrap"><div class="tpl-client-name">${_tplEsc(name)}</div>${obBtn}<span class="tpl-social" data-tpl-social>${_tplSocialLinksHtml(name)}</span></div>
                 <div class="tpl-head-right">${_svSaveIndHtml('templates')}${editToggle}</div>
@@ -2425,6 +2470,7 @@ import { _kasperRefreshTabCounts } from './322-core-kasper-tab-counts.js';
                 ? `<div class="fp-list">${rows.map(_fpRowHtml).join('')}</div>`
                 : `<div class="fp-empty">No filming plans found.</div>`;
         return `<div class="fp-view">
+            <button class="back-btn" type="button" onclick="navTo('calendar')" style="margin-bottom:12px;">${_tplBackLabel(false)}</button>
             <div class="fp-head">
                 <div><div class="fp-title">Filming Plans</div><div class="fp-sub">Master Google Docs for each client</div></div>
                 <div class="fp-actions">
@@ -2481,12 +2527,15 @@ import { _kasperRefreshTabCounts } from './322-core-kasper-tab-counts.js';
     // it reaches in through here (040 svAreaApi / svArea / svWithArea); state
     // is read through getters so callers always see the current value.
     svAreaRegister('templates', {
+        rulesShort: _tplRulesShort,
         renderTemplates: renderTemplatesView,
         mountTemplates: mountTemplatesView,
         renderClientTemplate,
         renderFilmingPlans: renderFilmingPlansView,
         mountFilmingPlans: mountFilmingPlansView,
         fpEnsureLoaded: _fpEnsureLoaded,
+        fpLoaded: () => !!filmingPlansData,
+        fpLinkForClient: _fpLinkForClient,
         fpSetQueryQuiet: _fpSetQueryQuiet,
         fpPurgeSensitiveState: _fpPurgeSensitiveState,
         // Sign-out / identity change: the full (credential-bearing) inbox
@@ -2517,9 +2566,9 @@ import { _kasperRefreshTabCounts } from './322-core-kasper-tab-counts.js';
     Object.assign(window, {
         _fpEdit, _fpLiveReload, _fpRefresh, _fpSaveExisting, _fpSaveNew, _fpSetQuery, _fpToggleAdd, _fpTyped,
         _obvBack, _obvFilter, _obvOpen, _obvOpenPreview, _obvOpenStandalone, _obvRefresh, _tplAddLink,
-        _tplBrainDraft, _tplGoTo, _tplOnSearchFocus, _tplOnSearchIconClick, _tplOnSearchInput,
-        _tplOnSearchKey, _tplRemoveLink, backToTemplatesIndex, setTemplatesEditMode, tplBrainAnother,
-        tplBrainCopy, tplBrainOpen, tplBrainRetry, tplBrainSend, tplBrainSetTab, tplBriefChange,
-        tplBriefCopyAll, tplBriefMenu, tplBriefToggleSource, tplFoldersRetry, tplLinkRowToggle,
-        tplSpecHexSync, tplSpecOpen, tplSpecSave, tplSpecTyped
+        _tplBack, _tplBrainDraft, _tplGoTo, _tplOnSearchFocus, _tplOnSearchIconClick, _tplOnSearchInput,
+        _tplOnSearchKey, _tplRemoveLink, setTemplatesEditMode, tplBrainAnother, tplBrainCopy, tplBrainOpen,
+        tplBrainRetry, tplBrainSend, tplBrainSetTab, tplBriefChange, tplBriefCopyAll, tplBriefMenu,
+        tplBriefToggleSource, tplFoldersRetry, tplLinkRowToggle, tplSpecHexSync, tplSpecOpen, tplSpecSave,
+        tplSpecTyped
     });

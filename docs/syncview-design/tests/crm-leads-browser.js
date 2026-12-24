@@ -42,7 +42,7 @@ const mime = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.
 function serve() {
   const server = http.createServer((req, res) => {
     const url = new URL(req.url, 'http://127.0.0.1');
-    let file = decodeURIComponent(url.pathname === '/' ? '/index.html' : url.pathname);
+    let file = decodeURIComponent(url.pathname === '/' || !path.extname(url.pathname) ? '/index.html' : url.pathname);   // /leads itself, for a refresh
     file = path.normalize(file).replace(/^([.][\\/])+/, '');
     const full = path.join(root, file);
     if (!full.startsWith(root) || !fs.existsSync(full) || fs.statSync(full).isDirectory()) { res.writeHead(404); res.end(); return; }
@@ -235,7 +235,8 @@ async function run(browser, origin, viewport) {
   await page.goForward();
   await page.waitForSelector('#crmPanel.is-page:not([hidden])');
   expect(true, label + ': Forward opens the profile again');
-  await page.click('#crmPanel .crm-back');
+  expect(await page.locator('#crmTop .crm-up').count() === 1 && !(await page.locator('#crmPanel button', { hasText: /^Back$/ }).count()), label + ': a profile has one Back button');
+  await page.click('#crmTop .crm-up');
   await page.waitForSelector('#crmHome .crm-home-tile');
 
   // Today, from its tile.
@@ -347,13 +348,16 @@ async function run(browser, origin, viewport) {
   if (SHOTS) await shoot(page, 'leads-person-' + label);
   await page.click('#crmPanel [data-crm-edit]');
   await page.waitForSelector('#crmPStep');
-  // A lost race shows the newer copy.
+  // A lost race shows the newer copy, and keeps what was typed on top of it.
   state.refuse = 'conflict';
   await page.fill('#crmPStep', 'A changed made-up step');
   await page.click('.crm-form button[type="submit"]');
   await page.waitForFunction(() => document.querySelector('#crmPStageLabel') && document.querySelector('#crmPStageLabel').textContent === 'Gone quiet');
-  expect(await page.inputValue('#crmPStep') === 'Call prep', label + ': a lost race shows the stored copy, not the typed one');
+  expect(await page.inputValue('#crmPStep') === 'A changed made-up step', label + ': a lost race shows the newer copy and keeps the words typed');
   state.refuse = '';
+  await page.locator('#crmPanel [data-sv-draft-discard]').click();
+  await page.waitForFunction(() => !document.getElementById('crmPStep'));
+  expect(/Call prep/.test(await page.locator('#crmPanel').innerText()), label + ': Discard goes back to the stored step');
   expect(!(await page.locator('#crmPNote').count()), label + ': the note box stays closed until Add a note');
   await page.locator('#crmPanel button', { hasText: 'Add a note' }).click();
   await page.fill('#crmPNote', 'Half-written made-up note');
@@ -617,6 +621,164 @@ async function runClients(browser, origin, viewport) {
   await ctx.close();
 }
 
+/* Nothing typed is lost, and each person shows once (click test of 23 Dec 2026):
+ * a typed note and unsaved changes survive a refresh and another Leads page,
+ * each says it is restored and can be discarded, and a save or Cancel ends it;
+ * test entries and the second entry of a client stay out of the list, the
+ * counts and Today, with a line to show the tests; search puts the exact name
+ * first; an address that is nobody says so. */
+async function runKept(browser, origin, viewport) {
+  const label = 'kept work, ' + viewport.width + 'px';
+  const ctx = await browser.newContext({ viewport, serviceWorkers: 'block', hasTouch: viewport.width < 500 });
+  const page = await ctx.newPage();
+  page.setDefaultTimeout(8000);
+  const errors = []; page.on('pageerror', e => errors.push(String(e.message || e).slice(0, 200)));
+  await seedStaffIdentity(page, STAFF_GATE_MEMBER);
+  const id = n => '00000000-0000-4000-8000-0000000001' + String(n).padStart(2, '0');
+  const p = (n, name, stage, extra) => Object.assign({ id: id(n), display_name: name, instagram_handle: '', lead_type: 'ad_lead', niche: '', stage, owner: '',
+    next_step: '', next_step_due: null, source_id: null, tags: [], call_at: null, client_slug: '', state_version: 1 }, extra || {});
+  const state = { updates: [], notes: [], people: [
+    p(1, 'Plain Lead', 'contacted', { next_step: 'Send the deck' }),
+    p(2, 'Signed Person', 'won', { client_slug: 'client-a' }),
+    p(3, 'Signed Person', 'call1_booked', { call_at: iso(-600) }),
+    p(4, 'Returning Person', 'won', { client_slug: 'client-b' }),
+    p(5, 'Returning Person', 'call1_booked', { call_at: iso(600) }),
+    p(6, 'Maker Test Two', 'to_contact', { tags: ['test'] }),
+    p(7, 'Maker Test', 'call1_booked', { tags: ['test'], call_at: iso(-300) }),
+    p(8, 'Team Member', 'call1_booked', { is_test: true, call_at: iso(-200) }),
+    p(9, 'Waiting Caller', 'call1_booked', { call_at: iso(-100) })] };
+  await page.route('**/*', async route => {
+    const r = route.request(); const u = new URL(r.url());
+    if (r.url().startsWith(origin)) return route.continue();
+    const json = (b, st) => route.fulfill({ status: st || 200, headers: CORS, contentType: 'application/json', body: JSON.stringify(b) });
+    if (r.method() === 'OPTIONS') return route.fulfill({ status: 204, headers: CORS, body: '' });
+    if (u.pathname === '/functions/v1/key-verify') return json({ ok: true, role: 'admin', member: STAFF_GATE_MEMBER });
+    if (u.pathname === '/functions/v1/crm-leads') {
+      const body = JSON.parse(r.postData() || '{}');
+      const person = state.people.find(x => x.id === body.id);
+      if (body.action === 'list') return json({ ok: true, people: state.people, sources: [], truncated: false });
+      if (body.action === 'get') return !/^[0-9a-f-]{36}$/.test(body.id) ? json({ ok: false, error: 'bad_id' }, 400) : json({ ok: true, person, source: null, events: [] });
+      if (body.action === 'update') {
+        state.updates.push(body);
+        if (state.hold) await state.hold;
+        if (body.expected_version !== person.state_version) return json({ ok: false, error: 'conflict', current: person }, 409);
+        Object.assign(person, body.patch, { state_version: person.state_version + 1 });
+        return json({ ok: true, person });
+      }
+      if (body.action === 'note') { state.notes.push(body); return json({ ok: true, person }); }
+      if (body.action === 'today') return json({ ok: true, due_people: [], calls_passed: state.people.filter(x => x.stage === 'call1_booked' && x.call_at < iso(0)), sends_today: [] });
+      if (body.action === 'ads') return json({ ok: true, rows: [] });
+      return json({ ok: true, sequences: [], n8n: [], rows: [], groups: [] });
+    }
+    if (/\/rest\/v1\//.test(u.pathname)) return json([]);
+    if (/\/functions\/v1\/|\/webhook\//.test(u.pathname)) return json({});
+    if (/docs\.google\.com/.test(u.host)) return route.fulfill({ status: 200, headers: CORS, contentType: 'text/csv', body: '' });
+    return route.abort();
+  });
+  const openLead = async n => { await page.locator('[data-crm-card="' + id(n) + '"]').click(); await page.waitForSelector('#crmPanel:not([hidden]) .crm-panel-body h3'); };
+  await page.goto(origin + '/leads?v=pipeline', { waitUntil: 'domcontentloaded' });
+  await page.waitForSelector('.crm-lead[data-crm-card]', { timeout: 30000 });
+
+  // Each person once, no tests.
+  const names = async () => (await page.locator('.crm-lead .crm-lead-name').allInnerTexts()).map(t => t.replace(/\s+/g, ' ').trim()).sort();
+  expect((await names()).join('|') === 'Plain Lead|Returning Person|Returning Person|Signed Person 2 entries|Waiting Caller', label + ': a client shows once, tests are held back, a new call still shows (' + (await names()).join('|') + ')');
+  expect(/^5 people/.test(await page.locator('#crmSummary').innerText()), label + ': the count is the people shown (' + await page.locator('#crmSummary').innerText() + ')');
+  if (SHOTS) await shoot(page, 'leads-once-' + viewport.width);
+  await page.locator('#crmSummary [data-crm-tests]').click();
+  expect((await names()).length === 8 && /Hide 3 test entries/.test(await page.locator('#crmSummary').innerText()), label + ': the test entries show on request');
+  await page.locator('#crmSummary [data-crm-tests]').click();
+  await openLead(2);
+  expect(/Also in Leads as/.test(await page.locator('#crmPanel').innerText()), label + ': the client\u2019s panel links the other entry');
+  await page.click('.crm-x');
+  await page.fill('#crmSearch', 'maker test');
+  await page.waitForSelector('#crmResults:not([hidden]) .crm-result');
+  expect((await page.locator('#crmResults .crm-result-name').first().innerText()).trim() === 'Maker Test', label + ': search puts the exact name first');
+  await page.keyboard.press('Escape');
+  await page.click('#crmTop [data-crm-nav="today"]');
+  await page.waitForSelector('#crmTodayCalls');
+  const calls = await page.locator('#crmToday [data-crm-call] .crm-row-name').allInnerTexts();
+  expect(calls.join() === 'Waiting Caller', label + ': Today asks about real leads only (' + calls.join() + ')');
+
+  // A note and an edit survive a refresh.
+  await page.click('#crmTop [data-crm-nav="pipeline"]');
+  await openLead(1);
+  await page.locator('#crmPanel button', { hasText: 'Add a note' }).click();
+  await page.fill('#crmPNote', 'A made-up note, not saved');
+  await page.reload({ waitUntil: 'domcontentloaded' });
+  await page.waitForSelector('.crm-lead[data-crm-card]', { timeout: 30000 });
+  await openLead(1);
+  expect(await page.locator('#crmPNote').count() === 1 && await page.inputValue('#crmPNote') === 'A made-up note, not saved', label + ': a typed note is back after a refresh');
+  expect(await page.locator('#crmPanel .crm-note [data-sv-draft-note]').count() === 1, label + ': and says it is not saved yet');
+  if (SHOTS) await shoot(page, 'leads-note-back-' + viewport.width);
+  await page.click('#crmPanel .crm-note button.crm-btn-primary');
+  await page.waitForFunction(() => !document.getElementById('crmPNote'));
+  expect(state.notes.length === 1 && state.notes[0].note === 'A made-up note, not saved', label + ': saving sends it once and closes the box');
+  await page.click('#crmPanel [data-crm-edit]');
+  await page.fill('#crmPStep', 'Call them on Friday');
+  await page.keyboard.press('Escape');
+  await page.click('#crmTop [data-crm-nav="report"]');
+  await page.reload({ waitUntil: 'domcontentloaded' });
+  await page.waitForSelector('#crmTop [data-crm-nav="pipeline"]', { timeout: 30000 });
+  await page.click('#crmTop [data-crm-nav="pipeline"]');
+  await page.waitForSelector('.crm-lead[data-crm-card]');
+  state.people[0].next_step = 'Somebody else wrote this'; state.people[0].state_version = 7;
+  await openLead(1);
+  await page.waitForFunction(() => /changed since/.test(document.getElementById('crmPanel').innerText));
+  expect(await page.inputValue('#crmPStep') === 'Call them on Friday' && await page.inputValue('#crmPStage') === 'contacted', label + ': an unsaved change is back after another page and a refresh');
+  expect(/Next step was changed since, to \u201cSomebody else wrote this\u201d/.test(await page.locator('#crmPanel').innerText()), label + ': and says what somebody else saved there meanwhile');
+  if (SHOTS) await shoot(page, 'leads-edit-back-' + viewport.width);
+  await page.locator('#crmPanel [data-sv-draft-discard]').click();
+  await page.waitForFunction(() => !document.getElementById('crmPStep'));
+  expect(/Somebody else wrote this/.test(await page.locator('#crmPanel').innerText()), label + ': Discard goes back to the saved person');
+  await page.click('.crm-x');
+  await openLead(1);
+  expect(!(await page.locator('#crmPStep, #crmPNote').count()), label + ': nothing comes back once discarded or saved');
+  await page.click('#crmPanel [data-crm-edit]');
+  await page.fill('#crmPStep', 'Saved this time');
+  await page.click('.crm-form button[type="submit"]');
+  await page.waitForFunction(() => !document.getElementById('crmPStep'));
+  await page.reload({ waitUntil: 'domcontentloaded' });
+  await page.waitForSelector('.crm-lead[data-crm-card]', { timeout: 30000 });
+  await openLead(1);
+  expect(!(await page.locator('#crmPStep').count()) && /Saved this time/.test(await page.locator('#crmPanel').innerText()), label + ': a saved change leaves nothing behind');
+
+  // Typed while the save is on its way: the save lands, and the later words stay open as unsaved.
+  let land; state.hold = new Promise(res => { land = res; });
+  await page.click('#crmPanel [data-crm-edit]');
+  await page.fill('#crmPStep', 'First words');
+  await page.fill('#crmPAd', 'Made-up ad');
+  await page.click('.crm-form button[type="submit"]');
+  await page.waitForFunction(() => { const b = document.querySelector('.crm-form button[type="submit"]'); return b && b.disabled; });
+  await page.fill('#crmPStep', 'First words and more');
+  state.hold = null; land();
+  await page.waitForFunction(() => { const b = document.querySelector('.crm-form button[type="submit"]'); return b && !b.disabled; });
+  expect(state.people[0].next_step === 'First words' && await page.inputValue('#crmPStep') === 'First words and more' && await page.inputValue('#crmPAd') === 'Made-up ad', label + ': words typed during a save stay in the open form');
+  await page.click('.crm-form button[type="submit"]');
+  await page.waitForFunction(() => !document.getElementById('crmPStep'));
+  expect(state.people[0].next_step === 'First words and more', label + ': and the next save sends them');
+
+  // Somebody else changed two fields first: the newer copy shows, and only what was typed here stays on top.
+  await page.click('#crmPanel [data-crm-edit]');
+  await page.fill('#crmPStep', 'My step');
+  await page.fill('#crmPCash', '1500');
+  Object.assign(state.people[0], { next_step: 'Their step', source_ad: 'Their ad', state_version: state.people[0].state_version + 1 });
+  await page.click('.crm-form button[type="submit"]');
+  await page.waitForFunction(() => /changed since/.test(document.getElementById('crmPanel').innerText));
+  expect(await page.inputValue('#crmPStep') === 'My step' && await page.inputValue('#crmPCash') === '1500', label + ': a lost race keeps every field typed here');
+  expect(await page.inputValue('#crmPAd') === 'Their ad' && /Next step was changed since, to \u201cTheir step\u201d/.test(await page.locator('#crmPanel').innerText()), label + ': over the newer copy, and says what theirs is');
+  expect(state.people[0].next_step === 'Their step', label + ': nothing was saved over theirs by itself');
+  await page.click('.crm-form button[type="submit"]');
+  await page.waitForFunction(() => !document.getElementById('crmPStep'));
+  expect(state.people[0].next_step === 'My step' && state.people[0].source_ad === 'Their ad' && state.people[0].cash_collected === 1500, label + ': saving again saves mine and leaves their other field');
+
+  // An address that is nobody.
+  await page.goto(origin + '/leads?v=person%3Anobody-like-this', { waitUntil: 'domcontentloaded' });
+  await page.waitForFunction(() => /That person is not in Leads/.test((document.getElementById('crmPanel') || {}).innerText || ''), null, { timeout: 30000 });
+  expect(true, label + ': an unknown address says that person is not in Leads');
+  expect(!errors.length, label + ': no page errors' + (errors.length ? ' (' + errors.join(' | ') + ')' : ''));
+  await ctx.close();
+}
+
 (async () => {
   if (SHOTS) fs.mkdirSync(SHOTS, { recursive: true });
   const server = await serve();
@@ -627,6 +789,8 @@ async function runClients(browser, origin, viewport) {
     await run(browser, origin, { width: 390, height: 844 });
     await runClients(browser, origin, { width: 1360, height: 860 });
     await runClients(browser, origin, { width: 390, height: 844 });
+    await runKept(browser, origin, { width: 1360, height: 860 });
+    await runKept(browser, origin, { width: 390, height: 844 });
   } finally { await browser.close(); server.close(); }
   console.log(failures.length ? `\ncrm-leads-browser: ${failures.length} of ${checks} failed` : `\ncrm-leads-browser: ${checks} checks passed`);
   process.exit(failures.length ? 1 : 0);

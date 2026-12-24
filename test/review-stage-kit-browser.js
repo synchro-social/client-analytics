@@ -223,7 +223,7 @@ async function run(browser, origin) {
       await q('[data-chg="' + k + '"]').click();
       await q('#ta').waitFor();
       assert.equal(await q('#scopeKit, #scopeItem, .rv-scope').count(), 0, 'no kit choice on the ' + k);
-      assert.match(await q('.cmp-top').innerText(), /Change to the/, 'the box names its part');
+      assert.match(await q('.cmp-top').innerText(), k === 'video' ? /^About the whole video/ : /Change to the/, 'the box names its part, or the whole video before it plays');
       if (k !== 'video') await q('#cmpCancel').click();
     }
     await q('#ta').fill(prefix + command);

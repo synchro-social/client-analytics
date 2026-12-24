@@ -219,7 +219,7 @@ async function previewKeys(page, source, label) {
       await r.fulfill({ status: 200, contentType: 'application/json', headers: { 'Access-Control-Allow-Origin': '*' }, body: JSON.stringify({ submissions: [{ slug: 'fixture-late' }] }) });
     });
     await t.page.evaluate(() => navTo('templates'));
-    await t.page.getByRole('button', { name: 'All templates' }).waitFor();
+    await t.page.getByRole('button', { name: 'Back to calendar' }).waitFor();
     await t.page.evaluate(() => navTo('calendar'));
     await settled(t, 'month');
     freeLists();

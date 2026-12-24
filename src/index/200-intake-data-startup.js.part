@@ -27,7 +27,8 @@ import { _calEsc } from './131-core-html.js';
 import { _calResolveClientAfterDataReady } from './134-calendar-prefs-mount.js';
 import { _calCacheRead, _calCacheWrite } from './150-calendar-hydration-import.js';
 import { _calRenderBody } from './160-calendar-organize-ui.js';
-import { CAL_NATIVE_TITLE_SEPARATOR, _calNativePostState } from './170-calendar-links-status.js';
+import { CAL_NATIVE_TITLE_SEPARATOR, _calNativePostState, svCalNativeSent } from './170-calendar-links-status.js';
+import { _calNativeSavedRefresh } from './180-calendar-native-post-media.js';
 import { PROD_CREATED_STATUS, PROD_WRITE_EF_URL } from './210-production-state-writes.js';
 import { _isClientLink, _isIntake } from './260-production-refresh-boot.js';
 import {
@@ -366,17 +367,21 @@ import { _kasperCalCachePrune } from './305-core-kasper-shared.js';
 
     // Undo puts every removed video back in its old place and keeps what was
     // typed into the others since. Empty boxes added after the removal give
-    // way, from the bottom, if the total would pass the cap.
+    // way, from the bottom, if the total would pass the cap; it never does.
     function undoLinearVideoCount() {
         if (!_linearCountUndo) return;
         const current = (saveLinearForm().videos || []).slice();
         let k = 0;
-        const entries = _linearCountUndo.map(e => e.removed ? e : { video: current[k++] || e.video, removed: false });
-        _linearCountUndo = null;
+        const entries = _linearCountUndo.map(e => ({ video: e.removed ? e.video : (current[k++] || e.video), removed: e.removed }));
         for (let i = entries.length - 1; i >= 0 && entries.length > LINEAR_MAX_VIDEOS; i--) {
-            if (!entries[i].removed && !_linearVideoHasContent(entries[i].video)) entries.splice(i, 1);
+            if (!_linearVideoHasContent(entries[i].video)) entries.splice(i, 1);
         }
-        _linearDrawVideos(entries.map(e => e.video));
+        // Still over the cap means every box is filled: only as many come back as fit, the rest stay on Undo.
+        let room = LINEAR_MAX_VIDEOS - entries.filter(e => !e.removed).length;
+        entries.forEach(e => { if (e.removed && room > 0) { e.removed = false; room--; } });
+        _linearCountUndo = entries.some(e => e.removed) ? entries : null;
+        _linearDrawVideos(entries.filter(e => !e.removed).map(e => e.video));
+        if (_linearCountUndo) { _linearCountUndoNote('One upload holds up to ' + LINEAR_MAX_VIDEOS + ' videos. Empty one to make room, or send the rest as a second upload.'); return; }
         _linearCountNote('Put back.');
     }
 
@@ -1069,7 +1074,9 @@ import { _kasperCalCachePrune } from './305-core-kasper-shared.js';
        longer blocks generation, it is joined with a labelled generated line
        instead of being replaced by or replacing it. */
     function _linearThumbnailBrief(video) {
-        return String(video && video.notes || '').trim();
+        // A post from the filming plan leaves this empty, for the automatic title (242-create-post-plan).
+        const notes = video && (video.thumbnail_notes != null ? video.thumbnail_notes : video.notes);
+        return String(notes || '').trim();
     }
 
     function _linearIntakeBatchTitle(clientName, surface) {
@@ -1829,6 +1836,7 @@ import { _kasperCalCachePrune } from './305-core-kasper-shared.js';
             // telemetry or the first Calendar materialization write.
             _linearIntakeValidateResult(job, result);
             job.result = result;
+            svCalNativeSent(job);   // the names typed for it are not unsaved any more
             job.stage = 'materializing_cards';
             _linearIntakeCheckpointOrSuspend(job);
         } else {
@@ -1842,6 +1850,7 @@ import { _kasperCalCachePrune } from './305-core-kasper-shared.js';
         job.stage = 'complete';
         _linearIntakeCheckpointOrSuspend(job);
         _linearIntakeRemoveIfCurrent(job.payload.request_id);
+        _calNativeSavedRefresh();   // Create Post may be open on it
         return result;
     }
 

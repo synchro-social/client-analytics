@@ -27,7 +27,7 @@ import {
   _syncviewSyncClientEntryRunHref
 } from './260-production-refresh-boot.js';
 import { mountSxrClientView } from './280-samples-cards-notes.js';
-import { _kasperResolveSubtab, _kasperState } from './305-core-kasper-shared.js';
+import { _kasperResolveSubtab, _kasperState, _kasperAddressTab, _kasperGotoTab } from './305-core-kasper-shared.js';
     // ── Market Research Brief Tab Renderers ───────────────────────────────────
     const _mrExternalLink=`<svg width="12" height="12" viewBox="0 0 16 16" fill="none"><path d="M6 3H3a1 1 0 0 0-1 1v9a1 1 0 0 0 1 1h9a1 1 0 0 0 1-1v-3M9 2h5m0 0v5m0-5L7 10" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
     const _mrEmpty=(msg)=>`<div style="color:var(--text-muted);font-size:0.84rem;font-style:italic;padding:24px 0;">${msg||'No data in this section.'}</div>`;
@@ -1189,8 +1189,6 @@ import { _kasperResolveSubtab, _kasperState } from './305-core-kasper-shared.js'
             document.body.classList.remove('prod-page'); // Back/Forward out of Production must restore body scroll
             document.getElementById('navHome').classList.toggle('active',nav==='home');
             document.getElementById('navLinear').classList.remove('active');
-            const navTpl=document.getElementById('navTemplates');
-            if(navTpl)navTpl.classList.remove('active');
             const navWl=document.getElementById('navWorkload');
             if(navWl)navWl.classList.remove('active');
             // Back/Forward into a client profile never reaches navTo, so the tab
@@ -1223,6 +1221,12 @@ import { _kasperResolveSubtab, _kasperState } from './305-core-kasper-shared.js'
             if (state.templatesTab === 'reels' || state.templatesTab === 'thumbnails') _templatesActiveTab = state.templatesTab;
             navTo('templates', false);
         } else if(state&&state.nav){
+            // One of Kasper's own pages: the section the address names, not the one that was open.
+            const section=state.nav==='kasper'?_kasperAddressTab():'';
+            if(section&&section!=='leads'&&section!==_kasperState.tab){
+                if(currentNav==='kasper'&&document.getElementById('kasperContent')){_kasperGotoTab(section);return;}
+                _kasperState.tab=section;
+            }
             navTo(state.nav,false);
         } else {
             /* A history entry with NO state is one this app did not create: a

@@ -191,6 +191,8 @@ const PICKER_SOURCES = [
      so it renders nothing -- stubbed rather than extracted with its storage
      readers. */
   "function _calNativeSavedBoxHtml() { return ''; }",
+  // Keeping the names and who does the work in this browser: test/create-post-names-kept-browser.js.
+  'function _calNativeDraftKeep() {}',
   extract('_calRenderNativePostChoice'),
   extract('_calNativePrevBatchPick'),
   // 180 is a module: it writes 170's dialog state through these setters.
@@ -224,6 +226,7 @@ function renderPicker(options, countEntries, clientName = 'Client A', stateExtra
     _sxrStaffPhoneActive: () => false,
     // The batch description box (241) is drawn by its own module; the picker only places its markup.
     _calNativeDescHtml: () => '',
+    svPlanOn: () => false, svPlanCreateWord: () => 'Create post', svPlanSync: () => {}, svPlanToggleHtml: () => '', svPlanStart: () => {}, svPlanLoad: () => {},   // no filming plan here: test/create-post-plan-browser.js
     document: {
       querySelector: selector => selector === '#calNativePostOverlay .cal-import-modal' ? modal : null,
       getElementById: () => null,
@@ -471,6 +474,7 @@ console.log('6) the post-count read is one bounded projection query that counts 
       _calStaffPhoneActive: () => false,
       _sxrStaffPhoneActive: () => false,
       _calNativeDescHtml: () => '',
+      svPlanOn: () => false, svPlanCreateWord: () => 'Create post', svPlanSync: () => {}, svPlanToggleHtml: () => '', svPlanStart: () => {}, svPlanLoad: () => {},   // no filming plan here: test/create-post-plan-browser.js
       setTimeout, clearTimeout,
       CAL_NATIVE_BATCH_COUNT_TIMEOUT_MS: 25,
       calState: { client: 'Client A' },
@@ -550,6 +554,7 @@ console.log('6) the post-count read is one bounded projection query that counts 
       _calStaffPhoneActive: () => false,
       _sxrStaffPhoneActive: () => false,
       _calNativeDescHtml: () => '',
+      svPlanOn: () => false, svPlanCreateWord: () => 'Create post', svPlanSync: () => {}, svPlanToggleHtml: () => '', svPlanStart: () => {}, svPlanLoad: () => {},   // no filming plan here: test/create-post-plan-browser.js
       CAL_NATIVE_BATCH_COUNT_TIMEOUT_MS: 25,
       calState: { client: 'Client A' },
       calClientSlug: name => String(name || '').trim() ? 'client-a' : '',

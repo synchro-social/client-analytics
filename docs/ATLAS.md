@@ -4,7 +4,7 @@
 
 Technical sections re-verified 2026-10-29 against client-analytics main `45c88a8` and the live catalogs, read-only: the Edge Function list (72 live, last re-read 2026-11-09; 78 entrypoint folders on main counted 2026-12-02), every database relation and its browser privileges (225), the database timer jobs (33, re-read 2026-11-09), the runtime switches, the n8n census (125 workflows, 56 active) and its credential names, and every workflow file. Each section carries its own date. Nothing was deployed, dispatched, edited or sent in a live system. Not re-read this pass: GitHub and Supabase Edge secret names (no read access from this session), the two private sibling repos, and Sheet tab lists; those rows say so. Earlier full pass: 2026-09-30 at `3caef657e0a832b265af33d67009ac4649c60112`.
 
-Find a name with your browser's Find command, or use the section links below. Each entry points to its owner. [State of things](STATE_OF_THINGS.md) sets priorities; [Find anything](FIND_ANYTHING.md) routes deeper questions; [Open repairs](ops/OPEN_REPAIRS.md) records unresolved work.
+Find a name with your browser's Find command, or use the section links below. Each entry points to its owner. New here? Read [Start here](START_HERE.md) first; [Find anything](FIND_ANYTHING.md) routes deeper questions; the [logbook](ops/repairs/README.md) says what changed and why.
 
 | Find | Open |
 | --- | --- |
@@ -69,8 +69,9 @@ Roles used below: **Admin** (Kasper and the owner), **SMM** (social media manage
 
 #### Top navigation
 
-- Order: **Today, Calendar, Samples, Templates, Filming, Post, Analytics** | **Workload, Linear (SyncLinear), Submit, Kasper**.
+- Order: **Today, Calendar, Samples, Post, Analytics** | **Workload, Linear (SyncLinear), Submit, Kasper**.
 - The first group follows the shared client (see the picker below); the second group is about people and ignores it.
+- **Templates** and **Filming Plans** have no tab (since 24 Dec 2026): they open from the globe menu on the client's Calendar. Their addresses (/templates, /filming-plans) and the "/" quick jump still work.
 - Every signed-in staff member sees all tabs, except:
   - **Kasper**: Admin only.
   - **Samples**: shown unless that browser has opted out.
@@ -92,11 +93,13 @@ Roles used below: **Admin** (Kasper and the owner), **SMM** (social media manage
 - Staff can also be granted "also sees" clients (another manager's clients, or one client); these show separately as "Also seeing". It never changes who owns the client.
 - Test clients are hidden from everyone, except that your own roster row can list your own test client, which then shows on your Today and in My clients only.
 - The same rule feeds Today and the picker, so they always agree.
+- **Covering for someone who is away** (Dec 2026, everyone at once, no switch): when an admin has named who covers for an account manager's time off, that person also sees the away person's clients on those days: in their own group in the client picker ("until" the last day), on Today and in Messages. It starts and ends by itself with the time off and never changes who owns the client. Typing in the picker also shows who runs each client. Clients see none of this.
 
 #### Quick jump
 
 - Press **/** anywhere (not while typing in a box, and not on SyncLinear, where / opens its own search). On touch screens use the magnifier next to the client picker.
 - Type part of a client and/or a tab, like "cal" or a client name plus "templates", and press Enter. The client becomes current and the tab opens. A tab alone just opens the tab; a client alone opens it on the tab you are on (or the Calendar from a team tab). Arrow keys move, Escape closes.
+- It also finds Today, Messages, Time Off, Onboarding and Leads by name, if you may open them.
 
 #### Phone layout
 
@@ -186,7 +189,7 @@ Roles used below: **Admin** (Kasper and the owner), **SMM** (social media manage
 
 #### Filming Plans
 
-- **Filming tab**: one master Google Doc per client. Search, **Refresh**, **Open**, and (Admin, SMM, Creative) **Add / update** and **Edit** (Doc link, notes).
+- **Filming Plans page** (/filming-plans, no tab; the Calendar's globe menu opens the client's Doc itself, and this page when none is linked): one master Google Doc per client. Search, **Refresh**, **Open**, and (Admin, SMM, Creative) **Add / update** and **Edit** (Doc link, notes).
 - **Kasper › Filming Plans** (Admin; **switched off 16 Dec 2026**, the code is kept to bring back): which clients need a new plan. Pills **need a plan** (10 or fewer pieces of upcoming content, no Doc, or an overdue plan), **soon** (11 to 20, or a plan due within 14 days), **covered** (21 or more). Content counts every active card that is undated or dated today or later. Each row has Open Doc and Calendar links, and a month grid.
 
 #### Caption prompts
@@ -198,6 +201,7 @@ Roles used below: **Admin** (Kasper and the owner), **SMM** (social media manage
 - Switch `pto_v1` is on. Open from the account menu (no tab). Every staff member: balances (Wellness available, Sick left, floating holiday), **Request time off** (Wellness, Sick, Floating holiday, Unpaid; SyncView counts business days; half-day option), **My requests** (cancel while pending), a **Team calendar** of approved absences and paid holidays, and who is away today.
 - Rules (server side): paid leave starts 60 days after the start date; wellness is earned monthly (capped per year, resets 1 January); 3 sick days a year; one floating holiday a year; only sick leave can be today or in the past; a warning when the start is under 14 days away.
 - **Kasper › Time Off** (Admin): **Pending requests** (**Approve** / **Deny** with a note), team calendar, member balances, **Log time off** (put leave on someone's record: member, type, dates, half day, note; a line shows what it uses from their balance; it is saved as approved, shows on the team calendar, and the member sees "Logged by" with no Cancel), **Add adjustment** (changes a balance only, never on the calendar), and **Member setup** (start date, enabled).
+  - **Who covers** (Admin): lists the approved time off of account managers that is not over yet, each with a menu to pick the person who covers, or "Nobody yet". Someone who is off on the same days says "Away too". Approving an account manager's time off asks for it right away. Cancelling the time off ends the cover. What the person who covers sees: "My clients" above. No switch; it appears once the database step of Dec 2026 is in.
 
 #### SMM weekly reports
 
@@ -228,6 +232,7 @@ Roles used below: **Admin** (Kasper and the owner), **SMM** (social media manage
   - A card marked **Trial only** lives here and leaves the Sheet, Month, Week and the undated list. Click it to open and edit its card. When you mark a card Trial only on the Sheet, it stays there until you leave the Sheet.
   - A trial that also goes to the feed shows on the calendar and in Trials. A trial with a winner is an ordinary post again, and so is an ended trial, unless it is marked Trial only: that one stays in Trials, as it never goes to the feed. Turn Trial only off and the card is back on the calendar.
   - On the staff desktop calendar, drag a post onto a date to schedule it. Escape or switching away cancels the drag. If someone changes the date while you carry the post, the calendar keeps their date and tells you what happened. Check the new date before trying again.
+  - **The due date follows a moved post** (Admin and SMM, no switch; clients never see it): when a post changes day (dragged on Month or Week, its date box, or **Set days**) and its video or thumbnail is still being made with a due date on or before the old day, the message about the move also says that due date. **Make it (day)**, or **Move them too** for several, moves it by the same number of days, never to a day that is over. **Undo** puts it back. Nothing moves unless you press it.
   - **A link to one card** opens it in the big window over Month (over Week for a person who works in Week, over Trials for a trial that is not on the calendar). On a phone it opens as its full-screen card. Your own view does not change: the next visit opens on the view you last chose. Close the window and the card keeps a purple ring until you open another card, pick a filter, press Escape or leave the page. A link to an archived card says so.
   - **Open in Sheet** puts the card in the middle of the Sheet with the same ring, and a message offers **Back to Month** (or Week, Trials, Review) for nine seconds.
   - A card link or **Open in Sheet** can show you a post your saved filters hide. Choosing a month, content or status filter on desktop applies it to every post again, including the one you opened.
@@ -243,7 +248,7 @@ Roles used below: **Admin** (Kasper and the owner), **SMM** (social media manage
     - On desktop you can zoom at one end of the Sheet and go straight to the other. Captions fit the new size as the cards come back into view.
   - **Sheet fits the window** (switch `sheet_fit_v1`, on for everyone since 31 Oct: every staff Sheet and every client link, desktop only). On a desktop: the Sheet ends where the cards end, so when the cards fit the page does not scroll up or down and the sideways scrollbar sits right under the cards; spacing is tighter at every size, and the thumbnail gives up a little height so the cards fit the window (the default size shows every card in full on a 1920 x 1000 screen; the smallest fits a MacBook Air); the wheel follows the gesture wherever the pointer is: up and down scrolls the page, a sideways swipe, tilt wheel or Shift+wheel slides the cards, an opened caption scrolls first, and when nothing scrolls up or down a normal wheel slides the cards. Client links also get the smallest card size while it is on. Phones are unchanged. With the switch off, the Sheet is exactly as it was before.
     - **The team's cards use the room that is left** (since 22 Dec 2026, same switch, not on client links): when the cards end above the bottom of the window, the picture grows first, then the closed captions show more lines, then the rows get a little more space, and what is still left is shared above and below the cards. The tallest card decides. Sliding sideways or editing does not change the size; a new window size, card size, client or filter does. A few cards that all fit stand in the middle.
-  - **Globe** ("Open profiles"): opens the client's Instagram, TikTok, YouTube and other profiles.
+  - **Globe**: what belongs to this client. First their Instagram, TikTok and YouTube, then **Filming plan** (opens the Google Doc in a new tab; "Not linked yet" opens the Filming Plans page, where it is added) and **Templates** (the client's Templates page). **Back to calendar** on both pages returns. On a phone it is in ⋮ More as **Profiles, plan and templates**.
   - **Notify client** (admins and SMMs only): sends the client one Slack alert that content is ready. It lists the posts that wait for the client, with a check box each; the message names the picked ones and has one Review now link.
   - **What the Post page did with a card** (since 23 Dec 2026, staff only): a post made on the Post page from a card shows on that card's date line, "Goes out today, 6:00 PM" or "Posted Mon 12/21, 9:01 AM", with the networks. The card's approved parts move to Scheduled by themselves. If it failed, the card is red and says "Didn't go out" with **Try again**, which opens the Post page with that card picked; the red ends with a retry or when somebody marks the card Posted. Posts made by hand on a phone, or from a file, are not known here and nothing is guessed about them.
   - **Instagram signed out** (since 23 Dec 2026, staff only, no switch): shows on the date line of a card whose post is still to go out to an Instagram that is signed out. **Reconnect** opens Post for Me. Hover the line for when the post goes out. It goes away by itself once the account works again.
@@ -276,8 +281,16 @@ Roles used below: **Admin** (Kasper and the owner), **SMM** (social media manage
 - **Who:** staff. Open it with **Create Post** on the Sheet.
 - **Choices in the dialog:**
   - **Video + Thumbnail**, **Video only** or **Thumbnail only**.
+  - **From the filming plan** or **Type them** (Calendar only, for a client whose filming plan has videos in it). The window opens on the choice you used last, and on the plan the first time.
+    - **From the filming plan** lists the videos of the plan's newest part, usually this month's. The month beside the list opens another part. Nothing is ticked at first. Tick the videos you want, or the box at the top for all of them, up to 50 at once when each has a thumbnail. **Create 3 posts** says how many you are about to make.
+    - A video that already has a card with the same name is grey and says "On the calendar".
+    - Press the arrow on a video to see its text. That text becomes the description of the video task, with a link back to the plan. You can change the name and the text there. This changes the posts, never the plan.
+    - In a new batch each post keeps its number from the plan. In a batch that already has posts, the numbers go on from there, and the text still says which video of the plan it is.
+    - The thumbnail's description stays empty, so its automatic title is written as usual.
+    - What you ticked and changed is kept, also while you look at **Type them**, close the window or refresh. If the plan was edited since, a renamed video keeps its tick and your text. One that was taken out stays in the list, marked "Not in the plan now", or a line says it is not ticked any more.
+    - If the plan can't be opened, the window says so, with **Try again**. **Type them** works as always.
   - **How many posts?** Type a number or use the minus and plus buttons. The name fields and preview update as you type. The limit is 100 sub-issues in total.
-  - **Post name(s)** are optional. You can type as soon as the window opens, while the editor and batch lists load. A read error leaves the text in the window.
+  - **Post name(s)** are optional, 160 letters at most (the window says so when a name is full). Names you have not created yet, and who does the work, come back after a refresh or a closed window. You can type as soon as the window opens, while the editor and batch lists load. A read error leaves the text in the window.
   - **Who edits the video?** Four choices, always in view:
     - **An editor** (the default): the list under it shows each editor's open videos and marks one as "(suggested)". If the list cannot be read it says "Assigned automatically".
     - **Me, with Claude**: you edit it yourself. Your name goes on the video, the edit bot stays off, and it does not wait under Needs assignment. The calendar's hover card and SyncLinear show it as "your name, with Claude".
@@ -347,6 +360,7 @@ Roles used below: **Admin** (Kasper and the owner), **SMM** (social media manage
   - **The arrows** go to the card before or after, in the order of the view behind: the Sheet with its filter, or the cards on screen in Month, Week and Trials.
 - **Status row:**
   - One pill each for **Video**, **Thumbnail** and **Caption**, with the statuses N/A, In Progress, For SMM Approval, Kasper Approval, Client Approval, Tweaks Needed, Approved, Scheduled and Posted.
+  - **Who has it (team only, since 24 Dec 2026, no switch):** each pill starts with a small icon for its part: a play mark for the video, a picture for the thumbnail, lines for the caption. While a video or a thumbnail is In Progress or Tweaks Needed, the first name of the person who has it stands beside the icon, or **Nobody yet** in an outline when nobody has it. Hold the mouse over the icon for the part's name, and over the name for the full name (", with Claude" when the videos were made that way). In any other status the part's own word stands there. The names are looked up when the calendar opens and at most every 30 seconds after that. To give it to somebody, open the task with its SyncLinear button on the picture. Month, Week, the video's window and clients do not show names.
   - **Set all to…** sets all three at once.
   - The card's overall status is its *worst* part, so one Tweaks Needed makes the whole card Tweaks Needed. N/A is ignored.
   - Review statuses are greyed out until there is something to review ("Add the video Frame link before sending it for approval", "Write the caption first"). Use N/A for a part the post will never have.
@@ -368,7 +382,7 @@ Roles used below: **Admin** (Kasper and the owner), **SMM** (social media manage
 #### Trial reels on the card
 - **What it is:** one video posted as several versions (Video A to G) that differ in the text hook. Each version goes out as an Instagram trial reel, and the winner is kept after 24 h.
 - **On the card:**
-  - An **arrow** sits before the pencil in every video card's Video row, as in the Thumbnail row (since 21 Dec 2026). Its dropdown holds everything about trials. **Turn on trial reels** is there for the staff `trial_reels_switch_staff` names (all staff today).
+  - An **arrow** sits before the pencil in every video card's Video row, as in the Thumbnail row (since 21 Dec 2026). Its dropdown holds everything about trials. **Turn on trial reels** is there for the staff `trial_reels_switch_staff` names (all staff today). Turning it on moves no part: a caption or thumbnail the account manager has not approved goes on waiting for them (since 24 Dec 2026).
   - When it's on, the row shows the versions as letters (see "On the card" under Trial version card, below). A card on the old rules shows a short state instead ("2/4 approved", "On trial · 17 h left") and an arrow to open the versions.
   - Each version has: paste its Frame.io link, change link, "New cut ready", **Drop this version** / Bring back, and, once the 24 h are over, a trophy (**Make this the winner**). Its "Video C is the winner · Undo" toast shows on the click; if the pick is refused, the toast goes and the page says why.
   - The client can say "Not this one" on a version; the team then sees "Client dropped" and drops it.
@@ -435,7 +449,7 @@ Roles used below: **Admin** (Kasper and the owner), **SMM** (social media manage
 
 #### Archive and restore
 - **Archive** (the card's x, or Select → Archive) asks you to confirm the post or group. Leaving the calendar or switching clients cancels that question. If a selected card vanishes, check the selection and try again. Only admins and SMMs can archive.
-- Archiving removes the card from the calendar and the client's view. Its linked video and thumbnail work items are moved to **Backlog**. If that step fails you get a notice to move them by hand.
+- Archiving removes the card from the calendar and the client's view. Its linked video and thumbnail work items are moved to **Backlog** in the same save, so closing or refreshing the page right after does not leave them open. If a move is still missing you get a notice to move it by hand.
 - ⋮ More → **Archived cards** (admins and SMMs only) lists archived cards from the last 30/60/90 days. Tab stays inside the list or its question. Escape goes back one step. While the button says **Checking**, closing the list cancels the check. Once you confirm, it says **Restoring** and the save finishes even if you leave. Restore keeps the caption, links, comments and approvals. It puts linked work back where possible and tells you if something changed meanwhile. If the old position is taken, check the end of the list. A warning tells you if the move could not be confirmed.
 
 #### Auto-posted
@@ -478,12 +492,13 @@ Roles used below: **Admin** (Kasper and the owner), **SMM** (social media manage
 #### Review tab (client side): Approve, Ask for a change, notes
 - On desktop the latest click selects the post or part immediately. Left and Right move through the parts. These shortcuts have no separate switch.
 - **What the client sees:** a strip of posts waiting for them ("N waiting for you"). Each post has a step bar with its parts: **Video, Thumbnail, Caption**, plus **YouTube title** on YouTube posts. A part is waiting for the client when it is at **Client Approval**. A green check means the part is approved. Orange means a change was asked.
+- **On a phone (since 23 Dec, no switch):** one post fills the screen. The video stands about three times bigger than before, and **Ask for a change** and **Approve** sit in a bar at the bottom of the screen that is always there. One line replaces the strip: the post's name, its day, how many are waiting, and an arrow each way to the other posts. Scrap clip, Finish and the conversation are under it, on scroll. The bar steps aside while the client types, and becomes **Next** or **Finish reviewing** once the part is answered. A phone held on its side has no bar.
 - **Video player:** the same player as the staff Notes view. It never plays on its own; there is a play button, and on desktop a speed button.
 - **Thumbnail full screen (added 6 Nov, no switch, read only):** clicking the thumbnail picture opens it full screen on a dark backdrop, the same on the client link, the SMM's Review tab and Kasper's Review Session (and the older card lists). It closes with Esc, a click outside the picture, or the X, and a keyboard reaches the picture (Tab, then Enter or Space) and keeps focus inside the viewer until it closes. A trial version's own thumbnail opens the same way. A carousel (a Drive folder of images) can be flipped through here as well, with an **Open in Drive** link, for every client. It never approves or changes anything.
 - **Buttons on a waiting part:**
   - **Approve the video / thumbnail / caption.** It shows "Approved" at once and saves. That part moves to Approved.
   - **Ask for a change** opens a box ("What should change on the …?"). **Ask for change** sends it and the part goes to Tweaks Needed. The client sees "Change asked" and the words they sent. Since the polish switch, the box stays open with "Sent" so they can add another change. Going to another part closes an empty box; words typed in it move to the message box, still about that part (since 22 Dec).
-  - **Edit the caption** (and the YouTube title). A client's caption edit replaces the caption itself, tells the team in a note (with the old caption), and counts as approving the caption. If the caption changed meanwhile, the client is asked **Replace caption**. A YouTube title edit never renames the post: it goes to the team as a change request ("Please use this title: …").
+  - **Edit the caption** (and the YouTube title). Words written and not sent stay in the box: looking at another post or part, or closing the window, and coming back opens the box on them again, with no Approve beside them until they are sent or cancelled. A client's caption edit replaces the caption itself, tells the team in a note (with the old caption), and counts as approving the caption. If the caption changed meanwhile, the client is asked **Replace caption**. A YouTube title edit never renames the post: it goes to the team as a change request ("Please use this title: …").
   - **Change my mind** on an approved part. The client cannot reopen it; this sends a note to the team ("Your team will reopen it"). On a trial card it asks for a change on that part.
   - **Scrap clip** (since 21 Dec, no switch), top right of the post. After an "are you sure" box it marks the video, thumbnail and caption **N/A** together (and a YouTube title under review), leaves the note "Client scrapped this clip." and moves on to the next post. It shows on every card the client can see, also one still in progress in Collaborative mode, but never once any part is Scheduled or Posted. On a card with a trial it ends the trial too, so no version of that clip can still go out (since 22 Dec), and it is gone once a version is out, scheduled or picked. The client cannot undo it; staff can set the statuses back. Its open tasks in SyncLinear close by themselves (see **Scrap clip** under Kasper's review). The team gets the usual client note ping when the video or, failing that, the thumbnail has a work item; without either the note is only on the card.
   - **Finish reviewing** saves nothing (each answer is already saved). It opens the next waiting post. It stays off with "Saving…" while an answer is still sending. When all is done: "All done. Your team has everything." With words still in the message box it asks first: **Send and finish** or **Finish without it** (since 22 Dec).
@@ -506,7 +521,9 @@ Roles used below: **Admin** (Kasper and the owner), **SMM** (social media manage
 - **Read only:** title, call to action, date, video and thumbnail links (open only), and part status pills. No archive, no status changes, no copy-link. The old "Approve post" bar on Sheet cards is switched off in code, so clients approve only on Review.
 - **Video button / thumbnail:** opens the in-app viewer (video on the left, notes on the right). Switch `frame_viewer_clients`: **on for all.** A client never sees Frame.io comments; staff do. A post with no playable Frame.io link falls back to the Frame.io link.
 - **Notes button:** opens the post's notes. The client can write a note, ask for a change, reply, and delete their own notes. They cannot mark things resolved or choose who sees a note.
-- **What shows:** with Collaborative mode off, only finished posts appear (every part Approved, Scheduled or Posted; a part marked N/A does not count, and a clip with all three parts N/A stays hidden), and in-progress status pills are hidden. Month and Week show undated posts read only under "Not scheduled yet (N)"; on a phone that list is folded behind one "Not scheduled yet N" row the client taps to open (since 31 Oct). Each part says **Needs your OK**, **In progress**, **Changes in progress**, **Approved**, **Scheduled** or **Posted**, the same words on the Sheet, Month and Week. "Needs your OK" pills are violet on the client link (red stays for staff). A client can never drag posts onto days.
+- **What shows:** with Collaborative mode off, the Sheet has only finished posts (every part Approved, Scheduled or Posted; a part marked N/A does not count, and a clip with all three parts N/A stays hidden). Month and Week also show the posts that wait for the client's OK (since 23 Dec), and one they just answered stays on its day for that visit. A part of such a post that the team is still making stays covered ("In production"). Posts still being made are never shown.
+- **The month in one line (since 23 Dec, clients only):** beside the month's name on a computer, under it on a phone: how many posts are posted, scheduled, approved, need the client's OK, and are being made. Posts being made are only counted there, never shown.
+- In-progress status pills are hidden while Collaborative mode is off. Month and Week show undated posts read only under "Not scheduled yet (N)"; on a phone that list is folded behind one "Not scheduled yet N" row the client taps to open (since 31 Oct). Each part says **Needs your OK**, **In progress**, **Changes in progress**, **Approved**, **Scheduled** or **Posted**, the same words on the Sheet, Month and Week. "Needs your OK" pills are violet on the client link (red stays for staff). A client can never drag posts onto days.
 - **The Google Sheet backup:** an older "SyncView Calendar" Google Sheet with per-client Calendar and Samples tabs was a mirror of the database. The onboarding guide calls it a "legacy mirror", and the owner calls the Sheet "a backup only". Clients never see it, and nothing a client does on the Sheet tab is read from it. Whether it is still updated today is (unconfirmed).
 
 #### Collaborative mode (client's side)
@@ -602,7 +619,7 @@ Roles used below: **Admin** (Kasper and the owner), **SMM** (social media manage
   - a select button ("Pick several samples to archive"), then **Archive** / **Done**.
   - the menu: **Share with client**, and **Archived samples** ("Restore one"; only for staff allowed to restore).
 - **"+" / Add the first sample:**
-  - For clients on the new save path, it opens the same **Create Post** dialog as the Calendar. That dialog creates the batch and the video and thumbnail work items, and has the same choices for who does the work: an editor or the designer, "Me, with Claude", the edit bot (video only), or "Not assigned".
+  - For clients on the new save path, it opens the same **Create Post** dialog as the Calendar. That dialog creates the batch and the video and thumbnail work items, and has the same choices for who does the work: an editor or the designer, "Me, with Claude", the edit bot (video only), or "Not assigned". There the window is called **Create Sample**.
   - For other clients it adds a blank card.
 - **Card:**
   - name and creative direction (with the eye button);
@@ -730,6 +747,7 @@ Roles used below: **Admin** (Kasper and the owner), **SMM** (social media manage
   - **Filming plan:** found from the client automatically. It cannot be edited here.
   - **Raw footage** and **Frame folder:** shared by the whole post. Editing one changes it on the parent and on every sub-issue.
   - **Deliverable file:** called **Thumbnail file** on graphics. This is the finished file for this sub-issue. A parent issue normally does not show it.
+- **What to change in the video** (video tasks, since 23 Dec 2026, no switch): under Assets, the Frame.io notes on the last version and the one before, each with its second. The editor presses **Done**, or **Can't do it** and says why. Kasper and the account manager see it on the review page. It shows only while the video is still being worked on or reviewed.
 - **Status words on each row:** Available, Missing, Not checked, Permission denied, Expired and so on. "Check links again" (called "Refresh access" until 19 Nov 2026) checks the sharing again.
 - **"from the content calendar / samples card / client / post"** means the link is borrowed from there. Editing a borrowed link changes what the Calendar shows too.
 - **Trial reels:** when a card has Trial reels on, the video sub-issue shows one "Deliverable file · Video A … E" row per version, each with its own Edit. Switch: `trial_reels_pages`, which is on for every client since 2 Nov 2026.
@@ -946,6 +964,8 @@ Double click the video to fill the screen. Double click again to return to the s
 - On a wide screen press the button under the part. On the one-part page pick the part first. On the main board **Approve video**, **Approve thumbnail** or **Approve caption** sends only that part on to the client. **Approve to SMM** on the graphics board and **Approve to Kasper** on the internal board keep their own destinations.
 - **Message** adds a team note. It does not change the status or count as an answer.
 - **Request change** starts with just this item. Sending it moves the part to Tweaks Needed. **Frame tweaks** is a shortcut on video that asks before it sends. **More** includes **Redo** for a general send-back without typing.
+- **Notes on the video** (since 23 Dec 2026, no switch): on a video that plays from Frame.io, Change opens a box that knows the second on screen. The video waits while you type. Before the video has played, Enter sends your change right away. Once it has played, **Enter adds the note** and the video plays on, so you can write as many as you like. **Send 3 changes** sends them all as one change request, and also writes each one on Frame.io at its second. **Whole video** makes a note about all of it, which is what a note is before the video plays. Press a note in the list to change it, or its cross to drop it. **Cancel** closes the box and keeps the notes: Change then says how many wait.
+- **What you asked last time** (since 23 Dec 2026, no switch): the conversation opens with the Frame.io notes of the version before, each with its second, and whether the editor ticked it. Press one to go to that second. Account managers see the same list in the video window. Clients never do.
 - **Approve after tweaks** sends a note to the editor. After the fix, the part goes to the client without another review by Kasper.
 
 **Request a lasting style change**
@@ -1074,6 +1094,8 @@ Double click the video to fill the screen. Double click again to return to the s
 - People are split into **Cold leads** (Dream 100, people we picked to reach out to) and **Warm leads** (ad leads, past calls, email list, referrals). Each section folds.
 - An **All / Cold / Warm** toggle shows one or both.
 - Overdue next steps are marked.
+- Test entries are held back; **Show N test entries** beside the count shows them. A client who is in Leads twice shows once, with "2 entries" beside the name; open them to see or merge the other.
+- A note or a change you typed but did not save is still there after a refresh, marked as not saved.
 
 **Stages:** To contact, Contacted, Replied, Call 1 booked, No-show, Call 1 done, Call 2 done, Gone quiet, Won, Lost. Hover a stage name for its meaning.
 
@@ -1201,7 +1223,7 @@ Read-only from `syncview_runtime_flags` on 2026-10-28. "All staff" means every s
 | `analytics_metrics_collect`, `analytics_top_videos_collect` | SyncView's own analytics collector | Off |
 | `linear_outbound_enabled`, `linear_legacy_parity_enabled` | Old Linear sync | Off (Linear is no longer used) |
 
-Background switches with nothing to click (`auth_enforcement`, `client_comment_gateway_enabled`, `client_profiles_authority`, `analytics_mirror_*`, `filming_plan_tabs_source`, `native_*`, `production_native_*`, `write_ui_overdue_due_bump`) are covered in the technical sections below and in [State of things](STATE_OF_THINGS.md).
+Background switches with nothing to click (`auth_enforcement`, `client_comment_gateway_enabled`, `client_profiles_authority`, `analytics_mirror_*`, `filming_plan_tabs_source`, `native_*`, `production_native_*`, `write_ui_overdue_due_bump`) are covered in the technical sections below.
 
 ### Still unconfirmed
 
@@ -1242,7 +1264,7 @@ Visibility below comes from page source and role checks. Shared rules live in [s
 
 | Screen | Who sees it | Fragment and purpose |
 | --- | --- | --- |
-| Today | Staff; SMM and admin see their own roster clients (an admin not on the roster sees all), plus the test client their own roster row lists; video and graphics see their own queue. | [097-today.js.part](../src/index/097-today.js.part). Daily work and review priorities; reads only. Client scope is the shared rule in [098-smm-clients.js.part](../src/index/098-smm-clients.js.part). |
+| Today | Staff; SMM and admin see their own roster clients (an admin not on the roster sees all), plus the test client their own roster row lists; video and graphics see their own queue. While someone is away, the person who covers sees those clients too. | [097-today.js.part](../src/index/097-today.js.part). Daily work and review priorities; reads only. Client scope is the shared rule in [098-smm-clients.js.part](../src/index/098-smm-clients.js.part). |
 | Analytics overview and client profile | Staff; verified client link sees its own profile. | [050-market-briefs.js.part](../src/index/050-market-briefs.js.part). Social metrics, top videos and period comparisons (`renderOverview`, `renderClient`); 095-shared-client opens it. |
 | Brief, market research and content summaries | Staff and scoped client profile. | [050-market-briefs.js.part](../src/index/050-market-briefs.js.part). Research tabs and content summary views; shared brief helpers, theme, toasts and the analytics cache live in [040-shared-briefs.js.part](../src/index/040-shared-briefs.js.part). |
 | Content Calendar and card dialog | Staff and scoped client link. | [134-calendar-prefs-mount.js.part](../src/index/134-calendar-prefs-mount.js.part). Calendar cards, the client-link sheet view and review state. |
@@ -1270,7 +1292,8 @@ Visibility below comes from page source and role checks. Shared rules live in [s
 | SyncLinear views and attribution | Staff. | [220-production-attribution-views.js.part](../src/index/220-production-attribution-views.js.part). List, board, filters, ownership and parents. |
 | SyncLinear create and canonical comments | Staff; client operations stay scoped. | [230-production-create-comments.js.part](../src/index/230-production-create-comments.js.part). Native creation and comment lifecycle. |
 | SyncLinear descriptions and images | Staff. | [240-production-description.js.part](../src/index/240-production-description.js.part). Brief editing and image attachments. |
-| SyncLinear trial reel file rows | Staff, behind `trial_reels_pages`. | [245-production-trial-versions.js.part](../src/index/245-production-trial-versions.js.part). One Deliverable file row per version in the video sub-issue's Assets. |
+| SyncLinear trial reel file rows | Staff, behind `trial_reels_pages`. | [245-production-trial-versions.js.part](../src/index/245-production-trial-versions.js.part). One Deliverable file row per version in the video sub-issue's Files. |
+| SyncLinear task opens on the work | Staff. | [246-production-task-work.js.part](../src/index/246-production-task-work.js.part). The description, the cut or the picture, what to change, and a few of the client's rules on an opened task. |
 | SyncLinear dates, assignees and labels | Staff; role and team gates apply. | [250-production-controls-data.js.part](../src/index/250-production-controls-data.js.part). Native work controls and read projection. |
 | SyncLinear thumbnail titles | Every signed-in staff member (no switch since 2026-10-29); only admins and SMMs can run it. | [255-production-thumbnail-titles.js.part](../src/index/255-production-thumbnail-titles.js.part). "Thumbnail titles" and "Write title" start a server run from the filming plan; a person's text is never overwritten without Keep mine. |
 | Submit | Admin and SMM; public intake has its own entry. | [200-intake-data-startup.js.part](../src/index/200-intake-data-startup.js.part). Native video and graphic submission. |
@@ -1442,7 +1465,7 @@ Direct browser access below means table SELECT grants (has_table_privilege), sch
 | `pto_adjustments` | Table. Time off balance adjustments. | [pto](../supabase/functions/pto/index.ts); [SQL readers and writers](../migrations/2026-07-15-pto-tracker.sql) | No direct browser SELECT grant. |
 | `pto_member_events` | Table. Append-only record of PTO member setup changes. | [SQL definition](../migrations/2026-10-10-pto-member-setup-audit.sql) | No direct browser SELECT grant; service role only. |
 | `pto_members` | Table. Private staff time off profiles. | [pto](../supabase/functions/pto/index.ts); [SQL readers and writers](../migrations/2026-07-15-pto-tracker.sql) | No direct browser SELECT grant. |
-| `pto_requests` | Table. Time off requests and decisions. | [pto](../supabase/functions/pto/index.ts); [SQL readers and writers](../migrations/2026-07-15-pto-tracker.sql) | No direct browser SELECT grant. |
+| `pto_requests` | Table. Time off requests and decisions. | [pto](../supabase/functions/pto/index.ts); [SQL readers and writers](../migrations/2026-07-15-pto-tracker.sql); [who covers](../supabase/migrations/20261224030000_time_off_cover.sql) | No direct browser SELECT grant. |
 | `public_intake_log` | Table. Public production submission audit. | [production-write](../supabase/functions/production-write/index.ts) | No direct browser SELECT grant. |
 | `quiz_intake_log` | Table. Quiz capture audit. | [quiz-capture](../supabase/functions/quiz-capture/index.ts) | No direct browser SELECT grant. |
 | `quiz_responses` | Table. Marketing quiz responses. | [quiz-capture](../supabase/functions/quiz-capture/index.ts) / [quiz-leads-list](../supabase/functions/quiz-leads-list/index.ts) | No direct browser SELECT grant. |
@@ -1655,6 +1678,7 @@ There are 75 entrypoint folders and one shared helper folder (`_shared`) here (c
 | <!-- atlas:edge thumbnail-revision-read -->[`thumbnail-revision-read`](../supabase/functions/thumbnail-revision-read/index.ts) | Staff and scoped client reviews obtain signed thumbnail revisions. | Live v77. [On merge](../.github/workflows/deploy-edge-functions-on-merge.yml) |
 | <!-- atlas:edge thumbnail-revision-scan -->[`thumbnail-revision-scan`](../supabase/functions/thumbnail-revision-scan/index.ts) | The scheduled scanner (pg_cron dispatch every 10 minutes) discovers Drive thumbnail changes. | Live v80. [On merge](../.github/workflows/deploy-edge-functions-on-merge.yml) |
 | <!-- atlas:edge note-reactions -->[`note-reactions`](../supabase/functions/note-reactions/index.ts) | Signed-in staff put an emoji on a note, or take their own back; kept on the card (`note_reactions`). | [On merge](../.github/workflows/deploy-edge-functions-on-merge.yml) |
+| <!-- atlas:edge frame-notes -->[`frame-notes`](../supabase/functions/frame-notes/index.ts) | Signed-in staff: what was asked on a video in Frame.io, on this version and the one before; the editor's Done or "Can't do it" (`frame_note_ticks`); and Kasper's timed notes written on Frame.io. | [On merge](../.github/workflows/deploy-edge-functions-on-merge.yml) |
 | <!-- atlas:edge staff-usage -->[`staff-usage`](../supabase/functions/staff-usage/index.ts) | Signed-in staff pages report the pages and tabs opened, how long they took and which tab an SMM approval came from ([guide](ops/STAFF_USAGE.md)). Write only. | [On merge](../.github/workflows/deploy-edge-functions-on-merge.yml) |
 | <!-- atlas:edge weekly-backup -->[`weekly-backup`](../supabase/functions/weekly-backup/index.ts) | Weekly off-site backup: the Cloudflare Worker `syncview-weekly-backup` (Sundays 07:17 UTC) starts it with `WEEKLY_BACKUP_KEY`; it copies every `public` table in small signed gzip parts into a new folder in the SyncView Backups Shared Drive and starts its own next step until `manifest.json` is written. Read only on the database. [Runbook](ops/WEEKLY_BACKUP.md). | Live v7 (deployed by hand 15 Dec, full run tested). [On merge](../.github/workflows/deploy-edge-functions-on-merge.yml) |
 | <!-- atlas:edge workload-plan -->[`workload-plan`](../supabase/functions/workload-plan/index.ts) | Staff reads native Workload; admin and SMM edit internal plan dates. | Live v65. [On merge](../.github/workflows/deploy-edge-functions-on-merge.yml); fallback [deploy-single-function.yml](../.github/workflows/deploy-single-function.yml) |
@@ -1923,6 +1947,7 @@ There are **54 workflow files** in this checkout. The GitHub catalog includes ad
 | --- | --- | --- |
 | <!-- atlas:action .github/workflows/backup-to-gitlab.yml -->[`backup-to-gitlab.yml`](../.github/workflows/backup-to-gitlab.yml) | Manual, Push to main | Copies main to the GitLab backup (GitHub is the main home since 2026-12-14). |
 | <!-- atlas:action .github/workflows/syncview-cloudflare-deploy.yml -->[`syncview-cloudflare-deploy.yml`](../.github/workflows/syncview-cloudflare-deploy.yml) | Manual, Push to main (site files) | Builds the SyncView site, runs its checks and browser gates, deploys to Cloudflare Pages project syncview and checks the live site. |
+| <!-- atlas:action .github/workflows/syncview-undo.yml -->[`syncview-undo.yml`](../.github/workflows/syncview-undo.yml) | Manual, main only | Puts an earlier release of the SyncView page back on Cloudflare Pages, or with "check" only says which one, then looks at the real site. The page alone: no function and no database. |
 | <!-- atlas:action .github/workflows/syncview-preview.yml -->[`syncview-preview.yml`](../.github/workflows/syncview-preview.yml) | Pull request (page files) | Builds the pull request's site and uploads it to Cloudflare Pages as a preview at `pr-<number>.<project>.pages.dev`; never touches the live address. |
 | <!-- atlas:action .github/workflows/calendar-unit-tests.yml -->[`calendar-unit-tests.yml`](../.github/workflows/calendar-unit-tests.yml) | Manual, Push (main), Pull request, Cron `23 8 * * *` (GitHub's own schedule) | Runs unit inventory and source checks, including atlas-sync; browser jobs split into parallel parts; the nightly run adds the slow walks marked `[night]`. |
 | <!-- atlas:action .github/workflows/client-entry-visible-boot.yml -->[`client-entry-visible-boot.yml`](../.github/workflows/client-entry-visible-boot.yml) | Manual, Push, Pull request | Checks client entry render without exposing private links. |
@@ -2073,7 +2098,7 @@ Verified 2026-10-29 against main 45c88a8 and the live catalog (read-only).
 | A client link is broken? | [Token verifier](../supabase/functions/client-token-verify/index.ts) and [Review link](../supabase/functions/client-review-link/index.ts); `clients` and `client_access` enrollment, then [client boot proof](truth/APP.md). Keep the real URL private. |
 | A client's details are wrong, or the Clients Info Sheet disagrees? | `client_profiles` is the authority; edit through [roster-write](../supabase/functions/roster-write/index.ts) or [client-profile-write](../supabase/functions/client-profile-write/index.ts), never the Sheet. A Sheet behind the database means `roster_sheet_outbox` rows are pending: they send only when one of those functions (or `copy_to_sheet`) runs. [Roster plan](plans/2026-10-02-roster-native.md). |
 | A TikTok post failed? | [Upload screen](../src/index/300-tiktok-upload.js.part); [tiktok-upload](../supabase/functions/tiktok-upload/index.ts) logs, `tiktok_uploads` row and Post For Me provider result. The n8n TikTok workflows and the `TikTokUpload` tab are retired. |
-| An Instagram Reel failed? | [Native Instagram function](../supabase/functions/instagram-upload/index.ts) logs, `instagram_uploads` row and Post For Me job result; [owner gates](STATE_OF_THINGS.md). |
+| An Instagram Reel failed? | [Native Instagram function](../supabase/functions/instagram-upload/index.ts) logs, `instagram_uploads` row and Post For Me job result. |
 | Analytics is stale or blank? | Collection is paused by owner decision (2026-10-06), so numbers stop at that point by design. Then [receipt-aware mirror reader](../supabase/functions/analytics-read/index.ts), `analytics_ingest_receipts` and [Sheet fallback owners](#google-sheets); [migration comparison](plans/2026-09-24-sheets-to-supabase.md). |
 | A card or sample vanished? | [Production writer](../supabase/functions/production-write/index.ts) or [Sample writer](../supabase/functions/sample-review-upsert/index.ts); `deliverables`, `calendar_posts`, `sample_reviews` and events; [repair ledger](ops/OPEN_REPAIRS.md). |
 | A post did not turn Posted by itself? | `calendar-auto-posted-tick` job and [calendar-auto-posted](../supabase/functions/calendar-auto-posted/index.ts) logs; the `calendar_auto_posted` switch and the post's exact "Scheduled" status. |
@@ -2214,6 +2239,7 @@ Each linked file contains table-creating DDL, including retained backup and temp
 | <!-- atlas:migration supabase/migrations/20261221230000_syncmate_changes.sql -->[`supabase/migrations/20261221230000_syncmate_changes.sql`](../supabase/migrations/20261221230000_syncmate_changes.sql) | `public.syncmate_changes` (who changed which card or calendar entry through SyncMate, with the undo; service role only) |
 | <!-- atlas:migration supabase/migrations/20261221233000_staff_usage.sql -->[`supabase/migrations/20261221233000_staff_usage.sql`](../supabase/migrations/20261221233000_staff_usage.sql) | `public.staff_usage_events` (staff usage log, kept 180 days) |
 | <!-- atlas:migration supabase/migrations/20261223180000_card_history_and_site_problems.sql -->[`supabase/migrations/20261223180000_card_history_and_site_problems.sql`](../supabase/migrations/20261223180000_card_history_and_site_problems.sql) | `card_history_v1` (who did what to a card), `site_problems_v1` (what went wrong lately), names on problem reports; `docs/ops/SITE_LOGGING.md` |
+| <!-- atlas:migration supabase/migrations/20261224000000_frame_note_ticks.sql -->[`supabase/migrations/20261224000000_frame_note_ticks.sql`](../supabase/migrations/20261224000000_frame_note_ticks.sql) | `public.frame_note_ticks` (the editor's Done or "Can't do it" on a Frame.io note) |
 
 ## Verification limits and keeping this map true
 

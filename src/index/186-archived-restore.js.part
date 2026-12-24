@@ -6,12 +6,12 @@ import {
   WRITE_UI_PRODUCTION_WRITE_URL, _calAssertSavingOn, _calSaveSignal, _calUpsertFetch, _calUpsertHeaders,
   _syncviewEfHeaders, _writeUiNativeId, _writeUiRecordFailure, computeOverallStatus
 } from './120-calendar-flags-write-repair.js';
-import { calClientSlug, calState } from './130-calendar-model-cache.js';
+import { _calSyncUrlCard, calClientSlug, calState } from './130-calendar-model-cache.js';
 import { _calArchivedRemove, _calRefsForPost } from './134-calendar-prefs-mount.js';
 import { loadCalendarPosts } from './150-calendar-hydration-import.js';
 import { _isClientLink } from './260-production-refresh-boot.js';
 import {
-  _sxrArchivedRemove, _sxrReorderFetch, _sxrUpsertFetch, computeSampleOverallStatus, loadSxrCards, sxrClientSlug, sxrState
+  _sxrArchivedRemove, _sxrReorderFetch, _sxrSyncUrlCard, _sxrUpsertFetch, computeSampleOverallStatus, loadSxrCards, sxrClientSlug, sxrState
 } from './270-samples-model.js';
 import { _svWait } from './133-core-loading-skeletons.js';
 /* ARCHIVED CARDS AND SAMPLES: SEE THEM, RESTORE ONE (Calendar and Samples).
@@ -21,8 +21,9 @@ import { _svWait } from './133-core-loading-skeletons.js';
    Restore puts a card (or sample) back exactly as it was. The card's own row is
    written through the SAME route archive uses (calendar-upsert, or
    sample-review-upsert), with the same minimal body, and each linked work item
-   goes back to the exact status it had, through the guarded production-write
-   status operation with expected values. This file never writes a table
+   goes back to the exact status it had: the server does it in the card's own save
+   (card_archive_moves_tasks), and this file looks afterwards and moves what is
+   left through the guarded production-write status operation with expected values. This file never writes a table
    directly, never touches the client approve or request-changes paths, and
    never edits the frozen writers. Reads are the same public-key REST reads the
    Calendar and Production already make. */
@@ -112,10 +113,12 @@ import { _svWait } from './133-core-loading-skeletons.js';
             .sort((a, b) => Date.parse(b.ts) - Date.parse(a.ts));
         const latest = events[0];
         if (!latest) return { action: 'to', target: 'todo', reason: 'no_record', text: 'to ' + _arxLabel('todo') };
-        const pl = latest.payload && typeof latest.payload === 'object' ? latest.payload : {};
-        const own = String(pl.surface || '').toLowerCase() === surface && Date.parse(latest.ts) >= (archivedAtMs || 0) - 60000;
-        if (!own) return { action: 'left', reason: 'moved', text: 'left alone, it moved since' };
-        const from = String(latest.from_status || '').toLowerCase();
+        const isOwn = e => String((e.payload && e.payload.surface) || '').toLowerCase() === surface && Date.parse(e.ts) >= (archivedAtMs || 0) - 60000;
+        if (!isOwn(latest)) return { action: 'left', reason: 'moved', text: 'left alone, it moved since' };
+        /* The server parks the task with the card, and a page opened before it learned that parks it a second time, Backlog
+           to Backlog. The archive's first line has the answer. The same rules: card_archive_moves_tasks (migration 20261224040000). */
+        const real = events.find(e => isOwn(e) && String(e.from_status || '').toLowerCase() !== 'backlog');
+        const from = String((real || latest).from_status || '').toLowerCase();
         if (!from || from === 'backlog' || from === 'triage') return { action: 'to', target: 'todo', reason: 'was_backlog', text: 'to ' + _arxLabel('todo') };
         return { action: 'to', target: from, reason: 'exact', text: 'back to ' + _arxLabel(from) };
     }
@@ -199,9 +202,18 @@ import { _svWait } from './133-core-loading-skeletons.js';
         const enc = encodeURIComponent(nativeId);
         const [cur, events] = await Promise.all([
             _arxRest('production_deliverables_browser_v1?select=id,status,updated_at&id=eq.' + enc + '&limit=1'),
-            _arxRest('deliverable_events?select=ts,action,from_status,to_status,payload&deliverable_id=eq.' + enc + '&action=eq.status_change&order=ts.desc&limit=30')
+            _arxRest('deliverable_events?select=ts,action,from_status,to_status,payload&deliverable_id=eq.' + enc + '&action=in.(status_change,card_archived)&order=ts.desc&limit=30')
         ]);
         return { current: cur && cur[0] || null, events: events || [] };
+    }
+    /* The server moves a card's tasks in the same save as the card. Has this one arrived? An unanswered read is a no. */
+    async function _arxItemStatus(nativeId) {
+        const rows = await _arxRest('production_deliverables_browser_v1?select=status,updated_at&id=eq.' + encodeURIComponent(nativeId) + '&limit=1');
+        return rows && rows[0] || null;
+    }
+    async function svArxParked(nativeId) {
+        try { return !!nativeId && ['backlog', 'canceled', 'duplicate'].includes(String((await _arxItemStatus(nativeId))?.status || '').toLowerCase()); }
+        catch (e) { return false; }
     }
     async function _arxFreshRow(kind, slug, id) {
         const k = ARX_KIND[kind];
@@ -252,6 +264,8 @@ import { _svWait } from './133-core-loading-skeletons.js';
         try { if (!_isClientLink) row = await _arxFreshRow(kind, slug, id); } catch (e) { /* the plain sentence */ }
         if (_arxSlug(kind) !== slug) return;   // they went to another client meanwhile
         if (!row || String(row.status) !== 'Archived') { showNotify(title, words); return; }
+        // The address lets go of it, or every refresh would say this again.
+        if (svRoute.hash().endsWith('/' + encodeURIComponent(id))) (kind === 'sxr' ? _sxrSyncUrlCard : _calSyncUrlCard)('');
         const name = '"' + (String(row.name || '').trim() || 'That ' + ARX_KIND[kind].noun) + '"';
         showNotify('This ' + ARX_KIND[kind].noun + ' was archived', name + ' is not on the board any more.' + (_arxCan() ? ' You can bring it back from the archived ' + ARX_KIND[kind].nouns + '.' : ''),
             _arxCan() ? { actionLabel: ARX_KIND[kind].title, onAction: () => _arxOpen(kind) } : undefined);
@@ -438,8 +452,13 @@ import { _svWait } from './133-core-loading-skeletons.js';
         return items;
     }
     /* Throws unless the server says the card is live again (arxRefused: it said no, so nothing changed). */
-    async function _arxSaveCard(kind, slug, id, status) {
+    async function _arxSaveCard(kind, slug, fresh, status) {
+        const id = fresh.id;
         let refused = false;
+        /* First the browser's own note that hides a card for a minute after its archive. Taken away after the answer, a
+           refresh right after the press kept the note, and the card stayed hidden although it was back. */
+        if (kind === 'sxr') _sxrArchivedRemove(slug, [id, fresh.linear_issue_id, fresh.graphic_linear_issue_id].filter(Boolean));
+        else _calArchivedRemove(slug, _calRefsForPost(fresh).concat([id]));
         try {
             let resp;
             if (kind === 'sxr') resp = await _sxrUpsertFetch(slug, { client: slug, sample: { id, status, updated_at: new Date().toISOString() }, comments_base_at: '' }, 'ui');
@@ -462,8 +481,6 @@ import { _svWait } from './133-core-loading-skeletons.js';
     /* The card is live again: put it in its place and its tasks back where they were. */
     async function _arxSettle(kind, slug, fresh, items) {
         const id = fresh.id;
-        if (kind === 'sxr') _sxrArchivedRemove(slug, [id, fresh.linear_issue_id, fresh.graphic_linear_issue_id].filter(Boolean));
-        else _calArchivedRemove(slug, _calRefsForPost(fresh).concat([id]));
         const slot = _arxOrderSlot(fresh, _arxLive(kind));
         /* Position: only when a live card holds the old slot. */
         let positionPending = false;
@@ -492,7 +509,9 @@ import { _svWait } from './133-core-loading-skeletons.js';
         for (const i of items) {
             if (i.plan.action !== 'to') { lines.push({ name: i.name, text: i.plan.text, kind: i.plan.action === 'left' ? 'left' : 'stay' }); continue; }
             try {
-                await _arxGatewayMove(kind, fresh, i.component, i.plan.target, i.read);
+                // Already there: the server did it with the card. Still in Backlog: it could not, so the page does.
+                const now = await _arxItemStatus(_writeUiNativeId(fresh, i.component)).catch(() => null);
+                if (String(now?.status || '').toLowerCase() !== i.plan.target) await _arxGatewayMove(kind, fresh, i.component, i.plan.target, now ? { current: now } : i.read);
                 lines.push({ name: i.name, text: 'moved ' + i.plan.text, kind: 'move' });
             } catch (e) {
                 if (e && (e.status === 409 || /conflict/i.test(e.code || ''))) {
@@ -511,7 +530,7 @@ import { _svWait } from './133-core-loading-skeletons.js';
         if (!fresh || String(fresh.status || '').toLowerCase() !== 'archived') return '';
         if (_arxOnBoard('cal', slug) && _arxDuplicateOwner(fresh, _arxLive('cal'))) throw new Error('another card uses its tasks');   // Restore in the list says which
         const items = await _arxItems('cal', fresh, Date.parse(fresh.updated_at));
-        await _arxSaveCard('cal', slug, id, _arxRestoreStatus('cal', fresh));
+        await _arxSaveCard('cal', slug, fresh, _arxRestoreStatus('cal', fresh));
         const { positionPending, lines } = await _arxSettle('cal', slug, fresh, items);
         return [positionPending && 'its place', lines.some(l => l.kind === 'left') && 'its tasks'].filter(Boolean).join(' and ');
     }
@@ -568,7 +587,7 @@ import { _svWait } from './133-core-loading-skeletons.js';
             arxSaving.add(key);
             _arxRenderModal();
             /* 4. The card write: the same body archive sends, with a live status. */
-            try { await _arxSaveCard(kind, slug, id, status); }
+            try { await _arxSaveCard(kind, slug, fresh, status); }
             catch (e) {
                 if (!_arxCurrent(visit)) { showToast('Could not confirm the restore. Check the archived ' + k.nouns + '.'); return; }
                 await _arxDialog({ title: 'Couldn\'t restore this ' + k.noun, msg: e?.arxRefused || e?.calWritePaused
@@ -611,4 +630,4 @@ import { _svWait } from './133-core-loading-skeletons.js';
     Object.assign(window, {
         _arxOpen
     });
-export { _arxCan, svArxMissing, svArxUndo };
+export { _arxCan, svArxMissing, svArxParked, svArxUndo };

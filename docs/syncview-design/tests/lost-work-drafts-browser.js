@@ -321,9 +321,21 @@ async function openProd(S, page) {
     await D.evaluate((id) => _prodCommentBegin('del_vid_1', 'add', id), rid); await sleep(500);
     await D.fill('.prod-composer-input', 'A reply I did not post');
     await leave(D);
+    Object.assign(S.comments[0], { can_edit: true, can_resolve: true, can_delete: true });
     const E = await S.newPage(); await openProd(S, E);
     const rv = await E.evaluate(() => ({ v: (document.querySelector('.prod-composer-input') || {}).value, ctx: (document.querySelector('.prod-composer-form') || {}).textContent }));
     check(rv.v === 'A reply I did not post' && /Replying to thread/.test(rv.ctx || ''), 'P2: a reply draft comes back still marked as a reply');
+    // Opened by its number, as shared links do: the buttons under a comment work the same (24 Dec 2026).
+    await E.evaluate(() => { _prodDraftDiscard('del_vid_1'); _prodState.openId = 'VID-T1'; _prodRender(); }); await sleep(500);
+    const under = '[data-prod-comment-id="' + rid + '"] .prod-comment-action';
+    await E.click(under + ':text-is("Reply")'); await sleep(300);
+    check(/Replying to thread/.test(await E.evaluate(() => (document.querySelector('.prod-composer-form') || {}).textContent || '')), 'P3: Reply works on a task opened by its number');
+    const calls = await E.evaluate(() => [...document.querySelectorAll('.prod-comment-action')].map(b => b.getAttribute('onclick')));
+    check(calls.length >= 4 && calls.every(c => c.includes('del_vid_1')), 'P3: Reply, Edit, Resolve and Delete carry the row id, not the number (' + calls.length + ' buttons)');
+    const asked = E.waitForRequest(r => r.method() === 'POST' && /resolve/.test(r.postData() || '') && (r.postData() || '').includes(rid), { timeout: 5000 }).then(() => true, () => false);
+    await E.click(under + ':text-is("Resolve")', { timeout: 5000 }).catch(() => {});
+    check(await asked, 'P3: Resolve reaches the server on a task opened by its number');
+    check(E.errors.length === 0, 'P3: no page errors ' + JSON.stringify(E.errors));
     await S.close();
   });
   // ================= D: Production description =================
@@ -370,6 +382,34 @@ async function openProd(S, page) {
     check(!!S.lastIntake && (await draftKeys(B)).length === 0, 'X1: creating works and clears the draft');
     await B.evaluate(() => _calOpenNativePost()); await B.waitForSelector('#calNativePostCreate', { timeout: 10000 }); await sleep(1500);
     check(((await B.evaluate(() => (document.querySelector('#calNativePostOverlay input.cal-native-name-input') || {}).value)) || '') === '' && (await noteText(B, '#calNativePostOverlay')) === null, 'X1: the next dialog starts empty');
+    await S.close();
+  });
+  // ================= F: the SyncLinear list keeps its filters through a refresh =================
+  await section('SyncLinear filters', async () => {
+    const S = await createEnv(); const A = await S.newPage(); await S.openProduction(A);
+    const rows = (p) => p.locator('[data-prod-row]').count();
+    const all = await rows(A);
+    const status = await A.evaluate(() => _prodFilterFields().status.values()[0]);
+    const client = await A.evaluate(() => _prodFilterFields().client.values()[0]);
+    await A.evaluate(([s, c]) => { _prodToggleFilterValue('status', s); _prodToggleFilterValue('client', c); }, [status, client]);
+    const kept = await rows(A);
+    await S.openProduction(A);   // a full load in the same tab, as Refresh is
+    check(await A.locator('[data-prod-filter-pill]').count() === 2 && await rows(A) === kept, 'F1: both filters are still on after a refresh, with the same ' + kept + ' of ' + all + ' rows');
+    await A.evaluate(() => _prodClearFilters());
+    await S.openProduction(A);   // a full load in the same tab, as Refresh is
+    check(await A.locator('[data-prod-filter-pill]').count() === 0, 'F1: cleared filters stay cleared');
+    await A.evaluate((s) => _prodToggleFilterValue('status', s), status);
+    const B = await S.newPage(); await S.openProduction(B);
+    check(await B.locator('[data-prod-filter-pill]').count() === 0 && await rows(B) === all, 'F1: a new tab starts with the whole list');
+    // Signing out with no Workload board on screen forgets both pages' filters.
+    const left = await A.evaluate(() => {
+      sessionStorage.setItem('syncview_workloadFilters_v1', JSON.stringify({ team: 'all', editor: 'all', client: 'Fixture' }));
+      const before = !!sessionStorage.getItem('syncview_prod_filters_v1');
+      _syncviewStaffPurgeSensitiveState();
+      return [before, sessionStorage.getItem('syncview_workloadFilters_v1'), sessionStorage.getItem('syncview_prod_filters_v1')].join();
+    });
+    check(left === 'true,,', 'F1: signing out forgets the filters of both pages, with no Workload board on screen (' + left + ')');
+    check(A.errors.length === 0 && B.errors.length === 0, 'F1: no page errors ' + JSON.stringify(A.errors.concat(B.errors)));
     await S.close();
   });
   // ================= S: storage that throws =================

@@ -24,9 +24,9 @@ Nobody picks the speed by hand. `scripts/ci-changes.js` reads the files of the p
 3. **Look at it.** A pull request that changes the page gets a preview at `https://pr-<number>.syncview.pages.dev/`. It runs on the live backend, so use the test client for anything you save. For a visible change, show the owner the preview or screenshots before merge.
 4. **Green means every check passed** on the exact commit you merge. A walk that fails gets one automatic second try; a walk that needed it is still a bug to chase (the run prints a warning).
 5. **Merge** (squash). Light and Normal: the thread merges its own change. Careful: the supervisor merges after one independent review. Never merge on red, never skip or weaken a test to get green.
-6. **Live.** The site publishes by itself on merge. Edge Functions deploy by themselves on merge, the saving functions too. A merge that adds a migration holds its functions until the migration is applied.
+6. **Live.** The site publishes by itself on merge, and the run then opens ten pages on the real site, the test client's own link among them (`qa/live-look.js`, about 10 seconds). If that last step is red the new page is already live: open the site, and undo it if it is broken. Edge Functions deploy by themselves on merge, the saving functions too. A merge that adds a migration holds its functions until the migration is applied.
 7. **Check it on the real site, then say it is live.** "Live" means merged, published, and seen working.
-8. **Write it down once:** the pull request text says what and why; the supervisor's daily record gets one line.
+8. **Write it down once:** the pull request text says what and why; the supervisor's daily record gets one line. A change in how the system behaves also gets a logbook note (below).
 
 ## What runs when
 
@@ -38,7 +38,12 @@ Nobody picks the speed by hand. `scripts/ci-changes.js` reads the files of the p
 
 ## Undo
 
-- A page change: revert the merge; the site publishes the old page.
+- **A page that is broken for people right now:** press [SyncView undo](https://github.com/synchro-social/client-analytics/actions/workflows/syncview-undo.yml), "Run workflow", and leave the boxes as they are. The release before the live one is back within a minute or two, with no build and no pull request, and the run ends with a look at the real site. To put a certain release back, type its commit; to see first what it would do, tick "Only say what would happen". Then **revert the merge**, because the next publish of main replaces the page again.
+  - If a publish is running, wait for it to end first: GitHub keeps one waiting run only, so another merge behind it can push a waiting undo out. After pressing, see that the run started.
+  - Only the page goes back. Edge Functions and the database stay as they are, so a release that needs a new function or column is undone with the two lines below.
+  - Without GitHub: Cloudflare, Workers & Pages, `syncview`, Deployments, the three dots beside a release, "Rollback to this deployment". Cloudflare keeps 30 days of releases, and always the newest 100.
+  - Forward again: run [SyncView Cloudflare deploy](https://github.com/synchro-social/client-analytics/actions/workflows/syncview-cloudflare-deploy.yml) by hand; it publishes main.
+- A page change that can wait: revert the merge; the site publishes the old page.
 - An Edge Function: revert the merge; the merge lane deploys the old source.
 - A migration: its `*.ROLLBACK.sql`, applied by hand.
 
@@ -50,6 +55,10 @@ Nobody picks the speed by hand. `scripts/ci-changes.js` reads the files of the p
 - A really big feature ships behind a runtime flag, on for the owner first. Normal fixes and polish ship to everyone.
 - n8n workflows are never edited without the owner's go in that same request.
 
-## Follow-ups
+## The logbook
 
-`docs/ops/OPEN_REPAIRS.md` stays append-only for anything that changes how the system behaves. A small leftover from a review goes in a GitHub issue, not the ledger.
+Anything that changes how the system behaves gets one note, in **its own small file**: `docs/ops/repairs/YYYY-MM-DD-few-words.md`, with `# Title` on the first line, then why, what changed, what is left, the tests and the undo. No number; refer to it by its file name. [How to write one](repairs/README.md). `node scripts/repair-notes.js <words>` searches all notes, old and new.
+
+`OPEN_REPAIRS.md` holds notes 1 to 933 and is closed since 23 Dec 2026: everyone wrote to its end, so changes made at the same time clashed there. The safety checks refuse a new entry in it. If your branch still has one, move its text to a new file and take main's copy of `OPEN_REPAIRS.md`.
+
+A small leftover from a review goes in a GitHub issue, not the logbook.

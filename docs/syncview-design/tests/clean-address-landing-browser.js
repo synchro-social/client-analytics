@@ -72,6 +72,27 @@ const nav = page => page.evaluate(() => typeof currentNav === 'string' ? current
       check(await addr(page) === '/workload?sxr=1', 'staying on the same tab keeps its address');
       await context.close();
     }
+    // 3a. Kasper's pages: Back goes one page back inside them, and only then out of them.
+    {
+      const { context, page, errors } = await openStaff(browser, port, '/workload');
+      await page.evaluate(() => { try { sessionStorage.setItem('syncview_kasper_unlocked', 'ok'); } catch (e) {} navTo('kasper'); });
+      await page.waitForFunction(() => currentNav === 'kasper' && document.querySelector('[data-kasper-tab]'), null, { timeout: 20000 });
+      await page.waitForTimeout(400);
+      const start = await addr(page), tabNow = () => page.evaluate(() => document.getElementById('kasperContent').getAttribute('data-kasper-page'));
+      for (const t of ['review', 'replies', 'clients', 'clients', 'hiring-process']) { await page.evaluate(k => _kasperGotoTab(k), t); await page.waitForTimeout(150); }
+      const walk = [];
+      for (let i = 0; i < 3; i++) { await page.goBack(); await page.waitForTimeout(400); walk.push(await nav(page) + ' ' + await tabNow().catch(() => '') + ' ' + await addr(page)); }
+      check(walk.join(', ') === 'kasper clients /kasper/clients, kasper replies /kasper/replies, kasper review /kasper', 'Back walks Kasper\'s pages one by one, a second press of the same page is no step (' + walk.join(', ') + ')');
+      await page.goForward(); await page.waitForTimeout(400);
+      check(await tabNow() === 'replies' && await addr(page) === '/kasper/replies', 'and Forward goes on one page');
+      await page.goBack(); await page.waitForTimeout(300);
+      for (let i = 0; i < 2 && await nav(page) === 'kasper'; i++) { await page.goBack(); await page.waitForTimeout(500); }
+      check(await nav(page) === 'workload', 'and Back from the first of them leaves (from ' + start + ', got ' + await nav(page) + ')');
+      await page.goForward(); await page.waitForTimeout(600);
+      check(await nav(page) === 'kasper', 'Forward comes back in (got ' + await nav(page) + ' ' + await addr(page) + ')');
+      check(!errors.length, 'no page errors: ' + errors.join(' | '));
+      await context.close();
+    }
     // 3b. A switch in the address is saved before it is dropped (Codex on PR 1798).
     {
       const { context, page } = await openStaff(browser, port, '/?wl2=0&v2=0');

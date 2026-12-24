@@ -111,10 +111,10 @@ async function open(opts) {
       state.writes.push({ name, method: req.method(), body });
       return json(route, { ok: false, error: 'offline_harness' }, 403);
     }
-    const fixtureRead=body&&(body.action==='list'||name==='workload-plan'&&body.action==='native_snapshot_v2'||name==='production-write'&&['description_read','asset_access_read','labels_read','assignee_options'].includes(body.action)||name==='production-comments'&&body.deliverable_id&&Object.keys(body).every(key=>['deliverable_id','limit','before','include_feedback','source_surface','card_id','component'].includes(key)));
+    const fixtureRead=body&&(body.action==='list'||name==='brain'&&body.action==='read'||name==='workload-plan'&&body.action==='native_snapshot_v2'||name==='production-write'&&['description_read','asset_access_read','labels_read','assignee_options'].includes(body.action)||name==='production-comments'&&body.deliverable_id&&Object.keys(body).every(key=>['deliverable_id','limit','before','include_feedback','source_surface','card_id','component'].includes(key)));
     if (!isRest && src !== undefined && !fixtureRead) state.writes.push({ name, body });
     if (src === undefined) {
-      if (!isRest && req.method() !== 'GET') { state.writes.push({ name, body }); return json(route, { ok: false, error: 'offline_harness' }, 403); }
+      if (!isRest && req.method() !== 'GET') { if (!fixtureRead) state.writes.push({ name, body }); return json(route, { ok: false, error: 'offline_harness' }, 403); }
       return json(route, isRest ? [] : { ok: true });
     }
     try { return json(route, typeof src === 'function' ? (isRest ? src(req) : src(body, req)) : src); } catch (e) { return json(route, { ok: false, error: 'offline_harness_refused' }, 500); }

@@ -307,10 +307,14 @@ export function effectiveFields(v, ctx) {
  *   - a card sent on whole (sentOnWhole for Kasper or the client) gives every live version's three parts the SMM's
  *     stamp, as the system ("carried from the card's send");
  *   - kasperOnRoute, computed once with the card's status: false gives every live version's parts kasper_skipped.
+ * cardStatus is the video's, and it speaks for the video only (Sidney, 23 Dec 2026: a caption waits for the account
+ * manager's approval before the client sees it): a thumbnail or caption the card (`card`) still has with the account manager gets
+ * neither stamp, and a version that already has parts keeps them, because startParts read them off the card just now.
  * Versions that need neither keep parts null. card_letter is mainLetter now (never a blind 'A'); a card version
  * outside A to E stays v1. Returns { rules, card_letter, parts: { <version id>: parts } }.
  */
-export function decideRules(versions, { cardStatus, mainLink, now }) {
+const BEFORE_SMM_OK = ["", "In Progress", "Rocio Approval", "Video Review", "For SMM Approval", TWEAKS];
+export function decideRules(versions, { cardStatus, card, mainLink, now }) {
   const vs = versions || [];
   const status = clean(cardStatus, 40);
   const letter = mainLetter(vs, mainLink);
@@ -320,19 +324,20 @@ export function decideRules(versions, { cardStatus, mainLink, now }) {
   if (!V2_LETTERS.includes(letter)) return v1;
   const whole = sentOnWhole(vs, "kasper", status) || sentOnWhole(vs, "client", status);
   const skipKasper = !kasperOnRoute(vs, status);
+  const unread = (p) => p !== "video" && !!card && BEFORE_SMM_OK.includes(clean(card[CARD_STATUS_COLUMN[p]], 40));
   const parts = {};
   if (whole || skipKasper) {
-    for (const v of vs.filter(live)) {
+    for (const v of vs.filter((x) => live(x) && !hasParts(x))) {
       const rec = {};
       for (const p of PARTS) {
-        const r = partRecord(v, p);
+        const r = rec[p] = partRecord(v, p);
+        if (unread(p) && v.status !== STATUS.approved) continue;
         if (v.status === STATUS.approved) {
           r.smm_ok_at = r.smm_ok_at || now; r.client_ok_at = r.client_ok_at || now;
           if (!skipKasper) r.kasper_ok_at = r.kasper_ok_at || now;
         }
         if (whole && !r.smm_ok_at) { r.smm_ok_at = now; r.smm_ok_by = "system: carried from the card's send"; }
         if (skipKasper) r.kasper_skipped = true;
-        rec[p] = r;
       }
       parts[v.id] = rec;
     }
