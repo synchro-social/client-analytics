@@ -228,7 +228,7 @@ import { svpName, svpOwnStatus, svpSetStatus } from './415-phone-edit.js';
 
     function _svpNtFeed(p) {
         const all = [], pid = p.id;
-        _noteOutboxFor(pid, e => !!e.cut && e.state === 'sending').forEach(_noteOutboxResume);
+        _noteOutboxFor(pid, e => (!!e.cut || !!e.to) && e.state === 'sending').forEach(_noteOutboxResume);
         _noteOutboxFor(pid, e => !_noteOutboxLive.has(e.id) && !e.cut && _noteOutboxInList(p, e.id) && _noteOutboxGet(e.id)?.state === 'sending').forEach(e => _noteOutboxDrop(e.id));
         // Marked as not sent, yet the server's own list has it (a reload cut off its answer): finish it, once. The same id never makes a second note.
         _noteOutboxFor(pid, e => e.state === 'failed' && !_noteOutboxLive.has(e.id) && !_svpNt.again.has(e.id) && _calComponentsFor(p).some(c => _calCommentsFor(p, c).some(m => m.canonical && m.id === e.id))).forEach(e => { _svpNt.again.add(e.id); setTimeout(_noteOutboxRetry, 0, e.id); });
@@ -355,17 +355,19 @@ import { svpName, svpOwnStatus, svpSetStatus } from './415-phone-edit.js';
         const N = _svpNt, p = svpPost(N.pid), words = N.box.value.trim(), role = _calCommentRole();
         if (!p) return svpSay('This post is no longer on the calendar. Your words are kept.');
         if (!words || N.busy || (!N.reply && !N.who)) return;
-        let comp = '', body = words;
+        let comp = '', body = words, root;
         if (N.reply) {
             const t = _svpNtThreadOf(N.reply);
             if (!t || t.root.deleted || t.root._outbox) { N.err = 'That note is gone. Your words are still here.'; return _svpNtBox(); }
-            comp = t.comp;
+            comp = t.comp; root = t.root;
         } else {
             comp = _calComposeCompOf(p, N.comp);
             if (comp === 'video' || svTrialNotesFilter(p)) body = svTrialNotesBody(p, words, comp);
         }
+        // Where it belongs, so it also goes while another client is open (326, _msgSendAway).
+        const to = _isClientLink ? {} : { to: { slug: N.client, name: calState.client, comp, audience: root ? _calMsgAudience(root) : N.who, round: root?.round } };
         const e = _noteOutboxPut({ id: _calMintCommentId(), surface: 'notes', kind: N.reply ? 'reply' : 'note', pid: p.id, comp, parent_id: N.reply || null, body, author: _calCurrentAuthor(), author_member_id: _calCurrentAuthorId() || undefined, role,
-            audience: N.reply ? undefined : role === 'client' ? 'client' : N.who, is_tweak: false, created_at: new Date().toISOString(), at: Date.now(), state: 'sending' });
+            audience: N.reply ? undefined : role === 'client' ? 'client' : N.who, is_tweak: false, ...to, created_at: new Date().toISOString(), at: Date.now(), state: 'sending' });
         const reply = N.reply;
         if (!reply) { N.sent = true; if (N.held) { _calDropRequest(N.held); N.held = null; } }
         N.err = ''; N.box.value = '';

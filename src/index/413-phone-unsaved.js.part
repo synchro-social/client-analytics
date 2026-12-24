@@ -193,6 +193,8 @@ import { svpOnClient } from './450-phone-menu.js';
         svpSay(navigator.onLine === false ? 'No internet. Not saved yet.' : `Not saved: ${_svpShort(p ? svpName(p) : left.name)}${p ? '' : ', ' + left.client}`, 'Try again', () => svpFix(pid), 9000);
         _svpFailBox = { pid, el: _toastEl };
     }
+    // A post or a conversation opens: the small message goes, but not one about a change of another post that is not saved.
+    function svpHush(pid) { if (!_toastEl || _toastEl !== _svpFailBox?.el || _svpFailBox.pid === String(pid)) hideToast(); }
     // true when the change is in; says it when it is not.
     async function svpLanded(pid) {
         await _svpIn(pid);
@@ -222,6 +224,7 @@ import { svpOnClient } from './450-phone-menu.js';
             const p = _svpOnShow(pid), left = svpUnsaved(pid);
             _svpTold.add(pid);
             svpSay(`Not saved: ${_svpShort(p ? svpName(p) : left.name)}${p ? '' : ', ' + left.client}`, 'Show', () => p ? svpCalShow(pid, true) : svpOnClient(left.client, () => svpCalShow(pid, true)), 9000);
+            _svpFailBox = { pid, el: _toastEl };
         }, 1500);
     }
 
@@ -267,4 +270,4 @@ import { svpOnClient } from './450-phone-menu.js';
     window.svpHear.push((kind, d) => kind === 'ask' && _svpAskedToo(d.title, d.msg));
     // It can have asked just before this interface was there.
     setTimeout(() => { if (document.querySelector('#confirmOverlay.active') && _svpAskedToo(document.getElementById('confirmTitle').textContent, document.getElementById('confirmMsg').textContent)) dismissConfirm(); }, 0);
-export { svpClash, svpFix, svpHearSave, svpLanded, svpLetGo, svpSaidWhy, svpTrouble, svpTroubleHtml, svpTurn, svpUnsaved, svpWish };
+export { svpClash, svpFix, svpHearSave, svpHush, svpLanded, svpLetGo, svpSaidWhy, svpTrouble, svpTroubleHtml, svpTurn, svpUnsaved, svpWish };

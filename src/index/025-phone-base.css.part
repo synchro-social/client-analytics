@@ -196,8 +196,8 @@
         html.sv-phone-new body .sv-toast:has(.is-quiet) { flex-wrap: wrap; justify-content: flex-end; width: max-content; max-width: min(calc(100vw - 28px), 380px); }
         html.sv-phone-new body .sv-toast:has(.is-quiet) .sv-toast-msg { flex: 1 0 100%; padding: 13px 10px 0 0; }
         html.sv-phone-new body .sv-toast-action { min-width: 44px; height: 48px; padding: 0 10px; background: none; color: inherit; font: inherit; font-weight: 700; }
-        /* "There is a new version" (350): a line above the bottom bar, and hours later a sheet that stays. */
-        #svp #svUpdateBar { position: static; flex: none; max-width: none; margin: 12px 10px 0; padding: 0 0 0 18px; gap: 0; border-radius: 14px; background: var(--svp-card); color: var(--svp-ink); font: 500 15px/1.25 'Plus Jakarta Sans', system-ui, sans-serif; box-shadow: none; transform: none; animation: none; pointer-events: auto; }
+        /* "There is a new version" (350): a line above the bottom bar, behind whatever opens over the page, and hours later a sheet that stays. */
+        #svp #svUpdateBar { position: static; z-index: auto; flex: none; max-width: none; margin: 12px 10px 0; padding: 0 0 0 18px; gap: 0; border-radius: 14px; background: var(--svp-card); color: var(--svp-ink); font: 500 15px/1.25 'Plus Jakarta Sans', system-ui, sans-serif; box-shadow: none; transform: none; animation: none; pointer-events: auto; }
         #svp #svUpdateBar .sv-up-txt { flex: 1; }
         #svp #svUpdateBar button { min-width: 44px; height: 48px; padding: 0 12px; background: none; color: inherit; font-size: 15px; font-weight: 700; text-align: center; }
         #svp #svUpdateBar .sv-up-x { padding: 0 0 4px; font-size: 22px; font-weight: 400; color: var(--svp-soft); }
