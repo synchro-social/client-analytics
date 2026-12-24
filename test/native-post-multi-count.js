@@ -68,6 +68,7 @@ vm.runInContext([
   // (test/submit-video-notes-and-tab-icons.js); stub both so a change there
   // cannot silently rewrite what this suite measures, which is the ARITHMETIC.
   'var PROD_CREATED_STATUS = "todo";',
+  'function svPlanOn() { return false; }',   // posts typed by hand; from the plan: test/create-post-plan-browser.js
   'function _linearVideoBrief() { return ""; }',
   'function _linearThumbnailBrief() { return ""; }',
 ].join('\n'), sandbox);
