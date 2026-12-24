@@ -190,7 +190,7 @@ import { svpOpen } from './430-phone-post.js';
         S.asked = want;
         const ids = [...new Set(all.map(k => k.slice(k.indexOf('|') + 1)))], who = tdyState.who, reads = [];
         for (let i = 0; i < ids.length; i += 80) reads.push(_tdyRest('calendar_posts', 'select=id,client,name,thumbnail_url,asset_url,graphic_status_at,updated_at&id=' + _tdyIn(ids.slice(i, i + 80).map(encodeURIComponent)) + '&order=client.asc,id.asc'));
-        Promise.all(reads).then(r => { if (who !== tdyState.who) return; r.flat().forEach(p => S.cards.set(_svpCardKey(p.client, p.id), p)); if (svpHere() === 'today' || S.open) svpTodayPaint(); }).catch(() => { S.asked = null; });
+        Promise.all(reads).then(r => { if (who !== tdyState.who) return; r.flat().forEach(p => S.cards.set(_svpCardKey(p.client, p.id), p)); all.forEach(k => { const c = S.cards.get(k); if (!c || !('thumbnail_url' in c)) S.cards.set(k, { ...c, thumbnail_url: '' }); }); if (svpHere() === 'today' || S.open) svpTodayPaint(); }).catch(() => { S.asked = null; });
     }
     /* The list as it stands, for the next opening. Only as it opens: nothing unfolded, no job chosen. */
     function _svpTdySave() {

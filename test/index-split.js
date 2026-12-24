@@ -214,6 +214,9 @@ for (const force of ['split', 'parts']) {
   t(['window.svpStep =', 'window.svpFrame ='].every(w => start.includes(w) && !page.includes(w)) && !/phone-start \*\//.test(page), 'phone: so do its Back button and its frame');
   t(page.split(name).length === 2 && !page.includes('%SV_PHONE_START%'), 'phone: the page names the file once, for the switch (002) to ask for');
   t(Buffer.byteLength(page) < before.get('index.html').length - 180000, 'phone: the page is that much smaller (' + before.get('index.html').length + ' -> ' + Buffer.byteLength(page) + ' bytes)');
+  // _headers lets a phone that has the file use it at once; the rule must still name it.
+  const rule = /^\/(js\/\S+)\*\n +Cache-Control: .*stale-while-revalidate/m.exec(fs.readFileSync(path.join(SRC, '..', '..', '_headers'), 'utf8'));
+  t(rule && name.startsWith(rule[1]) && [...before.keys()].every(k => !k.startsWith(rule[1])), 'phone: the cache rule in _headers is for this file and no other');
   let refused = false; try { phoneStart(new Map([['index.html', Buffer.from('<html></html>')]]), entries, bufs, false); } catch (e) { refused = true; }
   t(refused, 'phone: a page without them is refused');
 }

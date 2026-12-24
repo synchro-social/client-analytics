@@ -5,7 +5,7 @@ import { _trlInherits, _trlPartShown, _trlShape, svTrialNotesCopy, svTrialNotesL
 import { _calNotesWarm, _calOpenCommentCount } from './190-calendar-approval-comments.js';
 import { svCarouselFolderOf, svCarouselImageUrl, svCarouselList } from './191-carousel-preview.js';
 import { _isClientLink } from './260-production-refresh-boot.js';
-import { _svpWide, svpAll, svpBars, svpCalm, svpEsc, svpFogOn, svpHere, svpIcon, svpLayer, svpMove, svpNow, svpOn, svpOne, svpPicIn, svpPost, svpRoot, svpSay, svpSettle, svpToastAt, svpWhen } from './410-phone-base.js';
+import { _svpWide, svpAll, svpBars, svpCalm, svpEsc, svpFogOn, svpHere, svpIcon, svpLayer, svpMove, svpNow, svpOn, svpOne, svpPicIn, svpPost, svpRatio, svpRoot, svpSay, svpSettle, svpToastAt, svpWhen } from './410-phone-base.js';
 import { SVP_SCRUB, svpHasVideo, svpPlayer } from './412-phone-player.js';
 import { svpFix, svpHush, svpTroubleHtml, svpVersionWish, svpWish } from './413-phone-unsaved.js';
 import { SVP_FIELD, svpDaySheet, svpName, svpOwnStatus, svpStatusSheet, svpText, svpVersionStatus, svpVersionText } from './415-phone-edit.js';
@@ -107,10 +107,10 @@ import { svpNotes, svpNotesNew, svpNotesStuck } from './435-phone-notes.js';
     function _svpHeadOn() {
         const N = _svpNow;
         if (!N) return;
-        const media = svpOne('.svp-media', N.el), t = svpOne('.svp-pic', media)._svpTiny, y = N.opened ? _svpPanel.pan.scrollTop : N.start, gap = N.gap;
+        const media = svpOne('.svp-media', N.el), tall = svpRatio(svpOne('.svp-pic', media)), y = N.opened ? _svpPanel.pan.scrollTop : N.start, gap = N.gap;
         svpOne('.svp-head', N.el).classList.toggle('is-on', y > gap - 60); N.el.classList.toggle('is-low', y < 20);
         // A picture that does not fill the screen stays in the middle of what the panel leaves free, its top never cut.
-        media.style.setProperty('--up', t && t.ratio < 1.5 ? -Math.max(0, Math.min(y / 2, _svpPanel.half() / 2, (gap - Math.min(N.W, 460) * t.ratio) / 2 - 8)) + 'px' : '0px');
+        media.style.setProperty('--up', tall && tall < 1.5 ? -Math.max(0, Math.min(y / 2, _svpPanel.half() / 2, (gap - Math.min(N.W, 460) * tall) / 2 - 8)) + 'px' : '0px');
     }
     // Can a person see "Not saved" on the open post right now?
     function svpMarkSeen(pid) {
@@ -201,7 +201,7 @@ import { svpNotes, svpNotesNew, svpNotesStuck } from './435-phone-notes.js';
         t.classList.toggle('is-none', !cap); if (w.classList.contains('is-cut') && w._cap !== cap) { w._cap = cap; requestAnimationFrame(() => w.classList.toggle('is-long', t.scrollHeight > t.clientHeight + 4)); }
         const stuck = svpNotesStuck(p);
         put('[data-a=notes] em', stuck ? 'Not sent' : [(N.unread = svpNotesNew(p)) && 'New', notes && notes + ' open'].filter(Boolean).join(' \u00b7 ')); svpOne('[data-a=notes] em', box).classList.toggle('is-bad', stuck);
-        const pic = svpOne('.svp-media .svp-pic', el), flat = () => { pic.classList.toggle('is-flat', !!pic._svpTiny && pic._svpTiny.ratio < 1.5); _svpHeadOn(); };
+        const pic = svpOne('.svp-media .svp-pic', el), flat = () => { const tall = svpRatio(pic); pic.classList.toggle('is-flat', !!tall && tall < 1.5); _svpHeadOn(); };
         svpPicIn(pic, svTrialNotesCopy(p), 390); flat(); if (!pic._flat) { pic._flat = true; pic.addEventListener('svp-pic', () => { flat(); setTimeout(() => svpOne('.svp-first', el)?.remove(), 260); }); }   // once the sharp one has faded in under it
     }
     addEventListener('resize', () => { if (_svpNow) { const pan = _svpPanel.pan, low = pan.scrollTop < 2; _svpSize(); if (!low && pan.scrollTop < _svpPanel.half()) pan.scrollTop = _svpPanel.half(); } });

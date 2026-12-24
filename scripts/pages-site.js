@@ -31,6 +31,7 @@
  *   - _redirects, the host's rule file (Cloudflare Pages): it serves the app page
  *     itself at every clean address, so no address hops through a stub or
  *     404.html (scripts/build-route-stubs.js writes it from the router's list);
+ *   - _headers, the host's rule file for how long a phone may keep a file;
  *   - the directories the app loads at run time: js/ (the split parts),
  *     nav-icons/, thumbnail-styles/, onboarding-ai/, onboarding-audio/,
  *     onboarding-video/.
@@ -58,6 +59,7 @@ const PAGE_FILES = ['index.html', '404.html'];
 const BUILD_FILES = ['version.json'];
 const PUBLISHED_FILES = [
   'CNAME',
+  '_headers',
   '_redirects',
   'synchro-social-favicon.png',
   'synchro-social-logo.png',

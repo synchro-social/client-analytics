@@ -1,0 +1,5 @@
+# Cloudflare Pages' rule file for what it says about a file (scripts/pages-site.js publishes it).
+# The new phone interface waits for its first file before it draws anything (src/index/002). Its name changes with its
+# contents, so a phone that has it uses it at once and asks again behind the picture. Only phones with that interface ask for it.
+/js/sv-phone-start-*
+  Cache-Control: public, max-age=0, stale-while-revalidate=31536000

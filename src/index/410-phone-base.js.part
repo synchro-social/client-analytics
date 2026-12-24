@@ -145,6 +145,8 @@ import { svpAgain } from './440-phone-today.js';
         img.onerror = next;
         next();
     }
+    // Height by width of the picture in a box: of the big one once it is there, else of the small soft one. Either can come first. 0 = not known yet.
+    const svpRatio = box => { const m = svpOne('img.ok', box); return m ? m.naturalHeight / m.naturalWidth : box._svpTiny?.ratio || 0; };
     // All sizes are read before anything is written: in turns, each picture makes the browser lay out the page again.
     const _svpFitQ = [];
     function svpPicFit(...boxes) {
@@ -403,7 +405,16 @@ import { svpAgain } from './440-phone-today.js';
         // Android says 'resize' once while the phone is still turning: say it again when the width is really there.
         new ResizeObserver(() => { if (_svpOn && root.clientWidth !== wide) dispatchEvent(new Event('resize')); }).observe(root);
     }
-    function _svpStart() { if (_svpOn) return; _svpOn = true; window.svpFrame(); _svpWire(); _svpRoute(); }
+    // Google's rules for the plain letters are kept for the next opening (002), under a name of their own, so nothing replaces them later. Asked once a week.
+    function _svpLetters() {
+        const KEY = 'sv-phone-letters', link = document.querySelector('link[href*="Plus+Jakarta"]');
+        try { if (Date.now() - JSON.parse(localStorage.getItem(KEY)).at < 6048e5) return; } catch (e) {}
+        if (link) fetch(link.href).then(r => r.ok ? r.text() : '').then(css => {
+            const own = [...css.matchAll(/\/\* latin \*\/\s*(@font-face\s*\{[^}]*\})/g)].map(m => m[1].replace(/(font-family:)[^;]+/, "$1'SV Letters'").replace(/(font-display:)[^;}]+/, '$1optional')).join('');
+            if (own) localStorage.setItem(KEY, JSON.stringify({ at: Date.now(), css: own }));
+        }).catch(() => {});
+    }
+    function _svpStart() { if (_svpOn) return; _svpOn = true; window.svpFrame(); _svpWire(); _svpRoute(); setTimeout(_svpLetters, 5000); }
     function _svpStop() {
         if (!_svpOn) return;
         window.svpStep.leave(() => {});
@@ -416,4 +427,4 @@ import { svpAgain } from './440-phone-today.js';
         else if (document.getElementById('content')?.childElementCount) navTo(currentNav, false);
     }
     svAreaRegister('phone', { start: _svpStart, stop: _svpStop });
-export { SVP_ICON, SVP_MON, _svpRoute, _svpWide, svpAll, svpAsk, svpAt, svpBars, svpCalm, svpEsc, svpFogOn, svpGo, svpHead, svpHere, svpIcon, svpIso, svpLayer, svpMove, svpNow, svpOn, svpOne, svpPage, svpParts, svpPicFit, svpPicIn, svpPicUrl, svpPost, svpRoot, svpSay, svpSettle, svpSheet, svpShown, svpSkin, svpTag, svpToastAt, svpView, svpWhen };
+export { SVP_ICON, SVP_MON, _svpRoute, _svpWide, svpAll, svpAsk, svpAt, svpBars, svpCalm, svpEsc, svpFogOn, svpGo, svpHead, svpHere, svpIcon, svpIso, svpLayer, svpMove, svpNow, svpOn, svpOne, svpPage, svpParts, svpPicFit, svpPicIn, svpPicUrl, svpPost, svpRatio, svpRoot, svpSay, svpSettle, svpSheet, svpShown, svpSkin, svpTag, svpToastAt, svpView, svpWhen };
