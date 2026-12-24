@@ -76,6 +76,7 @@ async function pendingMetadataCase(surface) {
   const ctx = isCalendar ? {
     _isClientLink: false,
     _calPendingEdits: { card: bucket },
+    _calForgetFailed: () => {}, _calLastSignedIn: '',
     _calSaveInFlight: { card: Promise.resolve() },
     _calAwaitCardSave: async () => 'waiting',
     calState: { client: 'fixture', posts: [{ id: 'card' }] },
@@ -123,6 +124,7 @@ async function cacheOnlyRetryBlockedCase(surface) {
   const ctx = isCalendar ? {
     ...common,
     _calPendingEdits: { card: pending }, _calSaveInFlight: {},
+    _calForgetFailed: () => {}, _calLastSignedIn: '',
     calState: { client: 'fixture', posts: [post] }, calClientSlug: () => 'fixture',
     _calCacheWrite: () => true, _calRenderBody: () => {},
     _calUpsertFetch: async () => { sourceWrites++; }

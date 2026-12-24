@@ -100,6 +100,54 @@ async function run(cardWrite) {
     await A.evaluate(() => window.dispatchEvent(new Event('online')));
     await sleep(2500);
     check(S.upserts.length === mark, lane + ': coming online does not resend a refused save (' + (S.upserts.length - mark) + ' write(s))');
+
+    // 4. Words and a status that wait for the connection belong to who made them. That person signs out, and somebody
+    //    else signs in on the same page: nothing of it goes out by itself under the second name. It goes as soon as
+    //    the first person is back.
+    const signIn = id => A.evaluate(id => {
+      _syncviewStaffIdentitySave({ key: 'k-' + id, role: 'admin', member: { id, name: 'Person ' + id, role: 'admin' }, verified_at: new Date().toISOString() });
+      _syncviewAcceptStaffVerification();
+    }, id);
+    const keys = [];
+    A.on('request', r => {
+      if (r.method() === 'POST' && /\/functions\/v1\/(calendar-upsert|calendar-card-write|production-write|deliverable-write)/.test(r.url())) keys.push(r.headers()['x-syncview-key'] || 'nobody');
+    });
+    for (const [failed, mine, status] of [[true, 'Mine, not theirs', 'For SMM Approval'], [false, 'Mine again', 'In Progress']]) {
+      const before = S.card('p_t1').video_status;
+      await signIn('m1');
+      S.offline = true;
+      await A.evaluate(() => window.dispatchEvent(new Event('offline')));
+      check(await typeCaption(A, 'p_t1', mine) === 'ok', lane + ': a caption typed while offline, before signing out (' + mine + ')');
+      await A.evaluate(to => _calStatusPick('p_t1', to, 'video'), status);
+      check(await waitFor(async () => await markOf(A, 'p_t1') === 'error', 8000), lane + ': it is not saved yet');
+      // Both ways round: the status has failed too when they sign out, or it is still on its way.
+      if (failed) check(await waitFor(() => A.evaluate(() => !_calSaveInFlight.p_t1 && !_calPendingEdits.p_t1), 15000), lane + ': the status has failed too');
+      await A.evaluate(() => _syncviewStaffSignOut());
+      keys.length = 0;
+      // The connection comes back with somebody else signed in already, or with nobody.
+      if (failed) await signIn('m2');
+      S.offline = false;
+      if (!failed) {
+        await A.evaluate(() => window.dispatchEvent(new Event('online')));
+        await sleep(2500);
+        check(!keys.length, lane + ': signed out, nothing goes out without a name (' + keys.join(',') + ')');
+        await signIn('m2');
+      }
+      await A.evaluate(() => window.dispatchEvent(new Event('online')));
+      await sleep(3000);
+      check(!keys.length && S.card('p_t1').video_status === before, lane + ': nothing goes out under the name of somebody else (' + keys.join(',') + ')');
+      await A.evaluate(() => _syncviewStaffSignOut());
+      await A.evaluate(() => { _syncviewOpenStaffIdentity(); });   // the real sign-in form this time
+      await A.waitForSelector('#staffIdentityKey');
+      await A.evaluate(() => {
+        document.getElementById('staffIdentityMember').value = 'm1';
+        document.getElementById('staffIdentityKey').value = 'k-m1';
+        document.getElementById('staffIdentityKey').form.requestSubmit();
+      });
+      check(await waitFor(async () => S.card('p_t1').caption === mine && S.card('p_t1').video_status === status, 9000),
+        lane + ': the first person is back, and both are saved (' + S.card('p_t1').caption + ', ' + S.card('p_t1').video_status + ')');
+      check(keys.length > 0 && keys.every(k => k === 'k-m1'), lane + ': under their own name (' + [...new Set(keys)].join(',') + ')');
+    }
     check(A.errors.length === 0, lane + ': no page errors ' + JSON.stringify(A.errors));
   } finally { await S.close(); }
 }

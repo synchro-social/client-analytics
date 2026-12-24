@@ -1058,7 +1058,7 @@ import { svWhoHtml, svWhoNobody, svWhoPaint } from './199-who-has-it.js';
                 post._saveError = _writeUiFailureSentence(e);
             }).then(() => {
                 const current = calState.posts.find(p => p.id === pid) || post;
-                const failed = _calSaveFailure(current);
+                const failed = _calSaveFailure(current, CAL_COMPONENTS.map(c => c + '_status'));
                 if (!failed) { _calCrqDone(pid, 'all'); return; }
                 if (_calCrqFailed(pid, 'all', failed)) return;
                 _calRenderBody({ preserveScroll: true });
@@ -2134,6 +2134,7 @@ import { svWhoHtml, svWhoNobody, svWhoPaint } from './199-who-has-it.js';
     async function _calFlushCardSave(pid, replay) {
         let edits = _calPendingEdits[pid];
         if (!edits) return;
+        _calForgetFailed(pid, edits);
         // Do not inspect or consume the shared pending bucket while another
         // save owns this card. The owner will dequeue the complete trailing
         // batch (including its repair refs) from finally.
@@ -2146,6 +2147,9 @@ import { svWhoHtml, svWhoNobody, svWhoPaint } from './199-who-has-it.js';
         const retryPost = calState.posts.find(p => p.id === pid);
         const _saveSlug = calClientSlug(calState.client);
         const retryPrincipal = _writeUiPrincipalKey();
+        // Whose change this is, also when they have signed out since they made it.
+        const madeBy = retryPrincipal || _calLastSignedIn;
+        _calLastSignedIn = madeBy;
         if (retryPost && retryPost._writeUiRetrySourceAt
             && retryPost._writeUiRetryPrincipal !== retryPrincipal) {
             delete _calPendingEdits[pid];
@@ -2791,8 +2795,12 @@ import { svWhoHtml, svWhoNobody, svWhoPaint } from './199-who-has-it.js';
                     { kind: 'status_committed_source_failed', card: realId, client_slug: _saveSlug }, e);
             }
             const saveError = _writeUiFailureSentence(e, 'save failed');
+            _calNoteFailed(realId, edits, saveError);
             // The line was down or the server busy: on a client link what they wrote goes again by itself.
-            const goesAgain = CAL_NETWORK_FAILURE_RE.test(String(saveError))
+            // On a staff page: they signed out while it was on its way, so it goes when they are back (_calUnsentSignedIn).
+            const signedOut = !_isClientLink && !!madeBy && _writeUiPrincipalKey() !== madeBy;
+            if (signedOut) _calUnsentWaits = true;
+            const goesAgain = signedOut || CAL_NETWORK_FAILURE_RE.test(String(saveError))
                 || (_isClientLink && CAL_CLIENT_GOES_AGAIN_RE.test(String(e && e.message || '')));
             // A status the server refused, and said so, is not tried again after a refresh. One newer than this save stays.
             if (!goesAgain) CAL_COMPONENTS.concat('title').map(c => c + '_status').concat('scheduled_date').forEach(f => {
@@ -2817,7 +2825,7 @@ import { svWhoHtml, svWhoNobody, svWhoPaint } from './199-who-has-it.js';
             if (wasNewRow) {
                 _calFailedNewCards.add(realId);
                 if (iErr >= 0) calState.posts[iErr]._saveError = saveError;
-                if (_isClientLink) _calNoteUnsent(realId, edits, goesAgain);
+                if (_isClientLink) _calNoteUnsent(realId, edits, goesAgain, madeBy);
             } else if (prevSnapshot && iErr >= 0) {
                 const cur = calState.posts[iErr];
                 if (!gatewayCommitted) {
@@ -2827,7 +2835,7 @@ import { svWhoHtml, svWhoNobody, svWhoPaint } from './199-who-has-it.js';
                     /* The pill is rolled back above, so the person's choice would
                        exist nowhere. Keep it, so Retry sends what they chose and
                        never the older value the card now shows. */
-                    _calKeepFailedIntent(cur, edits);
+                    _calKeepFailedIntent(cur, edits, madeBy, signedOut);
                 } else if (refusedStatusComponents.length) {
                     // Roll back ONLY the refused component(s), drop them from
                     // what the retry re-sends, and re-derive the overall status
@@ -2846,7 +2854,7 @@ import { svWhoHtml, svWhoNobody, svWhoPaint } from './199-who-has-it.js';
                 // merge doesn't see a phantom "we wrote newer" stamp.
                 cur.updated_at = prevSnapshot.updated_at || cur.updated_at;
                 cur._saveError = saveError;
-                _calNoteUnsent(realId, edits, goesAgain);
+                _calNoteUnsent(realId, edits, goesAgain, madeBy);
                 if (gatewayCommitted) {
                     cur._writeUiRetryEdits = Object.assign({}, edits);
                     cur._writeUiRetrySourceAt = writeUiSourceAt;
@@ -2960,10 +2968,13 @@ import { svWhoHtml, svWhoNobody, svWhoPaint } from './199-who-has-it.js';
        _saveError): rebuilding the resend from the card would then send the
        teammate's value, or nothing (Codex review of PR 2209). Rolled-back fields
        (status, date, order, links) travel as the kept intent instead. */
-    const _calUnsentKeys = Object.create(null);   // id -> { vals: {field: value}, network: bool }
-    function _calNoteUnsent(id, edits, network) {
+    const _calUnsentKeys = Object.create(null);   // id -> { vals: {field: value}, network: bool, by: who made them }
+    function _calNoteUnsent(id, edits, network, by) {
+        // One list never mixes two people's words. What the first one typed stays kept in this browser for them (131, 137).
+        if (_calUnsentKeys[id]?.by && _calUnsentKeys[id].by !== by) delete _calUnsentKeys[id];
         const rec = _calUnsentKeys[id] || (_calUnsentKeys[id] = { vals: Object.create(null), network: false });
         rec.network = !!network;
+        rec.by = by;
         Object.keys(edits || {}).forEach(k => { if (k.charAt(0) !== '_' && _CAL_ROLLBACK_FIELDS.indexOf(k) < 0) rec.vals[k] = edits[k]; });
         if (!Object.keys(rec.vals).length) delete _calUnsentKeys[id];
     }
@@ -2990,15 +3001,21 @@ import { svWhoHtml, svWhoNobody, svWhoPaint } from './199-who-has-it.js';
         delete rec.vals[field];
         if (!Object.keys(rec.vals).length) delete _calUnsentKeys[id];
     }
+    let _calUnsentWaits = false;   // a change waits for the person who made it to sign in again
+    let _calLastSignedIn = '';
     function _calRetryNetworkFailedSaves() {
         if (_isClientLink || !calState || !Array.isArray(calState.posts)) return 0;
+        const me = _writeUiPrincipalKey();
         let n = 0;
         calState.posts.slice().forEach(p => {
             if (!p || !p.id || _calSaveInFlight[p.id]) return;
             const rec = _calUnsentKeys[p.id];
             const netErr = !!p._saveError && CAL_NETWORK_FAILURE_RE.test(String(p._saveError));
             // A refresh may have cleared _saveError: the kept network failure still counts.
-            if (!netErr && !(rec && rec.network)) return;
+            if (!netErr && !(rec && rec.network) && !p._calFailedIntent?.signedOut) return;
+            // Only under the name of who made the change, as with an edit held for another client (_calRestoreParkedEdits).
+            // Signed out, it waits for them to sign in here again. Somebody else can still press Retry.
+            if ([rec, p._calFailedIntent].some(kept => kept && kept.by && kept.by !== me)) { _calUnsentWaits = true; return; }
             if (!_calFailedNewCards.has(p.id)) {
                 // Nothing known to resend but the whole card: leave that Retry to the person.
                 if (!rec && !p._calFailedIntentLabel) return;
@@ -3011,6 +3028,12 @@ import { svWhoHtml, svWhoNobody, svWhoPaint } from './199-who-has-it.js';
         return n;
     }
     try { window.addEventListener('online', () => { setTimeout(_calRetryNetworkFailedSaves, 800); }); } catch (e) {}
+    function _calUnsentSignedIn() {
+        _calLastSignedIn = _writeUiPrincipalKey() || _calLastSignedIn;
+        if (!_calUnsentWaits) return;
+        _calUnsentWaits = false;
+        _calRetryNetworkFailedSaves();
+    }
     /* A CLIENT'S CAPTION THAT IS NOT SAVED YET. The connection dropped, the server was busy, or the tab closed on the last
        words: the text is in this browser (131) and goes by itself. When: after every fresh load, when the connection comes
        back, and on a slowing timer while one waits. It never writes over something newer. A caption the team changed since
@@ -3590,11 +3613,11 @@ import { svWhoHtml, svWhoNobody, svWhoPaint } from './199-who-has-it.js';
         if (!parts.length) parts.push('your last change');
         return parts.join(', ');
     }
-    function _calKeepFailedIntent(cur, edits) {
+    function _calKeepFailedIntent(cur, edits, by, signedOut) {
         const kept = {};
         Object.keys(edits).forEach(k => { if (k.charAt(0) !== '_') kept[k] = edits[k]; });
         if (!_CAL_ROLLBACK_FIELDS.some(k => k in kept)) return;
-        cur._calFailedIntent = { edits: kept, at: Date.now() };
+        cur._calFailedIntent = { edits: kept, at: Date.now(), by, signedOut: !!signedOut };
         cur._calFailedIntentLabel = _calIntentLabel(kept);
     }
     function _calUsableFailedIntent(post) {
@@ -3620,8 +3643,23 @@ import { svWhoHtml, svWhoNobody, svWhoPaint } from './199-who-has-it.js';
         else post._calFailedIntentLabel = _calIntentLabel(it.edits);
     }
     /* Why the save that just ended failed, or ''. "Not saved yet: ..." is an older change that still waits on the card,
-       put back by a save that worked: the answer that save carried is stored. */
-    function _calSaveFailure(post) {
+       put back by a save that worked: the answer that save carried is stored.
+       `keys`: the fields the asker's own save carried. The mark on the card is one word for the whole card: the next
+       save takes it off as it starts, and so does another answer that is held (185). A client's approval that had failed
+       then read as saved and was forgotten. What failed is therefore also kept for each field, until that field is sent
+       again. */
+    const _calFailedFields = Object.create(null);   // id -> { field: why }
+    function _calNoteFailed(pid, edits, why) {
+        const rec = _calFailedFields[pid] || (_calFailedFields[pid] = Object.create(null));
+        Object.keys(edits).forEach(k => { rec[k] = why; });
+    }
+    function _calForgetFailed(pid, edits) {
+        const rec = _calFailedFields[pid];
+        if (rec) Object.keys(edits).forEach(k => { delete rec[k]; });
+    }
+    function _calSaveFailure(post, keys) {
+        const rec = post && keys && _calFailedFields[post.id], failed = rec && keys.find(k => rec[k]);
+        if (failed) return rec[failed];
         const error = post && post._saveError;
         return error && !/^Not saved yet: /.test(String(error)) ? error : '';
     }
@@ -5019,7 +5057,7 @@ export {
   _calNativeCleanName, _calNativeCurrentBatchChoice, _calNativeDraftKeep, _calNativeDraftMade, _calNativeNameFull, _calNativeSyncReceipt,
   _calOnFieldBlur, _calOnFieldInput, _calOpenStatusMenu, _calRefreshCaption, _calRefreshCardThumb,
   CAL_CLIENT_DRAFT_REST_MS, _calClientCaptionToTeam, _calClientResendLater, _calClientResumeCaptions, _calClientUnsent,
-  _calDropUnsent, _calFreshRow, _calPageGoingAway, _calRepaintWhenFree, _calSaveFailure,
+  _calDropUnsent, _calFreshRow, _calPageGoingAway, _calRepaintWhenFree, _calSaveFailure, _calUnsentSignedIn,
   _calRefreshMediaWarning, _calRenderInlineCard, _calSelectionOverlayHtml, _calParkRequestIfAway, _calRestoreParkedEdits, _calTypedResume, _calReviewBlockReason, _calNotifyReviewBlock, _calUnsentFields,
   _calSetNativeBatchOptionsHtml, _calSetNativePostState, _calSetOpenStatusMenu, _calSmmApproveTo,
   _calAttachStatusMenu, _calPrepareSheetMenu, _calContentSizing, _calDesktopEditing, _calStatusMenuTitleHtml, _calStatusSlug, _calThumbSrcBase, _svSaveIndApply, _svSaveIndHtml,

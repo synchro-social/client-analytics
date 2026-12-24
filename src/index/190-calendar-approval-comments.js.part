@@ -1037,7 +1037,7 @@ import { svWhoPaint } from './199-who-has-it.js';
             current._saveError = _writeUiFailureSentence(e);
         }).then(() => {
             _calReviewState.saving[key] = false;
-            const current = calState.posts.find(p => p.id === pid) || post, failed = _calSaveFailure(current);
+            const current = calState.posts.find(p => p.id === pid) || post, failed = _calSaveFailure(current, [subKey]);
             if (failed) {
                 if (mode === 'client' && _calCrqFailed(pid, comp, failed)) return;
                 if (!current._writeUiRetrySourceAt) Object.assign(current, prev);
@@ -1138,9 +1138,8 @@ import { svWhoPaint } from './199-who-has-it.js';
         // that worked, for an older status, date or order change still
         // waiting on this card (_calRestoreFailedIntentChip). It is not this
         // comment failing, and saying so would invite a duplicate.
-        if (current && current._saveError && !/^Not saved yet: /.test(String(current._saveError))) {
-            throw new Error(String(current._saveError));
-        }
+        const failed = _calSaveFailure(current, [entry.comp + '_tweaks']);
+        if (failed) throw new Error(String(failed));
         return true;
     }
     /* `opts.keepStatus` (trial reels only, OPEN_REPAIRS 587, owner's choice (a), 2026-10-29): the change request goes to
@@ -1514,7 +1513,7 @@ import { svWhoPaint } from './199-who-has-it.js';
                             : 'Change request already saved')));
                 return;
             }
-            const failed = _calSaveFailure(current);
+            const failed = _calSaveFailure(current, [comp + '_status', comp + '_tweaks']);
             if (failed) {
                 const confirmed = _writeUiLegacyCommittedTweak(
                     'calendar', _legacySlug, pid, comp, current

@@ -632,7 +632,8 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         try { await _calFlushCardSave(entry.pid); }
         catch (e) { post._saveError = _writeUiFailureSentence(e); }
         _crqSaving(entry, false);
-        const current = _crqPost(entry) || post, error = _calSaveFailure(current);
+        const current = _crqPost(entry) || post, error = _calSaveFailure(current,
+            Object.keys(Object.assign({}, entry.edits, _crqEditFields(entry))).filter(k => k !== 'status'));
         if (!error) { _calCrqDone(entry.pid, entry.comp); _crqEdited(entry, current); }
         else if (_calCrqFailed(entry.pid, entry.comp, error)) return '';
         else Object.keys(entry.prev || {}).filter(k => k !== 'caption').forEach(k => { current[k] = entry.prev[k]; });

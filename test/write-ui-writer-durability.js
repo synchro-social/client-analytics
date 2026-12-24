@@ -439,7 +439,7 @@ for (const name of ['_writeUiComponentHasWorkItem', '_writeUiCommentRound', '_ca
       "'Change request sent — the team has been notified'",
       supersededApplyAt
     );
-    const saveFailed = surface === 'Samples' ? 'if (current._saveError)' : 'const failed = _calSaveFailure(current);';
+    const saveFailed = surface === 'Samples' ? 'if (current._saveError)' : "const failed = _calSaveFailure(current, [comp + '_status', comp + '_tweaks']);";
     assert(handler.includes(saveFailed) && postFlushSupersededAt > handler.lastIndexOf(saveFailed, postFlushSupersededAt)
       && explicitSupersededAt > postFlushSupersededAt
       && supersededApplyAt > explicitSupersededAt
@@ -1332,7 +1332,7 @@ for (const name of ['_writeUiComponentHasWorkItem', '_writeUiCommentRound', '_ca
     'confirmation storage failure keeps the active source gate fail-closed');
 
   for (const [surface, handler] of [['calendar', calReview], ['sxr', sxrReview]]) {
-    const sourceError = handler.indexOf(surface === 'sxr' ? 'if (current._saveError)' : 'const failed = _calSaveFailure(current);');
+    const sourceError = handler.indexOf(surface === 'sxr' ? 'if (current._saveError)' : "const failed = _calSaveFailure(current, [comp + '_status', comp + '_tweaks']);");
     const resolvedRollback = handler.indexOf(`_writeUiRollbackRequestTweak('${surface}'`, sourceError);
     const sourceDraft = handler.indexOf(
       `${surface === 'sxr' ? '_sxrReviewState' : '_calReviewState'}.drafts[key] = rawDraft`,
