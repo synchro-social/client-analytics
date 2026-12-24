@@ -61,6 +61,7 @@ import { _isClientLink, _prodRender } from './260-production-refresh-boot.js';
     let _prodSavesSaid = '';
     let _prodSavesPutAt = 0;
     let _prodSavesKept = true;   // false: this browser had no room to write the line down
+    let _prodSavesLeft = false;  // true: this page has gone away and left its wishes to the next one
     const _prodSavesOld = new Set();   // what earlier visits wrote down, until this page has it written down itself
 
     const _prodSavesPicked = item => PROD_SAVES_PICKS.includes(item.op);
@@ -100,8 +101,12 @@ import { _isClientLink, _prodRender } from './260-production-refresh-boot.js';
         const saves = [..._prodSaves.values()].map(item => Object.assign({}, item, { group: null, sending: null }));
         localStorage.setItem(_prodSavesPage, JSON.stringify({ beat, saves }));
     }
-    // False: there was no room. The wish still lives in this page and is being saved.
+    /* False: there was no room. The wish still lives in this page and is being saved.
+       A page that has gone away writes nothing more. An answer can still reach it then: a retry without internet that
+       failed 4 ms after the goodbye wrote "this page is open" over it, and the next page showed the old value for 25
+       seconds without a word (24 Dec 2026). What it left is asked again by the next page, with the same request id. */
     function _prodSavesKeep() {
+        if (_prodSavesLeft) return _prodSavesKept;
         _prodSavesKept = true;
         try {
             if (_prodSaves.size) _prodSavesStore(Date.now());
@@ -584,6 +589,7 @@ import { _isClientLink, _prodRender } from './260-production-refresh-boot.js';
     window.addEventListener('pagehide', () => {
         if (!_prodSaves.size) return;
         try { _prodSavesStore(0); } catch (e) {}
+        _prodSavesLeft = true;
         const me = _writeUiPrincipalKey();
         const cards = new Set();
         [..._prodSaves.values()].sort((a, b) => a.seq - b.seq).forEach(item => {
@@ -596,10 +602,12 @@ import { _isClientLink, _prodRender } from './260-production-refresh-boot.js';
     });
     // Back from the browser's back/forward store: another page may have taken these long ago, and finished them.
     window.addEventListener('pageshow', ev => {
-        if (!ev.persisted || !_prodSaves.size) return;
+        if (!ev.persisted || !_prodSavesLeft) return;
+        _prodSavesLeft = false;
         let kept = true;
         try { kept = !!localStorage.getItem(_prodSavesPage); } catch (e) {}
         if (!kept) _prodSaves.forEach((item, key) => { if (!item.sending) _prodSaves.delete(key); });
+        _prodSavesKeep();
         _prodSavesDraw(true);
         _prodSavesPump();
     });
