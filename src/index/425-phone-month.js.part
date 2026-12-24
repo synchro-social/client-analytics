@@ -111,14 +111,15 @@ import { svpOnClient, svpPickFirst } from './450-phone-menu.js';
 
     /* Sideways, with the finger or the arrows. The pane that comes in is the real one from the moment it is let go; the one
        that leaves is thrown away after it. Its name and what lies under the month go with it: gone half way, then the new
-       ones. how: { step(d) the month beside, make(at) its pane, land(at), ready(pane) }. */
+       ones. how: { step(d) the month beside, make(at) its pane, land(at), ready(pane) }, and for the client's page (470)
+       title, low: what goes with it when it stands elsewhere, and on(): false = nothing to slide now. */
     const _svpMonCur = box => [...box.children].find(c => !c.classList.contains('is-side'));
     function _svpMonSlide(zone, box, how) {
-        const F = svpPace(), title = svpOne('h2', box.parentNode), wide = () => box.clientWidth + 16;
+        const F = svpPace(), title = how.title || svpOne('h2', box.parentNode), wide = () => box.clientWidth + 16;
         let g = null, S = null, quiet = 0;        // S: the pane on show, the one beside it (side 1: at its right) and the place x they hang on
         const pair = (cur, next, side) => {
-            const W = wide(), more = next.offsetHeight - cur.offsetHeight, low = [];
-            for (let n = box.nextElementSibling; n; n = n.nextElementSibling) low.push(n);
+            const W = wide(), more = next.offsetHeight - cur.offsetHeight, low = [...how.low || []];
+            if (!how.low) for (let n = box.nextElementSibling; n; n = n.nextElementSibling) low.push(n);
             S = { next, side, H: svpHang(at => {
                 const x = Math.max(-W, Math.min(W, at)), p = Math.abs(x) / W, opacity = Math.max(0, 1 - 2 * p);
                 return [[cur, { transform: `translateX(${x}px)` }], [next, { transform: `translateX(${x + side * W}px)` }], [title, { opacity }], ...low.map(n => [n, { opacity, transform: `translateY(${more * p}px)` }])];
@@ -136,7 +137,7 @@ import { svpOnClient, svpPickFirst } from './450-phone-menu.js';
         };
         const go = (d, at = how.step(d)) => { rest(); bring(d, at); land(); };
         // on from the start: caught while it moves.
-        zone.addEventListener('pointerdown', e => { if (!e.isPrimary || e.target.closest('[data-m]')) return; g = { x: e.clientX, y: e.clientY, on: !!S?.H.runs, base: S ? S.H.hold() : 0 }; F.add(e, g.x); });
+        zone.addEventListener('pointerdown', e => { if (!e.isPrimary || e.target.closest('[data-m]') || how.on?.() === false) return; g = { x: e.clientX, y: e.clientY, on: !!S?.H.runs, base: S ? S.H.hold() : 0 }; F.add(e, g.x); });
         zone.addEventListener('pointermove', e => {
             if (!g) return;
             const dx = e.clientX - g.x;
@@ -421,4 +422,4 @@ import { svpOnClient, svpPickFirst } from './450-phone-menu.js';
         _svpDayWords({ key: 'idea:' + r.id, title: 'Change the planned post', un: _svpUnsavedOf('idea:' + r.id), sub: _svpDayName(day), words: title, kind, max, hint, where, yes: 'Save', more: _svpDayAct('move', 'cal', 'Move to another day') + _svpDayAct('drop', 'trash', 'Delete the planned post'), make: { a: 'idea', idea: r.id, day, was },
             act: a => { if (a === 'drop') drop(); else svpDayPick({ day, title: _svpIdeaWords(r).name, sub: 'Pick a day', then: move }); } });
     }
-export { svpDayLook, svpMonthDay, svpMonthPaint };
+export { _svpMonSlide, svpDayLook, svpMonthDay, svpMonthPaint };
