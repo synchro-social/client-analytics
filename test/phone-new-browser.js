@@ -9,6 +9,7 @@
  *     words; a save that is refused says so, also after a refresh, and Try again sends it;
  *   - a pull from the left edge brings the menu or slides a post away, following the finger, and a Back the browser drew
  *     itself (an iPhone's swipe) gets no second movement of ours; a tap there still presses what lies under it;
+ *   - what follows a finger goes by its last movement, can be taken hold of on its way, and follows with reduced motion too;
  *   - a post opened from a message closes to Messages in one Back; the home screen icon keeps the choice;
  *   - once open it stays what it is: a key that is lost, the live switch or a choice in another tab count from the next opening;
  *   - the page itself never scrolls, on no page, so nothing pulls it to refresh; an old page scrolls inside it and keeps its place;
@@ -388,6 +389,48 @@ function ok(c, m) { if (!c) { failures.push(m); console.error('FAIL  ' + m); } e
     ok(!good.fails && good.high === bad.high, `Try again fills the same tiles, in the same size (${JSON.stringify(good)})`);
     ok(await p5.evaluate(() => { const n = document.querySelector('.crm-crumbs'); return n.scrollWidth <= n.clientWidth + 4 || n.hasAttribute('data-more-right'); }), 'its sections fit, or fade where they go on');
     await p5.close();
+  }
+
+  // What follows a finger (svpHang, 410). points: [x, y, ms after the one before].
+  {
+    const p6 = await at(390, 844, 'new');
+    await p6.waitForFunction(() => document.querySelector('#svp .svp-card .svp-name'), null, { timeout: 15000 }).catch(() => {});
+    await p6.evaluate((p) => svpCalShow(p), pid); await sleep(400);
+    const finger = (...points) => p6.evaluate(async (points) => {
+      let [x, y] = points[0]; const el = document.elementFromPoint(x, y);
+      const say = (touch, pointer, end) => {
+        const o = { bubbles: true, cancelable: true, composed: true, clientX: x, clientY: y }, one = [{ identifier: 1, target: el, clientX: x, clientY: y }];
+        el.dispatchEvent(new PointerEvent(pointer, { ...o, pointerId: 1, pointerType: 'touch', isPrimary: true }));
+        el.dispatchEvent(Object.assign(new Event(touch, o), { touches: end ? [] : one, targetTouches: end ? [] : one, changedTouches: one }));
+      };
+      say('touchstart', 'pointerdown');
+      for (const [tx, ty, ms] of points.slice(1)) { const sx = x, sy = y, n = Math.max(1, Math.round(ms / 16)); for (let i = 1; i <= n; i++) { await new Promise((r) => setTimeout(r, 16)); x = sx + (tx - sx) * i / n; y = sy + (ty - sy) * i / n; say('touchmove', 'pointermove'); } }
+      say('touchend', 'pointerup', true);
+    }, points);
+    const top = () => p6.evaluate(() => document.querySelector('#svp .svp-sheet')?.getBoundingClientRect().top ?? null), left = (q) => p6.evaluate((q) => Math.round(document.querySelector(q)?.getBoundingClientRect().left ?? -999), q);
+    await p6.locator(`#svp .svp-card[data-id="${pid}"] [data-part=caption]`).click(); await sleep(600);
+    const y = await top() + 14;
+    await finger([195, y], [195, y + 200, 240], [195, y + 110, 64]); await sleep(500);
+    ok(Math.abs(await top() + 14 - y) < 1, `a sheet pulled far down and thrown back up stays (${await top()})`);
+    // Its first place under a second finger: where the first one left it, not at its end.
+    await finger([195, y], [195, y + 90, 300]); const mid = await top() + 14; await finger([195, mid], [195, mid + 1, 160]); const held = await top() + 14;
+    ok(held > y + 8, `on its way back it can be taken hold of where it is (${Math.round(mid - y)}, ${Math.round(held - y)} px down)`);
+    await sleep(500); await finger([195, y], [195, y + 60, 64]); await sleep(500);
+    ok(await top() === null, 'a short quick flick closes it');
+    await p6.locator('#svp [data-svp=menu]').first().click(); await sleep(500);
+    await p6.evaluate(() => document.querySelector('#svp .svp-mscrim').click()); await sleep(70);
+    await finger([5, 300], [190, 300, 130]); await sleep(600);
+    ok(await left('#svp .svp-menu') === 0 && await left('#svp .svp-main') > 200, `the menu pulled again while it closes opens whole, the page at its edge (${await left('#svp .svp-menu')}, ${await left('#svp .svp-main')})`);
+    await p6.goBack(); await sleep(500);
+    await p6.locator('#svp [data-tab=month]').click(); await sleep(600);
+    const month = () => p6.evaluate(() => calState.posts && document.querySelector('#svp .svp-calmonth .svp-mw-grid').dataset.at), on = (iso, n) => { const [a, b] = iso.split('-').map(Number), d = new Date(Date.UTC(a, b - 1 + n, 1)); return d.toISOString().slice(0, 10); };
+    const was = await month();
+    await finger([320, 300], [200, 300, 120]); await sleep(40); await finger([320, 300], [200, 300, 120]); await sleep(600);
+    ok(await month() === on(was, 2), `two quick pushes go two months on (${was}, ${await month()})`);
+    await p6.emulateMedia({ reducedMotion: 'reduce' }); await sleep(100);
+    const [far] = await Promise.all([p6.evaluate(async () => { const g = document.querySelector('#svp .svp-calmonth .svp-mw-grid'); let far = 0; /* while the finger is down */ for (let i = 0; i < 14 && g.isConnected; i++) { far = Math.min(far, g.getBoundingClientRect().left); await new Promise((r) => requestAnimationFrame(r)); } return far; }), finger([320, 300], [200, 300, 300])]);
+    ok(far < -30 && far > -130, `with reduced motion the month still follows the finger (${Math.round(far)} px)`);
+    await p6.close();
   }
 
   ok(!errs.length, 'no page errors (' + errs.slice(0, 3).join(' | ') + ')');
