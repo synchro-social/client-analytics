@@ -481,6 +481,8 @@ const ROUTER_CALLERS = {
   _writeUiRetryCardCommentResolve: ['ReviewBlockReason', 'ApplyAutoStatus'],
   // The resolve-destination pick inside _calResolveLastTweak, a named function since the Send to Kasper anyway retry (8 Dec 2026).
   onChoose: ['_calReviewBlockReason', '_calApplyAutoStatus'],
+  // Mark done on the phone's Notes page (part 435): the same question, the same gate.
+  _svpNtDone: ['_calReviewBlockReason', '_calApplyAutoStatus'],
 };
 for (const [fn, [gate, mutate]] of Object.entries(ROUTER_CALLERS)) {
   ok(orderOk(fn, gate, mutate),

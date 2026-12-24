@@ -4,7 +4,7 @@ import { CAL_COMPONENTS, CAL_REVIEW_COMPONENTS, CAL_STATUSES } from './120-calen
 import { CAL_COLORS, CAL_COLOR_HEX, _calPendingEdits, _calPostColor, _calSetCardColor } from './130-calendar-model-cache.js';
 import { _calSendKasperUrgentSlack, _calSendUrgentSlack, _calShowKasperUrgent, _calUrgentSentForCurrentRound } from './140-calendar-legacy-outbox.js';
 import { _calIsFrameLink, _calLinkLabel, _calRenderBody, _calStatusLabel } from './160-calendar-organize-ui.js';
-import { _calAwaitCardSave, _calConflicts, _calFlushCardSave, _calMarkPosted, _calSetAllStatus, _calStageStatuses } from './170-calendar-links-status.js';
+import { _calAwaitCardSave, _calConflicts, _calFlushCardSave, _calMarkPosted, _calReviewBlockReason, _calSetAllStatus, _calStageStatuses } from './170-calendar-links-status.js';
 import { _calCloseCaptionPromptModal, archiveCalPost } from './180-calendar-native-post-media.js';
 import { svAlfredStatusList } from './188-review-stage-switch.js';
 import { svTrialShownFiles } from './189-trial-reels-card.js';
@@ -161,7 +161,8 @@ import { _svpArchiving } from './430-phone-post.js';
         await _calAwaitCardSave(pid);
         const p = svpPost(pid);
         if (!p) return;
-        const back = keys.filter(k => p[k] === s && !(_calConflicts[pid]?.fields[k] && !_calConflicts[pid].fields[k].resolved));
+        const back = keys.filter(k => p[k] === s && !(_calConflicts[pid]?.fields[k] && !_calConflicts[pid].fields[k].resolved)
+            && !_calReviewBlockReason(p, k.replace('_status', ''), was[k]));   // a part emptied since does not go back to a review
         if (!back.length) return svpSay('It was changed again since');
         _calStageStatuses(p, p.id, Object.fromEntries(back.map(k => [k, was[k]])));
         const b = _calPendingEdits[p.id];
