@@ -230,12 +230,14 @@ const norm = v => String(v == null ? '' : v).trim().toLowerCase();
   ok(NEW.WRITE_DEADLINE_MS === 15000 && NEW.WRITE_DEADLINE_MS < 20000, 'the write deadline is 15 s, under the page\'s 20 s timer');
   ok(!NEW.pastWriteDeadline(1000, 1000) && !NEW.pastWriteDeadline(1000, 16000) && NEW.pastWriteDeadline(1000, 16001) && NEW.pastWriteDeadline(0, 131644),
     'past the deadline only after more than 15 s (the 2026-10-26 stall, 131644 ms, is refused)');
-  ok(/const existsAlready = !!\(existingRead\.row && existingRead\.row\.id\);\s*(\/\/[^\n]*\n\s*)?if \(pastWriteDeadline\(started, Date\.now\(\)\)\) throw new Refusal\(503, "too_late"\);\s*await writeCalendarRow\(/.test(NEW_HANDLER),
+  ok(/if \(pastWriteDeadline\(started, Date\.now\(\)\)\) throw new Refusal\(503, "too_late"\);\s*if \(await saveCard\(/.test(NEW_HANDLER),
     'the deadline is checked immediately before the write, after every read, and refuses with 503 too_late');
-  ok(NEW_HANDLER.indexOf('pastWriteDeadline(started') < NEW_HANDLER.indexOf('await writeCalendarRow(') && /const started = Date\.now\(\);\s*if \(req\.method === "OPTIONS"\)/.test(NEW_HANDLER),
+  ok(NEW_HANDLER.indexOf('pastWriteDeadline(started') < NEW_HANDLER.indexOf('await saveCard(') && /const started = Date\.now\(\);\s*if \(req\.method === "OPTIONS"\)/.test(NEW_HANDLER),
     'the clock starts when the request arrives');
   ok(/const FN = "calendar-card-write";/.test(NEW_HANDLER) && /fn: FN,/.test(NEW_HANDLER), 'its log line names this function, apart from calendar-upsert');
-  ok(/supabase\.rpc\("calendar_merge_comments", args\)/.test(NEW_HANDLER) && /\.from\("calendar_post_events"\)\.insert\(events\)/.test(NEW_HANDLER), 'comments merge through the same RPC and the same ledger table');
+// One transaction for notes, fields and history (test/card-saves-whole-postgres.js runs it): no other write of a card or its history here.
+  ok(/supabase\.rpc\("calendar_card_save_v1", \{/.test(NEW_HANDLER) && (NEW_HANDLER.match(/\.rpc\(/g) || []).length === 1 && !/\.(insert|update|upsert|delete)\(/.test(NEW_HANDLER),
+    'a save is one call to the database, and nothing else in the handler writes');
   ok(!/x-syncview-client-token[^\n]*review_token/.test(NEW_HANDLER) && !/\bservice_role\b/.test(NEW_HANDLER.replace(/SUPABASE_SERVICE_ROLE_KEY/g, '')), 'no client-token shortcut and no other service-role path');
 
   console.log(`calendar-card-write-parity: ${checks} checks passed (${compared} generated saves compared with calendar-upsert)`);

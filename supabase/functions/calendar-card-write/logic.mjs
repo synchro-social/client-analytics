@@ -78,6 +78,10 @@ export function pastWriteDeadline(startedMs, nowMs) {
   return Number(nowMs) - Number(startedMs) > WRITE_DEADLINE_MS;
 }
 
+/* How often a save is decided again because somebody else saved the card in between (index.ts). Each time takes a fraction of a
+   second; still losing after that many means something writes the card without end, and the page's Retry is the better answer. */
+export const SAVE_TRIES = 4;
+
 export function rosterAllows(value, client) {
   const slug = clean(client).toLowerCase();
   if (!slug || !value || typeof value !== "object" || Array.isArray(value)) return false;
@@ -383,8 +387,8 @@ export function scalarPayloadForExisting(row) {
   return out;
 }
 
-/* Arguments for the calendar_merge_comments RPC, or null when the save carries
-   no comment cell. */
+/* The notes a save carries, as arguments of the database's own merge (calendar_card_save_v1, and calendar_merge_comments before it),
+   or null when it carries none. */
 export function commentRpcArgs(client, row) {
   const args = { p_client: client, p_id: row.id, p_base: "" };
   for (const c of ["video", "graphic", "caption", "title"]) {
