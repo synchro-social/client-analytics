@@ -108,6 +108,17 @@ const issues = [
 
     console.log('--- narrow for a moment, then wide');
     await p.setViewportSize({ width: 600, height: 800 }); await wait(500);
+    // Outside the View menu too, Escape hides the suggestions and keeps what was typed.
+    const small = await p.evaluate(() => {
+      const box = document.getElementById('wlClientSearchInput'), list = document.getElementById('wlClientSearchResults');
+      if (box.closest('#wlCalmViewMenu')) return { outside: false };
+      box.value = 'Client'; box.dispatchEvent(new Event('input', { bubbles: true }));
+      const opened = !list.hidden;
+      box.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+      const out = { outside: true, opened, hidden: list.hidden, text: box.value };
+      box.value = ''; return out;
+    });
+    expect(small.outside && small.opened && small.hidden && small.text === 'Client', 'on a narrow window Escape hides the client list and keeps the words ' + JSON.stringify(small));
     await p.setViewportSize({ width: 1440, height: 900 }); await wait(600);
     expect(await p.locator('[data-wl-nav="prev"]').innerText() === '‹' && await p.locator('[data-wl-nav="next"]').innerText() === '›', 'the arrows are arrows again');
     expect(await p.locator('#wlCalmViewMenu [data-wl-nav="refresh"]').count() === 1, 'Refresh is back in the View menu');

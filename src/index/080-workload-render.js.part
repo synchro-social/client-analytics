@@ -1976,6 +1976,8 @@ import { _prodApplyGatewayRow } from './230-production-create-comments.js';
         });
         input.addEventListener('keydown', (e) => {
             const now = options().findIndex(o => o.classList.contains('active'));
+            // Outside the View menu (phone, or the calm view off) there is no layer: hide the list, keep the words.
+            if (e.key === 'Escape' && !input.closest('#wlCalmViewMenu')) return close();
             if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
                 e.preventDefault();
                 if (results.hidden) render(input.value.trim());
