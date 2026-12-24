@@ -42,6 +42,8 @@ insert into client_onboarding_tracker (name, email, person_id, intake_id, next_s
 update client_onboarding_tracker set client_slug = '...', updated_by = '...', updated_at = now() where id = '...';
 -- a source is wrong: correct it here WITH its source, never in Leads. The list keeps showing that Leads disagrees
 update client_onboarding_tracker set paid_on = '...', paid_source = 'confirmed by ...' where id = '...';
+-- the client agreed to start later: the form is late the day after this date, not three days after the email
+update client_onboarding_tracker set form_due = '...', updated_by = '...', updated_at = now() where id = '...';
 -- a deadline in the agreement, and later: done
 insert into client_onboarding_dates (tracker_id, what, due_on, warn_days, source) values ('...', '...', '...', 7, 'signed agreement');
 update client_onboarding_dates set done_on = '...' where id = '...';
