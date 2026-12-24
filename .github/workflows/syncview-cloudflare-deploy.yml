@@ -37,6 +37,8 @@ on:
       - 'docs/syncview-design/tests/pages-site-browser.js'
       - 'docs/syncview-design/tests/prod-write-gateway-browser.js'
       - 'qa/staff-gate-seed.js'
+      - 'qa/live-look.js'
+      - 'qa/test-client-entry.js'
       - '.github/actions/build-index/**'
       - '.github/workflows/syncview-cloudflare-deploy.yml'
   workflow_dispatch:
@@ -76,3 +78,9 @@ jobs:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           CI_COMMIT_SHA: ${{ github.sha }}
         run: node scripts/cloudflare-site-deploy.js --dir=.pages-site --project=syncview
+      # The page is already live here. A red look means: open the site, and if it is broken, press the undo button
+      # (syncview-undo.yml), then revert the merge.
+      - name: Look at the real site
+        env:
+          SYNCVIEW_STAFF_KEY: ${{ secrets.ROBOT_ROLE_KEY_SMM }}
+        run: NODE_PATH=/tmp/pw/node_modules node qa/live-look.js --site=.pages-site

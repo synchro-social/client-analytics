@@ -1,0 +1,50 @@
+# The undo button for the page: put an earlier release of syncview.synchrosocial.com back within a minute, with no
+# build and no pull request (docs/ops/HOW_WE_SHIP.md, "Undo"). Only the page goes back; Edge Functions and the database
+# stay as they are. By hand only. To go forward again, run "SyncView Cloudflare deploy" by hand: it publishes main.
+# Needs secrets CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID. Never echo them and never turn on shell tracing here.
+name: SyncView undo
+
+on:
+  workflow_dispatch:
+    inputs:
+      to:
+        description: 'previous (the release before the live one), or the commit of the release to put back'
+        type: string
+        default: previous
+      check:
+        description: 'Only say what would happen, change nothing'
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+# Shared with the deploy, so an undo and a publish never cross.
+concurrency:
+  group: cloudflare-site
+  cancel-in-progress: false
+
+jobs:
+  undo:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    container:
+      image: mcr.microsoft.com/playwright:v1.56.1-noble
+    env:
+      PLAYWRIGHT_VERSION: "1.56.1"
+    steps:
+      - uses: actions/checkout@v4
+      - name: Put the earlier release back
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          UNDO_TO: ${{ inputs.to }}
+          UNDO_CHECK: ${{ inputs.check && '--check' || '' }}
+        run: node scripts/site-undo.js --to="$UNDO_TO" $UNDO_CHECK
+      - name: Look at the real site
+        env:
+          SYNCVIEW_STAFF_KEY: ${{ secrets.ROBOT_ROLE_KEY_SMM }}
+        run: |
+          npm install --no-save --no-package-lock --no-audit --no-fund --prefix /tmp/pw "playwright@${PLAYWRIGHT_VERSION}"
+          NODE_PATH=/tmp/pw/node_modules node qa/live-look.js

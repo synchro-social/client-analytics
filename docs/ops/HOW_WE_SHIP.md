@@ -24,7 +24,7 @@ Nobody picks the speed by hand. `scripts/ci-changes.js` reads the files of the p
 3. **Look at it.** A pull request that changes the page gets a preview at `https://pr-<number>.syncview.pages.dev/`. It runs on the live backend, so use the test client for anything you save. For a visible change, show the owner the preview or screenshots before merge.
 4. **Green means every check passed** on the exact commit you merge. A walk that fails gets one automatic second try; a walk that needed it is still a bug to chase (the run prints a warning).
 5. **Merge** (squash). Light and Normal: the thread merges its own change. Careful: the supervisor merges after one independent review. Never merge on red, never skip or weaken a test to get green.
-6. **Live.** The site publishes by itself on merge. Edge Functions deploy by themselves on merge, the saving functions too. A merge that adds a migration holds its functions until the migration is applied.
+6. **Live.** The site publishes by itself on merge, and the run then opens ten pages on the real site, the test client's own link among them (`qa/live-look.js`, about 10 seconds). If that last step is red the new page is already live: open the site, and undo it if it is broken. Edge Functions deploy by themselves on merge, the saving functions too. A merge that adds a migration holds its functions until the migration is applied.
 7. **Check it on the real site, then say it is live.** "Live" means merged, published, and seen working.
 8. **Write it down once:** the pull request text says what and why; the supervisor's daily record gets one line. A change in how the system behaves also gets a logbook note (below).
 
@@ -38,7 +38,11 @@ Nobody picks the speed by hand. `scripts/ci-changes.js` reads the files of the p
 
 ## Undo
 
-- A page change: revert the merge; the site publishes the old page.
+- **A page that is broken for people right now:** press [SyncView undo](https://github.com/synchro-social/client-analytics/actions/workflows/syncview-undo.yml), "Run workflow", and leave the boxes as they are. The release before the live one is back within a minute or two, with no build and no pull request, and the run ends with a look at the real site. To put a certain release back, type its commit; to see first what it would do, tick "Only say what would happen". Then **revert the merge**, because the next publish of main replaces the page again.
+  - Only the page goes back. Edge Functions and the database stay as they are, so a release that needs a new function or column is undone with the two lines below.
+  - Without GitHub: Cloudflare, Workers & Pages, `syncview`, Deployments, the three dots beside a release, "Rollback to this deployment". Cloudflare keeps 30 days of releases, and always the newest 100.
+  - Forward again: run [SyncView Cloudflare deploy](https://github.com/synchro-social/client-analytics/actions/workflows/syncview-cloudflare-deploy.yml) by hand; it publishes main.
+- A page change that can wait: revert the merge; the site publishes the old page.
 - An Edge Function: revert the merge; the merge lane deploys the old source.
 - A migration: its `*.ROLLBACK.sql`, applied by hand.
 

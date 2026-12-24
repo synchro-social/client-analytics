@@ -226,7 +226,7 @@ async function runFallback(browser, dir) {
   }
 }
 
-(async () => {
+async function main() {
   const arg = n => (process.argv.find(a => a.startsWith('--' + n + '=')) || '').split('=').slice(1).join('=');
   const compare = process.argv.includes('--compare');
   let siteDir = arg('site');
@@ -278,4 +278,8 @@ async function runFallback(browser, dir) {
     ? 'pages-site-browser: ' + failed + ' failures'
     : 'pages-site-browser: all ' + CASES.length + ' addresses load from the site folder (clean addresses with no hop), ' + FALLBACK_CASES.length + ' also load through the stub and 404.html, and ' + GONE.length + ' source addresses answer 404');
   process.exit(failed ? 1 : 0);
-})().catch(e => { console.error('pages-site-browser: harness error', e && e.stack || e); process.exit(2); });
+}
+
+// qa/live-look.js opens a few of these addresses on the real site after each release.
+module.exports = { CASES, runCase };
+if (require.main === module) main().catch(e => { console.error('pages-site-browser: harness error', e && e.stack || e); process.exit(2); });
