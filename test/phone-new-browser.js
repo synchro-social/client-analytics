@@ -222,7 +222,7 @@ function ok(c, m) { if (!c) { failures.push(m); console.error('FAIL  ' + m); } e
       }).observe(document, { childList: true, subtree: true });
     });
     await p3.goto(new URL('/index.html?v=calendar', page.url()).href); await p3.waitForFunction(() => typeof navTo === 'function' && typeof _syncviewStaffCan === 'function'); await p3.evaluate(() => { _syncviewStaffIdentityVerified = true; });
-    for (const [to, name] of [['filming-plans', 'Filming plans'], ['templates', 'Templates'], ['tiktok-upload', 'Post'], ['workload', 'Workload']]) {
+    for (const [to, name] of [['filming-plans', 'Filming plans'], ['templates', 'Templates'], ['tiktok-upload', 'Publish a post'], ['workload', 'Workload']]) {
       await p3.evaluate((n) => navTo(n), to); await sleep(400); await p3.reload({ waitUntil: 'commit' }); await p3.waitForFunction(() => window.__first && !document.querySelector('.svp-grey'), null, { timeout: 12000 }).catch(() => {});
       seen.push([name, ...await p3.evaluate(() => [...window.__first, document.querySelectorAll('.svp-grey').length])]);
     }
@@ -347,7 +347,7 @@ function ok(c, m) { if (!c) { failures.push(m); console.error('FAIL  ' + m); } e
     const p5 = await at(390, 844, 'new'), go = async (x) => { await p5.evaluate((n) => navTo(n), x); await sleep(1500); };
     const head = () => p5.evaluate(() => [document.querySelector('#svp .svp-who span').textContent, document.querySelector('#svp .svp-who small')?.textContent || '', document.querySelector('#svp .svp-me').dataset.svp].join(' / '));
     const shown = (sel) => p5.evaluate((q) => [...document.querySelectorAll(q)].filter((e) => e.checkVisibility({ visibilityProperty: true })).length, sel);
-    const client = await p5.evaluate(() => svSharedClientGet()), names = { templates: 'Templates', 'filming-plans': 'Filming plans', 'tiktok-upload': 'Post', 'sample-reviews': 'Samples', 'client-credentials': 'Client logins' };
+    const client = await p5.evaluate(() => svSharedClientGet()), names = { templates: 'Templates', 'filming-plans': 'Filming plans', 'tiktok-upload': 'Publish a post', 'sample-reviews': 'Samples', 'client-credentials': 'Client logins' };
     for (const [place, word] of Object.entries(names)) {
       await go(place);
       if (place === 'tiktok-upload') { await p5.evaluate((c) => svpOldPick(c), client); await sleep(400); }   // the form of Post keeps its own client
