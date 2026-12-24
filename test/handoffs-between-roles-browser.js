@@ -187,10 +187,13 @@ async function askWhat(browser, origin, where) {
   await p.evaluate(() => [...document.querySelectorAll('button')].filter(b => /^(ok|got it|close)$/i.test(b.textContent.trim()) && b.offsetParent).forEach(b => b.click()));
   await open();
   expect(await p.locator('.tw-text').inputValue() === 'Start on the hook', name + ': a refused change is in the box again');
+  const half = value => p.evaluate(([k, value]) => { const s = k === 'sxr' ? _sxrReviewState : _calReviewState, was = s.drafts['c1|video']; if (value) s.drafts['c1|video'] = value; return was; }, [comp, value]);
+  await half('Half a thought');
   await p.keyboard.press('Control+Enter');
   expect(await until(async () => (await card()).status === 'Tweaks Needed'), name + ': sent, the part is at Tweaks Needed');
   expect(await until(() => t.rows[0].video_status === 'Tweaks Needed' && JSON.parse(t.rows[0].video_tweaks || '[]').map(c => c.body).join() === 'Start on the hook'), name + ': words and status are saved, the words once (' + JSON.stringify([await p.evaluate(k => (k === 'sxr' ? _sxrReviewState : _calReviewState).errors, comp), t.sent.slice(-4).map(b => b.slice(0, 300))]) + ')');
   expect((t.opts.asked || []).length === 1 && t.opts.asked[0].is_tweak !== false && t.opts.work.status === 'tweak', name + ': the editor\'s task has them, once (' + JSON.stringify([t.opts.asked, t.opts.work.status]) + ')');
+  expect(await until(async () => await half() === 'Half a thought'), name + ': words half written on the review page are still there (' + await half() + ')');
   await sleep(600);
   const c = await card();
   expect(JSON.stringify(c.notes) === '[["Start on the hook",true]]' && /tweak/i.test(c.bar), name + ': the card shows both, once (' + JSON.stringify(c) + ')');

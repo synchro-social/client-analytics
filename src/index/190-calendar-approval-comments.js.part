@@ -2262,6 +2262,7 @@ import { svWhoPaint } from './199-who-has-it.js';
         const key = pid + '|' + comp, slug = calClientSlug(calState.client);
         if (_calReviewState.saving[key]) { svTweakKeep('cal|' + slug + '|' + key, body, again); showToast('The change before this one is still being sent. Try again in a moment.'); return; }
         const id = again || _calMintCommentId(), held = _calKeepRequest(pid, comp, body, body, id);
+        const other = String(_calReviewState.drafts[key] || '');   // words half written on the review page: put back afterwards
         _calReviewState.draftActionIds[key] = id;
         _calReviewState.drafts[key] = body;
         _calReviewRequestTweak(pid, comp);
@@ -2273,6 +2274,7 @@ import { svWhoPaint } from './199-who-has-it.js';
         }
         if (_calReviewState.saving[key]) return;
         const error = _calReviewState.errors[key];
+        if (other.trim() && other.trim() !== body && ['', body].includes(String(_calReviewState.drafts[key] || ''))) { _calReviewState.drafts[key] = other; delete _calReviewState.draftActionIds[key]; }
         if (!error) { _calDropRequest(held); return; }
         svTweakKeep('cal|' + slug + '|' + key, body, id);
         showNotify('Change request not sent', error);

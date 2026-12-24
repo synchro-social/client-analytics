@@ -27,7 +27,7 @@
 
 - **Today says which finished posts have no date.** They were in no list, so nobody saw that a post was ready and going nowhere.
 - **Editors and designers see due dates on Today, soonest first**, and pressing a row opens the task.
-- **Setting a video or thumbnail to "Tweaks Needed" asks what to change** and names who will read it. The words and the status go out as one
+- **Setting one part of a post or a sample to "Tweaks Needed" asks what to change** and names who will read it. The words and the status go out as one
   request, the same way as the change button (`_calReviewRequestTweak`, `_sxrReviewRequestTweak`). "Set without a note" keeps the old press. If the send fails the words stay in the
   box. Not on client links, not for trials that go through their own review, not for several cards at once.
 - **A post's first day, or a move, says when its work is due after it goes out** and offers the day before. A move that already offers to

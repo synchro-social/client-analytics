@@ -1457,6 +1457,7 @@ import { svTweakKeep } from './199-ask-tweak.js';
         const key = pid + '|' + comp, slug = sxrClientSlug(sxrState.client), box = 'sxr|' + slug + '|' + key;
         if (_sxrReviewState.saving[key]) { svTweakKeep(box, body, again); showToast('The change before this one is still being sent. Try again in a moment.'); return; }
         const id = again || _sxrMintCommentId();
+        const other = String(_sxrReviewState.drafts[key] || '');   // words half written on the review page: put back afterwards
         _sxrReviewState.draftActionIds[key] = id;
         _sxrReviewState.drafts[key] = body;
         _sxrReviewRequestTweak(pid, comp);
@@ -1468,6 +1469,7 @@ import { svTweakKeep } from './199-ask-tweak.js';
         }
         if (_sxrReviewState.saving[key]) return;
         const error = _sxrReviewState.errors[key];
+        if (other.trim() && other.trim() !== body && ['', body].includes(String(_sxrReviewState.drafts[key] || ''))) { _sxrReviewState.drafts[key] = other; delete _sxrReviewState.draftActionIds[key]; }
         if (!error) return;
         svTweakKeep(box, body, id);
         showNotify('Change request not sent', error);
