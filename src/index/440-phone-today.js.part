@@ -1,12 +1,13 @@
 import { navTo } from './092-core-submit-form-navigation.js';
 import { svSharedClientNote } from './095-shared-client.js';
-import { _tdyAsked, _tdyBand, _tdyEditorQueue, _tdyGoAct, _tdyGoList, _tdyIdentity, _tdyIn, _tdyInitials, _tdyJobs, _tdyRest, _tdySkip, _tdyTimeOf, _tdyToday, mountTodayView, svCalmHtml, tdyState } from './097-today.js';
+import { _tdyAsked, _tdyBand, _tdyEditorQueue, _tdyGoAct, _tdyGoList, _tdyIdentity, _tdyIn, _tdyInitials, _tdyJobs, _tdyRest, _tdySkip, _tdyTimeOf, _tdyToday, _tdyWho, mountTodayView, svCalmHtml, tdyState } from './097-today.js';
 import { _ptoState, _syncviewStaffCan } from './100-onboarding-staff-controls.js';
 import { _ptoEnabled, _ptoLoadOverview } from './110-time-off.js';
 import { _calNormStatus } from './120-calendar-flags-write-repair.js';
 import { calState } from './130-calendar-model-cache.js';
 import { _calSmmMediaGap } from './190-calendar-approval-comments.js';
 import { _prodAccessAllowed } from './210-production-state-writes.js';
+import { _isClientLink } from './260-production-refresh-boot.js';
 import { _msgLoad, _msgState } from './326-core-messages-inbox.js';
 import { svpAll, svpCalm, svpEsc, svpGo, svpHere, svpIcon, svpIso, svpMove, svpOn, svpOne, svpPicIn, svpPost, svpRoot, svpSay, svpTag, svpView, svpWhen } from './410-phone-base.js';
 import { svpCalShow } from './420-phone-calendar.js';
@@ -141,7 +142,6 @@ import { svpOpen } from './430-phone-post.js';
             + (week ? `<button type="button" class="svp-row svp-tl svp-td" data-k="done" data-done aria-expanded="${!!S.done}"><b>${svpIcon('check', 20)}</b><span>${done.length ? done.length + ' cleared today, ' + week + ' this week' : week + ' cleared this week'}</span>${done.length ? `<i>${svpIcon('down', 20)}</i>` : ''}</button>`
                 + (S.done ? done.map(r => `<p class="svp-tx" data-k="x:${svpEsc(r.id)}"><b>${svpEsc(_svpWorkName(r.title))}</b><span>${svpEsc([d.names[r.client_slug], _tdyTimeOf(r.status_at)].filter(Boolean).join(', '))}</span></p>`).join('') : '') : '');
     }
-    const _svpTdySkel = () => `<div class="svp-tk"><span class="svp-skel" style="width:74%;height:35px;margin:20px 0 18.6px"></span>${'<div class="svp-tr"><span class="svp-tile svp-skel"></span><span class="svp-tw"><span class="svp-skel" style="width:46%;height:15px"></span><span class="svp-skel" style="width:88%;height:21px;margin:7px 0 9px"></span><span class="svp-skel" style="width:64%;height:27px"></span></span></div>'.repeat(6)}</div>`;
 
     /* ---- drawing ---- */
     // Only what differs is written; a picture and a button that is sending keep what is in them.
@@ -154,11 +154,11 @@ import { svpOpen } from './430-phone-post.js';
         if (!S.root) return;
         if (!me || !d) {
             if (me && tdyState.error) { S.full = false; S.list.innerHTML = `<div class="svp-say"><b>Today did not open</b>${navigator.onLine === false ? 'You have no internet.' : svpEsc(tdyState.error)}<button type="button" class="svp-main1" data-again>Try again</button></div>`; }
-            else if (!S.list.firstChild || svpOne('.svp-say', S.list)) S.list.innerHTML = _svpTdySkel();
+            else if (!S.list.firstChild || svpOne('.svp-say', S.list)) S.list.innerHTML = window.svpTodaySkel(tdyState.who || _tdyWho(me));
             return;
         }
         if (S.days !== tdyState.day) { S.days = tdyState.day; if (S.full) { S.more = {}; S.done = false; S.top = S.box.scrollTop = 0; } }
-        const html = _svpTdyHtml(me, d), glide = move && S.full && svpHere() === 'today' && !svpCalm.matches;
+        const html = _svpTdyHtml(me, d), first = !S.full, glide = move && S.full && svpHere() === 'today' && !svpCalm.matches;
         if (html !== S.html || !S.full) {
             // Rows that stay glide to their new place, and what a person is looking at stays where it is.
             const was = glide ? new Map([...S.list.children].map(r => [r, r.getBoundingClientRect().top])) : null, top0 = S.box.getBoundingClientRect().top;
@@ -173,6 +173,7 @@ import { svpOpen } from './430-phone-post.js';
                 else if (Math.abs(y - y0) > 1) svpMove(r, [{ transform: `translateY(${Math.max(-500, Math.min(500, y0 - y))}px)` }, { transform: 'none' }], 280).finished.then(a => a.cancel()).catch(() => {});
             }
             S.html = html; S.full = true;
+            if (first && S.top) S.box.scrollTop = S.top;
         }
         svpAll('.svp-pic[data-pic]', S.list).forEach(b => { S.eye.observe(b); if (b._near) _svpTdyPic(b); });
         _svpTdyCards(d);
@@ -200,6 +201,19 @@ import { svpOpen } from './430-phone-post.js';
         try { localStorage.setItem(SVP_TDY_SAVED, JSON.stringify({ who: tdyState.who, day: tdyState.day, html: copy.innerHTML, cards })); } catch (e) {}
     }
 
+    // Where the person was in the list, for a reload in this same tab.
+    const SVP_TDY_PLACE = 'sv-phone-today-place';
+    function _svpTdyLeft() { const S = _svpTdy; if (S.full && tdyState.who) try { sessionStorage.setItem(SVP_TDY_PLACE, JSON.stringify({ who: tdyState.who, day: tdyState.day, top: S.top, job: S.job, more: S.more })); } catch (e) {} }
+    function _svpTdyPlace() {
+        try {
+            const p = JSON.parse(sessionStorage.getItem(SVP_TDY_PLACE)), how = performance.getEntriesByType('navigation')[0]?.type;
+            if (p && how !== 'navigate' && p.who === _tdyWho(_tdyIdentity()) && p.day === svpIso(new Date())) Object.assign(_svpTdy, { top: p.top || 0, job: p.job || '', more: p.more || {} });
+            sessionStorage.removeItem(SVP_TDY_PLACE);
+        } catch (e) {}
+    }
+    addEventListener('pagehide', _svpTdyLeft);
+    document.addEventListener('visibilitychange', () => { if (document.hidden) _svpTdyLeft(); });
+
     /* ---- opening a row ---- */
     /* A post is opened by the Calendar of its client, so its saving and its live updates are the ones people know. The list
        stays on show until the post is there and grows out of its picture; Back lands on the list again, never on the Calendar. */
@@ -216,19 +230,45 @@ import { svpOpen } from './430-phone-post.js';
         S.top = S.box.scrollTop;
         const O = S.open = { pid: String(x.id), slug: x.slug, name, tile, k: x.k, at: Date.now() };
         O.wait = setTimeout(() => tile.classList.add('svp-spin'), 220);
+        O.home = () => _svpTdyBack(O);
         svpGo('calendar', () => svSharedClientNote(name));
-        Promise.resolve().then(() => { if (svpHere() !== 'calendar') return _svpTdyGiveUp(O); _svpTdyHold(true); svpCalShow(O.pid); O.tick = setInterval(_svpTdyLook, 150); _svpTdyLook(); });
+        Promise.resolve().then(() => {
+            if (svpHere() !== 'calendar') return _svpTdyGiveUp(O);
+            // The Calendar under it is not a place of its own: the post is the step, and one Back is Today.
+            O.held = true; window.svpStep.whole({ post: O.pid, client: name, slug: O.slug }, () => { O.held = false; _svpTdyGiveUp(O); });
+            _svpTdyHold(true); _svpTdyWait(O);
+        });
     }
-    function _svpTdyGiveUp(O, words) { clearTimeout(O.wait); clearInterval(O.tick); O.tile.classList.remove('svp-spin'); if (_svpTdy.open === O) _svpTdy.open = null; _svpTdyHold(false); if (words) svpSay(words); }
+    function _svpTdyWait(O) { svpCalShow(O.pid); O.tick = setInterval(_svpTdyLook, 150); _svpTdyLook(); }
+    /* What a reload, or Forward, found on its step (002, history.state.at): it opens again as soon as it is known. Answers
+       what to do when the person does not wait for it, or nothing when there is nothing to open. */
+    function svpAgain() {
+        const at = history.state?.at, here = svpHere();
+        if (_isClientLink || !at) return null;
+        if (at.talk && here === 'messages') { window.svpTell('talk', at.talk); return () => window.svpTell('talk', ''); }
+        if (!at.post || here !== 'calendar') return null;
+        const O = _svpTdy.open = { pid: String(at.post), slug: at.slug, name: at.client || '', at: Date.now(), held: true, home: null };
+        if (at.whole) O.home = () => _svpTdyBack(O);
+        setTimeout(() => { if (O.held) _svpTdyWait(O); }, 0);
+        return () => { O.held = false; _svpTdyGiveUp(O); };
+    }
+    function _svpTdyGiveUp(O, words) {
+        clearTimeout(O.wait); clearInterval(O.tick); O.tile?.classList.remove('svp-spin');
+        if (_svpTdy.open === O) _svpTdy.open = null;
+        if (O.held) { O.held = false; window.svpStep.leave(() => {}); }
+        _svpTdyHold(false);
+        if (words) svpSay(words);
+    }
     function _svpTdyLook() {
         const O = _svpTdy.open, C = calState;
         if (!O?.tick || O.on) return;
         if (svpHere() !== 'calendar') return _svpTdyGiveUp(O);
-        const mine = C.client === O.name && C.postsClient === C.client;
+        const mine = C.client && C.client === (O.name || C.client) && C.postsClient === C.client;
         if (mine && svpPost(O.pid)) {
-            O.on = true; clearTimeout(O.wait); clearInterval(O.tick); O.tile.classList.remove('svp-spin');
-            const near = O.tile.isConnected && svpOne('img.ok', O.tile) ? O.tile : null;
-            svpOpen(O.pid, false, near, () => _svpTdyBack(O));
+            O.on = true; O.held = false; clearTimeout(O.wait); clearInterval(O.tick); O.tile?.classList.remove('svp-spin');
+            const near = O.tile && (O.tile.isConnected && svpOne('img.ok', O.tile) ? O.tile : null);
+            svpOpen(O.pid, false, near, O.home);
+            if (!O.home) _svpTdy.open = null;
             setTimeout(() => { if (_svpTdy.open === O && svpHere() === 'calendar') _svpTdyHold(false); }, 360);
         }
         else if (C.error && !C.loading) _svpTdyGiveUp(O);
@@ -242,9 +282,9 @@ import { svpOpen } from './430-phone-post.js';
         if (svpHere() !== 'calendar') return null;
         S.went = { pid: O.pid, slug: O.slug, name: O.name, till: Date.now() + 9000 };
         clearTimeout(S.again); S.again = setTimeout(() => { if (svpHere() === 'today') svpTodayPaint(); }, 9100);
+        if (!S.root) return null;                       // after a reload Today is not drawn yet
         _svpTdyHold(true);
         svpTodayPaint(false);
-        window.svpStep.leave(() => history.back());
         const row = [...S.list.children].find(r => r.dataset.k === O.k), box = row && svpOne('.svp-pic', row), r = box && box.getBoundingClientRect(), b = S.box.getBoundingClientRect();
         return r && r.top > b.top - 40 && r.bottom < b.bottom + 40 && svpOne('img.ok', box) ? box : null;
     }
@@ -291,10 +331,10 @@ import { svpOpen } from './430-phone-post.js';
             const boot = _svpTdyBoot && !_svpTdyBoot._used && _svpTdyBoot.dataset.who === tdyState.who ? _svpTdyBoot : null;
             if (boot) { boot._used = true; v.append(boot); try { const c = JSON.parse(localStorage.getItem(SVP_TDY_SAVED)).cards; for (const k in c) S.cards.set(k, c[k]); } catch (e) {} }
             else v.innerHTML = '<div class="svp-scroll svp-tdy"><div class="svp-tls"></div></div>';
-            S.box = v.firstChild; S.list = S.box.firstChild; S.top = S.box.scrollTop;
+            S.box = v.firstChild; S.list = S.box.firstChild; _svpTdyPlace();
             S.eye = new IntersectionObserver(_svpTdyNear, { root: S.box, rootMargin: '900px 0px' });
             svpPull(S.box, () => { S.asked = null; _msgLoad(true); return mountTodayView(true); });
-            S.box.addEventListener('scroll', () => { if (svpHere() === 'today') S.top = S.box.scrollTop; }, { passive: true });
+            S.box.addEventListener('scroll', () => { if (S.full && svpHere() === 'today') S.top = S.box.scrollTop; }, { passive: true });
             v.addEventListener('click', e => {
                 const t = e.target, at = s => t.closest(s), row = S.rows.get(at('.svp-tr')?.dataset.k), act = at('[data-act]');
                 if (S.open) return;
@@ -304,7 +344,7 @@ import { svpOpen } from './430-phone-post.js';
                 else if (at('[data-done]')) { S.done = !S.done; svpTodayPaint(false); }
                 else if (at('[data-client]')) { const n = at('[data-client]').dataset.client; svpGo('calendar', () => svSharedClientNote(n)); }
                 else if (act && row) act.dataset.act === 'skip' ? _tdySkip(row.sync) : _tdyGoAct({ currentTarget: act, target: act, preventDefault() {}, stopPropagation() {} }, act.dataset.act, row.slug, row.id);
-                else if (row && at('[data-open]')) { if (row.talk) { window.svpTell('talk', row.talk); svpGo('messages'); } else if (row.id) svpTodayOpen(row, svpOne('.svp-pic', at('.svp-tr'))); else svpWorkOpen(row.sync); }
+                else if (row && at('[data-open]')) { if (row.talk) { window.svpTell('talk', row.talk); svpGo('messages'); Promise.resolve().then(() => { if (svpHere() === 'messages') window.svpStep.whole({ talk: row.talk }, () => window.svpTell('talk', '')); }); } else if (row.id) svpTodayOpen(row, svpOne('.svp-pic', at('.svp-tr'))); else svpWorkOpen(row.sync); }
             });
         },
         show(v, fresh) {
@@ -316,6 +356,7 @@ import { svpOpen } from './430-phone-post.js';
             S.box.scrollTop = S.top;
             // The read of a moment ago does not know what was done on the post meanwhile.
             if (S.went && Date.now() < S.went.till) { S.asked = null; mountTodayView(true); }
+            else if (tdyState.error) _svpTdyOnline();
             if (_ptoEnabled() && !_ptoState.overview && !_ptoState.loading) setTimeout(() => { if (svpHere() === 'today') _ptoLoadOverview().then(() => { if (svpHere() === 'today') svpTodayPaint(); }); }, 1500);
         },
         paint() { svpTodayPaint(); },
@@ -332,4 +373,12 @@ import { svpOpen } from './430-phone-post.js';
         }
         if ((kind === 'counts' || kind === 'msg') && svpHere() === 'today') svpTodayPaint();
     });
+    // A read that failed is asked again when the phone is back online, and once more: the first moment online often fails.
+    let _svpTdyRetry = 0;
+    function _svpTdyOnline() {
+        const ask = () => { if (svpHere() === 'today' && tdyState.error && navigator.onLine !== false) mountTodayView(true); };
+        clearTimeout(_svpTdyRetry); _svpTdyRetry = setTimeout(ask, 4000); ask();
+    }
+    addEventListener('online', _svpTdyOnline);
     addEventListener('sv-carousel-preview', () => { if (svpHere() === 'today') svpAll('.svp-pic[data-pic]', _svpTdy.list).forEach(b => { if (b._near) _svpTdyPic(b); }); });
+export { svpAgain };

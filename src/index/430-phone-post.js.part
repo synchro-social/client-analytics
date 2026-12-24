@@ -84,7 +84,7 @@ import { svpNotes } from './435-phone-notes.js';
             svpAll('.svp-rb, .svp-head', el).forEach(b => { b.style.opacity = 0; });
             const end = () => { if (bi) bi.style.visibility = ''; };
             return svpMove(media, [{ transform: now[0].transform, opacity: now[0].opacity, clipPath: clip === 'none' ? _SVP_FULL.clipPath : clip }, to], 280).finished.then(end, end);
-        });
+        }, { post: N.pid });
         _svpWirePost(N, go);
         pan.scrollTop = N.start; N.opened = true;
         requestAnimationFrame(() => { if (_svpNow === N && !el.contains(document.activeElement)) el.focus({ preventScroll: true }); });

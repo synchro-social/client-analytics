@@ -44,7 +44,7 @@ import { svpRowHtml } from './432-phone-more.js';
             setTimeout(_svpOldLook, 0);   // another one under it, or one that did not want to close
         };
         step.old = true;
-        _svpOldStep = step;
+        _svpOldStep = step; svpSettle(450);
         window.svpStep.open(step);
         const at = window.svpStep.size();
         // Old boxes close in a dozen ways and tell nobody: look a few times a second, only while one is open.

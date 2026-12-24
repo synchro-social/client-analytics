@@ -51,20 +51,32 @@
         /* Phone Back. Every sheet or page of the new interface is one step: Back closes the top one and nothing else hears it.
            The steps on screen (stack) and the steps in the browser (history.state.svp) are brought together by even(), one
            move at a time, because history.back() is only finished when its popstate arrives. The app's own state is kept in
-           every step: a client link without it shows "link isn't valid" on the way back. */
-        var stack = [], moving = 0, then = [];
+           every step: a client link without it shows "link isn't valid" on the way back.
+           A step may say what is open on it (history.state.at: a post, a conversation), so a reload, or Forward, can open it
+           again: until then its place in the stack is held (lost, waits). at.whole: the page itself is the step (a post or a
+           conversation opened on Today), so one Back is Today again. */
+        var stack = [], moving = 0, then = [], waits = null, flat = false, shut = 0;
         function depth() { return (history.state && history.state.svp) || 0; }
+        function whole() { return !!(depth() && history.state.at && history.state.at.whole); }
+        function lost() {}
+        function note(more) { put.call(history, Object.assign({}, history.state, more), '', location.href); }
         function even() {
             if (moving) return;
-            var d = depth();
-            if (d > stack.length) { moving = setTimeout(landed, 600); history.go(stack.length - d); return; }
-            while (d < stack.length) { d++; push.call(history, Object.assign({}, history.state, { svp: d }), '', location.href); }
+            var d = depth(), page = flat && whole();
+            if (d > (page ? 1 : stack.length)) { go((page ? 1 : stack.length) - d); return; }
+            flat = false;
+            if (page) { note({ svp: 0, at: null }); d = 0; }     // left for good: it is a page like any other
+            while (d < stack.length) { d++; push.call(history, Object.assign({}, history.state, { svp: d }, stack[d - 1].at && { at: stack[d - 1].at }), '', location.href); }
             while (then.length && !moving) then.shift()();
         }
+        function go(n) { moving = setTimeout(landed, 600); history.go(n); }
+        function pop(how) { var f = stack.pop(); if (f === waits) waits = null; f(how); }
         function landed() { clearTimeout(moving); moving = 0; even(); }
+        // Steps the browser has and the screen does not: 410 opens again what they say, or lets them go.
+        function again() { if (!cur) return note({ svp: 0, at: null }); while (stack.length < depth()) stack.push(lost); setTimeout(function () { window.svpTell('again'); }, 0); }
         /* The app goes somewhere by itself while a box of an old page (480) is the top step: the app's place takes over that
            step, so Back leads to the page and not to a box that is gone. During our own move back it waits for that. */
-        var push = history.pushState;
+        var push = history.pushState, put = history.replaceState;
         history.pushState = function (state) {
             var top = stack[stack.length - 1], all = [].slice.call(arguments);
             if (moving) { then.push(function () { history.pushState.apply(history, all); }); return; }
@@ -74,26 +86,47 @@
             history.replaceState.apply(history, all);
             setTimeout(function () { top('push'); even(); }, 0);
         };
+        // The app writes its address anew while something is open: the step stays a step.
+        history.replaceState = function (state) {
+            var all = [].slice.call(arguments), was = history.state;
+            if (stack.length && was && was.svp && !(state && 'svp' in state)) all[0] = Object.assign({}, state, { svp: was.svp, at: was.at });
+            put.apply(history, all);
+        };
         var win = window;
         win.addEventListener('popstate', function (e) {
-            if (moving) { e.stopImmediatePropagation(); landed(); return; }
+            var n = (e.state && e.state.svp) || 0, nav = e.state && e.state.nav, here = de.getAttribute('data-sv-page'), stay = !nav || nav === here, now = performance.now();
+            // Our own move. When it led to another page (at.whole) the app draws that page, unless we go elsewhere at once.
+            if (moving) { if (stay || then.length) e.stopImmediatePropagation(); landed(); return; }
             if (!cur) return;
-            var n = (e.state && e.state.svp) || 0, nav = e.state && e.state.nav, here = de.getAttribute('data-sv-page');
-            if (stack.length && n < stack.length && (!nav || nav === here)) {
-                e.stopImmediatePropagation();
-                while (stack.length > n) stack.pop()('back');
+            // A second, impatient Back while the first one is still closing something: stay where the first one led.
+            if (shut && !stay && !stack.length && now - shut < 340) { shut = 0; e.stopImmediatePropagation(); go(1); return; }
+            if (stack.length && n < stack.length) {
+                shut = now;
+                if (stay) e.stopImmediatePropagation();
+                while (stack.length > n) pop('back');
                 even();
-            } else if (n > stack.length && (!nav || nav === here)) { e.stopImmediatePropagation(); even(); }   // Forward onto a closed step
-            else if (n) setTimeout(even, 0);
+            } else if (n > stack.length) { if (stay) e.stopImmediatePropagation(); again(); }   // Forward onto a closed step
         }, true);
         window.svpStep = {
-            open: function (close) { stack.push(close); even(); },
+            // at: what is open on this step, when it can be opened again
+            open: function (close, at) {
+                var held = waits, page = whole();
+                close.at = at; waits = null;
+                if (held && !at) held('open');                   // something else is opened meanwhile
+                if (held && (at || !page)) { stack[0] = close; note({ at: at ? Object.assign({}, history.state.at, at) : null }); return; }
+                if (held) { stack = []; note({ svp: 0, at: null }); }
+                stack.push(close); even();
+            },
             // close(from): the top step, or every step above and including that one
-            close: function (from) { var i = from ? stack.indexOf(from) : stack.length - 1; if (i < 0) return; while (stack.length > i) stack.pop()('close'); even(); },
+            close: function (from) { var i = from ? stack.indexOf(from) : stack.length - 1; if (i < 0) return; while (stack.length > i) pop('close'); even(); },
             // go somewhere else only when every step is closed in the browser too
-            leave: function (fn) { while (stack.length) stack.pop()('leave'); then.push(fn); even(); },
-            size: function () { return stack.length; }
+            leave: function (fn) { flat = true; while (stack.length) pop('leave'); then.push(fn); even(); },
+            size: function () { return stack.length; },
+            // The page just opened is itself the step of what comes on it. gone(how): the person did not wait for it.
+            whole: function (at, gone) { stack.push(waits = gone); note({ svp: 1, at: Object.assign({ whole: true }, at) }); },
+            // The steps without anything on screen: the lowest is held for what opens again (gone, see whole), the others go.
+            held: function (gone) { var i = stack.indexOf(lost); if (i < 0) return; if (gone && !i) stack[i++] = waits = gone; stack.length = i; if (!i) flat = true; even(); }
         };
-        try { if (depth()) history.replaceState(Object.assign({}, history.state, { svp: 0 }), '', location.href); } catch (e) {}
+        try { if (depth()) { again(); } } catch (e) {}
     })();
     </script>

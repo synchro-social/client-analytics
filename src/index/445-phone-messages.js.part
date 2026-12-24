@@ -170,7 +170,7 @@ import { svpBlocks, svpGrow, svpNoteHtml, svpNoteMenu, svpNoteTap, svpPut, svpRe
         const c = _svpMgOf(id);
         if (!c || _svpMg.page) return;
         const T = _svpMg.page = { id: String(c.post_id), first: true };
-        T.layer = svpPage({ label: 'Conversation about ' + _svpMgName(c), cls: 'svp-talk', right: `<button type="button" class="svp-mg-post" data-m="post"></button><button type="button" class="svp-rb is-r" data-m="more" aria-label="More">${svpIcon('more')}</button>`,
+        T.layer = svpPage({ at: { talk: T.id }, label: 'Conversation about ' + _svpMgName(c), cls: 'svp-talk', right: `<button type="button" class="svp-mg-post" data-m="post"></button><button type="button" class="svp-rb is-r" data-m="more" aria-label="More">${svpIcon('more')}</button>`,
             html: `<div class="svp-scroll"><div class="svp-nts"></div></div>${svpWriteHtml('Write a reply')}`,
             onClose() {
                 _svpMg.page = null; T.cmp._stop();
@@ -250,7 +250,7 @@ import { svpBlocks, svpGrow, svpNoteHtml, svpNoteMenu, svpNoteTap, svpPut, svpRe
         wipe() { Object.assign(_svpMg, { list: null, find: '', tab: 'all' }); if (_svpMg.page) { _svpMg.page.box.value = ''; } },
     });
     // Today names a conversation and comes here: it opens as soon as it is known.
-    function _svpMgWant() { const id = _svpMg.want; if (id && !_svpMg.page && _svpMgOf(id)) { _svpMg.want = null; requestAnimationFrame(() => _svpMgOpen(id)); } }
+    function _svpMgWant() { const id = _svpMg.want; if (id && !_svpMg.page && _svpMgOf(id)) { _svpMg.want = null; requestAnimationFrame(() => _svpMgOpen(id)); } else if (id && !_svpMg.page && _msgState.loaded && !_msgState.loading) { _svpMg.want = null; window.svpStep.leave(() => {}); } }
     svpOn((kind, d) => { if (kind === 'counts' || kind === 'staff') _svpMgDot(); if (kind === 'talk') _svpMg.want = String(d); });
     for (const n of ['sv-note-outbox', 'online', 'offline']) addEventListener(n, () => { if (_svpMg.page) requestAnimationFrame(_svpMgPage); });
     addEventListener('resize', () => { const T = _svpMg.page; if (T) { svpGrow(T.box); if (T.near) T.scroll.scrollTop = T.scroll.scrollHeight; } });
