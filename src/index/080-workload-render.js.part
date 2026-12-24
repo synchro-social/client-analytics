@@ -2486,7 +2486,7 @@ import { _prodApplyGatewayRow } from './230-production-create-comments.js';
             return;
         }
         const boardHtml = wlState.viewMode === 'week'
-            ? (wlState.showDeadlines ? (window.svPhoneNew?.() ? wlPhoneDueWeek() : renderWeekDeadlineTimeline()) : renderWeekGrid())
+            ? (wlState.showDeadlines ? renderWeekDeadlineTimeline() : renderWeekGrid())
             : renderMonthGrid();
         /* A refresh of the same view is patched in place; changing the view,
            the week or month, or a filter is the person's own move and is
@@ -3535,6 +3535,7 @@ import { _prodApplyGatewayRow } from './230-production-create-comments.js';
         return `<div class="workload-grid-wrap">${editors || '<div class="wl-due-none">No planned work in this week.</div>'}</div>`;
     }
     function renderWeekDeadlineTimeline() {
+        if (typeof window !== 'undefined' && window.svPhoneNew?.()) return wlPhoneDueWeek();
         const todayISO = wlWorkloadTodayISO();
         const start = wlState.weekStart;
         const dayLabels = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
