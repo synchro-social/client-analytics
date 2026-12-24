@@ -9,9 +9,12 @@
  *   P2  Another part of the plan, tick all, one part at a time. Added to a batch, the posts count from 1 and the batch
  *       numbers them.
  *   P3  What was ticked and written is there after a refresh, Discard takes it away, and a made post leaves nothing behind.
+ *       A look at "Type them" loses nothing either: both halves are kept, and a create drops only the half it made.
  *   P4  A create that never got out is restored with its own names and texts.
  *   P5  No plan, or a plan with no videos: the window as it always was. A plan that can't be opened says so, and trying
  *       again works. Samples never offer the plan.
+ *   P7  The Doc is edited meanwhile, with the window open or between two visits: a video that was renamed or renumbered
+ *       keeps its tick and its rewritten text, one that is gone stays as it was, and a lost tick is said.
  *   P6  "Type them" is one press away, what was typed there survives, and the choice is remembered.
  *
  * CREATE_POST_PLAN_SHOT_DIR saves screenshots.
@@ -164,6 +167,28 @@ async function start(browser, origin, opts = {}) {
     expect(!(await t.ticked()).length && /My morning, honestly/.test(await t.text()), 'P3: Discard takes them away');
     await t.close(); await t.open();
     expect(!(await t.ticked()).length, 'P3: for good');
+    // Both halves are kept, whichever is open.
+    const press = half => p.click('input[name="calNativeSource"][value="' + half + '"]', { force: true });
+    await t.tick(0); await p.click('#calPlanOpen1'); await p.click('#calPlanBrief'); await p.keyboard.press('Control+End'); await p.keyboard.type(' Own words.');
+    await press('type');
+    await t.load(); await t.open();
+    expect(!await t.onPlan(), 'P3: it opens on the half that was open');
+    await p.fill('.cal-native-name-input', 'Typed by hand');
+    await t.load(); await t.open(); await press('plan');
+    expect((await t.ticked()).join() === '0,1', 'P3: the ticks outlive a look at "Type them", a typed name and two refreshes (' + await t.ticked() + ')');
+    await p.click('#calPlanOpen1');
+    expect(/Own words\.$/.test((await p.locator('#calPlanBrief').innerText()).trim()), 'P3: and so does a rewritten text');
+    await press('type'); await p.click('#calNativePostCreate');
+    expect(await t.gone() && t.creates[0].items[0].name === 'Typed by hand', 'P3: the typed post is made');
+    await t.load(); await t.open();
+    expect(await t.onPlan() && (await t.ticked()).join() === '0,1', 'P3: what waits in the plan half is still there');
+    await press('type');
+    expect(!await p.inputValue('.cal-native-name-input'), 'P3: the made name is not');
+    await p.fill('.cal-native-name-input', 'Second by hand'); await press('plan');
+    await p.click('#calNativePostCreate');
+    expect(await t.gone() && /Own words\.$/.test(t.creates[1].items.filter(i => i.team === 'video')[1].brief), 'P3: then the ticked ones, with the text');
+    await t.load(); await t.open();
+    expect(!await t.onPlan() && await p.inputValue('.cal-native-name-input') === 'Second by hand', 'P3: and the typed name waits');
     await t.done('P3');
   });
   runs.push(async () => {
@@ -182,6 +207,42 @@ async function start(browser, origin, opts = {}) {
     const again = t.creates[t.creates.length - 1].items.find(i => i.team === 'video');
     expect(/Own words\.$/.test(again.brief) && again.videoNumber === 2, 'P4: with its own text and number');
     await t.done('P4');
+  });
+  runs.push(async () => {
+    const edited = videos => ({ ...PLAN, tabs: [{ ...PLAN.tabs[0], videos }, PLAN.tabs[1]] }), [one, two, three, four] = PLAN.tabs[0].videos;
+    const own = async i => { await t.page.click('#calPlanOpen' + i); await t.page.click('#calPlanBrief'); await t.page.keyboard.press('Control+End'); await t.page.keyboard.type(' Own words.'); };
+    const rows = () => t.page.evaluate(() => [...document.querySelectorAll('#calPlanScroll .cal-plan-row')].map(r => (r.querySelector('input').checked ? '+' : '-') + r.innerText.replace(/\s+/g, ' ').trim()));
+    const t = await start(browser, origin);
+    await t.open(); await t.tick(0); await own(1); await t.page.click('#calPlanOpen1');
+    // Between two visits: 1 is renamed, a new one comes before 2.
+    t.behave.plan = edited([{ ...one, name: 'Four signs you are running on empty' }, video(2, 'A new idea'), { ...two, number: 3 }, { ...three, number: 4 }, { ...four, number: 5 }]);
+    await t.load(); await t.open();
+    let now = await rows();
+    expect(now[0] === '+1 Four signs you are running on empty' && now[1] === '-2 A new idea' && /^\+3 The five minute/.test(now[2]), 'P7: renamed and renumbered videos keep their ticks (' + now.join(' / ') + ')');
+    await t.page.click('#calPlanOpen2');
+    expect(/Own words\.$/.test((await t.page.locator('#calPlanBrief').innerText()).trim()), 'P7: and the rewritten text');
+    // With the window open: both are taken out of the Doc.
+    t.behave.plan = edited([video(2, 'A new idea'), { ...three, number: 4 }, { ...four, number: 5 }]);
+    await t.page.evaluate(() => svPlanLoad(_calNativePostState, true));
+    now = await rows();
+    expect(/^\+1 Four signs.* Not in the plan now$/.test(now[0]) && /^\+3 .*Not in the plan now$/.test(now[2]) && now.length === 5, 'P7: gone from the Doc, they stay as they were (' + now.join(' / ') + ')');
+    expect(/Own words\.$/.test((await t.page.locator('#calPlanBrief').innerText()).trim()), 'P7: the open text too');
+    await t.shot('gone');
+    // Next visit: the rewritten one is there with its words, the other had only a tick.
+    await t.load(); await t.open();
+    now = await rows();
+    expect((await t.ticked()).length === 1 && /^\+3 .*Not in the plan now$/.test(now[1]) && /“Four signs you are running on empty” is not in the plan any more, so it is not ticked\./.test(await t.text()), 'P7: a tick that can\'t be kept is said (' + now.join(' / ') + ')');
+    // 2 is not mistaken for the one that took its number.
+    t.behave.plan = PLAN; await t.page.locator('#calNativePostOverlay [data-sv-draft-discard]').first().click(); await t.close();
+    await t.load(); await t.open(); await t.tick(1);
+    t.behave.plan = edited([one, { ...three, number: 2 }, { ...four, number: 3 }]);
+    await t.load(); await t.open();
+    expect(!(await t.ticked()).length, 'P7: another video with the same number is never ticked instead');
+    // An empty plan, read again with work in the window, takes nothing off the screen.
+    await t.tick(0); t.behave.plan = { ok: true, url: DOC, tabs: [] };
+    await t.page.evaluate(() => svPlanLoad(_calNativePostState, true));
+    expect((await t.ticked()).join() === '0', 'P7: an emptied plan takes nothing off the screen');
+    await t.done('P7');
   });
   runs.push(async () => {
     for (const [plan, status, what] of [[{ ok: true, url: '', tabs: [] }, 200, 'no plan'], [{ ok: false, error: 'docs parameter required' }, 400, 'an older function']]) {
@@ -211,6 +272,7 @@ async function start(browser, origin, opts = {}) {
     await p.fill('.cal-native-name-input', 'Typed by hand');
     await p.click('input[name="calNativeSource"][value="plan"]', { force: true });
     expect((await t.ticked()).join() === '0', 'P6: the ticks waited');
+    await t.tick(0);
     await p.click('input[name="calNativeSource"][value="type"]', { force: true });
     expect(await p.inputValue('.cal-native-name-input') === 'Typed by hand', 'P6: and so did the typed name');
     await p.click('#calNativePostCreate');

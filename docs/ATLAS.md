@@ -286,6 +286,7 @@ Roles used below: **Admin** (Kasper and the owner), **SMM** (social media manage
     - Press the arrow on a video to see its text. That text becomes the description of the video task, with a link back to the plan. You can change the name and the text there. This changes the posts, never the plan.
     - In a new batch each post keeps its number from the plan. In a batch that already has posts, the numbers go on from there, and the text still says which video of the plan it is.
     - The thumbnail's description stays empty, so its automatic title is written as usual.
+    - What you ticked and changed is kept, also while you look at **Type them**, close the window or refresh. If the plan was edited since, a renamed video keeps its tick and your text. One that was taken out stays in the list, marked "Not in the plan now", or a line says it is not ticked any more.
     - If the plan can't be opened, the window says so, with **Try again**. **Type them** works as always.
   - **How many posts?** Type a number or use the minus and plus buttons. The name fields and preview update as you type. The limit is 100 sub-issues in total.
   - **Post name(s)** are optional, 160 letters at most (the window says so when a name is full). Names you have not created yet, and who does the work, come back after a refresh or a closed window. You can type as soon as the window opens, while the editor and batch lists load. A read error leaves the text in the window.

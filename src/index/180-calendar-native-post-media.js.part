@@ -55,7 +55,7 @@ import {
   _calAutosizeTextareas, _calCloseNativePost, _calFlushCardSave, _calInsertLocalBlankCard,
   _calNativeBatchCompatible, _calNativeBatchDisplayName, _calNativeBatchLists,
   _calNativeBatchMatches, _calNativeBatchMaxOrdinal, _calNativeBatchNameFor, _calNativeBatchOptionsHtml,
-  _calNativeBatchStartMeta, _calNativeDraftClear, _calNativeDraftRestore, _calNativeParentUuids, _calNativePostCount, _calNativePostCountMax,
+  _calNativeBatchStartMeta, _calNativeDraftMade, _calNativeDraftRestore, _calNativeParentUuids, _calNativePostCount, _calNativePostCountMax,
   _calNativePostNamesFor, _calNativePostNamesHtml, _calNativePostState, _calNativeReceiptHtml,
   _calNativeTitleOrdinal, _calNativeVideoEditorPool, _calSetNativeBatchOptionsHtml,
   _calSetNativePostState, _calClientPartLocked, _calClientThumbLockAttr, _calClientThumbLocked, CAL_CLIENT_LOCKED_WORD,
@@ -1266,7 +1266,7 @@ import { _svWait } from './133-core-loading-skeletons.js';
                 result = await _resumeNativeIntakeJob(reason, pending);
             }
             const first = result && Array.isArray(result.items) ? result.items.find(item => item && item.card_id) : null;
-            _calNativeDraftClear(state);   // created: the names are no longer unsaved
+            _calNativeDraftMade(state, planned ? 'plan' : 'type');   // created: no longer unsaved
             /* A new batch's description went with the posts. An existing batch's
                draft is cleared only by its own confirmed save, never here. */
             if (descTarget === 'new') _calNativeDescClearDraft(state, descTarget);

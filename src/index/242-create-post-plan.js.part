@@ -39,7 +39,7 @@ import {
        only one whose plan had no videos last time starts without), 'ready', 'closed' (the Doc can't be opened). */
     function svPlanStart(state) {
         const kept = _planKept.get(state.clientSlug);
-        state.plan = { status: 'none', url: '', tabs: [], tab: '', picked: new Set(), edits: new Map(), open: '' };
+        state.plan = { status: 'none', url: '', tabs: [], tab: '', picked: new Set(), edits: new Map(), open: '', kept: null, lost: [] };
         if (kept) Object.assign(state.plan, kept.answer);
         else if (_planSeen(state.clientSlug) !== 0) state.plan.status = 'wait';
         state.source = state.plan.status === 'none' ? 'type' : _planPressed.get(state.clientSlug) || 'plan';
@@ -66,7 +66,7 @@ import {
         const slug = state && state.clientSlug, plan = state && state.plan;
         if (!plan) return;
         const kept = _planKept.get(slug);
-        if (!again && kept && Date.now() - kept.at < PLAN_FRESH_MS) return;
+        if (!again && plan.status !== 'wait' && kept && Date.now() - kept.at < PLAN_FRESH_MS) return;
         let answer = null;
         try {
             answer = await _planRead(slug);
@@ -83,15 +83,56 @@ import {
         const saved = plan.tabs.filter(tab => tab.id === PLAN_SAVED_TAB);
         if (saved.length) answer = { status: 'ready', url: answer.url, tabs: saved.concat(answer.tabs) };
         if (plan.status === answer.status && JSON.stringify(plan.tabs) === JSON.stringify(answer.tabs)) return;
-        const wasShown = _planShown(state);
+        // What somebody ticked or wrote stays on screen when the plan can't be read again, or is empty now.
+        if (plan.status === 'ready' && answer.status !== 'ready' && (plan.picked.size || plan.edits.size)) return;
+        const wasShown = _planShown(state), held = plan.picked.size || plan.edits.size;
+        if (answer.status === 'ready') answer = Object.assign({}, answer, { tabs: _planMatch(plan, answer.tabs) });
         Object.assign(plan, answer);
+        if (held && plan.status === 'ready') _calNativeDraftKeep(state);   // under the names and numbers the plan has now
         if (plan.status === 'none') {
-            if (state.source === 'plan' && !state.batchName) state.restoredDraft = false;   // what was ticked is not in the plan any more
+            if (state.source === 'plan' && !state.batchName && !state.postNames.some(name => String(name || '').trim())) state.restoredDraft = false;   // what was ticked is not in the plan any more
             state.source = 'type';
         }
         else if (!wasShown && plan.status === 'ready' && _planUntouched(state)) state.source = _planPressed.get(slug) || 'plan';
         if (wasShown && _planShown(state) && document.getElementById('calNativePlanSlot')) _planPaint();
         else _calRenderNativePostChoice();
+    }
+    // Half of the words are the same: one name rewritten, not two videos.
+    function _planAlike(a, b) {
+        const words = name => new Set(_planBare(name).split(' ').filter(Boolean)), one = words(a), two = words(b);
+        return [...one].filter(word => two.has(word)).length * 2 >= Math.max(one.size, two.size, 1);
+    }
+    /* The Doc was edited since: a video that got another number or another name keeps its tick and its rewritten text. One
+       that is gone, or can't be told apart, stays in the list as it was; if only its name is left (a tick kept from an
+       earlier visit), the window says that it is not ticked any more. */
+    function _planMatch(plan, fresh) {
+        const tabs = fresh.map(tab => Object.assign({}, tab, { videos: tab.videos.slice() }));
+        const held = new Set([...plan.picked, ...plan.edits.keys()]);
+        [...held].forEach(key => {
+            const [id, number] = key.split('|'), name = key.slice(id.length + number.length + 2);
+            let tab = tabs.find(item => item.id === id);
+            if (tab && tab.videos.some(video => video.key === key)) return;
+            const old = plan.tabs.find(item => item.id === id), was = old && old.videos.find(video => video.key === key);
+            const names = old ? old.videos.map(video => video.name) : (plan.kept && plan.kept.lists || {})[id];
+            const free = tab ? tab.videos.filter(video => !held.has(video.key)) : [];
+            const now = free.find(video => video.name === name)
+                || Array.isArray(names) && free.find(video => video.number === Number(number) && !names.includes(video.name)
+                    && (was && was.brief && was.brief === video.brief || _planAlike(name, video.name)));
+            const edit = plan.edits.get(key), on = plan.picked.delete(key);
+            if (now) {
+                held.add(now.key);
+                if (on) plan.picked.add(now.key);
+                if (edit) { plan.edits.delete(key); plan.edits.set(now.key, edit); }
+                if (plan.open === key) plan.open = now.key;
+                return;
+            }
+            if (!was && !(edit && edit.brief != null)) { plan.edits.delete(key); if (on) plan.lost.push(name); return; }
+            if (!tab) tabs.push(tab = { id, title: old ? old.title : 'Not in the plan now', url: old ? old.url : '', videos: [] });
+            const at = tab.videos.findIndex(video => video.number > Number(number));
+            tab.videos.splice(at < 0 ? tab.videos.length : at, 0, Object.assign({ key, number: Number(number), name, brief: '' }, was, { gone: true }));
+            if (on) plan.picked.add(key);
+        });
+        return tabs;
     }
     // Nobody has pressed or typed anything yet, so the window may still open on the plan.
     function _planUntouched(state) {
@@ -128,8 +169,8 @@ import {
         return '**Video ' + video.number + ' in the filming plan**' + (link ? ' [Open](' + link + ')' : '') + (video.brief ? '\n\n' + video.brief : '');
     }
     /* The posts this window would make: [{ number, name, brief }], in the plan's order. */
-    function svPlanPicked(state) {
-        if (!svPlanOn(state)) return [];
+    const svPlanPicked = state => svPlanOn(state) ? _planTicked(state) : [];
+    function _planTicked(state) {
         const taken = _planOnCalendar(state);
         return _planVideos(state).filter(video => state.plan.picked.has(video.key) && !taken(video))
             .slice(0, _calNativePostCountMax(state.mode))
@@ -149,20 +190,32 @@ import {
     };
 
     /* ---- Kept with the typed names, and brought back ---- */
+    // Whichever half of the window is open: a look at "Type them" costs nobody what they rewrote.
     function svPlanDraft(state) {
-        const picked = svPlanPicked(state).map(({ key, name }) => ({ key, name }));
-        const edits = {};
-        if (svPlanOn(state)) state.plan.edits.forEach((edit, key) => { edits[key] = edit; });
-        return picked.length || Object.keys(edits).length ? { tab: (_planTab(state.plan) || {}).id || '', picked, edits } : null;
+        const plan = state.plan;
+        if (!plan) return null;
+        if (plan.status !== 'ready') return plan.kept;   // not read yet: what was kept stands
+        const tab = _planTab(plan), picked = _planTicked(state).map(({ key, name }) => ({ key, name }));
+        if (!picked.length && !plan.edits.size) return null;
+        const lists = {};    // the names beside them, to know a renamed video from another one (_planMatch)
+        [tab.id, ...[...plan.edits.keys()].map(key => key.split('|')[0])].forEach(id => {
+            const of = plan.tabs.find(item => item.id === id);
+            if (of && id !== PLAN_SAVED_TAB) lists[id] = of.videos.map(video => video.name);
+        });
+        return { tab: tab.id, picked, edits: Object.fromEntries(plan.edits), lists, ...(tab.id === PLAN_SAVED_TAB ? { saved: tab.videos } : {}) };
     }
     function svPlanDraftBack(state, kept) {
         if (!state.plan || !kept || !Array.isArray(kept.picked)) return false;
         const plan = state.plan;
+        plan.kept = kept;
         plan.tab = String(kept.tab || '');
         plan.picked = new Set(kept.picked.map(video => String(video && video.key || '')));
         plan.edits = new Map(Object.entries(kept.edits || {}));
-        if (plan.status === 'none') plan.status = 'wait';
-        state.source = 'plan';
+        if (Array.isArray(kept.saved)) {
+            plan.tabs = [_planSavedTab(kept.saved)].concat(plan.tabs);
+            plan.status = 'ready';
+        } else if (plan.status === 'none') plan.status = 'wait';
+        else if (plan.status === 'ready') { const fresh = plan.tabs; plan.tabs = []; plan.tabs = _planMatch(plan, fresh); }
         return true;
     }
     function svPlanForget(state) {
@@ -170,9 +223,12 @@ import {
         state.plan.picked.clear();
         state.plan.edits.clear();
         state.plan.open = '';
+        state.plan.kept = null;
+        state.plan.lost = [];
     }
     /* A create that was not sent, back in the window: its own names and texts, as a list of their own beside the plan's. */
     const PLAN_SAVED_TAB = 'saved-post';
+    const _planSavedTab = videos => ({ id: PLAN_SAVED_TAB, title: 'Saved post', url: '', videos });
     function svPlanSaved(state, items, numbers, nameOf) {
         if (!state.plan) return;
         const videos = numbers.map(number => ({
@@ -181,7 +237,7 @@ import {
         }));
         svPlanForget(state);
         const plan = state.plan;
-        plan.tabs = [{ id: PLAN_SAVED_TAB, title: 'Saved post', url: '', videos }].concat(plan.tabs.filter(tab => tab.id !== PLAN_SAVED_TAB));
+        plan.tabs = [_planSavedTab(videos)].concat(plan.tabs.filter(tab => tab.id !== PLAN_SAVED_TAB));
         plan.tab = PLAN_SAVED_TAB;
         plan.picked = new Set(videos.map(video => video.key));
         plan.status = 'ready';
@@ -222,14 +278,15 @@ import {
             const open = plan.open === video.key, body = 'calPlanBody' + index;
             return `<div class="cal-plan-row${open ? ' is-open' : ''}"><input type="checkbox" id="calPlanTick${index}"${on ? ' checked' : ''}${!on && full ? ' disabled' : ''} aria-label="${_calEscAttr('Video ' + video.number + ', ' + (name || 'no name'))}" onchange="_calPlanTick(${index}, this.checked)">${number}${open
                 ? `<input type="text" class="cal-native-name-input" id="calPlanName" value="${_calEscAttr(name)}" maxlength="160" aria-label="Post name" autocomplete="off" oninput="_calPlanName(${index}, this.value)">`
-                : `<label class="cal-plan-name" for="calPlanTick${index}">${_calEsc(name) || '&nbsp;'}</label>`}<button type="button" class="cal-plan-open" id="calPlanOpen${index}" aria-expanded="${open}" aria-controls="${body}" aria-label="${open ? 'Close' : 'Check or change'} video ${_calEscAttr(video.number)}" onclick="_calPlanOpen(${index})">${PLAN_CHEVRON}</button></div>`
+                : `<label class="cal-plan-name" for="calPlanTick${index}">${_calEsc(name) || '&nbsp;'}</label>`}${video.gone ? '<em>Not in the plan now</em>' : ''}<button type="button" class="cal-plan-open" id="calPlanOpen${index}" aria-expanded="${open}" aria-controls="${body}" aria-label="${open ? 'Close' : 'Check or change'} video ${_calEscAttr(video.number)}" onclick="_calPlanOpen(${index})">${PLAN_CHEVRON}</button></div>`
                 + (open ? `<div class="cal-plan-body" id="${body}">${state.mode === 'thumbnail'
                     ? '<p class="cal-native-name-hint">The thumbnail gets its title from the plan by itself.</p>'
                     : `<span class="cal-native-field-label" id="calPlanBriefLabel">What the editor gets</span>
                     <div class="cal-native-desc"><div class="cal-native-desc-box"><div class="cal-native-desc-ed prod-desc" id="calPlanBrief" contenteditable="true" role="textbox" aria-multiline="true" aria-labelledby="calPlanBriefLabel" spellcheck="true" oninput="_calPlanBrief(${index}, this)" onkeydown="return _calPlanKey(event, ${index}, this)" onpaste="return _calPlanPaste(event, ${index}, this)">${_prodDescRichBuild(_planBrief(state, video))}</div></div></div>`}</div>` : '');
         }).join('');
         return `<div class="cal-plan-head"><label class="sr-only" for="calPlanTabBtn">Part of the plan</label>${_svSelectHtml('calPlanTab',
-                plan.tabs.map(item => ({ value: item.id, label: item.title, tag: count(item.videos) })), tab.id, 'Choose', { onchange: '_calPlanTab(this.value)' })}${_planLink(tab.url || plan.url, 'cal-plan-link')}</div>
+                plan.tabs.map(item => ({ value: item.id, label: item.title, tag: count(item.videos) })), tab.id, 'Choose', { onchange: '_calPlanTab(this.value)' })}${_planLink(tab.url || plan.url, 'cal-plan-link')}</div>${plan.lost.length ? `<p class="cal-native-name-hint" role="status">${_calEsc(plan.lost.length === 1
+                ? '“' + plan.lost[0] + '” is not in the plan any more, so it is not ticked.' : plan.lost.length + ' videos you ticked are not in the plan any more.')}</p>` : ''}
             <div class="cal-plan-list" role="group" aria-label="Videos in the plan">
                 <div class="cal-plan-row is-all"><input type="checkbox" id="calPlanAll"${free.length ? '' : ' disabled'} aria-label="Tick every video" onchange="_calPlanAll(this.checked)"><label for="calPlanAll">${picked} of ${count(tab.videos)}</label>${full ? `<em>${max} at most in one go</em>` : ''}</div>
                 <div class="cal-plan-scroll${tab.videos.some(video => video.key === plan.open) ? ' has-open' : ''}" id="calPlanScroll">${rows}</div>
