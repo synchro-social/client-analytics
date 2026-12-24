@@ -60,7 +60,8 @@ import { _isIntake } from './260-production-refresh-boot.js';
     // below instead of assigning them directly (phase C step C3). Function
     // declarations are hoisted, so they behave exactly like the direct writes
     // on the early boot paths described above.
-    function _syncviewSetCurrentNav(value) { currentNav = value; }
+    // The page also goes on <html data-sv-page>, for the phone title bar (099), which is outside the modules.
+    function _syncviewSetCurrentNav(value) { currentNav = value; document.documentElement.setAttribute('data-sv-page', value); }
     function _syncviewNextNavEpoch() { return ++_syncviewNavEpoch; }
     const LINEAR_DEFAULT_VIDEO_COUNT = 12;
     let linearVideoCount = LINEAR_DEFAULT_VIDEO_COUNT;

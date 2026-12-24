@@ -54,8 +54,8 @@ ok(FN.includes('docs\\.google\\.com\\/document\\/d\\/[A-Za-z0-9_-]+'),
   'function must validate Google Docs document links');
 ok(/\.from\("filming_plans"\)[\s\S]*\.upsert/.test(FN), 'function must write filming_plans through Supabase service role');
 
-ok(/id="navFilmingPlans"/.test(INDEX), 'main nav must include the Filming Plans tab');
-ok(/navTo\('filming-plans'\)/.test(INDEX), 'Filming Plans nav must route to #filming-plans');
+ok(!/id="navFilmingPlans"|id="navTemplates"/.test(INDEX), 'Filming Plans and Templates have no tab in the top bar (owner, 24 Dec 2026)');
+ok(/data-cal-client-page="plan" href="\/filming-plans"/.test(INDEX) && /data-cal-client-page="templates"/.test(INDEX), 'the Calendar globe menu opens the filming plan and the Templates page');
 ok(/FAST_TABS = \[[^\]]*'filming-plans'/.test(INDEX), 'Filming Plans must be a fast tab');
 ok(/var FAST = \[[^\]]*'filming-plans'/.test(INDEX), 'prepaint boot router must know the Filming Plans tab');
 ok(/FILMING_PLANS_EF_URL/.test(INDEX), 'app must call the filming-plans Edge Function');

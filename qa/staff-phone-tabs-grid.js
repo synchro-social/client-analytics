@@ -67,14 +67,14 @@ async function main(){
      await page.evaluate(()=>navTo('today'));await page.waitForTimeout(300);
     }
     if(!baseline&&['today','calendar','sample-reviews','workload','kasper'].includes(route)){
-     await page.evaluate(()=>{document.getElementById('navSxr').hidden=true;document.getElementById('navFilmingPlans').disabled=true;});
+     await page.evaluate(()=>{document.getElementById('navSxr').hidden=true;document.getElementById('navTiktokUpload').disabled=true;});
      await button.tap();const sheet=page.locator('dialog[open]').first();
      assert.equal(await sheet.locator('[data-nav=navSxr]').count(),0,'Hidden permission became visible');
      // Force the probe past Playwright's enabled check; the app must itself
      // refuse a physical tap on this intentionally disabled fixture link.
-     await sheet.locator('[data-nav=navFilmingPlans]').tap({force:true});assert(await sheet.isVisible(),'Disabled destination changed or dismissed the menu');
+     await sheet.locator('[data-nav=navTiktokUpload]').tap({force:true});assert(await sheet.isVisible(),'Disabled destination changed or dismissed the menu');
      await sheet.getByRole('button',{name:'Close Tabs'}).tap();
-     await page.evaluate(()=>{document.getElementById('navSxr').hidden=false;document.getElementById('navFilmingPlans').disabled=false;});
+     await page.evaluate(()=>{document.getElementById('navSxr').hidden=false;document.getElementById('navTiktokUpload').disabled=false;});
     }
    }
   }catch(e){failures.push(width+' '+theme+': '+e.message);console.error('FAIL '+failures.at(-1));}finally{await context.close();}
