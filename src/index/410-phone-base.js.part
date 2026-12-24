@@ -331,9 +331,9 @@ import { _isClientLink, _syncviewClientEntryCapability } from './260-production-
         if (_svpWired) return;
         _svpWired = true;
         const root = svpRoot();
-        addEventListener('pointerdown', () => root.classList.add('svp-touch'), true);
+        addEventListener('pointerdown', () => { root.classList.add('svp-touch'); document.documentElement.classList.add('svp-finger'); }, true);
         addEventListener('keydown', e => {
-            if (e.key === 'Tab' || e.key.startsWith('Arrow')) root.classList.remove('svp-touch');
+            if (e.key === 'Tab' || e.key.startsWith('Arrow')) { root.classList.remove('svp-touch'); document.documentElement.classList.remove('svp-finger'); }
             if (e.key === 'Escape' && _svpOn && _svpLayers.length && !e.defaultPrevented) { e.preventDefault(); svpBack(); }
         });
         root.addEventListener('click', e => {

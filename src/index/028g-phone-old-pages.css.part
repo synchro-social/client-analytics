@@ -48,7 +48,7 @@
         html.sv-phone-new body #mainWrap #content :is(.tk-platform-switch, .prod-tabs, .view-tab-toggle, .tpl-brain-tabs, .cal-view-toggle) > button:is(.on, .active, [aria-pressed=true], [aria-selected=true])::after { content: ''; position: absolute; inset: auto auto 3px 50%; width: 58px; height: 3px; margin-left: -29px; border-radius: 2px; background: currentColor; }
 
         /* ---- Workload: Agenda and Week, nothing else ---- */
-        html.sv-phone-new:not(.svp-own) body:has(.workload-view[data-thumb-workload]) > #mainWrap { padding-bottom: 0 !important; }
+        html.sv-phone-new[data-sv-page="workload"]:not(.svp-own) body #mainWrap { padding-bottom: 0 !important; }
         html.sv-phone-new body .workload-view[data-thumb-workload] { height: calc(100dvh - var(--svp-head)) !important; border: 0; }
         html.sv-phone-new body .thumb-wl-nav { position: static !important; order: -1; display: grid !important; grid-template-columns: 1fr 1fr; margin: 0 !important; padding: 0 !important; border: 0 !important; background: none !important; }
         html.sv-phone-new body .thumb-wl-nav [data-thumb-wl-mode=month] { display: none !important; }
@@ -148,7 +148,7 @@
         html.sv-phone-new body .confirm-overlay .confirm-box-msg:empty { display: none; }
         html.sv-phone-new body .confirm-overlay .confirm-box-actions { display: flex; flex-direction: column-reverse; gap: 10px; }
         html.sv-phone-new body .confirm-overlay .confirm-box-actions .brief-action-btn { flex: none; width: 100%; min-height: 52px; padding: 8px 18px; border: 0; border-radius: 15px !important; background: var(--svp-second); color: var(--svp-ink); font: 700 17px/1.25 'Plus Jakarta Sans', system-ui, sans-serif; text-align: center; box-shadow: none; }
-        html.sv-phone-new body:has(#svp.svp-touch) .confirm-overlay :focus-visible { outline: 0; }
+        html.sv-phone-new.svp-finger .confirm-overlay :focus-visible { outline: 0; }
         html.sv-phone-new body .confirm-overlay .confirm-box-actions .brief-action-btn.primary { background: var(--svp-main); color: var(--svp-onmain); }
         html.sv-phone-new body .confirm-overlay .confirm-box-actions .brief-action-btn:disabled { opacity: .45; }
         html.sv-phone-new body .confirm-overlay .confirm-box-list { margin: 0 0 16px; }
