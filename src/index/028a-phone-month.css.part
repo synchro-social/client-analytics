@@ -30,13 +30,12 @@
         #svp .svp-mw-day.has u { display: none; }
         /* No picture yet, and an idea: a quiet tile with a sign in it. */
         #svp .svp-mw-day .svp-pic > svg, #svp .svp-mw-open .svp-pic > svg { position: absolute; inset: 0; margin: auto; color: var(--svp-soft); opacity: .75; }
-        #svp .svp-mw-day .svp-pic > svg { top: auto; bottom: 12%; }
-        #svp .svp-mw-day:has(small) .svp-pic > svg { right: 46%; }
+        #svp .svp-mw-day .svp-pic > svg { top: auto; bottom: 12%; right: var(--mw-r, 0); }
+        #svp .svp-mw-day:has(small) { --mw-r: 46%; --mw-o: 0; }
         /* Short phones have low tiles: one line of the day's name, and the small picture beside the number. */
         @media (max-height: 760px) {
             #svp .svp-mw-day u { top: 31px; white-space: nowrap; text-overflow: ellipsis; }
-            #svp .svp-mw-day .svp-pic > svg { inset: auto 4px 4px auto; width: 15px; height: 15px; }
-            #svp .svp-mw-day:has(small) .svp-pic > svg { display: none; }
+            #svp .svp-mw-day .svp-pic > svg { opacity: var(--mw-o, .75); inset: auto 4px 4px auto; width: 15px; height: 15px; }
         }
         #svp .svp-mw-idea { background: var(--svp-card); }
         #svp .svp-mw-day:has(.svp-mw-idea) em, #svp .svp-mw-day:has(.svp-pic > svg) em { color: var(--svp-soft); background: none; }

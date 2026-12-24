@@ -50,12 +50,12 @@
         #svp .svp-rvp svg { margin-left: 4px; }
         #svp .svp-rvp.svp-spin svg { opacity: 0; }
         #svp .svp-rvc.is-playing .svp-rvp { opacity: 0; pointer-events: none; }
-        #svp .svp-rvc .svp-tabs i { margin-left: 5px; vertical-align: -2px; }
+        #svp .svp-rvc .svp-tabs i { margin-left: var(--tab-i, 5px); vertical-align: -2px; }
         #svp .svp-rvc .svp-tabs i.is-bad { width: 17px; height: 17px; border-radius: 50%; justify-content: center; align-items: center; vertical-align: 1px; font-size: 12px; font-weight: 800; background: var(--svp-stagebad); color: var(--svp-onpic); }
-        #svp .svp-rvc .svp-tabs:has(> :nth-child(4)) button { font-size: clamp(12.5px, 3.9vw, 15px); }
-        #svp .svp-rvc .svp-tabs:has(> :nth-child(4)) i { margin-left: 2px; }
+        #svp .svp-rvc .svp-tabs:has(> :nth-child(4)) button[data-p] { font-size: clamp(12.5px, 3.9vw, 15px); }
+        #svp .svp-rvc .svp-tabs:has(> :nth-child(4)) { --tab-i: 2px; }
         #svp .is-full .svp-tabs:has(> :nth-child(4)) { grid-auto-columns: auto; justify-content: space-between; }
-        #svp .is-full .svp-tabs:has(> :nth-child(4)) button { min-width: 44px; }
+        #svp .is-full .svp-tabs:has(> :nth-child(4)) button[data-p] { min-width: 44px; }
         /* Four words: room after Back, the same at the right, and the line only as wide as its word. */
         @media (orientation: portrait) and (min-width: 360px) { #svp .is-full .svp-tabs.svp-tabs:has(> :nth-child(4)) { left: 74px; right: 16px; } }
         #svp .is-full .svp-tabs:has(> :nth-child(4)) [aria-current]::after { left: 0; width: 100%; margin: 0; }

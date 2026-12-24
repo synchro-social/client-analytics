@@ -1161,11 +1161,56 @@ window.svpFrame = function () {
     window.svpEarly.start(nav, client, id);
 };
 })();
+/* Some 850 rules of the old pages ask "is there one of these in here?" (:has), most of them of the whole page. For that the
+   browser looks at every element again after every tap: 20 ms and more each time on a slow phone. Here the same rules ask
+   for a class instead, of the same weight (the #id never exists, it only counts), and the classes follow the page by
+   themselves. Read in small pieces while the phone rests, written in one go. Only for who has the new interface. */
+window.svpHas = function () {
+    const HAS = [
+        ['body', '.pocket-staff-bar', 'sv-has-bar'], ['body', '#calView[data-pocket-staff-phone]', 'sv-has-cal'], ['body', '#sxrView[data-pocket-staff-samples]', 'sv-has-sxr'],
+        ['#calView', '.pocket-client-calendar', 'sv-has-client'], ['.cal-card-thumb', '.sv-phone-card-tools', 'sv-has-tools'], ['.cal-notes-shell', '.cal-notes-status', 'sv-has-status'],
+    ];
+    const SWAP = HAS.map(([host, what, name]) => [`${host}:has(${what})`, host + (what[0] === '#' ? `:is(.${name}, #sv-has.${name})` : '.' + name)]);
+    SWAP.push(['.pocket-run-head > :not(.pocket-run-label)', '.pocket-run-head > :is(.cal-month-cellhead, .cal-week-head, .cal-week-stack)']);     // what stands in such a day (180)
+    const all = HAS.map(x => x[1]).join(), found = [], todo = [], idle = window.requestIdleCallback ? fn => requestIdleCallback(fn, { timeout: 4000 }) : fn => setTimeout(fn, 50);
+    const TOUCH = ['pointerdown', 'pointermove', 'scroll', 'keydown'], touch = () => { touched = performance.now(); };
+    let touched = 0;
+    for (const e of TOUCH) addEventListener(e, touch, { capture: true, passive: true });
+    const set = () => {
+        for (const [host, what, name] of HAS) {
+            for (const el of document.querySelectorAll('.' + name)) if (!el.querySelector(what)) el.classList.remove(name);
+            for (const el of document.querySelectorAll(what)) { const h = el.parentNode.closest(host); if (h && !h.classList.contains(name)) h.classList.add(name); }
+        }
+    };
+    const ours = n => n.nodeType === 1 && (n.matches(all) || !!n.firstElementChild && !!n.querySelector(all));
+    const read = () => {
+        const end = performance.now() + 6;
+        while (todo.length && performance.now() < end) {
+            const at = todo.at(-1), rule = at.list[at.i++];
+            if (!rule) { todo.pop(); continue; }
+            const was = rule.selectorText;
+            if (was && was.includes(':has(')) { const now = SWAP.reduce((t, [a, b]) => t.replaceAll(a, b), was); if (now !== was) found.push([rule, now]); }
+            if (rule.cssRules && rule.cssRules.length) todo.push({ list: rule.cssRules, i: 0 });
+        }
+        if (todo.length) idle(read); else write();
+    };
+    const write = () => {
+        if (performance.now() - touched < 500) return setTimeout(write, 250);        // not under a finger
+        for (const e of TOUCH) removeEventListener(e, touch, { capture: true });
+        set();
+        new MutationObserver(list => { if (list.some(m => m.type === 'attributes' || [...m.addedNodes, ...m.removedNodes].some(ours))) set(); }).observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ['data-pocket-staff-phone', 'data-pocket-staff-samples'] });
+        for (const [rule, now] of found) rule.selectorText = now;
+        window.svpHas.done = found.length;
+    };
+    for (const sheet of document.styleSheets) try { todo.push({ list: sheet.cssRules, i: 0 }); } catch (e) {}      // fonts of another site: not readable, and not ours
+    idle(read);
+};
 /* /phone-start */
 if (window.svPhoneNew && window.svPhoneNew()) {
     // A page the new interface does not draw keeps its own place under the new header and bar.
     if (!/^(workload|production|linear|tiktok-upload|sample-reviews|templates|filming-plans|leads|time-off|staff-onboarding|client-credentials|smm-weekly-reports?|home)$/.test(document.documentElement.getAttribute('data-boot-nav') || '')) document.documentElement.classList.add('svp-own');
     window.svpFrame();
+    addEventListener('load', () => setTimeout(window.svpHas, 600));
 }
 </script>
 <script>
