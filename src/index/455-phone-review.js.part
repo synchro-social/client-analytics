@@ -3,7 +3,7 @@ import { calState } from './130-calendar-model-cache.js';
 import { _calDeriveThumbInfo, _calFrameOpenUrl } from './160-calendar-organize-ui.js';
 import { COMP_LABELS } from './180-calendar-native-post-media.js';
 import { svCarouselFolderOf, svCarouselImageUrl, svCarouselList } from './191-carousel-preview.js';
-import { _svpWide, svpCalm, svpEsc, svpFogOn, svpIcon, svpLayer, svpMove, svpNow, svpOne, svpPicIn, svpRoot, svpSay, svpSettle, svpSheet, svpToastAt } from './410-phone-base.js';
+import { _svpWide, svpAll, svpCalm, svpEsc, svpFogOn, svpIcon, svpLayer, svpMove, svpNow, svpOne, svpPicIn, svpRoot, svpSay, svpSettle, svpSheet, svpToastAt } from './410-phone-base.js';
 import { SVP_SCRUB, svpHasVideo, svpPlayer } from './412-phone-player.js';
 import { svpName } from './415-phone-edit.js';
     /* THE NEW PHONE INTERFACE: one post to judge at a time. Used by Kasper's review (460), the SMM's review of one client
@@ -25,6 +25,7 @@ import { svpName } from './415-phone-edit.js';
              end(),                   // html when nothing is left to judge
              stay: 'Words',           // one opened post: nothing moves on, and a part that does not wait has this one button (it opens notes)
              gone: 'Words',           // said when the post was answered elsewhere meanwhile
+             front(then),             // optional, with host: bring this page back into view, then call then()
              moved(id, part), onClose(how),
          });
          r.paint()   something changed: list() is read again, only what changed is touched, nobody loses their place
@@ -46,7 +47,7 @@ import { svpName } from './415-phone-edit.js';
     const svpPartWord = p => p.label || COMP_LABELS[p.key];
     function svpReview(o) {
         const full = o.look !== 'card', el = document.createElement('section'), key = (id, part) => id + '|' + part;
-        const S = { ids: [], live: new Map(), kept: new Map(), did: new Map(), why: new Map(), cur: null, nxt: null, part: '', last: null, told: new Set(), gone: new Set(), quiet: 0, open: true, timer: 0 };
+        const S = { ids: [], live: new Map(), kept: new Map(), did: new Map(), why: new Map(), cur: null, nxt: null, part: '', last: null, told: new Set(), gone: new Set(), quiet: 0, calm: 0, open: true, timer: 0 };
         el.className = 'svp-rv ' + (full ? 'is-full' : 'is-card') + (o.host ? '' : ' is-page'); el.tabIndex = -1;
         const item = id => S.live.get(id) || S.kept.get(id);
         const partOf = (id, k) => item(id)?.parts.find(p => p.key === k);
@@ -127,7 +128,7 @@ import { svpName } from './415-phone-edit.js';
             c.classList.remove('is-short'); shape(card);
             draw();
             if (start !== false && kind === 'here' && o.auto !== false) card.player.toggle(film);
-            o.moved?.(card.id, k);
+            o.moved?.(card.id, k); toast();
         }
 
         /* ---- what the page says. Only what changed is written. ---- */
@@ -165,9 +166,10 @@ import { svpName } from './415-phone-edit.js';
             svpMove(S.nxt.el, [{ transform: 'translateY(calc(100% + 80px))' }, { transform: 'translateY(calc(100% + 4px))' }], 260).finished.then(a => a.cancel()).catch(() => {});
         }
         function draw() { if (!S.cur) return; drawCard(S.cur); peek(); if (S.nxt) drawCard(S.nxt); toast(); }
-        function toast() {              // above the buttons; offsetTop, because the card can still be sliding in
-            const n = S.cur && svpOne(full ? '.svp-rvl' : '.svp-pair', S.cur.el);
-            if (n) svpToastAt(Math.round(innerHeight - el.getBoundingClientRect().top - S.cur.el.offsetTop - n.offsetTop + 10));
+        function toast() {              // above the buttons, the line over them and the client's pen (470); measured inside the card, because it can still be sliding in
+            if (!S.cur || !el.clientHeight) return;             // another place is on show, the message stands where that one wants it
+            const c = S.cur.el, top = c.getBoundingClientRect().top, n = svpAll(full ? '.svp-rvl' : '.svp-pair, .svp-rvw:not([hidden]), .svp-c-pen', c).map(x => x.getBoundingClientRect().top - top);
+            svpToastAt(Math.round(innerHeight - el.getBoundingClientRect().top - c.offsetTop - Math.min(...n) + 10));
         }
         function finish() {
             S.cur?.player.stop(); S.cur?.el.remove(); S.nxt?.el.remove(); S.cur = S.nxt = null; S.part = '';
@@ -214,6 +216,8 @@ import { svpName } from './415-phone-edit.js';
         }
 
         /* ---- answers ---- */
+        // The next part comes by itself, with its buttons in the same place: an impatient second tap is not an answer to it.
+        const later = (ms, fn) => { clearTimeout(S.timer); S.timer = setTimeout(fn, ms); S.calm = performance.now() + ms + 400; };
         function answer(id, k, as, run) {
             const at = key(id, k), d = { st: as, landed: false };
             S.did.set(at, d); S.why.delete(at); S.told.add(at);
@@ -221,8 +225,7 @@ import { svpName } from './415-phone-edit.js';
             const L = S.last;
             draw();
             S.quiet = performance.now() + 300;
-            clearTimeout(S.timer);
-            S.timer = setTimeout(() => { if (S.open && S.cur?.id === id && S.part === k) next(); }, svpCalm.matches ? 200 : as === 'ok' ? 420 : SVP_RV_SOFT);
+            later(svpCalm.matches ? 200 : as === 'ok' ? 420 : SVP_RV_SOFT, () => { if (S.open && S.cur?.id === id && S.part === k) next(); });
             Promise.resolve(run()).then(why => why || '', e => (e && e.message) || 'Not saved').then(why => {
                 if (S.did.get(at) !== d) return;
                 d.landed = true;
@@ -232,15 +235,14 @@ import { svpName } from './415-phone-edit.js';
                 if (!S.open) return svpSay(`Not saved: ${item(id)?.name || 'a post'}`);
                 if (!S.ids.includes(id)) S.ids.push(id);
                 paint();
-                if (S.cur?.id !== id || S.part !== k) svpSay(`Not saved: ${item(id)?.name || 'a post'}`, 'Show', () => go(id, k), 12000);
+                if (S.cur?.id !== id || S.part !== k) svpSay(`Not saved: ${item(id)?.name || 'a post'}`, 'Show', () => o.front ? o.front(() => go(id, k)) : go(id, k), 12000);
             });
         }
         // Several parts answered with one press.
         function all(id, parts, run) {
             const one = Promise.resolve().then(run);
             parts.forEach(k => answer(id, k, 'ok', () => one));
-            clearTimeout(S.timer);
-            S.timer = setTimeout(() => S.open && S.cur?.id === id && next(), SVP_RV_SOFT);
+            later(SVP_RV_SOFT, () => S.open && S.cur?.id === id && next());
         }
         function yes() {
             const id = S.cur.id, k = S.part, p = partOf(id, k);
@@ -259,7 +261,7 @@ import { svpName } from './415-phone-edit.js';
         }
         el.addEventListener('click', e => {
             const r = e.target.closest('[data-r]')?.dataset.r, tab = e.target.closest('[data-p]'), c = S.cur;
-            if (!c || performance.now() < S.quiet && e.isTrusted || S.drag) return;
+            if (!c || S.drag || e.isTrusted && performance.now() < (e.target.closest('.svp-pair .svp-main1') ? Math.max(S.quiet, S.calm) : S.quiet)) return;
             if (tab) return show(tab.dataset.p);
             const film = item(c.id).film || item(c.id).post;
             if (r === 'yes') yes(); else if (r === 'no') no(); else if (r === 'next') next(); else if (r === 'skip') next(true); else if (r === 'more') o.more(c.id, S.part); else if (r === 'notes') o.notes(c.id, S.part);
@@ -328,6 +330,8 @@ import { svpName } from './415-phone-edit.js';
             });
             el.focus({ preventScroll: true });
         }
+        // Turned, or on show again: a video that filled its frame may be cut in the new one.
+        new ResizeObserver(() => { if (S.open && S.cur && el.clientHeight) { shape(S.cur); draw(); } }).observe(el);
         read();
         const first = S.ids.includes(String(o.at)) ? String(o.at) : S.ids.find(waits);
         if (first) go(first, o.part); else finish();

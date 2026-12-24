@@ -146,6 +146,12 @@
         #svp .svp-mom b { font-variant-numeric: tabular-nums; font-size: 15px; }
         #svp .svp-mom span { overflow-wrap: anywhere; padding: 6px 0; }
         #svp .svp-mom button { height: 44px; display: grid; place-items: center; color: var(--svp-soft); }
+        /* A small phone with its keyboard up: the words get the room, not the title. */
+        @media (max-height: 600px) {
+            html.svp-typing #svp .svp-askc { max-height: calc(100% - 16px); padding-bottom: 10px; }
+            html.svp-typing #svp .svp-askc .svp-sh { padding: 0 20px 8px; font-size: 19px; }
+            html.svp-typing #svp .svp-askc .svp-ask { padding-top: 8px; }
+        }
         html.svp-typing #svp .svp-askc .svp-quick, html.svp-typing #svp .svp-askc .svp-ask p { display: none; }
 
         /* Kasper's list and his notes (460). */

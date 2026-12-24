@@ -1,21 +1,21 @@
 import { hideToast, svArea, svAreaApi, toggleSyncViewTheme } from './040-shared-briefs.js';
 import { _calComponentsFor, _calNormStatus } from './120-calendar-flags-write-repair.js';
-import { _calCommentsFor, _calCommentsForView, _calCompLinked, _calIsCollabOn, _calSetCommentsFor, calClientSlug, calState } from './130-calendar-model-cache.js';
+import { _calCommentsFor, _calCommentsForView, _calCompLinked, _calIsCollabOn, _calPendingEdits, _calSaveInFlight, _calSetCommentsFor, calClientSlug, calState } from './130-calendar-model-cache.js';
 import { _calSaveClientFilters, _calSavePrefs } from './134-calendar-prefs-mount.js';
 import { loadCalendarPosts } from './150-calendar-hydration-import.js';
 import { _calClientScrapped, _calClientSees, _calNextBlankId } from './160-calendar-organize-ui.js';
-import { _calClientMayEditText, _calClientPartLocked, _calFlushCardSave, _calOnFieldInput, _calReviewBlockReason } from './170-calendar-links-status.js';
+import { _calAwaitCardSave, _calClientMayEditText, _calClientPartLocked, _calFlushCardSave, _calOnFieldBlur, _calOnFieldInput, _calReviewBlockReason, _calSaveFailure } from './170-calendar-links-status.js';
 import { _calNewPostId, _calNewPostKeep, _calNewPostUnmade } from './175-client-new-posts.js';
 import { _calHasUnreadNotes, _calPhLoad, _calPhRows, _calReviewState, _notesMarkSeen } from './180-calendar-native-post-media.js';
 import { _calCrqClientWords, _calCrqHeld, _calCrqSendEdit } from './185-client-review-queue.js';
 import { svRsHelpUrl } from './188-review-stage-switch.js';
 import { svTrialClientWords, svTrialEnded, svTrialOffCalendar, svTrialOut, svTrialReviewWanted, svTrialRouted } from './189-trial-reels-card.js';
-import { _calCaptionEditOf, _calClientAsked, _calCommentRole, _calCurrentAuthor, _calDeleteComment, _calMintCommentId, _calNotesWarm, _calReviewApprove, _calReviewRequestTweak, _calReviewSendingNote, _noteOutboxDiscard, _noteOutboxFor, _noteOutboxPut, _noteOutboxRetry, _noteOutboxSend, closeCalPreview } from './190-calendar-approval-comments.js';
+import { _calCaptionEditOf, _calClientAsked, _calCommentRole, _calCurrentAuthor, _calDeleteComment, _calMintCommentId, _calNotesWarm, _calReviewApprove, _calReviewRequestTweak, _calReviewSendingNote, _noteOutboxAsComment, _noteOutboxDiscard, _noteOutboxFor, _noteOutboxInList, _noteOutboxPut, _noteOutboxRetry, _noteOutboxSend, closeCalPreview } from './190-calendar-approval-comments.js';
 import { svCarouselFolderOf } from './191-carousel-preview.js';
 import { _calClientScrapAsk, _calClientScrapOffered } from './197-client-scrap.js';
 import { _isClientLink } from './260-production-refresh-boot.js';
-import { SVP_MON, svpAll, svpAsk, svpAt, svpEsc, svpFogOn, svpHere, svpIcon, svpIso, svpOn, svpOne, svpPage, svpPicIn, svpPost, svpRoot, svpSay, svpSheet, svpTag, svpView, svpWhen } from './410-phone-base.js';
-import { svpDayPick, svpFix, svpName, svpText } from './415-phone-edit.js';
+import { SVP_MON, svpAll, svpAsk, svpAt, svpEsc, svpFogOn, svpHere, svpIcon, svpIso, svpOn, svpOne, svpPage, svpPicIn, svpPost, svpRoot, svpSay, svpSheet, svpTag, svpToastAt, svpView, svpWhen } from './410-phone-base.js';
+import { svpDayPick, svpFix, svpName, svpTrouble } from './415-phone-edit.js';
 import { svpDay, svpOut } from './420-phone-calendar.js';
 import { svpReview } from './455-phone-review.js';
     /* THE NEW PHONE INTERFACE: what a client sees from their private link. Two places: Review (one post at a time, drawn by
@@ -23,7 +23,7 @@ import { svpReview } from './455-phone-review.js';
        Nothing here saves by itself: answers go through the Calendar's review (190) and its queue (185), notes through the
        note outbox (190), captions through 170, suggested posts through 175, scraps through 197.
        calState.view is always the place on screen: what a client may see of an unfinished post depends on it (170). */
-    const _svpC = { root: null, client: '', r: null, one: null, thread: null, step: null, last: 'organizer', seen: new Set(), acted: new Set(), day: '', want: '', again: 0, busy: 0 };
+    const _svpC = { root: null, client: '', r: null, one: null, thread: null, step: null, last: 'organizer', seen: new Set(), acted: new Set(), day: '', want: '', again: 0, busy: 0, top: true, pen: null, lost: new Set(), sent: false };
     const svpCWait = ms => new Promise(done => setTimeout(done, ms));
     const svpCOnReview = () => calState.view === 'review';
 
@@ -83,17 +83,18 @@ import { svpReview } from './455-phone-review.js';
     }
     function svpCItem(p) {
         const review = svpCOnReview(), pid = String(p.id), S = _calReviewState, api = svAreaApi('trialclient'), parts = [], open = {};
+        const n = svpCHeld(), many = n > 1, kept = !n ? '' : navigator.onLine === false ? `No internet. Your answer${many ? 's are' : ' is'} kept.` : `Your last answer${many ? 's are' : ' is'} on the way.`;
         for (const [part, st] of svpCParts(p)) {
             const K = pid + '|' + part, shut = _calClientPartLocked(p, part) && !_svpC.acted.has(K);
             if (st === 'make' && (review || !_calIsCollabOn())) continue;
             open[part] = !shut || st === 'wait';
             const held = _calCrqHeld(pid, part), hold = open[part] ? '' : st === 'chg' ? 'Your team is making the change' : 'Your team is still working on this';
             parts.push({ key: part, label: svpCName(p, part), st, hold, yes: 'Approve ' + svpCName(p, part).toLowerCase(), no: st === 'wait' || api?.canReopen(p, part) ? 'Ask for a change' : '',
-                say: S.errors[K] ? st === 'wait' ? svpCWhy(S.errors[K]) : '' : held ? 'Waiting for your internet. It is sent by itself.' : hold ? '' : st === 'ok' ? (svpOut(p) ? 'Posted' : svTrialOffCalendar(p) ? 'A trial, for people who do not follow you yet' : 'Approved') : st === 'chg' ? 'You asked for a change. Your team is on it.' : '' });
+                say: part === 'caption' && svpTrouble(pid) === 'fail' && svpCWords(pid + '|caption-words') ? 'Your new words were not saved yet' : S.errors[K] ? st === 'wait' ? svpCWhy(S.errors[K]) : '' : held ? 'Waiting for your internet. It is sent by itself.' : hold ? '' : st === 'ok' ? (svpOut(p) ? 'Posted' : svTrialOffCalendar(p) ? 'A trial, for people who do not follow you yet' : 'Approved') : st === 'chg' ? 'You asked for a change. Your team is on it.' : kept });
         }
         // The locks (170) go by status. What they just answered stays in view, and a part that is not theirs yet never shows.
         const as = (part, off) => open[part] ? Object.assign({}, p, { [part + '_status']: 'Client Approval' }) : review ? Object.assign({}, p, off) : p;
-        return { id: pid, post: p, name: svpName(p), sub: svpCDay(p), film: as('video', { asset_url: '' }), pic: as('graphic', { thumbnail_url: '', asset_url: '' }), parts, notes: _calHasUnreadNotes(p) ? 'New' : '' };
+        return { id: pid, post: p, name: svpName(p), sub: svpCDay(p), film: as('video', { asset_url: '' }), pic: as('graphic', { thumbnail_url: '', asset_url: '' }), parts, notes: svpCLost(p) ? '<b class="svp-c-lost">Not sent</b>' : _calHasUnreadNotes(p) ? 'New' : '' };
     }
     // Everything that waits for them, by day; what they answered in this visit stays until they are done.
     function svpCQueue() {
@@ -111,7 +112,7 @@ import { svpReview } from './455-phone-review.js';
         run(p, K, S);
         let held = false;
         while (S.saving[K] && !(held = _calCrqHeld(pid, part))) await svpCWait(40);
-        if (held) svpSay('No internet. Your answer is kept.', '', null, 3000);
+        if (held && !_svpC.one && !svpCOnReview()) svpSay('No internet. Your answer is kept.', '', null, 3000);        // Review and an opened post say it themselves, above the buttons
         svpCPaint();
         if (S.errors[K]) return svpCWhy(S.errors[K]);
         const now = svpPost(pid);
@@ -142,34 +143,51 @@ import { svpReview } from './455-phone-review.js';
         if (!may) pen?.remove(); else if (!pen) svpOne('.svp-rvs', box).insertAdjacentHTML('beforeend', `<button type="button" class="svp-c-pen" data-c="pen" data-id="${svpEsc(pid)}">${svpIcon('pen', 20)}Change the words</button>`);
     }
     const svpCMayWrite = p => svpCState(p, 'caption') === 'wait' || (!svpCOnReview() && _calIsCollabOn() && _calClientMayEditText(p.id, 'caption'));
-    /* A caption that waits for them: their words and their OK are one answer (170, 190). Anywhere else it is a plain edit. */
+    /* A caption that waits for them: their words and their OK are one answer (170, 190). Anywhere else it is a plain edit.
+       Both go with the button only; Back keeps the words on this phone. */
     function svpCWrite(pid) {
         const p = svpPost(pid);
         if (!p) return;
-        if (svpCState(p, 'caption') !== 'wait') return svpText(pid, 'caption');
-        const from = String(p.caption || ''), key = pid + '|caption-words';
-        let sent = false;
-        svpPage({ label: 'Caption', title: 'Caption', from: 'up', cls: 'svp-write', html: '<div class="svp-fog"></div><textarea aria-label="Caption" placeholder="Write the caption"></textarea><div class="svp-c-send"><p role="status" hidden></p><button type="button" class="svp-main1">Save and approve</button></div>',
+        const both = svpCState(p, 'caption') === 'wait', label = both ? 'Save and approve' : 'Save', from = String(p.caption || ''), key = pid + '|caption-words';
+        let sent = false, tried = null;
+        svpPage({ label: 'Caption', title: 'Caption', from: 'up', cls: 'svp-write', html: '<div class="svp-fog"></div><textarea aria-label="Caption" placeholder="Write the caption"></textarea><div class="svp-c-send"><p role="status" hidden></p><button type="button" class="svp-main1">' + label + '</button></div>',
+            onClose() { _svpC.pen = null; },
             wire(el, layer) {
                 const ta = svpOne('textarea', el), go = svpOne('.svp-main1', el), say = svpOne('p', el);
                 svpFogOn(el, svpCItem(p).pic);
                 ta.value = svpCWords(key) || from;
-                const draw = () => { go.disabled = sent || !ta.value.trim() || ta.value.trim() === from.trim(); };
+                const draw = () => { go.disabled = sent || !ta.value.trim() || ta.value.trim() === from.trim() && svpTrouble(pid) !== 'fail'; };
                 ta.oninput = () => { svpCWords(key, ta.value === from ? '' : ta.value); say.hidden = true; draw(); };
+                const over = () => { svpCWords(key, ''); layer.close(); svpSay(both ? 'Caption saved and approved' : 'Caption saved'); if (both) setTimeout(() => (_svpC.one || _svpC.r)?.next(), 420); };
+                // A plain edit that waited for the internet can arrive by itself (170).
+                const landed = () => !both && tried === ta.value.trim() && svpCHas(pid, tried);
+                _svpC.pen = { pid, look() { if (!sent && landed()) over(); } };
                 go.onclick = async () => {
                     const now = svpPost(pid), words = ta.value.trim();
                     if (sent || !now) return;
-                    if (String(now.caption || '') !== from) { layer.close(); return svpAsk({ title: 'Your team changed the caption too', text: 'They wrote it while you were writing. Your words are kept here.', yes: 'Look at theirs', no: 'Close', act() { (_svpC.one || _svpC.r)?.go(pid, 'caption'); } }); }
-                    sent = true; draw(); go.textContent = 'Saving'; ta.readOnly = true;
-                    const why = await svpCAnswer(pid, 'caption', live => {
+                    if (landed()) return over();
+                    if (![from, tried].includes(String(now.caption || ''))) { layer.close(); return svpAsk({ title: 'Your team changed the caption too', text: 'They wrote it while you were writing. Your words are kept here.', yes: 'Look at theirs', no: 'Close', act() { (_svpC.one || _svpC.r)?.go(pid, 'caption'); } }); }
+                    sent = true; tried = words; draw(); go.textContent = 'Saving'; ta.readOnly = true;
+                    const why = !both ? await svpCCaption(pid, words) : await svpCAnswer(pid, 'caption', live => {
                         if (window._calClientReviewCaptionEdit(pid, words, 'Changed the caption to:\n\n' + words + '\n\n' + (from.trim() ? 'It was:\n\n' + from : 'It was empty.'))) svTrialRouted(live) ? _calCrqSendEdit(pid) : _calReviewApprove(pid, 'caption');
                     });
-                    if (!why) { svpCWords(key, ''); layer.close(); svpSay('Caption saved and approved'); setTimeout(() => (_svpC.one || _svpC.r)?.next(), 420); return; }
+                    if (!why) return over();
                     if (!layer.open) return svpSay('Your caption was not saved', 'Show', () => svpCWrite(pid), 12000);
-                    sent = false; ta.readOnly = false; go.textContent = 'Save and approve'; say.textContent = why; say.hidden = false; draw();
+                    sent = false; ta.readOnly = false; go.textContent = label; say.textContent = why; say.hidden = false; draw();
                 };
                 draw(); ta.focus({ preventScroll: true }); ta.setSelectionRange(ta.value.length, ta.value.length); ta.scrollTop = 0;
             } });
+    }
+
+    // The plain edit, saved by the card's own save (170). '' = saved, else the words why not.
+    const svpCHas = (pid, words) => { const p = svpPost(pid); return !!p && String(p.caption || '').trim() === words && !svpTrouble(pid) && !_calSaveFailure(p) && !_calSaveInFlight[pid] && !_calPendingEdits[pid]; };
+    async function svpCCaption(pid, value) {
+        const box = { dataset: { pid, fld: 'caption' }, value };
+        _calOnFieldInput(box); await _calOnFieldBlur(box); await _calAwaitCardSave(pid);
+        const has = svpCHas(pid, value);
+        svpCPaint();
+        if (svpTrouble(pid) === 'ask') { svpFix(pid); return 'Your team changed the caption too. Please choose which one stays.'; }
+        return has ? '' : navigator.onLine === false ? 'No internet, so this was not saved. Your words are kept.' : 'This was not saved. Your words are kept, please try again.';
     }
 
     /* ---- the few other things on a post ---- */
@@ -197,18 +215,18 @@ import { svpReview } from './455-phone-review.js';
         _calNotesWarm(pid); _notesMarkSeen(pid);
         svpPage({ label: 'Messages with your team', title: 'Your team', sub: svpName(p), cls: 'svp-c-talk', html: '<div class="svp-scroll"><div class="svp-c-says"></div></div><div class="svp-c-box"><textarea rows="1" placeholder="Write to your team" aria-label="Write to your team"></textarea><button type="button" class="svp-main1">Send</button></div>',
             onClose() { _svpC.thread = null; _notesMarkSeen(pid); svpCPaint(); },
-            wire(el) {
-                const ta = svpOne('textarea', el), go = svpOne('.svp-main1', el), key = pid + '|note', T = _svpC.thread = { pid, el, was: '' };
+            wire(el, layer) {
+                const ta = svpOne('textarea', el), go = svpOne('.svp-main1', el), key = pid + '|note', T = _svpC.thread = { pid, el, layer, was: '' };
                 ta.value = svpCWords(key);
                 const size = () => { ta.style.height = 'auto'; ta.style.height = Math.min(132, ta.scrollHeight) + 'px'; go.disabled = !ta.value.trim(); };
                 ta.oninput = () => { svpCWords(key, ta.value); size(); };
-                go.onpointerdown = e => e.preventDefault();               // the keyboard stays up
+                go.onmousedown = e => e.preventDefault();                 // the keyboard stays up
                 go.onclick = () => { const words = ta.value.trim(); if (!words) return; ta.value = ''; svpCWords(key, ''); size(); svpCNote(pid, part, words); svpCThreadPaint(true); };
                 svpOne('.svp-c-says', el).onclick = e => {
                     const b = e.target.closest('[data-id]');
                     if (!b) return;
                     const id = b.dataset.id;
-                    if (b.dataset.k === 'fail') return svpSheet({ label: 'Not sent', html: '<div class="svp-sh"><span>This message was not sent</span></div><div class="svp-ask"><button type="button" class="svp-main1">Send it again</button><button type="button" class="svp-main2">Delete it</button></div>', wire(x, sheet) { svpOne('.svp-main1', x).onclick = () => { sheet.close(); _noteOutboxRetry(id); }; svpOne('.svp-main2', x).onclick = () => { sheet.close(); _noteOutboxDiscard(id); svpCThreadPaint(); }; } });
+                    if (b.dataset.k === 'fail') return svpSheet({ label: 'Not sent', html: '<div class="svp-sh"><span>This message was not sent</span></div><div class="svp-ask"><button type="button" class="svp-main1">Send it again</button><button type="button" class="svp-main2">Delete it</button></div>', wire(x, sheet) { svpOne('.svp-main1', x).onclick = () => { sheet.close(); _svpC.lost.delete(id); _noteOutboxRetry(id); }; svpOne('.svp-main2', x).onclick = () => { sheet.close(); _noteOutboxDiscard(id); svpCThreadPaint(); }; } });
                     if (b.dataset.k === 'mine') svpAsk({ title: 'Delete this message?', text: 'Your team will not see it any more, and it can\'t be brought back.', yes: 'Delete it', no: 'Keep it', act() { _calDeleteComment(id, pid, true); svpCThreadPaint(); } });
                 };
                 size(); svpCThreadPaint(true); T.ready = true;
@@ -227,6 +245,17 @@ import { svpReview } from './455-phone-review.js';
         _calSetCommentsFor(p, comp, _calCommentsFor(p, comp).concat(n));
         _noteOutboxSend(id);
     }
+    // Words of theirs that did not reach the team: marked on the post, and said once wherever they are by then.
+    const svpCLost = p => navigator.onLine !== false && _noteOutboxFor(p.id).some(e => e.state === 'failed');
+    function svpCNotesLost(pid) {
+        for (const e of _noteOutboxFor(pid)) {
+            if (e.state !== 'failed' || _svpC.lost.has(e.id)) continue;
+            _svpC.lost.add(e.id);
+            if (_svpC.thread?.pid === pid || !svpPost(pid)) continue;
+            if (navigator.onLine === false) svpSay('No internet. Your message is kept.', '', null, 3000);
+            else svpSay('Your message was not sent', 'Show', () => { _svpC.thread?.layer.close(); svpCThread(pid); }, 12000);
+        }
+    }
     function svpCThreadPaint(down) {
         const T = _svpC.thread, p = T && svpPost(T.pid);
         if (!p) return;
@@ -236,6 +265,8 @@ import { svpReview } from './455-phone-review.js';
             const now = _calReviewSendingNote(p.id, c);
             if (now && !all.has(now.id)) all.set(now.id, [now, c]);
         }
+        // Not in the post's own notes (a refresh, a new read): still theirs, still not with the team.
+        for (const e of _noteOutboxFor(p.id, x => !_noteOutboxInList(p, x.id))) all.set(e.id, [_noteOutboxAsComment(e), e.comp || 'video']);
         let day = '';
         const html = [...all.values()].sort((a, b) => String(a[0].created_at).localeCompare(String(b[0].created_at))).map(([n, c]) => {
             const mine = n.role === 'client', st = out.get(n.id), when = svpWhen(svpIso(new Date(n.created_at))), head = when !== day && !/NaN|undefined/.test(when) ? `<h3>${when === svpWhen(svpIso(new Date())) ? 'Today' : svpEsc(day = when)}</h3>` : '';
@@ -299,11 +330,11 @@ import { svpReview } from './455-phone-review.js';
         _svpC.one = svpCCard({ at: String(pid), part: part || svpCItem(p).parts.find(x => x.st === 'wait')?.key, stay: 'Message your team', list: () => { const q = svpPost(pid); return q && !_calClientScrapped(q) ? [svpCItem(q)] : []; }, onClose() { _svpC.one = null; svpCPaint(); } });
         svpCPen(_svpC.one.id, _svpC.one.part);
     }
-    const svpCTop = () => { svpOne('.svp-c-cal .svp-scroll', _svpC.root).scrollTop = 0; };
+    const svpCTop = () => { _svpC.top = true; };       // the next paint of the calendar begins at its place: today in the list, else the top
     function svpCMonth(iso) { calState.monthCursor = iso; _svpC.day = ''; _calSaveClientFilters(); }
     const svpCShift = n => { const d = svpAt(calState.monthCursor || svpIso(new Date())); return svpIso(new Date(d.getFullYear(), d.getMonth() + n, 1, 12)); };
 
-    const svpCRow = p => `<button type="button" class="svp-c-row" data-c="open" data-id="${svpEsc(p.id)}"><span class="svp-pic">${svpIcon('graphic', 24)}</span><span><small>${svpEsc(svpCDay(p))}</small><b>${svpEsc(svpName(p))}</b>${svpCTag(p)}${_calHasUnreadNotes(p) ? '<em>New message</em>' : ''}</span></button>`;
+    const svpCRow = p => `<button type="button" class="svp-c-row" data-c="open" data-id="${svpEsc(p.id)}"><span class="svp-pic">${svpIcon('graphic', 24)}</span><span><small>${svpEsc(svpCDay(p))}</small><b>${svpEsc(svpName(p))}</b>${svpCTag(p)}${svpCLost(p) ? '<em class="is-bad">Message not sent</em>' : _calHasUnreadNotes(p) ? '<em>New message</em>' : ''}</span></button>`;
     const svpCPlan = r => `<div class="svp-c-row is-plan"><span class="svp-pic">${svpIcon('cal', 24)}</span><span><small>${svpEsc(svpWhen(String(r.scheduled_date).slice(0, 10)))}</small><b>${svpEsc(String(r.title || '').trim() || r.kind || 'Post')}</b><span class="svp-tag">Planned</span></span></div>`;
     // Rows stay the same elements while a post stays, so a picture never blinks.
     function svpCRows(box, items) {
@@ -356,6 +387,12 @@ import { svpReview } from './455-phone-review.js';
         if (trials.length) items.push(head('ht', 'Trial only', 'These are shown to people who do not follow you yet. They never go on your feed.'), ...trials.map(post));
         if (_calIsCollabOn()) items.push(['new', '<button type="button" class="svp-main2" data-c="new">Suggest a post</button>']);
         svpCRows(rows, items);
+        if (!_svpC.top) return;
+        _svpC.top = false;
+        // A bit of the post before it stays in view: there is more above.
+        const box = rows.parentElement, next = !grid && month === today.slice(0, 7) && (here.find(p => svpDay(p) >= today) || here.at(-1)), row = next && [...rows.children].find(x => x.dataset.id === String(next.id));
+        box.scrollTop = 0;
+        if (row && row !== rows.firstElementChild) box.scrollTop = row.getBoundingClientRect().top - box.getBoundingClientRect().top - 44;
     }
     const svpCSkel = () => '<div class="svp-c-skel">' + [1, 2, 3, 4, 5].map(() => '<div><span class="svp-skel" style="width:84px;height:104px;border-radius:14px"></span><span><span class="svp-skel" style="width:45%;height:15px"></span><span class="svp-skel" style="width:85%;height:21px"></span><span class="svp-skel" style="width:52%;height:25px"></span></span></div>').join('') + '</div>';
 
@@ -368,7 +405,7 @@ import { svpReview } from './455-phone-review.js';
         if (html) return;
         if (_svpC.r) return _svpC.r.paint();
         const at = svTrialReviewWanted() || _svpC.want;
-        _svpC.r = svpCCard({ host: svpOne('.svp-c-host', v), at, list: () => svpCQueue().map(svpCItem), end: svpCEnd });
+        _svpC.r = svpCCard({ host: svpOne('.svp-c-host', v), at, list: () => svpCQueue().map(svpCItem), end: svpCEnd, front: then => window.svpStep.leave(() => { svpCGo('review'); then(); }) });
         svpCPen(_svpC.r.id, _svpC.r.part);
         if (at && !C.loading) { _svpC.want = ''; svTrialReviewWanted(true); }
     }
@@ -397,7 +434,9 @@ import { svpReview } from './455-phone-review.js';
         const n = svpCMine().filter(svpCWaits).length, b = svpOne('.svp-c-bar b');
         if (b) { b.hidden = !n; b.textContent = n; }
         svpAll('.svp-c-bar button').forEach(x => { if ((x.dataset.cGo === 'review') === review) x.setAttribute('aria-current', 'page'); else x.removeAttribute('aria-current'); });
-        if (review) svpCReview(); else svpCCalendar();
+        if (review) svpCReview(); else { if (!_svpC.one) svpToastAt(92); svpCCalendar(); }
+        // A message that failed on an earlier visit goes once more by itself; after half a day the person decides.
+        if (!_svpC.sent && svpCMine().length && !C.loading) { _svpC.sent = true; for (const p of svpCMine()) for (const e of _noteOutboxFor(p.id, x => Date.now() - x.at < 432e5)) if (e.state === 'failed') setTimeout(_noteOutboxRetry, 0, e.id); }
         if (_svpC.one?.paint) _svpC.one.paint();
         const r = _svpC.one?.paint ? _svpC.one : review && _svpC.r;
         if (r && r.id) svpCPen(r.id, r.part);
@@ -436,15 +475,17 @@ import { svpReview } from './455-phone-review.js';
             paint: svpCPaint,
             open(pid) { svpCOpen(pid); },
             ask: svpCQuestion,
-            wipe() { Object.assign(_svpC, { root: null, client: '', r: null, one: null, thread: null, step: null, day: '' }); _svpC.seen.clear(); _svpC.acted.clear(); clearTimeout(_svpC.again); },
+            wipe() { Object.assign(_svpC, { root: null, client: '', r: null, one: null, thread: null, step: null, day: '', top: true, pen: null, sent: false }); _svpC.seen.clear(); _svpC.acted.clear(); _svpC.lost.clear(); clearTimeout(_svpC.again); },
         });
         svpOn((kind, d) => {
             if (kind === 'notes') svpCThreadPaint();
+            if (kind === 'save' && _svpC.pen) setTimeout(() => _svpC.pen?.look(), 150);      // the save itself is over a moment later
             // An answer says it on its own part; anything else that did not save says it here.
             const S = _calReviewState, mine = k => k.startsWith(d.pid + '|');
-            if (kind === 'save' && d?.state === 'error' && !Object.keys(S.saving).some(k => S.saving[k] && mine(k)) && !Object.keys(S.errors).some(k => S.errors[k] && mine(k)) && ![..._svpC.acted].some(mine)) svpSay(navigator.onLine === false ? 'No internet. Not saved yet.' : `Not saved: ${svpName(svpPost(d.pid))}`, 'Try again', () => svpFix(d.pid), 9000);
+            if (kind === 'save' && d?.state === 'error' && d.pid !== _svpC.pen?.pid && !Object.keys(S.saving).some(k => S.saving[k] && mine(k)) && !Object.keys(S.errors).some(k => S.errors[k] && mine(k)) && ![..._svpC.acted].some(mine)) svpSay(navigator.onLine === false ? 'No internet. Not saved yet.' : `Not saved: ${svpName(svpPost(d.pid))}`, 'Try again', () => svpFix(d.pid), 9000);
         });
         for (const n of ['sv-note-outbox', 'sv-carousel-preview', 'sv-frame-switch', 'online', 'offline']) addEventListener(n, () => { if (svpHere() === 'calendar') svpCPaint(); });
+        addEventListener('sv-note-outbox', e => { if (svpHere() === 'calendar') svpCNotesLost(e.detail.pid); });
         svpRoot().addEventListener('click', e => {
             const t = e.target, to = t.closest('[data-c-go]')?.dataset.cGo, view = t.closest('.svp-c-cal [data-view]')?.dataset.view, b = t.closest('[data-c]'), a = b?.dataset.c;
             if (to && _svpC.root) {
