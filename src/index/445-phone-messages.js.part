@@ -5,8 +5,8 @@ import { _svDraftRead } from './131-core-html.js';
 import { COMP_LABELS, _notesMarkSeen } from './180-calendar-native-post-media.js';
 import { _calFmtCommentTime, _calNoteAuthorName, _noteOutboxAsComment, _noteOutboxDrop, _noteOutboxFor, _noteOutboxRetry } from './190-calendar-approval-comments.js';
 import { _msgCanUse, _msgClientName, _msgIsMine, _msgLastAsNote, _msgLoad, _msgLocalDay, _msgMark, _msgOnDraft, _msgPaintCounts, _msgPhone, _msgReply, _msgState, _msgUnreadConversations } from './326-core-messages-inbox.js';
-import { svpAll, svpCalm, svpEsc, svpIcon, svpOn, svpOne, svpPage, svpPicIn, svpSay, svpSheet, svpTag, svpView, svpWhen } from './410-phone-base.js';
-import { svpBlocks, svpGrow, svpInSight, svpNoteHtml, svpNoteMenu, svpNoteTap, svpPut, svpReads, svpShort, svpSight, svpToSlack, svpWriteHtml, svpWriteWire } from './435-phone-notes.js';
+import { svpAll, svpCalm, svpEsc, svpIcon, svpOn, svpOne, svpPage, svpPicIn, svpSay, svpSheet, svpTabIn, svpTabTo, svpTag, svpView, svpWhen } from './410-phone-base.js';
+import { svpBlocks, svpGrow, svpInSight, svpNoteHtml, svpNoteMenu, svpNoteTap, svpNoteUp, svpPut, svpReads, svpShort, svpSight, svpToSlack, svpWriteHtml, svpWriteWire } from './435-phone-notes.js';
 import { svpPostFrom } from './440-phone-today.js';
     /* THE NEW PHONE INTERFACE: Messages. The list, and one conversation as a page over it. What is in it, what is new,
        reading and answering are the inbox's own (326); notes look as they do on a post (435). Nothing is copied: every
@@ -49,12 +49,13 @@ import { svpPostFrom } from './440-phone-today.js';
             if (!rows.length) rows = find ? say('Nothing found') : M.tab === 'new' ? say('All read', 'New notes on your posts show up here.') : say('No messages yet', 'Notes on your posts show up here.');
             if (S.error) rows.unshift({ k: 'late', html: '<div class="svp-mg-late"><button type="button" class="svp-notsaved" data-m="load"><span>The newest messages did not come in</span><b>Try again</b></button></div>' });
         }
-        const tabs = svpOne('.svp-tabs', M.root), few = svpOne('.svp-mg-find', M.root);
+        const tabs = svpOne('.svp-tabs', M.root), tab = svpOne('[aria-current]', tabs), few = svpOne('.svp-mg-find', M.root);
         tabs.hidden = !can || S.unavailable;
         for (const b of tabs.children) { if (b.dataset.tab === M.tab) b.setAttribute('aria-current', 'true'); else b.removeAttribute('aria-current'); }
         const w = fresh.length ? `Unread (${fresh.length})` : 'Unread';
         if (tabs.children[1].textContent !== w) tabs.children[1].textContent = w;
         few.hidden = !can || !S.loaded || (all.length < 9 && !M.find);
+        svpTabIn(svpTabTo(tab, svpOne('[aria-current]', tabs)), M.list);
         svpBlocks(M.list, M.scroll, rows);
         for (const b of svpAll('.svp-mg-row[data-c]', M.list)) { const c = _svpMgOf(b.dataset.c); if (c) svpPicIn(b.firstChild, _svpMgPic(c), 64); }
     }
@@ -163,8 +164,7 @@ import { svpPostFrom } from './440-phone-today.js';
         _msgReply();
         S.replyTo = '';
         svpInSight(T.scroll, null);
-        svpGrow(T.box); _svpMgPage();
-        T.scroll.scrollTop = T.scroll.scrollHeight;
+        svpNoteUp(T.feed, () => { svpGrow(T.box); _svpMgPage(); T.scroll.scrollTop = T.scroll.scrollHeight; return T.feed.lastElementChild; });
     }
     function _svpMgTo(id, note) {
         const T = _svpMg.page, c = _svpMgOf(T.id);
@@ -236,8 +236,11 @@ import { svpPostFrom } from './440-phone-today.js';
             } });
     }
 
+    function _svpMgTab(tab) { const M = _svpMg; M.tab = tab; M.many = 30; M.scroll.scrollTop = 0; _svpMgList(); }
     svpView('messages', {
         title: 'Messages',
+        // A finger sideways over the list: the other tab (450).
+        turn(d) { const M = _svpMg; return d === (M.tab === 'new' ? -1 : 1) && !svpOne('.svp-tabs', M.root).hidden && { els: () => [M.list], go: () => _svpMgTab(d > 0 ? 'new' : 'all') }; },
         make(v) {
             const M = _svpMg;
             M.root = v; M.many = 30;
@@ -251,7 +254,7 @@ import { svpPostFrom } from './440-phone-today.js';
             v.addEventListener('click', e => {
                 const b = e.target.closest('button');
                 if (!b) return;
-                if (b.dataset.tab) { M.tab = b.dataset.tab; M.many = 30; M.scroll.scrollTop = 0; return _svpMgList(); }
+                if (b.dataset.tab) return _svpMgTab(b.dataset.tab);
                 if (b.dataset.m === 'load') { _msgState.error = ''; _svpMgList(); return void _msgLoad(true); }
                 if (b.dataset.c) _svpMgOpen(b.dataset.c);
             });

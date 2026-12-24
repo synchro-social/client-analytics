@@ -13,7 +13,7 @@ import { svReactionsOf } from './197-note-reactions.js';
 import { _prodCanonicalCommentGate, _prodCardCommentsPending, _prodProjectCanonicalCardComments } from './230-production-create-comments.js';
 import { _isClientLink } from './260-production-refresh-boot.js';
 import { _msgCanUse, _msgMark, _msgPaintCounts, _msgState } from './326-core-messages-inbox.js';
-import { svpAll, svpAsk, svpEsc, svpHere, svpIcon, svpOn, svpOne, svpPage, svpPost, svpSay, svpSheet, svpSkin, svpTag } from './410-phone-base.js';
+import { svpAll, svpAsk, svpCalm, svpEsc, svpHere, svpIcon, svpOn, svpOne, svpPage, svpPost, svpSay, svpSheet, svpSkin, svpSoft, svpTag } from './410-phone-base.js';
 import { svpLanded, svpTrouble } from './413-phone-unsaved.js';
 import { svpName, svpOwnStatus, svpSetStatus } from './415-phone-edit.js';
     /* THE NEW PHONE INTERFACE: the notes of a post. What still has to change first, then the notes, then what is done.
@@ -45,7 +45,7 @@ import { svpName, svpOwnStatus, svpSetStatus } from './415-phone-edit.js';
             return `<div class="svp-nt-out is-bad" role="alert"><span>${svpEsc(svpNotSent(c._outboxError))}</span><button type="button" data-n="again" data-id="${svpEsc(c.id)}">Try again</button><button type="button" data-n="drop" data-id="${svpEsc(c.id)}">Discard</button></div>`;
         }
         return navigator.onLine === false ? '<div class="svp-nt-out" role="status"><span>Waiting for your connection. It sends by itself.</span></div>'
-            : '<div class="svp-nt-out"><span class="svp-nt-spin svp-spin" role="status" aria-label="Sending"></span></div>';
+            : '<div class="svp-nt-out is-going"><span class="svp-nt-spin svp-spin" role="status" aria-label="Sending"></span></div>';
     }
     // Something written here did not get through: a note, an answer, or a change that was asked for. The post says so outside this page too.
     function svpNotesStuck(p) {
@@ -99,6 +99,16 @@ import { svpName, svpOwnStatus, svpSetStatus } from './415-phone-edit.js';
         old.forEach(n => n.remove());
         for (const n of host.children) if (n._new) { n._new = false; for (const t of n.querySelectorAll('.svp-nt-txt.is-cut')) t.nextElementSibling.hidden = t.scrollHeight <= t.clientHeight + 4; }
         if (see?.isConnected && see.offsetTop !== at) scroll.scrollTop = top + see.offsetTop - at;
+    }
+    /* A note that was just sent comes up out of the box, and the older ones make room for it in the same movement. draw() puts it
+       in and in sight, and answers it. */
+    function svpNoteUp(feed, draw) {
+        const first = feed.firstElementChild, y = first?.getBoundingClientRect().top, n = draw();
+        if (!n || svpCalm.matches) return;
+        const up = first?.isConnected && first !== n ? Math.max(0, Math.min(280, y - first.getBoundingClientRect().top)) : 0;
+        if (up) svpSoft(feed, { transform: `translateY(${up}px)` }, 240);
+        n.style.transformOrigin = '100% 100%';
+        svpSoft(n, { opacity: .3, transform: up ? 'scale(.96)' : 'translateY(16px) scale(.96)' }, 240);
     }
     // Taps every list of notes shares. True when it was one of them.
     function svpNoteTap(b, pid) {
@@ -375,7 +385,8 @@ import { svpName, svpOwnStatus, svpSetStatus } from './415-phone-edit.js';
         // Read once more when it is in: only then does the server say that these words can still be changed.
         _noteOutboxSend(e.id).then(ok => { if (ok && _svpNt === N && svpPost(N.pid)) return _prodProjectCanonicalCardComments('calendar', N.pid); }).then(_svpNtSoon, () => {});
         if (reply) _svpNtMode(); else if (role !== 'client' && !N.asks) N.who = 'internal';
-        N.box.blur(); svpGrow(N.box); _svpNtPaint(); _svpNtSee(e.id);
+        N.box.blur();
+        svpNoteUp(N.feed, () => { svpGrow(N.box); _svpNtPaint(); _svpNtSee(e.id); return svpOne(`[data-note="${CSS.escape(String(e.id))}"]`, N.feed); });
     }
     /* "Ask for a change": the review's own request (190, _calSubmitComposerAsTweak is the same steps in the old dialog).
        It sets the part to Tweaks Needed, so the words wait here until it is really in. */
@@ -411,7 +422,7 @@ import { svpName, svpOwnStatus, svpSetStatus } from './415-phone-edit.js';
             if (no) { delete R.sendingNotes[key]; R.errors[key] = no; } else if (no === null) trial = null;
         }
         if (!trial || !R.errors[key]) window._calReviewRequestTweak(pid, comp, trial ? { keepStatus: true } : undefined);
-        if (_svpNt === N) { _svpNtPaint(); _svpNtSee(id); }
+        if (_svpNt === N) svpNoteUp(N.feed, () => { _svpNtPaint(); _svpNtSee(id); return svpOne(`[data-note="${CSS.escape(String(id))}"]`, N.feed); });
         window.svpTell('cal');
         while (R.saving[key]) await new Promise(r => setTimeout(r, 100));
         const no = R.errors[key], here = _svpNt === N;
@@ -571,4 +582,4 @@ import { svpName, svpOwnStatus, svpSetStatus } from './415-phone-edit.js';
     document.addEventListener('visibilitychange', () => { if (_svpNt?.read) _svpNtSeen(); });
     for (const n of ['sv-note-outbox', 'sv-staff-names', 'sv-frame-feed', 'sv-trial-notes', 'online', 'offline']) addEventListener(n, _svpNtSoon);
     addEventListener('resize', () => { if (_svpNt) svpGrow(_svpNt.box); });
-export { svpBlocks, svpGrow, svpInSight, svpNoteHtml, svpNoteMenu, svpNoteTap, svpNotes, svpNotesGoOn, svpNotesNew, svpNotesStuck, svpPut, svpReads, svpShort, svpSight, svpToSlack, svpWriteHtml, svpWriteWire };
+export { svpBlocks, svpGrow, svpInSight, svpNoteHtml, svpNoteMenu, svpNoteTap, svpNoteUp, svpNotes, svpNotesGoOn, svpNotesNew, svpNotesStuck, svpPut, svpReads, svpShort, svpSight, svpToSlack, svpWriteHtml, svpWriteWire };

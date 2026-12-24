@@ -57,6 +57,17 @@ import { svpRimSet } from './450-phone-menu.js';
     /* ---- movement ---- */
     const svpNow = el => { const c = getComputedStyle(el); return { transform: c.transform, opacity: c.opacity }; };
     const svpMove = (el, frames, ms = 320) => el.animate(frames, { duration: svpCalm.matches ? 1 : ms, easing: 'cubic-bezier(.2,.8,.2,1)', fill: 'both' });
+    // Something new comes in softly. from: how it begins.
+    const svpSoft = (el, from = { opacity: 0 }, ms = 160, more) => { if (!svpCalm.matches) el.animate([from, { opacity: 1, transform: 'none' }], { duration: ms, easing: 'cubic-bezier(.2,.8,.2,1)', fill: 'backwards', ...more }); };
+    /* Another tab of a row: its line glides over from the one before (was). Answers from which side the new one comes, 1 or -1:
+       what it shows comes in from there (svpTabIn). */
+    function svpTabTo(was, now) {
+        if (!was || !now || was === now || !was.isConnected) return 0;
+        const mid = b => b.offsetLeft + b.offsetWidth / 2, d = mid(was) - mid(now), whole = parseFloat(getComputedStyle(now, '::after').width) >= now.offsetWidth - 1;
+        svpSoft(now, { transform: `translateX(${d}px)` + (whole ? ` scaleX(${was.offsetWidth / now.offsetWidth})` : '') }, 220, { pseudoElement: '::after' });
+        return d < 0 ? 1 : -1;
+    }
+    const svpTabIn = (side, ...els) => { if (side) els.forEach(el => svpSoft(el, { opacity: 0, transform: `translateX(${side * 14}px)` }, 180)); };
     /* What follows a finger, for every screen the same: caught at any moment where it is, and let go it runs on at the
        finger's own speed. svpPace() hears the finger, svpGoes() decides, svpHang() carries it. */
     // The last speed of a finger, px in a ms, by the clock of its own events: a finger that stopped has no speed left.
@@ -261,39 +272,50 @@ import { svpRimSet } from './450-phone-menu.js';
         root.append(scrim, el);
         if (post) svpFogOn(el, post);
         svpAll('.svp-sh .svp-pic', el).forEach(b => post && svpPicIn(b, post, 60));
-        const anims = [svpMove(el, [{ transform: 'translateY(105%)' }, { transform: 'none' }]), svpMove(scrim, [{ opacity: 0 }, { opacity: 1 }])];
-        anims[0].finished.then(() => anims.forEach(a => a.cancel())).catch(() => {});
+        // Its place under where it rests, px. Pulled up it gives a little; the dark part goes with it.
+        let tall = 1000;
+        const H = svpHang(y => [[el, { transform: `translateY(${y < 0 ? 30 * (Math.exp(y / 150) - 1) : y}px)` }], [scrim, { opacity: Math.max(0, Math.min(1, 1 - y / tall)) }]], 0);
         const layer = svpLayer(el, scrim, (how, slid) => {
             onClose?.(how);
-            const a = svpNow(el), b = svpNow(scrim);
-            anims.forEach(x => x.cancel());
-            if (how === 'leave' || slid) return;
-            svpMove(scrim, [{ opacity: b.opacity }, { opacity: 0 }], 240);
-            return svpMove(el, [{ transform: a.transform }, { transform: 'translateY(105%)' }], 240).finished;
+            if (slid) return;
+            tall = el.offsetHeight + 20;
+            // Out of sight before its last px: what lies under it takes a tap by then.
+            return Promise.race([H.to(tall, layer.pace), new Promise(done => setTimeout(done, 240))]);
         });
-        _svpPull(el);
+        _svpPull(el, H, pace => { layer.pace = pace; svpBack(); });
         el.focus({ preventScroll: true });
         wire?.(el, layer);
+        // Last: filled, it has its real height, and a text box that takes the focus must not be under the screen (the browser would lift the whole page to it).
+        if (layer.open) { tall = el.offsetHeight + 20; H.put(tall); H.to(0).then(H.off); }
         return layer;
     }
-    function _svpPull(el) {
-        let y0 = null, x0 = 0, dy = 0, t0 = 0, on = false;
-        const end = () => {
+    function _svpPull(el, H, shut) {
+        const F = svpPace();
+        let y0 = null, x0 = 0, base = 0, on = false, went = false;
+        const end = e => {
             if (y0 === null) return;
-            const fast = dy / (performance.now() - t0) > .5;
             y0 = null;
             if (!on) return;
             on = false;
-            if (dy > 90 || (fast && dy > 20)) return svpBack();
-            const b = el.style.transform; el.style.transform = '';
-            svpMove(el, [{ transform: b }, { transform: 'none' }], 200).finished.then(a => a.cancel()).catch(() => {});
+            const v = F.now(e);
+            if (went && e.type === 'pointerup' && svpGoes(H.x, v, Math.min(140, el.offsetHeight / 3))) shut(v); else H.to(0, v).then(H.off);
         };
-        el.addEventListener('pointerdown', e => { const l = e.target.closest('.svp-box, textarea'); if (l && l.scrollTop > 0) return; if (e.target.closest('input[type=range]')) return; y0 = e.clientY; x0 = e.clientX; t0 = performance.now(); dy = 0; on = false; });
+        // on from the start: caught while it moves. went: and moved, so it is no tap.
+        el.addEventListener('pointerdown', e => { if (!e.isPrimary || el.dataset.gone !== undefined || e.target.closest('input[type=range]')) return; const l = e.target.closest('.svp-box, textarea'); if (!H.runs && l && l.scrollTop > 0) return; on = H.runs; went = false; base = H.hold(); y0 = e.clientY; x0 = e.clientX; F.add(e, y0); });
         el.addEventListener('pointermove', e => {
             if (y0 === null) return;
-            dy = e.clientY - y0;
-            if (!on) { if (dy > 8 && dy > Math.abs(e.clientX - x0) && e.pointerType !== 'mouse') { on = true; try { el.setPointerCapture(e.pointerId); } catch (x) {} y0 += 8; dy -= 8; } else return; }
-            el.style.transform = `translateY(${Math.max(0, dy)}px)`;
+            const dy = e.clientY - y0, up = dy < 0;
+            F.add(e, e.clientY);
+            if (!on) {
+                if (Math.abs(dy) < 9 || Math.abs(dy) < Math.abs(e.clientX - x0) || e.pointerType === 'mouse') return;
+                // Up belongs to a list that can scroll, or to typed words.
+                const l = e.target.closest('.svp-box, textarea');
+                if (up && l && l.scrollHeight > l.clientHeight + 1) { y0 = null; return; }
+                on = true; y0 = e.clientY;
+                try { el.setPointerCapture(e.pointerId); } catch (x) {}
+            }
+            went ||= Math.abs(e.clientY - y0) > 4;
+            H.put(base + e.clientY - y0);
         });
         el.addEventListener('pointerup', end); el.addEventListener('pointercancel', end);
         // The browser may scroll a list in the sheet, but not when the sheet itself is being pulled down.
@@ -311,16 +333,19 @@ import { svpRimSet } from './450-phone-menu.js';
         el.className = 'svp-page ' + cls; el.tabIndex = -1; el.setAttribute('role', 'dialog'); el.setAttribute('aria-modal', 'true'); el.setAttribute('aria-label', label || title || '');
         el.innerHTML = `<header class="svp-ph"><button type="button" class="svp-rb is-l" data-svp="back" aria-label="Back">${svpIcon('left')}</button><b>${svpEsc(title || '')}</b><small>${svpEsc(sub)}</small>${right}</header>${html}`;
         svpRoot().append(el);
-        const a = svpMove(el, [{ transform: away, opacity: dim }, { transform: 'none', opacity: 1 }], at?.talk && performance.now() < _svpStillUntil ? 1 : 260);     // back from its post, which was slid away
-        a.finished.then(() => a.cancel()).catch(() => {});
+        let a = null;
         const layer = svpLayer(el, null, (how, slid) => {
             onClose?.(how);
-            const n = svpNow(el); a.cancel();
+            const n = svpNow(el); a?.cancel();
             if (how === 'leave' || slid) return;
             return svpMove(el, [n, { transform: away, opacity: dim }], 220).finished;
         }, at);
         wire?.(el, layer);
         if (!el.contains(document.activeElement)) el.focus({ preventScroll: true });     // last, and once: every focus makes a slow phone work out the whole page again
+        if (!layer.open) return layer;
+        // After the focus, as with a sheet. At once when it comes back from its post, which was slid away.
+        a = svpMove(el, [{ transform: away, opacity: dim }, { transform: 'none', opacity: 1 }], at?.talk && performance.now() < _svpStillUntil ? 1 : 260);
+        a.finished.then(() => a.cancel()).catch(() => {});
         return layer;
     }
 
@@ -341,7 +366,7 @@ import { svpRimSet } from './450-phone-menu.js';
         const def = _svpViews[page], v = svpOne(`.svp-main > [data-v="${page}"]`), head = v && def.on?.() !== false && (def.head ? def.head() : [def.title || '', false]);
         _svpTapped = page;
         _svpBarOn(page);
-        if (head && document.documentElement.classList.contains('svp-own')) { for (const x of v.parentNode.children) x.hidden = x !== v; svpHead(...head); }
+        if (head && document.documentElement.classList.contains('svp-own')) { if (v.hidden) svpSoft(v, undefined, 140); for (const x of v.parentNode.children) x.hidden = x !== v; svpHead(...head); }
         requestAnimationFrame(() => setTimeout(() => { if (_svpTapped === page) svpGo(page); }));
     }
     // Sections of the admin page that also have a place of their own: one name in both.
@@ -483,4 +508,4 @@ import { svpRimSet } from './450-phone-menu.js';
         else if (document.getElementById('content')?.childElementCount) navTo(currentNav, false);
     }
     svAreaRegister('phone', { start: _svpStart, stop: _svpStop });
-export { SVP_ICON, SVP_MON, _svpBarOn, _svpInert, _svpLayers, _svpRoute, _svpWide, svpAll, svpAsk, svpAt, svpBack, svpBars, svpCalm, svpEsc, svpFogOn, svpGo, svpGoes, svpHang, svpHead, svpHere, svpIcon, svpIso, svpLayer, svpMove, svpNow, svpOn, svpOne, svpPace, svpPage, svpParts, svpPicFit, svpPicIn, svpPicUrl, svpPost, svpRatio, svpReal, svpRoot, svpSay, svpSettle, svpSheet, svpShown, svpSkin, svpTag, svpToastAt, svpView, svpWhen };
+export { SVP_ICON, SVP_MON, _svpBarOn, _svpInert, _svpLayers, _svpRoute, _svpViews, _svpWide, svpAll, svpAsk, svpAt, svpBack, svpBars, svpCalm, svpEsc, svpFogOn, svpGo, svpGoes, svpHang, svpHead, svpHere, svpIcon, svpIso, svpLayer, svpMove, svpNow, svpOn, svpOne, svpPace, svpPage, svpParts, svpPicFit, svpPicIn, svpPicUrl, svpPost, svpRatio, svpReal, svpRoot, svpSay, svpSettle, svpSheet, svpShown, svpSkin, svpSoft, svpTabIn, svpTabTo, svpTag, svpToastAt, svpView, svpWhen };

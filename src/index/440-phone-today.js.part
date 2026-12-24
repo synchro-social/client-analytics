@@ -9,7 +9,7 @@ import { _calSmmMediaGap } from './190-calendar-approval-comments.js';
 import { _prodAccessAllowed } from './210-production-state-writes.js';
 import { _isClientLink } from './260-production-refresh-boot.js';
 import { _msgLoad, _msgState } from './326-core-messages-inbox.js';
-import { _svpBarOn, _svpRoute, svpAll, svpCalm, svpEsc, svpGo, svpHead, svpHere, svpIcon, svpIso, svpMove, svpOn, svpOne, svpPicIn, svpPost, svpRoot, svpSay, svpTag, svpView, svpWhen } from './410-phone-base.js';
+import { _svpBarOn, _svpRoute, svpAll, svpCalm, svpEsc, svpGo, svpHead, svpHere, svpIcon, svpIso, svpMove, svpOn, svpOne, svpPicIn, svpPost, svpRoot, svpSay, svpSoft, svpTabIn, svpTabTo, svpTag, svpView, svpWhen } from './410-phone-base.js';
 import { svpCalShow } from './420-phone-calendar.js';
 import { svpOpen } from './430-phone-post.js';
     /* THE NEW PHONE INTERFACE: Today. One line says what needs this person, then one list: what needs them, what goes out,
@@ -336,8 +336,26 @@ import { svpOpen } from './430-phone-post.js';
         window.svpStep.leave(() => { history.pushState({ nav: 'production', client: null }, '', '/?prod=1&d=' + encodeURIComponent(id) + '#production'); navTo('production', false); });
     }
 
+    const _svpTdySeen = n => { const r = n.getBoundingClientRect(); return r.bottom > 0 && r.top < innerHeight; };
+    // Rows a person asked for come in softly, one after the other; what is there stays where it is.
+    function _svpTdyShow() {
+        const S = _svpTdy, old = new Set(S.list.children);
+        svpTodayPaint(false);
+        [...S.list.children].filter(n => !old.has(n) && _svpTdySeen(n)).forEach((n, i) => svpSoft(n, { opacity: 0, transform: 'translateY(8px)' }, 180, { delay: Math.min(i, 6) * 20 }));
+    }
+    // Another kind of work (the row of words on top): what is under those words comes in from its side.
+    const _svpTdyUnder = () => { const all = [..._svpTdy.list.children]; return all.slice(all.findIndex(n => n.dataset.k === 'jobs') + 1).filter(_svpTdySeen); };
+    function _svpTdyJob(b) {
+        const S = _svpTdy, was = svpOne('[data-job][aria-pressed=true]', S.list);
+        S.job = b.dataset.job; delete S.more.need; svpTodayPaint(false);
+        const now = svpOne('[data-job][aria-pressed=true]', S.list), side = svpTabTo(was, now);
+        now?.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: svpCalm.matches ? 'instant' : 'smooth' });
+        svpTabIn(side, ..._svpTdyUnder());
+    }
+
     svpView('today', {
         title: '',
+        turn(d) { const all = svpAll('[data-job]', _svpTdy.list), to = all[all.findIndex(b => b.getAttribute('aria-pressed') === 'true') + d]; return all.length && to && { els: _svpTdyUnder, go: () => _svpTdyJob(to) }; },
         make(v) {
             const S = _svpTdy;
             S.root = v; S.full = false; S.html = '';
@@ -351,9 +369,9 @@ import { svpOpen } from './430-phone-post.js';
                 const t = e.target, at = s => t.closest(s), row = S.rows.get(at('.svp-tr')?.dataset.k), act = at('[data-act]');
                 if (S.open) return;
                 if (at('[data-again]')) { tdyState.error = ''; svpTodayPaint(); mountTodayView(true); }
-                else if (at('[data-more]')) { const k = at('[data-more]').dataset.more; S.more[k] = (S.more[k] || _SVP_FOLD[k]) + 30; svpTodayPaint(false); }
-                else if (at('[data-job]')) { S.job = at('[data-job]').dataset.job; delete S.more.need; svpTodayPaint(false); }
-                else if (at('[data-done]')) { S.done = !S.done; svpTodayPaint(false); }
+                else if (at('[data-more]')) { const k = at('[data-more]').dataset.more; S.more[k] = (S.more[k] || _SVP_FOLD[k]) + 30; _svpTdyShow(); }
+                else if (at('[data-job]')) _svpTdyJob(at('[data-job]'));
+                else if (at('[data-done]')) { S.done = !S.done; _svpTdyShow(); }
                 else if (at('[data-client]')) { const n = at('[data-client]').dataset.client; svpGo('calendar', () => svSharedClientNote(n)); }
                 else if (act && row) act.dataset.act === 'skip' ? _tdySkip(row.sync) : _tdyGoAct({ currentTarget: act, target: act, preventDefault() {}, stopPropagation() {} }, act.dataset.act, row.slug, row.id);
                 else if (row && at('[data-open]')) { if (row.talk) { window.svpTell('talk', row.talk); svpGo('messages'); Promise.resolve().then(() => { if (svpHere() === 'messages') window.svpStep.whole({ talk: row.talk }, () => window.svpTell('talk', '')); }); } else if (row.id) svpTodayOpen(row, svpOne('.svp-pic', at('.svp-tr'))); else svpWorkOpen(row.sync); }

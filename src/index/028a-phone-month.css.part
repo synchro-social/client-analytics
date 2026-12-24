@@ -9,6 +9,7 @@
         #svp .svp-mw-dow, #svp .svp-mw-grid { display: grid; grid-template-columns: repeat(7, 1fr); width: 100%; max-width: 480px; margin: 0 auto; padding: 0 8px; }
         #svp .svp-mw-dow b { height: 30px; line-height: 28px; text-align: center; font-size: 13px; font-weight: 600; color: var(--svp-soft); }
         #svp .svp-mw-box { position: relative; overflow: hidden; }
+        #svp .svp-calmonth .svp-mw-box { overflow: clip visible; }      /* a longer month goes under what follows it, not away in one step */
         #svp .svp-mw-box > .is-side { position: absolute; left: 0; right: 0; top: 0; pointer-events: none; }
         #svp .svp-mw-grid { grid-auto-rows: 60px; }
         #svp .svp-mw-grid[data-n="4"] { grid-auto-rows: clamp(44px, calc((100cqh - 236px) / 4), 74px); }
