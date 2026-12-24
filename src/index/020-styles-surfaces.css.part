@@ -7408,6 +7408,13 @@
         .tdy-go-day { font-size: 0.8rem; font-weight: 700; margin: 22px 0 6px; }
         .tdy-go-day span { margin-left: 8px; font-weight: 600; color: var(--text-secondary); }
         .tdy-go-t { display: block; max-width: 100%; padding: 0; border: 0; background: none; color: inherit; font-family: inherit; text-align: left; cursor: pointer; }
+        .tdy-rw:has(.tdy-open) { position: relative; }
+        .tdy-rw:has(.tdy-open):hover { background: var(--surface-subtle); }
+        :where(.tdy-ls > .tdy-rw:first-child) { border-top-left-radius: 13px; border-top-right-radius: 13px; }
+        :where(.tdy-ls > .tdy-rw:last-child) { border-bottom-left-radius: 13px; border-bottom-right-radius: 13px; }
+        .tdy-open::after { content: ''; position: absolute; inset: 0; }
+        .tdy-open ~ *, .tdy-rw > .tdy-b { position: relative; z-index: 1; }
+        .tdy-open ~ .tdy-cn { pointer-events: none; }
         .tdy-go-t:hover { text-decoration: underline; text-underline-offset: 3px; }
         .tdy-go-t:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; border-radius: 4px; }
         .tdy-go-s { flex: none; max-width: 46%; text-align: right; font-size: 0.8rem; font-weight: 700; color: var(--text-secondary); }
@@ -7433,7 +7440,7 @@
         .tdy-cl.also .tdy-av { opacity: 0.7; }
         .tdy-cl-all { font-size: 0.82rem; font-weight: 600; color: var(--text-secondary); line-height: 34px; }
         .tdy-skel .tdy-clients .sv-skeleton-pill { border-radius: 7px; }
-        .tdy-rings { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 10px; margin-bottom: 22px; }
+        .tdy-rings { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 10px; margin-bottom: 22px; }
         .tdy-rg { background: var(--white); border: 1px solid var(--border-light); border-radius: 16px; padding: 14px 8px 12px; text-align: center; cursor: pointer; font: 600 0.78rem 'Plus Jakarta Sans', sans-serif; color: var(--text-secondary); display: flex; flex-direction: column; align-items: center; gap: 8px; }
         .tdy-rg.on { border-color: var(--text-primary); box-shadow: 0 0 0 1px var(--text-primary); color: var(--text-primary); }
         .tdy-ring { width: 56px; height: 56px; border-radius: 50%; border: 5px solid var(--chart-spend); display: grid; place-items: center; }
