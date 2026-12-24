@@ -9,20 +9,26 @@
 
         /* Two places, in one low row, so the picture keeps its room. */
         #svp .svp-c-bar { grid-template-columns: 1fr 1fr; height: 52px; margin: 0 10px calc(8px + env(safe-area-inset-bottom, 0px)); padding: 0; border-radius: 0; background: none; }
-        html.sv-phone-new[data-theme]:not([data-theme="dark"]) #svp .svp-c-bar, html.sv-phone-new:not([data-theme]) #svp .svp-c-bar { box-shadow: none; }
+        html.sv-phone-new[data-theme] #svp .svp-c-bar, html.sv-phone-new[data-theme]:not([data-theme="dark"]) #svp .svp-c-bar, html.sv-phone-new:not([data-theme]) #svp .svp-c-bar { box-shadow: none; }
         #svp .svp-c-bar button { display: flex; align-items: center; justify-content: center; gap: 8px; font-size: 15px; font-weight: 600; color: var(--svp-soft); }
         #svp .svp-c-bar [aria-current] { color: var(--svp-ink); font-weight: 800; }
         #svp .svp-c-bar b { min-width: 22px; height: 22px; padding: 0 6px; border-radius: 7px; display: grid; place-items: center; background: var(--svp-dot); color: var(--svp-onpic); font-size: 13px; font-weight: 800; }
 
         /* A video waits with its picture on until it plays. */
-        #svp .is-card .svp-rvc[data-part=video]:not(.is-held) .svp-rvs:not(.is-moving) > .svp-pic { opacity: 1; }
+        #svp .is-card .svp-rvc[data-part=video]:not(.is-held) .svp-rvs:not(.is-moving):has(> .svp-rvn:empty) > .svp-pic { opacity: 1; }
+        #svp .is-card .svp-rvt { touch-action: pan-y; }
+        #svp .svp-c-hold .svp-say, #svp .svp-c-host .svp-say, #svp .svp-c-none .svp-say, #svp .svp-c-says .svp-say { text-wrap: balance; }
         #svp .is-card .svp-rvc[data-part=video] .svp-rvs > .svp-pic .svp-none { display: none; }
         #svp .is-card .svp-rvc.is-held .svp-rvs > .svp-pic, #svp .is-card .svp-rvc.is-held .svp-rvt, #svp .is-card .svp-rvc.is-held .svp-rvp { display: none; }
+        #svp .svp-rvc .svp-rvs:has(> .svp-rvn:not(:empty)) > .svp-pic .svp-none { display: none; }
+        #svp .svp-rvn a.svp-main1 { text-decoration: none; }
         #svp .is-card .svp-rvc.is-held .svp-rvn { color: var(--svp-soft); }
         #svp .is-card .svp-rvp { color: var(--svp-ink); background: var(--svp-round); }
         /* The name gets the whole line; the two small buttons stand in the line of the day. */
         #svp .is-card .svp-rvi { position: absolute; right: 8px; bottom: -5px; margin: 0; }
-        #svp .is-card .svp-rvh p { padding-right: 118px; }
+        #svp .is-card .svp-rvh p { grid-column: 1 / -1; padding-right: 88px; }
+        #svp .is-card .svp-rvh:has(em:not(:empty)) p { padding-right: 118px; }
+        @media (max-width: 359px) { #svp .is-card .svp-rvc h2 { font-size: 23px; } #svp .is-card .svp-rvh p { font-size: 15px; } }
         #svp .svp-c-pen { position: absolute; right: 8px; bottom: 8px; display: flex; align-items: center; gap: 8px; height: 44px; padding: 0 14px 0 12px; border-radius: 12px; background: var(--svp-lift); box-shadow: inset 0 0 0 1px var(--svp-line); font-size: 15px; font-weight: 700; }
         #svp .svp-rvs:has(> .svp-c-pen) .svp-rvt { padding-bottom: 72px; }
         #svp .svp-c-done { width: 64px; height: 64px; margin-bottom: 10px; border-radius: 50%; display: grid; place-items: center; background: var(--svp-main); color: var(--svp-onmain); }

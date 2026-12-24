@@ -116,7 +116,7 @@ import { _isClientLink, _syncviewClientEntryCapability } from './260-production-
             svpOne('img', box)?.remove();
             if (wide < 200) return;
             const waits = info.carousel?.state === 'loading';
-            const words = locked ? 'In production' : waits ? '' : info.frameKind === 'frame' ? 'The thumbnail is in Frame.io' : info.carousel?.state === 'not_shared' ? 'The Drive folder is not shared' : p.thumbnail_url ? 'The thumbnail did not open' : 'No thumbnail yet';
+            const words = locked ? 'In production' : waits ? '' : _isClientLink ? 'No picture yet' : info.frameKind === 'frame' ? 'The thumbnail is in Frame.io' : info.carousel?.state === 'not_shared' ? 'The Drive folder is not shared' : p.thumbnail_url ? 'The thumbnail did not open' : 'No thumbnail yet';
             box.insertAdjacentHTML('beforeend', `<span class="svp-none">${waits ? '' : svpIcon('graphic', 30)}${words}</span>`);
         };
         box.style.removeProperty('--svp-fog'); box._svpTiny = null;
@@ -137,7 +137,7 @@ import { _isClientLink, _syncviewClientEntryCapability } from './260-production-
         const url = p && svpPicUrl(p);
         if (!url) return;
         const set = t => { if (t && el.isConnected !== false) el.style.setProperty('--svp-fog', t.fog); }, have = _svpFogs.get(_svpBase(url));
-        if (have && !have.then) set(have); else _svpTiny(url).then(set);
+        if (have && !have.then) el.style.setProperty('--svp-fog', have.fog); else _svpTiny(url).then(set);
     }
 
     /* ---- the small message at the bottom. One at a time (040); the app's own go through the same box. ---- */

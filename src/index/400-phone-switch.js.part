@@ -38,4 +38,5 @@ import { _isClientLink, _syncviewClientEntryCapability } from './260-production-
         new MutationObserver(_svpListed).observe(document.documentElement, { attributes: true, attributeFilter: ['data-staff-role', 'data-sv-page'] });
         _svpListed();
         _svpSwitch();
+        if (_isClientLink) _svpLink();   // the link may have been refused before this ran
     }

@@ -15,7 +15,7 @@ import { svCarouselFolderOf } from './191-carousel-preview.js';
 import { _calClientScrapAsk, _calClientScrapOffered } from './197-client-scrap.js';
 import { _isClientLink } from './260-production-refresh-boot.js';
 import { SVP_MON, svpAll, svpAsk, svpAt, svpEsc, svpFogOn, svpHere, svpIcon, svpIso, svpOn, svpOne, svpPage, svpPicIn, svpPost, svpRoot, svpSay, svpSheet, svpTag, svpView, svpWhen } from './410-phone-base.js';
-import { svpDayPick, svpName, svpText } from './415-phone-edit.js';
+import { svpDayPick, svpFix, svpName, svpText } from './415-phone-edit.js';
 import { svpDay, svpOut } from './420-phone-calendar.js';
 import { svpReview } from './455-phone-review.js';
     /* THE NEW PHONE INTERFACE: what a client sees from their private link. Two places: Review (one post at a time, drawn by
@@ -88,7 +88,7 @@ import { svpReview } from './455-phone-review.js';
             open[part] = !shut || st === 'wait';
             const held = _calCrqHeld(pid, part), hold = open[part] ? '' : st === 'chg' ? 'Your team is making the change' : 'Your team is still working on this';
             parts.push({ key: part, label: svpCName(p, part), st, hold, yes: 'Approve ' + svpCName(p, part).toLowerCase(), no: st === 'wait' || api?.canReopen(p, part) ? 'Ask for a change' : '',
-                say: S.errors[K] ? svpCWhy(S.errors[K]) : held ? 'Waiting for your internet. It is sent by itself.' : hold ? '' : st === 'ok' ? (svpOut(p) ? 'Posted' : 'Approved') : st === 'chg' ? 'You asked for a change. Your team is on it.' : '' });
+                say: S.errors[K] ? st === 'wait' ? svpCWhy(S.errors[K]) : '' : held ? 'Waiting for your internet. It is sent by itself.' : hold ? '' : st === 'ok' ? (svpOut(p) ? 'Posted' : 'Approved') : st === 'chg' ? 'You asked for a change. Your team is on it.' : '' });
         }
         // The locks (170) go by status. What they just answered stays in view, and a part that is not theirs yet never shows.
         const as = (part, off) => open[part] ? Object.assign({}, p, { [part + '_status']: 'Client Approval' }) : review ? Object.assign({}, p, off) : p;
@@ -110,7 +110,7 @@ import { svpReview } from './455-phone-review.js';
         run(p, K, S);
         let held = false;
         while (S.saving[K] && !(held = _calCrqHeld(pid, part))) await svpCWait(40);
-        if (held) svpSay('No internet. Your answer is kept and sent by itself.', '', null, 4200);
+        if (held) svpSay('No internet. Your answer is kept.', '', null, 3000);
         svpCPaint();
         if (S.errors[K]) return svpCWhy(S.errors[K]);
         const now = svpPost(pid);
@@ -126,8 +126,9 @@ import { svpReview } from './455-phone-review.js';
             S.drafts[K] = words;
             _calReviewRequestTweak(pid, part, named ? { keepStatus: true } : undefined);
         });
-        if (!why && svpCWords(pid + '|' + part) === text) svpCWords(pid + '|' + part, '');
-        return why;
+        if (!why) { if (svpCWords(pid + '|' + part) === text) svpCWords(pid + '|' + part, ''); }
+        else if (!svpCWords(pid + '|' + part)) svpCWords(pid + '|' + part, text);
+        return why && /was not saved\. Please try again\.$/.test(why) ? 'Your request was not sent. Your words are kept, please send it again.' : why;
     }
     const svpCAsk = (pid, part) => ({ hint: part === 'caption' ? 'For example: leave out the last line' : part === 'title' ? 'Write the title you want' : 'For example: start with the second sentence', words: svpCWords(pid + '|' + part), keep: t => svpCWords(pid + '|' + part, t), tells: 'Your team gets this at once.', label: 'Send to your team' });
     const svpCCard = o => svpReview(Object.assign({ look: 'card', auto: false, gone: 'Your team changed this post', approve: svpCApprove, change: svpCChange, ask: svpCAsk, notes: svpCThread, more: svpCMore, moved: svpCPen }, o));
@@ -239,7 +240,7 @@ import { svpReview } from './455-phone-review.js';
             const mine = n.role === 'client', st = out.get(n.id), when = svpWhen(svpIso(new Date(n.created_at))), head = when !== day && !/NaN|undefined/.test(when) ? `<h3>${when === svpWhen(svpIso(new Date())) ? 'Today' : svpEsc(day = when)}</h3>` : '';
             if (head) day = when;
             const words = _calCaptionEditOf(n) ? 'I changed the caption.' : svTrialClientWords(p, n), about = n.is_tweak ? `<small>Change on the ${svpCName(p, c).toLowerCase()}</small>` : '';
-            const foot = st === 'failed' ? '<em class="is-bad">Not sent. Tap to try again.</em>' : (st === 'sending' || st === undefined && n.held) && navigator.onLine === false ? '<em>Waiting for your internet</em>' : '';
+            const foot = st && st !== 'sent' && navigator.onLine === false ? '<em>Waiting for your internet</em>' : st === 'failed' ? '<em class="is-bad">Not sent. Tap to try again.</em>' : '';
             return head + `<div class="svp-c-say${mine ? ' is-mine' : ''}${st === 'sending' ? ' is-going' : ''}">${mine && st !== 'sending' ? `<button type="button" data-id="${svpEsc(n.id)}" data-k="${st === 'failed' ? 'fail' : 'mine'}">` : '<div>'}${about}<span>${svpEsc(words)}</span>${mine && st !== 'sending' ? '</button>' : '</div>'}${foot}</div>`;
         }).join('') || '<div class="svp-say"><b>Say anything about this post</b>Your team reads it and answers here.</div>';
         if (T.was === html) return;
@@ -286,7 +287,8 @@ import { svpReview } from './455-phone-review.js';
         if (from && !to) { _svpC.r?.stop(); _svpC.step = back => { _svpC.step = null; if (back !== 'leave') svpCGo('review', 'back'); }; window.svpStep.open(_svpC.step); }
         else if (to && _svpC.step && how !== 'back') { const s = _svpC.step; _svpC.step = null; window.svpStep.close(s); }
         svpCPaint();
-        if (to && _svpC.r?.id && !_svpC.r.waits) _svpC.r.next();           // answered on the calendar meanwhile
+        const now = to && _svpC.r?.id && svpPost(_svpC.r.id);
+        if (to && _svpC.r?.id && !(now && svpCWaits(now))) _svpC.r.next();           // answered on the calendar meanwhile
     }
     function svpCOpen(pid, part) {
         const p = svpPost(pid);
@@ -435,7 +437,12 @@ import { svpReview } from './455-phone-review.js';
             ask: svpCQuestion,
             wipe() { Object.assign(_svpC, { root: null, client: '', r: null, one: null, thread: null, step: null, day: '' }); _svpC.seen.clear(); _svpC.acted.clear(); clearTimeout(_svpC.again); },
         });
-        svpOn(kind => { if (kind === 'notes') svpCThreadPaint(); });
+        svpOn((kind, d) => {
+            if (kind === 'notes') svpCThreadPaint();
+            // An answer says it on its own part; anything else that did not save says it here.
+            const S = _calReviewState, mine = k => k.startsWith(d.pid + '|');
+            if (kind === 'save' && d?.state === 'error' && !Object.keys(S.saving).some(k => S.saving[k] && mine(k)) && !Object.keys(S.errors).some(k => S.errors[k] && mine(k)) && ![..._svpC.acted].some(mine)) svpSay(navigator.onLine === false ? 'No internet. Not saved yet.' : `Not saved: ${svpName(svpPost(d.pid))}`, 'Try again', () => svpFix(d.pid), 9000);
+        });
         for (const n of ['sv-note-outbox', 'sv-carousel-preview', 'sv-frame-switch', 'online', 'offline']) addEventListener(n, () => { if (svpHere() === 'calendar') svpCPaint(); });
         svpRoot().addEventListener('click', e => {
             const t = e.target, to = t.closest('[data-c-go]')?.dataset.cGo, view = t.closest('.svp-c-cal [data-view]')?.dataset.view, b = t.closest('[data-c]'), a = b?.dataset.c;
