@@ -75,7 +75,7 @@ import { svpPostFrom } from './440-phone-today.js';
     }
     addEventListener('popstate', e => {
         const f = e.state?.svpFrom; _svpCame = null;
-        if (!f || e.state.svp || !window.svPhoneNew()) return;
+        if (!f || e.state.svp || !window.svPhoneNew?.()) return;
         history.replaceState({ ...e.state, svpFrom: null }, '', location.href);
         if (e.state.nav === 'today') return void setTimeout(() => svpPostFrom({ pid: f.pid, slug: f.slug, name: f.client }), 60);
         const until = Date.now() + 12000, t = setInterval(() => {
@@ -85,7 +85,7 @@ import { svpPostFrom } from './440-phone-today.js';
         }, 60);
     });
     // The Back of SyncLinear's own head too, while that one item is still what is open.
-    document.addEventListener('click', e => { if (_svpCame && e.target.closest?.('#svp [data-svp=oldback]') && svpHere() === 'production' && new URLSearchParams(svRoute.search()).get('d') === _svpCame.id) { e.stopPropagation(); history.back(); } }, true);
+    document.addEventListener('click', e => { if (_svpCame && e.target.closest?.('#svp [data-svp=oldback]') && svpHere() === 'production' && new URLSearchParams(window.svRoute.search()).get('d') === _svpCame.id) { e.stopPropagation(); history.back(); } }, true);
 
     /* ---- the platforms, and what goes with one of them ---- */
     function svpPlatforms(pid) {
