@@ -202,12 +202,14 @@ import { svpBlocks, svpGrow, svpNoteHtml, svpNoteMenu, svpNoteTap, svpPut, svpTo
                 if (b.dataset.c) _svpMgOpen(b.dataset.c);
             });
         },
-        show() { _svpMgList(); if (_msgCanUse()) _msgLoad(false); _svpMgDot(); },
-        paint() { if (!_svpMg.page) _svpMgList(); _svpMgPage(); },
+        show() { _svpMgList(); if (_msgCanUse()) _msgLoad(false); _svpMgDot(); _svpMgWant(); },
+        paint() { if (!_svpMg.page) _svpMgList(); _svpMgPage(); _svpMgWant(); },
         top() { _svpMg.scroll?.scrollTo({ top: 0, behavior: svpCalm.matches ? 'instant' : 'smooth' }); },
         wipe() { Object.assign(_svpMg, { list: null, find: '', tab: 'all' }); if (_svpMg.page) { _svpMg.page.box.value = ''; } },
     });
-    svpOn(kind => { if (kind === 'counts' || kind === 'staff') _svpMgDot(); });
+    // Today names a conversation and comes here: it opens as soon as it is known.
+    function _svpMgWant() { const id = _svpMg.want; if (id && !_svpMg.page && _svpMgOf(id)) { _svpMg.want = null; requestAnimationFrame(() => _svpMgOpen(id)); } }
+    svpOn((kind, d) => { if (kind === 'counts' || kind === 'staff') _svpMgDot(); if (kind === 'talk') _svpMg.want = String(d); });
     for (const n of ['sv-note-outbox', 'online', 'offline']) addEventListener(n, () => { if (_svpMg.page) requestAnimationFrame(_svpMgPage); });
     addEventListener('resize', () => { const T = _svpMg.page; if (T) { svpGrow(T.box); if (T.near) T.scroll.scrollTop = T.scroll.scrollHeight; } });
     addEventListener('sv-phone-new', () => setTimeout(_svpMgDot, 60));

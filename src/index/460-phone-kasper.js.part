@@ -425,3 +425,4 @@ import { svpReview } from './455-phone-review.js';
         });
     }
     svpOn(kind => { if (_svpSmm && (kind === 'cal' || kind === 'save' || kind === 'notes')) requestAnimationFrame(() => _svpSmm?.paint()); });
+export { svpSmmList, svpSmmReview };

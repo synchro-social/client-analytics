@@ -10,6 +10,7 @@ import { svpHasVideo } from './412-phone-player.js';
 import { svpDaySheet, svpFix, svpName, svpOwnStatus, svpStatusSheet, svpTrouble } from './415-phone-edit.js';
 import { svpMonthPaint } from './425-phone-month.js';
 import { svpOpen, svpOpenPid, svpPostPaint } from './430-phone-post.js';
+import { svpPickFirst } from './450-phone-menu.js';
     /* THE NEW PHONE INTERFACE: the Calendar. Sheet is a strip of cards you swipe sideways, one post each; Month and Week
        are 425. The posts, their loading, saving and live updates are the Calendar's own (calState). Sorted by day once,
        when the client opens, and then left alone: nothing jumps while a person looks. */
@@ -77,7 +78,7 @@ import { svpOpen, svpOpenPid, svpPostPaint } from './430-phone-post.js';
         svpOne('.svp-calsheet', root).hidden = S.tab !== 'sheet'; svpOne('.svp-calmonth', root).hidden = S.tab !== 'month'; svpOne('.svp-calweek', root).hidden = S.tab !== 'week';
         svpPostPaint();
         if (S.tab !== 'sheet') { svpMonthPaint(S.tab, wait); return; }
-        if (!C.client) return _svpCalSay('<div class="svp-say"><b>Whose posts do you want to see?</b><button type="button" class="svp-main1" data-svp="client">Pick a client</button></div>');
+        if (!C.client) return _svpCalSay(svpPickFirst());
         if (wait) return _svpCalSay(_svpCalSkel());
         if (!list.length) return _svpCalSay(C.error ? `<div class="svp-say"><b>The posts did not open</b>${navigator.onLine === false ? 'You have no internet.' : 'Check your internet, then try again.'}<button type="button" class="svp-main1" data-again>Try again</button></div>` : '<div class="svp-say"><b>No posts yet</b>New posts of this client show up here.</div>');
         _svpCalSay('');

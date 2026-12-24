@@ -10,6 +10,7 @@ import { SVP_ICON, SVP_MON, svpAll, svpAt, svpCalm, svpEsc, svpIcon, svpIso, svp
 import { svpDayPick, svpDaySheet, svpFix, svpName, svpOwnStatus, svpTrouble, svpTroubleHtml } from './415-phone-edit.js';
 import { _svpCal, svpDay, svpSorted, svpTrialWord } from './420-phone-calendar.js';
 import { svpOpen } from './430-phone-post.js';
+import { svpPickFirst } from './450-phone-menu.js';
     /* THE NEW PHONE INTERFACE: Month and Week of the Calendar (420 owns the frame and the three words on top). Only the month
        or the week on show is built; the one beside it is built when a finger starts to pull it in. Ideas are the app's
        placeholders (180), the name of a day is its label (193): both are saved by their own functions there. */
@@ -189,9 +190,9 @@ import { svpOpen } from './430-phone-post.js';
         const S = _svpMon, C = calState, root = _svpCal.root, host = svpOne(tab === 'month' ? '.svp-calmonth' : '.svp-calweek', root), today = svpIso(new Date()), key = C.client + '|' + today;
         svpOne('.svp-stale', root).hidden = !C.staleNotice;
         svpToastAt(92);
-        const say = !C.client ? '<b>Whose posts do you want to see?</b><button type="button" class="svp-main1" data-svp="client">Pick a client</button>'
+        const say = !C.client ? svpPickFirst()
             : C.error && !C.posts.length ? `<b>The posts did not open</b>${navigator.onLine === false ? 'You have no internet.' : 'Check your internet, then try again.'}<button type="button" class="svp-main1" data-again>Try again</button>` : '';
-        if (say) { if (host._key !== say) { host._key = say; host.innerHTML = `<div class="svp-calsay"><div class="svp-say">${say}</div></div>`; } return; }
+        if (say) { if (host._key !== say) { host._key = say; host.innerHTML = `<div class="svp-calsay">${C.client ? `<div class="svp-say">${say}</div>` : say}</div>`; } return; }
         if (S.root !== root || S.key !== key) Object.assign(S, { root, key, today, month: today.slice(0, 8) + '01', week: _calIsoMondayOf(today), day: '', set: false, seen: false });
         S.by = new Map();
         for (const p of _svpMonPosts()) { const d = svpDay(p); if (d) (S.by.get(d) || S.by.set(d, []).get(d)).push(p); }

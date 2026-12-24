@@ -304,7 +304,7 @@ import { svpOpen } from './430-phone-post.js';
                 else if (at('[data-done]')) { S.done = !S.done; svpTodayPaint(false); }
                 else if (at('[data-client]')) { const n = at('[data-client]').dataset.client; svpGo('calendar', () => svSharedClientNote(n)); }
                 else if (act && row) act.dataset.act === 'skip' ? _tdySkip(row.sync) : _tdyGoAct({ currentTarget: act, target: act, preventDefault() {}, stopPropagation() {} }, act.dataset.act, row.slug, row.id);
-                else if (row && at('[data-open]')) { if (row.talk) { svpGo('messages'); window.svpTell('talk', row.talk); } else if (row.id) svpTodayOpen(row, svpOne('.svp-pic', at('.svp-tr'))); else svpWorkOpen(row.sync); }
+                else if (row && at('[data-open]')) { if (row.talk) { window.svpTell('talk', row.talk); svpGo('messages'); } else if (row.id) svpTodayOpen(row, svpOne('.svp-pic', at('.svp-tr'))); else svpWorkOpen(row.sync); }
             });
         },
         show(v, fresh) {

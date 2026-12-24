@@ -21,10 +21,11 @@ import { _sxrEnabled } from './270-samples-model.js';
 import { _kasperGotoTab } from './305-core-kasper-shared.js';
 import { _msgState } from './326-core-messages-inbox.js';
 import { _svuPictures } from './327-core-unread-badges.js';
-import { svpAll, svpAsk, svpAt, svpEsc, svpHere, svpIcon, svpLayer, svpMove, svpOn, svpOne, svpPage, svpParts, svpPicIn, svpRoot, svpSay, svpSettle, svpSheet, svpTag, svpWhen } from './410-phone-base.js';
+import { svpAll, svpAsk, svpAt, svpEsc, svpGo, svpHere, svpIcon, svpLayer, svpMove, svpOn, svpOne, svpPage, svpParts, svpPicIn, svpRoot, svpSay, svpSettle, svpSheet, svpTag, svpWhen } from './410-phone-base.js';
 import { svpName, svpOwnStatus } from './415-phone-edit.js';
 import { svpCalShow, svpSorted } from './420-phone-calendar.js';
 import { svpHold, svpRowHtml } from './432-phone-more.js';
+import { svpSmmList, svpSmmReview } from './460-phone-kasper.js';
     /* THE NEW PHONE INTERFACE: the menu from the left, the client list, search, more places, settings.
        The menu slides in with the page beside it, on a tap on the person or by pulling it out with a finger. It holds only
        the person, their clients and a few places; the rest is one tap further (more places, settings, a client's links). */
@@ -215,14 +216,23 @@ import { svpHold, svpRowHtml } from './432-phone-more.js';
         return names.filter(x => x[1].includes(q)).sort((a, b) => rank(a[1]) - rank(b[1]) || a[1].localeCompare(b[1])).map(x => x[0]);
     }
 
+    // The Calendar without a client: the person's own clients, one tap away.
+    function svpPickFirst() {
+        const mine = svMyClients().slice(0, 8), un = _svpUnread(), words = 'Whose posts do you want to see?';
+        if (!mine.length) return `<div class="svp-say"><b>${words}</b><button type="button" class="svp-main1" data-svp="client">Pick a client</button></div>`;
+        return `<div class="svp-first svp-scroll"><h2>${words}</h2><div class="svp-clist">${mine.map(n => _svpClientRow(n, '', un, 'is-s')).join('')}<button type="button" class="svp-crow is-s is-soft" data-svp="client">${svpIcon('search')}<span>All clients</span></button></div></div>`;
+    }
+    document.addEventListener('click', e => { const b = e.target.closest?.('#svp .svp-first [data-c]'); if (b) svpPickClient(b.dataset.c); });
+
     /* ---- one client's links ---- */
     function svpClientLinks() {
         const name = svSharedClientGet();
         if (!name) return;
         const out = (href, icon, words, em = '') => `<a class="svp-row" href="${svpEsc(href)}" target="_blank" rel="noopener noreferrer">${svpIcon(icon)}<span>${svpEsc(words)}</span><em>${svpEsc(em)}</em></a>`;
         const ICON = { instagram: ['insta', 'Instagram'], tiktok: ['note', 'TikTok'], youtube: ['video', 'YouTube'] };
+        const waits = calState.client === name ? svpSmmList().length : 0;       // posts waiting for the social media manager
         svpSheet({ label: 'Links of ' + name, html: `<div class="svp-sh">${svpFace(name)}<span class="svp-nm">${svpEsc(name)}</span></div><div class="svp-box">
-            ${_calSocialLinksFor(name).map(l => out(l.url, ...ICON[l.key], l.sub === 'Channel' ? '' : l.sub)).join('')}<div class="svp-plan"></div>${svpRowHtml('templates', 'copy', 'Templates')}
+            ${waits ? svpRowHtml('review', 'check', 'Review', waits === 1 ? '1 post' : waits + ' posts') : ''}${_calSocialLinksFor(name).map(l => out(l.url, ...ICON[l.key], l.sub === 'Channel' ? '' : l.sub)).join('')}<div class="svp-plan"></div>${svpRowHtml('templates', 'copy', 'Templates')}
             ${svpCan('review-link') ? svpRowHtml('share', 'link', 'Copy the link for the client') : ''}${svpCan('notify-client') ? svpRowHtml('notify', 'bell', 'Notify the client') : ''}</div>`,
             wire(el, sheet) {
                 const plan = svpOne('.svp-plan', el), slug = calClientSlug(name), put = () => {
@@ -234,6 +244,7 @@ import { svpHold, svpRowHtml } from './432-phone-more.js';
                 el.onclick = e => {
                     const a = e.target.closest('[data-a]')?.dataset.a;
                     if (!a || !sheet.open) return;
+                    if (a === 'review') return svpGo('calendar', () => setTimeout(() => svpSmmReview(), 60));
                     if (a === 'share') { _svpShare(name); return sheet.close(); }
                     if (a === 'notify') { sheet.close(); notifyClientOpen('calendar', { client: name }); const d = document.getElementById('notifyClientDialog'); return svpHold(() => !!d?.open, () => d.close()); }
                     window.svpStep.leave(() => { svSharedClientNote(name); navTo(a); });
@@ -407,6 +418,7 @@ import { svpHold, svpRowHtml } from './432-phone-more.js';
     function _svpMeDraw() { const at = svpOne('.svp-me'), html = svpMyFace(); if (!at || at._was === html) return; at._was = html; svpOne('img', at)?.remove(); at.insertAdjacentHTML('beforeend', html); }
     svpOn(kind => {
         _svpMeDraw();
-        if (kind === 'counts' || kind === 'clients' || kind === 'msg' || kind === 'staff') { if (_svpM && !_svpT) _svpMenuDraw(); _svpClientsRedraw?.(); }
+        if (kind === 'counts' || kind === 'clients' || kind === 'msg' || kind === 'staff') { if (_svpM && !_svpT) _svpMenuDraw(); _svpClientsRedraw?.(); if (kind === 'clients' && !calState.client) window.svpTell('cal'); }
         if (kind === 'cal') _svpFindRedraw?.();
     });
+export { svpPickFirst };
