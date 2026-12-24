@@ -1,0 +1,96 @@
+'use strict';
+/*
+ * The new phone interface (src/index 002, 02x-phone, 400 to 480; session Phone Redesign), IN A REAL BROWSER, fully offline
+ * (docs/syncview-design/tests/lost-work-lib.js; fictional data). What must hold whatever it looks like:
+ *   - it is OFF by itself: on a phone and on a computer nobody gets it, and its layer is not there;
+ *   - with ?phone=new a phone gets it, the key leaves the address, and a computer still does not;
+ *   - a status and a caption changed in it go through the app's own saves; Back closes one layer at a time and keeps the
+ *     words; a save that is refused says so and Try again sends it;
+ *   - ?phone=old goes back to the page as it was, with its cards drawn; no page errors.
+ */
+const fs = require('fs'), path = require('path');
+const { createEnv, sleep } = require('../docs/syncview-design/tests/lost-work-lib');
+
+const failures = [];
+let passed = 0;
+function ok(c, m) { if (!c) { failures.push(m); console.error('FAIL  ' + m); } else { passed++; console.log('  ok  ' + m); } }
+
+(async () => {
+  const S = await createEnv(process.env.PHONE_NEW_ENGINE ? { engine: process.env.PHONE_NEW_ENGINE } : {});
+  const errs = [];
+  const at = async (w, h, choice) => {
+    const page = await S.newPage();
+    page.on('pageerror', (e) => errs.push(String(e && e.message || e)));
+    await page.addInitScript((c) => { try { if (c) localStorage.setItem('sv-phone-ui', c); else localStorage.removeItem('sv-phone-ui'); } catch (e) {} }, choice || '');
+    await page.setViewportSize({ width: w, height: h });
+    await S.openCalendar(page);
+    await sleep(1200);
+    return page;
+  };
+  const look = (page) => page.evaluate(() => ({ on: document.documentElement.classList.contains('sv-phone-new'), layer: getComputedStyle(document.getElementById('svp')).display !== 'none', cards: document.querySelectorAll('#svp .svp-card').length, old: [...document.querySelectorAll('#content .cal-card')].filter((c) => c.getClientRects().length).length }));
+
+  for (const [w, h, name] of [[390, 844, 'a phone'], [1280, 800, 'a computer']]) {
+    const page = await at(w, h), s = await look(page);
+    ok(!s.on && !s.layer && !s.cards && s.old > 0, `${name} without the choice keeps the page as it is (${JSON.stringify(s)})`);
+    await page.close();
+  }
+  {
+    const page = await at(1280, 800, 'new'), s = await look(page);
+    ok(!s.on && !s.layer && s.old > 0, `a computer never gets it, chosen or not (${JSON.stringify(s)})`);
+    await page.close();
+  }
+
+  const page = await at(390, 844, 'new');
+  await page.waitForFunction(() => document.querySelector('#svp .svp-card .svp-name'), null, { timeout: 15000 }).catch(() => {});
+  const s = await look(page);
+  ok(s.on && s.layer && s.cards > 0, `a phone that chose it gets the cards (${JSON.stringify(s)})`);
+  ok(await page.evaluate(() => getComputedStyle(document.getElementById('mainWrap')).visibility === 'hidden'), 'the page under it stays in place, not on show');
+  const pid = 'p_t1', post = (k) => page.evaluate(([p, f]) => calState.posts.find((x) => x.id === p)[f], [pid, k]);
+  const layers = () => page.evaluate(() => document.querySelectorAll('#svp .svp-open, #svp .svp-sheet, #svp .svp-page').length);
+  await page.evaluate((p) => svpCalShow(p), pid); await sleep(400);
+
+  await page.locator(`#svp .svp-card[data-id="${pid}"] [data-part=caption]`).click(); await sleep(450);
+  ok(await layers() === 1, 'a status opens its sheet');
+  await page.locator('#svp .svp-pick .svp-st', { hasText: 'Approved' }).last().click(); await sleep(1500);
+  ok(S.card(pid).caption_status === 'Approved', `the status is saved (${S.card(pid).caption_status})`);
+
+  await page.locator(`#svp .svp-card[data-id="${pid}"] .svp-pic`).click({ position: { x: 40, y: 60 } }); await sleep(600);
+  await page.evaluate((p) => svpText(p), pid); await sleep(400);
+  ok(await layers() === 2, 'an opened post, and its caption over it');
+  await page.keyboard.type(' Kept.'); await page.goBack(); await sleep(1500);
+  ok(await layers() === 1, 'Back closes the caption only');
+  ok(/Kept\.$/.test(String(S.card(pid).caption)), 'and the words are saved');
+  await page.goBack(); await sleep(700);
+  ok(await layers() === 0 && await page.evaluate(() => svpHere() === 'calendar'), 'Back again closes the post, on the same page');
+
+  let refuse = true;
+  await S.ctx.route('**/functions/v1/calendar-card-write', (route) => refuse && route.request().method() === 'POST' ? route.fulfill({ status: 400, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: '{"ok":false,"error":"refused"}' }) : route.fallback());
+  await S.ctx.route('**/functions/v1/calendar-upsert', (route) => refuse && route.request().method() === 'POST' ? route.fulfill({ status: 400, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: '{"ok":false,"error":"refused"}' }) : route.fallback());
+  await page.locator(`#svp .svp-card[data-id="${pid}"] [data-part=caption]`).click(); await sleep(450);
+  await page.locator('#svp .svp-pick .svp-st', { hasText: 'Posted' }).click(); await sleep(2500);
+  const day = () => page.locator(`#svp .svp-card[data-id="${pid}"] .svp-day`).textContent();
+  ok(/Not saved/.test(await day()), `a refused save says so on the card (${await day()})`);
+  refuse = false;
+  await page.locator(`#svp .svp-card[data-id="${pid}"] .svp-day`).click(); await sleep(2500);
+  ok(S.card(pid).caption_status === 'Posted' && !/Not saved/.test(await day()), `Try again saves it (${S.card(pid).caption_status})`);
+
+  await page.evaluate(() => { localStorage.setItem('sv-phone-ui', 'old'); svPhoneNewSync(); }); await sleep(1500);
+  const back = await look(page);
+  ok(!back.on && !back.layer && back.old > 0, `going back draws the page as it was (${JSON.stringify(back)})`);
+  await page.close();
+  {
+    // The key in the address: kept as a choice, and gone before anything reads the address (a client link refuses a key it does not know).
+    const p2 = await S.newPage(), u = 'https://phone.test/calendar?client=x&phone=new&tab=month';
+    await p2.route('https://phone.test/**', (route) => route.fulfill({ contentType: 'text/html', body: '<!doctype html><html><head><meta name="viewport" content="width=device-width">' + fs.readFileSync(path.join(__dirname, '..', 'src/index/002-phone-switch.html.part'), 'utf8') + '</head><body></body></html>' }));
+    await p2.setViewportSize({ width: 390, height: 844 }); await p2.goto(u);
+    const r = await p2.evaluate(() => [location.pathname + location.search, svPhoneNew(), localStorage.getItem('sv-phone-ui')]);
+    ok(r[0] === '/calendar?client=x&tab=month' && r[1] && r[2] === 'new', `?phone=new is kept and leaves the address (${JSON.stringify(r)})`);
+    await p2.close();
+  }
+
+  ok(!errs.length, 'no page errors (' + errs.slice(0, 3).join(' | ') + ')');
+  await S.ctx.close();
+  if (failures.length) { console.error(`\n${failures.length} check(s) failed`); process.exit(1); }
+  console.log(`\nphone-new-browser: ${passed} checks passed`);
+  process.exit(0);
+})().catch((e) => { console.error(e); process.exit(1); });

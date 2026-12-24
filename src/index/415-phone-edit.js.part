@@ -228,15 +228,15 @@ import { SVP_MON, svpAll, svpAt, svpEsc, svpFogOn, svpIcon, svpIso, svpOn, svpOn
     function svpVersionText(pid, letter, fld) {
         const p = svpPost(pid), v = p && _trlFind(_trlShape(p), letter);
         if (!v || v.on_card) return svpText(pid, fld);
-        const st = _trlTextState(p, v, fld), uses = String(v.effective?.[fld] || ''), title = `${SVP_FIELD[fld]} ${letter}`;
+        const st = _trlTextState(p, v, fld), uses = String(v.effective?.[fld] || ''), name = `${SVP_FIELD[fld]} ${letter}`;
         let el;
         const keep = () => { const w = el.value.trim(); if (st.key && w !== st.base) _trlTextPut(st.key, { base: st.base, words: w, at: Date.now() }); };
-        svpPage({ label: title, title, from: 'up', cls: 'svp-write', html: `<div class="svp-fog"></div><textarea placeholder="${uses ? svpEsc('Uses this one until you write its own: ' + uses.slice(0, 200)) : 'Write it here'}" aria-label="${svpEsc(title)}"></textarea>`,
+        svpPage({ label: name, title: name, from: 'up', cls: 'svp-write', html: `<div class="svp-fog"></div><textarea placeholder="${uses ? svpEsc('Uses this one until you write its own: ' + uses.slice(0, 200)) : 'Write it here'}" aria-label="${svpEsc(name)}"></textarea>`,
             wire(page) { svpFogOn(page, p); el = svpOne('textarea', page); el.value = st.words ?? st.base; el.focus({ preventScroll: true }); el.oninput = keep; },
             onClose() {
                 const w = el.value.trim();
                 if (!st.key || w === st.base) { if (st.key) _trlTextPut(st.key, null); return; }
-                _trlTextWrite(pid, letter, fld, w, st.key, st.base, title).then(r => { window.svpTell('cal'); if (r) svpSay(title + ' saved'); });
+                _trlTextWrite(pid, letter, fld, w, st.key, st.base, name).then(r => { window.svpTell('cal'); if (r) svpSay(name + ' saved'); });
                 window.svpTell('cal');
             } });
     }
