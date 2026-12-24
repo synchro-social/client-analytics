@@ -46,6 +46,17 @@ import { svpLanded, svpName, svpSetStatus, svpTrouble } from './415-phone-edit.j
         return navigator.onLine === false ? '<div class="svp-nt-out" role="status"><span>Waiting for your connection. It sends by itself.</span></div>'
             : '<div class="svp-nt-out"><span class="svp-nt-spin svp-spin" role="status" aria-label="Sending"></span></div>';
     }
+    // Something written here did not get through: a note, an answer, or a change that was asked for. The post says so outside this page too.
+    function svpNotesStuck(p) {
+        if (_noteOutboxFor(String(p.id)).some(e => e.state === 'failed')) return true;
+        if (_isClientLink) return false;
+        const at = ['cal', calClientSlug(calState.client), String(p.id)];
+        return _svDraftFields(...at, _calRequestPrefix()).some(f => {
+            const draft = _svDraftRead(...at, f), comp = draft?.meta.comp;
+            return draft && _calComposeCompsFor(p).includes(comp) && !_calReviewSendingNote(p.id, comp)
+                && !(_calRequestArrived(p, { draft, comp }) && _calNormStatus(p[comp + '_status'] || '') === 'Tweaks Needed');
+        });
+    }
     // The emojis under a note. A tap puts yours on or takes it back; a client only sees them.
     function svpNoteEmojis(holder, c) {
         const by = new Map(), me = _isClientLink ? '' : String(_calCurrentAuthorId() || '');

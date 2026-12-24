@@ -249,8 +249,8 @@ import { _isClientLink, _syncviewClientEntryCapability } from './260-production-
             if (how === 'leave') return;
             return svpMove(el, [n, { transform: away, opacity: dim }], 220).finished;
         });
-        el.focus({ preventScroll: true });
         wire?.(el, layer);
+        if (!el.contains(document.activeElement)) el.focus({ preventScroll: true });     // last, and once: every focus makes a slow phone work out the whole page again
         return layer;
     }
 

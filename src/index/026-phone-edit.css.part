@@ -2,6 +2,9 @@
         #svp .svp-pick { padding: 0 14px; display: grid; gap: 2px; }
         #svp .svp-pick .svp-st { height: 49px; font-size: 16px; padding: 0 16px; }
         #svp .svp-pick .svp-st i { margin-left: auto; }
+        /* A status still on its way: its small picture is a turning ring, in the same place. */
+        #svp .svp-st[aria-busy] svg { border: 2px solid transparent; border-top-color: currentColor; border-radius: 50%; animation: svp-spin var(--sv-spin-dur) linear infinite; }
+        #svp .svp-st[aria-busy] svg > * { visibility: hidden; }
         #svp .svp-mon { display: flex; align-items: center; padding: 4px 10px 0 22px; font-size: 23px; font-weight: 800; letter-spacing: -.01em; }
         #svp .svp-mon button { width: 44px; height: 44px; display: grid; place-items: center; }
         #svp .svp-mon button:first-of-type { margin-left: auto; }
@@ -23,6 +26,7 @@
         #svp .svp-write > .svp-fog::before { inset: -2px; }
         #svp .svp-write > .svp-fog::after { box-shadow: none; }
         #svp .svp-write textarea { flex: 1; min-height: 0; font-size: 18px; line-height: 1.55; padding: 8px 22px 40vh; }
+        #svp .svp-write-at { position: absolute; left: 0; right: 0; visibility: hidden; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 18px; line-height: 1.55; padding: 0 22px; }
         html.svp-typing #svp .svp-write textarea { padding-bottom: 90px; }
         #svp .svp-kept { flex: none; display: flex; align-items: center; gap: 4px; padding: 0 12px 0 22px; font-size: 14px; color: var(--svp-soft); }
         #svp .svp-kept span { flex: 1; }
