@@ -230,7 +230,8 @@
                 record.type === 'attributes' && record.target.matches('.cal-cap-toggle, .cal-cap-wrap, textarea')
                 || record.type === 'childList' && record.target.closest?.('.cal-cap-toggle')
                     && [...record.addedNodes, ...record.removedNodes].every(node => node.nodeType !== 1))) return;
-            if (!queued) { queued = true; queueMicrotask(sync); }
+            // Under the new phone interface (400) right before the next picture: there a measurement in between makes a slow phone work out the page once more.
+            if (!queued) { queued = true; html.classList.contains('svp-own') ? requestAnimationFrame(sync) : queueMicrotask(sync); }
         }
         function pointer(event) {
             const el = event.target.closest('button, a[href], input, textarea, [role="button"], [tabindex]');

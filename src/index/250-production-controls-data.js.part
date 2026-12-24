@@ -55,7 +55,7 @@ import {
                 layer.style.pointerEvents = 'none';
                 const next = document.elementFromPoint(x, y);
                 layer.style.pointerEvents = 'auto';
-                const target = next && next.closest && !window.svPhoneNew?.() ? next.closest('#prodFilterBtn, #prodGroupBtn, [data-prod-prop], .prod-status[data-st], .prod-due, .prod-assign-hot, [data-prod-pstatus], [data-prod-plead], [data-prod-ptarget]') : null;
+                const target = next && next.closest && !globalThis.svPhoneNew?.() ? next.closest('#prodFilterBtn, #prodGroupBtn, [data-prod-prop], .prod-status[data-st], .prod-due, .prod-assign-hot, [data-prod-pstatus], [data-prod-plead], [data-prod-ptarget]') : null;
                 _prodClearLayer();
                 if (target && (target.id === 'prodFilterBtn' || target.id === 'prodGroupBtn')) return;
                 if (target && root && root.contains(target)) {
@@ -449,7 +449,7 @@ import {
                     }
                     if (e.key === 'Enter') { e.preventDefault(); pick(visible()[sel] || visible()[0]); }
                 });
-                if (!window.svPhoneNew?.()) {   // on the new phone interface the keyboard waits for a tap in the box
+                if (!globalThis.svPhoneNew?.()) {   // on the new phone interface the keyboard waits for a tap in the box
                     try { inp.focus(); } catch (e) {}
                     setTimeout(() => { try { inp.focus(); } catch (e) {} }, 20);
                 }
@@ -786,7 +786,7 @@ import {
                 if (was !== row.hidden) pos();
             };
             const quick = () => {
-                let h = '<div class="prod-pop-search"><input data-prod-search placeholder="' + (window.svPhoneNew?.() ? 'Type a date, like friday or Jul 20' : 'Try: 2027-02-09, Feb 9 2027') + '"></div>' + reads + '<div class="prod-pop-list">';
+                let h = '<div class="prod-pop-search"><input data-prod-search placeholder="' + (globalThis.svPhoneNew?.() ? 'Type a date, like friday or Jul 20' : 'Try: 2027-02-09, Feb 9 2027') + '"></div>' + reads + '<div class="prod-pop-list">';
                 [['Today', todayRef], ['Tomorrow', _prodAddDays(todayRef, 1)], ['End of this week', _prodAddDays(todayRef, (5 - todayRef.getDay() + 7) % 7 || 7)], ['In one week', _prodAddDays(todayRef, 7)]].forEach(o => {
                     h += '<div class="prod-mi" data-prod-day="' + _calEscAttr(_prodIsoFromDate(o[1])) + '"><span class="mic">' + _prodIcon('cal') + '</span><span class="mlbl">' + _calEsc(o[0]) + '</span><span class="dres">' + _calEsc(_prodFmtWk(o[1])) + '</span></div>';
                 });
@@ -807,7 +807,7 @@ import {
                     const focused = focusDay && dt.toDateString() === focusDay.toDateString();
                     cells += '<div class="prod-cal-d' + (today ? ' today' : '') + (selected ? ' sel' : '') + (focused ? ' focus' : '') + '" data-prod-day="' + _calEscAttr(dayIso) + '">' + d + '</div>';
                 }
-                return '<div class="prod-pop-search"><input data-prod-search placeholder="Type a date, ' + (window.svPhoneNew?.() ? 'like' : 'e.g.') + ' friday or Jul 20"></div>' + reads + '<div class="prod-cal"><div class="prod-cal-hd"><button class="prod-cal-nav" type="button" data-prod-cal="-1">&lsaquo;</button><span class="prod-cal-mo">' + PROD_MON_FULL[calM.getMonth()] + ' ' + calM.getFullYear() + '</span><button class="prod-cal-nav" type="button" data-prod-cal="1">&rsaquo;</button></div><div class="prod-cal-wk"><span>Su</span><span>Mo</span><span>Tu</span><span>We</span><span>Th</span><span>Fr</span><span>Sa</span></div><div class="prod-cal-grid">' + cells + '</div></div>';
+                return '<div class="prod-pop-search"><input data-prod-search placeholder="Type a date, ' + (globalThis.svPhoneNew?.() ? 'like' : 'e.g.') + ' friday or Jul 20"></div>' + reads + '<div class="prod-cal"><div class="prod-cal-hd"><button class="prod-cal-nav" type="button" data-prod-cal="-1">&lsaquo;</button><span class="prod-cal-mo">' + PROD_MON_FULL[calM.getMonth()] + ' ' + calM.getFullYear() + '</span><button class="prod-cal-nav" type="button" data-prod-cal="1">&rsaquo;</button></div><div class="prod-cal-wk"><span>Su</span><span>Mo</span><span>Tu</span><span>We</span><span>Th</span><span>Fr</span><span>Sa</span></div><div class="prod-cal-grid">' + cells + '</div></div>';
             };
             const pos = () => {
                 const pr = pop.getBoundingClientRect();
@@ -868,7 +868,7 @@ import {
                         else if (typed) _prodToast('That is not a date SyncView can read. Try friday, Jul 20 or 2027-07-20.');
                     }
                 });
-                    if (!window.svPhoneNew?.()) {
+                    if (!globalThis.svPhoneNew?.()) {
                         try { inp.focus(); } catch (e) {}
                         setTimeout(() => { try { inp.focus(); } catch (e) {} }, 20);
                     }
@@ -1210,7 +1210,7 @@ import {
                 if (!view && !_prodCreativeDefaultDone && !q.get('d') && !q.get('batch') && !q.get('client')) {
                     if (_syncviewCreativeMe()) view = 'my';
                     // The new phone interface: the address says it too, so Back from an issue finds My issues again.
-                    if (view && window.svPhoneNew?.()) { q.set('prod', '1'); q.set('view', view); history.replaceState(history.state, '', '/?' + q + '#production'); }
+                    if (view && globalThis.svPhoneNew?.()) { q.set('prod', '1'); q.set('view', view); history.replaceState(history.state, '', '/?' + q + '#production'); }
                 }
                 _prodCreativeDefaultDone = true;
                 if (view === 'my' || view === 'board' || view === 'list' || view === 'project') _prodState.view = view === 'board' ? 'board' : view === 'my' ? 'my' : view === 'project' ? 'project' : 'list';
