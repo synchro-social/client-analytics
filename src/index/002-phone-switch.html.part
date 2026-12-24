@@ -108,6 +108,11 @@
             sheet.textContent = css;
             document.head.append(file, sheet);
         } catch (e) {}
+        // The small dots of a hidden box, for the two signs a browser draws them with (028g, "Hidden words").
+        try {
+            var dots = new window.FontFace('SV Dots', 'url(data:font/woff2;base64,d09GMgABAAAAAAFQAAoAAAAAApAAAAEKAAEAAAAAAAAAAAAAAAAAAAAAAAAAAAAABmAAPAo8TwE2AiQDBgsGAAQgBWAHIBvqAQA+DPBkjr1qJq4ItD3YJvcJVHMQ+urG78yIKH6vm713CaVUiVDYLh3dIZQiEoRD/sGbO/YCDvX7OQ9LSyTzc0mrvtKTGZKnAUSkpjZAidGzMspPE6iwlEnS1snx9XCiADHRQKwt8TxMLIHcxhCPU/QIjdMWo54zmGniN13DXQtc5y1M0Zt+AOoYxTUoDOwbgn3tBnMtasWnifzpYjEBQIFGsI1dQAOy7Q1dZJIfOCovnaV7zc5OtICU/rdkq395jD/43S/kekvkw1AgHDmonvX6EABA6hnwCaJsCygAALRbAbGEgLJkyZBeEZs2OyqcX79+zl5ffkpdT6ETPcvUKjKHpxEzlDAD)', { unicodeRange: 'U+2022, U+25CF' });
+            document.fonts.add(dots); dots.load().catch(function () {});
+        } catch (e) {}
         /* Phone Back. Every sheet or page of the new interface is one step: Back closes the top one and nothing else hears it.
            The steps on screen (stack) and the steps in the browser (history.state.svp) are brought together by even(), one
            move at a time, because history.back() is only finished when its popstate arrives. The app's own state is kept in

@@ -30,7 +30,7 @@ import { _svpCal, svpCalShow, svpSorted } from './420-phone-calendar.js';
 import { svpMonthDay } from './425-phone-month.js';
 import { svpOpen } from './430-phone-post.js';
 import { svpHold, svpRowHtml } from './432-phone-more.js';
-import { svpSmmList, svpSmmReview } from './460-phone-kasper.js';
+import { svpKName, svpSmmList, svpSmmReview } from './460-phone-kasper.js';
     /* THE NEW PHONE INTERFACE: the menu from the left, the client list, search, more places, settings.
        The menu slides in with the page beside it, on a tap on the person or by pulling it out with a finger. It holds only
        the person, their clients and a few places; the rest is one tap further (more places, settings, a client's links). */
@@ -141,9 +141,9 @@ import { svpSmmList, svpSmmReview } from './460-phone-kasper.js';
         if (!M) return;
         const me = String(svpMe()?.member?.name || '').trim(), cur = svSharedClientGet(), un = _svpUnread(), row = (at, icon, words) => `<button type="button" class="svp-mrow" ${at}>${svpIcon(icon, 26)}<span>${words}</span></button>`;
         const html = `<div class="svp-mface"><span>${svpEsc(me.slice(0, 1).toUpperCase() || '?')}</span>${svpMyFace()}</div><b class="svp-mname">${svpEsc(me.split(/\s+/)[0] || 'SyncView')}</b>
-            <h3>Clients</h3><div class="svp-mclients">${_svpMenuNames(cur).map(n => n === cur ? `<div class="svp-mcur">${_svpClientRow(n, cur, un)}<button type="button" data-m="links" aria-label="Links of ${svpEsc(n)}">${svpIcon('more')}</button></div>` : _svpClientRow(n, cur, un)).join('')}</div>
+            <h3>Clients</h3><div class="svp-mclients">${_svpMenuNames(cur).map(n => n === cur ? `<div class="svp-mcur">${_svpClientRow(n, cur, un)}<button type="button" data-m="links" aria-label="Links for ${svpEsc(n)}">${svpIcon('more')}</button></div>` : _svpClientRow(n, cur, un)).join('')}</div>
             ${row('data-m="all"', 'search', 'All clients').replace('svp-mrow', 'svp-mrow is-soft')}
-            <div class="svp-mplaces">${_kasperRealAdmin() ? row('data-svp-go="kasper"', 'eye', 'Review') : ''}${row('data-svp-go="workload"', 'load', 'Workload')}${row('data-svp-go="tiktok-upload"', 'send', 'Post')}${row('data-m="places"', 'layers', 'More places')}${row('data-m="settings"', 'gear', 'Settings')}</div>`;
+            <div class="svp-mplaces">${_kasperRealAdmin() ? row('data-svp-go="kasper"', 'eye', svpKName()) : ''}${row('data-svp-go="workload"', 'load', 'Workload')}${row('data-svp-go="tiktok-upload"', 'send', 'Publish a post')}${row('data-m="places"', 'layers', 'More places')}${row('data-m="settings"', 'gear', 'Settings')}</div>`;
         if (M.html === html) return;
         M.html = html;
         const top = M.el.firstChild?.scrollTop || 0;
@@ -404,8 +404,8 @@ import { svpSmmList, svpSmmReview } from './460-phone-kasper.js';
         const out = (href, icon, words, em = '') => `<a class="svp-row" href="${svpEsc(href)}" target="_blank" rel="noopener noreferrer">${svpIcon(icon)}<span>${svpEsc(words)}</span><em>${svpEsc(em)}</em></a>`;
         const ICON = { instagram: ['insta', 'Instagram'], tiktok: ['note', 'TikTok'], youtube: ['video', 'YouTube'] };
         const waits = calState.client === name ? svpSmmList().length : 0;       // posts waiting for the social media manager
-        svpSheet({ label: 'Links of ' + name, html: `<div class="svp-sh">${svpFace(name)}<span class="svp-nm">${svpEsc(name)}</span></div><div class="svp-box">
-            ${waits ? svpRowHtml('review', 'check', 'Review', waits === 1 ? '1 post' : waits + ' posts') : ''}${_calSocialLinksFor(name).map(l => out(l.url, ...ICON[l.key], l.sub === 'Channel' ? '' : l.sub)).join('')}<div class="svp-plan"></div>${svpRowHtml('templates', 'copy', 'Templates')}
+        svpSheet({ label: 'Links for ' + name, html: `<div class="svp-sh">${svpFace(name)}<span class="svp-nm">${svpEsc(name)}</span></div><div class="svp-box">
+            ${waits ? svpRowHtml('review', 'check', svpMe()?.member?.role === 'smm' ? 'Your review' : "The manager's review", String(waits)) : ''}${_calSocialLinksFor(name).map(l => out(l.url, ...ICON[l.key], l.sub === 'Channel' ? '' : l.sub)).join('')}<div class="svp-plan"></div>${svpRowHtml('templates', 'copy', 'Templates')}
             ${svpCan('review-link') ? svpRowHtml('share', 'link', 'Copy the link for the client') : ''}${svpCan('notify-client') ? svpRowHtml('notify', 'bell', 'Notify the client') : ''}</div>`,
             wire(el, sheet) {
                 const plan = svpOne('.svp-plan', el), slug = calClientSlug(name), put = () => {
@@ -508,8 +508,8 @@ import { svpSmmList, svpSmmReview } from './460-phone-kasper.js';
         };
         const make = () => {
             const now = Date.now(), long = iso => svpAt(iso).toLocaleDateString('en-GB', { weekday: 'long', month: 'long' }), own = name && calState.client === name;
-            // Ideas and the names of days, when their Calendar is the one that is open.
-            days = own ? [...[..._calPhByDate().values()].flat().map(r => ({ iso: String(r.scheduled_date).slice(0, 10), name: String(r.title || '').trim() || 'Idea', sub: r.kind && r.kind !== 'Other' ? 'Idea for a ' + r.kind.toLowerCase() : 'Idea', icon: 'idea' })), ...svDayLabels().map(([iso, label]) => ({ iso, name: label, sub: 'Name of the day', icon: 'cal' }))].map(d => ({ ...d, has: _svpPlain([d.name, d.sub, svpWhen(d.iso), long(d.iso)].join(' ')) })) : [];
+            // Planned posts and the labels of days, when their Calendar is the one that is open.
+            days = own ? [...[..._calPhByDate().values()].flat().map(r => ({ iso: String(r.scheduled_date).slice(0, 10), name: String(r.title || '').trim() || 'Planned post', sub: r.kind && r.kind !== 'Other' ? r.kind + ', planned' : 'Planned', icon: 'idea' })), ...svDayLabels().map(([iso, label]) => ({ iso, name: label, sub: 'Label', icon: 'tag' }))].map(d => ({ ...d, has: _svpPlain([d.name, d.sub, svpWhen(d.iso), long(d.iso)].join(' ')) })) : [];
             index = (posts || []).map(p => {
                 const parts = svpOwnStatus(p) ? svpParts(p).map(c => { const s = _calNormStatus(p[c + '_status'] || 'In Progress'); return [_svpPlain(COMP_LABELS[c] + ' ' + _calStatusLabel(s) + ' ' + s), s]; }) : [];
                 return { id: String(p.id), p, name: _svpPlain(p.name), cap: _svpPlain(p.caption).replace(/\s+/g, ' '), day: _svpPlain(p.scheduled_date ? svpWhen(p.scheduled_date) + ' ' + long(p.scheduled_date) : 'no date'), parts, far: p.scheduled_date ? Math.abs(svpAt(p.scheduled_date) - now) : 9e12 };
