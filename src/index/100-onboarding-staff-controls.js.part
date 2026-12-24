@@ -2300,6 +2300,8 @@ import { WL_FILTERS_KEY, wlState } from './066-core-workload-state.js';
 
     function _svExplainLabel(key, label, text, className) {
         const explanation = String(text || '').trim();
+        // The new phone interface has no help bubbles: the word is just a word.
+        if (globalThis.svPhoneNew?.()) return '<span class="sv-explain-label">' + _ptoEsc(label) + '</span>';
         const classes = ['sv-explain-label', String(className || '').trim()].filter(Boolean).join(' ');
         return '<span class="' + _ptoAttr(classes) + '" tabindex="0" data-sv-explain data-pto-explain="' + _ptoAttr(key) + '" data-tip="' + _ptoAttr(explanation) + '">' + _ptoEsc(label) + '</span>';
     }
@@ -2478,7 +2480,7 @@ import { WL_FILTERS_KEY, wlState } from './066-core-workload-state.js';
     }
     function _svDateLabel(value, placeholder) {
         const date = _ptoDate(value);
-        return date ? new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', year: 'numeric' }).format(date) : (placeholder || 'Choose date');
+        return date ? globalThis.svPhoneDay?.(date) || new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', year: 'numeric' }).format(date) : (placeholder || 'Choose date');
     }
     function _svDateHtml(id, value, opts) {
         opts = opts || {};

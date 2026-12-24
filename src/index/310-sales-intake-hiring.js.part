@@ -387,7 +387,7 @@ import { _svWait } from './133-core-loading-skeletons.js';
     function _hpShortDate(value) {
         const time = Date.parse(String(value || ''));
         if (!Number.isFinite(time)) return 'Recently';
-        return new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }).format(new Date(time));
+        return globalThis.svPhoneDay?.(time, { hour: 1 }) || new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }).format(new Date(time));
     }
     function _hpDisplayError(code, fallback) {
         const value = String(code || '').trim();

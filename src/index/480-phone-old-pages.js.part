@@ -2,7 +2,7 @@ import { dismissConfirm, showConfirm, showNotify } from './040-shared-briefs.js'
 import { svLayerClose, svLayerKeys } from './041-core-layers.js';
 import { _prodOpenTeamView, _prodSetView } from './250-production-controls-data.js';
 import { _isClientLink } from './260-production-refresh-boot.js';
-import { _svpRoute, svpEsc, svpOn, svpPost, svpRoot, svpSettle, svpSheet } from './410-phone-base.js';
+import { SVP_MON, _svpRoute, svpEsc, svpOn, svpPost, svpRoot, svpSettle, svpSheet } from './410-phone-base.js';
 import { svpSaidWhy, svpTrouble } from './413-phone-unsaved.js';
 import { svpRowHtml } from './432-phone-more.js';
     /* THE NEW PHONE INTERFACE: the pages the old app still draws, between the new header and the new bar. Their look is all
@@ -59,6 +59,17 @@ import { svpRowHtml } from './432-phone-more.js';
         // Old boxes close in a dozen ways and tell nobody: look a few times a second, only while one is open.
         const tick = setInterval(() => { if (window.svpStep.size() === at && !_svpOldTop()) window.svpStep.close(step); }, 150);
     }
+    /* Dates on the old pages, in the words of the new ones: "25 Dec", "Thu 25 Dec", "Thursday 25 December", "25 Dec, 09:57".
+       The year only for a day of another year, more than half a year away. '' while the switch is off: the page keeps its own. */
+    window.svPhoneDay = (value, { weekday, month, hour } = {}) => {
+        const d = value instanceof Date ? value : new Date(/^\d{4}-\d\d-\d\d$/.test(value) ? value + 'T12:00:00' : value);
+        if (!window.svPhoneNew?.() || !value || isNaN(d)) return '';
+        const m = SVP_MON[d.getMonth()], long = month === 'long', far = d.getFullYear() !== new Date().getFullYear() && Math.abs(d - Date.now()) > 180 * 864e5;
+        return (weekday ? d.toLocaleDateString('en-GB', { weekday: long ? 'long' : 'short' }) + ' ' : '') + d.getDate() + ' ' + (long ? m : m.slice(0, 3)) + (far ? ' ' + d.getFullYear() : '')
+            + (hour ? ', ' + d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : '');
+    };
+    // A week: "21 to 27 Dec", "28 Dec to 3 Jan".
+    window.svPhoneSpan = (a, b) => (a.getMonth() === b.getMonth() ? a.getDate() : window.svPhoneDay(a)) + ' to ' + window.svPhoneDay(b);
     /* What an old page says when something did not work, in the phone's plain words. All of them answer '' while the
        switch is off, so the page keeps its own words there: window.svpNoNet?.(error) || 'the old words'. */
     const _svpOldGone = e => navigator.onLine === false || /load failed|failed to fetch|networkerror|network request|offline|internet|aborted|timed? ?out/i.test(String(e?.message || e || ''));

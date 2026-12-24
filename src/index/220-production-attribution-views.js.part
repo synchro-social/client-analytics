@@ -1252,7 +1252,7 @@ import { _prodRender, _prodRowSetComplete } from './260-production-refresh-boot.
             const s = String(v).slice(0, 10);
             const p = s.split('-');
             if (p.length !== 3) return s;
-            return PROD_MON[Math.min(11, Math.max(0, (+p[1] || 1) - 1))] + ' ' + (+p[2] || 1);
+            return globalThis.svPhoneDay?.(s) || PROD_MON[Math.min(11, Math.max(0, (+p[1] || 1) - 1))] + ' ' + (+p[2] || 1);
         }
         function _prodFmtDateFull(v) {
             if (!v) return '';

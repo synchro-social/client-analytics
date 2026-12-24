@@ -85,6 +85,8 @@ import { svpName } from './415-phone-edit.js';
         /* ---- one post ---- */
         // Words and wide videos end above the name. Watched, not measured at every drawing: that costs a slow phone a whole layout.
         const lows = full && new ResizeObserver(all => all.forEach(x => { const h = x.target.offsetHeight; if (h) x.target.parentNode.style.setProperty('--rv-low', h + 'px'); }));
+        // The frame gets its size after the words and buttons under it are there: only then can the shape be right.
+        const fits = new ResizeObserver(all => all.forEach(x => x.target.isConnected && x.contentRect.height && shape(x.target._svpCard)));
         function build(id) {
             const c = document.createElement('article'), it = item(id);
             c.className = 'svp-rvc'; c.dataset.id = id;
@@ -92,9 +94,10 @@ import { svpName } from './415-phone-edit.js';
             if (S.pre?.dataset.id === String(id)) { svpOne('.svp-pic', c).replaceWith(S.pre); S.pre = null; }
             const card = { id, el: c, face: 'play', saw: {}, news: new Set() }, stage = svpOne('.svp-rvs', c);
             if (full) lows.observe(svpOne('.svp-rvl', c));
+            fits.observe(stage); stage._svpCard = card;
             svpPicIn(svpOne('.svp-pic', c), it.pic || it.post, 390);
             setTimeout(() => svpFogOn(c, it.pic || it.post), 0);        // once it is on the page
-            svpOne('.svp-pic', c).addEventListener('svp-pic', () => shape(card));
+            for (const said of ['svp-pic', 'svp-shape']) svpOne('.svp-pic', c).addEventListener(said, () => shape(card));      // its shape is often known after the picture itself
             card.player = svpPlayer({ host: svpOne('.svp-vid', c), scrub: svpOne('.svp-scrub', c),
                 face: n => { const b = svpOne('.svp-rvp', c); card.face = n; b.classList.toggle('svp-spin', n === 'wait'); c.classList.toggle('is-playing', n === 'pause'); if (n !== 'pause') clear(card, false); else { clearTimeout(card.t); card.t = setTimeout(() => card.player.playing && clear(card, true), 2200); } b.setAttribute('aria-label', n === 'pause' ? 'Pause' : 'Play'); },
                 on: () => { stage.classList.add('is-moving'); shape(card); }, off: () => { stage.classList.remove('is-moving'); clear(card, false); } });

@@ -94,7 +94,7 @@ import { wlState } from './066-core-workload-state.js';
             const p = String(cell.getAttribute('data-wl-day')).split('-');
             const t = new Date(Date.UTC(Number(p[0]), Number(p[1]) - 1, Number(p[2])));
             if (isNaN(t.getTime())) return;
-            cell.setAttribute('data-fph-day', t.toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' }).replace(/^(\w+) /, '$1, '));
+            cell.setAttribute('data-fph-day', window.svPhoneDay?.(cell.getAttribute('data-wl-day'), { weekday: 1, month: 'long' }) || t.toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC' }).replace(/^(\w+) /, '$1, '));
         });
     }
     /* Text arrows and crosses on these controls (never a post's own text) are drawn as icons on a phone. */
@@ -219,7 +219,7 @@ import { wlState } from './066-core-workload-state.js';
                 if (on) {
                     if (!_fphDisconnectedCopy.has(line)) _fphDisconnectedCopy.set(line, [...line.childNodes].filter(node => node !== warning));
                     // Since L1 the account links itself once it is connected in Post for Me (OPEN_REPAIRS 653).
-                    const guidance = ' Connect it in Post for Me: it links itself here within the hour.';
+                    const guidance = window.svPhoneNew?.() ? ' Connect it in Post for Me. It shows here within the hour.' : ' Connect it in Post for Me: it links itself here within the hour.';
                     // The Open Post for Me link (plan row N1) stays beside the shorter phone wording.
                     const link = line.querySelector('.tk-pfm-link');
                     const tail = link ? ' ' : '';
