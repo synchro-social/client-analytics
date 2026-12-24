@@ -31,7 +31,7 @@ import { svpPlatforms, svpWorkFiles } from './434-phone-extras.js';
     function svpHold(isUp, shut) {
         if (!isUp()) return;
         let by = false;
-        const step = () => { by = true; clearInterval(t); if (isUp()) shut(); }, t = setInterval(() => { if (!isUp()) { clearInterval(t); if (!by) window.svpStep.close(step); } }, 120);
+        const step = () => { by = true; clearInterval(t); if (isUp()) _svpAsking() ? dismissConfirm() : shut(); setTimeout(() => svpHold(isUp, shut), 60); }, t = setInterval(() => { if (!isUp()) { clearInterval(t); if (!by) window.svpStep.close(step); } }, 120);
         window.svpStep.open(step);
     }
     const svpHoldAsk = () => svpHold(_svpAsking, dismissConfirm);

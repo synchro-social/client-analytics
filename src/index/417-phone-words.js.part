@@ -44,7 +44,7 @@ import { svpOnClient } from './450-phone-menu.js';
         for (let i = 0; letter && i < 40 && _svpNow1(pid, letter).trim() !== got; i++) await new Promise(f => setTimeout(f, 200));     // a version is saved a moment later (189)
         if (!svpPost(pid)) return;
         const now = _svpNow1(pid, letter).trim();
-        if (got && now !== got) return svpSay('You wrote your own words, so those were kept', 'Use the new ones', () => svpPost(pid) && _svpPut(pid, letter, got, now), 9000);
+        if (got && now !== got) return svpSay('Your own words were kept', 'Use new ones', () => svpPost(pid) && _svpPut(pid, letter, got, now), 9000);
         if (was && was !== now) return svpSay('The caption is rewritten', 'Undo', () => { if (svpPost(pid)) _svpPut(pid, letter, was, now); }, 9000);
         if (open) return svpSay('The caption is written', 'Undo', () => { if (svpPost(pid)) _svpPut(pid, letter, '', now); }, 6000);
         svpSay('Caption written for ' + name, 'Read it', () => { if (svpPost(pid)) letter ? svpVersionText(pid, letter, 'caption') : svpText(pid); }, 9000);
@@ -133,11 +133,11 @@ import { svpOnClient } from './450-phone-menu.js';
         const box = (k, hint, max, hide) => `<textarea data-f="${k}" rows="3" maxlength="${max}" placeholder="${hint}" aria-label="${hint}"${hide ? ' hidden' : ''}></textarea>`;
         const older = old || has ? svpRowHtml('old', 'clock', 'Earlier versions') : '';
         const html = has
-            ? `<div class="svp-ask svp-wr">${box('note', 'What should change?', CAL_CAP_NOTE_MAX)}<button type="button" class="svp-main1" data-a="go" disabled>Rewrite it</button></div>${older}${svpRowHtml('copy', 'copy', 'Copy the caption')}${alt ? svpRowHtml('alt', 'plus', 'For another platform') : ''}`
+            ? `<div class="svp-ask svp-wr">${box('note', 'What should change?', CAL_CAP_NOTE_MAX)}<button type="button" class="svp-main1" data-a="go" disabled>Rewrite it</button></div>${older}${svpRowHtml('copy', 'copy', 'Copy the caption')}${alt ? svpRowHtml('alt', 'plus', 'Second caption') : ''}`
             : `<div class="svp-ask svp-wr">${film ? '' : `<p>${String(p.asset_url || '').trim() ? 'The video is not on Frame.io' : 'This post has no video yet'}, so the app needs the words that are said in it.</p>${box('transcript', 'Paste the words of the video', CAL_CAPTION_TRANSCRIPT_MAX)}`}
                 ${svpThree('Where it is for', [['instagram', 'Instagram'], ['tiktok', 'TikTok'], ['youtube', 'YouTube']], _svpLast.platform)}
                 <div class="svp-ctas" role="radiogroup" aria-label="Call to action" hidden></div>${box('note', 'Anything it should know?', CAL_CAP_NOTE_MAX)}${film ? box('transcript', 'Paste the words of the video', CAL_CAPTION_TRANSCRIPT_MAX, true) : ''}
-                <button type="button" class="svp-main1" data-a="go"${film ? '' : ' disabled'}>Write it</button></div>${film ? svpRowHtml('paste', 'caption', 'Paste the words yourself') : ''}${older}${alt ? svpRowHtml('alt', 'plus', 'For another platform') : ''}`;
+                <button type="button" class="svp-main1" data-a="go"${film ? '' : ' disabled'}>Write it</button></div>${film ? svpRowHtml('paste', 'caption', 'Paste the words yourself') : ''}${older}${alt ? svpRowHtml('alt', 'plus', 'Second caption') : ''}`;
         svpSheet({ label: has ? 'Rewrite the caption' : 'Write the caption', post: p, cls: 'svp-wsheet', html: `<div class="svp-sh"><div><span class="svp-nm">${has ? 'Rewrite the caption' : 'Write the caption'}</span>${has ? '' : `<small>${film ? 'From what is said in the video' : ''}</small>`}</div></div><div class="svp-box">${html}</div>`,
             wire(el, sheet) {
                 const f = k => svpOne(`[data-f=${k}]`, el), go = svpOne('[data-a=go]', el), v = k => String(f(k)?.value || '').trim(), ready = () => { go.disabled = has ? !v('note') : !film && !v('transcript'); };

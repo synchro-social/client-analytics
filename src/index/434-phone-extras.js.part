@@ -95,7 +95,7 @@ import { svpPostFrom } from './440-phone-today.js';
         svpSheet({ label: 'Platforms', post: p, html: `<div class="svp-sh"><div><span class="svp-nm">Platforms</span><small>Where this post goes</small></div></div><div class="svp-box">
             ${keys.map(k => svpSwitch('p:' + k, CAL_PLATFORM_BY_KEY[k].label, on().includes(k))).join('') || '<div class="svp-ask"><p>This client has no platforms yet. Choose them in Calendar settings.</p></div>'}
             ${promo ? svpSwitch('promo', 'Promo', promo.on, 'Shows a Promo label on this post') : ''}
-            ${yt ? svpRowHtml('yt', 'plus', 'YouTube title') : ''}${alt ? svpRowHtml('alt', 'plus', 'Caption for another platform') : ''}</div>`,
+            ${yt ? svpRowHtml('yt', 'plus', 'YouTube title') : ''}${alt ? svpRowHtml('alt', 'plus', 'Second caption') : ''}</div>`,
             wire(el, sheet) {
                 el.onclick = e => {
                     const b = e.target.closest('[data-a]'), a = b?.dataset.a;
