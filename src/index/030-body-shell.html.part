@@ -832,6 +832,13 @@ window.svpFrame = function () {
     var client = '';
     try { client = localStorage.getItem('syncview_shared_client') || ''; } catch (e) {}
     var skel = function (css) { return '<span class="svp-skel" style="' + css + '"></span>'; };
+    // A client's private link: no header, no search, two places in plain words (470).
+    if (/[?&]c=/.test(location.search)) {
+        root.innerHTML = '<main class="svp-main"><div class="svp-v" data-v="boot" aria-hidden="true"><div class="svp-c-boot">' + skel('width:58%;height:32px') + skel('width:40%;height:18px') + skel('flex:1;border-radius:22px;margin-top:22px') + skel('height:56px;border-radius:15px') + '</div></div></main>'
+            + '<nav class="svp-bar svp-c-bar" aria-label="Main"><button type="button" data-c-go="review" aria-current="page"><i>' + svg('M5 12.500l4.500 4.500L19 7.500') + '</i>Review<b hidden></b></button>'
+            + '<button type="button" data-c-go="calendar"><i>' + svg('M4 8a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2zM4 10h16M8 3.500V7M16 3.500V7', fill('M4 10.500V8a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v2.500z')) + '</i>Calendar</button></nav>';
+        return;
+    }
     root.innerHTML = '<header class="svp-top"><button type="button" class="svp-me" data-svp="menu" aria-label="Menu"><b></b></button>'
         + '<button type="button" class="svp-who" data-svp="client"><span></span><i>' + svg('M6 9.5l6 6 6-6') + '</i></button>'
         + '<button type="button" class="svp-ib" data-svp="search" aria-label="Search">' + svg('M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14M20.500 20.500L16 16') + '</button></header>'

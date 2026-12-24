@@ -354,7 +354,9 @@ import { _syncviewNavEpoch, currentNav } from './065-core-nav-intake-state.js';
     }
     // The review page has a post on stage: the Review tab, or that window. What it saves, it also says and redraws itself.
     // With a post's id: is that post's answer said there? The window shows one post, so another post's refusal is not.
-    function svRsStageOn(pid) { return svRsCalOn() || (svRsOneOn() && (!pid || pid === calState.previewId)); }
+    // The new phone interface (470) shows every answer of a client on the part itself, on every screen.
+    const _rsPhoneClient = () => _isClientLink && !!window.svPhoneNew?.();
+    function svRsStageOn(pid) { return _rsPhoneClient() || svRsCalOn() || (svRsOneOn() && (!pid || pid === calState.previewId)); }
     // No Analytics for a switched-on client (the company dropped client analytics): render() asks this before it
     // draws a client link, and sends an Analytics route to the Content Calendar instead. Since 2026-10-17 (session
     // Curtain Seven) that is every client link while analytics_hidden hides Analytics (its default).
@@ -366,6 +368,7 @@ import { _syncviewNavEpoch, currentNav } from './065-core-nav-intake-state.js';
     /* The client review page's polish (review_client_polish): the client link only, read once with the other switches.
        Off until that read is in, and off for an unreadable or wrongly shaped answer. */
     function svRsClientPolishOn(client) {
+        if (_rsPhoneClient()) return true;
         if (!_isClientLink || !_rsFlags.loaded) return false;
         if (_rsFlags.cpAll) return true;
         let slug = '';
@@ -867,13 +870,14 @@ import { _syncviewNavEpoch, currentNav } from './065-core-nav-intake-state.js';
         if (calState && calState.client) _rsPrime();
         const on = svRsCalOn();
         const full = svRsClientFull();
-        if ((on || full) && _isClientLink) {
+        if ((on || full || _rsPhoneClient()) && _isClientLink) {
             // The client page has a sun/moon button (the rest of a client link stays light).
             if (!window.__svRsThemeOk) {
                 window.__svRsThemeOk = true;
                 try { _syncviewApplyTheme(localStorage.getItem('syncview_theme') === 'dark' ? 'dark' : 'light', false); } catch (e) {}
             }
         }
+        if (_rsPhoneClient()) { svAreaApi('reviewstage')?.calHide(); window.svpTell('cal'); return; }   // never two review pages at once
         _rsChrome(on, full);
         _rsToolsSync(full);
         // The client page's Notes view holds the player: read its switch now, not on the first Notes click.

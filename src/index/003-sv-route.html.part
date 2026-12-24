@@ -294,6 +294,7 @@
         var who = /[?&](c|t)=/.test(location.search) ? '-client' : '';
         function want() {
             if (!mq || !mq.matches) return false;
+            if (/[?&](v=(sample-reviews|samples)|sxr=1)(&|$)/.test(location.search)) return false;   // a client's samples keep their page
             if (/[?&](onboarding|intake|onboarding_view)=/.test(location.search) || /^\/(intake|onboarding\/)/.test(location.pathname)) return false;
             try { var v = localStorage.getItem(KEY); return v ? v === 'new' : localStorage.getItem(SEEN + who) === '1'; } catch (e) { return false; }
         }

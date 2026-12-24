@@ -4,9 +4,10 @@ import { navTo } from './092-core-submit-form-navigation.js';
 import { _syncviewStaffIdentityForHeaders, _syncviewStaffIdentityLoad } from './100-onboarding-staff-controls.js';
 import { CAL_COMPONENTS, _calComponentsFor, _calNormStatus } from './120-calendar-flags-write-repair.js';
 import { _calCompLinked, _calPillDisplayStatus, calState } from './130-calendar-model-cache.js';
-import { _calDeriveThumbInfo, _calStatusLabel } from './160-calendar-organize-ui.js';
+import { _calDeriveThumbInfo, _calRenderBody, _calRenderShell, _calStatusLabel } from './160-calendar-organize-ui.js';
 import { _calClientThumbLocked, _calStatusSlug } from './170-calendar-links-status.js';
 import { COMP_LABELS } from './180-calendar-native-post-media.js';
+import { _isClientLink, _syncviewClientEntryCapability } from './260-production-refresh-boot.js';
     /* THE NEW PHONE INTERFACE, part 2: what every screen shares. The frame (header, tabs, bottom bar), which screen shows,
        sheets, sliding pages, pictures, frosted glass, small words. Its css is 025. Screens: 420 to 480.
        A screen says svpView('calendar', { title, show(root), hide(), paint(kind, data) }); the page name is navTo's. */
@@ -264,8 +265,11 @@ import { COMP_LABELS } from './180-calendar-native-post-media.js';
         who.dataset.svp = pick ? 'client' : 'none';
         who.setAttribute('aria-label', pick ? title + ', change client' : title);
     }
+    // A client's private link has no page name: it is the calendar once the link is checked (470), or not ours (400).
+    const _svpPageNow = () => !_isClientLink ? document.documentElement.getAttribute('data-sv-page')
+        : _syncviewClientEntryCapability?.view === 'calendar' && !document.documentElement.classList.contains('svp-off') ? 'calendar' : '';
     function _svpRoute() {
-        const root = svpRoot(), page = document.documentElement.getAttribute('data-sv-page');
+        const root = svpRoot(), page = _svpPageNow();
         if (!_svpOn || !root || !page) return;
         const def = _svpViews[page], own = !!def && def.on?.() !== false, main = svpOne('.svp-main');
         document.documentElement.classList.toggle('svp-own', own);
@@ -276,7 +280,7 @@ import { COMP_LABELS } from './180-calendar-native-post-media.js';
         for (const v of main.children) v.hidden = v.dataset.v !== page;
         svpAll('.svp-bar button').forEach(b => { if (b.dataset.svpGo === page) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); });
         const me = _syncviewStaffIdentityForHeaders() || _syncviewStaffIdentityLoad();
-        svpOne('.svp-me b').textContent = String(me?.member?.name || '').trim().slice(0, 1).toUpperCase();
+        if (!_isClientLink) svpOne('.svp-me b').textContent = String(me?.member?.name || '').trim().slice(0, 1).toUpperCase();
         if (!own) { svpHead(def?.title || SVP_PLACES[page] || 'SyncView'); return; }
         let v = svpOne(`.svp-main > [data-v="${page}"]`);
         if (!v) { v = document.createElement('div'); v.className = 'svp-v'; v.dataset.v = page; main.append(v); def.make?.(v); }
@@ -288,7 +292,10 @@ import { COMP_LABELS } from './180-calendar-native-post-media.js';
         if (!_svpOn) return false;
         for (const fn of _svpHeard) fn(kind, data);
         const of = { cal: 'calendar', save: 'calendar', notes: 'calendar', today: 'today', msg: 'messages', kasper: 'kasper' }[kind];
-        if (kind === 'staff') { if (!_syncviewStaffIdentityForHeaders() && !_syncviewStaffIdentityLoad()) _svpWipe(); else _svpRoute(); return false; }
+        if (kind === 'open') return !!(_svpViews[_svpHere]?.open && document.documentElement.classList.contains('svp-own') && (_svpViews[_svpHere].open(data.pid), true));
+        if (kind === 'ask') return !!_svpViews[_svpHere]?.ask && document.documentElement.classList.contains('svp-own') && _svpViews[_svpHere].ask(data) !== false;
+        if (kind === 'link') { if (!data && _syncviewClientEntryCapability) _svpRoute(); else if (_svpHere) _svpWipe(); return false; }
+        if (kind === 'staff') { if (_isClientLink) return false; if (!_syncviewStaffIdentityForHeaders() && !_syncviewStaffIdentityLoad()) _svpWipe(); else _svpRoute(); return false; }
         if (!of || _svpHere !== of || !document.documentElement.classList.contains('svp-own')) return false;
         if (kind === 'save' || kind === 'notes') { _svpViews[of]?.paint?.(kind, data); return false; }
         _svpPaints.set(of, kind);
@@ -300,7 +307,7 @@ import { COMP_LABELS } from './180-calendar-native-post-media.js';
         window.svpStep.leave(() => {});
         _svpFogs.clear();
         for (const k in _svpViews) _svpViews[k].wipe?.();
-        svpOne('.svp-main')?.replaceChildren();
+        if (_isClientLink) { svpRoot().replaceChildren(); window.svpFrame(); } else svpOne('.svp-main')?.replaceChildren();
         _svpHere = '';
     }
     /* The keyboard: the whole interface becomes as high as what is left to see, so every bottom button stays in reach. */
@@ -343,9 +350,10 @@ import { COMP_LABELS } from './180-calendar-native-post-media.js';
         _svpViews[_svpHere]?.hide?.();
         _svpOn = false; _svpHere = '';
         svpRoot().replaceChildren();
-        document.documentElement.classList.remove('svp-own', 'svp-typing');
+        document.documentElement.classList.remove('svp-own', 'svp-off', 'svp-typing');
         // The old page under it was not painted meanwhile.
-        if (document.getElementById('content')?.childElementCount) navTo(currentNav, false);
+        if (_isClientLink) { if (_syncviewClientEntryCapability) { _calRenderShell(); _calRenderBody(); } }
+        else if (document.getElementById('content')?.childElementCount) navTo(currentNav, false);
     }
     svAreaRegister('phone', { start: _svpStart, stop: _svpStop });
-export { SVP_MON, _svpWide, svpAll, svpAt, svpBars, svpCalm, svpEsc, svpFogOn, svpHead, svpHere, svpIcon, svpIso, svpLayer, svpMove, svpNow, svpOn, svpOne, svpPage, svpParts, svpPicFit, svpPicIn, svpPost, svpRoot, svpSay, svpSettle, svpSheet, svpSkin, svpToastAt, svpView, svpWhen };
+export { SVP_MON, _svpWide, svpAll, svpAsk, svpAt, svpBars, svpCalm, svpEsc, svpFogOn, svpHead, svpHere, svpIcon, svpIso, svpLayer, svpMove, svpNow, svpOn, svpOne, svpPage, svpParts, svpPicFit, svpPicIn, svpPost, svpRoot, svpSay, svpSettle, svpSheet, svpSkin, svpTag, svpToastAt, svpView, svpWhen };

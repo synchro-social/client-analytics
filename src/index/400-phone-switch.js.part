@@ -1,6 +1,6 @@
 import { svArea } from './040-shared-briefs.js';
 import { svPhoneUiListed } from './188-review-stage-switch.js';
-import { _syncviewClientEntryCapability } from './260-production-refresh-boot.js';
+import { _isClientLink, _syncviewClientEntryCapability } from './260-production-refresh-boot.js';
     /* THE NEW PHONE INTERFACE (session Phone Redesign, 2026-12-24), part 1: its switch, always loaded, so it stays tiny.
        003 decides before the first paint from what this browser remembers; here the answer of the live switch
        phone_ui_v1 is kept for the next time. The screens are the lazy area "phone" (410 to 480): a computer never fetches
@@ -23,7 +23,16 @@ import { _syncviewClientEntryCapability } from './260-production-refresh-boot.js
             main.querySelector('button').onclick = _svpSwitch;
         });
     }
+    /* A client's private link: the new screens draw the calendar only. "This link isn't valid", "Try again" and any other
+       page of a link are the app's own, and nothing may lie over them. */
+    function _svpLink() {
+        const cap = _syncviewClientEntryCapability, off = !!document.querySelector('#content > :is([data-client-entry-state], [data-client-extras-state=error])') || !!cap && cap.view !== 'calendar';
+        document.documentElement.classList.toggle('svp-off', off);
+        if (window.svPhoneNew()) document.documentElement.classList.toggle('svp-own', !off);
+        window.svpTell('link', off);
+    }
     if (window.svPhoneNew) {
+        if (_isClientLink && document.getElementById('content')) new MutationObserver(_svpLink).observe(document.getElementById('content'), { childList: true });
         window.addEventListener('sv-phone-new', _svpSwitch);
         window.addEventListener('sv-review-stage-switch', _svpListed);
         new MutationObserver(_svpListed).observe(document.documentElement, { attributes: true, attributeFilter: ['data-staff-role', 'data-sv-page'] });
