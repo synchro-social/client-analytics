@@ -158,7 +158,7 @@ ok(/_svDraftSave\('prod', _prodDescDraftClient\(id\), String\(id\), 'description
   && /function _prodDescDraftDrop\([\s\S]*?_svDraftClear\('prod', shelf, String\(id\), 'description'\);/.test(prodD)
   && /function _prodDescriptionRefused\([\s\S]*?_svDraftSave\('prod', item\.shelf, item\.id, 'description', item\.value, \{ base: from \}\);/.test(prodD),
   'Production description: kept, restored into the editor, dropped only when the save line has it in storage, back as a draft when the save is refused');
-ok(/_calNativeDraftKeep\(state\);/.test(cal) && /_calNativeDraftRestore\(_calNativePostState\)/.test(post) && /_calNativeDraftClear\(state\);/.test(post), 'Create Post names: kept, restored, dropped when the post is created');
+ok(/_calNativeDraftKeep\(state\);/.test(cal) && /_calNativeDraftRestore\(_calNativePostState\)/.test(post) && /_calNativeDraftMade\(state, planned \? 'plan' : 'type'\);/.test(post), 'Create Post names: kept, restored, dropped when the post is created');
 
 if (failures) { console.error('\nlost-work-drafts: ' + failures + ' FAILED'); process.exit(1); }
 console.log('\nlost-work-drafts: all checks passed');

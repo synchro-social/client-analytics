@@ -1,5 +1,6 @@
 import { svUsageDecision } from './042-core-usage-log.js';
 import { _calNativeDescRefreshSlot } from './241-create-post-description.js';
+import { svPlanDraft, svPlanDraftBack, svPlanForget, svPlanNumbers, svPlanOn, svPlanPicked } from './242-create-post-plan.js';
 import { loadCalendarPosts } from './150-calendar-hydration-import.js';
 import { svLayerLocate, svLayerOpen, svLayerRelease } from './041-core-layers.js';
 import { svThumbZoomOpen, svThumbZoomClose } from './192-thumb-zoom.js';
@@ -4259,6 +4260,7 @@ import { svDatesFollow } from './199-dates-follow.js';
         return Math.floor(CAL_NATIVE_MAX_INTAKE_ITEMS / _calNativePostTeamsPer(mode));
     }
     function _calNativePostCount(state) {
+        if (svPlanOn(state)) return svPlanPicked(state).length;   // ticked in the filming plan (242): may be none
         const raw = Math.floor(Number(state && state.postCount));
         if (!Number.isFinite(raw) || raw < 1) return 1;
         const mode = ['video', 'thumbnail', 'both'].includes(state && state.mode) ? state.mode : 'both';
@@ -4319,7 +4321,7 @@ import { svDatesFollow } from './199-dates-follow.js';
        that stepping 3 -> 1 -> 3 gives the third name back rather than losing
        it; only what is submitted is clamped. */
     function _calNativePostNamesFor(state, count) {
-        const held = Array.isArray(state && state.postNames) ? state.postNames : [];
+        const held = svPlanOn(state) ? svPlanPicked(state).map(video => video.name) : Array.isArray(state && state.postNames) ? state.postNames : [];
         return Array.from({ length: Math.max(0, count) }, (unused, index) =>
             _calNativeCleanName(held[index]));
     }
@@ -4393,13 +4395,14 @@ import { svDatesFollow } from './199-dates-follow.js';
         const names = _calNativePostNamesFor(state, count);
         const prefix = state && state.surface === 'sxr' ? 'Sample ' : '';
         const appending = !!(choice && choice.value === 'batch');
-        if (appending && !choice.batchId) return '';
+        if (!count || (appending && !choice.batchId)) return '';
         /* null means the bounded count read did not land, which is the same
            degraded path the batch subtext already tolerates. An unknown
            ordinal renders as an ellipsis rather than a guess -- a wrong number
            here would be worse than the hint this replaces. */
         const max = appending ? _calNativeBatchMaxOrdinal(state, choice.batchId) : 0;
         const base = appending ? (max === null ? null : max + 1) : 1;
+        const planned = !appending && svPlanOn(state) ? svPlanNumbers(state, count) : null;   // the plan's own numbers
         const batch = appending ? _calNativeBatchById(state, choice.batchId) : null;
         const parent = appending
             ? (batch ? _calNativeBatchDisplayName(batch) : 'the batch you picked')
@@ -4410,7 +4413,7 @@ import { svDatesFollow } from './199-dates-follow.js';
                 if (rows.length >= CAL_NATIVE_RECEIPT_ROWS) break;
                 const team = teams[slot];
                 const kind = team === 'graphics' ? 'Thumbnail' : 'Video';
-                const ordinal = base === null ? '\u2026' : String(base + index);
+                const ordinal = base === null ? '\u2026' : String(planned ? planned[index] : base + index);
                 const name = names[index];
                 rows.push('<li><span class="cal-native-receipt-dot is-' + team + '"></span>'
                     + _calEsc(prefix + kind + ' ' + ordinal)
@@ -4443,13 +4446,16 @@ import { svDatesFollow } from './199-dates-follow.js';
         const total = count * teams.length;
         const appending = !!(choice && choice.value === 'batch');
         if (appending && !choice.batchId) return 'No batch matches that name.';
+        if (!count) return 'Nothing is ticked yet.';
         const max = appending ? _calNativeBatchMaxOrdinal(state, choice.batchId) : 0;
         const base = appending ? (max === null ? null : max + 1) : 1;
         const where = appending
             ? 'in ' + (_calNativeBatchDisplayName(_calNativeBatchById(state, choice.batchId)) || 'the batch you picked')
             : 'in a new batch';
+        const planned = !appending && svPlanOn(state) ? svPlanNumbers(state, count) : null;
         const numbers = base === null
             ? ''
+            : planned ? ', numbered ' + planned.join(', ')
             : ', numbered ' + base + (count > 1 ? ' to ' + (base + count - 1) : '');
         return 'Creates ' + (total === 1 ? '1 sub-issue' : total + ' sub-issues') + ' ' + where + numbers + '.';
     }
@@ -4523,13 +4529,16 @@ import { svDatesFollow } from './199-dates-follow.js';
         if (!state || !state.clientSlug) return;
         const names = (Array.isArray(state.postNames) ? state.postNames : []).map(n => String(n == null ? '' : n));
         const batch = String(state.batchName == null ? '' : state.batchName);
-        if (!names.some(n => n.trim()) && !batch.trim()) { _svDraftClear(_calNativeDraftSurface(state), state.clientSlug, 'new-post', 'names'); return; }
+        if (svPlanOn(state) && state.plan.status !== 'ready') return;   // what was kept stands until the plan has been read
+        const plan = svPlanDraft(state);
+        if (!names.some(n => n.trim()) && !batch.trim() && !plan) { _svDraftClear(_calNativeDraftSurface(state), state.clientSlug, 'new-post', 'names'); return; }
         /* Who does the work goes with the names, once somebody chose it: "Not assigned" used to come back as an editor, and
            the post went to that person. The suggestion itself is not kept: tomorrow's may be another. */
         const video = String(state.videoEditorId || '');
         _svDraftSave(_calNativeDraftSurface(state), state.clientSlug, 'new-post', 'names',
             JSON.stringify({ postNames: names, batchName: batch, postCount: state.postCount || 1,
-                videoWho: video === state.videoEditorSuggestedId ? '' : video, thumbWho: String(state.graphicDesignerId || '') }));
+                videoWho: video === state.videoEditorSuggestedId ? '' : video, thumbWho: String(state.graphicDesignerId || ''),
+                source: svPlanOn(state) ? 'plan' : 'type', ...(plan ? { plan } : {}) }));
     }
     /* Is this what the names box holds? `payload` is a create that was sent, or is waiting in this browser. */
     function _calNativeDraftIsOf(kept, job) {
@@ -4539,7 +4548,16 @@ import { svDatesFollow } from './199-dates-follow.js';
         const items = Array.isArray(payload.items) ? payload.items : [];
         const numbers = [...new Set(items.map(item => Number(item && item.videoNumber)).filter(Boolean))].sort((a, b) => a - b);
         const names = numbers.map(n => String(items.find(item => Number(item.videoNumber) === n && item.name)?.name || ''));
-        if (!numbers.length || _calNativePostNamesFor(data, numbers.length).some((name, i) => name !== names[i])) return false;
+        const ticked = data.source === 'plan' ? data.plan && data.plan.picked || [] : null;
+        const held = ticked ? { postNames: ticked.map(video => video.name) } : data;
+        // A text rewritten since then is newer than what was sent.
+        const briefs = items.filter(item => item.team === 'video').map(item => String(item.brief || '').trim());
+        if (ticked && briefs.length && ticked.some(({ key }) => {
+            const edit = (data.plan.edits || {})[key];
+            return edit && edit.brief != null && !briefs.includes(String(edit.brief).trim());
+        })) return false;
+        if (held !== data && held.postNames.length !== numbers.length) return false;
+        if (!numbers.length || _calNativePostNamesFor(held, numbers.length).some((name, i) => name !== names[i])) return false;
         return !payload.batch || !_calNativeCleanName(data.batchName)
             || _calNativeBatchNameFor({ batchName: data.batchName, surface: payload.surface }) === String(payload.batch.name || '');
     }
@@ -4550,9 +4568,20 @@ import { svDatesFollow } from './199-dates-follow.js';
         if (payload.surface !== 'calendar' && payload.surface !== 'sxr') return;
         const state = { surface: payload.surface, clientSlug: String(payload.client_slug || '') };
         const kept = _svDraftRead(_calNativeDraftSurface(state), state.clientSlug, 'new-post', 'names');
-        if (kept && _calNativeDraftIsOf(kept, job)) _calNativeDraftClear(state);
+        if (kept && _calNativeDraftIsOf(kept, job)) _calNativeDraftMade(state, JSON.parse(kept.text).source);
         const sent = payload.batch && payload.batch.description;
         if (sent) _svDraftClearIf(_calNativeDraftSurface(state), state.clientSlug, 'new-post', 'description', sent);
+    }
+    /* These posts are made: their half of the window is dropped, 'plan' or 'type'. What waits in the other half stays. */
+    function _calNativeDraftMade(state, half) {
+        const kept = _svDraftRead(_calNativeDraftSurface(state), state.clientSlug, 'new-post', 'names');
+        let data = {};
+        try { data = JSON.parse(kept.text) || {}; } catch (e) {}
+        const names = half === 'plan' && Array.isArray(data.postNames) && data.postNames.some(n => String(n || '').trim()) ? data.postNames : [];
+        const plan = half !== 'plan' && data.plan || null;
+        if (!names.length && !plan) return _calNativeDraftClear(state);
+        _svDraftSave(_calNativeDraftSurface(state), state.clientSlug, 'new-post', 'names', JSON.stringify({
+            postNames: names, batchName: '', postCount: names.length ? data.postCount : 1, source: plan ? 'plan' : 'type', ...(plan ? { plan } : {}) }));
     }
     function _calNativeDraftRestore(state) {
         if (!state || !state.clientSlug) return;
@@ -4565,7 +4594,9 @@ import { svDatesFollow } from './199-dates-follow.js';
         try {
             const data = JSON.parse(kept.text);
             const names = Array.isArray(data.postNames) ? data.postNames.map(n => String(n == null ? '' : n)) : [];
-            if (!names.some(n => n.trim()) && !String(data.batchName || '').trim()) return;
+            const planned = svPlanDraftBack(state, data.plan);
+            if (!planned && !names.some(n => n.trim()) && !String(data.batchName || '').trim()) return;
+            state.source = planned && data.source === 'plan' ? 'plan' : 'type';
             state.postNames = names;
             state.batchName = String(data.batchName || '');
             const n = Math.floor(Number(data.postCount));
@@ -4583,6 +4614,7 @@ import { svDatesFollow } from './199-dates-follow.js';
         if (!state) return;
         _calNativeDraftClear(state);
         state.postNames = [];
+        svPlanForget(state);
         state.batchName = '';
         state.videoEditorId = state.videoEditorSuggestedId || '';
         state.graphicDesignerId = '';
@@ -4991,10 +5023,11 @@ export {
   _calAlfredSkipAllowed, _calCloseNativePost, _calCloseStatusMenu, _calFlushCardSave, _calForceThumbRefresh, _calMarkPosted, _calOfferKasperAnyway,
   _calInsertLocalBlankCard, _calLivePreviewThumb, _calNativeBatchCompatible,
   _calNativeBatchDisplayName, _calNativeBatchLists, _calNativeBatchMatches, _calNativeBatchMaxOrdinal, _calNativeBatchNameFor,
-  _calNativeBatchOptionsHtml, _calNativeBatchStartMeta, _calNativeDraftClear, _calNativeDraftRestore,
+  _calNativeBatchOptionsHtml, _calNativeBatchStartMeta, _calNativeDraftRestore,
   _calNativeParentUuids, _calNativePostCount,
   _calNativePostCountMax, _calNativePostNamesFor, _calNativePostNamesHtml, _calNativePostState,
   _calNativeReceiptHtml, _calNativeTitleOrdinal, _calNativeVideoEditorPool, _calOnCaptionInput,
+  _calNativeCleanName, _calNativeCurrentBatchChoice, _calNativeDraftKeep, _calNativeDraftMade, _calNativeNameFull, _calNativeSyncReceipt,
   _calOnFieldBlur, _calOnFieldInput, _calOpenStatusMenu, _calRefreshCaption, _calRefreshCardThumb,
   CAL_CLIENT_DRAFT_REST_MS, _calClientCaptionToTeam, _calClientResendLater, _calClientResumeCaptions, _calClientUnsent,
   _calDropUnsent, _calFreshRow, _calPageGoingAway, _calRepaintWhenFree, _calSaveFailure,
