@@ -99,5 +99,11 @@ const same = (a, b, msg) => { assert.deepEqual(plain(a), plain(b), msg); checks+
     assert.ok(block.includes("'" + reason + "'"), 'SQL reason ' + reason); checks++;
   }
 
+  const own = rule.OWN_NUMBER;
+  same(browser.OWN_NUMBER, own, 'browser own-number text');
+  const renameSql = read('migrations/2026-12-24-rename-soon-after-create.sql');
+  assert.ok(renameSql.includes("'" + own.before + "' || (v_parts->>'digits') || '" + own.after + "'"),
+    'SQL own-number text equals the module'); checks++;
+
   console.log('title-name-rule-drift: ' + checks + ' checks passed ✅');
 })().catch((e) => { console.error(e); process.exit(1); });

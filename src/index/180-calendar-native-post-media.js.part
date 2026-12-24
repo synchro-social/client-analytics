@@ -517,7 +517,7 @@ import { _svWait } from './133-core-loading-skeletons.js';
                 ${svPlanToggleHtml(state)}
                 ${svPlanOn(state) ? `${state.restoredDraft ? `<div class="cal-plan-note">${_svDraftNoteHtml(`onclick="_calNativeDraftDiscard()"`)}</div>` : ''}<div id="calNativePlanSlot">${svPlanHtml(state)}</div>` : `
                 <div class="cal-native-count-row" oninput="_calSetNativePostCount(event.target.value, true)">
-                    <label for="calNativePostCount">How many posts?</label>
+                    <label for="calNativePostCount">How many ${state.surface === 'sxr' ? 'samples' : 'posts'}?</label>
                     ${_svStepperHtml('calNativePostCount', postCount, {
                         min: 1, max: postCountMax, step: 1,
                         onchange: '_calSetNativePostCount(this.value)',
@@ -526,7 +526,7 @@ import { _svWait } from './133-core-loading-skeletons.js';
                 </div>
                 <div class="cal-native-name-row" role="group" aria-labelledby="calNativePostNamesLabel">
                     ${state.restoredDraft ? _svDraftNoteHtml(`onclick="_calNativeDraftDiscard()"`) : ''}
-                    <div class="cal-native-name-label" id="calNativePostNamesLabel">${postCount === 1 ? 'Post name' : 'Post names'}<span class="cal-native-name-optional">optional</span></div>
+                    <div class="cal-native-name-label" id="calNativePostNamesLabel">${state.surface === 'sxr' ? 'Sample' : 'Post'} name${postCount === 1 ? '' : 's'}<span class="cal-native-name-optional">optional</span></div>
                     <div id="calNativePostNames">${_calNativePostNamesHtml(state, postCount, mode)}</div>
                 </div>`}
                 ${editorPickerHtml}
@@ -1342,16 +1342,14 @@ import { _svWait } from './133-core-loading-skeletons.js';
             const me = String(identity && identity.member && identity.member.id || '');
             const selfLanded = !(videoSelf || graphicSelf) || !(result && Array.isArray(result.items) && result.items
                 .some(item => item && (item.team === 'video' ? videoSelf : graphicSelf) && String(item.assignee_id || '') !== me));
-            if (nobodyLanded && selfLanded && namesLanded && !(result && result.mirror_pending === true)) {
+            if (nobodyLanded && selfLanded && namesLanded) {
                 showToast(savedWhat + '.');
                 (typeof returnTo === 'function' ? returnTo() : returnTo)?.focus?.({ preventScroll: true });
             } else showNotify(surface === 'sxr' ? 'Sample created' : 'Post created', !nobodyLanded
                 ? savedWhat + ', but an editor was assigned automatically - this workspace still runs a production-write that predates "Not assigned". Unassign it in Production; tell the owner the gateway needs deploying.'
                 : !selfLanded
                 ? savedWhat + ', but it went to somebody on the team instead of you. Unassign it in SyncLinear so nobody starts it.'
-                : !namesLanded
-                ? savedWhat + ', but the names were not applied - this workspace still runs a production-write that predates post naming. The posts are saved and numbered correctly; tell the owner the gateway needs deploying.'
-                : savedWhat + '; the Linear mirror is still draining.', { returnTo });
+                : savedWhat + ', but the names were not applied - this workspace still runs a production-write that predates post naming. The posts are saved and numbered correctly; tell the owner the gateway needs deploying.', { returnTo });
         } catch (error) {
             console.warn('[SyncView] Calendar native Create Post failed:', error);
             if (state.cardsReady && _calNativePostState === state && _nativePostViewSlug(surface) === state.clientSlug) {
@@ -1492,8 +1490,8 @@ import { _svWait } from './133-core-loading-skeletons.js';
         // itself has already succeeded and must not be reported as failed.
         if (!post) {
             console.warn('[Calendar] archive could not resolve the card to park', id || '');
-            showNotify('Archived, but its sub-issues were not parked',
-                'The post is archived. Its video and thumbnail issues may still be open in Linear — move them to Backlog by hand.');
+            showNotify('Archived, but its tasks are still open',
+                'The post is archived. Move its video and thumbnail tasks to Backlog in SyncLinear by hand.');
             return { parked: 0, failed: 0, unresolved: true };
         }
         let parked = 0;

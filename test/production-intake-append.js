@@ -91,6 +91,18 @@ function throwsCode(fn, code) {
   ok(thumbOnlyBase[0]._intake_ordinal === 4 && thumbOnlyBase[0].title === 'Thumbnail 4'
     && thumbOnlyBase[0].sort_key === 5,
   'Thumbnail titles advance the base ordinal so numbers never repeat');
+
+  // A batch imported from Linear: its posts have no sort key at all. The RPC
+  // takes max(sort_key), which skips them, so the first added post is slot 0.
+  // Counting null as 0 asked for slot 1 and every add was refused (16 Dec 2026).
+  const imported = policy.planAppendIntakeItems([
+    { id: 'imp-1', team: 'video', card_id: null, title: 'Video #1', sort_key: null },
+    { id: 'imp-2', team: 'video', card_id: null, title: 'Video 2', sort_key: undefined },
+  ], [
+    { team: 'video', card_id: 'imp-card', name: 'Alternative' },
+  ], ['imp-new']);
+  ok(imported[0].sort_key === 0 && imported[0]._intake_ordinal === 3,
+    'a batch whose posts have no sort key gives the first added post slot 0, as the RPC does');
   ok(throwsCode(() => policy.planAppendIntakeItems(existing, [
     { team: 'video', card_id: 'dup-card' },
     { team: 'video', card_id: 'dup-card' },

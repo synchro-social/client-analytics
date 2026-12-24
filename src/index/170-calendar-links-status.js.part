@@ -1,6 +1,6 @@
 import { svUsageDecision } from './042-core-usage-log.js';
 import { _calNativeDescRefreshSlot } from './241-create-post-description.js';
-import { svPlanDraft, svPlanDraftBack, svPlanForget, svPlanNumbers, svPlanOn, svPlanPicked } from './242-create-post-plan.js';
+import { svPlanDraft, svPlanDraftBack, svPlanForget, svPlanNumbers, svPlanOn, svPlanPicked, svPlanSync } from './242-create-post-plan.js';
 import { loadCalendarPosts } from './150-calendar-hydration-import.js';
 import { svLayerLocate, svLayerOpen, svLayerRelease } from './041-core-layers.js';
 import { svThumbZoomOpen, svThumbZoomClose } from './192-thumb-zoom.js';
@@ -957,7 +957,7 @@ import { svWhoHtml, svWhoNobody, svWhoPaint } from './199-who-has-it.js';
             const unlinkedLabel = CAL_COMPONENTS.filter(c => !_calSetAllSettable(post, c)).map(c => COMP_LABELS[c]).join(' and ');
             const emptyLabel = heldEmpty.map(c => COMP_LABELS[c]).join(' and ');
             const msg = `Set ${settableLabel} to "${status}".`
-                + (unlinkedLabel ? ` (${unlinkedLabel} not linked to Linear — skipped.)` : '')
+                + (unlinkedLabel ? ` (${unlinkedLabel} has no task, so it is skipped.)` : '')
                 + (emptyLabel ? ` (${emptyLabel} still empty — skipped.)` : '');
             showConfirm(`Set all to "${status}"?`, msg, apply, status, "Don't ask me again");
         } else {
@@ -4508,13 +4508,13 @@ import { svWhoHtml, svWhoNobody, svWhoPaint } from './199-who-has-it.js';
     }
     function _calNativePostNamesHtml(state, count, mode) {
         const names = _calNativePostNamesFor(state, count);
-        const numbered = count > 1;
+        const numbered = count > 1, one = state && state.surface === 'sxr' ? 'sample' : 'post';
         const rows = names.map((name, index) => `
                         <div class="cal-native-name-item${numbered ? ' is-numbered' : ''}">
                             ${numbered ? `<span class="cal-native-name-index" aria-hidden="true">${index + 1}</span>` : ''}
                             <input type="text" class="cal-native-name-input" maxlength="${CAL_NATIVE_NAME_MAX}"
-                                value="${_calEscAttr(name)}" placeholder="${_calEscAttr(numbered ? 'Name for post ' + (index + 1) : 'Name this post')}"
-                                aria-label="${_calEscAttr('Optional name for post ' + (index + 1))}" autocomplete="off"
+                                value="${_calEscAttr(name)}" placeholder="${_calEscAttr(numbered ? 'Name for ' + one + ' ' + (index + 1) : 'Name this ' + one)}"
+                                aria-label="${_calEscAttr('Optional name for ' + one + ' ' + (index + 1))}" autocomplete="off"
                                 oninput="_calSetNativePostName(${index}, this.value)">
                         </div>`).join('');
         return `<div class="cal-native-name-list">${rows}</div>`;
@@ -4863,7 +4863,7 @@ import { svWhoHtml, svWhoNobody, svWhoPaint } from './199-who-has-it.js';
            state.postNames, and _calNativePostNamesFor keeps the ones the count
            has stepped past, so 3 -> 1 -> 3 gives the third name back. */
         const namesLabel = document.getElementById('calNativePostNamesLabel');
-        if (namesLabel) namesLabel.innerHTML = (state.postCount === 1 ? 'Post name' : 'Post names')
+        if (namesLabel) namesLabel.innerHTML = (state.surface === 'sxr' ? 'Sample' : 'Post') + ' name' + (state.postCount === 1 ? '' : 's')
             + '<span class="cal-native-name-optional">optional</span>';
         const names = document.getElementById('calNativePostNames');
         if (names) names.innerHTML = _calNativePostNamesHtml(state, state.postCount, mode);
@@ -4873,6 +4873,7 @@ import { svWhoHtml, svWhoNobody, svWhoPaint } from './199-who-has-it.js';
         // disabled state can never describe a value that is no longer there.
         if (typeof _svSyncStepper === 'function') _svSyncStepper('calNativePostCount');
         _calNativeSyncReceipt();
+        svPlanSync();   // the button says how many
     }
     function _calSetNativePostMode(mode) {
         const state = _calNativePostState;

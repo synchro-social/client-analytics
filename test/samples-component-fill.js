@@ -590,8 +590,9 @@ async function mirrorChecks() {
     'a live fill links the card to the deliverable the gateway made, before the mirror has drained');
   ok(draining.seen.adopted.length === 1 && draining.seen.adopted[0] === 'testclient',
     'and starts the link adopter, so the Linear url arrives on its own instead of waiting for an unrelated reload');
-  ok(/mirror is still draining/.test(draining.seen.notified.map(n => n.message).join(' ')),
-    'and says so, rather than reporting a link that is not there yet');
+  const said = draining.seen.notified.map(n => n.message).join(' ');
+  ok(/is on this sample\./.test(said) && !/mirror|Linear/.test(said),
+    'and says the part is on the sample, without the words of a sync with Linear that no longer runs');
 
   const drained = submitHarness({
     ok: true, native_committed: true,

@@ -5268,7 +5268,7 @@ import { svDatesFollow } from './199-dates-follow.js';
             'Add the missing ' + label + '?',
             'This creates the ' + label + ' for this post, in the same batch as its '
                 + (target === 'graphic' ? 'video' : 'thumbnail')
-                + ', and attaches it to this card. It appears in Production and mirrors to Linear.',
+                + ', and attaches it to this card. It shows in SyncLinear too.',
             () => { _calFillComponentSubmit(pid, target, team, label, siblingId, clientSlug, identity); },
             'Add ' + label);
     }
@@ -5341,9 +5341,7 @@ import { svDatesFollow } from './199-dates-follow.js';
                 'It is in Production, but this card could not be linked to it just yet. Press the button again in a moment and it will finish the job.');
             return;
         }
-        showNotify('Added', result && result.mirror_pending === true
-            ? 'The ' + label + ' is on this post; the Linear mirror is still draining.'
-            : 'The ' + label + ' is on this post.');
+        showNotify('Added', 'The ' + label + ' is on this post.');
     }
     /* Frame.io folder button, the top of the pile. One quick lookup per client,
        reused for every card on that calendar: the brain helper's `folders`

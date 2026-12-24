@@ -10,7 +10,8 @@ import { _isClientLink, _prodRender } from './260-production-refresh-boot.js';
        The one rule for splitting and renaming sub-issue titles
        (`[Sample ]Video|Thumbnail N[ — name]`). The source is
        supabase/functions/_shared/title-name-rule.mjs; the SQL copy is
-       `syncview_title_*` in migrations/2026-09-23-rename-propagation.sql.
+       `syncview_title_*` in migrations/2026-09-23-rename-propagation.sql
+       and `syncview_rename_title` in 2026-12-24-rename-soon-after-create.sql.
        test/title-name-rule-drift.js runs one fixture table through all
        three and fails on any difference, so edit all three together.
        Everything between the BEGIN/END markers is evaluated by that test. */
@@ -42,6 +43,13 @@ import { _isClientLink, _prodRender } from './260-production-refresh-boot.js';
             const parts = titleParts(title);
             return parts ? parts.name : trimText(title);
         }
+        const OWN_NUMBER = Object.freeze({
+            before: '^(?:Sample )?(?:Video|Thumbnail) #?',
+            after: '(?: ?[\u2014\u2013:,.|-] +|$)'
+        });
+        function withoutOwnNumber(name, digits) {
+            return name.replace(new RegExp(OWN_NUMBER.before + digits + OWN_NUMBER.after), '');
+        }
         function renameTitle(oldTitle, newName) {
             const name = cleanName(newName);
             if (nameLength(name) > NAME_MAX) return { ok: false, reason: 'name_too_long' };
@@ -49,8 +57,9 @@ import { _isClientLink, _prodRender } from './260-production-refresh-boot.js';
             const parts = titleParts(before);
             let title;
             if (parts) {
+                const own = withoutOwnNumber(name, parts.digits);
                 title = (parts.sample ? 'Sample ' : '') + parts.kind + ' ' + parts.digits
-                    + (name ? TITLE_SEPARATOR + name : '');
+                    + (own ? TITLE_SEPARATOR + own : '');
             } else {
                 if (!name) return { ok: false, reason: 'empty_name_not_propagated' };
                 if (titleParts(name)) return { ok: false, reason: 'name_would_look_numbered' };
@@ -59,7 +68,7 @@ import { _isClientLink, _prodRender } from './260-production-refresh-boot.js';
             return { ok: true, title, changed: title !== before };
         }
         return Object.freeze({
-            TITLE_SEPARATOR, NAME_MAX,
+            TITLE_SEPARATOR, NAME_MAX, OWN_NUMBER,
             RULE_SOURCE: Object.freeze({ whitespace: WS, lineBreaks: LINE_BREAKS, title: TITLE_SOURCE }),
             trimText, cleanName, nameLength, titleParts, nameOfTitle, renameTitle
         });
@@ -212,10 +221,13 @@ import { _isClientLink, _prodRender } from './260-production-refresh-boot.js';
         _calNameSyncWatched.add(String(pid));
         _calNameSyncPaint(pid, { state: 'pending' });
         await _renamePropPoke();
-        for (let i = 0; i < 6; i++) {
+        // A post made less than a minute ago keeps its first name for that
+        // minute (2026-12-24-rename-soon-after-create.sql), so after the first
+        // quick looks this asks every 10 seconds, about a minute and a half in all.
+        for (let i = 0; i < 14; i++) {
             const status = await _calNameSyncRefresh([pid]);
             if (_renamePropMarker(status.get(pid)) !== 'syncing') return;
-            await new Promise(res => setTimeout(res, 2500));
+            await new Promise(res => setTimeout(res, i < 6 ? 2500 : 10000));
             await _renamePropPoke();
         }
     }
