@@ -6,9 +6,9 @@ import { SXR_TABLE, _sxrMigrateShape, _sxrNormStatus } from './270-samples-model
 import { _sxrCommentsFor } from './280-samples-cards-notes.js';
 import {
   _sxrKasperApproveComp, _sxrKasperAddCommentComp, _sxrKasperClose, _sxrKasperDismiss, _sxrKasperFindItem, _sxrKasperRequestTweakComp,
-  _sxrKasperApproveAfterTweaksComp, _sxrKasperState, _sxrKasperUndecidedComps, _sxrKasperUndoApprove
+  _sxrKasperApproveAfterTweaksComp, _sxrKasperState, _sxrKasperUndecidedComps, _sxrKasperUndoApprove, _writeUiJournalFinishing
 } from './290-samples-writes-review.js';
-import { _kasperSetSaveAlert } from './305-core-kasper-shared.js';
+import { _kasperSetSaveAlert, _kasperState } from './305-core-kasper-shared.js';
 import { _kasperPartSame, _kasperPartSeen } from './306-core-kasper-presses.js';
     /* KASPER'S ANSWERS ON A SAMPLE, WRITTEN DOWN BEFORE THEY ARE SENT (bug hunt, 24 Dec 2026). His answers on a card had this
        (306); on a sample an approval, a change, a message, Close or Finish was gone when the page was refreshed or closed
@@ -86,6 +86,10 @@ import { _kasperPartSame, _kasperPartSeen } from './306-core-kasper-presses.js';
         _sxrPressResuming = true;
         try {
             for (const press of await _sxrPressesLeft()) {
+                /* A save of this sample whose first half landed is being finished by the repair journal (290), maybe this very
+                   one: sending it now would only be refused. After that it is looked at like any other. */
+                if ((_kasperState.sxrRepairs || []).some(row => row && row.id === press.pid && row.slug === press.slug)
+                    && _writeUiJournalFinishing('sxr', press.slug, press.pid, press.owner, 'kasper-sxr')) continue;
                 const post = await _sxrPressReadSample(press);
                 if (post === undefined) return;   // the next round asks again
                 const now = _sxrPressRead(SXR_PRESS_KEY + press.id);

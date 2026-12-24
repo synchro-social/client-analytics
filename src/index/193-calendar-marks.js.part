@@ -1,6 +1,6 @@
 import { showToast } from './040-shared-briefs.js';
 import { CAL_SUPABASE_ANON_KEY, CAL_SUPABASE_URL, _syncviewStaffIdentityForHeaders } from './100-onboarding-staff-controls.js';
-import { _calUpsertHeaders, _writeUiRecordSaveFailure } from './120-calendar-flags-write-repair.js';
+import { _calSaveSignal, _calUpsertHeaders, _writeUiRecordSaveFailure } from './120-calendar-flags-write-repair.js';
 import { calClientSlug, calState } from './130-calendar-model-cache.js';
 import { _calEsc, _calEscAttr } from './131-core-html.js';
 import { _calRenderBody } from './160-calendar-organize-ui.js';
@@ -201,7 +201,7 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         return turn;
     }
     async function marksSend(payload, slug) {
-        const resp = await fetch(MARKS_EF_URL, { method: 'POST', keepalive: true, headers: _calUpsertHeaders('ui', MARKS_EF_URL), body: JSON.stringify({ client: slug, ...payload }) });
+        const resp = await fetch(MARKS_EF_URL, { method: 'POST', keepalive: true, signal: _calSaveSignal(), headers: _calUpsertHeaders('ui', MARKS_EF_URL), body: JSON.stringify({ client: slug, ...payload }) });
         const json = await resp.json().catch(() => null);
         if (!resp.ok || !json || !json.ok) throw new Error((json && json.error) || ('HTTP ' + resp.status));
         return json;

@@ -324,8 +324,8 @@ import { svRsKasperOn } from './188-review-stage-switch.js';
        again by itself; the copy this browser kept of the press does (137, OPEN_REPAIRS 897). */
     const _writeUiNotLanded = new Set();
     /* Is a save of this card still being finished? One that is proven not to have landed is not. */
-    function _writeUiJournalFinishing(surface, slug, postId, principal) {
-        return _writeUiRepairJournalRead().rows.some(row => row.surface === surface && (row.lane || 'card') === 'card'
+    function _writeUiJournalFinishing(surface, slug, postId, principal, lane = 'card') {
+        return _writeUiRepairJournalRead().rows.some(row => row.surface === surface && (row.lane || 'card') === lane
             && row.client_slug === slug && row.post_id === postId && row.principal === principal && !_writeUiNotLanded.has(row.token));
     }
     function _writeUiJournalCoversRepairRefs(post, surface, lane, slug, principal) {
@@ -1671,8 +1671,12 @@ import { svRsKasperOn } from './188-review-stage-switch.js';
     const _sxrKasperTurn = Object.create(null);
     // `press`: what was written down of it (291), let go of once this save has ended: it landed, or he was told.
     function _sxrKasperInTurn(press, pid, comp, ...rest) {
-        const key = pid + '|' + comp, ahead = _sxrKasperTurn[pid];
-        const run = () => _sxrKasperApplyAndPersist(pid, comp, ...rest);
+        const key = pid + '|' + comp, ahead = _sxrKasperTurn[pid], item = _sxrKasperFindItem(pid);
+        const run = () => {
+            // Gone from his list while it waited its turn: it is still saved, and what goes wrong is said on it.
+            if (item && !_sxrKasperFindItem(pid)) _sxrKasperState.items.push(item);
+            return _sxrKasperApplyAndPersist(pid, comp, ...rest);
+        };
         if (ahead && _sxrKasperState.saving[key]) { _sxrKasperPressDone(press); return run(); }   // the same part again: refused there, with his words put back
         if (ahead) { _sxrKasperState.saving[key] = true; _sxrKasperRepaint(pid); }
         const task = !ahead ? run() : ahead.then(() => { _sxrKasperState.saving[key] = false; return run(); });
@@ -1682,7 +1686,8 @@ import { svRsKasperOn } from './188-review-stage-switch.js';
         });
         return task;
     }
-    async function _sxrKasperApplyAndPersist(pid, comp, mutate, linearComment, afterPersist, draftBody) {
+    // `noteId`: his own note among those on the part. Sent again, it can be there already, with an answer after it.
+    async function _sxrKasperApplyAndPersist(pid, comp, mutate, linearComment, afterPersist, draftBody, noteId) {
         const it = _sxrKasperFindItem(pid); if (!it) return;
         const key = pid + '|' + comp;
         /* HIS WORDS COME BACK (OPEN_REPAIRS 401). Comment, Request change and Approve after
@@ -1714,7 +1719,8 @@ import { svRsKasperOn } from './188-review-stage-switch.js';
         }
         const before = JSON.parse(JSON.stringify(p));
         const patch = mutate(p);
-        const linearMeta = linearComment ? _sxrCommentsFor(p, comp).slice(-1)[0] : null;   // his own note, before a wait in which the card can change
+        const notes = linearComment ? _sxrCommentsFor(p, comp) : [];
+        const linearMeta = notes.find(c => c && noteId && c.id === noteId) || notes.slice(-1)[0] || null;   // his own note, before a wait in which the card can change
         // His note waits for the internet before anything is read or sent, so the check below is made on the card as it is then.
         let online = true;
         if (draftBody || linearComment) {
@@ -1731,6 +1737,22 @@ import { svRsKasperOn } from './188-review-stage-switch.js';
            check is the only guard Samples has. The compare-and-write is still two requests,
            so a change landing between them is not caught; closing that needs the server. */
         const statusKey = comp + '_status';
+        /* The part he decides is unchanged, but the OTHER part may have moved since his screen
+           loaded (Codex P1 on PR 1916), or while a save that got no answer waited to go again. His
+           patch carries an overall `status` worked out from the stale companion, and would overwrite
+           the server's correct one. Adopt the fresh companion status into the working copy and
+           recompute the aggregate before sending. */
+        const adoptOther = now => {
+            let companionMoved = false;
+            for (const c of SXR_REVIEW_COMPONENTS) {
+                const k = c + '_status';
+                if (k === statusKey || !Object.prototype.hasOwnProperty.call(now, k)) continue;
+                if (String(now[k] == null ? '' : now[k]) !== String(before[k] == null ? '' : before[k])) { p[k] = before[k] = now[k]; companionMoved = true; }
+            }
+            if (!companionMoved) return;
+            before.status = computeSampleOverallStatus(before);   // what the card goes back to if this fails
+            p.status = patch.status = computeSampleOverallStatus(p);
+        };
         /* While no answer comes at all, a request goes again by itself, as on a card (306): a line that drops, or the page
            being left. Before each new try the part is looked at again, so it never lands over somebody else's change. */
         const again = (send, tries = 0) => _kasperSend(send, async () => {
@@ -1740,6 +1762,7 @@ import { svRsKasperOn } from './188-review-stage-switch.js';
             if (![before[statusKey], patch[statusKey]].some(v => String(v == null ? '' : v) === String(now[statusKey] == null ? '' : now[statusKey]))) {
                 throw _writeUiGatewayError(409, 'write_conflict');
             }
+            adoptOther(now);
         });
         if (patch && patch[statusKey] !== undefined) {
             _sxrKasperState.saving[key] = true;   // held across the read, so a second click cannot start a second decision
@@ -1765,17 +1788,7 @@ import { svRsKasperOn } from './188-review-stage-switch.js';
                 _kasperPaintReview();
                 return;
             }
-            /* The part he decides is unchanged, but the OTHER part may have moved since his screen
-               loaded (Codex P1 on PR 1916). His patch carries an overall `status` worked out from
-               the stale companion, and would overwrite the server's correct one. Adopt the fresh
-               companion status into the working copy and recompute the aggregate before sending. */
-            let companionMoved = false;
-            for (const c of SXR_REVIEW_COMPONENTS) {
-                const k = c + '_status';
-                if (k === statusKey || !Object.prototype.hasOwnProperty.call(fresh, k)) continue;
-                if (String(fresh[k] == null ? '' : fresh[k]) !== String(before[k] == null ? '' : before[k])) { p[k] = fresh[k]; companionMoved = true; }
-            }
-            if (companionMoved) { p.status = computeSampleOverallStatus(p); patch.status = p.status; }
+            adoptOther(fresh);
         }
         const pressedAt = p.updated_at = new Date().toISOString();   // the same for every try: it names the request
         _sxrKasperState.saving[key] = true;
@@ -2125,7 +2138,7 @@ import { svRsKasperOn } from './188-review-stage-switch.js';
                 { [comp + '_status']: 'Tweaks Needed', status: p.status, [comp + '_tweaks']: _sxrStringifyComments(list) },
                 hadAat ? { kasper_approved_after_tweaks: p.kasper_approved_after_tweaks } : {},
                 stale);
-        }, body, null, body);
+        }, body, null, body, press.noteId);
     }
     function _sxrKasperApproveAfterTweaksComp(pid, comp, kept) {
         const it = _sxrKasperFindItem(pid); if (!it) return;
@@ -2147,7 +2160,7 @@ import { svRsKasperOn } from './188-review-stage-switch.js';
             p.kasper_approved_after_tweaks = SXR_COMPONENTS.filter(c => set.has(c)).join(',');
             p.status = computeSampleOverallStatus(p);
             return { [comp + '_status']: 'Tweaks Needed', status: p.status, kasper_approved_after_tweaks: p.kasper_approved_after_tweaks, [comp + '_tweaks']: _sxrStringifyComments(list) };
-        }, body, null, body);
+        }, body, null, body, press.noteId);
     }
 
     /* Reveal the nav tab when the flag is on. With the flag OFF this is the ONLY

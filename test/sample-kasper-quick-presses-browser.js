@@ -7,6 +7,9 @@
  *  leave    an approval, then a refresh before anything left: it lands once. FAILED BEFORE: gone without a word.
  *  changed  the same, and the part is somewhere else by then: nothing is approved.
  *  close    Close pressed, then a refresh: the sample stays closed.
+ *  other    the video approved, its save lost on the way, and the thumbnail sent back meanwhile: the sample as a whole
+ *           follows both parts. FAILED BEFORE: it kept the overall status of the first try.
+ *  replied  a change request whose note arrived and got an answer before it is sent again: his own note goes out.
  * One case: ONLY=quick
  */
 const { chromium } = require('playwright');
@@ -41,7 +44,7 @@ async function openSample(t) {
     t.origin = 'http://127.0.0.1:' + server.address().port;
     const row = t.sample = { id: 'sx1', client: SLUG, name: 'Fixture sample one', status: 'Kasper Approval', order_index: 1, updated_at: T, video_status: 'Kasper Approval', graphic_status: 'Kasper Approval',
       asset_url: FRAME, thumbnail_url: FRAME, video_deliverable_id: 'del_sx1', graphic_deliverable_id: 'del_sx2', video_tweaks: '[]', graphic_tweaks: '[]', comments: [], graphic_comments: [] };
-    t.slow = 0; t.cut = false; t.saves = [];
+    t.slow = 0; t.cut = false; t.lose = null; t.saves = [];
     for (const [id, team] of [['del_sx1', 'video'], ['del_sx2', 'graphics']]) t.state.nativeRows[id] = { id, card_id: 'sx1', client_slug: SLUG, team, status: 'kasper_approval', updated_at: T, status_at: T };
     const say = (route, body) => route.fulfill({ status: 200, headers: CORS, contentType: 'application/json', body: JSON.stringify(body) }).catch(() => {});
     await t.page.route('**/rest/v1/sample_reviews**', async route => { const cut = t.cut; if (t.slow) await sleep(t.slow); return cut ? route.abort().catch(() => {}) : say(route, [row]); });
@@ -50,6 +53,7 @@ async function openSample(t) {
       const sent = JSON.parse(route.request().postData() || '{}').sample || {}, cut = t.cut;
       if (t.slow) await sleep(t.slow);
       if (cut) return route.abort().catch(() => {});
+      if (t.lose) { const then = t.lose; t.lose = null; then(); return route.abort().catch(() => {}); }
       t.saves.push(sent);
       Object.assign(row, sent, { updated_at: new Date().toISOString() });
       return say(route, { ok: true, sample: row });
@@ -89,6 +93,12 @@ async function openSample(t) {
       await goKasper(t); await sleep(4000);
       expect(t.sample.video_status === 'Tweaks Needed' && !statuses(t).length, 'changed: a part that moved on is not approved');
     });
+    await run('other', async t => {
+      t.lose = () => { t.sample.graphic_status = t.sample.status = 'Tweaks Needed'; t.sample.updated_at = new Date().toISOString(); };
+      await press(t, 'video');
+      expect(await until(() => t.sample.video_status === 'Client Approval', 15000), 'other: the approval lands on the next try (' + t.sample.video_status + ')');
+      expect(t.sample.graphic_status === 'Tweaks Needed' && t.sample.status === 'Tweaks Needed', 'other: the thumbnail stays sent back, and the sample as a whole says so (' + t.sample.graphic_status + ', ' + t.sample.status + ')');
+    });
     await run('change', async t => {
       const ids = t => JSON.stringify([t.sample.comments, t.sample.video_tweaks]).split('Cut the pause').length - 1;
       await cutOff(t, async () => {
@@ -101,6 +111,21 @@ async function openSample(t) {
       expect(await until(() => t.sample.video_status === 'Tweaks Needed' && ids(t), 12000), 'change: the part is at Tweaks Needed with the words (' + t.sample.video_status + ', ' + ids(t) + ')');
       const n = ids(t); await sleep(1500);
       expect(ids(t) === n && statuses(t).length === 1, 'change: once (' + n + ', ' + statuses(t).length + ')');
+    });
+    await run('replied', async t => {
+      await cutOff(t, async () => {
+        await inS(t.page, '[data-chg="video"]').first().click();
+        const box = inS(t.page, 'textarea:visible').last();
+        await box.fill('Cut the pause'); await box.press('Control+Enter');
+      });
+      await t.page.goto(t.origin + '/version.json');
+      const id = await t.page.evaluate(() => Object.keys(localStorage).filter(k => k.startsWith('syncview_kasper_sample_press_v1:')).map(k => JSON.parse(localStorage.getItem(k)).noteId)[0]);
+      const note = (id, author, role, body, tweak) => ({ id, parent_id: null, author, role, is_tweak: tweak, audience: 'internal', round: 1, body, created_at: T, updated_at: T, done: false, done_at: '', done_by: '' });
+      t.sample.video_tweaks = JSON.stringify([note(id, 'Kasper', 'kasper', 'Cut the pause', true), note('c_reply', 'Browser Staff', 'smm', 'Which pause?', false)]);
+      await goKasper(t);
+      expect(await until(() => t.sample.video_status === 'Tweaks Needed', 12000), 'replied: the part is sent back (' + t.sample.video_status + ')');
+      const sent = t.state.gateway.filter(b => /"operation":"comment"/.test(b) && /del_sx1/.test(b));
+      expect(id && sent.length > 0 && sent.every(b => b.includes(id) && !b.includes('c_reply')), 'replied: what goes out is his own note, not the answer under it (' + sent.length + ')');
     });
     await run('message', async t => {
       const times = () => JSON.stringify([t.sample.comments, t.sample.video_tweaks, t.sample.graphic_tweaks, t.sample.graphic_comments]).split('One question').length - 1;
