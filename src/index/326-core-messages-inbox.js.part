@@ -4,20 +4,21 @@ import { CAL_SUPABASE_URL, _syncviewCloseStaffAccount, _syncviewStaffIdentityFor
 import { showToast } from './040-shared-briefs.js';
 import { navTo } from './092-core-submit-form-navigation.js';
 import { currentNav } from './065-core-nav-intake-state.js';
-import { _syncviewEfHeaders, _writeUiPrincipalKey } from './120-calendar-flags-write-repair.js';
-import { _calSetFocusRequest, calState } from './130-calendar-model-cache.js';
+import { _calUpsertFetch, _prodCommentAddRoutesLegacy, _syncviewEfHeaders, _writeUiCompleteSourceRepairRefs, _writeUiConnectionBack, _writeUiPrincipalKey, _writeUiRecordFailure, _writeUiTrackSave } from './120-calendar-flags-write-repair.js';
+import { _calCommentsFor, _calLinearUrlFor, _calMigratePostShape, _calMsgAudience, _calSetFocusRequest, calClientSlug, calState } from './130-calendar-model-cache.js';
 import { _calEsc, _calEscAttr, _jsAttrArg, _svDraftClear, _svDraftRead, _svDraftSave } from './131-core-html.js';
+import { _calPostLinearComment } from './140-calendar-legacy-outbox.js';
 import { _calDeriveThumb, onCalClientChange, _calStaffPhoneActive } from './160-calendar-organize-ui.js';
 import { COMP_LABELS } from './180-calendar-native-post-media.js';
 import { svuActive, svuAfterMsgPaint, svuMsgListHtml, svuPaintCounts, svuPicturesArrived, svuUnreadConversations } from './327-core-unread-badges.js';
 import {
   _CAL_LOCK_ICO, _calCommentRole, _calCommentSendPending, _calCurrentAuthor, _calCurrentAuthorId,
   _calFindCompForCommentId, _calFmtCommentTime, _calMintCommentId, _calNoteAuthorName, _noteOutboxAsComment,
-  _noteOutboxDrop, _noteOutboxFor, _noteOutboxGet, _noteOutboxPut, _noteOutboxSend, _noteOutboxStatusHtml,
-  _calCaptionEditBodyHtml, openCalComments
+  _noteOutboxCutOff, _noteOutboxDrop, _noteOutboxFor, _noteOutboxGet, _noteOutboxPut, _noteOutboxSend, _noteOutboxStatusHtml, _noteOutboxTry, _noteOutboxWriterHere,
+  _calCaptionEditBodyHtml, _calStringifyComments, openCalComments
 } from './190-calendar-approval-comments.js';
 import { _prodCanonicalCommentGate, _prodProjectCanonicalCardComments } from './230-production-create-comments.js';
-import { _calLoadPostsWithoutScreen, _calV2Client, _calV2Ready } from './150-calendar-hydration-import.js';
+import { _calLoadPostsWithoutScreen, _calV2Client, _calV2FetchPosts, _calV2Ready } from './150-calendar-hydration-import.js';
 import { wlCanonicalClient } from './070-core-client-names.js';
 import { _isClientLink } from './260-production-refresh-boot.js';
     /* ── Messages inbox (Notes Step 2) ─────────────────────────────────────
@@ -262,6 +263,7 @@ import { _isClientLink } from './260-production-refresh-boot.js';
             _msgState.loaded = true;
             _msgState.fromCache = false;
             _msgState.lastAt = Date.now();
+            _msgGoOn();
             _msgStartLive();
             if (_msgState.openId && !_msgState.conversations.some(c => c.post_id === _msgState.openId)) _msgState.openId = '';
             _msgCacheWrite();
@@ -808,7 +810,8 @@ import { _isClientLink } from './260-production-refresh-boot.js';
             id: _calMintCommentId(), surface: 'msg', kind: 'reply', pid: c.post_id, comp: '',
             parent_id: target.id, body, author: _calCurrentAuthor(),
             author_member_id: _calCurrentAuthorId() || undefined, role: _calCommentRole(),
-            created_at: new Date().toISOString(), at: Date.now(), state: 'sending'
+            created_at: new Date().toISOString(), at: Date.now(), state: 'sending',
+            ...(window.svPhoneNew?.() ? { to: _msgWhere(c, target.id) } : {})
         });
         _msgState.draft = '';
         _svDraftClear('msg', _writeUiPrincipalKey(), c.post_id, 'reply');
@@ -820,12 +823,15 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         if (bubbles) bubbles.scrollTop = bubbles.scrollHeight;
     }
     function _msgSendQueued(id) {
-        const postId = (_noteOutboxGet(id) || {}).pid;
+        const { pid: postId, at: sentAt } = _noteOutboxGet(id) || {};
         return _noteOutboxSend(id).then(ok => {
             if (!ok) return;
             // Confirmed. The read mark and the inbox refresh follow; the reply
             // stays drawn from the outbox until the refreshed inbox has it.
-            return _msgMark(postId, 'read').then(async () => {
+            // One that waited for a connection says nothing about what others wrote since (the new phone interface).
+            const unseen = window.svPhoneNew?.() && !window._msgIsShowing(postId)
+                && _msgState.conversations.some(x => x.post_id === postId && (x.messages || []).some(m => !_msgIsMine(m) && Date.parse(m.created_at) > sentAt));
+            return Promise.resolve(unseen || _msgMark(postId, 'read')).then(async () => {
                 // A load already running started before this reply was saved.
                 for (let i = 0; i < 100 && _msgState.loading; i++) await new Promise(r => setTimeout(r, 100));
                 await _msgLoad(true);
@@ -833,7 +839,7 @@ import { _isClientLink } from './260-production-refresh-boot.js';
                 const c = _msgState.conversations.find(x => x.post_id === postId);
                 // Drawn from the inbox now; until then it stays drawn from the
                 // outbox as sent (an entry that is never listed lapses in a minute).
-                if (c && c.messages.some(m => m.id === id)) _noteOutboxDrop(id);
+                if (c && (c.messages || []).some(m => m.id === id)) _noteOutboxDrop(id);
                 _msgPaint();
             });
         });
@@ -844,8 +850,57 @@ import { _isClientLink } from './260-production-refresh-boot.js';
     window._msgSendQueued = _msgSendQueued;
     window._msgBeforeNoteSend = _msgBeforeNoteSend;
     window._msgIsShowing = pid => _msgState.openId === pid && !!document.getElementById('msgPage');
+    /* The new phone interface (435, 445). The person may be anywhere by the time an answer goes, half way through another
+       client's note too, so sending never opens a client: a post the Calendar has open goes its usual way, and any other is
+       sent by itself, the way Kasper's board sends (305). An answer waits for its connection as long as it takes. */
+    const _msgWhere = (c, id) => { const root = (c.messages || []).find(m => m.id === id); return { slug: c.client_slug, name: _msgClientName(c), ...(root ? { comp: root.component || 'video', audience: _calMsgAudience(root), round: root.round } : {}) }; };
+    // True when it is in, null when somebody else signed in meanwhile, undefined when the post is open here and _calAppendComment sends it.
+    async function _msgSendAway(entry) {
+        while (navigator.onLine === false && _noteOutboxGet(entry.id)) if (!await _writeUiConnectionBack('kept')) await new Promise(r => setTimeout(r, 500));
+        if (!await _noteOutboxWriterHere(entry) || !_noteOutboxGet(entry.id)) return null;
+        const c = _msgState.conversations.find(x => x.post_id === entry.pid), to = entry.to || (c && _msgWhere(c, entry.parent_id));
+        if (!to) throw new Error('This conversation is no longer in your inbox.');
+        if (calState.client === to.name && calState.posts.some(p => p.id === entry.pid)) return undefined;
+        const slug = to.slug || calClientSlug(to.name), read = await _noteOutboxTry(entry, () => _calV2FetchPosts(slug));
+        if (!read) return null;
+        const post = read.posts.find(p => p.id === entry.pid);
+        if (!post) throw new Error('This post is no longer on the calendar.');
+        _calMigratePostShape(post);
+        const comp = to.comp || _calFindCompForCommentId(post, entry.parent_id) || 'video';
+        const list = _calCommentsFor(post, comp), root = list.find(m => m && m.id === entry.parent_id);
+        if (!to.audience && !root) throw new Error('The note it answers is gone.');   // who reads it is not known, so it stays here
+        const msg = { id: entry.id, parent_id: entry.parent_id, author: entry.author, author_member_id: entry.author_member_id, role: entry.role, body: entry.body,
+            created_at: entry.created_at, updated_at: entry.created_at, done: false, done_at: '', done_by: '' };
+        const round = to.round ?? root?.round;
+        const send = async () => _calPostLinearComment(_calLinearUrlFor(post, comp), msg.body, msg.author, {
+            post, component: comp, comment: msg, parentId: msg.parent_id, audience: to.audience || _calMsgAudience(root), isTweak: false,
+            round: Number.isInteger(round) ? round : null, clientSlug: slug, waitOnline: 'kept', canonicalUnlinked: await _prodCommentAddRoutesLegacy('calendar', post, comp)
+        });
+        const ack = await send().catch(e => { _writeUiRecordFailure('calendar', 'comment', e, { note_outbox: 1 }); throw e; }), id = String(ack?.comment?.id || '');
+        // The card's own copy. For a caption, or a post without a work item, it is the only one: not saved is not sent.
+        try {
+            const put = list.some(m => m && (m.id === msg.id || m.id === id)) || await _noteOutboxTry(entry, async () => {
+                const resp = await _writeUiTrackSave('calendar', 'card_comment', { client_slug: slug, id: entry.pid }, () => _calUpsertFetch(slug, { client: slug, post: { id: entry.pid, [comp + '_tweaks']: _calStringifyComments(list.concat(msg)) }, comments_base_at: String(post.updated_at || '') }));
+                const said = await resp.json().catch(() => null);
+                if (!resp.ok || !said || said.ok === false) throw Object.assign(new Error('Not saved. Try again.'), { status: resp.ok ? 422 : resp.status });
+                return true;
+            });
+            if (put === null && !ack?.native_committed) return null;
+            if (put) await _writeUiCompleteSourceRepairRefs([ack?.source_repair].filter(Boolean));
+        } catch (e) { if (!ack?.native_committed) throw e; }   // the server has it; the repair list (120) writes the copy later
+        return true;
+    }
+    // What a closed page or another sign-in cut off goes on, with the same id, so never twice.
+    let _msgWent = false;   // those that got no answer: once when the page starts, and when the connection comes back
+    function _msgGoOn(lost) {
+        if (!window.svPhoneNew?.() || !_msgCanUse()) return;
+        _noteOutboxCutOff(lost || !_msgWent).forEach(_msgSendQueued);
+        _msgWent = true;
+    }
+    window.addEventListener('online', () => _msgGoOn(true));
     async function _msgBeforeNoteSend(entry) {
-        const c = _msgState.conversations.find(x => x.post_id === entry.pid);
+        if (window.svPhoneNew?.()) { const away = await _msgSendAway(entry); if (away !== undefined) return away; }
+        const c = _msgState.conversations.find(x => x.post_id === entry.pid) || (entry.to && { client_name: entry.to.name, post_id: entry.pid });
         if (!c) throw new Error('This conversation is no longer in your inbox.');
         const post = await _msgEnsureCard(c);
         if (!post) throw new Error('card not found');
