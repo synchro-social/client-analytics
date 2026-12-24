@@ -86,7 +86,7 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         const lead = failed[0] || fine.find(n => n.status !== 'posted') || fine[0];
         const w = _cpWhen(lead.status === 'posted' ? lead.posted || lead.due : lead.due || lead.made, lead.tz), day = String(p.scheduled_date || '').slice(0, 10);
         const text = stuck ? 'Instagram signed out' : failed.length ? (fine.length ? _cpName(lead) + " didn't go out" : _cpLine(lead)) : !w || !day || w.day === day ? _cpLine(lead) : '';
-        return { text, failed, stuck: !!stuck, nets: failed.length ? [] : fine, tip: (stuck ? 'It cannot go out until this Instagram is connected again in Post for Me.\n' : '') + nets.map(n => _cpName(n) + ': ' + _cpLine(n) + (n.status === 'failed' && n.error ? ' (' + n.error + ')' : '')).join('\n') };
+        return { text, failed, stuck: !!stuck, lead, at: w, some: fine.length > 0, nets: failed.length ? [] : fine, tip: (stuck ? 'It cannot go out until this Instagram is connected again in Post for Me.\n' : '') + nets.map(n => _cpName(n) + ': ' + _cpLine(n) + (n.status === 'failed' && n.error ? ' (' + n.error + ')' : '')).join('\n') };
     }
     // What stands at the right end of that line: the networks, or the way back to the Post page.
     function svCardPostEndHtml(s, pid) {
@@ -128,4 +128,4 @@ import { _isClientLink } from './260-production-refresh-boot.js';
     Object.assign(window, {
         svCardPostAgain
     });
-export { SV_POSTFORME_URL, svCardPostEndHtml, svCardPostPickWanted, svCardPostSent, svCardPostState, svCardPostWanted, svCardPostsLoad };
+export { SV_POSTFORME_URL, svCardPostEndHtml, svCardPostPickWanted, svCardPostSent, svCardPostState, svCardPostWanted, svCardPostsLoad, svCardPostAgain };

@@ -1,4 +1,4 @@
-import { hideToast, showToast, svAreaRegister } from './040-shared-briefs.js';
+import { _toastEl, hideToast, showToast, svAreaRegister } from './040-shared-briefs.js';
 import { currentNav } from './065-core-nav-intake-state.js';
 import { navTo } from './092-core-submit-form-navigation.js';
 import { _syncviewStaffIdentityForHeaders, _syncviewStaffIdentityLoad } from './100-onboarding-staff-controls.js';
@@ -56,6 +56,40 @@ import { svpRimSet } from './450-phone-menu.js';
     /* ---- movement ---- */
     const svpNow = el => { const c = getComputedStyle(el); return { transform: c.transform, opacity: c.opacity }; };
     const svpMove = (el, frames, ms = 320) => el.animate(frames, { duration: svpCalm.matches ? 1 : ms, easing: 'cubic-bezier(.2,.8,.2,1)', fill: 'both' });
+    /* What follows a finger, for every screen the same: caught at any moment where it is, and let go it runs on at the
+       finger's own speed. svpPace() hears the finger, svpGoes() decides, svpHang() carries it. */
+    // The last speed of a finger, px in a ms, by the clock of its own events: a finger that stopped has no speed left.
+    function svpPace() {
+        let p = [];
+        return { add(e, at) { p = p.filter(q => e.timeStamp - q[0] < 90); p.push([e.timeStamp, at]); },
+            now(e) { const all = p.filter(q => e.timeStamp - q[0] < 90), z = all.at(-1); return all.length < 2 ? 0 : (z[1] - all[0][1]) / Math.max(12, (e.timeStamp - z[0] < 26 ? z[0] : e.timeStamp) - all[0][0]); } };
+    }
+    // Whether it goes on: where it would come to rest is past the limit, and the last movement did not turn back.
+    const svpGoes = (far, pace, limit) => pace > -.1 && far > 12 && far + pace * 150 > limit;
+    /* A thing that hangs on a finger. draw(x) answers what place x looks like: [[element, { transform, opacity }], ...], every time
+       the same ones. put(x) places it, hold() stops it where it is and answers x, to(x, pace) lets it run there: a spring without
+       a bounce, 350 ms at most, first as fast as the finger was (no pace: as after a tap). Its promise is kept when it arrives and
+       never when it was caught, so what clears up after it cannot touch a thing that is held again. off() takes its styles away. */
+    function svpHang(draw, x = 0) {
+        let run = null;
+        const H = {
+            get x() { return run ? run.at(Math.min(run.ms, run.all[0]?.currentTime ?? run.ms)) : x; },
+            get runs() { return !!run; },
+            put(to) { stop(); x = to; for (const [n, s] of draw(x)) Object.assign(n.style, s); },
+            hold() { if (run) H.put(H.x); return x; },
+            off() { const all = draw(x); stop(); for (const [n, s] of all) for (const k in s) n.style[k] = ''; },
+            to(to, pace) {
+                const from = H.hold(), far = from - to, v = pace ?? -far * .012, w = v * far < 0 && Math.abs(far) > 1 ? Math.max(.022, -v / far) : .022, ms = svpCalm.matches || Math.abs(far) < 1 && Math.abs(v) < .05 ? 1 : Math.min(350, Math.max(160, 8 / w));
+                const free = t => (far + (v + w * far) * t) * Math.exp(-w * t), rest = free(ms), at = t => ms === 1 ? to : to + free(t) - rest * t / ms, n = Math.max(1, Math.ceil(ms / 12)), frames = [];
+                for (let i = 0; i <= n; i++) draw(at(ms * i / n)).forEach(([el, s], k) => { (frames[k] ||= [el, []])[1].push(s); });
+                H.put(to);
+                const all = frames.map(([el, f]) => el.animate(f, { duration: ms, fill: 'both' })), mine = run = { all, at, ms };
+                return new Promise(done => { const end = () => { if (run === mine) { stop(); done(); } }; if (all[0]) all[0].onfinish = end; else end(); });
+            },
+        };
+        const stop = () => { const r = run; run = null; r?.all.forEach(a => a.cancel()); };
+        return H;
+    }
     // A tap that lands while something is still sliding belongs to nothing on purpose.
     let _svpCalmUntil = 0, _svpTopUntil = 0, _svpStillUntil = 0, _svpBackAt = { x: 0, y: 0 };
     const svpSettle = (ms = 340) => { _svpCalmUntil = performance.now() + (svpCalm.matches ? 60 : ms); };
@@ -170,10 +204,23 @@ import { svpRimSet } from './450-phone-menu.js';
     const svpSay = (words, label, fn, ms) => showToast(words, label ? { actionLabel: label, onAction: fn, duration: ms || 6000 } : { duration: ms || 2400 });
     /* How high it stands, in px, or a function that measures it. Measured only when there is one (040 tells 'toast'), once per picture on screen, and written
        on its own box: a value on the whole page makes a slow phone work out the whole page again. */
-    let _svpTb = 92;
-    let _svpTbRaf = 0;
-    const _svpToastPut = () => { _svpTbRaf ||= requestAnimationFrame(() => { _svpTbRaf = 0; const all = document.querySelectorAll('body > .sv-toast'); if (!all.length) return; const v = (typeof _svpTb === 'function' ? _svpTb() : _svpTb) + 'px'; all.forEach(el => { if (el.style.getPropertyValue('--svp-tb') !== v) el.style.setProperty('--svp-tb', v); }); }); };
-    const svpToastAt = at => { _svpTb = at; _svpToastPut(); };
+    let _svpTb = 92, _svpTbRaf = 0;
+    const _svpToastPut = () => { _svpTbRaf ||= requestAnimationFrame(() => { _svpTbRaf = 0; const all = document.querySelectorAll('body > .sv-toast'); if (!all.length) return; const v = (typeof _svpTb === 'function' ? _svpTb() : _svpTb) + 'px'; all.forEach(el => _svpToastTo(el, v)); }); };
+    /* A message that can be seen never jumps to another place: it fades out where it is and in again there. One that is
+       leaving stays where it is. Only beside a panel under the finger does it go along (with). */
+    let _svpTbWith = false;
+    function _svpToastTo(el, v) {
+        const was = el.style.getPropertyValue('--svp-tb');
+        if (was === v || (was && el !== _toastEl) || el._svpAway) return;
+        if (!was || _svpTbWith || !el.classList.contains('show')) { el.style.setProperty('--svp-tb', v); return; }
+        const out = el._svpAway = svpMove(el, [{ opacity: 1 }, { opacity: 0 }], 120);
+        out.finished.then(() => {
+            if (el !== _toastEl) return;
+            el.style.removeProperty('--svp-tb'); el._svpAway = null; _svpToastPut();
+            requestAnimationFrame(() => svpMove(el, [{ opacity: 0 }, { opacity: 1 }], 160).finished.then(a => { a.cancel(); out.cancel(); }));
+        });
+    }
+    const svpToastAt = (at, along = false) => { _svpTb = at; _svpTbWith = along; _svpToastPut(); };
 
     /* ---- layers: sheets and pages. Only the top one can be used; phone Back closes it first (003). ---- */
     const _svpLayers = [];
@@ -446,4 +493,4 @@ import { svpRimSet } from './450-phone-menu.js';
         else if (document.getElementById('content')?.childElementCount) navTo(currentNav, false);
     }
     svAreaRegister('phone', { start: _svpStart, stop: _svpStop });
-export { SVP_ICON, SVP_MON, _svpBarOn, _svpInert, _svpLayers, _svpRoute, _svpWide, svpAll, svpAsk, svpAt, svpBack, svpBars, svpCalm, svpEsc, svpFogOn, svpGo, svpHead, svpHere, svpIcon, svpIso, svpLayer, svpMove, svpNow, svpOn, svpOne, svpPage, svpParts, svpPicFit, svpPicIn, svpPicUrl, svpPost, svpRatio, svpReal, svpRoot, svpSay, svpSettle, svpSheet, svpShown, svpSkin, svpTag, svpToastAt, svpView, svpWhen };
+export { SVP_ICON, SVP_MON, _svpBarOn, _svpInert, _svpLayers, _svpRoute, _svpWide, svpAll, svpAsk, svpAt, svpBack, svpBars, svpCalm, svpEsc, svpFogOn, svpGo, svpGoes, svpHang, svpHead, svpHere, svpIcon, svpIso, svpLayer, svpMove, svpNow, svpOn, svpOne, svpPace, svpPage, svpParts, svpPicFit, svpPicIn, svpPicUrl, svpPost, svpRatio, svpReal, svpRoot, svpSay, svpSettle, svpSheet, svpShown, svpSkin, svpTag, svpToastAt, svpView, svpWhen };

@@ -14,12 +14,22 @@
         #svp .svp-name { flex: 1; height: 48px; font-weight: 800; font-size: 19px; letter-spacing: -.01em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
         #svp .is-c::before { content: ''; display: inline-block; width: .55em; height: .55em; margin-right: .4em; border-radius: 50%; background: var(--c); vertical-align: .06em; }
         #svp .svp-day { flex: none; min-width: 44px; height: 48px; padding: 0 2px 0 6px; font-size: 14px; color: var(--svp-soft); }
+        /* Under the day, small: when and where it goes out by itself, or that it did not. */
+        #svp .svp-day:has(small) { line-height: 1.2; text-align: right; }
+        #svp .svp-went { display: flex; align-items: center; gap: 4px; margin-top: 2px; font-size: 12px; line-height: 1.2; font-weight: 500; white-space: nowrap; color: var(--svp-soft); }
+        #svp .svp-went svg { flex: none; width: 13px; height: 13px; }
+        #svp .svp-went.is-bad { color: var(--svp-bad); font-weight: 700; }
+        #svp .svp-day .svp-went { justify-content: flex-end; }
+        #svp .svp-when .svp-went { margin-top: 1px; font-size: 14px; }
+        #svp .svp-when .svp-went svg { width: 15px; height: 15px; }
+        #svp .svp-why { white-space: pre-line; }
         #svp .svp-day.is-bad { color: var(--svp-bad); font-weight: 700; }
         #svp .svp-card .svp-bars { flex: none; padding: 0 12px 11px; }
         #svp .svp-stale { flex: none; height: 44px; margin-top: -8px; text-align: center; font-size: 14px; font-weight: 600; color: var(--svp-soft); }
 
         #svp .svp-open { --svp-soft: var(--svp-glasssoft); --svp-line: var(--svp-glassrule); --peek: 150px; position: absolute; inset: 0; z-index: 10; overflow: hidden; pointer-events: auto; }
         #svp .svp-bgd { position: absolute; inset: 0; background: var(--svp-page); }
+        #svp .svp-open.is-held :is(.svp-media, .svp-pan) { will-change: transform; }
         #svp .svp-bgd::after { content: ''; position: absolute; inset: 0; background: var(--svp-fog, none) center/cover; opacity: .6; }
         #svp .svp-media { position: absolute; left: 0; top: 0; width: 100%; aspect-ratio: 9/16; transform-origin: 0 0; }
         #svp .svp-media .svp-pic { position: absolute; inset: 0; border-radius: 0; }
@@ -34,7 +44,11 @@
         #svp .svp-media.is-on .svp-pic { opacity: 0; transition: opacity .15s .1s; }
         #svp .svp-pan { position: absolute; inset: 0; overflow-y: auto; overscroll-behavior: none; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
         #svp .svp-pan::-webkit-scrollbar { display: none; }
-        #svp .svp-gap { height: calc(100% - var(--peek)); }
+        /* Between its two low places it is the browser that brings it to one of them, in one movement from the finger on. Only
+           there: from half on it stays where it is left, and WebKit would pull it back. */
+        #svp .svp-open.is-under .svp-pan:not(.is-hand) { scroll-snap-type: y proximity; }
+        #svp .svp-gap { height: calc(100% - var(--peek)); scroll-snap-align: start; }
+        #svp .svp-mid { position: absolute; left: 0; top: var(--half); width: 1px; height: 1px; scroll-snap-align: start; pointer-events: none; }
         #svp .svp-panel { position: relative; isolation: isolate; min-height: calc(66% + 1px); border-radius: 32px 32px 0 0; padding-bottom: calc(34px + env(safe-area-inset-bottom, 0px)); transition: transform .32s var(--svp-ease); }
         #svp .svp-open[data-under] .svp-panel { transform: translateY(100%); }
         /* The end of the panel, once more, standing still behind it: pulled past its end, or while the phone changes its height, more panel shows and never the picture. */

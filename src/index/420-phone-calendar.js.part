@@ -9,9 +9,9 @@ import { _isClientLink } from './260-production-refresh-boot.js';
 import { svpAll, svpBars, svpCalm, svpEsc, svpHead, svpHere, svpIcon, svpOn, svpOne, svpParts, svpPicFit, svpPicIn, svpPost, svpSkin, svpToastAt, svpView, svpWhen } from './410-phone-base.js';
 import { svpHasVideo } from './412-phone-player.js';
 import { svpFix, svpTrouble, svpWish } from './413-phone-unsaved.js';
-import { svpDaySheet, svpOwnStatus, svpStatusSheet } from './415-phone-edit.js';
+import { svpOwnStatus, svpStatusSheet } from './415-phone-edit.js';
 import { svpMonthPaint } from './425-phone-month.js';
-import { svpOpen, svpOpenPid, svpPostPaint } from './430-phone-post.js';
+import { svpOpen, svpOpenPid, svpPostPaint, svpWent, svpWentHtml, svpWentSheet } from './430-phone-post.js';
 import { svpPickFirst } from './450-phone-menu.js';
     /* THE NEW PHONE INTERFACE: the Calendar. Sheet is a strip of cards you swipe sideways, one post each; Month and Week
        are 425. The posts, their loading, saving and live updates are the Calendar's own (calState). Sorted by day once,
@@ -44,8 +44,8 @@ import { svpPickFirst } from './450-phone-menu.js';
         if (pic.dataset.say !== say) { pic.dataset.say = say; svpAll('.svp-play, .svp-trial', pic).forEach(x => x.remove()); pic.insertAdjacentHTML('beforeend', mark + (svTrialKind(p) ? `<span class="svp-trial">${svpEsc(svpTrialWord(p))}</span>` : '')); }
         if (pic.dataset.name !== name) { pic.dataset.name = name; pic.setAttribute('aria-label', 'Open ' + name); meta.children[0].textContent = name; c.setAttribute('aria-label', name); }
         if (meta._dot !== dot) { meta._dot = dot; meta.children[0].classList.toggle('is-c', !!dot); meta.children[0].style.setProperty('--c', CAL_COLOR_HEX[_calPostColor(p)] || ''); }
-        const day = trouble ? (trouble === 'ask' ? 'Choose' : 'Not saved') : svpWhen(svpDay(p)), d = meta.children[1];
-        if (d.textContent !== day) d.textContent = day;
+        const day = trouble ? (trouble === 'ask' ? 'Choose' : 'Not saved') : svpWhen(svpDay(p)), d = meta.children[1], went = trouble ? null : svpWent(p), says = svpEsc(day) + (went ? svpWentHtml(went, went.card, 'small') : '');
+        if (d._was !== says) { d._was = says; d.innerHTML = says; }
         d.classList.toggle('is-bad', !!trouble);
         const html = svpOwnStatus(p) ? svpBars(p) : svpTrialBars(p);
         if (c._bars !== html) { c._bars = html; _svpBarsPaint(bars, html); }
@@ -141,7 +141,7 @@ import { svpPickFirst } from './450-phone-menu.js';
                 const pid = c.dataset.id, i = _svpCal.ids.indexOf(pid), st = t.closest('.svp-st');
                 if (i !== _svpAtNow()) return svpCalTo(i, true);
                 if (st) st.dataset.ver ? svpOpen(pid, false, undefined, undefined, st.dataset.ver) : svpStatusSheet(pid, st.dataset.part);
-                else if (t.closest('.svp-day')) svpTrouble(pid) ? svpFix(pid) : svpDaySheet(pid);
+                else if (t.closest('.svp-day')) svpTrouble(pid) ? svpFix(pid) : svpWentSheet(pid);
                 else if (t.closest('.svp-play:not(.is-n)')) svpOpen(pid, true);
                 else if (t.closest('.svp-pic, .svp-name')) svpOpen(pid);
             });

@@ -104,7 +104,7 @@ import { svpOnClient } from './450-phone-menu.js';
         return t ? svpLine(t, `data-fix="${svpEsc(pid)}"`, (names.size === 1 ? [...names][0] + ' n' : 'N') + 'ot saved') : '';
     }
     // The line itself: t as in svpTrouble.
-    const svpLine = (t, act, words) => `<button type="button" class="svp-notsaved" ${act}><span>${t === 'ask' ? 'Changed by two people' : svpEsc(words)}</span><b>${t === 'ask' ? 'Choose' : 'Try again'}</b></button>`;
+    const svpLine = (t, act, words, way = 'Try again') => `<button type="button" class="svp-notsaved" ${act}><span>${t === 'ask' ? 'Changed by two people' : svpEsc(words)}</span><b>${t === 'ask' ? 'Choose' : way}</b></button>`;
 
     /* Gives a change up: let go, theirs was chosen, or the person picked what the post says now. */
     function svpLetGo(pid, keys) {

@@ -1,4 +1,4 @@
-import { showToast } from './040-shared-briefs.js';
+import { _toastEl, hideToast, showToast } from './040-shared-briefs.js';
 import { _calClientPartLocked } from './170-calendar-links-status.js';
 import { _fvMarkAutoplay, svFrameFlagWait, svFrameSeek, svFrameStageFor, svFrameStageHost, svFrameStageMount, svFrameStagePending, svFrameStageUnmount, svFrameTogglePlay } from './187-frame-viewer.js';
 import { svCarouselFolderOf } from './191-carousel-preview.js';
@@ -9,6 +9,7 @@ import { svpSay } from './410-phone-base.js';
          v.toggle(post)   play or pause (fetched only now)      v.stop()   always when the screen closes
        face('play' | 'pause' | 'wait') paints the button. on() when the first picture moves, off() when it is over. */
     const svpClock = s => isFinite(s) ? Math.floor(s / 60) + ':' + String(Math.floor(s % 60)).padStart(2, '0') : '0:00';
+    const SVP_LATE = 12e3;
     const SVP_SCRUB = '<div class="svp-scrub" hidden><span>0:00</span><input type="range" min="0" max="1000" value="0" aria-label="Place in the video"><span>0:00</span></div>';
     // The words as a link, or '' when they are not one.
     const svpUrl = u => { const s = String(u || '').trim(); return /^(https?:\/\/)?([\w-]+\.)+[a-z]{2,}(:\d+)?([/?#]\S*)?$/i.test(s) ? svpLink(s) : ''; };
@@ -21,15 +22,30 @@ import { svpSay } from './410-phone-base.js';
         return svFrameStageFor(p) || svFrameStagePending(p) ? 'here' : 'away';
     }
     function svpPlayer({ host, scrub, face, on, off }) {
-        let post = null, want = false, live = false, held = false, raf = 0, watch = null, asked = 0;
+        let post = null, want = false, live = false, held = false, raf = 0, watch = null, asked = 0, said = null, late = 0;
         const vid = () => host.querySelector('video'), bar = scrub && scrub.querySelector('input'), [now, all] = scrub ? scrub.querySelectorAll('span') : [];
         const show = () => {
             const v = vid(), d = v && v.duration;
             if (!bar || !d) return;
-            if (!held) bar.value = v.currentTime / d * 1000;
-            bar.style.setProperty('--p', bar.value / 10 + '%');
-            now.textContent = svpClock(held ? bar.value / 1000 * d : v.currentTime); all.textContent = svpClock(d);
+            const to = Math.round(v.currentTime / d * 1000);
+            if (!held && +bar.value !== to) bar.value = to;
+            if (bar._at !== bar.value) bar.style.setProperty('--p', (bar._at = bar.value) / 10 + '%');
+            // Written only when it says something else: every writing makes the phone work out the whole screen again.
+            const at = svpClock(held ? bar.value / 1000 * d : v.currentTime), end = svpClock(d);
+            if (now.textContent !== at) now.textContent = at;
+            if (all.textContent !== end) all.textContent = end;
         };
+        // What this player says goes when it stops: its buttons are about this video, on this screen.
+        const say = (...a) => { svpSay(...a); said = _toastEl; };
+        const away = p => window.open(svpLink(String(p.asset_url).trim()), '_blank', 'noopener');
+        const broken = () => {
+            const p = post;
+            me.stop(); face('play');
+            showToast('The video did not open', { duration: 9000, actionLabel: 'Try again', onAction: () => { if (host.isConnected) me.toggle(p); }, also: { label: 'Open the link', onAction: () => away(p) } });
+            said = _toastEl;
+        };
+        // A file that never answers gives no error either: when nothing at all has come in for this long, it says the same.
+        const hope = () => { clearTimeout(late); if (want && !live) late = setTimeout(() => { if (want && !live) broken(); }, SVP_LATE); };
         const tick = () => { show(); const v = vid(); if (v && !v.paused) raf = requestAnimationFrame(tick); };
         const moving = () => {
             if (!post || !want) return;
@@ -37,9 +53,9 @@ import { svpSay } from './410-phone-base.js';
             if (!live) { live = true; if (scrub) scrub.hidden = false; on?.(); }
             cancelAnimationFrame(raf); tick();
             const p = host.querySelector('.fv-player');
-            if (p && p.hasAttribute('data-automuted') && !asked) { asked = 1; svpSay('Playing without sound', 'Sound on', () => { const v = vid(); if (v) v.muted = false; }, 9000); }
+            if (p && p.hasAttribute('data-automuted') && !asked) { asked = 1; say('Playing without sound', 'Sound on', () => { const v = vid(); if (v) v.muted = false; }, 9000); }
         };
-        const listen = { playing: moving, waiting: () => want && face('wait'), pause: () => { const v = vid(); if (v && !v.ended && !v.seeking) { want = false; face('play'); } show(); }, seeked: show, loadedmetadata: show,
+        const listen = { progress: hope, loadedmetadata: () => { hope(); show(); }, playing: moving, waiting: () => want && face('wait'), pause: () => { const v = vid(); if (v && !v.ended && !v.seeking) { want = false; face('play'); } show(); }, seeked: show,
             // some engines never say 'playing' again after a jump, so the moving clock counts too
             timeupdate: () => { const v = vid(); if (v && !v.paused && v.currentTime > 0 && !live) moving(); },
             ended: () => { want = false; live = false; face('play'); if (scrub) scrub.hidden = true; const v = vid(); if (v) v.currentTime = 0; off?.(); } };
@@ -52,25 +68,21 @@ import { svpSay } from './410-phone-base.js';
                 if (!p) return;
                 const kind = svpHasVideo(p);
                 if (!kind) return;
-                if (kind === 'away') { window.open(svpLink(String(p.asset_url).trim()), '_blank', 'noopener'); return; }
-                if (post && post.id === p.id && post.asset_url === p.asset_url && svFrameStageHost() === host && host.firstElementChild) { want = !want; face(want ? 'wait' : 'play'); svFrameTogglePlay(); return; }
+                if (kind === 'away') { away(p); return; }
+                if (post && post.id === p.id && post.asset_url === p.asset_url && svFrameStageHost() === host && host.firstElementChild) { want = !want; face(want ? 'wait' : 'play'); hope(); svFrameTogglePlay(); return; }
                 me.stop();
-                post = p; want = true; asked = 0; face('wait');
+                post = p; want = true; asked = 0; face('wait'); hope();
                 await svFrameFlagWait(3000);
                 if (post !== p || !want) return;
-                if (!svFrameStageFor(p)) { me.stop(); face('play'); svpSay('This video opens in a new tab', 'Open it', () => window.open(svpLink(String(p.asset_url).trim()), '_blank', 'noopener')); return; }
+                if (!svFrameStageFor(p)) { me.stop(); face('play'); say('This video opens in a new tab', 'Open it', () => away(p)); return; }
                 _fvMarkAutoplay(p.id);
                 svFrameStageMount(host, p, '');
-                watch = new MutationObserver(() => {
-                    if (host.querySelector('.fv-player')?.dataset.state !== 'error' || !want) return;
-                    const link = svpLink(String(p.asset_url).trim());
-                    me.stop(); face('play');
-                    showToast('The video did not open', { duration: 9000, actionLabel: 'Try again', onAction: () => me.toggle(p), also: { label: 'Open the link', onAction: () => window.open(link, '_blank', 'noopener') } });
-                });
+                watch = new MutationObserver(() => { if (want && host.querySelector('.fv-player')?.dataset.state === 'error') broken(); });
                 watch.observe(host, { subtree: true, attributes: true, attributeFilter: ['data-state'] });
             },
             stop() {
-                want = live = held = false; cancelAnimationFrame(raf); watch?.disconnect(); watch = null;
+                want = live = held = false; cancelAnimationFrame(raf); clearTimeout(late); watch?.disconnect(); watch = null;
+                if (said && said === _toastEl) hideToast(); said = null;
                 if (post && svFrameStageHost() === host) svFrameStageUnmount();
                 post = null; host.replaceChildren(); if (scrub) scrub.hidden = true; off?.();
             },
