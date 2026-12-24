@@ -77,7 +77,7 @@ async function run() {
   ok(boot.quotaFull === true, 'localStorage is actually at quota (a small setItem throws) — repros the user state');
   ok(boot.contentFilled, `app still RENDERS content on boot despite full quota (content="${boot.contentHead}")`);
 
-  for (const [id, wantHash] of [['navTemplates', '#templates'], ['navCalendar', '#calendar'], ['navWorkload', '#workload']]) {
+  for (const [id, wantHash] of [['navCalendar', '#calendar'], ['navWorkload', '#workload']]) {
     const r = await page.evaluate((tid) => { const el = document.getElementById(tid); if (!el) return { ok: false }; el.click(); return { ok: true }; }, id);
     await page.waitForTimeout(500);
     // Clean addresses (src/index/003-sv-route.html.part): the bar shows /templates,

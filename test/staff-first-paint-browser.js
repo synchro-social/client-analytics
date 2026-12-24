@@ -27,8 +27,8 @@ const FRAME_LOG = () => {
       const box = el => { if (!el) return null; const r = el.getBoundingClientRect(); return r.width || r.height ? [Math.round(r.x), Math.round(r.width)] : null; };
       const hdr = q('header.header');
       const content = q('#content');
-      const tabs = ['navToday', 'navCalendar', 'navSxr', 'navTemplates', 'navWorkload', 'navKasper'].map(id => box(document.getElementById(id)));
-      const plain = q('#navTemplates');
+      const tabs = ['navToday', 'navCalendar', 'navSxr', 'navTiktokUpload', 'navWorkload', 'navKasper'].map(id => box(document.getElementById(id)));
+      const plain = q('#navTiktokUpload');
       window.__fpLog.push({
         t: Math.round(performance.now()),
         // Frames before the header markup is parsed show only the page colour; the log starts at the header.

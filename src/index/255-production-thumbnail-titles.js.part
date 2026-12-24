@@ -3,8 +3,7 @@ import { CAL_SUPABASE_URL, _syncviewStaffIdentityForHeaders } from './100-onboar
 import { _syncviewEfHeaders, _writeUiRecordFailure } from './120-calendar-flags-write-repair.js';
 import { _calEsc, _calEscAttr, _jsAttrArg } from './131-core-html.js';
 import { svThumbTitleButtonsOn } from './188-review-stage-switch.js';
-import { _prodState } from './210-production-state-writes.js';
-import { _prodCanWrite, _prodChildrenOf, _prodHideTip, _prodIssue, _prodToast, _prodWriteTeam } from './220-production-attribution-views.js';
+import { _prodCanWrite, _prodChildrenOf, _prodHideTip, _prodIssue, _prodOpenRowId, _prodToast, _prodWriteTeam } from './220-production-attribution-views.js';
 import { _prodRefreshDescription } from './240-production-description.js';
 import { _isClientLink, _prodRender } from './260-production-refresh-boot.js';
         /* THUMBNAIL TITLES FROM THE FILMING PLAN (session Titlecard, 2026-10-23, OPEN_REPAIRS 481).
@@ -132,7 +131,7 @@ import { _isClientLink, _prodRender } from './260-production-refresh-boot.js';
             rec.items.forEach(it => {
                 const was = before.get(String(it.deliverable_id));
                 if (was !== undefined && was !== it.state && (it.state === 'done' || it.state === 'kept')
-                    && _prodState && _prodState.openId === it.deliverable_id && typeof _prodRefreshDescription === 'function') {
+                    && _prodOpenRowId() === it.deliverable_id && typeof _prodRefreshDescription === 'function') {
                     try { _prodRefreshDescription(it.deliverable_id); } catch (e) {}
                 }
             });

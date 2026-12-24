@@ -1655,6 +1655,14 @@
       "ci": "representative"
     },
     {
+      "file": "who-has-it-browser.js",
+      "route": "isolated_browser",
+      "required_for_release": true,
+      "required_inputs": "Installed repository Playwright and Chromium; every backend call answered locally, no hosted credentials and no live data. Drives the Sheet's status bars with invented people: names, Nobody yet, the parts that keep their word, a status picked, the page opened again, a read that fails, the Notes window and a client link.",
+      "reproduce": "node test/who-has-it-browser.js (after repository Playwright/Chromium setup; CHROME_PATH=<chrome> to use an installed Chrome)",
+      "ci": "representative"
+    },
+    {
       "file": "create-post-plan-browser.js",
       "route": "isolated_browser",
       "required_for_release": true,

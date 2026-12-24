@@ -46,8 +46,9 @@ check('the button is tagged with its client (data-client)',
   /id="calClientLinksWrap" data-client="\$\{_calEscAttr\(calState\.client/.test(html), true);
 
 const sync = grabFunc('_calSyncClientLinks');
-check('same client → leave the (maybe open) menu untouched (early return)',
-  /getAttribute\('data-client'\)\s*===\s*\(calState\.client \|\| ''\)\) return;/.test(sync), true);
+check('same client → keep the (maybe open) menu, only its rows are redrawn when they changed (early return)',
+  /getAttribute\('data-client'\)\s*===\s*\(calState\.client \|\| ''\)\) \{ _calClientLinksRefresh\(\); return; \}/.test(sync)
+    && /getAttribute\('data-key'\) === key\) return;/.test(grabFunc('_calClientLinksRefresh')), true);
 check('different client → drop the stale button and rebuild',
   /existing\.remove\(\);/.test(sync), true);
 check('no longer the blanket "if (existing) return;" that froze the handles',

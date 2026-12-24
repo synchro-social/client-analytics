@@ -17,7 +17,8 @@
      * The Messages page is found the same way, by its mounted root.
      * Other staff screens join by adding their nav id to POCKET_STAFF_PAGES. */
     (function () {
-        const POCKET_STAFF_PAGES = { navToday: 'Today', navTemplates: 'Templates', navFilmingPlans: 'Filming Plans', navLinear: 'Submit' };
+        const POCKET_STAFF_NO_TAB = { templates: 'Templates', 'filming-plans': 'Filming Plans' };   // opened from the Calendar's globe menu
+        const POCKET_STAFF_PAGES = { navToday: 'Today', navLinear: 'Submit' };
         const phone = window.matchMedia ? window.matchMedia('(max-width: 767px)') : null;
         const chevron = '<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 7 5 5 5-5"/></svg>';
         const dots = '<svg viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><circle cx="4" cy="10" r="1.7"/><circle cx="10" cy="10" r="1.7"/><circle cx="16" cy="10" r="1.7"/></svg>';
@@ -54,6 +55,8 @@
             if (document.body.classList.contains('intake-mode') || document.body.classList.contains('onboarding-mode')) return '';
             if (document.querySelector('#content > .pto-wrap')) return 'Time Off';
             if (document.querySelector('#content > #msgPage')) return 'Messages';
+            const noTab = POCKET_STAFF_NO_TAB[document.documentElement.getAttribute('data-sv-page')];
+            if (noTab) return noTab;
             // A page booting into Today (no tab active yet) already wears the
             // Today bar, so the bar does not change when Today opens.
             if (!activeNavId() && document.documentElement.getAttribute('data-boot-nav') === 'today') return 'Today';
@@ -83,7 +86,7 @@
                 });
             },
             label(el) {
-                const labels = { navFilmingPlans: 'Filming Plans', navProd: 'SyncLinear' };
+                const labels = { navProd: 'SyncLinear' };
                 return labels[el.id] || tabLabel(el);
             },
             tabs(body, dialog, cls) {
@@ -320,7 +323,7 @@
             if (!nav) return;
             new MutationObserver(sync).observe(nav, { subtree: true, attributes: true, attributeFilter: ['class'] });
             // Routing deciding the page (data-boot-nav removed) settles the boot copy even when no tab changes.
-            new MutationObserver(sync).observe(document.documentElement, { attributes: true, attributeFilter: ['data-boot-nav'] });
+            new MutationObserver(sync).observe(document.documentElement, { attributes: true, attributeFilter: ['data-boot-nav', 'data-sv-page'] });
             // Menu-only routes have no active header tab. Observe route mounts,
             // including a delayed module load, without watching form repainting.
             const content = document.getElementById('content');
@@ -765,7 +768,7 @@
         const profile = native.find(n => n.matches('.cal-client-links'));
         if (profile) {
             const trigger = profile.querySelector('button');
-            if (!trigger.querySelector('.thumb-profile-label')) trigger.insertAdjacentHTML('beforeend','<span class="thumb-profile-label">Open profile</span>');
+            if (!trigger.querySelector('.thumb-profile-label')) trigger.insertAdjacentHTML('beforeend','<span class="thumb-profile-label">Profiles, plan and templates</span>');
             view.rows.append(profile);
         }
         prefs.rows.append(...appearance.querySelector('.sv-phone-more-grid').children);

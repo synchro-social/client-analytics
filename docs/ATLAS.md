@@ -69,8 +69,9 @@ Roles used below: **Admin** (Kasper and the owner), **SMM** (social media manage
 
 #### Top navigation
 
-- Order: **Today, Calendar, Samples, Templates, Filming, Post, Analytics** | **Workload, Linear (SyncLinear), Submit, Kasper**.
+- Order: **Today, Calendar, Samples, Post, Analytics** | **Workload, Linear (SyncLinear), Submit, Kasper**.
 - The first group follows the shared client (see the picker below); the second group is about people and ignores it.
+- **Templates** and **Filming Plans** have no tab (since 24 Dec 2026): they open from the globe menu on the client's Calendar. Their addresses (/templates, /filming-plans) and the "/" quick jump still work.
 - Every signed-in staff member sees all tabs, except:
   - **Kasper**: Admin only.
   - **Samples**: shown unless that browser has opted out.
@@ -188,7 +189,7 @@ Roles used below: **Admin** (Kasper and the owner), **SMM** (social media manage
 
 #### Filming Plans
 
-- **Filming tab**: one master Google Doc per client. Search, **Refresh**, **Open**, and (Admin, SMM, Creative) **Add / update** and **Edit** (Doc link, notes).
+- **Filming Plans page** (/filming-plans, no tab; the Calendar's globe menu opens the client's Doc itself, and this page when none is linked): one master Google Doc per client. Search, **Refresh**, **Open**, and (Admin, SMM, Creative) **Add / update** and **Edit** (Doc link, notes).
 - **Kasper › Filming Plans** (Admin; **switched off 16 Dec 2026**, the code is kept to bring back): which clients need a new plan. Pills **need a plan** (10 or fewer pieces of upcoming content, no Doc, or an overdue plan), **soon** (11 to 20, or a plan due within 14 days), **covered** (21 or more). Content counts every active card that is undated or dated today or later. Each row has Open Doc and Calendar links, and a month grid.
 
 #### Caption prompts
@@ -247,7 +248,7 @@ Roles used below: **Admin** (Kasper and the owner), **SMM** (social media manage
     - On desktop you can zoom at one end of the Sheet and go straight to the other. Captions fit the new size as the cards come back into view.
   - **Sheet fits the window** (switch `sheet_fit_v1`, on for everyone since 31 Oct: every staff Sheet and every client link, desktop only). On a desktop: the Sheet ends where the cards end, so when the cards fit the page does not scroll up or down and the sideways scrollbar sits right under the cards; spacing is tighter at every size, and the thumbnail gives up a little height so the cards fit the window (the default size shows every card in full on a 1920 x 1000 screen; the smallest fits a MacBook Air); the wheel follows the gesture wherever the pointer is: up and down scrolls the page, a sideways swipe, tilt wheel or Shift+wheel slides the cards, an opened caption scrolls first, and when nothing scrolls up or down a normal wheel slides the cards. Client links also get the smallest card size while it is on. Phones are unchanged. With the switch off, the Sheet is exactly as it was before.
     - **The team's cards use the room that is left** (since 22 Dec 2026, same switch, not on client links): when the cards end above the bottom of the window, the picture grows first, then the closed captions show more lines, then the rows get a little more space, and what is still left is shared above and below the cards. The tallest card decides. Sliding sideways or editing does not change the size; a new window size, card size, client or filter does. A few cards that all fit stand in the middle.
-  - **Globe** ("Open profiles"): opens the client's Instagram, TikTok, YouTube and other profiles.
+  - **Globe**: what belongs to this client. First their Instagram, TikTok and YouTube, then **Filming plan** (opens the Google Doc in a new tab; "Not linked yet" opens the Filming Plans page, where it is added) and **Templates** (the client's Templates page). **Back to calendar** on both pages returns. On a phone it is in ⋮ More as **Profiles, plan and templates**.
   - **Notify client** (admins and SMMs only): sends the client one Slack alert that content is ready. It lists the posts that wait for the client, with a check box each; the message names the picked ones and has one Review now link.
   - **What the Post page did with a card** (since 23 Dec 2026, staff only): a post made on the Post page from a card shows on that card's date line, "Goes out today, 6:00 PM" or "Posted Mon 12/21, 9:01 AM", with the networks. The card's approved parts move to Scheduled by themselves. If it failed, the card is red and says "Didn't go out" with **Try again**, which opens the Post page with that card picked; the red ends with a retry or when somebody marks the card Posted. Posts made by hand on a phone, or from a file, are not known here and nothing is guessed about them.
   - **Instagram signed out** (since 23 Dec 2026, staff only, no switch): shows on the date line of a card whose post is still to go out to an Instagram that is signed out. **Reconnect** opens Post for Me. Hover the line for when the post goes out. It goes away by itself once the account works again.
@@ -359,6 +360,7 @@ Roles used below: **Admin** (Kasper and the owner), **SMM** (social media manage
   - **The arrows** go to the card before or after, in the order of the view behind: the Sheet with its filter, or the cards on screen in Month, Week and Trials.
 - **Status row:**
   - One pill each for **Video**, **Thumbnail** and **Caption**, with the statuses N/A, In Progress, For SMM Approval, Kasper Approval, Client Approval, Tweaks Needed, Approved, Scheduled and Posted.
+  - **Who has it (team only, since 24 Dec 2026, no switch):** each pill starts with a small icon for its part: a play mark for the video, a picture for the thumbnail, lines for the caption. While a video or a thumbnail is In Progress or Tweaks Needed, the first name of the person who has it stands beside the icon, or **Nobody yet** in an outline when nobody has it. Hold the mouse over the icon for the part's name, and over the name for the full name (", with Claude" when the videos were made that way). In any other status the part's own word stands there. The names are looked up when the calendar opens and at most every 30 seconds after that. To give it to somebody, open the task with its SyncLinear button on the picture. Month, Week, the video's window and clients do not show names.
   - **Set all to…** sets all three at once.
   - The card's overall status is its *worst* part, so one Tweaks Needed makes the whole card Tweaks Needed. N/A is ignored.
   - Review statuses are greyed out until there is something to review ("Add the video Frame link before sending it for approval", "Write the caption first"). Use N/A for a part the post will never have.

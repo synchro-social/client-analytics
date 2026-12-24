@@ -161,10 +161,10 @@ const navLeft = page => page.evaluate(() => Math.round(document.getElementById('
       expect(await page.evaluate(() => calState.client) === other, 'calendar: the recent client button did not switch the calendar');
 
       // Tab order: Today (the per-person summary, a team tab) leads, then the
-      // six client tabs together, in the decided order.
+      // four client tabs together, in the decided order.
       const order = await page.evaluate(() => [...document.querySelectorAll('#headerNav > .header-nav-btn')].map(a => a.id));
-      const want = ['navToday', 'navCalendar', 'navSxr', 'navTemplates', 'navFilmingPlans', 'navTiktokUpload', 'navHome'];
-      expect(JSON.stringify(order.slice(0, 7)) === JSON.stringify(want), `tab order is ${order.join(',')}`);
+      const want = ['navToday', 'navCalendar', 'navSxr', 'navTiktokUpload', 'navHome'];
+      expect(JSON.stringify(order.slice(0, 5)) === JSON.stringify(want), `tab order is ${order.join(',')}`);
       // Fixture clients carry no analytics numbers, so Analytics' own renderer
       // throws reading them; that is pre-existing and not about the bar.
       const own = errors.filter(m => !/ig_followers/.test(m));
@@ -595,10 +595,10 @@ const navLeft = page => page.evaluate(() => Math.round(document.getElementById('
     // not icons) at 1366px (typical client) and 1440px (long client name too).
     // Three visible labels were shortened for this; each keeps its full name
     // as title and aria-label. The client name is never truncated (owner,
-    // 2026-09-28), so 1366px with a long name is accepted as compact: the
+    // 2026-09-28), so 1240px with a long name is accepted as compact: the
     // is-compact row (not is-icons), no overflow, nothing clipped, the pill
     // under the active tab, and the client name shown in full.
-    for (const [width, clients] of [[1366, [FIRST, LONG]], [1440, [FIRST, LONG]]]) {
+    for (const [width, clients] of [[1240, [LONG]], [1280, [FIRST]], [1366, [FIRST, LONG]], [1440, [FIRST, LONG]]]) {
       for (const client of clients) {
         const context = await browser.newContext({ viewport: { width, height: 700 } });
         await context.route(url => !/^http:\/\/127\.0\.0\.1/.test(url.toString()), route => {
@@ -622,7 +622,7 @@ const navLeft = page => page.evaluate(() => Math.round(document.getElementById('
           const tabs = [...nav.querySelectorAll(':scope > .header-nav-btn')].filter(a => getComputedStyle(a).display !== 'none');
           const navBox = nav.getBoundingClientRect();
           const short = {};
-          for (const id of ['navFilmingPlans', 'navTiktokUpload', 'navProd']) {
+          for (const id of ['navTiktokUpload', 'navProd']) {
             const a = document.getElementById(id);
             short[id] = { text: a.textContent.trim(), title: a.dataset.tip, aria: a.getAttribute('aria-label') };
           }
@@ -647,9 +647,10 @@ const navLeft = page => page.evaluate(() => Math.round(document.getElementById('
           };
         });
         // This staff identity is an admin, so the header carries the Messages
-        // inbox icon (owner decision 2026-10-14: admins get it too). That ~44px
-        // makes 1366 compact for any client and 1440 compact with a long name.
-        const compactCase = width === 1366 || (width === 1440 && client === LONG);
+        // inbox icon (owner decision 2026-10-14: admins get it too). Since
+        // Templates and Filming left the bar (24 Dec 2026) every name fits in
+        // full from 1366 up; a long client name under that takes the compact row.
+        const compactCase = width === 1240;
         const tag = `${compactCase ? 'compact labels' : 'full labels'} @${width} with ${client === LONG ? 'a long' : 'a typical'} client`;
         expect(m.label === client.split(' ')[0], `${tag}: the client was not selected (${m.label})`);
         if (process.env.SV_DEBUG) console.log(tag, JSON.stringify({ labelW: m.labelW, truncated: m.truncated, navW: m.navW, navClient: m.navClient, over: m.over }));
@@ -665,7 +666,7 @@ const navLeft = page => page.evaluate(() => Math.round(document.getElementById('
         }
         expect(m.over <= 0, `${tag}: overflows by ${m.over}px`);
         expect(!m.outside.length, `${tag}: tabs cut off: ${m.outside.join(',')}`);
-        const want = compactCase ? {} : { navFilmingPlans: ['Filming', 'Filming Plans'], navTiktokUpload: ['Post', 'Post'], navProd: ['SyncLinear', 'SyncLinear'] };
+        const want = compactCase ? {} : { navTiktokUpload: ['Post', 'Post'], navProd: ['SyncLinear', 'SyncLinear'] };
         for (const [id, [text, full]] of Object.entries(want)) {
           const s = m.short[id];
           expect(s.text === text, `${tag}: ${id} reads "${s.text}", expected "${text}"`);

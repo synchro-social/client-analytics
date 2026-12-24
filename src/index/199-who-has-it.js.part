@@ -1,0 +1,118 @@
+import { CAL_SUPABASE_ANON_KEY, CAL_SUPABASE_URL, _syncviewStaffRoster } from './100-onboarding-staff-controls.js';
+import { _calNormStatus } from './120-calendar-flags-write-repair.js';
+import { _calPillDisplayStatus, calState } from './130-calendar-model-cache.js';
+import { _calEsc, _calEscAttr, svAssigneeWords } from './131-core-html.js';
+import { COMP_LABELS } from './180-calendar-native-post-media.js';
+import { _isClientLink } from './260-production-refresh-boot.js';
+    /* WHO HAS IT (Sidney, 24 Dec 2026, picked from drawings): on the team's Sheet the status bars of a card start with a
+       small icon for the part and then the person who has it, or "Nobody yet". The status stays on the right, always.
+         - A name only while somebody works on it: In Progress and Tweaks Needed. Otherwise the part's own word.
+         - Until the name is known, or when the person has left the roster, the word stands there as before.
+         - One small read for the parts on screen, 30 seconds apart at the most; the last names are kept in this browser,
+           so a calendar opens with them. Staff only: a client link never draws these bars.
+       The window over a video and the small cards of Month and Week keep the dot and the word. */
+    const WHO_FRESH_MS = 30000;
+    const WHO_KEY = 'syncview_who_has_it_v1';
+    const WHO_KEEP = 400;
+    const WHO_MAKING = new Set(['In Progress', 'Tweaks Needed']);
+    const WHO_ID = { video: 'video_deliverable_id', graphic: 'graphic_deliverable_id' };
+    const _whoSvg = inner => `<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true">${inner}</svg>`;
+    const WHO_ICON = {
+        video: _whoSvg('<rect x="1.5" y="2.5" width="13" height="11" rx="2.6"/><path d="M6.6 5.7v4.6L10.5 8z" fill="currentColor" stroke="none"/>'),
+        graphic: _whoSvg('<rect x="1.5" y="2.5" width="13" height="11" rx="2.6"/><circle cx="5.6" cy="6.3" r="1.1" fill="currentColor" stroke="none"/><path d="M2.5 12.4l3.6-3 2.2 1.8 2.4-2.3 3 2.7"/>'),
+        caption: _whoSvg('<path d="M2 4h12M2 8h12M2 12h7.5"/>'),
+    };
+    let _whoRows = null;           // work item -> [name on the card, name in full]; ['', ''] is nobody, null somebody we can't name
+    let _whoAt = 0, _whoBusy = false, _whoTimer = 0;
+    const _whoAsked = new Set();   // the parts drawn since the last read
+    const _whoRead = new Set();    // the parts that read answered
+
+    function _whoKnown() {
+        if (_whoRows) return _whoRows;
+        try { _whoRows = new Map(JSON.parse(localStorage.getItem(WHO_KEY) || '[]')); } catch (e) { _whoRows = new Map(); }
+        return _whoRows;
+    }
+    // "Maximo" is enough on a card. A bot keeps its whole name, and two people with one first name get their initial.
+    function _whoShort(person, roster) {
+        const words = String(person.name || '').trim().split(/\s+/), first = words[0] || '';
+        if (words.length < 2 || /\bbot\b/i.test(person.name)) return words.join(' ');
+        const twin = roster.some(other => other.id !== person.id && String(other.name || '').trim() !== words.join(' ')
+            && String(other.name || '').trim().split(/\s+/)[0].toLowerCase() === first.toLowerCase());
+        return twin ? first + ' ' + words[words.length - 1][0].toUpperCase() + '.' : first;
+    }
+    function _whoId(p, c) {
+        const id = String(WHO_ID[c] && p[WHO_ID[c]] || '').trim();
+        if (!id || !WHO_MAKING.has(_calPillDisplayStatus(p, c, _calNormStatus(p[c + '_status'] || 'In Progress')))) return '';
+        return id;
+    }
+    // [on the card, when pointed at], or null for the part's own word. A part that is drawn is a part to read.
+    function _whoWords(p, c) {
+        const id = _whoId(p, c);
+        if (!id) return null;
+        _whoAsked.add(id);
+        _whoSoon();
+        const who = _whoKnown().get(id), word = COMP_LABELS[c];
+        return !who ? null : who[0] ? [who[0], word + ': ' + who[1]] : ['Nobody yet', 'Nobody has the ' + word.toLowerCase() + ' yet'];
+    }
+    /* The start of one bar, up to the status. */
+    function _whoInner(who, c) {
+        const word = COMP_LABELS[c];
+        return `<span class="cal-who-ic" data-tip="${_calEscAttr(word)}">${WHO_ICON[c]}</span><span class="cal-fld-substatus-comp${who ? ' sr-only' : ''}">${_calEsc(word)}</span>`
+            + (who ? `<span class="cal-who-name" data-tip="${_calEscAttr(who[1])}">${_calEsc(who[0])}</span>` : '');
+    }
+    const svWhoHtml = (p, c) => `<span class="cal-who">${_whoInner(_whoWords(p, c), c)}</span>`;
+    const svWhoNobody = (p, c) => { const id = _whoId(p, c), who = id && _whoKnown().get(id); return !!who && !who[0]; };
+
+    /* Puts what is known now into the bars that are on screen; also called when a card's status changed under it (170, 190). */
+    function svWhoPaint(pid) {
+        document.querySelectorAll('.cal-fld-substatus-wrap > button > .cal-who').forEach(lead => {
+            const wrap = lead.closest('.cal-fld-substatus-wrap'), at = wrap.dataset.substatusPid, c = wrap.dataset.substatusComp;
+            const p = pid != null && pid !== at ? null : calState.posts.find(post => post.id === at);
+            if (!p) return;
+            const who = _whoWords(p, c), name = lead.querySelector('.cal-who-name');
+            if ((who ? who.join() : '') !== (name ? name.textContent + ',' + name.dataset.tip : '')) lead.innerHTML = _whoInner(who, c);
+            lead.parentNode.classList.toggle('is-nobody', svWhoNobody(p, c));
+        });
+    }
+
+    function _whoSoon() {
+        if (_whoTimer || _whoBusy) return;
+        const wait = [..._whoAsked].some(id => !_whoRead.has(id)) ? 0 : _whoAt + WHO_FRESH_MS - Date.now();
+        if (wait > 0) return;      // fresh enough: the next drawing after that asks again
+        _whoTimer = setTimeout(() => { _whoTimer = 0; _whoLoad(); }, 60);
+    }
+    async function _whoLoad() {
+        const ids = [..._whoAsked];
+        _whoAsked.clear();
+        if (!ids.length || _isClientLink) return;
+        _whoBusy = true;
+        if (Date.now() - _whoAt >= WHO_FRESH_MS) _whoRead.clear();
+        _whoAt = Date.now();
+        ids.forEach(id => _whoRead.add(id));      // asked once: a read that fails is tried again after the 30 seconds
+        try {
+            const parts = [];
+            for (let i = 0; i < ids.length; i += 80) parts.push(ids.slice(i, i + 80));
+            const [roster, ...lists] = await Promise.all([_syncviewStaffRoster(), ...parts.map(async some => {
+                const r = await fetch(CAL_SUPABASE_URL + '/rest/v1/production_deliverables_browser_v1?select=id,assignee_id,created_at&id=in.(' + some.map(encodeURIComponent).join(',') + ')',
+                    { cache: 'no-store', headers: { apikey: CAL_SUPABASE_ANON_KEY, Authorization: 'Bearer ' + CAL_SUPABASE_ANON_KEY, Accept: 'application/json' } });
+                if (!r.ok) throw new Error('who_read_' + r.status);
+                return r.json();
+            })]);
+            const known = _whoKnown();
+            lists.flat().forEach(row => {
+                const person = row.assignee_id && roster.find(one => String(one.id) === String(row.assignee_id));
+                known.delete(String(row.id));     // the newest go last, the oldest are forgotten first
+                known.set(String(row.id), !row.assignee_id ? ['', ''] : person ? [_whoShort(person, roster), svAssigneeWords(person.name, person.role, row.created_at)] : null);
+            });
+            _whoRows = new Map([...known].slice(-WHO_KEEP));
+            try { localStorage.setItem(WHO_KEY, JSON.stringify([..._whoRows])); } catch (e) {}
+            svWhoPaint();
+        } catch (e) { /* what stands there stays */ }
+        _whoBusy = false;
+        if (_whoAsked.size) _whoSoon();
+    }
+    // Back from another tab, where the work may have been handed to somebody: look again.
+    document.addEventListener('visibilitychange', () => {
+        if (document.visibilityState === 'visible') svWhoPaint();
+    });
+export { svWhoHtml, svWhoNobody, svWhoPaint };

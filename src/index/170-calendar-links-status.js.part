@@ -65,6 +65,7 @@ import { _writeUiClearSupersededSourceRepair, _writeUiJournalCoversRepairRefs, _
 import { svCardPostEndHtml, svCardPostState } from './198-card-posts.js';
 import { svCardHistoryBtnHtml } from './199-card-history.js';
 import { svDatesFollow } from './199-dates-follow.js';
+import { svWhoHtml, svWhoNobody, svWhoPaint } from './199-who-has-it.js';
     function _calMoveLinkConfirm(pid) {
         const mv = _calPendingLinkMove[pid];
         if (!mv) return;
@@ -136,9 +137,10 @@ import { svDatesFollow } from './199-dates-follow.js';
     }
     /* The status bar of one part, the same on every surface: the Sheet's card, the video window (198) and the small card
        of Month and Week (180) all draw it here, so a change to it reaches all three. `beside` is what follows the button
-       on the Sheet, its "!" ping. `small` says the status in a word or two, with the full words in its tooltip. */
+       on the Sheet, its "!" ping. `small` says the status in a word or two, with the full words in its tooltip. `who` is the
+       Sheet's card: an icon and the person who has it, in place of the dot and the word (199-who-has-it). */
     const _calStatusShort = label => label.replace(/^For /, '').replace(/ (Approval|Review|Needed)$/, '').replace('In Progress', 'In progress');
-    function _calStatusBarHtml(p, c, beside = '', small = false) {
+    function _calStatusBarHtml(p, c, beside = '', small = false, who = false) {
         const pid = _calEscAttr(p.id);
         // Don't fall back to overall — overall is lower-priority-wins,
         // so seeding a blank sub from it would lie about state. Migrate
@@ -172,9 +174,9 @@ import { svDatesFollow } from './199-dates-follow.js';
         const slug = _calStatusSlug(shownStatus);
         const shownLabel = _calCompStatusLabel(p, c, shownStatus);
         return `<div class="cal-fld-substatus-wrap cal-comp-${c}${lock}${beside ? ' has-urgent' : ''}${small ? ' is-small' : ''}" data-val="${_calEscAttr(cs)}" data-substatus-pid="${pid}" data-substatus-comp="${c}">
-                <button type="button" class="cal-fld-substatus-trigger cal-fld-status-${slug}" onclick="_calStatusToggleMenu(event,'${pid}',this,'${c}')"${lock ? ` disabled data-tip="${_calEscAttr(WRITE_UI_NO_WORK_ITEM_TEXT)}"` : ''}>
-                    <span class="cal-fld-substatus-dot" style="background:${COMP_PILL_COLORS[c]}"></span>
-                    <span class="cal-fld-substatus-comp">${_calEsc(COMP_LABELS[c])}</span>
+                <button type="button" class="cal-fld-substatus-trigger cal-fld-status-${slug}${who && svWhoNobody(p, c) ? ' is-nobody' : ''}" onclick="_calStatusToggleMenu(event,'${pid}',this,'${c}')"${lock ? ` disabled data-tip="${_calEscAttr(WRITE_UI_NO_WORK_ITEM_TEXT)}"` : ''}>
+                    ${who ? svWhoHtml(p, c) : `<span class="cal-fld-substatus-dot" style="background:${COMP_PILL_COLORS[c]}"></span>
+                    <span class="cal-fld-substatus-comp">${_calEsc(COMP_LABELS[c])}</span>`}
                     <span class="cal-fld-substatus-label" data-tip="${_calEscAttr((small ? COMP_LABELS[c] + ': ' : '') + shownLabel)}">${_calEsc(small ? _calStatusShort(shownLabel) : shownLabel)}</span>
                 </button>${beside}
             </div>`;
@@ -288,7 +290,7 @@ import { svDatesFollow } from './199-dates-follow.js';
                 : showKasperUrgent
                     ? _calUrgentButtonHtml(pid, '_calSendKasperUrgentSlack', p, '', false, 'kasper')
                     : '';
-            return _calStatusBarHtml(p, c, urgentBtn);
+            return _calStatusBarHtml(p, c, urgentBtn, false, true);
         }).join('');
         // "Set all to..." pill — chain-link icon signals the three components
         // are about to move together. Hidden on blank cards (no statuses yet
@@ -656,6 +658,7 @@ import { svDatesFollow } from './199-dates-follow.js';
                 const lbl = wrap.querySelector('.cal-fld-status-label');
                 if (lbl) lbl.textContent = _calStatusLabel(post.status);
             }
+            svWhoPaint(pid);
             _calTileBarsSync(post);
             svNotesStatusSync();
         } catch (e) { /* the repaint right after shows the truth */ }
