@@ -3375,6 +3375,12 @@ import { svWhoHtml, svWhoNobody, svWhoPaint } from './199-who-has-it.js';
         const read = await _calFreshRow(slug, pid, ['id'].concat(fields).join(','));
         return read && read.row;
     }
+    // New phone interface only: a card the server says nothing about is not written over. One longer look; false: still no answer, the save waits.
+    async function _calFreshPatient(slug, pid, fields) {
+        if (_isClientLink || !globalThis.svPhoneNew?.()) return null;
+        const read = await _calFreshRow(slug, pid, ['id'].concat(fields).join(','), 12000);
+        return read ? read.row : false;
+    }
     /* A client approves, or rewrites, the caption they read. When the team has changed it since, nothing of that goes out
        and the team's wording comes on screen to be read first. The review page keeps the client's own words (195). While
        the server does not say, the answer waits like any other the line has cut off (185), and is checked again. */
@@ -3445,13 +3451,8 @@ import { svWhoHtml, svWhoNobody, svWhoPaint } from './199-who-has-it.js';
         const statusFields = ['status', 'video_status', 'graphic_status', 'caption_status'];
         const checkStatus = real.some(f => statusFields.includes(f)) && _calDesktopEditing();
         if (checkStatus) fields.push(...statusFields.filter(f => !fields.includes(f)));
-        let fresh = real.length ? await _calFreshFields(slug, pid, fields) : null;
-        // New phone interface: a card the server says nothing about is not written over. One longer look, then the save waits.
-        if (real.length && !fresh && !_isClientLink && globalThis.svPhoneNew?.()) {
-            const again = await _calFreshRow(slug, pid, ['id'].concat(fields).join(','), 12000);
-            if (!again) return true;
-            fresh = again.row;
-        }
+        const fresh = real.length ? await _calFreshFields(slug, pid, fields) || await _calFreshPatient(slug, pid, fields) : null;
+        if (fresh === false) return true;
         const held = [], shown = fresh && checkStatus && statusFields.every(f => f in fresh)
             ? _calMigratePostShape({ ...fresh }, { statusesOnly: true }) : null;
         if (fresh) {
