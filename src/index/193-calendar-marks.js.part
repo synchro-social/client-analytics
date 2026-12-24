@@ -28,6 +28,8 @@ import { _isClientLink } from './260-production-refresh-boot.js';
 
     // A day's label, for the phone's list of days (180 _calPhoneEmptyRuns): a day that has one is not folded away.
     function svDayLabel(iso) { return M.visible && M.slug === calClientSlug(calState.client) ? M.days.get(iso) || '' : ''; }
+    // For the new phone interface (425), which draws its own days and names them with setDay.
+    function svDayLabelCan() { return M.visible && M.canDay && M.slug === calClientSlug(calState.client); }
     function marksLabelClean(v) { return String(v == null ? '' : v).replace(/\s+/g, ' ').trim().slice(0, 40); }
     async function marksLoad(force) {
         const slug = calClientSlug(calState.client);
@@ -65,7 +67,7 @@ import { _isClientLink } from './260-production-refresh-boot.js';
             const changed = sig !== M.sig || M.slug !== slug;
             M.slug = slug; M.promo = promo; M.days = days; M.canPromo = canPromo; M.canDay = canDay; M.sig = sig; M.at = Date.now();
             if (changed && days.size && document.querySelector('#calBody .pocket-run-head')) _calRenderBody();   // a phone folds empty days away before it knows their labels
-            if (changed) marksSchedule();
+            if (changed) { marksSchedule(); window.svpTell?.('cal'); }   // told: the new phone interface (425)
         } catch (e) {
             M.slug = slug; M.at = Date.now();   // retry after the quiet period, never in a loop
         } finally {
@@ -307,4 +309,4 @@ import { _isClientLink } from './260-production-refresh-boot.js';
     if (typeof document !== 'undefined') {
         if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', marksInit); else marksInit();
     }
-export { svDayLabel };
+export { svDayLabel, setDay, svDayLabelCan };

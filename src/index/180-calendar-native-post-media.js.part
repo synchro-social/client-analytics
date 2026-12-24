@@ -4357,6 +4357,7 @@ import { _svWait } from './133-core-loading-skeletons.js';
             const changed = sig !== _calPh.sig || _calPh.slug !== slug;
             _calPh.slug = slug; _calPh.rows = rows; _calPh.canAdd = canAdd; _calPh.sig = sig; _calPh.at = Date.now();
             if (changed && (calState.view === 'month' || calState.view === 'week')) _calRenderBody({ preserveScroll: true });
+            else if (changed) window.svpTell?.('cal');   // the new phone interface (425) has its own Month and Week
         } catch (e) {
             _calPh.at = Date.now();   // retry on the next paint after the quiet period, never in a loop
         } finally {
@@ -4469,12 +4470,12 @@ import { _svWait } from './133-core-loading-skeletons.js';
         }
     }
     function _calPhCreate(iso, kind, title) {
-        _calPhRun({ action: 'create', scheduled_date: iso, kind, title },
+        return _calPhRun({ action: 'create', scheduled_date: iso, kind, title },
             rows => rows.concat([{ id: 'ph_tmp' + Date.now(), scheduled_date: iso, kind, title, __tmp: true }]),
             'Couldn’t add the placeholder. Try again.');
     }
     function _calPhUpdate(id, patch) {
-        _calPhRun({ action: 'update', id, ...patch }, rows => rows.map(x => x.id === id ? { ...x, ...patch } : x), 'Couldn’t save the placeholder. Try again.');
+        return _calPhRun({ action: 'update', id, ...patch }, rows => rows.map(x => x.id === id ? { ...x, ...patch } : x), 'Couldn’t save the placeholder. Try again.');
     }
     async function _calPhDelete(id) {
         const r = _calPh.rows.find(x => x.id === id), slug = _calPh.slug;
@@ -5497,4 +5498,4 @@ export {
   _kasperGetSeenAt, _kasperHasUnreadReply, _kasperLatestInternalComp, _kasperMarkSeenAt,
   _kasperOwnedThreadRoots, _kasperRepliesSeenBasis, _nativePostViewSlug, _notesGetSeen,
   _notesMarkSeen, _calTileBarsSync, _calTileNotesSync, _calWeekDatesHtml, _calWithUndatedReserve, archiveCalPost, calMonthShift,
-  calWeekShiftDays, renderCalMonth, renderCalTrials, renderCalWeek, wireCalOrganizerDrag, _calTrayShow, _calPhLoad, _calPhRows };
+  calWeekShiftDays, renderCalMonth, renderCalTrials, renderCalWeek, wireCalOrganizerDrag, _calTrayShow, _calPhLoad, _calPhRows, CAL_PH_KINDS, _calPh, _calPhByDate, _calPhCanEdit, _calPhCreate, _calPhDelete, _calPhUpdate, _calPillStatus };
