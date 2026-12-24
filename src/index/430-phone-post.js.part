@@ -215,7 +215,7 @@ import { svpNotes, svpNotesNew, svpNotesStuck } from './435-phone-notes.js';
         const pic = svpOne('.svp-media .svp-pic', el), flat = () => { const tall = svpRatio(pic); pic.classList.toggle('is-flat', !!tall && tall < 1.5); _svpHeadOn(); };
         svpPicIn(pic, svTrialNotesCopy(p), 390); flat(); if (!pic._flat) { pic._flat = true; pic.addEventListener('svp-pic', () => { flat(); setTimeout(() => svpOne('.svp-first', el)?.remove(), 260); }); }   // once the sharp one has faded in under it
     }
-    addEventListener('resize', () => { if (_svpNow) { const pan = _svpPanel.pan, low = pan.scrollTop < 2; _svpSize(); if (!low && pan.scrollTop < _svpPanel.half()) pan.scrollTop = _svpPanel.half(); } });
+    addEventListener('resize', () => { if (_svpNow) { const pan = _svpPanel.pan, low = pan.scrollTop < 2; _svpSize(); if (!low && pan.scrollTop < _svpPanel.half()) pan.scrollTop = _svpPanel.half(); _svpHeadOn(); requestAnimationFrame(_svpHeadOn); } });
     for (const n of ['sv-note-outbox', 'sv-trial-notes', 'sv-staff-names']) addEventListener(n, () => svpPostPaint());
     // The counter tells its number every minute: drawn only when this post's own word changes, or lying still it would ask the server for more each time.
     svpOn(kind => { const p = kind === 'counts' && _svpNow && svpPost(_svpNow.pid); if (kind === 'notes' || p && svpNotesNew(p) !== _svpNow.unread) svpPostPaint(); });

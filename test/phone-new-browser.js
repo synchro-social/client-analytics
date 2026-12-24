@@ -127,6 +127,10 @@ function ok(c, m) { if (!c) { failures.push(m); console.error('FAIL  ' + m); } e
   });
   ok(end.over === 'none' && end.covers && end.seen === 'visible', `a post pulled past its end shows more panel (${JSON.stringify(end)})`);
   ok(end.steps > 10 && !end.cut, `its name stands in the panel or in the header, never half under it (${end.cut} of ${end.steps})`);
+  await page.evaluate(() => { document.querySelector('#svp .svp-pan').scrollTop = 1e5; }); await page.setViewportSize({ width: 390, height: 460 }); await sleep(300);
+  await page.evaluate(() => { document.querySelector('.svp-words p').textContent = 'word'; }); await page.setViewportSize({ width: 390, height: 844 }); await sleep(500);
+  const name = await page.evaluate(() => [document.querySelector('.svp-in h1 span').getBoundingClientRect().top >= document.querySelector('.svp-head').getBoundingClientRect().bottom - 1, document.querySelector('.svp-open').classList.contains('is-named')]);
+  ok(name[0] !== name[1], `also after the keyboard came and went (${name})`);
   await page.goBack(); await sleep(700);
 
   // The page itself stands still on every page: the body scrolls inside it, and keeps its place on Back.
@@ -156,7 +160,44 @@ function ok(c, m) { if (!c) { failures.push(m); console.error('FAIL  ' + m); } e
     return [drag(document.querySelector('#svp .svp-top')), drag(document.querySelector('#svp .svp-bar')), drag(document.getElementById('content'))];
   });
   ok(held[0] && held[1] && !held[2], `a finger on the header or the bar does not move the page (${held})`);
+  // What Today reads after its posts gets its room at once: grey rows from its place down, and nothing on screen moves when it comes.
+  const later = await page.evaluate(async () => {
+    const wait = (ms) => new Promise((r) => setTimeout(r, ms)), ask = _msgLoad, had = _msgState.conversations;
+    const rows = () => [...document.querySelectorAll('#svp .svp-tls > [data-k]')].map((n) => n.dataset.k);
+    _msgLoad = () => {}; Object.assign(_msgState, { loaded: false, loading: false, error: '', conversations: [] });
+    navTo('today'); await wait(700);
+    tdyState.data = { posts: [], open: [], done: [], names: {}, capTweaks: [], mine: { mode: 'mine', own: [{ slug: 'one', name: 'One' }] } }; tdyState.error = '';
+    Object.assign(_svpTdy, { known: false, till: 0, html: '', full: false }); svpTodayPaint();
+    const first = rows(), at = document.querySelector('#svp .svp-tls [data-k=wait]')?.offsetTop;
+    Object.assign(_msgState, { loaded: true, conversations: had.length ? had : [] }); svpTodayPaint(); await wait(200);
+    const then = rows(), next = document.querySelectorAll('#svp .svp-tls > [data-k]')[first.indexOf('wait')]?.offsetTop;
+    _msgLoad = ask;
+    return { first, then, at, next };
+  });
+  ok(later.first.at(-1) === 'wait' && !later.then.includes('wait') && later.then.includes('c:one') && later.first.slice(0, -1).every((k, i) => k === later.then[i]) && later.next <= later.at && later.at - later.next < 30, `Today keeps the room of what comes later (${JSON.stringify(later)})`);
   await page.evaluate(() => navTo('calendar')); await sleep(1200);
+
+  // A page opened again is itself from the first moment: its own name and its own grey blocks, before the app's parts are in.
+  {
+    const p3 = await S.newPage(), seen = [];
+    await p3.setViewportSize({ width: 390, height: 844 });
+    await p3.route((url) => !/\.\w+$/.test(url.pathname), async (route) => route.request().isNavigationRequest() ? route.fulfill({ response: await route.fetch({ url: new URL('/index.html', route.request().url()).href }) }) : route.fallback());
+    await p3.addInitScript(() => {
+      localStorage.setItem('sv-phone-ui', 'new');
+      // the header the moment it is written, and the grey blocks with it
+      new MutationObserver((list, all) => {
+        const name = document.querySelector('#svp .svp-who span'); if (!name) return;
+        all.disconnect(); window.__first = [name.textContent, document.querySelectorAll('.svp-grey > *').length];
+      }).observe(document, { childList: true, subtree: true });
+    });
+    await p3.goto(new URL('/index.html?v=calendar', page.url()).href); await p3.waitForFunction(() => typeof navTo === 'function' && typeof _syncviewStaffCan === 'function'); await p3.evaluate(() => { _syncviewStaffIdentityVerified = true; });
+    for (const [to, name] of [['filming-plans', 'Filming plans'], ['templates', 'Templates'], ['tiktok-upload', 'Post'], ['workload', 'Workload']]) {
+      await p3.evaluate((n) => navTo(n), to); await sleep(400); await p3.reload({ waitUntil: 'commit' }); await p3.waitForFunction(() => window.__first && !document.querySelector('.svp-grey'), null, { timeout: 12000 }).catch(() => {});
+      seen.push([name, ...await p3.evaluate(() => [...window.__first, document.querySelectorAll('.svp-grey').length])]);
+    }
+    ok(seen.every((x) => x[1] === x[0] && x[2] > 4 && !x[3]), `a page opened again shows its own name and grey blocks at once (${JSON.stringify(seen)})`);
+    await p3.close();
+  }
 
   // Nothing changes it under a person's hands: a key that is lost, or a choice made in another tab, while someone signs in.
   await page.evaluate(() => { localStorage.setItem('sv-phone-ui', 'old'); localStorage.removeItem('sv-phone-ui-seen'); document.documentElement.setAttribute('data-staff-role', 'x'); svPhoneNewSync(); }); await sleep(900);

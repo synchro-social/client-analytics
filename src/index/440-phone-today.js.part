@@ -99,7 +99,7 @@ import { svpOpen } from './430-phone-post.js';
         return !(S.known = !open || performance.now() > S.till);
     }
     const _svpTdySkel = css => `<span class="svp-skel" style="${css}"></span>`;
-    const SVP_TDY_GREY = '<div data-k="wait" aria-hidden="true">' + _svpTdySkel('width:42%;height:22px;margin:32px 0 18px') + ('<div class="svp-tr is-s"><span class="svp-tile svp-skel"></span><span class="svp-tw">' + _svpTdySkel('width:38%;height:14px') + _svpTdySkel('width:62%;height:18px;margin:6px 0') + _svpTdySkel('width:80%;height:14px') + '</span></div>').repeat(3) + '</div>';
+    const SVP_TDY_GREY = '<div data-k="wait" aria-hidden="true">' + _svpTdySkel('width:42%;height:22px;margin:36px 0 24px') + ('<div class="svp-tr is-s"><span class="svp-tile svp-skel"></span><span class="svp-tw">' + _svpTdySkel('width:38%;height:14px') + _svpTdySkel('width:62%;height:18px;margin:6px 0') + _svpTdySkel('width:80%;height:14px') + '</span></div>').repeat(3) + '</div>';
     const _svpTdyTalks = () => _syncviewStaffCan('messages-button') && !_msgState.unavailable ? _msgState.conversations.filter(c => Number(c.unread) > 0) : [];
     // Who is away now or in the next three days. The Time off page reads it (110); here only what that read holds.
     function _svpTdyAway(d) {
