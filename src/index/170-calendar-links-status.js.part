@@ -65,7 +65,7 @@ import { _writeUiClearSupersededSourceRepair, _writeUiJournalCoversRepairRefs, _
 import { svCardPostEndHtml, svCardPostState } from './198-card-posts.js';
 import { svCardHistoryBtnHtml } from './199-card-history.js';
 import { svDatesFollow } from './199-dates-follow.js';
-import { svWhoHtml, svWhoNobody, svWhoPaint } from './199-who-has-it.js';
+import { svWhoHtml, svWhoNobody, svWhoPaint, svWhoStarted, svWhoWaits } from './199-who-has-it.js';
     function _calMoveLinkConfirm(pid) {
         const mv = _calPendingLinkMove[pid];
         if (!mv) return;
@@ -172,9 +172,10 @@ import { svWhoHtml, svWhoNobody, svWhoPaint } from './199-who-has-it.js';
                Approved rather than disappearing behind N/A. */
         const shownStatus = _calPillDisplayStatus(p, c, cs);
         const slug = _calStatusSlug(shownStatus);
-        const shownLabel = _calCompStatusLabel(p, c, shownStatus);
+        // Over a stored In Progress that nobody started yet the bar says "To do" (199-who-has-it).
+        const waits = svWhoWaits(p, c), shownLabel = waits ? 'To do' : _calCompStatusLabel(p, c, shownStatus);
         return `<div class="cal-fld-substatus-wrap cal-comp-${c}${lock}${beside ? ' has-urgent' : ''}${small ? ' is-small' : ''}" data-val="${_calEscAttr(cs)}" data-substatus-pid="${pid}" data-substatus-comp="${c}">
-                <button type="button" class="cal-fld-substatus-trigger cal-fld-status-${slug}${who && svWhoNobody(p, c) ? ' is-nobody' : ''}" onclick="_calStatusToggleMenu(event,'${pid}',this,'${c}')"${lock ? ` disabled data-tip="${_calEscAttr(WRITE_UI_NO_WORK_ITEM_TEXT)}"` : ''}>
+                <button type="button" class="cal-fld-substatus-trigger cal-fld-status-${slug}${who && svWhoNobody(p, c) ? ' is-nobody' : ''}${waits ? ' is-waiting' : ''}" onclick="_calStatusToggleMenu(event,'${pid}',this,'${c}')"${lock ? ` disabled data-tip="${_calEscAttr(WRITE_UI_NO_WORK_ITEM_TEXT)}"` : ''}>
                     ${who ? svWhoHtml(p, c) : `<span class="cal-fld-substatus-dot" style="background:${COMP_PILL_COLORS[c]}"></span>
                     <span class="cal-fld-substatus-comp">${_calEsc(COMP_LABELS[c])}</span>`}
                     <span class="cal-fld-substatus-label" data-tip="${_calEscAttr((small ? COMP_LABELS[c] + ': ' : '') + shownLabel)}">${_calEsc(small ? _calStatusShort(shownLabel) : shownLabel)}</span>
@@ -463,7 +464,8 @@ import { svWhoHtml, svWhoNobody, svWhoPaint } from './199-who-has-it.js';
         // editing, the pill DOM may be stale relative to calState.posts.
         _calUpdateCardStatusDisplay(pid, _calDesktopSheetMenu(triggerEl));
         if (!triggerEl.isConnected) return;   // a small card's bars were behind and are redrawn now: the next press is on the true ones
-        const currentStatus = which
+        // To do is not in the list: nothing is ticked, and In Progress is a real choice (_calStartWaiting).
+        const currentStatus = which && svWhoWaits(post, which) ? 'To do' : which
             ? (post[which + '_status'] || 'In Progress')
             : (post.status || 'In Progress');
         const menu = document.createElement('div');
@@ -535,6 +537,19 @@ import { svWhoHtml, svWhoNobody, svWhoPaint } from './199-who-has-it.js';
         menu.style.top = top + 'px';
         _calSetOpenStatusMenu({ pid, key: menuKey, comp: which, el: menu, triggerEl, anchor: rect, keyboard: event.detail === 0 });
     }
+    // In Progress picked on a part that says To do. The card already holds that word, so only its task moves.
+    async function _calStartWaiting(post, comp) {
+        const slug = calClientSlug(calState.client);
+        svWhoStarted(post, comp);
+        try {
+            await _calPushStatusToLinear(comp === 'graphic' ? post.graphic_linear_issue_id : post.linear_issue_id, 'In Progress',
+                { post, component: comp, slug, sourceEditedAt: new Date().toISOString() });
+        } catch (e) {
+            console.warn('[Calendar] could not start ' + comp, e);
+            svWhoStarted(post, comp, false);
+            showToast('That did not save. Try again.');
+        }
+    }
     function _calStatusPick(pid, status, comp) {
         if (_isClientLink) return;   // status control is SMM-only (client review uses _calReviewApprove)
         _calCloseStatusMenu();
@@ -559,7 +574,7 @@ import { svWhoHtml, svWhoNobody, svWhoPaint } from './199-who-has-it.js';
         };
         if (which) {
             const key = which + '_status';
-            if (post[key] === status) return;
+            if (post[key] === status) { if (status === 'In Progress' && svWhoWaits(post, which)) _calStartWaiting(post, which); return; }
             /* Refuse to send an empty component for review. */
             const blocked = _calReviewBlockReason(post, which, status);
             if (blocked) {

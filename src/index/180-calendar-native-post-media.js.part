@@ -76,6 +76,8 @@ import { _isClientLink } from './260-production-refresh-boot.js';
 import { _sxrStaffPhoneActive, sxrClientSlug, sxrState } from './270-samples-model.js';
 import { svTrialCapApply, svTrialCapLive, svTrialCapRefresh, svTrialCapUrl, svTrialClientTagHtml, svTrialMonthMarkHtml, svTrialOffCalendar, svTrialOut, svTrialEnded, svTrialDay, svTrialKind, svTrialVersionsCarryStatus, svTrialsTabPosts } from './189-trial-reels-card.js';
 import { _svWait } from './133-core-loading-skeletons.js';
+import { svWhoBegun, svWhoWaits } from './199-who-has-it.js';
+import { svOffLast, svOffLine, svOffReady, svOffWords } from './199-who-is-off.js';
     async function _calFetchNativeBatchPostCounts(batches) {
         const rowsIn = Array.isArray(batches) ? batches : [];
         const wanted = [...new Set(rowsIn.map(batch => String(batch && batch.id || '').trim()).filter(Boolean))];
@@ -404,6 +406,7 @@ import { _svWait } from './133-core-loading-skeletons.js';
             value: editor.id,
             label: editor.name
                 + (editor.openCount == null ? '' : ' — ' + (editor.openCount === 1 ? '1 open video' : editor.openCount + ' open videos'))
+                + (svOffWords(editor.name) ? ', off ' + svOffWords(editor.name) : '')
                 + (editor.id === state.videoEditorSuggestedId ? ' (suggested)' : ''),
         }));
         /* WHO DOES THE WORK (owner 2026-12-23): every choice in view, and one
@@ -417,12 +420,13 @@ import { _svWait } from './133-core-loading-skeletons.js';
                     <div class="cal-native-who" style="--who:${choices.length}" role="radiogroup" aria-labelledby="calNativeWho-${team}-label">${choices.map(([who, words, off]) =>
                         `<label><input type="radio" name="calNativeWho-${team}" value="${who}"${who === now ? ' checked' : ''}${off ? ' disabled' : ''} onchange="_calSetNativePostWho('${team}', this.value)"><span>${_calEsc(words)}</span></label>`).join('')}</div>`;
         const whoLine = words => `<p class="cal-native-who-line">${words}</p>`;
+        const offLine = name => { const words = svOffLine(name); return words ? `<p class="cal-native-who-line is-off">${_calEsc(words)}</p>` : ''; };
         const designerWho = _calNativeWhoOf('graphics', state.graphicDesignerId);
         const designerPickerHtml = (mode === 'thumbnail' || mode === 'both') ? `
-                <div class="cal-native-editor-row">${whoHtml('graphics', 'Who makes the thumbnail?', designerWho,
+                <div class="cal-native-editor-row" id="calNativeThumbWho">${whoHtml('graphics', 'Who makes the thumbnail?', designerWho,
                     [['team', 'The designer'], ['self', 'Me, with Claude'], ['none', 'Not assigned']])}
                     ${designerWho === 'self' ? whoLine('You make it, and your name goes on the thumbnail.')
-                        : designerWho === 'none' ? whoLine('Nobody makes it yet. It waits in Workload under Needs assignment.') : ''}
+                        : designerWho === 'none' ? whoLine('Nobody makes it yet. It waits in Workload under Needs assignment.') : offLine(state.designerName)}
                 </div>` : '';
         const editorWho = _calNativeWhoOf('video', state.videoEditorId);
         const editorPickerHtml = (mode === 'video' || mode === 'both') ? `
@@ -437,7 +441,7 @@ import { _svWait } from './133-core-loading-skeletons.js';
                     ${_svSelectHtml('calNativeEditor', editorItems, state.videoEditorId,
                         'Assigned automatically',
                         { disabled: state.videoEditorStatus === 'loading' || !editorItems.length,
-                          onchange: '_calSetNativePostEditor()' })}`}
+                          onchange: '_calSetNativePostEditor()' })}${offLine((state.videoEditors || []).find(editor => editor.id === state.videoEditorId)?.name)}`}
                 </div>` : '';
         const pending = state.batchesPending && state.videoEditorStatus === 'loading';
         state.createBlocked = !!(pending || state.batchLoadFailed || (state.batchesPending && priorChoice?.value === 'batch'));
@@ -450,9 +454,14 @@ import { _svWait } from './133-core-loading-skeletons.js';
         // the body here loses Undo, an open list or a click still in progress.
         const submit = reply && modal.querySelector('#calNativePostCreate');
         if (submit && reply === 'editors') {
-            const row = modal.querySelector('#calNativeVideoWho');
+            const row = modal.querySelector('#calNativeVideoWho'), thumb = modal.querySelector('#calNativeThumbWho .is-off'), off = offLine(state.designerName);
+            if (designerWho === 'team' && (thumb ? thumb.outerHTML : '') !== off) { thumb?.remove(); modal.querySelector('#calNativeThumbWho')?.insertAdjacentHTML('beforeend', off); }
             const held = row && row.contains(document.activeElement) && document.activeElement.value;
-            if (row) row.outerHTML = editorPickerHtml;
+            // Who is off can answer after the list did: with nothing new to say, a list that is open stays open.
+            if (row && row._svHtml !== editorPickerHtml) {
+                row.outerHTML = editorPickerHtml;
+                modal.querySelector('#calNativeVideoWho')._svHtml = editorPickerHtml;
+            }
             if (held) modal.querySelector('#calNativeVideoWho input[value="' + CSS.escape(held) + '"]')?.focus({ preventScroll: true });
             submit.disabled = !!blocked;
             return;
@@ -889,11 +898,21 @@ import { _svWait } from './133-core-loading-skeletons.js';
         /* The suggest-last setting is read beside the pool and bounded on its
            own, so it can reorder the list but never delay or fail it. */
         const suggestLast = _calNativeEditorSuggestLastIds();
+        /* Who is off, read beside them and bounded too (199-who-is-off). An answer that comes late only adds its words:
+           the person who stands there by then is not swapped. */
+        const daysOff = svOffReady(() => { if (_calNativePostState === editorState) try { _calRenderNativePostChoice('editors'); } catch (e) {} });
+        _syncviewStaffRoster().then(roster => {
+            const designers = roster.filter(one => one.role === 'designer' && !/\bbot\b/i.test(one.name));
+            editorState.designerName = designers.length === 1 ? designers[0].name : '';
+            return daysOff;
+        }).then(() => { if (_calNativePostState === editorState) _calRenderNativePostChoice('editors'); }).catch(() => {});
         Promise.race([
             _calNativeVideoEditorPool(),
             new Promise((resolve, reject) => setTimeout(reject, CAL_NATIVE_EDITOR_POOL_TIMEOUT_MS, new Error('editor pool timed out'))),
         ]).then(async ranked => {
-            const editors = _calNativeEditorSuggestOrder(ranked, await suggestLast);
+            const ordered = _calNativeEditorSuggestOrder(ranked, await suggestLast);
+            await daysOff;
+            const editors = svOffLast(ordered);
             if (_calNativePostState !== editorState) return;
             _calNativePostState.videoEditors = editors;
             _calNativePostState.videoEditorStatus = editors.length ? 'ready' : 'unavailable';
@@ -1614,8 +1633,9 @@ import { _svWait } from './133-core-loading-skeletons.js';
         // must still attribute every ledger / cache write to the calendar
         // the action originated from.
         const slug = calClientSlug(calState.client);
+        const begun = calState.posts.filter(p => ids.includes(p.id) && svWhoBegun(p)).map(p => '“' + (String(p.name || '').trim() || 'Untitled') + '”');
         showConfirm('Archive ' + ids.length + ' post' + (ids.length === 1 ? '' : 's') + '?',
-            'The posts are removed from this calendar. You can bring them back from Archived cards.',
+            (!begun.length ? '' : 'Work has already started on ' + (begun.length > 4 ? begun.slice(0, 3).join(', ') + ' and ' + (begun.length - 3) + ' more' : begun.join(', ')) + '. ') + 'The posts are removed from this calendar. You can bring them back from Archived cards.',
             async () => {
                 if (_isClientLink || !slug || calClientSlug(calState.client) !== slug) return;
                 const idSet = new Set(ids);
@@ -1694,7 +1714,8 @@ import { _svWait } from './133-core-loading-skeletons.js';
         const slug = calClientSlug(calState.client);
         const running = svTrialOut(calState.posts.find(p => p.id === id));
         const named = String(calState.posts.find(p => p.id === id)?.name || '').trim();
-        showConfirm(named ? 'Archive “' + named + '”?' : 'Archive this post?', (running ? 'Its trial is still running. ' : '') + 'The post is removed from this calendar. You can bring it back from Archived cards.', async () => {
+        const begun = svWhoBegun(calState.posts.find(p => p.id === id));
+        showConfirm(named ? 'Archive “' + named + '”?' : 'Archive this post?', (running ? 'Its trial is still running. ' : '') + begun + 'The post is removed from this calendar. You can bring it back from Archived cards.', async () => {
             if (_isClientLink || !slug || calClientSlug(calState.client) !== slug) return;
             const target = calState.posts.find(p => p.id === id);
             if (!target) { showToast('This card is no longer on the calendar.'); return; }
@@ -4221,10 +4242,12 @@ import { _svWait } from './133-core-loading-skeletons.js';
         const car = info.carousel;
         const parts = _calComponentsFor(p).map(c => {
             const stored = _calNormStatus(p[c + '_status'] || 'In Progress'), shown = _calPillDisplayStatus(p, c, stored);
-            return { c, shown, linked: shown === stored, counts: !(c === 'video' && car && car.state === 'ok' && !car.hasVideo) };
+            return { c, shown, linked: shown === stored, waits: svWhoWaits(p, c), counts: !(c === 'video' && car && car.state === 'ok' && !car.hasVideo) };
         });
         const agree = parts.filter(x => x.counts);
-        return { parts, agree, one: agree.length > 1 && agree.every(x => x.linked && x.shown === agree[0].shown) };
+        // Nobody started any of its tasks: the one bar says To do. A caption has no task, so it has no say in that.
+        const tasks = agree.filter(x => x.c === 'video' || x.c === 'graphic');
+        return { parts, agree, waits: tasks.length > 0 && tasks.every(x => x.waits), one: agree.length > 1 && agree.every(x => x.linked && x.shown === agree[0].shown) };
     }
     // A client's trial on a card that lies down (the Trials tab, and every small card on a phone) says what it is beside its
     // status. Its picture is too small for words.
@@ -4238,12 +4261,12 @@ import { _svWait } from './133-core-loading-skeletons.js';
         if (svTrialEnded(p)) return `<span class="cal-tile-bars" data-bars="ended">${mark}<span class="cal-fld-substatus-trigger cal-tile-all cal-tile-ended">Trial ended</span></span>`;
         // One that is out with a single version left has no letters to show, and is out all the same.
         if ((mark && svTrialVersionsCarryStatus(p)) || svTrialOut(p)) return `<span class="cal-tile-bars" data-bars="versions ${_calEscAttr(computeOverallStatus(p))}">${mark}${_calPillBadgeHtml(p, info)}</span>`;
-        const { parts, agree, one } = _calTileParts(p, info), id = _calEscAttr(p.id);
+        const { parts, agree, one, waits } = _calTileParts(p, info), id = _calEscAttr(p.id);
         let bars;
         if (one) {
-            const label = _calStatusLabel(agree[0].shown);
+            const label = waits ? 'To do' : _calStatusLabel(agree[0].shown);
             const tip = _calEscAttr(agree.map(x => COMP_LABELS[x.c]).join(', ') + ': ' + label + '. Click to set all.');
-            bars = `<button type="button" class="cal-fld-substatus-trigger cal-tile-all cal-fld-status-${_calStatusSlug(agree[0].shown)}" onclick="_calOpenSetAllMenu(event,'${id}',this)" data-tip="${tip}" aria-label="${tip}">${_calEsc(_calStatusShort(label))}</button>`;
+            bars = `<button type="button" class="cal-fld-substatus-trigger cal-tile-all cal-fld-status-${_calStatusSlug(agree[0].shown)}${waits ? ' is-waiting' : ''}" onclick="_calOpenSetAllMenu(event,'${id}',this)" data-tip="${tip}" aria-label="${tip}">${_calEsc(_calStatusShort(label))}</button>`;
         } else {
             bars = CAL_COMPONENTS.map(c => _calStatusBarHtml(p, c, '', true)).join('');
             const title = parts.find(x => x.c === 'title');
@@ -4252,7 +4275,7 @@ import { _svWait } from './133-core-loading-skeletons.js';
                 bars += `<button type="button" class="cal-title-status-sq cal-tile-title cal-fld-status-${_calStatusSlug(title.shown)}" onclick="_calStatusToggleMenu(event,'${id}',this,'title')" data-tip="${tip}" aria-label="${tip}"></button>`;
             }
         }
-        return `<span class="cal-tile-bars" data-bars="${_calEscAttr((one ? 'one ' : '') + parts.map(x => x.shown).join('|'))}">${mark}${bars}</span>`;
+        return `<span class="cal-tile-bars" data-bars="${_calEscAttr((one ? 'one ' : '') + parts.map(x => x.shown + (x.waits ? ' waits' : '')).join('|'))}">${mark}${bars}</span>`;
     }
     // After a status changed with no repaint of the board (170, 190): the bars are drawn again when they say something
     // else now, since one bar can become three and back.

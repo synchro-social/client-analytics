@@ -10,12 +10,16 @@
  *   W3  A new status puts the name away and back at once. One read for the whole calendar, only for parts being made.
  *   W4  Opened again: the names stand there at once, from this browser, and somebody new shows after the read.
  *   W5  A read that fails leaves the words, with no error; the next one after 30 seconds brings the names.
+ *   W7  "To do" (24 Dec 2026): a task nobody started reads To do, in the bar, its tooltip, the window over the video and
+ *       the small card of Month. Started, unread, or another status keeps the card's own word. What the card stores and the
+ *       menu's own words do not change, and picking In Progress on a To do starts the task.
+ *   W8  Archiving asks with who has already started what; nothing is said about work that waits.
  *   W6  The window over a video keeps the dot and the word. A client link reads and shows no name.
  */
 const { chromium } = require('playwright');
 const { serveStatic } = require('../docs/syncview-design/tests/prod-test-utils.js');
 const { openClient } = require('./fixtures/review-stage-fixture.js');
-const { seedStaffIdentity } = require('../qa/staff-gate-seed.js');
+const { seedStaffIdentity, markProductionWriteMocked } = require('../qa/staff-gate-seed.js');
 
 const ADMIN = { id: 'qa_admin', name: 'QA Admin', role: 'admin', team: null };
 const NAME = 'Fixture client', SLUG = 'fixtureclient', CLOCK = '2026-12-02T15:00:00.000Z';
@@ -38,9 +42,11 @@ const CARDS = [
 ];
 const OWN = { 'v-c1': 'e1', 'g-c1': null, 'v-c2': 'e2', 'g-c2': 'g1', 'v-c3': 'b1', 'g-c3': 'g1', 'v-c5': 'gone', 'g-c5': 'g1' };
 
+const TASK = { 'v-c1': 'todo', 'g-c1': 'backlog', 'v-c2': 'tweak', 'v-c3': 'in_progress', 'v-c5': 'in_progress', 'g-c5': 'tweak' };
+
 async function start(browser, origin, opts = {}) {
   const ctx = await browser.newContext({ viewport: { width: 1500, height: 900 }, serviceWorkers: 'block' });
-  const behave = { own: { ...OWN }, fail: !!opts.fail }, reads = [], pageErrors = [];
+  const pushes = [], behave = { own: { ...OWN }, task: { ...TASK }, fail: !!opts.fail }, reads = [], pageErrors = [];
   await ctx.route(/^https?:\/\/(?!127\.0\.0\.1)/, async route => {
     const r = route.request(), u = new URL(r.url()), p = u.pathname, sp = u.searchParams;
     const json = (body, status) => route.fulfill({ status: status || 200, contentType: 'application/json', headers: CORS, body: JSON.stringify(body) }).catch(() => {});
@@ -49,20 +55,26 @@ async function start(browser, origin, opts = {}) {
     if (p === '/rest/v1/team_members') return json([{ ...ADMIN, active: true }, ...PEOPLE]);
     if (p === '/rest/v1/clients') return json([{ slug: SLUG, display_name: NAME, active: true, kind: 'video' }]);
     if (p === '/rest/v1/calendar_posts') return json(CARDS);
-    if (p === '/rest/v1/production_deliverables_browser_v1' && sp.get('select') === 'id,assignee_id,created_at') {
+    if (p === '/rest/v1/production_deliverables_browser_v1' && sp.get('select') === 'id,assignee_id,created_at,status') {
       const ids = sp.get('id').replace(/^in\.\(|\)$/g, '').split(',');
       reads.push(ids);
-      return behave.fail ? json({ message: 'no' }, 500) : json(ids.filter(id => id in behave.own).map(id => ({ id, assignee_id: behave.own[id], created_at: CLOCK })));
+      return behave.fail ? json({ message: 'no' }, 500) : json(ids.filter(id => id in behave.own).map(id => ({ id, assignee_id: behave.own[id], created_at: CLOCK, status: behave.task[id] || 'in_progress' })));
     }
-    if (p === '/rest/v1/syncview_runtime_flags') return json([]);
+    if (p === '/rest/v1/syncview_runtime_flags') {
+      const raw = sp.get('key') || '', keys = /^in\.\(/.test(raw) ? raw.replace(/^in\.\(|\)$/g, '').split(',') : [raw.replace(/^eq\./, '')];
+      return json(keys.filter(k => k !== 'calendar_card_write_clients').map(key => ({ key, value: key === 'prod_authority' ? { video: 'syncview', graphics: 'syncview' }
+        : /_clients$/.test(key) ? { clients: [SLUG] } : { enabled: false } })));
+    }
+    if (/production-write/.test(p) && r.method() === 'POST') { pushes.push(JSON.parse(r.postData() || '{}')); return json({ ok: true }); }
     if (/-upsert$/.test(p)) { const body = JSON.parse(r.postData() || '{}'); return json({ ok: true, post: Object.assign({ updated_at: CLOCK }, body.post) }); }
     return json(/\/rest\/v1\//.test(p) ? [] : {});
   });
+  markProductionWriteMocked(ctx);
   if (!opts.client) await seedStaffIdentity(ctx, ADMIN);
   const page = await ctx.newPage();
   page.on('pageerror', e => pageErrors.push(String(e.message || e).slice(0, 200)));
   const t = {
-    page, behave, reads,
+    page, behave, reads, pushes,
     async load() {
       await page.goto(`${origin}/index.html?v=calendar`, { waitUntil: 'domcontentloaded' });
       await page.waitForFunction(() => typeof _calSavePins === 'function' && typeof navTo === 'function', null, { timeout: 30000 });
@@ -76,7 +88,7 @@ async function start(browser, origin, opts = {}) {
       const box = x => x.getBoundingClientRect();
       return { left: name ? name.textContent : word.textContent, named: !!name, hidden: word.classList.contains('sr-only'), word: word.textContent, status: label.textContent,
         right: box(label).left >= box(name || word).right && box(label).right > box(wrap).right - 40,
-        icon: wrap.querySelector('.cal-who-ic').dataset.tip, tip: name ? name.dataset.tip : '', nobody: wrap.querySelector('button').classList.contains('is-nobody'), height: Math.round(box(wrap).height) };
+        icon: wrap.querySelector('.cal-who-ic').dataset.tip, tip: name ? name.dataset.tip : '', nobody: wrap.querySelector('button').classList.contains('is-nobody'), waits: wrap.querySelector('button').classList.contains('is-waiting'), says: label.dataset.tip, height: Math.round(box(wrap).height) };
     }, [id, part]),
     left: async (id, part) => (await t.bar(id, part)).left,
     async done(name) { expect(!pageErrors.length, name + ': no page errors (' + pageErrors.join(' | ') + ')'); await ctx.close(); },
@@ -97,12 +109,24 @@ async function start(browser, origin, opts = {}) {
     expect(seen.c1graphic.left === 'Nobody yet' && seen.c1graphic.nobody && !seen.c1video.nobody, 'W1: "Nobody yet", in an outline, where nobody has it');
     expect(seen.c2video.left === 'Zed A.' && seen.c3video.left === 'Cutter Bot' && seen.c5graphic.left === 'Ulla', 'W1: an initial for a shared first name, a bot in full');
     expect(['c1caption', 'c2graphic', 'c3graphic', 'c4video', 'c5video'].every(k => !seen[k].named && !seen[k].hidden), 'W1: the caption, other statuses, a card without work items and a person who left keep the word');
-    expect(Object.values(seen).every(b => b.right && b.status) && seen.c1video.status === 'In Progress' && seen.c2video.status === 'Tweaks Needed', 'W1: the status word is there, on the right');
+    expect(Object.values(seen).every(b => b.right && b.status) && seen.c1video.status === 'To do' && seen.c2video.status === 'Tweaks Needed', 'W1: the status word is there, on the right');
     expect(new Set(Object.values(seen).map(b => b.height)).size === 1, 'W1: every bar is as high as the others (' + Object.values(seen).map(b => b.height) + ')');
     expect(seen.c1video.icon === 'Video' && seen.c1graphic.icon === 'Thumbnail' && seen.c1caption.icon === 'Caption' && seen.c1video.hidden && seen.c1video.word === 'Video', 'W2: the icon says its part, and a screen reader still reads it');
     expect(seen.c1video.tip === 'Video: Wim Northwind' && seen.c1graphic.tip === 'Nobody has the thumbnail yet', 'W2: pointing at the name says the whole name');
 
     expect(t.reads.length === 1 && t.reads[0].slice().sort().join() === 'g-c1,g-c5,v-c1,v-c2,v-c3,v-c5', 'W3: one read, only for the parts being made (' + JSON.stringify(t.reads) + ')');
+    expect(seen.c1video.waits && seen.c1video.says === 'To do' && seen.c1graphic.status === 'To do' && seen.c1graphic.waits, 'W7: nobody started it, so it says To do');
+    expect(seen.c3video.status === 'In Progress' && !seen.c3video.waits && !seen.c2video.waits && ['c1caption', 'c4video'].every(k => seen[k].status === 'In Progress' || seen[k].status === 'N/A') && !seen.c4video.waits, 'W7: started work, a caption and a card without a task keep their word');
+    expect(await t.page.evaluate(() => calState.posts.find(p => p.id === 'c1').video_status === 'In Progress' && document.querySelector('[data-substatus-pid="c1"][data-substatus-comp="video"]').dataset.val === 'In Progress'), 'W7: the card itself still stores In Progress');
+    const asks = async run => { await t.page.evaluate(run); const words = await t.page.locator('[role=dialog]:visible, [role=alertdialog]:visible').last().innerText(); await t.page.keyboard.press('Escape'); await sleep(250); return words; };
+    expect(!/started/.test(await asks(() => archiveCalPost('c1'))), 'W8: archiving work that waits says nothing more');
+    expect(/Cutter Bot has already started the video\. /.test(await asks(() => archiveCalPost('c3'))), 'W8: archiving says who has started what');
+    const five = await asks(() => archiveCalPost('c5'));
+    expect(/Work on the video has already started\. Ulla has already started the thumbnail\. /.test(five), 'W8: two parts, one with a person who left (' + five.replace(/\s+/g, ' ') + ')');
+    const many = await asks(() => { calState.selected = new Set(['c1', 'c3']); calState.selectMode = true; _calArchiveSelected(); });
+    expect(/Work has already started on \u201cVideo 3\u201d\. /.test(many), 'W8: several cards name the ones that were started (' + many.replace(/\s+/g, ' ') + ')');
+    await t.page.evaluate(() => { calState.selectMode = false; calState.selected = new Set(); _calRenderBody({}); });
+
     const pick = status => t.page.evaluate(status => { calState.posts.find(p => p.id === 'c1').video_status = status; _calPaintStatusNow('c1'); }, status);
     await pick('Kasper Approval');
     expect(!(await t.bar('c1', 'video')).named && await t.left('c1', 'video') === 'Video', 'W3: sent on for approval, the name goes at once');
@@ -112,9 +136,19 @@ async function start(browser, origin, opts = {}) {
     await t.page.evaluate(() => { calState.posts.find(p => p.id === 'c2').graphic_status = 'Tweaks Needed'; _calUpdateCardStatusDisplay('c2'); });
     expect(await until(async () => await t.left('c2', 'graphic') === 'Ulla') && t.reads.length === 2 && t.reads[1].includes('g-c2'), 'W3: a part that comes back from the client is read then, and gets its name');
 
+    await pick('In Progress');
+    expect((await t.bar('c1', 'video')).status === 'To do', 'W7: back at In Progress before anybody started, it says To do again');
+    await t.page.evaluate(() => document.querySelector('#calStrip [data-substatus-pid="c1"][data-substatus-comp="video"] button').click());
+    const menu = await t.page.evaluate(() => [...document.querySelectorAll('.cal-fld-status-menu .cal-fld-status-item')].map(b => b.textContent.trim() + (b.classList.contains('active') ? '<' : '')));
+    expect(menu.includes('In Progress') && !menu.some(x => /</.test(x) || x === 'To do'), 'W7: the menu has its own words, none ticked (' + menu + ')');
+    await t.page.locator('.cal-fld-status-menu .cal-fld-status-item', { hasText: /^In Progress$/ }).click();
+    expect((await t.bar('c1', 'video')).status === 'In Progress' && !(await t.bar('c1', 'video')).waits, 'W7: In Progress picked on a To do shows at once');
+    expect(await until(() => t.pushes.some(b => b.status === 'in_progress' && JSON.stringify(b).includes('v-c1'))), 'W7: and starts the task (' + JSON.stringify(t.pushes).slice(0, 300) + ')');
+    t.behave.task['v-c1'] = 'todo';
+
     t.behave.own['v-c1'] = 'g1';
     let hold; const wait = new Promise(r => { hold = r; });
-    await t.page.route(/production_deliverables_browser_v1\?select=id,assignee_id,created_at/, async route => { await wait; await route.fallback(); });
+    await t.page.route(/production_deliverables_browser_v1\?select=id,assignee_id,created_at,status/, async route => { await wait; await route.fallback(); });
     await t.load();
     expect(await t.left('c1', 'video') === 'Wim' && await t.left('c1', 'graphic') === 'Nobody yet', 'W4: opened again, the names stand there before the read');
     hold();
@@ -122,7 +156,11 @@ async function start(browser, origin, opts = {}) {
 
     await t.page.evaluate(() => { openCalComments('c1'); });
     expect(await until(() => t.page.evaluate(() => !!document.querySelector('.cal-notes-status .cal-fld-substatus-dot'))) && await t.page.evaluate(() => !document.querySelector('.cal-notes-status .cal-who')), 'W6: the window with the notes keeps the dot and the word');
-    await t.done('W1 to W4');
+    await t.page.evaluate(() => { closeCalComments && closeCalComments(); });
+    await t.page.evaluate(day => { calState.posts.forEach(p => { p.scheduled_date = day; }); calState.view = 'month'; calState.monthCursor = day.slice(0, 7) + '-01'; _calRenderShell(); _calRenderBody({}); }, CLOCK.slice(0, 10));
+    const small = id => t.page.evaluate(id => { const box = document.querySelector(`.cal-tile[data-preview-post="${id}"] .cal-tile-bars`); return box ? [...box.querySelectorAll('.cal-fld-substatus-trigger')].map(b => (b.querySelector('.cal-fld-substatus-label') || b).textContent.trim() + (b.classList.contains('is-waiting') ? '*' : '')).join() : ''; }, id);
+    expect(await until(async () => await small('c1') === 'To do*'), 'W7: the small card\'s one bar says To do when neither task was started (' + await small('c1') + ')');
+    await t.done('W1 to W4, W7, W8');
 
     const f = await start(browser, origin, { fail: true });
     await until(() => f.reads.length > 0);
@@ -135,7 +173,7 @@ async function start(browser, origin, opts = {}) {
 
     const c = await openClient(browser, origin, { flags: 'off', collab: true, finished: true, linkedParts: true });
     let asked = 0;
-    c.page.on('request', r => { if (/production_deliverables_browser_v1.*select=id,assignee_id,created_at/.test(r.url())) asked++; });
+    c.page.on('request', r => { if (/production_deliverables_browser_v1.*select=id,assignee_id,created_at,status/.test(r.url())) asked++; });
     await c.page.waitForFunction(() => typeof calState === 'object' && !calState.loading && (calState.posts || []).length > 0, null, { timeout: 30000 });
     await sleep(600);
     expect(!asked && await c.page.evaluate(() => !document.querySelector('.cal-who')), 'W6: a client link asks for no names and shows none');

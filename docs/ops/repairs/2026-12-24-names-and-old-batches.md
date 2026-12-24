@@ -18,8 +18,8 @@ What changed:
 - **Words.** Nothing says "mirrors to Linear" or "the Linear mirror is still draining" any more. The Create button says how
   many for typed posts too, and the Samples window says sample, not post.
 
-Left: titles that were doubled before this are not rewritten (about 400 tasks). A cancelled task still leaves its card at
-In Progress; that is on the list for the owner with the other ideas.
+Left: titles that were doubled before this are not rewritten (about 400 tasks). A cancelled task left its card at
+In Progress; solved the same day in `2026-12-24-start-of-work-five-ideas.md`.
 
 To apply: `migrations/2026-12-24-rename-soon-after-create.sql`, by the supervisor. The functions and the page work without
 it: until then the last three naming faults stay as they were for copies made by the database.
