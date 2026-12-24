@@ -58,6 +58,15 @@ import { svpRimSet } from './450-phone-menu.js';
     const svpMove = (el, frames, ms = 320) => el.animate(frames, { duration: svpCalm.matches ? 1 : ms, easing: 'cubic-bezier(.2,.8,.2,1)', fill: 'both' });
     // Something new comes in softly. from: how it begins.
     const svpSoft = (el, from = { opacity: 0 }, ms = 160, more) => { if (!svpCalm.matches) el.animate([from, { opacity: 1, transform: 'none' }], { duration: ms, easing: 'cubic-bezier(.2,.8,.2,1)', fill: 'backwards', ...more }); };
+    /* Another tab of a row: its line glides over from the one before (was). Answers from which side the new one comes, 1 or -1:
+       what it shows comes in from there (svpTabIn). */
+    function svpTabTo(was, now) {
+        if (!was || !now || was === now || !was.isConnected) return 0;
+        const mid = b => b.offsetLeft + b.offsetWidth / 2, d = mid(was) - mid(now), whole = parseFloat(getComputedStyle(now, '::after').width) >= now.offsetWidth - 1;
+        svpSoft(now, { transform: `translateX(${d}px)` + (whole ? ` scaleX(${was.offsetWidth / now.offsetWidth})` : '') }, 220, { pseudoElement: '::after' });
+        return d < 0 ? 1 : -1;
+    }
+    const svpTabIn = (side, ...els) => { if (side) els.forEach(el => svpSoft(el, { opacity: 0, transform: `translateX(${side * 14}px)` }, 180)); };
     /* What follows a finger, for every screen the same: caught at any moment where it is, and let go it runs on at the
        finger's own speed. svpPace() hears the finger, svpGoes() decides, svpHang() carries it. */
     // The last speed of a finger, px in a ms, by the clock of its own events: a finger that stopped has no speed left.
@@ -354,7 +363,7 @@ import { svpRimSet } from './450-phone-menu.js';
         const def = _svpViews[page], v = svpOne(`.svp-main > [data-v="${page}"]`), head = v && def.on?.() !== false && (def.head ? def.head() : [def.title || '', false]);
         _svpTapped = page;
         _svpBarOn(page);
-        if (head && document.documentElement.classList.contains('svp-own')) { for (const x of v.parentNode.children) x.hidden = x !== v; svpHead(...head); }
+        if (head && document.documentElement.classList.contains('svp-own')) { if (v.hidden) svpSoft(v, undefined, 140); for (const x of v.parentNode.children) x.hidden = x !== v; svpHead(...head); }
         requestAnimationFrame(() => setTimeout(() => { if (_svpTapped === page) svpGo(page); }));
     }
     // Sections of the admin page that also have a place of their own: one name in both.
@@ -496,4 +505,4 @@ import { svpRimSet } from './450-phone-menu.js';
         else if (document.getElementById('content')?.childElementCount) navTo(currentNav, false);
     }
     svAreaRegister('phone', { start: _svpStart, stop: _svpStop });
-export { SVP_ICON, SVP_MON, _svpBarOn, _svpInert, _svpLayers, _svpRoute, _svpWide, svpAll, svpAsk, svpAt, svpBack, svpBars, svpCalm, svpEsc, svpFogOn, svpGo, svpGoes, svpHang, svpHead, svpHere, svpIcon, svpIso, svpLayer, svpMove, svpNow, svpOn, svpOne, svpPace, svpPage, svpParts, svpPicFit, svpPicIn, svpPicUrl, svpPost, svpRatio, svpReal, svpRoot, svpSay, svpSettle, svpSheet, svpShown, svpSkin, svpSoft, svpTag, svpToastAt, svpView, svpWhen };
+export { SVP_ICON, SVP_MON, _svpBarOn, _svpInert, _svpLayers, _svpRoute, _svpViews, _svpWide, svpAll, svpAsk, svpAt, svpBack, svpBars, svpCalm, svpEsc, svpFogOn, svpGo, svpGoes, svpHang, svpHead, svpHere, svpIcon, svpIso, svpLayer, svpMove, svpNow, svpOn, svpOne, svpPace, svpPage, svpParts, svpPicFit, svpPicIn, svpPicUrl, svpPost, svpRatio, svpReal, svpRoot, svpSay, svpSettle, svpSheet, svpShown, svpSkin, svpSoft, svpTabIn, svpTabTo, svpTag, svpToastAt, svpView, svpWhen };

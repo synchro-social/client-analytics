@@ -6,7 +6,7 @@ import { loadCalendarPosts } from './150-calendar-hydration-import.js';
 import { _calClientScrapped, _calDeriveThumbInfo, _calIsClientReady, _calStatusLabel } from './160-calendar-organize-ui.js';
 import { _trlPartShown, _trlShape, svTrialEnded, svTrialKind, svTrialOffCalendar, svTrialOnChange, svTrialOut } from './189-trial-reels-card.js';
 import { _isClientLink } from './260-production-refresh-boot.js';
-import { svpAll, svpBars, svpCalm, svpEsc, svpHead, svpHere, svpIcon, svpOn, svpOne, svpParts, svpPicFit, svpPicIn, svpPost, svpSkin, svpToastAt, svpView, svpWhen } from './410-phone-base.js';
+import { svpAll, svpBars, svpCalm, svpEsc, svpHead, svpHere, svpIcon, svpOn, svpOne, svpParts, svpPicFit, svpPicIn, svpPost, svpSkin, svpTabIn, svpTabTo, svpToastAt, svpView, svpWhen } from './410-phone-base.js';
 import { svpHasVideo } from './412-phone-player.js';
 import { svpFix, svpTrouble, svpWish } from './413-phone-unsaved.js';
 import { svpDaySheet, svpOwnStatus, svpStatusSheet } from './415-phone-edit.js';
@@ -83,8 +83,10 @@ import { svpPickFirst } from './450-phone-menu.js';
         svpHead(C.client || 'Pick a client', true);
         if (S.client !== C.client) { S.client = C.client; S.ids = []; S.here = 0; S.fresh = true; _svpStrip().replaceChildren(); _svpStrip().scrollLeft = 0; }
         const list = svpPosts(), wait = C.client && !list.length && (C.loading || C.postsClient !== C.client) && !C.error;
+        const tab = svpOne('.svp-tabs [aria-current]', root);
         for (const b of svpAll('.svp-tabs button', root)) if ((b.dataset.tab === S.tab) !== b.hasAttribute('aria-current')) { if (b.dataset.tab === S.tab) b.setAttribute('aria-current', 'true'); else b.removeAttribute('aria-current'); }
         svpOne('.svp-calsheet', root).hidden = S.tab !== 'sheet'; svpOne('.svp-calmonth', root).hidden = S.tab !== 'month'; svpOne('.svp-calweek', root).hidden = S.tab !== 'week';
+        svpTabIn(svpTabTo(tab, svpOne('.svp-tabs [aria-current]', root)), svpOne('.svp-cal' + S.tab, root));
         svpPostPaint();
         if (S.tab !== 'sheet') { svpMonthPaint(S.tab, wait); return; }
         if (!C.client) return _svpCalSay(svpPickFirst());
