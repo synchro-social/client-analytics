@@ -45,7 +45,7 @@ import { svpName, svpOwnStatus, svpSetStatus } from './415-phone-edit.js';
             return `<div class="svp-nt-out is-bad" role="alert"><span>${svpEsc(svpNotSent(c._outboxError))}</span><button type="button" data-n="again" data-id="${svpEsc(c.id)}">Try again</button><button type="button" data-n="drop" data-id="${svpEsc(c.id)}">Discard</button></div>`;
         }
         return navigator.onLine === false ? '<div class="svp-nt-out" role="status"><span>Waiting for your connection. It sends by itself.</span></div>'
-            : '<div class="svp-nt-out"><span class="svp-nt-spin svp-spin" role="status" aria-label="Sending"></span></div>';
+            : '<div class="svp-nt-out is-going"><span class="svp-nt-spin svp-spin" role="status" aria-label="Sending"></span></div>';
     }
     // Something written here did not get through: a note, an answer, or a change that was asked for. The post says so outside this page too.
     function svpNotesStuck(p) {
@@ -422,7 +422,7 @@ import { svpName, svpOwnStatus, svpSetStatus } from './415-phone-edit.js';
             if (no) { delete R.sendingNotes[key]; R.errors[key] = no; } else if (no === null) trial = null;
         }
         if (!trial || !R.errors[key]) window._calReviewRequestTweak(pid, comp, trial ? { keepStatus: true } : undefined);
-        if (_svpNt === N) { _svpNtPaint(); _svpNtSee(id); }
+        if (_svpNt === N) svpNoteUp(N.feed, () => { _svpNtPaint(); _svpNtSee(id); return svpOne(`[data-note="${CSS.escape(String(id))}"]`, N.feed); });
         window.svpTell('cal');
         while (R.saving[key]) await new Promise(r => setTimeout(r, 100));
         const no = R.errors[key], here = _svpNt === N;
