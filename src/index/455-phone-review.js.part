@@ -19,7 +19,7 @@ import { svpName } from './415-phone-edit.js';
              change(id, part, words, { tick, notes }),   // the same, for a change asked in words
              ask(id, part),           // how the box for a change looks, see svpAskChange below (all optional)
              check(id, part, go),     // optional, before an approval: true = you ask something first and call go() yourself
-             answered(id),            // optional: the person leaves a post and nothing on it waits any more
+             answered(id),            // optional: the person answered here, leaves the post, and nothing on it waits any more
              more(id), notes(id),     // optional: small buttons next to the name
              end(),                   // html when nothing is left to judge
              moved(id, part), onClose(how),
@@ -170,7 +170,7 @@ import { svpName } from './415-phone-edit.js';
         }
 
         /* ---- moving ---- */
-        const leave = id => { if (id && item(id) && S.live.has(id) && !waits(id)) o.answered?.(id); };
+        const leave = id => { if (item(id)?.parts.some(p => S.told.has(key(id, p.key))) && !waits(id)) o.answered?.(id); };
         // from: how far the finger already moved it.
         function go(id, part, back = false, from = 0) {
             id = String(id);
