@@ -3,27 +3,26 @@ import { _calEsc, _calEscAttr, _jsAttrArg } from './131-core-html.js';
 import { _calDeriveThumb, _calThumbIconSvg } from './160-calendar-organize-ui.js';
 import { svFrameMarks, svFrameStageFor, svFrameStageHost, svFrameStageMount, svFrameStageUnmount } from './187-frame-viewer.js';
 import { svFnMarks, svFnTaskHas, svFnTaskHtml, svFnWaiting } from './188-frame-notes.js';
-import { _prodAssetState, _prodLinkSource, _prodLinkTrouble, _prodState } from './210-production-state-writes.js';
-import { _prodAttributionResolved, _prodCanWrite, _prodDisplayClient, _prodFmtDate, _prodIssue, _prodIssues, _prodWriteTeam } from './220-production-attribution-views.js';
-import { _prodCommentNormalize, _prodComments, _prodDescriptionHTML, _prodRunPickerWrite } from './230-production-create-comments.js';
-import { _prodSavesLink, _prodSavesPut } from './235-production-save-line.js';
+import { _prodAssetState, _prodState } from './210-production-state-writes.js';
+import { _prodAttributionResolved, _prodDisplayClient, _prodFmtDate, _prodIssue, _prodIssues, _prodWriteTeam } from './220-production-attribution-views.js';
+import { _prodCommentNormalize, _prodComments, _prodDescriptionHTML } from './230-production-create-comments.js';
+import { _prodSavesLink } from './235-production-save-line.js';
 import { svTrialProdStatusWords } from './245-production-trial-versions.js';
 import { _prodRender } from './260-production-refresh-boot.js';
     /* THE TASK OPENS ON THE WORK (Sidney, 23 Dec 2026). An issue in SyncLinear used to open on raw links and a table of
        files; the video was a link and what to change was at the very bottom. Now, on a video or a thumbnail that is still
        being worked on:
 
-         - the cut (or the picture) is on the page, with what to change next to it and one button that sends the new one;
-         - the description stays whole, and is edited where it stands. It comes first, except when changes were asked: then
-           the changes do, and the description follows them;
+         - the description comes first, always (Sidney, 23 Dec, after seeing it below the changes): whole, and edited where
+           it stands;
+         - then the cut (or the picture), with what to change next to it. No button that sends the new one: a new cut is
+           stacked on the old one in Frame.io, so its link stays, and the status is changed where it always was;
          - the client's rules stand in the side column (under the files where there is no side column): a few of the lines
            the Templates page shows, never the whole page.
 
        A post's parent, a batch and a trial card's versions (245 has a block of its own for those) stay as they were. */
     const PTW_OVER = /^(approved|scheduled|posted|archived|canceled|duplicate)$/;
     const PTW_STAGE_WAIT_MS = 400;   // an issue flipped past is not worth asking Frame.io about
-    let _ptwAsked = '';              // the open issue whose changes stand on top: they stay there after it was sent
-    let _ptwSend = null;             // { id, draft, error }: the open "Send the new cut" box
     let _ptwTimer = 0;
     let _ptwNoRules = false;         // the page that holds the rules could not be fetched: the card stays away
 
@@ -65,48 +64,6 @@ import { _prodRender } from './260-production-refresh-boot.js';
         return notes + (d.status === 'tweak' ? _ptwCommentsHtml(d, url, !!notes) : '');
     }
 
-    /* ---------- send the new one ---------- */
-    function _ptwSendHtml(d) {
-        if (d.status !== 'tweak' || !_prodCanWrite(d, 'status') || !_prodAssetState(d.id, d).scopeSignature) return '';
-        const id = _jsAttrArg(d.id), what = _ptwVideo(d) ? 'Send the new cut' : 'Send the new thumbnail';
-        if (!_ptwSend || _ptwSend.id !== d.id) return '<button type="button" class="prod-assets-action prod-assets-save prod-send-open" onclick="svTaskSendOpen(' + id + ')">' + what + '</button>';
-        const help = _ptwVideo(d) ? 'If you added it as a new version on Frame.io, the link stays the same. If not, paste the new one.' : 'If you replaced the file in its place, the link stays the same. If not, paste the new one.';
-        return '<form class="prod-send" onsubmit="return svTaskSend(event,' + id + ')" onkeydown="svTaskSendKey(event)"><label class="prod-send-h" for="prodSendLink">' + what + '</label><p class="prod-send-p">' + help + '</p>'
-            + '<input id="prodSendLink" class="prod-assets-input" type="url" maxlength="2048" autocomplete="off" spellcheck="false" placeholder="Paste the link to the file" value="' + _calEscAttr(_ptwSend.draft) + '" oninput="svTaskSendText(this.value)">'
-            + (_ptwSend.error ? '<div class="prod-assets-error" role="alert">' + _calEsc(_ptwSend.error) + '</div>' : '')
-            + '<div class="prod-assets-editor-actions"><span class="prod-spacer"></span><button type="button" class="prod-assets-action" onclick="svTaskSendClose()">Cancel</button><button type="submit" class="prod-assets-action prod-assets-save">Send for review</button></div></form>';
-    }
-    function svTaskSendOpen(id) {
-        const d = _prodIssue(id);
-        if (!d) return;
-        _ptwSend = { id: d.id, draft: _ptwUrl(d), error: '' };
-        _prodRender();
-        const box = document.getElementById('prodSendLink');
-        if (box) { box.focus(); box.select(); }
-    }
-    function svTaskSendClose() {
-        _ptwSend = null;
-        _prodRender();
-        const btn = document.querySelector('.prod-send-open');
-        if (btn) btn.focus();
-    }
-    const svTaskSendText = value => { if (_ptwSend) _ptwSend.draft = value; };
-    // Escape closes the box; it is not also the Escape that leaves the issue.
-    function svTaskSendKey(event) { if (event.key === 'Escape') { event.preventDefault(); event.stopPropagation(); svTaskSendClose(); } }
-    // The link first when it changed, then the status: the save line (235) keeps that order, and without the link the status does not go either.
-    function svTaskSend(event, id) {
-        event.preventDefault();
-        const d = _prodIssue(id);
-        if (!d || !_ptwSend || _ptwSend.id !== d.id) return false;
-        const value = _ptwSend.draft.trim(), changed = value !== _ptwUrl(d);
-        _ptwSend.error = !value ? 'Paste the link to the file first.' : changed ? _prodLinkTrouble(d, 'attachment', value) : '';
-        if (_ptwSend.error) { _prodRender(); document.getElementById('prodSendLink')?.focus(); return false; }
-        _ptwSend = null;
-        if (changed) _prodSavesPut('attachment', d, value, _prodLinkSource(d, 'deliverable_file'), 'Deliverable file updated');
-        _prodRunPickerWrite('status', [d.id], 'smm', { skipFileCheck: true });
-        return false;
-    }
-
     /* ---------- the client's rules ---------- */
     function _ptwRulesBody(d) {
         if (!_prodAttributionResolved(d)) return '';
@@ -130,21 +87,18 @@ import { _prodRender } from './260-production-refresh-boot.js';
     }
 
     /* ---------- the page ---------- */
-    // The work and the description, in their order.
+    // The description, then the work.
     function svTaskWorkHtml(d, descriptionHtml) {
         if (!_ptwOn(d)) return descriptionHtml;
-        if (d.status === 'tweak') _ptwAsked = d.id; else if (_ptwAsked !== d.id) _ptwAsked = '';
-        const media = _ptwMediaHtml(d, _ptwUrl(d)), asked = _ptwAskedHtml(d), send = _ptwSendHtml(d);
-        if (!media && !asked && !send) return descriptionHtml;
-        const work = '<div class="prod-work' + (media ? '' : ' is-bare') + '" data-prod-work="' + _calEscAttr(d.id) + '">' + media
-            + '<div class="prod-work-side"><div class="prod-asked" data-prod-asked="' + _calEscAttr(d.id) + '">' + asked + '</div>' + send + '</div></div>';
-        return _ptwAsked === d.id ? work + descriptionHtml : descriptionHtml + work;
+        const media = _ptwMediaHtml(d, _ptwUrl(d)), asked = _ptwAskedHtml(d);
+        if (!media && !asked) return descriptionHtml;
+        return descriptionHtml + '<div class="prod-work' + (media ? '' : ' is-bare') + '" data-prod-work="' + _calEscAttr(d.id) + '">' + media
+            + '<div class="prod-work-side"><div class="prod-asked" data-prod-asked="' + _calEscAttr(d.id) + '">' + asked + '</div></div></div>';
     }
     // After every drawing (260): the player goes into its place, and one that lost its place stops.
     function svTaskWorkDrawn() {
         const host = document.querySelector('#prodRoot [data-prod-cut]'), at = svFrameStageHost();
         if (at && at.matches('[data-prod-cut]') && at !== host) svFrameStageUnmount();
-        if (_ptwSend && _ptwSend.id !== _prodState.openId) _ptwSend = null;
         clearTimeout(_ptwTimer);
         if (!host) return;
         const go = () => {
@@ -165,8 +119,4 @@ import { _prodRender } from './260-production-refresh-boot.js';
     window.addEventListener('sv-frame-asked', () => { if (document.querySelector('#prodRoot [data-prod-detail]')) _prodRender(); });
     window.addEventListener('sv-rules-ready', () => { if (document.querySelector('#prodRoot .prod-rules')) _prodRender(); });
 
-    // ---- window exports (generated by `node scripts/check-modules.js --write-window-exports`; do not edit) ----
-    Object.assign(window, {
-        svTaskSend, svTaskSendClose, svTaskSendKey, svTaskSendOpen, svTaskSendText
-    });
 export { svTaskRulesInlineHtml, svTaskRulesSideHtml, svTaskWorkDrawn, svTaskWorkHtml };

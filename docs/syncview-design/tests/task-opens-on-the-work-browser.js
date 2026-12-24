@@ -2,15 +2,14 @@
 /* task-opens-on-the-work-browser.js -- a task in SyncLinear opens on the work (Sidney, 23 Dec 2026; src 246). Fully
  * mocked: nothing reaches a live backend.
  *
- *   A changes asked: the cut plays on the page, what to change is next to it, then the description, then the files;
- *     a time moves the video, a redraw never stops it, and leaving the task does
- *   B "Send the new cut": Escape and Cancel close only the box, a bad link is said, the same link sends only the status,
- *     a new one goes first, and nothing moves away after sending
- *   C new work: the description first, whole and editable; no button to send
- *   D a thumbnail: its picture, the words asked for in SyncView, its own button
+ *   A changes asked: the description first, whole; then the cut, which plays on the page, with what to change next to it;
+ *     then the files. A time moves the video, a redraw never stops it, and leaving the task does
+ *   B no button that sends the new cut: the link stays when a cut is stacked in Frame.io, the status is changed as before
+ *   C new work: the same order, edited where it stands; no cut yet, no empty box
+ *   D a thumbnail: its picture and the words asked for in SyncView
  *   E the client's rules: a few lines in the side column, under the files where there is none, nothing without a brief
  *   F Files: the finished file first, a word next to a link only when something is wrong
- *   G approved work, a batch and people who may not change the status see no box
+ *   G approved work and a batch see no box
  *
  * SHOTS=<folder> saves pictures.
  */
@@ -90,7 +89,7 @@ const PARTS = {
     ok(await until(() => p.locator('.prod-cut .fv-player[data-state="ready"]').count()), 'A: the cut is on the page, ready to play');
     ok(await until(async () => /What to change in the video/.test(await T(w, '.prod-asked'))) && await p.locator('.prod-asked .fv-ask-r').count() === 3, 'A: what to change is next to it');
     const o = await w.order();
-    ok(upward(o.title, o.work, o.desc, o.files, o.talk), 'A: title, the work, the description, the files, the talk ' + JSON.stringify(o));
+    ok(upward(o.title, o.desc, o.work, o.files, o.talk), 'A: title, the description, the work, the files, the talk ' + JSON.stringify(o));
     ok(/why rest is not laziness/.test(await T(w, '[data-prod-description]')) && /Show the book when it is named/.test(await T(w, '[data-prod-description]')), 'A: the description is whole');
     const box = await p.evaluate(() => { const a = document.querySelector('.prod-cut').getBoundingClientRect(), b = document.querySelector('.prod-asked').getBoundingClientRect(); return { side: b.left >= a.right, top: Math.abs(a.top - b.top), h: a.height }; });
     ok(box.side && box.top < 8 && box.h > 300, 'A: side by side ' + JSON.stringify(box));
@@ -103,36 +102,15 @@ const PARTS = {
     await sleep(300);
     ok(await p.locator('.prod-cut video').evaluate(v => v.__same && !v.paused && v.currentTime > 5) && w.net.video <= 2, 'A: a redraw leaves the playing video alone');
 
-    await p.getByRole('button', { name: 'Send the new cut' }).click();
-    ok(await p.locator('#prodSendLink').inputValue() === 'https://f.io/FixtureTask' && await p.locator('#prodSendLink').evaluate(e => e === document.activeElement), 'B: the box opens on the link it has');
-    await w.shot('2-send-the-new-cut');
-    await p.keyboard.press('Escape');
-    ok(!await p.locator('.prod-send').count() && await p.locator('.prod-activity').count() && await p.locator('.prod-send-open').evaluate(e => e === document.activeElement), 'B: Escape closes the box and only the box');
-    await p.locator('.prod-send-open').click();
-    await p.locator('#prodSendLink').fill('not a link');
-    await p.evaluate(() => _prodRender());
-    ok(await p.locator('#prodSendLink').inputValue() === 'not a link', 'B: a redraw keeps what is typed');
-    await p.locator('.prod-send').evaluate(f => { f.noValidate = true; });
-    await p.getByRole('button', { name: 'Send for review' }).click();
-    ok(await p.locator('.prod-send .prod-assets-error').count() === 1 && !w.net.writes.length, 'B: a link that is none is said, nothing is saved: ' + await T(w, '.prod-send .prod-assets-error'));
-    await p.locator('#prodSendLink').fill('https://f.io/NewCut');
-    await p.getByRole('button', { name: 'Send for review' }).click();
-    ok(await until(() => w.net.writes.length >= 2) && w.net.writes[0].operation === 'attachment' && /NewCut/.test(JSON.stringify(w.net.writes[0])) && w.net.writes[1].operation === 'status' && w.net.writes[1].status === 'smm_approval', 'B: the new link first, then For SMM Approval ' + w.net.writes.map(x => x.operation + ':' + (x.status || '')).join(' '));
+    ok(!await p.getByRole('button', { name: /^Send/ }).count(), 'B: no button that sends the new cut');
+    await p.evaluate(() => _prodRunPickerWrite('status', ['del_vid_1'], 'smm'));
+    ok(await until(() => w.net.writes.length === 1) && w.net.writes[0].operation === 'status' && w.net.writes[0].status === 'smm_approval', 'B: the status goes as before');
     const after = await w.order();
-    ok(!await p.locator('.prod-send, .prod-send-open').count() && upward(after.title, after.work, after.desc, after.files), 'B: sent: the button goes, nothing moves');
-    ok(await until(() => p.locator('.prod-cut .fv-player[data-state="ready"]').count()) && /NewCut/.test(await p.locator('.prod-cut').getAttribute('data-prod-cut')), 'B: the new cut plays');
+    ok(upward(after.title, after.desc, after.work, after.files) && await p.locator('.prod-cut video').evaluate(v => v.__same), 'B: and nothing moves');
     await p.locator('.prod-cut video').evaluate(v => { window.__v = v; v.muted = true; return v.play(); });
     await p.evaluate(() => _prodSetView('board'));
     ok(await until(() => p.evaluate(() => window.__v.paused)), 'A: leaving the task stops the video');
     ok(!w.errors.length, 'no page errors ' + w.errors.join(' | '));
-    await w.S.close();
-  },
-  async same() {
-    const w = await world(), p = w.page;
-    await w.task('del_vid_1');
-    await p.getByRole('button', { name: 'Send the new cut' }).click();
-    await p.getByRole('button', { name: 'Send for review' }).click();
-    ok(await until(() => w.net.writes.length) && (await sleep(700), w.net.writes.length === 1) && w.net.writes[0].operation === 'status', 'B: the same link sends only the status');
     await w.S.close();
   },
   async fresh() {
@@ -140,7 +118,7 @@ const PARTS = {
     await w.task('del_vid_1');
     ok(await until(() => p.locator('.prod-cut .fv-player[data-state="ready"]').count()), 'C: the cut is there');
     const o = await w.order();
-    ok(upward(o.title, o.desc, o.work, o.files) && !await p.locator('.prod-send-open').count(), 'C: new work opens on the description ' + JSON.stringify(o));
+    ok(upward(o.title, o.desc, o.work, o.files), 'C: new work opens on the description ' + JSON.stringify(o));
     await w.shot('3-new-work');
     await p.locator('[data-prod-description] .prod-desc').first().click();
     ok(await until(() => p.locator('[data-prod-description-control]').count()), 'C: and it is edited where it stands');
@@ -156,7 +134,7 @@ const PARTS = {
     await w.task('del_gra_1');
     ok(await until(() => p.evaluate(() => { const i = document.querySelector('.prod-pic img'); return i && i.naturalWidth > 0; })), 'D: the thumbnail is on the page');
     ok(await until(async () => /What to change[\s\S]*Kasper[\s\S]*The title is hard to read on the sky\./.test(await T(w, '.prod-asked'))), 'D: with the words asked for in SyncView');
-    ok(await p.getByRole('button', { name: 'Send the new thumbnail' }).count() === 1 && await p.getByRole('button', { name: 'Open its video' }).count() === 1, 'D: its own button, and the way to its video');
+    ok(await p.getByRole('button', { name: 'Open its video' }).count() === 1 && !await p.getByRole('button', { name: /^Send/ }).count(), 'D: and the way to its video');
     ok(await until(async () => /Look[\s\S]*white serif/.test(await T(w, '.prod-right .prod-rules'))) && !/Music|studio wall|Zooms/.test(await T(w, '.prod-right .prod-rules')), 'E: a designer sees the lines about pictures');
     await w.shot('4-thumbnail-task');
     await p.getByRole('button', { name: 'Open its video' }).click();

@@ -1,15 +1,13 @@
-# A task in SyncLinear opens on the work: the cut, what to change, and one button that sends the new one
+# A task in SyncLinear opens on the work: the description, the cut, and what to change next to it
 
-- **Why:** a task opened on raw links and a table of files. The video was a link to another site, what to change was at the bottom,
-  and sending a new cut took a link in one place and a status in another. The owner picked the idea on 23 December, with one condition:
-  the description stays on every sub-issue.
+- **Why:** a task opened on raw links and a table of files. The video was a link to another site, and what to change was at the bottom.
+  The owner picked the idea on 23 December, with one condition: the description stays on every sub-issue.
 - **The work** (`src/index/246-production-task-work.js.part`): on a video or a thumbnail that is not approved yet, the cut plays on the
   page (187's player) or the picture shows, with what to change next to it. That is the list from Frame.io with Done and Can't do it,
   whose times now move the video, then what was asked in SyncView only. A round saved in both places is shown once.
-- **Send the new cut** shows in Tweak Needed. It opens on the link the task has, saves it only when it changed, and then moves the task
-  to For SMM Approval. Both go through the save line (235), so without the link the status does not go either.
-- **The description** is whole and edited where it stands. It comes first, except when changes were asked: then they do, and the
-  description follows. After sending, nothing moves while the task stays open.
+- **The description** comes first on every task, whole and edited where it stands.
+- **No "Send the new cut" button.** It was built and taken out before the merge, after the owner saw the pictures: a new cut is stacked
+  on the old one in Frame.io, so there is never a new link. The status and the file's link are changed where they always were.
 - **The client's rules** are in the side column, or under the files where there is none: what they often ask, what to avoid and the music
   for an editor, the lines about pictures for a designer. They come from the client's brief on Templates. No brief, no card.
 - **Files** is the new name of Assets. The finished file is first, and a word stands next to a link only when something is wrong with it.
