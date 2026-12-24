@@ -132,6 +132,23 @@ function eq(a, b, m) { ok(JSON.stringify(a) === JSON.stringify(b), m + (JSON.str
   vs = [v('A', { smm_ok_at: T0, kasper_ok_at: T0 }), v('B', { status: 'dropped' })];
   d = V.decideRules(vs, { cardStatus: 'Client Approval', mainLink: lnk, now: NOW });
   eq(d.parts, {}, 'decide: a card with a version through Kasper keeps him on the route and converts nothing');
+  // Turning trials on (Sidney, 23 Dec 2026): what the account manager has not approved on the card does not go to the client with the video.
+  {
+    const card = (caption, graphic) => ({ video_status: 'Approved', graphic_status: graphic || 'Approved', caption_status: caption });
+    const now3 = (c) => { const x = v('A', { parts: V.startParts({ first: true, card: c, current: { video: lnk, thumbnail: 't', caption: 'c|' } }) });
+      const p = V.decideRules([x], { cardStatus: c.video_status, card: c, mainLink: lnk, now: NOW }).parts[x.id];
+      return words(p ? Object.assign({}, x, { parts: p }) : x, [x]); };
+    eq(now3(card('For SMM Approval')), ['Approved', 'Approved', 'For SMM Approval'], 'trial on: a caption that waits for the account manager goes on waiting');
+    eq(now3(card('In Progress')), ['Approved', 'Approved', 'In Progress'], '... one still being written stays so');
+    eq(now3(card('Kasper Approval')), ['Approved', 'Approved', 'Kasper Approval'], '... one with Kasper stays with Kasper');
+    eq(now3(card('Approved', 'For SMM Approval')), ['Approved', 'For SMM Approval', 'Approved'], '... and the thumbnail by the same rule');
+    // Versions made before the trial was on have no parts of their own yet.
+    const old = (c) => { const two = [v('A'), v('B')], p = V.decideRules(two, { cardStatus: c.video_status, card: c, mainLink: lnk, now: NOW }).parts;
+      const then = two.map((x) => Object.assign({}, x, { parts: p[x.id] }));
+      return then.map((x) => words(x, then)); };
+    ok(old(card('For SMM Approval')).every((w) => w[0] === 'Client Approval' && w[1] === 'Client Approval' && w[2] === 'For SMM Approval'), 'trial on over older versions: the unread caption waits for the account manager');
+    ok(old(card('Approved')).every((w) => w[2] === 'Client Approval'), '... an approved one goes on as before');
+  }
   // (plan) a v2 card moved to Client Approval in Production leaves every unreviewed version unanswerable by the client
   vs = [v('A', { parts: allParts() }), v('B', { parts: allParts({ smm_ok_at: T0 }) })];
   ok(vs.every((x) => V.PARTS.every((p) => !V.clientMayAnswer(x, p, vs, { cardStatus: 'Client Approval' }))), '(plan) moved to Client Approval in Production: no unreviewed version is answerable by the client');

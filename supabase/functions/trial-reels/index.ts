@@ -656,7 +656,7 @@ async function decideIfDue(supabase: SupabaseClient, client: string, postId: str
   const rec = sw.swap_record as JsonMap | null;
   if (rec && rec.state === "pending") return versions;
   if (!on.v2) return versions;
-  const d = V2.decideRules(versions, { cardStatus: card.video_status, mainLink: link, now: new Date().toISOString() });
+  const d = V2.decideRules(versions, { cardStatus: card.video_status, card, mainLink: link, now: new Date().toISOString() });
   const seen = Object.fromEntries(versions.map((v) => [v.id, v.updated_at]));
   const { data, error } = await supabase.rpc("trial_rules_decide", { p_client: client, p_post_id: postId, p_rules: d.rules,
     p_card_letter: d.card_letter, p_parts: d.parts || {}, p_seen: seen });
@@ -876,6 +876,7 @@ async function undoWritten(supabase: SupabaseClient, versions: Version[], writte
    could not settle something (`again`: another write at the same moment, a move whose history line is still on its way)
    is done once more after a moment, and otherwise by the next one. */
 const ROUTE_PASSES = 3, ROUTE_AGAIN_MS = 1200;
+const archived = (card: JsonMap) => clean(card.status, 40) === "Archived";
 type Look = { pushed: boolean; again: boolean; ended?: boolean };
 const pause = (ms: number) => new Promise((res) => setTimeout(res, ms));
 async function reconcileCard(supabase: SupabaseClient, client: string, postId: string, on: On, own = ""): Promise<boolean> {
@@ -945,7 +946,7 @@ async function lastMove(supabase: SupabaseClient, itemId: string): Promise<JsonM
 async function settleAfterEnd(supabase: SupabaseClient, client: string, postId: string, on: On): Promise<void> {
   try {
     const [sw, rows, card] = await Promise.all([readSwitch(supabase, client, postId), readVersionRows(supabase, client, postId), readCard(supabase, client, postId)]);
-    if (!sw || !isV2(sw) || !sw.trial_closed_at) return;
+    if (!sw || !isV2(sw) || !sw.trial_closed_at || archived(card)) return;
     const versions = versionsSeen(rows, sw, on), cardLetter = clean(sw.card_letter, 1) || "A", v = versions.find((x) => x.letter === cardLetter);
     if (!v) return;
     const current = currentOf(versions, card, cardLetter, await mainLink(supabase, card)), ended = Date.parse(String(sw.trial_closed_at)) || 0;
@@ -1053,6 +1054,9 @@ async function readItem(supabase: SupabaseClient, id: string, rw: unknown, compo
 async function reconcileOnce(supabase: SupabaseClient, client: string, postId: string, on: On, own: string): Promise<Look> {
   const [sw, rows, card] = await Promise.all([readSwitch(supabase, client, postId), readVersionRows(supabase, client, postId), readCard(supabase, client, postId)]);
   if (!sw || !isV2(sw)) return { pushed: false, again: false };
+  // An archived card's tasks are parked in Backlog on purpose: nothing is judged or moved until it is restored. Only a step that places
+  // the card itself still finishes.
+  if (!own && archived(card)) return { pushed: false, again: false };
   const cardLetter = clean(sw.card_letter, 1) || "A";
   let versions = versionsSeen(rows, sw, on);
   // A card with a winner, or whose trial ended, is an ordinary card: only the pick's or Clear's own step moves it (2.2 item 7), and
@@ -1062,6 +1066,8 @@ async function reconcileOnce(supabase: SupabaseClient, client: string, postId: s
   const placed = !!sw.scheduled_at || !!clean(sw.winner_letter, 1) || versions.some((v) => v.status === "on trial");
   const parts = Route.COMPONENTS as [string, string][], itemOf = (key: string) => (key ? clean(card[key], 80) : "");
   const items = new Map(await Promise.all(parts.filter(([, key]) => itemOf(key)).map(async ([component, key]) => [component, await readItem(supabase, itemOf(key), sw.route_written, component)] as const)));
+  // Archived between our read of the card and of its tasks.
+  if (!own && [...items.values()].some((it) => it?.item.status === "backlog") && archived(await readCard(supabase, client, postId))) return { pushed: false, again: false };
   const link = clean(items.get("video")?.item.file_url, 2048) || clean(card.asset_url, 2048);
   const current = () => currentOf(versions, card, cardLetter, link);
   const computedOf = (component: string) => Route.computedFor(versions, sw, component, current()) as string | null;

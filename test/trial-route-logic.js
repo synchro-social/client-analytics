@@ -53,6 +53,14 @@ const eq = (a, b, m) => ok(JSON.stringify(a) === JSON.stringify(b), m + (JSON.st
   eq([j2.judged_id, j2.yield, j2.person.from, j2.person.to], [7, 'Tweaks Needed', 'Tweaks Needed', 'For SMM Approval'], 'judge: a person\'s moves yield the computed value; the batch\'s first from, its newest to (round 18 L5)');
   eq(R.judge(st, [ev(8, 'in_progress', 'scheduled')], 'Scheduled').yield, null, 'judge: a move onto the computed value yields nothing (the person agrees; round 18 M6)');
 
+  // Archive and restore (24 Dec 2026)
+  const cal = (id, from, to) => ({ id, from_status: from, to_status: to, payload: { surface: 'calendar' } });
+  eq(R.judge(st, [cal(6, 'kasper_approval', 'backlog')], 'Kasper Approval'), { judged_id: 6, yield: null, person: null, changed: true }, 'judge: an archive that parks the task in Backlog is nobody\'s move');
+  eq(R.judge(st, [cal(6, 'kasper_approval', 'backlog'), cal(7, 'backlog', 'backlog'), cal(8, 'backlog', 'kasper_approval')], 'Kasper Approval').person, null, 'judge: nor is the restore that brings it back, parked twice or not');
+  eq(R.judge(st, [cal(6, 'kasper_approval', 'backlog'), cal(7, 'backlog', 'smm_approval')], 'Kasper Approval').person.to, 'For SMM Approval', 'judge: a move to anywhere else is a person\'s');
+  eq(R.judge(st, [cal(6, 'backlog', 'kasper_approval')], 'For SMM Approval').person.to, 'Kasper Approval', 'judge: so is a press on a task that simply started in Backlog');
+  eq(R.judge(st, [{ ...cal(6, 'smm_approval', 'backlog'), payload: { surface: 'production' } }], 'For SMM Approval').person.to, 'In Progress', 'judge: and Backlog set in Production');
+
   // What a person's move does to the versions (map rules 14 to 16)
   const held = () => Object.assign(V.emptyPart(), { held: true });
   const smm = () => V.emptyPart(), client = () => Object.assign(V.emptyPart(), { smm_ok_at: 't', kasper_ok_at: 't' });
