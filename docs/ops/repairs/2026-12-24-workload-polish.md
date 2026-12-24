@@ -17,7 +17,7 @@ and nothing can be saved from it.
 - The client box works with the arrows, Enter and Escape. Escape closes the list and no longer clears the client.
 - Needs assignment shows long-named work by number ("1 to 4"); the names are in the tip.
 - An opened client group stays open after a refresh or Back (kept for the tab only).
-- The pop-up keeps one width and never causes a sideways scrollbar; a failed load offers "Try again".
+- The pop-up keeps one width and never causes a sideways scrollbar; a failed load says so in one sentence, with "Try again", and a press shows the loading shape at once.
 - Plan + Due Date on a 1024 screen no longer squeezes a client name to one letter a line.
 - A window that was narrow for a moment gets its arrow signs and Refresh button back (`099`).
 

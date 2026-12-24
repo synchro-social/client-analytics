@@ -458,6 +458,8 @@ import { _prodApplyGatewayRow } from './230-production-create-comments.js';
         if (shouldRebaseMirror) wlState.sourceSyncedAt = null;
         wlState.refreshing = true;
         wlSpinnerOn();
+        // After a failed load the Refresh button may be tucked away: the board itself shows the try is under way.
+        if (wlState.error) renderWorkloadAll();
         try {
             const payload = await wlLoadSnapshot(true, null);
             if (!document.querySelector('.workload-view')) return;
@@ -2527,8 +2529,12 @@ import { _prodApplyGatewayRow } from './230-production-create-comments.js';
             bodyEl.innerHTML = _svLoadingSkeletonHtml('workload');
             return;
         }
+        if (wlState.error && wlState.refreshing && !hasAnyData) {
+            bodyEl.innerHTML = _svLoadingSkeletonHtml('workload');
+            return;
+        }
         if (wlState.error && !hasAnyData) {
-            bodyEl.innerHTML = '<div class="workload-error">Could not load Workload: ' + wlEscape(wlState.error) + ' <button type="button" class="workload-error-retry" data-wl-nav="refresh">Try again</button></div>';
+            bodyEl.innerHTML = '<div class="workload-error"><span data-tip="' + wlEscape(wlState.error) + '">Workload could not load.</span> <button type="button" class="workload-error-retry" data-wl-nav="refresh">Try again</button></div>';
             return;
         }
         if (wlState.loading && !hasAnyData) {

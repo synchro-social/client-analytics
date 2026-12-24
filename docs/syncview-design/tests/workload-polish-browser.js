@@ -138,6 +138,15 @@ const issues = [
     await H.waitForPlanSettled(p); await wait(500);
     expect(await p.locator('details.workload-day-client-group[open]').count() === 1, 'the opened client is still open');
     expect(h.state.pageErrors.length === 0, 'no page error (' + h.state.pageErrors.join(' | ') + ')');
+    console.log('--- a load that failed, and Try again');
+    await p.evaluate(() => { wlState.planned = []; wlState.nowWorking = []; wlState.undated = []; wlState.unassigned = []; wlState.error = 'Workload could not load a complete snapshot. Please retry.'; wlState.loading = false; wlState.planStatus = 'ready'; renderWorkloadAll(); });
+    const failed = p.locator('#wlBody .workload-error');
+    expect((await failed.innerText()).replace(/\s+/g, ' ').trim() === 'Workload could not load. Try again', 'one sentence and the button');
+    h.state.holdNativeRead();
+    await failed.locator('button').click(); await wait(150);
+    expect(await p.locator('#wlBody .sv-skeleton-line').count() > 0 && await failed.count() === 0, 'a press shows the loading shape at once');
+    h.state.releaseNative(); await p.waitForSelector('.workload-day-card');
+    expect(await failed.count() === 0, 'and the board comes back');
     console.log('workload-polish-browser: all ' + checks + ' checks passed');
   } finally { await h.close(); }
 })().catch(error => { console.error(error && error.stack || error); process.exit(1); });
