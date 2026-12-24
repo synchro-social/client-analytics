@@ -1,13 +1,13 @@
 import { _syncviewStaffIdentityForHeaders } from './100-onboarding-staff-controls.js';
 import { _writeUiPrincipalKey } from './120-calendar-flags-write-repair.js';
-import { _calMsgAudience, _calSetFocusRequest, calState } from './130-calendar-model-cache.js';
+import { _calMsgAudience } from './130-calendar-model-cache.js';
 import { _svDraftRead } from './131-core-html.js';
 import { COMP_LABELS } from './180-calendar-native-post-media.js';
 import { _calFmtCommentTime, _calNoteAuthorName, _noteOutboxAsComment, _noteOutboxDrop, _noteOutboxFor } from './190-calendar-approval-comments.js';
 import { _msgCanUse, _msgClientName, _msgIsMine, _msgLastAsNote, _msgLoad, _msgLocalDay, _msgOnDraft, _msgPhone, _msgReply, _msgSendQueued, _msgState, _msgUnreadConversations } from './326-core-messages-inbox.js';
-import { svpAll, svpCalm, svpEsc, svpGo, svpHere, svpIcon, svpOn, svpOne, svpPage, svpPicIn, svpSay, svpSheet, svpTag, svpView, svpWhen } from './410-phone-base.js';
-import { svpCalShow } from './420-phone-calendar.js';
+import { svpAll, svpCalm, svpEsc, svpIcon, svpOn, svpOne, svpPage, svpPicIn, svpSay, svpSheet, svpTag, svpView, svpWhen } from './410-phone-base.js';
 import { svpBlocks, svpGrow, svpNoteHtml, svpNoteMenu, svpNoteTap, svpPut, svpReads, svpToSlack, svpWriteHtml, svpWriteWire } from './435-phone-notes.js';
+import { svpPostFrom } from './440-phone-today.js';
     /* THE NEW PHONE INTERFACE: Messages. The list, and one conversation as a page over it. What is in it, what is new,
        reading and answering are the inbox's own (326); notes look as they do on a post (435). Nothing is copied: every
        draw reads _msgState, so a change of sign-in empties this too. */
@@ -160,12 +160,8 @@ import { svpBlocks, svpGrow, svpNoteHtml, svpNoteMenu, svpNoteTap, svpPut, svpRe
         _svpMgBox(c);
         T.box.focus({ preventScroll: true });
     }
-    /* The post itself: the Calendar of its client, with the post open. 326 loads another client the same way when the
-       person goes back from Messages. Back from the post leads to this conversation again, its words still in the box. */
-    function _svpMgPost(c) {
-        const name = _msgClientName(c), id = c.post_id;
-        svpGo('calendar', () => { _svpMg.want = id; if (name && calState.client !== name) _calSetFocusRequest({ client: name, cardId: null }); svpCalShow(id, () => { if (svpHere() === 'calendar') window.svpStep.leave(() => history.back()); return null; }); });
-    }
+    // The post itself, on the Calendar of its client. Back from it leads to this conversation again, its words still in the box.
+    const _svpMgPost = c => svpPostFrom({ pid: String(c.post_id), name: _msgClientName(c), talk: String(c.post_id) });
     function _svpMgOpen(id) {
         const c = _svpMgOf(id);
         if (!c || _svpMg.page) return;

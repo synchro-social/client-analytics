@@ -228,15 +228,22 @@ import { svpOpen } from './430-phone-post.js';
         const S = _svpTdy, name = tdyState.data?.names[x.slug];
         if (S.open || !name) return;
         S.top = S.box.scrollTop;
-        const O = S.open = { pid: String(x.id), slug: x.slug, name, tile, k: x.k, at: Date.now() };
+        const O = { pid: String(x.id), slug: x.slug, name, tile, k: x.k };
         O.wait = setTimeout(() => tile.classList.add('svp-spin'), 220);
-        O.home = () => _svpTdyBack(O);
-        svpGo('calendar', () => svSharedClientNote(name));
-        Promise.resolve().then(() => {
-            if (svpHere() !== 'calendar') return _svpTdyGiveUp(O);
-            // The Calendar under it is not a place of its own: the post is the step, and one Back is Today.
-            O.held = true; window.svpStep.whole({ post: O.pid, client: name, slug: O.slug }, () => { O.held = false; _svpTdyGiveUp(O); });
-            _svpTdyHold(true); _svpTdyWait(O);
+        svpPostFrom(O);
+    }
+    /* A post opened from another page: { pid, name (its client) }. The Calendar under it is not a place of its own: the post
+       is the step, and one Back is that page again. talk: it was opened from that conversation, which opens again too (445). */
+    function svpPostFrom(O) {
+        _svpTdy.open = O; O.at = Date.now(); O.home = () => _svpTdyBack(O);
+        window.svpStep.leave(() => {
+            svSharedClientNote(O.name); navTo('calendar');
+            Promise.resolve().then(() => {
+                if (svpHere() !== 'calendar') return _svpTdyGiveUp(O);
+                O.held = true; window.svpStep.whole({ post: O.pid, client: O.name, slug: O.slug, talk: O.talk }, () => { O.held = false; _svpTdyGiveUp(O); });
+                if (!O.talk) _svpTdyHold(true);
+                _svpTdyWait(O);
+            });
         });
     }
     function _svpTdyWait(O) { svpCalShow(O.pid); O.tick = setInterval(_svpTdyLook, 150); _svpTdyLook(); }
@@ -247,7 +254,7 @@ import { svpOpen } from './430-phone-post.js';
         if (_isClientLink || !at) return null;
         if (at.talk && here === 'messages') { window.svpTell('talk', at.talk); return () => window.svpTell('talk', ''); }
         if (!at.post || here !== 'calendar') return null;
-        const O = _svpTdy.open = { pid: String(at.post), slug: at.slug, name: at.client || '', at: Date.now(), held: true, home: null };
+        const O = _svpTdy.open = { pid: String(at.post), slug: at.slug, name: at.client || '', talk: at.talk, at: Date.now(), held: true, home: null };
         if (at.whole) O.home = () => _svpTdyBack(O);
         setTimeout(() => { if (O.held) _svpTdyWait(O); }, 0);
         return () => { O.held = false; _svpTdyGiveUp(O); };
@@ -255,6 +262,7 @@ import { svpOpen } from './430-phone-post.js';
     function _svpTdyGiveUp(O, words) {
         clearTimeout(O.wait); clearInterval(O.tick); O.tile?.classList.remove('svp-spin');
         if (_svpTdy.open === O) _svpTdy.open = null;
+        if (O.talk && !O.on) window.svpTell('talk', O.talk);
         if (O.held) { O.held = false; window.svpStep.leave(() => {}); }
         _svpTdyHold(false);
         if (words) svpSay(words);
@@ -279,6 +287,7 @@ import { svpOpen } from './430-phone-post.js';
     function _svpTdyBack(O) {
         const S = _svpTdy;
         if (S.open === O) S.open = null;
+        if (O.talk) { window.svpTell('talk', O.talk); return null; }
         if (svpHere() !== 'calendar') return null;
         S.went = { pid: O.pid, slug: O.slug, name: O.name, till: Date.now() + 9000 };
         clearTimeout(S.again); S.again = setTimeout(() => { if (svpHere() === 'today') svpTodayPaint(); }, 9100);
@@ -381,4 +390,4 @@ import { svpOpen } from './430-phone-post.js';
     }
     addEventListener('online', _svpTdyOnline);
     addEventListener('sv-carousel-preview', () => { if (svpHere() === 'today') svpAll('.svp-pic[data-pic]', _svpTdy.list).forEach(b => { if (b._near) _svpTdyPic(b); }); });
-export { svpAgain };
+export { svpAgain, svpPostFrom };

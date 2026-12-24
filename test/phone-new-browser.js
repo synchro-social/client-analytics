@@ -6,6 +6,7 @@
  *   - with ?phone=new a phone gets it, the key leaves the address, and a computer still does not;
  *   - a status and a caption changed in it go through the app's own saves; Back closes one layer at a time and keeps the
  *     words; a save that is refused says so and Try again sends it;
+ *   - a post opened from a message closes to Messages in one Back; the home screen icon keeps the choice;
  *   - ?phone=old goes back to the page as it was, with its cards drawn; no page errors.
  */
 const fs = require('fs'), path = require('path');
@@ -63,6 +64,15 @@ function ok(c, m) { if (!c) { failures.push(m); console.error('FAIL  ' + m); } e
   await page.goBack(); await sleep(700);
   ok(await layers() === 0 && await page.evaluate(() => svpHere() === 'calendar'), 'Back again closes the post, on the same page');
 
+  // A post opened from another page is one step: Back is that page, and the post does not come again.
+  await page.evaluate(() => navTo('messages')); await sleep(600);
+  await page.evaluate((p) => svpPostFrom({ pid: p, name: calState.client, talk: p }), pid);
+  await page.waitForFunction(() => document.querySelector('#svp .svp-open'), null, { timeout: 8000 }).catch(() => {}); await sleep(600);
+  ok(await layers() === 1 && await page.evaluate(() => svpHere() === 'calendar'), 'a message opens its post');
+  await page.goBack(); await sleep(1200);
+  ok(await page.evaluate(() => svpHere() === 'messages' && !document.querySelector('#svp .svp-open')), 'one Back is Messages again, without the post');
+  await page.evaluate(() => navTo('calendar')); await sleep(1500);
+
   let refuse = true;
   await S.ctx.route('**/functions/v1/calendar-card-write', (route) => refuse && route.request().method() === 'POST' ? route.fulfill({ status: 400, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: '{"ok":false,"error":"refused"}' }) : route.fallback());
   await S.ctx.route('**/functions/v1/calendar-upsert', (route) => refuse && route.request().method() === 'POST' ? route.fulfill({ status: 400, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: '{"ok":false,"error":"refused"}' }) : route.fallback());
@@ -85,6 +95,12 @@ function ok(c, m) { if (!c) { failures.push(m); console.error('FAIL  ' + m); } e
     await p2.setViewportSize({ width: 390, height: 844 }); await p2.goto(u);
     const r = await p2.evaluate(() => [location.pathname + location.search, svPhoneNew(), localStorage.getItem('sv-phone-ui')]);
     ok(r[0] === '/calendar?client=x&tab=month' && r[1] && r[2] === 'new', `?phone=new is kept and leaves the address (${JSON.stringify(r)})`);
+    // The home screen icon starts with an empty storage: the choice goes along in the address it opens.
+    const icon = () => p2.evaluate(() => document.querySelector('link[rel=manifest]')?.getAttribute('href') || '');
+    const start = JSON.parse(fs.readFileSync(path.join(__dirname, '..', await icon() || 'package.json'), 'utf8')).start_url;
+    ok(start === '/?phone=new', `the icon opens it too (${start})`);
+    await p2.goto('https://phone.test/calendar?c=x&t=y'); await sleep(100);
+    ok(await icon() === '', 'a client\'s link keeps its own address on the home screen');
     await p2.close();
   }
 

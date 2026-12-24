@@ -133,6 +133,9 @@ import { _sxrIsClientReady } from './280-samples-cards-notes.js';
             calState.focusPid = post.id;
             if (calState.view !== 'organizer') onCalViewChange('organizer');
             else _calRenderBody({ preserveScroll: true });
+            // The new phone interface puts the card in the middle, which says enough. The link is used once: a refresh
+            // keeps the post the person is on by then.
+            if (window.svPhoneNew?.()) { window.svpTell('card', post.id); _calSyncUrlCard(null); return; }
             _calSyncUrlCard(post.id);
             showToast(_clLinkedWords(post));
             return;

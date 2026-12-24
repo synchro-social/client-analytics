@@ -5,7 +5,7 @@ import { loadCalendarPosts } from './150-calendar-hydration-import.js';
 import { _calClientScrapped, _calDeriveThumbInfo, _calIsClientReady, _calStatusLabel } from './160-calendar-organize-ui.js';
 import { _trlPartShown, _trlShape, svTrialEnded, svTrialKind, svTrialOffCalendar, svTrialOnChange, svTrialOut } from './189-trial-reels-card.js';
 import { _isClientLink } from './260-production-refresh-boot.js';
-import { svpAll, svpBars, svpCalm, svpEsc, svpHead, svpHere, svpIcon, svpOne, svpParts, svpPicFit, svpPicIn, svpPost, svpSkin, svpToastAt, svpView, svpWhen } from './410-phone-base.js';
+import { svpAll, svpBars, svpCalm, svpEsc, svpHead, svpHere, svpIcon, svpOn, svpOne, svpParts, svpPicFit, svpPicIn, svpPost, svpSkin, svpToastAt, svpView, svpWhen } from './410-phone-base.js';
 import { svpHasVideo } from './412-phone-player.js';
 import { svpDaySheet, svpFix, svpName, svpOwnStatus, svpStatusSheet, svpTrouble } from './415-phone-edit.js';
 import { svpMonthPaint } from './425-phone-month.js';
@@ -21,7 +21,7 @@ import { svpPickFirst } from './450-phone-menu.js';
     const svpPosts = () => calState.postsClient && calState.client && calState.postsClient !== calState.client ? [] : calState.posts.filter(p => (String(p.id) === String(calState.focusPid) || !svTrialOffCalendar(p)) && !_calClientScrapped(p) && (!_isClientLink || _calIsCollabOn() || _calIsClientReady(p)));
     function svpSorted() { return svpPosts().map((p, i) => [p, i]).sort((a, b) => (svpDay(a[0]) || '9999').localeCompare(svpDay(b[0]) || '9999') || (+a[0].order_index || 0) - (+b[0].order_index || 0) || a[1] - b[1]).map(x => x[0]); }
 
-    const _svpStrip = () => svpOne('.svp-strip', _svpCal.root);
+    const _svpStrip = () => svpOne('.svp-strip:not(.is-skel)', _svpCal.root);
     const _svpCards = () => _svpStrip().children;
     const _svpStep = () => { const c = _svpCards(); return c.length > 1 ? c[1].offsetLeft - c[0].offsetLeft : 1; };
     const _svpAtNow = () => Math.max(0, Math.min(_svpCal.ids.length - 1, Math.round(_svpStrip().scrollLeft / _svpStep())));
@@ -97,7 +97,7 @@ import { svpPickFirst } from './450-phone-menu.js';
         }
         if (S.fresh && !C.loading) S.fresh = !!C.fromCache && !S.touched;     // the real list may still arrive after the kept copy
         const want = S.want || (C.focusPid && String(C.focusPid) !== S.hot ? String(C.focusPid) : '');
-        if (want && ids.includes(want)) { S.hot = want; S.want = ''; S.here = ids.indexOf(want); svpCalTo(S.here); if (S.open) { const home = S.open; S.open = false; _svpFill(); svpOpen(want, false, undefined, home === true ? undefined : home); } }
+        if (want && ids.includes(want)) { S.hot = want; S.want = ''; S.here = ids.indexOf(want); svpCalTo(S.here); if (S.open) { S.open = false; _svpFill(); svpOpen(want); } }
         _svpFill();
         svpOne('.svp-stale', root).hidden = !C.staleNotice;
         svpCalToast();
@@ -108,7 +108,7 @@ import { svpPickFirst } from './450-phone-menu.js';
         const m = _svpCal.root && _svpCal.tab === 'sheet' && svpOne('.svp-strip:not([hidden]) .svp-card .svp-meta', _svpCal.root), r = m && m.getBoundingClientRect();
         svpToastAt(r && r.top > 200 ? Math.round(innerHeight - r.top + 8) : 92);
     }
-    // Shows one post of the client on screen, on its card. open: also open it; a function: where it closes to (430, home).
+    // Shows one post of the client on screen, on its card. open: also open it.
     function svpCalShow(pid, open) { _svpCal.tab = 'sheet'; _svpCal.want = String(pid); _svpCal.open = open || false; svpCalPaint(); }
     function svpCalTab(tab) { _svpCal.tab = tab; hideToast(); svpCalPaint(); if (tab === 'sheet') requestAnimationFrame(() => svpCalTo(_svpCal.here)); }
 
@@ -140,6 +140,7 @@ import { svpPickFirst } from './450-phone-menu.js';
         top() { if (_svpCal.tab !== 'sheet') svpCalTab('sheet'); else svpCalTo(Math.min(_svpCal.ids.length - 1, svpSorted().reduce((k, p, i) => svpOut(p) ? i + 1 : k, 0)), true); },
         wipe() { Object.assign(_svpCal, { root: null, client: null, ids: [], here: 0, fresh: true }); },
     });
+    svpOn((kind, pid) => { if (kind === 'card') svpCalShow(pid); });     // a link names one card (199)
     addEventListener('sv-carousel-preview', () => { if (svpHere() === 'calendar') svpCalPaint(); });
     addEventListener('sv-frame-switch', () => { if (svpHere() === 'calendar') svpCalPaint(); });
     svTrialOnChange(() => { if (svpHere() === 'calendar') svpCalPaint(); });
