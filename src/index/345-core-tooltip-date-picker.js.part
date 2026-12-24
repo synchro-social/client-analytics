@@ -155,6 +155,7 @@ import { _svSyncDateControl } from './100-onboarding-staff-controls.js';
             activeTarget = target;
             const el = ensureTipEl();
             el.textContent = text;
+            el.classList.toggle('is-lines', target.hasAttribute('data-tip-lines'));
             el.dataset.labelExplainer = target.hasAttribute('data-sv-explain') ? 'true' : 'false';
             // The body is behind a modal dialog, even with a high z-index.
             const host = target.closest('dialog[open]');
