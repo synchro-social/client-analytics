@@ -11,7 +11,7 @@
   there was no end: the file stays gone.
 - **What changed:** `scripts/pages-keep-files.js`, called by `scripts/cloudflare-site-deploy.js` before the upload, puts back the script
   files of every release that was live in the last 48 hours, read from the release's own permanent address and checked against the hash
-  in the name. The 9 MB `sv-full` is kept only for the release being replaced and those of the last hour. Previews are not touched, and
+  in the name. A style file named the same way (`js/sv-style-<hash>.css`) is kept too, ready for when the page has one. The 9 MB `sv-full` is kept only for the release being replaced and those of the last hour. Previews are not touched, and
   neither the workflow nor the look at the real site changed.
 - **Tried on the real releases** (reading only): 172 files, 88 MB, from 48 releases, in 16 seconds.
 - **If it cannot read the live release**, the publish stops before anything is uploaded and the site stays as it was: run it again. An

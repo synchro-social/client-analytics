@@ -18,6 +18,8 @@ function script(stem, body) {
   const name = `js/${stem}-${crypto.createHash('sha256').update(body).digest('hex').slice(0, 12)}.js`;
   return [name, `${body}\n;(self.__svParts || (self.__svParts = [])).push(${JSON.stringify(name)});\n`];
 }
+// A style file is named after its whole contents, with no last line.
+function style(body) { return [`js/sv-style-${crypto.createHash('sha256').update(body).digest('hex').slice(0, 12)}.css`, body]; }
 // The files of the real build must have that shape too, or none would ever be kept.
 {
   const built = fs.readdirSync(path.join(ROOT, 'js')).filter(f => /^sv-/.test(f));
@@ -45,7 +47,7 @@ const full = v => script('sv-full', `everything ${v}`);
 const page = files => `<script>var F = ${JSON.stringify(files.map(f => f[0]))}</script>`;
 const HOST = {
   r1: [core(1), lazy(1), full(1)],
-  r2: [core(2), lazy(1), full(2)],
+  r2: [core(2), lazy(1), full(2), style('.old { color: red }')],
   r3: [core(3), lazy(3), full(3)],
   r4: [core(3), lazy(4), full(4)],
 };
@@ -71,14 +73,15 @@ async function keep(change, more = {}) {
   const out = await run.then(r => r, error => ({ error }));
   return { ...out, lines, files: fs.readdirSync(path.join(dir, 'js')).map(f => 'js/' + f).sort() };
 }
+const look = HOST.r2[3];
 const names = list => list.map(f => f[0]).sort();
 
 (async () => {
   let r = await keep();
-  assert.deepEqual(r.files, names([core(1), lazy(1), full(1), core(2), core(3), lazy(3), lazy(4)]), 'every part of every release still open, and the whole script of the live one only');
+  assert.deepEqual(r.files, names([core(1), lazy(1), full(1), core(2), look, core(3), lazy(3), lazy(4)]), 'every part of every release still open, and the whole script of the live one only');
 
   r = await keep({ r3: { status: 503 } });
-  assert.deepEqual(r.files, names([core(1), lazy(1), full(1), core(2), core(3), lazy(4)]), 'an older release that does not answer costs only its own files');
+  assert.deepEqual(r.files, names([core(1), lazy(1), full(1), core(2), look, core(3), lazy(4)]), 'an older release that does not answer costs only its own files');
   assert.ok(r.lines.some(l => /^WARN.*r3/.test(l)), 'and is said');
 
   for (const broken of [{ r1: { status: 503 } }, { ['r1/' + lazy(1)[0]]: { status: 404 } }, { ['r1/' + lazy(1)[0]]: { body: 'half a fi' } }, { 'r1/': { body: '<p>a page without scripts</p>' } }]) {
@@ -87,6 +90,8 @@ const names = list => list.map(f => f[0]).sort();
   }
   r = await keep({ ['r2/' + core(2)[0]]: { body: core(3)[1] } });
   assert.ok(!r.files.includes(core(2)[0]) && r.missed.length === 1, 'a file that is not what its name says is never published');
+  r = await keep({ ['r2/' + look[0]]: { body: '.old { color: r' } });
+  assert.ok(!r.files.includes(look[0]) && r.missed.length === 1, 'nor half a style file');
   r = await keep({}, { liveId: 'gone' });
   assert.match(String(r.error && r.error.message), /live release is not in the list/);
   r = await keep({}, { listReleases: async () => [], liveId: undefined });
@@ -129,7 +134,7 @@ const names = list => list.map(f => f[0]).sort();
   };
   assert.deepEqual(publish('pr-1'), names(next), 'a preview holds its own files only');
   const uploaded = publish('main');
-  for (const [name] of [...next, ...HOST.r1, core(2), core(3), lazy(3), lazy(4)]) assert.ok(uploaded.includes(name), `the upload holds ${name}`);
+  for (const [name] of [...next, ...HOST.r1, core(2), look, core(3), lazy(3), lazy(4)]) assert.ok(uploaded.includes(name), `the upload holds ${name}`);
 
   console.log('pages-keep-files: a page opened before a publish still finds its scripts after it');
 })().catch(e => { console.error(e); process.exit(1); });
