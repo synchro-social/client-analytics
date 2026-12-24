@@ -293,11 +293,12 @@ import { svpOnClient } from './450-phone-menu.js';
         }, 1500);
     }
 
-    const _svpSentBy = {};               // whose save of a post left last
+    const _svpOutBusy = new Set();       // posts whose save was still on its way when the person signed out
     /* Signed out: what this person did not get saved is given up, also what the app would send by itself when the internet is
-       back (170). There it is kept in memory, without a name on it. pid: only this post, its save was still on its way then. */
+       back (170). There it is kept in memory, without a name on it. pid: only this post, its save came back refused after that.
+       A sign-in that ran out by itself does not come here: then everything is kept for this person. */
     function _svpOut(pid) {
-        for (const p of calState.posts) if (!pid || String(p.id) === pid) { svpLetGo(p.id); _svpClean(p); }
+        for (const p of calState.posts) if (!pid || String(p.id) === pid) { if (!pid && _svpBusy(p)) _svpOutBusy.add(String(p.id)); svpLetGo(p.id); _svpClean(p); }
         for (const id of pid ? [pid] : Object.keys(_calUnsentKeys)) _calForgetUnsent(id);
         if (pid) return loadCalendarPosts({ background: true, skipCache: true });
         for (const k of _svpMine()) delete _svpStore[k];
@@ -308,7 +309,7 @@ import { svpOnClient } from './450-phone-menu.js';
     function _svpWrite({ pid, edits }) {
         const me = _writeUiPrincipalKey(), slug = calClientSlug(calState.client), keys = Object.keys(edits).filter(k => !/^_|^comments$|^(\w+_)?tweaks$/.test(k));
         if (!me || _isClientLink || _calIsBlankId(pid) || !keys.some(_svpChosen)) return;
-        _svpSentBy[pid] = me;
+        _svpOutBusy.delete(String(pid));
         const all = _svpStoreAll(), id = [me, slug, pid].join('|'), it = all[id] || (all[id] = { edits: {}, was: {} }), typed = _svTypedRead('cal', slug)[pid] || {};
         Object.assign(it, { client: calState.client, name: svpName(_svpOnShow(pid)), at: Date.now(), no: 0 });
         for (const k of keys) {
@@ -340,7 +341,7 @@ import { svpOnClient } from './450-phone-menu.js';
         queueMicrotask(() => {
             const p = _svpOnShow(pid), it = _svpStoreAll()[_svpKeyOf(pid)];
             if (d.state === 'syncing' && p && it) _svpForget(pid, Object.keys(it.edits).filter(k => /_status$/.test(k) && _svpSame(k, p[k], it.edits[k])));    // those are in, the app finishes the rest (290)
-            if (d.state === 'error' && _svpSentBy[pid] && _svpSentBy[pid] !== _writeUiPrincipalKey()) return void _svpOut(pid);       // signed out meanwhile
+            if (d.state === 'error' && _svpOutBusy.delete(pid)) return void _svpOut(pid);
             if (d.state === 'error') { if (!_svpSaves.size && (!p || svpTrouble(pid))) svpFailed(pid); }
             else if (d.state === 'saved' && it && !_svpSaves.size) svpLanded(pid);       // one part of several was refused: only the rest is in
             else if (_svpFailBox?.pid === pid && !p?._saveError) { if (_toastEl === _svpFailBox.el) _svpSaved(); _svpFailBox = null; }
