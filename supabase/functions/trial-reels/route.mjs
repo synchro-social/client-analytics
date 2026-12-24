@@ -118,6 +118,23 @@ export function seedComp({ events, W, computed }) {
 const byClient = (event) => clean(event && event.payload && event.payload.role, 20).toLowerCase() === "client";
 
 /*
+ * Archiving a card parks its tasks in Backlog, and restoring it brings them back: about the card, never about its versions
+ * (24 Dec 2026). The database does both (migration 20261224040000), on lines that are no status_change. A page from before
+ * that did it as status moves from the Calendar, whose own menu has no Backlog. Answers the moves without those.
+ */
+const slugOf = (word) => clean(word, 40).toLowerCase();
+export function withoutParking(events) {
+  let parkedFrom = null;
+  return (events || []).filter((e) => {
+    const calendar = clean(e && e.payload && e.payload.surface, 20).toLowerCase() === "calendar" && !isOurs(e), from = slugOf(e && e.from_status), to = slugOf(e && e.to_status);
+    if (calendar && to === "backlog") { if (from !== "backlog") parkedFrom = from; return false; }
+    const back = calendar && from === "backlog" && parkedFrom && to === parkedFrom;
+    parkedFrom = null;
+    return !back;
+  });
+}
+
+/*
  * Judge (2.2 item 2 (c)): the receipts newer than judged_id, in id order. Ours are only advanced over. A person's move
  * sets yield to the computed value, or null when the move landed on the computed value (the person agrees with the
  * trial). `person` spans the batch: its first from_status, its newest to_status, who moved it last, and the client's own
@@ -126,7 +143,7 @@ const byClient = (event) => clean(event && event.payload && event.payload.role, 
 export function judge(state, events, computed) {
   const fresh = (events || []).filter((e) => (Number(e.id) || 0) > state.judged_id).sort((a, b) => Number(a.id) - Number(b.id));
   const judged_id = fresh.length ? newestId(fresh) : state.judged_id;
-  const people = fresh.filter((e) => !isOurs(e));
+  const people = withoutParking(fresh).filter((e) => !isOurs(e));
   if (!people.length) return { judged_id, yield: state.yield, person: null, changed: judged_id !== state.judged_id };
   const last = people[people.length - 1], answer = people.filter(byClient).pop();
   const to = slugToCal(last.to_status);

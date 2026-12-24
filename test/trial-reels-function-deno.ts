@@ -61,6 +61,8 @@ const moved = { id: "" };
 const refuse: Record<string, number> = {}, refuseRead: Record<string, number> = {};
 // What somebody else does between our read and our write: run once, just before the next write to this table.
 const meanwhile: { table: string; run: (() => void) | null } = { table: "", run: null };
+// The same just before a read is answered: `of` is how that read starts.
+const atRead: { of: string; run: null | (() => void) } = { of: "", run: null };
 // The keys these tables hold unique: a second row with the same one is refused (23505), as live does.
 // From the checks of 21 December on, a new row has every column (as live's tables answer it) and a card's rules are decided by the
 // database's own function, trial_rules_decide, as its migration writes it.
@@ -121,6 +123,7 @@ const db = realServe({ port: 0, hostname: "127.0.0.1", onListen() {} }, async (r
   const single = (req.headers.get("accept") || "").includes("vnd.pgrst.object");
   const out = (data: unknown, status = 200) => new Response(JSON.stringify(data), { status, headers: { "content-type": "application/json" } });
   if (req.method === "GET") {
+    if (atRead.run && (t + decodeURIComponent(u.search)).startsWith(atRead.of)) { const run = atRead.run; atRead.run = null; run(); }
     if (asked.on) asked.reads.push(t + "?" + decodeURIComponent(u.search));
     if (refuseRead[t] > 0) { refuseRead[t]--; return out({ code: "57014", message: "fixture refused this read" }, 503); }
     let all = rows.filter((r) => matches(r, u.searchParams));
@@ -2136,6 +2139,48 @@ ok(p7Client.body.ok === true && p7().every((r) => r.status === "approved"), "and
     await ask("p7s", { action: "switch_set", enabled: true }); await calm();
     await look("p7s"); await look("p7s");
     ok(wordOf("p7s", "caption") === "Posted", "trial on: a Posted caption stays Posted (" + wordOf("p7s", "caption") + ")");
+
+    // Archiving a trial card parks its tasks in Backlog, and restoring brings them back: no version hears of it (24 Dec 2026).
+    const taskMove = (id: string, to: string, action: string, surface = "") => {
+      const item = itemOf(id), from = item.status;
+      Object.assign(item, { status: to, updated_at: NOW() });
+      tables.deliverable_events.push({ id: ++eventSeq, deliverable_id: item.id, action, from_status: from, to_status: to, actor: "Fixture Person", payload: surface ? { surface } : {} });
+    };
+    const oneOnTrial = async (id: string, n: number) => {
+      trial(id, { A: "kasper done done" }, { card: { ...on("Kasper Approval, Approved, Approved"), video_deliverable_id: work(n, "kasper_approval") } });
+      await look(id);
+    };
+    const versionWord = async (id: string) => String((rowOf(await look(id), "A").part_words as Row).video);
+    // As the database does it.
+    await oneOnTrial("p7v", 5);
+    Object.assign(cardOf("p7v"), { status: "Archived" }); taskMove("p7v", "backlog", "card_archived");
+    const beforeParked = pushes.length;
+    await look("p7v"); await look("p7v");
+    ok(itemOf("p7v").status === "backlog" && pushes.length === beforeParked, "an archived trial card's task stays in Backlog (" + itemOf("p7v").status + ")");
+    Object.assign(cardOf("p7v"), { status: "Kasper Approval" }); taskMove("p7v", "kasper_approval", "card_restored");
+    await look("p7v"); await look("p7v");
+    ok(itemOf("p7v").status === "kasper_approval" && await versionWord("p7v") === "Kasper Approval", "restored: the task and its version are where they were (" + itemOf("p7v").status + ")");
+    // As an older page did it: parked as a status move from the Calendar, and brought back by the database or by that page.
+    for (const [id, n, back, surface] of [["p7w", 6, "card_restored", ""], ["p7x", 7, "status_change", "calendar"]] as [string, number, string, string][]) {
+      await oneOnTrial(id, n);
+      Object.assign(cardOf(id), { status: "Archived" }); taskMove(id, "backlog", "status_change", "calendar");
+      await look(id); await look(id);
+      const parked = itemOf(id).status;
+      Object.assign(cardOf(id), { status: "Kasper Approval" }); taskMove(id, "kasper_approval", back, surface);
+      await look(id); await look(id);
+      const word = await versionWord(id);
+      ok(parked === "backlog" && itemOf(id).status === "kasper_approval" && word === "Kasper Approval" && !lines(id, "trial_carried").length, "archived from an older page, then restored (" + back + "): nothing goes back to In Progress (" + itemOf(id).status + ", " + word + ")");
+    }
+    // Archived at the moment of our look: the card was read before, its task after.
+    await oneOnTrial("p7y", 8);
+    atRead.of = "deliverables?select=id,status,updated_at,file_url&"; atRead.run = () => { Object.assign(cardOf("p7y"), { status: "Archived" }); taskMove("p7y", "backlog", "card_archived"); };
+    await look("p7y"); await look("p7y");
+    ok(atRead.run === null && itemOf("p7y").status === "backlog" && !pushes.some((p) => (p.body as Row).id === itemOf("p7y").id), "archived while it is being looked at: the task stays in Backlog (" + itemOf("p7y").status + ")");
+    // In Progress set by a person in Production is still that person's move.
+    await oneOnTrial("p7z", 9);
+    taskMove("p7z", "in_progress", "status_change", "production");
+    await look("p7z"); await look("p7z");
+    ok(itemOf("p7z").status === "in_progress", "a person's own move back to In Progress still stands (" + itemOf("p7z").status + ")");
 
     // The second copy of a last step while the first is still at it: it waits, and does nothing twice.
     trial("p7l", { A: "done done done", B: "done done done" }, { card: { ...on("Approved, Approved, Approved"), video_deliverable_id: work(4, "approved") } });
