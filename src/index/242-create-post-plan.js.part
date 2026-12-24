@@ -212,10 +212,10 @@ import {
         }
         const tab = _planTab(plan), taken = _planOnCalendar(state), max = _calNativePostCountMax(state.mode);
         const count = videos => videos.length === 1 ? '1 video' : videos.length + ' videos';
-        const picked = svPlanPicked(state).length, full = picked >= max;
+        const ticked = new Set(svPlanPicked(state).map(video => video.key)), picked = ticked.size, full = picked >= max;
         const free = tab.videos.filter(video => !taken(video));
         const rows = tab.videos.map((video, index) => {
-            const name = _planName(state, video), on = plan.picked.has(video.key), number = `<b aria-hidden="true">${_calEsc(video.number)}</b>`;
+            const name = _planName(state, video), on = ticked.has(video.key), number = `<b aria-hidden="true">${_calEsc(video.number)}</b>`;
             if (taken(video)) {
                 return `<div class="cal-plan-row is-taken"><input type="checkbox" disabled aria-label="${_calEscAttr(name + ', on the calendar')}">${number}<span class="cal-plan-name">${_calEsc(name)}</span><em>On the calendar</em></div>`;
             }

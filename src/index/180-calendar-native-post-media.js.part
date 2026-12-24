@@ -564,6 +564,7 @@ import { _svWait } from './133-core-loading-skeletons.js';
             const desc = document.getElementById('calNativeDesc');
             if (desc && keptDescScroll) desc.scrollTop = keptDescScroll;
         } catch (e) {}
+        svPlanSync();
         /*
          * The ends, on the FIRST paint.
          *
@@ -580,8 +581,7 @@ import { _svWait } from './133-core-loading-skeletons.js';
          * (_svSyncStepper('ptoDays')); the primitive expects it, and leaving it
          * out is how a caller silently gets a stepper with both ends live.
          */
-        if (!svPlanOn(state) && typeof _svSyncStepper === 'function') _svSyncStepper('calNativePostCount');
-        svPlanSync();
+        if (typeof _svSyncStepper === 'function') _svSyncStepper('calNativePostCount');
     }
 
     /* ---------- The saved-post box in Create Post (owner rule 2026-09-28) ----------
