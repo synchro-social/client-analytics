@@ -14,9 +14,9 @@
 -- The text is that of migrations/2026-10-08-native-calendar-na-wins-one-client.sql (equal to the live one on 24 Dec) plus
 -- those two rules. production_native_calendar_status_map is not touched, so the backfill and the drift check read as
 -- before: a closed task has no word there, and its part is not compared. Samples have no N/A and are not touched.
--- ORDER: apply this BEFORE the merge. scripts/linear-exit-deploy-preflight.js pins this body from the merge on, and the
--- deploys of production-write, notify and others wait until the live body is the pinned one. The code before the merge
--- copes with it.
+-- ORDER: apply this right before the merge, with the pull request green and reviewed. scripts/linear-exit-deploy-preflight.js
+-- compares the live body with its pin: main pins the old one until the merge and this one after it, so deploys of
+-- production-write, notify, deliverable-write and batch-write wait for as long as the two differ.
 -- Nothing from before is changed: on 24 Dec two open cards had a cancelled task, one of them posted.
 --
 -- CHECK:    select position('v_closed' in prosrc) > 0 from pg_proc where proname = 'production_native_calendar_status_project';  -- true

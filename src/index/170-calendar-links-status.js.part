@@ -543,7 +543,7 @@ import { svWhoHtml, svWhoNobody, svWhoPaint, svWhoStarted, svWhoWaits } from './
         svWhoStarted(post, comp);
         try {
             await _calPushStatusToLinear(comp === 'graphic' ? post.graphic_linear_issue_id : post.linear_issue_id, 'In Progress',
-                { post, component: comp, slug, sourceEditedAt: new Date().toISOString() });
+                { post, component: comp, slug, taskOnly: true, sourceEditedAt: new Date().toISOString() });
         } catch (e) {
             console.warn('[Calendar] could not start ' + comp, e);
             svWhoStarted(post, comp, false);
@@ -872,7 +872,10 @@ import { svWhoHtml, svWhoNobody, svWhoPaint, svWhoStarted, svWhoWaits } from './
         const picks = {};
         for (const c of settable) {
             const key = c + '_status';
-            if (_calNormStatus(post[key] || '') === status) continue;
+            if (_calNormStatus(post[key] || '') === status) {
+                if (status === 'In Progress' && svWhoWaits(post, c)) _calStartWaiting(post, c);
+                continue;
+            }
             /* The gate again, here where the status is written: Set all to filters by it first (so its
                confirm counts honestly) and Post it only ever writes Posted, which the gate never blocks. */
             if (_calReviewBlockReason(post, c, status)) continue;

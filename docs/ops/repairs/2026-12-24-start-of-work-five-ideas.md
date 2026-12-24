@@ -6,7 +6,8 @@ What changed:
 
 - **A card part reads To do until its task is started.** The card's saved status stays In Progress, as before; only the words
   and the lighter bar change (`svWhoWaits`, `199-who-has-it.js.part`). On 24 Dec 276 parts read In Progress and 32 were
-  really started. Picking In Progress on such a part starts its task.
+  really started. Picking In Progress on such a part, or Set all to In Progress, starts its task. No card save follows, so
+  no repair row is kept (`taskOnly` in `_calPushStatusToLinear`): a kept one would send In Progress again on a later visit.
 - **Create Post says who is off** between today and the due date, in the editor list and under the choice, and suggests
   someone who is working (`199-who-is-off.js.part`). It reads the Time Off overview once; if that fails, nothing is said.
 - **Archiving says who has already started what**, for one card and for several.
@@ -16,9 +17,9 @@ What changed:
 - **A cancelled task turns its part of the card to N/A**, and reopening the task puts the task's status back. An N/A that a
   person chose still wins.
 
-To apply: `supabase/migrations/20261224230000_cancelled_task_shows_na.sql`, by the supervisor, BEFORE the merge: the
-deploy preflight pins its body from the merge on. Cards whose task was cancelled earlier are not rewritten (48, of which
-46 already read N/A).
+To apply: `supabase/migrations/20261224230000_cancelled_task_shows_na.sql`, right before the merge, with the pull request green:
+main's deploy preflight pins the old body, this branch pins the new one, and those deploys wait while the two differ.
+Cards whose task was cancelled earlier are not rewritten (48, of which 46 already read N/A).
 
 Tests: `who-has-it-browser`, `create-post-who-is-off-browser`, `calendar-frame-folder-button-browser`,
 `native-calendar-status-bridge`, `native-calendar-status-bridge-postgres`, `files-menu-folder-origin`.

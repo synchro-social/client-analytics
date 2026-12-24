@@ -2216,7 +2216,8 @@ import {
         if (!targetKey) {
             return _writeUiClassifyTargetless('calendar', component, meta);
         }
-        const repair = meta && meta.linearOnly ? null
+        // taskOnly: no card save follows, so there is nothing to repair, and a kept row would send this status again later.
+        const repair = meta && (meta.linearOnly || meta.taskOnly) ? null
             : (meta && meta.repairRecord ? meta.repairRecord : _writeUiBuildSourceRepair('calendar', 'status', meta));
         /* A push made from inside a background replay (OPEN_REPAIRS 724) runs under the lock that replay already
            holds for this card. Without its owner the push asked for the same lock again and waited on itself. */

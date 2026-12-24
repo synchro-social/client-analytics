@@ -14,6 +14,8 @@
  *       the small card of Month. Started, unread, or another status keeps the card's own word. What the card stores and the
  *       menu's own words do not change, and picking In Progress on a To do starts the task.
  *   W8  Archiving asks with who has already started what; nothing is said about work that waits.
+ *   W9  Starting a task that way leaves nothing behind that a later visit would send again, also when the answer is lost.
+ *   W10 Set all to In Progress starts the parts that say To do.
  *   W6  The window over a video keeps the dot and the word. A client link reads and shows no name.
  */
 const { chromium } = require('playwright');
@@ -65,7 +67,8 @@ async function start(browser, origin, opts = {}) {
       return json(keys.filter(k => k !== 'calendar_card_write_clients').map(key => ({ key, value: key === 'prod_authority' ? { video: 'syncview', graphics: 'syncview' }
         : /_clients$/.test(key) ? { clients: [SLUG] } : { enabled: false } })));
     }
-    if (/production-write/.test(p) && r.method() === 'POST') { pushes.push(JSON.parse(r.postData() || '{}')); return json({ ok: true }); }
+    if (/production-write/.test(p) && r.method() === 'POST') { pushes.push(JSON.parse(r.postData() || '{}')); const body = pushes[pushes.length - 1];
+      return behave.lost ? route.abort('connectionreset') : json(body.operation === 'status' ? { ok: true, native_committed: true, mirror_pending: false, row: { id: body.id, status: body.status, updated_at: new Date().toISOString() } } : { ok: true }); }
     if (/-upsert$/.test(p)) { const body = JSON.parse(r.postData() || '{}'); return json({ ok: true, post: Object.assign({ updated_at: CLOCK }, body.post) }); }
     return json(/\/rest\/v1\//.test(p) ? [] : {});
   });
@@ -144,7 +147,23 @@ async function start(browser, origin, opts = {}) {
     await t.page.locator('.cal-fld-status-menu .cal-fld-status-item', { hasText: /^In Progress$/ }).click();
     expect((await t.bar('c1', 'video')).status === 'In Progress' && !(await t.bar('c1', 'video')).waits, 'W7: In Progress picked on a To do shows at once');
     expect(await until(() => t.pushes.some(b => b.status === 'in_progress' && JSON.stringify(b).includes('v-c1'))), 'W7: and starts the task (' + JSON.stringify(t.pushes).slice(0, 300) + ')');
-    t.behave.task['v-c1'] = 'todo';
+    const kept = () => t.page.evaluate(() => _writeUiRepairJournalRead().rows.length);
+    await sleep(500);
+    expect(await kept() === 0, 'W9: nothing of it is kept to be sent again (' + await kept() + ')');
+    t.behave.task['v-c1'] = 'smm_approval';
+    const sent = t.pushes.length;
+    await t.load();
+    await sleep(1500);
+    expect(t.pushes.length === sent && await kept() === 0, 'W9: opened again with the task further along, nothing is sent (' + JSON.stringify(t.pushes.slice(sent)).slice(0, 300) + ')');
+    t.behave.task['v-c1'] = t.behave.task['g-c1'] = 'todo';
+    await t.page.evaluate(() => { const now = Date.now; Date.now = () => now() + 31000; _calRenderBody({}); });
+    expect(await until(async () => (await t.bar('c1', 'video')).status === 'To do' && (await t.bar('c1', 'graphic')).status === 'To do'), 'W10: both parts wait again');
+    await t.page.evaluate(() => _calSetAllStatus('c1', 'In Progress'));
+    expect(await until(() => ['v-c1', 'g-c1'].every(id => t.pushes.slice(sent).some(b => b.status === 'in_progress' && b.id === id))), 'W10: Set all to In Progress starts both tasks (' + JSON.stringify(t.pushes.slice(sent)).slice(0, 400) + ')');
+    expect((await t.bar('c1', 'video')).status === 'In Progress' && (await t.bar('c1', 'graphic')).status === 'In Progress', 'W10: and both say so');
+    await sleep(500);
+    expect(await kept() === 0 && t.pushes.length === sent + 2, 'W10: each is sent once, and nothing is kept');
+    t.behave.task['v-c1'] = t.behave.task['g-c1'] = 'todo';
 
     t.behave.own['v-c1'] = 'g1';
     let hold; const wait = new Promise(r => { hold = r; });
@@ -170,6 +189,14 @@ async function start(browser, origin, opts = {}) {
     await f.page.evaluate(() => { const now = Date.now; Date.now = () => now() + 31000; _calRenderBody({}); });
     expect(await until(async () => await f.left('c1', 'video') === 'Wim'), 'W5: the next drawing after 30 seconds reads again');
     await f.done('W5');
+
+    const l = await start(browser, origin);
+    await until(async () => (await l.bar('c1', 'video')).status === 'To do');
+    l.behave.lost = true;
+    await l.page.evaluate(() => _calStatusPick('c1', 'In Progress', 'video'));
+    expect(await until(async () => l.pushes.length > 0 && (await l.bar('c1', 'video')).status === 'To do', 60000), 'W9: an answer that is lost puts To do back');
+    expect(await l.page.evaluate(() => _writeUiRepairJournalRead().rows.length) === 0, 'W9: and keeps nothing either');
+    await l.done('W9');
 
     const c = await openClient(browser, origin, { flags: 'off', collab: true, finished: true, linkedParts: true });
     let asked = 0;
