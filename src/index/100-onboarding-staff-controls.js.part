@@ -8,7 +8,6 @@ import {
 } from './040-shared-briefs.js';
 import { FP_SAVED_KEY, currentNav } from './065-core-nav-intake-state.js';
 import { wlNormalizeClient } from './070-core-client-names.js';
-import { _clnPurgeSensitiveState } from './097-clients-page.js';
 import { _tdyPurgeSensitiveState } from './097-today.js';
 import {
   _ptoCalResetView, _ptoDate, _ptoEnabled, _ptoLoadAdmin, _ptoLoadOverview, _ptoPaint,
@@ -1695,7 +1694,6 @@ import { WL_FILTERS_KEY, wlState } from './066-core-workload-state.js';
         } catch (e) {}
         try { if (typeof _srpPurgeSensitiveState === 'function') _srpPurgeSensitiveState(); } catch (e) {}
         try { if (typeof _tdyPurgeSensitiveState === 'function') _tdyPurgeSensitiveState(); } catch (e) {}
-        try { if (typeof _clnPurgeSensitiveState === 'function') _clnPurgeSensitiveState(); } catch (e) {}
         try { if (typeof _prodSmmPurgeSensitiveState === 'function') _prodSmmPurgeSensitiveState(); } catch (e) {}
         // Leads (328): cached people, notes and drafts, and any read still in flight.
         try { if (typeof window._crmPurgeSensitiveState === 'function') window._crmPurgeSensitiveState(); } catch (e) {}

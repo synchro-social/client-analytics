@@ -2125,7 +2125,6 @@ import { _kasperResolveSubtab, _kasperState } from './305-core-kasper-shared.js'
                 || hashRaw.startsWith('calendar/')
                 || hashRaw.startsWith('samples/')
                 || hashRaw.startsWith('templates/')
-                || hashRaw.startsWith('clients/')
                 // The standalone staff pages have their own APIs and checks.
                 || hashRaw === 'staff-onboarding' || hashRaw === 'client-credentials';
             // DEFAULT LANDING (owner, 2026-09-28): the bare site address opens
@@ -2361,8 +2360,6 @@ import { _kasperResolveSubtab, _kasperState } from './305-core-kasper-shared.js'
                     navTo('kasper', false);
                 } else if (hashRaw === 'time-off') {
                     navTo('time-off', false);
-                } else if (hashRaw.startsWith('clients/')) {
-                    navTo('clients', false); // one client's page: navTo keeps the address
                 } else if (hashIsFastTab) {
                     navTo(hashRaw, false);
                 } else {
@@ -2468,7 +2465,6 @@ import { _kasperResolveSubtab, _kasperState } from './305-core-kasper-shared.js'
                 render(c,false);return;
             }
             if(hash==='today'){navTo(hash,false);return;}
-            if(hash==='clients'||hash.startsWith('clients/')){navTo('clients',false);return;}
             if(hash==='linear'){navTo(hash,false);return;}
             if(hash==='workload'){navTo(hash,false);return;}
             if(hash==='calendar'){navTo(hash,false);return;}

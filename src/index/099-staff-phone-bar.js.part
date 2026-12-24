@@ -17,7 +17,7 @@
      * The Messages page is found the same way, by its mounted root.
      * Other staff screens join by adding their nav id to POCKET_STAFF_PAGES. */
     (function () {
-        const POCKET_STAFF_PAGES = { navToday: 'Today', navClients: 'Clients', navTemplates: 'Templates', navFilmingPlans: 'Filming Plans', navLinear: 'Submit' };
+        const POCKET_STAFF_PAGES = { navToday: 'Today', navTemplates: 'Templates', navFilmingPlans: 'Filming Plans', navLinear: 'Submit' };
         const phone = window.matchMedia ? window.matchMedia('(max-width: 767px)') : null;
         const chevron = '<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 7 5 5 5-5"/></svg>';
         const dots = '<svg viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><circle cx="4" cy="10" r="1.7"/><circle cx="10" cy="10" r="1.7"/><circle cx="16" cy="10" r="1.7"/></svg>';
@@ -108,7 +108,6 @@
                     if (native.hidden || native.style.display === 'none') return;
                     // Analytics is hidden by a stylesheet rule on the native tab (not inline), so the copy would show it (188).
                     if (native.id === 'navHome' && !document.documentElement.classList.contains('sv-analytics-on')) return;
-                    if (native.id === 'navClients' && !document.documentElement.classList.contains('sv-clients-on')) return;   // same rule, its own switch
                     // Reuse the native artwork and destination; never copy its inline handler.
                     const b = native.cloneNode(true);
                     b.removeAttribute('id'); b.removeAttribute('onclick'); b.removeAttribute('style'); b.removeAttribute('aria-current');

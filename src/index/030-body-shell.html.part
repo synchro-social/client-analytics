@@ -16,7 +16,7 @@
             // Phone: the screens that wear the phone title bar (099 POCKET_STAFF_PAGES) get an inert copy of it
             // from the first frame, so the wide desktop header never shows first. The phone bar script removes
             // this copy when it draws the real bar (099 sync), or on any screen that has no bar.
-            var pocket = { today: 'Today', clients: 'Clients', templates: 'Templates', 'filming-plans': 'Filming Plans', linear: 'Submit' }[de.getAttribute('data-boot-nav') || ''];
+            var pocket = { today: 'Today', templates: 'Templates', 'filming-plans': 'Filming Plans', linear: 'Submit' }[de.getAttribute('data-boot-nav') || ''];
             if (pocket && window.matchMedia && window.matchMedia('(max-width: 767px)').matches) {
                 de.classList.add('sv-staff-phone');
                 var pb = document.createElement('div');
@@ -125,11 +125,6 @@
         <a class="header-nav-btn" id="navToday" href="/today" onclick="if(_modClick(event))return;event.preventDefault();navTo('today')">
             <span class="header-nav-ico ico-today" aria-hidden="true"></span>
             Today
-        </a>
-        <!-- Clients (097-clients-page): drawn only for the people its switch names (188, html.sv-clients-on). -->
-        <a class="header-nav-btn" id="navClients" href="/clients" onclick="if(_modClick(event))return;event.preventDefault();navTo('clients')">
-            <svg width="14" height="14" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><circle cx="6" cy="5" r="2.8"/><path d="M1 13.5C1 10.700 3.200 9 6 9s5 1.700 5 4.500z"/><circle cx="11.800" cy="5.800" r="2"/><path d="M12.300 13.500h2.900c0-2.300-1.400-3.800-3.400-3.900-.4 0-.7 0-1 .1 1 .9 1.500 2.200 1.500 3.800z"/></svg>
-            Clients
         </a>
         <a class="header-nav-btn" id="navCalendar" href="/calendar" onclick="if(_modClick(event))return;event.preventDefault();navTo('calendar')">
             <span class="header-nav-ico ico-calendar" aria-hidden="true"></span>
@@ -452,11 +447,6 @@
             } catch (e) {}
         })();
         </script>
-        <!-- Clients: the same shape _clnSkeletonHtml (097-clients-page) paints. -->
-        <div class="boot-skeleton-variant boot-skeleton-clients"><div class="cln"><div role="status" aria-label="Clients">
-            <div class="cln-h"><div class="sv-skeleton sv-skeleton-line" style="width:min(420px,80%);height:34px;"></div></div><div class="cln-row hd"></div>
-            <div class="cln-row"><div class="sv-skeleton sv-skeleton-line" style="width:100px;height:13px;"></div><div class="sv-skeleton sv-skeleton-line" style="width:62%;height:10px;"></div></div><div class="cln-row"><div class="sv-skeleton sv-skeleton-line" style="width:137px;height:13px;"></div><div class="sv-skeleton sv-skeleton-line" style="width:18%;height:10px;"></div></div><div class="cln-row"><div class="sv-skeleton sv-skeleton-line" style="width:114px;height:13px;"></div><div class="sv-skeleton sv-skeleton-line" style="width:34%;height:10px;"></div></div><div class="cln-row"><div class="sv-skeleton sv-skeleton-line" style="width:151px;height:13px;"></div><div class="sv-skeleton sv-skeleton-line" style="width:48%;height:10px;"></div></div><div class="cln-row"><div class="sv-skeleton sv-skeleton-line" style="width:128px;height:13px;"></div><div class="sv-skeleton sv-skeleton-line" style="width:55%;height:10px;"></div></div><div class="cln-row"><div class="sv-skeleton sv-skeleton-line" style="width:105px;height:13px;"></div><div class="sv-skeleton sv-skeleton-line" style="width:70%;height:10px;"></div></div><div class="cln-row"><div class="sv-skeleton sv-skeleton-line" style="width:142px;height:13px;"></div><div class="sv-skeleton sv-skeleton-line" style="width:40%;height:10px;"></div></div><div class="cln-row"><div class="sv-skeleton sv-skeleton-line" style="width:119px;height:13px;"></div><div class="sv-skeleton sv-skeleton-line" style="width:66%;height:10px;"></div></div>
-        </div></div></div>
         <div class="boot-skeleton-variant boot-skeleton-analytics">
         <div class="overview-wrap analytics-overview-skeleton" role="status" aria-live="polite" aria-label="Loading">
             <div class="overview-controls">

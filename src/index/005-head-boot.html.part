@@ -59,7 +59,7 @@
                 // way, and retries or gives up by its own rules when it fails.
                 // Public settings, as above; they grant nothing. Every later read
                 // is the reader's own, live as before.
-                var svRsKeys = ['review_stage_client_pages', 'review_stage_kasper_staff', 'review_help_video_url', 'analytics_hidden', 'workload_calm_staff', 'review_stage_kasper_layout2', 'kasper_fast_boot', 'review_client_polish', 'trial_reels_pages', 'sheet_fit_v1', 'trial_versions_v2', 'post_sources_v1', 'post_networks_v1', 'post_account_pick_v1', 'trial_reels_switch_staff', 'alfred_review_staff', 'rocio_approval_staff', 'trial_request_button', 'leads_clients_v1', 'clients_page_staff'];
+                var svRsKeys = ['review_stage_client_pages', 'review_stage_kasper_staff', 'review_help_video_url', 'analytics_hidden', 'workload_calm_staff', 'review_stage_kasper_layout2', 'kasper_fast_boot', 'review_client_polish', 'trial_reels_pages', 'sheet_fit_v1', 'trial_versions_v2', 'post_sources_v1', 'post_networks_v1', 'post_account_pick_v1', 'trial_reels_switch_staff', 'alfred_review_staff', 'rocio_approval_staff', 'trial_request_button', 'leads_clients_v1'];
                 var svFvKey = 'frame_viewer_clients';
                 var svEarlyRead = function (url) {
                     // Given up after 4 s, the readers' own limit for this read.
@@ -423,8 +423,6 @@
             // Analytics is hidden unless this browser last saw it shown (mirror of svAnalyticsSeenShown in 188):
             // staff are then never sent to Analytics, so no route may paint its skeleton first.
             var anHidden = true; try { anHidden = localStorage.getItem('sv-analytics-shown') !== '1'; } catch (e) {}
-            // The Clients tab (188 svClientsPageOn): there from the first paint for a browser that had it last time.
-            try { if (localStorage.getItem('sv-clients-shown') === '1') de.classList.add('sv-clients-on'); } catch (e) {}
             // Saved Sheet card size, so the desktop first paint draws cards at the size that loads
             // (same map as _calNormZoom in 160; 'm' is the default and needs no tag).
             try {
@@ -454,7 +452,7 @@
                 de.setAttribute('data-boot-nav', seg);
                 return;
             }
-            var FAST = ['today', 'clients', 'linear', 'workload', 'calendar', 'samples', 'templates', 'filming-plans', 'tiktok-upload', 'time-off', 'messages', 'smm-weekly-report', 'smm-weekly-reports'];
+            var FAST = ['today', 'linear', 'workload', 'calendar', 'samples', 'templates', 'filming-plans', 'tiktok-upload', 'time-off', 'messages', 'smm-weekly-report', 'smm-weekly-reports'];
             var RESTORABLE_FAST = FAST.filter(function (nav) { return nav !== 'smm-weekly-report' && nav !== 'smm-weekly-reports'; });
             // Kasper is admin-only: mirror _kasperAdminAllowed()'s remembered
             // admin (a paint hint only; the tab itself waits for the check).
@@ -473,7 +471,7 @@
             // Only calendar/samples/templates route sub-path hashes
             // (init()'s hashIsFastTab); linear/workload/tiktok-upload need
             // an exact match, so a sub-path there gets no prediction.
-            else if (seg === 'calendar' || seg === 'samples' || seg === 'templates' || seg === 'clients') target = seg === 'samples' ? 'sample-reviews' : seg;
+            else if (seg === 'calendar' || seg === 'samples' || seg === 'templates') target = seg === 'samples' ? 'sample-reviews' : seg;
             else if (seg === 'kasper' && kasperOk()) target = 'kasper'; // kasper + kasper/<subtab>
             else if (seg === 'sample-reviews' && sxrOn()) target = 'sample-reviews';
             else if (seg === 'staff-onboarding' || seg === 'client-credentials') target = seg;
@@ -483,7 +481,7 @@
             // Any other page the address names (a Kasper link before the admin
             // check, Samples switched off, a sub-path the fast path does not
             // predict): never guess Analytics, paint the neutral skeleton.
-            else if (seg && ['today', 'clients', 'production', 'linear', 'workload', 'calendar', 'templates', 'filming-plans', 'tiktok-upload', 'time-off', 'kasper', 'sample-reviews', 'samples', 'messages', 'leads'].indexOf(seg) >= 0) target = 'neutral';
+            else if (seg && ['today', 'production', 'linear', 'workload', 'calendar', 'templates', 'filming-plans', 'tiktok-upload', 'time-off', 'kasper', 'sample-reviews', 'samples', 'messages', 'leads'].indexOf(seg) >= 0) target = 'neutral';
             else if (!hash) {
                 var saved = null; try { saved = localStorage.getItem('syncview_nav'); } catch (e) {}
                 var nav = (st && st.nav) || saved;

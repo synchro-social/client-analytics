@@ -11,7 +11,6 @@ import {
 import { _wlV2Enabled } from './066-core-workload-state.js';
 import { wlCanonicalClient } from './070-core-client-names.js';
 import { svClientBarSync, svSharedClientApply } from './095-shared-client.js';
-import { _clnTeardown, mountClientsView, renderClientsView } from './097-clients-page.js';
 import { _tdyTeardown, mountTodayView, renderTodayView } from './097-today.js';
 import { OB_VARIANT, mountOnboardingView, renderOnboardingView } from './100-onboarding-staff-controls.js';
 import { _ptoEnabled, mountTimeOffView, renderTimeOffView } from './110-time-off.js';
@@ -691,7 +690,6 @@ import { svStaffClearMove, svStaffMarkMove, svStaffNoAnalytics } from './188-rev
         if (navFp) navFp.classList.toggle('active', page === 'filming-plans');
         const navToday = document.getElementById('navToday');
         if (navToday) navToday.classList.toggle('active', page === 'today');
-        document.getElementById('navClients')?.classList.toggle('active', page === 'clients');
         const navWl = document.getElementById('navWorkload');
         if (navWl) navWl.classList.toggle('active', page === 'workload');
         const navCal = document.getElementById('navCalendar');
@@ -730,7 +728,6 @@ import { svStaffClearMove, svStaffMarkMove, svStaffNoAnalytics } from './188-rev
         const tkArea = svAreaApi('tiktok');
         if (page !== 'tiktok-upload' && tkArea) _navTeardownSafe(tkArea.teardown);
         if (page !== 'today' && typeof _tdyTeardown === 'function') _navTeardownSafe(_tdyTeardown);
-        if (page !== 'clients' && typeof _clnTeardown === 'function') _navTeardownSafe(_clnTeardown);
         // Same for Kasper review's 30 s background poller + visibility listeners.
         const kArea = svAreaApi('kasper');
         if (page !== 'kasper' && kArea) _navTeardownSafe(kArea.teardown);
@@ -788,11 +785,6 @@ import { svStaffClearMove, svStaffMarkMove, svStaffNoAnalytics } from './188-rev
             if (page === 'calendar' || page === 'sample-reviews') {
                 const cur = svRoute.hash();
                 if (cur.indexOf('#' + page + '/') === 0) hash = cur;
-            }
-            // One client's page (#clients/<slug>) survives a reload, Back and Forward; pressing the tab itself opens the list.
-            if (page === 'clients' && !push && svRoute.hash().indexOf('#clients/') === 0) {
-                hash = svRoute.hash();
-                if (history.state && history.state.clnFromList) state.clnFromList = true;
             }
             // Same for Kasper's subtab: writing a bare #kasper here is what made
             // every reload of a Kasper subtab land on review (speed map
@@ -856,11 +848,6 @@ import { svStaffClearMove, svStaffMarkMove, svStaffNoAnalytics } from './188-rev
             pageTop.style.display = 'none';
             content.innerHTML = renderTodayView();
             mountTodayView();
-            window.scrollTo({ top: 0, behavior: 'instant' });
-        } else if (page === 'clients') {
-            pageTop.style.display = 'none';
-            content.innerHTML = renderClientsView();
-            mountClientsView();
             window.scrollTo({ top: 0, behavior: 'instant' });
         } else if (page === 'workload') {
             pageTop.style.display = 'none';
@@ -970,7 +957,7 @@ import { svStaffClearMove, svStaffMarkMove, svStaffNoAnalytics } from './188-rev
     });
 export {
   _linearInvalidatePlanMap, _linearResolveClientRow, _linearResolvedPlanUrl,
-  _linearSetResolvedPlanUrl, _modClick, _navFitSchedule, _navPillSync, _syncviewApplyTabFavicon,
+  _linearSetResolvedPlanUrl, _navFitSchedule, _navPillSync, _syncviewApplyTabFavicon,
   buildLinearTitle, loadLinearForm, navTo, renderLinearSearchResults, saveLinearForm,
   updateLinearFilmingPlan, updateLinearSearchGhost, updateLinearTitle
 };

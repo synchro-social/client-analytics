@@ -1293,8 +1293,7 @@ import { _kasperResolveSubtab, _kasperState, _kasperAddressTab, _kasperGotoTab }
                     }
                 }
                 else if(hash==='sample-reviews'||hash.startsWith('sample-reviews/')){navTo('sample-reviews',false);return;}
-                else if(hash.startsWith('clients/')){navTo('clients',false);return;}
-                else if(['clients','linear','workload','calendar','samples','filming-plans','tiktok-upload','time-off','staff-onboarding','client-credentials','messages','leads'].includes(hash)
+                else if(['linear','workload','calendar','samples','filming-plans','tiktok-upload','time-off','staff-onboarding','client-credentials','messages','leads'].includes(hash)
                         ||hashRoute==='smm-weekly-report'||hashRoute==='smm-weekly-reports'){
                     navTo(hashRoute||hash,false);return;
                 }
