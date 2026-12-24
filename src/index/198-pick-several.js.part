@@ -25,10 +25,12 @@ import { _isClientLink } from './260-production-refresh-boot.js';
     function _pickIds() {
         const on = calState.selected || new Set();
         // The order on screen, which is the order the days are handed out in.
-        return Array.from(document.querySelectorAll('#calStrip .cal-card[data-pid]')).map(c => c.getAttribute('data-pid')).filter(id => on.has(id) && !_calIsBlankId(id));
+        const shown = globalThis.svPhoneNew?.() ? window.svpOrder() : Array.from(document.querySelectorAll('#calStrip .cal-card[data-pid]')).map(c => c.getAttribute('data-pid'));   // the new phone interface draws its own (426)
+        return shown.filter(id => on.has(id) && !_calIsBlankId(id));
     }
     const _pickPost = id => calState.posts.find(p => p.id === id);
-    const _pickCards = n => n + (n === 1 ? ' card' : ' cards');
+    const _pickWord = () => globalThis.svPhoneNew?.() ? 'post' : 'card';
+    const _pickCards = n => n + ' ' + _pickWord() + (n === 1 ? '' : 's');
     function _pickDone() {
         calState.selectMode = false; calState.selectAction = 'archive'; calState.selected = new Set(); calState.lastSel = null;
         document.querySelectorAll('.cal-toolbar [data-select-action]').forEach(btn => btn.classList.remove('active'));
@@ -61,7 +63,7 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         return plan;
     }
     function _pickLeftWords(plan) {
-        return [plan.there && plan.there + ' already there', plan.trial && plan.trial + (plan.trial === 1 ? ' trial card' : ' trial cards') + ' (set on the card)',
+        return [plan.there && plan.there + ' already there', plan.trial && plan.trial + (plan.trial === 1 ? ` trial ${_pickWord()}` : ` trial ${_pickWord()}s`) + ` (set on the ${_pickWord()})`,
             plan.empty && plan.empty + ' with nothing to review yet'].filter(Boolean).join(', ');
     }
     function _pickSetStatus(status) {
@@ -79,7 +81,7 @@ import { _isClientLink } from './260-production-refresh-boot.js';
             });
             if (_calStageStatuses(post, id, picks)) was.push({ id, before });
         });
-        if (!was.length) { showNotify('Nothing to change', left ? 'Of the cards you picked: ' + left + '.' : 'No card is picked.'); return; }
+        if (!was.length) { showNotify('Nothing to change', left ? `Of the ${_pickWord()}s you picked: ` + left + '.' : `No ${_pickWord()} is picked.`); return; }
         _pickDone();
         _calRenderBody({ preserveScroll: true });
         _pickSave(was.map(w => w.id));
@@ -94,7 +96,7 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         } });
     }
     function _pickUndo(slug, ids, stage) {
-        if (calClientSlug(calState.client) !== slug) { showNotify('Not undone', 'Another client is open now. Go back to that calendar and change the cards there.'); return; }
+        if (calClientSlug(calState.client) !== slug) { showNotify('Not undone', 'Another client is open now. Go back to that calendar and change the ' + _pickWord() + 's there.'); return; }
         const back = ids.filter((id, i) => { const post = _pickPost(id); return post && stage(post, i); });
         _calRenderBody({ preserveScroll: true });
         _pickSave(back);
@@ -104,6 +106,7 @@ import { _isClientLink } from './260-production-refresh-boot.js';
     // ---- days ----
     const PICK_STEPS = [['Every day', 1], ['Every weekday', 'week'], ['Every other day', 2], ['Every week', 7], ['All on that day', 0]];
     let _pickFirst = '';
+    const _pickFrom = day => { _pickFirst = day; };
     function _pickDays(first, step, n) {
         const days = [];
         for (let day = first; days.length < n; day = _calAddDaysISO(day, step === 'week' ? 1 : step)) {
@@ -139,7 +142,7 @@ import { _isClientLink } from './260-production-refresh-boot.js';
             const post = _pickPost(id), from = String(post && post.scheduled_date || '').slice(0, 10);
             if (post && _pickStageDay(post, days[i])) was.push({ id, from, to: days[i] });
         });
-        if (!was.length) { showToast('Those cards are already on those days.'); return; }
+        if (!was.length) { showToast(`Those ${_pickWord()}s are already on those days.`); return; }
         _pickDone();
         // Stay with the cards when they leave the month that is shown.
         _calRevealMonthForDate(days[0]);
@@ -199,4 +202,4 @@ import { _isClientLink } from './260-production-refresh-boot.js';
     Object.assign(window, {
         _pickMenu, _pickSetDays, _pickSetStatus
     });
-export { _pickButtonsHtml };
+export { _pickButtonsHtml, PICK_STEPS, _pickDays, _pickFrom, _pickIds, _pickPlan, _pickSetDays, _pickSetStatus, _pickStatuses };

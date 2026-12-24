@@ -1636,7 +1636,7 @@ import { _svWait } from './133-core-loading-skeletons.js';
                 });
                 if (postsById.size !== ids.length || !calState.selectMode
                     || calState.selected.size !== ids.length || ids.some(id => !calState.selected.has(id))) {
-                    showToast('The selection changed. Check the cards and try again.');
+                    showToast(`The selection changed. Check the ${_calCardWord()}s and try again.`);
                     return;
                 }
                 // Pre-populate the ledger BEFORE the archive HTTPs fire.
@@ -2261,7 +2261,7 @@ import { _svWait } from './133-core-loading-skeletons.js';
             if (post) {
                 const card = document.querySelector('.cal-card[data-pid="' + _calCapEsc(job.pid) + '"]');
                 const ta = card ? card.querySelector('textarea[data-fld="caption"][data-pid="' + _calCapEsc(job.pid) + '"]') : null;
-                const typed = String((ta ? ta.value : ((_calPendingEdits[job.pid] || {}).caption || '')) || '').trim();
+                const typed = String((ta ? ta.value : ((_calPendingEdits[job.pid] || {}).caption ?? (globalThis.svPhoneNew?.() ? post.caption : '') ?? '')) || '').trim();   // the new phone interface has no box here: what is saved already are the person's words
                 // Never clobber text the user typed while the job ran.
                 if (!typed || typed === job.caption) {
                     post.caption = job.caption;
@@ -2434,7 +2434,7 @@ import { _svWait } from './133-core-loading-skeletons.js';
         if (!eligible.length) {
             showNotify('Nothing to generate',
                 skippedExisting
-                    ? 'All ' + skippedExisting + ' selected card' + (skippedExisting === 1 ? ' already has' : 's already have') + ' a caption, are already generating, or are missing a Frame.io video URL.'
+                    ? 'All ' + skippedExisting + ` selected ${_calCardWord()}` + (skippedExisting === 1 ? ' already has' : 's already have') + ' a caption, are already generating, or are missing a Frame.io video URL.'
                     : 'Select cards that have a Frame.io video URL and no caption yet.');
             return;
         }
@@ -2461,7 +2461,7 @@ import { _svWait } from './133-core-loading-skeletons.js';
             ok + ' caption' + (ok === 1 ? '' : 's') + ' generated' +
             (failed ? ', ' + failed + ' failed' : '') +
             (cancelled ? ', ' + cancelled + ' cancelled' : '') +
-            (skippedExisting ? '. Skipped ' + skippedExisting + ' card' + (skippedExisting === 1 ? '' : 's') + ' with a caption already or no video yet.' : '.');
+            (skippedExisting ? '. Skipped ' + skippedExisting + ` ${_calCardWord()}` + (skippedExisting === 1 ? '' : 's') + ' with a caption already or no video yet.' : '.');
         showNotify(ok ? 'Done' : (cancelled === results.length ? 'Cancelled' : 'Generation failed'), summary);
     }
     /* The chip's Cancel cancels everything in flight — queued jobs die
@@ -5503,4 +5503,4 @@ export {
   _kasperGetSeenAt, _kasperHasUnreadReply, _kasperLatestInternalComp, _kasperMarkSeenAt,
   _kasperOwnedThreadRoots, _kasperRepliesSeenBasis, _nativePostViewSlug, _notesGetSeen,
   _notesMarkSeen, _calTileBarsSync, _calTileNotesSync, _calWeekDatesHtml, _calWithUndatedReserve, archiveCalPost, calMonthShift,
-  calWeekShiftDays, renderCalMonth, renderCalTrials, renderCalWeek, wireCalOrganizerDrag, _calTrayShow, _calPhLoad, _calPhRows, CAL_PH_KINDS, _calPh, _calPhByDate, _calPhCanEdit, _calPhCreate, _calPhUpdate, _calPillStatus, _calCloseCaptionPromptModal, _calPhRun, _calArchiveOne, _calArchivedToast };
+  calWeekShiftDays, renderCalMonth, renderCalTrials, renderCalWeek, wireCalOrganizerDrag, _calTrayShow, _calPhLoad, _calPhRows, CAL_PH_KINDS, _calPh, _calPhByDate, _calPhCanEdit, _calPhCreate, _calPhUpdate, _calPillStatus, _calCloseCaptionPromptModal, _calPhRun, _calArchiveOne, _calArchivedToast, CAL_CAPTION_TRANSCRIPT_MAX, CAL_CAP_NOTE_MAX, _calCancelCaptionJob, _calCapHistIconOn, _calCapJobActive, _calCapLiveAssetUrl, _calCapTarget, _calGenerateCaption, _calLoadCtaOptions, _calOpenCaptionHistory, _calRedoCaption, _calYtGenerate, _calYtJobs, _calYtPicksClose, _calArchiveSelected, _calBulkGenerateCaptions, _calCanGenerateCaption, _calCancelBulkCaption, _calOpenCaptionPromptModal, _calOpenThumbTitlePromptModal, _calOpenYtTitlePromptModal };

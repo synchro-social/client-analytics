@@ -11,6 +11,7 @@ import { svpHasVideo } from './412-phone-player.js';
 import { svpFix, svpTrouble, svpWish } from './413-phone-unsaved.js';
 import { svpOwnStatus, svpStatusSheet } from './415-phone-edit.js';
 import { svpMonthPaint } from './425-phone-month.js';
+import { svpSevDraw } from './426-phone-several.js';
 import { svpOpen, svpOpenPid, svpPostPaint, svpWent, svpWentHtml, svpWentSheet } from './430-phone-post.js';
 import { svpPickFirst } from './450-phone-menu.js';
     /* THE NEW PHONE INTERFACE: the Calendar. Sheet is a strip of cards you swipe sideways, one post each; Month and Week
@@ -73,6 +74,7 @@ import { svpPickFirst } from './450-phone-menu.js';
         const cards = _svpCards(), at = _svpCal.here, pid = _svpCal.ids[at];
         if (pid && !_svpCal.fresh && _svpAt?.p !== pid) { _svpAt = { c: _svpCal.client, p: pid, at: Date.now() }; try { sessionStorage.setItem('svp_place', JSON.stringify(_svpAt)); } catch (e) {} }
         for (let i = 0; i < cards.length; i++) { const near = Math.abs(i - at) <= 2; if (near) _svpCardDraw(cards[i], Math.abs(i - at) > 1); else if (cards[i].firstChild && Math.abs(i - at) > 6) { cards[i].replaceChildren(); cards[i]._bars = null; } }
+        svpSevDraw();
     }
     function _svpCalSay(html) { const s = svpOne('.svp-calsay', _svpCal.root); if (s._was !== html) { s._was = html; s.innerHTML = html; } s.hidden = !html; _svpStrip().hidden = !!html; }
 

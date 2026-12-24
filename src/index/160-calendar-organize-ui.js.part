@@ -5279,7 +5279,7 @@ import { svDatesFollow } from './199-dates-follow.js';
             'Add the missing ' + label + '?',
             'This creates the ' + label + ' for this post, in the same batch as its '
                 + (target === 'graphic' ? 'video' : 'thumbnail')
-                + ', and attaches it to this card. It appears in Production and mirrors to Linear.',
+                + (globalThis.svPhoneNew?.() ? '. It shows up in SyncLinear too.' : ', and attaches it to this card. It appears in Production and mirrors to Linear.'),
             () => { _calFillComponentSubmit(pid, target, team, label, siblingId, clientSlug, identity); },
             'Add ' + label);
     }
@@ -5352,7 +5352,7 @@ import { svDatesFollow } from './199-dates-follow.js';
                 'It is in Production, but this card could not be linked to it just yet. Press the button again in a moment and it will finish the job.');
             return;
         }
-        showNotify('Added', result && result.mirror_pending === true
+        showNotify('Added', result && result.mirror_pending === true && !globalThis.svPhoneNew?.()
             ? 'The ' + label + ' is on this post; the Linear mirror is still draining.'
             : 'The ' + label + ' is on this post.');
     }
@@ -6044,4 +6044,4 @@ export {
   _calThumbnailFolderUrl, _calTitleRowHtml, _calUpdateTabScroll, _calVideoIsBots, _kcardHarvestThumbs,
   _kcardRestoreThumbs, _kcardReuseThumbInto, _thumbAdoptPersistedRevision,
   _thumbCompareClose, _thumbCompareScheduleAvailability, _thumbCompareSlotHtml, _thumbRefreshChangedCards,
-  onCalMonthFilterChange, onCalTabClick, onCalViewChange, _calMovePostToDate, _calNextBlankId, _calFilesEnsurePlans, _calLinkLabel };
+  onCalMonthFilterChange, onCalTabClick, onCalViewChange, _calMovePostToDate, _calNextBlankId, _calFilesEnsurePlans, _calLinkLabel, _calFilesPlanUrl, _calFillComponent, _calFillSiblingId, _calFrameFolderEnsure, _calWorkEnsure, _thumbCompareEligiblePost, _thumbCompareOpen };

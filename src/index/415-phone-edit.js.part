@@ -1,5 +1,5 @@
 import { CAL_STATUSES, CAL_TITLE_STATUSES, _calNormStatus } from './120-calendar-flags-write-repair.js';
-import { _calCompLinked, _calPendingEdits, _calSaveInFlight, calState } from './130-calendar-model-cache.js';
+import { _calAltCapPlatKey, _calCompLinked, _calPendingEdits, _calSaveInFlight, calState } from './130-calendar-model-cache.js';
 import { _calMovePostToDate, _calRenderBody, _calStatusLabel, _calVideoIsBots } from './160-calendar-organize-ui.js';
 import { _calConflicts, _calFlushCardSave, _calIsAlfredBlock, _calNoteEditBase, _calOnFieldBlur, _calOnFieldInput, _calReviewBlockReason, _calStageStatuses, _calStatusPick, _calUnsentFields } from './170-calendar-links-status.js';
 import { COMP_LABELS } from './180-calendar-native-post-media.js';
@@ -8,6 +8,7 @@ import { TRL_ERRORS, TRL_STATUS_REVIEW, _trlFind, _trlFollowed, _trlInherits, _t
 import { SVP_MON, svpAll, svpAt, svpEsc, svpFogOn, svpIcon, svpIso, svpOn, svpOne, svpPage, svpPost, svpSay, svpSheet, svpSkin, svpWhen } from './410-phone-base.js';
 import { svpUrl } from './412-phone-player.js';
 import { svpClash, svpFix, svpHearSave, svpKeep, svpKeepNow, svpLanded, svpLetGo, svpTrouble, svpTurn, svpUndoRefused, svpUnsaved, svpVerKey, svpVersionSave, svpWish, svpWrittenDown } from './413-phone-unsaved.js';
+import { svpWriteBar } from './417-phone-words.js';
 import { svpOnClient } from './450-phone-menu.js';
     /* THE NEW PHONE INTERFACE: everything a person changes on a calendar post. Status, day, words, and what happened to a
        save. Every change goes through the Calendar's own saving (160, 170): nothing here sends anything itself.
@@ -164,8 +165,8 @@ import { svpOnClient } from './450-phone-menu.js';
         if (!p) return;
         if (svpClash(pid)[fld]) return svpFix(pid);        // two people changed them: that comes first
         const long = fld === 'caption' || fld === 'caption_alt', link = /_url$/.test(fld), text = () => String(svpPost(pid)?.[fld] || ''), left = svpUnsaved(pid), kept = !!left && fld in left.edits;
-        const client = calState.client;
-        let el, state, start = kept ? String(left.was[fld] ?? text()) : text(), seen = start, typed = false, timer = 0, gone = false, off = null;   // seen: what the server said when these words were looked at
+        const client = calState.client, alt = fld === 'caption_alt' ? _calAltCapPlatKey(p.id, p) : '';
+        let el, state, foot = null, start = kept ? String(left.was[fld] ?? text()) : text(), seen = start, typed = false, timer = 0, gone = false, off = null;   // seen: what the server said when these words were looked at
         // A link box only ever saves a link: while it holds other words the post keeps the link it had.
         const bad = () => link && !!el.value.trim() && !svpUrl(el.value), box = v => ({ dataset: { pid: String(pid), fld }, value: v });
         const mine = () => link ? box(bad() ? start : svpUrl(el.value)) : el;
@@ -177,23 +178,23 @@ import { svpOnClient } from './450-phone-menu.js';
             window.svpTell('cal');
             await run;
             if (!await svpLanded(pid)) return;
-            const undo = () => { const n = box(start); _calOnFieldInput(n); _calOnFieldBlur(n); window.svpTell('cal'); svpLanded(pid); };
+            const undo = () => { const n = box(start); if (alt) (_calPendingEdits[pid] ||= {}).caption_alt_platform = svpPost(pid).caption_alt_platform = alt; _calOnFieldInput(n); _calOnFieldBlur(n); window.svpTell('cal'); svpLanded(pid); };
             if (gone && words !== start) svpSay(SVP_FIELD[fld] + ' saved', 'Undo', () => svpPost(pid) ? undo() : svpOnClient(client, undo));      // it can come while another client is open
         };
         const free = () => !_calPendingEdits[pid] && !_calSaveInFlight[pid] && !_calConflicts[pid]?.fields[fld] && !_calUnsentFields(pid).includes(fld);
         // Someone else changed it while this page is open. A box with nothing new in it shows theirs; my own words are never touched.
         const fresh = () => {
             const now = text();
-            if (gone || !svpPost(pid) || now === seen || !free()) return;
+            if (gone || !svpPost(pid) || now === seen || !free() || foot?.busy()) return;
             if (el.value === seen) { const [a, b] = [el.selectionStart, el.selectionEnd]; el.value = now; el.setSelectionRange(a, b); start = now; typed = false; state.textContent = 'Someone else just changed it'; }
             if (el.value === now) seen = now;
         };
         return svpPage({ label: SVP_FIELD[fld], title: SVP_FIELD[fld], from: 'up', cls: 'svp-write', html: `<div class="svp-fog"></div><div class="svp-kept" hidden></div><textarea ${long ? '' : 'rows="1" enterkeyhint="done" '}placeholder="${link ? 'Paste the link' : long ? 'Write the caption' : 'Write it here'}"${link ? ' inputmode="url" autocapitalize="off" autocorrect="off" spellcheck="false"' : ''} aria-label="${SVP_FIELD[fld]}"></textarea>`,
-            onClose() { gone = true; clearTimeout(timer); off?.(); if (_svpBoxNew === fresh) _svpBoxNew = null; done(); },
+            onClose() { gone = true; clearTimeout(timer); foot?.end(); off?.(); if (_svpBoxNew === fresh) _svpBoxNew = null; done(); },
             wire(page, layer) {
                 svpFogOn(page, p);
                 el = svpOne('textarea', page); state = svpOne('.svp-ph small', page);
-                el.dataset.pid = pid; el.dataset.fld = fld;
+                el.dataset.pid = pid; el.dataset.fld = fld; if (alt) el.dataset.altPlatform = alt;
                 const bar = svpOne('.svp-kept', page);
                 el.value = words ?? (kept ? String(left.edits[fld]) : start);
                 if (kept && words === null) {
@@ -216,6 +217,8 @@ import { svpOnClient } from './450-phone-menu.js';
                 };
                 el.onkeydown = e => { if (!long && e.key === 'Enter' && !e.isComposing) { e.preventDefault(); layer.close(); } };
                 _svpBoxNew = fresh;
+                // What the app can write itself (417). typed: a choice of the person, saved like typing; else it is saved already.
+                if (/^(caption|caption_alt|youtube_title)$/.test(fld)) foot = svpWriteBar(page, el, { pid: String(pid), fld, take(w, choice) { el.value = w; el.scrollTop = 0; if (choice) return el.oninput(); clearTimeout(timer); start = seen = w; typed = false; state.textContent = ''; } });
                 off = svpHearSave((id, st) => {
                     if (String(id) !== String(pid) || gone) return;
                     clearTimeout(timer);
@@ -230,14 +233,17 @@ import { svpOnClient } from './450-phone-menu.js';
         if (!v || v.on_card) return svpText(pid, fld);
         const k = svpVerKey(v, fld);
         if (svpClash(pid)[k]) return svpFix(pid);        // two people changed them: that comes first
-        const st = _trlTextState(p, v, fld), uses = String(v.effective?.[fld] || ''), name = `${SVP_FIELD[fld]} ${letter}`, start = svpUnsaved(pid)?.edits[k] ?? st.base;
-        let el;
+        const st = _trlTextState(p, v, fld), uses = String(v.effective?.[fld] || ''), name = `${SVP_FIELD[fld]} ${letter}`;
+        let start = svpUnsaved(pid)?.edits[k] ?? st.base;
+        let el, foot = null;
         // Typed words are kept in this tab until the page closes; from then on they are kept like every other change (413).
         const keep = () => _trlTextPut(st.key, el.value.trim() === start ? null : { base: st.base, words: el.value.trim(), at: Date.now() });
         const save = (words, was) => svpVersionSave(pid, k, words, was).then(ok => { if (ok) svpSay(name + ' saved', 'Undo', () => save(was, words)); });
         svpPage({ label: name, title: name, from: 'up', cls: 'svp-write', html: `<div class="svp-fog"></div><textarea placeholder="${uses ? svpEsc('Uses this one until you write its own: ' + uses.slice(0, 200)) : 'Write it here'}" aria-label="${svpEsc(name)}"></textarea>`,
-            wire(page) { svpFogOn(page, p); el = svpOne('textarea', page); el.value = st.words ?? start; el.focus({ preventScroll: true }); el.oninput = keep; },
+            wire(page) { svpFogOn(page, p); el = svpOne('textarea', page); el.value = st.words ?? start; el.focus({ preventScroll: true }); el.oninput = keep;
+                if (fld === 'caption') foot = svpWriteBar(page, el, { pid: String(pid), letter, take(w) { el.value = start = st.base = w; _trlTextPut(st.key, null); } }); },
             onClose() {
+                foot?.end();
                 const w = el.value.trim();
                 _trlTextPut(st.key, null);
                 if (st.key && w !== start) w === st.base ? svpLetGo(pid, [k]) : save(w, st.base);

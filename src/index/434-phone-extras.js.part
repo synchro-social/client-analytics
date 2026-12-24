@@ -1,0 +1,161 @@
+import { svAreaApi } from './040-shared-briefs.js';
+import { navTo } from './092-core-submit-form-navigation.js';
+import { _calIsTitleReviewOn, _prodCrosswalkVerdict } from './120-calendar-flags-write-repair.js';
+import { CAL_PLATFORMS, CAL_PLATFORM_BY_KEY, _calEnabledPlatforms, _calIsCollabOn, _calPostPlatforms, _calSaveSettings, _calSetEnabledPlatforms, _calToggleCollabMode, _calTogglePostPlatform, _calToggleTitleReviewMode, _calYtTitleCanAdd, calClientSlug, calState } from './130-calendar-model-cache.js';
+import { svAssigneeWords } from './131-core-html.js';
+import { _calFilesEnsurePlans, _calFilesPlanUrl, _calFillComponent, _calFillSiblingId, _calFrameFolderEnsure, _calThumbnailFolderUrl, _calWorkEnsure, _thumbCompareClose, _thumbCompareEligiblePost, _thumbCompareOpen } from './160-calendar-organize-ui.js';
+import { _calCloseCaptionPromptModal, _calOpenCaptionPromptModal, _calOpenThumbTitlePromptModal, _calOpenYtTitlePromptModal } from './180-calendar-native-post-media.js';
+import { svPromo } from './193-calendar-marks.js';
+import { _prodAccessAllowed } from './210-production-state-writes.js';
+import { _isClientLink } from './260-production-refresh-boot.js';
+import { svpEsc, svpHere, svpIcon, svpOne, svpPost, svpSay, svpSheet, svpWhen } from './410-phone-base.js';
+import { svpUrl } from './412-phone-player.js';
+import { svpLanded } from './413-phone-unsaved.js';
+import { svpName, svpText } from './415-phone-edit.js';
+import { svpAltPick } from './417-phone-words.js';
+import { svpOpen } from './430-phone-post.js';
+import { svpHold, svpHoldAsk, svpRowHtml } from './432-phone-more.js';
+import { svpPostFrom } from './440-phone-today.js';
+    /* THE NEW PHONE INTERFACE: what is needed now and then, one level deeper than More (432). The work and the files behind a
+       post, the platforms it goes to, and the settings of one client's Calendar. Everything is read and saved by the
+       functions the Calendar has for it (130, 160, 180, 193). */
+    const svpSwitch = (a, words, on, small = '') => `<button type="button" class="svp-row svp-sw" role="switch" aria-checked="${!!on}" data-a="${a}"><span>${svpEsc(words)}${small ? `<small>${svpEsc(small)}</small>` : ''}</span><u></u></button>`;
+
+    /* ---- the work and the files ---- */
+    const _svpHalf = [['video', 'Video', 'video_deliverable_id', 'video'], ['graphic', 'Thumbnail', 'graphic_deliverable_id', 'graphic']];
+    function svpWorkFiles(pid) {
+        const p = svpPost(pid), client = calState.client;
+        if (!p || _isClientLink) return;
+        const id = f => String(p[f] || '').trim(), rows = {};
+        const work = () => _svpHalf.map(([k, word, f, icon]) => {
+            const it = id(f), v = it && _prodCrosswalkVerdict(p, it, k), row = rows[it];
+            if (it && _prodAccessAllowed() && (!v || v.verdict !== 'mismatch')) {
+                const sub = row === undefined ? '' : row ? [svAssigneeWords(row.assignee_name, row.assignee_role, row.created_at) || 'Nobody yet', row.due_date && 'due ' + svpWhen(String(row.due_date).slice(0, 10))].filter(Boolean).join(', ') : 'Open it to see who works on it';
+                return `<button type="button" class="svp-row" data-w="${svpEsc(it)}">${svpIcon(icon)}<span>${word} work item<small>${sub ? svpEsc(sub) : '<span class="svp-skel" style="height:14px;margin:3px 0;width:120px"></span>'}</small></span><i>${svpIcon('right', 22)}</i></button>`;
+            }
+            return _calFillSiblingId(p, k) ? svpRowHtml('add:' + k, 'plus', `Add the ${word.toLowerCase()} work item`) : '';
+        }).join('');
+        const link = (url, icon, words, small) => url ? `<a class="svp-row" href="${svpEsc(url)}" target="_blank" rel="noopener noreferrer">${svpIcon(icon)}<span>${words}${small ? `<small>${svpEsc(small)}</small>` : ''}</span></a>` : '';
+        const files = () => {
+            const F = _calFrameFolderEnsure(client) || {}, plans = _calFilesPlanBusy(), wait = `<div class="svp-row">${svpIcon('box')}<span class="svp-skel"></span></div>`;
+            return link(svpUrl(F.raw), 'box', 'Raw footage', F.rawFrom) + link(svpUrl(F.url), 'film', 'Frame folder', F.urlFrom) + (F.busy && !F.raw && !F.url ? wait + wait : '')
+                + link(svpUrl(_calThumbnailFolderUrl(p, p.thumbnail_url)), 'graphic', 'Thumbnail folder') + (link(svpUrl(_calFilesPlanUrl()), 'list', 'Filming plan') || (plans ? wait : '')) + (_thumbCompareEligiblePost(p) ? svpRowHtml('compare', 'layers', 'Compare thumbnails') : '');
+        };
+        svpSheet({ label: 'Work and files', post: p, cls: 'svp-wfiles', html: `<div class="svp-sh"><div><span class="svp-nm">Work and files</span><small>${svpEsc(svpName(p))}</small></div></div><div class="svp-box"><div></div><div></div></div>`,
+            wire(el, sheet) {
+                const [a, b] = svpOne('.svp-box', el).children, put = (n, html) => { if (n._was !== html) { n._was = html; n.innerHTML = html; } }, until = Date.now() + 20000;
+                const draw = () => { if (!sheet.open || !svpPost(pid)) return clearInterval(t); put(a, work()); put(b, files() || (work() ? '' : '<div class="svp-ask"><p>There is no work and there are no files for this post yet.</p></div>')); if (Date.now() > until) clearInterval(t); }, t = setInterval(draw, 200);
+                _calFilesEnsurePlans();
+                const ids = _svpHalf.map(h => id(h[2])).filter(Boolean);
+                Promise.all(ids.map(i => _calWorkEnsure(i).catch(() => null).then(r => { rows[i] = r || null; }))).then(draw);
+                draw();
+                el.onclick = e => {
+                    const w = e.target.closest('[data-w]')?.dataset.w, k = e.target.closest('[data-a]')?.dataset.a;
+                    if (!sheet.open) return;
+                    if (w) return svpWorkFrom(pid, w);
+                    if (!k) return;
+                    sheet.close();
+                    if (k === 'compare') { _thumbCompareOpen(null, 'calendar', p.id); const box = () => document.getElementById('thumbCompareOverlay')?.classList.contains('open'); return svpHold(box, _thumbCompareClose); }
+                    if (navigator.onLine === false) return svpSay('No internet, so nothing was added');
+                    _calFillComponent(p.id, k.slice(4)).then(svpHoldAsk);        // the app asks, adds it and says how it went
+                };
+            } });
+    }
+    const _calFilesPlanBusy = () => !svAreaApi('templates')?.fpLoaded() && !!_calFilesEnsurePlans();
+    /* The work item opens in this window. Back comes back to this very post: the page under it remembers which one was open. */
+    let _svpCame = null;
+    function svpWorkFrom(pid, id) {
+        if (!_prodAccessAllowed()) return svpSay('SyncLinear is not open to you');
+        const from = { pid: String(pid), client: calState.client, slug: calClientSlug(calState.client), id };
+        window.svpStep.leave(() => {
+            history.replaceState({ ...history.state, svpFrom: from }, '', location.href);
+            history.pushState({ nav: 'production', client: null }, '', '/?prod=1&d=' + encodeURIComponent(id) + '#production');
+            _svpCame = from; navTo('production', false);
+        });
+    }
+    addEventListener('popstate', e => {
+        const f = e.state?.svpFrom; _svpCame = null;
+        if (!f || e.state.svp || !window.svPhoneNew?.()) return;
+        history.replaceState({ ...e.state, svpFrom: null }, '', location.href);
+        if (e.state.nav === 'today') return void setTimeout(() => svpPostFrom({ pid: f.pid, slug: f.slug, name: f.client }), 60);
+        const until = Date.now() + 12000, t = setInterval(() => {
+            const here = svpHere() === 'calendar' && calState.client === f.client && svpPost(f.pid);
+            if (here || Date.now() > until || svpHere() !== 'calendar' && Date.now() > until - 10000) clearInterval(t);
+            if (here && !window.svpStep.size()) svpOpen(f.pid);
+        }, 60);
+    });
+    // The Back of SyncLinear's own head too, while that one item is still what is open.
+    document.addEventListener('click', e => { if (_svpCame && e.target.closest?.('#svp [data-svp=oldback]') && svpHere() === 'production' && new URLSearchParams(window.svRoute.search()).get('d') === _svpCame.id) { e.stopPropagation(); history.back(); } }, true);
+
+    /* ---- the platforms, and what goes with one of them ---- */
+    function svpPlatforms(pid) {
+        const p = svpPost(pid), slug = calClientSlug(calState.client);
+        if (!p || _isClientLink) return;
+        const on = () => _calPostPlatforms(svpPost(pid) || p), set = _calEnabledPlatforms(slug), keys = CAL_PLATFORMS.map(x => x.key).filter(k => set.includes(k) || on().includes(k)), promo = svPromo(p.id), yt = _calYtTitleCanAdd(p), alt = !String(p.caption_alt || '').trim();
+        svpSheet({ label: 'Platforms', post: p, html: `<div class="svp-sh"><div><span class="svp-nm">Platforms</span><small>Where this post goes</small></div></div><div class="svp-box">
+            ${keys.map(k => svpSwitch('p:' + k, CAL_PLATFORM_BY_KEY[k].label, on().includes(k))).join('') || '<div class="svp-ask"><p>This client has no platforms yet. Choose them in Calendar settings.</p></div>'}
+            ${promo ? svpSwitch('promo', 'Promo', promo.on, 'Shows a Promo label on this post') : ''}
+            ${yt ? svpRowHtml('yt', 'plus', 'YouTube title') : ''}${alt ? svpRowHtml('alt', 'plus', 'Second caption') : ''}</div>`,
+            wire(el, sheet) {
+                el.onclick = e => {
+                    const b = e.target.closest('[data-a]'), a = b?.dataset.a;
+                    if (!a || !sheet.open) return;
+                    if (a === 'yt' || a === 'alt') { sheet.close(); return a === 'yt' ? svpText(pid, 'youtube_title') : svpAltPick(pid); }
+                    if (a === 'promo') { const to = b.getAttribute('aria-checked') !== 'true'; b.setAttribute('aria-checked', to); Promise.resolve(svPromo(p.id, to)).then(ok => { if (!ok && b.isConnected) b.setAttribute('aria-checked', !!svPromo(p.id)?.on); }); return; }
+                    _calTogglePostPlatform(null, p.id, a.slice(2));
+                    b.setAttribute('aria-checked', on().includes(a.slice(2)));
+                    window.svpTell('cal'); svpLanded(pid);
+                };
+            } });
+    }
+
+    /* ---- the settings of one client's Calendar ---- */
+    function svpCalSettings(client) {
+        if (_isClientLink || calState.client !== client) return;
+        const slug = calClientSlug(client);
+        svpSheet({ label: 'Calendar settings', cls: 'svp-calset', html: `<div class="svp-sh"><div><span class="svp-nm">Calendar settings</span><small>${svpEsc(client)}</small></div></div><div class="svp-box">
+            ${svpSwitch('collab', 'Collaborative mode', _calIsCollabOn(), 'The client also sees unfinished work and can suggest posts')}
+            ${svpSwitch('title', 'YouTube title review', _calIsTitleReviewOn(), 'The title of a video gets a review too')}
+            ${svpRowHtml('platforms', 'out', 'Platforms')}${svpRowHtml('caption', 'caption', 'Prompt for captions')}${svpRowHtml('thumb', 'graphic', 'Prompt for thumbnail titles')}${svpRowHtml('yt', 'video', 'Prompt for YouTube titles')}</div>`,
+            wire(el, sheet) {
+                el.onclick = async e => {
+                    const b = e.target.closest('[data-a]'), a = b?.dataset.a;
+                    if (!a || !sheet.open) return;
+                    if (a === 'collab' || a === 'title') {
+                        const is = a === 'collab' ? _calIsCollabOn : _calIsTitleReviewOn, run = (a === 'collab' ? _calToggleCollabMode : _calToggleTitleReviewMode)();
+                        b.setAttribute('aria-checked', is());
+                        return _svpSetSaid(run);
+                    }
+                    sheet.close();
+                    if (a === 'platforms') return _svpSetPlatforms(client, slug);
+                    const up = () => !!document.getElementById('calPromptOverlay')?.classList.contains('open');
+                    ({ caption: _calOpenCaptionPromptModal, thumb: _calOpenThumbTitlePromptModal, yt: _calOpenYtTitlePromptModal })[a]();
+                    svpHold(up, () => _calCloseCaptionPromptModal());
+                };
+            } });
+    }
+    // The app tries three times and then only notes it (130); a person is told.
+    async function _svpSetSaid(run) {
+        const mine = _svpSetSaid.n = (_svpSetSaid.n || 0) + 1, slow = setTimeout(() => svpSay('Saving', '', null, 15000), 1200), ok = await run;
+        clearTimeout(slow);
+        if (mine !== _svpSetSaid.n || ok === false) return;
+        svpSay(calState._settingsUnsaved ? 'This setting is not saved for others yet. Try it again in a moment.' : 'Saved', '', null, calState._settingsUnsaved ? 6000 : 1500);
+    }
+    function _svpSetPlatforms(client, slug) {
+        const on = new Set(_calEnabledPlatforms(slug));
+        svpSheet({ label: 'Platforms', html: `<div class="svp-sh"><div><span class="svp-nm">Platforms</span><small>What the posts of ${svpEsc(client)} can go to</small></div></div><div class="svp-box">${CAL_PLATFORMS.map(x => svpSwitch(x.key, x.label, on.has(x.key))).join('')}</div>`,
+            wire(el, sheet) {
+                el.onclick = e => {
+                    const b = e.target.closest('[data-a]'), k = b?.dataset.a;
+                    if (!k || !sheet.open || calState.client !== client) return;
+                    if (on.has(k) && on.size === 1) return svpSay('Keep at least one platform on');
+                    on.has(k) ? on.delete(k) : on.add(k);
+                    b.setAttribute('aria-checked', on.has(k));
+                    const keys = CAL_PLATFORMS.map(x => x.key).filter(x => on.has(x));
+                    _calSetEnabledPlatforms(slug, keys);
+                    _svpSetSaid(_calSaveSettings({ enabled_platforms: keys }));
+                    window.svpTell('cal');
+                };
+            } });
+    }
+export { svpCalSettings, svpPlatforms, svpWorkFiles };

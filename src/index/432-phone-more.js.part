@@ -1,7 +1,7 @@
 import { dismissConfirm, hideToast } from './040-shared-briefs.js';
 import { _syncviewStaffCan } from './100-onboarding-staff-controls.js';
 import { CAL_COMPONENTS, CAL_REVIEW_COMPONENTS, CAL_STATUSES } from './120-calendar-flags-write-repair.js';
-import { CAL_COLORS, CAL_COLOR_HEX, _calPendingEdits, _calPostColor, _calSetCardColor } from './130-calendar-model-cache.js';
+import { CAL_COLORS, CAL_COLOR_HEX, CAL_PLATFORM_BY_KEY, _calPendingEdits, _calPostColor, _calPostPlatforms, _calSetCardColor } from './130-calendar-model-cache.js';
 import { _calSendKasperUrgentSlack, _calSendUrgentSlack, _calShowKasperUrgent, _calUrgentSentForCurrentRound } from './140-calendar-legacy-outbox.js';
 import { _calIsFrameLink, _calLinkLabel, _calRenderBody, _calStatusLabel } from './160-calendar-organize-ui.js';
 import { _CAL_SETALL_TERMINAL, _calConflicts, _calFlushCardSave, _calMarkPosted, _calReviewBlockReason, _calSetAllSettable, _calSetAllSkipKey, _calSetAllStatus, _calStageStatuses } from './170-calendar-links-status.js';
@@ -19,6 +19,7 @@ import { svpKeep, svpKeepNow, svpLanded, svpUndoRefused, svpVersionWish, svpWish
 import { SVP_FIELD, SVP_LOUD, SVP_STAMPS, svpAnswer, svpName, svpOwnStatus, svpText, svpVersionText } from './415-phone-edit.js';
 import { svpVersions } from './420-phone-calendar.js';
 import { _svpArchiving, _svpVer } from './430-phone-post.js';
+import { svpPlatforms, svpWorkFiles } from './434-phone-extras.js';
     /* THE NEW PHONE INTERFACE: everything rare about one post. What a person does often is on the post itself (430); here
        are four quick ones (copy a link, download, open the video, history) and a short list. Saving is the Calendar's own
        (130, 170, 180); nothing here sends anything itself. */
@@ -30,7 +31,7 @@ import { _svpArchiving, _svpVer } from './430-phone-post.js';
     function svpHold(isUp, shut) {
         if (!isUp()) return;
         let by = false;
-        const step = () => { by = true; clearInterval(t); if (isUp()) shut(); }, t = setInterval(() => { if (!isUp()) { clearInterval(t); if (!by) window.svpStep.close(step); } }, 120);
+        const step = () => { by = true; clearInterval(t); if (isUp()) _svpAsking() ? dismissConfirm() : shut(); setTimeout(() => svpHold(isUp, shut), 60); }, t = setInterval(() => { if (!isUp()) { clearInterval(t); if (!by) window.svpStep.close(step); } }, 120);
         window.svpStep.open(step);
     }
     const svpHoldAsk = () => svpHold(_svpAsking, dismissConfirm);
@@ -49,6 +50,8 @@ import { _svpArchiving, _svpVer } from './430-phone-post.js';
             ${ping ? svpRowHtml('ping', 'bolt', told('editor') ? 'The editor was told it is urgent' : 'Tell the editor it is urgent', '', told('editor') ? 'is-off' : '') : ''}
             ${kasper ? svpRowHtml('kasper', 'bolt', told('kasper') ? 'Kasper was told it is urgent' : 'Tell Kasper it is urgent', '', told('kasper') ? 'is-off' : '') : ''}
             ${_trlShape(p)?.enabled ? svpRowHtml('trial', 'people', 'Trial versions', own ? '' : String(svpVersions(p).length || '')) : ''}
+            ${svpRowHtml('files', 'box', 'Work and files')}
+            ${svpRowHtml('where', 'out', 'Platforms', _calPostPlatforms(p).map(k => CAL_PLATFORM_BY_KEY[k]?.label).filter(Boolean).join(', '))}
             ${svpRowHtml('asset_url', 'video', `Video${L} link`, video ? where(video) : 'Add it')}
             ${svpRowHtml('thumbnail_url', 'graphic', `Thumbnail${L} link`, thumb ? where(thumb) : 'Add it')}
             ${cta ? '' : svpRowHtml('cta', 'msg', 'Call to action' + L, 'Add it')}
@@ -77,6 +80,8 @@ import { _svpArchiving, _svpVer } from './430-phone-post.js';
                     if (a === 'ping' || a === 'kasper') return then(() => svpUrgent(pid, a === 'kasper'));
                     if (a === 'archive') return then(() => { _svpArchiving.add(String(pid)); archiveCalPost(svpPost(pid).id); svpHoldAsk(); });
                     if (a === 'trial') return then(() => svpTrial(pid));
+                    if (a === 'files') return then(() => svpWorkFiles(pid));
+                    if (a === 'where') return then(() => svpPlatforms(pid));
                     if (a === 'cta') return then(() => ver ? svpVersionText(pid, ver.letter, a) : svpText(pid, a));
                     then(() => ver ? svpVersionLink(pid, ver.letter, a) : svpText(pid, a));
                 };
@@ -251,4 +256,4 @@ import { _svpArchiving, _svpVer } from './430-phone-post.js';
         if (!first) svpSay(no.length || more ? 'The statuses are back as they were' : 'It was changed again since');
         if (first || more) await svpLanded(pid);
     }
-export { svpHold, svpPostMore, svpRowHtml };
+export { svpHold, svpHoldAsk, svpPostMore, svpRowHtml };
