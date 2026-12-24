@@ -39,7 +39,8 @@ for (const wf of ['client-entry-visible-boot']) {
 }
 // Sweep: any workflow that serves the page or runs a browser/page test must build it first.
 const WF_DIR = path.join(ROOT, '.github/workflows');
-const READS_PAGE = /pages_static_server|node qa\/|docs\/syncview-design\/tests|playwright test|npm run test:(prod|cal|pto)|node test\/run-all/;
+// qa/live-look.js opens the released site itself, not a page built here.
+const READS_PAGE = /pages_static_server|node qa\/(?!live-look\.js)|docs\/syncview-design\/tests|playwright test|npm run test:(prod|cal|pto)|node test\/run-all/;
 for (const f of fs.readdirSync(WF_DIR).filter(n => n.endsWith('.yml'))) {
   const text = fs.readFileSync(path.join(WF_DIR, f), 'utf8');
   if (READS_PAGE.test(text)) ok(text.includes('uses: ./.github/actions/build-index'), `${f} serves or tests the page, so it builds it first`);

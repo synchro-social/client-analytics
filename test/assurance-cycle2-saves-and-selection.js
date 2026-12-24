@@ -97,7 +97,7 @@ process.on('exit', c => { if (!finished && c === 0) { console.log('FAIL  the sui
   // --- 5. Calendar bulk colour: a failed save is not "3 posts are now red" ---
   try {
     const run = async failing => {
-      const env = { notices: [] };
+      const env = { notices: [], kept: [] };
       const posts = [{ id: 'p1', color: 'amber' }, { id: 'p2' }, { id: 'p3' }];
       await new Function('env', 'posts', 'failing', `
         const _isClientLink = false, CAL_COLORS = ['red'], CAL_BULK_ARCHIVE_CONCURRENCY = 3;
@@ -110,14 +110,17 @@ process.on('exit', c => { if (!finished && c === 0) { console.log('FAIL  the sui
         const _calFlushCardSave = async pid => { if (failing.includes(pid)) posts.find(p => p.id === pid)._saveError = 'save failed'; };
         const _calRunPooled = async (ids, n, fn) => Promise.allSettled(ids.map(fn));
         const showToast = (title, o) => { env.notices.push(title); env.undo = o && o.onAction; };
+        const calClientSlug = c => c, svTypedKeep = (surface, slug, pid, field, was, now) => env.kept.push([surface, pid, field, was || 'none', now].join(' '));
         ${liftAsync('_calSaveColors')}
         ${liftAsync('_calApplyBulkColor')}
         return _calApplyBulkColor(null, 'red');
       `)(env, posts, failing);
       if (env.undo) { await env.undo(); env.notices.push('undone ' + posts.map(p => p.color || 'none').join()); }
+      env.notices.kept = env.kept;
       return env.notices;
     };
     ok((await run([])).join() === '3 posts are now red,undone amber,none,none', 'Calendar: bulk colour that saved says so in a small note, and Undo gives each card its own colour back');
+    ok((await run([])).kept.slice(0, 3).join() === 'cal p1 color amber red,cal p2 color none red,cal p3 color none red', 'Calendar: each card\'s bulk color is kept for a refresh that comes before its save');
     ok((await run(['p2'])).join() === 'Some colors were not saved', 'Calendar: bulk colour with a failed save says some were not saved');
   } catch (e) { ok(false, 'this block could not run: ' + String(e && e.message || e).slice(0, 120)); }
 
