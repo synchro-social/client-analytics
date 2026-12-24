@@ -484,7 +484,7 @@ import { _kasperFallbackToReview, _kasperGotoTab, _kasperSetTabCount, _kasperSta
             + '<div class="pto-field full"><label for="ptoRequestTypeBtn">' + _svExplainLabel('request-type', 'Type', 'Wellness and sick use their matching balances. A floating holiday is one flexible paid day; unpaid leave does not change a balance.') + '</label>' + _svSelectHtml('ptoRequestType', typeItems, kept.type, 'Choose type', { disabled: !enabled, onchange: '_ptoSyncRequestForm(false)' }) + '</div>'
             + '<div class="pto-field"><label for="ptoStartDateBtn">Start date</label>' + _svDateHtml('ptoStartDate', kept.start, { disabled: !enabled, required: true, today: asOf, onchange: '_ptoSyncRequestForm(true)' }) + '</div>'
             + '<div class="pto-field"><label for="ptoEndDateBtn">End date</label>' + _svDateHtml('ptoEndDate', kept.end, { disabled: !enabled, required: true, today: asOf, onchange: '_ptoSyncRequestForm(true)' }) + '</div>'
-            + '<div class="pto-field full"><label for="ptoDays">' + _svExplainLabel('days-requested', 'Days requested', 'This is calculated from your dates. Use minus or plus only when one endpoint is a half day.') + '</label>' + _svStepperHtml('ptoDays', kept.days, { min: 0.5, step: 0.5, disabled: true, downTip: 'Use one half-day endpoint', upTip: 'Return to the full business-day count' }) + '<div class="pto-field-help" id="ptoDaysHelp">Choose a date range to count business days.</div></div>'
+            + '<div class="pto-field full"><label for="ptoDays">' + _svExplainLabel('days-requested', 'Days requested', 'This is calculated from your dates. Use minus or plus only when one endpoint is a half day.') + '</label>' + _svStepperHtml('ptoDays', kept.days, { min: 0.5, step: 0.5, disabled: true, downTip: 'Use one half-day endpoint', upTip: 'Return to the full business-day count' }) + '<div class="pto-field-help" id="ptoDaysHelp">' + (window.svPhoneNew?.() ? '' : 'Choose a date range to count business days.') + '</div></div>'
             + '<div class="pto-notice" id="ptoNotice" hidden>Less than 14 days’ notice. This is allowed, but the policy asks for two weeks when possible.</div>'
             + '<div class="pto-field full"><label for="ptoNote">Note <span style="font-weight:500;color:var(--text-muted);">(optional)</span></label><textarea id="ptoNote" maxlength="1000" placeholder="Anything Kasper should know" oninput="_ptoKeepNote(this)"' + (enabled ? '' : ' disabled') + '>' + _ptoEsc(keptNote) + '</textarea></div>'
             + '<div class="pto-form-error" id="ptoFormError" role="alert"></div><button class="pto-submit" id="ptoSubmit" type="submit"' + (enabled && !writeLocked ? '' : ' disabled') + '>' + (writeLocked ? 'Refresh to verify' : 'Send request') + '</button></form></section>';
@@ -513,7 +513,10 @@ import { _kasperFallbackToReview, _kasperGotoTab, _kasperSetTabCount, _kasperSta
         }
         days.disabled = !profileEnabled || allowedDays <= 0;
         _svSyncStepper('ptoDays');
-        if (help) help.textContent = fullDays > 0
+        if (help && window.svPhoneNew?.()) {   // the new phone interface: nothing before there is something to say
+            const both = document.getElementById('ptoStartDate')?.value && document.getElementById('ptoEndDate')?.value;
+            help.textContent = !both ? '' : fullDays > 0 ? fullDays + (fullDays === 1 ? ' working day' : ' working days') + (isFloating && fullDays > 1 ? '. A floating holiday is one day.' : '') : 'There is no working day in these dates.';
+        } else if (help) help.textContent = fullDays > 0
             ? (isFloating ? 'A floating holiday uses one business date; 0.5 or 1.0 day is allowed.' : fullDays.toFixed(1) + ' business days; use ' + partialDayCount.toFixed(1) + ' when one endpoint is a half-day.')
             : 'Choose a valid range containing at least one business day.';
     }
@@ -583,7 +586,7 @@ import { _kasperFallbackToReview, _kasperGotoTab, _kasperSetTabCount, _kasperSta
             days.value = '';
             days.disabled = true;
             _svSyncStepper('ptoDays');
-            if (help) help.textContent = 'Counting business days with the server…';
+            if (help) help.textContent = window.svPhoneNew?.() ? 'Counting the days…' : 'Counting business days with the server…';
             _ptoSetRequestQuotePending(true, profileEnabled);
             _ptoQuoteRequest(generation, type && type.value || '', start.value, end.value, isFloating, resetDays, profileEnabled);
         } else {

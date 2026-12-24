@@ -219,8 +219,9 @@ import { _kasperRefreshTabCounts } from './322-core-kasper-tab-counts.js';
       }
       if (document.getElementById('obvStandaloneWrap')) { _obvRenderStandalone(); return; }
     }
-    function _obvOpen(id){ _obvSelected = id; _obvRerender(); }
-    function _obvBack(){ _obvSelected = null; _obvRerender(); }
+    let _obvListY = 0;   // the new phone interface: a form opens at its top, and Back finds the list where it was left
+    function _obvOpen(id){ _obvListY = window.scrollY; _obvSelected = id; _obvRerender(); if (window.svPhoneNew?.()) window.scrollTo(0, 0); }
+    function _obvBack(){ _obvSelected = null; _obvRerender(); if (window.svPhoneNew?.()) window.scrollTo(0, _obvListY); }
     function _obvRefresh(){ _obvSubs = null; _obvSelected = null; _obvRerender(); _obvEnsureLoaded(true); }
 
     // Slug index: which clients have ANY onboarding record, so a client's template
@@ -2523,6 +2524,8 @@ import { _kasperRefreshTabCounts } from './322-core-kasper-tab-counts.js';
     window._fpSetQuery = _fpSetQuery;
     window._fpToggleAdd = _fpToggleAdd;
     window._fpEdit = _fpEdit;
+    // The phone's Back (480): the open form closes; what was typed in it is there again when it is opened again.
+    window._fpShut = () => { _fpEditSlug = ''; _fpAddOpen = false; _fpLiveApplyHeld(); _fpRenderPage(); };
     window._fpTyped = _fpTyped;
     window._fpRefresh = _fpRefresh;
     window._fpLiveReload = _fpLiveReload;

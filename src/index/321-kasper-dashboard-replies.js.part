@@ -1634,7 +1634,7 @@ import { svTrialFromSave, svTrialOnChange } from './189-trial-reels-card.js';
         const ov = document.createElement('div');
         ov.className = 'cal-import-overlay open cc-sensitive-overlay';
         if (typeof ov.setAttribute === 'function') ov.setAttribute('data-backdrop-dismiss', '');
-        ov.innerHTML = `<div class="cal-import-modal cc-modal-wide" role="dialog" aria-modal="true"><div class="cal-import-head"><button class="cal-import-x" type="button" id="ccHistClose">×</button><h3>Credential history</h3><p>Every change, reveal, import, and reassignment.</p></div><div class="cal-import-body" id="ccHistBody">${_calLoaderHtml('Loading history…')}</div></div>`;
+        ov.innerHTML = `<div class="cal-import-modal cc-modal-wide" role="dialog" aria-modal="true"><div class="cal-import-head"><button class="cal-import-x" type="button" id="ccHistClose">×</button>${window.svPhoneNew?.() ? '<h3>History</h3>' : '<h3>Credential history</h3><p>Every change, reveal, import, and reassignment.</p>'}</div><div class="cal-import-body" id="ccHistBody">${_calLoaderHtml('Loading history…')}</div></div>`;
         document.body.appendChild(ov);
         const close = () => ov.remove();
         ov.querySelector('#ccHistClose').onclick = close;
@@ -1655,12 +1655,14 @@ import { svTrialFromSave, svTrialOnChange } from './189-trial-reels-card.js';
         if (ev.credential_id) _ccLogReveal(ev.credential_id);
     }
 
+    // The phone says what happened in plain words.
+    const CC_EVENT_WORDS = { create: 'Added', update: 'Changed', delete: 'Removed', reveal: 'Password shown', reassign: 'Moved to another client', bulk_import: 'Added from a list', onboarding_import: 'Added from onboarding' };
     function _ccEventHtml(ev, i) {
         const secret = _ccHistorySecret(ev), value = v => !v ? 'empty' : secret ? CC_MASK : _ccEsc(v);
         const field = ev.field ? `<span class="cc-chip">${_ccEsc(ev.field)}</span>` : '';
         const diff = ev.field ? `<div class="cc-diff"><code>${value(ev.old_value)}</code><span>→</span><code>${value(ev.new_value)}</code>${secret ? `<button class="cc-mini" type="button" data-cc-ev="${i}" data-tip="Show" aria-label="Show">${CC_ICON_EYE}</button>` : ''}</div>` : '';
         const where = [ev.ip, ev.country].filter(Boolean).join(' · ');
-        return `<div class="cc-event"><div class="cc-event-head"><span>${_ccEsc(ev.action)} ${field}</span><span>${_ccPrettyDate(ev.event_at)}</span></div><div class="cc-event-meta">${_ccEsc(ev.actor || 'unknown')} · ${_ccEsc(ev.actor_role || 'staff')}${where ? ' · ' + _ccEsc(where) : ''}</div>${diff}</div>`;
+        return `<div class="cc-event"><div class="cc-event-head"><span>${_ccEsc((window.svPhoneNew?.() && CC_EVENT_WORDS[ev.action]) || ev.action)} ${field}</span><span>${_ccPrettyDate(ev.event_at)}</span></div><div class="cc-event-meta">${_ccEsc(ev.actor || 'unknown')} · ${_ccEsc(ev.actor_role || 'staff')}${where ? ' · ' + _ccEsc(where) : ''}</div>${diff}</div>`;
     }
 
     /* Import the credentials clients already gave us at onboarding.
