@@ -1882,7 +1882,8 @@ import { SV_POSTFORME_URL, svCardAlreadyOut, svCardPostCancelled, svCardPostPick
     // Cancel works for steps 1 and 2. Once step 3 is sent its outcome may be unknown (a timeout, a dropped
     // connection), so the same retry-safe key is kept and sent again: a second press can never post twice.
     // `again`: this card has gone out before and the person said post it again. `skip`: leave out the networks it is on.
-    async function _igSubmit({ again = false, skip = [] } = {}) {
+    async function _igSubmit(how) {
+        const { again = false, skip = [] } = how || {};
         _igFromCard();
         if (_igTrialHold()) return;
         if (_igTrialVersionsOn()) return _igSubmitTrialVersions();

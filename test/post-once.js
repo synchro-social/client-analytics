@@ -72,6 +72,13 @@ const ACCOUNT = 'spc_fixtureTiktok01', H = 3600000;
     same([(await w.create({ ...card, idempotencyKey: 'k2', again: true })).body.ok, w.made()], [true, 2], 'the person said post it again: it is');
     same((await w.create({ ...card, idempotencyKey: 'k1' })).body.ok, true, 'the same press sent twice is still the same post, with no question');
   }
+  {
+    const w = setup(), card = { options: { privacy_level: 'PUBLIC_TO_EVERYONE', post_mode: 'DIRECT_POST', card_id: 'c1', card_client: 'fixturea' } };
+    w.pfm.createError = 'refused'; await w.create(card); w.pfm.createError = '';
+    await w.create({ ...card, idempotencyKey: 'k2' });
+    const old = await w.call({ action: 'retry', id: 'k1' });
+    same([old.status, old.body.code, w.made()], [409, 'card_already_out', 1], 'Retry on an old failed row, when the card went out by a newer one, sends nothing');
+  }
   const ig = (over) => ({ id: 'ig_1', client: 'Fixture', status: 'posted', created_at: ago(1), scheduled_for: null, post_id: 'sp_1', error: '', options: { card_id: 'c1', card_client: 'fixturea', facebook: { status: 'failed' } }, ...over });
   const lost = 'Post For Me did not answer (502), so this post could not be confirmed.';
   const outOf = (rows, names) => U.alreadyOut(rows, [], names).map((n) => n.name + ':' + n.status);

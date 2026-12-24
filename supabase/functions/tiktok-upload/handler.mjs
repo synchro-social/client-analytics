@@ -195,6 +195,14 @@ export async function handleTiktokUpload(args) {
       const now = (await refresh(adopted)).row;
       return reply(200, { ok: now.status !== 'failed', error: now.error || undefined, row: publicRow(now) });
     }
+    // Its card may have gone out by another try since ("Try again" on the card makes a new row).
+    const ref = cardRef({ cardId: (row.options_json || {}).card_id, cardClient: (row.options_json || {}).card_client });
+    if (ref.card_id && store.cardTries) {
+      const tries = await store.cardTries(ref);
+      if (alreadyOut([], tries.tiktok.filter((r) => r.id !== row.id), ['tiktok']).length) {
+        return reply(409, { ok: false, code: 'card_already_out', error: 'This card already has a newer post on TikTok, so nothing was sent.' });
+      }
+    }
     const again = { ...plan.row, options_json: { ...(row.options_json || {}), ...(tried.length ? { tried_post_ids: tried } : {}) } };
     // Two people pressing Retry on one row: the second finds it no longer failed.
     if (!await store.startRetry(row, again)) return reply(409, { ok: false, code: 'not_failed', error: 'Somebody else is already sending this one again.' });

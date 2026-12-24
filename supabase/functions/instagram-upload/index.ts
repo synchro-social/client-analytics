@@ -253,7 +253,7 @@ Deno.serve(async (req) => {
       const lost = (list: any[]) => list.filter((r: any) => wantsFind(r, now)).slice(0, 5);
       await Promise.all([
         ...refreshCandidates(ig, now, REFRESH_PER_LIST).concat(lost(ig)).map(async (r: any) => { fresh.set(r.id, await refresh(r)); }),
-        ...tiktokCandidates(tk, now, REFRESH_PER_LIST).concat(lost(tk)).map(async (r: any) => { fresh.set(r.id, await settleTiktokInTable(db, r, ask).then((x) => x.row)); }),
+        ...[...new Set(tiktokCandidates(tk, now, REFRESH_PER_LIST).concat(lost(tk)))].map(async (r: any) => { fresh.set(r.id, await settleTiktokInTable(db, r, ask).then((x) => x.row)); }),
       ]);
       const rows = ig.map((r: any) => fresh.get(r.id) || r), tkRows = tk.map((r: any) => fresh.get(r.id) || r);
       // Posts still to go out to an Instagram that is signed out: the card says so before the day comes.
