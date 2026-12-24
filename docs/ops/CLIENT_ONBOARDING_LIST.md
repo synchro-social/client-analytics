@@ -20,6 +20,14 @@ select * from client_onboarding_list_v1 where status = 'open';  -- 2. most late 
 | `next_step`, `next_owner`, `next_due` | who moves next. Every open client needs all three |
 | `sent`, `signed`, `paid`, `emailed`, `form` | each with its source beside it (`paid_from` and so on) |
 
+## Who hears about it
+
+The owner hears only about what needs the owner: a payment, a contract, or a client who might leave. Day to day client work (a late video,
+filming details, a client's unanswered question) belongs to the account manager: record it here, and do not bring it to the owner as
+something to do (the owner, 24 December).
+
+A kickoff brief counts wherever it was posted in Slack: the client's channel or the account managers' channel.
+
 ## What is read and what is typed
 
 Sent, signed, paid, onboarding email, form, client record, account manager, channel and posts are **read** from the sales form, Leads,
