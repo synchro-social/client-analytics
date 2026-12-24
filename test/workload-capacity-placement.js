@@ -447,9 +447,9 @@ check('the placement pass runs on the unfiltered planned set inside wlApplyData'
     'the previous snapshot\'s moves are dropped before anything reads a display date');
 });
 
-check('placement is withheld until the authoritative plan snapshot proves what is pinned', () => {
-  assert.ok(/wlState\.planHasSnapshot\s*\?\s*wlComputeAutoPlacements\(planned, todayISO\)\s*:\s*new Map\(\)/
-    .test(applyData), 'no snapshot (fast first paint or a plan-read failure) means no capacity moves');
+check('the first paint shows an estimate while the plans load, and a failed plan read moves nothing', () => {
+  assert.ok(/\(wlState\.planHasSnapshot \|\| wlState\.planLoading\)\s*\?\s*wlComputeAutoPlacements\(planned, todayISO\)\s*:\s*new Map\(\)/
+    .test(applyData), 'neither a snapshot nor a read under way (a plan-read failure) means no capacity moves');
 
   reset();
   wlState.planHasSnapshot = false;
@@ -458,7 +458,7 @@ check('placement is withheld until the authoritative plan snapshot proves what i
   const rows = Array.from({ length: 6 }, () => sub({ due: '2026-08-11' }));
   wlState.autoPlacementByIssueId = new Map();
   assert.deepStrictEqual(rows.map(row => context.wlDisplayDate(row)), Array(6).fill(MON),
-    'during the fast paint every card sits at its unmoved automatic estimate');
+    'with no moves computed every card sits at its unmoved automatic estimate');
 });
 
 check('a capacity move is derived only — it never becomes a saved plan_date', () => {

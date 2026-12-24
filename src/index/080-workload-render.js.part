@@ -3239,13 +3239,13 @@ import { _prodApplyGatewayRow } from './230-production-create-comments.js';
        linear"): ?prod=1&d=<identifier>, which the Production tab resolves by
        displayId and falls back to its own list view for anything it cannot
        find. Read-only navigation, never a write. */
-    const _wlLinkByIdent = new Map();
     function wlSyncLinearUrl(identifier) {
         const ident = String(identifier || '').trim();
         if (!ident) return '';
         // The same few hundred addresses are asked for on every redraw.
-        if (!_wlLinkByIdent.has(ident)) _wlLinkByIdent.set(ident, svRoute.fast('/?prod=1&d=' + encodeURIComponent(ident)));
-        return _wlLinkByIdent.get(ident);
+        const made = wlSyncLinearUrl.made || (wlSyncLinearUrl.made = new Map());
+        if (!made.has(ident)) made.set(ident, svRoute.fast('/?prod=1&d=' + encodeURIComponent(ident)));
+        return made.get(ident);
     }
 
     /* The parent a loose sub-issue hangs off, as far as this board can see it.
