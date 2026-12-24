@@ -15,7 +15,7 @@ import {
 } from './110-time-off.js';
 import { _srpPurgeSensitiveState } from './112-smm-weekly-reports.js';
 import {
-  svGoogleMenu, svGoogleOnCard, svGoogleOnForm, svGoogleReferrer, svGoogleSettings, svIsPass, svPassSignOut, svSignInWithCode
+  svCodesClose, svGoogleMenu, svGoogleOnCard, svGoogleOnForm, svGoogleReferrer, svGoogleSettings, svIsPass, svPassSignOut, svSignInWithCode
 } from './101-google-sign-in.js';
 import { _jsAttrArg } from './131-core-html.js';
 import { _svSkel } from './133-core-loading-skeletons.js';
@@ -1687,6 +1687,7 @@ import { WL_FILTERS_KEY, wlState } from './066-core-workload-state.js';
         } catch (e) {}
     }
     function _syncviewStaffPurgeSensitiveState() {
+        svCodesClose();   // a fresh emergency code may be on screen
         try { const wl = svAreaApi('workload'); if (wl) wl.purgePlanSensitiveState(); } catch (e) {}   // in-memory only; nothing loaded before Workload runs
         // Workload's filters name a client and an editor. They are kept for the tab, so they go here, also when Workload never opened.
         try { sessionStorage.removeItem(WL_FILTERS_KEY); wlState.client = 'all'; wlState.editor = 'all'; wlState.team = 'all'; } catch (e) {}

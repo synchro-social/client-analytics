@@ -55,7 +55,8 @@ JavaScript origins, so the button does not work on preview addresses.
 
 ## Cancel
 
-- **A person:** switch them off on the team list (`team_members.active = false`). All their passes stop at once.
+- **A person:** switch them off on the team list (`team_members.active = false`). All their passes stop at once. This is a pause: switched on again, unexpired passes work again.
+  After a stolen computer, or when somebody gets another Google account or comes back, also set `revoked_at` on all their passes and codes.
 - **One pass:** `update public.staff_passes set revoked_at = now() where id = '...'`.
 
 ## The four steps, and the way back from each

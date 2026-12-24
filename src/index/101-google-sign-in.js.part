@@ -187,7 +187,7 @@ import { _ccSelectHtml } from './305-core-kasper-shared.js';
     const _svCodes = { list: null, fresh: null, error: '', busy: false };
     const _svCodesOverlay = () => document.getElementById('staffCodesOverlay');
     const _svCodeDay = at => new Date(at).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
-    function _svCodesClose() {
+    function svCodesClose() {
         const overlay = _svCodesOverlay();
         if (!overlay) return;
         svLayerRelease('staff-codes');
@@ -233,10 +233,10 @@ import { _ccSelectHtml } from './305-core-kasper-shared.js';
             + '<p class="staff-auth-intro">A code signs one person in when Google does not work. Make one, give it to them, and they enter it on the sign-in card. Cancelling it also signs out whoever used it.</p>'
             + '<div class="staff-code-add"><div class="staff-auth-field" id="staffCodeWho">' + _svSkel('staff-auth-skel is-picker') + '</div><button class="cal-import-btn-primary" type="button" id="staffCodeAdd" onclick="svCodeAdd()" disabled>Make a code</button></div>'
             + '<div id="staffCodesBody"></div><div class="staff-auth-actions"><button class="cal-import-btn-ghost" type="button" id="staffCodesClose">Close</button></div></div>';
-        overlay.onclick = event => { if (event.target === overlay && overlay._backdropPressBegan) _svCodesClose(); };
+        overlay.onclick = event => { if (event.target === overlay && overlay._backdropPressBegan) svCodesClose(); };
         document.body.appendChild(overlay);
-        overlay.querySelector('#staffCodesClose').onclick = _svCodesClose;
-        svLayerOpen({ key: 'staff-codes', region: '#staffCodesOverlay', tabBounds: 'button', opener: () => document.getElementById('headerMenuButton'), isOpen: () => !!_svCodesOverlay(), close: _svCodesClose });
+        overlay.querySelector('#staffCodesClose').onclick = svCodesClose;
+        svLayerOpen({ key: 'staff-codes', region: '#staffCodesOverlay', tabBounds: 'button', opener: () => document.getElementById('headerMenuButton'), isOpen: () => !!_svCodesOverlay(), close: svCodesClose });
         overlay.querySelector('[role="dialog"]').focus();
         Object.assign(_svCodes, { list: null, fresh: null, error: '', busy: false });
         _svCodesRead();
@@ -270,4 +270,4 @@ import { _ccSelectHtml } from './305-core-kasper-shared.js';
     Object.assign(window, {
         svCodeAdd, svCodeCancel, svCodeCopy, svCodesOpen, svGoogleSwitch
     });
-export { svGoogleMenu, svGoogleOnCard, svGoogleOnForm, svGoogleReferrer, svGoogleSettings, svIsPass, svPassSignOut, svSignInWithCode };
+export { svCodesClose, svGoogleMenu, svGoogleOnCard, svGoogleOnForm, svGoogleReferrer, svGoogleSettings, svIsPass, svPassSignOut, svSignInWithCode };
