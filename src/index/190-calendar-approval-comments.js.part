@@ -68,6 +68,7 @@ import { svNotesStatusSync } from './198-notes-status.js';
 import { svCardHistoryBtnHtml } from './199-card-history.js';
 import { _svuIsAuto, svuActive, svuNotesBtnHtml, svuNotesOpening, svuNotesRendered } from './327-core-unread-badges.js';
 import { svCalOpened, svCalOpenInSheet } from './199-card-links.js';
+import { svWhoPaint } from './199-who-has-it.js';
     function _calHasMedia(p) {
         return !!(String((p && p.asset_url) || '').trim() || String((p && p.thumbnail_url) || '').trim());
     }
@@ -5065,6 +5066,7 @@ import { svCalOpened, svCalOpenInSheet } from './199-card-links.js';
                 _calApplyUrgentButtonState(urgentEl, post, wantKind);
             }
         }
+        svWhoPaint(pid);   // the name goes and comes with the status (199)
         // Title status square (lives in the title row, not the sub-status row) —
         // keep its colour in lockstep with title_status on in-place / realtime
         // updates too, not just full re-renders.
