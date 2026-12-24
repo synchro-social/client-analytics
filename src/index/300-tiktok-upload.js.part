@@ -977,7 +977,7 @@ import { calClientSlug } from './130-calendar-model-cache.js';
                 </div>`;
         } else {
             const reattachHint = tkState.fileMeta
-                ? `<div class="tk-drop-sub" style="color:var(--sv-fg-92400e)">Draft restored — please re-attach <strong>${_tkEscape(tkState.fileMeta.name)}</strong> (${_tkFormatBytes(tkState.fileMeta.size)}).</div>`
+                ? `<div class="tk-drop-sub" style="color:var(--sv-fg-92400e)">Draft restored${window.svPhoneNew?.() ? '. Choose the video again: ' : ' — please re-attach '}<strong>${_tkEscape(tkState.fileMeta.name)}</strong> (${_tkFormatBytes(tkState.fileMeta.size)}).</div>`
                 : `<div class="tk-drop-sub">MP4, MOV or WebM · up to ${_tkFormatBytes(TIKTOK_MAX_BYTES)}</div>`;
             mediaCard = `
                 <div class="tk-drop" id="tkDrop">

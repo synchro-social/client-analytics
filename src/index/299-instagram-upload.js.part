@@ -309,7 +309,7 @@ import { SV_POSTFORME_URL, svCardPostPickWanted, svCardPostSent, svCardPostWante
     function _igFacebookState() {
         if (!igState.client) return { enabled: false, checked: false, reason: '' };
         const fb = _igResolveFacebook(igState.client);
-        if (!IG_ACCOUNT_RE.test(fb)) return { enabled: false, checked: false, noAccount: true, reason: svPostAccountPickOn() ? 'No Facebook Page is saved for this client yet.' : 'No Facebook Page linked to this client yet. Connect it in Post for Me, then ask Sidney to link it to the client\'s profile: a Page does not link itself.' };
+        if (!IG_ACCOUNT_RE.test(fb)) return { enabled: false, checked: false, noAccount: true, reason: svPostAccountPickOn() ? 'No Facebook Page is saved for this client yet.' : window.svPhoneNew?.() ? 'No Facebook Page yet. Connect it in Post for Me, then ask Sidney to link it.' : 'No Facebook Page linked to this client yet. Connect it in Post for Me, then ask Sidney to link it to the client\'s profile: a Page does not link itself.' };
         if (igState.kind === 'reel' && igState.trial) return { enabled: false, checked: false, reason: 'Trial reels are an Instagram feature, so this one posts to Instagram only.' };
         if (igState.kind === 'carousel' && igState.items.some(it => it.isVideo)) return { enabled: false, checked: false, reason: 'Facebook takes a carousel of photos only. This one has a video, so it posts to Instagram only.' };
         return { enabled: true, checked: !igState.facebookOff, reason: '' };
@@ -1262,7 +1262,7 @@ import { SV_POSTFORME_URL, svCardPostPickWanted, svCardPostSent, svCardPostWante
         const c = _igCover(), cards = _igCalendarCards(igState.client), off = igState.submitting ? 'disabled' : '';
         // From a card, the card is already picked above (and its thumbnail is the cover): no second card picker here.
         const cardPick = cards.length && !_igFromCard()
-            ? `<div style="margin-bottom:12px"><div class="tk-step-note" style="margin:0 0 6px">Pick one of this client's Calendar cards (Approved or Scheduled) to use its thumbnail as the cover and its caption if the caption box is empty:</div>
+            ? `<div style="margin-bottom:12px"><div class="tk-step-note" style="margin:0 0 6px">${window.svPhoneNew?.() ? 'Take the cover and caption from a post in the Calendar.' : `Pick one of this client's Calendar cards (Approved or Scheduled) to use its thumbnail as the cover and its caption if the caption box is empty:`}</div>
                 ${_svSelectHtml('igCard', [{ value: '', label: 'No Calendar card' }].concat(cards.map(x => ({ value: x.id, label: x.label }))), c.cardId || '', 'Pick a Calendar card…', { disabled: igState.submitting })}</div>`
             : '';
         const modes = [{ v: 'image', label: 'Image' }, { v: 'frame', label: 'Frame from video' }]
