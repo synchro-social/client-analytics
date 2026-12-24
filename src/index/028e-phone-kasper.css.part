@@ -26,7 +26,12 @@
         #svp .svp-rvs { overflow: hidden; }
         #svp .svp-rvs > .svp-pic, #svp .svp-rvs > .svp-slides { position: absolute; inset: 0; height: 100%; background: none; opacity: 0; }
         #svp .svp-rvs > .svp-pic img, #svp .svp-rvs > .svp-slides img { object-fit: contain; object-position: 50% 50%; }
-        #svp .svp-rvc[data-part=graphic] .svp-rvs > .svp-pic, #svp .svp-rvc.is-pics .svp-rvs > .svp-pic, #svp .svp-rvc.is-next .svp-rvs > .svp-pic { opacity: 1; transition: opacity .15s; }
+        #svp .svp-rvc[data-part=graphic] .svp-rvs > .svp-pic, #svp .svp-rvc.is-pics .svp-rvs > .svp-pic, #svp .svp-rvc.is-next .svp-rvs > .svp-pic { opacity: 1; }
+        /* A video waits with its picture on until it plays, and has it back the moment it stops. */
+        #svp .svp-rvc[data-part=video]:not(.is-held) .svp-rvs:not(.is-moving):has(> .svp-rvn:empty) > .svp-pic { opacity: 1; }
+        #svp .svp-rvc[data-part=video] .svp-rvs > .svp-pic .svp-none { display: none; }
+        #svp .svp-rvs.is-moving > .svp-pic { transition: opacity .15s .1s; }
+        #svp .svp-still { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
         #svp .svp-rvc.is-pics .svp-rvs > .svp-slides { opacity: 1; }
         #svp .svp-rvc.is-pics .svp-slides ~ .svp-count { opacity: 1; }
         #svp .svp-rvs > .svp-count { opacity: 0; top: auto; bottom: 12px; }
@@ -131,7 +136,7 @@
         #svp .is-card .svp-tabs button { font-size: 17px; white-space: nowrap; }
         #svp .is-card .svp-rvs { order: 3; position: relative; flex: 1; min-height: 0; width: min(100% - 32px, var(--rv-w, 999px)); margin: 0 auto; justify-self: center; border-radius: 16px; background: var(--svp-card) var(--svp-fog, none) center/cover; }
         #svp .is-card .svp-rvc[data-part=caption] .svp-rvs, #svp .is-card .svp-rvc[data-part=title] .svp-rvs { background: var(--svp-card); }
-        #svp .is-card .is-near .svp-rvs > .svp-pic img, #svp .is-card .is-near .svp-vid video { object-fit: cover; }
+        #svp .is-card .is-near .svp-rvs > .svp-pic img, #svp .is-card .is-near .svp-vid video, #svp .is-card .is-near .svp-still { object-fit: cover; }
         #svp .is-card .svp-rvt { padding: 18px 18px 24px; }
         #svp .is-card .svp-rvt .is-none { color: var(--svp-soft); }
         #svp .is-card .svp-rvx { order: 4; height: 0; width: min(100% - 52px, var(--rv-w, 999px) - 20px); margin: 0 auto; justify-self: center; z-index: 1; }

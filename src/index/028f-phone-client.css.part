@@ -14,11 +14,8 @@
         #svp .svp-c-bar [aria-current] { color: var(--svp-ink); font-weight: 800; }
         #svp .svp-c-bar b { min-width: 22px; height: 22px; padding: 0 6px; border-radius: 7px; display: grid; place-items: center; background: var(--svp-dot); color: var(--svp-onpic); font-size: 13px; font-weight: 800; }
 
-        /* A video waits with its picture on until it plays. */
-        #svp .is-card .svp-rvc[data-part=video]:not(.is-held) .svp-rvs:not(.is-moving):has(> .svp-rvn:empty) > .svp-pic { opacity: 1; }
         #svp .is-card .svp-rvt { touch-action: pan-y; }
         #svp .svp-c-hold .svp-say, #svp .svp-c-host .svp-say, #svp .svp-c-none .svp-say, #svp .svp-c-says .svp-say { text-wrap: balance; }
-        #svp .is-card .svp-rvc[data-part=video] .svp-rvs > .svp-pic .svp-none { display: none; }
         #svp .is-card .svp-rvc.is-held .svp-rvs > .svp-pic, #svp .is-card .svp-rvc.is-held .svp-rvt, #svp .is-card .svp-rvc.is-held .svp-rvp { display: none; }
         #svp .svp-rvc .svp-rvs:has(> .svp-rvn:not(:empty)) > .svp-pic .svp-none { display: none; }
         #svp .svp-rvn a.svp-main1 { text-decoration: none; }

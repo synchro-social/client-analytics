@@ -3,7 +3,7 @@ import { calState } from './130-calendar-model-cache.js';
 import { _calDeriveThumbInfo, _calFrameOpenUrl } from './160-calendar-organize-ui.js';
 import { COMP_LABELS } from './180-calendar-native-post-media.js';
 import { svCarouselFolderOf, svCarouselImageUrl, svCarouselList } from './191-carousel-preview.js';
-import { _svpWide, svpAll, svpCalm, svpEsc, svpFogOn, svpIcon, svpLayer, svpMove, svpNow, svpOne, svpPicIn, svpRoot, svpSay, svpSettle, svpSheet, svpToastAt } from './410-phone-base.js';
+import { _svpWide, svpAll, svpCalm, svpEsc, svpFogOn, svpIcon, svpLayer, svpMove, svpNow, svpOne, svpPicIn, svpRatio, svpRoot, svpSay, svpSettle, svpSheet, svpToastAt } from './410-phone-base.js';
 import { SVP_SCRUB, svpHasVideo, svpPlayer } from './412-phone-player.js';
 import { svpName } from './415-phone-edit.js';
     /* THE NEW PHONE INTERFACE: one post to judge at a time. Used by Kasper's review (460), the SMM's review of one client
@@ -89,6 +89,7 @@ import { svpName } from './415-phone-edit.js';
             const c = document.createElement('article'), it = item(id);
             c.className = 'svp-rvc'; c.dataset.id = id;
             c.innerHTML = `<div class="svp-rvg"></div><div class="svp-rvs"><span class="svp-pic"></span><div class="svp-vid"></div><div class="svp-rvt" tabindex="0"></div><div class="svp-rvn"></div><button type="button" class="svp-rvp" data-r="play" aria-label="Play">${svpIcon('play', 30)}</button></div><div class="svp-rvd"></div><nav class="svp-tabs"></nav><div class="svp-rvl"><div class="svp-rvx">${SVP_SCRUB}<div class="svp-rvq" aria-hidden="true"></div></div><div class="svp-rvh"><h2></h2><span class="svp-rvo"></span><p></p><div class="svp-rvi">${o.notes ? `<button type="button" data-r="notes" aria-label="Notes">${svpIcon('msg', 22)}<em></em></button>` : ''}${o.more ? `<button type="button" data-r="more" aria-label="More">${svpIcon('more', 22)}</button>` : ''}</div></div><p class="svp-rvw" role="status" hidden></p><div class="svp-pair"></div></div>`;
+            if (S.pre?.dataset.id === String(id)) { svpOne('.svp-pic', c).replaceWith(S.pre); S.pre = null; }
             const card = { id, el: c, face: 'play', saw: {}, news: new Set() }, stage = svpOne('.svp-rvs', c);
             if (full) lows.observe(svpOne('.svp-rvl', c));
             svpPicIn(svpOne('.svp-pic', c), it.pic || it.post, 390);
@@ -99,16 +100,24 @@ import { svpName } from './415-phone-edit.js';
                 on: () => { stage.classList.add('is-moving'); shape(card); }, off: () => { stage.classList.remove('is-moving'); clear(card, false); } });
             return card;
         }
+        // The post leaves the screen: its video stops, and what was on show stays on it, as a picture, until it is gone.
+        function rest(card) {
+            const c = card.el, at = svpOne('.svp-rvs', c), v = card.player.live && svpOne('.svp-vid video', c), was = [c.className, at.className], n = document.createElement('canvas');
+            if (!v || !v.videoWidth) return card.player.stop();
+            n.className = 'svp-still'; n.width = _svpWide(390); n.height = n.width * v.videoHeight / v.videoWidth; n.getContext('2d').drawImage(v, 0, 0, n.width, n.height);
+            card.player.stop();
+            svpOne('.svp-vid', c).after(n); [c.className, at.className] = was;
+        }
         // While a video runs, or after a tap on a picture, everything over it but the buttons steps aside.
         const clear = (card, on) => card.el.classList.toggle('is-clear', full && on);
         // A tall picture or video fills the page; a wide or square one sits between the words above and below.
         function shape(card, fresh) {
-            const c = card.el, k = c.dataset.part, v = k === 'video' && svpOne('.svp-vid video', c), tiny = svpOne('.svp-pic', c)._svpTiny;
-            const r = k === 'video' ? (v && v.videoWidth ? v.videoHeight / v.videoWidth : 0) : svpOne('.svp-slides', c) ? 1.2 : tiny ? tiny.ratio : 0;
+            const c = card.el, k = c.dataset.part, v = k === 'video' && svpOne('.svp-vid video', c), tall = svpRatio(svpOne('.svp-pic', c));
+            const r = k === 'video' ? (v && v.videoWidth ? v.videoHeight / v.videoWidth : tall) : svpOne('.svp-slides', c) ? 1.2 : tall;
             if (r || fresh) c.classList.toggle('is-short', !!r && r < 1.5);
             // Nearly the shape of the frame: fill it. Otherwise all of it is shown, never cut, and the client's frame gets as narrow as a tall picture.
             if (c.style.getPropertyValue('--rv-w')) c.style.removeProperty('--rv-w');
-            const f = svpOne('.svp-rvs', c), all = /caption|title/.test(k) ? 0 : r || (tiny ? tiny.ratio : 0), box = f.clientHeight / (f.clientWidth || 1), near = box / all > .84 && box / all < 1.06;
+            const f = svpOne('.svp-rvs', c), all = /caption|title/.test(k) ? 0 : r || tall, box = f.clientHeight / (f.clientWidth || 1), near = box / all > .84 && box / all < 1.06;
             if (all) c.classList.toggle('is-near', near);
             if (all > box && !near && !svpOne('.svp-slides', c)) c.style.setProperty('--rv-w', Math.round(f.clientHeight / all) + 'px');
         }
@@ -246,7 +255,7 @@ import { svpName } from './415-phone-edit.js';
             // Opened with a tap (full): its buttons stand where that finger still is.
             S.quiet = old ? performance.now() + 340 : full ? performance.now() + 400 : 0; S.calm = Math.max(S.calm, performance.now() + (old || o.host ? 400 : SVP_RV_LOOK));
             if (old) {
-                old.player.stop(); old.el.inert = true;
+                rest(old); old.el.inert = true;
                 const away = `translate${axis}(calc(${-dir * 100}% + ${-dir * 4}px))`, at = `translate${axis}(calc(${dir * 100}% + ${dir * 4 + from}px))`;
                 const gone = () => old.el.remove();
                 svpMove(old.el, [{ transform: `translate${axis}(${from}px)` }, { transform: away }], 320).finished.then(gone, gone);
@@ -345,6 +354,8 @@ import { svpName } from './415-phone-edit.js';
                 if (Math.abs(a) < 10) return;
                 g.on = S.drag = true; g.off = a; g.up = nextId(S.cur.id); g.dn = S.ids[S.ids.indexOf(S.cur.id) - 1] || '';
                 try { el.setPointerCapture(e.pointerId); } catch (x) {}
+                // The post before is built when the finger lets go: its picture is fetched from now, so it does not come in as a blur.
+                if (g.dn && S.pre?.dataset.id !== g.dn) { S.pre = document.createElement('span'); S.pre.className = 'svp-pic'; S.pre.dataset.id = g.dn; svpPicIn(S.pre, item(g.dn).pic || item(g.dn).post, 390); }
             }
             g.d = a - g.off; if (g.d < 0 ? !g.up : !g.dn) g.d /= 4;
             const ax = full ? 'Y' : 'X';
@@ -373,7 +384,7 @@ import { svpName } from './415-phone-edit.js';
             const id = nextId('') || (S.ids.includes(String(o.at)) ? String(o.at) : '');
             if (id) go(id); else if (!el.classList.contains('is-end')) finish(); else put(svpOne('.svp-rve', el), o.end ? o.end() : '<b>All done</b>');
         }
-        const shut = () => { S.open = false; clearTimeout(S.timer); S.cur?.player.stop(); if (S.cur) leave(S.cur.id); };
+        const shut = () => { S.open = false; clearTimeout(S.timer); if (S.cur) { rest(S.cur); leave(S.cur.id); } };
         const me = {
             paint, next: () => next(true), get id() { return S.cur?.id || ''; }, get part() { return S.part; }, get left() { return left(); }, el,
             go(id, part) { read(); go(id, part); }, all, stop() { S.cur?.player.stop(); }, ask: no,

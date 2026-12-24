@@ -94,6 +94,13 @@
     /* phone-start */
     (function () {
         var de = document.documentElement;
+        // The app's letters, as kept at an earlier opening (410): Google's come after the first picture, and every word changed then.
+        try {
+            var css = JSON.parse(localStorage.getItem('sv-phone-letters')).css, sheet = document.createElement('style'), file = document.createElement('link');
+            file.rel = 'preload'; file.as = 'font'; file.crossOrigin = ''; file.href = /url\(["']?([^)"']+)/.exec(css)[1];
+            sheet.textContent = css;
+            document.head.append(file, sheet);
+        } catch (e) {}
         /* Phone Back. Every sheet or page of the new interface is one step: Back closes the top one and nothing else hears it.
            The steps on screen (stack) and the steps in the browser (history.state.svp) are brought together by even(), one
            move at a time, because history.back() is only finished when its popstate arrives. The app's own state is kept in
