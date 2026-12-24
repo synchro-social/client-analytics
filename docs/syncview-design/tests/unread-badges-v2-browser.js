@@ -485,6 +485,20 @@ const cardState = page => page.evaluate(() => {
     await sleep(250);
     const backClose = await page.evaluate(() => { const b = document.querySelector('#msgPage .msg-page-head .msg-close'); return b ? getComputedStyle(b).visibility : 'missing'; });
     ok(backClose === 'visible', 'J. Messages: back on the list, the page\'s own Close (a plain ×) is there again (' + backClose + ')');
+    // The rows follow the message they show: an approval today does not lift a conversation whose last message is weeks old.
+    const orderK = await page.evaluate(() => {
+      const day = n => new Date(Date.now() - n * 86400000).toISOString();
+      const conv = _msgState.conversations.find(x => x.post_id === 'p_t1'), keep = _msgState.conversations;
+      const note = (id, at) => ({ id, root_id: id, parent_id: null, author: 'Casey Client', role: 'client', audience: 'client', is_tweak: false, done: false, component: 'video', body: 'Words ' + id, created_at: at, updated_at: at });
+      _msgState.conversations = [
+        { ...conv, post_id: 'p_old', last_at: day(0), messages: [note('old', day(21))] },
+        { ...conv, post_id: 'p_new', last_at: day(1), messages: [note('new', day(1))] },
+      ];
+      const box = document.createElement('div'); box.innerHTML = svuMsgListHtml();
+      _msgState.conversations = keep;
+      return [...box.querySelectorAll('.svu-conv')].map(b => b.dataset.msgConv).join();
+    });
+    ok(orderK === 'p_new,p_old', 'K. the rows are in the order of the time each one shows (' + orderK + ')');
     // Back on the list, everything read, but a question still waits for an answer: To answer counts it, the button does not.
     const readK = await page.evaluate(() => {
       const c = document.querySelector('[data-msg-count]');

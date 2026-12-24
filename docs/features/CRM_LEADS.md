@@ -222,6 +222,19 @@ memory (people, notes, drafts, sequences) and ignores any read still in
 flight (`_crmPurgeSensitiveState`, `_crmOnIdentity`, called from
 `100-onboarding-staff-controls`).
 
+**Unsaved words stay (23 Dec 2026).** A note being typed and the fields being
+changed under Edit are kept in the shared draft store (`131-core-html`), under
+the signed-in member's id, until they are saved or discarded. After a refresh
+the panel opens with them, says they are not saved yet, and names any field
+somebody else changed since.
+
+**What the lists hold back (23 Dec 2026).** Only from view, nothing is changed:
+test entries (`is_test` from the server: tagged `test`, or an address at our
+own domain), behind "Show N test entries"; and the second entry of somebody who
+is already a client, matched on the full name, unless it has a call still to
+come. The client's row says how many entries there are, and its panel links the
+other so the two can be merged.
+
 ## Ingest: n8n logs lead activity
 
 
