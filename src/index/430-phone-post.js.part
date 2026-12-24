@@ -28,7 +28,7 @@ import { svpNotes, svpNotesNew, svpNotesStuck } from './435-phone-notes.js';
         const el = _svpNow?.el;
         if (!el) return;
         const peek = Math.max(132, Math.round(H - W * 16 / 9));
-        Object.assign(_svpNow, { H, W, gap: H - peek });
+        Object.assign(_svpNow, { H, W, gap: H - peek, top: 0 });
         el.style.setProperty('--peek', peek + 'px'); el.style.setProperty('--gap', H - peek + 'px');
         svpOne('.svp-media', el).style.width = Math.min(W, 460) + 'px'; svpOne('.svp-media', el).style.left = Math.max(0, (W - 460) / 2) + 'px';
     }
@@ -50,7 +50,7 @@ import { svpNotes, svpNotesNew, svpNotesStuck } from './435-phone-notes.js';
         svTrialTabReset(pid); if (ver) svTrialNotesPick(p.id, ver);
         const el = document.createElement('section'), folder = svCarouselFolderOf(p);
         el.className = 'svp-open' + (folder ? ' is-slides' : ''); el.tabIndex = -1; el.setAttribute('role', 'dialog'); el.setAttribute('aria-modal', 'true'); el.setAttribute('aria-label', svpName(p));
-        el.innerHTML = `<div class="svp-bgd"></div><div class="svp-media"><span class="svp-pic"></span><div class="svp-vid"></div></div><div class="svp-pan"><div class="svp-gap"></div><div class="svp-panel"><div class="svp-fog"></div>${SVP_SCRUB}<div class="svp-grab"></div><div class="svp-in"></div></div></div><div class="svp-head"><b></b></div><button type="button" class="svp-rb is-l" data-svp="back" aria-label="Back">${svpIcon('left')}</button><button type="button" class="svp-rb is-r svp-go" aria-label="Play">${svpIcon('play')}</button>`;
+        el.innerHTML = `<div class="svp-bgd"></div><div class="svp-media"><span class="svp-pic"></span><div class="svp-vid"></div></div><div class="svp-floor"><div class="svp-fog"></div></div><div class="svp-pan"><div class="svp-gap"></div><div class="svp-panel"><div class="svp-fog"></div>${SVP_SCRUB}<div class="svp-grab"></div><div class="svp-in"></div></div></div><div class="svp-head"><div class="svp-fog"></div><b></b></div><button type="button" class="svp-rb is-l" data-svp="back" aria-label="Back">${svpIcon('left')}</button><button type="button" class="svp-rb is-r svp-go" aria-label="Play">${svpIcon('play')}</button>`;
         svpRoot().append(el);
         const media = svpOne('.svp-media', el), go = svpOne('.svp-go', el), pic = svpOne('.svp-pic', media);
         const N = _svpNow = { pid: String(pid), el, card: from, H, W };
@@ -67,10 +67,11 @@ import { svpNotes, svpNotesNew, svpNotesStuck } from './435-phone-notes.js';
         const flat = !from || folder || pic.classList.contains('is-flat') || from.classList.contains('is-wide'), img = !flat && svpOne('img', from), first = flat ? { transform: 'scale(.94)', clipPath: _SVP_FULL.clipPath, opacity: 0 } : _svpSpot(spot, from, N);
         if (img) img.style.visibility = 'hidden';
         N.anims = [svpMove(media, [first, _SVP_FULL]), svpMove(svpOne('.svp-bgd', el), [{ opacity: 0 }, { opacity: 1 }]), svpMove(pan, [{ transform: 'translateY(70%)', opacity: 0 }, { transform: 'none', opacity: 1 }]), ...svpAll('.svp-rb', el).map(b => svpMove(b, [{ opacity: 0 }, { opacity: 1 }]))];
-        N.anims[0].finished.then(() => { N.anims.forEach(a => a.cancel()); if (img) img.style.visibility = ''; }).catch(() => { if (img) img.style.visibility = ''; });
+        N.anims[0].finished.then(() => { N.anims.forEach(a => a.cancel()); el.classList.add('is-set'); if (img) img.style.visibility = ''; }).catch(() => { if (img) img.style.visibility = ''; });
         N.layer = svpLayer(el, null, how => {
             _svpNow = null;
             N.player.stop();
+            el.classList.remove('is-set');
             const card = how === 'leave' ? null : home ? home() : svpHere() === 'calendar' && _svpCal.tab === 'sheet' ? svpCard(pid)?.firstChild : null, box = flat ? null : card, now = [media, svpOne('.svp-bgd', el), pan].map(svpNow);
             const clip = getComputedStyle(media).clipPath;
             N.anims.forEach(a => a.cancel());
@@ -108,7 +109,9 @@ import { svpNotes, svpNotesNew, svpNotesStuck } from './435-phone-notes.js';
         const N = _svpNow;
         if (!N) return;
         const media = svpOne('.svp-media', N.el), tall = svpRatio(svpOne('.svp-pic', media)), y = N.opened ? _svpPanel.pan.scrollTop : N.start, gap = N.gap;
-        svpOne('.svp-head', N.el).classList.toggle('is-on', y > gap - 60); N.el.classList.toggle('is-low', y < 20);
+        // The header comes as the panel reaches it, and the name goes into it before its first line would be cut.
+        const free = gap - y, top = free > 180 ? 0 : N.top ||= svpOne('.svp-head', N.el).offsetHeight, cls = N.el.classList;
+        cls.toggle('is-tight', free < top + 50); cls.toggle('is-high', free < top); cls.toggle('is-named', free + 26 < top); cls.toggle('is-low', y < 20); cls.toggle('is-half', y > _svpPanel.half() - 20);
         // A picture that does not fill the screen stays in the middle of what the panel leaves free, its top never cut.
         media.style.setProperty('--up', tall && tall < 1.5 ? -Math.max(0, Math.min(y / 2, _svpPanel.half() / 2, (gap - Math.min(N.W, 460) * tall) / 2 - 8)) + 'px' : '0px');
     }
@@ -130,12 +133,20 @@ import { svpNotes, svpNotesNew, svpNotesStuck } from './435-phone-notes.js';
     function _svpWirePost(N, go) {
         const pan = _svpPanel.pan, el = N.el;
         let touching = false, rest = 0;
-        // Let go between the two low places and it glides to the nearest one; above that it stays where you leave it.
-        const near = () => { clearTimeout(rest); if (touching) return; rest = setTimeout(() => { if (_svpNow !== N || touching) return; const y = pan.scrollTop, h = _svpPanel.half(); if (y > 1 && y < h - 1) pan.scrollTo({ top: y < h * .6 ? 0 : h, behavior: svpCalm.matches ? 'instant' : 'smooth' }); }, 110); };
+        // Let go between the two low places and it glides to the nearest one, and so it does with the name half under the header; else it stays where you leave it.
+        const to = top => pan.scrollTo({ top, behavior: svpCalm.matches ? 'instant' : 'smooth' });
+        const near = () => { clearTimeout(rest); if (touching) return; rest = setTimeout(() => {
+            if (_svpNow !== N || touching) return;
+            const y = pan.scrollTop, h = _svpPanel.half();
+            if (y > 1 && y < h - 1) return to(y < h * .6 ? 0 : h);
+            if (!el.classList.contains('is-named')) return;
+            const under = Math.ceil(N.gap - N.top), past = under + 32 + svpOne('.svp-in h1', el).offsetHeight;
+            if (y < past && past < pan.scrollHeight - pan.clientHeight) to(y < (under + past) / 2 ? under : past);
+        }, 110); };
         pan.addEventListener('scroll', () => { _svpHeadOn(); near(); _svpToastPlace(); }, { passive: true });
         pan.addEventListener('touchstart', () => { touching = true; }, { passive: true });
         for (const n of ['touchend', 'touchcancel']) pan.addEventListener(n, () => { touching = false; near(); }, { passive: true });
-        const low = () => pan.scrollTo({ top: 0, behavior: svpCalm.matches ? 'instant' : 'smooth' });
+        const low = () => to(0);
         const playIt = () => { const p = svpPost(N.pid); if (!p || !svpHasVideo(p)) { if (p && !N.el.classList.contains('is-slides')) low(); return; } N.player.toggle(_isClientLink ? p : svTrialTabPost(p)); if (N.player.playing) low(); };
         go.onclick = playIt; svpOne('.svp-gap', el).onclick = playIt;
         _svpToastPlace();

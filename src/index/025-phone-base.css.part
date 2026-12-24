@@ -70,12 +70,17 @@
             --svp-bad: #ff8a80;
             --svp-shadow: rgba(0,0,0,.35);
         }
-        html.sv-phone-new.svp-own { overscroll-behavior: none; }
+        /* The page itself stands still, so nothing can be pulled to refresh and Safari's bar keeps its height: the body scrolls in it (002). */
+        html.sv-phone-new { height: 100%; overflow: hidden; overscroll-behavior: none; touch-action: pinch-zoom; }
+        html.sv-phone-new body { position: relative !important; top: 0 !important; height: 100%; min-height: 0; overflow: hidden auto; overscroll-behavior: none; scrollbar-width: none; }
+        html.sv-phone-new body::-webkit-scrollbar { display: none; }
+        html.sv-phone-new body .prod-listwrap, html.sv-phone-new body .cal-body, html.sv-phone-new body .thumb-wl-content { overscroll-behavior-y: none; }      /* the old pages that scroll in a box of their own */
+        html.sv-phone-new:not(.svp-own) body { height: var(--svp-h, 100%); top: var(--svp-y, 0px) !important; }
         html.sv-phone-new.svp-own body { background: var(--svp-page); }
         html.sv-phone-new.svp-own:not(.boot-gate) body { overflow: hidden; }
         /* The old page stays mounted under a screen drawn here (its data, saving and live updates run there), out of sight. */
         html.sv-phone-new.svp-own body > .header, html.sv-phone-new.svp-own #mainWrap, html.sv-phone-new #svBootPhoneBar { visibility: hidden !important; }
-        html.sv-phone-new #svp { position: fixed; left: 0; right: 0; top: var(--svp-y, 0px); height: var(--svp-h, 100%); z-index: 900; display: flex; flex-direction: column; color: var(--svp-ink); font: 500 16px/1.4 'SV Letters', 'Plus Jakarta Sans', system-ui, sans-serif; -webkit-text-size-adjust: 100%; isolation: isolate; overflow: hidden; pointer-events: none; }
+        html.sv-phone-new #svp { touch-action: pinch-zoom; position: fixed; left: 0; right: 0; top: var(--svp-y, 0px); height: var(--svp-h, 100%); z-index: 900; display: flex; flex-direction: column; color: var(--svp-ink); font: 500 16px/1.4 'SV Letters', 'Plus Jakarta Sans', system-ui, sans-serif; -webkit-text-size-adjust: 100%; isolation: isolate; overflow: hidden; pointer-events: none; }
         html.sv-phone-new.svp-own #svp { background: var(--svp-page); pointer-events: auto; }
         html.sv-phone-new.boot-gate #svp { visibility: hidden; }
         #svp *, #svp *::before, #svp *::after { box-sizing: border-box; }
@@ -89,6 +94,11 @@
         #svp :focus { outline: 0; }
         #svp :focus-visible { outline: 2px solid var(--svp-ink); outline-offset: 2px; }
         #svp.svp-touch :focus-visible, #svp textarea:focus-visible, #svp input:not([type=range]):focus-visible, #svp [tabindex="-1"]:focus-visible { outline: 0; }
+
+        /* The grey blocks of a page drawn by the app itself, until it draws (030 svpGrey). */
+        html.sv-phone-new .svp-grey { position: absolute; z-index: 1; left: 17px; right: 17px; top: env(safe-area-inset-top, 0px); height: 1px; }
+        html.sv-phone-new .svp-grey > span { position: absolute; }
+        html.sv-phone-new .svp-grey ~ .boot-skeleton-variant { display: none !important; }
 
         /* ---- header, tabs, bottom bar ---- */
         #svp .svp-top { flex: none; display: flex; align-items: center; justify-content: space-between; padding: calc(8px + env(safe-area-inset-top, 0px)) 14px 0; background: var(--svp-page); pointer-events: auto; }
@@ -104,7 +114,7 @@
         #svp .svp-main { position: relative; flex: 1; min-height: 0; }
         html.sv-phone-new:not(.svp-own) #svp .svp-main { visibility: hidden; }
         #svp .svp-v { position: absolute; inset: 0; display: flex; flex-direction: column; min-height: 0; }
-        #svp .svp-scroll { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
+        #svp .svp-scroll { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: none; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
         #svp .svp-scroll::-webkit-scrollbar { display: none; }
         #svp .svp-bar { flex: none; display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; height: 66px; margin: 12px 10px calc(12px + env(safe-area-inset-bottom, 0px)); padding: 0 10px; border-radius: 33px; background: linear-gradient(180deg, var(--svp-bar1), var(--svp-bar2)); box-shadow: inset 0 0 0 1px var(--svp-barline); pointer-events: auto; }
         html.sv-phone-new[data-theme]:not([data-theme="dark"]) #svp .svp-bar, html.sv-phone-new:not([data-theme]) #svp .svp-bar { box-shadow: inset 0 0 0 1px var(--svp-barline), 0 4px 18px var(--svp-press); }
@@ -118,7 +128,7 @@
         #svp button.svp-press:active, #svp .svp-row:active { background: var(--svp-press); }
 
         /* ---- small parts ---- */
-        #svp .svp-skel { display: block; border-radius: 10px; background: linear-gradient(100deg, var(--svp-skel) 35%, var(--svp-skel2) 50%, var(--svp-skel) 65%) 100% 0/300% 100%; animation: svp-shimmer var(--sv-sheen-dur) linear infinite; }
+        #svp .svp-skel, html.sv-phone-new .svp-grey .svp-skel { display: block; border-radius: 10px; background: linear-gradient(100deg, var(--svp-skel) 35%, var(--svp-skel2) 50%, var(--svp-skel) 65%) 100% 0/300% 100%; animation: svp-shimmer var(--sv-sheen-dur) linear infinite; }
         @keyframes svp-shimmer { from { background-position: 100% 0; } to { background-position: 0 0; } }
         #svp .svp-spin::after { content: ''; position: absolute; inset: 0; border-radius: 50%; border: 2px solid transparent; border-top-color: currentColor; animation: svp-spin var(--sv-spin-dur) linear infinite; }
         @keyframes svp-spin { to { transform: rotate(1turn); } }
@@ -168,7 +178,7 @@
         #svp :is(.svp-sh .svp-nm, .svp-rvc h2, .svp-crow > span, .svp-mw-head h2, .svp-c-top h1, .svp-kbox h2) { padding-bottom: .1em; margin-bottom: -.1em; }
         #svp .svp-sh .svp-nm { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }
         #svp .svp-sh small { display: block; font-size: 16px; font-weight: 500; letter-spacing: 0; color: var(--svp-soft); margin-top: 3px; }
-        #svp .svp-box { overflow-y: auto; min-height: 0; overscroll-behavior: contain; scrollbar-width: none; }
+        #svp .svp-box { overflow-y: auto; min-height: 0; overscroll-behavior: none; scrollbar-width: none; }
         #svp .svp-box::-webkit-scrollbar { display: none; }
         #svp .svp-ask { padding: 4px 20px 2px; display: grid; gap: 10px; }
         #svp .svp-ask p { color: var(--svp-soft); padding-bottom: 8px; overflow-wrap: anywhere; }

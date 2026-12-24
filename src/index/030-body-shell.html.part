@@ -849,6 +849,26 @@
         return !manager ? '<button type="button" data-svp-go="production"><i>' + svg('M9.500 6.500H20M9.500 12H20M9.500 17.500H20M4 6.500l1 1 2-2M4 12l1 1 2-2M4 17.500l1 1 2-2') + '</i>SyncLinear</button>'
             : '<button type="button" data-svp-go="messages"><i>' + svg('M12 4a8 8 0 0 0-7 11.900L4 20l4.200-1A8 8 0 1 0 12 4', fill('M12 4a8 8 0 0 0-7 11.900L4 20l4.200-1A8 8 0 1 0 12 4')) + '<span class="svp-dot" hidden></span></i>Messages</button>';
     };
+    // The app's other pages by name, as the header says them.
+    window.svpNames = { workload: 'Workload', production: 'SyncLinear', linear: 'Submit work', 'tiktok-upload': 'Post', 'sample-reviews': 'Samples', samples: 'Samples', templates: 'Templates', 'filming-plans': 'Filming plans', leads: 'Leads', 'time-off': 'Time off', 'staff-onboarding': 'Onboarding', 'client-credentials': 'Client logins', 'smm-weekly-reports': 'Weekly reports', 'smm-weekly-report': 'Weekly report', home: 'Analytics', kasper: 'Kasper' };
+    /* The grey blocks of a page the new interface does not draw, where its own things will stand:
+       top and height in pixels, left and width in percent, corner. */
+    var svpGrey = function (page) {
+        var two = [[68, 18, 12, 24], [68, 18, 62, 24]], b = [], y;
+        var rows = function (from, step, h, r, n) { for (y = from; n--; y += step) b.push([y, h, 0, 100, r]); return b; };
+        var lines = function (from, step) { for (y = from; y < 700; y += step) b.push([y, 17, 13, 58], [y + 28, 13, 13, 36], [y + 4, 26, 0, 8, 13]); return b; };
+        return page === 'tiktok-upload' ? two.concat([[121, 22, 0, 18], [160, 48, 0, 100, 13], [248, 22, 0, 18], [288, 52, 0, 100, 13], [352, 154, 0, 100, 19], [535, 22, 0, 22], [573, 120, 0, 100, 13]])
+            : page === 'linear' ? [[60, 44, 0, 34, 12], [134, 16, 0, 12], [160, 48, 0, 100, 13], [231, 16, 0, 10], [261, 14, 0, 70], [305, 16, 0, 26], [334, 14, 0, 52], [377, 16, 0, 22], [401, 50, 0, 100, 13], [475, 16, 0, 30], [501, 100, 0, 100, 13], [650, 22, 0, 17], [637, 50, 59, 41, 13]]
+            : page === 'production' ? [[74, 18, 6, 14], [74, 18, 31, 18], [74, 18, 58, 20], [104, 44, 0, 32, 12], [172, 20, 13, 22]].concat(lines(226, 87))
+            : page === 'workload' ? two.concat(lines(150, 74))
+            : page === 'leads' ? [[72, 17, 2, 13], [72, 17, 21, 13], [72, 17, 40, 13], [72, 17, 59, 13], [142, 48, 2, 96, 13]].concat(rows(226, 170, 152, 19, 3).map(function (x) { return [x[0], x[1], 2, 96, x[4]]; }))
+            : page === 'time-off' ? [[60, 482, 0, 100, 19], [590, 22, 0, 46], [646, 16, 0, 12], [684, 44, 0, 100, 13]]
+            : page === 'filming-plans' ? [[60, 48, 0, 85, 13], [124, 52, 0, 100, 13]].concat(lines(214, 74))
+            : page === 'sample-reviews' ? [[73, 22, 0, 52], [123, 18, 12, 24], [123, 18, 62, 24]].concat(rows(212, 150, 134, 19, 3))
+            : page === 'client-credentials' ? [[64, 46, 0, 84, 13], [120, 48, 0, 41, 13], [120, 48, 44, 56, 13]].concat(lines(214, 74))
+            : page === 'templates' ? [[60, 52, 0, 100, 13]].concat(lines(142, 74))
+            : lines(84, 74);
+    };
 window.svpFrame = function () {
     var root = document.getElementById('svp');
     if (!root || root.firstChild) return;
@@ -877,7 +897,7 @@ window.svpFrame = function () {
         + '<main class="svp-main"><div class="svp-v" data-v="boot" aria-hidden="true">'
         + (nav === 'today' ? '<div class="svp-scroll svp-tdy"><div class="svp-tls">' + today + '</div></div>'
             : nav === 'kasper' ? '<div class="svp-kskel">' + skel('width:62%;height:30px;margin:14px 0 30px') + [1, 2, 3, 4, 5, 6].map(function () { return '<div>' + skel('width:48px;height:64px') + skel('width:52%;height:18px') + '</div>'; }).join('') + '</div>'      // as 460 draws it
-            : nav === 'messages' || !nav
+            : !/^(calendar|samples|client)$/.test(nav)      // Messages, and a page that is not known yet
             ? '<div style="padding:18px 20px;display:grid;gap:18px">' + skel('width:62%;height:34px') + [1, 2, 3, 4, 5].map(function () { return '<div style="display:flex;gap:14px;align-items:center">' + skel('width:64px;height:84px;border-radius:14px;flex:none') + '<div style="flex:1;display:grid;gap:9px">' + skel('width:40%;height:14px') + skel('width:78%;height:20px') + '</div></div>'; }).join('') + '</div>'
             : '<div style="flex:1;margin:56px 9% 0;display:flex;flex-direction:column;border-radius:24px;overflow:hidden;background:var(--svp-card)">' + skel('flex:1;border-radius:24px') + '<div style="padding:16px 14px;display:grid;gap:9px">' + skel('width:60%;height:22px') + skel('height:38px') + skel('height:38px') + skel('height:38px') + '</div></div>')
         + '</div></main><nav class="svp-bar" aria-label="Main">' + window.svpFirst(id && id.member && id.member.name)
@@ -891,13 +911,19 @@ window.svpFrame = function () {
             now = JSON.parse(sessionStorage.getItem('sv-phone-today-place'));
             if (now.who === who && now.day === kept.day && kept.who === who && performance.getEntriesByType('navigation')[0].type !== 'navigate') root.querySelector('.svp-tdy').scrollTop = now.top;
         } catch (e) {}
-        root.querySelector('.svp-who i').hidden = true;
-        if (id && id.member) root.querySelector('.svp-me b').textContent = String(id.member.name || '').trim().slice(0, 1).toUpperCase();
     }
+    if (id && id.member) root.querySelector('.svp-me b').textContent = String(id.member.name || '').trim().slice(0, 1).toUpperCase();
     var tab = root.querySelector('[data-svp-go="' + nav + '"]');
     if (tab) tab.setAttribute('aria-current', 'page');
-    root.querySelector('.svp-who span').textContent = nav === 'today' ? '' : nav === 'messages' ? 'Messages' : nav === 'kasper' ? 'Review' : nav ? client : 'Analytics';
-    if (!nav || nav === 'kasper') root.querySelector('.svp-who i').hidden = true;   // no page named and Analytics is shown: it is what opens
+    root.querySelector('.svp-who span').textContent = nav === 'today' ? '' : nav === 'messages' ? 'Messages' : nav === 'kasper' ? 'Review' : !nav ? 'Analytics' : nav === 'calendar' ? client : window.svpNames[nav] || '';
+    var old = document.querySelector('#content > .boot-skeleton-variant');
+    if (old && !document.documentElement.classList.contains('svp-own')) {
+        kept = document.createElement('div');
+        kept.className = 'svp-grey'; kept.setAttribute('aria-hidden', 'true');
+        kept.innerHTML = svpGrey(nav).map(function (b) { return skel('top:' + b[0] + 'px;height:' + b[1] + 'px;left:' + b[2] + '%;width:' + b[3] + '%;border-radius:' + (b[4] || 7) + 'px'); }).join('');
+        old.parentNode.insertBefore(kept, old);
+    }
+    root.querySelector('.svp-who i').hidden = !/^(calendar|production)$/.test(nav);   // no page named and Analytics is shown: it is what opens
 };
 })();
 /* /phone-start */

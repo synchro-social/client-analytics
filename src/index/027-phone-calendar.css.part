@@ -32,13 +32,20 @@
         #svp .svp-media .svp-vid { height: min(100%, var(--gap)); opacity: 0; }
         #svp .svp-media.is-on .svp-vid { opacity: 1; }
         #svp .svp-media.is-on .svp-pic { opacity: 0; transition: opacity .15s .1s; }
-        #svp .svp-pan { position: absolute; inset: 0; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
+        #svp .svp-pan { position: absolute; inset: 0; overflow-y: auto; overscroll-behavior: none; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
         #svp .svp-pan::-webkit-scrollbar { display: none; }
         #svp .svp-gap { height: calc(100% - var(--peek)); }
         #svp .svp-panel { position: relative; isolation: isolate; min-height: calc(66% + 1px); border-radius: 32px 32px 0 0; padding-bottom: calc(34px + env(safe-area-inset-bottom, 0px)); transition: transform .32s var(--svp-ease); }
         #svp .svp-open[data-under] .svp-panel { transform: translateY(100%); }
+        /* The end of the panel, once more, standing still behind it: pulled past its end, or while the phone changes its height, more panel shows and never the picture. */
+        #svp .svp-floor { position: absolute; inset: auto 0 0; height: calc(var(--peek) - 34px); overflow: hidden; isolation: isolate; visibility: hidden; }
+        #svp .svp-open.is-half .svp-floor { height: calc(66% - 60px); }
+        #svp .svp-open.is-set:not([data-under]) .svp-floor { visibility: visible; transition: visibility 0s .34s; }
+        #svp :is(.svp-floor, .svp-head) > .svp-fog::before { inset: 0; background-size: 100% 1400%; background-position: 50% 100%; }
+        #svp :is(.svp-floor, .svp-head) > .svp-fog::after { background-size: 100% 400%; background-position: 50% 100%; box-shadow: none; }
+        #svp .svp-panel > .svp-fog::after { bottom: -2px; }   /* no line at its end */
         #svp .svp-in { padding: 0 20px; }
-        #svp .svp-in h1 { font-size: 31px; line-height: 1.15; font-weight: 800; letter-spacing: -.02em; }
+        #svp .svp-in h1 { transition: opacity .15s; font-size: 31px; line-height: 1.15; font-weight: 800; letter-spacing: -.02em; }
         #svp .svp-in h1 button { width: 100%; padding: 8px 4px 2px; overflow-wrap: anywhere; font: inherit; letter-spacing: inherit; -webkit-user-select: none; }
         #svp .svp-in h1 span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; padding-bottom: .1em; }
         /* The day, and beside it what did not save: nothing under it moves. */
@@ -69,10 +76,13 @@
         #svp .svp-words.is-cut.is-long .svp-more { display: block; }
         #svp .svp-line { height: 1px; background: var(--svp-line); margin: 0 0 4px; }
         #svp .svp-open > .svp-rb { color: var(--svp-ink); }
-        #svp .svp-open > .svp-head { position: absolute; inset: 0 0 auto; height: calc(60px + env(safe-area-inset-top, 0px)); padding: env(safe-area-inset-top, 0px) 74px 0; display: grid; place-items: center; background: var(--svp-lift); opacity: 0; pointer-events: none; transition: opacity .15s; font-size: 17px; }
-        #svp .svp-open > .svp-head.is-on { opacity: 1; }
-        #svp .svp-open > .svp-head b { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-        #svp .svp-open .svp-scrub { position: absolute; left: 18px; right: 18px; top: -46px; z-index: -2; }
+        #svp .svp-open > .svp-head { position: absolute; inset: 0 0 auto; height: calc(60px + env(safe-area-inset-top, 0px)); padding: env(safe-area-inset-top, 0px) 74px 0; display: grid; place-items: center; isolation: isolate; opacity: 0; pointer-events: none; transition: opacity .15s; font-size: 17px; }
+        #svp .svp-open > .svp-head > .svp-fog::before { background-position: 50% 27%; }   /* the panel's first colours */
+        #svp .svp-open > .svp-head > .svp-fog::after { background-position: 50% 0; }
+        #svp .svp-open.is-high > .svp-head, #svp .svp-open.is-named > .svp-head b { opacity: 1; }
+        #svp .svp-open.is-named .svp-in h1, #svp .svp-open.is-tight .svp-scrub { opacity: 0; }
+        #svp .svp-open > .svp-head b { opacity: 0; transition: opacity .15s; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        #svp .svp-open .svp-scrub { transition: opacity .15s; position: absolute; left: 18px; right: 18px; top: -46px; z-index: -2; }
         #svp .svp-open .svp-scrub::before { content: ''; position: absolute; z-index: -1; inset: -34px -18px -36px; background: linear-gradient(transparent, var(--svp-shade) 60%); pointer-events: none; }
         #svp .svp-slides { position: absolute; inset: 0; display: flex; overflow-x: auto; overflow-y: hidden; scroll-snap-type: x mandatory; scrollbar-width: none; }
         #svp .svp-slides::-webkit-scrollbar { display: none; }

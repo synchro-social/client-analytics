@@ -8,6 +8,9 @@
  *   - a status and a caption changed in it go through the app's own saves; Back closes one layer at a time and keeps the
  *     words; a save that is refused says so, also after a refresh, and Try again sends it;
  *   - a post opened from a message closes to Messages in one Back; the home screen icon keeps the choice;
+ *   - once open it stays what it is: a key that is lost, the live switch or a choice in another tab count from the next opening;
+ *   - the page itself never scrolls, on no page, so nothing pulls it to refresh; an old page scrolls inside it and keeps its place;
+ *   - an opened post pulled past its end shows more panel, never the picture; its name is never cut by the header;
  *   - ?phone=old goes back to the page as it was, with its cards drawn; no page errors.
  */
 const fs = require('fs'), path = require('path');
@@ -105,9 +108,64 @@ function ok(c, m) { if (!c) { failures.push(m); console.error('FAIL  ' + m); } e
   await page.locator(`#svp .svp-card[data-id="${pid}"] .svp-day`).click(); await sleep(2500);
   ok(S.card(pid).caption_status === 'Posted' && !/Not saved/.test(await day()), `Try again saves it (${S.card(pid).caption_status})`);
 
-  await page.evaluate(() => { localStorage.setItem('sv-phone-ui', 'old'); svPhoneNewSync(); }); await sleep(1500);
+  // An opened post at its end: what an iPhone shows when it is pulled further is panel too.
+  await page.evaluate((p) => svpOpen(p, false, null), pid); await sleep(900);
+  const end = await page.evaluate(async () => {
+    const pan = document.querySelector('#svp .svp-pan'), wait = (ms) => new Promise((r) => setTimeout(r, ms));
+    pan.scrollTop = 1e5; await wait(300);
+    for (const c of pan.children) c.style.translate = '0 -120px';
+    const under = document.elementsFromPoint(innerWidth / 2, innerHeight - 40).map((n) => n.className), floor = document.querySelector('#svp .svp-floor').getBoundingClientRect(), panel = document.querySelector('#svp .svp-panel').getBoundingClientRect();
+    for (const c of pan.children) c.style.translate = '';
+    document.querySelector('.svp-words').classList.remove('is-cut'); document.querySelector('.svp-words p').textContent = 'word '.repeat(900);
+    const cut = [];
+    for (let y = pan.scrollTop; y < pan.scrollHeight - pan.clientHeight && cut.length < 40; y += 25) {
+      pan.scrollTop = y; await wait(40);
+      const h = document.querySelector('.svp-in h1 span').getBoundingClientRect(), head = document.querySelector('.svp-head').getBoundingClientRect().bottom, named = document.querySelector('.svp-open').classList.contains('is-named');
+      cut.push(h.top >= head - 1 ? !named : named);
+    }
+    return { over: getComputedStyle(pan).overscrollBehaviorY, covers: floor.top < panel.bottom && floor.bottom >= innerHeight - 1, seen: getComputedStyle(document.querySelector('#svp .svp-floor')).visibility, cut: cut.filter((x) => !x).length, steps: cut.length, under: under.length };
+  });
+  ok(end.over === 'none' && end.covers && end.seen === 'visible', `a post pulled past its end shows more panel (${JSON.stringify(end)})`);
+  ok(end.steps > 10 && !end.cut, `its name stands in the panel or in the header, never half under it (${end.cut} of ${end.steps})`);
+  await page.goBack(); await sleep(700);
+
+  // The page itself stands still on every page: the body scrolls inside it, and keeps its place on Back.
+  const still = [];
+  for (const to of ['time-off', 'linear', 'templates', 'filming-plans', 'today', 'messages', 'calendar']) {
+    await page.evaluate((n) => navTo(n), to); await sleep(700);
+    still.push(await page.evaluate((n) => {
+      const de = document.documentElement, css = getComputedStyle(de); de.scrollTop = 90;
+      const r = [n, de.scrollTop, css.overflowY, css.overscrollBehaviorY, de.scrollHeight <= innerHeight + 1, Math.round(document.querySelector('#svp .svp-bar').getBoundingClientRect().bottom) <= innerHeight];
+      return r;
+    }, to));
+  }
+  ok(still.every((r) => r[1] === 0 && r[2] === 'hidden' && r[3] === 'none' && r[4] && r[5]), `the page itself never scrolls (${JSON.stringify(still.filter((r) => r[1] || !r[4]))})`);
+  ok(!await page.evaluate(() => document.querySelector('.svp-pull')), 'and no list of ours is pulled to refresh');
+  await page.evaluate(() => navTo('linear')); await sleep(900);
+  const tall = () => page.evaluate(() => { const b = document.createElement('div'); b.style.height = '3000px'; b.id = 'tall'; document.getElementById('content').append(b); });
+  await tall(); await page.evaluate(() => { let n = 0; addEventListener('scroll', () => { n++; }); window.__n = () => n; window.scrollTo(0, 500); }); await sleep(300);
+  const stood = await page.evaluate(() => [window.scrollY, pageYOffset, document.scrollingElement.scrollTop, __n() > 0, document.documentElement.scrollTop]);
+  ok(stood[0] === 500 && stood[1] === 500 && stood[2] === 500 && stood[3] && stood[4] === 0, `an old page scrolls inside it, and hears it (${JSON.stringify(stood)})`);
+  await page.evaluate(() => navTo('templates')); await sleep(600);
+  const top = await page.evaluate(() => scrollY);
+  await page.goBack(); await sleep(150); await tall(); await sleep(900);
+  ok(top === 0 && await page.evaluate(() => scrollY) === 500, `another page opens at its top, and Back stands where it was (${top}, ${await page.evaluate(() => scrollY)})`);
+  // A finger on the header or the bar takes hold of nothing; in a list it scrolls.
+  const held = await page.evaluate(() => {
+    const drag = (el) => { const t = (y) => { const x = new Event(y ? 'touchmove' : 'touchstart', { bubbles: true, cancelable: true, composed: true }); x.touches = [{ clientX: 200, clientY: 100 + y, target: el }]; return x; }; el.dispatchEvent(t(0)); const m = t(30); el.dispatchEvent(m); return m.defaultPrevented; };
+    return [drag(document.querySelector('#svp .svp-top')), drag(document.querySelector('#svp .svp-bar')), drag(document.getElementById('content'))];
+  });
+  ok(held[0] && held[1] && !held[2], `a finger on the header or the bar does not move the page (${held})`);
+  await page.evaluate(() => navTo('calendar')); await sleep(1200);
+
+  // Nothing changes it under a person's hands: a key that is lost, or a choice made in another tab, while someone signs in.
+  await page.evaluate(() => { localStorage.setItem('sv-phone-ui', 'old'); localStorage.removeItem('sv-phone-ui-seen'); document.documentElement.setAttribute('data-staff-role', 'x'); svPhoneNewSync(); }); await sleep(900);
+  ok((await look(page)).on, 'a store that changes meanwhile does not bring the old page');
+  await page.evaluate(() => { localStorage.removeItem('sv-phone-ui'); });
+  ok(/sv-phone-ui=new/.test(await page.evaluate(() => document.cookie)), 'the choice is kept a second time');
+  await page.setViewportSize({ width: 1000, height: 800 }); await sleep(1500);
   const back = await look(page);
-  ok(!back.on && !back.layer && back.old > 0, `going back draws the page as it was (${JSON.stringify(back)})`);
+  ok(!back.on && !back.layer && back.old > 0 && await page.evaluate(() => getComputedStyle(document.documentElement).overflowY !== 'hidden'), `a window made wide draws the page as it was (${JSON.stringify(back)})`);
   await page.close();
   {
     // The key in the address: kept as a choice, and gone before anything reads the address (a client link refuses a key it does not know).
@@ -116,6 +174,13 @@ function ok(c, m) { if (!c) { failures.push(m); console.error('FAIL  ' + m); } e
     await p2.setViewportSize({ width: 390, height: 844 }); await p2.goto(u);
     const r = await p2.evaluate(() => [location.pathname + location.search, svPhoneNew(), localStorage.getItem('sv-phone-ui')]);
     ok(r[0] === '/calendar?client=x&tab=month' && r[1] && r[2] === 'new', `?phone=new is kept and leaves the address (${JSON.stringify(r)})`);
+    // Kept twice: a store that lost it gets it back, and ?phone=auto forgets both.
+    await p2.evaluate(() => localStorage.clear()); await p2.goto('https://phone.test/calendar');
+    ok(await p2.evaluate(() => svPhoneNew() && localStorage.getItem('sv-phone-ui') === 'new'), 'a store that lost the choice gets it back');
+    await p2.goto('https://phone.test/calendar?phone=old'); ok(!await p2.evaluate(() => svPhoneNew()), '?phone=old acts at once');
+    await p2.goto('https://phone.test/calendar?phone=new'); await p2.goto('https://phone.test/calendar?phone=auto');
+    ok(await p2.evaluate(() => !svPhoneNew() && !localStorage.getItem('sv-phone-ui') && !/sv-phone-ui/.test(document.cookie)), '?phone=auto forgets it everywhere');
+    await p2.goto(u);
     // The home screen icon starts with an empty storage: the choice goes along in the address it opens.
     const icon = () => p2.evaluate(() => document.querySelector('link[rel=manifest]')?.getAttribute('href') || '');
     const start = JSON.parse(fs.readFileSync(path.join(__dirname, '..', await icon() || 'package.json'), 'utf8')).start_url;

@@ -23,7 +23,7 @@
         #svp .svp-menu { position: absolute; z-index: 13; left: 0; top: 0; bottom: 0; background: var(--svp-menubg); pointer-events: auto; will-change: transform; touch-action: pan-y; }
         /* The page beside it: dimmed, with round corners cut by the menu's own colour. */
         #svp .svp-mscrim { z-index: 12; right: 0; border-radius: 40px 0 0 40px; background: var(--svp-veil); box-shadow: 0 0 0 44px var(--svp-menubg), inset 1px 0 0 var(--svp-barline); touch-action: pan-y; will-change: transform; }
-        #svp .svp-mbox { touch-action: pan-y; height: 100%; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: none; display: flex; flex-direction: column; padding: calc(34px + env(safe-area-inset-top, 0px)) 12px calc(18px + env(safe-area-inset-bottom, 0px)); }
+        #svp .svp-mbox { touch-action: pan-y; height: 100%; overflow-y: auto; overscroll-behavior: none; scrollbar-width: none; display: flex; flex-direction: column; padding: calc(34px + env(safe-area-inset-top, 0px)) 12px calc(18px + env(safe-area-inset-bottom, 0px)); }
         #svp .svp-mbox::-webkit-scrollbar { display: none; }
         #svp .svp-mbox > * { flex: none; }
         #svp .svp-mface { position: relative; width: 80px; height: 80px; margin-left: 11px; border-radius: 50%; overflow: hidden; display: grid; place-items: center; background: var(--svp-second); font-size: 32px; font-weight: 800; }
