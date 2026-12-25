@@ -51,9 +51,19 @@ export const WHO_REQUIRED_REPLY =
 export const TEAM_SAVE_NOTE =
   ' This is the shared team link: always pass "who" (the person\'s first name; ask for it first if you do not know it). Without it nothing is saved and the person is asked for their name.';
 
+// The team link's "who" setting. The shared wording (leave it out unless asked)
+// made Claude send no name until a call was refused, so this link says the opposite.
+export const TEAM_WHO_DESCRIPTION =
+  "This is the shared team link: the person's first name. Ask for it once at the start of the conversation, then pass it on every call.";
+
 export function teamTools(tools, member) {
   if (!isTeamLink(member)) return tools;
-  return tools.map((t) => (WHO_REQUIRED_TOOLS.has(t.name) ? { ...t, description: t.description + TEAM_SAVE_NOTE } : t));
+  return tools.map((t) => {
+    const out = WHO_REQUIRED_TOOLS.has(t.name) ? { ...t, description: t.description + TEAM_SAVE_NOTE } : t;
+    const who = t.inputSchema?.properties?.who;
+    if (!who) return out;
+    return { ...out, inputSchema: { ...t.inputSchema, properties: { ...t.inputSchema.properties, who: { ...who, description: TEAM_WHO_DESCRIPTION } } } };
+  });
 }
 
 // The refusal text when this call must not run, or "" when it may. Personal

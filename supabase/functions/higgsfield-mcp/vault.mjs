@@ -29,6 +29,14 @@ export async function vault(deps, actionName, args) {
   const body = { action };
   for (const k of ALLOWED) if (args && args[k] !== undefined && args[k] !== null && args[k] !== "") body[k] = args[k];
   if (deps.who) body.who = String(deps.who).slice(0, 40);
+  let renamed = "";
+  if (NAMED.has(actionName)) {
+    // A file name sent as "filename" or "file" used to be dropped, and the vault answered "bad name".
+    const typed = String(body.name || args?.filename || args?.file || "").trim();
+    if (!typed) return 'Which file name should it be saved as? Pass it as "name" and call this again. Nothing was saved.';
+    body.name = safeName(typed);
+    if (body.name !== typed) renamed = `Saved under the name "${body.name}" (the Client Vault does not allow some of the characters or folders in "${typed.slice(0, 160)}"). Tell the person.\n`;
+  }
   let got = await send(deps, pass, body);
   // The vault only knows clients by their slug. People type the normal name, so when the vault does not know the
   // client, look the name up and ask once more. A name it already knows is never changed.
@@ -39,7 +47,31 @@ export async function vault(deps, actionName, args) {
   }
   if (got.lost) return got.lost;
   if (got.why !== undefined) return `The Client Vault said no (${got.status}): ${got.why}`;
-  return got.out.length > MAX_OUT ? got.out.slice(0, MAX_OUT) + "\n... (cut: ask for one area or one folder at a time)" : got.out;
+  const out = got.out.length > MAX_OUT ? got.out.slice(0, MAX_OUT) + "\n... (cut: ask for one area or one folder at a time)" : got.out;
+  return renamed + out;
+}
+
+const NAMED = new Set(["vault_save", "vault_upload_link"]);
+
+// The vault's name rules (client-vault paths.mjs): up to 3 parts split by "/", each at most 120 characters, starting
+// with a letter or digit, made of letters, digits, spaces and . _ ( ) & + , -
+// Returns the name made to fit. A name with letters or digits that have no plain form is returned as typed, so the
+// vault refuses it: cleaning it could turn two different files into the same name.
+export function safeName(typed) {
+  const plain = typed.normalize("NFKD").replace(/\p{M}/gu, "");
+  if (/(?![A-Za-z0-9])[\p{L}\p{N}]/u.test(plain)) return typed;
+  let parts = plain.replace(/\\/g, "/").split("/").map((p) => p.trim()).filter(Boolean);
+  if (parts.includes("..")) return typed;
+  // A path from someone's computer: only the file name means anything in the vault.
+  if (/^([A-Za-z]:)?[\\/]|^~/.test(typed)) parts = parts.slice(-1);
+  parts = parts.map((p) => p.replace(/['\u2018\u2019`]/g, "").replace(/[^A-Za-z0-9 ._()&+,-]+/g, "-").replace(/^[^A-Za-z0-9]+/, "").trim());
+  if (!parts.length || parts.some((p) => !p)) return typed;
+  if (parts.length > 3) parts = [parts[0], parts[1], parts.slice(2).join(" - ")];
+  return parts.map((p) => {
+    if (p.length <= 120) return p;
+    const ext = /\.[A-Za-z0-9]{1,8}$/.exec(p)?.[0] || "";
+    return p.slice(0, 120 - ext.length).trim() + ext;
+  }).join("/");
 }
 
 // The vault's own words when the client part of a call is not a slug it has.

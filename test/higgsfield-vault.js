@@ -44,7 +44,7 @@ const dir = path.join(__dirname, '..', 'supabase', 'functions', 'higgsfield-mcp'
   // Every mapped name.
   const want = { vault_everything: 'everything', vault_save: 'save_text', vault_read: 'read_text', vault_upload_link: 'upload_link', vault_download_link: 'download_link', vault_link_videos: 'link_videos', vault_delete: 'delete' };
   for (const [name, action] of Object.entries(want)) {
-    await sa.studioAction(mk(ok({})), name, { client: 'testclient', path: 'p', videos: ['13'] });
+    await sa.studioAction(mk(ok({})), name, { client: 'testclient', path: 'p', name: 'n.txt', videos: ['13'] });
     assert.strictEqual(JSON.parse(calls.pop().init.body).action, action, name + ' forwards as ' + action);
   }
 
@@ -55,6 +55,26 @@ const dir = path.join(__dirname, '..', 'supabase', 'functions', 'higgsfield-mcp'
   assert.ok(/Could not reach the Client Vault/.test(out), 'network failure said plainly');
   out = await sa.studioAction(mk({ ok: false, status: 403, text: async () => JSON.stringify({ error: 'brain is read only' }) }), 'vault_delete', { path: 'clients/x/brain/a.md' });
   assert.ok(/said no \(403\): brain is read only/.test(out), 'the vault refusal is passed on');
+
+  // A file name sent as "filename" or "file" is used, and characters the vault refuses are cleaned up and said.
+  const sent = async (args, name = 'vault_upload_link') => {
+    const reply = await sa.studioAction(mk(ok({ path: 'p' })), name, { client: 'testclient', area: 'context', ...args });
+    const last = calls.pop();
+    return { reply, name: last && JSON.parse(last.init.body).name };
+  };
+  assert.strictEqual((await sent({ filename: 'Main Take 1.mp4' })).name, 'Main Take 1.mp4', 'filename is accepted');
+  assert.strictEqual((await sent({ file: 'notes.md', text: 'x' }, 'vault_save')).name, 'notes.md', 'file is accepted');
+  assert.ok(!/Saved under/.test((await sent({ name: 'sessions/a.md' })).reply), 'a good name is left alone');
+  const fixed = await sent({ name: "_Sam's Café: take #2!.mp4" });
+  assert.strictEqual(fixed.name, 'Sams Cafe- take -2-.mp4', 'refused characters are cleaned');
+  assert.ok(/Saved under the name "Sams Cafe- take -2-.mp4"/.test(fixed.reply), 'and the person is told');
+  assert.strictEqual((await sent({ name: '/home/x/out/clip.mp4' })).name, 'clip.mp4', 'a computer path keeps the file name');
+  assert.strictEqual((await sent({ name: 'a/b/c/d.mp4' })).name, 'a/b/c - d.mp4', 'too many folders are joined');
+  assert.strictEqual((await sent({ name: 'x'.repeat(200) + '.mp4' })).name.length, 120, 'long names are cut, extension kept');
+  for (const odd of ['\u043a\u043b\u0438\u043f1.mp4', '../x.md', '!!!']) assert.strictEqual((await sent({ name: odd })).name, odd, 'not guessed: ' + odd);
+  calls.length = 0;
+  const none = await sent({});
+  assert.ok(/Which file name/.test(none.reply) && none.name === undefined, 'no name: asked, nothing sent');
 
   // A client's normal name: the vault only knows slugs, so the name is looked up and the call sent once more.
   const named = (known) => {
