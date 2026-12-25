@@ -233,6 +233,13 @@ export function batchLabel(b) {
   return b ? clean(b.name) || b.id : "no batch";
 }
 
+// The batches to choose from, one per line. Two with the same name also show their id, which works as the batch too.
+export function batchList(list) {
+  const shown = list.slice(0, 15);
+  const twice = (b) => list.filter((x) => norm(batchLabel(x)) === norm(batchLabel(b))).length > 1;
+  return shown.map((b) => `- ${batchLabel(b)}${twice(b) && b.id !== batchLabel(b) ? ` (batch: ${b.id})` : ""}`).join("\n");
+}
+
 // The batch asked for: its id, words from its name or date ("19 Oct", "October 2026"), or "latest".
 export function pickBatches(all, asked) {
   const q = clean(asked);
@@ -243,10 +250,12 @@ export function pickBatches(all, asked) {
   const words = q.toLowerCase().split(/[^a-z0-9]+/).filter(Boolean);
   const hits = all.filter((b) => {
     const name = clean(b.name).toLowerCase();
-    return words.every((w) => name.includes(w) || (w.length >= 3 && name.split(/[^a-z0-9]+/).some((p) => p.startsWith(w) || w.startsWith(p) && p.length >= 3)));
+    // A number is a whole number: "2 Dec" is not 12 Dec, 22 Dec or the 2 in 2026.
+    const numbers = (name.match(/\d+/g) || []).map(Number);
+    return words.every((w) => /^\d+(st|nd|rd|th)?$/.test(w) ? numbers.includes(parseInt(w, 10)) : name.includes(w) || (w.length >= 3 && name.split(/[^a-z0-9]+/).some((p) => p.startsWith(w) || w.startsWith(p) && p.length >= 3)));
   });
   if (hits.length === 1) return { list: hits };
-  return { ask: hits.length ? hits : all };
+  return hits.length ? { ask: hits } : { ask: all, none: true };
 }
 
 const fullName = (v) => `"${clean((v.item && v.item.title) || (v.card && v.card.name))}"`;
@@ -316,8 +325,8 @@ export async function videoCards(deps, args) {
   // batch that has it (a card with no work item counts as the newest).
   const picked = pickBatches(allBatches.filter((b) => videos.some((v) => v.batch === b)), a.batch);
   if (picked.ask) {
-    const list = picked.ask.slice(0, 15).map((b) => `- ${batchLabel(b)}`).join("\n");
-    return `Which batch? ${clean(a.batch) ? `"${clean(a.batch)}" matches ${picked.ask.length === 0 ? "none" : "more than one"}. ` : ""}${name}'s batches, newest first:\n${list || "- none"}`;
+    const list = batchList(picked.ask);
+    return `Which batch? ${clean(a.batch) ? `"${clean(a.batch)}" matches ${picked.none ? "none" : "more than one"}. ` : ""}${name}'s batches, newest first:\n${list || "- none"}`;
   }
   const inBatch = clean(a.batch) ? videos.filter((v) => picked.list.includes(v.batch)) : videos;
   // A video answers to both its numbers (see namedNumber).
@@ -339,7 +348,7 @@ export async function videoCards(deps, args) {
       if (several.length || newerReal.length) {
         const options = [...new Set([...several.flatMap(withNum), ...newerReal, ...(newerReal.length ? [main.batch] : [])])].sort((x, y) => allBatches.indexOf(x) - allBatches.indexOf(y));
         const why = several.length ? `Video${several.length > 1 ? "s" : ""} ${several.join(", ")} ${several.length > 1 ? "are" : "is"} in more than one batch` : `The newest batch with video ${wanted.join(", ")} looks like a test batch, and ${name} has a newer one`;
-        return `Which batch? ${why}. ${name}'s batches, newest first:\n${options.slice(0, 15).map((b) => `- ${batchLabel(b)}`).join("\n")}\nAsk the person which one, then call again with batch.`;
+        return `Which batch? ${why}. ${name}'s batches, newest first:\n${batchList(options)}\nAsk the person which one, then call again with batch.`;
       }
     }
     for (const n of wanted) {

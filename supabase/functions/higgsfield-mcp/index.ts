@@ -46,7 +46,7 @@ import { ACTION_NAMES as STUDIO_ACTION_NAMES, actionArgs, actionName, CARD_ACTIO
 import { lookup as frameLookup, tokenSource as frameTokenSource } from "../frameio-view/logic.mjs";
 import { frameAccessAllowed, frameAccessLookup } from "./frameaccess.mjs";
 import { ADVISOR_REFUSAL, advisorAllowed, advisorRead, parseAdvisorTopic } from "./advisor.mjs";
-import { brainChange, clientBrain, clientStyle, filmingPlan, findClient, findVaultClient, gh, handbookChange, handbookRead, hookBrief, listClients, withClientCard } from "./clientinfo.ts";
+import { brainChange, clientBrain, clientNameMap, clientStyle, filmingPlan, findClient, findVaultClient, gh, handbookChange, handbookRead, hookBrief, listClients, withClientCard } from "./clientinfo.ts";
 import type { Asker } from "./clientinfo.ts";
 import { lookLine } from "./briefcard.mjs";
 import { vault } from "./vault.mjs";
@@ -2172,11 +2172,7 @@ function recordDeps() {
       if (error) throw fail("the publish list", error);
       return !!data;
     },
-    clientNames: async () => {
-      const { data, error } = await db().from("filming_plans").select("client_slug,client_name");
-      if (error) throw fail("the client list", error);
-      return new Map((data || []).map((r) => [String(r.client_slug), String(r.client_name)]));
-    },
+    clientNames: () => clientNameMap(db()),
   };
 }
 
@@ -2615,11 +2611,7 @@ function cardEditDeps(member: string, who: unknown, allowedFor: () => Promise<bo
       if (error) throw new Error(`Could not read the batches: ${error.message || "no answer"}`);
       return data || [];
     },
-    clientNames: async () => {
-      const { data, error } = await db().from("filming_plans").select("client_slug,client_name");
-      if (error) throw new Error(`Could not read the client list: ${error.message}`);
-      return new Map((data || []).map((r) => [String(r.client_slug), String(r.client_name)]));
-    },
+    clientNames: () => clientNameMap(db()),
     item: async (id: string) => {
       const { data, error } = await db().from("deliverables").select(ITEM).eq("id", id).maybeSingle();
       if (error) throw new Error(`Could not read the work item: ${error.message}`);
@@ -2671,11 +2663,7 @@ function reviewQueueDeps(member: string, teamLink: boolean, teamOk: () => Promis
       if (error) throw fail("the work items", error);
       return data || [];
     },
-    clientNames: async () => {
-      const { data, error } = await db().from("filming_plans").select("client_slug,client_name");
-      if (error) throw fail("the client list", error);
-      return new Map((data || []).map((r) => [String(r.client_slug), String(r.client_name)]));
-    },
+    clientNames: () => clientNameMap(db()),
     parts: async (stage?: string) => {
       const at = stage === "alfred" ? "Alfred Review" : "Kasper Approval";
       const { data, error } = await readAllPages((from: number, to: number) => db().from("calendar_posts")
@@ -3246,11 +3234,7 @@ function pizarraDeps(member: string, author: string) {
       }
       return out.sort((a, b) => String(b.updated_at).localeCompare(String(a.updated_at)));
     },
-    clientNames: async () => {
-      const { data, error } = await db().from("filming_plans").select("client_slug,client_name");
-      if (error) return new Map();
-      return new Map((data || []).map((r: JsonMap) => [String(r.client_slug), String(r.client_name)]));
-    },
+    clientNames: () => clientNameMap(db()).catch(() => new Map()),
     latest: async (slug: string) => {
       const { data, error } = await db().from("pizarra_board_versions").select("version,board,made_by,created_at").eq("client_slug", slug).order("version", { ascending: false }).limit(1);
       chk("read the board", error); return (data && data[0]) || null;

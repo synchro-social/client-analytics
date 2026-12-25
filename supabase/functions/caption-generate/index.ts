@@ -62,7 +62,7 @@ import { findClientFolder, parseBrainFacts } from "../brain/parse.mjs";
 import { brainConfigured, brainFetch } from "../_shared/brain-repo.mjs";
 import {
   acceptReply, assetKey, buildMessages, duplicateRun, failureUpdate, findTells, FRAME_QUERY, MAX_TOKENS, MODEL,
-  normalizeCtaOptions, parseRequest, pickFrameMedia, rawTextFromResponse, revisionRequest, shareIds, TRANSCRIPT_KEEP_MAX,
+  normalizeCtaOptions, parseRequest, pickFrameMedia, rawTextFromResponse, revisionRequest, shareIds, THROTTLE_TRIES, throttleWaitMs, TRANSCRIPT_KEEP_MAX,
   transcriptFromPrediction, voiceGuide, WHISPER_INPUT, WHISPER_VERSION,
   buildTitleMessages, parseTitleRequest, titlesFromReply, YT_DEFAULT_PROMPT, YT_JOB_SUFFIX, YT_PROMPT_MAX,
 } from "./logic.mjs";
@@ -192,10 +192,18 @@ async function resolveFrameApify(job: Job): Promise<string> {
 async function transcribe(job: Job, mediaUrl: string): Promise<string> {
   const token = env("REPLICATE_API_TOKEN");
   const headers = { Authorization: `Bearer ${token}`, "Content-Type": "application/json" };
-  const r = await fetchT("https://api.replicate.com/v1/predictions", {
+  const start = () => fetchT("https://api.replicate.com/v1/predictions", {
     method: "POST", headers,
     body: JSON.stringify({ version: WHISPER_VERSION, input: { audio: mediaUrl, ...WHISPER_INPUT } }),
   }, 60000);
+  let r = await start();
+  // 429 starts nothing, so asking again never makes two transcripts.
+  for (let tries = 1; r.status === 429 && tries < THROTTLE_TRIES; tries++) {
+    await sleep(throttleWaitMs(await r.text().catch(() => "")));
+    await checkCancel(job);
+    checkBudget(job);
+    r = await start();
+  }
   if (!r.ok) throw new Error(`Transcription could not start (Replicate ${r.status})`);
   let pred = await r.json();
   const getUrl = (pred && pred.urls && pred.urls.get) || `https://api.replicate.com/v1/predictions/${pred.id}`;

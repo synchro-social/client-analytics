@@ -50,7 +50,7 @@ same morning (`docs/ops/HOW_WE_SHIP.md`). The morning walk runs on weekdays at 1
 | Backup | Where | Healthy when |
 |---|---|---|
 | Code copy to GitLab | `backup-to-gitlab.yml`, once a night (08:40 UTC, started by a Supabase timer) | its last run is green: `gh api "repos/synchro-social/client-analytics/actions/workflows/backup-to-gitlab.yml/runs?per_page=1" --jq '.workflow_runs[0].conclusion'` |
-| Database, off-site | GitLab project `synchro-social/supabase-offsite-backup`, scheduled pipelines at 08:10 and 14:10 UTC | the newest scheduled pipeline is `success` and less than a day old |
+| Database, off-site | the workflow "Off-site backup" in `synchro-social/synchro-pipelines`, started by Supabase timers: copies at 08:00 and 18:00 UTC, a check at 14:00, and on the 3rd of the month a real restore test at 09:30 | its newest runs are `success` and less than a day old: `gh api "repos/synchro-social/synchro-pipelines/actions/workflows/offsite-backup.yml/runs?per_page=4" --jq '.workflow_runs[] \| [.display_title, .conclusion, .created_at] \| @tsv'` |
 | Database and files to Drive, weekly | Cloudflare Worker `syncview-weekly-backup`, Sundays 07:17 UTC | Monday's check finds Sunday's run in the Worker's logs |
 
 ## What this replaced

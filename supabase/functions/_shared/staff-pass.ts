@@ -25,7 +25,7 @@ export type StaffPassMember = {
   active: boolean;
 };
 export type StaffPassResult =
-  | { ok: true; id: string; kind: string; role: "admin" | "smm" | "creative"; member: StaffPassMember }
+  | { ok: true; id: string; kind: string; role: "admin" | "smm" | "creative"; member: StaffPassMember; issued_by?: string | null }
   | { ok: false; status: 401 | 503; code: string };
 export type StaffPassDeps = {
   env?: (name: string) => string | undefined;
@@ -75,7 +75,8 @@ export async function resolveStaffPass(
   const serviceKey = env("SUPABASE_SERVICE_ROLE_KEY");
   if (!url || !serviceKey) return UNAVAILABLE;
   const query = url + "/rest/v1/staff_passes?token_hash=eq." + await staffPassHash(pass) +
-    "&select=id,kind,expires_at,revoked_at,member:team_members!staff_passes_member_id_fkey(id,name,email,role,team,active)&limit=1";
+    "&select=id,kind,expires_at,revoked_at,parent_id,issued_by,member:team_members!staff_passes_member_id_fkey(id,name,email,role,team,active)" +
+    ",issuer:team_members!staff_passes_issued_by_fkey(role,active)&limit=1";
   let rows: unknown = null;
   // One more try: a dropped connection must not look like a refused person.
   for (let attempt = 0; attempt < 2 && !rows; attempt++) {
@@ -90,14 +91,25 @@ export async function resolveStaffPass(
   }
   if (!Array.isArray(rows)) return UNAVAILABLE;
   const row = rows[0] as
-    | { id: string; kind: string; expires_at: string | null; revoked_at: string | null; member: StaffPassMember | null }
+    | {
+      id: string;
+      kind: string;
+      expires_at: string | null;
+      revoked_at: string | null;
+      parent_id?: string | null;
+      issued_by?: string | null;
+      member: StaffPassMember | null;
+      issuer?: { role: string; active: boolean } | null;
+    }
     | undefined;
   if (!row || row.revoked_at || !kinds.includes(row.kind)) return REFUSED;
   if (row.expires_at && !(Date.parse(row.expires_at) > (deps.now || Date.now)())) return REFUSED;
+  // The admin who made an emergency code has seen it. It, and every sign-in made with it, ends when they stop being an admin.
+  if ((row.kind === "code" || row.parent_id) && !(row.issuer?.active === true && row.issuer.role === "admin")) return REFUSED;
   const member = row.member;
   if (!member || member.active !== true) return REFUSED;
   const role = roleForStaffMember(member.role);
-  return role ? { ok: true, id: row.id, kind: row.kind, role, member } : REFUSED;
+  return role ? { ok: true, id: row.id, kind: row.kind, role, member, issued_by: row.issued_by || null } : REFUSED;
 }
 
 /** A name as a header can carry it: accents stay when they fit, otherwise the letters without them. */

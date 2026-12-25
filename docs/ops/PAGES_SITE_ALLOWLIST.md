@@ -30,6 +30,10 @@ loads; its README calls its smart-picks mock data) is no longer served at
 `/thumbnails/`. To serve it again, add `'thumbnails'` to `PUBLISHED_DIRS` in
 `scripts/pages-site.js` (one line).
 
+**One file exists only in the published site (since 24 Dec 2026): `js/sv-style-<content hash>.css`**, the large `<style>`
+block of `index.html`. A browser keeps it, where it downloads the page itself at every opening. The repository's
+`index.html`, and every test that reads it, stays one page (`splitStyle` in `scripts/pages-site.js`).
+
 ## Built at publish (since 2026-10-15)
 
 `index.html`, `js/sv-*.js` and `src/index/INDEX.md` are no longer committed. The
@@ -172,6 +176,9 @@ branch main; also https://syncview.pages.dev/). The domain's DNS is on Cloudflar
   `index.html` equals the built one, that a clean address (`/calendar/deploy-check`) answers
   with those same bytes, which is the host reading `_redirects`, and that `version.json` is served as built,
   which is what the "new version" reminder in open tabs reads. A failure fails the job.
+- **Older script files (24 Dec 2026, `repairs/2026-12-24-old-page-keeps-its-scripts`):** before the upload of the live site,
+  `scripts/pages-keep-files.js` puts back the `js/sv-*.js` files of every release that was live in the last 48 hours, so a page
+  opened before the publish still finds its own. If the live release cannot be read, nothing is uploaded: run it again.
 - **Previews (15 Dec 2026, OPEN_REPAIRS 801):** `syncview-preview.yml` uploads a pull request's page as branch
   `pr-<number>`, served at `https://pr-<number>.syncview.pages.dev/`. It runs on the live backend, so a save
   there is real: use the test client. The live address only changes on a deploy of branch main.

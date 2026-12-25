@@ -10,8 +10,8 @@ A workflow-dispatch-only entry has a CI deploy path but never deploys from a mer
 
 | Coverage | Count |
 | --- | ---: |
-| Deployable function slugs | 90 |
-| Main-push plus manual-dispatch paths | 85 |
+| Deployable function slugs | 91 |
+| Main-push plus manual-dispatch paths | 86 |
 | Manual-dispatch-only paths | 0 |
 | No CI deploy path | 5 |
 | Deliberate-manual subset of no-CI paths | 6 |
@@ -94,6 +94,7 @@ A workflow-dispatch-only entry has a CI deploy path but never deploys from a mer
 | `sample-review-reorder` | [deploy-on-merge](../../.github/workflows/deploy-edge-functions-on-merge.yml) | main push (auto, in order) | `_shared/browser-write-auth-policy.mjs`<br>`_shared/browser-write-auth.ts`<br>`_shared/staff-pass.ts`<br>`_shared/staff-role-auth.ts` | - |
 | `sample-review-upsert` | NONE | **NO CI DEPLOY PATH.** | `_shared/browser-write-auth-policy.mjs`<br>`_shared/browser-write-auth.ts`<br>`_shared/staff-role-auth.ts`<br>`_shared/thumbnail-revisions.ts` | - |
 | `smm-weekly-reports` | [deploy-on-merge](../../.github/workflows/deploy-edge-functions-on-merge.yml) | main push (auto, in order) | `_shared/staff-pass.ts`<br>`_shared/staff-role-auth.ts`<br>`_shared/time-off-cover.mjs` | - |
+| `staff-sign-in` | [deploy-on-merge](../../.github/workflows/deploy-edge-functions-on-merge.yml) | main push (auto, in order) | `_shared/staff-pass.ts` | `staff-sign-in/google.ts`<br>`staff-sign-in/sign-in.ts` |
 | `staff-usage` | [deploy-on-merge](../../.github/workflows/deploy-edge-functions-on-merge.yml) | main push (auto, in order) | `_shared/staff-pass.ts`<br>`_shared/staff-role-auth.ts` | `staff-usage/logic.mjs` |
 | `syncview-session` | [deploy-on-merge](../../.github/workflows/deploy-edge-functions-on-merge.yml)<br>[deploy-single-function](../../.github/workflows/deploy-single-function.yml) | main push (auto, in order)<br>workflow_dispatch only (pinned SHA guard) | `_shared/browser-write-auth-policy.mjs`<br>`_shared/browser-write-auth.ts`<br>`_shared/staff-pass.ts`<br>`_shared/staff-role-auth.ts`<br>`_shared/syncview-session-policy.mjs` | - |
 | `team-media` | [deploy-on-merge](../../.github/workflows/deploy-edge-functions-on-merge.yml) | main push (auto, in order) | `_shared/staff-pass.ts`<br>`_shared/staff-role-auth.ts` | `team-media/logic.mjs` |

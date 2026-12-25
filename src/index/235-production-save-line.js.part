@@ -580,7 +580,9 @@ import { _isClientLink, _prodRender } from './260-production-refresh-boot.js';
     /* Another page wrote wishes down. If it is closed they are left with the time 0: a page that was only refreshed takes
        them back itself within a moment, so this one waits a little longer. If it dies without a word, its beat stops. */
     window.addEventListener('storage', ev => {
-        if (_isClientLink || !ev.newValue || !String(ev.key || '').startsWith(PROD_SAVES_KEY)) return;
+        if (!ev.newValue || !String(ev.key || '').startsWith(PROD_SAVES_KEY)) return;
+        // Another tab can write before the part that sets _isClientLink has loaded (24 Dec 2026). The page's own start reads the line.
+        if (typeof _isClientLink === 'undefined' || _isClientLink) return;
         if (ev.newValue.startsWith('{"beat":0,')) setTimeout(_prodSavesLoad, 10 * 1000);
         else if (!_prodSavesTimer) _prodSavesArm(PROD_SAVES_LEFT_MS);
     });

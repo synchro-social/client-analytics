@@ -11,6 +11,8 @@
  * https://<branch>.<project>.pages.dev and the live address is not touched. Only pr-<number> is accepted.
  *
  * 1. Make sure the Pages project exists (create it, production branch main).
+ *    Live site only: put the script files of the releases of the last two days back into the folder
+ *    (scripts/pages-keep-files.js), so a page opened before this publish still finds its own.
  * 2. Deploy: wrangler at the pinned WRANGLER_VERSION, pages deploy --branch=main.
  * 3. Verify: the live index.html on the project's pages.dev address equals the
  *    built one (sha256), with a few retries while the edge switches over. A
@@ -27,6 +29,7 @@ const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 const { spawnSync } = require('child_process');
+const { keepFiles } = require('./pages-keep-files.js');
 
 const ROOT = path.resolve(__dirname, '..');
 const API = 'https://api.cloudflare.com/client/v4';
@@ -69,7 +72,7 @@ async function api(method, p, body) {
 }
 const errText = j => (j && Array.isArray(j.errors) ? j.errors.map(e => `${e.code}: ${e.message}`).join('; ') : 'no details');
 
-// Returns the project's pages.dev host (e.g. syncview.pages.dev, or syncview-abc.pages.dev if the name was taken).
+// Returns the project: its `subdomain` is the pages.dev host (e.g. syncview.pages.dev, or syncview-abc.pages.dev if the name was taken).
 async function ensureProject() {
   let g = await api('GET', `/pages/projects/${PROJECT}`);
   if (!g.ok) {
@@ -79,9 +82,14 @@ async function ensureProject() {
     g = await api('GET', `/pages/projects/${PROJECT}`);
     if (!g.ok) fail(`could not read the Pages project (${g.status}, ${errText(g.json)})`);
   }
-  const sub = g.json.result && g.json.result.subdomain;
-  if (!sub) fail('the Pages project has no pages.dev subdomain');
-  return sub;
+  if (!g.json.result || !g.json.result.subdomain) fail('the Pages project has no pages.dev subdomain');
+  return g.json.result;
+}
+
+async function listReleases(page) {
+  const r = await api('GET', `/pages/projects/${PROJECT}/deployments?env=production&per_page=25&page=${page}`);
+  if (!r.ok) fail(`could not list the releases (${r.status}, ${errText(r.json)})`);
+  return r.json.result;
 }
 
 function deploy() {
@@ -121,8 +129,9 @@ async function verify(host) {
 async function main() {
   if (!fs.existsSync(path.join(DIR, 'index.html'))) fail(`${path.relative(ROOT, DIR)}/index.html is missing`);
   const project = await ensureProject();
-  const host = BRANCH === 'main' ? project : `${BRANCH}.${project}`;
+  const host = BRANCH === 'main' ? project.subdomain : `${BRANCH}.${project.subdomain}`;
   console.log(`Cloudflare Pages ${BRANCH === 'main' ? 'test' : 'preview'} address: https://${host}/`);
+  if (BRANCH === 'main') await keepFiles({ dir: DIR, listReleases, liveId: project.canonical_deployment && project.canonical_deployment.id });
   deploy();
   await verify(host);
   if (BRANCH !== 'main' && process.env.GITHUB_STEP_SUMMARY) {
