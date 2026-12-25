@@ -411,15 +411,16 @@ import { svpOnClient } from './450-phone-menu.js';
         };
         const one = async p => {
             const pid = String(p.id), busy = () => calClientSlug(calState.client) === slug ? _svpBusy(_svpOnShow(pid) || p) : !!_calSaveInFlight[pid];
-            let late = false, sent = false;
+            const at = () => _svpStoreAll()[[_writeUiPrincipalKey(), slug, pid].join('|')]?.at;       // of the last change made to it
+            let late = false, sent = 0;
             // What is still on its way (an Undo too) goes first, and it is archived again when something was saved over it: that save would bring the post back.
             const run = (async () => {
                 do {
                     while (busy() && !late) await new Promise(r => setTimeout(r, 150));
                     if (late && !sent) return;
-                    sent = true;
+                    sent = at() || 1;
                     await _calArchiveOne(p.id, slug, p);
-                } while (busy() && !late);
+                } while ((busy() || at() > sent) && !late);
                 _svpTrying.delete(pid);
                 late ? gone([p]) : done.push(p);
                 window.svpTell('cal');
