@@ -2,7 +2,8 @@
 /* A general layout scanner for the review boards (Layoutpass, OPEN_REPAIRS 714). It runs in the page and walks the
    document and every open shadow root, and reports, in CSS pixels:
      - overlap: two visible controls (buttons, links, inputs) whose boxes cross, where neither holds the other. The
-       one stacking on purpose is a split button's caret, which sits on its own Approve's padding;
+       one stacking on purpose is a split button's caret, which sits on its own Approve's padding. What a scrolled page
+       has taken behind a solid bar at its top is out of sight, not under a control;
      - clipped: a control cut off by a box that hides its overflow (it is partly unseen and partly unpressable);
      - truncated: a control or a one-line text cut short with "..." or hidden overflow that carries no tooltip (title,
        aria-label or data-tip on itself or a near parent), so the full words cannot be read anywhere;
@@ -59,6 +60,24 @@ function layoutScan(opts) {
     }
     return { v, sx };
   };
+  // Out of sight behind a bar that stays at the top while the page scrolls (Month's weeks behind the page's own bar once
+  // today's week is in view): `under` lies behind it at `spot`, `over` is on it. Only for a page that is scrolled, a bar that
+  // holds the whole spot and paints it over in full, and where a press at the spot reaches the bar. Anything else counts.
+  const behindBar = (under, over, spot) => {
+    if (!(document.scrollingElement || document.documentElement).scrollTop) return false;
+    for (let p = over; p && p !== document.documentElement; p = p.parentElement || (p.getRootNode && p.getRootNode().host) || null) {
+      const s = getComputedStyle(p);
+      if (s.position !== 'sticky' && s.position !== 'fixed') continue;
+      if (deepContains(p, under)) return false;
+      const q = p.getBoundingClientRect(), color = s.backgroundColor;
+      const paints = color !== 'transparent' && !/^rgba\(.*,\s*0?(\.\d+)?\)$/.test(color) && !/\/\s*0?(\.\d+)?\)$/.test(color) && Number(s.opacity) === 1;
+      if (!paints || spot.left < q.left - 1 || spot.right > q.right + 1 || spot.top < q.top - 1 || spot.bottom > q.bottom + 1) continue;
+      const hit = document.elementFromPoint((spot.left + spot.right) / 2, (spot.top + spot.bottom) / 2);
+      if (hit && deepContains(p, hit)) return true;
+    }
+    return false;
+  };
+  const shared = (a, b) => ({ left: Math.max(a.left, b.left), top: Math.max(a.top, b.top), right: Math.min(a.right, b.right), bottom: Math.min(a.bottom, b.bottom) });
   const ctrls = [];
   for (const root of roots) for (const el of root.querySelectorAll(CTRL)) {
     if (!inScope(el) || ignored(el) || !isVisible(el)) continue;
@@ -106,6 +125,8 @@ function layoutScan(opts) {
     const POP = '[role="menu"],[role="dialog"],[role="listbox"],[role="tooltip"]' + (opts.popups ? ',' + opts.popups.join(',') : '');
     const pa = a.el.closest(POP), pb = b.el.closest(POP);
     if (pa !== pb) continue;
+    const spot = shared(a.r, b.r);
+    if (behindBar(a.el, b.el, spot) || behindBar(b.el, a.el, spot)) continue;
     const cx = Math.max(a.r.left, b.r.left) + ix / 2, cy = Math.max(a.r.top, b.r.top) + iy / 2;
     out.overlap.push(label(a.el) + ' x ' + label(b.el) + ' (' + Math.round(ix) + 'x' + Math.round(iy) + ' at ' + Math.round(cx) + ',' + Math.round(cy) + ')');
   }
@@ -128,7 +149,7 @@ function layoutScan(opts) {
           if (deepContains(c.el, el) || deepContains(el, c.el)) continue;
           if ((c.el.closest(POPS) || null) !== (el.closest(POPS) || null)) continue;
           const ix = Math.min(t.right, c.r.right) - Math.max(t.left, c.r.left), iy = Math.min(t.bottom, c.r.bottom) - Math.max(t.top, c.r.top);
-          if (ix > 2 && iy > 2) out.overlap.push('text "' + n.textContent.trim().slice(0, 30) + '" x ' + label(c.el) + ' (' + Math.round(ix) + 'x' + Math.round(iy) + ')');
+          if (ix > 2 && iy > 2 && !behindBar(el, c.el, shared(t, c.r)) && !behindBar(c.el, el, shared(t, c.r))) out.overlap.push('text "' + n.textContent.trim().slice(0, 30) + '" x ' + label(c.el) + ' (' + Math.round(ix) + 'x' + Math.round(iy) + ')');
         }
       }
     }
