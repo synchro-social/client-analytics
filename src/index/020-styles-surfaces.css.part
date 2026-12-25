@@ -793,6 +793,7 @@
         .cal-native-who input:disabled { cursor: default; }
         .cal-native-who input:disabled + span { opacity: 0.5; }
         .cal-native-who input:focus-visible + span { outline: 2px solid var(--text-primary); outline-offset: 1px; }
+        .cal-native-who-line.is-off { color: var(--text-primary); font-weight: 700; }
         .cal-native-who-line { margin: 8px 2px 0; font-size: 0.76rem; line-height: 1.45; color: var(--text-secondary); }
         @media (max-width: 600px) {
             .cal-native-who[style*="4"] { grid-template-columns: 1fr 1fr; }
@@ -3173,6 +3174,8 @@
         .cal-fld-substatus-trigger.cal-fld-status-scheduled         { background: var(--cal-status-scheduled-bg); color: var(--cal-status-scheduled-fg); }
         .cal-fld-substatus-trigger.cal-fld-status-on-trial          { background: var(--cal-status-on-trial-bg); color: var(--cal-status-on-trial-fg); }
         .cal-fld-substatus-trigger.cal-fld-status-posted            { background: var(--cal-status-posted-bg); color: var(--cal-status-posted-fg); }
+        /* To do: nobody started it, so it is paler than In Progress (199-who-has-it). */
+        .cal-fld-substatus-trigger.is-waiting { background: color-mix(in srgb, var(--cal-status-in-progress-bg) 34%, var(--white)); color: var(--text-primary); }
         /* Nobody has it yet: only the outline carries the status's colour. */
         .cal-fld-substatus-trigger.is-nobody.is-nobody { background: var(--white); color: var(--text-primary); box-shadow: inset 0 0 0 1.5px var(--cal-status-in-progress-bg); }
         .cal-fld-substatus-trigger.is-nobody.cal-fld-status-tweaks-needed { box-shadow: inset 0 0 0 1.5px var(--cal-status-tweaks-needed-bg); }
@@ -7124,6 +7127,8 @@
             body:has(.pocket-staff-bar) .tdy-rw > .tdy-tw { grid-column: 2; grid-row: 2; justify-self: start; align-self: center; }
             body:has(.pocket-staff-bar) .tdy-rw > .tdy-urg { grid-column: 2; grid-row: 2; justify-self: start; align-self: center; }
             body:has(.pocket-staff-bar) .tdy-go { align-items: center; }
+            body:has(.pocket-staff-bar) .tdy-rw > .tdy-pair { grid-column: 1 / -1; }
+            body:has(.pocket-staff-bar) .tdy-rw:has(.tdy-pair) > .tdy-who { grid-column: 2 / -1; }
             body:has(.pocket-staff-bar) .tdy-rw > .tdy-go-s { grid-column: 3; grid-row: 1; max-width: 150px; }
             body:has(.pocket-staff-bar) .tdy-rw.tdy-go > .tdy-b { display: none; }
             body:has(.pocket-staff-bar) .tdy-tt { white-space: normal; overflow: visible; text-overflow: clip; font-size: 15px; line-height: 1.45; overflow-wrap: anywhere; }
@@ -7418,9 +7423,16 @@
         .tdy-dp.none { background: transparent; color: var(--text-secondary); border-style: dashed; }
         .tdy-tw { font-size: 0.68rem; font-weight: 800; color: var(--wl-progress-chip-fg); background: var(--wl-progress-chip-bg); border: 1px solid var(--wl-progress-border); border-radius: 6px; padding: 3px 7px; flex: none; white-space: nowrap; }
         .tdy-tw-note { font-style: italic; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        /* What was asked, on an editor's row: one line, cut at the row's edge, the count always readable. */
+        .tdy-ask { display: flex; gap: 0.3em; max-width: 100%; min-width: 0; margin-top: 2px; color: var(--text-primary); }
+        .tdy-ask span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        .tdy-ask b { flex: none; font-weight: 500; color: var(--text-secondary); }
+        @media (min-width: 768px) { .tdy-cd .tdy-ask { justify-content: center; } }
+        .tdy-cd.c1 .tdy-cn:has(+ .tdy-ask) { margin-bottom: 4px; }
         .tdy-urg { font-size: 0.68rem; font-weight: 800; color: var(--err-solid-fg); background: var(--dn); border-radius: 6px; padding: 3px 7px; flex: none; }
         .tdy-b { display: inline-flex; align-items: center; gap: 6px; font: 700 0.75rem 'Plus Jakarta Sans', sans-serif; color: var(--text-primary); background: var(--surface-subtle); border: 1px solid var(--border-light); border-radius: 8px; padding: 7px 10px; white-space: nowrap; cursor: pointer; flex: none; }
         .tdy-b:hover { background: var(--surface-hover); }
+        .tdy-pair { display: flex; gap: 12px; flex: none; }
         .tdy-b.p:hover { background: var(--text-primary); opacity: 0.88; }
         .tdy-rg:hover { border-color: var(--border); color: var(--text-primary); }
         .tdy-vw button:hover:not(.on) { color: var(--text-primary); }
@@ -7436,7 +7448,7 @@
         :where(.tdy-ls > .tdy-rw:first-child) { border-top-left-radius: 13px; border-top-right-radius: 13px; }
         :where(.tdy-ls > .tdy-rw:last-child) { border-bottom-left-radius: 13px; border-bottom-right-radius: 13px; }
         .tdy-open::after { content: ''; position: absolute; inset: 0; }
-        .tdy-open ~ *, .tdy-rw > .tdy-b { position: relative; z-index: 1; }
+        .tdy-open ~ *, .tdy-rw > .tdy-b, .tdy-rw > .tdy-pair { position: relative; z-index: 1; }
         .tdy-open ~ .tdy-cn { pointer-events: none; }
         .tdy-go-t:hover { text-decoration: underline; text-underline-offset: 3px; }
         .tdy-go-t:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; border-radius: 4px; }
@@ -7518,6 +7530,11 @@
             .tdy-rw { padding: 10px 12px; gap: 10px; }
             .tdy-rw .tdy-b { min-width: 44px; min-height: 44px; justify-content: center; padding: 0; font-size: 0; gap: 0; }
             .tdy-vw button, .tdy-rg, .tdy-b.p, .tdy-acts .tdy-b { min-height: 44px; }
+            /* Two answers side by side: with words, which one button's picture can say but these cannot. */
+            .tdy-rw:has(.tdy-pair) { flex-wrap: wrap; }
+            .tdy-rw .tdy-pair { flex: 1 1 100%; gap: 8px; }
+            .tdy-rw .tdy-pair .tdy-b { flex: 1; font-size: 0.8rem; gap: 6px; padding: 0 10px; }
+            .tdy-rw:has(.tdy-pair) .tdy-tw-note { white-space: normal; }
             .tdy-go .tdy-b { display: none; }   /* the title opens the card; its button is for a wide screen */
             .tdy-go-t { min-height: 32px; }
             /* Deck actions stay on one line at phone width

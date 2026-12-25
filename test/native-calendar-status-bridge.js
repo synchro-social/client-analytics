@@ -206,7 +206,8 @@ const expectedRoutines = [
   ['production_native_calendar_status_above(text)', BRIDGE],
   /* Re-defined by the Video Review status migration (22 Dec 2026). */
   ['production_native_calendar_status_map(text,text)', 'supabase/migrations/20261222220000_video_review_status.sql'],
-  ['production_native_calendar_status_project()', NA_WINS],
+  /* A closed task shows as N/A (24 Dec 2026). */
+  ['production_native_calendar_status_project()', 'supabase/migrations/20261224230000_cancelled_task_shows_na.sql'],
   ['production_native_calendar_status_backfill(timestamp with time zone,boolean)', NA_WINS],
 ];
 for (const [signature, file] of expectedRoutines) {

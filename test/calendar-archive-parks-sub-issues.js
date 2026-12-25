@@ -125,9 +125,9 @@ function world(opts) {
   w = world({ postsAtCallTime: [] });
   const res = await w.archiveOne('p_card_1', 'clientx');
   ok(w.pushes.length === 0, 'with no row anywhere there is nothing to push');
-  ok(w.notices.length === 1 && /not parked/i.test(w.notices[0]),
-    'the person is TOLD the sub-issues were not parked — this is the silence that hid the bug for three days');
-  ok(/Linear/.test(w.notices[0]), 'and told where to look');
+  ok(w.notices.length === 1 && /still open/i.test(w.notices[0]),
+    'the person is TOLD the tasks are still open — this is the silence that hid the bug for three days');
+  ok(/SyncLinear/.test(w.notices[0]), 'and told where to look');
 
   // 4. The server echo is a real fallback: if the list never had the row but
   //    the write echoed it back, that is enough to park.

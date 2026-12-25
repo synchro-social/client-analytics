@@ -1,6 +1,6 @@
 import { svUsageDecision } from './042-core-usage-log.js';
 import { _calNativeDescRefreshSlot } from './241-create-post-description.js';
-import { svPlanDraft, svPlanDraftBack, svPlanForget, svPlanNumbers, svPlanOn, svPlanPicked } from './242-create-post-plan.js';
+import { svPlanDraft, svPlanDraftBack, svPlanForget, svPlanNumbers, svPlanOn, svPlanPicked, svPlanSync } from './242-create-post-plan.js';
 import { _calLiveCounts, _calLiveSince, loadCalendarPosts } from './150-calendar-hydration-import.js';
 import { svLayerLocate, svLayerOpen, svLayerRelease } from './041-core-layers.js';
 import { svThumbZoomOpen, svThumbZoomClose } from './192-thumb-zoom.js';
@@ -66,7 +66,7 @@ import { svCardPostAskCancel, svCardPostEndHtml, svCardPostState } from './198-c
 import { svCardHistoryBtnHtml } from './199-card-history.js';
 import { svDatesFollow } from './199-dates-follow.js';
 import { svTweakBox } from './199-ask-tweak.js';
-import { svWhoHtml, svWhoName, svWhoNobody, svWhoPaint } from './199-who-has-it.js';
+import { svWhoHtml, svWhoName, svWhoNobody, svWhoPaint, svWhoStarted, svWhoWaits } from './199-who-has-it.js';
     function _calMoveLinkConfirm(pid) {
         const mv = _calPendingLinkMove[pid];
         if (!mv) return;
@@ -173,9 +173,10 @@ import { svWhoHtml, svWhoName, svWhoNobody, svWhoPaint } from './199-who-has-it.
                Approved rather than disappearing behind N/A. */
         const shownStatus = _calPillDisplayStatus(p, c, cs);
         const slug = _calStatusSlug(shownStatus);
-        const shownLabel = _calCompStatusLabel(p, c, shownStatus);
+        // Over a stored In Progress that nobody started yet the bar says "To do" (199-who-has-it).
+        const waits = svWhoWaits(p, c), shownLabel = waits ? 'To do' : _calCompStatusLabel(p, c, shownStatus);
         return `<div class="cal-fld-substatus-wrap cal-comp-${c}${lock}${beside ? ' has-urgent' : ''}${small ? ' is-small' : ''}" data-val="${_calEscAttr(cs)}" data-substatus-pid="${pid}" data-substatus-comp="${c}">
-                <button type="button" class="cal-fld-substatus-trigger cal-fld-status-${slug}${who && svWhoNobody(p, c) ? ' is-nobody' : ''}" onclick="_calStatusToggleMenu(event,'${pid}',this,'${c}')"${lock ? ` disabled data-tip="${_calEscAttr(WRITE_UI_NO_WORK_ITEM_TEXT)}"` : ''}>
+                <button type="button" class="cal-fld-substatus-trigger cal-fld-status-${slug}${who && svWhoNobody(p, c) ? ' is-nobody' : ''}${waits ? ' is-waiting' : ''}" onclick="_calStatusToggleMenu(event,'${pid}',this,'${c}')"${lock ? ` disabled data-tip="${_calEscAttr(WRITE_UI_NO_WORK_ITEM_TEXT)}"` : ''}>
                     ${who ? svWhoHtml(p, c) : `<span class="cal-fld-substatus-dot" style="background:${COMP_PILL_COLORS[c]}"></span>
                     <span class="cal-fld-substatus-comp">${_calEsc(COMP_LABELS[c])}</span>`}
                     <span class="cal-fld-substatus-label" data-tip="${_calEscAttr((small ? COMP_LABELS[c] + ': ' : '') + shownLabel)}">${_calEsc(small ? _calStatusShort(shownLabel) : shownLabel)}</span>
@@ -251,7 +252,7 @@ import { svWhoHtml, svWhoName, svWhoNobody, svWhoPaint } from './199-who-has-it.
                             <span class="cal-date-txt">${dateFmt ? _calEsc(dateFmt) : 'No date set'}</span>
                         </div>
                     </div>`
-            : `<div class="cal-fld-date-wrap${sent ? ' cp-line' + (sent.failed.length || sent.stuck ? ' cp-failed' : '') : ''}">
+            : `<div class="cal-fld-date-wrap${sent ? ' cp-line' + (sent.failed.length || sent.stuck || sent.changed ? ' cp-failed' : '') : ''}">
                         <div class="cal-date-chip${dateFmt || sent ? '' : ' is-empty'}" data-date-display="${pid}" tabindex="0" role="button" aria-haspopup="dialog" aria-expanded="false"${sent ? ` data-tip="${_calEscAttr(sent.tip)}"` : ''}>
                             <svg class="cal-cal-ico" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="3" width="12" height="11" rx="2"/><path d="M2 6.5h12M5.5 1.5v3M10.5 1.5v3"/></svg>
                             <span class="cal-date-txt">${sent && sent.text ? _calEsc(sent.text) : dateFmt ? _calEsc(dateFmt) : 'Add date'}</span>
@@ -313,7 +314,7 @@ import { svWhoHtml, svWhoName, svWhoNobody, svWhoPaint } from './199-who-has-it.
             ? `<div class="cal-client-status">${_calClientCompPillsHtml(p)}</div>`
             : trialStatus !== null && !svTrialOneVersionOn(p) ? trialStatus
             : (setAllHtml || subStatusHtml) ? `<div class="cal-card-substatus-row">${winnerFix || setAllHtml}${subStatusHtml}</div>` : '';
-        return `<div class="cal-card cal-card-edit${isBlank ? ' is-blank' : ''}${isCurrent ? ' cal-card-current' : ''}${isPosted ? ' cal-card-posted' : ''}${sent && sent.failed.length ? ' cal-card-notout' : ''}${ro ? ' cal-card-ro' : ''}${selectable ? ' cal-card-selectable' : ''}${selectable && calState.selected.has(p.id) ? ' cal-card-selected' : ''}" data-pid="${pid}"${_calClientThumbLockAttr(p)} draggable="${draggable}">
+        return `<div class="cal-card cal-card-edit${isBlank ? ' is-blank' : ''}${isCurrent ? ' cal-card-current' : ''}${isPosted ? ' cal-card-posted' : ''}${sent && (sent.failed.length || sent.changed) ? ' cal-card-notout' : ''}${ro ? ' cal-card-ro' : ''}${selectable ? ' cal-card-selectable' : ''}${selectable && calState.selected.has(p.id) ? ' cal-card-selected' : ''}" data-pid="${pid}"${_calClientThumbLockAttr(p)} draggable="${draggable}">
             ${selectable ? _calSelectionOverlayHtml(pid) : ''}
             ${isBlank ? '' : `<span class="cal-card-grip${autoSorted ? ' is-locked' : ''}" data-tip="${autoSorted ? 'Cards are sorted by date. Switch Order to Manual to drag them.' : 'Drag to reorder'}"><svg viewBox="0 0 16 16" fill="currentColor"><circle cx="6" cy="4" r="1.4"/><circle cx="10" cy="4" r="1.4"/><circle cx="6" cy="8" r="1.4"/><circle cx="10" cy="8" r="1.4"/><circle cx="6" cy="12" r="1.4"/><circle cx="10" cy="12" r="1.4"/></svg></span>`}
             ${(isBlank || _isClientLink) ? '' : `<button class="cal-card-link" type="button" data-card-link="${pid}" onclick="svCopyLinkMenu(event,'cal','${pid}')" aria-haspopup="menu" aria-expanded="false" aria-label="Copy a link to this card" data-tip="Copy a link to this card"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M7 9a2.5 2.5 0 0 0 3.5 0L13 6.5a2.5 2.5 0 0 0-3.5-3.5L8 4.5"/><path d="M9 7a2.5 2.5 0 0 0-3.5 0L3 9.5a2.5 2.5 0 0 0 3.5 3.5L8 11.5"/></svg></button>`}
@@ -464,7 +465,8 @@ import { svWhoHtml, svWhoName, svWhoNobody, svWhoPaint } from './199-who-has-it.
         // editing, the pill DOM may be stale relative to calState.posts.
         _calUpdateCardStatusDisplay(pid, _calDesktopSheetMenu(triggerEl));
         if (!triggerEl.isConnected) return;   // a small card's bars were behind and are redrawn now: the next press is on the true ones
-        const currentStatus = which
+        // To do is not in the list: nothing is ticked, and In Progress is a real choice (_calStartWaiting).
+        const currentStatus = which && svWhoWaits(post, which) ? 'To do' : which
             ? (post[which + '_status'] || 'In Progress')
             : (post.status || 'In Progress');
         const menu = document.createElement('div');
@@ -539,6 +541,19 @@ import { svWhoHtml, svWhoName, svWhoNobody, svWhoPaint } from './199-who-has-it.
         menu.style.top = top + 'px';
         _calSetOpenStatusMenu({ pid, key: menuKey, comp: which, el: menu, triggerEl, anchor: rect, keyboard: event.detail === 0 });
     }
+    // In Progress picked on a part that says To do. The card already holds that word, so only its task moves.
+    async function _calStartWaiting(post, comp) {
+        const slug = calClientSlug(calState.client);
+        svWhoStarted(post, comp);
+        try {
+            await _calPushStatusToLinear(comp === 'graphic' ? post.graphic_linear_issue_id : post.linear_issue_id, 'In Progress',
+                { post, component: comp, slug, taskOnly: true, sourceEditedAt: new Date().toISOString() });
+        } catch (e) {
+            console.warn('[Calendar] could not start ' + comp, e);
+            svWhoStarted(post, comp, false);
+            showToast('That did not save. Try again.');
+        }
+    }
     // "Tweaks Needed" for one part: what should change (199-ask-tweak)?
     function _calAskTweak(pid, comp) {
         const open = _calOpenStatusMenu, post = calState.posts.find(p => p.id === pid);
@@ -575,7 +590,7 @@ import { svWhoHtml, svWhoName, svWhoNobody, svWhoPaint } from './199-who-has-it.
         };
         if (which) {
             const key = which + '_status';
-            if (post[key] === status) return;
+            if (post[key] === status) { if (status === 'In Progress' && svWhoWaits(post, which)) _calStartWaiting(post, which); return; }
             /* Refuse to send an empty component for review. */
             const blocked = _calReviewBlockReason(post, which, status);
             if (blocked) {
@@ -873,7 +888,10 @@ import { svWhoHtml, svWhoName, svWhoNobody, svWhoPaint } from './199-who-has-it.
         const picks = {};
         for (const c of settable) {
             const key = c + '_status';
-            if (_calNormStatus(post[key] || '') === status) continue;
+            if (_calNormStatus(post[key] || '') === status) {
+                if (status === 'In Progress' && svWhoWaits(post, c)) _calStartWaiting(post, c);
+                continue;
+            }
             /* The gate again, here where the status is written: Set all to filters by it first (so its
                confirm counts honestly) and Post it only ever writes Posted, which the gate never blocks. */
             if (_calReviewBlockReason(post, c, status)) continue;
@@ -973,7 +991,7 @@ import { svWhoHtml, svWhoName, svWhoNobody, svWhoPaint } from './199-who-has-it.
             const unlinkedLabel = CAL_COMPONENTS.filter(c => !_calSetAllSettable(post, c)).map(c => COMP_LABELS[c]).join(' and ');
             const emptyLabel = heldEmpty.map(c => COMP_LABELS[c]).join(' and ');
             const msg = `Set ${settableLabel} to "${status}".`
-                + (unlinkedLabel ? ` (${unlinkedLabel} not linked to Linear — skipped.)` : '')
+                + (unlinkedLabel ? ` (${unlinkedLabel} has no task, so it is skipped.)` : '')
                 + (emptyLabel ? ` (${emptyLabel} still empty — skipped.)` : '');
             showConfirm(`Set all to "${status}"?`, msg, apply, status, "Don't ask me again");
         } else {
@@ -4637,13 +4655,13 @@ import { svWhoHtml, svWhoName, svWhoNobody, svWhoPaint } from './199-who-has-it.
     }
     function _calNativePostNamesHtml(state, count, mode) {
         const names = _calNativePostNamesFor(state, count);
-        const numbered = count > 1;
+        const numbered = count > 1, one = state && state.surface === 'sxr' ? 'sample' : 'post';
         const rows = names.map((name, index) => `
                         <div class="cal-native-name-item${numbered ? ' is-numbered' : ''}">
                             ${numbered ? `<span class="cal-native-name-index" aria-hidden="true">${index + 1}</span>` : ''}
                             <input type="text" class="cal-native-name-input" maxlength="${CAL_NATIVE_NAME_MAX}"
-                                value="${_calEscAttr(name)}" placeholder="${_calEscAttr(numbered ? 'Name for post ' + (index + 1) : 'Name this post')}"
-                                aria-label="${_calEscAttr('Optional name for post ' + (index + 1))}" autocomplete="off"
+                                value="${_calEscAttr(name)}" placeholder="${_calEscAttr(numbered ? 'Name for ' + one + ' ' + (index + 1) : 'Name this ' + one)}"
+                                aria-label="${_calEscAttr('Optional name for ' + one + ' ' + (index + 1))}" autocomplete="off"
                                 oninput="_calSetNativePostName(${index}, this.value)">
                         </div>`).join('');
         return `<div class="cal-native-name-list">${rows}</div>`;
@@ -4992,7 +5010,7 @@ import { svWhoHtml, svWhoName, svWhoNobody, svWhoPaint } from './199-who-has-it.
            state.postNames, and _calNativePostNamesFor keeps the ones the count
            has stepped past, so 3 -> 1 -> 3 gives the third name back. */
         const namesLabel = document.getElementById('calNativePostNamesLabel');
-        if (namesLabel) namesLabel.innerHTML = (state.postCount === 1 ? 'Post name' : 'Post names')
+        if (namesLabel) namesLabel.innerHTML = (state.surface === 'sxr' ? 'Sample' : 'Post') + ' name' + (state.postCount === 1 ? '' : 's')
             + '<span class="cal-native-name-optional">optional</span>';
         const names = document.getElementById('calNativePostNames');
         if (names) names.innerHTML = _calNativePostNamesHtml(state, state.postCount, mode);
@@ -5002,6 +5020,7 @@ import { svWhoHtml, svWhoName, svWhoNobody, svWhoPaint } from './199-who-has-it.
         // disabled state can never describe a value that is no longer there.
         if (typeof _svSyncStepper === 'function') _svSyncStepper('calNativePostCount');
         _calNativeSyncReceipt();
+        svPlanSync();   // the button says how many
     }
     function _calSetNativePostMode(mode) {
         const state = _calNativePostState;

@@ -1543,7 +1543,7 @@ import { _kasperCalCachePrune } from './305-core-kasper-shared.js';
             _linearThumbStore(true);
             _linearSetJustCreated(true);
             navTo('linear');
-            if (result.mirror_pending === true) showNotify('Production created', 'Native work is saved; its Linear mirror is still draining.');
+            if (result.mirror_pending === true) showNotify('Production created', 'The work is saved.');
             if (result.filming_plan_missing === true) {
                 showNotify('Filming plan needs attention', 'Production work was created and visibly marked for SMM follow-up. Add or repair the protected filming-plan mapping.');
             } else if (result.filming_plan_alert) {

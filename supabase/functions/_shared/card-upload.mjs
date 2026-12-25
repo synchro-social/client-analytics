@@ -34,10 +34,12 @@ function rowNets(row, side, out) {
   const o = optionsOf(row), made = iso(row.created_at);
   const net = (name, p) => ({ name, side, id: clean(row.id), status: clean(p.status), due: iso(row.scheduled_for), tz: clean(row.timezone), posted: iso(p.posted_at), error: clean(p.error).slice(0, 200), made });
   const nets = [net(side === "tiktok" ? "tiktok" : clean(o.network) || "instagram", row)];
+  if (iso(o.let_go)) nets[0].let_go = iso(o.let_go);
   if (side !== "tiktok") {
     if (nets[0].name === "instagram" && nets[0].status === "scheduled" && out && out.has(clean(row.account_id))) nets[0].signed_out = true;
     if (o.facebook) nets.push(net("facebook", o.facebook));
     for (const [name, part] of Object.entries(o.networks || {})) if (part) nets.push(net(name, part));
+    if (nets[0].let_go) for (const n of nets) n.let_go = nets[0].let_go;
   }
   return nets;
 }
@@ -75,6 +77,39 @@ export function failedCards(instagramRows, tiktokRows, cards, nowMs) {
   }
   return out;
 }
+/* The newest change asked on a card: when, by whom, its words. A request counts also once it is fixed, and the part is
+   approved again: the post was made before it, and carries the old version all the same. */
+const PARTS = ["video", "graphic", "caption", "title"];
+export const CHANGED_FIELDS = ["client", "id", "name", "status", "scheduled_date", "tweaks", ...PARTS.map((c) => c + "_tweaks"),
+  ...PARTS.map((c) => c + "_status"), "video_status_at", "graphic_status_at", "caption_status_at"];
+function askedOf(card) {
+  const notes = PARTS.flatMap((c) => {
+    let list = card[c + "_tweaks"] || (c === "video" ? card.tweaks : null);
+    if (typeof list === "string") { try { list = JSON.parse(list); } catch { list = null; } }
+    return (Array.isArray(list) ? list : []).filter((n) => n && n.is_tweak !== false && !n.deleted && !n.hidden && !clean(n.parent_id));
+  }).map((n) => ({ n, at: Date.parse(n.created_at) || 0 })).sort((a, b) => b.at - a.at);
+  const marked = PARTS.filter((c) => clean(card[c + "_status"]) === "Tweaks Needed").map((c) => Date.parse(card[c + "_status_at"]) || 0);
+  const last = notes[0] || { at: 0, n: {} };
+  return { at: Math.max(last.at, ...marked), noted: last.at, todo: !!notes.length && !last.n.done && !marked.length, by: last.n.role === "client" ? "client" : "", text: clean(last.n.body).split(/\r?\n/)[0].trim().slice(0, 200) };
+}
+/** For Today: the cards on which a change was asked after a post was made from them, while that post is still set to go
+ *  out, in its old version: { client, id, name, date, nets, by, text, todo }
+ *  (todo: no part is at Tweaks Needed yet, since a client's request leaves a Scheduled card as it is). Not the ones somebody let go ("Let it go out"),
+ *  until a newer change is asked. The page's own copy of this rule: _cpChanged in src/index/198-card-posts.js.part. */
+export function changedCards(instagramRows, tiktokRows, cards, nowMs) {
+  const of = (rows, c) => (rows || []).filter((r) => optionsOf(r).card_client === c.client && optionsOf(r).card_id === c.id);
+  const out = [];
+  for (const c of cards || []) {
+    if (["archived", "posted"].includes(clean(c.status).toLowerCase())) continue;
+    const asked = askedOf(c), seen = (n) => Math.max(Date.parse(n.made) || 0, Date.parse(n.let_go) || 0);
+    const nets = (cardPosts(of(instagramRows, c), of(tiktokRows, c))[c.id] || [])
+      .filter((n) => n.status === "scheduled" && Date.parse(n.due) > nowMs && asked.at > seen(n));
+    if (!nets.length) continue;
+    const said = nets.some((n) => asked.noted > seen(n));   // the words of an older request are not this one's
+    out.push({ client: c.client, id: c.id, name: clean(c.name), date: clean(c.scheduled_date).slice(0, 10), nets, by: said ? asked.by : "", text: said ? asked.text : "", todo: asked.todo });
+  }
+  return out;
+}
 /** The networks one Instagram-queue row goes to. */
 export const networksOf = (row) => rowNets(row, "instagram").map((n) => n.name);
 /** The networks in `names` this card already went out on, is on its way to, or may have reached: { name, status, ... }.
@@ -104,14 +139,26 @@ export async function cardTries(db, ref) {
   return { instagram, tiktok };
 }
 /** Remembers on a queue row which parts of its card it moved. */
-export async function noteMoved(db, row, lanes) {
+export const noteMoved = (db, row, lanes) => noteOn(db, row, { card_moved: lanes });
+/** "Let it go out": the card was sent back for changes, and somebody decided that its scheduled posts go out as they are. */
+export async function letGo(db, ref, nowMs) {
+  const { instagram, tiktok } = await cardTries(db, ref);
+  const rows = instagram.concat(tiktok).filter((r) => clean(r.status) === "scheduled" && Date.parse(r.scheduled_for) > nowMs);
+  let kept = 0;
+  for (const row of rows) if (await noteOn(db, row, { let_go: new Date(nowMs).toISOString() }, "scheduled")) kept++;
+  return kept;
+}
+// `status`: only while the row still has it, so a result saved the moment a post goes out is never written over.
+async function noteOn(db, row, note, status) {
   const [table, key] = row.options_json ? ["tiktok_uploads", "options_json"] : ["instagram_uploads", "options"];
   // Read again right before: a network's result may have been saved on it while the card was moving.
   const now = await db.from(table).select(key).eq("id", row.id).maybeSingle();
   if (now.error) throw now.error;
-  if (!now.data) return;
-  const { error } = await db.from(table).update({ [key]: { ...now.data[key], card_moved: lanes } }).eq("id", row.id);
+  if (!now.data) return false;
+  const write = db.from(table).update({ [key]: { ...now.data[key], ...note } }).eq("id", row.id);
+  const { data, error } = status ? await write.eq("status", status).select("id") : await write;
   if (error) throw error;
+  return !status || !!(data && data.length);
 }
 /** How long an unfinished or failed post holds its card, counted from the moment it was due. After that the old rule
  *  applies, so a forgotten card is not held for good. */

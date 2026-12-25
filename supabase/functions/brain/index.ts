@@ -12,7 +12,9 @@
 //
 // A third action, "folders", lists the client's recent Frame folder and Raw
 // footage links from production batches (the page cannot read `batches`
-// directly). It reads only those columns, newest first.
+// directly). It reads only those columns, newest first. With `taskIds` (the
+// work items of the cards on screen) it also says which batch each one is in
+// and that batch's own two folders, so a card can open its own.
 //
 // All actions require a SyncView staff key (client review tokens are refused:
 // the brain is staff-only).
@@ -150,6 +152,31 @@ async function recentFolders(db: SupabaseClient, slug: string) {
   return { ok: true, frame, raw };
 }
 
+async function ownFolders(db: SupabaseClient, slug: string, asked: unknown) {
+  const ids = [...new Set((Array.isArray(asked) ? asked : []).map((id) => String(id || "").trim()))]
+    .filter((id) => /^[\w-]{1,80}$/.test(id)).slice(0, 1000);
+  const tasks: Record<string, string> = {};
+  const batches: Record<string, { name: string; at: string; frame: string; raw: string }> = {};
+  const PAGE = 100;
+  const link = (url: string | null) => /^https?:\/\//i.test(String(url || "").trim()) ? String(url).trim() : "";
+  // Only this client's own rows, whatever ids were sent.
+  const inPages = async (table: string, columns: string, keys: string[]) => {
+    const pages: string[][] = [];
+    for (let at = 0; at < keys.length; at += PAGE) pages.push(keys.slice(at, at + PAGE));
+    const answers = await Promise.all(pages.map((page) => db.from(table).select(columns).eq("client_slug", slug).in("id", page)));
+    return answers.flatMap(({ data, error }) => {
+      if (error) throw error;
+      return (data || []) as unknown as Array<Record<string, string | null>>;
+    });
+  };
+  for (const row of await inPages("deliverables", "id,batch_id", ids)) if (row.batch_id) tasks[String(row.id)] = String(row.batch_id);
+  const batchIds = [...new Set(Object.values(tasks))];
+  for (const b of await inPages("batches", "id,name,created_at,footage_folder_url,delivery_folder_url", batchIds)) {
+    batches[String(b.id)] = { name: String(b.name || ""), at: String(b.created_at || ""), frame: link(b.delivery_folder_url), raw: link(b.footage_folder_url) };
+  }
+  return { tasks, batches };
+}
+
 Deno.serve(withStaffPass(async (req) => {
   if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: CORS });
   if (req.method !== "POST") return json({ ok: false, error: "method not allowed" }, 405);
@@ -164,7 +191,10 @@ Deno.serve(withStaffPass(async (req) => {
     });
     const principal = await authorizeBrowserWrite(db, req, slug, "brain");
 
-    if (body.action === "folders") return json(await recentFolders(db, slug));
+    if (body.action === "folders") {
+      const [recent, own] = await Promise.all([recentFolders(db, slug), ownFolders(db, slug, body.taskIds)]);
+      return json({ ...recent, ...own });
+    }
     if (!brainConfigured()) return json({ ok: false, error: "brain_not_configured" }, 503);
     if (body.action === "read") return json(await readClient(slug));
     if (body.action === "change") return await recordChange(slug, body, principal);

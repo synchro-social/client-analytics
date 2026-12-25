@@ -981,7 +981,7 @@ function installBfcacheSyntheticNetwork(config) {
     }
     // Who has a part (199, staff's Sheet only): recorded as a read, so a client page that asks is still seen.
     if (method === 'GET' && url.pathname === '/rest/v1/production_deliverables_browser_v1'
-      && url.search.startsWith('?select=id,assignee_id,created_at&id=in.(')) {
+      && url.search.startsWith('?select=id,assignee_id,created_at,status&id=in.(')) {
       state.sensitiveClientReads.push({ kind: 'who_has_it', at, url: url.href });
       return jsonResponse([]);
     }
@@ -1514,7 +1514,7 @@ async function installSyntheticNetwork(context, origin, config = {}) {
     }
     // Who has a part (199, staff's Sheet only): recorded as a read, so a client page that asks is still seen.
     if (request.method() === 'GET' && url.pathname === '/rest/v1/production_deliverables_browser_v1'
-      && url.search.startsWith('?select=id,assignee_id,created_at&id=in.(')) {
+      && url.search.startsWith('?select=id,assignee_id,created_at,status&id=in.(')) {
       state.sensitiveClientReads.push({ kind: 'who_has_it', at, url: rawUrl });
       await fulfillJson(route, []);
       return;
@@ -1611,7 +1611,10 @@ async function streamedNavigation(page, server, action, expectedStaticSurface) {
   try {
     await page.waitForFunction(expected => {
       const snapshot = window.__syncviewBootSnapshot && window.__syncviewBootSnapshot();
-      return snapshot && snapshot.surface === expected;
+      // The trace writes once per drawn frame. On a slow machine this wait could see the surface before the trace had
+      // written it, and the rest of the page then replaced it: "first boot must paint neutral verifier" went red.
+      return snapshot && snapshot.surface === expected
+        && window.__syncviewBootTrace.some(frame => frame.surface === expected);
     }, expectedStaticSurface, { timeout: 10_000 });
   } finally {
     chunk.release();

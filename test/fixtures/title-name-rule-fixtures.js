@@ -63,6 +63,17 @@ const RENAMES = [
   ['  Video 4' + SEP + 'Same  ', 'Same', { ok: true, title: 'Video 4' + SEP + 'Same', changed: false }],
   ['Video 4', 'a\nb' + LS + 'c' + IDEO + 'd', { ok: true, title: 'Video 4' + SEP + 'a b c d', changed: true }],
   ['Video 3 - x', 'y', { ok: true, title: 'y', changed: true }],
+  // A card shows its number, so a rename often still carries it: the title's own number is not written twice.
+  ['Video 4' + SEP + 'Gym', 'Video 4' + SEP + 'Gym day', { ok: true, title: 'Video 4' + SEP + 'Gym day', changed: true }],
+  ['Thumbnail 4' + SEP + 'Gym', 'Video 4' + SEP + 'Gym day', { ok: true, title: 'Thumbnail 4' + SEP + 'Gym day', changed: true }],
+  ['Sample Video 4', 'Sample Video 4' + SEP + 'Look', { ok: true, title: 'Sample Video 4' + SEP + 'Look', changed: true }],
+  ['Video 4', 'Video 4 - B-roll', { ok: true, title: 'Video 4' + SEP + 'B-roll', changed: true }],
+  ['Video 4', 'Video #4: Gym', { ok: true, title: 'Video 4' + SEP + 'Gym', changed: true }],
+  ['Video 4', 'Video 4, Gym', { ok: true, title: 'Video 4' + SEP + 'Gym', changed: true }],
+  ['Video 4' + SEP + 'Gym', 'Video 4', { ok: true, title: 'Video 4', changed: true }],
+  ['Video 4', 'Video 40' + SEP + 'Gym', { ok: true, title: 'Video 4' + SEP + 'Video 40' + SEP + 'Gym', changed: true }],
+  ['Video 4', 'Video 4 of 6', { ok: true, title: 'Video 4' + SEP + 'Video 4 of 6', changed: true }],
+  ['Video 4', 'Video 4-5', { ok: true, title: 'Video 4' + SEP + 'Video 4-5', changed: true }],
   ['', 'fresh', { ok: true, title: 'fresh', changed: true }],
 ];
 

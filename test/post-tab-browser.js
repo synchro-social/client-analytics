@@ -103,10 +103,10 @@ const shot = async (page, name, focus) => { if (SHOTS) { if (focus) await page.$
       assert.equal(nav.aria, 'Post'); checks++;
       assert.equal(nav.href, '/post', 'the menu links to /post'); checks++;
       assert.match(nav.ico, /\bico-post\b/, 'the menu uses the Post icon'); checks++;
-      assert.match(nav.mask, /nav-icons\/post\.png/, 'the icon is the new upload artwork'); checks++;
+      assert.match(nav.mask, /nav-icons\/post-icon\.png/, 'the icon is the Post artwork'); checks++;
       assert.equal(await page.innerText('.tk-title'), 'Post', 'the heading says Post'); checks++;
-      assert.match(await page.$eval('link[rel~="icon"]', l => l.getAttribute('href')), /post-favicon\.png/, 'the browser tab shows the Post icon'); checks++;
-      const icon = await page.evaluate(() => fetch('/nav-icons/post.png').then(r => r.status));
+      assert.match(await page.$eval('link[rel~="icon"]', l => l.getAttribute('href')), /post-icon-favicon\.png/, 'the browser tab shows the Post icon'); checks++;
+      const icon = await page.evaluate(() => fetch('/nav-icons/post-icon.png').then(r => r.status));
       assert.equal(icon, 200, 'the icon file is served'); checks++;
 
       // ---- 2. which platform, at a glance

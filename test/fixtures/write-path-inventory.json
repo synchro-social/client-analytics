@@ -462,9 +462,10 @@
     "198-card-posts.js.part|_cpAsk|CAL_SUPABASE_URL|POST": {
       "status": "reports-in-callers",
       "callers": [
-        "_cpMove"
+        "_cpMove",
+        "_cpLetGo"
       ],
-      "note": "Instagram upload function: card_posts and failed_cards read how the posts made from cards went; card_scheduled moves one card's approved parts to Scheduled after its post is made, and card_unscheduled moves them back after it is cancelled, recorded as post_card_scheduled and post_card_unscheduled.",
+      "note": "Instagram upload function: card_posts and failed_cards read how the posts made from cards went; card_scheduled moves one card's approved parts to Scheduled after its post is made, and card_unscheduled moves them back after it is cancelled, recorded as post_card_scheduled and post_card_unscheduled; let_go keeps the answer Let it go out on a post whose card was changed since, recorded as post_let_go.",
       "moments": "not yet"
     },
     "299-instagram-upload.js.part|ctrl|cmint.json.upload_url|PUT": {

@@ -1949,7 +1949,7 @@ import { svWhoName } from './199-who-has-it.js';
             'This creates the ' + label + ' for ' + (cardName ? '“' + cardName + '”' : 'this sample')
                 + ' on ' + clientSlug + ', in the same batch as its '
                 + (target === 'graphic' ? 'video' : 'thumbnail')
-                + ', and attaches it to that card. It appears in Production and mirrors to Linear.',
+                + ', and attaches it to that card. It shows in SyncLinear too.',
             async () => {
                 if (!_sxrFillStillCurrent(pid, target, clientSlug, siblingId)) {
                     showNotify('The view moved on', 'Nothing was created. This sample is no longer the one on screen, so the button was not applied to it. Open its client again and press it there.');
@@ -2130,9 +2130,7 @@ import { svWhoName } from './199-who-has-it.js';
            one abandoning if the view moved on, skipping any slot already
            filled, and refusing a row whose card_id binds elsewhere. */
         if (!String(item.linear_issue_url || '').trim()) _sxrAdoptLinksAfterCreate(clientSlug);
-        showNotify('Added', result && result.mirror_pending === true
-            ? 'The ' + label + ' is on this sample; the Linear mirror is still draining.'
-            : 'The ' + label + ' is on this sample.');
+        showNotify('Added', 'The ' + label + ' is on this sample.');
     }
     function _sxrLinearPileHtml(pid, p) {
         const v = _sxrLinearSlotHtml(pid, p.linear_issue_id, 'video');
@@ -3157,9 +3155,9 @@ import { svWhoName } from './199-who-has-it.js';
      *
      * Backlog is a work-item state, not a card state (SXR_STATUSES has no
      * Backlog), so the card keeps its component statuses. The status write
-     * carries the card as it now is -- Archived -- so the card-side repair the
-     * gateway path keeps can never write the pre-archive overall status back
-     * and un-archive the sample.
+     * carries the card as it now is -- Archived -- and keeps no card-side
+     * repair (taskOnly): no card save follows that would finish it, and a
+     * later visit would send Backlog again.
      */
     async function _sxrArchiveParkWorkItems(post, slug, id, archivedAt) {
         if (!post) {
@@ -3182,6 +3180,7 @@ import { svWhoName } from './199-who-has-it.js';
                     post: parkedPost,
                     component,
                     slug,
+                    taskOnly: true,
                     sourceEditedAt: archivedAt || post[component + '_status_updated_at'] || post.updated_at
                 });
                 parked += 1;

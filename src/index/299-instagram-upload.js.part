@@ -148,6 +148,13 @@ import { SV_POSTFORME_URL, svCardAlreadyOut, svCardPostCancelled, svCardPostPick
     function svPostForMeLinkHtml() {
         return ` <a class="tk-pfm-link" href="${SV_POSTFORME_URL}" target="_blank" rel="noopener">Open Post for Me</a>`;
     }
+    // The account line's warning, the same on all four sides of the Post tab: the label says what is missing, on one line,
+    // and the words beside it say only what to do, short enough for that same line. They are the phone's words too
+    // (_fphBrowseWords); the refusal on submit still gives the whole reason. A LinkedIn account does not link itself.
+    function svPostNoAccountLineHtml(net, withLink) {
+        const what = net === 'LinkedIn' ? 'Connect it in Post for Me, then ask Sidney to link it.' : 'Connect it in Post for Me: it links itself here within the hour.';
+        return `<div class="tk-profile-line"><span class="tk-warn-chip">⚠ No ${net} account</span> <span>${what}</span>${withLink ? svPostForMeLinkHtml() : ''}</div>`;
+    }
 
     /* IS THIS INSTAGRAM SIGNED OUT? (Sidney, 23 Dec 2026; repairs/2026-12-23-hidden-posts-old-files-warnings.md) A post can be scheduled for weeks ahead to an
        account nothing can go out to, and it was found out on the day. So the server is asked when a client is chosen
@@ -427,7 +434,8 @@ import { SV_POSTFORME_URL, svCardAlreadyOut, svCardPostCancelled, svCardPostPick
         const net = _igNet(), st = _igMoreState(net);
         const av = st.off ? { line: null, picker: '', hasOthers: false } : svAcctView(net, igState.client, 'igAcct', _igRenderForm, igState.submitting);
         if (st.checked) return `<div class="tk-profile-line">${av.line || _igNoName(st.id)}</div>${av.picker}`;
-        return `<div class="tk-profile-line"><span class="tk-warn-chip">⚠ ${st.off ? 'Not switched on' : 'No ' + IG_NET_LABEL[net] + ' account'}</span> ${_igEsc(st.reason)}${st.noAccount && !av.hasOthers ? svPostForMeLinkHtml() : ''}</div>${av.picker}`;
+        if (st.off) return `<div class="tk-profile-line"><span class="tk-warn-chip">⚠ Not switched on</span> <span>${_igEsc(st.reason)}</span></div>`;
+        return svPostNoAccountLineHtml(IG_NET_LABEL[net], !av.hasOthers) + av.picker;
     }
 
     /* WHICH CARDS ARE TRIALS (big check, 22 Dec 2026, B4). A card on trial went to the feed as an ordinary Reel unless
@@ -1582,7 +1590,7 @@ import { SV_POSTFORME_URL, svCardAlreadyOut, svCardPostCancelled, svCardPostPick
             const av = svAcctView('instagram', igState.client, 'igAcct', _igRenderForm, igState.submitting);
             accountLine = (accountOk
                 ? (av.line ? `<div class="tk-profile-line">${av.line}</div>` : `<div class="tk-profile-line">${_igNoName(account)}</div>`)
-                : `<div class="tk-profile-line"><span class="tk-warn-chip">⚠ No Instagram account</span> ${_igEsc(IG_NO_ACCOUNT_MSG)}${av.hasOthers ? '' : svPostForMeLinkHtml()}</div>`) + av.picker + _igHealthHtml(health);
+                : svPostNoAccountLineHtml('Instagram', !av.hasOthers)) + av.picker + _igHealthHtml(health);
         }
         const media = igState.file
             ? `<div class="tk-file-card">
@@ -2458,7 +2466,7 @@ import { SV_POSTFORME_URL, svCardAlreadyOut, svCardPostCancelled, svCardPostPick
 
 export {
   instagramResumePolling, mountInstagramPanel, refreshInstagramForm, renderInstagramPanel, svCalendarCaptionFor,
-  svCaptionFillHtml, svCaptionKeptHtml, svCaptionKeptUse, svPlatformLogo, svPostButtonLabel, svPostCardCaption, svPostCardDay, svPostCardDayHtml, svPostFailedHtml, svTitleKeptNote, svPostForMeLinkHtml, svAcctBind, svAcctView, teardownInstagramPanel,
+  svCaptionFillHtml, svCaptionKeptHtml, svCaptionKeptUse, svPlatformLogo, svPostButtonLabel, svPostCardCaption, svPostCardDay, svPostCardDayHtml, svPostFailedHtml, svTitleKeptNote, svPostForMeLinkHtml, svPostNoAccountLineHtml, svAcctBind, svAcctView, teardownInstagramPanel,
   svPostSourceActive, svPostSourceBind, svPostSourceCaption, svPostSourceCardHtml, svPostSourceClear, svPostSourceFresh,
   svPostSourceModeHtml, svPostSourceNew, svPostSourceOffered, svPostSourceReady, svPostSourceYoung,
   svDropFoundLine, svDropNoteHtml, svDropPickHtml, svDropPicked, svDropSorted, svDropText, svDroppedFolder, svRedrawKeepingFocus

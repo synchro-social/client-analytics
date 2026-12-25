@@ -102,6 +102,8 @@ create trigger track_b_deliverable_ledger_guard_after after insert or update on 
     psqlFile(path.join(ROOT, 'migrations/2026-09-23-refusal-receipt-title-operation.sql'));
     // Idempotent: a second apply must succeed and change nothing.
     psqlFile(path.join(ROOT, 'migrations/2026-09-23-rename-propagation.sql'));
+    psqlFile(path.join(ROOT, 'migrations/2026-12-24-rename-soon-after-create.sql'));
+    psqlFile(path.join(ROOT, 'migrations/2026-12-24-rename-soon-after-create.sql'));
     ok(true, 'migration applies twice');
 
     // ── B: the SQL copy agrees with the module on every fixture ──
@@ -189,6 +191,21 @@ create trigger track_b_deliverable_ledger_guard_after after insert or update on 
     eq(drain(), { done: 1 }, 'deferred row completes later');
     eq(title('k4-v'), 'Video 2' + SEP + 'Fresh', 'deferred applied');
 
+    // Named two minutes after it was made: the tasks follow at once, and a row that has to wait is due again within seconds.
+    seed('k4b', 'Video 8', 'Thumbnail 8');
+    sql(`update public.deliverables set created_at = now() - interval '2 minutes' where card_id = 'k4b'`);
+    sql(`update public.calendar_posts set name = 'Named early' where id = 'k4b'`);
+    eq(drain(), { done: 1 }, 'a two minute old post follows at once');
+    eq(title('k4b-v'), 'Video 8' + SEP + 'Named early', 'its video has the name');
+    seed('k4c', 'Video 9', 'Thumbnail 9');
+    sql(`update public.deliverables set created_at = now() where card_id = 'k4c'`);
+    sql(`update public.calendar_posts set name = 'Seconds old' where id = 'k4c'`);
+    eq(drain(), { deferred: 1 }, 'seconds old: still waits');
+    eq(one(`select (next_attempt_at < now() + interval '20 seconds')::text from public.rename_propagation_outbox where source_id = 'k4c'`), 'true', 'looked at again within seconds');
+    sql(`update public.deliverables set created_at = now() - interval '61 seconds' where card_id = 'k4c';
+         update public.rename_propagation_outbox set next_attempt_at = now() where source_id = 'k4c'`);
+    eq(drain(), { done: 1 }, 'done a minute after it was made');
+
     // ── C: two cards claiming one sub-issue -> skipped, never guessed ──
     seed('k5', 'Video 3', 'Thumbnail 3');
     sql(`insert into public.calendar_posts (client, id, name, video_deliverable_id) values ('c1', 'k5b', 'Other', 'k5-v');
@@ -243,6 +260,25 @@ create trigger track_b_deliverable_ledger_guard_after after insert or update on 
     eq(title('k9-g'), 'Thumbnail 5' + SEP + 'Launch v2', 'D6 sibling follows through the card');
     eq(one(`select title_status from public.calendar_posts where id = 'k9'`), 'approved', 'approval untouched');
     eq(drain(), {}, 'no loop');
+
+    // ── A card that shows its number keeps it, the way it is written; a card is never left blank ──
+    const cardName = (id) => one(`select name from public.calendar_posts where id = '${id}'`);
+    for (const [id, card, task, to, want] of [
+      ['n1', 'Video 31' + SEP + 'Gym', 'v', 'Video 31' + SEP + 'Gym day', 'Video 31' + SEP + 'Gym day'],
+      ['n2', 'Video 31 - Gym', 'g', 'Thumbnail 31' + SEP + 'Gym day', 'Video 31 - Gym day'],
+      ['n3', 'Video 31', 'v', 'Video 31' + SEP + 'Gym day', 'Video 31' + SEP + 'Gym day'],
+      ['n4', 'Video 31' + SEP + 'Gym', 'v', 'Video 31', 'Video 31'],
+      ['n5', 'Gym', 'g', 'Thumbnail 31', 'Video 31'],
+      ['n6', 'Video 12, Gym', 'v', 'Video 31' + SEP + 'Gym day', 'Gym day'],
+    ]) {
+      seed(id, 'Video 31' + SEP + 'Gym', 'Thumbnail 31' + SEP + 'Gym');
+      sql(`update public.calendar_posts set name = '${card}' where id = '${id}'`); drain();
+      sql(`select pg_sleep(0.01); update public.deliverables set title = '${to}' where id = '${id}-${task}'`); drain();
+      eq(cardName(id), want, 'card name after its task became ' + to);
+      const rest = to.replace(/^(Video|Thumbnail) 31/, '');
+      eq([title(id + '-v'), title(id + '-g')], ['Video 31' + rest, 'Thumbnail 31' + rest], 'both tasks agree for ' + id);
+      eq(drain(), {}, 'no loop for ' + id);
+    }
 
     // ── D5: out-of-format sub-issue renamed -> card takes the whole title ──
     seed('k10', 'Promo clip FINAL', 'Thumbnail 10');

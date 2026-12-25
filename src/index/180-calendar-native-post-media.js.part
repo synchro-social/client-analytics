@@ -13,7 +13,7 @@ import {
   CALENDAR_REORDER_EF_URL, CAL_SUPABASE_ANON_KEY, CAL_SUPABASE_URL,
   CAPTION_JOB_STATUS_URL, CAPTION_JOB_UPDATE_URL, CAPTION_PROMPTS_GET_URL,
   CAPTION_GENERATE_EF_URL, CAPTION_PROMPTS_SAVE_EF_URL, THUMBNAIL_TITLE_PROMPTS_EF_URL, _svSelectHtml,
-  _svStepperHtml, _svSyncStepper, _syncviewRequireStaffIdentity, _syncviewStaffEligible, _syncviewStaffIdentityForHeaders
+  _svStepperHtml, _svSyncStepper, _syncviewRequireStaffIdentity, _syncviewStaffEligible, _syncviewStaffIdentityForHeaders, _syncviewStaffRoster
 } from './100-onboarding-staff-controls.js';
 import {
   CAL_COMPONENTS, CAL_CAPJOB_CANCEL_GRACE_MS, CAL_CAPJOB_CONCURRENCY, CAL_CAPJOB_CONFIRM_MS,
@@ -76,6 +76,8 @@ import { _isClientLink } from './260-production-refresh-boot.js';
 import { _sxrStaffPhoneActive, sxrClientSlug, sxrState } from './270-samples-model.js';
 import { svTrialCapApply, svTrialCapLive, svTrialCapRefresh, svTrialCapUrl, svTrialClientTagHtml, svTrialMonthMarkHtml, svTrialOffCalendar, svTrialOut, svTrialEnded, svTrialDay, svTrialKind, svTrialVersionsCarryStatus, svTrialsTabPosts } from './189-trial-reels-card.js';
 import { _svWait } from './133-core-loading-skeletons.js';
+import { svWhoBegun, svWhoWaits } from './199-who-has-it.js';
+import { svOffLast, svOffLine, svOffReady, svOffWords } from './199-who-is-off.js';
 import { svCardPostState } from './198-card-posts.js';
     async function _calFetchNativeBatchPostCounts(batches) {
         const rowsIn = Array.isArray(batches) ? batches : [];
@@ -405,6 +407,7 @@ import { svCardPostState } from './198-card-posts.js';
             value: editor.id,
             label: editor.name
                 + (editor.openCount == null ? '' : ' — ' + (editor.openCount === 1 ? '1 open video' : editor.openCount + ' open videos'))
+                + (svOffWords(editor.name) ? ', off ' + svOffWords(editor.name) : '')
                 + (editor.id === state.videoEditorSuggestedId ? ' (suggested)' : ''),
         }));
         /* WHO DOES THE WORK (owner 2026-12-23): every choice in view, and one
@@ -418,12 +421,13 @@ import { svCardPostState } from './198-card-posts.js';
                     <div class="cal-native-who" style="--who:${choices.length}" role="radiogroup" aria-labelledby="calNativeWho-${team}-label">${choices.map(([who, words, off]) =>
                         `<label><input type="radio" name="calNativeWho-${team}" value="${who}"${who === now ? ' checked' : ''}${off ? ' disabled' : ''} onchange="_calSetNativePostWho('${team}', this.value)"><span>${_calEsc(words)}</span></label>`).join('')}</div>`;
         const whoLine = words => `<p class="cal-native-who-line">${words}</p>`;
+        const offLine = name => { const words = svOffLine(name); return words ? `<p class="cal-native-who-line is-off">${_calEsc(words)}</p>` : ''; };
         const designerWho = _calNativeWhoOf('graphics', state.graphicDesignerId);
         const designerPickerHtml = (mode === 'thumbnail' || mode === 'both') ? `
-                <div class="cal-native-editor-row">${whoHtml('graphics', 'Who makes the thumbnail?', designerWho,
+                <div class="cal-native-editor-row" id="calNativeThumbWho">${whoHtml('graphics', 'Who makes the thumbnail?', designerWho,
                     [['team', 'The designer'], ['self', 'Me, with Claude'], ['none', 'Not assigned']])}
                     ${designerWho === 'self' ? whoLine('You make it, and your name goes on the thumbnail.')
-                        : designerWho === 'none' ? whoLine('Nobody makes it yet. It waits in Workload under Needs assignment.') : ''}
+                        : designerWho === 'none' ? whoLine('Nobody makes it yet. It waits in Workload under Needs assignment.') : offLine(state.designerName)}
                 </div>` : '';
         const editorWho = _calNativeWhoOf('video', state.videoEditorId);
         const editorPickerHtml = (mode === 'video' || mode === 'both') ? `
@@ -438,7 +442,7 @@ import { svCardPostState } from './198-card-posts.js';
                     ${_svSelectHtml('calNativeEditor', editorItems, state.videoEditorId,
                         'Assigned automatically',
                         { disabled: state.videoEditorStatus === 'loading' || !editorItems.length,
-                          onchange: '_calSetNativePostEditor()' })}`}
+                          onchange: '_calSetNativePostEditor()' })}${offLine((state.videoEditors || []).find(editor => editor.id === state.videoEditorId)?.name)}`}
                 </div>` : '';
         const pending = state.batchesPending && state.videoEditorStatus === 'loading';
         state.createBlocked = !!(pending || state.batchLoadFailed || (state.batchesPending && priorChoice?.value === 'batch'));
@@ -451,9 +455,14 @@ import { svCardPostState } from './198-card-posts.js';
         // the body here loses Undo, an open list or a click still in progress.
         const submit = reply && modal.querySelector('#calNativePostCreate');
         if (submit && reply === 'editors') {
-            const row = modal.querySelector('#calNativeVideoWho');
+            const row = modal.querySelector('#calNativeVideoWho'), thumb = modal.querySelector('#calNativeThumbWho .is-off'), off = offLine(state.designerName);
+            if (designerWho === 'team' && (thumb ? thumb.outerHTML : '') !== off) { thumb?.remove(); modal.querySelector('#calNativeThumbWho')?.insertAdjacentHTML('beforeend', off); }
             const held = row && row.contains(document.activeElement) && document.activeElement.value;
-            if (row) row.outerHTML = editorPickerHtml;
+            // Who is off can answer after the list did: with nothing new to say, a list that is open stays open.
+            if (row && row._svHtml !== editorPickerHtml) {
+                row.outerHTML = editorPickerHtml;
+                modal.querySelector('#calNativeVideoWho')._svHtml = editorPickerHtml;
+            }
             if (held) modal.querySelector('#calNativeVideoWho input[value="' + CSS.escape(held) + '"]')?.focus({ preventScroll: true });
             submit.disabled = !!blocked;
             return;
@@ -518,7 +527,7 @@ import { svCardPostState } from './198-card-posts.js';
                 ${svPlanToggleHtml(state)}
                 ${svPlanOn(state) ? `${state.restoredDraft ? `<div class="cal-plan-note">${_svDraftNoteHtml(`onclick="_calNativeDraftDiscard()"`)}</div>` : ''}<div id="calNativePlanSlot">${svPlanHtml(state)}</div>` : `
                 <div class="cal-native-count-row" oninput="_calSetNativePostCount(event.target.value, true)">
-                    <label for="calNativePostCount">How many posts?</label>
+                    <label for="calNativePostCount">How many ${state.surface === 'sxr' ? 'samples' : 'posts'}?</label>
                     ${_svStepperHtml('calNativePostCount', postCount, {
                         min: 1, max: postCountMax, step: 1,
                         onchange: '_calSetNativePostCount(this.value)',
@@ -527,7 +536,7 @@ import { svCardPostState } from './198-card-posts.js';
                 </div>
                 <div class="cal-native-name-row" role="group" aria-labelledby="calNativePostNamesLabel">
                     ${state.restoredDraft ? _svDraftNoteHtml(`onclick="_calNativeDraftDiscard()"`) : ''}
-                    <div class="cal-native-name-label" id="calNativePostNamesLabel">${postCount === 1 ? 'Post name' : 'Post names'}<span class="cal-native-name-optional">optional</span></div>
+                    <div class="cal-native-name-label" id="calNativePostNamesLabel">${state.surface === 'sxr' ? 'Sample' : 'Post'} name${postCount === 1 ? '' : 's'}<span class="cal-native-name-optional">optional</span></div>
                     <div id="calNativePostNames">${_calNativePostNamesHtml(state, postCount, mode)}</div>
                 </div>`}
                 ${editorPickerHtml}
@@ -890,11 +899,21 @@ import { svCardPostState } from './198-card-posts.js';
         /* The suggest-last setting is read beside the pool and bounded on its
            own, so it can reorder the list but never delay or fail it. */
         const suggestLast = _calNativeEditorSuggestLastIds();
+        /* Who is off, read beside them and bounded too (199-who-is-off). An answer that comes late only adds its words:
+           the person who stands there by then is not swapped. */
+        const daysOff = svOffReady(() => { if (_calNativePostState === editorState) try { _calRenderNativePostChoice('editors'); } catch (e) {} });
+        _syncviewStaffRoster().then(roster => {
+            const designers = roster.filter(one => one.role === 'designer' && !/\bbot\b/i.test(one.name));
+            editorState.designerName = designers.length === 1 ? designers[0].name : '';
+            return daysOff;
+        }).then(() => { if (_calNativePostState === editorState) _calRenderNativePostChoice('editors'); }).catch(() => {});
         Promise.race([
             _calNativeVideoEditorPool(),
             new Promise((resolve, reject) => setTimeout(reject, CAL_NATIVE_EDITOR_POOL_TIMEOUT_MS, new Error('editor pool timed out'))),
         ]).then(async ranked => {
-            const editors = _calNativeEditorSuggestOrder(ranked, await suggestLast);
+            const ordered = _calNativeEditorSuggestOrder(ranked, await suggestLast);
+            await daysOff;
+            const editors = svOffLast(ordered);
             if (_calNativePostState !== editorState) return;
             _calNativePostState.videoEditors = editors;
             _calNativePostState.videoEditorStatus = editors.length ? 'ready' : 'unavailable';
@@ -1343,16 +1362,14 @@ import { svCardPostState } from './198-card-posts.js';
             const me = String(identity && identity.member && identity.member.id || '');
             const selfLanded = !(videoSelf || graphicSelf) || !(result && Array.isArray(result.items) && result.items
                 .some(item => item && (item.team === 'video' ? videoSelf : graphicSelf) && String(item.assignee_id || '') !== me));
-            if (nobodyLanded && selfLanded && namesLanded && !(result && result.mirror_pending === true)) {
+            if (nobodyLanded && selfLanded && namesLanded) {
                 showToast(savedWhat + '.');
                 (typeof returnTo === 'function' ? returnTo() : returnTo)?.focus?.({ preventScroll: true });
             } else showNotify(surface === 'sxr' ? 'Sample created' : 'Post created', !nobodyLanded
                 ? savedWhat + ', but an editor was assigned automatically - this workspace still runs a production-write that predates "Not assigned". Unassign it in Production; tell the owner the gateway needs deploying.'
                 : !selfLanded
                 ? savedWhat + ', but it went to somebody on the team instead of you. Unassign it in SyncLinear so nobody starts it.'
-                : !namesLanded
-                ? savedWhat + ', but the names were not applied - this workspace still runs a production-write that predates post naming. The posts are saved and numbered correctly; tell the owner the gateway needs deploying.'
-                : savedWhat + '; the Linear mirror is still draining.', { returnTo });
+                : savedWhat + ', but the names were not applied - this workspace still runs a production-write that predates post naming. The posts are saved and numbered correctly; tell the owner the gateway needs deploying.', { returnTo });
         } catch (error) {
             console.warn('[SyncView] Calendar native Create Post failed:', error);
             if (state.cardsReady && _calNativePostState === state && _nativePostViewSlug(surface) === state.clientSlug) {
@@ -1493,8 +1510,8 @@ import { svCardPostState } from './198-card-posts.js';
         // itself has already succeeded and must not be reported as failed.
         if (!post) {
             console.warn('[Calendar] archive could not resolve the card to park', id || '');
-            showNotify('Archived, but its sub-issues were not parked',
-                'The post is archived. Its video and thumbnail issues may still be open in Linear — move them to Backlog by hand.');
+            showNotify('Archived, but its tasks are still open',
+                'The post is archived. Move its video and thumbnail tasks to Backlog in SyncLinear by hand.');
             return { parked: 0, failed: 0, unresolved: true };
         }
         let parked = 0;
@@ -1510,6 +1527,7 @@ import { svCardPostState } from './198-card-posts.js';
                     post,
                     component,
                     slug,
+                    taskOnly: true,
                     sourceEditedAt: post[component + '_status_updated_at'] || post.updated_at
                 });
                 parked += 1;
@@ -1617,8 +1635,9 @@ import { svCardPostState } from './198-card-posts.js';
         // must still attribute every ledger / cache write to the calendar
         // the action originated from.
         const slug = calClientSlug(calState.client);
+        const begun = calState.posts.filter(p => ids.includes(p.id) && svWhoBegun(p)).map(p => '“' + (String(p.name || '').trim() || 'Untitled') + '”');
         showConfirm('Archive ' + ids.length + ' post' + (ids.length === 1 ? '' : 's') + '?',
-            _calSayNew(ids.length === 1 ? 'The post is removed from this calendar. You can bring it back from Archived posts.' : '', 'The posts are removed from this calendar. You can bring them back from Archived ' + _calCardWord() + 's.'),
+            (!begun.length ? '' : 'Work has already started on ' + (begun.length > 4 ? begun.slice(0, 3).join(', ') + ' and ' + (begun.length - 3) + ' more' : begun.join(', ')) + '. ') + _calSayNew(ids.length === 1 ? 'The post is removed from this calendar. You can bring it back from Archived posts.' : '', 'The posts are removed from this calendar. You can bring them back from Archived ' + _calCardWord() + 's.'),
             async () => {
                 if (_isClientLink || !slug || calClientSlug(calState.client) !== slug) return;
                 const idSet = new Set(ids);
@@ -1702,7 +1721,8 @@ import { svCardPostState } from './198-card-posts.js';
         const slug = calClientSlug(calState.client);
         const running = svTrialOut(calState.posts.find(p => p.id === id));
         const named = String(calState.posts.find(p => p.id === id)?.name || '').trim();
-        showConfirm(named ? 'Archive “' + named + '”?' : 'Archive this post?', (running ? 'Its trial is still running. ' : '') + 'The post is removed from this calendar. You can bring it back from Archived ' + _calCardWord() + 's.', async () => {
+        const begun = svWhoBegun(calState.posts.find(p => p.id === id));
+        showConfirm(named ? 'Archive “' + named + '”?' : 'Archive this post?', (running ? 'Its trial is still running. ' : '') + begun + 'The post is removed from this calendar. You can bring it back from Archived ' + _calCardWord() + 's.', async () => {
             if (_isClientLink || !slug || calClientSlug(calState.client) !== slug) return;
             const target = calState.posts.find(p => p.id === id);
             if (!target) { showToast('This card is no longer on the calendar.'); return; }
@@ -4232,10 +4252,12 @@ import { svCardPostState } from './198-card-posts.js';
         const car = info.carousel;
         const parts = _calComponentsFor(p).map(c => {
             const stored = _calNormStatus(p[c + '_status'] || 'In Progress'), shown = _calPillDisplayStatus(p, c, stored);
-            return { c, shown, linked: shown === stored, counts: !(c === 'video' && car && car.state === 'ok' && !car.hasVideo) };
+            return { c, shown, linked: shown === stored, waits: svWhoWaits(p, c), counts: !(c === 'video' && car && car.state === 'ok' && !car.hasVideo) };
         });
         const agree = parts.filter(x => x.counts);
-        return { parts, agree, one: agree.length > 1 && agree.every(x => x.linked && x.shown === agree[0].shown) };
+        // Nobody started any of its tasks: the one bar says To do. A caption has no task, so it has no say in that.
+        const tasks = agree.filter(x => x.c === 'video' || x.c === 'graphic');
+        return { parts, agree, waits: tasks.length > 0 && tasks.every(x => x.waits), one: agree.length > 1 && agree.every(x => x.linked && x.shown === agree[0].shown) };
     }
     // A client's trial on a card that lies down (the Trials tab, and every small card on a phone) says what it is beside its
     // status. Its picture is too small for words.
@@ -4249,17 +4271,18 @@ import { svCardPostState } from './198-card-posts.js';
         if (svTrialEnded(p)) return `<span class="cal-tile-bars" data-bars="ended">${mark}<span class="cal-fld-substatus-trigger cal-tile-all cal-tile-ended">Trial ended</span></span>`;
         // One that is out with a single version left has no letters to show, and is out all the same.
         if ((mark && svTrialVersionsCarryStatus(p)) || svTrialOut(p)) return `<span class="cal-tile-bars" data-bars="versions ${_calEscAttr(computeOverallStatus(p))}">${mark}${_calPillBadgeHtml(p, info)}</span>`;
-        const { parts, agree, one } = _calTileParts(p, info), id = _calEscAttr(p.id);
-        // Its post did not go out (198): said in red in place of Scheduled, as on the Sheet's date line.
-        const sent = agree.every(x => x.shown === 'Scheduled' || x.shown === 'Approved') ? svCardPostState(p) : null, out = !!sent && sent.failed.length > 0;
+        const { parts, agree, one, waits } = _calTileParts(p, info), id = _calEscAttr(p.id);
+        // Its post did not go out (198), or still goes out though changes were asked: said in red, as on the Sheet's date line.
+        const sent = svCardPostState(p), old = !!sent && !!sent.changed;
+        const out = old || (!!sent && sent.failed.length > 0 && agree.every(x => x.shown === 'Scheduled' || x.shown === 'Approved'));
         let bars;
         if (out) {
-            const tip = _calEscAttr(sent.tip + '\nClick to set all.');
-            bars = `<button type="button" class="cal-fld-substatus-trigger cal-tile-all cal-tile-notout" onclick="_calOpenSetAllMenu(event,'${id}',this)" data-tip="${tip}" aria-label="${tip}">Didn't go out</button>`;
+            const tip = _calEscAttr(sent.tip + (old ? '\nClick to cancel the post or let it go out.' : '\nClick to set all.'));
+            bars = `<button type="button" class="cal-fld-substatus-trigger cal-tile-all cal-tile-notout" ${old ? `onclick="event.stopPropagation();svCardPostStop('${id}')"` : `onclick="_calOpenSetAllMenu(event,'${id}',this)"`} data-tip="${tip}" aria-label="${tip}">${old ? 'Still goes out' : "Didn't go out"}</button>`;
         } else if (one) {
-            const label = _calStatusLabel(agree[0].shown);
+            const label = waits ? 'To do' : _calStatusLabel(agree[0].shown);
             const tip = _calEscAttr(agree.map(x => COMP_LABELS[x.c]).join(', ') + ': ' + label + '. Click to set all.');
-            bars = `<button type="button" class="cal-fld-substatus-trigger cal-tile-all cal-fld-status-${_calStatusSlug(agree[0].shown)}" onclick="_calOpenSetAllMenu(event,'${id}',this)" data-tip="${tip}" aria-label="${tip}">${_calEsc(_calStatusShort(label))}</button>`;
+            bars = `<button type="button" class="cal-fld-substatus-trigger cal-tile-all cal-fld-status-${_calStatusSlug(agree[0].shown)}${waits ? ' is-waiting' : ''}" onclick="_calOpenSetAllMenu(event,'${id}',this)" data-tip="${tip}" aria-label="${tip}">${_calEsc(_calStatusShort(label))}</button>`;
         } else {
             bars = CAL_COMPONENTS.map(c => _calStatusBarHtml(p, c, '', true)).join('');
             const title = parts.find(x => x.c === 'title');
@@ -4268,7 +4291,7 @@ import { svCardPostState } from './198-card-posts.js';
                 bars += `<button type="button" class="cal-title-status-sq cal-tile-title cal-fld-status-${_calStatusSlug(title.shown)}" onclick="_calStatusToggleMenu(event,'${id}',this,'title')" data-tip="${tip}" aria-label="${tip}"></button>`;
             }
         }
-        return `<span class="cal-tile-bars" data-bars="${_calEscAttr((out ? 'notout ' : one ? 'one ' : '') + parts.map(x => x.shown).join('|'))}">${mark}${bars}</span>`;
+        return `<span class="cal-tile-bars" data-bars="${_calEscAttr((out ? 'notout ' : one ? 'one ' : '') + parts.map(x => x.shown + (x.waits ? ' waits' : '')).join('|'))}">${mark}${bars}</span>`;
     }
     // After a status changed with no repaint of the board (170, 190): the bars are drawn again when they say something
     // else now, since one bar can become three and back.
