@@ -12,6 +12,7 @@
  *     that was not saved leaves nothing of it to send;
  *   - a pull from the left edge brings the menu or slides a post away, following the finger, and a Back the browser drew
  *     itself (an iPhone's swipe) gets no second movement of ours; a tap there still presses what lies under it;
+ *   - one finger is followed, the one that began, also when what it touched is taken away or Back is pressed under it;
  *   - what follows a finger goes by its last movement, can be taken hold of on its way, and follows with reduced motion too;
  *   - a post opened from a message closes to Messages in one Back; the home screen icon keeps the choice;
  *   - once open it stays what it is: a key that is lost, the live switch or a choice in another tab count from the next opening;
@@ -607,6 +608,7 @@ function ok(c, m) { if (!c) { failures.push(m); console.error('FAIL  ' + m); } e
       for (const [tx, ty, ms] of points.slice(1)) { const sx = x, sy = y, n = Math.max(1, Math.round(ms / 16)); for (let i = 1; i <= n; i++) { await new Promise((r) => setTimeout(r, 16)); x = sx + (tx - sx) * i / n; y = sy + (ty - sy) * i / n; say('touchmove', 'pointermove'); } }
       say('touchend', 'pointerup', true);
     }, points);
+    const layers6 = () => p6.evaluate(() => window.svpStep.size());
     const top = () => p6.evaluate(() => document.querySelector('#svp .svp-sheet')?.getBoundingClientRect().top ?? null), left = (q) => p6.evaluate((q) => Math.round(document.querySelector(q)?.getBoundingClientRect().left ?? -999), q);
     await p6.locator(`#svp .svp-card[data-id="${pid}"] [data-part=caption]`).click(); await sleep(600);
     const y = await top() + 14;
@@ -622,11 +624,44 @@ function ok(c, m) { if (!c) { failures.push(m); console.error('FAIL  ' + m); } e
     await finger([5, 300], [190, 300, 130]); await sleep(600);
     ok(await left('#svp .svp-menu') === 0 && await left('#svp .svp-main') > 200, `the menu pulled again while it closes opens whole, the page at its edge (${await left('#svp .svp-menu')}, ${await left('#svp .svp-main')})`);
     await p6.goBack(); await sleep(500);
+    // One finger is followed, the one that began, and its end is heard wherever it lifts.
+    const down = () => p6.evaluate(() => {
+      const el = document.querySelector('#svp .svp-sheet .svp-grab') || document.querySelector('#svp .svp-menu'), b = el.getBoundingClientRect(), x = b.x + Math.min(200, b.width / 2), y = b.y + Math.min(400, b.height / 2);
+      const say = (kind, dx, dy, id) => { const o = { bubbles: true, cancelable: true, composed: true, clientX: x + dx, clientY: y + dy, pointerId: id, pointerType: 'touch', isPrimary: id === 1 }; el.dispatchEvent(new PointerEvent('pointer' + kind, o)); };
+      window.svpTestSay = say; say('down', 0, 0, 1);
+    }), move = (...a) => p6.evaluate((a) => window.svpTestSay(...a), a);
+    await p6.locator(`#svp .svp-card[data-id="${pid}"] [data-part=caption]`).click(); await sleep(600);
+    await down(); for (const n of [12, 30, 50]) { await move('move', 0, n, 1); await sleep(20); }
+    const one = await top(); await move('down', 0, 200, 2); await move('move', 0, 230, 2); const two = await top(); await move('up', 0, 230, 2); await sleep(450);
+    ok(one > y - 14 + 20 && two === one && await top() === one, `a second finger moves nothing and closes nothing (${one}, ${two}, ${await top()})`);
+    await move('up', 0, 50, 1); await sleep(100); if (await top() !== null) await p6.goBack(); await sleep(500);
+    await p6.evaluate(async () => {
+      const b = document.querySelector('#svp .svp-card .svp-name').getBoundingClientRect(), y = b.y + b.height / 2, el = document.elementFromPoint(60, y), box = document.createElement('i'); el.append(box);
+      const say = (kind, x) => { const one = [{ identifier: 4, target: box, clientX: x, clientY: y }]; box.dispatchEvent(Object.assign(new Event(kind, { bubbles: true, cancelable: true }), { touches: kind === 'touchend' ? [] : one, changedTouches: one })); };
+      // Not over the strip: its cards go sideways themselves.
+      document.querySelector('#svp .svp-top').append(box);
+      say('touchstart', 40); say('touchmove', 60); say('touchmove', 90); box.remove(); await new Promise((r) => setTimeout(r, 40)); say('touchmove', 260); say('touchend', 260);
+    }); await sleep(600);
+    ok(await left('#svp .svp-menu') === 0 && await layers6() === 1, `what the finger touched is taken away: the menu still follows it and opens whole (${await left('#svp .svp-menu')})`);
+    await down(); for (const n of [-12, -40, -90]) { await move('move', n, 0, 1); await sleep(20); }
+    await p6.goBack(); await sleep(30); await move('move', -95, 0, 1); await move('up', -95, 0, 1); await sleep(600);
+    ok(await left('#svp .svp-menu') === -999 && await left('#svp .svp-main') === 0 && !await layers6(), `Back while a finger pushes the menu: it goes, and nothing stays behind (${await left('#svp .svp-main')})`);
     await p6.locator('#svp [data-tab=month]').click(); await sleep(600);
     const month = () => p6.evaluate(() => calState.posts && document.querySelector('#svp .svp-calmonth .svp-mw-grid').dataset.at), on = (iso, n) => { const [a, b] = iso.split('-').map(Number), d = new Date(Date.UTC(a, b - 1 + n, 1)); return d.toISOString().slice(0, 10); };
     const was = await month();
     await finger([320, 300], [200, 300, 120]); await sleep(40); await finger([320, 300], [200, 300, 120]); await sleep(600);
     ok(await month() === on(was, 2), `two quick pushes go two months on (${was}, ${await month()})`);
+    // A day that is held is the day that is shown, with its posts ticked.
+    const kept = await p6.evaluate(async (p) => {
+      const day = String(svpPost(p).scheduled_date).slice(0, 10), of = (q) => document.querySelector(`#svp .svp-calmonth .svp-mw-grid:not(.is-side) .svp-mw-day${q}`), wait = (ms) => new Promise((r) => setTimeout(r, ms));
+      svpMonthDay(day); await wait(300); of(':not(.has)').click(); await wait(300);        // an empty day is shown
+      const to = of(`[data-d="${day}"]`), other = !to.classList.contains('is-sel');
+      const b = to.getBoundingClientRect(), o = { bubbles: true, cancelable: true, isPrimary: true, pointerType: 'touch', pointerId: 7, clientX: b.x + 20, clientY: b.y + 20 };
+      to.dispatchEvent(new PointerEvent('pointerdown', o)); await new Promise((r) => setTimeout(r, 600)); to.dispatchEvent(new PointerEvent('pointerup', o));
+      return [day, document.querySelector('#svp .svp-mw-day.is-sel')?.dataset.d, document.querySelectorAll('#svp .svp-calmonth .svp-mw-row.is-picked').length, calState.selected.size, other];
+    }, pid);
+    ok(kept[4] && kept[0] === kept[1] && kept[2] > 0 && kept[2] === kept[3], `a held day opens below with its posts ticked (${kept})`);
+    await p6.goBack(); await sleep(500);
     await p6.emulateMedia({ reducedMotion: 'reduce' }); await sleep(100);
     const [far] = await Promise.all([p6.evaluate(async () => { const g = document.querySelector('#svp .svp-calmonth .svp-mw-grid'); let far = 0; /* while the finger is down */ for (let i = 0; i < 14 && g.isConnected; i++) { far = Math.min(far, g.getBoundingClientRect().left); await new Promise((r) => requestAnimationFrame(r)); } return far; }), finger([320, 300], [200, 300, 300])]);
     ok(far < -30 && far > -130, `with reduced motion the month still follows the finger (${Math.round(far)} px)`);

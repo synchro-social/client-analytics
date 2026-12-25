@@ -7,7 +7,7 @@ import { _calNotesWarm, _calOpenCommentCount } from './190-calendar-approval-com
 import { svCarouselFolderOf, svCarouselImageUrl, svCarouselList } from './191-carousel-preview.js';
 import { SV_POSTFORME_URL, svCardPostAgain, svCardPostState } from './198-card-posts.js';
 import { _isClientLink } from './260-production-refresh-boot.js';
-import { _svpWide, svpAll, svpBars, svpCalm, svpEsc, svpFogOn, svpGo, svpGoes, svpHang, svpHere, svpIcon, svpIso, svpLayer, svpMove, svpNow, svpOn, svpOne, svpPace, svpPicIn, svpPost, svpRatio, svpRoot, svpSay, svpSettle, svpSheet, svpToastAt, svpWhen } from './410-phone-base.js';
+import { _svpWide, svpAll, svpBars, svpCalm, svpEsc, svpFinger, svpFogOn, svpGo, svpGoes, svpHang, svpHere, svpIcon, svpIso, svpLayer, svpMove, svpNow, svpOn, svpOne, svpPace, svpPicIn, svpPost, svpRatio, svpRoot, svpSay, svpSettle, svpSheet, svpToastAt, svpWhen } from './410-phone-base.js';
 import { SVP_SCRUB, svpHasVideo, svpPlayer } from './412-phone-player.js';
 import { svpFix, svpHush, svpLine, svpTroubleHtml, svpVersionWish, svpWish } from './413-phone-unsaved.js';
 import { SVP_FIELD, svpDaySheet, svpName, svpOwnStatus, svpStatusSheet, svpText, svpVersionStatus, svpVersionText } from './415-phone-edit.js';
@@ -158,20 +158,21 @@ import { svpNotes, svpNotesNew, svpNotesStuck } from './435-phone-notes.js';
         const start = t => { bits = svpAll('.svp-rb, .svp-count', el); at = [t.clientX - media.offsetLeft, t.clientY]; side = lean = 0; g.on = true; g.x = t.clientX; g.y = t.clientY; lift(true); };
         const gap = svpOne('.svp-gap', el);
         gap.addEventListener('touchstart', e => {
-            const t = e.touches[0];
-            if (e.touches.length > 1) return done(e);
+            const t = svpFinger(e);
+            if (_svpNow !== N) return;
             if (H.runs) { g = { on: true, x: t.clientX - lean * H.x, y: t.clientY, base: 0 }; side = lean * H.x; g.base = H.hold(); }
-            else if (el.classList.contains('is-set') && pan.scrollTop <= _svpPanel.half() + 2) g = { x: t.clientX, y: t.clientY, base: 0 };
+            else if (pan.scrollTop <= _svpPanel.half() + 2) g = { x: t.clientX, y: t.clientY, base: 0 };
             F.add(e, t.clientY);
         }, { passive: true });
         gap.addEventListener('touchmove', e => {
-            const t = e.touches[0];
-            if (!g) return;
+            const t = svpFinger(e);
+            if (!g || !N.layer.open) return void (g = null);        // Back, with the finger still on it
             F.add(e, t.clientY);
             if (!g.on) {
                 const dx = t.clientX - g.x, dy = t.clientY - g.y;
                 if (Math.abs(dx) < 3 && Math.abs(dy) < 3) return;
                 if (dy < Math.abs(dx) * 1.2 || !e.cancelable) { g = null; return; }     // up, sideways, or the browser scrolls already
+                if (!el.classList.contains('is-set')) { g.way = dy; return e.preventDefault(); }        // still flying in: taken as soon as it lands, and what the finger went by then counts too
                 start(t);
             }
             if (e.cancelable) e.preventDefault();
@@ -180,10 +181,11 @@ import { svpNotes, svpNotesNew, svpNotesStuck } from './435-phone-notes.js';
         }, { passive: false });
         const done = e => {
             const h = g, v = F.now(e);
-            if (!h?.on) { g = null; return; }
+            if (h && !h.on && N.layer.open && !el.classList.contains('is-set') && e.type === 'touchend' && svpGoes(svpFinger({ touches: e.changedTouches }).clientY - h.y, v, 140)) { g = null; e.preventDefault(); return N.layer.close(); }
+            if (!h?.on || !N.layer.open) { g = null; return; }
             if (e.cancelable) e.preventDefault();       // a finger that caught it is no tap on the picture
             lean = H.x > 1 ? side * Math.min(1, H.x / 60) / H.x : 0; g = null;
-            if (e.type === 'touchend' && svpGoes(H.x, v, Math.min(140, N.H / 3))) { H.to(H.x + Math.max(0, Math.min(160, v * 120)), v); return N.layer.close(); }
+            if (e.type === 'touchend' && svpGoes(H.x + (h.way || 0), v, Math.min(140, N.H / 3))) { H.to(H.x + Math.max(0, Math.min(160, v * 120)), v); return N.layer.close(); }
             H.to(0, Math.min(v, 2)).then(() => { H.off(); lift(false); });
         };
         for (const n of ['touchend', 'touchcancel']) gap.addEventListener(n, done, { passive: false });

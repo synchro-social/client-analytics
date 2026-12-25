@@ -68,6 +68,45 @@ import { svpRimSet } from './450-phone-menu.js';
         return d < 0 ? 1 : -1;
     }
     const svpTabIn = (side, ...els) => { if (side) els.forEach(el => svpSoft(el, { opacity: 0, transform: `translateX(${side * 14}px)` }, 180)); };
+    /* Only the finger that began is followed: a second one, laid down or lifted before the first, never reaches a screen
+       (_svpFingerOn, svpFinger(e) is its place). And its end is always heard: when what it touched is taken away under it (a
+       list drawn anew, a sheet that closed), the browser tells only that lost piece, so from there it is passed on to the
+       nearest thing around it that is still there.
+       svpStopped(): this touch only stopped something that was still moving (a list that rolled, a month that slid in). */
+    let _svpF = null, _svpRoll1 = {}, _svpStop1 = null;       // _svpF: { id, node, path, off }
+    const _svpRuns = new Set(), svpStopped = () => !!_svpStop1;
+    const svpFinger = e => [...e.touches].find(t => t.identifier === _svpF?.id) || e.touches[0];
+    function _svpFingerOn(root) {
+        const ours = e => root.contains(e.target) || e.target.id === 'svpRim';
+        // One without bubbles is no finger of its own: the edge tells a list about it (450).
+        const its = e => !e.bubbles || !e.changedTouches || [...e.changedTouches].some(t => t.identifier === _svpF?.id);
+        const lost = e => {
+            const F = _svpF, near = !F || F.node.isConnected ? null : F.path.find(n => n.isConnected);
+            near?.dispatchEvent(Object.assign(new Event(e.type, { bubbles: true, cancelable: true }), { touches: e.touches, targetTouches: e.targetTouches, changedTouches: e.changedTouches }));
+        };
+        const KINDS = ['touchmove', 'touchend', 'touchcancel'], live = { capture: true, passive: true };
+        addEventListener('touchstart', e => {
+            if (e.touches.length > 1) { if (root.contains(e.target)) e.stopImmediatePropagation(); return; }     // the edge refuses that one too
+            if (!e.bubbles) return;
+            const node = e.target;
+            _svpF?.off();
+            _svpF = { id: e.touches[0].identifier, node, path: e.composedPath().filter(n => n.nodeType), off() { KINDS.forEach(k => node.removeEventListener(k, lost)); } };
+            if (ours(e)) KINDS.forEach(k => node.addEventListener(k, lost, { passive: true }));
+        }, live);
+        KINDS.forEach(k => addEventListener(k, e => {
+            if (!its(e)) { if (ours(e)) e.stopImmediatePropagation(); }
+            else if (k !== 'touchmove' && e.bubbles && _svpF) { _svpF.off(); _svpF = null; }
+        }, live));
+        for (const k of ['pointerdown', 'pointermove', 'pointerup', 'pointercancel']) addEventListener(k, e => {
+            if (e.pointerType === 'touch' && !e.isPrimary) { if (ours(e)) e.stopImmediatePropagation(); return; }
+            if (k !== 'pointerdown') return;
+            const R = _svpRoll1;
+            const roll = R.n > 2 && performance.now() - R.at < 90 && R.box.contains(e.target);
+            _svpStop1 = roll || _svpRuns.size ? { roll, at: performance.now() } : null;
+        }, true);
+        // More than one step in a row: it rolls. One is only a screen that puts its place back.
+        addEventListener('scroll', e => { const now = performance.now(), R = _svpRoll1; _svpRoll1 = { box: e.target, at: now, n: R.box === e.target && now - R.at < 90 ? R.n + 1 : 1 }; }, live);
+    }
     /* What follows a finger, for every screen the same: caught at any moment where it is, and let go it runs on at the
        finger's own speed. svpPace() hears the finger, svpGoes() decides, svpHang() carries it. */
     // The last speed of a finger, px in a ms, by the clock of its own events: a finger that stopped has no speed left.
@@ -96,10 +135,11 @@ import { svpRimSet } from './450-phone-menu.js';
                 for (let i = 0; i <= n; i++) draw(at(ms * i / n)).forEach(([el, s], k) => { (frames[k] ||= [el, []])[1].push(s); });
                 H.put(to);
                 const all = frames.map(([el, f]) => el.animate(f, { duration: ms, fill: 'both' })), mine = run = { all, at, ms };
+                _svpRuns.add(H);
                 return new Promise(done => { const end = () => { if (run === mine) { stop(); done(); } }; if (all[0]) all[0].onfinish = end; else end(); });
             },
         };
-        const stop = () => { const r = run; run = null; r?.all.forEach(a => a.cancel()); };
+        const stop = () => { const r = run; run = null; _svpRuns.delete(H); r?.all.forEach(a => a.cancel()); };
         return H;
     }
     // A tap that lands while something is still sliding belongs to nothing on purpose.
@@ -238,8 +278,9 @@ import { svpRimSet } from './450-phone-menu.js';
     function _svpPull(el, H, shut) {
         const F = svpPace();
         let y0 = null, x0 = 0, base = 0, on = false, went = false;
+        const closed = () => { if (el.dataset.gone !== undefined) y0 = null; return y0 === null; };       // Back, with the finger still on it
         const end = e => {
-            if (y0 === null) return;
+            if (closed()) return;
             y0 = null;
             if (!on) return;
             on = false;
@@ -249,7 +290,7 @@ import { svpRimSet } from './450-phone-menu.js';
         // on from the start: caught while it moves. went: and moved, so it is no tap.
         el.addEventListener('pointerdown', e => { if (!e.isPrimary || el.dataset.gone !== undefined || e.target.closest('input[type=range]')) return; const l = e.target.closest('.svp-box, textarea'); if (!H.runs && l && l.scrollTop > 0) return; on = H.runs; went = false; base = H.hold(); y0 = e.clientY; x0 = e.clientX; F.add(e, y0); });
         el.addEventListener('pointermove', e => {
-            if (y0 === null) return;
+            if (closed()) return;
             const dy = e.clientY - y0, up = dy < 0;
             F.add(e, e.clientY);
             if (!on) {
@@ -265,7 +306,7 @@ import { svpRimSet } from './450-phone-menu.js';
         });
         el.addEventListener('pointerup', end); el.addEventListener('pointercancel', end);
         // The browser may scroll a list in the sheet, but not when the sheet itself is being pulled down.
-        el.addEventListener('touchmove', e => { const l = e.target.closest('.svp-box, textarea'); if (on || !l || l.scrollHeight <= l.clientHeight + 1) e.preventDefault(); }, { passive: false });
+        el.addEventListener('touchmove', e => { const l = e.target.closest('.svp-box, textarea'); if (e.cancelable && (on || !l || l.scrollHeight <= l.clientHeight + 1)) e.preventDefault(); }, { passive: false });
     }
     /* A question with one clear button. yes(): what the button does, after the sheet is gone. */
     function svpAsk({ title, text, yes, no = 'Not now', post, act }) {
@@ -406,6 +447,7 @@ import { svpRimSet } from './450-phone-menu.js';
         if (_svpWired) return;
         _svpWired = true;
         const root = svpRoot();
+        _svpFingerOn(root);
         addEventListener('pointerdown', () => { root.classList.add('svp-touch'); document.documentElement.classList.add('svp-finger'); }, true);
         addEventListener('keydown', e => {
             if (e.key === 'Tab' || e.key.startsWith('Arrow')) { root.classList.remove('svp-touch'); document.documentElement.classList.remove('svp-finger'); }
@@ -414,6 +456,8 @@ import { svpRimSet } from './450-phone-menu.js';
         root.addEventListener('click', e => {
             // On a slow phone what closes is still there after that time: it takes no tap at all.
             if (e.target.closest('[data-gone]')) { e.stopPropagation(); e.preventDefault(); return; }
+            // Laid on a list that rolled, and rested there: that is no tap. (A short one the browser takes back itself.)
+            if (_svpStop1?.roll && e.isTrusted && e.detail && performance.now() - _svpStop1.at > 350) { e.stopPropagation(); e.preventDefault(); return; }
             if (performance.now() < _svpCalmUntil && svpReal(e) && e.target.closest('.svp-sheet, .svp-scrim, .svp-page, .svp-open')) { e.stopPropagation(); e.preventDefault(); return; }
             // Under a Back button lies the header, or a post: the second half of a double tap must not open the menu or that post.
             const back = e.target.closest('[data-svp=back]');
@@ -456,4 +500,4 @@ import { svpRimSet } from './450-phone-menu.js';
         else if (document.getElementById('content')?.childElementCount) navTo(currentNav, false);
     }
     svAreaRegister('phone', { start: _svpStart, stop: _svpStop });
-export { SVP_ICON, SVP_MON, _svpBarOn, _svpInert, _svpLayers, _svpRoute, _svpViews, _svpWide, svpAll, svpAsk, svpAt, svpBack, svpBars, svpCalm, svpEsc, svpFogOn, svpGo, svpGoes, svpHang, svpHead, svpHere, svpIcon, svpIso, svpLayer, svpMove, svpNow, svpOn, svpOne, svpPace, svpPage, svpParts, svpPicFit, svpPicIn, svpPicUrl, svpPost, svpRatio, svpReal, svpRoot, svpSay, svpSettle, svpSheet, svpShown, svpSkin, svpSoft, svpTabIn, svpTabTo, svpTag, svpToastAt, svpView, svpWhen };
+export { SVP_ICON, SVP_MON, _svpBarOn, _svpInert, _svpLayers, _svpRoute, _svpViews, _svpWide, svpAll, svpAsk, svpAt, svpBack, svpBars, svpCalm, svpEsc, svpFinger, svpFogOn, svpGo, svpGoes, svpHang, svpHead, svpHere, svpIcon, svpIso, svpLayer, svpMove, svpNow, svpOn, svpOne, svpPace, svpPage, svpParts, svpPicFit, svpPicIn, svpPicUrl, svpPost, svpRatio, svpReal, svpRoot, svpSay, svpSettle, svpSheet, svpShown, svpSkin, svpSoft, svpStopped, svpTabIn, svpTabTo, svpTag, svpToastAt, svpView, svpWhen };
