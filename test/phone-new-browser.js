@@ -13,7 +13,8 @@
  *   - a pull from the left edge brings the menu or slides a post away, following the finger, and a Back the browser drew
  *     itself (an iPhone's swipe) gets no second movement of ours; a tap there still presses what lies under it;
  *   - one finger is followed, the one that began, also when what it touched is taken away or Back is pressed under it;
- *   - a post on the finger stays solid, a tab stands whole at once, a double tap does one thing, Back finds the client before;
+ *   - a post on the finger stays solid, a tab stands whole at once, a double tap does one thing, a tap that is meant
+ *     always counts, Back finds the client before;
  *   - what follows a finger goes by its last movement, can be taken hold of on its way, and follows with reduced motion too;
  *   - a post opened from a message closes to Messages in one Back; the home screen icon keeps the choice;
  *   - once open it stays what it is: a key that is lost, the live switch or a choice in another tab count from the next opening;
@@ -792,6 +793,17 @@ function ok(c, m) { if (!c) { failures.push(m); console.error('FAIL  ' + m); } e
     await p6.locator('#svp .svp-open [data-a=day]').click(); await sleep(700);
     await twice('#svp .svp-sheet [data-d]', 10);
     ok(await layers6() === 1, 'a day tapped twice closes its sheet and opens nothing on the post under it');
+    // A tap that is meant counts at the beat of a quick thumb (450 ms): the row over the finger, a header button after Back, the next bar after a choice.
+    const beat = async (...steps) => { for (const [i, s] of steps.entries()) { if (i) await sleep(450); const b = typeof s === 'string' ? await p6.locator(s).last().boundingBox() : await s(); await p6.mouse.click(b.x + b.width / 2, b.y + b.height / 2); } await sleep(700); return p6.evaluate(() => [...document.querySelectorAll('#svp > :is(.svp-sheet, .svp-page, .svp-open)')].filter((e) => e.dataset.gone === undefined).map((e) => e.getAttribute('aria-label') || '').slice(-1)[0] || ''); };
+    const same = '#svp .svp-sheet:not([data-gone]) .svp-pick [aria-pressed=true]';
+    await beat('#svp .svp-open [data-part=caption]', same);
+    ok(await layers6() === 1, 'a row of the sheet that came up over the finger takes the next tap');
+    const find = await beat('#svp .svp-open [data-svp=back]', '#svp .svp-top [data-svp=search]');
+    ok(await layers6() === 1 && /search/i.test(find), `after Back a button of the header takes the next tap (${find})`);
+    await p6.goBack(); await sleep(700); await p6.evaluate((p) => svpCalShow(p), pid); await sleep(500);
+    const card6 = `#svp .svp-card[data-id="${pid}"] `, next6 = await beat(card6 + '[data-part=video]', same, card6 + '[data-part=caption]');
+    ok(await layers6() === 1 && /^Caption/.test(next6), `after a choice the next bar takes the next tap (${next6})`);
+    await p6.goBack(); await sleep(600); await p6.evaluate((p) => svpOpen(p), pid); await sleep(800);
     // What a finger came to close may close by itself on the way: the pull is over then. The post stays, and so does the place.
     const late = () => p6.evaluate(async () => {
       const rim = document.getElementById('svpRim'), say = (type, x, end) => { const one = [{ identifier: 1, target: rim, clientX: x, clientY: 300 }]; rim.dispatchEvent(Object.assign(new Event(type, { bubbles: true, cancelable: true }), { touches: end ? [] : one, targetTouches: end ? [] : one, changedTouches: one })); }, wait = (ms) => new Promise((r) => setTimeout(r, ms)), n = history.length;
@@ -862,6 +874,8 @@ function ok(c, m) { if (!c) { failures.push(m); console.error('FAIL  ' + m); } e
     await p7.evaluate((id) => svpPostMore(id), pid); await sleep(700);
     const more = await p7.evaluate(() => { const el = document.querySelector('#svp .svp-moresheet'), all = [...el.querySelectorAll('.svp-tiles svg, .svp-row > svg')].map((x) => x.dataset.n), last = el.querySelector('[data-a=archive]').getBoundingClientRect(); return { twice: all.filter((n, i) => all.indexOf(n) !== i), n: all.length, last: Math.round(el.getBoundingClientRect().bottom - last.bottom), side: Math.round(el.querySelector('.svp-row > svg').getBoundingClientRect().left - el.getBoundingClientRect().left) }; });
     ok(more.n > 7 && !more.twice.length && more.last >= 0, `everything of More is in sight, each with a sign of its own (${more.n}, twice: ${more.twice.join(' ') || 'none'}, ${more.last} px under Archive)`);
+    const dots = await p7.evaluate(() => { const all = [...document.querySelectorAll('#svp .svp-colors [data-color]')].map((b) => b.getBoundingClientRect()); return [Math.min(...all.map((r) => r.width)), Math.min(...all.slice(1).map((r, i) => r.left - all[i].left)), Math.min(...all.map((r) => r.height))].join(); });
+    ok(dots === '44,44,44', `each colour has 44 px of its own for the finger (${dots})`);
     const sheet = await say('Saved');
     ok(sheet[0] >= 0 && sheet[0] < 20, `with a sheet open it stands just above the sheet (${sheet[0]} px)`);
     await p7.locator('#svp .svp-moresheet [data-a=archive]').click(); await sleep(600);
