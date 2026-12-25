@@ -5586,7 +5586,8 @@ ${RS_CORNERS}
             if (act && !m.gone && !act.contains(R.root.activeElement) && _rsCalm(act, _rsFinishHtml(m), m)) { _rsBindFinish(m, act); _rsReviewBindings(act); }
         }
         if (!m || R.l2) return;
-        _rsStepper(m);
+        // The heading counts what is left: a client who had just asked for a change still read "Video to review" there.
+        _rsSide(m); _rsStepper(m);
         // the decision row (its save problems, Finish) unless the box being typed in is in it
         const dr = _rsQ('drow');
         if (dr && !dr.contains(R.root.activeElement)) _rsDecide();

@@ -2203,6 +2203,14 @@
       "ci": "representative"
     },
     {
+      "file": "samples-client-never-lost-browser.js",
+      "route": "isolated_browser",
+      "required_for_release": true,
+      "required_inputs": "Installed repository Playwright and Chromium; every backend call answered locally, fictional client and samples, no hosted credentials. Checks that a client's approval, change request or comment on a sample is kept until it is saved and lands once, or the client is told.",
+      "reproduce": "node test/samples-client-never-lost-browser.js (after repository Playwright/Chromium setup)",
+      "ci": "representative"
+    },
+    {
       "file": "samples-sheet-skeleton-shape-browser.js",
       "route": "isolated_browser",
       "required_for_release": true,

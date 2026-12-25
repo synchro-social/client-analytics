@@ -234,7 +234,7 @@ async function samples(browser, origin, width) {
     await page.setViewportSize({width:1440,height:900});
     await page.waitForFunction(() => !document.querySelector('#sxrCommentsModal[data-phone-notes-unavailable]'));
     ok(await page.locator('#sxrCommentsModal .cal-comments-feed').isVisible(), 'desktop Notes feed must restore');
-    ok((await page.locator('#sxrCommentsModal').innerText()).includes('Production deliverable'), 'desktop Notes copy must restore');
+    ok((await page.locator('#sxrCommentsModal').innerText()).includes('on this sample, open Review'), 'desktop Notes copy must restore');
     await page.setViewportSize({width,height:heightFor(width,arg('height'))});
     await page.waitForFunction(() => !!document.querySelector('#sxrCommentsModal[data-phone-notes-unavailable]'));
     // A native copy change must not disable the phone presentation. A fresh

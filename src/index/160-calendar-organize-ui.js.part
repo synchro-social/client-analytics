@@ -2907,6 +2907,9 @@ import { svDatesFollow } from './199-dates-follow.js';
             if (old && fresh && label) {
                 if (pictures) _calKeepGridPictures(old, fresh);
                 label.innerHTML = next.querySelector('.cal-month-label').innerHTML;
+                // The client's count line (180 _calMonthSumHtml) belongs to the month shown too.
+                const sum = body.querySelector('.cal-month-sum'), nextSum = next.querySelector('.cal-month-sum');
+                if (sum && nextSum) sum.replaceWith(nextSum);
                 old.replaceWith(fresh);
                 return fresh;
             }

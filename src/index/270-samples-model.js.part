@@ -18,6 +18,7 @@ import {
 } from './120-calendar-flags-write-repair.js';
 import { _calCompLinked, _calPillDisplayStatus } from './130-calendar-model-cache.js';
 import { _calEsc, _calEscAttr, _jsAttrArg } from './131-core-html.js';
+import { sxrClientAnswersAfterLoad } from './292-core-client-sample-answers.js';
 import { svTypedKeep, svTypedResume, svTypedStatusRefused } from './137-core-typed-boxes.js';
 import { _calLoaderHtml, _svLoadingSkeletonHtml } from './133-core-loading-skeletons.js';
 import { _calGetPins, _calLinkKey, _calMapLinearStatusStrict, _calSavePins } from './134-calendar-prefs-mount.js';
@@ -1221,6 +1222,8 @@ import { svWhoName } from './199-who-has-it.js';
             try { _sxrRestoreParkedEdits(slug); } catch (e) {}
             // Words typed in a box when the page was refreshed or closed too early (137).
             try { _sxrTypedResume(slug); } catch (e) {}
+            // A client's answer that has not reached the server yet (292).
+            try { sxrClientAnswersAfterLoad(); } catch (e) {}
         } catch (e) {
             if (_sxrLoadController === ctrl) _sxrLoadController = null;
             if (seq !== _sxrLoadSeq) return;
@@ -3293,7 +3296,7 @@ export {
   _sxrCacheWrite, _sxrClearStaleApprovals, _sxrClientCompPillsHtml, _sxrDeriveThumbInfo,
   _sxrEnabled, _sxrEsc, _sxrEscAttr, _sxrFollowClientId, _sxrForceThumbRefresh, _sxrIsBlankId, _sxrJsArg,
   _sxrLastNetworkLoadAt, _sxrLinkFieldHtml, _sxrLoadPrefs, _sxrLoaderHtml, _sxrMigrateShape,
-  _sxrNextLoadSeq, _sxrNormStatus, _sxrNormZoom, _sxrOpenStatusMenu, _sxrParkEditsForClient, _sxrParkRequestIfAway, _sxrPendingEdits,
+  _sxrNextLoadSeq, _sxrNormStatus, _sxrNormZoom, _sxrOpenStatusMenu, _sxrParkEditsForClient, _sxrNoteBackOnCard, _sxrParkRequestIfAway, _sxrPendingEdits,
   _sxrAssertSavingOn, _sxrReadSavingEarly, _sxrPersistUrgentSentForPost, _sxrPinClient, _sxrPrimeSampleRoutingFlag, _sxrReady,
   _sxrRenderShell, _sxrReorderFetch, _sxrReviewBlockReason, _sxrSaveInFlight,
   _sxrSavePrefs, _sxrSaveTimers, _sxrShowUrgent, _sxrSupabaseFetchAllRows,
