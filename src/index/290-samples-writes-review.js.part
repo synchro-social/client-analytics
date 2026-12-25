@@ -64,7 +64,7 @@ import {
   KASPER_CACHE_KEY, _kasperLoadSMMMap, _kasperNoteRepairLanded, _kasperPaintReview, _kasperPersistCache, _kasperPersistPost, _kasperReadCard,
   _kasperLocalFlagLive, _kasperResumeSourceRepairs, _kasperSamplesMerged, _kasperSetSaveAlert, _kasperState, _kasperUrgentSupersedes
 } from './305-core-kasper-shared.js';
-import { _kasperCardBusy, _kasperSend } from './306-core-kasper-presses.js';
+import { _kasperCardBusy, _kasperNotTheirs, _kasperSend } from './306-core-kasper-presses.js';
 import { _sxrKasperPressDone, _sxrKasperPressKeep } from './291-core-kasper-sample-presses.js';
 import { _kasperRefreshTabCounts } from './322-core-kasper-tab-counts.js';
 import { svRsKasperOn } from './188-review-stage-switch.js';
@@ -1670,26 +1670,33 @@ import { svRsKasperOn } from './188-review-stage-switch.js';
        to be refused ("Reload before another action"): the first one's own unfinished note looked like an old one. */
     const _sxrKasperTurn = Object.create(null);
     // `press`: what was written down of it (291), let go of once this save has ended: it landed, or he was told.
-    function _sxrKasperInTurn(press, pid, comp, ...rest) {
+    function _sxrKasperInTurn(press, pid, comp, mutate, linearComment, afterPersist, draftBody) {
         const key = pid + '|' + comp, ahead = _sxrKasperTurn[pid], item = _sxrKasperFindItem(pid);
         const run = () => {
             // Gone from his list while it waited its turn: it is still saved, and what goes wrong is said on it.
             if (item && !_sxrKasperFindItem(pid)) _sxrKasperState.items.push(item);
-            return _sxrKasperApplyAndPersist(pid, comp, ...rest);
+            return _sxrKasperApplyAndPersist(pid, comp, mutate, linearComment, afterPersist, draftBody, press);
+        };
+        // Somebody else signed in while it waited its turn: never sent as them. It is kept for who pressed it (291).
+        const after = () => {
+            _sxrKasperState.saving[key] = false;
+            if (press && _kasperNotTheirs(press)) { _sxrKasperRepaint(pid); return; }
+            return run();
         };
         if (ahead && _sxrKasperState.saving[key]) { _sxrKasperPressDone(press); return run(); }   // the same part again: refused there, with his words put back
         if (ahead) { _sxrKasperState.saving[key] = true; _sxrKasperRepaint(pid); }
-        const task = !ahead ? run() : ahead.then(() => { _sxrKasperState.saving[key] = false; return run(); });
+        const task = !ahead ? run() : ahead.then(after);
         const turn = _sxrKasperTurn[pid] = task.catch(() => {}).then(() => {
             _sxrKasperPressDone(press);
             if (_sxrKasperTurn[pid] === turn) delete _sxrKasperTurn[pid];
         });
         return task;
     }
-    // `noteId`: his own note among those on the part. Sent again, it can be there already, with an answer after it.
-    async function _sxrKasperApplyAndPersist(pid, comp, mutate, linearComment, afterPersist, draftBody, noteId) {
+    /* `press.noteId`: his own note among those on the part. Sent again, it can be there already, with an answer after it.
+       `press.owner`: who pressed. Every request of it goes out as them, or not at all. */
+    async function _sxrKasperApplyAndPersist(pid, comp, mutate, linearComment, afterPersist, draftBody, press) {
         const it = _sxrKasperFindItem(pid); if (!it) return;
-        const key = pid + '|' + comp;
+        const key = pid + '|' + comp, noteId = press && press.noteId, owner = (press && press.owner) || _writeUiPrincipalKey();
         /* HIS WORDS COME BACK (OPEN_REPAIRS 401). Comment, Request change and Approve after
            tweaks empty his box before they call this, so every path below that ends without a
            saved write puts the text back before the card repaints, as the Calendar twin does.
@@ -1763,7 +1770,7 @@ import { svRsKasperOn } from './188-review-stage-switch.js';
                 throw _writeUiGatewayError(409, 'write_conflict');
             }
             adoptOther(now);
-        });
+        }, owner);
         if (patch && patch[statusKey] !== undefined) {
             _sxrKasperState.saving[key] = true;   // held across the read, so a second click cannot start a second decision
             const fresh = await _sxrKasperReadFresh(it.slug, p.id);
@@ -1804,7 +1811,7 @@ import { svRsKasperOn } from './188-review-stage-switch.js';
             if (!gatewayCommitted) return;
             repair = repair || {
                 version: 1, id: p.id, slug: it.slug, component: comp,
-                principal: _writeUiPrincipalKey(), sourceEditedAt: p.updated_at,
+                principal: owner, sourceEditedAt: p.updated_at,
                 patch: Object.assign({}, patch), post: JSON.parse(JSON.stringify(p)),
                 linearComment: linearComment || '', linearMeta: linearMeta || null,
                 statusCommitted: false, commentCommitted: false
@@ -1897,15 +1904,17 @@ import { svRsKasperOn } from './188-review-stage-switch.js';
             if (afterPersist && afterPersist(p, it)) return;
             _sxrKasperRepaint(pid);
         } catch (e) {
+            const theirs = _kasperNotTheirs({ owner });   // somebody else is signed in now: his words and his alert are not for them
             let wordsBack = false;
             if (!gatewayCommitted) {
                 Object.assign(p, before);
-                wordsBack = restoreDraft();
+                wordsBack = !theirs && restoreDraft();
             } else {
                 try { checkpointRepair(); } catch (checkpointError) {}
             }
             _sxrKasperState.saving[key] = false;
             _sxrKasperRepaint(pid);
+            if (theirs && press) return;   // kept for who pressed it (291)
             const isDecision = !!(patch && patch[statusKey] !== undefined);   // a plain Comment is a note, not a decision
             _kasperSetSaveAlert(p.id, p.name, it.client, 'failed', 'Not saved: your ' + String(COMP_LABELS[comp] || comp).toLowerCase() + (isDecision ? ' decision' : ' note') + ' did not go through. ' + String((e && e.message) || '').trim()
                 + (isDecision ? ' Reload the card and decide again.' : wordsBack ? ' Your words are back in the box; send it again.' : ' Send it again.'));
@@ -2051,13 +2060,14 @@ import { svRsKasperOn } from './188-review-stage-switch.js';
             // If the stamp does not save, drop the same-device flag so the next
             // load shows the sample again (a new version must never stay hidden).
             const prevFin = { at: prevFinishedAt, log: prevFinishLog };
-            _kasperSend(() => _sxrKasperPersist(it, { kasper_finished_at: p.kasper_finished_at, kasper_finish_log: p.kasper_finish_log })).then(() => _sxrKasperPressDone(press), e => {
+            _kasperSend(() => _sxrKasperPersist(it, { kasper_finished_at: p.kasper_finished_at, kasper_finish_log: p.kasper_finish_log }), null, press.owner).then(() => _sxrKasperPressDone(press), e => {
                 _sxrKasperPressDone(press);
                 // A refused Finish is never quiet: the sample comes back and he is told (OPEN_REPAIRS 316).
                 delete _sxrKasperState.dismissed[pid];
                 p.kasper_finished_at = prevFin.at; p.kasper_finish_log = prevFin.log;
                 if (!_sxrKasperFindItem(pid)) _sxrKasperState.items.push(it);
                 _sxrKasperRenderQueue();
+                if (_kasperNotTheirs(press)) return;   // kept for who pressed it (291)
                 _kasperSetSaveAlert(p.id, p.name, it.client, 'failed', 'Not saved: Finish reviewing did not go through. ' + String((e && e.message) || '').trim() + ' The sample is back in your queue.');
                 _kasperPaintReview();
             });
@@ -2076,16 +2086,17 @@ import { svRsKasperOn } from './188-review-stage-switch.js';
         const it = _sxrKasperFindItem(pid); if (!it) return;
         const p = it.post, press = _sxrKasperPressKeep('close', it, '', null, kept);
         const prevClosedAt = p.kasper_closed_at;
-        p.kasper_closed_at = new Date().toISOString();
+        p.kasper_closed_at = press.at;   // when he pressed it: a message that came after it still brings the sample back
         _sxrKasperState.closed[pid] = Date.now();
-        _sxrKasperState.items = _sxrKasperState.items.filter(x => x.post.id !== pid);
+        if (!kept || _sxrKasperIsClosed(p)) _sxrKasperState.items = _sxrKasperState.items.filter(x => x.post.id !== pid);
         _sxrKasperRenderQueue();
-        _kasperSend(() => _sxrKasperPersist(it, { kasper_closed_at: p.kasper_closed_at })).then(() => _sxrKasperPressDone(press), e => {
+        _kasperSend(() => _sxrKasperPersist(it, { kasper_closed_at: p.kasper_closed_at }), null, press.owner).then(() => _sxrKasperPressDone(press), e => {
             _sxrKasperPressDone(press);
             p.kasper_closed_at = prevClosedAt;
             delete _sxrKasperState.closed[pid];
             if (!_sxrKasperFindItem(pid)) _sxrKasperState.items.push(it);
             _sxrKasperRenderQueue();
+            if (_kasperNotTheirs(press)) return;   // kept for who pressed it (291)
             _kasperSetSaveAlert(p.id, p.name, it.client, 'failed', 'Not saved: closing the card did not go through. ' + String((e && e.message) || '').trim() + ' The sample is back in your queue.');
             _kasperPaintReview();
         });
@@ -2138,7 +2149,7 @@ import { svRsKasperOn } from './188-review-stage-switch.js';
                 { [comp + '_status']: 'Tweaks Needed', status: p.status, [comp + '_tweaks']: _sxrStringifyComments(list) },
                 hadAat ? { kasper_approved_after_tweaks: p.kasper_approved_after_tweaks } : {},
                 stale);
-        }, body, null, body, press.noteId);
+        }, body, null, body);
     }
     function _sxrKasperApproveAfterTweaksComp(pid, comp, kept) {
         const it = _sxrKasperFindItem(pid); if (!it) return;
@@ -2160,7 +2171,7 @@ import { svRsKasperOn } from './188-review-stage-switch.js';
             p.kasper_approved_after_tweaks = SXR_COMPONENTS.filter(c => set.has(c)).join(',');
             p.status = computeSampleOverallStatus(p);
             return { [comp + '_status']: 'Tweaks Needed', status: p.status, kasper_approved_after_tweaks: p.kasper_approved_after_tweaks, [comp + '_tweaks']: _sxrStringifyComments(list) };
-        }, body, null, body, press.noteId);
+        }, body, null, body);
     }
 
     /* Reveal the nav tab when the flag is on. With the flag OFF this is the ONLY

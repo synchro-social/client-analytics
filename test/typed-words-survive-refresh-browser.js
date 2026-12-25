@@ -317,10 +317,11 @@ const BOXES = [
   const pickAndRefresh = async (t, status, comp) => {
     await t.page.evaluate(([kind, id, status, comp]) => {
       (kind === 'sxr' ? _sxrStatusPick : _calStatusPick)(id, status, comp);
+      window.__left = true;
       setTimeout(() => location.reload(), 0);
     }, [t.id === 's1' ? 'sxr' : 'cal', t.id, status, comp]).catch(() => {});
-    await t.page.waitForLoadState('domcontentloaded');
-    await t.page.waitForFunction(() => typeof sxrState === 'object' && typeof calState === 'object'); await t.ready();
+    // On a slow machine the page that is being left still answers for a while, and it is ready: wait for the new one.
+    await t.page.waitForFunction(() => !window.__left && typeof sxrState === 'object' && typeof calState === 'object'); await t.ready();
   };
   const linked = { video_deliverable_id: '11111111-1111-4111-8111-111111111111', asset_url: 'https://f.io/cut' };
   for (const [kind, comp, extra] of [['cal', 'caption', { caption: 'Some words' }], ['cal', 'video', linked], ['sxr', 'video', linked]]) runs.push(async () => {

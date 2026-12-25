@@ -9,3 +9,10 @@
 - **Emoji reactions:** the ones waiting for their turn go out when the page is left.
 - **Known and left:** 44 rarer saves still have no test at a bad moment (`node test/save-moments-coverage.js --list`); all were read, and the ones not named here either tell the person or show the old state after a refresh. A card dragged to a new place right before a refresh goes back to its old place. Samples still check and save in two requests, so a change landing between them is not caught.
 - Guards: `test/sample-kasper-quick-presses-browser.js`, `test/review-stage-kasper-press-kept-browser.js` (18), `docs/syncview-design/tests/bad-moments-browser.js` ("no internet, and it is back", Samples rows), `notify-client-browser.js`, `note-reactions-browser.js` (M), `test/calendar-marks-browser.js`. Undo: revert the merge. No database or function change.
+
+**25 Dec 2026, from the automatic review of PR 265.** Two more, both made to happen first (cases `person` and `late` in
+`test/sample-kasper-quick-presses-browser.js`): a sample answer waiting its turn went out under the name of whoever had
+signed in meanwhile (it is now kept for who pressed it, as on a card), and a Close sent again after a refresh was saved
+with the later time, so a message that came in between was hidden (it now keeps the time of the press).
+Left: two opposite clicks on the same emoji within one request, and the page left at that instant, can arrive in either
+order. Before this work the second click was always lost there; a real order needs the server.

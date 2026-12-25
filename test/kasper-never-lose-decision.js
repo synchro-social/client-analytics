@@ -384,7 +384,7 @@ function samplesSandbox({ fresh, finishFails = false }) {
     CAL_SUPABASE_URL: 'https://x', CAL_SUPABASE_ANON_KEY: 'k', SXR_TABLE: 'sample_reviews',
     fetch: async () => ({ ok: !!fresh, json: async () => [fresh] }),
     _sxrKasperState: { items: [it], saving: {}, writeGen: 0, drafts: {} },
-    _kasperSend: async (send, fits) => { if (fits) await fits(); return send(); }, _sxrKasperPressKeep: (act, item, comp, more) => Object.assign({}, more), _sxrKasperPressDone: () => {}, _sxrKasperTurn: {},   // 306 and 291: sent again while nothing answers, and written down first
+    _kasperSend: async (send, fits) => { if (fits) await fits(); return send(); }, _sxrKasperPressKeep: (act, item, comp, more) => Object.assign({}, more), _sxrKasperPressDone: () => {}, _kasperNotTheirs: () => false, _sxrKasperTurn: {},   // 306 and 291: sent again while nothing answers, and written down first
     _kasperState: { sxrRepairs: [] },
     _writeUiOnlineFirst: async () => {},
     _sxrSetLastLocalWriteAt: () => {}, _sxrKasperRepaint: () => { calls.repaint++; },
@@ -458,7 +458,7 @@ async function samplesFinishAndCloseAreNotQuiet() {
     const s = {
       Date, JSON, Object, Array, String, Promise, console,
       _sxrKasperState: { items: [it], dismissed: {}, closed: {} },
-      _kasperSend: async (send, fits) => { if (fits) await fits(); return send(); }, _sxrKasperPressKeep: (act, item, comp, more) => Object.assign({}, more), _sxrKasperPressDone: () => {}, _sxrKasperTurn: {},   // 306 and 291: sent again while nothing answers, and written down first
+      _kasperSend: async (send, fits) => { if (fits) await fits(); return send(); }, _sxrKasperPressKeep: (act, item, comp, more) => Object.assign({}, more), _sxrKasperPressDone: () => {}, _kasperNotTheirs: () => false, _sxrKasperTurn: {},   // 306 and 291: sent again while nothing answers, and written down first
       _sxrKasperFindItem: id => (s._sxrKasperState.items || []).find(x => x.post.id === id),
       _sxrKasperUndecidedComps: () => [], _sxrKasperPostHasUnresolvedKasperTweak: () => true,
       _sxrKasperLatestMsgAt: () => '2026-10-01T16:00:00.000Z', _sxrKasperAppendFinishLog: () => {}, _kasperMarkSeenAt: () => {},

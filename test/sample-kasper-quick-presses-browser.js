@@ -10,6 +10,10 @@
  *  other    the video approved, its save lost on the way, and the thumbnail sent back meanwhile: the sample as a whole
  *           follows both parts. FAILED BEFORE: it kept the overall status of the first try.
  *  replied  a change request whose note arrived and got an answer before it is sent again: his own note goes out.
+ *  person   the thumbnail approved while the video's approval is still being saved, and somebody else signs in: it does not
+ *           go out under their name, and it lands once he is back. FAILED BEFORE: it went out as the other person.
+ *  late     Close pressed, a refresh, and a message arrives before the next page sends it: the time that is saved is when
+ *           he pressed it, so the message brings the sample back. FAILED BEFORE: it was hidden.
  * One case: ONLY=quick
  */
 const { chromium } = require('playwright');
@@ -141,6 +145,32 @@ async function openSample(t) {
       expect(!t.sample.kasper_closed_at, 'close: it had not reached the server');
       await goKasper(t);
       expect(await until(() => !!t.sample.kasper_closed_at, 12000), 'close: the sample is closed after all');
+    });
+    await run('person', async t => {
+      const signIn = id => t.page.evaluate(id => { const now = _syncviewStaffIdentityLoad(); _syncviewStaffIdentityMem = Object.assign({}, now, { member: Object.assign({}, now.member, { id }) }); }, id);
+      const me = await t.page.evaluate(() => _syncviewStaffIdentityLoad().member.id);
+      const thumbnail = () => statuses(t).filter(b => b.id === 'del_sx2').length;
+      t.slow = 2500;
+      await press(t, 'video'); await sleep(500); await press(t, 'graphic'); await sleep(300);
+      await signIn('00000000-0000-4000-8000-0000000000ff');
+      await sleep(9000);
+      expect(!thumbnail() && t.sample.graphic_status === 'Kasper Approval', 'person: nothing goes under the other name (' + thumbnail() + ', ' + t.sample.graphic_status + ')');
+      expect(!await said(t, /Not saved: your/), 'person: and nothing is said to them');
+      t.slow = 0;
+      await signIn(me);
+      await goKasper(t);
+      expect(await until(() => t.sample.graphic_status === 'Client Approval' && t.sample.video_status === 'Client Approval', 25000), 'person: both land once he is back (video ' + t.sample.video_status + ', thumbnail ' + t.sample.graphic_status + ')');
+      await sleep(1200);
+      expect(thumbnail() === 1, 'person: once (' + thumbnail() + ')');
+    });
+    await run('late', async t => {
+      await cutOff(t, async () => { await inS(t.page, '#closeBtn').first().click(); });
+      const at = new Date().toISOString();
+      t.sample.video_tweaks = JSON.stringify([{ id: 'c_late', parent_id: null, author: 'Browser Staff', role: 'smm', is_tweak: false, audience: 'internal', body: 'One more thing', created_at: at, updated_at: at, done: false, done_at: '', done_by: '' }]);
+      await goKasper(t);
+      expect(await until(() => !!t.sample.kasper_closed_at, 12000), 'late: Close is saved');
+      expect(t.sample.kasper_closed_at < at, 'late: with the time he pressed it, before the message (' + t.sample.kasper_closed_at + ', ' + at + ')');
+      expect(await t.page.evaluate(() => !!_sxrKasperFindItem('sx1')), 'late: so the sample is still in his list');
     });
   } finally { await browser.close(); server.close(); }
   if (failures.length) { console.error('\n' + failures.length + ' failure(s)'); process.exit(1); }

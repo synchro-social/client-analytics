@@ -9,7 +9,7 @@ import {
   _sxrKasperApproveAfterTweaksComp, _sxrKasperState, _sxrKasperUndecidedComps, _sxrKasperUndoApprove, _writeUiJournalFinishing
 } from './290-samples-writes-review.js';
 import { _kasperSetSaveAlert, _kasperState } from './305-core-kasper-shared.js';
-import { _kasperPartSame, _kasperPartSeen } from './306-core-kasper-presses.js';
+import { _kasperNotTheirs, _kasperPartSame, _kasperPartSeen } from './306-core-kasper-presses.js';
     /* KASPER'S ANSWERS ON A SAMPLE, WRITTEN DOWN BEFORE THEY ARE SENT (bug hunt, 24 Dec 2026). His answers on a card had this
        (306); on a sample an approval, a change, a message, Close or Finish was gone when the page was refreshed or closed
        right after it, and nothing said so.
@@ -49,7 +49,8 @@ import { _kasperPartSame, _kasperPartSeen } from './306-core-kasper-presses.js';
     }
     function _sxrKasperPressDone(press) {
         if (!press || _sxrPressLeaving || !_sxrPressesOut.delete(press.id)) return;
-        try { localStorage.removeItem(SXR_PRESS_KEY + press.id); } catch (e) {}
+        // Somebody else is signed in now: it stays for who pressed it, and goes when they are back (306).
+        if (!_kasperNotTheirs(press)) try { localStorage.removeItem(SXR_PRESS_KEY + press.id); } catch (e) {}
         if (_sxrPressesOut.size || !_sxrPressFree) return;
         _sxrPressFree();
         _sxrPressFree = null;
