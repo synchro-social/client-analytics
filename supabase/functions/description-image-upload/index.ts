@@ -24,6 +24,7 @@
 import { createClient, SupabaseClient } from "npm:@supabase/supabase-js@2.49.8";
 import { matchingRoleForKey, type StaffRoleKey } from "../_shared/staff-role-auth.ts";
 import { BUCKET, MAX_BYTES, RATE_LIMIT_PER_HOUR, ROLE_LIMIT_PER_HOUR, verifyImage } from "./policy.mjs";
+import { withStaffPass } from "../_shared/staff-pass.ts";
 
 /* The server-side kill switch. Reverting Pages cannot reach a cached tab or
    a direct authenticated caller, so containment has to live where the write
@@ -209,7 +210,7 @@ async function reserveLedgerRow(
   return id;
 }
 
-Deno.serve(async (req: Request): Promise<Response> => {
+Deno.serve(withStaffPass(async (req: Request): Promise<Response> => {
   if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: CORS });
   if (req.method !== "POST") return json({ ok: false, error: "method_not_allowed" }, 405);
 
@@ -297,4 +298,4 @@ Deno.serve(async (req: Request): Promise<Response> => {
     width: verdict.width,
     height: verdict.height,
   });
-});
+}));
