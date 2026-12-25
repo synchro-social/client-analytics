@@ -793,9 +793,14 @@ import { _kasperLoadReview, _kasperReviewInFlight } from './330-kasper-review-hi
         try { out = await _caEditPost('assign_manager', { slug: r.slug, manager_slug: managerSlug, expected_manager_slug: cur }); }
         catch (e) { out = { resp: { status: 0 }, json: { error: 'network_error' } }; }
         if (generation !== _caGeneration) return;
+        const j = out.json, near = _caNear(), unsure = near && (!out.resp.status || out.resp.status >= 500);
+        if (unsure) {   // no sure answer: the list says who it is now
+            await _caLoadManagers();
+            if (generation !== _caGeneration) return;
+        }
         _caState.pickerBusy = false;
-        const j = out.json, near = _caNear();
-        if (out.resp.status === 200 && j.ok || near && j.error === 'manager_changed' && j.manager_slug === managerSlug) {   // the second: this person's own pick, its answer was lost
+        if (near) _caState.picker = false;   // it would lie under the message
+        if (out.resp.status === 200 && j.ok || near && (unsure ? (_caState.assignments || {})[r.slug] : j.manager_slug) === managerSlug) {
             _caState.assignments = Object.assign({}, _caState.assignments, { [r.slug]: j.manager_slug || managerSlug });
             _caState.picker = false;
             _caState.history = null;
@@ -809,7 +814,7 @@ import { _kasperLoadReview, _kasperReviewInFlight } from './330-kasper-review-hi
         } else {
             const why = j.error === 'authority_not_syncview' ? 'SyncView is not the main copy of the client list yet.'
                 : out.resp.status === 401 || out.resp.status === 403 ? 'Changing the manager needs an Admin sign-in.'
-                : near && (!out.resp.status || out.resp.status >= 500) ? 'Maybe not changed. Pick the manager again to check.'
+                : unsure && _caState.managersError ? 'Maybe not changed. Pick the manager again to check.'
                 : 'Could not change the manager (' + (j.error || ('HTTP ' + out.resp.status)) + '). Nothing was changed.';
             if (typeof showToast === 'function') showToast(why);
         }
