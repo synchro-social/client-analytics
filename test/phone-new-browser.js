@@ -26,7 +26,7 @@
  *     things in one list, and a small message stands just above what lies at the bottom and ends without a full stop;
  *   - a client's kept answer that is refused later says so on its part, words and all, also after closing twice;
  *   - a day two people changed asks once, platforms they both picked are put together, another tab of the same person is
- *     nobody else, an open Platforms sheet follows the post; a teammate's change that lands while ours is being checked asks too;
+ *     nobody else, an open Platforms sheet follows the post; a teammate's change that lands while ours is being checked asks too, also when she leaves the Calendar meanwhile;
  *   - a place the app draws itself stands at the tap with its name in grey, and Archived posts is a sheet like the others;
  *   - Time off stays with its half filled form when its switch cannot be read, and a request or an answer whose answer was lost
  *     is looked up before it goes out again, never sent twice; every old page has the same left edge;
@@ -976,6 +976,22 @@ function ok(c, m) { if (!c) { failures.push(m); console.error('FAIL  ' + m); } e
     }
     await tab.evaluate((id) => svpFix(id), pid); await sleep(700); await tab.locator('#svp .svp-pair .svp-main1').click(); await sleep(1800);
     ok(S.card(pid).scheduled_date === '2027-03-09' && await tab.evaluate((id) => !svpTrouble(id) && !svpUnsaved(id), pid), `and the answer Keep mine is sent, nothing is left unsaved (${S.card(pid).scheduled_date})`);
+    // She leaves the Calendar while that check runs, and only then does the teammate's change come in: asked all the same, nothing is sent, and the channel goes after it.
+    const live = (day) => tab.evaluate((row) => __rtChannels.forEach((ch) => ch._cbs.forEach((c) => c.f?.table === 'calendar_posts' && c.cb({ eventType: 'UPDATE', new: row }))), { ...S.card(pid), scheduled_date: day, updated_at: new Date(Date.now() + 90000).toISOString() });
+    const left = S.log.filter((l) => /^(?!DB).*(upsert|card-write)/.test(l.key)).length;
+    S.behave['read:calendar_posts'] = { delay: 900, times: 1 };
+    await tab.evaluate((id) => { svpSetDay(id, '2027-04-06'); }, pid); await sleep(200);
+    await tab.evaluate(() => svpGo('today')); await sleep(300); await live('2027-04-20'); await sleep(2600);
+    const away = [S.log.filter((l) => /^(?!DB).*(upsert|card-write)/.test(l.key)).length - left, await tab.evaluate((id) => svpTrouble(id), pid), await tab.evaluate(() => _calV2Late.size + _calLiveRows.size)].join();
+    ok(away === '0,ask,0', `a teammate's change that comes in after she left the Calendar, before her save goes, is asked about too (${away})`);
+    // The open question says what the server says now, and Keep mine is for that.
+    S.setCardField(pid, { scheduled_date: '2027-04-21' }, 'teammate');
+    await tab.evaluate((id) => svpFix(id), pid); await sleep(1200);
+    const box = () => tab.locator('#svp .svp-clash').innerText(), one = await box();
+    S.setCardField(pid, { scheduled_date: '2027-04-22' }, 'teammate'); await tab.locator('#svp .svp-pair .svp-main1').click(); await sleep(1500);
+    const other = [S.card(pid).scheduled_date, await tab.evaluate((id) => svpTrouble(id), pid)].join();
+    await tab.evaluate((id) => svpFix(id), pid); await sleep(1200); const two = await box(); await tab.locator('#svp .svp-pair .svp-main2').click(); await sleep(900);
+    ok(/21 Apr/.test(one) && other === '2027-04-22,ask' && /22 Apr/.test(two) && await tab.evaluate((id) => svpPost(id).scheduled_date === '2027-04-22' && !svpTrouble(id), pid), `the question shows their newest day, and Keep mine never goes over one it did not show (${one.replace(/\n+/g, ' ')}; ${other}; ${two.replace(/\n+/g, ' ')})`);
     await tab.close();
     await p9.close();
   }
