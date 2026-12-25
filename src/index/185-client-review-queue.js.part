@@ -324,9 +324,10 @@ import { _isClientLink } from './260-production-refresh-boot.js';
             throw new Error('Your team changed this post a moment ago. Please look at it again.');
         }
     }
-    function _calCrqMoved(pid, comp) {
+    // set: 170 has found it for a caption.
+    function _calCrqMoved(pid, comp, set) {
         const key = pid + '|' + comp, row = _crqRun.moved.get(key);
-        _crqRun.moved.delete(key);
+        if (!set) _crqRun.moved.delete(key); else if (window.svPhoneNew?.()) _crqRun.moved.set(key, set);
         return row;
     }
     // True for a part answered from this browser: its save landing is not news from another window or the team.

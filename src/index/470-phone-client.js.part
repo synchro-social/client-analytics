@@ -4,7 +4,7 @@ import { _calCommentsFor, _calCommentsForView, _calCompLinked, _calIsCollabOn, _
 import { _calSaveClientFilters, _calSavePrefs } from './134-calendar-prefs-mount.js';
 import { loadCalendarPosts } from './150-calendar-hydration-import.js';
 import { _calClientScrapped, _calClientSees, _calNextBlankId } from './160-calendar-organize-ui.js';
-import { _calAwaitCardSave, _calClientMayEditText, _calClientPartLocked, _calFlushCardSave, _calOnFieldBlur, _calOnFieldInput, _calReviewBlockReason, _calSaveFailure } from './170-calendar-links-status.js';
+import { _calAwaitCardSave, _calClientMayEditText, _calClientPartLocked, _calConflictResolve, _calFlushCardSave, _calOnFieldBlur, _calOnFieldInput, _calReviewBlockReason, _calSaveFailure } from './170-calendar-links-status.js';
 import { _calNewPostId, _calNewPostKeep, _calNewPostUnmade } from './175-client-new-posts.js';
 import { _calHasUnreadNotes, _calPhLoad, _calPhRows, _calReviewState, _notesMarkSeen } from './180-calendar-native-post-media.js';
 import { _calCrqClientWords, _calCrqEntry, _calCrqHeld, _calCrqMoved, _calCrqSendEdit } from './185-client-review-queue.js';
@@ -15,7 +15,7 @@ import { svCarouselFolderOf } from './191-carousel-preview.js';
 import { _calClientScrapAsk, _calClientScrapOffered } from './197-client-scrap.js';
 import { _isClientLink } from './260-production-refresh-boot.js';
 import { SVP_MON, svpAll, svpAsk, svpAt, svpEsc, svpFogOn, svpHere, svpIcon, svpIso, svpOn, svpOne, svpPage, svpPicIn, svpPost, svpReal, svpRoot, svpSay, svpSheet, svpTag, svpToastAt, svpView, svpWhen } from './410-phone-base.js';
-import { SVP_ROOM_YES, svpFix, svpNoRoom, svpRoom, svpRoomFor, svpTrouble } from './413-phone-unsaved.js';
+import { SVP_ROOM_YES, svpFix, svpLetGo, svpNoRoom, svpRoom, svpRoomFor, svpTrouble } from './413-phone-unsaved.js';
 import { svpDayPick, svpName } from './415-phone-edit.js';
 import { svpDay, svpOut } from './420-phone-calendar.js';
 import { _svpMonSlide } from './425-phone-month.js';
@@ -117,6 +117,7 @@ import { svpChanged, svpReview } from './455-phone-review.js';
         return full ? full : w.whole ? w.text : navigator.onLine === false ? 'No internet, so this was not saved. Please try again.' : 'This was not saved. Please try again.';
     }
     function svpCItem(p) {
+        p = Object.assign({}, p);          // as it was: a post that left their list stays on screen (455), and what the server says of it later is not theirs
         const review = svpCOnReview(), pid = String(p.id), S = _calReviewState, api = svAreaApi('trialclient'), parts = [], open = {};
         const n = svpCHeld(), many = n > 1, kept = !n ? '' : navigator.onLine === false ? `No internet. Your answer${many ? 's are' : ' is'} kept.` : `Your last answer${many ? 's are' : ' is'} on the way.`;
         for (const [part, is] of svpCParts(p)) {
@@ -164,14 +165,20 @@ import { svpChanged, svpReview } from './455-phone-review.js';
     const SVP_C_GONE = 'Your team changed this post';
     // Not theirs to answer any more: approved already is what they wanted, and a change that was asked meanwhile stands.
     const svpCOver = (p, part) => ({ ok: '', chg: { calm: 'A change was already asked here' } })[svpCState(p, part)];
-    // Approved for what they saw, and nothing newer (185 asks the server first): what the team has changed since comes on screen.
-    async function svpCApprove(pid, part) {
-        const why = await svpCAnswer(pid, part, () => _calReviewApprove(pid, part), p => svpCOver(p, part) ?? SVP_C_MOVED), row = _calCrqMoved(pid, part), p = row && svpPost(pid);
-        if (!row) return why;
+    // What the team changed just before this answer went, as the server has it (185): on screen now, words and status together, so what is not theirs stays shut.
+    function svpCFresh(pid, part) {
+        const row = _calCrqMoved(pid, part), p = row && svpPost(pid);
+        if (!row) return null;
         loadCalendarPosts({ background: true, skipCache: true });
         _calReviewState.errors[pid + '|' + part] = '';
+        if (p) Object.assign(p, row);
+        return row;
+    }
+    // Approved for what they saw, and nothing newer.
+    async function svpCApprove(pid, part) {
+        const why = await svpCAnswer(pid, part, () => _calReviewApprove(pid, part), p => svpCOver(p, part) ?? SVP_C_MOVED), row = svpCFresh(pid, part), p = svpPost(pid);
+        if (!row) return why;
         if (!p) return SVP_C_GONE;
-        Object.assign(p, row);
         return row.status === 'Archived' ? 'This post is no longer on your calendar.' : svpCState(p, part) === 'wait' ? svpChanged(svpCName(p, part), part) : svpCOver(p, part) ?? SVP_C_GONE;
     }
     async function svpCChange(pid, part, text) {
@@ -205,6 +212,15 @@ import { svpChanged, svpReview } from './455-phone-review.js';
         if (!may) pen?.remove(); else if (!pen) svpOne('.svp-rvs', box).insertAdjacentHTML('beforeend', `<button type="button" class="svp-c-pen" data-c="pen" data-id="${svpEsc(pid)}">${svpIcon('pen', 20)}Change the caption</button>`);
     }
     const svpCMayWrite = p => svpCState(p, 'caption') === 'wait' || (!svpCOnReview() && _calIsCollabOn() && _calClientMayEditText(p.id, 'caption'));
+    const svpCMoved = (p, words, over, gone) => svpAsk({ title: svpCState(p, 'caption') === 'ok' ? 'This caption is approved already' : 'Your team changed this post', text: 'So your caption was not saved. Your words are still here. Send them to your team as a message?', yes: 'Send my words', no: 'Not now', act() { if (!svpPost(p.id)) return gone(); svpCNote(p.id, 'caption', 'I would write the caption like this:\n\n' + words().trim(), true); over('Your words go to your team as a message'); } });
+    // The same for one that had waited for the internet (413). Their words stay in the box they were written in.
+    function svpCTaken(pid, words) {
+        const p = svpPost(pid), key = pid + '|caption-words';
+        _calConflictResolve(pid, 'theirs'); svpLetGo(pid, ['caption']);
+        if (_svpC.pen?.pid === pid) return _svpC.pen.moved(p);
+        svpCWords(key, words);
+        svpCMoved(p, () => words, said => { svpCWords(key, ''); svpSay(said); }, () => svpSay('Your team took this post off your calendar', '', null, 6000));
+    }
     /* A caption that waits for them: their words and their OK are one answer (170, 190). Anywhere else it is a plain edit.
        Both go with the button only; Back keeps the words on this phone. */
     function svpCWrite(pid) {
@@ -222,12 +238,12 @@ import { svpChanged, svpReview } from './455-phone-review.js';
                 ta.oninput = () => { svpCWords(key, ta.value === from ? '' : ta.value); say.hidden = true; draw(); };
                 const over = words => { svpCWords(key, ''); _svpC.quiet = performance.now() + 900; layer.close(); svpSay(words || (!both ? 'Caption saved' : _calCrqHeld(pid, 'caption') ? 'Your caption is kept. It goes by itself.' : 'Caption saved and approved')); if (both) setTimeout(() => (_svpC.one || _svpC.r)?.next(false), 420); };
                 // Nothing waits for them any more, so there is nothing to save their words on.
-                const moved = p => svpAsk({ title: svpCState(p, 'caption') === 'ok' ? 'This caption is approved already' : 'Your team changed this post', text: 'So your caption was not saved. Your words are still here. Send them to your team as a message?', yes: 'Send my words', no: 'Not now', act() { if (!svpPost(pid)) return gone(); svpCNote(pid, 'caption', 'I would write the caption like this:\n\n' + ta.value.trim(), true); over('Your words go to your team as a message'); } });
+                const moved = p => svpCMoved(p, () => ta.value, over, gone);
                 const tell = why => { say.textContent = why; say.hidden = false; };
                 const gone = () => tell('Your team took this post off your calendar, so this was not saved. Your words are kept here.');
                 // A plain edit that waited for the internet can arrive by itself (170).
                 const landed = () => !both && tried === ta.value.trim() && svpCHas(pid, tried);
-                _svpC.pen = { pid, look() { if (!sent && landed()) over(); } };
+                _svpC.pen = { pid, moved, look() { if (!sent && landed()) over(); } };
                 go.onclick = async () => {
                     const now = svpPost(pid), words = ta.value.trim();
                     if (sent) return;
@@ -238,10 +254,12 @@ import { svpChanged, svpReview } from './455-phone-review.js';
                     if (![from, tried].includes(String(now.caption || ''))) { layer.close(); return svpAsk({ title: 'Your team changed the caption too', text: 'They wrote it while you were writing. Your words are kept here.', yes: 'Look at theirs', no: 'Close', act() { (_svpC.one || _svpC.r)?.go(pid, 'caption'); } }); }
                     let off = null;
                     sent = true; tried = words; draw(); go.textContent = 'Saving'; ta.readOnly = true;
-                    const why = !both ? await svpCCaption(pid, words) : await svpCAnswer(pid, 'caption', live => {
+                    const why = !both ? await svpCCaption(pid, words).then(why => { if (why === SVP_C_GONE) off = svpPost(pid); return why; }) : await svpCAnswer(pid, 'caption', live => {
                         if (svpCState(live, 'caption') !== 'wait') return false;
                         if (window._calClientReviewCaptionEdit(pid, words, 'Changed the caption to:\n\n' + words + '\n\n' + (from.trim() ? 'It was:\n\n' + from : 'It was empty.'))) svTrialRouted(live) ? _calCrqSendEdit(pid) : _calReviewApprove(pid, 'caption');
                     }, p => { off = p; return SVP_C_MOVED; }, words + from);
+                    // Taken back, or approved by someone else, meanwhile: what the team wrote is no longer the question.
+                    if (both && svpCFresh(pid, 'caption')) { const p = svpPost(pid); if (p && svpCState(p, 'caption') !== 'wait') off = p; }
                     if (!why) return over();
                     if (!layer.open) return svpSay('Your caption was not saved', 'Show', () => svpCWrite(pid), 12000);
                     sent = false; ta.readOnly = false; go.textContent = label; draw();
@@ -258,6 +276,7 @@ import { svpChanged, svpReview } from './455-phone-review.js';
         _calOnFieldInput(box); await _calOnFieldBlur(box); await _calAwaitCardSave(pid);
         const has = svpCHas(pid, value);
         svpCPaint();
+        if (svpTrouble(pid) === 'ask' && !svpCMayWrite(svpPost(pid))) { _calConflictResolve(pid, 'theirs'); return SVP_C_GONE; }      // back with the team: its words are not theirs to choose between
         if (svpTrouble(pid) === 'ask') { svpFix(pid); return 'Your team changed the caption too. Please choose which one stays.'; }
         return has ? '' : navigator.onLine === false ? 'No internet, so this was not saved. Your words are kept.' : 'This was not saved. Your words are kept, please try again.';
     }
@@ -631,3 +650,4 @@ import { svpChanged, svpReview } from './455-phone-review.js';
             else if (a === 'again') { svpAll('.svp-stale', _svpC.root).forEach(x => { x.hidden = true; }); loadCalendarPosts({ background: !!calState.posts.length, skipCache: true }); svpCPaint(); }
         });
     }
+export { svpCTaken };

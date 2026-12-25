@@ -49,7 +49,7 @@ import {
   COMP_LABELS, COMP_PILL_COLORS, _calCapAiRefresh, _calRenderNativePostChoice, _calReviewState, _calWireDragOnCard,
   _calTileBarsSync, _nativePostViewSlug, archiveCalPost
 } from './180-calendar-native-post-media.js';
-import { _calCrqBegin, _calCrqChecked, _calCrqDone, _calCrqEdit, _calCrqFailed, _calCrqStill } from './185-client-review-queue.js';
+import { _calCrqBegin, _calCrqChecked, _calCrqDone, _calCrqEdit, _calCrqFailed, _calCrqMoved, _calCrqStill } from './185-client-review-queue.js';
 import { _calClientScrapOffered } from './197-client-scrap.js';
 import { _calAskChange,
   _calCommentsBtnHtml, _calCurrentAuthor, _calMergePostComments, _calMintCommentId, _calShowUrgent, _calSmmWarnOverlayHtml,
@@ -3470,19 +3470,35 @@ import { svWhoHtml, svWhoName, svWhoNobody, svWhoPaint, svWhoStarted, svWhoWaits
         const read = await _calFreshRow(slug, pid, ['id'].concat(fields).join(','), 12000);
         return read ? read.row : false;
     }
+    // A press made this copy look newer than the server's: once it is over, the next read brings the card in as it is now.
+    function _calReadAgain(post) {
+        setTimeout(() => {
+            if (!post._baseAt || _calPendingEdits[post.id] || _calSaveInFlight[post.id]) return;
+            post.updated_at = post._baseAt; loadCalendarPosts({ background: true, quiet: true });
+        }, 1500);
+    }
     /* A client approves, or rewrites, the caption they read. When the team has changed it since, nothing of that goes out
        and the team's wording comes on screen to be read first. The review page keeps the client's own words (195). While
-       the server does not say, the answer waits like any other the line has cut off (185), and is checked again. */
+       the server does not say, the answer waits like any other the line has cut off (185), and is checked again. A caption
+       that went back to the team is not theirs to read (_calClientPartLocked): its new words stay off the screen. */
     async function _calClientCaptionRead(slug, post, edits) {
         const base = _calEditBase[post.id], known = [post.caption, base?.caption ?? post.caption].map(_calNormForCompare);
         _calCrqChecked(post.id, false);
-        const read = _calPageGoing ? null : await _calFreshRow(slug, post.id, 'id,caption'), fresh = read && read.row;
+        const read = _calPageGoing ? null : await _calFreshRow(slug, post.id, 'id,caption,status,video_status,graphic_status,caption_status'), fresh = read && read.row;
         if (!read) throw new Error('The server has not answered yet.');
         _calCrqChecked(post.id, true);
         if (base) delete base.caption;
         if (!fresh || known.includes(_calNormForCompare(fresh.caption))) return;
-        (calState.posts.find(p => p.id === post.id) || post).caption = fresh.caption;
+        const now = _calMigratePostShape({ ...fresh }, { statusesOnly: true });
+        const back = 'caption_status' in fresh && !_CAL_CLIENT_SEE_STATES.has(now.caption_status) && now.caption_status !== _calNormStatus(post.caption_status);   // on the Review tab too: it is the part on show
+        _calCrqMoved(post.id, 'caption', { status: now.status, caption: fresh.caption, caption_status: now.caption_status });
+        const own = 'caption' in edits;
         delete edits.caption;
+        if (back) {
+            if (!own && !globalThis.svPhoneNew?.()) _calReadAgain(post);       // words of their own stand in the editor (195): those stay
+            throw new Error('Your team changed this post a moment ago. Please look at it again.');
+        }
+        (calState.posts.find(p => p.id === post.id) || post).caption = fresh.caption;
         throw new Error('Your team changed this caption a moment ago. Please read it again, then approve it.');
     }
     // The fresh read can take longer than the next keystroke. Take only
@@ -3540,7 +3556,8 @@ import { svWhoHtml, svWhoName, svWhoNobody, svWhoPaint, svWhoStarted, svWhoWaits
         // display rule for both sides. No extra request or broader text read.
         const statusFields = ['status', 'video_status', 'graphic_status', 'caption_status'];
         const checkStatus = real.some(f => statusFields.includes(f)) && _calDesktopEditing();
-        if (checkStatus) fields.push(...statusFields.filter(f => !fields.includes(f)));
+        const clientWords = _isClientLink && real.includes('caption');      // may they still read it? (Collablock)
+        if (checkStatus || clientWords) fields.push(...statusFields.filter(f => !fields.includes(f)));
         // The new phone interface reads the switches of the save at the same time, so that nothing is waited for between its last look at what came in live and the first write.
         // Read long ago by then, on a very slow line, the save would read them once more: that is done here too.
         const switches = () => Promise.allSettled([_calCardWriteOn(slug), _calPrefetchSaveGuards(slug)]), ready = real.length && _calLiveCounts() && switches();
@@ -3587,6 +3604,10 @@ import { svWhoHtml, svWhoName, svWhoNobody, svWhoPaint, svWhoStarted, svWhoWaits
             if (f === 'caption_alt') delete edits.caption_alt_platform;
         });
         if (held.length) {
+            if (clientWords && 'caption_status' in fresh) {
+                const { caption_status: at } = _calMigratePostShape({ ...fresh }, { statusesOnly: true });
+                if (_calClientPartLocked({ id: pid, caption_status: at }, 'caption')) post.caption_status = at;       // back with the team: so are its new words
+            }
             const rec = _calConflicts[pid] || (_calConflicts[pid] = { fields: {} }), over = [];
             held.forEach(h => {
                 const base = bases[h.field];
@@ -3664,7 +3685,7 @@ import { svWhoHtml, svWhoName, svWhoNobody, svWhoPaint, svWhoStarted, svWhoWaits
         let html = '';
         if (open.length) {
             html += `<div class="cal-conflict" role="alert" data-cal-conflict="${pid}">
-                <div class="cal-conflict-text">${_isClientLink ? 'Your team' : 'Someone else'} changed this while you were editing, so yours is not saved yet. ${open.map(f => `<b>${_calEsc(CAL_CONFLICT_LABEL[f] || f)}</b>: theirs is ${platform(f, rec.fields[f].otherPlatform) + q(f, rec.fields[f].theirs, rec.fields[f].mine)}, yours is ${mine(f)}.`).join(' ')}</div>
+                <div class="cal-conflict-text">${_isClientLink ? 'Your team' : 'Someone else'} changed this while you were editing, so yours is not saved yet. ${open.map(f => `<b>${_calEsc(CAL_CONFLICT_LABEL[f] || f)}</b>: ${_calClientPartLocked(calState.posts.find(p => p.id === pid), f) ? '' : `theirs is ${platform(f, rec.fields[f].otherPlatform) + q(f, rec.fields[f].theirs, rec.fields[f].mine)}, `}yours is ${mine(f)}.`).join(' ')}</div>
                 <div class="cal-conflict-actions">
                     <button type="button" class="cal-conflict-btn" data-conflict-mine onclick="_calConflictResolve('${pid}','mine')">Keep mine</button>
                     <button type="button" class="cal-conflict-btn" data-conflict-theirs onclick="_calConflictResolve('${pid}','theirs',this)">Use theirs</button>

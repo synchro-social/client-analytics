@@ -338,13 +338,17 @@ import { svpName } from './415-phone-edit.js';
             Promise.resolve(run()).then(why => why || '', e => (e && e.message) || 'Not saved').then(why => {
                 if (S.did.get(at) !== d) return;
                 d.landed = true;
+                const { tell } = why;                          // it brings its own message, with the way out
+                if (tell) why = why.why;
                 if (why.calm) { S.did.delete(at); if (S.open) paint(); return svpSay(why.calm, '', null, 5000); }         // answered already by someone else: nothing went wrong
                 if (!why) return S.open && paint();
                 if (S.cur?.id === id && S.part === k) clearTimeout(S.timer);     // stay with what went wrong
                 S.did.delete(at); read(); S.why.set(at, { why, st: partOf(id, k)?.st });
-                if (!S.open) return svpSay(`Not saved: ${item(id)?.name || 'a post'}`);
+                tell?.();
+                if (!S.open) return tell || svpSay(`Not saved: ${item(id)?.name || 'a post'}`);
                 if (!S.ids.includes(id)) S.ids.push(id);
                 paint();
+                if (tell) return void (S.warned = at);
                 const see = () => o.front ? o.front(() => go(id, k)) : go(id, k);
                 if (S.cur?.id !== id) return (S.warned = at, svpSay(`Not saved: ${item(id)?.name || 'a post'}`, 'Show', see, 12000));
                 // On this very post: shown at once when the part he looks at is answered, else said.
