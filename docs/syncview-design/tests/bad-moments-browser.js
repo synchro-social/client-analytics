@@ -52,6 +52,7 @@ const sampleStatus = (nth, field) => ({
   async press(page, value) {
     await page.click(SAMPLE + '.cal-fld-substatus-trigger >> nth=' + nth);
     await page.click('.cal-fld-status-item.cal-fld-status-' + value.toLowerCase().replace(/ /g, '-'));
+    if (value === 'Tweaks Needed') await page.locator('.tw-plain').click({ timeout: 3000 });   // it asks what to change first (199-ask-tweak)
   },
   stored: S => sample(S)[field],
   shown: page => page.locator(SAMPLE + '.cal-fld-substatus-label').nth(nth).textContent().then(t => t.trim()),
