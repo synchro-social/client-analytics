@@ -18,6 +18,8 @@
  *   - an opened post pulled past its end shows more panel, never the picture; its name is never cut by the header;
  *   - the picture of an opened post pulled down closes it; a post that did not go out says so, on its card and open;
  *   - on a slow line the kept posts stand before the app's files are here, and a tap on them is done when it can be;
+ *   - one look: every place and sheet has the same side margin, every button the same corner and height, no sign stands for two
+ *     things in one list, and a small message stands just above what lies at the bottom and ends without a full stop;
  *   - ?phone=old goes back to the page as it was, with its cards drawn; no page errors.
  */
 const fs = require('fs'), path = require('path');
@@ -605,6 +607,29 @@ function ok(c, m) { if (!c) { failures.push(m); console.error('FAIL  ' + m); } e
     const [far] = await Promise.all([p6.evaluate(async () => { const g = document.querySelector('#svp .svp-calmonth .svp-mw-grid'); let far = 0; /* while the finger is down */ for (let i = 0; i < 14 && g.isConnected; i++) { far = Math.min(far, g.getBoundingClientRect().left); await new Promise((r) => requestAnimationFrame(r)); } return far; }), finger([320, 300], [200, 300, 300])]);
     ok(far < -30 && far > -130, `with reduced motion the month still follows the finger (${Math.round(far)} px)`);
     await p6.close();
+  }
+
+  // One look.
+  {
+    const p7 = await at(390, 664, 'new'), pid = await p7.locator('#svp .svp-card').first().getAttribute('data-id');
+    const say = (words) => p7.evaluate(async (words) => { svpSay(words); await new Promise((r) => setTimeout(r, 350)); const box = document.querySelector('body > .sv-toast'), foot = document.querySelector('#svp > .svp-sheet:last-of-type, #svp > .svp-page > .svp-foot'); return [Math.round(foot.getBoundingClientRect().top - box.getBoundingClientRect().bottom), box.querySelector('.sv-toast-msg').textContent]; }, words);
+    await p7.evaluate((id) => svpText(id), pid); await sleep(700);
+    const page = await say('No internet. Not saved yet.');
+    ok(page[0] >= 0 && page[0] < 20 && page[1] === 'No internet. Not saved yet', `on the page of a caption a small message stands just above the words at its foot (${page.join(', ')})`);
+    await p7.goBack(); await sleep(700);
+    await p7.evaluate((id) => svpPostMore(id), pid); await sleep(700);
+    const more = await p7.evaluate(() => { const el = document.querySelector('#svp .svp-moresheet'), all = [...el.querySelectorAll('.svp-tiles svg, .svp-row > svg')].map((x) => x.dataset.n), last = el.querySelector('[data-a=archive]').getBoundingClientRect(); return { twice: all.filter((n, i) => all.indexOf(n) !== i), n: all.length, last: Math.round(el.getBoundingClientRect().bottom - last.bottom), side: Math.round(el.querySelector('.svp-row > svg').getBoundingClientRect().left - el.getBoundingClientRect().left) }; });
+    ok(more.n > 7 && !more.twice.length && more.last >= 0, `everything of More is in sight, each with a sign of its own (${more.n}, twice: ${more.twice.join(' ') || 'none'}, ${more.last} px under Archive)`);
+    const sheet = await say('Saved');
+    ok(sheet[0] >= 0 && sheet[0] < 20, `with a sheet open it stands just above the sheet (${sheet[0]} px)`);
+    await p7.locator('#svp .svp-moresheet [data-a=archive]').click(); await sleep(600);
+    const ask = await p7.evaluate(() => [...document.querySelectorAll('#confirmOverlay .brief-action-btn')].filter((b) => b.offsetHeight).map((b) => [b.offsetHeight, getComputedStyle(b).borderRadius, b.textContent].join(' ')).join(', '));
+    ok(ask === '52 14px Not now, 52 14px Archive', `the app's own question has our buttons (${ask})`);
+    await p7.goBack(); await sleep(500);
+    await p7.evaluate(() => svpPlaces()); await sleep(600);
+    const side = await p7.evaluate(() => Math.round(document.querySelector('#svp .svp-places .svp-row > svg').getBoundingClientRect().left));
+    ok(side === 18 && more.side === 18, `a page and a sheet begin at the same side margin (${side}, ${more.side})`);
+    await p7.close();
   }
 
   ok(!errs.length, 'no page errors (' + errs.slice(0, 3).join(' | ') + ')');

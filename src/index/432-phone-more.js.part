@@ -55,7 +55,7 @@ import { svpPlatforms, svpWorkFiles } from './434-phone-extras.js';
             ${svpRowHtml('asset_url', 'video', `Video${L} link`, video ? where(video) : 'Add it')}
             ${svpRowHtml('thumbnail_url', 'graphic', `Thumbnail${L} link`, thumb ? where(thumb) : 'Add it')}
             ${cta ? '' : svpRowHtml('cta', 'horn', 'Call to action' + L, 'Add it')}
-            ${alt ? svpRowHtml('caption_alt', 'caption', 'Other caption') : ''}
+            ${alt ? svpRowHtml('caption_alt', 'caption', 'Second caption') : ''}
             <div class="svp-row svp-colors" role="radiogroup" aria-label="Colour">${svpIcon('drop')}<span>Colour</span>${['', ...CAL_COLORS].map(c => `<button type="button" role="radio" data-color="${c}" aria-checked="${c === color}" aria-label="${c ? c[0].toUpperCase() + c.slice(1) : 'No colour'}"${c ? ` style="--c:${CAL_COLOR_HEX[c]}"` : ''}></button>`).join('')}</div>
             ${svpRowHtml('archive', 'box', 'Archive')}</div>`,
             wire(el, sheet) {
