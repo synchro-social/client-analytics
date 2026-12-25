@@ -820,7 +820,7 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         const value = CAL_COLORS.includes(color) ? color : '';
         const ids = Array.from(calState.selected).filter(id => id && !_calIsBlankId(id));
         if (!ids.length) return;
-        const before = new Map(ids.map(id => [id, calState.posts.find(p => p.id === id)?.color || '']));
+        const slug = calClientSlug(calState.client), before = new Map(ids.map(id => [id, calState.posts.find(p => p.id === id)?.color || '']));
         // Selection captured — drop out of select mode so the blue overlays and
         // the swatch bar clear, then repaint with the new dots in place.
         calState.selectMode = false;
@@ -831,7 +831,11 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         if (!await _calSaveColors(new Map(ids.map(id => [id, value])))) return;
         const n = ids.length + (ids.length === 1 ? ' post' : ' posts');
         showToast(value ? n + (ids.length === 1 ? ' is' : ' are') + ' now ' + value : 'Color taken off ' + n,
-            { actionLabel: 'Undo', onAction: () => _calSaveColors(before) });
+            { actionLabel: 'Undo', onAction: () => {
+                // In the new phone interface also while another client is open (413).
+                const stage = p => { if ((p.color || '') !== value) return false; svTypedKeep('cal', slug, p.id, 'color', p.color, before.get(p.id)); (_calPendingEdits[p.id] ||= {}).color = p.color = before.get(p.id); return true; };
+                if (!globalThis.svpTell?.('undo', { slug, ids, stage, sets: ids.map(id => ({ set: { color: value }, was: { color: before.get(id) } })) })) _calSaveColors(before);
+            } });
     }
     // Puts each card's colour on the page, then saves it. Says so itself when some were not saved, and returns false.
     async function _calSaveColors(colors) {

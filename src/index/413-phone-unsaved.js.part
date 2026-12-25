@@ -141,6 +141,38 @@ import { svpOnClient } from './450-phone-menu.js';
         window.svpTell('cal');
         return done;
     }
+    /* Undo of { key: what was set }, also when it is still on its way or was refused meanwhile (then nothing is sent). stage(post)
+       puts back what still says it, and answers false when nothing does. true when it is as it was. */
+    async function svpTakeBack(pid, { set, was }, stage) {
+        const go = () => { const p = _svpOnShow(pid); if (!p || !stage(p)) return false; _calFlushCardSave(p.id); return true; };
+        const over = svpUndoRefused(pid, set, was), first = go(), no = await over;
+        return no.length < Object.keys(set).length && go() || first || no.length > 0;
+    }
+    // An Undo can be tapped while another client is open: its own client first.
+    const svpBackOn = (client, pid, fn) => () => _svpOnShow(pid) ? fn() : svpOnClient(client, fn);
+    const _svpOpened = {};               // { slug: name } of the clients opened here
+    // The Undo of the app's own messages: a day (160), several posts (198).
+    window.svpHear.push((kind, d) => {
+        if (kind !== 'undo') return false;
+        const run = async () => {
+            const all = Promise.all(d.ids.map((id, i) => svpTakeBack(id, d.sets[i], p => d.stage(p, i))));
+            _calRenderBody({ preserveScroll: true }); window.svpTell('cal');
+            const n = (await all).filter(Boolean).length;
+            svpSay(n === d.ids.length ? 'Undone' : n ? `Undone on ${n} of ${d.ids.length}. The others were changed since then.` : 'It was changed again since');
+            window.svpTell('cal');
+        };
+        calClientSlug(calState.client) === d.slug ? run() : svpOnClient(_svpOpened[d.slug], run);
+        return true;
+    });
+    // The person picked what the post says already ({ key: value }): something else they chose before that, and that is not in yet, does not count any more.
+    function svpStay(pid, set) {
+        const mine = _svpStoreAll()[_svpKeyOf(pid)]?.edits || {}, keys = Object.keys(set).filter(k => k in mine && !_svpSame(k, mine[k], set[k]));
+        if (!keys.length) return;
+        if (svpUnsaved(pid)) return svpLetGo(pid, keys);
+        keys.forEach(k => _svpUnsend(pid, k));
+        svpKeep(pid, Object.fromEntries(keys.map(k => [k, set[k]])));       // an older save is still being finished: if that one gets in, it is told
+        window.svpTell('cal');
+    }
     // The app's own note of a refused change (170): this one is complete and lives longer.
     function _svpClean(p) { delete p._saveError; delete p._calFailedIntent; delete p._calFailedIntentLabel; }
 
@@ -517,7 +549,7 @@ import { svpOnClient } from './450-phone-menu.js';
     const svpHearSave = fn => { _svpSaves.add(fn); return () => _svpSaves.delete(fn); };
     svpOn((kind, d) => {
         if (kind === 'out') _svpOut();
-        if (kind === 'cal') _svpLook();
+        if (kind === 'cal') { if (calState.client) _svpOpened[calClientSlug(calState.client)] = calState.client; _svpLook(); }
         if (kind === 'sending') return _svpWrite(d);
         if (kind !== 'save' || !d) return;
         const pid = String(d.pid);
@@ -546,4 +578,4 @@ import { svpOnClient } from './450-phone-menu.js';
     window.svpHear.push((kind, d) => kind === 'ask' && _svpAskedToo(d.title, d.msg));
     // It can have asked just before this interface was there.
     setTimeout(() => { if (document.querySelector('#confirmOverlay.active') && _svpAskedToo(document.getElementById('confirmTitle').textContent, document.getElementById('confirmMsg').textContent)) dismissConfirm(); }, 0);
-export { svpAskAgain, svpAskWhose, svpClash, svpDayForget, svpDayKeep, svpDaysKept, svpFix, svpHearSave, svpHush, svpKeep, svpKeepNow, svpLanded, svpLetGo, svpLine, svpNoRoom, svpSaidWhy, svpTrouble, svpTroubleHtml, svpTurn, svpUndoRefused, svpUnsaved, svpVerKey, svpVersionSave, svpVersionWish, svpWho, svpWish, svpWrittenDown };
+export { svpAskAgain, svpAskWhose, svpBackOn, svpClash, svpDayForget, svpDayKeep, svpDaysKept, svpFix, svpHearSave, svpHush, svpKeep, svpKeepNow, svpLanded, svpLetGo, svpLine, svpNoRoom, svpSaidWhy, svpStay, svpTrouble, svpTroubleHtml, svpTurn, svpUndoRefused, svpUnsaved, svpVerKey, svpVersionSave, svpVersionWish, svpWho, svpWish, svpWrittenDown };

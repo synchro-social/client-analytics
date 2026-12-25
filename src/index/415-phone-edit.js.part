@@ -7,7 +7,7 @@ import { svAlfredStatusList } from './188-review-stage-switch.js';
 import { TRL_ERRORS, TRL_STATUS_REVIEW, _trlFind, _trlFollowed, _trlInherits, _trlPartWord, _trlShape, _trlStatusPickOn, _trlStatusWords, _trlTextPut, _trlTextState, svTrialOffCalendar, svTrialPartPick, svTrialVersionsCarryStatus } from './189-trial-reels-card.js';
 import { SVP_MON, svpAll, svpAt, svpEsc, svpFogOn, svpIcon, svpIso, svpOn, svpOne, svpPage, svpPost, svpSay, svpSheet, svpSkin, svpWhen } from './410-phone-base.js';
 import { svpUrl } from './412-phone-player.js';
-import { svpClash, svpFix, svpHearSave, svpKeep, svpKeepNow, svpLanded, svpLetGo, svpTrouble, svpTurn, svpUndoRefused, svpUnsaved, svpVerKey, svpVersionSave, svpWish, svpWrittenDown } from './413-phone-unsaved.js';
+import { svpBackOn, svpClash, svpFix, svpHearSave, svpKeep, svpKeepNow, svpLanded, svpLetGo, svpStay, svpTrouble, svpTurn, svpUndoRefused, svpUnsaved, svpVerKey, svpVersionSave, svpWish, svpWrittenDown } from './413-phone-unsaved.js';
 import { svpWriteBar } from './417-phone-words.js';
 import { svpOnClient } from './450-phone-menu.js';
     /* THE NEW PHONE INTERFACE: everything a person changes on a calendar post. Status, day, words, and what happened to a
@@ -56,7 +56,7 @@ import { svpOnClient } from './450-phone-menu.js';
         const word = COMP_LABELS[comp].toLowerCase();
         if (!_calCompLinked(p, comp)) return svpSay(`The ${word} has no task yet, so its status can't change`);
         const cur = _calNormStatus(p[comp + '_status']), base = comp === 'title' ? CAL_TITLE_STATUSES : svAlfredStatusList(CAL_STATUSES, comp, comp === 'video' && _calVideoIsBots(p, null) === true);
-        _svpPickStatus({ icon: comp, title: COMP_LABELS[comp], word, post: p, cur, loud: comp === 'video' || comp === 'graphic', pick: s => svpSetStatus(pid, comp, s), same: () => svpLetGo(pid, [comp + '_status']),
+        _svpPickStatus({ icon: comp, title: COMP_LABELS[comp], word, post: p, cur, loud: comp === 'video' || comp === 'graphic', pick: s => svpSetStatus(pid, comp, s), same: () => svpStay(pid, { [comp + '_status']: cur }),
             list: (base.includes(cur) ? base : [cur, ...base]).map(s => { const why = _calReviewBlockReason(p, comp, s); const asks = _calIsAlfredBlock(why); return { s, asks, why: asks ? '' : why }; }) });
     }
     // One part of one version of a trial (189 keeps and saves it).
@@ -83,7 +83,7 @@ import { svpOnClient } from './450-phone-menu.js';
         if (svpPost(pid)?.[key] !== status) return;        // the app asks something first, or said why not
         svpKeepNow(pid);
         window.svpTell('cal');
-        svpSay(`${COMP_LABELS[comp]}: ${_calStatusLabel(status)}`, 'Undo', () => _svpUndoStatus(pid, was));
+        svpSay(`${COMP_LABELS[comp]}: ${_calStatusLabel(status)}`, 'Undo', svpBackOn(calState.client, pid, () => _svpUndoStatus(pid, was)));
         svpTurn(pid, comp);
         await svpLanded(pid);
     }
@@ -151,10 +151,10 @@ import { svpOnClient } from './450-phone-menu.js';
     async function svpSetDay(pid, iso) {
         const p = svpPost(pid), from = String(p?.scheduled_date || '').slice(0, 10);
         if (!p) return;
-        if (from === iso) return svpLetGo(pid, ['scheduled_date']);
+        if (from === iso) return svpStay(pid, { scheduled_date: iso });
         _calMovePostToDate(pid, iso, !iso);                // says "moved to" with its own Undo, and asks about the task's day
         window.svpTell('cal');
-        if (!iso) svpSay('Date removed', 'Undo', () => svpSetDay(pid, from));
+        if (!iso) svpSay('Date removed', 'Undo', svpBackOn(calState.client, pid, () => svpSetDay(pid, from)));
         await svpLanded(pid);
     }
 

@@ -1,7 +1,7 @@
 import { dismissConfirm, hideToast } from './040-shared-briefs.js';
 import { _syncviewStaffCan } from './100-onboarding-staff-controls.js';
 import { CAL_COMPONENTS, CAL_REVIEW_COMPONENTS, CAL_STATUSES } from './120-calendar-flags-write-repair.js';
-import { CAL_COLORS, CAL_COLOR_HEX, CAL_PLATFORM_BY_KEY, _calPendingEdits, _calPostColor, _calPostPlatforms, _calSetCardColor } from './130-calendar-model-cache.js';
+import { CAL_COLORS, CAL_COLOR_HEX, CAL_PLATFORM_BY_KEY, _calPendingEdits, _calPostColor, _calPostPlatforms, _calSetCardColor, calState } from './130-calendar-model-cache.js';
 import { _calSendKasperUrgentSlack, _calSendUrgentSlack, _calShowKasperUrgent, _calUrgentSentForCurrentRound } from './140-calendar-legacy-outbox.js';
 import { _calIsFrameLink, _calLinkLabel, _calRenderBody, _calStatusLabel } from './160-calendar-organize-ui.js';
 import { _CAL_SETALL_TERMINAL, _calConflicts, _calFlushCardSave, _calMarkPosted, _calReviewBlockReason, _calSetAllSettable, _calSetAllSkipKey, _calSetAllStatus, _calStageStatuses } from './170-calendar-links-status.js';
@@ -15,7 +15,7 @@ import { _clClientWhy, _clCopyClient, _clCopyTeam } from './199-card-links.js';
 import { _isClientLink } from './260-production-refresh-boot.js';
 import { svpAll, svpAsk, svpEsc, svpFogOn, svpIcon, svpOne, svpPage, svpPost, svpSay, svpSheet, svpSkin } from './410-phone-base.js';
 import { svpUrl } from './412-phone-player.js';
-import { svpKeep, svpKeepNow, svpLanded, svpUndoRefused, svpVersionWish, svpWish } from './413-phone-unsaved.js';
+import { svpBackOn, svpKeep, svpKeepNow, svpLanded, svpStay, svpUndoRefused, svpVersionWish, svpWish } from './413-phone-unsaved.js';
 import { SVP_FIELD, SVP_LOUD, SVP_STAMPS, svpAnswer, svpName, svpOwnStatus, svpText, svpVersionText } from './415-phone-edit.js';
 import { svpVersions } from './420-phone-calendar.js';
 import { _svpArchiving, _svpVer } from './430-phone-post.js';
@@ -216,8 +216,9 @@ import { svpPlatforms, svpWorkFiles } from './434-phone-extras.js';
             } });
     }
     async function _svpSetAllGo(pid, s) {
-        const p = svpPost(pid), id = p?.id, keys = CAL_COMPONENTS.map(c => c + '_status');
+        const p = svpPost(pid), id = p?.id, client = calState.client, keys = CAL_COMPONENTS.map(c => c + '_status');
         if (!p) return;
+        svpStay(pid, Object.fromEntries(keys.filter(k => p[k] === s).map(k => [k, s])));
         const was = Object.fromEntries([...keys, ...SVP_STAMPS].map(k => [k, p[k] || '']));
         if (navigator.onLine === false) { const put = keys.filter(k => was[k] !== s && _calSetAllSettable(p, k.slice(0, -7)) && !_calReviewBlockReason(p, k.replace('_status', ''), s)); svpKeep(pid, Object.fromEntries(put.map(k => [k, s])), was); return svpLanded(pid); }
         const moved = () => keys.filter(k => svpPost(pid)?.[k] === s && was[k] !== s);
@@ -232,7 +233,7 @@ import { svpPlatforms, svpWorkFiles } from './434-phone-extras.js';
         while (!moved().length) { if (!_svpAsking()) { await new Promise(r => setTimeout(r, 200)); if (!moved().length && !_svpAsking()) return; } await new Promise(r => setTimeout(r, 100)); }
         const ks = moved();
         window.svpTell('cal');
-        if (!_svpAsking()) svpSay(but ? `Set to ${_calStatusLabel(s)}. Still empty, so not changed: ${but}` : `All statuses: ${_calStatusLabel(s)}`, 'Undo', () => _svpUndoAll(pid, s, ks, was)); else { svpHoldAsk(); }
+        if (!_svpAsking()) svpSay(but ? `Set to ${_calStatusLabel(s)}. Still empty, so not changed: ${but}` : `All statuses: ${_calStatusLabel(s)}`, 'Undo', svpBackOn(client, pid, () => _svpUndoAll(pid, s, ks, was))); else { svpHoldAsk(); }
         await svpLanded(pid);
     }
     async function _svpUndoAll(pid, s, keys, was) {

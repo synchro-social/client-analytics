@@ -92,10 +92,12 @@ import { _isClientLink } from './260-production-refresh-boot.js';
                 const back = {};
                 Object.keys(was[i].before).forEach(key => { if (post[key] === status) back[key] = was[i].before[key]; });
                 return Object.keys(back).length > 0 && _calStageStatuses(post, post.id, back);
-            });
+            }, was.map(w => ({ set: Object.fromEntries(Object.keys(w.before).map(key => [key, status])), was: w.before })));
         } });
     }
-    function _pickUndo(slug, ids, stage) {
+    // sets: what was set on each and what it was, for the new phone interface: there it also takes back what is not saved yet (413).
+    function _pickUndo(slug, ids, stage, sets) {
+        if (globalThis.svpTell?.('undo', { slug, ids, stage, sets })) return;
         if (calClientSlug(calState.client) !== slug) { showNotify('Not undone', 'Another client is open now. Go back to that calendar and change the ' + _pickWord() + 's there.'); return; }
         const back = ids.filter((id, i) => { const post = _pickPost(id); return post && stage(post, i); });
         _calRenderBody({ preserveScroll: true });
@@ -149,7 +151,8 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         _calRenderBody({ preserveScroll: true });
         const saved = _pickSave(was.map(w => w.id)), last = days[days.length - 1];
         const words = _pickCards(was.length) + ' moved: ' + _calDayWords(days[0]) + (last === days[0] ? '' : ' to ' + _calDayWords(last)) + '.';
-        const back = () => _pickUndo(slug, was.map(w => w.id), (post, i) => String(post.scheduled_date || '').slice(0, 10) === was[i].to && _pickStageDay(post, was[i].from));
+        const back = () => _pickUndo(slug, was.map(w => w.id), (post, i) => String(post.scheduled_date || '').slice(0, 10) === was[i].to && _pickStageDay(post, was[i].from),
+            was.map(w => ({ set: { scheduled_date: w.to }, was: { scheduled_date: w.from } })));
         showToast(words, { duration: PICK_UNDO_MS, actionLabel: 'Undo', onAction: back });
         svDatesFollow(was, saved, words, back);   // the due dates left behind (199)
     }
