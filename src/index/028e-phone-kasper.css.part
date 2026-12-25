@@ -33,7 +33,9 @@
         #svp .svp-rvc[data-part=graphic] .svp-rvs > .svp-pic, #svp .svp-rvc.is-pics .svp-rvs > .svp-pic, #svp .svp-rvc.is-next .svp-rvs > .svp-pic { opacity: 1; }
         /* A video waits with its picture on until it plays, and has it back the moment it stops. */
         #svp .svp-rvc[data-part=video]:not(.is-held) .svp-rvs:not(.is-moving):has(> .svp-rvn:empty) > .svp-pic { opacity: 1; }
-        #svp .svp-rvc[data-part=video] .svp-rvs > .svp-pic .svp-none { display: none; }
+        #svp .svp-rvc[data-part=video] .svp-rvs > .svp-pic .svp-none:not(.is-off) { display: none; }
+        #svp .svp-rvc[data-part=video] .svp-rvs > .svp-pic .is-off { padding-top: 116px; }      /* under the Play button */
+        #svp .svp-rvc[data-part=video] .svp-rvs > .svp-pic .is-off svg { display: none; }
         #svp .svp-rvs.is-moving > .svp-pic { transition: opacity .15s .1s; }
         #svp .svp-still { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
         #svp .svp-rvc.is-pics .svp-rvs > .svp-slides { opacity: 1; }

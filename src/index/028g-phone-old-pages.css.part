@@ -214,6 +214,33 @@
         html.sv-phone-new body .staff-auth-overlay .cal-import-btn-primary.is-busy { color: transparent; pointer-events: none; }
         html.sv-phone-new body .staff-auth-overlay .cal-import-btn-primary.is-busy::after { content: ''; position: absolute; inset: 0; width: 22px; height: 22px; margin: auto; box-sizing: border-box; border: 2.5px solid var(--svp-onmain); border-right-color: transparent; border-radius: 50%; animation: svp-spin var(--sv-spin-dur) linear infinite; }
 
+        /* With Google (101): its button and "Use a role key" stand at the bottom; then the second one makes room for Continue. */
+        html.sv-phone-new body .staff-auth-overlay .staff-auth-google { order: 2; gap: 10px; margin: 0; padding-top: 14px; }
+        html.sv-phone-new body .staff-auth-overlay .is-google .staff-auth-actions { order: 3; }
+        html.sv-phone-new body .staff-auth-overlay.is-entry .staff-auth-google { margin-top: auto; }
+        html.sv-phone-new body .staff-auth-overlay.is-entry .is-google .staff-auth-actions { margin-top: 0; }
+        html.sv-phone-new body .staff-auth-overlay.is-entry .staff-auth-card.is-google:not(.is-keys) .staff-auth-google { padding-bottom: calc(20px + env(safe-area-inset-bottom, 0px)); }
+        html.sv-phone-new body .staff-auth-overlay .staff-auth-card.is-google:not(.is-keys) .staff-auth-error { order: 1; margin-top: auto; }
+        html.sv-phone-new body .staff-auth-overlay.is-entry .staff-auth-card.is-google:not(.is-keys) .staff-auth-error:not(:empty) ~ .staff-auth-google, html.sv-phone-new body .staff-auth-overlay.is-entry .staff-auth-card.is-google:not(.is-keys):has(.staff-auth-error:not(:empty)) .staff-auth-google { margin-top: 0; }
+        html.sv-phone-new.svp-typing body .staff-auth-overlay .is-keys .staff-auth-google { display: none; }
+        html.sv-phone-new body .staff-auth-overlay .staff-auth-other { position: relative; width: 100%; min-height: 54px; border-radius: 15px; background: var(--svp-second); color: var(--svp-ink); font-size: 17px; font-weight: 700; }
+        html.sv-phone-new body .staff-auth-overlay .is-checking .staff-auth-google-btn { opacity: .5; }
+        html.sv-phone-new body .staff-auth-overlay .is-checking .staff-auth-google { pointer-events: none; }
+        html.sv-phone-new body .staff-auth-overlay .is-checking .staff-auth-other { color: transparent; }
+        html.sv-phone-new body .staff-auth-overlay .is-checking .staff-auth-other::after { content: ''; position: absolute; inset: 0; width: 22px; height: 22px; margin: auto; box-sizing: border-box; border: 2.5px solid var(--svp-ink); border-right-color: transparent; border-radius: 50%; animation: svp-spin var(--sv-spin-dur) linear infinite; }
+        html.sv-phone-new body .staff-auth-overlay:not(.is-entry) { z-index: 950; }  /* opened from our Settings: over our screen */
+        /* Emergency codes */
+        html.sv-phone-new body .staff-auth-overlay .staff-code-add { grid-template-columns: minmax(0, 1fr); }
+        html.sv-phone-new body .staff-auth-overlay .staff-codes-card .cal-import-btn-primary { min-height: 54px; border: 0; border-radius: 15px; font-size: 17px; font-weight: 700; }
+        html.sv-phone-new body .staff-auth-overlay .staff-codes-card .cal-import-btn-primary:disabled { opacity: .45; }
+        html.sv-phone-new body .staff-auth-overlay .staff-code-fresh { justify-items: stretch; gap: 12px; padding: 16px; border: 0; border-radius: 16px; background: var(--svp-card); }
+        html.sv-phone-new body .staff-auth-overlay :is(.staff-code-fresh p, .staff-code-none) { font-size: 15px; line-height: 1.45; color: var(--svp-soft); }
+        html.sv-phone-new body .staff-auth-overlay .staff-code-fresh code { font-size: 17px; line-height: 1.4; font-weight: 600; color: var(--svp-ink); }
+        html.sv-phone-new body .staff-auth-overlay .staff-code-row { padding: 12px 0; border: 0; }
+        html.sv-phone-new body .staff-auth-overlay .staff-code-row b { font-size: 17px; color: var(--svp-ink); }
+        html.sv-phone-new body .staff-auth-overlay .staff-code-row span { font-size: 15px; line-height: 1.35; color: var(--svp-soft); }
+        html.sv-phone-new body .staff-auth-overlay .staff-code-row .cal-import-btn-ghost { flex: none; min-height: 44px; padding: 0 16px; border: 0; border-radius: 12px; font-size: 16px; font-weight: 700; }
+
         /* ---- The old pages' own sheets and boxes: from the bottom, like the new ones ---- */
         html.sv-phone-new body :is(dialog.thumb-wl-filters, dialog.fph-menu, dialog.pocket-staff-sheet, dialog.sv-phone-sheet, dialog.sv-phone-tabs, dialog.sv-phone-more, dialog.notify-client-dialog) { inset: auto 8px calc(8px + env(safe-area-inset-bottom, 0px)) !important; width: auto !important; max-width: 480px !important; max-height: calc(100dvh - 72px) !important; margin: 0 auto !important; border: 0 !important; border-radius: 30px !important; background: var(--svp-lift) !important; color: var(--svp-ink); box-shadow: 0 10px 40px var(--svp-shadow), inset 0 0 0 1px var(--svp-barline) !important; }
         html.sv-phone-new body :is(dialog.thumb-wl-filters, dialog.fph-menu, dialog.pocket-staff-sheet, dialog.sv-phone-sheet, dialog.sv-phone-tabs, dialog.sv-phone-more, dialog.notify-client-dialog, .cn-dialog)::backdrop { background: var(--svp-scrim) !important; }

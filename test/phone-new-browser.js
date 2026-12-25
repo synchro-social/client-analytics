@@ -389,6 +389,33 @@ function ok(c, m) { if (!c) { failures.push(m); console.error('FAIL  ' + m); } e
     await p6.close();
   }
 
+  // The app's files do not come: said in plain words, a tap is answered, never a reload in a loop, and it goes on by itself when they can come.
+  // Then its Settings: the two lines of Google sign in (101) are there, and what they open lies over our screen, one Back deep.
+  {
+    const p7 = await S.newPage(); let lost = false, loads = 0;
+    await p7.setViewportSize({ width: 390, height: 844 });
+    await p7.addInitScript(() => localStorage.setItem('sv-phone-ui', 'new'));
+    await p7.route(/staff_google_sign_in/, (route) => route.fulfill({ contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: JSON.stringify([{ key: 'staff_google_sign_in', value: { mode: 'on', client_id: 'made-up' } }]) }));
+    await p7.route(/accounts\.google\.com/, (route) => route.fulfill({ contentType: 'text/javascript', body: "window.google = { accounts: { id: { initialize() {}, renderButton(el) { el.innerHTML = '<b>Google</b>'; } } } };" }));
+    await S.openCalendar(p7); await p7.waitForFunction(() => document.querySelector('#svp .svp-card .svp-name'), null, { timeout: 15000 }).catch(() => {}); await sleep(900);
+    await p7.route((url) => !/\.\w+$/.test(url.pathname), async (route) => { if (!route.request().isNavigationRequest()) return route.fallback(); loads++; return route.fulfill({ response: await route.fetch({ url: new URL('/index.html', route.request().url()).href }) }); });
+    await p7.route(/\/js\/sv-\d+-|version\.json/, (route) => lost ? route.abort() : route.fallback());
+    lost = true; p7.reload({ waitUntil: 'commit' }).catch(() => {});
+    const told = () => p7.evaluate(() => [...document.querySelectorAll('.sv-toast')].map((x) => x.textContent).join(' | ')).catch(() => '');
+    await p7.waitForFunction(() => /not ready yet/.test(document.querySelector('.sv-toast')?.textContent || ''), null, { timeout: 12000 }).catch(() => {}); await sleep(2500);
+    const words = await told(), before = loads;
+    ok(/This page is not ready yet\.\s*Try again/.test(words) && before === 1, `files that do not come are said in plain words, with Try again, and no reload by itself (${words}, ${before} load)`);
+    lost = false; await p7.evaluate(() => dispatchEvent(new Event('online'))).catch(() => {});
+    await p7.waitForFunction(() => typeof svpCalShow === 'function' && document.querySelector('#svp .svp-card .svp-name'), null, { timeout: 20000 }).catch(() => {}); await sleep(900);
+    ok(loads - before <= 1 && !await told() && await p7.evaluate(() => document.querySelectorAll('#svp .svp-card .svp-name').length > 0 && typeof svpSettings === 'function'), `with the line back it goes on by itself (${loads - before} load, "${await told()}")`);
+    await p7.evaluate(() => svpSettings()); await p7.waitForSelector('#svp [data-a=staffGoogleMenuItem]', { timeout: 6000 }).catch(() => {}); await sleep(400);
+    await p7.locator('#svp [data-a=staffGoogleMenuItem]').click({ timeout: 4000 }).catch(() => {}); await p7.waitForSelector('#staffGoogleButton b', { timeout: 6000 }).catch(() => {}); await sleep(400);
+    ok(await p7.evaluate(() => { const b = document.querySelector('#staffGoogleButton b')?.getBoundingClientRect(); return !!b && !!document.elementFromPoint(b.x + 2, b.y + 2)?.closest('#staffGoogleButton'); }), 'Sign in with Google is in Settings, and its card lies over the page');
+    await p7.goBack().catch(() => {}); await sleep(600);
+    ok(await p7.evaluate(() => !document.querySelector('.staff-auth-overlay') && document.querySelectorAll('#svp .svp-card .svp-name').length > 0), 'Back closes that card');
+    await p7.close();
+  }
+
   // Nothing changes it under a person's hands: a key that is lost, or a choice made in another tab, while someone signs in.
   await page.evaluate(() => { localStorage.setItem('sv-phone-ui', 'old'); localStorage.removeItem('sv-phone-ui-seen'); document.documentElement.setAttribute('data-staff-role', 'x'); svPhoneNewSync(); }); await sleep(900);
   ok((await look(page)).on, 'a store that changes meanwhile does not bring the old page');

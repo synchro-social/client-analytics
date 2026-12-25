@@ -99,6 +99,7 @@ import { svpName } from './415-phone-edit.js';
             const c = document.createElement('article'), it = item(id);
             c.className = 'svp-rvc'; c.dataset.id = id;
             c.innerHTML = `<div class="svp-rvg"></div><div class="svp-rvs"><span class="svp-pic"></span><div class="svp-vid"></div><div class="svp-rvt" tabindex="0"></div><div class="svp-rvn"></div><button type="button" class="svp-rvp" data-r="play" aria-label="Play">${svpIcon('play', 30)}</button></div><div class="svp-rvd"></div><nav class="svp-tabs"></nav><div class="svp-rvl"><div class="svp-rvx">${SVP_SCRUB}<div class="svp-rvq" aria-hidden="true"></div></div><div class="svp-rvh"><h2></h2><span class="svp-rvo"></span><p></p><div class="svp-rvi">${o.notes ? `<button type="button" data-r="notes" aria-label="Notes">${svpIcon('msg', 22)}<em></em></button>` : ''}${o.more ? `<button type="button" data-r="more" aria-label="More">${svpIcon('more', 22)}</button>` : ''}</div></div><p class="svp-rvw" role="status" hidden></p><div class="svp-pair"></div></div>`;
+            if (S.pre?.dataset.id === String(id)) { const was = S.pre.closest('.svp-rvc'); if (was) { c.style.cssText = was.style.cssText; c.classList.toggle('is-near', was.classList.contains('is-near')); } svpOne('.svp-pic', c).replaceWith(S.pre); S.pre = null; }       // it is on screen already: it stays, in the same frame
             const card = { id, el: c, face: 'play', saw: {}, news: new Set() }, stage = svpOne('.svp-rvs', c);
             if (full) lows.observe(svpOne('.svp-rvl', c));
             fits.observe(stage); stage._svpCard = card;
@@ -132,8 +133,10 @@ import { svpName } from './415-phone-edit.js';
             const r = k === 'video' ? (v && v.videoWidth ? v.videoHeight / v.videoWidth : tall) : svpOne('.svp-slides', c) ? 1.2 : tall;
             if (r || fresh) c.classList.toggle('is-short', !!r && r < 1.5);
             // Nearly the shape of the frame: fill it. Otherwise all of it is shown, never cut, and the client's frame gets as narrow as a tall picture.
+            const f = svpOne('.svp-rvs', c);
+            if (!f.clientHeight) return;            // not on the page yet: it is asked again there (fits)
             if (c.style.getPropertyValue('--rv-w')) c.style.removeProperty('--rv-w');
-            const f = svpOne('.svp-rvs', c), all = /caption|title/.test(k) ? 0 : r || tall, box = f.clientHeight / (f.clientWidth || 1), near = box / all > .84 && box / all < 1.06;
+            const all = /caption|title/.test(k) ? 0 : r || tall, box = f.clientHeight / (f.clientWidth || 1), near = box / all > .84 && box / all < 1.06;
             if (all) c.classList.toggle('is-near', near);
             if (all > box && !near && !svpOne('.svp-slides', c)) c.style.setProperty('--rv-w', Math.round(f.clientHeight / all) + 'px');
         }

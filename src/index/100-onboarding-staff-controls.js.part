@@ -1984,7 +1984,7 @@ import { WL_FILTERS_KEY, wlState } from './066-core-workload-state.js';
         const setBusy = busy => {
             checking = busy;
             // On the new phone interface only the button turns: a box that is switched off takes the keyboard away, and the page would jump.
-            if (phone) { submit.classList.toggle('is-busy', busy); status.textContent = busy ? 'Checking your key' : ''; return; }
+            if (phone) { form.classList.toggle('is-checking', busy); submit.classList.toggle('is-busy', busy); status.textContent = busy ? 'Checking your key' : ''; return; }
             form.setAttribute('aria-busy', busy ? 'true' : 'false');
             submit.disabled = busy;
             memberTrigger.disabled = busy;
@@ -2035,7 +2035,7 @@ import { WL_FILTERS_KEY, wlState } from './066-core-workload-state.js';
             } catch (e) {
                 if (!overlay.isConnected || overlay._syncviewClosed) return;
                 setBusy(false);
-                showError(window.svpNoNet?.(e) || (phone ? (e?.status === 401 ? 'This key does not fit this name. Try again.' : 'SyncView did not answer. Try again in a moment.') : e && e.message ? e.message : 'Could not verify this sign-in.'), key);
+                showError(window.svpNoNet?.(e) || (phone && !code ? (e?.status === 401 ? 'This key does not fit this name. Try again.' : 'SyncView did not answer. Try again in a moment.') : e && e.message ? e.message : 'Could not verify this sign-in.'), key);
                 if (!phone || e?.status === 401) key.select();
             }
         };

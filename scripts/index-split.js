@@ -247,6 +247,9 @@ function loaderSource({ full, parts, lazy, clients, force }) {
                 var want = self.__svLoad.files, ran = self.__svParts || [], key = 'syncview_split_reload';
                 for (var i = 0; i < want.length; i++) {
                     if (ran.indexOf(want[i]) === -1) {
+                        // The new phone interface has drawn its first screen already: it says so there, asks for the file
+                        // again, and reads the page again only when that can be had (030, svpEarly.lost).
+                        if (self.svpEarly && self.svPhoneNew && self.svPhoneNew()) { self.svpEarly.lost(want[i]); return; }
                         if (!sessionStorage.getItem(key)) { sessionStorage.setItem(key, '1'); location.reload(); }
                         return;
                     }
