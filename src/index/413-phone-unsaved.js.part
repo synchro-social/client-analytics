@@ -294,7 +294,8 @@ import { svpOnClient } from './450-phone-menu.js';
     async function svpFailed(pid) {
         pid = String(pid);
         const p = _svpOnShow(pid), left = svpUnsaved(pid);
-        if (!p && !left || Date.now() - (_svpFailAt[pid] || 0) < 1500) return;
+        const ago = Date.now() - (_svpFailAt[pid] || 0);
+        if (!p && !left || ago < 0 || ago < 1500 && _svpFailBox?.pid === pid && _toastEl === _svpFailBox.el) return;      // just said, and still there to read
         _svpFailAt[pid] = Date.now(); _svpTold.add(pid);
         if (svpOpenPid() === pid) {
             await new Promise(r => setTimeout(r, 450));    // the page over it is still closing

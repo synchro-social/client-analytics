@@ -13,7 +13,7 @@ import { _isClientLink } from './260-production-refresh-boot.js';
 import { _sxrCommentsFor, _sxrMsgIsTweak } from './280-samples-cards-notes.js';
 import { _sxrKasperAddCommentComp, _sxrKasperApproveAfterTweaksComp, _sxrKasperApproveComp, _sxrKasperClose, _sxrKasperDismiss, _sxrKasperLoadQueue, _sxrKasperReadFresh, _sxrKasperRequestTweakComp, _sxrKasperSendUrgentSlack, _sxrKasperState, _sxrKasperUndecidedComps, _writeUiResumeSourceRepairs } from './290-samples-writes-review.js';
 import { _kasperFreshDrawn, _kasperPaintReview, _kasperReloadReview, _kasperState } from './305-core-kasper-shared.js';
-import { KASPER_UNDO_LANDS_MS, _kasperPartSame, _kasperPartSeen, _kasperPressDone, _kasperPressKeep, _kasperPressWrite } from './306-core-kasper-presses.js';
+import { KASPER_UNDO_LANDS_MS, _kasperPartSame, _kasperPartSeen, _kasperPressDone, _kasperPressKeep, _kasperPressWrite, _kasperPressesLoose } from './306-core-kasper-presses.js';
 import { svpAll, svpAsk, svpEsc, svpGo, svpHead, svpHere, svpIcon, svpIso, svpMove, svpOn, svpOne, svpPage, svpPicIn, svpPost, svpRoot, svpSay, svpSheet, svpTag, svpToastAt, svpView, svpWhen } from './410-phone-base.js';
 import { svpHearSave, svpNoRoom } from './413-phone-unsaved.js';
 import { svpName, svpText } from './415-phone-edit.js';
@@ -60,6 +60,9 @@ import { svpChanged, svpReview } from './455-phone-review.js';
         return '';
     }
 
+    // No room on this phone to write an answer down (306): only the open page has it.
+    const _svpKFull = () => _kasperPressesLoose.size ? (navigator.onLine === false ? 'No internet' : 'Not saved yet') + ', and this phone is full. Keep this page open.' : '';
+
     /* ---- one post of his queue, as the card wants it ---- */
     const _SVP_KON = ['Client Approval', 'Approved', 'Scheduled', 'Posted'];
     function _svpKParts(it, sent) {
@@ -79,7 +82,7 @@ import { svpChanged, svpReview } from './455-phone-review.js';
             else if (!his) part.no = '';
             else if (st === 'chg') part.no = 'Add to it';
             if (st === 'none') return part;
-            if (busy && navigator.onLine === false) part.say = 'No internet. Your answer is kept and goes by itself.';
+            if (busy && navigator.onLine === false) part.say = _svpKFull() || 'No internet. Your answer is kept and goes by itself.';
             else if (st === 'wait') {
                 const n = c === 'video' && !it._sxr ? svFnRound(p.id).length : 0;
                 if (n) part.no = n === 1 ? 'Send 1 note' : `Send ${n} notes`;
@@ -119,7 +122,7 @@ import { svpChanged, svpReview } from './455-phone-review.js';
     // The presses of one post still on their way: answered() waits for all of them.
     function _svpKRun(id, p) {
         // Said when one stays on its way, wherever he is by then.
-        const off = navigator.onLine === false, say = setTimeout(() => svpSay(navigator.onLine === false ? 'No internet. It goes by itself.' : 'Not saved yet. It goes by itself.', '', null, 4000), off ? 500 : 5000);
+        const off = navigator.onLine === false, say = setTimeout(() => svpSay(_svpKFull() || (navigator.onLine === false ? 'No internet. It goes by itself.' : 'Not saved yet. It goes by itself.'), '', null, _svpKFull() ? 9000 : 4000), off ? 500 : 5000);
         Promise.resolve(p).then(() => clearTimeout(say), () => clearTimeout(say));
         const all = Promise.allSettled([_svpK.run.get(id), p]);
         _svpK.run.set(id, all); all.then(() => { if (_svpK.run.get(id) === all) _svpK.run.delete(id); });
