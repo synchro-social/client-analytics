@@ -93,8 +93,9 @@ import { svpOnClient, svpPickFirst } from './450-phone-menu.js';
         }
     }
     function _svpWeekDraw(el, wait) {
-        if (!el.firstChild) el.innerHTML = '<section></section>'.repeat(7) + '<div class="svp-mw-end"></div>';
+        if (!el.firstChild) el.innerHTML = '<section></section>'.repeat(7) + '<p class="svp-mw-nil" hidden>Nothing this week yet</p><div class="svp-mw-end"></div>';
         for (let i = 0; i < 7; i++) _svpDayDraw(el.children[i], _calAddDaysISO(el.dataset.at, i), true, wait && i < 4);
+        el.children[7].hidden = wait || calState.loading || svpAll('.svp-mw-row', el).length > 0;
         _svpMonEnd(el.lastElementChild, wait);
     }
     const _svpMonPane = (cls, at) => { const el = document.createElement('div'); el.className = cls; el.dataset.at = at; return el; };
@@ -281,9 +282,10 @@ import { svpOnClient, svpPickFirst } from './450-phone-menu.js';
     /* ---- what can be done with a day ---- */
     const _svpDayAct = (a, icon, words, sub) => `<button type="button" class="svp-row" data-a="${a}">${svpIcon(icon)}<span>${words}${sub ? `<small>${sub}</small>` : ''}</span></button>`;
     function _svpDayMenu(iso) {
-        const posts = _isClientLink ? [] : _svpMon.by.get(iso) || [];
+        const posts = _isClientLink ? [] : _svpMon.by.get(iso) || [], label = svDayLabelCan(), plan = _calPhCanEdit();
+        if (posts.length + !!label + !!plan === 1) return void (posts.length ? svpDaySheet(posts[0].id) : label ? _svpNameSheet(iso) : _svpIdeaSheet(iso));      // one thing to do: straight to it
         _svpMon[_svpCal.tab === 'week' ? 'seen' : 'set'] = true;      // each tab finds its own first place
-        svpSheet({ label: _svpDayName(iso), html: `<div class="svp-sh"><div><span class="svp-nm">${svpEsc(_svpDayName(iso))}</span>${svDayLabel(iso) ? `<small>${svpEsc(svDayLabel(iso))}</small>` : ''}</div></div><div class="svp-box svp-mw-menu">${posts.length === 1 ? _svpDayAct('move', 'cal', 'Move the post to another day') : posts.length ? `<h3>Move a post to another day</h3><div class="svp-mw-rows"></div>` : ''}${svDayLabelCan() ? _svpDayAct('name', 'tag', svDayLabel(iso) ? 'Change the label' : 'Add a label', 'A few words with the date') : ''}${_calPhCanEdit() ? _svpDayAct('idea', 'idea', 'Plan a post', 'Holds the day for a later post') : ''}</div>`,
+        svpSheet({ label: _svpDayName(iso), html: `<div class="svp-sh"><div><span class="svp-nm">${svpEsc(_svpDayName(iso))}</span>${svDayLabel(iso) ? `<small>${svpEsc(svDayLabel(iso))}</small>` : ''}</div></div><div class="svp-box svp-mw-menu">${posts.length === 1 ? _svpDayAct('move', 'cal', 'Move the post to another day') : posts.length ? `<h3>Move a post to another day</h3><div class="svp-mw-rows"></div>` : ''}${label ? _svpDayAct('name', 'tag', svDayLabel(iso) ? 'Change the label' : 'Add a label', 'A few words with the date') : ''}${plan ? _svpDayAct('idea', 'idea', 'Plan a post', 'Holds the day for a later post') : ''}</div>`,
             wire(el, sheet) {
                 if (posts.length > 1) _svpDayRows(svpOne('.svp-mw-rows', el), posts, [], 'cal');
                 el.addEventListener('click', e => {

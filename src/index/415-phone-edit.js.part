@@ -72,7 +72,7 @@ import { svpRvKept } from './460-phone-kasper.js';
         if (!p) return;
         const who = svWhoName(p, comp), name = typeof who === 'string' ? who : '', keep = w => { svTweakKeep(key, w); svpRvKept(key, w); };
         svpAskChange({ post: p, title: name ? `What should ${name} change?` : `What should change in the ${COMP_LABELS[comp].toLowerCase()}?`, words: svTweakWords(key).text || svpRvKept(key), keep,
-            tells: comp === 'video' || comp === 'graphic' ? 'The editor gets this in Slack.' : 'The team sees this on the post.', label: 'Ask for the change', plain: ['Set without a note', () => { keep(''); svpSetStatus(pid, comp, 'Tweaks Needed'); }],
+            tells: comp === 'video' || comp === 'graphic' ? 'The editor gets this in Slack.' : 'The team sees this on the post.', label: 'Ask for a change', plain: ['Set without a note', () => { keep(''); svpSetStatus(pid, comp, 'Tweaks Needed'); }],
             send(text) { keep(''); svpAskSend(pid, comp, text, name); } });
     }
     // One part of one version of a trial (189 keeps and saves it).

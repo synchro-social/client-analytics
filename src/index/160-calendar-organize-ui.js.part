@@ -3114,7 +3114,7 @@ import { svDatesFollow } from './199-dates-follow.js';
             });
         });
     }
-    function _calDayWords(iso) { return _calParseIso(iso).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' }); }
+    function _calDayWords(iso) { return globalThis.svPhoneDay?.(iso, { weekday: 1 }) || _calParseIso(iso).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' }); }
     function _calMovePostToDate(id, iso, undo) {
         // Check permissions again at release, including calls from outside the grid.
         if (!_calCanDragCards()) return;

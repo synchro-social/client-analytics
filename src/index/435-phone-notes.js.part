@@ -304,7 +304,7 @@ import { svpName, svpOwnStatus, svpSetStatus } from './415-phone-edit.js';
         const bad = _calComponentsFor(p).some(c => { const g = _prodCanonicalCommentGate(p, c); return g.linked && g.status === 'error'; });
         const block = t => ({ k: 't' + t.root.id, cls: 'svp-nt-thr', html: _svpNtThread(p, t) });
         const asks = N.threads.filter(t => _svpNtIsAsk(t) && !t.root.done), old = N.threads.filter(t => t.root.done), rest = N.threads.filter(t => !asks.includes(t) && !old.includes(t)), list = [];
-        if (bad) list.push({ k: 'bad', html: N.threads.length ? '<button type="button" class="svp-notsaved" data-n="load"><span>Some notes did not come in</span><b>Try again</b></button>' : '<div class="svp-say"><b>The notes did not come in</b><button type="button" class="svp-main2" data-n="load">Try again</button></div>' });
+        if (bad) list.push({ k: 'bad', html: N.threads.length ? '<button type="button" class="svp-notsaved" data-n="load"><span>Some notes did not open</span><b>Try again</b></button>' : '<div class="svp-say"><b>The notes did not open</b><span>' + (navigator.onLine === false ? 'You have no internet.' : 'Check your internet, then try again.') + '</span><button type="button" class="svp-main1" data-n="load">Try again</button></div>' });
         else if (!N.threads.length) list.push(!N.read && _prodCardCommentsPending(p, 'calendar') ? { k: 'skel', html: _svpNtSkel() } : { k: 'none', cls: 'svp-nt-none', html: '<div class="svp-say"><b>No notes yet</b><span>Write the first one below.</span></div>' });
         if (asks.length) list.push({ k: 'h1', html: '<h2>To change</h2>' }, ...asks.map(block));
         if (rest.length) list.push(...asks.length ? [{ k: 'h2', html: '<h2>Other notes</h2>' }] : [], ...rest.map(block));

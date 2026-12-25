@@ -193,6 +193,7 @@
         #svp .svp-grab { flex: none; height: 24px; display: grid; place-items: center; }
         #svp .svp-grab::after { content: ''; width: 38px; height: 5px; border-radius: 3px; background: currentColor; opacity: .42; }
         #svp .svp-sh { flex: none; padding: 8px var(--svp-side) 14px; display: flex; align-items: center; gap: 13px; font-size: 27px; line-height: 1.2; font-weight: 800; letter-spacing: -.02em; }
+        html.sv-phone-new[data-theme="dark"] #svp .svp-sheet .svp-pic:not(.svp-skel) { background-color: var(--svp-second); }      /* its grey is the sheet's own */
         #svp .svp-sh .svp-pic { flex: none; width: 48px; height: 64px; border-radius: var(--svp-r2); }
         /* Tight lines that are cut after a line or two: room for the tails of g, y and p, which the layout does not see. */
         #svp :is(.svp-sh .svp-nm, .svp-rvc h2, .svp-crow > span, .svp-mw-head h2, .svp-c-top h1, .svp-kbox h2) { padding-bottom: .1em; margin-bottom: -.1em; }

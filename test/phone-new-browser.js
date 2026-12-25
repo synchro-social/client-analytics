@@ -122,7 +122,7 @@ function ok(c, m) { if (!c) { failures.push(m); console.error('FAIL  ' + m); } e
     ok(!await said() && await page.evaluate(() => svpHere() === 'calendar' && !calState.selectMode), 'Back leaves it, on the same page');
     const color = String(S.card(pid).color || '');
     await hold(); await sleep(200); await page.locator('#svp .svp-sev button', { hasText: 'Colour' }).click(); await sleep(450);
-    await page.locator('#svp .svp-sheet .svp-row', { hasText: 'Emerald' }).click(); await sleep(1200);
+    await page.locator('#svp .svp-sheet .svp-row', { hasText: 'Green' }).click(); await sleep(1200);
     ok(S.card(pid).color === 'emerald' && !await said(), `a colour for what was picked is saved, and it is over (${S.card(pid).color})`);
     await page.locator('.sv-toast-action', { hasText: 'Undo' }).click(); await sleep(1200);
     ok(String(S.card(pid).color || '') === color, 'and Undo takes it back');
@@ -248,7 +248,7 @@ function ok(c, m) { if (!c) { failures.push(m); console.error('FAIL  ' + m); } e
     const pickAll = () => page.evaluate(async (p) => { const el = document.querySelector(`#svp .svp-card[data-id="${p}"] .svp-pic`), b = el.getBoundingClientRect(), o = { bubbles: true, cancelable: true, isPrimary: true, pointerType: 'touch', pointerId: 7, clientX: b.x + 60, clientY: b.y + 60 }; el.dispatchEvent(new PointerEvent('pointerdown', o)); await new Promise((r) => setTimeout(r, 700)); el.dispatchEvent(new PointerEvent('pointerup', o)); }, pid);
     const gone = () => /archived/i.test(String(S.card(pid).status)), left = () => page.evaluate(() => /archived/.test(localStorage.getItem('svp_unsaved_v1') || ''));
     refuse = true;
-    await pickAll(); await sleep(200); await page.locator('.svp-sev [data-s=archive]').click(); await sleep(500); await page.locator('#confirmOverlay.active #confirmYes').click(); await sleep(2500);
+    await pickAll(); await sleep(200); await page.locator('.svp-sev [data-s=archive]').click(); await sleep(500); await page.locator('#svp .svp-sheet .svp-main1', { hasText: 'Archive' }).click(); await sleep(2500);
     ok(!gone() && await left() && /not archived/i.test(await toast()), `a refused archive of picked posts is kept and says so (${await toast()})`);
     refuse = false;
     await press('Try again'); await sleep(2500);
@@ -814,6 +814,8 @@ function ok(c, m) { if (!c) { failures.push(m); console.error('FAIL  ' + m); } e
     await p7.evaluate(() => _calOpenCaptionPromptModal()); await sleep(900);
     const words = await p7.evaluate(() => document.getElementById('calPromptModal').innerText);
     ok(/Prompt for captions/.test(words) && !/\u2014|card/.test(words), 'the prompt of a client says it our way, without "card" or a long dash');
+    const foot = await p7.evaluate(() => { const b = document.getElementById('calPromptSaveBtn').getBoundingClientRect(), x = document.querySelector('#calPromptModal .cal-prompt-close').getBoundingClientRect(); return [b.height, x.width, x.height].map(Math.round).join(' '); });
+    ok(foot === '52 44 44', `its buttons are those of every sheet (${foot})`);
     await p7.goBack(); await sleep(500);
     ok(!await p7.evaluate(() => document.getElementById('calPromptOverlay')?.classList.contains('open')), 'Back closes the prompt');
   }
@@ -831,12 +833,18 @@ function ok(c, m) { if (!c) { failures.push(m); console.error('FAIL  ' + m); } e
     const sheet = await say('Saved');
     ok(sheet[0] >= 0 && sheet[0] < 20, `with a sheet open it stands just above the sheet (${sheet[0]} px)`);
     await p7.locator('#svp .svp-moresheet [data-a=archive]').click(); await sleep(600);
-    const ask = await p7.evaluate(() => [...document.querySelectorAll('#confirmOverlay .brief-action-btn')].filter((b) => b.offsetHeight).map((b) => [b.offsetHeight, getComputedStyle(b).borderRadius, b.textContent].join(' ')).join(', '));
-    ok(ask === '52 14px Not now, 52 14px Archive', `the app's own question has our buttons (${ask})`);
+    const ask = await p7.evaluate(() => [...document.querySelectorAll('#svp .svp-sheet:last-of-type .svp-ask button')].map((b) => [b.offsetHeight, getComputedStyle(b).borderRadius, b.textContent].join(' ')).join(', '));
+    ok(ask === '52 14px Archive, 52 14px Not now' && !await p7.locator('#confirmOverlay.active').count(), `the app's question about the archive stands in our own sheet (${ask})`);
     await p7.goBack(); await sleep(500);
     await p7.evaluate(() => svpPlaces()); await sleep(600);
     const side = await p7.evaluate(() => Math.round(document.querySelector('#svp .svp-places .svp-row > svg').getBoundingClientRect().left));
     ok(side === 18 && more.side === 18, `a page and a sheet begin at the same side margin (${side}, ${more.side})`);
+    await p7.goBack(); await sleep(500);
+    await p7.locator('#svp .svp-tabs button', { hasText: 'Month' }).click(); await sleep(700);
+    const grid = await p7.evaluate(() => { const d = document.querySelectorAll('#svp .svp-mw-grid .svp-mw-day'), g = document.querySelector('#svp .svp-mw-grid').getBoundingClientRect(), s = getComputedStyle(document.querySelector('#svp .svp-mw-grid')); return [g.left + parseFloat(s.paddingLeft) + 2, innerWidth - g.right + parseFloat(s.paddingRight) + 2, Math.min(...[...d].map((x) => x.offsetWidth)) >= 44].join(' '); });
+    ok(grid === '18 18 true', `the pictures of the month end on the line of its title (${grid})`);
+    const words = await p7.evaluate(() => { const y = new Date().getFullYear(); return _calDayWords(y + '-06-15'); });
+    ok(/^[A-Z][a-z]{2} 15 Jun$/.test(words), `a day in a message has no comma, on an iPhone too (${words})`);
     await p7.close();
   }
 

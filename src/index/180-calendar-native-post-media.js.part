@@ -2584,7 +2584,7 @@ import { svCardPostState } from './198-card-posts.js';
                 _calPromptTabsHtml('caption') +
                 bannerHtml +
                 '<textarea class="cal-prompt-textarea" id="calPromptTA" oninput="this.dataset.edited=\'1\'" placeholder="The transcript is appended automatically — write only the instructions.">' + _calEsc(initial) + '</textarea>' +
-                '<div class="cal-prompt-hint">' + _calSayNew('The words of the video are added by themselves. Save it empty to go back to the standard prompt.',
+                '<div class="cal-prompt-hint">' + _calSayNew('The words of the video are added by themselves.',
                     'Tip: the transcript is appended automatically after your prompt, prefixed with <code>Transcript:</code>. ' +
                     'Don\'t include the transcript yourself. Clear the field and save to fall back to the default.') +
                 '</div>' +
@@ -2780,7 +2780,7 @@ import { svCardPostState } from './198-card-posts.js';
         modal.innerHTML = _calThumbTitlePromptHtml(client,
             bannerHtml +
             '<textarea class="cal-prompt-textarea" id="calPromptTA" oninput="this.dataset.edited=\'1\'" placeholder="Write only the instructions; the videos and the filming plan are added automatically.">' + _calEsc(initial) + '</textarea>' +
-            '<div class="cal-prompt-hint">' + _calSayNew('The videos and the filming plan are added by themselves. A title is only written where there is none yet. Save it empty to go back to the standard prompt.',
+            '<div class="cal-prompt-hint">' + _calSayNew('The videos and the filming plan are added by themselves. A title is only written where there is none yet.',
                 'Tip: the list of videos and the filming plan are added automatically after your prompt. ' +
                 'Titles are written only into an empty description, never over text someone wrote. Clear the field and save to fall back to the default.') +
             '</div>',
@@ -5439,7 +5439,7 @@ import { svCardPostState } from './198-card-posts.js';
         modal.innerHTML = _calYtTitlePromptHtml(client,
             bannerHtml +
             '<textarea class="cal-prompt-textarea" id="calPromptTA" oninput="this.dataset.edited=\'1\'" placeholder="Write only the instructions; the transcript, the caption and the client\'s voice are added automatically.">' + _calEsc(initial) + '</textarea>' +
-            _calSayNew('<div class="cal-prompt-hint">The words of the video, the caption and the voice of the client are added by themselves. Ask for three titles, one per line. Save it empty to go back to the standard prompt.</div>', '<div class="cal-prompt-hint">Tip: the video\'s transcript, the card\'s caption and the client\'s voice from the Synchro Brain are added automatically. Ask for three titles, one per line. Clear the field and save to fall back to the default.</div>'),
+            _calSayNew('<div class="cal-prompt-hint">The words of the video, the caption and the voice of the client are added by themselves. Ask for three titles, one per line.</div>', '<div class="cal-prompt-hint">Tip: the video\'s transcript, the card\'s caption and the client\'s voice from the Synchro Brain are added automatically. Ask for three titles, one per line. Clear the field and save to fall back to the default.</div>'),
             '<div class="cal-prompt-foot-left">' +
                 '<button type="button" class="cal-prompt-btn" onclick="_calResetYtTitlePromptToDefault()">' + _calSayNew('Standard prompt', 'Reset to default') + '</button>' +
             '</div>' +

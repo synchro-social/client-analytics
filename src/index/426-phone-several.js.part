@@ -10,7 +10,7 @@ import { svpDayPick } from './415-phone-edit.js';
 import { svpWriteMany, svpWriting } from './417-phone-words.js';
 import { _svpCal, svpCalToast, svpDay, svpSorted } from './420-phone-calendar.js';
 import { svpMonthDay, svpNoDate } from './425-phone-month.js';
-import { svpHoldAsk, svpRowHtml } from './432-phone-more.js';
+import { svpAskOurs, svpHue, svpRowHtml } from './432-phone-more.js';
     /* THE NEW PHONE INTERFACE: several posts at once. A long press on a post (Sheet, Month, Week), a long press on a day of
        the Month, or "Select posts" in the client's sheet (450) starts it; a tap then picks a post or lets it go. What is done
        with them is the Calendar's own: status and days (198), colour (130), archive and captions (180), with their own rules
@@ -117,12 +117,12 @@ import { svpHoldAsk, svpRowHtml } from './432-phone-more.js';
         if (k === 'status') return _svpSevStatus(n);
         if (k === 'days') return svpDayPick({ title: n === 1 ? 'Which day?' : 'First day', sub: _svpPosts(n), day: '', then: d => n === 1 ? _svpSevDays(d, 0) : _svpSevSteps(d, n) });
         if (k === 'color') return _svpSevColor(n);
-        if (k === 'archive') { _calArchiveSelected(); return svpHoldAsk(); }
+        if (k === 'archive') return svpAskOurs(n === 1 ? svpPost(_pickIds()[0]) : null, _calArchiveSelected);
         if (k === 'more') return _svpSevMore(n);
     }
     function _svpSevStatus(n) {
         const ids = _pickIds(), one = _pickStatuses().map(s => [s, _pickPlan(ids, s).go.length]);
-        svpSheet({ label: 'Status', cls: 'svp-sevst', html: `<div class="svp-sh"><div><span class="svp-nm">Status of ${_svpPosts(n)}</span>${one.some(([, go]) => go < n) ? '<small>What is further along stays</small>' : ''}</div></div><div class="svp-box svp-pick">${one.map(([s, go]) => `<button type="button" class="svp-st" data-v="${svpEsc(s)}" style="${svpSkin(s)}"${go ? '' : ' disabled'}><span>${svpEsc(_calStatusLabel(s))}</span><span>${go ? (go === n ? '' : go + ' of ' + n) : ''}</span></button>`).join('')}</div>`,
+        svpSheet({ label: 'Status', cls: 'svp-sevst', html: `<div class="svp-sh"><div><span class="svp-nm">Status of ${_svpPosts(n)}</span>${one.some(([, go]) => go < n) ? '<small>Posts further along stay as they are</small>' : ''}</div></div><div class="svp-box svp-pick">${one.map(([s, go]) => `<button type="button" class="svp-st" data-v="${svpEsc(s)}" style="${svpSkin(s)}"${go ? '' : ' disabled'}><span>${svpEsc(_calStatusLabel(s))}</span><span>${go ? (go === n ? '' : go + ' of ' + n) : ''}</span></button>`).join('')}</div>`,
             wire(el, sheet) { el.onclick = e => { const v = e.target.closest('[data-v]:not(:disabled)')?.dataset.v; if (!v || !sheet.open) return; sheet.close(); _pickSetStatus(v); _svpSevLook(); }; } });
     }
     function _svpSevDays(first, step) { _pickFrom(first); _pickSetDays(String(step)); _svpSevLook(); }
@@ -132,8 +132,7 @@ import { svpHoldAsk, svpRowHtml } from './432-phone-more.js';
             wire(el, sheet) { el.onclick = e => { const v = e.target.closest('[data-v]')?.dataset.v; if (v === undefined || !sheet.open) return; sheet.close(); _svpSevDays(first, v); }; } });
     }
     function _svpSevColor(n) {
-        const name = c => c ? c[0].toUpperCase() + c.slice(1) : 'No colour';
-        svpSheet({ label: 'Colour', html: `<div class="svp-sh"><span>Colour of ${_svpPosts(n)}</span></div><div class="svp-box">${['', ...CAL_COLORS].map(c => `<button type="button" class="svp-row" data-v="${c}"><span class="is-c"${c ? ` style="--c:${CAL_COLOR_HEX[c]}"` : ' data-no'}>${name(c)}</span></button>`).join('')}</div>`,
+        svpSheet({ label: 'Colour', html: `<div class="svp-sh"><span>Colour of ${_svpPosts(n)}</span></div><div class="svp-box">${['', ...CAL_COLORS].map(c => `<button type="button" class="svp-row" data-v="${c}"><span class="is-c"${c ? ` style="--c:${CAL_COLOR_HEX[c]}"` : ' data-no'}>${svpHue(c)}</span></button>`).join('')}</div>`,
             wire(el, sheet) { el.onclick = e => { const v = e.target.closest('[data-v]')?.dataset.v; if (v === undefined || !sheet.open) return; sheet.close(); _calApplyBulkColor(null, v); _svpSevLook(); }; } });
     }
     function _svpSevMore(n) {
