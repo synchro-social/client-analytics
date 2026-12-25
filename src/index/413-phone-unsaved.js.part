@@ -91,7 +91,7 @@ import { svpRvKept } from './460-phone-kasper.js';
        the last one to get in, what the post said when they chose it]] }, the newest last. A tab hears nothing of a save that
        another one finished. No longer than that: a status comes round again, and then it can be someone else's.
        An own value from before a later own one got in, or from before someone else's was seen, that comes back is someone else's. */
-    const SVP_CHOSE = 'svp_chose_v1', SVP_CHOSE_MS = 120000, _svpChoseHere = {};
+    const SVP_CHOSE = 'svp_chose_v1', SVP_CHOSE_MS = 120000, _svpChoseHere = {}, _svpInHere = {};
     const _svpChoseAll = () => { let all = null; try { all = JSON.parse(localStorage.getItem(SVP_CHOSE)); } catch (e) {} all ||= {}; for (const k in all) if (!(Date.now() - all[k].at(-1)[1] < SVP_CHOSE_MS)) delete all[k]; return all; };
     const _svpChoseId = (pid, f) => [svpWho(), pid, f].join('|');
     function _svpChose(pid, edits, isIn) {
@@ -99,11 +99,11 @@ import { svpRvKept } from './460-phone-kasper.js';
         for (const f in edits) if (_svpChosen(f) && f[0] !== '_') {
             const id = _svpChoseId(pid, f), v = _svpFlat(f, edits[f]);
             let list = all[id] || [], old = list.find(x => x[0] === v);
-            if (isIn) { delete _svpChoseHere[id]; all[id] = (old ? list : [[v], ...list]).map(x => x[0] === v ? [v, Date.now(), 1, x[3]] : [x[0], x[1], 0, x[3]]); }
+            if (isIn) { delete _svpChoseHere[id]; _svpInHere[id] = v; all[id] = (old ? list : [[v], ...list]).map(x => x[0] === v ? [v, Date.now(), 1, x[3]] : [x[0], x[1], 0, x[3]]); }
             else if (_svpChoseHere[id] !== v || !old) {      // else the same choice, tried again: it keeps its place
                 const seen = edits._calPriorStatus?.[f] ?? _calEditBase[pid]?.[f], from = seen === undefined ? null : _svpFlat(f, seen);
-                // The post said something that is none of theirs, nor what it said before one of theirs (another tab can show that still): it was someone else's.
-                if (from !== null && !list.some(x => x[0] === from || x[3] === from)) { list = []; old = null; }
+                // The post said something that is none of theirs: someone else's. What it said before one of theirs is no sign of that only in a tab that saved none of them: it may not have heard of it.
+                if (from !== null && !list.some(x => x[0] === from || x[3] === from && !list.some(y => y[0] === _svpInHere[id]))) { list = []; old = null; }
                 _svpChoseHere[id] = v; all[id] = [...list.filter(x => x !== old), [v, Date.now(), old?.[2] || 0, old ? old[3] : from]].slice(-8);
             }
         }

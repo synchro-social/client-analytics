@@ -929,24 +929,28 @@ function ok(c, m) { if (!c) { failures.push(m); console.error('FAIL  ' + m); } e
     const off = await shown(); await sw.click(); await sleep(900);
     ok(first === 'true' && off === 'false' && await shown() === 'true' && S.card(pid).platforms.split(',').includes(nets.has[0]), `an open Platforms sheet follows the post, and a tap does what its switch says (${first}, ${off}, ${S.card(pid).platforms})`);
     await p9.goBack(); await sleep(600);
-    // Another tab of the same person is not someone else: here one that did not hear of the first day.
-    await p9.evaluate((id) => svpSetDay(id, '2027-02-03'), pid); await sleep(1500);
-    await p9.evaluate((id) => { __says = []; svpPost(id).scheduled_date = '2027-01-02'; svpSetDay(id, '2027-02-04'); }, pid); await sleep(1500);
-    ok(S.card(pid).scheduled_date === '2027-02-04' && await p9.evaluate((id) => !svpTrouble(id) && !__says.some((w) => /someone else/i.test(w)), pid), `a day the same person set in another tab is not someone else's (${S.card(pid).scheduled_date})`);
+    // Another tab of the same person is not someone else, also when it has not heard of the first day.
+    const tab = await at(390, 844, 'new'); await p9.bringToFront();
+    await tab.evaluate(() => { window.__says = []; new MutationObserver(() => { const w = document.querySelector('.sv-toast')?.innerText; if (w && __says.at(-1) !== w) __says.push(w); }).observe(document.body, { childList: true, subtree: true, characterData: true }); });
+    const before = await tab.evaluate((id) => svpPost(id).scheduled_date, pid);
+    await p9.evaluate((id) => svpSetDay(id, '2027-02-03'), pid); await sleep(1500); await tab.bringToFront();
+    await tab.evaluate(([id, d]) => { __says = []; svpPost(id).scheduled_date = d; svpSetDay(id, '2027-02-04'); }, [pid, before]); await sleep(1500);
+    ok(S.card(pid).scheduled_date === '2027-02-04' && await tab.evaluate((id) => !svpTrouble(id) && !__says.some((w) => /someone else/i.test(w)), pid), `a day the same person set in another tab is not someone else's (${S.card(pid).scheduled_date})`);
     // A teammate's day shows at the next read, also an own older one that they put back. A row from before the own save never does.
-    const reads = async (day, old) => { S.setCardField(pid, { scheduled_date: day }, 'teammate'); if (old) S.card(pid).updated_at = new Date(Date.now() - 60000).toISOString(); await p9.evaluate(() => loadCalendarPosts({ background: true, quiet: true, skipCache: true })); await sleep(600); return p9.evaluate((id) => svpPost(id).scheduled_date, pid); };
+    const reads = async (day, old) => { S.setCardField(pid, { scheduled_date: day }, 'teammate'); if (old) S.card(pid).updated_at = new Date(Date.now() - 60000).toISOString(); await tab.evaluate(() => loadCalendarPosts({ background: true, quiet: true, skipCache: true })); await sleep(600); return tab.evaluate((id) => svpPost(id).scheduled_date, pid); };
     const stale = await reads('2027-02-03', true), again = await reads('2027-02-03'), newer = await reads('2027-02-20');
     ok(stale === '2027-02-04' && again === '2027-02-03' && newer === '2027-02-20', `a teammate's day shows also after an own save, a row from before that save does not (${stale}, ${again}, ${newer})`);
     // The check before a save reads on a slow line, and a teammate's change comes in live before its answer: asked. One from before the answer changes nothing.
     for (const [ms, day] of [[-60000, '2027-03-05'], [60000, '2027-03-09']]) {
       const n = S.log.filter((l) => /^(?!DB).*(upsert|card-write)/.test(l.key)).length;
       S.behave['read:calendar_posts'] = { delay: 900, times: 1 };
-      await p9.evaluate(([id, d]) => { __says = []; svpSetDay(id, d); }, [pid, day]); await sleep(300);
-      await p9.evaluate((row) => __rtChannels.forEach((ch) => ch._cbs.forEach((c) => c.f?.table === 'calendar_posts' && c.cb({ eventType: 'UPDATE', new: row }))), { ...S.card(pid), scheduled_date: '2027-03-20', updated_at: new Date(Date.now() + ms).toISOString() });
+      await tab.evaluate(([id, d]) => { __says = []; svpSetDay(id, d); }, [pid, day]); await sleep(300);
+      await tab.evaluate((row) => __rtChannels.forEach((ch) => ch._cbs.forEach((c) => c.f?.table === 'calendar_posts' && c.cb({ eventType: 'UPDATE', new: row }))), { ...S.card(pid), scheduled_date: '2027-03-20', updated_at: new Date(Date.now() + ms).toISOString() });
       await sleep(2200);
-      const sent = S.log.filter((l) => /^(?!DB).*(upsert|card-write)/.test(l.key)).length - n, trouble = await p9.evaluate((id) => svpTrouble(id), pid);
+      const sent = S.log.filter((l) => /^(?!DB).*(upsert|card-write)/.test(l.key)).length - n, trouble = await tab.evaluate((id) => svpTrouble(id), pid);
       ok(ms > 0 ? !sent && trouble === 'ask' : sent === 1 && !trouble && S.card(pid).scheduled_date === day, `a change that comes in live while ours is checked ${ms > 0 ? 'is asked about, nothing is sent' : 'and is older than the answer changes nothing'} (${sent} sent, ${trouble || 'no trouble'})`);
     }
+    await tab.close();
     await p9.close();
   }
 
