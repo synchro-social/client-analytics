@@ -3750,7 +3750,7 @@ import { svRsClientPolishOn, svRsStageOn } from './188-review-stage-switch.js';
     function _calTakePrefetchedFlag(flagKey) {
         const entry = _calFlagPrefetch[flagKey];
         if (!entry) return null;
-        delete _calFlagPrefetch[flagKey];
+        if (!globalThis.svPhoneNew?.()) delete _calFlagPrefetch[flagKey];      // the new phone interface sends several posts on one read: a second one would come after their last look at the server (170)
         return Date.now() - entry.at <= CAL_SAVE_GUARD_REUSE_MS ? entry.promise : null;
     }
     async function _calAssertFlagAllows(flagKey, clientOrSlug, onListed, what) {

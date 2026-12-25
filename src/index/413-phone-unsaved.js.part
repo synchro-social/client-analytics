@@ -1,13 +1,13 @@
 import { _toastEl, dismissConfirm, hideToast } from './040-shared-briefs.js';
 import { svUsageDecision } from './042-core-usage-log.js';
 import { _syncviewStaffSignOut } from './100-onboarding-staff-controls.js';
-import { _calCaptionJobs, _calCardWriteOn, _calClearStaleApprovals, _calNormStatus, _calUpsertFetchPinned, _writeUiAppendRepairRef, _writeUiCompleteSourceRepairRefs, _writeUiFreeRebuildableStorage, _writeUiPrincipalKey, _writeUiRecordFailure, computeOverallStatus } from './120-calendar-flags-write-repair.js';
+import { _calCaptionJobs, _calCardWriteOn, _calClearStaleApprovals, _calNormStatus, _calPrefetchSaveGuards, _calUpsertFetchPinned, _writeUiAppendRepairRef, _writeUiCompleteSourceRepairRefs, _writeUiFreeRebuildableStorage, _writeUiPrincipalKey, _writeUiRecordFailure, computeOverallStatus } from './120-calendar-flags-write-repair.js';
 import { _calBumpThumbRev, _calCommentsFor, _calLinearUrlFor, _calMigratePostShape, _calNextTweakRound, _calPendingEdits, _calSaveInFlight, _calSetCommentsFor, _calShouldBumpThumbRevForGraphicStatus, calClientSlug, calState } from './130-calendar-model-cache.js';
 import { _svDraftClear, _svDraftClearIf, _svDraftNorm, _svDraftRead, _svDraftSave } from './131-core-html.js';
 import { _calArchivedAdd, _calGetPins, _calRefsForPost } from './134-calendar-prefs-mount.js';
 import { _svTypedRead, svTypedDrop, svTypedMine, svTypedSaved } from './137-core-typed-boxes.js';
 import { _calPostLinearComment, _calPushStatusToLinear } from './140-calendar-legacy-outbox.js';
-import { _calCacheKey, _calCacheWrite, _calMarkLocalStatus, loadCalendarPosts } from './150-calendar-hydration-import.js';
+import { _calCacheKey, _calCacheWrite, _calLiveSince, _calMarkLocalStatus, loadCalendarPosts } from './150-calendar-hydration-import.js';
 import { _calIsBlankId, _calRenderBody, _calStatusLabel } from './160-calendar-organize-ui.js';
 import { CAL_TEXT_FIELDS, CAL_WHOLE_CARD_STATUS_FIELDS, _calApplyClearSentinels, _calAwaitCardSave, _calBaseAfterSave, _calBothPlatforms, _calConflictResolve, _calConflicts, _calDropChoice, _calDropUnsent, _calEditBase, _calFlushCardSave, _calForgetUnsent, _calFreshFields, _calFreshRow, _calInflightNote, _calIsAlfredBlock, _calNoteEditBase, _calParkEditsForClient, _calParkedEdits, _calRestoreParkedEdits, _calRetrySave, _calReviewBlockReason, _calSaveFailure, _calSendAgain, _calSetCardStatus, _calTextDraftDiscard, _calTextDraftView, _calUnsentFields, _calUnsentKeys } from './170-calendar-links-status.js';
 import { CAL_BULK_ARCHIVE_CONCURRENCY, _calArchiveOne, _calArchivedToast, _calReviewState, _calRunPooled } from './180-calendar-native-post-media.js';
@@ -647,9 +647,11 @@ import { svpRvKept } from './460-phone-kasper.js';
         entry.sending = true;
         try {
             if (!ask && !card || keys.some(k => /tweaks$|^comments$/.test(k)) || Object.keys(edits).some(k => /^_writeUi/.test(k))) throw Error('waits for its client');
-            _calCardWriteOn(slug).catch(() => {});        // read now, not between the work item and the post
+            const ready = Promise.allSettled([_calCardWriteOn(slug), _calPrefetchSaveGuards(slug)]);        // read now, not between the check and the post
             const read = await _calFreshRow(slug, pid, ask ? '*' : [...new Set(['id', ...CAL_WHOLE_CARD_STATUS_FIELDS, ...keys])].join(','));
             if (_writeUiPrincipalKey() !== me || !read) throw Error('not checked');
+            await ready;
+            if (read.row) Object.assign(read.row, _calLiveSince(slug, pid, read.row, [...CAL_WHOLE_CARD_STATUS_FIELDS, ...keys]));
             now = read && read.row && _calMigratePostShape({ ...read.row }, { statusesOnly: !ask });
             if (read && (!now || ask && now.status === 'Archived')) throw Error(bad = 'gone');
             // Two people picking platforms is no question: both picks count (170).

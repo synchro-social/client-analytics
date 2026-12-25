@@ -3524,10 +3524,11 @@ import { svWhoHtml, svWhoName, svWhoNobody, svWhoPaint } from './199-who-has-it.
         const checkStatus = real.some(f => statusFields.includes(f)) && _calDesktopEditing();
         if (checkStatus) fields.push(...statusFields.filter(f => !fields.includes(f)));
         // The new phone interface reads the switches of the save at the same time, so that nothing is waited for between its last look at what came in live and the first write.
-        const ready = real.length && _calLiveCounts() && Promise.allSettled([_calCardWriteOn(slug), _calPrefetchSaveGuards(slug)]);
+        // Read long ago by then, on a very slow line, the save would read them once more: that is done here too.
+        const switches = () => Promise.allSettled([_calCardWriteOn(slug), _calPrefetchSaveGuards(slug)]), ready = real.length && _calLiveCounts() && switches();
         const fresh = real.length ? await _calFreshFields(slug, pid, fields) || await _calFreshPatient(slug, pid, fields) : null;
         if (fresh === false) return true;
-        if (ready) { await ready; if (fresh) Object.assign(fresh, _calLiveSince(slug, pid, fresh, fields)); }
+        if (ready) { await ready; await switches(); if (fresh) Object.assign(fresh, _calLiveSince(slug, pid, fresh, fields)); }
         let both = false;
         const held = [], shown = fresh && checkStatus && statusFields.every(f => f in fresh)
             ? _calMigratePostShape({ ...fresh }, { statusesOnly: true }) : null;
