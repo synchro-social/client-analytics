@@ -274,10 +274,12 @@ import { svpName, svpOwnStatus, svpSetStatus } from './415-phone-edit.js';
     const _svpNtIsAsk = t => t.comp !== 'frame' && !t.loose && !t.root.deleted && _calMsgIsTweak(t.root);
     // Who may do what with this note (map section 15).
     function _svpNtCan(t, c) {
-        const root = c === t.root, sent = !c._outbox && !c.deleted && t.comp !== 'frame';
+        const root = c === t.root, sent = !c._outbox && !c.deleted && t.comp !== 'frame', N = _svpNt, p = N && svpPost(N.pid);
+        // Who may mark a note as done is the server's word. Until its notes are in, the button waits: it must not stand there and go again.
+        const wait = !c.canonical && !N?.read && !!p && _prodCanonicalCommentGate(p, t.comp).linked;
         return {
             reply: sent && !t.root.done && !t.root.deleted && !t.root._outbox,
-            done: sent && root && !_isClientLink && (c.done || _calMsgIsTweak(c)) && (c.canonical ? !!c.can_resolve : _calMsgIsTweak(c)),
+            done: sent && root && !_isClientLink && (c.done || _calMsgIsTweak(c)) && (c.canonical ? !!c.can_resolve : !wait && _calMsgIsTweak(c)),
             edit: sent && !!c.canonical && !!c.can_edit,
             del: sent && (c.canonical ? !!c.can_delete : !_isClientLink || c.role === 'client'),
         };
