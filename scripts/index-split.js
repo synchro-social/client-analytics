@@ -281,6 +281,7 @@ function phoneStart(outputs, entries, bufs, minify) {
   let body = Buffer.from(`(function () { var css = document.createElement('style'); css.textContent = ${JSON.stringify(css.join(''))}; document.currentScript.after(css); })();\n${code.join('')}`);
   if (minify) body = minifyScript(body);
   const name = `${JS_DIR}/sv-phone-start-${hash(body)}.js`;
+  body = Buffer.concat([body, Buffer.from(`\n;(self.__svParts || (self.__svParts = [])).push(${JSON.stringify(name)});\n`)]);     // its last line, as in every script file: a later publish knows it is whole by it (pages-keep-files.js)
   return new Map([...outputs, ['index.html', Buffer.from(page.replace(PHONE_SLOT, name))], [name, body]]);
 }
 
