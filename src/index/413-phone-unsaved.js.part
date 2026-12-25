@@ -741,7 +741,8 @@ import { svpRvKept } from './460-phone-kasper.js';
         });
     });
     // After a while the app asks about what a refresh cut off (137). The post says it already.
-    const _svpAskedToo = (title, msg) => /^(Set it to “|Keep your words or theirs)/.test(title) && calState.posts.some(p => String(msg).includes(`“${p.name || 'Untitled'}”`) && _svpStoreAll()[_svpKeyOf(p.id)]);
+    // Its box about several colours (130) would take the keyboard from somebody who is writing: each post says that already too.
+    const _svpAskedToo = (title, msg) => title === 'Some colors were not saved' && calState.posts.some(p => 'color' in (svpUnsaved(p.id)?.edits || {})) || /^(Set it to “|Keep your words or theirs)/.test(title) && calState.posts.some(p => String(msg).includes(`“${p.name || 'Untitled'}”`) && _svpStoreAll()[_svpKeyOf(p.id)]);
     window.svpHear.push((kind, d) => kind === 'ask' && _svpAskedToo(d.title, d.msg));
     // It can have asked just before this interface was there.
     setTimeout(() => { if (document.querySelector('#confirmOverlay.active') && _svpAskedToo(document.getElementById('confirmTitle').textContent, document.getElementById('confirmMsg').textContent)) dismissConfirm(); }, 0);
