@@ -418,8 +418,9 @@ import { svCardPostRetry, svCardsNotOut, svNotOutWords, svPostStillGoes } from '
         const listed = new Set(list.map(r => r.id)), ids = [...listed];
         const pages = [];
         for (let i = 0; i < ids.length; i += 100) pages.push(_tdyRest('deliverables', 'select=id,priority&id=' + _tdyIn(ids.slice(i, i + 100))));
-        (await Promise.all(pages)).forEach(rows => rows.forEach(r => { if (Number(r.priority) === 1) urgent.add(r.id); }));
-        return { names, open: list, done: done.filter(r => real(r) && !listed.has(r.id)), urgent: [...urgent] };
+        const [words, ...marks] = await Promise.all([_tdyTweakWords(list).catch(() => ({})), ...pages]);
+        marks.forEach(rows => rows.forEach(r => { if (Number(r.priority) === 1) urgent.add(r.id); }));
+        return { names, open: list, done: done.filter(r => real(r) && !listed.has(r.id)), urgent: [...urgent], words };
     }
     /* What a trial asks of its editor or designer (the owner's choice (a), OPEN_REPAIRS 587; trial version card step 5b).
        Every version has its own statuses, so one can wait for a new cut while the sub-issue itself stands at a review
@@ -601,7 +602,7 @@ import { svCardPostRetry, svCardsNotOut, svNotOutWords, svPostStillGoes } from '
     }
     function _tdyEditorRow(r, d) {
         const name = d.names[r.client_slug] || r.client_slug || '';
-        return `<div class="tdy-rw" data-k="e:${_calEscAttr(r.id)}">${_tdyAvatar(r.client_slug, name)}${_tdyPipe(r.status)}<div class="tdy-who">${_tdyTitle(r.title || 'Untitled', _tdySyncArgs(r))}<div class="tdy-cn">${_calEsc(name)}${_tdyAsked(r)}${_tdyDuePill(r.due_date)}</div></div>${d.urgent.includes(r.id) ? '<span class="tdy-urg">Urgent</span>' : ''}${_tdyBtnSync(r.id, r.origin === 'calendar' ? r.card_id : '', r.client_slug)}</div>`;
+        return `<div class="tdy-rw" data-k="e:${_calEscAttr(r.id)}">${_tdyAvatar(r.client_slug, name)}${_tdyPipe(r.status)}<div class="tdy-who">${_tdyTitle(r.title || 'Untitled', _tdySyncArgs(r))}<div class="tdy-cn">${_calEsc(name)}${_tdyAsked(r)}${_tdyDuePill(r.due_date)}</div>${_tdyWordsLine(r, d)}</div>${d.urgent.includes(r.id) ? '<span class="tdy-urg">Urgent</span>' : ''}${_tdyBtnSync(r.id, r.origin === 'calendar' ? r.card_id : '', r.client_slug)}</div>`;
     }
     function _tdyEditorHtml(me, d, view) {
         const q = _tdyEditorQueue(d);
@@ -614,7 +615,7 @@ import { svCardPostRetry, svCardsNotOut, svNotOutWords, svPostStillGoes } from '
             const name = d.names[r.client_slug] || r.client_slug || '';
             return head + `<div class="tdy-deck"><div class="tdy-pile"><b>${today.length}</b><span>cleared today</span></div><div class="tdy-left"><b>${q.length}</b><span>in the deck</span></div>
                 ${q.length > 2 ? '<div class="tdy-cd c3"></div>' : ''}${q.length > 1 ? '<div class="tdy-cd c2"></div>' : ''}
-                <div class="tdy-cd c1">${_tdyAvatar(r.client_slug, name)}<h2>${_calEsc(r.title || 'Untitled')}</h2><div class="tdy-cn">${_calEsc(name)}${_tdyAsked(r)}${_tdyDuePill(r.due_date)}</div>
+                <div class="tdy-cd c1">${_tdyAvatar(r.client_slug, name)}<h2>${_calEsc(r.title || 'Untitled')}</h2><div class="tdy-cn">${_calEsc(name)}${_tdyAsked(r)}${_tdyDuePill(r.due_date)}</div>${_tdyWordsLine(r, d)}
                 ${d.urgent.includes(r.id) ? '<div><span class="tdy-urg">Urgent</span></div>' : ''}${_tdyPipe(r.status)}
                 <div class="tdy-acts"><button type="button" class="tdy-b p" onclick="_tdyOpenSync(${_calEscAttr(JSON.stringify(r.id))}${r.origin === 'calendar' && r.card_id ? ',' + _calEscAttr(JSON.stringify(String(r.card_id))) + ',' + _calEscAttr(JSON.stringify(String(r.client_slug))) : ''})">${_tdyIco('synclinear')}Open in SyncLinear</button>${q.length > 1 ? `<button type="button" class="tdy-b" onclick="_tdySkip(${_calEscAttr(JSON.stringify(r.id))})">Skip for now</button>` : ''}</div></div></div>`
                 + (q.length > 1 ? `<div class="tdy-st">Next in the deck</div><div class="tdy-ls">${q.slice(1, 4).map(x => _tdyEditorRow(x, d)).join('')}</div>` : '')
@@ -674,23 +675,57 @@ import { svCardPostRetry, svCardsNotOut, svNotOutWords, svPostStillGoes } from '
             + `<div class="tdy-pair"><button type="button" class="tdy-b" aria-label="Open card in Calendar" onclick="_tdyGoAct(event,'open',${arg})">${_tdyIco('calendar')}Open card</button><button type="button" class="tdy-b" aria-label="${_calEscAttr('Try again: ' + (f.name || 'Untitled post') + ', ' + name)}" onclick="_tdyGoAct(event,'again',${arg})">Try again</button></div></div>`;
     }
     const _tdyFailedFor = (d, p) => _tdyFailed(d).find(f => f.id === p.id && f.client === p.client);
-    /* The newest change request still open on a caption: first line of its
-       text, trimmed. caption_tweaks is the JSON list the Calendar card keeps
-       (id, body, is_tweak, done, created_at). Anything unreadable gives ''. */
-    function _tdyCapNote(p) {
+    /* The change requests still open on one part of a card: the newest one's
+       first line, trimmed, and how many others are open. `tweaks` is the JSON
+       list the card keeps per part (id, body, is_tweak, done, created_at,
+       parent_id). An answer under a note is no request of its own unless it says
+       so. Anything unreadable gives ''. */
+    function _tdyAskWords(tweaks) {
+        const none = { line: '', more: 0 };
         let list = [];
-        try { list = JSON.parse(String(p.caption_tweaks || '')); } catch (e) { return ''; }
-        if (!Array.isArray(list)) return '';
+        try { list = JSON.parse(String(tweaks || '')); } catch (e) { return none; }
+        if (!Array.isArray(list)) return none;
         /* Same visibility rule the Calendar card uses (_calCommentsForView):
            a deleted or audit-hidden note is never shown. If that function is
            not there, show nothing rather than risk a hidden note. */
-        if (typeof _calCommentsForView !== 'function') return '';
+        if (typeof _calCommentsForView !== 'function') return none;
         let seen = [];
-        try { seen = _calCommentsForView({ caption_comments: list.filter(c => c && c.id) }, 'caption'); } catch (e) { return ''; }
-        const open = seen.filter(c => !c.done && (typeof c.is_tweak === 'boolean' ? c.is_tweak : true) && String(c.body || '').trim());
+        try { seen = _calCommentsForView({ caption_comments: list.filter(c => c && c.id) }, 'caption'); } catch (e) { return none; }
+        const open = seen.filter(c => !c.deleted && !c.done && (typeof c.is_tweak === 'boolean' ? c.is_tweak : !c.parent_id) && String(c.body || '').trim());
+        if (!open.length) return none;
         open.sort((a, b) => String(b.created_at || '').localeCompare(String(a.created_at || '')));
-        const line = open.length ? String(open[0].body).trim().split(/\r?\n/)[0].trim() : '';
-        return line.length > 90 ? line.slice(0, 89) + '\u2026' : line;
+        // A note that opens with a bare link says more in its next line.
+        const lines = String(open[0].body).split(/\r?\n/).map(l => l.trim()).filter(Boolean);
+        const line = lines.find(l => !/^https?:\/\/\S+$/.test(l)) || lines[0];
+        return { line: line.length > 90 ? line.slice(0, 89) + '\u2026' : line, more: open.length - 1 };
+    }
+    const _tdyCapNote = p => _tdyAskWords(p.caption_tweaks).line;
+    /* What was asked, for an editor's rows with changes asked: { task id: { line, more } }. The words live on the card:
+       calendar_posts or sample_reviews, one column per part. A trial's words sit with its version, so those rows keep
+       naming the version instead. A failed read leaves the rows without words, Today never breaks over it. */
+    async function _tdyTweakWords(rows) {
+        const out = {}, by = { calendar_posts: [], sample_reviews: [] };
+        (rows || []).forEach(r => {
+            if (r.status !== 'tweak' || !r.card_id || r.trialAsk || !['video', 'graphics'].includes(r.team)) return;
+            const t = r.origin === 'samples' ? 'sample_reviews' : r.origin === 'calendar' ? 'calendar_posts' : '';
+            if (t) by[t].push(r);
+        });
+        await Promise.all(Object.keys(by).map(async t => {
+            const ids = [...new Set(by[t].map(r => String(r.card_id)))], cards = new Map();
+            for (let i = 0; i < ids.length; i += 60) {
+                (await _tdyRest(t, 'select=id,client,video_tweaks,graphic_tweaks&id=' + _tdyIn(ids.slice(i, i + 60).map(encodeURIComponent))).catch(() => []))
+                    .forEach(c => cards.set(c.client + '|' + c.id, c));
+            }
+            by[t].forEach(r => {
+                const c = cards.get(r.client_slug + '|' + r.card_id), w = c && _tdyAskWords(r.team === 'graphics' ? c.graphic_tweaks : c.video_tweaks);
+                if (w && w.line) out[r.id] = w;
+            });
+        }));
+        return out;
+    }
+    function _tdyWordsLine(r, d) {
+        const w = (d.words || {})[r.id];
+        return w ? `<div class="tdy-cn tdy-ask"><span>\u201c${_calEsc(w.line)}\u201d</span>${w.more ? `<b>and ${w.more} more</b>` : ''}</div>` : '';
     }
     /* Captions to write: caption parts sent back for tweaks come first (they
        are somebody waiting), then the empty captions; each group by upload

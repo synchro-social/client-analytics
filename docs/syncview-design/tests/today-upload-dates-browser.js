@@ -110,6 +110,37 @@ function check(cond, msg) { console.log((cond ? 'PASS ' : 'FAIL ') + msg); if (!
         host.innerHTML = _tdyEditorHtml({ first: 'Casey', editor: true }, ed, 'List');
         out.editor = [...host.querySelectorAll('.tdy-rw')].map(n => n.querySelector('.tdy-tt').textContent + ':' + ((n.querySelector('.tdy-dp') || {}).textContent || ''));
 
+        // 2c) What was asked, on the editor's rows: read from the card, per part, only for rows with changes asked.
+        const note = (id, body, at, extra) => Object.assign({ id, body, created_at: '2026-12-' + at + 'T10:00:00Z', is_tweak: true, done: false }, extra);
+        const asked6 = [
+          del('w-video', 'tweak', { team: 'video', card_id: 'c1' }), del('w-thumb', 'tweak', { team: 'graphics', card_id: 'c1' }), del('w-sample', 'tweak', { team: 'video', card_id: 's1', origin: 'samples' }),
+          del('w-trial', 'tweak', { team: 'video', card_id: 'c1', trialAsk: ['A'], trialWord: 'Version' }), del('w-doing', 'in_progress', { team: 'video', card_id: 'c1' }), del('w-other', 'tweak', { team: 'video', card_id: 'c2' })
+        ];
+        const wordReads = [];
+        window.fetch = url => { const u = decodeURIComponent(String(url)); wordReads.push(u); return Promise.resolve({ ok: true, json: async () => /sample_reviews/.test(u)
+          ? [{ id: 's1', client: 'fixture', video_tweaks: JSON.stringify([note('x', 'https://example.com/clip\n\nMatch this look', '02')]) }]
+          : [{ id: 'c1', client: 'fixture', graphic_tweaks: JSON.stringify([note('g', '<b>Bigger</b> title ' + 'and more '.repeat(20), '03')]),
+            video_tweaks: JSON.stringify([note('old', 'An older one', '01'), note('new', 'Cut the first three seconds.\nThen the rest', '04'), note('done', 'Already done', '05', { done: true }),
+              note('gone', 'Deleted words', '06', { deleted: true }), note('hid', 'Hidden words', '07', { hidden: true }), note('talk', 'Just a comment', '08', { is_tweak: false }),
+              { id: 'reply', parent_id: 'new', body: 'On it', created_at: '2026-12-09T10:00:00Z' }]) },
+          { id: 'c2', client: 'someone-else', video_tweaks: JSON.stringify([note('z', 'Not this client', '04')]) }] }); };
+        const words = await _tdyTweakWords(asked6);
+        out.wordReads = wordReads;
+        window.fetch = () => Promise.reject(new Error('down'));
+        out.wordsDown = await _tdyTweakWords(asked6);
+        window.fetch = realFetch;
+        const wd = { names: data.names, done: [], urgent: [], open: asked6, words };
+        host.innerHTML = _tdyEditorHtml({ first: 'Casey', editor: true }, wd, 'List');
+        out.words = Object.fromEntries([...host.querySelectorAll('.tdy-rw')].map(n => [n.querySelector('.tdy-tt').textContent.replace('Item ', ''), [...n.querySelectorAll('.tdy-ask > *')].map(x => x.textContent).join(' | ')]));
+        // One line each, inside the row, and the count is never the part that is cut.
+        out.wordsFit = [...host.querySelectorAll('.tdy-ask')].every(n => { const q = n.getBoundingClientRect(), w = n.parentElement.getBoundingClientRect(), b = n.querySelector('b'); return q.height < 24 && q.right <= w.right + 1 && (!b || b.getBoundingClientRect().right <= w.right + 1); })
+          && document.documentElement.scrollWidth <= innerWidth + 1;
+        host.innerHTML = _tdyEditorHtml({ first: 'Casey', editor: true }, Object.assign({}, wd, { open: [asked6[0]] }), 'Deck');
+        out.deckWords = (host.querySelector('.tdy-cd.c1 .tdy-ask') || {}).textContent;
+        delete wd.words;
+        host.innerHTML = _tdyEditorHtml({ first: 'Casey', editor: true }, wd, 'List');
+        out.noWords = host.querySelectorAll('.tdy-rw').length + ' ' + host.querySelectorAll('.tdy-ask').length;
+
         // 3) Colour bands, read from the real computed styles.
         tdyState.job = 'approve';
         host.innerHTML = _tdySmmHtml(me, data, 'Rings');
@@ -141,6 +172,13 @@ function check(cond, msg) { console.log((cond ? 'PASS ' : 'FAIL ') + msg); if (!
         check(r.opened.length === 2 && /u3/.test(r.opened[0]), 'pressing a row opens its card');
         check(r.sampleWord === 'Open sample' && /sample-reviews\/fixture\/sample-1$/.test(r.opened[1]), 'a sample opens in Samples (' + r.sampleWord + ', ' + r.opened[1] + ')');
         check(/^Item asked:Due .*\d,Item late:Due today,Item Video 2:Due tomorrow,Item Video 10:Due tomorrow,Item none:$/.test(r.editor.join()), 'an editor sees the due day, soonest first, and the same order every time (' + r.editor.join() + ')');
+        check(r.words['w-video'] === '\u201cCut the first three seconds.\u201d | and 1 more', 'an editor reads the newest open request and how many more; done, deleted, hidden notes, comments and answers are left out (' + r.words['w-video'] + ')');
+        check(/^\u201c<b>Bigger<\/b> title .*\u2026\u201d$/.test(r.words['w-thumb']) && r.words['w-thumb'].length <= 92, 'a thumbnail reads its own words, as plain text, cut when long');
+        check(r.words['w-sample'] === '\u201cMatch this look\u201d', 'a sample too, past a bare link (' + r.words['w-sample'] + ')');
+        check(r.words['w-trial'] === '' && r.words['w-doing'] === '' && r.words['w-other'] === '', 'no words on a trial row, on work without changes asked, or from another client\'s card');
+        check(r.wordReads.length === 2 && r.wordReads.some(u => /calendar_posts\?.*id=in\.\(c1,c2\)/.test(u)) && r.wordReads.some(u => /sample_reviews\?.*id=in\.\(s1\)/.test(u)), 'two reads, only for the cards asked about');
+        check(JSON.stringify(r.wordsDown) === '{}' && r.noWords === '6 0', 'a failed read leaves the rows as they were');
+        check(r.deckWords === '\u201cCut the first three seconds.\u201dand 1 more', 'the deck shows them too (' + r.deckWords + ')');
         check(JSON.stringify(r.bandOf) === JSON.stringify({ m1: 'red', 0: 'red', 1: 'amber', 2: 'amber', 3: 'soon', 7: 'soon', 8: 'later' }), 'bands: overdue and today red, 1-2 days amber, 3-7 neutral, later grey (' + JSON.stringify(r.bandOf) + ')');
         check(r.noDate === 'No date|none', 'no date reads "No date"');
         check(r.rings.join('|') === 'To approve: 8|Missing links: 5|Captions to write: 5|To schedule: 2|No date yet: 3|Dates to move: 3', 'rings and counts (' + r.rings.join('|') + ')');
@@ -153,6 +191,7 @@ function check(cond, msg) { console.log((cond ? 'PASS ' : 'FAIL ') + msg); if (!
       check(sample.every(Boolean), `${tag}: each band is on screen`);
       check(new Set(sample.map(p => p.bg + p.fg)).size === 5, `${tag}: the five bands look different from each other`);
       check(r.rowOpens, `${tag}: the whole row is the button, and its own buttons still work`);
+      check(r.wordsFit, `${tag}: the asked words stay on one line inside the row`);
       check(!r.rowOverflow && !r.pageOverflow, `${tag}: no row or page overflows sideways`);
       if (shots) {
         await page.locator('#tdyRoot').screenshot({ path: path.join(shots, `today-upload-dates-${width === 390 ? '390' : 'desktop'}-${theme}.png`) });
