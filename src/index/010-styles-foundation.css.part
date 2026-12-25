@@ -1378,7 +1378,7 @@
         .staff-auth-card.is-keys .staff-auth-google { margin-bottom: 18px; }
         /* Google draws its button with 4px corners; ours are 8px, so the corners are cut and the line around it is redrawn. */
         .staff-auth-google-btn { position: relative; display: grid; justify-items: center; align-items: center; height: 40px; border-radius: 8px; overflow: hidden; color-scheme: light; }
-        .staff-auth-google-btn:has(iframe)::after { content: ''; position: absolute; inset: 0; border: 1px solid #dadce0; border-radius: inherit; pointer-events: none; }
+        .staff-auth-google-btn:has(iframe)::after { content: ''; position: absolute; inset: 0; border: 1px solid var(--border); border-radius: inherit; pointer-events: none; }
         .staff-auth-card.is-google:not(.is-keys) .staff-auth-error:empty { display: none; }
         .staff-auth-google-skel { width: 100%; max-width: 400px; height: 40px; border-radius: 8px; }
         .staff-auth-card[aria-busy="true"] .staff-auth-google { opacity: 0.55; pointer-events: none; }
