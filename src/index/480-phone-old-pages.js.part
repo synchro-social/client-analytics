@@ -22,13 +22,13 @@ import { svpCan } from './450-phone-menu.js';
     const _svpOldSeen = el => !!el && (el.checkVisibility ? el.checkVisibility({ visibilityProperty: true }) : getComputedStyle(el).visibility !== 'hidden' && el.getClientRects().length > 0);
     const _svpOldParts = v => { const r = typeof v === 'function' ? v() : v; return typeof r === 'string' ? [...document.querySelectorAll(r)] : [].concat(r?.nodeType ? r : [...(r || [])]); };
     /* What an old page opens in itself, with no layer to tell about it: an applicant, an onboarding form, a client on Clients, the form on a
-       filming plan, the Review of Samples, picking samples, the links of Templates while they are changed. Its own button brings it back; only the filming plan keeps what was typed. */
+       filming plan, the Review of Samples, picking samples, the links of Templates while they are changed. Its own button brings it back. A filming plan and a client being changed keep what was typed when the person goes to another place. */
     const _svpOldOpen = ['#hpBody[data-open] .hp-back', '.obv-detail > .obv-back', '.ca-detail-head > .ca-back', '#sxrView .cal-view-btn[data-cal-view=smmreview].active', '#sxrSelectBar .cal-select-cancel', '.tpl-edit-btn.done'];
     function _svpOldPart() {
         const seen = sel => [...document.querySelectorAll('#content ' + sel)].find(_svpOldSeen);
         if (seen(':is(.fp-edit, .fp-add-card)')) return () => window._fpShut?.();
         const at = _svpOldOpen.map(sel => [...document.querySelectorAll('#content ' + sel)].find(el => _svpOldSeen(el.parentElement))).find(Boolean);   // the button itself is in the header
-        return !at ? null : () => (at.dataset.calView ? document.querySelector('#sxrView [data-cal-view=organizer]') : at)?.click();
+        return !at ? null : how => how === 'leave' && at.matches('.ca-back') && seen('.ca-editbar') ? null : (at.dataset.calView ? document.querySelector('#sxrView [data-cal-view=organizer]') : at)?.click();
     }
     // What closes the top one, or null when nothing is open. A box under a screen of the new interface does not count.
     function _svpOldTop() {
@@ -57,7 +57,7 @@ import { svpCan } from './450-phone-menu.js';
         const step = how => {
             clearInterval(tick);
             _svpOldStep = null;
-            if (how === 'back' || how === 'leave') _svpOldTop()?.();
+            if (how === 'back' || how === 'leave') _svpOldTop()?.(how);
             setTimeout(_svpOldLook, 0);   // another one under it, or one that did not want to close
         };
         step.old = true;

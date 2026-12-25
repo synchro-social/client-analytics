@@ -1,4 +1,4 @@
-import { svBusyHtml, svBusyText, showConfirm } from './040-shared-briefs.js';
+import { svBusyHtml, svBusyText, showConfirm, showToast } from './040-shared-briefs.js';
 import { _writeUiRecordSaveFailure, _writeUiTrackSave } from './120-calendar-flags-write-repair.js';
 import { CAL_SUPABASE_URL, _obEsc, _obPost, _syncviewRequireStaffIdentity } from './100-onboarding-staff-controls.js';
 import { _syncviewEfHeaders } from './120-calendar-flags-write-repair.js';
@@ -33,6 +33,7 @@ import { _svWait } from './133-core-loading-skeletons.js';
        ============================================================ */
     const SALES_INTAKE_SUBMIT_URL = 'https://synchrosocial.app.n8n.cloud/webhook/sales-intake-submit';
     const SI_DRAFT_KEY = 'syncview_sales_intake_draft_v1';
+    const SI_SENT_KEY = 'syncview_sales_intake_unsure_v1';
     // Fixed Stripe payment links (from Kasper, 2026-07-02 — docs/features/SALES_INTAKE_DESIGN.md).
     // Monthly = per-4-week subscription, Quarterly = per-12-week subscription.
     // Custom recurring / one-time deals get a pasted link instead.
@@ -1095,7 +1096,7 @@ import { _svWait } from './133-core-loading-skeletons.js';
         const d = _siSerialize();
         if (!d.closed_by) _siSetRadio('closed_by', 'Kasper'); // only closer today
         _siSyncVisibility();
-        form.addEventListener('input', () => { _siInvalidateAgreementPreview(); _siSyncVisibility(); _siSaveDraftDebounced(); });
+        form.addEventListener('input', () => { _siInvalidateAgreementPreview(); _siSyncVisibility(); _siSaveDraftDebounced(); _siSayUnsure(); });
         form.addEventListener('change', e => {
             const t = e.target;
             _siInvalidateAgreementPreview();
@@ -1106,6 +1107,7 @@ import { _svWait } from './133-core-loading-skeletons.js';
         // Live link preview while a custom URL is being typed.
         const cu = form.querySelector('[data-si="payment_link_custom"]');
         if (cu) cu.addEventListener('input', _siSyncVisibility);
+        _siSayUnsure();
     }
 
     function _siGenerateAgreementPreview() {
@@ -1141,12 +1143,41 @@ import { _svWait } from './133-core-loading-skeletons.js';
             });
     }
 
-    function _siSubmit() {
+    /* The receiver cannot tell a second send of the same intake from a new one: the client would get two agreements and two
+       invoices. So each send is written down before it goes and crossed out when its answer is sure. What still stands here
+       may have been sent (no answer, a server error, a page closed half way): then the person looks first and is asked. */
+    let _siSentHere = null;   // when the browser keeps nothing
+    function _siSentList() { try { return _siSentHere || JSON.parse(localStorage.getItem(SI_SENT_KEY)) || []; } catch (e) { return []; } }
+    const _siSentSame = s => o => o.email === String(s.client_email || '').trim().toLowerCase() || o.name === String(s.client_name || '').trim().toLowerCase();
+    function _siSentKeep(s, own) {
+        const list = _siSentList().filter(o => !_siSentSame(s)(o)).concat(own);
+        try { localStorage.setItem(SI_SENT_KEY, JSON.stringify(list)); _siSentHere = null; } catch (e) { _siSentHere = list; }
+    }
+    // Says it over the button, also when the page is opened again. A form for somebody else is a plain one.
+    function _siSayUnsure() {
+        const err = document.getElementById('siErr'), btn = document.getElementById('siSubmit');
+        if (!err || btn.disabled) return;
+        if (_siSentList().some(_siSentSame(_siSerialize()))) {
+            err.style.display = 'block';
+            err.textContent = 'This may have been sent already: SyncView got no clear answer. Look for the Slack message or in the sent emails first. Sending again can give the client a second agreement and invoice.';
+            btn.textContent = 'Send again';
+        } else if (btn.textContent === 'Send again') {
+            err.style.display = 'none';
+            btn.textContent = 'Create agreement & send';
+        }
+    }
+
+    function _siSubmit(again) {
         const err = document.getElementById('siErr');
         const d = _siSerialize();
         const miss = _siValidate(d);
         if (miss.length) {
             _siShowMissing(miss);
+            return;
+        }
+        if (again !== true && _siSentList().some(_siSentSame(d))) {
+            _siSayUnsure();
+            showConfirm('Send it again?', 'This may have been sent already. Look for the Slack message or in the sent emails first. If it was, the client gets a second agreement and invoice.', () => _siSubmit(true), 'Not sent, send again');
             return;
         }
         err.style.display = 'none';
@@ -1165,17 +1196,24 @@ import { _svWait } from './133-core-loading-skeletons.js';
             })
         } : { submission };
         if (preview) svBusyText(btn, 'Sending agreement...');
+        const before = _siSentList().filter(_siSentSame(submission)), offline = navigator.onLine === false;
+        _siSentKeep(submission, [{ email: submission.client_email, name: submission.client_name.toLowerCase() }]);
         _obPost(SALES_INTAKE_SUBMIT_URL, payload, 45000)
             .then(resp => {
+                _siSentKeep(submission, []);
                 _siAgreementPreview = null;
                 try { localStorage.removeItem(SI_DRAFT_KEY); } catch (e) {}
                 _siShowDone(submission, resp || {});
             })
             .catch(e => {
                 _writeUiRecordSaveFailure('sales_intake', 'sales_intake_submit', e, null, {});
+                const sure = /^HTTP 4(?!08)/.test(e && e.message) || offline && navigator.onLine === false;   // refused, or no internet: this one was not sent
+                if (sure) _siSentKeep(submission, before);
                 btn.disabled = false; btn.textContent = 'Create agreement & send';
                 err.style.display = 'block';
                 err.textContent = 'Could not send the intake (' + ((e && e.message) || 'network error') + '). Nothing was lost — your answers are saved in this browser. Try again in a minute.';
+                _siSayUnsure();
+                if (!sure && !document.getElementById('siErr')?.checkVisibility()) showToast('The sales intake may not have been sent. Open Sales intake to check.');
             });
     }
 
