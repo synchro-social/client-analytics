@@ -1780,6 +1780,7 @@ import {
                 && post._canonicalCommentReads[String(deliverableId || '')];
             const verified = read && read.clientSurface;
             return expected
+                && read
                 && read.status === 'ready'
                 && read.client === true
                 && _prodClientCommentSurfaceKey(verified)
@@ -2704,6 +2705,14 @@ import {
                     client: false,
                     status: 'client_surface_unverifiable'
                 };
+            }
+            /* A client page asks for this thread only when Notes is opened, but checking the link happens on the
+               first change request too. After that request the gate used to answer "linked, still loading" for a
+               thread nobody had asked for: the client's own notes disappeared from the open page, and the next
+               request from it was refused with a code error (2026-12-24). Until the thread is asked for, the page
+               keeps what it does on a fresh load: the card's own notes, sent through the client front door. */
+            if (_isClientLink && !state) {
+                return { linked: false, ready: false, client: false, status: 'client_read_not_started' };
             }
             const exactClientBinding = !_isClientLink || !!(
                 expectedClientSurface

@@ -21,6 +21,8 @@
  *     else is signed in. FAILED ON MAIN: it waited until his review page was opened again.
  * 16. The part changed meanwhile, or the save is refused: that page says so, and a refusal is still on his board later.
  * 17. He is back on his review page while that page's save still runs: it lands once and the card does not wait again.
+ * 18. The same from the graphics, video and Alfred's boards: what was pressed there lands from any other SyncView page, once.
+ *     FAILED ON MAIN: it waited until that board was opened again.
  * 11. The row under the video is drawn again while he types (the Undo message comes and goes): every letter stays.
  */
 const { chromium } = require('playwright');
@@ -41,8 +43,8 @@ const statuses = t => { const seen = new Set(); return bodies(t).filter(b => b.o
 async function until(fn, ms) { const t0 = Date.now(); while (Date.now() - t0 < ms) { if (await fn()) return true; await sleep(100); } return false; }
 const press = (t, sel) => inS(t.page, sel).first().click();
 const settled = t => until(() => t.page.evaluate(() => !window.svReviewSaveBusy()).catch(() => false), 20000);
-async function goKasper(t, origin) {
-  await t.page.goto(origin + '/index.html', { waitUntil: 'domcontentloaded' });
+async function goKasper(t, origin, query = '') {
+  await t.page.goto(origin + '/index.html' + query, { waitUntil: 'domcontentloaded' });
   await t.page.waitForFunction(() => typeof navTo === 'function', null, { timeout: 30000 });
   await t.page.evaluate(name => { try { _syncviewStaffIdentityVerified = true; } catch (e) {} try { wlMergeClientsFromSheet([name]); } catch (e) {} navTo('kasper'); }, CLIENT);
   await t.page.waitForFunction(() => { const r = (document.getElementById('svReviewStage') || {}).shadowRoot; return !!(r && r.querySelector('#l2bar button')) && !_kasperState.loading && !_kasperState.freshUnpainted; }, null, { timeout: 30000 });
@@ -247,6 +249,38 @@ const PRESSES = {
       expect(PRESSES['approve all'].once(t), '17: once (' + statuses(t).length + ' status saves)');
       expect(!(await t.page.evaluate(() => _kasperState.items.some(i => i.post.id === 'rs1' && ['video', 'graphic', 'caption'].some(k => i.post[k + '_status'] === 'Kasper Approval')))), '17: the card does not wait for him again');
     });
+    /* The side boards: the same page at another address, so any other SyncView page has none of their rules. */
+    const BOARDS = { graphics: ['graphic', 'Rocio Approval', 'rocio_approval', 'For SMM Approval'], video: ['video', 'Video Review', 'video_review', 'For SMM Approval'], alfred: ['video', 'Alfred Review', 'alfred_review', 'Kasper Approval'] };
+    for (const [board, [part, at, native, next]] of Object.entries(BOARDS)) {
+      const wait = async t => {
+        card(t)[part + '_status'] = at;
+        Object.values(t.state.nativeRows).filter(r => r.id === card(t)[part + '_deliverable_id']).forEach(r => { r.status = native; });
+        await t.page.goto('about:blank');
+        await goKasper(t, origin, '?board=' + board);
+      };
+      const approve = { go: t => press(t, '[data-ok="' + part + '"]') };
+      await run('18', 'approved on the ' + board + ' board, and another SyncView page is opened', async t => {
+        await wait(t);
+        await cutOff(t, approve);
+        expect(card(t)[part + '_status'] === at, '18: ' + board + ': the server has nothing yet');
+        await goCalendar(t, origin);
+        const mine = () => t.page.evaluate(() => [history.length, localStorage.getItem('syncview_nav'), JSON.stringify(Object.entries(sessionStorage).sort())].join(' '));
+        await sleep(1500);
+        const before = await mine();
+        expect(await until(() => card(t)[part + '_status'] === next, 30000), '18: ' + board + ': the approval lands from there (' + card(t)[part + '_status'] + ')');
+        expect(await until(() => t.page.evaluate(() => !document.querySelector('iframe[name="sv-board-presses"]') && !Object.keys(localStorage).some(k => /^syncview_kasper_press_v1/.test(k))), 15000), '18: ' + board + ': and nothing of it is left behind');
+        expect(statuses(t).length === 1 && await mine() === before, '18: ' + board + ': once, and this tab is as it was: Back, the page it opens on, its own notes (' + statuses(t).length + ')');
+        expect(!(await said(t, /not saved|did not go through/i)) && !t.errors.length, '18: ' + board + ': nothing says it was refused (' + t.errors.join(' | ') + ')');
+      });
+      if (board === 'graphics') await run('18', 'the thumbnail changed before the other page is open', async t => {
+        await wait(t);
+        await cutOff(t, approve);
+        Object.assign(card(t), { thumbnail_url: 'https://f.io/anotherpicture', graphic_status_at: new Date().toISOString(), updated_at: new Date().toISOString() });
+        await goCalendar(t, origin);
+        expect(await until(() => said(t, /changed after you pressed/), 25000), '18: the page in front says it changed');
+        expect(card(t).graphic_status === at && !statuses(t).length, '18: the picture never seen is not approved');
+      });
+    }
     await run('8', 'the part changed after he pressed', async t => {
       hold(t);
       await PRESSES.approve.go(t);

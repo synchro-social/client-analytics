@@ -79,14 +79,43 @@ const eq = (a, b, m) => { assert.deepEqual(a, b, m); checks++; };
   ok(/evaluateOnNewDocument/.test(ai.preNavigationHooks) && /assets\.frame\.io/.test(ai.preNavigationHooks) && /22000/.test(ai.pageFunction), 'the injected recorder and the 22 second page function are carried over');
   eq(A.mediaUrlFromApify([{ videoUrl: 'https://assets.frame.io/a?x=1&amp;y=2' }]), 'https://assets.frame.io/a?x=1&y=2', 'Apify URL is unescaped like n8n');
 
-  // --- Whisper: same model version and settings as n8n; every output shape
-  eq(L.WHISPER_VERSION, '4d50797290df275329f202e48c76360b3f22b08d28c196cbc54600319435f8d2', 'same Replicate Whisper version as n8n');
-  eq(L.WHISPER_INPUT, { model: 'large-v3', transcription: 'plain text' }, 'same Whisper settings as n8n');
-  eq(L.transcriptFromPrediction({ status: 'succeeded', output: { transcription: ' hi ' } }), 'hi', 'output.transcription');
-  eq(L.transcriptFromPrediction({ status: 'succeeded', output: [{ text: 'a' }, { text: 'b' }] }), 'a b', 'segment list');
-  eq(L.transcriptFromPrediction({ status: 'succeeded', output: 'plain' }), 'plain', 'plain string');
-  assert.throws(() => L.transcriptFromPrediction({ status: 'failed', error: 'boom' }), /Transcription failed/); checks++;
-  assert.throws(() => L.transcriptFromPrediction({ status: 'succeeded', output: { transcription: '  ' } }), /no speech/); checks++;
+  // --- the transcription request and ElevenLabs' answers (the video's words; Replicate's Whisper until 24 Dec 2026)
+  eq(Object.fromEntries(L.scribeForm('https://assets.frame.io/v.mp4')), { model_id: 'scribe_v2', tag_audio_events: 'false', source_url: 'https://assets.frame.io/v.mp4' }, 'the link goes along, words only, no "(laughter)"');
+  eq(L.transcriptFromScribe(200, '{"text":" hi there ","words":[]}'), 'hi there', 'the text of the answer');
+  assert.throws(() => L.transcriptFromScribe(200, '{"text":"  "}'), /no speech/); checks++;
+  assert.throws(() => L.transcriptFromScribe(200, 'oops'), /no output/); checks++;
+  assert.throws(() => L.transcriptFromScribe(401, '{"detail":{"status":"quota_exceeded"}}'), /out of credits/); checks++;
+  assert.throws(() => L.transcriptFromScribe(401, '{"detail":{"status":"invalid_api_key"}}'), /did not accept the key/); checks++;
+  assert.throws(() => L.transcriptFromScribe(422, '{"detail":"https://assets.frame.io/secret"}'), (e) => e.message === 'Transcription could not start (ElevenLabs 422)'); checks++;
+
+  // --- "too many at once" (429): wait and try again. Eight captions failed on it from October to 23 Dec 2026, the
+  // last one two seconds before another one.
+  {
+    const from = HANDLER.indexOf('async function transcribe('), to = HANDLER.indexOf('async function readCaptionPrompt(');
+    const js = HANDLER.slice(from, to).replace('(job: Job, mediaUrl: string): Promise<string>', '(job, mediaUrl)');
+    const run = async (answers, cancelAt) => {
+      const waits = []; let starts = 0, cancelChecks = 0;
+      const fetch = async (url, init) => {
+        if (url !== 'STT' || init.method !== 'POST' || init.headers['xi-api-key'] !== 'k' || init.body.get('source_url') !== 'm') throw new Error('unexpected call');
+        const a = answers[Math.min(starts++, answers.length - 1)];
+        if (a === 'hang') return await new Promise((_, no) => init.signal.addEventListener('abort', () => no(new Error('stopped'))));
+        if (a === 'drop') throw new Error('socket closed');
+        return { status: a, text: async () => (a === 200 ? '{"text":"words"}' : '{}') };
+      };
+      const sleep = async (ms) => { if (ms === L.THROTTLE_WAIT_MS) waits.push(ms); else await new Promise((r) => setTimeout(r, 5)); };
+      const transcribe = new Function('fetch', 'elevenKey', 'ELEVENLABS_STT_URL', 'scribeForm', 'THROTTLE_TRIES', 'THROTTLE_WAIT_MS', 'sleep', 'checkCancel', 'checkBudget', 'POLL_MS', 'transcriptFromScribe', js + '\nreturn transcribe;')(
+        fetch, () => 'k', 'STT', L.scribeForm, L.THROTTLE_TRIES, L.THROTTLE_WAIT_MS, sleep, async () => { if (++cancelChecks === cancelAt) throw new Error('canceled'); }, () => {}, 1, L.transcriptFromScribe);
+      const out = await transcribe({}, 'm').catch((e) => 'ERR ' + e.message);
+      return [out, starts, waits.length];
+    };
+    eq(await run([200]), ['words', 1, 0], 'no wait when ElevenLabs takes it');
+    eq(await run([429, 429, 200]), ['words', 3, 2], 'a throttled start is tried again');
+    eq(await run([429]), ['ERR Transcription could not start (ElevenLabs 429)', 5, 4], 'and gives up after five');
+    eq(await run([500, 200]), ['ERR Transcription could not start (ElevenLabs 500)', 1, 0], 'any other refusal is not repeated: it may have been billed');
+    eq(await run(['drop', 200]), ['ERR Transcription failed (no answer from ElevenLabs). Try again.', 1, 0], 'a lost connection is not repeated either');
+    eq(await run([429, 200], 1), ['ERR canceled', 1, 1], 'a cancel pressed while waiting stops it');
+    eq(await run(['hang'], 1), ['ERR canceled', 1, 0], 'a cancel pressed during the transcription stops it');
+  }
 
   // --- the model and the default prompt are n8n's
   eq([L.MODEL, L.MAX_TOKENS], ['claude-sonnet-4-6', 1500], 'same model and token cap as n8n');
@@ -149,7 +178,7 @@ const eq = (a, b, m) => { assert.deepEqual(a, b, m); checks++; };
   // --- handler wiring
   ok(/authorizeStaffKey\(key, \["admin", "smm", "creative"\]\)/.test(HANDLER), 'a staff role key is required, same roles as caption-jobs');
   ok(/x-syncview-client-token[\s\S]{0,80}staff_only/.test(HANDLER), 'client review links are refused');
-  ok(/Deno\.env\.get\(k\)/.test(HANDLER) && /env\("ANTHROPIC_API_KEY"\)/.test(HANDLER) && /env\("REPLICATE_API_TOKEN"\)/.test(HANDLER), 'the AI keys come from Supabase secrets');
+  ok(/Deno\.env\.get\(k\)/.test(HANDLER) && /env\("ANTHROPIC_API_KEY"\)/.test(HANDLER) && /env\("ELEVENLABS_KEY"\)/.test(HANDLER) && !/replicate/i.test(HANDLER), 'the AI keys come from Supabase secrets');
   ok(!/sk-ant-|r8_[A-Za-z0-9]{10}/.test(HANDLER + RULES_SRC + read('supabase/functions/caption-generate/logic.mjs')), 'no key is written in the source');
   ok(/from\("caption_prompts"\)\.select\("prompt"\)\.eq\("client_slug", job\.client\)/.test(HANDLER), 'the client prompt is read from caption_prompts');
   ok(/contents\/clients\/\$\{folder\}\/voice\.md/.test(HANDLER) && /BRAIN_GITHUB_TOKEN/.test(HANDLER), 'the voice is read from the brain repository, as the brain function does');

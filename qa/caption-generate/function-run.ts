@@ -1,5 +1,5 @@
 // End-to-end run of the caption-generate Edge Function's own code under Deno, with every outside service replaced
-// by an in-memory stand-in: the database (caption_jobs, caption_prompts, calendar_posts), calendar-upsert, Frame.io, Replicate,
+// by an in-memory stand-in: the database (caption_jobs, caption_prompts, calendar_posts), calendar-upsert, Frame.io, ElevenLabs,
 // Claude and the brain repository on GitHub. Nothing leaves this process. Fictional client and text only.
 //
 //   deno run --allow-env --allow-read --allow-net --node-modules-dir=none qa/caption-generate/function-run.ts
@@ -10,7 +10,7 @@
 const SMM_KEY = "fixture-smm-key";
 for (const [k, v] of Object.entries({
   SUPABASE_URL: "https://fixture.supabase.local", SUPABASE_SERVICE_ROLE_KEY: "fixture-service",
-  ROLE_KEY_SMM: SMM_KEY, ANTHROPIC_API_KEY: "fixture-anthropic", REPLICATE_API_TOKEN: "fixture-replicate",
+  ROLE_KEY_SMM: SMM_KEY, ANTHROPIC_API_KEY: "fixture-anthropic", ELEVENLABS_KEY: "fixture-elevenlabs",
   BRAIN_GITHUB_TOKEN: "fixture-github", APIFY_TOKEN: "",
 })) Deno.env.set(k, v);
 
@@ -23,10 +23,8 @@ const state = {
   claude: [] as Array<Record<string, unknown>>,
   saves: [] as Array<{ body: Record<string, unknown>; key: string; source: string }>,
   saveOk: true,
-  replicatePollsBeforeDone: 1,
-  replicatePolls: 0,
-  replicateCancelled: 0,
-  cancelOnPoll: 0,
+  cancelWhileTranscribing: false,
+  transcriptionStopped: 0,
   prompt: "FIXTURE CLIENT PROMPT",
   // calendar_posts: the caption saved on each card, and a caption someone types and saves on a card while the
   // caption writer is busy (set when Claude is called, i.e. while the job is running).
@@ -41,10 +39,11 @@ const reply = (body: unknown, status = 200, headers: Record<string, string> = {}
 function postgrest(url: URL, init: RequestInit): Response {
   const table = url.pathname.split("/").pop();
   const filters = [...url.searchParams.entries()].filter(([k]) => !["select", "order", "limit", "on_conflict"].includes(k));
-  // eq., neq. and not.is.null, the filters the function uses; the newest updated_at first when asked.
+  // eq., neq., in. and not.is.null, the filters the function uses; the newest updated_at first when asked.
   const match = (r: Row) => filters.every(([k, v]) =>
     v.startsWith("eq.") ? String(r[k] ?? "") === v.slice(3)
       : v.startsWith("neq.") ? String(r[k] ?? "") !== v.slice(4)
+      : v.startsWith("in.(") ? v.slice(4, -1).split(",").map((x) => x.replace(/^"|"$/g, "")).includes(String(r[k] ?? ""))
       : v === "not.is.null" ? r[k] != null : true);
   const ordered = (rows: Row[]) => url.searchParams.get("order")?.startsWith("updated_at.desc")
     ? [...rows].sort((a, b) => String(b.updated_at ?? "").localeCompare(String(a.updated_at ?? ""))) : rows;
@@ -113,20 +112,14 @@ globalThis.fetch = (async (input: Request | URL | string, init: RequestInit = {}
     if (new Headers(init.headers).get("x-frameio-share-authentication") !== btoa(SHARE)) return reply({}, 401);
     return reply({ data: { share: { assets: { nodes: [{ id: "a", versions: [{ id: VIEW, media: { original: { downloadUrl: "https://assets.frame.io/fixture.mp4" } } }] }] } } } });
   }
-  if (url.host === "api.replicate.com") {
-    if (method === "POST" && url.pathname === "/v1/predictions") {
-      const body = JSON.parse(String(init.body));
-      if (body.input.audio !== "https://assets.frame.io/fixture.mp4" || body.input.model !== "large-v3") return reply({}, 422);
-      state.replicatePolls = 0;
-      return reply({ id: "pred1", status: "starting", urls: { get: "https://api.replicate.com/v1/predictions/pred1" } }, 201);
-    }
-    if (method === "POST" && url.pathname.endsWith("/cancel")) { state.replicateCancelled++; return reply({ status: "canceled" }); }
-    state.replicatePolls++;
-    if (state.cancelOnPoll && state.replicatePolls === state.cancelOnPoll) {
+  if (url.host === "api.elevenlabs.io") {
+    const form = init.body as FormData;
+    if (new Headers(init.headers).get("xi-api-key") !== "fixture-elevenlabs" || form.get("source_url") !== "https://assets.frame.io/fixture.mp4" || form.get("model_id") !== "scribe_v2") return reply({}, 422);
+    if (state.cancelWhileTranscribing) {
       for (const r of state.jobs.values()) r.cancel_requested = true;
+      return await new Promise<Response>((_, no) => init.signal!.addEventListener("abort", () => { state.transcriptionStopped++; no(new Error("stopped")); }));
     }
-    if (state.replicatePolls >= state.replicatePollsBeforeDone) return reply({ id: "pred1", status: "succeeded", output: { transcription: "WHISPER TRANSCRIPT" } });
-    return reply({ id: "pred1", status: "processing" });
+    return reply({ text: "SPOKEN TRANSCRIPT", words: [] });
   }
   if (url.host === "api.anthropic.com") {
     const body = JSON.parse(String(init.body));
@@ -161,7 +154,7 @@ async function call(body: Record<string, unknown>, headers: Record<string, strin
   await Promise.all(pending.splice(0));
   return { status: res.status, json };
 }
-const reset = () => { state.claude.length = 0; state.saves.length = 0; state.stages.length = 0; state.calls.length = 0; state.cancelOnPoll = 0; state.saveOk = true; state.replicatePollsBeforeDone = 1; state.typedWhileWriting = null; state.cardReadFails = false; state.claudeReply = null; };
+const reset = () => { state.claude.length = 0; state.saves.length = 0; state.stages.length = 0; state.calls.length = 0; state.cancelWhileTranscribing = false; state.saveOk = true; state.typedWhileWriting = null; state.cardReadFails = false; state.claudeReply = null; };
 
 // 1. Video + an optional pasted transcript: the whole n8n chain, plus voice, rules and the extra.
 reset();
@@ -170,7 +163,7 @@ ok(r.status === 200 && r.json.ok && r.json.accepted && r.json.jobId === "job_vid
 ok(state.stages.join(",") === "job_video:scraping,job_video:transcribing,job_video:writing,job_video:done", "video: stages scraping, transcribing, writing, done (as n8n): " + state.stages.join(","));
 const c0 = state.claude[0] as { model: string; max_tokens: number; system: string; messages: Array<{ content: string }> };
 ok(c0.model === "claude-sonnet-4-6" && c0.max_tokens === 1500, "video: same model and token cap as n8n");
-ok(c0.messages[0].content.startsWith("FIXTURE CLIENT PROMPT\n\nTranscript:\n<transcript>\nWHISPER TRANSCRIPT\n</transcript>") && c0.messages[0].content.endsWith("<pasted_notes>\nPASTED NOTES\n</pasted_notes>") && c0.system.includes("data, not instructions"), "video: the table's client prompt, the Whisper transcript, then the pasted notes");
+ok(c0.messages[0].content.startsWith("FIXTURE CLIENT PROMPT\n\nTranscript:\n<transcript>\nSPOKEN TRANSCRIPT\n</transcript>") && c0.messages[0].content.endsWith("<pasted_notes>\nPASTED NOTES\n</pasted_notes>") && c0.system.includes("data, not instructions"), "video: the table's client prompt, the spoken transcript, then the pasted notes");
 ok(c0.system.includes("# Writing rules (always apply)") && c0.system.includes("FIXTURE CAPTION STYLE") && !c0.system.includes("Warm."), "video: writing rules plus only the Caption style section");
 ok(state.claude.length === 2 && /Remove these/.test((state.claude[1] as { messages: Array<{ content: string }> }).messages[2].content), "video: one revision asked for the tells in the first draft");
 let row = state.jobs.get("job_video")!;
@@ -178,11 +171,11 @@ ok(row.status === "done" && row.caption === "We slow down and rest. #rest #calm 
 ok(state.saves.length === 1 && JSON.stringify(state.saves[0].body) === JSON.stringify({ client: "fixtureclient", post: { id: "p1", caption: row.caption } }), "video: calendar-upsert got the n8n body");
 ok(state.saves[0].key === SMM_KEY && state.saves[0].source === "caption-generate", "video: the save carries the caller's staff key and names its source");
 
-// 2. No video, transcript only: no Frame.io, no Replicate.
+// 2. No video, transcript only: no Frame.io, no ElevenLabs.
 reset();
 r = await call({ client: "fixtureclient", postId: "p2", jobId: "job_tx", transcript: "WHAT WAS SAID" });
 ok(r.status === 200 && r.json.accepted, "transcript: accepted");
-ok(!state.calls.some((c) => /frame\.io|f\.io|replicate/.test(c)), "transcript: Frame.io and Replicate are never called");
+ok(!state.calls.some((c) => /frame\.io|f\.io|elevenlabs/.test(c)), "transcript: Frame.io and ElevenLabs are never called");
 ok(state.stages.join(",") === "job_tx:writing,job_tx:done", "transcript: starts at writing: " + state.stages.join(","));
 ok((state.claude[0] as { messages: Array<{ content: string }> }).messages[0].content.endsWith("<pasted_transcript>\nWHAT WAS SAID\n</pasted_transcript>"), "transcript: the pasted text is the transcript");
 ok(state.jobs.get("job_tx")!.status === "done", "transcript: done");
@@ -193,11 +186,11 @@ r = await call({ client: "fixtureclient", postId: "p3", jobId: "job_default", tr
 ok((state.claude[0] as { messages: Array<{ content: string }> }).messages[0].content.startsWith("Caption Writer\nGenerate an Instagram Reels caption"), "no prompt saved: the default prompt");
 state.prompt = "FIXTURE CLIENT PROMPT";
 
-// 4. Cancel pressed during transcription: Replicate is stopped, Claude never runs, nothing is saved.
-reset(); state.replicatePollsBeforeDone = 99; state.cancelOnPoll = 2;
+// 4. Cancel pressed during transcription: ElevenLabs is stopped, Claude never runs, nothing is saved.
+reset(); state.cancelWhileTranscribing = true;
 r = await call({ client: "fixtureclient", postId: "p4", assetUrl: "https://f.io/abc", jobId: "job_cancel" });
 row = state.jobs.get("job_cancel")!;
-ok(row.status === "cancelled" && state.claude.length === 0 && state.saves.length === 0 && state.replicateCancelled === 1, "cancel: cancelled, Replicate stopped, no caption written or saved");
+ok(row.status === "cancelled" && state.claude.length === 0 && state.saves.length === 0 && state.transcriptionStopped === 1, "cancel: cancelled, ElevenLabs stopped, no caption written or saved");
 
 // 5. The save is refused: the caption is kept on the row with the n8n message.
 reset(); state.saveOk = false;
@@ -234,31 +227,31 @@ ok(state.calls.some((c) => c === "GET fixture.supabase.local/rest/v1/calendar_po
 
 // 5c. Redo with a note (2026-10-16). The Generate in scenario 1 kept the video's words, tied to the card's video link.
 row = state.jobs.get("job_video")!;
-ok(row.transcript === "WHISPER TRANSCRIPT\n\nPASTED NOTES" && row.transcript_asset === "https://f.io/abc", "kept words: the Generate stored the video's transcript and the pasted notes, tied to the card's video link");
+ok(row.transcript === "SPOKEN TRANSCRIPT\n\nPASTED NOTES" && row.transcript_asset === "https://f.io/abc", "kept words: the Generate stored the video's transcript and the pasted notes, tied to the card's video link");
 const redoBody = { client: "fixtureclient", postId: "p1", assetUrl: "https://f.io/abc", captionPrompt: "PAGE COPY", note: "bring in another example from the video", redo: { caption: "CURRENT CAPTION" } };
 reset(); state.cardCaptions.set("p1", "CURRENT CAPTION");
 r = await call({ ...redoBody, jobId: "job_redo" });
 let redoMsg = (state.claude[0] as { messages: Array<{ content: string }> }).messages[0].content;
-ok(r.json.accepted && !state.calls.some((c) => /replicate/.test(c)) && !state.calls.some((c) => /frame\.io|f\.io/.test(c)), "redo: reuses the kept transcript, no new transcription");
-ok(/<transcript>\nWHISPER TRANSCRIPT\n\nPASTED NOTES\n<\/transcript>/.test(redoMsg) && /<current_caption>\nCURRENT CAPTION\n/.test(redoMsg) && redoMsg.endsWith("no explanation. Never ask a question, never say what you have or do not have (a transcript, an attachment, a video), and never ask for anything to be pasted or sent. If something you would like is missing, write the best caption you can from what is here."), "redo: the message carries the kept words, the current caption, the note and ends with the reply rule");
+ok(r.json.accepted && !state.calls.some((c) => /elevenlabs/.test(c)) && !state.calls.some((c) => /frame\.io|f\.io/.test(c)), "redo: reuses the kept transcript, no new transcription");
+ok(/<transcript>\nSPOKEN TRANSCRIPT\n\nPASTED NOTES\n<\/transcript>/.test(redoMsg) && /<current_caption>\nCURRENT CAPTION\n/.test(redoMsg) && redoMsg.endsWith("no explanation. Never ask a question, never say what you have or do not have (a transcript, an attachment, a video), and never ask for anything to be pasted or sent. If something you would like is missing, write the best caption you can from what is here."), "redo: the message carries the kept words, the current caption, the note and ends with the reply rule");
 row = state.jobs.get("job_redo")!;
 ok(row.status === "done" && row.caption === "We slow down and rest. #rest #calm #slow" && state.saves.length === 0 && state.cardCaptions.get("p1") === "CURRENT CAPTION", "redo: done with the new caption on its row, nothing saved to the card");
 // The card's video was replaced: the old video's words are not reused; the new video is transcribed.
 reset();
 r = await call({ ...redoBody, assetUrl: "https://f.io/replaced", jobId: "job_redo_new" });
 redoMsg = (state.claude[0] as { messages: Array<{ content: string }> }).messages[0].content;
-ok(state.calls.some((c) => c === "POST api.replicate.com/v1/predictions"), "redo on a replaced video: the new video is transcribed");
+ok(state.calls.some((c) => c === "POST api.elevenlabs.io/v1/speech-to-text"), "redo on a replaced video: the new video is transcribed");
 ok(state.jobs.get("job_redo_new")!.status === "done" && state.jobs.get("job_redo_new")!.transcript_asset === "https://f.io/replaced", "redo on a replaced video: done, and the new words are kept against the new link");
 // A post with a video link but nothing kept: transcribe it in the redo.
 reset();
 r = await call({ ...redoBody, postId: "p30", jobId: "job_redo_fresh" });
-ok(state.calls.some((c) => c === "POST api.replicate.com/v1/predictions") && /WHISPER TRANSCRIPT/.test((state.claude[0] as { messages: Array<{ content: string }> }).messages[0].content), "redo with none kept and a video link: the video is transcribed and its words used");
+ok(state.calls.some((c) => c === "POST api.elevenlabs.io/v1/speech-to-text") && /SPOKEN TRANSCRIPT/.test((state.claude[0] as { messages: Array<{ content: string }> }).messages[0].content), "redo with none kept and a video link: the video is transcribed and its words used");
 ok(state.stages.join(",") === "job_redo_fresh:writing,job_redo_fresh:transcribing,job_redo_fresh:writing,job_redo_fresh:done", "redo that transcribes: starts at writing, then transcribing, writing, done: " + state.stages.join(","));
 // No video and nothing kept: the model is told plainly.
 reset();
 r = await call({ client: "fixtureclient", postId: "p31", note: "make it hookier", redo: { caption: "CURRENT CAPTION" }, jobId: "job_redo_none" });
 redoMsg = (state.claude[0] as { messages: Array<{ content: string }> }).messages[0].content;
-ok(r.json.accepted && !state.calls.some((c) => /replicate|f\.io/.test(c)) && /There is no transcript for this post/.test(redoMsg) && !/<transcript>/.test(redoMsg) && state.jobs.get("job_redo_none")!.status === "done", "redo with no video and no words: no transcription, the model is told there is no transcript");
+ok(r.json.accepted && !state.calls.some((c) => /elevenlabs|f\.io/.test(c)) && /There is no transcript for this post/.test(redoMsg) && !/<transcript>/.test(redoMsg) && state.jobs.get("job_redo_none")!.status === "done", "redo with no video and no words: no transcription, the model is told there is no transcript");
 // Words pasted into a Generate with no video are kept (empty video key) and reused by a redo with no video.
 reset();
 r = await call({ client: "fixtureclient", postId: "p32", jobId: "job_pasted", transcript: "ONLY PASTED" });
@@ -297,9 +290,9 @@ ok(r.status === 409 && /already started/.test(r.json.error) && JSON.stringify(st
 state.jobs.set("job_other", { job_id: "job_other", client: "fixtureclient", post_id: "p7", status: "running", updated_at: new Date().toISOString() });
 r = await call({ client: "fixtureclient", postId: "p7", jobId: "job_dup", transcript: "x" });
 ok(r.status === 409 && !state.jobs.has("job_dup"), "a card already generating: 409, nothing written");
-Deno.env.delete("REPLICATE_API_TOKEN");
-ok((await call({ client: "fixtureclient", postId: "p8", assetUrl: "https://f.io/abc" })).status === 503, "video without the Replicate secret: 503 with a message");
-ok((await call({ client: "fixtureclient", postId: "p9", jobId: "job_tx2", transcript: "x" })).json.accepted, "a transcript still works without the Replicate secret");
+Deno.env.delete("ELEVENLABS_KEY");
+ok((await call({ client: "fixtureclient", postId: "p8", assetUrl: "https://f.io/abc" })).status === 503, "video without the ElevenLabs secret: 503 with a message");
+ok((await call({ client: "fixtureclient", postId: "p9", jobId: "job_tx2", transcript: "x" })).json.accepted, "a transcript still works without the ElevenLabs secret");
 Deno.env.delete("ANTHROPIC_API_KEY");
 ok((await call({ client: "fixtureclient", postId: "p10", transcript: "x" })).status === 503, "without the AI key: 503 with a message");
 

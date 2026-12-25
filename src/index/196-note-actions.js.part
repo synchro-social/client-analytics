@@ -479,7 +479,7 @@ import { _sxrCommentsFor, _sxrNoteOnCard, _sxrOpenCommentsPid, _sxrRedrawNotes }
         });
         if (open) _noteActsArm();
     }
-    window.addEventListener('storage', ev => { if (ev.key === NOTE_ACTS_KEY && ev.newValue && !_isClientLink) _noteActsArm(); });
+    window.addEventListener('storage', ev => { if (ev.key === NOTE_ACTS_KEY && ev.newValue && typeof _isClientLink !== 'undefined' && !_isClientLink) _noteActsArm(); });
     // A page that goes away hands its unfinished entries to the next one at once.
     window.addEventListener('pagehide', () => {
         if (!_noteActs.size) return;

@@ -790,13 +790,13 @@ import { SXR_CACHE_PREFIX } from './270-samples-model.js';
            seconds. */
         const PROD_CACHE_SOON_MS = 5000;
         let _prodCacheTimer = 0;
-        function _prodCacheSoon() {
+        function _prodCacheSoon(wait = PROD_CACHE_SOON_MS) {
             if (_prodCacheTimer) return;
             const mine = _prodCacheTimer = setTimeout(() => (window.requestIdleCallback || setTimeout)(() => {
                 if (_prodCacheTimer !== mine) return;   // signed out meanwhile
                 _prodCacheTimer = 0;
                 _prodCacheWrite(_prodState);
-            }), PROD_CACHE_SOON_MS);
+            }), wait);
         }
         // Drop the first-paint snapshot. It caches clients/members/batches/
         // deliverables/authority from an authorized session; once staff sign out,
@@ -3395,7 +3395,7 @@ export {
   _prodApplyDisplayPrefs, _prodArtifactStatus, _prodAssetState, _prodAssetWith,
   _prodAssigneeOptionsState, _prodAssigneeTeams, _prodBatchFileFor, _prodBatchFilesReread, _prodBoardStatus,
   _prodBrowserProjectionMissing, _prodBrowserProjectionRows, _prodById, _prodCacheEnabled, _prodCacheIsTerminal,
-  _prodCachePurge, _prodCacheSoon, _prodCacheWrite,
+  _prodCachePurge, _prodCacheSoon, 
   _prodCarryBatchDescriptions, _prodClientRows, _prodDeliverableLive, _prodEnabled,
   _prodEnsureAssets, _prodEnsureAssigneeOptions, _prodEnsureBatchFiles, _prodEnsureLabels,
   _prodAuthorityTake, _prodFetchAuthority, _prodFetchNativeEpochTeams, _prodHasOwn, _prodHashText, _prodHeaders,

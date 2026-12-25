@@ -14,7 +14,7 @@ import { _isClientLink } from './260-production-refresh-boot.js';
     const SV_USAGE_MAX_MS = 60000;      // still loading after a minute: recorded without a time
     const SV_USAGE_QUEUE_MAX = 40;
     function _svUsageOff() {
-        try { return _isClientLink || navigator.webdriver === true; } catch (e) { return true; }
+        try { return _isClientLink || navigator.webdriver === true || window.name === 'sv-board-presses'; } catch (e) { return true; }   // nobody opened that one (306)
     }
     // A loading skeleton the person can see (every page draws skeletons while it loads).
     function _svUsageLoading() {

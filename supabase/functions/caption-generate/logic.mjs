@@ -1,13 +1,12 @@
 // Pure logic for the caption-generate Edge Function. Nothing here touches a network, so the unit test runs it under
 // Node. The steps copy the n8n workflow "SyncView Calendar — Generate Caption" (read 2026-10-09, read only):
-// same request body, same Frame.io lookup, same Whisper settings, same default prompt, same model and token cap,
+// same request body, same Frame.io lookup, same default prompt, same model and token cap,
 // same caption_jobs stages and the same saved body for calendar-upsert. What is new: the client's Brain voice, the
 // fixed writing rules (writing-rules.mjs) and a transcript a person pastes in.
 
 export const MODEL = 'claude-sonnet-4-6';           // the model the n8n "Generate Caption with Claude" step calls
 export const MAX_TOKENS = 1500;                      // the n8n step's cap
-export const WHISPER_VERSION = '4d50797290df275329f202e48c76360b3f22b08d28c196cbc54600319435f8d2';
-export const WHISPER_INPUT = { model: 'large-v3', transcription: 'plain text' };
+export const SCRIBE_MODEL = 'scribe_v2';
 export const TRANSCRIPT_KEEP_MAX = 40000;            // the words kept on a job for a later redo (a video plus a pasted text)
 export const TRANSCRIPT_MAX = 20000;                 // a pasted transcript longer than this is refused, not cut
 export const VOICE_MAX = 12000;                      // the Brain voice text sent to the model is cut at this length
@@ -118,21 +117,28 @@ export function pickFrameMedia(j, viewId) {
   return url && /^https:\/\/[a-z0-9.-]*frame\.io\//i.test(url) ? url : '';
 }
 
-// n8n "Extract Transcript": every output shape Replicate's Whisper has returned.
-export function transcriptFromPrediction(pred) {
-  const p = pred && typeof pred === 'object' ? pred : {};
-  if (p.status && p.status !== 'succeeded') {
-    throw new Error('Transcription ' + String(p.status) + (p.error ? ' (' + String(p.error).slice(0, 240) + ')' : ''));
+// ElevenLabs answers 429 when it is busy (too many at once): wait this long and ask again, up to this many times.
+export const THROTTLE_TRIES = 5;
+export const THROTTLE_WAIT_MS = 10000;
+
+// The fields of the transcription request. ElevenLabs downloads the video from the link itself. No tags for sounds
+// ("(laughter)"): the caption writer needs the words only.
+export function scribeForm(link) {
+  return [['model_id', SCRIBE_MODEL], ['tag_audio_events', 'false'], ['source_url', link]];
+}
+
+// ElevenLabs' answer as plain words, or an error a person can act on.
+export function transcriptFromScribe(status, text) {
+  let body = null;
+  try { body = JSON.parse(text); } catch (_e) { /* not JSON: handled below */ }
+  if (status < 200 || status > 299) {
+    const why = JSON.stringify((body && body.detail) || '');
+    if (status === 402 || /quota|credit|payment/i.test(why)) throw new Error('Transcription could not start: the ElevenLabs account is out of credits.');
+    if (status === 401 || status === 403) throw new Error('Transcription could not start: ElevenLabs did not accept the key.');
+    throw new Error('Transcription could not start (ElevenLabs ' + status + ')');
   }
-  const out = p.output;
-  if (out == null) throw new Error('Transcription returned no output');
-  let t = '';
-  if (typeof out === 'string') t = out;
-  else if (typeof out.transcription === 'string') t = out.transcription;
-  else if (typeof out.text === 'string') t = out.text;
-  else if (Array.isArray(out)) t = out.map((x) => (x && (x.text || x.transcription)) || '').join(' ');
-  else if (typeof out === 'object') t = String(out.translation || out.transcription || out.text || '');
-  t = t.trim();
+  if (!body || typeof body.text !== 'string') throw new Error('Transcription returned no output');
+  const t = body.text.trim();
   if (!t) throw new Error('The video transcript came back empty — the video may have no speech');
   return t;
 }
@@ -331,7 +337,7 @@ export function failureUpdate(jobId, message, caption) {
 
 // ---- YouTube title mode (17 Dec 2026) ----------------------------------------------------------------------------
 // The YouTube title tab's Generate. Same function, same transcript (the one a caption run already kept for this video,
-// so no second Whisper charge when there is one), the client's Brain voice and the client's own YouTube title prompt
+// so no second transcription charge when there is one), the client's Brain voice and the client's own YouTube title prompt
 // (youtube_title_prompts; empty = this default). It answers up to three titles to pick from, one per line on the job's
 // row, and never saves anything to the card: the page puts the one the person picks into the box.
 export const YT_TITLE_MAX = 100;                    // YouTube's own limit for a title

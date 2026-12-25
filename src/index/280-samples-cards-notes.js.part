@@ -12,9 +12,9 @@ import { _prodCrosswalkInFlight,
   _writeUiMergeCommittedBatch, _writeUiNativeId, _writeUiNativeStatus, _writeUiPrimeRerouteFlag,
   _writeUiPrincipalKey, _writeUiQueueDiagnostic, _writeUiRefreshAuthority,
   _writeUiRecordFailure, _writeUiRemoveCompletedRepairRefs, _writeUiReportFailure, _writeUiSnapshotRepairRefs,
-  _writeUiSourceClientSlug, _writeUiSourceEditsOnly
+  _writeUiSourceClientSlug, _writeUiSourceEditsOnly, _writeUiUnlinkedStatusRefused
 } from './120-calendar-flags-write-repair.js';
-import { _calShouldBumpThumbRevForGraphicStatus } from './130-calendar-model-cache.js';
+import { _calCompLinked, _calShouldBumpThumbRevForGraphicStatus } from './130-calendar-model-cache.js';
 import { _svClientPhoneActive, _svClientPhoneRegisterSamplesRefresh, _svPhoneNotesPresentation } from './095-shared-client.js';
 import { _svDraftClear, _svDraftNorm, _svDraftRead, _svDraftSave } from './131-core-html.js';
 import { svTypedDrop, svTypedKeep, svTypedSaved, svTypedSending } from './137-core-typed-boxes.js';
@@ -656,8 +656,12 @@ import { svTweakKeep } from './199-ask-tweak.js';
                 console.warn('[Samples] save failed', e);
                 if (gatewayAttempted && !gatewayCommitted) _writeUiReportFailure('sxr', 'status', e, { card: String(pid || '') });
                 _sxrSetCardStatus(realId, 'error', e.message || 'save failed');
+                // The line was down, or they signed out while it was on its way: it goes by itself when that is over (_sxrRetryUnsent).
+                const signedOut = retryPrincipal !== _writeUiPrincipalKey() && (Number(e?.status) === 401 || /^HTTP 401$/.test(String(e?.message)));
+                const goesAgain = signedOut || _writeRefusalIsNetworkFailure(e) || CAL_NETWORK_FAILURE_RE.test(_writeUiFailureSentence(e, ''));
+                if (goesAgain) _sxrUnsent.set(realId, retryPrincipal);
                 // A status the server refused, and said so, is not tried again after a refresh. One newer than this save stays.
-                if (!_writeRefusalIsNetworkFailure(e) && !CAL_NETWORK_FAILURE_RE.test(_writeUiFailureSentence(e, ''))) ['video_status', 'graphic_status'].forEach(key => {
+                if (!goesAgain) ['video_status', 'graphic_status'].forEach(key => {
                     if (key in edits && !(_sxrPendingEdits[realId] && key in _sxrPendingEdits[realId])) svTypedDrop('sxr', _saveSlug, realId, key);
                 });
                 const iErr = sxrState.posts.findIndex(p => p.id === realId);
@@ -699,6 +703,22 @@ import { svTweakKeep } from './199-ask-tweak.js';
             }
         }
     }
+
+    /* SAVES THE LINE CUT OFF go again by themselves when it is back, as on the Calendar (_calRetryNetworkFailedSaves). Until
+       24 Dec 2026 each sample waited for its own Retry. Only under the name of who made the change: signed out, it waits for
+       them to sign in here again. */
+    const _sxrUnsent = new Map();   // sample id -> who made the change
+    function _sxrRetryUnsent() {
+        if (_isClientLink) return;
+        const me = _writeUiPrincipalKey();
+        [..._sxrUnsent].forEach(([pid, by]) => {
+            const post = (sxrState.posts || []).find(p => p && p.id === pid);
+            if (!post || by !== me || _sxrSaveInFlight[pid]) return;   // another client is open: after its next read (137)
+            _sxrUnsent.delete(pid);
+            if (post._saveError) _sxrRetrySave(pid);
+        });
+    }
+    try { window.addEventListener('online', () => { setTimeout(_sxrRetryUnsent, 800); }); } catch (e) {}
 
     /* Retry the retained edits for an existing card; a failed first creation
        still sends its full row through the normal funnel. */
@@ -816,6 +836,18 @@ import { svTweakKeep } from './199-ask-tweak.js';
         // side of the coverage comparison so the two sets stay comparable.
         return _prodRootAudienceClientRows(_sxrCommentsFor(post, comp));
     }
+    /* A client's thread read is as old as the last time Notes was opened. Once they send something from the Review
+       panel it no longer holds their newest note, and the open page left that note out (2026-12-24). So the read is
+       dropped, and Notes reads the thread again when it opens. What the client was already shown is kept beside the
+       card's own notes: a message that is only in the server's thread must not vanish because they wrote one. */
+    function _sxrClientReadSpent(post, comp) {
+        const reads = _isClientLink && post && post._canonicalCommentReads;
+        const id = reads && _writeUiNativeId(post, comp);
+        if (!id || !reads[id]) return;
+        const rows = _sxrCommentsForView(post, comp).filter(c => c.canonical === true);
+        if (rows.length) post._clientSeenRows = Object.assign({}, post._clientSeenRows, { [comp]: { id, rows } });
+        delete reads[id];
+    }
     function _sxrCommentsForView(post, comp) {
         if (!_isClientLink) {
             const list = svNoteActsView('sxr', post && post.id, _sxrCommentsFor(post, comp));
@@ -831,7 +863,9 @@ import { svTweakKeep } from './199-ask-tweak.js';
             // Staff already reads these arrays here; this aligns the client
             // surface. Same filter the projection uses to decide whether a
             // replacement would hide anything.
-            return _sxrClientVisibleLegacyRows(post, comp);
+            const seen = canonicalGate.status === 'client_read_not_started' && post._clientSeenRows && post._clientSeenRows[comp];
+            if (!seen || seen.id !== _writeUiNativeId(post, comp)) return _sxrClientVisibleLegacyRows(post, comp);
+            return _sxrMergeCommentLists(_sxrClientVisibleLegacyRows(post, comp), seen.rows);
         }
         // A verified client link on a LINKED card never falls back to the legacy
         // card arrays. Until this exact SXR card/component/deliverable read
@@ -1353,7 +1387,7 @@ import { svTweakKeep } from './199-ask-tweak.js';
                         duration: 6000,
                         onAction: () => { _sxrReopenTweaks(pid, comp, ids); }
                     });
-                });
+                }, ids);
                 return;
             }
         }
@@ -1377,7 +1411,7 @@ import { svTweakKeep } from './199-ask-tweak.js';
         return true;
     }
     // onSaved (optional): called once the server has confirmed the save, never after a refused one.
-    function _sxrReviewApplyApprove(pid, comp, dest, resolvedBefore, onSaved) {
+    function _sxrReviewApplyApprove(pid, comp, dest, resolvedBefore, onSaved, doneIds) {
         const post = sxrState.posts.find(p => p.id === pid);
         if (!post) return;
         const key = pid + '|' + comp;
@@ -1397,6 +1431,7 @@ import { svTweakKeep } from './199-ask-tweak.js';
         }
         let kasperSeenCsv = null;
         if (approveTo === 'Kasper Approval') kasperSeenCsv = _sxrRecordKasperSeenOnPost(post, comp);
+        svTypedKeep('sxr', sxrClientSlug(sxrState.client), pid, subKey, post[subKey], approveTo, doneIds);   // a refresh before the save is done keeps it (137)
         post[subKey] = approveTo;
         if (mode === 'client') post[`client_${comp}_approved_at`] = new Date().toISOString();
         post.status = computeSampleOverallStatus(post);
@@ -1437,6 +1472,7 @@ import { svTweakKeep } from './199-ask-tweak.js';
         const _now = new Date().toISOString();
         list.push({ id: _sxrMintCommentId(), parent_id: null, author: _sxrCurrentAuthor(), role, is_tweak: false, audience: (role === 'client') ? 'client' : 'internal', body, created_at: _now, updated_at: _now, done: false, done_at: '', done_by: '' });
         _sxrSetCommentsFor(post, comp, list);
+        _sxrClientReadSpent(post, comp);
         post.updated_at = _now;
         _sxrReviewState.drafts[key] = ''; _sxrReviewState.saving[key] = true; _sxrReviewState.errors[key] = '';
         delete _sxrReviewState.draftActionIds[key];
@@ -1824,6 +1860,7 @@ import { svTweakKeep } from './199-ask-tweak.js';
                 _sxrRenderBody({ preserveScroll: true });
                 return;
             }
+            _sxrClientReadSpent(current, comp);
             let deliveryPending = false;
             let deliveryOutcome = null;
             if (deferredLegacyOutboxIds.length) {
@@ -2573,6 +2610,9 @@ import { svTweakKeep } from './199-ask-tweak.js';
            and returning false here is what the calendar twin does, so the
            caller repaints instead of pretending the move happened. */
         if (_sxrReviewBlockReason(post, which, next)) return false;
+        // Nor may it move a part that has no work item: the refused status would take the note down with it (190, OPEN_REPAIRS 733).
+        if (!_calCompLinked(post, which) && _writeUiUnlinkedStatusRefused(which)) return false;
+        svTypedKeep('sxr', sxrClientSlug(sxrState.client), pid, subKey, post[subKey], next);
         post[subKey] = next;
         post.status = computeSampleOverallStatus(post);
         post.updated_at = new Date().toISOString();
@@ -3263,14 +3303,14 @@ export {
   _SXR_ROLLBACK_FIELDS, _sxrApplyAutoStatus, _sxrAskChange, _sxrApprovalBadgeCount, _sxrAutoResolveDestStatus, _sxrAwaitCardSave, _sxrMergePostComments,
   _sxrCanonicalCommentsFor, _sxrClientVisibleLegacyRows, _sxrCommentRole, _sxrCommentsBtnHtml,
   _sxrCommentsFor, _sxrCommentsForView, _sxrCurrentAuthor, _sxrDeleteComment, _sxrFlushAllPending,
-  _sxrFlushCardSave, _sxrFmtCommentTime, _sxrIsBusy, _sxrIsClientReady, _sxrLastLocalWriteAt,
+  _sxrFlushCardSave, _sxrFmtCommentTime, _sxrRetryUnsent, _sxrIsBusy, _sxrIsClientReady, _sxrLastLocalWriteAt,
   _sxrLinearOutboxFlush, _sxrLinearOutboxRead, _sxrLinearOutboxScheduleRetry,
   _sxrLinearOutboxTimer, _sxrLinearOutboxWrite, _sxrLinearPushChain, _sxrLinearUrlFor,
   _sxrLocalStatusAt, _sxrMarkKasperSeen, _sxrMarkLocalStatus, _sxrMaybeRunPendingRender,
   _sxrMergeCommentLists, _sxrMergeServerRows, _sxrMiniLinkBadgeHtml, _sxrMintCommentId,
   _sxrMsgAudience, _sxrMsgIsTweak, _sxrNextTweakRound, _sxrNoteOnCard, _sxrRedrawNotes, _sxrOnFieldBlur, _sxrOnFieldInput,
   _sxrOpenCommentsPid, _sxrPostsEqualForRender, _sxrRefreshCommentsBtn, _sxrRefreshOnReturn,
-  _sxrRenderBody, _sxrRenderCommentsModal, _sxrRetryCommentEdit, _sxrReviewComponentPreview,
+  _sxrRenderBody, _sxrRenderCommentsModal, _sxrResolveTweaksDone, _sxrRetryCommentEdit, _sxrReviewComponentPreview,
   _sxrReviewState, _sxrSchedulePendingRender, _sxrSetCanonicalCommentsFor, _sxrSetCommentsFor,
   _sxrSendWaitingNote, _sxrSetLastLocalWriteAt, _sxrSetLinearOutboxTimer, _sxrSetPendingBackgroundRender,
   _sxrStringifyComments, _sxrThumbIconSvg, _sxrToggleCommentDone, _sxrUpdateReviewBadge,

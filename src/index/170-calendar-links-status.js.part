@@ -62,7 +62,7 @@ import { SV_EDITOR_BOT_ID, svAlfredReviewOn, svAlfredStatusList } from './188-re
 import { svTrialCardOn, svTrialCardSaved, svTrialCardStatusHtml, svTrialOneVersionOn, svTrialPostGate, svTrialRouted, svTrialSaving, svTrialStatusSaving, svTrialWinnerStripHtml } from './189-trial-reels-card.js';
 import { svNotesLine, svNotesStatusSync } from './198-notes-status.js';
 import { _writeUiClearSupersededSourceRepair, _writeUiJournalCoversRepairRefs, _writeUiNewSinceRepair, _writeUiJournalFinishing, _writeUiReconcileReplayStatus, _writeUiSourceRepairSuperseded } from './290-samples-writes-review.js';
-import { svCardPostEndHtml, svCardPostState } from './198-card-posts.js';
+import { svCardPostAskCancel, svCardPostEndHtml, svCardPostState } from './198-card-posts.js';
 import { svCardHistoryBtnHtml } from './199-card-history.js';
 import { svDatesFollow } from './199-dates-follow.js';
 import { svTweakBox } from './199-ask-tweak.js';
@@ -1988,7 +1988,7 @@ import { svWhoHtml, svWhoName, svWhoNobody, svWhoPaint } from './199-who-has-it.
             posts: () => calClientSlug(calState.client) === slug ? calState.posts || [] : null,
             busy: pid => !!(_calPendingEdits[pid] || _calSaveInFlight[pid] || calState.posts.some(p => p && p.id === pid && p._calFailedIntentLabel)),
             repairing: pid => _writeUiJournalFinishing('calendar', slug, pid, _writeUiPrincipalKey()),
-            words: (value, field) => field === 'scheduled_date' ? _calDayWords(String(value).slice(0, 10))
+            words: (value, field) => !value ? '' : field === 'scheduled_date' ? _calDayWords(String(value).slice(0, 10))
                 : field === 'platforms' ? String(value).split(',').map(k => CAL_PLATFORM_BY_KEY[k]?.label || k).join(', ') : value,
             send: (pid, fields) => {
                 const post = calState.posts.find(p => p && p.id === pid), words = {}, picks = {};
@@ -2734,6 +2734,8 @@ import { svWhoHtml, svWhoName, svWhoNobody, svWhoPaint } from './199-who-has-it.
             _calCacheWriteIfCurrent(_saveSlug, { clearRepairIds: [realId] });
             _calSetCardStatus(realId, 'saved');
             if (['video_status', 'graphic_status', 'caption_status', 'status'].some(k => k in edits)) svTrialCardSaved(_saveSlug, realId);
+            // Changes asked on a card whose post is already set to go out: should that be cancelled too (198)?
+            if (['video_status', 'graphic_status', 'caption_status', 'title_status'].some(k => edits[k] === 'Tweaks Needed')) svCardPostAskCancel(_saveSlug, realId, post.name);
             // An earlier change that failed and is still unsent keeps its Retry chip.
             if (_okPost && _okPost._saveError) { try { _calRenderBody({ preserveScroll: true }); } catch (e) {} }
             // The database stamped a new round on any status this save changed; the echo never says so.

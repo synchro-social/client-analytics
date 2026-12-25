@@ -111,8 +111,9 @@ export function cleanLine(raw, max) {
   return raw.replace(/[\u0000-\u001F\u007F-\u009F\u2028\u2029]/g, " ").replace(/\s+/g, " ").trim().slice(0, max).trim();
 }
 
-// A refusal keeps its whole reason (a save refused for three reasons lists all three).
-const ERROR_MAX = 600;
+// The table takes at most 300 characters (hf_activity_error_check). A longer reason made the database refuse the whole
+// row, so the refusals with a list in them (the "Which client?" kind) were never logged.
+export const ERROR_MAX = 300;
 
 // Claude's one-line summary of what the person asked, at most 200 characters.
 export function cleanSummary(raw) {

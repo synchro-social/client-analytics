@@ -45,7 +45,7 @@ import {
   _SXR_ROLLBACK_FIELDS, _sxrApprovalBadgeCount, _sxrAwaitCardSave, _sxrCommentsBtnHtml, _sxrFlushAllPending,
   _sxrCommentsFor, _sxrSetCommentsFor, _sxrFlushCardSave, _sxrIsBusy, _sxrIsClientReady, _sxrMarkKasperSeen, _sxrMarkLocalStatus,
   _sxrMergeServerRows, _sxrOnFieldBlur, _sxrOnFieldInput, _sxrPostsEqualForRender,
-  _sxrRefreshCommentsBtn, _sxrRenderBody, _sxrSchedulePendingRender, _sxrSetLastLocalWriteAt,
+  _sxrRefreshCommentsBtn, _sxrRenderBody, _sxrResolveTweaksDone, _sxrSchedulePendingRender, _sxrSetLastLocalWriteAt,
   _sxrSetPendingBackgroundRender, _sxrUpdateReviewBadge, _sxrAskChange
 } from './280-samples-cards-notes.js';
 import {
@@ -629,7 +629,6 @@ import { svWhoName } from './199-who-has-it.js';
         _sxrFocusRequest = { client: match, cardId: pending.cardId };
         _sxrPinClient(match);
         sxrState.view = 'organizer';
-        _sxrRenderShell();
         onSxrClientChange(match);
     }
     // Same as the calendar's _calFollowClientId (134): a renamed client whose id
@@ -829,13 +828,21 @@ import { svWhoName } from './199-who-has-it.js';
     }
     function onSxrClientChange(name) {
         if (typeof _sxrFlushAllPending === 'function') _sxrFlushAllPending();
+        const first = !sxrState.client;
         sxrState.client = name;
         sxrState.markPid = null;
         svSharedClientNote(name);
         _sxrResetSelection();
         sxrState.posts = [];
         _sxrSavePrefs();
-        _sxrRenderTabs();
+        // The bar was drawn while no client was known (a link to a client this browser had not seen yet), so it had no
+        // Notify client, no Select and no Share with client until the page was opened again (2026-12-24).
+        if (first) _sxrRenderShell();
+        else {
+            _sxrRenderTabs();
+            const bell = document.getElementById('sxrNotifyClientBtn');
+            if (bell) bell.outerHTML = _notifyClientBtnHtml('samples');   // its tip names the client
+        }
         _sxrSyncUrlCard(null);   // the address follows the client now showing
         loadSxrCards();
     }
@@ -1116,7 +1123,14 @@ import { svWhoName } from './199-who-has-it.js';
         const haveCache = !!(cached && cached.posts.length > 0);
         if (haveCache && sxrState.posts.length === 0) {
             const refs = _sxrArchivedRefs(slug);
-            sxrState.posts = cached.posts.filter(p => !_sxrIsArchivedRef(p, refs)).map(p => { p.status = _sxrNormStatus(p.status); _sxrMigrateShape(p); return p; });
+            sxrState.posts = cached.posts.filter(p => !_sxrIsArchivedRef(p, refs)).map(p => {
+                // A change still being saved is not in the saved copy yet: the sample keeps showing it (as on the Calendar, 150).
+                const unsaved = Object.assign({}, _sxrSaveInFlight[p.id]?.edits, _sxrPendingEdits[p.id]);
+                for (const k in unsaved) if (k[0] !== '_') p[k] = unsaved[k];
+                p.status = _sxrNormStatus(p.status);
+                _sxrMigrateShape(p);
+                return p;
+            });
             sxrState.loading = false; sxrState.error = null; sxrState.fromCache = true;
             _sxrRenderBody();
             setTimeout(() => { if (typeof _writeUiResumeSourceRepairs === 'function') _writeUiResumeSourceRepairs(); }, 0);
@@ -1852,13 +1866,21 @@ import { svWhoName } from './199-who-has-it.js';
             posts: () => sxrClientSlug(sxrState.client) === slug ? sxrState.posts || [] : null,
             busy: pid => !!(_sxrPendingEdits[pid] || _sxrSaveInFlight[pid]),
             repairing: pid => _writeUiJournalFinishing('sxr', slug, pid, _writeUiPrincipalKey()),
-            send: (pid, fields) => {
+            words: (value, field) => field === 'hide_creative_direction' ? (value ? 'hidden from the client' : 'shown to the client') : value,
+            done: (pid, field, ids) => {
+                const post = sxrState.posts.find(p => p && p.id === pid);
+                if (!_sxrResolveTweaksDone(post, field.slice(0, -7), ids)) return;
+                _sxrFlushCardSave(pid);
+                try { _svPreserveFocus(() => _sxrRenderBody({ preserveScroll: true }), document.getElementById('sxrBody')); } catch (e) {}
+            },
+            send: (pid, fields, done = {}) => {
                 const post = sxrState.posts.find(p => p && p.id === pid), words = {}, picks = {};
                 for (const key of Object.keys(fields)) {
                     if (!/_status$/.test(key)) { words[key] = fields[key]; continue; }
                     const why = _sxrReviewBlockReason(post, key.slice(0, -7), fields[key]);   // an empty part cannot go to review
                     if (why) svTypedStatusRefused('sxr', slug, pid, key, why); else picks[key] = fields[key];
                 }
+                for (const key of Object.keys(done)) if (key in picks) _sxrResolveTweaksDone(post, key.slice(0, -7), done[key]);
                 Object.assign(post, words);
                 if ('thumbnail_url' in words) _calClearThumbnailFolderMeta(post);
                 if (Object.keys(words).length) _sxrPendingEdits[pid] = Object.assign(_sxrPendingEdits[pid] || {}, words);
@@ -2829,6 +2851,7 @@ import { svWhoName } from './199-who-has-it.js';
         const post = sxrState.posts.find(p => p.id === pid);
         if (!post) return;
         const next = _sxrCreativeHidden(post) ? '' : '1';
+        svTypedKeep('sxr', sxrClientSlug(sxrState.client), pid, 'hide_creative_direction', post.hide_creative_direction, next);   // a refresh before the save is done keeps it (137)
         post.hide_creative_direction = next;
         if (!_sxrPendingEdits[pid]) _sxrPendingEdits[pid] = {};
         _sxrPendingEdits[pid].hide_creative_direction = next;
