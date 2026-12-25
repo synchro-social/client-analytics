@@ -2,7 +2,14 @@
     </style>
 <!-- The new phone interface (002): its styles and first script, only for who has it. When the file did not come, the old page opens. -->
 <script id="svPhoneStart">window.svPhoneNewStart();</script>
-<script>if (window.svPhoneNew()) window.svPhoneNewSync();</script>
+<script>
+if (window.svPhoneNew()) window.svPhoneNewSync();
+if (window.svPhoneNew()) {
+    // A page the new interface does not draw keeps its own place under the new header and bar.
+    // Known before any of the old page is read: on a slow line that page stood there for a moment ("Loading...").
+    if (!/^(workload|production|linear|tiktok-upload|sample-reviews|templates|filming-plans|leads|time-off|staff-onboarding|client-credentials|smm-weekly-reports?|home)$/.test(document.documentElement.getAttribute('data-boot-nav') || '')) document.documentElement.classList.add('svp-own');
+}
+</script>
 </head>
 <body>
 <script>
@@ -1045,7 +1052,7 @@ window.svpEarly = (function () {
     function go() { const sel = held?.sel; let_(); if (sel) one(sel)?.click(); }
     // A swipe to the next post, which only the app has.
     let from = null;
-    const swipe = e => { const t = e.changedTouches[0]; if (e.type === 'touchstart') { from = E.box && e.target.closest('.svp-rvc') ? t : null; return; } const x = from && t.clientX - from.clientX; if (on && x && Math.abs(x) > 40 && Math.abs(x) > Math.abs(t.clientY - from.clientY) * 1.4) tell('One moment', false, 1800); from = null; };
+    const swipe = e => { if (!on) return; const t = e.changedTouches[0]; if (e.type === 'touchstart') { from = E.box && e.target.closest('.svp-rvc') ? t : null; return; } const x = from && t.clientX - from.clientX; if (on && x && Math.abs(x) > 40 && Math.abs(x) > Math.abs(t.clientY - from.clientY) * 1.4) tell('One moment', false, 1800); from = null; };
 
     /* ---- the app does not come ----
        What is drawn here looks like a finished page, so when the app's files are late or lost it says so. A lost file is asked
@@ -1291,8 +1298,6 @@ window.svpHas = function () {
 };
 /* /phone-start */
 if (window.svPhoneNew && window.svPhoneNew()) {
-    // A page the new interface does not draw keeps its own place under the new header and bar.
-    if (!/^(workload|production|linear|tiktok-upload|sample-reviews|templates|filming-plans|leads|time-off|staff-onboarding|client-credentials|smm-weekly-reports?|home)$/.test(document.documentElement.getAttribute('data-boot-nav') || '')) document.documentElement.classList.add('svp-own');
     window.svpFrame();
     addEventListener('load', () => setTimeout(window.svpHas, 600));
 }
