@@ -2279,7 +2279,7 @@ import { svWhoPaint } from './199-who-has-it.js';
         if (other.trim() && other.trim() !== body && ['', body].includes(String(_calReviewState.drafts[key] || ''))) { _calReviewState.drafts[key] = other; delete _calReviewState.draftActionIds[key]; }
         if (!error) { _calDropRequest(held); return; }
         svTweakKeep('cal|' + slug + '|' + key, body, id);
-        showNotify('Change request not sent', error);
+        if (!globalThis.svpTell?.('asked', { slug, pid, comp, body, error })) showNotify('Change request not sent', error);
     }
     function _calSetComposeIsTweak(val) {
         if (!!val !== _calComposeIsTweak) _calCancelHeldEnter();

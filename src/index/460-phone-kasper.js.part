@@ -48,7 +48,7 @@ import { svpChanged, svpReview } from './455-phone-review.js';
     /* ---- what he typed and has not sent: kept on this phone, per part ---- */
     const _SVP_KD = 'sv-phone-review-words';
     // notes: the conversation they belong to. Words that stand there since were sent, by a page that did not live to see it.
-    function _svpRvKept(key, words, notes) {
+    function svpRvKept(key, words, notes) {
         let all = {};
         key = _writeUiPrincipalKey() + '|' + key;      // the next person who signs in on this phone never finds them
         try { all = JSON.parse(localStorage.getItem(_SVP_KD) || '{}') || {}; } catch (e) {}
@@ -208,14 +208,14 @@ import { svpChanged, svpReview } from './455-phone-review.js';
     function _svpKBack(key, words, round, pid) {
         const ta = _svpK.box === key && svpAll('.svp-askc textarea').pop();
         if (round) svFnRoundSet(pid, round.concat(svFnRound(pid)));
-        else { const typed = ta ? ta.value : _svpRvKept(key), all = [words, typed].filter(x => x.trim()).join('\n'); _svpRvKept(key, all); if (ta) ta.value = all; }
+        else { const typed = ta ? ta.value : svpRvKept(key), all = [words, typed].filter(x => x.trim()).join('\n'); svpRvKept(key, all); if (ta) ta.value = all; }
         ta?.dispatchEvent?.(new Event('input'));
     }
     function svpKChange(id, c, text, { tick, notes }) {
         const pid = _svpKPid(id), key = 'k|' + id + '|' + c, it = _svpKFind(id);
         const round = c === 'video' && !String(id).startsWith('s:') && notes?.length ? notes : null, words = round ? svFnRoundText(round) : text;
         _svpK.box = '';                    // the box he sent from is closing
-        if (!round) _svpRvKept(key, text);
+        if (!round) svpRvKept(key, text);
         if (!it) return _svpKLeft + '. Your words are kept.';
         const said = () => { svpSay(c === 'video' || c === 'graphic' ? 'Change sent to the editor' : 'Change saved for the team'); return ''; };
         if (it._sxr) return _svpKQueue(id, async () => {
@@ -223,9 +223,9 @@ import { svpChanged, svpReview } from './455-phone-review.js';
             if (no) return no + (/\.$/.test(no) ? '' : '.') + ' Your words are kept.';
             _sxrKasperState.drafts[pid + '|' + c] = words; await (tick ? _sxrKasperApproveAfterTweaksComp : _sxrKasperRequestTweakComp)(pid, c); await _svpKUntil(() => !_svpKBusy(id, c));
             const half = _svpKHalf(id, c), why = _svpKSampleDone(id, c), now = _svpKFind(id);
-            if (half?.commentCommitted) { _svpRvKept(key, ''); if (!why) svpSay('Change sent to the editor. The rest saves by itself.'); return why; }
+            if (half?.commentCommitted) { svpRvKept(key, ''); if (!why) svpSay('Change sent to the editor. The rest saves by itself.'); return why; }
             if (why || _calNormStatus(now?.post[c + '_status'] || 'Tweaks Needed') !== 'Tweaks Needed') return why || 'Not sent. Your words are kept, try again.';
-            _svpRvKept(key, '');
+            svpRvKept(key, '');
             return said();
         });
         const press = window._kasperKeepNote(it, c, words, { change: true });
@@ -233,7 +233,7 @@ import { svpChanged, svpReview } from './455-phone-review.js';
         _svpKOwn(id, press);
         // From here the press has the words, and the box is empty.
         if (round) { svFnToFrame(pid, it.post.asset_url, round); svFnRoundSet(pid, []); }         // held by 188 until the change with these words is saved
-        else _svpRvKept(key, '');
+        else svpRvKept(key, '');
         return _svpKRun(id, (async () => {
             const on = (await _svpKTurn(id, press)).length;
             if (on) await window._kasperRequestTweakComp(pid, c, !!tick, { kept: press }); else _kasperPressDone(press);
@@ -260,7 +260,7 @@ import { svpChanged, svpReview } from './455-phone-review.js';
         _svpK.box = key;
         return {
             title: c === 'graphic' ? 'What should change on the thumbnail?' : c === 'caption' ? 'What should change in the caption?' : 'What should change?',
-            words: _svpRvKept(key, undefined, said), keep: w => _svpRvKept(key, w),
+            words: svpRvKept(key, undefined, said), keep: w => svpRvKept(key, w),
             label: slack ? 'Send to the editor' : 'Send to the team',
             tells: slack ? `The editor gets this in Slack${timed ? ' and on Frame.io' : ''}.` : 'The team sees this on the post.',
             quick: c === 'video' ? [['My notes are on Frame.io', _svpKFrame], ['Take a fresh look', _svpKRedo]] : [],
@@ -370,9 +370,9 @@ import { svpChanged, svpReview } from './455-phone-review.js';
                 };
                 _svpK.notes = draw;
                 const reply = (r, x, who) => { to.re = r; if (x) to.c = x; re.hidden = !r; svpOne('span', re).textContent = r ? 'Reply to ' + who : ''; };
-                ta.value = _svpRvKept(key, undefined, ['video', 'graphic', 'caption', 'title'].flatMap(x => _svpKNotesOf(it0, x)));
+                ta.value = svpRvKept(key, undefined, ['video', 'graphic', 'caption', 'title'].flatMap(x => _svpKNotesOf(it0, x)));
                 go.onmousedown = e => e.preventDefault();       // the keyboard stays
-                ta.oninput = () => { _svpRvKept(key, ta.value); size(); };
+                ta.oninput = () => { svpRvKept(key, ta.value); size(); };
                 svpOne('button', re).onclick = () => reply('');
                 box.onclick = e => { const b = e.target.closest('[data-re]'); if (b) { reply(b.dataset.re, b.dataset.c, b.dataset.who); ta.focus(); } };
                 go.onclick = async () => {
@@ -381,7 +381,7 @@ import { svpChanged, svpReview } from './455-phone-review.js';
                     if (!_svpKFind(id)) return svpSay('This post left your list, so the note was not sent. Your words are kept.');
                     ta.value = ''; size(); reply('');
                     const press = it._sxr ? null : window._kasperKeepNote(it, part, body, { parent });      // from here the press has the words
-                    if (press) _svpRvKept(key, '');
+                    if (press) svpRvKept(key, '');
                     const why = await (press ? _svpKRun(id, (async () => {
                         Object.assign(press, { act: 'message', comps: [part] });
                         await _svpKTurn(id, press);
@@ -394,8 +394,8 @@ import { svpChanged, svpReview } from './455-phone-review.js';
                         _sxrKasperState.drafts[_svpKPid(id) + '|' + part] = body; await _sxrKasperAddCommentComp(_svpKPid(id), part); await _svpKUntil(() => !_svpKBusy(id, part));
                         return _svpKSampleDone(id, part);
                     }));
-                    const typed = el.isConnected ? ta.value : press ? _svpRvKept(key) : '';
-                    if (why) { const all = [body, typed].filter(x => x.trim()).join('\n'); _svpRvKept(key, all); if (el.isConnected) { ta.value = all; size(); } svpSay('Not sent. ' + why.replace(/ ?Not saved( yet)?\. ?/, ''), '', null, 6000); } else if (!press) _svpRvKept(key, typed);
+                    const typed = el.isConnected ? ta.value : press ? svpRvKept(key) : '';
+                    if (why) { const all = [body, typed].filter(x => x.trim()).join('\n'); svpRvKept(key, all); if (el.isConnected) { ta.value = all; size(); } svpSay('Not sent. ' + why.replace(/ ?Not saved( yet)?\. ?/, ''), '', null, 6000); } else if (!press) svpRvKept(key, typed);
                     draw();
                 };
                 draw(true); size();
@@ -609,9 +609,9 @@ import { svpChanged, svpReview } from './455-phone-review.js';
             approve: (id, c, post) => { touched.add(id); return send(id, c, best(svpPost(id), c), post); },
             check(id, c) { const p = svpPost(id), no = !!p && none(p, c); if (no) svpText(id, c === 'title' ? 'youtube_title' : c); return no; },
             async change(id, c, text) {
-                const k = key(id, c), gone = 'This post is no longer on the calendar. Your words are kept.', bad = why => { _svpSmmOut(k, null); _svpRvKept('m|' + k, S.drafts[k] || text); return why; };
+                const k = key(id, c), gone = 'This post is no longer on the calendar. Your words are kept.', bad = why => { _svpSmmOut(k, null); svpRvKept('m|' + k, S.drafts[k] || text); return why; };
                 const left = _svpSmmLeft(svpPost(id), c, k);
-                touched.add(id); _svpRvKept('m|' + k, text); _svpSmmTry(id, c, text);
+                touched.add(id); svpRvKept('m|' + k, text); _svpSmmTry(id, c, text);
                 await _svpKUntil(() => !S.saving[k]);
                 if (left()) return left.say();
                 if (!svpPost(id)) return bad(gone);
@@ -624,10 +624,10 @@ import { svpChanged, svpReview } from './455-phone-review.js';
                 if (S.errors[k]) return bad(svpPlain(S.errors[k]));
                 if (!left() && !svpPost(id)) return bad(gone);
                 _svpSmmOut(k, null);
-                _svpRvKept('m|' + k, ''); svpSay(c === 'video' || c === 'graphic' ? 'Change sent to the editor' : 'Change saved for the team');
+                svpRvKept('m|' + k, ''); svpSay(c === 'video' || c === 'graphic' ? 'Change sent to the editor' : 'Change saved for the team');
                 return '';
             },
-            ask: (id, c) => ({ words: _svpRvKept('m|' + key(id, c), undefined, svpPost(id) ? _calCommentsFor(svpPost(id), c) : []), keep: w => _svpRvKept('m|' + key(id, c), w), label: c === 'video' || c === 'graphic' ? 'Send to the editor' : 'Send to the team', tells: c === 'video' || c === 'graphic' ? 'The editor gets this in Slack.' : 'The team sees this on the post.' }),
+            ask: (id, c) => ({ words: svpRvKept('m|' + key(id, c), undefined, svpPost(id) ? _calCommentsFor(svpPost(id), c) : []), keep: w => svpRvKept('m|' + key(id, c), w), label: c === 'video' || c === 'graphic' ? 'Send to the editor' : 'Send to the team', tells: c === 'video' || c === 'graphic' ? 'The editor gets this in Slack.' : 'The team sees this on the post.' }),
             notes: id => svpNotes(id), has: id => !!svpPost(id),
             more(id, c) {
                 const p = svpPost(id);
@@ -645,4 +645,4 @@ import { svpChanged, svpReview } from './455-phone-review.js';
         });
     }
     svpOn(kind => { if (kind === 'cal') _svpSmmCut(); if (_svpSmm && (kind === 'cal' || kind === 'save' || kind === 'notes')) requestAnimationFrame(() => _svpSmm?.paint()); });
-export { svpKName, svpSmmList, svpSmmReview };
+export { svpKName, svpPlain, svpRvKept, svpSmmList, svpSmmReview };

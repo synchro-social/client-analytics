@@ -525,12 +525,13 @@ import { svpName } from './415-phone-edit.js';
              quick: [[words, text]],     // small buttons that fill the box
              tick,         // words of one yes or no line; send() gets it as extra.tick
              moments: { list(), set(notes), now() },     // notes with a second of the video: { t, text, file }. now(): { seconds, file } or null
+             plain: [words, act],         // a second button that sends nothing
              send(text, { tick, notes }), again() }) */
-    function svpAskChange({ post, title, words = '', keep, hint = 'Write it in your own words', tells = '', label = 'Send', quick = [], tick = '', moments, send, again }) {
+    function svpAskChange({ post, title, words = '', keep, hint = 'Write it in your own words', tells = '', label = 'Send', quick = [], tick = '', moments, plain, send, again }) {
         const at = moments?.now?.() || null;
         let when = at && at.seconds >= 1 ? Math.floor(at.seconds) : null, done = false;
         const clock = t => t == null ? 'Whole video' : 'At ' + Math.floor(t / 60) + ':' + String(Math.floor(t % 60)).padStart(2, '0');
-        return svpSheet({ label: title, post, cls: 'svp-askc', html: `<div class="svp-sh"><span>${svpEsc(title)}</span></div><div class="svp-box"><div class="svp-moms"></div><textarea rows="4" placeholder="${svpEsc(hint)}" aria-label="${svpEsc(title)}"></textarea>${moments ? '<div class="svp-momb"><button type="button" class="svp-chip" data-k="when"></button><button type="button" class="svp-chip" data-k="add">Keep it, watch on</button></div>' : ''}${quick.length ? `<div class="svp-quick">${quick.map((q, i) => `<button type="button" class="svp-chip" data-q="${i}">${svpEsc(q[0])}</button>`).join('')}</div>` : ''}</div><div class="svp-ask">${tick ? `<button type="button" class="svp-tick" role="checkbox" aria-checked="false"><i>${svpIcon('check', 16)}</i><span>${svpEsc(tick)}</span></button>` : ''}${tells ? `<p>${svpEsc(tells)}</p>` : ''}<button type="button" class="svp-main1">${svpEsc(label)}</button></div>`,
+        return svpSheet({ label: title, post, cls: 'svp-askc', html: `<div class="svp-sh"><span>${svpEsc(title)}</span></div><div class="svp-box"><div class="svp-moms"></div><textarea rows="4" placeholder="${svpEsc(hint)}" aria-label="${svpEsc(title)}"></textarea>${moments ? '<div class="svp-momb"><button type="button" class="svp-chip" data-k="when"></button><button type="button" class="svp-chip" data-k="add">Keep it, watch on</button></div>' : ''}${quick.length ? `<div class="svp-quick">${quick.map((q, i) => `<button type="button" class="svp-chip" data-q="${i}">${svpEsc(q[0])}</button>`).join('')}</div>` : ''}</div><div class="svp-ask">${tick ? `<button type="button" class="svp-tick" role="checkbox" aria-checked="false"><i>${svpIcon('check', 16)}</i><span>${svpEsc(tick)}</span></button>` : ''}${tells ? `<p>${svpEsc(tells)}</p>` : ''}<button type="button" class="svp-main1">${svpEsc(label)}</button>${plain ? `<button type="button" class="svp-main2" data-k="plain">${svpEsc(plain[0])}</button>` : ''}</div>`,
             wire(el, sheet) {
                 const ta = svpOne('textarea', el), go = svpOne('.svp-main1', el), moms = svpOne('.svp-moms', el), notes = () => moments ? moments.list() : [];
                 ta.value = words;
@@ -555,6 +556,7 @@ import { svpName } from './415-phone-edit.js';
                         if (!t.includes(q)) ta.value = t ? t + '\n' + q : q;
                         keep?.(ta.value); draw();
                     }
+                    else if (b.dataset.k === 'plain') { done = true; sheet.close(); plain[1](); }
                     else if (b.classList.contains('svp-tick')) b.setAttribute('aria-checked', b.getAttribute('aria-checked') !== 'true');
                     else if (b === go) {
                         done = true;
@@ -566,4 +568,4 @@ import { svpName } from './415-phone-edit.js';
                 draw(); if (matchMedia('(min-height: 560px)').matches) ta.focus({ preventScroll: true });       // on a low screen the keyboard would hide what the box says
             } });
     }
-export { svpChanged, svpReview };
+export { svpAskChange, svpChanged, svpReview };

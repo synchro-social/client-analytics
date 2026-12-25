@@ -786,6 +786,21 @@ function ok(c, m) { if (!c) { failures.push(m); console.error('FAIL  ' + m); } e
     await p8.close();
   }
 
+  // "Tweaks needed" asks what to change (199-ask-tweak), and keeps what is typed.
+  {
+    const p9 = await at(390, 844, 'new'), pid = await p9.evaluate(() => { const p = calState.posts.find((x) => _calCompLinked(x, 'video')); p.video_status = 'Client Approval'; p.asset_url ||= 'https://example.com/v.mp4'; return p.id; }), box = '#svp .svp-askc textarea';
+    const ask = async () => { await p9.evaluate((id) => svpStatusSheet(id, 'video'), pid); await sleep(600); await p9.locator('#svp .svp-st[data-s="Tweaks Needed"]').click(); await sleep(800); };
+    await ask();
+    ok(/^What should/.test(await p9.locator('#svp .svp-askc .svp-sh').innerText()) && await p9.locator('#svp .svp-askc [data-k=plain]').count() === 1, '"Tweaks needed" asks what should change, or sets it without a note');
+    await p9.locator(box).fill('Shorter start'); await p9.goBack(); await sleep(600);
+    ok(await p9.evaluate((id) => svpPost(id).video_status, pid) === 'Client Approval', 'Back changes nothing');
+    await ask();
+    ok(await p9.locator(box).inputValue() === 'Shorter start', 'and what was typed is in the box again');
+    const got = await p9.evaluate(async (id) => { let sent; _calAskChange = async (...a) => { sent = a; }; document.querySelector('#svp .svp-askc .svp-main1').click(); await new Promise((r) => setTimeout(r, 400)); return [sent && sent[0] === id, sent?.[1], sent?.[2], svpRvKept('cal|' + calClientSlug(calState.client) + '|' + id + '|video')]; }, pid);
+    ok(got.join() === 'true,video,Shorter start,', `it goes out as one request with its words (${got.join()})`);
+    await p9.close();
+  }
+
   ok(!errs.length, 'no page errors (' + errs.slice(0, 3).join(' | ') + ')');
   await S.ctx.close();
   if (failures.length) { console.error(`\n${failures.length} check(s) failed`); process.exit(1); }
