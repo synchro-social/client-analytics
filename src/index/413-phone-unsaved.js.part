@@ -211,6 +211,17 @@ import { svpOnClient } from './450-phone-menu.js';
         if (all.length > keys.length) return _svpArchive(p);
         return _svpIn(pid);
     }
+    /* Back online the app sends a change that did not get through again by itself (170). It asks about words and statuses that a
+       teammate changed meanwhile, but writes over a day, a colour or a link. Here every field is compared first. */
+    window.svpHear.push((kind, p) => {
+        if (kind !== 'resend') return false;
+        const pid = String(p.id), left = svpUnsaved(pid), keys = left && Object.keys(left.edits).filter(k => _svpChosen(k) && k !== 'archived');
+        if (!keys?.length || Object.keys(_calUnsentKeys[p.id]?.vals || {}).some(k => k[0] !== '_' && !(k in left.edits))) return false;       // a note goes the app's own way
+        if (_svpTrying.has(pid)) return true;
+        _svpTrying.add(pid);
+        svpRetry(pid, keys).catch(() => {}).finally(() => { _svpTrying.delete(pid); svpLanded(pid); });
+        return true;
+    });
     async function _svpVerSend(p, k, words, base) {
         const pid = String(p.id), [f, letter] = k.split('@'), key = _trlTextKey(p, _svpVerOf(p, k), f);
         _svpVerOut.add(pid);

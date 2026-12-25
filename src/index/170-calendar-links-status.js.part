@@ -3030,6 +3030,7 @@ import { svWhoHtml, svWhoNobody, svWhoPaint } from './199-who-has-it.js';
             // Only under the name of who made the change, as with an edit held for another client (_calRestoreParkedEdits).
             // Signed out, it waits for them to sign in here again. Somebody else can still press Retry.
             if ([rec, p._calFailedIntent].some(kept => kept && kept.by && kept.by !== me)) { _calUnsentWaits = true; return; }
+            if (globalThis.svpTell?.('resend', p)) { n++; return; }   // the new phone interface first looks whether somebody changed it meanwhile (413)
             if (!_calFailedNewCards.has(p.id)) {
                 // Nothing known to resend but the whole card: leave that Retry to the person.
                 if (!rec && !p._calFailedIntentLabel) return;
