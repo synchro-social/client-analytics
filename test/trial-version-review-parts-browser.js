@@ -323,6 +323,31 @@ const PNG = require('node:fs').readFileSync(require('node:path').join(__dirname,
     ok(!t.errors.length, 'Kasper: no page errors (' + t.errors.join(' | ') + ')');
     await t.ctx.close();
 
+    // ---------- Kasper's next version is ready before he presses it (a 900 ms video address, as live) ----------
+    t = await start('kasper', true, { layout2: true });
+    t.state.viewDelay = 900;
+    // Press a version and time how long until its own video can play. `later` moves the page's clock on first: he watched
+    // the version on stage for that long.
+    const press = (letter, later) => t.page.evaluate(async ([l, ms]) => {
+      const r = document.getElementById('svReviewStage').shadowRoot, real = Date.now;
+      if (ms) { const from = (window.__clockOn || 0) + ms; window.__clockOn = from; Date.now = () => (window.__realNow || (window.__realNow = real))() + from; }
+      const before = r.querySelector('#l2g video'), t0 = performance.now();
+      r.querySelector('[data-trk-go="' + l + '"]').click();
+      while (performance.now() - t0 < 8000) { const v = r.querySelector('#l2g video'); if (v && v !== before && v.readyState >= 2) return Math.round(performance.now() - t0); await new Promise(res => setTimeout(res, 10)); }
+      return -1;
+    }, [letter, later || 0]);
+    await sleep(2500);
+    const toB = await press('B');
+    await sleep(2500);
+    const toC = await press('C', 60000);
+    await sleep(2500);
+    const back = await press('B');
+    ok(toB > 0 && toB < 500, 'Kasper: Version B\'s video is ready at the press, it was loaded while he watched A (' + toB + ' ms)');
+    ok(toC > 0 && toC < 500, 'Kasper: Version C is still ready after a minute on B (' + toC + ' ms)');
+    ok(back > 0 && back < 500, 'Kasper: going back to Version B finds it ready too (' + back + ' ms)');
+    ok(!t.errors.length, 'Kasper, next version: no page errors (' + t.errors.join(' | ') + ')');
+    await t.ctx.close();
+
     // ---------- a phone ----------
     t = await start('client', true, { width: 390 });
     s = await see(t);
