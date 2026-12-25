@@ -10,6 +10,7 @@
  *   W3  A new status puts the name away and back at once. One read for the whole calendar, only for parts being made.
  *   W4  Opened again: the names stand there at once, from this browser, and somebody new shows after the read.
  *   W5  A read that fails leaves the words, with no error; the next one after 30 seconds brings the names.
+ *   W7  Work given to somebody else while the card stands open: the name follows within a minute, by itself.
  *   W6  The window over a video keeps the dot and the word. A client link reads and shows no name.
  */
 const { chromium } = require('playwright');
@@ -59,6 +60,8 @@ async function start(browser, origin, opts = {}) {
     return json(/\/rest\/v1\//.test(p) ? [] : {});
   });
   if (!opts.client) await seedStaffIdentity(ctx, ADMIN);
+  // What the page does once a minute happens here every second and a half.
+  await ctx.addInitScript(() => { const every = window.setInterval; window.setInterval = (fn, ms, ...rest) => every(fn, ms === 60000 ? 1500 : ms, ...rest); });
   const page = await ctx.newPage();
   page.on('pageerror', e => pageErrors.push(String(e.message || e).slice(0, 200)));
   const t = {
@@ -119,6 +122,12 @@ async function start(browser, origin, opts = {}) {
     expect(await t.left('c1', 'video') === 'Wim' && await t.left('c1', 'graphic') === 'Nobody yet', 'W4: opened again, the names stand there before the read');
     hold();
     expect(await until(async () => await t.left('c1', 'video') === 'Ulla'), 'W4: somebody new shows after it');
+
+    // The work is given to somebody else while the card stands open: nobody touches the page, and the name follows.
+    const reads = t.reads.length;
+    t.behave.own['v-c1'] = 'e2';
+    await t.page.evaluate(() => { const now = Date.now; Date.now = () => now() + 31000; });
+    expect(await until(async () => await t.left('c1', 'video') === 'Zed A.') && t.reads.length === reads + 1, 'W7: given to another editor, the open card has the new name within a minute, with one read');
 
     await t.page.evaluate(() => { openCalComments('c1'); });
     expect(await until(() => t.page.evaluate(() => !!document.querySelector('.cal-notes-status .cal-fld-substatus-dot'))) && await t.page.evaluate(() => !document.querySelector('.cal-notes-status .cal-who')), 'W6: the window with the notes keeps the dot and the word');

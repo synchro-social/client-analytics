@@ -115,4 +115,18 @@ import { _isClientLink } from './260-production-refresh-boot.js';
     document.addEventListener('visibilitychange', () => {
         if (document.visibilityState === 'visible') svWhoPaint();
     });
-export { svWhoHtml, svWhoNobody, svWhoPaint };
+    // Work handed to somebody else changes no card, so nothing redraws and the old name would stay up: look again each minute.
+    setInterval(() => {
+        if (document.visibilityState === 'visible' && document.querySelector('.cal-fld-substatus-wrap .cal-who')) svWhoPaint();
+    }, 60000);
+    /* The first name of who has a part, whatever its status: '' for nobody or somebody we can't name. At once when it is
+       known, else a promise. */
+    function svWhoName(p, c) {
+        const id = String(WHO_ID[c] && p[WHO_ID[c]] || '').trim();
+        if (!id) return '';
+        const first = () => (_whoKnown().get(id) || [''])[0];
+        if (_whoKnown().has(id)) return first();
+        _whoAsked.add(id);
+        return _whoLoad().then(first);
+    }
+export { svWhoName, svWhoHtml, svWhoNobody, svWhoPaint };

@@ -69,6 +69,7 @@ import { svNotesStatusSync } from './198-notes-status.js';
 import { svCardHistoryBtnHtml } from './199-card-history.js';
 import { _svuIsAuto, svuActive, svuNotesBtnHtml, svuNotesOpening, svuNotesRendered } from './327-core-unread-badges.js';
 import { svCalOpened, svCalOpenInSheet } from './199-card-links.js';
+import { svTweakKeep } from './199-ask-tweak.js';
 import { svWhoPaint } from './199-who-has-it.js';
     function _calHasMedia(p) {
         return !!(String((p && p.asset_url) || '').trim() || String((p && p.thumbnail_url) || '').trim());
@@ -1177,7 +1178,7 @@ import { svWhoPaint } from './199-who-has-it.js';
         // is minted or adopted), so the saved note then takes its place.
         _calReviewState.sendingNotes[key] = {
             id: String(_calReviewState.draftActionIds[key] || ''), body, role: _calCommentRole(),
-            author: _calCurrentAuthor(), created_at: askedAt, is_tweak: true
+            author: _calCurrentAuthor(), author_member_id: _calCurrentAuthorId() || undefined, created_at: askedAt, is_tweak: true
         };
         if (!keepStatus) svUsageDecision(initialPost[comp + '_status'], 'Tweaks Needed', comp, 'calendar', calState.view);
         _calReviewState.saving[key] = true;
@@ -1264,6 +1265,9 @@ import { svWhoPaint } from './199-who-has-it.js';
                     id: commentId,
                     parent_id: null,
                     author,
+                    // Who asked, as on every other staff note: without it the card said "Synchro" to the whole team,
+                    // and New to the person who wrote it. A retry of an older request may be someone else's words.
+                    ...(!retryGate && _calCurrentAuthorId() ? { author_member_id: _calCurrentAuthorId() } : {}),
                     role,
                     is_tweak: true,
                     audience,
@@ -2253,6 +2257,29 @@ import { svWhoPaint } from './199-who-has-it.js';
             showNotify('Change request not sent', error);
         } else _calDropRequest(held);
         if (_calOpenCommentsPid === pid) _calRenderCommentsModal({ keepFocus: true });
+    }
+    /* A change asked from the status menu of a card (170, 199-ask-tweak): the same request as from the card's notes, kept in
+       this browser until it is saved. Refused, it says so, and the words are in the box and in the notes. */
+    async function _calAskChange(pid, comp, body, again) {
+        const key = pid + '|' + comp, slug = calClientSlug(calState.client);
+        if (_calReviewState.saving[key]) { svTweakKeep('cal|' + slug + '|' + key, body, again); showToast('The change before this one is still being sent. Try again in a moment.'); return; }
+        const id = again || _calMintCommentId(), held = _calKeepRequest(pid, comp, body, body, id);
+        const other = String(_calReviewState.drafts[key] || '');   // words half written on the review page: put back afterwards
+        _calReviewState.draftActionIds[key] = id;
+        _calReviewState.drafts[key] = body;
+        _calReviewRequestTweak(pid, comp);
+        let shown = false;
+        for (let i = 0; i < 1200 && _calReviewState.saving[key]; i++) {
+            const post = calClientSlug(calState.client) === slug && calState.posts.find(p => p.id === pid);
+            if (!shown && post && post[comp + '_status'] === 'Tweaks Needed') { shown = true; _calRenderBody({ preserveScroll: true, statusPost: post }); }
+            await new Promise(resolve => setTimeout(resolve, shown ? 100 : 16));
+        }
+        if (_calReviewState.saving[key]) return;
+        const error = _calReviewState.errors[key];
+        if (other.trim() && other.trim() !== body && ['', body].includes(String(_calReviewState.drafts[key] || ''))) { _calReviewState.drafts[key] = other; delete _calReviewState.draftActionIds[key]; }
+        if (!error) { _calDropRequest(held); return; }
+        svTweakKeep('cal|' + slug + '|' + key, body, id);
+        showNotify('Change request not sent', error);
     }
     function _calSetComposeIsTweak(val) {
         if (!!val !== _calComposeIsTweak) _calCancelHeldEnter();
@@ -3679,12 +3706,13 @@ import { svWhoPaint } from './199-who-has-it.js';
             if (!feed.isConnected || size !== _calFeedSize) { size.disconnect(); return; }
             if (feed.__calFollows) toEnd();
         });
-        // Only a reader moves the list while its sizes stay the same. The browser also moves it up when the box below
+        // Only a reader moves the list up while there is no less of it and no more room for it. The browser also moves it up when the box below
         // gets shorter, which was taken for a reader: a note just sent then stayed under the edge (OPEN_REPAIRS 928).
+        // Text or a picture that arrives in the same moment only makes the list longer: that never moves it up by itself.
         feed.__calFollows = true;
         feed.addEventListener('scroll', () => {
             const now = [feed.scrollTop, feed.scrollHeight, feed.clientHeight];
-            if (now[0] < seen[0] - 1 && now[1] === seen[1] && now[2] === seen[2]) feed.__calFollows = false;
+            if (now[0] < seen[0] - 1 && now[1] >= seen[1] && now[2] <= seen[2]) feed.__calFollows = false;
             else if (now[1] - now[0] - now[2] <= 1) feed.__calFollows = true;
             seen = now;
         }, { passive: true });
@@ -5172,6 +5200,7 @@ function _calCaptionEditBodyHtml(c) {
         svCalNotesStep, svCardNotesIntent
     });
 export {
+  _calAskChange,
   closeCalComments, closeCalPreview, _calPreviewBarHtml, _calPreviewSync, _calPreviewTile, openCalComments, svCalReviewApproveKeeping, svCalResolveVersionTweaks,
   _CAL_LOCK_ICO, _calOpenCommentCount, _calCommentSendPending, _calFindCompForCommentId,
   CAL_REPLY_DRAFT_MAX, REVIEW_APPROVE_DRAFT_TITLE, _calApplyAutoStatus, _calApprovalBadgeCount,

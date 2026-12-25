@@ -77,8 +77,8 @@ ok(expired.search(/shared/i) < expired.search(/removed|deleted the file|really w
 
 // --- states whose gateway copy is already specific are left alone ----------
 const missingCopy = 'This card has no deliverable link. Add the finished work first.';
-ok(text('missing', missingCopy) === missingCopy,
-'`missing` keeps the gateway copy, which is already actionable');
+ok(/no file yet/i.test(text('missing', missingCopy)) && /in Files/.test(text('missing', missingCopy)) && !/Production tab/.test(text('missing', 'attach it in the Production tab')),
+'`missing` says where to add the file, and never names the old Production tab (24 Dec 2026)');
 const invalidCopy = "That link isn't supported. Use a Google Drive file or folder.";
 ok(text('invalid', invalidCopy) === invalidCopy,
 '`invalid` keeps the gateway copy, which already lists the supported providers');

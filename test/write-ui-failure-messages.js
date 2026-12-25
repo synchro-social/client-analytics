@@ -393,10 +393,12 @@ const expired = prodCtx.text({ code: 'artifact_not_resolvable', assetState: 'exp
 assert(/deleted OR simply never shared/.test(expired),
   'the expired case must name both causes, cheapest check first: ' + expired);
 const passthrough = prodCtx.text(
-  { code: 'artifact_not_resolvable', assetState: 'missing', guidance: 'Add a thumbnail link to this card.' }, {}, 'status',
+  { code: 'artifact_not_resolvable', assetState: 'not_checked', guidance: 'Add a thumbnail link to this card.' }, {}, 'status',
 );
 assert.strictEqual(passthrough, 'Add a thumbnail link to this card.',
   'a state the gateway already explains keeps the gateway wording');
+const noFile = prodCtx.text({ code: 'artifact_not_resolvable', assetState: 'missing', guidance: 'Add one in the Production tab.' }, {}, 'status');
+assert(/no file yet.*Files/.test(noFile) && !/Production tab/.test(noFile), 'no file: the sentence names the place on this page: ' + noFile);
 const unknownState = prodCtx.text({ code: 'artifact_not_resolvable' }, {}, 'status');
 assert(/could not be verified/.test(unknownState) && !/reload/i.test(unknownState), unknownState);
 console.log('  ok  a dead file link points at the link, on both surfaces, never at a reload');

@@ -561,6 +561,7 @@ svg{display:block;flex-shrink:0}
 .compose.chg .cbox{background:var(--cmp-chg-bg);border-color:var(--cmp-chg-line)}
 .compose.chg .cbox:focus-within{box-shadow:0 0 0 3px var(--cmp-chg-ring)}
 .compose.chg .cta{padding:6px 14px 4px;min-height:48px}
+.compose.chg .cta:has(+ .send){padding-right:52px}   /* the arrow stands in the box here: it covered the end of each line */
 .cmp-top{display:flex;align-items:center;gap:10px;padding:10px 10px 0;flex-wrap:wrap}
 .rv-scope{display:flex;align-items:center;flex-wrap:wrap;gap:5px}
 .rv-scope button{border-radius:7px;min-height:34px;padding:6px 11px;white-space:normal;font-size:.82rem;font-weight:700;color:var(--text-secondary);line-height:1.35}
@@ -2588,7 +2589,12 @@ ${RS_CORNERS}
             } : null;
         }
         if (m) R.S.stageTitle = m.title;
-        if (m && !m.parts.some(x => x.key === R.S.step)) R.S.step = _rsFirstStep(m);
+        if (m && !m.parts.some(x => x.key === R.S.step)) {
+            R.S.step = _rsFirstStep(m);
+            // The team sent the new cut while the client's empty change box still stood under the old one: the part left
+            // the client's list, so its box closes with it. A box with words in it is left to the person.
+            if (!String(R.S.note.text || '').trim()) _rsLeaveChange(R.S.step);
+        }
         if (m && R.mode === 'kasper' && !m.gone) R.S.keepK = { item: m.item, sec: m.sec };
         return m;
     }
@@ -2637,7 +2643,8 @@ ${RS_CORNERS}
                 // 21 Dec 2026): it says so only when something waits on them now.
                 const byPart = svTrialReviewIsPartByPart(m), trialOnly = byPart && m.trial.shape.trial_only === true;
                 const goes = !byPart || m.trial.versions.some(v => v.waits && v.waits.client);
-                const sent = !m.parts.some(x => x.st === 'chg') ? '' : _rsMixed(m) ? 'Answered' : 'Sent to the editors';
+                // A change somebody else asked on the other part is not his answer (a sample whose video the SMM sent back).
+                const sent = !m.parts.some(x => x.st === 'chg' && (byPart || S.acted.has(m.id + '|' + x.key))) ? '' : _rsMixed(m) ? 'Answered' : 'Sent to the editors';
                 // A version's part that is still on its way here has not gone to anybody else yet.
                 if (svTrialReviewTeamLeft(m, R.mode)) return (sent || 'Approved') + ', so it has left your list. The rest is still with your team and comes to you after.';
                 return (sent || (trialOnly ? 'Approved and ready for the trial' : goes ? 'Approved, sent to ' + destination : 'Approved')) + ', so it has left your list. Nothing more to do here.';
@@ -2984,7 +2991,12 @@ ${RS_CORNERS}
     function _rsTyping() {
         if (R.pressing) return true;
         const a = R.root && R.root.activeElement;
-        return !!a && (a.tagName === 'TEXTAREA' || a.tagName === 'INPUT') && !_rsBoxIdle();
+        return !!a && (a.tagName === 'TEXTAREA' || a.tagName === 'INPUT') && !_rsBoxIdle() && !_rsBoxOutlived(a);
+    }
+    // The client's change box, empty, under a part that is no longer theirs to answer (see _rsCur): nothing to protect.
+    function _rsBoxOutlived(a) {
+        const m = R.mode === 'client' && a.id === 'ta' && !a.value.trim() && !!a.closest('.compose.chg') && _rsCur();
+        return !!m && R.S.note.where !== 'stage';
     }
     // Kasper's message box with the cursor in it and nothing written: no words to protect, so the page draws as usual and
     // the cursor goes back in. Sending a message leaves him here, ready for the next one.

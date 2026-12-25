@@ -69,7 +69,7 @@ const bar = part => ` .cal-comp-${part} .cal-fld-substatus-trigger`;
 // The bars from top to bottom, as a person reads them.
 const says = (page, id) => page.locator(tile(id) + ' .cal-tile-bars').first().evaluate(n => [...n.querySelectorAll('.cal-fld-substatus-label, .cal-tile-all')].map(b => b.textContent.trim()).join(', '));
 const quiet = page => page.waitForFunction(() => !svCalSaveBusy());
-const pick = async (page, trigger, word) => { await page.locator(trigger).click(); await page.locator('.cal-fld-status-menu .cal-fld-status-item', { hasText: new RegExp('^' + word + '$') }).click(); };
+const pick = async (page, trigger, word) => { await page.locator(trigger).click(); await page.locator('.cal-fld-status-menu .cal-fld-status-item', { hasText: new RegExp('^' + word + '$') }).click(); if (word === 'Tweaks Needed') await page.locator('.tw-plain').click(); };
 const yes = async page => { await sleep(300); if (await F.confirmText(page)) await page.locator('#confirmYes').click(); };
 // The moment and the made-up id of a request differ from one run to the next; everything else must not.
 const plain = sent => JSON.stringify(sent).replace(/\d{4}-\d\d-\d\dT[\d:._]+Z/g, 'time').replace(/[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f-]{22}/g, 'id');

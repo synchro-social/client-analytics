@@ -213,7 +213,8 @@ import { _isClientLink } from './260-production-refresh-boot.js';
     function _svuAvatar(m, cls, slug) {
         const url = _svuPictureOf(m, slug);
         if (url) return `<img class="${cls}" src="${_calEscAttr(url)}" alt="" loading="lazy" referrerpolicy="no-referrer">`;
-        const name = _svuIsClient(m) ? (_svuClientName(slug) || 'Client') : String(m && m.author || 'Team');
+        // A staff note is signed with the shared name and an id: the letters are the person's, as the name beside them is.
+        const name = _svuIsClient(m) ? (_svuClientName(slug) || 'Client') : String(_calNoteAuthorName(m, 'Team') || 'Team');
         // The client link: one letter, never a staff member's initials ("S" for the team, as the client page draws it).
         const letters = _isClientLink ? (_svuIsClient(m) ? name : 'Synchro').trim().charAt(0).toUpperCase() || '?'
             : name.trim().split(/\s+/).slice(0, 2).map(w => w.charAt(0).toUpperCase()).join('') || '?';
@@ -776,6 +777,9 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         try { _svuDecorateNotes(); } catch (e) {}
         if (!_isClientLink && !_msgState.unavailable) { try { svuPaintCounts(); _msgPaint(); } catch (e) {} }
     }
+
+    // The letters beside a note come from the staff list, which can arrive after the cards.
+    window.addEventListener('sv-staff-names', () => { if (_svuOn) svuRefresh(); });
 
     /* ---------- switching on and off ---------- */
     function _svuSync() {

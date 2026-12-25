@@ -31,6 +31,7 @@ const CARD = '.cal-card[data-pid="p_t1"]';
 async function setTweaks(page) {
   await page.click(CARD + ' .cal-fld-substatus-trigger >> nth=0');
   await page.click('.cal-fld-status-item.cal-fld-status-tweaks-needed');
+  await page.click('.tw-plain');   // it asks what to change first (199-ask-tweak)
 }
 const urgentRequests = S => S.log.filter(l => l.key === 'gw:urgent');
 const lastUrgent = S => urgentRequests(S).slice(-1)[0];
@@ -254,6 +255,7 @@ async function scenario(name, fn) {
   const setSampleTweaks = async page => {
     await page.click(SCARD + ' .cal-fld-substatus-trigger >> nth=0');
     await page.click('.cal-fld-status-item.cal-fld-status-tweaks-needed');
+    await page.click('.tw-plain');
   };
   const clickSampleUrgent = async page => {
     await page.click(SCARD + ' .cal-urgent-btn');

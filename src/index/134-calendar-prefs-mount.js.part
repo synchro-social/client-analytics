@@ -731,11 +731,47 @@ import { _isClientLink, _syncviewClientEntryCapability } from './260-production-
             if (!_calPendingBackgroundRender) {
                 clearInterval(_calPendingRenderInterval); _calPendingRenderInterval = null; return;
             }
-            if (_calIsCalBusy()) return;
+            const resting = _calRestingField();
+            if (!resting && _calIsCalBusy()) return;
             _calPendingBackgroundRender = false;
             clearInterval(_calPendingRenderInterval); _calPendingRenderInterval = null;
-            _calRenderBody({ preserveScroll: true });
+            if (!resting) { _calRenderBody({ preserveScroll: true }); return; }
+            // Nothing was typed, so the card's newest words win, and the cursor goes back to the box it stood in.
+            svRestingRepaint(resting, document.getElementById('calBody'), () => _calRenderBody({ preserveScroll: true }));
         }, 1200);
+    }
+    /* A CURSOR LEFT IN A BOX IS NOT SOMEONE TYPING (24 Dec 2026). Create Post leaves the cursor in the first new
+       card's title, and any click into a box does the same. That card then kept its old status, file and editor
+       until the person clicked somewhere else, however long that took: the editor's finished video was not there.
+       After five quiet seconds with nothing typed the card is brought up to date. Computers only: on a phone,
+       letting go of the box closes the keyboard. An open caption is left alone, because it is being read. */
+    const CAL_RESTING_MS = 5000;
+    let _calLastHandAt = 0;
+    ['keydown', 'input', 'pointerdown', 'compositionstart'].forEach(type =>
+        document.addEventListener(type, () => { _calLastHandAt = Date.now(); }, { capture: true, passive: true }));
+    // The box the cursor rests in, in the Calendar's or the Samples' Sheet; null while someone is at work in it.
+    function svRestingField(body, posts) {
+        const a = document.activeElement;
+        if (!a || !body || !body.contains(a) || !a.dataset.pid || !a.dataset.fld || !/^(INPUT|TEXTAREA)$/.test(a.tagName)) return null;
+        if (Date.now() - _calLastHandAt < CAL_RESTING_MS || a.closest('.cal-cap-wrap.expanded') || svLayerTouches(body)) return null;
+        // Words typed here are only drawn again when the card holds the same ones: never replaced under the cursor.
+        const post = posts.find(p => p.id === a.dataset.pid);
+        if (a.value !== a.defaultValue && (!post || String(post[a.dataset.fld] || '') !== a.value)) return null;
+        return window.matchMedia('(min-width: 1024px) and (hover: hover)').matches ? a : null;
+    }
+    function svRestingRepaint(box, body, render) {
+        const { pid, fld } = box.dataset, from = box.selectionStart, to = box.selectionEnd;
+        box.blur();
+        render();
+        const now = [...body.querySelectorAll('[data-fld]')].find(n => n.dataset.pid === pid && n.dataset.fld === fld);
+        if (!now || now.readOnly || document.activeElement !== document.body) return;
+        now.focus({ preventScroll: true });
+        try { now.setSelectionRange(from, to); } catch (e) {}
+    }
+    function _calRestingField() {
+        const preview = document.getElementById('calPreview');
+        if (Object.keys(_calPendingEdits).length || _calOpenStatusMenu || (preview && svLayerTouches(preview))) return null;
+        return svRestingField(document.getElementById('calBody'), calState.posts);
     }
     function _calMaybeRunPendingRender() {
         if (!_calPendingBackgroundRender) return;
@@ -1218,5 +1254,5 @@ export {
   _calSetLinearOutboxFlushTimer, _calSetPendingBackgroundRender, _linearOutboxFlushOwnerKey,
   _linearOutboxFlushPromise, _linearOutboxFlushTimer, _linearOutboxRead, _linearOutboxWrite,
   _writeUiLegacyRetiredRow, _writeUiLegacyWithoutRetired, calToggleClientPin, closeCalImport,
-  mountCalendar, mountCalendarEmbedded, renderCalendarView
+  mountCalendar, mountCalendarEmbedded, renderCalendarView, svRestingField, svRestingRepaint
 };
