@@ -12,7 +12,7 @@ import { _calHasMedia, _calNoteAuthorName, _calOpenCommentCount, _calResolveDest
 import { _isClientLink } from './260-production-refresh-boot.js';
 import { _sxrCommentsFor, _sxrMsgIsTweak } from './280-samples-cards-notes.js';
 import { _sxrKasperAddCommentComp, _sxrKasperApproveAfterTweaksComp, _sxrKasperApproveComp, _sxrKasperClose, _sxrKasperDismiss, _sxrKasperLoadQueue, _sxrKasperReadFresh, _sxrKasperRequestTweakComp, _sxrKasperSendUrgentSlack, _sxrKasperState, _sxrKasperUndecidedComps, _writeUiResumeSourceRepairs } from './290-samples-writes-review.js';
-import { _kasperFreshDrawn, _kasperPaintReview, _kasperReloadReview, _kasperState } from './305-core-kasper-shared.js';
+import { _kasperFreshDrawn, _kasperPaintReview, _kasperReloadReview, _kasperSamplesMerged, _kasperState } from './305-core-kasper-shared.js';
 import { KASPER_UNDO_LANDS_MS, _kasperPartSame, _kasperPartSeen, _kasperPressDone, _kasperPressKeep, _kasperPressWrite, _kasperPressesLoose } from './306-core-kasper-presses.js';
 import { svpAll, svpAsk, svpEsc, svpGo, svpHead, svpHere, svpIcon, svpIso, svpMove, svpOn, svpOne, svpPage, svpPicIn, svpPost, svpRoot, svpSay, svpSheet, svpTag, svpToastAt, svpView, svpWhen } from './410-phone-base.js';
 import { svpHearSave, svpNoRoom } from './413-phone-unsaved.js';
@@ -416,6 +416,8 @@ import { svpChanged, svpReview } from './455-phone-review.js';
         const v = _svpK.root, S = _kasperState;
         if (!v || !_svpK.now && !S.error) return;
         const L = _svpKSplit(), ready = !!S.lastLoaded || !!S.error, n = L.mine.length, all = n + L.trials.length;
+        // The samples come a moment after the posts: no number before both are counted.
+        const known = !_kasperSamplesMerged() || _sxrKasperState.loaded || _sxrKasperState.error;
         const say = it => { const w = _svpKParts(it).filter(p => p.st === 'wait').map(p => COMP_LABELS[p.key]); return (it._sxr ? 'Sample. ' : '') + w.map((x, i) => i ? x.toLowerCase() : x).join(', '); };
         const groups = new Map();
         L.mine.forEach(it => { const c = it.client || it.post.client || ''; groups.set(c, (groups.get(c) || []).concat(it)); });
@@ -423,7 +425,7 @@ import { svpChanged, svpReview } from './455-phone-review.js';
         const tell = [...alerts.map(a => `<div class="svp-kbad"><b>Not saved: ${svpEsc(a.name)}</b><p>${svpEsc([a.kind === 'conflict' ? svpPlain(String(a.text).split(' Your words: ')[0].replace(/^Not saved: (.)/, (m, x) => x.toUpperCase())) : _svpKStuck(a.text).replace('Not saved. ', '') || 'Your answer did not go through. Open the post and press again.', ...(a.words || []).map(w => 'Your words: ' + w)].join(' '))}</p><div><button type="button" data-k="again" data-pid="${svpEsc(a.pid)}">Show the latest</button><button type="button" data-k="ok" data-pid="${svpEsc(a.pid)}">OK</button></div></div>`),
             gaps ? `<div class="svp-kbad"><b>${all ? 'Some posts did not open' : 'Your list did not open'}</b><p>${navigator.onLine === false ? 'You have no internet.' : 'Check your internet, then try again.'}</p><div><button type="button" data-k="load">Try again</button></div></div>` : ''];
         // One string per line of the list, so only a line that changed is touched. Under an open review nothing is: closing it paints.
-        const html = _svpK.rv ? null : [...tell, all ? `<h1>${all === 1 ? '1 post' : all + ' posts'} waiting${_svpKMe() ? ' for you' : ''}</h1>` : ready && !S.loading && !gaps ? `<div class="svp-say"><b>All done</b>Nothing is waiting for ${_svpKWho()}.</div>` : '',
+        const html = _svpK.rv ? null : [...tell, !known && (all || ready) ? '<h1><span class="svp-skel" style="width:62%;height:1.2em"></span></h1>' : all ? `<h1>${all === 1 ? '1 post' : all + ' posts'} waiting${_svpKMe() ? ' for you' : ''}</h1>` : ready && !S.loading && !gaps ? `<div class="svp-say"><b>All done</b>Nothing is waiting for ${_svpKWho()}.</div>` : '',
             ...[...groups].flatMap(([c, list]) => [`<h2><span>${svpEsc(c)}</span></h2>`, ...list.map(it => _svpKRow(it, say(it)))]),
             ...L.trials.length ? ['<h2><span>Trial reels</span></h2>', `<button type="button" class="svp-row" data-k="old">${svpIcon('video')}<span>${L.trials.length === 1 ? '1 trial reel' : L.trials.length + ' trial reels'} to review</span><i>${svpIcon('right', 22)}</i></button>`] : [],
             ...L.sent.length ? [`<button type="button" class="svp-row svp-ksent" data-k="sent"><span>Sent back to the team</span><em>${L.sent.length}</em><i>${svpIcon('down', 22)}</i></button>`, ..._svpK.all ? L.sent.map(it => _svpKRow(it, it.client || it.post.client || '', _svpKAt(it))) : []] : []].filter(Boolean);
