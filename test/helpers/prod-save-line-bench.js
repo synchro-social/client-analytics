@@ -237,7 +237,7 @@ function world({ rows = [], batches = [], start = '2026-12-21T12:00:00Z' } = {})
       svTrialProdAskCuts: rows => rows,   // asks only about a trial with several open changes (245)
       svTrialProdMoved: (id, status) => self.trial.push('moved ' + id + ' ' + status),
       _prodCanWrite: () => true, _prodWriteGateText: () => 'not yours', _prodWriteTeam: team => team,
-      _prodSmmArtifactGate: () => ({ ok: true }), _prodEnsureAssets: () => {}, _prodVideoFileMissing: async () => false,
+      _prodSmmArtifactGate: () => ({ ok: true }), _prodEnsureAssets: () => {}, _prodFileMissing: async () => false,
       _prodOpenNoFilePop: ids => self.noFile.push(ids),
       svLayerRelease: () => {}, _prodDescLayer: () => {}, _prodDescLinkPopHide: () => {}, _prodDescRichRoundTrips: () => true,
       _prodFocusDescriptionControl: () => {}, _prodDescriptionEditorControl: () => 'rich', _prodEnsureDescription: () => {}

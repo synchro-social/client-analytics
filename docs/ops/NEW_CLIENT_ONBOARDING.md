@@ -274,7 +274,14 @@ There is **one** slug convention everywhere (calendar, samples, caption prompts,
 For a client who is called something else from now on, such as a person who becomes a brand. Their slug stays: everything of theirs is saved under it. SyncView shows the new name everywhere and keeps opening the same calendar, Samples and links (since 22 Dec 2026, OPEN_REPAIRS 850). Labels that show a first name for everybody else show the whole new name, and so does the weekly Slack message (861).
 
 1. Change the name and only the name, spelled the same in all three places: `clients.display_name`, `client_profiles.display_name`, and `client_name` on their `filming_plans` row. **Leave every slug alone.**
-2. Check that their social media manager is still set, because that is matched by name.
+2. Change the name on their social media manager's list too, in the same go. That list holds **names**, so after a rename the client has no manager, with no warning, and leaves the manager's Today and client list (seen in a test, 24 Dec 2026). Then reload and check that the manager shows on their Clients page.
+
+   ```sql
+   update social_media_managers m
+      set source_clients = (select jsonb_agg(case when btrim(v) = 'Old Name' then 'New Name' else v end order by n)
+                              from jsonb_array_elements_text(m.source_clients) with ordinality as t(v, n))
+    where exists (select 1 from jsonb_array_elements_text(m.source_clients) v where btrim(v) = 'Old Name');
+   ```
 3. Rename the Drive folder and doc, the Slack channels, and the title lines of their Brain files. The Brain **folder** keeps its name.
 4. Open their calendar and a review link you sent before. Both must show their posts. Older links keep working. After a second rename, a link copied in between needs a new copy.
 

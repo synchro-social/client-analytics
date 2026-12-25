@@ -77,7 +77,7 @@ async function createEnv(opts = {}) {
     log: [],           // every backend request: {t, key, summary, outcome}
     behave: {},        // key -> { delay, mode, status, body, commit, times }
     pages: new Set(),
-    cards: [], deliv: [], batches: [], comments: [],
+    cards: [], samples: [], deliv: [], batches: [], comments: [],
     authority: { video: 'syncview', graphics: 'syncview' },
     commentsFor: [],
     upserts: [],       // every card write the page sent: {url, post}
@@ -97,6 +97,16 @@ async function createEnv(opts = {}) {
     { id: 'del_vid_1', identifier: 'VID-T1', raw_project_id: 'proj1', client_slug: SLUG, team: 'video', kind: 'video', title: 'Test card one', status: 'in_progress', status_at: iso(T0), assignee_id: 'ed1', due_date: null, origin: 'calendar', card_id: 'p_t1', batch_id: 'b1', brief: 'Original description', created_at: iso(T0), updated_at: iso(T0), linear_issue_uuid: 'lin-vid-1' },
     { id: 'del_gra_1', identifier: 'GRA-T1', raw_project_id: 'proj1', client_slug: SLUG, team: 'graphics', kind: 'graphic', title: 'Test card one', status: 'in_progress', status_at: iso(T0), assignee_id: 'des1', due_date: null, origin: 'calendar', card_id: 'p_t1', batch_id: 'b1', brief: 'Graphic description', created_at: iso(T0), updated_at: iso(T0), linear_issue_uuid: 'lin-gra-1' },
   );
+  // A sample, for S.openSamples: its two parts have work items of their own.
+  S.samples.push({
+    id: 'sr_t1', client: SLUG, name: 'Test sample one', status: 'In Progress', order_index: 1, updated_at: iso(T0), creative_direction: 'A fictional direction.', hide_creative_direction: '',
+    video_status: 'In Progress', graphic_status: 'In Progress', video_status_at: iso(T0), graphic_status_at: iso(T0),
+    asset_url: 'https://example.invalid/sample.mp4', thumbnail_url: 'https://example.invalid/s.jpg',
+    video_deliverable_id: 'del_svid_1', graphic_deliverable_id: 'del_sgra_1', video_tweaks: '[]', graphic_tweaks: '[]',
+  });
+  S.landed = new Map();   // request_id of every save of a work item that landed
+  S.sampleDeliv = [['del_svid_1', 'VID-S1', 'video', 'video'], ['del_sgra_1', 'GRA-S1', 'graphics', 'graphic']].map(([id, identifier, team, kind]) => (
+    { id, identifier, raw_project_id: 'proj1', client_slug: SLUG, team, kind, title: 'Test sample one', status: 'in_progress', status_at: iso(T0), assignee_id: null, due_date: null, origin: 'samples', card_id: 'sr_t1', batch_id: 'b1', brief: '', created_at: iso(T0), updated_at: iso(T0) }));
   S.batches.push({ id: 'b1', client_slug: SLUG, status: 'active', purpose: 'calendar', name: 'Batch one', team: null, updated_at: iso(T0), created_at: iso(T0), linear_parent_ids: { video: { uuid: 'linear-parent-video' }, graphics: { uuid: 'linear-parent-graphics' } } });
   const members = [
     { id: 'm1', name: 'Browser Staff', role: 'admin', team: null, active: true },
@@ -106,7 +116,7 @@ async function createEnv(opts = {}) {
   const clients = [{ slug: SLUG, display_name: CLIENT, active: true, kind: 'test', linear_project_ids: [{ id: 'proj1' }] }];
 
   // ---------- helpers on the model ----------
-  const card = (id) => S.cards.find(c => c.id === id);
+  const card = (id) => S.cards.concat(S.samples).find(c => c.id === id);
   S.card = card;
   const STATUS_SLUG = { 'In Progress': 'in_progress', 'Tweaks Needed': 'tweak', 'For SMM Approval': 'smm_approval', 'Kasper Approval': 'kasper_approval', 'Client Approval': 'client_approval', 'Approved': 'approved', 'Scheduled': 'scheduled', 'Posted': 'posted' };
   const SLUG_STATUS = Object.fromEntries(Object.entries(STATUS_SLUG).map(([k, v]) => [v, k]));
@@ -190,6 +200,15 @@ async function createEnv(opts = {}) {
         return { status: 200, body: { ok: true, post: echo } };
       });
     }
+    if (p === '/functions/v1/sample-review-upsert') {   // no stale-screen check there: Samples sends no base time
+      const { id, ...sent } = body.sample || {};
+      return serve(route, 'sxr-upsert', JSON.stringify({ id, keys: Object.keys(sent), video_status: sent.video_status }), () => {
+        if (!card(id)) S.samples.push({ id, client: SLUG, status: 'In Progress', order_index: 9 });
+        for (const k of Object.keys(sent)) if (sent[k] === '__CLEAR_LINK__') sent[k] = '';
+        S.setCardField(id, sent, 'sxr-upsert');
+        return { status: 200, body: { ok: true, sample: { ...sent, id, updated_at: card(id).updated_at } } };
+      });
+    }
     if (p === '/functions/v1/calendar-reorder') return json(route, 200, { ok: true });
 
     if (p === '/functions/v1/production-write') {
@@ -248,7 +267,14 @@ async function createEnv(opts = {}) {
         });
       }
       if (['status', 'comment', 'description', 'due', 'assignee', 'labels'].includes(body.operation)) {
-        const d = S.deliv.find(x => x.id === body.id);
+        const d = S.deliv.concat(S.sampleDeliv).find(x => x.id === body.id);
+        // "Did this one land?": answered from what landed under that request, and nothing is written.
+        if (body.reconcile_only === true) {
+          if (S.cannotTell) return json(route, 503, { ok: false, error: 'temporarily_unavailable' });
+          const done = S.landed.get(body.request_id);
+          S.log.push({ t: S.since(), key: 'ask:' + body.operation, summary: body.request_id, outcome: done ? 'landed' : 'absent' });
+          return json(route, 200, { ok: true, outcome: done ? 'committed_exact' : 'absent', native_committed: !!done, row: d ? deliverableOut(d) : null, comment: (done && done.comment) || null });
+        }
         return serve(route, 'gw:' + body.operation, JSON.stringify({ op: body.operation, id: body.id, status: body.status, exp_upd: body.expected_updated_at, req: body.request_id }), () => {
           if (!d) return { status: 403, body: { ok: false, error: 'scope_forbidden' } };
           // assertCas() (production-write/index.ts:1639): applies whenever the page sent expected_*
@@ -283,6 +309,7 @@ async function createEnv(opts = {}) {
             comment = { id: 'c' + (S.comments.length + 1), _sent_native: sentNative || undefined, deliverable_id: d.id, round: sentRound == null ? null : sentRound, body: (body.comment || {}).body, audience: (body.comment || {}).audience, author_name: 'Browser Staff', created_at: iso(Date.now()), updated_at: iso(Date.now()), version: 1, native_comment_id: 'nc' + (S.comments.length + 1) };
             S.comments.push(comment);
           }
+          if (body.request_id) S.landed.set(body.request_id, { comment });
           return { status: 200, body: { ok: true, native_committed: true, mirror_pending: true, row: deliverableOut(d), ...(comment ? { comment } : {}) } };
         });
       }
@@ -304,10 +331,14 @@ async function createEnv(opts = {}) {
       if (b && b.mode === 'reject') return route.abort('failed').catch(() => {});
       return json(route, 200, S.cards.map(c => ({ ...c })));
     }
+    if (p === '/rest/v1/sample_reviews') {
+      const one = (sp.get('id') || '').replace(/^eq\./, '');
+      return json(route, 200, S.samples.filter(c => c.status !== 'Archived' && (!one || c.id === one)).map(c => ({ ...c })));
+    }
     if (p === '/rest/v1/batches') return json(route, 200, S.batches.map(b => ({ ...b })));
     if (p === '/rest/v1/production_deliverables_browser_v1' || p === '/rest/v1/deliverables') {
       const idf = (sp.get('id') || '').replace(/^(eq\.|(gte|gt|lt)\..*)/, '');
-      const rows = idf ? S.deliv.filter(d => d.id === idf) : S.deliv;
+      const rows = idf ? S.deliv.concat(S.sampleDeliv).filter(d => d.id === idf) : S.deliv;
       return json(route, 200, rows.map(d => ({ ...d })));
     }
     if (/\/rest\/v1\//.test(p)) return json(route, 200, []);
@@ -345,6 +376,15 @@ async function createEnv(opts = {}) {
     await page.waitForFunction(() => typeof _syncviewStaffCan === 'function' && typeof _calSavePins === 'function' && typeof showNotify === 'function', null, { timeout: 30000 });
     await page.evaluate(client => { _syncviewStaffIdentityVerified = true; _calSavePins([client]); navTo('calendar'); }, CLIENT);
     await page.waitForSelector('.cal-linear-pile, .cal-card, [data-post-id]', { timeout: 20000 }).catch(() => {});
+    await page.waitForTimeout(1200);
+    await page.evaluate(INSTRUMENT);
+    return page;
+  };
+  S.openSamples = async (page) => {
+    await page.goto(origin + '/index.html?v=sample-reviews&sxr=1', { waitUntil: 'domcontentloaded' });
+    await page.waitForFunction(() => typeof _syncviewStaffCan === 'function' && typeof _sxrSavePins === 'function' && typeof showNotify === 'function', null, { timeout: 30000 });
+    await page.evaluate(client => { _syncviewStaffIdentityVerified = true; _sxrSavePins([client]); sxrState.client = client; navTo('sample-reviews'); }, CLIENT);
+    await page.waitForSelector('.cal-card[data-pid=sr_t1]', { timeout: 20000 }).catch(() => {});
     await page.waitForTimeout(1200);
     await page.evaluate(INSTRUMENT);
     return page;

@@ -19,7 +19,7 @@ const { SAVES } = require('../docs/syncview-design/tests/bad-moments-browser.js'
 
 const ROOT = path.resolve(__dirname, '..');
 const SAVE_KINDS = ['reports', 'reports-in-callers', 'client-transport', 'public-form'];
-const NOT_YET_AT_MOST = 47;   // lower it when a save gets its test; never raise it
+const NOT_YET_AT_MOST = 44;   // lower it when a save gets its test; never raise it
 
 const inventory = JSON.parse(fs.readFileSync(path.join(__dirname, 'fixtures', 'write-path-inventory.json'), 'utf8')).sites;
 const saves = Object.keys(inventory).filter(key => SAVE_KINDS.includes(inventory[key].status));

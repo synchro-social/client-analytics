@@ -415,7 +415,7 @@ import { _kasperResolveSubtab, _kasperState, _kasperAddressTab, _kasperGotoTab }
         }).join('')}</div>`;
     }
 
-    function igUrl(h){return h?`https://instagram.com/${h}`:null;}
+    function igUrl(h){return !h?null:/^https?:\/\//i.test(h)?h:`https://instagram.com/${h}`;}   // a profile may hold the whole address
     function ttUrl(h){return h?`https://tiktok.com/@${h}`:null;}
     function ytUrl(id){return id?`https://youtube.com/channel/${id}`:null;}
     function handleLink(url,label){if(!url)return'';return`<a href="${url}" target="_blank" rel="noopener" class="platform-handle-link">${label}</a>`;}
@@ -834,7 +834,7 @@ import { _kasperResolveSubtab, _kasperState, _kasperAddressTab, _kasperGotoTab }
             const resp=await _writeUiTrackSave('briefs', 'weekly_slack_update', () => ({ client_slug: calClientSlug(clientName) }), () => fetch(WEEKLY_SLACK_WEBHOOK,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({clientName,slack_channel_id:channelId,content_description:info.content_description||'',platform:top.platform||'instagram',video_url:top.video_url||'',caption:(top.caption||'').substring(0,500),views:n(top.views),likes:n(top.likes),comments:n(top.comments),shares:n(top.shares),scraped_date:latestDate})}));
             if(resp.ok)showNotify('Sent!','Slack update sent for '+clientName);
             else showNotify('Error','Slack webhook returned '+resp.status);
-        }catch(e){console.error('[SyncView] Slack send error:',e);showNotify('Error','Could not send Slack update. Check webhook.');}
+        }catch(e){console.error('[SyncView] Slack send error:',e);showNotify('It may have been sent','No answer came back. Look in the client’s Slack channel before you send it again, so they do not get it twice.');}
         if(btn){btn.disabled=false;btn.innerHTML=_slackBtnContent;}
     }
     const _slackBtnContent='<svg width="14" height="14" viewBox="0 0 24 24" fill="none"><path d="M14.5 2a2.5 2.5 0 0 0-2.5 2.5V9h4.5A2.5 2.5 0 0 0 14.5 2z" fill="currentColor"/><path d="M9.5 2A2.5 2.5 0 0 1 12 4.5V9H7.5A2.5 2.5 0 0 1 9.5 2z" fill="currentColor" opacity=".7"/><path d="M9.5 22a2.5 2.5 0 0 1-2.5-2.5V15h4.5a2.5 2.5 0 0 1-2 4.9V22z" fill="currentColor" opacity=".7"/><path d="M14.5 22a2.5 2.5 0 0 0 2.5-2.5V15h-4.5a2.5 2.5 0 0 0 2 4.9V22z" fill="currentColor"/><path d="M22 14.5a2.5 2.5 0 0 0-2.5-2.5H15v4.5a2.5 2.5 0 0 0 4.9-2H22z" fill="currentColor"/><path d="M2 14.5A2.5 2.5 0 0 1 4.5 12H9v4.5A2.5 2.5 0 0 1 2 14.5z" fill="currentColor" opacity=".7"/><path d="M2 9.5A2.5 2.5 0 0 0 4.5 12H9V7.5A2.5 2.5 0 0 0 2 9.5z" fill="currentColor" opacity=".7"/><path d="M22 9.5A2.5 2.5 0 0 1 19.5 12H15V7.5A2.5 2.5 0 0 1 22 9.5z" fill="currentColor"/></svg> Send Slack Update';

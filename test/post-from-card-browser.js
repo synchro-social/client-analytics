@@ -23,6 +23,9 @@
 //  12. (23 Dec, repairs/2026-12-23-hidden-posts-old-files-warnings.md) an Instagram that is signed out is said when the client
 //      is chosen and nothing can be scheduled to it; "I reconnected it" or a good answer opens the form again; TikTok and a
 //      check that gets no answer are not in the way;
+//  13. (24 Dec, repairs/2026-12-24-approved-to-published.md) a card that already has a post is not sent again without asking:
+//      Instagram went out and Facebook did not, so the press offers Facebook only; TikTok asks "Post it again"; Cancel in
+//      that box sends nothing. A scheduled post cancelled in either queue sends its card back;
 //   7. (Codex on #2555) a copy still on its way when the person goes back to "From files" never fills the caption or
 //      cover; Cancel while an old copy is made again creates nothing; a TikTok retry after a lost answer copies an old
 //      card again, under the same key.
@@ -51,15 +54,15 @@ const iso = (days) => { const d = new Date(Date.now() + days * 86400000); return
 const approved = { video_status: 'Approved', graphic_status: 'Approved', caption_status: 'Approved' };
 // Dated relative to today, so no month change ever moves them out of range.
 const POSTS = [
-  Object.assign({ id: 'p_card_a', name: 'Video 15', scheduled_date: iso(3), order_index: 1, asset_url: 'https://f.io/cardA', caption: 'The Instagram caption', caption_alt: 'The TikTok caption', caption_alt_platform: 'tiktok' }, approved),
+  Object.assign({ id: 'p_card_a', name: 'Video 15', scheduled_date: iso(0), order_index: 1, asset_url: 'https://f.io/cardA', caption: 'The Instagram caption', caption_alt: 'The TikTok caption', caption_alt_platform: 'tiktok' }, approved),
   Object.assign({ id: 'p_card_old', name: 'Video 9', scheduled_date: iso(-3), order_index: 2, asset_url: 'https://f.io/old', caption: 'old' }, approved),
   { id: 'p_card_wip', name: 'Video 16', scheduled_date: iso(4), order_index: 3, asset_url: 'https://f.io/wip', caption: 'wip', video_status: 'In Progress', graphic_status: 'Approved', caption_status: 'Approved' },
 ];
 
 // Three cards that can go out: two with their own words, one with neither caption nor thumbnail.
 const THREE = [POSTS[0],
-  Object.assign({ id: 'p_card_b', name: 'Video 20', scheduled_date: iso(5), order_index: 4, asset_url: 'https://f.io/cardB', caption: 'Words of the second card', youtube_title: '' }, approved),
-  Object.assign({ id: 'p_card_c', name: 'Video 21', scheduled_date: iso(6), order_index: 5, asset_url: 'https://f.io/cardC', caption: '' }, approved)];
+  Object.assign({ id: 'p_card_b', name: 'Video 20', scheduled_date: iso(0), order_index: 4, asset_url: 'https://f.io/cardB', caption: 'Words of the second card', youtube_title: '' }, approved),
+  Object.assign({ id: 'p_card_c', name: 'Video 21', scheduled_date: iso(0), order_index: 5, asset_url: 'https://f.io/cardC', caption: '' }, approved)];
 
 async function newPage(browser, opts) {
   const o = Object.assign({ flag: true, viewport: { width: 1440, height: 1000 }, copyFails: 0 }, opts || {});
@@ -73,7 +76,7 @@ async function newPage(browser, opts) {
     if (/key-verify/.test(url)) return reply(200, { ok: true, role: 'admin', member: ADMIN });
     if (/\/gviz\/tq/.test(url)) {
       const sheet = new URL(url).searchParams.get('sheet') || '';
-      return route.fulfill({ status: 200, contentType: 'text/csv', headers: cors, body: sheet === 'Clients Info' ? CLIENTS_CSV : 'col\r\n' });
+      return route.fulfill({ status: 200, contentType: 'text/csv', headers: cors, body: sheet === 'Clients Info' ? (o.facebook ? CLIENTS_CSV.replace(/,(\r\n)$/, ',"spc_fixtureFacebook01"$1') : CLIENTS_CSV) : 'col\r\n' });
     }
     if (/\/rest\/v1\/syncview_runtime_flags/.test(url)) {
       const rows = [];
@@ -93,14 +96,18 @@ async function newPage(browser, opts) {
       log.previews.push(JSON.parse(req.postData() || '{}'));
       return reply(200, { ok: true, video: { url: SMALL, renditions: { efficient: SMALL, high_quality: SMALL + '?hq' } } });
     }
-    if (/functions\/v1\/(instagram-upload|tiktok-upload)\b/.test(url)) {
+    if (/functions\/v1\/(instagram-upload|tiktok-upload)(\?|$)/.test(url)) {
       const body = JSON.parse(req.postData() || '{}');
       if (body.action === 'card_posts') return reply(200, { ok: true, cards: log.cards || {} });
       if (body.action === 'card_scheduled') { log.sent.push([body.side, body.id].join(':')); return reply(200, { ok: true, moved: true }); }
+      if (body.action === 'card_unscheduled') { log.sent.push(['back', body.side, body.id].join(':')); return reply(200, { ok: true, moved: true }); }
+      if (body.action === 'list' && o.rows) return reply(200, { ok: true, rows: o.rows });
+      if (body.action === 'cancel') return reply(200, { ok: true, row: { ...o.rows[0], status: 'cancelled' } });
       if (body.action === 'account_check') { log.checks = (log.checks || 0) + 1; return o.health ? reply(200, Object.assign({ ok: true, account: 'spc_fixtureInstagram01', state: '', at: '' }, o.health)) : reply(500, { ok: false }); }
       if (body.action === 'mint') { log.mints++; return reply(200, { ok: true, upload_url: 'https://storage.postforme.test/put', media_url: 'https://data.postforme.dev/up' }); }
       if (body.action === 'create') {
         log.creates.push(Object.assign({ fn: /instagram/.test(url) ? 'instagram' : 'tiktok' }, body));
+        if (o.already && !body.again && body.instagram !== false) return reply(409, { ok: false, code: 'card_already_out', error: 'This card already has a post.', nets: [{ name: o.already, status: 'posted', posted: new Date().toISOString(), due: '', tz: 'UTC' }] });
         if (o.createFailsOnce && log.creates.length === 1) return reply(502, { ok: false, error: 'upstream' });
         return reply(200, { ok: true, row: { id: 'row_' + log.creates.length, status: 'scheduled', client_name: body.clientName, title: body.title, created_at: new Date().toISOString() } });
       }
@@ -118,6 +125,7 @@ async function newPage(browser, opts) {
       }
       return reply(200, POSTS);
     }
+    if (/functions\/v1\/tiktok-upload-cancel\b/.test(url)) return reply(200, { ok: true, code: 'cancelled' });
     if (/write-diagnostics/.test(url)) return reply(200, { ok: true });
     if (req.method() === 'PUT') { log.puts.push(url); return route.fulfill({ status: 200, headers: cors, body: '' }); }
     return route.fulfill({ status: 200, contentType: 'application/json', headers: cors, body: /\/rest\/v1\//.test(url) || /tiktok-uploads-list/.test(url) ? '[]' : '{}' });
@@ -654,6 +662,109 @@ const noSideScroll = (page) => page.evaluate(() => document.documentElement.scro
       ok(log.creates.length === 0, 'and nothing was posted meanwhile');
       assert.deepEqual(errors, []); checks++;
       await context.close();
+    }
+
+    // ---- 13. a card that already has a post, and a cancelled one
+    const boxText = (page) => textOf(page, '#confirmMsg');
+    {
+      const { context, page, log, errors } = await newPage(browser, { already: 'instagram', facebook: true });
+      await openTikTok(page, base);
+      await page.click('#tkPlatInstagram');
+      await page.waitForSelector('#igFormCol:not([hidden])');
+      if (!(await page.locator('#igFormCol .tk-profile-line').count())) await pickSv(page, 'igClient', TEST_CLIENT);
+      await pickSv(page, 'igSrcCard', 'p_card_a');
+      await page.waitForSelector('#igSrcReady');
+      ok(await page.isChecked('#igFacebook'), 'Instagram and Facebook, as the client has them');
+      await page.click('#igSubmit');
+      await page.waitForSelector('#confirmOverlay.active');
+      ok(/^It already has a post\. Instagram: posted today, \d+:\d\d [AP]M\.$/.test(await boxText(page)), 'Instagram went out before: it says so (' + await boxText(page) + ')');
+      assert.equal(await textOf(page, '#confirmYes'), 'Send to Facebook only'); checks++;
+      await page.keyboard.press('Escape');
+      ok(log.creates.length === 1 && await page.isEnabled('#igSubmit') && await page.inputValue('#igTitle') === 'The Instagram caption', 'no: nothing sent, and the form is as it was');
+      await page.click('#igSubmit');
+      await page.waitForSelector('#confirmOverlay.active');
+      await page.click('#confirmYes');
+      await page.waitForFunction(() => /Sent to Facebook/.test((igState.notice || '')));
+      const c = log.creates[2];
+      ok(c.instagram === false && c.socialAccountId === '' && c.alsoFacebook === true && !c.again && c.cardId === 'p_card_a', 'yes: Facebook alone, still the card\'s own post');
+      assert.deepEqual(errors, []); checks++;
+      await context.close();
+    }
+    {
+      const row = { id: 'row_x', client: TEST_CLIENT, title: 't', status: 'scheduled', scheduled_for: new Date(Date.now() + 86400000).toISOString(), created_at: new Date().toISOString(), upload_post_id: 'sp_x' };
+      const { context, page, log, errors } = await newPage(browser, { already: 'tiktok', rows: [row] });
+      await openTikTok(page, base);
+      await pickSv(page, 'tkSrcCard', 'p_card_a');
+      await page.waitForSelector('#tkSrcReady');
+      await page.click('#tkSubmit');
+      await page.waitForSelector('#confirmOverlay.active');
+      ok(/TikTok: posted today/.test(await boxText(page)) && await textOf(page, '#confirmYes') === 'Post it again', 'TikTok asks before it posts the card again');
+      await page.click('#confirmYes');
+      await page.waitForFunction(() => !tkState.submitting && !tkState.source.cardId);
+      ok(log.creates.length === 2 && log.creates[1].again === true && log.creates[1].mediaUrl === log.creates[0].mediaUrl && log.copies.length === 1, 'yes: the same video, not copied again');
+      if (await page.locator('#confirmOverlay.active').count()) await page.keyboard.press('Escape');
+      log.sent.length = 0;
+      await page.click('#tkQueueCol button:text-is("Cancel")');
+      await page.click('#confirmYes');
+      await page.waitForFunction(() => !document.querySelector('#confirmOverlay.active'));
+      await page.waitForTimeout(400);
+      assert.deepEqual(log.sent, ['back:tiktok:row_x']); checks++;
+      await page.click('#tkPlatInstagram');
+      await page.click('[data-ig-cancel="row_x"]');
+      await page.click('#confirmYes');
+      await page.waitForTimeout(400);
+      assert.deepEqual(log.sent, ['back:tiktok:row_x', 'back:instagram:row_x']); checks++;
+      assert.deepEqual(errors, []); checks++;
+      await context.close();
+    }
+
+    // ---- 14. The card's own day fills the schedule (Sidney, 24 Dec 2026)
+    {
+      const dayPosts = [
+        Object.assign({ id: 'p_far', name: 'Video 30', scheduled_date: iso(3), order_index: 1, asset_url: 'https://f.io/far', caption: 'Far' }, approved),
+        Object.assign({ id: 'p_near', name: 'Video 31', scheduled_date: iso(0), order_index: 2, asset_url: 'https://f.io/near', caption: 'Near' }, approved),
+        Object.assign({ id: 'p_noday', name: 'Video 32', scheduled_date: '', order_index: 3, asset_url: 'https://f.io/noday', caption: 'No day' }, approved)];
+      for (const [side, p] of [['TikTok', 'tk'], ['Instagram', 'ig']]) {
+        const { context, page, log, errors } = await newPage(browser);
+        await openTikTok(page, base, { posts: dayPosts });
+        if (p === 'ig') await page.click('#tkPlatInstagram');
+        await page.waitForSelector(`input[name="${p}SrcMode"]`);
+        await page.click(`label:has(input[name="${p}SrcMode"][value="card"])`);
+        const pickCard = async (id, words) => { await pickSv(page, p + 'SrcCard', id); await page.waitForFunction(([sel, w]) => document.querySelector(sel).value === w, ['#' + p + 'Title', words]); };
+        // Read from the page: TikTok has the browser's own fields, Instagram the app's.
+        const day = () => p === 'tk' ? page.inputValue('#tkScheduleDate') : page.evaluate(() => igState.schedule.date);
+        const shown = () => page.evaluate((x) => x === 'tk' ? document.querySelector('#tkScheduleHour').selectedOptions[0].textContent : document.querySelector('#igHourBtn').textContent.trim(), p);
+        const setHour = async () => { if (p === 'tk') return page.selectOption('#tkScheduleHour', '6'); await pickSv(page, 'igHour', '6'); await pickSv(page, 'igMin', '00'); };
+        const setDay = (d) => p === 'tk' ? page.fill('#tkScheduleDate', d) : page.evaluate((v) => { const el = document.getElementById('igDate'); el.value = v; el.dispatchEvent(new Event('change', { bubbles: true })); }, d);
+        const now = () => page.isChecked(`#${p}PostNow`);
+        ok(await now(), side + ': the form starts on Post immediately');
+        await pickCard('p_near', 'Near');
+        ok(await now(), side + ': a card for today leaves Post immediately on');
+        await pickCard('p_far', 'Far');
+        ok(!(await now()) && await day() === iso(3), side + ": a card for later fills in its own day");
+        const refused = async () => { await page.click(`#${p}Submit`); await page.waitForTimeout(300); return !log.creates.length && await page.evaluate((x) => !!(x === 'tk' ? tkState : igState).error, p); };
+        ok(await shown() === 'Hour' && await refused(), side + ': the time is not made up, and nothing goes out without one');
+        ok(/From the card/.test(await textOf(page, `#${p}CardDay`)), side + ': it says where the day came from');
+        await setHour();
+        ok(await page.isEnabled(`#${p}Submit`), side + ': with a time it can be scheduled');
+        await pickCard('p_noday', 'No day');
+        ok(await day() === '' && !(await now()) && await refused() && !(await page.locator(`#${p}CardDay`).count()), side + ': a card with no day never keeps the day of the card before it, and is not posted right away');
+        await pickCard('p_far', 'Far');
+        // A day the person chose is theirs.
+        await setDay(iso(5));
+        ok(!(await page.locator(`#${p}CardDay`).count()), side + ': another day chosen by hand: the line goes');
+        await pickCard('p_noday', 'No day');
+        ok(await day() === iso(5), side + ': and that day stays');
+        await pickCard('p_far', 'Far');
+        if (await shown() === 'Hour') await setHour();
+        await page.waitForFunction((sel) => !document.querySelector(sel).disabled, `#${p}Submit`);
+        await page.click(`#${p}Submit`);
+        for (let i = 0; i < 50 && !log.creates.length; i++) await page.waitForTimeout(100);
+        const due = Date.parse(log.creates[0].scheduledAtUTC || ''), want = Date.parse(iso(3) + 'T00:00:00Z');
+        ok(due > want - 86400000 && due < want + 2 * 86400000, side + ': it is scheduled on the card\'s day (' + log.creates[0].scheduledAtUTC + ')');
+        assert.deepEqual(errors, []); checks++;
+        await context.close();
+      }
     }
 
     // ---- 6. a phone

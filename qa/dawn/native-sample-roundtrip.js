@@ -58,8 +58,10 @@ async function setPartFromSheet(page, origin, id, comp, status) {
     if (wrap.getAttribute('data-val') === status) return 'ok';
     trig.click();
     const items = [...document.querySelectorAll('.cal-fld-status-menu .cal-fld-status-item')];
-    const item = items.find(i => ((i.getAttribute('onclick') || '').includes("'" + status + "'")));
-    if (!item) return 'no-item'; item.click(); return 'ok';
+    const item = items.find(i => ((i.getAttribute('onclick') || '').includes("'" + status + "'")) || i.textContent.trim() === status);
+    if (!item) return 'no-item'; item.click();
+    document.querySelector('.cal-fld-status-menu .tw-plain')?.click();   // "Tweaks Needed" asks what to change first
+    return 'ok';
   }, [id, comp, status]);
 }
 
