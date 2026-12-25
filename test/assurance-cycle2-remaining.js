@@ -48,6 +48,26 @@ process.on('exit', c => { if (!finished && c === 0) { console.log('FAIL  the sui
       env.opts.preflight(); env.opts.persist({});
       ok(env.dispatchClient === 'Alpha' && env.persistedFor.join() === 'Alpha' && env.preflightFor.join() === 'Alpha',
         surface + ': a Kasper urgent ping saves its "sent" marker under the card\'s own client after a client switch');
+
+      // The switch is read first, which takes seconds on a slow line: another client opened in that time (25 Dec 2026).
+      const slow = { notes: [], sent: null, persisted: null };
+      const now = { client: 'Alpha', posts: [{ id: 'p1', name: 'Card', linear_issue_id: '' }] };
+      await new Function('env', 'state', `
+        const ${stateName} = state;
+        const _kasperUrgentPingOnLive = async client => { env.asked = client; state.client = 'Beta'; state.posts = [{ id: 'p9', name: 'Other' }]; return true; };
+        const showNotify = title => { env.notes.push(title); };
+        const _urgentKind = () => ({ alreadySent: '' });
+        const _calKasperUrgentPingComp = () => state.client === 'Alpha' ? 'graphic' : '', _sxrKasperUrgentPingComp = _calKasperUrgentPingComp;
+        const _calKasperReviewUrl = (where, id) => id;
+        const ${persistName} = (client, post, comp) => { env.persisted = [client, post.id, comp].join(); };
+        const _calAssertSavingOn = () => {}, _sxrAssertSavingOn = () => {};
+        const _calUrgentSlackDispatch = (btn, issue, client, name, opts) => { env.about = opts.about; env.sent = [client, name, opts.payload.url, opts.payload.component].join(); opts.persist({}); };
+        ${lift('_urgentAbout')}
+        ${liftAsync(fn)}
+        return ${fn}(null, 'p1');
+      `)(slow, now);
+      ok(slow.asked === 'Alpha' && slow.sent === 'Alpha,Card,p1,graphic' && slow.persisted === 'Alpha,p1,graphic' && !slow.notes.length && /"Card" \(Alpha\)/.test(slow.about),
+        surface + ': another client opened while the switch is read, and the ping still goes, for the card that was pressed (' + slow.sent + ')');
     }
   } catch (e) { ok(false, 'this block could not run: ' + String(e && e.message || e).slice(0, 120)); }
 

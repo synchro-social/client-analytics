@@ -2033,6 +2033,9 @@ ${RS_CORNERS}
     let _rsLeaving = false, _rsLeaveTimer = 0;
     // Words of Kasper's that were refused after a refresh (330): into that card's box, never over what he is writing there.
     // An approval was taken back: the part waits again as if it had not been answered, so All is offered again (330).
+    // Whether this post is the one on the review page right now. A refused answer is said on its part, so the client is told
+    // in a message when they look at another post by then (185).
+    window.svReviewShows = id => !!(R.S && R.S.curId === id && R.host && !R.host.hidden);
     window.svReviewUndone = (id, comps) => comps.forEach(c => R.S && R.S.acted.delete(id + '|' + c));
     window.svReviewWordsBack = (id, part, text) => {
         const S = R.S;
