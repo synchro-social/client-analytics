@@ -156,7 +156,8 @@ import { svpRimSet } from './450-phone-menu.js';
         return H;
     }
     // A tap that lands while something is still sliding belongs to nothing on purpose.
-    let _svpCalmUntil = 0, _svpTopUntil = 0, _svpStillUntil = 0, _svpTapAt = { x: 0, y: 0, at: -1e4 };      // the last tap
+    let _svpCalmUntil = 0, _svpStillUntil = 0, _svpTapAt = { x: 0, y: 0, at: -1e4 };      // the last tap
+    const SVP_TWICE = [[350, 20], [480, 8]];      // ms, px
     const svpSettle = (ms = 340) => { _svpCalmUntil = performance.now() + (svpCalm.matches ? 60 : ms); };
 
     /* ---- status: words, colours, bars ---- */
@@ -523,16 +524,17 @@ import { svpRimSet } from './450-phone-menu.js';
             // Laid on a list that rolled, and rested there: that is no tap. (A short one the browser takes back itself.)
             if (_svpStop1?.roll && e.isTrusted && e.detail && performance.now() - _svpStop1.at > 350) { e.stopPropagation(); e.preventDefault(); return; }
             if (performance.now() < _svpCalmUntil && svpReal(e) && e.target.closest('.svp-sheet, .svp-scrim, .svp-page, .svp-open')) { e.stopPropagation(); e.preventDefault(); return; }
-            // Under a Back button lies the header: the second half of a double tap must not open the menu.
             const back = e.target.closest('[data-svp=back]');
-            if (performance.now() < _svpTopUntil && svpReal(e) && e.target.closest('.svp-top')) { e.stopPropagation(); e.preventDefault(); return; }
-            if (back) { e.stopPropagation(); svpSettle(); _svpTopUntil = performance.now() + 650; const own = _svpLayers.find(l => l.el.contains(back)); if (own) own.close(); else svpBack(); return; }
+            if (back) { e.stopPropagation(); svpSettle(); const own = _svpLayers.find(l => l.el.contains(back)); if (own) own.close(); else svpBack(); return; }
             const go = e.target.closest('[data-svp-go]');
             if (go) { e.stopPropagation(); _svpTap(go.dataset.svpGo); }
         }, true);
         /* What closes lets a finger through (025), so the next swipe is not lost, but takes a tap: it can still be seen. And the
-           second half of a double tap belongs to the box its first half was in, not to what lies there now: however late that box
-           closed, and also when it is one of the old app. Only Back may be tapped again and again. */
+           second half of a double tap belongs to the box its first half was in, not to what lies there now, also when that is one
+           of the old app: the menu under a Back button stays shut. Only Back may be tapped again and again. A double tap is quick
+           and stays on its place (SVP_TWICE, by the time of the fingers, not of our work); a slow one on the very same spot counts as one
+           when its box has gone, not when a box came up there, and not from a status to the next status bar: the parts
+           of a post are set one after the other, and on some phones they lie on one spot. Any other tap is meant, and always counts. */
         const boxOf = n => {
             const own = n.closest?.('#svp > *');
             if (own) return own.matches('.svp-main, .svp-top, .svp-bar') ? null : own;
@@ -542,9 +544,11 @@ import { svpRimSet } from './450-phone-menu.js';
         };
         addEventListener('click', e => {
             if (!svpReal(e)) return;
-            const x = e.clientX, y = e.clientY, now = performance.now(), T = _svpTapAt, box = boxOf(e.target), back = !!e.target.closest?.('[data-svp=back]'), in_ = n => { const r = n.getBoundingClientRect(); return x >= r.left && x <= r.right && y >= r.top && y <= r.bottom; };
-            if (T.box && T.box !== box && !(back && T.back) && now - T.at < 650 && Math.hypot(x - T.x, y - T.y) < 40 || svpAll('[data-gone]').some(in_)) { e.stopImmediatePropagation(); e.preventDefault(); return; }
-            _svpTapAt = { x, y, at: now, box, back };
+            const x = e.clientX, y = e.clientY, now = e.timeStamp, T = _svpTapAt, box = boxOf(e.target), back = !!e.target.closest?.('[data-svp=back]'), in_ = n => { const r = n.getBoundingClientRect(); return x >= r.left && x <= r.right && y >= r.top && y <= r.bottom; };
+            const was = T.box, left = was && !(was.isConnected && was.dataset.gone === undefined && (was.checkVisibility ? was.checkVisibility({ opacityProperty: true, visibilityProperty: true }) : was.offsetWidth));
+            const next = T.pick && !!e.target.closest?.('.svp-st'), twice = SVP_TWICE.some(([ms, px], i) => (!i || left && !next) && now - T.at < ms && Math.hypot(x - T.x, y - T.y) < px);
+            if (was && was !== box && !(back && T.back) && twice || svpAll('[data-gone]:not(.svp-scrim)').some(in_)) { e.stopImmediatePropagation(); e.preventDefault(); return; }
+            _svpTapAt = { x, y, at: now, box, back, pick: !!e.target.closest?.('.svp-pick') };
         }, true);
         // The same for a box of the app's own, outside #svp (480): the second tap is not a tap beside it. Its buttons answer a little earlier.
         addEventListener('click', e => { const box = '.confirm-overlay, dialog'; if (performance.now() < _svpCalmUntil - (e.target.matches?.(box) ? 0 : 230) && e.isTrusted && e.target.closest?.(box)) { e.stopPropagation(); e.preventDefault(); } }, true);

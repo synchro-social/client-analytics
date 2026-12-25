@@ -11,7 +11,7 @@
         #svp .svp-tr { position: relative; display: flex; align-items: center; gap: 13px; margin-bottom: 9px; }
         /* The whole row is one button, under what it shows; a second button in the row lies on top of it. */
         #svp .svp-tb { position: absolute; inset: -4px 0; z-index: 1; border-radius: var(--svp-r); }
-        #svp .svp-tb:active ~ * { opacity: .6; }
+        #svp .svp-tb:active ~ *, #svp .svp-tr.is-on > * { opacity: .6; }
         #svp .svp-tile { position: relative; flex: none; width: min(113px, 29vw); aspect-ratio: 1; border-radius: 10px; }
         #svp .svp-tile .svp-pic { width: 100%; height: 100%; border-radius: inherit; background-color: var(--svp-card); }
         #svp .svp-tile > i { position: absolute; inset: 0; display: grid; place-items: center; color: var(--svp-soft); opacity: .6; }
@@ -19,10 +19,13 @@
         #svp .svp-tile .svp-spin::after { inset: calc(50% - 15px); color: var(--svp-onpic); filter: drop-shadow(0 0 3px var(--svp-shade)); }
         #svp .svp-tile .svp-spin:not(:has(img))::after { color: var(--svp-ink); filter: none; }
         #svp .svp-tw { flex: 1; display: block; }
-        #svp .svp-tc { display: flex; gap: 14px; font-size: 16px; line-height: 1.35; color: var(--svp-soft); }
+        #svp .svp-tc { display: flex; justify-content: space-between; gap: 0 9px; font-size: 15px; line-height: 1.44; color: var(--svp-soft); }
         #svp .svp-tc > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
         #svp .svp-tc em { flex: none; font-style: normal; font-weight: 700; color: var(--svp-ink); }
         #svp .svp-tc em.is-bad { color: var(--svp-bad); }
+        /* A client's name of a usual length is read in full: the letters give a little, on the smallest phones the day goes under it. */
+        @media (max-width: 374px) { #svp .svp-tr .svp-tc { font-size: 14px; letter-spacing: -.01em; } }
+        @media (max-width: 350px) { #svp .svp-tc { flex-wrap: wrap; } }
         #svp .svp-tw > b { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; padding: 1px 0 2px; margin-bottom: 4px; font-size: 21px; line-height: 1.2; font-weight: 800; letter-spacing: -.02em; }
         #svp .svp-tgl { display: flex; align-items: center; justify-content: space-between; gap: 0 8px; }
         #svp .svp-tgs { display: flex; flex-wrap: wrap; align-items: center; gap: 5px 8px; }

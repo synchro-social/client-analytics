@@ -93,6 +93,7 @@
         #svp .svp-line { height: 1px; background: var(--svp-line); margin: 0 0 4px; }
         #svp .svp-open > .svp-rb { color: var(--svp-ink); }
         #svp .svp-open > .svp-head { position: absolute; inset: 0 0 auto; height: calc(60px + env(safe-area-inset-top, 0px)); padding: env(safe-area-inset-top, 0px) 74px 0; display: grid; place-items: center; isolation: isolate; opacity: 0; pointer-events: none; transition: opacity .15s; font-size: 17px; }
+        #svp .svp-open > .svp-head > .svp-fog { bottom: -10px; -webkit-mask-image: linear-gradient(var(--svp-ink) calc(100% - 18px), transparent); mask-image: linear-gradient(var(--svp-ink) calc(100% - 18px), transparent); }      /* it runs out into the panel, without an edge */
         #svp .svp-open > .svp-head > .svp-fog::before { background-position: 50% 27%; }   /* the panel's first colours */
         #svp .svp-open > .svp-head > .svp-fog::after { background-position: 50% 0; }
         #svp .svp-open.is-high > .svp-head, #svp .svp-open.is-named > .svp-head b { opacity: 1; }

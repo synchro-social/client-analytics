@@ -1809,7 +1809,10 @@ import { _prodApplyGatewayRow } from './230-production-create-comments.js';
         });
 
         // Dismiss the popover / dropdowns on outside click or Escape.
-        document.addEventListener('click', (e) => {
+        // Each visit makes a new page: what listens for one that is gone runs once more and goes too, or that page stays in memory.
+        const gone = (kind, fn) => { if (root.isConnected === false) document.removeEventListener(kind, fn); };
+        document.addEventListener('click', function away(e) {
+            gone('click', away);
             if (e.target.closest && e.target.closest('#svDatePickerPopup')) return;
             const pop = document.getElementById('wlPopover');
             if (pop && pop.classList.contains('open')
@@ -1821,7 +1824,8 @@ import { _prodApplyGatewayRow } from './230-production-create-comments.js';
             }
             if (!e.target.closest('.wl-dropdown')) wlCloseDropdowns(null);
         });
-        document.addEventListener('keydown', (e) => {
+        document.addEventListener('keydown', function esc(e) {
+            gone('keydown', esc);
             if (e.key === 'Escape') {
                 // First Escape belongs to the body-portaled branded date picker;
                 // the next Escape closes the Workload popover.
@@ -2004,7 +2008,8 @@ import { _prodApplyGatewayRow } from './230-production-create-comments.js';
             pick(btn.getAttribute('data-wl-client-pick'));
         });
         clearBtn?.addEventListener('click', () => { pick('all'); input.focus(); });
-        document.addEventListener('click', (e) => {
+        document.addEventListener('click', function away(e) {
+            if (input.isConnected === false) document.removeEventListener('click', away);
             if (!e.target.closest('.wl-client-search')) close();
         });
     }
