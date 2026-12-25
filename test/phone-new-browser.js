@@ -819,6 +819,14 @@ function ok(c, m) { if (!c) { failures.push(m); console.error('FAIL  ' + m); } e
       return [there !== was, calState.client === was, svSharedClientGet() === was, root.isConnected && !root.hidden];
     });
     ok(back.join() === 'true,true,true,true', `Back after a change of client is the client before, the page stays (${back})`);
+    // The first drawing names the client in the address, not the one that was open last; nothing when this phone does not know it.
+    const named = await p6.evaluate(() => {
+      const was = calState.client, at = location.pathname, next = svRecentClients().find((n) => calClientSlug(n) !== calClientSlug(was)), who = (slug) => { history.replaceState(history.state, '', '/calendar/' + slug); return svpEarly.who(); };
+      const out = [who(calClientSlug(next)) === next, who('nobodyhere') === '', who(calClientSlug(was)) === was]; history.replaceState(history.state, '', at); return out.join();
+    });
+    ok(named === 'true,true,true', `the first drawing names the client in the address (${named})`);
+    const codes = await p6.evaluate(() => ['write_conflict', 'identity_repair_required', 'authority_unavailable', 'some_new_code'].map((c) => svpPlain('Not saved: your video decision did not go through. ' + c + ' Reload the card and decide again.')));
+    ok(codes.every((x) => x && !/_|Reload the card/.test(x)), `Kasper reads no program codes (${codes.join(' / ')})`);
     // A sheet that a row of the menu opened, and the left edge pulled while the menu still slides away under it.
     await p6.evaluate(() => { document.querySelector('#svp .svp-me').click(); }); await sleep(700);
     await p6.evaluate(() => { svpStep.leave(() => svpCalSettings(calState.client)); }); await sleep(70);
@@ -1010,6 +1018,22 @@ function ok(c, m) { if (!c) { failures.push(m); console.error('FAIL  ' + m); } e
     ok(await p.evaluate(({ id, part }) => svpCWords(id + '|' + part), at) === 'Start with the second sentence', 'client: and its words are in the box');
     net = 'ok'; const why = await p.evaluate(({ id, part }) => svpCChange(id, part, svpCWords(id + '|' + part)), at), then = await see();
     ok(!why && then.st === 'chg' && !then.bad && !await p.evaluate(({ id, part }) => svpCWords(id + '|' + part), at), `client: sent again it is over, and the box is empty (${why || then.st})`);
+    // What is with the team never shows, also when they answered it in this visit: no picture, no words, no slides.
+    const team = await p.evaluate(async ({ id, part }) => {
+      const wait = (ms) => new Promise((r) => setTimeout(r, ms)), q = svpPost(id), hold = () => svpCItem(svpPost(id)).parts.find((x) => x.key === part)?.hold || '', asked = hold();
+      q[part + '_status'] = 'In Progress'; q.caption = 'Half written'; q.caption_status = 'In Progress'; q.thumbnail_url = 'https://drive.google.com/drive/folders/aaaaaaaaaaaaaaaaaaaaaaaaa'; q.graphic_status = 'For SMM Approval'; q.graphic_deliverable_id = q.graphic_deliverable_id || 'g';
+      const view = calState.view; calState.view = 'organizer'; const parts = svpCItem(q).parts.map((x) => x.hold), seen = [_calClientPartLocked(q, 'caption'), svpPicUrl(q)];
+      calState.view = view; await wait(50); return [asked, parts.every(Boolean), seen.join()];
+    }, at);
+    ok(/Your team is making the change/.test(team[0]) && team[1] && team[2] === 'true,', `client: a part that is with the team is shut, also one they answered just now (${team.join(' / ')})`);
+    // A full phone: refused before anything goes out, so there is never half an answer.
+    let out = 0; p.on('request', (r) => { if (r.method() === 'POST' && /\/(production-write|calendar-upsert|calendar-card-write)/.test(r.url())) out++; });
+    const full = await p.evaluate(async () => {
+      const q = svpCMine().find((x) => svpCParts(x).some((y) => y[1] === 'wait')), part = q && svpCParts(q).find((y) => y[1] === 'wait')[0]; if (!q) return ['no post waits'];
+      const put = Storage.prototype.setItem; Storage.prototype.setItem = function (k, v) { if (String(v).length > String(this.getItem(k) || '').length) throw new DOMException('full', 'QuotaExceededError'); return put.call(this, k, v); };
+      try { return [await svpCChange(q.id, part, 'Words on a full phone'), svpCState(svpPost(q.id), part), svpCWords(q.id + '|' + part)]; } finally { Storage.prototype.setItem = put; }
+    });
+    ok(/phone is full/.test(full[0]) && full[1] === 'wait' && full[2] === 'Words on a full phone' && !out, `client: a full phone says so before anything is sent, and keeps the words (${full.join(' / ')}, ${out} sent)`);
     await t.ctx.close(); server.close();
   }
 

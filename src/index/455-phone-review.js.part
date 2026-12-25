@@ -136,7 +136,7 @@ import { svpName } from './415-phone-edit.js';
             const f = svpOne('.svp-rvs', c);
             if (!f.clientHeight) return;            // not on the page yet: it is asked again there (fits)
             if (c.style.getPropertyValue('--rv-w')) c.style.removeProperty('--rv-w');
-            const all = /caption|title/.test(k) ? 0 : r || tall, box = f.clientHeight / (f.clientWidth || 1), near = box / all > .84 && box / all < 1.06;
+            const all = /caption|title/.test(k) || c.classList.contains('is-shut') ? 0 : r || tall, box = f.clientHeight / (f.clientWidth || 1), near = box / all > .84 && box / all < 1.06;
             if (all) c.classList.toggle('is-near', near);
             if (all > box && !near && !svpOne('.svp-slides', c)) c.style.setProperty('--rv-w', Math.round(f.clientHeight / all) + 'px');
         }
