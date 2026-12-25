@@ -22,6 +22,7 @@
  *   - on a slow line the kept posts stand before the app's files are here, and a tap on them is done when it can be;
  *   - one look: every place and sheet has the same side margin, every button the same corner and height, no sign stands for two
  *     things in one list, and a small message stands just above what lies at the bottom and ends without a full stop;
+ *   - a client's kept answer that is refused later says so on its part, words and all, also after closing twice;
  *   - ?phone=old goes back to the page as it was, with its cards drawn; no page errors.
  */
 const fs = require('fs'), path = require('path');
@@ -799,6 +800,28 @@ function ok(c, m) { if (!c) { failures.push(m); console.error('FAIL  ' + m); } e
     const got = await p9.evaluate(async (id) => { let sent; _calAskChange = async (...a) => { sent = a; }; document.querySelector('#svp .svp-askc .svp-main1').click(); await new Promise((r) => setTimeout(r, 400)); return [sent && sent[0] === id, sent?.[1], sent?.[2], svpRvKept('cal|' + calClientSlug(calState.client) + '|' + id + '|video')]; }, pid);
     ok(got.join() === 'true,video,Shorter start,', `it goes out as one request with its words (${got.join()})`);
     await p9.close();
+  }
+
+  // A client's own link: an answer they were told is kept, refused when it goes out (500), stays on its part with its words, also after closing twice.
+  {
+    const F = require('./fixtures/review-stage-fixture.js'), server = await require('../docs/syncview-design/tests/prod-test-utils.js').serveStatic(), origin = 'http://127.0.0.1:' + server.address().port;
+    const t = await F.open(S.ctx.browser(), origin, { stage: 'client', flags: 'on', polish: true, linkedParts: true, mergeComments: true, nativeReceipts: true, project: true, width: 390, height: 844 });
+    let net = 'ok', p = t.page;
+    await t.ctx.addInitScript(() => { try { localStorage.setItem('sv-phone-ui', 'new'); } catch (e) {} });
+    await t.ctx.route(/\/(production-write|calendar-upsert|calendar-card-write)/, (route) => net === 'ok' || route.request().method() !== 'POST' ? route.fallback() : net === 'off' ? route.abort() : route.fulfill({ status: 500, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: '{"ok":false,"error":"write_failed"}' }));
+    const card = '#svp .svp-c-rev .svp-rvc:not([inert]) ', shut = card + '[data-r=no]';
+    const open = async () => { await p.goto(origin + '/index.html?' + new URLSearchParams({ c: F.CLIENT, v: 'calendar', t: F.TOKEN }), { waitUntil: 'domcontentloaded' }); await p.waitForSelector(shut, { timeout: 20000 }); };
+    const again = async () => { const q = await t.ctx.newPage(); q.on('pageerror', (e) => errs.push(String(e && e.message || e))); await p.close(); p = q; await open(); await sleep(3500); };
+    await open(); await sleep(800);
+    const at = await p.evaluate(() => { const c = document.querySelector('#svp .svp-c-rev .svp-rvc:not([inert])'); return { id: c.dataset.id, part: c.querySelector('.svp-tabs [aria-current]').dataset.p }; });
+    const see = () => p.evaluate(({ id, part }) => svpCItem(svpPost(id)).parts.find((x) => x.key === part), at);
+    net = 'off'; await p.locator(shut).click(); await sleep(700); await p.locator('#svp .svp-askc textarea').fill('Start with the second sentence'); await p.locator('#svp .svp-askc .svp-main1').click(); await sleep(1500);
+    net = 'bad'; await again(); const first = await see(); await again(); const second = await see();
+    ok([first, second].every((x) => x.st === 'wait' && x.bad && /not sent\. Your words are kept/.test(x.say)), `client: a kept request that was refused says so on its part, also after a second close (${second.say})`);
+    ok(await p.evaluate(({ id, part }) => svpCWords(id + '|' + part), at) === 'Start with the second sentence', 'client: and its words are in the box');
+    net = 'ok'; const why = await p.evaluate(({ id, part }) => svpCChange(id, part, svpCWords(id + '|' + part)), at), then = await see();
+    ok(!why && then.st === 'chg' && !then.bad && !await p.evaluate(({ id, part }) => svpCWords(id + '|' + part), at), `client: sent again it is over, and the box is empty (${why || then.st})`);
+    await t.ctx.close(); server.close();
   }
 
   ok(!errs.length, 'no page errors (' + errs.slice(0, 3).join(' | ') + ')');
