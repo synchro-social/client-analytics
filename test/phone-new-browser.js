@@ -795,6 +795,10 @@ function ok(c, m) { if (!c) { failures.push(m); console.error('FAIL  ' + m); } e
     await p6.locator('#svp .svp-open [data-a=day]').click(); await sleep(700);
     await twice('#svp .svp-sheet [data-d]', 10);
     ok(await layers6() === 1, 'a day tapped twice closes its sheet and opens nothing on the post under it');
+    // The other way round: what came up under the finger saves at once, so the second half of a double tap chooses nothing there, nor in a question that took the place of the rows.
+    const day6 = () => p6.evaluate((p) => { const q = svpPost(p); return [q.scheduled_date, q.video_status, q.caption_status].join(); }, pid), day0 = await day6(), stay6 = [];
+    for (const a of ['[data-part=video]', '[data-part=caption]', '[data-a=day]']) { await twice('#svp .svp-open ' + a, 0, 370); stay6.push(await layers6()); await p6.goBack(); await sleep(600); }
+    ok(stay6.join() === '2,2,2' && await day6() === day0, `a status bar or the day tapped twice opens its sheet and chooses nothing (${stay6})`);
     // A tap that is meant counts at the beat of a quick thumb (450 ms): the row over the finger, a header button after Back, the next bar after a choice.
     const beat = async (...steps) => { for (const [i, s] of steps.entries()) { if (i) await sleep(450); const b = typeof s === 'string' ? await p6.locator(s).last().boundingBox() : await s(); await p6.mouse.click(b.x + b.width / 2, b.y + b.height / 2); } await sleep(700); return p6.evaluate(() => [...document.querySelectorAll('#svp > :is(.svp-sheet, .svp-page, .svp-open)')].filter((e) => e.dataset.gone === undefined).map((e) => e.getAttribute('aria-label') || '').slice(-1)[0] || ''); };
     const same = '#svp .svp-sheet:not([data-gone]) .svp-pick [aria-pressed=true]';
