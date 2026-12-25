@@ -67,7 +67,7 @@ function world(opts) {
     _sxrPushStatusToLinear: async (url, status, meta) => {
       order.push('park:' + meta.component);
       if (o.throwOn === meta.component) throw new Error('push failed');
-      pushes.push({ status, component: meta.component, post: meta.post, slug: meta.slug, sourceEditedAt: meta.sourceEditedAt });
+      pushes.push({ status, component: meta.component, post: meta.post, slug: meta.slug, taskOnly: meta.taskOnly, sourceEditedAt: meta.sourceEditedAt });
     },
     _sxrUpsertFetch: async (slug, body) => {
       order.push('archive:' + body.sample.status);
@@ -102,6 +102,8 @@ function world(opts) {
     'the card keeps its own component statuses (Backlog is not a card state)');
   ok(SAMPLE.video_status === 'In Progress' && SAMPLE.status === 'In Progress', 'the caller\'s row is not mutated');
   ok(!!video.sourceEditedAt && video.sourceEditedAt > SAMPLE.updated_at, 'the park is stamped at archive time, after the sample\'s last edit');
+
+  ok(w.pushes.every(p => p.taskOnly === true) && /const repair = meta && meta\.taskOnly \? null/.test(source), 'no card save follows, so no repair row is kept that would park it again later');
 
   // 3. A component with no work item is skipped.
   w = world({ posts: [Object.assign({}, SAMPLE, { graphic_deliverable_id: '' })] });

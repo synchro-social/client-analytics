@@ -1,0 +1,67 @@
+import { wlAddWorkingDays, wlParseISO, wlTodayISO } from './068-core-workload-dates.js';
+import { PTO_EF_URL, _syncviewStaffIdentityForHeaders } from './100-onboarding-staff-controls.js';
+import { _ptoEnabled, _ptoPrimeFlag } from './110-time-off.js';
+import { _syncviewEfHeaders } from './120-calendar-flags-write-repair.js';
+import { _isClientLink } from './260-production-refresh-boot.js';
+    /* WHO IS OFF, in Create Post (Sidney, 24 Dec 2026). The window handed work to somebody on time off without a word: 73
+       tasks in 60 days were due on a day off that was already in Time Off. Now the list of editors and the line under the
+       choice say it, and the suggestion goes to somebody who is working.
+         - From the team calendar of Time Off, approved days only, matched by the whole name (that is all it carries).
+         - Never a sign-in question and never an error: without an answer the window is as it always was. */
+    const OFF_FRESH_MS = 180000, OFF_WAIT_MS = 1500;
+    const OFF_WORK_DAYS = 5;       // new work is due five working days from today (production-write)
+    let _offRows = [], _offAt = 0, _offBusy = null;
+
+    async function _offLoad() {
+        await _ptoPrimeFlag();
+        const identity = !_isClientLink && _ptoEnabled() ? _syncviewStaffIdentityForHeaders() : null;
+        if (!identity) return;
+        const r = await fetch(PTO_EF_URL + '?action=overview&member_id=' + encodeURIComponent(identity.member.id),
+            { headers: _syncviewEfHeaders({ Accept: 'application/json' }, PTO_EF_URL), signal: AbortSignal.timeout(8000) });
+        const json = r.ok ? await r.json() : null;
+        if (!json || !json.ok) return;
+        _offRows = Array.isArray(json.absences) ? json.absences : [];
+        _offAt = Date.now();
+    }
+    // Resolves when the days off are known or after a moment, whichever is first. `late` is called when they came after it.
+    async function svOffReady(late) {
+        if (Date.now() - _offAt < OFF_FRESH_MS) return;
+        let gaveUp = false;
+        if (!_offBusy) _offBusy = _offLoad().catch(() => {}).then(() => { _offBusy = null; });
+        const answer = _offBusy.then(() => { if (gaveUp && late) late(); });
+        await Promise.race([answer, new Promise(done => setTimeout(done, OFF_WAIT_MS))]);
+        gaveUp = true;
+    }
+    const _offDue = () => wlAddWorkingDays(wlTodayISO(), OFF_WORK_DAYS);
+    const _offDay = iso => wlParseISO(iso).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+    // The days off of one person between today and the day new work is due.
+    function _offOf(name) {
+        const who = String(name || '').trim().toLowerCase(), today = wlTodayISO(), due = _offDue();
+        return !who ? [] : _offRows.filter(row => String(row.member_name || '').trim().toLowerCase() === who && row.start_date <= due && row.end_date >= today)
+            .sort((a, b) => a.start_date.localeCompare(b.start_date));
+    }
+    // "Dec 28 to 31", '' for somebody who is there every day.
+    function svOffWords(name) {
+        return _offOf(name).map(({ start_date: from, end_date: to }) => from === to ? _offDay(from)
+            : _offDay(from) + ' to ' + (from.slice(0, 7) === to.slice(0, 7) ? Number(to.slice(8)) : _offDay(to))).join(' and ');
+    }
+    function svOffLine(name) {
+        const words = svOffWords(name);
+        return words ? String(name).trim().split(/\s+/)[0] + ' is off ' + words + ', and this is due ' + _offDay(_offDue()) + '.' : '';
+    }
+    // Not a person to suggest: off on the day it is due, or for two or more of the working days before it.
+    function _offTooMuch(name) {
+        const rows = _offOf(name), due = _offDue();
+        let days = 0;
+        for (let day = wlTodayISO(); day <= due; day = wlAddWorkingDays(day, 1)) {
+            if (!rows.some(row => row.start_date <= day && row.end_date >= day)) continue;
+            if (day === due || ++days > 1) return true;
+        }
+        return false;
+    }
+    // Whoever is working comes first, in the order they had. With everybody off, nothing changes.
+    function svOffLast(people) {
+        const there = people.filter(one => !_offTooMuch(one.name));
+        return there.length ? there.concat(people.filter(one => !there.includes(one))) : people;
+    }
+export { svOffLast, svOffLine, svOffReady, svOffWords };

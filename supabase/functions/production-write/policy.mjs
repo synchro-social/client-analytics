@@ -1554,7 +1554,10 @@ export function planAppendIntakeItems(existingRows, requestItems, requestIds, pu
   let maxOrdinal = 0;
   for (const row of existingRows) {
     if (!row || requestIdSet.has(clean(row.id))) continue;
-    const sort = Number(row.sort_key);
+    // A post imported from Linear has no sort key. Number(null) is 0, so it
+    // used to count as a used slot here while the RPC's max(sort_key) skips
+    // it, and every add to such a batch was refused (invalid_intake_append_order).
+    const sort = row.sort_key == null || row.sort_key === "" ? NaN : Number(row.sort_key);
     if (Number.isFinite(sort)) maxSort = Math.max(maxSort, sort);
     // Thumbnail titles advance the ordinal too (production_intake_append v2),
     // and the optional 'Sample ' prefix counts as well (transition batches).

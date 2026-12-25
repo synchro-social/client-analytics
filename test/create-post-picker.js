@@ -226,6 +226,7 @@ function renderPicker(options, countEntries, clientName = 'Client A', stateExtra
     _sxrStaffPhoneActive: () => false,
     // The batch description box (241) is drawn by its own module; the picker only places its markup.
     _calNativeDescHtml: () => '',
+    svOffWords: () => '', svOffLine: () => '', svOffLast: people => people, svOffReady: async () => {}, _syncviewStaffRoster: async () => [],   // nobody is off here: test/create-post-who-is-off-browser.js
     svPlanOn: () => false, svPlanCreateWord: () => 'Create post', svPlanSync: () => {}, svPlanToggleHtml: () => '', svPlanStart: () => {}, svPlanLoad: () => {},   // no filming plan here: test/create-post-plan-browser.js
     document: {
       querySelector: selector => selector === '#calNativePostOverlay .cal-import-modal' ? modal : null,
@@ -474,6 +475,7 @@ console.log('6) the post-count read is one bounded projection query that counts 
       _calStaffPhoneActive: () => false,
       _sxrStaffPhoneActive: () => false,
       _calNativeDescHtml: () => '',
+      svOffWords: () => '', svOffLine: () => '', svOffLast: people => people, svOffReady: async () => {}, _syncviewStaffRoster: async () => [],
       svPlanOn: () => false, svPlanCreateWord: () => 'Create post', svPlanSync: () => {}, svPlanToggleHtml: () => '', svPlanStart: () => {}, svPlanLoad: () => {},   // no filming plan here: test/create-post-plan-browser.js
       setTimeout, clearTimeout,
       CAL_NATIVE_BATCH_COUNT_TIMEOUT_MS: 25,
@@ -554,6 +556,7 @@ console.log('6) the post-count read is one bounded projection query that counts 
       _calStaffPhoneActive: () => false,
       _sxrStaffPhoneActive: () => false,
       _calNativeDescHtml: () => '',
+      svOffWords: () => '', svOffLine: () => '', svOffLast: people => people, svOffReady: async () => {}, _syncviewStaffRoster: async () => [],
       svPlanOn: () => false, svPlanCreateWord: () => 'Create post', svPlanSync: () => {}, svPlanToggleHtml: () => '', svPlanStart: () => {}, svPlanLoad: () => {},   // no filming plan here: test/create-post-plan-browser.js
       CAL_NATIVE_BATCH_COUNT_TIMEOUT_MS: 25,
       calState: { client: 'Client A' },

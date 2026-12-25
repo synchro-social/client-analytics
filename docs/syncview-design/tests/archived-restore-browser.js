@@ -127,6 +127,8 @@ async function newPage(browser, origin, w, opts) {
         return json({ ok: true, native_committed: true });
       }
       if (/calendar-reorder|sample-review-reorder/.test(p)) { w.writes.push({ route: p.split('/').pop(), body }); return json({ ok: true, updated: (body.items || []).length }); }
+      // The Files button asks which folders the cards' batches have: a read, sent again when a restored card joins the page.
+      if (p === '/functions/v1/brain' && body.action === 'folders') return json({ ok: true, frame: [], raw: [], tasks: {}, batches: {} });
       w.writes.push({ route: 'other:' + p, body });
       return json({ ok: true });
     }

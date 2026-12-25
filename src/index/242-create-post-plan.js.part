@@ -183,10 +183,11 @@ import {
         const own = numbers.length === count && new Set(numbers).size === count && numbers.every(n => Number.isInteger(n) && n > 0);
         return own ? numbers : Array.from({ length: count }, (unused, index) => index + 1);
     }
+    // The button says how many, typed or ticked, and calls a sample a sample.
     const svPlanCreateWord = state => {
-        if (!svPlanOn(state)) return 'Create post';
-        const count = _calNativePostCount(state);
-        return count === 1 ? 'Create 1 post' : count ? 'Create ' + count + ' posts' : 'Create posts';
+        const count = _calNativePostCount(state), one = state.surface === 'sxr' ? 'sample' : 'post';
+        if (count === 1) return svPlanOn(state) ? 'Create 1 ' + one : 'Create ' + one;
+        return 'Create ' + (count ? count + ' ' : '') + one + 's';
     };
 
     /* ---- Kept with the typed names, and brought back ---- */

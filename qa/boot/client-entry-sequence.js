@@ -981,7 +981,7 @@ function installBfcacheSyntheticNetwork(config) {
     }
     // Who has a part (199, staff's Sheet only): recorded as a read, so a client page that asks is still seen.
     if (method === 'GET' && url.pathname === '/rest/v1/production_deliverables_browser_v1'
-      && url.search.startsWith('?select=id,assignee_id,created_at&id=in.(')) {
+      && url.search.startsWith('?select=id,assignee_id,created_at,status&id=in.(')) {
       state.sensitiveClientReads.push({ kind: 'who_has_it', at, url: url.href });
       return jsonResponse([]);
     }
@@ -1514,7 +1514,7 @@ async function installSyntheticNetwork(context, origin, config = {}) {
     }
     // Who has a part (199, staff's Sheet only): recorded as a read, so a client page that asks is still seen.
     if (request.method() === 'GET' && url.pathname === '/rest/v1/production_deliverables_browser_v1'
-      && url.search.startsWith('?select=id,assignee_id,created_at&id=in.(')) {
+      && url.search.startsWith('?select=id,assignee_id,created_at,status&id=in.(')) {
       state.sensitiveClientReads.push({ kind: 'who_has_it', at, url: rawUrl });
       await fulfillJson(route, []);
       return;

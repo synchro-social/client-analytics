@@ -1663,6 +1663,14 @@
       "ci": "representative"
     },
     {
+      "file": "create-post-who-is-off-browser.js",
+      "route": "isolated_browser",
+      "required_for_release": true,
+      "required_inputs": "Installed repository Playwright and Chromium; every backend call answered locally, no hosted credentials and no live data. Opens Create Post with invented people and a fixed clock: who is off is named, the suggestion goes to somebody who is working, and a failed, late or switched off Time Off changes nothing.",
+      "reproduce": "node test/create-post-who-is-off-browser.js (after repository Playwright/Chromium setup; CHROME_PATH=<chrome> to use an installed Chrome)",
+      "ci": "representative"
+    },
+    {
       "file": "handoffs-between-roles-browser.js",
       "route": "isolated_browser",
       "required_for_release": true,
