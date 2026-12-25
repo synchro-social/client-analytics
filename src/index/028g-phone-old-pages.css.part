@@ -193,6 +193,8 @@
         html.sv-phone-new body .staff-auth-overlay h2 { margin: 0; font-size: clamp(26px, 7.7vw, 32px); line-height: 1.2; font-weight: 800; letter-spacing: -.03em; color: var(--svp-ink); }
         html.sv-phone-new body .staff-auth-overlay .staff-auth-intro { margin: 6px 0 22px; padding: 0; font-size: 16px; line-height: 1.45; color: var(--svp-soft); }
         html.sv-phone-new body { --focus-ring: var(--svp-ink); --uf-accent: var(--svp-ink); }
+        html.sv-phone-new body .staff-auth-overlay #staffIdentityForm:not(.is-google) > .staff-auth-intro, html.sv-phone-new body .staff-auth-overlay .staff-auth-card[aria-busy] > .staff-auth-intro { display: none; }   /* the two boxes say it */
+        html.sv-phone-new body .staff-auth-overlay :is(#staffIdentityForm:not(.is-google), .staff-auth-card[aria-busy]) > h2 { margin-bottom: 24px; }
         html.sv-phone-new body .staff-auth-overlay .staff-auth-head { padding: 0; margin: 0; border: 0; background: none; }
         html.sv-phone-new body .staff-auth-overlay .staff-auth-eyebrow { display: none; }
         html.sv-phone-new body .staff-auth-overlay label { font-size: 15px; font-weight: 600; color: var(--svp-ink); letter-spacing: 0; text-transform: none; }

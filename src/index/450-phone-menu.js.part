@@ -1,4 +1,4 @@
-import { hideToast, svAreaApi, toggleSyncViewStatusPalette, toggleSyncViewTheme } from './040-shared-briefs.js';
+import { hideToast, svArea, svAreaApi, toggleSyncViewStatusPalette, toggleSyncViewTheme } from './040-shared-briefs.js';
 import { currentNav } from './065-core-nav-intake-state.js';
 import { getClientRoster, wlShortName } from './070-core-client-names.js';
 import { navTo } from './092-core-submit-form-navigation.js';
@@ -22,10 +22,9 @@ import { _prodAccessAllowed } from './210-production-state-writes.js';
 import { _prodOpenPalette } from './220-production-attribution-views.js';
 import { _isClientLink } from './260-production-refresh-boot.js';
 import { _sxrEnabled } from './270-samples-model.js';
-import { _kasperGotoTab, _kasperState } from './305-core-kasper-shared.js';
 import { _msgState } from './326-core-messages-inbox.js';
 import { _svuPictures } from './327-core-unread-badges.js';
-import { _svpInert, _svpLayers, _svpViews, svpAll, svpAsk, svpAt, svpBack, svpEsc, svpFinger, svpGo, svpGoes, svpHang, svpHere, svpIcon, svpLayer, svpOn, svpOne, svpPace, svpPage, svpParts, svpPicIn, svpPost, svpRoot, svpSay, svpSettle, svpSheet, svpTag, svpWhen } from './410-phone-base.js';
+import { _svpInert, _svpLayers, _svpViews, svpAll, svpAsk, svpAt, svpBack, svpEsc, svpFinger, svpGo, svpGoAdmin, svpGoes, svpHang, svpHere, svpIcon, svpLayer, svpOn, svpOne, svpPace, svpPage, svpParts, svpPicIn, svpPost, svpRoot, svpSay, svpSettle, svpSheet, svpTag, svpWhen } from './410-phone-base.js';
 import { svpName, svpOwnStatus } from './415-phone-edit.js';
 import { _svpCal, svpCalShow, svpSorted } from './420-phone-calendar.js';
 import { svpMonthDay } from './425-phone-month.js';
@@ -477,23 +476,22 @@ import { svpKName, svpSmmList, svpSmmReview } from './460-phone-kasper.js';
         const go = (page, icon, words, may = true) => may ? `<button type="button" class="svp-row" data-svp-go="${page}">${svpIcon(icon)}<span>${words}</span></button>` : '';
         const kasper = (key, icon, words) => `<button type="button" class="svp-row" data-kasper="${key}">${svpIcon(icon)}<span>${words}</span></button>`;
         svpPage({ label: 'More places', title: 'More places', cls: 'svp-places', html: `<div class="svp-scroll">
-            ${go('templates', 'form', 'Templates')}${go('filming-plans', 'film', 'Filming plans')}${go('sample-reviews', 'layers', 'Samples', _sxrEnabled())}${go('leads', 'people', 'Leads', svpCan('leads'))}
+            ${go('templates', 'form', 'Templates')}${go('filming-plans', 'film', 'Filming plans')}${go('sample-reviews', 'layers', 'Samples', _sxrEnabled())}${go('leads', 'funnel', 'Leads', svpCan('leads'))}
             ${go('time-off', 'sun', 'Time off', _ptoEnabled())}${go('staff-onboarding', 'list', 'Onboarding', svpCan('onboarding'))}${go('client-credentials', 'key', 'Client logins', svpCan('credentials'))}
             ${go('smm-weekly-reports', 'page', 'Weekly reports', svpCan('weekly-report-manage'))}${go('linear', 'plus', 'Submit work')}${go('production', 'board', 'SyncLinear', _prodAccessAllowed())}${svStaffNoAnalytics() ? '' : `<button type="button" class="svp-row" data-kasper="home">${svpIcon('trend')}<span>Analytics</span></button>`}
             ${_kasperRealAdmin() ? `<h3>Admin</h3>${kasper('clients', 'person', 'Clients')}${kasper('sales-intake', 'tray', 'Sales intake')}${kasper('hiring-process', 'hire', 'Hiring')}${_ptoEnabled() && svpCan('pto-admin') ? kasper('time-off', 'sun', 'Time off requests<em data-pto></em>') : ''}` : ''}
             ${_arxCan() && svSharedClientGet() && currentNav === 'calendar' ? `<h3>${svpEsc(svSharedClientGet())}</h3><button type="button" class="svp-row" data-kasper="archived">${svpIcon('box')}<span>Archived posts</span></button>` : ''}</div>`,
             wire(el) {
+                if (_kasperRealAdmin()) svArea('kasper').catch(() => {});   // the admin's pages are here when one is tapped
                 const asks = svpOne('[data-pto]', el);   // how many people wait for an answer
                 if (asks) _ptoLoadAdmin(true).then(() => { const n = _ptoAdminPending(_ptoAdminState.overview).length; asks.textContent = n ? n + ' waiting' : ''; });
                 el.onclick = e => {
                     const k = e.target.closest('[data-kasper]')?.dataset.kasper;
                     if (!k) return;
+                    if (k !== 'home' && k !== 'archived') return svpGoAdmin(k);
                     window.svpStep.leave(() => {
                         if (k === 'home') return svOpenAnalytics();
-                        if (k === 'archived') { _arxOpen('cal'); return svpHold(() => arxState.open, _arxClose); }
-                        // One step, so Back returns to the page before: the page takes the step, its section only names it.
-                        if (currentNav !== 'kasper') { _kasperState.tab = k; navTo('kasper'); }
-                        _kasperGotoTab(k);
+                        _arxOpen('cal'); svpHold(() => arxState.open, _arxClose);
                     });
                 };
             } });
@@ -517,7 +515,7 @@ import { svpKName, svpSmmList, svpSmmReview } from './460-phone-kasper.js';
             <h3>App</h3>${svpRowHtml('again', 'again', 'Refresh the app')}<div class="svp-moves"></div>${me ? svpRowHtml('exit', 'exit', 'Sign out', String(me.member?.name || '').trim()) : ''}</div>`,
             wire(el) {
                 // Google and emergency codes (101): who sees which is asked there; the two lines of the old menu are pressed from here.
-                const lines = [['staffGoogleMenuItem', 'key', 'Sign in with Google'], ['staffCodesMenuItem', 'key', 'Emergency codes']];
+                const lines = [['staffGoogleMenuItem', 'google', 'Sign in with Google'], ['staffCodesMenuItem', 'help', 'Emergency codes']];
                 svGoogleMenu(_syncviewStaffIdentityForHeaders()).then(() => { const box = svpOne('.svp-moves', el); if (box) box.innerHTML = lines.filter(x => !document.getElementById(x[0])?.hidden).map(x => svpRowHtml(...x)).join(''); });
                 el.onclick = e => {
                     const l = e.target.closest('[data-look]'), c = e.target.closest('[data-pal]'), a = e.target.closest('[data-a]')?.dataset.a, on = (all, b) => svpAll(all, el).forEach(x => x.setAttribute('aria-checked', x === b));

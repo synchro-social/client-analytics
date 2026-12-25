@@ -169,7 +169,7 @@ import { svpFace } from './450-phone-menu.js';
             if (all.days.length) more.push(_svpTdyHead('No date yet') + _svpTdyFold('days', all.days, x => _svpTdyRow(x, true)));
             if (all.due.length) more.push(_svpTdyHead('Late work') + _svpTdyFold('due', all.due, x => _svpTdyRow(x, true)));
             const away = _svpTdyAway(d);
-            if (away.length) more.push(_svpTdyHead('Time off') + _svpTdyFold('away', away, t => `<button type="button" class="svp-row svp-tl" data-k="a:${svpEsc(t)}" data-svp-go="time-off"><b>${svpIcon('person', 20)}</b><span>${svpEsc(t)}</span><i>${svpIcon('right', 20)}</i></button>`));
+            if (away.length) more.push(_svpTdyHead('Time off') + _svpTdyFold('away', away, t => `<button type="button" class="svp-row svp-tl" data-k="a:${svpEsc(t)}" data-svp-go="time-off"><b>${svpIcon('sun', 20)}</b><span>${svpEsc(t)}</span><i>${svpIcon('right', 20)}</i></button>`));
             if (m.mode === 'mine') {
                 (m.cover || []).forEach(g => more.push(_svpTdyHead(`Covering for ${g.away} until ${svpWhen(g.until)}`) + g.list.map(_svpTdyClient).join('')));
                 for (const [key, words] of [['own', 'Your clients'], ['also', 'Also seeing']]) if (m[key]?.length) more.push(_svpTdyHead(words) + _svpTdyFold(key, m[key], _svpTdyClient));

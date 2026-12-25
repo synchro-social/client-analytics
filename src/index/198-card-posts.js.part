@@ -180,17 +180,23 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         try { localStorage.setItem('syncview_uploadPlatform_v1', n.side === 'tiktok' || n.name === 'youtube' || n.name === 'linkedin' ? n.name : 'instagram'); } catch (e) {}
         navTo('tiktok-upload');
     }
+    // "Schedule" on Today, the new phone interface: the Post page as it was left (any side), with this post picked.
+    function svCardPostSchedule(client, pid) {
+        _cpWant = { client, cardId: pid, side: '' };
+        try { svSharedClientNote(client); } catch (e) {}
+        navTo('tiktok-upload');
+    }
     // The Post page's card list keeps that card even when its day is over (299 _igCalendarCards).
     const svCardPostWanted = (client) => (_cpWant && client && calClientSlug(_cpWant.client) === calClientSlug(client) ? _cpWant.cardId : '');
     /* Called each time a side's form is drawn: picks the wanted card once the list has it. Work already on the form, of
        this client or another, stays, and then it says what to do instead. */
     function svCardPostPickWanted(ctx, src, cards, pick) {
         const want = _cpWant;
-        if (!want || want.done || want.side !== ctx.side) return;
+        if (!want || want.done || (want.side && want.side !== ctx.side)) return;
         const mine = svCardPostWanted(ctx.client);
         if (!mine || !ctx.free()) {
             want.done = true;
-            showNotify('A post is already started here', 'Finish it or clear it, then pick the ' + (globalThis.svPhoneNew?.() ? 'post' : 'card') + ' that did not go out from the list.');
+            showNotify('A post is already started here', 'Finish it or clear it, then pick the ' + (globalThis.svPhoneNew?.() ? 'post' : 'card') + ' ' + (want.side ? 'that did not go out ' : 'you want ') + 'from the list.');
             return;
         }
         if (!cards.some(c => c.id === mine)) {
@@ -208,6 +214,6 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         svCardPostAgain
     });
 export {
-  SV_POSTFORME_URL, svCardAlreadyOut, svCardPostAgain, svCardPostAskCancel, svCardPostCancelled, svCardPostEndHtml, svCardPostPickWanted, svCardPostRetry,
+  SV_POSTFORME_URL, svCardAlreadyOut, svCardPostAgain, svCardPostAskCancel, svCardPostCancelled, svCardPostEndHtml, svCardPostPickWanted, svCardPostRetry, svCardPostSchedule,
   svCardPostSent, svCardPostState, svCardPostWanted, svCardPostsLoad, svCardsNotOut, svNotOutWords
 };

@@ -217,7 +217,7 @@ import { svpPostFrom } from './440-phone-today.js';
         _svpMgPage();
     }
     function _svpMgMore(c) {
-        svpSheet({ label: 'This conversation', html: `<div class="svp-sh"><span class="svp-nm">${svpEsc(_svpMgName(c))}</span></div><button type="button" class="svp-row" data-r="post">${svpIcon('cal')}<span>Open the post</span></button><button type="button" class="svp-row" data-r="unread">${svpIcon('msg')}<span>Mark as unread</span></button>`,
+        svpSheet({ label: 'This conversation', html: `<div class="svp-sh"><span class="svp-nm">${svpEsc(_svpMgName(c))}</span></div><button type="button" class="svp-row" data-r="post">${svpIcon('cal')}<span>Open the post</span></button><button type="button" class="svp-row" data-r="unread">${svpIcon('dot')}<span>Mark as unread</span></button>`,
             wire(el, sheet) {
                 let done = false;
                 el.addEventListener('click', e => {

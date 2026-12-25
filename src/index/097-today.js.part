@@ -849,6 +849,7 @@ import { svCardPostRetry, svCardsNotOut, svNotOutWords } from './198-card-posts.
         const name = d.names[client] || client;
         if (act === 'again') { if (failed) svCardPostRetry(name, id, failed.nets[0]); return; }
         if (act === 'remind') { notifyClientOpen('calendar', { client: name, card: id }); return; }
+        if (act === 'schedule' && globalThis.svPhoneNew?.()) { svCardPostSchedule(name, id); return; }
         if (act === 'schedule') { try { svSharedClientNote(name); } catch (e) {} navTo('tiktok-upload'); return; }
         if (act === 'ping') {
             const w = (d.waits || {})[client + '|' + id] || {};
