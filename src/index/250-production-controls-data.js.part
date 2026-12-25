@@ -1456,6 +1456,10 @@ import {
                 : kind === 'batch' ? ' is not a post in Production.'
                 : kind === 'project' ? ' is not a client this view covers.'
                 : ' has no row in Production.';
+            // The new phone interface says it in one sentence, with the name of the item when Workload knows it.
+            const own = globalThis.svPhoneNew?.() ? (kind === 'batch' ? 'This post is not in SyncLinear' : kind === 'project' ? 'This client is not in SyncLinear'
+                : (t => (t ? '“' + _calEsc(t) + '”' : 'This item') + (archived ? ' is archived' : ' is not in SyncLinear'))((wlState.allActiveSubs || []).find(s => s.id === missing || s.identifier === missing)?.title)) : '';
+            if (own) return '<div class="prod-deeplink-missing" data-prod-deeplink-missing="' + _calEscAttr(missing) + '"><span>' + own + '</span><button class="prod-deeplink-dismiss" type="button" onclick="_prodDismissDeepLinkNotice()">OK</button></div>';
             return '<div class="prod-deeplink-missing" data-prod-deeplink-missing="' + _calEscAttr(missing) + '"'
                 + (kind ? ' data-prod-deeplink-kind="' + _calEscAttr(kind) + '"' : '') + '>'
                 + '<b>' + _calEsc(missing) + '</b>' + subject
@@ -2705,7 +2709,8 @@ import {
                 ['video', 'Video'],
                 ['graphics', 'Graphics']
             ];
-            const p = _prodLayerPop('<div class="prod-pop-hd">Team scope</div><div class="prod-pop-list">' + rows.map(row => '<div class="prod-mi" data-prod-team-scope="' + row[0] + '"><span class="mic">' + (row[0] === 'all' ? _prodIcon('issues') : row[0] === 'video' ? '📽️' : '🎨') + '</span><span class="mlbl">' + row[1] + '</span>' + (current === row[0] ? '<span class="tick">' + _prodIcon('check') + '</span>' : '') + '</div>').join('') + '</div>', ev ? ev.clientX : innerWidth / 2, ev ? ev.clientY : 120);
+            const own = globalThis.svPhoneNew?.() && globalThis.svpTeamSign;   // the new phone interface: its own signs (480)
+            const p = _prodLayerPop('<div class="prod-pop-hd">' + (own ? 'Team' : 'Team scope') + '</div><div class="prod-pop-list">' + rows.map(row => '<div class="prod-mi" data-prod-team-scope="' + row[0] + '"><span class="mic">' + (own ? own(row[0]) : row[0] === 'all' ? _prodIcon('issues') : row[0] === 'video' ? '📽️' : '🎨') + '</span><span class="mlbl">' + row[1] + '</span>' + (current === row[0] ? '<span class="tick">' + _prodIcon('check') + '</span>' : '') + '</div>').join('') + '</div>', ev ? ev.clientX : innerWidth / 2, ev ? ev.clientY : 120);
             p.querySelectorAll('[data-prod-team-scope]').forEach(el => el.addEventListener('click', e => {
                 e.preventDefault();
                 e.stopPropagation();

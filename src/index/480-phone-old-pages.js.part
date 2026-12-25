@@ -4,11 +4,15 @@ import { navTo } from './092-core-submit-form-navigation.js';
 import { svSharedClientApply, svSharedClientGet, svSharedClientNote } from './095-shared-client.js';
 import { _writeUiPrincipalKey } from './120-calendar-flags-write-repair.js';
 import { _svDraftRead, _svDraftSave } from './131-core-html.js';
+import { notifyClientOpen } from './160-calendar-organize-ui.js';
+import { _arxOpen } from './186-archived-restore.js';
 import { _prodOpenTeamView, _prodSetView } from './250-production-controls-data.js';
 import { _isClientLink } from './260-production-refresh-boot.js';
+import { _sxrCopyShareLink, _sxrToggleSelectMode, sxrState } from './270-samples-model.js';
 import { SVP_MON, _svpRoute, svpEsc, svpHead, svpIcon, svpOn, svpPost, svpRoot, svpSay, svpSettle, svpSheet } from './410-phone-base.js';
 import { svpSaidWhy, svpTrouble } from './413-phone-unsaved.js';
-import { svpRowHtml } from './432-phone-more.js';
+import { svpHold, svpRowHtml } from './432-phone-more.js';
+import { svpCan } from './450-phone-menu.js';
     /* THE NEW PHONE INTERFACE: the pages the old app still draws, between the new header and the new bar. Their look is all
        css (028g). This part gives their own sheets, menus and boxes the phone's Back: while one is open there is one step
        (002), and Back closes the top one the way Escape does on a computer, so a box that asks before it throws typed
@@ -182,6 +186,16 @@ import { svpRowHtml } from './432-phone-more.js';
         svpSheet({ label: 'SyncLinear', html: `<div class="svp-sh"><span class="svp-nm">SyncLinear</span></div><div class="svp-box">${_svpProdViews.map((v, i) => svpRowHtml(i, v[1], v[0])).join('')}</div>`,
             wire(el) { el.onclick = x => { const a = x.target.closest('[data-a]')?.dataset.a; if (a) window.svpStep.leave(_svpProdViews[a][2]); }; } });
     });
+    window.svpTeamSign = team => svpIcon({ video: 'video', graphics: 'graphic' }[team] || 'layers', 22);
+    // Samples, the three dots: what you do with samples. Look and colours are in Settings, the rest is in the menu.
+    window.svpSamplesMore = () => {
+        if (!window.svPhoneNew?.() || _isClientLink || !sxrState.client) return false;
+        const act = { select: () => _sxrToggleSelectMode(), share: () => _sxrCopyShareLink(), notify: () => { notifyClientOpen('samples'); const d = document.getElementById('notifyClientDialog'); svpHold(() => !!d?.open, () => d.close()); }, archived: () => _arxOpen('sxr') };
+        svpSheet({ label: 'Samples', html: `<div class="svp-sh"><span class="svp-nm">Samples</span></div><div class="svp-box">${sxrState.view === 'organizer' && sxrState.posts.length ? svpRowHtml('select', 'pick', 'Select samples') : ''}
+            ${svpCan('review-link') ? svpRowHtml('share', 'link', 'Copy the link for the client') : ''}${svpCan('notify-client') ? svpRowHtml('notify', 'bell', 'Notify the client') : ''}${svpCan('restore-archived') ? svpRowHtml('archived', 'box', 'Archived samples') : ''}</div>`,
+            wire(el, sheet) { el.onclick = e => { const a = e.target.closest('[data-a]')?.dataset.a; if (a && sheet.open) { sheet.close(); act[a](); } }; } });
+        return true;
+    };
     /* A link to a card of SyncLinear on an old page opened a second app in a new tab. Here it opens in place, and Back
        comes back to where it was tapped. */
     document.addEventListener('click', e => {
