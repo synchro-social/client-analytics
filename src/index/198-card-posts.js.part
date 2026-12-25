@@ -70,7 +70,9 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         cards = cards || (_cpKept.get(slug) || { cards: {} }).cards;
         const key = n => n.side + '|' + n.id, soon = () => ((Object.hasOwn(cards, id) && cards[id]) || []).filter(n => n.id && n.status === 'scheduled' && Date.parse(n.due) > Date.now() && !_cpAnswered.has(key(n)));
         const box = document.getElementById('confirmOverlay');
-        for (let i = 0; i < 1200 && soon().length && box.classList.contains('active'); i++) await new Promise(r => setTimeout(r, 500));   // another question is open
+        // On the phone also while the next change is being typed: the question would take the keyboard, and a key would answer it.
+        const typing = () => globalThis.svPhoneNew?.() && /^(TEXTAREA|INPUT)$/.test(document.activeElement?.tagName);
+        for (let i = 0; i < 1200 && soon().length && (box.classList.contains('active') || typing()); i++) await new Promise(r => setTimeout(r, 500));   // another question is open
         const nets = soon(), here = calState.client && calClientSlug(calState.client) === slug && calState.posts.find(p => p.id === id);
         // Put right again while this was on its way.
         if (!nets.length || (here && !['video', 'graphic', 'caption', 'title'].some(c => here[c + '_status'] === 'Tweaks Needed'))) return;
