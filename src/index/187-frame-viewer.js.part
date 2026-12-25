@@ -857,6 +857,8 @@ import { _isClientLink } from './260-production-refresh-boot.js';
             if (FV_STAGE.video !== v) return;
             if (FV_STAGE.autoplay && err && err.name === 'NotAllowedError' && !v.muted) {
                 v.muted = true;
+                // Refused before its first bytes were in, Safari waits for them for ever. Asked for again, they come.
+                if (!v.readyState && globalThis.svPhoneNew?.()) v.load();
                 const q = v.play();
                 if (q && q.then) q.then(() => { if (FV_STAGE.video === v) _fvAutoMuted(true); }, () => { v.muted = false; _fvPlayIcon(); });
                 return;

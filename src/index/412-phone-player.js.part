@@ -52,10 +52,15 @@ import { svpSay } from './410-phone-base.js';
             face('pause');
             if (!live) { live = true; if (scrub) scrub.hidden = false; on?.(); }
             cancelAnimationFrame(raf); tick();
-            const p = host.querySelector('.fv-player');
-            if (p && p.hasAttribute('data-automuted') && !asked) { asked = 1; say('Playing without sound', 'Sound on', () => { const v = vid(); if (v) v.muted = false; }, 9000); }
+            quiet();
         };
-        const listen = { progress: hope, loadedmetadata: () => { hope(); show(); }, playing: moving, waiting: () => want && face('wait'), pause: () => { const v = vid(); if (v && !v.ended && !v.seeking) { want = false; face('play'); } show(); }, seeked: show,
+        // The phone let it start without sound only. 187 marks that a moment before or after the first picture moves.
+        const quiet = () => { if (live && want && !asked && host.querySelector('.fv-player[data-automuted]')) { asked = 1; say('Playing without sound', 'Sound on', () => { const v = vid(); if (v) v.muted = false; }, 9000); } };
+        const still = () => { want = false; face('play'); };
+        const listen = { progress: hope, loadedmetadata: () => { hope(); show(); }, playing: moving, waiting: () => want && face('wait'), pause: () => { const v = vid(); if (v && v.paused && !v.ended && !v.seeking) still(); show(); }, seeked: show,
+            // (paused, above: a start refused with sound says 'pause' while the start without sound is under way already.)
+            // Refused without sound too (a phone that saves its battery): 187 gives the sound back, and it waits for a tap.
+            volumechange: () => { if (want && vid()?.paused) still(); },
             // some engines never say 'playing' again after a jump, so the moving clock counts too
             timeupdate: () => { const v = vid(); if (v && !v.paused && v.currentTime > 0 && !live) moving(); },
             ended: () => { want = false; live = false; face('play'); if (scrub) scrub.hidden = true; const v = vid(); if (v) v.currentTime = 0; off?.(); } };
@@ -77,8 +82,8 @@ import { svpSay } from './410-phone-base.js';
                 if (!svFrameStageFor(p)) { me.stop(); face('play'); say('This video opens in a new tab', 'Open it', () => away(p)); return; }
                 _fvMarkAutoplay(p.id);
                 svFrameStageMount(host, p, '');
-                watch = new MutationObserver(() => { if (want && host.querySelector('.fv-player')?.dataset.state === 'error') broken(); });
-                watch.observe(host, { subtree: true, attributes: true, attributeFilter: ['data-state'] });
+                watch = new MutationObserver(() => { if (want && host.querySelector('.fv-player')?.dataset.state === 'error') broken(); else quiet(); });
+                watch.observe(host, { subtree: true, attributes: true, attributeFilter: ['data-state', 'data-automuted'] });
             },
             stop() {
                 want = live = held = false; cancelAnimationFrame(raf); clearTimeout(late); watch?.disconnect(); watch = null;
