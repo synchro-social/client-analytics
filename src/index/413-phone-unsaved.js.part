@@ -1,13 +1,13 @@
 import { _toastEl, dismissConfirm, hideToast } from './040-shared-briefs.js';
 import { svUsageDecision } from './042-core-usage-log.js';
 import { _syncviewStaffSignOut } from './100-onboarding-staff-controls.js';
-import { _calCaptionJobs, _calClearStaleApprovals, _calNormStatus, _calUpsertFetchPinned, _writeUiAppendRepairRef, _writeUiCompleteSourceRepairRefs, _writeUiPrincipalKey, _writeUiRecordFailure, computeOverallStatus } from './120-calendar-flags-write-repair.js';
+import { _calCaptionJobs, _calClearStaleApprovals, _calNormStatus, _calUpsertFetchPinned, _writeUiAppendRepairRef, _writeUiCompleteSourceRepairRefs, _writeUiFreeRebuildableStorage, _writeUiPrincipalKey, _writeUiRecordFailure, computeOverallStatus } from './120-calendar-flags-write-repair.js';
 import { _calBumpThumbRev, _calCommentsFor, _calLinearUrlFor, _calMigratePostShape, _calNextTweakRound, _calPendingEdits, _calSaveInFlight, _calSetCommentsFor, _calShouldBumpThumbRevForGraphicStatus, calClientSlug, calState } from './130-calendar-model-cache.js';
 import { _svDraftClear, _svDraftClearIf, _svDraftNorm, _svDraftRead, _svDraftSave } from './131-core-html.js';
 import { _calArchivedAdd, _calGetPins, _calRefsForPost } from './134-calendar-prefs-mount.js';
 import { _svTypedRead, svTypedDrop, svTypedMine, svTypedSaved } from './137-core-typed-boxes.js';
 import { _calPostLinearComment, _calPushStatusToLinear } from './140-calendar-legacy-outbox.js';
-import { _calCacheWrite, _calMarkLocalStatus, loadCalendarPosts } from './150-calendar-hydration-import.js';
+import { _calCacheKey, _calCacheWrite, _calMarkLocalStatus, loadCalendarPosts } from './150-calendar-hydration-import.js';
 import { _calIsBlankId, _calRenderBody, _calStatusLabel } from './160-calendar-organize-ui.js';
 import { CAL_TEXT_FIELDS, CAL_WHOLE_CARD_STATUS_FIELDS, _calApplyClearSentinels, _calAwaitCardSave, _calBaseAfterSave, _calBothPlatforms, _calConflictResolve, _calConflicts, _calDropUnsent, _calEditBase, _calFlushCardSave, _calForgetUnsent, _calFreshFields, _calFreshRow, _calInflightNote, _calIsAlfredBlock, _calNoteEditBase, _calParkEditsForClient, _calParkedEdits, _calRestoreParkedEdits, _calRetrySave, _calReviewBlockReason, _calSaveFailure, _calSendAgain, _calSetCardStatus, _calTextDraftDiscard, _calTextDraftView, _calUnsentFields, _calUnsentKeys } from './170-calendar-links-status.js';
 import { CAL_BULK_ARCHIVE_CONCURRENCY, _calArchiveOne, _calArchivedToast, _calReviewState, _calRunPooled } from './180-calendar-native-post-media.js';
@@ -370,7 +370,17 @@ import { svpRvKept } from './460-phone-kasper.js';
     }
     const _svpSaved = () => { if (_toastEl?.textContent !== 'Saved') svpSay('Saved'); };
     // The app's own check refused it: there is no room on this phone for the copy it keeps of a save (120). Trying again alone does not help.
-    const svpNoRoom = why => /repair_storage|recovery copy|quota/i.test(why || '') ? 'This phone is full. Make some room, then try again.' : '';
+    const svpNoRoom = why => /repair_storage|recovery copy|quota/i.test(why || '') ? 'Not saved, this phone is full. Make some room, then try again.' : '';
+    /* Is there room for an answer? A change goes in two steps, its words and then the status, and before the second one the app
+       writes the posts down again (170). Without room for that it stops half way, so this is asked before the first: '' or the
+       words for the person. What the server can give again makes way first, as for any save (120). */
+    function svpRoom() {
+        const key = _calCacheKey(calClientSlug(calState.client)), test = 'sv-phone-room';
+        const put = () => localStorage.setItem(test, 'x'.repeat(2e4 + Math.max(0, JSON.stringify(calState.posts).length - (localStorage.getItem(key) || '').length)));
+        try { put(); } catch (e) { _writeUiFreeRebuildableStorage(); try { put(); } catch (e) { return svpNoRoom('quota'); } }
+        localStorage.removeItem(test);
+        return '';
+    }
     const _svpShort = name => name.length > 40 ? name.slice(0, 36).trim() + '…' : name;
     async function svpFailed(pid) {
         pid = String(pid);
@@ -786,4 +796,4 @@ import { svpRvKept } from './460-phone-kasper.js';
     window.svpHear.push((kind, d) => kind === 'ask' && _svpAskedToo(d.title, d.msg));
     // It can have asked just before this interface was there.
     setTimeout(() => { if (document.querySelector('#confirmOverlay.active') && _svpAskedToo(document.getElementById('confirmTitle').textContent, document.getElementById('confirmMsg').textContent)) dismissConfirm(); }, 0);
-export { svpAskAgain, svpAskSend, svpAskWhose, svpBackOn, svpBefore, svpClash, svpDayForget, svpDayKeep, svpDaysKept, svpFix, svpHearSave, svpHush, svpInLine, svpKeepEdit, svpKeepNow, svpLanded, svpLetGo, svpLine, svpNoRoom, svpSaidWhy, svpStay, svpTrouble, svpTroubleHtml, svpTurn, svpUndoRefused, svpUnsaved, svpVerKey, svpVersionSave, svpVersionWish, svpWho, svpWish, svpWrittenDown };
+export { svpAskAgain, svpAskSend, svpAskWhose, svpBackOn, svpBefore, svpClash, svpDayForget, svpDayKeep, svpDaysKept, svpFix, svpHearSave, svpHush, svpInLine, svpKeepEdit, svpKeepNow, svpLanded, svpLetGo, svpLine, svpNoRoom, svpRoom, svpSaidWhy, svpStay, svpTrouble, svpTroubleHtml, svpTurn, svpUndoRefused, svpUnsaved, svpVerKey, svpVersionSave, svpVersionWish, svpWho, svpWish, svpWrittenDown };
