@@ -61,7 +61,7 @@ import { svWhoName } from './199-who-has-it.js';
     // Nothing is mounted at desktop widths or on another staff surface.
     let _sxrStaffPhoneState = null;
     let _sxrStaffPhoneWidth = window.matchMedia('(max-width: 767px)').matches;
-    function _sxrStaffPhoneActive() { return !_isClientLink && _sxrStaffPhoneWidth && !sxrState.embedded && !!document.getElementById('sxrView'); }
+    function _sxrStaffPhoneActive() { return _sxrStaffPhoneWidth && !!document.getElementById('sxrView') && !_isClientLink && !sxrState.embedded; }
     function _sxrStaffPhoneRestore() {
         const state = _sxrStaffPhoneState;
         if (!state) return;
@@ -154,7 +154,7 @@ import { svWhoName } from './199-who-has-it.js';
         const next = window.matchMedia('(max-width: 767px)').matches;
         if (next === _sxrStaffPhoneWidth) return;
         _sxrStaffPhoneWidth = next;
-        if (_isClientLink || !document.getElementById('sxrView')) return;
+        if (!document.getElementById('sxrView') || _isClientLink) return;   // this order: a page still opening has no view, nor _isClientLink
         _sxrStaffPhoneRestore();
         _sxrRenderShell();
         _sxrRenderBody({ preserveScroll: true });

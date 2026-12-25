@@ -12,6 +12,8 @@
  *   J A long team list: nothing cut off, no blank space under it
  *   I With the switch off a code still opens the app
  *   H Signing out cancels the pass
+ *   K The phone's three dots menu has the same two lines (owner, 25 Dec 2026)
+ *   L A window resized while the page is still opening throws nothing
  *
  * SHOTS=<folder> saves a picture of each step.
  */
@@ -37,7 +39,7 @@ const ok = (c, m) => { if (c) console.log('  ok  ' + m); else { failures++; cons
 (async () => {
   const server = await serveStatic(), base = 'http://127.0.0.1:' + server.address().port;
   const browser = await chromium.launch();
-  async function world({ flag, gsi = 'ok', identity, phone, dark, team = 2 } = {}) {
+  async function world({ flag, gsi = 'ok', identity, phone, dark, team = 2, init } = {}) {
     const w = { signIn: [], gsi: 0, codes: [], flag };
     const ctx = await browser.newContext({ viewport: phone ? { width: 390, height: 844 } : { width: 1280, height: 860 }, deviceScaleFactor: SHOTS ? 2 : 1, colorScheme: dark ? 'dark' : 'light' });
     await ctx.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: base });
@@ -48,6 +50,7 @@ const ok = (c, m) => { if (c) console.log('  ok  ' + m); else { failures++; cons
         if (dk) localStorage.setItem('syncview_theme', 'dark');
       }
     }, [identity || null, !!dark]);
+    if (init) await ctx.addInitScript(init);
     const person = key => key === PASS || key === KEY ? BOSS : key === 'fixture-editor-key' ? EDITOR : null;
     await ctx.route(u => !u.href.startsWith(base), async r => {
       const q = r.request(), url = q.url();
@@ -249,6 +252,51 @@ const ok = (c, m) => { if (c) console.log('  ok  ' + m); else { failures++; cons
       await w.page.waitForSelector('#fakeGoogle');
       ok(w.signIn.some(x => x.action === 'sign_out' && x.key === PASS) && !(await w.id()), 'H signing out cancels the pass and forgets it here');
       await w.shot('8-dark');
+      await w.close();
+    },
+    async K() {
+      const account = async w => {
+        await w.page.click('.pocket-staff-more-btn, .fph-more-btn, [aria-label="More options"]');
+        await w.page.waitForSelector('dialog[open] [data-proxy="staffIdentitySignOut"]');
+        await w.page.waitForTimeout(300);
+        return w.page.locator('dialog[open] :is([data-proxy=staffGoogleMenuItem], [data-proxy=staffCodesMenuItem], [data-proxy=staffIdentitySignOut])').allInnerTexts();
+      };
+      for (const [flag, who, want] of [[ON, editor, 'Sign in with Google,Sign out'], [ON, boss(PASS), 'Emergency codes,Sign out'], [{ ...ON, mode: 'off' }, editor, 'Sign out'], [PREVIEW, editor, 'Sign out']]) {
+        const w = await world({ flag, identity: who, phone: true });
+        await w.page.waitForFunction(() => !document.documentElement.classList.contains('boot-gate') && document.querySelector('#headerMenuButton.is-valid'));
+        const lines = (await account(w)).map(t => t.trim()).join();
+        ok(lines === want, 'K phone menu, switch ' + flag.mode + ', ' + who.role + ': ' + lines);
+        if (want.includes(',')) {
+          await w.shot('9-phone-menu-' + who.role);
+          await w.page.keyboard.press('Escape');
+          ok((await account(w)).join() === lines, 'K opened again, each line is there once');
+          await w.page.click('dialog[open] [data-proxy="' + (who === editor ? 'staffGoogleMenuItem' : 'staffCodesMenuItem') + '"]');
+          await w.page.waitForSelector(who === editor ? '#fakeGoogle' : '.staff-code-person b');
+          ok(true, 'K and it opens');
+          if (who === editor) { await w.page.click('#fakeGoogle'); ok(await signedIn(w) && (await w.id()).key === PASS, 'K and signing in works from there'); }
+        }
+        ok(!w.errors.length, 'K no errors ' + w.errors.join(' | '));
+        await w.close();
+      }
+    },
+    async L() {
+      // Every resize listener is called the moment it is set, on both sides of the phone width: the earliest a resize can reach it.
+      const w = await world({ flag: ON, identity: editor, init: () => {
+        const add = window.addEventListener, media = window.matchMedia;
+        window.__early = [];
+        window.addEventListener = function (type, fn, how) {
+          add.call(window, type, fn, how);
+          if (type !== 'resize' || typeof fn !== 'function') return;
+          for (const flip of [true, false]) {
+            if (flip) window.matchMedia = q => { const m = media.call(window, q); return { matches: !m.matches, media: q, addEventListener() {}, removeEventListener() {} }; };
+            try { fn(new Event('resize')); window.__early.push(''); } catch (e) { window.__early.push(e.message + ' in ' + String(fn).replace(/\s+/g, ' ').slice(0, 90)); }
+            window.matchMedia = media;
+          }
+        };
+      } });
+      await w.page.waitForFunction(() => document.querySelector('#headerMenuButton.is-valid'));
+      const early = await w.page.evaluate(() => window.__early), bad = early.filter(Boolean);
+      ok(early.length >= 10 && !bad.length, 'L ' + early.length + ' early resizes, no error ' + [...new Set(bad)].join(' | '));
       await w.close();
     },
   };

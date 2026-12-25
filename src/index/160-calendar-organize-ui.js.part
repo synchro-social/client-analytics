@@ -67,7 +67,7 @@ import { svDatesFollow } from './199-dates-follow.js';
     // Nothing is mounted at desktop widths or on another staff surface.
     let _calStaffPhoneState = null;
     let _calStaffPhoneWidth = window.matchMedia('(max-width: 767px)').matches;
-    function _calStaffPhoneActive() { return !_isClientLink && _calStaffPhoneWidth && !calState.embedded && !!document.getElementById('calView'); }
+    function _calStaffPhoneActive() { return _calStaffPhoneWidth && !!document.getElementById('calView') && !_isClientLink && !calState.embedded; }
     function _calStaffPhoneRestore() {
         const state = _calStaffPhoneState;
         if (!state) return;
@@ -161,7 +161,7 @@ import { svDatesFollow } from './199-dates-follow.js';
         const next = window.matchMedia('(max-width: 767px)').matches;
         if (next === _calStaffPhoneWidth) return;
         _calStaffPhoneWidth = next;
-        if (_isClientLink || !document.getElementById('calView')) return;
+        if (!document.getElementById('calView') || _isClientLink) return;   // this order: a page still opening has no view, nor _isClientLink
         _calStaffPhoneRestore();
         _calRenderShell();
         _calRenderBody({ preserveScroll: true });
@@ -217,7 +217,7 @@ import { svDatesFollow } from './199-dates-follow.js';
         const next = window.matchMedia('(max-width: 767px)').matches;
         if (next === _calPhoneWidth) return;
         _calPhoneWidth = next;
-        if (!_isClientLink || !document.getElementById('calView')) return;
+        if (!document.getElementById('calView') || !_isClientLink) return;   // this order: a page still opening has no view, nor _isClientLink
         _calRenderShell();
         _calRenderBody({ preserveScroll: true });
     }
@@ -1719,7 +1719,7 @@ import { svDatesFollow } from './199-dates-follow.js';
     }
     window.addEventListener('resize', () => {
         _calUpdateTabScroll('calTabsScroll'); _calUpdateTabScroll('smTabsScroll');
-        if (_isClientLink) _calPhoneResize();
+        _calPhoneResize();
     });
 
     function onCalTabClick(name) {
