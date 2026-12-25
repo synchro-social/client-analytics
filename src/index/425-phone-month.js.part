@@ -8,7 +8,7 @@ import { CAL_PH_KINDS, COMP_LABELS, _calPh, _calPhByDate, _calPhCanEdit, _calPhC
 import { svTrialOffCalendar, svTrialOut } from './189-trial-reels-card.js';
 import { marksLoad, setDay, svDayLabel, svDayLabelCan, svDayLabelClient } from './193-calendar-marks.js';
 import { _isClientLink } from './260-production-refresh-boot.js';
-import { SVP_ICON, SVP_MON, svpAll, svpAt, svpCalm, svpEsc, svpGoes, svpHang, svpHere, svpIcon, svpIso, svpOn, svpOne, svpPace, svpPicIn, svpPicUrl, svpSay, svpSheet, svpShown, svpSoft, svpTag, svpToastAt, svpWhen } from './410-phone-base.js';
+import { SVP_ICON, SVP_MON, svpAll, svpAt, svpCalm, svpEsc, svpGoes, svpHang, svpHere, svpIcon, svpIso, svpOn, svpOne, svpPace, svpPicIn, svpPicUrl, svpSay, svpSheet, svpShown, svpSoft, svpTag, svpToDo, svpToastAt, svpWhen } from './410-phone-base.js';
 import { svpAskAgain, svpAskWhose, svpDayForget, svpDayKeep, svpDaysKept, svpFix, svpLine, svpTrouble, svpTroubleHtml, svpWho } from './413-phone-unsaved.js';
 import { svpDayPick, svpDaySheet, svpName, svpOwnStatus } from './415-phone-edit.js';
 import { _svpCal, svpCalPaint, svpDay, svpSorted, svpTrialWord } from './420-phone-calendar.js';
@@ -37,8 +37,8 @@ import { svpOnClient, svpPickFirst } from './450-phone-menu.js';
         const went = svpWent(p);
         if (went?.bad) return svpWentHtml(went, went.card);      // it did not go out: that comes before every status
         if (!svpOwnStatus(p)) return svpTag(svpTrialWord(p), svTrialOut(p) ? 'On Trial' : 'N/A');
-        const s = _calPillStatus(p, _calDeriveThumbInfo(p)), of = CAL_COMPONENTS.map(c => [c, svpShown(p, c)]).filter(x => x[1] !== 'N/A'), at = of.filter(x => x[1] === s);
-        return svpTag((at.length === 1 && of.length > 1 ? COMP_LABELS[at[0][0]] + ': ' : '') + _calStatusLabel(s), s);
+        const s = _calPillStatus(p, _calDeriveThumbInfo(p)), of = CAL_COMPONENTS.map(c => [c, svpShown(p, c)]).filter(x => x[1] !== 'N/A'), at = of.filter(x => x[1] === s), word = s === 'In Progress' && svpToDo(p, at.map(x => x[0])) ? 'To do' : s;
+        return svpTag((at.length === 1 && of.length > 1 ? COMP_LABELS[at[0][0]] + ': ' : '') + _calStatusLabel(word), word);
     }
     const _svpIdeaWords = r => { const k = r.kind && r.kind !== 'Other' ? String(r.kind) : '', t = String(r.title || '').trim(); return { name: t || k || 'Planned post', sub: t && k ? k + ', planned' : 'Planned' }; };
     // end: the sign at the right of a post. Rows keep their element, so a change repaints words and not pictures.

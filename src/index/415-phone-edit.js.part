@@ -6,7 +6,7 @@ import { COMP_LABELS } from './180-calendar-native-post-media.js';
 import { svAlfredStatusList } from './188-review-stage-switch.js';
 import { TRL_ERRORS, TRL_STATUS_REVIEW, _trlFind, _trlFollowed, _trlInherits, _trlPartWord, _trlShape, _trlStatusPickOn, _trlStatusWords, _trlTextPut, _trlTextState, svTrialOffCalendar, svTrialPartPick, svTrialRouted, svTrialVersionsCarryStatus } from './189-trial-reels-card.js';
 import { svTweakKeep, svTweakWords } from './199-ask-tweak.js';
-import { svWhoName } from './199-who-has-it.js';
+import { svWhoName, svWhoWaits } from './199-who-has-it.js';
 import { SVP_MON, svpAll, svpAt, svpEsc, svpFogOn, svpIcon, svpIso, svpOn, svpOne, svpPage, svpPost, svpSay, svpSheet, svpSkin, svpWhen } from './410-phone-base.js';
 import { svpUrl } from './412-phone-player.js';
 import { svpAskSend, svpBackOn, svpBefore, svpClash, svpFix, svpHearSave, svpInLine, svpKeepEdit, svpKeepNow, svpLanded, svpLetGo, svpStay, svpTrouble, svpTurn, svpUndoRefused, svpUnsaved, svpVerKey, svpVersionSave, svpWish, svpWrittenDown } from './413-phone-unsaved.js';
@@ -59,11 +59,12 @@ import { svpRvKept } from './460-phone-kasper.js';
         if (svpClash(pid)[comp + '_status']) return svpFix(pid);      // that comes first
         const word = COMP_LABELS[comp].toLowerCase();
         if (!_calCompLinked(p, comp)) return svpSay(`The ${word} has no task yet, so its status can't change`);
-        const cur = _calNormStatus(p[comp + '_status']), base = comp === 'title' ? CAL_TITLE_STATUSES : svAlfredStatusList(CAL_STATUSES, comp, comp === 'video' && _calVideoIsBots(p, null) === true);
+        // Nobody started it (199): nothing is ticked, and In Progress is a real choice.
+        const at = _calNormStatus(p[comp + '_status']), cur = svWhoWaits(p, comp) ? 'To do' : at, base = comp === 'title' ? CAL_TITLE_STATUSES : svAlfredStatusList(CAL_STATUSES, comp, comp === 'video' && _calVideoIsBots(p, null) === true);
         const ask = cur !== 'Tweaks Needed' && !svTrialRouted(p);
         if (ask) svWhoName(p, comp);       // on its way before the question that names the person
         _svpPickStatus({ icon: comp, title: COMP_LABELS[comp], word, post: p, cur, loud: comp === 'video' || comp === 'graphic', pick: s => s === 'Tweaks Needed' && ask ? svpAskTweak(pid, comp) : svpSetStatus(pid, comp, s), same: () => svpStay(pid, { [comp + '_status']: cur }),
-            list: (base.includes(cur) ? base : [cur, ...base]).map(s => { const why = _calReviewBlockReason(p, comp, s); const asks = _calIsAlfredBlock(why); return { s, asks: asks || !why && ask && s === 'Tweaks Needed', why: asks ? '' : why }; }) });
+            list: (base.includes(at) ? base : [at, ...base]).map(s => { const why = _calReviewBlockReason(p, comp, s); const asks = _calIsAlfredBlock(why); return { s, asks: asks || !why && ask && s === 'Tweaks Needed', why: asks ? '' : why }; }) });
     }
     /* "Tweaks needed" asks what should change (199-ask-tweak, the same question as on a computer). What is typed is kept over
        a reload too; once it is sent, 413 keeps it until the words and the status are in. */
@@ -93,6 +94,8 @@ import { svpRvKept } from './460-phone-kasper.js';
     async function svpSetStatus(pid, comp, status) {
         const p = svpPost(pid), key = comp + '_status';
         if (!p) return;
+        // The post says In Progress already: only its task moves (170 _calStartWaiting, which says it when that fails).
+        if (status === 'In Progress' && svWhoWaits(p, comp)) { svpSay(`${COMP_LABELS[comp]}: ${_calStatusLabel(status)}`); return _calStatusPick(pid, status, comp); }
         if (navigator.onLine === false && (comp === 'video' || comp === 'graphic') && !svpInLine(p, [key])) { svpKeepEdit(pid, { [key]: status }, { [key]: p[key] }); return svpLanded(pid); }      // the task can't be reached: it waits here
         const was = { key, was: p[key], set: status, stamps: Object.fromEntries(SVP_STAMPS.map(k => [k, p[k] || ''])) };
         _calStatusPick(pid, status, comp);
