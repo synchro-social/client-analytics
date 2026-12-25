@@ -5,6 +5,7 @@ import { navTo } from './092-core-submit-form-navigation.js';
 import { SV_CLIENT_FOLLOW_TABS, _svCanon, _svClientHue, _svClientInitials, _svCovers, svMyClients, svOpenAnalytics, svRecentClients, svSharedClientGet, svSharedClientNote, svSharedClientPick } from './095-shared-client.js';
 import { svCoverLabel } from './097-today.js';
 import { _ptoAdminState, _syncviewStaffCan, _syncviewStaffIdentityForHeaders, _syncviewStaffIdentityLoad, _syncviewStaffSignOut } from './100-onboarding-staff-controls.js';
+import { svGoogleMenu, svIsPass } from './101-google-sign-in.js';
 import { _ptoAdminPending, _ptoEnabled, _ptoLoadAdmin } from './110-time-off.js';
 import { _calNormStatus, _syncviewIssueClientShareUrl, _syncviewShareClipboardHold, _syncviewShareCopyCurrent, _syncviewShareCopyTicket } from './120-calendar-flags-write-repair.js';
 import { _calSplitSettings, calClientSlug, calState } from './130-calendar-model-cache.js';
@@ -502,14 +503,18 @@ import { svpKName, svpSmmList, svpSmmReview } from './460-phone-kasper.js';
         const me = svpMe(), old = () => document.documentElement.getAttribute('data-status-palette') === 'classic';
         svpPage({ label: 'Settings', title: 'Settings', cls: 'svp-places', html: `<div class="svp-scroll"><h3>Look</h3><div class="svp-three" role="radiogroup" aria-label="Look">${[['light', 'Light'], ['dark', 'Dark'], ['phone', 'As phone']].map(x => `<button type="button" role="radio" data-look="${x[0]}" aria-checked="${x[0] === svpLook()}">${x[1]}</button>`).join('')}</div>
             <h3>Status colours</h3><div class="svp-three is-2" role="radiogroup" aria-label="Status colours">${[['new', 'New'], ['old', 'Old']].map(x => `<button type="button" role="radio" data-pal="${x[0]}" aria-checked="${(x[0] === 'old') === old()}">${x[1]}</button>`).join('')}</div>
-            <h3>App</h3>${svpRowHtml('again', 'again', 'Refresh the app')}${me ? svpRowHtml('exit', 'exit', 'Sign out', String(me.member?.name || '').trim()) : ''}</div>`,
+            <h3>App</h3>${svpRowHtml('again', 'again', 'Refresh the app')}<div class="svp-moves"></div>${me ? svpRowHtml('exit', 'exit', 'Sign out', String(me.member?.name || '').trim()) : ''}</div>`,
             wire(el) {
+                // Google and emergency codes (101): who sees which is asked there; the two lines of the old menu are pressed from here.
+                const lines = [['staffGoogleMenuItem', 'key', 'Sign in with Google'], ['staffCodesMenuItem', 'key', 'Emergency codes']];
+                svGoogleMenu(_syncviewStaffIdentityForHeaders()).then(() => { const box = svpOne('.svp-moves', el); if (box) box.innerHTML = lines.filter(x => !document.getElementById(x[0])?.hidden).map(x => svpRowHtml(...x)).join(''); });
                 el.onclick = e => {
                     const l = e.target.closest('[data-look]'), c = e.target.closest('[data-pal]'), a = e.target.closest('[data-a]')?.dataset.a, on = (all, b) => svpAll(all, el).forEach(x => x.setAttribute('aria-checked', x === b));
                     if (l) { svpSetLook(l.dataset.look); on('[data-look]', l); }
                     else if (c) { if ((c.dataset.pal === 'old') !== old()) toggleSyncViewStatusPalette(); on('[data-pal]', c); }
                     else if (a === 'again') svpRefresh();
-                    else if (a === 'exit') svpAsk({ title: 'Sign out?', text: (n => n ? `${n} message${n > 1 ? 's are' : ' is'} not sent yet. ${n > 1 ? 'They wait' : 'It waits'} here until you sign in again with your key.` : 'You need your key to sign in again on this phone.')(_noteOutboxLeft()), yes: 'Sign out', act: () => window.svpStep.leave(() => _syncviewStaffSignOut()) });
+                    else if (a && a.endsWith('MenuItem')) window.svpStep.leave(() => document.getElementById(a).click());
+                    else if (a === 'exit') svpAsk({ title: 'Sign out?', text: (n => n ? `${n} message${n > 1 ? 's are' : ' is'} not sent yet. ${n > 1 ? 'They wait' : 'It waits'} here until you sign in again with your key.` : svIsPass(me.key) ? 'You need Google or an emergency code to sign in again on this phone.' : 'You need your key to sign in again on this phone.')(_noteOutboxLeft()), yes: 'Sign out', act: () => window.svpStep.leave(() => _syncviewStaffSignOut()) });
                 };
             } });
     }
