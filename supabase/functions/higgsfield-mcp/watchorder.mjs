@@ -14,7 +14,7 @@
 // earlier dates first, and cards sharing a date (or with none) keep their position
 // (order_index, a number).
 
-import { batchLabel, firstLink, pickBatches, titleOf, videoNumber } from "./videocards.mjs";
+import { batchLabel, batchList, firstLink, pickBatches, titleOf, videoNumber } from "./videocards.mjs";
 import { dayOf } from "./calendarsummary.mjs";
 
 const clean = (v) => String(v == null ? "" : v).trim();
@@ -57,8 +57,8 @@ export async function watchOrder(deps, args) {
 
   const picked = pickBatches(allBatches.filter((b) => rows.some((r) => r.batch === b)), a.batch);
   if (picked.ask) {
-    const list = picked.ask.slice(0, 15).map((b) => `- ${batchLabel(b)}`).join("\n");
-    return `Which batch? ${clean(a.batch) ? `"${clean(a.batch)}" matches ${picked.ask.length === 0 ? "none" : "more than one"}. ` : ""}${name}'s batches, newest first:\n${list || "- none"}`;
+    const list = batchList(picked.ask);
+    return `Which batch? ${clean(a.batch) ? `"${clean(a.batch)}" matches ${picked.none ? "none" : "more than one"}. ` : ""}${name}'s batches, newest first:\n${list || "- none"}`;
   }
   const batch = clean(a.batch) ? picked.list[0] : allBatches.find((b) => rows.some((r) => r.batch === b));
   if (!batch) return `${name} has no video cards in a batch yet.`;

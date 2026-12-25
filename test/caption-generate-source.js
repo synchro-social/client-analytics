@@ -88,6 +88,31 @@ const eq = (a, b, m) => { assert.deepEqual(a, b, m); checks++; };
   assert.throws(() => L.transcriptFromPrediction({ status: 'failed', error: 'boom' }), /Transcription failed/); checks++;
   assert.throws(() => L.transcriptFromPrediction({ status: 'succeeded', output: { transcription: '  ' } }), /no speech/); checks++;
 
+  // --- Replicate says "too many at once" (429): wait as long as it asks and try again. Eight captions failed on it
+  // from October to 23 Dec 2026, the last one two seconds before another one.
+  eq(L.throttleWaitMs('{"detail":"Request was throttled. Your rate limit resets in ~30s."}'), 31000, 'waits as long as Replicate says');
+  eq([L.throttleWaitMs(''), L.throttleWaitMs('resets in ~0s'), L.throttleWaitMs('resets in ~900s')], [10000, 2000, 60000], 'no figure, or a silly one, stays between 2 and 60 seconds');
+  {
+    const from = HANDLER.indexOf('async function transcribe('), to = HANDLER.indexOf('async function readCaptionPrompt(');
+    const js = HANDLER.slice(from, to).replace('(job: Job, mediaUrl: string): Promise<string>', '(job, mediaUrl)');
+    const run = async (answers, cancelAt) => {
+      const waits = []; let starts = 0, checks429 = 0;
+      const fetchT = async (url, init) => {
+        if (init.method === 'POST' && /predictions$/.test(url)) { const a = answers[Math.min(starts++, answers.length - 1)]; return { ok: a === 201, status: a, text: async () => 'resets in ~6s', json: async () => ({ id: 'x', status: 'succeeded', output: 'words' }) }; }
+        throw new Error('unexpected call');
+      };
+      const transcribe = new Function('env', 'fetchT', 'WHISPER_VERSION', 'WHISPER_INPUT', 'THROTTLE_TRIES', 'throttleWaitMs', 'sleep', 'checkCancel', 'checkBudget', 'POLL_MS', 'transcriptFromPrediction', js + '\nreturn transcribe;')(
+        () => 'k', fetchT, 'v', {}, L.THROTTLE_TRIES, L.throttleWaitMs, async (ms) => { waits.push(ms); }, async () => { if (++checks429 === cancelAt) throw new Error('canceled'); }, () => {}, 1, L.transcriptFromPrediction);
+      const out = await transcribe({}, 'm').catch((e) => 'ERR ' + e.message);
+      return [out, starts, waits];
+    };
+    eq(await run([201]), ['words', 1, []], 'no wait when Replicate takes it');
+    eq(await run([429, 429, 201]), ['words', 3, [7000, 7000]], 'a throttled start is tried again');
+    eq(await run([429]), ['ERR Transcription could not start (Replicate 429)', 5, [7000, 7000, 7000, 7000]], 'and gives up after five, with the same words');
+    eq(await run([500, 201]), ['ERR Transcription could not start (Replicate 500)', 1, []], 'any other refusal is not repeated: it may have started');
+    eq(await run([429, 201], 1), ['ERR canceled', 1, [7000]], 'a cancel pressed while waiting stops it');
+  }
+
   // --- the model and the default prompt are n8n's
   eq([L.MODEL, L.MAX_TOKENS], ['claude-sonnet-4-6', 1500], 'same model and token cap as n8n');
   ok(L.DEFAULT_PROMPT.startsWith('Caption Writer\nGenerate an Instagram Reels caption') && L.DEFAULT_PROMPT.endsWith('Respond with ONLY the caption and 3 hashtags. Nothing else.'), 'the n8n default prompt, unchanged');

@@ -118,6 +118,15 @@ export function pickFrameMedia(j, viewId) {
   return url && /^https:\/\/[a-z0-9.-]*frame\.io\//i.test(url) ? url : '';
 }
 
+// Replicate answers 429 when too many videos start at once (two captions started two seconds apart, 23 Dec 2026) and
+// says when it will take the next: "Your rate limit resets in ~30s". How long to wait before asking again, in ms.
+export const THROTTLE_TRIES = 5;
+export function throttleWaitMs(body) {
+  const m = /resets? in\s*~?\s*(\d+(?:\.\d+)?)\s*s/i.exec(String(body || ''));
+  const secs = m ? Number(m[1]) + 1 : 10;
+  return Math.round(Math.min(60, Math.max(2, secs)) * 1000);
+}
+
 // n8n "Extract Transcript": every output shape Replicate's Whisper has returned.
 export function transcriptFromPrediction(pred) {
   const p = pred && typeof pred === 'object' ? pred : {};

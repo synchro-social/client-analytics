@@ -30,10 +30,27 @@ function norm(s: string): string {
   return String(s || "").toLowerCase().replace(/[^a-z0-9]/g, "");
 }
 
+// Every client the tools know: the ones with a filming plan row, plus every active client on SyncView's roster. A new
+// client has no plan row until one is linked, and used to be refused by every tool as "Which client?" until then.
 async function plans(db: SupabaseClient): Promise<Plan[]> {
-  const { data, error } = await db.from("filming_plans").select("client_slug,client_name,doc_id,plan_months").order("client_name");
-  if (error) throw new Error("Could not read the client list.");
-  return (data || []) as Plan[];
+  const [planRows, roster] = await Promise.all([
+    db.from("filming_plans").select("client_slug,client_name,doc_id,plan_months").order("client_name"),
+    db.from("clients").select("slug,display_name").eq("active", true).eq("kind", "client"),
+  ]);
+  if (planRows.error) throw new Error("Could not read the client list.");
+  if (roster.error) console.error("client roster read failed:", roster.error.message);
+  const all = (planRows.data || []) as Plan[];
+  const known = new Set(all.map((p) => p.client_slug));
+  const added = ((roster.data || []) as Array<{ slug: string; display_name: string }>)
+    .filter((c) => c.slug && !known.has(c.slug))
+    .map((c) => ({ client_slug: c.slug, client_name: c.display_name || c.slug, doc_id: "", plan_months: "" }));
+  if (!added.length) return all;
+  return [...all, ...added].sort((a, b) => String(a.client_name).localeCompare(String(b.client_name)));
+}
+
+// slug -> name, for the same clients.
+export async function clientNameMap(db: SupabaseClient): Promise<Map<string, string>> {
+  return new Map((await plans(db)).map((p) => [String(p.client_slug), String(p.client_name)]));
 }
 
 // Match a typed client name loosely: exact slug/name first, then "contains".
