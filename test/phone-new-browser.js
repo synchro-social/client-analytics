@@ -594,6 +594,9 @@ function ok(c, m) { if (!c) { failures.push(m); console.error('FAIL  ' + m); } e
     const dots = await p5.evaluate(() => [...document.querySelectorAll('#svp > .svp-sheet .svp-row')].map((n) => n.innerText).join(' / '));
     ok(/Copy the link for the client/.test(dots) && !/mode|colours|size|out/i.test(dots) && !await p5.evaluate(() => document.querySelector('dialog[open]')), `the three dots of Samples open a short sheet (${dots})`);
     await p5.goBack(); await sleep(500);
+    await p5.evaluate(() => _sxrToggleSelectMode()); await sleep(400); await p5.locator('#sxrView .thumb-tile').first().click(); await sleep(200);
+    const pick = await p5.evaluate(() => [sxrState.selected.size, document.querySelector('.cal-select-archive')?.getBoundingClientRect().bottom < innerHeight - 60].join()); await p5.goBack(); await sleep(500);
+    ok(pick === '1,true' && await p5.evaluate(() => !sxrState.selectMode && currentNav === 'sample-reviews'), `samples are picked on their small pictures, and Back stops it (${pick})`);
 
     let dead = true;
     await p5.route(/functions\/v1\/crm-leads/, (route) => route.fulfill({ status: dead ? 500 : 200, contentType: 'application/json', headers: { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*' }, body: JSON.stringify(dead ? { ok: false } : { ok: true, people: [], due_people: [], calls_passed: [], sends_today: [], sequences: [], n8n: [], sources: [],
