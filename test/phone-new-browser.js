@@ -27,6 +27,7 @@
  *   - a client's kept answer that is refused later says so on its part, words and all, also after closing twice;
  *   - a day two people changed asks once, platforms they both picked are put together, another tab of the same person is
  *     nobody else, an open Platforms sheet follows the post; a teammate's change that lands while ours is being checked asks too, also when she leaves the Calendar meanwhile;
+ *   - the newest choice wins while an older one is sent again, Try again takes every post, and what had no internet goes out at the next opening;
  *   - a place the app draws itself stands at the tap with its name in grey, and Archived posts is a sheet like the others;
  *   - a filming plan saved late never touches the page the person is on by then;
  *   - Time off stays with its half filled form when its switch cannot be read, and a request or an answer whose answer was lost
@@ -1016,6 +1017,38 @@ function ok(c, m) { if (!c) { failures.push(m); console.error('FAIL  ' + m); } e
     ok(/21 Apr/.test(one) && other === '2027-04-22,ask' && /22 Apr/.test(two) && await tab.evaluate((id) => svpPost(id).scheduled_date === '2027-04-22' && !svpTrouble(id), pid), `the question shows their newest day, and Keep mine never goes over one it did not show (${one.replace(/\n+/g, ' ')}; ${other}; ${two.replace(/\n+/g, ' ')})`);
     await tab.close();
     await p9.close();
+  }
+
+  // The newest choice wins while an older one is sent again; Try again takes every post, also of another client; a new pick ends an old question;
+  // and what had no internet when the app was closed is said and goes out when it is opened again.
+  {
+    S.cards.push({ ...S.card('p_t1'), id: 'p_t2', name: 'Test card two', scheduled_date: '2026-10-10', video_deliverable_id: '', graphic_deliverable_id: '' });
+    let p9 = await at(390, 844, 'new');
+    const one = 'p_t1', two = 'p_t2', day = (id) => String(S.card(id).scheduled_date || '').slice(0, 10), was = day(one), state = S.card(one).caption_status;
+    const set = (id, d) => p9.evaluate(([id, d]) => void svpSetDay(id, d), [id, d]), left = () => p9.evaluate(() => localStorage.getItem('svp_unsaved_v1') || ''), said = () => p9.evaluate(() => document.querySelector('.sv-toast-msg')?.textContent || '');
+    refuse = true; await set(one, '2027-05-04'); await sleep(2500); refuse = false;
+    S.behave['read:calendar_posts'] = { delay: 1200, times: 1 };
+    await p9.evaluate((id) => void svpFix(id), one); await sleep(400); await set(one, was || '2027-05-05'); await sleep(4000);
+    ok(day(one) === (was || '2027-05-05') && !await left(), `the day a person goes back to while an older one is sent again is the one that counts (${day(one)}, ${await left() || 'nothing left'})`);
+    // The first one gets in but its answer is lost, and she is back at the old day before that is known: the app would take that for no change.
+    S.behave['cal-upsert'] = { delay: 1200, mode: 'reject', commit: true, times: 1 }; const n = S.upserts.length;
+    await set(one, '2027-05-08'); await sleep(700); await set(one, was || '2027-05-05'); await sleep(4000); delete S.behave['cal-upsert'];
+    ok(S.upserts[n]?.post.scheduled_date === '2027-05-08' && day(one) === (was || '2027-05-05') && !await left(), `also when the first one got in and only its answer was lost (${S.upserts.slice(n).map((u) => u.post.scheduled_date)}, ${day(one)})`);
+    refuse = true; await set(one, '2027-05-06'); await sleep(300); await set(two, '2027-05-07'); await sleep(2500);
+    const both = await said(), next = await p9.evaluate(() => { const was = calState.client; WL_CLIENT_NAMES.push(was); svpPickClient(getClientRoster().find((n) => calClientSlug(n) !== calClientSlug(was))); return was; }); await sleep(1500); refuse = false; await p9.evaluate(() => { calState.posts = []; });      // the lab gives every client the same posts
+    await p9.locator('.sv-toast-action', { hasText: 'Try again' }).click(); await sleep(6000);
+    ok(/^2 posts/.test(both) && day(one) === '2027-05-06' && day(two) === '2027-05-07' && !await left() && await p9.evaluate((was) => calState.client === was, next), `Try again on another client sends both posts (${both}; ${day(one)}, ${day(two)})`);
+    S.setCardField(one, { caption_status: 'Posted' }, 'teammate'); const theirs = state === 'Approved' ? 'Kasper Approval' : 'Approved';
+    await p9.evaluate(([id, v]) => void svpSetStatus(id, 'caption', v), [one, theirs]); await sleep(2500); const asked = await p9.evaluate((id) => svpTrouble(id), one);
+    await p9.evaluate((id) => void svpSetStatus(id, 'caption', 'Client Approval'), one); await sleep(3000);
+    ok(asked === 'ask' && S.card(one).caption_status === 'Client Approval' && !await p9.evaluate((id) => svpTrouble(id), one), `another status picked while a question stands is the answer (${asked}, ${S.card(one).caption_status}, ${await p9.evaluate((id) => svpTrouble(id), one) || 'no question'})`);
+    await S.ctx.setOffline(true); S.offline = true; await set(one, '2027-06-01'); await sleep(300); await set(two, '2027-06-02'); await sleep(1500); const none = day(one) !== '2027-06-01';
+    await p9.close(); await S.ctx.setOffline(false); S.offline = false;
+    S.ctx.once('page', (p) => p.addInitScript(() => { window.__says = []; new MutationObserver(() => { const w = document.querySelector('.sv-toast-msg')?.textContent; if (w && __says.at(-1) !== w) __says.push(w); }).observe(document, { childList: true, subtree: true, characterData: true }); }));
+    p9 = await at(390, 844, 'new');
+    await sleep(3000); const words = await p9.evaluate(() => __says.join());
+    ok(none && /^(2 posts saved|Saved: Test card (one|two))$/.test(words) && day(one) === '2027-06-01' && day(two) === '2027-06-02' && !await left(), `closed without internet: opened again both days go out by themselves, one of them perhaps by the other open tab, and it says so (${words}; ${day(one)}, ${day(two)})`);
+    await p9.close(); S.setCardField(one, { scheduled_date: was, caption_status: state }, 'teammate'); S.cards.splice(S.cards.findIndex((c) => c.id === two), 1);
   }
 
   // A place the app draws itself stands at the tap with its name and grey lines, never the last place, and lets go when it is drawn.

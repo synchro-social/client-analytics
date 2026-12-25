@@ -1,16 +1,17 @@
 import { svAreaApi } from './040-shared-briefs.js';
 import { navTo } from './092-core-submit-form-navigation.js';
 import { _calIsTitleReviewOn, _prodCrosswalkVerdict } from './120-calendar-flags-write-repair.js';
-import { CAL_PLATFORMS, CAL_PLATFORM_BY_KEY, _calEnabledPlatforms, _calIsCollabOn, _calPostPlatforms, _calSaveSettings, _calSetEnabledPlatforms, _calToggleCollabMode, _calTogglePostPlatform, _calToggleTitleReviewMode, _calYtTitleCanAdd, calClientSlug, calState } from './130-calendar-model-cache.js';
+import { CAL_PLATFORMS, CAL_PLATFORM_BY_KEY, _calEnabledPlatforms, _calIsCollabOn, _calPendingEdits, _calPostPlatforms, _calSaveSettings, _calSetEnabledPlatforms, _calToggleCollabMode, _calTogglePostPlatform, _calToggleTitleReviewMode, _calYtTitleCanAdd, calClientSlug, calState } from './130-calendar-model-cache.js';
 import { svAssigneeWords } from './131-core-html.js';
 import { _calFilesEnsurePlans, _calFilesPlanUrl, _calFillComponent, _calFillSiblingId, _calFrameFolderEnsure, _calThumbnailFolderUrl, _calWorkEnsure, _thumbCompareClose, _thumbCompareEligiblePost, _thumbCompareOpen } from './160-calendar-organize-ui.js';
+import { _calNoteEditBase } from './170-calendar-links-status.js';
 import { _calCloseCaptionPromptModal, _calOpenCaptionPromptModal, _calOpenThumbTitlePromptModal, _calOpenYtTitlePromptModal } from './180-calendar-native-post-media.js';
 import { svPromo } from './193-calendar-marks.js';
 import { _prodAccessAllowed } from './210-production-state-writes.js';
 import { _isClientLink } from './260-production-refresh-boot.js';
 import { svpAll, svpEsc, svpHere, svpIcon, svpOne, svpPost, svpSay, svpSheet, svpWhen } from './410-phone-base.js';
 import { svpUrl } from './412-phone-player.js';
-import { svpLanded } from './413-phone-unsaved.js';
+import { svpLanded, svpUnsaved, svpWish } from './413-phone-unsaved.js';
 import { svpName, svpText } from './415-phone-edit.js';
 import { svpAltPick } from './417-phone-words.js';
 import { svpOpen } from './430-phone-post.js';
@@ -97,7 +98,7 @@ import { svpPostCame } from './440-phone-today.js';
     function svpPlatforms(pid) {
         const p = svpPost(pid), slug = calClientSlug(calState.client);
         if (!p || _isClientLink) return;
-        const on = () => _calPostPlatforms(svpPost(pid) || p), set = _calEnabledPlatforms(slug), keys = CAL_PLATFORMS.map(x => x.key).filter(k => set.includes(k) || on().includes(k)), promo = svPromo(p.id), yt = _calYtTitleCanAdd(p), alt = !String(p.caption_alt || '').trim(),
+        const now = () => svpPost(pid) || p, on = () => _calPostPlatforms({ platforms: svpWish(now(), 'platforms') }), set = _calEnabledPlatforms(slug), keys = CAL_PLATFORMS.map(x => x.key).filter(k => set.includes(k) || on().includes(k) || _calPostPlatforms(p).includes(k)), promo = svPromo(p.id), yt = _calYtTitleCanAdd(p), alt = !String(p.caption_alt || '').trim(),
             add = (a, words) => `<button type="button" class="svp-row" data-a="${a}"><span>${words}</span><i>${svpIcon('plus', 22)}</i></button>`;
         svpSheet({ label: 'Platforms', post: p, html: `<div class="svp-sh"><div><span class="svp-nm">Platforms</span><small>Where this post goes</small></div></div><div class="svp-box">
             ${keys.map(k => svpSwitch('p:' + k, CAL_PLATFORM_BY_KEY[k].label, on().includes(k))).join('') || '<div class="svp-ask"><p>This client has no platforms yet. Choose them in Calendar settings.</p></div>'}
@@ -110,7 +111,12 @@ import { svpPostCame } from './440-phone-today.js';
                     if (!a || !sheet.open) return;
                     if (a === 'yt' || a === 'alt') { sheet.close(); return a === 'yt' ? svpText(pid, 'youtube_title') : svpAltPick(pid); }
                     if (a === 'promo') return turn(b, to => svPromo(p.id, to));
-                    turn(b, () => _calTogglePostPlatform(null, p.id, a.slice(2)));
+                    turn(b, () => {
+                        // One picked before that is not saved yet, after the app was closed, is on the switches: this one comes on top of it.
+                        const q = now(), wish = svpWish(q, 'platforms');
+                        if (wish !== String(q.platforms ?? '')) { _calNoteEditBase(p.id, 'platforms', svpUnsaved(pid).was.platforms ?? q.platforms ?? ''); (_calPendingEdits[p.id] ||= {}).platforms = q.platforms = wish; }
+                        _calTogglePostPlatform(null, p.id, a.slice(2));
+                    });
                     window.svpTell('cal'); svpLanded(pid);
                 };
             } });

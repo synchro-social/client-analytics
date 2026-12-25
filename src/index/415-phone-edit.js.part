@@ -93,6 +93,7 @@ import { svpRvKept } from './460-phone-kasper.js';
     async function svpSetStatus(pid, comp, status) {
         const p = svpPost(pid), key = comp + '_status';
         if (!p) return;
+        if (_calNormStatus(p[key]) === status && svpStay(pid, { [key]: status })) return;
         if (navigator.onLine === false && (comp === 'video' || comp === 'graphic') && !svpInLine(p, [key])) { svpKeepEdit(pid, { [key]: status }, { [key]: p[key] }); return svpLanded(pid); }      // the task can't be reached: it waits here
         const was = { key, was: p[key], set: status, stamps: Object.fromEntries(SVP_STAMPS.map(k => [k, p[k] || ''])) };
         _calStatusPick(pid, status, comp);
