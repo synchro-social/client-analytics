@@ -6,7 +6,7 @@ import { _isClientLink, _syncviewClientEntryCapability } from './260-production-
     /* THE NEW PHONE INTERFACE (session Phone Redesign, 2026-12-24), part 1: its switch, always loaded, so it stays tiny.
        002 decides before the first paint from what this browser remembers; here the answer of the live switch
        phone_ui_v1 is kept for the next opening. The screens are the lazy area "phone" (410 to 480): a computer never fetches
-       them. Older parts never call a function of 400 to 480; they send window.svpTell (003) and work without it. */
+       them. Older parts send window.svpTell (002) or ask with `?.` for one of ours, and work without them. */
     let _svpArea = null;
     function _svpListed() {
         const cap = _syncviewClientEntryCapability;

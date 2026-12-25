@@ -13,7 +13,7 @@ import { CAL_BULK_ARCHIVE_CONCURRENCY, _calArchiveOne, _calArchivedToast, _calRe
 import { _trlFind, _trlFresh, _trlShape, _trlTextKey, _trlTextPut, _trlTextWrite } from './189-trial-reels-card.js';
 import { _isClientLink } from './260-production-refresh-boot.js';
 import { svpAll, svpEsc, svpHere, svpOn, svpPost, svpSay, svpSheet, svpWhen } from './410-phone-base.js';
-import { SVP_FIELD, svpFrame, svpName } from './415-phone-edit.js';
+import { SVP_FIELD, svpDrawn, svpName } from './415-phone-edit.js';
 import { svpCalShow } from './420-phone-calendar.js';
 import { svpDayLook, svpDaySend, svpDaysBusy } from './425-phone-month.js';
 import { svpMarkSeen, svpOpenPid } from './430-phone-post.js';
@@ -23,7 +23,7 @@ import { svpOnClient } from './450-phone-menu.js';
        this phone, for its person, client and post, until the server has exactly that or the person lets it go. The last thing
        they meant counts: an older save that is only being finished never takes its place.
        The rest of the interface asks svpTrouble(pid) whether something is wrong and svpWish(p, field) what to show.
-       Nothing is sent from here without a tap. Planned posts and labels of days that did not save (425) are kept in the same place. */
+       What is kept goes out by itself only when nobody else changed it meanwhile (_svpAway); else a tap decides. Planned posts and labels of days that did not save (425) are kept in the same place. */
     const SVP_PART = { video_status: 'Video', graphic_status: 'Thumbnail', caption_status: 'Caption', title_status: 'Title', scheduled_date: 'Day' };
     const SVP_KEPT = 'svp_unsaved_v1';
     // { 'person|client|post': { client, name, edits, was, mine, at, no } }. was: what the server said before; mine: { field: what this person
@@ -134,7 +134,7 @@ import { svpOnClient } from './450-phone-menu.js';
     async function svpUndoRefused(pid, set, was) {
         const p = _svpOnShow(pid), it = _svpStoreAll()[_svpKeyOf(pid)], keys = Object.keys(set).filter(k => p && it && k in it.edits && !_svpSame(k, p[k], set[k]) && _svpSame(k, it.edits[k], set[k]));
         if (!keys.length) return [];
-        svpKeep(pid, Object.fromEntries(keys.map(k => [k, was[k]])));                      // that is what counts from this tap on
+        svpKeepEdit(pid, Object.fromEntries(keys.map(k => [k, was[k]])));                      // that is what counts from this tap on
         const now = await _calFreshFields(calClientSlug(calState.client), pid, keys).catch(() => null), done = keys.filter(k => !now || !_svpSame(k, now[k], set[k])), q = _svpOnShow(pid);
         if (!q) return keys;
         _svpDrop(pid, keys);
@@ -172,7 +172,7 @@ import { svpOnClient } from './450-phone-menu.js';
         if (!keys.length) return;
         if (svpUnsaved(pid)) return svpLetGo(pid, keys);
         keys.forEach(k => _svpUnsend(pid, k));
-        svpKeep(pid, Object.fromEntries(keys.map(k => [k, set[k]])));       // an older save is still being finished: if that one gets in, it is told
+        svpKeepEdit(pid, Object.fromEntries(keys.map(k => [k, set[k]])));       // an older save is still being finished: if that one gets in, it is told
         window.svpTell('cal');
     }
     // An older choice of the same part still waits behind another save of this post: a newer one takes its place there, also without internet.
@@ -247,7 +247,7 @@ import { svpOnClient } from './450-phone-menu.js';
         const left = _svpStoreAll()[_svpKeyOf(pid)]?.edits || {};
         return !(k in left && !_svpSame(k, left[k], words)) && await svpLanded(pid) && !(k in left);       // newer words say it themselves
     }
-    const _svpIn = async pid => { await svpFrame(); await _calAwaitCardSave(pid); };
+    const _svpIn = async pid => { await svpDrawn(); await _calAwaitCardSave(pid); };
 
     // Tapped: Try again, or Choose.
     async function svpFix(pid, only) {
@@ -368,7 +368,7 @@ import { svpOnClient } from './450-phone-menu.js';
             if (!pid && _svpBusy(p)) _svpOutBusy.add(String(p.id));
             const left = svpUnsaved(p.id);
             if (left) {
-                svpKeep(p.id, left.edits, left.was);
+                svpKeepEdit(p.id, left.edits, left.was);
                 for (const k in left.edits) { if (k in p && k in left.was && _svpSame(k, p[k], left.edits[k])) p[k] = left.was[k]; _svpUnsend(p.id, k); }
             }
             _svpClean(p);
@@ -448,7 +448,7 @@ import { svpOnClient } from './450-phone-menu.js';
                 bad.push(p);
             }
         };
-        for (const p of ps) { svpKeep(p.id, { archived: 'yes' }, { archived: '' }); _svpTrying.add(String(p.id)); }
+        for (const p of ps) { svpKeepEdit(p.id, { archived: 'yes' }, { archived: '' }); _svpTrying.add(String(p.id)); }
         window.svpTell('cal');
         svpSay('Archiving', '', null, 20000);
         await _calRunPooled(ps, CAL_BULK_ARCHIVE_CONCURRENCY, one);
@@ -486,7 +486,7 @@ import { svpOnClient } from './450-phone-menu.js';
         _svpSlow(String(pid));
     }
     // What a person chose, before the app has it: { field: value }, and what the post said.
-    const svpKeep = (pid, edits, was) => _svpWrite({ pid, edits: { ...edits, _calPriorStatus: was } });
+    const svpKeepEdit = (pid, edits, was) => _svpWrite({ pid, edits: { ...edits, _calPriorStatus: was } });
     // A pick of the app waits for a picture before it is sent: written down here at once.
     const svpKeepNow = pid => { if (_calPendingEdits[pid]) _svpWrite({ pid, edits: _calPendingEdits[pid] }); };
     // No answer after ten seconds: said, and gone as soon as there is one.
@@ -598,4 +598,4 @@ import { svpOnClient } from './450-phone-menu.js';
     window.svpHear.push((kind, d) => kind === 'ask' && _svpAskedToo(d.title, d.msg));
     // It can have asked just before this interface was there.
     setTimeout(() => { if (document.querySelector('#confirmOverlay.active') && _svpAskedToo(document.getElementById('confirmTitle').textContent, document.getElementById('confirmMsg').textContent)) dismissConfirm(); }, 0);
-export { svpAskAgain, svpAskWhose, svpBackOn, svpClash, svpDayForget, svpDayKeep, svpDaysKept, svpFix, svpHearSave, svpHush, svpInLine, svpKeep, svpKeepNow, svpLanded, svpLetGo, svpLine, svpNoRoom, svpSaidWhy, svpStay, svpTrouble, svpTroubleHtml, svpTurn, svpUndoRefused, svpUnsaved, svpVerKey, svpVersionSave, svpVersionWish, svpWho, svpWish, svpWrittenDown };
+export { svpAskAgain, svpAskWhose, svpBackOn, svpClash, svpDayForget, svpDayKeep, svpDaysKept, svpFix, svpHearSave, svpHush, svpInLine, svpKeepEdit, svpKeepNow, svpLanded, svpLetGo, svpLine, svpNoRoom, svpSaidWhy, svpStay, svpTrouble, svpTroubleHtml, svpTurn, svpUndoRefused, svpUnsaved, svpVerKey, svpVersionSave, svpVersionWish, svpWho, svpWish, svpWrittenDown };

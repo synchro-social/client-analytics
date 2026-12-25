@@ -762,6 +762,30 @@ function ok(c, m) { if (!c) { failures.push(m); console.error('FAIL  ' + m); } e
     await p7.close();
   }
 
+  // The manager's review keeps what she typed, and never says sent when it was not.
+  {
+    const p8 = await at(390, 844, 'new'), box = '#svp .svp-askc textarea', no = '#svp .svp-rvc:not([inert]) [data-r=no]';
+    await p8.evaluate(() => { const p = calState.posts[0]; p.video_status = 'For SMM Approval'; p.asset_url ||= 'https://example.com/v.mp4'; svpSmmReview(p.id, 'video'); }); await sleep(1500);
+    await p8.locator(no).click(); await sleep(700);
+    await p8.locator(box).first().fill('Shorter start please'); await sleep(200);
+    await p8.goBack(); await sleep(700);
+    ok(!await p8.locator(box).count() || !await p8.locator(box).first().isVisible(), 'Back closes the box for a change');
+    await p8.locator(no).click(); await sleep(700);
+    ok(await p8.locator(box).first().inputValue() === 'Shorter start please', 'words typed in the review stand in the box again');
+    ok(await p8.evaluate(() => Object.keys(JSON.parse(localStorage.getItem('sv-phone-review-words'))).every((k) => k.startsWith(_writeUiPrincipalKey() + '|'))), 'kept for the person who typed them');
+    await p8.goBack(); await sleep(700);
+    const said = await p8.evaluate(async () => {
+      const wait = (ms) => new Promise((r) => setTimeout(r, ms)), was = calState.client, posts = calState.posts; let sent = 0;
+      _calReadFreshCardStamp = async () => { await wait(700); return null; }; svCalReviewApproveKeeping = () => { sent++; };
+      document.querySelector('#svp .svp-rvc:not([inert]) [data-r=yes]').click(); await wait(300);
+      calState.client = 'Another client'; calState.posts = []; await wait(1400);
+      const out = [sent, document.querySelector('.sv-toast-msg')?.textContent, Object.values(JSON.parse(localStorage.getItem('sv-phone-smm-out') || '{}')).filter((e) => e.left).length];
+      calState.client = was; calState.posts = posts; return out;
+    });
+    ok(said[0] === 0 && /not sent/.test(said[1]) && said[2] === 1, `another client opened before the check came back: nothing goes out, and she is told (${said.join(', ')})`);
+    await p8.close();
+  }
+
   ok(!errs.length, 'no page errors (' + errs.slice(0, 3).join(' | ') + ')');
   await S.ctx.close();
   if (failures.length) { console.error(`\n${failures.length} check(s) failed`); process.exit(1); }

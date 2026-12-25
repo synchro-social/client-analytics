@@ -15,7 +15,7 @@ import { _clClientWhy, _clCopyClient, _clCopyTeam } from './199-card-links.js';
 import { _isClientLink } from './260-production-refresh-boot.js';
 import { svpAll, svpAsk, svpEsc, svpFogOn, svpIcon, svpOne, svpPage, svpPost, svpSay, svpSheet, svpSkin } from './410-phone-base.js';
 import { svpUrl } from './412-phone-player.js';
-import { svpBackOn, svpInLine, svpKeep, svpKeepNow, svpLanded, svpStay, svpUndoRefused, svpVersionWish, svpWish } from './413-phone-unsaved.js';
+import { svpBackOn, svpInLine, svpKeepEdit, svpKeepNow, svpLanded, svpStay, svpUndoRefused, svpVersionWish, svpWish } from './413-phone-unsaved.js';
 import { SVP_FIELD, SVP_LOUD, SVP_STAMPS, svpAnswer, svpName, svpOwnStatus, svpText, svpVersionText } from './415-phone-edit.js';
 import { svpVersions } from './420-phone-calendar.js';
 import { _svpArchiving, _svpVer } from './430-phone-post.js';
@@ -26,7 +26,7 @@ import { svpPlatforms, svpWorkFiles } from './434-phone-extras.js';
     Object.assign(SVP_FIELD, { asset_url: 'Video link', thumbnail_url: 'Thumbnail link' });
     const svpRowHtml = (a, icon, words, em = '', cls = '', why = '') => `<button type="button" class="svp-row ${why ? 'is-off' : cls}" data-a="${a}"${why ? ` data-why="${svpEsc(why)}"` : ''}>${svpIcon(icon)}<span>${svpEsc(words)}</span>${em ? `<em>${svpEsc(em)}</em>` : ''}</button>`;
     const _svpAsking = () => document.getElementById('confirmOverlay')?.classList.contains('active');
-    /* The app's own question boxes and windows know nothing of phone Back: while el is up it is one step (003).
+    /* The app's own question boxes and windows know nothing of phone Back: while el is up it is one step (002).
        isUp(): is it still there; shut(): close it. */
     function svpHold(isUp, shut) {
         if (!isUp()) return;
@@ -220,7 +220,7 @@ import { svpPlatforms, svpWorkFiles } from './434-phone-extras.js';
         if (!p) return;
         svpStay(pid, Object.fromEntries(keys.filter(k => p[k] === s).map(k => [k, s])));
         const was = Object.fromEntries([...keys, ...SVP_STAMPS].map(k => [k, p[k] || '']));
-        if (navigator.onLine === false && !svpInLine(p, keys)) { const put = keys.filter(k => was[k] !== s && _calSetAllSettable(p, k.slice(0, -7)) && !_calReviewBlockReason(p, k.replace('_status', ''), s)); svpKeep(pid, Object.fromEntries(put.map(k => [k, s])), was); return svpLanded(pid); }
+        if (navigator.onLine === false && !svpInLine(p, keys)) { const put = keys.filter(k => was[k] !== s && _calSetAllSettable(p, k.slice(0, -7)) && !_calReviewBlockReason(p, k.replace('_status', ''), s)); svpKeepEdit(pid, Object.fromEntries(put.map(k => [k, s])), was); return svpLanded(pid); }
         const moved = () => keys.filter(k => svpPost(pid)?.[k] === s && was[k] !== s);
         // Asked above: the app's own "are you sure" is not needed too. What it left out is said in one message.
         const skip = _calSetAllSkipKey(s), had = localStorage.getItem(skip);

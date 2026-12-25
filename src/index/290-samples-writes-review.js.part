@@ -682,7 +682,7 @@ import { svRsKasperOn } from './188-review-stage-switch.js';
         } else if (group.lane === 'kasper-sxr' && typeof _sxrKasperState === 'object') {
             item = (_sxrKasperState.items || []).find(row => row && row.post && row.post.id === group.post_id && row.slug === group.client_slug);
             // His last answer on it took the sample off his list: its own copy, kept with the note (the new phone interface).
-            const kept = !item && typeof window !== 'undefined' && window.svpTell && ((typeof _kasperState === 'object' && _kasperState && _kasperState.sxrRepairs) || []).find(row => row && row.id === group.post_id && row.slug === group.client_slug);
+            const kept = !item && typeof window !== 'undefined' && window.svPhoneNew?.() && ((typeof _kasperState === 'object' && _kasperState && _kasperState.sxrRepairs) || []).find(row => row && row.id === group.post_id && row.slug === group.client_slug);
             if (kept && kept.post) item = { post: Object.assign({}, kept.post, { _writeUiKasperRepair: kept }), slug: kept.slug };
             post = item && item.post;
         } else if (group.surface === 'calendar' && typeof calState === 'object'
