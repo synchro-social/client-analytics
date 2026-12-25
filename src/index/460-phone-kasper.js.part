@@ -212,7 +212,7 @@ import { svpChanged, svpReview } from './455-phone-review.js';
     }
     // Words that were not sent: back in the box they came from, before what was typed there since, also when it is open.
     function _svpKBack(key, words, round, pid) {
-        const ta = _svpK.box === key && svpAll('.svp-askc textarea').pop();
+        const ta = _svpK.box === key && svpAll('.svp-askc textarea').pop() || _svpK.notes?.key === key && svpAll('.svp-kn textarea').pop();
         if (round) svFnRoundSet(pid, round.concat(svFnRound(pid)));
         else { const typed = ta ? ta.value : svpRvKept(key), all = [words, typed].filter(x => x.trim()).join('\n'); svpRvKept(key, all); if (ta) ta.value = all; }
         ta?.dispatchEvent?.(new Event('input'));
@@ -286,7 +286,7 @@ import { svpChanged, svpReview } from './455-phone-review.js';
     const _svpRvAt = (kind, id, part) => { try { sessionStorage.setItem(_SVP_RVAT, JSON.stringify({ kind, id, part, client: calState.client })); } catch (e) {} };
     svpOn((kind, d) => {
         if (kind === 'undone') _svpK.rv?.undone(d.id, d.comps);
-        if (kind === 'words') _svpKBack('k|' + d.id + '|' + d.comp, d.body);      // from before a reload, and refused: in the box again
+        if (kind === 'words') _svpKBack(d.note ? 'kn|' + d.id : 'k|' + d.id + '|' + d.comp, d.body);      // from before a reload, and refused: in the box again
         if (kind !== 'review') return;
         try { _svpRvWant = d ? JSON.parse(sessionStorage.getItem(_SVP_RVAT)) : null; } catch (e) { _svpRvWant = null; }
         if (_svpRvWant?.kind !== d) _svpRvWant = null;
@@ -381,7 +381,7 @@ import { svpChanged, svpReview } from './455-phone-review.js';
                     const html = all.length ? all.map(([m, x]) => { const tweak = it._sxr ? _sxrMsgIsTweak(m) : _calMsgIsTweak(m), who = _calNoteAuthorName(m) || m.author || 'Team'; return `<article class="${m.parent_id ? 'is-re' : ''}"><header><b>${svpEsc(who)}</b><small>${svpEsc(svpAgo(m.created_at))}</small></header><p>${svpEsc(m.body)}</p><footer>${tweak && !m.parent_id ? svpTag(m.done ? 'Change made' : 'Change asked', m.done ? 'Approved' : 'Tweaks Needed') : ''}<small>${svpEsc(COMP_LABELS[x])}${m.audience === 'client' ? ', the client sees this' : ''}</small>${m.audience === 'client' || it._sxr || m.parent_id ? '' : `<button type="button" data-re="${svpEsc(m.id)}" data-c="${x}" data-who="${svpEsc(who)}">Reply</button>`}</footer></article>`; }).join('') : '<div class="svp-say"><b>No notes yet</b>What you write here is only for the team.</div>';
                     if (box._was !== html) { box._was = html; box.innerHTML = html; if (first || low) box.scrollTop = box.scrollHeight; }
                 };
-                _svpK.notes = draw;
+                _svpK.notes = draw; draw.key = key;
                 const reply = (r, x, who) => { to.re = r; if (x) to.c = x; re.hidden = !r; svpOne('span', re).textContent = r ? 'Reply to ' + who : ''; };
                 ta.value = svpRvKept(key, undefined, ['video', 'graphic', 'caption', 'title'].flatMap(x => _svpKNotesOf(it0, x)));
                 go.onmousedown = e => e.preventDefault();       // the keyboard stays

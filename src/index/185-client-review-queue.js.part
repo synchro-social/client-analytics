@@ -196,6 +196,7 @@ import { _isClientLink } from './260-production-refresh-boot.js';
     }
     function _crqTellExpired(entry) {
         if (_crqApprovalSourcePending(entry)) { _crqTellSavedSyncing(); return; }
+        if (window.svPhoneNew?.() && _crqPost(entry)) return _crqQuiet();   // the part says it itself, with the words kept
         _crqTell('Your ' + _crqWhat(entry) + ' was not saved',
             'We could not reach SyncView for ' + (entry.seen ? 'a week' : 'a while') + ' after you sent it, so nothing was saved. Please look at the post again.' + _crqWords(entry));
     }
