@@ -179,9 +179,9 @@
             #svp .svp-askc > .svp-ask { grid-area: 3 / 2; align-content: start; }
         }
         #svp .svp-chip { display: inline-flex; align-items: center; height: 44px; font-size: 15px; font-weight: 600; text-align: left; }
-        #svp .svp-momb, #svp .svp-quick { display: flex; flex-wrap: wrap; justify-content: space-between; column-gap: 18px; padding-top: 4px; }
+        #svp .svp-chip { padding: 0 14px; border-radius: var(--svp-r); background: var(--svp-second); }
+        #svp .svp-quick { display: flex; flex-wrap: wrap; gap: 8px; padding: 10px 0 4px; }
         #svp .svp-chip[data-k=when] { font-variant-numeric: tabular-nums; }
-        #svp .svp-quick .svp-chip { color: var(--svp-soft); }
         #svp .svp-tick { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 48px; font-size: 16px; font-weight: 600; }
         #svp .svp-tick i { width: 24px; height: 24px; border-radius: 7px; justify-content: center; align-items: center; box-shadow: inset 0 0 0 1.5px var(--svp-soft); }
         #svp .svp-tick i svg { opacity: 0; }
@@ -198,10 +198,10 @@
             html.svp-typing #svp .svp-askc .svp-sh { padding: 0 var(--svp-side) 8px; font-size: 19px; }
             html.svp-typing #svp .svp-askc .svp-ask { padding-top: 8px; }
         }
-        html.svp-typing #svp .svp-askc .svp-quick, html.svp-typing #svp .svp-askc .svp-ask p { display: none; }
+        #svp .svp-askc .has-words > [data-q], html.sv-phone-new:not(.svp-typing) #svp .svp-askc .svp-quick:not(.has-words):has(> [data-q]) > [data-k], html.svp-typing #svp .svp-askc .svp-chip[data-q], html.svp-typing #svp .svp-askc .svp-ask p { display: none; }
 
         /* Kasper's list and his notes (460). */
-        #svp .svp-kbox { padding: 6px 0 20px; }
+        #svp .svp-kbox { padding: 6px 0 76px; }       /* a message (Undo) stands over the end of the list: the last row can be scrolled above it */
         #svp .svp-kbox::after { content: ''; display: block; height: var(--svp-kroom, 0px); }
         #svp .svp-kbox .svp-say:has(~ .svp-ksent) { min-height: 0; padding: 64px 34px 44px; }
         #svp .svp-kbox h1 { padding: 6px var(--svp-side) 4px; font-size: 29px; line-height: 1.2; font-weight: 800; letter-spacing: -.02em; }
@@ -234,12 +234,13 @@
         #svp .svp-knl p { padding: 2px 0 4px; font-size: 17px; line-height: 1.45; white-space: pre-wrap; overflow-wrap: anywhere; }
         #svp .svp-knl footer { display: flex; align-items: center; gap: 10px; min-height: 28px; }
         #svp .svp-knl footer button { margin-left: auto; min-width: 44px; height: 44px; margin-block: -8px; font-size: 15px; font-weight: 700; color: var(--svp-soft); }
-        #svp .svp-knb { flex: none; padding: 8px 12px calc(12px + env(safe-area-inset-bottom, 0px)); }
-        #svp .svp-knr { display: flex; align-items: center; justify-content: space-between; padding-left: 8px; font-size: 15px; color: var(--svp-soft); }
+        #svp .svp-knb { flex: none; padding: 8px var(--svp-side) calc(12px + env(safe-area-inset-bottom, 0px)); }
+        #svp .svp-knr { display: flex; align-items: center; justify-content: space-between; font-size: 15px; color: var(--svp-soft); }
         #svp .svp-knr button { width: 44px; height: 44px; display: grid; place-items: center; }
-        #svp .svp-knw { display: flex; align-items: flex-end; gap: 6px; padding: 4px 4px 4px 16px; border-radius: 18px; background: var(--svp-card); }
-        #svp .svp-knw textarea { padding: 9px 0; max-height: 150px; }
-        #svp .svp-kns { flex: none; width: 44px; height: 44px; border-radius: var(--svp-r); display: grid; place-items: center; background: var(--svp-main); color: var(--svp-onmain); }
+        /* the same box as the client's under a conversation (028f) */
+        #svp .svp-knw { display: flex; align-items: flex-end; gap: 10px; }
+        #svp .svp-knw textarea { flex: 1; min-height: 50px; max-height: 150px; padding: 12px 15px; border-radius: var(--svp-r); background: var(--svp-second); }
+        #svp .svp-kns { flex: none; width: auto; min-width: 76px; min-height: 50px; }
         html.sv-phone-new:is(.svp-kold, .svp-board[data-sv-page="kasper"]) #svp .svp-bar { display: none; }
         #svp .svp-kback { z-index: 5; pointer-events: auto; background: var(--svp-page); }
         html.sv-phone-new.svp-kold .pocket-admin-heading { visibility: hidden; }

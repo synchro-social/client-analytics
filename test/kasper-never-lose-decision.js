@@ -76,7 +76,7 @@ const PERSIST = [
   must('_calNormStatus'), must('computeOverallStatus'), must('_calStringifyComments'), must('_calCommentsFor'),
   must('_calSetCommentsFor'), must('_calCommentStamp'), must('_calMergeCommentLists'),
   must('_kasperPatchSnapshot'), must('_writeUiGatewayError'), must('_calReadFreshCardStamp'), must('_calUnionCommentCell'),
-  maybe('_kasperBoardGateStatus'), maybe('_kasperJudgeConflict'), maybe('_kasperConflictSentence'), maybe('_kasperAdoptServerFields'),
+  maybe('_kasperBoardGateStatus'), maybe('_kasperJudgeConflict'), maybe('_kasperConflictSentence'), maybe('_kasperAdoptServerFields'), maybe('_kasperKeepPressed'),
   must('_kasperPersistPostWrite'),
 ].join('\n\n');
 
@@ -155,6 +155,42 @@ async function approveRefusedByAnUnrelatedChange() {
   assert.ok(!('video_status' in second.post), 'the editor\'s change to the video is never part of his write, so it is never overwritten');
   assert.strictEqual(second.comments_base_at, fresh.updated_at, 'the retry rebases on the stamp it just read');
   assert.strictEqual(item.post.video_status, 'For SMM Approval', 'the screen adopts the change someone else made');
+}
+
+async function anotherPressGoesByItself() {
+  /* His change on the video still waits for a connection when he approves the caption (25 Dec 2026). The approval goes
+     without the video, also after a refused save read the card again; the video's own save still sends it. */
+  const item = approveCaptionItem(), checked = [];
+  item.post.video_status = 'Tweaks Needed'; item.post.status = 'Tweaks Needed';
+  item._saving = { video: true, caption: true };
+  const fresh = { updated_at: '2026-10-01T16:00:07.000Z', video_status: 'Kasper Approval', graphic_status: 'For SMM Approval', caption_status: 'Kasper Approval', status: 'Kasper Approval', kasper_approved_at: '' };
+  const { sandbox, upsertCalls } = makeSandbox({ upsertResponses: [CONFLICT, OK], freshRows: [fresh] });
+  const pushed = []; sandbox._calPushStatusToLinear = async (url, status, o) => { pushed.push(o.component + ' ' + status); return { native_committed: true }; };
+  Object.assign(sandbox, { _calPrefetchSaveGuards() {}, _calCardWriteOn: async () => true });
+  await sandbox._kasperPersistPostWrite(item, Object.assign({}, noRepair, { comps: ['caption'], fits: async comps => { checked.push(...comps); } }));
+  assert.deepStrictEqual(pushed, [], 'the video is not sent by the approval of the caption');
+  assert.ok(upsertCalls.length === 2 && upsertCalls.every(c => !('video_status' in c.payload.post) && c.payload.post.status !== 'Tweaks Needed'), 'nor is it in the card save');
+  assert.ok(checked.every(c => c === 'caption'), 'and only his own part is checked');
+  assert.strictEqual(item.post.video_status, 'Tweaks Needed', 'his change stays as he made it');
+  item._saving.caption = false;
+  await sandbox._kasperPersistPostWrite(item, Object.assign({}, noRepair, { comps: ['video'] }));
+  assert.deepStrictEqual(pushed, ['video Tweaks Needed'], 'its own save sends it');
+  assert.strictEqual(upsertCalls[2].payload.post.video_status, 'Tweaks Needed');
+}
+
+async function hisLaterAnswerWins() {
+  /* He approved the caption on a slow line, then asked for a change and closed the page. Opened again, the change goes
+     while the approval lands late: the caption is where he saw it, so his change is not refused as somebody else's. */
+  const item = approveCaptionItem();
+  item.post.caption_status = 'Tweaks Needed'; item.post.status = 'Tweaks Needed'; item.post.kasper_approved_at = '';
+  const fresh = { updated_at: '2026-10-01T16:00:07.000Z', caption_status: 'Client Approval', video_status: 'Kasper Approval', graphic_status: 'Kasper Approval', status: 'Kasper Approval', kasper_approved_at: '2026-10-01T16:00:06.000Z' };
+  const go = async answered => {
+    const it = clone(item), { sandbox, upsertCalls } = makeSandbox({ upsertResponses: [CONFLICT, OK], freshRows: [fresh] });
+    await sandbox._kasperPersistPostWrite(it, Object.assign({}, noRepair, { comps: ['caption'], answered: { caption: answered } }));
+    return upsertCalls;
+  };
+  assert.strictEqual((await go('Client Approval'))[1].payload.post.caption_status, 'Tweaks Needed');
+  await assert.rejects(() => go('Kasper Approval'), e => !!e._kasperConflict, 'approved by somebody else after he saw it waiting: he is asked');
 }
 
 async function captionEditedMeanwhile() {
@@ -624,6 +660,8 @@ async function localMarksExpireAndUrgentWins() {
 
 (async () => {
   await runCase('plain approve refused by an unrelated change is re-checked and applied', approveRefusedByAnUnrelatedChange);
+  await runCase('a part answered with another press goes with that press', anotherPressGoesByItself);
+  await runCase('his later change wins over his own approval that landed late', hisLaterAnswerWins);
   await runCase('a caption edited meanwhile is not approved unread', captionEditedMeanwhile);
   await runCase('a value the server already holds is not re-sent', alreadyApplied);
   await runCase('someone else decided the part: nothing overwritten, conflict reported with the server version', someoneElseDecidedThePart);

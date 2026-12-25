@@ -174,11 +174,14 @@ import { _writeRefusalIsNetworkFailure, _writeUiFreeRebuildableStorage, _writeUi
         return { status: text(comp + '_status'), since: text(comp + '_status_at'), shows: KASPER_PART_SHOWS[comp].map(text).join('\n') };
     }
     /* Is the part still what he answered? A time that is new to this page counts only when it is after the press. His own
-       Undo, still on its way at the press, gives the part a later time too (`undone`: until when that explains it). */
+       Undo, still on its way at the press, gives the part a later time too (`undone`: until when that explains it).
+       A change he asked for right after approving the part is still his answer when that approval never landed: the part
+       waits for him, and shows what he read. */
     const KASPER_UNDO_LANDS_MS = 10 * 60 * 1000;
     function _kasperPartSame(press, comp, post) {
         const was = press.seen && press.seen[comp], now = _kasperPartSeen(post, comp);
-        return !!was && now.status === was.status && now.shows === was.shows
+        const waits = press.act === 'change' && now.status === (window.__svAlfredBoard ? window.__svBoardAt() : 'Kasper Approval');
+        return !!was && (now.status === was.status || waits) && now.shows === was.shows
             && (now.since === was.since || !(Date.parse(now.since) > Math.max(Date.parse(press.at), was.undone || 0)));
     }
 

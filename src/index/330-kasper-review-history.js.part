@@ -1706,7 +1706,7 @@ import { svTrialErrorText, svTrialPrimeAll, svTrialRouted, svTrialScrap, svTrial
             done.forEach(c => { (window._svUndoToasts = window._svUndoToasts || {})[pid + '|' + c] = toast; });
         };
         try {
-            await _kasperPersistPost(item, press ? { owner: press.owner, sourceAt: press.at, fits: _kasperFits(press, () => _dest, 'your approval') } : null);
+            await _kasperPersistPost(item, press ? { owner: press.owner, sourceAt: press.at, comps, fits: _kasperFits(press, () => _dest, 'your approval') } : null);
             comps.forEach(c => { item._saving[c] = false; });
             _kasperPersistCache();
             _landed(comps);
@@ -1815,7 +1815,7 @@ import { svTrialErrorText, svTrialPrimeAll, svTrialRouted, svTrialScrap, svTrial
         _kasperPaintReview();
         if (!kept) globalThis.svpTell?.('undone', { id: pid, comps });
         try {
-            await _kasperPersistPost(item, press ? { owner: press.owner, sourceAt: press.at, fits: _kasperFits(press, c => prev[c + '_status'], 'Undo') } : null);
+            await _kasperPersistPost(item, press ? { owner: press.owner, sourceAt: press.at, comps, fits: _kasperFits(press, c => prev[c + '_status'], 'Undo') } : null);
             comps.forEach(c => { item._saving[c] = false; });
             _kasperPersistCache();
             _kasperRepaintCard(pid);
@@ -1902,6 +1902,7 @@ import { svTrialErrorText, svTrialPrimeAll, svTrialRouted, svTrialScrap, svTrial
     function _kasperWordsBack(item, comp, body, part) {
         if (_kasperPressStays(item.post.id)) return;   // another person's words (306)
         if (typeof part === 'string' && window.svReviewWordsBack) window.svReviewWordsBack(item.post.id, part, body);
+        if (typeof part === 'string') globalThis.svpTell?.('words', { id: item.post.id, comp, body });
         if (!item._drafts) item._drafts = { video: '', graphic: '', caption: '' };
         const typed = String(item._drafts[comp] || '').trim();
         item._drafts[comp] = typed && typed !== body ? body + '\n' + typed : body;
@@ -1987,7 +1988,7 @@ import { svTrialErrorText, svTrialPrimeAll, svTrialRouted, svTrialScrap, svTrial
             await _kasperPersistPost(item, {
                 precommitted: nativeCommentCommitted,
                 refs: acknowledgement && acknowledgement.source_repair ? [acknowledgement.source_repair] : [],
-                companions, owner: press && press.owner, answered: { [comp]: press && press.seen && press.seen[comp] ? press.seen[comp].status : prev[subKey] }
+                companions, comps: [comp], owner: press && press.owner, answered: { [comp]: press && press.seen && press.seen[comp] ? press.seen[comp].status : prev[subKey] }
             });
             saved = true;
             item._saving[comp] = false;
@@ -3011,7 +3012,7 @@ import { svTrialErrorText, svTrialPrimeAll, svTrialRouted, svTrialScrap, svTrial
     });
 export {
   _kasperAddCommentComp, _kasperApproveAfterTweaksComp, _kasperApproveComp, _kasperClose,
-  _kasperDismiss, _kasperHistoryThumbFallback, _kasperHoldApprove, _kasperKeepNote, _kasperLoadEditors, _kasperLoadReview, _kasperNoteRepairLandedNow,
+  _kasperBackInList, _kasperDismiss, _kasperHistoryThumbFallback, _kasperHoldApprove, _kasperKeepNote, _kasperLoadEditors, _kasperLoadReview, _kasperNoteRepairLandedNow,
   _kasperOnPanelDraftInput, _kasperPaintReviewNow, _kasperReadOne, _kasperRenderEditors, _kasperRenderReview,
   _kasperRequestTweakComp, _kasperReviewInFlight, _kasperScrapClip, _kasperSetEditorsAvg, _kasperToggleCard,
   _kasperToggleHistory, _kedToggleInfo
