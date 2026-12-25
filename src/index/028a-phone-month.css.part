@@ -6,7 +6,8 @@
         #svp .svp-mw-head h2 { flex: 1; font-size: 27px; line-height: 1.2; font-weight: 800; letter-spacing: -.02em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
         #svp .svp-mw-head button { flex: none; min-width: 44px; height: 44px; display: grid; place-items: center; }
         #svp .svp-mw-head [data-m=now] { padding: 0 8px; font-size: 15px; font-weight: 600; color: var(--svp-soft); }
-        #svp .svp-mw-dow, #svp .svp-mw-grid { display: grid; grid-template-columns: repeat(7, 1fr); width: 100%; max-width: 480px; margin: 0 auto; padding: 0 8px; }
+        #svp .svp-mw-dow, #svp .svp-mw-grid { display: grid; grid-template-columns: repeat(7, 1fr); width: 100%; max-width: 480px; margin: 0 auto; padding: 0 calc(var(--svp-side) - 2px); }      /* a picture stands 2px inside its day */
+        @media (max-width: 359px) { #svp .svp-mw-dow, #svp .svp-mw-grid { padding: 0 8px; } }      /* a day stays 44px wide */
         #svp .svp-mw-dow b { height: 30px; line-height: 28px; text-align: center; font-size: 13px; font-weight: 600; color: var(--svp-soft); }
         #svp .svp-mw-box { position: relative; overflow: hidden; }
         #svp .svp-calmonth .svp-mw-box { overflow: clip visible; }      /* a longer month goes under what follows it, not away in one step */
@@ -30,18 +31,18 @@
         #svp .svp-mw-day u { position: absolute; z-index: 1; left: 2px; right: 2px; top: 33px; text-decoration: none; text-align: center; font-size: 11px; line-height: 1.15; font-weight: 600; max-height: 2.3em; overflow: hidden; color: var(--svp-ink); }
         #svp .svp-mw-day.has u { display: none; }
         /* No picture yet, and an idea: a quiet tile with a sign in it. */
-        #svp .svp-mw-day .svp-pic > svg, #svp .svp-mw-open .svp-pic > svg { position: absolute; inset: 0; margin: auto; color: var(--svp-soft); opacity: .75; }
-        #svp .svp-mw-day .svp-pic > svg { top: auto; bottom: 12%; right: var(--mw-r, 0); }
+        #svp .svp-mw-day .svp-pic svg, #svp .svp-mw-open .svp-pic > svg { position: absolute; inset: 0; margin: auto; color: var(--svp-soft); opacity: .75; }
+        #svp .svp-mw-day .svp-pic svg { top: auto; bottom: 12%; right: var(--mw-r, 0); }
         #svp .svp-mw-day:has(small) { --mw-r: 46%; --mw-o: 0; }
         /* Short phones have low tiles: one line of the day's name, and the small picture beside the number. */
         @media (max-height: 760px) {
             #svp .svp-mw-day u { top: 31px; white-space: nowrap; text-overflow: ellipsis; }
-            #svp .svp-mw-day .svp-pic > svg { opacity: var(--mw-o, .75); inset: auto 4px 4px auto; width: 15px; height: 15px; }
+            #svp .svp-mw-day .svp-pic svg { opacity: var(--mw-o, .75); inset: auto 4px 4px auto; width: 15px; height: 15px; }
         }
         #svp .svp-mw-idea { background: var(--svp-card); }
-        #svp .svp-mw-day:has(.svp-mw-idea) em, #svp .svp-mw-day:has(.svp-pic > svg) em { color: var(--svp-soft); background: none; }
-        #svp .svp-mw-day.is-now:has(.svp-pic > svg) em { color: var(--svp-onmain); background: var(--svp-main); }
-        #svp .svp-mw-day.is-bad:has(.svp-pic > svg) em { color: var(--svp-page); background: var(--svp-bad); }
+        #svp .svp-mw-day:has(.svp-mw-idea) em, #svp .svp-mw-day:has(.svp-pic:not([style*="--svp-fog"]) svg) em { color: var(--svp-soft); background: none; }
+        #svp .svp-mw-day.is-now:has(.svp-pic:not([style*="--svp-fog"]) svg) em { color: var(--svp-onmain); background: var(--svp-main); }
+        #svp .svp-mw-day.is-bad:has(.svp-pic:not([style*="--svp-fog"]) svg) em { color: var(--svp-page); background: var(--svp-bad); }
 
         #svp .svp-mw-text .svp-went { margin-top: 3px; font-size: 15px; }
         #svp .svp-mw-pick { padding-top: 14px; }
@@ -50,7 +51,7 @@
         #svp .svp-mw-name > span { display: block; line-height: 44px; }
         #svp .svp-mw-name span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
         #svp .svp-mw-name em { display: block; margin: -7px 0 8px; font-style: normal; font-size: 15px; line-height: 1.3; font-weight: 600; color: var(--svp-ink); overflow-wrap: anywhere; }
-        #svp .svp-mw-none p { padding: 4px 18px 14px; color: var(--svp-soft); }
+        #svp .svp-mw-none p, #svp .svp-mw-nil { padding: 4px var(--svp-side) 14px; color: var(--svp-soft); }
         #svp .svp-mw-adds { display: flex; gap: 10px; padding: 0 18px 10px; }
         #svp .svp-mw-adds:empty { display: none; }
         #svp .svp-mw-none .svp-main2 { width: auto; min-height: 46px; margin: 0; padding: 0 18px; font-size: 16px; }

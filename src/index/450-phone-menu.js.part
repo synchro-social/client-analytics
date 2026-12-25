@@ -618,7 +618,7 @@ import { svpKName, svpSmmList, svpSmmReview } from './460-phone-kasper.js';
                     if (rows.length) more();
                     if (posts === undefined && !failed) box.insertAdjacentHTML('beforeend', '<div class="svp-wait"><span class="svp-skel"></span><span class="svp-skel"></span><span class="svp-skel"></span></div>');
                     else if (failed) { if (!rows.length) say('The posts did not open', navigator.onLine === false ? 'You have no internet.' : 'Check your internet, then search again.'); }
-                    else if (!rows.length) say('Nothing found', short ? 'Search looks in the calendar of ' + short + ' and in the names of clients.' : 'Pick a client first to search their posts.');
+                    else if (!rows.length) say('Nothing found', short ? 'Search looks in the calendar of ' + name + ' and in the names of clients.' : 'Pick a client first to search their posts.');
                 };
                 _svpFindRedraw = () => { if (!calState.loading) { load(); if (!box.scrollTop) draw(); } };
                 draw();

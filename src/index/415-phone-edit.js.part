@@ -74,7 +74,7 @@ import { svpPlain, svpRvKept } from './460-phone-kasper.js';
         if (!p) return;
         const who = svWhoName(p, comp), name = typeof who === 'string' ? who : '';
         svpAskChange({ post: p, title: name ? `What should ${name} change?` : `What should change in the ${COMP_LABELS[comp].toLowerCase()}?`, words: was.text || svpRvKept(key), keep: w => { svTweakKeep(key, w); svpRvKept(key, w); },
-            tells: loud ? 'The editor gets this in Slack.' : 'The team sees this on the post.', label: 'Ask for the change', plain: ['Set without a note', () => { svTweakKeep(key, ''); svpRvKept(key, ''); svpSetStatus(pid, comp, 'Tweaks Needed'); }],
+            tells: loud ? 'The editor gets this in Slack.' : 'The team sees this on the post.', label: 'Ask for a change', plain: ['Set without a note', () => { svTweakKeep(key, ''); svpRvKept(key, ''); svpSetStatus(pid, comp, 'Tweaks Needed'); }],
             async send(text) {
                 svTweakKeep(key, ''); svpRvKept(key, text);
                 const sent = _calAskChange(pid, comp, text, was.text.trim() === text ? was.id : '');

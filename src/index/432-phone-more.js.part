@@ -25,6 +25,7 @@ import { svpPlatforms, svpWorkFiles } from './434-phone-extras.js';
        (130, 170, 180); nothing here sends anything itself. */
     Object.assign(SVP_FIELD, { asset_url: 'Video link', thumbnail_url: 'Thumbnail link' });
     const svpRowHtml = (a, icon, words, em = '', cls = '', why = '') => `<button type="button" class="svp-row ${why ? 'is-off' : cls}" data-a="${a}"${why ? ` data-why="${svpEsc(why)}"` : ''}>${svpIcon(icon)}<span>${svpEsc(words)}</span>${em ? `<em>${svpEsc(em)}</em>` : ''}</button>`;
+    const svpHue = c => ({ red: 'Red', amber: 'Orange', emerald: 'Green', indigo: 'Purple' })[c] || 'No colour';       // the saved words stay as they are
     const _svpAsking = () => document.getElementById('confirmOverlay')?.classList.contains('active');
     /* The app's own question boxes and windows know nothing of phone Back: while el is up it is one step (002).
        isUp(): is it still there; shut(): close it. */
@@ -35,6 +36,10 @@ import { svpPlatforms, svpWorkFiles } from './434-phone-extras.js';
         window.svpStep.open(step);
     }
     const svpHoldAsk = () => svpHold(_svpAsking, dismissConfirm);
+    // What act() asks at once stands in our own sheet, in the colours of this post (the archive questions of 180).
+    let _svpAskIn = null;
+    function svpAskOurs(post, act) { _svpAskIn = { post }; try { act(); } finally { _svpAskIn = null; } }
+    window.svpHear.push((kind, d) => { if (kind !== 'ask' || !_svpAskIn || d.only || d.no) return false; svpAsk({ title: d.title, text: d.msg, yes: d.yes, post: _svpAskIn.post, act: () => d.run() }); return true; });
 
     function svpPostMore(pid) {
         const p = svpPost(pid);
@@ -56,7 +61,7 @@ import { svpPlatforms, svpWorkFiles } from './434-phone-extras.js';
             ${svpRowHtml('thumbnail_url', 'graphic', `Thumbnail${L} link`, thumb ? where(thumb) : 'Add it')}
             ${cta ? '' : svpRowHtml('cta', 'horn', 'Call to action' + L, 'Add it')}
             ${alt ? svpRowHtml('caption_alt', 'caption', 'Second caption') : ''}
-            <div class="svp-row svp-colors" role="radiogroup" aria-label="Colour">${svpIcon('drop')}<span>Colour</span>${['', ...CAL_COLORS].map(c => `<button type="button" role="radio" data-color="${c}" aria-checked="${c === color}" aria-label="${c ? c[0].toUpperCase() + c.slice(1) : 'No colour'}"${c ? ` style="--c:${CAL_COLOR_HEX[c]}"` : ''}></button>`).join('')}</div>
+            <div class="svp-row svp-colors" role="radiogroup" aria-label="Colour">${svpIcon('drop')}<span>Colour</span>${['', ...CAL_COLORS].map(c => `<button type="button" role="radio" data-color="${c}" aria-checked="${c === color}" aria-label="${svpHue(c)}"${c ? ` style="--c:${CAL_COLOR_HEX[c]}"` : ''}></button>`).join('')}</div>
             ${svpRowHtml('archive', 'box', 'Archive')}</div>`,
             wire(el, sheet) {
                 let done = false;
@@ -76,9 +81,9 @@ import { svpPlatforms, svpWorkFiles } from './434-phone-extras.js';
                     if (a === 'get') return then(() => _svpDownload(pid));
                     if (a === 'history') return then(() => svpHistory(pid));
                     if (a === 'all') return then(() => svpSetAll(pid));
-                    if (a === 'posted') return then(() => { _calMarkPosted(pid); svpHoldAsk(); });
+                    if (a === 'posted') return then(() => { svpAskOurs(svpPost(pid), () => _calMarkPosted(pid)); svpHoldAsk(); });
                     if (a === 'ping' || a === 'kasper') return then(() => svpUrgent(pid, a === 'kasper'));
-                    if (a === 'archive') return then(() => { _svpArchiving.add(String(pid)); archiveCalPost(svpPost(pid).id); svpHoldAsk(); });
+                    if (a === 'archive') return then(() => { _svpArchiving.add(String(pid)); svpAskOurs(svpPost(pid), () => archiveCalPost(svpPost(pid).id)); });
                     if (a === 'trial') return then(() => svpTrial(pid));
                     if (a === 'files') return then(() => svpWorkFiles(pid));
                     if (a === 'where') return then(() => svpPlatforms(pid));
@@ -257,4 +262,4 @@ import { svpPlatforms, svpWorkFiles } from './434-phone-extras.js';
         if (!first) svpSay(no.length || more ? 'The statuses are back as they were' : 'It was changed again since');
         if (first || more) await svpLanded(pid);
     }
-export { svpHold, svpHoldAsk, svpPostMore, svpRowHtml };
+export { svpAskOurs, svpHold, svpHoldAsk, svpHue, svpPostMore, svpRowHtml };

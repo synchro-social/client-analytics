@@ -35,11 +35,11 @@ import { svpPostFrom } from './440-phone-today.js';
         const M = _svpMg, S = _msgState;
         if (!M.list) return;
         const can = _msgCanUse(), all = can ? S.conversations : [], fresh = all.filter(c => Number(c.unread) > 0), find = M.find.trim().toLowerCase();
-        const say = (b, t = '', btn = '') => [{ k: 'say', html: `<div class="svp-say" style="min-height:52vh"><b>${b}</b>${t ? `<span>${t}</span>` : ''}${btn ? `<button type="button" class="svp-main2" data-m="load">${btn}</button>` : ''}</div>` }];
+        const say = (b, t = '', btn = '') => [{ k: 'say', html: `<div class="svp-say" style="min-height:52vh"><b>${b}</b>${t ? `<span>${t}</span>` : ''}${btn ? `<button type="button" class="svp-main1" data-m="load">${btn}</button>` : ''}</div>` }];
         let rows;
         if (!can) rows = _syncviewStaffIdentityForHeaders() ? say('Messages are for the managers', 'Notes on your own work are in SyncLinear.') : [{ k: 'skel', html: _svpMgSkel() }];
         else if (S.unavailable) rows = say('Messages are switched off for now');
-        else if (!S.loaded && S.error) rows = S.failStatus === 401 || S.failStatus === 403 ? say('Sign in again', 'Your sign-in ended, so your messages did not come in.') : say('Your messages did not come in', _svpMgNet(), 'Try again');
+        else if (!S.loaded && S.error) rows = S.failStatus === 401 || S.failStatus === 403 ? say('Sign in again', 'Your sign-in ended, so your messages did not open.') : say('Your messages did not open', _svpMgNet(), 'Try again');
         else if (!S.loaded) rows = [{ k: 'skel', html: _svpMgSkel() }];
         else {
             const list = (M.tab === 'new' ? fresh : all).filter(c => !find || [_msgClientName(c), c.title, c.last_body].join(' ').toLowerCase().includes(find));
@@ -47,7 +47,7 @@ import { svpPostFrom } from './440-phone-today.js';
             if ([...at.values()].some(Boolean)) list.sort((a, b) => when(b) - when(a));
             rows = list.slice(0, M.many).map(_svpMgRow);
             if (!rows.length) rows = find ? say('Nothing found') : M.tab === 'new' ? say('All read', 'New notes on your posts show up here.') : say('No messages yet', 'Notes on your posts show up here.');
-            if (S.error) rows.unshift({ k: 'late', html: '<div class="svp-mg-late"><button type="button" class="svp-notsaved" data-m="load"><span>The newest messages did not come in</span><b>Try again</b></button></div>' });
+            if (S.error) rows.unshift({ k: 'late', html: '<div class="svp-mg-late"><button type="button" class="svp-notsaved" data-m="load"><span>The newest messages did not open</span><b>Try again</b></button></div>' });
         }
         const tabs = svpOne('.svp-tabs', M.root), tab = svpOne('[aria-current]', tabs), few = svpOne('.svp-mg-find', M.root);
         tabs.hidden = !can || S.unavailable;
@@ -98,7 +98,7 @@ import { svpPostFrom } from './440-phone-today.js';
         svpPicIn(svpOne('.svp-pic', T.head), _svpMgPic(c), 40);
         if (!Array.isArray(c.messages)) {
             const bad = !!_msgState.error && !_msgState.loading;
-            return svpBlocks(T.feed, T.scroll, bad ? [{ k: 'say', html: '<div class="svp-say" style="min-height:52vh"><b>The messages did not come in</b><span>' + _svpMgNet() + '</span><button type="button" class="svp-main2" data-m="load">Try again</button></div>' }] : [{ k: 'skel', html: [62, 78, 54].map((w, i) => `<span class="svp-skel" style="width:${w}%;height:${58 + i * 12}px;border-radius:18px;margin:8px 0 8px ${i === 1 ? 100 - w : 0}%"></span>`).join('') }]);
+            return svpBlocks(T.feed, T.scroll, bad ? [{ k: 'say', html: '<div class="svp-say" style="min-height:52vh"><b>The messages did not open</b><span>' + _svpMgNet() + '</span><button type="button" class="svp-main1" data-m="load">Try again</button></div>' }] : [{ k: 'skel', html: [62, 78, 54].map((w, i) => `<span class="svp-skel" style="width:${w}%;height:${58 + i * 12}px;border-radius:18px;margin:8px 0 8px ${i === 1 ? 100 - w : 0}%"></span>`).join('') }]);
         }
         const last = c.messages.at(-1), low = T.scroll.scrollHeight - T.scroll.clientHeight - T.scroll.scrollTop < 60;
         _svpMgTalk(c);

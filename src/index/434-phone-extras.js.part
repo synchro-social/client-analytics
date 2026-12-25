@@ -19,7 +19,7 @@ import { svpPostCame } from './440-phone-today.js';
     /* THE NEW PHONE INTERFACE: what is needed now and then, one level deeper than More (432). The work and the files behind a
        post, the platforms it goes to, and the settings of one client's Calendar. Everything is read and saved by the
        functions the Calendar has for it (130, 160, 180, 193). */
-    const svpSwitch = (a, words, on, small = '') => `<button type="button" class="svp-row svp-sw" role="switch" aria-checked="${!!on}" data-a="${a}"><span>${svpEsc(words)}${small ? `<small>${svpEsc(small)}</small>` : ''}</span><u></u></button>`;
+    const svpSwitch = (a, words, on, small = '', icon = '') => `<button type="button" class="svp-row svp-sw" role="switch" aria-checked="${!!on}" data-a="${a}">${icon ? svpIcon(icon) : ''}<span>${svpEsc(words)}${small ? `<small>${svpEsc(small)}</small>` : ''}</span><u></u></button>`;
 
     /* ---- the work and the files ---- */
     const _svpHalf = [['video', 'Video', 'video_deliverable_id', 'video'], ['graphic', 'Thumbnail', 'graphic_deliverable_id', 'graphic']];
@@ -39,7 +39,7 @@ import { svpPostCame } from './440-phone-today.js';
         const files = () => {
             const F = _calFrameFolderEnsure(client) || {}, plans = _calFilesPlanBusy(), wait = `<div class="svp-row">${svpIcon('folder')}<span class="svp-skel"></span></div>`;
             return link(svpUrl(F.raw), 'camera', 'Raw footage', F.rawFrom) + link(svpUrl(F.url), 'folder', 'Frame folder', F.urlFrom) + (F.busy && !F.raw && !F.url ? wait + wait : '')
-                + link(svpUrl(_calThumbnailFolderUrl(p, p.thumbnail_url)), 'graphic', 'Thumbnail folder') + (link(svpUrl(_calFilesPlanUrl()), 'film', 'Filming plan') || (plans ? wait : '')) + (_thumbCompareEligiblePost(p) ? svpRowHtml('compare', 'pair', 'Compare thumbnails') : '');
+                + link(svpUrl(_calThumbnailFolderUrl(p, p.thumbnail_url)), 'graphic', 'Thumbnail folder') + (link(svpUrl(_calFilesPlanUrl()), 'film', 'Filming plan') || (plans ? wait : '')) + (_thumbCompareEligiblePost(p) ? svpRowHtml('compare', 'pair', 'Compare thumbnails').replace('</button>', `<i>${svpIcon('right', 22)}</i></button>`) : '');
         };
         svpSheet({ label: 'Work and files', post: p, cls: 'svp-wfiles', html: `<div class="svp-sh"><div><span class="svp-nm">Work and files</span><small>${svpEsc(svpName(p))}</small></div></div><div class="svp-box"><div></div><div></div></div>`,
             wire(el, sheet) {
@@ -91,11 +91,12 @@ import { svpPostCame } from './440-phone-today.js';
     function svpPlatforms(pid) {
         const p = svpPost(pid), slug = calClientSlug(calState.client);
         if (!p || _isClientLink) return;
-        const on = () => _calPostPlatforms(svpPost(pid) || p), set = _calEnabledPlatforms(slug), keys = CAL_PLATFORMS.map(x => x.key).filter(k => set.includes(k) || on().includes(k)), promo = svPromo(p.id), yt = _calYtTitleCanAdd(p), alt = !String(p.caption_alt || '').trim();
+        const on = () => _calPostPlatforms(svpPost(pid) || p), set = _calEnabledPlatforms(slug), keys = CAL_PLATFORMS.map(x => x.key).filter(k => set.includes(k) || on().includes(k)), promo = svPromo(p.id), yt = _calYtTitleCanAdd(p), alt = !String(p.caption_alt || '').trim(),
+            add = (a, words) => `<button type="button" class="svp-row" data-a="${a}"><span>${words}</span><i>${svpIcon('plus', 22)}</i></button>`;
         svpSheet({ label: 'Platforms', post: p, html: `<div class="svp-sh"><div><span class="svp-nm">Platforms</span><small>Where this post goes</small></div></div><div class="svp-box">
             ${keys.map(k => svpSwitch('p:' + k, CAL_PLATFORM_BY_KEY[k].label, on().includes(k))).join('') || '<div class="svp-ask"><p>This client has no platforms yet. Choose them in Calendar settings.</p></div>'}
             ${promo ? svpSwitch('promo', 'Promo', promo.on, 'Shows a Promo label on this post') : ''}
-            ${yt ? svpRowHtml('yt', 'plus', 'YouTube title') : ''}${alt ? svpRowHtml('alt', 'plus', 'Second caption') : ''}</div>`,
+            ${yt ? add('yt', 'Add a YouTube title') : ''}${alt ? add('alt', 'Add a second caption') : ''}</div>`,
             wire(el, sheet) {
                 el.onclick = e => {
                     const b = e.target.closest('[data-a]'), a = b?.dataset.a;
@@ -114,8 +115,8 @@ import { svpPostCame } from './440-phone-today.js';
         if (_isClientLink || calState.client !== client) return;
         const slug = calClientSlug(client);
         svpSheet({ label: 'Calendar settings', cls: 'svp-calset', html: `<div class="svp-sh"><div><span class="svp-nm">Calendar settings</span><small>${svpEsc(client)}</small></div></div><div class="svp-box">
-            ${svpSwitch('collab', 'Collaborative mode', _calIsCollabOn(), 'The client also sees unfinished work and can suggest posts')}
-            ${svpSwitch('title', 'YouTube title review', _calIsTitleReviewOn(), 'The title of a video gets a review too')}
+            ${svpSwitch('collab', 'Collaborative mode', _calIsCollabOn(), 'The client also sees unfinished work and can suggest posts', 'people')}
+            ${svpSwitch('title', 'YouTube title review', _calIsTitleReviewOn(), 'The title of a video gets a review too', 'title')}
             ${svpRowHtml('platforms', 'globe', 'Platforms')}${svpRowHtml('caption', 'caption', 'Prompt for captions')}${svpRowHtml('thumb', 'graphic', 'Prompt for thumbnail titles')}${svpRowHtml('yt', 'tube', 'Prompt for YouTube titles')}</div>`,
             wire(el, sheet) {
                 el.onclick = async e => {

@@ -15,6 +15,7 @@
         #svp .svp-rve { position: absolute; inset: 0; min-height: 0; }
         #svp .svp-rv:not(.is-end) .svp-rve { display: none; }
         #svp .svp-rv.is-end { background: var(--svp-page); }
+        #svp .svp-rv.is-end > .svp-rb { background: var(--svp-second); box-shadow: none; }
         #svp .svp-rvc h2 { overflow: hidden; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow-wrap: anywhere; font-weight: 800; letter-spacing: -.02em; line-height: 1.18; }
         #svp .svp-rvh { position: relative; display: grid; grid-template-columns: 1fr auto; column-gap: 14px; align-items: baseline; }
         #svp .svp-rvo { justify-self: end; white-space: nowrap; font-variant-numeric: tabular-nums; }
@@ -235,12 +236,12 @@
         #svp .svp-knl p { padding: 2px 0 4px; font-size: 17px; line-height: 1.45; white-space: pre-wrap; overflow-wrap: anywhere; }
         #svp .svp-knl footer { display: flex; align-items: center; gap: 10px; min-height: 28px; }
         #svp .svp-knl footer button { margin-left: auto; min-width: 44px; height: 44px; margin-block: -8px; font-size: 15px; font-weight: 700; color: var(--svp-soft); }
-        #svp .svp-knb { flex: none; padding: 8px 12px calc(12px + env(safe-area-inset-bottom, 0px)); }
-        #svp .svp-knr { display: flex; align-items: center; justify-content: space-between; padding-left: 8px; font-size: 15px; color: var(--svp-soft); }
+        #svp .svp-knb { flex: none; padding: 8px var(--svp-side) calc(12px + env(safe-area-inset-bottom, 0px)); }
+        #svp .svp-knr { display: flex; align-items: center; justify-content: space-between; padding-left: 4px; font-size: 15px; color: var(--svp-soft); }
         #svp .svp-knr button { width: 44px; height: 44px; display: grid; place-items: center; }
-        #svp .svp-knw { display: flex; align-items: flex-end; gap: 6px; padding: 4px 4px 4px 16px; border-radius: 18px; background: var(--svp-card); }
-        #svp .svp-knw textarea { padding: 9px 0; max-height: 150px; }
-        #svp .svp-kns { flex: none; width: 44px; height: 44px; border-radius: var(--svp-r); display: grid; place-items: center; background: var(--svp-main); color: var(--svp-onmain); }
+        #svp .svp-knw { display: flex; align-items: flex-end; gap: 10px; }
+        #svp .svp-knw textarea { flex: 1; min-height: 50px; max-height: 150px; padding: 12px 15px; border-radius: var(--svp-r); background: var(--svp-second); }
+        #svp .svp-kns { flex: none; width: auto; min-width: 76px; min-height: 50px; }
         html.sv-phone-new:is(.svp-kold, .svp-board[data-sv-page="kasper"]) #svp .svp-bar { display: none; }
         #svp .svp-kback { z-index: 5; pointer-events: auto; background: var(--svp-page); }
         html.sv-phone-new.svp-kold .pocket-admin-heading { visibility: hidden; }
