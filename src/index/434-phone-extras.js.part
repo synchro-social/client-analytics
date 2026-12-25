@@ -15,7 +15,7 @@ import { svpName, svpText } from './415-phone-edit.js';
 import { svpAltPick } from './417-phone-words.js';
 import { svpOpen } from './430-phone-post.js';
 import { svpHold, svpHoldAsk, svpRowHtml } from './432-phone-more.js';
-import { svpPostFrom } from './440-phone-today.js';
+import { svpPostCame } from './440-phone-today.js';
     /* THE NEW PHONE INTERFACE: what is needed now and then, one level deeper than More (432). The work and the files behind a
        post, the platforms it goes to, and the settings of one client's Calendar. Everything is read and saved by the
        functions the Calendar has for it (130, 160, 180, 193). */
@@ -37,8 +37,8 @@ import { svpPostFrom } from './440-phone-today.js';
         }).join('');
         const link = (url, icon, words, small) => url ? `<a class="svp-row" href="${svpEsc(url)}" target="_blank" rel="noopener noreferrer">${svpIcon(icon)}<span>${words}${small ? `<small>${svpEsc(small)}</small>` : ''}</span></a>` : '';
         const files = () => {
-            const F = _calFrameFolderEnsure(client) || {}, plans = _calFilesPlanBusy(), wait = `<div class="svp-row">${svpIcon('box')}<span class="svp-skel"></span></div>`;
-            return link(svpUrl(F.raw), 'box', 'Raw footage', F.rawFrom) + link(svpUrl(F.url), 'film', 'Frame folder', F.urlFrom) + (F.busy && !F.raw && !F.url ? wait + wait : '')
+            const F = _calFrameFolderEnsure(client) || {}, plans = _calFilesPlanBusy(), wait = `<div class="svp-row">${svpIcon('folder')}<span class="svp-skel"></span></div>`;
+            return link(svpUrl(F.raw), 'folder', 'Raw footage', F.rawFrom) + link(svpUrl(F.url), 'film', 'Frame folder', F.urlFrom) + (F.busy && !F.raw && !F.url ? wait + wait : '')
                 + link(svpUrl(_calThumbnailFolderUrl(p, p.thumbnail_url)), 'graphic', 'Thumbnail folder') + (link(svpUrl(_calFilesPlanUrl()), 'list', 'Filming plan') || (plans ? wait : '')) + (_thumbCompareEligiblePost(p) ? svpRowHtml('compare', 'layers', 'Compare thumbnails') : '');
         };
         svpSheet({ label: 'Work and files', post: p, cls: 'svp-wfiles', html: `<div class="svp-sh"><div><span class="svp-nm">Work and files</span><small>${svpEsc(svpName(p))}</small></div></div><div class="svp-box"><div></div><div></div></div>`,
@@ -66,9 +66,10 @@ import { svpPostFrom } from './440-phone-today.js';
     let _svpCame = null;
     function svpWorkFrom(pid, id) {
         if (!_prodAccessAllowed()) return svpSay('SyncLinear is not open to you');
-        const from = { pid: String(pid), client: calState.client, slug: calClientSlug(calState.client), id };
+        const from = { pid: String(pid), client: calState.client, slug: calClientSlug(calState.client), id }, at = svpPostCame(pid);
         window.svpStep.leave(() => {
-            history.replaceState({ ...history.state, svpFrom: from }, '', location.href);
+            // A post opened from Today or Messages is a step of that page: Back opens it again as that (002, 440).
+            history.replaceState({ ...history.state, ...(at ? { svp: 1, at: { whole: true, ...at } } : { svpFrom: from }) }, '', location.href);
             history.pushState({ nav: 'production', client: null }, '', '/?prod=1&d=' + encodeURIComponent(id) + '#production');
             _svpCame = from; navTo('production', false);
         });
@@ -77,7 +78,6 @@ import { svpPostFrom } from './440-phone-today.js';
         const f = e.state?.svpFrom; _svpCame = null;
         if (!f || e.state.svp || !window.svPhoneNew?.()) return;
         history.replaceState({ ...e.state, svpFrom: null }, '', location.href);
-        if (e.state.nav === 'today') return void setTimeout(() => svpPostFrom({ pid: f.pid, slug: f.slug, name: f.client }), 60);
         const until = Date.now() + 12000, t = setInterval(() => {
             const here = svpHere() === 'calendar' && calState.client === f.client && svpPost(f.pid);
             if (here || Date.now() > until || svpHere() !== 'calendar' && Date.now() > until - 10000) clearInterval(t);

@@ -14,7 +14,7 @@ import { svpOnClient } from './450-phone-menu.js';
        save. Every change goes through the Calendar's own saving (160, 170): nothing here sends anything itself.
        Post objects are replaced by every read, so only ids are kept. */
     const SVP_STAMPS = ['client_video_approved_at', 'client_graphic_approved_at', 'client_caption_approved_at', 'client_title_approved_at', 'kasper_approved_at'];
-    const SVP_FIELD = { caption: 'Caption', name: 'Name', cta: 'Call to action', youtube_title: 'YouTube title', caption_alt: 'Other caption' };
+    const SVP_FIELD = { caption: 'Caption', name: 'Name', cta: 'Call to action', youtube_title: 'YouTube title', caption_alt: 'Second caption' };
     const svpFrame = () => new Promise(r => requestAnimationFrame(() => setTimeout(r, 0)));
     const svpName = p => String(p?.name || '').trim() || 'Untitled';
     const svpOwnStatus = p => !svTrialVersionsCarryStatus(p);
@@ -179,7 +179,7 @@ import { svpOnClient } from './450-phone-menu.js';
             await run;
             if (!await svpLanded(pid)) return;
             const undo = () => { const n = box(start); if (alt) (_calPendingEdits[pid] ||= {}).caption_alt_platform = svpPost(pid).caption_alt_platform = alt; _calOnFieldInput(n); _calOnFieldBlur(n); window.svpTell('cal'); svpLanded(pid); };
-            if (gone && words !== start) svpSay(SVP_FIELD[fld] + ' saved', 'Undo', () => svpPost(pid) ? undo() : svpOnClient(client, undo));      // it can come while another client is open
+            if (gone && words !== start) svpSay(SVP_FIELD[fld] + (words.trim() ? ' saved' : ' removed'), 'Undo', () => svpPost(pid) ? undo() : svpOnClient(client, undo));      // it can come while another client is open
         };
         const free = () => !_calPendingEdits[pid] && !_calSaveInFlight[pid] && !_calConflicts[pid]?.fields[fld] && !_calUnsentFields(pid).includes(fld);
         // Someone else changed it while this page is open. A box with nothing new in it shows theirs; my own words are never touched.

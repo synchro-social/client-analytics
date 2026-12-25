@@ -142,7 +142,7 @@ import { _isClientLink } from './260-production-refresh-boot.js';
             const w = _cpWhen(n.posted || n.due || n.made, n.tz);
             return _cpName(n) + ': ' + (n.status === 'unconfirmed' ? 'may have gone out' + (w ? ' ' + w.words + ', ' + w.time : '') + ', look at the account first' : _cpLine(n).toLowerCase().replace(/[ap]m$/, x => x.toUpperCase())) + '.';
         };
-        showConfirm('Post this card again?', 'It already has a post. ' + nets.map(line).join(' '),
+        showConfirm(globalThis.svPhoneNew?.() ? 'Publish this post again?' : 'Post this card again?', (globalThis.svPhoneNew?.() ? '' : 'It already has a post. ') + nets.map(line).join(' '),
             () => go(rest.length ? { skip: nets.map(n => n.name) } : { again: true }),
             rest.length ? 'Send to ' + rest.join(' and ') + ' only' : 'Post it again');
     }
@@ -190,10 +190,14 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         const mine = svCardPostWanted(ctx.client);
         if (!mine || !ctx.free()) {
             want.done = true;
-            showNotify('A post is already started here', 'Finish it or clear it, then pick the card that did not go out from the list.');
+            showNotify('A post is already started here', 'Finish it or clear it, then pick the ' + (globalThis.svPhoneNew?.() ? 'post' : 'card') + ' that did not go out from the list.');
             return;
         }
-        if (!cards.some(c => c.id === mine)) return;
+        if (!cards.some(c => c.id === mine)) {
+            // On the phone it is said: another post could still be picked here, and would look like the one that was asked for.
+            if (globalThis.svPhoneNew?.() && cards.length) { want.done = true; showNotify('This post cannot be picked', 'Only a post that is Approved or Scheduled can be published. Set its status first, then try again.'); }
+            return;
+        }
         want.done = true;
         // After this draw: the pick draws the form again, and must not do so while its buttons are being wired.
         setTimeout(() => { src.mode = 'card'; pick(mine); }, 0);

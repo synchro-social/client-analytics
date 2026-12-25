@@ -46,10 +46,34 @@
         #svp .svp-sev.is-bar button:active { background: var(--svp-press); }
         #svp .is-sev .svp-card > .svp-pic::after, #svp .is-sev .svp-mw-row[data-k^=p] .svp-pic::after { content: ''; position: absolute; z-index: 3; left: 12px; top: 12px; width: 32px; height: 32px; border-radius: 10px; background: var(--svp-picbtn); box-shadow: inset 0 0 0 2px var(--svp-onpic); }
         #svp .is-sev .svp-mw-row[data-k^=p] .svp-pic::after { left: 6px; top: 6px; width: 26px; height: 26px; border-radius: 8px; }
-        #svp .is-sev .is-picked .svp-pic::after { background: var(--svp-main) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12.5l4.500 4.500L19 7.500'/%3E%3C/svg%3E") center/68% no-repeat !important; }
-        html.sv-phone-new[data-theme="dark"] #svp .is-sev .is-picked .svp-pic::after { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12.5l4.500 4.500L19 7.500'/%3E%3C/svg%3E") !important; }
+        #svp .is-sev .svp-mw-day.is-picked::after { content: ''; position: absolute; z-index: 3; right: 4px; top: 4px; width: 20px; height: 20px; border-radius: 6px; }
+        #svp .is-sev .svp-mw-day.is-picked::after, #svp .is-sev .is-picked .svp-pic::after { background: var(--svp-main) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12.5l4.500 4.500L19 7.500'/%3E%3C/svg%3E") center/68% no-repeat !important; }
+        html.sv-phone-new[data-theme="dark"] #svp .is-sev :is(.svp-mw-day.is-picked, .is-picked .svp-pic)::after { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12.5l4.500 4.500L19 7.500'/%3E%3C/svg%3E") !important; }
         #svp .is-sev .svp-play { visibility: hidden; }
         #svp .is-sev :is(.svp-card .svp-bars, .svp-card .svp-meta) { opacity: .6; }
         #svp .is-sev .svp-mw-open > i { visibility: hidden; }
         #svp .svp-sevst .svp-row > em { margin-left: auto; font-size: 15px; font-weight: 500; }
         html.sv-phone-new #calBulkCapBar { display: none !important; }
+        /* The prompts of a client (180), opened from Calendar settings: a sheet like the others. */
+        html.sv-phone-new body #calPromptOverlay:has(.cal-prompt-tabs) { align-items: flex-end; padding: 0 8px calc(8px + env(safe-area-inset-bottom, 0px)); background: var(--svp-scrim); }
+        html.sv-phone-new body #calPromptModal:has(.cal-prompt-tabs) { width: 100%; max-width: 480px; max-height: calc(100dvh - 72px); border: 0 !important; border-radius: 30px !important; background: var(--svp-lift) !important; color: var(--svp-ink); }
+        html.sv-phone-new body #calPromptModal:has(.cal-prompt-tabs) .cal-prompt-head { padding: 24px 20px 4px; border: 0; }
+        html.sv-phone-new body #calPromptModal:has(.cal-prompt-tabs) .cal-prompt-head h3 { font-size: 24px; line-height: 1.2; letter-spacing: -.02em; color: var(--svp-ink); }
+        html.sv-phone-new body #calPromptModal:has(.cal-prompt-tabs) .cal-prompt-head p { font-size: 16px; color: var(--svp-soft); }
+        html.sv-phone-new body #calPromptModal:has(.cal-prompt-tabs) .cal-prompt-close { width: 44px; height: 44px; margin: -6px -8px 0 0; background: none; color: var(--svp-ink); }
+        html.sv-phone-new body #calPromptModal:has(.cal-prompt-tabs) .cal-prompt-body { gap: 12px; padding: 4px 20px 12px; overscroll-behavior: none; }
+        html.sv-phone-new body #calPromptModal .cal-prompt-tabs { gap: 20px; margin: 0; }
+        html.sv-phone-new body #calPromptModal .cal-prompt-tab { position: relative; min-height: 44px; padding: 0; border: 0; border-radius: 0 !important; background: none; color: var(--svp-soft); font-size: 16px; font-weight: 600; }
+        html.sv-phone-new body #calPromptModal .cal-prompt-tab.is-active { background: none; color: var(--svp-ink); font-weight: 800; }
+        html.sv-phone-new body #calPromptModal .cal-prompt-tab.is-active::after { content: ''; position: absolute; left: 0; right: 0; bottom: 3px; height: 3px; border-radius: 2px; background: var(--svp-ink); }
+        html.sv-phone-new body #calPromptModal:has(.cal-prompt-tabs) :is(.cal-prompt-banner, .cal-prompt-hint) { display: block; padding: 0; border: 0; background: none; font-size: 15px; font-weight: 500; line-height: 1.45; color: var(--svp-soft); }
+        html.sv-phone-new body #calPromptModal:has(.cal-prompt-tabs) :is(.cal-prompt-textarea, .cal-gen-note) { flex: none; box-sizing: border-box; width: 100%; padding: 14px 16px; border: 0; border-radius: 16px; background: var(--svp-card); color: var(--svp-ink); font: 500 16px/1.5 'Plus Jakarta Sans', system-ui, sans-serif; resize: none; }
+        html.sv-phone-new body #calPromptModal:has(.cal-prompt-tabs) .cal-prompt-textarea { height: 38dvh; min-height: 170px !important; }
+        html.sv-phone-new body #calPromptModal:has(.cal-prompt-tabs) .cal-gen-label { margin: 6px 0 -4px; font-size: 17px; font-weight: 700; color: var(--svp-ink); }
+        html.sv-phone-new body #calPromptModal:has(.cal-prompt-tabs) .cal-gen-opt { font-size: 15px; font-weight: 500; color: var(--svp-soft); }
+        html.sv-phone-new body #calPromptModal:has(.cal-prompt-tabs) .cal-prompt-foot { flex-wrap: nowrap; gap: 10px; padding: 10px 20px 20px; border: 0; }
+        html.sv-phone-new body #calPromptModal:has(.cal-prompt-tabs) .cal-prompt-foot > * { flex: 1 1 0; margin: 0; }
+        html.sv-phone-new body #calPromptModal:has(.cal-prompt-tabs) .cal-prompt-foot > :empty { display: none; }
+        html.sv-phone-new body #calPromptModal:has(.cal-prompt-tabs) .cal-prompt-foot .cal-prompt-btn { width: 100%; min-height: 52px; padding-inline: 4px; white-space: nowrap; border: 0; border-radius: 15px !important; background: var(--svp-second); color: var(--svp-ink); font-size: 16px; font-weight: 700; text-align: center; }
+        html.sv-phone-new body #calPromptModal:has(#calPromptSaveBtn) .cal-prompt-foot-right .cal-prompt-btn:not(.is-primary) { display: none; }
+        html.sv-phone-new body #calPromptModal:has(.cal-prompt-tabs) .cal-prompt-foot .cal-prompt-btn.is-primary { background: var(--svp-main); color: var(--svp-onmain); }

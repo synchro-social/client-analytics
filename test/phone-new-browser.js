@@ -720,6 +720,25 @@ function ok(c, m) { if (!c) { failures.push(m); console.error('FAIL  ' + m); } e
     await p6.close();
   }
 
+  // A manager's day.
+  {
+    const p7 = await at(390, 844, 'new');
+    await p7.waitForFunction(() => document.querySelector('#svp .svp-card .svp-name'), null, { timeout: 15000 }).catch(() => {});
+    const sheets = () => p7.evaluate(() => document.querySelectorAll('#svp .svp-sheet').length);
+    await p7.locator('#svp [data-svp=menu]').first().click(); await sleep(500);
+    await p7.locator('#svp [data-m=links]').click(); await sleep(500);
+    await p7.locator('#svp .svp-sheet [data-a=several]').click(); await sleep(900);
+    const sel = await p7.evaluate(() => ({ on: !!calState.selectMode, menu: document.querySelector('#svp .svp-menu')?.getBoundingClientRect().right > 0 && !!document.querySelector('#svp .svp-mscrim')?.getClientRects().length }));
+    ok(sel.on && !sel.menu && !await sheets(), `Select posts in the menu closes the menu and its sheet (${JSON.stringify(sel)})`);
+    await p7.goBack(); await sleep(500);
+    await p7.evaluate(() => _calOpenCaptionPromptModal()); await sleep(900);
+    const words = await p7.evaluate(() => document.getElementById('calPromptModal').innerText);
+    ok(/Prompt for captions/.test(words) && !/\u2014|card/.test(words), 'the prompt of a client says it our way, without "card" or a long dash');
+    await p7.goBack(); await sleep(500);
+    ok(!await p7.evaluate(() => document.getElementById('calPromptOverlay')?.classList.contains('open')), 'Back closes the prompt');
+    await p7.close();
+  }
+
   ok(!errs.length, 'no page errors (' + errs.slice(0, 3).join(' | ') + ')');
   await S.ctx.close();
   if (failures.length) { console.error(`\n${failures.length} check(s) failed`); process.exit(1); }

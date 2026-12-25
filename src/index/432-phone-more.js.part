@@ -40,7 +40,7 @@ import { svpPlatforms, svpWorkFiles } from './434-phone-extras.js';
         const p = svpPost(pid);
         if (!p || _isClientLink) return;
         _svpArchiving.delete(String(pid));
-        const own = svpOwnStatus(p), ver = _svpVer(p), video = svpUrl((ver || svTrialShownFiles(p) || p)[ver ? 'frame_url' : 'asset_url']), thumb = svpUrl(ver ? ver.effective?.thumbnail_url ?? ver.thumbnail_url : p.thumbnail_url), cta = (ver && !ver.on_card ? svpVersionWish(p, ver, 'cta') : svpWish(p, 'cta')).trim(), L = ver ? ' ' + ver.letter : '', color = svpWish(p, 'color', _calPostColor(p)), alt = String(p.caption_alt || '').trim() || String(p.caption_alt_platform || '').trim();
+        const own = svpOwnStatus(p), ver = _svpVer(p), video = svpUrl((ver || svTrialShownFiles(p) || p)[ver ? 'frame_url' : 'asset_url']), thumb = svpUrl(ver ? ver.effective?.thumbnail_url ?? ver.thumbnail_url : p.thumbnail_url), cta = (ver && !ver.on_card ? svpVersionWish(p, ver, 'cta') : svpWish(p, 'cta')).trim(), L = ver ? ' ' + ver.letter : '', color = svpWish(p, 'color', _calPostColor(p)), alt = String(p.caption_alt || '').trim();
         const where = u => _calIsFrameLink(u) ? 'Frame.io' : _calLinkLabel(u);
         const told = k => _calUrgentSentForCurrentRound(p, k), ping = _calShowUrgent(p, 'video'), kasper = CAL_REVIEW_COMPONENTS.some(c => _calShowKasperUrgent(p, c));
         const tile = (tag, a, icon, words) => `<${tag} data-a="${a}">${svpIcon(icon, 26)}<span>${words}</span></${tag.split(' ')[0]}>`;
@@ -50,12 +50,12 @@ import { svpPlatforms, svpWorkFiles } from './434-phone-extras.js';
             ${ping ? svpRowHtml('ping', 'bolt', told('editor') ? 'The editor was told it is urgent' : 'Tell the editor it is urgent', '', told('editor') ? 'is-off' : '') : ''}
             ${kasper ? svpRowHtml('kasper', 'bolt', told('kasper') ? 'Kasper was told it is urgent' : 'Tell Kasper it is urgent', '', told('kasper') ? 'is-off' : '') : ''}
             ${_trlShape(p)?.enabled ? svpRowHtml('trial', 'people', 'Trial versions', own ? '' : String(svpVersions(p).length || '')) : ''}
-            ${svpRowHtml('files', 'box', 'Work and files')}
+            ${svpRowHtml('files', 'folder', 'Work and files')}
             ${svpRowHtml('where', 'out', 'Platforms', _calPostPlatforms(p).map(k => CAL_PLATFORM_BY_KEY[k]?.label).filter(Boolean).join(', '))}
             ${svpRowHtml('asset_url', 'video', `Video${L} link`, video ? where(video) : 'Add it')}
             ${svpRowHtml('thumbnail_url', 'graphic', `Thumbnail${L} link`, thumb ? where(thumb) : 'Add it')}
             ${cta ? '' : svpRowHtml('cta', 'msg', 'Call to action' + L, 'Add it')}
-            ${alt ? svpRowHtml('caption_alt', 'caption', 'Other caption') : ''}
+            ${alt ? svpRowHtml('caption_alt', 'caption', 'Second caption') : ''}
             <div class="svp-row svp-colors" role="radiogroup" aria-label="Colour">${svpIcon('drop')}<span>Colour</span>${['', ...CAL_COLORS].map(c => `<button type="button" role="radio" data-color="${c}" aria-checked="${c === color}" aria-label="${c ? c[0].toUpperCase() + c.slice(1) : 'No colour'}"${c ? ` style="--c:${CAL_COLOR_HEX[c]}"` : ''}></button>`).join('')}</div>
             ${svpRowHtml('archive', 'box', 'Archive')}</div>`,
             wire(el, sheet) {

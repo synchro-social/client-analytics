@@ -855,7 +855,7 @@
         if (m.dock) {
             const review = root.querySelector('[data-cal-view=smmreview]');
             const count = Number(review?.querySelector('.cal-view-badge')?.textContent || 0);
-            const dockVisible = state.view === 'organizer' && !detail && !state.selectMode && !!state.client && !state.loading && !state.error;
+            const dockVisible = state.view === 'organizer' && !detail && !state.selectMode && !!state.client && !state.loading && !state.error && (count > 0 || !globalThis.svPhoneNew?.());
             if (m.dock.hidden !== !dockVisible) m.dock.hidden = !dockVisible;
             const text = count ? count + ' ready for you' : 'Review content';
             if (m.dock.querySelector('strong').textContent !== text) m.dock.querySelector('strong').textContent = text;

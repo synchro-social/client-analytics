@@ -142,7 +142,7 @@ import { svpName } from './415-phone-edit.js';
         }
         function words(it, k) {
             const p = it.post, more = [], t = k === 'title' ? String(p.youtube_title || '').trim() || String(p.name || '').trim() : String(p.caption || '').trim();
-            if (k === 'caption') { if (String(p.caption_alt || '').trim()) more.push(['Other caption', p.caption_alt]); if (String(p.cta || '').trim()) more.push(['Call to action', p.cta]); }
+            if (k === 'caption') { if (String(p.caption_alt || '').trim()) more.push(['Second caption', p.caption_alt]); if (String(p.cta || '').trim()) more.push(['Call to action', p.cta]); }
             return (t ? `<p>${svpEsc(t)}</p>` : `<p class="is-none">${k === 'title' ? 'No title yet' : 'No caption yet'}</p>`) + more.map(([h, x]) => `<h3>${h}</h3><p>${svpEsc(String(x).trim())}</p>`).join('');
         }
         async function slides(card, it) {
