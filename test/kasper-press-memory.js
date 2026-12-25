@@ -154,6 +154,9 @@ const press = o => Object.assign({ act: 'approve', pid: 'p1', slug: 'x', comps: 
     assert.ok(same('video', { video_status_at: before }), 'sent to him before he pressed');
     assert.ok(!same('video', { video_status_at: after }), 'sent to him again since');
     assert.ok(!a._kasperPartSame({ at, seen: {} }, 'video', post));
+    const approved = { at, act: 'change', seen: { caption: Object.assign({}, p.seen.caption, { status: 'Client Approval' }) } };
+    assert.ok(a._kasperPartSame(approved, 'caption', post), 'a change he asked for over his own approval, which never landed');
+    assert.ok(!a._kasperPartSame(approved, 'caption', Object.assign({}, post, { caption: 'Other words' })) && !a._kasperPartSame(Object.assign({}, approved, { act: 'approve' }), 'caption', post));
     const undone = Object.assign(plain(p), { seen: Object.assign(plain(p.seen), { video: Object.assign({}, p.seen.video, { undone: a.clock.now + 5000 }) }) }), later = ms => ({ video_status_at: new Date(a.clock.now + ms).toISOString() });
     assert.ok(a._kasperPartSame(undone, 'video', Object.assign({}, post, later(1000))), 'the later time is his own Undo landing');
     assert.ok(!a._kasperPartSame(undone, 'video', Object.assign({}, post, later(6000))), 'but not one long after it');

@@ -1902,6 +1902,7 @@ import { svTrialErrorText, svTrialPrimeAll, svTrialRouted, svTrialScrap, svTrial
     function _kasperWordsBack(item, comp, body, part) {
         if (_kasperPressStays(item.post.id)) return;   // another person's words (306)
         if (typeof part === 'string' && window.svReviewWordsBack) window.svReviewWordsBack(item.post.id, part, body);
+        if (typeof part === 'string') globalThis.svpTell?.('words', { id: item.post.id, comp, body });
         if (!item._drafts) item._drafts = { video: '', graphic: '', caption: '' };
         const typed = String(item._drafts[comp] || '').trim();
         item._drafts[comp] = typed && typed !== body ? body + '\n' + typed : body;

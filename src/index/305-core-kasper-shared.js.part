@@ -838,6 +838,13 @@ import { KASPER_SUBTABS } from './320-core-kasper-subtabs.js';
                 break;
             }
             const verdict = _kasperJudgeConflict(wire, base, fresh);
+            // The part is where he saw it when he asked for the change (his own approval landed late): nobody else's change.
+            const answered = repairContext && repairContext.answered;
+            if (answered) verdict.conflicts = verdict.conflicts.filter(c => {
+                const own = answered[c.field.replace(/_status$/, '')] === c.theirs && !c.edited;
+                if (own) verdict.send.push(c.field);
+                return !own;
+            });
             if (verdict.conflicts.length) {
                 const clash = clashError(verdict.conflicts, fresh);
                 clash._calRetryIssued = retryIssued;

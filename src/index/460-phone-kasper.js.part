@@ -274,6 +274,7 @@ import { svpChanged, svpReview } from './455-phone-review.js';
     const _svpRvAt = (kind, id, part) => { try { sessionStorage.setItem(_SVP_RVAT, JSON.stringify({ kind, id, part, client: calState.client })); } catch (e) {} };
     svpOn((kind, d) => {
         if (kind === 'undone') _svpK.rv?.undone(d.id, d.comps);
+        if (kind === 'words') _svpKBack('k|' + d.id + '|' + d.comp, d.body);      // from before a reload, and refused: in the box again
         if (kind !== 'review') return;
         try { _svpRvWant = d ? JSON.parse(sessionStorage.getItem(_SVP_RVAT)) : null; } catch (e) { _svpRvWant = null; }
         if (_svpRvWant?.kind !== d) _svpRvWant = null;
