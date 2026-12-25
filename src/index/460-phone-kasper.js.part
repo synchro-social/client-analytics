@@ -1,5 +1,5 @@
 import { _toastEl } from './040-shared-briefs.js';
-import { _calComponentsFor, _calNormStatus, _calReadFreshCardStamp, _writeUiPrincipalKey } from './120-calendar-flags-write-repair.js';
+import { _calComponentsFor, _calNormStatus, _calReadFreshCardStamp, _writeUiPrincipalKey, _writeUiTab, _writeUiTabNames } from './120-calendar-flags-write-repair.js';
 import { _calCommentsFor, _calCompLinked, _calMsgIsTweak, _calPendingEdits, _calSaveInFlight, _calSetFocusRequest, calClientSlug, calState } from './130-calendar-model-cache.js';
 import { _calKasperUrgentActive, _calKasperUrgentStamp } from './140-calendar-legacy-outbox.js';
 import { loadCalendarPosts } from './150-calendar-hydration-import.js';
@@ -13,7 +13,7 @@ import { _calHasMedia, _calNoteAuthorName, _calOpenCommentCount, _calResolveDest
 import { _isClientLink } from './260-production-refresh-boot.js';
 import { _sxrCommentsFor, _sxrMsgIsTweak } from './280-samples-cards-notes.js';
 import { _sxrKasperAddCommentComp, _sxrKasperApproveAfterTweaksComp, _sxrKasperApproveComp, _sxrKasperClose, _sxrKasperDismiss, _sxrKasperLoadQueue, _sxrKasperReadFresh, _sxrKasperRequestTweakComp, _sxrKasperSendUrgentSlack, _sxrKasperState, _sxrKasperUndecidedComps, _writeUiResumeSourceRepairs } from './290-samples-writes-review.js';
-import { _kasperFreshDrawn, _kasperPaintReview, _kasperReloadReview, _kasperSamplesMerged, _kasperState } from './305-core-kasper-shared.js';
+import { KASPER_FRESH_COLUMNS, _kasperFreshDrawn, _kasperPaintReview, _kasperReloadReview, _kasperSamplesMerged, _kasperState } from './305-core-kasper-shared.js';
 import { KASPER_UNDO_LANDS_MS, _kasperPartSame, _kasperPartSeen, _kasperPressDone, _kasperPressKeep, _kasperPressWrite } from './306-core-kasper-presses.js';
 import { svpAll, svpAsk, svpEsc, svpGo, svpHead, svpHere, svpIcon, svpIso, svpMove, svpOn, svpOne, svpPage, svpPicIn, svpPost, svpRoot, svpSay, svpSheet, svpTag, svpToastAt, svpView, svpWhen } from './410-phone-base.js';
 import { SVP_ROOM_YES, svpHearSave, svpNoRoom, svpRoom, svpRoomFor } from './413-phone-unsaved.js';
@@ -201,14 +201,20 @@ import { svpChanged, svpReview } from './455-phone-review.js';
         const press = !svTrialRouted(it.post) || _svpKChecking() || parts.some(c => _svpKBusy(id, c)) ? _svpKOwn(id, Object.assign(_kasperPressKeep({ act: 'approve', pid, slug: it.slug, client: it.client, name: String(it.post.name || ''), comps: parts, checked: 1,
             seen: Object.fromEntries(parts.map(c => [c, _kasperPartSeen(post, c)])) }), { item: it })) : null;
         return _svpKRun(id, (async () => {
-            const on = press ? press.comps = await _svpKTurn(id, press) : parts;
+            let on = press ? press.comps = await _svpKTurn(id, press) : parts;
+            // Several: one look at all of them first. What was changed or taken back meanwhile stays behind, the rest goes. No answer: each is looked at before it goes (330).
+            const row = press && on.length > 1 && await _calReadFreshCardStamp(it.slug, pid, KASPER_FRESH_COLUMNS);
+            if (row && row.status !== 'Archived') {
+                on = press.comps = on.filter(c => row[c + '_status'] === 'Client Approval' || _kasperPartSame(press, c, row));
+                press.checked = Date.now();
+            }
             if (on.length) await window._kasperApproveComp(pid, on.length > 1 ? on : on[0], 'client', press); else _kasperPressDone(press);
             const why = on.length ? _svpKDone(id, on) : '', now = _svpKFind(id);
             if (!now && !why) _svpK.sent.set(id, it);
-            if (/not there any more/.test(why)) _kasperReloadReview();
+            if (/not there any more/.test(why) || on.length < parts.length) _kasperReloadReview();
             // Refused because it was taken back, or answered by someone else: a new version is not what he has to look at.
             if (now && !Array.isArray(part) && why === _svpKMoved(part) && _calNormStatus(now.post[part + '_status'] || '') !== 'Kasper Approval') return _svpKNot(part);
-            const say = c => !on.includes(c) ? _svpKMoved(c) : now && _calNormStatus(now.post[c + '_status'] || '') === 'Kasper Approval' ? why || 'Not saved. Try again.' : '';
+            const say = c => !on.includes(c) ? row && _calNormStatus(row[c + '_status'] || '') !== 'Kasper Approval' ? _svpKNot(c) : _svpKMoved(c) : now && _calNormStatus(now.post[c + '_status'] || '') === 'Kasper Approval' ? why || 'Not saved. Try again.' : '';
             return Array.isArray(part) ? Object.fromEntries(parts.map(c => [c, say(c)])) : why || say(part);
         })());
     }
@@ -541,7 +547,7 @@ import { svpChanged, svpReview } from './455-phone-review.js';
         try { all = JSON.parse(localStorage.getItem(_SVP_SMMOUT) || '{}') || {}; if (k) { if (v) all[k] = v; else delete all[k]; localStorage.setItem(_SVP_SMMOUT, JSON.stringify(all)); } } catch (e) {}
         return all;
     }
-    const _svpSmmTry = (id, c, words) => _svpSmmOut(id + '|' + c, { id, c, words: words || '', client: calState.client, was: svpPost(id)?.[c + '_status'] || '', page: _svpSmmPage, at: Date.now() });
+    const _svpSmmTry = (id, c, words) => _svpSmmOut(id + '|' + c, { id, c, words: words || '', client: calState.client, was: svpPost(id)?.[c + '_status'] || '', page: _svpSmmPage, tab: _writeUiTab(), at: Date.now() });
     // It ended. Not at once: a page that is going away hears its saves fail too, and that one still has to be told.
     const _svpSmmOver = k => { const at = _svpSmmOut()[k]?.at; setTimeout(() => { if (_svpSmmOut()[k]?.at === at) _svpSmmOut(k, null); }, 1000); };
     const _svpSmmIn = (p, e) => e.words ? _calCommentsFor(p, e.c).some(m => String(m?.body || '').trim() === e.words.trim() && Date.parse(m.created_at) >= e.at - 2000) : p[e.c + '_status'] !== e.was;
@@ -557,12 +563,14 @@ import { svpChanged, svpReview } from './455-phone-review.js';
     const _svpSmmHalfSay = e => {
         const st = e.c + '_status', part = COMP_LABELS[e.c].toLowerCase(), still = () => { const p = svpPost(e.id); if (p?.[st] === e.was) return p; svpSay('This post was changed meanwhile'); };
         svpSay('Your last change is only half saved', 'Show', () => {
+            _svpSmmOut(e.id + '|' + e.c, null);       // seen. Another message may take this one's place first: then it is told once more after a reload
             const p = still();
             if (p) svpAsk({ title: svpName(p), post: p, text: `Your words are on the ${part}, but it still says For SMM Approval.${/video|graphic/.test(e.c) ? ' Tweaks Needed tells the team in Slack.' : ''}`, yes: 'Set to Tweaks Needed', no: 'Leave it', act: () => { if (still()) svpSetStatus(e.id, e.c, 'Tweaks Needed'); } });
         }, 20000);
     };
     /* Asked each time a client opens, and once when this file is here: on a slow line the posts were first, and nothing is
-       told after them. One message at a time; what was not told yet keeps its note. */
+       told after them. One message at a time; what was not told yet keeps its note. An answer of another window that is
+       still open may be on its way: that one is left alone for two minutes, as its saves are (120). */
     let _svpSmmAsked = '', _svpSmmRun = 0;
     async function _svpSmmCut() {
         const C = calState, client = C.client;
@@ -573,7 +581,10 @@ import { svpChanged, svpReview } from './455-phone-review.js';
         if (!client || !cut().length) return;
         await wait(6000);                   // what had reached the server just before the page went shows on the card by then
         for (let all; on() && (all = cut()).length;) {
-            if (C.fromCache || C.loading || C.postsClient !== client || _toastEl || svpOne('.svp-sheet') || document.hidden) { await wait(400); continue; }
+            const open = await _writeUiTabNames() || [];
+            all = all.filter(([, e]) => e.left || e.tab === _writeUiTab() || !open.includes(e.tab) || Date.now() - e.at > 12e4);
+            if (!on()) break;
+            if (!all.length || C.fromCache || C.loading || C.postsClient !== client || _toastEl || svpOne('.svp-sheet') || document.hidden) { await wait(400); continue; }
             const lost = all.filter(([, e]) => { const p = svpPost(e.id); return p && !_svpSmmIn(p, e); }), half = all.find(([, e]) => _svpSmmHalf(svpPost(e.id), e));
             (lost.length ? lost : half ? [half] : all).forEach(([k]) => _svpSmmOut(k, null));
             if (lost.length) svpSay(lost.length === 1 ? 'Your last answer was not sent' : `Your last ${lost.length} answers were not sent`, 'Show', () => svpSmmReview(lost[0][1].id), 20000);
@@ -666,8 +677,8 @@ import { svpChanged, svpReview } from './455-phone-review.js';
                     const e = _svpSmmOut()[k], st = c + '_status', now = await _calReadFreshCardStamp(calClientSlug(calState.client), id, [st]), p = svpPost(id);
                     if (left()) return left.say();
                     if (!now || !p || !_svpSmmHalf({ ...p, [st]: now[st] }, e)) return bad(svpPlain(S.errors[k]));
-                    p[st] = now[st]; _svpSmmOut(k, null); svpRvKept('m|' + k, ''); _svpSmmHalfSay(e);
-                    return 'Your words are saved, the status is not.';
+                    p[st] = now[st]; svpRvKept('m|' + k, '');
+                    return { why: 'Your words are saved, the status is not.', tell: () => _svpSmmHalfSay(e) };
                 }
                 if (!left() && !svpPost(id)) return bad(gone);
                 _svpSmmOut(k, null);

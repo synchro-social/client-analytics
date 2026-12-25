@@ -1616,14 +1616,16 @@ import { svTrialErrorText, svTrialPrimeAll, svTrialRouted, svTrialScrap, svTrial
         return names.length > 1 ? names.slice(0, -1).join(', ') + ' and ' + names[names.length - 1] : names[0];
     };
     /* A press that has waited a minute for a connection is compared with the card as it is now before it goes: the part is
-       what he answered, or already where he sent it (`target`). Otherwise it is not applied, and he is told. */
+       what he answered, or already where he sent it (`target`). Otherwise it is not applied, and he is told. Each part of
+       an "All" by itself: one that was looked at says nothing about the next. */
     function _kasperFits(press, target, doing) {
         if (!press) return null;
+        const looked = {};
         return async comps => {
-            if (Date.now() - (press.checked || Date.parse(press.at)) < KASPER_LOOK_AGAIN_MS) return;
+            if (comps.every(c => Date.now() - (looked[c] || press.checked || Date.parse(press.at)) < KASPER_LOOK_AGAIN_MS)) return;
             const now = await _kasperReadOne(press.slug, press.pid).catch(e => { throw Object.assign(e, { network: true }); });
             const moved = now ? comps.filter(c => now.post[c + '_status'] !== target(c) && !_kasperPartSame(press, c, now.post)) : comps;
-            if (!moved.length) { press.checked = Date.now(); return; }
+            if (!moved.length) { comps.forEach(c => { looked[c] = Date.now(); }); return; }
             throw Object.assign(new Error('Not saved: the ' + _kasperPartWords(moved).toLowerCase() + ' changed after you pressed, so ' + doing + ' was not applied. ' + (now ? 'The card now shows the current version.' : 'The card is no longer there.')),
                 { _kasperConflict: { fields: moved.map(c => c + '_status'), conflicts: [], fresh: now ? now.post : null } });
         };
