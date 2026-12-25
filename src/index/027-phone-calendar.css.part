@@ -50,7 +50,7 @@
         #svp .svp-open.is-under .svp-pan:not(.is-hand) { scroll-snap-type: y proximity; }
         #svp .svp-gap { height: calc(100% - var(--peek)); scroll-snap-align: start; }
         #svp .svp-mid { position: absolute; left: 0; top: var(--half); width: 1px; height: 1px; scroll-snap-align: start; pointer-events: none; }
-        #svp .svp-panel { position: relative; isolation: isolate; min-height: calc(66% + 1px); border-radius: 32px 32px 0 0; padding-bottom: calc(34px + env(safe-area-inset-bottom, 0px)); transition: transform .32s var(--svp-ease); }
+        #svp .svp-panel { position: relative; isolation: isolate; min-height: calc(66% + 1px); border-radius: 32px 32px 0 0; padding-bottom: calc(34px + var(--tail, 0px) + env(safe-area-inset-bottom, 0px)); transition: transform .32s var(--svp-ease); }
         #svp .svp-open[data-under] .svp-panel { transform: translateY(100%); }
         /* The end of the panel, once more, standing still behind it: pulled past its end, or while the phone changes its height, more panel shows and never the picture. */
         #svp .svp-floor { position: absolute; inset: auto 0 0; height: calc(var(--peek) - 34px); overflow: hidden; isolation: isolate; visibility: hidden; }

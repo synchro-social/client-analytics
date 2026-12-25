@@ -202,6 +202,16 @@ import { svpNotes, svpNotesNew, svpNotesStuck } from './435-phone-notes.js';
            is done here, once it stands still: a glide of our own that was held up goes on to where it was going, a finger on
            the left edge (450) scrolls by hand and has no run-out, and the name does not stay half under the header. */
         const to = top => { aim = top; pan.scrollTo({ top, behavior: svpCalm.matches ? 'instant' : 'smooth' }); };
+        // Where the name begins to go under the header, and where the day stands right below it.
+        const name = () => { const under = Math.ceil(N.gap - (N.top ||= svpOne('.svp-head', el).offsetHeight)); return [under, under + 32 + svpOne('.svp-in h1', el).offsetHeight]; };
+        /* A panel that ends in between would rest with an empty band where its name stood. A little too long, it gives that up
+           at its foot and its name stays; else it gets longer there, until the day stands below the header. */
+        let tail = 0;
+        new ResizeObserver(() => {
+            if (_svpNow !== N) return;
+            const [under, past] = name(), end = pan.scrollHeight - pan.clientHeight - tail, over = end - under - 25, more = over <= 1 || end >= past ? 0 : over < 23 ? -over : past - end;
+            if (more !== tail) svpOne('.svp-panel', el).style.setProperty('--tail', (tail = more) + 'px');
+        }).observe(svpOne('.svp-in', el));
         const near = () => { clearTimeout(rest); if (touching) return; rest = setTimeout(() => {
             if (_svpNow !== N || touching) return;
             const y = pan.scrollTop, h = _svpPanel.half(), was = aim;
@@ -210,8 +220,8 @@ import { svpNotes, svpNotesNew, svpNotesStuck } from './435-phone-notes.js';
             if (y > 1 && y < h - 1) return to(y < h / 2 ? 0 : h);
             pan.classList.remove('is-hand');
             if (!el.classList.contains('is-named')) return;
-            const under = Math.ceil(N.gap - N.top), past = under + 32 + svpOne('.svp-in h1', el).offsetHeight;
-            if (y < past && past < pan.scrollHeight - pan.clientHeight) to(y < (under + past) / 2 ? under : past);
+            const [under, past] = name();
+            if (y < past - 1 && past <= pan.scrollHeight - pan.clientHeight) to(y < (under + past) / 2 ? under : past);
         }, 110); };
         pan.addEventListener('scroll', () => { const y = pan.scrollTop; if (y !== last) { down = y < last; last = y; } _svpHeadOn(); near(); _svpToastPlace(true); }, { passive: true });
         pan.addEventListener('touchstart', e => { touching = true; aim = null; if (!e.isTrusted) pan.classList.add('is-hand'); }, { passive: true });
