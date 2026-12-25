@@ -5,7 +5,7 @@
  * Checks: with the switch off, /crm is the Leads page as before and the page never asks for the hub; with it on, /crm
  * opens on the clients and every part has its own address; the three numbers follow the pointer and say "No record"
  * where nothing was recorded; a plain scroll moves the list and never the time, Ctrl and scroll zooms, Shift and scroll
- * goes through time; a click opens a client and Back returns; a line on the paths opens that person's story; "See as a
+ * goes through time; a click opens a client and Back returns; the arrows and Enter open one too; on a phone a tap shows the details; a line on the paths opens that person's story; "See as a
  * list" is the old list; a failed read says so and can be tried again; a sign-out drops what was on screen; old /leads
  * addresses still work; at 390px nothing overflows sideways.
  *
@@ -147,12 +147,16 @@ async function run(browser, origin, viewport, on) {
   const m1 = page.locator('[data-hub-manager]').first(); await m1.click();
   expect(await m1.getAttribute('aria-pressed') === 'true', label + ': a manager can be picked out'); await m1.click();
 
+  await page.locator('#crmHubCanvas').focus(); await page.keyboard.press('ArrowDown'); await page.keyboard.press('ArrowDown'); await page.keyboard.press('Enter'); await page.waitForSelector('#crmHubTop h1');
+  expect(/^\/crm\/client\/./.test(at()), label + ': the arrows and Enter open a client'); await page.keyboard.press('Escape'); await page.waitForSelector('[data-hub-number]');
+  await page.mouse.click(box.x + 30, box.y + 128 + 4 + 12, { button: 'right' }); await page.waitForTimeout(80); expect(at() === '/crm', label + ': a right click opens nothing');
   // One client, by a click on their name.
   await page.mouse.click(box.x + 30, box.y + 128 + 4 + 12); await page.waitForSelector('#crmHubTop h1');
   const who = await page.locator('#crmHubTop h1').innerText();
   expect(/^\/crm\/client\/./.test(at()) && D.clients.some(c => c.name === who), label + ': a click opens that client at their own address');
   if (arg('data')) { const paidMost = D.clients.filter(c => c.current && c.followers.length > 3).sort((a, b) => b.paid.length - a.paid.length)[0]; await page.goto(origin + '/crm/client/' + encodeURIComponent(paidMost.key), { waitUntil: 'domcontentloaded' }); await page.waitForSelector('#crmHubTop h1', { timeout: 30000 }); }
   await page.mouse.move(2, 2); await shoot('client');
+  if (phone) { const b = await page.locator('#crmHubDraw').boundingBox(); await page.touchscreen.tap(b.x + b.width * 0.6, b.y + b.height * 0.17 + 14); await page.waitForTimeout(150); expect(await page.locator('#crmHubTip').isVisible(), label + ': a tap shows the details and keeps them'); await shoot('tap'); }
   await page.reload({ waitUntil: 'domcontentloaded' }); await page.waitForSelector('#crmHubTop h1', { timeout: 30000 });
   expect(/^\/crm\/client\/./.test(at()), label + ': a reload stays on the client');
   await page.locator('#crmHubRange [data-hub-back]').click(); await page.waitForSelector('[data-hub-number]');
@@ -162,6 +166,9 @@ async function run(browser, origin, viewport, on) {
   await page.locator('#crmTop [data-crm-nav="paths"]').click(); await page.waitForSelector('[data-hub-focus="won"]');
   expect(at() === '/crm/leads', label + ': the lead paths are at /crm/leads (' + at() + ')');
   await page.mouse.move(2, 2); await page.waitForTimeout(250); await shoot('paths');
+  { const b = await page.locator('#crmHubDraw').boundingBox(); let open = false;
+    for (let y = 60; y < b.height - 60 && !open; y += 14) { await page.mouse.click(b.x + b.width * 0.5, b.y + y); open = await page.locator('#crmHubSide ol').count() > 0; }
+    expect(open, label + ': a click on a line opens that person'); await page.keyboard.press('Escape'); }
   await page.locator('[data-hub-focus="won"]').click(); await page.waitForSelector('#crmHubSide [data-hub-lead]'); await page.waitForTimeout(700);
   expect(await page.locator('#crmHubSide [data-hub-lead]').count() === D.leads.filter(l => l.step === 5).length, label + ': became clients lists exactly those people');
   await shoot('won');
@@ -189,7 +196,13 @@ async function run(browser, origin, viewport, on) {
   await page.goto(origin + '/crm/client/nobody-like-this', { waitUntil: 'domcontentloaded' }); await page.waitForSelector('#crmHub .crm-empty', { timeout: 30000 });
   await page.locator('#crmHub [data-hub-back]').click(); await page.waitForSelector('[data-hub-number]');
   expect(at() === '/crm', label + ': an unknown client says so, with a way back');
-  // Leaving Leads: Escape no longer belongs to it. Signing out: nothing is left on screen.
+
+  // Straight to a person, as from a link in a new tab: Back goes to every client, at their own address.
+  await page.evaluate(() => history.replaceState(null, '', location.pathname));
+  await page.goto(origin + '/crm/person/' + D.leads[0].id, { waitUntil: 'domcontentloaded' }); await page.waitForSelector('#crmTop .crm-up', { timeout: 30000 });
+  await page.locator('#crmTop .crm-up').click(); await page.waitForSelector('[data-hub-number]');
+  expect(at() === '/crm', label + ': Back from a person opened directly is /crm (' + at() + ')');
+  // Signing out: nothing is left on screen.
   await page.evaluate(() => window._crmPurgeSensitiveState());
   expect(!(await page.locator('.crm-hub').count()) && await page.evaluate(() => localStorage.getItem('sv-crm-hub')) === null, label + ': a sign-out drops the picture and the note about the switch');
   expect(!errors.length, label + ': no page errors' + (errors.length ? ' (' + errors.join(' | ') + ')' : ''));

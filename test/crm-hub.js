@@ -19,7 +19,8 @@ function ok(cond, msg) { assert.ok(cond, msg); passed++; }
   ok(!h.hubAllowed(null, team, 'Made Up') && !h.hubAllowed({}, team, 'Made Up') && !h.hubAllowed({ all: 'yes' }, team, 'Made Up'), 'no switch, an empty one or a wrong one: nobody');
   ok(h.hubAllowed({ staff: ['id-1'] }, team, 'made up') && !h.hubAllowed({ staff: ['id-1'] }, team, 'Second Person'), 'only the person the switch names');
   ok(!h.hubAllowed({ staff: ['id-1'] }, team, '') && !h.hubAllowed({ staff: [''] }, team, ''), 'a call without a name is refused');
-  ok(h.hubAllowed({ all: true }, team, 'Second Person'), 'all: true is every admin');
+  ok(!h.hubAllowed({ staff: ['id-1'] }, team, 'id-1'), 'the id on the switch, which anybody can read, is not a name');
+  ok(h.hubAllowed({ all: true }, team, 'Second Person'), 'all: true is everybody who may open Leads');
 
   // ── how far a lead got ──
   ok(h.stepOf({ stage: 'won' }) === 5 && h.stepOf({ stage: 'no_show' }) === 3 && h.stepOf({ stage: 'something new' }) === 0, 'stages become steps');

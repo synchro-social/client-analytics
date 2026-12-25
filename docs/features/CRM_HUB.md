@@ -15,7 +15,8 @@ Shown to whoever the switch **`leads_hub_v1`** names (`{ "staff": [ids] }` or `{
 `/leads` addresses keep working: `/leads` opens the lead paths, `/leads?v=today` opens Today.
 
 **Moving around.** Scroll goes up and down the clients. Ctrl (Cmd) and scroll, or a pinch, zooms where the pointer is.
-Shift and scroll, or a drag, goes through time. Arrow keys and + and - do the same.
+Shift and scroll, or a drag, goes through time. With the keyboard: up and down pick a client, Enter opens them,
+left and right go through time, + and - zoom. On a phone a tap shows what a mouse would show by pointing.
 
 ## What is where
 
@@ -38,4 +39,9 @@ row `meta / hub` says up to which day they were read (`payments_to`), and the pa
 - A date that was estimated is marked (`start_known`, `end_known`): the bar fades out, or the words say "around".
 - A client added in SyncView appears by itself; one that is switched off ends on the day its row changed.
 - More than 20 posted cards on one day is an old batch typed in at once: they count as videos without a date.
-- The switch is checked by the function too, by the signed-in name, because the answer carries what clients paid.
+
+## Who
+
+The function asks twice, because the answer carries what clients paid: first the Leads key check (an admin key, or a person granted
+Leads), then the switch, by the signed-in name. With a shared admin key that name is what the browser says it is, as everywhere in
+Leads; only a personal staff pass proves it. So the switch decides who is shown the page, and the admin key is what keeps others out.

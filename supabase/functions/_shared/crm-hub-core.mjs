@@ -61,14 +61,14 @@ export function storyOf(person, events, came, group, today) {
   return out.filter((s, i) => !i || s[0] !== out[i - 1][0] || s[1] !== out[i - 1][1]);
 }
 
-/** Who sees /crm while the switch (leads_hub_v1) names people: the ids on it, as team names. */
+/** Who sees /crm while the switch (leads_hub_v1) names people: the ids on it, as team names. The caller already passed
+    the Leads key check; the name is the signed-in name every Leads action goes by (docs/features/CRM_HUB.md, "Who"). */
 export function hubAllowed(flag, admins, actor) {
   const f = obj(flag);
   if (f.all === true) return true;
   const who = text(actor).toLowerCase();
   if (!who) return false;
   const named = new Set(list(f.staff).map((x) => text(x).toLowerCase()));
-  if (named.has(who)) return true;
   return list(admins).some((m) => text(m.name).toLowerCase() === who && named.has(text(m.id).toLowerCase()));
 }
 

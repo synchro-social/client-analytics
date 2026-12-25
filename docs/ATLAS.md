@@ -2264,6 +2264,7 @@ Each linked file contains table-creating DDL, including retained backup and temp
 | <!-- atlas:migration supabase/migrations/20261224000000_frame_note_ticks.sql -->[`supabase/migrations/20261224000000_frame_note_ticks.sql`](../supabase/migrations/20261224000000_frame_note_ticks.sql) | `public.frame_note_ticks` (the editor's Done or "Can't do it" on a Frame.io note) |
 | <!-- atlas:migration supabase/migrations/20261224050000_client_onboarding_list.sql -->[`supabase/migrations/20261224050000_client_onboarding_list.sql`](../supabase/migrations/20261224050000_client_onboarding_list.sql) | `public.client_onboarding_tracker`, `public.client_onboarding_dates`, views `client_onboarding_list_v1`, `client_onboarding_missing_v1`, function `client_onboarding_workday` |
 | <!-- atlas:migration supabase/migrations/20261225010000_staff_passes.sql -->[`supabase/migrations/20261225010000_staff_passes.sql`](../supabase/migrations/20261225010000_staff_passes.sql) | `public.staff_logins`, `public.staff_passes` (personal staff sign-in) |
+| <!-- atlas:migration supabase/migrations/20261225180000_crm_hub_facts.sql -->[`supabase/migrations/20261225180000_crm_hub_facts.sql`](../supabase/migrations/20261225180000_crm_hub_facts.sql) | `public.crm_hub_facts` (older client dates, payments and handovers for `/crm`; server only) |
 
 ## Verification limits and keeping this map true
 

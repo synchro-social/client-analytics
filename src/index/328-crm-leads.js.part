@@ -76,7 +76,7 @@ import { _svLoadingSkeletonHtml } from './133-core-loading-skeletons.js';
         enrolments: [], marking: '', search: '', restored: {}, showTests: false,
         report: null, dupes: null, reportLoading: false, reportError: '', merging: '',
         clients: null, clientsLoading: false, clientsError: '', clSort: '', clFold: {}, linkFor: '', linkQuery: '', linkBusy: false,
-        hub: null, hubAt: 0, hubLoading: false, hubError: '', hubDrawn: false, clientKey: '', hubAsked: false
+        hub: null, hubAt: 0, hubLoading: false, hubError: '', hubDrawn: false, clientKey: '', hubAsked: false, hubWanted: ''
     };
     let _crmStepLayer = null;
     let _crmPanelLayer = null;
@@ -345,10 +345,12 @@ import { _svLoadingSkeletonHtml } from './133-core-loading-skeletons.js';
             return;
         }
         _crmReadCache();
-        const v = _crmViewFromUrl(); _crmState.hubDrawn = _crmHub();
+        _crmState.hubDrawn = _crmHub();
+        const v = (_crmState.hubDrawn && _crmState.hubWanted) || _crmViewFromUrl();   // the /crm view asked for before the switch could be read
         /* A /crm address in a browser that does not know the switch yet waits for it as a skeleton, never as another page. */
         const waits = !_crmState.hubDrawn && !svRsFlagsLoaded() && !_crmState.hubAsked && /^(clients|paths|client:.*)$/.test(v);
-        if (waits) { _crmState.tab = 'hubwait'; _crmState.hubAsked = true; svRsFlagsReady().then(() => { if (_crmState.tab === 'hubwait' && el.isConnected) _crmRenderPage(el); }); }
+        if (_crmState.hubDrawn) _crmState.hubWanted = '';
+        if (waits) { _crmState.tab = 'hubwait'; _crmState.hubAsked = true; _crmState.hubWanted = v; svRsFlagsReady().then(() => { if (_crmState.tab === 'hubwait' && el.isConnected) _crmRenderPage(el); }); }
         else if (!_crmApplyView(v || (_crmState.tab === 'home' && _crmState.hubDrawn ? 'paths' : _crmViewKey()))) _crmApplyView('home');
         el.innerHTML = '<div class="crm-page"><div class="crm-top" id="crmTop"></div><div class="crm-app">'
             + '<nav class="crm-side" id="crmSide" aria-label="Automations"></nav>'
@@ -542,6 +544,8 @@ import { _svLoadingSkeletonHtml } from './133-core-loading-skeletons.js';
         if (_crmState.tab === 'person' && key !== was) { _crmState.personPage = false; _crmClosePanel(true); }
         else if (_crmState.openId && !/^person:/.test(key)) _crmClosePanel(true);
         if (!_crmApplyView(key)) return;
+        key = _crmViewKey();   // the view that opened: 'home' is the clients at /crm
+        _crmState.hubWanted = '';
         if (_crmState.tab === 'step' && _crmState.treeOpen && CRM_STEPS[_crmState.stepIdx]) delete _crmState.treeOpen[CRM_STEPS[_crmState.stepIdx][0]];
         if (_crmState.tab === 'seq' && _crmState.treeOpen) _crmSeqGroups().forEach(g => g.items.forEach(x => { if (x.key === key) { delete _crmState.treeOpen[g.title]; delete _crmState.treeOpen[g.title + ' / ' + x.sub]; } }));
         if (!(opts && opts.fromHistory) && key !== was) {
