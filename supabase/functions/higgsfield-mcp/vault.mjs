@@ -32,7 +32,7 @@ export async function vault(deps, actionName, args) {
   let renamed = "";
   if (NAMED.has(actionName)) {
     // A file name sent as "filename" or "file" used to be dropped, and the vault answered "bad name".
-    const typed = String(body.name || args?.filename || args?.file || "").trim();
+    const typed = typedName(args);
     if (!typed) return 'Which file name should it be saved as? Pass it as "name" and call this again. Nothing was saved.';
     body.name = safeName(typed);
     if (body.name !== typed) renamed = `Saved under the name "${body.name}" (the Client Vault does not allow some of the characters or folders in "${typed.slice(0, 160)}"). Tell the person.\n`;
@@ -52,6 +52,9 @@ export async function vault(deps, actionName, args) {
 }
 
 const NAMED = new Set(["vault_save", "vault_upload_link"]);
+
+// The file name as the caller gave it, under any of the spellings Claude uses.
+export const typedName = (a) => String(a?.name || a?.filename || a?.file || "").trim();
 
 // The vault's name rules (client-vault paths.mjs): up to 3 parts split by "/", each at most 120 characters, starting
 // with a letter or digit, made of letters, digits, spaces and . _ ( ) & + , -

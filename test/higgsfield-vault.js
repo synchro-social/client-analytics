@@ -76,6 +76,11 @@ const dir = path.join(__dirname, '..', 'supabase', 'functions', 'higgsfield-mcp'
   const none = await sent({});
   assert.ok(/Which file name/.test(none.reply) && none.name === undefined, 'no name: asked, nothing sent');
 
+  const who = await import(path.join(dir, 'who.mjs'));
+  const recap = await import(path.join(dir, 'recap.mjs'));
+  assert.strictEqual(who.outcomeOf('studio_action', none.reply).ok, false, 'a missing name is logged as a failure');
+  for (const key of ['name', 'filename', 'file']) assert.ok(recap.isRecapSave('vault_save', { area: 'context', [key]: 'sessions/r.md' }), 'recap seen under ' + key);
+
   // A client's normal name: the vault only knows slugs, so the name is looked up and the call sent once more.
   const named = (known) => {
     const sent = [];
