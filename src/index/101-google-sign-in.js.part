@@ -1,0 +1,273 @@
+import { showToast } from './040-shared-briefs.js';
+import { svLayerOpen, svLayerRelease } from './041-core-layers.js';
+import {
+  CAL_SUPABASE_ANON_KEY, CAL_SUPABASE_URL, _syncviewCloseStaffAccount, _syncviewOpenStaffIdentity,
+  _syncviewStaffIdentityForHeaders, _syncviewStaffRoster
+} from './100-onboarding-staff-controls.js';
+import { _calEsc, _calEscAttr, _jsAttrArg } from './131-core-html.js';
+import { _svSkel, _svWait } from './133-core-loading-skeletons.js';
+import { _ccSelectHtml } from './305-core-kasper-shared.js';
+    /* SIGN IN WITH GOOGLE (owner, 24 Dec 2026; docs/ops/STAFF_SIGN_IN.md). Each person signs in with their own Google
+       account and gets a personal pass (svp_...), kept and sent where the role key is. An emergency code does the same
+       without Google. The role keys keep working beside it.
+
+       The switch is the flag staff_google_sign_in: { mode: off | preview | on, client_id, member_ids }. In preview it is
+       offered to the people listed: in their staff menu, and from then on in this browser's sign-in card. The server
+       holds the same list, so the switch only decides what is drawn. */
+    const SV_GOOGLE_FLAG = 'staff_google_sign_in';
+    const SV_GOOGLE_SEEN_KEY = 'syncview_google_sign_in';
+    const SV_GOOGLE_SCRIPT = 'https://accounts.google.com/gsi/client';
+    const SV_GOOGLE_WAIT_MS = 8000;
+    const SV_GOOGLE_WORDS = {
+        google_not_open: 'Google sign-in is not open for you yet. Use your role key.',
+        not_on_team_list: 'That Google account is not on the team list. Choose your work account, or ask an admin to add it.',
+        google_email_not_verified: 'Google has not confirmed that email address. Choose your work account.',
+        google_not_valid: 'Google’s answer was too old. Press the button again.',
+        google_unavailable: 'Google did not answer. Try again, or use an emergency code.',
+        code_not_valid: 'That emergency code does not work. It may have been cancelled.',
+        google_sign_in_needed: 'You signed in with an emergency code. Sign in with Google to make codes.',
+        sign_in_needed: 'Sign in with Google first, then try again.',
+        too_many_codes: 'That person already has five codes. Cancel one first.',
+    };
+    let _svGoogleSettings = null;
+    let _svGoogleScript = null;
+    let _svGoogleReferrer = null;
+
+    const svIsPass = key => String(key || '').startsWith('svp_');
+
+    /* Never throws: with no answer in time the card is the one with the role key. */
+    async function svGoogleSettings() {
+        if (_svGoogleSettings) return _svGoogleSettings;
+        const stop = new AbortController(), timer = setTimeout(() => stop.abort(), 3000);
+        try {
+            const resp = await fetch(CAL_SUPABASE_URL + '/rest/v1/syncview_runtime_flags?select=value&key=eq.' + SV_GOOGLE_FLAG + '&limit=1', {
+                signal: stop.signal,
+                headers: { apikey: CAL_SUPABASE_ANON_KEY, Authorization: 'Bearer ' + CAL_SUPABASE_ANON_KEY, Accept: 'application/json' }
+            });
+            const rows = resp.ok ? await resp.json() : null;
+            if (!Array.isArray(rows)) return { mode: 'off' };
+            const v = rows[0] && rows[0].value || {};
+            const mode = v.client_id && (v.mode === 'on' || v.mode === 'preview') ? v.mode : 'off';
+            _svGoogleSettings = { mode, client_id: String(v.client_id || ''), member_ids: Array.isArray(v.member_ids) ? v.member_ids.map(String) : [] };
+            return _svGoogleSettings;
+        } catch (e) { return { mode: 'off' }; }
+        finally { clearTimeout(timer); }
+    }
+    function _svGoogleSeen() { try { return localStorage.getItem(SV_GOOGLE_SEEN_KEY) === '1'; } catch (e) { return false; } }
+    const svGoogleOnCard = settings => settings.mode === 'on' || (settings.mode === 'preview' && _svGoogleSeen());
+    const _svGoogleFor = (settings, identity) => settings.mode === 'on'
+        || (settings.mode === 'preview' && !!identity && settings.member_ids.includes(String(identity.member.id)));
+
+    async function _svSignInAsk(body, key) {
+        const stop = new AbortController(), timer = setTimeout(() => stop.abort(), 15000);
+        let resp = null, out = null;
+        try {
+            resp = await fetch(CAL_SUPABASE_URL + '/functions/v1/staff-sign-in', {
+                method: 'POST', credentials: 'omit', signal: stop.signal,
+                headers: Object.assign({ 'Content-Type': 'application/json' }, key ? { 'X-Syncview-Key': key } : {}),
+                body: JSON.stringify(body)
+            });
+            out = await resp.json();
+        } catch (e) {} finally { clearTimeout(timer); }
+        if (resp && resp.ok && out && out.ok) return out;
+        const error = new Error(SV_GOOGLE_WORDS[out && out.error] || 'SyncView did not answer. Try again.');
+        error.status = resp ? resp.status : 0;
+        throw error;
+    }
+    function _svPassIdentity(out) {
+        return {
+            key: String(out.pass), role: String(out.role),
+            member: { id: String(out.member.id), name: String(out.member.name), role: String(out.member.role), team: out.member.team == null ? null : String(out.member.team) },
+            verified_at: new Date().toISOString()
+        };
+    }
+    const svSignInWithCode = async code => _svPassIdentity(await _svSignInAsk({ action: 'code', code }));
+    /* Signing out cancels the pass on the server too. Best effort: this browser has already forgotten it. */
+    function svPassSignOut(identity) {
+        if (!identity || !svIsPass(identity.key)) return;
+        fetch(CAL_SUPABASE_URL + '/functions/v1/staff-sign-in', {
+            method: 'POST', credentials: 'omit', keepalive: true,
+            headers: { 'Content-Type': 'application/json', 'X-Syncview-Key': identity.key },
+            body: JSON.stringify({ action: 'sign_out' })
+        }).catch(() => {});
+    }
+
+    /* SyncView's pages tell other sites nothing about where a request comes from, and Google then refuses to draw its button
+       ("origin is not allowed"). While the card is open Google is told the site's address, never the page's. */
+    function svGoogleReferrer(open) {
+        const meta = document.querySelector('meta[name="referrer"]');
+        if (!meta) return;
+        if (open && _svGoogleReferrer === null) { _svGoogleReferrer = meta.content; meta.content = 'strict-origin'; }
+        else if (!open && _svGoogleReferrer !== null) { meta.content = _svGoogleReferrer; _svGoogleReferrer = null; }
+    }
+    function _svGoogleLoad() {
+        if (_svGoogleScript) return _svGoogleScript;
+        _svGoogleScript = new Promise((resolve, reject) => {
+            const ready = () => window.google && google.accounts && google.accounts.id;
+            if (ready()) { resolve(google.accounts.id); return; }
+            const tag = document.createElement('script');
+            const fail = () => { clearTimeout(timer); tag.remove(); reject(new Error('google_script')); };
+            const timer = setTimeout(fail, SV_GOOGLE_WAIT_MS);
+            tag.src = SV_GOOGLE_SCRIPT;
+            tag.async = true;
+            tag.onload = () => { if (!ready()) { fail(); return; } clearTimeout(timer); resolve(google.accounts.id); };
+            tag.onerror = fail;
+            document.head.appendChild(tag);
+        });
+        _svGoogleScript.catch(() => { _svGoogleScript = null; });
+        return _svGoogleScript;
+    }
+    /* Puts Google's button on top of the sign-in card; the role key and the emergency code are one press away.
+       `done` gets the signed-in identity, `say` shows words under the fields. */
+    async function svGoogleOnForm(form, settings, { done, say, busy, only }) {
+        form.classList.add('is-google');
+        const intro = form.querySelector('.staff-auth-intro');
+        if (intro) intro.textContent = 'Use your work Google account.';
+        form.querySelector('.staff-auth-fields').insertAdjacentHTML('beforebegin', '<div class="staff-auth-google"><div class="staff-auth-google-btn" id="staffGoogleButton">' + _svSkel('staff-auth-google-skel') + '</div>'
+            + (only ? '' : '<button class="staff-auth-other" type="button" id="staffGoogleOther">Use a role key or an emergency code</button>') + '</div>');
+        const place = form.querySelector('#staffGoogleButton'), other = form.querySelector('#staffGoogleOther');
+        const showKeys = () => {
+            form.classList.add('is-keys');
+            if (other) other.hidden = true;
+            if (intro) intro.textContent = 'Use Google, choose your name and enter your role key, or enter an emergency code on its own.';
+        };
+        if (other) other.onclick = () => { showKeys(); form.querySelector('#staffIdentityMemberBtn').focus(); };
+        svGoogleReferrer(true);
+        try {
+            const api = await _svGoogleLoad();
+            if (!form.isConnected) return;
+            api.initialize({
+                client_id: settings.client_id, ux_mode: 'popup', auto_select: false,
+                callback: async answer => {
+                    if (!form.isConnected) return;
+                    say('');
+                    busy(true);
+                    try {
+                        const identity = _svPassIdentity(await _svSignInAsk({ action: 'google', credential: String(answer && answer.credential || '') }));
+                        try { localStorage.setItem(SV_GOOGLE_SEEN_KEY, '1'); } catch (e) {}
+                        if (form.isConnected) done(identity);
+                        else svPassSignOut(identity);   // the card was closed meanwhile: nobody holds this pass
+                    } catch (e) {
+                        if (!form.isConnected) return;
+                        busy(false);
+                        say(e.message);
+                    }
+                }
+            });
+            place.textContent = '';
+            api.renderButton(place, {
+                type: 'standard', size: 'large', shape: 'rectangular', text: 'signin_with', logo_alignment: 'center',
+                theme: document.documentElement.getAttribute('data-theme') === 'dark' ? 'filled_black' : 'outline',
+                width: Math.max(200, Math.min(400, Math.round(place.clientWidth)))
+            });
+        } catch (e) {
+            if (!form.isConnected) return;
+            place.remove();
+            say('Google did not open in this browser. ' + (only ? 'Open SyncView in Chrome or Safari, then try again.' : 'Use your role key or an emergency code.'));
+            if (!only) showKeys();
+        }
+    }
+
+    /* The two lines at the end of the staff menu. */
+    async function svGoogleMenu(identity) {
+        const move = document.getElementById('staffGoogleMenuItem'), codes = document.getElementById('staffCodesMenuItem');
+        if (!move || !codes) return;
+        const settings = identity ? await svGoogleSettings() : { mode: 'off' };
+        const open = _svGoogleFor(settings, identity), pass = !!identity && svIsPass(identity.key);
+        move.hidden = !open || pass;
+        codes.hidden = !pass || identity.role !== 'admin';   // also with the switch off: codes still work then
+    }
+    /* Somebody signed in with a role key moves over to their Google account. */
+    function svGoogleSwitch() {
+        _syncviewCloseStaffAccount({ restoreFocus: false });
+        _syncviewOpenStaffIdentity({ google: true });
+    }
+
+    // ---- Emergency codes (admins) ----
+    const _svCodes = { list: null, fresh: null, error: '', busy: false };
+    const _svCodesOverlay = () => document.getElementById('staffCodesOverlay');
+    const _svCodeDay = at => new Date(at).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+    function svCodesClose() {
+        const overlay = _svCodesOverlay();
+        if (!overlay) return;
+        svLayerRelease('staff-codes');
+        _svCodes.fresh = null;   // shown once, never again
+        overlay.remove();
+        const button = document.getElementById('headerMenuButton');
+        if (button) button.focus();
+    }
+    function _svCodesPaint() {
+        const body = document.getElementById('staffCodesBody');
+        if (!body) return;
+        const { list, fresh, error, busy } = _svCodes;
+        body.innerHTML = (error ? '<div class="staff-auth-error" role="alert">' + _calEsc(error) + '</div>' : '')
+            + (fresh ? '<div class="staff-code-fresh"><p>' + _calEsc(fresh.name) + '’s code. Copy it now and keep it somewhere safe: it is not shown again.</p><code id="staffCodeFresh">' + _calEsc(fresh.code) + '</code><button class="cal-import-btn-primary" type="button" onclick="svCodeCopy(this)">Copy</button></div>' : '')
+            + '<div class="staff-code-list">' + (list === null ? (error ? '' : _svWait('Reading the codes', ['70%', '55%']))
+                : list.length ? list.map(c => '<div class="staff-code-row"><div><b>' + _calEsc(c.member) + '</b><span>Made ' + _svCodeDay(c.created_at) + ' · ' + (c.last_used_at ? 'last used ' + _svCodeDay(c.last_used_at) : 'never used') + '</span></div><button class="cal-import-btn-ghost" type="button"' + (busy ? ' disabled' : '') + ' aria-label="Cancel ' + _calEscAttr(c.member) + '’s code" onclick="svCodeCancel(' + _jsAttrArg(c.id) + ')">Cancel</button></div>').join('')
+                : '<p class="staff-code-none">No codes yet.</p>') + '</div>';
+        const add = document.getElementById('staffCodeAdd');
+        if (add) add.disabled = busy || list === null;
+    }
+    async function _svCodesAsk(body) {
+        const identity = _syncviewStaffIdentityForHeaders();
+        _svCodes.busy = true;
+        _svCodes.error = '';
+        _svCodesPaint();
+        try { return await _svSignInAsk(body, identity && identity.key); }
+        catch (e) { _svCodes.error = e.message; return null; }
+        finally { _svCodes.busy = false; }
+    }
+    async function _svCodesRead() {
+        const out = await _svCodesAsk({ action: 'codes' });
+        if (out) _svCodes.list = out.codes;
+        _svCodesPaint();
+    }
+    async function svCodesOpen() {
+        _syncviewCloseStaffAccount({ restoreFocus: false });
+        if (_svCodesOverlay()) return;
+        const overlay = document.createElement('div');
+        overlay.id = 'staffCodesOverlay';
+        overlay.className = 'cal-import-overlay open staff-auth-overlay';
+        overlay.setAttribute('data-backdrop-dismiss', '');
+        overlay.innerHTML = '<div class="staff-auth-card staff-codes-card" role="dialog" aria-modal="true" aria-labelledby="staffCodesTitle" tabindex="-1"><h2 id="staffCodesTitle">Emergency codes</h2>'
+            + '<p class="staff-auth-intro">A code signs one person in when Google does not work. Make one, give it to them, and they enter it on the sign-in card. Cancelling it also signs out whoever used it.</p>'
+            + '<div class="staff-code-add"><div class="staff-auth-field" id="staffCodeWho">' + _svSkel('staff-auth-skel is-picker') + '</div><button class="cal-import-btn-primary" type="button" id="staffCodeAdd" onclick="svCodeAdd()" disabled>Make a code</button></div>'
+            + '<div id="staffCodesBody"></div><div class="staff-auth-actions"><button class="cal-import-btn-ghost" type="button" id="staffCodesClose">Close</button></div></div>';
+        overlay.onclick = event => { if (event.target === overlay && overlay._backdropPressBegan) svCodesClose(); };
+        document.body.appendChild(overlay);
+        overlay.querySelector('#staffCodesClose').onclick = svCodesClose;
+        svLayerOpen({ key: 'staff-codes', region: '#staffCodesOverlay', tabBounds: 'button', opener: () => document.getElementById('headerMenuButton'), isOpen: () => !!_svCodesOverlay(), close: svCodesClose });
+        overlay.querySelector('[role="dialog"]').focus();
+        Object.assign(_svCodes, { list: null, fresh: null, error: '', busy: false });
+        _svCodesRead();
+        try {
+            const people = (await _syncviewStaffRoster()).map(m => ({ value: String(m.id), label: String(m.name) }));
+            const who = document.getElementById('staffCodeWho');
+            if (who) who.innerHTML = _ccSelectHtml('staffCodeMember', [{ value: '', label: 'Choose a person' }].concat(people), '', 'Choose a person');
+        } catch (e) { _svCodes.error = 'The team list did not load. Close this and open it again.'; _svCodesPaint(); }
+    }
+    async function svCodeAdd() {
+        const pick = document.getElementById('staffCodeMember');
+        if (!pick || _svCodes.busy) return;
+        if (!pick.value) { _svCodes.error = 'Choose a person first.'; _svCodesPaint(); return; }
+        const name = document.getElementById('staffCodeMemberBtn').textContent.trim();
+        const out = await _svCodesAsk({ action: 'code_add', member_id: pick.value });
+        if (out) { _svCodes.fresh = { code: out.code, name }; await _svCodesRead(); }
+        else _svCodesPaint();
+    }
+    async function svCodeCancel(id) {
+        if (_svCodes.busy) return;
+        const out = await _svCodesAsk({ action: 'code_cancel', id });
+        if (out) { showToast('Code cancelled'); await _svCodesRead(); }
+        else _svCodesPaint();
+    }
+    async function svCodeCopy(button) {
+        try { await navigator.clipboard.writeText(document.getElementById('staffCodeFresh').textContent); button.textContent = 'Copied'; }
+        catch (e) { getSelection().selectAllChildren(document.getElementById('staffCodeFresh')); }
+    }
+
+    // ---- window exports (generated by `node scripts/check-modules.js --write-window-exports`; do not edit) ----
+    Object.assign(window, {
+        svCodeAdd, svCodeCancel, svCodeCopy, svCodesOpen, svGoogleSwitch
+    });
+export { svCodesClose, svGoogleMenu, svGoogleOnCard, svGoogleOnForm, svGoogleReferrer, svGoogleSettings, svIsPass, svPassSignOut, svSignInWithCode };

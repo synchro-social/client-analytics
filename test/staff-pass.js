@@ -53,6 +53,8 @@ const ok = (c, m) => { assert.ok(c, m); passed++; console.log('  ok  ' + m); };
   }
   t = setup(rows([row({ kind: 'robot', expires_at: null })])); await t.handler(post({ 'X-Syncview-Key': pass }));
   ok(t.seen.length === 1, 'a robot pass without an end date works');
+  t = setup(rows([row({ parent_id: 'c1', issuer: { role: 'admin', active: true } })])); await t.handler(post({ 'X-Syncview-Key': pass }));
+  ok(t.seen.length === 1, 'a sign-in made with a code works while the admin who made the code is one');
   t = setup(rows([row({}, { name: 'Fixtúre Ñame 名' })])); await t.handler(post({ 'X-Syncview-Key': pass }));
   ok(t.seen[0].req.headers.get('x-syncview-actor') === 'Fixture Name', 'a name a header cannot carry loses only what does not fit');
   t = setup(rows([row({}, { name: 'Fixtu\u0301re \u00d1ame' })])); await t.handler(post({ 'X-Syncview-Key': pass }));
@@ -63,6 +65,8 @@ const ok = (c, m) => { assert.ok(c, m); passed++; console.log('  ok  ' + m); };
   const refused = [
     ['unknown', []], ['switched-off person', [row({}, { active: false })]], ['revoked', [row({ revoked_at: '2026-12-24T00:00:00Z' })]],
     ['expired', [row({ expires_at: '2026-12-25T12:00:00Z' })]], ['emergency code', [row({ kind: 'code' })]], ['person that is gone', [row({ member: null })]],
+    ['sign-in from a code whose maker was switched off', [row({ parent_id: 'c1', issuer: { role: 'admin', active: false } })]],
+    ['sign-in from a code whose maker is no longer an admin', [row({ parent_id: 'c1', issuer: { role: 'smm', active: true } })]], ['sign-in from a code nobody made', [row({ parent_id: 'c1', issuer: null })]],
     ['unknown role', [row({}, { role: 'owner' })]],
   ];
   for (const [name, list] of refused) {

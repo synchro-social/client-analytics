@@ -310,6 +310,10 @@ verify_jwt = false
 [functions.note-reactions]
 verify_jwt = false
 
+# Sign in with Google or an emergency code: checks Google's signed token, the code or the personal pass itself.
+[functions.staff-sign-in]
+verify_jwt = false
+
 # Staff usage log: checks the staff role key itself.
 [functions.staff-usage]
 verify_jwt = false

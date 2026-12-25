@@ -1371,6 +1371,30 @@
         .staff-auth-skel.is-picker { height: 41px; }
         .staff-auth-skel.is-send { width: 92px; height: 39px; border-radius: 8px; }
         .staff-auth-card[aria-busy="true"][tabindex="-1"]:focus { outline: none; }
+        /* Google's button on the sign-in card, and the emergency codes window (101-google-sign-in). */
+        .staff-auth-card.is-google:not(.is-keys) :is(.staff-auth-fields, .staff-auth-secure, #staffIdentitySubmit) { display: none; }
+        .staff-auth-google { display: grid; gap: 14px; }
+        .staff-auth-card.is-keys .staff-auth-google { margin-bottom: 18px; }
+        .staff-auth-google-btn { display: grid; justify-items: center; min-height: 44px; color-scheme: light; }
+        .staff-auth-card.is-google:not(.is-keys) .staff-auth-error:empty { display: none; }
+        .staff-auth-google-skel { width: 100%; max-width: 400px; height: 40px; border-radius: 4px; }
+        .staff-auth-card[aria-busy="true"] .staff-auth-google { opacity: 0.55; pointer-events: none; }
+        .staff-auth-other { justify-self: center; min-height: 32px; border: 0; border-radius: 8px; padding: 4px 10px; background: none; color: var(--text-secondary); font: inherit; font-size: 0.74rem; font-weight: 650; cursor: pointer; }
+        .staff-auth-other:hover { background: var(--bg); color: var(--text-primary); }
+        .staff-auth-other:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 1px; }
+        .staff-auth-card.is-google:not(.is-keys) .staff-auth-actions:not(:has(#staffIdentityCancel)) { display: none; }
+        .staff-codes-card { width: min(480px, 100%); max-height: calc(100dvh - 36px); overflow-y: auto; }
+        .staff-codes-card:focus { outline: none; }
+        .staff-codes-card h2 { margin-bottom: 8px; }
+        .staff-code-add { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 10px; }
+        .staff-code-add .cal-import-btn-primary { min-height: 41px; }
+        .staff-code-fresh { margin-top: 14px; padding: 12px; display: grid; gap: 9px; justify-items: start; border: 1px solid var(--border); border-radius: 11px; background: var(--bg); }
+        .staff-code-fresh p, .staff-code-none { margin: 0; color: var(--text-secondary); font-size: 0.74rem; line-height: 1.5; }
+        .staff-code-fresh code { width: 100%; color: var(--text-primary); font-size: 0.78rem; overflow-wrap: anywhere; user-select: all; }
+        .staff-code-list { display: grid; margin-top: 14px; }
+        .staff-code-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 9px 0; border-top: 1px solid var(--border-light); }
+        .staff-code-row b { display: block; color: var(--text-primary); font-size: 0.8rem; }
+        .staff-code-row span { color: var(--text-muted); font-size: 0.7rem; }
         @keyframes staff-popover-in { from { opacity: 0; } to { opacity: 1; } }
         @keyframes staff-backdrop-in { from { opacity: 0; } to { opacity: 1; } }
         @keyframes staff-card-in { from { opacity: 0; } to { opacity: 1; } }
