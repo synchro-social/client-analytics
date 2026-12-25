@@ -928,6 +928,23 @@ function ok(c, m) { if (!c) { failures.push(m); console.error('FAIL  ' + m); } e
     await p8.close();
   }
 
+  // An answer of hers that was cut off: told when the client opens again, also when the phone's file comes after the posts, one after the other.
+  {
+    const p8 = await at(390, 844, 'new'), id = await p8.evaluate(() => calState.posts.find((p) => p.name).id), now = Date.now(), was = { ...S.card(id) }, body = 'Half of this change';
+    S.setCardField(id, { video_status: 'For SMM Approval', graphic_status: 'For SMM Approval', video_tweaks: JSON.stringify([{ id: 'half1', author: 'Lab', role: 'smm', is_tweak: true, audience: 'internal', round: 1, body, created_at: new Date(now).toISOString() }]) }, 'teammate');
+    await p8.evaluate(([id, body, at]) => localStorage.setItem('sv-phone-smm-out', JSON.stringify(Object.fromEntries([['video', body], ['graphic', 'Never arrived']].map(([c, words]) => [id + '|' + c, { id, c, words, client: calState.client, was: 'For SMM Approval', page: 'gone', at }])))), [id, body, now]);
+    await p8.route(/\/sv-\d+-phone-/, async (r) => { await sleep(2500); await r.fallback().catch(() => {}); });
+    await S.openCalendar(p8);
+    const told = async (re) => { for (let i = 0; i < 120; i++) { const w = await p8.evaluate(() => document.querySelector('.sv-toast-msg')?.textContent || '').catch(() => ''); if (re.test(w)) return w; await sleep(250); } return ''; };
+    const lost = await told(/was not sent/), left = await p8.evaluate(() => Object.keys(JSON.parse(localStorage.getItem('sv-phone-smm-out'))).length);
+    await p8.evaluate(() => hideToast());
+    const half = await told(/half saved/), none = await p8.evaluate(() => localStorage.getItem('sv-phone-smm-out'));
+    ok(lost && left === 1 && half && none === '{}', `two answers that were cut off are both told, on a slow line too (${lost}, ${left} left, ${half}, ${none})`);
+    await p8.locator('.sv-toast-action').click(); await sleep(700);
+    ok(await p8.locator('#svp .svp-ask .svp-main1', { hasText: 'Set to Tweaks Needed' }).isVisible(), 'and the half saved one offers Set to Tweaks Needed');
+    await p8.close(); S.setCardField(id, { video_status: was.video_status, graphic_status: was.graphic_status, video_tweaks: was.video_tweaks }, 'teammate');
+  }
+
   // Two people at once (170): the day and a link ask once, here; the platforms both picked are put together without a question.
   {
     const p9 = await at(390, 844, 'new'), pid = await p9.evaluate(() => calState.posts.find((p) => p.name).id), mine = '2027-01-12', theirs = '2027-01-20';
