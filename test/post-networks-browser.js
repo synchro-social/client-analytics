@@ -31,7 +31,7 @@ const IDS = { tiktok: 'spc_fixtureTikTok0001', instagram: 'spc_fixtureInstagram0
 const clientsCsv = (ids, kids) => ['client_name,postforme_account_id,postforme_instagram_account_id,postforme_facebook_account_id,postforme_youtube_account_id,postforme_linkedin_account_id,youtube_made_for_kids',
   [TEST_CLIENT, ids.tiktok, ids.instagram || '', ids.facebook || '', ids.youtube || '', ids.linkedin || '', kids ? 'true' : ''].map(csv).join(',')].join('\r\n') + '\r\n';
 const iso = (days) => { const d = new Date(Date.now() + days * 86400000); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
-const POSTS = [Object.assign({ id: 'p_card_a', name: 'Video 15', scheduled_date: iso(3), order_index: 1, asset_url: 'https://f.io/cardA', caption: 'Card caption line\nmore' },
+const POSTS = [Object.assign({ id: 'p_card_a', name: 'Video 15', scheduled_date: iso(0), order_index: 1, asset_url: 'https://f.io/cardA', caption: 'Card caption line\nmore' },
   { video_status: 'Approved', graphic_status: 'Approved', caption_status: 'Approved' })];
 const QUEUE = [
   { id: 'row_multi', client: 'Fixture', title: 'Three networks', status: 'scheduled', scheduled_for: new Date(Date.now() + 5 * 86400000).toISOString(), timezone: 'America/New_York', instagram_url: '', error: '', kind: 'reel', items: 1, trial: false,

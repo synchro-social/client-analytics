@@ -70,6 +70,7 @@ async function staffLink(browser, origin) {
   const t = await page(browser, origin, LINK + 'k15');
   let s = await until(t, x => x.open === 'k15' && x.ring.length);
   expect(s.open === 'k15' && s.view === 'month', 'a card link opens the card in the big window over Month: ' + JSON.stringify(s));
+  s = await until(t, x => x.ring.length && x.inView);   // the page is brought to the card in the frame after the window opens
   expect(s.ring.join() === 'k15' && s.inView, 'and the same card is ringed behind it, on screen');
   expect(s.path === LINK + 'k15', 'the address keeps the card: ' + s.path);
   await t.page.keyboard.press('Escape');

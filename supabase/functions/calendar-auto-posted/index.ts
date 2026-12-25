@@ -35,8 +35,9 @@
 
 import { createClient, type SupabaseClient } from "npm:@supabase/supabase-js@2.49.8";
 import { ACTOR_LABEL, actorMatches, CARD_FIELDS, DEFAULT_LIMIT, requestIdFor, runTick, SOURCE } from "./logic.mjs";
-import { cardHold, isPastDue } from "../_shared/card-upload.mjs";
+import { cardHold, cardTries, isPastDue } from "../_shared/card-upload.mjs";
 import { settleInstagramRow } from "../_shared/instagram-settle.mjs";
+import { settleTiktokInTable } from "../_shared/tiktok-settle.mjs";
 
 const PFM_TIMEOUT_MS = 8000;
 
@@ -54,22 +55,24 @@ function deps(db: SupabaseClient, url: string, anonKey: string, adminKey: string
   // One silent answer from Post For Me ends the asking for this run: the cards stay held and the next run asks again,
   // so an outage there cannot eat the time the other cards need.
   let pfmSilent = !pfmKey;
-  const settle = async (row: Json) => {
+  const pfm = async (method: string, path: string) => {
+    try {
+      const r = await fetch("https://api.postforme.dev/v1" + path, {
+        method, headers: { Authorization: "Bearer " + pfmKey, Accept: "application/json" }, signal: AbortSignal.timeout(PFM_TIMEOUT_MS),
+      });
+      return { ok: r.ok, status: r.status, data: await r.json() };
+    } catch (_e) { return { ok: false, status: 0, data: {} }; }
+  };
+  const settle = async (row: Json, how: (row: Json, now: string) => Promise<{ row: unknown; asked: boolean }>) => {
     if (pfmSilent) return row;
-    const out = await settleInstagramRow(row, {
-      results: async (postId: string) => {
-        try {
-          const r = await fetch("https://api.postforme.dev/v1/social-post-results?post_id=" + encodeURIComponent(postId), {
-            headers: { Authorization: "Bearer " + pfmKey, Accept: "application/json" }, signal: AbortSignal.timeout(PFM_TIMEOUT_MS),
-          });
-          return { ok: r.ok, data: await r.json() };
-        } catch (_e) { return { ok: false, data: {} }; }
-      },
-      save: (id: string, patch: Json) => db.from("instagram_uploads").update(patch).eq("id", id),
-    }, new Date().toISOString());
+    const out = await how(row, new Date().toISOString());
     if (!out.asked) pfmSilent = true;
     return out.row as Json;
   };
+  const instagram = (row: Json, now: string) => settleInstagramRow(row, {
+    pfm, save: (id: string, patch: Json) => db.from("instagram_uploads").update(patch).eq("id", id),
+  }, now);
+  const tiktok = (row: Json, now: string) => settleTiktokInTable(db, row, pfm, now);
   const fnHeaders = (extra: Record<string, string>) => ({
     "Content-Type": "application/json",
     apikey: anonKey,
@@ -142,16 +145,12 @@ function deps(db: SupabaseClient, url: string, anonKey: string, adminKey: string
       }
     },
     uploadHold: async (client: string, id: string) => {
-      const read = async (table: string, options: string) => {
-        const { data, error } = await db.from(table).select("*").eq(`${options}->>card_client`, client).eq(`${options}->>card_id`, id)
-          .order("created_at", { ascending: false }).limit(20);
-        if (error || !Array.isArray(data)) throw new Error("upload_read_failed");
-        return data as Json[];
-      };
-      const [ig, tk] = await Promise.all([read("instagram_uploads", "options"), read("tiktok_uploads", "options_json")]);
-      // Only a card that is held anyway is worth asking about. TikTok rows are settled by their own webhook.
+      const { instagram: ig, tiktok: tk } = await cardTries(db, { card_client: client, card_id: id });
+      // Only a card that is held anyway is worth asking about. TikTok sends its results by webhook, but one can be missed.
       if (cardHold(ig, tk, Date.now())) {
-        for (let i = 0; i < ig.length; i++) if (isPastDue(ig[i], Date.now())) ig[i] = await settle(ig[i]);
+        for (const [rows, how] of [[ig, instagram], [tk, tiktok]] as const) {
+          for (let i = 0; i < rows.length; i++) if (isPastDue(rows[i], Date.now())) rows[i] = await settle(rows[i], how);
+        }
       }
       return cardHold(ig, tk, Date.now());
     },
