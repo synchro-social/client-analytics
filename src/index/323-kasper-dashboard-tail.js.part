@@ -800,6 +800,7 @@ import { _kasperLoadReview, _kasperReviewInFlight } from './330-kasper-review-hi
         } else {
             const why = j.error === 'authority_not_syncview' ? 'SyncView is not the main copy of the client list yet.'
                 : out.resp.status === 401 || out.resp.status === 403 ? 'Changing the manager needs an Admin sign-in.'
+                : !out.resp.status ? 'No answer came back, so the manager may or may not have changed. Refresh and check before picking again.'
                 : 'Could not change the manager (' + (j.error || ('HTTP ' + out.resp.status)) + '). Nothing was changed.';
             if (typeof showToast === 'function') showToast(why);
         }
@@ -978,6 +979,8 @@ import { _kasperLoadReview, _kasperReviewInFlight } from './330-kasper-review-hi
             _caEditSay('Saved to the sheet, but SyncView\'s copy did not update. The daily copy will bring it in; open the tab again later.', 'error');
         } else if (resp.status === 401 || resp.status === 403) {
             _caEditSay('Saving needs an Admin sign-in.', 'error');
+        } else if (!resp.status) {
+            _caEditSay('No answer came back, so this may or may not have been saved. What you typed is still here: save again.', 'error');
         } else {
             _caEditSay('Could not save (' + _calEsc(err) + '). Nothing was changed.', 'error');
         }

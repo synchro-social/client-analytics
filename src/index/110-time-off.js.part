@@ -9,7 +9,7 @@ import {
   _ptoNextQuoteGeneration, _ptoOverviewGeneration, _ptoQuoteGeneration, _ptoRefreshAfterConflict,
   _ptoSetFlagChannel, _ptoSetFlagPromise, _ptoShowToast, _ptoState, _ptoStateConflict,
   _ptoStoreFlagValue, _ptoUnknownWrite, _svDateHtml, _svExplainLabel, _svSelectHtml,
-  _svStepperHtml, _svSyncDateControl, _svSyncStepper, _svTone, _syncviewCloseStaffAccount,
+  _svSelectShow, _svStepperHtml, _svSyncDateControl, _svSyncStepper, _svTone, _syncviewCloseStaffAccount,
   _syncviewOfferStaffSignIn, _syncviewOpenStaffIdentity, _syncviewRequireStaffIdentity,
   _syncviewStaffCan, _syncviewStaffIdentityClear, _syncviewStaffIdentityForHeaders,
   _syncviewStaffIdentitySignature, _syncviewStaffRoleLabel, svIsRobotName
@@ -765,6 +765,52 @@ import { _kasperFallbackToReview, _kasperGotoTab, _kasperSetTabCount, _kasperSta
             if (_syncviewStaffCan('pto-admin')) _ptoLoadAdmin(true);
         });
     }
+    /* What an admin is typing on this page: the decision notes and the three forms. Every change reloads the page's
+       data and draws it again, so it is read before and put back after. The form that was just sent starts empty. */
+    function _ptoAdminKeepTyped(sentForm) {
+        const page = document.querySelector('#kasperContent .pto-admin');
+        if (!page || _ptoAdminState.typed) return;
+        const kept = { notes: {}, fields: [], endTouched: sentForm !== 'ptoLog' && _ptoAdminState.logEndTouched, focus: '' };
+        page.querySelectorAll('[data-pto-request-id]').forEach(card => {
+            const note = card.querySelector('[data-pto-decision-note]');
+            if (note && note.value) kept.notes[card.getAttribute('data-pto-request-id')] = note.value;
+        });
+        ['ptoLog', 'ptoAdjust', 'ptoAdmin'].filter(form => form !== sentForm).forEach(form => {
+            page.querySelectorAll('form input[id^="' + form + '"]').forEach(el => {
+                kept.fields.push({ id: el.id, value: el.value, checked: el.checked, label: el.dataset.label, tone: el.dataset.tone });
+            });
+        });
+        const active = document.activeElement;
+        if (active && page.contains(active) && active.matches('form input[id]')) kept.focus = active.id;
+        _ptoAdminState.typed = kept;
+    }
+    function _ptoAdminPutBackTyped() {
+        const kept = _ptoAdminState.typed;
+        if (!kept) return;
+        _ptoAdminState.typed = null;
+        document.querySelectorAll('#kasperContent [data-pto-request-id]').forEach(card => {
+            const note = card.querySelector('[data-pto-decision-note]'), text = kept.notes[card.getAttribute('data-pto-request-id')];
+            if (note && text) note.value = text;
+        });
+        kept.fields.forEach(field => {
+            const el = document.getElementById(field.id);
+            if (!el) return;
+            const menu = document.getElementById(field.id + 'Menu');
+            if (menu) {
+                // A person or type that is no longer offered stays unchosen.
+                const option = [...menu.querySelectorAll('[data-sv-select-option]')].find(item => item.getAttribute('data-value') === field.value);
+                if (option && field.value && field.value !== el.value) _svSelectShow(field.id, field.value, field.label, field.tone);
+                return;
+            }
+            el.value = field.value;
+            if (el.type === 'checkbox') el.checked = field.checked;
+            if (el.type === 'date') _svSyncDateControl(field.id);
+            if (el.type === 'number') _svSyncStepper(field.id);
+        });
+        _ptoAdminState.logEndTouched = kept.endTouched;
+        const focus = kept.focus && document.getElementById(kept.focus);
+        if (focus) focus.focus({ preventScroll: true });
+    }
     function _ptoRenderAdmin() {
         const root = document.getElementById('kasperContent');
         if (!root || typeof _kasperState === 'undefined' || _kasperState.tab !== 'time-off') return;
@@ -774,6 +820,7 @@ import { _kasperFallbackToReview, _kasperGotoTab, _kasperSetTabCount, _kasperSta
             _kasperSetTabCount('time-off', '—');
             return;
         }
+        _ptoAdminKeepTyped('');
         if (_ptoAdminState.loading && !_ptoAdminState.overview) { root.innerHTML = _ptoAdminSkeletonHtml('Loading Time Off approvals'); return; }
         if (_ptoAdminState.error && !_ptoAdminState.overview) {
             root.innerHTML = '<div class="pto-admin-card"><div class="pto-signin"><strong>Could not load Time Off</strong><span>' + _ptoEsc(_ptoAdminState.error) + '</span><button class="pto-refresh" type="button" onclick="_ptoLoadAdmin(true)">Try again</button></div></div>';
@@ -829,6 +876,7 @@ import { _kasperFallbackToReview, _kasperGotoTab, _kasperSetTabCount, _kasperSta
             + '<section class="pto-admin-card"><div class="pto-admin-title-row">' + _svExplainLabel('add-adjustment', 'Add adjustment', 'Corrections are auditable balance entries. Positive adds days; negative removes days. An adjustment never appears on the team calendar.', 'pto-admin-title') + '</div><div class="pto-admin-sub">Changes a balance only. It does not put anything on the team calendar. To record a day someone was off, use Log time off.</div><form class="pto-admin-form" onsubmit="_ptoAdminAdjust(event)" oninput="_ptoClearValidation(\'ptoAdjustError\', \'ptoAdjustMemberBtn ptoAdjustKindBtn ptoAdjustDelta ptoAdjustDateBtn ptoAdjustReason\')" onchange="_ptoClearValidation(\'ptoAdjustError\', \'ptoAdjustMemberBtn ptoAdjustKindBtn ptoAdjustDelta ptoAdjustDateBtn ptoAdjustReason\')"><div class="pto-field"><label for="ptoAdjustMemberBtn">Team member</label>' + _svSelectHtml('ptoAdjustMember', memberItems, '', 'Choose member') + '</div><div class="pto-form"><div class="pto-field"><label for="ptoAdjustKindBtn">Balance</label>' + _svSelectHtml('ptoAdjustKind', kindItems, 'wellness', 'Choose balance') + '</div><div class="pto-field"><label for="ptoAdjustDelta">' + _svExplainLabel('adjustment-days', 'Days', 'Positive adds days; negative removes days. Zero is not allowed, and half-day steps are accepted.') + '</label>' + _svStepperHtml('ptoAdjustDelta', '', { step: 0.5, required: true, placeholder: '-1.0', downTip: 'Remove half a day', upTip: 'Add half a day' }) + '</div></div><div class="pto-field"><label for="ptoAdjustDateBtn">' + _svExplainLabel('adjustment-effective-date', 'Effective date', 'This date decides which calendar leave year receives the correction.') + '</label>' + _svDateHtml('ptoAdjustDate', asOf, { required: true, today: asOf }) + '</div><div class="pto-field"><label for="ptoAdjustReason">Reason</label><input id="ptoAdjustReason" type="text" maxlength="500" required placeholder="Migration or correction note"></div><button class="pto-submit" type="submit"' + (writeLocked ? ' disabled' : '') + '>Add adjustment</button><div class="pto-form-error" id="ptoAdjustError" role="alert"></div></form></section>'
             + '<section class="pto-admin-card"><div class="pto-admin-title-row">' + _svExplainLabel('member-setup', 'Member setup', 'The start date is private. Enabling PTO lets this person view balances and submit requests.', 'pto-admin-title') + '</div><div class="pto-admin-sub">Set a confirmed contractor\'s private PTO start date.</div><form class="pto-admin-form" onsubmit="_ptoAdminSetMember(event)" oninput="_ptoClearValidation(\'ptoAdminMemberError\', \'ptoAdminMemberBtn ptoAdminStartBtn\')" onchange="_ptoClearValidation(\'ptoAdminMemberError\', \'ptoAdminMemberBtn ptoAdminStartBtn\')"><div class="pto-field"><label for="ptoAdminMemberBtn">Team member</label>' + _svSelectHtml('ptoAdminMember', memberItems, '', 'Choose member', { onchange: '_ptoAdminPickMember(this.value)' }) + '</div><div class="pto-field"><label for="ptoAdminStartBtn">PTO start date</label>' + _svDateHtml('ptoAdminStart', '', { required: true, today: asOf, max: asOf }) + '</div><label class="pto-check"><input id="ptoAdminEnabled" type="checkbox"> ' + _svExplainLabel('pto-enabled', 'PTO enabled', 'Lets this person view balances and submit Time Off requests.') + '</label><button class="pto-submit" type="submit"' + (writeLocked ? ' disabled' : '') + '>Save member</button><div class="pto-form-error" id="ptoAdminMemberError" role="alert"></div></form></section>'
             + '</div></div>';
+        _ptoAdminPutBackTyped();
         _ptoLogSync(false);
     }
     /* ── Who covers (Sidney, 23 Dec 2026) ─────────────────────────────────
@@ -1043,6 +1091,7 @@ import { _kasperFallbackToReview, _kasperGotoTab, _kasperSetTabCount, _kasperSta
             await _ptoApi('log', 'POST', { member_id: inputs.member_id, type: inputs.type, start_date: inputs.start_date, end_date: inputs.end_date, days, note: inputs.note });
             _ptoAdminState.lastLog = { name: member && member.name || 'Team member', type: inputs.type, start: inputs.start_date, end: inputs.end_date, days };
             _ptoShowToast('Time off logged');
+            _ptoAdminKeepTyped('ptoLog');
             _ptoInvalidateOverviewCaches();
             await _ptoLoadAdmin(true);
             const done = document.querySelector('#ptoLogCard .pto-log-done button');
@@ -1574,6 +1623,7 @@ import { _kasperFallbackToReview, _kasperGotoTab, _kasperSetTabCount, _kasperSta
         _ptoCalFocusDate(_ptoIso(target));
     }
     function _ptoCalResetView() {
+        _ptoAdminState.typed = null;
         _ptoAdminState.month = null;
         _ptoAdminState.monthInitialized = false;
         _ptoAdminState.calView = 'month';
@@ -1679,6 +1729,7 @@ import { _kasperFallbackToReview, _kasperGotoTab, _kasperSetTabCount, _kasperSta
         try {
             await _ptoApi('set_start_date', 'POST', payload);
             _ptoShowToast('PTO member saved');
+            _ptoAdminKeepTyped('ptoAdmin');
             _ptoInvalidateOverviewCaches();
             await _ptoLoadAdmin(true);
         } catch (error) {
@@ -1712,6 +1763,7 @@ import { _kasperFallbackToReview, _kasperGotoTab, _kasperSetTabCount, _kasperSta
         try {
             await _ptoApi('adjust', 'POST', payload);
             _ptoShowToast('Balance adjustment added');
+            _ptoAdminKeepTyped('ptoAdjust');
             _ptoInvalidateOverviewCaches();
             await _ptoLoadAdmin(true);
         } catch (error) {
