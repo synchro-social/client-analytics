@@ -392,10 +392,16 @@ import { svpRvKept } from './460-phone-kasper.js';
             if (!svpTrouble(pid)) return;
             if (svpMarkSeen(pid)) return hideToast();      // the open post says it itself
         }
-        const kept = _svpStorePut(), many = navigator.onLine === false && kept && _toastEl && /\d posts\b/.test(_toastEl.textContent) && _toastEl.querySelector('.sv-toast-action')?.textContent === 'Undo' && _toastEl.querySelector('.sv-toast-msg');
-        // Several posts at once were changed just now: that message says it too, and its Undo stays under the finger.
-        if (many) { if (!/No internet/.test(many.textContent)) many.textContent += '. No internet, not saved yet'; _svpFailBox = { pid, el: _toastEl }; return; }
-        svpSay(navigator.onLine === false ? kept ? 'No internet. Not saved yet.' : 'No internet, and this phone is full. Keep the app open.' : svpNoRoom(p?._saveError) || (/\b429\b|too many|service_unavailable|briefly unavailable/i.test(p?._saveError) ? 'The server is busy. Try again in a minute.' : `Not ${left?.edits.archived ? 'archived' : 'saved'}: ${_svpShort(p ? svpName(p) : left.name)}${p ? '' : ', ' + left.client}`), 'Try again', () => svpFix(pid), 9000);
+        const kept = _svpStorePut(), off = navigator.onLine === false, many = kept && (off || !svpNoRoom(p?._saveError)) && _toastEl && /\d posts\b/.test(_toastEl.textContent) && _toastEl.querySelector('.sv-toast-action')?.textContent === 'Undo' && _toastEl.querySelector('.sv-toast-msg');
+        // Several posts at once were changed just now: that message says it too, and its Undo stays under the finger. The posts themselves have "Try again".
+        if (many) {
+            const box = _toastEl, all = box._svpNot ||= new Set(), said = box._svpSays ||= many.textContent;
+            all.add(pid);
+            many.textContent = said + '. ' + (off ? 'No internet, not saved yet' : all.size < parseInt(said) ? all.size + ' not saved' : 'Not saved yet');
+            _svpFailBox = { pid, el: box };
+            return;
+        }
+        svpSay(off ? kept ? 'No internet. Not saved yet.' : 'No internet, and this phone is full. Keep the app open.' : svpNoRoom(p?._saveError) || (/\b429\b|too many|service_unavailable|briefly unavailable/i.test(p?._saveError) ? 'The server is busy. Try again in a minute.' : `Not ${left?.edits.archived ? 'archived' : 'saved'}: ${_svpShort(p ? svpName(p) : left.name)}${p ? '' : ', ' + left.client}`), 'Try again', () => svpFix(pid), 9000);
         _svpFailBox = { pid, el: _toastEl };
     }
     // A post or a conversation opens: the small message goes, but not one about a change of another post that is not saved.
