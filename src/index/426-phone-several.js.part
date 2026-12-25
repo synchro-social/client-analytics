@@ -4,11 +4,12 @@ import { _calStatusLabel } from './160-calendar-organize-ui.js';
 import { _calArchiveSelected, _calBulkGenerateCaptions, _calCanGenerateCaption, _calCancelBulkCaption } from './180-calendar-native-post-media.js';
 import { PICK_STEPS, _pickDays, _pickFrom, _pickIds, _pickPlan, _pickSetDays, _pickSetStatus, _pickStatuses } from './198-pick-several.js';
 import { _isClientLink } from './260-production-refresh-boot.js';
-import { svpAll, svpEsc, svpOn, svpOne, svpPost, svpRoot, svpSay, svpSheet, svpSkin, svpToastAt, svpWhen } from './410-phone-base.js';
+import { svpAll, svpEsc, svpOn, svpOne, svpPost, svpRoot, svpSay, svpSheet, svpSkin, svpStopped, svpToastAt, svpWhen } from './410-phone-base.js';
 import { svpWish } from './413-phone-unsaved.js';
 import { svpDayPick } from './415-phone-edit.js';
 import { svpWriteMany, svpWriting } from './417-phone-words.js';
 import { _svpCal, svpCalToast, svpDay, svpSorted } from './420-phone-calendar.js';
+import { svpMonthDay } from './425-phone-month.js';
 import { svpHoldAsk, svpRowHtml } from './432-phone-more.js';
     /* THE NEW PHONE INTERFACE: several posts at once. A long press on a post (Sheet, Month, Week), a long press on a day of
        the Month, or "Select posts" in the client's sheet (450) starts it; a tap then picks a post or lets it go. What is done
@@ -78,9 +79,9 @@ import { svpHoldAsk, svpRowHtml } from './432-phone-more.js';
     const _svpHoldEnd = () => { clearTimeout(_svpHold1?.t); _svpHold1 = null; };
     document.addEventListener('pointerdown', e => {
         _svpHoldEnd();
-        const at = e.isPrimary && e.pointerType !== 'mouse' && _svpSevAt(e);
+        const at = e.isPrimary && e.pointerType !== 'mouse' && !svpStopped() && _svpSevAt(e);
         if (!at || !at.ids.length) return;
-        _svpHold1 = { x: e.clientX, y: e.clientY, t: setTimeout(() => { _svpHold1 = null; _svpSevQuiet = performance.now() + 700; navigator.vibrate?.(12); svpSelect(...at.ids); }, 460) };
+        _svpHold1 = { x: e.clientX, y: e.clientY, t: setTimeout(() => { _svpHold1 = null; _svpSevQuiet = performance.now() + 700; navigator.vibrate?.(12); if (at.day) svpMonthDay(at.day, true); svpSelect(...at.ids); }, 460) };
     }, true);
     document.addEventListener('pointermove', e => { const h = _svpHold1; if (h && Math.hypot(e.clientX - h.x, e.clientY - h.y) > 9) _svpHoldEnd(); }, true);
     for (const n of ['pointerup', 'pointercancel']) document.addEventListener(n, () => { _svpHoldEnd(); if (_svpSevQuiet) _svpSevQuiet = performance.now() + 350; }, true);

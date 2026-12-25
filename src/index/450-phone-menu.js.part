@@ -24,7 +24,7 @@ import { _sxrEnabled } from './270-samples-model.js';
 import { _kasperGotoTab, _kasperState } from './305-core-kasper-shared.js';
 import { _msgState } from './326-core-messages-inbox.js';
 import { _svuPictures } from './327-core-unread-badges.js';
-import { _svpInert, _svpLayers, _svpViews, svpAll, svpAsk, svpAt, svpBack, svpEsc, svpGo, svpGoes, svpHang, svpHere, svpIcon, svpLayer, svpOn, svpOne, svpPace, svpPage, svpParts, svpPicIn, svpPost, svpRoot, svpSay, svpSettle, svpSheet, svpTag, svpWhen } from './410-phone-base.js';
+import { _svpInert, _svpLayers, _svpViews, svpAll, svpAsk, svpAt, svpBack, svpEsc, svpFinger, svpGo, svpGoes, svpHang, svpHere, svpIcon, svpLayer, svpOn, svpOne, svpPace, svpPage, svpParts, svpPicIn, svpPost, svpRoot, svpSay, svpSettle, svpSheet, svpTag, svpWhen } from './410-phone-base.js';
 import { svpName, svpOwnStatus } from './415-phone-edit.js';
 import { _svpCal, svpCalShow, svpSorted } from './420-phone-calendar.js';
 import { svpMonthDay } from './425-phone-month.js';
@@ -93,9 +93,10 @@ import { svpKName, svpSmmList, svpSmmReview } from './460-phone-kasper.js';
         scrim.onclick = () => { if (M.layer?.open) M.layer.close(); };
         // Push it back with a finger, from anywhere on it or beside it.
         let x0 = null, y0 = 0, at = 0, on = false, went = false;
+        const gone = () => { if (!M.layer?.open) x0 = null; return x0 === null; };        // Back, with the finger still on it
         const down = e => { if (!M.layer?.open || e.isPrimary === false) return; x0 = e.clientX; y0 = e.clientY; on = M.H.runs; went = false; at = M.H.hold(); F.add(e, x0); };
         const move = e => {
-            if (x0 === null) return;
+            if (gone()) return;
             const dx = e.clientX - x0;
             F.add(e, e.clientX);
             if (!on) {
@@ -107,7 +108,7 @@ import { svpKName, svpSmmList, svpSmmReview } from './460-phone-kasper.js';
             M.H.put(Math.min(M.w, at + e.clientX - x0));
         };
         const up = e => {
-            if (x0 === null) return;
+            if (gone()) return;
             x0 = null;
             if (!on) return;
             on = false;
@@ -161,11 +162,12 @@ import { svpKName, svpSmmList, svpSmmReview } from './460-phone-kasper.js';
     const _svpWay = (dx, dy) => Math.abs(dx) < 9 && Math.abs(dy) < 9 ? '' : dx >= 9 && dx >= Math.abs(dy) * 1.4 ? 'side' : 'other';
     /* With a page open that came in from the side (Notes, a conversation) the same pull slides that page away: from anywhere on it. */
     document.addEventListener('touchstart', e => {
-        if (_svpT) { _svpPullEnd(); return; }
+        if (e.touches.length > 1) return;                        // a second finger is nobody's (410)
+        if (_svpT) _svpPullEnd();                                // one whose end was never told: back to where it was
         const t = e.touches[0], M = _svpM, T = { x: t.clientX, y: t.clientY, M: null, base: 0, F: svpPace() };
         T.F.add(e, T.x);
-        if (e.touches.length === 1 && M?.back) { _svpT = Object.assign(T, { M, tap: true, base: M.H.hold() }); return; }
-        if (e.touches.length !== 1 || !svpHere() || M || document.documentElement.classList.contains('boot-gate')) return;
+        if (M?.back) { _svpT = Object.assign(T, { M, tap: true, base: M.H.hold() }); return; }
+        if (!svpHere() || M || document.documentElement.classList.contains('boot-gate')) return;
         if (window.svpStep.size()) { const top = e.target !== svpRim && !_svpS && _svpTopPage(); if (top && top.el.matches('.svp-page') && top.el.contains(e.target) && !_svpSideways(e.target)) _svpT = Object.assign(T, { page: top }); return; }
         if (_isClientLink || (e.target === svpRim ? !_svpE : _svpSideways(e.target))) return;
         if (_svpOldBox()) return;
@@ -176,7 +178,7 @@ import { svpKName, svpSmmList, svpSmmReview } from './460-phone-kasper.js';
     document.addEventListener('touchmove', e => {
         const T = _svpT;
         if (!T) return;
-        const t = e.touches[0];
+        const t = svpFinger(e);
         T.F.add(e, t.clientX);
         if (!T.M && !T.slide) {
             const dx = t.clientX - T.x, way = _svpWay(dx, t.clientY - T.y);
@@ -186,14 +188,14 @@ import { svpKName, svpSmmList, svpSmmReview } from './460-phone-kasper.js';
             if (to) { Object.assign(T, { to, d, x: t.clientX }); return _svpTurnPut(T, 0); }
             if (way !== 'side' || !T.page && !T.menu || e.defaultPrevented || (T.page ? _svpTopPage() !== T.page : window.svpStep.size())) { _svpT = null; return; }
             T.x = t.clientX;
-            if (T.page) { _svpSlideOn(T.page); T.slide = true; }
+            if (T.page) { T.base = _svpSlideOn(T.page); T.slide = true; }
             else { T.M = _svpMenuMake(); svpRoot().classList.add('svp-pulling'); }
         }
-        if (T.slide) { if (_svpS) _svpSlidePut(t.clientX - T.x); return; }
+        if (T.slide) { if (_svpS) _svpSlidePut(T.base + t.clientX - T.x); return; }
         if (Math.abs(t.clientX - T.x) > 4) T.tap = false;
         T.M.H.put(Math.max(0, Math.min(T.M.w, T.base + t.clientX - T.x)));
     }, { passive: true });
-    // Without e it was no letting go (a second finger): back to where it was.
+    // Without e it was no letting go: back to where it was.
     function _svpPullEnd(e) {
         const T = _svpT, M = T?.M, v = e ? T?.F.now(e) || 0 : 0;
         _svpT = null;
@@ -207,12 +209,16 @@ import { svpKName, svpSmmList, svpSmmReview } from './460-phone-kasper.js';
     /* Sideways over the list of a place with tabs (Messages, Today): the other tab. The list goes with the finger and fades; let go,
        the other one comes in from its side at the same speed. To the right on the first tab it is the menu, as anywhere. */
     const _svpTurnHang = els => svpHang(x => els.map(n => [n, { transform: `translateX(${x}px)`, opacity: Math.max(0, 1 - Math.abs(x) / 160) }]));
-    function _svpTurnPut(T, dx) { T.H ||= _svpTurnHang(T.to.els()); T.H.put(Math.sign(dx) === T.d ? 0 : dx); }
+    let _svpTurnIn = null;       // the list that is still coming in: the next swipe takes it over where it is
+    function _svpTurnPut(T, dx) {
+        if (!T.H) { T.base = _svpTurnIn?.runs ? _svpTurnIn.hold() : 0; _svpTurnIn?.off(); T.H = _svpTurnHang(T.to.els()); }
+        T.H.put(T.d > 0 ? Math.min(T.base + dx, Math.max(0, T.base)) : Math.max(T.base + dx, Math.min(0, T.base)));
+    }
     function _svpTurnEnd(T, v, up) {
         const H = T.H;
-        if (!up || !svpGoes(-T.d * H.x, -T.d * v, 90)) return H.to(0, v).then(H.off);
+        if (!up || !svpGoes(-T.d * (H.x - T.base), -T.d * v, 90)) { _svpTurnIn = H; return H.to(0, v).then(H.off); }
         H.off(); T.to.go();
-        const N = _svpTurnHang(T.to.els());
+        const N = _svpTurnIn = _svpTurnHang(T.to.els());
         N.put(T.d * 120); N.to(0, v).then(N.off);
     }
     document.addEventListener('touchend', e => _svpPullEnd(e), { passive: true });
@@ -238,11 +244,16 @@ import { svpKName, svpSmmList, svpSmmReview } from './460-phone-kasper.js';
     // A page over the place it came from. A sheet closes downward, by its own way.
     const _svpTopPage = () => { const top = _svpLayers.at(-1); return top && !top.scrim && !_svpOldBox() ? top : null; };
     const _svpSlidePut = x => _svpS.H.put(Math.max(0, x));
+    // Taken where it is: a page that is still coming in stops there, and goes on from there with the finger.
     function _svpSlideOn(layer) {
+        const x = Math.max(0, Math.round(new DOMMatrix(getComputedStyle(layer.el).transform).m41));
+        layer.el.getAnimations().forEach(a => a.cancel());
         _svpS = { layer, el: layer.el, H: svpHang(x => [[layer.el, { transform: `translateX(${Math.max(0, x)}px)` }]]) };
         _svpLayers.at(-2)?.el.removeAttribute('data-under');     // the panel of a post under it is back up
         layer.peek?.(true);
         layer.el.classList.add('is-pulled');
+        _svpS.H.put(x);
+        return x;
     }
     function _svpSlideOff() {
         const S = _svpS;
@@ -300,21 +311,21 @@ import { svpKName, svpSmmList, svpSmmReview } from './460-phone-kasper.js';
     addEventListener('touchstart', () => { cancelAnimationFrame(_svpRoll); _svpRoll = 0; }, { capture: true, passive: true });
     svpRim.addEventListener('touchstart', e => {
         const t = e.touches[0], sliding = _svpS?.H.runs || _svpM?.back;
-        if (_svpE) return _svpLoose();                            // a second finger
+        if (_svpE && e.touches.length === 1) _svpLoose();         // one whose end was never told
         if (e.cancelable) e.preventDefault(); else if (_svpIphone && !sliding) return;      // too late to refuse: the swipe is Safari's
         if (e.touches.length > 1) return;
         _svpE = { x: t.clientX, y: t.clientY, on: sliding ? null : _svpUnder(t.clientX, t.clientY), way: sliding ? 'caught' : '', base: _svpS?.H.runs ? _svpSlideHold() : 0, F: svpPace() };
         _svpE.F.add(e, t.clientX);
     }, { passive: false });
     svpRim.addEventListener('touchmove', e => {
-        const E = _svpE, t = e.touches[0];
+        const E = _svpE, t = svpFinger(e);
         if (!E) return;
         const dx = t.clientX - E.x, dy = t.clientY - E.y;
         if (!E.way) {
             const way = _svpWay(dx, dy);
             if (!way) return;
             const layer = way === 'side' && _svpTopPage();
-            if (layer) { _svpSlideOn(layer); E.way = 'slide'; E.x = t.clientX; }
+            if (layer) { E.base = _svpSlideOn(layer); E.way = 'slide'; E.x = t.clientX; }
             else if (way === 'side' && !_svpM && window.svpStep.size()) E.way = 'shut';      // a sheet, or a box of an old page
             else if (way === 'side' && _svpT) E.way = 'menu';                                // the lines above do it
             else if (Math.abs(dy) > Math.abs(dx) && (E.box = _svpList(E.on, dy))) { E.way = 'list'; E.F = svpPace(); E.y = t.clientY; E.base = E.box.scrollTop; _svpRelay('touchstart', E.box, e); }

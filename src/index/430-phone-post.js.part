@@ -7,7 +7,7 @@ import { _calNotesWarm, _calOpenCommentCount } from './190-calendar-approval-com
 import { svCarouselFolderOf, svCarouselImageUrl, svCarouselList } from './191-carousel-preview.js';
 import { SV_POSTFORME_URL, svCardPostAgain, svCardPostState } from './198-card-posts.js';
 import { _isClientLink } from './260-production-refresh-boot.js';
-import { _svpWide, svpAll, svpBars, svpCalm, svpEsc, svpFogOn, svpGo, svpGoes, svpHang, svpHere, svpIcon, svpIso, svpLayer, svpMove, svpNow, svpOn, svpOne, svpPace, svpPicIn, svpPost, svpRatio, svpRoot, svpSay, svpSettle, svpSheet, svpToastAt, svpWhen } from './410-phone-base.js';
+import { _svpWide, svpAll, svpBars, svpCalm, svpEsc, svpFinger, svpFogOn, svpGo, svpGoes, svpHang, svpHere, svpIcon, svpIso, svpLayer, svpMove, svpNow, svpOn, svpOne, svpPace, svpPicIn, svpPost, svpRatio, svpRoot, svpSay, svpSettle, svpSheet, svpToastAt, svpWhen } from './410-phone-base.js';
 import { SVP_SCRUB, svpHasVideo, svpPlayer } from './412-phone-player.js';
 import { svpFix, svpHush, svpLine, svpTroubleHtml, svpVersionWish, svpWish } from './413-phone-unsaved.js';
 import { SVP_FIELD, svpDaySheet, svpName, svpOwnStatus, svpStatusSheet, svpText, svpVersionStatus, svpVersionText } from './415-phone-edit.js';
@@ -158,15 +158,14 @@ import { svpNotes, svpNotesNew, svpNotesStuck } from './435-phone-notes.js';
         const start = t => { bits = svpAll('.svp-rb, .svp-count', el); at = [t.clientX - media.offsetLeft, t.clientY]; side = lean = 0; g.on = true; g.x = t.clientX; g.y = t.clientY; lift(true); };
         const gap = svpOne('.svp-gap', el);
         gap.addEventListener('touchstart', e => {
-            const t = e.touches[0];
-            if (e.touches.length > 1) return done(e);
+            const t = svpFinger(e);
             if (H.runs) { g = { on: true, x: t.clientX - lean * H.x, y: t.clientY, base: 0 }; side = lean * H.x; g.base = H.hold(); }
             else if (el.classList.contains('is-set') && pan.scrollTop <= _svpPanel.half() + 2) g = { x: t.clientX, y: t.clientY, base: 0 };
             F.add(e, t.clientY);
         }, { passive: true });
         gap.addEventListener('touchmove', e => {
-            const t = e.touches[0];
-            if (!g) return;
+            const t = svpFinger(e);
+            if (!g || !N.layer.open) return void (g = null);        // Back, with the finger still on it
             F.add(e, t.clientY);
             if (!g.on) {
                 const dx = t.clientX - g.x, dy = t.clientY - g.y;
@@ -180,7 +179,7 @@ import { svpNotes, svpNotesNew, svpNotesStuck } from './435-phone-notes.js';
         }, { passive: false });
         const done = e => {
             const h = g, v = F.now(e);
-            if (!h?.on) { g = null; return; }
+            if (!h?.on || !N.layer.open) { g = null; return; }
             if (e.cancelable) e.preventDefault();       // a finger that caught it is no tap on the picture
             lean = H.x > 1 ? side * Math.min(1, H.x / 60) / H.x : 0; g = null;
             if (e.type === 'touchend' && svpGoes(H.x, v, Math.min(140, N.H / 3))) { H.to(H.x + Math.max(0, Math.min(160, v * 120)), v); return N.layer.close(); }

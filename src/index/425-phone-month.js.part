@@ -138,7 +138,7 @@ import { svpOnClient, svpPickFirst } from './450-phone-menu.js';
         };
         const go = (d, at = how.step(d)) => { rest(); bring(d, at); land(); };
         // on from the start: caught while it moves.
-        zone.addEventListener('pointerdown', e => { if (!e.isPrimary || e.target.closest('[data-m]') || how.on?.() === false) return; g = { x: e.clientX, y: e.clientY, on: !!S?.H.runs, base: S ? S.H.hold() : 0 }; F.add(e, g.x); });
+        zone.addEventListener('pointerdown', e => { if (!e.isPrimary || e.target.closest('[data-m]') || how.on?.() === false) return; g = { t: performance.now(), x: e.clientX, y: e.clientY, on: !!S?.H.runs, base: S ? S.H.hold() : 0 }; F.add(e, g.x); });
         zone.addEventListener('pointermove', e => {
             if (!g) return;
             const dx = e.clientX - g.x;
@@ -160,7 +160,7 @@ import { svpOnClient, svpPickFirst } from './450-phone-menu.js';
             const h = g, v = F.now(e);
             g = null;
             if (!h?.on || !S) return;
-            if (h.went) quiet = performance.now() + 60;
+            if (h.went || performance.now() - h.t > 350) quiet = performance.now() + 60;       // stopped and held: no tap
             // A second push while the first is still sliding in: one further.
             const far = Math.min(120, box.clientWidth * .3), d = e.clientX < h.x ? 1 : -1;
             if (h.went && e.type === 'pointerup' && S.side !== d && svpGoes(Math.abs(e.clientX - h.x), -d * v, far)) { const x = S.H.x; bring(d, how.step(d)); S.H.put(x); return land(v); }
@@ -184,10 +184,7 @@ import { svpOnClient, svpPickFirst } from './450-phone-menu.js';
             const t = e.target, m = t.closest('[data-m]')?.dataset.m, day = t.closest('.svp-mw-day'), iso = t.closest('section')?.dataset.d, row = t.closest('.svp-mw-open') && t.closest('.svp-mw-row');
             if (m) return m === 'now' ? go(home() < S[at] ? -1 : 1, home()) : go(+m);
             if (day) {
-                const other = S.day !== day.dataset.d;
-                S.day = day.dataset.d; S.set = true; svpMonthPaint(tab);
-                if (other) { svpSoft(day, { opacity: 0, transform: 'scale(.9)' }, 160, { pseudoElement: '::before' }); svpSoft(svpOne('.svp-mw-pick', host), { opacity: 0, transform: 'translateY(6px)' }); }
-                return _svpShowDay(host);
+                return _svpDayOn(host, day.dataset.d);
             }
             if (t.closest('[data-fix]')) return svpFix(t.closest('[data-fix]').dataset.fix);
             if (t.closest('[data-send]')) return svpDaySend(svpDaysKept().find(o => o.id === t.closest('[data-send]').dataset.send), true);
@@ -200,14 +197,22 @@ import { svpOnClient, svpPickFirst } from './450-phone-menu.js';
             if (row.dataset.k[0] === 'p') svpOpen(id, false, svpOne('.svp-pic', row)); else _svpIdeaSheet(iso, (S.ideas.get(iso) || []).find(r => String(r.id) === id));
         };
     }
+    // Another day of the month on show: its mark in the grid, and what is on it below.
+    function _svpDayOn(host, iso) {
+        const S = _svpMon, other = S.day !== iso;
+        S.day = iso; S.set = true; svpMonthPaint('month');
+        if (other) { svpSoft(svpOne(`.svp-mw-day[data-d="${iso}"]`, host), { opacity: 0, transform: 'scale(.9)' }, 160, { pseudoElement: '::before' }); svpSoft(svpOne('.svp-mw-pick', host), { opacity: 0, transform: 'translateY(6px)' }); }
+        _svpShowDay(host);
+    }
     // On a short phone the rows of the day can be below the edge: bring the first one in, and no more than that.
     function _svpShowDay(host) {
         const z = svpOne('.svp-mw-zone', host), sec = svpOne('.svp-mw-pick', host), last = svpOne('.svp-mw-row', sec) || sec, over = last.getBoundingClientRect().bottom - z.getBoundingClientRect().bottom;
         if (over > 24) z.scrollBy({ top: over + 6, behavior: svpCalm.matches ? 'instant' : 'smooth' });
     }
 
-    // One day, on Month: search opens a planned post or a day's label there.
-    function svpMonthDay(iso) {
+    // One day, on Month: search opens a planned post or a day's label there. here: it is on show already (a day that is held).
+    function svpMonthDay(iso, here) {
+        if (here) return _svpDayOn(svpOne('.svp-calmonth', _svpMon.root), iso);
         _svpCal.tab = 'month'; svpCalPaint();
         const S = _svpMon; Object.assign(S, { month: iso.slice(0, 8) + '01', day: iso, set: true });
         svpOne('.svp-calmonth', S.root)._key = '';      // its grid is built for one month
