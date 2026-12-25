@@ -585,10 +585,35 @@ function ok(c, m) { if (!c) { failures.push(m); console.error('FAIL  ' + m); } e
     const box = await p5.evaluate(() => document.querySelector('#svp .svp-askc textarea').offsetWidth); await p5.setViewportSize({ width: 390, height: 844 });
     ok(box > 300, `the box for a change stays wide above a keyboard (${box})`);
     await p5.goBack(); await sleep(400); await p5.goBack(); await sleep(400);
+    // Its film: a tap on it stops it, the next one plays on. Started without sound only (Safari after a reload): it says so, and
+    // the big button is not over a running film. While it plays the time bar stands beside Notes, never over it.
+    const clip = fs.readFileSync(path.join(__dirname, 'fixtures', 'frameio-viewer-clip-vertical.webm')), open = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*' };
+    await p5.route('https://film.example/**', (r) => r.fulfill({ status: 200, contentType: 'video/webm', headers: open, body: clip }));
+    await p5.route(/functions\/v1\/frameio-view/, (r) => { const part = JSON.parse(r.request().postData() || '{}').part; return r.fulfill({ status: 200, contentType: 'application/json', headers: open, body: JSON.stringify(part === 'comments' ? { ok: true, comments: [] } : { ok: true, video: { url: 'https://film.example/a.webm', renditions: { high_quality: 'https://film.example/a.webm' }, expires_at: new Date(Date.now() + 36e5).toISOString() } }) }); });
+    const film = () => p5.evaluate(() => { const c = document.querySelector('#svp .svp-rvc:not([inert])'), v = c.querySelector('video'); return { runs: !!v && !v.paused, muted: !!v?.muted, button: c.querySelector('.svp-rvp').getAttribute('aria-label'), at: v ? +v.currentTime.toFixed(2) : -1 }; });
+    const tapFilm = async () => { await p5.touchscreen?.tap(195, 260).catch(() => p5.mouse.click(195, 260)); await sleep(700); };
+    await p5.evaluate(() => {
+      const real = window.__play = HTMLMediaElement.prototype.play; HTMLMediaElement.prototype.play = function () { return this.muted ? real.call(this) : Promise.reject(new DOMException('no', 'NotAllowedError')); };
+      const base = calState.posts.find((p) => p.name), items = [1, 2, 3].map((n) => ({ id: 'rf' + n, post: { ...base, id: 'rf' + n, asset_url: 'https://f.io/fixture-' + n }, name: 'Post ' + n, parts: [{ key: 'video', st: 'wait' }] }));
+      window.__rv = svpReview({ list: () => items, notes() {}, more() {}, approve: async () => '', change: async () => '' });
+    });
+    await p5.waitForFunction(() => document.querySelector('#svp .svp-rvc:not([inert]) video')?.currentTime > .2, null, { timeout: 15000 }).catch(() => {}); await sleep(300);
+    const quiet = await film(), said = await p5.evaluate(() => [...document.querySelectorAll('.sv-toast')].map((n) => n.innerText).join(' '));
+    ok(quiet.runs && quiet.muted && quiet.button === 'Pause' && /without sound/.test(said), `a film that may only start without sound runs, and says so (${JSON.stringify(quiet)}, ${said.replace(/\s+/g, ' ')})`);
+    await sleep(2300);
+    const bars = await p5.evaluate(() => { const c = document.querySelector('#svp .svp-rvc:not([inert])'), q = (s) => c.querySelector(s).getBoundingClientRect(), n = q('.svp-rvi'); return { clear: c.classList.contains('is-clear'), gap: Math.round(n.left - q('.svp-scrub').right), notes: document.elementFromPoint(q('[data-r=notes]').left + 20, n.top + 20)?.closest('button')?.dataset.r }; });
+    ok(bars.clear && bars.gap >= 0 && bars.notes === 'notes', `while it plays Notes is where it was, the time bar beside it (${JSON.stringify(bars)})`);
+    await tapFilm(); const off = await film(); await sleep(400); const still = await film(); await tapFilm(); const on = await film();
+    ok(!off.runs && off.button === 'Play' && still.at === off.at && on.runs && on.at > off.at, `a tap on the film stops it and the next one plays on (${JSON.stringify([off, still, on])})`);
+    const back = await p5.evaluate(async () => { const wait = (ms) => new Promise((r) => setTimeout(r, ms)); __rv.go('rf2'); await wait(400); const undo = __rv.drop('rf2'); await wait(400); undo(); await wait(400); HTMLMediaElement.prototype.play = window.__play; return document.querySelector('#svp .svp-rvc:not([inert]) .svp-rvo').textContent + ' ' + __rv.id; });
+    ok(back === '2 of 3 rf2', `a post that is closed and taken back has its old place (${back})`);
+    await p5.goBack(); await sleep(400);
     // A side board is the old page with its own buttons at the bottom: the bar of places stays away from them.
     const bar = () => p5.evaluate(() => getComputedStyle(document.querySelector('#svp .svp-bar')).display);
     const was = await bar(); await p5.evaluate(() => { window.__svAlfredBoard = true; navTo('home'); navTo('kasper'); }); await sleep(900);
     ok(was !== 'none' && await bar() === 'none', `a side board has no bar of places over its buttons (${was}, ${await bar()})`);
+    const high = await p5.evaluate(() => { document.documentElement.classList.add('sv-rs-kasper'); showToast('Video approved.', { actionLabel: 'Undo', onAction() {} }); return document.querySelector('.sv-toast').offsetHeight; });
+    ok(high < 120, `its message is a line, not the whole screen (${high})`);
     await p5.close();
   }
 

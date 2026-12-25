@@ -279,6 +279,7 @@ import { svpChanged, svpReview } from './455-phone-review.js';
         const want = _svpRvWant;
         if (d) setTimeout(() => !want ? _svpRvDrop() : want === _svpRvWant && (d === 'kasper' ? _svpKPaint() : _svpSmmAgain()), 0);
     });
+    addEventListener('popstate', e => { if (e.state?.rv && !_svpK.rv) try { _svpRvWant = JSON.parse(sessionStorage.getItem(_SVP_RVAT)); } catch (x) {} }, true);
     const _svpRvDrop = () => { _svpRvWant = null; window.svpStep.leave(() => {}); };      // nothing to open: its step goes too
     function _svpKReview(at, sent, part) {
         if (_svpK.rv) return;
@@ -320,7 +321,11 @@ import { svpChanged, svpReview } from './455-phone-review.js';
                     if (!m) return;
                     sheet.close();
                     if (m === 'all') _svpK.rv?.all(id, open, post => svpKApprove(id, open, post));
-                    else if (m === 'cal') svpGo('calendar', () => _calSetFocusRequest({ client: it.client || p.client, cardId: pid }));
+                    else if (m === 'cal') svpGo('calendar', () => {
+                        // Back from there is this post in his review again, not the list (popstate, above).
+                        _svpRvAt('kasper', id, c); history.replaceState(Object.assign({}, history.state, { rv: 1 }), '');
+                        _calSetFocusRequest({ client: it.client || p.client, cardId: pid });
+                    });
                     else if (m === 'ping') _svpKPing(it, pid);
                     else if (m === 'close') {
                         if (_svpKChecking()) return svpSay('One moment, checking what changed. Then press it again.');
@@ -439,8 +444,9 @@ import { svpChanged, svpReview } from './455-phone-review.js';
         svpHead(svpKName());
         _svpK.rv?.paint(); _svpK.notes?.();
         if (_kasperState.resumed?.length) { const k = _kasperState.resumed.splice(0).length; svpSay(k === 1 ? 'Your last answer was sent again' : 'Your last answers were sent again'); }
-        const back = _svpRvWant?.kind === 'kasper' && !S.wantCard && _svpRvWant;
+        const back = _svpRvWant?.kind === 'kasper' && !S.wantCard && _svpRvWant, went = back && ready && L.sent.find(it => svpKId(it) === back.id);
         if (back && L.mine.some(it => svpKId(it) === back.id)) { _svpRvWant = null; _svpKReview(back.id, null, back.part); }
+        else if (went) { _svpRvWant = null; _svpKReview(back.id, went); }
         else if (back && ready && !S.loading && (_sxrKasperState.loaded || !back.id.startsWith('s:'))) _svpRvDrop();
         const want = S.wantCard;
         if (want && ready && !S.loading) {
@@ -614,7 +620,11 @@ import { svpChanged, svpReview } from './455-phone-review.js';
                 if (!p) return;
                 const d = other(best(p, c)), waitsNow = _calNormStatus(p[c + '_status'] || '') === 'For SMM Approval';
                 svpSheet({ label: 'More', post: p, html: `<div class="svp-sh"><span class="svp-pic"></span><div><span class="svp-nm">${svpEsc(svpName(p))}</span></div></div><div class="svp-box">${waitsNow ? `<button type="button" class="svp-row" data-m="to">${svpIcon('send')}<span>${svpEsc(word(p, c, d))} instead</span></button>` : ''}<button type="button" class="svp-row" data-m="open">${svpIcon('cal')}<span>Open the post</span></button></div>`,
-                    wire(el, sheet) { el.addEventListener('click', e => { const m = e.target.closest('[data-m]')?.dataset.m; if (!m) return; sheet.close(); if (m === 'to') _svpSmm?.all(id, [c], post => { touched.add(id); return send(id, c, d, post); }); else { _svpSmm?.close(); setTimeout(svpOpen, 260, id); } }); } });
+                    wire(el, sheet) { el.addEventListener('click', e => { const m = e.target.closest('[data-m]')?.dataset.m; if (!m) return; sheet.close(); if (m === 'to') _svpSmm?.all(id, [c], post => { touched.add(id); return send(id, c, d, post); }); else {
+                        // Back from the post is this review again, at that post and part.
+                        const back = () => { setTimeout(() => svpHere() === 'calendar' && svpSmmList().length && svpSmmReview(id, c), 260); return null; };
+                        _svpSmm?.close(); setTimeout(() => svpOpen(id, false, undefined, back), 260);
+                    } }); } });
             },
             end: () => '<b>All done</b>No post of this client waits for a review.<button type="button" class="svp-main1" data-svp="back">Back to the calendar</button>',
             onClose() { _svpSmm = null; quietSaves(); const off = () => { if (_svpSmm) return; if (quiet()) window.__svPhoneReview = ''; else setTimeout(off, 300); }; off(); window.svpTell('cal'); },

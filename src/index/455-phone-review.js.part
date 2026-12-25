@@ -119,7 +119,13 @@ import { svpName } from './415-phone-edit.js';
             svpOne('.svp-vid', c).after(n); [c.className, at.className] = was;
         }
         // While a video runs, or after a tap on a picture, everything over it but the buttons steps aside.
-        const clear = (card, on) => card.el.classList.toggle('is-clear', full && on);
+        // The time bar comes down beside Notes and More, however long the name is.
+        const clear = (card, on) => {
+            const c = card.el, mid = q => { const r = svpOne(q, c).getBoundingClientRect(); return r.top + r.height / 2; };
+            if (on === c.classList.contains('is-clear')) return;
+            if (full && on && S.part === 'video') c.style.setProperty('--rv-dn', Math.round(mid('.svp-rvi') - mid('.svp-scrub')) + 'px');
+            c.classList.toggle('is-clear', full && on);
+        };
         // A tall picture or video fills the page; a wide or square one sits between the words above and below.
         function shape(card, fresh) {
             const c = card.el, k = c.dataset.part, v = k === 'video' && svpOne('.svp-vid video', c), tall = svpRatio(svpOne('.svp-pic', c));
@@ -442,7 +448,7 @@ import { svpName } from './415-phone-edit.js';
             go(id, part) { read(); go(id, part); }, all, stop() { S.cur?.player.stop(); }, ask: no,
             undone(id, parts) { id = String(id); parts.forEach(k => S.did.delete(key(id, k))); S.back = { id, part: parts[0], till: performance.now() + 15000 }; paint(); },
             // The post is taken out (closed, scrapped): the next one comes.
-            drop(id) { id = String(id); const n = nextId(id), here = S.cur?.id === id; S.gone.add(id); if (here) { if (n) { go(n); still(SVP_RV_LOOK); } else finish(); } S.ids = S.ids.filter(x => x !== id); draw(); return () => { S.gone.delete(id); if (S.open) { read(); if (waits(id)) go(id); } }; },
+            drop(id) { id = String(id); const before = S.ids.slice(0, S.ids.indexOf(id)).reverse(), n = nextId(id), here = S.cur?.id === id; S.gone.add(id); if (here) { if (n) { go(n); still(SVP_RV_LOOK); } else finish(); } S.ids = S.ids.filter(x => x !== id); draw(); return () => { S.gone.delete(id); if (!S.open) return; if (!S.ids.includes(id)) S.ids.splice(S.ids.indexOf(before.find(x => S.ids.includes(x))) + 1, 0, id); read(); if (waits(id)) go(id); }; },
             close() { if (layer) layer.close(); else if (S.open) { shut(); el.remove(); o.onClose?.('close'); } },
         };
         /* The picture of the row grows into its place here and goes back into it, as on the Calendar (430): a copy of it flies,
