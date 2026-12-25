@@ -111,10 +111,14 @@
         #svp .is-full .svp-rvw { margin: -6px 7px 14px; }
         #svp .is-full .svp-rvw.is-bad { margin: -6px 0 12px; padding: 9px 12px 10px; border-radius: 12px; background: var(--svp-stagebad); }
         #svp .is-full .is-next .svp-tabs, #svp .is-full .is-next .svp-rvl { opacity: 0; }
-        #svp .is-full .is-clear .svp-tabs, #svp .is-full .is-clear .svp-rvh, #svp .is-full .is-clear .svp-rvq { opacity: 0; pointer-events: none; }
+        #svp .is-full .is-clear .svp-tabs, #svp .is-full .is-clear:not([data-part=video]) .svp-rvh, #svp .is-full .is-clear .svp-rvh > :not(.svp-rvi), #svp .is-full .is-clear .svp-rvq { opacity: 0; pointer-events: none; }
         #svp .is-full .is-clear .svp-rvd, #svp .is-full .is-next .svp-rvd { opacity: 0; }
-        #svp .is-full .is-clear .svp-rvx { transform: translateY(74px); transition: transform .22s .12s; }
-        #svp .is-full .is-clear .svp-rvh { transition-duration: .12s; }
+        /* The time bar comes down to where the name was. Notes and More stay beside it: nothing slides under a finger that meant something else. */
+        #svp .is-full .is-clear .svp-rvx { transform: translateY(var(--rv-dn, 74px)); transition: transform .22s .12s; }
+        #svp .is-full .is-clear .svp-rvx .svp-scrub { right: 104px; transition: right .22s .12s; }
+        #svp .is-full .is-clear .svp-rvi { filter: drop-shadow(0 0 3px var(--svp-shade)); }
+        #svp .is-full .svp-rvh > * { transition: opacity .25s; }
+        #svp .is-full .is-clear .svp-rvh > * { transition-duration: .12s; }
         /* Sideways: what is judged has the whole height on the left, the name and the buttons stand beside it. */
         @media (min-width: 560px) and (max-height: 500px) {
             #svp .svp-rv.is-full { --rv-peek: 0px; --rv-side: 322px; --rv-in: calc(var(--rv-side) + env(safe-area-inset-right, 0px)); }
@@ -124,8 +128,9 @@
             #svp .is-full .svp-tabs { left: auto; right: calc(10px + env(safe-area-inset-right, 0px)); width: calc(var(--rv-side) - 20px); }
             #svp .is-full .svp-rvl, #svp .is-full.is-last .svp-rvl { left: auto; right: env(safe-area-inset-right, 0px); width: var(--rv-side); padding-bottom: calc(14px + env(safe-area-inset-bottom, 0px)); }
             #svp .is-full .svp-rvd { display: none; }
-            #svp .is-full .is-clear .svp-tabs, #svp .is-full .is-clear .svp-rvh { opacity: 1; pointer-events: auto; }
+            #svp .is-full .is-clear .svp-tabs, #svp .is-full .is-clear .svp-rvh, #svp .is-full .is-clear .svp-rvh > :not(.svp-rvi) { opacity: 1; pointer-events: auto; }
             #svp .is-full .is-clear .svp-rvx { transform: none; }
+            #svp .is-full .is-clear .svp-rvx .svp-scrub { right: 7px; }
         }
 
         /* card: the client's page. Name on top, the picture in a frame, the buttons in a frosted panel. */
