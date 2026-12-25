@@ -1809,10 +1809,11 @@ import { _prodApplyGatewayRow } from './230-production-create-comments.js';
         });
 
         // Dismiss the popover / dropdowns on outside click or Escape.
-        // Each visit makes a new page: what listens for one that is gone runs once more and goes too, or that page stays in memory.
-        const gone = (kind, fn) => { if (root.isConnected === false) document.removeEventListener(kind, fn); };
-        document.addEventListener('click', function away(e) {
-            gone('click', away);
+        // Each visit makes a new page: what listens for one that is gone runs once more and goes too, or that page
+        // stays in memory. Both at the next click: on a phone no key is ever pressed.
+        const gone = () => { if (root.isConnected === false) { document.removeEventListener('click', away); document.removeEventListener('keydown', esc); } };
+        function away(e) {
+            gone();
             if (e.target.closest && e.target.closest('#svDatePickerPopup')) return;
             const pop = document.getElementById('wlPopover');
             if (pop && pop.classList.contains('open')
@@ -1823,9 +1824,9 @@ import { _prodApplyGatewayRow } from './230-production-create-comments.js';
                 wlClosePopover(false);
             }
             if (!e.target.closest('.wl-dropdown')) wlCloseDropdowns(null);
-        });
-        document.addEventListener('keydown', function esc(e) {
-            gone('keydown', esc);
+        }
+        function esc(e) {
+            gone();
             if (e.key === 'Escape') {
                 // First Escape belongs to the body-portaled branded date picker;
                 // the next Escape closes the Workload popover.
@@ -1833,7 +1834,9 @@ import { _prodApplyGatewayRow } from './230-production-create-comments.js';
                 wlClosePopover(true);
                 wlCloseDropdowns(null);
             }
-        });
+        }
+        document.addEventListener('click', away);
+        document.addEventListener('keydown', esc);
     }
 
     function wlShiftPeriod(delta) {
