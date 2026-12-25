@@ -3437,7 +3437,7 @@ import { svWhoHtml, svWhoName, svWhoNobody, svWhoPaint } from './199-who-has-it.
             if (!resp.ok) return null;
             const rows = await resp.json();
             const row = Array.isArray(rows) && rows.find(r => r && r.id === pid) || null;
-            if (row && live) Object.assign(row, _calLiveSince(pid, row, Object.keys(row).filter(f => !/tweaks$|^comments$/.test(f))));
+            if (row && live) Object.assign(row, _calLiveSince(slug, pid, row, Object.keys(row).filter(f => !/tweaks$|^comments$/.test(f))));
             return Array.isArray(rows) ? { row } : null;
         } catch (e) { return null; }
         finally { clearTimeout(timer); _calFreshReads.delete(ctl); }
@@ -3527,7 +3527,7 @@ import { svWhoHtml, svWhoName, svWhoNobody, svWhoPaint } from './199-who-has-it.
         const ready = real.length && _calLiveCounts() && Promise.allSettled([_calCardWriteOn(slug), _calPrefetchSaveGuards(slug)]);
         const fresh = real.length ? await _calFreshFields(slug, pid, fields) || await _calFreshPatient(slug, pid, fields) : null;
         if (fresh === false) return true;
-        if (ready) { await ready; if (fresh) Object.assign(fresh, _calLiveSince(pid, fresh, fields)); }
+        if (ready) { await ready; if (fresh) Object.assign(fresh, _calLiveSince(slug, pid, fresh, fields)); }
         let both = false;
         const held = [], shown = fresh && checkStatus && statusFields.every(f => f in fresh)
             ? _calMigratePostShape({ ...fresh }, { statusesOnly: true }) : null;

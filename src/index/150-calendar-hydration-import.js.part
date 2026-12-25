@@ -1342,8 +1342,8 @@ import { svArxMissing } from './186-archived-restore.js';
        replacement after a drop, so both paths share the exact binding. */
     function _calV2OpenChannel(client, slug, lease, topic) {
         const channel = client
-            .channel(topic)
-            .on('postgres_changes', { event: '*', schema: 'public', table: 'calendar_posts', filter: 'client=eq.' + slug }, payload => _calV2OnRealtimeChange(slug, lease, payload));
+            .channel(_calV2Late.size ? topic + '~' + (++_calV2RetrySerial) : topic)
+            .on('postgres_changes', { event: '*', schema: 'public', table: 'calendar_posts', filter: 'client=eq.' + slug }, payload => { _calLiveNote(slug, payload.new); _calV2OnRealtimeChange(slug, lease, payload); });
         _calV2Channel = channel;
         _calV2SetRtState('connecting');
         channel.subscribe((status) => {
@@ -1417,11 +1417,16 @@ import { svArxMissing } from './186-archived-restore.js';
     /* The last row of each post that came in live, for the check before a save (170, 413). Its read can have left before a
        teammate's change and still answer after it. What came in live since is newer by the server's own stamp, and then these
        fields count as it has them. Words it does not carry were not changed by it. */
-    const _calLiveRows = new Map();
+    const _calLiveRows = new Map();      // 'client|post' : an id can be used by two clients
+    const _calV2Late = new Set();        // channels that only wait for the last save (_calV2DropChannel)
     // The new phone interface only. The normal version has the same gap: `!_isClientLink` alone switches it on there too.
     const _calLiveCounts = () => !_isClientLink && !!globalThis.svPhoneNew?.();
-    function _calLiveSince(pid, row, fields) {
-        const live = _calLiveRows.get(String(pid));
+    function _calLiveNote(slug, row) {
+        const key = slug + '|' + row?.id;
+        if (row?.id && _calLiveCounts() && !(Date.parse(_calLiveRows.get(key)?.updated_at) > Date.parse(row.updated_at))) _calLiveRows.set(key, row);
+    }
+    function _calLiveSince(slug, pid, row, fields) {
+        const live = _calLiveRows.get(slug + '|' + pid);
         if (!row || !(Date.parse(live?.updated_at) > Date.parse(row.updated_at))) return {};
         return Object.fromEntries(fields.filter(f => live[f] != null && typeof live[f] !== 'object' || live[f] === null && /status$|_date$/.test(f)).map(f => [f, live[f]]));
     }
@@ -1436,7 +1441,6 @@ import { svArxMissing } from './186-archived-restore.js';
             const arrivedAt = Date.now();
             const row = payload && payload.new && payload.new.id ? payload.new : null;
             svReactLive('calendar', row);
-            if (row && _calLiveCounts() && !(Date.parse(_calLiveRows.get(String(row.id))?.updated_at) > Date.parse(row.updated_at))) _calLiveRows.set(String(row.id), row);
             const stamp = row ? Date.parse(row.updated_at || '') : NaN;
             _calV2RtWaiting.push({ arrivedAt, id: row ? String(row.id) : '', stamp: isFinite(stamp) ? stamp : 0 });
             // Only foreign events count towards a storm; the echo of our own
@@ -1494,16 +1498,29 @@ import { svArxMissing } from './186-archived-restore.js';
         if (_calV2RtTimer) { clearTimeout(_calV2RtTimer); _calV2RtTimer = null; }
         _calV2RtWaiting = [];
         _calV2RtReadStamps = new Map();
-        _calLiveRows.clear();
         if (_calV2RetryTimer) { clearTimeout(_calV2RetryTimer); _calV2RetryTimer = null; }
         _calV2RetryAttempt = 0;
         const dropping = _calV2Channel;
         _calV2Channel = null;   // cleared first, so the CLOSED it reports is ignored
-        if (dropping) {
+        const go = () => {
             try {
                 if (_calV2ClientObj && typeof _calV2ClientObj.removeChannel === 'function') _calV2ClientObj.removeChannel(dropping);
                 else if (typeof dropping.unsubscribe === 'function') dropping.unsubscribe();
             } catch {}
+        };
+        /* The person leaves while a save is on its way: the check of that save goes on, so what comes in live is still written
+           down for it (_calLiveRows). The channel does nothing else any more, and goes with the last save. */
+        const saving = () => _calLiveCounts() && Object.keys(_calSaveInFlight).length + Object.keys(_calPendingEdits).length > 0;
+        if (dropping && saving()) {
+            const until = Date.now() + 90000, look = setInterval(() => {
+                if (saving() && Date.now() < until) return;
+                clearInterval(look); _calV2Late.delete(dropping); go();
+                if (!_calV2Late.size && !_calV2Channel) _calLiveRows.clear();
+            }, 500);
+            _calV2Late.add(dropping);
+        } else {
+            if (dropping) go();
+            if (!_calV2Late.size) _calLiveRows.clear();
         }
         _calV2SubSlug = null;
         _calV2Lease = null;
