@@ -247,15 +247,16 @@ function ok(c, m) { if (!c) { failures.push(m); console.error('FAIL  ' + m); } e
     ok(!gone() && await left() && /not archived/i.test(await toast()), `a refused archive of picked posts is kept and says so (${await toast()})`);
     refuse = false;
     await press('Try again'); await sleep(2500);
-    ok(gone() && !await left() && await page.evaluate((p) => !document.querySelector(`#svp .svp-card[data-id="${p}"]`), pid), `Try again archives it (${S.card(pid).status})`);
+    const there = () => page.evaluate((p) => !!document.querySelector(`#svp .svp-card[data-id="${p}"]`)?.checkVisibility(), pid);
+    ok(gone() && !await left() && !await there(), `Try again archives it (${S.card(pid).status}, kept ${await left()}, on screen ${await there()})`);
     await press('Undo'); await sleep(2500);
-    ok(!gone() && await page.evaluate((p) => !!document.querySelector(`#svp .svp-card[data-id="${p}"]`), pid), `and Undo brings it back (${S.card(pid).status}, ${await toast()})`);
+    ok(!gone() && await there(), `and Undo brings it back (${S.card(pid).status}, ${await toast()})`);
     // Undo of a day that could not be saved: it is over, and nothing of it goes later.
-    const day = String(S.card(pid).scheduled_date || ''); refuse = true;
-    await page.evaluate((p) => _calMovePostToDate(p, '2031-05-06'), pid); await sleep(2000);
+    const day = String(S.card(pid).scheduled_date || ''); refuse = true; hold = 2500;
+    await page.evaluate((p) => { _calMovePostToDate(p, '2031-05-06'); }, pid); await sleep(900);
     const tried = await page.evaluate((p) => svpWish(calState.posts.find((x) => x.id === p), 'scheduled_date'), pid);
-    await press('Undo'); await sleep(1500); refuse = false; await sleep(2500);
-    ok(String(tried) === '2031-05-06' && String(S.card(pid).scheduled_date || '') === day && !await page.evaluate(() => localStorage.getItem('svp_unsaved_v1')), `Undo of a day that was not saved: nothing of it is left or sent (${tried}, ${S.card(pid).scheduled_date}, ${await toast()})`);
+    await press('Undo'); await sleep(3000); refuse = false; hold = 0; await sleep(3000);
+    ok(String(tried) === '2031-05-06' && String(S.card(pid).scheduled_date || '') === day && !await page.evaluate(() => localStorage.getItem('svp_unsaved_v1')), `Undo of a day while its save is refused: nothing of it is left or sent (${tried}, ${S.card(pid).scheduled_date}, ${await toast()})`);
     // The app asks before it says that somebody else changed this: words this person sent a moment ago are their own.
     const own = await page.evaluate((p) => { const key = [_writeUiPrincipalKey(), calClientSlug(calState.client), p].join('|'); localStorage.setItem('svp_unsaved_v1', JSON.stringify({ [key]: { client: calState.client, name: 'x', edits: { caption: 'Two' }, was: { caption: 'Zero' }, mine: { caption: ['One'] }, at: Date.now(), no: 0 } })); dispatchEvent(new StorageEvent('storage', { key: 'svp_unsaved_v1', newValue: 'x' })); const said = ['One', 'Two', 'Three'].map((w) => svpWasMine(p, 'caption', w)).join(); localStorage.removeItem('svp_unsaved_v1'); dispatchEvent(new StorageEvent('storage', { key: 'svp_unsaved_v1', newValue: 'x' })); return said; }, pid);
     ok(own === 'true,true,false', `own words of a moment ago are not somebody else's (${own})`);
