@@ -227,7 +227,7 @@ import { _svSkel } from './133-core-loading-skeletons.js';
         _svCodes.error = '';
         _svCodesPaint();
         try { return await _svSignInAsk(body, identity && identity.key); }
-        catch (e) { _svCodes.error = e.message; return null; }
+        catch (e) { _svCodes.error = window.svpNoNet?.(e) || e.message; return null; }
         finally { _svCodes.busy = false; }
     }
     async function _svCodesRead() {

@@ -403,9 +403,9 @@ import { _kasperLoadReview, _kasperReviewInFlight } from './330-kasper-review-hi
         if (!iso) return '';
         const d = new Date(iso);
         if (isNaN(d)) return '';
-        return withTime
+        return globalThis.svPhoneDay?.(d, { hour: withTime }) || (withTime
             ? d.toLocaleString(undefined, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })
-            : d.toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
+            : d.toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' }));
     }
     const _caPhone = () => !!(window.matchMedia && window.matchMedia('(max-width: 767px)').matches);
 

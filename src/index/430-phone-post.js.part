@@ -7,7 +7,7 @@ import { _calNotesWarm, _calOpenCommentCount } from './190-calendar-approval-com
 import { svCarouselFolderOf, svCarouselImageUrl, svCarouselList } from './191-carousel-preview.js';
 import { SV_POSTFORME_URL, svCardPostAgain, svCardPostState, svCardPostStop } from './198-card-posts.js';
 import { _isClientLink } from './260-production-refresh-boot.js';
-import { SVP_MON, _svpWide, svpAll, svpBars, svpCalm, svpEsc, svpFinger, svpFogOn, svpGo, svpGoes, svpHang, svpHere, svpIcon, svpIso, svpLayer, svpMove, svpNow, svpOn, svpOne, svpPace, svpPicIn, svpPost, svpRatio, svpRoot, svpSay, svpSettle, svpSheet, svpToastAt, svpWhen } from './410-phone-base.js';
+import { _svpWide, svpAll, svpBars, svpCalm, svpEsc, svpFinger, svpFogOn, svpGo, svpGoes, svpHang, svpHere, svpIcon, svpIso, svpLayer, svpMove, svpNow, svpOn, svpOne, svpPace, svpPicIn, svpPost, svpRatio, svpRoot, svpSay, svpSettle, svpSheet, svpToastAt, svpWhen } from './410-phone-base.js';
 import { SVP_SCRUB2, svpHasVideo, svpPlayer } from './412-phone-player.js';
 import { svpFix, svpHush, svpLine, svpTroubleHtml, svpVersionWish, svpWish } from './413-phone-unsaved.js';
 import { SVP_FIELD, svpDaySheet, svpName, svpOwnStatus, svpStatusSheet, svpText, svpVersionStatus, svpVersionText } from './415-phone-edit.js';
@@ -278,7 +278,7 @@ import { svpNotes, svpNotesNew, svpNotesStuck } from './435-phone-notes.js';
         const s = svCardPostState(p);
         if (!s) return null;
         // Changes were asked after it was planned, and it still goes out as it is (198): the tap asks what to do.
-        if (s.changed) return { bad: true, still: true, card: 'Still goes out', full: s.text.replace(/(\d+)\/(\d+)/, (all, m, d) => d + ' ' + SVP_MON[m - 1].slice(0, 3)) };
+        if (s.changed) return { bad: true, still: true, card: 'Still goes out', full: s.text };
         const bad = s.stuck || s.failed.length > 0, lead = s.lead, day = s.at?.day, time = s.at?.time, today = day === svpIso(new Date()), out = lead.status === 'posted' ? 'Posted' : Date.parse(lead.due) > Date.now() ? 'Goes out' : '';
         if (bad) return { bad, stuck: s.stuck, failed: s.failed, card: s.stuck ? "Can't go out" : s.some ? 'Not on ' + _svpNet(lead).label : "Didn't go out", full: s.stuck ? 'Instagram signed out' : s.some ? `Didn't go out on ${_svpNet(lead).label}` : "Didn't go out" + (time ? ', ' + time.replace(' ', '\u00a0') : '') };
         const own = !day || day === svpWish(p, 'scheduled_date').slice(0, 10), icons = s.nets.map(n => _svpNet(n).icon || '').join('');
