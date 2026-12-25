@@ -55,6 +55,28 @@
         #svp .svp-sevst .svp-st:disabled { background: var(--svp-second) padding-box; color: var(--svp-soft); opacity: 1; }      /* nothing it can change */
         #svp .svp-sevst .svp-row > em { margin-left: auto; font-size: 15px; font-weight: 500; }
         html.sv-phone-new #calBulkCapBar { display: none !important; }
+        /* Archived posts and samples (186): a sheet like the others. */
+        html.sv-phone-new body #arxOverlay { align-items: flex-end; padding: 0 8px calc(8px + env(safe-area-inset-bottom, 0px)); background: var(--svp-scrim); animation: svp-arx .2s; }
+        @keyframes svp-arx { from { opacity: 0; } }
+        html.sv-phone-new body #arxOverlay .arx-modal.arx-modal { width: 100%; max-width: 480px; max-height: calc(100dvh - 72px); border: 0; border-radius: 30px !important; background: var(--svp-lift); color: var(--svp-ink); font-family: 'Plus Jakarta Sans', system-ui, sans-serif; }
+        html.sv-phone-new body #arxOverlay .cal-prompt-head { align-items: center; padding: 22px 10px 8px var(--svp-side); border: 0; background: none; }
+        html.sv-phone-new body #arxOverlay .cal-prompt-head h3 { font-size: 27px; line-height: 1.2; font-weight: 800; letter-spacing: -.02em; color: var(--svp-ink); }
+        html.sv-phone-new body #arxOverlay .cal-prompt-close { width: 44px; height: 44px; margin: 0; background: none; font-size: 28px; font-weight: 500; color: var(--svp-ink); }
+        html.sv-phone-new body #arxOverlay .cal-prompt-body { gap: 0; padding: 0 var(--svp-side) 14px; overscroll-behavior: none; }
+        html.sv-phone-new body #arxOverlay .cal-prompt-body > .arx-row { display: grid; grid-template-columns: 54px minmax(0, 1fr); gap: 12px 14px; align-items: start; padding: 12px 0; border: 0; border-radius: 0; background: none; }
+        html.sv-phone-new body #arxOverlay .arx-pic { width: 54px; height: 72px; border-radius: var(--svp-r2); background: var(--svp-card); }
+        html.sv-phone-new body #arxOverlay .arx-row-name { font-size: 17px; line-height: 1.3; font-weight: 700; color: var(--svp-ink); }
+        html.sv-phone-new body #arxOverlay .arx-row-meta { margin: 3px 0 8px; font-size: 14px; line-height: 1.4; color: var(--svp-soft); }
+        html.sv-phone-new body #arxOverlay .cal-prompt-btn { flex: none; min-height: 52px; border: 0; border-radius: var(--svp-r) !important; background: var(--svp-second); color: var(--svp-ink); font-size: 17px; font-weight: 700; text-align: center; }
+        html.sv-phone-new body #arxOverlay .cal-prompt-btn:active { background: var(--svp-press); }
+        html.sv-phone-new body #arxOverlay .arx-row > .cal-prompt-btn { grid-column: 2; justify-self: start; width: auto !important; min-width: 112px; min-height: 44px; padding: 0 18px; font-size: 16px; }
+        html.sv-phone-new body #arxOverlay :is(.arx-empty, .arx-error) { padding: 26px 0 34px; text-align: left; }
+        html.sv-phone-new body #arxOverlay :is(.arx-empty-t, .arx-error-t) { font-size: 18px; line-height: 1.35; font-weight: 700; color: var(--svp-ink); }
+        html.sv-phone-new body #arxOverlay .arx-error-s { margin: 6px 0 18px; font-size: 16px; line-height: 1.45; color: var(--svp-soft); }
+        html.sv-phone-new body #arxOverlay .cal-prompt-foot { padding: 4px var(--svp-side) var(--svp-side); border: 0; background: none; }
+        html.sv-phone-new body #arxOverlay .cal-prompt-foot:not(:has(button)) { display: none; }
+        html.sv-phone-new body #arxOverlay .cal-prompt-foot-left { display: none; }
+        html.sv-phone-new body #arxOverlay .cal-prompt-foot-right, html.sv-phone-new body #arxOverlay :is(.cal-prompt-foot, .arx-error) .cal-prompt-btn { flex: 1 1 auto; width: 100%; }
         /* The prompts of a client (180), opened from Calendar settings: a sheet like the others. */
         html.sv-phone-new body #calPromptOverlay:has(.cal-prompt-tabs) { align-items: flex-end; padding: 0 8px calc(8px + env(safe-area-inset-bottom, 0px)); background: var(--svp-scrim); }
         html.sv-phone-new body #calPromptModal:has(.cal-prompt-tabs) { width: 100%; max-width: 480px; max-height: calc(100dvh - 72px); border: 0 !important; border-radius: 30px !important; background: var(--svp-lift) !important; color: var(--svp-ink); }
