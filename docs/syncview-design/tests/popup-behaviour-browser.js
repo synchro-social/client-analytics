@@ -79,7 +79,7 @@ async function newPage(browser, origin, viewport, member) {
     if (p === '/functions/v1/key-verify') return json({ ok: true, role: who.role, member: who });
     if (p === '/functions/v1/messages' || /inbox/.test(p)) return json({ ok: true, conversations: INBOX, items: INBOX });
     if (p === '/rest/v1/production_deliverables_browser_v1') {
-      const raw = u.searchParams.get('id') || '';
+      const raw = (u.searchParams.get('id') || '').replace(/^(gte|gt|lt)\..*/, '');
       const ids = raw.replace(/^in\.\(/, '').replace(/\)$/, '').split(',').filter(Boolean);
       return json(ids.map((id, i) => ({ id, identifier: 'VID-' + (900 + i), title: 'Made-up work item', status: 'In Progress', status_at: '2026-10-10T12:00:00.000Z', assignee_id: '', due_date: '2026-10-20', updated_at: '2026-10-10T12:00:00.000Z' })));
     }

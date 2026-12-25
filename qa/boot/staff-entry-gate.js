@@ -310,8 +310,13 @@ function identity(verifiedAt) {
         && !/status=in\./.test(url) && /order=id\.asc/.test(url));
       const live = firstPages.filter(url => /production_deliverables_browser_v1/.test(url) && /status\.not\.in/.test(url));
       const batches = firstPages.filter(url => /\/rest\/v1\/batches\?/.test(url));
-      ok(live.length === 1 && batches.length === 1,
-        'a verified boot on the Linear tab asks for the live deliverables first page once and the batches first page once '
+      // Since 24 Dec 2026 each list is read in stretches of ids side by side (PROD_LIVE_CUTS and PROD_BATCH_CUTS in 210): one
+      // first page per stretch, and still none of them asked twice.
+      const source = fs.readFileSync(path.join(__dirname, '../../src/index/210-production-state-writes.js.part'), 'utf8');
+      const stretches = name => JSON.parse(source.match(new RegExp('const ' + name + ' = (\\[[^\\]]+\\]);'))[1].replace(/'/g, '"')).length + 1;
+      const once = (urls, name) => urls.length === stretches(name) && new Set(urls).size === urls.length;
+      ok(once(live, 'PROD_LIVE_CUTS') && once(batches, 'PROD_BATCH_CUTS'),
+        'a verified boot on the Linear tab asks for the first page of each stretch of the live deliverables and of the batches once '
         + '(' + live.length + ' and ' + batches.length + '): the head\'s early answer is reused, not asked for twice');
       await context.close();
     }

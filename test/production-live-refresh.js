@@ -74,8 +74,8 @@ ok(/if \(keysetColumn\) \{/.test(restRows)
   && restRows.indexOf('if (keysetColumn) {') < restRows.indexOf('const width = page === 0'),
 'the keyset branch returns before the parallel-burst pager can run');
 ok(/const batch = await _prodRestPage\(url, table, page\)/.test(restRows)
-  && !/Promise\.all/.test(restRows.slice(restRows.indexOf('if (keysetColumn) {'), restRows.indexOf('const pageUrl = page =>'))),
-'the keyset walk is strictly sequential and issues no concurrent page request');
+  && !/Promise\.all/.test(restRows.slice(restRows.indexOf('const walk = async (from, to)'), restRows.indexOf('const cuts = '))),
+'one keyset walk is strictly sequential; only walks over separate stretches of ids run side by side (test/side-by-side-lists.js)');
 ok(/keyset read stalled/.test(restRows) && /read exceeded pagination cap/.test(restRows),
   'a non-advancing cursor and an exhausted page cap both throw instead of silently truncating');
 ok(/\.filter\(p => p && !\/\^order=\/\.test\(p\)\)/.test(restRows),
@@ -86,7 +86,8 @@ ok(/\{ keysetColumn: 'id' \}/.test(projectionLoader)
   && !/order=team\.asc/.test(projectionLoader),
 'the deliverable projection walks the primary key instead of the old three-column sort');
 ok((projectionLoader.match(/\{ keysetColumn: 'id' \}/g) || []).length === 1
-  && (extract('_prodBrowserProjectionRows').match(/\{ keysetColumn: 'id' \}/g) || []).length === 2,
+  && (extract('_prodBrowserProjectionRows').match(/1000, 50, walk\)/g) || []).length === 2
+  && /const walk = \{ keysetColumn: 'id' \};/.test(extract('_prodBrowserProjectionRows')),
   'the release-transition legacy fallback uses the same keyset walk');
 
 // ---- F95: the delta loop ---------------------------------------------------
@@ -94,7 +95,7 @@ const deltaRefresh = extract('_prodDeltaRefresh');
 ok(/await _prodBrowserProjectionRows\(\s*PROD_DELIVERABLE_SELECT,\s*'updated_at=gte\.' \+ encodeURIComponent\(watermark\)\s*\)/.test(deltaRefresh)
   && !/production_deliverables_browser_v1/.test(deltaRefresh),
   'delta reads use the same schema-compatible safe view without changing the watermark');
-ok(/1000, 50, \{ keysetColumn: 'id' \}/.test(extract('_prodBrowserProjectionRows')),
+ok(/const walk = \{ keysetColumn: 'id' \};[\s\S]*1000, 50, walk\)/.test(extract('_prodBrowserProjectionRows')),
   'delta delegation preserves its page size, cap, and primary-key cursor');
 ok(/updated_at=gte\.' \+ encodeURIComponent\(watermark\)/.test(deltaRefresh),
   'the tick asks only for rows at or after the watermark it already holds');

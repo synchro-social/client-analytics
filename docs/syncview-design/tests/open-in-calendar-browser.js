@@ -110,7 +110,7 @@ function pagesServer() {
         if (table === 'calendar_posts' && String(q.get('client') || '') === 'eq.' + SLUG) return json(posts);
         if (table === 'clients') return json(clients);
         if (table === 'deliverables' || table === 'production_deliverables_browser_v1') {
-          const id = String(q.get('id') || '').replace(/^eq\./, '');
+          const id = String(q.get('id') || '').replace(/^(eq\.|(gte|gt|lt)\..*)/, '');
           return json(id ? deliverables.filter(d => d.id === id) : deliverables);
         }
         return json([]);
