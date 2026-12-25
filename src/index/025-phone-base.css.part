@@ -71,10 +71,14 @@
             --svp-ontoast: #ffffff;
             --svp-dot: #1d9bf0;
             --svp-bad: #ff8a80;
+            --svp-red: #f2645d;
+            --svp-amber: #f3ad3b;
+            --svp-emerald: #2fbf8e;
+            --svp-indigo: #8587f6;
             --svp-shadow: rgba(0,0,0,.35);
         }
         /* The four colours of a post are dots here, not grounds: clear ones in dark too. */
-        html.sv-phone-new[data-theme="dark"] #svp { --sv-misc-ef4444: #f2645d; --sv-misc-f59e0b: #f3ad3b; --sv-misc-10b981: #2fbf8e; --sv-misc-6366f1: #8587f6; }
+        html.sv-phone-new[data-theme="dark"] #svp { --sv-misc-ef4444: var(--svp-red); --sv-misc-f59e0b: var(--svp-amber); --sv-misc-10b981: var(--svp-emerald); --sv-misc-6366f1: var(--svp-indigo); }
         /* The page itself stands still, so nothing can be pulled to refresh and Safari's bar keeps its height: the body scrolls in it (002). */
         html.sv-phone-new { height: 100%; overflow: hidden; overscroll-behavior: none; touch-action: pinch-zoom; }
         html.sv-phone-new body { position: relative !important; top: 0 !important; height: 100%; min-height: 0; overflow: hidden auto; overscroll-behavior: none; scrollbar-width: none; }

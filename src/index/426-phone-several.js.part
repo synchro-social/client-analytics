@@ -112,7 +112,7 @@ import { svpHoldAsk, svpRowHtml } from './432-phone-more.js';
     }
     function _svpSevStatus(n) {
         const ids = _pickIds(), one = _pickStatuses().map(s => [s, _pickPlan(ids, s).go.length]);
-        svpSheet({ label: 'Status', cls: 'svp-sevst', html: `<div class="svp-sh"><div><span class="svp-nm">Status of ${_svpPosts(n)}</span>${one.some(([, go]) => go < n) ? '<small>A post that is further along stays as it is</small>' : ''}</div></div><div class="svp-box svp-pick">${one.map(([s, go]) => `<button type="button" class="svp-st" data-v="${svpEsc(s)}" style="${svpSkin(s)}"${go ? '' : ' disabled'}><span>${svpEsc(_calStatusLabel(s))}</span><span>${go ? (go === n ? '' : go + ' of ' + n) : ''}</span></button>`).join('')}</div>`,
+        svpSheet({ label: 'Status', cls: 'svp-sevst', html: `<div class="svp-sh"><div><span class="svp-nm">Status of ${_svpPosts(n)}</span>${one.some(([, go]) => go < n) ? '<small>What is further along stays</small>' : ''}</div></div><div class="svp-box svp-pick">${one.map(([s, go]) => `<button type="button" class="svp-st" data-v="${svpEsc(s)}" style="${svpSkin(s)}"${go ? '' : ' disabled'}><span>${svpEsc(_calStatusLabel(s))}</span><span>${go ? (go === n ? '' : go + ' of ' + n) : ''}</span></button>`).join('')}</div>`,
             wire(el, sheet) { el.onclick = e => { const v = e.target.closest('[data-v]:not(:disabled)')?.dataset.v; if (!v || !sheet.open) return; sheet.close(); _pickSetStatus(v); _svpSevLook(); }; } });
     }
     function _svpSevDays(first, step) { _pickFrom(first); _pickSetDays(String(step)); _svpSevLook(); }
