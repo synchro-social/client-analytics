@@ -8,11 +8,12 @@
         #svp .svp-card > .svp-pic { flex: 1; min-height: 0; width: 100%; border-radius: 24px; }
         #svp .svp-play { position: absolute; right: 12px; bottom: 12px; width: 46px; height: 46px; border-radius: 50%; display: grid; place-items: center; color: var(--svp-onpic); background: var(--svp-picbtn); box-shadow: inset 0 0 0 1px var(--svp-picline); }
         #svp .svp-play svg[data-n=play] { margin-left: 2px; }
-        #svp .svp-play.is-n { display: flex; align-items: center; justify-content: center; gap: 6px; width: auto; height: 36px; padding: 0 12px; border-radius: 12px; font-size: 15px; font-weight: 700; }
-        #svp .svp-trial { position: absolute; left: 12px; bottom: 12px; padding: 6px 11px 7px; border-radius: 10px; font-size: 14px; font-weight: 700; color: var(--svp-onpic); background: var(--svp-picbtn); }
+        #svp .svp-play.is-n { display: flex; align-items: center; justify-content: center; gap: 6px; width: auto; height: 36px; padding: 0 12px; border-radius: var(--svp-r); font-size: 15px; font-weight: 700; }
+        #svp .svp-trial { position: absolute; left: 12px; bottom: 12px; padding: 6px 11px 7px; border-radius: var(--svp-r2); font-size: 14px; font-weight: 700; color: var(--svp-onpic); background: var(--svp-picbtn); }
         #svp .svp-meta { flex: none; display: flex; align-items: center; justify-content: space-between; gap: 6px; padding: 4px 14px 0 16px; }
         #svp .svp-name { flex: 1; height: 48px; font-weight: 800; font-size: 19px; letter-spacing: -.01em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
         #svp .is-c::before { content: ''; display: inline-block; width: .55em; height: .55em; margin-inline-end: .4em; border-radius: 50%; background: var(--c); vertical-align: .06em; }
+        #svp .is-c[data-no]::before { box-shadow: inset 0 0 0 1.5px var(--svp-soft); }
         #svp .svp-day { flex: none; min-width: 44px; height: 48px; padding: 0 2px 0 6px; font-size: 14px; color: var(--svp-soft); }
         /* Under the day, small: when and where it goes out by itself, or that it did not. */
         #svp .svp-day:has(small) { line-height: 1.2; text-align: right; }
@@ -58,7 +59,7 @@
         #svp :is(.svp-floor, .svp-head) > .svp-fog::before { inset: 0; background-size: 100% 1400%; background-position: 50% 100%; }
         #svp :is(.svp-floor, .svp-head) > .svp-fog::after { background-size: 100% 400%; background-position: 50% 100%; box-shadow: none; }
         #svp .svp-panel > .svp-fog::after { bottom: -2px; }   /* no line at its end */
-        #svp .svp-in { padding: 0 20px; }
+        #svp .svp-in { padding: 0 var(--svp-side); }
         #svp .svp-in h1 { transition: opacity .15s; font-size: 31px; line-height: 1.15; font-weight: 800; letter-spacing: -.02em; }
         #svp .svp-in h1 button { width: 100%; padding: 8px 4px 2px; overflow-wrap: anywhere; font: inherit; letter-spacing: inherit; -webkit-user-select: none; }
         #svp .svp-in h1 span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow: hidden; padding-bottom: .1em; }

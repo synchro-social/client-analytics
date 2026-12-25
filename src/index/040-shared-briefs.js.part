@@ -412,7 +412,7 @@ import { _svLoadingSkeletonHtml, _svWait } from './133-core-loading-skeletons.js
         if (yes) yes.disabled = false;
         if (overlay?.dataset) delete overlay.dataset.confirmOwner;
         const cancelBtn = document.querySelector('#confirmOverlay .brief-action-btn:not(.primary)');
-        if (cancelBtn) { cancelBtn.style.display = ''; cancelBtn.textContent = 'Cancel'; cancelBtn.onclick = dismissConfirm; }
+        if (cancelBtn) { cancelBtn.style.display = ''; cancelBtn.textContent = globalThis.svPhoneNew?.() ? 'Not now' : 'Cancel'; cancelBtn.onclick = dismissConfirm; }
         return cancelBtn;
     }
     /* A notice with one OK button. `opts.actionLabel` + `opts.onAction` add a

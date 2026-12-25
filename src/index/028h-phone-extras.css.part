@@ -1,8 +1,8 @@
         /* Words the app writes (417), work and files, platforms, the settings of a client's Calendar (434), several posts at once (426). */
-        #svp .svp-foot { flex: none; display: flex; align-items: center; justify-content: center; min-height: 52px; padding: 0 14px calc(6px + env(safe-area-inset-bottom, 0px)); color: var(--svp-soft); font-size: 16px; font-weight: 600; }
+        #svp .svp-foot { flex: none; display: flex; align-items: center; justify-content: center; min-height: 52px; padding: 0 var(--svp-side) calc(6px + env(safe-area-inset-bottom, 0px)); color: var(--svp-soft); font-size: 16px; font-weight: 600; }
         #svp .svp-foot:empty { display: none; }
         html.svp-typing #svp .svp-foot { padding-bottom: 4px; }
-        #svp .svp-foot button { min-height: 46px; padding: 0 16px; border-radius: 13px; font-weight: 700; color: var(--svp-ink); }
+        #svp .svp-foot button { min-height: 46px; padding: 0 16px; border-radius: var(--svp-r); font-weight: 700; color: var(--svp-ink); }
         #svp .svp-foot button:active { background: var(--svp-press); }
         #svp .svp-write:has(> .svp-foot) textarea { padding-bottom: 24px; }
         #svp .svp-write.is-writing textarea { opacity: .5; }
@@ -17,12 +17,12 @@
         #svp .svp-wr .svp-three { padding: 0; }
         #svp .svp-wr .svp-three button { font-size: 15px; }
         html.sv-phone-new[data-theme="dark"] #svp .svp-waits .svp-skel { opacity: .55; filter: brightness(3); }
-        #svp .svp-wr textarea { min-height: 92px; padding: 12px 15px; border-radius: 14px; background: var(--svp-second); }
+        #svp .svp-wr textarea { min-height: 92px; padding: 12px 15px; border-radius: var(--svp-r); background: var(--svp-second); }
         #svp .svp-ctas { display: flex; flex-wrap: wrap; gap: 8px; max-height: 164px; overflow-y: auto; }
         #svp .svp-ctas h3 { width: 100%; font-size: 15px; font-weight: 600; color: var(--svp-soft); }
-        #svp .svp-ctas button { min-height: 44px; padding: 0 14px; border-radius: 12px; font-size: 15px; font-weight: 600; background: var(--svp-second); }
+        #svp .svp-ctas button { min-height: 44px; padding: 0 14px; border-radius: var(--svp-r); font-size: 15px; font-weight: 600; background: var(--svp-second); }
         #svp .svp-ctas [aria-checked=true] { background: var(--svp-main); color: var(--svp-onmain); }
-        #svp .svp-ideas .svp-skel { height: 20px; margin: 18px 20px; }
+        #svp .svp-ideas .svp-skel { height: 20px; margin: 18px var(--svp-side); }
         #svp .svp-ideas .svp-skel + .svp-skel { margin-right: 25%; }
         #svp .svp-ideas .svp-row { padding-block: 10px; line-height: 1.35; }
         /* One or nothing of a kind, on the right of its words. */
@@ -33,16 +33,16 @@
         #svp .svp-sw[aria-checked=true] > u::after { transform: translateX(20px); background: var(--svp-onmain); }
         #svp .svp-sheet .svp-row.svp-sw > span { flex: 1 1 auto; max-width: none; white-space: normal; }
         #svp .svp-sheet .svp-row small { display: block; font-size: 14px; font-weight: 500; color: var(--svp-soft); overflow-wrap: anywhere; }
-        #svp .svp-sheet .svp-box h3 { padding: 14px 20px 2px; font-size: 15px; font-weight: 600; color: var(--svp-soft); }
+        #svp .svp-sheet .svp-box h3 { padding: 14px var(--svp-side) 2px; font-size: 15px; font-weight: 600; color: var(--svp-soft); }
         #svp .svp-wfiles .svp-row, #svp .svp-calset .svp-row { padding-block: 6px; line-height: 1.3; }
         #svp .svp-wfiles .svp-skel { width: 46%; height: 19px; }
         /* Several posts. The head and the bar at the bottom take the place of the usual ones, so nothing on the page moves. */
         #svp .svp-sev { position: absolute; left: 0; right: 0; z-index: 9; display: flex; align-items: center; background: var(--svp-page); pointer-events: auto; }
-        #svp .svp-sev.is-top { top: 0; justify-content: space-between; padding: env(safe-area-inset-top, 0px) 10px 0 20px; font-size: 19px; font-weight: 800; }
+        #svp .svp-sev.is-top { top: 0; justify-content: space-between; padding: env(safe-area-inset-top, 0px) 10px 0 var(--svp-side); font-size: 19px; font-weight: 800; }
         #svp .svp-sev.is-bar { bottom: 0; padding: 0 10px calc(6px + env(safe-area-inset-bottom, 0px)); border-top: 1px solid var(--svp-line); }
         #svp .svp-sev button { min-width: 44px; min-height: 48px; font-size: 16px; font-weight: 700; text-align: center; }
         #svp .svp-sev.is-top button { padding: 0 10px; }
-        #svp .svp-sev.is-bar button { flex: 1 1 auto; border-radius: 13px; }
+        #svp .svp-sev.is-bar button { flex: 1 1 auto; border-radius: var(--svp-r); }
         #svp .svp-sev.is-bar button:active { background: var(--svp-press); }
         #svp .is-sev .svp-card > .svp-pic::after, #svp .is-sev .svp-mw-row[data-k^=p] .svp-pic::after { content: ''; position: absolute; z-index: 3; left: 12px; top: 12px; width: 32px; height: 32px; border-radius: 10px; background: var(--svp-picbtn); box-shadow: inset 0 0 0 2px var(--svp-onpic); }
         #svp .is-sev .svp-mw-row[data-k^=p] .svp-pic::after { left: 6px; top: 6px; width: 26px; height: 26px; border-radius: 8px; }
@@ -52,6 +52,7 @@
         #svp .is-sev .svp-play { visibility: hidden; }
         #svp .is-sev :is(.svp-card .svp-bars, .svp-card .svp-meta) { opacity: .6; }
         #svp .is-sev .svp-mw-open > i { visibility: hidden; }
+        #svp .svp-sevst .svp-st:disabled { background: var(--svp-second) padding-box; color: var(--svp-soft); opacity: 1; }      /* nothing it can change */
         #svp .svp-sevst .svp-row > em { margin-left: auto; font-size: 15px; font-weight: 500; }
         html.sv-phone-new #calBulkCapBar { display: none !important; }
         /* The prompts of a client (180), opened from Calendar settings: a sheet like the others. */

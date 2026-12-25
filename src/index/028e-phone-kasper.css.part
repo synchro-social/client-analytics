@@ -111,7 +111,7 @@
         #svp .svp-scrub:not([hidden]) + .svp-rvq { opacity: 0; }
         #svp .is-full .svp-rvl .svp-main2 { background: var(--svp-stagebtn); color: var(--svp-onpic); box-shadow: inset 0 0 0 1px var(--svp-picline); }
         #svp .is-full .svp-rvw { margin: -6px 7px 14px; }
-        #svp .is-full .svp-rvw.is-bad { margin: -6px 0 12px; padding: 9px 12px 10px; border-radius: 12px; background: var(--svp-stagebad); }
+        #svp .is-full .svp-rvw.is-bad { margin: -6px 0 12px; padding: 9px 12px 10px; border-radius: var(--svp-r); background: var(--svp-stagebad); }
         #svp .is-full .is-next .svp-tabs, #svp .is-full .is-next .svp-rvl { opacity: 0; }
         #svp .is-full .is-clear .svp-tabs, #svp .is-full .is-clear:not([data-part=video]) .svp-rvh, #svp .is-full .is-clear .svp-rvh > :not(.svp-rvi), #svp .is-full .is-clear .svp-rvq { opacity: 0; pointer-events: none; }
         #svp .is-full .is-clear .svp-rvd, #svp .is-full .is-next .svp-rvd { opacity: 0; }
@@ -162,8 +162,8 @@
         #svp .is-card .svp-rvl .svp-main2 { background: var(--svp-page); box-shadow: inset 0 0 0 1px var(--svp-line); }
 
         /* the box for a change */
-        #svp .svp-askc textarea { display: block; min-height: 112px; padding: 13px 15px; border-radius: 15px; background: var(--svp-second); overflow-y: auto; }
-        #svp .svp-askc .svp-box { padding: 0 20px; }
+        #svp .svp-askc textarea { display: block; min-height: 112px; padding: 13px 15px; border-radius: var(--svp-r); background: var(--svp-second); overflow-y: auto; }
+        #svp .svp-askc .svp-box { padding: 0 var(--svp-side); }
         #svp .svp-askc .svp-ask { padding-top: 14px; }
         #svp .svp-askc .svp-ask p { font-size: 15px; padding-bottom: 2px; }
         @media (max-height: 600px) {
@@ -196,7 +196,7 @@
         /* A small phone with its keyboard up: the words get the room, not the title. */
         @media (max-height: 600px) {
             html.svp-typing #svp .svp-askc { max-height: calc(100% - 16px); padding-bottom: 10px; }
-            html.svp-typing #svp .svp-askc .svp-sh { padding: 0 20px 8px; font-size: 19px; }
+            html.svp-typing #svp .svp-askc .svp-sh { padding: 0 var(--svp-side) 8px; font-size: 19px; }
             html.svp-typing #svp .svp-askc .svp-ask { padding-top: 8px; }
         }
         html.svp-typing #svp .svp-askc .svp-quick, html.svp-typing #svp .svp-askc .svp-ask p { display: none; }
@@ -205,11 +205,11 @@
         #svp .svp-kbox { padding: 6px 0 20px; }
         #svp .svp-kbox::after { content: ''; display: block; height: var(--svp-kroom, 0px); }
         #svp .svp-kbox .svp-say:has(~ .svp-ksent) { min-height: 0; padding: 64px 34px 44px; }
-        #svp .svp-kbox h1 { padding: 6px 20px 4px; font-size: 29px; line-height: 1.2; font-weight: 800; letter-spacing: -.02em; }
-        #svp .svp-kbox h2 { padding: 22px 20px 6px; font-size: 16px; font-weight: 700; color: var(--svp-soft); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-        #svp .svp-krow { display: flex; align-items: center; gap: 14px; width: 100%; min-height: 76px; padding: 6px 20px; }
+        #svp .svp-kbox h1 { padding: 6px var(--svp-side) 4px; font-size: 29px; line-height: 1.2; font-weight: 800; letter-spacing: -.02em; }
+        #svp .svp-kbox h2 { padding: 22px var(--svp-side) 6px; font-size: 16px; font-weight: 700; color: var(--svp-soft); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        #svp .svp-krow { display: flex; align-items: center; gap: 14px; width: 100%; min-height: 76px; padding: 6px var(--svp-side); }
         #svp .svp-krow:active { background: var(--svp-press); }
-        #svp .svp-krow > .svp-pic { flex: none; width: 48px; height: 64px; border-radius: 9px; }
+        #svp .svp-krow > .svp-pic { flex: none; width: 48px; height: 64px; border-radius: var(--svp-r2); }
         #svp .svp-krow > span:nth-child(2) { flex: 1; }
         #svp .svp-krow b { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; font-size: 17px; line-height: 1.3; font-weight: 700; }
         #svp .svp-krow small { display: block; font-size: 15px; color: var(--svp-soft); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -219,15 +219,15 @@
         #svp .svp-ksent > i { transition: transform .24s; }
         #svp .svp-ksent[aria-expanded=true] > i { transform: rotate(180deg); }
         #svp .svp-kgo { flex: none; padding: 8px 14px 0; }
-        #svp .svp-kskel { padding: 6px 20px; }
+        #svp .svp-kskel { padding: 6px var(--svp-side); }
         #svp .svp-kskel div { display: flex; align-items: center; gap: 14px; margin-bottom: 12px; }
-        #svp .svp-kbad { margin: 4px 14px 12px; padding: 14px 16px 4px; border-radius: 16px; background: var(--svp-card); }
+        #svp .svp-kbad { margin: 4px 14px 12px; padding: 14px 16px 4px; border-radius: var(--svp-r); background: var(--svp-card); }
         #svp .svp-kbad b { color: var(--svp-bad); }
         #svp .svp-kbad p { font-size: 15px; overflow-wrap: anywhere; }
         #svp .svp-kbad div { display: flex; gap: 24px; }
         #svp .svp-kbad button { min-width: 44px; height: 46px; font-weight: 700; font-size: 15px; }
         #svp .svp-kn { background: var(--svp-page); }
-        #svp .svp-knl { padding: 8px 20px 16px; }
+        #svp .svp-knl { padding: 8px var(--svp-side) 16px; }
         #svp .svp-knl article { padding: 12px 0; }
         #svp .svp-knl article.is-re { margin-left: 22px; }
         #svp .svp-knl header { display: flex; align-items: baseline; gap: 10px; }
@@ -240,7 +240,7 @@
         #svp .svp-knr button { width: 44px; height: 44px; display: grid; place-items: center; }
         #svp .svp-knw { display: flex; align-items: flex-end; gap: 6px; padding: 4px 4px 4px 16px; border-radius: 18px; background: var(--svp-card); }
         #svp .svp-knw textarea { padding: 9px 0; max-height: 150px; }
-        #svp .svp-kns { flex: none; width: 44px; height: 44px; border-radius: 14px; display: grid; place-items: center; background: var(--svp-main); color: var(--svp-onmain); }
+        #svp .svp-kns { flex: none; width: 44px; height: 44px; border-radius: var(--svp-r); display: grid; place-items: center; background: var(--svp-main); color: var(--svp-onmain); }
         html.sv-phone-new:is(.svp-kold, .svp-board[data-sv-page="kasper"]) #svp .svp-bar { display: none; }
         #svp .svp-kback { z-index: 5; pointer-events: auto; background: var(--svp-page); }
         html.sv-phone-new.svp-kold .pocket-admin-heading { visibility: hidden; }

@@ -52,7 +52,7 @@ import { svpPostFrom } from './440-phone-today.js';
         const tabs = svpOne('.svp-tabs', M.root), tab = svpOne('[aria-current]', tabs), few = svpOne('.svp-mg-find', M.root);
         tabs.hidden = !can || S.unavailable;
         for (const b of tabs.children) { if (b.dataset.tab === M.tab) b.setAttribute('aria-current', 'true'); else b.removeAttribute('aria-current'); }
-        const w = fresh.length ? `Unread (${fresh.length})` : 'Unread';
+        const w = fresh.length ? `Unread ${fresh.length}` : 'Unread';
         if (tabs.children[1].textContent !== w) tabs.children[1].textContent = w;
         few.hidden = !can || !S.loaded || (all.length < 9 && !M.find);
         svpTabIn(svpTabTo(tab, svpOne('[aria-current]', tabs)), M.list);

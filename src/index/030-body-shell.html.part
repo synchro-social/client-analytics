@@ -1155,12 +1155,13 @@ window.svpEarly = (function () {
     // The Calendar's strip in grey (420 uses it too).
     window.svpCalSkel = function () { return '<div class="svp-strip is-skel"><article class="svp-card">' + skel('flex:1;border-radius:24px') + '<div class="svp-meta">' + skel('width:58%;height:20px;margin:14px 0') + '</div><div class="svp-bars">' + skel('height:38px;margin:3px 0').repeat(3) + '</div></article></div>'; };
     // The posts of a client's calendar in grey (470 uses it too).
-    window.svpCSkel = function () { return '<div class="svp-c-skel">' + [1, 2, 3, 4, 5].map(function () { return '<div>' + skel('width:84px;height:104px;border-radius:14px') + '<span>' + skel('width:45%;height:15px') + skel('width:85%;height:21px') + skel('width:52%;height:25px') + '</span></div>'; }).join('') + '</div>'; };
+    window.svpCSkel = function () { return '<div class="svp-c-skel">' + [1, 2, 3, 4, 5].map(function () { return '<div>' + skel('width:64px;height:84px;border-radius:14px') + '<span>' + skel('width:45%;height:15px') + skel('width:85%;height:21px') + skel('width:52%;height:25px') + '</span></div>'; }).join('') + '</div>'; };
     var svg = function (d, fill) { return '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + (fill || '') + '<path d="' + d + '"/></svg>'; };
     var fill = function (d) { return '<path class="svp-fill" fill="currentColor" stroke="none" d="' + d + '"/>'; };
     // Kasper's own place comes first; everybody else has it in the menu, or not at all.
+    const svpEye = function () { return svg('M2.500 12S6 5.500 12 5.500 21.500 12 21.500 12 18 18.500 12 18.500 2.500 12 2.500 12M12 9.200a2.800 2.800 0 1 0 0 5.600 2.800 2.800 0 0 0 0-5.600', fill('M2.500 12S6 5.500 12 5.500 21.500 12 21.500 12 18 18.500 12 18.500 2.500 12 2.500 12')).replace('</svg>', '<circle class="svp-fill" cx="12" cy="12" r="2.800" style="stroke:var(--svp-bar1)"/></svg>'); };      // Review, for Kasper and for a client
     window.svpFirst = function (name) {
-        return !/^kasper\b/i.test(name || '') ? '' : '<button type="button" data-svp-go="kasper"><i>' + svg('M2.500 12S6 5.500 12 5.500 21.500 12 21.500 12 18 18.500 12 18.500 2.500 12 2.500 12M12 9.200a2.800 2.800 0 1 0 0 5.600 2.800 2.800 0 0 0 0-5.600', fill('M2.500 12S6 5.500 12 5.500 21.500 12 21.500 12 18 18.500 12 18.500 2.500 12 2.500 12')).replace('</svg>', '<circle class="svp-fill" cx="12" cy="12" r="2.800" style="stroke:var(--svp-bar1)"/></svg>') + '</i>Review</button>';
+        return !/^kasper\b/i.test(name || '') ? '' : '<button type="button" data-svp-go="kasper"><i>' + svpEye() + '</i>Review</button>';
     };
     // The third place: the inbox of a manager; editors and designers have none, their place is SyncLinear.
     window.svpThird = function (manager) {
@@ -1202,7 +1203,7 @@ window.svpFrame = function () {
         window.svpEarly.view = at;
         root.innerHTML = '<main class="svp-main"><div class="svp-v" data-v="boot" aria-hidden="true">' + (at === 'review' ? '<div class="svp-c-boot">' + skel('width:58%;height:32px') + skel('width:40%;height:18px') + skel('flex:1;border-radius:22px;margin-top:22px') + skel('height:56px;border-radius:15px') + '</div>'
             : '<div class="svp-c-cal"><header class="svp-c-top"><h1 style="height:44px">' + skel('width:46%;height:25px;margin-top:9px') + '</h1></header><div class="svp-tabs"><button type="button" data-view="organizer"' + (at === 'month' ? '' : now1) + '>List</button><button type="button" data-view="month"' + (at === 'month' ? now1 : '') + '>Month</button></div><div class="svp-scroll">' + window.svpCSkel() + '</div></div>') + '</div></main>'
-            + '<nav class="svp-bar svp-c-bar" aria-label="Main"><button type="button" data-c-go="review"' + (at === 'review' ? now1 : '') + '><i>' + svg('M5 12.500l4.500 4.500L19 7.500') + '</i>Review<b hidden></b></button>'
+            + '<nav class="svp-bar svp-c-bar" aria-label="Main"><button type="button" data-c-go="review"' + (at === 'review' ? now1 : '') + '><i>' + svpEye() + '</i>Review<b hidden></b></button>'
             + '<button type="button" data-c-go="calendar"' + (at === 'review' ? '' : now1) + '><i>' + svg('M4 8a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2zM4 10h16M8 3.500V7M16 3.500V7', fill('M4 10.500V8a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v2.500z')) + '</i>Calendar</button></nav>';
         window.svpEarly.start('link', '');
         return;

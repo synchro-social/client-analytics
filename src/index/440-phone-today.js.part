@@ -1,6 +1,6 @@
 import { navTo } from './092-core-submit-form-navigation.js';
 import { svSharedClientNote } from './095-shared-client.js';
-import { _tdyAsked, _tdyBand, _tdyEditorQueue, _tdyGoAct, _tdyGoList, _tdyIdentity, _tdyIn, _tdyInitials, _tdyJobs, _tdyRest, _tdySkip, _tdyTimeOf, _tdyToday, _tdyWho, mountTodayView, svCalmHtml, tdyState } from './097-today.js';
+import { _tdyAsked, _tdyBand, _tdyEditorQueue, _tdyGoAct, _tdyGoList, _tdyIdentity, _tdyIn, _tdyJobs, _tdyRest, _tdySkip, _tdyTimeOf, _tdyToday, _tdyWho, mountTodayView, svCalmHtml, tdyState } from './097-today.js';
 import { _ptoState, _syncviewStaffCan } from './100-onboarding-staff-controls.js';
 import { _ptoEnabled, _ptoLoadOverview } from './110-time-off.js';
 import { _calNormStatus } from './120-calendar-flags-write-repair.js';
@@ -13,6 +13,7 @@ import { _msgLoad, _msgState } from './326-core-messages-inbox.js';
 import { _svpBarOn, _svpRoute, svpAll, svpCalm, svpEsc, svpGo, svpHead, svpHere, svpIcon, svpIso, svpMove, svpOn, svpOne, svpPicIn, svpPost, svpRoot, svpSay, svpSoft, svpTabIn, svpTabTo, svpTag, svpView, svpWhen } from './410-phone-base.js';
 import { svpCalShow } from './420-phone-calendar.js';
 import { svpOpen } from './430-phone-post.js';
+import { svpFace } from './450-phone-menu.js';
     /* THE NEW PHONE INTERFACE: Today. One line says what needs this person, then one list: what needs them, what goes out,
        new messages, late work, time off, clients. Everything comes from the old Today (097), its reads, saved copy and live
        updates included; nothing here writes. A row opens its post over the list, and Back lands on the same row. */
@@ -133,7 +134,7 @@ import { svpOpen } from './430-phone-post.js';
         const n = _svpTdy.more[key] || _SVP_FOLD[key], cut = rows.length > n + 2 ? n : rows.length;
         return rows.slice(0, cut).map(draw).join('') + (cut < rows.length ? `<button type="button" class="svp-tm" data-k="m:${key}" data-more="${key}">Show ${Math.min(30, rows.length - cut)} more</button>` : '');
     }
-    const _svpTdyClient = c => `<button type="button" class="svp-row svp-tl" data-k="c:${svpEsc(c.slug)}" data-client="${svpEsc(c.name)}"><b>${svpEsc(_tdyInitials(c.name))}</b><span>${svpEsc(c.name)}</span><i>${svpIcon('right', 20)}</i></button>`;
+    const _svpTdyClient = c => `<button type="button" class="svp-row svp-tl" data-k="c:${svpEsc(c.slug)}" data-client="${svpEsc(c.name)}">${svpFace(c.name)}<span>${svpEsc(c.name)}</span><i>${svpIcon('right', 20)}</i></button>`;
     // What stands above everything that is read later: the one line, the jobs and what needs this person.
     function _svpTdyTop(me, d, need, unit) {
         const S = _svpTdy;

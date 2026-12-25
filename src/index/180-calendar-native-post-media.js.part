@@ -3356,7 +3356,7 @@ import { svCardPostState } from './198-card-posts.js';
     function _calCapHistRender() {
         const st = _calCapHist, modal = document.getElementById('calPromptModal');
         if (!st || !modal) return;
-        const head = '<div class="caph-head"><span class="caph-pill"><span class="caph-pdot"></span>Caption</span><h3 id="caphTitle">Caption history</h3><span class="caph-sp"></span>' +
+        const head = '<div class="caph-head"><span class="caph-pill"><span class="caph-pdot"></span>Caption</span><h3 id="caphTitle">' + (globalThis.svPhoneNew?.() ? 'Earlier versions' : 'Caption history') + '</h3><span class="caph-sp"></span>' +
             '<button class="cal-prompt-close caph-x" type="button" onclick="_calCloseCaptionPromptModal()" aria-label="Close">' + CAL_CAPH_ICONS.x + '</button></div>';
         let body = '', foot = '';
         const vs = st.versions;

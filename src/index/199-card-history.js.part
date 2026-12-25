@@ -232,7 +232,7 @@ import { _svuAvatar } from './327-core-unread-badges.js';
             box.innerHTML = '<div role="status" aria-label="Reading the history"><span class="sv-skeleton sv-skeleton-line svh-day" style="width:64px"></span>'
                 + ['78%', '62%', '84%', '56%', '72%'].map(w => `<div class="svh-e" aria-hidden="true"><span class="sv-skeleton svh-av"></span><span class="sv-skeleton sv-skeleton-line" style="width:${w}"></span></div>`).join('') + '</div>';
         } else {
-            box.innerHTML = _svhListHtml(st.rows) || `<div class="svh-empty"><p>${st.off ? 'The history is not switched on yet.' : window.svPhoneNew?.() ? 'No changes yet.' : 'Nothing has happened to this card yet.'}</p></div>`;
+            box.innerHTML = _svhListHtml(st.rows) || `<div class="svh-empty"><p>${st.off ? 'The history is not switched on yet.' : window.svPhoneNew?.() ? 'No changes yet' : 'Nothing has happened to this card yet.'}</p></div>`;
             if (st.more) box.insertAdjacentHTML('beforeend', '<p class="svh-end">Older changes are kept, but not shown here.</p>');
         }
     }
