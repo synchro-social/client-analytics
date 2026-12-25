@@ -9,7 +9,7 @@ import { svTweakKeep, svTweakWords } from './199-ask-tweak.js';
 import { svWhoName, svWhoWaits } from './199-who-has-it.js';
 import { SVP_MON, svpAll, svpAt, svpEsc, svpFogOn, svpIcon, svpIso, svpOn, svpOne, svpPage, svpPost, svpSay, svpSheet, svpSkin, svpWhen } from './410-phone-base.js';
 import { svpUrl } from './412-phone-player.js';
-import { svpAskSend, svpBackOn, svpBefore, svpClash, svpFix, svpHearSave, svpInLine, svpKeepEdit, svpKeepNow, svpLanded, svpLetGo, svpStay, svpTrouble, svpTurn, svpUndoRefused, svpUnsaved, svpVerKey, svpVersionSave, svpWish, svpWrittenDown } from './413-phone-unsaved.js';
+import { svpAskSend, svpBackOn, svpBefore, svpClash, svpFix, svpHearSave, svpInLine, svpKeepEdit, svpKeepNow, svpLanded, svpLetGo, svpStart, svpStay, svpTrouble, svpTurn, svpUndoRefused, svpUnsaved, svpVerKey, svpVersionSave, svpWish, svpWrittenDown } from './413-phone-unsaved.js';
 import { svpWriteBar } from './417-phone-words.js';
 import { svpOnClient } from './450-phone-menu.js';
 import { svpAskChange } from './455-phone-review.js';
@@ -96,7 +96,7 @@ import { svpRvKept } from './460-phone-kasper.js';
         if (!p) return;
         const stays = _calNormStatus(p[key]) === status && svpStay(pid, { [key]: status });      // an older choice that still waits is given up
         // The post says In Progress already: only its task moves (170 _calStartWaiting, which says it when that fails).
-        if (status === 'In Progress' && svWhoWaits(p, comp)) { svpSay(`${COMP_LABELS[comp]}: ${_calStatusLabel(status)}`); return _calStatusPick(pid, status, comp); }
+        if (status === 'In Progress' && svWhoWaits(p, comp)) { const off = navigator.onLine === false; if (off || svpUnsaved(pid)?.edits[comp + '_start']) { svpKeepEdit(pid, ...svpStart([comp])); return off ? svpLanded(pid) : svpFix(pid); } svpSay(`${COMP_LABELS[comp]}: ${_calStatusLabel(status)}`); return _calStatusPick(pid, status, comp); }
         if (stays) return;
         if (navigator.onLine === false && (comp === 'video' || comp === 'graphic') && !svpInLine(p, [key])) { svpKeepEdit(pid, { [key]: status }, { [key]: p[key] }); return svpLanded(pid); }      // the task can't be reached: it waits here
         const was = { key, was: p[key], set: status, stamps: Object.fromEntries(SVP_STAMPS.map(k => [k, p[k] || ''])) };

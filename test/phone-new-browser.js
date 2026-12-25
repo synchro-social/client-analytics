@@ -28,6 +28,8 @@
  *   - a day two people changed asks once, platforms they both picked are put together, another tab of the same person is
  *     nobody else, an open Platforms sheet follows the post; a teammate's change that lands while ours is being checked asks too, also when she leaves the Calendar meanwhile;
  *   - the newest choice wins while an older one is sent again, Try again takes every post, and what had no internet goes out at the next opening;
+ *   - Try again for several names the one a teammate changed too, a change of a post that is gone is told and let go, and
+ *     In Progress picked without internet on a part nobody started is kept and starts it later;
  *   - a place the app draws itself stands at the tap with its name in grey, and Archived posts is a sheet like the others;
  *   - a filming plan saved late never touches the page the person is on by then;
  *   - Time off stays with its half filled form when its switch cannot be read, and a request or an answer whose answer was lost
@@ -1063,7 +1065,7 @@ function ok(c, m) { if (!c) { failures.push(m); console.error('FAIL  ' + m); } e
     await set(one, '2027-05-08'); await sleep(700); await set(one, was || '2027-05-05'); await sleep(4000); delete S.behave['cal-upsert'];
     ok(S.upserts[n]?.post.scheduled_date === '2027-05-08' && day(one) === (was || '2027-05-05') && !await left(), `also when the first one got in and only its answer was lost (${S.upserts.slice(n).map((u) => u.post.scheduled_date)}, ${day(one)})`);
     refuse = true; await set(one, '2027-05-06'); await sleep(300); await set(two, '2027-05-07'); await sleep(2500);
-    const both = await said(), next = await p9.evaluate(() => { const was = calState.client; WL_CLIENT_NAMES.push(was); svpPickClient(getClientRoster().find((n) => calClientSlug(n) !== calClientSlug(was))); return was; }); await sleep(1500); refuse = false; await p9.evaluate(() => { calState.posts = []; });      // the lab gives every client the same posts
+    const both = await said(), next = await p9.evaluate(() => { const was = calState.client; WL_CLIENT_NAMES.push(was); svpPickClient(getClientRoster().find((n) => calClientSlug(n) !== calClientSlug(was))); return was; }); await sleep(1500); refuse = false;      // the lab gives every client the same posts: the client decides, not the id
     await p9.locator('.sv-toast-action', { hasText: 'Try again' }).click(); await sleep(6000);
     ok(/^2 posts/.test(both) && day(one) === '2027-05-06' && day(two) === '2027-05-07' && !await left() && await p9.evaluate((was) => calState.client === was, next), `Try again on another client sends both posts (${both}; ${day(one)}, ${day(two)})`);
     S.setCardField(one, { caption_status: 'Posted' }, 'teammate'); const theirs = state === 'Approved' ? 'Kasper Approval' : 'Approved';
@@ -1077,6 +1079,27 @@ function ok(c, m) { if (!c) { failures.push(m); console.error('FAIL  ' + m); } e
     await sleep(3000); const words = await p9.evaluate(() => __says.join());
     ok(none && /^(2 posts saved|Saved: Test card (one|two))$/.test(words) && day(one) === '2027-06-01' && day(two) === '2027-06-02' && !await left(), `closed without internet: opened again both days go out by themselves, one of them perhaps by the other open tab, and it says so (${words}; ${day(one)}, ${day(two)})`);
     await p9.close(); S.setCardField(one, { scheduled_date: was, caption_status: state }, 'teammate'); S.cards.splice(S.cards.findIndex((c) => c.id === two), 1);
+  }
+
+  // Try again for several says which one a teammate changed too; a change of a post that is gone is told once and let go, but
+  // never because a list or an answer did not come.
+  {
+    S.cards.push({ ...S.card('p_t1'), id: 'p_t2', name: 'Test card two', scheduled_date: '2026-10-10', video_deliverable_id: '', graphic_deliverable_id: '' });
+    let p9 = await at(390, 844, 'new');
+    const one = 'p_t1', two = 'p_t2', was = S.card(one).scheduled_date, said = () => p9.evaluate(() => document.querySelector('.sv-toast-msg')?.textContent || ''), left = () => p9.evaluate(() => localStorage.getItem('svp_unsaved_v1') || '');
+    const set = (id, d) => p9.evaluate(([id, d]) => void svpSetDay(id, d), [id, d]), press = (w) => p9.locator('.sv-toast-action', { hasText: w }).click();
+    refuse = true; await set(one, '2027-07-04'); await sleep(300); await set(two, '2027-07-05'); await sleep(2500); refuse = false;
+    const both = await said(); S.setCardField(one, { scheduled_date: '2027-08-01' }, 'teammate'); await p9.evaluate(() => loadCalendarPosts({ background: true, skipCache: true })); await sleep(1500);
+    await press('Try again'); await sleep(2500); const words = await said();
+    ok(/^2 posts/.test(both) && words === 'Changed by two people: Test card one' && String(S.card(two).scheduled_date).slice(0, 10) === '2027-07-05' && S.card(one).scheduled_date === '2027-08-01', `Try again for several says which one a teammate changed too (${both}; ${words})`);
+    await p9.evaluate((id) => svpLetGo(id), one);
+    await S.ctx.setOffline(true); S.offline = true; await set(two, '2027-07-09'); await sleep(1500); await p9.close(); await S.ctx.setOffline(false); S.offline = false;
+    const gone = S.cards.splice(S.cards.findIndex((c) => c.id === two), 1);
+    const row = /calendar_posts.*[?&]id=eq\./, no = (route) => route.abort('failed');
+    await S.ctx.route(row, no); p9 = await at(390, 844, 'new'); await sleep(1500); await p9.evaluate((id) => void svpFix(id), two); await sleep(1500);
+    const first = await said(), kept = !!await left(); await S.ctx.unroute(row, no); await press('Try again'); await sleep(2000);
+    ok(gone.length && /^Not saved: Test card two/.test(first) && kept && !await left() && await said() === 'Test card two is not on this Calendar any more', `a change of a post that is gone is told and let go, not when the server did not answer (${first}, ${kept}; ${await left() || 'nothing left'}, ${await said()})`);
+    S.setCardField(one, { scheduled_date: was }, 'teammate'); await p9.close();
   }
 
   // A place the app draws itself stands at the tap with its name and grey lines, never the last place, and lets go when it is drawn.
@@ -1307,6 +1330,14 @@ function ok(c, m) { if (!c) { failures.push(m); console.error('FAIL  ' + m); } e
     const ticked = await p.locator('#svp .svp-pick [aria-pressed=true]').count();
     await p.locator('#svp .svp-pick .svp-st', { hasText: 'In Progress' }).click(); await sleep(1500);
     ok(!ticked && await bar() === 'VideoIn Progress' && d.status === 'in_progress', `nothing is ticked there, and In Progress starts its task (${ticked}, ${await bar()}, ${d.status})`);
+    // Set all to In Progress without internet starts it when the internet is back; and back from Approved it never says To do.
+    d.status = 'todo'; await p.evaluate(([c, id]) => svWhoStarted(svpPost(id), c, false), ['video', pid]); await sleep(400); const todo = await bar();
+    await S.ctx.setOffline(true); S.offline = true; await p.evaluate((id) => svpSetAll(id), pid); await sleep(500); await p.locator('#svp .svp-pick .svp-st', { hasText: 'In Progress' }).click(); await sleep(1500);
+    const off = [d.status, await p.evaluate((id) => svpTrouble(id), pid)].join(); await S.ctx.setOffline(false); S.offline = false; await sleep(3500);
+    ok(todo === 'VideoTo do' && off === 'todo,fail' && d.status === 'in_progress' && await bar() === 'VideoIn Progress' && !await p.evaluate((id) => svpTrouble(id), pid), `Set all statuses to In Progress without internet is kept and starts the task later (${todo}, ${off}; ${d.status}, ${await bar()}, ${await p.evaluate((id) => svpTrouble(id) + JSON.stringify(svpUnsaved(id)?.edits || {}), pid)})`);
+    d.status = 'todo'; await p.evaluate(([c, id]) => svWhoStarted(svpPost(id), c, false), ['video', pid]);
+    await p.evaluate((id) => void svpSetStatus(id, 'video', 'Approved'), pid); await sleep(1500); await p.locator('.sv-toast-action', { hasText: 'Undo' }).click(); await sleep(300); const back = await bar(); await sleep(1500);
+    ok(back === 'VideoIn Progress' && await bar() === back && d.status === 'in_progress', `a part put back on In Progress says so at once, not To do (${back}, ${await bar()}, ${d.status})`);
     await p.setViewportSize({ width: 844, height: 390 }); await sleep(900); await p.evaluate((id) => svpCalShow(id), pid); await sleep(900);
     const over = async () => p.evaluate(() => { const t = document.querySelector('body > .sv-toast.show')?.getBoundingClientRect(); return !t ? 'no message' : [...document.querySelectorAll('#svp .svp-strip .svp-st, #svp .svp-strip [data-play], #svp .svp-bar button')].filter((b) => { const r = b.getBoundingClientRect(); return r.width && r.left < t.right && r.right > t.left && r.top < t.bottom && r.bottom > t.top; }).map((b) => b.textContent.trim()).join(); });
     for (const [w, h] of [[844, 390], [667, 375]]) { await p.setViewportSize({ width: w, height: h }); await sleep(700); await p.evaluate(() => svpSay('Video: In Progress', 'Undo', () => {})); await sleep(600); const on = await over(); ok(on === '', `held sideways (${w}x${h}) the message lies on no status and no button (${on})`); }
