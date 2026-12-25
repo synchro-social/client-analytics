@@ -1,4 +1,4 @@
-import { THUMBNAIL_FOLDER_RESOLVE_EF_URL } from './100-onboarding-staff-controls.js';
+import { SV_CAR_KEPT_KEY, THUMBNAIL_FOLDER_RESOLVE_EF_URL } from './100-onboarding-staff-controls.js';
 import { _syncviewEfHeaders } from './120-calendar-flags-write-repair.js';
 import { calClientSlug, calState } from './130-calendar-model-cache.js';
 import { _calEsc, _calEscAttr } from './131-core-html.js';
@@ -16,11 +16,14 @@ import { _calClientPartLocked, _calClientThumbLocked, CAL_CLIENT_LOCKED_WORD } f
        The picture never needs a token: the server (thumbnail-folder-resolve, action folder_preview) lists the folder
        with the Drive API key only, so a folder that is not shared "Anyone with the link" reads as not_shared, picks the
        first IMAGE by name and answers its file id. The page draws Drive's public thumbnail address for that id.
-       Answers are cached on the server and, here, for a few minutes. */
+       Answers are cached on the server and, here, for a few minutes. The covers themselves are also kept on this computer,
+       so the next opening shows them at once and asks behind them (24 Dec 2026: a client's calendar asked for up to 30 at
+       every opening, 0.6 s each from Argentina, with an empty card until each came). */
     const SV_CAR_WAIT = 12000;
     const SV_CAR_DONE_TTL = { ok: 10 * 60000, empty: 60000, no_images: 5 * 60000, not_shared: 30000, error: 15000 };
     const SV_CAR = new Map();          // client and folder -> { state, count, hasVideo, fileId, at } (state 'loading' while asked)
-    let _svCarRedrawTimer = 0;
+    const SV_CAR_KEPT_MAX = 300;
+    let _svCarRedrawTimer = 0, _svCarKeepTimer = 0, _svCarRecalled = false;
     const SV_CAR_ABOUT_OPEN = new Set();   // card ids whose caption is shown in full ("Show more")
     const SV_CAR_SHARE_NOTE = 'Share as “Anyone with the link” to show a preview';
 
@@ -63,6 +66,30 @@ import { _calClientPartLocked, _calClientThumbLocked, CAL_CLIENT_LOCKED_WORD } f
             window.dispatchEvent(new CustomEvent('sv-carousel-preview', { detail: { keys } }));
         }, 0);
     }
+    // The covers of the last visit. Only pictures that could be shown are kept; every other answer is asked for again.
+    function _svCarRecall() {
+        if (_svCarRecalled) return;
+        _svCarRecalled = true;
+        try {
+            for (const [key, count, hasVideo, fileId] of JSON.parse(localStorage.getItem(SV_CAR_KEPT_KEY) || '[]')) {
+                if (SV_CAR.has(key) || !/^[A-Za-z0-9_-]{10,200}$/.test(fileId)) continue;
+                // at 0: shown at once, and asked again all the same, so a refresh still brings a changed picture.
+                SV_CAR.set(key, { state: 'ok', count: Number(count) || 0, hasVideo: !!hasVideo, fileId, at: 0 });
+            }
+        } catch (e) {}
+    }
+    function _svCarKeep() {
+        if (_svCarKeepTimer) return;
+        _svCarKeepTimer = setTimeout(() => {
+            _svCarKeepTimer = 0;
+            const kept = [];
+            for (const [key, v] of SV_CAR) {
+                const rec = v.state === 'loading' && v.prev ? v.prev : v;
+                if (rec.state === 'ok') kept.push([key, rec.count, rec.hasVideo, rec.fileId]);
+            }
+            try { localStorage.setItem(SV_CAR_KEPT_KEY, JSON.stringify(kept.slice(-SV_CAR_KEPT_MAX))); } catch (e) {}
+        }, 1000);
+    }
     function _svCarAsk(key, folderUrl, client) {
         const cur = SV_CAR.get(key);
         const read = { state: 'loading', count: 0, hasVideo: false, fileId: '', at: Date.now(), prev: cur || null };
@@ -77,8 +104,10 @@ import { _calClientPartLocked, _calClientThumbLocked, CAL_CLIENT_LOCKED_WORD } f
             clearTimeout(timer);
             // A newer attempt for this folder owns the answer.
             if (SV_CAR.get(key) !== read) return;
+            SV_CAR.delete(key);   // so the newest answer stands last, and the oldest is the one let go
             SV_CAR.set(key, Object.assign({ at: Date.now() }, rec));
             _svCarSchedule(key);
+            _svCarKeep();
         };
         fetch(THUMBNAIL_FOLDER_RESOLVE_EF_URL, {
             method: 'POST', signal: controller.signal,
@@ -97,6 +126,7 @@ import { _calClientPartLocked, _calClientThumbLocked, CAL_CLIENT_LOCKED_WORD } f
         if (!folderUrl) return null;
         const client = _svCarClientOf(p);
         const key = _svCarKey(folderUrl, client);
+        _svCarRecall();
         let rec = SV_CAR.get(key);
         if (!rec || (rec.state !== 'loading' && (retry || Date.now() - rec.at > (SV_CAR_DONE_TTL[rec.state] || 60000)))) {
             _svCarAsk(key, folderUrl, client);
@@ -515,10 +545,11 @@ import { _calClientPartLocked, _calClientThumbLocked, CAL_CLIENT_LOCKED_WORD } f
     }
     window.svAboutToggle = svAboutToggle;
     window.svCarouselTurn = svCarouselTurn;
-    // Test hook: forget every read answer (the page asks the server again).
+    // Forget every read answer, one still on its way and a save still waiting included. Signing out calls it (100), and tests.
     window.svCarouselForget = () => {
         clearTimeout(_svCarRedrawTimer);
-        _svCarRedrawTimer = 0;
+        clearTimeout(_svCarKeepTimer);
+        _svCarRedrawTimer = _svCarKeepTimer = 0;
         _svCarChanges.clear();
         SV_CAR.clear();
         SV_CAR_FLIP.clear();

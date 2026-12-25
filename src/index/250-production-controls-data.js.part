@@ -6,7 +6,7 @@ import { _calEsc, _calEscAttr } from './131-core-html.js';
 import { _svLoadingSkeletonHtml } from './133-core-loading-skeletons.js';
 import { _calMapNativeStatusStrict } from './134-calendar-prefs-mount.js';
 import {
-  PROD_ATTRIBUTION_CONFLICT, PROD_ATTRIBUTION_NEEDS, PROD_BATCH_SELECT, 
+  PROD_ATTRIBUTION_CONFLICT, PROD_ATTRIBUTION_NEEDS, PROD_BATCH_CUTS, PROD_BATCH_SELECT, 
   PROD_DELETE_UNSUPPORTED, PROD_GROUP_KEYS, PROD_GROUP_SELECT_UNSUPPORTED, PROD_LIVE_FILTER,
   PROD_MOVE_UNSUPPORTED, PROD_ORDER_KEYS, PROD_PROJECT_MOVE_UNSUPPORTED, PROD_STATUS_FROM_ARTIFACT,
   PROD_DELIVERABLE_SELECT, PROD_STATUS_ORDER, PROD_STATUS_TO_ARTIFACT, PROD_TERMINAL_FILTER, _prodAnyOf, _prodApplyDisplayPrefs,
@@ -2135,7 +2135,7 @@ import {
                        order produces the identical batch set, issue set and
                        rendered list. `order=` is dropped by the keyset branch,
                        so it is not passed here rather than passed and ignored. */
-                    _prodRestRows('batches', PROD_BATCH_SELECT, '', 1000, 25, { keysetColumn: 'id' }),
+                    _prodRestRows('batches', PROD_BATCH_SELECT, '', 1000, 25, { keysetColumn: 'id', cuts: PROD_BATCH_CUTS }),
                     _prodLoadDeliverableProjection(PROD_LIVE_FILTER),
                     authorityPromise
                 ]);

@@ -191,16 +191,18 @@ check('preview filters Linear webhook delete/archive markers out of live issues 
 check('preview fetch helper uses default GET with retry', /async function _prodRestPage\(url, table, page\)/.test(prodBlock) && /fetch\(url, \{ headers: _prodHeaders\(\), signal: limit\.signal \}\)/.test(prodBlock) && /resp\.status === 429 \|\| resp\.status >= 500/.test(prodBlock));
 check('preview read helper takes explicit page size and max page cap', /async function _prodRestRows\(table, select, params, pageSize, maxPages, options\)/.test(prodBlock) && /page < cap/.test(prodBlock) && /read exceeded pagination cap/.test(prodBlock));
 // F95 read path: the deliverable projection walks the primary key instead of
-// OFFSET, so no page re-sorts the whole relation and no request burst runs.
-check('deliverable projection paginates by primary-key keyset, not offset, and never bursts',
+// OFFSET, so no page re-sorts the whole relation and no burst of OFFSET reads runs.
+check('deliverable projection paginates by primary-key keyset, never offset',
   /const keysetColumn = String\(options && options\.keysetColumn \|\| ''\)\.trim\(\)/.test(prodBlock)
-  && /'&order=' \+ encodeURIComponent\(keysetColumn\) \+ '\.asc'/.test(prodBlock)
+  && /const column = encodeURIComponent\(keysetColumn\);/.test(prodBlock) && /'&order=' \+ column \+ '\.asc'/.test(prodBlock)
   && /'=gt\.' \+ encodeURIComponent\(cursor\)/.test(prodBlock)
   && /keyset read stalled/.test(prodBlock)
   // `params` (was a literal '') carries the live/terminal split of the boot
   // read. The keyset contract this check exists for is unchanged: same column,
   // same page size and cap, no offset, no burst — only the filter varies.
-  && /_prodRestRows\(\s*'production_deliverables_browser_v1',\s*select,\s*params,\s*1000,\s*50,\s*\{ keysetColumn: 'id' \}/.test(prodBlock)
+  && /_prodRestRows\(\s*'production_deliverables_browser_v1',\s*select,\s*params,\s*1000,\s*50,\s*walk\)/.test(prodBlock)
+  // Since 24 Dec 2026 `walk` may also cut the ids into stretches (test/side-by-side-lists.js): still the primary key, no offset.
+  && /const walk = \{ keysetColumn: 'id' \};/.test(prodBlock)
   && !/order=team\.asc,status\.asc,due_date\.asc/.test(prodBlock));
 check('preview read helper strips duplicate limit and offset params', prodBlock.includes('!/^limit=|^offset=/.test(p)'));
 check('preview callers pass page sizes explicitly', /_prodRestRows\(\s*'production_deliverables_browser_v1'[\s\S]{0,1200}1000,\s*50/.test(prodBlock) && /_prodRestRows\('deliverable_events'[\s\S]{0,220}, 30, 2\)/.test(prodBlock));
