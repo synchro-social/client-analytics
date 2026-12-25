@@ -342,7 +342,7 @@ import { svpKName, svpSmmList, svpSmmReview } from './460-phone-kasper.js';
         if (_svpE && e.touches.length === 1) _svpLoose();         // one whose end was never told
         if (e.cancelable) e.preventDefault(); else if (_svpIphone && !sliding) return;      // too late to refuse: the swipe is Safari's
         if (e.touches.length > 1) return;
-        _svpE = { x: t.clientX, y: t.clientY, on: sliding ? null : _svpUnder(t.clientX, t.clientY), way: sliding ? 'caught' : '', base: _svpS?.H.runs ? _svpSlideHold() : 0, F: svpPace() };
+        _svpE = { x: t.clientX, y: t.clientY, on: sliding ? null : _svpUnder(t.clientX, t.clientY), step: window.svpStep.top(), way: sliding ? 'caught' : '', base: _svpS?.H.runs ? _svpSlideHold() : 0, F: svpPace() };
         _svpE.F.add(e, t.clientX);
     }, { passive: false });
     svpRim.addEventListener('touchmove', e => {
@@ -352,8 +352,9 @@ import { svpKName, svpSmmList, svpSmmReview } from './460-phone-kasper.js';
         if (!E.way) {
             const way = _svpWay(dx, dy);
             if (!way) return;
-            const layer = way === 'side' && _svpTopPage();
-            if (layer) { E.base = _svpSlideOn(layer); E.way = 'slide'; E.x = t.clientX; }
+            const same = window.svpStep.top() === E.step, layer = way === 'side' && same && _svpTopPage();       // what the finger came for may have closed by itself meanwhile
+            if (way === 'side' && !same) E.way = 'none';
+            else if (layer) { E.base = _svpSlideOn(layer); E.way = 'slide'; E.x = t.clientX; }
             else if (way === 'side' && !_svpM && window.svpStep.size()) E.way = 'shut';      // a sheet, or a box of an old page
             else if (way === 'side' && _svpT) E.way = 'menu';                                // the lines above do it
             else if (Math.abs(dy) > Math.abs(dx) && (E.box = _svpList(E.on, dy))) { E.way = 'list'; E.F = svpPace(); E.y = t.clientY; E.base = E.box.scrollTop; _svpRelay('touchstart', E.box, e); }
@@ -372,7 +373,7 @@ import { svpKName, svpSmmList, svpSmmReview } from './460-phone-kasper.js';
         if (!E) return;
         if (e.cancelable) e.preventDefault();
         if (_svpS && (E.way === 'slide' || E.way === 'caught')) _svpSlideEnd(v, !E.went);
-        else if (E.way === 'shut') { if (v > .35 || E.last[0] - E.x > innerWidth / 3) { if (_svpOldBox()) history.back(); else svpBack(); } }
+        else if (E.way === 'shut') { if (v > .35 || E.last[0] - E.x > innerWidth / 3) { if (window.svpStep.top() === E.step) svpBack(); } }
         else if (E.way === 'list') { if (_svpRelay('touchend', E.box, e) && Math.abs(v) > .1) _svpRollOn(E.box, -v); }      // unless the box went on by itself (430)
         else if (E.way === 'told') _svpSend('pointerup', E.on, ...E.last);
         else if (!E.way && !_svpCaught) _svpTapThrough(E.on, E.x, E.y);

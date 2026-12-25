@@ -156,7 +156,7 @@ import { svpRimSet } from './450-phone-menu.js';
         return H;
     }
     // A tap that lands while something is still sliding belongs to nothing on purpose.
-    let _svpCalmUntil = 0, _svpTopUntil = 0, _svpStillUntil = 0, _svpTapAt = { x: 0, y: 0, at: 0, until: 0 };      // the last tap; until: a second one there is only its other half
+    let _svpCalmUntil = 0, _svpTopUntil = 0, _svpStillUntil = 0, _svpTapAt = { x: 0, y: 0, at: -1e4 };      // the last tap
     const svpSettle = (ms = 340) => { _svpCalmUntil = performance.now() + (svpCalm.matches ? 60 : ms); };
 
     /* ---- status: words, colours, bars ---- */
@@ -246,7 +246,6 @@ import { svpRimSet } from './450-phone-menu.js';
         const from = document.activeElement, layer = { el, scrim, open: true };
         layer.step = (how, slid = layer.slid) => {
             layer.open = false;
-            if (performance.now() - _svpTapAt.at < 100) _svpTapAt.until = Math.max(_svpTapAt.until, _svpTapAt.at + 600);      // closed by that tap
             if (slid) { _svpStillUntil = performance.now() + 900; svpRoot()?.classList.add('is-still'); setTimeout(() => svpRoot()?.classList.remove('is-still'), 60); }
             el.dataset.gone = ''; if (scrim) scrim.dataset.gone = '';
             const i = _svpLayers.indexOf(layer);
@@ -265,7 +264,9 @@ import { svpRimSet } from './450-phone-menu.js';
     }
     // A tap of a person: the browser's own, or one that came through the left edge (450).
     const svpReal = e => e.isTrusted || !!e.svpTap;
-    const svpBack = () => { if (_svpLayers.length) _svpLayers.at(-1).close(); else history.back(); };
+    /* Closes what is on top, and never more: what was to be closed may have closed by itself a moment ago, and then there is
+       nothing to do. Going to the page before is only for the phone's own Back. */
+    const svpBack = () => { const top = _svpLayers.at(-1); if (top && top.step === window.svpStep.top()) top.close(); else window.svpStep.back(); };
 
     /* A sheet from the bottom. post: its picture colours the glass. wire(el, sheet) gets the element once it is in place.
        Pull it down, tap beside it, or phone Back to close. Returns { el, close(), open }. */
@@ -273,7 +274,8 @@ import { svpRimSet } from './450-phone-menu.js';
         hideToast(); svpSettle();
         const root = svpRoot(), scrim = document.createElement('div'), el = document.createElement('section');
         scrim.className = 'svp-scrim';
-        scrim.onclick = () => { if (_svpLayers.at(-1)?.scrim === scrim) svpBack(); };
+        const shut = () => { if (_svpLayers.at(-1) === layer) layer.close(); };
+        scrim.onclick = shut;
         el.className = 'svp-sheet ' + (post ? '' : 'is-plain ') + cls; el.tabIndex = -1;
         el.setAttribute('role', 'dialog'); el.setAttribute('aria-modal', 'true'); el.setAttribute('aria-label', label);
         el.innerHTML = '<div class="svp-fog"></div><div class="svp-grab"></div>' + html;
@@ -290,7 +292,7 @@ import { svpRimSet } from './450-phone-menu.js';
             // Out of sight before its last px: what lies under it takes a tap by then.
             return Promise.race([H.to(tall, layer.pace), new Promise(done => setTimeout(done, 240))]);
         });
-        _svpPull(el, H, pace => { layer.pace = pace; svpBack(); });
+        _svpPull(el, H, pace => { layer.pace = pace; shut(); });
         wire?.(el, layer);
         if (!el.contains(document.activeElement)) el.focus({ preventScroll: true });     // last, as in svpPage
         // Last: filled, it has its real height, and a text box that takes the focus must not be under the screen (the browser would lift the whole page to it).
@@ -490,17 +492,25 @@ import { svpRimSet } from './450-phone-menu.js';
             // Under a Back button lies the header: the second half of a double tap must not open the menu.
             const back = e.target.closest('[data-svp=back]');
             if (performance.now() < _svpTopUntil && svpReal(e) && e.target.closest('.svp-top')) { e.stopPropagation(); e.preventDefault(); return; }
-            if (back) { e.stopPropagation(); svpSettle(); _svpTapAt.until = _svpTopUntil = performance.now() + 650; svpBack(); return; }
+            if (back) { e.stopPropagation(); svpSettle(); _svpTopUntil = performance.now() + 650; const own = _svpLayers.find(l => l.el.contains(back)); if (own) own.close(); else svpBack(); return; }
             const go = e.target.closest('[data-svp-go]');
             if (go) { e.stopPropagation(); _svpTap(go.dataset.svpGo); }
         }, true);
         /* What closes lets a finger through (025), so the next swipe is not lost, but takes a tap: it can still be seen. And the
-           second half of a double tap belongs to what it closed, not to what lies under that. On the old pages too. */
+           second half of a double tap belongs to the box its first half was in, not to what lies there now: however late that box
+           closed, and also when it is one of the old app. Only Back may be tapped again and again. */
+        const boxOf = n => {
+            const own = n.closest?.('#svp > *');
+            if (own) return own.matches('.svp-main, .svp-top, .svp-bar') ? null : own;
+            let box = null;
+            for (; n && n.nodeType === 1 && n !== document.body; n = n.parentElement) if (n.matches('dialog') || getComputedStyle(n).position === 'fixed') box = n;
+            return box;
+        };
         addEventListener('click', e => {
             if (!svpReal(e)) return;
-            const x = e.clientX, y = e.clientY, now = performance.now(), T = _svpTapAt, in_ = n => { const r = n.getBoundingClientRect(); return x >= r.left && x <= r.right && y >= r.top && y <= r.bottom; };
-            if (now < T.until && !e.target.closest?.('[data-svp=back]') && Math.hypot(x - T.x, y - T.y) < 40 || svpAll('[data-gone]').some(in_)) { e.stopImmediatePropagation(); e.preventDefault(); return; }
-            _svpTapAt = { x, y, at: now, until: 0 };
+            const x = e.clientX, y = e.clientY, now = performance.now(), T = _svpTapAt, box = boxOf(e.target), back = !!e.target.closest?.('[data-svp=back]'), in_ = n => { const r = n.getBoundingClientRect(); return x >= r.left && x <= r.right && y >= r.top && y <= r.bottom; };
+            if (T.box && T.box !== box && !(back && T.back) && now - T.at < 650 && Math.hypot(x - T.x, y - T.y) < 40 || svpAll('[data-gone]').some(in_)) { e.stopImmediatePropagation(); e.preventDefault(); return; }
+            _svpTapAt = { x, y, at: now, box, back };
         }, true);
         // The same for a box of the app's own, outside #svp (480): the second tap is not a tap beside it. Its buttons answer a little earlier.
         addEventListener('click', e => { const box = '.confirm-overlay, dialog'; if (performance.now() < _svpCalmUntil - (e.target.matches?.(box) ? 0 : 230) && e.isTrusted && e.target.closest?.(box)) { e.stopPropagation(); e.preventDefault(); } }, true);
