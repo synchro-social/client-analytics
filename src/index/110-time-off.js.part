@@ -46,6 +46,9 @@ import { _kasperFallbackToReview, _kasperGotoTab, _kasperSetTabCount, _kasperSta
         });
         document.getElementById(focusId || ids[0])?.focus();
     }
+    const _ptoPhone = () => !!globalThis.svPhoneNew?.();
+    // What the switch last said, for a phone that starts without internet. It opens nothing by itself: the server decides.
+    const _ptoLast = on => { try { return on == null ? localStorage.getItem('sv-phone-pto') === 'on' : localStorage.setItem('sv-phone-pto', on ? 'on' : 'off'); } catch (e) { return false; } };
     function _ptoEnabled() { return String(_ptoFlagValue && _ptoFlagValue.mode || 'off').toLowerCase() === 'on'; }
     function _ptoSetFlagValue(value, generation) {
         if (generation == null) generation = _ptoNextFlagGeneration();
@@ -92,7 +95,10 @@ import { _kasperFallbackToReview, _kasperGotoTab, _kasperSetTabCount, _kasperSta
             const rows = await response.json();
             const row = Array.isArray(rows) ? rows[0] : null;
             _ptoSetFlagValue(row && row.value ? row.value : { mode: 'off' }, generation);
+            if (_ptoPhone()) _ptoLast(_ptoEnabled());
         } catch (error) {
+            // The new phone interface: a switch that could not be read keeps its last answer. Nobody is sent off a page for it.
+            if (_ptoPhone()) { if (!_ptoEnabled() && _ptoLast()) _ptoSetFlagValue({ mode: 'on' }, generation); return; }
             _ptoSetFlagValue({ mode: 'off' }, generation);
             console.warn('[PTO] runtime flag read failed; keeping Time Off dark', error);
         } finally { if (timeout) clearTimeout(timeout); }
@@ -183,11 +189,13 @@ import { _kasperFallbackToReview, _kasperGotoTab, _kasperSetTabCount, _kasperSta
         }, PTO_API_TIMEOUT_MS) : null;
         if (controller) options.signal = controller.signal;
         let response;
+        // The new phone interface: without internet nothing leaves the phone, so there is nothing to be unsure about.
+        if (mutating && _ptoPhone() && navigator.onLine === false) { clearTimeout(timeout); throw new Error('Not saved. You have no internet.'); }
         try {
             response = await fetch(url, options);
         } catch (cause) {
             const error = new Error(mutating
-                ? 'SyncView could not confirm whether this change was saved. Refresh Time Off before trying again.'
+                ? _ptoPhone() ? 'Maybe not saved. Tap the button again to check.' : 'SyncView could not confirm whether this change was saved. Refresh Time Off before trying again.'
                 : (timedOut
                     ? 'Time Off took too long to respond. Try again.'
                     : 'SyncView could not reach Time Off. Check your connection and try again.'));
@@ -419,11 +427,12 @@ import { _kasperFallbackToReview, _kasperGotoTab, _kasperSetTabCount, _kasperSta
         const ask = { type: at('ptoRequestType'), start: at('ptoStartDate'), end: at('ptoEndDate'), days: at('ptoDays') };
         _svDraftSave(..._ptoAskKey(), ask.start || (ask.type && ask.type !== 'wellness') ? JSON.stringify(ask) : '');
     }
+    const _ptoArrived = (ask, requests) => requests.some(r => r.type === ask.type && r.start_date === ask.start && r.end_date === ask.end && ['pending', 'approved'].includes(r.status));
     function _ptoKeptAsk(types, requests) {
         let ask = null;
         try { ask = JSON.parse((_svDraftRead(..._ptoAskKey()) || {}).text || 'null'); } catch (e) {}
         // It did arrive (its answer was lost on the way): never offer the same request a second time.
-        if (ask && requests.some(r => r.type === ask.type && r.start_date === ask.start && r.end_date === ask.end && ['pending', 'approved'].includes(r.status))) {
+        if (ask && _ptoArrived(ask, requests)) {
             _ptoForgetAsk();
             ask = null;
         }
@@ -435,7 +444,35 @@ import { _kasperFallbackToReview, _kasperGotoTab, _kasperSetTabCount, _kasperSta
         _svDraftClear(..._ptoNoteKey());
         _svDraftClear(..._ptoAskKey());
         _ptoState.restored = false;
+        _ptoState.failed = '';
     }
+    /* The new phone interface: a change whose answer was lost may have arrived. So the list is read before anything goes out
+       again. false: it could not be read. */
+    async function _ptoSure(surface) {
+        const S = surface === 'admin' ? _ptoAdminState : _ptoState;
+        if (S.writeOutcomeUnknown) await (surface === 'admin' ? _ptoLoadAdmin(true) : _ptoLoadOverview(true));
+        return !S.writeOutcomeUnknown;
+    }
+    const _ptoMaybe = () => Object.assign(new Error('Maybe not saved.'), { ptoWriteOutcomeUnknown: true });
+    const _ptoUnsure = error => _ptoUnknownWrite(error) || error?.status >= 500 || error?.status === 200;   // no answer, or one that says nothing
+    const _ptoGoing = new Set();   // what is being sent now: a page drawn meanwhile has no second button for it
+    // A cancel that did not arrive: the small message with Try again, and the page drawn with buttons that work.
+    function _ptoTellAgain(surface, error, go) {
+        const S = surface === 'admin' ? _ptoAdminState : _ptoState;
+        S.writeOutcomeUnknown = _ptoUnsure(error);
+        S.error = '';
+        if (surface === 'admin') _ptoRenderAdmin(); else _ptoPaint();
+        if (!globalThis.svpTell?.('notsaved', { words: _ptoNotSaved(error), again: go })) _ptoShowToast(_ptoNotSaved(error));
+    }
+    // One tap is one send. Just after an answer the list moves up, and the second half of a double tap would answer the next person.
+    let _ptoMoved = -1e4;
+    async function _ptoOnce(key, run) {
+        if (_ptoGoing.has(key) || performance.now() - _ptoMoved < 500) return;
+        _ptoGoing.add(key);
+        try { await run(); } finally { _ptoGoing.delete(key); _ptoMoved = performance.now(); }
+    }
+    const _ptoNotSaved = error => _ptoUnsure(error) ? _ptoMaybe().message : window.svpNotSaved?.(error) || error?.message || 'Not saved.';
+    const _ptoAgain = error => _ptoUnsure(error) || !error?.status && !!window.svpNoNet?.(error);
     function _ptoDiscardAsk() {
         _ptoForgetAsk();
         _ptoPaint();
@@ -451,14 +488,14 @@ import { _kasperFallbackToReview, _kasperGotoTab, _kasperSetTabCount, _kasperSta
         }
         if (_ptoState.loading && !_ptoState.overview) { root.innerHTML = _ptoSkeletonHtml('Loading Time Off'); return; }
         if (_ptoState.error && !_ptoState.overview) {
-            root.innerHTML = '<div class="pto-card pto-signin"><strong>Could not load Time Off</strong><span>' + _ptoEsc(_ptoState.error) + '</span><button class="pto-refresh" type="button" onclick="_ptoLoadOverview(true)">Try again</button></div>';
+            root.innerHTML = window.svpOldFail?.('Time off did not open', 'onclick="_ptoLoadOverview(true)"', _ptoState.error) || '<div class="pto-card pto-signin"><strong>Could not load Time Off</strong><span>' + _ptoEsc(_ptoState.error) + '</span><button class="pto-refresh" type="button" onclick="_ptoLoadOverview(true)">Try again</button></div>';
             return;
         }
         const overview = _ptoState.overview;
         if (!overview) { root.innerHTML = _ptoSkeletonHtml('Loading Time Off'); return; }
         const balance = _ptoBalance(overview);
         const enabled = balance.pto_enabled !== false;
-        const writeLocked = _ptoState.writeOutcomeUnknown;
+        const writeLocked = _ptoState.writeOutcomeUnknown && !_ptoPhone();
         const requests = (overview.my_requests || overview.requests || []).slice().sort((a, b) => String(b.requested_at || '').localeCompare(String(a.requested_at || '')));
         const members = Array.isArray(overview.members) ? overview.members : [];
         const availableClass = balance.wellness_available < 0 ? ' negative' : '';
@@ -494,7 +531,7 @@ import { _kasperFallbackToReview, _kasperGotoTab, _kasperSetTabCount, _kasperSta
             + '<div class="pto-field full"><label for="ptoDays">' + _svExplainLabel('days-requested', 'Days requested', 'This is calculated from your dates. Use minus or plus only when one endpoint is a half day.') + '</label>' + _svStepperHtml('ptoDays', kept.days, { min: 0.5, step: 0.5, disabled: true, downTip: 'Use one half-day endpoint', upTip: 'Return to the full business-day count' }) + '<div class="pto-field-help" id="ptoDaysHelp">' + (window.svPhoneNew?.() ? '' : 'Choose a date range to count business days.') + '</div></div>'
             + '<div class="pto-notice" id="ptoNotice" hidden>Less than 14 days’ notice. This is allowed, but the policy asks for two weeks when possible.</div>'
             + '<div class="pto-field full"><label for="ptoNote">Note <span style="font-weight:500;color:var(--text-muted);">(optional)</span></label><textarea id="ptoNote" maxlength="1000" placeholder="Anything Kasper should know" oninput="_ptoKeepNote(this)"' + (enabled ? '' : ' disabled') + '>' + _ptoEsc(keptNote) + '</textarea></div>'
-            + '<div class="pto-form-error" id="ptoFormError" role="alert"></div><button class="pto-submit" id="ptoSubmit" type="submit"' + (enabled && !writeLocked ? '' : ' disabled') + '>' + (writeLocked ? 'Refresh to verify' : 'Send request') + '</button></form></section>';
+            + '<div class="pto-form-error" id="ptoFormError" role="alert">' + _ptoEsc(kept.start && _ptoState.failed || '') + '</div><button class="pto-submit" id="ptoSubmit" type="submit"' + (enabled && !writeLocked ? '' : ' disabled') + '>' + (writeLocked ? 'Refresh to verify' : kept.start && _ptoState.failed ? 'Try again' : 'Send request') + '</button></form></section>';
         const requestRows = requests.length ? '<div class="pto-table-scroll pto-staff-history-table"><table class="pto-table"><thead><tr><th>Type</th><th>Dates</th><th>Days</th><th>Status</th><th></th></tr></thead><tbody>' + requests.map(row => '<tr><td>' + _ptoTypePill(row.type) + '</td><td>' + _ptoSpan(row) + _ptoLoggedNoteHtml(row) + (row.decision_note ? '<div class="pto-table-note"><strong>Decision note:</strong> ' + _ptoEsc(row.decision_note) + '</div>' : '') + '</td><td>' + _ptoFmtDays(row.days) + '</td><td>' + _ptoStatusHtml(row.status) + '</td><td>' + (String(row.status) === 'pending' ? '<button class="pto-row-btn" type="button"' + (writeLocked ? ' disabled' : '') + ' onclick="_ptoCancelRequest(' + _jsAttrArg(row.id) + ',this)">Cancel</button>' : '') + '</td></tr>').join('') + '</tbody></table></div>'
             + '<div class="pto-request-history-cards">' + requests.map(row => '<article class="pto-request-history-card type-' + _svTone(row.type === 'floating_holiday' ? 'floating' : row.type) + '"><div class="pto-request-history-top">' + _ptoTypePill(row.type) + _ptoStatusHtml(row.status) + '</div><div class="pto-request-history-dates">' + _ptoSpan(row) + '</div>' + _ptoLoggedNoteHtml(row) + (row.decision_note ? '<div class="pto-table-note"><strong>Decision note:</strong> ' + _ptoEsc(row.decision_note) + '</div>' : '') + '<div class="pto-request-history-actions"><span class="pto-request-history-meta">' + _ptoDays(row.days) + (globalThis.svPhoneNew?.() ? '' : ' requested') + '</span>' + (String(row.status) === 'pending' ? '<button class="pto-row-btn" type="button"' + (writeLocked ? ' disabled' : '') + ' onclick="_ptoCancelRequest(' + _jsAttrArg(row.id) + ',this)">Cancel request</button>' : '') + '</div></article>').join('') + '</div>'
             : '<div class="pto-empty">No requests yet. Your submitted and past requests will stay here.</div>';
@@ -533,6 +570,7 @@ import { _kasperFallbackToReview, _kasperGotoTab, _kasperSetTabCount, _kasperSta
         if (!button) return;
         button.dataset.quotePending = pending ? 'true' : 'false';
         button.disabled = _ptoState.writeOutcomeUnknown || !!pending || !profileEnabled || !days || days.disabled || !String(days.value || '').trim();
+        if (_ptoPhone()) button.disabled = _ptoGoing.has('request') || !!pending || !profileEnabled || !days || days.disabled || !String(days.value || '').trim();
     }
     async function _ptoQuoteRequest(generation, type, start, end, isFloating, resetDays, profileEnabled) {
         const help = document.getElementById('ptoDaysHelp');
@@ -610,7 +648,13 @@ import { _kasperFallbackToReview, _kasperGotoTab, _kasperSetTabCount, _kasperSta
     }
     async function _ptoSubmitRequest(event) {
         event.preventDefault();
-        if (_ptoBlockWrites('staff')) return;
+        if (_ptoPhone() && !event.mine) {
+            const form = event.currentTarget;
+            await _ptoOnce('request', () => _ptoSubmitRequest({ mine: true, preventDefault() {}, currentTarget: form }));
+            _ptoSyncRequestForm(false);
+            return;
+        }
+        if (!_ptoPhone() && _ptoBlockWrites('staff')) return;
         const form = event.currentTarget;
         const button = document.getElementById('ptoSubmit');
         const errorBox = document.getElementById('ptoFormError');
@@ -638,6 +682,14 @@ import { _kasperFallbackToReview, _kasperGotoTab, _kasperSetTabCount, _kasperSta
         if (!Number.isFinite(days) || Math.round(days * 2) !== days * 2 || (days !== allowedDays && days !== partialDayCount)) { _ptoShowValidation('ptoFormError', 'Use the full business-day count, or subtract 0.5 for one half-day endpoint.', 'ptoDays'); return; }
         button.disabled = true;
         svBusyText(button, 'Sending…');
+        if (_ptoPhone() && _ptoState.writeOutcomeUnknown) {
+            const sure = await _ptoSure('staff');
+            if (sure && _ptoArrived({ type, start, end }, _ptoState.overview?.my_requests || _ptoState.overview?.requests || [])) { _ptoShowToast('Time off request sent'); return; }
+            if (!sure) { _ptoState.failed = _ptoMaybe().message; _ptoState.error = ''; _ptoPaint(); return; }
+            const fresh = document.getElementById('ptoRequestForm');   // reading drew the form again, with what was typed
+            if (fresh) await _ptoSubmitRequest({ mine: true, preventDefault() {}, currentTarget: fresh });
+            return;
+        }
         try {
             await _ptoApi('request', 'POST', { type, start_date: start, end_date: end, days, note });
             form.reset();
@@ -646,6 +698,14 @@ import { _kasperFallbackToReview, _kasperGotoTab, _kasperSetTabCount, _kasperSta
             _ptoInvalidateOverviewCaches();
             await _ptoLoadOverview(true);
         } catch (error) {
+            if (_ptoPhone() && !_ptoStateConflict(error)) {
+                _ptoState.writeOutcomeUnknown = _ptoUnsure(error);
+                errorBox.textContent = _ptoNotSaved(error);
+                _ptoState.failed = _ptoAgain(error) ? errorBox.textContent : '';
+                button.disabled = false;
+                button.textContent = _ptoState.failed ? 'Try again' : 'Send request';
+                return;
+            }
             errorBox.textContent = error && error.message ? error.message : 'Could not send this request.';
             if (_ptoUnknownWrite(error)) {
                 _ptoState.writeOutcomeUnknown = true;
@@ -659,16 +719,21 @@ import { _kasperFallbackToReview, _kasperGotoTab, _kasperSetTabCount, _kasperSta
         }
     }
     function _ptoCancelRequest(requestId, button) {
-        if (_ptoBlockWrites('staff')) return;
-        showConfirm('Cancel request', 'Cancel this pending time off request?', async () => {
+        if (!_ptoPhone() && _ptoBlockWrites('staff')) return;
+        const go = async () => {
             if (button) button.disabled = true;
             try {
+                if (_ptoPhone() && _ptoState.writeOutcomeUnknown) {
+                    if (!(await _ptoSure('staff'))) throw _ptoMaybe();
+                    if (!(_ptoState.overview.my_requests || _ptoState.overview.requests || []).some(row => String(row.id) === String(requestId) && row.status === 'pending')) { _ptoShowToast('Request cancelled'); return; }
+                }
                 await _ptoApi('cancel', 'POST', { request_id: requestId });
                 _ptoShowToast('Request cancelled');
                 _ptoInvalidateOverviewCaches();
                 await _ptoLoadOverview(true);
             } catch (error) {
                 const message = error && error.message ? error.message : 'Could not cancel this request';
+                if (_ptoPhone() && _ptoAgain(error)) { _ptoTellAgain('staff', error, go); return; }
                 if (_ptoUnknownWrite(error)) {
                     _ptoState.writeOutcomeUnknown = true;
                     _ptoShowToast(message);
@@ -681,7 +746,8 @@ import { _kasperFallbackToReview, _kasperGotoTab, _kasperSetTabCount, _kasperSta
                 _ptoShowToast(message);
                 if (button) button.disabled = false;
             }
-        }, 'Cancel request');
+        };
+        showConfirm('Cancel request', 'Cancel this pending time off request?', go, 'Cancel request');
     }
     function _ptoRenderCalendar(overview) {
         const phone = !!(window.svIsStaffPhone && window.svIsStaffPhone());
@@ -788,7 +854,7 @@ import { _kasperFallbackToReview, _kasperGotoTab, _kasperSetTabCount, _kasperSta
         }
         if (_ptoAdminState.loading && !_ptoAdminState.overview) { root.innerHTML = _ptoAdminSkeletonHtml('Loading Time Off approvals'); return; }
         if (_ptoAdminState.error && !_ptoAdminState.overview) {
-            root.innerHTML = '<div class="pto-admin-card"><div class="pto-signin"><strong>Could not load Time Off</strong><span>' + _ptoEsc(_ptoAdminState.error) + '</span><button class="pto-refresh" type="button" onclick="_ptoLoadAdmin(true)">Try again</button></div></div>';
+            root.innerHTML = window.svpOldFail?.('Time off requests did not open', 'onclick="_ptoLoadAdmin(true)"', _ptoAdminState.error) || '<div class="pto-admin-card"><div class="pto-signin"><strong>Could not load Time Off</strong><span>' + _ptoEsc(_ptoAdminState.error) + '</span><button class="pto-refresh" type="button" onclick="_ptoLoadAdmin(true)">Try again</button></div></div>';
             return;
         }
         const overview = _ptoAdminState.overview;
@@ -798,9 +864,13 @@ import { _kasperFallbackToReview, _kasperGotoTab, _kasperSetTabCount, _kasperSta
         const recent = _ptoAdminRecent(overview);
         const members = _ptoAdminMemberRows(overview);
         const writeLocked = _ptoAdminState.writeOutcomeUnknown;
+        const stuck = writeLocked && !_ptoPhone();   // there a tap on the button reads the list first (_ptoSure)
+        const failed = _ptoAdminState.failed && pending.some(row => String(row.id) === String(_ptoAdminState.failed.id)) ? _ptoAdminState.failed : null;
+        _ptoAdminState.failed = failed;
+        const failedHtml = row => failed && String(row.id) === String(failed.id) ? '<div class="pto-notice" role="alert"><span>' + _ptoEsc(failed.words) + '</span>' + (failed.again ? '<button type="button" onclick="_ptoAdminDecide(' + _jsAttrArg(row.id) + ',\'' + failed.decision + '\',this)">Try again</button>' : '') + '</div>' : '';
         _kasperSetTabCount('time-off', pending.length);
-        const queue = pending.length ? pending.map(row => '<article class="pto-request-card type-' + _svTone(row.type === 'floating_holiday' ? 'floating' : row.type) + '" data-pto-request-id="' + _ptoAttr(row.id) + '"><div class="pto-request-top"><div><div class="pto-request-name">' + _ptoEsc(row.member_name || row.name || 'Team member') + '</div><div class="pto-request-meta">' + _ptoTypePill(row.type) + '<span>' + _ptoSpan(row) + ' · ' + _ptoDays(row.days) + '</span></div></div>' + _ptoStatusHtml(row.status || 'pending') + '</div>' + (row.note ? '<div class="pto-request-note">' + _ptoEsc(row.note) + '</div>' : '') + '<div class="pto-decision"><input type="text" maxlength="1000" data-pto-decision-note placeholder="' + _ptoWord('Add a note', 'Decision note') + ' (optional)" aria-label="Decision note for ' + _ptoAttr(row.member_name || row.name || 'request') + '"><button class="approve" type="button"' + (writeLocked ? ' disabled' : '') + ' onclick="_ptoAdminDecide(' + _jsAttrArg(row.id) + ',\'approved\',this)">Approve</button><button class="deny" type="button"' + (writeLocked ? ' disabled' : '') + ' onclick="_ptoAdminDecide(' + _jsAttrArg(row.id) + ',\'denied\',this)">Deny</button></div></article>').join('') : '<div class="pto-empty">No pending requests.</div>';
-        const upcomingRows = upcoming.length ? upcoming.map(row => '<div class="pto-upcoming-row"><div><strong>' + _ptoEsc(row.member_name || row.name || 'Team member') + '</strong><div class="pto-request-meta">' + _ptoTypePill(row.type) + '<span>' + _ptoSpan(row) + ' · ' + _ptoDays(row.days) + '</span></div></div><button class="pto-row-btn" type="button"' + (writeLocked ? ' disabled' : '') + ' onclick="_ptoAdminCancel(' + _jsAttrArg(row.id) + ',this)">Cancel leave</button></div>').join('') : '<div class="pto-empty">No upcoming approved leave.</div>';
+        const queue = pending.length ? pending.map(row => '<article class="pto-request-card type-' + _svTone(row.type === 'floating_holiday' ? 'floating' : row.type) + '" data-pto-request-id="' + _ptoAttr(row.id) + '"><div class="pto-request-top"><div><div class="pto-request-name">' + _ptoEsc(row.member_name || row.name || 'Team member') + '</div><div class="pto-request-meta">' + _ptoTypePill(row.type) + '<span>' + _ptoSpan(row) + ' · ' + _ptoDays(row.days) + '</span></div></div>' + _ptoStatusHtml(row.status || 'pending') + '</div>' + (row.note ? '<div class="pto-request-note">' + _ptoEsc(row.note) + '</div>' : '') + failedHtml(row) + '<div class="pto-decision"><input type="text" maxlength="1000" data-pto-decision-note' + _ptoAnswerNote(row.id) + ' placeholder="' + _ptoWord('Add a note', 'Decision note') + ' (optional)" aria-label="Decision note for ' + _ptoAttr(row.member_name || row.name || 'request') + '"><button class="approve" type="button"' + (stuck || _ptoGoing.has(String(row.id)) ? ' disabled' : '') + ' onclick="_ptoAdminDecide(' + _jsAttrArg(row.id) + ',\'approved\',this)">Approve</button><button class="deny" type="button"' + (stuck || _ptoGoing.has(String(row.id)) ? ' disabled' : '') + ' onclick="_ptoAdminDecide(' + _jsAttrArg(row.id) + ',\'denied\',this)">Deny</button></div></article>').join('') : '<div class="pto-empty">No pending requests.</div>';
+        const upcomingRows = upcoming.length ? upcoming.map(row => '<div class="pto-upcoming-row"><div><strong>' + _ptoEsc(row.member_name || row.name || 'Team member') + '</strong><div class="pto-request-meta">' + _ptoTypePill(row.type) + '<span>' + _ptoSpan(row) + ' · ' + _ptoDays(row.days) + '</span></div></div><button class="pto-row-btn" type="button"' + (stuck ? ' disabled' : '') + ' onclick="_ptoAdminCancel(' + _jsAttrArg(row.id) + ',this)">Cancel leave</button></div>').join('') : '<div class="pto-empty">No upcoming approved leave.</div>';
         const covers = _ptoAdminCovers(overview);
         const coverHtml = covers.length ? '<div class="pto-admin-section-break"><div><div class="pto-admin-title">Who covers</div><div class="pto-admin-sub" data-say>On those days the person you pick also sees their clients on Today, in the client menu and in Messages. It ends by itself.</div></div></div><div class="pto-upcoming-list">' + covers.map(row => _ptoCoverRowHtml(row, overview, writeLocked)).join('') + '</div>' : '';
         const recentRows = recent.length ? recent.map(row => {
@@ -832,7 +902,7 @@ import { _kasperFallbackToReview, _kasperGotoTab, _kasperSetTabCount, _kasperSta
         const enabledIds = new Set(members.filter(member => member.pto_enabled).map(member => String(member.member_id || '')));
         const logMemberItems = memberItems.filter(item => enabledIds.has(item.value));
         const asOf = String(overview.as_of_date || _ptoTodayIso());
-        const writeUnknownHtml = writeLocked ? '<div class="pto-notice" role="status">SyncView could not confirm the last admin change. Select Refresh before making another update.</div>' : '';
+        const writeUnknownHtml = stuck ? '<div class="pto-notice" role="status">SyncView could not confirm the last admin change. Select Refresh before making another update.</div>' : '';
         root.innerHTML = '<div class="pto-admin">' + _ptoAdminHeadHtml() + writeUnknownHtml + '<div class="pto-admin-grid">'
             + '<section class="pto-admin-card full"><div class="pto-admin-title-row">' + _svExplainLabel('pending-requests', 'Pending requests', 'The server re-checks policy and available balance at the moment an approval is saved.', 'pto-admin-title') + '<span class="pto-status pending">' + pending.length + '</span></div><div class="pto-admin-sub">Review the request, then approve or deny it.</div><div class="pto-admin-queue">' + queue + '</div>' + coverHtml + '<div class="pto-admin-section-break"><div><div class="pto-admin-title">Upcoming approved leave</div><div class="pto-admin-sub">Future approvals can be cancelled here without erasing the original decision record.</div></div><span class="pto-status approved">' + upcoming.length + '</span></div><div class="pto-upcoming-list">' + upcomingRows + '</div><details class="pto-admin-history"><summary>Recent decisions and cancellations <span>' + recent.length + '</span></summary><div class="pto-history-list">' + recentRows + '</div></details></section>'
             + '<section class="pto-admin-card full pto-cal-admin" id="ptoAdminCalendarCard">' + _ptoRenderAdminCalendar(overview) + '</section>'
@@ -1034,7 +1104,7 @@ import { _kasperFallbackToReview, _kasperGotoTab, _kasperSetTabCount, _kasperSta
         }
         if (button) {
             button.dataset.quotePending = pending ? 'true' : 'false';
-            button.disabled = _ptoAdminState.writeOutcomeUnknown || !ready;
+            button.disabled = _ptoAdminState.writeOutcomeUnknown && !_ptoPhone() || !ready;
         }
     }
     async function _ptoAdminLog(event) {
@@ -1066,7 +1136,8 @@ import { _kasperFallbackToReview, _kasperGotoTab, _kasperSetTabCount, _kasperSta
             if (errorBox) errorBox.textContent = message;
             if (_ptoUnknownWrite(error)) {
                 _ptoAdminState.writeOutcomeUnknown = true;
-                button.textContent = 'Refresh to verify';
+                button.textContent = _ptoPhone() ? 'Check' : 'Refresh to verify';
+                if (_ptoPhone()) button.disabled = false;
                 return;
             }
             if (_ptoStateConflict(error)) {
@@ -1388,7 +1459,7 @@ import { _kasperFallbackToReview, _kasperGotoTab, _kasperSetTabCount, _kasperSta
         if (!iso) return '';
         const holidays = _ptoCalHolidaysOn(overview, iso);
         const rows = _ptoCalOn(events, iso).slice().sort((a, b) => (a.status === b.status ? a.name.localeCompare(b.name) : (a.status === 'approved' ? -1 : 1)));
-        const writeLocked = _ptoAdminState.writeOutcomeUnknown;
+        const writeLocked = _ptoAdminState.writeOutcomeUnknown && !_ptoPhone();
         const holidayHtml = holidays.map(row => '<div class="pto-cal-detail-row holiday"><div class="pto-cal-detail-top"><strong>' + _ptoEsc(String(row.name || 'Company holiday')) + '</strong><span class="pto-type-pill floating"><span class="sv-option-dot floating" aria-hidden="true"></span>Paid holiday</span></div><div class="pto-request-meta"><span>Observed company-wide. No request is needed.</span></div></div>').join('');
         const labels = _ptoCalMemberLabels(overview);
         const rowHtml = rows.map(event => {
@@ -1610,13 +1681,32 @@ import { _kasperFallbackToReview, _kasperGotoTab, _kasperSetTabCount, _kasperSta
         const target = card.querySelector('input[data-pto-decision-note]') || card.querySelector('button.approve:not([disabled])');
         if (target) target.focus({ preventScroll: true });
     }
-    async function _ptoAdminDecide(requestId, decision, button) {
-        if (_ptoBlockWrites('admin')) return;
-        const card = button && button.closest('.pto-request-card');
+    // The note under a request, kept on the phone until the answer is in: it was lost by going to Today and back.
+    const _ptoAnswerNote = id => { const words = window.svpKept?.('time-off', id); return _ptoPhone() ? ' oninput="svpKeep(\'time-off\',' + _jsAttrArg(id) + ',this.value)"' + (words ? ' value="' + _ptoAttr(words) + '"' : '') : ''; };
+    async function _ptoAdminDecide(requestId, decision, button, mine) {
+        if (_ptoPhone() && !mine) return _ptoOnce(String(requestId), () => _ptoAdminDecide(requestId, decision, button, true));
+        if (!_ptoPhone() && _ptoBlockWrites('admin')) return;
+        let card = button && button.closest('.pto-request-card');
+        if (_ptoPhone() && _ptoAdminState.writeOutcomeUnknown) {
+            if (card) card.querySelectorAll('button, input').forEach(element => { element.disabled = true; });
+            const sure = await _ptoSure('admin'), same = row => String(row.id) === String(requestId);
+            if (!sure) { _ptoAdminState.failed = { id: requestId, decision, words: _ptoMaybe().message, again: true }; _ptoGoing.delete(String(requestId)); _ptoRenderAdmin(); return; }
+            if (!_ptoAdminPending(_ptoAdminState.overview).some(same)) {   // it had arrived, or someone else answered
+                const row = _ptoAdminRecent(_ptoAdminState.overview).concat(_ptoAdminUpcoming(_ptoAdminState.overview)).find(same), now = String(row?.status || '');
+                window.svpKeep?.('time-off', requestId, null);
+                _ptoShowToast(now === 'approved' ? 'Request approved' : now === 'denied' ? 'Request denied' : 'This request was already answered');
+                if (now === 'approved') _ptoAskCover(_ptoAdminCovers(_ptoAdminState.overview).find(same));
+                return;
+            }
+            card = [...document.querySelectorAll('[data-pto-request-id]')].find(el => el.dataset.ptoRequestId === String(requestId));   // reading drew it again
+            if (!card) return;
+        }
         const note = card && card.querySelector('[data-pto-decision-note]');
         if (card) card.querySelectorAll('button, input').forEach(element => { element.disabled = true; });
         try {
             await _ptoApi('decide', 'POST', { request_id: requestId, decision, decision_note: note ? note.value.trim() : '' });
+            window.svpKeep?.('time-off', requestId, null);
+            _ptoAdminState.failed = null;
             _ptoShowToast(decision === 'approved' ? 'Request approved' : 'Request denied');
             _ptoInvalidateOverviewCaches();
             await _ptoLoadAdmin(true);
@@ -1644,6 +1734,13 @@ import { _kasperFallbackToReview, _kasperGotoTab, _kasperSetTabCount, _kasperSta
                 notice.textContent = 'This profile is inactive. Approval is unavailable; deny the request to close it.';
                 return;
             }
+            if (_ptoPhone() && !_ptoStateConflict(error)) {
+                _ptoAdminState.writeOutcomeUnknown = _ptoUnsure(error);
+                _ptoAdminState.failed = { id: requestId, decision, words: _ptoNotSaved(error), again: _ptoAgain(error) };
+                _ptoGoing.delete(String(requestId));
+                _ptoRenderAdmin();
+                return;
+            }
             if (_ptoUnknownWrite(error)) {
                 _ptoAdminState.writeOutcomeUnknown = true;
                 _ptoShowToast(message);
@@ -1658,16 +1755,21 @@ import { _kasperFallbackToReview, _kasperGotoTab, _kasperSetTabCount, _kasperSta
         }
     }
     function _ptoAdminCancel(requestId, button) {
-        if (_ptoBlockWrites('admin')) return;
-        showConfirm('Cancel approved leave', 'Remove this future approved leave from the team calendar? The original approval record will be preserved.', async () => {
+        if (!_ptoPhone() && _ptoBlockWrites('admin')) return;
+        const go = async () => {
             if (button) button.disabled = true;
             try {
+                if (_ptoPhone() && _ptoAdminState.writeOutcomeUnknown) {
+                    if (!(await _ptoSure('admin'))) throw _ptoMaybe();
+                    if (!_ptoAdminUpcoming(_ptoAdminState.overview).some(row => String(row.id) === String(requestId))) { _ptoShowToast('Approved leave cancelled'); return; }
+                }
                 await _ptoApi('cancel', 'POST', { request_id: requestId });
                 _ptoShowToast('Approved leave cancelled');
                 _ptoInvalidateOverviewCaches();
                 await _ptoLoadAdmin(true);
             } catch (error) {
                 const message = error && error.message ? error.message : 'Could not cancel this leave';
+                if (_ptoPhone() && _ptoAgain(error)) { _ptoTellAgain('admin', error, go); return; }
                 if (_ptoUnknownWrite(error)) {
                     _ptoAdminState.writeOutcomeUnknown = true;
                     _ptoShowToast(message);
@@ -1680,7 +1782,8 @@ import { _kasperFallbackToReview, _kasperGotoTab, _kasperSetTabCount, _kasperSta
                 _ptoShowToast(message);
                 if (button) button.disabled = false;
             }
-        }, 'Cancel leave');
+        };
+        showConfirm('Cancel approved leave', 'Remove this future approved leave from the team calendar? The original approval record will be preserved.', go, 'Cancel leave');
     }
     async function _ptoAdminSetMember(event) {
         event.preventDefault();
@@ -1701,6 +1804,7 @@ import { _kasperFallbackToReview, _kasperGotoTab, _kasperSetTabCount, _kasperSta
             errorBox.textContent = error && error.message ? error.message : 'Could not save this member.';
             if (_ptoUnknownWrite(error)) {
                 _ptoAdminState.writeOutcomeUnknown = true;
+                if (_ptoPhone()) button.disabled = false;
                 return;
             }
             if (_ptoStateConflict(error)) {
@@ -1734,6 +1838,7 @@ import { _kasperFallbackToReview, _kasperGotoTab, _kasperSetTabCount, _kasperSta
             errorBox.textContent = error && error.message ? error.message : 'Could not add this adjustment.';
             if (_ptoUnknownWrite(error)) {
                 _ptoAdminState.writeOutcomeUnknown = true;
+                if (_ptoPhone()) button.disabled = false;
                 return;
             }
             if (_ptoStateConflict(error)) {
