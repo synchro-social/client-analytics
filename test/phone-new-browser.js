@@ -25,6 +25,7 @@
  *     things in one list, and a small message stands just above what lies at the bottom and ends without a full stop;
  *   - a client's kept answer that is refused later says so on its part, words and all, also after closing twice;
  *   - a day two people changed asks once, platforms they both picked are put together;
+ *   - a place the app draws itself stands at the tap with its name in grey, and Archived posts is a sheet like the others;
  *   - ?phone=old goes back to the page as it was, with its cards drawn; no page errors.
  */
 const fs = require('fs'), path = require('path');
@@ -891,6 +892,31 @@ function ok(c, m) { if (!c) { failures.push(m); console.error('FAIL  ' + m); } e
     S.setCardField(pid, { platforms: nets.has.concat(nets.free[0]).join() }, 'teammate');
     await p9.evaluate(([id, k]) => { _calTogglePostPlatform(null, id, k); svpLanded(id); }, [pid, nets.free[1]]); await sleep(2500);
     ok([nets.free[0], nets.free[1], ...nets.has].every((k) => S.card(pid).platforms.split(',').includes(k)) && await p9.evaluate((id) => !svpTrouble(id) && !svpUnsaved(id), pid), `platforms picked by two people are put together, and nothing is left unsaved (${S.card(pid).platforms})`);
+    await p9.close();
+  }
+
+  // A place the app draws itself stands at the tap with its name and grey lines, never the last place, and lets go when it is drawn.
+  {
+    const p9 = await at(390, 844, 'new');
+    const see = () => p9.evaluate(() => [[...document.querySelectorAll('#svp .svp-main > .svp-v:not([hidden])')].map((v) => v.dataset.v).join('+'), document.querySelector('#svp .svp-who span').textContent, document.querySelectorAll('#svp [data-v=wait] .svp-skel').length > 5].join());
+    const first = await p9.evaluate(() => { svpGo('workload'); const v = [...document.querySelectorAll('#svp .svp-main > .svp-v:not([hidden])')]; return v.map((x) => x.dataset.v).join('+') + ',' + document.querySelector('#svp .svp-who span').textContent + ',' + (v[0].querySelectorAll('.svp-skel').length > 5); });
+    ok(first === 'wait,Workload,true', `another place shows its name and grey lines at the tap, not the Calendar (${first})`);
+    for (let i = 0; i < 100 && await p9.locator('#svp [data-v=wait]').count(); i++) await sleep(100);
+    ok(await p9.locator('#svp [data-v=wait]').count() === 0 && await p9.evaluate(() => document.documentElement.getAttribute('data-sv-page')) === 'workload', 'and the grey goes when the place is there');
+    await p9.evaluate(() => { svpGo('leads'); }); await p9.goBack().catch(() => {}); await sleep(1500);
+    const back = await see();
+    ok(!/wait/.test(back) && !/Leads/.test(back), `Back while it is grey leaves no grey and no wrong name (${back})`);
+    await p9.close();
+  }
+
+  // Archived posts is a sheet like the others: its edges, its grab line, its round x, and it goes down before it is gone.
+  {
+    const p9 = await at(390, 844, 'new');
+    await p9.evaluate(() => _arxOpen('cal')); await sleep(1500);
+    const m = await p9.evaluate(() => { const o = document.getElementById('arxOverlay'), b = o.querySelector('.arx-modal'), r = b.getBoundingClientRect(), x = o.querySelector('.cal-prompt-close'), g = getComputedStyle(b, '::before'); return [r.left, innerWidth - r.right, innerHeight - r.bottom, g.width, x.offsetWidth, x.offsetHeight, getComputedStyle(x).borderRadius].join(); });
+    ok(m === '8,8,8,38px,44,44,50%', `Archived posts has the margin, grab line and round x of every sheet (${m})`);
+    const gone = await p9.evaluate(async () => { document.querySelector('#arxOverlay .cal-prompt-close').click(); const o = document.getElementById('arxOverlay'), going = !!o && 'gone' in o.dataset; await new Promise((r) => setTimeout(r, 700)); return [going, !!document.getElementById('arxOverlay')].join(); });
+    ok(gone === 'true,false', `its x lets it go down, and then it is gone (${gone})`);
     await p9.close();
   }
 
