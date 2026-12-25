@@ -290,14 +290,14 @@ import { svpRimSet } from './450-phone-menu.js';
             // Out of sight before its last px: what lies under it takes a tap by then.
             return Promise.race([H.to(tall, layer.pace), new Promise(done => setTimeout(done, 240))]);
         });
-        _svpPull(el, H, pace => { layer.pace = pace; svpBack(); });
+        svpPull(el, H, pace => { layer.pace = pace; svpBack(); });
         wire?.(el, layer);
         if (!el.contains(document.activeElement)) el.focus({ preventScroll: true });     // last, as in svpPage
         // Last: filled, it has its real height, and a text box that takes the focus must not be under the screen (the browser would lift the whole page to it).
         if (layer.open) { tall = el.offsetHeight + 20; H.put(tall); H.to(0).then(H.off); }
         return layer;
     }
-    function _svpPull(el, H, shut) {
+    function svpPull(el, H, shut) {
         const F = svpPace();
         let y0 = null, x0 = 0, base = 0, on = false, went = false;
         const closed = () => { if (el.dataset.gone !== undefined) y0 = null; return y0 === null; };       // Back, with the finger still on it
@@ -310,7 +310,7 @@ import { svpRimSet } from './450-phone-menu.js';
             if (went && e.type === 'pointerup' && svpGoes(H.x, v, Math.min(140, el.offsetHeight / 3))) shut(v); else H.to(0, v).then(H.off);
         };
         // on from the start: caught while it moves. went: and moved, so it is no tap.
-        el.addEventListener('pointerdown', e => { if (!e.isPrimary || el.dataset.gone !== undefined || e.target.closest('input[type=range]')) return; const l = e.target.closest('.svp-box, textarea'); if (!H.runs && l && l.scrollTop > 0) return; on = H.runs; went = false; base = H.hold(); y0 = e.clientY; x0 = e.clientX; F.add(e, y0); });
+        el.addEventListener('pointerdown', e => { if (!e.isPrimary || el.dataset.gone !== undefined || e.target.closest('input[type=range]')) return; const l = e.target.closest('.svp-box, .cal-prompt-body, textarea'); if (!H.runs && l && l.scrollTop > 0) return; on = H.runs; went = false; base = H.hold(); y0 = e.clientY; x0 = e.clientX; F.add(e, y0); });
         el.addEventListener('pointermove', e => {
             if (closed()) return;
             const dy = e.clientY - y0, up = dy < 0;
@@ -318,7 +318,7 @@ import { svpRimSet } from './450-phone-menu.js';
             if (!on) {
                 if (Math.abs(dy) < 9 || Math.abs(dy) < Math.abs(e.clientX - x0) || e.pointerType === 'mouse') return;
                 // Up belongs to a list that can scroll, or to typed words.
-                const l = e.target.closest('.svp-box, textarea');
+                const l = e.target.closest('.svp-box, .cal-prompt-body, textarea');
                 if (up && l && l.scrollHeight > l.clientHeight + 1) { y0 = null; return; }
                 on = true; y0 = e.clientY;
                 try { el.setPointerCapture(e.pointerId); } catch (x) {}
@@ -329,7 +329,7 @@ import { svpRimSet } from './450-phone-menu.js';
         // touchend too: caught lower than it was seen, the finger is beside it and the pointer's end goes to what lies there.
         for (const k of ['pointerup', 'pointercancel', 'touchend']) el.addEventListener(k, end);
         // The browser may scroll a list in the sheet, but not when the sheet itself is being pulled down.
-        el.addEventListener('touchmove', e => { const l = e.target.closest('.svp-box, textarea'); if (e.cancelable && (on || !l || l.scrollHeight <= l.clientHeight + 1)) e.preventDefault(); }, { passive: false });
+        el.addEventListener('touchmove', e => { const l = e.target.closest('.svp-box, .cal-prompt-body, textarea'); if (e.cancelable && (on || !l || l.scrollHeight <= l.clientHeight + 1)) e.preventDefault(); }, { passive: false });
     }
     /* A question with one clear button. yes(): what the button does, after the sheet is gone. */
     function svpAsk({ title, text, yes, no = 'Not now', post, act }) {
@@ -570,4 +570,4 @@ import { svpRimSet } from './450-phone-menu.js';
         else if (document.getElementById('content')?.childElementCount) navTo(currentNav, false);
     }
     svAreaRegister('phone', { start: _svpStart, stop: _svpStop });
-export { SVP_ICON, SVP_MON, _svpBarOn, _svpInert, _svpLayers, _svpRoute, _svpViews, _svpWide, svpAll, svpAsk, svpAt, svpBack, svpBars, svpCalm, svpEsc, svpFinger, svpFogOn, svpGo, svpGoAdmin, svpGoes, svpHang, svpHead, svpHere, svpIcon, svpIso, svpLayer, svpMove, svpNow, svpOn, svpOne, svpPace, svpPage, svpParts, svpPicFit, svpPicIn, svpPicUrl, svpPost, svpRatio, svpReal, svpRolls, svpRoot, svpSay, svpSettle, svpSheet, svpShown, svpSkin, svpSoft, svpStopped, svpTabIn, svpTabTo, svpTag, svpToastAt, svpView, svpWhen };
+export { SVP_ICON, SVP_MON, _svpBarOn, _svpInert, _svpLayers, _svpRoute, _svpViews, _svpWide, svpAll, svpAsk, svpAt, svpBack, svpBars, svpCalm, svpEsc, svpFinger, svpFogOn, svpGo, svpGoAdmin, svpGoes, svpHang, svpHead, svpHere, svpIcon, svpIso, svpLayer, svpMove, svpNow, svpOn, svpOne, svpPace, svpPage, svpParts, svpPicFit, svpPicIn, svpPicUrl, svpPost, svpPull, svpRatio, svpReal, svpRolls, svpRoot, svpSay, svpSettle, svpSheet, svpShown, svpSkin, svpSoft, svpStopped, svpTabIn, svpTabTo, svpTag, svpToastAt, svpView, svpWhen };

@@ -291,7 +291,7 @@ import { _svWait } from './133-core-loading-skeletons.js';
         document.removeEventListener('keydown', _arxKey);
         svLayerRelease('arx-list', { focus: true });
         const o = document.getElementById('arxOverlay');
-        if (o) o.remove();
+        if (o && !globalThis.svpOldAway?.(o)) o.remove();
     }
     async function _arxLoadMore(first) {
         if (arxState.loading) return;

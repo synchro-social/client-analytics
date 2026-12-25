@@ -9,7 +9,7 @@ import { _arxOpen } from './186-archived-restore.js';
 import { _prodOpenTeamView, _prodSetView } from './250-production-controls-data.js';
 import { _isClientLink } from './260-production-refresh-boot.js';
 import { _sxrCopyShareLink, _sxrToggleSelectMode, sxrState } from './270-samples-model.js';
-import { SVP_MON, _svpRoute, svpEsc, svpHead, svpIcon, svpOn, svpPost, svpRoot, svpSay, svpSettle, svpSheet } from './410-phone-base.js';
+import { SVP_MON, _svpRoute, svpEsc, svpHang, svpHead, svpIcon, svpOn, svpPost, svpPull, svpRoot, svpSay, svpSettle, svpSheet } from './410-phone-base.js';
 import { svpSaidWhy, svpTrouble } from './413-phone-unsaved.js';
 import { svpHold, svpRowHtml } from './432-phone-more.js';
 import { svpCan } from './450-phone-menu.js';
@@ -158,6 +158,26 @@ import { svpCan } from './450-phone-menu.js';
         go();
         return true;
     };
+    /* Archived posts (186) moves as our sheets do: it comes up, goes down, and a finger can pull it down. It is drawn anew
+       with every answer, so what moves is looked up each time. */
+    function _svpOldSheet(o) {
+        if (!o || !window.svPhoneNew?.()) return;
+        const back = 'gone' in o.dataset, box = () => o.firstElementChild;
+        delete o.dataset.gone;
+        if (o._svpH) { if (back) o._svpH.to(0).then(o._svpH.off); return; }
+        let tall = box().offsetHeight + 20;
+        const H = o._svpH = svpHang(y => [[box(), { transform: `translateY(${Math.max(0, y)}px)` }], [o, { backgroundColor: `color-mix(in srgb, var(--svp-scrim) ${Math.round(100 * Math.max(0, Math.min(1, 1 - y / tall)))}%, transparent)` }]]);
+        new MutationObserver(() => { if (H.runs && !('gone' in o.dataset)) H.to(0).then(H.off); }).observe(o, { childList: true });
+        svpPull(o, H, pace => { o._svpPace = pace; svLayerClose('arx-list', 'escape'); });
+        H.put(tall); H.to(0).then(H.off);
+        o._svpGo = () => { tall = box().offsetHeight + 20; return H.to(tall, o._svpPace); };
+    }
+    window.svpOldAway = o => {
+        if (!o._svpGo || !window.svPhoneNew?.()) return false;
+        o.dataset.gone = '';
+        o._svpGo().then(() => { if ('gone' in o.dataset) o.remove(); });
+        return true;
+    };
     let _svpOldAt = '';
     window.svpOldHead = (page, own) => {
         if (_svpOldAt && page !== _svpOldAt && !own) window.scrollTo(0, 0);   // another page starts at its top, not where the last one stood
@@ -209,7 +229,7 @@ import { svpCan } from './450-phone-menu.js';
         window.svpStep.leave(() => { history.pushState({ nav: 'production', client: null }, '', '/?prod=1&' + (d ? 'd=' + encodeURIComponent(d) : 'batch=' + encodeURIComponent(batch)) + '#production'); navTo('production', false); });
     });
     svpOn((kind, d) => {
-        if (kind === 'layer') { _svpOldLayers.set(d.key, d); setTimeout(_svpOldLook, 0); }
+        if (kind === 'layer') { _svpOldLayers.set(d.key, d); if (d.key === 'arx-list') _svpOldSheet(document.getElementById('arxOverlay')); setTimeout(_svpOldLook, 0); }
         if (kind === 'place') _svpRoute();
     });
     for (const k of ['focusin', 'input']) document.addEventListener(k, e => { if (e.target.matches?.('.search-bar-input, .linear-search-input')) setTimeout(_svpOldLook, 60); });
