@@ -179,7 +179,7 @@ import { svpOnClient } from './450-phone-menu.js';
             await run;
             if (!await svpLanded(pid)) return;
             const undo = () => { const n = box(start); if (alt) (_calPendingEdits[pid] ||= {}).caption_alt_platform = svpPost(pid).caption_alt_platform = alt; _calOnFieldInput(n); _calOnFieldBlur(n); window.svpTell('cal'); svpLanded(pid); };
-            if (gone && words !== start) svpSay(SVP_FIELD[fld] + ' saved', 'Undo', () => svpPost(pid) ? undo() : svpOnClient(client, undo));      // it can come while another client is open
+            if (gone && words !== start) svpSay(SVP_FIELD[fld] + (words.trim() ? ' saved' : ' removed'), 'Undo', () => svpPost(pid) ? undo() : svpOnClient(client, undo));      // it can come while another client is open
         };
         const free = () => !_calPendingEdits[pid] && !_calSaveInFlight[pid] && !_calConflicts[pid]?.fields[fld] && !_calUnsentFields(pid).includes(fld);
         // Someone else changed it while this page is open. A box with nothing new in it shows theirs; my own words are never touched.

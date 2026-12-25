@@ -40,7 +40,7 @@ import { svpPlatforms, svpWorkFiles } from './434-phone-extras.js';
         const p = svpPost(pid);
         if (!p || _isClientLink) return;
         _svpArchiving.delete(String(pid));
-        const own = svpOwnStatus(p), ver = _svpVer(p), video = svpUrl((ver || svTrialShownFiles(p) || p)[ver ? 'frame_url' : 'asset_url']), thumb = svpUrl(ver ? ver.effective?.thumbnail_url ?? ver.thumbnail_url : p.thumbnail_url), cta = (ver && !ver.on_card ? svpVersionWish(p, ver, 'cta') : svpWish(p, 'cta')).trim(), L = ver ? ' ' + ver.letter : '', color = _calPostColor(p), alt = String(p.caption_alt || '').trim() || String(p.caption_alt_platform || '').trim();
+        const own = svpOwnStatus(p), ver = _svpVer(p), video = svpUrl((ver || svTrialShownFiles(p) || p)[ver ? 'frame_url' : 'asset_url']), thumb = svpUrl(ver ? ver.effective?.thumbnail_url ?? ver.thumbnail_url : p.thumbnail_url), cta = (ver && !ver.on_card ? svpVersionWish(p, ver, 'cta') : svpWish(p, 'cta')).trim(), L = ver ? ' ' + ver.letter : '', color = _calPostColor(p), alt = String(p.caption_alt || '').trim();
         const where = u => _calIsFrameLink(u) ? 'Frame.io' : _calLinkLabel(u);
         const told = k => _calUrgentSentForCurrentRound(p, k), ping = _calShowUrgent(p, 'video'), kasper = CAL_REVIEW_COMPONENTS.some(c => _calShowKasperUrgent(p, c));
         const tile = (tag, a, icon, words) => `<${tag} data-a="${a}">${svpIcon(icon, 26)}<span>${words}</span></${tag.split(' ')[0]}>`;
