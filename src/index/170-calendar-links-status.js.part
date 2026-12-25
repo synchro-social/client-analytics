@@ -3534,7 +3534,7 @@ import { svWhoHtml, svWhoName, svWhoNobody, svWhoPaint } from './199-who-has-it.
                     if (matches(edits) || matches(bases)) return;
                 } else if (says(f, theirs) === says(f, mine) || says(f, theirs) === says(f, base)
                     || (!CAL_TEXT_FIELDS.includes(f) && svTypedMine('cal', slug, pid, f, theirs))) return;
-                if (f !== 'caption_alt' && globalThis.svpWasMine?.(pid, f, theirs)) return;   // the new phone interface knows its own words of a moment ago (413)
+                if (f !== 'caption_alt' && globalThis.svpWasMine?.(pid, f, theirs, mine)) return;   // the new phone interface knows its own words of a moment ago (413)
                 if (f === 'platforms') {
                     const next = _calPendingEdits[pid];   // one more picked while this was read
                     post.platforms = edits.platforms = _calBothPlatforms(base, mine, theirs);

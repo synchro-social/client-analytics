@@ -87,10 +87,31 @@ import { svpRvKept } from './460-phone-kasper.js';
         for (const f of CAL_TEXT_FIELDS) { const d = _calTextDraftView(p, f); if (d && !(d.meta?.base != null && _svpSame(f, d.meta.base, d.text))) { if (f in out.edits) out.mine[f] = [...out.mine[f] || [], out.edits[f]]; out.edits[f] = d.text; if (d.meta?.base != null && !(f in out.was && out.mine[f]?.some(v => _svpSame(f, v, d.meta.base)))) out.was[f] = d.meta.base; } }
         return Object.keys(out.edits).some(_svpChosen) ? out : null;
     }
+    /* What this person chose for a field in the last two minutes, in whichever tab: { 'person|post|field': [[value, at, it was
+       the last one to get in]] }, the newest last. A tab hears nothing of a save that another one finished. No longer than
+       that: a status comes round again, and then it can be someone else's. Platforms are not in it: two picks are put
+       together (170). */
+    const SVP_CHOSE = 'svp_chose_v1', SVP_CHOSE_MS = 120000, _svpChoseHere = {};
+    const _svpChoseAll = () => { let all = null; try { all = JSON.parse(localStorage.getItem(SVP_CHOSE)); } catch (e) {} all ||= {}; for (const k in all) if (!(Date.now() - all[k].at(-1)[1] < SVP_CHOSE_MS)) delete all[k]; return all; };
+    const _svpChoseId = (pid, f) => [svpWho(), pid, f].join('|');
+    function _svpChose(pid, edits, isIn) {
+        const all = _svpChoseAll();
+        for (const f in edits) if (_svpChosen(f) && f[0] !== '_' && f !== 'platforms') {
+            const id = _svpChoseId(pid, f), v = _svpFlat(f, edits[f]), list = all[id] || [], old = list.find(x => x[0] === v);
+            if (isIn) { delete _svpChoseHere[id]; all[id] = (old ? list : [[v, Date.now()], ...list]).map(x => x[0] === v ? [v, Date.now(), 1] : x.slice(0, 2)); }
+            else if (_svpChoseHere[id] !== v || !old) { _svpChoseHere[id] = v; all[id] = [...list.filter(x => x !== old), [v, Date.now(), ...old?.slice(2) || []]].slice(-8); }      // else the same choice, tried again: it keeps its place
+        }
+        try { localStorage.setItem(SVP_CHOSE, JSON.stringify(all)); } catch (e) {}
+    }
+    // Does the server say what this person chose, nothing newer of theirs got in since, and did they choose `mine` after it?
+    function _svpChoseIt(pid, f, now, mine) {
+        const list = _svpChoseAll()[_svpChoseId(pid, f)] || [], at = v => list.findIndex(x => x[0] === _svpFlat(f, v)), a = at(now);
+        return a >= 0 && at(mine) > a && Date.now() - list[a][1] < SVP_CHOSE_MS && !list.slice(a + 1).some(x => x[2]);
+    }
     // Was it this person who set it to that, a moment earlier? Then nobody else changed it.
-    const _svpOwn = (left, pid, k, now) => !!left.mine?.[k]?.some(v => _svpSame(k, v, now)) || svTypedMine('cal', calClientSlug(calState.client), pid, k, now);
+    const _svpOwn = (left, pid, k, now) => !!left.mine?.[k]?.some(v => _svpSame(k, v, now)) || _svpChoseIt(pid, k, now, left.edits[k]) || svTypedMine('cal', calClientSlug(calState.client), pid, k, now);
     // Asked by the app (170) before it says that someone else changed a text or a status.
-    window.svpWasMine = (id, k, now) => { const pid = String(id), left = window.svPhoneNew?.() && _svpStoreAll()[_svpKeyOf(pid)]; return !!left && k in left.edits && (_svpSame(k, left.edits[k], now) || k in left.was && _svpSame(k, left.was[k], now) || _svpOwn(left, pid, k, now)); };
+    window.svpWasMine = (id, k, now, mine) => { const pid = String(id), left = window.svPhoneNew?.() && _svpStoreAll()[_svpKeyOf(pid)]; return !!window.svPhoneNew?.() && mine !== undefined && _svpChoseIt(pid, k, now, mine) || !!left && k in left.edits && (_svpSame(k, left.edits[k], now) || k in left.was && _svpSame(k, left.was[k], now) || _svpOwn(left, pid, k, now)); };
     // What a teammate changed too: { field: { mine, theirs } }. The app finds it for words and statuses (170); here also for a day or a link.
     function svpClash(pid, left = svpUnsaved(pid)) {
         const p = _svpOnShow(pid), open = _calConflicts[pid]?.fields || {}, out = {};
@@ -520,6 +541,7 @@ import { svpRvKept } from './460-phone-kasper.js';
             if (d && !_svpSame(k, d.text, edits[k])) _svDraftSave('cal', slug, pid, k, edits[k], d.meta);
         }
         _svpStorePut();
+        if (!replay) _svpChose(pid, edits);
         _svpSlow(String(pid));
     }
     // What a person chose, before the app has it: { field: value }, and what the post said.
@@ -562,7 +584,7 @@ import { svpRvKept } from './460-phone-kasper.js';
             if (read && (!now || ask && now.status === 'Archived')) throw Error(bad = 'gone');
             // Two people picking platforms is no question: both picks count (170).
             if (now && 'platforms' in edits && 'platforms' in was) { edits.platforms = _calBothPlatforms(was.platforms, edits.platforms, now.platforms); if (it && 'platforms' in it.edits) { it.edits.platforms = entry.edits.platforms = edits.platforms; it.was.platforms = now.platforms; } }
-            if (now && keys.some(k => _svpChosen(k) && k !== 'platforms' && k in was && ![was[k], edits[k], ...ask && it?.mine?.[k] || []].some(v => _svpSame(k, v, now[k])))) throw Error(bad = 'someone else changed it');
+            if (now && keys.some(k => _svpChosen(k) && k !== 'platforms' && k in was && ![was[k], edits[k], ...ask && it?.mine?.[k] || []].some(v => _svpSame(k, v, now[k])) && !_svpChoseIt(pid, k, now[k], edits[k]))) throw Error(bad = 'someone else changed it');
             const before = { ...card || now };
             if (now) for (const k of CAL_WHOLE_CARD_STATUS_FIELDS) before[k] = now[k];
             const post = { ...before, ...edits, updated_at: new Date().toISOString() }, wire = { id: pid };
@@ -725,7 +747,7 @@ import { svpRvKept } from './460-phone-kasper.js';
         const pid = String(d.pid);
         _svpSaves.forEach(fn => fn(d.pid, d.state));
         if (_isClientLink) return;
-        if (d.state === 'saved' && d.edits) _svpInNow(pid, d.edits);
+        if (d.state === 'saved' && d.edits) { _svpInNow(pid, d.edits); _svpChose(pid, d.edits, true); }
         const it = _svpStoreAll()[_svpKeyOf(pid)];
         if (d.state === 'error' && it) { it.no = 1; _svpStorePut(); }
         // The app puts a refused part back as it was right after it says so.
