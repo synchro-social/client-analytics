@@ -482,8 +482,11 @@
         html.sv-phone-new body #crmPanel .crm-contact a { display: inline-flex; align-items: center; min-height: 44px; color: var(--svp-ink); }
         html.sv-phone-new body #crmPanel .crm-contact a[href^="tel:"] { white-space: nowrap; }
         /* A person of Leads stands under the header, whose round Back closes it (480), and above the bar. */
-        html.sv-phone-new body #crmPanel:not(.is-page) { z-index: 50; top: var(--svp-head); bottom: calc(var(--svp-room) - 20px); width: 100%; border: 0; background: var(--svp-page); }
+        html.sv-phone-new body #crmPanel:not(.is-page) { z-index: 50; top: calc(var(--svp-head) - 6px); padding-top: 6px; bottom: calc(var(--svp-room) - 20px); width: 100%; border: 0; background: var(--svp-page); }
         html.sv-phone-new.svp-typing body #crmPanel:not(.is-page) { bottom: 0; }
+        /* The name goes up with the page: a long one left hardly any room to read the rest. (The 6px above: the header is lower on a short phone.) */
+        html.sv-phone-new body #crmPanel:not(.is-page) { display: block; overflow-y: auto; overscroll-behavior: contain; }
+        html.sv-phone-new body #crmPanel:not(.is-page) .crm-panel-body { overflow: visible; }
         html.sv-phone-new body :is(#crmPanel .crm-x, #crmScrim) { display: none; }
         html.sv-phone-new body :is(#crmPanel, #crmPage) .crm-btn, html.sv-phone-new body #crmPanel .crm-reason-opts button { min-height: 44px; font-size: 15px; }
         /* More places: how many wait, after the name. */
