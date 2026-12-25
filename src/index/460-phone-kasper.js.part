@@ -656,9 +656,11 @@ import { svpChanged, svpReview } from './455-phone-review.js';
                 await _svpKUntil(() => !S.saving[k]);
                 if (left() && S.errors[k]) return left.say();
                 if (S.errors[k]) {
-                    const e = _svpSmmOut()[k];
-                    if (!_svpSmmHalf(svpPost(id), e)) return bad(svpPlain(S.errors[k]));
-                    _svpSmmOut(k, null); svpRvKept('m|' + k, ''); _svpSmmHalfSay(e);
+                    // This page still shows the status it tried: what the server has decides.
+                    const e = _svpSmmOut()[k], st = c + '_status', now = await _calReadFreshCardStamp(calClientSlug(calState.client), id, [st]), p = svpPost(id);
+                    if (left()) return left.say();
+                    if (!now || !p || !_svpSmmHalf({ ...p, [st]: now[st] }, e)) return bad(svpPlain(S.errors[k]));
+                    p[st] = now[st]; _svpSmmOut(k, null); svpRvKept('m|' + k, ''); _svpSmmHalfSay(e);
                     return 'Your words are saved, the status is not.';
                 }
                 if (!left() && !svpPost(id)) return bad(gone);
