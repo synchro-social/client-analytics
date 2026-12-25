@@ -9,7 +9,7 @@ import { _calPushStatusToLinear } from './140-calendar-legacy-outbox.js';
 import { _calCacheWrite, loadCalendarPosts } from './150-calendar-hydration-import.js';
 import { _calIsBlankId, _calRenderBody, _calStatusLabel } from './160-calendar-organize-ui.js';
 import { CAL_TEXT_FIELDS, CAL_WHOLE_CARD_STATUS_FIELDS, _calApplyClearSentinels, _calAwaitCardSave, _calBaseAfterSave, _calConflictResolve, _calConflicts, _calDropUnsent, _calEditBase, _calFlushCardSave, _calForgetUnsent, _calFreshFields, _calFreshRow, _calInflightNote, _calIsAlfredBlock, _calNoteEditBase, _calParkEditsForClient, _calParkedEdits, _calRestoreParkedEdits, _calRetrySave, _calReviewBlockReason, _calSaveFailure, _calSendAgain, _calSetCardStatus, _calTextDraftDiscard, _calTextDraftView, _calUnsentFields, _calUnsentKeys } from './170-calendar-links-status.js';
-import { _calArchiveOne, _calArchivedToast, _calReviewState } from './180-calendar-native-post-media.js';
+import { CAL_BULK_ARCHIVE_CONCURRENCY, _calArchiveOne, _calArchivedToast, _calReviewState, _calRunPooled } from './180-calendar-native-post-media.js';
 import { _trlFind, _trlFresh, _trlShape, _trlTextKey, _trlTextPut, _trlTextWrite } from './189-trial-reels-card.js';
 import { _isClientLink } from './260-production-refresh-boot.js';
 import { svpAll, svpEsc, svpHere, svpOn, svpPost, svpSay, svpSheet, svpWhen } from './410-phone-base.js';
@@ -367,30 +367,49 @@ import { svpOnClient } from './450-phone-menu.js';
     }
 
     /* ---- archive ---- */
-    /* The post stays where it is until the server has said yes; when it does not, it is kept like every other change. */
-    async function _svpArchive(p) {
-        const pid = String(p.id), slug = calClientSlug(calState.client);
-        svpKeep(pid, { archived: 'yes' }, { archived: '' });
-        _svpTrying.add(pid); window.svpTell('cal');
+    /* One post or several. They stay where they are until the server has said yes; one it refuses is kept like every other change. */
+    async function _svpArchive(posts) {
+        const ps = [].concat(posts), slug = calClientSlug(calState.client), n = ps.length, done = [], bad = [];
+        const gone = list => {
+            for (const p of list) { delete _svpStoreAll()[[_writeUiPrincipalKey(), slug, p.id].join('|')]; _calArchivedAdd(slug, _calRefsForPost(p)); }      // a read that was already on its way does not bring it back
+            _svpStorePut();
+            if (calClientSlug(calState.client) === slug) { calState.posts = calState.posts.filter(q => !list.some(p => p.id === q.id)); _calRenderBody({ preserveScroll: true }); _calCacheWrite(slug, calState.posts); }
+            _calArchivedToast(slug, list.map(p => p.id), list.length > 1 ? list.length + ' posts are archived' : svpName(list[0]) === 'Untitled' ? 'Post archived' : `“${_svpShort(svpName(list[0]))}” is archived`);
+        };
+        const one = async p => {
+            const pid = String(p.id), busy = () => calClientSlug(calState.client) === slug ? _svpBusy(_svpOnShow(pid) || p) : !!_calSaveInFlight[pid];
+            let late = false, sent = false;
+            // What is still on its way (an Undo too) goes first, and it is archived again when something was saved over it: that save would bring the post back.
+            const run = (async () => {
+                do {
+                    while (busy() && !late) await new Promise(r => setTimeout(r, 150));
+                    if (late && !sent) return;
+                    sent = true;
+                    await _calArchiveOne(p.id, slug, p);
+                } while (busy() && !late);
+                _svpTrying.delete(pid);
+                late ? gone([p]) : done.push(p);
+                window.svpTell('cal');
+            })();
+            try { await Promise.race([run, new Promise((ok, no) => setTimeout(no, 20000, new Error('timed out')))]); } catch (e) {
+                console.warn('[Calendar] archive failed', e);
+                late = true;
+                _svpTrying.delete(pid);
+                run.catch(() => {});
+                bad.push(p);
+            }
+        };
+        for (const p of ps) { svpKeep(p.id, { archived: 'yes' }, { archived: '' }); _svpTrying.add(String(p.id)); }
+        window.svpTell('cal');
         svpSay('Archiving', '', null, 20000);
-        const run = _calArchiveOne(p.id, slug, p).then(() => {
-            _svpTrying.delete(pid);
-            delete _svpStoreAll()[[_writeUiPrincipalKey(), slug, pid].join('|')]; _svpStorePut();
-            _calArchivedAdd(slug, _calRefsForPost(p));                  // a read that was already on its way does not bring it back
-            if (calClientSlug(calState.client) === slug) { calState.posts = calState.posts.filter(q => q.id !== p.id); _calRenderBody({ preserveScroll: true }); _calCacheWrite(slug, calState.posts); }
-            _calArchivedToast(slug, [p.id], svpName(p) === 'Untitled' ? 'Post archived' : `“${_svpShort(svpName(p))}” is archived`);
-            window.svpTell('cal');
-        });
-        try { await Promise.race([run, new Promise((ok, no) => setTimeout(no, 20000, new Error('timed out')))]); } catch (e) {
-            console.warn('[Calendar] archive failed', e);
-            _svpTrying.delete(pid);
-            run.catch(() => {});
-            svpFailed(pid);
-            window.svpTell('cal');
-        }
+        await _calRunPooled(ps, CAL_BULK_ARCHIVE_CONCURRENCY, one);
+        if (done.length) gone(done);
+        if (bad.length && n === 1) svpFailed(bad[0].id);
+        else if (bad.length) { bad.forEach(p => _svpTold.add(String(p.id))); svpSay((navigator.onLine === false ? 'No internet. ' : '') + `${bad.length} of ${n} posts not archived yet`, 'Try again', () => { const on = bad.map(p => _svpOnShow(p.id)).filter(p => p && svpUnsaved(p.id)?.edits.archived); if (on.length) _svpArchive(on); }, 9000); }
+        window.svpTell('cal');
         return true;                                                    // it has said what became of it
     }
-    window.svpHear.push((kind, p) => { if (kind === 'archive') { _svpArchive(p); return true; } });
+    window.svpHear.push((kind, p) => { if (kind !== 'archive') return false; if (Array.isArray(p)) Object.assign(calState, { selectMode: false, selected: new Set(), lastSel: null }); _svpArchive(p); return true; });
     window.svpHear.push(kind => { if (kind !== 'leaving' || _svpOutSure) return false; if (!_svpOutWait) _svpLeave(); return true; });
 
     /* A save leaves, or a person chose something: in the tap itself, before anything waits. Notes have their own saving (435).

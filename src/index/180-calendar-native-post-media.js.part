@@ -1640,6 +1640,7 @@ import { svCardPostState } from './198-card-posts.js';
                     showToast(`The selection changed. Check the ${_calCardWord()}s and try again.`);
                     return;
                 }
+                if (globalThis.svpTell?.('archive', [...postsById.values()])) return;   // the new phone interface keeps them on screen until they are archived (413)
                 // Pre-populate the ledger BEFORE the archive HTTPs fire.
                 // A background poll racing the writes would otherwise
                 // refetch the still-live rows and resurrect them; with
