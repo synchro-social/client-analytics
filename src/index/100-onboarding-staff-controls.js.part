@@ -1585,6 +1585,9 @@ import { WL_FILTERS_KEY, wlState } from './066-core-workload-state.js';
             }
         } catch (e) {}
     }
+    /* A robot with its own password is on the team list too, under a name that ends in "Robot" (docs/ops/STAFF_SIGN_IN.md).
+       It is nobody to pick, so the lists of people leave it out; its name still shows on what it did. */
+    const svIsRobotName = name => /\brobot$/i.test(String(name || '').trim());
     async function _syncviewStaffRoster() {
         if (_syncviewStaffRosterCache) return _syncviewStaffRosterCache;
         const url = CAL_SUPABASE_URL + '/rest/v1/team_members?active=eq.true&select=id,name,role,team&order=name.asc';
@@ -1939,7 +1942,7 @@ import { WL_FILTERS_KEY, wlState } from './066-core-workload-state.js';
     function _syncviewRenderStaffIdentityForm(overlay, roster, entry, google, moving) {
         const current = _syncviewStaffIdentityLoad();
         const selectedId = current && current.member ? String(current.member.id || '') : '';
-        const memberItems = [{ value: '', label: 'Choose your name' }].concat(roster.map(member => ({ value: String(member.id), label: String(member.name) })));
+        const memberItems = [{ value: '', label: 'Choose your name' }].concat(roster.filter(member => !svIsRobotName(member.name)).map(member => ({ value: String(member.id), label: String(member.name) })));
         const memberSelectHtml = _ccSelectHtml('staffIdentityMember', memberItems, selectedId, 'Choose your name');
         overlay.innerHTML = '<form class="staff-auth-card" id="staffIdentityForm" role="dialog" aria-modal="true" aria-labelledby="staffIdentityTitle" aria-describedby="staffIdentityIntro staffIdentitySecure">'
             + _syncviewStaffAuthTopHtml(entry)
@@ -2599,6 +2602,6 @@ export {
   _syncviewStaffCan, _syncviewStaffEligible, _syncviewStaffGateRequired,
   _syncviewStaffIdentityBoot, _syncviewStaffIdentityClear, _syncviewStaffIdentityForHeaders, _syncviewStaffRoster,
   _syncviewStaffIdentityLoad, _syncviewStaffIdentitySignature, _syncviewStaffIdentityValid,
-  _syncviewStaffRoleLabel, _syncviewStaffRoleValue, _syncviewStaffVerificationEpoch,
+  _syncviewStaffRoleLabel, _syncviewStaffRoleValue, _syncviewStaffVerificationEpoch, svIsRobotName,
   mountOnboardingView, renderOnboardingView
 };

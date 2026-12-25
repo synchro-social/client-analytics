@@ -34,6 +34,7 @@ const ADMIN = { id: '00000000-0000-4000-8000-000000000301', name: 'Kit Admin', r
 const ANA = { id: '00000000-0000-4000-8000-000000000302', name: 'Ana Fixture', role: 'smm', team: null, active: true };
 const MAYA = { id: '00000000-0000-4000-8000-000000000303', name: 'Maya Fixture', role: 'smm', team: null, active: true };
 const EDITOR = { id: '00000000-0000-4000-8000-000000000304', name: 'Eli Fixture', role: 'editor', team: 'video', active: true };
+const ROBOT = { id: '00000000-0000-4000-8000-000000000306', name: 'Fixture Robot', role: 'smm', team: null, active: true };   // in no list of people
 const MINE = ['Maya Torres', 'Nina Park', 'Otto Lind'], ANAS = ['Dr. Drew Hall', 'Lena Fischer', 'Priya Nair'];
 const slug = n => n.toLowerCase().replace(/[^a-z]/g, '') + 'fixture';
 const CLIENTS = [...MINE, ...ANAS, 'Sam Rivers'].map(n => ({ slug: slug(n), display_name: n, active: true, kind: 'client' }));
@@ -45,8 +46,8 @@ function timeOff() {
   const ana = request('req-ana', ANA, day(5), day(8), 'pending'), eli = request('req-eli', EDITOR, day(6), day(6), 'pending');
   return { ok: true, as_of_date: day(0), pto_enabled: true, balance: { pto_enabled: true, wellness_available: 5, sick_available: 3 }, holidays: [], members: [], absences: [], my_requests: [],
     pending_requests: [ana, eli], upcoming_approved_requests: [], recent_requests: [], cover_requests: [],
-    cover_people: [{ member_id: ADMIN.id, name: ADMIN.name, away: [] }, { member_id: ANA.id, name: ANA.name, away: [] }, { member_id: MAYA.id, name: MAYA.name, away: [] }, { member_id: '00000000-0000-4000-8000-000000000305', name: 'Rob Fixture', away: [[day(8), day(9)]] }],
-    admin_members: [ADMIN, ANA, MAYA, EDITOR].map(m => ({ member_id: m.id, name: m.name, role: m.role, pto_start_date: day(-400), pto_enabled: true, wellness_available: 5, sick_available: 3 })) };
+    cover_people: [{ member_id: ADMIN.id, name: ADMIN.name, away: [] }, { member_id: ANA.id, name: ANA.name, away: [] }, { member_id: MAYA.id, name: MAYA.name, away: [] }, { member_id: '00000000-0000-4000-8000-000000000305', name: 'Rob Fixture', away: [[day(8), day(9)]] }, { member_id: ROBOT.id, name: ROBOT.name, away: [] }],
+    admin_members: [ADMIN, ANA, MAYA, EDITOR, ROBOT].map(m => ({ member_id: m.id, name: m.name, role: m.role, pto_start_date: day(-400), pto_enabled: true, wellness_available: 5, sick_available: 3 })) };
 }
 
 async function open(browser, origin, who, opts = {}) {
@@ -128,6 +129,7 @@ async function main() {
       await page.click('#ptoCoverreqanaBtn');
       const options = await page.$$eval('#ptoCoverreqanaMenu [data-sv-select-option]', els => els.map(e => e.textContent.trim()));
       expect(options.join() === 'Nobody yet,Kit Admin,Maya Fixture,Rob FixtureAway too', 'it offers everyone who can cover but the person away, and says who is away too: ' + options.join());
+      expect(await page.evaluate(n => document.body.textContent.includes('Eli Fixture') && !document.body.textContent.includes(n), ROBOT.name), 'a robot is not among the people of Time Off');
       await shot(page, 'time-off-who-covers' + (process.env.COVER_DARK === '1' ? '-dark' : ''));
       await page.click(`#ptoCoverreqanaMenu [data-value="${MAYA.id}"]`);
       await page.waitForFunction(() => /Maya covers for Ana/.test(document.querySelector('.sv-toast')?.textContent || ''), null, { timeout: 4000 }).catch(() => {});

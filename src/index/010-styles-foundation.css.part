@@ -1355,6 +1355,7 @@
         .staff-auth-field input:not([type="hidden"]):focus { border-color: var(--text-primary); box-shadow: 0 0 0 3px var(--sv-shadow-rgba-17-17-16-0_07); }
         .staff-auth-field input[aria-invalid="true"] { border-color: var(--dn); box-shadow: 0 0 0 3px var(--dn-bg); }
         .staff-auth-field input:disabled, .staff-auth-field button:disabled { cursor: wait; opacity: 0.68; }
+        .staff-auth-card .cc-select-menu { background: var(--white); }
         .staff-auth-error { min-height: 17px; margin-top: 9px; color: var(--dn); font-size: 0.72rem; font-weight: 650; line-height: 1.45; }
         .staff-auth-error:not(:empty) { padding: 8px 10px; border: 1px solid var(--dn); border-radius: 9px; background: var(--dn-bg); animation: staff-error-in 0.14s ease-out both; }
         .staff-auth-status { min-height: 17px; margin-top: 9px; color: var(--text-secondary); font-size: 0.72rem; font-weight: 650; line-height: 1.45; }
@@ -1375,26 +1376,42 @@
         .staff-auth-card.is-google:not(.is-keys) :is(.staff-auth-fields, .staff-auth-secure, #staffIdentitySubmit) { display: none; }
         .staff-auth-google { display: grid; gap: 14px; }
         .staff-auth-card.is-keys .staff-auth-google { margin-bottom: 18px; }
-        .staff-auth-google-btn { display: grid; justify-items: center; min-height: 44px; color-scheme: light; }
+        /* Google draws its button with 4px corners; ours are 8px, so the corners are cut and the line around it is redrawn. */
+        .staff-auth-google-btn { position: relative; display: grid; justify-items: center; align-items: center; height: 40px; border-radius: 8px; overflow: hidden; color-scheme: light; }
+        .staff-auth-google-btn:has(iframe)::after { content: ''; position: absolute; inset: 0; border: 1px solid var(--border); border-radius: inherit; pointer-events: none; }
         .staff-auth-card.is-google:not(.is-keys) .staff-auth-error:empty { display: none; }
-        .staff-auth-google-skel { width: 100%; max-width: 400px; height: 40px; border-radius: 4px; }
+        .staff-auth-google-skel { width: 100%; max-width: 400px; height: 40px; border-radius: 8px; }
         .staff-auth-card[aria-busy="true"] .staff-auth-google { opacity: 0.55; pointer-events: none; }
         .staff-auth-other { justify-self: center; min-height: 32px; border: 0; border-radius: 8px; padding: 4px 10px; background: none; color: var(--text-secondary); font: inherit; font-size: 0.74rem; font-weight: 650; cursor: pointer; }
         .staff-auth-other:hover { background: var(--bg); color: var(--text-primary); }
         .staff-auth-other:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 1px; }
         .staff-auth-card.is-google:not(.is-keys) .staff-auth-actions:not(:has(#staffIdentityCancel)) { display: none; }
-        .staff-codes-card { width: min(480px, 100%); max-height: calc(100dvh - 36px); overflow-y: auto; }
+        .staff-auth-card.is-google:not(.is-keys) .staff-auth-actions:has(#staffIdentityCancel) { display: grid; grid-template-columns: 1fr; margin-top: 10px; }
+        .staff-auth-card.staff-codes-card { width: min(460px, 100%); max-height: min(640px, calc(100dvh - 36px)); display: flex; flex-direction: column; overflow: hidden; }
         .staff-codes-card:focus { outline: none; }
         .staff-codes-card h2 { margin-bottom: 8px; }
-        .staff-code-add { display: grid; grid-template-columns: 1fr auto; align-items: center; gap: 10px; }
-        .staff-code-add .cal-import-btn-primary { min-height: 41px; }
-        .staff-code-fresh { margin-top: 14px; padding: 12px; display: grid; gap: 9px; justify-items: start; border: 1px solid var(--border); border-radius: 11px; background: var(--bg); }
-        .staff-code-fresh p, .staff-code-none { margin: 0; color: var(--text-secondary); font-size: 0.74rem; line-height: 1.5; }
-        .staff-code-fresh code { width: 100%; color: var(--text-primary); font-size: 0.78rem; overflow-wrap: anywhere; user-select: all; }
-        .staff-code-list { display: grid; margin-top: 14px; }
-        .staff-code-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 9px 0; border-top: 1px solid var(--border-light); }
-        .staff-code-row b { display: block; color: var(--text-primary); font-size: 0.8rem; }
-        .staff-code-row span { color: var(--text-muted); font-size: 0.7rem; }
+        .staff-codes-card .staff-auth-intro { margin-bottom: 14px; }
+        .staff-codes-card .staff-auth-error { flex: 0 0 auto; margin: 0 0 12px; }
+        .staff-codes-card .staff-auth-error:empty { display: none; }
+        .staff-code-list { flex: 0 1 auto; min-height: 0; margin: 0 -24px; padding: 0 24px; border-block: 1px solid var(--border-light); overflow-y: auto; overscroll-behavior: contain; }
+        .staff-code-person { padding: 7px 0; }
+        .staff-code-person + .staff-code-person { border-top: 1px solid var(--border-light); }
+        .staff-code-line { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: 34px; }
+        .staff-code-line b { min-width: 0; color: var(--text-primary); font-size: 0.82rem; font-weight: 700; }
+        .staff-code-line .cal-import-btn-ghost { flex: 0 0 auto; padding: 7px 12px; font-size: 0.74rem; }
+        .staff-code-line .cal-import-btn-ghost:not(:disabled):hover { border-color: var(--text-muted); color: var(--text-primary); }
+        .staff-code-line.is-code span { color: var(--text-secondary); font-size: 0.74rem; }
+        .staff-code-cancel { flex: 0 0 auto; min-height: 30px; border: 0; border-radius: 8px; padding: 4px 12px; background: none; color: var(--dn); font: inherit; font-size: 0.74rem; font-weight: 700; cursor: pointer; }
+        .staff-code-cancel:not(:disabled):hover { background: var(--dn-bg); }
+        .staff-code-cancel:disabled { opacity: 0.5; cursor: default; }
+        .staff-code-list button:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 1px; }
+        .staff-code-fresh { margin: 5px 0 6px; padding: 12px; border: 1px solid var(--border); border-radius: 11px; background: var(--bg); }
+        .staff-code-fresh p { margin: 0 0 9px; color: var(--text-secondary); font-size: 0.74rem; line-height: 1.5; }
+        .staff-code-fresh > div { display: flex; align-items: center; gap: 12px; }
+        .staff-code-fresh button { flex: 0 0 auto; }
+        .staff-code-fresh code { flex: 1 1 auto; min-width: 0; color: var(--text-primary); font-size: 0.78rem; line-height: 1.5; overflow-wrap: anywhere; user-select: all; }
+        .staff-code-skel { width: 38%; height: 13px; border-radius: 5px; }
+        .staff-code-skel.is-button { width: 96px; height: 32px; border-radius: 8px; }
         @keyframes staff-popover-in { from { opacity: 0; } to { opacity: 1; } }
         @keyframes staff-backdrop-in { from { opacity: 0; } to { opacity: 1; } }
         @keyframes staff-card-in { from { opacity: 0; } to { opacity: 1; } }
@@ -1404,12 +1421,15 @@
         @media (max-width: 520px) {
             .staff-account-popover { position: absolute; top: calc(100% + 10px); right: 0; width: min(286px, calc(100vw - 28px)); }
             .staff-auth-overlay { align-items: flex-end; padding: 12px; }
+            .staff-auth-card.staff-codes-card { width: 100%; max-height: calc(100dvh - 24px); }
+            .staff-code-list { margin: 0 -18px; padding: 0 18px; }
             .staff-auth-card { width: 100%; max-height: calc(100dvh - 24px); overflow-y: auto; border-radius: 18px; padding: 21px 18px calc(18px + env(safe-area-inset-bottom)); }
             .staff-auth-actions { display: grid; grid-template-columns: 1fr 1.25fr; }
             .staff-auth-actions button { width: 100%; }
             .staff-auth-actions button:only-child { grid-column: 1 / -1; }
             .staff-auth-card :is(input:not([type="hidden"]),.cc-select-trigger) { font-size: 16px; min-height: 48px; }
             .staff-auth-card :is(button,.cc-select-option) { min-width: 44px; min-height: 44px; }
+            .staff-auth-card .cc-select-menu { max-height: 204px; }   /* the card scrolls here, so the list has to end inside it */
             .staff-auth-skel, .staff-auth-skel.is-picker { height: 48px; }
             .staff-auth-skel.is-send { grid-column: 1 / -1; width: 100%; height: 44px; }
             .staff-auth-card .cc-pass-toggle { width: 44px; height: 44px; }
