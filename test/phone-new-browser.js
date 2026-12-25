@@ -25,7 +25,7 @@
  *     things in one list, and a small message stands just above what lies at the bottom and ends without a full stop;
  *   - a client's kept answer that is refused later says so on its part, words and all, also after closing twice;
  *   - a day two people changed asks once, platforms they both picked are put together, another tab of the same person is
- *     nobody else, an open Platforms sheet follows the post;
+ *     nobody else, an open Platforms sheet follows the post; a teammate's change that lands while ours is being checked asks too;
  *   - a place the app draws itself stands at the tap with its name in grey, and Archived posts is a sheet like the others;
  *   - ?phone=old goes back to the page as it was, with its cards drawn; no page errors.
  */
@@ -933,10 +933,20 @@ function ok(c, m) { if (!c) { failures.push(m); console.error('FAIL  ' + m); } e
     await p9.evaluate((id) => svpSetDay(id, '2027-02-03'), pid); await sleep(1500);
     await p9.evaluate((id) => { __says = []; svpPost(id).scheduled_date = '2027-01-02'; svpSetDay(id, '2027-02-04'); }, pid); await sleep(1500);
     ok(S.card(pid).scheduled_date === '2027-02-04' && await p9.evaluate((id) => !svpTrouble(id) && !__says.some((w) => /someone else/i.test(w)), pid), `a day the same person set in another tab is not someone else's (${S.card(pid).scheduled_date})`);
-    // A teammate's day after that shows at the next read, and an own older one never comes back.
-    const reads = async (day) => { S.setCardField(pid, { scheduled_date: day, updated_at: new Date(Date.now() + 1000).toISOString() }, 'teammate'); await p9.evaluate(() => loadCalendarPosts({ background: true, quiet: true, skipCache: true })); await sleep(600); return p9.evaluate((id) => svpPost(id).scheduled_date, pid); };
-    const older = await reads('2027-02-03'), newer = await reads('2027-02-20');
-    ok(older === '2027-02-04' && newer === '2027-02-20', `a teammate's day shows also after an own save, an own older one does not (${older}, ${newer})`);
+    // A teammate's day shows at the next read, also an own older one that they put back. A row from before the own save never does.
+    const reads = async (day, old) => { S.setCardField(pid, { scheduled_date: day }, 'teammate'); if (old) S.card(pid).updated_at = new Date(Date.now() - 60000).toISOString(); await p9.evaluate(() => loadCalendarPosts({ background: true, quiet: true, skipCache: true })); await sleep(600); return p9.evaluate((id) => svpPost(id).scheduled_date, pid); };
+    const stale = await reads('2027-02-03', true), again = await reads('2027-02-03'), newer = await reads('2027-02-20');
+    ok(stale === '2027-02-04' && again === '2027-02-03' && newer === '2027-02-20', `a teammate's day shows also after an own save, a row from before that save does not (${stale}, ${again}, ${newer})`);
+    // The check before a save reads on a slow line, and a teammate's change comes in live before its answer: asked. One from before the answer changes nothing.
+    for (const [ms, day] of [[-60000, '2027-03-05'], [60000, '2027-03-09']]) {
+      const n = S.log.filter((l) => /^(?!DB).*(upsert|card-write)/.test(l.key)).length;
+      S.behave['read:calendar_posts'] = { delay: 900, times: 1 };
+      await p9.evaluate(([id, d]) => { __says = []; svpSetDay(id, d); }, [pid, day]); await sleep(300);
+      await p9.evaluate((row) => __rtChannels.forEach((ch) => ch._cbs.forEach((c) => c.f?.table === 'calendar_posts' && c.cb({ eventType: 'UPDATE', new: row }))), { ...S.card(pid), scheduled_date: '2027-03-20', updated_at: new Date(Date.now() + ms).toISOString() });
+      await sleep(2200);
+      const sent = S.log.filter((l) => /^(?!DB).*(upsert|card-write)/.test(l.key)).length - n, trouble = await p9.evaluate((id) => svpTrouble(id), pid);
+      ok(ms > 0 ? !sent && trouble === 'ask' : sent === 1 && !trouble && S.card(pid).scheduled_date === day, `a change that comes in live while ours is checked ${ms > 0 ? 'is asked about, nothing is sent' : 'and is older than the answer changes nothing'} (${sent} sent, ${trouble || 'no trouble'})`);
+    }
     await p9.close();
   }
 
