@@ -49,7 +49,7 @@ function grabConst(name) {
     fetch: (url, init) => { sent.push(JSON.parse(init.body)); return Promise.resolve({}); },
     localStorage: { _d: {}, getItem(k) { return this._d[k] || null; }, setItem(k, v) { this._d[k] = String(v); } },
     WRITE_UI_QUEUE_DIAG_KEY: 'diag',
-    document: { lastModified: '09/27/2026 14:05:09' },
+    performance: { timeOrigin: Date.UTC(2026, 8, 27, 14, 5, 9) },
     _syncviewStaffIdentityForHeaders: () => null,
     crypto: require('crypto').webcrypto, Map, Date, Math,
   });

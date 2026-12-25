@@ -67,7 +67,7 @@ const parse = (out) => JSON.parse(out.slice(out.indexOf('\n') + 1));
   assert.deepStrictEqual(parse(await m.watchOrder(deps, { client: 'test', batch: 'oct' })).videos.map((v) => v.video), [1]);
   assert.ok((await m.watchOrder(deps, { client: 'test', batch: 'latest' })).includes('Batch 19 Nov'));
   assert.ok((await m.watchOrder(deps, { client: 'test', batch: 'batch' })).startsWith('Which batch?'));
-  assert.ok((await m.watchOrder(deps, { client: 'test', batch: 'zzz' })).startsWith('Which batch?'));
+  assert.ok((await m.watchOrder(deps, { client: 'test', batch: 'zzz' })).startsWith('Which batch? "zzz" matches none.'));
 
   // Unknown client, empty client.
   assert.ok((await m.watchOrder(deps, { client: 'zzz' })).startsWith('Which client? Options: Test Client, Other One'));
