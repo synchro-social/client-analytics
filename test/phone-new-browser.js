@@ -497,9 +497,12 @@ function ok(c, m) { if (!c) { failures.push(m); console.error('FAIL  ' + m); } e
       const box = svpAskChange({ post: calState.posts[0], title: 'What should change?', quick: [['Ready answer', () => {}]], moments: { list: () => [], set() {}, now: () => ({ seconds: 4 }) }, send() {} }); await wait(500);
       const ta = document.querySelector('.svp-askc textarea'), row = () => [...document.querySelectorAll('.svp-askc .svp-chip')].filter((b) => b.offsetHeight).map((b) => b.textContent).join('/');
       ta.blur(); await wait(200); const empty = row(); ta.value = 'x'; ta.dispatchEvent(new Event('input', { bubbles: true })); await wait(100); const typed = row(); box.close(); await wait(500);
-      return { early, grey, known, empty, typed, stuck: svpPlain('This card was not saved. native_link_required Reload the card and decide again.') };
+      // He goes back with a change to a post whose last approval took it off the list.
+      _svpK.sent.set('wait1', _svpK.now.waiting[0]); const back = !!_svpKAgain('wait1'); _kasperState.items = _kasperState.items.filter((x) => x.post.id !== 'wait1'); _svpK.sent.clear();
+      return { back, early, grey, known, empty, typed, stuck: svpPlain('This card was not saved. native_link_required Reload the card and decide again.') };
     });
     ok(calm.grey && !calm.early && /waiting/.test(calm.known), `no number over his list before the samples are counted too (${JSON.stringify(calm)})`);
+    ok(calm.back, 'a post he answered in full comes back to his list when he asks for a change on it after all');
     ok(calm.empty === 'Ready answer' && calm.typed === 'At 0:04/Keep it, watch on', 'the box for a change shows ready answers first, the second of the video with his words');
     ok(/team has to repair/.test(calm.stuck) && !/_/.test(calm.stuck), 'a post that cannot be saved says so without a code');
     // A day: a label and a planned post are two things, in those words, and the sheet says what comes where.

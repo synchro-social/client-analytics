@@ -25,7 +25,7 @@ import { svpChanged, svpReview } from './455-phone-review.js';
        of what waits, by client; then one post at a time on the shared card (455). The queue, its order, every save, its
        retries and what survives a reload are the app's own (305, 306, 330; samples 290): his answers go through the same
        functions as on a computer. Trial reels with versions and the side boards stay on the old page. */
-    const _svpK = { root: null, now: null, rv: null, old: false, had: {}, run: new Map(), notes: null, all: false };
+    const _svpK = { root: null, now: null, rv: null, old: false, had: {}, run: new Map(), notes: null, all: false, sent: new Map() };
     // Kasper himself, or another admin who looks at his list: then every heading says whose it is.
     const _svpKMe = () => /^kasper\b/i.test(String(svpMe()?.member?.name || '').trim()), _svpKWho = () => _svpKMe() ? 'you' : 'Kasper', svpKName = () => _svpKMe() ? 'Your review' : "Kasper's review";
     const svpKTab = () => (_kasperState.tab || 'review') === 'review' && !window.__svAlfredBoard;
@@ -202,6 +202,7 @@ import { svpChanged, svpReview } from './455-phone-review.js';
             const on = press ? press.comps = await _svpKTurn(id, press) : parts;
             if (on.length) await window._kasperApproveComp(pid, on.length > 1 ? on : on[0], 'client', press); else _kasperPressDone(press);
             const why = on.length ? _svpKDone(id, on) : '', now = _svpKFind(id);
+            if (!now && !why) _svpK.sent.set(id, it);
             if (/not there any more/.test(why)) _kasperReloadReview();
             // Refused because it was taken back, or answered by someone else: a new version is not what he has to look at.
             if (now && !Array.isArray(part) && why === _svpKMoved(part) && _calNormStatus(now.post[part + '_status'] || '') !== 'Kasper Approval') return _svpKNot(part);
@@ -216,8 +217,14 @@ import { svpChanged, svpReview } from './455-phone-review.js';
         else { const typed = ta ? ta.value : svpRvKept(key), all = [words, typed].filter(x => x.trim()).join('\n'); svpRvKept(key, all); if (ta) ta.value = all; }
         ta?.dispatchEvent?.(new Event('input'));
     }
+    // His last approval took the post off the list, and he went back to it with a change: it is on the list again, as after Undo.
+    function _svpKAgain(id) {
+        const item = _svpK.sent.get(id);
+        if (item) window._kasperBackInList?.({ item, idx: -1, entry: { id } });
+        return _svpKFind(id);
+    }
     function svpKChange(id, c, text, { tick, notes }) {
-        const pid = _svpKPid(id), key = 'k|' + id + '|' + c, it = _svpKFind(id);
+        const pid = _svpKPid(id), key = 'k|' + id + '|' + c, it = _svpKFind(id) || _svpKAgain(id);
         const round = c === 'video' && !String(id).startsWith('s:') && notes?.length ? notes : null, words = round ? svFnRoundText(round) : text;
         _svpK.box = '';                    // the box he sent from is closing
         if (!round) svpRvKept(key, text);
@@ -304,7 +311,7 @@ import { svpChanged, svpReview } from './455-phone-review.js';
             answered: id => { if (!one) _svpKAnswered(id); }, has: id => !!_svpKFind(id),
             more: (id, c) => _svpKMore(id, c, !!one), notes: _svpKNotes,
             end: () => `<b>All done</b>${_svpKSplit().trials.length ? 'The trial reels are still waiting in the list.' : `Nothing is waiting for ${_svpKWho()}.`}<button type="button" class="svp-main1" data-svp="back">Back to the list</button>`,
-            onClose() { _svpK.rv = null; _svpKPaint(); },
+            onClose() { _svpK.rv = null; _svpK.sent.clear(); _svpKPaint(); },
         });
         return rv;
     }
