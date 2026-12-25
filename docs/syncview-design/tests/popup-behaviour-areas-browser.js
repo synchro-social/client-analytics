@@ -82,7 +82,7 @@ async function productionPage(browser, origin, viewport) {
       return json(keys.map(k => ({ key: k, value: /_clients$/.test(k) ? { clients: [FIXTURE_CLIENT.slug] } : { video: 'syncview', graphics: 'syncview' } })));
     }
     if (p === '/rest/v1/deliverables' || p === '/rest/v1/production_deliverables_browser_v1') {
-      const idFilter = String(u.searchParams.get('id') || '').replace(/^eq\./, '');
+      const idFilter = String(u.searchParams.get('id') || '').replace(/^(eq\.|(gte|gt|lt)\..*)/, '');
       return json(idFilter ? DELIVERABLES.filter(d => d.id === idFilter) : DELIVERABLES);
     }
     if (/\/rest\/v1\//.test(p)) return json([]);

@@ -164,6 +164,7 @@ for (const name of ['_writeUiComponentHasWorkItem', '_writeUiCommentRound', '_ca
     _isClientLink: false,
     WRITE_UI_PRODUCTION_WRITE_URL: 'https://gateway.invalid', CAL_SUPABASE_ANON_KEY: 'anon',
     _writeUiIntentId: () => 'stable-request', _writeUiSourceTime: value => value,
+    _writeUiRecentAuthority: () => null,   // a page that has no answer yet
     _writeUiRefreshAuthority: async () => ({ video: 'linear', graphics: 'linear' }),
     _writeUiHasCredential: () => true,
     _writeUiGatewayError: (status, code) => Object.assign(new Error(code), { status, code }),

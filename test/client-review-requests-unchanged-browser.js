@@ -109,6 +109,10 @@
  * asks _calSaveFailure about its own two fields. The requests above were compared with main's recording before the pin
  * moved: unchanged.
  *
+ * docs/ops/repairs/2026-12-24-lists-read-side-by-side.md: only the _writeUiGatewayPost hash was re-pinned. The team's
+ * saves now take the authority answer the page already has, as a client's do since 862. The requests above were compared
+ * with main's recording before the pin moved: unchanged.
+ *
  * docs/ops/repairs/2026-12-24-work-lost-at-bad-moments.md: only the _sxrReviewApprove hash was re-pinned. It hands on
  * which change requests it marked done, so a staff approval survives a refresh; a client link keeps nothing (137). The
  * requests above were compared with main's recording before the pin moved: unchanged.

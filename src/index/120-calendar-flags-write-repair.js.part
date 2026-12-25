@@ -3507,10 +3507,11 @@ import { svRsClientPolishOn, svRsStageOn } from './188-review-stage-switch.js';
             requireResumeOwner();
             const requestId = String(intent.requestId || _writeUiIntentId(intent.surface, intent.operation, [Date.now()]));
             const sourceEditedAt = _writeUiSourceTime(intent.sourceEditedAt);
-            // Kasper's presses take the answer the page already has too (330 keeps it recent), a third of a second sooner.
-            // A client's press leaves at once instead of after that read (0.3 to 1.7 s, up to twice per press), so it can
-            // finish even when the page is closed on it. 185 reads the flag when the posts load, 195 at each reach for a button.
-            let authority = (_isClientLink || intent.recentAuthority) && _writeUiRecentAuthority() || await _writeUiRefreshAuthority() || _writeUiRecentAuthority();
+            /* A save takes the answer the page already has: it leaves at once instead of after that read, a trip to Ohio and
+               back on top of its own (0.17 s and more from Argentina, up to twice per press). Clients had this first, then
+               Kasper, and since 24 Dec 2026 everybody. The page asks again every minute, and the gateway reads the flag
+               itself at every save, so an old answer can only be refused, never followed. The old queue still asks. */
+            let authority = !intent.legacyOnly && _writeUiRecentAuthority() || await _writeUiRefreshAuthority() || _writeUiRecentAuthority();
             while (!authority && intent.waitOnline && await _writeUiConnectionBack(intent.waitOnline)) authority = await _writeUiRefreshAuthority() || _writeUiRecentAuthority();
             requireResumeOwner();
             if (!authority) throw _writeUiGatewayError(503, 'authority_unavailable');

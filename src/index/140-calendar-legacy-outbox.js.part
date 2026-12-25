@@ -2234,8 +2234,7 @@ import {
                     requestId: _writeUiIntentId('calendar', 'status', [
                         meta && meta.post && meta.post.id, component, nativeStatus,
                         meta && meta.sourceEditedAt || Date.now()
-                    ]),
-                    recentAuthority: meta && meta.repairLane === 'kasper-calendar'
+                    ])
                 }, repair);
         };
         // Keep the stored chain live while returning the real acknowledgement
@@ -2394,7 +2393,6 @@ import {
                     issue: url, nativeId,
                     sourceEditedAt: meta && meta.comment && (meta.comment.updated_at || meta.comment.created_at || meta.comment.editedAt || meta.comment.createdAt),
                     requestId: _writeUiIntentId('calendar', 'comment', [nativeCommentId]),
-                    recentAuthority: meta && meta.repairLane === 'kasper-calendar',
                     waitOnline: (meta && meta.waitOnline) || false,
                     comment: {
                         body: txt,
