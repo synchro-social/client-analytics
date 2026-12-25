@@ -1181,7 +1181,7 @@ import { svDatesFollow } from './199-dates-follow.js';
         dlg.innerHTML = `<h2 id="notifyClientTitle">Notify ${who}</h2>
             ${body}
             <div class="nc-actions">
-                <button type="button" class="nc-cancel" data-nc-act="close"${busy ? ' disabled' : ''}>Cancel</button>
+                <button type="button" class="nc-cancel" data-nc-act="close"${busy ? ' disabled' : ''}>${globalThis.svPhoneNew?.() ? 'Not now' : 'Cancel'}</button>
                 <button type="button" class="nc-send" data-nc-act="send"${canSend && !busy ? '' : ' disabled'}>${sendLabel}</button>
             </div>`;
         const list = dlg.querySelector('.nc-list');

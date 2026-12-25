@@ -1507,7 +1507,7 @@ import { svTrialFromSave, svTrialOnChange } from './189-trial-reels-card.js';
                     <div class="cc-field full"><label>Notes</label>${noteHidden ? `<button class="cc-btn" type="button" id="ccEditNotesShow">Show note</button>` : ''}<textarea id="ccEditNotes"${noteHidden ? ' hidden' : ''} placeholder="2FA, backup codes, login quirks…">${_ccEsc(had.notes ?? ((row && row.notes) || ''))}</textarea></div>
                 </div>
             </div>
-            <div class="cal-import-foot"><button class="cal-import-btn-ghost" type="button" id="ccEditCancel">Cancel</button><button class="cal-import-btn-primary" type="button" id="ccEditSave">Save</button></div>
+            <div class="cal-import-foot"><button class="cal-import-btn-ghost" type="button" id="ccEditCancel">${window.svPhoneNew?.() ? 'Not now' : 'Cancel'}</button><button class="cal-import-btn-primary" type="button" id="ccEditSave">Save</button></div>
         </div>`;
         document.body.appendChild(ov);
         const at = id => ov.querySelector('#' + id).value;
@@ -1581,11 +1581,12 @@ import { svTrialFromSave, svTrialOnChange } from './189-trial-reels-card.js';
         if (!id) return;
         // Styled in-app confirm (showConfirm, z-index 9999 so it layers above the
         // SMM credentials modal) instead of the native browser confirm() dialog.
-        showConfirm('Archive credential', 'Archive this credential? It will disappear from the active list but stay in audit history.', async () => {
+        const login = !!globalThis.svPhoneNew?.();
+        showConfirm(login ? 'Archive this login?' : 'Archive credential', login ? 'It leaves the list. You can still find it in the history.' : 'Archive this credential? It will disappear from the active list but stay in audit history.', async () => {
             try {
                 await _ccApi('delete', { credential_id: id });
                 _ccLastLocalWriteAt = Date.now();
-                showToast('Credential archived');
+                showToast(login ? 'Login archived' : 'Credential archived');
                 if (scope === 'modal') _ccLoadModal(true); else _ccLoadKasper(true);
             } catch (e) { showToast((e && e.message) || 'Could not archive'); }
         }, 'Archive');

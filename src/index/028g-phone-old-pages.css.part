@@ -159,7 +159,7 @@
         html.sv-phone-new body .confirm-overlay .confirm-box-msg { margin: 0 0 20px; font-size: 16px; line-height: 1.45; color: var(--svp-soft); overflow-wrap: anywhere; }
         html.sv-phone-new body .confirm-overlay .confirm-box-msg:empty { display: none; }
         html.sv-phone-new body .confirm-overlay .confirm-box-actions { display: flex; flex-direction: column-reverse; gap: 10px; }
-        html.sv-phone-new body .confirm-overlay .confirm-box-actions .brief-action-btn.brief-action-btn { flex: none; width: 100%; min-height: 52px !important; padding: 8px 18px; border: 0; border-radius: var(--svp-r) !important; background: var(--svp-second); color: var(--svp-ink); font: 700 17px/1.25 'Plus Jakarta Sans', system-ui, sans-serif; text-align: center; box-shadow: none; }
+        html.sv-phone-new body .confirm-overlay .confirm-box-actions .brief-action-btn.brief-action-btn { justify-content: center; flex: none; width: 100%; min-height: 52px !important; padding: 8px 18px; border: 0; border-radius: var(--svp-r) !important; background: var(--svp-second); color: var(--svp-ink); font: 700 17px/1.25 'Plus Jakarta Sans', system-ui, sans-serif; text-align: center; box-shadow: none; }
         html.sv-phone-new.svp-finger .confirm-overlay :focus-visible { outline: 0; }
         html.sv-phone-new body .confirm-overlay .confirm-box-actions .brief-action-btn.primary { background: var(--svp-main); color: var(--svp-onmain); }
         html.sv-phone-new body .confirm-overlay .confirm-box-actions .brief-action-btn:disabled { opacity: .45; }
@@ -432,6 +432,8 @@
         html.sv-phone-new body #content :is(.hp-action, .hp-video) { min-height: 48px; padding: 0 16px; border: 0; border-radius: var(--svp-r); font-size: 16px; }
         html.sv-phone-new body #content :is(.hp-action:not(.primary), .hp-video) { background: var(--svp-second); color: var(--svp-ink); }
         html.sv-phone-new body #content .hp-action.danger { color: var(--svp-bad); }
+        html.sv-phone-new body #content .hp-action.primary { background: var(--svp-main); color: var(--svp-onmain); }
+        html.sv-phone-new body #content .obv-legacy-tag { text-transform: none; letter-spacing: 0; }
         html.sv-phone-new body #content .hp-answer { padding: 0 0 8px; border: 0; }
         /* Onboarding: the same. */
         html.sv-phone-new body #content .obv-wrap { position: relative; padding-top: 0 !important; }
@@ -847,7 +849,7 @@
         html.sv-phone-new body #sxrView .cal-card-edit .cal-comments-btn > * { color: inherit; font-size: inherit; }
         html.sv-phone-new body #sxrView .cal-card-edit .cal-comments-btn svg { width: 22px; height: 22px; }
         html.sv-phone-new body #sxrView .cal-card-edit .cal-comments-dot { display: none; }
-        html.sv-phone-new body #sxrView .cal-card-edit .cal-comments-count, html.sv-phone-new body #sxrView .cal-view-badge { display: inline-grid; place-items: center; box-sizing: border-box; min-width: 22px; height: 22px; margin-left: auto; padding: 0 6px; border: 0; border-radius: 7px !important; background: var(--svp-dot) !important; color: var(--svp-onpic) !important; font-size: 13px !important; font-weight: 800; }
+        html.sv-phone-new body #sxrView .cal-card-edit .cal-comments-count, html.sv-phone-new body #sxrView .cal-view-badge { display: inline-grid; place-items: center; box-sizing: border-box; min-width: 22px; height: 22px; margin-left: auto; padding: 0 6px; border: 0; border-radius: 7px !important; background: var(--svp-num) !important; color: var(--svp-onpic) !important; font-size: 13px !important; font-weight: 800; }
         html.sv-phone-new body #sxrView .cal-view-badge { margin-left: 6px; }
         html.sv-phone-new body #sxrView .cal-card-edit .cal-link-field { gap: 8px; margin: 0 !important; padding: 0 !important; border: 0 !important; background: none !important; }
         html.sv-phone-new body #sxrView .cal-card-edit .cal-link-pill-open { flex: 1; min-height: 52px; justify-content: flex-start; gap: 12px; padding: 0 16px !important; border: 0 !important; border-radius: var(--svp-r) !important; background: var(--svp-card) !important; color: var(--svp-ink) !important; font-size: 16px !important; font-weight: 600; }
@@ -1082,7 +1084,7 @@
         #svp .svp-who:has(small:not(:empty)) { display: grid; grid-template-columns: minmax(0, auto) auto; gap: 0 6px; align-content: center; min-width: 0; line-height: 1.25; }
         #svp .svp-who small:not(:empty) { display: block; grid-area: 2 / 1; font-size: 13px; text-align: center; font-weight: 600; letter-spacing: 0; line-height: 1.2; color: var(--svp-soft); }
         #svp .svp-mb, #svp .svp-me.is-back > :not(.svp-mb) { display: none; }
-        #svp .svp-me.is-back .svp-mb { display: grid; }
+        #svp .svp-me.is-back .svp-mb { display: grid; place-items: center; width: 44px; height: 44px; border-radius: 50%; background: var(--svp-second); }
         html.sv-phone-new body #content :is(.hp-wrap .hp-back, .obv-detail > .obv-back, .ca-back, .tpl-view .back-btn, .thumb-wl-queue-head [data-thumb-wl-back]), html.sv-phone-new body #sxrView .thumb-detail-head button:first-of-type, html.sv-phone-new body #prodRoot .prod-detail-top > .prod-icon-btn:first-child, html.sv-phone-new body #prodRoot .prod-detail-top .prod-detail-crumb { display: none !important; }
         html.sv-phone-new body #content .tpl-client-name, html.sv-phone-new:not([data-svp-all]) body #content :is(.fp-toolbar .search-bar-wrap, .cc-search), html.sv-phone-new[data-svp-client] body #content .tk-card:is(:has(#tkClientWrap), :has(#igClient)) :is(h3, .tk-client-search, #igClientWrap), html.sv-phone-new body #sxrView .pocket-staff-samples-heading .thumb-workspace { display: none !important; }
         html.sv-phone-new body #sxrView .pocket-staff-samples-heading { position: absolute !important; top: 0; right: 6px; z-index: 2; width: 44px !important; margin: 0 !important; padding: 0 !important; border: 0; }
