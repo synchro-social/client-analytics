@@ -941,6 +941,7 @@ import { _svLoadingSkeletonHtml } from './133-core-loading-skeletons.js';
         const rows = CRM_DEAL_DATES.map(f => [f[1], p[f[0]] ? _calEsc(_crmDay(p[f[0]])) : 'Not yet'])
             .concat([['Funnel', p.funnel ? _calEsc(_crmLabel(CRM_FUNNELS, p.funnel)) : 'Not set'], ['Deal value', p.deal_value != null ? _calEsc(_crmMoney(p.deal_value)) : 'Not set'],
                 ['Client', p.client_slug ? '<a href="' + _calEscAttr(_crmClientHref(p.client_slug)) + '" target="_blank" rel="noopener noreferrer" class="crm-deal-link">Open their SyncView page</a>' : 'Not linked']]);
+        if (globalThis.svPhoneNew?.()) { const known = rows.filter(r => !/^Not (yet|set|linked)$/.test(r[1])); if (!known.length) return ''; rows.splice(0, rows.length, ...known); }   // the new phone interface: only what is known
         return '<h3 class="crm-section-title crm-deal-title">Deal</h3><dl class="crm-facts crm-deal">' + rows.map(r => '<div><dt>' + _calEsc(r[0]) + '</dt><dd>' + r[1] + '</dd></div>').join('') + '</dl>';
     }
     function _crmDealEditHtml(p) {
@@ -1285,7 +1286,7 @@ import { _svLoadingSkeletonHtml } from './133-core-loading-skeletons.js';
                 + _crmDealEditHtml(p)
                 + '<div class="crm-form-actions"><button type="button" class="crm-btn" onclick="_crmEditPanel(false)">Cancel</button><button type="submit" class="crm-btn crm-btn-primary"' + (_crmState.saving ? ' disabled' : '') + '>Save changes</button></div>'
                 + '</form>'
-                : '<dl class="crm-facts">' + facts.map(f => '<div><dt>' + _calEsc(f[0]) + '</dt><dd>' + _calEsc(f[1]) + '</dd></div>').join('') + '</dl>'
+                : '<dl class="crm-facts">' + facts.filter(f => !globalThis.svPhoneNew?.() || !/^(Not set|Not known|None yet)$/.test(f[1])).map(f => '<div><dt>' + _calEsc(f[0]) + '</dt><dd>' + _calEsc(f[1]) + '</dd></div>').join('') + '</dl>'
                 + _crmCallHtml(p)
                 + _crmReasonHtml(p)
                 + _crmDealHtml(p);
@@ -2204,6 +2205,9 @@ import { _svLoadingSkeletonHtml } from './133-core-loading-skeletons.js';
         return CRM_SOURCE_NAMES[String(src.name).trim().toLowerCase()] || String(src.name).replace(/^dream 100\s*[-–·:]\s*/i, 'Dream 100: ');
     }
     function _crmPct(n, of) { return of ? Math.round(n * 100 / of) + '%' : ''; }
+    // The new phone interface: one block per source, how far its people got under the name.
+    const _crmReportPhone = list => !list.length ? '<p class="crm-empty">No people yet</p>' : list.map(([name, r]) => '<section class="crm-src"><h2>' + _calEsc(name) + '<small>' + r.people + (r.people === 1 ? ' person' : ' people') + '</small></h2><dl>'
+        + [['Form', r.form], ['Booked', r.booked], ['Showed up', r.showed], ['Signed', r.won]].map(([word, n]) => '<div><dt>' + word + '</dt><dd>' + (n || 0) + '</dd></div>').join('') + '</dl></section>').join('');
     function _crmPaintReport() {
         const el = document.getElementById('crmReport');
         if (!el) return;
@@ -2216,9 +2220,9 @@ import { _svLoadingSkeletonHtml } from './133-core-loading-skeletons.js';
         const line = r => cols.map(c => cell(r[c[0]] || 0, r.people, c)).join('') + '<td class="crm-num crm-rep-total">' + r.people + '</td>';
         const dupes = (_crmState.dupes || []).filter(g => g.length > 1);
         el.innerHTML = '<header class="crm-view-head crm-home-head crm-auto-head"><h1>Report</h1><p class="crm-sub">Where people came from, and how far they got.</p></header>'
-            + '<table class="crm-report"><thead><tr><th scope="col">Where they came from</th>' + cols.map(c => '<th scope="col" class="crm-num" data-tip="' + _calEscAttr(c[4]) + '"><i class="crm-dot crm-c-' + c[2] + '" aria-hidden="true"></i>' + _calEsc(c[1]) + '</th>').join('') + '<th scope="col" class="crm-num">Total</th></tr></thead><tbody>'
+            + (globalThis.svPhoneNew?.() ? _crmReportPhone([...rows.map(r => [_crmReportSource(r), r]), ...(rows.length > 1 ? [['All', tot]] : [])]) : '<table class="crm-report"><thead><tr><th scope="col">Where they came from</th>' + cols.map(c => '<th scope="col" class="crm-num" data-tip="' + _calEscAttr(c[4]) + '"><i class="crm-dot crm-c-' + c[2] + '" aria-hidden="true"></i>' + _calEsc(c[1]) + '</th>').join('') + '<th scope="col" class="crm-num">Total</th></tr></thead><tbody>'
             + rows.map(r => '<tr><th scope="row">' + _calEsc(_crmReportSource(r)) + '</th>' + line(r) + '</tr>').join('')
-            + '</tbody><tfoot><tr><th scope="row">All</th>' + line(tot) + '</tr></tfoot></table>'
+            + '</tbody><tfoot><tr><th scope="row">All</th>' + line(tot) + '</tr></tfoot></table>')
             + (dupes.length ? '<section class="crm-group"><h3 class="crm-group-title">Same person twice?</h3><ul class="crm-rows">'
                 + dupes.map(g => '<li class="crm-row crm-dup"><span class="crm-dup-names">' + g.map(o => '<button type="button" class="crm-link" onclick="_crmOpenPersonById(' + _jsAttrArg(o.id) + ')">' + _calEsc(_crmName(o)) + '</button> <span class="crm-muted">' + _calEsc(_crmSourceName(o.source_id) || _crmLabel(CRM_LEAD_TYPES, o.lead_type)) + '</span>').join('<span class="crm-dotsep" aria-hidden="true">+</span>') + '</span>'
                 + '<button type="button" class="crm-btn crm-btn-soft"' + (_crmState.merging ? ' disabled' : '') + ' data-tip="Keeps the first one and moves the other’s history, contact details and tags into it" onclick="_crmMerge(' + _jsAttrArg(g[0].id) + ',' + _jsAttrArg(g[1].id) + ')">' + (_crmState.mergeArm === g[1].id ? 'Yes, merge' : 'Merge') + '</button></li>').join('') + '</ul></section>' : '');
@@ -2258,14 +2262,21 @@ import { _svLoadingSkeletonHtml } from './133-core-loading-skeletons.js';
         const line = r => {
             const open = _crmState.adOpen === r.id;
             const ig = r.instagram ? '<a class="crm-link" href="https://instagram.com/' + encodeURIComponent(r.instagram) + '" target="_blank" rel="noopener">@' + _calEsc(r.instagram) + '</a>' : '';
+            // The new phone interface: one row per person, the call and the ad under the name; a tap shows how to reach them and their answers.
+            if (globalThis.svPhoneNew?.()) {
+                const call = _crmWhen(r.call_at), came = _crmAdDate(r.booked_at), cal = r.calendar.replace(/\s*strategy call\s*/i, '');
+                return '<section class="crm-ad"><button type="button" aria-expanded="' + open + '" onclick="_crmToggleAd(' + _jsAttrArg(r.id) + ')"><span class="crm-ad-top"><strong>' + _calEsc(r.name || r.email) + '</strong><b>' + _calEsc((r.test ? 'Test, ' : '') + (CRM_AD_STATUS[r.status] || r.status)) + '</b></span>'
+                    + (call ? '<span>Call with Kasper ' + _calEsc(call) + '</span>' : '') + '<small>' + _calEsc([r.ad, came && 'came in ' + came].filter(Boolean).join(', ').replace(/^c/, 'C')) + '</small></button>'
+                    + (open ? '<div class="crm-ad-more">' + (r.email ? '<a href="mailto:' + _calEscAttr(r.email) + '">' + _calEsc(r.email) + '</a>' : '') + ig + '<dl>' + (cal ? '<dt>Calendar</dt><dd>' + _calEsc(cal) + '</dd>' : '') + r.answers.filter(a => !ig || String(a.a).replace(/^@/, '') !== r.instagram).map(a => '<dt>' + _calEsc(a.q) + '</dt><dd>' + _calEsc(a.a) + '</dd>').join('') + '</dl>' + (r.answers.length ? '' : '<p>Started the form, never booked.</p>') + '</div>' : '') + '</section>';
+            }
             return '<tr class="crm-ad-row' + (open ? ' is-open' : '') + '"><th scope="row"><button type="button" class="crm-link" aria-expanded="' + open + '" onclick="_crmToggleAd(' + _jsAttrArg(r.id) + ')">' + _calEsc(r.name || r.email) + '</button>' + (r.test ? ' <span class="crm-muted">test</span>' : '') + '</th>'
                 + '<td>' + _calEsc(r.email) + '</td><td>' + _calEsc(r.ad || '') + '</td><td>' + _calEsc(r.calendar.replace(/\s*strategy call\s*/i, '')) + '</td>'
                 + '<td>' + _calEsc(_crmAdDate(r.booked_at)) + '</td><td>' + _calEsc(CRM_AD_STATUS[r.status] || r.status) + '</td><td>' + _calEsc(_crmWhen(r.call_at)) + '</td></tr>'
                 + (open ? '<tr class="crm-ad-answers"><td colspan="7">' + (ig ? '<p>Instagram: ' + ig + '</p>' : '') + (r.answers.length ? '' : '<p class="crm-muted">No form answers: this person only started the form and never booked.</p>') + '<dl>' + r.answers.map(a => '<dt>' + _calEsc(a.q) + '</dt><dd>' + _calEsc(a.a) + '</dd>').join('') + '</dl></td></tr>' : '');
         };
         el.innerHTML = '<header class="crm-view-head crm-home-head crm-auto-head"><h1>Ads</h1><p class="crm-sub">Everyone who came from an ad, newest first. New iClosed bookings are brought in each time you open this. Click a name for their answers.</p></header>'
-            + (tests ? '<p><button type="button" class="crm-btn crm-btn-soft" onclick="_crmToggleAdTests()">' + (_crmState.adTests ? 'Hide' : 'Show') + ' ' + tests + ' test booking' + (tests === 1 ? '' : 's') + '</button></p>' : '')
-            + (rows.length ? '<table class="crm-report crm-ads"><thead><tr><th scope="col">Name</th><th scope="col">Email</th><th scope="col">Ad</th><th scope="col">Calendar</th><th scope="col">Came in</th><th scope="col">Status</th><th scope="col">Call with Kasper</th></tr></thead><tbody>' + rows.map(line).join('') + '</tbody></table>' : '<p class="crm-sub">No ad leads yet.</p>');
+            + (tests && !globalThis.svPhoneNew?.() ? '<p><button type="button" class="crm-btn crm-btn-soft" onclick="_crmToggleAdTests()">' + (_crmState.adTests ? 'Hide' : 'Show') + ' ' + tests + ' test booking' + (tests === 1 ? '' : 's') + '</button></p>' : '')
+            + (globalThis.svPhoneNew?.() ? rows.map(line).join('') || '<p class="crm-empty">No ad leads yet</p>' : rows.length ? '<table class="crm-report crm-ads"><thead><tr><th scope="col">Name</th><th scope="col">Email</th><th scope="col">Ad</th><th scope="col">Calendar</th><th scope="col">Came in</th><th scope="col">Status</th><th scope="col">Call with Kasper</th></tr></thead><tbody>' + rows.map(line).join('') + '</tbody></table>' : '<p class="crm-sub">No ad leads yet.</p>');
     }
     window._crmToggleAd = _crmToggleAd; window._crmToggleAdTests = _crmToggleAdTests; window._crmLoadAds = _crmLoadAds;
     function _crmMount(el) { _crmRenderPage(el); _crmWire(el); }

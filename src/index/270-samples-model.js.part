@@ -100,6 +100,7 @@ import { svWhoName } from './199-who-has-it.js';
             menus[kind] = dialog;
             const trigger = heading.querySelector(`[data-staff-menu=${kind}]`);
             trigger.addEventListener('click', () => {
+                if (kind === 'more' && globalThis.svpSamplesMore?.()) return;   // the new phone interface has its own short sheet (480)
                 if (kind === 'tabs') window.svStaffPhoneMenus.tabs(dialog.querySelector('.pocket-staff-samples-menu-body'), dialog);
                 if (kind === 'more') {
                     const body = dialog.querySelector('.pocket-staff-samples-menu-body');
@@ -3300,4 +3301,4 @@ export {
   _sxrSavePrefs, _sxrSaveTimers, _sxrShowUrgent, _sxrSupabaseFetchAllRows,
   _sxrUpdateCardStatusDisplay, _sxrUpsertFetch, _sxrUpsertFetchPinned, _sxrV2LoadLib,
   archiveSxrCard, computeSampleOverallStatus, loadSxrCards, mountSxrView, onSxrTabClick,
-  renderSxrOrganizer, renderSxrView, sxrClientSlug, sxrState, _sxrArchivedRemove, _sxrSyncUrlCard };
+  renderSxrOrganizer, renderSxrView, sxrClientSlug, sxrState, _sxrArchivedRemove, _sxrSyncUrlCard, _sxrCopyShareLink, _sxrToggleSelectMode };

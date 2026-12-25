@@ -855,7 +855,7 @@
         if (m.dock) {
             const review = root.querySelector('[data-cal-view=smmreview]');
             const count = Number(review?.querySelector('.cal-view-badge')?.textContent || 0);
-            const dockVisible = state.view === 'organizer' && !detail && !state.selectMode && !!state.client && !state.loading && !state.error && (count > 0 || !globalThis.svPhoneNew?.());
+            const dockVisible = state.view === 'organizer' && !detail && !state.selectMode && !!state.client && !state.loading && !state.error && !globalThis.svPhoneNew?.();   // the new phone interface says it on the Review tab
             if (m.dock.hidden !== !dockVisible) m.dock.hidden = !dockVisible;
             const text = count ? count + ' ready for you' : 'Review content';
             if (m.dock.querySelector('strong').textContent !== text) m.dock.querySelector('strong').textContent = text;
@@ -973,15 +973,16 @@
             if (!active(state)) return nativeHtml;
             const r = record(type,state);
             // Bulk modes retain the native selection strip and its write guards.
-            if (state.selectMode) return nativeHtml;
-            if (state.focusPid && posts.some(p => String(p.id) === String(state.focusPid))) r.detail = String(state.focusPid);
-            if (r.detail) {
+            const pick = state.selectMode && type === 'samples' && globalThis.svPhoneNew?.();   // the new phone interface picks on the small pictures
+            if (state.selectMode && !pick) return nativeHtml;
+            if (!pick && state.focusPid && posts.some(p => String(p.id) === String(state.focusPid))) r.detail = String(state.focusPid);
+            if (r.detail && !pick) {
                 const post = posts.find(p => String(p.id) === String(r.detail));
                 return post ? '<div class="cal-organizer-wrap"><div class="cal-organizer-strip" id="' + (type === 'samples' ? 'sxrStrip' : 'calStrip') + '">' + renderCard(post) + '</div></div>'
                     : '<div class="cal-empty">This card is no longer in this collection. Use Back to return.</div>';
             }
             const viewbar = '<div class="thumb-collection-bar"><strong>' + posts.length + ' ' + (type === 'samples' ? 'sample' : 'post') + (posts.length === 1 ? '' : 's') + '</strong><div class="thumb-display" role="group" aria-label="Sheet display">' + ['grid','list'].map(mode => '<button type="button" aria-label="' + (mode === 'grid' ? 'Grid view' : 'List view') + '" aria-pressed="' + (r.mode === mode) + '" data-thumb-display="' + mode + '">' + icon(mode) + '</button>').join('') + '</div></div>';
-            if (r.mode === 'list' || !posts.length) return viewbar + nativeHtml;
+            if (!pick && (r.mode === 'list' || !posts.length)) return viewbar + nativeHtml;
             const html = posts.map((post,i) => {
                 // The native renderer resolves final-host thumbnail URLs,
                 // server revisions, Drive warnings and fallback semantics.
@@ -1000,8 +1001,10 @@
                 const date = type === 'calendar' && post.scheduled_date ? window.svPhoneDate(post.scheduled_date) : '';
                 // Grid is another presentation of the native card collection.
                 // Keep its strip and card identities for filters and refreshes.
-                return '<div class="cal-card thumb-grid-card" data-pid="' + esc(post.id) + '"><button type="button" class="thumb-tile" id="thumb-' + type + '-card-' + esc(post.id) + '" data-thumb-card="' + esc(post.id) + '" aria-label="Open ' + esc(title) + '"><span class="thumb-tile-media cal-card-thumb" aria-hidden="true">' + (image?.outerHTML || '') + '</span><span class="thumb-tile-fallback">' + icon('grid') + '</span>' + '<span class="thumb-tile-number">' + (i+1) + '</span><span class="thumb-tile-info"><strong>' + esc(title) + '</strong><span' + (own ? ' class="cal-fld-status-' + status.toLowerCase().replace(/ /g, '-') + '"' : '') + '>' + esc(own && [...card.content.querySelectorAll('.cal-fld-substatus-wrap[data-val="' + status + '"] .cal-fld-substatus-label')].map(el => el.textContent.trim()).find(word => word !== 'N/A') || status) + '</span>' + (date ? '<span>' + esc(date) + '</span>' : '') + '</span></button></div>';
+                const can = pick && card.content.querySelector('.cal-card-selectable');
+                return '<div class="cal-card thumb-grid-card' + (can ? ' cal-card-selectable' + (state.selected.has(post.id) ? ' cal-card-selected' : '') : '') + '" data-pid="' + esc(post.id) + '"><button type="button" class="thumb-tile" id="thumb-' + type + '-card-' + esc(post.id) + '" ' + (pick ? can ? 'onclick="_sxrCardSelectClick(event,this.parentNode.dataset.pid)"' : 'disabled' : 'data-thumb-card="' + esc(post.id) + '"') + ' aria-label="' + (pick ? 'Select ' : 'Open ') + esc(title) + '"><span class="thumb-tile-media cal-card-thumb" aria-hidden="true">' + (image?.outerHTML || '') + '</span><span class="thumb-tile-fallback">' + icon('grid') + '</span>' + '<span class="thumb-tile-number">' + (i+1) + '</span><span class="thumb-tile-info"><strong>' + esc(title) + '</strong><span' + (own ? ' class="cal-fld-status-' + status.toLowerCase().replace(/ /g, '-') + '"' : '') + '>' + esc(own && [...card.content.querySelectorAll('.cal-fld-substatus-wrap[data-val="' + status + '"] .cal-fld-substatus-label')].map(el => el.textContent.trim()).find(word => word !== 'N/A') || status) + '</span>' + (date ? '<span>' + esc(date) + '</span>' : '') + '</span></button></div>';
             }).join('');
+            if (pick) return '<div class="thumb-collection-grid" id="sxrStrip">' + html + '</div>' + nativeHtml.match(/<div class="cal-select-bar"[\s\S]*?<\/div>/)[0];
             return viewbar + '<div class="thumb-collection-grid" id="' + (type === 'samples' ? 'sxrStrip' : 'calStrip') + '">' + html + '</div><button type="button" class="thumb-create" onclick="' + (type === 'samples' ? 'addSxrBlankCard()' : 'addCalBlankCard()') + '">Create ' + (type === 'samples' ? 'sample' : 'post') + '</button>';
         }
     };
