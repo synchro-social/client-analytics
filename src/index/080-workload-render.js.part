@@ -1810,7 +1810,7 @@ import { _prodApplyGatewayRow } from './230-production-create-comments.js';
 
         // Dismiss the popover / dropdowns on outside click or Escape.
         // Each visit makes a new page: what listens for one that is gone runs once more and goes too, or that page stays in memory.
-        const gone = (kind, fn) => { if (!root.isConnected) document.removeEventListener(kind, fn); };
+        const gone = (kind, fn) => { if (root.isConnected === false) document.removeEventListener(kind, fn); };
         document.addEventListener('click', function away(e) {
             gone('click', away);
             if (e.target.closest && e.target.closest('#svDatePickerPopup')) return;
@@ -2009,7 +2009,7 @@ import { _prodApplyGatewayRow } from './230-production-create-comments.js';
         });
         clearBtn?.addEventListener('click', () => { pick('all'); input.focus(); });
         document.addEventListener('click', function away(e) {
-            if (!input.isConnected) document.removeEventListener('click', away);
+            if (input.isConnected === false) document.removeEventListener('click', away);
             if (!e.target.closest('.wl-client-search')) close();
         });
     }
