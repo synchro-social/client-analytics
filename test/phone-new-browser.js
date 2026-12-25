@@ -1181,6 +1181,50 @@ function ok(c, m) { if (!c) { failures.push(m); console.error('FAIL  ' + m); } e
     await t.ctx.close(); server.close();
   }
 
+  // From the app itself: a part nobody started says To do, and In Progress is then a real choice that starts its task; a post
+  // that still goes out after a change was asked says so on its card and on Today, with both answers. And held sideways the
+  // message after a save lies on nothing that can be pressed.
+  {
+    const c = S.card(pid), d = S.deliv.find((x) => x.id === c.video_deliverable_id), later = new Date(Date.now() + 864e5).toISOString(), net = { side: 'instagram', id: 'n1', name: 'instagram', status: 'scheduled', due: later, made: new Date(Date.now() - 864e5).toISOString() };
+    Object.assign(c, { status: 'In Progress', video_status: 'In Progress', scheduled_date: later.slice(0, 10), updated_at: new Date().toISOString() }); d.status = 'todo';
+    let let_go = 0;
+    await S.ctx.route(/rest\/v1\/clients/, (route) => route.fulfill({ status: 200, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: JSON.stringify([{ slug: c.client, display_name: 'Fixture Client', active: true, kind: 'client' }]) }));      // Today leaves a test client out
+    // The library answers one id at a time; the app asks for several at once.
+    await S.ctx.route(/production_deliverables_browser_v1.*id=in\./, (route) => route.fulfill({ status: 200, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: JSON.stringify(S.deliv.filter((x) => decodeURIComponent(route.request().url()).includes(x.id))) }));
+    await S.ctx.route('**/functions/v1/instagram-upload', (route) => {
+      const a = JSON.parse(route.request().postData() || '{}').action, send = (b) => route.fulfill({ status: 200, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: JSON.stringify({ ok: true, ...b }) });
+      if (a === 'let_go') { let_go++; return send({}); }
+      return a === 'failed_cards' ? send({ cards: [], changed: let_go ? [] : [{ id: pid, client: c.client, name: c.name, by: 'client', text: 'Use the new logo', nets: [net] }] }) : a === 'card_posts' ? send({ cards: {} }) : route.fallback();
+    });
+    const p = await at(390, 844, 'new'), bar = () => p.evaluate((id) => document.querySelector(`#svp .svp-card[data-id="${id}"] [data-part=video]`)?.textContent.trim(), pid);
+    await p.evaluate((id) => svpCalShow(id), pid); await sleep(1500);
+    ok(await bar() === 'VideoTo do', `a part nobody started says To do (${await bar()})`);
+    await p.locator(`#svp .svp-card[data-id="${pid}"] [data-part=video]`).click(); await sleep(500);
+    const ticked = await p.locator('#svp .svp-pick [aria-pressed=true]').count();
+    await p.locator('#svp .svp-pick .svp-st', { hasText: 'In Progress' }).click(); await sleep(1500);
+    ok(!ticked && await bar() === 'VideoIn Progress' && d.status === 'in_progress', `nothing is ticked there, and In Progress starts its task (${ticked}, ${await bar()}, ${d.status})`);
+    await p.setViewportSize({ width: 844, height: 390 }); await sleep(900); await p.evaluate((id) => svpCalShow(id), pid); await sleep(900);
+    const over = async () => p.evaluate(() => { const t = document.querySelector('body > .sv-toast.show')?.getBoundingClientRect(); return !t ? 'no message' : [...document.querySelectorAll('#svp .svp-strip .svp-st, #svp .svp-strip [data-play], #svp .svp-bar button')].filter((b) => { const r = b.getBoundingClientRect(); return r.width && r.left < t.right && r.right > t.left && r.top < t.bottom && r.bottom > t.top; }).map((b) => b.textContent.trim()).join(); });
+    for (const [w, h] of [[844, 390], [667, 375]]) { await p.setViewportSize({ width: w, height: h }); await sleep(700); await p.evaluate(() => svpSay('Video: In Progress', 'Undo', () => {})); await sleep(600); const on = await over(); ok(on === '', `held sideways (${w}x${h}) the message lies on no status and no button (${on})`); }
+    await p.setViewportSize({ width: 390, height: 844 });
+    await p.evaluate(() => svpGo('today')); await sleep(3500);
+    const row = p.locator('#svp .svp-tr').first(), words = await row.innerText();
+    ok(/Still going out/.test(words) && /Client: Use the new logo/.test(words) && /Let it go out/.test(words) && /Cancel post/.test(words), `Today: a post that still goes out says what was asked, with both answers (${words.replace(/\n+/g, ' / ')})`);
+    await row.locator('[data-act=letgo]').click(); await sleep(2500);
+    ok(let_go === 1 && !/Still going out/.test(await p.evaluate(() => document.querySelector('#svp .svp-tls').textContent)), `and Let it go out is kept once, then the row goes (${let_go})`);
+    // Two quick taps on one spot.
+    const twice = await p.evaluate(async (id) => {
+      svpGo('calendar'); await new Promise((r) => setTimeout(r, 900)); svpCalShow(id); await new Promise((r) => setTimeout(r, 700));
+      return !!document.querySelector(`#svp .svp-card[data-id="${id}"] [data-part=video]`);
+    }, pid);
+    if (twice) {
+      const b = await p.locator(`#svp .svp-card[data-id="${pid}"] [data-part=caption]`).boundingBox(), x = b.x + b.width / 2, y = b.y + b.height / 2, was = c.caption_status;
+      await p.mouse.click(x, y); await sleep(200); await p.mouse.click(x, y); await sleep(1200);
+      ok(c.caption_status === was && await p.locator('#svp .svp-sheet').count() === 1, 'a status bar tapped twice on one spot opens its sheet and chooses nothing');
+    }
+    await p.close();
+  }
+
   ok(!errs.length, 'no page errors (' + errs.slice(0, 3).join(' | ') + ')');
   await S.ctx.close();
   if (failures.length) { console.error(`\n${failures.length} check(s) failed`); process.exit(1); }
