@@ -86,14 +86,14 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         let gone = null;
         for (const n of rows) {
             const url = n.side === 'tiktok' ? TIKTOK_UPLOAD_CANCEL_URL : CAL_SUPABASE_URL + '/functions/v1/instagram-upload';
-            let j = null;
+            let j = null, r = null;
             try {
-                const r = await fetch(url, { method: 'POST', headers: _syncviewEfHeaders({ 'Content-Type': 'application/json', Accept: 'application/json' }, url), body: JSON.stringify(n.side === 'tiktok' ? { id: n.id } : { action: 'cancel', id: n.id }) });
+                r = await fetch(url, { method: 'POST', headers: _syncviewEfHeaders({ 'Content-Type': 'application/json', Accept: 'application/json' }, url), body: JSON.stringify(n.side === 'tiktok' ? { id: n.id } : { action: 'cancel', id: n.id }) });
                 j = await r.json().catch(() => null);
                 if (r.ok && j && j.ok) { gone = n; continue; }
             } catch (e) {}
             left.push({ n, out: /already posted/i.test(String(j && (j.message || j.error) || '')) });
-            _writeUiRecordFailure('tiktok', n.side + '_cancel', { message: 'cancel from the card' }, {});
+            _writeUiRecordFailure('tiktok', n.side + '_cancel', r ? { message: 'HTTP ' + r.status, status: r.status } : { message: 'network error', network: true }, {});
         }
         // The server looks at every post of the card, so one call after the last cancel is enough.
         if (gone) await svCardPostCancelled(slug, gone.side, gone.id);

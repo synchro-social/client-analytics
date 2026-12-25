@@ -54,11 +54,12 @@ async function open(browser, origin, o) {
     await page.route('**/functions/v1/tiktok-upload-cancel', route => {
       if (route.request().method() === 'OPTIONS') return route.fallback();
       T.cancels.push('tiktok:' + JSON.parse(route.request().postData()).id);
+      if (T.bad) return route.fulfill({ status: 409, headers: { 'access-control-allow-origin': '*' }, contentType: 'application/json', body: '{"ok":false,"error":"This post was already posted."}' });
       return route.fulfill({ status: 200, headers: { 'access-control-allow-origin': '*' }, contentType: 'application/json', body: '{"ok":true,"code":"cancelled"}' });
     });
     await page.route('**/functions/v1/instagram-upload', route => {
       const b = JSON.parse(route.request().postData() || '{}');
-      if (b.action === 'cancel') { T.cancels.push('instagram:' + b.id); return route.fulfill({ status: 200, headers: { 'access-control-allow-origin': '*' }, contentType: 'application/json', body: '{"ok":true}' }); }
+      if (b.action === 'cancel') { T.cancels.push('instagram:' + b.id); if (T.bad) return route.abort(); return route.fulfill({ status: 200, headers: { 'access-control-allow-origin': '*' }, contentType: 'application/json', body: '{"ok":true}' }); }
       if (b.action === 'card_unscheduled') T.back.push(b.id);
       if (b.action !== 'card_posts') return route.fallback();
       T.asked++; T.slug = b.cardClient;
@@ -177,6 +178,21 @@ async function open(browser, origin, o) {
       await ask('c4'); await ask('c3');
       await page.waitForTimeout(2500);
       expect(!(await box()), 'a card with no post on its way asks nothing');
+      // The line is dead for one network, and the other went out meanwhile: it says so for each, and asks again next time.
+      T.bad = true; T.cancels.length = T.back.length = 0;
+      const day = '2026-12-26T15:00:00Z';
+      T.answer = { ok: true, cards: { c7: [net('instagram', 'scheduled', day, { id: 'row4' }), net('tiktok', 'scheduled', day, { id: 'row5' })] } };
+      const again = async () => { await ask('c7', 'Approved'); await page.waitForTimeout(1500); await ask('c7'); await page.waitForFunction(() => /Cancel the scheduled post too/.test(document.getElementById('confirmOverlay').textContent) && document.getElementById('confirmOverlay').classList.contains('active'), null, { timeout: 15000 }); await page.click('#confirmOverlay >> text="Cancel the post"'); };
+      await again();
+      await page.waitForFunction(() => /The post was not cancelled/.test(document.body.innerText), null, { timeout: 5000 });
+      const words = await page.evaluate(() => document.body.innerText.replace(/\s+/g, ' '));
+      expect(/Instagram is still set to go out\. Cancel it on the Post page, or try again there\./.test(words) && /TikTok went out already\./.test(words), 'a dead line and a post that went out: each is named');
+      expect(T.cancels.join() === 'instagram:row4,tiktok:row5' && !T.back.length, 'and the card is not told that a post is gone (' + T.cancels + ')');
+      T.bad = false; await page.keyboard.press('Escape'); await page.waitForTimeout(400);
+      T.answer.cards.c7.pop();
+      await again();
+      await page.waitForFunction(() => /The scheduled post is cancelled/.test(document.body.innerText), null, { timeout: 5000 });
+      expect(T.cancels.join() === 'instagram:row4,tiktok:row5,instagram:row4' && T.back.join() === 'row4', 'changes asked again: it asks again, and this time it is cancelled (' + T.cancels + ')');
       expect(!errors.length, 'asking to cancel: no page errors (' + errors.join(' | ') + ')');
       await ctx.close();
     }
