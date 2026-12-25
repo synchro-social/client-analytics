@@ -8,3 +8,7 @@
   still gives the whole reason.
 - On a phone the LinkedIn side said the account links itself. It does not: it now says to ask for it to be linked.
 - Guards: `test/post-tab-browser.js`, `test/postforme-link-browser.js`, `test/post-networks-browser.js`. Undo: revert the merge.
+- **A check that went red once on this change** (visible boot, "first boot must paint neutral verifier"): the test's own timing, not the
+  page. It waited on the page's live state while the assertion reads a log written once per drawn frame, so on a slow machine it could
+  move on before the log had the first screen. It now waits for the log too. Shown by starting the log 400 ms late: the old test fails
+  with those words on its first scenario, the new one passes them.

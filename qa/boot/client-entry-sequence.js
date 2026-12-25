@@ -1611,7 +1611,10 @@ async function streamedNavigation(page, server, action, expectedStaticSurface) {
   try {
     await page.waitForFunction(expected => {
       const snapshot = window.__syncviewBootSnapshot && window.__syncviewBootSnapshot();
-      return snapshot && snapshot.surface === expected;
+      // The trace writes once per drawn frame. On a slow machine this wait could see the surface before the trace had
+      // written it, and the rest of the page then replaced it: "first boot must paint neutral verifier" went red.
+      return snapshot && snapshot.surface === expected
+        && window.__syncviewBootTrace.some(frame => frame.surface === expected);
     }, expectedStaticSurface, { timeout: 10_000 });
   } finally {
     chunk.release();
