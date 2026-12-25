@@ -10,6 +10,7 @@
 //   - Post For Me refuses, times out or still has the post  -> cancel_failed,  row untouched.
 //   - Post For Me has no such post (deleted now or earlier) and no result says it went out -> row cancelled.
 
+import { triedIds } from '../_shared/pfm-once.mjs';
 import { columnLetter, sheetRange } from '../_shared/roster-native.mjs';
 
 export const TAB = 'TikTokUpload';
@@ -46,9 +47,9 @@ export function resultsSayPosted(resp, postId) {
 
 // The Post For Me post created for a queue row that never got its post id back (the direct submit sends the
 // row id as external_id).
-export function findByExternalId(resp, rowId) {
+export function findByExternalId(resp, rowId, tried = []) {
   const list = Array.isArray(resp && resp.data) ? resp.data : Array.isArray(resp) ? resp : [];
-  const hit = list.find((x) => x && x.id && String(x.external_id || '') === rowId);
+  const hit = list.find((x) => x && x.id && String(x.external_id || '') === rowId && !tried.includes(String(x.id)));
   return hit ? String(hit.id) : '';
 }
 
@@ -72,7 +73,7 @@ export async function cancelTiktokUpload(args) {
   if (!postId) {
     const look = await pfm('GET', '/social-posts?external_id=' + encodeURIComponent(rowId));
     if (!look.ok) return outcome('cancel_failed', { detail: 'post_lookup_failed' });
-    postId = findByExternalId(look.data, rowId);
+    postId = findByExternalId(look.data, rowId, triedIds(row));
     // No post id and nothing in Post For Me yet: the submit may still be on its way, so this is not a cancel.
     if (!postId) return outcome('cancel_failed', { detail: 'post_not_in_post_for_me_yet' });
   }
