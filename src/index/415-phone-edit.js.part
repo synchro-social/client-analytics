@@ -5,16 +5,15 @@ import { _calConflicts, _calFlushCardSave, _calIsAlfredBlock, _calNoteEditBase, 
 import { COMP_LABELS } from './180-calendar-native-post-media.js';
 import { svAlfredStatusList } from './188-review-stage-switch.js';
 import { TRL_ERRORS, TRL_STATUS_REVIEW, _trlFind, _trlFollowed, _trlInherits, _trlPartWord, _trlShape, _trlStatusPickOn, _trlStatusWords, _trlTextPut, _trlTextState, svTrialOffCalendar, svTrialPartPick, svTrialRouted, svTrialVersionsCarryStatus } from './189-trial-reels-card.js';
-import { _calAskChange } from './190-calendar-approval-comments.js';
 import { svTweakKeep, svTweakWords } from './199-ask-tweak.js';
 import { svWhoName } from './199-who-has-it.js';
 import { SVP_MON, svpAll, svpAt, svpEsc, svpFogOn, svpIcon, svpIso, svpOn, svpOne, svpPage, svpPost, svpSay, svpSheet, svpSkin, svpWhen } from './410-phone-base.js';
 import { svpUrl } from './412-phone-player.js';
-import { svpBackOn, svpClash, svpFix, svpHearSave, svpInLine, svpKeepEdit, svpKeepNow, svpLanded, svpLetGo, svpStay, svpTrouble, svpTurn, svpUndoRefused, svpUnsaved, svpVerKey, svpVersionSave, svpWish, svpWrittenDown } from './413-phone-unsaved.js';
+import { svpAskSend, svpBackOn, svpClash, svpFix, svpHearSave, svpInLine, svpKeepEdit, svpKeepNow, svpLanded, svpLetGo, svpStay, svpTrouble, svpTurn, svpUndoRefused, svpUnsaved, svpVerKey, svpVersionSave, svpWish, svpWrittenDown } from './413-phone-unsaved.js';
 import { svpWriteBar } from './417-phone-words.js';
 import { svpOnClient } from './450-phone-menu.js';
 import { svpAskChange } from './455-phone-review.js';
-import { svpPlain, svpRvKept } from './460-phone-kasper.js';
+import { svpRvKept } from './460-phone-kasper.js';
     /* THE NEW PHONE INTERFACE: everything a person changes on a calendar post. Status, day, words, and what happened to a
        save. Every change goes through the Calendar's own saving (160, 170): nothing here sends anything itself.
        Post objects are replaced by every read, so only ids are kept. */
@@ -66,30 +65,16 @@ import { svpPlain, svpRvKept } from './460-phone-kasper.js';
         _svpPickStatus({ icon: comp, title: COMP_LABELS[comp], word, post: p, cur, loud: comp === 'video' || comp === 'graphic', pick: s => s === 'Tweaks Needed' && ask ? svpAskTweak(pid, comp) : svpSetStatus(pid, comp, s), same: () => svpStay(pid, { [comp + '_status']: cur }),
             list: (base.includes(cur) ? base : [cur, ...base]).map(s => { const why = _calReviewBlockReason(p, comp, s); const asks = _calIsAlfredBlock(why); return { s, asks: asks || !why && ask && s === 'Tweaks Needed', why: asks ? '' : why }; }) });
     }
-    /* "Tweaks needed" asks what should change (199-ask-tweak, the same question as on a computer). What is typed is kept until
-       it is sent, over a reload too; one that did not go says so and comes back in the box. */
-    let _svpAskOut = 0;
+    /* "Tweaks needed" asks what should change (199-ask-tweak, the same question as on a computer). What is typed is kept over
+       a reload too; once it is sent, 413 keeps it until the words and the status are in. */
     function svpAskTweak(pid, comp) {
-        const p = svpPost(pid), key = 'cal|' + calClientSlug(calState.client) + '|' + pid + '|' + comp, was = svTweakWords(key), loud = comp === 'video' || comp === 'graphic';
+        const p = svpPost(pid), key = 'cal|' + calClientSlug(calState.client) + '|' + pid + '|' + comp;
         if (!p) return;
-        const who = svWhoName(p, comp), name = typeof who === 'string' ? who : '';
-        svpAskChange({ post: p, title: name ? `What should ${name} change?` : `What should change in the ${COMP_LABELS[comp].toLowerCase()}?`, words: was.text || svpRvKept(key), keep: w => { svTweakKeep(key, w); svpRvKept(key, w); },
-            tells: loud ? 'The editor gets this in Slack.' : 'The team sees this on the post.', label: 'Ask for the change', plain: ['Set without a note', () => { svTweakKeep(key, ''); svpRvKept(key, ''); svpSetStatus(pid, comp, 'Tweaks Needed'); }],
-            async send(text) {
-                svTweakKeep(key, ''); svpRvKept(key, text);
-                const sent = _calAskChange(pid, comp, text, was.text.trim() === text ? was.id : '');
-                window.svpTell('cal'); _svpAskOut++;
-                await sent.finally(() => { _svpAskOut--; });
-                if (svTweakWords(key).text) return;                // refused: it was told already
-                svpRvKept(key, ''); svpSay(loud ? 'Change sent to ' + (name || 'the editor') : 'Change saved for the team'); window.svpTell('cal');
-            } });
+        const who = svWhoName(p, comp), name = typeof who === 'string' ? who : '', keep = w => { svTweakKeep(key, w); svpRvKept(key, w); };
+        svpAskChange({ post: p, title: name ? `What should ${name} change?` : `What should change in the ${COMP_LABELS[comp].toLowerCase()}?`, words: svTweakWords(key).text || svpRvKept(key), keep,
+            tells: comp === 'video' || comp === 'graphic' ? 'The editor gets this in Slack.' : 'The team sees this on the post.', label: 'Ask for the change', plain: ['Set without a note', () => { keep(''); svpSetStatus(pid, comp, 'Tweaks Needed'); }],
+            send(text) { keep(''); svpAskSend(pid, comp, text, name); } });
     }
-    window.svpHear.push((kind, d) => {
-        if (kind === 'ask') return !!d?.only && _svpAskOut > 0;        // the app's own box about that save: it is told below
-        if (kind !== 'asked') return;
-        svpSay(('Change not sent. ' + svpPlain(d.error)).replace(/ Not saved( yet)?\./, '').replace(/ Try again\.?$/, ''), 'Try again', () => { if (calClientSlug(calState.client) === d.slug) svpAskTweak(d.pid, d.comp); }, 12000);
-        return true;
-    });
     // One part of one version of a trial (189 keeps and saves it).
     function svpVersionStatus(pid, letter, part) {
         const p = svpPost(pid), shape = p && _trlShape(p), v = shape && _trlFind(shape, letter);
