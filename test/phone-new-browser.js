@@ -8,7 +8,8 @@
  *   - a status and a caption changed in it go through the app's own saves; Back closes one layer at a time and keeps the
  *     words; a save that is refused says so, also after a refresh, and Try again sends it;
  *   - a choice counts from the tap: written down at once, the last one wins over an older save on its way, Undo too;
- *     signing out with something not saved asks first;
+ *     signing out with something not saved asks first; a refused archive of picked posts is kept, and Undo of a change
+ *     that was not saved leaves nothing of it to send;
  *   - a pull from the left edge brings the menu or slides a post away, following the finger, and a Back the browser drew
  *     itself (an iPhone's swipe) gets no second movement of ours; a tap there still presses what lies under it;
  *   - what follows a finger goes by its last movement, can be taken hold of on its way, and follows with reduced motion too;
@@ -235,6 +236,30 @@ function ok(c, m) { if (!c) { failures.push(m); console.error('FAIL  ' + m); } e
   await page.goBack(); await sleep(500);
   await page.locator(`#svp .svp-card[data-id="${pid}"] .svp-day`).click(); await sleep(2500);
   ok(S.card(pid).caption_status === 'Approved', `and it can still be saved after that (${S.card(pid).caption_status})`);
+
+  // Several posts archived at once: refused, it stays on this phone and says so; Try again archives, and Undo brings it back.
+  {
+    const toast = () => page.evaluate(() => [...document.querySelectorAll('.sv-toast')].map((e) => e.innerText.replace(/\s+/g, ' ')).join(' / ')), press = (t) => page.locator('.sv-toast-action', { hasText: t }).last().click();
+    const pickAll = () => page.evaluate(async (p) => { const el = document.querySelector(`#svp .svp-card[data-id="${p}"] .svp-pic`), b = el.getBoundingClientRect(), o = { bubbles: true, cancelable: true, isPrimary: true, pointerType: 'touch', pointerId: 7, clientX: b.x + 60, clientY: b.y + 60 }; el.dispatchEvent(new PointerEvent('pointerdown', o)); await new Promise((r) => setTimeout(r, 700)); el.dispatchEvent(new PointerEvent('pointerup', o)); }, pid);
+    const gone = () => /archived/i.test(String(S.card(pid).status)), left = () => page.evaluate(() => /archived/.test(localStorage.getItem('svp_unsaved_v1') || ''));
+    refuse = true;
+    await pickAll(); await sleep(200); await page.locator('.svp-sev [data-s=archive]').click(); await sleep(500); await page.locator('#confirmOverlay.active #confirmYes').click(); await sleep(2500);
+    ok(!gone() && await left() && /not archived/i.test(await toast()), `a refused archive of picked posts is kept and says so (${await toast()})`);
+    refuse = false;
+    await press('Try again'); await sleep(2500);
+    ok(gone() && !await left() && await page.evaluate((p) => !document.querySelector(`#svp .svp-card[data-id="${p}"]`), pid), `Try again archives it (${S.card(pid).status})`);
+    await press('Undo'); await sleep(2500);
+    ok(!gone() && await page.evaluate((p) => !!document.querySelector(`#svp .svp-card[data-id="${p}"]`), pid), `and Undo brings it back (${S.card(pid).status}, ${await toast()})`);
+    // Undo of a day that could not be saved: it is over, and nothing of it goes later.
+    const day = String(S.card(pid).scheduled_date || ''); refuse = true;
+    await page.evaluate((p) => _calMovePostToDate(p, '2031-05-06'), pid); await sleep(2000);
+    const tried = await page.evaluate((p) => svpWish(calState.posts.find((x) => x.id === p), 'scheduled_date'), pid);
+    await press('Undo'); await sleep(1500); refuse = false; await sleep(2500);
+    ok(String(tried) === '2031-05-06' && String(S.card(pid).scheduled_date || '') === day && !await page.evaluate(() => localStorage.getItem('svp_unsaved_v1')), `Undo of a day that was not saved: nothing of it is left or sent (${tried}, ${S.card(pid).scheduled_date}, ${await toast()})`);
+    // The app asks before it says that somebody else changed this: words this person sent a moment ago are their own.
+    const own = await page.evaluate((p) => { const key = [_writeUiPrincipalKey(), calClientSlug(calState.client), p].join('|'); localStorage.setItem('svp_unsaved_v1', JSON.stringify({ [key]: { client: calState.client, name: 'x', edits: { caption: 'Two' }, was: { caption: 'Zero' }, mine: { caption: ['One'] }, at: Date.now(), no: 0 } })); dispatchEvent(new StorageEvent('storage', { key: 'svp_unsaved_v1', newValue: 'x' })); const said = ['One', 'Two', 'Three'].map((w) => svpWasMine(p, 'caption', w)).join(); localStorage.removeItem('svp_unsaved_v1'); dispatchEvent(new StorageEvent('storage', { key: 'svp_unsaved_v1', newValue: 'x' })); return said; }, pid);
+    ok(own === 'true,true,false', `own words of a moment ago are not somebody else's (${own})`);
+  }
 
   // An opened post at its end: what an iPhone shows when it is pulled further is panel too.
   await page.evaluate((p) => svpOpen(p, false, null), pid); await sleep(900);

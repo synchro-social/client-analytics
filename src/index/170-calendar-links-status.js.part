@@ -3201,7 +3201,7 @@ import { svWhoHtml, svWhoNobody, svWhoPaint } from './199-who-has-it.js';
         }
         if (typing || (live && field in (_calSaveInFlight[p.id].edits || {}))) return null;
         if (d.meta.aside || d.meta.conflict || (alt && platform !== d.meta.basePlatform)
-            || (d.meta.base != null && !_calDraftKnows(d.meta, p[field]))) {
+            || (d.meta.base != null && !_calDraftKnows(d.meta, p[field]) && !globalThis.svpWasMine?.(p.id, field, p[field]))) {
             const rec = _calConflicts[p.id] || (_calConflicts[p.id] = { fields: {} });
             if (!rec.fields[field]) rec.fields[field] = {
                 mine: d.text, theirs: p[field], platform: d.meta.platform, otherPlatform: platform, resolved: d.meta.aside ? 'theirs' : '', derived: true,
@@ -3468,7 +3468,7 @@ import { svWhoHtml, svWhoNobody, svWhoPaint } from './199-who-has-it.js';
                         && (row.caption_alt_platform || '') === (fresh.caption_alt_platform || '');
                     if (matches(edits) || matches(bases)) return;
                 } else if (_calNormForCompare(theirs) === _calNormForCompare(mine) || _calNormForCompare(theirs) === _calNormForCompare(base)
-                    || (/_status$/.test(f) && svTypedMine('cal', slug, pid, f, theirs))) return;
+                    || (/_status$/.test(f) && svTypedMine('cal', slug, pid, f, theirs)) || globalThis.svpWasMine?.(pid, f, theirs)) return;   // the new phone interface knows its own words of a moment ago (413)
                 held.push({ field: f, mine, theirs });
             });
             // If somebody changed either, both wait for the answer, so their title never loses its review.

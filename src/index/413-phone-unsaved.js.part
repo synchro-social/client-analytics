@@ -83,6 +83,8 @@ import { svpOnClient } from './450-phone-menu.js';
     }
     // Was it this person who set it to that, a moment earlier? Then nobody else changed it.
     const _svpOwn = (left, pid, k, now) => !!left.mine?.[k]?.some(v => _svpSame(k, v, now)) || svTypedMine('cal', calClientSlug(calState.client), pid, k, now);
+    // Asked by the app (170) before it says that someone else changed a text or a status.
+    window.svpWasMine = (id, k, now) => { const pid = String(id), left = window.svPhoneNew?.() && _svpStoreAll()[_svpKeyOf(pid)]; return !!left && k in left.edits && (_svpSame(k, left.edits[k], now) || _svpOwn(left, pid, k, now)); };
     // What a teammate changed too: { field: { mine, theirs } }. The app finds it for words and statuses (170); here also for a day or a link.
     function svpClash(pid, left = svpUnsaved(pid)) {
         const p = _svpOnShow(pid), open = _calConflicts[pid]?.fields || {}, out = {};
