@@ -4,7 +4,7 @@ import { _calStatusLabel } from './160-calendar-organize-ui.js';
 import { _calArchiveSelected, _calBulkGenerateCaptions, _calCanGenerateCaption, _calCancelBulkCaption } from './180-calendar-native-post-media.js';
 import { PICK_STEPS, _pickDays, _pickFrom, _pickIds, _pickPlan, _pickSetDays, _pickSetStatus, _pickStatuses } from './198-pick-several.js';
 import { _isClientLink } from './260-production-refresh-boot.js';
-import { svpAll, svpBack, svpEsc, svpOn, svpOne, svpPost, svpRoot, svpSay, svpSheet, svpSkin, svpStopped, svpToastAt, svpWhen } from './410-phone-base.js';
+import { svpAll, svpAskWho, svpBack, svpEsc, svpOn, svpOne, svpPost, svpRoot, svpSay, svpSheet, svpSkin, svpStopped, svpToastAt, svpWhen } from './410-phone-base.js';
 import { svpWish } from './413-phone-unsaved.js';
 import { svpDayPick } from './415-phone-edit.js';
 import { svpWriteMany, svpWriting } from './417-phone-words.js';
@@ -72,6 +72,7 @@ import { svpAskOurs, svpHue, svpRowHtml } from './432-phone-more.js';
         }
         for (const b of svpAll('.svp-mw-day', box)) { const on = S.on && _svpSevDay(b.dataset.d).some(id => sel.has(id)); if (b.classList.contains('is-picked') !== on) b.classList.toggle('is-picked', on); }
         if (!S.on) return;
+        _svpSevIds().forEach(id => { const p = svpPost(id); if (p) svpAskWho(p); });
         const n = _svpSevIds().length, w = n ? _svpPosts(n) + ' picked' : 'Tap the posts you want';
         const say = S.top.firstChild; if (say.textContent !== w) say.textContent = w;
         svpAll('button', S.bar).forEach(b => { b.disabled = !n && b.dataset.s !== 'more'; });

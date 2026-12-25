@@ -168,8 +168,9 @@ import { svpRimSet } from './450-phone-menu.js';
     const svpWord = (p, comp) => svWhoWaits(p, comp) ? 'To do' : svpShown(p, comp);
     // Nobody started any of these parts (each In Progress). A caption has no task, so it has no say in it (180).
     const svpToDo = (p, comps) => { const of = comps.filter(c => c === 'video' || c === 'graphic'); return of.length > 0 && of.every(c => svWhoWaits(p, c)); };
-    const svpBar = (p, comp) => { const s = svpWord(p, comp); if (s === 'Tweaks Needed') svWhoHtml(p, comp); /* read who works on it: Archive says so (180) */ return `<button type="button" class="svp-st" data-part="${comp}"${_calCompLinked(p, comp) ? '' : ' data-off'} style="${svpSkin(s)}">${svpIcon(comp, 22)}<span>${COMP_LABELS[comp]}</span><span>${svpEsc(_calStatusLabel(s))}</span></button>`; };
-    const svpBars = p => svpParts(p).map(c => svpBar(p, c)).join('');
+    const svpBar = (p, comp) => { const s = svpWord(p, comp); return `<button type="button" class="svp-st" data-part="${comp}"${_calCompLinked(p, comp) ? '' : ' data-off'} style="${svpSkin(s)}">${svpIcon(comp, 22)}<span>${COMP_LABELS[comp]}</span><span>${svpEsc(_calStatusLabel(s))}</span></button>`; };
+    const svpAskWho = p => { if (!_isClientLink) for (const c of ['video', 'graphic']) svWhoHtml(p, c); };      // read who works on it: Archive says so (180)
+    const svpBars = p => svpAskWho(p) || svpParts(p).map(c => svpBar(p, c)).join('');
     const svpTag = (words, status) => `<span class="svp-tag" style="${svpSkin(status)}">${svpEsc(words)}</span>`;
 
     /* ---- pictures. A post keeps only a link; every address is worked out from it (160). ---- */
@@ -601,4 +602,4 @@ import { svpRimSet } from './450-phone-menu.js';
         else if (document.getElementById('content')?.childElementCount) navTo(currentNav, false);
     }
     svAreaRegister('phone', { start: _svpStart, stop: _svpStop });
-export { SVP_ICON, SVP_MON, _svpBarOn, _svpInert, _svpLayers, _svpRoute, _svpViews, _svpWide, svpAll, svpAsk, svpAt, svpBack, svpBars, svpCalm, svpEsc, svpFinger, svpFogOn, svpGo, svpGoAdmin, svpGoes, svpHang, svpHead, svpHere, svpIcon, svpIso, svpLayer, svpMove, svpNow, svpOn, svpOne, svpPace, svpPage, svpParts, svpPicFit, svpPicIn, svpPicUrl, svpPost, svpPull, svpRatio, svpReal, svpRolls, svpRoot, svpSay, svpSettle, svpSheet, svpShown, svpSkin, svpSoft, svpStopped, svpTabIn, svpTabTo, svpTag, svpToDo, svpToastAt, svpView, svpWhen };
+export { SVP_ICON, SVP_MON, _svpBarOn, _svpInert, _svpLayers, _svpRoute, _svpViews, _svpWide, svpAll, svpAsk, svpAskWho, svpAt, svpBack, svpBars, svpCalm, svpEsc, svpFinger, svpFogOn, svpGo, svpGoAdmin, svpGoes, svpHang, svpHead, svpHere, svpIcon, svpIso, svpLayer, svpMove, svpNow, svpOn, svpOne, svpPace, svpPage, svpParts, svpPicFit, svpPicIn, svpPicUrl, svpPost, svpPull, svpRatio, svpReal, svpRolls, svpRoot, svpSay, svpSettle, svpSheet, svpShown, svpSkin, svpSoft, svpStopped, svpTabIn, svpTabTo, svpTag, svpToDo, svpToastAt, svpView, svpWhen };
