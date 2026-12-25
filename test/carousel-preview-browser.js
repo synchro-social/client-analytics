@@ -379,6 +379,31 @@ async function openClientMonth(browser, origin, { width, height }) {
       ok(await page.locator('#calNotesStage .sv-car-frame').evaluate(f => !f.classList.contains('is-turning') && getComputedStyle(f.querySelector('img')).opacity === '1'), 'staff: a list that fails right after a press leaves the first picture on show');
       await page.locator('.cal-comments-close').click();
       ok(errors.length === 0, 'staff: page errors ' + errors.join(' | '));
+      // THE NEXT OPENING (24 Dec 2026): the cover is there before the server answers, and the server is still asked.
+      const KEPT = 'syncview_carousel_covers_v1';
+      await page.waitForFunction(([k, id]) => (localStorage.getItem(k) || '').includes(id), [KEPT, FILE_IDS[0]], { timeout: 5000 });
+      ok(!(await page.evaluate(k => localStorage.getItem(k), KEPT)).includes(folderIdOf(PRIVATE_URL)), 'staff: only covers that could be shown are kept');
+      const again = await ctx.newPage();
+      const waiting = [];
+      await again.route('**/functions/v1/thumbnail-folder-resolve*', route => (route.request().method() === 'POST' ? void waiting.push(route) : route.fallback()));
+      await again.goto(origin + '/index.html#calendar', { waitUntil: 'domcontentloaded' });
+      await again.waitForFunction(() => typeof navTo === 'function');
+      await again.evaluate(() => navTo('calendar'));
+      await again.locator('#calView').waitFor();
+      await again.evaluate(({ posts, client }) => {
+        _calInvalidateActiveLoad(); calState.loading = false; calState.error = ''; calState.client = client; calState.posts = posts;
+        calState.view = 'month'; calState.monthFilter = 'all'; calState.statusFilter = 'all'; _calSavePins([client]); _calRenderShell(); _calRenderBody();
+      }, { posts: rows(SLUG).filter(r => r.name), client: CLIENT });
+      const mini = again.locator('.cal-month-pill', { hasText: 'Carousel shared' }).locator('.sv-car-mini');
+      await mini.waitFor({ timeout: 10000 });
+      ok((await mini.textContent()).includes('3') && waiting.some(r => r.request().postDataJSON().folder_url === SHARED_URL), 'staff: the next opening shows the cover while the server is still being asked');
+      for (const r of waiting.splice(0)) await r.fulfill({ headers: CORS, json: r.request().postDataJSON().folder_url === SHARED_URL ? { ok: true, state: 'ok', count: 5, first_file_id: FILE_IDS[1] } : { ok: true, state: 'not_shared' } });
+      await again.waitForFunction(() => [...document.querySelectorAll('.cal-month-pill .sv-car-mini')].some(m => m.textContent.includes('5')), null, { timeout: 5000 });
+      ok(true, 'staff: a changed folder replaces the kept cover');
+      await again.waitForFunction(([k, id]) => (localStorage.getItem(k) || '').includes(id), [KEPT, FILE_IDS[1]], { timeout: 5000 });
+      await again.evaluate(() => _syncviewStaffPurgeSensitiveState());
+      ok(await again.evaluate(k => localStorage.getItem(k), KEPT) === null, 'staff: signing out forgets the covers');
+      await again.close();
       await ctx.close();
     }
 

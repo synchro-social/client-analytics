@@ -283,7 +283,7 @@ function expect(value, message) { if (!value) throw new Error(marker() + message
     // including on this file's own TEST-override case, which asserted a `401` was
     // correct behavior while never actually executing.
     else if (table === 'deliverables' || table === 'production_deliverables_browser_v1') {
-      const idFilter = String(url.searchParams.get('id') || '').replace(/^eq\./, '');
+      const idFilter = String(url.searchParams.get('id') || '').replace(/^(eq\.|(gte|gt|lt)\..*)/, '');
       rows = idFilter ? deliverables.filter(row => row.id === idFilter) : deliverables;
       const select = String(url.searchParams.get('select') || '');
       // The bulk `id,brief` and focused `id,brief,updated_at` REST branches

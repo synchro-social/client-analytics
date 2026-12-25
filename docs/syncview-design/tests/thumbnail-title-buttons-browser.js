@@ -163,7 +163,7 @@ async function runCase(mode) {
         return { key, value: { video: 'syncview', graphics: 'syncview' } };
       }).filter(Boolean);
     } else if (table === 'deliverables' || table === 'production_deliverables_browser_v1') {
-      const idFilter = String(url.searchParams.get('id') || '').replace(/^eq\./, '');
+      const idFilter = String(url.searchParams.get('id') || '').replace(/^(eq\.|(gte|gt|lt)\..*)/, '');
       rows = idFilter ? deliverables.filter(r => r.id === idFilter) : deliverables;
     }
     await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(rows) });

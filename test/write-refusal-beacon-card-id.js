@@ -83,6 +83,7 @@ function grabConst(name) {
     // The real send path, with its first dependency refusing.
     'const _writeUiLegacyResumeOwnerCurrent = () => true;',
     'const _writeUiSourceTime = value => String(value || "");',
+    'const _writeUiRecentAuthority = () => null;',
     'async function _writeUiRefreshAuthority() { throw _writeUiGatewayError(409, "status_reapply_required"); }',
     'async ' + grabFunc('_writeUiGatewayPost'),
     'this._writeUiGatewayPost = _writeUiGatewayPost; this._writeUiTagDiagIds = _writeUiTagDiagIds;',

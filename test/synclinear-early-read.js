@@ -47,7 +47,7 @@ const headFilter = (block.match(/&or=\(status\.not\.in\.\(([^)]+)\),status\.is\.
 ok(headFilter === terminal, 'the live filter lists exactly PROD_CACHE_TERMINAL, in order');
 ok(/const PROD_LIVE_FILTER = 'or=\(status\.not\.in\.\(' \+ PROD_CACHE_TERMINAL\.join\(','\) \+ '\),status\.is\.null\)';/.test(SRC),
   'and the app still builds PROD_LIVE_FILTER in that same shape');
-ok(/&limit=1000&order=id\.asc/.test(block) && /_prodRestRows\('batches', PROD_BATCH_SELECT, '', 1000, 25, \{ keysetColumn: 'id' \}\)/.test(fs.readFileSync(path.join(ROOT, 'src/index/250-production-controls-data.js.part'), 'utf8')),
+ok(/&limit=1000&order=id\.asc/.test(block) && /_prodRestRows\('batches', PROD_BATCH_SELECT, '', 1000, 25, \{ keysetColumn: 'id', cuts: PROD_BATCH_CUTS \}\)/.test(fs.readFileSync(path.join(ROOT, 'src/index/250-production-controls-data.js.part'), 'utf8')),
   'both are the first page of a 1,000-row keyset walk, as the loader asks');
 ok(/apikey: pdKey, Authorization: 'Bearer ' \+ pdKey, Accept: 'application\/json'/.test(block)
   && /function _prodHeaders\(\) \{\s*return \{ apikey: CAL_SUPABASE_ANON_KEY, Authorization: 'Bearer ' \+ CAL_SUPABASE_ANON_KEY, Accept: 'application\/json' \};/.test(SRC),

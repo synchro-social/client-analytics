@@ -306,7 +306,7 @@ async function createEnv(opts = {}) {
     }
     if (p === '/rest/v1/batches') return json(route, 200, S.batches.map(b => ({ ...b })));
     if (p === '/rest/v1/production_deliverables_browser_v1' || p === '/rest/v1/deliverables') {
-      const idf = (sp.get('id') || '').replace(/^eq\./, '');
+      const idf = (sp.get('id') || '').replace(/^(eq\.|(gte|gt|lt)\..*)/, '');
       const rows = idf ? S.deliv.filter(d => d.id === idf) : S.deliv;
       return json(route, 200, rows.map(d => ({ ...d })));
     }
