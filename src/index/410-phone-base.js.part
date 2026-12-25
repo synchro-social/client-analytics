@@ -77,8 +77,9 @@ import { svpRimSet } from './450-phone-menu.js';
     const _svpRuns = new Set(), svpStopped = () => !!_svpStop1;
     const svpFinger = e => [...e.touches].find(t => t.identifier === _svpF?.id) || e.touches[0];
     function _svpFingerOn(root) {
-        const ours = e => root.contains(e.target) || e.target.id === 'svpRim', its = e => !e.bubbles || !e.changedTouches || [...           // no bubbles: the edge tells a list about its finger (450)
-            e.changedTouches].some(t => t.identifier === _svpF?.id);
+        const ours = e => root.contains(e.target) || e.target.id === 'svpRim';
+        // One without bubbles is no finger of its own: the edge tells a list about it (450).
+        const its = e => !e.bubbles || !e.changedTouches || [...e.changedTouches].some(t => t.identifier === _svpF?.id);
         const lost = e => {
             const F = _svpF, near = !F || F.node.isConnected ? null : F.path.find(n => n.isConnected);
             near?.dispatchEvent(Object.assign(new Event(e.type, { bubbles: true, cancelable: true }), { touches: e.touches, targetTouches: e.targetTouches, changedTouches: e.changedTouches }));
@@ -456,7 +457,7 @@ import { svpRimSet } from './450-phone-menu.js';
             // On a slow phone what closes is still there after that time: it takes no tap at all.
             if (e.target.closest('[data-gone]')) { e.stopPropagation(); e.preventDefault(); return; }
             // Laid on a list that rolled, and rested there: that is no tap. (A short one the browser takes back itself.)
-            if (_svpStop1?.roll && e.isTrusted && performance.now() - _svpStop1.at > 350) { e.stopPropagation(); e.preventDefault(); return; }
+            if (_svpStop1?.roll && e.isTrusted && e.detail && performance.now() - _svpStop1.at > 350) { e.stopPropagation(); e.preventDefault(); return; }
             if (performance.now() < _svpCalmUntil && svpReal(e) && e.target.closest('.svp-sheet, .svp-scrim, .svp-page, .svp-open')) { e.stopPropagation(); e.preventDefault(); return; }
             // Under a Back button lies the header, or a post: the second half of a double tap must not open the menu or that post.
             const back = e.target.closest('[data-svp=back]');
