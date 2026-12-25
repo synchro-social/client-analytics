@@ -1,4 +1,4 @@
-import { _toastEl, hideToast, showToast, svAreaRegister } from './040-shared-briefs.js';
+import { SV_SKELETON_SEL, _toastEl, hideToast, showToast, svAreaRegister } from './040-shared-briefs.js';
 import { currentNav } from './065-core-nav-intake-state.js';
 import { navTo } from './092-core-submit-form-navigation.js';
 import { _syncviewStaffIdentityForHeaders, _syncviewStaffIdentityLoad } from './100-onboarding-staff-controls.js';
@@ -366,7 +366,7 @@ import { svpRimSet } from './450-phone-menu.js';
     const svpOn = fn => { _svpHeard.push(fn); };          // fn(kind, data) for anything the app tells (003 svpTell)
     const svpHere = () => _svpOn && _svpHere;
     // Leaves every sheet and page first, in the browser's history too, then goes.
-    const svpGo = (page, before) => window.svpStep.leave(() => { if (page === 'kasper') return _svpGoKasper(); before?.(); if (currentNav !== page) navTo(page); else { _svpViews[page]?.top?.(); if (before) _svpRoute(); } });
+    const svpGo = (page, before) => { _svpCover(page); window.svpStep.leave(() => { if (page === 'kasper') return _svpGoKasper(); before?.(); if (currentNav !== page) navTo(page); else { _svpViews[page]?.top?.(); if (before) _svpRoute(); } }); };
     /* Kasper's review and the admin's pages (Hiring, Clients...) are one page of the app, which stays at the section used
        last. Here each is a place of its own: every way to one of them says which. */
     function _svpGoKasper(tab = 'review') {
@@ -375,7 +375,39 @@ import { svpRimSet } from './450-phone-menu.js';
         else if (was !== tab) { _kasperGotoTab(tab); _svpRoute(); }
         else _svpViews.kasper?.top?.();
     }
-    const svpGoAdmin = tab => window.svpStep.leave(() => _svpGoKasper(tab));
+    const svpGoAdmin = tab => { _svpCover('kasper', tab); window.svpStep.leave(() => _svpGoKasper(tab)); };
+    /* A place the app draws itself takes a slow phone a while, and until then the last place stood there, then the
+       computer's grey columns. So its name and its lines in grey (030) stand at the tap, over all that, until its own
+       words are there. The app did not go there: what was there comes back. */
+    function _svpCover(page, tab) {
+        const main = svpOne('.svp-main'), of = _svpViews[page], here = () => currentNav === page && (!tab || _kasperState.tab === tab);
+        const was = main && svpOne(':scope > [data-v=wait]', main);
+        if (!_svpOn || !main || _isClientLink || here() || was?.dataset.of === page + (tab || '')) return;
+        was?.remove();
+        if (!tab && (page === 'kasper' || of && of.on?.() !== false)) return;
+        const el = document.createElement('div');
+        el.className = 'svp-v'; el.dataset.v = 'wait'; el.dataset.of = page + (tab || ''); el.setAttribute('aria-hidden', 'true');
+        el.innerHTML = `<div class="svp-grey">${window.svpGreyHtml(tab ? 'kasper/' + tab : page)}</div>`;
+        for (const x of main.children) x.hidden = true;
+        main.append(el);
+        svpHead(...tab ? [window.svpAdmin[tab], false] : window.svpOldTitle?.(page) || [window.svpNames[page] || 'SyncView', page === 'production' && 'views']);
+        _svpBarOn(page, !tab);
+        const box = document.getElementById('content'), t0 = performance.now(), grey = n => { const r = n.getBoundingClientRect(); return r.height > 0 && r.top < innerHeight; };
+        let went = false, asked = 0;
+        const look = () => {
+            asked = 0;
+            const on = here(), late = performance.now() - t0 > 8000;
+            went ||= on;
+            if (el.isConnected && !late && (on ? !box.innerText.trim() || [...box.querySelectorAll(SV_SKELETON_SEL)].some(grey) : !went)) return;
+            eyes.disconnect(); clearInterval(tick);
+            if (!on) { if (el.isConnected) { el.remove(); _svpRoute(); } return; }
+            el.style.pointerEvents = 'none';
+            svpMove(el, [{ opacity: 1 }, { opacity: 0 }], 100).finished.catch(() => {}).then(() => el.remove());
+        };
+        // It looks when the page changes, in the same frame; the clock is for what changes without that.
+        const eyes = new MutationObserver(() => { asked ||= requestAnimationFrame(look); }), tick = setInterval(look, 400);
+        eyes.observe(box, { childList: true, subtree: true });
+    }
     // Kasper's other pages (Hiring, Clients…) are not his Review: they light nothing.
     const _svpBarOn = (page, own = true) => svpAll('.svp-bar button').forEach(b => { if (own && b.dataset.svpGo === page) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); });
     /* A tap on the bar. The button and, when it is drawn already, the place itself show at once; the app makes its own page
@@ -385,6 +417,7 @@ import { svpRimSet } from './450-phone-menu.js';
         const def = _svpViews[page], v = svpOne(`.svp-main > [data-v="${page}"]`), head = v && def.on?.() !== false && (def.head ? def.head() : [def.title || '', false]);
         _svpTapped = page;
         _svpBarOn(page);
+        _svpCover(page);
         if (head && document.documentElement.classList.contains('svp-own')) { for (const x of v.parentNode.children) x.hidden = x !== v; svpHead(...head); }
         requestAnimationFrame(() => setTimeout(() => { if (_svpTapped === page) svpGo(page); }));
     }
@@ -416,7 +449,8 @@ import { svpRimSet } from './450-phone-menu.js';
         const fresh = _svpHere !== page;
         _svpHere = page;
         svpRimSet();
-        for (const v of main.children) v.hidden = v.dataset.v !== page;
+        if (own) svpOne(':scope > [data-v=wait]', main)?.remove();
+        for (const v of main.children) v.hidden = v.dataset.v !== page && v.dataset.v !== 'wait';
         const me = _syncviewStaffIdentityForHeaders() || _syncviewStaffIdentityLoad();
         // The third button is SyncLinear for who has no inbox (030).
         const bar = svpOne('.svp-bar:not(.svp-c-bar)'), own1 = bar && svpOne('[data-svp-go=kasper]', bar), first = window.svpFirst(me?.member?.name);

@@ -131,6 +131,8 @@ import { svpCan } from './450-phone-menu.js';
             : page === 'tiktok-upload' && _svpOldPost() ? _svpOldPost().getAttribute('value') : page === 'templates' ? el('.tpl-client-name')?.textContent.trim() || (el('.tpl-index-title') ? '' : shared) : shared;
         return { page, all, name: name || '' };
     };
+    // The same for a page that is only being opened (410): its title, whether that can be changed, and the small word under it.
+    window.svpOldTitle = page => _svpOldName[page] && page !== 'home' ? [svSharedClientGet() || (/^(filming-plans|client-credentials)$/.test(page) ? 'All clients' : 'Pick a client'), true, _svpOldName[page]] : null;
     // Another client on the page itself. false: the app's own switch does it (095).
     window.svpOldPick = name => {
         const of = window.svpOldOf();
