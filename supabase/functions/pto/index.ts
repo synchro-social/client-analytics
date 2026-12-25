@@ -22,6 +22,7 @@ import {
   ptoPolicyToday,
 } from "./policy.js";
 import { rosterEntryFor } from "../_shared/time-off-cover.mjs";
+import { withStaffPass } from "../_shared/staff-pass.ts";
 
 export { computePtoBalance, countPtoDays, ptoFixedHolidays, ptoPolicyToday } from "./policy.js";
 
@@ -1251,7 +1252,7 @@ async function setStartDate(
   });
 }
 
-Deno.serve(async (req: Request): Promise<Response> => {
+Deno.serve(withStaffPass(async (req: Request): Promise<Response> => {
   if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: CORS });
   if (req.method !== "GET" && req.method !== "POST") {
     return json({ ok: false, error: "method_not_allowed" }, 405);
@@ -1334,4 +1335,4 @@ Deno.serve(async (req: Request): Promise<Response> => {
     console.error("pto function failed", error);
     return json({ ok: false, error: "pto_service_failed" }, 500);
   }
-});
+}));

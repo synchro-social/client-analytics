@@ -66,6 +66,7 @@ import {
   browserWriteAuthResponse,
   normalizeBrowserWriteClient,
 } from "../_shared/browser-write-auth.ts";
+import { withStaffPass } from "../_shared/staff-pass.ts";
 
 const DEFAULT_MODEL = "claude-sonnet-5-5";
 const CLAIM_LIMIT = 40;
@@ -382,7 +383,7 @@ async function handleBrowser(req: Request): Promise<Response> {
   }
 }
 
-Deno.serve(async (req) => {
+Deno.serve(withStaffPass(async (req) => {
   if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: CORS });
   if (req.method !== "POST") return json({ ok: false, error: "method not allowed" }, 405);
   if (!req.headers.get("x-thumbnail-titles-key") && req.headers.get("x-syncview-key")) return await handleBrowser(req);
@@ -455,4 +456,4 @@ Deno.serve(async (req) => {
   }
   // Counts only: never a title, a slug or an id in the response or the logs.
   return json({ ok: true, queued_new: Number(queued || 0), claimed: (claimed || []).length, clients: byClient.size, resumed_runs: resumed, ...counts });
-});
+}));

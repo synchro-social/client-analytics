@@ -21,6 +21,7 @@ import { authorizeStaffKey, staffAuthFailureStatus } from "../_shared/staff-role
 import { googleToken, serviceAccount } from "../_shared/roster-sheet-copy.mjs";
 import { createClient } from "npm:@supabase/supabase-js@2.49.8";
 import { cancelTiktokUpload, firstQueue, sheetQueue, tableQueue } from "./logic.mjs";
+import { withStaffPass } from "../_shared/staff-pass.ts";
 
 const PFM = "https://api.postforme.dev/v1";
 const PFM_TIMEOUT_MS = 25000;
@@ -54,7 +55,7 @@ function pfmClient(key: string) {
   };
 }
 
-Deno.serve(async (req) => {
+Deno.serve(withStaffPass(async (req) => {
   if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: CORS });
   if (req.method !== "POST") return json({ ok: false, error: "method not allowed" }, 405);
 
@@ -89,4 +90,4 @@ Deno.serve(async (req) => {
     // The queue could not be read, so nothing was cancelled anywhere.
     return json({ ok: false, code: "cancel_failed", message: "Cancel failed, try again.", detail: e instanceof Error ? e.message : String(e) }, 502);
   }
-});
+}));

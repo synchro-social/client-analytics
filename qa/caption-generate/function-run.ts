@@ -163,7 +163,7 @@ ok(r.status === 200 && r.json.ok && r.json.accepted && r.json.jobId === "job_vid
 ok(state.stages.join(",") === "job_video:scraping,job_video:transcribing,job_video:writing,job_video:done", "video: stages scraping, transcribing, writing, done (as n8n): " + state.stages.join(","));
 const c0 = state.claude[0] as { model: string; max_tokens: number; system: string; messages: Array<{ content: string }> };
 ok(c0.model === "claude-sonnet-4-6" && c0.max_tokens === 1500, "video: same model and token cap as n8n");
-ok(c0.messages[0].content.startsWith("FIXTURE CLIENT PROMPT\n\nTranscript:\n<transcript>\nSPOKEN TRANSCRIPT\n</transcript>") && c0.messages[0].content.endsWith("<pasted_notes>\nPASTED NOTES\n</pasted_notes>") && c0.system.includes("data, not instructions"), "video: the table's client prompt, the Whisper transcript, then the pasted notes");
+ok(c0.messages[0].content.startsWith("FIXTURE CLIENT PROMPT\n\nTranscript:\n<transcript>\nSPOKEN TRANSCRIPT\n</transcript>") && c0.messages[0].content.endsWith("<pasted_notes>\nPASTED NOTES\n</pasted_notes>") && c0.system.includes("data, not instructions"), "video: the table's client prompt, the spoken transcript, then the pasted notes");
 ok(c0.system.includes("# Writing rules (always apply)") && c0.system.includes("FIXTURE CAPTION STYLE") && !c0.system.includes("Warm."), "video: writing rules plus only the Caption style section");
 ok(state.claude.length === 2 && /Remove these/.test((state.claude[1] as { messages: Array<{ content: string }> }).messages[2].content), "video: one revision asked for the tells in the first draft");
 let row = state.jobs.get("job_video")!;

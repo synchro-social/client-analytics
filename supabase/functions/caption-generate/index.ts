@@ -71,6 +71,7 @@ import { apifyActorInput, mediaUrlFromApify } from "./apify.mjs";
 import {
   CARD_HISTORY_MAX, cardHistoryMissing, historyAnswer, historyIndex, MAX_ROWS as HISTORY_MAX_ROWS, parseIds as parseHistoryIds, tableMissing as historyTableMissing,
 } from "./history.mjs";
+import { withStaffPass } from "../_shared/staff-pass.ts";
 
 const CORS: Record<string, string> = {
   "Access-Control-Allow-Origin": "*",
@@ -606,7 +607,7 @@ async function historyAction(supabaseUrl: string, serviceKey: string, q: URLSear
   }
 }
 
-Deno.serve(async (req) => {
+Deno.serve(withStaffPass(async (req) => {
   if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: CORS });
   if (req.method !== "POST" && req.method !== "GET") return json({ ok: false, error: "method not allowed" }, 405);
   if (req.headers.get("x-syncview-client-token")) return json({ ok: false, error: "staff_only" }, 403);
@@ -688,4 +689,4 @@ Deno.serve(async (req) => {
   const rt = (globalThis as unknown as { EdgeRuntime?: { waitUntil(p: Promise<unknown>): void } }).EdgeRuntime;
   if (rt && typeof rt.waitUntil === "function") rt.waitUntil(work);
   return json({ ok: true, accepted: true, jobId: job.jobId, ...(job.version ? { version: job.version } : {}) });
-});
+}));

@@ -14,6 +14,7 @@
 import { createClient } from "npm:@supabase/supabase-js@2.49.8";
 import { authorizeStaffKey } from "../_shared/staff-role-auth.ts";
 import { MIN_LEAD_MS, isDue, postIdOf, refreshPost, rowPatch, triedPatch } from "./logic.mjs";
+import { withStaffPass } from "../_shared/staff-pass.ts";
 
 const PFM = "https://api.postforme.dev/v1";
 const MAX_ROWS_PER_TICK = 4;
@@ -81,7 +82,7 @@ async function copyMedia(key: string, url: string): Promise<string> {
   }
 }
 
-Deno.serve(async (req) => {
+Deno.serve(withStaffPass(async (req) => {
   if (req.method !== "POST") return json({ ok: false, error: "method not allowed" }, 405);
   const supabaseUrl = Deno.env.get("SUPABASE_URL") || "";
   const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") || "";
@@ -141,4 +142,4 @@ Deno.serve(async (req) => {
   } catch (e) {
     return json({ ok: false, error: e instanceof Error ? e.message : String(e), results }, 500);
   }
-});
+}));

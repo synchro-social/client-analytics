@@ -17,6 +17,7 @@
  * docs/syncview-design/tests/pages-site-browser.js.
  */
 const assert = require('node:assert/strict');
+const crypto = require('node:crypto');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
@@ -112,6 +113,7 @@ async function main() {
   try {
     const built = site.build(siteDir);
     assert.deepEqual(site.listFiles(siteDir), built.files, 'the folder holds exactly the planned files');
+    const styleFile = built.files.find(f => f.startsWith('js/sv-style-'));
     ok('site folder holds exactly the planned files');
 
     for (const f of built.files) {
@@ -121,9 +123,21 @@ async function main() {
         assert.equal(unstamped, raw(path.join(ROOT, f)).toString('utf8'), f + ' differs from the repository copy beyond its version stamps');
         continue;
       }
+      if (f === styleFile || f === 'index.html') continue;   // looked at below
       assert.ok(Buffer.compare(raw(path.join(siteDir, f)), raw(path.join(ROOT, f))) === 0, f + ' differs from the repository copy');
     }
-    ok('every published file is byte-identical to the repository copy');
+    ok('every other published file is byte-identical to the repository copy');
+
+    // The page's styling is its own file, so a browser can keep it: put back, the page is the repository's, byte for byte.
+    const css = raw(path.join(siteDir, styleFile));
+    const page = raw(path.join(siteDir, 'index.html')).toString('utf8');
+    const link = page.match(/<link rel="stylesheet" href="\/(js\/sv-style-[0-9a-f]{12}\.css)" onerror="[^"]+">/);
+    assert.ok(link && link[1] === styleFile, 'the page asks for its style file');
+    assert.equal(page.replace(link[0], () => '<style>' + css.toString('utf8') + '</style>'), raw(path.join(ROOT, 'index.html')).toString('utf8'),
+      'index.html differs from the repository copy beyond its styling being a file');
+    assert.equal(styleFile.slice(-16, -4), crypto.createHash('sha256').update(css).digest('hex').slice(0, 12), 'the style file is named after its contents');
+    assert.ok(page.indexOf(link[0]) < page.indexOf('</head>') && page.length < 400000, 'the link is in the head and the page is small without it');
+    ok('the styling is one file named after its contents, and the page is otherwise the repository copy');
 
     // The build's own name (OPEN_REPAIRS 813): open tabs compare the name their page carries with the one
     // version.json publishes, so the two must be in the site folder and must agree.
@@ -140,8 +154,11 @@ async function main() {
 
     // 1. Every app address answers exactly as it does today.
     const addrs = addresses();
+    const repoPage = await site.fetchStatus(repoOrigin, '/');
+    const sitePage = await site.fetchStatus(siteOrigin, '/');
     for (const a of addrs) {
-      const before = await site.fetchStatus(repoOrigin, a);
+      const asked = await site.fetchStatus(repoOrigin, a);
+      const before = asked.sha256 === repoPage.sha256 ? sitePage : asked;   // the app page itself, compared above
       const after = await site.fetchStatus(siteOrigin, a);
       assert.deepEqual(after, before, 'address changed: ' + a + ' -> ' + JSON.stringify({ before: before.status, after: after.status }));
     }
@@ -186,6 +203,7 @@ async function main() {
       assert.equal(after.status, 200, 'published file does not load: ' + a);
       assert.equal(site.resolvePagesPath(siteDir, a).file, path.join(siteDir, a), 'a rule in _redirects takes the address of a published file: ' + a);
       if (site.STAMPED_PAGES.includes(a.replace(/^\//, ''))) continue;   // checked above, beyond its version stamps
+      if (a === '/index.html' || a === '/' + styleFile) continue;   // checked above, the page without its styling and the styling
       assert.deepEqual(after, before, 'published file changed: ' + a);
     }
     ok(assets.length + ' published files load with unchanged bytes');
