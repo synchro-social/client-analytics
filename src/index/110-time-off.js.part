@@ -834,7 +834,8 @@ import { _kasperFallbackToReview, _kasperGotoTab, _kasperSetTabCount, _kasperSta
         const members = _ptoAdminMemberRows(overview);
         const writeLocked = _ptoAdminState.writeOutcomeUnknown;
         _kasperSetTabCount('time-off', pending.length);
-        const queue = pending.length ? pending.map(row => '<article class="pto-request-card type-' + _svTone(row.type === 'floating_holiday' ? 'floating' : row.type) + '" data-pto-request-id="' + _ptoAttr(row.id) + '"><div class="pto-request-top"><div><div class="pto-request-name">' + _ptoEsc(row.member_name || row.name || 'Team member') + '</div><div class="pto-request-meta">' + _ptoTypePill(row.type) + '<span>' + _ptoEsc(_ptoFmtDate(row.start_date, { month: 'short', day: 'numeric' })) + ' – ' + _ptoEsc(_ptoFmtDate(row.end_date, { month: 'short', day: 'numeric', year: 'numeric' })) + ' · ' + _ptoFmtDays(row.days) + ' days</span></div></div>' + _ptoStatusHtml(row.status || 'pending') + '</div>' + (row.note ? '<div class="pto-request-note">' + _ptoEsc(row.note) + '</div>' : '') + '<div class="pto-decision"><input type="text" maxlength="1000" data-pto-decision-note placeholder="Decision note (optional)" aria-label="Decision note for ' + _ptoAttr(row.member_name || row.name || 'request') + '"><button class="approve" type="button"' + (writeLocked ? ' disabled' : '') + ' onclick="_ptoAdminDecide(' + _jsAttrArg(row.id) + ',\'approved\',this)">Approve</button><button class="deny" type="button"' + (writeLocked ? ' disabled' : '') + ' onclick="_ptoAdminDecide(' + _jsAttrArg(row.id) + ',\'denied\',this)">Deny</button></div></article>').join('') : '<div class="pto-empty">No pending requests.</div>';
+        const calEvents = _ptoCalEvents(overview);
+        const queue = pending.length ? pending.map(row => '<article class="pto-request-card type-' + _svTone(row.type === 'floating_holiday' ? 'floating' : row.type) + '" data-pto-request-id="' + _ptoAttr(row.id) + '"><div class="pto-request-top"><div><div class="pto-request-name">' + _ptoEsc(row.member_name || row.name || 'Team member') + '</div><div class="pto-request-meta">' + _ptoTypePill(row.type) + '<span>' + _ptoEsc(_ptoFmtDate(row.start_date, { month: 'short', day: 'numeric' })) + ' – ' + _ptoEsc(_ptoFmtDate(row.end_date, { month: 'short', day: 'numeric', year: 'numeric' })) + ' · ' + _ptoFmtDays(row.days) + ' days</span>' + _ptoRequestContextHtml(row, overview, calEvents) + '</div></div>' + _ptoStatusHtml(row.status || 'pending') + '</div>' + (row.note ? '<div class="pto-request-note">' + _ptoEsc(row.note) + '</div>' : '') + '<div class="pto-decision"><input type="text" maxlength="1000" data-pto-decision-note placeholder="Decision note (optional)" aria-label="Decision note for ' + _ptoAttr(row.member_name || row.name || 'request') + '"><button class="approve" type="button"' + (writeLocked ? ' disabled' : '') + ' onclick="_ptoAdminDecide(' + _jsAttrArg(row.id) + ',\'approved\',this)">Approve</button><button class="deny" type="button"' + (writeLocked ? ' disabled' : '') + ' onclick="_ptoAdminDecide(' + _jsAttrArg(row.id) + ',\'denied\',this)">Deny</button></div></article>').join('') : '<div class="pto-empty">No pending requests.</div>';
         const upcomingRows = upcoming.length ? upcoming.map(row => '<div class="pto-upcoming-row"><div><strong>' + _ptoEsc(row.member_name || row.name || 'Team member') + '</strong><div class="pto-request-meta">' + _ptoTypePill(row.type) + '<span>' + _ptoEsc(_ptoFmtDate(row.start_date, { month: 'short', day: 'numeric' })) + ' – ' + _ptoEsc(_ptoFmtDate(row.end_date, { month: 'short', day: 'numeric', year: 'numeric' })) + ' · ' + _ptoFmtDays(row.days) + ' days</span></div></div><button class="pto-row-btn" type="button"' + (writeLocked ? ' disabled' : '') + ' onclick="_ptoAdminCancel(' + _jsAttrArg(row.id) + ',this)">Cancel leave</button></div>').join('') : '<div class="pto-empty">No upcoming approved leave.</div>';
         const covers = _ptoAdminCovers(overview);
         const coverHtml = covers.length ? '<div class="pto-admin-section-break"><div><div class="pto-admin-title">Who covers</div><div class="pto-admin-sub">On those days the person you pick also sees their clients on Today, in the client menu and in Messages. It ends by itself.</div></div></div><div class="pto-upcoming-list">' + covers.map(row => _ptoCoverRowHtml(row, overview, writeLocked)).join('') + '</div>' : '';
@@ -878,6 +879,29 @@ import { _kasperFallbackToReview, _kasperGotoTab, _kasperSetTabCount, _kasperSta
             + '</div></div>';
         _ptoAdminPutBackTyped();
         _ptoLogSync(false);
+    }
+    /* Beside the dates of a request (Sidney, 25 Dec 2026): the days left and who else is away then, so an approval needs
+       no scrolling. The server counts the days at the request's first day, as it does when an approval is saved; an
+       older server sends none, and then nothing is said about them. */
+    function _ptoRequestContextHtml(row, overview, events) {
+        const parts = [];
+        if (row.available != null) {
+            const left = _ptoNumber(row.available), after = left - _ptoNumber(row.days);
+            const kind = { wellness: 'wellness ', sick: 'sick ', floating_holiday: 'floating holiday ' }[row.type] || '';
+            const count = value => String(Math.round(value * 100) / 100);
+            parts.push(count(left) + ' ' + kind + (left === 1 ? 'day' : 'days') + ' left, ' + (after < 0 ? 'not enough for this' : count(after) + ' after this'));
+        }
+        const name = value => String(value || '').trim().toLowerCase();
+        const away = events.filter(event => (event.member_id ? event.member_id !== String(row.member_id) : name(event.name) !== name(row.member_name))
+            && !svIsRobotName(event.name)).map(event => {
+            const from = event.start > row.start_date ? event.start : row.start_date, to = event.end < row.end_date ? event.end : row.end_date;
+            if (to < from || !_ptoCountRequestDays(from, to, overview.holidays)) return '';
+            const day = iso => _ptoFmtDate(iso, { month: 'short', day: 'numeric' });
+            const when = from === row.start_date && to === row.end_date ? '' : ' ' + (from === to ? day(from) : day(from) + ' to ' + day(to));
+            return event.name + when + (event.status === 'pending' ? ' (asked, not approved)' : '');
+        }).filter(Boolean);
+        parts.push(away.length ? 'Also away: ' + away.slice(0, 3).join(', ') + (away.length > 3 ? ' and ' + (away.length - 3) + ' more' : '') : 'Nobody else away');
+        return parts.map(part => '<span data-pto-context>' + _ptoEsc(part) + '</span>').join('');
     }
     /* ── Who covers (Sidney, 23 Dec 2026) ─────────────────────────────────
        One line per approved leave of someone who runs clients, until it is

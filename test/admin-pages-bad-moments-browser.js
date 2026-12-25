@@ -11,6 +11,8 @@
  *   4  Clients: a line that drops while a client is created, moved or edited never says "Nothing was made" or "Nothing
  *      was changed": nobody knows yet.
  *
+ *   5  Time Off (admin): a request says the days left and who else is away then, and says nothing about days it was not told.
+ *
  * Every backend answer is local; the live Sales Intake address is never reached. Made-up people and clients only.
  */
 const { chromium } = require('playwright');
@@ -20,6 +22,8 @@ const { seedStaffIdentity } = require('../qa/staff-gate-seed.js');
 const cors = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': '*' };
 const ADMIN = { id: '00000000-0000-4000-8000-000000000301', name: 'Kit Admin', role: 'admin', team: null, active: true };
 const day = n => { const d = new Date(); d.setHours(12, 0, 0, 0); d.setDate(d.getDate() + n); return [d.getFullYear(), String(d.getMonth() + 1).padStart(2, '0'), String(d.getDate()).padStart(2, '0')].join('-'); };
+// A Monday far enough on that Monday to Wednesday holds no paid holiday the page is told about.
+const monday = (n => { while (new Date(day(n) + 'T12:00:00').getDay() !== 1) n++; return n; })(12);
 const PEOPLE = [['302', 'Ana Fixture'], ['303', 'Ben Fixture'], ['304', 'Cleo Fixture']].map(([n, name]) => ({ member_id: '00000000-0000-4000-8000-000000000' + n, name, role: 'editor', team: 'video', pto_enabled: true, pto_start_date: day(-400), wellness_available: 5, sick_available: 3 }));
 const request = (id, who, from) => ({ id, member_id: who.member_id, member_name: who.name, type: 'wellness', start_date: day(from), end_date: day(from), days: 1, status: 'pending', note: '', source: 'syncview', requested_at: day(-3) + 'T12:00:00Z' });
 const LOGIN = { id: 'c1', client_slug: 'fixtureclient', client_name: 'Fixture Client', platform: 'instagram', label: '', handle: '@fixture', password: 'made-up-pass', status: 'active', notes: '', source: 'manual', raw_import: null };
@@ -115,6 +119,20 @@ const ok = (value, message) => { if (value) console.log('  ok  ' + message); els
 
     // ── 2 Time Off ──
     await go('time-off', '[data-pto-request-id="r2"]');
+    // ── 5 What a request says beside its dates ──
+    const says = id => page.locator(`[data-pto-request-id="${id}"] [data-pto-context]`).allTextContents();
+    ok((await says('r1')).join() === 'Nobody else away', '5: no days are named when the server sent none: ' + (await says('r1')).join());
+    const [mon, wed] = [monday, monday + 2], plain = st.pto.pending_requests;
+    st.pto.pending_requests = [{ ...request('r1', PEOPLE[0], mon), end_date: day(wed), days: 3, available: 5 }, { ...request('r2', PEOPLE[1], wed), type: 'sick', available: 0.5 }];
+    st.pto.absences = [{ member_name: PEOPLE[2].name, start_date: day(mon - 3), end_date: day(mon + 9) }, { member_name: PEOPLE[1].name, start_date: day(mon + 30), end_date: day(mon + 30) }];
+    await page.evaluate(() => _ptoLoadAdmin(true));
+    await page.waitForFunction(() => document.querySelectorAll('[data-pto-context]').length === 4);
+    const short = await page.evaluate(iso => new Date(iso + 'T12:00:00').toLocaleDateString('en-US', { month: 'short', day: 'numeric' }), day(wed));
+    ok((await says('r1')).join(' | ') === `5 wellness days left, 2 after this | Also away: Cleo Fixture, Ben Fixture ${short} (asked, not approved)`, '5: days left, and who is away on which of those days: ' + (await says('r1')).join(' | '));
+    ok((await says('r2')).join(' | ') === '0.5 sick days left, not enough for this | Also away: Cleo Fixture, Ana Fixture (asked, not approved)', '5: too few days is said: ' + (await says('r2')).join(' | '));
+    st.pto.pending_requests = plain; st.pto.absences = [];
+    await page.evaluate(() => _ptoLoadAdmin(true));
+    await page.waitForFunction(() => document.querySelectorAll('[data-pto-context]').length === 2);
     const note = '[data-pto-request-id="r2"] [data-pto-decision-note]';
     await page.fill(note, 'Please hand over first');
     await page.fill('#ptoAdjustReason', 'Carried over');

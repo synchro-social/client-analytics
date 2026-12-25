@@ -358,6 +358,25 @@ const oldView = await overviewFor(asAdmin);
 ok(noColumn.status === 503 && noColumn.body.error === "cover_not_ready" && (oldView.cover_requests as Row[]).length === 0,
   "before the cover migration: nothing is asked and nothing is written");
 
+// The days left beside a pending request: what an approval is checked against, so counted at the request's first day.
+const nextYear = Number(ptoPolicyToday().slice(0, 4)) + 1;
+const ask = (type: string, from: string, days: number, status = "pending"): Row => {
+  const row: Row = { id: newId(), member_id: OTHER.id, type, start_date: from, end_date: from, days, note: "", status, decided_by: null, decision_note: "", source: "syncview", requested_at: new Date().toISOString(), decided_at: null, cancelled_by: null, cancelled_at: null };
+  tables.pto_requests.push(row);
+  return row;
+};
+tables.pto_requests = [];
+tables.pto_adjustments = [];
+ask("sick", `${nextYear - 1}-01-05`, 2, "approved");
+ask("sick", `${nextYear}-03-01`, 1, "approved");
+const nextSick = ask("sick", `${nextYear}-03-03`, 1), nextFloat = ask("floating_holiday", `${nextYear}-03-04`, 1), unpaid = ask("unpaid", `${nextYear}-03-05`, 1);
+const shown = new Map(((await overviewFor(asAdmin)).pending_requests as Row[]).map((r) => [r.id, r.available]));
+ok(shown.get(nextSick.id) === 2, "a request for next year counts next year's days, not what is left of this one: " + shown.get(nextSick.id));
+ok(shown.get(nextFloat.id) === 1, "a request does not use up its own floating holiday");
+ok(shown.get(unpaid.id) === null, "unpaid leave has no days to count");
+tables.pto_members.find((m) => m.member_id === OTHER.id)!.pto_enabled = false;
+ok(((await overviewFor(asAdmin)).pending_requests as Row[]).every((r) => r.available === null), "and neither has somebody whose Time Off is off");
+
 console.log(`\n${passed} passed, ${failures.length} failed`);
 await db.shutdown();
 if (failures.length) Deno.exit(1);
