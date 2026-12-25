@@ -29,7 +29,10 @@
         #svp .is-card .svp-rvh:has(.svp-c-lost) p { padding-right: 148px; }
         #svp .svp-c-lost { font-weight: 700; color: var(--svp-bad); }
         @media (max-width: 359px) { #svp .is-card .svp-rvc h2 { font-size: 23px; } #svp .is-card .svp-rvh p { font-size: 15px; } }
-        #svp .svp-c-pen { position: absolute; right: 8px; bottom: 8px; display: flex; align-items: center; gap: 8px; height: 44px; padding: 0 14px 0 12px; border-radius: var(--svp-r); font-size: 15px; font-weight: 700; }
+        #svp .svp-c-pen { position: absolute; right: 8px; bottom: 8px; display: flex; align-items: center; gap: 8px; height: 44px; padding: 0 14px 0 12px; border-radius: var(--svp-r); font-size: 15px; font-weight: 700; isolation: isolate; }
+        /* A long caption runs under it: the words end softly above. */
+        #svp .svp-c-pen::before { content: ''; position: absolute; z-index: -1; inset: -20px -8px -8px -100vw; background: linear-gradient(transparent, var(--svp-card) 26px); pointer-events: none; }
+        #svp .svp-c-pen:active { opacity: .6; }
         #svp .svp-rvs:has(> .svp-c-pen) .svp-rvt { padding-bottom: 72px; }
         #svp .svp-c-done { width: 64px; height: 64px; margin-bottom: 10px; border-radius: 50%; display: grid; place-items: center; background: var(--svp-main); color: var(--svp-onmain); }
         #svp .svp-c-done.svp-spin { position: relative; background: none; color: var(--svp-soft); }

@@ -597,9 +597,9 @@ import { svpChanged, svpReview } from './455-phone-review.js';
             if (kind === 'notes') svpCThreadPaint();
             if (kind === 'unsent') svpCGiveBack(d);
             if (kind === 'save' && _svpC.pen) setTimeout(() => _svpC.pen?.look(), 150);      // the save itself is over a moment later
-            // An answer says it on its own part; anything else that did not save says it here.
+            // An answer says it on its own part; a message says it in the conversation; anything else that did not save says it here.
             const S = _calReviewState, mine = k => k.startsWith(d.pid + '|');
-            if (kind === 'save' && d?.state === 'error' && d.pid !== _svpC.pen?.pid && !Object.keys(S.saving).some(k => S.saving[k] && mine(k)) && !Object.keys(S.errors).some(k => S.errors[k] && mine(k)) && ![..._svpC.acted].some(mine)) svpSay(navigator.onLine === false ? 'No internet. Not saved yet.' : `Not saved: ${svpName(svpPost(d.pid))}`, 'Try again', () => svpFix(d.pid), 9000);
+            if (kind === 'save' && d?.state === 'error' && d.pid !== _svpC.pen?.pid && !(_noteOutboxFor(d.pid).length && !_calPendingEdits[d.pid]) && !Object.keys(S.saving).some(k => S.saving[k] && mine(k)) && !Object.keys(S.errors).some(k => S.errors[k] && mine(k)) && ![..._svpC.acted].some(mine)) svpSay(navigator.onLine === false ? 'No internet. Not saved yet.' : `Not saved: ${svpName(svpPost(d.pid))}`, 'Try again', () => svpFix(d.pid), 9000);
         });
         for (const n of ['sv-note-outbox', 'sv-carousel-preview', 'sv-frame-switch', 'online', 'offline']) addEventListener(n, () => { if (svpHere() === 'calendar') svpCPaint(); });
         addEventListener('sv-note-outbox', e => { if (svpHere() === 'calendar') svpCNotesLost(e.detail.pid); });
