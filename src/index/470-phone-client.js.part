@@ -604,12 +604,13 @@ import { svpChanged, svpReview } from './455-phone-review.js';
         });
         for (const n of ['sv-note-outbox', 'sv-carousel-preview', 'sv-frame-switch', 'online', 'offline']) addEventListener(n, () => { if (svpHere() === 'calendar') svpCPaint(); });
         addEventListener('sv-note-outbox', e => { if (svpHere() === 'calendar') svpCNotesLost(e.detail.pid); });
-        // The second tap of a double tap on a button that closed or opened something is not meant for what lies there now.
+        /* The second tap of a double tap on a button that closed something is not meant for what lies there now (410). A client's answer
+           is told to the team at once, so here also when the finger is slow about it; what opens a box is 410's alone. */
         svpRoot().addEventListener('click', e => {
             if (!svpReal(e)) return;
             const was = _svpC.tap, now = performance.now(), n = window.svpStep.size(), on = e.target.closest('.svp-sheet, .svp-page, .svp-rv.is-page');
-            const same = was && Math.hypot(e.clientX - was.x, e.clientY - was.y) < 40, other = was && (was.n !== n || (was.on && (!was.on.isConnected || was.on.inert)));
-            if (same && other && (now - was.at < (n > was.n ? 600 : 1000) || now < _svpC.quiet)) { e.stopImmediatePropagation(); e.preventDefault(); return; }
+            const same = was && Math.hypot(e.clientX - was.x, e.clientY - was.y) < 20, other = was && (was.n !== n || (was.on && (!was.on.isConnected || was.on.inert)));
+            if (same && other && (n <= was.n && now - was.at < 480 || now < _svpC.quiet)) { e.stopImmediatePropagation(); e.preventDefault(); return; }
             _svpC.tap = e.target.closest('[data-svp=back], .svp-scrim') ? null : { x: e.clientX, y: e.clientY, at: now, n, on };
         }, true);
         svpRoot().addEventListener('click', e => {
