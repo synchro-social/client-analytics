@@ -13,6 +13,7 @@
  *   - a pull from the left edge brings the menu or slides a post away, following the finger, and a Back the browser drew
  *     itself (an iPhone's swipe) gets no second movement of ours; a tap there still presses what lies under it;
  *   - one finger is followed, the one that began, also when what it touched is taken away or Back is pressed under it;
+ *   - a post on the finger stays solid, a tab stands whole at once, a double tap does one thing, Back finds the client before;
  *   - what follows a finger goes by its last movement, can be taken hold of on its way, and follows with reduced motion too;
  *   - a post opened from a message closes to Messages in one Back; the home screen icon keeps the choice;
  *   - once open it stays what it is: a key that is lost, the live switch or a choice in another tab count from the next opening;
@@ -716,6 +717,25 @@ function ok(c, m) { if (!c) { failures.push(m); console.error('FAIL  ' + m); } e
     }, pid);
     ok(kept[4] && kept[0] === kept[1] && kept[2] > 0 && kept[2] === kept[3], `a held day opens below with its posts ticked (${kept})`);
     await p6.goBack(); await sleep(500);
+    // Movement that must not be there: a post on the finger that pulses, a page that fades in over nothing, a double tap that opens what lay under.
+    await p6.evaluate(() => { document.querySelector('#svp [data-tab=sheet]').click(); }); await sleep(500);
+    await p6.evaluate((p) => { svpCalShow(p); svpOpen(p); }, pid); await sleep(900);
+    const [solid] = await Promise.all([p6.evaluate(async () => { const e = document.querySelector('#svp .svp-open'), all = new Set(); let hung = 0; for (let i = 0; i < 40; i++) { await new Promise((r) => setTimeout(r, 16)); hung = Math.max(hung, e.querySelector('.svp-media').getBoundingClientRect().top); all.add(getComputedStyle(e).opacity + ' ' + getComputedStyle(e).animationName); } return [hung > 20, [...all].join('|')]; }), finger([195, 200], [195, 260, 160], [195, 262, 700], [195, 205, 160])]);
+    ok(solid.join() === 'true,1 none', `the picture of a post on the finger stays solid (${solid})`);
+    await sleep(500); if (await layers6()) await p6.goBack(); await sleep(700);
+    const shown = await p6.evaluate(async () => { const all = []; for (const t of ['month', 'week', 'sheet']) { document.querySelector(`#svp [data-tab=${t}]`).click(); await new Promise((r) => requestAnimationFrame(r)); const e = document.querySelector('#svp .svp-cal' + t); all.push(e.hidden ? 'hidden' : getComputedStyle(e).opacity); await new Promise((r) => setTimeout(r, 300)); } return all.join(); });
+    ok(shown === '1,1,1', `another tab stands there whole from its first picture, no white in between (${shown})`);
+    await p6.locator(`#svp .svp-card[data-id="${pid}"] [data-part=caption]`).click(); await sleep(700);
+    await p6.mouse.click(195, 90); await sleep(300); await p6.mouse.click(195, 90); await sleep(700);
+    ok(await layers6() === 0, 'a second tap beside a sheet that just closed opens nothing');
+    // Another client is a step of its own: Back is the client before, on the same page.
+    const back = await p6.evaluate(async () => {
+      const wait = (ms) => new Promise((r) => setTimeout(r, ms)), was = calState.client, root = document.querySelector('#svp [data-v=calendar]'), next = getClientRoster().find((n) => _svCanon(n) !== was && calClientSlug(n) !== calClientSlug(was));
+      svpPickClient(next); await wait(900); const there = calState.client; history.back(); await wait(900);
+      return [there !== was, calState.client === was, svSharedClientGet() === was, root.isConnected && !root.hidden];
+    });
+    ok(back.join() === 'true,true,true,true', `Back after a change of client is the client before, the page stays (${back})`);
+    await p6.waitForFunction(() => document.querySelector('#svp .svp-card .svp-name'), null, { timeout: 15000 }).catch(() => {}); await p6.evaluate(() => { document.querySelector('#svp [data-tab=month]').click(); }); await sleep(700);
     await p6.emulateMedia({ reducedMotion: 'reduce' }); await sleep(100);
     const [far] = await Promise.all([p6.evaluate(async () => { const g = document.querySelector('#svp .svp-calmonth .svp-mw-grid'); let far = 0; /* while the finger is down */ for (let i = 0; i < 14 && g.isConnected; i++) { far = Math.min(far, g.getBoundingClientRect().left); await new Promise((r) => requestAnimationFrame(r)); } return far; }), finger([320, 300], [200, 300, 300])]);
     ok(far < -30 && far > -130, `with reduced motion the month still follows the finger (${Math.round(far)} px)`);

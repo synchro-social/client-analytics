@@ -53,12 +53,13 @@ import { svpKName, svpSmmList, svpSmmReview } from './460-phone-kasper.js';
     const _svpClientAt = () => { const at = /^#(calendar|sample-reviews)\/([^/?]+)/.exec(window.svRoute.hash()); return at && at[1] === currentNav ? at[2] : ''; };
     function _svpClientTo(name) {
         const at = _svpClientAt();
-        if (at && at !== calClientSlug(name)) history.pushState({ nav: currentNav, client: null }, '', location.href);
+        // who: one that is not on the list of clients (any more) is found again too.
+        if (at && at !== calClientSlug(name)) { history.replaceState({ ...history.state, who: svSharedClientGet() }, '', location.href); history.pushState({ nav: currentNav, client: null }, '', location.href); }
         svSharedClientPick(name);
     }
     if (window.svpStep) window.svpStep.other = e => {
         if (_isClientLink || !e.state?.nav || e.state.nav !== svpHere()) return false;
-        const at = _svpClientAt(), name = at && at !== calClientSlug(svSharedClientGet()) && getClientRoster().map(n => _svCanon(n) || n).find(n => calClientSlug(n) === at);
+        const at = _svpClientAt(), name = at && at !== calClientSlug(svSharedClientGet()) && [e.state.who, ...getClientRoster().map(n => _svCanon(n) || n)].find(n => n && calClientSlug(n) === at);
         if (!name) return false;
         svSharedClientPick(name); window.svpTell('cal');
         return true;
