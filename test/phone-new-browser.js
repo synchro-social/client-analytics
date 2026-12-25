@@ -1091,6 +1091,35 @@ function ok(c, m) { if (!c) { failures.push(m); console.error('FAIL  ' + m); } e
     await p9.close(); S.setCardField(one, { scheduled_date: was, caption_status: state }, 'teammate'); S.cards.splice(S.cards.findIndex((c) => c.id === two), 1);
   }
 
+  // Changed again while the first save still reads the server: nothing is lost. The last choice wins over an older one that waits,
+  // also with several posts. And an Undo takes a status out of a save that is still being tried.
+  {
+    const p10 = await at(390, 844, 'new'), id = 'p_t1', c = S.card(id), old = { platforms: c.platforms, video_status: c.video_status, graphic_status: c.graphic_status, caption_status: c.caption_status, color: c.color || '' };
+    const nets = () => String(S.card(id).platforms || '').split(',').sort().join(), slow = (t) => { S.behave['read:calendar_posts'] = { delay: 900, times: t }; S.behave['cal-upsert'] = { delay: 900, times: t }; };
+    const several = (to) => p10.evaluate(([i, to]) => { calState.selectMode = true; calState.selected = new Set([i]); _pickSetStatus(to); }, [id, to]);
+    const theirs = async (o) => { S.setCardField(id, o, 'teammate'); await sleep(300); await p10.evaluate(() => void loadCalendarPosts({ background: true, skipCache: true })); await sleep(1500); };
+    await p10.evaluate((i) => svpCalShow(i), id);
+    await theirs({ caption_status: 'Client Approval' });      // first: without a save of this post a moment ago
+    refuse = true; await several('Scheduled'); await sleep(150); await p10.evaluate(() => svpGo('today')); await sleep(4200); S.setCardField(id, { color: 'amber' }, 'teammate');
+    const row = /calendar_posts.*[?&]id=eq\./, late = async (route) => { await sleep(1800); await route.fallback().catch(() => {}); };
+    await p10.route(row, late); await p10.evaluate(() => svpGo('calendar')); await sleep(900);      // refused twice; the list is read again, and behind it the save goes again: it reads the post first
+    const again = await p10.evaluate((i) => !!svpPost(i)._writeUiRetrySourceAt, id);
+    await p10.locator('.sv-toast-action', { hasText: 'Undo' }).click(); await sleep(400); refuse = false; await sleep(3000); await p10.unroute(row, late); await sleep(8000);
+    const seen = await p10.evaluate((i) => svpWish(svpPost(i), 'caption_status'), id);
+    ok(again && S.card(id).caption_status === 'Client Approval' && seen === 'Client Approval', `Undo of several posts takes the status out of a save that is tried again (${again}, ${S.card(id).caption_status}, ${seen})`);
+    await theirs({ platforms: 'instagram' }); slow(3);
+    for (const [n, ms] of [['tiktok', 800], ['youtube', 1000], ['facebook', 0]]) { await p10.evaluate(([i, n]) => void _calTogglePostPlatform({ stopPropagation() {}, preventDefault() {} }, i, n), [id, n]); await sleep(ms); }
+    await sleep(6500); delete S.behave['read:calendar_posts']; delete S.behave['cal-upsert'];
+    ok(nets() === 'facebook,instagram,tiktok,youtube', `three platforms tapped after each other on a slow line are all kept (${nets()})`);
+    await theirs({ caption_status: 'Approved' });
+    refuse = true; await p10.evaluate((i) => void svpSetStatus(i, 'caption', 'Kasper Approval'), id); await sleep(2500); refuse = false;
+    const waits = await p10.evaluate((i) => svpWish(svpPost(i), 'caption_status'), id);
+    await several('Approved'); await sleep(2500);
+    const mark = await p10.evaluate((i) => svpTrouble(i) + (svpUnsaved(i) ? 'kept' : ''), id);
+    ok(waits === 'Kasper Approval' && S.card(id).caption_status === 'Approved' && !mark, `several posts set to what the server has gives up an older choice that waits (${waits}, ${S.card(id).caption_status}, ${mark || 'nothing left'})`);
+    await p10.close(); S.setCardField(id, old, 'teammate');
+  }
+
   // Try again for several says which one a teammate changed too; a change of a post that is gone is told once and let go, but
   // never because a list or an answer did not come.
   {

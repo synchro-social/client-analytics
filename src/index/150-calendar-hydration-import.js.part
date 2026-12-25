@@ -9,7 +9,7 @@ import {
   CAL_V2_RT_STORM_EVENTS, CAL_V2_RT_STORM_RELOAD_MS, CAL_V2_RT_STORM_WINDOW_MS
 } from './115-core-calendar-flags.js';
 import {
-  CAL_STATUSES, _calNormStatus, _calUpsertFetch,
+  CAL_STATUSES, _calNormStatus, _calUpsertFetch, computeOverallStatus,
   _prodStripEphemeralCanonicalPosts, _prodCarryEphemeralCanonicalState, _writeUiAuthoritySnapshot, _writeUiFilterCachedPosts,
   _writeUiAuthorityPromise, _writeUiIdentifierAllowed, _writeUiLinkSlotSealed, _writeUiNativeId, _writeUiPrincipalKey, _writeUiRefreshAuthority,
   _writeUiSnapshotRepairRefs
@@ -1877,6 +1877,10 @@ import { svArxMissing } from './186-archived-restore.js';
                     // Everything this browser holds unsaved for the card: typed and
                     // queued, a failed save awaiting its resend, a source repair.
                     const _held = Object.assign({}, lp._writeUiRetryEdits || {}, lp._writeUiHeldSourceEdits || {}, _calPendingEdits[fp.id] || {});
+                    // The new phone interface also shows what a save that is being tried again still carries, so that an Undo takes it
+                    // back. Its video and thumbnail status are in already: for those the row is right.
+                    const _trying = globalThis.svPhoneNew?.() && lp._writeUiRetryEdits ? Object.assign({}, lp._writeUiRetryEdits) : null;
+                    if (_trying) for (const k of ['video_status', 'graphic_status']) { delete _trying[k]; if (!(k in (_calPendingEdits[fp.id] || {}))) delete _held[k]; }
                     _calUnsentFields(fp.id).forEach(k => { _held[k] = true; });
                     // Recent-save protection. Within CAL_CONFLICT_WINDOW_MS
                     // of a successful local upsert, prefer the local copy
@@ -1929,9 +1933,10 @@ import { svArxMissing } from './186-archived-restore.js';
                     // or edits the reconcile queued without bumping
                     // updated_at). Overlay them so the next flush still has
                     // them.
-                    const pend = _calPendingEdits[fp.id];
+                    const pend = _trying ? Object.assign(_trying, _calPendingEdits[fp.id]) : _calPendingEdits[fp.id];
                     if (pend) {
                         const w = Object.assign({}, fp, pend);
+                        if (_trying && 'status' in pend) w.status = computeOverallStatus(w);
                         // A pending edit can carry a *_tweaks STRING (a queued
                         // comment add, or a delete-tombstone) while the matching
                         // parsed *_comments ARRAY on `w` is still fp's PRE-edit

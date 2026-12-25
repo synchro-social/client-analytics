@@ -1476,7 +1476,10 @@ import { _isClientLink } from './260-production-refresh-boot.js';
             if (sv == null) continue;
             const wrote = rsf.wrote ? rsf.wrote[f] : undefined;
             const base = rsf.base ? rsf.base[f] : undefined;
-            if (sv !== wrote && sv !== base) {
+            // The new phone interface: a choice that is not in yet stays, and a teammate's shows at once, also when it is what was there before (413).
+            const phone = !!globalThis.svPhoneNew?.();
+            if (phone && pend && f in pend) continue;
+            if (sv !== wrote && sv !== base || phone && sv !== lp[f] && [sv, lp[f]].some(v => globalThis.svpTheirs(fp.id, f, v))) {
                 // Stale Linear round-trip guard (the "video reverts after a
                 // client approves it" bug). The Linear Status Sync writes back
                 // ONLY the matched sub-status (never a comment, never clearing
@@ -1523,7 +1526,7 @@ import { _isClientLink } from './260-production-refresh-boot.js';
            source of truth. Pure (besides the status normaliser). */
     function _calIsStaleLinearRegress(lp, fp, comp, rsf) {
         if (!lp || !fp || !rsf) return false;
-        if (comp !== 'video' && comp !== 'graphic') return false;
+        if (comp !== 'video' && comp !== 'graphic' || globalThis.svPhoneNew?.()) return false;   // the new phone interface knows a teammate's change from an echo (413)
         const f = comp + '_status';
         const sv = fp[f];
         if (sv == null) return false;

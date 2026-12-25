@@ -2328,7 +2328,9 @@ import { svWhoHtml, svWhoName, svWhoNobody, svWhoPaint, svWhoStarted, svWhoWaits
             post = Object.assign({}, blank, edits);
             calState.posts.push(post);
         } else {
-            post = Object.assign({}, calState.posts[idx], edits);
+            // Picked or typed again while the server was read: that stays on the card, not the older value this save carries (new phone interface).
+            const next = globalThis.svPhoneNew?.() && _calPendingEdits[realId] || {};
+            post = Object.assign({}, calState.posts[idx], edits, Object.fromEntries(Object.entries(next).filter(([k]) => k in edits && k[0] !== '_')));
             calState.posts[idx] = post;
         }
         /* `post` is the card on screen, so a status picked while this save
@@ -2878,9 +2880,12 @@ import { svWhoHtml, svWhoName, svWhoNobody, svWhoPaint, svWhoStarted, svWhoWaits
                 if (_isClientLink) _calNoteUnsent(realId, edits, goesAgain, madeBy);
             } else if (prevSnapshot && iErr >= 0) {
                 const cur = calState.posts[iErr];
+                // Something newer was picked for it meanwhile: that stays, and it is what goes back to this if it fails too (new phone interface).
+                const next = globalThis.svPhoneNew?.() && _calPendingEdits[realId] || {};
+                const goesBack = k => { const was = k in priorStatusForWrite ? priorStatusForWrite[k] : prevSnapshot[k]; if (!(k in next)) cur[k] = was; else if (next._calPriorStatus && k in next._calPriorStatus) next._calPriorStatus[k] = was; };
                 if (!gatewayCommitted) {
                     _CAL_ROLLBACK_FIELDS.forEach(k => {
-                        if (k in edits) cur[k] = k in priorStatusForWrite ? priorStatusForWrite[k] : prevSnapshot[k];
+                        if (k in edits) goesBack(k);
                     });
                     /* The pill is rolled back above, so the person's choice would
                        exist nowhere. Keep it, so Retry sends what they chose and
@@ -2892,7 +2897,7 @@ import { svWhoHtml, svWhoName, svWhoNobody, svWhoPaint, svWhoStarted, svWhoWaits
                     // from what is actually true now.
                     refusedStatusComponents.forEach(c => {
                         [c + '_status', 'client_' + c + '_approved_at'].forEach(k => {
-                            if (k in edits) { cur[k] = k in priorStatusForWrite ? priorStatusForWrite[k] : prevSnapshot[k]; delete edits[k]; }
+                            if (k in edits) { goesBack(k); delete edits[k]; }
                         });
                     });
                     // Through the shared helper (one definition of "overall"),
@@ -5234,4 +5239,4 @@ export {
   _calRefreshMediaWarning, _calRenderInlineCard, _calSelectionOverlayHtml, _calParkRequestIfAway, _calRestoreParkedEdits, _calTypedResume, _calReviewBlockReason, _calNotifyReviewBlock, _calUnsentFields,
   _calSetNativeBatchOptionsHtml, _calSetNativePostState, _calSetOpenStatusMenu, _calSmmApproveTo,
   _calAttachStatusMenu, _calPrepareSheetMenu, _calContentSizing, _calDesktopEditing, _calStatusMenuTitleHtml, _calStatusSlug, _calThumbSrcBase, _svSaveIndApply, _svSaveIndHtml,
-  _calSaveChipHtml, _calStatusShort, _calSaveLine, _calStatusBarHtml, _calStatusConflictHtml, _calNotePlainBase, svCalNativeSent, _calConflictResolve, _calConflicts, _calIsAlfredBlock, _calRetrySave, _calStatusPick, _calTextDraftDiscard, _calTextDraftView, _calSetAllStatus, CAL_TEXT_FIELDS, _calSetAllSkipKey, _CAL_SETALL_TERMINAL, _calEditBase, _calFreshFields, _calSendAgain, _calUnsentKeys, CAL_WHOLE_CARD_STATUS_FIELDS, _calApplyClearSentinels, _calBaseAfterSave, _calBothPlatforms, _calInflightNote, _calParkEditsForClient, _calParkedEdits, _calSetCardStatus, _calCompHasContent, _calDropChoice };
+  _calSaveChipHtml, _calStatusShort, _calSaveLine, _calStatusBarHtml, _calStatusConflictHtml, _calNotePlainBase, svCalNativeSent, _calConflictResolve, _calConflicts, _calIsAlfredBlock, _calRetrySave, _calStatusPick, _calTextDraftDiscard, _calTextDraftView, _calSetAllStatus, CAL_TEXT_FIELDS, _calSetAllSkipKey, _CAL_SETALL_TERMINAL, _calEditBase, _calFreshFields, _calSendAgain, _calUnsentKeys, CAL_WHOLE_CARD_STATUS_FIELDS, _calApplyClearSentinels, _calBaseAfterSave, _calBothPlatforms, _calInflightNote, _calParkEditsForClient, _calParkedEdits, _calSetCardStatus, _calCompHasContent, _calDropChoice, CAL_SYNC_RETRY_DELAYS_MS, _calSyncRetryState };

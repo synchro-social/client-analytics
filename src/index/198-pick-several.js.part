@@ -28,6 +28,10 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         const shown = globalThis.svPhoneNew?.() ? window.svpOrder() : Array.from(document.querySelectorAll('#calStrip .cal-card[data-pid]')).map(c => c.getAttribute('data-pid'));   // the new phone interface draws its own (426)
         return shown.filter(id => on.has(id) && !_calIsBlankId(id));
     }
+    // What a part or day is at for the person: in the new phone interface that can be a choice that waits to be saved (413).
+    const _pickNow = (post, key) => globalThis.svPhoneNew?.() ? window.svpWished(post, key) : post[key];
+    // It is there already: then only an older choice that still waits is given up. true when there was one.
+    const _pickStay = (id, key, to) => !!globalThis.svPhoneNew?.() && window.svpTell('stay', { id, set: { [key]: to } });
     const _pickPost = id => calState.posts.find(p => p.id === id);
     const _pickWord = () => globalThis.svPhoneNew?.() ? 'post' : 'card';
     const _pickCards = n => n + ' ' + _pickWord() + (n === 1 ? '' : 's');
@@ -52,7 +56,7 @@ import { _isClientLink } from './260-production-refresh-boot.js';
             if (gate && gate.posted) { plan.there++; return; }
             if (gate && (status !== 'Posted' || !gate.ok)) { plan.trial++; return; }
             const behind = CAL_COMPONENTS.filter(c => {
-                const cur = _calNormStatus(post[c + '_status'] || 'In Progress');
+                const cur = _calNormStatus(_pickNow(post, c + '_status') || 'In Progress');
                 return _calSetAllSettable(post, c) && cur !== 'N/A' && !(CAL_PRIORITY[cur] >= CAL_PRIORITY[status]);
             });
             const parts = behind.filter(c => !_calReviewBlockReason(post, c, status));
@@ -73,13 +77,15 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         const left = _pickLeftWords(plan), word = _calStatusLabel(status);
         plan.go.forEach(({ id, parts }) => {
             const post = _pickPost(id), picks = {}, before = {};
+            let stays = false;
             parts.forEach(c => {
                 if (_calReviewBlockReason(post, c, status)) return;   // asked again here, where the status is written
                 const key = c + '_status';
+                if (_calNormStatus(post[key] || 'In Progress') === status) { if (_pickStay(id, key, status)) { stays = true; before[key] = post[key]; } return; }
                 before[key] = post[key]; picks[key] = status;
                 svUsageDecision(post[key], status, c, 'calendar', calState.view);
             });
-            if (_calStageStatuses(post, id, picks)) was.push({ id, before });
+            if (_calStageStatuses(post, id, picks) || stays) was.push({ id, before });
         });
         if (!was.length) { showNotify('Nothing to change', left ? `Of the ${_pickWord()}s you picked: ` + left + '.' : `No ${_pickWord()} is picked.`); return; }
         _pickDone();
@@ -143,7 +149,7 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         const days = _pickDays(_pickFirst, step === 'week' ? step : Number(step), ids.length);
         ids.forEach((id, i) => {
             const post = _pickPost(id), from = String(post && post.scheduled_date || '').slice(0, 10);
-            if (post && _pickStageDay(post, days[i])) was.push({ id, from, to: days[i] });
+            if (post && (_pickStageDay(post, days[i]) || _pickStay(id, 'scheduled_date', days[i]))) was.push({ id, from, to: days[i] });
         });
         if (!was.length) { showToast(`Those ${_pickWord()}s are already on those days.`); return; }
         _pickDone();
@@ -155,7 +161,7 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         const back = () => _pickUndo(slug, was.map(w => w.id), (post, i) => String(post.scheduled_date || '').slice(0, 10) === was[i].to && _pickStageDay(post, was[i].from),
             was.map(w => ({ set: { scheduled_date: w.to }, was: { scheduled_date: w.from } })));
         showToast(words, { duration: PICK_UNDO_MS, actionLabel: 'Undo', onAction: back });
-        svDatesFollow(was, saved, words, back);   // the due dates left behind (199)
+        svDatesFollow(was.filter(w => w.from !== w.to), saved, words, back);   // the due dates left behind (199)
     }
 
     // ---- the two menus ----

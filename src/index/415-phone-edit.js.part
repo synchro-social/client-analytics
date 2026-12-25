@@ -9,7 +9,7 @@ import { svTweakKeep, svTweakWords } from './199-ask-tweak.js';
 import { svWhoName, svWhoWaits } from './199-who-has-it.js';
 import { SVP_MON, svpAll, svpAt, svpEsc, svpFogOn, svpIcon, svpIso, svpOn, svpOne, svpPage, svpPost, svpSay, svpSheet, svpSkin, svpWhen } from './410-phone-base.js';
 import { svpUrl } from './412-phone-player.js';
-import { svpAskSend, svpBackOn, svpBefore, svpClash, svpFix, svpHearSave, svpInLine, svpKeepEdit, svpKeepNow, svpLanded, svpLetGo, svpStart, svpStay, svpTrouble, svpTurn, svpUndoRefused, svpUnsaved, svpVerKey, svpVersionSave, svpWish, svpWrittenDown } from './413-phone-unsaved.js';
+import { svpAskSend, svpBackOn, svpBefore, svpClash, svpFix, svpHearSave, svpInLine, svpKeepEdit, svpKeepNow, svpLanded, svpLetGo, svpOf, svpStart, svpStay, svpTrouble, svpTurn, svpUndoRefused, svpUnsaved, svpVerKey, svpVersionSave, svpWish, svpWrittenDown } from './413-phone-unsaved.js';
 import { svpWriteBar } from './417-phone-words.js';
 import { svpOnClient } from './450-phone-menu.js';
 import { svpAskChange } from './455-phone-review.js';
@@ -202,7 +202,7 @@ import { svpRvKept } from './460-phone-kasper.js';
             await run;
             if (!await svpLanded(pid)) return;
             const undo = () => { const n = box(start); if (alt) (_calPendingEdits[pid] ||= {}).caption_alt_platform = svpPost(pid).caption_alt_platform = alt; _calOnFieldInput(n); _calOnFieldBlur(n); window.svpTell('cal'); svpLanded(pid); };
-            if (gone && words !== start) svpSay(SVP_FIELD[fld] + (words.trim() ? ' saved' : ' removed'), 'Undo', () => svpPost(pid) ? undo() : svpOnClient(client, undo));      // it can come while another client is open
+            if (gone && words !== start) svpSay(SVP_FIELD[fld] + (words.trim() ? ' saved' : ' removed') + svpOf(pid), 'Undo', () => svpPost(pid) ? undo() : svpOnClient(client, undo));      // it can come while another client is open
         };
         const free = () => !_calPendingEdits[pid] && !_calSaveInFlight[pid] && !_calConflicts[pid]?.fields[fld] && !_calUnsentFields(pid).includes(fld);
         // Someone else changed it while this page is open. A box with nothing new in it shows theirs; my own words are never touched.
@@ -262,7 +262,7 @@ import { svpRvKept } from './460-phone-kasper.js';
         const client = calState.client;
         // Typed words are kept in this tab until the page closes; from then on they are kept like every other change (413).
         const keep = () => _trlTextPut(st.key, el.value.trim() === start ? null : { base: st.base, words: el.value.trim(), at: Date.now() });
-        const save = (words, was, back) => svpVersionSave(pid, k, words, was).then(ok => { if (ok) back ? svpSay(words ? 'Your old words are back' : 'Undone') : svpSay(name + ' saved', 'Undo', svpBackOn(client, pid, () => save(was, words, true))); });
+        const save = (words, was, back) => svpVersionSave(pid, k, words, was).then(ok => { if (ok) back ? svpSay(words ? 'Your old words are back' : 'Undone') : svpSay(name + ' saved' + svpOf(pid), 'Undo', svpBackOn(client, pid, () => save(was, words, true))); });
         svpPage({ label: name, title: name, from: 'up', cls: 'svp-write', html: `<div class="svp-fog"></div><textarea placeholder="${uses ? svpEsc('Uses this one until you write its own: ' + uses.slice(0, 200)) : 'Write it here'}" aria-label="${svpEsc(name)}"></textarea>`,
             wire(page) { svpFogOn(page, p); el = svpOne('textarea', page); el.value = st.words ?? start; el.focus({ preventScroll: true }); el.oninput = keep;
                 if (fld === 'caption') foot = svpWriteBar(page, el, { pid: String(pid), letter, take(w) { el.value = start = st.base = w; _trlTextPut(st.key, null); } }); },
