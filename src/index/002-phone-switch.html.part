@@ -173,6 +173,7 @@
                 while (stack.length > n) pop('back', slid);
                 even();
             } else if (n > stack.length) { if (stay) e.stopImmediatePropagation(); again(); }   // Forward onto a closed step
+            else if (!n && stay && window.svpStep.other && window.svpStep.other(e)) e.stopImmediatePropagation();        // the same page with another client (450)
         }, true);
         window.svpStep = {
             // at: what is open on this step, when it can be opened again
