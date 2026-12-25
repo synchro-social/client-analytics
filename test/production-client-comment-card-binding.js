@@ -150,6 +150,11 @@ function extractBlock(text, start) {
     extractFunction('_prodRootAudienceClientRows'),
     extractFunction('_sxrClientVisibleLegacyRows'),
     extractFunction('_sxrClientReadSpent'),
+    extractFunction('_sxrCommentStamp'),
+    extractFunction('_sxrMergeCommentLists'),
+    extractFunction('_prodCommentInstant'),
+    extractFunction('_prodCommentProvenanceKey'),
+    extractFunction('_prodDropCanonicalTwins'),
     extractFunction('_sxrCommentsForView'),
   ].join('\n'), browser);
 
@@ -356,6 +361,11 @@ function extractBlock(text, start) {
   browser._sxrClientReadSpent(spentPost, 'video');
   ok(browser._sxrCommentsForView(spentPost, 'video').some(row => row.id === 'legacy-root'),
     'after a client sends something from the Review panel, the older thread read no longer hides it');
+  const canonicalSeen = browser._sxrCommentsForView(linkedReadyPost, 'video').map(row => row.id);
+  ok(canonicalSeen.length > 0 && canonicalSeen.every(id => browser._sxrCommentsForView(spentPost, 'video').some(row => row.id === id)),
+    'and a message that is only in the thread they had read stays on the page');
+  ok(!browser._sxrCommentsForView({ ...spentPost, video_deliverable_id: 'another-video' }, 'video').some(row => canonicalSeen.includes(row.id)),
+    'but not once the card points at another video');
   browser._isClientLink = false;
   ok(browser._prodCanonicalCommentGate(neverReadPost, 'video').linked === true,
     'staff keep the linked answer while their thread is on its way');
