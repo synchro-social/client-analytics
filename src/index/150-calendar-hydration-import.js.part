@@ -1625,6 +1625,7 @@ import { svArxMissing } from './186-archived-restore.js';
             } catch {}
         }
         let previewRows;
+        const cachedOwn = new Map();   // new phone interface only
         const paintCached = cached => {
             const cacheSplit = _calSplitSettings(cached.posts);
             // Cache.settings only overrides defaults; localStorage already took
@@ -1649,6 +1650,9 @@ import { svArxMissing } from './186-archived-restore.js';
                     _calMigratePostShape(p);
                     return p;
                 });
+            // The new phone interface writes every unsaved change down itself (413). A saved copy that still shows one after the page
+            // was closed must not pass for the server's word: the change then looked saved, and nothing sent it or said so.
+            if (globalThis.svPhoneNew?.()) for (const p of calState.posts) if (p.updated_at !== p._baseAt && !p._writeUiRetrySourceAt) cachedOwn.set(p.id, p.updated_at);
             if (sheetReload) {
                 // Only a clean, last-read value can be a preview. Retain its
                 // original contents for this read so an edit always wins a tie.
@@ -1876,6 +1880,7 @@ import { svArxMissing } from './186-archived-restore.js';
                         }
                         return lp;
                     }
+                    if (cachedOwn.has(fp.id) && cachedOwn.get(fp.id) === lp.updated_at && !_calPendingEdits[fp.id] && !_calUnsentFields(fp.id).length) return fp;
                     // A reload preview isn't a local edit. The live row can
                     // have a different link or status under the same stamp.
                     if (previewRows && lT === fT && !_calPendingEdits[fp.id] && !_calUnsentFields(fp.id).length
