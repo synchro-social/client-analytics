@@ -31,6 +31,12 @@
         html.sv-phone-new body :is(.pocket-staff-bar, .fph-bar, .pocket-admin-heading) { display: none !important; }
         html.sv-phone-new:not(.svp-own) body > .header { display: none !important; }
         html.sv-phone-new:not(.svp-own) body > #mainWrap { padding-top: var(--svp-head) !important; padding-bottom: calc(var(--svp-room) + 10px) !important; background: none !important; }
+        /* One left edge for every page: the one of Calendar and Today. Each old page had its own (14, 16 or 22). */
+        html.sv-phone-new:is([data-sv-page=workload], [data-sv-page=leads], [data-sv-page^=smm-weekly]):not(.svp-own) body > #mainWrap { padding-left: var(--svp-side) !important; padding-right: var(--svp-side) !important; }
+        html.sv-phone-new body #mainWrap .crm-page { padding-left: 0 !important; padding-right: 0 !important; }
+        html.sv-phone-new body #content .srp-wrap { width: auto; }
+        html.sv-phone-new:not(.svp-own) body #content :is(.tk-page, #sxrView.cal-view, .cal-view#calView) { padding-left: var(--svp-side) !important; padding-right: var(--svp-side) !important; }
+        html.sv-phone-new body #prodRoot .prod-group { padding-left: var(--svp-side) !important; padding-right: var(--svp-side) !important; }
         html.sv-phone-new:not(.svp-own) body { background: var(--svp-page); }
         /* Nothing of the page shows around or under the bottom bar, as on the new screens. */
         html.sv-phone-new:not(.svp-own) #svp .svp-bar { position: relative; }
@@ -404,7 +410,7 @@
         html.sv-phone-new body #content .hp-filters .hp-filter { margin: 0; }
         html.sv-phone-new body #content .hp-roles .hp-filter { margin: 0; font-size: 15px !important; }
         html.sv-phone-new body #content .hp-head > div { display: none; }
-        html.sv-phone-new body #content :is(.hp-roles, .hp-filters) { gap: 0 14px !important; width: auto; max-width: none !important; margin: 0 -16px !important; padding: 0 16px !important; scrollbar-width: none; }
+        html.sv-phone-new body #content :is(.hp-roles, .hp-filters) { gap: 0 14px !important; width: auto; max-width: none !important; margin: 0 calc(-1 * var(--svp-side)) !important; padding: 0 var(--svp-side) !important; scrollbar-width: none; }
         html.sv-phone-new body #content .hp-filter { position: relative; min-height: 48px; padding: 0 !important; margin-right: 22px; border: 0 !important; background: none !important; color: var(--svp-soft) !important; font-size: 16px !important; font-weight: 600; }
         html.sv-phone-new body #content .hp-filter.active { color: var(--svp-ink) !important; font-weight: 800; }
         html.sv-phone-new body #content .hp-roles .hp-filter.active::after { content: ''; position: absolute; inset: auto 0 5px; width: 100%; height: 3px; border-radius: 2px; background: var(--svp-ink); }
@@ -960,7 +966,7 @@
         html.sv-phone-new body #prodRoot .prod-group-count { font-size: 15px; }
         html.sv-phone-new body #prodRoot .prod-row .prod-title b { font-size: 17px; line-height: 1.35; }
         html.sv-phone-new body #prodRoot .prod-row :is(.prod-id, .prod-due, .prod-chip, .prod-chip span:not(.prod-client-dot), .prod-subcount) { font-size: 13px; color: var(--svp-soft); }
-        html.sv-phone-new body #prodRoot :is(.prod-row, .prod-subrow) { margin: 0 14px !important; padding: 8px 0 4px !important; border: 0 !important; border-bottom: 1px solid var(--svp-line) !important; border-radius: 0 !important; background: none !important; }
+        html.sv-phone-new body #prodRoot :is(.prod-row, .prod-subrow) { margin: 0 var(--svp-side) !important; padding: 8px 0 4px !important; border: 0 !important; border-bottom: 1px solid var(--svp-line) !important; border-radius: 0 !important; background: none !important; }
         html.sv-phone-new body #prodRoot :is(.prod-row, .prod-subrow) .prod-due { padding: 0; border: 0 !important; background: none !important; }
         html.sv-phone-new body #prodRoot .prod-row .prod-chip-client { min-width: 0; max-width: calc(100% - 196px); }
         html.sv-phone-new body #prodRoot .prod-row .prod-chip-client span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
