@@ -15,6 +15,7 @@
   Clients tab says so for two weeks.
 - Someone already switched off who still has clients can hand them over too, and a waiting plan of theirs shows and can be cancelled (found in review).
 - **The migration** `2026-12-26-hand-over-clients.sql` is applied by hand. Until then the button stays hidden and everything else works.
+  Applied live 25 Dec 2026 (23:59 UTC), read back: functions equal to the file, timer on, table empty.
 - **Known and left:** an open Today that nobody touches does not redraw by itself; it follows when it is next opened. Inviting
   the new manager to the client's Slack channels is still done by hand (`NEW_STAFF_ONBOARDING.md`, section 6).
 - Guards: `test/time-off-cover-browser.js` (the last block), `docs/syncview-design/tests/clients-admin-browser.js`,
