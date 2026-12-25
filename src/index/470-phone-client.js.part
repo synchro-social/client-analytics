@@ -1,5 +1,5 @@
 import { hideToast, svArea, svAreaApi, toggleSyncViewTheme } from './040-shared-briefs.js';
-import { _calComponentsFor, _calNormStatus } from './120-calendar-flags-write-repair.js';
+import { _calComponentsFor, _calNormStatus, _calReadFreshCardStamp } from './120-calendar-flags-write-repair.js';
 import { _calCommentsFor, _calCommentsForView, _calCompLinked, _calIsCollabOn, _calPendingEdits, _calSaveInFlight, _calSetCommentsFor, calClientSlug, calState } from './130-calendar-model-cache.js';
 import { _calSaveClientFilters, _calSavePrefs } from './134-calendar-prefs-mount.js';
 import { loadCalendarPosts } from './150-calendar-hydration-import.js';
@@ -15,7 +15,7 @@ import { svCarouselFolderOf } from './191-carousel-preview.js';
 import { _calClientScrapAsk, _calClientScrapOffered } from './197-client-scrap.js';
 import { _isClientLink } from './260-production-refresh-boot.js';
 import { SVP_MON, svpAll, svpAsk, svpAt, svpEsc, svpFogOn, svpHere, svpIcon, svpIso, svpOn, svpOne, svpPage, svpPicIn, svpPost, svpReal, svpRoot, svpSay, svpSheet, svpTag, svpToastAt, svpView, svpWhen } from './410-phone-base.js';
-import { SVP_ROOM_YES, svpFix, svpLetGo, svpNoRoom, svpRoom, svpRoomFor, svpTrouble } from './413-phone-unsaved.js';
+import { SVP_ROOM_YES, svpFix, svpLetGo, svpNoRoom, svpRetry, svpRoom, svpRoomFor, svpTrouble } from './413-phone-unsaved.js';
 import { svpDayPick, svpName } from './415-phone-edit.js';
 import { svpDay, svpOut } from './420-phone-calendar.js';
 import { _svpMonSlide } from './425-phone-month.js';
@@ -322,7 +322,7 @@ import { svpChanged, svpReview } from './455-phone-review.js';
                     if (!b) return;
                     const id = b.dataset.id;
                     if (b.dataset.k === 'fail') return svpSheet({ label: 'Not sent', html: '<div class="svp-sh"><span>This message was not sent</span></div><div class="svp-ask"><button type="button" class="svp-main1">Send it again</button><button type="button" class="svp-main2">Delete it</button></div>', wire(x, sheet) { svpOne('.svp-main1', x).onclick = () => { sheet.close(); _svpC.lost.delete(id); _noteOutboxRetry(id); }; svpOne('.svp-main2', x).onclick = () => { sheet.close(); _noteOutboxDiscard(id); svpCThreadPaint(); }; } });
-                    if (b.dataset.k === 'mine') svpAsk({ title: 'Delete this message?', text: 'Your team will not see it any more, and it can\'t be brought back.', yes: 'Delete it', no: 'Keep it', act() { _calDeleteComment(id, pid, true); svpCThreadPaint(); } });
+                    if (b.dataset.k === 'mine') svpAsk({ title: 'Delete this message?', text: 'Your team will not see it any more, and it can\'t be brought back.', yes: 'Delete it', no: 'Keep it', act() { _svpC.cut = { pid: String(pid), id }; _calDeleteComment(id, pid, true); svpCThreadPaint(); } });
                 };
                 size(); svpCThreadPaint(true); T.ready = true;
             } });
@@ -616,7 +616,19 @@ import { svpChanged, svpReview } from './455-phone-review.js';
             ask: svpCQuestion,
             wipe() { Object.assign(_svpC, { root: null, client: '', r: null, one: null, thread: null, step: null, day: '', top: true, pen: null, sent: false }); _svpC.seen.clear(); _svpC.acted.clear(); _svpC.noted.clear(); _svpC.lost.clear(); _svpC.now.clear(); clearTimeout(_svpC.again); },
         });
+        // Their own message was taken away and the answer got lost: the server is asked first. Gone there too: nothing to say.
+        const cutLook = async ({ pid, id }) => {
+            const client = calState.client, row = await _calReadFreshCardStamp(calClientSlug(client), pid, ['title_tweaks']);
+            if (calState.client !== client) return;
+            let there = !row;
+            for (const k of ['video', 'graphic', 'caption', 'title']) try { if (JSON.parse(row?.[k + '_tweaks'] || '[]').some(n => n.id === id && !n.deleted)) there = true; } catch (e) {}
+            if (!there) return svpRetry(pid).then(() => svpCPaint(), () => {});       // the page hears that it is in
+            svpSay(row ? 'Your message was not deleted' : 'No answer yet. Your message may still be there', 'Try again', () => { _svpC.cut = { pid, id }; svpFix(pid); }, 9000);
+        };
         svpOn((kind, d) => {
+            const cut = kind === 'save' && _svpC.cut?.pid === String(d?.pid) && _svpC.cut;
+            if (cut && d.state !== 'saving') _svpC.cut = null;
+            if (cut && d.state === 'error' && navigator.onLine !== false && !Object.keys(d.edits || {}).some(k => !/tweaks$|^_|^comments|_at$/.test(k))) return void cutLook(cut);
             if (kind === 'notes') svpCThreadPaint();
             if (kind === 'unsent') svpCGiveBack(d);
             if (kind === 'save' && _svpC.pen) setTimeout(() => _svpC.pen?.look(), 150);      // the save itself is over a moment later

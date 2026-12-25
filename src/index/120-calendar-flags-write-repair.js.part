@@ -3355,6 +3355,16 @@ import { svRsClientPolishOn, svRsStageOn } from './188-review-stage-switch.js';
         if (!record) return Promise.resolve();
         return _writeUiRepairWithLock(() => _writeUiDiscardSourceRepairUnlocked(record));
     }
+    // A note whose writer was told that it was not saved (330, Scrap): nothing resends it later.
+    // `open`: only one that the server has not confirmed.
+    function _writeUiForgetNote(id, open) {
+        return _writeUiRepairWithLock(() => {
+            const state = _writeUiRepairJournalRead();
+            if (state.unknown) return;
+            const rows = state.rows.filter(row => !(row.intents || []).some(intent => intent && intent.comment && intent.comment.id === id && !(open && intent.native_committed)));
+            if (rows.length !== state.rows.length) _writeUiRepairJournalWrite(rows);
+        }).catch(() => {});
+    }
     function _writeUiCompleteSourceRepairRefsUnlocked(refs) {
         const state = _writeUiRepairJournalRead();
         if (state.unknown) return false;
@@ -4412,7 +4422,7 @@ export {
   _writeUiLinkSlotSealed, _writeUiLinkSlotSealedLive, _writeUiLinkSlotSealedNotice,
   _writeUiMarkRepairCommitted, _writeUiMergeCommittedBatch, _writeUiCommentRound, _writeUiNativeId, _writeUiNativeStatus,
   _writeUiPrimeRerouteFlag, _writeUiPrincipalKey, _writeUiQueueDiagnostic, _writeUiRecentAuthority, _writeUiRecordFailure, _writeUiReviewEvent,
-  _writeUiRefreshAuthority, _writeUiRemoveCompletedRepairRefs, _writeUiRepairCompanions,
+  _writeUiForgetNote, _writeUiRefreshAuthority, _writeUiRemoveCompletedRepairRefs, _writeUiRepairCompanions,
   _writeUiRepairJournalRead, _writeUiReportFailure, _writeUiRerouteUseGateway,
   _writeUiWithRepairFlight,
   _writeUiRerouteUseGatewayWhenReady, _writeUiSetLastRenderedAuthoritySig,

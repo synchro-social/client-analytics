@@ -127,6 +127,10 @@ import { svpIcon, svpSay } from './410-phone-base.js';
                 post = null; host.replaceChildren(); if (scrub) scrub.hidden = true; off?.();
             },
         };
+        // A page came over the screen this one is on (410): nobody sees it now, so it rests. Out of the page itself: forgotten.
+        const cover = () => { if (!host.isConnected) removeEventListener('svp-cover', cover); else if (want && !_svpOnTop(host)) me.toggle(post); };
+        addEventListener('svp-cover', cover);
         return me;
     }
+    const _svpOnTop = host => { const page = [...document.querySelectorAll('.svp-page')].pop(); return !!page?.contains(host); };
 export { SVP_SCRUB, SVP_SCRUB2, svpHasVideo, svpPlayer, svpUrl };

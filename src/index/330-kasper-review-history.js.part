@@ -6,7 +6,7 @@ import {
 } from './100-onboarding-staff-controls.js';
 import {
   _calAssertSavingOn, _calClearStaleApprovals, _calComponentsFor, _calNormStatus, _calReadFreshCardStamp, _writeUiAdoptRepairAck,
-  _writeRefusalNewId, _writeUiFailureSentence, _writeUiNativeId, _writeUiPrincipalKey, _writeUiQueueDiagnostic, _writeUiRepairCompanions, _writeUiReportFailure,
+  _writeRefusalNewId, _writeUiFailureSentence, _writeUiForgetNote, _writeUiNativeId, _writeUiPrincipalKey, _writeUiQueueDiagnostic, _writeUiRepairCompanions, _writeUiReportFailure,
   _writeUiRefreshAuthority, _writeUiReviewEvent, computeOverallStatus, _calYtTitleOf
 } from './120-calendar-flags-write-repair.js';
 import {
@@ -47,7 +47,7 @@ import {
   _kasperScrapping, _kasperState, _kasperFreshDrawn, _kasperFreshLanded, _kasperOldListHold
 } from './305-core-kasper-shared.js';
 import { _kasperBoardsLeft,
-  KASPER_UNDO_LANDS_MS, _kasperBusyStart, _kasperCardBusy, _kasperPartSame, _kasperPartSeen, _kasperPressDone, _kasperPressKeep, _kasperPressTake,
+  KASPER_UNDO_LANDS_MS, _kasperBusyStart, _kasperCardBusy, _kasperChangeWaits, _kasperPartSame, _kasperPartSeen, _kasperPressDone, _kasperPressKeep, _kasperPressTake,
   _kasperPressCards, _kasperPressStays, _kasperPressWrite, _kasperPressesLeft, _kasperSend
 } from './306-core-kasper-presses.js';
 import {
@@ -1621,8 +1621,9 @@ import { svTrialErrorText, svTrialPrimeAll, svTrialRouted, svTrialScrap, svTrial
     function _kasperFits(press, target, doing) {
         if (!press) return null;
         const looked = {};
-        return async comps => {
-            if (comps.every(c => Date.now() - (looked[c] || press.checked || Date.parse(press.at)) < (press.again || KASPER_LOOK_AGAIN_MS))) return;
+        return async (comps, again) => {
+            // The new phone interface looks as well when the try before this one got no answer: somebody may have been first.
+            if (!(again && globalThis.svPhoneNew?.()) && comps.every(c => Date.now() - (looked[c] || press.checked || Date.parse(press.at)) < (press.again || KASPER_LOOK_AGAIN_MS))) return;
             const now = await _kasperReadOne(press.slug, press.pid).catch(e => { throw Object.assign(e, { network: true }); });
             const moved = now ? comps.filter(c => now.post[c + '_status'] !== target(c) && !_kasperPartSame(press, c, now.post)) : comps;
             if (!moved.length) { comps.forEach(c => { looked[c] = Date.now(); }); return; }
@@ -1687,7 +1688,7 @@ import { svTrialErrorText, svTrialPrimeAll, svTrialRouted, svTrialScrap, svTrial
             // unresolved tweak must not hold the card in his list after he
             // approves the rest of it.
             const stillHasTweaks = _calComponentsFor(item.post)
-                .some(c => _calCompKasperVisible(item.post, c) && _calCompHasUnresolvedKasperTweak(item.post, c));
+                .some(c => _calCompKasperVisible(item.post, c) && _calCompHasUnresolvedKasperTweak(item.post, c)) || _kasperChangeWaits(pid);
             const _undoCtx = { item: item, comps: done, prev: prev, entry: null, idx: -1, at: Date.now() };
             if (!stillKasper && !stillHasTweaks && _alfred) {
                 _kasperRemoveItem(pid);   // Alfred's board keeps no approval history
@@ -1983,7 +1984,7 @@ import { svTrialErrorText, svTrialPrimeAll, svTrialRouted, svTrialScrap, svTrial
                     [comp + '_tweaks']: _calStringifyComments(_calCommentsFor(item.post, comp))
                 },
                 reserveStatusIntent: keepStatus ? null : { status: item.post[comp + '_status'] }
-            }), fits && (() => fits([comp])), (press && press.owner) || undefined);
+            }), fits && (turn => fits([comp], turn)), (press && press.owner) || undefined);
             nativeCommentCommitted = !!(acknowledgement && acknowledgement.native_committed);
             _writeUiAdoptRepairAck(item.post, acknowledgement);
             const companions = _writeUiRepairCompanions(acknowledgement && acknowledgement.source_repair);
@@ -2007,6 +2008,8 @@ import { svTrialErrorText, svTrialPrimeAll, svTrialRouted, svTrialScrap, svTrial
                 item.post.status = computeOverallStatus(item.post);
                 _kasperWordsBack(item, comp, body, press && press.resumed && comp);
                 if (!_kasperPressStays(pid)) _writeUiReportFailure('calendar', 'comment', e);
+                // He is told that it was not saved and has his words back: nothing sends them again behind his back.
+                if (globalThis.svPhoneNew?.() && !_kasperPressStays(pid)) await _writeUiForgetNote(newComment.id);
             } else {
                 _kasperPersistCache();
                 /* THE CALENDAR COPY IS SENT AGAIN BY ITSELF (OPEN_REPAIRS 724). The native comment (and the
@@ -2019,7 +2022,12 @@ import { svTrialErrorText, svTrialPrimeAll, svTrialRouted, svTrialScrap, svTrial
                 showNotify('Card sync incomplete', _kasperCalCopyText(e));
             }
             item._saving[comp] = false;
-            if (nativeCommentCommitted && !(e && e._kasperStatusUncommitted)) {
+            /* The words are with the editor and the status is not, and nothing sends a status again by itself. The new phone
+               interface says which it is (460): somebody else was first ('moved'), or it did not go through ('status'). */
+            const clash = e && e._kasperConflict, half = !press || !nativeCommentCommitted || keepStatus || !globalThis.svPhoneNew?.() || (e._kasperPushed || {})[subKey] ? ''
+                : clash ? clash.unchecked ? 'status' : 'moved' : e && e._kasperStatusUncommitted ? 'status' : '';
+            if (half) press.half = half;
+            if (nativeCommentCommitted && !(e && e._kasperStatusUncommitted) && !half) {
                 /* Not a failed part: the note and its status are committed and the editors have them; only the
                    Calendar copy waits for the replay. No error on the part, so the stage offers no Try again (that
                    would post the note a second time); the dialog above says what is pending, and
@@ -2029,7 +2037,7 @@ import { svTrialErrorText, svTrialPrimeAll, svTrialRouted, svTrialScrap, svTrial
                 _kasperRepaintCard(pid);
                 _kasperPaintReview();
             } else {
-                item._errors[comp] = nativeCommentCommitted ? KASPER_STATUS_PENDING_TEXT : _writeUiFailureSentence(e);
+                item._errors[comp] = half === 'moved' ? null : nativeCommentCommitted ? KASPER_STATUS_PENDING_TEXT : _writeUiFailureSentence(e);
                 _kasperRepaintCard(pid);
                 _kasperNoteSaveFailure(item, e, approveAfterTweaks ? 'Approve after tweaks' : 'Your change request', press && press.resumed && !nativeCommentCommitted ? [body] : null);
             }
@@ -2038,6 +2046,7 @@ import { svTrialErrorText, svTrialPrimeAll, svTrialRouted, svTrialScrap, svTrial
             _kasperPressDone(press);
             free();
         }
+        return saved || nativeCommentCommitted;
     }
     /* What the dialog says when a committed note's Calendar copy did not save (OPEN_REPAIRS 724). */
     const KASPER_CAL_COPY_PENDING_TEXT = 'Your note is saved and the editors have it, but its copy on the Calendar card did not save yet. SyncView sends it again by itself once the server answers; you do not need to send it again.';
@@ -2156,13 +2165,15 @@ import { svTrialErrorText, svTrialPrimeAll, svTrialRouted, svTrialScrap, svTrial
        rejects when that failed; with `_kasperNoted` on the error the work item has the note, and the card's copy is sent
        again by itself (OPEN_REPAIRS 724). A part with no work item (a trial version's own thumbnail, on a card that has
        none) has nowhere else to send it: the note is saved with the card, like a caption's. */
-    async function _kasperWriteNote(item, comp, note, edits) {
+    async function _kasperWriteNote(item, comp, note, edits, fits) {
         const owner = _writeUiPrincipalKey();
-        const ack = _calCompLinked(item.post, comp) && await _calPostLinearComment(_calLinearUrlFor(item.post, comp), note.body, note.author, {
+        const send = () => _calPostLinearComment(_calLinearUrlFor(item.post, comp), note.body, note.author, {
             post: item.post, component: comp, comment: note, audience: 'internal',
             isTweak: note.is_tweak, round: note.round, clientSlug: item.slug, repairLane: 'kasper-calendar',
             repairEdits: Object.assign({ [comp + '_tweaks']: _calStringifyComments(_calCommentsFor(item.post, comp)) }, edits)
         });
+        // `fits`: it waits for a connection like his other presses, and is judged on the card before each new try.
+        const ack = _calCompLinked(item.post, comp) && await (fits ? _kasperSend(send, fits, owner) : send());
         const noted = !!(ack && ack.native_committed), repair = ack && ack.source_repair;
         _writeUiAdoptRepairAck(item.post, ack);
         try { await _kasperPersistPost(item, { owner, precommitted: noted, refs: repair ? [repair] : [], companions: _writeUiRepairCompanions(repair) }); }
@@ -2204,6 +2215,7 @@ import { svTrialErrorText, svTrialPrimeAll, svTrialRouted, svTrialScrap, svTrial
         return true;
     }
     window._kasperTrialNote = _kasperTrialNote;
+    window._kasperReadOne = _kasperReadOne;   // (460)
     // One card the list does not hold, read for a save. null: it is archived or gone.
     async function _kasperReadOne(slug, pid) {
         const raw = (await _kedRestIn('calendar_posts', '*&client=eq.' + encodeURIComponent(slug), 'id', [pid]))[0];
@@ -2238,7 +2250,7 @@ import { svTrialErrorText, svTrialPrimeAll, svTrialRouted, svTrialScrap, svTrial
         }
     }
     async function _kasperScrapRun(pid, opts) {
-        const { noteId, slug } = opts || {};
+        const { noteId, slug, at } = opts || {};
         const listed = _kasperState.items.find(x => x.post.id === pid);
         const item = listed || (slug ? await _kasperReadOne(slug, pid).catch(() => null) : null);
         if (!item || (typeof window !== 'undefined' && window.__svAlfredBoard)) { _kasperDropped('scrap', 'card_not_in_list', pid, 'all'); return false; }
@@ -2253,6 +2265,10 @@ import { svTrialErrorText, svTrialPrimeAll, svTrialRouted, svTrialScrap, svTrial
         const trial = svTrialScrapOffer(item.post);
         if (trial === false) return false;   // scheduled, out on trial or decided since the button was drawn
         _kasperScrapping.add(pid);
+        /* The new phone interface: a scrap without internet waits like his other presses. Before, he was told that it was not
+           scrapped, and the note that had been written down for a resend (120) scrapped the clip minutes later. */
+        const waits = !!globalThis.svPhoneNew?.(), free = waits ? _kasperBusyStart(pid) : null;
+        const looks = waits ? _kasperFits({ act: 'scrap', pid, slug: item.slug, at: at || new Date().toISOString(), seen: Object.fromEntries(comps.map(c => [c, _kasperPartSeen(item.post, c)])) }, () => 'N/A', 'Scrap') : null;
         const scrapNote = noteId || _calMintCommentId();
         // What he answered on its versions before this goes first (194).
         if (trial && window.svTrialAnswersFlush) await window.svTrialAnswersFlush(item.slug, pid);
@@ -2290,12 +2306,15 @@ import { svTrialErrorText, svTrialPrimeAll, svTrialRouted, svTrialScrap, svTrial
                refuse it. The row save carries the three N/A parts, as the SMM's N/A does. */
             const edits = { status: item.post.status };
             comps.forEach(c => { edits[c + '_status'] = 'N/A'; });
-            await (noted ? _kasperPersistPost(item) : _kasperWriteNote(item, noteComp, note, edits));
+            await (noted ? _kasperPersistPost(item) : _kasperWriteNote(item, noteComp, note, edits, looks && (turn => looks(comps, turn))));
             scrapped = true;
         } catch (e) {
-            const sent = !!(e && e._kasperNoted);
-            scrapped = trialClosed || sent && !e._kasperStatusUncommitted;
-            if (sent) showNotify('Card sync incomplete', _kasperCalCopyText(e));
+            const sent = !!(e && e._kasperNoted), clash = waits && !!(e && e._kasperConflict);
+            scrapped = trialClosed || sent && !e._kasperStatusUncommitted && !clash;
+            if (clash) why = 'Someone else just changed it. ';
+            // Said to be not scrapped, so what was written down for a resend goes too.
+            if (waits && !scrapped && !_kasperPressStays(pid)) await _writeUiForgetNote(scrapNote);
+            if (sent && !(waits && !scrapped)) showNotify('Card sync incomplete', _kasperCalCopyText(e));
             else {
                 Object.assign(item.post, prev);
                 if (trial && !trialClosed) why = svTrialErrorText(e) + ' ';   // svTrialCall has reported it
@@ -2309,6 +2328,7 @@ import { svTrialErrorText, svTrialPrimeAll, svTrialRouted, svTrialScrap, svTrial
             _kasperRemoveItem(pid);
         } else item.post.kasper_closed_at = prev.kasper_closed_at;
         _kasperScrapping.delete(pid);
+        if (free) free();
         if (scrapped) return true;
         _kasperPersistCache();
         _kasperPaintReview();
@@ -2447,7 +2467,7 @@ import { svTrialErrorText, svTrialPrimeAll, svTrialRouted, svTrialScrap, svTrial
     async function _kasperScrapClip(pid, kept) {
         const item = _kasperCardOf(pid, kept);
         const press = kept || (item && !window.__svAlfredBoard && !_kasperOldListHold() ? _kasperKeep(item, 'scrap', [], { noteId: _calMintCommentId() }) : null);
-        try { return await _kasperScrapRun(pid, press ? { noteId: press.noteId, slug: press.slug } : {}); }
+        try { return await _kasperScrapRun(pid, press ? { noteId: press.noteId, slug: press.slug, at: press.at } : {}); }
         finally { _kasperPressDone(press); }
     }
 
@@ -2553,7 +2573,7 @@ import { svTrialErrorText, svTrialPrimeAll, svTrialRouted, svTrialScrap, svTrial
         const open = _calComponentsFor(post).some(c => c !== 'title' && word(c) !== 'N/A');
         const why = !open ? '' : svTrialScrapOffer(post) === false ? 'Its trial is scheduled or running now.'
             : Date.now() - Date.parse(press.at) > 3600000 ? 'The page was closed before it was saved.' : '';
-        if (why) _kasperScrapNot(item, why);
+        if (why) { _kasperScrapNot(item, why); if (globalThis.svPhoneNew?.()) _writeUiForgetNote(press.noteId); }
         const there = ['video', 'graphic', 'caption'].some(c => _calCommentsFor(post, c).some(n => n.id === press.noteId));
         return why || (!open && there) ? null : () => _kasperScrapClip(pid, press);
     }

@@ -60,6 +60,8 @@ import { _writeRefusalIsNetworkFailure, _writeUiFreeRebuildableStorage, _writeUi
     // The cards of the presses this page took over: a list read meanwhile keeps showing these very ones (330).
     const _kasperPressCards = () => [..._kasperPressesOut.values()].filter(press => press.resumed && press.item).map(press => press.item);
     function _kasperPressStays(pid) { return [..._kasperPressesOut.values()].some(press => press.pid === pid && _kasperNotTheirs(press)); }
+    // A change he asked on this card waits behind another save of it: the card is not done with him (the new phone interface).
+    const _kasperChangeWaits = pid => !!globalThis.svPhoneNew?.() && [..._kasperPressesOut.values()].some(press => press.pid === pid && press.act === 'change');
     /* A page with presses on their way holds a lock under its own name, which is how another page tells them from those of
        a page that is gone. Only that long: a browser never keeps a page that holds a lock ready for Back. */
     function _kasperPressHold() {
@@ -202,7 +204,7 @@ import { _writeRefusalIsNetworkFailure, _writeUiFreeRebuildableStorage, _writeUi
         const timer = setTimeout(on, ms);
         window.addEventListener('online', on);
     });
-    // `fits` runs before each try and throws when the press no longer applies. `owner`: who pressed.
+    // `fits` runs before each try (told which one it is) and throws when the press no longer applies. `owner`: who pressed.
     async function _kasperSend(send, fits, owner = _writeUiPrincipalKey()) {
         const theirs = async () => {
             while (owner && !_writeUiPrincipalKey()) await _kasperPause(1000);   // the sign-in is being checked, or nobody is signed in
@@ -212,7 +214,7 @@ import { _writeRefusalIsNetworkFailure, _writeUiFreeRebuildableStorage, _writeUi
         for (let turn = 0; ; turn++) {
             try {
                 await theirs();
-                if (fits) { await fits(); await theirs(); }
+                if (fits) { await fits(turn); await theirs(); }
                 return await send();
             } catch (e) {
                 const again = _kasperSendAgain(e);
@@ -240,5 +242,5 @@ import { _writeRefusalIsNetworkFailure, _writeUiFreeRebuildableStorage, _writeUi
     }
 export {
   KASPER_UNDO_LANDS_MS, _kasperBoardsLeft,
-  _kasperBusyStart, _kasperCardBusy, _kasperNotTheirs, _kasperPartSame, _kasperPartSeen, _kasperPressCards, _kasperPressDone, _kasperPressKeep, _kasperPressStays, _kasperPressTake,
+  _kasperBusyStart, _kasperCardBusy, _kasperChangeWaits, _kasperNotTheirs, _kasperPartSame, _kasperPartSeen, _kasperPressCards, _kasperPressDone, _kasperPressKeep, _kasperPressStays, _kasperPressTake,
   _kasperPressWrite, _kasperPressesKept, _kasperPressesLeft, _kasperSend, _kasperSendCard, _kasperSending };
