@@ -259,7 +259,7 @@ import { svpFace } from './450-phone-menu.js';
     function _svpTdyHold(on) {
         const S = _svpTdy;
         if (!S.root) return;
-        S.root.classList.toggle('is-held', on); svpRoot().classList.toggle('is-held', on);
+        S.root.classList.toggle('is-behind', on); svpRoot().classList.toggle('is-behind', on);
         if (on) { S.root.hidden = false; S.box.scrollTop = S.top; } else if (svpHere() !== 'today') S.root.hidden = true;
         svpAll('.svp-bar button').forEach(b => { if (b.dataset.svpGo === (on ? 'today' : svpHere())) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); });
     }

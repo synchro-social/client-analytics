@@ -78,6 +78,7 @@ import { svpNotes, svpNotesNew, svpNotesStuck } from './435-phone-notes.js';
             const card = how === 'leave' ? null : home ? home() : svpHere() === 'calendar' && _svpCal.tab === 'sheet' ? svpCard(pid)?.firstChild : null, box = flat ? null : card, now = [media, svpOne('.svp-bgd', el), pan].map(svpNow);
             const clip = getComputedStyle(media).clipPath, tops = svpAll('.svp-rb, .svp-head, .svp-count', el).map(b => [b, svpNow(b).opacity]);
             N.anims.forEach(a => a.cancel()); N.hang?.off();
+            if (N.shy) N.shy.style.visibility = '';      // hidden while the post hung on the finger
             svpCalToast();
             if (how === 'leave' || slid) return;
             const to = box ? _svpSpot(box.getBoundingClientRect(), box, N) : { transform: 'scale(.94)', clipPath: _SVP_FULL.clipPath, opacity: 0 }, bi = box && svpOne('img', box);
@@ -151,9 +152,9 @@ import { svpNotes, svpNotesNew, svpNotesStuck } from './435-phone-notes.js';
         }, 0);
         const card = () => !N.home && svpHere() === 'calendar' && _svpCal.tab === 'sheet' ? svpOne('img', svpCard(N.pid)?.firstChild || el) : null;
         const lift = on => {
-            el.classList.toggle('is-set', !on); el.classList.toggle('is-held', on);
+            el.classList.toggle('is-set', !on); el.classList.toggle('is-hung', on);
             N.layer.peek?.(on);
-            const img = !media.contains(card()) && card(); if (img) img.style.visibility = on ? 'hidden' : '';
+            const img = !media.contains(card()) && card(); if (img) img.style.visibility = on ? 'hidden' : ''; N.shy = on && img;
         };
         const start = t => { bits = svpAll('.svp-rb, .svp-count', el); at = [t.clientX - media.offsetLeft, t.clientY]; side = lean = 0; g.on = true; g.x = t.clientX; g.y = t.clientY; lift(true); };
         const gap = svpOne('.svp-gap', el);

@@ -67,8 +67,8 @@
         #svp .svp-tx span { font-size: 14px; color: var(--svp-soft); }
 
         /* The list stays on show over the Calendar until the post it opens is there. */
-        #svp .svp-v.is-held { z-index: 1; background: var(--svp-page); pointer-events: none; }
-        #svp.is-held .svp-who { visibility: hidden; }
+        #svp .svp-v.is-behind { z-index: 1; background: var(--svp-page); pointer-events: none; }
+        #svp.is-behind .svp-who { visibility: hidden; }
         /* "Remind client" (the app's own box, 160) as a sheet from the bottom, like every other question. */
         html.sv-phone-new body .notify-client-dialog { box-sizing: border-box; width: auto; max-width: 480px; max-height: calc(100dvh - 72px); margin: auto auto 0; inset: auto 8px calc(8px + env(safe-area-inset-bottom, 0px)); padding: 26px var(--svp-side) 20px; border: 0; border-radius: 30px; background: var(--svp-lift); color: var(--svp-ink); font: 500 16px/1.45 'Plus Jakarta Sans', system-ui, sans-serif; box-shadow: 0 10px 40px var(--svp-shadow), inset 0 0 0 1px var(--svp-barline); }
         html.sv-phone-new body .notify-client-dialog::backdrop { background: var(--svp-scrim); }

@@ -145,7 +145,7 @@
         @keyframes svp-shimmer { from { background-position: 100% 0; } to { background-position: 0 0; } }
         #svp .svp-spin::after { content: ''; position: absolute; inset: 0; border-radius: 50%; border: 2px solid transparent; border-top-color: currentColor; animation: svp-spin var(--sv-spin-dur) linear infinite; }
         @keyframes svp-spin { to { transform: rotate(1turn); } }
-        /* Tapped before the app is here (030): it waits, and says so. */
+        /* Tapped before the app is here (030): it waits, and says so. Every .is-held in #svp does this, so nothing else is called that. */
         #svp .is-held { animation: svp-held calc(var(--sv-spin-dur) * .8) ease-in-out infinite alternate; }
         @keyframes svp-held { from { opacity: 1; } to { opacity: .35; } }
         #svp .svp-main1, #svp .svp-main2 { display: grid; place-items: center; width: 100%; min-height: 52px; padding: 0 18px; border-radius: var(--svp-r); text-align: center; font-weight: 700; font-size: 17px; }

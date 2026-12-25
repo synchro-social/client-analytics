@@ -30,7 +30,7 @@
 
         #svp .svp-open { --svp-soft: var(--svp-glasssoft); --svp-line: var(--svp-glassrule); --peek: 150px; position: absolute; inset: 0; z-index: 10; overflow: hidden; pointer-events: auto; }
         #svp .svp-bgd { position: absolute; inset: 0; background: var(--svp-page); }
-        #svp .svp-open.is-held :is(.svp-media, .svp-pan) { will-change: transform; }
+        #svp .svp-open.is-hung :is(.svp-media, .svp-pan) { will-change: transform; }
         #svp .svp-bgd::after { content: ''; position: absolute; inset: 0; background: var(--svp-fog, none) center/cover; opacity: .6; }
         #svp .svp-media { position: absolute; left: 0; top: 0; width: 100%; aspect-ratio: 9/16; transform-origin: 0 0; }
         #svp .svp-media .svp-pic { position: absolute; inset: 0; border-radius: 0; }
