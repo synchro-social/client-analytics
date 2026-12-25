@@ -89,14 +89,13 @@ import { svpRvKept } from './460-phone-kasper.js';
     }
     /* What this person chose for a field in the last two minutes, in whichever tab: { 'person|post|field': [[value, at, it was
        the last one to get in]] }, the newest last. A tab hears nothing of a save that another one finished. No longer than
-       that: a status comes round again, and then it can be someone else's. Platforms are not in it: two picks are put
-       together (170). */
+       that: a status comes round again, and then it can be someone else's. */
     const SVP_CHOSE = 'svp_chose_v1', SVP_CHOSE_MS = 120000, _svpChoseHere = {};
     const _svpChoseAll = () => { let all = null; try { all = JSON.parse(localStorage.getItem(SVP_CHOSE)); } catch (e) {} all ||= {}; for (const k in all) if (!(Date.now() - all[k].at(-1)[1] < SVP_CHOSE_MS)) delete all[k]; return all; };
     const _svpChoseId = (pid, f) => [svpWho(), pid, f].join('|');
     function _svpChose(pid, edits, isIn) {
         const all = _svpChoseAll();
-        for (const f in edits) if (_svpChosen(f) && f[0] !== '_' && f !== 'platforms') {
+        for (const f in edits) if (_svpChosen(f) && f[0] !== '_') {
             const id = _svpChoseId(pid, f), v = _svpFlat(f, edits[f]), list = all[id] || [], old = list.find(x => x[0] === v);
             if (isIn) { delete _svpChoseHere[id]; all[id] = (old ? list : [[v, Date.now()], ...list]).map(x => x[0] === v ? [v, Date.now(), 1] : x.slice(0, 2)); }
             else if (_svpChoseHere[id] !== v || !old) { _svpChoseHere[id] = v; all[id] = [...list.filter(x => x !== old), [v, Date.now(), ...old?.slice(2) || []]].slice(-8); }      // else the same choice, tried again: it keeps its place
@@ -104,10 +103,15 @@ import { svpRvKept } from './460-phone-kasper.js';
         try { localStorage.setItem(SVP_CHOSE, JSON.stringify(all)); } catch (e) {}
     }
     // Does the server say what this person chose, nothing newer of theirs got in since, and did they choose `mine` after it?
+    // Platforms never: two picks are put together (170).
     function _svpChoseIt(pid, f, now, mine) {
         const list = _svpChoseAll()[_svpChoseId(pid, f)] || [], at = v => list.findIndex(x => x[0] === _svpFlat(f, v)), a = at(now);
-        return a >= 0 && at(mine) > a && Date.now() - list[a][1] < SVP_CHOSE_MS && !list.slice(a + 1).some(x => x[2]);
+        return f !== 'platforms' && a >= 0 && at(mine) > a && Date.now() - list[a][1] < SVP_CHOSE_MS && !list.slice(a + 1).some(x => x[2]);
     }
+    /* Asked by the app (130) when a row saved after this person's own last save says something else for a field they saved
+       themselves: is that a teammate's? Not while their own is not in yet, and never one of their own earlier choices. */
+    window.svpTheirs = (id, f, now) => !!window.svPhoneNew?.() && !_isClientLink && /^(scheduled_date|asset_url|thumbnail_url|platforms)$/.test(f)
+        && !(f in (_svpStoreAll()[_svpKeyOf(String(id))]?.edits || {})) && !(_svpChoseAll()[_svpChoseId(id, f)] || []).some(x => x[0] === _svpFlat(f, now));
     // Was it this person who set it to that, a moment earlier? Then nobody else changed it.
     const _svpOwn = (left, pid, k, now) => !!left.mine?.[k]?.some(v => _svpSame(k, v, now)) || _svpChoseIt(pid, k, now, left.edits[k]) || svTypedMine('cal', calClientSlug(calState.client), pid, k, now);
     // Asked by the app (170) before it says that someone else changed a text or a status.

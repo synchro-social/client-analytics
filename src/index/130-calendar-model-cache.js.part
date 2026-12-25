@@ -1462,8 +1462,9 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         const wroteFields = new Set(Array.isArray(rsf.fields) ? rsf.fields : []);
         for (const f of Object.keys(fp)) {
             if (CAL_RECONCILE_SKIP_FIELDS.has(f) || f.charAt(0) === '_' || /_(tweaks|comments)$/.test(f)) continue;
-            if (wroteFields.has(f) || (pend && Object.prototype.hasOwnProperty.call(pend, f))) continue;
+            if (pend && Object.prototype.hasOwnProperty.call(pend, f)) continue;
             const sv = fp[f];
+            if (wroteFields.has(f) && !(fT > lT && globalThis.svpTheirs?.(fp.id, f, sv))) continue;   // the new phone interface shows a teammate's day, link or platforms at once (413)
             if (sv !== null && typeof sv === 'object') continue;
             if (sv === undefined || sv === lp[f]) continue;
             if (!merged) merged = Object.assign({}, lp);
