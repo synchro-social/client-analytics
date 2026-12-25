@@ -34,13 +34,15 @@ function ok(cond, msg) { assert.ok(cond, msg); passed++; }
     clients: [client('a', 'Client A'), client('b', 'Client B', { active: false }), client('c', 'Client C'), client('d', 'Client D'), client('t', 'Staff Row', { kind: 'internal' })],
     managers: [{ client_name: 'client  a', social_media_manager: 'New Manager' }],
     facts: [
-      { kind: 'client', key: 'a', data: { slug: 'a', name: 'Client A', manager: 'Old Manager', status: 'current', start: '2026-01-10', start_known: true, payments: [['2026-01-10', 1000, 'Monthly']], followers: [['2026-05-01', 100]] } },
+      { kind: 'client', key: 'a', data: { slug: 'a', name: 'Client A', manager: 'Old Manager', status: 'current', start: '2026-01-10', start_known: true, package: 'First package', package_on: '2026-01-10', followers: [['2026-05-01', 100]] } },
       { kind: 'client', key: 'b', data: { slug: 'b', name: 'Client B', manager: 'Old Manager', status: 'current', start: '2026-02-01' } },
       { kind: 'client', key: 'c', data: { slug: 'c', name: 'Client C', status: 'left', still_listed: true, start: '2026-01-01', end: '2026-04-01', end_known: true } },
       { kind: 'client', key: 'old', data: { name: 'Long Gone', status: 'left', start: '2024-01-01' } },
       { kind: 'client', key: 'x', data: { name: 'Hidden', hide: true, start: '2024-01-01' } },
       { kind: 'lead', key: 'p1', data: { came: '2026-03-03' } }, { kind: 'lead', key: 'p2', data: { hide: true } },
-      { kind: 'month', key: '2026-01', data: { paid: 1000 } }, { kind: 'meta', key: 'hub', data: { managers: ['Old Manager'], payments_from: '2026-01-01', payments_to: '2026-06-10' } },
+      { kind: 'payment', key: 'stripe:1', data: { on: '2026-01-10', amount: 1100.4, refunded: 100, client: 'a', package: 'Old words' } },
+      { kind: 'payment', key: 'stripe:2', data: { on: '2026-01-20', amount: 500, refunded: 500, client: 'a' } }, { kind: 'payment', key: 'commas:3', data: { on: '2026-04-02', amount: 700, refunded: 0, client: 'd', package: 'New package' } },
+      { kind: 'payment', key: 'commas:4', data: { on: '2026-04-03', amount: 50, refunded: 0, client: null } }, { kind: 'meta', key: 'hub', data: { managers: ['Old Manager'], payments_from: '2026-01-01', payments_to: '2026-06-10' } },
     ],
     posts: [{ client: 'a', name: 'Video', scheduled_date: '2026-06-01' }, { client: 'a', name: 'Later', scheduled_date: '2026-07-01' }].concat(Array.from({ length: 25 }, (x, i) => ({ client: 'a', name: 'Old ' + i, scheduled_date: '2026-03-01' }))),
     followers: [{ client_slug: 'a', week_of: '2026-04-20', followers: 90 }, { client_slug: 'a', week_of: '2026-06-08', followers: 150 }],
@@ -51,12 +53,12 @@ function ok(cond, msg) { assert.ok(cond, msg); passed++; }
   });
   const by = (key) => out.clients.find((c) => c.key === key);
   ok(out.clients.map((c) => c.key).sort().join() === 'a,b,c,d,old', 'kept clients, live clients nobody wrote about, no staff rows and nothing hidden');
-  ok(by('a').current && by('a').manager === 'New Manager' && by('a').start === '2026-01-10' && by('a').paid.length === 1, 'the live manager wins, the kept start and payments stay');
+  ok(by('a').current && by('a').manager === 'New Manager' && by('a').start === '2026-01-10' && JSON.stringify(by('a').paid) === JSON.stringify([['2026-01-10', 1000, 'Old words']]) && by('a').package === 'First package', 'the live manager wins, the kept start and payments stay');
   ok(by('a').videos.length === 1 && by('a').undated_videos === 25, 'a video that is not out yet is left out, and an old batch typed in on one day has no date');
   ok(JSON.stringify(by('a').followers) === JSON.stringify([['2026-05-01', 100], ['2026-06-08', 150]]), 'live follower numbers carry on after the kept ones');
   ok(!by('b').current && by('b').end === '2026-06-01' && by('b').end_known === false, 'switched off since: ended around the day the row changed');
   ok(!by('c').current && by('c').end === '2026-04-01' && by('c').end_known, 'somebody who left on a known day has left, whatever the list still says');
-  ok(by('d').current && by('d').start === '2026-05-01', 'a new client appears by itself');
+  ok(by('d').current && by('d').start === '2026-04-02' && by('d').package === 'New package', 'a new client appears by itself, from the first payment');
   ok(by('old').end === null && !by('old').current, 'a leaving day nobody knows stays unknown');
   const lead = (id) => out.leads.find((l) => l.id === id);
   ok(out.leads.map((l) => l.id).join() === 'p1,p3,p5', 'hidden and test leads are left out');
@@ -64,7 +66,7 @@ function ok(cond, msg) { assert.ok(cond, msg); passed++; }
   ok(lead('p3').group === 'Ads for doctors' && lead('p3').story.some((s) => s[0] === '2026-06-03' && s[1] === 'Got 2 messages from us'), 'messages are one line, without the test one');
   ok(lead('p3').story.some((s) => s[2] === 'made-up words' && s[3] === ''), 'only an https recording becomes a link');
   ok(!/@/.test(lead('p5').name), 'an email address is never shown as a name');
-  ok(out.payments_to === '2026-06-10' && out.paid_by_month['2026-01'] === 1000 && out.videos_from === '2026-06-01', 'how far the records reach is part of the answer');
+  ok(out.payments_to === '2026-06-10' && out.paid_by_month['2026-01'] === 1000 && out.paid_by_month['2026-04'] === 750 && out.videos_from === '2026-06-01', 'how far the records reach is part of the answer');
 
   // ── wiring ──
   const fn = read('supabase/functions/crm-leads/index.ts'), sql = read('supabase/migrations/20261225180000_crm_hub_facts.sql');

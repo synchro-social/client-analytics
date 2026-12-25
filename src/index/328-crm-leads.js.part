@@ -582,7 +582,7 @@ import { _svLoadingSkeletonHtml } from './133-core-loading-skeletons.js';
        switch has been read, what this browser saw last time decides; the function decides who gets the data. */
     const CRM_HUB_HINT = 'sv-crm-hub';
     const CRM_HUB_MENU = [['clients', 'Clients'], ['paths', 'Leads'], ['today', 'Today'], ['ads', 'Ads'], ['report', 'Report'], ['sequences', 'Automations']];
-    const CRM_HUB_FRESH_MS = 5 * 60000;
+    const CRM_HUB_FRESH_MS = 5 * 60000, CRM_HUB_PAYMENTS_MS = 20000;
     function _crmHub() {
         const on = svLeadsHubOn();
         try {
@@ -597,8 +597,10 @@ import { _svLoadingSkeletonHtml } from './133-core-loading-skeletons.js';
         const gen = _crmState.gen, first = !_crmState.hub;
         if (first) { _crmState.hubError = ''; _crmPaintHub(); }
         try {
-            const data = (await _crmCall('hub', {})).hub;
+            const answer = await _crmCall('hub', {}), data = answer.hub;
             if (gen !== _crmState.gen) return;
+            // The server is reading new payments right now: ask once more when it is done.
+            if (first && answer.reading_payments) setTimeout(() => { if (gen === _crmState.gen && _crmState.hubDrawn && document.getElementById('crmHub')) { _crmState.hubAt = 0; _crmLoadHub(); } }, CRM_HUB_PAYMENTS_MS);
             const same = !first && JSON.stringify(data) === JSON.stringify(_crmState.hub);
             _crmState.hubAt = Date.now(); _crmState.hubError = '';
             if (!same) _crmState.hub = data;

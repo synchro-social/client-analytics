@@ -75,7 +75,7 @@ async function run(browser, origin, viewport, on) {
     if (p === '/functions/v1/crm-leads') {
       const body = JSON.parse(r.postData() || '{}'); state.asked.push(body.action);
       const person = l => ({ id: l.id, display_name: l.name, instagram_handle: '', lead_type: 'ad_lead', niche: '', stage: 'to_contact', owner: '', next_step: '', next_step_due: null, source_id: 's1', tags: [], state_version: 1, updated_at: '2026-01-01T10:00:00Z' });
-      if (body.action === 'hub') { await new Promise(done => setTimeout(done, 250)); if (state.fail) { state.fail = false; return json({ ok: false, error: 'server_error' }, 500); } return json({ ok: true, hub: D }); }
+      if (body.action === 'hub') { await new Promise(done => setTimeout(done, 250)); if (state.fail) { state.fail = false; return json({ ok: false, error: 'server_error' }, 500); } return json({ ok: true, hub: state.next && state.reads++ ? state.next : D, reading_payments: !!state.next && state.reads < 2 }); }
       if (body.action === 'list') return json({ ok: true, people: D.leads.slice(0, 30).map(person), sources: [{ id: 's1', name: 'Made-up batch', kind: 'csv_import' }], truncated: false });
       if (body.action === 'get') return json({ ok: true, person: person(D.leads.find(l => l.id === body.id) || D.leads[0]), source: null, events: [] });
       if (body.action === 'today') return json({ ok: true, due_people: [], calls_passed: [], sends_today: [] });
@@ -205,6 +205,15 @@ async function run(browser, origin, viewport, on) {
   // Signing out: nothing is left on screen.
   await page.evaluate(() => window._crmPurgeSensitiveState());
   expect(!(await page.locator('.crm-hub').count()) && await page.evaluate(() => localStorage.getItem('sv-crm-hub')) === null, label + ': a sign-out drops the picture and the note about the switch');
+  // New payments: the server says it is reading them, and the page asks once more (the wait is shortened here).
+  const today = D.today.slice(0, 7);
+  state.next = Object.assign({}, D, { payments_to: D.today, paid_by_month: Object.assign({}, D.paid_by_month, { [today]: 91234 }) }); state.reads = 0;
+  await page.addInitScript(() => { const later = window.setTimeout; window.setTimeout = (f, ms, ...a) => later(f, ms === 20000 ? 700 : ms, ...a); });
+  await page.goto(origin + '/crm', { waitUntil: 'domcontentloaded' }); await page.waitForSelector('#crmHubCanvas');
+  await page.waitForFunction(() => /91,234/.test(document.getElementById('crmHubTop').innerText), null, { timeout: 8000 }).catch(() => {});
+  await page.waitForTimeout(1200);
+  expect(/91,234/.test(await top()) && state.reads === 2, label + ': a payment read in the background shows up by itself, with one extra read (' + state.reads + ', ' + (await top()).replace(/\n/g, ' ') + ')');
+
   expect(!errors.length, label + ': no page errors' + (errors.length ? ' (' + errors.join(' | ') + ')' : ''));
   await ctx.close();
 }

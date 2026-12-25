@@ -73,13 +73,24 @@ export function hubAllowed(flag, admins, actor) {
 }
 
 export function buildHub({ clients, managers, facts, posts, followers, people, events, sources, today }) {
-  const fact = { client: new Map(), lead: new Map(), month: new Map(), meta: new Map() };
+  const fact = { client: new Map(), lead: new Map(), payment: new Map(), meta: new Map() };
   for (const f of list(facts)) if (fact[f.kind]) fact[f.kind].set(f.key, obj(f.data));
   const meta = fact.meta.get('hub') || {};
   const managerOf = new Map();
   for (const r of list(managers)) if (nameKey(r.client_name) && !managerOf.has(nameKey(r.client_name))) managerOf.set(nameKey(r.client_name), text(r.social_media_manager));
   const personOf = new Map();
   for (const p of list(people)) if (p.client_slug) personOf.set(p.client_slug, p);
+
+  /* What each client paid, after refunds. A payment nobody could place still counts in its month. */
+  const payments = new Map(), paid = {};
+  for (const f of fact.payment.values()) {
+    const on = day(f.on), kept = Number(f.amount) - (Number(f.refunded) || 0);
+    if (!on || !(kept >= 1)) continue;
+    paid[on.slice(0, 7)] = (paid[on.slice(0, 7)] || 0) + kept;
+    if (f.client) payments.set(f.client, (payments.get(f.client) || []).concat([[on, Math.round(kept), text(f.package)]]));
+  }
+  for (const k of Object.keys(paid)) paid[k] = Math.round(paid[k]);
+  for (const l of payments.values()) l.sort((a, b) => a[0].localeCompare(b[0]));
 
   const videos = new Map();
   for (const p of list(posts)) {
@@ -100,7 +111,8 @@ export function buildHub({ clients, managers, facts, posts, followers, people, e
   const add = (key, f, c) => {
     const slug = c ? c.slug : f.slug || null;
     const person = slug ? personOf.get(slug) || {} : {};
-    const start = day(f.start) || day(person.first_paid_at) || day(person.contract_signed_at) || (c ? day(c.created_at) : null);
+    const money = payments.get(key) || [], bought = money.filter((x) => x[2] && x[0] > (day(f.package_on) || ''));
+    const start = day(f.start) || (money.length && money[0][0]) || day(person.first_paid_at) || day(person.contract_signed_at) || (c ? day(c.created_at) : null);
     if (!start) return;
     // still_listed: they left, and SyncView's own list has not caught up yet.
     const now = c && !(f.still_listed && f.status === 'left') ? c.active === true : f.status !== 'left';
@@ -117,7 +129,7 @@ export function buildHub({ clients, managers, facts, posts, followers, people, e
       current: now, soon: now && start > today,
       start, start_known: f.start ? f.start_known === true : true,
       end, end_known: !turnedOff && f.end_known === true,
-      package: text(f.package), paid: list(f.payments), videos: vids.sort((a, b) => a[0].localeCompare(b[0])), undated_videos: bulk.length,
+      package: bought.length ? bought[bought.length - 1][2] : text(f.package), paid: money, videos: vids.sort((a, b) => a[0].localeCompare(b[0])), undated_videos: bulk.length,
       followers: kept.concat((numbers.get(slug) || []).filter((x) => x[0] > lastKept).sort((a, b) => a[0].localeCompare(b[0]))),
       handovers: list(f.handovers), signed: day(person.contract_signed_at) || day(f.signed), kickoff: day(f.kickoff), shoot: day(f.shoot),
     });
@@ -151,8 +163,6 @@ export function buildHub({ clients, managers, facts, posts, followers, people, e
   }
   const order = list(meta.managers).map(text).filter(Boolean);
   for (const m of Array.from(new Set(rows.filter((r) => r.current && r.manager).map((r) => r.manager))).sort()) if (!order.includes(m)) order.push(m);
-  const paid = {};
-  for (const [k, f] of fact.month) if (Number.isFinite(Number(f.paid))) paid[k] = Number(f.paid);
   return {
     today, clients: rows, leads, paid_by_month: paid, managers: order, groups: HUB_GROUPS,
     first_day: day(meta.first_day) || rows.reduce((a, r) => (r.start < a ? r.start : a), today),

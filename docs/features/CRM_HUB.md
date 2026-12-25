@@ -26,15 +26,23 @@ left and right go through time, + and - zoom. On a phone a tap shows what a mous
 | Menu, addresses, reading the data | `src/index/328-crm-leads.js.part` (`_crmHub`, `_crmLoadHub`), `src/index/003-sv-route.html.part` |
 | The answer (`crm-leads`, action `hub`) | `supabase/functions/crm-leads/index.ts`, joined in `supabase/functions/_shared/crm-hub-core.mjs` |
 | Kept facts | table `crm_hub_facts`, `supabase/migrations/20261225180000_crm_hub_facts.sql` |
-| Tests | `test/crm-hub.js`, `docs/syncview-design/tests/crm-hub-browser.js` |
+| Payments from Stripe and Commas | `supabase/functions/_shared/crm-payments-core.mjs`, `readPayments` in `crm-leads` |
+| Tests | `test/crm-hub.js`, `test/crm-payments.js`, `docs/syncview-design/tests/crm-hub-browser.js` |
 
 ## Where the numbers come from
 
 Live, on every read: the client list, account managers, posted cards, weekly Instagram followers, leads and their history.
 
 Kept in `crm_hub_facts` (server only, no browser role can read it): what SyncView never recorded, such as when an old client
-started and left, what each one paid, handovers, and when a lead first came in. **Payments do not grow by themselves yet**: the
-row `meta / hub` says up to which day they were read (`payments_to`), and the page says "No record" after it.
+started and left, handovers, and when a lead first came in. Payments are kept there too, one row each, and grow by themselves (below).
+The row `meta / hub` says up to which day they were read (`payments_to`), and the page says "No record" after it.
+
+**Payments.** Nothing runs on a timer. When the page is opened and the payments are more than six hours old, `crm-leads` answers with
+what it has, then reads Stripe and Commas in the background (`_shared/crm-payments-core.mjs`) and saves new or changed rows; the page asks
+again 20 seconds later. It only ever reads from both. It needs two function secrets: `STRIPE_READ_KEY` (a restricted key: Charges, Customers and
+Invoices, read only) and `COMMAS_API_KEY`. Without them nothing is read; take one away to stop it. A new payment goes to the client that payer
+paid for before, else by their email in Leads, else by name; one nobody can place counts in the month without a client. To place it, set
+`client` in its row: a kept client or package is never overwritten. Bank transfers are not seen; add them as a row (`source` says so).
 
 - A date that was estimated is marked (`start_known`, `end_known`): the bar fades out, or the words say "around".
 - A client added in SyncView appears by itself; one that is switched off ends on the day its row changed.
