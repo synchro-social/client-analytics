@@ -807,7 +807,7 @@ function ok(c, m) { if (!c) { failures.push(m); console.error('FAIL  ' + m); } e
     const both = await p9.evaluate(async (id) => { const p = svpPost(id), box = 'cal|' + calClientSlug(calState.client) + '|' + id + '|caption'; p.caption_status = 'Client Approval';
       Object.defineProperty(navigator, 'onLine', { configurable: true, get: () => false }); await svpAskSend(id, 'caption', 'Shorter words', ''); svpKeepEdit(id, { caption: 'New words' }, { caption: p.caption }); svpLetGo(id, ['caption']);
       const still = svpUnsaved(id)?.asks?.caption?.body; svpSetStatus(id, 'caption', 'Approved'); await new Promise((r) => setTimeout(r, 300));
-      return [still, svpUnsaved(id)?.edits.caption_status, !!svpUnsaved(id)?.asks?.caption, svpRvKept(box)].join(); }, pid);
+      return [still, svpPost(id).caption_status, !!svpUnsaved(id)?.asks?.caption, svpRvKept(box)].join(); }, pid);
     ok(both === 'Shorter words,Approved,false,Shorter words', `new words of the caption do not take the note away, a later status does and its words are in the box again (${both})`);
     await p9.close();
   }
