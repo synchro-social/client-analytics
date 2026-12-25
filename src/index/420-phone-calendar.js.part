@@ -128,11 +128,15 @@ import { svpPickFirst } from './450-phone-menu.js';
         svpCalToast();
     }
     // The small message goes over the picture, never on a status or the Play button: on the Sheet above those, elsewhere above the bar.
+    // On a phone held sideways the statuses stand beside the picture and reach down to the bar: then it ends where the picture ends, above Play.
     function svpCalToast() {
         if (svpOpenPid()) return;
         svpToastAt(() => {
-            const m = _svpCal.root && _svpCal.tab === 'sheet' && svpOne('.svp-strip:not([hidden]) .svp-card .svp-meta', _svpCal.root), r = m && m.getBoundingClientRect();
-            return r && r.top > 200 ? Math.round(innerHeight - r.top + 66) : 92;
+            const c = _svpCal.root && _svpCal.tab === 'sheet' && svpOne('.svp-strip:not([hidden]) .svp-card:has(.svp-meta)', _svpCal.root);
+            if (!c) return 92;
+            const [m, last, pic, card] = [svpOne('.svp-meta', c), svpAll('.svp-st', c).at(-1), svpOne('.svp-pic', c), c].map(x => x?.getBoundingClientRect());
+            if (m.top > 200) return Math.round(innerHeight - m.top + 66);
+            return last && pic && pic.right <= m.left + 1 && last.bottom > innerHeight - 146 ? [Math.round(innerHeight - pic.bottom + 66), (innerWidth - card.width) / 2 + pic.right - card.left - 6] : 92;
         });
     }
     // Shows one post of the client on screen, on its card. open: also open it.

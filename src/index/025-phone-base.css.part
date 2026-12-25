@@ -227,6 +227,7 @@
 
         /* ---- the app's own small message and question boxes, in the same look ---- */
         html.sv-phone-new body .sv-toast { top: auto; bottom: calc(var(--svp-tb, 92px) + env(safe-area-inset-bottom, 0px)); max-width: calc(100vw - 28px); min-height: 48px; padding: 0 8px 0 18px; gap: 4px; border-radius: var(--svp-r); background: var(--svp-toast); color: var(--svp-ontoast); font: 500 15px/1.25 'Plus Jakarta Sans', system-ui, sans-serif; box-shadow: 0 6px 26px var(--svp-shadow); }
+        html.sv-phone-new body .sv-toast.is-side.is-side { left: auto; right: calc(100vw - var(--svp-te)); max-width: calc(var(--svp-te) - 14px); translate: 50%; }   /* it ends there and grows to the left (420) */
         html.sv-phone-new body .sv-toast-msg { padding: 8px 10px 8px 0; overflow-wrap: break-word; }
         /* With two buttons the words get a line of their own. */
         html.sv-phone-new body .sv-toast:has(.is-quiet) { flex-wrap: wrap; justify-content: flex-end; width: max-content; max-width: min(calc(100vw - 28px), 380px); }
