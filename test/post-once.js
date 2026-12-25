@@ -127,6 +127,22 @@ const ACCOUNT = 'spc_fixtureTiktok01', H = 3600000;
     w = world({}, tries || { instagram: [row], tiktok: [] }); out = await U.moveBack(w.deps, row);
     same([out.why, words(w), w.saves], [why, 'Scheduled,Scheduled,Scheduled,Scheduled', 0], name + ': nothing moves');
   }
+  // Changes were asked on the only part it had moved: nothing to put back, and nothing left to hold the card for.
+  w = world({ caption_status: 'Tweaks Needed', status: 'Tweaks Needed' }, { instagram: [some], tiktok: [] }); out = await U.moveBack(w.deps, some);
+  same([out.why, w.notes, w.saves], ['nothing_scheduled', ['ig_1:'], 0], 'a part sent back for changes is no longer the post\'s: a later Scheduled is somebody\'s own');
+  w = world({}, { instagram: [gone], tiktok: [] }); w.items.v1.status = 'tweak'; await U.moveBack(w.deps, gone);
+  same([words(w), w.notes], ['Scheduled,Approved,Approved,Approved', ['ig_1:video']], 'a card that says Scheduled while its work item differs stays noted, for that part alone');
+  w = world({}, { instagram: [some], tiktok: [] }); w.deps.save = async () => ({ ok: false }); await U.moveBack(w.deps, some);
+  same(w.notes, [], 'the card could not be saved: the note stays as it was');
+  const due = { ...gone, scheduled_for: '2026-12-24T10:00:00Z', created_at: '2026-12-20T10:00:00Z' }, late = (days) => Date.parse(due.scheduled_for) + days * 86400000;
+  same([U.cardHold([due], [], late(13)), U.cardHold([due], [], late(15))], ['cancelled', ''], 'a cancelled post holds its card two weeks at most, like the others');
+  // The note is written on what the row says now.
+  {
+    const stored = { card_id: 'c1', facebook: { status: 'posted' } }, wrote = [];
+    const db = { from: () => ({ select: () => ({ eq: () => ({ maybeSingle: async () => ({ data: { options: stored }, error: null }) }) }), update: (x) => ({ eq: async () => { wrote.push(x.options); return { error: null }; } }) }) };
+    await U.noteMoved(db, ig({ options: { card_id: 'c1', facebook: { status: 'processing' } } }), ['video']);
+    same(wrote, [{ card_id: 'c1', facebook: { status: 'posted' }, card_moved: ['video'] }], 'a result saved meanwhile is not put back');
+  }
   same([U.cardHold([gone], [], now), U.cardHold([{ ...gone, options: { ...gone.options, card_moved: [] } }], [], now), U.cardHold([gone, ig({ options: { card_id: 'c1' } })], [], now)], ['cancelled', '', ''], 'if the card could not be put back, its day ending never makes it Posted');
 
   console.log(failed ? '\n' + failed + ' check(s) failed' : '\npost-once: ' + passed + ' checks passed');

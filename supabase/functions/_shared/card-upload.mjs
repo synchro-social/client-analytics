@@ -106,7 +106,11 @@ export async function cardTries(db, ref) {
 /** Remembers on a queue row which parts of its card it moved. */
 export async function noteMoved(db, row, lanes) {
   const [table, key] = row.options_json ? ["tiktok_uploads", "options_json"] : ["instagram_uploads", "options"];
-  const { error } = await db.from(table).update({ [key]: { ...row[key], card_moved: lanes } }).eq("id", row.id);
+  // Read again right before: a network's result may have been saved on it while the card was moving.
+  const now = await db.from(table).select(key).eq("id", row.id).maybeSingle();
+  if (now.error) throw now.error;
+  if (!now.data) return;
+  const { error } = await db.from(table).update({ [key]: { ...now.data[key], card_moved: lanes } }).eq("id", row.id);
   if (error) throw error;
 }
 /** How long an unfinished or failed post holds its card, counted from the moment it was due. After that the old rule
@@ -121,7 +125,8 @@ export function cardHold(instagramRows, tiktokRows, nowMs) {
   if (open.length) return open.some((n) => n.status === "failed") ? "failed" : "waiting";
   // Cancelled, and the card could not be put back to Approved: nothing went out, so its day ending says nothing.
   const all = [...(instagramRows || []), ...(tiktokRows || [])], left = (r) => (optionsOf(r).card_moved || []).length > 0;
-  return all.some((r) => clean(r.status) === "cancelled" && left(r)) && all.every((r) => GONE.has(clean(r.status))) ? "cancelled" : "";
+  const lately = (r) => dueAt({ due: iso(r.scheduled_for), made: iso(r.created_at) }) + HOLD_DAYS * 86400000 > nowMs;
+  return all.some((r) => clean(r.status) === "cancelled" && left(r) && lately(r)) && all.every((r) => GONE.has(clean(r.status))) ? "cancelled" : "";
 }
 /** An Instagram row whose time has come: how it went is worth asking before the card is judged. */
 export const isPastDue = (row, nowMs) => dueAt({ due: iso(row && row.scheduled_for), made: iso(row && row.created_at) }) <= nowMs;
@@ -210,10 +215,14 @@ export async function moveBack(deps, row) {
   if (await deps.held(client, id)) return { moved: false, why: "trial" };
   const ids = ["video_deliverable_id", "graphic_deliverable_id"].map((k) => clean(card[k])).filter(Boolean);
   const plan = planMove(card, ids.length ? await deps.items(ids) : {}, "Scheduled", lanes);
-  if (plan.skip) return { moved: false, why: plan.skip };
-  const out = await carryOut(deps, client, id, plan, (fresh) => scheduledPatch(plan, fresh, "", "Scheduled", "Approved"));
-  // Given back: from here on, Scheduled on this card is somebody's own.
-  if (out.moved && deps.note) for (const r of all) if (optionsOf(r).card_moved) await deps.note(r, []);
+  const out = plan.skip ? { moved: false, why: plan.skip } : await carryOut(deps, client, id, plan, (fresh) => scheduledPatch(plan, fresh, "", "Scheduled", "Approved"));
+  // Given back, or moved on by a person: from here on, Scheduled on that part is somebody's own. Only a part that still
+  // stands at Scheduled (its work item disagrees, or refused) stays noted, and holds the card (cardHold).
+  const after = deps.note ? (plan.skip ? card : await deps.card(client, id)) : null;
+  if (after) for (const r of all) {
+    const had = optionsOf(r).card_moved || [], still = had.filter((c) => normStatus(after[c + "_status"]) === "Scheduled");
+    if (still.length !== had.length) await deps.note(r, still);
+  }
   return out;
 }
 
