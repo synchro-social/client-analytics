@@ -21,6 +21,7 @@ import {
 } from "../_shared/browser-write-auth.ts";
 import { seedDefault } from "../thumbnail-titles/seed.ts";
 import { hasBrainStyle } from "../thumbnail-titles/logic.mjs";
+import { withStaffPass } from "../_shared/staff-pass.ts";
 
 const CORS: Record<string, string> = {
   "Access-Control-Allow-Origin": "*",
@@ -37,7 +38,7 @@ function json(obj: unknown, status = 200): Response {
   });
 }
 
-Deno.serve(async (req) => {
+Deno.serve(withStaffPass(async (req) => {
   if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: CORS });
   if (req.method !== "POST") return json({ ok: false, error: "method not allowed" }, 405);
 
@@ -96,4 +97,4 @@ Deno.serve(async (req) => {
     if (auth) return json({ ok: false, error: auth.code }, auth.status);
     return json({ ok: false, error: e instanceof Error ? e.message : String(e) }, 500);
   }
-});
+}));

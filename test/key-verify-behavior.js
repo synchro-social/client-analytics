@@ -20,7 +20,7 @@ const js = stripTypeScriptTypes(tsSrc);
 const ADMIN_KEY = 'fixture-admin-key';
 function boot(opts) {
   const o = opts || {};
-  const log = { selects: [], flagStarted: 0, memberStarted: 0, order: [], inserts: [] };
+  const log = { selects: [], flagStarted: 0, memberStarted: 0, order: [], inserts: [], passUse: [] };
   const timeline = [];
   const delay = ms => new Promise(r => setTimeout(r, ms));
   const member = { id: 'm1', name: 'Fixture Admin', email: null, role: 'admin', team: null, active: true };
@@ -28,6 +28,7 @@ function boot(opts) {
     from(table) {
       const q = { table, filters: [] };
       const chain = {
+        update(patch) { log.passUse.push(patch); return { eq: () => ({ is: async () => ({ error: o.noteFails ? new Error('down') : null }) }) }; },
         select(cols) { q.cols = cols; log.selects.push(table + ':' + cols); return chain; },
         eq(k, v) { q.filters.push([k, v]); return chain; },
         limit() { return chain; },
@@ -59,6 +60,8 @@ function boot(opts) {
   const sandbox = {
     Deno: { env: { get: n => secrets[n] }, serve: h => { handler = h; } },
     createClient: () => fakeClient,
+    isStaffPass: k => String(k).startsWith('svp_'),
+    resolveStaffPass: async () => o.pass,
     matchingRoleForKey: k => (k === ADMIN_KEY ? 'admin' : null),
     Response, Request, JSON, String, Promise, console: { error() {} }, setTimeout,
   };
@@ -109,5 +112,23 @@ function boot(opts) {
   t = boot();
   r = await t.call({ surface: 'staff-boot', member: { id: 'm1' } }, { 'x-syncview-key': ADMIN_KEY });
   ok(r.status === 200 && r.json.ok === true, 'the key is still accepted from the header, as older pages send it');
+
+  // Personal staff passes (docs/ops/STAFF_SIGN_IN.md).
+  const PASS = 'svp_fixture';
+  const owner = { id: 'm9', name: 'Fixture Designer', email: null, role: 'designer', team: 'graphics', active: true };
+  t = boot({ pass: { ok: true, id: 'p1', kind: 'session', role: 'creative', member: owner } });
+  r = await t.call({ surface: 'staff-boot', key: PASS, member: { id: 'm1' } });
+  ok(r.status === 200 && r.json.role === 'creative' && r.json.member.id === 'm9', 'a pass answers with its own person, not the name that was asked for');
+  ok(t.log.memberStarted === 0 && t.log.inserts[0].payload.via === 'pass', 'with no second read of the team list, and noted as a pass');
+  ok(t.log.passUse.length === 1 && Date.parse(t.log.passUse[0].expires_at) > Date.now() + 89 * 864e5, 'and the sign-in is good for 90 days from now');
+  t = boot({ noteFails: true, pass: { ok: true, id: 'p2', kind: 'robot', role: 'creative', member: owner } });
+  r = await t.call({ surface: 'staff-boot' }, { 'x-syncview-key': PASS });
+  ok(r.status === 200 && !('expires_at' in t.log.passUse[0]), 'a robot pass gets no end date, and a failed note does not refuse it');
+  t = boot({ pass: { ok: false, status: 401, code: 'staff_pass_not_valid' } });
+  r = await t.call({ surface: 'staff-boot', key: PASS, member: { id: 'm1' } });
+  ok(r.status === 401 && r.json.reason === 'invalid_key' && t.log.memberStarted === 0, 'a cancelled pass answers 401, whatever name is asked for');
+  t = boot({ pass: { ok: false, status: 503, code: 'authorization_unavailable' } });
+  r = await t.call({ surface: 'staff-boot', key: PASS });
+  ok(r.status === 503, 'a database that does not answer is 503, so the browser keeps the sign-in');
   console.log('\nkey-verify-behavior: ' + passed + ' checks passed');
 })().catch(e => { console.error(e); process.exit(1); });

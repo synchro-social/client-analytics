@@ -34,6 +34,7 @@
 import { authorizeStaffKey, staffAuthFailureStatus } from "../_shared/staff-role-auth.ts";
 import { authorizeClientCard, ClientRefusal } from "./client-card.mjs";
 import { lookup, tokenSource, ViewError } from "./logic.mjs";
+import { withStaffPass } from "../_shared/staff-pass.ts";
 
 const CORS: Record<string, string> = {
   "Access-Control-Allow-Origin": "*",
@@ -52,7 +53,7 @@ let tokens: ReturnType<typeof tokenSource> | null = null;
 // A link's file is remembered for a minute (see logic.mjs): the hover before a click does the slow part of the open.
 const resolved = new Map();
 
-Deno.serve(async (req) => {
+Deno.serve(withStaffPass(async (req) => {
   if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: CORS });
   if (req.method !== "POST") return json({ ok: false, error: "method_not_allowed" }, 405);
   const clientToken = clean(req.headers.get("x-syncview-client-token"));
@@ -106,4 +107,4 @@ Deno.serve(async (req) => {
     console.error("frameio-view failed", e instanceof Error ? e.name : "error");
     return json({ ok: false, error: "frameio_unavailable", message: "Frame.io did not answer. Try again in a minute." }, 502);
   }
-});
+}));

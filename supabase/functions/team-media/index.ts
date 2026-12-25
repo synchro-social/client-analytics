@@ -7,6 +7,7 @@
 import { createClient } from "npm:@supabase/supabase-js@2.49.8";
 import { authorizeStaffKey, staffAuthFailureStatus, type StaffRoleKey } from "../_shared/staff-role-auth.ts";
 import { ALLOWED_ROLES, BUCKET, picturePaths, SIGN_SECONDS, VIDEO } from "./logic.mjs";
+import { withStaffPass } from "../_shared/staff-pass.ts";
 
 const CORS: Record<string, string> = {
   "Access-Control-Allow-Origin": "*",
@@ -18,7 +19,7 @@ const CORS: Record<string, string> = {
 const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { ...CORS, "Content-Type": "application/json" } });
 
-Deno.serve(async (req: Request) => {
+Deno.serve(withStaffPass(async (req: Request) => {
   if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: CORS });
   if (req.method !== "POST") return json({ ok: false, error: "method_not_allowed" }, 405);
   const auth = authorizeStaffKey(String(req.headers.get("x-syncview-key") || "").trim(), ALLOWED_ROLES as StaffRoleKey[]);
@@ -39,4 +40,4 @@ Deno.serve(async (req: Request) => {
   const video = links[VIDEO] || null;
   delete links[VIDEO];
   return json({ ok: true, video, pictures: links, expires_in: SIGN_SECONDS });
-});
+}));

@@ -28,6 +28,7 @@ import {
   roleCompatible,
   staffTargetAllowed,
 } from "./policy.mjs";
+import { withStaffPass } from "../_shared/staff-pass.ts";
 
 type JsonMap = Record<string, unknown>;
 type Member = {
@@ -393,7 +394,7 @@ function parseCursor(value: unknown): { created_at: string; id: string } | null 
 }
 
 
-Deno.serve(async (req: Request): Promise<Response> => {
+Deno.serve(withStaffPass(async (req: Request): Promise<Response> => {
   if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: CORS });
   // The inbox list is a read, so the page asks for it with GET ?action=inbox (owner, 2026-10-23: the
   // Messages badge is read at page load, and every page treats a POST it did not ask for as a write).
@@ -580,7 +581,7 @@ Deno.serve(async (req: Request): Promise<Response> => {
   } catch (_error) {
     return json({ ok: false, error: "read_failed" }, 500);
   }
-});
+}));
 
 // ── Messages inbox (Notes Step 2) ────────────────────────────────────────
 // Staff only. `inbox` lists the conversations this member may see (inbox.mjs
