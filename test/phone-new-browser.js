@@ -24,7 +24,8 @@
  *   - one look: every place and sheet has the same side margin, every button the same corner and height, no sign stands for two
  *     things in one list, and a small message stands just above what lies at the bottom and ends without a full stop;
  *   - a client's kept answer that is refused later says so on its part, words and all, also after closing twice;
- *   - a day two people changed asks once, platforms they both picked are put together;
+ *   - a day two people changed asks once, platforms they both picked are put together, another tab of the same person is
+ *     nobody else, an open Platforms sheet follows the post;
  *   - ?phone=old goes back to the page as it was, with its cards drawn; no page errors.
  */
 const fs = require('fs'), path = require('path');
@@ -891,6 +892,21 @@ function ok(c, m) { if (!c) { failures.push(m); console.error('FAIL  ' + m); } e
     S.setCardField(pid, { platforms: nets.has.concat(nets.free[0]).join() }, 'teammate');
     await p9.evaluate(([id, k]) => { _calTogglePostPlatform(null, id, k); svpLanded(id); }, [pid, nets.free[1]]); await sleep(2500);
     ok([nets.free[0], nets.free[1], ...nets.has].every((k) => S.card(pid).platforms.split(',').includes(k)) && await p9.evaluate((id) => !svpTrouble(id) && !svpUnsaved(id), pid), `platforms picked by two people are put together, and nothing is left unsaved (${S.card(pid).platforms})`);
+    // The switches of an open sheet follow a teammate, and a tap means what the switch showed.
+    await p9.evaluate((id) => svpPlatforms(id), pid); await sleep(600);
+    const sw = p9.locator(`#svp .svp-sheet [data-a="p:${nets.has[0]}"]`), shown = () => sw.getAttribute('aria-checked'), first = await shown();
+    await p9.evaluate(([id, k]) => { const p = svpPost(id); p.platforms = _calPostPlatforms(p).filter((x) => x !== k).join(); }, [pid, nets.has[0]]); await sleep(500);
+    const off = await shown(); await sw.click(); await sleep(900);
+    ok(first === 'true' && off === 'false' && await shown() === 'true' && S.card(pid).platforms.split(',').includes(nets.has[0]), `an open Platforms sheet follows the post, and a tap does what its switch says (${first}, ${off}, ${S.card(pid).platforms})`);
+    await p9.goBack(); await sleep(600);
+    // Another tab of the same person is not someone else: here one that did not hear of the first day.
+    await p9.evaluate((id) => svpSetDay(id, '2027-02-03'), pid); await sleep(1500);
+    await p9.evaluate((id) => { __says = []; svpPost(id).scheduled_date = '2027-01-02'; svpSetDay(id, '2027-02-04'); }, pid); await sleep(1500);
+    ok(S.card(pid).scheduled_date === '2027-02-04' && await p9.evaluate((id) => !svpTrouble(id) && !__says.some((w) => /someone else/i.test(w)), pid), `a day the same person set in another tab is not someone else's (${S.card(pid).scheduled_date})`);
+    // A teammate's day after that shows at the next read, and an own older one never comes back.
+    const reads = async (day) => { S.setCardField(pid, { scheduled_date: day, updated_at: new Date(Date.now() + 1000).toISOString() }, 'teammate'); await p9.evaluate(() => loadCalendarPosts({ background: true, quiet: true, skipCache: true })); await sleep(600); return p9.evaluate((id) => svpPost(id).scheduled_date, pid); };
+    const older = await reads('2027-02-03'), newer = await reads('2027-02-20');
+    ok(older === '2027-02-04' && newer === '2027-02-20', `a teammate's day shows also after an own save, an own older one does not (${older}, ${newer})`);
     await p9.close();
   }
 

@@ -108,7 +108,7 @@ import { svpRvKept } from './460-phone-kasper.js';
         const list = _svpChoseAll()[_svpChoseId(pid, f)] || [], at = v => list.findIndex(x => x[0] === _svpFlat(f, v)), a = at(now);
         return f !== 'platforms' && a >= 0 && at(mine) > a && Date.now() - list[a][1] < SVP_CHOSE_MS && !list.slice(a + 1).some(x => x[2]);
     }
-    /* Asked by the app (130) when a row saved after this person's own last save says something else for a field they saved
+    /* Asked by the app (130) when the row, with their own last save in it, says something else for a field this person saved
        themselves: is that a teammate's? Not while their own is not in yet, and never one of their own earlier choices. */
     window.svpTheirs = (id, f, now) => !!window.svPhoneNew?.() && !_isClientLink && /^(scheduled_date|asset_url|thumbnail_url|platforms)$/.test(f)
         && !(f in (_svpStoreAll()[_svpKeyOf(String(id))]?.edits || {})) && !(_svpChoseAll()[_svpChoseId(id, f)] || []).some(x => x[0] === _svpFlat(f, now));
