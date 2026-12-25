@@ -866,7 +866,7 @@ function ok(c, m) { if (!c) { failures.push(m); console.error('FAIL  ' + m); } e
 
   // "Tweaks needed" asks what to change (199-ask-tweak), and keeps what is typed.
   {
-    const p9 = await at(390, 844, 'new'), pid = await p9.evaluate(() => { const p = calState.posts.find((x) => _calCompLinked(x, 'video')); p.video_status = 'Client Approval'; p.asset_url ||= 'https://example.com/v.mp4'; return p.id; }), box = '#svp .svp-askc textarea';
+    const p9 = await at(390, 844, 'new'), pid = await p9.evaluate(() => { const p = calState.posts.find((x) => _calCompLinked(x, 'video')); p.video_status = 'Client Approval'; p.asset_url ||= 'https://example.com/v.mp4'; return p.id; }), box = '#svp .svp-askc textarea'; S.card(pid).video_status = 'Client Approval';
     const ask = async () => { await p9.evaluate((id) => svpStatusSheet(id, 'video'), pid); await sleep(600); await p9.locator('#svp .svp-st[data-s="Tweaks Needed"]').click(); await sleep(800); };
     await ask();
     ok(/^What should/.test(await p9.locator('#svp .svp-askc .svp-sh').innerText()) && await p9.locator('#svp .svp-askc [data-k=plain]').count() === 1, '"Tweaks needed" asks what should change, or sets it without a note');
@@ -874,8 +874,19 @@ function ok(c, m) { if (!c) { failures.push(m); console.error('FAIL  ' + m); } e
     ok(await p9.evaluate((id) => svpPost(id).video_status, pid) === 'Client Approval', 'Back changes nothing');
     await ask();
     ok(await p9.locator(box).inputValue() === 'Shorter start', 'and what was typed is in the box again');
-    const got = await p9.evaluate(async (id) => { let sent; _calAskChange = async (...a) => { sent = a; }; document.querySelector('#svp .svp-askc .svp-main1').click(); await new Promise((r) => setTimeout(r, 400)); return [sent && sent[0] === id, sent?.[1], sent?.[2], svpRvKept('cal|' + calClientSlug(calState.client) + '|' + id + '|video')]; }, pid);
-    ok(got.join() === 'true,video,Shorter start,', `it goes out as one request with its words (${got.join()})`);
+    // It is one choice, kept like every other (413): said at once without internet, sent whole when that is back, once.
+    const kept = () => p9.evaluate((id) => { const k = svpUnsaved(id); return [svpTrouble(id), k?.edits.video_status || '', k?.asks?.video?.body || '', svpPost(id).video_status].join(); }, pid), notes = () => JSON.parse(S.card(pid).video_tweaks || '[]').filter((n) => n.body === 'Shorter start').length;
+    await S.ctx.setOffline(true); await p9.locator('#svp .svp-askc .svp-main1').click(); await sleep(900);
+    ok(await kept() === 'fail,Tweaks Needed,Shorter start,Client Approval' && /Not saved/.test(await p9.locator('.sv-toast').last().innerText()), `without internet a change that is asked for is kept with its words and says it is not saved (${await kept()})`);
+    await S.ctx.setOffline(false);
+    for (let i = 0; i < 40 && S.card(pid).video_status !== 'Tweaks Needed'; i++) await sleep(250);
+    await sleep(600);
+    ok(S.card(pid).video_status === 'Tweaks Needed' && notes() === 1 && await kept() === ',,,Tweaks Needed', `back online the words and the status go out together, once (${S.card(pid).video_status}, ${notes()} note, ${await kept()})`);
+    const both = await p9.evaluate(async (id) => { const p = svpPost(id), box = 'cal|' + calClientSlug(calState.client) + '|' + id + '|caption'; p.caption_status = 'Client Approval';
+      Object.defineProperty(navigator, 'onLine', { configurable: true, get: () => false }); await svpAskSend(id, 'caption', 'Shorter words', ''); svpKeepEdit(id, { caption: 'New words' }, { caption: p.caption }); svpLetGo(id, ['caption']);
+      const still = svpUnsaved(id)?.asks?.caption?.body; svpSetStatus(id, 'caption', 'Approved'); await new Promise((r) => setTimeout(r, 300));
+      return [still, svpPost(id).caption_status, !!svpUnsaved(id)?.asks?.caption, svpRvKept(box)].join(); }, pid);
+    ok(both === 'Shorter words,Approved,false,Shorter words', `new words of the caption do not take the note away, a later status does and its words are in the box again (${both})`);
     await p9.close();
   }
 

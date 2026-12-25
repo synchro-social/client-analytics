@@ -3026,7 +3026,7 @@ import { svRsClientPolishOn, svRsStageOn } from './188-review-stage-switch.js';
         catch (e) { return Date.now().toString(36) + ':' + Math.random().toString(36).slice(2); }
     }
     function _writeUiBuildSourceRepair(surface, operation, meta) {
-        if (meta && meta.linearOnly) return null;
+        if (meta && (meta.linearOnly || meta.keptHere)) return null;   // keptHere: the new phone interface keeps and resends it whole (413)
         const post = meta && meta.post;
         const component = meta && meta.component === 'graphic' ? 'graphic' : 'video';
         const slug = _writeUiSourceClientSlug(surface, meta);
