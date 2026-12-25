@@ -31,6 +31,7 @@
  *   - a filming plan saved late never touches the page the person is on by then;
  *   - Time off stays with its half filled form when its switch cannot be read, and a request or an answer whose answer was lost
  *     is looked up before it goes out again, never sent twice; every old page has the same left edge;
+ *   - Sales intake never sends a second time by itself or by a plain tap after an unclear answer, and a client saved with a lost answer is looked up;
  *   - ?phone=old goes back to the page as it was, with its cards drawn; no page errors.
  */
 const fs = require('fs'), path = require('path');
@@ -1091,8 +1092,40 @@ function ok(c, m) { if (!c) { failures.push(m); console.error('FAIL  ' + m); } e
       lose = 'error'; await save.click(); await sleep(700); await p9.evaluate(() => _ptoLoadAdmin(true)); await sleep(500);
       const half = await typed(); await save.click(); await sleep(1000);
       ok(/^m1,1,Worked a Sunday,Maybe not saved/.test(half) && sent.length === 1 && await typed() === ',,,', `Correct a balance: the words stay, and what the server had already is not sent again (${half}, ${sent.length} sent)`);
+      await p9.locator('#ptoAdjustReason').fill('One two'); await p9.evaluate(() => { window.__box = document.activeElement; _ptoInvalidateOverviewCaches(); }); await p9.evaluate(() => _ptoLoadAdmin(true)); await p9.keyboard.type(' three');
+      ok(await p9.evaluate(() => document.activeElement === window.__box && window.__box.isConnected && window.__box.value) === 'One two three', 'Time off requests: the page read again leaves the box somebody types in');
     }
     await p9.close(); await S.ctx.unroute(flag); await S.ctx.unroute(all);
+  }
+
+  // Sales intake: a send without a clear answer is never followed by a plain second one. Clients: a lost answer is looked up.
+  {
+    const sent = [], cors = { 'access-control-allow-origin': '*' }, pre = { status: 204, headers: { ...cors, 'access-control-allow-headers': '*', 'access-control-allow-methods': '*' } }, json = (body, status = 200) => ({ status, contentType: 'application/json', headers: cors, body: JSON.stringify(body) });
+    const intake = '**/webhook/sales-intake-submit**', read = '**/functions/v1/analytics-read**', write = '**/functions/v1/client-profile-write**';
+    const row = { slug: 'madeupclient', display_name: 'Made Up Client', email: 'old@example.invalid', updated_at: 'T1', extra: {} }; let status = 504, lost = 'after', saves = 0;
+    await S.ctx.route(intake, (route) => { if (route.request().method() === 'OPTIONS') return route.fulfill(pre); sent.push(route.request().postDataJSON()); return route.fulfill(json({ ok: status === 200 }, status)); });
+    await S.ctx.route(read, (route) => route.request().method() === 'OPTIONS' ? route.fulfill(pre) : /list_client_profiles/.test(route.request().postData() || '') ? route.fulfill(json({ ok: true, clients: [{ ...row }], authority: { source: 'syncview' } })) : route.fallback());
+    await S.ctx.route(write, (route) => {
+      if (route.request().method() === 'OPTIONS') return route.fulfill(pre);
+      const b = route.request().postDataJSON(); if (b.action !== 'update_client_profile') return route.fulfill(json({ ok: true, managers: [], assignments: {}, edits: [] }));
+      saves++; if (lost === 'before') return route.fulfill(json({ ok: false, error: 'write_failed' }, 500));
+      Object.assign(row, b.changes, { updated_at: 'T' + (saves + 1) }); return route.abort();
+    });
+    const p9 = await at(390, 844, 'new');
+    if (await p9.evaluate(() => svpCan('clients-admin') && _kasperRealAdmin())) {
+      await p9.evaluate((d) => localStorage.setItem('syncview_sales_intake_draft_v1', JSON.stringify(d)), { client_name: 'Made Up Client', closed_by: 'Kasper', instagram: '@madeup', client_email: 'made.up@example.invalid', client_phone: '+1 555 010 0100', contract_start_date: '2026-12-28', deliverables: '8 reels', billing_type: 'one_time', invoice_amount: '1500', payment_processor: 'stripe', payment_link_choice: 'custom', payment_link_custom: 'https://buy.stripe.com/example', termination_clause_type: 'regular', referred_by: '' });
+      await p9.evaluate(() => svpGoAdmin('sales-intake')); const go = p9.locator('#siSubmit'), says = () => p9.evaluate(() => [document.getElementById('siErr')?.textContent.slice(0, 31), document.getElementById('siSubmit')?.textContent, !!document.querySelector('.confirm-overlay.active')].join());
+      await go.click(); await sleep(700); const first = await says(); await go.click(); await sleep(500); const asked = await says();
+      ok(first === 'This may have been sent already,Send again,false' && asked.endsWith('true') && sent.length === 1, `Sales intake: after no clear answer it says so and asks before it sends again (${first} / ${asked}, ${sent.length} sent)`);
+      status = 200; await p9.locator('#confirmYes').click(); await sleep(700);
+      ok(sent.length === 2 && await p9.locator('.si-done').count() === 1 && await p9.evaluate(() => localStorage.getItem('syncview_sales_intake_unsure_v1')) === '[]', 'Sales intake: sent again on purpose it is over');
+      await p9.evaluate(() => svpGoAdmin('clients')); await p9.waitForFunction(() => typeof _caSelect === 'function' && document.querySelector('.ca-land')); await p9.evaluate(() => _caSelect('madeupclient'));
+      const change = async (to) => { await p9.evaluate(() => _caEditStart('madeupclient')); await p9.locator('#caIn_email').fill(to); await p9.locator('.ca-save').click(); await sleep(900); };
+      await change('new@example.invalid'); const over = await p9.locator('.ca-save').count(); lost = 'before'; await change('third@example.invalid');
+      const bar = await p9.evaluate(() => { const m = document.querySelector('.ca-editbar .ca-msg'), b = document.querySelector('.ca-save'); return [m?.textContent, Math.round(b.getBoundingClientRect().top - m?.getBoundingClientRect().bottom) < 30, document.getElementById('caIn_email').value].join(); });
+      ok(!over && saves === 2 && row.email === 'new@example.invalid' && bar === 'Not saved. Your changes are still here.,true,third@example.invalid', `Clients: a lost answer is looked up, a failed save says so at its button (${over}, ${saves} saves, ${bar})`);
+    }
+    await p9.close(); for (const u of [intake, read, write]) await S.ctx.unroute(u);
   }
 
   // A filming plan saved slowly for another client: the answer never touches the page the person is on by then.
