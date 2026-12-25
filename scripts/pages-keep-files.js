@@ -3,10 +3,11 @@
  * pages-keep-files.js -- before a publish, puts the script files of the releases people may still have open back into
  * the site folder. Used by scripts/cloudflare-site-deploy.js, for the live site only.
  *
- * WHY. Every js/sv-* name (scripts, and a style file if the page has one) carries a hash of its contents, so a page asks for exactly the files it was built with. A
- * build writes only its own files, and Cloudflare Pages answers 404 for whatever the newest upload does not hold. But
- * an older page is still around: for up to half a minute after a publish some servers still hand it out, and an open
- * tab loads parts of the app later. Both then missed their scripts (24 Dec 2026).
+ * WHY. Every js/sv-* name (scripts, and a style file if the page has one) carries a hash of its contents, so a page
+ * asks for exactly the files it was built with. A build writes only its own files, and Cloudflare Pages answers 404 for
+ * whatever the newest upload does not hold. But an older page is still around: for up to half a minute after a publish
+ * some servers still hand it out, and an open tab loads parts of the app later. Both then missed their scripts
+ * (24 Dec 2026).
  *
  * WHICH. Every release that was live in the last KEEP_HOURS, read from its own permanent address
  * (https://<id>.<project>.pages.dev). Nothing is remembered between publishes, so a publish that kept too little is
