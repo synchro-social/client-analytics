@@ -82,9 +82,9 @@ async function loadHandler() {
   let handler = null;
   const names = Object.keys(logic);
   new Function('Deno', 'createClient', 'authorizeBrowserWrite', 'browserWriteAuthResponse', 'normalizeBrowserWriteClient', 'captureGraphicTweakBaseline',
-    'scanGraphicTweakResolution', 'shouldScanGraphicTweakResolution', 'thumbnailRevisionV2AllowsClient', 'thumbnailRevisionV2Config', 'console', ...names, body)(
+    'scanGraphicTweakResolution', 'shouldScanGraphicTweakResolution', 'thumbnailRevisionV2AllowsClient', 'thumbnailRevisionV2Config', 'withStaffPass', 'console', ...names, body)(
     { env: { get: () => 'x' }, serve: (h) => { handler = h; } }, createClient, async () => ({ kind: 'staff' }), () => null, (v) => String(v || '').trim().toLowerCase(),
-    async () => null, async () => null, () => false, () => false, async () => ({}), { log() {}, warn() {}, error() {} }, ...names.map((n) => logic[n]));
+    async () => null, async () => null, () => false, () => false, async () => ({}), (h) => h, { log() {}, warn() {}, error() {} }, ...names.map((n) => logic[n]));
   return async (post, extra = {}) => {
     calls = [];
     const res = await handler(new Request('https://fixture.invalid/calendar-card-write', { method: 'POST',
