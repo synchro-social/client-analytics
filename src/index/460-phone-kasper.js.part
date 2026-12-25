@@ -268,7 +268,7 @@ import { svpChanged, svpReview } from './455-phone-review.js';
             words: svpRvKept(key, undefined, said), keep: w => svpRvKept(key, w),
             label: slack ? 'Send to the editor' : 'Send to the team',
             tells: slack ? `The editor gets this in Slack${timed ? ' and on Frame.io' : ''}.` : 'The team sees this on the post.',
-            quick: c === 'video' ? [['My notes are on Frame.io', _svpKFrame], ['Take a fresh look', _svpKRedo]] : [],
+            quick: c === 'video' ? [['Notes on Frame.io', _svpKFrame], ['Take a fresh look', _svpKRedo]] : [],
             tick: slack ? 'No need to show me again' : '',
             moments: timed ? { list: () => svFnRound(pid), set: n => { svFnRoundSet(pid, n); _svpKPaint(); }, now: () => { const n = svFrameNow(it.post.asset_url); return n ? { seconds: n.seconds, file: n.file } : null; } } : null,
         };
@@ -316,7 +316,7 @@ import { svpChanged, svpReview } from './455-phone-review.js';
         const p = it.post, open = it._sxr || sent ? [] : _kasperUndecidedComps(p).filter(x => !_calReviewBlockReason(p, x, 'Client Approval'));
         const rows = [
             open.length > 1 && !svFnRound(pid).length && ['all', 'check', open.length === 2 ? 'Approve both parts' : `Approve all ${open.length} parts`],
-            ['cal', 'cal', 'Open in the calendar'],
+            ['cal', 'cal', 'Open the post'],
             _calShowUrgent(p, 'video') && ['ping', 'bolt', 'Ping the editor in Slack'],
             !sent && ['close', 'close', 'Close this post'],
             !sent && !it._sxr && ['scrap', 'trash', 'Scrap this clip'],
@@ -363,7 +363,7 @@ import { svpChanged, svpReview } from './455-phone-review.js';
         if (!it0) return;
         const key = 'kn|' + id, to = { c, re: '' };          // one conversation, so one unfinished note, whatever part he came from
         const find = () => _svpKFind(id) || it0;
-        svpPage({ label: 'Notes', title: 'Notes', sub: svpName(it0.post), from: 'up', cls: 'svp-kn', html: '<div class="svp-scroll svp-knl"></div><div class="svp-knb"><div class="svp-knr" hidden><span></span><button type="button" aria-label="Stop replying">' + svpIcon('close', 18) + '</button></div><div class="svp-knw"><textarea rows="1" placeholder="Write to the team" aria-label="Write to the team"></textarea><button type="button" class="svp-kns" aria-label="Send">' + svpIcon('send', 22) + '</button></div></div>',
+        svpPage({ label: 'Notes', title: 'Notes', sub: svpName(it0.post), from: 'up', cls: 'svp-kn', html: '<div class="svp-scroll svp-knl"></div><div class="svp-knb"><div class="svp-knr" hidden><span></span><button type="button" aria-label="Stop replying">' + svpIcon('close', 18) + '</button></div><div class="svp-knw"><textarea rows="1" placeholder="Write to the team" aria-label="Write to the team"></textarea><button type="button" class="svp-main1 svp-kns">Send</button></div></div>',
             onClose() { _svpK.notes = null; },
             wire(el) {
                 const box = svpOne('.svp-knl', el), ta = svpOne('textarea', el), go = svpOne('.svp-kns', el), re = svpOne('.svp-knr', el);
@@ -519,7 +519,7 @@ import { svpChanged, svpReview } from './455-phone-review.js';
     /* ---- The SMM's review of the open client: the same card, on the Calendar's posts and its own saving (190). Called from
        the Calendar as svpSmmReview() or svpSmmReview(pid). window.__svPhoneReview tells _calReviewMode (180) that a
        staff review is on screen: without it an approval would count as the client's own. ---- */
-    const _SVP_SMMTO = { 'Kasper Approval': 'Send to Kasper', 'Alfred Review': 'Send to Alfred', 'Client Approval': 'Send to client', Approved: 'Approve' };
+    const _SVP_SMMTO = { 'Kasper Approval': 'Send to Kasper', 'Alfred Review': 'Send to Alfred', 'Client Approval': 'Send to the client', Approved: 'Approve' };
     const svpSmmWaits = p => _calHasMedia(p) && !_calComponentsFor(p).some(c => svTrialV2Waits(p, c, 'smm') !== null) && _calComponentsFor(p).some(c => _calNormStatus(p[c + '_status'] || '') === 'For SMM Approval');
     const svpSmmList = () => calState.posts.filter(svpSmmWaits).sort((a, b) => (String(a.scheduled_date || '').slice(0, 10) || '9999').localeCompare(String(b.scheduled_date || '').slice(0, 10) || '9999') || (+a.order_index || 0) - (+b.order_index || 0));
     /* Her answers are saved by the page she pressed them on (190). One that a reload cut off is not sent behind her back:
