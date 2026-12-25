@@ -289,7 +289,7 @@ import { svpNotes, svpNotesNew, svpNotesStuck } from './435-phone-notes.js';
         const p = svpPost(pid), w = p && svpWent(p);
         if (!w?.bad) return svpDaySheet(pid);
         const why = w.stuck ? "This post can't go out until this Instagram is connected again in Post for Me." : w.failed.map(n => { const on = _svpNet(n).label, why = n.error || 'No reason was given.'; return why.includes(on) ? why : `${on}: ${why}`; }).join('\n');
-        svpSheet({ label: w.full, post: p, html: `<div class="svp-sh"><span class="svp-pic"></span><span>${svpEsc(w.full)}</span></div><div class="svp-ask"><p class="svp-why">${svpEsc(why)}</p><button type="button" class="svp-main1">${w.stuck ? 'Reconnect' : 'Open Publish a post'}</button><button type="button" class="svp-main2">${w.stuck ? 'Not now' : 'Change the day'}</button></div>`,
+        svpSheet({ label: w.full, post: p, html: `<div class="svp-sh"><span class="svp-pic"></span><span>${svpEsc(w.full)}</span></div><div class="svp-ask"><p class="svp-why">${svpEsc(why)}</p><button type="button" class="svp-main1">${w.stuck ? 'Reconnect' : 'Publish a post'}</button><button type="button" class="svp-main2">${w.stuck ? 'Not now' : 'Change the day'}</button></div>`,
             wire(el, sheet) {
                 svpOne('.svp-main1', el).onclick = () => { if (w.stuck) { window.open(SV_POSTFORME_URL, '_blank', 'noopener'); return sheet.close(); } svpGo('tiktok-upload', () => svCardPostAgain(p.id)); };
                 svpOne('.svp-main2', el).onclick = () => { sheet.close(); if (!w.stuck) svpDaySheet(pid); };

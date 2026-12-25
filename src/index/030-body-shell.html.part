@@ -966,7 +966,7 @@ window.svpEarly = (function () {
     const first = () => { const w = E.client.trim().split(/\s+/); return /\.$/.test(w[0]) && w[1] ? w[0] + ' ' + w[1] : w[0]; };
     function bar(p, c) {
         const own = c === 'graphic' ? p.graphic_deliverable_id : c === 'video' ? p.video_deliverable_id : 'x', s0 = norm(p[c + '_status']), s = said(own) || /^(Approved|Scheduled|Posted)$/.test(s0) ? s0 : 'N/A', k = s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
-        return `<button type="button" class="svp-st" data-part="${c}"${said(own) ? '' : ' data-off'} style="--b:var(--cal-status-${k}-bg);--f:var(--cal-status-${k}-fg)">${icon(c, 22)}<span>${NAME[c]}</span><span>${esc(s === 'Client Approval' ? first() + ' Approval' : s)}</span></button>`;
+        return `<button type="button" class="svp-st" data-part="${c}"${said(own) ? '' : ' data-off'} style="--b:var(--cal-status-${k}-bg);--f:var(--cal-status-${k}-fg)">${icon(c, 22)}<span>${NAME[c]}</span><span>${esc(s === 'Client Approval' && E.client ? first() + ' Approval' : s)}</span></button>`;
     }
 
     /* ---- the Calendar's strip (420) ---- */
@@ -1113,6 +1113,10 @@ window.svpEarly = (function () {
     const trials = () => (window.__svEarlyLinkTrials ? window.__svEarlyLinkTrials.response.then(a => a.ok ? a.clone().json() : null) : Promise.resolve()).then(all => { for (const id in all?.cards) { const t = all.cards[id], v = Array.isArray(t?.versions) ? t.versions : []; if (t?.enabled && !t.winner_letter && !v.some(x => x.status === 'winner')) kinds[id] = t.trial_only === true ? 'only' : !t.trial_closed && (v.some(x => x.status === 'on trial') || v.filter(x => x.status !== 'dropped').length > 1) ? 'reel' : ''; }
         if (all) try { const k = 'syncview_trial_kinds_v1', kept1 = kept(localStorage, k) || {}, mine = Object.entries(kinds).filter(x => x[1]); if (mine.length) { kept1[slug] = Object.fromEntries(mine); localStorage.setItem(k, JSON.stringify(kept1)); } } catch (e) {} }, () => {});       // the app begins with the same answer
 
+    // The client in the address, else the one this person had last (095). Its name as this phone knows it, or '' until the app says it.
+    const asked = () => { const h = window.svRoute ? decodeURIComponent(window.svRoute.hash()).replace(/^#/, '').split(/[/?]/) : []; return h[0] === 'calendar' && h[1] || ''; };
+    E.who = () => { let last = ''; try { last = localStorage.getItem('syncview_shared_client') || ''; } catch (e) {} const is = asked(); return !is ? last : [last].concat(kept(localStorage, 'syncview_recent_clients') || []).find(n => slugOf(n) === is) || ''; };
+
     // The frame is drawn (svpFrame, below). nav: its page.
     E.start = (nav, client, id) => {
         const q = history.state && history.state.at, r = root();
@@ -1121,9 +1125,10 @@ window.svpEarly = (function () {
         E.on = on = true; E.client = client; link = nav === 'link'; grey = one('.svp-main').innerHTML;
         const ask = window.__svEarlyCalendar, answer = ask && ask.response.then(a => a.ok ? a.clone().json() : null), hash = window.svRoute ? decodeURIComponent(window.svRoute.hash()).replace(/^#/, '').split(/[/?]/) : [];
         if (answer) answer.catch(() => {});
-        if (link ? de.hasAttribute('data-rs-tab') || /[?&]post=/.test(location.search) || !ask?.link : nav !== 'calendar' || !id?.member || q || !client || hash[2]) return;
-        slug = link ? decodeURIComponent((/client=eq\.([^&]*)/.exec(ask.url) || [])[1] || '') : slugOf(client);
-        if (!slug || !link && hash[0] === 'calendar' && hash[1] && hash[1] !== slug) return;
+        if (link ? de.hasAttribute('data-rs-tab') || /[?&]post=/.test(location.search) || !ask?.link : nav !== 'calendar' || !id?.member || q || !client && !asked() || hash[2]) return;
+        slug = link ? decodeURIComponent((/client=eq\.([^&]*)/.exec(ask.url) || [])[1] || '') : asked() || slugOf(client);
+        E.slug = slug;
+        if (!slug) return;
         const known = (kept(localStorage, 'syncview_trial_kinds_v1') || {})[slug];
         kinds = known || {};
         const mine = link ? null : kept(localStorage, 'syncview_calCache_v2:' + slug), show = rows => { if (on && !app && Array.isArray(rows)) !link ? strip(rows) : E.view === 'review' && review(rows); };
@@ -1199,8 +1204,7 @@ window.svpFrame = function () {
     if (!root || root.firstChild) return;
     var nav = document.documentElement.getAttribute('data-boot-nav') || '', admin = nav === 'kasper' && /^\/kasper\/(?!review)([\w-]+)/.exec(location.pathname);
     if (admin) nav = admin[0];
-    var client = '';
-    try { client = localStorage.getItem('syncview_shared_client') || ''; } catch (e) {}
+    var client = window.svpEarly.who();
     // A client's private link: no header, no search, two places in plain words (470).
     if (/[?&]c=/.test(location.search)) {
         // The Calendar after a reload there, as 134 decides it (_calResolveInitialView); else their review.

@@ -1,7 +1,7 @@
 import { hideToast } from './040-shared-briefs.js';
 import { svSharedClientGet } from './095-shared-client.js';
 import { _calNormStatus } from './120-calendar-flags-write-repair.js';
-import { CAL_COLOR_HEX, _calIsCollabOn, _calPostColor, calState } from './130-calendar-model-cache.js';
+import { CAL_COLOR_HEX, _calIsCollabOn, _calPostColor, calClientSlug, calState } from './130-calendar-model-cache.js';
 import { loadCalendarPosts } from './150-calendar-hydration-import.js';
 import { _calClientScrapped, _calDeriveThumbInfo, _calIsClientReady, _calStatusLabel } from './160-calendar-organize-ui.js';
 import { _trlPartShown, _trlShape, svTrialEnded, svTrialKind, svTrialOffCalendar, svTrialOnChange, svTrialOut } from './189-trial-reels-card.js';
@@ -85,7 +85,7 @@ import { svpPickFirst } from './450-phone-menu.js';
         if (S.client !== C.client) {
             S.soft = S.client ? 1 : 0; S.client = C.client; S.fresh = true; S.touched = false;
             // The strip that stood here before the app did (030): the same cards go on, on the same post.
-            const E = window.svpEarly, had = E.strip && E.strip === _svpStrip() && E.client === C.client;
+            const E = window.svpEarly, had = E.strip && E.strip === _svpStrip() && E.slug === calClientSlug(C.client);
             S.ids = had ? E.ids : []; S.here = had ? E.here : 0;
             if (had) { S.soft = 0; S.touched = E.touched; _svpAt = { c: S.client, p: S.ids[S.here], at: Date.now() }; svpCalTo(S.here); } else { E.done(); _svpStrip().replaceChildren(); _svpStrip().scrollLeft = 0; }
         }

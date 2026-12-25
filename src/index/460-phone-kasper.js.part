@@ -428,7 +428,7 @@ import { svpChanged, svpReview } from './455-phone-review.js';
         const L = _svpKSplit(), ready = !!S.lastLoaded || !!S.error, n = L.mine.length, all = n + L.trials.length;
         // The samples come a moment after the posts: no number before both are counted.
         const known = !_kasperSamplesMerged() || _sxrKasperState.loaded || _sxrKasperState.error;
-        const say = it => { const w = _svpKParts(it).filter(p => p.st === 'wait').map(p => COMP_LABELS[p.key]); return (it._sxr ? 'Sample. ' : '') + w.map((x, i) => i ? x.toLowerCase() : x).join(', '); };
+        const say = it => { const w = _svpKParts(it).filter(p => p.st === 'wait').map(p => COMP_LABELS[p.key]); return (it._sxr ? 'Sample, ' : '') + w.map((x, i) => i || it._sxr ? x.toLowerCase() : x).join(', '); };
         const groups = new Map();
         L.mine.forEach(it => { const c = it.client || it.post.client || ''; groups.set(c, (groups.get(c) || []).concat(it)); });
         const alerts = Object.values(S.saveAlerts || {}).filter(Boolean), gaps = (S.unloaded || []).length || S.error || _sxrKasperState.error;
@@ -563,7 +563,7 @@ import { svpChanged, svpReview } from './455-phone-review.js';
             const lost = cut.filter(([k, e]) => { const p = svpPost(e.id); _svpSmmOut(k, null); return p && !_svpSmmIn(p, e); });
             // Her words arrived and the status did not, the second of the two saves (435 _svpNtHalf): she decides.
             const half = cut.map(x => x[1]).find(e => { const p = svpPost(e.id); return e.words && p && _svpSmmIn(p, e) && p[e.c + '_status'] === e.was && _calNormStatus(e.was) === 'For SMM Approval'; });
-            if (half && !lost.length) return svpSay(`Your change is saved, but the ${COMP_LABELS[half.c].toLowerCase()} still says For SMM Approval`, 'Set to Tweaks Needed', () => svpSetStatus(half.id, half.c, 'Tweaks Needed'), 20000);
+            if (half && !lost.length) return svpSay('Your last change is only half saved', 'Show', () => { const p = svpPost(half.id), part = COMP_LABELS[half.c].toLowerCase(); if (p?.[half.c + '_status'] === half.was) svpAsk({ title: svpName(p), post: p, text: `Your words are on the ${part}, but it still says For SMM Approval.${/video|graphic/.test(half.c) ? ' Tweaks Needed tells the team in Slack.' : ''}`, yes: 'Set to Tweaks Needed', no: 'Leave it', act: () => { svpSetStatus(half.id, half.c, 'Tweaks Needed'); } }); }, 20000);
             if (lost.length) svpSay(lost.length === 1 ? 'Your last answer was not sent' : `Your last ${lost.length} answers were not sent`, 'Show', () => svpSmmReview(lost[0][1].id), 20000);
         }, 6000);
     }
