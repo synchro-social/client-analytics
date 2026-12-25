@@ -377,8 +377,9 @@ import { _isClientLink } from './260-production-refresh-boot.js';
        re-sending (a connection failure, entry younger than the maximum age):
        the caller must then leave it looking sent instead of showing an error.
        Returns false when the failure is final: the entry is dropped and a
-       clear message is shown; the caller's own rollback and inline error run. */
-    function _calCrqFailed(pid, comp, errorText) {
+       clear message is shown; the caller's own rollback and inline error run.
+       late: an approval of a while ago, sent again. They look at another post by now, or opened the page anew. */
+    function _calCrqFailed(pid, comp, errorText, late) {
         if (!_crqActive()) return false;
         const entry = _crqGet(pid, comp);
         _crqRun.inflight.delete(pid + '|' + comp);
@@ -406,12 +407,13 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         else if (_crqIsConnectionFailure(errorText)) _crqTellExpired(entry);
         // The review page says it on the part itself, with the words kept and Try again: no dialog on top.
         else if (_crqRun.moved.has(key) || window.svPhoneNew?.()) _crqQuiet();
-        else if (typeof svRsStageOn === 'function' && svRsStageOn(pid) && (entry.note || svRsClientPolishOn(calState.client))) _crqQuiet();
+        else if (!late && typeof svRsStageOn === 'function' && svRsStageOn(pid) && (entry.note || svRsClientPolishOn(calState.client))) _crqQuiet();
         else {
             const words = _calCrqClientWords(errorText);
             // The window from Month shows another post by now: the message says which one it is about.
-            const other = typeof svRsOneOn === 'function' && svRsOneOn() && !svRsStageOn(pid) && (calState.posts || []).find(p => p.id === pid);
+            const other = (late || typeof svRsOneOn === 'function' && svRsOneOn() && !svRsStageOn(pid)) && (calState.posts || []).find(p => p.id === pid);
             _crqTell('Your ' + _crqWhat(entry) + (other && other.name ? ' for "' + other.name + '"' : '') + ' was not saved', words.whole ? words.text
+                : late ? 'Something went wrong on our side, so your team does not have it. Please approve it again.'
                 : 'SyncView refused it, so nothing was saved: ' + words.text
                 + ' Please try again, or tell your team if it keeps happening.');
         }
@@ -670,7 +672,7 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         const current = _crqPost(entry) || post, error = _calSaveFailure(current,
             Object.keys(Object.assign({}, entry.edits, _crqEditFields(entry))).filter(k => k !== 'status'));
         if (!error) { _calCrqDone(entry.pid, entry.comp); _crqEdited(entry, current); }
-        else if (_calCrqFailed(entry.pid, entry.comp, error)) return '';
+        else if (_calCrqFailed(entry.pid, entry.comp, error, !entry.note)) return '';
         else Object.keys(entry.prev || {}).filter(k => k !== 'caption').forEach(k => { current[k] = entry.prev[k]; });
         try { _calRenderBody({ preserveScroll: true }); } catch (e) {}
         return error || '';

@@ -325,6 +325,28 @@ const DAY = 24 * 60 * 60 * 1000;
         await settle(); await settle();
         t(!still.log.patches.length && still.env._calReviewState.errors['p1|caption'] !== '', 'refused while the part still waits: the error stays, with Try again');
     }
+    // 3c2. An approval that was held and is refused when it goes again: said in a dialog with the post's name, never only on a
+    // part nobody looks at. The new phone interface gets it in writing instead, words and all (470), also after a close.
+    {
+        const held = o => {
+            const s = sandbox(Object.assign({ serverRow: { caption_status: 'Client Approval' }, flushError: 'forbidden (code: forbidden)' }, o));
+            s.post.name = 'Cookies';
+            return s;
+        };
+        const s = held();
+        Object.assign(globalThis, { svRsStageOn: () => true, svRsClientPolishOn: () => true });      // the review page is open
+        s.api._calCrqBegin('approve', 'p1', 'caption', { edits: { caption_status: 'Approved' }, prev: { caption_status: 'Client Approval' }, serverStatus: { caption: 'Client Approval' } });
+        s.api._calCrqFailed('p1', 'caption', 'Failed to fetch');
+        await s.api._calCrqResend();
+        t(!s.api._crqMine().length && /^Your approval for "Cookies" was not saved \|/.test(s.log.notes[0] || ''), 'held approval refused later: told by name (' + s.log.notes[0] + ')');
+        delete globalThis.svRsStageOn; delete globalThis.svRsClientPolishOn;
+        const p = held(), told = [];
+        Object.assign(p.env.window, { svPhoneNew: () => true, svpTell: kind => { told.push(kind); } });
+        p.api._calCrqBegin('request', 'p1', 'caption', { body: 'please change', actionId: 'a1' });
+        p.api._calCrqFailed('p1', 'caption', 'forbidden (code: forbidden)');
+        const kept = JSON.parse(p.o.storage.getItem('sv-client-review-refused-v1') || '[]');
+        t(told[0] === 'unsent' && kept.length === 1 && kept[0].body === 'please change' && kept[0].actionId === 'a1' && kept[0].client === 'c', 'new phone interface: a refused request is written down with its words');
+    }
     // 3d. Two tabs: an approval in one replaces a change request the other still holds. The words are not lost.
     {
         const s = sandbox({ serverRow: { caption_status: 'Client Approval' } });

@@ -182,7 +182,7 @@ import { svpName } from './415-phone-edit.js';
             const none = svpOne('.svp-rvn', c), folder = svCarouselFolderOf(it.pic || it.post);
             const film_ = k === 'video' && !kind && folder;       // a carousel sent as the "video": its pictures are what is judged
             c.classList.toggle('is-pics', !!film_ || (k === 'graphic' && !!folder));
-            c.classList.toggle('is-held', !!p?.hold);
+            c.classList.toggle('is-shut', !!p?.hold);
             const frame = k === 'graphic' && _calDeriveThumbInfo(it.pic || it.post), page = frame && frame.frameKind === 'frame' && !frame.url ? _calFrameOpenUrl(frame.frame) : '';
             none.innerHTML = page && !p?.hold ? `<b>This picture opens in a new tab</b><a class="svp-main1" href="${svpEsc(page)}" target="_blank" rel="noopener">Open the picture</a>` : p?.hold ? `<b>${svpEsc(p.hold)}</b>` : k !== 'video' || kind === 'here' || film_ ? '' : kind === 'away' ? '<b>This video opens in a new tab</b><button type="button" class="svp-main1" data-r="play">Open the video</button>' : '<b>No video yet</b>';
             svpOne('.svp-rvp', c).hidden = kind !== 'here';
@@ -214,7 +214,7 @@ import { svpName } from './415-phone-edit.js';
             put(svpOne('.svp-rvq', c), n > 1 ? n > 16 ? `<i style="flex:${i + 1}" class="is-on"></i><i style="flex:${n - i - 1}"></i>` : S.ids.map((x, j) => `<i${j <= i ? ' class="is-on"' : ''}></i>`).join('') : '');
             put(svpOne('.svp-rvi em', c), it.notes ? String(it.notes) : '');
             svpPicIn(svpOne('.svp-pic', c), it.pic || it.post, 390);
-            put(svpOne('.svp-tabs', c), it.parts.map(x => { const s = st(id, x), bad = s !== 'make' && S.why.has(key(id, x.key)); return `<button type="button" data-p="${x.key}"${x.key === k ? ' aria-current="true"' : ''} aria-label="${svpEsc(svpPartWord(x))}${bad ? ', not saved' : s === 'ok' ? ', approved' : s === 'chg' ? ', change asked' : ''}"><span>${svpEsc(svpPartWord(x))}</span>${bad ? '<i class="is-bad">!</i>' : MARK[s] ? `<i>${svpIcon(MARK[s], 15)}</i>` : ''}</button>`; }).join(''));
+            put(svpOne('.svp-tabs', c), it.parts.map(x => { const s = st(id, x), bad = s !== 'make' && S.why.has(key(id, x.key)) || s === 'wait' && !!x.bad; return `<button type="button" data-p="${x.key}"${x.key === k ? ' aria-current="true"' : ''} aria-label="${svpEsc(svpPartWord(x))}${bad ? ', not saved' : s === 'ok' ? ', approved' : s === 'chg' ? ', change asked' : ''}"><span>${svpEsc(svpPartWord(x))}</span>${bad ? '<i class="is-bad">!</i>' : MARK[s] ? `<i>${svpIcon(MARK[s], 15)}</i>` : ''}</button>`; }).join(''));
             if (!k || !p && !full && !taken(id, k)) return;      // the client's list lets go of a part once it is answered
             const s = p && st(id, p), here = S.live.has(id);
             svpOne('.svp-rvi', c).hidden = !here && o.has?.(id) === false;
@@ -228,7 +228,7 @@ import { svpName } from './415-phone-edit.js';
             // gone: this part, or the whole post, does not wait for them any more. The client's list keeps what they answered: a post that left it is gone for good.
             const why = p && S.why.get(key(id, k))?.why, gone = !p || (!here && (!full || !!why || s === 'wait')), word = (p ? svpPartWord(p) : COMP_LABELS[k]).toLowerCase();
             const say = why || (gone || taken(id, k) ? o.gone || `${here ? 'The ' + word : 'This post'} is not waiting for you any more` : s === 'wait' && card.news.has(k) ? svpChanged(word, k) : p.say || ''), w = svpOne('.svp-rvw', c);
-            w.hidden = !say; w.classList.toggle('is-bad', !!why); if (w.textContent !== say) w.textContent = say;
+            w.hidden = !say; w.classList.toggle('is-bad', !!why || s === 'wait' && !!p?.bad); if (w.textContent !== say) w.textContent = say;
             const no = !p || (gone && !(why && full)) ? '' : p.no ?? 'Ask for a change', yes = gone || s === 'ok' ? '' : p.yes ?? 'Approve ' + word;
             const more = here && nextPart(id, k), on2 = more ? 'Next: ' + svpPartWord(partOf(id, more)).toLowerCase() : nextId(id) ? 'Next post' : 'Done';
             const right = gone && (p || !o.stay) ? [here ? 'next' : 'skip', on2] : s === 'wait' ? yes && ['yes', yes] : o.stay ? ['notes', o.stay] : ['next', on2];
@@ -458,7 +458,7 @@ import { svpName } from './415-phone-edit.js';
            under the words of this page and over the list, while the one gives way to the other (.is-fly). Answers false when
            there is no such picture in sight; else what the movement of closing waits for. */
         function fly(back) {
-            const at = S.cur && !svpCalm.matches && o.from?.(S.cur.id), a = at && svpOne('img.ok', at), c = S.cur?.el, box = a && !/caption|title/.test(S.part) && !c.matches('.is-held, .is-pics') && svpOne('.svp-rvs > .svp-pic img', c), y = box && at.getBoundingClientRect();
+            const at = S.cur && !svpCalm.matches && o.from?.(S.cur.id), a = at && svpOne('img.ok', at), c = S.cur?.el, box = a && !/caption|title/.test(S.part) && !c.matches('.is-shut, .is-pics') && svpOne('.svp-rvs > .svp-pic img', c), y = box && at.getBoundingClientRect();
             if (!box || y.bottom < 60 || y.top > innerHeight - 60) return false;
             const n = a.cloneNode(), ground = document.createElement('div'), W = a.naturalWidth, H = a.naturalHeight, spot = (m, round) => {
                 const r = m.getBoundingClientRect(), q = getComputedStyle(m), s = Math[q.objectFit === 'cover' ? 'max' : 'min'](r.width / W, r.height / H), [px, py] = q.objectPosition.split(' ').map(x => parseFloat(x) / 100), x = (r.width - W * s) * px, y = (r.height - H * s) * py, cut = v => Math.max(0, v) / s + 'px';

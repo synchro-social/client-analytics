@@ -123,8 +123,9 @@ import { svpChanged, svpReview } from './455-phone-review.js';
             if (st === 'make' && (review || !_calIsCollabOn())) continue;
             open[part] = !shut || st === 'wait';
             const held = _calCrqHeld(pid, part), hold = open[part] ? '' : st === 'chg' ? 'Your team is making the change' : 'Your team is still working on this';
-            parts.push({ key: part, label: svpCName(p, part), st, hold, yes: 'Approve ' + svpCName(p, part).toLowerCase(), no: st === 'wait' || api?.canReopen(p, part) ? 'Ask for a change' : '',
-                say: part === 'caption' && svpTrouble(pid) === 'fail' && svpCWords(pid + '|caption-words') ? 'Your new words were not saved yet' : st === 'wait' && !S.saving[K] && svpCStill(p, part) ? svpCStill(p, part).say : S.errors[K] ? st === 'wait' ? svpCWhy(S.errors[K]) : '' : held ? 'Waiting for your internet. It is sent by itself.' : noted ? 'Your words went to your team as a message.' : hold ? '' : st === 'ok' ? (svpOut(p) ? 'Posted' : svTrialOffCalendar(p) ? 'A trial, for people who do not follow you yet' : 'Approved') : st === 'chg' ? 'You asked for a change. Your team is on it.' : kept });
+            const no = st === 'wait' && !S.saving[K] && svpCStill(p, part);
+            parts.push({ key: part, label: svpCName(p, part), st, hold, bad: !!no, yes: 'Approve ' + svpCName(p, part).toLowerCase(), no: st === 'wait' || api?.canReopen(p, part) ? 'Ask for a change' : '',
+                say: part === 'caption' && svpTrouble(pid) === 'fail' && svpCWords(pid + '|caption-words') ? 'Your new words were not saved yet' : no ? no.say : S.errors[K] ? st === 'wait' ? svpCWhy(S.errors[K]) : '' : held ? navigator.onLine === false ? 'Waiting for your internet. It is sent by itself.' : 'Not with your team yet. It is sent by itself.' : noted ? 'Your words went to your team as a message.' : hold ? '' : st === 'ok' ? (svpOut(p) ? 'Posted' : svTrialOffCalendar(p) ? 'A trial, for people who do not follow you yet' : 'Approved') : st === 'chg' ? 'You asked for a change. Your team is on it.' : kept });
         }
         // The locks (170) go by status. What they just answered stays in view, and a part that is not theirs yet never shows.
         const as = (part, off) => open[part] ? Object.assign({}, p, { [part + '_status']: 'Client Approval' }) : review ? Object.assign({}, p, off) : p;
@@ -198,7 +199,7 @@ import { svpChanged, svpReview } from './455-phone-review.js';
         const p = svpPost(pid), r = _svpC.one || _svpC.r, box = r && svpAll('.svp-rvc', r.el).find(c => c.dataset.id === String(pid) && !c.inert);
         if (!box) return;
         const pen = svpOne('.svp-c-pen', box), may = part === 'caption' && p && svpCMayWrite(p);
-        if (!may) pen?.remove(); else if (!pen) svpOne('.svp-rvs', box).insertAdjacentHTML('beforeend', `<button type="button" class="svp-c-pen" data-c="pen" data-id="${svpEsc(pid)}">${svpIcon('pen', 20)}Change the words</button>`);
+        if (!may) pen?.remove(); else if (!pen) svpOne('.svp-rvs', box).insertAdjacentHTML('beforeend', `<button type="button" class="svp-c-pen" data-c="pen" data-id="${svpEsc(pid)}">${svpIcon('pen', 20)}Change the caption</button>`);
     }
     const svpCMayWrite = p => svpCState(p, 'caption') === 'wait' || (!svpCOnReview() && _calIsCollabOn() && _calClientMayEditText(p.id, 'caption'));
     /* A caption that waits for them: their words and their OK are one answer (170, 190). Anywhere else it is a plain edit.
@@ -558,7 +559,7 @@ import { svpChanged, svpReview } from './455-phone-review.js';
     // The app's own questions and notices ("your team changed this post", "Scrap this clip?") as a sheet of this screen.
     function svpCQuestion({ title, msg, yes, run, no, only }) {
         const words = String(msg || '').split(/\n{2,}/).map(x => `<p>${svpEsc(x)}</p>`).join('');
-        svpSheet({ label: title, html: `<div class="svp-sh"><span>${svpEsc(title)}</span></div><div class="svp-box svp-ask">${words}</div><div class="svp-ask"><button type="button" class="svp-main1">${svpEsc(yes)}</button>${only ? '' : `<button type="button" class="svp-main2">${svpEsc(no ? no.label : 'Cancel')}</button>`}</div>`,
+        svpSheet({ label: title, html: `<div class="svp-sh"><span>${svpEsc(title)}</span></div><div class="svp-box svp-ask">${words}</div><div class="svp-ask"><button type="button" class="svp-main1">${svpEsc(yes)}</button>${only ? '' : `<button type="button" class="svp-main2">${svpEsc(no ? no.label : 'Not now')}</button>`}</div>`,
             wire(el, sheet) {
                 svpOne('.svp-main1', el).onclick = () => { sheet.close(); run?.(false); };
                 const b = svpOne('.svp-main2', el); if (b) b.onclick = () => { sheet.close(); no?.run?.(); };
@@ -566,7 +567,7 @@ import { svpChanged, svpReview } from './455-phone-review.js';
     }
     function svpCSettings() {
         const dark = document.documentElement.getAttribute('data-theme') === 'dark', help = svRsHelpUrl() || '/start#review', row = (a, icon, words) => `<button type="button" class="svp-row" data-a="${a}">${svpIcon(icon)}<span>${words}</span></button>`;
-        svpSheet({ label: 'More', html: `<div class="svp-sh"><span>More</span></div><div class="svp-box">${_calIsCollabOn() ? row('new', 'plus', 'Suggest a post') : ''}${row('look', 'eye', dark ? 'Light colours' : 'Dark colours')}${row('help', 'out', 'How this page works')}</div>`,
+        svpSheet({ label: 'More', html: `<div class="svp-sh"><span>More</span></div><div class="svp-box">${_calIsCollabOn() ? row('new', 'plus', 'Suggest a post') : ''}${row('look', 'moon', dark ? 'Light colours' : 'Dark colours')}${row('help', 'out', 'How this page works')}</div>`,
             wire(el, sheet) { el.onclick = e => { const a = e.target.closest('[data-a]')?.dataset.a; if (!a) return; sheet.close(); if (a === 'new') svpCSuggest(); else if (a === 'look') toggleSyncViewTheme(); else window.open(help, '_blank', 'noopener'); }; } });
     }
 

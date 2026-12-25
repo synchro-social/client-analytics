@@ -32,7 +32,7 @@
         #svp .svp-rvs > .svp-pic img, #svp .svp-rvs > .svp-slides img { object-fit: contain; object-position: 50% 50%; }
         #svp .svp-rvc[data-part=graphic] .svp-rvs > .svp-pic, #svp .svp-rvc.is-pics .svp-rvs > .svp-pic, #svp .svp-rvc.is-next .svp-rvs > .svp-pic { opacity: 1; }
         /* A video waits with its picture on until it plays, and has it back the moment it stops. */
-        #svp .svp-rvc[data-part=video]:not(.is-held) .svp-rvs:not(.is-moving):has(> .svp-rvn:empty) > .svp-pic { opacity: 1; }
+        #svp .svp-rvc[data-part=video]:not(.is-shut) .svp-rvs:not(.is-moving):has(> .svp-rvn:empty) > .svp-pic { opacity: 1; }
         #svp .svp-rvc[data-part=video] .svp-rvs > .svp-pic .svp-none:not(.is-off) { display: none; }
         #svp .svp-rvc[data-part=video] .svp-rvs > .svp-pic .is-off { padding-top: 116px; }      /* under the Play button */
         #svp .svp-rvc[data-part=video] .svp-rvs > .svp-pic .is-off svg { display: none; }
@@ -159,7 +159,6 @@
         #svp .is-card .svp-rvw { order: 5; flex: none; padding: 12px 18px 0; color: var(--svp-soft); }
         #svp .is-card .svp-rvw.is-bad { color: var(--svp-bad); }
         #svp .is-card .svp-rvl .svp-pair { order: 6; flex: none; margin: 10px 8px 6px; padding: 18px 14px; border-radius: 24px; background: var(--svp-lift); box-shadow: inset 0 0 0 1px var(--svp-line); }
-        #svp .is-card .svp-rvl .svp-main2 { background: var(--svp-page); box-shadow: inset 0 0 0 1px var(--svp-line); }
 
         /* the box for a change */
         #svp .svp-askc textarea { display: block; min-height: 112px; padding: 13px 15px; border-radius: var(--svp-r); background: var(--svp-second); overflow-y: auto; }
