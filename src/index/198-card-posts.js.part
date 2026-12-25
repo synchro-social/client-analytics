@@ -114,7 +114,7 @@ import { _isClientLink } from './260-production-refresh-boot.js';
     function _cpChanged(p, nets) {
         if (/^(archived|posted)$/i.test(p.status || '')) return null;
         const parts = ['video', 'graphic', 'caption', 'title'], t = v => Date.parse(v) || 0;
-        const note = parts.flatMap(c => _calCommentsForView(p, c)).filter(n => _calMsgIsTweak(n) && !n.parent_id).sort((a, b) => t(b.created_at) - t(a.created_at))[0];
+        const note = parts.flatMap(c => _calCommentsForView(p, c)).filter(n => _calMsgIsTweak(n) && !n.deleted && !n.parent_id).sort((a, b) => t(b.created_at) - t(a.created_at))[0];
         const noted = note ? t(note.created_at) : 0, marked = parts.filter(c => p[c + '_status'] === 'Tweaks Needed'), asked = Math.max(noted, ...marked.map(c => t(p[c + '_status_at'])));
         const seen = n => Math.max(t(n.made), t(n.let_go));
         const going = nets.filter(n => n.status === 'scheduled' && t(n.due) > Date.now() && asked > seen(n));
@@ -144,11 +144,12 @@ import { _isClientLink } from './260-production-refresh-boot.js';
     }
 
     // For Today, every client's cards, picked by the server: those whose post did not go out, and (still: true) those
-    // with a newer change request whose post still goes out. null when it could not be read.
-    async function svCardsNotOut() {
+    // with a newer change request whose post still goes out. null when it could not be read. `known`: the list from before, whose
+    // second half stays when the server could only read the first.
+    async function svCardsNotOut(known) {
         try {
             const j = await _cpAsk({ action: 'failed_cards' });
-            return j && Array.isArray(j.cards) ? j.cards.concat((j.changed || []).map(f => Object.assign(f, { still: true }))) : null;
+            return j && Array.isArray(j.cards) ? j.cards.concat(Array.isArray(j.changed) ? j.changed.map(f => Object.assign(f, { still: true })) : (known || []).filter(f => f.still)) : null;
         } catch (e) { return null; }
     }
     // The same news in words, for a list: which networks, when, and why.

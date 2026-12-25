@@ -298,7 +298,8 @@ Deno.serve(withStaffPass(async (req) => {
         if (error) throw error;
         return (data || []).filter((r: any) => Math.max(Date.parse(r.scheduled_for) || 0, Date.parse(r.created_at) || 0) > due);
       })));
-      const changed = await stillGoingOut(now);
+      // A list of its own: when it cannot be read, the failed posts are told all the same, and the page keeps what it knew.
+      const changed = await stillGoingOut(now).catch((e) => { console.error("still going out not read", e?.message || e); return undefined; });
       const ids = [...new Set(failed.flatMap((rows, i) => rows.map((r: any) => clean(r[QUEUES[i][1]].card_id))))].slice(0, 200);
       if (!ids.length) return json({ ok: true, cards: [], changed });
       // Every try from those cards: one that went out after the failed one ends it.

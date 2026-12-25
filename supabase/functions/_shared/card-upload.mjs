@@ -144,17 +144,21 @@ export const noteMoved = (db, row, lanes) => noteOn(db, row, { card_moved: lanes
 export async function letGo(db, ref, nowMs) {
   const { instagram, tiktok } = await cardTries(db, ref);
   const rows = instagram.concat(tiktok).filter((r) => clean(r.status) === "scheduled" && Date.parse(r.scheduled_for) > nowMs);
-  for (const row of rows) await noteOn(db, row, { let_go: new Date(nowMs).toISOString() });
-  return rows.length;
+  let kept = 0;
+  for (const row of rows) if (await noteOn(db, row, { let_go: new Date(nowMs).toISOString() }, "scheduled")) kept++;
+  return kept;
 }
-async function noteOn(db, row, note) {
+// `status`: only while the row still has it, so a result saved the moment a post goes out is never written over.
+async function noteOn(db, row, note, status) {
   const [table, key] = row.options_json ? ["tiktok_uploads", "options_json"] : ["instagram_uploads", "options"];
   // Read again right before: a network's result may have been saved on it while the card was moving.
   const now = await db.from(table).select(key).eq("id", row.id).maybeSingle();
   if (now.error) throw now.error;
-  if (!now.data) return;
-  const { error } = await db.from(table).update({ [key]: { ...now.data[key], ...note } }).eq("id", row.id);
+  if (!now.data) return false;
+  const write = db.from(table).update({ [key]: { ...now.data[key], ...note } }).eq("id", row.id);
+  const { data, error } = status ? await write.eq("status", status).select("id") : await write;
   if (error) throw error;
+  return !status || !!(data && data.length);
 }
 /** How long an unfinished or failed post holds its card, counted from the moment it was due. After that the old rule
  *  applies, so a forgotten card is not held for good. */

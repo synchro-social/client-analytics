@@ -203,16 +203,18 @@ async function open(browser, origin, o) {
     {
       const said = at => JSON.stringify([{ id: 'n1', role: 'client', author: 'Client', audience: 'client', is_tweak: true, body: 'Please change the first line', created_at: at }]);
       const edit = list => {
+        list[3].video_tweaks = JSON.stringify([Object.assign(JSON.parse(said('2026-12-23T16:00:00Z'))[0], { deleted: true, canonical: true })]);   // c4, asked and taken back
         Object.assign(list[1], { status: 'Tweaks Needed', video_status: 'Tweaks Needed', video_tweaks: said('2026-12-23T16:00:00Z') });   // c2, asked today
         Object.assign(list[6], { status: 'Scheduled', caption_tweaks: said('2026-12-19T16:00:00Z') });                                      // c7, asked before the post was made
         Object.assign(list[7], { status: 'Approved', video_status: 'Approved', graphic_status: 'Approved', caption_status: 'Approved', video_tweaks: said('2026-12-23T15:00:00Z') });   // c8, fixed since
       };
-      const at = '2026-12-24T00:00:00Z', answer = { c2: [net('instagram', 'scheduled', at, { id: 'row1' }), net('tiktok', 'scheduled', at, { id: 'row2' })], c7: ANSWER.c7, c8: [net('tiktok', 'scheduled', '2026-12-26T15:00:00Z', { id: 'row8' })] };
+      const at = '2026-12-24T00:00:00Z', answer = { c4: [net('tiktok', 'scheduled', '2026-12-26T15:00:00Z', { id: 'row4' })], c2: [net('instagram', 'scheduled', at, { id: 'row1' }), net('tiktok', 'scheduled', at, { id: 'row2' })], c7: ANSWER.c7, c8: [net('tiktok', 'scheduled', '2026-12-26T15:00:00Z', { id: 'row8' })] };
       const { ctx, page, errors, T } = await open(browser, origin, { edit, answer });
       await page.waitForSelector('.cp-again', { timeout: 10000 });
       const c2 = await line(page, 'c2'), c7 = await line(page, 'c7'), c8 = await line(page, 'c8');
       expect(c2.text === 'Still goes out 6:00 PM' && c2.red && c2.again && !c2.cut && /The client asked for changes/.test(c2.tip) && /TikTok: Goes out/.test(c2.tip), 'client change on a scheduled post: the card says it still goes out, in red (' + JSON.stringify(c2) + ')');
       expect(c8.text === 'Still goes out Sat 12/26' && c8.red && !c8.cut, 'fixed and approved again: the post is still the old one, so it still says so (' + c8.text + ')');
+      expect(!(await line(page, 'c4')).red, 'a request that was taken back: nothing, as Today says');
       expect(!c7.red && !c7.again, 'a change asked before the post was made: nothing (' + c7.text + ')');
       expect(new Set([c2, c7, c8].map(x => x.height + '/' + x.card)).size === 1, 'no taller than a card with the same notes that says nothing (' + [c2, c7, c8].map(x => x.height + '/' + x.card) + ')');
       expect(!(await page.evaluate(() => document.getElementById('confirmOverlay').classList.contains('active'))), 'and nothing pops up by itself');

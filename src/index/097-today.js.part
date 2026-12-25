@@ -649,7 +649,7 @@ import { svCardPostRetry, svCardsNotOut, svNotOutWords, svPostStillGoes } from '
             return;
         }
         const mine = _tdyNotOut = { who, at: Date.now(), list: _tdyNotOut.who === who ? _tdyNotOut.list : null };
-        svCardsNotOut().then(list => {
+        svCardsNotOut(mine.list || (tdyState.who === who && tdyState.data && tdyState.data.notOut)).then(list => {
             if (!list || mine !== _tdyNotOut || _tdyWho(_tdyIdentity()) !== who) return;
             mine.list = list;
             if (!tdyState.data || tdyState.who !== who) return;   // the day itself is still being read, and picks this up

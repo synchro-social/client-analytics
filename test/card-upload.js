@@ -52,11 +52,15 @@ const same = (a, b, m) => ok(JSON.stringify(a) === JSON.stringify(b), m + (JSON.
     ok(!/account|title/.test(JSON.stringify(one.nets)), 'and no account goes to the page');
     // "Let it go out", kept on each post still to go; what the row knew stays, and one written meanwhile is not lost.
     const rows = { instagram_uploads: [post({}, { facebook: { status: 'scheduled' } }), post({ id: 'old', scheduled_for: '2026-12-23T18:00:00Z' })], tiktok_uploads: [] };
-    const db = { from: (table) => { let want = null, patch = null; const q = { select: () => q, eq: (k, v) => { if (k === 'id') want = v; return q; }, not: () => q, order: () => q, limit: () => q, update: (v) => { patch = v; return q; }, contains: () => q, in: () => q, gte: () => q,
-      maybeSingle: async () => ({ data: rows[table].find((r) => r.id === want) || null, error: null }), then: (done) => { if (patch) Object.assign(rows[table].find((r) => r.id === want), patch); return Promise.resolve({ data: patch ? null : rows[table], error: null }).then(done); } }; return q; } };
+    let between = null;   // what happens between the read and the write
+    const db = { from: (table) => { let want = null, patch = null, only = null; const q = { select: () => q, eq: (k, v) => { if (k === 'id') want = v; if (k === 'status') only = v; return q; }, not: () => q, order: () => q, limit: () => q, update: (v) => { patch = v; return q; }, contains: () => q, in: () => q, gte: () => q,
+      maybeSingle: async () => ({ data: rows[table].find((r) => r.id === want) || null, error: null }), then: (done) => { if (!patch) return Promise.resolve({ data: rows[table], error: null }).then(done); if (between) between(); const hit = rows[table].filter((r) => r.id === want && (!only || r.status === only)); hit.forEach((r) => Object.assign(r, patch)); return Promise.resolve({ data: hit, error: null }).then(done); } }; return q; } };
     const count = await U.letGo(db, { card_client: 'fixture', card_id: 'c1' }, NOW), o = rows.instagram_uploads[0].options;
     ok(count === 1 && o.let_go === new Date(NOW).toISOString() && o.facebook.status === 'scheduled' && !rows.instagram_uploads[1].options.let_go, 'Let it go out is kept on the posts still to go, and nothing else of the row changes (' + count + ')');
     ok(!U.changedCards(rows.instagram_uploads, [], [card()], NOW).length, 'after which nobody is told again');
+    rows.instagram_uploads = [post()];
+    between = () => { rows.instagram_uploads[0] = post({ status: 'posted' }, { networks: { youtube: { status: 'posted' } } }); };
+    ok(await U.letGo(db, { card_client: 'fixture', card_id: 'c1' }, NOW) === 0 && rows.instagram_uploads[0].options.networks.youtube.status === 'posted' && !rows.instagram_uploads[0].options.let_go, 'the post went out that very moment: its result stays, and nothing is counted as kept');
   }
   same(U.cardPosts([row({ status: 'cancelled' })]), {}, 'a cancelled post is not shown');
   same(U.cardPosts([row({ options: {} }), row({ options: { card_id: '__proto__' } })]), {}, 'a post with no card is not shown');
