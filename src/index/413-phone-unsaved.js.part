@@ -907,6 +907,10 @@ import { svpRvKept } from './460-phone-kasper.js';
         if (d.state === 'saved' && d.edits) { _svpInNow(pid, d.edits); _svpChose(pid, d.edits, true); }
         const it = _svpStoreAll()[_svpKeyOf(pid)];
         if (d.state === 'error' && it) { navigator.onLine === false || CAL_NETWORK_FAILURE_RE.test(d.msg || '') ? it.off = true : it.no = 1; _svpStorePut(); }
+        /* No answer, so nobody knows whether it got in, and something else was picked meanwhile: that starts from what was sent.
+           Else an Undo looks like no change to the app (170), and what did get in stays. */
+        const sent = d.state === 'error' && (/^HTTP 5/.test(d.msg || '') || CAL_NETWORK_FAILURE_RE.test(d.msg || '')) && _calSaveInFlight[pid]?.edits, base = _calEditBase[pid];
+        if (sent && base) for (const k in _calPendingEdits[pid]) if (_svpChosen(k) && k in base && k in sent && !_svpSame(k, sent[k], _calPendingEdits[pid][k])) base[k] = sent[k];
         // The app puts a refused part back as it was right after it says so.
         queueMicrotask(() => {
             const p = _svpOnShow(pid), it = _svpStoreAll()[_svpKeyOf(pid)], meant = d.state === 'error' && it && p?._calFailedIntent?.edits;
