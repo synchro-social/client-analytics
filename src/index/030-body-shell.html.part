@@ -1165,7 +1165,7 @@ window.svpEarly = (function () {
     };
     // The third place: the inbox of a manager; editors and designers have none, their place is SyncLinear.
     window.svpThird = function (manager) {
-        return !manager ? '<button type="button" data-svp-go="production"><i>' + svg('M9.500 6.500H20M9.500 12H20M9.500 17.500H20M4 6.500l1 1 2-2M4 12l1 1 2-2M4 17.500l1 1 2-2') + '</i>SyncLinear</button>'
+        return !manager ? '<button type="button" data-svp-go="production"><i>' + svg('M4 5h4.200v14H4zM9.900 5h4.200v9H9.900zM15.800 5H20v11.500h-4.200z', fill('M4 5h4.200v14H4zM9.900 5h4.200v9H9.900zM15.800 5H20v11.500h-4.200z')) + '</i>SyncLinear</button>'
             : '<button type="button" data-svp-go="messages"><i>' + svg('M12 4a8 8 0 0 0-7 11.900L4 20l4.200-1A8 8 0 1 0 12 4', fill('M12 4a8 8 0 0 0-7 11.900L4 20l4.200-1A8 8 0 1 0 12 4')) + '<span class="svp-dot" hidden></span></i>Messages</button>';
     };
     // The app's other pages by name, as the header says them.
