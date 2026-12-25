@@ -534,9 +534,9 @@ function ok(c, m) { if (!c) { failures.push(m); console.error('FAIL  ' + m); } e
       const now = { ...p }, press = { slug: 'x', pid: p.id, comps: all, checked: 1, at: new Date().toISOString(), seen: Object.fromEntries(all.map((c) => [c, _kasperPartSeen(p, c)])) };
       let reads = 0; _kasperReadOne = async () => { reads++; return { post: now }; };
       const fits = _kasperFits(press, () => 'Client Approval', 'your approval'), go = (c) => fits([c]).then(() => 'goes', (e) => /thumbnail changed/.test(e.message) ? 'held' : e.message);
-      try { const video = await go('video'); now.thumbnail_url = 'https://example.com/b.jpg'; return [video, await go('graphic'), await go('caption'), await go('video'), reads].join(); } finally { _kasperReadOne = was; }
+      try { const video = await go('video'); now.thumbnail_url = 'https://example.com/b.jpg'; const first = [video, await go('graphic'), await go('caption'), await go('video'), reads]; Object.assign(press, { checked: Date.now() - 700, again: 500 }); return [...first, await go('graphic')].join(); } finally { _kasperReadOne = was; }
     });
-    ok(each === 'goes,held,goes,goes,3', `Approve all holds a thumbnail that was replaced after the video was looked at (${each})`);
+    ok(each === 'goes,held,goes,goes,3,held', `Approve all holds a thumbnail that was replaced after the video was looked at, also when the last look is under a second old (${each})`);
     // A day: a label and a planned post are two things, in those words, and the sheet says what comes where.
     await p5.evaluate(() => { navTo('calendar'); }); await sleep(900);
     await p5.locator('#svp .svp-tabs button', { hasText: 'Week' }).click(); await sleep(900);
@@ -688,7 +688,7 @@ function ok(c, m) { if (!c) { failures.push(m); console.error('FAIL  ' + m); } e
     // Its film: a tap on it stops it, the next one plays on. Started without sound only (Safari after a reload): it says so, and
     // the big button is not over a running film. While it plays the time bar stands beside Notes, never over it.
     const clip = fs.readFileSync(path.join(__dirname, 'fixtures', 'frameio-viewer-clip-vertical.webm')), open = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*' };
-    await p5.route('https://film.example/**', (r) => r.fulfill({ status: 200, contentType: 'video/webm', headers: open, body: clip }));
+    let noFile = false; await p5.route('https://film.example/**', (r) => r.fulfill(noFile ? { status: 403, headers: open, body: '' } : { status: 200, contentType: 'video/webm', headers: open, body: clip }));
     await p5.route(/functions\/v1\/frameio-view/, (r) => { const part = JSON.parse(r.request().postData() || '{}').part; return r.fulfill({ status: 200, contentType: 'application/json', headers: open, body: JSON.stringify(part === 'comments' ? { ok: true, comments: [] } : { ok: true, video: { url: 'https://film.example/a.webm', renditions: { high_quality: 'https://film.example/a.webm' }, expires_at: new Date(Date.now() + 36e5).toISOString() } }) }); });
     const film = () => p5.evaluate(() => { const c = document.querySelector('#svp .svp-rvc:not([inert])'), v = c.querySelector('video'); return { runs: !!v && !v.paused, muted: !!v?.muted, button: c.querySelector('.svp-rvp').getAttribute('aria-label'), at: v ? +v.currentTime.toFixed(2) : -1 }; });
     const tapFilm = async () => { await p5.touchscreen?.tap(195, 260).catch(() => p5.mouse.click(195, 260)); await sleep(700); };
@@ -707,6 +707,15 @@ function ok(c, m) { if (!c) { failures.push(m); console.error('FAIL  ' + m); } e
     ok(!off.runs && off.button === 'Play' && still.at === off.at && on.runs && on.at > off.at, `a tap on the film stops it and the next one plays on (${JSON.stringify([off, still, on])})`);
     const back = await p5.evaluate(async () => { const wait = (ms) => new Promise((r) => setTimeout(r, ms)); __rv.go('rf2'); await wait(400); const undo = __rv.drop('rf2'); await wait(400); undo(); await wait(400); HTMLMediaElement.prototype.play = window.__play; return document.querySelector('#svp .svp-rvc:not([inert]) .svp-rvo').textContent + ' ' + __rv.id; });
     ok(back === '2 of 3 rf2', `a post that is closed and taken back has its old place (${back})`);
+    await p5.goBack(); await sleep(400);
+    // A film whose file is refused, twice (its address is asked again once by itself): said, with the way out, and Try again plays it.
+    noFile = true;
+    await p5.evaluate(() => { const base = calState.posts.find((p) => p.name); window.__rv = svpReview({ auto: false, list: () => [{ id: 'rf9', post: { ...base, id: 'rf9', asset_url: 'https://f.io/fixture-9' }, name: 'Post 9', parts: [{ key: 'video', st: 'wait' }] }], approve: async () => '', change: async () => '' }); });
+    await sleep(900); await tapFilm();
+    const no = await p5.waitForFunction(() => /The video did not open\s+Try again\s+Open the link/.test([...document.querySelectorAll('.sv-toast')].map((n) => n.innerText).join(' ')), null, { timeout: 8000 }).then(() => true, () => false);
+    ok(no, 'a film whose file is refused says so, with Try again and Open the link');
+    noFile = false; await p5.locator('.sv-toast button', { hasText: 'Try again' }).click({ timeout: 3000 }).catch(() => {});
+    ok(await p5.waitForFunction(() => { const v = document.querySelector('#svp .svp-rvc:not([inert]) video'); return v && !v.paused && v.currentTime > .2; }, null, { timeout: 8000 }).then(() => true, () => false), 'Try again plays it when the file is there');
     await p5.goBack(); await sleep(400);
     // A side board is the old page with its own buttons at the bottom: the bar of places stays away from them.
     const bar = () => p5.evaluate(() => getComputedStyle(document.querySelector('#svp .svp-bar')).display);
