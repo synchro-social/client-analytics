@@ -42,7 +42,7 @@ function ok(cond, msg) { assert.ok(cond, msg); passed++; }
       { kind: 'lead', key: 'p1', data: { came: '2026-03-03' } }, { kind: 'lead', key: 'p2', data: { hide: true } },
       { kind: 'payment', key: 'stripe:1', data: { on: '2026-01-10', amount: 1100.4, refunded: 100, client: 'a', package: 'Old words' } },
       { kind: 'payment', key: 'stripe:2', data: { on: '2026-01-20', amount: 500, refunded: 500, client: 'a' } }, { kind: 'payment', key: 'commas:3', data: { on: '2026-04-02', amount: 700, refunded: 0, client: 'd', package: 'New package' } },
-      { kind: 'payment', key: 'commas:4', data: { on: '2026-04-03', amount: 50, refunded: 0, client: null } }, { kind: 'meta', key: 'hub', data: { managers: ['Old Manager'], payments_from: '2026-01-01', payments_to: '2026-06-10' } },
+      { kind: 'payment', key: 'commas:4', data: { on: '2026-04-03', amount: 50, refunded: 0, client: null } }, { kind: 'meta', key: 'hub', data: { managers: ['Old Manager'], payments_from: '2026-01-01', stripe_to: '2026-05-25', commas_to: '2026-06-10' } },
     ],
     posts: [{ client: 'a', name: 'Video', scheduled_date: '2026-06-01' }, { client: 'a', name: 'Later', scheduled_date: '2026-07-01' }].concat(Array.from({ length: 25 }, (x, i) => ({ client: 'a', name: 'Old ' + i, scheduled_date: '2026-03-01' }))),
     followers: [{ client_slug: 'a', week_of: '2026-04-20', followers: 90 }, { client_slug: 'a', week_of: '2026-06-08', followers: 150 }],
@@ -67,6 +67,10 @@ function ok(cond, msg) { assert.ok(cond, msg); passed++; }
   ok(lead('p3').story.some((s) => s[2] === 'made-up words' && s[3] === ''), 'only an https recording becomes a link');
   ok(!/@/.test(lead('p5').name), 'an email address is never shown as a name');
   ok(out.payments_to === '2026-06-10' && out.paid_by_month['2026-01'] === 1000 && out.paid_by_month['2026-04'] === 750 && out.videos_from === '2026-06-01', 'how far the records reach is part of the answer');
+
+  ok(JSON.stringify(out.payments_behind) === JSON.stringify([['Stripe', '2026-05-25']]), 'the place that is behind is named, with its day');
+  const level = h.buildHub({ today, clients: [], managers: [], posts: [], followers: [], people: [], events: [], sources: [], facts: [{ kind: 'meta', key: 'hub', data: { stripe_to: '2026-06-10', commas_to: '2026-06-10' } }] });
+  ok(level.payments_behind.length === 0 && level.payments_to === '2026-06-10', 'read to the same day: nothing to say');
 
   // ── wiring ──
   const fn = read('supabase/functions/crm-leads/index.ts'), sql = read('supabase/migrations/20261225180000_crm_hub_facts.sql');

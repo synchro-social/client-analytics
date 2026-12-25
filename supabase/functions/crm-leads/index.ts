@@ -806,7 +806,7 @@ async function commasAll(key: string) {
 }
 const payReason = (e: unknown) => (e instanceof Error && /^(http_\d+|no_key|too_many_pages|unexpected_answer)$/.test(e.message) ? e.message : "failed");
 let paymentsRunning = false;
-/** Reads both in full (a refund can change an old payment) and saves what is new. "Read up to today" moves only when both answered. */
+/** Reads both in full (a refund can change an old payment) and saves what is new. Either one works without the other. */
 async function readPayments(db: SupabaseClient, facts: Facts, people: unknown[], clients: unknown[]) {
   if (paymentsRunning) return;
   paymentsRunning = true;
@@ -823,7 +823,11 @@ async function readPayments(db: SupabaseClient, facts: Facts, people: unknown[],
     const payments = got.flatMap((g) => (g.status === "fulfilled" ? g.value : []));
     const rows = paymentRows({ payments, facts, people, clients }), at = new Date().toISOString();
     for (let i = 0; i < rows.length; i += 200) must(await db.from("crm_hub_facts").upsert(rows.slice(i, i + 200).map((r) => ({ ...r, updated_at: at })), { onConflict: "kind,key" }));
-    if (got.every((g) => g.status === "fulfilled")) await mark({ payments_to: at.slice(0, 10), payments_synced_at: at });
+    // Each source has its own "read up to": one without a key (or that failed) stays behind, and the page says so.
+    const done: Record<string, unknown> = {};
+    if (got[0].status === "fulfilled") done.stripe_to = at.slice(0, 10);
+    if (got[1].status === "fulfilled") done.commas_to = at.slice(0, 10);
+    if (got.some((g) => g.status === "fulfilled")) await mark(got.every((g) => g.status === "fulfilled" || payReason(g.reason) === "no_key") ? { ...done, payments_synced_at: at } : done);
     console.log(JSON.stringify({ fn: "crm-leads", action: "payments", stripe: got[0].status === "fulfilled" ? "ok" : payReason(got[0].reason), commas: got[1].status === "fulfilled" ? "ok" : payReason(got[1].reason), read: payments.length, saved: rows.length }));
   } catch (e) {
     console.error(JSON.stringify({ fn: "crm-leads", action: "payments", error: errCode(e) }));

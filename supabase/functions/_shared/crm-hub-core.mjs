@@ -163,10 +163,14 @@ export function buildHub({ clients, managers, facts, posts, followers, people, e
   }
   const order = list(meta.managers).map(text).filter(Boolean);
   for (const m of Array.from(new Set(rows.filter((r) => r.current && r.manager).map((r) => r.manager))).sort()) if (!order.includes(m)) order.push(m);
+  /* Payments are read from two places. The one that is behind the other is named, so a total never looks complete when it is not. */
+  const readTo = [['Stripe', day(meta.stripe_to)], ['Commas', day(meta.commas_to)]].filter((x) => x[1]);
+  const paidTo = readTo.reduce((a, x) => (x[1] > a ? x[1] : a), '') || null;
   return {
     today, clients: rows, leads, paid_by_month: paid, managers: order, groups: HUB_GROUPS,
     first_day: day(meta.first_day) || rows.reduce((a, r) => (r.start < a ? r.start : a), today),
-    payments_from: day(meta.payments_from), payments_to: day(meta.payments_to),
+    payments_from: day(meta.payments_from), payments_to: paidTo,
+    payments_behind: readTo.filter((x) => x[1] < paidTo),
     videos_from: rows.reduce((a, r) => (r.videos.length && (!a || r.videos[0][0] < a) ? r.videos[0][0] : a), null),
   };
 }

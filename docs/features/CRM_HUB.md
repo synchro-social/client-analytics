@@ -35,12 +35,13 @@ Live, on every read: the client list, account managers, posted cards, weekly Ins
 
 Kept in `crm_hub_facts` (server only, no browser role can read it): what SyncView never recorded, such as when an old client
 started and left, handovers, and when a lead first came in. Payments are kept there too, one row each, and grow by themselves (below).
-The row `meta / hub` says up to which day they were read (`payments_to`), and the page says "No record" after it.
+The page says "No record" after it.
 
 **Payments.** Nothing runs on a timer. When the page is opened and the payments are more than six hours old, `crm-leads` answers with
 what it has, then reads Stripe and Commas in the background (`_shared/crm-payments-core.mjs`) and saves new or changed rows; the page asks
 again 20 seconds later. A read that fails is tried again after half an hour. It only ever reads from both. It needs two function secrets: `STRIPE_READ_KEY` (a restricted key: Charges, Customers and
-Invoices, read only) and `COMMAS_API_KEY`. Without them nothing is read; take one away to stop it. A new payment goes to the client that payer
+Invoices, read only) and `COMMAS_API_KEY`. Each works without the other: `stripe_to` and `commas_to` in `meta / hub`
+say up to which day each was read, and the page names the one that is behind ("without Stripe since 25 Dec"). Take a key away to stop that one. A new payment goes to the client that payer
 paid for before, else by their email in Leads, else by name; one nobody can place counts in the month without a client. To place it, set
 `client` in its row: a kept client or package is never overwritten. Bank transfers are not seen; add them as a row (`source` says so).
 

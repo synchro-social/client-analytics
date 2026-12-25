@@ -207,13 +207,15 @@ async function run(browser, origin, viewport, on) {
   expect(!(await page.locator('.crm-hub').count()) && await page.evaluate(() => localStorage.getItem('sv-crm-hub')) === null, label + ': a sign-out drops the picture and the note about the switch');
   // New payments: the server says it is reading them, and the page asks once more (the wait is shortened here).
   const today = D.today.slice(0, 7);
-  state.next = Object.assign({}, D, { payments_to: D.today, paid_by_month: Object.assign({}, D.paid_by_month, { [today]: 91234 }) }); state.reads = 0;
+  state.next = Object.assign({}, D, { payments_to: D.today, payments_behind: [['Stripe', new Date(Date.parse(D.today) - 40 * 864e5).toISOString().slice(0, 10)]], paid_by_month: Object.assign({}, D.paid_by_month, { [today]: 91234 }) }); state.reads = 0;
   await page.addInitScript(() => { const later = window.setTimeout; window.setTimeout = (f, ms, ...a) => later(f, ms === 20000 ? 700 : ms, ...a); });
   await page.goto(origin + '/crm', { waitUntil: 'domcontentloaded' }); await page.waitForSelector('#crmHubCanvas');
   await page.waitForFunction(() => /91,234/.test(document.getElementById('crmHubTop').innerText), null, { timeout: 8000 }).catch(() => {});
   await page.waitForTimeout(1200);
   expect(/91,234/.test(await top()) && state.reads === 2, label + ': a payment read in the background shows up by itself, with one extra read (' + state.reads + ', ' + (await top()).replace(/\n/g, ' ') + ')');
 
+  expect(/, without Stripe\n/.test(await top()), label + ': a total without Stripe says so'); await shoot('behind');
+  expect(await page.evaluate(() => { const t = document.getElementById('crmHubTop'), b = Array.from(t.children, x => x.getBoundingClientRect()); return b.every((r, i) => (!i || r.left >= b[i - 1].right - 1) && Array.from(t.children)[i].scrollWidth <= Math.ceil(r.width)) && b.every(r => r.bottom <= t.getBoundingClientRect().bottom + 1); }), label + ': and the three numbers stay apart');
   expect(!errors.length, label + ': no page errors' + (errors.length ? ' (' + errors.join(' | ') + ')' : ''));
   await ctx.close();
 }
