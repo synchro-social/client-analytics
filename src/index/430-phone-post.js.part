@@ -172,7 +172,7 @@ import { svpNotes, svpNotesNew, svpNotesStuck } from './435-phone-notes.js';
                 const dx = t.clientX - g.x, dy = t.clientY - g.y;
                 if (Math.abs(dx) < 3 && Math.abs(dy) < 3) return;
                 if (dy < Math.abs(dx) * 1.2 || !e.cancelable) { g = null; return; }     // up, sideways, or the browser scrolls already
-                if (!el.classList.contains('is-set')) return void e.preventDefault();        // still flying in: it is taken as soon as it lands
+                if (!el.classList.contains('is-set')) { g.way = dy; return e.preventDefault(); }        // still flying in: taken as soon as it lands, and what the finger went by then counts too
                 start(t);
             }
             if (e.cancelable) e.preventDefault();
@@ -185,7 +185,7 @@ import { svpNotes, svpNotesNew, svpNotesStuck } from './435-phone-notes.js';
             if (!h?.on || !N.layer.open) { g = null; return; }
             if (e.cancelable) e.preventDefault();       // a finger that caught it is no tap on the picture
             lean = H.x > 1 ? side * Math.min(1, H.x / 60) / H.x : 0; g = null;
-            if (e.type === 'touchend' && svpGoes(H.x, v, Math.min(140, N.H / 3))) { H.to(H.x + Math.max(0, Math.min(160, v * 120)), v); return N.layer.close(); }
+            if (e.type === 'touchend' && svpGoes(H.x + (h.way || 0), v, Math.min(140, N.H / 3))) { H.to(H.x + Math.max(0, Math.min(160, v * 120)), v); return N.layer.close(); }
             H.to(0, Math.min(v, 2)).then(() => { H.off(); lift(false); });
         };
         for (const n of ['touchend', 'touchcancel']) gap.addEventListener(n, done, { passive: false });
