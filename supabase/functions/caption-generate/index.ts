@@ -2,7 +2,7 @@
 //
 // The "Generate caption" button's AI job, moved off the n8n workflow "SyncView Calendar — Generate Caption"
 // (docs/plans/2026-09-28-n8n-exit.md). Same steps: Frame.io file (direct lookup, Apify only as fallback) ->
-// Replicate Whisper -> Claude -> calendar-upsert, with progress and cancel in caption_jobs exactly as n8n writes
+// ElevenLabs Scribe -> Claude -> calendar-upsert, with progress and cancel in caption_jobs exactly as n8n writes
 // them, so the Calendar page's poller, cancel button and refresh survival work unchanged. New here:
 //   - the client's caption prompt is read from caption_prompts by this function (the page's copy is the fallback);
 //   - the client's Brain voice (voice.md, its "Caption style" section when written) and one fixed set of writing
@@ -45,7 +45,7 @@
 // staff headers are forwarded to calendar-upsert for the save, the way the page itself saves a card.
 //
 // Required env: SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, the staff role key secrets, ANTHROPIC_API_KEY, and for a
-// card with a video REPLICATE_API_TOKEN. Optional: APIFY_TOKEN (the fallback when the direct Frame.io lookup
+// card with a video ELEVENLABS_KEY (or ELEVENLABS_API_KEY), the key SyncMate transcribes with. Optional: APIFY_TOKEN (the fallback when the direct Frame.io lookup
 // fails), BRAIN_GITLAB_TOKEN or BRAIN_GITHUB_TOKEN / BRAIN_BRANCH (the voice; without them captions are written without it),
 // CAPTION_MODEL (default claude-sonnet-4-6, the model n8n uses).
 //
@@ -62,8 +62,8 @@ import { findClientFolder, parseBrainFacts } from "../brain/parse.mjs";
 import { brainConfigured, brainFetch } from "../_shared/brain-repo.mjs";
 import {
   acceptReply, assetKey, buildMessages, duplicateRun, failureUpdate, findTells, FRAME_QUERY, MAX_TOKENS, MODEL,
-  normalizeCtaOptions, parseRequest, pickFrameMedia, rawTextFromResponse, revisionRequest, shareIds, THROTTLE_TRIES, throttleWaitMs, TRANSCRIPT_KEEP_MAX,
-  transcriptFromPrediction, voiceGuide, WHISPER_INPUT, WHISPER_VERSION,
+  normalizeCtaOptions, parseRequest, pickFrameMedia, rawTextFromResponse, revisionRequest, shareIds, scribeForm, THROTTLE_TRIES, THROTTLE_WAIT_MS, TRANSCRIPT_KEEP_MAX,
+  transcriptFromScribe, voiceGuide,
   buildTitleMessages, parseTitleRequest, titlesFromReply, YT_DEFAULT_PROMPT, YT_JOB_SUFFIX, YT_PROMPT_MAX,
 } from "./logic.mjs";
 import { WRITING_RULES } from "./writing-rules.mjs";
@@ -97,6 +97,8 @@ function json(obj: unknown, status = 200): Response {
 const clean = (v: unknown): string => String(v == null ? "" : v).trim();
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
 const env = (k: string) => Deno.env.get(k) || "";
+const elevenKey = () => (env("ELEVENLABS_KEY") || env("ELEVENLABS_API_KEY")).trim();   // the names SyncMate uses
+const ELEVENLABS_STT_URL = "https://api.elevenlabs.io/v1/speech-to-text";
 
 type Job = {
   db: SupabaseClient;
@@ -171,7 +173,7 @@ async function resolveFrameDirect(assetUrl: string): Promise<string> {
 // n8n "Run Apify Scraper" + "Extract Video URL", bounded to the time left.
 async function resolveFrameApify(job: Job): Promise<string> {
   const token = env("APIFY_TOKEN");
-  const left = Math.floor((BUDGET_MS - (Date.now() - job.startedAt)) / 1000) - 150;   // keep time for Whisper and Claude
+  const left = Math.floor((BUDGET_MS - (Date.now() - job.startedAt)) / 1000) - 150;   // keep time for the transcription and Claude
   if (!token || left < 40) return "";
   const secs = Math.min(240, left);
   try {
@@ -187,43 +189,40 @@ async function resolveFrameApify(job: Job): Promise<string> {
   }
 }
 
-// n8n "Submit Replicate Whisper" + "Wait for Replicate Callback" + "Extract Transcript". n8n waits for Replicate's
-// webhook; a function polls instead. A cancel pressed during transcription stops the prediction too.
+// The words said in the video: one request to ElevenLabs, which downloads the video itself from the link and answers
+// with the text when it is done (seconds for a reel). A cancel pressed meanwhile stops waiting for it.
 async function transcribe(job: Job, mediaUrl: string): Promise<string> {
-  const token = env("REPLICATE_API_TOKEN");
-  const headers = { Authorization: `Bearer ${token}`, "Content-Type": "application/json" };
-  const start = () => fetchT("https://api.replicate.com/v1/predictions", {
-    method: "POST", headers,
-    body: JSON.stringify({ version: WHISPER_VERSION, input: { audio: mediaUrl, ...WHISPER_INPUT } }),
-  }, 60000);
+  const start = async () => {
+    const form = new FormData();
+    for (const [k, v] of scribeForm(mediaUrl)) form.append(k, v);
+    const stop = new AbortController();
+    let settled = false;
+    const answer = fetch(ELEVENLABS_STT_URL, {
+      method: "POST", headers: { "xi-api-key": elevenKey(), Accept: "application/json" }, body: form, signal: stop.signal,
+    }).then(async (r) => ({ status: r.status, text: await r.text() })).finally(() => { settled = true; });
+    answer.catch(() => {});   // read below; this only keeps a stopped request from being reported as unhandled
+    try {
+      for (let waits = 1; !settled; waits++) {
+        await Promise.race([answer.then(() => {}, () => {}), sleep(POLL_MS)]);
+        if (settled) break;
+        if (waits % 4 === 0) await checkCancel(job);
+        checkBudget(job);
+      }
+    } catch (e) {
+      stop.abort();
+      throw e;
+    }
+    return await answer.catch(() => { throw new Error("Transcription failed (no answer from ElevenLabs). Try again."); });
+  };
   let r = await start();
-  // 429 starts nothing, so asking again never makes two transcripts.
+  // 429 starts nothing, so asking again never pays twice. Any other refusal is not repeated: it may have been billed.
   for (let tries = 1; r.status === 429 && tries < THROTTLE_TRIES; tries++) {
-    await sleep(throttleWaitMs(await r.text().catch(() => "")));
+    await sleep(THROTTLE_WAIT_MS);
     await checkCancel(job);
     checkBudget(job);
     r = await start();
   }
-  if (!r.ok) throw new Error(`Transcription could not start (Replicate ${r.status})`);
-  let pred = await r.json();
-  const getUrl = (pred && pred.urls && pred.urls.get) || `https://api.replicate.com/v1/predictions/${pred.id}`;
-  let polls = 0;
-  while (pred && !["succeeded", "failed", "canceled"].includes(pred.status)) {
-    await sleep(POLL_MS);
-    polls += 1;
-    try {
-      if (polls % 4 === 0) await checkCancel(job);
-      checkBudget(job);
-    } catch (e) {
-      await fetchT(`https://api.replicate.com/v1/predictions/${pred.id}/cancel`, { method: "POST", headers }, 10000).then(
-        (x) => x.body?.cancel(), () => {});
-      throw e;
-    }
-    const g = await fetchT(getUrl, { headers }, 20000).catch(() => null);
-    if (g && g.ok) pred = await g.json();
-    else await g?.body?.cancel();
-  }
-  return transcriptFromPrediction(pred);
+  return transcriptFromScribe(r.status, r.text);
 }
 
 async function readCaptionPrompt(job: Job): Promise<string> {
@@ -408,7 +407,7 @@ async function runTitles(job: Job) {
   // The words a caption run kept for this video first (no second transcription), then the video itself.
   let words = await latestTranscript(job);
   if (!words && job.assetUrl) {
-    if (!env("REPLICATE_API_TOKEN")) throw new Error("Video transcription is not set up yet. Generate the caption from a pasted transcript first.");
+    if (!elevenKey()) throw new Error("Video transcription is not set up yet. Generate the caption from a pasted transcript first.");
     words = await transcribeVideo(job);
     await keepTranscript(job, words);   // kept on this row too, so a later caption or title run reuses it
   }
@@ -641,7 +640,7 @@ Deno.serve(withStaffPass(async (req) => {
   const client = normalizeBrowserWriteClient(parsed.client);
   if (!client) return json({ ok: false, error: "client required" }, 400);
   if (!env("ANTHROPIC_API_KEY")) return json({ ok: false, error: "The caption writer is not set up yet (missing AI key)." }, 503);
-  if (!isTitle && (parsed as Record<string, unknown>).mode === "video" && !env("REPLICATE_API_TOKEN")) {
+  if (!isTitle && (parsed as Record<string, unknown>).mode === "video" && !elevenKey()) {
     return json({ ok: false, error: "Video transcription is not set up yet. Paste the transcript instead." }, 503);
   }
 
