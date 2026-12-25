@@ -183,11 +183,11 @@ import { svpChanged, svpReview } from './455-phone-review.js';
     }
     // His own save of the part is on its way: the later time it gives the part is no reason to stop this press.
     const _svpKOwn = (id, press) => { press.comps.forEach(c => { if (press.seen?.[c] && _svpKBusy(id, c)) press.seen[c].undone = Date.now() + KASPER_UNDO_LANDS_MS; }); if (press.id) _kasperPressWrite(press); return press; };
-    function svpKApprove(id, part, post) {       // post: what he had on screen
+    function svpKApprove(id, part, post, seen) {       // post: what he had on screen (seen: noted at an earlier press, 330 brings the post up to date)
         const parts = [].concat(part), pid = _svpKPid(id), it = _svpKFind(id), full = svpRoom();
         if (!it) return _svpKLeft;
         if (full) return full;
-        post = post || it.post;
+        post = post || it.post; seen = seen || Object.fromEntries(parts.map(c => [c, _kasperPartSeen(post, c)]));
         if (it._sxr) return _svpKQueue(id, async () => {          // one part: a sample has no "Approve all"
             const no = await _svpKSample(id, part, _kasperPartSeen(post, part).shows);
             if (no) return no;
@@ -199,23 +199,26 @@ import { svpChanged, svpReview } from './455-phone-review.js';
         // Written down with what he saw, and compared with the server just before it goes (checked, 330): never a version he
         // did not see. A trial keeps its answers its own way (194).
         const press = !svTrialRouted(it.post) || _svpKChecking() || parts.some(c => _svpKBusy(id, c)) ? _svpKOwn(id, Object.assign(_kasperPressKeep({ act: 'approve', pid, slug: it.slug, client: it.client, name: String(it.post.name || ''), comps: parts, checked: 1,
-            seen: Object.fromEntries(parts.map(c => [c, _kasperPartSeen(post, c)])) }), { item: it })) : null;
+            seen: Object.fromEntries(parts.map(c => [c, seen[c]])) }), { item: it })) : null;
         return _svpKRun(id, (async () => {
             let on = press ? press.comps = await _svpKTurn(id, press) : parts;
             // Several: one look at all of them first. What was changed or taken back meanwhile stays behind, the rest goes. No answer: each is looked at before it goes (330).
             const row = press && on.length > 1 && await _calReadFreshCardStamp(it.slug, pid, KASPER_FRESH_COLUMNS);
             if (row && row.status !== 'Archived') {
                 on = press.comps = on.filter(c => row[c + '_status'] === 'Client Approval' || _kasperPartSame(press, c, row));
-                press.checked = Date.now();
+                press.checked = Date.now(); press.again = 500;       // a part that waited behind another one's save is looked at once more
             }
             if (on.length) await window._kasperApproveComp(pid, on.length > 1 ? on : on[0], 'client', press); else _kasperPressDone(press);
             const why = on.length ? _svpKDone(id, on) : '', now = _svpKFind(id);
+            // One was changed while the part before it was being saved: only that one stays behind.
+            const bad = c => now?._errors?.[c] || '', rest = on.length > 1 && on.some(c => /changed after you pressed/.test(bad(c)) && !/no longer there/.test(bad(c))) ? on.filter(c => !bad(c) && _calNormStatus(now.post[c + '_status'] || '') === 'Kasper Approval') : [];
+            const later = rest.length ? await svpKApprove(id, rest, post, seen) : null;
             if (!now && !why) _svpK.sent.set(id, it);
             if (/not there any more/.test(why) || on.length < parts.length) _kasperReloadReview();
             // Refused because it was taken back, or answered by someone else: a new version is not what he has to look at.
             if (now && !Array.isArray(part) && why === _svpKMoved(part) && _calNormStatus(now.post[part + '_status'] || '') !== 'Kasper Approval') return _svpKNot(part);
-            const say = c => !on.includes(c) ? row && _calNormStatus(row[c + '_status'] || '') !== 'Kasper Approval' ? _svpKNot(c) : _svpKMoved(c) : now && _calNormStatus(now.post[c + '_status'] || '') === 'Kasper Approval' ? why || 'Not saved. Try again.' : '';
-            return Array.isArray(part) ? Object.fromEntries(parts.map(c => [c, say(c)])) : why || say(part);
+            const say = c => !on.includes(c) ? row && _calNormStatus(row[c + '_status'] || '') !== 'Kasper Approval' ? _svpKNot(c) : _svpKMoved(c) : /changed after you pressed/.test(bad(c)) && _calNormStatus(now.post[c + '_status'] || '') !== 'Kasper Approval' ? _svpKNot(c) : now && _calNormStatus(now.post[c + '_status'] || '') === 'Kasper Approval' ? why || 'Not saved. Try again.' : '';
+            return Array.isArray(part) ? Object.fromEntries(parts.map(c => [c, rest.includes(c) ? later[c] ?? later : say(c)])) : why || say(part);
         })());
     }
     // Words that were not sent: back in the box they came from, before what was typed there since, also when it is open.

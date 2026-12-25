@@ -1622,7 +1622,7 @@ import { svTrialErrorText, svTrialPrimeAll, svTrialRouted, svTrialScrap, svTrial
         if (!press) return null;
         const looked = {};
         return async comps => {
-            if (comps.every(c => Date.now() - (looked[c] || press.checked || Date.parse(press.at)) < KASPER_LOOK_AGAIN_MS)) return;
+            if (comps.every(c => Date.now() - (looked[c] || press.checked || Date.parse(press.at)) < (press.again || KASPER_LOOK_AGAIN_MS))) return;
             const now = await _kasperReadOne(press.slug, press.pid).catch(e => { throw Object.assign(e, { network: true }); });
             const moved = now ? comps.filter(c => now.post[c + '_status'] !== target(c) && !_kasperPartSame(press, c, now.post)) : comps;
             if (!moved.length) { comps.forEach(c => { looked[c] = Date.now(); }); return; }
