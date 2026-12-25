@@ -968,7 +968,7 @@ import { SV_POSTFORME_URL, svCardAlreadyOut, svCardPostCancelled, svCardPostPick
             }
             return `<div class="tk-step-note" id="${prefix}SrcEmpty">No Approved or Scheduled cards from today on. Choose From files to drop the file instead.</div>`;
         }
-        const pick = _svSelectHtml(prefix + 'SrcCard', cards.map(x => ({ value: x.id, label: x.date ? x.label + ' · ' + x.date : x.label, tag: _igTrialWord(client, x.id) })), src.cardId || '', 'Pick a card…', { disabled });
+        const pick = _svSelectHtml(prefix + 'SrcCard', cards.map(x => ({ value: x.id, label: x.date ? x.label + (globalThis.svPhoneNew?.() ? ', ' + new Date(x.date + 'T12:00').toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' }).replace(',', '') : ' · ' + x.date) : x.label, tag: _igTrialWord(client, x.id) })), src.cardId || '', globalThis.svPhoneNew?.() ? 'Pick a post' : 'Pick a card…', { disabled });
         let body = '';
         if (src.state === 'copying') {
             body = `<div class="tk-step-note" role="status" id="${prefix}SrcStatus">Copying ${_igEsc(src.cardName)} from Frame… This takes a few seconds. Nothing is downloaded to this device.</div>`;
@@ -1279,7 +1279,7 @@ import { SV_POSTFORME_URL, svCardAlreadyOut, svCardPostCancelled, svCardPostPick
         // From a card, the card is already picked above (and its thumbnail is the cover): no second card picker here.
         const cardPick = cards.length && !_igFromCard()
             ? `<div style="margin-bottom:12px"><div class="tk-step-note" style="margin:0 0 6px">${window.svPhoneNew?.() ? 'Take the cover and caption from a post in the Calendar.' : `Pick one of this client's Calendar cards (Approved or Scheduled) to use its thumbnail as the cover and its caption if the caption box is empty:`}</div>
-                ${_svSelectHtml('igCard', [{ value: '', label: 'No Calendar card' }].concat(cards.map(x => ({ value: x.id, label: x.label }))), c.cardId || '', 'Pick a Calendar card…', { disabled: igState.submitting })}</div>`
+                ${_svSelectHtml('igCard', [{ value: '', label: window.svPhoneNew?.() ? 'No post' : 'No Calendar card' }].concat(cards.map(x => ({ value: x.id, label: x.label }))), c.cardId || '', 'Pick a Calendar card…', { disabled: igState.submitting })}</div>`
             : '';
         const modes = [{ v: 'image', label: 'Image' }, { v: 'frame', label: 'Frame from video' }]
             .map(m => `<label class="tk-radio${c.mode === m.v ? ' active' : ''}"><input type="radio" name="igCoverMode" value="${m.v}" ${c.mode === m.v ? 'checked' : ''} ${off} style="position:absolute;opacity:0">${m.label}</label>`).join('');

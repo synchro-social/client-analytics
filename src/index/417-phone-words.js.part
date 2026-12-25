@@ -86,17 +86,20 @@ import { svpOnClient } from './450-phone-menu.js';
         if (_isClientLink) return null;
         foot.className = 'svp-foot'; page.append(foot);
         wait.className = 'svp-waits'; wait.hidden = true; wait.innerHTML = '<span class="svp-skel"></span>'.repeat(4); el.before(wait);
-        let was = '', from = null, stop = false, ended = 0;
+        let was = '', from = null, stop = 0, ended = 0;
+        // The writing begins a moment after the tap that asked for it: a Stop in that moment goes out as soon as it can.
+        const halt = () => { if (stop === 1 && _svpJob(key)) { stop = 2; _calCancelCaptionJob(key); } };
         const paint = () => {
             _svpFollow();
             const on = fld === 'caption' ? svpWriting(pid, letter) : '', job = _svpJob(key), p = svpPost(pid);
             if (!p) return;
             if (on && from === null) { from = el.value; ended = 0; }
-            if (stop && on && job && !job.cancelRequested) { stop = false; svpSay('It could not be stopped, so it is still being written'); }
+            if (on) halt();
+            if (stop === 2 && on && job && !job.cancelRequested) { stop = 0; svpSay('It could not be stopped, so it is still being written'); }
             if (!on && from !== null) {
                 const now = _svpNow1(pid, letter); ended ||= Date.now();
                 if (el.value === from && now !== from) take(now); else if (letter && Date.now() - ended < 8000) return;      // a version is saved a moment later (189)
-                from = null; stop = false;
+                from = null; stop = 0;
             }
             wait.hidden = on !== 'new' || !!el.value;
             page.classList.toggle('is-writing', !!on);
@@ -113,7 +116,7 @@ import { svpOnClient } from './450-phone-menu.js';
             if (w === 'write') svpWriteSheet(pid, letter);
             if (w === 'titles') _svpTitles(pid, take);
             if (w === 'platform') svpAltPick(pid, el);
-            if (w === 'stop') { stop = true; const j = _svpJob(key); if (j) _calCancelCaptionJob(key); paint(); }
+            if (w === 'stop') { stop ||= 1; halt(); paint(); }
         };
         el.addEventListener('input', paint);
         const tick = setInterval(paint, 700), me = _svpBar = { key, paint, take, busy: () => from !== null, end() { clearInterval(tick); if (_svpBar === me) _svpBar = null; } };

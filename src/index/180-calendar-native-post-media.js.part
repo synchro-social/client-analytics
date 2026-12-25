@@ -1618,7 +1618,7 @@ import { svCardPostState } from './198-card-posts.js';
         // the action originated from.
         const slug = calClientSlug(calState.client);
         showConfirm('Archive ' + ids.length + ' post' + (ids.length === 1 ? '' : 's') + '?',
-            'The posts are removed from this calendar. You can bring them back from Archived ' + _calCardWord() + 's.',
+            _calSayNew(ids.length === 1 ? 'The post is removed from this calendar. You can bring it back from Archived posts.' : '', 'The posts are removed from this calendar. You can bring them back from Archived ' + _calCardWord() + 's.'),
             async () => {
                 if (_isClientLink || !slug || calClientSlug(calState.client) !== slug) return;
                 const idSet = new Set(ids);
@@ -1683,6 +1683,8 @@ import { svCardPostState } from './198-card-posts.js';
     }
     // The new phone interface says post, like all its screens.
     const _calCardWord = () => window.svPhoneNew?.() ? 'post' : 'card';
+    // The new phone interface says some things shorter; everywhere else the words stay as they are.
+    const _calSayNew = (phone, words) => window.svPhoneNew?.() && phone ? phone : words;
     function _calArchivedToast(slug, ids, msg) {
         if (!_arxCan()) { showToast(msg); return; }
         showToast(msg, { duration: 8000, actionLabel: 'Undo', onAction: async () => {
@@ -2459,7 +2461,7 @@ import { svCardPostState } from './198-card-posts.js';
         const cancelled = results.filter(r => r && !r.ok && r.cancelled).length;
         const failed = results.length - ok - cancelled;
         const summary =
-            ok + ' caption' + (ok === 1 ? '' : 's') + ' generated' +
+            ok + ' caption' + (ok === 1 ? '' : 's') + _calSayNew(' written', ' generated') +
             (failed ? ', ' + failed + ' failed' : '') +
             (cancelled ? ', ' + cancelled + ' cancelled' : '') +
             (skippedExisting ? '. Skipped ' + skippedExisting + ` ${_calCardWord()}` + (skippedExisting === 1 ? '' : 's') + ' with a caption already or no video yet.' : '.');
@@ -2561,7 +2563,7 @@ import { svCardPostState } from './198-card-posts.js';
         const charCount = initial.length;
         const bannerSvgInfo = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="8" r="6.5"/><path d="M8 5.5v3M8 11h.01"/></svg>';
         const bannerSvgCheck = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8.5L6.5 12L13 5"/></svg>';
-        const bannerHtml = isCustom
+        const bannerHtml = window.svPhoneNew?.() ? '<div class="cal-prompt-banner">' + (isCustom ? 'This client has a prompt of its own.' : 'This is the standard prompt. Change it and save to make one for this client.') + '</div>' : isCustom
             ? '<div class="cal-prompt-banner is-custom">' + bannerSvgCheck +
                 '<span>Custom prompt loaded for <strong>' + _calEsc(client) + '</strong> (' + charCount + ' characters).</span></div>'
             : '<div class="cal-prompt-banner is-default">' + bannerSvgInfo +
@@ -2572,8 +2574,8 @@ import { svCardPostState } from './198-card-posts.js';
         modal.innerHTML =
             '<div class="cal-prompt-head">' +
                 '<div class="cal-prompt-head-text">' +
-                    '<h3>Caption prompt — ' + _calEsc(client) + '</h3>' +
-                    '<p>Used whenever you click Generate caption on a card for this client.</p>' +
+                    _calSayNew('<h3>Prompt for captions</h3><p>' + _calEsc(client) + '</p>', '<h3>Caption prompt — ' + _calEsc(client) + '</h3>' +
+                    '<p>Used whenever you click Generate caption on a card for this client.</p>') +
                 '</div>' +
                 '<button class="cal-prompt-close" type="button" onclick="_calCloseCaptionPromptModal()" aria-label="Close"><svg viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M3.5 3.5l7 7M10.5 3.5l-7 7"/></svg></button>' +
             '</div>' +
@@ -2581,17 +2583,17 @@ import { svCardPostState } from './198-card-posts.js';
                 _calPromptTabsHtml('caption') +
                 bannerHtml +
                 '<textarea class="cal-prompt-textarea" id="calPromptTA" oninput="this.dataset.edited=\'1\'" placeholder="The transcript is appended automatically — write only the instructions.">' + _calEsc(initial) + '</textarea>' +
-                '<div class="cal-prompt-hint">' +
+                '<div class="cal-prompt-hint">' + _calSayNew('The words of the video are added by themselves. Save it empty to go back to the standard prompt.',
                     'Tip: the transcript is appended automatically after your prompt, prefixed with <code>Transcript:</code>. ' +
-                    'Don\'t include the transcript yourself. Clear the field and save to fall back to the default.' +
+                    'Don\'t include the transcript yourself. Clear the field and save to fall back to the default.') +
                 '</div>' +
                 '<label class="cal-gen-label" for="calCtaTA">Call to action choices <span class="cal-gen-opt">(one per line)</span></label>' +
                 '<textarea class="cal-gen-note" id="calCtaTA" rows="3" maxlength="400" disabled data-loaded="0"></textarea>' +
-                '<div class="cal-prompt-hint">Shown as choices in the Generate caption box, next to \u201cLet the AI choose\u201d. Keep each one short, like BACK, and explain what each one means in the prompt above. Leave empty for no choices.</div>' +
+                _calSayNew('<div class="cal-prompt-hint">Shown when a caption is written. Keep each one short, like BACK, and say in the prompt what it means.</div>', '<div class="cal-prompt-hint">Shown as choices in the Generate caption box, next to \u201cLet the AI choose\u201d. Keep each one short, like BACK, and explain what each one means in the prompt above. Leave empty for no choices.</div>') +
             '</div>' +
             '<div class="cal-prompt-foot">' +
                 '<div class="cal-prompt-foot-left">' +
-                    '<button type="button" class="cal-prompt-btn" onclick="_calResetCaptionPromptToDefault()">Reset to default</button>' +
+                    '<button type="button" class="cal-prompt-btn" onclick="_calResetCaptionPromptToDefault()">' + _calSayNew('Standard prompt', 'Reset to default') + '</button>' +
                 '</div>' +
                 '<div class="cal-prompt-foot-right">' +
                     '<button type="button" class="cal-prompt-btn" onclick="_calCloseCaptionPromptModal()">Cancel</button>' +
@@ -2600,14 +2602,14 @@ import { svCardPostState } from './198-card-posts.js';
             '</div>';
         const ta = document.getElementById('calPromptTA');
         if (ta) {
-            setTimeout(() => { ta.focus(); ta.setSelectionRange(0, 0); ta.scrollTop = 0; }, 30);
+            if (!window.svPhoneNew?.()) setTimeout(() => { ta.focus(); ta.setSelectionRange(0, 0); ta.scrollTop = 0; }, 30);
         }
         overlay.classList.add('open');
         // The client's call-to-action list fills in when it arrives. Until it has, saving leaves the saved list alone.
         _calLoadCtaOptions(client).then(options => {
             const box = document.getElementById('calCtaTA');
             if (!box || calState.client !== client) return;
-            box.value = options.join('\n');
+            box.value = box.defaultValue = options.join('\n');
             box.disabled = false;
             box.placeholder = 'BACK\nBUILD';
             box.setAttribute('data-loaded', '1');
@@ -2635,7 +2637,7 @@ import { svCardPostState } from './198-card-posts.js';
            (X, Cancel, backdrop, Escape) asks first instead of dropping it. Emptying
            the box leaves nothing to lose, so that closes at once. */
         const pta = document.getElementById('calPromptTA');
-        if (force !== true && overlay && overlay.classList.contains('open') && pta && pta.dataset.edited === '1' && pta.value.trim() && pta.value !== pta.defaultValue) {
+        if (force !== true && overlay && overlay.classList.contains('open') && (pta && pta.dataset.edited === '1' && pta.value.trim() && pta.value !== pta.defaultValue || _calCtaTyped())) {
             showConfirm('Discard your changes?', 'Your edits to this prompt are not saved. Close the box and lose them?', () => _calCloseCaptionPromptModal(true), 'Discard');
             return;
         }
@@ -2650,6 +2652,8 @@ import { svCardPostState } from './198-card-posts.js';
         ta.dataset.edited = '1';
         ta.focus();
     }
+    // On the phone the choices under the prompt are asked about too, before they are let go.
+    const _calCtaTyped = () => { const box = window.svPhoneNew?.() && document.getElementById('calCtaTA'); return !!box && box.getAttribute('data-loaded') === '1' && box.value !== box.defaultValue; };
     function _calCtaLines(text) { return String(text || '').split(/\r?\n/).map(x => x.trim()).filter(Boolean); }
     async function _calSaveCaptionPrompt() {
         const client = calState.client;
@@ -2698,7 +2702,7 @@ import { svCardPostState } from './198-card-posts.js';
             _calCaptionPrompts[calClientSlug(client)] = promptText;
             _calCaptionPromptsLkgWrite(_calCaptionPrompts);
             _calCloseCaptionPromptModal(true);
-            showNotify('Saved', promptText
+            if (window.svPhoneNew?.()) showToast('Saved'); else showNotify('Saved', promptText
                 ? 'Custom caption prompt saved for ' + client + '.'
                 : 'Using the default prompt for ' + client + '.');
         } catch (e) {
@@ -2730,8 +2734,8 @@ import { svCardPostState } from './198-card-posts.js';
     function _calThumbTitlePromptHtml(client, bodyHtml, footHtml) {
         return '<div class="cal-prompt-head">' +
                 '<div class="cal-prompt-head-text">' +
-                    '<h3>Thumbnail title prompt — ' + _calEsc(client) + '</h3>' +
-                    '<p>Used to write the title into each new thumbnail\'s description, from this client\'s filming plan.</p>' +
+                    _calSayNew('<h3>Prompt for thumbnail titles</h3><p>' + _calEsc(client) + '</p>', '<h3>Thumbnail title prompt — ' + _calEsc(client) + '</h3>' +
+                    '<p>Used to write the title into each new thumbnail\'s description, from this client\'s filming plan.</p>') +
                 '</div>' +
                 '<button class="cal-prompt-close" type="button" onclick="_calCloseCaptionPromptModal()" aria-label="Close"><svg viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M3.5 3.5l7 7M10.5 3.5l-7 7"/></svg></button>' +
             '</div>' +
@@ -2763,7 +2767,7 @@ import { svCardPostState } from './198-card-posts.js';
         const initial = isCustom ? String(j.prompt || '') : _calThumbTitleDefault;
         const bannerSvgInfo = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="8" r="6.5"/><path d="M8 5.5v3M8 11h.01"/></svg>';
         const bannerSvgCheck = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8.5L6.5 12L13 5"/></svg>';
-        const bannerHtml = isCustom
+        const bannerHtml = window.svPhoneNew?.() ? '<div class="cal-prompt-banner">' + (isCustom ? 'This client has a prompt of its own.' : 'This is the standard prompt. Change it and save to make one for this client.') + '</div>' : isCustom
             ? '<div class="cal-prompt-banner is-custom">' + bannerSvgCheck +
                 '<span>Custom prompt loaded for <strong>' + _calEsc(client) + '</strong> (' + initial.length + ' characters).</span></div>'
             : '<div class="cal-prompt-banner is-default">' + bannerSvgInfo +
@@ -2775,19 +2779,19 @@ import { svCardPostState } from './198-card-posts.js';
         modal.innerHTML = _calThumbTitlePromptHtml(client,
             bannerHtml +
             '<textarea class="cal-prompt-textarea" id="calPromptTA" oninput="this.dataset.edited=\'1\'" placeholder="Write only the instructions; the videos and the filming plan are added automatically.">' + _calEsc(initial) + '</textarea>' +
-            '<div class="cal-prompt-hint">' +
+            '<div class="cal-prompt-hint">' + _calSayNew('The videos and the filming plan are added by themselves. A title is only written where there is none yet. Save it empty to go back to the standard prompt.',
                 'Tip: the list of videos and the filming plan are added automatically after your prompt. ' +
-                'Titles are written only into an empty description, never over text someone wrote. Clear the field and save to fall back to the default.' +
+                'Titles are written only into an empty description, never over text someone wrote. Clear the field and save to fall back to the default.') +
             '</div>',
             '<div class="cal-prompt-foot-left">' +
-                '<button type="button" class="cal-prompt-btn" onclick="_calResetThumbTitlePromptToDefault()">Reset to default</button>' +
+                '<button type="button" class="cal-prompt-btn" onclick="_calResetThumbTitlePromptToDefault()">' + _calSayNew('Standard prompt', 'Reset to default') + '</button>' +
             '</div>' +
             '<div class="cal-prompt-foot-right">' +
                 '<button type="button" class="cal-prompt-btn" onclick="_calCloseCaptionPromptModal()">Cancel</button>' +
                 '<button type="button" class="cal-prompt-btn is-primary" id="calPromptSaveBtn" onclick="_calSaveThumbTitlePrompt()">Save</button>' +
             '</div>');
         const ta = document.getElementById('calPromptTA');
-        if (ta) setTimeout(() => { ta.focus(); ta.setSelectionRange(0, 0); ta.scrollTop = 0; }, 30);
+        if (ta && !window.svPhoneNew?.()) setTimeout(() => { ta.focus(); ta.setSelectionRange(0, 0); ta.scrollTop = 0; }, 30);
     }
     function _calResetThumbTitlePromptToDefault() {
         const ta = document.getElementById('calPromptTA');
@@ -2818,7 +2822,7 @@ import { svCardPostState } from './198-card-posts.js';
             const j = await r.json();
             if (!r.ok || !j || !j.ok) throw new Error((j && j.error) || ('HTTP ' + r.status));
             _calCloseCaptionPromptModal(true);
-            showNotify('Saved', j.prompt
+            if (window.svPhoneNew?.()) showToast('Saved'); else showNotify('Saved', j.prompt
                 ? 'Custom thumbnail title prompt saved for ' + client + '.'
                 : 'Using the default thumbnail title prompt for ' + client + '.');
         } catch (e) {
@@ -5384,7 +5388,7 @@ import { svCardPostState } from './198-card-posts.js';
             else _calOpenYtTitlePromptModal();
         };
         const pta = document.getElementById('calPromptTA');
-        if (pta && pta.dataset.edited === '1' && pta.value.trim() && pta.value !== pta.defaultValue) {
+        if (pta && pta.dataset.edited === '1' && pta.value.trim() && pta.value !== pta.defaultValue || _calCtaTyped()) {
             showConfirm('Discard your changes?', 'Your edits to this prompt are not saved. Switch and lose them?', go, 'Discard');
             return;
         }
@@ -5394,8 +5398,8 @@ import { svCardPostState } from './198-card-posts.js';
     function _calYtTitlePromptHtml(client, bodyHtml, footHtml) {
         return '<div class="cal-prompt-head">' +
                 '<div class="cal-prompt-head-text">' +
-                    '<h3>YouTube title prompt — ' + _calEsc(client) + '</h3>' +
-                    '<p>Used whenever you click Generate on a card\'s YouTube title tab for this client.</p>' +
+                    _calSayNew('<h3>Prompt for YouTube titles</h3><p>' + _calEsc(client) + '</p>', '<h3>YouTube title prompt — ' + _calEsc(client) + '</h3>' +
+                    '<p>Used whenever you click Generate on a card\'s YouTube title tab for this client.</p>') +
                 '</div>' +
                 '<button class="cal-prompt-close" type="button" onclick="_calCloseCaptionPromptModal()" aria-label="Close"><svg viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M3.5 3.5l7 7M10.5 3.5l-7 7"/></svg></button>' +
             '</div>' +
@@ -5428,22 +5432,22 @@ import { svCardPostState } from './198-card-posts.js';
         _calYtTitleDefault = String(j.default_prompt || '');
         const isCustom = !!j.is_custom;
         const initial = isCustom ? String(j.prompt || '') : _calYtTitleDefault;
-        const bannerHtml = isCustom
+        const bannerHtml = window.svPhoneNew?.() ? '<div class="cal-prompt-banner">' + (isCustom ? 'This client has a prompt of its own.' : 'This is the standard prompt. Change it and save to make one for this client.') + '</div>' : isCustom
             ? '<div class="cal-prompt-banner is-custom"><span>Custom prompt loaded for <strong>' + _calEsc(client) + '</strong> (' + initial.length + ' characters).</span></div>'
             : '<div class="cal-prompt-banner is-default"><span>No custom prompt saved for <strong>' + _calEsc(client) + '</strong> yet. This is the default YouTube title prompt (' + initial.length + ' characters). Edit and Save to make a client-specific version.</span></div>';
         modal.innerHTML = _calYtTitlePromptHtml(client,
             bannerHtml +
             '<textarea class="cal-prompt-textarea" id="calPromptTA" oninput="this.dataset.edited=\'1\'" placeholder="Write only the instructions; the transcript, the caption and the client\'s voice are added automatically.">' + _calEsc(initial) + '</textarea>' +
-            '<div class="cal-prompt-hint">Tip: the video\'s transcript, the card\'s caption and the client\'s voice from the Synchro Brain are added automatically. Ask for three titles, one per line. Clear the field and save to fall back to the default.</div>',
+            _calSayNew('<div class="cal-prompt-hint">The words of the video, the caption and the voice of the client are added by themselves. Ask for three titles, one per line. Save it empty to go back to the standard prompt.</div>', '<div class="cal-prompt-hint">Tip: the video\'s transcript, the card\'s caption and the client\'s voice from the Synchro Brain are added automatically. Ask for three titles, one per line. Clear the field and save to fall back to the default.</div>'),
             '<div class="cal-prompt-foot-left">' +
-                '<button type="button" class="cal-prompt-btn" onclick="_calResetYtTitlePromptToDefault()">Reset to default</button>' +
+                '<button type="button" class="cal-prompt-btn" onclick="_calResetYtTitlePromptToDefault()">' + _calSayNew('Standard prompt', 'Reset to default') + '</button>' +
             '</div>' +
             '<div class="cal-prompt-foot-right">' +
                 '<button type="button" class="cal-prompt-btn" onclick="_calCloseCaptionPromptModal()">Cancel</button>' +
                 '<button type="button" class="cal-prompt-btn is-primary" id="calPromptSaveBtn" onclick="_calSaveYtTitlePrompt()">Save</button>' +
             '</div>');
         const ta = document.getElementById('calPromptTA');
-        if (ta) setTimeout(() => { ta.focus(); ta.setSelectionRange(0, 0); ta.scrollTop = 0; }, 30);
+        if (ta && !window.svPhoneNew?.()) setTimeout(() => { ta.focus(); ta.setSelectionRange(0, 0); ta.scrollTop = 0; }, 30);
     }
     function _calResetYtTitlePromptToDefault() {
         const ta = document.getElementById('calPromptTA');
@@ -5475,7 +5479,7 @@ import { svCardPostState } from './198-card-posts.js';
             const j = await r.json();
             if (!r.ok || !j || !j.ok) throw new Error((j && j.error) || ('HTTP ' + r.status));
             _calCloseCaptionPromptModal(true);
-            showNotify('Saved', j.prompt
+            if (window.svPhoneNew?.()) showToast('Saved'); else showNotify('Saved', j.prompt
                 ? 'Custom YouTube title prompt saved for ' + client + '.'
                 : 'Using the default YouTube title prompt for ' + client + '.');
         } catch (e) {
