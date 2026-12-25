@@ -545,7 +545,8 @@ import { _kasperFallbackToReview, _kasperGotoTab, _kasperSetTabCount, _kasperSta
             } catch (error) {
                 const unsure = _ptoUnsure(error);
                 _ptoFormKeep(form, { ...!unsure && { asked: null }, said: unsure ? 'Maybe not saved. Tap the button again to check.' : _ptoStateConflict(error) ? 'Not saved. Something else changed here first. Look at it, then tap again.' : _ptoNotSaved(form === 'log' ? new Error(_ptoLogMessage(error)) : error) });
-                if (!document.getElementById(PTO_FORMS[form][0])?.checkVisibility({ visibilityProperty: true })) _ptoShowToast((unsure ? 'Maybe not saved' : 'Not saved') + '. Open Time off requests to ' + (unsure ? 'check' : 'try again'));   // gone to another page: said once there
+                const box = document.getElementById(PTO_FORMS[form][0]);   // checkVisibility: not in Safari before 17.4
+                if (!box || !(box.checkVisibility ? box.checkVisibility({ visibilityProperty: true }) : box.getClientRects().length && getComputedStyle(box).visibility !== 'hidden')) _ptoShowToast((unsure ? 'Maybe not saved' : 'Not saved') + '. Open Time off requests to ' + (unsure ? 'check' : 'try again'));   // gone to another page: said once there
                 if (_ptoStateConflict(error)) { _ptoInvalidateOverviewCaches(); await _ptoLoadAdmin(true); }
             }
         });

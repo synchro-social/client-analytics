@@ -38,7 +38,7 @@ import { COMP_LABELS, _kasperHasUnreadReply, _kasperMarkSeenAt } from './180-cal
 import { REVIEW_APPROVE_DRAFT_TITLE, _calMergeCommentLists, _calStringifyComments } from './190-calendar-approval-comments.js';
 import {
   CAL_CARD_JOBS_KEY, _calCardJobsRead, _linearIntakeJobId, _linearIntakeRead,
-  _linearRefreshSavedBox, _linearResumeSubmissionHold, _resumeNativeIntakeJob,
+  _linearRefreshSavedBox, _linearResumeSubmissionHold, _linearSentNews, _resumeNativeIntakeJob,
   _resumePendingCalCardJobs
 } from './200-intake-data-startup.js';
 import { _prodCanonicalCommentGate, _prodClientCommentGatewayContext, _prodComments, _prodVerifiedClientCommentMutationContext } from './230-production-create-comments.js';
@@ -986,7 +986,7 @@ import { svRsKasperOn } from './188-review-stage-switch.js';
             && !(job.context && job.context.initiating_actor_id);
         const nativeResume = publicJob
             ? _resumeNativeIntakeJob(reason).then(result => {
-                if (result && result.native_committed === true) {
+                if (result && result.native_committed === true && !(typeof _linearSentNews === 'function' && _linearSentNews())) {
                     try { showNotify('Saved submission sent', 'A submission saved in this browser earlier has now been created.'); } catch (e) {}
                 }
             }).catch(() => {})

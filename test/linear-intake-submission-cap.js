@@ -113,7 +113,7 @@ ok(/String\(error && error\.code \|\| ''\) === 'public_intake_too_large'/.test(h
   'a server refusal is recognised by code rather than falling into the generic message');
 
 // ---- 5. the fallback is written FIRST --------------------------------------
-const runStart = html.indexOf('async function _runNativeIntakeJob(job)');
+const runStart = html.indexOf('async function _runNativeIntakeJob(');
 const runSrc = html.slice(runStart, html.indexOf('\n    }', runStart));
 ok(runStart > -1 && runSrc.includes('PROD_WRITE_EF_URL'),
   'the intake runner is findable and contains the gateway call (harness is not vacuous)');

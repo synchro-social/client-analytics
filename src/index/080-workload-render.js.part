@@ -2592,6 +2592,7 @@ import { _prodApplyGatewayRow } from './230-production-create-comments.js';
             const content = root.querySelector('.thumb-wl-content');
             if (content) content.replaceWith(...content.children);
             root.querySelectorAll('[data-thumb-wl-node]').forEach(n => n.remove());
+            if (root.dataset.thumbWorkload && window.svPhoneNew?.()) root.svWlWas = wlPhone.mode;   // a phone held sideways: turned back, the same view stands there
             delete root.dataset.thumbWorkload;
             root.style.removeProperty('--thumb-wl-top');
             return;
@@ -2599,7 +2600,7 @@ import { _prodApplyGatewayRow } from './230-production-create-comments.js';
         if (!wlStaffMayView()) return;
         if (wlPhone.mode === 'month' && wlState.showDeadlines) wlPhone.mode = 'week';
         if (!root.dataset.thumbWorkload) {
-            if (window.svPhoneNew?.()) { wlPhone.mode = wlPhone.left || 'agenda'; wlPhone.left = ''; }   // the new phone interface (480): Workload opens on its Agenda, and Back on the view that was left
+            if (window.svPhoneNew?.()) { wlPhone.mode = root.svWlWas || wlPhone.left || 'agenda'; wlPhone.left = root.svWlWas = ''; }   // the new phone interface (480): Workload opens on its Agenda, and Back on the view that was left
             const header = document.createElement('div'); header.className = 'thumb-wl-header'; header.dataset.thumbWlNode = '';
             // The new phone interface: the week with its arrows, above the list, the same in Agenda and Week. Refresh is in the filters.
             const own = !!window.svPhoneNew?.(), sign = d => '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="'+d+'"/></svg>';

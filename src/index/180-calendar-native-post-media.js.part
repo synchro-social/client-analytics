@@ -55,7 +55,7 @@ import {
   _calAutosizeTextareas, _calCloseNativePost, _calFlushCardSave, _calInsertLocalBlankCard,
   _calNativeBatchCompatible, _calNativeBatchDisplayName, _calNativeBatchLists,
   _calNativeBatchMatches, _calNativeBatchMaxOrdinal, _calNativeBatchNameFor, _calNativeBatchOptionsHtml,
-  _calNativeBatchStartMeta, _calNativeDraftMade, _calNativeDraftRestore, _calNativeParentUuids, _calNativePostCount, _calNativePostCountMax,
+  _calNativeBatchStartMeta, _calNativeCurrentBatchChoice, _calNativeDraftMade, _calNativeDraftRestore, _calNativeParentUuids, _calNativePostCount, _calNativePostCountMax,
   _calNativePostNamesFor, _calNativePostNamesHtml, _calNativePostState, _calNativeReceiptHtml,
   _calNativeTitleOrdinal, _calNativeVideoEditorPool, _calSetNativeBatchOptionsHtml,
   _calSetNativePostState, _calClientPartLocked, _calClientThumbLockAttr, _calClientThumbLocked, CAL_CLIENT_LOCKED_WORD,
@@ -68,7 +68,7 @@ import {
   _linearIntakeActorContext, _linearIntakeBatchTitle, _linearIntakeItems, _linearIntakeJobId,
   _linearIntakeMarkRestored, _linearIntakePending, _linearIntakePrepareReplace, _linearIntakeRead,
   _linearIntakeRemoveIfCurrent, _linearIntakeWithLock, _linearIntakeWrite, _linearSavedWhen,
-  _linearSavedWork, _resumeNativeIntakeJob
+  _linearSavedWork, _linearSentRead, _linearSentWindow, _resumeNativeIntakeJob
 } from './200-intake-data-startup.js';
 import { _prodRestRows } from './210-production-state-writes.js';
 import { FV_PLAY_ICO, svFramePlayIconHtml, svFrameThumbAttrs } from './187-frame-viewer.js';
@@ -706,6 +706,9 @@ import { svCardPostState } from './198-card-posts.js';
             _calNativeSavedRefresh();
             const errorBox = document.getElementById('calNativePostError');
             if (errorBox) errorBox.hidden = true;
+            const row = _linearSentRead().rows.find(item => item.id === requestId);
+            if (row) _linearSentWindow(row);
+            if (errorBox) errorBox.hidden = true;
             showNotify('Saved post created', 'The saved ' + (work.surface === 'submission' ? 'submission' : 'post') + ' was sent. You can create the new one now.');
         } catch (error) {
             _writeUiRecordFailure(work.surface === 'sxr' ? 'sxr' : (work.surface === 'submission' ? 'production' : 'calendar'), 'create_post', error);
@@ -730,8 +733,19 @@ import { svCardPostState } from './198-card-posts.js';
         if (errorBox) { errorBox.hidden = false; errorBox.textContent = 'The saved ' + what + ' was discarded. You can create the new one now.'; }
     }
 
+    /* What the person chose in this window, to know whether a create that went out later is still the same one (200,
+       _linearSentPress). `typed`: words of their own are in it. The suggested editor is not a choice. */
+    function _calNativeFormNow(state) {
+        const choice = _calNativeCurrentBatchChoice(state), fresh = choice.value !== 'batch', count = _calNativePostCount(state);
+        const names = svPlanOn(state) ? svPlanPicked(state).map(video => [video.name, video.brief]) : _calNativePostNamesFor(state, count);
+        const batch = fresh ? String(state.batchName || '').trim() : '', words = fresh ? String(_calNativeDescEntry(state, 'new')?.draft || '').trim() : '';
+        const editor = String(state.videoEditorId || '');
+        return { mode: state.mode, typed: !!(names.some(name => String(name).trim()) || batch || words),
+            asked: JSON.stringify([state.mode, fresh ? '' : choice.batchId, count, names, batch, words, editor === String(state.videoEditorSuggestedId || '') ? '' : editor, String(state.graphicDesignerId || '')]) };
+    }
     function _calNativePostErrorText(error) {
         const code = String(error && (error.code || error.message) || '');
+        if (code === 'native_intake_memory_committed') return 'What you sent first has already arrived. What you changed since then is not part of it. Press the button again to make this as a new one.';
         if (code === 'intake_assignee_override_not_allowed') return 'Choosing a different editor is not live on this workspace yet. Leave the suggested editor selected to create the post now, or reassign it in Production afterwards.';
         if (code === 'intake_assignee_override_conflict') return 'This post asked for two different editors at once. Reopen Create Post and choose one.';
         if (code === 'invalid_intake_item_name') return 'One of the post names is longer than a sub-issue title can carry. Shorten it and try again.';
@@ -1234,6 +1248,7 @@ import { svCardPostState } from './198-card-posts.js';
             expected_batch_updated_at: choice === 'latest' ? String(latest.updated_at || '') : '',
             actor_id: identity && identity.member && identity.member.id
         });
+        const asked = globalThis.svPhoneNew?.() ? { asked: _calNativeFormNow(state).asked } : {};
         const prepare = seed => _linearIntakeWithLock(() => _linearIntakePending(signatureNow(), (requestId, sourceEditedAt) => {
                 const payload = {
                     operation: 'intake_create', surface, client_slug: state.clientSlug,
@@ -1250,7 +1265,7 @@ import { svCardPostState } from './198-card-posts.js';
             }, {
                 surface, materialization_source: surface === 'sxr' ? 'samples-native' : 'calendar-native', batch_choice: choice,
                 clientSlug: state.clientSlug, clientName: state.clientName, mode,
-                ...(planned ? { posts_from: 'plan' } : {}),
+                ...(planned ? { posts_from: 'plan' } : {}), ...asked,
                 videos: videos.map(video => ({ number: video.number })), ..._linearIntakeActorContext(identity)
             }, seed));
         let pending;
@@ -5530,7 +5545,7 @@ export {
   CAL_BULK_ARCHIVE_CONCURRENCY, CAL_REORDER_GUARD_MS, COMP_LABELS, COMP_PILL_COLORS,
   _CAL_REVIEW_CFG, _calCapAiRefresh, _calCapAiToolsHtml, _calCapGenBtnHtml, _calYtGenHtml, _calYtJobDrop, _calCapGenBtnRefresh, _calCapJobsRestore, _calCapLiveCaptionOf,
   _calCardSelectClick, _calClearApprovedAfterTweaks, _calHasBeenToKasper, _calHasUnreadNotes, _calLoadCaptionPrompts,
-  _calMarkKasperSeen, _calNativeSavedRefresh, _calOpenNativePost, _calRecordApprovedAfterTweaks,
+  _calMarkKasperSeen, _calNativeFormNow, _calNativeSavedRefresh, _calOpenNativePost, _calRecordApprovedAfterTweaks,
   _calRecordKasperSeenOnPost, _calRenderNativePostChoice, _calReorderOptimistic,
   _calReviewComponentActive, _calReviewMode, _calReviewState, _calRunPooled,
   _calShowApprovedAfterTweaks, _calWireDragEdgeScroll, _calWireDragOnCard, _calWireShiftScroll,

@@ -728,7 +728,7 @@ import { _svWait } from './133-core-loading-skeletons.js';
         if (document.getElementById('cnManagerWrap')) _cnPaintManagers();
         let out;
         try { out = await _cbPost(CB_URL, { action: 'create', request_id: _cnState.requestId, display_name: _cnState.name, manager_slug: _cnState.manager, email: _cnState.email }, true); }
-        catch (e) { out = { resp: { status: 0 }, json: { error: 'network_error' } }; }
+        catch (e) { out = { resp: { status: 0 }, json: { error: 'network_error' }, unsent: /sign.?in/i.test(e?.message) }; }
         _cnState.busy = false;
         if (!_cnState.open) return;
         const j = out.json;
@@ -746,6 +746,8 @@ import { _svWait } from './133-core-loading-skeletons.js';
         if (document.getElementById('cnManagerWrap')) _cnPaintManagers();
         const code = j.error || ('HTTP ' + out.resp.status);
         _cnState.error = (CN_BLOCKERS[code] || (out.resp.status === 401 || out.resp.status === 403 ? 'Creating a client needs an Admin sign-in.' : 'Could not create the client (' + code + ').')) + ' Nothing was made.';
+        // No answer, or the server broke off: it may be made all the same. The same press again (same request number) finds it and makes nothing twice.
+        if (globalThis.svPhoneNew?.() && !out.unsent && !CN_BLOCKERS[code] && (!out.resp.status || out.resp.status === 408 || out.resp.status >= 500)) _cnState.error = 'No clear answer came, so the client may have been made. Tap Create client again to check. It will not be made twice.';
         // A refusal from the database means the live roster moved: check again.
         if (out.resp.status === 409) { _cnState.preview = null; _cnState.previewKey = ''; }
         _cnPaintPreview();

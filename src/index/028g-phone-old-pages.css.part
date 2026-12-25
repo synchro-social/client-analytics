@@ -498,7 +498,7 @@
         html.sv-phone-new body #crmPanel:not(.is-page) { z-index: 50; top: calc(var(--svp-head) - 6px); padding-top: 6px; bottom: calc(var(--svp-room) - 20px); width: 100%; border: 0; background: var(--svp-page); }
         html.sv-phone-new.svp-typing body #crmPanel:not(.is-page) { bottom: 0; }
         /* The name goes up with the page: a long one left hardly any room to read the rest. (The 6px above: the header is lower on a short phone.) */
-        html.sv-phone-new body #crmPanel:not(.is-page) { display: block; overflow-y: auto; overscroll-behavior: contain; }
+        html.sv-phone-new body #crmPanel:not(.is-page, [hidden]) { display: block; overflow-y: auto; overscroll-behavior: contain; }
         html.sv-phone-new body #crmPanel:not(.is-page) .crm-panel-body { overflow: visible; }
         html.sv-phone-new body :is(#crmPanel .crm-x, #crmScrim) { display: none; }
         html.sv-phone-new body :is(#crmPanel, #crmPage) .crm-btn, html.sv-phone-new body #crmPanel .crm-reason-opts button { min-height: 44px; font-size: 15px; }
@@ -753,7 +753,17 @@
         @media (orientation: landscape) and (max-height: 500px) {
             html.sv-phone-new body #content :where(button, select, a.btn, input:not([type=checkbox], [type=radio], [type=file], [type=range])):not([class*="pto-cal"], [class*="prod-"], [class*="workload-"]) { min-width: 44px; min-height: 44px; }
             html.sv-phone-new body #prodRoot button { min-height: 44px; min-width: 44px; }
+            html.sv-phone-new body #prodRoot .prod-topbar.prod-topbar:not(.prod-detail-top):not(#a) ~ .prod-subbar .prod-tabs { margin-right: 0; }      /* the team stands beside the tabs here, not under them */
+            html.sv-phone-new body #content .tk-profile-line:has(> .tk-warn-chip) { flex-wrap: wrap; }
+            html.sv-phone-new body #sxrView .thumb-collection-bar { display: none; }
+            html.sv-phone-new.sv-phone-new body #kasperContent .hp-head { position: absolute; margin: 0; }
+            html.sv-phone-new.sv-phone-new body #kasperContent :is(.hp-roles, .hp-filters) { justify-content: flex-start; margin-bottom: 0 !important; }
+            html.sv-phone-new.sv-phone-new body #kasperContent :is(.hp-list, .hp-detail) { background: none; }
+            html.sv-phone-new.sv-phone-new body #kasperContent .hp-workspace { display: block; }
+            html.sv-phone-new.sv-phone-new body #kasperContent .hp-wrap:not([data-open]) .hp-detail { display: none; }
         }
+        /* The menu is where one goes to another of Kasper's pages, however the phone is held (the old rule stops at 767px). */
+        html.sv-phone-new body #mainWrap .kasper-wrap.kasper-wrap > .kasper-subtabs { display: none; }
         /* ---- One look for the small parts every old page has: back, refresh, search, labels ---- */
         html.sv-phone-new {
             --svp-i-left: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M14.5 5l-7 7 7 7'/%3E%3C/svg%3E");
@@ -1283,6 +1293,7 @@
         html.sv-phone-new body #content .uf-copy.uf-copy { min-height: 44px; padding: 0; background: none !important; font-size: 16px !important; font-weight: 700; }
         html.sv-phone-new body #prodRoot :is(.prod-subbar, .prod-group) { border: 0; }
         html.sv-phone-new body #sxrView .thumb-create { min-height: 48px; padding: 0 22px; border: 0 !important; background: var(--svp-second) !important; color: var(--svp-ink); font-size: 16px !important; font-weight: 700; }
+        html.sv-phone-new body #prodRoot .prod-description-save { background: var(--svp-main); color: var(--svp-onmain); filter: none; }
         html.sv-phone-new body #prodRoot .prod-assets-save { padding: 0 16px; border-radius: 11px; background: var(--svp-main); color: var(--svp-onmain); font-weight: 700; }
         html.sv-phone-new body #prodRoot .prod-assets-input:focus { box-shadow: inset 0 0 0 2px var(--svp-ink); }
         html.sv-phone-new body .cal-import-overlay .cc-field :is(input:not([type=hidden]), textarea, .cc-select-trigger) { min-height: 48px; border-color: transparent; border-radius: var(--svp-r); background: var(--svp-card); font-size: 16px; }

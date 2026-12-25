@@ -27,7 +27,7 @@
             if (css.pointerEvents === 'none' || css.display === 'none'
                 || !el.matches('dialog[open]') && !/^(fixed|absolute)$/.test(css.position)
                 || css.opacity === '0' && !el.matches('.open, .active, .is-open, dialog[open]')) return false;
-            if (!el.checkVisibility({ checkVisibilityCSS: true })) return false;
+            if (!(el.checkVisibility ? el.checkVisibility({ checkVisibilityCSS: true }) : el.getClientRects().length && css.visibility === 'visible')) return false;   // checkVisibility: not in Safari before 17.4
             const rect = el.getBoundingClientRect();
             return rect.width > 0 && rect.height > 0;
         }
@@ -210,7 +210,7 @@
             // Follow its stable id so a disconnected old node cannot redirect
             // focus to the page's unrelated More button after native restore.
             const current = trigger?.isConnected ? trigger : trigger?.id ? document.getElementById(trigger.id) : null;
-            return current?.checkVisibility() ? current : null;
+            return current && (current.checkVisibility ? current.checkVisibility() : current.getClientRects().length) ? current : null;
         }
         function schedule(records) {
             // Field sizing and popup movement do not change card tools. Avoid

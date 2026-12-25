@@ -36,6 +36,8 @@
  *     is looked up before it goes out again, never sent twice; every old page has the same left edge;
  *   - Sales intake never sends a second time by itself or by a plain tap after an unclear answer, and a client saved with a lost answer is looked up;
  *   - a late answer of the Sales intake leaves the form of the next client alone, and Today fills by itself after signing out and in;
+ *   - work that went out by itself after a lost line is never made twice by pressing again, and its form has ended;
+ *   - a browser without checkVisibility (Safari before 17.4) runs without page errors and sends one Sales intake for one press;
  *   - ?phone=old goes back to the page as it was, with its cards drawn; no page errors.
  */
 const fs = require('fs'), path = require('path');
@@ -1386,6 +1388,46 @@ function ok(c, m) { if (!c) { failures.push(m); console.error('FAIL  ' + m); } e
       ok(c.caption_status === was && await p.locator('#svp .svp-sheet').count() === 1, 'a status bar tapped twice on one spot opens its sheet and chooses nothing');
     }
     await p.close();
+  }
+
+  // Submit work sent by itself after a lost line is never made a second time by pressing again, and the form it came from has ended.
+  {
+    const p = await at(390, 844, 'new'), before = S.intakeCount || 0, made = () => (S.intakeCount || 0) - before;
+    const gate = '**/functions/v1/production-write**'; let cut = false; const line = async (up) => { cut = !up; await S.ctx.setOffline(!up); };      // chromium still answers a mocked request offline
+    await S.ctx.route(gate, (route) => cut ? route.abort() : route.fallback());
+    await p.evaluate(() => svpGo('linear')); await p.waitForSelector('#linearClientSearch');
+    const fill = async (link) => {
+      if (!await p.locator('#linearClientSearch').inputValue()) { const name = await p.evaluate(() => calState.client); await p.locator('#linearClientSearch').click(); await p.keyboard.type(name.slice(0, 5), { delay: 20 }); await sleep(500); await p.locator('#linearSearchResults').getByText(name).first().click(); await sleep(400); }
+      await p.locator('#linearGeneralDrive').fill('https://drive.google.com/made-up-folder'); await p.locator('#vid_main_1').fill(link); await sleep(500);
+    };
+    const waits = async (n) => { for (let i = 0; i < 40 && made() < n; i++) await sleep(250); await sleep(900); };
+    await fill('https://drive.google.com/made-up-1');
+    await line(false); await p.locator('#linearSubmitBtn').click(); await sleep(1500);
+    const off = made(); await line(true); await waits(1);
+    const left = await p.evaluate(() => document.getElementById('vid_main_1')?.value || ''), own = made();
+    if (await p.locator('#linearSubmitBtn').isVisible()) { await p.locator('#linearSubmitBtn').click(); await sleep(1500); }
+    ok(off === 0 && own === 1 && !left && made() === 1, `work that went out by itself ends its form, and pressing again makes nothing twice (${[off, own, left, made()]})`);
+    // Changed since: the line says the first went out, and nothing is made until it is pressed again.
+    await fill('https://drive.google.com/made-up-2'); await line(false); await p.locator('#linearSubmitBtn').click(); await sleep(1500);
+    await p.locator('#vid_main_1').fill('https://drive.google.com/made-up-3'); await line(true); await waits(2); await sleep(600);
+    const two = made(), kept = await p.evaluate(() => [document.getElementById('vid_main_1')?.value, document.getElementById('linearStatus')?.innerText]);
+    ok(two === 2 && /made-up-3$/.test(kept[0]) && /sent|made/i.test(kept[1]), `changed meanwhile, the first is made once and the line over the changed form says so (${[two, ...kept]})`);
+    await S.ctx.unroute(gate); await p.close();
+  }
+  // A browser without Element.checkVisibility (Safari before 17.4): the phone runs without errors, and one press on a computer sends one intake and says so.
+  {
+    const old = () => { delete Element.prototype.checkVisibility; }, was = errs.length, p = await S.newPage(); p.on('pageerror', (e) => errs.push(String(e && e.message || e)));
+    await p.addInitScript(old); await p.addInitScript(() => localStorage.setItem('sv-phone-ui', 'new')); await p.setViewportSize({ width: 390, height: 844 }); await S.openCalendar(p); await sleep(900);
+    for (const to of ['today', 'linear', 'time-off', 'calendar']) { await p.evaluate((x) => svpGo(x), to); await sleep(700); }
+    ok(errs.length === was, `without checkVisibility the new phone interface has no page errors (${errs.slice(was, was + 2).join(' | ')})`); await p.close();
+    const d = await S.newPage(); let sent = 0; await d.addInitScript(old); await d.setViewportSize({ width: 1280, height: 800 });
+    const intake = '**/webhook/sales-intake-submit**', cors = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*' };
+    await S.ctx.route(intake, (route) => { if (route.request().method() === 'OPTIONS') return route.fulfill({ status: 204, headers: cors }); sent++; return route.fulfill({ status: 200, contentType: 'application/json', headers: cors, body: '{"ok":true}' }); });
+    await S.openCalendar(d);
+    const end = await d.evaluate(async (typed) => { localStorage.setItem('syncview_sales_intake_draft_v1', JSON.stringify(typed)); navTo('kasper'); await new Promise((r) => setTimeout(r, 900)); _kasperGotoTab('sales-intake'); await new Promise((r) => setTimeout(r, 1200)); document.getElementById('siSubmit').click(); await new Promise((r) => setTimeout(r, 1800)); return [!document.getElementById('siSubmit'), document.getElementById('siCard')?.innerText.replace(/\s+/g, ' ').slice(0, 40)]; },
+      { client_name: 'Made Up Client', closed_by: 'kasper', instagram: '@madeup', client_email: 'made.up@example.invalid', client_phone: '+1 555 010 0100 22', contract_start_date: '2026-12-28', deliverables: '8 reels a month', billing_type: 'one_time', invoice_amount: '1500', payment_processor: 'stripe', payment_link_choice: 'custom', payment_link_custom: 'https://buy.stripe.com/lab123', termination_clause_type: 'regular', referred_by: '' });
+    ok(sent === 1 && end[0] && /Intake sent/.test(end[1]), `and a sent Sales intake says it is sent and leaves no button to send it again (${[sent, ...end]})`);
+    await S.ctx.unroute(intake); await d.close();
   }
 
   ok(!errs.length, 'no page errors (' + errs.slice(0, 3).join(' | ') + ')');

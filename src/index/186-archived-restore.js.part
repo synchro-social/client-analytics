@@ -263,7 +263,7 @@ import { _svWait } from './133-core-loading-skeletons.js';
         let row = null;
         try { if (!_isClientLink) row = await _arxFreshRow(kind, slug, id); } catch (e) { /* the plain sentence */ }
         if (_arxSlug(kind) !== slug) return;   // they went to another client meanwhile
-        if (!row || String(row.status) !== 'Archived') { showNotify(title, words); return; }
+        if (!row || String(row.status) !== 'Archived') { if (globalThis.svPhoneNew?.()) showNotify('This ' + ARX_KIND[kind].noun + ' is not here any more', 'It may have been archived.'); else showNotify(title, words); return; }
         // The address lets go of it, or every refresh would say this again.
         if (svRoute.hash().endsWith('/' + encodeURIComponent(id))) (kind === 'sxr' ? _sxrSyncUrlCard : _calSyncUrlCard)('');
         const name = '"' + (String(row.name || '').trim() || 'That ' + ARX_KIND[kind].noun) + '"';
