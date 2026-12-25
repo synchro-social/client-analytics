@@ -3,12 +3,13 @@ import {createClient} from 'npm:@supabase/supabase-js@2.49.8';
 import {authorizeStaffKey,timingSafeEqual} from '../_shared/staff-role-auth.ts';
 import {makeRefusalReceipt,requestTraffic} from '../_shared/write-refusal-diagnostics.mjs';
 import {browserDetail,browserEnv,browserPerson,shapeBrowserReceipt} from './browser-detail.mjs';
+import { withStaffPass } from "../_shared/staff-pass.ts";
 const headers={'content-type':'application/json','cache-control':'no-store','access-control-allow-origin':'*','access-control-allow-headers':'content-type,x-diagnostics-runner-key,x-syncview-traffic,x-syncview-key','access-control-allow-methods':'POST,OPTIONS'};
 const json=(body:unknown,status=200)=>new Response(JSON.stringify(body),{status,headers});
 // The v2 record RPC arrives with migration 20260927200000. Until it is applied
 // a claim still records through v1, without the detail fields.
 const missingRpc=(error:{code?:string}|null)=>!!error&&(error.code==='PGRST202'||error.code==='42883');
-Deno.serve(async(req:Request)=>{
+Deno.serve(withStaffPass(async(req:Request)=>{
  if(req.method==='OPTIONS')return new Response(null,{status:204,headers});if(req.method!=='POST')return json({ok:false},405);
  if(Deno.env.get('WRITE_DIAGNOSTICS_ENABLED')!=='true')return json({ok:false,error:'dormant'},503);
  let body;try{const reader=req.body?.getReader();if(!reader)throw Error();let raw='',size=0;const decoder=new TextDecoder('utf-8',{fatal:true});try{for(;;){const part=await reader.read();if(part.done)break;size+=part.value.byteLength;if(size>2048){await reader.cancel();return json({ok:false},413);}raw+=decoder.decode(part.value,{stream:true});}raw+=decoder.decode();}finally{reader.releaseLock();}body=JSON.parse(raw);if(!body||typeof body!=='object'||Array.isArray(body))throw Error();}catch{return json({ok:false},400);}
@@ -60,4 +61,4 @@ Deno.serve(async(req:Request)=>{
   :body.action==='list'?await db.rpc('production_write_refusal_list_v1',{p_days:Number.isInteger(body.days)?body.days:7,p_include_automation:body.include_automation===true,p_limit:500})
   :await db.rpc('production_write_refusal_read_v1',{p_identifier_hash:body.action==='lookup'?body.identifier_hash:null});
  return result.error?json({ok:false,error:'telemetry_unavailable'},503):json({ok:true,result:result.data});
-});
+}));

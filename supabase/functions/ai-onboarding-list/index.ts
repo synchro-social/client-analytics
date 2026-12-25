@@ -10,6 +10,7 @@
 
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { authorizeStaffKey, staffAuthFailureStatus } from "../_shared/staff-role-auth.ts";
+import { withStaffPass } from "../_shared/staff-pass.ts";
 
 const CORS: Record<string, string> = {
   "Access-Control-Allow-Origin": "*",
@@ -30,7 +31,7 @@ function stripAnswers(a: unknown): Record<string, unknown> {
   return out;
 }
 
-Deno.serve(async (req: Request) => {
+Deno.serve(withStaffPass(async (req: Request) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: CORS });
 
   // Credential fields are stripped below, so admin, SMM, and creative staff
@@ -59,4 +60,4 @@ Deno.serve(async (req: Request) => {
     answers: stripAnswers(r.answers),
   }));
   return json({ ok: true, count: submissions.length, submissions });
-});
+}));

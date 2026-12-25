@@ -12,6 +12,7 @@
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { authorizeStaffKey, timingSafeEqual } from "../_shared/staff-role-auth.ts";
 import { refresh, scrub, TokenError } from "./logic.mjs";
+import { withStaffPass } from "../_shared/staff-pass.ts";
 
 const CORS: Record<string, string> = {
   "Access-Control-Allow-Origin": "*",
@@ -35,7 +36,7 @@ async function thumbB64(url: string): Promise<string | null> {
   }
 }
 
-Deno.serve(async (req: Request) => {
+Deno.serve(withStaffPass(async (req: Request) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: CORS });
   if (req.method !== "POST") return json({ ok: false, error: "method_not_allowed" }, 405);
 
@@ -99,4 +100,4 @@ Deno.serve(async (req: Request) => {
     await finish(false, 0, msg.slice(0, 500));
     return json({ ok: false, error: e instanceof TokenError ? "token_expired" : "refresh_failed" }, 502);
   }
-});
+}));

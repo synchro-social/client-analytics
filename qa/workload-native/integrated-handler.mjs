@@ -39,6 +39,7 @@ export async function loadIntegratedWorkloadHandler(database, output) {
   let text=source.replace(pattern,'const createClient=()=>globalThis.__workloadIntegratedDb; type SupabaseClient=any;');
   for(const [name,target] of [
     ['../_shared/browser-write-auth.ts','supabase/functions/_shared/browser-write-auth.ts'],
+    ['../_shared/staff-pass.ts','supabase/functions/_shared/staff-pass.ts'],
     ['../_shared/staff-role-auth.ts','supabase/functions/_shared/staff-role-auth.ts'],
     ['./native-snapshot.mjs','supabase/functions/workload-plan/native-snapshot.mjs']
   ])text=text.replaceAll('"'+name+'"',JSON.stringify(pathToFileURL(path.join(root,target)).href));
