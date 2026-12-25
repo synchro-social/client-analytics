@@ -2256,12 +2256,14 @@ import { WL_FILTERS_KEY, wlState } from './066-core-workload-state.js';
         month: new Date(new Date().getFullYear(), new Date().getMonth(), 1),
         monthInitialized: false,
         writeOutcomeUnknown: false,
+        failed: null,   // the new phone interface: what did not save, said where it was tapped
     };
     const _ptoAdminState = {
         overview: null,
         loading: false,
         error: '',
         writeOutcomeUnknown: false,
+        failed: null,   // the new phone interface: what did not save, said where it was tapped
         // Kasper calendar view state. Kept out of the payload cache so
         // browsing months never re-fetches or re-renders the whole tab.
         month: null,
@@ -2300,7 +2302,7 @@ import { WL_FILTERS_KEY, wlState } from './066-core-workload-state.js';
         showToast(message);
         const toast = _toastEl;
         const viewport = window.visualViewport;
-        if (!toast || !viewport) return;
+        if (!toast || !viewport || globalThis.svPhoneNew?.()) return;   // the new phone interface has its own place for it, above the bar (028b)
         const placeInVisibleViewport = () => {
             if (!toast.isConnected) return;
             const current = window.visualViewport;
@@ -2329,6 +2331,10 @@ import { WL_FILTERS_KEY, wlState } from './066-core-workload-state.js';
     function _ptoBlockWrites(surface) {
         const state = surface === 'admin' ? _ptoAdminState : _ptoState;
         if (!state.writeOutcomeUnknown) return false;
+        if (globalThis.svPhoneNew?.()) {   // the new phone interface looks for the person: what stands there then is what arrived
+            _ptoLoadAdmin(true).then(() => _ptoShowToast(state.writeOutcomeUnknown ? 'No internet. Try again when you are back online' : 'This is how it stands now. Do it again only if it is missing'));
+            return true;
+        }
         _ptoShowToast('Refresh Time Off to confirm the last change before trying another update.');
         return true;
     }

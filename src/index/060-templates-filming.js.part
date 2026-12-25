@@ -583,7 +583,7 @@ import { _kasperRefreshTabCounts } from './322-core-kasper-tab-counts.js';
         <button class="obv-back" onclick="_obvBack()">← All submissions</button>
         <div class="obv-detail-head"><div class="obv-detail-name">${_obvEsc(name)}<span class="obv-legacy-tag">Old form</span></div>
           <div class="obv-detail-meta">${meta}</div>
-          <div class="obv-legacy-note">Imported from the old Notion onboarding form — shown exactly as it was answered.${creds ? '' : ' Account logins are hidden here.'}</div></div>
+          <div class="obv-legacy-note">${globalThis.svPhoneNew?.() ? 'From the old Notion form, exactly as it was answered.' : 'Imported from the old Notion onboarding form — shown exactly as it was answered.'}${creds ? '' : ' Account logins are hidden here.'}</div></div>
         <div class="obv-sec"><div class="obv-sec-t">Onboarding responses</div>${inner}</div>
         ${creds ? _obvCredSection(s) : ''}
       </div>`;
@@ -2458,6 +2458,7 @@ import { _kasperRefreshTabCounts } from './322-core-kasper-tab-counts.js';
             _fpAddOpen = false;
             _fpFormClean('add', true);
             _fpQuery = clientName;
+            if (window.svpOldOf?.()?.name) window.svpOldPick(clientName);   // the new phone interface shows one client: the one of this plan
             _fpSetStatus('Saved');
             if (typeof showToast === 'function') showToast('Filming plan saved');
         } catch (e) {
@@ -2514,7 +2515,7 @@ import { _kasperRefreshTabCounts } from './322-core-kasper-tab-counts.js';
         return `<div class="fp-add-card" data-staff-capability="onboarding"${_syncviewStaffCan('onboarding') ? '' : ' hidden'}>
             <datalist id="fpClientNames">${roster.map(n => `<option value="${_tplEscAttr(n)}"></option>`).join('')}</datalist>
             <div class="fp-form-grid">
-                <div class="fp-field"><label>Client</label><input class="fp-input" id="fpAddClient" list="fpClientNames" value="${_fpBox('add', 'client', '')}" ${box('client')}></div>
+                <div class="fp-field"><label>Client</label><input class="fp-input" id="fpAddClient" list="fpClientNames" value="${_fpBox('add', 'client', window.svpOldOf?.()?.name || '')}" ${box('client')}></div>
                 <div class="fp-field"><label>Google Doc link</label><input class="fp-input" id="fpAddDoc" type="url" value="${_fpBox('add', 'doc', '')}" ${box('doc')} placeholder="https://docs.google.com/document/d/..."></div>
             </div>
             ${_fpBackHtml('add')}${_fpFormErrorHtml('add')}

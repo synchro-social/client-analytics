@@ -697,7 +697,7 @@ import { calClientSlug } from './130-calendar-model-cache.js';
             tkState.titleFor = d.titleFor || null;
             if (d.client !== tkState.client) svTitleKeptNote(tkState, d.client);
             if (d.options && typeof d.options === 'object') Object.assign(tkState.options, d.options);
-            if (d.schedule && typeof d.schedule === 'object') Object.assign(tkState.schedule, d.schedule, { cardDay: '', day: '' });   // the card is not kept with the draft
+            if (d.schedule && typeof d.schedule === 'object') Object.assign(tkState.schedule, d.schedule, globalThis.svPhoneNew?.() && tkState.source?.active && d.schedule.day ? {} : { cardDay: '', day: '' });   // the card is not kept with the draft; in the new phone interface it is still there after a look at another page, and its day with it
             if (d.fileMeta && typeof d.fileMeta === 'object') tkState.fileMeta = d.fileMeta;
             if (d.mediaType === 'photo' || d.mediaType === 'video') tkState.mediaType = d.mediaType;
             if (Array.isArray(d.photosMeta)) tkState.photosMeta = d.photosMeta;

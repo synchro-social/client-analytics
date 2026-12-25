@@ -22,8 +22,8 @@ import { svpCan } from './450-phone-menu.js';
     const _svpOldSeen = el => !!el && (el.checkVisibility ? el.checkVisibility({ visibilityProperty: true }) : getComputedStyle(el).visibility !== 'hidden' && el.getClientRects().length > 0);
     const _svpOldParts = v => { const r = typeof v === 'function' ? v() : v; return typeof r === 'string' ? [...document.querySelectorAll(r)] : [].concat(r?.nodeType ? r : [...(r || [])]); };
     /* What an old page opens in itself, with no layer to tell about it: an applicant, an onboarding form, a client on Clients, the form on a
-       filming plan, the Review of Samples, picking samples. Its own button brings it back; only the filming plan keeps what was typed. */
-    const _svpOldOpen = ['#hpBody[data-open] .hp-back', '.obv-detail > .obv-back', '.ca-detail-head > .ca-back', '#sxrView .cal-view-btn[data-cal-view=smmreview].active', '#sxrSelectBar .cal-select-cancel'];
+       filming plan, the Review of Samples, picking samples, the links of Templates while they are changed. Its own button brings it back; only the filming plan keeps what was typed. */
+    const _svpOldOpen = ['#hpBody[data-open] .hp-back', '.obv-detail > .obv-back', '.ca-detail-head > .ca-back', '#sxrView .cal-view-btn[data-cal-view=smmreview].active', '#sxrSelectBar .cal-select-cancel', '.tpl-edit-btn.done'];
     function _svpOldPart() {
         const seen = sel => [...document.querySelectorAll('#content ' + sel)].find(_svpOldSeen);
         if (seen(':is(.fp-edit, .fp-add-card)')) return () => window._fpShut?.();

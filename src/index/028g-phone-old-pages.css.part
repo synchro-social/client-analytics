@@ -31,6 +31,12 @@
         html.sv-phone-new body :is(.pocket-staff-bar, .fph-bar, .pocket-admin-heading) { display: none !important; }
         html.sv-phone-new:not(.svp-own) body > .header { display: none !important; }
         html.sv-phone-new:not(.svp-own) body > #mainWrap { padding-top: var(--svp-head) !important; padding-bottom: calc(var(--svp-room) + 10px) !important; background: none !important; }
+        /* One left edge for every page: the one of Calendar and Today. Each old page had its own (14, 16 or 22). */
+        html.sv-phone-new:is([data-sv-page=workload], [data-sv-page=leads], [data-sv-page^=smm-weekly]):not(.svp-own) body > #mainWrap { padding-left: var(--svp-side) !important; padding-right: var(--svp-side) !important; }
+        html.sv-phone-new body #mainWrap .crm-page { padding-left: 0 !important; padding-right: 0 !important; }
+        html.sv-phone-new body #content .srp-wrap { width: auto; }
+        html.sv-phone-new:not(.svp-own) body #content :is(.tk-page, #sxrView.cal-view, .cal-view#calView) { padding-left: var(--svp-side) !important; padding-right: var(--svp-side) !important; }
+        html.sv-phone-new body #prodRoot .prod-group { padding-left: var(--svp-side) !important; padding-right: var(--svp-side) !important; }
         html.sv-phone-new:not(.svp-own) body { background: var(--svp-page); }
         /* Nothing of the page shows around or under the bottom bar, as on the new screens. */
         html.sv-phone-new:not(.svp-own) #svp .svp-bar { position: relative; }
@@ -153,7 +159,7 @@
         html.sv-phone-new body .confirm-overlay .confirm-box-msg { margin: 0 0 20px; font-size: 16px; line-height: 1.45; color: var(--svp-soft); overflow-wrap: anywhere; }
         html.sv-phone-new body .confirm-overlay .confirm-box-msg:empty { display: none; }
         html.sv-phone-new body .confirm-overlay .confirm-box-actions { display: flex; flex-direction: column-reverse; gap: 10px; }
-        html.sv-phone-new body .confirm-overlay .confirm-box-actions .brief-action-btn.brief-action-btn { flex: none; width: 100%; min-height: 52px !important; padding: 8px 18px; border: 0; border-radius: var(--svp-r) !important; background: var(--svp-second); color: var(--svp-ink); font: 700 17px/1.25 'Plus Jakarta Sans', system-ui, sans-serif; text-align: center; box-shadow: none; }
+        html.sv-phone-new body .confirm-overlay .confirm-box-actions .brief-action-btn.brief-action-btn { justify-content: center; flex: none; width: 100%; min-height: 52px !important; padding: 8px 18px; border: 0; border-radius: var(--svp-r) !important; background: var(--svp-second); color: var(--svp-ink); font: 700 17px/1.25 'Plus Jakarta Sans', system-ui, sans-serif; text-align: center; box-shadow: none; }
         html.sv-phone-new.svp-finger .confirm-overlay :focus-visible { outline: 0; }
         html.sv-phone-new body .confirm-overlay .confirm-box-actions .brief-action-btn.primary { background: var(--svp-main); color: var(--svp-onmain); }
         html.sv-phone-new body .confirm-overlay .confirm-box-actions .brief-action-btn:disabled { opacity: .45; }
@@ -404,7 +410,7 @@
         html.sv-phone-new body #content .hp-filters .hp-filter { margin: 0; }
         html.sv-phone-new body #content .hp-roles .hp-filter { margin: 0; font-size: 15px !important; }
         html.sv-phone-new body #content .hp-head > div { display: none; }
-        html.sv-phone-new body #content :is(.hp-roles, .hp-filters) { gap: 0 14px !important; width: auto; max-width: none !important; margin: 0 -16px !important; padding: 0 16px !important; scrollbar-width: none; }
+        html.sv-phone-new body #content :is(.hp-roles, .hp-filters) { gap: 0 14px !important; width: auto; max-width: none !important; margin: 0 calc(-1 * var(--svp-side)) !important; padding: 0 var(--svp-side) !important; scrollbar-width: none; }
         html.sv-phone-new body #content .hp-filter { position: relative; min-height: 48px; padding: 0 !important; margin-right: 22px; border: 0 !important; background: none !important; color: var(--svp-soft) !important; font-size: 16px !important; font-weight: 600; }
         html.sv-phone-new body #content .hp-filter.active { color: var(--svp-ink) !important; font-weight: 800; }
         html.sv-phone-new body #content .hp-roles .hp-filter.active::after { content: ''; position: absolute; inset: auto 0 5px; width: 100%; height: 3px; border-radius: 2px; background: var(--svp-ink); }
@@ -426,6 +432,8 @@
         html.sv-phone-new body #content :is(.hp-action, .hp-video) { min-height: 48px; padding: 0 16px; border: 0; border-radius: var(--svp-r); font-size: 16px; }
         html.sv-phone-new body #content :is(.hp-action:not(.primary), .hp-video) { background: var(--svp-second); color: var(--svp-ink); }
         html.sv-phone-new body #content .hp-action.danger { color: var(--svp-bad); }
+        html.sv-phone-new body #content .hp-action.primary { background: var(--svp-main); color: var(--svp-onmain); }
+        html.sv-phone-new body #content .obv-legacy-tag { text-transform: none; letter-spacing: 0; }
         html.sv-phone-new body #content .hp-answer { padding: 0 0 8px; border: 0; }
         /* Onboarding: the same. */
         html.sv-phone-new body #content .obv-wrap { position: relative; padding-top: 0 !important; }
@@ -499,6 +507,20 @@
         html.sv-phone-new body #content :is(.pto-refresh, .hp-refresh) { width: auto !important; margin-left: auto; padding: 0 !important; border: 0 !important; background: none !important; color: var(--svp-soft) !important; font-size: 15px !important; }
         html.sv-phone-new body #content .pto-balance-card { background: var(--svp-card) !important; color: var(--svp-ink) !important; }
         html.sv-phone-new body #content .pto-balance-card::after { display: none; }
+        html.sv-phone-new body #content .pto-card.pto-left { padding: 6px 44px 6px 0 !important; }
+        html.sv-phone-new body #content .pto-left b { display: block; font-size: 34px; font-weight: 800; line-height: 1.15; letter-spacing: -.02em; }
+        html.sv-phone-new body #content .pto-left p { margin: 4px 0 0; font-size: 16px; color: var(--svp-soft); }
+        html.sv-phone-new body #content .pto-more { border: solid var(--svp-line); border-width: 1px 0; }
+        html.sv-phone-new body #content .pto-more summary { display: flex; align-items: center; justify-content: space-between; min-height: 56px; font-size: 17px; font-weight: 700; list-style: none; }
+        html.sv-phone-new body #content .pto-more summary::-webkit-details-marker { display: none; }
+        html.sv-phone-new body #content .pto-more summary::after { content: ''; width: 8px; height: 8px; margin: -4px 5px 0 0; border: solid currentColor; border-width: 0 2px 2px 0; transform: rotate(45deg); }
+        html.sv-phone-new body #content .pto-more[open] summary::after { margin-top: 5px; transform: rotate(225deg); }
+        html.sv-phone-new body #content .pto-more dl { margin: 0; padding: 0 0 10px; }
+        html.sv-phone-new body #content .pto-more dl div { display: flex; justify-content: space-between; gap: 16px; padding: 9px 0; font-size: 16px; }
+        html.sv-phone-new body #content .pto-more dt { color: var(--svp-soft); }
+        html.sv-phone-new body #content .pto-more dd { margin: 0; font-weight: 600; text-align: right; }
+        html.sv-phone-new body #content .pto-layout[role=status] :is(.pto-balance-metrics, .pto-yearline) { display: none; }
+        html.sv-phone-new body #content .pto-layout[role=status] .pto-balance-card { min-height: 0; padding: 6px 0 !important; background: none !important; }
         /* Weekly reports: the week and the filters first, then the counts in one calm block. */
         html.sv-phone-new body #content .srp-head { margin: 0 !important; }
         html.sv-phone-new body #content .srp-toolbar { padding: 0 !important; border: 0 !important; background: none !important; }
@@ -769,6 +791,8 @@
         html.sv-phone-new body #content .pto-decision button { min-height: 48px; border: 0 !important; background: var(--svp-second) !important; color: var(--svp-ink) !important; }
         html.sv-phone-new body #content .pto-decision button.approve { background: var(--svp-main) !important; color: var(--svp-onmain) !important; }
         html.sv-phone-new body #content .pto-decision button.deny { color: var(--svp-bad) !important; }
+        html.sv-phone-new body #content .pto-request-card > .pto-notice { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 12px 0 0 !important; padding: 0 !important; border: 0 !important; background: none !important; font-size: 15px !important; font-weight: 600; line-height: 1.4; color: var(--svp-bad) !important; }
+        html.sv-phone-new body #content .pto-request-card > .pto-notice button { flex: none; min-height: 44px; padding: 0 0 0 8px; border: 0 !important; background: none !important; color: var(--svp-ink) !important; font-size: 15px; font-weight: 700; }
         html.sv-phone-new body #content .pto-admin-history summary { font-size: 16px !important; font-weight: 700; color: var(--svp-ink); }
         html.sv-phone-new body #content .pto-admin-history summary span { font-size: 15px !important; font-weight: 500; color: var(--svp-soft); background: none; }
         html.sv-phone-new body #content .sv-explain-label { border: 0 !important; text-decoration: none !important; cursor: inherit; }
@@ -825,7 +849,7 @@
         html.sv-phone-new body #sxrView .cal-card-edit .cal-comments-btn > * { color: inherit; font-size: inherit; }
         html.sv-phone-new body #sxrView .cal-card-edit .cal-comments-btn svg { width: 22px; height: 22px; }
         html.sv-phone-new body #sxrView .cal-card-edit .cal-comments-dot { display: none; }
-        html.sv-phone-new body #sxrView .cal-card-edit .cal-comments-count, html.sv-phone-new body #sxrView .cal-view-badge { display: inline-grid; place-items: center; box-sizing: border-box; min-width: 22px; height: 22px; margin-left: auto; padding: 0 6px; border: 0; border-radius: 7px !important; background: var(--svp-dot) !important; color: var(--svp-onpic) !important; font-size: 13px !important; font-weight: 800; }
+        html.sv-phone-new body #sxrView .cal-card-edit .cal-comments-count, html.sv-phone-new body #sxrView .cal-view-badge { display: inline-grid; place-items: center; box-sizing: border-box; min-width: 22px; height: 22px; margin-left: auto; padding: 0 6px; border: 0; border-radius: 7px !important; background: var(--svp-num) !important; color: var(--svp-onpic) !important; font-size: 13px !important; font-weight: 800; }
         html.sv-phone-new body #sxrView .cal-view-badge { margin-left: 6px; }
         html.sv-phone-new body #sxrView .cal-card-edit .cal-link-field { gap: 8px; margin: 0 !important; padding: 0 !important; border: 0 !important; background: none !important; }
         html.sv-phone-new body #sxrView .cal-card-edit .cal-link-pill-open { flex: 1; min-height: 52px; justify-content: flex-start; gap: 12px; padding: 0 16px !important; border: 0 !important; border-radius: var(--svp-r) !important; background: var(--svp-card) !important; color: var(--svp-ink) !important; font-size: 16px !important; font-weight: 600; }
@@ -944,7 +968,7 @@
         html.sv-phone-new body #prodRoot .prod-group-count { font-size: 15px; }
         html.sv-phone-new body #prodRoot .prod-row .prod-title b { font-size: 17px; line-height: 1.35; }
         html.sv-phone-new body #prodRoot .prod-row :is(.prod-id, .prod-due, .prod-chip, .prod-chip span:not(.prod-client-dot), .prod-subcount) { font-size: 13px; color: var(--svp-soft); }
-        html.sv-phone-new body #prodRoot :is(.prod-row, .prod-subrow) { margin: 0 14px !important; padding: 8px 0 4px !important; border: 0 !important; border-bottom: 1px solid var(--svp-line) !important; border-radius: 0 !important; background: none !important; }
+        html.sv-phone-new body #prodRoot :is(.prod-row, .prod-subrow) { margin: 0 var(--svp-side) !important; padding: 8px 0 4px !important; border: 0 !important; border-bottom: 1px solid var(--svp-line) !important; border-radius: 0 !important; background: none !important; }
         html.sv-phone-new body #prodRoot :is(.prod-row, .prod-subrow) .prod-due { padding: 0; border: 0 !important; background: none !important; }
         html.sv-phone-new body #prodRoot .prod-row .prod-chip-client { min-width: 0; max-width: calc(100% - 196px); }
         html.sv-phone-new body #prodRoot .prod-row .prod-chip-client span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -1060,7 +1084,7 @@
         #svp .svp-who:has(small:not(:empty)) { display: grid; grid-template-columns: minmax(0, auto) auto; gap: 0 6px; align-content: center; min-width: 0; line-height: 1.25; }
         #svp .svp-who small:not(:empty) { display: block; grid-area: 2 / 1; font-size: 13px; text-align: center; font-weight: 600; letter-spacing: 0; line-height: 1.2; color: var(--svp-soft); }
         #svp .svp-mb, #svp .svp-me.is-back > :not(.svp-mb) { display: none; }
-        #svp .svp-me.is-back .svp-mb { display: grid; }
+        #svp .svp-me.is-back .svp-mb { display: grid; place-items: center; width: 44px; height: 44px; border-radius: 50%; background: var(--svp-second); }
         html.sv-phone-new body #content :is(.hp-wrap .hp-back, .obv-detail > .obv-back, .ca-back, .tpl-view .back-btn, .thumb-wl-queue-head [data-thumb-wl-back]), html.sv-phone-new body #sxrView .thumb-detail-head button:first-of-type, html.sv-phone-new body #prodRoot .prod-detail-top > .prod-icon-btn:first-child, html.sv-phone-new body #prodRoot .prod-detail-top .prod-detail-crumb { display: none !important; }
         html.sv-phone-new body #content .tpl-client-name, html.sv-phone-new:not([data-svp-all]) body #content :is(.fp-toolbar .search-bar-wrap, .cc-search), html.sv-phone-new[data-svp-client] body #content .tk-card:is(:has(#tkClientWrap), :has(#igClient)) :is(h3, .tk-client-search, #igClientWrap), html.sv-phone-new body #sxrView .pocket-staff-samples-heading .thumb-workspace { display: none !important; }
         html.sv-phone-new body #sxrView .pocket-staff-samples-heading { position: absolute !important; top: 0; right: 6px; z-index: 2; width: 44px !important; margin: 0 !important; padding: 0 !important; border: 0; }

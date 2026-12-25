@@ -33,6 +33,7 @@
             --svp-toast: rgba(28,29,34,.94);
             --svp-ontoast: #ffffff;
             --svp-dot: #1078d0;
+            --svp-num: #1078d0;   /* behind a white number, light and dark: the bright dot of dark is too pale for it */
             --svp-bad: #c3281d;
             --svp-onpic: #ffffff;
             --svp-picbtn: rgba(24,24,27,.7);
@@ -113,7 +114,7 @@
         #svp.svp-touch :focus-visible, #svp textarea:focus-visible, #svp input:not([type=range]):focus-visible, #svp [tabindex="-1"]:focus-visible { outline: 0; }
 
         /* The grey blocks of a page drawn by the app itself, until it draws (030 svpGrey). */
-        html.sv-phone-new .svp-grey { position: absolute; z-index: 1; left: 17px; right: 17px; top: env(safe-area-inset-top, 0px); height: 1px; }
+        html.sv-phone-new .svp-grey { position: absolute; z-index: 1; left: var(--svp-side); right: var(--svp-side); top: env(safe-area-inset-top, 0px); height: 1px; }
         html.sv-phone-new .svp-grey > span { position: absolute; }
         /* The same over the last place, from the tap until the new one is drawn (410 _svpCover). Its heights count from the top of the page. */
         #svp .svp-main > [data-v=wait] { z-index: 5; visibility: visible; background: var(--svp-page); overflow: clip; pointer-events: auto; }
