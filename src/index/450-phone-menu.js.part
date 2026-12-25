@@ -175,6 +175,8 @@ import { svpKName, svpSmmList, svpSmmReview } from './460-phone-kasper.js';
     const _svpSideways = t => { for (let n = t; n && n.nodeType === 1 && n !== document.body; n = n.parentElement) if (n.matches('[data-side], .svp-calsheet, .svp-calmonth, .svp-calweek, input, textarea, select, iframe, video, canvas') || (n.scrollWidth > n.clientWidth + 4 && /auto|scroll/.test(getComputedStyle(n).overflowX))) return true; return false; };
     const _svpOldBox = () => [...document.querySelectorAll('dialog[open], [aria-modal="true"]')].some(n => !svpRoot().contains(n) && n.getClientRects().length);
     let _svpT = null;
+    // A menu that slides away can be caught, but not once a row of it has opened something over it.
+    const _svpMenuGoes = () => !!_svpM?.back && !window.svpStep.size();
     // Which way a finger goes: '' too early to say, 'side' to the right, else something else.
     const _svpWay = (dx, dy) => Math.abs(dx) < 9 && Math.abs(dy) < 9 ? '' : dx >= 9 && dx >= Math.abs(dy) * 1.4 ? 'side' : 'other';
     /* With a page open that came in from the side (Notes, a conversation) the same pull slides that page away: from anywhere on it. */
@@ -184,7 +186,7 @@ import { svpKName, svpSmmList, svpSmmReview } from './460-phone-kasper.js';
         const t = e.touches[0], M = _svpM, T = { x: t.clientX, y: t.clientY, M: null, base: 0, F: svpPace() };
         T.F.add(e, T.x);
         // Beside a menu that slides away, on what itself moves sideways (the posts): that takes the finger.
-        if (M?.back && !(e.target !== svpRim && !M.el.contains(e.target) && _svpSideways(e.target))) { _svpT = Object.assign(T, { M, tap: true, base: M.H.hold() }); return; }
+        if (_svpMenuGoes() && !(e.target !== svpRim && !M.el.contains(e.target) && _svpSideways(e.target))) { _svpT = Object.assign(T, { M, tap: true, base: M.H.hold() }); return; }
         if (!svpHere() || M || document.documentElement.classList.contains('boot-gate')) return;
         if (window.svpStep.size()) { const top = e.target !== svpRim && !_svpS && _svpTopPage(); if (top && top.el.matches('.svp-page') && top.el.contains(e.target) && !_svpSideways(e.target)) _svpT = Object.assign(T, { page: top }); return; }
         if (_isClientLink || (e.target === svpRim ? !_svpE : _svpSideways(e.target))) return;
@@ -337,7 +339,7 @@ import { svpKName, svpSmmList, svpSmmReview } from './460-phone-kasper.js';
     }, { capture: true, passive: true });
     addEventListener('click', e => { if (_svpCaught && e.detail && svpReal(e)) { e.stopImmediatePropagation(); e.preventDefault(); } }, true);
     svpRim.addEventListener('touchstart', e => {
-        const t = e.touches[0], sliding = _svpS?.H.runs || _svpM?.back;
+        const t = e.touches[0], sliding = _svpS?.H.runs || _svpMenuGoes();
         if (_svpE && e.touches.length === 1) _svpLoose();         // one whose end was never told
         if (e.cancelable) e.preventDefault(); else if (_svpIphone && !sliding) return;      // too late to refuse: the swipe is Safari's
         if (e.touches.length > 1) return;

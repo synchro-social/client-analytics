@@ -735,6 +735,12 @@ function ok(c, m) { if (!c) { failures.push(m); console.error('FAIL  ' + m); } e
       return [there !== was, calState.client === was, svSharedClientGet() === was, root.isConnected && !root.hidden];
     });
     ok(back.join() === 'true,true,true,true', `Back after a change of client is the client before, the page stays (${back})`);
+    // A sheet that a row of the menu opened, and the left edge pulled while the menu still slides away under it.
+    await p6.evaluate(() => { document.querySelector('#svp .svp-me').click(); }); await sleep(700);
+    await p6.evaluate(() => { svpStep.leave(() => svpCalSettings(calState.client)); }); await sleep(70);
+    await finger([14, 360], [40, 360, 80]); await sleep(700);
+    ok(await p6.evaluate(() => svpStep.size() === 1 && !document.querySelector('#svp .svp-menu') && !document.querySelector('#svp .svp-calset').inert), 'a menu that slides away is not pulled back over the sheet it opened');
+    while (await layers6()) { await p6.goBack(); await sleep(500); }
     await p6.waitForFunction(() => document.querySelector('#svp .svp-card .svp-name'), null, { timeout: 15000 }).catch(() => {}); await p6.evaluate(() => { document.querySelector('#svp [data-tab=month]').click(); }); await sleep(700);
     await p6.emulateMedia({ reducedMotion: 'reduce' }); await sleep(100);
     const [far] = await Promise.all([p6.evaluate(async () => { const g = document.querySelector('#svp .svp-calmonth .svp-mw-grid'); let far = 0; /* while the finger is down */ for (let i = 0; i < 14 && g.isConnected; i++) { far = Math.min(far, g.getBoundingClientRect().left); await new Promise((r) => requestAnimationFrame(r)); } return far; }), finger([320, 300], [200, 300, 300])]);
