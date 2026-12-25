@@ -25,7 +25,7 @@ import { svpChanged, svpReview } from './455-phone-review.js';
        Nothing here saves by itself: answers go through the Calendar's review (190) and its queue (185), notes through the
        note outbox (190), captions through 170, suggested posts through 175, scraps through 197.
        calState.view is always the place on screen: what a client may see of an unfinished post depends on it (170). */
-    const _svpC = { root: null, client: '', r: null, one: null, thread: null, step: null, last: 'organizer', seen: new Set(), acted: new Set(), day: '', want: '', again: 0, busy: 0, top: true, pen: null, lost: new Set(), noted: new Set(), sent: false, tap: null, quiet: 0, slide: null, soon: 0 };
+    const _svpC = { root: null, client: '', r: null, one: null, thread: null, step: null, last: 'organizer', seen: new Set(), acted: new Set(), day: '', want: '', again: 0, busy: 0, top: true, pen: null, lost: new Set(), noted: new Set(), sent: false, tap: null, quiet: 0, slide: null, soon: 0, back: null };
     const svpCWait = ms => new Promise(done => setTimeout(done, ms));
     const svpCOnReview = () => calState.view === 'review';
 
@@ -351,12 +351,13 @@ import { svpChanged, svpReview } from './455-phone-review.js';
     }
 
     /* ---- the places ---- */
+    const svpCStep = () => window.svpStep.open(_svpC.step = back => { _svpC.step = null; if (back !== 'leave') svpCGo('review', 'back'); });      // from the calendar Back is Review
     function svpCGo(view, how) {
         if (calState.view === view) return;
         const from = svpCOnReview(), to = view === 'review';
         hideToast();
         calState.view = view; calState.visitView = null; _calSavePrefs();
-        if (from && !to) { _svpC.r?.stop(); _svpC.step = back => { _svpC.step = null; if (back !== 'leave') svpCGo('review', 'back'); }; window.svpStep.open(_svpC.step); }
+        if (from && !to) { _svpC.r?.stop(); svpCStep(); }
         else if (to && _svpC.step && how !== 'back') { const s = _svpC.step; _svpC.step = null; window.svpStep.close(s); }
         svpCPaint();
         const now = to && _svpC.r?.id && svpPost(_svpC.r.id);
@@ -367,7 +368,7 @@ import { svpChanged, svpReview } from './455-phone-review.js';
         if (!p || _svpC.one) return;
         hideToast(); _calNotesWarm(pid);
         _svpC.one = true;
-        _svpC.one = svpCCard({ at: String(pid), part: part || svpCItem(p).parts.find(x => x.st === 'wait')?.key, stay: 'Message your team', from: id => svpAll('.svp-c-row', _svpC.root).find(r => r.dataset.id === id)?.firstElementChild, list: () => { const q = svpPost(pid); return q && q.status !== 'Archived' && !_calClientScrapped(q) ? [svpCItem(q)] : []; }, onClose() { _svpC.one = null; svpCPaint(); } });
+        _svpC.one = svpCCard({ at: String(pid), part: part || svpCItem(p).parts.find(x => x.st === 'wait')?.key, stay: 'Message your team', back: { post: String(pid) }, from: id => svpAll('.svp-c-row', _svpC.root).find(r => r.dataset.id === id)?.firstElementChild, list: () => { const q = svpPost(pid); return q && q.status !== 'Archived' && !_calClientScrapped(q) ? [svpCItem(q)] : []; }, onClose() { _svpC.one = null; svpCPaint(); } });
         svpCPen(_svpC.one.id, _svpC.one.part);
     }
     const svpCTop = () => { _svpC.top = true; };       // the next paint of the calendar begins at its place: today in the list, else the top
@@ -426,7 +427,7 @@ import { svpChanged, svpReview } from './455-phone-review.js';
         days.hidden = !grid || wait;
         if (wait || (C.error && !all.length)) {
             svpCRows(rows, []);
-            return put(say, wait ? svpCSkel() : `<div class="svp-say"><b>Your posts did not open</b>${navigator.onLine === false ? 'You have no internet.' : 'Check your internet, then try again.'}<button type="button" class="svp-main1" data-c="again">Try again</button></div>`);
+            return put(say, wait ? window.svpCSkel() : `<div class="svp-say"><b>Your posts did not open</b>${navigator.onLine === false ? 'You have no internet.' : 'Check your internet, then try again.'}<button type="button" class="svp-main1" data-c="again">Try again</button></div>`);
         }
         const feed = all.filter(p => !svTrialOffCalendar(p)), here = feed.filter(p => svpDay(p).startsWith(month)).sort(svpCByDay), plans = _calPhRows().filter(r => String(r.scheduled_date || '').startsWith(month));
         const post = p => ['p' + p.id, svpCRow(p), p], plan = r => ['r' + r.id, svpCPlan(r)], head = (k, words, text) => [k, `<div class="svp-c-head"><h2>${words}</h2>${text ? `<p>${text}</p>` : ''}</div>`];
@@ -452,7 +453,6 @@ import { svpChanged, svpReview } from './455-phone-review.js';
         box.scrollTop = 0;
         if (row && row !== rows.firstElementChild) box.scrollTop = row.getBoundingClientRect().top - box.getBoundingClientRect().top - 44;
     }
-    const svpCSkel = () => '<div class="svp-c-skel">' + [1, 2, 3, 4, 5].map(() => '<div><span class="svp-skel" style="width:84px;height:104px;border-radius:14px"></span><span><span class="svp-skel" style="width:45%;height:15px"></span><span class="svp-skel" style="width:85%;height:21px"></span><span class="svp-skel" style="width:52%;height:25px"></span></span></div>').join('') + '</div>';
 
     function svpCReview() {
         const v = svpOne('.svp-c-rev', _svpC.root), C = calState, posts = svpCMine(), wait = !posts.length && (C.loading || C.postsClient !== C.client) && !C.error, say = svpOne('.svp-c-hold', v);
@@ -502,10 +502,12 @@ import { svpChanged, svpReview } from './455-phone-review.js';
         if (_svpC.client !== C.client) { _svpC.client = C.client; if (C.client) { svArea('reviewstage').then(() => svAreaApi('trialclient')?.resume(), () => {}); _calPhLoad(false)?.then(svpCPaint, () => {}); } }
         // A post opened by the link itself, before these screens were there.
         if (C.previewId) { const id = C.previewId; closeCalPreview(); setTimeout(() => svpCOpen(id), 0); }
-        const review = svpCOnReview();
+        const review = svpCOnReview(), B = _svpC.back;
+        if (review) _svpC.back = null;
+        else if (B && svpCMine().length) { _svpC.back = null; setTimeout(() => { if (svpCOnReview() || _svpC.step) return; svpCStep(); if (B.post) svpCOpen(B.post); }, 0); }
         svpOne('.svp-c-rev', root).hidden = !review; svpOne('.svp-c-cal', root).hidden = review;
         const n = svpCMine().filter(svpCWaits).length, b = svpOne('.svp-c-bar b');
-        if (b) { b.hidden = !n; b.textContent = n; }
+        if (b && (n || !window.svpEarly.live())) { b.hidden = !n; b.textContent = n; }        // before the posts are here: the number the first drawing gave (030)
         svpAll('.svp-c-bar button').forEach(x => { if ((x.dataset.cGo === 'review') === review) x.setAttribute('aria-current', 'page'); else x.removeAttribute('aria-current'); });
         if (review) svpCReview(); else { window.svpEarly.stop(); if (!_svpC.one) svpToastAt(92); svpCCalendar(); }
         // A message that failed on an earlier visit goes once more by itself; after half a day the person decides.
@@ -534,6 +536,8 @@ import { svpChanged, svpReview } from './455-phone-review.js';
     }
 
     if (_isClientLink) {
+        // After a reload on the calendar: Back leads to Review as before, and an opened post opens again. Read here, before 410 lets those steps go.
+        if (history.state?.svp) _svpC.back = { post: history.state.at?.post };
         svpView('calendar', {
             make(v) {
                 _svpC.root = v;

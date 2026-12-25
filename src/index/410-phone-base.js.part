@@ -443,7 +443,7 @@ import { svpRimSet } from './450-phone-menu.js';
             if (own) localStorage.setItem(KEY, JSON.stringify({ at: Date.now(), css: own }));
         }).catch(() => {});
     }
-    function _svpStart() { if (_svpOn || !window.svPhoneNew()) return; window.svpFrame(); if (window.svpEarly.busy()) return void setTimeout(_svpStart, 60); _svpOn = true; _svpWire(); _svpRoute(); svpNotesGoOn(); setTimeout(_svpLetters, 5000); }
+    function _svpStart() { if (_svpOn || !window.svPhoneNew()) return; window.svpFrame(); if (window.svpEarly.busy()) return void setTimeout(_svpStart, 60); window.svpEarly.came(); _svpOn = true; _svpWire(); _svpRoute(); svpNotesGoOn(); setTimeout(_svpLetters, 5000); }
     function _svpStop() {
         if (!_svpOn) return;
         window.svpStep.leave(() => {});

@@ -18,12 +18,8 @@ import { _isClientLink, _syncviewClientEntryCapability } from './260-production-
         // Off before the new screens were here: the page under them was not drawn (002), so it is now.
         if (!window.svPhoneNew?.()) { if (_svpArea) _svpArea.stop(); else if (changed && !_isClientLink && document.getElementById('content')?.childElementCount) navTo(currentNav, false); return; }
         window.svpFrame();
-        svArea('phone').then(area => { _svpArea = area; if (window.svPhoneNew()) area.start(); }, () => {
-            const main = document.querySelector('#svp .svp-main');
-            if (!main || _svpArea) return;
-            main.innerHTML = '<div class="svp-say"><b>SyncView did not open</b>Check your internet, then try again.<button type="button" class="svp-main1">Try again</button></div>';
-            main.querySelector('button').onclick = _svpSwitch;
-        });
+        svArea('phone').then(area => { _svpArea = area; if (window.svPhoneNew()) area.start(); },
+            () => { if (!_svpArea) window.svpEarly.lost(self.__svLoad?.lazy?.phone || '', _svpSwitch); });       // 030: says it, and asks again by itself
     }
     /* A client's private link: the new screens draw the calendar only. "This link isn't valid", "Try again" and any other
        page of a link are the app's own, and nothing may lie over them. */

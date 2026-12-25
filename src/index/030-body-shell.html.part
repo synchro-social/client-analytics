@@ -931,6 +931,7 @@ window.svpEarly = (function () {
     /* ---- a post in words: as 120, 160 and 410 say it ---- */
     const ICON = {
         video: 'M3.500 7.500a2 2 0 0 1 2-2h13a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2zM10.300 9.500v5l4-2.500z', caption: 'M4 7h16M4 12h16M4 17h9', title: 'M5 6.500h14M12 6.500V18.500', play: 'M7.500 5v14l11-7z',
+        check: 'M5 12.500l4.500 4.500L19 7.500', pen: 'M5 19l1-4L16 5l3 3L9 18z',
         graphic: 'M3.500 7.500a2 2 0 0 1 2-2h13a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2zM4 16.500l4.500-4.500 3.500 3.500 2.500-2.500 5 4.500M8 9.200h.01', msg: 'M12 4a8 8 0 0 0-7 11.900L4 20l4.200-1A8 8 0 1 0 12 4', more: 'M5 12h.01M12 12h.01M19 12h.01',
     };
     const icon = (n, s) => `<svg data-n="${n}" width="${s}" height="${s}" viewBox="0 0 24 24" fill="${n === 'play' ? 'currentColor' : 'none'}" stroke="currentColor" stroke-width="${n === 'more' ? 3 : 2}" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${ICON[n]}"/></svg>`;
@@ -1005,17 +1006,19 @@ window.svpEarly = (function () {
     /* ---- the first post of a client's review (455, 470). Its buttons are grey until they can answer. ---- */
     const open = s => /^(Client Approval|Approved|Scheduled|Posted)$/.test(s), full = (p, c) => said(c === 'video' ? p.asset_url : c === 'graphic' ? p.thumbnail_url : c === 'caption' ? p.caption : said(p.youtube_title) || p.name);
     const waits = (p, c) => norm(p[c + '_status']) === 'Client Approval' && !!full(p, c);
+    const folder = p => [p.thumbnail_url, p.asset_url].some(u => /drive\.google\.com/i.test(u) && /\/folders\/[\w-]{15,}|\/folderview\?.*id=[\w-]{15,}/i.test(u));      // a carousel (191)
     function review(rows) {
-        const list = byDay(own(rows).filter(p => parts(p).some(c => waits(p, c)))), was = kept(sessionStorage, 'sv-phone-client-at'), back = was?.client === slug && list.find(x => String(x.id) === String(was.id)), p = back || list[0], v = p && one('[data-v=boot]');   // back: where they were (470 svpCWas)
+        const list = byDay(own(rows).filter(p => kinds[p.id] !== 'only' && parts(p).some(c => waits(p, c)))), was = kept(sessionStorage, 'sv-phone-client-at'), back = was?.client === slug && list.find(x => String(x.id) === String(was.id)), p = back || list[0], v = p && one('[data-v=boot]');   // back: where they were (470 svpCWas)
         if (!v || E.box || kinds[p.id]) return;
         const now = new Date(), iso = d => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'), today = iso(now), d = day(p), k = back && was.part && parts(p).includes(was.part) && waits(p, was.part) ? was.part : parts(p).find(c => waits(p, c));
         const sub = !d ? 'No date yet' : (d >= today ? 'Goes out ' : 'Planned for ') + (d === today ? 'today' : d === iso(new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1)) ? 'tomorrow' : when(d));
-        const tab = c => { const s = norm(p[c + '_status']); return waits(p, c) || /^(Approved|Scheduled|Posted|Tweaks Needed)$/.test(s) ? `<button type="button" data-p="${c}"${c === k ? ' aria-current="true"' : ''}><span>${c === 'graphic' ? 'Visual' : NAME[c]}</span></button>` : ''; };
+        const tab = c => { const s = norm(p[c + '_status']), wait = waits(p, c), ok = /^(Approved|Scheduled|Posted)$/.test(s), name = c !== 'graphic' ? NAME[c] : folder(p) ? 'Carousel' : 'Visual'; return wait || ok || s === 'Tweaks Needed' ? `<button type="button" data-p="${c}"${c === k ? ' aria-current="true"' : ''} aria-label="${name}${wait ? '' : ok ? ', approved' : ', change asked'}"><span>${name}</span>${wait ? '' : `<i>${icon(ok ? 'check' : 'pen', 15)}</i>`}</button>` : ''; };
         const words = k === 'title' ? said(p.youtube_title) || said(p.name) : k === 'caption' ? said(p.caption) : '';
         E.box = document.createElement('div'); E.box.className = 'svp-c-host';
         E.box.innerHTML = `<section class="svp-rv is-card"><article class="svp-rvc" data-part="${k}"><div class="svp-rvs"><span class="svp-pic" data-id="${esc(p.id)}"></span><div class="svp-rvt">${words ? `<p>${esc(words)}</p>` : ''}</div><div class="svp-rvn"></div>${k === 'video' && film(p) ? `<button type="button" class="svp-rvp" data-r="play" aria-label="Play">${icon('play', 30)}</button>` : ''}</div><nav class="svp-tabs">${parts(p).map(tab).join('')}</nav>`
             + `<div class="svp-rvl"><div class="svp-rvh"><h2>${esc(said(p.name) || 'Untitled')}</h2><span class="svp-rvo">${list.length > 1 ? (list.indexOf(p) + 1) + ' of ' + list.length : ''}</span><p>${sub}</p><div class="svp-rvi"><button type="button" data-r="notes" aria-label="Notes">${icon('msg', 22)}</button><button type="button" data-r="more" aria-label="More">${icon('more', 22)}</button></div></div><div class="svp-pair">${skel('height:50px;border-radius:15px').repeat(2)}</div></div></article></section>`;
         v.removeAttribute('aria-hidden'); v.replaceChildren(E.box);
+        const n = one('.svp-c-bar b'); n.hidden = false; n.textContent = list.length;
         E.pic = one('.svp-pic', E.box);
         // The frame takes the shape of the picture (455 shape).
         const c = one('.svp-rvc', E.box), f = one('.svp-rvs', E.box), shape = () => { const r = on && pics.ratio(E.pic), w = f.clientWidth, h = f.clientHeight; if (!r || !w || words) return; c.style.removeProperty('--rv-w'); const box = h / f.clientWidth, near = box / r > .84 && box / r < 1.06; c.classList.toggle('is-near', near); if (r > box && !near) c.style.setProperty('--rv-w', Math.round(h / r) + 'px'); };
@@ -1028,32 +1031,97 @@ window.svpEarly = (function () {
     const let_ = () => { held?.el.classList.remove('is-held'); held = null; };
     function hold(e) {
         const t = e.target, c = t.closest('.svp-strip .svp-card[data-id]'), late = c || t.closest('.svp-rv');
-        const b = c ? t.closest('[data-part], .svp-day, .svp-play, .svp-name, .svp-pic') : t.closest('[data-svp-go], [data-svp], [data-tab], [data-c-go], [data-p], [data-r]');
+        const b = c ? t.closest('[data-part], .svp-day, .svp-play, .svp-name, .svp-pic') : t.closest('[data-svp-go], [data-svp], [data-tab], [data-c-go], [data-view], [data-c], [data-p], [data-r]');
+        if (on && !b && t.closest('.svp-pair .svp-skel')) return tell('One moment', false, 1800);       // its button is not here yet
         if (!on || !b) return;
         if (app && !late) return let_();       // the app hears that one itself, and the last tap counts
         e.stopImmediatePropagation(); e.preventDefault();
         if (c && c !== E.strip.children[E.here]) return E.strip.scrollTo({ left: E.ids.indexOf(c.dataset.id) * step(), behavior: 'smooth' });
-        const name = c ? '' : ['data-svp-go', 'data-svp', 'data-tab', 'data-c-go', 'data-p', 'data-r'].find(n => b.hasAttribute(n));
+        const name = c ? '' : ['data-svp-go', 'data-svp', 'data-tab', 'data-c-go', 'data-view', 'data-c', 'data-p', 'data-r'].find(n => b.hasAttribute(n));
         let_();
         held = { el: b, late, pid: c?.dataset.id, sel: name ? `[${name}="${b.getAttribute(name)}"]` : (`.svp-card[data-id="${CSS.escape(c.dataset.id)}"] `) + (b.dataset.part ? `[data-part=${b.dataset.part}]` : '.' + b.classList[0]) };
         b.classList.add('is-held');
     }
     function go() { const sel = held?.sel; let_(); if (sel) one(sel)?.click(); }
+    // A swipe to the next post, which only the app has.
+    let from = null;
+    const swipe = e => { const t = e.changedTouches[0]; if (e.type === 'touchstart') { from = E.box && e.target.closest('.svp-rvc') ? t : null; return; } const x = from && t.clientX - from.clientX; if (on && x && Math.abs(x) > 40 && Math.abs(x) > Math.abs(t.clientY - from.clientY) * 1.4) tell('One moment', false, 1800); from = null; };
+
+    /* ---- the app does not come ----
+       What is drawn here looks like a finished page, so when the app's files are late or lost it says so. A lost file is asked
+       for again, sooner and later, and at once when the internet is back; only when it can be had is the page read again (or
+       the app told to go on), never into the browser's own "no internet" page. By itself three times at most, then by the
+       person's own tap. The first page's check of its scripts (scripts/index-split.js) and 400 say which file is missing. */
+    const AGAIN = 'sv-phone-again', PROBE = 'version.json', nap = ms => new Promise(r => setTimeout(r, ms));
+    let note = null, noteT = 0, watch = 0, came = false, gone = '', onward = null, asking = false, tries = 0, due = 0;
+    function tell(words, button, ms) {
+        clearTimeout(noteT); noteT = 0;
+        if (!words) { note?.remove(); note = null; return; }
+        if (!note) { note = document.createElement('div'); note.className = 'sv-toast'; note.setAttribute('role', 'status'); document.body.append(note); note.getBoundingClientRect(); note.onclick = e => { if (e.target.closest('button')) again(); }; }
+        const html = `<span class="sv-toast-msg">${words}</span>` + (button ? '<button type="button" class="sv-toast-action">Try again</button>' : '');
+        if (note._was !== html) { note._was = html; note.innerHTML = html; }
+        const pair = E.box && one('.svp-pair', E.box);      // above the buttons, as the app says things there
+        note.style.bottom = pair ? Math.round(innerHeight - pair.getBoundingClientRect().top + 14) + 'px' : '';
+        note.classList.add('show');
+        if (ms) noteT = setTimeout(() => { tell(''); look(); }, ms);
+    }
+    const last = () => Math.max(0, ...performance.getEntriesByType('resource').map(r => r.responseEnd));       // when something last came in
+    function look() {
+        if (came || asking || !window.svPhoneNew()) return;
+        const off = navigator.onLine === false, now = performance.now();
+        if (off || gone || now - last() > 12e3) tell(off ? 'No internet. This page goes on by itself.' : 'This page is not ready yet.', true);
+        else if (now > 9e3) tell('One moment, this takes a little longer.');
+        else if (note && !noteT) tell('');
+    }
+    async function again(self) {
+        if (asking || came) return;
+        asking = true; clearTimeout(due);
+        if (!self) tell('One moment');
+        const stop = new AbortController(), t = setTimeout(() => stop.abort(), gone ? 6e4 : 1e4);
+        const [here] = await Promise.all([fetch('/' + (gone || PROBE), { signal: stop.signal, cache: gone && gone !== PROBE ? 'default' : 'no-store' }).then(a => a.arrayBuffer()).then(() => true, () => false), nap(self ? 0 : 700)]);
+        clearTimeout(t); asking = false;
+        if (came) return;
+        let n = 9; try { n = +sessionStorage.getItem(AGAIN) || 0; if (here) sessionStorage.setItem(AGAIN, self ? n + 1 : 0); } catch (e) {}
+        if (here && (!self || n < 3)) {
+            if (!onward) return location.reload();
+            const then = onward; onward = null; gone = ''; return then();
+        }
+        if (!self || tries) look();       // a file lost once is often there a second later: nothing is said yet
+        if (!here) due = setTimeout(again, Math.min(30e3, 3e3 * 2 ** tries++), true);
+    }
+    // file: what is missing. then: how the app goes on once it is there; without it the page is read again.
+    E.lost = (file, then) => { gone = file || PROBE; onward = then || null; came = false; again(true); setTimeout(look, 1500); begin(); };
+    // The app runs. Not when a piece of it is missing: what runs then is not the app.
+    E.came = () => { if (came || gone && !onward) return; came = true; gone = ''; onward = null; clearInterval(watch); clearTimeout(due); tell(''); try { sessionStorage.removeItem(AGAIN); } catch (e) {} };
+    function begin() {
+        clearInterval(watch); watch = setInterval(look, 1500);
+        if (begin.did) return;
+        begin.did = true;
+        addEventListener('offline', look);
+        addEventListener('online', () => { tries = 0; if (came) return; if (gone) { look(); return again(true); } const n = last(); look(); setTimeout(() => { if (last() === n) again(true); }, 4000); });
+    }
+
+    /* A trial that never goes on the feed is not theirs to sign off, and is not counted. The list of them is asked for by the
+       head (005) at the same time; where trials are off, or on a phone that kept the last answer (189), nothing is waited for. */
+    const trials = () => (window.__svEarlyLinkTrials ? window.__svEarlyLinkTrials.response.then(a => a.ok ? a.clone().json() : null) : Promise.resolve()).then(all => { for (const id in all?.cards) { const t = all.cards[id], v = Array.isArray(t?.versions) ? t.versions : []; if (t?.enabled && !t.winner_letter && !v.some(x => x.status === 'winner')) kinds[id] = t.trial_only === true ? 'only' : !t.trial_closed && (v.some(x => x.status === 'on trial') || v.filter(x => x.status !== 'dropped').length > 1) ? 'reel' : ''; }
+        if (all) try { const k = 'syncview_trial_kinds_v1', kept1 = kept(localStorage, k) || {}, mine = Object.entries(kinds).filter(x => x[1]); if (mine.length) { kept1[slug] = Object.fromEntries(mine); localStorage.setItem(k, JSON.stringify(kept1)); } } catch (e) {} }, () => {});       // the app begins with the same answer
 
     // The frame is drawn (svpFrame, below). nav: its page.
     E.start = (nav, client, id) => {
         const q = history.state && history.state.at, r = root();
-        if (!E.on) for (const [n, fn] of [['click', hold], ['touchstart', () => { finger = true; }], ['touchend', () => { finger = false; }], ['touchcancel', () => { finger = false; }]]) r.addEventListener(n, fn, { capture: true, passive: n !== 'click' });
+        if (!E.on) for (const [n, fn] of [['click', hold], ['touchstart', e => { finger = true; swipe(e); }], ['touchend', e => { finger = false; swipe(e); }], ['touchcancel', () => { finger = false; from = null; }]]) r.addEventListener(n, fn, { capture: true, passive: n !== 'click' });
+        if (!came) begin();
         E.on = on = true; E.client = client; link = nav === 'link'; grey = one('.svp-main').innerHTML;
         const ask = window.__svEarlyCalendar, answer = ask && ask.response.then(a => a.ok ? a.clone().json() : null), hash = window.svRoute ? decodeURIComponent(window.svRoute.hash()).replace(/^#/, '').split(/[/?]/) : [];
         if (answer) answer.catch(() => {});
         if (link ? de.hasAttribute('data-rs-tab') || /[?&]post=/.test(location.search) || !ask?.link : nav !== 'calendar' || !id?.member || q || !client || hash[2]) return;
         slug = link ? decodeURIComponent((/client=eq\.([^&]*)/.exec(ask.url) || [])[1] || '') : slugOf(client);
         if (!slug || !link && hash[0] === 'calendar' && hash[1] && hash[1] !== slug) return;
-        kinds = (kept(localStorage, 'syncview_trial_kinds_v1') || {})[slug] || {};
-        const mine = link ? null : kept(localStorage, 'syncview_calCache_v2:' + slug), show = rows => { if (on && !app && Array.isArray(rows)) link ? review(rows) : strip(rows); };
+        const known = (kept(localStorage, 'syncview_trial_kinds_v1') || {})[slug];
+        kinds = known || {};
+        const mine = link ? null : kept(localStorage, 'syncview_calCache_v2:' + slug), show = rows => { if (on && !app && Array.isArray(rows)) !link ? strip(rows) : E.view === 'review' && review(rows); };
         if (mine && Date.now() - mine.savedAt < 6048e5) show(mine.posts);
-        if (answer && (link || ask.memberId === String(id.member.id) && ask.url.includes('client=eq.' + encodeURIComponent(slug) + '&'))) answer.then(show).catch(() => {});
+        if (answer && (link || ask.memberId === String(id.member.id) && ask.url.includes('client=eq.' + encodeURIComponent(slug) + '&'))) answer.then(link ? async rows => { if (!known) await trials(); show(rows); } : show).catch(() => {});
         // The key does not count any more: the app asks for a new one, and nothing of the client stays behind that.
         window.__svEarlyKeyVerify?.response.then(a => { if (!link && !app && (a.status === 401 || a.status === 403)) E.stop(true); }).catch(() => {});
     };
@@ -1079,6 +1147,8 @@ window.svpEarly = (function () {
     };
     // The Calendar's strip in grey (420 uses it too).
     window.svpCalSkel = function () { return '<div class="svp-strip is-skel"><article class="svp-card">' + skel('flex:1;border-radius:24px') + '<div class="svp-meta">' + skel('width:58%;height:20px;margin:14px 0') + '</div><div class="svp-bars">' + skel('height:38px;margin:3px 0').repeat(3) + '</div></article></div>'; };
+    // The posts of a client's calendar in grey (470 uses it too).
+    window.svpCSkel = function () { return '<div class="svp-c-skel">' + [1, 2, 3, 4, 5].map(function () { return '<div>' + skel('width:84px;height:104px;border-radius:14px') + '<span>' + skel('width:45%;height:15px') + skel('width:85%;height:21px') + skel('width:52%;height:25px') + '</span></div>'; }).join('') + '</div>'; };
     var svg = function (d, fill) { return '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + (fill || '') + '<path d="' + d + '"/></svg>'; };
     var fill = function (d) { return '<path class="svp-fill" fill="currentColor" stroke="none" d="' + d + '"/>'; };
     // Kasper's own place comes first; everybody else has it in the menu, or not at all.
@@ -1118,9 +1188,15 @@ window.svpFrame = function () {
     try { client = localStorage.getItem('syncview_shared_client') || ''; } catch (e) {}
     // A client's private link: no header, no search, two places in plain words (470).
     if (/[?&]c=/.test(location.search)) {
-        root.innerHTML = '<main class="svp-main"><div class="svp-v" data-v="boot" aria-hidden="true"><div class="svp-c-boot">' + skel('width:58%;height:32px') + skel('width:40%;height:18px') + skel('flex:1;border-radius:22px;margin-top:22px') + skel('height:56px;border-radius:15px') + '</div></div></main>'
-            + '<nav class="svp-bar svp-c-bar" aria-label="Main"><button type="button" data-c-go="review" aria-current="page"><i>' + svg('M5 12.500l4.500 4.500L19 7.500') + '</i>Review<b hidden></b></button>'
-            + '<button type="button" data-c-go="calendar"><i>' + svg('M4 8a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2zM4 10h16M8 3.500V7M16 3.500V7', fill('M4 10.500V8a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v2.500z')) + '</i>Calendar</button></nav>';
+        // The Calendar after a reload there, as 134 decides it (_calResolveInitialView); else their review.
+        var at = 'review', now1 = ' aria-current="page"';
+        try { if (performance.getEntriesByType('navigation')[0].type === 'reload' && !/[?&](tab=review|post=)/.test(location.search)) at = JSON.parse(localStorage.getItem('syncview_calendar_prefs')).view || at; } catch (e) {}
+        if (!/^(organizer|month|week|trials)$/.test(at)) at = 'review';
+        window.svpEarly.view = at;
+        root.innerHTML = '<main class="svp-main"><div class="svp-v" data-v="boot" aria-hidden="true">' + (at === 'review' ? '<div class="svp-c-boot">' + skel('width:58%;height:32px') + skel('width:40%;height:18px') + skel('flex:1;border-radius:22px;margin-top:22px') + skel('height:56px;border-radius:15px') + '</div>'
+            : '<div class="svp-c-cal"><header class="svp-c-top"><h1 style="height:44px">' + skel('width:46%;height:25px;margin-top:9px') + '</h1></header><div class="svp-tabs"><button type="button" data-view="organizer"' + (at === 'month' ? '' : now1) + '>List</button><button type="button" data-view="month"' + (at === 'month' ? now1 : '') + '>Month</button></div><div class="svp-scroll">' + window.svpCSkel() + '</div></div>') + '</div></main>'
+            + '<nav class="svp-bar svp-c-bar" aria-label="Main"><button type="button" data-c-go="review"' + (at === 'review' ? now1 : '') + '><i>' + svg('M5 12.500l4.500 4.500L19 7.500') + '</i>Review<b hidden></b></button>'
+            + '<button type="button" data-c-go="calendar"' + (at === 'review' ? '' : now1) + '><i>' + svg('M4 8a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2zM4 10h16M8 3.500V7M16 3.500V7', fill('M4 10.500V8a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v2.500z')) + '</i>Calendar</button></nav>';
         window.svpEarly.start('link', '');
         return;
     }
