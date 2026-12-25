@@ -952,7 +952,7 @@ import { SV_POSTFORME_URL, svCardAlreadyOut, svCardPostCancelled, svCardPostPick
        (the owner, 3 Nov; OPEN_REPAIRS 687). */
     function svPostSourceModeHtml(prefix, src, disabled) {
         const mode = src.mode === 'files' ? 'files' : 'card';
-        return `<div class="cal-cm-audience tk-src-switch" role="radiogroup" aria-label="Where the video comes from"><span class="cal-cm-audience-cap">Video from</span><div class="cal-cm-aud-seg">${[['card', 'From Content Calendar'], ['files', 'From files']].map(([v, label]) =>
+        return `<div class="cal-cm-audience tk-src-switch" role="radiogroup" aria-label="Where the video comes from"><span class="cal-cm-audience-cap">Video from</span><div class="cal-cm-aud-seg">${[['card', globalThis.svPhoneNew?.() ? 'From the Calendar' : 'From Content Calendar'], ['files', 'From files']].map(([v, label]) =>
             `<label class="cal-cm-aud-btn${mode === v ? ' is-active' : ''}"><input type="radio" name="${prefix}SrcMode" value="${v}" ${mode === v ? 'checked' : ''} ${disabled ? 'disabled' : ''}>${label}</label>`).join('')}</div></div>`;
     }
     // The card picker and what the copy has done so far.

@@ -653,6 +653,13 @@
         html.sv-phone-new body #content .tk-card h3 { text-transform: none; letter-spacing: -.01em; color: var(--svp-ink); }
         html.sv-phone-new body #content .tk-pfm-link { display: inline-flex; align-items: center; min-height: 44px; font-size: 15px; font-weight: 700; color: var(--svp-ink); }
         html.sv-phone-new body #content :is(.tpl-brain-change-btn, .cal-card-add-hero, .cal-card-add-hero span) { font-family: 'Plus Jakarta Sans', system-ui, sans-serif; }
+        /* Samples of a client that has none yet. */
+        html.sv-phone-new body #sxrView:has(.cal-card-add-hero) .thumb-collection-bar { display: none; }
+        html.sv-phone-new body #sxrView #sxrStrip.is-empty { display: flex; flex-direction: column; align-items: stretch; gap: 18px; padding: 72px 20px; }
+        html.sv-phone-new body #sxrView #sxrStrip.is-empty::before { content: 'No samples yet'; font-size: 24px; font-weight: 800; letter-spacing: -.02em; text-align: center; color: var(--svp-ink); }
+        html.sv-phone-new body #sxrView .cal-card-add-hero { width: 100%; min-width: 0; min-height: 54px; margin: 0; padding: 0 18px; border: 0; border-radius: 15px; background: var(--svp-main); color: var(--svp-onmain); box-shadow: none; }
+        html.sv-phone-new body #sxrView .cal-card-add-hero span { font-size: 17px; font-weight: 700; color: inherit; }
+        html.sv-phone-new body #sxrView .cal-card-add-hero svg { display: none; }
         html.sv-phone-new body #content .pto-cal-weekday, html.sv-phone-new body #content .pto-cal-num { font-size: 13px !important; }
         html.sv-phone-new body #content .pto-cal-day .pto-cal-event { padding: 3px 2px; font-size: 12px !important; letter-spacing: -.02em; }
         html.sv-phone-new body .arx-pill { font-size: 13px; }
