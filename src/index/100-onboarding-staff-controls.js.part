@@ -1708,6 +1708,7 @@ import { WL_FILTERS_KEY, wlState } from './066-core-workload-state.js';
         // Workload's filters name a client and an editor. They are kept for the tab, so they go here, also when Workload never opened.
         try { sessionStorage.removeItem(WL_FILTERS_KEY); wlState.client = 'all'; wlState.editor = 'all'; wlState.team = 'all'; } catch (e) {}
         try { if (typeof _linearIntakePurgeSensitiveState === 'function') _linearIntakePurgeSensitiveState(); } catch (e) {}
+        try { localStorage.removeItem('syncview_sales_intake_unsure_v1'); } catch (e) {}   // SI_SENT_KEY (310): a client's name and email
         try {
             const tpl = svAreaApi('templates');
             if (tpl) tpl.fpPurgeSensitiveState();

@@ -619,7 +619,7 @@ import { _svLoadingSkeletonHtml } from './133-core-loading-skeletons.js';
         /* The new phone interface: a tile keeps its shape while its number is on the way, and only the number changes.
            A read that failed is told once, above the tiles; its tile stands there without a number. */
         const dead = k => k === 'today' ? _crmState.todayError || _crmState.error : k === 'ads' ? _crmState.adsError : k === 'clients' ? _crmState.clientsError : k === 'sequences' ? _crmState.seqError : _crmState.error;
-        const fact = k => { const f = facts[k]; return f && f[0] !== '?' ? '<b>' + f[0] + '</b><span>' + _calEsc(f[1]) + '</span>' : own && dead(k) ? '' : '<span class="sv-skeleton crm-fact-skel" aria-hidden="true"></span>'; };
+        const fact = k => { const f = facts[k]; return f && (!own || f[0] !== '?') ? '<b>' + f[0] + '</b><span>' + _calEsc(f[1]) + '</span>' : own && dead(k) ? '' : '<span class="sv-skeleton crm-fact-skel" aria-hidden="true"></span>'; };
         const sad = !own ? '' : _crmTiles().some(x => dead(x[0])) ? '<div class="crm-sad" role="alert"><p>' + (_crmTiles().every(x => !facts[x[0]] || facts[x[0]][0] === '?') ? 'Leads did not open' : 'Not everything is up to date') + '</p><button type="button" onclick="_crmAgain()">Try again</button></div>' : '';
         if (own && el.querySelector('.crm-home-tiles')) {
             const top = el.querySelector('.crm-sad-at');

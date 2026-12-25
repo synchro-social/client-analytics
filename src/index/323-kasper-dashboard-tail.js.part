@@ -913,7 +913,8 @@ import { _kasperLoadReview, _kasperReviewInFlight } from './330-kasper-review-hi
         const ed = _caState.edit, r = _caEditRow();
         if (!ed || !r || ed.saving) return;
         const near = _caNear(), changes = _caEditChanges();
-        const tell = words => { if (near && !document.getElementById('caDetail')?.checkVisibility()) showToast(words + ': ' + _caName(r)); };   // gone to another page meanwhile
+        const seen = () => { const el = document.getElementById('caDetail'); return !!el && (el.checkVisibility ? el.checkVisibility() : el.getClientRects().length > 0); };   // not in Safari before 17.4
+        const tell = words => { if (near && !seen()) showToast(words + ': ' + _caName(r)); };   // gone to another page meanwhile
         const saved = words => {
             _caState.edit = null;
             _caState.history = null;

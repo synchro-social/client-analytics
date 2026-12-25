@@ -420,6 +420,7 @@ import { _svWait } from './133-core-loading-skeletons.js';
         _hpState[controllerName] = null;
     }
     function _hpPurgeSensitiveState() {
+        _siSentHere = null;
         _hpState.listRequest++;
         _hpState.detailRequest++;
         _hpState.actionRequest++;
@@ -1089,6 +1090,7 @@ import { _svWait } from './133-core-loading-skeletons.js';
 
     function mountSalesIntakeView() {
         const form = document.getElementById('siForm'); if (!form) return;
+        _siSentTidy();
         _siRestoreDraft();
         // Defaults AFTER the restore so a saved draft wins over them.
         const dt = form.querySelector('[data-si="contract_start_date"]');
@@ -1148,6 +1150,8 @@ import { _svWait } from './133-core-loading-skeletons.js';
        may have been sent (no answer, a server error, a page closed half way): then the person looks first and is asked, for
        30 days. */
     let _siSentHere = null;   // when the browser keeps nothing
+    // Older ones go when the page opens; signing out takes all (100).
+    function _siSentTidy() { const list = _siSentList(); try { if (list.length) localStorage.setItem(SI_SENT_KEY, JSON.stringify(list)); else localStorage.removeItem(SI_SENT_KEY); } catch (e) {} }
     function _siSentList() { try { return _siSentHere || (JSON.parse(localStorage.getItem(SI_SENT_KEY)) || []).filter(o => Date.now() - o.at < 30 * 864e5); } catch (e) { return []; } }
     const _siSentSame = s => o => o.email === String(s.client_email || '').trim().toLowerCase() || o.name === String(s.client_name || '').trim().toLowerCase();
     function _siSentKeep(s, own) {
@@ -1209,7 +1213,7 @@ import { _svWait } from './133-core-loading-skeletons.js';
         _obPost(SALES_INTAKE_SUBMIT_URL, payload, 45000)
             .then(resp => {
                 _siSentKeep(submission, []);
-                const its = _siHolds(d), seen = its && document.getElementById('siForm')?.checkVisibility();
+                const its = _siHolds(d), seen = its && _siSeen('siForm');
                 if (its) {
                     clearTimeout(_siDraftT); _siAgreementPreview = null;
                     try { localStorage.removeItem(SI_DRAFT_KEY); } catch (e) {}
@@ -1228,10 +1232,12 @@ import { _svWait } from './133-core-loading-skeletons.js';
                 if (_siHolds(d)) err.style.display = 'block';
                 err.textContent = 'Could not send the intake (' + ((e && e.message) || 'network error') + '). Nothing was lost — your answers are saved in this browser. Try again in a minute.';
                 _siSayUnsure();
-                if (!document.getElementById('siErr')?.checkVisibility()) showToast(sure ? 'The sales intake for ' + submission.client_name + ' was not sent' : 'The sales intake may not have been sent. Open Sales intake to check.');
+                if (!_siSeen('siErr')) showToast(sure ? 'The sales intake for ' + submission.client_name + ' was not sent' : 'The sales intake may not have been sent. Open Sales intake to check.');
             });
     }
 
+    // Safari before 17.4 has no checkVisibility.
+    function _siSeen(id) { const el = document.getElementById(id); return !!el && (el.checkVisibility ? el.checkVisibility() : el.getClientRects().length > 0); }
     function _siShowDone(s, resp) {
         const card = document.getElementById('siCard'); if (!card) return;
         const row = (k, v) => '<div class="si-done-row"><span class="k">' + k + '</span><span class="v">' + v + '</span></div>';

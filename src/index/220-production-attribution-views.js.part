@@ -2192,6 +2192,7 @@ import { _prodRender, _prodRowSetComplete } from './260-production-refresh-boot.
                 window.addEventListener('focus', _prodAutoRefreshOnReturn);
                 window.addEventListener('pageshow', _prodAutoRefreshOnReturn);
                 function showHint(e) {
+                    if (globalThis.svPhoneNew?.()) return;   // a finger does not hover: the hint of a tapped button stayed
                     const el = e.target.closest?.('[data-prod-tip]');
                     if (!el || !document.getElementById('prodRoot') || el.getAttribute('aria-expanded') === 'true') return;
                     const layer = document.getElementById('prodLayer');

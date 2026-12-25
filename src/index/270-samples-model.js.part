@@ -622,7 +622,8 @@ import { svWhoName } from './199-who-has-it.js';
         if (!pending || currentNav !== 'sample-reviews' || sxrState.embedded) return;
         const match = wlClientAtAddress(pending.slug);
         if (!match) {
-            showNotify('Sample link not opened', 'That link points at a client this tab does not know yet. Reload and try the link again.');
+            if (globalThis.svPhoneNew?.()) showNotify('This client was not found', 'Check the link, or choose a client.');
+            else showNotify('Sample link not opened', 'That link points at a client this tab does not know yet. Reload and try the link again.');
             const pins = _sxrGetPins();
             if (pins.length) onSxrClientChange(pins[0]); else _sxrRenderBody();
             return;

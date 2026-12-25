@@ -502,7 +502,8 @@ import { _isClientLink, _syncviewClientEntryCapability } from './260-production-
             // different client's board with no indication anything had failed,
             // which reads as the link being broken rather than the client being
             // unknown to this tab.
-            showNotify('Calendar link not opened',
+            if (globalThis.svPhoneNew?.()) showNotify('This client was not found', 'Check the link, or choose a client.');
+            else showNotify('Calendar link not opened',
                 'That link points at a client this tab does not know yet. Reload and try the link again.');
             if (!calState.client) {
                 const pins = _calGetPins();
