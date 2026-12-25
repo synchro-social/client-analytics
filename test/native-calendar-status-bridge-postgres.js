@@ -43,7 +43,8 @@
 const assert = require('node:assert/strict');
 const path = require('node:path');
 const crypto = require('node:crypto');
-const { bootCluster, MIGRATIONS, jsonRows, scalar } = require('../scripts/native-intake-manifest/harness');
+const { spawn } = require('node:child_process');
+const { bootCluster, connectionEnv, MIGRATIONS, jsonRows, scalar } = require('../scripts/native-intake-manifest/harness');
 
 if (process.env.F63_REQUIRE_POSTGRES !== '1') {
   console.log('SKIP native calendar status bridge PostgreSQL: F63 disposable PostgreSQL required');
@@ -454,6 +455,26 @@ try {
     setCard(done);
     setTask('duplicate');
     ok(`a part that is ${done} stays so when its task is closed`, reads() === done);
+  }
+  // The card is being approved at the very moment its task is cancelled: that save holds the row, the bridge waits for it.
+  const at = connectionEnv(cluster);
+  cluster.exec(`
+    insert into public.batches(id, client_slug, team, name, status, purpose)
+    values ('batch-split-g', 'fixture-split', 'graphics', 'Split client thumbnails', 'active', 'calendar');
+    insert into public.deliverables(id, batch_id, client_slug, team, kind, title, status, origin, card_id)
+    values ('dg-split', 'batch-split-g', 'fixture-split', 'graphics', 'thumbnail', 'Split thumbnail', 'backlog', 'calendar', 'card-split');
+    update public.calendar_posts set graphic_deliverable_id = 'dg-split' where id = 'card-split';
+  `);
+  for (const [task, column, link] of [['dv-split', 'video_status', 'video_deliverable_id'], ['dg-split', 'graphic_status', 'graphic_deliverable_id']]) {
+    cluster.exec(`update public.deliverables set status = 'todo' where id = '${task}'; update public.calendar_posts set ${column} = 'In Progress' where id = 'card-split';`);
+    ok(`the ${column} race is about this card's own task`, scalar(cluster, `select ${link} from public.calendar_posts where id = 'card-split'`) === task);
+    spawn(at.NIR_PSQL || 'psql', ['-X', '-q', '-h', at.NIR_PGHOST, '-p', at.NIR_PGPORT, '-U', at.NIR_PGUSER, '-d', at.NIR_PGDATABASE,
+      '-c', `begin; update public.calendar_posts set ${column} = 'Approved' where id = 'card-split'; select pg_sleep(1.5); commit;`], { stdio: 'ignore' });
+    const held = () => Number(scalar(cluster, `select count(*) from pg_stat_activity where wait_event = 'PgSleep' and query like '%${column} = ''Approved''%'`)) === 1;
+    for (const end = Date.now() + 10000; !held() && Date.now() < end;);
+    ok(`the approval of ${column} is still being saved`, held() && card('card-split')[column] === 'In Progress');
+    cluster.exec(`update public.deliverables set status = 'canceled' where id = '${task}';`);
+    ok(`an approval saved while the task is cancelled is kept (${column})`, card('card-split')[column] === 'Approved');
   }
   setTask('todo');
   setCard('In Progress');

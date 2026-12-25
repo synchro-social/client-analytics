@@ -72,15 +72,7 @@ begin
   limit 1;
   if v_component is null then return null; end if;
 
-  if v_closed then
-    -- What is finished stays as it is: the piece exists, whatever happens to its task.
-    if exists (select 1 from public.calendar_posts p
-        where p.client = new.client_slug and p.id = v_card_id
-          and btrim(coalesce(case v_component when 'video' then p.video_status else p.graphic_status end, ''))
-              in ('Approved', 'Scheduled', 'Posted')) then
-      return null;
-    end if;
-  else
+  if not v_closed then
     -- The N/A this function wrote for a closed task is its own to take back when the task is opened again: the
     -- newest status line of that part is ours. An N/A anybody else chose still wins.
     select e.source = 'native-bridge' and e.to_status = 'N/A' and e.payload->>'deliverable_id' = new.id
@@ -124,6 +116,9 @@ begin
        -- N/A wins (owner, 2026-10-08): an SMM's N/A says this post does not
        -- need the piece, and a later move of the work item must not undo it.
        and (v_ours or coalesce(btrim(p.video_status), '') <> 'N/A')
+       -- What is finished stays as it is: the piece exists, whatever happens to its task. Asked here, in the write itself,
+       -- so an approval that is being saved at the same moment is seen and kept.
+       and not (v_closed and coalesce(btrim(p.video_status), '') in ('Approved', 'Scheduled', 'Posted'))
     returning p.status into v_overall_to;
   else
     select p.graphic_status, p.status into v_from, v_overall_from from public.calendar_posts p
@@ -149,6 +144,7 @@ begin
        and lower(btrim(coalesce(p.status, ''))) <> 'archived'
        and p.graphic_status is distinct from v_target
        and (v_ours or coalesce(btrim(p.graphic_status), '') <> 'N/A')
+       and not (v_closed and coalesce(btrim(p.graphic_status), '') in ('Approved', 'Scheduled', 'Posted'))
     returning p.status into v_overall_to;
   end if;
   get diagnostics v_touched = row_count;
