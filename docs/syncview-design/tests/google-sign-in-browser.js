@@ -23,6 +23,7 @@ const CORS = { 'access-control-allow-origin': '*', 'access-control-allow-headers
 const SHOTS = process.env.SHOTS || '';
 const BOSS = { id: '00000000-0000-4000-8000-000000000001', name: 'Fixture Boss', role: 'admin', team: null, active: true };
 const EDITOR = { id: '00000000-0000-4000-8000-000000000002', name: 'Fixture Editor', role: 'editor', team: 'video', active: true };
+const ROBOT = { ...BOSS, id: '00000000-0000-4000-8000-000000000003', name: 'Fixture Check Robot' };   // on the team list, in no list of people
 const PASS = 'svp_' + 'P'.repeat(43), CODE = 'svp_' + 'C'.repeat(43);
 const KEY = 'fixture-admin-key';
 /* What Google's script does for the page: one button that answers with a token. */
@@ -54,7 +55,7 @@ const ok = (c, m) => { if (c) console.log('  ok  ' + m); else { failures++; cons
       if (q.method() === 'OPTIONS') return r.fulfill({ status: 204, headers: CORS });
       if (url.startsWith('https://accounts.google.com/gsi/client')) { w.gsi++; return gsi === 'ok' ? r.fulfill({ contentType: 'text/javascript', body: GSI }) : r.abort(); }
       if (url.includes('key=eq.staff_google_sign_in')) return w.flag === 'down' ? r.abort() : send(w.flag ? [{ value: w.flag }] : []);
-      if (url.includes('/rest/v1/team_members')) return send([BOSS, EDITOR].concat(Array.from({ length: team - 2 }, (_, i) => ({ ...EDITOR, id: 'fixture-' + i, name: 'Fixture Person ' + i }))));
+      if (url.includes('/rest/v1/team_members')) return send([BOSS, EDITOR, ROBOT].concat(Array.from({ length: team - 2 }, (_, i) => ({ ...EDITOR, id: 'fixture-' + i, name: 'Fixture Person ' + i }))));
       if (url.includes('/functions/v1/key-verify')) {
         const b = JSON.parse(q.postData() || '{}'), who = person(q.headers()['x-syncview-key'] || b.key);
         return who ? send({ ok: true, role: who.role === 'admin' ? 'admin' : 'creative', member: who }) : send({ ok: false }, 401);
@@ -96,6 +97,8 @@ const ok = (c, m) => { if (c) console.log('  ok  ' + m); else { failures++; cons
       for (const flag of [null, { ...ON, mode: 'off' }, 'down', PREVIEW]) {
         const w = await world({ flag });
         await w.page.waitForSelector('#staffIdentityKey');
+        const names = await w.page.locator('#staffIdentityOverlay .cc-select-option').allTextContents();
+        ok(names.some(n => n.includes(EDITOR.name)) && !names.some(n => n.includes(ROBOT.name)), 'A the list of names has the people and no robot');
         ok(await seen(w, '#staffIdentityKey') && await seen(w, '#staffIdentityMemberBtn') && !(await seen(w, '.staff-auth-google')) && w.gsi === 0, 'A the card has the role key and nothing of Google: ' + JSON.stringify(flag && flag.mode || flag));
         await w.close();
       }
@@ -195,7 +198,7 @@ const ok = (c, m) => { if (c) console.log('  ok  ' + m); else { failures++; cons
       ok(!(await seen(w, '#staffGoogleMenuItem')), 'G already on Google: not offered again');
       await w.page.click('#staffCodesMenuItem');
       await w.page.waitForSelector('.staff-code-person b');
-      ok((await w.page.locator('.staff-code-person b').allTextContents()).join() === [BOSS.name, EDITOR.name].join(), 'G everybody on the team list is there');
+      ok((await w.page.locator('.staff-code-person b').allTextContents()).join() === [BOSS.name, EDITOR.name].join(), 'G everybody on the team list is there, and no robot');
       await w.page.focus('#staffCodesClose'); await w.page.keyboard.press('Tab');
       ok(await w.page.evaluate(() => document.querySelector('#staffCodesOverlay').contains(document.activeElement)), 'G Tab stays in the window');
       await w.page.click('[aria-label="Make a code for ' + EDITOR.name + '"]');
@@ -206,6 +209,11 @@ const ok = (c, m) => { if (c) console.log('  ok  ' + m); else { failures++; cons
       await w.page.click('#staffCodeCopy');
       ok(await w.page.evaluate(() => navigator.clipboard.readText()) === CODE, 'G Copy copies it');
       await w.shot('7-codes');
+      await w.page.click('.staff-code-cancel');
+      await w.page.waitForSelector('.is-code', { state: 'detached' });
+      ok(!(await seen(w, '#staffCodeFresh')), 'G a code cancelled at once is not left to copy');
+      await w.page.click('[aria-label="Make a code for ' + EDITOR.name + '"]');
+      await w.page.waitForSelector('#staffCodeFresh');
       await w.page.click('#staffCodesClose');
       await w.menu(); await w.page.click('#staffCodesMenuItem');
       await w.page.waitForSelector('.is-code');

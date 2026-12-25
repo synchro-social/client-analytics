@@ -12,7 +12,7 @@ import {
   _svStepperHtml, _svSyncDateControl, _svSyncStepper, _svTone, _syncviewCloseStaffAccount,
   _syncviewOfferStaffSignIn, _syncviewOpenStaffIdentity, _syncviewRequireStaffIdentity,
   _syncviewStaffCan, _syncviewStaffIdentityClear, _syncviewStaffIdentityForHeaders,
-  _syncviewStaffIdentitySignature, _syncviewStaffRoleLabel
+  _syncviewStaffIdentitySignature, _syncviewStaffRoleLabel, svIsRobotName
 } from './100-onboarding-staff-controls.js';
 import { _calRuntimeFlagClient, _syncviewEfHeaders, _writeUiPrincipalKey } from './120-calendar-flags-write-repair.js';
 import { _jsAttrArg, _svDraftClear, _svDraftNoteHtml, _svDraftRead, _svDraftSave } from './131-core-html.js';
@@ -732,7 +732,7 @@ import { _kasperFallbackToReview, _kasperGotoTab, _kasperSetTabCount, _kasperSta
         });
     }
 
-    function _ptoAdminMemberRows(overview) { return Array.isArray(overview && overview.admin_members) ? overview.admin_members : []; }
+    function _ptoAdminMemberRows(overview) { return (Array.isArray(overview && overview.admin_members) ? overview.admin_members : []).filter(m => !svIsRobotName(m.name)); }
     function _ptoAdminPending(overview) { return Array.isArray(overview && overview.pending_requests) ? overview.pending_requests : (Array.isArray(overview && overview.pending) ? overview.pending : []); }
     function _ptoAdminUpcoming(overview) { return Array.isArray(overview && overview.upcoming_approved_requests) ? overview.upcoming_approved_requests : []; }
     function _ptoAdminRecent(overview) { return Array.isArray(overview && overview.recent_requests) ? overview.recent_requests : []; }
@@ -841,7 +841,7 @@ import { _kasperFallbackToReview, _kasperGotoTab, _kasperSetTabCount, _kasperSta
     const _ptoCoverSelectId = requestId => 'ptoCover' + String(requestId).replace(/[^a-z0-9]/gi, '');
     const _ptoFirstName = name => String(name || '').trim().split(/\s+/)[0] || 'them';
     function _ptoCoverRowHtml(row, overview, writeLocked) {
-        const people = (Array.isArray(overview.cover_people) ? overview.cover_people : []).filter(p => String(p.member_id) !== String(row.member_id));
+        const people = (Array.isArray(overview.cover_people) ? overview.cover_people : []).filter(p => String(p.member_id) !== String(row.member_id) && !svIsRobotName(p.name));
         const items = [{ value: '', label: 'Nobody yet' }].concat(people.map(p => ({ value: String(p.member_id), label: p.name || 'Team member',
             tag: (p.away || []).some(days => days[0] <= row.end_date && days[1] >= row.start_date) ? 'Away too' : '' })));
         const day = iso => _ptoEsc(_ptoFmtDate(iso, { weekday: 'short', month: 'short', day: 'numeric' }));

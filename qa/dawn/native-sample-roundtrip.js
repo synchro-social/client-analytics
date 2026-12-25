@@ -16,6 +16,7 @@
 // client's one native sample is touched. Returns fixed words and numbers only.
 'use strict';
 const H = require('../probes/ot4_lib.js');
+const { signIn } = require('./pass-sign-in.js');
 
 const TEST_SLUG = 'sidneylaruel';
 const POLL = 35000;
@@ -30,16 +31,7 @@ async function staffSignIn(browser, origin, roleKey, actor) {
   const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 } });
   const p = await ctx.newPage();
   p._errs = []; p.on('pageerror', () => p._errs.push(1));
-  await p.goto(origin + '/', { waitUntil: 'domcontentloaded', timeout: 45000 });
-  await p.waitForSelector('#staffIdentityMemberBtn', { timeout: 30000 });
-  await p.click('#staffIdentityMemberBtn');
-  const picked = await p.evaluate((who) => {
-    const o = [...document.querySelectorAll('.cc-select-option')].find(b => b.textContent.trim() === who);
-    if (!o) return false; o.click(); return true;
-  }, actor);
-  await p.fill('#staffIdentityKey', roleKey);
-  await p.click('#staffIdentitySubmit');
-  const ok = picked && await p.waitForFunction(() => { const g = document.getElementById('staffGateOverlay'); return !g || g.hidden || getComputedStyle(g).display === 'none'; }, null, { timeout: 30000 }).then(() => true).catch(() => false);
+  const { ok, picked } = await signIn(p, origin, { key: roleKey, actor, supabase: H.SUPA, anon: H.KEY });
   return { ok, picked, page: p, ctx };
 }
 

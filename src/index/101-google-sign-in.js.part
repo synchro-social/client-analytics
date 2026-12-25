@@ -2,7 +2,7 @@ import { showToast } from './040-shared-briefs.js';
 import { svLayerOpen, svLayerRelease } from './041-core-layers.js';
 import {
   CAL_SUPABASE_ANON_KEY, CAL_SUPABASE_URL, _syncviewCloseStaffAccount, _syncviewOpenStaffIdentity,
-  _syncviewStaffIdentityForHeaders, _syncviewStaffRoster
+  _syncviewStaffIdentityForHeaders, _syncviewStaffRoster, svIsRobotName
 } from './100-onboarding-staff-controls.js';
 import { _calEsc, _calEscAttr, _jsAttrArg } from './131-core-html.js';
 import { _svSkel } from './133-core-loading-skeletons.js';
@@ -254,7 +254,7 @@ import { _svSkel } from './133-core-loading-skeletons.js';
         Object.assign(_svCodes, { people: null, list: null, fresh: null, error: '', busy: false });
         _svCodesRead();
         try {
-            _svCodes.people = (await _syncviewStaffRoster()).map(m => ({ id: String(m.id), name: String(m.name) }));
+            _svCodes.people = (await _syncviewStaffRoster()).filter(m => !svIsRobotName(m.name)).map(m => ({ id: String(m.id), name: String(m.name) }));
         } catch (e) { _svCodes.error = 'The team list did not load. Close this and open it again.'; }
         _svCodesPaint();
     }
@@ -262,7 +262,7 @@ import { _svSkel } from './133-core-loading-skeletons.js';
         if (_svCodes.busy) return;
         const out = await _svCodesAsk({ action: 'code_add', member_id: id });
         if (!out) { _svCodesPaint(); return; }
-        _svCodes.fresh = { code: out.code, member: id };
+        _svCodes.fresh = { code: out.code, id: out.id, member: id };
         await _svCodesRead();
         const copy = document.getElementById('staffCodeCopy');
         if (copy) { copy.focus({ preventScroll: true }); copy.closest('.staff-code-person').scrollIntoView({ block: 'nearest' }); }
@@ -270,7 +270,11 @@ import { _svSkel } from './133-core-loading-skeletons.js';
     async function svCodeCancel(id) {
         if (_svCodes.busy) return;
         const out = await _svCodesAsk({ action: 'code_cancel', id });
-        if (out) { showToast('Code cancelled'); await _svCodesRead(); }
+        if (out) {
+            if (_svCodes.fresh && _svCodes.fresh.id === id) _svCodes.fresh = null;   // no copying a code that is already dead
+            showToast('Code cancelled');
+            await _svCodesRead();
+        }
         else _svCodesPaint();
     }
     async function svCodeCopy(button) {
