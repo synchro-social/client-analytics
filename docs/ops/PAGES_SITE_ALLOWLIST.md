@@ -172,6 +172,9 @@ branch main; also https://syncview.pages.dev/). The domain's DNS is on Cloudflar
   `index.html` equals the built one, that a clean address (`/calendar/deploy-check`) answers
   with those same bytes, which is the host reading `_redirects`, and that `version.json` is served as built,
   which is what the "new version" reminder in open tabs reads. A failure fails the job.
+- **Older script files (24 Dec 2026, `repairs/2026-12-24-old-page-keeps-its-scripts`):** before the upload of the live site,
+  `scripts/pages-keep-files.js` puts back the `js/sv-*.js` files of every release that was live in the last 48 hours, so a page
+  opened before the publish still finds its own. If the live release cannot be read, nothing is uploaded: run it again.
 - **Previews (15 Dec 2026, OPEN_REPAIRS 801):** `syncview-preview.yml` uploads a pull request's page as branch
   `pr-<number>`, served at `https://pr-<number>.syncview.pages.dev/`. It runs on the live backend, so a save
   there is real: use the test client. The live address only changes on a deploy of branch main.
