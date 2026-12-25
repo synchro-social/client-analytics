@@ -214,9 +214,20 @@ const parse = (text) => JSON.parse(text.slice(text.indexOf('\n') + 1));
   assert.deepStrictEqual(body.videos.map((x) => [x.video, x.title]), [[7, 'Older seven']]);
   // A batch that matches nothing asks which, listing the batches newest first.
   out = await v.videoCards(deps(), { client: 'Test', batch: 'March' });
-  assert.ok(out.startsWith('Which batch?'), out);
+  assert.ok(out.startsWith('Which batch? "March" matches none.'), out);
   assert.ok(out.indexOf(NEW.name) < out.indexOf(OLD.name));
   assert.strictEqual(who.outcomeOf('video_cards', out).ok, false);
+  // A number in a batch's date is a whole number: "2 Dec" used to match every December batch (the 2 in 12, 21, 2026).
+  {
+    const b = (id, name) => ({ id, name });
+    const dec = [b('b12', 'C · 12 Dec 2026'), b('b9b', 'C · 9 Dec 2026'), b('b9a', 'C · 9 Dec 2026'), b('b2', 'C · 2 Dec 2026'), b('b1', 'C · 1 Dec 2026'), b('b7', 'C · 07 Nov 2026')];
+    const one = (q) => { const p = v.pickBatches(dec, q); return p.list ? p.list.map((x) => x.id).join() : 'ask ' + p.ask.length + (p.none ? ' none' : ''); };
+    assert.deepStrictEqual(['2 Dec', '1 Dec 2026', 'Dec 12th', '7 Nov', '9 Dec', '3 Dec', 'dec'].map(one), ['b2', 'b1', 'b12', 'b7', 'ask 2', 'ask 6 none', 'ask 5']);
+    // Two batches with one name: the list shows the id that tells them apart, and the id works as the batch.
+    assert.strictEqual(v.batchList(v.pickBatches(dec, '9 Dec').ask), '- C · 9 Dec 2026 (batch: b9b)\n- C · 9 Dec 2026 (batch: b9a)');
+    assert.strictEqual(one('b9a'), 'b9a');
+    assert.strictEqual(v.batchList([dec[0], dec[3]]), '- C · 12 Dec 2026\n- C · 2 Dec 2026', 'a name of its own needs no id');
+  }
   // No videos: the whole newest batch, canceled ones left out, in number order.
   out = await v.videoCards(deps(), { client: 'Test' });
   assert.deepStrictEqual(parse(out).videos.map((x) => x.video), [7, 8]);

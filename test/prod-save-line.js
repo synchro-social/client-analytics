@@ -563,6 +563,28 @@ const outbox = w => Object.keys(w.storage.box).filter(key => key.startsWith('syn
     ok(page.live._prodReceiptsOver(old, readAt).find(row => row.id === 'd1').status === 'todo' && Object.keys(w.storage.box).length === 0, 'and signing out forgets it');
   }
 
+  console.log('Another tab writes while this page is still loading');
+  {
+    // The listener is live as soon as its part of the page has run; _isClientLink comes with a later part. A write from
+    // another tab in between threw "_isClientLink is not defined" (/today, 24 Dec 2026).
+    const vm = require('vm'), fs = require('fs'), path = require('path');
+    const part = name => fs.readFileSync(path.join(__dirname, '..', 'src', 'index', name), 'utf8');
+    const cut = (src, end) => { const at = src.indexOf("    window.addEventListener('storage', ev => "); return src.slice(at, src.indexOf(end, at) + end.length); };
+    const fire = (code, globals, ev) => {
+      let heard; const calls = [];
+      const ctx = vm.createContext(Object.assign({ window: { addEventListener: (_, fn) => { heard = fn; } }, calls, setTimeout: () => calls.push('load') }, globals));
+      vm.runInContext("const PROD_SAVES_KEY = 'line:', NOTE_ACTS_KEY = 'notes', PROD_SAVES_LEFT_MS = 1; let _prodSavesTimer = 0; function _prodSavesLoad() {} function _prodSavesArm() { calls.push('arm'); } function _noteActsArm() { calls.push('arm'); }\n" + code, ctx);
+      try { heard(ev); } catch (e) { calls.push(e.name); }
+      return calls.join();
+    };
+    const line = cut(part('235-production-save-line.js.part'), '\n    });'), notes = cut(part('196-note-actions.js.part'), ' });');
+    for (const [name, code, ev] of [['the save line', line, { key: 'line:1', newValue: '{"beat":5,' }], ['the note answers', notes, { key: 'notes', newValue: '{}' }]]) {
+      ok(fire(code, {}, ev) === '', name + ': nothing is thrown before the page knows whose it is');
+      ok(fire(code, { _isClientLink: false }, ev) === 'arm', name + ': the team\'s page still hears the other tab');
+      ok(fire(code, { _isClientLink: true }, ev) === '', name + ': a client link does not');
+    }
+  }
+
   console.log(failures ? '\nprod-save-line: ' + failures + ' FAILED' : '\nprod-save-line: all checks passed');
   process.exit(failures ? 1 : 0);
 })().catch(error => { console.error(error); process.exit(1); });

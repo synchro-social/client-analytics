@@ -293,6 +293,9 @@ function makeIdentityPurgeContext() {
     _syncviewStaffClearLegacyIdentityStorage: () => {},
     _syncviewStaffRefreshChrome: () => {},
     _syncviewCloseStaffAccount: () => {},
+    svPassSignOut: () => {},
+    svGoogleReferrer: () => {},
+    svCodesClose: () => {},
     _syncviewStaffIdentityBoot: () => { bootCalls++; return Promise.resolve(null); },
     showToast: () => {},
     document: {

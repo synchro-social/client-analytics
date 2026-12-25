@@ -828,6 +828,18 @@ import { svSxrMark, svClientPostStart } from './199-card-links.js';
         // side of the coverage comparison so the two sets stay comparable.
         return _prodRootAudienceClientRows(_sxrCommentsFor(post, comp));
     }
+    /* A client's thread read is as old as the last time Notes was opened. Once they send something from the Review
+       panel it no longer holds their newest note, and the open page left that note out (2026-12-24). So the read is
+       dropped, and Notes reads the thread again when it opens. What the client was already shown is kept beside the
+       card's own notes: a message that is only in the server's thread must not vanish because they wrote one. */
+    function _sxrClientReadSpent(post, comp) {
+        const reads = _isClientLink && post && post._canonicalCommentReads;
+        const id = reads && _writeUiNativeId(post, comp);
+        if (!id || !reads[id]) return;
+        const rows = _sxrCommentsForView(post, comp).filter(c => c.canonical === true);
+        if (rows.length) post._clientSeenRows = Object.assign({}, post._clientSeenRows, { [comp]: { id, rows } });
+        delete reads[id];
+    }
     function _sxrCommentsForView(post, comp) {
         if (!_isClientLink) {
             const list = svNoteActsView('sxr', post && post.id, _sxrCommentsFor(post, comp));
@@ -843,7 +855,9 @@ import { svSxrMark, svClientPostStart } from './199-card-links.js';
             // Staff already reads these arrays here; this aligns the client
             // surface. Same filter the projection uses to decide whether a
             // replacement would hide anything.
-            return _sxrClientVisibleLegacyRows(post, comp);
+            const seen = canonicalGate.status === 'client_read_not_started' && post._clientSeenRows && post._clientSeenRows[comp];
+            if (!seen || seen.id !== _writeUiNativeId(post, comp)) return _sxrClientVisibleLegacyRows(post, comp);
+            return _sxrMergeCommentLists(_sxrClientVisibleLegacyRows(post, comp), seen.rows);
         }
         // A verified client link on a LINKED card never falls back to the legacy
         // card arrays. Until this exact SXR card/component/deliverable read
@@ -1451,6 +1465,7 @@ import { svSxrMark, svClientPostStart } from './199-card-links.js';
         const _now = new Date().toISOString();
         list.push({ id: _sxrMintCommentId(), parent_id: null, author: _sxrCurrentAuthor(), role, is_tweak: false, audience: (role === 'client') ? 'client' : 'internal', body, created_at: _now, updated_at: _now, done: false, done_at: '', done_by: '' });
         _sxrSetCommentsFor(post, comp, list);
+        _sxrClientReadSpent(post, comp);
         post.updated_at = _now;
         _sxrReviewState.drafts[key] = ''; _sxrReviewState.saving[key] = true; _sxrReviewState.errors[key] = '';
         delete _sxrReviewState.draftActionIds[key];
@@ -1814,6 +1829,7 @@ import { svSxrMark, svClientPostStart } from './199-card-links.js';
                 _sxrRenderBody({ preserveScroll: true });
                 return;
             }
+            _sxrClientReadSpent(current, comp);
             let deliveryPending = false;
             let deliveryOutcome = null;
             if (deferredLegacyOutboxIds.length) {

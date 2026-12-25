@@ -18,6 +18,7 @@ import { createClient } from "npm:@supabase/supabase-js@2.49.8";
 import { authorizeStaffKey } from "../_shared/staff-role-auth.ts";
 import { buildHandler } from "../_shared/client-review-alert.mjs";
 import { makeSlack } from "../_shared/client-review-alert-slack.mjs";
+import { withStaffPass } from "../_shared/staff-pass.ts";
 
 const CORS = {
   "Access-Control-Allow-Origin": "*",
@@ -26,7 +27,7 @@ const CORS = {
   "Cache-Control": "no-store",
 };
 
-Deno.serve(buildHandler({
+Deno.serve(withStaffPass(buildHandler({
   cors: CORS,
   authorize: (key: string, roles: string[]) => authorizeStaffKey(key, roles as ("admin" | "smm" | "creative")[]),
   makeClient: () => {
@@ -41,4 +42,4 @@ Deno.serve(buildHandler({
   sendingEnabled: () => Deno.env.get("CLIENT_REVIEW_ALERT_LIVE") === "1",
   origin: () => Deno.env.get("CLIENT_REVIEW_ALERT_ORIGIN") || "",
   newId: () => crypto.randomUUID(),
-}));
+})));

@@ -1149,7 +1149,9 @@ import { svTrialFromSave, svTrialOnChange } from './189-trial-reels-card.js';
         if (!el) return;
         // The inbox lives in the on-demand Templates area (040, svWithArea).
         svWithArea('templates', el, tpl => {
-            tpl.obvSetMode('full');
+            // The staff menu opens this page for account managers and editors too. The full list, with the logins, answers
+            // admins only, so they always got an error here (24 Dec 2026): they read the lists without logins.
+            tpl.obvSetMode(_syncviewStaffCan('clients-admin') ? 'full' : 'edge');
             if (Array.isArray(tpl.obvSubs())) _kasperMarkOnboardingSeen();
             tpl.obvInjectStyles();
             el.innerHTML = tpl.renderOnboardingInbox();

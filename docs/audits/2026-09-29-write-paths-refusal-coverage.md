@@ -103,6 +103,8 @@ and SMM weekly reports.
 | `100-onboarding-staff-controls.js` | `_obDraftBeacon` | `ONBOARDING_FALLBACK_URL` POST | public-form |  | Same draft copy, sent by fetch when a beacon is unavailable. |
 | `100-onboarding-staff-controls.js` | `_obPost` | `url` POST | reports-in-callers | `via _siSubmit` | Shared form post. The staff Sales Intake submit records its failure as sales_intake_submit; the public onboarding form (visitors are not signed in) has its own backup capture and failure screen and is not recorded. |
 | `100-onboarding-staff-controls.js` | `_syncviewVerifyStaffIdentity` | `STAFF_KEY_VERIFY_URL` POST | read |  | Staff key verification: answers who is signing in, saves nothing. |
+| `101-google-sign-in.js` | `_svSignInAsk` | `CAL_SUPABASE_URL` POST | read |  | Signing in (staff-sign-in) and an admin's emergency codes: no client work is saved. A refusal is shown on the card or window. |
+| `101-google-sign-in.js` | `svPassSignOut` | `CAL_SUPABASE_URL` POST | read |  | Signing out cancels the personal pass (staff-sign-in). Best effort: the browser has already forgotten it, and an unused pass ends by itself. |
 | `112-smm-weekly-reports.js` | `send` | `url` VAR | reports | `_srpApi` | SMM weekly reports. Reads (GET) are not recorded; a submit or sync is recorded as weekly_report_<action>. |
 | `120-calendar-flags-write-repair.js` | `_syncviewIssueClientShareUrl` | `CLIENT_REVIEW_LINK_URL` POST | reports | `_syncviewIssueClientShareUrl` | Issuing a client share link (staff only). Recorded as client_link_issue. |
 | `120-calendar-flags-write-repair.js` | `_writeRefusalBeacon` | `WRITE_REFUSAL_BEACON_URL` POST | the-log |  | This is the failed-saves log beacon itself. |

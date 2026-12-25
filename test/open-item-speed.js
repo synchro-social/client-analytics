@@ -195,6 +195,28 @@ async function batchHarness(opts) {
   ts._prodState.loaded = true; ts._prodState.fromCache = false;
   eq(ts.adopt({ rows: [{ id: 'a' }], fullAt: now, savedAt: now }, 1), false, 'a copy that lands after the live swap is not taken');
 
+  // What an open card's page needs of the finished rows (24 Dec 2026).
+  let built = 0;
+  ts._prodAdapter = x => { built++; return x; };
+  ts._prodIssueOnScreen = () => ts._prodState.view === 'detail' || ts._prodState.view === 'batch';
+  ts._prodBatch = () => null; ts._prodBatchParentIssue = () => null;
+  const shownRows = { kid: { id: 'kid', parent: 'mum' }, mum: { id: 'mum', parent: null }, orphan: { id: 'orphan', parent: null } };
+  ts._prodIssue = id => shownRows[id] || null;
+  ts._prodChildrenOf = id => Object.values(shownRows).filter(r => r.parent === id);
+  const opened = (view, openId, deepLink) => {
+    built = 0;
+    ts._prodState = { view, openId, deepLink: deepLink || null, loaded: true, fromCache: true, terminalTailLoadedAt: 0, projectionGeneration: 1, deliverables: [], clients: [], members: [], batches: [] };
+    ts.adopt({ rows: [{ id: 'a', status: 'approved' }], fullAt: now, savedAt: now }, 1);
+    eq(ts._prodState.deliverables.length, 1, view + ' ' + openId + ': the finished rows are held for the live swap');
+    return built;
+  };
+  eq(opened('detail', 'kid'), 0, 'a sub-issue drawn with its parent is not built a second time before it can be seen');
+  eq(opened('detail', 'mum'), 1, 'a parent is: its finished sub-issues would push the others down later');
+  eq(opened('detail', 'orphan'), 1, 'so is an item whose parent is not known yet');
+  eq(opened('batch', 'b1'), 1, 'and a batch');
+  eq(opened('detail', 'gone', { kind: 'issue', id: 'gone' }), 1, 'and a link still waiting for a finished item');
+  eq(opened('list', ''), 0, 'the plain list still waits for the live swap');
+
   // ---- 5. a row's reads start on hover or press -----------------------------
   const calls = [];
   const ps = {

@@ -415,7 +415,7 @@ import { _kasperResolveSubtab, _kasperState, _kasperAddressTab, _kasperGotoTab }
         }).join('')}</div>`;
     }
 
-    function igUrl(h){return h?`https://instagram.com/${h}`:null;}
+    function igUrl(h){return !h?null:/^https?:\/\//i.test(h)?h:`https://instagram.com/${h}`;}   // a profile may hold the whole address
     function ttUrl(h){return h?`https://tiktok.com/@${h}`:null;}
     function ytUrl(id){return id?`https://youtube.com/channel/${id}`:null;}
     function handleLink(url,label){if(!url)return'';return`<a href="${url}" target="_blank" rel="noopener" class="platform-handle-link">${label}</a>`;}

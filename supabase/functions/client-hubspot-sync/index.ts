@@ -14,8 +14,9 @@
 import { createClient } from "npm:@supabase/supabase-js@2.49.8";
 import { authorizeStaffKey, timingSafeEqual } from "../_shared/staff-role-auth.ts";
 import { buildHandler, makeHubspot } from "../_shared/client-hubspot-sync.mjs";
+import { withStaffPass } from "../_shared/staff-pass.ts";
 
-Deno.serve(buildHandler({
+Deno.serve(withStaffPass(buildHandler({
   authorize: (key: string, roles: string[]) => authorizeStaffKey(key, roles as ("admin" | "smm" | "creative")[]),
   tickKeyOk: (req: Request) => {
     const secret = Deno.env.get("HUBSPOT_SYNC_KEY") || "";
@@ -34,4 +35,4 @@ Deno.serve(buildHandler({
   },
   newId: () => crypto.randomUUID(),
   now: () => Date.now(),
-}));
+})));

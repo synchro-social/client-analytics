@@ -424,6 +424,9 @@ Other:
   Client links have no key and cannot react.
 - `functions/v1/frame-notes` — staff-only (2026-12-23): the notes on a video's Frame.io versions, a tick on one of them, and a round of timed
   notes written on Frame.io. Staff role key; a tick or a post also needs an active member of that role. Client links have no key.
+- `functions/v1/staff-sign-in` — staff only (2026-12-25): takes Google's signed token or an emergency code and answers with a personal pass
+  (`docs/ops/STAFF_SIGN_IN.md`). Writes `staff_passes`, ties the Google account in `staff_logins`, logs to `syncview_auth_events`. Switch
+  `staff_google_sign_in`. Admins with their own pass make, list and cancel codes; signing out cancels the pass.
 - `functions/v1/staff-usage` — staff-only usage log (2026-12-21): pages and tabs opened, how long they took, and the tab an SMM
   approval came from. Staff role key plus an active member of that role; writes `staff_usage_events`, reads nothing back.
   Fire-and-forget. See `docs/ops/STAFF_USAGE.md`.
