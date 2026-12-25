@@ -247,6 +247,17 @@ async function open(browser, origin, o) {
       await page.click('#confirmOverlay >> text="Cancel the post"');
       await page.waitForFunction(() => !document.querySelector('.cal-tile-notout'), null, { timeout: 5000 });
       expect(T.cancels.join() === 'tiktok:row8' && T.back.join() === 'row8', 'Cancel the post: cancelled once, the card is told, the red goes (' + T.cancels + ')');
+      // What Today asks for: when the server could only read the failed posts, the ones known to go out still stay.
+      const kept = await page.evaluate(async () => {
+        const real = window.fetch, say = body => { window.fetch = async () => new Response(JSON.stringify(body), { status: 200 }); };
+        try {
+          const known = [{ id: 'old', still: true }, { id: 'gone' }];
+          say({ ok: true, cards: [{ id: 'f' }] }); const part = await svCardsNotOut(known);
+          say({ ok: true, cards: [], changed: [{ id: 'n' }] }); const whole = await svCardsNotOut(known);
+          return part.map(f => f.id) + '|' + whole.map(f => f.id + ':' + f.still);
+        } finally { window.fetch = real; }
+      });
+      expect(kept === 'f,old|n:true', 'half an answer keeps the other half as it was (' + kept + ')');
       expect(!errors.length, 'still going out: no page errors (' + errors.join(' | ') + ')');
       await ctx.close();
     }
