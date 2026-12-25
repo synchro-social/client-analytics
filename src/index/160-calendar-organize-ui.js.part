@@ -45,7 +45,7 @@ import {
 import {
   _calAutosizeTextareas, _calFlushCardSave, _calForceThumbRefresh, _calLivePreviewThumb, _calOnFieldBlur, _calOpenStatusMenu, _calPrepareSheetMenu,
   _calOnFieldInput, _calRefreshCaption, _calRefreshCaptionsTogether, _calRefreshCardThumb, _calRefreshMediaWarning, _calRenderInlineCard, _calSelectionOverlayHtml,
-  _calStatusSlug, _calThumbSrcBase, _svSaveIndHtml, _calClientThumbLocked, _calClientPartLocked, _calClientUnsent, CAL_CARD_HOME, CAL_CLIENT_LOCKED_WORD
+  _calStatusSlug, _calThumbSrcBase, _svSaveIndHtml, _calClientThumbLocked, _calClientPartLocked, _calClientUnsent, _calNotePlainBase, CAL_CARD_HOME, CAL_CLIENT_LOCKED_WORD
 } from './170-calendar-links-status.js';
 import {
   COMP_LABELS, _calCapGenBtnRefresh, _calCardSelectClick, _calWeekDatesHtml, _calWireDragOnCard, _calWithUndatedReserve,
@@ -3133,6 +3133,7 @@ import { svDatesFollow } from './199-dates-follow.js';
         const moveBucket = _calPendingEdits[id];
         moveBucket._calPriorStatus = moveBucket._calPriorStatus || {};
         if (!('scheduled_date' in moveBucket._calPriorStatus)) moveBucket._calPriorStatus.scheduled_date = priorDate;
+        _calNotePlainBase(id, 'scheduled_date');
         svTypedKeep('cal', calClientSlug(calState.client), id, 'scheduled_date', priorDate, iso);   // a refresh before the save is done keeps the day (137)
         post.scheduled_date = iso;
         post.updated_at = new Date().toISOString();

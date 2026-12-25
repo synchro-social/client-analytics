@@ -24,6 +24,7 @@
  *   - one look: every place and sheet has the same side margin, every button the same corner and height, no sign stands for two
  *     things in one list, and a small message stands just above what lies at the bottom and ends without a full stop;
  *   - a client's kept answer that is refused later says so on its part, words and all, also after closing twice;
+ *   - a day two people changed asks once, platforms they both picked are put together;
  *   - ?phone=old goes back to the page as it was, with its cards drawn; no page errors.
  */
 const fs = require('fs'), path = require('path');
@@ -870,6 +871,27 @@ function ok(c, m) { if (!c) { failures.push(m); console.error('FAIL  ' + m); } e
     });
     ok(said[0] === 0 && /not sent/.test(said[1]) && said[2] === 1, `another client opened before the check came back: nothing goes out, and she is told (${said.join(', ')})`);
     await p8.close();
+  }
+
+  // Two people at once (170): the day and a link ask once, here; the platforms both picked are put together without a question.
+  {
+    const p9 = await at(390, 844, 'new'), pid = await p9.evaluate(() => calState.posts.find((p) => p.name).id), mine = '2027-01-12', theirs = '2027-01-20';
+    await p9.evaluate(() => { window.__says = []; new MutationObserver(() => { const w = document.querySelector('.sv-toast')?.innerText; if (w && __says.at(-1) !== w) __says.push(w); }).observe(document.body, { childList: true, subtree: true, characterData: true }); });
+    for (const keep of [true, false]) {
+      S.setCardField(pid, { scheduled_date: theirs }, 'teammate'); await p9.evaluate(() => { __says = []; });
+      await p9.evaluate(([id, d]) => svpSetDay(id, d), [pid, mine]); await sleep(1200);
+      const asked = await p9.evaluate(() => __says.filter((w) => /someone else/i.test(w)).length), held = S.card(pid).scheduled_date === theirs;
+      await p9.locator('.sv-toast button').last().click(); await sleep(700);
+      await p9.locator('#svp .svp-pair ' + (keep ? '.svp-main1' : '.svp-main2')).click(); await sleep(1500);
+      const want = keep ? mine : theirs;
+      ok(asked === 1 && held && S.card(pid).scheduled_date === want && await p9.evaluate(([id, d]) => svpPost(id).scheduled_date === d && !svpTrouble(id), [pid, want]), `a day that two people changed asks once and does what is answered (${keep ? 'mine' : 'theirs'}: ${asked}, ${held}, ${S.card(pid).scheduled_date})`);
+      S.setCardField(pid, { scheduled_date: '2027-01-02' }, 'teammate'); await p9.evaluate(([id]) => { svpPost(id).scheduled_date = '2027-01-02'; }, [pid]);
+    }
+    const nets = await p9.evaluate((id) => { const has = _calPostPlatforms(svpPost(id)); return { has, free: CAL_PLATFORMS.map((x) => x.key).filter((k) => !has.includes(k)) }; }, pid);
+    S.setCardField(pid, { platforms: nets.has.concat(nets.free[0]).join() }, 'teammate');
+    await p9.evaluate(([id, k]) => { _calTogglePostPlatform(null, id, k); svpLanded(id); }, [pid, nets.free[1]]); await sleep(2500);
+    ok([nets.free[0], nets.free[1], ...nets.has].every((k) => S.card(pid).platforms.split(',').includes(k)) && await p9.evaluate((id) => !svpTrouble(id) && !svpUnsaved(id), pid), `platforms picked by two people are put together, and nothing is left unsaved (${S.card(pid).platforms})`);
+    await p9.close();
   }
 
   // "Tweaks needed" asks what to change (199-ask-tweak), and keeps what is typed.

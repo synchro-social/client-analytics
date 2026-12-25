@@ -7,7 +7,7 @@ import { _calAddDaysISO, _calIsoOf, _calParseIso } from './132-calendar-dates-id
 import { svTypedKeep } from './137-core-typed-boxes.js';
 import { _calDayWords, _calIsBlankId, _calRenderBody, _calStatusLabel } from './160-calendar-organize-ui.js';
 import {
-  _calAttachStatusMenu, _calCloseStatusMenu, _calFlushCardSave, _calOpenStatusMenu, _calRevealMonthForDate, _calReviewBlockReason,
+  _calAttachStatusMenu, _calCloseStatusMenu, _calFlushCardSave, _calNotePlainBase, _calOpenStatusMenu, _calRevealMonthForDate, _calReviewBlockReason,
   _calSetAllSettable, _calSetOpenStatusMenu, _calSmmSkipsAlfred, _calStageStatuses, _calStatusMenuTitleHtml, _calStatusSlug
 } from './170-calendar-links-status.js';
 import { CAL_BULK_ARCHIVE_CONCURRENCY, _calRunPooled } from './180-calendar-native-post-media.js';
@@ -130,6 +130,7 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         // As dragging a post to a day does (160, _calMovePostToDate): what it was goes along, so a refused save can go back to it.
         const edits = _calPendingEdits[post.id] || (_calPendingEdits[post.id] = {});
         edits._calPriorStatus = Object.assign({ scheduled_date: from }, edits._calPriorStatus);
+        _calNotePlainBase(post.id, 'scheduled_date');
         svTypedKeep('cal', calClientSlug(calState.client), post.id, 'scheduled_date', from, iso);
         post.scheduled_date = edits.scheduled_date = iso;
         post.updated_at = new Date().toISOString();

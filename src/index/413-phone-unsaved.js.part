@@ -9,7 +9,7 @@ import { _svTypedRead, svTypedDrop, svTypedMine, svTypedSaved } from './137-core
 import { _calPostLinearComment, _calPushStatusToLinear } from './140-calendar-legacy-outbox.js';
 import { _calCacheWrite, _calMarkLocalStatus, loadCalendarPosts } from './150-calendar-hydration-import.js';
 import { _calIsBlankId, _calRenderBody, _calStatusLabel } from './160-calendar-organize-ui.js';
-import { CAL_TEXT_FIELDS, CAL_WHOLE_CARD_STATUS_FIELDS, _calApplyClearSentinels, _calAwaitCardSave, _calBaseAfterSave, _calConflictResolve, _calConflicts, _calDropUnsent, _calEditBase, _calFlushCardSave, _calForgetUnsent, _calFreshFields, _calFreshRow, _calInflightNote, _calIsAlfredBlock, _calNoteEditBase, _calParkEditsForClient, _calParkedEdits, _calRestoreParkedEdits, _calRetrySave, _calReviewBlockReason, _calSaveFailure, _calSendAgain, _calSetCardStatus, _calTextDraftDiscard, _calTextDraftView, _calUnsentFields, _calUnsentKeys } from './170-calendar-links-status.js';
+import { CAL_TEXT_FIELDS, CAL_WHOLE_CARD_STATUS_FIELDS, _calApplyClearSentinels, _calAwaitCardSave, _calBaseAfterSave, _calBothPlatforms, _calConflictResolve, _calConflicts, _calDropUnsent, _calEditBase, _calFlushCardSave, _calForgetUnsent, _calFreshFields, _calFreshRow, _calInflightNote, _calIsAlfredBlock, _calNoteEditBase, _calParkEditsForClient, _calParkedEdits, _calRestoreParkedEdits, _calRetrySave, _calReviewBlockReason, _calSaveFailure, _calSendAgain, _calSetCardStatus, _calTextDraftDiscard, _calTextDraftView, _calUnsentFields, _calUnsentKeys } from './170-calendar-links-status.js';
 import { CAL_BULK_ARCHIVE_CONCURRENCY, _calArchiveOne, _calArchivedToast, _calReviewState, _calRunPooled } from './180-calendar-native-post-media.js';
 import { _trlFind, _trlFresh, _trlShape, _trlTextKey, _trlTextPut, _trlTextWrite } from './189-trial-reels-card.js';
 import { _calCommentRole, _calCurrentAuthor, _calCurrentAuthorId, _calMergeCommentLists, _calMintCommentId } from './190-calendar-approval-comments.js';
@@ -97,7 +97,7 @@ import { svpRvKept } from './460-phone-kasper.js';
         for (const k in open) if (!open[k].resolved) out[k] = open[k];
         if (p && left && !calState.fromCache) for (const k in left.edits) {
             const now = _svpNowOf(p, k);
-            if (_svpChosen(k) && !out[k] && k in left.was && now !== undefined && ![left.was[k], left.edits[k]].some(v => _svpSame(k, v, now)) && !_svpOwn(left, pid, k, now)) out[k] = { mine: left.edits[k], theirs: now };
+            if (_svpChosen(k) && k !== 'platforms' && !out[k] && k in left.was && now !== undefined && ![left.was[k], left.edits[k]].some(v => _svpSame(k, v, now)) && !_svpOwn(left, pid, k, now)) out[k] = { mine: left.edits[k], theirs: now };
         }
         return out;
     }
@@ -225,7 +225,7 @@ import { svpRvKept } from './460-phone-kasper.js';
             if (now === undefined && k.includes('@')) { over.push(k); svpSay(`Version ${k.split('@')[1]} is not there any more`, '', null, 4000); continue; }
             if (now || !/_status$/.test(k)) {
                 if (k in left.was && _svpOwn(left, pid, k, now)) left.was[k] = now;
-                const theirs = k in left.was && !_svpSame(k, now, left.was[k]), in_ = _svpSame(k, now, left.edits[k]);
+                const theirs = k !== 'platforms' && k in left.was && !_svpSame(k, now, left.was[k]), in_ = _svpSame(k, now, left.edits[k]);
                 if (k in row && (in_ || theirs)) p[k] = now;
                 if (in_) over.push(k);
                 if (in_ || theirs) continue;
@@ -360,7 +360,7 @@ import { svpRvKept } from './460-phone-kasper.js';
         await _svpIn(pid);
         const t = svpTrouble(pid);
         window.svpTell('cal');
-        if (t === 'fail') svpFailed(pid); else if (t === 'ask') svpSay('Someone else changed this too', 'Choose', () => svpFix(pid), 9000);
+        if (t === 'fail') svpFailed(pid); else if (t === 'ask') _svpTold.add(String(pid)), svpSay('Someone else changed this too', 'Choose', () => svpFix(pid), 9000);
         return !t;
     }
     /* Still on its way after most of a second: the bar's own little picture turns, until the answer. */
@@ -560,14 +560,16 @@ import { svpRvKept } from './460-phone-kasper.js';
             if (_writeUiPrincipalKey() !== me || !read) throw Error('not checked');
             now = read && read.row && _calMigratePostShape({ ...read.row }, { statusesOnly: !ask });
             if (read && (!now || ask && now.status === 'Archived')) throw Error(bad = 'gone');
-            if (now && keys.some(k => _svpChosen(k) && k in was && ![was[k], edits[k], ...ask && it?.mine?.[k] || []].some(v => _svpSame(k, v, now[k])))) throw Error(bad = 'someone else changed it');
+            // Two people picking platforms is no question: both picks count (170).
+            if (now && 'platforms' in edits && 'platforms' in was) { edits.platforms = _calBothPlatforms(was.platforms, edits.platforms, now.platforms); if (it && 'platforms' in it.edits) { it.edits.platforms = entry.edits.platforms = edits.platforms; it.was.platforms = now.platforms; } }
+            if (now && keys.some(k => _svpChosen(k) && k !== 'platforms' && k in was && ![was[k], edits[k], ...ask && it?.mine?.[k] || []].some(v => _svpSame(k, v, now[k])))) throw Error(bad = 'someone else changed it');
             const before = { ...card || now };
             if (now) for (const k of CAL_WHOLE_CARD_STATUS_FIELDS) before[k] = now[k];
             const post = { ...before, ...edits, updated_at: new Date().toISOString() }, wire = { id: pid };
             if (states) edits.status = post.status = computeOverallStatus(post);
             if (ask) {
                 _calClearStaleApprovals(post, edits);
-                if (!_svpAskIn(post, part, ask)) {
+                if (!_svpNoteIn(post, part, ask)) {
                     _calSetCommentsFor(post, part, [..._calCommentsFor(post, part), ask]);
                     const ack = await _calPostLinearComment(_calLinearUrlFor(post, part), ask.body, ask.author, { post, component: part, comment: ask, audience: 'internal', isTweak: true, round: ask.round, clientSlug: slug, keptHere: true });
                     if (!ack) throw Error('no answer');
@@ -627,9 +629,9 @@ import { svpRvKept } from './460-phone-kasper.js';
     const _svpAskOut = new Set();        // ids of the notes on their way
     const _svpAskWas = {};               // { box: note } that was taken back: the same words again are the same note
     const _svpPartOf = k => /_status$/.test(k) ? k.slice(0, -7) : '';       // not the words of the caption
-    const _svpAskIn = (p, c, note) => _calCommentsFor(p, c).some(m => m && [m.id, m.native_comment_id].includes(note.id));
+    const _svpNoteIn = (p, c, note) => _calCommentsFor(p, c).some(m => m && [m.id, m.native_comment_id].includes(note.id));
     // The note that goes with this status, as long as it is not in. p: the post, to look whether it is.
-    const _svpAskOf = (left, k, p) => { const a = left?.asks?.[_svpPartOf(k)]; return a && _svpSame(k, left.edits[k], 'Tweaks Needed') && !(p && _svpAskIn(p, _svpPartOf(k), a)) ? a : null; };
+    const _svpAskOf = (left, k, p) => { const a = left?.asks?.[_svpPartOf(k)]; return a && _svpSame(k, left.edits[k], 'Tweaks Needed') && !(p && _svpNoteIn(p, _svpPartOf(k), a)) ? a : null; };
     const _svpAskSays = (left, k) => { const a = _svpAskOf(left, k); return a ? ': ' + a.body : ''; };
     // Taken back: the words go to the box they came from.
     function _svpAskBack(id, k) {
