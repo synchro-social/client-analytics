@@ -2335,6 +2335,15 @@ import { _prodBrowserProjectionMissing, _prodDeliverableLive, _prodHeaders } fro
     function _wlClientKey(value) {
         return String(value == null ? '' : value).toLowerCase().replace(/[^a-z0-9]+/g, '');
     }
+    // The list as this browser last read it. It decides the first paint only, so a test card is not drawn and then taken
+    // away (the whole board moved up a row); the live list still replaces it on every load.
+    const WL_TEST_CLIENT_KEYS_KEY = 'syncview_workload_test_client_keys_v1';
+    function _wlRememberedTestClients() {
+        try {
+            const keys = JSON.parse(localStorage.getItem(WL_TEST_CLIENT_KEYS_KEY) || '[]');
+            return new Set((Array.isArray(keys) ? keys : []).filter(k => typeof k === 'string' && k));
+        } catch (e) { return new Set(); }
+    }
     function wlIsTestClientIssue(issue) {
         const keys = wlState.testClientKeys;
         if (!issue || !keys || !keys.size) return false;
@@ -2344,6 +2353,7 @@ import { _prodBrowserProjectionMissing, _prodDeliverableLive, _prodHeaders } fro
     let _wlTestClientsLoading = null;
     function wlLoadTestClients() {
         if (wlState.testClientKeysLoaded || _wlTestClientsLoading || !wlStaffMayView()) return _wlTestClientsLoading;
+        if (!wlState.testClientKeys.size) wlState.testClientKeys = _wlRememberedTestClients();
         _wlTestClientsLoading = (async () => {
             try {
                 const url = CAL_SUPABASE_URL + '/rest/v1/clients?select=slug,display_name&kind=eq.test';
@@ -2354,9 +2364,12 @@ import { _prodBrowserProjectionMissing, _prodDeliverableLive, _prodHeaders } fro
                 for (const row of (Array.isArray(rows) ? rows : [])) {
                     for (const v of [row && row.slug, row && row.display_name]) { const k = _wlClientKey(v); if (k) keys.add(k); }
                 }
+                const known = wlState.testClientKeys;
+                const same = known.size === keys.size && [...keys].every(k => known.has(k));
                 wlState.testClientKeys = keys;
                 wlState.testClientKeysLoaded = true;
-                if (wlState.issueSnapshot.length && wlStaffMayView()) {
+                try { localStorage.setItem(WL_TEST_CLIENT_KEYS_KEY, JSON.stringify([...keys])); } catch (e) {}
+                if (!same && wlState.issueSnapshot.length && wlStaffMayView()) {
                     wlApplyData(wlState.issueSnapshot, wlState.fetchedAt);
                     if (document.querySelector('.workload-view')) renderWorkloadAll({ deferWhilePopoverOpen: true });
                 }

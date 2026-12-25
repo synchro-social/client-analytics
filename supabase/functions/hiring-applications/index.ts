@@ -15,6 +15,7 @@ import {
   authorizeStaffKey,
   staffAuthFailureStatus,
 } from "../_shared/staff-role-auth.ts";
+import { withStaffPass } from "../_shared/staff-pass.ts";
 
 const CORS: Record<string, string> = {
   "Access-Control-Allow-Origin": "https://syncview.synchrosocial.com",
@@ -654,7 +655,7 @@ async function setPracticalTestVerdict(
   };
 }
 
-Deno.serve(async (req: Request): Promise<Response> => {
+Deno.serve(withStaffPass(async (req: Request): Promise<Response> => {
   if (req.method === "OPTIONS") {
     return new Response(null, { status: 204, headers: CORS });
   }
@@ -742,4 +743,4 @@ Deno.serve(async (req: Request): Promise<Response> => {
     // browser. Operational debugging belongs in the protected runtime logs.
     return json({ ok: false, error: "service_unavailable" }, 503);
   }
-});
+}));

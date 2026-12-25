@@ -17,6 +17,7 @@ import {
   browserWriteAuthResponse,
   normalizeBrowserWriteClient,
 } from "../_shared/browser-write-auth.ts";
+import { withStaffPass } from "../_shared/staff-pass.ts";
 
 const FN = "calendar-placeholder-write";
 const FLAG_KEY = "calendar_placeholders_staff";
@@ -55,7 +56,7 @@ function cleanId(v: unknown): string {
 }
 function newId(): string { return "ph_" + crypto.randomUUID().replace(/-/g, "").slice(0, 16); }
 
-Deno.serve(async (req: Request) => {
+Deno.serve(withStaffPass(async (req: Request) => {
   const started = Date.now();
   if (req.method === "OPTIONS") return new Response("ok", { headers: CORS });
   if (req.method !== "POST") return json({ ok: false, error: "method" }, 405);
@@ -159,4 +160,4 @@ Deno.serve(async (req: Request) => {
   } finally {
     console.log(JSON.stringify({ fn: FN, client, action, outcome, ms: Date.now() - started }));
   }
-});
+}));

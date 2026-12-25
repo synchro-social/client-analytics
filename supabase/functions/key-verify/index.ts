@@ -4,9 +4,13 @@
 // sends it as X-Syncview-Key; this function resolves the chosen team member
 // and records verification attempts. Write-time enforcement remains controlled
 // by syncview_runtime_flags.auth_enforcement.
+//
+// The key can also be a personal staff pass (docs/ops/STAFF_SIGN_IN.md). A pass
+// says by itself who the person is, so the name asked for is not used.
 
 import { createClient, SupabaseClient } from "npm:@supabase/supabase-js@2.49.8";
 import { matchingRoleForKey, type StaffRoleKey } from "../_shared/staff-role-auth.ts";
+import { isStaffPass, resolveStaffPass } from "../_shared/staff-pass.ts";
 
 const CORS: Record<string, string> = {
   "Access-Control-Allow-Origin": "*",
@@ -109,6 +113,41 @@ async function logAuth(
   });
 }
 
+// A sign-in session lasts this long after the person last opened SyncView.
+const SESSION_MS = 90 * 24 * 60 * 60 * 1000;
+
+// Best effort: a failed note about the last use must not refuse a good pass.
+async function notePassUse(supabase: SupabaseClient, id: string, kind: string): Promise<void> {
+  const now = Date.now();
+  const patch: JsonMap = { last_used_at: new Date(now).toISOString() };
+  if (kind === "session") patch.expires_at = new Date(now + SESSION_MS).toISOString();
+  try {
+    const { error } = await supabase.from("staff_passes").update(patch).eq("id", id).is("revoked_at", null);
+    if (error) console.error("staff pass use not noted", error.message);
+  } catch (e) {
+    console.error("staff pass use not noted", e);
+  }
+}
+
+// The same answers as for a role key, for a personal pass.
+async function verifyPass(supabase: SupabaseClient, key: string, surface: string): Promise<Response> {
+  const [mode, pass] = await Promise.all([authMode(supabase), resolveStaffPass(key)]);
+  if (!pass.ok) {
+    // The database did not answer: not a refusal, so the browser keeps the sign-in and asks again.
+    if (pass.status === 503) return json({ ok: false, error: "verify_failed" }, 503);
+    await logAuth(supabase, surface, null, null, false, mode, "invalid_key", { via: "pass" });
+    return json({ ok: false, mode, reason: "invalid_key", error: "key_not_valid" }, 401);
+  }
+  const { id, name, email, role, team } = pass.member;
+  await Promise.all([
+    notePassUse(supabase, pass.id, pass.kind),
+    logAuth(supabase, surface, name, pass.role, true, mode, "valid", {
+      member_id: id, member_role: role, member_team: team, via: "pass", pass_id: pass.id, pass_kind: pass.kind,
+    }),
+  ]);
+  return json({ ok: true, mode, role: pass.role, member: { id, name, email, role, team } });
+}
+
 Deno.serve(async (req: Request): Promise<Response> => {
   if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: CORS });
   if (req.method !== "POST") return json({ ok: false, error: "method_not_allowed" }, 405);
@@ -122,6 +161,7 @@ Deno.serve(async (req: Request): Promise<Response> => {
     const key = clean(req.headers.get("x-syncview-key") || body.key);
     const surface = clean(body.surface) || "syncview";
     const supabase = createClient(url, serviceKey, { auth: { persistSession: false } });
+    if (isStaffPass(key)) return await verifyPass(supabase, key, surface);
     const role = matchingRoleForKey(key); // pure comparison, no I/O
     // The flag read and the member read do not depend on each other, so they run
     // together (one database round trip saved). The member read still happens only

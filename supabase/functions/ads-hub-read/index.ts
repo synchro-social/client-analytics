@@ -12,6 +12,7 @@
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { authorizeStaffKey, staffAuthFailureStatus } from "../_shared/staff-role-auth.ts";
 import { handle, KEEP_DAYS } from "./logic.mjs";
+import { withStaffPass } from "../_shared/staff-pass.ts";
 
 const PAGE = 1000;
 
@@ -29,7 +30,7 @@ async function fetchAll(supabase: any, table: string, columns: string, order: st
   return out;
 }
 
-Deno.serve((req: Request) =>
+Deno.serve(withStaffPass((req: Request) =>
   handle(req, {
     // Authenticate first; the service-role client is only built inside load().
     authorize: (key: string) => authorizeStaffKey(key, ["admin"]),
@@ -48,4 +49,4 @@ Deno.serve((req: Request) =>
       return { daily, entities, weekly, log: logRes.data || [] };
     },
   })
-);
+));
