@@ -3485,10 +3485,11 @@ import { svWhoHtml, svWhoName, svWhoNobody, svWhoPaint, svWhoStarted, svWhoWaits
         const now = _calMigratePostShape({ ...fresh }, { statusesOnly: true });
         const back = 'caption_status' in fresh && !_CAL_CLIENT_SEE_STATES.has(now.caption_status) && now.caption_status !== _calNormStatus(post.caption_status);   // on the Review tab too: it is the part on show
         _calCrqMoved(post.id, 'caption', { status: now.status, caption: fresh.caption, caption_status: now.caption_status });
+        const own = 'caption' in edits;
         delete edits.caption;
         if (back) {
-            // The press made this copy look newer than the server's: the next read brings the card in as it is now.
-            if (!globalThis.svPhoneNew?.()) setTimeout(() => { if (post._baseAt && !_calPendingEdits[post.id] && !_calSaveInFlight[post.id]) { post.updated_at = post._baseAt; loadCalendarPosts({ background: true, quiet: true }); } }, 1500);
+            // The press made this copy look newer than the server's: the next read brings the card in as it is now. Not over words of their own, which stand in the editor (195).
+            if (!own && !globalThis.svPhoneNew?.()) setTimeout(() => { if (post._baseAt && !_calPendingEdits[post.id] && !_calSaveInFlight[post.id]) { post.updated_at = post._baseAt; loadCalendarPosts({ background: true, quiet: true }); } }, 1500);
             throw new Error('Your team changed this post a moment ago. Please look at it again.');
         }
         (calState.posts.find(p => p.id === post.id) || post).caption = fresh.caption;
