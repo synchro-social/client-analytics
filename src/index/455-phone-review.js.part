@@ -243,8 +243,10 @@ import { svpName } from './415-phone-edit.js';
             if (S.nxt?.id === id) return;
             S.nxt?.el.remove(); S.nxt = null;
             if (!id) return;
-            S.nxt = build(id); S.nxt.el.inert = true; S.nxt.el.classList.add('is-next'); el.append(S.nxt.el);
-            if (!S.side.length) svpMove(S.nxt.el, [{ transform: 'translateY(calc(100% + 80px))' }, { transform: 'translateY(calc(100% + 4px))' }], 260).finished.then(a => a.cancel()).catch(() => {});
+            const n = S.nxt = build(id);
+            n.el.inert = true; n.el.classList.add('is-next'); el.append(n.el);
+            n.come = svpMove(n.el, [{ transform: 'translateY(calc(100% + 80px))' }, { transform: 'translateY(calc(100% + 4px))' }], 260); n.come.finished.then(a => a.cancel()).catch(() => {});
+            setTimeout(() => { if (S.open && S.nxt === n) ready(n); }, 450);
         }
         function draw() { if (!S.cur) return; drawCard(S.cur); peek(); if (S.nxt) drawCard(S.nxt); toast(); }
         // The videos beside this one get their address and first bytes (187): after a swipe the film starts at once. A client's phone fetches the next one only.
@@ -266,6 +268,7 @@ import { svpName } from './415-phone-edit.js';
             });
         }
         function finish() {
+            S.rest?.();
             S.cur?.player.stop(); [S.cur, S.nxt, ...S.side.map(s => s.card)].forEach(c => c?.el.remove()); S.cur = S.nxt = null; S.side = []; S.part = '';
             el.classList.add('is-end');
             put(svpOne('.svp-rve', el), o.end ? o.end() : '<b>All done</b>'); svpToastAt(92);
@@ -283,20 +286,28 @@ import { svpName } from './415-phone-edit.js';
         // The post on that side of the one on show, complete, before it is seen.
         function beside(at, id) {
             const s = S.side.find(x => x.at === at);
-            if (!id || at === 1 && S.nxt || s?.card.id === id) return;
+            if (at === 1 && S.nxt) return ready(S.nxt);
+            if (!id || s?.card.id === id) return;
             s?.card.el.remove(); S.side = S.side.filter(x => x !== s);
             const card = build(id);
             card.el.inert = true; card.part = card.el.dataset.part = opens(id);
             S.side.push({ card, at }); el.append(card.el);
             stage(card, card.part); drawCard(card);
         }
+        // The next post, whole before a finger pulls it in. Words stay out of what peeks out below: they are quick to draw.
+        function ready(card, k = opens(card.id), text) {
+            if (card.el.dataset.part === k || !text && /caption|title/.test(k)) return;
+            card.part = card.el.dataset.part = k; stage(card, k); drawCard(card);
+        }
         // pace: how fast the finger let go of it (none: a tap).
         function go(id, part, back = false, pace) {
             id = String(id);
+            S.rest?.();
             if (!S.open || !item(id)) return;
             const k = part && partOf(id, part) ? part : opens(id);
             if (S.cur?.id === id) return show(k);
             const old = S.cur, x = old && H.hold(), card = [S.nxt, ...S.side.map(s => s.card)].find(c => c?.id === id) || build(id), dir = back ? -1 : 1;
+            if (old && pace === undefined) S.span = span();         // measured before anything changes, and by the finger already (below)
             clearTimeout(S.timer); land?.();
             [S.nxt, ...S.side.map(s => s.card)].forEach(c => { if (c && c !== card) c.el.remove(); });
             S.nxt = null; S.cur = card; S.part = ''; S.side = old ? [{ card: old, at: -dir }] : [];
@@ -304,11 +315,17 @@ import { svpName } from './415-phone-edit.js';
             card.el.classList.remove('is-next', 'is-clear', 'is-playing'); card.el.inert = false;
             svpOne('.svp-still', card.el)?.remove(); svpOne('.svp-rvs', card.el).classList.remove('is-moving');
             if (!card.el.isConnected) el.append(card.el);
+            card.come?.cancel();
             // Opened with a tap (full): its buttons stand where that finger still is.
             S.quiet = old ? performance.now() + 340 : full ? performance.now() + 400 : 0; S.calm = Math.max(S.calm, performance.now() + (old || o.host ? 400 : SVP_RV_LOOK));
-            if (old) { rest(old); old.el.inert = true; leave(old.id); }
-            show(k);
-            if (old && S.cur === card) { S.span = span(); H.put(x + dir * S.span); H.to(0, pace).then(rested); }
+            if (!old) return show(k);
+            S.part = k; ready(card, k, true); old.el.inert = true;
+            if (full) el.classList.toggle('is-last', !nextId(id));
+            H.put(x + dir * S.span); H.to(0, pace).then(rested);
+            /* The post moves on in the very next picture. The rest (the video that stops, the one that starts, the post after
+               this one) takes a slow phone longer than a picture, so it comes right after that; the movement does not wait for it. */
+            const then = S.rest = () => { if (S.rest !== then) return; S.rest = null; rest(old); leave(old.id); const p = S.part; S.part = ''; if (S.open && S.cur === card) show(p); };
+            requestAnimationFrame(() => setTimeout(then)); setTimeout(then, 120);       // the second: a page out of sight draws nothing
         }
         // To the next part or post that waits; the end when nothing does. Its buttons stand where the finger just was, so an
         // impatient second tap is not an answer to it: they wake up once it has been on screen long enough to be seen. (soon:
@@ -408,6 +425,7 @@ import { svpName } from './415-phone-edit.js';
             const t = e.target;
             if (!S.cur || !e.isPrimary || t.closest('button:not(.svp-rvp)') || !full && t.closest('.svp-slides, input')) return;
             const bar = t.closest('input');
+            S.nxt?.come?.cancel();
             g = { x: e.clientX, y: e.clientY, held: H.runs, base: H.hold(), m: 0, on: false, text: full && t.closest('.svp-rvt'), bar, time: bar?.value };
             F.add(e, way(e));
         });
@@ -419,7 +437,7 @@ import { svpName } from './415-phone-edit.js';
                 if (Math.abs(b) > 10 && Math.abs(b) > Math.abs(a)) return free();
                 if (Math.abs(a) < 10) return;
                 if (g.text && reads(g.text, a)) return free();
-                g.on = S.drag = true; g.off = a; g.up = nextId(S.cur.id); g.dn = S.ids[S.ids.indexOf(S.cur.id) - 1] || '';
+                g.on = S.drag = true; g.off = Math.max(-10, Math.min(10, a)); g.up = nextId(S.cur.id); g.dn = S.ids[S.ids.indexOf(S.cur.id) - 1] || '';
                 if (!g.held) S.span = span();
                 try { el.setPointerCapture(e.pointerId); } catch (x) {}
                 time();
@@ -450,7 +468,7 @@ import { svpName } from './415-phone-edit.js';
             const id = nextId('') || (S.ids.includes(String(o.at)) ? String(o.at) : '');
             if (id) go(id); else if (!el.classList.contains('is-end')) finish(); else put(svpOne('.svp-rve', el), o.end ? o.end() : '<b>All done</b>');
         }
-        const shut = () => { S.open = false; clearTimeout(S.timer); clearTimeout(S.warm); if (S.cur) { rest(S.cur); leave(S.cur.id); } };
+        const shut = () => { S.open = false; S.rest?.(); clearTimeout(S.timer); clearTimeout(S.warm); if (S.cur) { rest(S.cur); leave(S.cur.id); } };
         const me = {
             paint, next: (skip = true) => next(skip), get id() { return S.cur?.id || ''; }, get part() { return S.part; }, get left() { return left(); }, el,
             go(id, part) { read(); go(id, part); }, all, stop() { S.cur?.player.stop(); }, ask: no,

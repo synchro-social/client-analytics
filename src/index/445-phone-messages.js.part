@@ -214,6 +214,7 @@ import { svpPostFrom } from './440-phone-today.js';
                 });
                 open(); svpGrow(T.box);
             } });
+        T.layer.under = _svpMgList;                      // the row just read is out of Unread before the list comes into view (450)
         _svpMgPage();
     }
     function _svpMgMore(c) {
@@ -264,7 +265,7 @@ import { svpPostFrom } from './440-phone-today.js';
                 if (b.dataset.c) _svpMgOpen(b.dataset.c);
             });
         },
-        show() { _svpMgList(); if (_msgCanUse()) _msgLoad(false); _svpMgDot(); _svpMgWant(); },
+        show() { _svpMgList(); if (window.svpEarly.top) { _svpMg.scroll.scrollTop = window.svpEarly.top; window.svpEarly.top = 0; } if (_msgCanUse()) _msgLoad(false); _svpMgDot(); _svpMgWant(); },
         paint() { if (!_svpMg.page) _svpMgList(); _svpMgPage(); _svpMgWant(); },
         top() { _svpMg.scroll?.scrollTo({ top: 0, behavior: svpCalm.matches ? 'instant' : 'smooth' }); },
         wipe() { Object.assign(_svpMg, { list: null, find: '', tab: 'all', at: null }); if (_svpMg.page) { _svpMg.page.box.value = ''; } },

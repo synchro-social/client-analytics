@@ -929,7 +929,7 @@ window.svpPics = (function () {
    Nothing of anybody else: only for who is signed in and the client in the address, and on a client's link only what the
    server gave after it had checked the link (005). */
 window.svpEarly = (function () {
-    const E = { ids: [], here: 0, client: '', strip: null, box: null, touched: false }, pics = window.svpPics, de = document.documentElement;
+    const E = { ids: [], here: 0, client: '', want: '', strip: null, box: null, touched: false }, pics = window.svpPics, de = document.documentElement;
     const root = () => document.getElementById('svp'), one = (sel, el) => (el || root()).querySelector(sel), kept = (store, k) => { try { return JSON.parse(store.getItem(k)); } catch (e) { return null; } };
     const esc = s => String(s ?? '').replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';'), said = v => String(v || '').trim();
     const slugOf = v => String(v || '').toLowerCase().trim().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/^dr\.?\s+/, '').replace(/\s+(?:and|&)\s+/g, '&').replace(/[^a-z0-9&]+/g, '');
@@ -957,10 +957,10 @@ window.svpEarly = (function () {
         return tube ? `https://img.youtube.com/vi/${tube[1]}/hqdefault.jpg` : url && tag ? url + (url.includes('?') ? '&' : '?') + tag : url;
     };
     // The real picture only where it is looked at: the app's own files come over the same line.
-    function draw(box, p, near) {
-        const url = picture(p), key = url && pics.key(url, 390);
+    function draw(box, p, near, wide = 390) {
+        const url = picture(p), key = url && pics.key(url, wide);
         if (!url || box._svpKey === key) return;
-        if (near) pics.put(box, key, url, 390, () => { box._svpKey = ''; });     // the app tries it once more, and says it
+        if (near) pics.put(box, key, url, wide, () => { box._svpKey = ''; });     // the app tries it once more, and says it
         else pics.tiny(url).then(t => { if (t && !box._svpKey) box.style.setProperty('--svp-fog', t.fog); });
     }
     const first = () => { const w = E.client.trim().split(/\s+/); return /\.$/.test(w[0]) && w[1] ? w[0] + ' ' + w[1] : w[0]; };
@@ -993,8 +993,8 @@ window.svpEarly = (function () {
     const fill = () => { for (const i of [E.here, E.here - 1, E.here + 1]) if (E.strip.children[i]) card(E.strip.children[i], i === E.here); };
     function strip(rows) {
         const place = kept(sessionStorage, 'svp_place'), list = byDay(own(rows).filter(p => kinds[p.id] !== 'only'));
-        if (!list.length) return;
-        const was = E.ids[E.here] || (place && place.c === E.client && Date.now() - place.at < 6 * 36e5 ? place.p : '');
+        if (!list.length || E.want && !list.some(p => String(p.id) === E.want)) return;        // a link names a post: that one first, or nothing yet
+        const was = E.ids[E.here] || E.want || (place && place.c === E.client && Date.now() - place.at < 6 * 36e5 ? place.p : '');
         posts = new Map(list.map(p => [String(p.id), p]));
         const ids = [...posts.keys()], all = list.reduce((k, p, i) => out(p) ? i + 1 : k, 0);
         if (!E.strip) {
@@ -1018,7 +1018,7 @@ window.svpEarly = (function () {
     const waits = (p, c) => norm(p[c + '_status']) === 'Client Approval' && !!full(p, c);
     const folder = p => [p.thumbnail_url, p.asset_url].some(u => /drive\.google\.com/i.test(u) && /\/folders\/[\w-]{15,}|\/folderview\?.*id=[\w-]{15,}/i.test(u));      // a carousel (191)
     function review(rows) {
-        const list = byDay(own(rows).filter(p => kinds[p.id] !== 'only' && parts(p).some(c => waits(p, c)))), was = kept(sessionStorage, 'sv-phone-client-at'), back = was?.client === slug && list.find(x => String(x.id) === String(was.id)), p = back || list[0], v = p && one('[data-v=boot]');   // back: where they were (470 svpCWas)
+        const list = byDay(own(rows).filter(p => kinds[p.id] !== 'only' && parts(p).some(c => waits(p, c)))), was = kept(sessionStorage, 'sv-phone-client-at'), back = !E.want && was?.client === slug && list.find(x => String(x.id) === String(was.id)), p = E.want ? list.find(x => String(x.id) === E.want) : back || list[0], v = p && one('[data-v=boot]');   // back: where they were (470 svpCWas)
         if (!v || E.box || kinds[p.id]) return;
         const now = new Date(), iso = d => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'), today = iso(now), d = day(p), k = back && was.part && parts(p).includes(was.part) && waits(p, was.part) ? was.part : parts(p).find(c => waits(p, c));
         const sub = !d ? 'No date yet' : (d >= today ? 'Goes out ' : 'Planned for ') + (d === today ? 'today' : d === iso(new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1)) ? 'tomorrow' : when(d));
@@ -1120,6 +1120,46 @@ window.svpEarly = (function () {
     const asked = () => { const h = window.svRoute ? decodeURIComponent(window.svRoute.hash()).replace(/^#/, '').split(/[/?]/) : []; return h[0] === 'calendar' && h[1] || ''; };
     E.who = () => { let last = ''; try { last = localStorage.getItem('syncview_shared_client') || ''; } catch (e) {} const is = asked(); return !is ? last : [last].concat(kept(localStorage, 'syncview_recent_clients') || []).find(n => slugOf(n) === is) || ''; };
 
+    /* ---- Messages, as 445 draws the list ----
+       From the list this tab kept (326), else asked for here once the sign-in is confirmed, and kept the same way: the app
+       starts from it, finds the same rows, and asks for the newest itself. Not with a note of theirs that is not sent yet:
+       its row says so, and only the app knows how it stands. */
+    const LIST = 'sv_msg_inbox_v1';
+    function talks(id) {
+        const when = at => {
+            const t = Date.parse(at || ''), m = Math.round((Date.now() - t) / 6e4), h = Math.round(m / 60), d = Math.round(h / 24);
+            return !isFinite(t) ? '' : m < 1 ? 'just now' : m < 60 ? m + 'm ago' : h < 24 ? h + 'h ago' : d < 7 ? d + 'd ago' : new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }).format(t);
+        };
+        const me = String(id.member.id), old = kept(sessionStorage, LIST), ago = old ? Date.now() - Number(old.at) : -1;
+        if (!/^(admin|smm)$/i.test(id.role || id.member.role || '') || Object.keys(kept(localStorage, 'sv-note-outbox-v1') || {}).length) return;
+        const check = window.__svEarlyKeyVerify;
+        if (old && old.v === 1 && old.member === me && Array.isArray(old.conversations) && ago >= 0 && ago < 6e5) {
+            rows(old.conversations);
+            check?.response.then(a => { const v = one('.svp-v[data-v=boot]'); if (v && (a.status === 401 || a.status === 403)) v.innerHTML = grey; }).catch(() => {});       // the key does not count any more
+            return;
+        }
+        if (!check || !window.fetch || check.memberId !== me || check.key !== String(id.key)) return;
+        check.response.then(a => a.ok ? a.clone().json() : null).then(a => a?.ok === true && !app && fetch('https://uzltbbrjidmjwwfakwve.supabase.co/functions/v1/production-comments?action=inbox', { headers: { 'X-Syncview-Key': id.key, 'X-Syncview-Actor': id.member.name, 'X-Syncview-Role': id.role } })).then(a => a && a.ok ? a.json() : null).then(a => {
+            if (!on || app || a?.ok !== true || !Array.isArray(a.conversations)) return;
+            const all = a.conversations.map(c => ({ post_id: c.post_id, client_slug: c.client_slug, client_name: c.client_name, title: c.title, thumbnail_url: c.thumbnail_url, asset_url: c.asset_url, last_at: c.last_at,
+                last_author: c.last_author, last_author_member_id: c.last_author_member_id, last_role: c.last_role, last_body: said(c.last_body).slice(0, 160), unread: Number(c.unread) || 0 }));
+            try { sessionStorage.setItem(LIST, JSON.stringify({ v: 1, member: me, at: Date.now(), scope: String(a.scope || ''), conversations: all })); } catch (e) { return; }
+            rows(all);
+        }).catch(() => {});
+        function rows(all) {
+            const v = one('.svp-v[data-v=boot]'), n = all.filter(c => c.unread > 0).length, words = t => said(t).replace(/!?\[([^\]\n]*)\]\(https?:\/\/[^\s)]+\)/g, (_, w) => w.trim() || 'Picture').replace(/\s+/g, ' ').trim();
+            if (!v || !all.length) return;
+            v.innerHTML = `<div class="svp-tabs"><button type="button" data-tab="all" aria-current="true">All</button><button type="button" data-tab="new">Unread${n ? ' ' + n : ''}</button></div><div class="svp-scroll">`
+                + (all.length < 9 ? '' : `<label class="svp-find svp-mg-find"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14M20.500 20.500L16 16"/></svg><input type="search" disabled placeholder="Search your messages"></label>`)
+                + `<div class="svp-mg-list">${all.slice(0, 30).map(c => {
+                    const mine = c.last_author_member_id ? String(c.last_author_member_id) === me : c.last_role !== 'client' && said(c.last_author).toLowerCase() === said(id.member.name).toLowerCase(), who = mine ? 'You' : said(c.last_author) || (c.last_role === 'client' ? 'Client' : 'The team');
+                    return `<div><button type="button" class="svp-mg-row${c.unread ? ' is-new' : ''}" data-c="${esc(c.post_id)}"><span class="svp-pic"></span><div><span class="svp-mg-1"><span>${esc(c.client_name || c.client_slug)}</span>${c.unread ? '<i class="svp-mg-dot"></i>' : ''}<time>${when(c.last_at)}</time></span><b>${esc(said(c.title) || 'Untitled')}</b><p>${esc(who + ': ' + words(c.last_body))}</p></div></button></div>`;
+                }).join('')}</div></div>`;
+            v.querySelectorAll('.svp-pic').forEach((b, i) => draw(b, all[i], i < 7, 64));
+            v.querySelector('.svp-scroll').addEventListener('scroll', e => { E.top = e.target.scrollTop; }, { passive: true });       // the app's list goes on from there (445)
+        }
+    }
+
     // The frame is drawn (svpFrame, below). nav: its page.
     E.start = (nav, client, id) => {
         const q = history.state && history.state.at, r = root();
@@ -1128,7 +1168,9 @@ window.svpEarly = (function () {
         E.on = on = true; E.client = client; link = nav === 'link'; grey = one('.svp-main').innerHTML;
         const ask = window.__svEarlyCalendar, answer = ask && ask.response.then(a => a.ok ? a.clone().json() : null), hash = window.svRoute ? decodeURIComponent(window.svRoute.hash()).replace(/^#/, '').split(/[/?]/) : [];
         if (answer) answer.catch(() => {});
-        if (link ? de.hasAttribute('data-rs-tab') || /[?&]post=/.test(location.search) || !ask?.link : nav !== 'calendar' || !id?.member || q || !client && !asked() || hash[2]) return;
+        if (nav === 'messages' && id?.member && !q) return talks(id);
+        if (link ? de.hasAttribute('data-rs-tab') || !ask?.link : nav !== 'calendar' || !id?.member || q || !client && !asked()) return;
+        E.want = (link ? new URLSearchParams(location.search).get('post') : hash[2]) || '';
         slug = link ? decodeURIComponent((/client=eq\.([^&]*)/.exec(ask.url) || [])[1] || '') : asked() || slugOf(client);
         E.slug = slug;
         if (!slug) return;

@@ -19,7 +19,7 @@ import { svpFace } from './450-phone-menu.js';
        updates included; nothing here writes. A row opens its post over the list, and Back lands on the same row. */
     const SVP_TDY_SAVED = 'sv-phone-today';     // { who, day, html, cards }: the list as it was, drawn by 030 before the scripts are in
     const _SVP_FOLD = { need: 8, out: 6, days: 3, msgs: 3, due: 4, away: 3, own: 4, also: 4 };
-    const _svpTdy = { root: null, box: null, list: null, more: {}, job: '', rows: new Map(), cards: new Map(), asked: null, top: 0, open: null, went: null, days: '', full: false, known: false, till: 0, out: false };
+    const _svpTdy = { root: null, box: null, list: null, more: {}, at: {}, job: '', rows: new Map(), cards: new Map(), asked: null, top: 0, open: null, went: null, days: '', full: false, known: false, till: 0, out: false };
     // What 030 drew for the first moment. Its rows are kept and only what differs is changed.
     const _svpTdyBoot = document.querySelector('#svp [data-v=boot] .svp-tdy');
 
@@ -199,7 +199,7 @@ import { svpFace } from './450-phone-menu.js';
             else if (!S.list.firstChild || svpOne('.svp-say', S.list)) S.list.innerHTML = window.svpTodaySkel(tdyState.who || _tdyWho(me));
             return;
         }
-        if (S.days !== tdyState.day) { S.days = tdyState.day; if (S.full) { S.more = {}; S.done = false; S.top = S.box.scrollTop = 0; } }
+        if (S.days !== tdyState.day) { S.days = tdyState.day; if (S.full) { S.more = {}; S.at = {}; S.done = false; S.top = S.box.scrollTop = 0; } }
         const html = _svpTdyHtml(me, d), first = !S.full, glide = move && S.full && svpHere() === 'today' && !svpCalm.matches;
         if (first && !S.known && !me.editor && svpOne('[data-k]', S.list)) return;   // the list as last seen today stands until the new one is whole
         if (html !== S.html || !S.full) {
@@ -367,11 +367,18 @@ import { svpFace } from './450-phone-menu.js';
     }
     // Another kind of work (the row of words on top): what is under those words comes in from its side.
     const _svpTdyUnder = () => { const all = [..._svpTdy.list.children]; return all.slice(all.findIndex(n => n.dataset.k === 'jobs') + 1).filter(_svpTdySeen); };
+    // Each of them keeps its own place (S.at); one seen for the first time begins at its words.
     function _svpTdyJob(b) {
-        const S = _svpTdy, was = svpOne('[data-job][aria-pressed=true]', S.list);
-        S.job = b.dataset.job; delete S.more.need; svpTodayPaint(false);
-        const now = svpOne('[data-job][aria-pressed=true]', S.list), side = svpTabTo(was, now);
-        now?.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: svpCalm.matches ? 'instant' : 'smooth' });
+        const S = _svpTdy, was = svpOne('[data-job][aria-pressed=true]', S.list), job = b.dataset.job, at = job !== S.job && S.at[job];
+        if (job !== S.job) S.at[S.job] = [S.box.scrollTop, S.more.need];
+        S.job = job; delete S.more.need; if (at?.[1]) S.more.need = at[1];
+        svpTodayPaint(false);
+        const now = svpOne('[data-job][aria-pressed=true]', S.list), side = svpTabTo(was, now), row = now?.parentElement;
+        if (row) {
+            const [r, n, y] = [row, now, S.box].map(x => x.getBoundingClientRect());
+            S.box.scrollTop = at ? at[0] : S.box.scrollTop + Math.min(0, r.top - y.top);
+            row.scrollBy({ left: Math.min(0, n.left - r.left) || Math.max(0, n.right - r.right), behavior: svpCalm.matches ? 'instant' : 'smooth' });
+        }
         svpTabIn(side, ..._svpTdyUnder());
     }
 
@@ -416,7 +423,7 @@ import { svpFace } from './450-phone-menu.js';
         },
         paint() { svpTodayPaint(); },
         top() { _svpTdy.box?.scrollTo({ top: 0, behavior: svpCalm.matches ? 'instant' : 'smooth' }); },
-        wipe() { clearTimeout(_svpTdy.keep); _svpTdy.eye?.disconnect(); try { localStorage.removeItem(SVP_TDY_SAVED); } catch (e) {} Object.assign(_svpTdy, { root: null, box: null, list: null, html: '', more: {}, job: '', done: false, asked: null, top: 0, went: null, full: false, known: false, till: 0, out: true }); _svpTdy.rows.clear(); _svpTdy.cards.clear(); },
+        wipe() { clearTimeout(_svpTdy.keep); _svpTdy.eye?.disconnect(); try { localStorage.removeItem(SVP_TDY_SAVED); } catch (e) {} Object.assign(_svpTdy, { root: null, box: null, list: null, html: '', more: {}, at: {}, job: '', done: false, asked: null, top: 0, went: null, full: false, known: false, till: 0, out: true }); _svpTdy.rows.clear(); _svpTdy.cards.clear(); },
     });
     svpOn((kind, d) => {
         const w = _svpTdy.went;
