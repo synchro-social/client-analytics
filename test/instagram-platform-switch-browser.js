@@ -116,7 +116,7 @@ const SERVER_ROWS = [
     assert.ok(NO_ACCOUNT_CLIENT, 'the roster has another client'); checks++;
     await pickSv(page, 'igClient', NO_ACCOUNT_CLIENT);
     assert.match(await page.innerText('#igFormCol'), /No Instagram account/, 'a client with no id is flagged'); checks++;
-    assert.match(await page.innerText('#igFormCol'), /No Instagram account linked to this client yet\. Connect it in Post for Me: it links itself here within the hour\. If it still isn't here after that, ask Sidney\./, 'the flag says to connect it in Post for Me, where it links itself (L1, OPEN_REPAIRS 653)'); checks++;
+    assert.match(await page.innerText('#igFormCol'), /No Instagram account\s+Connect it in Post for Me: it links itself here within the hour\./, 'the flag says to connect it in Post for Me, where it links itself (L1, OPEN_REPAIRS 653)'); checks++;
     assert.doesNotMatch(await page.innerText('#igFormCol'), /Clients Info|postforme_instagram_account_id/, 'and no longer to the Sheet column'); checks++;
     await page.setInputFiles('#igFile', { name: 'clip.mp4', mimeType: 'video/mp4', buffer: Buffer.from('not really a video') });
     await page.fill('#igTitle', 'Should not post');

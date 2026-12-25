@@ -14,7 +14,7 @@ import { svPostNetworksAny } from './188-review-stage-switch.js';
 import {
   instagramResumePolling, mountInstagramPanel, refreshInstagramForm, renderInstagramPanel, svCalendarCaptionFor,
   svCaptionFillHtml, svCaptionKeptHtml, svCaptionKeptUse, svPostCardCaption, svTitleKeptNote, svDropFoundLine, svDropNoteHtml, svDropPickHtml, svDropPicked, svDropSorted, svDropText, svDroppedFolder,
-  svAcctBind, svAcctView, svPlatformLogo, svPostButtonLabel, svPostCardDay, svPostCardDayHtml, svPostFailedHtml, svPostForMeLinkHtml, svPostSourceActive, svPostSourceBind,
+  svAcctBind, svAcctView, svPlatformLogo, svPostButtonLabel, svPostCardDay, svPostCardDayHtml, svPostFailedHtml, svPostForMeLinkHtml, svPostNoAccountLineHtml, svPostSourceActive, svPostSourceBind,
   svPostSourceCaption, svPostSourceCardHtml, svPostSourceClear, svPostSourceFresh, svPostSourceModeHtml, svPostSourceNew,
   svPostSourceOffered, svPostSourceReady, svPostSourceYoung, svRedrawKeepingFocus, teardownInstagramPanel
 } from './299-instagram-upload.js';
@@ -322,7 +322,7 @@ import { calClientSlug } from './130-calendar-model-cache.js';
         .ig-health b, .ig-health span { display: block; }
         .ig-health-acts { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 9px; }
         .ig-health-acts a { text-decoration: none; }
-        .tk-warn-chip { display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px; background: var(--sv-bg-fef3c7); color: var(--sv-fg-92400e); border-radius: 99px; font-weight: 700; font-size: 0.72rem; }
+        .tk-warn-chip { flex: none; display: inline-flex; align-items: center; gap: 6px; padding: 3px 9px; background: var(--sv-bg-fef3c7); color: var(--sv-fg-92400e); border-radius: 6px; white-space: nowrap; font-weight: 700; font-size: 0.72rem; }
         .tk-drop { position: relative; border: 1.8px dashed var(--border); border-radius: 12px; padding: 28px 20px; text-align: center; cursor: pointer; transition: all 0.15s; background: var(--bg); }
         .tk-drop:hover, .tk-drop.tk-drag { border-color: var(--text-primary); background: var(--white); }
         .tk-drop input[type=file] { position: absolute; inset: 0; opacity: 0; cursor: pointer; }
@@ -955,7 +955,7 @@ import { calClientSlug } from './130-calendar-model-cache.js';
             if (tkState.profileSource === 'sheet') {
                 profileLine = `<div class="tk-profile-line" data-tk-picked-client="${_tkEscape(tkState.client || '')}">${av.line || `Posts to Post For Me account <span class="tk-profile-chip">${_tkEscape(tkState.profile)}</span>`}</div>${av.picker}`;
             } else if (tkState.profileSource === 'missing') {
-                profileLine = `<div class="tk-profile-line"><span class="tk-warn-chip">⚠ No account</span> <span>No TikTok account linked to this client yet. Connect it in Post for Me: it links itself here within the hour. If it still isn't here after that, ask Sidney.</span>${av.hasOthers ? '' : svPostForMeLinkHtml()}</div>${av.picker}`;
+                profileLine = svPostNoAccountLineHtml('TikTok', !av.hasOthers) + av.picker;
             }
         }
 
