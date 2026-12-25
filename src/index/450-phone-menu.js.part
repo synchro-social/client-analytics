@@ -56,13 +56,13 @@ import { svpKName, svpSmmList, svpSmmReview } from './460-phone-kasper.js';
         if (at && at !== calClientSlug(name)) history.pushState({ nav: currentNav, client: null }, '', location.href);
         svSharedClientPick(name);
     }
-    addEventListener('popstate', e => {
-        if (!window.svPhoneNew() || _isClientLink || e.state?.svp || e.state?.nav !== svpHere() || window.svpStep.size()) return;
+    if (window.svpStep) window.svpStep.other = e => {
+        if (_isClientLink || !e.state?.nav || e.state.nav !== svpHere()) return false;
         const at = _svpClientAt(), name = at && at !== calClientSlug(svSharedClientGet()) && getClientRoster().map(n => _svCanon(n) || n).find(n => calClientSlug(n) === at);
-        if (!name) return;
-        e.stopImmediatePropagation();
+        if (!name) return false;
         svSharedClientPick(name); window.svpTell('cal');
-    }, true);
+        return true;
+    };
     /* Switching client. Every sheet and page closes first, in the browser's history too, then the app's own switch runs
        (095): it saves what is still open on the old client. A page that is about people goes to the Calendar. */
     function svpPickClient(name) {
