@@ -3470,6 +3470,13 @@ import { svWhoHtml, svWhoName, svWhoNobody, svWhoPaint, svWhoStarted, svWhoWaits
         const read = await _calFreshRow(slug, pid, ['id'].concat(fields).join(','), 12000);
         return read ? read.row : false;
     }
+    // A press made this copy look newer than the server's: once it is over, the next read brings the card in as it is now.
+    function _calReadAgain(post) {
+        setTimeout(() => {
+            if (!post._baseAt || _calPendingEdits[post.id] || _calSaveInFlight[post.id]) return;
+            post.updated_at = post._baseAt; loadCalendarPosts({ background: true, quiet: true });
+        }, 1500);
+    }
     /* A client approves, or rewrites, the caption they read. When the team has changed it since, nothing of that goes out
        and the team's wording comes on screen to be read first. The review page keeps the client's own words (195). While
        the server does not say, the answer waits like any other the line has cut off (185), and is checked again. A caption
@@ -3488,8 +3495,7 @@ import { svWhoHtml, svWhoName, svWhoNobody, svWhoPaint, svWhoStarted, svWhoWaits
         const own = 'caption' in edits;
         delete edits.caption;
         if (back) {
-            // The press made this copy look newer than the server's: the next read brings the card in as it is now. Not over words of their own, which stand in the editor (195).
-            if (!own && !globalThis.svPhoneNew?.()) setTimeout(() => { if (post._baseAt && !_calPendingEdits[post.id] && !_calSaveInFlight[post.id]) { post.updated_at = post._baseAt; loadCalendarPosts({ background: true, quiet: true }); } }, 1500);
+            if (!own && !globalThis.svPhoneNew?.()) _calReadAgain(post);       // words of their own stand in the editor (195): those stay
             throw new Error('Your team changed this post a moment ago. Please look at it again.');
         }
         (calState.posts.find(p => p.id === post.id) || post).caption = fresh.caption;

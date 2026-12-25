@@ -526,6 +526,15 @@ function ok(c, m) { if (!c) { failures.push(m); console.error('FAIL  ' + m); } e
     ok(calm.back, 'a post he answered in full comes back to his list when he asks for a change on it after all');
     ok(calm.empty === 'Ready answer' && calm.typed === 'At 0:04/Keep it, watch on', 'the box for a change shows ready answers first, the second of the video with his words');
     ok(/team has to repair/.test(calm.stuck) && !/_/.test(calm.stuck), 'a post that cannot be saved says so without a code');
+    // Approve all: each part is compared with what he saw by itself, one that was looked at says nothing about the next.
+    const each = await p5.evaluate(async () => {
+      const p = { ...calState.posts[0], id: 'fits1', caption: 'Words', video_status: 'Kasper Approval', graphic_status: 'Kasper Approval', caption_status: 'Kasper Approval', thumbnail_url: 'https://example.com/a.jpg' }, all = ['video', 'graphic', 'caption'], was = _kasperReadOne;
+      const now = { ...p }, press = { slug: 'x', pid: p.id, comps: all, checked: 1, at: new Date().toISOString(), seen: Object.fromEntries(all.map((c) => [c, _kasperPartSeen(p, c)])) };
+      let reads = 0; _kasperReadOne = async () => { reads++; return { post: now }; };
+      const fits = _kasperFits(press, () => 'Client Approval', 'your approval'), go = (c) => fits([c]).then(() => 'goes', (e) => /thumbnail changed/.test(e.message) ? 'held' : e.message);
+      try { const video = await go('video'); now.thumbnail_url = 'https://example.com/b.jpg'; return [video, await go('graphic'), await go('caption'), await go('video'), reads].join(); } finally { _kasperReadOne = was; }
+    });
+    ok(each === 'goes,held,goes,goes,3', `Approve all holds a thumbnail that was replaced after the video was looked at (${each})`);
     // A day: a label and a planned post are two things, in those words, and the sheet says what comes where.
     await p5.evaluate(() => { navTo('calendar'); }); await sleep(900);
     await p5.locator('#svp .svp-tabs button', { hasText: 'Week' }).click(); await sleep(900);
@@ -932,6 +941,24 @@ function ok(c, m) { if (!c) { failures.push(m); console.error('FAIL  ' + m); } e
     ok(said[0] === 0 && /not sent/.test(said[1]) && said[2] === 1, `another client opened before the check came back: nothing goes out, and she is told (${said.join(', ')})`);
     await p8.close();
   }
+  {
+    const p8 = await at(390, 844, 'new');
+    await p8.evaluate(() => { const p = calState.posts[0]; p.video_status = 'For SMM Approval'; p.asset_url ||= 'https://example.com/v.mp4'; svpSmmReview(p.id, 'video'); }); await sleep(1500);
+    // Slow line, the words arrive and the status is refused: that message stays, with its question, and is not replaced by "not saved".
+    const half = await p8.evaluate(async () => {
+      const wait = (ms) => new Promise((r) => setTimeout(r, ms)), S = _calReviewState, p = calState.posts.find((x) => svpOne('#svp .svp-rvc:not([inert])').dataset.id === String(x.id)), k = p.id + '|video', stamp = _calReadFreshCardStamp, ask = window._calReviewRequestTweak, was = p.video_status;
+      _calReadFreshCardStamp = async () => ({ video_status: was }); hideToast();
+      window._calReviewRequestTweak = () => { S.saving[k] = true; setTimeout(() => { p.video_comments = [{ id: 'slow1', author: 'Lab', role: 'smm', is_tweak: true, audience: 'internal', round: 1, body: 'Slow words', created_at: new Date().toISOString() }]; S.errors[k] = 'This card changed'; S.saving[k] = false; }, 1500); };
+      document.querySelector('#svp .svp-rvc:not([inert]) [data-r=no]').click(); await wait(700);
+      const ta = document.querySelector('#svp .svp-askc textarea'); ta.value = 'Slow words'; ta.dispatchEvent(new Event('input', { bubbles: true })); document.querySelector('#svp .svp-askc .svp-main1').click(); await wait(3200);
+      const said = document.querySelector('.sv-toast-msg')?.textContent, note = Object.keys(JSON.parse(localStorage.getItem('sv-phone-smm-out') || '{}')).includes(k);
+      document.querySelector('.sv-toast-action')?.click(); await wait(700);
+      const out = [said, note, [...document.querySelectorAll('#svp .svp-ask .svp-main1')].some((b) => /Set to Tweaks Needed/.test(b.textContent))];
+      _calReadFreshCardStamp = stamp; window._calReviewRequestTweak = ask; localStorage.removeItem('sv-phone-smm-out'); return out;
+    });
+    ok(/half saved/.test(half[0]) && half[1] && half[2], `on a slow line a half saved change says so, and its button asks for Tweaks Needed (${half.join(', ')})`);
+    await p8.close();
+  }
 
   // An answer of hers that was cut off: told when the client opens again, also when the phone's file comes after the posts, one after the other.
   {
@@ -1170,6 +1197,17 @@ function ok(c, m) { if (!c) { failures.push(m); console.error('FAIL  ' + m); } e
       calState.view = view; await wait(50); return [asked, parts.every(Boolean), seen.join()];
     }, at);
     ok(/Your team is making the change/.test(team[0]) && team[1] && team[2] === 'true,', `client: a part that is with the team is shut, also one they answered just now (${team.join(' / ')})`);
+    // The team took the caption back a moment before the approval, and this phone has not heard of it: its new words stay off the screen.
+    const row = (route) => /[?&]id=eq\./.test(route.request().url()) && /select=[^&]*caption_status/.test(route.request().url()) ? route.fulfill({ status: 200, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: JSON.stringify([{ id: decodeURIComponent(route.request().url().match(/[?&]id=eq\.([^&]+)/)[1]), status: 'In Progress', video_status: 'Approved', graphic_status: 'Approved', caption_status: 'In Progress', caption: 'Unfinished team words' }]) }) : route.fallback();
+    await t.ctx.route(/\/rest\/v1\/calendar_posts\?/, row);
+    const back = await p.evaluate(async () => {
+      const q = svpCMine().find((x) => !x.ref && String(x.caption || '').trim()) || svpCMine()[0]; q.caption = 'Words they read'; q.caption_status = 'Client Approval'; svpTell('cal'); await new Promise((r) => setTimeout(r, 300));
+      let seen = 0; const look = setInterval(() => { if (/Unfinished team words/.test(document.body.innerText)) seen++; }, 15), why = await svpCApprove(q.id, 'caption');
+      const part = svpCItem(svpPost(q.id)).parts.find((x) => x.key === 'caption'); await new Promise((r) => setTimeout(r, 600)); clearInterval(look);
+      return [why, !!part && !part.hold, seen];
+    });
+    await t.ctx.unroute(/\/rest\/v1\/calendar_posts\?/, row);
+    ok(back[0] === 'Your team changed this post' && !back[1] && !back[2], `client: a caption taken back just before the approval is not approved, and its new words do not show (${back.join(' / ')})`);
     // A full phone: refused before anything goes out, so there is never half an answer.
     let out = 0; p.on('request', (r) => { if (r.method() === 'POST' && /\/(production-write|calendar-upsert|calendar-card-write)/.test(r.url())) out++; });
     const full = await p.evaluate(async () => {
