@@ -30,6 +30,34 @@ const same = (a, b, m) => ok(JSON.stringify(a) === JSON.stringify(b), m + (JSON.
     ok(names([], [bad({ scheduled_for: '2026-12-01T01:00:00Z', created_at: '2026-12-01T00:00:00Z' })]) === '', 'and not for ever: two weeks');
     ok(names([], [bad({ options: { card_id: 'c1', card_client: 'other' } })]) === '', "another client's card with the same id is not this one");
   }
+  // STILL GOING OUT (Sidney, 25 Dec 2026): a change asked after the post was made, while the post is still to go out.
+  {
+    const NOW = Date.parse('2026-12-24T12:00:00Z'), ask = (at, over) => ({ id: 'n', role: 'client', body: 'Please change <b>\nmore', is_tweak: true, created_at: at, ...over });
+    const card = (over) => ({ client: 'fixture', id: 'c1', name: 'Post one', scheduled_date: '2026-12-25', status: 'Tweaks Needed', video_status: 'Tweaks Needed', caption_status: 'Scheduled', video_tweaks: JSON.stringify([ask('2026-12-24T10:00:00Z')]), ...over });
+    const post = (over, o) => ({ id: 'r1', status: 'scheduled', scheduled_for: '2026-12-25T18:00:00Z', timezone: 'UTC', created_at: '2026-12-23T01:00:00Z', options: { card_id: 'c1', card_client: 'fixture', ...o }, ...over });
+    const find = (c, ig, tk) => U.changedCards(ig || [post()], tk || [], [c], NOW), told = (c, ig, tk) => find(c, ig, tk).length === 1;
+    const one = find(card(), [post({}, { facebook: { status: 'scheduled' } })], [post({ id: 't1' })])[0];
+    same([one.client, one.id, one.by, one.text, one.nets.map((n) => n.name).join()], ['fixture', 'c1', 'client', 'Please change <b>', 'instagram,facebook,tiktok'], 'the client asked for a change on a scheduled post: told, with their words and every network');
+    ok(told(card({ status: 'Approved', video_status: 'Approved', video_tweaks: [ask('2026-12-24T10:00:00Z', { done: true })] })), 'fixed and approved again: the post still carries the old version, so it is still told');
+    ok(!told(card({ video_tweaks: [ask('2026-12-22T10:00:00Z')] })), 'a change asked before the post was made is in that post already');
+    ok(!told(card(), [post({ created_at: '2026-12-24T11:00:00Z' })]), 'cancelled and scheduled again after the change: quiet');
+    ok(!told(card(), [post({}, { let_go: '2026-12-24T10:30:00Z' })]) && told(card(), [post({}, { let_go: '2026-12-24T09:00:00Z' })]), 'let go: quiet, until a newer change is asked');
+    ok(!U.changedCards([post({}, { let_go: '2026-12-24T10:30:00Z', facebook: { status: 'scheduled' } })], [], [card()], NOW).length, 'let go counts for every network of that post');
+    ok(!told(card(), [post({ status: 'posted' })]) && !told(card(), [post({ status: 'cancelled' })]) && !told(card(), [post({ scheduled_for: '2026-12-24T11:59:00Z' })]), 'nothing once it is out, cancelled or due');
+    ok(!told(card({ video_tweaks: [ask('2026-12-24T10:00:00Z', { deleted: true })] })) && !told(card({ video_tweaks: [ask('2026-12-24T10:00:00Z', { is_tweak: false })] })) && !told(card({ video_tweaks: 'not json' })), 'a removed request, a plain comment and unreadable notes are no change');
+    const quiet = find(card({ video_tweaks: [ask('2026-12-20T10:00:00Z')], video_status_at: '2026-12-24T10:00:00Z' }))[0];
+    ok(quiet && !quiet.by && !quiet.text, 'marked Tweaks Needed with no words: told, and an older request is not given as the reason');
+    ok(!one.todo && find(card({ status: 'Scheduled', video_status: 'Scheduled' }))[0].todo, 'a request on a card that still reads Scheduled: told, and it is said that nobody has it yet');
+    ok(!told(card({ status: 'Posted' })) && !told(card({ status: 'Archived' })) && !told(card({ client: 'other' })), 'not a card marked Posted, an archived one, or another client\'s');
+    ok(!/account|title/.test(JSON.stringify(one.nets)), 'and no account goes to the page');
+    // "Let it go out", kept on each post still to go; what the row knew stays, and one written meanwhile is not lost.
+    const rows = { instagram_uploads: [post({}, { facebook: { status: 'scheduled' } }), post({ id: 'old', scheduled_for: '2026-12-23T18:00:00Z' })], tiktok_uploads: [] };
+    const db = { from: (table) => { let want = null, patch = null; const q = { select: () => q, eq: (k, v) => { if (k === 'id') want = v; return q; }, not: () => q, order: () => q, limit: () => q, update: (v) => { patch = v; return q; }, contains: () => q, in: () => q, gte: () => q,
+      maybeSingle: async () => ({ data: rows[table].find((r) => r.id === want) || null, error: null }), then: (done) => { if (patch) Object.assign(rows[table].find((r) => r.id === want), patch); return Promise.resolve({ data: patch ? null : rows[table], error: null }).then(done); } }; return q; } };
+    const count = await U.letGo(db, { card_client: 'fixture', card_id: 'c1' }, NOW), o = rows.instagram_uploads[0].options;
+    ok(count === 1 && o.let_go === new Date(NOW).toISOString() && o.facebook.status === 'scheduled' && !rows.instagram_uploads[1].options.let_go, 'Let it go out is kept on the posts still to go, and nothing else of the row changes (' + count + ')');
+    ok(!U.changedCards(rows.instagram_uploads, [], [card()], NOW).length, 'after which nobody is told again');
+  }
   same(U.cardPosts([row({ status: 'cancelled' })]), {}, 'a cancelled post is not shown');
   same(U.cardPosts([row({ options: {} }), row({ options: { card_id: '__proto__' } })]), {}, 'a post with no card is not shown');
   const at = (t) => Date.parse(t), DAY = '2026-12-24T12:00:00Z';
