@@ -355,6 +355,15 @@ import { svpRvKept } from './460-phone-kasper.js';
     /* ---- the message ---- */
     let _svpFailAt = {}, _svpFailBox = null;      // the message on screen about a save, to take it back when it went through after all
     const svpSaidWhy = pid => { _svpFailAt[pid] = Date.now() + 2500; hideToast(); };    // a box just said why it was refused (480): no second message
+    // Something that was not saved is in now: "Saved", once nothing of that post is on its way any more.
+    async function _svpOver(box) {
+        for (let p; (p = _svpOnShow(box.pid)) ? _svpBusy(p) || _svpTrying.has(box.pid) || svpTrouble(box.pid) : _calSaveInFlight[box.pid];) {
+            await new Promise(r => setTimeout(r, 100));
+            if (_svpFailBox !== box || _toastEl !== box.el) return;
+        }
+        _svpFailBox = null;
+        if (_toastEl === box.el) _svpSaved();
+    }
     const _svpSaved = () => { if (_toastEl?.textContent !== 'Saved') svpSay('Saved'); };
     // The app's own check refused it: there is no room on this phone for the copy it keeps of a save (120). Trying again alone does not help.
     const svpNoRoom = why => /repair_storage|recovery copy|quota/i.test(why || '') ? 'This phone is full. Make some room, then try again.' : '';
@@ -370,7 +379,9 @@ import { svpRvKept } from './460-phone-kasper.js';
             if (!svpTrouble(pid)) return;
             if (svpMarkSeen(pid)) return hideToast();      // the open post says it itself
         }
-        const kept = _svpStorePut();
+        const kept = _svpStorePut(), many = navigator.onLine === false && kept && _toastEl && /\d posts\b/.test(_toastEl.textContent) && _toastEl.querySelector('.sv-toast-action')?.textContent === 'Undo' && _toastEl.querySelector('.sv-toast-msg');
+        // Several posts at once were changed just now: that message says it too, and its Undo stays under the finger.
+        if (many) { if (!/No internet/.test(many.textContent)) many.textContent += '. No internet, not saved yet'; _svpFailBox = { pid, el: _toastEl }; return; }
         svpSay(navigator.onLine === false ? kept ? 'No internet. Not saved yet.' : 'No internet, and this phone is full. Keep the app open.' : svpNoRoom(p?._saveError) || (/\b429\b|too many|service_unavailable|briefly unavailable/i.test(p?._saveError) ? 'The server is busy. Try again in a minute.' : `Not ${left?.edits.archived ? 'archived' : 'saved'}: ${_svpShort(p ? svpName(p) : left.name)}${p ? '' : ', ' + left.client}`), 'Try again', () => svpFix(pid), 9000);
         _svpFailBox = { pid, el: _toastEl };
     }
@@ -762,7 +773,7 @@ import { svpRvKept } from './460-phone-kasper.js';
             if (d.state === 'error' && _svpOutBusy.delete(pid)) return void _svpOut(pid);
             if (d.state === 'error') { if (!_svpSaves.size && (!p || svpTrouble(pid))) svpFailed(pid); }
             else if (d.state === 'saved' && it && !_svpSaves.size) svpLanded(pid);       // one part of several was refused: only the rest is in
-            else if (_svpFailBox?.pid === pid && !p?._saveError) { if (_toastEl === _svpFailBox.el) _svpSaved(); _svpFailBox = null; }
+            else if (_svpFailBox?.pid === pid && !p?._saveError) _svpOver(_svpFailBox);
         });
     });
     // After a while the app asks about what a refresh cut off (137). The post says it already.
