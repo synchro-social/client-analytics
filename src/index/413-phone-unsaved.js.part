@@ -41,7 +41,7 @@ import { svpRvKept } from './460-phone-kasper.js';
     };
     // false: this phone has no room for it.
     const _svpStorePut = () => { try { Object.keys(_svpStoreAll()).length ? localStorage.setItem(SVP_KEPT, JSON.stringify(_svpStore)) : localStorage.removeItem(SVP_KEPT); return true; } catch (e) { return false; } };
-    addEventListener('storage', e => { if (e.key === SVP_KEPT && e.newValue) { _svpStore = null; window.svpTell('cal'); } });
+    addEventListener('storage', e => { if (e.key === SVP_KEPT) { _svpStore = null; window.svpTell('cal'); } });
     // The posts stay a moment while another client is read: they are not this client's.
     const _svpOnShow = pid => calState.postsClient && calState.postsClient !== calState.client ? undefined : svpPost(pid);
     // On a client's own link only the names of days are kept.
@@ -83,7 +83,8 @@ import { svpRvKept } from './460-phone-kasper.js';
         const still = _calUnsentFields(p.id);
         if (it && !C.fromCache) { const over = Object.keys(it.edits).filter(k => _svpChosen(k) && !still.includes(k) && _svpIs(p, k, it.edits[k]) && !_svpAskOf(it, k, p)); if (over.length) _svpForget(pid, over); }
         const now = _svpStoreAll()[_svpKeyOf(pid)], out = { client: C.client, name: svpName(p), edits: { ...now?.edits }, was: { ...now?.was }, mine: { ...now?.mine }, asks: now?.asks };
-        for (const f of CAL_TEXT_FIELDS) { const d = _calTextDraftView(p, f); if (d) { if (f in out.edits) out.mine[f] = [...out.mine[f] || [], out.edits[f]]; out.edits[f] = d.text; if (d.meta?.base != null && !(f in out.was && out.mine[f]?.some(v => _svpSame(f, v, d.meta.base)))) out.was[f] = d.meta.base; } }
+        // Words that are what they started from are in already: another tab of this person saved them, and this one has not read them yet.
+        for (const f of CAL_TEXT_FIELDS) { const d = _calTextDraftView(p, f); if (d && !(d.meta?.base != null && _svpSame(f, d.meta.base, d.text))) { if (f in out.edits) out.mine[f] = [...out.mine[f] || [], out.edits[f]]; out.edits[f] = d.text; if (d.meta?.base != null && !(f in out.was && out.mine[f]?.some(v => _svpSame(f, v, d.meta.base)))) out.was[f] = d.meta.base; } }
         return Object.keys(out.edits).some(_svpChosen) ? out : null;
     }
     // Was it this person who set it to that, a moment earlier? Then nobody else changed it.
