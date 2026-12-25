@@ -3745,6 +3745,7 @@ import { svRsClientPolishOn, svRsStageOn } from './188-review-stage-switch.js';
             promise.catch(() => {});
             _calFlagPrefetch[key] = { at: Date.now(), promise };
         }
+        return _calFlagPrefetch[key].promise;
     }
     function _calTakePrefetchedFlag(flagKey) {
         const entry = _calFlagPrefetch[flagKey];

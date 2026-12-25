@@ -1,7 +1,7 @@
 import { _toastEl, dismissConfirm, hideToast } from './040-shared-briefs.js';
 import { svUsageDecision } from './042-core-usage-log.js';
 import { _syncviewStaffSignOut } from './100-onboarding-staff-controls.js';
-import { _calCaptionJobs, _calClearStaleApprovals, _calNormStatus, _calUpsertFetchPinned, _writeUiAppendRepairRef, _writeUiCompleteSourceRepairRefs, _writeUiPrincipalKey, _writeUiRecordFailure, computeOverallStatus } from './120-calendar-flags-write-repair.js';
+import { _calCaptionJobs, _calCardWriteOn, _calClearStaleApprovals, _calNormStatus, _calUpsertFetchPinned, _writeUiAppendRepairRef, _writeUiCompleteSourceRepairRefs, _writeUiPrincipalKey, _writeUiRecordFailure, computeOverallStatus } from './120-calendar-flags-write-repair.js';
 import { _calBumpThumbRev, _calCommentsFor, _calLinearUrlFor, _calMigratePostShape, _calNextTweakRound, _calPendingEdits, _calSaveInFlight, _calSetCommentsFor, _calShouldBumpThumbRevForGraphicStatus, calClientSlug, calState } from './130-calendar-model-cache.js';
 import { _svDraftClear, _svDraftClearIf, _svDraftNorm, _svDraftRead, _svDraftSave } from './131-core-html.js';
 import { _calArchivedAdd, _calGetPins, _calRefsForPost } from './134-calendar-prefs-mount.js';
@@ -88,30 +88,39 @@ import { svpRvKept } from './460-phone-kasper.js';
         return Object.keys(out.edits).some(_svpChosen) ? out : null;
     }
     /* What this person chose for a field in the last two minutes, in whichever tab: { 'person|post|field': [[value, at, it was
-       the last one to get in]] }, the newest last. A tab hears nothing of a save that another one finished. No longer than
-       that: a status comes round again, and then it can be someone else's. */
-    const SVP_CHOSE = 'svp_chose_v1', SVP_CHOSE_MS = 120000, _svpChoseHere = {};
+       the last one to get in, what the post said when they chose it]] }, the newest last. A tab hears nothing of a save that
+       another one finished. No longer than that: a status comes round again, and then it can be someone else's.
+       An own value from before a later own one got in, or from before someone else's was seen, that comes back is someone else's. */
+    const SVP_CHOSE = 'svp_chose_v1', SVP_CHOSE_MS = 120000, _svpChoseHere = {}, _svpInHere = {};
     const _svpChoseAll = () => { let all = null; try { all = JSON.parse(localStorage.getItem(SVP_CHOSE)); } catch (e) {} all ||= {}; for (const k in all) if (!(Date.now() - all[k].at(-1)[1] < SVP_CHOSE_MS)) delete all[k]; return all; };
     const _svpChoseId = (pid, f) => [svpWho(), pid, f].join('|');
     function _svpChose(pid, edits, isIn) {
         const all = _svpChoseAll();
         for (const f in edits) if (_svpChosen(f) && f[0] !== '_') {
-            const id = _svpChoseId(pid, f), v = _svpFlat(f, edits[f]), list = all[id] || [], old = list.find(x => x[0] === v);
-            if (isIn) { delete _svpChoseHere[id]; all[id] = (old ? list : [[v, Date.now()], ...list]).map(x => x[0] === v ? [v, Date.now(), 1] : x.slice(0, 2)); }
-            else if (_svpChoseHere[id] !== v || !old) { _svpChoseHere[id] = v; all[id] = [...list.filter(x => x !== old), [v, Date.now(), ...old?.slice(2) || []]].slice(-8); }      // else the same choice, tried again: it keeps its place
+            const id = _svpChoseId(pid, f), v = _svpFlat(f, edits[f]);
+            let list = all[id] || [], old = list.find(x => x[0] === v);
+            if (isIn) { delete _svpChoseHere[id]; _svpInHere[id] = v; all[id] = (old ? list : [[v], ...list]).map(x => x[0] === v ? [v, Date.now(), 1, x[3]] : [x[0], x[1], 0, x[3]]); }
+            else if (_svpChoseHere[id] !== v || !old) {      // else the same choice, tried again: it keeps its place
+                const seen = edits._calPriorStatus?.[f] ?? _calEditBase[pid]?.[f], from = seen === undefined ? null : _svpFlat(f, seen);
+                // The post said something that is none of theirs. What it said before their first choice only counts in a tab that has not heard of that one.
+                if (from !== null && !list.some(x => x[0] === from || x[3] === from && !list.some(y => y[0] === _svpInHere[id]))) { list = []; old = null; }
+                _svpChoseHere[id] = v; all[id] = [...list.filter(x => x !== old), [v, Date.now(), old?.[2] || 0, old ? old[3] : from]].slice(-8);
+            }
         }
         try { localStorage.setItem(SVP_CHOSE, JSON.stringify(all)); } catch (e) {}
     }
     // Does the server say what this person chose, nothing newer of theirs got in since, and did they choose `mine` after it?
     // Platforms never: two picks are put together (170).
+    const _svpChoseAt = (pid, f, v) => { const list = _svpChoseAll()[_svpChoseId(pid, f)] || [], a = list.findIndex(x => x[0] === _svpFlat(f, v)); return { list, a: a >= 0 && !list.slice(a + 1).some(x => x[2]) ? a : -1 }; };
     function _svpChoseIt(pid, f, now, mine) {
-        const list = _svpChoseAll()[_svpChoseId(pid, f)] || [], at = v => list.findIndex(x => x[0] === _svpFlat(f, v)), a = at(now);
-        return f !== 'platforms' && a >= 0 && at(mine) > a && Date.now() - list[a][1] < SVP_CHOSE_MS && !list.slice(a + 1).some(x => x[2]);
+        const { list, a } = _svpChoseAt(pid, f, now);
+        return f !== 'platforms' && a >= 0 && list.findIndex(x => x[0] === _svpFlat(f, mine)) > a && Date.now() - list[a][1] < SVP_CHOSE_MS;
     }
     /* Asked by the app (130) when the row, with their own last save in it, says something else for a field this person saved
-       themselves: is that a teammate's? Not while their own is not in yet, and never one of their own earlier choices. */
+       themselves: is that a teammate's? Not while their own is not in yet, and not their own last choice. The row is never older
+       than their last save here, so an earlier choice of theirs was put back by someone. */
     window.svpTheirs = (id, f, now) => !!window.svPhoneNew?.() && !_isClientLink && /^(scheduled_date|asset_url|thumbnail_url|platforms)$/.test(f)
-        && !(f in (_svpStoreAll()[_svpKeyOf(String(id))]?.edits || {})) && !(_svpChoseAll()[_svpChoseId(id, f)] || []).some(x => x[0] === _svpFlat(f, now));
+        && !(f in (_svpStoreAll()[_svpKeyOf(String(id))]?.edits || {})) && _svpChoseAt(id, f, now).a < 0;
     // Was it this person who set it to that, a moment earlier? Then nobody else changed it.
     const _svpOwn = (left, pid, k, now) => !!left.mine?.[k]?.some(v => _svpSame(k, v, now)) || _svpChoseIt(pid, k, now, left.edits[k]) || svTypedMine('cal', calClientSlug(calState.client), pid, k, now);
     // Asked by the app (170) before it says that someone else changed a text or a status.
@@ -593,6 +602,7 @@ import { svpRvKept } from './460-phone-kasper.js';
         entry.sending = true;
         try {
             if (!ask && !card || keys.some(k => /tweaks$|^comments$/.test(k)) || Object.keys(edits).some(k => /^_writeUi/.test(k))) throw Error('waits for its client');
+            _calCardWriteOn(slug).catch(() => {});        // read now, not between the work item and the post
             const read = await _calFreshRow(slug, pid, ask ? '*' : [...new Set(['id', ...CAL_WHOLE_CARD_STATUS_FIELDS, ...keys])].join(','));
             if (_writeUiPrincipalKey() !== me || !read) throw Error('not checked');
             now = read && read.row && _calMigratePostShape({ ...read.row }, { statusesOnly: !ask });

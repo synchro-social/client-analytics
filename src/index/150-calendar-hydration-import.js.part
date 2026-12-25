@@ -1414,6 +1414,17 @@ import { svArxMissing } from './186-archived-restore.js';
         }
     }
     try { window.addEventListener('online', _calV2OnBrowserOnline); } catch (e) {}
+    /* The last row of each post that came in live, for the check before a save (170, 413). Its read can have left before a
+       teammate's change and still answer after it. What came in live since is newer by the server's own stamp, and then these
+       fields count as it has them. Words it does not carry were not changed by it. */
+    const _calLiveRows = new Map();
+    // The new phone interface only. The normal version has the same gap: `!_isClientLink` alone switches it on there too.
+    const _calLiveCounts = () => !_isClientLink && !!globalThis.svPhoneNew?.();
+    function _calLiveSince(pid, row, fields) {
+        const live = _calLiveRows.get(String(pid));
+        if (!row || !(Date.parse(live?.updated_at) > Date.parse(row.updated_at))) return {};
+        return Object.fromEntries(fields.filter(f => live[f] != null && typeof live[f] !== 'object' || live[f] === null && /status$|_date$/.test(f)).map(f => [f, live[f]]));
+    }
     /* rearmOnly: re-check what is already waiting (a change that arrived
        while a load was running, serviced once the load is done) without
        recording a new change, so its card and version stay intact. */
@@ -1425,6 +1436,7 @@ import { svArxMissing } from './186-archived-restore.js';
             const arrivedAt = Date.now();
             const row = payload && payload.new && payload.new.id ? payload.new : null;
             svReactLive('calendar', row);
+            if (row && _calLiveCounts() && !(Date.parse(_calLiveRows.get(String(row.id))?.updated_at) > Date.parse(row.updated_at))) _calLiveRows.set(String(row.id), row);
             const stamp = row ? Date.parse(row.updated_at || '') : NaN;
             _calV2RtWaiting.push({ arrivedAt, id: row ? String(row.id) : '', stamp: isFinite(stamp) ? stamp : 0 });
             // Only foreign events count towards a storm; the echo of our own
@@ -1482,6 +1494,7 @@ import { svArxMissing } from './186-archived-restore.js';
         if (_calV2RtTimer) { clearTimeout(_calV2RtTimer); _calV2RtTimer = null; }
         _calV2RtWaiting = [];
         _calV2RtReadStamps = new Map();
+        _calLiveRows.clear();
         if (_calV2RetryTimer) { clearTimeout(_calV2RetryTimer); _calV2RetryTimer = null; }
         _calV2RetryAttempt = 0;
         const dropping = _calV2Channel;
@@ -2484,7 +2497,7 @@ import { svArxMissing } from './186-archived-restore.js';
         _calToggleImportField, _calToggleImportRow, _calToggleOrganizeMenu, loadCalendarPosts, onCalNameFind
     });
 export {
-  _calNameFind, _calNameKey, _calSortSub, CAL_CACHE_KEY_PREFIX, CAL_LOAD_TIMEOUT_MS, _calBgLoadInFlight, _calLoadPostsWithoutScreen, _calCacheRead, _calCacheWrite,
+  _calLiveCounts, _calLiveSince, _calNameFind, _calNameKey, _calSortSub, CAL_CACHE_KEY_PREFIX, CAL_LOAD_TIMEOUT_MS, _calBgLoadInFlight, _calLoadPostsWithoutScreen, _calCacheRead, _calCacheWrite,
   _calFetchDeliverableLinkRows, _calHydrateLinearMeta, _calIdentFromUrl, _calLinkAdoptTriedSet, _calLocalStatusAt,
   _calMarkLocalStatus, _calNextLoadSeq, _calOrganizeHtml, _calOrganizeShowStatus, _calOrganizeIsActive,
   _calOrganizeTriggerLabel, _calPruneLinearMetaForAuthority, _calRenderImportPick,

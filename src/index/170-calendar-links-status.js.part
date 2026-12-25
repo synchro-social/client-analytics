@@ -1,7 +1,7 @@
 import { svUsageDecision } from './042-core-usage-log.js';
 import { _calNativeDescRefreshSlot } from './241-create-post-description.js';
 import { svPlanDraft, svPlanDraftBack, svPlanForget, svPlanNumbers, svPlanOn, svPlanPicked } from './242-create-post-plan.js';
-import { loadCalendarPosts } from './150-calendar-hydration-import.js';
+import { _calLiveCounts, _calLiveSince, loadCalendarPosts } from './150-calendar-hydration-import.js';
 import { svLayerLocate, svLayerOpen, svLayerRelease } from './041-core-layers.js';
 import { svThumbZoomOpen, svThumbZoomClose } from './192-thumb-zoom.js';
 import { svCardDownloadBtnHtml } from './193-card-download.js';
@@ -10,7 +10,7 @@ import { CAL_SUPABASE_ANON_KEY, CAL_SUPABASE_URL, _svSyncStepper, _syncviewStaff
 import {
   CAL_COMPONENTS, CAL_REVIEW_COMPONENTS, CAL_STATUSES, CAL_TITLE_STATUSES,
   WRITE_UI_NO_WORK_ITEM_TEXT, _calClearStaleApprovals, _calNormStatus, _calUpsertFetchPinned,
-  _calPrefetchSaveGuards, _syncviewEfHeaders, _writeUiAdoptRepairAck, _writeUiAdoptReplayStatus, _writeUiAppendRepairRef,
+  _calCardWriteOn, _calPrefetchSaveGuards, _syncviewEfHeaders, _writeUiAdoptRepairAck, _writeUiAdoptReplayStatus, _writeUiAppendRepairRef,
   _writeUiCompleteSourceRepairRefs, _writeUiFailureSentence, _writeUiGatewayError,
   _writeUiLinkSlotSealedLive, _writeUiLinkSlotSealedNotice, _writeUiPrincipalKey,
   _writeUiBoardHinted, _writeUiPageBoard, _writeUiQueueDiagnostic, _writeUiRecordFailure, _writeUiRecordLanded,
@@ -3422,7 +3422,10 @@ import { svWhoHtml, svWhoName, svWhoNobody, svWhoPaint } from './199-who-has-it.
         _calUpsertFetchPinned(slug, { client: slug, post: Object.assign(row, words), comments_base_at: '' }, 'ui', '').catch(() => {});
     }
     // The stored row, whatever its status: { row } (null when there is none), or null when the server did not say.
+    // What came in live while it was read counts too, with its stamp to know which is newer (150).
     async function _calFreshRow(slug, pid, select, ms = CAL_CONFLICT_READ_TIMEOUT_MS) {
+        const live = _calLiveCounts();
+        if (live && select !== '*' && !/\bupdated_at\b/.test(select)) select += ',updated_at';
         if (typeof CAL_SUPABASE_URL !== 'string' || !CAL_SUPABASE_URL || !CAL_SUPABASE_ANON_KEY) return null;
         const ctl = new AbortController();
         _calFreshReads.add(ctl);
@@ -3433,7 +3436,9 @@ import { svWhoHtml, svWhoName, svWhoNobody, svWhoPaint } from './199-who-has-it.
             const resp = await fetch(url, { headers: { apikey: CAL_SUPABASE_ANON_KEY, Authorization: 'Bearer ' + CAL_SUPABASE_ANON_KEY, Accept: 'application/json' }, signal: ctl.signal });
             if (!resp.ok) return null;
             const rows = await resp.json();
-            return Array.isArray(rows) ? { row: rows.find(r => r && r.id === pid) || null } : null;
+            const row = Array.isArray(rows) && rows.find(r => r && r.id === pid) || null;
+            if (row && live) Object.assign(row, _calLiveSince(pid, row, Object.keys(row).filter(f => !/tweaks$|^comments$/.test(f))));
+            return Array.isArray(rows) ? { row } : null;
         } catch (e) { return null; }
         finally { clearTimeout(timer); _calFreshReads.delete(ctl); }
     }
@@ -3518,8 +3523,11 @@ import { svWhoHtml, svWhoName, svWhoNobody, svWhoPaint } from './199-who-has-it.
         const statusFields = ['status', 'video_status', 'graphic_status', 'caption_status'];
         const checkStatus = real.some(f => statusFields.includes(f)) && _calDesktopEditing();
         if (checkStatus) fields.push(...statusFields.filter(f => !fields.includes(f)));
+        // The new phone interface reads the switches of the save at the same time, so that nothing is waited for between its last look at what came in live and the first write.
+        const ready = real.length && _calLiveCounts() && Promise.allSettled([_calCardWriteOn(slug), _calPrefetchSaveGuards(slug)]);
         const fresh = real.length ? await _calFreshFields(slug, pid, fields) || await _calFreshPatient(slug, pid, fields) : null;
         if (fresh === false) return true;
+        if (ready) { await ready; if (fresh) Object.assign(fresh, _calLiveSince(pid, fresh, fields)); }
         let both = false;
         const held = [], shown = fresh && checkStatus && statusFields.every(f => f in fresh)
             ? _calMigratePostShape({ ...fresh }, { statusesOnly: true }) : null;
