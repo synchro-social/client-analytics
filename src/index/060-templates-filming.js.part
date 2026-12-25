@@ -2045,7 +2045,12 @@ import { _kasperRefreshTabCounts } from './322-core-kasper-tab-counts.js';
     function _fpBackHtml(form) { return _fpBack.has(form) ? _svDraftNoteHtml(`onclick="_fpDiscard('${_tplEscAttr(form)}')"`) : ''; }
     function _fpDiscard(form) { _fpFormClean(form, true); _fpRenderPage(); }
     function _fpBox(form, box, saved) { return _tplEscAttr(_fpDraft[form]?.[box] ?? saved); }
-    function _fpFormFailed(form, msg) { _fpFormError = { form, msg }; _fpStatusMsg = ''; }
+    function _fpFormFailed(form, msg) {
+        _fpFormError = { form, msg }; _fpStatusMsg = '';
+        if (currentNav === 'filming-plans') return;
+        if (form === 'add') _fpAddOpen = true; else _fpEditSlug = form;   // open when the person comes back
+        showToast('The filming plan was not saved. Your words are still there');
+    }
     // `form` is closed, or opened anew: its old message goes, and with `drop` the words in it.
     function _fpFormClean(form, drop) {
         if (drop) { delete _fpDraft[form]; _fpBack.delete(form); globalThis.svpKeep?.('plan', form, null); }
@@ -2375,7 +2380,8 @@ import { _kasperRefreshTabCounts } from './322-core-kasper-tab-counts.js';
     }
     function _fpRenderPage() {
         const content = document.getElementById('content');
-        if (content) { content.innerHTML = renderFilmingPlansView(); mountFilmingPlansView(); }
+        // The answer to a save can come when the person is on another page: that page is never drawn over.
+        if (content && currentNav === 'filming-plans') { content.innerHTML = renderFilmingPlansView(); mountFilmingPlansView(); }
     }
     // The new phone interface: the page with its failure and Try again. Nothing is asked for again by itself, that went on and on.
     function _fpFailed() {
@@ -2449,6 +2455,7 @@ import { _kasperRefreshTabCounts } from './322-core-kasper-tab-counts.js';
         const clientName = document.getElementById('fpAddClient')?.value?.trim() || '';
         const docUrl = document.getElementById('fpAddDoc')?.value?.trim() || '';
         if (!clientName || !docUrl) { _fpFormFailed('add', 'Choose a client and paste the Doc link.'); _fpRenderPage(); return; }
+        const from = window.svpOldOf?.()?.name;   // the new phone interface: the client in the header
         _fpSavingSlug = '__new';
         _fpFormClean('add');
         _fpSetStatus('Saving...');
@@ -2458,7 +2465,8 @@ import { _kasperRefreshTabCounts } from './322-core-kasper-tab-counts.js';
             _fpAddOpen = false;
             _fpFormClean('add', true);
             _fpQuery = clientName;
-            if (window.svpOldOf?.()?.name) window.svpOldPick(clientName);   // the new phone interface shows one client: the one of this plan
+            // The new phone interface shows one client: the one of this plan. A name that is not on the list becomes nobody's page, so then all plans show.
+            if (from && currentNav === 'filming-plans' && window.svpOldOf().name === from) window.svpOldPick(getClientRoster().find(n => calClientSlug(n) === calClientSlug(clientName)) || '');
             _fpSetStatus('Saved');
             if (typeof showToast === 'function') showToast('Filming plan saved');
         } catch (e) {
