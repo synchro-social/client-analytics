@@ -444,7 +444,7 @@ import { svpKName, svpSmmList, svpSmmReview } from './460-phone-kasper.js';
                     const a = e.target.closest('[data-a]')?.dataset.a;
                     if (!a || !sheet.open) return;
                     if (a === 'review') return svpGo('calendar', () => setTimeout(() => svpSmmReview(), 60));
-                    if (a === 'several' || a === 'settings') { const go = () => a === 'several' ? svpSelect() : svpCalSettings(name); return svpHere() === 'calendar' && calState.client === name && calState.postsClient === name ? (sheet.close(), go()) : svpOnClient(name, go); }
+                    if (a === 'several' || a === 'settings') { const go = () => a === 'several' ? svpSelect() : svpCalSettings(name); return svpHere() === 'calendar' && calState.client === name && calState.postsClient === name ? window.svpStep.leave(go) : svpOnClient(name, go); }
                     if (a === 'share') { _svpShare(name); return sheet.close(); }
                     if (a === 'notify') { sheet.close(); notifyClientOpen('calendar', { client: name }); const d = document.getElementById('notifyClientDialog'); return svpHold(() => !!d?.open, () => d.close()); }
                     window.svpStep.leave(() => { svSharedClientNote(name); navTo(a); });

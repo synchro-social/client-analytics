@@ -12,8 +12,8 @@ import { SVP_ICON, SVP_MON, svpAll, svpAt, svpCalm, svpEsc, svpGoes, svpHang, sv
 import { svpAskAgain, svpAskWhose, svpDayForget, svpDayKeep, svpDaysKept, svpFix, svpLine, svpTrouble, svpTroubleHtml, svpWho } from './413-phone-unsaved.js';
 import { svpDayPick, svpDaySheet, svpName, svpOwnStatus } from './415-phone-edit.js';
 import { _svpCal, svpCalPaint, svpDay, svpSorted, svpTrialWord } from './420-phone-calendar.js';
-import { svpSevDraw } from './426-phone-several.js';
-import { svpOpen } from './430-phone-post.js';
+import { svpSevDraw, svpSevOn, svpSevPick } from './426-phone-several.js';
+import { svpOpen, svpWent, svpWentHtml } from './430-phone-post.js';
 import { svpOnClient, svpPickFirst } from './450-phone-menu.js';
     /* THE NEW PHONE INTERFACE: Month and Week of the Calendar (420 owns the frame and the three words on top). Only the month
        or the week on show is built; the one beside it is built when a finger starts to pull it in. Planned posts are the app's
@@ -34,6 +34,8 @@ import { svpOnClient, svpPickFirst } from './450-phone-menu.js';
     /* ---- one post or one idea as a row ---- */
     // The status that holds the post back, and whose it is when it is only one part's.
     function _svpMonTag(p) {
+        const went = svpWent(p);
+        if (went?.bad) return svpWentHtml(went, went.card);      // it did not go out: that comes before every status
         if (!svpOwnStatus(p)) return svpTag(svpTrialWord(p), svTrialOut(p) ? 'On Trial' : 'N/A');
         const s = _calPillStatus(p, _calDeriveThumbInfo(p)), of = CAL_COMPONENTS.map(c => [c, svpShown(p, c)]).filter(x => x[1] !== 'N/A'), at = of.filter(x => x[1] === s);
         return svpTag((at.length === 1 && of.length > 1 ? COMP_LABELS[at[0][0]] + ': ' : '') + _calStatusLabel(s), s);
@@ -80,13 +82,13 @@ import { svpOnClient, svpPickFirst } from './450-phone-menu.js';
             el.innerHTML = days.map(d => d.slice(0, 7) === m ? `<button type="button" class="svp-mw-day" data-d="${d}"></button>` : '<span></span>').join('');
         }
         for (const b of svpAll('.svp-mw-day', el)) {
-            const d = b.dataset.d, posts = S.by.get(d) || [], ideas = S.ideas.get(d) || [], p = posts.find(svpPicUrl) || posts[0], pic = !!p && !!svpPicUrl(p), more = posts.length + ideas.length - 1, word = svDayLabel(d), bad = posts.some(q => svpTrouble(q.id)) || ideas.some(r => r.un) || !!_svpUnsavedOf('name@' + d);
+            const d = b.dataset.d, posts = S.by.get(d) || [], ideas = S.ideas.get(d) || [], p = posts.find(svpPicUrl) || posts[0], pic = !!p && !!svpPicUrl(p), more = posts.length + ideas.length - 1, word = svDayLabel(d), bad = posts.some(q => svpTrouble(q.id)) || ideas.some(r => r.un) || !!_svpUnsavedOf('name@' + d), out = !bad && posts.some(q => svpWent(q)?.bad);
             const html = `${p ? `<span class="svp-pic">${pic ? '' : svpIcon('graphic', 20)}</span>` : ideas.length ? `<span class="svp-pic svp-mw-idea">${svpIcon('idea', 20)}</span>` : ''}<em>${+d.slice(8)}</em>${more > 0 ? `<small>+${more}</small>` : ''}${word ? `<u>${svpEsc(word)}</u>` : ''}`;
             if (b._was !== html) { b._was = html; b.innerHTML = html; }
             if (pic) svpPicIn(b.firstChild, p, 54);
-            const say = [svpWhen(d), posts.length && posts.length + (posts.length === 1 ? ' post' : ' posts'), ideas.length && ideas.length + ' planned', word, bad && 'not saved'].filter(Boolean).join(', ');
+            const say = [svpWhen(d), posts.length && posts.length + (posts.length === 1 ? ' post' : ' posts'), ideas.length && ideas.length + ' planned', word, bad ? 'not saved' : out && 'a post did not go out'].filter(Boolean).join(', ');
             if (b.getAttribute('aria-label') !== say) b.setAttribute('aria-label', say);
-            b.classList.toggle('has', !!(p || ideas.length)); b.classList.toggle('is-now', d === S.today); b.classList.toggle('is-bad', bad);
+            b.classList.toggle('has', !!(p || ideas.length)); b.classList.toggle('is-now', d === S.today); b.classList.toggle('is-bad', bad || out);
             b.classList.toggle('is-sel', d === S.day); b.setAttribute('aria-pressed', d === S.day);
         }
     }
@@ -213,6 +215,8 @@ import { svpOnClient, svpPickFirst } from './450-phone-menu.js';
         svpOne('.svp-calmonth', S.root)._key = '';      // its grid is built for one month
         svpCalPaint(); _svpShowDay(svpOne('.svp-calmonth', S.root));
     }
+    // The day a finger was held on (426): the posts it picked stand under the month.
+    const svpMonthHeld = iso => { const S = _svpMon; if (_svpCal.tab !== 'month' || S.day === iso) return; S.day = iso; S.set = true; svpMonthPaint('month'); };
     // Online again: what could not be read is read now, without a tap.
     addEventListener('online', () => setTimeout(() => { if (svpHere() === 'calendar' && calState.client && !calState.loading && (calState.error || calState.staleNotice)) { loadCalendarPosts({ background: !!calState.posts.length, skipCache: true }); window.svpTell('cal'); } }, 600));
     svpOn(kind => { if (kind === 'out') try { sessionStorage.removeItem('svp-day-words'); } catch (e) {} });      // what waits to be saved goes in 413
@@ -251,15 +255,18 @@ import { svpOnClient, svpPickFirst } from './450-phone-menu.js';
         const el = _svpMon.list, all = _svpNoDate(), done = svpOne('p', el);
         _svpDayRows(svpOne('.svp-mw-rows', el), all, [], _isClientLink ? 'right' : 'cal');
         done.hidden = !!all.length;
+        svpSevDraw();
     }
     function _svpNoDateSheet() {
-        svpSheet({ label: 'No date yet', html: `<div class="svp-sh"><div><span class="svp-nm">No date yet</span>${_isClientLink ? '' : '<small>Tap a post to pick its day</small>'}</div></div><div class="svp-box svp-mw-list"><div class="svp-mw-rows"></div><p hidden>Every post has a day now.</p></div>`,
+        svpSheet({ label: 'No date yet', html: `<div class="svp-sh"><div><span class="svp-nm">No date yet</span>${_isClientLink ? '' : `<small>${calState.selectMode ? 'Tap the posts you want' : 'Tap a post to pick its day'}</small>`}</div></div><div class="svp-box svp-mw-list"><div class="svp-mw-rows"></div><p hidden>Every post has a day now.</p></div>${svpSevOn() ? '<div class="svp-ask"><button type="button" class="svp-main1">Done</button></div>' : ''}`,
             wire(el, sheet) {
+                const ok = svpOne('.svp-ask .svp-main1', el); if (ok) ok.onclick = () => sheet.close();
                 _svpMon.list = svpOne('.svp-mw-list', el); _svpNoDateDraw();
                 _svpMon.list.onclick = e => {
                     const fix = e.target.closest('[data-fix]'), id = e.target.closest('.svp-mw-row')?.dataset.k.slice(1);
                     if (fix) return svpFix(fix.dataset.fix);
                     if (!id) return;
+                    if (svpSevOn()) return svpSevPick(id);
                     if (!_isClientLink) return svpDaySheet(id);
                     sheet.close(); svpOpen(id);
                 };
@@ -425,4 +432,4 @@ import { svpOnClient, svpPickFirst } from './450-phone-menu.js';
         _svpDayWords({ key: 'idea:' + r.id, title: 'Change the planned post', un: _svpUnsavedOf('idea:' + r.id), sub: _svpDayName(day), words: title, kind, max, hint, where, yes: 'Save', more: _svpDayAct('move', 'cal', 'Move to another day') + _svpDayAct('drop', 'trash', 'Delete the planned post'), make: { a: 'idea', idea: r.id, day, was },
             act: a => { if (a === 'drop') drop(); else svpDayPick({ day, title: _svpIdeaWords(r).name, sub: 'Pick a day', then: move }); } });
     }
-export { _svpMonSlide, svpDayLook, svpDaySend, svpDaysBusy, svpMonthDay, svpMonthPaint };
+export { _svpMonSlide, svpDayLook, svpDaySend, svpDaysBusy, svpMonthDay, svpMonthHeld, svpMonthPaint };

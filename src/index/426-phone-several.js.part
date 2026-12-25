@@ -9,6 +9,7 @@ import { svpWish } from './413-phone-unsaved.js';
 import { svpDayPick } from './415-phone-edit.js';
 import { svpWriteMany, svpWriting } from './417-phone-words.js';
 import { _svpCal, svpCalToast, svpDay, svpSorted } from './420-phone-calendar.js';
+import { svpMonthHeld } from './425-phone-month.js';
 import { svpHoldAsk, svpRowHtml } from './432-phone-more.js';
     /* THE NEW PHONE INTERFACE: several posts at once. A long press on a post (Sheet, Month, Week), a long press on a day of
        the Month, or "Select posts" in the client's sheet (450) starts it; a tap then picks a post or lets it go. What is done
@@ -19,6 +20,7 @@ import { svpHoldAsk, svpRowHtml } from './432-phone-more.js';
     // 198 hands out days in the order of the posts on screen; it reads that from the old cards, which are not drawn here.
     window.svpOrder = () => svpSorted().map(p => p.id);
     const _svpPosts = n => n + (n === 1 ? ' post' : ' posts');
+    const _svpSevDay = iso => svpSorted().filter(p => svpDay(p) === iso).map(p => String(p.id));
     function svpSelect(...ids) {
         const S = _svpSev;
         if (_isClientLink || !_svpCal.root || !calState.client) return;
@@ -60,11 +62,15 @@ import { svpHoldAsk, svpRowHtml } from './432-phone-more.js';
         const S = _svpSev, sel = calState.selected || new Set(), box = S.box;
         if (!box) return;
         if (box.classList.contains('is-sev') !== S.on) box.classList.toggle('is-sev', S.on);
-        for (const c of svpAll('.svp-strip:not(.is-skel) .svp-card, .svp-mw-row[data-k^=p]', box)) {
+        // Also the list of posts without a day, a sheet over it (425).
+        const rows = '.svp-mw-row[data-k^=p]', list = svpOne('.svp-mw-list', svpRoot());
+        list?.classList.toggle('is-sev', S.on);
+        for (const c of [...svpAll('.svp-strip:not(.is-skel) .svp-card, ' + rows, box), ...svpAll(rows, list || document.createElement('i'))]) {
             const on = S.on && sel.has(c.dataset.id || c.dataset.k.slice(1)), b = svpOne('.svp-pic, .svp-mw-open', c);
             if (c.classList.contains('is-picked') !== on) c.classList.toggle('is-picked', on);
             if (b) S.on ? b.setAttribute('aria-pressed', on) : b.removeAttribute('aria-pressed');
         }
+        for (const b of svpAll('.svp-mw-day', box)) { const on = S.on && _svpSevDay(b.dataset.d).some(id => sel.has(id)); if (b.classList.contains('is-picked') !== on) b.classList.toggle('is-picked', on); }
         if (!S.on) return;
         const n = _svpSevIds().length, w = n ? _svpPosts(n) + ' picked' : 'Tap the posts you want';
         const say = S.top.firstChild; if (say.textContent !== w) say.textContent = w;
@@ -73,14 +79,21 @@ import { svpHoldAsk, svpRowHtml } from './432-phone-more.js';
     svpOn(kind => { if (kind === 'cal') _svpSevLook(); });
 
     /* ---- the finger: long press starts, a tap picks ---- */
-    const _svpSevAt = e => { const root = _svpCal.root, t = e.target; if (_isClientLink || !root || !root.contains(t)) return null; const c = t.closest('.svp-strip:not(.is-skel) .svp-card[data-id]'), r = t.closest('.svp-mw-row[data-k^=p]'), d = t.closest('.svp-mw-day'); return c ? { c, ids: [c.dataset.id] } : r && t.closest('.svp-mw-open') ? { c: r, ids: [r.dataset.k.slice(1)] } : d ? { day: d.dataset.d, ids: svpSorted().filter(p => svpDay(p) === d.dataset.d).map(p => String(p.id)) } : null; };
+    const svpSevOn = () => _svpSev.on;
+    function svpSevPick(pid) {
+        const id = svpPost(pid)?.id, sel = calState.selected;
+        if (!id) return;
+        sel.has(id) ? sel.delete(id) : sel.add(id);
+        svpSevDraw();
+    }
+    const _svpSevAt = e => { const root = _svpCal.root, t = e.target; if (_isClientLink || !root || !root.contains(t)) return null; const c = t.closest('.svp-strip:not(.is-skel) .svp-card[data-id]'), r = t.closest('.svp-mw-row[data-k^=p]'), d = t.closest('.svp-mw-day'); return c ? { c, ids: [c.dataset.id] } : r && t.closest('.svp-mw-open') ? { c: r, ids: [r.dataset.k.slice(1)] } : d ? { day: d.dataset.d, ids: _svpSevDay(d.dataset.d) } : null; };
     let _svpHold1 = null, _svpSevQuiet = 0;
     const _svpHoldEnd = () => { clearTimeout(_svpHold1?.t); _svpHold1 = null; };
     document.addEventListener('pointerdown', e => {
         _svpHoldEnd();
         const at = e.isPrimary && e.pointerType !== 'mouse' && _svpSevAt(e);
         if (!at || !at.ids.length) return;
-        _svpHold1 = { x: e.clientX, y: e.clientY, t: setTimeout(() => { _svpHold1 = null; _svpSevQuiet = performance.now() + 700; navigator.vibrate?.(12); svpSelect(...at.ids); }, 460) };
+        _svpHold1 = { x: e.clientX, y: e.clientY, t: setTimeout(() => { _svpHold1 = null; _svpSevQuiet = performance.now() + 700; navigator.vibrate?.(12); svpSelect(...at.ids); if (at.day) svpMonthHeld(at.day); }, 460) };
     }, true);
     document.addEventListener('pointermove', e => { const h = _svpHold1; if (h && Math.hypot(e.clientX - h.x, e.clientY - h.y) > 9) _svpHoldEnd(); }, true);
     for (const n of ['pointerup', 'pointercancel']) document.addEventListener(n, () => { _svpHoldEnd(); if (_svpSevQuiet) _svpSevQuiet = performance.now() + 350; }, true);
@@ -94,10 +107,7 @@ import { svpHoldAsk, svpRowHtml } from './432-phone-more.js';
         if (!_svpSev.on || at.day) return;                              // a day shows its posts
         if (at.c.dataset.id && at.c.dataset.id !== _svpCal.ids[_svpCal.here]) return;      // the edge of the next card: go there first
         e.stopPropagation(); e.preventDefault();
-        const id = svpPost(at.ids[0])?.id, sel = calState.selected;
-        if (!id) return;
-        sel.has(id) ? sel.delete(id) : sel.add(id);
-        svpSevDraw();
+        svpSevPick(at.ids[0]);
     }, true);
 
     /* ---- what can be done with them ---- */
@@ -154,4 +164,4 @@ import { svpHoldAsk, svpRowHtml } from './432-phone-more.js';
         svpSay(`Writing ${n} caption${n === 1 ? '' : 's'}`, 'Stop', () => _calCancelBulkCaption(), 8000);
         run.finally(() => { svpWriteMany(_svpSevWrites = false); window.svpTell('cal'); });
     }
-export { svpSelect, svpSevDraw };
+export { svpSelect, svpSevDraw, svpSevOn, svpSevPick };

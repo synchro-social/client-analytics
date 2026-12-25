@@ -107,7 +107,7 @@ import { svpOnClient } from './450-phone-menu.js';
                 : letter && words ? '' : `<button type="button" data-w="write">${words ? 'Rewrite or copy' : 'Write it for me'}</button>`;
             if (html !== was) { was = html; foot.innerHTML = html; }
         };
-        foot.addEventListener('pointerdown', e => { if (e.target.closest('[data-w=stop]')) e.preventDefault(); });   // the keyboard stays
+        foot.addEventListener('mousedown', e => { if (e.target.closest('[data-w=stop]')) e.preventDefault(); });   // the keyboard stays (refusing pointerdown takes the tap away in Safari)
         foot.onclick = e => {
             const w = e.target.closest('[data-w]')?.dataset.w;
             if (w === 'write') svpWriteSheet(pid, letter);

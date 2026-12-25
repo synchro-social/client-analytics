@@ -46,8 +46,9 @@
         #svp .svp-sev.is-bar button:active { background: var(--svp-press); }
         #svp .is-sev .svp-card > .svp-pic::after, #svp .is-sev .svp-mw-row[data-k^=p] .svp-pic::after { content: ''; position: absolute; z-index: 3; left: 12px; top: 12px; width: 32px; height: 32px; border-radius: 10px; background: var(--svp-picbtn); box-shadow: inset 0 0 0 2px var(--svp-onpic); }
         #svp .is-sev .svp-mw-row[data-k^=p] .svp-pic::after { left: 6px; top: 6px; width: 26px; height: 26px; border-radius: 8px; }
-        #svp .is-sev .is-picked .svp-pic::after { background: var(--svp-main) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12.5l4.500 4.500L19 7.500'/%3E%3C/svg%3E") center/68% no-repeat !important; }
-        html.sv-phone-new[data-theme="dark"] #svp .is-sev .is-picked .svp-pic::after { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12.5l4.500 4.500L19 7.500'/%3E%3C/svg%3E") !important; }
+        #svp .is-sev .svp-mw-day.is-picked::after { content: ''; position: absolute; z-index: 3; right: 4px; top: 4px; width: 20px; height: 20px; border-radius: 6px; }
+        #svp .is-sev .svp-mw-day.is-picked::after, #svp .is-sev .is-picked .svp-pic::after { background: var(--svp-main) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12.5l4.500 4.500L19 7.500'/%3E%3C/svg%3E") center/68% no-repeat !important; }
+        html.sv-phone-new[data-theme="dark"] #svp .is-sev :is(.svp-mw-day.is-picked, .is-picked .svp-pic)::after { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12.5l4.500 4.500L19 7.500'/%3E%3C/svg%3E") !important; }
         #svp .is-sev .svp-play { visibility: hidden; }
         #svp .is-sev :is(.svp-card .svp-bars, .svp-card .svp-meta) { opacity: .6; }
         #svp .is-sev .svp-mw-open > i { visibility: hidden; }
