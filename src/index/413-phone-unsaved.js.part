@@ -456,6 +456,7 @@ import { svpRvKept } from './460-phone-kasper.js';
     // Try again for several: all of them, and then one message of what is left.
     async function _svpFixAll(ids) {
         const on = ids.filter(id => _svpOnShow(id) && svpTrouble(id) === 'fail' && !_svpTrying.has(id));
+        if (!on.length) return svpFix(ids[0]);              // another client is open, or it is in after all
         on.forEach(id => _svpTrying.add(id)); window.svpTell('cal');
         await Promise.all(on.map(id => svpRetry(id).catch(() => {}).finally(() => { _svpTrying.delete(id); })));
         window.svpTell('cal');
