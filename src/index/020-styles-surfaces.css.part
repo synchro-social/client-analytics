@@ -6873,8 +6873,9 @@
             .ca-onb .cb-mount { padding-left: 0; }
             .ca-input { font-size: 16px; min-height: 44px; }
             .ca-editbar { flex-wrap: wrap; bottom: 8px; padding-bottom: calc(10px + env(safe-area-inset-bottom, 0px)); }
-            /* On a phone the bar is just Cancel and Save; a refused save still explains itself above. */
+            /* On a phone the bar is just Cancel and Save, and over them what became of the save. */
             .ca-editnote { display: none; }
+            .ca-editbar .ca-msg { flex: 1 0 100%; margin: 0; }
             .ca-editbar .cc-btn { flex: 1; min-height: 44px; }
             .ca-hist-row { flex-direction: column; gap: 2px; }
         }
