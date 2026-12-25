@@ -476,7 +476,7 @@ import { svpName } from './415-phone-edit.js';
             // The frame has its size one picture later (fits).
             requestAnimationFrame(() => requestAnimationFrame(async () => {
                 if (land !== mine) return;
-                await svpMove(n, [first, high()]).finished;
+                if (box.isConnected) await svpMove(n, [first, high()]).finished;      // gone when it did not load (no internet): nothing to grow into
                 if (land !== mine) return;
                 el.classList.remove('is-fly'); a.style.visibility = '';
                 await svpMove(n, [{ opacity: 1 }, { opacity: 0 }], 120).finished;
