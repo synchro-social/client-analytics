@@ -1267,6 +1267,9 @@
            skeleton takes the same spacing. test/calendar-sheet-fit-window-browser.js. */
         @media (min-width: 768px) {
             html.sv-sheet-fit:not(.boot-client):not(.sv-staff-phone) body.cal-page .main:has(#calView:not([data-pocket-staff-phone]) .cal-organizer-strip) { padding-top: 6px; padding-bottom: 0; }
+            /* Month, Week and Trials keep the toolbar where the Sheet has it: the tabs jumped 12px at every switch. */
+            html.sv-sheet-fit:not(.boot-client):not(.sv-staff-phone) body.cal-page .main:has(#calView:not([data-pocket-staff-phone]):not(.cal-embedded)) { padding-top: 6px; }
+            html.sv-sheet-fit:not(.boot-client):not(.sv-staff-phone) body.cal-page #calView:not([data-pocket-staff-phone]):not(.cal-embedded) > .cal-toolbar { padding-top: 6px; }
             html.sv-sheet-fit.boot-client .main:has(#calView .cal-organizer-strip) { padding-top: 16px; padding-bottom: 0; }
             html.sv-sheet-fit:not(.sv-staff-phone) #calView:not([data-pocket-staff-phone]):has(.cal-organizer-strip) { padding-bottom: 8px; }
             html.sv-sheet-fit:not(.sv-staff-phone) #calView:not([data-pocket-staff-phone]):has(.cal-organizer-strip) > .cal-toolbar { margin-top: 0; margin-bottom: 2px; padding-top: 6px; padding-bottom: 6px; }
@@ -1283,6 +1286,8 @@
             html.sv-sheet-fit:not(.sv-staff-phone) #calView[data-zoom="l"]:not([data-pocket-staff-phone]) { --cal-thumb-h: var(--cal-fit-thumb-h, 340px); }
             html.sv-sheet-fit:not(.sv-staff-phone) #calView:not([data-pocket-staff-phone]) :is(.cal-card-status-row, .cal-sk-status-row) { margin-top: 4px; }
             html.sv-sheet-fit:not(.sv-staff-phone) #calView:not([data-pocket-staff-phone]) .cal-card-substatus-row { margin-top: 3px; }
+            /* An empty link box is as high as a filled one, so the rows below stand level from card to card. */
+            html.sv-sheet-fit:not(.sv-staff-phone) #calView:not([data-pocket-staff-phone]) .cal-organizer-strip :is(.cal-link-input, .cal-link-pill-open) { height: 31px; padding-block: 0; }
             html.sv-sheet-fit:not(.sv-staff-phone) #calView:not([data-pocket-staff-phone]) .cal-sk-status-row { padding-top: 3px; }
             /* The smallest size, compact: shorter rows, three collapsed caption lines (170 reads --cal-cap-rows),
                slimmer status pills. */
@@ -1320,6 +1325,7 @@
             html.sv-sheet-fit:not(.boot-client):not(.sv-staff-phone) body.cal-page #calView:not([data-pocket-staff-phone]):not(.cal-embedded) .cal-organizer-wrap .cal-sk-copy { height: calc(107px + 18px * (var(--cal-cap-rows, 5) - 5)); }
             html.sv-sheet-fit:not(.boot-client):not(.sv-staff-phone) body.cal-page #calView:not([data-pocket-staff-phone]):not(.cal-embedded) .cal-organizer-wrap .cal-sk-field { height: calc(30px + 6px * var(--cal-fit-air, 0)); }
             html.sv-sheet-fit:not(.boot-client):not(.sv-staff-phone) body.cal-page #calView:not([data-pocket-staff-phone]):not(.cal-embedded) .cal-organizer-wrap .cal-sk-field.is-date { height: calc(29px + 6px * var(--cal-fit-air, 0)); }
+            html.sv-sheet-fit:not(.boot-client):not(.sv-staff-phone) body.cal-page #calView:not([data-zoom="xs"]):not([data-pocket-staff-phone]):not(.cal-embedded) .cal-organizer-wrap :is(.is-date + .cal-sk-field, .is-date + .cal-sk-field + .cal-sk-field) { height: calc(31px + 6px * var(--cal-fit-air, 0)); }
             html.sv-sheet-fit:not(.boot-client):not(.sv-staff-phone) body.cal-page #calView:not([data-pocket-staff-phone]):not(.cal-embedded) .cal-organizer-wrap .cal-sk-setall { height: calc(27px + 6px * var(--cal-fit-air, 0)); }
             html.sv-sheet-fit:not(.boot-client):not(.sv-staff-phone) body.cal-page #calView:not([data-pocket-staff-phone]):not(.cal-embedded) .cal-organizer-wrap .cal-sk-status { height: calc(21px + 6px * var(--cal-fit-air, 0)); }
             html.sv-sheet-fit:not(.boot-client):not(.sv-staff-phone) body.cal-page #calView[data-zoom="xs"]:not([data-pocket-staff-phone]):not(.cal-embedded) .cal-organizer-wrap .cal-sk-copy { height: calc(67px + 18px * (var(--cal-cap-rows, 3) - 3)); }
@@ -1329,7 +1335,8 @@
             html.sv-sheet-fit:not(.boot-client):not(.sv-staff-phone) body.cal-page #calView:not([data-pocket-staff-phone]):not(.cal-embedded) .cal-organizer-wrap { margin-top: var(--cal-fit-drop, 0px); }
             html.sv-sheet-fit:not(.boot-client):not(.sv-staff-phone) body.cal-page #calView[data-fit-few]:not([data-pocket-staff-phone]):not(.cal-embedded) #calStrip { justify-content: center; padding-right: var(--cal-strip-bleed); }
             html.sv-sheet-fit:not(.boot-client):not(.sv-staff-phone) body.cal-page #calView[data-fit-few]:not([data-pocket-staff-phone]):not(.cal-embedded) #calStrip::after { content: none; }
-            html.sv-sheet-fit:not(.boot-client):not(.sv-staff-phone) body.cal-page #calView[data-fit-measuring]:not([data-pocket-staff-phone]):not(.cal-embedded) #calStrip > .cal-card { content-visibility: visible; }
+            html.sv-sheet-fit:not(.boot-client):not(.sv-staff-phone) body.cal-page #calView[data-fit-measuring=""]:not([data-pocket-staff-phone]):not(.cal-embedded) #calStrip > .cal-card,
+            html.sv-sheet-fit:not(.boot-client):not(.sv-staff-phone) body.cal-page #calView[data-fit-measuring="tall"]:not([data-pocket-staff-phone]):not(.cal-embedded) #calStrip > .cal-card[data-fit-tall] { content-visibility: visible; }
         }
         .cal-card { position: relative; flex: 0 0 var(--cal-card-w, 420px); background: var(--white); border: 1px solid var(--border); border-radius: 14px; transition: box-shadow 0.12s, border-color 0.12s; overflow: hidden; display: flex; flex-direction: column; }
         .cal-card:hover { box-shadow: 0 4px 14px var(--sv-shadow-rgba-0-0-0-0_07); }
@@ -1542,6 +1549,8 @@
             display: inline-flex; align-items: center; justify-content: center; cursor: pointer; opacity: 0;
             transition: opacity 0.15s, color 0.15s, background 0.15s; border: 0; padding: 0; }
         .cal-card:hover :is(.cal-card-link, .cal-card-hist) { opacity: 1; }
+        /* The corner buttons and the Promo mark share a corner: while the buttons show, the mark steps aside. */
+        @media (hover: hover) { #calStrip > .cal-card:hover > .cal-card-grip ~ .cal-card-thumb > .sv-pm-badge.tl { opacity: 0; } }
         .cal-card :is(.cal-card-link, .cal-card-hist, .cal-card-del):focus-visible { opacity: 1; outline: 2px solid var(--focus-ring); outline-offset: 2px; transition: none; }
         :is(.cal-card-link, .cal-card-hist):hover { color: var(--text-primary); }
         .cal-card-link.copied { background: var(--sv-bg-dcfce7); color: var(--sv-fg-15803d); opacity: 1; }
@@ -1718,6 +1727,7 @@
             max-height: max(96px, calc(var(--cal-thumb-h, 184px) - 44px)); border-radius: 7px; }
         #calView .cal-recovery:empty { display: none; }
         #calView .cal-recovery > * { flex: none; }
+        .cal-native-name-row > .sv-draft-note { margin-bottom: 10px; }
         #calView .cal-recovery .sv-draft-note { margin: 0; padding: 5px 8px; justify-content: space-between;
             background: var(--white); border: 1px solid var(--border); border-radius: 7px;
             color: var(--text-primary); font-size: .72rem; font-weight: 600; }
@@ -3763,6 +3773,8 @@
         #calView .cal-week-card .cal-fld-substatus-trigger { height: 22px; font-size: 0.7rem; }
         #calView .cal-week-card .cal-fld-substatus-comp { position: static; width: auto; height: auto; flex: 1 1 auto; min-width: 0; clip-path: none; text-overflow: ellipsis; }
         #calView .cal-week-card .cal-fld-substatus-label { flex: none; }
+        /* On a small laptop the part's name was cut to "Th..." and "Ca...". The picture beside it says the same. */
+        @media (min-width: 768px) and (max-width: 1200px) { #calView .cal-week-card .cal-fld-substatus-comp { font-size: 0; } }
         /* Month: the width of the grid decides (a card is a seventh of it, less 17px). A wide day names the parts; a narrow one
            stands the card up. One container for the grid: one for each day doubled the time a month takes to draw. */
         @media (min-width: 768px) {
@@ -3869,6 +3881,10 @@
                 > :is([data-cal-view="month"], [data-cal-view="week"]).active) {
                 scroll-padding-top: 226px;
             }
+            /* The bar stands 12px higher where the Sheet fits the window, and so do the rows below it. */
+            html.sv-sheet-fit:not(.boot-client):not(.sv-staff-phone) body.cal-page #calView:not([data-pocket-staff-phone]):not(.cal-embedded) > .cal-toolbar.is-picker-shell:has(:is([data-cal-view="month"], [data-cal-view="week"]).active) { top: 66px; }
+            html.sv-sheet-fit:not(.boot-client):not(.sv-staff-phone) body.cal-page #calView:not([data-pocket-staff-phone]):not(.cal-embedded):has(> .cal-toolbar.is-picker-shell) #calBody .cal-month-header { top: 134px; }
+            html.sv-sheet-fit:not(.boot-client):not(.sv-staff-phone) body.cal-page #calView:not([data-pocket-staff-phone]):not(.cal-embedded):has(> .cal-toolbar.is-picker-shell) #calBody .cal-month-heads { top: 182px; }
         }
 
         @media (min-width: 1120px) {

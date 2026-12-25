@@ -2243,6 +2243,14 @@
       "ci": "representative"
     },
     {
+      "file": "calendar-sheet-return-browser.js",
+      "route": "isolated_browser",
+      "required_for_release": true,
+      "required_inputs": "Installed repository Playwright and Chromium; every backend call answered locally, fictional test client and cards, no hosted credentials. Coming back to the staff Sheet from Month or Week does not measure every card again and gives the same sizes, while another window height does; the view buttons stay at one height in every view and Month's rows start under the bar; empty and filled link rows are equally tall; a narrow Week does not cut a status label; the promo mark steps aside for the corner buttons.",
+      "reproduce": "node test/calendar-sheet-return-browser.js (after repository Playwright/Chromium setup)",
+      "ci": "representative"
+    },
+    {
       "file": "calendar-sheet-quick-repaint-browser.js",
       "route": "isolated_browser",
       "required_for_release": true,
