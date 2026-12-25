@@ -67,7 +67,7 @@ import { svpPlatforms, svpWorkFiles } from './434-phone-extras.js';
                     if (c) {
                         if (c.getAttribute('aria-checked') === 'true') return;
                         svpAll('[data-color]', el).forEach(b => b.setAttribute('aria-checked', b === c));
-                        return _calSetCardColor(null, pid, c.dataset.color);
+                        return String(svpPost(pid)?.color || '') === c.dataset.color ? svpStay(pid, { color: c.dataset.color }) : _calSetCardColor(null, pid, c.dataset.color);
                     }
                     if (!a || !svpPost(pid)) return;
                     if (a === 'open') return void setTimeout(() => then(() => {}), 60);
