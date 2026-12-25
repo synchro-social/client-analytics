@@ -2,7 +2,7 @@ import { _toastEl, dismissConfirm, hideToast } from './040-shared-briefs.js';
 import { _syncviewStaffSignOut } from './100-onboarding-staff-controls.js';
 import { _calNormStatus, _calUpsertFetchPinned, _writeUiAppendRepairRef, _writeUiCompleteSourceRepairRefs, _writeUiPrincipalKey, _writeUiRecordFailure, computeOverallStatus } from './120-calendar-flags-write-repair.js';
 import { _calBumpThumbRev, _calLinearUrlFor, _calMigratePostShape, _calPendingEdits, _calSaveInFlight, _calShouldBumpThumbRevForGraphicStatus, calClientSlug, calState } from './130-calendar-model-cache.js';
-import { _svDraftClear, _svDraftClearIf, _svDraftNorm, _svDraftRead } from './131-core-html.js';
+import { _svDraftClear, _svDraftClearIf, _svDraftNorm, _svDraftRead, _svDraftSave } from './131-core-html.js';
 import { _calArchivedAdd, _calGetPins, _calRefsForPost } from './134-calendar-prefs-mount.js';
 import { _svTypedRead, svTypedDrop, svTypedMine, svTypedSaved } from './137-core-typed-boxes.js';
 import { _calPushStatusToLinear } from './140-calendar-legacy-outbox.js';
@@ -461,6 +461,9 @@ import { svpOnClient } from './450-phone-menu.js';
             it.edits[k] = edits[k];
             const was = typed[k]?.base ?? it.was[k] ?? _calEditBase[pid]?.[k] ?? edits._calPriorStatus?.[k];
             if (was !== undefined) it.was[k] = was;
+            // Words the app wrote do not pass through the box: the copy kept of what was typed before (131) must not come back over them.
+            const d = !replay && CAL_TEXT_FIELDS.includes(k) && _svDraftRead('cal', slug, pid, k);
+            if (d && !_svpSame(k, d.text, edits[k])) _svDraftSave('cal', slug, pid, k, edits[k], d.meta);
         }
         _svpStorePut();
         _svpSlow(String(pid));
