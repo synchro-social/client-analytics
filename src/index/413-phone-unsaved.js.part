@@ -9,7 +9,7 @@ import { _svTypedRead, svTypedDrop, svTypedMine, svTypedSaved } from './137-core
 import { _calPostLinearComment, _calPushStatusToLinear } from './140-calendar-legacy-outbox.js';
 import { _calCacheKey, _calCacheWrite, _calLiveSince, _calMarkLocalStatus, loadCalendarPosts } from './150-calendar-hydration-import.js';
 import { _calIsBlankId, _calRenderBody, _calStatusLabel } from './160-calendar-organize-ui.js';
-import { CAL_TEXT_FIELDS, CAL_WHOLE_CARD_STATUS_FIELDS, _calApplyClearSentinels, _calAwaitCardSave, _calBaseAfterSave, _calBothPlatforms, _calConflictResolve, _calConflicts, _calDropChoice, _calDropUnsent, _calEditBase, _calFlushCardSave, _calForgetUnsent, _calFreshFields, _calFreshRow, _calInflightNote, _calIsAlfredBlock, _calNoteEditBase, _calParkEditsForClient, _calParkedEdits, _calRestoreParkedEdits, _calRetrySave, _calReviewBlockReason, _calSaveFailure, _calSendAgain, _calSetCardStatus, _calTextDraftDiscard, _calTextDraftView, _calUnsentFields, _calUnsentKeys } from './170-calendar-links-status.js';
+import { CAL_TEXT_FIELDS, CAL_WHOLE_CARD_STATUS_FIELDS, _calApplyClearSentinels, _calAwaitCardSave, _calBaseAfterSave, _calBothPlatforms, _calClientPartLocked, _calConflictResolve, _calConflicts, _calDropChoice, _calDropUnsent, _calEditBase, _calFlushCardSave, _calForgetUnsent, _calFreshFields, _calFreshRow, _calInflightNote, _calIsAlfredBlock, _calNoteEditBase, _calParkEditsForClient, _calParkedEdits, _calRestoreParkedEdits, _calRetrySave, _calReviewBlockReason, _calSaveFailure, _calSendAgain, _calSetCardStatus, _calTextDraftDiscard, _calTextDraftView, _calUnsentFields, _calUnsentKeys } from './170-calendar-links-status.js';
 import { CAL_BULK_ARCHIVE_CONCURRENCY, _calArchiveOne, _calArchivedToast, _calReviewState, _calRunPooled } from './180-calendar-native-post-media.js';
 import { _trlFind, _trlFresh, _trlShape, _trlTextKey, _trlTextPut, _trlTextWrite } from './189-trial-reels-card.js';
 import { _calCommentRole, _calCurrentAuthor, _calCurrentAuthorId, _calMergeCommentLists, _calMintCommentId } from './190-calendar-approval-comments.js';
@@ -21,7 +21,8 @@ import { svpCalShow } from './420-phone-calendar.js';
 import { svpDayLook, svpDaySend, svpDaysBusy } from './425-phone-month.js';
 import { svpMarkSeen, svpOpenPid } from './430-phone-post.js';
 import { svpOnClient } from './450-phone-menu.js';
-import { svpRvKept } from './460-phone-kasper.js';
+import { svpRvKept, svpSmmTells } from './460-phone-kasper.js';
+import { svpCTaken } from './470-phone-client.js';
     /* THE NEW PHONE INTERFACE: a change of a post that did not save. The app keeps words that are typed (131) and sends a
        status or a day that a refresh cut off by itself (137). What it lacks is here: every save that leaves is written down on
        this phone, for its person, client and post, until the server has exactly that or the person lets it go. The last thing
@@ -364,9 +365,13 @@ import { svpRvKept } from './460-phone-kasper.js';
     const svpAskWhose = (post, all, act) => { const html = all => all.map(([a, b, c]) => `<h3>${svpEsc(a)}</h3><b>Yours</b><p>${svpEsc(b)}</p><b>Theirs</b><p>${svpEsc(c)}</p>`).join(''); _svpAskSheet(post, 'Someone else changed this too', typeof all === 'function' ? () => html(all()) : html(all), 'Use theirs', 'Keep mine', act); };
     function _svpChoose(pid) {
         let all, kept = false;
-        const ask = () => { const left = svpUnsaved(pid), now = svpClash(pid, left); all = Object.fromEntries(Object.entries(now).map(([k, c]) => [k, c.theirs])); return Object.keys(now).map(k => [_svpName(k) || k, _svpWords(k, now[k].mine) + _svpAskSays(left, k), _svpWords(k, now[k].theirs)]); };
+        // A caption that went back to the team: a client is not shown its new words to choose between (470).
+        const shut = () => _isClientLink && svpClash(pid).caption && _calClientPartLocked(_svpOnShow(pid), 'caption');
+        if (shut()) return svpCTaken(pid, svpClash(pid).caption.mine);
+        const ask = () => { if (shut()) { setTimeout(() => _svpChoose(pid)); return []; } const left = svpUnsaved(pid), now = svpClash(pid, left); all = Object.fromEntries(Object.entries(now).map(([k, c]) => [k, c.theirs])); return Object.keys(now).map(k => [_svpName(k) || k, _svpWords(k, now[k].mine) + _svpAskSays(left, k), _svpWords(k, now[k].theirs)]); };
         // Away from the Calendar nothing newer comes in by itself: the server is asked what it says now.
         const slug = calClientSlug(calState.client), read = Object.keys(svpClash(pid)).filter(k => k in (svpPost(pid) || {}) && k !== 'caption_alt');
+        if (_isClientLink && read.includes('caption')) read.push('caption_status');
         if (read.length) _calFreshFields(slug, pid, read).then(row => {
             const p = calClientSlug(calState.client) === slug && _svpOnShow(pid);
             if (!row || !p || kept || _svpBusy(p)) return;
@@ -377,6 +382,7 @@ import { svpRvKept } from './460-phone-kasper.js';
         svpAskWhose(_svpOnShow(pid), ask, async mine => {
             const seen = all, now = svpClash(pid), keys = Object.keys(now), p = _svpOnShow(pid), held = _calConflicts[pid]?.fields || {}, own = keys.filter(k => !held[k]);
             if (!p || !keys.length) return;
+            if (shut()) return _svpChoose(pid);
             if (mine && keys.some(k => !_svpSame(k, now[k].theirs, seen[k]))) return _svpChoose(pid);       // changed once more, just now
             kept = mine;
             const it = _svpStoreAll()[_svpKeyOf(pid)];
@@ -509,7 +515,7 @@ import { svpRvKept } from './460-phone-kasper.js';
         setTimeout(() => {                                 // the app sends what it can by itself first (137)
             if (calState.client !== name || svpHere() !== 'calendar') return;
             for (const k of _svpMine()) if (_svpStore[k].edits?.archived && _svpStore[k].client === name && !_svpOnShow(k.split('|').pop())) { delete _svpStore[k]; _svpStorePut(); }      // it was archived after all
-            const other = _svpMine().filter(k => !_svpStore[k].day).map(k => k.split('|').pop()), pid = [...calState.posts.map(p => String(p.id)).filter(svpTrouble), ...other.filter(id => !_svpOnShow(id) && !_calSaveInFlight[id] && svpUnsaved(id)?.client !== name)].find(id => !_svpTold.has(id));
+            const other = _svpMine().filter(k => !_svpStore[k].day).map(k => k.split('|').pop()), pid = [...calState.posts.map(p => String(p.id)).filter(svpTrouble), ...other.filter(id => !_svpOnShow(id) && !_calSaveInFlight[id] && svpUnsaved(id)?.client !== name)].find(id => !_svpTold.has(id) && !svpSmmTells(id));
             if (!pid) return svpDayLook();
             if (svpOpenPid() === pid) return;
             const p = _svpOnShow(pid), left = svpUnsaved(pid);

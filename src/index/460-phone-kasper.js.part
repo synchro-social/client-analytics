@@ -548,6 +548,8 @@ import { svpChanged, svpReview } from './455-phone-review.js';
         return all;
     }
     const _svpSmmTry = (id, c, words) => _svpSmmOut(id + '|' + c, { id, c, words: words || '', client: calState.client, was: svpPost(id)?.[c + '_status'] || '', page: _svpSmmPage, tab: _writeUiTab(), at: Date.now() });
+    // An answer of another window or an earlier visit: _svpSmmCut says how that ended, not the Calendar's own message about it (413).
+    const svpSmmTells = pid => Object.values(_svpSmmOut()).some(e => String(e.id) === String(pid) && e.page !== _svpSmmPage);
     // It ended. Not at once: a page that is going away hears its saves fail too, and that one still has to be told.
     const _svpSmmOver = k => { const at = _svpSmmOut()[k]?.at; setTimeout(() => { if (_svpSmmOut()[k]?.at === at) _svpSmmOut(k, null); }, 1000); };
     const _svpSmmIn = (p, e) => e.words ? _calCommentsFor(p, e.c).some(m => String(m?.body || '').trim() === e.words.trim() && Date.parse(m.created_at) >= e.at - 2000) : p[e.c + '_status'] !== e.was;
@@ -704,4 +706,4 @@ import { svpChanged, svpReview } from './455-phone-review.js';
     }
     svpOn(kind => { if (kind === 'cal') _svpSmmCut(); if (_svpSmm && (kind === 'cal' || kind === 'save' || kind === 'notes')) requestAnimationFrame(() => _svpSmm?.paint()); });
     _svpSmmCut();
-export { svpKName, svpRvKept, svpSmmList, svpSmmReview };
+export { svpKName, svpRvKept, svpSmmList, svpSmmReview, svpSmmTells };
