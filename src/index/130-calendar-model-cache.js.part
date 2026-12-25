@@ -1588,7 +1588,7 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         req = _calFocusHow(req);
         _calFocusRequest = req;
         _calFocusRequestLoadFailed = false;
-        if (req && req.cardId && !window.svPhoneNew?.()) {      // the new phone interface stays grey until that card is there (420)
+        if (req && req.cardId && !globalThis.svPhoneNew?.()) {      // the new phone interface stays grey until that card is there (420)
             showToast('Opening linked card…', { duration: CAL_LOAD_TIMEOUT_MS + 1000 });
         }
     }
@@ -1630,7 +1630,7 @@ import { _isClientLink } from './260-production-refresh-boot.js';
      * _calSetFocusRequest, and the same reason: one assignment site. */
     function _calSetPendingDeepLink(v) {
         _calPendingDeepLink = v;
-        if (v && v.cardId && !window.svPhoneNew?.()) {
+        if (v && v.cardId && !globalThis.svPhoneNew?.()) {
             showToast('Opening linked card…', { duration: CAL_LOAD_TIMEOUT_MS + 1000 });
         }
     }
