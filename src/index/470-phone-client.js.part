@@ -120,15 +120,15 @@ import { svpChanged, svpReview } from './455-phone-review.js';
         const review = svpCOnReview(), pid = String(p.id), S = _calReviewState, api = svAreaApi('trialclient'), parts = [], open = {};
         const n = svpCHeld(), many = n > 1, kept = !n ? '' : navigator.onLine === false && _crqRun.memory ? 'No internet, and this phone is full. Keep this page open.' : navigator.onLine === false ? `No internet. Your answer${many ? 's are' : ' is'} kept.` : `Your last answer${many ? 's are' : ' is'} on the way.`;
         for (const [part, is] of svpCParts(p)) {
-            const K = pid + '|' + part, noted = is === 'ok' && _svpC.noted.has(K), st = noted ? 'chg' : is, shut = _calClientPartLocked(p, part) && !_svpC.acted.has(K);
+            const K = pid + '|' + part, noted = is === 'ok' && _svpC.noted.has(K), st = noted ? 'chg' : is, shut = _calClientPartLocked(p, part) || is === 'chg';        // asked for a change: from that moment it is with the team, before the status has moved too
             if (st === 'make' && (review || !_calIsCollabOn())) continue;
             open[part] = !shut || st === 'wait';
-            const held = _calCrqHeld(pid, part), hold = open[part] ? '' : st === 'chg' ? 'Your team is making the change' : 'Your team is still working on this';
+            const held = _calCrqHeld(pid, part), hold = open[part] ? '' : st === 'chg' ? held ? 'You asked for a change' : 'Your team is making the change' : 'Your team is still working on this';
             const no = st === 'wait' && !S.saving[K] && svpCStill(p, part);
             parts.push({ key: part, label: svpCName(p, part), st, hold, bad: !!no, yes: 'Approve ' + svpCName(p, part).toLowerCase(), no: st === 'wait' || api?.canReopen(p, part) ? 'Ask for a change' : '',
                 say: part === 'caption' && svpTrouble(pid) === 'fail' && svpCWords(pid + '|caption-words') ? 'Your new words were not saved yet' : no ? no.say : S.errors[K] ? st === 'wait' ? svpCWhy(S.errors[K]) : '' : held ? navigator.onLine === false ? 'Waiting for your internet. It is sent by itself.' : 'Not with your team yet. It is sent by itself.' : noted ? 'Your words went to your team as a message.' : hold ? '' : st === 'ok' ? (svpOut(p) ? 'Posted' : svTrialOffCalendar(p) ? 'A trial, for people who do not follow you yet' : 'Approved') : st === 'chg' ? 'You asked for a change. Your team is on it.' : kept });
         }
-        // The locks (170) go by status. What they just answered stays in view, and a part that is not theirs yet never shows.
+        // One rule for every screen (170 _calClientPartLocked): what is with the team, new or back again, never shows.
         const as = (part, off) => open[part] ? Object.assign({}, p, { [part + '_status']: 'Client Approval' }) : review ? Object.assign({}, p, off) : p;
         return { id: pid, post: p, name: svpName(p), sub: svpCDay(p), film: as('video', { asset_url: '' }), pic: as('graphic', { thumbnail_url: '', asset_url: '' }), parts, notes: svpCLost(p) ? '<b class="svp-c-lost">Not sent</b>' : _calHasUnreadNotes(p) ? 'New' : '' };
     }

@@ -186,7 +186,8 @@ import { svpName } from './415-phone-edit.js';
             const frame = k === 'graphic' && _calDeriveThumbInfo(it.pic || it.post), page = frame && frame.frameKind === 'frame' && !frame.url ? _calFrameOpenUrl(frame.frame) : '';
             none.innerHTML = page && !p?.hold ? `<b>This picture opens in a new tab</b><a class="svp-main1" href="${svpEsc(page)}" target="_blank" rel="noopener">Open the picture</a>` : p?.hold ? `<b>${svpEsc(p.hold)}</b>` : k !== 'video' || kind === 'here' || film_ ? '' : kind === 'away' ? '<b>This video opens in a new tab</b><button type="button" class="svp-main1" data-r="play">Open the video</button>' : '<b>No video yet</b>';
             svpOne('.svp-rvp', c).hidden = kind !== 'here';
-            if (film_ || k === 'graphic') slides(card, it);
+            if (p?.hold) { svpAll('.svp-slides, .svp-count', c).forEach(n => n.remove()); card.folder = null; }        // not theirs (yet): no pictures in the page either
+            else if (film_ || k === 'graphic') slides(card, it);
             shape(card, true);
             return kind === 'here';
         }
@@ -218,7 +219,7 @@ import { svpName } from './415-phone-edit.js';
             if (!k || !p && !full && !taken(id, k)) return;      // the client's list lets go of a part once it is answered
             const s = p && st(id, p), here = S.live.has(id);
             svpOne('.svp-rvi', c).hidden = !here && o.has?.(id) === false;
-            if (on && p && looked(card, k)) {                        // replaced while they look at it
+            if (on && p && (looked(card, k) || (!!p.hold !== c.classList.contains('is-shut') && k === c.dataset.part))) {                        // replaced, or back with the team, while they look at it
                 const was = card.player.playing;
                 card.player.stop();
                 if (stage(card, k) && (was || o.auto !== false) && !el.inert && !document.hidden) card.player.toggle(film(id));
