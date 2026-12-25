@@ -1,3 +1,4 @@
+import { _toastEl } from './040-shared-briefs.js';
 import { _calComponentsFor, _calNormStatus, _calReadFreshCardStamp, _writeUiPrincipalKey } from './120-calendar-flags-write-repair.js';
 import { _calCommentsFor, _calCompLinked, _calMsgIsTweak, _calPendingEdits, _calSaveInFlight, _calSetFocusRequest, calClientSlug, calState } from './130-calendar-model-cache.js';
 import { _calKasperUrgentActive, _calKasperUrgentStamp } from './140-calendar-legacy-outbox.js';
@@ -15,7 +16,7 @@ import { _sxrKasperAddCommentComp, _sxrKasperApproveAfterTweaksComp, _sxrKasperA
 import { _kasperFreshDrawn, _kasperPaintReview, _kasperReloadReview, _kasperSamplesMerged, _kasperState } from './305-core-kasper-shared.js';
 import { KASPER_UNDO_LANDS_MS, _kasperPartSame, _kasperPartSeen, _kasperPressDone, _kasperPressKeep, _kasperPressWrite } from './306-core-kasper-presses.js';
 import { svpAll, svpAsk, svpEsc, svpGo, svpHead, svpHere, svpIcon, svpIso, svpMove, svpOn, svpOne, svpPage, svpPicIn, svpPost, svpRoot, svpSay, svpSheet, svpTag, svpToastAt, svpView, svpWhen } from './410-phone-base.js';
-import { svpHearSave, svpNoRoom, svpRoom } from './413-phone-unsaved.js';
+import { SVP_ROOM_YES, svpHearSave, svpNoRoom, svpRoom, svpRoomFor } from './413-phone-unsaved.js';
 import { svpName, svpSetStatus, svpText } from './415-phone-edit.js';
 import { svpOpen } from './430-phone-post.js';
 import { svpNotes } from './435-phone-notes.js';
@@ -551,21 +552,34 @@ import { svpChanged, svpReview } from './455-phone-review.js';
         gone.say = () => { const e = _svpSmmOut()[k]; if (e) _svpSmmOut(k, { ...e, left: true }); svpSay(`${COMP_LABELS[c]} of ${name || 'that post'} not sent. You opened another client first`, '', null, 9000); return 'Not sent. You opened another client first.'; };
         return gone;
     };
-    let _svpSmmAsked = '';
-    function _svpSmmCut() {
-        const client = calState.client;
-        if (_isClientLink || !client || client === _svpSmmAsked || !calState.posts.length) return;
+    // Her words arrived and the status did not, the second of the two saves (435 _svpNtHalf): she decides.
+    const _svpSmmHalf = (p, e) => !!e?.words && !!p && _svpSmmIn(p, e) && p[e.c + '_status'] === e.was && _calNormStatus(e.was) === 'For SMM Approval';
+    const _svpSmmHalfSay = e => {
+        const st = e.c + '_status', part = COMP_LABELS[e.c].toLowerCase(), still = () => { const p = svpPost(e.id); if (p?.[st] === e.was) return p; svpSay('This post was changed meanwhile'); };
+        svpSay('Your last change is only half saved', 'Show', () => {
+            const p = still();
+            if (p) svpAsk({ title: svpName(p), post: p, text: `Your words are on the ${part}, but it still says For SMM Approval.${/video|graphic/.test(e.c) ? ' Tweaks Needed tells the team in Slack.' : ''}`, yes: 'Set to Tweaks Needed', no: 'Leave it', act: () => { if (still()) svpSetStatus(e.id, e.c, 'Tweaks Needed'); } });
+        }, 20000);
+    };
+    /* Asked each time a client opens, and once when this file is here: on a slow line the posts were first, and nothing is
+       told after them. One message at a time; what was not told yet keeps its note. */
+    let _svpSmmAsked = '', _svpSmmRun = 0;
+    async function _svpSmmCut() {
+        const C = calState, client = C.client;
+        if (_isClientLink || client === _svpSmmAsked) return;
         _svpSmmAsked = client;
-        const cut = Object.entries(_svpSmmOut()).filter(([, e]) => (e.left || e.page !== _svpSmmPage) && e.client === client);
-        // What had reached the server just before the page went shows on the card by then.
-        if (cut.length) setTimeout(() => {
-            if (calState.client !== client) { _svpSmmAsked = ''; return; }
-            const lost = cut.filter(([k, e]) => { const p = svpPost(e.id); _svpSmmOut(k, null); return p && !_svpSmmIn(p, e); });
-            // Her words arrived and the status did not, the second of the two saves (435 _svpNtHalf): she decides.
-            const half = cut.map(x => x[1]).find(e => { const p = svpPost(e.id); return e.words && p && _svpSmmIn(p, e) && p[e.c + '_status'] === e.was && _calNormStatus(e.was) === 'For SMM Approval'; });
-            if (half && !lost.length) return svpSay('Your last change is only half saved', 'Show', () => { const p = svpPost(half.id), part = COMP_LABELS[half.c].toLowerCase(); if (p?.[half.c + '_status'] === half.was) svpAsk({ title: svpName(p), post: p, text: `Your words are on the ${part}, but it still says For SMM Approval.${/video|graphic/.test(half.c) ? ' Tweaks Needed tells the team in Slack.' : ''}`, yes: 'Set to Tweaks Needed', no: 'Leave it', act: () => { svpSetStatus(half.id, half.c, 'Tweaks Needed'); } }); }, 20000);
+        const run = ++_svpSmmRun, on = () => run === _svpSmmRun && C.client === client, wait = ms => new Promise(done => setTimeout(done, ms));
+        const cut = () => Object.entries(_svpSmmOut()).filter(([, e]) => (e.left || e.page !== _svpSmmPage) && e.client === client);
+        if (!client || !cut().length) return;
+        await wait(6000);                   // what had reached the server just before the page went shows on the card by then
+        for (let all; on() && (all = cut()).length;) {
+            if (C.fromCache || C.loading || C.postsClient !== client || _toastEl || svpOne('.svp-sheet') || document.hidden) { await wait(400); continue; }
+            const lost = all.filter(([, e]) => { const p = svpPost(e.id); return p && !_svpSmmIn(p, e); }), half = all.find(([, e]) => _svpSmmHalf(svpPost(e.id), e));
+            (lost.length ? lost : half ? [half] : all).forEach(([k]) => _svpSmmOut(k, null));
             if (lost.length) svpSay(lost.length === 1 ? 'Your last answer was not sent' : `Your last ${lost.length} answers were not sent`, 'Show', () => svpSmmReview(lost[0][1].id), 20000);
-        }, 6000);
+            else if (half) _svpSmmHalfSay(half[1]);
+        }
+        if (run === _svpSmmRun && C.client !== client) _svpSmmAsked = '';
     }
     let _svpSmm = null;
     // After a reload: as soon as the calendar of that client is there.
@@ -600,7 +614,7 @@ import { svpChanged, svpReview } from './455-phone-review.js';
         const send = async (id, c, dest, seen) => {
             const p = svpPost(id), k = key(id, c), to = p && _calSmmApproveTo(dest, p[c + '_status'], p), was = p?.[c + '_status'];
             if (!p) return 'This post is no longer on the calendar';
-            const why = _calReviewBlockReason(p, c, to) || svpRoom(), left = _svpSmmLeft(p, c, k);
+            const why = _calReviewBlockReason(p, c, to) || svpRoom(SVP_ROOM_YES), left = _svpSmmLeft(p, c, k);
             if (why && !_calIsAlfredBlock(why)) return why;
             const saw = _kasperPartSeen(seen || p, c).shows, st = c + '_status', mine = !!_calPendingEdits[id] || !!_calSaveInFlight[id];
             _svpSmmTry(id, c);
@@ -635,7 +649,7 @@ import { svpChanged, svpReview } from './455-phone-review.js';
                 const k = key(id, c), gone = 'This post is no longer on the calendar. Your words are kept.', bad = why => { _svpSmmOver(k); svpRvKept('m|' + k, S.drafts[k] || text); return why; };
                 const left = _svpSmmLeft(svpPost(id), c, k);
                 touched.add(id); svpRvKept('m|' + k, text);
-                const full = svpRoom();
+                const full = svpRoom(svpRoomFor(text, _calCommentsFor(svpPost(id), c)));
                 if (full) return full;
                 _svpSmmTry(id, c, text);
                 await _svpKUntil(() => !S.saving[k]);
@@ -647,7 +661,14 @@ import { svpChanged, svpReview } from './455-phone-review.js';
                 if (!S.saving[k]) return bad('Not sent. Your words are kept, try again.');       // it was not taken at all
                 await _svpKUntil(() => !S.saving[k]);
                 if (left() && S.errors[k]) return left.say();
-                if (S.errors[k]) return bad(svpPlain(S.errors[k]));
+                if (S.errors[k]) {
+                    // This page still shows the status it tried: what the server has decides.
+                    const e = _svpSmmOut()[k], st = c + '_status', now = await _calReadFreshCardStamp(calClientSlug(calState.client), id, [st]), p = svpPost(id);
+                    if (left()) return left.say();
+                    if (!now || !p || !_svpSmmHalf({ ...p, [st]: now[st] }, e)) return bad(svpPlain(S.errors[k]));
+                    p[st] = now[st]; _svpSmmOut(k, null); svpRvKept('m|' + k, ''); _svpSmmHalfSay(e);
+                    return 'Your words are saved, the status is not.';
+                }
                 if (!left() && !svpPost(id)) return bad(gone);
                 _svpSmmOut(k, null);
                 svpRvKept('m|' + k, ''); svpSay(c === 'video' || c === 'graphic' ? 'Change sent to the editor' : 'Change saved for the team');
@@ -671,4 +692,5 @@ import { svpChanged, svpReview } from './455-phone-review.js';
         });
     }
     svpOn(kind => { if (kind === 'cal') _svpSmmCut(); if (_svpSmm && (kind === 'cal' || kind === 'save' || kind === 'notes')) requestAnimationFrame(() => _svpSmm?.paint()); });
+    _svpSmmCut();
 export { svpKName, svpRvKept, svpSmmList, svpSmmReview };

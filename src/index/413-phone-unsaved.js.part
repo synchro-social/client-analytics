@@ -406,14 +406,20 @@ import { svpRvKept } from './460-phone-kasper.js';
     const svpNoRoom = why => /repair_storage|recovery copy|quota/i.test(why || '') ? 'Not saved, this phone is full. Make some room, then try again.' : '';
     /* Is there room for an answer? A change goes in two steps, its words and then the status, and before the second one the app
        writes the posts down again (170). Without room for that it stops half way, so this is asked before the first: '' or the
-       words for the person. What the server can give again makes way first, as for any save (120). */
-    function svpRoom() {
-        const key = _calCacheKey(calClientSlug(calState.client)), test = 'sv-phone-room';
-        const put = () => localStorage.setItem(test, 'x'.repeat(2e4 + Math.max(0, JSON.stringify(calState.posts).length - (localStorage.getItem(key) || '').length)));
-        try { put(); } catch (e) { _writeUiFreeRebuildableStorage(); try { put(); } catch (e) { return svpNoRoom('quota'); } }
-        localStorage.removeItem(test);
+       words for the person. What the server can give again makes way first, as for any save (120), the saved posts too: then
+       there has to be room for all of them again, so it is asked once more. need: what an answer takes on top of the posts. */
+    function svpRoom(need = 2e4) {
+        const key = _calCacheKey(calClientSlug(calState.client)), test = 'sv-phone-room', posts = JSON.stringify(calState.posts).length;
+        const all = () => Math.ceil(need) + Math.max(0, posts - (localStorage.getItem(key) || '').length);
+        const put = () => { for (let n = 0; n < all();) localStorage.setItem(test, 'x'.repeat(n = all())); };
+        try { try { put(); } catch (e) { _writeUiFreeRebuildableStorage(); put(); } }
+        catch (e) { return svpNoRoom('quota'); }
+        finally { localStorage.removeItem(test); }
         return '';
     }
+    /* Measured: an approval takes 4 thousand letters. A change takes its words some eight times over (the note, what is sent,
+       the notes of the part with it), for a client five times; and the older notes of that part again. */
+    const SVP_ROOM_YES = 5e3, svpRoomFor = (words, notes) => (_isClientLink ? .6 : 1) * (1e4 + 9 * words.length + 5 * JSON.stringify(notes || []).length);
     const _svpShort = name => name.length > 40 ? name.slice(0, 36).trim() + '…' : name;
     async function svpFailed(pid) {
         pid = String(pid);
@@ -877,4 +883,4 @@ import { svpRvKept } from './460-phone-kasper.js';
     window.svpHear.push((kind, d) => kind === 'ask' && _svpAskedToo(d.title, d.msg));
     // It can have asked just before this interface was there.
     setTimeout(() => { if (document.querySelector('#confirmOverlay.active') && _svpAskedToo(document.getElementById('confirmTitle').textContent, document.getElementById('confirmMsg').textContent)) dismissConfirm(); }, 0);
-export { svpAskAgain, svpAskSend, svpAskWhose, svpBackOn, svpBefore, svpClash, svpDayForget, svpDayKeep, svpDaysKept, svpFix, svpHearSave, svpHush, svpInLine, svpKeepEdit, svpKeepNow, svpLanded, svpLetGo, svpLine, svpNoRoom, svpRoom, svpSaidWhy, svpStay, svpTrouble, svpTroubleHtml, svpTurn, svpUndoRefused, svpUnsaved, svpVerKey, svpVersionSave, svpVersionWish, svpWho, svpWish, svpWrittenDown };
+export { SVP_ROOM_YES, svpAskAgain, svpAskSend, svpAskWhose, svpBackOn, svpBefore, svpClash, svpDayForget, svpDayKeep, svpDaysKept, svpFix, svpHearSave, svpHush, svpInLine, svpKeepEdit, svpKeepNow, svpLanded, svpLetGo, svpLine, svpNoRoom, svpRoom, svpRoomFor, svpSaidWhy, svpStay, svpTrouble, svpTroubleHtml, svpTurn, svpUndoRefused, svpUnsaved, svpVerKey, svpVersionSave, svpVersionWish, svpWho, svpWish, svpWrittenDown };

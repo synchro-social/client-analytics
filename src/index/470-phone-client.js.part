@@ -15,7 +15,7 @@ import { svCarouselFolderOf } from './191-carousel-preview.js';
 import { _calClientScrapAsk, _calClientScrapOffered } from './197-client-scrap.js';
 import { _isClientLink } from './260-production-refresh-boot.js';
 import { SVP_MON, svpAll, svpAsk, svpAt, svpEsc, svpFogOn, svpHere, svpIcon, svpIso, svpOn, svpOne, svpPage, svpPicIn, svpPost, svpReal, svpRoot, svpSay, svpSheet, svpTag, svpToastAt, svpView, svpWhen } from './410-phone-base.js';
-import { svpFix, svpNoRoom, svpRoom, svpTrouble } from './413-phone-unsaved.js';
+import { SVP_ROOM_YES, svpFix, svpNoRoom, svpRoom, svpRoomFor, svpTrouble } from './413-phone-unsaved.js';
 import { svpDayPick, svpName } from './415-phone-edit.js';
 import { svpDay, svpOut } from './420-phone-calendar.js';
 import { _svpMonSlide } from './425-phone-month.js';
@@ -139,14 +139,14 @@ import { svpChanged, svpReview } from './455-phone-review.js';
     }
 
     /* ---- answers. '' = saved, or kept and sent by itself; else the words why not. off(post): what to do when the part does
-       not wait any more (the team, or someone else on their side, was first): 190 sends nothing then. ---- */
+       not wait any more (the team, or someone else on their side, was first): 190 sends nothing then. words: of a change. ---- */
     const SVP_C_MOVED = 'This post changed a moment ago. Please look at it again.';
-    async function svpCAnswer(pid, part, run, off) {
+    async function svpCAnswer(pid, part, run, off, words) {
         const K = pid + '|' + part, S = _calReviewState;
         await svArea('reviewstage').catch(() => {});
         const p = svpPost(pid);
         if (!p) return 'This post is no longer on your calendar.';
-        const full = svpRoom();
+        const full = svpRoom(words ? svpRoomFor(words, _calCommentsFor(p, part)) : SVP_ROOM_YES);
         if (full) return full;
         const had = _svpC.acted.has(K);
         _svpC.acted.add(K); _svpC.noted.delete(K); _svpC.now.add(K); S.errors[K] = '';
@@ -188,7 +188,7 @@ import { svpChanged, svpReview } from './455-phone-review.js';
             svpCNote(pid, part, text, true); _svpC.noted.add(pid + '|' + part);
             svpSay('This post had just changed. Your words go to your team as a message.', '', null, 6000);
             return '';
-        });
+        }, text);
         if (why && !svpPost(pid)) { svpCWords(pid + '|' + part, text); return 'Your team took this post off your calendar, so this was not sent.'; }
         if (!why) { if (svpCWords(pid + '|' + part) === text) svpCWords(pid + '|' + part, ''); }
         else if (!svpCWords(pid + '|' + part)) svpCWords(pid + '|' + part, text);
@@ -233,14 +233,15 @@ import { svpChanged, svpReview } from './455-phone-review.js';
                     if (sent) return;
                     if (!now) return gone();
                     if (landed()) return over();
+                    // Back with the team first: its new words are not theirs to see, so there is nothing to look at.
+                    if (both ? svpCState(now, 'caption') !== 'wait' : !svpCMayWrite(now)) return moved(now);
                     if (![from, tried].includes(String(now.caption || ''))) { layer.close(); return svpAsk({ title: 'Your team changed the caption too', text: 'They wrote it while you were writing. Your words are kept here.', yes: 'Look at theirs', no: 'Close', act() { (_svpC.one || _svpC.r)?.go(pid, 'caption'); } }); }
-                    if (both && svpCState(now, 'caption') !== 'wait') return moved(now);
                     let off = null;
                     sent = true; tried = words; draw(); go.textContent = 'Saving'; ta.readOnly = true;
                     const why = !both ? await svpCCaption(pid, words) : await svpCAnswer(pid, 'caption', live => {
                         if (svpCState(live, 'caption') !== 'wait') return false;
                         if (window._calClientReviewCaptionEdit(pid, words, 'Changed the caption to:\n\n' + words + '\n\n' + (from.trim() ? 'It was:\n\n' + from : 'It was empty.'))) svTrialRouted(live) ? _calCrqSendEdit(pid) : _calReviewApprove(pid, 'caption');
-                    }, p => { off = p; return SVP_C_MOVED; });
+                    }, p => { off = p; return SVP_C_MOVED; }, words + from);
                     if (!why) return over();
                     if (!layer.open) return svpSay('Your caption was not saved', 'Show', () => svpCWrite(pid), 12000);
                     sent = false; ta.readOnly = false; go.textContent = label; draw();

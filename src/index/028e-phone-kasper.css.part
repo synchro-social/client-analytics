@@ -69,8 +69,12 @@
         /* A small phone: three words with their signs, and room between them. */
         @media (max-width: 359px) and (orientation: portrait) {
             #svp .is-full .svp-tabs:has(> :nth-child(3)) { grid-auto-columns: auto; justify-content: space-between; --tab-i: 3px; }
-            #svp .is-full .svp-tabs:has(> :nth-child(3)) button[data-p] { min-width: 44px; font-size: 14px; }
+            #svp .is-full .svp-tabs:has(> :nth-child(3)) button[data-p] { min-width: 44px; }
+            #svp .is-full .svp-tabs:not(:has(> :nth-child(4))) button[data-p] { font-size: 14px; }
+            /* Four words keep their smaller letters and take the page up to its edges. */
+            #svp .is-full .svp-tabs:has(> :nth-child(4)) { left: 62px; right: 0; --tab-i: 2px; }
             #svp .is-full .svp-tabs:has(> :nth-child(3)) [aria-current]::after { left: 0; width: 100%; margin: 0; }
+            #svp .is-full .svp-tabs:has(> :nth-child(4)) > [aria-current]:last-child::after { left: 9px; width: calc(100% - 18px); }
         }
         #svp .svp-rvw { font-size: 15px; font-weight: 600; line-height: 1.35; overflow-wrap: anywhere; }
         #svp .svp-rvl .svp-pair.is-one { grid-template-columns: 1fr; }
