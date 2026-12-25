@@ -16,6 +16,7 @@ import {
 } from './100-onboarding-staff-controls.js';
 import { _calRuntimeFlagClient, _syncviewEfHeaders, _writeUiPrincipalKey } from './120-calendar-flags-write-repair.js';
 import { _jsAttrArg, _svDraftClear, _svDraftNoteHtml, _svDraftRead, _svDraftSave } from './131-core-html.js';
+import { _calIsoOf } from './132-calendar-dates-ids.js';
 import { _svSkel } from './133-core-loading-skeletons.js';
 import { _kasperFallbackToReview, _kasperGotoTab, _kasperSetTabCount, _kasperState } from './305-core-kasper-shared.js';
     function _ptoClearValidation(errorId, controlIds) {
@@ -119,9 +120,13 @@ import { _kasperFallbackToReview, _kasperGotoTab, _kasperSetTabCount, _kasperSta
         if (!_ptoFlagPromise) _ptoSetFlagPromise(_ptoFetchFlagOnce().then(_ptoSubscribeFlag).catch(() => null));
         return _ptoFlagPromise;
     }
+    let _ptoDayRead = '';   // the day the overview on screen was read
     function _ptoRefreshFlagOnResume() {
         try { if (document.visibilityState === 'hidden') return; } catch (e) {}
         _ptoFetchFlagOnce();
+        // Open since an earlier day: who is away today, and the balances, are read again. What was being filled in stays.
+        const day = _calIsoOf(new Date());
+        if (_ptoDayRead && _ptoDayRead !== day && _ptoState.overview && !_ptoState.loading && document.getElementById('ptoRoot')) _ptoLoadOverview(true);
     }
     window.addEventListener('focus', _ptoRefreshFlagOnResume);
     document.addEventListener('visibilitychange', _ptoRefreshFlagOnResume);
@@ -337,6 +342,7 @@ import { _kasperFallbackToReview, _kasperGotoTab, _kasperSetTabCount, _kasperSta
             const overview = await _ptoApi('overview', 'GET');
             if (generation !== _ptoOverviewGeneration) return;
             _ptoState.overview = overview;
+            _ptoDayRead = _calIsoOf(new Date());
             _ptoState.writeOutcomeUnknown = false;
             const asOf = _ptoDate(_ptoState.overview && _ptoState.overview.as_of_date);
             if (asOf) {

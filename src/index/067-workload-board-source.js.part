@@ -2,6 +2,7 @@ import {
   LINEAR_ISSUES_CACHE_KEY, LINEAR_ISSUES_TTL_MS, LINEAR_ISSUES_WEBHOOK, WL_CACHED_BOARD_MAX_AGE_MS,
   WL_LEGACY_CACHE_KEY, _wlV2Enabled, wlState
 } from './066-core-workload-state.js';
+import { wlDefaultWeekStartISO, wlParseISO, wlWorkloadTodayISO } from './068-core-workload-dates.js';
 import { wlIsActiveStatus, wlIsAllowedEditor, wlValidRfc3339Timestamp } from './069-workload-planning-helpers.js';
 import { wlCanonicalClient, wlIsAllowedClient } from './070-core-client-names.js';
 import {
@@ -668,9 +669,23 @@ import { _prodBrowserProjectionMissing, _prodDeliverableLive, _prodHeaders } fro
         const rows = await resp.json();
         return String(Array.isArray(rows) && rows[0] && rows[0].synced_at || '');
     }
+    /* The board stands on the week and month it was opened on. When the day turns while it is open (a tab left open over a
+       weekend or a holiday), a board on the current week or month moves to the new one, and the mark on today with it;
+       a board the reader moved to another week stays there. */
+    let _wlDaySeen = '';
+    function wlFollowDay() {
+        const was = _wlDaySeen, today = wlWorkloadTodayISO();
+        _wlDaySeen = today;
+        if (!was || was === today) return false;
+        const then = wlParseISO(was), now = wlParseISO(today);
+        if (wlState.weekStart === wlDefaultWeekStartISO(was)) wlState.weekStart = wlDefaultWeekStartISO(today);
+        if (wlState.year === then.getFullYear() && wlState.month === then.getMonth()) { wlState.year = now.getFullYear(); wlState.month = now.getMonth(); }
+        return true;
+    }
     async function _wlV2CheckWatermark() {
         if (_wlV2WatermarkBusy || document.hidden || !document.querySelector('.workload-view')) return;
         if (wlState.loading || wlState.refreshing || _wlPlanWriteInFlight.size || _wlDueWriteInFlight.size) return;
+        if (wlFollowDay()) renderWorkloadAll({ deferWhilePopoverOpen: true });
         _wlV2WatermarkBusy = true;
         try { await wlRefetchSilent(); }
         finally { _wlV2WatermarkBusy = false; }
@@ -2684,7 +2699,7 @@ export {
   _wlV2EnsureWatermarkPoll, _wlV2FetchIssues, _wlV2FetchLatestWatermark, _wlV2Ready, _wlV2Teardown,
   wlAdoptLinearMetadata, wlAdoptPlanRows, wlAnnouncePlanSaved, wlApplySettleAnimation,
   wlBackgroundBusinessFingerprint, wlCachedBoardUsable, wlCachedRoster, wlFetchLinearMetadata,
-  wlFetchPlanRows, wlIssueClientAllowed, wlIssueEditorAllowed, wlLinearEditingEnabled,
+  wlFetchPlanRows, wlFollowDay, wlIssueClientAllowed, wlIssueEditorAllowed, wlLinearEditingEnabled,
   wlLoadSnapshot, wlMarkLinearMetadataFailure, wlMetadataTeamBucket, wlNativeDueDate,
   wlPlanEditingEnabled, wlPurgeBoardData, wlPurgePlanSensitiveState, wlReadCache, wlSnapshotIdentity,
   wlIsTestClientIssue, wlLoadTestClients, wlStaffMayView, wlStaffSignedOut, wlTestClientsMode

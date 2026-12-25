@@ -17,7 +17,7 @@ import {
   _wlV2EnsureWatermarkPoll, _wlV2FetchIssues, _wlV2FetchLatestWatermark, _wlV2Ready,
   wlAdoptLinearMetadata, wlAdoptPlanRows, wlAnnouncePlanSaved, wlApplySettleAnimation,
   wlBackgroundBusinessFingerprint, wlCachedBoardUsable, wlCachedRoster, wlFetchLinearMetadata,
-  wlFetchPlanRows, wlIssueClientAllowed, wlIssueEditorAllowed, wlLinearEditingEnabled,
+  wlFetchPlanRows, wlFollowDay, wlIssueClientAllowed, wlIssueEditorAllowed, wlLinearEditingEnabled,
   wlLoadSnapshot, wlMarkLinearMetadataFailure, wlMetadataTeamBucket, wlNativeDueDate,
   wlPlanEditingEnabled, wlPurgePlanSensitiveState, wlReadCache,
   wlIsTestClientIssue, wlLoadTestClients, wlPurgeBoardData, wlStaffMayView, wlStaffSignedOut,
@@ -122,6 +122,7 @@ import { _prodApplyGatewayRow } from './230-production-create-comments.js';
         }
         const todayISO = wlWorkloadTodayISO();
         const now = wlParseISO(todayISO);
+        if (typeof wlFollowDay === 'function') wlFollowDay();
         if (wlState.year == null)      { wlState.year = now.getFullYear(); wlState.month = now.getMonth(); }
         if (wlState.weekStart == null) { wlState.weekStart = wlDefaultWeekStartISO(todayISO); }
         // Seed the client search dropdown with the canonical client list as
