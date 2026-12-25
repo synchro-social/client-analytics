@@ -2,7 +2,7 @@ import { _toastEl, hideToast, showToast } from './040-shared-briefs.js';
 import { _calClientPartLocked } from './170-calendar-links-status.js';
 import { _fvMarkAutoplay, svFrameFlagWait, svFrameSeek, svFrameStageFor, svFrameStageHost, svFrameStageMount, svFrameStagePending, svFrameStageUnmount, svFrameTogglePlay } from './187-frame-viewer.js';
 import { svCarouselFolderOf } from './191-carousel-preview.js';
-import { svpSay } from './410-phone-base.js';
+import { svpIcon, svpSay } from './410-phone-base.js';
     /* THE NEW PHONE INTERFACE: a post's video. The app's own player (187) does the work (address, slow lines, sound); its
        buttons are hidden by css and driven from here, so every screen has the same big button and bar.
          const v = svpPlayer({ host, scrub, face, on, off });
@@ -11,6 +11,8 @@ import { svpSay } from './410-phone-base.js';
     const svpClock = s => isFinite(s) ? Math.floor(s / 60) + ':' + String(Math.floor(s % 60)).padStart(2, '0') : '0:00';
     const SVP_LATE = 12e3;
     const SVP_SCRUB = '<div class="svp-scrub" hidden><span>0:00</span><input type="range" min="0" max="1000" value="0" aria-label="Place in the video"><span>0:00</span></div>';
+    // An opened post has the speed and the whole screen beside it.
+    const SVP_SCRUB2 = SVP_SCRUB.replace('</div>', `<button type="button" data-v="rate" aria-label="Speed">1x</button><button type="button" data-v="full" aria-label="Full screen">${svpIcon('full', 20)}</button></div>`);
     // The words as a link, or '' when they are not one.
     const svpUrl = u => { const s = String(u || '').trim(); return /^(https?:\/\/)?([\w-]+\.)+[a-z]{2,}(:\d+)?([/?#]\S*)?$/i.test(s) ? svpLink(s) : ''; };
     const svpLink = u => /^https?:\/\//i.test(u) ? u : 'https://' + u;
@@ -52,12 +54,23 @@ import { svpSay } from './410-phone-base.js';
             if (!post || !want) return;
             look('pause');
             if (!live) { live = true; if (scrub) scrub.hidden = false; on?.(); }
-            cancelAnimationFrame(raf); tick();
+            cancelAnimationFrame(raf); tick(); speed();
             quiet();
         };
         // The phone let it start without sound only. 187 marks that a moment before or after the first picture moves.
         const quiet = () => { if (live && want && !asked && host.querySelector('.fv-player[data-automuted]')) { asked = 1; say('Playing without sound', 'Sound on', () => { const v = vid(); if (v) v.muted = false; }, 9000); } };
         const still = () => { want = false; look('play'); };
+        // Both are done by 187's own buttons and the browser's own player: an iPhone has only that one for the whole screen.
+        const speed = () => { const b = scrub?.querySelector('[data-v=rate]'), own = host.querySelector('.fv-rate'); if (b && own) { b.textContent = own.textContent; b.setAttribute('aria-label', 'Speed ' + own.textContent); } const f = scrub?.querySelector('[data-v=full]'), v = vid(); if (f && v) f.hidden = !v.requestFullscreen && !v.webkitSupportsFullscreen; };
+        scrub?.addEventListener('click', e => {
+            const k = e.target.closest('[data-v]')?.dataset.v, v = vid();
+            if (!k || !v) return;
+            if (k === 'rate') { host.querySelector('.fv-rate')?.click(); return speed(); }
+            if (!v.requestFullscreen) { try { v.webkitEnterFullscreen(); } catch (x) {} return; }
+            v.controls = true; v.requestFullscreen().catch(() => { v.controls = false; });
+        });
+        host.addEventListener('fullscreenchange', () => { const v = vid(); if (v && !document.fullscreenElement) v.controls = false; });
+        host.addEventListener('click', e => { if (document.fullscreenElement) e.stopPropagation(); }, true);        // there the browser's buttons do it, not 187 as well
         const listen = { progress: hope, loadedmetadata: () => { hope(); show(); }, playing: moving, waiting: () => want && look('wait'), pause: () => { const v = vid(); if (v && v.paused && !v.ended && !v.seeking) still(); show(); }, seeked: show,
             // (paused, above: a start refused with sound says 'pause' while the start without sound is under way already.)
             // Refused without sound too (a phone that saves its battery): 187 gives the sound back, and it waits for a tap.
@@ -95,4 +108,4 @@ import { svpSay } from './410-phone-base.js';
         };
         return me;
     }
-export { SVP_SCRUB, svpHasVideo, svpPlayer, svpUrl };
+export { SVP_SCRUB, SVP_SCRUB2, svpHasVideo, svpPlayer, svpUrl };

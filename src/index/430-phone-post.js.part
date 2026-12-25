@@ -8,7 +8,7 @@ import { svCarouselFolderOf, svCarouselImageUrl, svCarouselList } from './191-ca
 import { SV_POSTFORME_URL, svCardPostAgain, svCardPostState } from './198-card-posts.js';
 import { _isClientLink } from './260-production-refresh-boot.js';
 import { _svpWide, svpAll, svpBars, svpCalm, svpEsc, svpFogOn, svpGo, svpGoes, svpHang, svpHere, svpIcon, svpIso, svpLayer, svpMove, svpNow, svpOn, svpOne, svpPace, svpPicIn, svpPost, svpRatio, svpRoot, svpSay, svpSettle, svpSheet, svpToastAt, svpWhen } from './410-phone-base.js';
-import { SVP_SCRUB, svpHasVideo, svpPlayer } from './412-phone-player.js';
+import { SVP_SCRUB2, svpHasVideo, svpPlayer } from './412-phone-player.js';
 import { svpFix, svpHush, svpLine, svpTroubleHtml, svpVersionWish, svpWish } from './413-phone-unsaved.js';
 import { SVP_FIELD, svpDaySheet, svpName, svpOwnStatus, svpStatusSheet, svpText, svpVersionStatus, svpVersionText } from './415-phone-edit.js';
 import { svpWriting } from './417-phone-words.js';
@@ -53,7 +53,7 @@ import { svpNotes, svpNotesNew, svpNotesStuck } from './435-phone-notes.js';
         svTrialTabReset(pid); if (ver) svTrialNotesPick(p.id, ver);
         const el = document.createElement('section'), folder = svCarouselFolderOf(p);
         el.className = 'svp-open' + (folder ? ' is-slides' : ''); el.tabIndex = -1; el.setAttribute('role', 'dialog'); el.setAttribute('aria-modal', 'true'); el.setAttribute('aria-label', svpName(p));
-        el.innerHTML = `<div class="svp-bgd"></div><div class="svp-media"><span class="svp-pic"></span><div class="svp-vid"></div></div><div class="svp-floor"><div class="svp-fog"></div></div><div class="svp-pan"><div class="svp-gap"></div><i class="svp-mid"></i><div class="svp-panel"><div class="svp-fog"></div>${SVP_SCRUB}<div class="svp-grab"></div><div class="svp-in"></div></div></div><div class="svp-head"><div class="svp-fog"></div><b></b></div><button type="button" class="svp-rb is-l" data-svp="back" aria-label="Back">${svpIcon('left')}</button><button type="button" class="svp-rb is-r svp-go" aria-label="Play">${svpIcon('play')}</button>`;
+        el.innerHTML = `<div class="svp-bgd"></div><div class="svp-media"><span class="svp-pic"></span><div class="svp-vid"></div></div><div class="svp-floor"><div class="svp-fog"></div></div><div class="svp-pan"><div class="svp-gap"></div><i class="svp-mid"></i><div class="svp-panel"><div class="svp-fog"></div>${SVP_SCRUB2}<div class="svp-grab"></div><div class="svp-in"></div></div></div><div class="svp-head"><div class="svp-fog"></div><b></b></div><button type="button" class="svp-rb is-l" data-svp="back" aria-label="Back">${svpIcon('left')}</button><button type="button" class="svp-rb is-r svp-go" aria-label="Play">${svpIcon('play')}</button>`;
         svpRoot().append(el);
         const media = svpOne('.svp-media', el), go = svpOne('.svp-go', el), pic = svpOne('.svp-pic', media);
         const N = _svpNow = { pid: String(pid), el, card: from, H, W };
