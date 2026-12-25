@@ -254,9 +254,10 @@ import { svpRvKept } from './460-phone-kasper.js';
         const st = _trlTextState(p, v, fld), uses = String(v.effective?.[fld] || ''), name = `${SVP_FIELD[fld]} ${letter}`;
         let start = svpUnsaved(pid)?.edits[k] ?? st.base;
         let el, foot = null;
+        const client = calState.client;
         // Typed words are kept in this tab until the page closes; from then on they are kept like every other change (413).
         const keep = () => _trlTextPut(st.key, el.value.trim() === start ? null : { base: st.base, words: el.value.trim(), at: Date.now() });
-        const save = (words, was) => svpVersionSave(pid, k, words, was).then(ok => { if (ok) svpSay(name + ' saved', 'Undo', () => save(was, words)); });
+        const save = (words, was, back) => svpVersionSave(pid, k, words, was).then(ok => { if (ok) back ? svpSay('Your old words are back') : svpSay(name + ' saved', 'Undo', svpBackOn(client, pid, () => save(was, words, true))); });
         svpPage({ label: name, title: name, from: 'up', cls: 'svp-write', html: `<div class="svp-fog"></div><textarea placeholder="${uses ? svpEsc('Uses this one until you write its own: ' + uses.slice(0, 200)) : 'Write it here'}" aria-label="${svpEsc(name)}"></textarea>`,
             wire(page) { svpFogOn(page, p); el = svpOne('textarea', page); el.value = st.words ?? start; el.focus({ preventScroll: true }); el.oninput = keep;
                 if (fld === 'caption') foot = svpWriteBar(page, el, { pid: String(pid), letter, take(w) { el.value = start = st.base = w; _trlTextPut(st.key, null); } }); },

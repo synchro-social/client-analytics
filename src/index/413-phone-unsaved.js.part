@@ -1,7 +1,7 @@
 import { _toastEl, dismissConfirm, hideToast } from './040-shared-briefs.js';
 import { svUsageDecision } from './042-core-usage-log.js';
 import { _syncviewStaffSignOut } from './100-onboarding-staff-controls.js';
-import { _calClearStaleApprovals, _calNormStatus, _calUpsertFetchPinned, _writeUiAppendRepairRef, _writeUiCompleteSourceRepairRefs, _writeUiPrincipalKey, _writeUiRecordFailure, computeOverallStatus } from './120-calendar-flags-write-repair.js';
+import { _calCaptionJobs, _calClearStaleApprovals, _calNormStatus, _calUpsertFetchPinned, _writeUiAppendRepairRef, _writeUiCompleteSourceRepairRefs, _writeUiPrincipalKey, _writeUiRecordFailure, computeOverallStatus } from './120-calendar-flags-write-repair.js';
 import { _calBumpThumbRev, _calCommentsFor, _calLinearUrlFor, _calMigratePostShape, _calNextTweakRound, _calPendingEdits, _calSaveInFlight, _calSetCommentsFor, _calShouldBumpThumbRevForGraphicStatus, calClientSlug, calState } from './130-calendar-model-cache.js';
 import { _svDraftClear, _svDraftClearIf, _svDraftNorm, _svDraftRead, _svDraftSave } from './131-core-html.js';
 import { _calArchivedAdd, _calGetPins, _calRefsForPost } from './134-calendar-prefs-mount.js';
@@ -83,13 +83,13 @@ import { svpRvKept } from './460-phone-kasper.js';
         const still = _calUnsentFields(p.id);
         if (it && !C.fromCache) { const over = Object.keys(it.edits).filter(k => _svpChosen(k) && !still.includes(k) && _svpIs(p, k, it.edits[k]) && !_svpAskOf(it, k, p)); if (over.length) _svpForget(pid, over); }
         const now = _svpStoreAll()[_svpKeyOf(pid)], out = { client: C.client, name: svpName(p), edits: { ...now?.edits }, was: { ...now?.was }, mine: { ...now?.mine }, asks: now?.asks };
-        for (const f of CAL_TEXT_FIELDS) { const d = _calTextDraftView(p, f); if (d) { if (f in out.edits) out.mine[f] = [...out.mine[f] || [], out.edits[f]]; out.edits[f] = d.text; if (d.meta?.base != null) out.was[f] = d.meta.base; } }
+        for (const f of CAL_TEXT_FIELDS) { const d = _calTextDraftView(p, f); if (d) { if (f in out.edits) out.mine[f] = [...out.mine[f] || [], out.edits[f]]; out.edits[f] = d.text; if (d.meta?.base != null && !(f in out.was && out.mine[f]?.some(v => _svpSame(f, v, d.meta.base)))) out.was[f] = d.meta.base; } }
         return Object.keys(out.edits).some(_svpChosen) ? out : null;
     }
     // Was it this person who set it to that, a moment earlier? Then nobody else changed it.
     const _svpOwn = (left, pid, k, now) => !!left.mine?.[k]?.some(v => _svpSame(k, v, now)) || svTypedMine('cal', calClientSlug(calState.client), pid, k, now);
     // Asked by the app (170) before it says that someone else changed a text or a status.
-    window.svpWasMine = (id, k, now) => { const pid = String(id), left = window.svPhoneNew?.() && _svpStoreAll()[_svpKeyOf(pid)]; return !!left && k in left.edits && (_svpSame(k, left.edits[k], now) || _svpOwn(left, pid, k, now)); };
+    window.svpWasMine = (id, k, now) => { const pid = String(id), left = window.svPhoneNew?.() && _svpStoreAll()[_svpKeyOf(pid)]; return !!left && k in left.edits && (_svpSame(k, left.edits[k], now) || k in left.was && _svpSame(k, left.was[k], now) || _svpOwn(left, pid, k, now)); };
     // What a teammate changed too: { field: { mine, theirs } }. The app finds it for words and statuses (170); here also for a day or a link.
     function svpClash(pid, left = svpUnsaved(pid)) {
         const p = _svpOnShow(pid), open = _calConflicts[pid]?.fields || {}, out = {};
@@ -267,6 +267,7 @@ import { svpRvKept } from './460-phone-kasper.js';
     }
     // New words for another version: read first, then sent. true when they are in.
     async function svpVersionSave(pid, k, words, was) {
+        if (!_svpOnShow(pid)) return false;
         _svpWrite({ pid, edits: { [k]: words, _calPriorStatus: { [k]: was } } });
         _svpTrying.add(pid = String(pid)); window.svpTell('cal');
         const on = () => _svpOnShow(pid);
@@ -509,7 +510,9 @@ import { svpRvKept } from './460-phone-kasper.js';
                 if (!_svpAskOut.has(it.asks?.[_svpPartOf(k)]?.id)) _svpAskBack(id, k);
             }
             it.edits[k] = edits[k];
-            const was = typed[k]?.base ?? it.was[k] ?? _calEditBase[pid]?.[k] ?? edits._calPriorStatus?.[k];
+            // Typed over words of their own that are not in yet: the server still says what it said before those.
+            const own = k in it.was && typed[k]?.base !== undefined && it.mine?.[k]?.some(v => _svpSame(k, v, typed[k].base));
+            const was = (own ? it.was[k] : typed[k]?.base) ?? it.was[k] ?? _calEditBase[pid]?.[k] ?? edits._calPriorStatus?.[k] ?? (k === 'caption' && _calCaptionJobs.get(String(pid))?.base || undefined);     // a redo of the caption (180) says only there what it started from
             if (was !== undefined) it.was[k] = was;
             // Words the app wrote do not pass through the box: the copy kept of what was typed before (131) must not come back over them.
             const d = !replay && CAL_TEXT_FIELDS.includes(k) && _svDraftRead('cal', slug, pid, k);
@@ -553,7 +556,7 @@ import { svpRvKept } from './460-phone-kasper.js';
         try {
             if (!ask && !card || keys.some(k => /tweaks$|^comments$/.test(k)) || Object.keys(edits).some(k => /^_writeUi/.test(k))) throw Error('waits for its client');
             const read = await _calFreshRow(slug, pid, ask ? '*' : [...new Set(['id', ...CAL_WHOLE_CARD_STATUS_FIELDS, ...keys])].join(','));
-            if (_writeUiPrincipalKey() !== me || states && !read) throw Error('not checked');
+            if (_writeUiPrincipalKey() !== me || !read) throw Error('not checked');
             now = read && read.row && _calMigratePostShape({ ...read.row }, { statusesOnly: !ask });
             if (read && (!now || ask && now.status === 'Archived')) throw Error(bad = 'gone');
             if (now && keys.some(k => _svpChosen(k) && k in was && ![was[k], edits[k], ...ask && it?.mine?.[k] || []].some(v => _svpSame(k, v, now[k])))) throw Error(bad = 'someone else changed it');
@@ -702,11 +705,17 @@ import { svpRvKept } from './460-phone-kasper.js';
         if (name) svpSay(`Not saved: your note, ${name}`, 'Try again', () => svpOnClient(name, () => {}), 9000);
         return !!name;
     });
+    // The message about a save that did not get in stands no longer than that is so: only the answer was lost, and a new read shows it.
+    function _svpInAfterAll() {
+        const box = _svpFailBox, p = box && navigator.onLine !== false && !calState.fromCache && _svpOnShow(box.pid);
+        if (!p || _toastEl !== box.el || _svpBusy(p) || _svpTrying.has(box.pid) || svpTrouble(box.pid) || _svpStoreAll()[_svpKeyOf(box.pid)]) return;
+        _svpFailBox = null; _svpSaved();
+    }
     const _svpSaves = new Set();
     const svpHearSave = fn => { _svpSaves.add(fn); return () => _svpSaves.delete(fn); };
     svpOn((kind, d) => {
         if (kind === 'out') { _svpOut(); _svpAskFor = ''; }
-        if (kind === 'cal') { if (calState.client && !calState.fromCache) _svpAskLook(); if (calState.client) _svpOpened[calClientSlug(calState.client)] = calState.client; _svpLook(); }
+        if (kind === 'cal') { if (calState.client && !calState.fromCache) _svpAskLook(); if (calState.client) _svpOpened[calClientSlug(calState.client)] = calState.client; _svpLook(); _svpInAfterAll(); }
         if (kind === 'sending') return _svpWrite(d);
         if (kind !== 'save' || !d) return;
         const pid = String(d.pid);

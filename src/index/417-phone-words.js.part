@@ -5,7 +5,7 @@ import { CAL_CAPTION_TRANSCRIPT_MAX, CAL_CAP_NOTE_MAX, _calCancelCaptionJob, _ca
 import { _trlFind, _trlShape, svTrialCapLive } from './189-trial-reels-card.js';
 import { _isClientLink } from './260-production-refresh-boot.js';
 import { svpAll, svpEsc, svpIcon, svpOn, svpOne, svpPost, svpSay, svpSheet } from './410-phone-base.js';
-import { svpLanded, svpVerKey, svpVersionSave, svpWish } from './413-phone-unsaved.js';
+import { svpBackOn, svpLanded, svpVerKey, svpVersionSave, svpWish } from './413-phone-unsaved.js';
 import { svpName, svpText, svpVersionText } from './415-phone-edit.js';
 import { svpHold, svpRowHtml } from './432-phone-more.js';
 import { svpOnClient } from './450-phone-menu.js';
@@ -43,10 +43,10 @@ import { svpOnClient } from './450-phone-menu.js';
         const got = String(job?.caption || '').trim();
         for (let i = 0; letter && i < 40 && _svpNow1(pid, letter).trim() !== got; i++) await new Promise(f => setTimeout(f, 200));     // a version is saved a moment later (189)
         if (!svpPost(pid)) return;
-        const now = _svpNow1(pid, letter).trim();
-        if (got && now !== got) return svpSay('Your own words were kept', 'Use new ones', () => svpPost(pid) && _svpPut(pid, letter, got, now), 9000);
-        if (was && was !== now) return svpSay('The caption is rewritten', 'Undo', () => { if (svpPost(pid)) _svpPut(pid, letter, was, now); }, 9000);
-        if (open) return svpSay('The caption is written', 'Undo', () => { if (svpPost(pid)) _svpPut(pid, letter, '', now); }, 6000);
+        const now = _svpNow1(pid, letter).trim(), put = words => svpBackOn(client, pid, () => _svpPut(pid, letter, words, now));      // it can be tapped while another client is open
+        if (got && now !== got) return svpSay('Your own words were kept', 'Use new ones', put(got), 9000);
+        if (was && was !== now) return svpSay('The caption is rewritten', 'Undo', put(was), 9000);
+        if (open) return svpSay('The caption is written', 'Undo', put(''), 6000);
         svpSay('Caption written for ' + name, 'Read it', () => { if (svpPost(pid)) letter ? svpVersionText(pid, letter, 'caption') : svpText(pid); }, 9000);
     }
     /* o: { platform, cta, note, transcript, redo }. Starts at once on the screen; the answer can take a minute. */
@@ -61,7 +61,7 @@ import { svpOnClient } from './450-phone-menu.js';
             if (!letter && _calPendingEdits[pid]) { _calFlushCardSave(pid); await _calAwaitCardSave(pid); }
             const run = o.redo ? _calRedoCaption(pid, { note: o.note }) : _calGenerateCaption(key, { platform: o.platform, cta: o.cta, note: o.note, transcript: o.transcript, silent: true });
             const look = setInterval(() => { job ||= _calCaptionJobs.get(key) || null; }, 60);
-            r = await run; clearInterval(look);
+            r = await Promise.resolve(run).finally(() => clearInterval(look));
         } catch (e) { r = { ok: false, error: String(e?.message || '') }; }
         _svpEnded(key, pid, letter, client, was, job, r);
     }
