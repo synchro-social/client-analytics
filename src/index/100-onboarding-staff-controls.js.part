@@ -2263,7 +2263,7 @@ import { WL_FILTERS_KEY, wlState } from './066-core-workload-state.js';
         loading: false,
         error: '',
         writeOutcomeUnknown: false,
-        failed: null,   // the new phone interface: what did not save, said where it was tapped
+        failed: {},   // the new phone interface: the answers that did not save, by request
         // Kasper calendar view state. Kept out of the payload cache so
         // browsing months never re-fetches or re-renders the whole tab.
         month: null,
