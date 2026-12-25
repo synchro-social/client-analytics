@@ -312,6 +312,9 @@ Roles used below: **Admin** (Kasper and the owner), **SMM** (social media manage
 #### The post card: every field and button
 - **Editing text.** Tab through a title, caption or call to action without saving over a change from another tab. Typing saves after a pause or as you leave the box. If interrupted text comes back, the message over the preview names the field and offers **Save** and **Discard**. You can use it while the field is focused. Otherwise, leaving the restored box saves it.
 - **Two edits to one field.** If the Sheet finds someone else saved a different version of your title, caption or call to action, it shows both. **Keep mine** sends your text. **Use theirs** leaves their text in place. You can bring your text back with **Put mine back**.
+  - The same question comes for the post's day, video link and thumbnail link (since 25 December 2026). Until you answer, the card shows what is saved.
+  - In Month and Week, a day that somebody else changed first is said in a message at the bottom, with one button that moves the post to your day.
+  - Platforms never ask: what each of you added or took off counts.
   - On desktop, **Use theirs** moves focus to the explanation. Press Tab to reach **Put mine back**.
 - **Status menus** open with a click, Enter or Space. Use Up and Down to move between available choices, Home and End for the first and last, and Enter to choose. Escape returns to the button. Tab continues through the card. In a short window, scroll inside the list to see the remaining options.
 - On the desktop Sheet, staff can open the **colour dot** on a thumbnail with Enter or Space. The current colour has a ring. Move with the arrows, Home or End. Enter applies the colour. Choose **No color** to clear it. Escape goes back to the dot and Tab moves on without changing the colour.
