@@ -170,7 +170,7 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         const f = (o, loc) => { try { return new Intl.DateTimeFormat(loc || 'en-US', Object.assign({ timeZone: tz || undefined }, o)).format(d); } catch (e) { return new Intl.DateTimeFormat(loc || 'en-US', o).format(d); } };
         const day = f({ year: 'numeric', month: '2-digit', day: '2-digit' }, 'en-CA');
         const now = new Date(), today = new Intl.DateTimeFormat('en-CA', { year: 'numeric', month: '2-digit', day: '2-digit' }).format(now);
-        return { day, time: f({ hour: 'numeric', minute: '2-digit' }), words: day === today ? 'today' : f({ weekday: 'short' }) + ' ' + f({ month: 'numeric', day: 'numeric' }) };
+        return { day, time: f({ hour: 'numeric', minute: '2-digit' }), words: day === today ? 'today' : globalThis.svPhoneDay?.(day, { weekday: 1 }) || f({ weekday: 'short' }) + ' ' + f({ month: 'numeric', day: 'numeric' }) };
     }
     const _cpName = (n) => (CAL_PLATFORM_BY_KEY[n.name] || {}).label || n.name;
     const _cpLine = (n) => {

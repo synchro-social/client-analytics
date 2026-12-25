@@ -19,7 +19,7 @@ import { svpFace } from './450-phone-menu.js';
        updates included; nothing here writes. A row opens its post over the list, and Back lands on the same row. */
     const SVP_TDY_SAVED = 'sv-phone-today';     // { who, day, html, cards }: the list as it was, drawn by 030 before the scripts are in
     const _SVP_FOLD = { need: 8, out: 6, days: 3, msgs: 3, due: 4, away: 3, own: 4, also: 4 };
-    const _svpTdy = { root: null, box: null, list: null, more: {}, job: '', rows: new Map(), cards: new Map(), asked: null, top: 0, open: null, went: null, days: '', full: false, known: false, till: 0 };
+    const _svpTdy = { root: null, box: null, list: null, more: {}, job: '', rows: new Map(), cards: new Map(), asked: null, top: 0, open: null, went: null, days: '', full: false, known: false, till: 0, out: false };
     // What 030 drew for the first moment. Its rows are kept and only what differs is changed.
     const _svpTdyBoot = document.querySelector('#svp [data-v=boot] .svp-tdy');
 
@@ -55,7 +55,7 @@ import { svpFace } from './450-phone-menu.js';
         const went = _svpTdy.went, now = went && Date.now() < went.till && calState.client === went.name && svpPost(went.pid);
         for (const job of ['still', 'failed']) (jobs[job] || []).forEach(({ f }) => {
             if (now && went.pid === String(f.id) && went.slug === f.client && /^posted$/i.test(now.status || '')) return;
-            const s = svNotOutWords(f.nets), x = row(f.client, f.id, '', '', f.name || 'Untitled post'), at = [s.nets, s.when].filter(Boolean).join(', ');
+            const s = svNotOutWords(f.nets), x = row(f.client, f.id, '', '', f.name || 'Untitled post'), when = s.when.replace(/^t/, 'T'), at = [when, s.nets];
             x.jobs.push(job);
             if (x.bad) return;
             Object.assign(x, job === 'failed' ? { bad: "Didn't go out", at2: at, note: s.why, act: 'again' }
@@ -130,10 +130,10 @@ import { svpFace } from './450-phone-menu.js';
     const SVP_TDY_ACT = { again: 'Try again', remind: 'Remind client', ping: 'Ping editor', schedule: 'Schedule', skip: 'Skip', letgo: 'Let it go out', stop: 'Cancel post' };
     function _svpTdyRow(x, small) {
         _svpTdy.rows.set(x.k, x);
-        const say = [x.client, x.name, x.when, x.bad, x.at2, ...x.tags.map(t => t[0]), x.sub, x.note].filter(Boolean).join(', ');
+        const say = [x.client, x.name, x.when, x.bad, ...(x.at2 || []), ...x.tags.map(t => t[0]), x.sub, x.note].filter(Boolean).join(', ');
         const btn = a => `<button type="button" class="svp-ta" data-act="${a}">${SVP_TDY_ACT[a]}</button>`, act = x.act ? btn(x.act) : '';
         return `<div class="svp-tr${small ? ' is-s' : ''}" data-k="${svpEsc(x.k)}"><button type="button" class="svp-tb" data-open aria-label="${svpEsc(say)}"></button><span class="svp-tile"><span class="svp-pic" data-pic="${svpEsc(x.pic ?? (x.id ? _svpCardKey(x.slug, x.id) : ''))}"></span><i>${svpIcon('graphic', small ? 22 : 28)}</i></span>`
-            + `<div class="svp-tw"><span class="svp-tc"><span>${svpEsc(x.client)}</span>${x.when ? `<em${x.when === 'Late' ? ' class="is-bad"' : ''}>${svpEsc(x.when)}</em>` : ''}</span><b>${svpEsc(x.name)}</b>${x.bad || x.tags.length ? `<span class="svp-tgl"><span class="svp-tgs">${x.bad ? `<span class="svp-went is-bad">${x.bad}</span>` : ''}${x.tags.map(t => svpTag(t[0], t[1])).join('')}${x.sub ? `<small>${svpEsc(x.sub)}</small>` : ''}</span>${act}</span>` : ''}${x.at2 ? `<small class="svp-tn">${svpEsc(x.at2)}</small>` : ''}${x.note ? `<small class="svp-tn">${svpEsc(x.note)}</small>` : ''}${x.pair ? `<span class="svp-tp2">${x.pair.map(btn).join('')}</span>` : ''}</div>${x.unread ? '<span class="svp-new"></span>' : ''}</div>`;
+            + `<div class="svp-tw"><span class="svp-tc"><span>${svpEsc(x.client)}</span>${x.when ? `<em${x.when === 'Late' ? ' class="is-bad"' : ''}>${svpEsc(x.when)}</em>` : ''}</span><b>${svpEsc(x.name)}</b>${x.bad || x.tags.length ? `<span class="svp-tgl"><span class="svp-tgs">${x.bad ? `<span class="svp-went is-bad">${x.bad}</span>` : ''}${x.tags.map(t => svpTag(t[0], t[1])).join('')}${x.sub ? `<small>${svpEsc(x.sub)}</small>` : ''}</span>${act}</span>` : ''}${x.at2 ? `<small class="svp-tn is-at">${x.at2.filter(Boolean).map(w => `<span>${svpEsc(w)}</span>`).join(', ')}</small>` : ''}${x.note ? `<small class="svp-tn">${svpEsc(x.note)}</small>` : ''}${x.pair ? `<span class="svp-tp2">${x.pair.map(btn).join('')}</span>` : ''}</div>${x.unread ? '<span class="svp-new"></span>' : ''}</div>`;
     }
     const _svpTdyHead = (words, right = '') => `<h2 data-k="h:${svpEsc(words)}">${svpEsc(words)}${right ? `<span>${svpEsc(right)}</span>` : ''}</h2>`;
     // A long list shows its first rows. Two or fewer hidden rows are simply shown.
@@ -405,6 +405,8 @@ import { svpFace } from './450-phone-menu.js';
             if (S.open) _svpTdyGiveUp(S.open);
             _svpTdyHold(false);
             svpTodayPaint(false);
+            // Signed out here, and somebody is in again: Today only reads when it is opened, so it is asked.
+            if (S.out && _tdyIdentity()) { S.out = false; mountTodayView(); }
             if (!fresh) return;
             S.box.scrollTop = S.top;
             // The read of a moment ago does not know what was done on the post meanwhile.
@@ -414,7 +416,7 @@ import { svpFace } from './450-phone-menu.js';
         },
         paint() { svpTodayPaint(); },
         top() { _svpTdy.box?.scrollTo({ top: 0, behavior: svpCalm.matches ? 'instant' : 'smooth' }); },
-        wipe() { clearTimeout(_svpTdy.keep); _svpTdy.eye?.disconnect(); try { localStorage.removeItem(SVP_TDY_SAVED); } catch (e) {} Object.assign(_svpTdy, { root: null, box: null, list: null, html: '', more: {}, job: '', done: false, asked: null, top: 0, went: null, full: false, known: false, till: 0 }); _svpTdy.rows.clear(); _svpTdy.cards.clear(); },
+        wipe() { clearTimeout(_svpTdy.keep); _svpTdy.eye?.disconnect(); try { localStorage.removeItem(SVP_TDY_SAVED); } catch (e) {} Object.assign(_svpTdy, { root: null, box: null, list: null, html: '', more: {}, job: '', done: false, asked: null, top: 0, went: null, full: false, known: false, till: 0, out: true }); _svpTdy.rows.clear(); _svpTdy.cards.clear(); },
     });
     svpOn((kind, d) => {
         const w = _svpTdy.went;

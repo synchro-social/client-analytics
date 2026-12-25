@@ -1026,9 +1026,9 @@ import { _svWait } from './133-core-loading-skeletons.js';
 
     let _siDraftT = null;
     function _siSaveDraftDebounced() {
-        const now = window.svPhoneNew?.() ? _siSerialize() : null;   // the new phone interface: read the form now, because after leaving the page there is no form and an empty draft would replace the typed one
-        if (now && !Object.keys(now).length) return;
-        clearTimeout(_siDraftT); _siDraftT = setTimeout(() => { try { localStorage.setItem(SI_DRAFT_KEY, JSON.stringify(now || _siSerialize())); } catch (e) {} }, 500);
+        const now = _siSerialize();   // read the form now: after leaving the page there is no form, and an empty draft would replace the typed one
+        if (!Object.keys(now).length) return;
+        clearTimeout(_siDraftT); _siDraftT = setTimeout(() => { try { localStorage.setItem(SI_DRAFT_KEY, JSON.stringify(now)); } catch (e) {} }, 500);
     }
     function _siRestoreDraft() {
         let d = null; try { d = JSON.parse(localStorage.getItem(SI_DRAFT_KEY) || 'null'); } catch (e) {}
@@ -1145,13 +1145,21 @@ import { _svWait } from './133-core-loading-skeletons.js';
 
     /* The receiver cannot tell a second send of the same intake from a new one: the client would get two agreements and two
        invoices. So each send is written down before it goes and crossed out when its answer is sure. What still stands here
-       may have been sent (no answer, a server error, a page closed half way): then the person looks first and is asked. */
+       may have been sent (no answer, a server error, a page closed half way): then the person looks first and is asked, for
+       30 days. */
     let _siSentHere = null;   // when the browser keeps nothing
-    function _siSentList() { try { return _siSentHere || JSON.parse(localStorage.getItem(SI_SENT_KEY)) || []; } catch (e) { return []; } }
+    function _siSentList() { try { return _siSentHere || (JSON.parse(localStorage.getItem(SI_SENT_KEY)) || []).filter(o => Date.now() - o.at < 30 * 864e5); } catch (e) { return []; } }
     const _siSentSame = s => o => o.email === String(s.client_email || '').trim().toLowerCase() || o.name === String(s.client_name || '').trim().toLowerCase();
     function _siSentKeep(s, own) {
         const list = _siSentList().filter(o => !_siSentSame(s)(o)).concat(own);
         try { localStorage.setItem(SI_SENT_KEY, JSON.stringify(list)); _siSentHere = null; } catch (e) { _siSentHere = list; }
+    }
+    /* Is this intake still the one on the page (or, with the page left, in the draft)? By the time its answer comes somebody
+       else may be typed there: that form, its draft and its preview are not touched. */
+    function _siHolds(d) {
+        let now = _siSerialize();
+        if (!document.getElementById('siForm')) try { now = JSON.parse(localStorage.getItem(SI_DRAFT_KEY)) || {}; } catch (e) {}
+        return ['client_name', 'client_email'].every(k => String(now[k] || '').trim().toLowerCase() === d[k].toLowerCase());
     }
     // Says it over the button, also when the page is opened again. A form for somebody else is a plain one.
     function _siSayUnsure() {
@@ -1197,23 +1205,30 @@ import { _svWait } from './133-core-loading-skeletons.js';
         } : { submission };
         if (preview) svBusyText(btn, 'Sending agreement...');
         const before = _siSentList().filter(_siSentSame(submission)), offline = navigator.onLine === false;
-        _siSentKeep(submission, [{ email: submission.client_email, name: submission.client_name.toLowerCase() }]);
+        _siSentKeep(submission, [{ email: submission.client_email, name: submission.client_name.toLowerCase(), at: Date.now() }]);
         _obPost(SALES_INTAKE_SUBMIT_URL, payload, 45000)
             .then(resp => {
                 _siSentKeep(submission, []);
-                _siAgreementPreview = null;
-                try { localStorage.removeItem(SI_DRAFT_KEY); } catch (e) {}
-                _siShowDone(submission, resp || {});
+                const its = _siHolds(d), seen = its && document.getElementById('siForm')?.checkVisibility();
+                if (its) {
+                    clearTimeout(_siDraftT); _siAgreementPreview = null;
+                    try { localStorage.removeItem(SI_DRAFT_KEY); } catch (e) {}
+                    _siShowDone(submission, resp || {});
+                } else {
+                    btn.disabled = false; btn.textContent = 'Create agreement & send';
+                    _siSayUnsure();
+                }
+                if (!seen) showToast('Intake sent for ' + submission.client_name);
             })
             .catch(e => {
                 _writeUiRecordSaveFailure('sales_intake', 'sales_intake_submit', e, null, {});
                 const sure = /^HTTP 4(?!08)/.test(e && e.message) || offline && navigator.onLine === false;   // refused, or no internet: this one was not sent
                 if (sure) _siSentKeep(submission, before);
                 btn.disabled = false; btn.textContent = 'Create agreement & send';
-                err.style.display = 'block';
+                if (_siHolds(d)) err.style.display = 'block';
                 err.textContent = 'Could not send the intake (' + ((e && e.message) || 'network error') + '). Nothing was lost — your answers are saved in this browser. Try again in a minute.';
                 _siSayUnsure();
-                if (!sure && !document.getElementById('siErr')?.checkVisibility()) showToast('The sales intake may not have been sent. Open Sales intake to check.');
+                if (!document.getElementById('siErr')?.checkVisibility()) showToast(sure ? 'The sales intake for ' + submission.client_name + ' was not sent' : 'The sales intake may not have been sent. Open Sales intake to check.');
             });
     }
 

@@ -35,6 +35,7 @@
  *   - Time off stays with its half filled form when its switch cannot be read, and a request or an answer whose answer was lost
  *     is looked up before it goes out again, never sent twice; every old page has the same left edge;
  *   - Sales intake never sends a second time by itself or by a plain tap after an unclear answer, and a client saved with a lost answer is looked up;
+ *   - a late answer of the Sales intake leaves the form of the next client alone, and Today fills by itself after signing out and in;
  *   - ?phone=old goes back to the page as it was, with its cards drawn; no page errors.
  */
 const fs = require('fs'), path = require('path');
@@ -1205,12 +1206,19 @@ function ok(c, m) { if (!c) { failures.push(m); console.error('FAIL  ' + m); } e
     });
     const p9 = await at(390, 844, 'new');
     if (await p9.evaluate(() => svpCan('clients-admin') && _kasperRealAdmin())) {
-      await p9.evaluate((d) => localStorage.setItem('syncview_sales_intake_draft_v1', JSON.stringify(d)), { client_name: 'Made Up Client', closed_by: 'Kasper', instagram: '@madeup', client_email: 'made.up@example.invalid', client_phone: '+1 555 010 0100', contract_start_date: '2026-12-28', deliverables: '8 reels', billing_type: 'one_time', invoice_amount: '1500', payment_processor: 'stripe', payment_link_choice: 'custom', payment_link_custom: 'https://buy.stripe.com/example', termination_clause_type: 'regular', referred_by: '' });
+      const typed = { client_name: 'Made Up Client', closed_by: 'Kasper', instagram: '@madeup', client_email: 'made.up@example.invalid', client_phone: '+1 555 010 0100', contract_start_date: '2026-12-28', deliverables: '8 reels', billing_type: 'one_time', invoice_amount: '1500', payment_processor: 'stripe', payment_link_choice: 'custom', payment_link_custom: 'https://buy.stripe.com/example', termination_clause_type: 'regular', referred_by: '' };
+      await p9.evaluate((d) => localStorage.setItem('syncview_sales_intake_draft_v1', JSON.stringify(d)), typed);
       await p9.evaluate(() => svpGoAdmin('sales-intake')); const go = p9.locator('#siSubmit'), says = () => p9.evaluate(() => [document.getElementById('siErr')?.textContent.slice(0, 31), document.getElementById('siSubmit')?.textContent, !!document.querySelector('.confirm-overlay.active')].join());
       await go.click(); await sleep(700); const first = await says(); await go.click(); await sleep(500); const asked = await says();
       ok(first === 'This may have been sent already,Send again,false' && asked.endsWith('true') && sent.length === 1, `Sales intake: after no clear answer it says so and asks before it sends again (${first} / ${asked}, ${sent.length} sent)`);
       status = 200; await p9.locator('#confirmYes').click(); await sleep(700);
       ok(sent.length === 2 && await p9.locator('.si-done').count() === 1 && await p9.evaluate(() => localStorage.getItem('syncview_sales_intake_unsure_v1')) === '[]', 'Sales intake: sent again on purpose it is over');
+      // The next client is typed while the answer of the first is on its way.
+      let free; const wait = new Promise((r) => { free = r; }); await S.ctx.route(intake, async (route) => { if (route.request().method() !== 'OPTIONS') await wait; return route.fallback(); });
+      await p9.evaluate((d) => localStorage.setItem('syncview_sales_intake_draft_v1', JSON.stringify(d)), typed); await p9.evaluate(() => svpGoAdmin('clients')); await sleep(400); await p9.evaluate(() => svpGoAdmin('sales-intake')); await go.click(); await sleep(400);
+      await p9.locator('[data-si=client_name]').fill('Second Person'); await p9.locator('[data-si=client_email]').fill('second@example.invalid'); await sleep(700); free(); await sleep(900);
+      const kept = await p9.evaluate(() => [document.querySelector('[data-si=client_name]')?.value, JSON.parse(localStorage.getItem('syncview_sales_intake_draft_v1') || '{}').client_name, document.getElementById('siSubmit')?.disabled, document.querySelector('.sv-toast-msg')?.textContent].join());
+      ok(sent.length === 3 && kept === 'Second Person,Second Person,false,Intake sent for Made Up Client', `Sales intake: a late answer leaves the form of somebody else alone (${kept}, ${sent.length} sent)`);
       await p9.evaluate(() => svpGoAdmin('clients')); await p9.waitForFunction(() => typeof _caSelect === 'function' && document.querySelector('.ca-land')); await p9.evaluate(() => _caSelect('madeupclient'));
       const change = async (to) => { await p9.evaluate(() => _caEditStart('madeupclient')); await p9.locator('#caIn_email').fill(to); await p9.locator('.ca-save').click(); await sleep(900); };
       await change('new@example.invalid'); const over = await p9.locator('.ca-save').count(); lost = 'before'; await change('third@example.invalid');
@@ -1354,8 +1362,19 @@ function ok(c, m) { if (!c) { failures.push(m); console.error('FAIL  ' + m); } e
     await p.evaluate(() => svpGo('today')); await sleep(3500);
     const row = p.locator('#svp .svp-tr').first(), words = await row.innerText();
     ok(/Still going out/.test(words) && /Client: Use the new logo/.test(words) && /Let it go out/.test(words) && /Cancel post/.test(words), `Today: a post that still goes out says what was asked, with both answers (${words.replace(/\n+/g, ' / ')})`);
+    await p.setViewportSize({ width: 320, height: 568 }); await sleep(500);
+    const at3 = await row.evaluate((el) => { const t = el.querySelector('.svp-tn.is-at span'), b = t.getBoundingClientRect(), c = t.parentNode.getBoundingClientRect(); return [t.textContent, b.right <= c.right + 1 && b.bottom <= c.bottom + 1].join(); });
+    ok(/^\w+ \d+ \w+ \d+:\d\d [AP]M,true$/.test(at3.replace(/\u202f/g, ' ')) , `its day and hour are read in full on a small phone too (${at3})`);
+    await p.setViewportSize({ width: 390, height: 844 }); await sleep(400);
     await row.locator('[data-act=letgo]').click(); await sleep(2500);
     ok(let_go === 1 && !/Still going out/.test(await p.evaluate(() => document.querySelector('#svp .svp-tls').textContent)), `and Let it go out is kept once, then the row goes (${let_go})`);
+    // Signed out on Today and in again: it reads by itself.
+    await S.ctx.route('**/functions/v1/staff-sign-in', async (route) => route.request().method() === 'OPTIONS' ? route.fulfill({ status: 204, headers: { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': '*' } }) : route.fulfill({ contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: JSON.stringify({ ok: true, pass: 'svp_made_up', role: who.role, member: who.member }) }));
+    const who = await p.evaluate(() => _syncviewStaffIdentityLoad());
+    await p.evaluate(() => { _syncviewStaffSignOut(); }); await p.waitForSelector('#staffIdentityKey', { timeout: 8000 }); await p.locator('#staffIdentityKey').fill('svp_made_up_code'); await p.locator('#staffIdentitySubmit').click();
+    await p.waitForFunction(() => document.querySelector('#svp .svp-tls h1') && !document.querySelector('#svp .svp-tls .svp-skel'), null, { timeout: 9000 }).catch(() => {});
+    ok(await p.evaluate(() => svpHere() === 'today' && !!document.querySelector('#svp .svp-tls h1') && !document.querySelector('#svp .svp-tls .svp-skel')), 'signed out on Today and in again, Today fills by itself');
+    await S.ctx.unroute('**/functions/v1/staff-sign-in');
     // Two quick taps on one spot.
     const twice = await p.evaluate(async (id) => {
       svpGo('calendar'); await new Promise((r) => setTimeout(r, 900)); svpCalShow(id); await new Promise((r) => setTimeout(r, 700));

@@ -1,7 +1,10 @@
 import { dismissConfirm, showConfirm, showNotify, showToast, svAreaApi } from './040-shared-briefs.js';
 import { svLayerClose, svLayerKeys } from './041-core-layers.js';
+import { _maybeRerenderTemplates } from './050-market-briefs.js';
+import { currentNav } from './065-core-nav-intake-state.js';
 import { navTo } from './092-core-submit-form-navigation.js';
 import { svSharedClientApply, svSharedClientGet, svSharedClientNote } from './095-shared-client.js';
+import { _syncviewStaffIdentityForHeaders, _syncviewStaffIdentityLoad } from './100-onboarding-staff-controls.js';
 import { _writeUiPrincipalKey } from './120-calendar-flags-write-repair.js';
 import { _svDraftRead, _svDraftSave } from './131-core-html.js';
 import { notifyClientOpen } from './160-calendar-organize-ui.js';
@@ -228,9 +231,21 @@ import { svpCan } from './450-phone-menu.js';
         e.preventDefault();
         window.svpStep.leave(() => { history.pushState({ nav: 'production', client: null }, '', '/?prod=1&' + (d ? 'd=' + encodeURIComponent(d) : 'batch=' + encodeURIComponent(batch)) + '#production'); navTo('production', false); });
     });
+    /* The filming plans are emptied at signing out (060) and only read when a page with them is opened. Somebody is in again
+       on such a page: they are read now, or the page went on saying "Staff sign-in required". */
+    let _svpOldOut = false;
+    function _svpOldStaff() {
+        if (!_syncviewStaffIdentityForHeaders()) { _svpOldOut ||= !_syncviewStaffIdentityLoad(); return; }
+        const plans = _svpOldOut && svAreaApi('templates'), box = document.getElementById('content');
+        _svpOldOut = false;
+        if (!plans) return;
+        if (currentNav === 'filming-plans' && box) { box.innerHTML = plans.renderFilmingPlans(); plans.mountFilmingPlans(); }
+        else if (currentNav === 'templates') plans.fpEnsureLoaded(false).then(_maybeRerenderTemplates, () => {});
+    }
     svpOn((kind, d) => {
         if (kind === 'layer') { _svpOldLayers.set(d.key, d); if (d.key === 'arx-list') _svpOldSheet(document.getElementById('arxOverlay')); setTimeout(_svpOldLook, 0); }
         if (kind === 'place') _svpRoute();
+        if (kind === 'staff') _svpOldStaff();
     });
     for (const k of ['focusin', 'input']) document.addEventListener(k, e => { if (e.target.matches?.('.search-bar-input, .linear-search-input')) setTimeout(_svpOldLook, 60); });
     document.addEventListener('click', e => { if (e.target.closest?.('#content')) setTimeout(_svpOldLook, 60); }, true);   // first: the tap may draw the row again

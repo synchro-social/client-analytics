@@ -82,7 +82,7 @@ import { _svWait } from './133-core-loading-skeletons.js';
         if (!iso) return '';
         const d = new Date(iso);
         if (isNaN(d)) return '';
-        return d.toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
+        return globalThis.svPhoneDay?.(d) || d.toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
     }
     function _cbIsUrl(v) { return /^https?:\/\//i.test(String(v || '').trim()); }
     function _cbText(v, fallback) {
