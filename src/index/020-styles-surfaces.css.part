@@ -7127,6 +7127,8 @@
             body:has(.pocket-staff-bar) .tdy-rw > .tdy-tw { grid-column: 2; grid-row: 2; justify-self: start; align-self: center; }
             body:has(.pocket-staff-bar) .tdy-rw > .tdy-urg { grid-column: 2; grid-row: 2; justify-self: start; align-self: center; }
             body:has(.pocket-staff-bar) .tdy-go { align-items: center; }
+            body:has(.pocket-staff-bar) .tdy-rw > .tdy-pair { grid-column: 1 / -1; }
+            body:has(.pocket-staff-bar) .tdy-rw:has(.tdy-pair) > .tdy-who { grid-column: 2 / -1; }
             body:has(.pocket-staff-bar) .tdy-rw > .tdy-go-s { grid-column: 3; grid-row: 1; max-width: 150px; }
             body:has(.pocket-staff-bar) .tdy-rw.tdy-go > .tdy-b { display: none; }
             body:has(.pocket-staff-bar) .tdy-tt { white-space: normal; overflow: visible; text-overflow: clip; font-size: 15px; line-height: 1.45; overflow-wrap: anywhere; }
@@ -7430,6 +7432,7 @@
         .tdy-urg { font-size: 0.68rem; font-weight: 800; color: var(--err-solid-fg); background: var(--dn); border-radius: 6px; padding: 3px 7px; flex: none; }
         .tdy-b { display: inline-flex; align-items: center; gap: 6px; font: 700 0.75rem 'Plus Jakarta Sans', sans-serif; color: var(--text-primary); background: var(--surface-subtle); border: 1px solid var(--border-light); border-radius: 8px; padding: 7px 10px; white-space: nowrap; cursor: pointer; flex: none; }
         .tdy-b:hover { background: var(--surface-hover); }
+        .tdy-pair { display: flex; gap: 12px; flex: none; }
         .tdy-b.p:hover { background: var(--text-primary); opacity: 0.88; }
         .tdy-rg:hover { border-color: var(--border); color: var(--text-primary); }
         .tdy-vw button:hover:not(.on) { color: var(--text-primary); }
@@ -7445,7 +7448,7 @@
         :where(.tdy-ls > .tdy-rw:first-child) { border-top-left-radius: 13px; border-top-right-radius: 13px; }
         :where(.tdy-ls > .tdy-rw:last-child) { border-bottom-left-radius: 13px; border-bottom-right-radius: 13px; }
         .tdy-open::after { content: ''; position: absolute; inset: 0; }
-        .tdy-open ~ *, .tdy-rw > .tdy-b { position: relative; z-index: 1; }
+        .tdy-open ~ *, .tdy-rw > .tdy-b, .tdy-rw > .tdy-pair { position: relative; z-index: 1; }
         .tdy-open ~ .tdy-cn { pointer-events: none; }
         .tdy-go-t:hover { text-decoration: underline; text-underline-offset: 3px; }
         .tdy-go-t:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; border-radius: 4px; }
@@ -7527,6 +7530,11 @@
             .tdy-rw { padding: 10px 12px; gap: 10px; }
             .tdy-rw .tdy-b { min-width: 44px; min-height: 44px; justify-content: center; padding: 0; font-size: 0; gap: 0; }
             .tdy-vw button, .tdy-rg, .tdy-b.p, .tdy-acts .tdy-b { min-height: 44px; }
+            /* Two answers side by side: with words, which one button's picture can say but these cannot. */
+            .tdy-rw:has(.tdy-pair) { flex-wrap: wrap; }
+            .tdy-rw .tdy-pair { flex: 1 1 100%; gap: 8px; }
+            .tdy-rw .tdy-pair .tdy-b { flex: 1; font-size: 0.8rem; gap: 6px; padding: 0 10px; }
+            .tdy-rw:has(.tdy-pair) .tdy-tw-note { white-space: normal; }
             .tdy-go .tdy-b { display: none; }   /* the title opens the card; its button is for a wide screen */
             .tdy-go-t { min-height: 32px; }
             /* Deck actions stay on one line at phone width

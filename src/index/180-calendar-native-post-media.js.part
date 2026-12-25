@@ -4264,12 +4264,13 @@ import { svCardPostState } from './198-card-posts.js';
         // One that is out with a single version left has no letters to show, and is out all the same.
         if ((mark && svTrialVersionsCarryStatus(p)) || svTrialOut(p)) return `<span class="cal-tile-bars" data-bars="versions ${_calEscAttr(computeOverallStatus(p))}">${mark}${_calPillBadgeHtml(p, info)}</span>`;
         const { parts, agree, one, waits } = _calTileParts(p, info), id = _calEscAttr(p.id);
-        // Its post did not go out (198): said in red in place of Scheduled, as on the Sheet's date line.
-        const sent = agree.every(x => x.shown === 'Scheduled' || x.shown === 'Approved') ? svCardPostState(p) : null, out = !!sent && sent.failed.length > 0;
+        // Its post did not go out (198), or still goes out though changes were asked: said in red, as on the Sheet's date line.
+        const sent = svCardPostState(p), old = !!sent && !!sent.changed;
+        const out = old || (!!sent && sent.failed.length > 0 && agree.every(x => x.shown === 'Scheduled' || x.shown === 'Approved'));
         let bars;
         if (out) {
-            const tip = _calEscAttr(sent.tip + '\nClick to set all.');
-            bars = `<button type="button" class="cal-fld-substatus-trigger cal-tile-all cal-tile-notout" onclick="_calOpenSetAllMenu(event,'${id}',this)" data-tip="${tip}" aria-label="${tip}">Didn't go out</button>`;
+            const tip = _calEscAttr(sent.tip + (old ? '\nClick to cancel the post or let it go out.' : '\nClick to set all.'));
+            bars = `<button type="button" class="cal-fld-substatus-trigger cal-tile-all cal-tile-notout" ${old ? `onclick="event.stopPropagation();svCardPostStop('${id}')"` : `onclick="_calOpenSetAllMenu(event,'${id}',this)"`} data-tip="${tip}" aria-label="${tip}">${old ? 'Still goes out' : "Didn't go out"}</button>`;
         } else if (one) {
             const label = waits ? 'To do' : _calStatusLabel(agree[0].shown);
             const tip = _calEscAttr(agree.map(x => COMP_LABELS[x.c]).join(', ') + ': ' + label + '. Click to set all.');

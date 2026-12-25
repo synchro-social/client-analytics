@@ -252,7 +252,7 @@ import { svWhoHtml, svWhoName, svWhoNobody, svWhoPaint, svWhoStarted, svWhoWaits
                             <span class="cal-date-txt">${dateFmt ? _calEsc(dateFmt) : 'No date set'}</span>
                         </div>
                     </div>`
-            : `<div class="cal-fld-date-wrap${sent ? ' cp-line' + (sent.failed.length || sent.stuck ? ' cp-failed' : '') : ''}">
+            : `<div class="cal-fld-date-wrap${sent ? ' cp-line' + (sent.failed.length || sent.stuck || sent.changed ? ' cp-failed' : '') : ''}">
                         <div class="cal-date-chip${dateFmt || sent ? '' : ' is-empty'}" data-date-display="${pid}" tabindex="0" role="button" aria-haspopup="dialog" aria-expanded="false"${sent ? ` data-tip="${_calEscAttr(sent.tip)}"` : ''}>
                             <svg class="cal-cal-ico" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="3" width="12" height="11" rx="2"/><path d="M2 6.5h12M5.5 1.5v3M10.5 1.5v3"/></svg>
                             <span class="cal-date-txt">${sent && sent.text ? _calEsc(sent.text) : dateFmt ? _calEsc(dateFmt) : 'Add date'}</span>
@@ -314,7 +314,7 @@ import { svWhoHtml, svWhoName, svWhoNobody, svWhoPaint, svWhoStarted, svWhoWaits
             ? `<div class="cal-client-status">${_calClientCompPillsHtml(p)}</div>`
             : trialStatus !== null && !svTrialOneVersionOn(p) ? trialStatus
             : (setAllHtml || subStatusHtml) ? `<div class="cal-card-substatus-row">${winnerFix || setAllHtml}${subStatusHtml}</div>` : '';
-        return `<div class="cal-card cal-card-edit${isBlank ? ' is-blank' : ''}${isCurrent ? ' cal-card-current' : ''}${isPosted ? ' cal-card-posted' : ''}${sent && sent.failed.length ? ' cal-card-notout' : ''}${ro ? ' cal-card-ro' : ''}${selectable ? ' cal-card-selectable' : ''}${selectable && calState.selected.has(p.id) ? ' cal-card-selected' : ''}" data-pid="${pid}"${_calClientThumbLockAttr(p)} draggable="${draggable}">
+        return `<div class="cal-card cal-card-edit${isBlank ? ' is-blank' : ''}${isCurrent ? ' cal-card-current' : ''}${isPosted ? ' cal-card-posted' : ''}${sent && (sent.failed.length || sent.changed) ? ' cal-card-notout' : ''}${ro ? ' cal-card-ro' : ''}${selectable ? ' cal-card-selectable' : ''}${selectable && calState.selected.has(p.id) ? ' cal-card-selected' : ''}" data-pid="${pid}"${_calClientThumbLockAttr(p)} draggable="${draggable}">
             ${selectable ? _calSelectionOverlayHtml(pid) : ''}
             ${isBlank ? '' : `<span class="cal-card-grip${autoSorted ? ' is-locked' : ''}" data-tip="${autoSorted ? 'Cards are sorted by date. Switch Order to Manual to drag them.' : 'Drag to reorder'}"><svg viewBox="0 0 16 16" fill="currentColor"><circle cx="6" cy="4" r="1.4"/><circle cx="10" cy="4" r="1.4"/><circle cx="6" cy="8" r="1.4"/><circle cx="10" cy="8" r="1.4"/><circle cx="6" cy="12" r="1.4"/><circle cx="10" cy="12" r="1.4"/></svg></span>`}
             ${(isBlank || _isClientLink) ? '' : `<button class="cal-card-link" type="button" data-card-link="${pid}" onclick="svCopyLinkMenu(event,'cal','${pid}')" aria-haspopup="menu" aria-expanded="false" aria-label="Copy a link to this card" data-tip="Copy a link to this card"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M7 9a2.5 2.5 0 0 0 3.5 0L13 6.5a2.5 2.5 0 0 0-3.5-3.5L8 4.5"/><path d="M9 7a2.5 2.5 0 0 0-3.5 0L3 9.5a2.5 2.5 0 0 0 3.5 3.5L8 11.5"/></svg></button>`}
