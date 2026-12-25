@@ -16,7 +16,7 @@ import { _sxrKasperAddCommentComp, _sxrKasperApproveAfterTweaksComp, _sxrKasperA
 import { _kasperFreshDrawn, _kasperPaintReview, _kasperReloadReview, _kasperSamplesMerged, _kasperState } from './305-core-kasper-shared.js';
 import { KASPER_UNDO_LANDS_MS, _kasperPartSame, _kasperPartSeen, _kasperPressDone, _kasperPressKeep, _kasperPressWrite } from './306-core-kasper-presses.js';
 import { svpAll, svpAsk, svpEsc, svpGo, svpHead, svpHere, svpIcon, svpIso, svpMove, svpOn, svpOne, svpPage, svpPicIn, svpPost, svpRoot, svpSay, svpSheet, svpTag, svpToastAt, svpView, svpWhen } from './410-phone-base.js';
-import { svpHearSave, svpNoRoom, svpRoom } from './413-phone-unsaved.js';
+import { SVP_ROOM_YES, svpHearSave, svpNoRoom, svpRoom, svpRoomFor } from './413-phone-unsaved.js';
 import { svpName, svpSetStatus, svpText } from './415-phone-edit.js';
 import { svpOpen } from './430-phone-post.js';
 import { svpNotes } from './435-phone-notes.js';
@@ -608,7 +608,7 @@ import { svpChanged, svpReview } from './455-phone-review.js';
         const send = async (id, c, dest, seen) => {
             const p = svpPost(id), k = key(id, c), to = p && _calSmmApproveTo(dest, p[c + '_status'], p), was = p?.[c + '_status'];
             if (!p) return 'This post is no longer on the calendar';
-            const why = _calReviewBlockReason(p, c, to) || svpRoom(), left = _svpSmmLeft(p, c, k);
+            const why = _calReviewBlockReason(p, c, to) || svpRoom(SVP_ROOM_YES), left = _svpSmmLeft(p, c, k);
             if (why && !_calIsAlfredBlock(why)) return why;
             const saw = _kasperPartSeen(seen || p, c).shows, st = c + '_status', mine = !!_calPendingEdits[id] || !!_calSaveInFlight[id];
             _svpSmmTry(id, c);
@@ -643,7 +643,7 @@ import { svpChanged, svpReview } from './455-phone-review.js';
                 const k = key(id, c), gone = 'This post is no longer on the calendar. Your words are kept.', bad = why => { _svpSmmOver(k); svpRvKept('m|' + k, S.drafts[k] || text); return why; };
                 const left = _svpSmmLeft(svpPost(id), c, k);
                 touched.add(id); svpRvKept('m|' + k, text);
-                const full = svpRoom();
+                const full = svpRoom(svpRoomFor(text, _calCommentsFor(svpPost(id), c)));
                 if (full) return full;
                 _svpSmmTry(id, c, text);
                 await _svpKUntil(() => !S.saving[k]);
