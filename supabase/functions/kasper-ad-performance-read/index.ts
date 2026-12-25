@@ -24,6 +24,7 @@
 
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { authorizeStaffKey, staffAuthFailureStatus } from "../_shared/staff-role-auth.ts";
+import { withStaffPass } from "../_shared/staff-pass.ts";
 
 const CORS: Record<string, string> = {
   "Access-Control-Allow-Origin": "*",
@@ -126,7 +127,7 @@ function summarize(rows: DailyRow[]) {
   };
 }
 
-Deno.serve(async (req: Request) => {
+Deno.serve(withStaffPass(async (req: Request) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: CORS });
   if (req.method !== "GET") return json({ ok: false, error: "method_not_allowed" }, 405);
 
@@ -196,4 +197,4 @@ Deno.serve(async (req: Request) => {
     campaign_daily: campaignDaily,
     campaigns,
   });
-});
+}));
