@@ -344,10 +344,10 @@ import { svpRimSet } from './450-phone-menu.js';
         // The browser may scroll a list in the sheet, but not when the sheet itself is being pulled down.
         el.addEventListener('touchmove', e => { const l = e.target.closest('.svp-box, .cal-prompt-body, textarea'); if (e.cancelable && (on || !l || l.scrollHeight <= l.clientHeight + 1)) e.preventDefault(); }, { passive: false });
     }
-    /* A question with one clear button. yes(): what the button does, after the sheet is gone. */
-    function svpAsk({ title, text, yes, no = 'Not now', post, act }) {
+    /* A question with one clear button. act(): what the button does, after the sheet is gone. or(): the same for the other one. */
+    function svpAsk({ title, text, yes, no = 'Not now', post, act, or }) {
         svpSheet({ label: title, post, html: `<div class="svp-sh"><span>${svpEsc(title)}</span></div><div class="svp-ask">${text ? `<p>${svpEsc(text)}</p>` : ''}<button type="button" class="svp-main1">${svpEsc(yes)}</button><button type="button" class="svp-main2">${svpEsc(no)}</button></div>`,
-            wire(el, sheet) { svpOne('.svp-main1', el).onclick = () => { sheet.close(); act(); }; svpOne('.svp-main2', el).onclick = () => sheet.close(); } });
+            wire(el, sheet) { svpOne('.svp-main1', el).onclick = () => { sheet.close(); act(); }; svpOne('.svp-main2', el).onclick = () => { sheet.close(); or?.(); }; } });
     }
     /* A page over everything, in from the side ('side') or up ('up'). body is the html under its header. */
     function svpPage({ label, title, sub = '', html = '', cls = '', from = 'side', wire, onClose, right = '', at }) {
@@ -367,6 +367,7 @@ import { svpRimSet } from './450-phone-menu.js';
         if (!el.contains(document.activeElement)) el.focus({ preventScroll: true });     // last, and once: every focus makes a slow phone work out the whole page again
         if (!layer.open) return layer;
         // After the focus, as with a sheet. At once when it comes back from its post, which was slid away.
+        dispatchEvent(new CustomEvent('svp-cover'));       // a video under it rests (412)
         a = svpMove(el, [{ transform: away, opacity: dim }, { transform: 'none', opacity: 1 }], at?.talk && performance.now() < _svpStillUntil ? 1 : 260);
         a.finished.then(() => a.cancel()).catch(() => {});
         return layer;

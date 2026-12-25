@@ -440,6 +440,7 @@ import { svpCTaken } from './470-phone-client.js';
     const svpAskWhose = (post, all, act) => { const html = all => all.map(([a, b, c]) => `<h3>${svpEsc(a)}</h3><b>Yours</b><p>${svpEsc(b)}</p><b>Theirs</b><p>${svpEsc(c)}</p>`).join(''); _svpAskSheet(post, 'Someone else changed this too', typeof all === 'function' ? () => html(all()) : html(all), 'Use theirs', 'Keep mine', act); };
     function _svpChoose(pid) {
         let all, kept = false;
+        _svpAskAt[pid] = Date.now();        // the question itself: no message about it as well
         // A caption that went back to the team: a client is not shown its new words to choose between (470).
         const shut = () => _isClientLink && svpClash(pid).caption && _calClientPartLocked(_svpOnShow(pid), 'caption');
         if (shut()) return svpCTaken(pid, svpClash(pid).caption.mine);
@@ -566,7 +567,7 @@ import { svpCTaken } from './470-phone-client.js';
     function _svpHeldNow(pid) {
         const at = Date.now();
         if (_svpTrying.has(pid) || _svpSaves.size) return;
-        setTimeout(() => { if (!(_svpAskAt[pid] >= at) && svpTrouble(pid) === 'ask' && !_svpManySay(pid)) _svpTwoSay(pid, true); }, 700);
+        setTimeout(() => { if (!(_svpAskAt[pid] >= at) && !svpOne('.svp-sheet .svp-clash') && svpTrouble(pid) === 'ask' && !_svpManySay(pid)) _svpTwoSay(pid, true); }, 700);
     }
     // A post or a conversation opens: the small message goes, but not one about a change of another post that is not saved.
     let _svpLastPid = '';                   // the post that was opened or changed last

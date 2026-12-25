@@ -667,11 +667,14 @@ import { KASPER_SUBTABS } from './320-core-kasper-subtabs.js';
         const began = {};   // the card as this save leaves with it: what differs later, he changed meanwhile
         for (const k of KASPER_PATCH_SCALARS) began[k] = others.includes(k) ? String(base[k] || '') : item.post[k] == null ? '' : String(item.post[k]);
         const clashError = (conflicts, fresh) => Object.assign(new Error(_kasperConflictSentence(conflicts)), { _kasperConflict: { fields: conflicts.map(c => c.field), conflicts, fresh } });
+        // The part is where he saw it when he asked for the change (his own approval landed late): nobody else's change.
+        const answered = repairContext && repairContext.answered, own = c => !!answered && answered[c.field.replace(/_status$/, '')] === c.theirs && !c.edited;
         const asked = overtaken ? overtaken.keys.filter(k => Object.prototype.hasOwnProperty.call(wire, k)) : [];
         if (asked.length) {
             const now = await _calReadFreshCardStamp(item.slug, item.post.id, KASPER_FRESH_COLUMNS);
             const unknown = !now && { fields: asked, unchecked: true };
-            const { conflicts } = now ? _kasperJudgeConflict(Object.fromEntries(asked.map(k => [k, wire[k]])), overtaken.base, now) : { conflicts: [] };
+            let { conflicts } = now ? _kasperJudgeConflict(Object.fromEntries(asked.map(k => [k, wire[k]])), overtaken.base, now) : { conflicts: [] };
+            if (globalThis.svPhoneNew?.()) conflicts = conflicts.filter(c => !own(c));
             if (unknown || conflicts.length) {
                 const clash = unknown ? Object.assign(new Error('Not saved: the card changed after your screen loaded and could not be re-checked. Reload the card, then decide again.'), { _kasperConflict: unknown })
                     : clashError(conflicts, now);
@@ -838,12 +841,9 @@ import { KASPER_SUBTABS } from './320-core-kasper-subtabs.js';
                 break;
             }
             const verdict = _kasperJudgeConflict(wire, base, fresh);
-            // The part is where he saw it when he asked for the change (his own approval landed late): nobody else's change.
-            const answered = repairContext && repairContext.answered;
-            if (answered) verdict.conflicts = verdict.conflicts.filter(c => {
-                const own = answered[c.field.replace(/_status$/, '')] === c.theirs && !c.edited;
-                if (own) verdict.send.push(c.field);
-                return !own;
+            verdict.conflicts = verdict.conflicts.filter(c => {
+                if (own(c)) verdict.send.push(c.field);
+                return !own(c);
             });
             if (verdict.conflicts.length) {
                 const clash = clashError(verdict.conflicts, fresh);

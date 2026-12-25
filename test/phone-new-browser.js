@@ -1417,6 +1417,40 @@ function ok(c, m) { if (!c) { failures.push(m); console.error('FAIL  ' + m); } e
     await p.close();
   }
 
+  {
+    // Kasper's last answer counts, and what he is told about Scrap is what happens.
+    const p = await at(390, 844, 'new');
+    const last = await p.evaluate(async () => {
+      const read = _calReadFreshCardStamp, send = _kasperSend, wait = _kasperSendCard;
+      const go = async (theirs) => {
+        const post = { ...calState.posts[0], id: 'last1', video_status: 'Tweaks Needed' };
+        post._patchBase = { ..._kasperPatchSnapshot(post), video_status: theirs };
+        _calReadFreshCardStamp = async () => ({ ...post, video_status: theirs });
+        _kasperSend = _kasperSendCard = async () => { throw new Error('goes'); };
+        return _kasperPersistPostWrite({ slug: 'x', post, _overtaken: { keys: ['video_status'], base: { video_status: 'Kasper Approval' } } }, { comps: ['video'], answered: { video: 'Client Approval' } }).then(() => 'goes', (e) => e._kasperConflict ? 'asked' : 'goes');
+      };
+      try { return [await go('Client Approval'), await go('Approved')].join(); } finally { _calReadFreshCardStamp = read; _kasperSend = send; _kasperSendCard = wait; }
+    });
+    ok(last === 'goes,asked', `his change on a part goes out over his own approval that landed late, and a teammate's answer still stops it (${last})`);
+    const scrap = await p.evaluate(async () => {
+      const was = [_calPostLinearComment, _kasperPersistPost, _calCompLinked, _kasperReadOne], says = () => document.querySelector('.sv-toast')?.textContent || '', rest = (ms) => new Promise((r) => setTimeout(r, ms));
+      const item = (id) => { const it = { slug: 'x', client: 'x', post: { ...calState.posts[0], id, video_status: 'Kasper Approval', graphic_status: 'Kasper Approval', caption_status: 'Kasper Approval' } }; _kasperState.items.push(it); const there = { post: { ...it.post } }; _kasperReadOne = async () => there; };
+      let tries = 0; _calCompLinked = () => true; _kasperPersistPost = async () => {};
+      const kept = (id) => (localStorage.syncview_write_ui_source_repairs_v1 || '').includes(id);
+      try {
+        _calPostLinearComment = async () => { if (++tries < 2) throw new TypeError('Failed to fetch'); return { skipped: true }; };
+        item('scrap1'); const run = _kasperScrapRun('scrap1', {}); await rest(500);
+        const early = says(), away = _kasperScrapping.has('scrap1'), done = await run, out = [tries, away, done, /not scrapped/.test(early)];
+        // Refused: he is told, and what was written down for a later resend goes too.
+        _calPostLinearComment = async () => { localStorage.syncview_write_ui_source_repairs_v1 = JSON.stringify([{ key: 'k', token: 't', surface: 'calendar', client_slug: 'x', post_id: 'scrap2', principal: 'p', edits: {}, intents: [{ key: 'i', comment: { id: 'note2' } }], source_at: new Date().toISOString(), created_at: Date.now() }]); throw Object.assign(new Error('no'), { status: 409 }); };
+        const rows = _writeUiRepairJournalRead; item('scrap2'); const no = await _kasperScrapRun('scrap2', { noteId: 'note2' }); await rest(100);
+        return [...out, no, /not scrapped/.test(says()), kept('note2'), !rows().unknown].join();
+      } finally { [_calPostLinearComment, _kasperPersistPost, _calCompLinked, _kasperReadOne] = was; _kasperState.items = _kasperState.items.filter((x) => !/^scrap/.test(x.post.id)); localStorage.removeItem('syncview_write_ui_source_repairs_v1'); }
+    });
+    ok(scrap === '2,true,true,false,false,true,false,true', `Scrap without internet waits and says nothing false; refused it says so, and nothing scraps the clip later (${scrap})`);
+    await p.close();
+  }
+
   ok(!errs.length, 'no page errors (' + errs.slice(0, 3).join(' | ') + ')');
   await S.ctx.close();
   if (failures.length) { console.error(`\n${failures.length} check(s) failed`); process.exit(1); }
