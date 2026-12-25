@@ -40,9 +40,9 @@
         html.sv-phone-new body :is(.main, #content, .tk-page, .tk-header, .kasper-wrap, .workload-view)::before, html.sv-phone-new body :is(.main, #content, .tk-page, .tk-header, .kasper-wrap, .workload-view)::after { display: none !important; }
         html.sv-phone-new body :is(.main, #content, .tk-page, .tk-header, .kasper-wrap) { background-image: none !important; }
         /* Cards: flat. Small parts: small corners, no pills. */
-        html.sv-phone-new body #content :is(.pto-card, .workload-needs-assignment, .client-card, .gains-bar, .chart-section, .platform-section, .tpl-card, .tpl-sec, .fp-card, .fp-row, .prod-row, .prod-card, .si-card, .hp-card, .workload-rollup) { border: 0 !important; border-radius: 18px !important; box-shadow: none !important; }
+        html.sv-phone-new body #content :is(.pto-card, .workload-needs-assignment, .client-card, .gains-bar, .chart-section, .platform-section, .tpl-card, .tpl-sec, .fp-card, .fp-row, .prod-row, .prod-card, .si-card, .hp-card, .workload-rollup) { border: 0 !important; border-radius: var(--svp-r) !important; box-shadow: none !important; }
         html.sv-phone-new body #content :is(.workload-rollup, .workload-day-card, .wl-now-card, .pto-request-card, .pto-request-history-card, .pto-cal-event, .kfilm-row, .wl-loose-parent) { border-left: 0 !important; }
-        html.sv-phone-new body :is(#content, dialog) :where(button, select, .search-bar-pill, .dropdown-trigger, input:not([type=checkbox], [type=radio], [type=range]), textarea) { border-radius: 12px !important; }
+        html.sv-phone-new body :is(#content, dialog) :where(button, select, .search-bar-pill, .dropdown-trigger, input:not([type=checkbox], [type=radio], [type=range]), textarea) { border-radius: var(--svp-r) !important; }
 
         /* Every switch between views is the same row of words with a line under the chosen one. */
         html.sv-phone-new body #mainWrap #content :is(.tk-platform-switch, .prod-tabs, .view-tab-toggle, .tpl-brain-tabs, .cal-view-toggle) { gap: 0 !important; padding: 0 !important; border: 0 !important; border-radius: 0 !important; background: none !important; box-shadow: none !important; }
@@ -120,10 +120,10 @@
         html.sv-phone-new body #content .tk-page .search-bar-icon { background: none; color: var(--svp-soft); }
         html.sv-phone-new body #content .tk-profile-line { padding: 10px 0 0 !important; border: 0 !important; background: none !important; font-size: 15px; }
         html.sv-phone-new body #content .tk-profile-chip { padding: 0 !important; background: none !important; font-size: 15px; font-weight: 700; }
-        html.sv-phone-new body #content .tk-seg { padding: 4px !important; border: 0 !important; border-radius: 14px !important; background: var(--svp-card) !important; }
+        html.sv-phone-new body #content .tk-seg { padding: 4px !important; border: 0 !important; border-radius: var(--svp-r) !important; background: var(--svp-card) !important; }
         html.sv-phone-new body #content .tk-seg .tk-radio { border-radius: 11px; font-size: 15px; }
         html.sv-phone-new body #content .tk-seg .tk-radio.active { background: var(--svp-lift); box-shadow: 0 1px 4px var(--svp-press); }
-        html.sv-phone-new body #content .tk-drop { border: 0 !important; border-radius: 18px !important; background: var(--svp-card) !important; }
+        html.sv-phone-new body #content .tk-drop { border: 0 !important; border-radius: var(--svp-r) !important; background: var(--svp-card) !important; }
         html.sv-phone-new body #content .tk-drop-title { font-size: 17px; }
         html.sv-phone-new body #content :is(.tk-drop-sub, .tk-step-note, .tk-help, .tk-counter, .tk-queue-empty) { font-size: 14px !important; line-height: 1.45; }
         html.sv-phone-new body #content .tk-drop-icon { border: 0; background: var(--svp-second); }
@@ -133,20 +133,20 @@
         html.sv-phone-new body #content .tk-submit-bar { position: static !important; margin: 22px 0 10px !important; padding: 0 !important; border: 0 !important; background: none !important; box-shadow: none !important; backdrop-filter: none !important; }
         html.sv-phone-new body #content .tk-submit-bar:has(.tk-submit-btn:not(:disabled)) { position: sticky !important; bottom: calc(var(--svp-room) + 4px) !important; }
         html.sv-phone-new.svp-typing body #content .tk-submit-bar { position: static !important; }
-        html.sv-phone-new body #content .tk-submit-btn { min-height: 54px; border-radius: 15px !important; font-size: 17px; font-weight: 700; }
+        html.sv-phone-new body #content .tk-submit-btn { min-height: 54px; border-radius: var(--svp-r) !important; font-size: 17px; font-weight: 700; }
         html.sv-phone-new body #content .tk-submit-btn:not(:disabled) { background: var(--svp-main); color: var(--svp-onmain); }
-        html.sv-phone-new body #content .tk-q-tabs:not(.tk-platform-switch) { padding: 4px !important; border: 0 !important; border-radius: 14px !important; background: var(--svp-card) !important; }
+        html.sv-phone-new body #content .tk-q-tabs:not(.tk-platform-switch) { padding: 4px !important; border: 0 !important; border-radius: var(--svp-r) !important; background: var(--svp-card) !important; }
         html.sv-phone-new body #content .tk-q-tabs:not(.tk-platform-switch) .on { background: var(--svp-lift); box-shadow: 0 1px 4px var(--svp-press); }
         html.sv-phone-new body #content .tk-q-btn { font-size: 15px; }
 
         /* ---- The app's own question: a sheet from the bottom, the answer in thumb reach ---- */
         html.sv-phone-new body .confirm-overlay { align-items: flex-end; justify-content: stretch; padding: 0 8px calc(8px + env(safe-area-inset-bottom, 0px)); background: var(--svp-scrim); backdrop-filter: none; -webkit-backdrop-filter: none; }
-        html.sv-phone-new body .confirm-overlay .confirm-box { box-sizing: border-box; display: flex; flex-direction: column; width: 100%; max-width: 480px; max-height: calc(100dvh - 72px); margin: 0 auto; padding: 26px 20px 20px; overflow-y: auto; overscroll-behavior: none; border: 0; border-radius: 30px; background: var(--svp-lift); color: var(--svp-ink); box-shadow: 0 10px 40px var(--svp-shadow), inset 0 0 0 1px var(--svp-barline); text-align: left; font-family: 'Plus Jakarta Sans', system-ui, sans-serif; }
-        html.sv-phone-new body .confirm-overlay .confirm-box-title { margin: 0 0 8px; font-size: 24px; line-height: 1.25; font-weight: 800; letter-spacing: -.02em; color: var(--svp-ink); overflow-wrap: anywhere; }
+        html.sv-phone-new body .confirm-overlay .confirm-box { box-sizing: border-box; display: flex; flex-direction: column; width: 100%; max-width: 480px; max-height: calc(100dvh - 72px); margin: 0 auto; padding: 32px var(--svp-side) 18px; overflow-y: auto; overscroll-behavior: none; border: 0; border-radius: 30px; background: var(--svp-lift); color: var(--svp-ink); box-shadow: 0 10px 40px var(--svp-shadow), inset 0 0 0 1px var(--svp-barline); text-align: left; font-family: 'Plus Jakarta Sans', system-ui, sans-serif; }
+        html.sv-phone-new body .confirm-overlay .confirm-box-title { margin: 0 0 8px; font-size: 27px; line-height: 1.2; font-weight: 800; letter-spacing: -.02em; color: var(--svp-ink); overflow-wrap: anywhere; }
         html.sv-phone-new body .confirm-overlay .confirm-box-msg { margin: 0 0 20px; font-size: 16px; line-height: 1.45; color: var(--svp-soft); overflow-wrap: anywhere; }
         html.sv-phone-new body .confirm-overlay .confirm-box-msg:empty { display: none; }
         html.sv-phone-new body .confirm-overlay .confirm-box-actions { display: flex; flex-direction: column-reverse; gap: 10px; }
-        html.sv-phone-new body .confirm-overlay .confirm-box-actions .brief-action-btn { flex: none; width: 100%; min-height: 52px; padding: 8px 18px; border: 0; border-radius: 15px !important; background: var(--svp-second); color: var(--svp-ink); font: 700 17px/1.25 'Plus Jakarta Sans', system-ui, sans-serif; text-align: center; box-shadow: none; }
+        html.sv-phone-new body .confirm-overlay .confirm-box-actions .brief-action-btn.brief-action-btn { flex: none; width: 100%; min-height: 52px !important; padding: 8px 18px; border: 0; border-radius: var(--svp-r) !important; background: var(--svp-second); color: var(--svp-ink); font: 700 17px/1.25 'Plus Jakarta Sans', system-ui, sans-serif; text-align: center; box-shadow: none; }
         html.sv-phone-new.svp-finger .confirm-overlay :focus-visible { outline: 0; }
         html.sv-phone-new body .confirm-overlay .confirm-box-actions .brief-action-btn.primary { background: var(--svp-main); color: var(--svp-onmain); }
         html.sv-phone-new body .confirm-overlay .confirm-box-actions .brief-action-btn:disabled { opacity: .45; }
@@ -156,7 +156,7 @@
         html.sv-phone-new body .confirm-overlay .resolve-dest-box { padding-top: 22px; }
         html.sv-phone-new body .confirm-overlay .resolve-dest-box .confirm-box-title { padding-right: 44px; }
         html.sv-phone-new body .confirm-overlay #resolveDestMain > .confirm-box-title { font-size: 0; }
-        html.sv-phone-new body .confirm-overlay #resolveDestMain > .confirm-box-title::before { content: 'Tweaks resolved. Where to next?'; font-size: 24px; }
+        html.sv-phone-new body .confirm-overlay #resolveDestMain > .confirm-box-title::before { content: 'Tweaks resolved. Where to next?'; font-size: 27px; }
         html.sv-phone-new body .confirm-overlay #resolveDestStay { font-size: 0; }
         html.sv-phone-new body .confirm-overlay #resolveDestStay::before { content: 'Mark done, keep the status'; font-size: 16px; }
         html.sv-phone-new body .confirm-overlay .resolve-dest-close { top: 14px; right: 12px; width: 44px; height: 44px; }
@@ -178,7 +178,7 @@
         html.sv-phone-new body :is(#staffGateOverlay, .staff-auth-overlay.is-entry) { background: var(--svp-page); }
         html.sv-phone-new body #staffGateOverlay .staff-gate-title { font-size: 24px; font-weight: 800; letter-spacing: -.02em; color: var(--svp-ink); }
         html.sv-phone-new body #staffGateOverlay .staff-gate-note { font-size: 16px; color: var(--svp-soft); }
-        html.sv-phone-new body #staffGateOverlay button { min-height: 52px; padding: 0 28px; border: 0; border-radius: 15px; background: var(--svp-main); color: var(--svp-onmain); font-size: 17px; font-weight: 700; }
+        html.sv-phone-new body #staffGateOverlay button { min-height: 52px; padding: 0 28px; border: 0; border-radius: var(--svp-r); background: var(--svp-main); color: var(--svp-onmain); font-size: 17px; font-weight: 700; }
         html.sv-phone-new body .staff-auth-overlay .staff-auth-card { box-sizing: border-box; display: flex; flex-direction: column; width: 100%; max-width: 480px; font-family: 'Plus Jakarta Sans', system-ui, sans-serif; }
         html.sv-phone-new body .staff-auth-overlay .staff-auth-card > * { flex: none; }  /* a low screen scrolls; nothing is squeezed over the line under it */
         html.sv-phone-new body .staff-auth-overlay.is-entry { inset: var(--svp-y, 0px) 0 auto; height: var(--svp-h, 100%); padding: 0; align-items: stretch; overflow-y: auto; overscroll-behavior: none; scroll-padding-bottom: 92px; animation: none; }
@@ -227,7 +227,7 @@
         html.sv-phone-new body .cal-import-x { top: 16px; right: 14px; width: 44px; height: 44px; background: var(--svp-second); color: var(--svp-ink); }
         html.sv-phone-new body .cal-import-body { padding-left: 20px; padding-right: 20px; }
         html.sv-phone-new body .cal-import-foot { display: flex; gap: 10px; padding: 12px 20px 20px; border: 0; }
-        html.sv-phone-new body .cal-import-foot button { flex: 1; min-height: 52px; border: 0; border-radius: 15px !important; font-size: 17px; font-weight: 700; }
+        html.sv-phone-new body .cal-import-foot button { flex: 1; min-height: 52px; border: 0; border-radius: var(--svp-r) !important; font-size: 17px; font-weight: 700; }
         html.sv-phone-new body .cal-import-foot .cal-import-btn-ghost { background: var(--svp-second); color: var(--svp-ink); }
         html.sv-phone-new body .cal-import-foot .cal-import-btn-primary { background: var(--svp-main); color: var(--svp-onmain); }
         /* One work item, or the items of one day, in Workload. */
@@ -290,7 +290,7 @@
         /* Templates */
         html.sv-phone-new body #content .tpl-section { padding: 0 !important; border: 0 !important; border-radius: 0 !important; overflow: visible !important; background: none !important; box-shadow: none !important; }
         html.sv-phone-new body #content .tpl-section-title { font-size: 21px !important; font-weight: 800; }
-        html.sv-phone-new body #content .tpl-spec-card { border: 0 !important; border-radius: 18px !important; background: var(--svp-card) !important; }
+        html.sv-phone-new body #content .tpl-spec-card { border: 0 !important; border-radius: var(--svp-r) !important; background: var(--svp-card) !important; }
         html.sv-phone-new body #content .tpl-spec-btn { border: 0 !important; background: none !important; font-size: 15px !important; }
         /* Filming plans */
         html.sv-phone-new body #content .fp-row-actions > * { border: 0 !important; background: var(--svp-second) !important; color: var(--svp-ink) !important; font-size: 15px !important; }
@@ -304,7 +304,7 @@
         /* Submit */
         html.sv-phone-new body #content .linear-view :is(input, textarea):not([type=checkbox]) { border-color: transparent !important; background: var(--field-bg) !important; }
         html.sv-phone-new body #content .linear-view .linear-submit-btn { min-height: 54px; background: var(--svp-main) !important; color: var(--svp-onmain) !important; }
-        html.sv-phone-new body #content .uf-count { border-radius: 14px; background: var(--svp-card) !important; }
+        html.sv-phone-new body #content .uf-count { border-radius: var(--svp-r); background: var(--svp-card) !important; }
         html.sv-phone-new body #content .uf-count :is(button, span, strong, input) { color: var(--svp-ink) !important; }
         /* SyncLinear: read a task, open its post. */
         html.sv-phone-new[data-sv-page=production] body > #mainWrap > .main { padding: 0 !important; }
@@ -321,7 +321,7 @@
         html.sv-phone-new body .prod-layer .prod-pop.prod-pop { position: fixed; inset: auto 8px calc(8px + env(safe-area-inset-bottom, 0px)) !important; box-sizing: border-box; width: auto; max-width: 480px; max-height: calc(100dvh - 72px) !important; margin: 0 auto; padding: 20px 20px 12px; overflow-y: auto; overscroll-behavior: contain; border: 0; border-radius: 30px; background: var(--svp-lift); color: var(--svp-ink); box-shadow: 0 10px 40px var(--svp-shadow), inset 0 0 0 1px var(--svp-barline); font-size: 17px; }
         html.sv-phone-new body .prod-layer .prod-pop-hd { padding: 2px 0 10px; color: var(--svp-ink); font-size: 21px; font-weight: 800; letter-spacing: -.01em; }
         html.sv-phone-new body .prod-layer .prod-pop-search { padding: 0 0 8px; }
-        html.sv-phone-new body .prod-layer .prod-pop-search input { min-height: 48px; padding: 0 16px; border: 0; border-radius: 12px; background: var(--svp-card); color: var(--svp-ink); font-size: 16px; }
+        html.sv-phone-new body .prod-layer .prod-pop-search input { min-height: 48px; padding: 0 16px; border: 0; border-radius: var(--svp-r); background: var(--svp-card); color: var(--svp-ink); font-size: 16px; }
         html.sv-phone-new body .prod-layer .prod-pop-list { max-height: none; overflow: visible; }
         html.sv-phone-new body .prod-layer .prod-mi { height: auto; min-height: 48px; padding: 4px 0; border-radius: 0; font-size: 17px; font-weight: 500; color: var(--svp-ink); }
         html.sv-phone-new body .prod-layer .prod-mi:is(.sel, :hover) { background: none; }
@@ -334,8 +334,8 @@
         html.sv-phone-new body .prod-layer .prod-cal-d { height: 44px; font-size: 16px; }
         /* Samples: the picture, and under it the name and the status. */
         html.sv-phone-new body #sxrView[data-thumb-collection] .thumb-tile.thumb-tile { overflow: visible; aspect-ratio: auto; border-radius: 0 !important; background: none; color: var(--svp-ink); font-family: inherit; }
-        html.sv-phone-new body #sxrView[data-thumb-collection] .thumb-tile .thumb-tile-media.cal-card-thumb { position: relative; display: block; inset: auto; width: 100%; height: auto; aspect-ratio: 3 / 4; overflow: hidden; border-radius: 12px; background: var(--svp-card); }
-        html.sv-phone-new body #sxrView[data-thumb-collection] .thumb-tile .thumb-tile-fallback { inset: 0 0 auto; aspect-ratio: 3 / 4; padding: 9px; justify-content: center; border-radius: 12px; background: var(--svp-card); }
+        html.sv-phone-new body #sxrView[data-thumb-collection] .thumb-tile .thumb-tile-media.cal-card-thumb { position: relative; display: block; inset: auto; width: 100%; height: auto; aspect-ratio: 3 / 4; overflow: hidden; border-radius: var(--svp-r); background: var(--svp-card); }
+        html.sv-phone-new body #sxrView[data-thumb-collection] .thumb-tile .thumb-tile-fallback { inset: 0 0 auto; aspect-ratio: 3 / 4; padding: 9px; justify-content: center; border-radius: var(--svp-r); background: var(--svp-card); }
         html.sv-phone-new body #sxrView[data-thumb-collection] .thumb-tile .thumb-tile-info.thumb-tile-info { position: static; padding: 6px 2px 12px; background: none; color: var(--svp-soft); font-size: 13px; }
         html.sv-phone-new body #sxrView[data-thumb-collection] .thumb-tile .thumb-tile-info strong { font-size: 14px; line-height: 1.35; color: var(--svp-ink); }
         html.sv-phone-new body #sxrCommentsOverlay .cal-cm-actions.cal-cm-actions { flex-wrap: wrap; width: auto; max-width: calc(100% - 43px); padding: 0; border: 0; background: none; box-shadow: none; }
@@ -348,7 +348,7 @@
         html.sv-phone-new body #sxrView .pocket-staff-samples-heading .thumb-workspace { order: -1; flex: 1; width: auto !important; justify-content: flex-start !important; padding: 0 !important; }
         html.sv-phone-new body #sxrView .thumb-workspace span { font-size: 21px !important; font-weight: 800 !important; letter-spacing: -.01em; color: var(--svp-ink); }
         html.sv-phone-new body #sxrView #calClientLinksWrap { display: none !important; }
-        html.sv-phone-new body .thumb-review-dock { right: 10px !important; left: 10px !important; bottom: var(--svp-room) !important; width: auto !important; border: 0 !important; border-radius: 18px !important; background: var(--svp-lift) !important; box-shadow: 0 4px 18px var(--svp-shadow), inset 0 0 0 1px var(--svp-barline); }
+        html.sv-phone-new body .thumb-review-dock { right: 10px !important; left: 10px !important; bottom: var(--svp-room) !important; width: auto !important; border: 0 !important; border-radius: var(--svp-r) !important; background: var(--svp-lift) !important; box-shadow: 0 4px 18px var(--svp-shadow), inset 0 0 0 1px var(--svp-barline); }
         html.sv-phone-new body .thumb-review-dock button { background: var(--svp-main) !important; color: var(--svp-onmain) !important; font-size: 15px !important; }
         html.sv-phone-new body .thumb-review-dock small { font-size: 13px !important; }
         html.sv-phone-new body #sxrView:has(~ .thumb-review-dock, .thumb-review-dock) #sxrBody { padding-bottom: 80px; }
@@ -390,7 +390,7 @@
         html.sv-phone-new body #content .hp-person-name { font-size: 24px; font-weight: 800; letter-spacing: -.02em; }
         html.sv-phone-new body #content :is(.hp-person-meta, .hp-answer-q, .hp-preview-meta, .hp-action-status) { font-size: 15px; line-height: 1.45; }
         html.sv-phone-new body #content :is(.hp-answer-a, .hp-preview .hp-email) { font-size: 16px; line-height: 1.5; }
-        html.sv-phone-new body #content :is(.hp-action, .hp-video) { min-height: 48px; padding: 0 16px; border: 0; border-radius: 14px; font-size: 16px; }
+        html.sv-phone-new body #content :is(.hp-action, .hp-video) { min-height: 48px; padding: 0 16px; border: 0; border-radius: var(--svp-r); font-size: 16px; }
         html.sv-phone-new body #content :is(.hp-action:not(.primary), .hp-video) { background: var(--svp-second); color: var(--svp-ink); }
         html.sv-phone-new body #content .hp-action.danger { color: var(--svp-bad); }
         html.sv-phone-new body #content .hp-answer { padding: 0 0 8px; border: 0; }
@@ -406,7 +406,7 @@
         html.sv-phone-new body #content .obv-detail-meta { font-size: 15px; line-height: 1.45; }
         html.sv-phone-new body #content .obv-row-v a { color: var(--svp-ink); }
         html.sv-phone-new body #content .si-pill input:checked + span { border-color: var(--svp-ink) !important; background: var(--svp-second) !important; color: var(--svp-ink) !important; }
-        html.sv-phone-new body #content .si-pill span { min-height: 44px; box-sizing: border-box; border-radius: 12px !important; font-size: 15px; }
+        html.sv-phone-new body #content .si-pill span { min-height: 44px; box-sizing: border-box; border-radius: var(--svp-r) !important; font-size: 15px; }
         html.sv-phone-new body #content .ca-hero { border: 0 !important; background: var(--svp-card) !important; }
         /* Time off: every part has its short heading. */
         html.sv-phone-new body #content .pto-card:not(.pto-balance-card) { padding: 18px 0 !important; border-radius: 0 !important; background: none !important; }
@@ -420,7 +420,7 @@
         html.sv-phone-new body #content .pto-field-help:empty { display: none; }
         html.sv-phone-new body #content .pto-field-help { font-size: 15px; color: var(--svp-soft); }
         /* Leads: the same calm as everything else. */
-        html.sv-phone-new body #crmPage .crm-seg { border-radius: 14px !important; background: var(--svp-card) !important; }
+        html.sv-phone-new body #crmPage .crm-seg { border-radius: var(--svp-r) !important; background: var(--svp-card) !important; }
         html.sv-phone-new body #crmPage .crm-seg button { min-height: 44px; border-radius: 11px !important; font-size: 15px !important; }
         html.sv-phone-new body #crmPage .crm-sub { font-size: 15px !important; }
         html.sv-phone-new body #crmPage .crm-lead:not(.crm-cl-row) { gap: 3px 12px; padding: 14px 0; border-radius: 0; background: none !important; border-bottom: 1px solid var(--svp-line); }
@@ -450,7 +450,7 @@
         html.sv-phone-new body #crmPage .crm-crumb:first-child { padding-left: 0 !important; }
         html.sv-phone-new body #crmPage .crm-crumb.is-here { color: var(--svp-ink); font-weight: 800; }
         html.sv-phone-new body #crmPage .crm-crumb .crm-dot { display: none; }
-        html.sv-phone-new body #crmPage .crm-home-tile { min-height: 0 !important; padding: 18px !important; border-radius: 18px !important; background: var(--svp-card) !important; color: var(--svp-ink) !important; box-shadow: none !important; }
+        html.sv-phone-new body #crmPage .crm-home-tile { min-height: 0 !important; padding: 18px !important; border-radius: var(--svp-r) !important; background: var(--svp-card) !important; color: var(--svp-ink) !important; box-shadow: none !important; }
         html.sv-phone-new body #crmPage .crm-home-tile :is(.crm-tile-desc, .crm-tile-fact span) { color: var(--svp-soft) !important; font-size: 15px !important; opacity: 1 !important; }
         html.sv-phone-new body #crmPage .crm-home-tile .crm-tile-name { color: var(--svp-ink) !important; }
         /* Time off: the month grid keeps its straight lines; the numbers are plain. */
@@ -476,7 +476,7 @@
         html.sv-phone-new body #content :is(.pto-admin-card, .hp-detail, .cc-wrap, .si-form, .srp-report) button:not(.pto-cal-day, .pto-cal-event) { font-size: 15px !important; }
         /* What sticks to the bottom, or says "saved", stands over the bar; a field that gets the focus is never under it. */
         html.sv-phone-new:not(.svp-own) { scroll-padding: calc(var(--svp-head) + 12px) 0 calc(var(--svp-room) + 12px); }
-        html.sv-phone-new body #content .ca-editbar { bottom: var(--svp-room) !important; border: 0 !important; border-radius: 18px !important; background: var(--svp-lift) !important; box-shadow: 0 4px 18px var(--svp-shadow), inset 0 0 0 1px var(--svp-barline) !important; }
+        html.sv-phone-new body #content .ca-editbar { bottom: var(--svp-room) !important; border: 0 !important; border-radius: var(--svp-r) !important; background: var(--svp-lift) !important; box-shadow: 0 4px 18px var(--svp-shadow), inset 0 0 0 1px var(--svp-barline) !important; }
         html.sv-phone-new.svp-typing body #content .ca-editbar { bottom: 12px !important; }
         html.sv-phone-new:not(.svp-own) body .prod-toast { bottom: var(--svp-room) !important; }
         html.sv-phone-new body #content .pto-cal-today { width: auto !important; padding: 0 12px !important; }
@@ -494,10 +494,10 @@
         html.sv-phone-new body .cal-import-overlay .cc-field label { font-size: 14px !important; letter-spacing: 0 !important; text-transform: none !important; }
         html.sv-phone-new body #crmPage .crm-pill.is-main { background: var(--svp-main) !important; color: var(--svp-onmain) !important; }
         html.sv-phone-new body #crmPage .crm-pill.is-main ~ .crm-pill.is-main { background: var(--svp-second) !important; color: var(--svp-ink) !important; }
-        html.sv-phone-new body #crmPage #crmToday .crm-row.crm-agenda { min-height: 0 !important; padding: 18px !important; border-radius: 18px !important; background: var(--svp-card) !important; }
+        html.sv-phone-new body #crmPage #crmToday .crm-row.crm-agenda { min-height: 0 !important; padding: 18px !important; border-radius: var(--svp-r) !important; background: var(--svp-card) !important; }
         html.sv-phone-new body #crmPage .crm-seg button[aria-pressed=true] { background: var(--svp-lift) !important; color: var(--svp-ink) !important; }
         html.sv-phone-new body #content :is(.fp-view, .linear-view, .pto-wrap) { padding-top: 8px !important; }
-        html.sv-phone-new body #content .linear-search-pill { border-radius: 12px !important; }
+        html.sv-phone-new body #content .linear-search-pill { border-radius: var(--svp-r) !important; }
         /* Workload: the client's name gets the whole first line of the sheet. */
         html.sv-phone-new body .workload-view #wlPopover .workload-popover-head { display: grid !important; grid-template-columns: 1fr auto; gap: 0 12px !important; }
         html.sv-phone-new body .workload-view #wlPopover .workload-popover-head-title-group { display: contents !important; }
@@ -511,7 +511,7 @@
         html.sv-phone-new body #content .svp-oldfail { padding: 34px 0 10px; text-align: left; font: 500 16px/1.45 'Plus Jakarta Sans', system-ui, sans-serif; color: var(--svp-soft); }
         html.sv-phone-new body .svp-oldfail b { display: block; font-size: 21px; font-weight: 800; letter-spacing: -.01em; line-height: 1.3; color: var(--svp-ink); }
         html.sv-phone-new body .svp-oldfail p { margin: 6px 0 20px; }
-        html.sv-phone-new body #content .svp-oldfail button { display: block; width: 100%; min-height: 52px; border: 0; border-radius: 15px !important; background: var(--svp-second); color: var(--svp-ink); font: 700 17px/1.2 'Plus Jakarta Sans', system-ui, sans-serif; }
+        html.sv-phone-new body #content .svp-oldfail button { display: block; width: 100%; min-height: 52px; border: 0; border-radius: var(--svp-r) !important; background: var(--svp-second); color: var(--svp-ink); font: 700 17px/1.2 'Plus Jakarta Sans', system-ui, sans-serif; }
         html.sv-phone-new body .workload-view:has(.svp-oldfail) :is(.workload-plan-status, .workload-toolbar-row) { display: none !important; }
         html.sv-phone-new body .fp-view:has(.svp-oldfail) :is(.fp-toolbar, .fp-actions .fp-btn:not(.primary)) { display: none !important; }
         /* ---- Notify the client, Remind the client ---- */
@@ -524,7 +524,7 @@
         html.sv-phone-new body dialog.notify-client-dialog .nc-card-n { flex: 1 1 calc(100% - 40px); font-weight: 600; line-height: 1.35; white-space: normal; overflow-wrap: anywhere; }
         html.sv-phone-new body dialog.notify-client-dialog .nc-card-w { flex: 1 1 100%; padding-left: 36px; font-size: 14px; color: var(--svp-soft); }
         html.sv-phone-new body dialog.notify-client-dialog .nc-card.late .nc-card-w { color: var(--svp-bad); }
-        html.sv-phone-new body dialog.notify-client-dialog .nc-msg { padding: 16px; border: 0; border-radius: 18px; background: var(--svp-card); color: var(--svp-ink); }
+        html.sv-phone-new body dialog.notify-client-dialog .nc-msg { padding: 16px; border: 0; border-radius: var(--svp-r); background: var(--svp-card); color: var(--svp-ink); }
         html.sv-phone-new body dialog.notify-client-dialog .nc-msg-line { font-size: 16px; font-weight: 700; line-height: 1.45; }
         html.sv-phone-new body dialog.notify-client-dialog .nc-msg-items { font-size: 16px; line-height: 1.45; }
         html.sv-phone-new body dialog.notify-client-dialog :is(.nc-msg-link, .nc-msg-mention) { font-size: 16px; color: var(--svp-ink); }
@@ -532,18 +532,19 @@
         html.sv-phone-new body dialog.notify-client-dialog :is(.nc-warn, .nc-alert) { padding: 0; background: none; font-size: 15px; color: var(--svp-ink); }
         html.sv-phone-new body dialog.notify-client-dialog .nc-alert { color: var(--svp-bad); }
         html.sv-phone-new body dialog.notify-client-dialog .nc-actions { gap: 10px; margin-top: 20px; }
-        html.sv-phone-new body dialog.notify-client-dialog .nc-actions button { min-height: 52px; border: 0; border-radius: 15px !important; background: var(--svp-second); color: var(--svp-ink); font-size: 17px; }
+        html.sv-phone-new body dialog.notify-client-dialog .nc-actions button { min-height: 52px; border: 0; border-radius: var(--svp-r) !important; background: var(--svp-second); color: var(--svp-ink); font-size: 17px; }
         html.sv-phone-new body dialog.notify-client-dialog .nc-actions .nc-send.nc-send { background: var(--svp-main) !important; color: var(--svp-onmain); }
         html.sv-phone-new body #content .notify-client-btn { border: 0; background: var(--svp-main); color: var(--svp-onmain); }
         /* ---- Caption history ---- */
-        html.sv-phone-new body #calPromptModal:has(.caph) { border: 0 !important; background: var(--svp-lift) !important; color: var(--svp-ink); }
+        html.sv-phone-new body #calPromptOverlay:has(.caph) { align-items: flex-end; justify-content: center; padding: 0 8px calc(8px + env(safe-area-inset-bottom, 0px)); background: var(--svp-scrim); backdrop-filter: none; -webkit-backdrop-filter: none; }
+        html.sv-phone-new body #calPromptModal:has(.caph) { width: 100%; max-width: 480px; height: auto; max-height: calc(100dvh - 72px); border-radius: 30px !important; border: 0 !important; background: var(--svp-lift) !important; color: var(--svp-ink); }
         html.sv-phone-new body .caph { font-family: 'Plus Jakarta Sans', system-ui, sans-serif; }
         html.sv-phone-new body .caph-pill { display: none; }
-        html.sv-phone-new body .caph-head { padding: 22px 14px 4px 20px; }
-        html.sv-phone-new body .caph-head h3 { font-size: 24px; letter-spacing: -.02em; }
-        html.sv-phone-new body .caph-x.caph-x { position: static; width: 44px; height: 44px; border: 0; border-radius: 12px; background: var(--svp-second); color: var(--svp-ink); }
+        html.sv-phone-new body .caph-head { padding: 22px 14px 4px var(--svp-side); }
+        html.sv-phone-new body .caph-head h3 { font-size: 27px; letter-spacing: -.02em; }
+        html.sv-phone-new body .caph-x.caph-x { position: static; width: 44px; height: 44px; border: 0; border-radius: 50%; background: var(--svp-second); color: var(--svp-ink); }
         html.sv-phone-new body .caph-x svg { width: 16px; height: 16px; }
-        html.sv-phone-new body .caph-body { padding: 8px 20px 10px; gap: 14px; }
+        html.sv-phone-new body .caph-body { padding: 8px var(--svp-side) 10px; gap: 14px; }
         /* The versions as a row of words, like every other switch. */
         html.sv-phone-new body .caph-steps { gap: 18px; padding: 0 0 6px; }
         html.sv-phone-new body .caph-step { flex: none; min-width: 0; max-width: 46vw; min-height: 44px; align-items: flex-start; gap: 2px; padding: 8px 0 10px; text-align: left; }
@@ -553,14 +554,14 @@
         html.sv-phone-new body .caph-step[aria-selected=true] .caph-sl { font-weight: 800; color: var(--svp-ink); }
         html.sv-phone-new body .caph-step[aria-selected=true]::after { content: ''; position: absolute; left: 0; bottom: 0; width: 44px; height: 3px; border-radius: 2px; background: var(--svp-ink); }
         html.sv-phone-new body .caph-kind { font-size: 17px; font-weight: 800; }
-        html.sv-phone-new body .caph-note { padding: 14px 16px; border: 0; border-radius: 14px; background: var(--svp-card); font-size: 16px; color: var(--svp-ink); }
+        html.sv-phone-new body .caph-note { padding: 14px 16px; border: 0; border-radius: var(--svp-r); background: var(--svp-card); font-size: 16px; color: var(--svp-ink); }
         html.sv-phone-new body .caph-cap { font-size: 17px; line-height: 1.55; }
         html.sv-phone-new body .caph-rw-l { font-size: 14px; font-weight: 600; letter-spacing: 0; text-transform: none; color: var(--svp-soft); }
         html.sv-phone-new body .caph :is(.caph-stale, .caph-wait, .caph-empty p) { font-size: 15px; }
         html.sv-phone-new body .caph-stale button, html.sv-phone-new body .caph-empty .cal-prompt-btn { min-height: 44px; }
         html.sv-phone-new body .caph-empty b { font-size: 17px; }
         html.sv-phone-new body .caph-foot { padding: 10px 20px calc(20px + env(safe-area-inset-bottom, 0px)); }
-        html.sv-phone-new body .caph-restore { flex: 1; justify-content: center; height: auto; min-height: 52px; border-radius: 15px; background: var(--svp-main) !important; color: var(--svp-onmain); box-shadow: none; font-size: 17px; font-weight: 700; }
+        html.sv-phone-new body .caph-restore { flex: 1; justify-content: center; height: auto; min-height: 52px; border-radius: var(--svp-r); background: var(--svp-main) !important; color: var(--svp-onmain); box-shadow: none; font-size: 17px; font-weight: 700; }
         /* ---- Workload: what is planned with its due date, and the grey rows while it opens ---- */
         html.sv-phone-new body #content .wl-due { margin: 0; padding: 16px 0 8px; border-top: 1px solid var(--svp-line); }
         html.sv-phone-new body #content .wl-due:first-child { border-top: 0; }
@@ -578,11 +579,11 @@
         html.sv-phone-new body dialog.thumb-wl-filters .wl-client-search { width: 100% !important; max-width: none !important; padding: 0 !important; border: 0 !important; background: none !important; box-shadow: none !important; }
         html.sv-phone-new body dialog.thumb-wl-filters .wl-client-search { grid-template-columns: 1fr !important; position: relative; }
         html.sv-phone-new body dialog.thumb-wl-filters .wl-client-search .wl-client-search-clear { position: absolute !important; top: 2px; right: 2px; }
-        html.sv-phone-new body dialog.thumb-wl-filters .wl-client-search input { width: 100% !important; max-width: none !important; padding: 0 16px !important; border: 0 !important; border-radius: 12px !important; background: var(--svp-card) !important; box-shadow: none !important; outline-offset: -2px; font-size: 16px !important; }
+        html.sv-phone-new body dialog.thumb-wl-filters .wl-client-search input { width: 100% !important; max-width: none !important; padding: 0 16px !important; border: 0 !important; border-radius: var(--svp-r) !important; background: var(--svp-card) !important; box-shadow: none !important; outline-offset: -2px; font-size: 16px !important; }
         html.sv-phone-new body dialog.thumb-wl-filters .wl-client-search input::placeholder { color: var(--svp-ink); font-size: 16px !important; font-weight: 500; opacity: 1; }
         /* ---- Lists under a search box: rows a thumb can hit, and no empty list ---- */
         html.sv-phone-new body #content :is(.search-suggestion, .linear-search-suggestion) { min-height: 48px; box-sizing: border-box; font-size: 16px; }
-        html.sv-phone-new body #content :is(.search-dropdown, .linear-search-dropdown) { border-radius: 18px; background: var(--svp-lift); box-shadow: 0 10px 40px var(--svp-shadow), inset 0 0 0 1px var(--svp-barline); }
+        html.sv-phone-new body #content :is(.search-dropdown, .linear-search-dropdown) { border-radius: var(--svp-r); background: var(--svp-lift); box-shadow: 0 10px 40px var(--svp-shadow), inset 0 0 0 1px var(--svp-barline); }
         html.sv-phone-new body #content :is(.search-dropdown, .linear-search-dropdown):not(:has(> * > *)) { display: none; }
         html.sv-phone-new body #content :is(.search-section-label, .linear-search-empty, .search-empty) { font-size: 14px; letter-spacing: 0; text-transform: none; font-style: normal; }
         html.sv-phone-new body #content .search-suggestion .s-icon { display: none; }
@@ -593,7 +594,7 @@
         /* ---- Client logins ---- */
         html.sv-phone-new body #content .cc-topbar { padding: 0 !important; border: 0 !important; background: none !important; box-shadow: none !important; }
         html.sv-phone-new body #content .cc-topbar .cc-actions { display: grid !important; grid-template-columns: 1fr 1fr; gap: 10px; width: 100%; }
-        html.sv-phone-new body #content .cc-topbar .cc-actions > * { width: 100% !important; min-height: 48px; margin: 0; border: 0; border-radius: 12px; font-size: 16px !important; }
+        html.sv-phone-new body #content .cc-topbar .cc-actions > * { width: 100% !important; min-height: 48px; margin: 0; border: 0; border-radius: var(--svp-r); font-size: 16px !important; }
         html.sv-phone-new body #content .cc-row .cc-btn { border: 0; background: var(--svp-second); color: var(--svp-ink); }
         html.sv-phone-new body #content .cc-topbar .cc-btn { background: var(--svp-second); color: var(--svp-ink); }
         html.sv-phone-new body #content .cc-topbar :is(.cc-search, .cc-btn.primary) { grid-column: 1 / -1; }
@@ -635,7 +636,7 @@
         html.sv-phone-new body #content .cc-updated .cc-note { flex: 1; min-width: 0; overflow-wrap: anywhere; }
         html.sv-phone-new body #content .cc-updated > div { width: 100%; }
         html.sv-phone-new body #content .cc-updated > div > * { flex: 1 1 140px; width: auto !important; }
-        html.sv-phone-new body #content :is(.cc-select-trigger, .cc-btn) { min-height: 48px; border-radius: 12px; }
+        html.sv-phone-new body #content :is(.cc-select-trigger, .cc-btn) { min-height: 48px; border-radius: var(--svp-r); }
         html.sv-phone-new body #content :is(.cc-select-trigger, .sv-select-trigger) { border-color: transparent; background-image: none; background: var(--svp-card); color: var(--svp-ink); font-size: 16px; }
         html.sv-phone-new body #content .cc-select-option { min-height: 48px; font-size: 16px; }
         html.sv-phone-new body #content .cc-empty { padding: 34px 0; border: 0; background: none; font-size: 16px; color: var(--svp-soft); }
@@ -653,8 +654,8 @@
         /* ---- SyncLinear's own search: a whole page, like the app's search ---- */
         html.sv-phone-new body .prod-cmd-bd { padding: 0; background: var(--svp-page); }
         html.sv-phone-new body .prod-cmd { width: 100%; max-height: none; border: 0; border-radius: 0; background: var(--svp-page); box-shadow: none; font-family: 'Plus Jakarta Sans', system-ui, sans-serif; color: var(--svp-ink); }
-        html.sv-phone-new body .prod-cmd .prod-cmd-input { flex: none; min-height: 48px; margin: calc(8px + env(safe-area-inset-top, 0px)) 72px 8px 16px; padding: 0 16px; border: 0; border-radius: 12px; background: var(--svp-card); font-size: 16px; color: var(--svp-ink); }
-        html.sv-phone-new body .prod-cmd-x { position: absolute; top: calc(10px + env(safe-area-inset-top, 0px)); right: 14px; display: grid; place-items: center; width: 44px; height: 44px; border: 0; border-radius: 12px; background: var(--svp-second); color: var(--svp-ink); }
+        html.sv-phone-new body .prod-cmd .prod-cmd-input { flex: none; min-height: 48px; margin: calc(8px + env(safe-area-inset-top, 0px)) 72px 8px 16px; padding: 0 16px; border: 0; border-radius: var(--svp-r); background: var(--svp-card); font-size: 16px; color: var(--svp-ink); }
+        html.sv-phone-new body .prod-cmd-x { position: absolute; top: calc(10px + env(safe-area-inset-top, 0px)); right: 14px; display: grid; place-items: center; width: 44px; height: 44px; border: 0; border-radius: var(--svp-r); background: var(--svp-second); color: var(--svp-ink); }
         html.sv-phone-new body .prod-cmd .prod-cmd-list { padding: 0 16px calc(20px + env(safe-area-inset-bottom, 0px)); }
         html.sv-phone-new body .prod-cmd .prod-cmd-item { min-height: 60px; padding: 8px 0; border-radius: 0; border-bottom: 1px solid var(--svp-line); font-size: 16px; font-weight: 600; gap: 12px; }
         html.sv-phone-new body .prod-cmd .prod-cmd-item.sel { background: none; }
@@ -737,7 +738,7 @@
         html.sv-phone-new body #content .sv-stepper :is(button, input) { background: none !important; }
         html.sv-phone-new body #content .pto-field .is-disabled { opacity: 1; }
         html.sv-phone-new body #content .pto-field .is-disabled :is(button, input, span) { color: var(--svp-soft) !important; opacity: 1; }
-        html.sv-phone-new body #content .pto-submit { min-height: 54px; border-radius: 15px; background: var(--svp-main) !important; color: var(--svp-onmain) !important; font-size: 17px !important; }
+        html.sv-phone-new body #content .pto-submit { min-height: 54px; border-radius: var(--svp-r); background: var(--svp-main) !important; color: var(--svp-onmain) !important; font-size: 17px !important; }
         html.sv-phone-new body #content .pto-submit:disabled { background: var(--svp-second) !important; color: var(--svp-soft) !important; opacity: 1 !important; }
         /* Its month: numbers in open space, like the Calendar's Month. */
         html.sv-phone-new body #content :is(.pto-calendar, .pto-calendar-scroll) { border: 0 !important; border-radius: 0 !important; background: none !important; }
@@ -775,18 +776,18 @@
         html.sv-phone-new body #sxrView .cal-card-edit .cal-fld-setall svg { display: none; }
         html.sv-phone-new body #sxrView .cal-card-edit .cal-card-foot { margin: 0 !important; padding: 0 !important; border: 0 !important; }
         html.sv-phone-new body #sxrView .cal-card-edit .cal-foot-tweaks { flex: 1; width: 100%; }
-        html.sv-phone-new body #sxrView .cal-card-edit .cal-comments-btn { box-sizing: border-box; width: 100%; min-height: 52px; justify-content: flex-start; gap: 12px; padding: 0 16px !important; border: 0 !important; border-radius: 14px !important; background: var(--svp-card) !important; color: var(--svp-ink) !important; font-size: 16px !important; font-weight: 700; }
+        html.sv-phone-new body #sxrView .cal-card-edit .cal-comments-btn { box-sizing: border-box; width: 100%; min-height: 52px; justify-content: flex-start; gap: 12px; padding: 0 16px !important; border: 0 !important; border-radius: var(--svp-r) !important; background: var(--svp-card) !important; color: var(--svp-ink) !important; font-size: 16px !important; font-weight: 700; }
         html.sv-phone-new body #sxrView .cal-card-edit .cal-comments-btn > * { color: inherit; font-size: inherit; }
         html.sv-phone-new body #sxrView .cal-card-edit .cal-comments-btn svg { width: 22px; height: 22px; }
         html.sv-phone-new body #sxrView .cal-card-edit .cal-comments-dot { display: none; }
         html.sv-phone-new body #sxrView .cal-card-edit .cal-comments-count, html.sv-phone-new body #sxrView .cal-view-badge { display: inline-grid; place-items: center; box-sizing: border-box; min-width: 22px; height: 22px; margin-left: auto; padding: 0 6px; border: 0; border-radius: 7px !important; background: var(--svp-dot) !important; color: var(--svp-onpic) !important; font-size: 13px !important; font-weight: 800; }
         html.sv-phone-new body #sxrView .cal-view-badge { margin-left: 6px; }
         html.sv-phone-new body #sxrView .cal-card-edit .cal-link-field { gap: 8px; margin: 0 !important; padding: 0 !important; border: 0 !important; background: none !important; }
-        html.sv-phone-new body #sxrView .cal-card-edit .cal-link-pill-open { flex: 1; min-height: 52px; justify-content: flex-start; gap: 12px; padding: 0 16px !important; border: 0 !important; border-radius: 14px !important; background: var(--svp-card) !important; color: var(--svp-ink) !important; font-size: 16px !important; font-weight: 600; }
+        html.sv-phone-new body #sxrView .cal-card-edit .cal-link-pill-open { flex: 1; min-height: 52px; justify-content: flex-start; gap: 12px; padding: 0 16px !important; border: 0 !important; border-radius: var(--svp-r) !important; background: var(--svp-card) !important; color: var(--svp-ink) !important; font-size: 16px !important; font-weight: 600; }
         html.sv-phone-new body #sxrView .cal-card-edit .cal-link-pill-open svg { width: 20px; height: 20px; }
         html.sv-phone-new body #sxrView .cal-card-edit .cal-link-pill-open span { font-size: 16px !important; }
         html.sv-phone-new body #sxrView .cal-card-edit :is(.cal-link-edit, .cal-link-folder, .sxr-cd-eye) { width: 44px; height: 44px; border: 0 !important; background: none !important; color: var(--svp-soft) !important; }
-        html.sv-phone-new body #sxrView .cal-card-edit .sxr-cd-input { min-height: 76px; padding: 14px 16px !important; border: 0 !important; border-radius: 14px !important; background: var(--svp-card) !important; color: var(--svp-ink); font-size: 16px !important; line-height: 1.45; }
+        html.sv-phone-new body #sxrView .cal-card-edit .sxr-cd-input { min-height: 76px; padding: 14px 16px !important; border: 0 !important; border-radius: var(--svp-r) !important; background: var(--svp-card) !important; color: var(--svp-ink); font-size: 16px !important; line-height: 1.45; }
         /* Its notes: a sheet like every other, people as in the Notes of a post. */
         html.sv-phone-new body #sxrCommentsOverlay { padding: 0 !important; align-items: flex-end; background: var(--svp-scrim) !important; -webkit-backdrop-filter: none !important; backdrop-filter: none !important; }
         html.sv-phone-new body #sxrCommentsModal { position: absolute !important; inset: calc(52px + env(safe-area-inset-top, 0px)) 8px calc(8px + env(safe-area-inset-bottom, 0px)) !important; box-sizing: border-box; width: auto !important; max-width: none !important; height: auto !important; max-height: none !important; margin: 0 !important; border: 0 !important; border-radius: 30px !important; background: var(--svp-lift) !important; box-shadow: none !important; font-family: 'Plus Jakarta Sans', system-ui, sans-serif; }
@@ -817,7 +818,7 @@
         html.sv-phone-new body #sxrCommentsModal .cal-cm-send:disabled { background: var(--svp-second) !important; color: var(--svp-soft) !important; opacity: 1; }
         html.sv-phone-new body #sxrCommentsModal .cal-cm-audience-cap { font-size: 15px !important; font-weight: 600; letter-spacing: 0; text-transform: none; color: var(--svp-soft); }
         html.sv-phone-new body #sxrCommentsModal .cal-cm-aud-seg { padding: 0 !important; border: 0 !important; background: none !important; gap: 6px; }
-        html.sv-phone-new body #sxrCommentsModal .cal-cm-aud-btn { min-height: 44px; padding: 0 14px !important; border: 0 !important; border-radius: 12px !important; background: none !important; color: var(--svp-soft) !important; font-size: 15px !important; font-weight: 700; box-shadow: none !important; }
+        html.sv-phone-new body #sxrCommentsModal .cal-cm-aud-btn { min-height: 44px; padding: 0 14px !important; border: 0 !important; border-radius: var(--svp-r) !important; background: none !important; color: var(--svp-soft) !important; font-size: 15px !important; font-weight: 700; box-shadow: none !important; }
         html.sv-phone-new body #sxrCommentsModal .cal-cm-aud-btn.is-active { background: var(--svp-second) !important; color: var(--svp-ink) !important; }
         /* Which state: the Calendar's own list of full bars. */
         html.sv-phone-new body .cal-fld-status-menu:not(#svp) { inset: auto 8px calc(8px + env(safe-area-inset-bottom, 0px)) !important; width: auto !important; padding: 20px 16px 16px !important; border: 0 !important; border-radius: 30px !important; background: var(--svp-lift) !important; box-shadow: none !important; }
@@ -840,7 +841,7 @@
         html.sv-phone-new body #sxrView .cal-review-card .kcard-strip { padding: 0 !important; }
         html.sv-phone-new body #sxrView .cal-review-card .kcard-title { font-size: 17px !important; font-weight: 700; }
         html.sv-phone-new body #sxrView .cal-review-card .kcard-pending { font-size: 15px !important; line-height: 1.45; }
-        html.sv-phone-new body #sxrView .cal-review-card :is(.kcard-open-sheet, .kcard-expand-btn) { min-height: 44px; border: 0 !important; border-radius: 12px !important; background: var(--svp-second) !important; color: var(--svp-ink) !important; font-size: 15px !important; font-weight: 700; }
+        html.sv-phone-new body #sxrView .cal-review-card :is(.kcard-open-sheet, .kcard-expand-btn) { min-height: 44px; border: 0 !important; border-radius: var(--svp-r) !important; background: var(--svp-second) !important; color: var(--svp-ink) !important; font-size: 15px !important; font-weight: 700; }
         html.sv-phone-new body #sxrView .cal-review-card .kcard-open-sheet svg { display: none; }
         /* The page itself stands still, only the samples move: scrolled away, it took Back and More of an opened sample under the header. */
         html.sv-phone-new:not(.svp-own) body > #mainWrap:has(> #content > #sxrView[data-thumb-collection]) { padding-bottom: 0 !important; }
@@ -908,7 +909,7 @@
         html.sv-phone-new body #content .obv-group-n { padding: 0; border: 0; background: none; font-size: 15px; font-weight: 500; color: var(--svp-soft); }
         html.sv-phone-new body #content .srp-card.srp-done { border: 0 !important; background: none !important; box-shadow: none !important; }
         html.sv-phone-new body #content .srp-done .srp-title { font-size: 24px !important; }
-        html.sv-phone-new body #content .srp-done a.srp-btn { display: inline-flex; align-items: center; min-height: 48px; padding: 0 20px; border: 0; border-radius: 14px; background: var(--svp-second); color: var(--svp-ink); font-size: 16px; font-weight: 700; text-decoration: none; }
+        html.sv-phone-new body #content .srp-done a.srp-btn { display: inline-flex; align-items: center; min-height: 48px; padding: 0 20px; border: 0; border-radius: var(--svp-r); background: var(--svp-second); color: var(--svp-ink); font-size: 16px; font-weight: 700; text-decoration: none; }
         html.sv-phone-new body #content #srpReports .srp-card, html.sv-phone-new body #content .srp-report { padding: 16px 0 !important; border: 0 !important; border-top: 1px solid var(--svp-line) !important; border-radius: 0 !important; background: none !important; box-shadow: none !important; }
         /* In the dark this one colour is the page's own. */
         html.sv-phone-new[data-theme="dark"] {
@@ -1019,7 +1020,7 @@
         /* The old page that lies under a new one never makes the phone wider than its screen (a menu of the old Calendar did, at 320). */
         html.sv-phone-new.svp-own body #content { overflow-x: clip; }
         /* ---- Words kept on the phone, and a save that did not land (480 svpKept, svpNotSaved) ---- */
-        html.sv-phone-new body :is(.sv-draft-note, .svp-notsaved) { display: flex; flex-wrap: nowrap; align-items: center; justify-content: space-between; gap: 12px; box-sizing: border-box; min-height: 48px; margin: 0 0 14px; padding: 2px 16px; border: 0; border-radius: 14px; background: var(--svp-card); color: var(--svp-soft); font: 600 15px/1.35 'Plus Jakarta Sans', system-ui, sans-serif; text-align: left; }
+        html.sv-phone-new body :is(.sv-draft-note, .svp-notsaved) { display: flex; flex-wrap: nowrap; align-items: center; justify-content: space-between; gap: 12px; box-sizing: border-box; min-height: 48px; margin: 0 0 14px; padding: 2px 16px; border: 0; border-radius: var(--svp-r); background: var(--svp-card); color: var(--svp-soft); font: 600 15px/1.35 'Plus Jakarta Sans', system-ui, sans-serif; text-align: left; }
         html.sv-phone-new body .svp-notsaved { color: var(--svp-bad); }
         html.sv-phone-new body .svp-notsaved[hidden] { display: none; }
         html.sv-phone-new body .svp-notsaved:not(:has(button)) { margin: 0; padding: 12px 20px 0; min-height: 0; background: none; }
@@ -1039,15 +1040,15 @@
         html.sv-phone-new body #content .fp-row + .fp-row { border-top: 1px solid var(--svp-line) !important; }
         html.sv-phone-new body #content .fp-name { font-size: 17px; font-weight: 700; }
         html.sv-phone-new body #content .fp-actions .fp-btn.primary { background: var(--svp-second) !important; color: var(--svp-ink) !important; }
-        html.sv-phone-new body #content .fp-row-actions > * { min-height: 48px; border-radius: 12px; font-size: 16px !important; font-weight: 700; }
+        html.sv-phone-new body #content .fp-row-actions > * { min-height: 48px; border-radius: var(--svp-r); font-size: 16px !important; font-weight: 700; }
         html.sv-phone-new body #content .fp-row-actions > a.fp-btn { background: var(--svp-main) !important; color: var(--svp-onmain) !important; }
         html.sv-phone-new body #content .fp-add-card { margin: 0 0 8px; padding: 14px 0 !important; border: 0 !important; border-radius: 0 !important; background: none !important; box-shadow: none !important; }
         html.sv-phone-new body #content :is(.fp-view:has(.fp-add-card:not([hidden])) .fp-actions .fp-btn.primary, .fp-row:has(.fp-edit:not([hidden])) .fp-row-actions > button) { display: none; }   /* Cancel stands in the form */
         html.sv-phone-new body #content .fp-edit { margin-top: 10px; padding-top: 0; border: 0 !important; }
         html.sv-phone-new body #content .fp-field label { font-size: 15px !important; font-weight: 700; color: var(--svp-ink); }
-        html.sv-phone-new body #content .fp-input { min-height: 48px; border-color: transparent; border-radius: 12px; font-size: 16px; }
+        html.sv-phone-new body #content .fp-input { min-height: 48px; border-color: transparent; border-radius: var(--svp-r); font-size: 16px; }
         html.sv-phone-new body #content :is(.fp-edit-actions, .fp-form-actions) { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 14px; }
-        html.sv-phone-new body #content :is(.fp-edit-actions, .fp-form-actions) > .fp-btn { min-height: 50px; border: 0; border-radius: 12px; background: var(--svp-second); color: var(--svp-ink); font-size: 16px; font-weight: 700; }
+        html.sv-phone-new body #content :is(.fp-edit-actions, .fp-form-actions) > .fp-btn { min-height: 50px; border: 0; border-radius: var(--svp-r); background: var(--svp-second); color: var(--svp-ink); font-size: 16px; font-weight: 700; }
         html.sv-phone-new body #content :is(.fp-edit-actions, .fp-form-actions) > .fp-btn.primary { background: var(--svp-main); color: var(--svp-onmain); }
         /* Sales intake: the form on the page itself, choices as plain blocks. */
         html.sv-phone-new body #content .si-head { margin: 4px 0 18px; padding: 0; }
@@ -1059,24 +1060,24 @@
         html.sv-phone-new body #content .si-help { margin-top: -4px; font-size: 14px; line-height: 1.4; color: var(--svp-soft); }
         html.sv-phone-new body #content .si-input { border-color: transparent !important; }
         html.sv-phone-new body #content .si-q button.sv-date-trigger { border-color: transparent !important; background: var(--svp-card) !important; box-shadow: none !important; }
-        html.sv-phone-new body #content :is(.si-input, .si-q button.sv-date-trigger) { min-height: 48px; border-radius: 12px; font-size: 16px !important; }
+        html.sv-phone-new body #content :is(.si-input, .si-q button.sv-date-trigger) { min-height: 48px; border-radius: var(--svp-r); font-size: 16px !important; }
         html.sv-phone-new body #content .si-radios { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin: 0; padding: 0; border: 0; }
         html.sv-phone-new body #content [data-si-radio=billing_type] { grid-template-columns: 1fr; }
         html.sv-phone-new body #content .si-pill { margin: 0; padding: 0; }
         html.sv-phone-new body #content .si-pill span { display: flex; width: 100%; min-height: 48px; padding: 0 16px; background: var(--svp-card); color: var(--svp-ink); font-size: 16px; }
         html.sv-phone-new body #content .si-pill input:checked + span { border-color: transparent !important; background: var(--svp-main) !important; color: var(--svp-onmain) !important; }
-        html.sv-phone-new body #content .si-missing :is(.si-input, .sv-date-trigger, .si-radios:not(:has(:checked)) .si-pill span) { box-shadow: inset 0 0 0 1.5px var(--svp-bad) !important; border-radius: 12px; }   /* what is still empty after a press on the button */
+        html.sv-phone-new body #content .si-missing :is(.si-input, .sv-date-trigger, .si-radios:not(:has(:checked)) .si-pill span) { box-shadow: inset 0 0 0 1.5px var(--svp-bad) !important; border-radius: var(--svp-r); }   /* what is still empty after a press on the button */
         html.sv-phone-new body #content .si-missing .si-label { color: var(--svp-bad); }
         html.sv-phone-new body #content .si-pill span { border-color: transparent !important; }
-        html.sv-phone-new body #content :is(.si-locked-value, .si-clause, .si-email-preview) { border: 0; border-radius: 12px; background: var(--svp-card); }
+        html.sv-phone-new body #content :is(.si-locked-value, .si-clause, .si-email-preview) { border: 0; border-radius: var(--svp-r); background: var(--svp-card); }
         html.sv-phone-new body #content .si-preview { border: 0; }
         html.sv-phone-new body #content .si-preview-title { font-size: 21px; }
         html.sv-phone-new body #content .si-preview-subject { font-size: 14px; text-align: left; }
         html.sv-phone-new body #content .si-preview-head { flex-wrap: wrap; }
         html.sv-phone-new body #content .si-actions { flex-direction: column; align-items: stretch; gap: 4px; }
-        html.sv-phone-new body #content .si-actions .si-btn { min-height: 54px; border-radius: 15px; font-size: 17px !important; }
+        html.sv-phone-new body #content .si-actions .si-btn { min-height: 54px; border-radius: var(--svp-r); font-size: 17px !important; }
         html.sv-phone-new body #content .si-btn-ghost { min-height: 48px; border: 0; background: none; color: var(--svp-soft); font-size: 16px !important; font-weight: 600; }
-        html.sv-phone-new body #content .si-preview .si-btn-ghost { background: var(--svp-second); color: var(--svp-ink); border-radius: 12px; }
+        html.sv-phone-new body #content .si-preview .si-btn-ghost { background: var(--svp-second); color: var(--svp-ink); border-radius: var(--svp-r); }
         /* Weekly reports: two filters side by side; the answers as small headings with their words. */
         html.sv-phone-new body #content .srp-answer .k { font-size: 14px; font-weight: 500; color: var(--svp-soft); }
         html.sv-phone-new body #content .srp-answer .v { font-size: 16px; }
@@ -1096,10 +1097,10 @@
         html.sv-phone-new body #prodRoot :is(.prod-asset-value, .prod-asset-state, .prod-assets-refresh, .prod-assets-action, .prod-assets-error) { font-size: 14px; }
         html.sv-phone-new body #prodRoot .prod-asset-state { padding: 0; background: none; font-weight: 500; }
         html.sv-phone-new body #prodRoot .prod-asset-row:has([data-state=unavailable]) .prod-asset-value:not(:has(a)) { display: none; }   /* the word beside it and the line under the list say it */
-        html.sv-phone-new body #prodRoot .prod-assets-editor { border: 0; border-radius: 14px; }
-        html.sv-phone-new body #prodRoot .prod-assets-input { min-height: 48px; border-color: transparent; border-radius: 12px; background: var(--svp-card); font-size: 16px; }
+        html.sv-phone-new body #prodRoot .prod-assets-editor { border: 0; border-radius: var(--svp-r); }
+        html.sv-phone-new body #prodRoot .prod-assets-input { min-height: 48px; border-color: transparent; border-radius: var(--svp-r); background: var(--svp-card); font-size: 16px; }
         html.sv-phone-new body #prodRoot .prod-composer > span:has(> .prod-avatar.empty) { display: none; }
-        html.sv-phone-new body #prodRoot .prod-composer-form { border: 0; border-radius: 14px; background: var(--svp-card); }
+        html.sv-phone-new body #prodRoot .prod-composer-form { border: 0; border-radius: var(--svp-r); background: var(--svp-card); }
         html.sv-phone-new body #prodRoot .prod-composer-input { padding: 14px 16px 6px; font-size: 16px; resize: none; }
         html.sv-phone-new body #prodRoot .prod-composer-actions { padding: 4px 6px 6px 16px; border: 0; }
         html.sv-phone-new body #prodRoot .prod-composer-actions .prod-write-state { font-size: 14px; }
@@ -1118,7 +1119,7 @@
         html.sv-phone-new body #sxrView .thumb-create { min-height: 48px; padding: 0 22px; border: 0; background: var(--svp-second); color: var(--svp-ink); font-size: 16px; font-weight: 700; }
         html.sv-phone-new body #prodRoot .prod-assets-save { padding: 0 16px; border-radius: 11px; background: var(--svp-main); color: var(--svp-onmain); font-weight: 700; }
         html.sv-phone-new body #prodRoot .prod-assets-input:focus { box-shadow: inset 0 0 0 2px var(--svp-ink); }
-        html.sv-phone-new body .cal-import-overlay .cc-field :is(input:not([type=hidden]), textarea, .cc-select-trigger) { min-height: 48px; border-color: transparent; border-radius: 12px; background: var(--svp-card); font-size: 16px; }
+        html.sv-phone-new body .cal-import-overlay .cc-field :is(input:not([type=hidden]), textarea, .cc-select-trigger) { min-height: 48px; border-color: transparent; border-radius: var(--svp-r); background: var(--svp-card); font-size: 16px; }
         html.sv-phone-new body .cal-import-overlay .cc-field .cc-select-trigger { background-image: none; color: var(--svp-ink); text-transform: none; }
         html.sv-phone-new body #content [data-si-q=invoice_amount]:not(:has(> .si-input[style*=none])) .si-help { display: none; }   /* once there is a box or an amount */
         html.sv-phone-new body #content :is(.ca-allbtn, .ca-newbtn) { border: 0; background: var(--svp-second); }
@@ -1143,7 +1144,7 @@
         html.sv-phone-new body #content .tpl-brief-more { top: 0; right: -10px; border: 0; background: none; color: var(--svp-soft); }
         html.sv-phone-new body #content .tpl-brief-note { padding: 0; background: none; font-size: 14px; }
         html.sv-phone-new body #content .tpl-brief-hex { padding: 2px 8px 2px 4px; border: 0; border-radius: 8px; background: var(--svp-card); font-size: 15px; }
-        html.sv-phone-new body #content :is(.tpl-brief-sources, .tpl-brain-quote) { margin: 6px 0; padding: 12px 14px; border: 0; border-radius: 12px; background: var(--svp-card); font-size: 15px; }
+        html.sv-phone-new body #content :is(.tpl-brief-sources, .tpl-brain-quote) { margin: 6px 0; padding: 12px 14px; border: 0; border-radius: var(--svp-r); background: var(--svp-card); font-size: 15px; }
         html.sv-phone-new body #content .tpl-brief-acts { flex-wrap: wrap; gap: 0 20px; }
         html.sv-phone-new body #content :is(.tpl-brief-act, .tpl-copy-btn) { min-height: 44px; padding: 0; border: 0; background: none; color: var(--svp-soft); font: 700 15px/1.2 'Plus Jakarta Sans', system-ui, sans-serif; }
         html.sv-phone-new body #content .tpl-copy-btn { font-size: 16px; color: var(--svp-ink); }
@@ -1161,10 +1162,10 @@
         html.sv-phone-new body #content .tpl-toggle-row { display: flex; gap: 2px; margin: 4px 0 6px; padding: 0; overflow-x: auto; border: 0; border-radius: 0; background: none; scrollbar-width: none; }
         html.sv-phone-new body #content .tpl-toggle-btn { flex: none; min-height: 44px; padding: 0 14px 0 0; border-radius: 0; background: none; font-size: 16px; color: var(--svp-soft); }
         html.sv-phone-new body #content .tpl-toggle-btn.active { color: var(--svp-ink); font-weight: 800; }
-        html.sv-phone-new body #content :is(.tpl-brain-text, .tpl-brain-from) { min-height: 48px; padding: 12px 14px; border: 0; border-radius: 12px; background: var(--svp-card); font-size: 16px; }
+        html.sv-phone-new body #content :is(.tpl-brain-text, .tpl-brain-from) { min-height: 48px; padding: 12px 14px; border: 0; border-radius: var(--svp-r); background: var(--svp-card); font-size: 16px; }
         html.sv-phone-new body #content :is(.tpl-brain-text, .tpl-brain-from):focus { outline: 0; box-shadow: inset 0 0 0 2px var(--svp-ink); }
         html.sv-phone-new body #content .tpl-brain-from { flex: 1 0 100%; box-sizing: border-box; }
-        html.sv-phone-new body #content :is(.tpl-brain-send, .tpl-brain-cancel) { flex: 1; font-family: inherit; min-height: 50px; border: 0; border-radius: 12px; background: var(--svp-second); color: var(--svp-ink); font-size: 16px; font-weight: 700; }
+        html.sv-phone-new body #content :is(.tpl-brain-send, .tpl-brain-cancel) { flex: 1; font-family: inherit; min-height: 50px; border: 0; border-radius: var(--svp-r); background: var(--svp-second); color: var(--svp-ink); font-size: 16px; font-weight: 700; }
         html.sv-phone-new body #content .tpl-brain-send { order: 1; background: var(--svp-main); color: var(--svp-onmain); }
         html.sv-phone-new body #content :is(.tpl-spec-empty, .tpl-not-set, .tpl-view-prose-empty, .tpl-set-add-max) { font-size: 15px; font-style: normal; }
         html.sv-phone-new body #content :is(.tpl-spec-card h3, .tpl-spec-card h4, .tpl-spec-head) { font-size: 16px; }

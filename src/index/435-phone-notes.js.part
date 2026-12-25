@@ -13,7 +13,7 @@ import { svReactionsOf } from './197-note-reactions.js';
 import { _prodCanonicalCommentGate, _prodCardCommentsPending, _prodProjectCanonicalCardComments } from './230-production-create-comments.js';
 import { _isClientLink } from './260-production-refresh-boot.js';
 import { _msgCanUse, _msgMark, _msgPaintCounts, _msgState } from './326-core-messages-inbox.js';
-import { svpAll, svpAsk, svpCalm, svpEsc, svpHere, svpIcon, svpOn, svpOne, svpPage, svpPost, svpSay, svpSheet, svpSkin, svpSoft, svpTag } from './410-phone-base.js';
+import { svpAll, svpAsk, svpCalm, svpEsc, svpHere, svpIcon, svpOn, svpOne, svpPage, svpPost, svpSay, svpSheet, svpSkin, svpSoft } from './410-phone-base.js';
 import { svpLanded, svpNoRoom, svpTrouble } from './413-phone-unsaved.js';
 import { svpName, svpOwnStatus, svpSetStatus } from './415-phone-edit.js';
     /* THE NEW PHONE INTERFACE: the notes of a post. What still has to change first, then the notes, then what is done.
@@ -288,7 +288,7 @@ import { svpName, svpOwnStatus, svpSetStatus } from './415-phone-edit.js';
         const more = c => { const w = _svpNtCan(t, c); return w.edit || w.del || (!_isClientLink && !c._outbox && !c.deleted && !fr && Array.isArray(p.note_reactions)); };
         const line = fr ? 'Frame.io' + (r._at == null ? '' : ', at ' + svFrameTime(r._at)) : t.loose ? '' : [COMP_LABELS[t.comp], _isClientLink || r.role === 'client' ? '' : svpReads(r)].filter(Boolean).join(' · ');
         const kept = can.reply && !!_svpNtStore('reply/' + r.id), half = [r, ...t.replies].filter(c => c.id !== _svpNt.edit && _svpNtCan(t, c).edit && _svpNtStore('edit/' + c.id)), acts = [...half.map(c => `<button type="button" data-n="edit" data-id="${svpEsc(c.id)}">Go on with your change</button>`), can.reply ? `<button type="button" data-n="reply" data-id="${svpEsc(r.id)}">${kept ? 'Go on with your reply' : 'Reply'}</button>` : '', can.done ? `<button type="button" data-n="${r.done ? 'reopen' : 'done'}" data-id="${svpEsc(r.id)}">${r.done ? 'Open it again' : 'Mark done'}</button>` : ''].join('');
-        return svpNoteHtml(p, r, { who: name(r), more: more(r), line: svpEsc(line), tag: ask && !r.done ? svpTag('Change asked', 'Tweaks Needed') : '' })
+        return svpNoteHtml(p, r, { who: name(r), more: more(r), line: svpEsc(line) })
             + t.replies.filter(c => !c.deleted || c.canonical).map(c => svpNoteHtml(p, c, { who: name(c), more: more(c), cls: ' is-reply' })).join('')
             + (_svpNt.half?.draft.meta.id === r.id ? `<div class="svp-nt-out is-bad svp-nt-half" role="alert"><span>The ${COMP_LABELS[t.comp].toLowerCase()} still says ${svpEsc(_calStatusLabel(_calNormStatus(p[t.comp + '_status'] || '')))}.${svpToSlack(p, t.comp) ? ' Tweaks Needed tells the team in Slack.' : ''}</span><button type="button" data-n="set">Set to Tweaks Needed</button><button type="button" data-n="leave">Leave it</button></div>` : '')
             + (acts ? `<div class="svp-nt-acts">${acts}</div>` : '');
@@ -307,7 +307,7 @@ import { svpName, svpOwnStatus, svpSetStatus } from './415-phone-edit.js';
         if (bad) list.push({ k: 'bad', html: N.threads.length ? '<button type="button" class="svp-notsaved" data-n="load"><span>Some notes did not come in</span><b>Try again</b></button>' : '<div class="svp-say"><b>The notes did not come in</b><button type="button" class="svp-main2" data-n="load">Try again</button></div>' });
         else if (!N.threads.length) list.push(!N.read && _prodCardCommentsPending(p, 'calendar') ? { k: 'skel', html: _svpNtSkel() } : { k: 'none', cls: 'svp-nt-none', html: '<div class="svp-say"><b>No notes yet</b><span>Write the first one below.</span></div>' });
         if (asks.length) list.push({ k: 'h1', html: '<h2>To change</h2>' }, ...asks.map(block));
-        if (rest.length) list.push(...asks.length ? [{ k: 'h2', html: '<h2>Notes</h2>' }] : [], ...rest.map(block));
+        if (rest.length) list.push(...asks.length ? [{ k: 'h2', html: '<h2>Other notes</h2>' }] : [], ...rest.map(block));
         if (old.length) list.push({ k: 'old', html: `<button type="button" class="svp-row svp-nt-old" data-n="old" aria-expanded="${N.old}">${svpIcon('check')}<span>Done</span><em>${old.length}</em><i>${svpIcon('down', 22)}</i></button>` }, ...N.old ? old.map(block) : []);
         svpBlocks(N.feed, N.scroll, list);
         if (!_isClientLink) _svpNtWaits(_calClientWaits(N.threads.filter(t => t.comp !== 'frame').flatMap(t => [t.root, ...t.replies])));

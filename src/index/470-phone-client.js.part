@@ -452,7 +452,7 @@ import { svpChanged, svpReview } from './455-phone-review.js';
         box.scrollTop = 0;
         if (row && row !== rows.firstElementChild) box.scrollTop = row.getBoundingClientRect().top - box.getBoundingClientRect().top - 44;
     }
-    const svpCSkel = () => '<div class="svp-c-skel">' + [1, 2, 3, 4, 5].map(() => '<div><span class="svp-skel" style="width:84px;height:104px;border-radius:14px"></span><span><span class="svp-skel" style="width:45%;height:15px"></span><span class="svp-skel" style="width:85%;height:21px"></span><span class="svp-skel" style="width:52%;height:25px"></span></span></div>').join('') + '</div>';
+    const svpCSkel = () => '<div class="svp-c-skel">' + [1, 2, 3, 4, 5].map(() => '<div><span class="svp-skel" style="width:64px;height:84px;border-radius:14px"></span><span><span class="svp-skel" style="width:45%;height:15px"></span><span class="svp-skel" style="width:85%;height:21px"></span><span class="svp-skel" style="width:52%;height:25px"></span></span></div>').join('') + '</div>';
 
     function svpCReview() {
         const v = svpOne('.svp-c-rev', _svpC.root), C = calState, posts = svpCMine(), wait = !posts.length && (C.loading || C.postsClient !== C.client) && !C.error, say = svpOne('.svp-c-hold', v);

@@ -46,15 +46,15 @@ import { svpPlatforms, svpWorkFiles } from './434-phone-extras.js';
         const tile = (tag, a, icon, words) => `<${tag} data-a="${a}">${svpIcon(icon, 26)}<span>${words}</span></${tag.split(' ')[0]}>`;
         svpSheet({ label: 'More', post: p, cls: 'svp-moresheet', html: `<div class="svp-sh"><span class="svp-pic"></span><span class="svp-nm">${svpEsc(svpName(p))}</span></div>
             <div class="svp-box"><div class="svp-tiles">${tile('button type="button"', 'link', 'link', 'Copy link')}${tile('button type="button"', 'get', 'get', 'Download')}${video ? tile(`a href="${svpEsc(video)}" target="_blank" rel="noopener noreferrer"`, 'open', 'out', 'Open video') : ''}${tile('button type="button"', 'history', 'clock', 'History')}</div>
-            ${own ? svpRowHtml('all', 'check', 'Set all statuses') : svpRowHtml('posted', 'check', 'Mark as posted')}
+            ${own ? svpRowHtml('all', 'bars', 'Set all statuses') : svpRowHtml('posted', 'check', 'Mark as posted')}
             ${ping ? svpRowHtml('ping', 'bolt', told('editor') ? 'The editor was told it is urgent' : 'Tell the editor it is urgent', '', told('editor') ? 'is-off' : '') : ''}
             ${kasper ? svpRowHtml('kasper', 'bolt', told('kasper') ? 'Kasper was told it is urgent' : 'Tell Kasper it is urgent', '', told('kasper') ? 'is-off' : '') : ''}
-            ${_trlShape(p)?.enabled ? svpRowHtml('trial', 'people', 'Trial versions', own ? '' : String(svpVersions(p).length || '')) : ''}
-            ${svpRowHtml('files', 'box', 'Work and files')}
-            ${svpRowHtml('where', 'out', 'Platforms', _calPostPlatforms(p).map(k => CAL_PLATFORM_BY_KEY[k]?.label).filter(Boolean).join(', '))}
+            ${_trlShape(p)?.enabled ? svpRowHtml('trial', 'flask', 'Trial versions', own ? '' : String(svpVersions(p).length || '')) : ''}
+            ${svpRowHtml('files', 'folder', 'Work and files')}
+            ${svpRowHtml('where', 'globe', 'Platforms', _calPostPlatforms(p).map(k => CAL_PLATFORM_BY_KEY[k]?.label).filter(Boolean).join(', '))}
             ${svpRowHtml('asset_url', 'video', `Video${L} link`, video ? where(video) : 'Add it')}
             ${svpRowHtml('thumbnail_url', 'graphic', `Thumbnail${L} link`, thumb ? where(thumb) : 'Add it')}
-            ${cta ? '' : svpRowHtml('cta', 'msg', 'Call to action' + L, 'Add it')}
+            ${cta ? '' : svpRowHtml('cta', 'horn', 'Call to action' + L, 'Add it')}
             ${alt ? svpRowHtml('caption_alt', 'caption', 'Other caption') : ''}
             <div class="svp-row svp-colors" role="radiogroup" aria-label="Colour">${svpIcon('drop')}<span>Colour</span>${['', ...CAL_COLORS].map(c => `<button type="button" role="radio" data-color="${c}" aria-checked="${c === color}" aria-label="${c ? c[0].toUpperCase() + c.slice(1) : 'No colour'}"${c ? ` style="--c:${CAL_COLOR_HEX[c]}"` : ''}></button>`).join('')}</div>
             ${svpRowHtml('archive', 'box', 'Archive')}</div>`,
@@ -151,7 +151,7 @@ import { svpPlatforms, svpWorkFiles } from './434-phone-extras.js';
             wire(el, sheet) { el.onclick = e => { const l = e.target.closest('[data-l]:not(:disabled)')?.dataset.l; if (!l || !sheet.open) return; sheet.close(); Promise.resolve((v2 ? svTrialPickV2 : svTrialPick)(p.id, l)).then(() => window.svpTell('cal')); }; } });
     }
     function _svpDownload(pid) {
-        svpSay('Getting the files. This can take a moment.', '', null, 20000);
+        svpSay('Getting the files', '', null, 20000);
         svCardDownload(null, svpPost(pid).id);
     }
 

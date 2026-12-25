@@ -144,7 +144,7 @@ import { svpKName, svpSmmList, svpSmmReview } from './460-phone-kasper.js';
         const html = `<div class="svp-mface"><span>${svpEsc(me.slice(0, 1).toUpperCase() || '?')}</span>${svpMyFace()}</div><b class="svp-mname">${svpEsc(me.split(/\s+/)[0] || 'SyncView')}</b>
             <h3>Clients</h3><div class="svp-mclients">${_svpMenuNames(cur).map(n => n === cur ? `<div class="svp-mcur">${_svpClientRow(n, cur, un)}<button type="button" data-m="links" aria-label="Links for ${svpEsc(n)}">${svpIcon('more')}</button></div>` : _svpClientRow(n, cur, un)).join('')}</div>
             ${row('data-m="all"', 'search', 'All clients').replace('svp-mrow', 'svp-mrow is-soft')}
-            <div class="svp-mplaces">${_kasperRealAdmin() ? row('data-svp-go="kasper"', 'eye', svpKName()) : ''}${row('data-svp-go="workload"', 'load', 'Workload')}${row('data-svp-go="tiktok-upload"', 'send', 'Publish a post')}${row('data-m="places"', 'layers', 'More places')}${row('data-m="settings"', 'gear', 'Settings')}</div>`;
+            <div class="svp-mplaces">${_kasperRealAdmin() ? row('data-svp-go="kasper"', 'eye', svpKName()) : ''}${row('data-svp-go="workload"', 'load', 'Workload')}${row('data-svp-go="tiktok-upload"', 'send', 'Publish a post')}${row('data-m="places"', 'grid', 'More places')}${row('data-m="settings"', 'gear', 'Settings')}</div>`;
         if (M.html === html) return;
         M.html = html;
         const top = M.el.firstChild?.scrollTop || 0;
@@ -427,12 +427,12 @@ import { svpKName, svpSmmList, svpSmmReview } from './460-phone-kasper.js';
         const name = svSharedClientGet();
         if (!name) return;
         const out = (href, icon, words, em = '') => `<a class="svp-row" href="${svpEsc(href)}" target="_blank" rel="noopener noreferrer">${svpIcon(icon)}<span>${svpEsc(words)}</span><em>${svpEsc(em)}</em></a>`;
-        const ICON = { instagram: ['insta', 'Instagram'], tiktok: ['note', 'TikTok'], youtube: ['video', 'YouTube'] };
+        const ICON = { instagram: ['insta', 'Instagram'], tiktok: ['note', 'TikTok'], youtube: ['tube', 'YouTube'] };
         const waits = calState.client === name ? svpSmmList().length : 0;       // posts waiting for the social media manager
         svpSheet({ label: 'Links for ' + name, html: `<div class="svp-sh">${svpFace(name)}<span class="svp-nm">${svpEsc(name)}</span></div><div class="svp-box">
-            ${waits ? svpRowHtml('review', 'check', svpMe()?.member?.role === 'smm' ? 'Your review' : "The manager's review", String(waits)) : ''}${_calSocialLinksFor(name).map(l => out(l.url, ...ICON[l.key], l.sub === 'Channel' ? '' : l.sub)).join('')}<div class="svp-plan"></div>${svpRowHtml('templates', 'copy', 'Templates')}
+            ${waits ? svpRowHtml('review', 'eye', svpMe()?.member?.role === 'smm' ? 'Your review' : "The manager's review", String(waits)) : ''}${_calSocialLinksFor(name).map(l => out(l.url, ...ICON[l.key], l.sub === 'Channel' ? '' : l.sub)).join('')}<div class="svp-plan"></div>${svpRowHtml('templates', 'form', 'Templates')}
             ${svpCan('review-link') ? svpRowHtml('share', 'link', 'Copy the link for the client') : ''}${svpCan('notify-client') ? svpRowHtml('notify', 'bell', 'Notify the client') : ''}
-            ${svpRowHtml('several', 'check', 'Select posts')}${svpRowHtml('settings', 'gear', 'Calendar settings')}</div>`,
+            ${svpRowHtml('several', 'pick', 'Select posts')}${svpRowHtml('settings', 'gear', 'Calendar settings')}</div>`,
             wire(el, sheet) {
                 const plan = svpOne('.svp-plan', el), slug = calClientSlug(name), put = () => {
                     const tpl = svAreaApi('templates'), url = tpl?.fpLoaded() ? tpl.fpLinkForClient(slug) : '';
@@ -457,7 +457,7 @@ import { svpKName, svpSmmList, svpSmmReview } from './460-phone-kasper.js';
         let url;
         try { url = await _syncviewIssueClientShareUrl(name, 'calendar'); } catch (e) { hold.fail(); if (_syncviewShareCopyCurrent(ticket)) svpSay((e && e.message) || 'Could not make the client link', '', null, 5000); return; }
         if (!_syncviewShareCopyCurrent(ticket)) { hold.fail(); return; }
-        svpSay(await hold.finish(url) ? 'Link copied. It opens only the posts of this client.' : 'The link could not be copied', '', null, 4000);
+        svpSay(await hold.finish(url) ? 'Link copied' : 'The link could not be copied', '', null, 4000);
     }
 
     /* ---- more places: what this person may open, by the app's own rules (100, 110, 188, 200, 210, 270) ---- */
@@ -465,10 +465,10 @@ import { svpKName, svpSmmList, svpSmmReview } from './460-phone-kasper.js';
         const go = (page, icon, words, may = true) => may ? `<button type="button" class="svp-row" data-svp-go="${page}">${svpIcon(icon)}<span>${words}</span></button>` : '';
         const kasper = (key, icon, words) => `<button type="button" class="svp-row" data-kasper="${key}">${svpIcon(icon)}<span>${words}</span></button>`;
         svpPage({ label: 'More places', title: 'More places', cls: 'svp-places', html: `<div class="svp-scroll">
-            ${go('templates', 'copy', 'Templates')}${go('filming-plans', 'film', 'Filming plans')}${go('sample-reviews', 'layers', 'Samples', _sxrEnabled())}${go('leads', 'people', 'Leads', svpCan('leads'))}
+            ${go('templates', 'form', 'Templates')}${go('filming-plans', 'film', 'Filming plans')}${go('sample-reviews', 'layers', 'Samples', _sxrEnabled())}${go('leads', 'people', 'Leads', svpCan('leads'))}
             ${go('time-off', 'sun', 'Time off', _ptoEnabled())}${go('staff-onboarding', 'list', 'Onboarding', svpCan('onboarding'))}${go('client-credentials', 'key', 'Client logins', svpCan('credentials'))}
-            ${go('smm-weekly-reports', 'caption', 'Weekly reports', svpCan('weekly-report-manage'))}${go('linear', 'plus', 'Submit work')}${go('production', 'check', 'SyncLinear', _prodAccessAllowed())}${svStaffNoAnalytics() ? '' : `<button type="button" class="svp-row" data-kasper="home">${svpIcon('load')}<span>Analytics</span></button>`}
-            ${_kasperRealAdmin() ? `<h3>Admin</h3>${kasper('clients', 'person', 'Clients')}${kasper('sales-intake', 'caption', 'Sales intake')}${kasper('hiring-process', 'eye', 'Hiring')}${_ptoEnabled() && svpCan('pto-admin') ? kasper('time-off', 'sun', 'Time off requests<em data-pto></em>') : ''}` : ''}
+            ${go('smm-weekly-reports', 'page', 'Weekly reports', svpCan('weekly-report-manage'))}${go('linear', 'plus', 'Submit work')}${go('production', 'board', 'SyncLinear', _prodAccessAllowed())}${svStaffNoAnalytics() ? '' : `<button type="button" class="svp-row" data-kasper="home">${svpIcon('trend')}<span>Analytics</span></button>`}
+            ${_kasperRealAdmin() ? `<h3>Admin</h3>${kasper('clients', 'person', 'Clients')}${kasper('sales-intake', 'tray', 'Sales intake')}${kasper('hiring-process', 'hire', 'Hiring')}${_ptoEnabled() && svpCan('pto-admin') ? kasper('time-off', 'sun', 'Time off requests<em data-pto></em>') : ''}` : ''}
             ${_arxCan() && svSharedClientGet() && currentNav === 'calendar' ? `<h3>${svpEsc(svSharedClientGet())}</h3><button type="button" class="svp-row" data-kasper="archived">${svpIcon('box')}<span>Archived posts</span></button>` : ''}</div>`,
             wire(el) {
                 const asks = svpOne('[data-pto]', el);   // how many people wait for an answer
@@ -640,4 +640,4 @@ import { svpKName, svpSmmList, svpSmmReview } from './460-phone-kasper.js';
         if (kind === 'counts' || kind === 'clients' || kind === 'msg' || kind === 'staff') { if (_svpM) _svpMenuDraw(); _svpClientsRedraw?.(); if (kind === 'clients' && !calState.client) window.svpTell('cal'); _svpFirstDots(); }
         if (kind === 'cal') _svpFindRedraw?.();
     });
-export { svpMe, svpOnClient, svpPickFirst, svpRimSet };
+export { svpFace, svpMe, svpOnClient, svpPickFirst, svpRimSet };
