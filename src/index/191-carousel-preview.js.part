@@ -545,10 +545,11 @@ import { _calClientPartLocked, _calClientThumbLocked, CAL_CLIENT_LOCKED_WORD } f
     }
     window.svAboutToggle = svAboutToggle;
     window.svCarouselTurn = svCarouselTurn;
-    // Test hook: forget every read answer (the page asks the server again).
+    // Forget every read answer, one still on its way and a save still waiting included. Signing out calls it (100), and tests.
     window.svCarouselForget = () => {
         clearTimeout(_svCarRedrawTimer);
-        _svCarRedrawTimer = 0;
+        clearTimeout(_svCarKeepTimer);
+        _svCarRedrawTimer = _svCarKeepTimer = 0;
         _svCarChanges.clear();
         SV_CAR.clear();
         SV_CAR_FLIP.clear();

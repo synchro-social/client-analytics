@@ -401,8 +401,24 @@ async function openClientMonth(browser, origin, { width, height }) {
       await again.waitForFunction(() => [...document.querySelectorAll('.cal-month-pill .sv-car-mini')].some(m => m.textContent.includes('5')), null, { timeout: 5000 });
       ok(true, 'staff: a changed folder replaces the kept cover');
       await again.waitForFunction(([k, id]) => (localStorage.getItem(k) || '').includes(id), [KEPT, FILE_IDS[1]], { timeout: 5000 });
-      await again.evaluate(() => _syncviewStaffPurgeSensitiveState());
-      ok(await again.evaluate(k => localStorage.getItem(k), KEPT) === null, 'staff: signing out forgets the covers');
+      // Signing out with the save still waiting its second, and then with an answer still on its way.
+      const askAgain = () => again.evaluate(() => { svCarouselLook(calState.posts.find(p => p.name === 'Carousel shared'), true); });
+      const answer = count => waiting.splice(0).forEach(r => r.fulfill({ headers: CORS, json: { ok: true, state: 'ok', count, first_file_id: FILE_IDS[1] } }));
+      for (const late of ['a save still waiting', 'an answer still on its way']) {
+        await askAgain();
+        for (let i = 0; i < 50 && !waiting.length; i++) await again.waitForTimeout(50);
+        ok(waiting.length > 0, 'staff: the folder is asked for again (' + late + ')');
+        if (late === 'a save still waiting') {
+          answer(7);
+          await again.waitForFunction(() => svCarouselLook(calState.posts.find(p => p.name === 'Carousel shared')).count === 7, null, { timeout: 5000, polling: 50 });
+          await again.evaluate(() => _syncviewStaffPurgeSensitiveState());
+        } else {
+          await again.evaluate(() => _syncviewStaffPurgeSensitiveState());
+          answer(8);
+        }
+        await again.waitForTimeout(1500);
+        ok(await again.evaluate(k => localStorage.getItem(k), KEPT) === null, 'staff: signing out forgets the covers, also with ' + late);
+      }
       await again.close();
       await ctx.close();
     }
