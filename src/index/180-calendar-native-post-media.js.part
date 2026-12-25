@@ -5377,7 +5377,7 @@ import { svCardPostState } from './198-card-posts.js';
     function _calPromptTabsHtml(active) {
         const tab = (k, label, fn) => '<button type="button" class="cal-prompt-tab' + (k === active ? ' is-active' : '') + '" role="tab" aria-selected="' + (k === active) + '"' + (k === active ? '' : ' onclick="_calPromptTabGo(\'' + fn + '\')"') + '>' + label + '</button>';
         return '<div class="cal-prompt-tabs" role="tablist">' +
-            tab('caption', 'Caption', 'caption') + tab('thumb', 'Thumbnail title', 'thumb') + tab('yt', 'YouTube title', 'yt') +
+            tab('caption', 'Caption', 'caption') + tab('thumb', _calSayNew('Thumbnail', 'Thumbnail title'), 'thumb') + tab('yt', _calSayNew('YouTube', 'YouTube title'), 'yt') +
             '</div>';
     }
     function _calPromptTabGo(which) {
