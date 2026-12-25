@@ -12,5 +12,9 @@ Found by walking SyncView as somebody back after a week or more off, with every 
   the new one. A month or week somebody had gone to stays. Today reads the client list and covers again when they are
   older than 10 minutes, and keeps the old answer if that read fails. Time Off reads again on a later day. A client's
   month and week are now kept for the visit only: a refresh keeps them, the next visit starts on the current month.
-- **Guards:** `test/back-after-days-browser.js` (9 of its 21 checks fail without the change).
+- **New, "Day went by" on Today (Sidney's yes, 25 Dec):** a post whose day passed and that never went out was on no list.
+  It now has the first ring: the last 30 days (35 posts on the day it was built; older ones were let go of long ago),
+  longest ago first, with who has each one and the same button as Going out. Not there when there is nothing to show.
+  Scheduled posts are left out: when one fails, "Didn't go out" says so. If its read fails, the rest of Today still shows.
+- **Guards:** `test/back-after-days-browser.js` (9 checks fail without the fixes; its "Day went by" part is new).
 - **Undo:** revert the merge. Nothing on the server changed.

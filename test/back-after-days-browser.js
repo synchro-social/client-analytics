@@ -4,6 +4,7 @@
  *
  * The page is opened on Tuesday 15 December and looked at again on Monday 4 January, with no reload in between.
  *  - Today reads again who runs which client and who covers for whom; when that read fails the old answer stands.
+ *  - Day went by: Today lists the posts whose day passed and that never went out, with who has each one.
  *  - Calendar's Month and Week, and Workload, move to the new week; a month or week the reader had gone to stays.
  *  - Time Off reads again who is away.
  *  - A client link opened afresh in January starts on January, also after a press on a Month arrow in December; a refresh
@@ -60,6 +61,7 @@ async function openStaff(browser, origin) {
       return reply(200, { ok: true, as_of_date: state.away ? '2027-01-04' : '2026-12-15', pto_enabled: true, balance: { pto_enabled: true, wellness_available: 5, sick_available: 3 }, holidays: [], members: [], absences: [],
         my_requests: [], pending_requests: [], upcoming_approved_requests: [], recent_requests: [], cover_requests: [], cover_people: [], admin_members: [] });
     }
+    if (at.endsWith('/rest/v1/calendar_posts') && /scheduled_date=lt\./.test(q) && state.past) { state.pastAsked = q; return reply(200, state.past); }
     if (at.includes('/rest/v1/')) return reply(200, []);
     if (['font', 'stylesheet', 'script', 'image'].includes(req.resourceType())) return route.abort();
     return reply(200, {});
@@ -105,6 +107,28 @@ async function main() {
       expect(await until(page, () => /Nina Park/.test(document.body.innerText)), 'the client given to Maya meanwhile is there');
       expect(await until(page, () => /Covering for Ana until/.test(document.getElementById('tdyRoot').textContent)), 'and so is the cover that started meanwhile');
       same(errors, [], 'no page errors on Today');
+      await context.close();
+    }
+    console.log('--- Day went by ---');
+    {
+      const { context, page, errors, state } = await openStaff(browser, origin);
+      const rings = () => page.$$eval('.tdy-rg', els => els.map(e => e.getAttribute('aria-label')));
+      await page.evaluate(() => navTo('today', false));
+      await until(page, () => document.querySelector('.tdy-rg'));
+      expect(!(await rings()).some(l => /Day went by/.test(l)), 'there is no such ring while there is nothing to show');
+      const post = (id, client, name, scheduled_date, status) => ({ id, client: slug(client), name, scheduled_date, status, video_status: status, graphic_status: status, caption_status: 'Approved', caption: 'Words', asset_url: 'https://example.com/v', thumbnail_url: 'https://example.com/t', video_deliverable_id: null, graphic_deliverable_id: null });
+      state.past = [post('c1', 'Maya Torres', 'With them', '2026-12-14', 'Client Approval'), post('c2', 'Maya Torres', 'Ready one', '2026-12-10', 'Approved'),
+        post('c3', 'Nina Park', 'Not mine', '2026-12-12', 'Approved'), post('c4', 'Maya Torres', 'For today', '2026-12-15', 'Approved')];
+      await page.evaluate(() => { tdyState.freshAt = 0; navTo('calendar', false); navTo('today', false); });
+      expect(await until(page, () => /Day went by/.test(document.getElementById('tdyRoot')?.textContent || '')), 'the ring comes once a day went by');
+      same((await rings())[0], 'Day went by: 2', "first of the rings: the person's own clients, and not today's post");
+      expect(/scheduled_date=gte\.2026-11-15&scheduled_date=lt\.2026-12-15&status=not\.in\.\(Archived,Posted,Scheduled,N\/A\)/.test(state.pastAsked), 'asked for the last 30 days, without what went out or is booked (' + state.pastAsked + ')');
+      await page.click('[data-tdy-key="job-past"]');
+      const rows = await page.$$eval('#tdyRoot .tdy-rw', els => els.map(e => [e.querySelector('.tdy-tt').textContent, e.querySelector('.tdy-dp').className, e.querySelector('.tdy-go-s').firstChild.textContent, e.querySelector('.tdy-b').textContent.trim()].join(' | ')));
+      same(rows, ['Ready one | tdy-dp red | Not scheduled yet | Schedule', 'With them | tdy-dp red | With the client | Remind client'], 'longest ago first, with who has it and the one thing to press');
+      const opened = await page.evaluate(() => { let url = ''; window.open = u => { url = u; }; document.querySelector('#tdyRoot .tdy-tt').click(); return url; });
+      expect(/mayatorresfixture\/c2$/.test(opened), 'a row opens its card (' + opened + ')');
+      same(errors, [], 'no page errors with Day went by');
       await context.close();
     }
     console.log('--- Calendar ---');

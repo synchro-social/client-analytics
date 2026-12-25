@@ -24,8 +24,8 @@ import { svCardPostRetry, svCardsNotOut, svNotOutWords, svPostStillGoes } from '
      * on (you approved it, the editor sent it back, and so on), and lands in
      * "Cleared today".
      *
-     *   SMM and admin: five jobs as rings (to approve, missing links, captions
-     *     to write, to schedule, dates to move), or Going out: every post of
+     *   SMM and admin: the jobs as rings (day went by, to approve, missing links,
+     *     captions to write, to schedule, dates to move), or Going out: every post of
      *     the next three days, who has it now, and the one thing to press.
      *   Video and graphics: their own queue (urgent, changes, to do) as a list
      *     or a deck. Editors work in SyncLinear, so rows only open SyncLinear.
@@ -55,6 +55,7 @@ import { svCardPostRetry, svCardsNotOut, svNotOutWords, svPostStillGoes } from '
     // (030-body-shell) checks the same number.
     const TDY_SAVED_V = 4;
     const TDY_GO_DAYS = 3;   // Going out covers today and the two days after it
+    const TDY_PAST_DAYS = 30;   // Day went by looks this far back; what is older was let go of, not forgotten
     const TDY_RT_DEBOUNCE_MS = 1500;
     const TDY_OPEN = ['todo', 'in_progress', 'tweak', 'smm_approval'];
     const TDY_PAST_EDIT = ['rocio_approval', 'video_review', 'smm_approval', 'alfred_review', 'kasper_approval', 'client_approval', 'approved', 'scheduled', 'posted'];
@@ -339,6 +340,15 @@ import { svCardPostRetry, svCardsNotOut, svNotOutWords, svPostStillGoes } from '
             + '&or=(scheduled_date.is.null,scheduled_date.eq.)&video_status=' + done + '&graphic_status=' + done
             + '&status=not.in.(Archived,Posted,Scheduled,N/A)&order=client.asc,id.asc')).filter(p => p.video_status === 'Approved' || p.graphic_status === 'Approved');
     }
+    /* DAY WENT BY (owner, 25 Dec 2026): a post whose day passed and that never went out. Today read posts from today on, so
+       these stood on no list: 35 of them in the last 30 days. A Scheduled one is booked, and says so itself when it fails
+       ("Didn't go out"). */
+    async function _tdyPast() {
+        const today = _tdyIso(_tdyDays(0));
+        return (await _tdyRest('calendar_posts', 'select=id,client,name,scheduled_date,status,video_status,graphic_status,caption,caption_alt,caption_status,asset_url,thumbnail_url,video_deliverable_id,graphic_deliverable_id'
+            + '&scheduled_date=gte.' + _tdyIso(_tdyDays(-TDY_PAST_DAYS)) + '&scheduled_date=lt.' + today
+            + '&status=not.in.(Archived,Posted,Scheduled,N/A)&order=client.asc,id.asc')).filter(p => p.scheduled_date && p.scheduled_date < today);
+    }
     async function _tdyReadySince(posts) {
         const ids = [...new Set(posts.flatMap(p => [p.video_deliverable_id, p.graphic_deliverable_id]).filter(Boolean).map(String))], at = {}, reads = [];
         try {
@@ -377,7 +387,8 @@ import { svCardPostRetry, svCardsNotOut, svNotOutWords, svPostStillGoes } from '
                 _tdyRest('calendar_posts', 'select=id,client,name,scheduled_date,status,caption_status,caption_tweaks,video_deliverable_id,graphic_deliverable_id'
                     + '&scheduled_date=gte.0001-01-01&scheduled_date=lte.9999-12-31'   // every date; also keeps this read shaped like Today's own, which the boot harness tells apart from a Calendar read
                     + '&caption_status=eq.' + encodeURIComponent('Tweaks Needed') + '&status=not.in.(Archived,Posted,Scheduled)&order=client.asc,id.asc').catch(() => []),
-                _tdyUndated().catch(() => [])
+                _tdyUndated().catch(() => []),
+                _tdyPast().catch(() => [])
             ]);
             reads.catch(() => {});
             const parentsP = reads.then(([o, d]) => _tdyParentIds(o.filter(_tdyFresh).concat(d)));
@@ -391,10 +402,11 @@ import { svCardPostRetry, svCardsNotOut, svNotOutWords, svPostStillGoes } from '
             const scope = new Set(clients.filter(c => (String(c.kind || '').toLowerCase() !== 'test' || isKey(visible.ownTest, c))
                 && isKey(visible.keys, c)).map(c => c.slug));
             const inScope = r => scope.has(r.client_slug || r.client);
-            const [open, done, posts, capTweaks, noDay] = await reads;
+            const [open, done, posts, capTweaks, noDay, gone] = await reads;
             const openIn = await _tdyTrialV2Smm(open.filter(r => child(r) && inScope(r) && _tdyFresh(r)), [...scope], DSEL);
-            const [trials, upload, waits, undated] = await Promise.all([_tdyTrialsRunning([...scope]).catch(() => 0),
-                _tdyUploadDates(openIn.filter(r => r.status === 'smm_approval').map(r => r.id)), _tdyGoWaits(posts.filter(inScope)), _tdyReadySince(noDay.filter(inScope))]);
+            const past = gone.filter(inScope);
+            const [trials, upload, waits, undated, pastWaits] = await Promise.all([_tdyTrialsRunning([...scope]).catch(() => 0),
+                _tdyUploadDates(openIn.filter(r => r.status === 'smm_approval').map(r => r.id)), _tdyGoWaits(posts.filter(inScope)), _tdyReadySince(noDay.filter(inScope)), _tdyGoWaits(past)]);
             // Clients Info names to { slug, name } for the chips (slug: the
             // avatar colour and the Calendar to open).
             const bySlug = name => {
@@ -404,7 +416,7 @@ import { svCardPostRetry, svCardsNotOut, svNotOutWords, svPostStillGoes } from '
             };
             const chips = list => list.map(bySlug).filter(Boolean).sort((a, b) => a.name.localeCompare(b.name));
             const mineClients = { mode: visible.mode, own: chips(visible.own), also: chips(visible.also), cover: visible.cover.map(g => ({ away: g.away, until: g.until, list: chips(g.names) })) };
-            return { trials, names, mine: mineClients, notListed: visible.notListed, provisional: visible.provisional, clientRows: visible.provisional ? clients : null, rosterEntry: visible.provisional ? visible.entry : null, open: openIn, upload, waits, undated, done: done.filter(r => child(r) && inScope(r)), posts: posts.filter(inScope), capTweaks: (capTweaks || []).filter(inScope), scope: [...scope] };
+            return { trials, names, mine: mineClients, notListed: visible.notListed, provisional: visible.provisional, clientRows: visible.provisional ? clients : null, rosterEntry: visible.provisional ? visible.entry : null, open: openIn, upload, waits: Object.assign({}, pastWaits, waits), undated, past, done: done.filter(r => child(r) && inScope(r)), posts: posts.filter(inScope), capTweaks: (capTweaks || []).filter(inScope), scope: [...scope] };
         }
         // Editors: their own queue, read alongside the clients and parents.
         const mine = 'assignee_id=eq.' + encodeURIComponent(me.id);
@@ -758,10 +770,11 @@ import { svCardPostRetry, svCardsNotOut, svNotOutWords, svPostStillGoes } from '
         const post = p => ({ kind: 'post', p, at: p.scheduled_date || '' });
         const up = (d.upload) || {};
         const failed = _tdyFailed(d).sort((a, b) => String(b.nets[0].due || b.nets[0].made).localeCompare(String(a.nets[0].due || a.nets[0].made)));
-        const still = _tdyStill(d);
+        const still = _tdyStill(d), past = _tdyPastList(d);
         return [
             ...(still.length ? [{ key: 'still', label: 'Still going out', rows: still.map(f => ({ kind: 'still', f })) }] : []),
             ...(failed.length ? [{ key: 'failed', label: "Didn't go out", rows: failed.map(f => ({ kind: 'failed', f })) }] : []),
+            ...(past.length ? [{ key: 'past', label: 'Day went by', rows: past }] : []),
             { key: 'approve', label: 'To approve', rows: _tdySortByDate(d.open.filter(r => r.status === 'smm_approval').map(r => ({ kind: 'del', r, at: up[String(r.id)] || '' }))) },
             { key: 'links', label: 'Missing links', rows: _tdySortByDate(d.posts.filter(p => liveCal(p) && _calSmmMediaGap(p)).map(post)) },
             { key: 'captions', label: 'Captions to write', rows: _tdyCaptionRows(d) },
@@ -795,6 +808,7 @@ import { svCardPostRetry, svCardsNotOut, svNotOutWords, svPostStillGoes } from '
         return `<span class="tdy-dp ${b.cls}" aria-label="${due ? 'Due' : 'Upload'} date: ${_calEscAttr(b.text)}">${_calEsc(b.text)}</span>`;
     }
     function _tdySmmRow(x, d) {
+        if (x.kind === 'past') return _tdyGoRow(x, d);
         if (x.kind === 'failed') return _tdyFailedRow(x.f, d);
         if (x.kind === 'still') return _tdyStillRow(x.f, d);
         if (x.kind === 'del') {
@@ -891,6 +905,12 @@ import { svCardPostRetry, svCardsNotOut, svNotOutWords, svPostStillGoes } from '
             .sort((a, b) => a.p.scheduled_date.localeCompare(b.p.scheduled_date) || rank[a.s.tone] - rank[b.s.tone]
                 || String(d.names[a.p.client] || a.p.client).localeCompare(String(d.names[b.p.client] || b.p.client)) || String(a.p.name || '').localeCompare(String(b.p.name || '')));
     }
+    // Day went by: the same words and buttons as Going out, with the day that passed. Longest ago first, like every other list.
+    function _tdyPastList(d) {
+        const today = _tdyIso(_tdyDays(0));
+        return _tdySortByDate((d.past || []).filter(p => p.scheduled_date < today && !_tdyFailedFor(d, p) && !_tdyStillFor(d, p))
+            .map(p => ({ kind: 'past', p, at: p.scheduled_date, s: _tdyGoState(p, (d.waits || {})[p.client + '|' + p.id]) })));
+    }
     const TDY_GO_ACTS = { remind: 'Remind client', schedule: 'Schedule', ping: 'Ping editor', caption: 'Write caption', again: 'Try again', stop: 'Cancel post' };
     function _tdyGoRow(x, d) {
         const p = x.p, s = x.s, name = d.names[p.client] || p.client || '', arg = _calEscAttr(JSON.stringify(String(p.client))) + ',' + _calEscAttr(JSON.stringify(String(p.id)));
@@ -898,7 +918,7 @@ import { svCardPostRetry, svCardsNotOut, svNotOutWords, svPostStillGoes } from '
         const act = s.act === 'remind' && !_syncviewStaffCan('notify-client') ? 'open' : s.act;
         const btn = act === 'open' ? _tdyBtnCard('post', p.id)
             : `<button type="button" class="tdy-b" aria-label="${_calEscAttr(TDY_GO_ACTS[act] + ': ' + (p.name || 'Untitled post') + ', ' + name)}" onclick="_tdyGoAct(event,${_calEscAttr(JSON.stringify(act))},${arg})">${TDY_GO_ACTS[act]}</button>`;
-        return `<div class="tdy-rw tdy-go" data-k="g:${_calEscAttr(p.client + '|' + p.id)}">${_tdyAvatar(p.client, name)}<div class="tdy-who"><button type="button" class="tdy-tt tdy-go-t" data-tip="Open card in Calendar" onclick="_tdyOpenCard('post',${_calEscAttr(JSON.stringify(String(p.id)))})">${_calEsc(p.name || 'Untitled post')}</button><div class="tdy-cn">${_calEsc(name)}</div></div><div class="tdy-go-s ${s.tone}">${_calEsc(s.head)}${s.sub ? `<small>${_calEsc(s.sub)}</small>` : ''}</div>${btn}</div>`;
+        return `<div class="tdy-rw tdy-go" data-k="g:${_calEscAttr(p.client + '|' + p.id)}">${_tdyAvatar(p.client, name)}<div class="tdy-who"><button type="button" class="tdy-tt tdy-go-t" data-tip="Open card in Calendar" onclick="_tdyOpenCard('post',${_calEscAttr(JSON.stringify(String(p.id)))})">${_calEsc(p.name || 'Untitled post')}</button><div class="tdy-cn">${_calEsc(name)}${x.kind === 'past' ? ' ' + _tdyPill(x.at) : ''}</div></div><div class="tdy-go-s ${s.tone}">${_calEsc(s.head)}${s.sub ? `<small>${_calEsc(s.sub)}</small>` : ''}</div>${btn}</div>`;
     }
     function _tdyGoHtml(d) {
         const list = _tdyGoList(d), left = list.filter(x => x.s.key !== 'scheduled').length;
@@ -913,7 +933,7 @@ import { svCardPostRetry, svCardsNotOut, svNotOutWords, svPostStillGoes } from '
     // The one button of a Going out row. Nothing is sent from here: the reminder and the ping each open their own box first.
     function _tdyGoAct(ev, act, client, id) {
         const d = tdyState.data, failed = d && _tdyFailedFor(d, { id, client }), still = d && _tdyStillFor(d, { id, client });
-        const p = d && (d.posts.find(x => x.id === id && x.client === client) || failed || still);
+        const p = d && (d.posts.concat(d.past || []).find(x => x.id === id && x.client === client) || failed || still);
         if (!p) return;
         const name = d.names[client] || client;
         if (act === 'stop' || act === 'letgo') {
@@ -1407,7 +1427,7 @@ import { svCardPostRetry, svCardsNotOut, svNotOutWords, svPostStillGoes } from '
         const d = tdyState.data;
         if (!d) return;
         if (kind === 'post') {
-            const p = d.posts.find(x => x.id === id) || (d.capTweaks || []).find(x => x.id === id) || (d.undated || []).find(x => x.id === id);
+            const p = d.posts.find(x => x.id === id) || (d.capTweaks || []).find(x => x.id === id) || (d.undated || []).concat(d.past || []).find(x => x.id === id);
             if (!p) return;
             _tdyCardTab(p.client, p.id);
             return;
