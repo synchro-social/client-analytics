@@ -23,7 +23,7 @@ import { CA_RECENT_KEY, _kasperPersistPost, _kasperSamplesEnabled, _kasperState 
 import { _ccEnsureIdentity, _kasperFallbackToReviewNow, _kasperUpdateReplyCount } from './321-kasper-dashboard-replies.js';
 import { navTo } from './092-core-submit-form-navigation.js';
 import { _cbPurge, _cbSync, _cnRender } from './324-client-onboarding-panel.js';
-import { _svClientHue } from './095-shared-client.js';
+import { _svClientHue, svRosterChanged } from './095-shared-client.js';
 import { _kasperLoadReview, _kasperReviewInFlight } from './330-kasper-review-history.js';
     function _kasperEnsureAllTabCounts() {
         // The active tab's render path already kicked its own load and set a loading
@@ -791,6 +791,7 @@ import { _kasperLoadReview, _kasperReviewInFlight } from './330-kasper-review-hi
             _caState.picker = false;
             _caState.history = null;
             _caLoadHistory();
+            svRosterChanged();
             const m = _caManager(r.slug);
             if (typeof showToast === 'function') showToast(`${m ? m.name : 'The new manager'} now manages ${_caName(r)}`);
         } else if (j.error === 'manager_changed') {
@@ -830,11 +831,12 @@ import { _kasperLoadReview, _kasperReviewInFlight } from './330-kasper-review-hi
         const h = _caState.history;
         if (!h) return '<div class="ca-hist"><div class="ca-hist-row">' + _svWait('Loading the history', ['70%', '54%', '63%']) + '</div></div>';
         if (h.error) return `<div class="ca-hist"><div class="ca-hist-row is-error">Could not load the history (${_calEsc(h.error)}).</div></div>`;
-        const mgr = s => { if (!s) return 'nobody'; const m = (_caState.managers || []).find(x => x.slug === s); return m ? m.name : s; };
+        // The server names managers who have left too: they are no longer in the list of managers.
+        const mgr = (s, name) => { if (!s) return 'nobody'; const m = (_caState.managers || []).find(x => x.slug === s); return m ? m.name : name || s; };
         const val = v => (String(v == null ? '' : v).trim() ? `“${_calEsc(String(v).trim().slice(0, 80))}”` : '<i>empty</i>');
         const items = [
             ...h.edits.map(e => ({ at: e.edited_at, text: `${_calEsc(e.edited_by)} changed ${_calEsc(CA_FIELD_LABELS[e.field] || CA_FIELD_LABELS[String(e.field).replace(/^extra\./, '')] || e.field)} from ${val(e.old_value)} to ${val(e.new_value)}` })),
-            ...h.moves.map(e => ({ at: e.edited_at, text: `${_calEsc(e.edited_by)} moved the client from ${_calEsc(mgr(e.old_manager_slug))} to ${_calEsc(mgr(e.new_manager_slug))}` })),
+            ...h.moves.map(e => ({ at: e.edited_at, text: `${_calEsc(e.edited_by)} moved the client from ${_calEsc(mgr(e.old_manager_slug, e.old_manager_name))} to ${_calEsc(mgr(e.new_manager_slug, e.new_manager_name))}` })),
         ].sort((a, b) => String(b.at).localeCompare(String(a.at)));
         return `<div class="ca-hist">${items.length ? items.map(i => `<div class="ca-hist-row"><span class="ca-hist-when">${_calEsc(_caWhen(i.at, true))}</span><span>${i.text}</span></div>`).join('') : '<div class="ca-hist-row">No edits recorded yet.</div>'}</div>`;
     }

@@ -8,6 +8,7 @@
  *  - The person who covers: "Covering for ... until ..." in the client menu and on Today, under their own clients, with
  *    the away person's work counted on Today. A kept copy that has ended is not shown.
  *  - Searching any client says who runs it, and who covers for them.
+ *  - A client given to another account manager (25 Dec 2026): pages that stay open follow within five minutes.
  *
  * Fully offline, invented people and clients; no hosted credentials. COVER_SHOT_DIR saves pictures.
  */
@@ -68,7 +69,7 @@ async function open(browser, origin, who, opts = {}) {
     if (req.method() === 'OPTIONS') return reply(200, {});
     if (at.endsWith('/key-verify')) return reply(200, { ok: true, mode: 'permissive', role: who.role, member: who });
     if (at.endsWith('/syncview_runtime_flags')) return reply(200, /pto_v1/.test(q) ? [{ key: 'pto_v1', value: { mode: 'on' } }] : []);
-    if (at.endsWith('/smm-weekly-reports')) { if (opts.slowRoster) await new Promise(r => setTimeout(r, opts.slowRoster)); return reply(200, { ok: true, current_week_start: day(0), managers: MANAGERS, also_sees: [], covers: opts.covers || [] }); }
+    if (at.endsWith('/smm-weekly-reports')) { if (opts.slowRoster) await new Promise(r => setTimeout(r, opts.slowRoster)); return reply(200, { ok: true, current_week_start: day(0), managers: opts.managers || MANAGERS, also_sees: [], covers: opts.covers || [] }); }
     if (at.endsWith('/rest/v1/clients')) return reply(200, CLIENTS);
     if (at.endsWith('/rest/v1/team_members')) return reply(200, /id=eq\./.test(q) ? [{ email: '' }] : [ADMIN, ANA, MAYA, EDITOR]);
     if (at.endsWith('/production_deliverables_browser_v1') && /smm_approval/.test(q) && !/raw_issue_parent_id/.test(q)) return reply(200, [...MINE, ...ANAS, 'Sam Rivers'].map((n, i) => ({ id: 'd' + i, client_slug: slug(n), team: 'video', kind: 'video', title: 'Video ' + (i + 1), status: 'smm_approval', status_at: new Date().toISOString(), assignee_id: null, due_date: day(1), origin: 'calendar', card_id: null, linear_issue_uuid: null })));
@@ -183,6 +184,30 @@ async function main() {
       expect(early.length && early[0].names.join() === MINE.join() && !early.some(s => /Covering/.test(s.label)), 'a cover that has ended is not shown from the kept copy: ' + JSON.stringify(early));
       await page.waitForTimeout(3200);
       expect(!(await menu(page)).some(s => /Covering/.test(s.label)), 'and not once the list is read again');
+      await context.close();
+    }
+    // ── A client changes account manager while the page of the new one stays open ──
+    {
+      const opts = {}, { context, page, errors } = await open(browser, origin, MAYA, opts);
+      const list = async () => { await page.click('#svClientBadge'); await page.waitForTimeout(700); const m = await menu(page); await page.keyboard.press('Escape'); await page.waitForTimeout(150); return (m.find(s => s.label === 'My clients') || { names: [] }).names.join(); };
+      const later = min => page.evaluate(ms => { const now = Date.now; Date.now = () => now() + ms; }, min * 60 * 1000);
+      await page.evaluate(() => navTo('today'));
+      await page.waitForSelector('.tdy-clients', { timeout: 15000 });
+      expect(await list() === MINE.join(), 'the menu starts with their own clients');
+      opts.managers = [{ ...MANAGERS[0], source_clients: [...MINE, 'Lena Fischer'] }, { ...MANAGERS[1], source_clients: ANAS.filter(n => n !== 'Lena Fischer') }];
+      await later(6); await list();   // opening it reads the list again behind what is shown
+      expect((await list()).includes('Lena Fischer'), 'a client given to them shows in My clients without a refresh: ' + await list());
+      await page.click('#svClientBadge'); await page.fill('#svClientSearch', 'len');
+      expect(await page.evaluate(() => document.querySelector('#svClientResults .sv-client-row-who')?.textContent) === 'Maya', 'and the search names the new account manager');
+      await page.keyboard.press('Escape');
+      await page.evaluate(() => navTo('calendar')); await page.evaluate(() => navTo('today'));
+      await page.waitForFunction(() => /Lena Fischer/.test(document.querySelector('.tdy-clients')?.textContent || ''), null, { timeout: 5000 }).catch(() => {});
+      expect(/Lena Fischer/.test(await page.textContent('.tdy-clients')), 'and so does Today at its next opening');
+      opts.managers = null; await later(6);
+      await page.route('**/smm-weekly-reports*', r => r.fulfill({ status: 503, body: '{}' }));
+      await list();
+      expect((await list()).includes('Lena Fischer'), 'a read that fails keeps the list that is there');
+      expect(!errors.length, 'no page errors when a client changes hands: ' + errors.join('; '));
       await context.close();
     }
   } finally { await browser.close(); server.close(); }

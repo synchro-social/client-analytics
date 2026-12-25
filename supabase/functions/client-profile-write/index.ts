@@ -461,7 +461,13 @@ async function history(supabase: SupabaseClient, body: JsonMap): Promise<Respons
   ]);
   if (edits.error) throw edits.error;
   if (moves.error) throw moves.error;
-  return json({ ok: true, edits: edits.data || [], manager_moves: moves.data || [] });
+  // Names too, of everyone in these moves: a manager who left is not in the page's list. Without them the slug shows.
+  const slugs = [...new Set(((moves.data || []) as JsonMap[]).flatMap(m => [clean(m.old_manager_slug), clean(m.new_manager_slug)]).filter(Boolean))];
+  const named = slugs.length ? await supabase.from("social_media_managers").select("slug,name").in("slug", slugs) : { data: [], error: null };
+  const nameOf = new Map(((named.data || []) as JsonMap[]).map(m => [clean(m.slug), clean(m.name)]));
+  const managerMoves = ((moves.data || []) as JsonMap[]).map(m => ({ ...m,
+    old_manager_name: nameOf.get(clean(m.old_manager_slug)) || null, new_manager_name: nameOf.get(clean(m.new_manager_slug)) || null }));
+  return json({ ok: true, edits: edits.data || [], manager_moves: managerMoves });
 }
 
 // The account pick for every network on the Post tab (OPEN_REPAIRS 712, behind the page's post_account_pick_v1 switch).

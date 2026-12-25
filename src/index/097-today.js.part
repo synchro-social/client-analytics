@@ -153,9 +153,19 @@ import { svCardPostRetry, svCardsNotOut, svNotOutWords, svPostStillGoes } from '
        roster without them, so their copy alone is not enough here. */
     let _tdyAlsoSees = null;
     let _tdyCovers = [];   // who covers for whom these days (rule 7), from the same read
-    function _tdyRoster() {
-        if (_srpState.managersLoaded && _tdyAlsoSees) return Promise.resolve(_srpState.managers);
-        if (!_tdyRosterReading) _tdyRosterReading = _tdyRosterRead().finally(() => { _tdyRosterReading = null; });
+    /* A client can change account manager while pages stay open for days, so the list is read again once it is five
+       minutes old (the age SyncLinear's own manager line uses). A read that fails keeps the list that is there. */
+    const TDY_ROSTER_MS = 5 * 60 * 1000;
+    let _tdyRosterAt = 0;   // when it was read; 0 = not by this page
+    const _tdyRosterOld = () => !!_tdyRosterAt && Date.now() - _tdyRosterAt >= TDY_ROSTER_MS;
+    const _tdyRosterKept = () => _srpState.managersLoaded && _tdyAlsoSees ? _srpState.managers : null;
+    function _tdyRoster(again) {
+        const kept = _tdyRosterKept();
+        if (kept && !again && !_tdyRosterOld()) return Promise.resolve(kept);
+        if (!_tdyRosterReading || again) {
+            const p = _tdyRosterRead().then(list => list || _tdyRosterKept()).finally(() => { if (_tdyRosterReading === p) _tdyRosterReading = null; });
+            _tdyRosterReading = p;
+        }
         return _tdyRosterReading;
     }
     async function _tdyRosterRead() {
@@ -172,6 +182,7 @@ import { svCardPostRetry, svCardsNotOut, svNotOutWords, svPostStillGoes } from '
             if (!resp.ok || !data || !Array.isArray(data.managers)) return null;
             _srpState.managers = data.managers;
             _srpState.managersLoaded = true;
+            _tdyRosterAt = Date.now();
             _tdyAlsoSees = Array.isArray(data.also_sees) ? data.also_sees : [];
             _tdyCovers = Array.isArray(data.covers) ? data.covers : [];
             return data.managers;
@@ -292,6 +303,8 @@ import { svCardPostRetry, svCardsNotOut, svNotOutWords, svPostStillGoes } from '
         if (!me) return { id: '', names: [], covers: [] };
         return { id: me.id, ...await _tdySmmClients(me) };
     }
+    /* This page just moved a client to another manager: read the list again now, and Today with it at its next opening. */
+    function tdyRosterChanged() { tdyState.freshAt = 0; return _tdyRoster(true); }
     /* UPLOAD DATE of a work item = the scheduled date of the Calendar post
        that points at it (calendar_posts.video_deliverable_id or
        graphic_deliverable_id). One request for the cards on screen in To
@@ -1241,6 +1254,7 @@ import { svCardPostRetry, svCardsNotOut, svNotOutWords, svPostStillGoes } from '
         tdyState.data = null; tdyState.who = ''; tdyState.error = ''; tdyState.skipped = [];
         _tdyClientRows = null;
         _tdyAlsoSees = null;
+        _tdyRosterAt = 0;
         _tdyCovers = [];
         _tdyNotOut = { who: '', at: 0, list: null };
         _tdyCacheClear();
@@ -1432,5 +1446,5 @@ import { svCardPostRetry, svCardsNotOut, svNotOutWords, svPostStillGoes } from '
     });
 export {
   _tdyPurgeSensitiveState, _tdyTeardown, mountTodayView, renderTodayView, svCalmHtml, svCalmNode, svCalmSet, svClientRunBy, svCoverLabel,
-  tdyMyClientNames, tdySetClientsInfoReady
+  tdyMyClientNames, tdyRosterChanged, tdySetClientsInfoReady
 };

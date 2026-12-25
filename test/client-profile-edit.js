@@ -105,6 +105,8 @@ function ok(cond, msg) { if (!cond) { console.error('FAIL ' + msg); process.exit
   const hist = fn.slice(fn.indexOf('async function history'), fn.indexOf('Deno.serve('));
   ok(!/\.(insert|update|upsert|delete)\(/.test(hist) && !/\.(insert|update|upsert|delete)\(/.test(fn.slice(fn.indexOf('async function listManagers'), fn.indexOf('async function assignManager'))),
     'list_managers and history only read');
+  ok(/old_manager_name/.test(hist) && /new_manager_name/.test(hist) && !/\.eq\("active"/.test(hist),
+    'the history names the managers of a move from the whole roster, so one who has left is named too');
 
   // F3 (OPEN_REPAIRS 666): YouTube and LinkedIn Post for Me slots, the per-client "made for kids" setting,
   // and the TikTok column checked against Post for Me on save like the others.

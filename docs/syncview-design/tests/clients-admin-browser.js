@@ -75,7 +75,7 @@ async function open(browser, origin, role, viewport) {
   const calls = [];
   const writes = [];
   const ctl = { fail: false, edit: 'ok', assign: 'ok', managersFail: 0 };
-  const edits = [];
+  const edits = [], rosterReads = [];   // rosterReads: after a move only
   const ROWS = rows();
   await ctx.route(u => !u.toString().startsWith(origin), route => {
     const r = route.request(); const u = new URL(r.url());
@@ -92,7 +92,7 @@ async function open(browser, origin, role, viewport) {
         if (ctl.assign === 'changed') return json({ ok: false, error: 'manager_changed', manager_slug: 'qamanagertwo' }, 409);
         return json({ ok: true, manager_slug: b.manager_slug, old_manager_slug: b.expected_manager_slug });
       }
-      if (b.action === 'history') return json({ ok: true, edits: [{ field: 'email', old_value: 'team1@example.invalid', new_value: 'changed@example.invalid', edited_by: 'QA admin', edited_at: '2026-10-07T10:00:00Z' }], manager_moves: [{ old_manager_slug: 'qamanagerone', new_manager_slug: 'qamanagertwo', edited_by: 'QA admin', edited_at: '2026-10-07T09:00:00Z' }] });
+      if (b.action === 'history') return json({ ok: true, edits: [{ field: 'email', old_value: 'team1@example.invalid', new_value: 'changed@example.invalid', edited_by: 'QA admin', edited_at: '2026-10-07T10:00:00Z' }], manager_moves: [{ old_manager_slug: 'qamanagerone', new_manager_slug: 'qamanagertwo', old_manager_name: 'Manager One', new_manager_name: 'Manager Two', edited_by: 'QA admin', edited_at: '2026-10-07T09:00:00Z' }, { old_manager_slug: 'qamanagergone', new_manager_slug: 'qamanagerone', old_manager_name: 'Gone Manager', new_manager_name: 'Manager One', edited_by: 'QA admin', edited_at: '2026-10-06T09:00:00Z' }] });
       if (b.action === 'pfm_accounts_sync') {
         if (ctl.pfm === 'down') return json({ ok: false, error: 'postforme_unreachable' }, 502);
         return json({ ok: true, dry_run: false, accounts: 4, already_linked: 1,
@@ -121,6 +121,7 @@ async function open(browser, origin, role, viewport) {
       }
       return json({ ok: true, native: true, fields: Object.keys(b.changes || {}), row: Object.assign({}, row, changes, { extra, source: 'syncview', updated_by: 'QA admin', updated_at: '2026-09-25T10:00:00Z' }) });
     }
+    if (u.pathname === '/functions/v1/smm-weekly-reports') { if (edits.some(e => e.body.action === 'assign_manager')) rosterReads.push(u.search); return json({ ok: true, managers: [], also_sees: [], covers: [] }); }
     if (u.pathname === '/functions/v1/key-verify') return json({ ok: true, role, member: { id: 'qa_' + role, name: 'QA ' + role, role, team: null } });
     if (r.method() !== 'GET' && !/functions\/v1\/(key-verify|write-diagnostics|client-profile-write|analytics-read|client-onboarding|client-hubspot-sync)/.test(u.pathname)) writes.push(r.method() + ' ' + u.pathname);
     if (/rest\/v1/.test(u.pathname)) return json([]);
@@ -137,7 +138,7 @@ async function open(browser, origin, role, viewport) {
   await page.waitForFunction(() => typeof _kasperGotoTab === 'function' && document.querySelector('[data-kasper-tab="clients"]'), null, { timeout: 20000 })
     .catch(() => failures.push(`${role}: Kasper never rendered its tabs`));
   await page.waitForTimeout(1500);
-  return { ctx, page, calls, writes, errors, failures, ctl, edits };
+  return { ctx, page, calls, writes, errors, failures, ctl, edits, rosterReads };
 }
 
 // Every visible control in the tab, for the phone size rule.
@@ -299,6 +300,8 @@ const measure = page => page.evaluate(() => {
       await p.click('#caMgrPop [data-ca-mgr="qamanagertwo"]');
       await p.waitForFunction(() => /Manager Two/.test(document.getElementById('caMgrBtn').innerText), null, { timeout: 4000 }).catch(() => failures.push(`${label}: the new manager is not shown after picking`));
       const asg = s.edits.filter(e => e.body.action === 'assign_manager');
+      await p.waitForTimeout(300);
+      if (!s.rosterReads.length) failures.push(`${label}: the list of who runs which client was not read again after the move`);
       const wantAsg = { action: 'assign_manager', member_id: 'qa_admin', slug: 'fixture1', manager_slug: 'qamanagertwo', expected_manager_slug: 'qamanagerone' };
       if (asg.length !== 1 || asg[0].key !== 'qa-admin-key' || JSON.stringify(asg[0].body, Object.keys(wantAsg).sort()) !== JSON.stringify(wantAsg, Object.keys(wantAsg).sort())) failures.push(`${label}: assign_manager sent ${JSON.stringify(asg)}`);
       // Someone else moved this client meanwhile: the page shows their pick and saves nothing more.
@@ -458,7 +461,7 @@ const measure = page => page.evaluate(() => {
       await p.click('#caHistBtn');
       await p.waitForFunction(() => _caState.history && document.querySelector('.ca-hist-row'), null, { timeout: 4000 }).catch(() => failures.push(`${label}: the history never drew`));
       const hist = await p.$$eval('.ca-hist-row', x => x.map(r => r.innerText.replace(/\s+/g, ' ')));
-      if (hist.length !== 2 || !/changed Email/.test(hist.join('|')) || !/Manager One to Manager Two/.test(hist.join('|'))) failures.push(`${label}: history shows ${JSON.stringify(hist)}`);
+      if (hist.length !== 3 || !/from Gone Manager to Manager One/.test(hist.join('|')) || !/changed Email/.test(hist.join('|')) || !/Manager One to Manager Two/.test(hist.join('|'))) failures.push(`${label}: history shows ${JSON.stringify(hist)}`);
       if (!s.edits.some(e => e.body.action === 'history' && e.body.slug === 'fixture1')) failures.push(`${label}: the history was not read for this client`);
 
       if (vp.width === 1440) {
