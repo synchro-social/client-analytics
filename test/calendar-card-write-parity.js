@@ -213,7 +213,7 @@ const norm = v => String(v == null ? '' : v).trim().toLowerCase();
 
   // A save's time is never earlier than the card's, however that was written, and a time that cannot be read is no obstacle.
   ok(NEW.saveTime('', NOW_MS) === NOW && NEW.saveTime('2026-10-16T11:59:59.999Z', NOW_MS) === NOW && NEW.saveTime('not a time', NOW_MS) === NOW, 'a save is stamped with the time it is made');
-  ok(NEW.saveTime(NOW, NOW_MS) === '2026-10-16T12:00:00.001Z' && NEW.saveTime('2026-10-16 14:00:05.123456+02', NOW_MS) === '2026-10-16T12:00:05.124Z', 'and always after the time the card has');
+  ok(NEW.saveTime(NOW, NOW_MS) === '2026-10-16T12:00:00.001Z' && NEW.saveTime('2026-10-16 14:00:05.123456+02', NOW_MS) === '2026-10-16T12:00:05.124Z', 'and always after the time the card has'); // fixed-date-ok: a fixed time handed to a plain function, no calendar view
 
   // The ledger source is the live writer's: three automation sources pass, anything else is "ui".
   ok(['linear', 'reconcile', 'auto-posted'].every(s => NEW.ledgerSource(s) === s), 'automation sources pass through');
