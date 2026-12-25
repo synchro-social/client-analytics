@@ -26,6 +26,9 @@
  * OPEN_REPAIRS 906 (2026-12-22): only the _sxrUpsertFetchGuarded hash was re-pinned. It is the staff save path (a client
  * link goes to _sxrUpsertFetchClientLink and never reaches it): a save made while the page is going away leaves at once.
  *
+ * repairs/2026-12-24-client-first-month: only the _sxrReviewRequestTweak hash was re-pinned. After a change request is saved
+ * the page drops its old reading of the notes, so a second one can be sent. The recorded client requests are unchanged.
+ *
  * Step K (2026-10-01): the golden was re-recorded on purpose. A client link now always sends to the
  * function with its token; the two route lines and the four transport hashes are the only changes.
  *

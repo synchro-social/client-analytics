@@ -625,7 +625,6 @@ import { svSxrMark, svClientSampleSettle } from './199-card-links.js';
         _sxrFocusRequest = { client: match, cardId: pending.cardId };
         _sxrPinClient(match);
         sxrState.view = 'organizer';
-        _sxrRenderShell();
         onSxrClientChange(match);
     }
     // Same as the calendar's _calFollowClientId (134): a renamed client whose id
@@ -825,13 +824,21 @@ import { svSxrMark, svClientSampleSettle } from './199-card-links.js';
     }
     function onSxrClientChange(name) {
         if (typeof _sxrFlushAllPending === 'function') _sxrFlushAllPending();
+        const first = !sxrState.client;
         sxrState.client = name;
         sxrState.markPid = null;
         svSharedClientNote(name);
         _sxrResetSelection();
         sxrState.posts = [];
         _sxrSavePrefs();
-        _sxrRenderTabs();
+        // The bar was drawn while no client was known (a link to a client this browser had not seen yet), so it had no
+        // Notify client, no Select and no Share with client until the page was opened again (2026-12-24).
+        if (first) _sxrRenderShell();
+        else {
+            _sxrRenderTabs();
+            const bell = document.getElementById('sxrNotifyClientBtn');
+            if (bell) bell.outerHTML = _notifyClientBtnHtml('samples');   // its tip names the client
+        }
         _sxrSyncUrlCard(null);   // the address follows the client now showing
         loadSxrCards();
     }
