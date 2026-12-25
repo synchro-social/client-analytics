@@ -967,7 +967,7 @@ function ok(c, m) { if (!c) { failures.push(m); console.error('FAIL  ' + m); } e
       window._calReviewRequestTweak = () => { S.saving[k] = true; setTimeout(() => { p.video_comments = [{ id: 'slow1', author: 'Lab', role: 'smm', is_tweak: true, audience: 'internal', round: 1, body: 'Slow words', created_at: new Date().toISOString() }]; S.errors[k] = 'This card changed'; S.saving[k] = false; }, 1500); };
       document.querySelector('#svp .svp-rvc:not([inert]) [data-r=no]').click(); await wait(700);
       const ta = document.querySelector('#svp .svp-askc textarea'); ta.value = 'Slow words'; ta.dispatchEvent(new Event('input', { bubbles: true })); document.querySelector('#svp .svp-askc .svp-main1').click(); await wait(3200);
-      const said = document.querySelector('.sv-toast-msg')?.textContent, note = Object.keys(JSON.parse(localStorage.getItem('sv-phone-smm-out') || '{}')).includes(k);
+      const said = document.querySelector('.sv-toast-msg')?.textContent, note = Object.keys(JSON.parse(localStorage.getItem('sv-phone-smm-out') || '{}')).includes(_writeUiPrincipalKey() + '|' + k);
       document.querySelector('.sv-toast-action')?.click(); await wait(700);
       const out = [said, note, [...document.querySelectorAll('#svp .svp-ask .svp-main1')].some((b) => /Set to Tweaks Needed/.test(b.textContent))];
       _calReadFreshCardStamp = stamp; window._calReviewRequestTweak = ask; localStorage.removeItem('sv-phone-smm-out'); return out;
@@ -980,7 +980,7 @@ function ok(c, m) { if (!c) { failures.push(m); console.error('FAIL  ' + m); } e
   {
     const p8 = await at(390, 844, 'new'), id = await p8.evaluate(() => calState.posts.find((p) => p.name).id), now = Date.now(), was = { ...S.card(id) }, body = 'Half of this change';
     S.setCardField(id, { video_status: 'For SMM Approval', graphic_status: 'For SMM Approval', video_tweaks: JSON.stringify([{ id: 'half1', author: 'Lab', role: 'smm', is_tweak: true, audience: 'internal', round: 1, body, created_at: new Date(now).toISOString() }]) }, 'teammate');
-    await p8.evaluate(([id, body, at]) => localStorage.setItem('sv-phone-smm-out', JSON.stringify(Object.fromEntries([['video', body], ['graphic', 'Never arrived']].map(([c, words]) => [id + '|' + c, { id, c, words, client: calState.client, was: 'For SMM Approval', page: 'gone', at }])))), [id, body, now]);
+    await p8.evaluate(([id, body, at]) => localStorage.setItem('sv-phone-smm-out', JSON.stringify(Object.fromEntries([['video', body], ['graphic', 'Never arrived']].map(([c, words]) => [_writeUiPrincipalKey() + '|' + id + '|' + c, { id, c, words, client: calState.client, was: 'For SMM Approval', page: 'gone', at }])))), [id, body, now]);
     await p8.route(/\/sv-\d+-phone-/, async (r) => { await sleep(2500); await r.fallback().catch(() => {}); });
     await S.openCalendar(p8);
     const told = async (re) => { for (let i = 0; i < 120; i++) { const w = await p8.evaluate(() => document.querySelector('.sv-toast-msg')?.textContent || '').catch(() => ''); if (re.test(w)) return w; await sleep(250); } return ''; };
