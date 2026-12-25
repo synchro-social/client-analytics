@@ -30,6 +30,10 @@ loads; its README calls its smart-picks mock data) is no longer served at
 `/thumbnails/`. To serve it again, add `'thumbnails'` to `PUBLISHED_DIRS` in
 `scripts/pages-site.js` (one line).
 
+**One file exists only in the published site (since 24 Dec 2026): `js/sv-style-<content hash>.css`**, the large `<style>`
+block of `index.html`. A browser keeps it, where it downloads the page itself at every opening. The repository's
+`index.html`, and every test that reads it, stays one page (`splitStyle` in `scripts/pages-site.js`).
+
 ## Built at publish (since 2026-10-15)
 
 `index.html`, `js/sv-*.js` and `src/index/INDEX.md` are no longer committed. The

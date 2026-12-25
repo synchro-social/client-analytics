@@ -146,7 +146,7 @@ async function headBatch(fetchImpl) {
   const calls = [];
   const win = { addEventListener() {} };
   const ctx = {
-    window: win, performance: { now: () => 1000 },
+    window: win, performance: { now: () => 1000 }, navigator: { onLine: true },
     location: { search: '', hash: '#templates', pathname: '/', origin: 'https://example.invalid' },
     URL, URLSearchParams, JSON, Promise, Date, encodeURIComponent, decodeURIComponent, String, Array,
     history: { state: null, pushState() {}, replaceState() {} },
