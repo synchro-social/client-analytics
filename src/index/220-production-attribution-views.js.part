@@ -1,6 +1,6 @@
 import { svLayerOpen, svLayerRelease } from './041-core-layers.js';
 import { wlWorkloadTodayISO } from './068-core-workload-dates.js';
-import { _svDateHtml, _svSelectHtml, _syncviewStaffIdentityForHeaders } from './100-onboarding-staff-controls.js';
+import { _svDateHtml, _svSelectHtml, _syncviewStaffIdentityForHeaders, svIsRobotName } from './100-onboarding-staff-controls.js';
 import { _calEsc, _calEscAttr, _jsAttrArg } from './131-core-html.js';
 import {
   PROD_ATTRIBUTION_CONFLICT, PROD_ATTRIBUTION_NEEDS, PROD_CREATED_STATUS,
@@ -1929,7 +1929,7 @@ import { _prodRender, _prodRowSetComplete } from './260-production-refresh-boot.
                 const title = fields.client.name(slug);
                 add(title, 'Project', '', title, () => ({ icon: fields.client.icon(slug), title, meta: 'Project', go: () => _prodOpenProject(slug) }));
             });
-            Object.keys(_prodEditors()).sort((a, b) => fields.assignee.name(a).localeCompare(fields.assignee.name(b))).forEach(id => {
+            Object.keys(_prodEditors()).filter(id => !svIsRobotName(fields.assignee.name(id))).sort((a, b) => fields.assignee.name(a).localeCompare(fields.assignee.name(b))).forEach(id => {
                 const title = fields.assignee.name(id);
                 add(title, 'Assignee', '', title, () => ({ icon: fields.assignee.icon(id), title, meta: 'Assignee', go: () => {
                     _prodState.filters = [{ field: 'assignee', values: [id] }];
