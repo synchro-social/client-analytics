@@ -1,0 +1,50 @@
+import { _calEsc } from './131-core-html.js';
+    /* "TWEAKS NEEDED" ASKS WHAT TO CHANGE (Sidney, 24 Dec 2026: "I agree with all of them"). An editor used to get a task
+       that says "changes asked" and nothing else. Picking it for one part, on a calendar card or a sample, now puts a small
+       box where the status menu was: the question, a place for the words, and two buttons.
+         - "Ask for the change" sends the words the way the review page does, and the status goes with them.
+         - "Set without a note" is what the pick did before.
+         - Escape or a press outside changes nothing. Words that were typed are there again when the box opens again.
+       Not for Set all, not on a client link, and not on a trial card, whose versions each have their own status (189). */
+    const _twWords = new Map();   // key -> { text, id }: typed and not sent, or refused
+    const svTweakWords = key => _twWords.get(key) || { text: '', id: '' };
+    const svTweakKeep = (key, text, id) => { if (text.trim()) _twWords.set(key, { text, id: id || '' }); else _twWords.delete(key); };
+
+    /* menu: the open status menu, which becomes the box. o: { key, anchor, part, name, sheet, plain, send }.
+       name is the person's first name, or a promise of it; '' leaves it out. sheet: the phone's menu, placed by its styles. */
+    function svTweakBox(menu, o) {
+        const ask = name => name ? 'What should ' + name + ' change?' : 'What should change' + (o.part ? ' in the ' + o.part : '') + '?';
+        const known = typeof o.name === 'string' ? o.name : '';
+        menu.classList.add('is-ask');
+        menu.innerHTML = `<form class="tw-ask" novalidate><label class="tw-q">${_calEsc(ask(known))}</label>`
+            + '<textarea class="tw-text" rows="3" maxlength="4000"></textarea>'
+            + '<div class="tw-acts"><button type="button" class="tw-plain">Set without a note</button><button type="submit" class="tw-send">Ask for the change</button></div></form>';
+        const form = menu.firstElementChild, text = form.querySelector('.tw-text'), send = form.querySelector('.tw-send'), label = form.querySelector('.tw-q');
+        text.id = 'twText';
+        label.htmlFor = text.id;
+        const was = svTweakWords(o.key);
+        text.value = was.text;
+        const ready = () => { send.disabled = !text.value.trim(); };
+        ready();
+        text.addEventListener('input', () => { svTweakKeep(o.key, text.value); ready(); });
+        text.addEventListener('keydown', e => {
+            if (e.key === 'Enter' && (e.metaKey || e.ctrlKey) && !e.isComposing) { e.preventDefault(); form.requestSubmit(); }
+        });
+        form.querySelector('.tw-plain').addEventListener('click', () => { _twWords.delete(o.key); o.plain(); });
+        form.addEventListener('submit', e => {
+            e.preventDefault();
+            const words = text.value.trim(), kept = svTweakWords(o.key);
+            if (!words) { text.focus(); return; }
+            _twWords.delete(o.key);
+            o.send(words, kept.text.trim() === words ? kept.id : '');   // the same words again go under the same id
+        });
+        if (!known && o.name && o.name.then) o.name.then(name => { if (name && label.isConnected) label.textContent = ask(name); }, () => {});
+        if (!o.sheet) {
+            const at = o.anchor, wide = menu.offsetWidth, tall = menu.offsetHeight;
+            menu.style.left = Math.max(10, Math.min(at.left, window.innerWidth - wide - 10)) + 'px';
+            // Over the menu's own place: above the status it is about when there is room, so that status stays in view.
+            menu.style.top = (at.top - tall - 5 >= 10 ? at.top - tall - 5 : Math.max(10, Math.min(at.bottom + 5, window.innerHeight - tall - 10))) + 'px';
+        }
+        text.focus({ preventScroll: true });
+    }
+export { svTweakBox, svTweakKeep };

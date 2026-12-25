@@ -26,11 +26,13 @@ async function pickVideo(page, slug) {
   await dismissNotice(page);
   await page.click(CARD + ' .cal-fld-substatus-trigger >> nth=0');
   await page.click('.cal-fld-status-item.cal-fld-status-' + slug);
+  if (slug === 'tweaks-needed') await page.click('.tw-plain');   // it asks what to change first (199-ask-tweak)
 }
 async function pickGraphic(page, slug) {
   await dismissNotice(page);
   await page.click(CARD + ' .cal-fld-substatus-trigger >> nth=1');
   await page.click('.cal-fld-status-item.cal-fld-status-' + slug);
+  if (slug === 'tweaks-needed') await page.click('.tw-plain');   // it asks what to change first (199-ask-tweak)
 }
 const view = (page) => page.evaluate(() => {
   const c = document.querySelector('.cal-card[data-pid="p_t1"]'); const t = c.querySelector('[data-saving]');

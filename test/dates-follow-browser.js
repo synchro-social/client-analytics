@@ -7,6 +7,8 @@
  *  - Nothing is said for work that is with a reviewer or done, for a due date after the old day, for a move that was
  *    not saved, or on a client link.
  *  - The same from the card's own date box and from "Set days" on several cards.
+ *  - Work due after the post goes out is said too, also when the post gets its first day; one press makes it the day
+ *    before (Sidney, 24 Dec 2026).
  *  - A due date that something else touched since is written on top of that change; a refused one says so and can be
  *    tried again.
  *
@@ -36,7 +38,7 @@ async function readDayWords(browser) {
 const AT = '2026-10-08T12:00:00.000Z';
 
 async function open(browser, origin, items, opts = {}) {
-  const list = cards(4).map((c, i) => Object.assign(c, { name: 'Video ' + (i + 1), scheduled_date: day(10 + i), video_deliverable_id: 'vid' + (i + 1), graphic_deliverable_id: 'gra' + (i + 1) }));
+  const list = cards(4).map((c, i) => Object.assign(c, { name: 'Video ' + (i + 1), scheduled_date: (opts.undated || []).includes('c' + (i + 1)) ? '' : day(10 + i), video_deliverable_id: 'vid' + (i + 1), graphic_deliverable_id: 'gra' + (i + 1) }));
   const rows = new Map(Object.entries(items).map(([id, [status, due]]) => [id, { id, client_slug: 'fixtureclient', team: id.startsWith('vid') ? 'video' : 'graphics', status, due_date: due, updated_at: AT }]));
   const writes = [], state = { refuse: opts.refuse || 0, saveFails: false, lose: opts.lose || 0 };
   const got = await openSheet(browser, origin, 4, { width: opts.width || 1440, height: 900, zoom: 'm', cards: list, flags: { calendar_upsert_ef_clients: { clients: ['fixtureclient', 'testclient'] } }, before: async page => {
@@ -146,6 +148,38 @@ async function shot(page, name) {
       expect((await toast(page)).buttons.length === 1, 'without an Undo of its own');
       await press(page, 'Make it');
       expect(await said(page, 'now due ' + words(day(7))) && writes[0].due_date === day(7), 'and moves it');
+    });
+    await run('due after the post', { vid1: ['in_progress', day(15)], gra1: ['todo', day(15)], vid2: ['todo', day(20)], gra2: ['tweak', day(18)], vid3: ['todo', day(8)], gra3: ['approved', day(20)], vid4: ['todo', day(5)], gra4: ['todo', day(16)] }, { undated: ['c1', 'c3'] }, async ({ page, writes, rows }) => {
+      const pick = (id, iso) => page.evaluate(([i, d]) => { const el = document.querySelector(`.cal-fld-date-input[data-pid="${i}"]`); el.value = d; el.dispatchEvent(new Event('change', { bubbles: true })); }, [id, iso]);
+      await pick('c1', day(14));
+      expect(await said(page, 'Video 1 goes out on ' + words(day(14)) + '. Its video and thumbnail are due ' + words(day(15)) + ', after that.'), 'a first date says that the work is due after it: ' + (await toast(page))?.text);
+      expect((await toast(page))?.buttons.join() === 'Make it ' + words(day(13)), 'and offers the day before');
+      expect(!writes.length, 'nothing is written before the press');
+      await shot(page, 'due-after');
+      await press(page, 'Make it');
+      expect(await said(page, 'The video and thumbnail are now due ' + words(day(13)) + '.') && writes.length === 2, 'one press moves both');
+      await press(page, 'Undo');
+      expect(await said(page, 'due ' + words(day(15)) + ' again.') && rows.get('gra1').due_date === day(15), 'Undo puts both back');
+      await page.evaluate(() => document.querySelector('.sv-toast')?.remove());
+      await pick('c3', day(8));
+      await page.waitForTimeout(900);
+      expect(!(await toast(page)), 'work due on the day itself, or approved, is not said');
+      await move(page, 'c2', day(16));
+      expect(await said(page, 'Its video is due ' + words(day(20)) + ' and its thumbnail ' + words(day(18)) + ', after that.'), 'a moved post says it too, both days');
+      expect((await toast(page)).buttons.join('|') === 'Make both ' + words(day(15)) + '|Undo', 'one button for both, and Undo');
+      await move(page, 'c4', day(0));
+      expect(await said(page, 'still due'), 'one left behind and one after: both are said');
+      await press(page, 'Move them too');
+      expect(await said(page, 'now due') && rows.get('gra4').due_date === day(0) && rows.get('vid4').due_date === day(0), 'a post that goes out today gives today');
+    });
+    await run('several, due after', { vid1: ['todo', day(30)], gra2: ['todo', day(30)] }, {}, async ({ page, rows }) => {
+      await page.evaluate(() => { calState.selectMode = true; calState.selected = new Set(['c1', 'c2']); _calRenderBody(); });
+      await page.evaluate(() => { const b = document.querySelector('[data-pick="days"]'); b.disabled = false; b.click(); });
+      await page.evaluate(iso => { const i = document.querySelector('#pickFirst'); i.value = iso; i.dispatchEvent(new Event('change')); }, day(15));
+      await page.locator('.pick-row', { hasText: 'Every day' }).first().click();
+      expect(await said(page, '2 due dates are after the post goes out.'), 'several cards at once are counted');
+      await press(page, 'Make them earlier');
+      expect(await said(page, '2 due dates moved too.') && rows.get('vid1').due_date === day(14) && rows.get('gra2').due_date === day(15), 'each to the day before its own post');
     });
     await run('several cards', { gra1: ['todo', day(6)], vid2: ['in_progress', day(7)], gra3: ['approved', day(7)] }, { }, async ({ page, writes }) => {
       await page.evaluate(() => { calState.selectMode = true; calState.selected = new Set(['c1', 'c2', 'c3']); _calRenderBody(); });

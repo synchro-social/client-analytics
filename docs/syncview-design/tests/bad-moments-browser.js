@@ -41,6 +41,7 @@ const cardStatus = (nth, field) => ({
   async press(page, value) {
     await page.click(CARD + '.cal-fld-substatus-trigger >> nth=' + nth);
     await page.click('.cal-fld-status-item.cal-fld-status-' + value.toLowerCase().replace(/ /g, '-'));
+    if (value === 'Tweaks Needed') await page.locator('.tw-plain').click({ timeout: 3000 }).catch(() => {});   // asked when it is one part of a card (199-ask-tweak)
   },
   stored: S => card(S)[field],
   shown: page => page.locator(CARD + '.cal-fld-substatus-trigger').nth(nth).textContent().then(t => t.trim().split(/\s{2,}/).pop()),
@@ -51,6 +52,7 @@ const sampleStatus = (nth, field) => ({
   async press(page, value) {
     await page.click(SAMPLE + '.cal-fld-substatus-trigger >> nth=' + nth);
     await page.click('.cal-fld-status-item.cal-fld-status-' + value.toLowerCase().replace(/ /g, '-'));
+    if (value === 'Tweaks Needed') await page.locator('.tw-plain').click({ timeout: 3000 });   // it asks what to change first (199-ask-tweak)
   },
   stored: S => sample(S)[field],
   shown: page => page.locator(SAMPLE + '.cal-fld-substatus-label').nth(nth).textContent().then(t => t.trim()),

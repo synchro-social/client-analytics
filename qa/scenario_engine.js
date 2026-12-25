@@ -158,7 +158,9 @@ async function smmStatus(page, id, comp, status) {
     const items = [...document.querySelectorAll('.cal-fld-status-menu .cal-fld-status-item')];
     const item = items.find(i => ((i.getAttribute('onclick') || '').includes("'" + status + "'")))
               || items.find(i => new RegExp('^\\s*' + status + '\\s*$', 'i').test(i.textContent));
-    if (!item) return 'no-item'; item.click(); return 'ok';
+    if (!item) return 'no-item'; item.click();
+    document.querySelector('.cal-fld-status-menu .tw-plain')?.click();   // "Tweaks Needed" asks what to change first
+    return 'ok';
   }, [id, comp, status]);
   return res;
 }
@@ -234,6 +236,7 @@ async function smmStatusByName(page, cardName, comp, status) {
             || items.find(i => new RegExp('^\s*' + status + '\s*$', 'i').test(i.textContent));
     if (!item) return 'no-item';
     item.click();
+    document.querySelector('.cal-fld-status-menu .tw-plain')?.click();
     return 'ok';
   }, [cardName, comp, status]);
 }

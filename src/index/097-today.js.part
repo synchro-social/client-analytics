@@ -319,6 +319,23 @@ import { svCardPostRetry, svCardsNotOut, svNotOutWords } from './198-card-posts.
         } catch (e) { /* rows without a date go last */ }
         return out;
     }
+    /* NO DATE YET (owner, 24 Dec 2026): a finished post, video and thumbnail approved, that nobody gave a day. Today only
+       read posts by their day, so these stood on no list at all: 50 of them for 8 clients, half older than a week. Oldest
+       first, by when its last part was approved (the work item knows; the card does not). */
+    async function _tdyUndated() {
+        const done = _tdyIn(['Approved', 'N/A']);
+        return (await _tdyRest('calendar_posts', 'select=id,client,name,status,video_status,graphic_status,video_deliverable_id,graphic_deliverable_id'
+            + '&or=(scheduled_date.is.null,scheduled_date.eq.)&video_status=' + done + '&graphic_status=' + done
+            + '&status=not.in.(Archived,Posted,Scheduled,N/A)&order=client.asc,id.asc')).filter(p => p.video_status === 'Approved' || p.graphic_status === 'Approved');
+    }
+    async function _tdyReadySince(posts) {
+        const ids = [...new Set(posts.flatMap(p => [p.video_deliverable_id, p.graphic_deliverable_id]).filter(Boolean).map(String))], at = {}, reads = [];
+        try {
+            for (let i = 0; i < ids.length; i += 150) reads.push(_tdyRest('production_deliverables_browser_v1', 'select=id,status_at&id=' + _tdyIn(ids.slice(i, i + 150)) + '&order=id.asc'));
+            (await Promise.all(reads)).flat().forEach(x => { at[x.id] = x.status_at || ''; });
+        } catch (e) { /* the posts still show, without the day */ }
+        return posts.map(p => Object.assign(p, { ready: [at[p.video_deliverable_id], at[p.graphic_deliverable_id]].filter(Boolean).sort().pop() || '' }));
+    }
     async function _tdyLoad(me) {
         /* `order=id.asc`: these reads are fetched 1,000 rows at a time, and
            without a stable order the database may hand a row out on two pages
@@ -348,7 +365,8 @@ import { svCardPostRetry, svCardsNotOut, svNotOutWords } from './198-card-posts.
                    leaves the list empty, Today never breaks over it. */
                 _tdyRest('calendar_posts', 'select=id,client,name,scheduled_date,status,caption_status,caption_tweaks,video_deliverable_id,graphic_deliverable_id'
                     + '&scheduled_date=gte.0001-01-01&scheduled_date=lte.9999-12-31'   // every date; also keeps this read shaped like Today's own, which the boot harness tells apart from a Calendar read
-                    + '&caption_status=eq.' + encodeURIComponent('Tweaks Needed') + '&status=not.in.(Archived,Posted,Scheduled)&order=client.asc,id.asc').catch(() => [])
+                    + '&caption_status=eq.' + encodeURIComponent('Tweaks Needed') + '&status=not.in.(Archived,Posted,Scheduled)&order=client.asc,id.asc').catch(() => []),
+                _tdyUndated().catch(() => [])
             ]);
             reads.catch(() => {});
             const parentsP = reads.then(([o, d]) => _tdyParentIds(o.filter(_tdyFresh).concat(d)));
@@ -362,10 +380,10 @@ import { svCardPostRetry, svCardsNotOut, svNotOutWords } from './198-card-posts.
             const scope = new Set(clients.filter(c => (String(c.kind || '').toLowerCase() !== 'test' || isKey(visible.ownTest, c))
                 && isKey(visible.keys, c)).map(c => c.slug));
             const inScope = r => scope.has(r.client_slug || r.client);
-            const [open, done, posts, capTweaks] = await reads;
+            const [open, done, posts, capTweaks, noDay] = await reads;
             const openIn = await _tdyTrialV2Smm(open.filter(r => child(r) && inScope(r) && _tdyFresh(r)), [...scope], DSEL);
-            const [trials, upload, waits] = await Promise.all([_tdyTrialsRunning([...scope]).catch(() => 0),
-                _tdyUploadDates(openIn.filter(r => r.status === 'smm_approval').map(r => r.id)), _tdyGoWaits(posts.filter(inScope))]);
+            const [trials, upload, waits, undated] = await Promise.all([_tdyTrialsRunning([...scope]).catch(() => 0),
+                _tdyUploadDates(openIn.filter(r => r.status === 'smm_approval').map(r => r.id)), _tdyGoWaits(posts.filter(inScope)), _tdyReadySince(noDay.filter(inScope))]);
             // Clients Info names to { slug, name } for the chips (slug: the
             // avatar colour and the Calendar to open).
             const bySlug = name => {
@@ -375,7 +393,7 @@ import { svCardPostRetry, svCardsNotOut, svNotOutWords } from './198-card-posts.
             };
             const chips = list => list.map(bySlug).filter(Boolean).sort((a, b) => a.name.localeCompare(b.name));
             const mineClients = { mode: visible.mode, own: chips(visible.own), also: chips(visible.also), cover: visible.cover.map(g => ({ away: g.away, until: g.until, list: chips(g.names) })) };
-            return { trials, names, mine: mineClients, notListed: visible.notListed, provisional: visible.provisional, clientRows: visible.provisional ? clients : null, rosterEntry: visible.provisional ? visible.entry : null, open: openIn, upload, waits, done: done.filter(r => child(r) && inScope(r)), posts: posts.filter(inScope), capTweaks: (capTweaks || []).filter(inScope), scope: [...scope] };
+            return { trials, names, mine: mineClients, notListed: visible.notListed, provisional: visible.provisional, clientRows: visible.provisional ? clients : null, rosterEntry: visible.provisional ? visible.entry : null, open: openIn, upload, waits, undated, done: done.filter(r => child(r) && inScope(r)), posts: posts.filter(inScope), capTweaks: (capTweaks || []).filter(inScope), scope: [...scope] };
         }
         // Editors: their own queue, read alongside the clients and parents.
         const mine = 'assignee_id=eq.' + encodeURIComponent(me.id);
@@ -534,8 +552,8 @@ import { svCardPostRetry, svCardsNotOut, svNotOutWords } from './198-card-posts.
         const from = cardId && clientSlug ? `,${_calEscAttr(JSON.stringify(String(cardId)))},${_calEscAttr(JSON.stringify(String(clientSlug)))}` : '';
         return id ? `<button type="button" class="tdy-b" aria-label="Open in SyncLinear" onclick="_tdyOpenSync(${_calEscAttr(JSON.stringify(String(id)))}${from})">${_tdyIco('synclinear')}SyncLinear</button>` : '';
     }
-    function _tdyBtnCard(kind, id) {
-        return `<button type="button" class="tdy-b" aria-label="Open card in Calendar" onclick="_tdyOpenCard(${_calEscAttr(JSON.stringify(kind))},${_calEscAttr(JSON.stringify(String(id)))})">${_tdyIco('calendar')}Open card</button>`;
+    function _tdyBtnCard(kind, id, sample) {
+        return `<button type="button" class="tdy-b" aria-label="Open ${sample ? 'sample in Samples' : 'card in Calendar'}" onclick="_tdyOpenCard(${_calEscAttr(JSON.stringify(kind))},${_calEscAttr(JSON.stringify(String(id)))})">${_tdyIco(sample ? 'samples' : 'calendar')}Open ${sample ? 'sample' : 'card'}</button>`;
     }
     function _tdyTimeOf(iso) {
         const d = new Date(iso);
@@ -577,13 +595,13 @@ import { svCardPostRetry, svCardsNotOut, svNotOutWords } from './198-card-posts.
            moved a card behind others of the very same rank and due date: any
            tweak, urgent or earlier-due card came straight back to the top and
            the button looked dead. */
-        const sorted = d.open.slice().sort((a, b) => rank(a) - rank(b) || due(a).localeCompare(due(b)));
+        const sorted = d.open.slice().sort((a, b) => rank(a) - rank(b) || due(a).localeCompare(due(b)) || String(a.title || '').localeCompare(String(b.title || ''), undefined, { numeric: true }));
         const skipped = tdyState.skipped.map(id => sorted.find(r => r.id === id)).filter(Boolean);
         return sorted.filter(r => !tdyState.skipped.includes(r.id)).concat(skipped);
     }
     function _tdyEditorRow(r, d) {
         const name = d.names[r.client_slug] || r.client_slug || '';
-        return `<div class="tdy-rw" data-k="e:${_calEscAttr(r.id)}">${_tdyAvatar(r.client_slug, name)}${_tdyPipe(r.status)}<div class="tdy-who"><div class="tdy-tt">${_calEsc(r.title || 'Untitled')}</div><div class="tdy-cn">${_calEsc(name)}${_tdyAsked(r)}</div></div>${d.urgent.includes(r.id) ? '<span class="tdy-urg">Urgent</span>' : ''}${_tdyBtnSync(r.id, r.origin === 'calendar' ? r.card_id : '', r.client_slug)}</div>`;
+        return `<div class="tdy-rw" data-k="e:${_calEscAttr(r.id)}">${_tdyAvatar(r.client_slug, name)}${_tdyPipe(r.status)}<div class="tdy-who">${_tdyTitle(r.title || 'Untitled', _tdySyncArgs(r))}<div class="tdy-cn">${_calEsc(name)}${_tdyAsked(r)}${_tdyDuePill(r.due_date)}</div></div>${d.urgent.includes(r.id) ? '<span class="tdy-urg">Urgent</span>' : ''}${_tdyBtnSync(r.id, r.origin === 'calendar' ? r.card_id : '', r.client_slug)}</div>`;
     }
     function _tdyEditorHtml(me, d, view) {
         const q = _tdyEditorQueue(d);
@@ -596,7 +614,7 @@ import { svCardPostRetry, svCardsNotOut, svNotOutWords } from './198-card-posts.
             const name = d.names[r.client_slug] || r.client_slug || '';
             return head + `<div class="tdy-deck"><div class="tdy-pile"><b>${today.length}</b><span>cleared today</span></div><div class="tdy-left"><b>${q.length}</b><span>in the deck</span></div>
                 ${q.length > 2 ? '<div class="tdy-cd c3"></div>' : ''}${q.length > 1 ? '<div class="tdy-cd c2"></div>' : ''}
-                <div class="tdy-cd c1">${_tdyAvatar(r.client_slug, name)}<h2>${_calEsc(r.title || 'Untitled')}</h2><div class="tdy-cn">${_calEsc(name)}${_tdyAsked(r)}</div>
+                <div class="tdy-cd c1">${_tdyAvatar(r.client_slug, name)}<h2>${_calEsc(r.title || 'Untitled')}</h2><div class="tdy-cn">${_calEsc(name)}${_tdyAsked(r)}${_tdyDuePill(r.due_date)}</div>
                 ${d.urgent.includes(r.id) ? '<div><span class="tdy-urg">Urgent</span></div>' : ''}${_tdyPipe(r.status)}
                 <div class="tdy-acts"><button type="button" class="tdy-b p" onclick="_tdyOpenSync(${_calEscAttr(JSON.stringify(r.id))}${r.origin === 'calendar' && r.card_id ? ',' + _calEscAttr(JSON.stringify(String(r.card_id))) + ',' + _calEscAttr(JSON.stringify(String(r.client_slug))) : ''})">${_tdyIco('synclinear')}Open in SyncLinear</button>${q.length > 1 ? `<button type="button" class="tdy-b" onclick="_tdySkip(${_calEscAttr(JSON.stringify(r.id))})">Skip for now</button>` : ''}</div></div></div>`
                 + (q.length > 1 ? `<div class="tdy-st">Next in the deck</div><div class="tdy-ls">${q.slice(1, 4).map(x => _tdyEditorRow(x, d)).join('')}</div>` : '')
@@ -682,6 +700,7 @@ import { svCardPostRetry, svCardsNotOut, svNotOutWords } from './198-card-posts.
             { key: 'links', label: 'Missing links', rows: _tdySortByDate(d.posts.filter(p => liveCal(p) && _calSmmMediaGap(p)).map(post)) },
             { key: 'captions', label: 'Captions to write', rows: _tdyCaptionRows(d) },
             { key: 'schedule', label: 'To schedule', rows: _tdySortByDate(d.posts.filter(p => p.status === 'Approved' && !_tdyFailedFor(d, p)).map(post)) },
+            { key: 'undated', label: 'No date yet', rows: (d.undated || []).filter(p => !_tdyFailedFor(d, p)).sort((a, b) => (!a.ready - !b.ready) || String(a.ready).localeCompare(String(b.ready))).map(p => ({ kind: 'post', p, at: '', since: p.ready })) },
             /* Only work items still in To Do: those are the ones Workload places
                by due date, so a past date strands them there. A tweak or an
                approval already sits in its own queue (owner, 2026-10-01). */
@@ -698,6 +717,13 @@ import { svCardPostRetry, svCardsNotOut, svNotOutWords } from './198-card-posts.
         const text = n === 0 ? 'Today' : n === 1 ? 'Tomorrow' : (_tdyShortDate(iso) || iso);
         return { cls: n <= 0 ? 'red' : n <= 2 ? 'amber' : n <= 7 ? 'soon' : 'later', text };
     }
+    const _tdySincePill = iso => { const day = iso ? _tdyShortDate(_tdyIso(new Date(iso))) : ''; return `<span class="tdy-dp none">${day ? 'Ready since ' + _calEsc(day) : 'No date'}</span>`; };
+    // An editor's or designer's row: what the pill counts to is said, because it is not the day the post goes out.
+    const _tdyDuePill = iso => { const b = _tdyBand(iso); return iso ? ` <span class="tdy-dp ${b.cls}">Due ${_calEsc(b.text === 'Today' || b.text === 'Tomorrow' ? b.text.toLowerCase() : b.text)}</span>` : ''; };
+    // A row opens where its first button goes (owner, 24 Dec 2026): the title is the button, and it covers the row.
+    const _tdyTitle = (text, call) => `<button type="button" class="tdy-tt tdy-go-t tdy-open" onclick="${call}">${_calEsc(text)}</button>`;
+    const _tdyOpenArgs = (kind, id) => `_tdyOpenCard(${_calEscAttr(JSON.stringify(kind))},${_calEscAttr(JSON.stringify(String(id)))})`;
+    const _tdySyncArgs = r => `_tdyOpenSync(${_calEscAttr(JSON.stringify(String(r.id)))}${r.origin === 'calendar' && r.card_id && r.client_slug ? ',' + _calEscAttr(JSON.stringify(String(r.card_id))) + ',' + _calEscAttr(JSON.stringify(String(r.client_slug))) : ''})`;
     function _tdyPill(iso, due) {
         const b = _tdyBand(iso);
         return `<span class="tdy-dp ${b.cls}" aria-label="${due ? 'Due' : 'Upload'} date: ${_calEscAttr(b.text)}">${_calEsc(b.text)}</span>`;
@@ -706,11 +732,11 @@ import { svCardPostRetry, svCardsNotOut, svNotOutWords } from './198-card-posts.
         if (x.kind === 'failed') return _tdyFailedRow(x.f, d);
         if (x.kind === 'del') {
             const r = x.r, name = d.names[r.client_slug] || r.client_slug || '';
-            const card = r.origin === 'calendar' ? _tdyBtnCard('del', r.id) : '';
-            return `<div class="tdy-rw" data-k="d:${_calEscAttr(r.id)}">${_tdyAvatar(r.client_slug, name)}${_tdyPipe(r.status)}<div class="tdy-who"><div class="tdy-tt">${_calEsc(r.title || 'Untitled')}</div><div class="tdy-cn">${_calEsc(name + (r.trialWaits ? ' · ' + r.trialWaits : ''))} ${_tdyPill(x.at, x.due)}</div></div>${card}${_tdyBtnSync(r.id, r.origin === 'calendar' ? r.card_id : '', r.client_slug)}</div>`;
+            const sample = r.origin === 'samples' && !!r.card_id, card = r.origin === 'calendar' || sample ? _tdyBtnCard('del', r.id, sample) : '';
+            return `<div class="tdy-rw" data-k="d:${_calEscAttr(r.id)}">${_tdyAvatar(r.client_slug, name)}${_tdyPipe(r.status)}<div class="tdy-who">${card ? _tdyTitle(r.title || 'Untitled', _tdyOpenArgs('del', r.id)) : _tdyTitle(r.title || 'Untitled', _tdySyncArgs(r))}<div class="tdy-cn">${_calEsc(name + (r.trialWaits ? ' · ' + r.trialWaits : ''))} ${_tdyPill(x.at, x.due)}</div></div>${card}${_tdyBtnSync(r.id, r.origin === 'calendar' ? r.card_id : '', r.client_slug)}</div>`;
         }
         const p = x.p, name = d.names[p.client] || p.client || '';
-        return `<div class="tdy-rw" data-k="p:${_calEscAttr(p.id)}">${_tdyAvatar(p.client, name)}<div class="tdy-who"><div class="tdy-tt">${_calEsc(p.name || 'Untitled post')}</div><div class="tdy-cn">${_calEsc(name)} ${_tdyPill(x.at)}</div>${x.tweak && x.tweak !== true ? `<div class="tdy-cn tdy-tw-note">${_calEsc(x.tweak)}</div>` : ''}</div>${x.tweak ? '<span class="tdy-tw">Tweaks needed</span>' : ''}${_tdyBtnCard('post', p.id)}${_tdyBtnSync(p.video_deliverable_id || p.graphic_deliverable_id, p.id, p.client)}</div>`;
+        return `<div class="tdy-rw" data-k="p:${_calEscAttr(p.id)}">${_tdyAvatar(p.client, name)}<div class="tdy-who">${_tdyTitle(p.name || 'Untitled post', _tdyOpenArgs('post', p.id))}<div class="tdy-cn">${_calEsc(name)} ${x.since == null ? _tdyPill(x.at) : _tdySincePill(x.since)}</div>${x.tweak && x.tweak !== true ? `<div class="tdy-cn tdy-tw-note">${_calEsc(x.tweak)}</div>` : ''}</div>${x.tweak ? '<span class="tdy-tw">Tweaks needed</span>' : ''}${_tdyBtnCard('post', p.id)}${_tdyBtnSync(p.video_deliverable_id || p.graphic_deliverable_id, p.id, p.client)}</div>`;
     }
     function _tdyShortDate(iso) {
         const d = new Date(String(iso || '') + 'T12:00:00');
@@ -885,7 +911,7 @@ import { svCardPostRetry, svCardsNotOut, svNotOutWords } from './198-card-posts.
             <div class="tdy-mrow">${_svSkel('sv-skeleton-line', 'width:130px;height:12px;')}${_svSkel('sv-skeleton-line', 'width:80px;height:12px;')}</div>
             ${_svSkel('sv-skeleton-line', 'width:min(300px,70%);height:36px;margin:4px 0 18px;')}
             ${editor ? '' : `<div class="tdy-clients"><div class="tdy-cl-g">${_svSkel('sv-skeleton-line', 'width:78px;height:10px;')}<div class="tdy-cl-row">${_svSkel('sv-skeleton-pill', 'width:148px;height:34px;')}${_svSkel('sv-skeleton-pill', 'width:124px;height:34px;')}</div></div></div>`}
-            ${editor ? '' : `<div class="tdy-rings">${[0, 1, 2, 3, 4].map(() => `<div class="tdy-rg">${_svSkel('sv-skeleton-dot', 'width:56px;height:56px;')}${_svSkel('sv-skeleton-line', 'width:70%;height:10px;')}</div>`).join('')}</div>`}
+            ${editor ? '' : `<div class="tdy-rings">${[0, 1, 2, 3, 4, 5].map(() => `<div class="tdy-rg">${_svSkel('sv-skeleton-dot', 'width:56px;height:56px;')}${_svSkel('sv-skeleton-line', 'width:70%;height:10px;')}</div>`).join('')}</div>`}
             <div class="tdy-ls">${['62%', '48%', '70%', '54%'].map(row).join('')}</div>
         </div>`;
     }
@@ -1274,11 +1300,11 @@ import { svCardPostRetry, svCardsNotOut, svNotOutWords } from './198-card-posts.
     }
     /* "Open card" always opens its own tab, on that exact Calendar card, using
        the same address _tdyCardInAddress writes (#calendar/<slug>/<card>). */
-    function _tdyCardTab(clientSlug, cardId) {
+    function _tdyCardTab(clientSlug, cardId, sample) {
         try {
             const slug = calClientSlug(clientSlug);
             if (!slug) return;
-            window.open(svRoute.fast('/' + _tdyCardHash(slug, cardId)), '_blank', 'noopener');
+            window.open(svRoute.fast('/' + (sample ? _tdyCardHash(slug, cardId).replace('#calendar/', '#sample-reviews/') : _tdyCardHash(slug, cardId))), '_blank', 'noopener');
         } catch (e) {}
     }
     /* Vigil's hand test, 2026-09-28: the address held only the client, so a
@@ -1307,7 +1333,7 @@ import { svCardPostRetry, svCardsNotOut, svNotOutWords } from './198-card-posts.
         const d = tdyState.data;
         if (!d) return;
         if (kind === 'post') {
-            const p = d.posts.find(x => x.id === id) || (d.capTweaks || []).find(x => x.id === id);
+            const p = d.posts.find(x => x.id === id) || (d.capTweaks || []).find(x => x.id === id) || (d.undated || []).find(x => x.id === id);
             if (!p) return;
             _tdyCardTab(p.client, p.id);
             return;
@@ -1322,7 +1348,7 @@ import { svCardPostRetry, svCardsNotOut, svNotOutWords } from './198-card-posts.
            card, and the address never carried the card either. Measured
            2026-10-08: all 261 open calendar-origin items carry a card id that
            is a card of their own client. */
-        _tdyCardTab(r.client_slug, r.card_id ? String(r.card_id) : '');
+        _tdyCardTab(r.client_slug, r.card_id ? String(r.card_id) : '', r.origin === 'samples');
     }
     function _tdyTeardown() { tdyState.gen++; _tdyStopLive(); }
 

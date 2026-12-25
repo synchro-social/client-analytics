@@ -31,6 +31,7 @@ const check = (c, m) => { console.log((c ? '  ok  ' : 'FAIL  ') + m); if (!c) fa
 const pick = async (page, nth, slug) => {
   await page.click(CARD + ' .cal-fld-substatus-trigger >> nth=' + nth);
   await page.click('.cal-fld-status-item.cal-fld-status-' + slug);
+  if (slug === 'tweaks-needed') await page.click('.tw-plain');   // it asks what to change first (199-ask-tweak)
 };
 const typeCaption = async (page, text) => { await page.fill(CARD + ' textarea.cal-fld-cap', text); };
 const blurCaption = async (page) => { await page.evaluate(() => document.querySelector('.cal-card[data-pid="p_t1"] textarea.cal-fld-cap').blur()); };

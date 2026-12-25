@@ -286,7 +286,7 @@ import {
                         disabled: false,
                         guidance: k === 'smm' && smmGate ? smmGate.guidance : blindNote,
                         html: '<span class="mic">' + _prodStatusSVG(k) + '</span><span class="mlbl">' + _calEsc(_prodStatusLabel(k))
-                            + (k === 'smm' && smmGate ? '<small>Needs a deliverable link</small>'
+                            + (k === 'smm' && smmGate ? '<small>No file yet</small>'
                                 : blindNote ? '<small>' + _calEsc(blindNote) + '</small>' : '')
                             + '</span><span class="kbd">' + (n < 10 ? (n + 1) % 10 : '') + '</span>'
                       };

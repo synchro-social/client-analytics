@@ -3057,6 +3057,28 @@
         .cal-fld-status-note { padding: 7px 11px 8px; font-size: 0.68rem; line-height: 1.35;
             color: var(--text-secondary); border-top: 1px solid var(--border); }
         .cal-fld-status-item.active { box-shadow: inset 0 0 0 1.5px currentColor; }
+        /* "Tweaks Needed" asks what to change, in the menu's own place (199-ask-tweak). */
+        .cal-fld-status-menu.is-ask { width: min(300px, calc(100vw - 20px)); box-sizing: border-box; padding: 14px 15px 13px; }
+        .tw-q { display: block; margin: 0 0 9px; color: var(--text-primary); font-size: 0.82rem; font-weight: 700; line-height: 1.35; overflow-wrap: anywhere; }
+        .tw-text { display: block; width: 100%; box-sizing: border-box; min-height: 68px; max-height: 40vh; padding: 9px 11px; border: 1px solid var(--border);
+            border-radius: 8px; background: var(--white); color: var(--text-primary); font-family: inherit; font-size: 0.8rem; line-height: 1.45; resize: vertical; }
+        .tw-text:focus { outline: 2px solid var(--focus-ring); outline-offset: -1px; }
+        .tw-acts { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-top: 10px; }
+        .tw-acts button { border: 0; border-radius: 8px; font-family: inherit; font-size: 0.78rem; font-weight: 600; cursor: pointer; }
+        .tw-plain { padding: 8px 4px; background: none; color: var(--text-secondary); }
+        .tw-plain:hover { color: var(--text-primary); }
+        .tw-send { padding: 8px 13px; background: var(--notify-bg); color: var(--notify-fg); }
+        .tw-send:hover:not(:disabled) { background: var(--notify-bg-hover); }
+        .tw-send:disabled { opacity: 0.45; cursor: default; }
+        .tw-acts button:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
+        /* On a phone it stands at the top, clear of the keyboard, and the letters are large enough that the page does not zoom. */
+        @media (max-width: 767px) {
+            html body .cal-fld-status-menu.is-ask { inset: 12px 12px auto 12px !important; width: auto !important; max-width: none !important; margin: 0 !important; padding: 16px !important; border-radius: 16px !important; }
+            html body .cal-fld-status-menu.is-ask::before { display: none !important; }
+            html body .cal-fld-status-menu.is-ask .tw-text { font-size: 16px; }
+            html body .cal-fld-status-menu.is-ask .tw-q { font-size: 16px; }
+            html body .cal-fld-status-menu.is-ask .tw-acts button { min-height: 44px; font-size: 14px; }
+        }
         .cal-fld-status-item.cal-fld-status-n-a               { background: var(--cal-status-n-a-bg); color: var(--cal-status-n-a-fg); }
         .cal-fld-status-item.cal-fld-status-in-progress       { background: var(--cal-status-in-progress-bg); color: var(--cal-status-in-progress-fg); }
         .cal-fld-status-item.cal-fld-status-for-smm-approval  { background: var(--cal-status-for-smm-approval-bg); color: var(--cal-status-for-smm-approval-fg); }
@@ -7409,6 +7431,13 @@
         .tdy-go-day { font-size: 0.8rem; font-weight: 700; margin: 22px 0 6px; }
         .tdy-go-day span { margin-left: 8px; font-weight: 600; color: var(--text-secondary); }
         .tdy-go-t { display: block; max-width: 100%; padding: 0; border: 0; background: none; color: inherit; font-family: inherit; text-align: left; cursor: pointer; }
+        .tdy-rw:has(.tdy-open) { position: relative; }
+        .tdy-rw:has(.tdy-open):hover { background: var(--surface-subtle); }
+        :where(.tdy-ls > .tdy-rw:first-child) { border-top-left-radius: 13px; border-top-right-radius: 13px; }
+        :where(.tdy-ls > .tdy-rw:last-child) { border-bottom-left-radius: 13px; border-bottom-right-radius: 13px; }
+        .tdy-open::after { content: ''; position: absolute; inset: 0; }
+        .tdy-open ~ *, .tdy-rw > .tdy-b { position: relative; z-index: 1; }
+        .tdy-open ~ .tdy-cn { pointer-events: none; }
         .tdy-go-t:hover { text-decoration: underline; text-underline-offset: 3px; }
         .tdy-go-t:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; border-radius: 4px; }
         .tdy-go-s { flex: none; max-width: 46%; text-align: right; font-size: 0.8rem; font-weight: 700; color: var(--text-secondary); }
