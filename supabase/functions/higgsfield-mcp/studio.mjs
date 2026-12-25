@@ -77,7 +77,7 @@ export const TOOLKITS = {
     fixed: {
       version: "2",
       file: "SynchroWhisper-Windows.zip",
-      notes: "Windows only. Unzip, double-click Install Whisper.bat (first start downloads the speech model, a few minutes). Ctrl+Space starts and stops dictating; text pastes where the cursor is. Runs on the computer, nothing is sent anywhere.",
+      notes: "Windows only. Unzip, double-click Install Whisper.bat (the installer downloads the speech model, a few minutes). Ctrl+Space starts and stops dictating; text pastes where the cursor is. Runs on the computer, nothing is sent anywhere.",
     },
   },
 };
