@@ -155,7 +155,7 @@ const eq = (a, b, m) => { assert.deepEqual(a, b, m); checks++; };
   const { settleInstagramRow } = await import('../supabase/functions/_shared/instagram-settle.mjs');
   let saved = null;
   await settleInstagramRow({ id: 'r1', post_id: 'sp_f', account_id: 'spc_a', status: 'posted', options: { facebook: { status: 'processing', account_id: 'spc_f' } } },
-    { results: async () => ({ ok: true, data: [{ post_id: 'sp_f', social_account_id: 'spc_f', success: false, error: 'no' }] }), save: async (_id, patch) => { saved = patch; return {}; } }, '2026-12-24T12:00:00.000Z');
+    { pfm: async () => ({ ok: true, data: [{ post_id: 'sp_f', social_account_id: 'spc_f', success: false, error: 'no' }] }), save: async (_id, patch) => { saved = patch; return {}; } }, '2026-12-24T12:00:00.000Z');
   ok(saved && saved.options.facebook.status === 'failed' && /settleInstagramRow\(row/.test(IG_HANDLER), 'the status poll saves Facebook\'s result');
   ok(/markCancelled\(row/.test(IG_HANDLER), 'cancel marks both');
   // checkAccounts(norm.changes) replaced checkExtraAccounts(split.extra) on 2026-11-02 (OPEN_REPAIRS 666): every account field, columns too.

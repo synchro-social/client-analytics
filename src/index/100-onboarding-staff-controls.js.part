@@ -694,6 +694,14 @@ import { WL_FILTERS_KEY, wlState } from './066-core-workload-state.js';
     let _obFlashT=null;
     function _obFlash(msg){ let el=document.getElementById('obFlash'); if(!el){ el=document.createElement('div'); el.id='obFlash'; el.className='ob-flash'; document.body.appendChild(el); } el.textContent=msg; el.classList.add('show'); clearTimeout(_obFlashT); _obFlashT=setTimeout(()=>el.classList.remove('show'),1700); }
 
+    // The last part of the form with an answer in it, for the team's list of forms not sent yet (060).
+    function _obReached(keys, funnel){
+      const was=OB_VARIANT; OB_VARIANT = funnel==='ai' ? 'ai' : 'normal';
+      try{
+        const last=_obSections().filter(s=>{ const html=(s.fields||[]).join(''); return keys.some(k=>html.includes('data-ob-q="'+k+'"')); }).pop();
+        return last ? last.title : '';
+      } finally { OB_VARIANT=was; }
+    }
     function _obSerialize(){
       const form=document.getElementById('obForm'); const out={};
       form.querySelectorAll('[data-ob]').forEach(el=>{ out[el.getAttribute('data-ob')]=el.value.trim(); });
@@ -2572,7 +2580,7 @@ export {
   CLIENT_TOKEN_VERIFY_URL, OB_VARIANT, PTO_API_TIMEOUT_MS,
   PTO_EF_URL, PTO_FLAG_KEY, SMM_WEEKLY_REPORTS_URL, _svReadWithRetry, SYNCVIEW_CLIENT_ENTRY_PROTOCOL,
   THUMBNAIL_FOLDER_RESOLVE_EF_URL, THUMBNAIL_REVISION_READ_EF_URL, THUMBNAIL_TITLE_PROMPTS_EF_URL, URGENT_KASPER_SLACK_URL,
-  WORKLOAD_LINEAR_URL, WORKLOAD_PLAN_URL, _obEsc, _obPost, _obSetDraftKey, _obSetSubIdKey,
+  WORKLOAD_LINEAR_URL, WORKLOAD_PLAN_URL, _obEsc, _obPost, _obReached, _obSetDraftKey, _obSetSubIdKey,
   _obSetVariant, _obZoom, _ptoAdminOverviewGeneration, _ptoAdminState, _ptoAttr, _ptoBlockWrites,
   _ptoEsc, _ptoFlagChannel, _ptoFlagGeneration, _ptoFlagPromise, _ptoFlagValue,
   _ptoInvalidateOverviewCaches, _ptoNextAdminOverviewGeneration, _ptoNextFlagGeneration,

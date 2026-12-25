@@ -81,7 +81,7 @@ ok(/const kasper = svAreaApi\('kasper'\);\s*if \(kasper\) kasper\.purgeSensitive
 // reset through the area registry, and the area's reset does the clearing.
 ok(/svAreaApi\('templates'\)[\s\S]{0,80}\.obvPurgeFullMode\(\)/.test(purgeSource)
   && /obvPurgeFullMode\(\) \{\s*if \(_obvMode === 'full'\)[\s\S]{0,240}_obvSetSubs\(null\)[\s\S]{0,240}_obvSetMode\('edge'\)/.test(source)
-  && /function _obvSetSubs\(value\) \{ _obvSubs = value; \}/.test(source) && /function _obvSetMode\(value\) \{ _obvMode = value; \}/.test(source), 'sign-out purge clears full onboarding data and restores stripped mode');
+  && /function _obvSetSubs\(value\) \{ _obvSubs = value; \}/.test(source) && /function _obvSetMode\(value\) \{ if \(value !== _obvMode\) \{ _obvSubs = null; _obvSelected = null; \} _obvMode = value; \}/.test(source), 'sign-out purge clears full onboarding data and restores stripped mode');
 ok(/function _syncviewStaffIdentityClear\(\)[\s\S]{0,120}_syncviewStaffPurgeSensitiveState\(\)/.test(source), 'every 401/sign-out identity clear purges sensitive UI state');
 ok(/await _syncviewStaffIdentityBoot\(\)/.test(source), 'boot validates a stored staff key before route restoration');
 ok(/e && e\.status === 401[\s\S]{0,180}_syncviewStaffIdentityClear\(\)/.test(source), 'an invalid stored key is cleared');
