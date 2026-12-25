@@ -778,9 +778,38 @@ function ok(c, m) { if (!c) { failures.push(m); console.error('FAIL  ' + m); } e
     await sleep(500); if (await layers6()) await p6.goBack(); await sleep(700);
     const shown = await p6.evaluate(async () => { const all = []; for (const t of ['month', 'week', 'sheet']) { document.querySelector(`#svp [data-tab=${t}]`).click(); await new Promise((r) => requestAnimationFrame(r)); const e = document.querySelector('#svp .svp-cal' + t); all.push(e.hidden ? 'hidden' : getComputedStyle(e).opacity); await new Promise((r) => setTimeout(r, 300)); } return all.join(); });
     ok(shown === '1,1,1', `another tab stands there whole from its first picture, no white in between (${shown})`);
+    await p6.evaluate((p) => svpCalShow(p), pid); await sleep(500);
     await p6.locator(`#svp .svp-card[data-id="${pid}"] [data-part=caption]`).click(); await sleep(700);
+    const open6 = await layers6();
     await p6.mouse.click(195, 90); await sleep(300); await p6.mouse.click(195, 90); await sleep(700);
-    ok(await layers6() === 0, 'a second tap beside a sheet that just closed opens nothing');
+    const tab6 = await p6.evaluate(() => _svpCal.tab);
+    ok(open6 === 1 && await layers6() === 0 && tab6 === 'sheet', `a second tap beside a sheet that just closed opens nothing (${[open6, tab6]})`);
+    // The same however late the box closes (a day closes its sheet after 130 ms), and for a box of the old app.
+    const twice = async (sel, n = 0, gap = 420) => { const b = await p6.locator(sel).nth(n).boundingBox(), x = b.x + b.width / 2, y = b.y + Math.min(b.height / 2, 34); await p6.mouse.click(x, y); await sleep(gap); await p6.mouse.click(x, y); await sleep(700); };
+    await p6.evaluate((p) => svpOpen(p), pid); await sleep(800);
+    await p6.locator('#svp .svp-open [data-a=day]').click(); await sleep(700);
+    await twice('#svp .svp-sheet [data-d]', 10);
+    ok(await layers6() === 1, 'a day tapped twice closes its sheet and opens nothing on the post under it');
+    // What a finger came to close may close by itself on the way: the pull is over then. The post stays, and so does the place.
+    const late = () => p6.evaluate(async () => {
+      const rim = document.getElementById('svpRim'), say = (type, x, end) => { const one = [{ identifier: 1, target: rim, clientX: x, clientY: 300 }]; rim.dispatchEvent(Object.assign(new Event(type, { bubbles: true, cancelable: true }), { touches: end ? [] : one, targetTouches: end ? [] : one, changedTouches: one })); }, wait = (ms) => new Promise((r) => setTimeout(r, ms)), n = history.length;
+      say('touchstart', 6); for (let i = 1; i <= 10; i++) { if (i === 4) document.querySelector('#svp .svp-scrim:not([data-gone])').click(); say('touchmove', 6 + 20 * i); await wait(16); }
+      say('touchend', 206, true); await wait(900);
+      return [svpStep.size(), svpHere(), document.querySelectorAll('#svp .svp-menu').length, n === history.length].join();
+    });
+    await p6.locator('#svp .svp-open [data-a=day]').click(); await sleep(700);
+    const kept1 = await late();
+    ok(kept1 === '1,calendar,0,true', `a sheet that closes during a pull from the edge does not take the post with it (${kept1})`);
+    await p6.goBack(); await sleep(700);
+    await p6.evaluate((p) => svpCalShow(p), pid); await sleep(500);
+    await p6.locator(`#svp .svp-card[data-id="${pid}"] [data-part=caption]`).click(); await sleep(700);
+    const kept2 = await late();
+    ok(kept2 === '0,calendar,0,true', `nor does it leave the place (${kept2})`);
+    await p6.evaluate(() => svpBack()); await sleep(400);
+    ok(await p6.evaluate(() => svpHere()).catch(() => 'left') === 'calendar', 'closing with nothing open does nothing');
+    await p6.evaluate(() => _arxOpen('cal')); await sleep(700);
+    await twice('#arxOverlay', 0, 280);
+    ok(await layers6() === 0 && await p6.evaluate(() => svpStep.size() === 0 && !document.getElementById('arxOverlay')), 'the Archived sheet tapped twice beside it closes, and opens nothing');
     // Another client is a step of its own: Back is the client before, on the same page.
     const back = await p6.evaluate(async () => {
       const wait = (ms) => new Promise((r) => setTimeout(r, ms)), was = calState.client, root = document.querySelector('#svp [data-v=calendar]'), next = getClientRoster().find((n) => _svCanon(n) !== was && calClientSlug(n) !== calClientSlug(was));
