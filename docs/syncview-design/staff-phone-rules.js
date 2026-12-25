@@ -104,6 +104,7 @@
             menu.prepend(head); legacyHeads.add(head);
         }
         function retryControls() {
+            for (const el of retries.keys()) if (!el.isConnected) retries.delete(el);
             document.querySelectorAll('#calStaleNotice, #sxrStaleNotice').forEach(el => {
                 if (retries.has(el)) return;
                 const attrs = ['role', 'tabindex', 'data-tip'].map(key => [key, el.getAttribute(key)]);
