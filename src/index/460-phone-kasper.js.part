@@ -1,4 +1,4 @@
-import { _toastEl } from './040-shared-briefs.js';
+import { _toastEl, showNotify } from './040-shared-briefs.js';
 import { _calComponentsFor, _calNormStatus, _calReadFreshCardStamp, _writeUiPrincipalKey, _writeUiTab, _writeUiTabNames } from './120-calendar-flags-write-repair.js';
 import { _calCommentsFor, _calCompLinked, _calMsgIsTweak, _calPendingEdits, _calSaveInFlight, _calSetFocusRequest, calClientSlug, calState } from './130-calendar-model-cache.js';
 import { _calKasperUrgentActive, _calKasperUrgentStamp } from './140-calendar-legacy-outbox.js';
@@ -123,8 +123,20 @@ import { svpChanged, svpReview } from './455-phone-review.js';
         return !w ? '' : svpNoRoom(w) ? svpNoRoom(w) : _svpKNoNet.test(w) ? 'No internet. Not saved yet.' : !/\s/.test(w) || /\(code:|\bHTTP \d|\bnative\b|[a-z\d]_[a-z\d]/i.test(w) ? _svpKCode(w) : w.replace(/\s*[\u2014\u2013]\s*/g, ', ');
     };
     // So the app's own box about such a save, with its code, says nothing new over a review that shows it on the part.
-    let _svpKRefused = false;         // a refused save is being told (480 makes that box)
-    window.svpHear.push(kind => { if (kind === 'refused') { _svpKRefused = true; queueMicrotask(() => { _svpKRefused = false; }); } return false; });
+    let _svpKRefused = '';         // a refused save is being told (480 makes that box): its post
+    // Her change request goes on after she closed the review: until it is known how it ended, the box about it waits in here.
+    const _svpSmmGoing = new Set();
+    async function _svpSmmHold(id, run) {
+        const h = { id: String(id), box: null };
+        _svpSmmGoing.add(h);
+        try {
+            const why = await run();
+            if (why && !why.tell && !_svpSmm && h.box) showNotify(h.box.title, h.box.msg);        // half saved has its own message
+            return why;
+        } finally { _svpSmmGoing.delete(h); }
+    }
+    window.svpHear.push((kind, d) => { if (kind === 'refused') { _svpKRefused = String(d?.card || '?'); queueMicrotask(() => { _svpKRefused = ''; }); } return false; });
+    window.svpHear.push((kind, d) => { const h = kind === 'ask' && _svpKRefused && !_svpSmm && [..._svpSmmGoing].find(x => x.id === _svpKRefused); if (h) h.box = d; return !!h; });
     window.svpHear.push((kind, d) => kind === 'ask' && !!d?.only && (_svpKRefused || /\(code: /.test(d.msg) || /^(Card sync incomplete|Save failed|Reload before another action)$/.test(d.title)) && (!!_svpSmm || (svpHere() === 'kasper' && !_svpK.old)));
     // The presses of one post still on their way: answered() waits for all of them.
     function _svpKRun(id, p) {
@@ -661,7 +673,7 @@ import { svpChanged, svpReview } from './455-phone-review.js';
             list: () => waits().map(p => ({ id: String(p.id), post: p, name: svpName(p), sub: p.scheduled_date ? 'Goes out ' + svpWhen(p.scheduled_date) : 'No date yet', parts: parts(p), notes: _calOpenCommentCount(p) })),
             approve: (id, c, post) => { touched.add(id); return send(id, c, best(svpPost(id), c), post); },
             check(id, c) { const p = svpPost(id), no = !!p && none(p, c); if (no) svpText(id, c === 'title' ? 'youtube_title' : c); return no; },
-            async change(id, c, text) {
+            change: (id, c, text) => _svpSmmHold(id, async () => {
                 const k = key(id, c), gone = 'This post is no longer on the calendar. Your words are kept.', bad = why => { _svpSmmOver(k); svpRvKept('m|' + k, S.drafts[k] || text); return why; };
                 const left = _svpSmmLeft(svpPost(id), c, k);
                 touched.add(id); svpRvKept('m|' + k, text);
@@ -689,7 +701,7 @@ import { svpChanged, svpReview } from './455-phone-review.js';
                 _svpSmmOut(k, null);
                 svpRvKept('m|' + k, ''); svpSay(c === 'video' || c === 'graphic' ? 'Change sent to the editor' : 'Change saved for the team');
                 return '';
-            },
+            }),
             ask: (id, c) => ({ words: svpRvKept('m|' + key(id, c), undefined, svpPost(id) ? _calCommentsFor(svpPost(id), c) : []), keep: w => svpRvKept('m|' + key(id, c), w), label: c === 'video' || c === 'graphic' ? 'Send to the editor' : 'Send to the team', tells: c === 'video' || c === 'graphic' ? 'The editor gets this in Slack.' : 'The team sees this on the post.' }),
             notes: id => svpNotes(id), has: id => !!svpPost(id),
             more(id, c) {
