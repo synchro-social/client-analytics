@@ -950,6 +950,8 @@ function ok(c, m) { if (!c) { failures.push(m); console.error('FAIL  ' + m); } e
       const sent = S.log.filter((l) => /^(?!DB).*(upsert|card-write)/.test(l.key)).length - n, trouble = await tab.evaluate((id) => svpTrouble(id), pid);
       ok(ms > 0 ? !sent && trouble === 'ask' : sent === 1 && !trouble && S.card(pid).scheduled_date === day, `a change that comes in live while ours is checked ${ms > 0 ? 'is asked about, nothing is sent' : 'and is older than the answer changes nothing'} (${sent} sent, ${trouble || 'no trouble'})`);
     }
+    await tab.evaluate((id) => svpFix(id), pid); await sleep(700); await tab.locator('#svp .svp-pair .svp-main1').click(); await sleep(1800);
+    ok(S.card(pid).scheduled_date === '2027-03-09' && await tab.evaluate((id) => !svpTrouble(id) && !svpUnsaved(id), pid), `and the answer Keep mine is sent, nothing is left unsaved (${S.card(pid).scheduled_date})`);
     await tab.close();
     await p9.close();
   }
