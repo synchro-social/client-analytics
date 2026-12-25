@@ -3471,8 +3471,13 @@ import { svWhoHtml, svWhoName, svWhoNobody, svWhoPaint } from './199-who-has-it.
     // this text and its label out of the queue. Statuses and unrelated
     // edits always stay on their own save paths.
     function _calHoldQueuedText(pid, field, choice, edits, fresh, post) {
-        if (!CAL_TEXT_FIELDS.includes(field) && !CAL_PLAIN_FIELDS.includes(field)) return;
-        const next = _calPendingEdits[pid];
+        const next = _calPendingEdits[pid], live = _calLiveCounts();
+        if (!CAL_TEXT_FIELDS.includes(field) && !CAL_PLAIN_FIELDS.includes(field)) {
+            // The new phone interface: a status picked after the held one is what is asked about. Left in the queue it went out next, unasked.
+            if (!live || !next || !(field in next)) return;
+            delete next['client_' + field.replace('status', 'approved_at')];
+            if (!CAL_COMPONENTS.some(c => c + '_status' !== field && (c + '_status') in next)) Object.keys(next).forEach(k => { if (/^status$|_approved_at$|^kasper_approved_after_tweaks$/.test(k)) delete next[k]; });
+        }
         if (next && field in next) {
             choice.mine = next[field];
             delete next[field];
@@ -3483,6 +3488,8 @@ import { svWhoHtml, svWhoName, svWhoNobody, svWhoPaint } from './199-who-has-it.
             delete edits.caption_alt_platform;
             if (next) delete next.caption_alt_platform;
         }
+        // Nothing but the note of what it was before is no save: it sent the whole card.
+        if (live && next?._calPriorStatus) { delete next._calPriorStatus[field]; if (!Object.keys(next._calPriorStatus).length) delete next._calPriorStatus; }
         if (next && !Object.keys(next).length) delete _calPendingEdits[pid];
     }
     async function _calConflictGate(pid, slug, edits) {
@@ -3569,13 +3576,16 @@ import { svWhoHtml, svWhoName, svWhoNobody, svWhoPaint } from './199-who-has-it.
             if (f === 'caption_alt') delete edits.caption_alt_platform;
         });
         if (held.length) {
-            const rec = _calConflicts[pid] || (_calConflicts[pid] = { fields: {} });
+            const rec = _calConflicts[pid] || (_calConflicts[pid] = { fields: {} }), over = [];
             held.forEach(h => {
+                const base = bases[h.field];
                 delete edits[h.field];
                 forget(h.field);
                 if (!CAL_TEXT_FIELDS.includes(h.field)) svTypedHeld('cal', slug, pid, h.field, h.mine);   // the card asks now, and again after a refresh
                 const choice = rec.fields[h.field] = { mine: h.mine, theirs: h.theirs, resolved: '' };
                 _calHoldQueuedText(pid, h.field, choice, edits, fresh, post);
+                // Put back meanwhile to what it was, an Undo mostly: then there is nothing to ask, theirs stays.
+                if (_calLiveCounts() && base !== undefined && says(h.field, choice.mine) === says(h.field, base)) over.push(h.field);
                 // Other edits must never carry the held text in a whole-card
                 // save. Only its input and the notice show the person's copy.
                 post[h.field] = h.theirs;
@@ -3600,6 +3610,8 @@ import { svWhoHtml, svWhoName, svWhoNobody, svWhoPaint } from './199-who-has-it.
             }
             // A press made this copy look newer than the server's.
             if (post._baseAt && held.some(h => !CAL_TEXT_FIELDS.includes(h.field)) && !Object.keys(edits).some(k => k[0] !== '_') && !_calPendingEdits[pid] && !_calUnsentFields(pid).length) post.updated_at = post._baseAt;
+            over.forEach(f => { _calDropChoice(pid, f); svTypedDrop('cal', slug, pid, f); });
+            globalThis.svpTell?.('held', { pid, over });
         }
         if (held.length || both) { try { _calRenderBody({ preserveScroll: true }); } catch (e) {} }
         if (!Object.keys(bases).length) delete _calEditBase[pid];

@@ -131,7 +131,7 @@ import { svpRvKept } from './460-phone-kasper.js';
         for (const k in open) if (!open[k].resolved) {
             // The post says what the server says for it. The question follows that, and is over when they came to the same.
             const now = p && !_svpBusy(p) && !calState.fromCache ? _svpNowOf(p, k) : undefined;
-            if (now !== undefined && _svpSame(k, now, open[k].mine)) { _calDropChoice(pid, k); _svpDrop(pid, [k]); continue; }
+            if (now !== undefined && _svpSame(k, now, open[k].mine)) { _svpDrop(pid, [k]); continue; }
             if (now !== undefined) open[k].theirs = now;
             out[k] = open[k];
         }
@@ -174,7 +174,7 @@ import { svpRvKept } from './460-phone-kasper.js';
         window.svpTell('cal');
     }
     // Out of every place that would send or show it again.
-    function _svpUnsend(pid, k) { svTypedDrop('cal', calClientSlug(calState.client), pid, k); _calDropUnsent(pid, k); _calTextDraftDiscard(pid, k); }
+    function _svpUnsend(pid, k) { _calDropChoice(pid, k); svTypedDrop('cal', calClientSlug(calState.client), pid, k); _calDropUnsent(pid, k); _calTextDraftDiscard(pid, k); }
     function _svpDrop(pid, keys) { for (const k of keys) _svpUnsend(pid, k); _svpForget(pid, keys); }
     /* Undo of statuses ({ key: what was set }) that the server refused meanwhile: they are given up and nothing is sent. The
        server is asked first, for one whose answer was lost is in. Answers the keys that are done with. */
@@ -426,22 +426,54 @@ import { svpRvKept } from './460-phone-kasper.js';
             if (!svpTrouble(pid)) return;
             if (svpMarkSeen(pid)) return hideToast();      // the open post says it itself
         }
-        const kept = _svpStorePut(), off = navigator.onLine === false, many = kept && (off || !svpNoRoom(p?._saveError)) && _toastEl && /\d posts\b/.test(_toastEl.textContent) && _toastEl.querySelector('.sv-toast-action')?.textContent === 'Undo' && _toastEl.querySelector('.sv-toast-msg');
-        // Several posts at once were changed just now: that message says it too, and its Undo stays under the finger. What was refused is said with "Try again" after it.
-        if (many) {
-            const box = _toastEl, all = box._svpNot ||= new Set(), said = box._svpSays ||= many.textContent;
-            all.add(pid);
-            many.textContent = said + '. ' + (off ? 'No internet, not saved yet' : all.size < parseInt(said) ? all.size + ' not saved' : 'Not saved');
-            _svpFailBox = { pid, el: box };
-            if (!off && all.size === 1) {
-                _svpRefused = box;
-                while (_toastEl === box) await new Promise(r => setTimeout(r, 300));
-                if (_svpRefused === box && !_toastEl && (pid = [...all].find(id => svpTrouble(id) === 'fail'))) svpFailed(pid);
-            }
-            return;
-        }
-        svpSay(off ? kept ? 'No internet. Not saved yet.' : 'No internet, and this phone is full. Keep the app open.' : svpNoRoom(p?._saveError) || (/\b429\b|too many|service_unavailable|briefly unavailable/i.test(p?._saveError) ? 'The server is busy. Try again in a minute.' : `Not ${left?.edits.archived ? 'archived' : 'saved'}: ${_svpShort(p ? svpName(p) : left.name)}${p ? '' : ', ' + left.client}`), 'Try again', () => svpFix(pid), 9000);
-        _svpFailBox = { pid, el: _toastEl };
+        const kept = _svpStorePut(), off = navigator.onLine === false;
+        if (kept && (off || !svpNoRoom(p?._saveError)) && _svpManySay(pid, off)) return;
+        // Everything that was refused a moment ago goes with it.
+        const all = off || !p ? [pid] : [pid, ...Object.keys(_svpFailAt).filter(id => id !== pid && Date.now() - _svpFailAt[id] < 30000 && _svpOnShow(id) && svpTrouble(id) === 'fail')];
+        svpSay(off ? kept ? 'No internet. Not saved yet.' : 'No internet, and this phone is full. Keep the app open.' : svpNoRoom(p?._saveError) || (/\b429\b|too many|service_unavailable|briefly unavailable/i.test(p?._saveError) ? 'The server is busy. Try again in a minute.' : all.length > 1 ? all.length + ' posts not saved' : `Not ${left?.edits.archived ? 'archived' : 'saved'}: ${_svpShort(p ? svpName(p) : left.name)}${p ? '' : ', ' + left.client}`), 'Try again', () => all.length > 1 ? _svpFixAll(all) : svpFix(pid), 9000);
+        _svpFailBox = { pid: all.length > 1 ? '' : pid, el: _toastEl };
+    }
+    /* Several posts at once were changed just now: that message says it too, and its Undo stays under the finger. What was
+       refused is said with "Try again" after it, and then what somebody else changed too. */
+    function _svpManySay(pid, off) {
+        const box = _toastEl, many = box && /\d posts\b/.test(box.textContent) && box.querySelector('.sv-toast-action')?.textContent === 'Undo' && box.querySelector('.sv-toast-msg');
+        if (!many) return false;
+        const all = box._svpNot ||= new Set(), said = box._svpSays ||= many.textContent;
+        all.add(pid);
+        many.textContent = said + '. ' + (off ? 'No internet, not saved yet' : all.size < parseInt(said) ? all.size + ' not saved' : 'Not saved');
+        _svpFailBox = { pid, el: box };
+        if (!off && all.size === 1) (async () => {
+            const gone = async el => { while (el && _toastEl === el) await new Promise(r => setTimeout(r, 300)); return _svpRefused === box && !_toastEl; }, first = t => [...all].find(id => svpTrouble(id) === t);
+            _svpRefused = box;
+            if (!await gone(box)) return;
+            const bad = first('fail');
+            if (bad) { svpFailed(bad); if (!await gone(_toastEl)) return; }
+            const ask = first('ask');
+            if (ask) _svpTwoSay(ask, true);
+        })();
+        return true;
+    }
+    // Try again for several: all of them, and then one message of what is left.
+    async function _svpFixAll(ids) {
+        const on = ids.filter(id => _svpOnShow(id) && svpTrouble(id) === 'fail' && !_svpTrying.has(id));
+        on.forEach(id => _svpTrying.add(id)); window.svpTell('cal');
+        await Promise.all(on.map(id => svpRetry(id).catch(() => {}).finally(() => { _svpTrying.delete(id); })));
+        window.svpTell('cal');
+        on.forEach(id => delete _svpFailAt[id]);
+        const bad = on.filter(id => svpTrouble(id) === 'fail'), ask = on.find(id => svpTrouble(id) === 'ask');
+        if (bad.length) { bad.forEach(id => { _svpFailAt[id] = Date.now() - 2000; }); svpFailed(bad[0]); } else if (ask) _svpTwoSay(ask, true); else _svpSaved();
+    }
+    // Somebody else changed it too. named: one of several, so the message says which.
+    const _svpAskAt = {};
+    function _svpTwoSay(pid, named) {
+        _svpTold.add(pid); _svpAskAt[pid] = Date.now();
+        svpSay(named && _svpOnShow(pid) ? 'Changed by two people: ' + _svpShort(svpName(_svpOnShow(pid))) : 'Someone else changed this too', 'Choose', () => svpFix(pid), 9000);
+    }
+    // The app holds a change back for a question (170). Who made that change says it (svpLanded); for one of several nobody does.
+    function _svpHeldNow(pid) {
+        const at = Date.now();
+        if (_svpTrying.has(pid) || _svpSaves.size) return;
+        setTimeout(() => { if (!(_svpAskAt[pid] >= at) && svpTrouble(pid) === 'ask' && !_svpManySay(pid)) _svpTwoSay(pid, true); }, 700);
     }
     // A post or a conversation opens: the small message goes, but not one about a change of another post that is not saved.
     function svpHush(pid) { if (!_toastEl || _toastEl !== _svpFailBox?.el || _svpFailBox.pid === String(pid)) hideToast(); }
@@ -450,7 +482,7 @@ import { svpRvKept } from './460-phone-kasper.js';
         await _svpIn(pid);
         const t = svpTrouble(pid);
         window.svpTell('cal');
-        if (t === 'fail') svpFailed(pid); else if (t === 'ask') _svpTold.add(String(pid)), svpSay('Someone else changed this too', 'Choose', () => svpFix(pid), 9000);
+        if (t === 'fail') svpFailed(pid); else if (t === 'ask') _svpTwoSay(String(pid));
         return !t;
     }
     /* Still on its way after most of a second: the bar's own little picture turns, until the answer. */
@@ -815,6 +847,7 @@ import { svpRvKept } from './460-phone-kasper.js';
         if (kind === 'out') { _svpOut(); _svpAskFor = ''; }
         if (kind === 'cal') { if (calState.client && !calState.fromCache) _svpAskLook(); if (calState.client) _svpOpened[calClientSlug(calState.client)] = calState.client; _svpLook(); _svpInAfterAll(); }
         if (kind === 'sending') return _svpWrite(d);
+        if (kind === 'held') { if (d.over.length) _svpForget(d.pid, d.over); return _svpHeldNow(String(d.pid)); }
         if (kind !== 'save' || !d) return;
         const pid = String(d.pid);
         _svpSaves.forEach(fn => fn(d.pid, d.state));
