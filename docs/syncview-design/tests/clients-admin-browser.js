@@ -87,7 +87,7 @@ async function open(browser, origin, role, viewport) {
       const b = JSON.parse(r.postData() || '{}');
       edits.push({ body: b, key: r.headers()['x-syncview-key'] });
       if (b.action === 'list_managers' && ctl.managersFail > 0) { ctl.managersFail--; return json({ ok: false, error: 'unknown_action' }, 400); }
-      if (ctl.hand && b.action === 'list_managers') return json({ ok: true, managers: ctl.hand.managers, assignments: ctl.hand.assignments, hand_over: true, planned_moves: ctl.hand.planned });
+      if (ctl.hand && b.action === 'list_managers') return json({ ok: true, managers: ctl.hand.managers, left: ctl.hand.left || [], assignments: ctl.hand.assignments, hand_over: true, planned_moves: ctl.hand.planned });
       if (ctl.hand && b.action === 'cancel_hand_over') { ctl.hand.planned = ctl.hand.planned.filter(x => x.client_slug !== b.slug); return json({ ok: true, cancelled: 1 }); }
       if (ctl.hand && b.action === 'hand_over') {
         if (ctl.hand.refuse) return ctl.hand.refuse === 'gone' ? route.abort() : json({ ok: false, error: ctl.hand.refuse }, 409);
@@ -528,6 +528,23 @@ const measure = page => page.evaluate(() => {
       bad(sent().pop().start_date !== null, 'today is sent as now');
       await p.waitForTimeout(300);
       bad(s.rosterReads.length === reads, 'the list of who runs which client is read again after a hand over');
+      // Someone switched off who still has clients: they can be handed over, a waiting one can be cancelled, and nobody is given to them.
+      s.ctl.hand.left = [{ slug: 'qaleft', name: 'Gone Person' }];
+      s.ctl.hand.assignments = { fixture1: 'qaleft', fixture2: 'qaleft' };
+      s.ctl.hand.planned = [{ client_slug: 'fixture2', from_manager_slug: 'qaleft', to_manager_slug: 'qamanagertwo', start_date: day(3), status: 'waiting', note: '' }];
+      await p.evaluate(() => _caLoadManagers());
+      await pick('caHandFrom', 'qaleft');
+      bad(!/takes over on/.test(await text('[data-ca-ho=fixture2]')) || !(await p.$('[data-ca-ho=fixture2] .ca-link')), 'a waiting client of someone who left is shown and can be cancelled');
+      bad(!/Stays with Gone/.test(await text('#caHandTo_fixture1Label')), 'someone who left is shown by name: ' + await text('#caHandTo_fixture1Label'));
+      await pick('caHandTo_fixture1', 'qamanagertwo');
+      await p.click('#caHandFromBtn');
+      bad(!/left the team/.test(await text('#caHandFromMenu')), 'someone who left is marked in the list');
+      await p.keyboard.press('Escape');
+      await p.evaluate(() => _caHandFrom('qamanagertwo')); s.ctl.hand.assignments.fixture1 = 'qamanagertwo';
+      await p.evaluate(() => _caLoadManagers());
+      await p.click('#caHandTo_fixture1Btn');
+      bad(await p.locator('#caHandTo_fixture1Menu [data-value="qaleft"]').count() !== 0, 'someone who left is never offered as the new manager');
+      await p.keyboard.press('Escape');
       bad(await p.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1), 'the screen is wider than the window');
       bad(s.errors.length, 'page errors: ' + s.errors.join('; '));
       console.log(`${failures.length ? '...' : 'ok  '} ${label}`);

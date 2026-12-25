@@ -744,6 +744,7 @@ import { _kasperLoadReview, _kasperReviewInFlight } from './330-kasper-review-hi
         if (out.resp.status === 200 && out.json.ok) {
             _caState.managers = (Array.isArray(out.json.managers) ? out.json.managers : []).slice().sort((a, b) => String(a.name).localeCompare(String(b.name)));
             _caState.assignments = out.json.assignments && typeof out.json.assignments === 'object' ? out.json.assignments : {};
+            _caState.left = Array.isArray(out.json.left) ? out.json.left : [];
             _caState.managersError = null;
             _caState.handOver = out.json.hand_over === true;
             _caState.planned = Array.isArray(out.json.planned_moves) ? out.json.planned_moves : [];
@@ -752,9 +753,11 @@ import { _kasperLoadReview, _kasperReviewInFlight } from './330-kasper-review-hi
         }
         _caPaint();
     }
+    // Whoever can be named as someone's manager: the team, and those who left with clients still on their list.
+    const _caPerson = slug => [...(_caState.managers || []), ...(_caState.left || [])].find(x => x.slug === slug);
     function _caManager(slug) {
         const m = _caState.assignments && _caState.assignments[slug];
-        return m ? ((_caState.managers || []).find(x => x.slug === m) || { slug: m, name: m }) : null;
+        return m ? (_caPerson(m) || { slug: m, name: m }) : null;
     }
     function _caMgrToggle() {
         if (!_caState.managers || _caState.pickerBusy) return;
@@ -814,7 +817,7 @@ import { _kasperLoadReview, _kasperReviewInFlight } from './330-kasper-review-hi
 
     // ---- Hand over all of a manager's clients (owner's pick, 25 Dec 2026) ----
     // One screen: who has the clients, who gets each one, and from which day. The server moves all of them or none.
-    const _caMgrName = (slug, short) => { const m = (_caState.managers || []).find(x => x.slug === slug); const n = m ? m.name : slug; return short ? n.split(' ')[0] : n; };
+    const _caMgrName = (slug, short) => { const m = _caPerson(slug); const n = m ? m.name : slug; return short ? n.split(' ')[0] : n; };
     const _caToday = () => { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
     const _caDay = iso => { const d = new Date(iso + 'T12:00:00'); return isNaN(d) ? iso : d.toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'long' }).replace(',', ''); };
     const _caRowsOf = mgr => (_caState.rows || []).filter(r => !r.archived_at && (_caState.assignments || {})[r.slug] === mgr).slice().sort(_caByName);
@@ -893,7 +896,7 @@ import { _kasperLoadReview, _kasperReviewInFlight } from './330-kasper-review-hi
         const off = { disabled: h.busy };
         return `<section class="ca-ho" aria-labelledby="caHandTitle">
                 <div class="ca-ho-head"><h3 id="caHandTitle" tabindex="-1">Hand over clients</h3><button type="button" class="ca-iconbtn" onclick="_caHandClose()" aria-label="Close">${CA_ICONS.x}</button></div>
-                <div class="ca-ho-row is-top"><label for="caHandFromBtn">Whose clients</label>${_svSelectHtml('caHandFrom', mgrs.filter(m => count[m.slug]).map(m => ({ value: m.slug, label: m.name, tag: tag(m) })), h.from, 'Choose', { ...off, onchange: '_caHandFrom(this.value)' })}</div>
+                <div class="ca-ho-row is-top"><label for="caHandFromBtn">Whose clients</label>${_svSelectHtml('caHandFrom', [...mgrs, ...(_caState.left || []).map(m => ({ ...m, left: true }))].filter(m => count[m.slug]).map(m => ({ value: m.slug, label: m.name, tag: tag(m) + (m.left ? ', left the team' : '') })), h.from, 'Choose', { ...off, onchange: '_caHandFrom(this.value)' })}</div>
                 ${open.length > 1 ? `<div class="ca-ho-row is-top"><label for="caHandAllBtn">Give all to</label>${_svSelectHtml('caHandAll', others, new Set(open.map(r => h.to[r.slug] || '')).size === 1 ? h.to[open[0].slug] : '', 'Choose, or pick one by one', { ...off, onchange: '_caHandAll(this.value)' })}</div>` : ''}
                 ${rows.map(r => { const p = _caPlanned(r.slug); return `<div class="ca-ho-row" data-ca-ho="${_calEscAttr(r.slug)}">${_caAvatar(_caName(r))}<span class="ca-ho-name">${_calEsc(_caName(r))}</span>${p ? _caPlannedHtml(p)
                     : _svSelectHtml('caHandTo_' + r.slug.replace(/&/g, '_'), [{ value: '', label: 'Stays with ' + who }, ...others], h.to[r.slug] || '', '', { ...off, onchange: '_caHandTo(' + JSON.stringify(r.slug) + ',this.value)' })}</div>`; }).join('')}
@@ -939,7 +942,7 @@ import { _kasperLoadReview, _kasperReviewInFlight } from './330-kasper-review-hi
         if (!h) return '<div class="ca-hist"><div class="ca-hist-row">' + _svWait('Loading the history', ['70%', '54%', '63%']) + '</div></div>';
         if (h.error) return `<div class="ca-hist"><div class="ca-hist-row is-error">Could not load the history (${_calEsc(h.error)}).</div></div>`;
         // The server names managers who have left too: they are no longer in the list of managers.
-        const mgr = (s, name) => { if (!s) return 'nobody'; const m = (_caState.managers || []).find(x => x.slug === s); return m ? m.name : name || s; };
+        const mgr = (s, name) => { if (!s) return 'nobody'; const m = _caPerson(s); return m ? m.name : name || s; };
         const val = v => (String(v == null ? '' : v).trim() ? `“${_calEsc(String(v).trim().slice(0, 80))}”` : '<i>empty</i>');
         const items = [
             ...h.edits.map(e => ({ at: e.edited_at, text: `${_calEsc(e.edited_by)} changed ${_calEsc(CA_FIELD_LABELS[e.field] || CA_FIELD_LABELS[String(e.field).replace(/^extra\./, '')] || e.field)} from ${val(e.old_value)} to ${val(e.new_value)}` })),

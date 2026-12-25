@@ -13,6 +13,7 @@
   `smm_planned_moves`; a timer in the database (`smm-planned-moves-hourly`) makes the moves on that day, Costa Rica's date. It can be
   cancelled until then. A client that changed hands, was archived, or whose new manager left before the day is skipped, and the
   Clients tab says so for two weeks.
+- Someone already switched off who still has clients can hand them over too, and a waiting plan of theirs shows and can be cancelled (found in review).
 - **The migration** `2026-12-26-hand-over-clients.sql` is applied by hand. Until then the button stays hidden and everything else works.
 - **Known and left:** an open Today that nobody touches does not redraw by itself; it follows when it is next opened. Inviting
   the new manager to the client's Slack channels is still done by hand (`NEW_STAFF_ONBOARDING.md`, section 6).

@@ -113,6 +113,11 @@ try {
   assert.equal(q(`select active from public.social_media_managers where slug = 'mgrtwo'`), 'f', 'someone who left is not switched back on');
   console.log('  someone who left, an archived client and a fault are all handled without stopping the rest');
 
+  // Someone switched off who still has a client can hand it over.
+  assert.equal(of('clienta'), 'mgrtwo');
+  assert(over([['clienta', 'mgrone']], 'null', 'mgrtwo').ok);
+  assert.equal(of('clienta'), 'mgrone');
+
   for (const role of ['anon', 'authenticated']) {
     refused(as(role, 'select * from public.smm_planned_moves'), 'permission denied');
     refused(as(role, `select public.smm_hand_over('a','[]',null,'x')`), 'permission denied');

@@ -156,6 +156,7 @@ import { svCardPostRetry, svCardsNotOut, svNotOutWords, svPostStillGoes } from '
     /* A client can change account manager while pages stay open for days, so the list is read again once it is five
        minutes old (the age SyncLinear's own manager line uses). A read that fails keeps the list that is there. */
     const TDY_ROSTER_MS = 5 * 60 * 1000;
+    let _tdyRosterAsked = 0, _tdyRosterGot = 0;   // a slow older read must not replace a newer one
     let _tdyRosterAt = 0;   // when it was read; 0 = not by this page
     const _tdyRosterOld = () => !!_tdyRosterAt && Date.now() - _tdyRosterAt >= TDY_ROSTER_MS;
     const _tdyRosterKept = () => _srpState.managersLoaded && _tdyAlsoSees ? _srpState.managers : null;
@@ -171,6 +172,7 @@ import { svCardPostRetry, svCardsNotOut, svNotOutWords, svPostStillGoes } from '
     async function _tdyRosterRead() {
         const ident = _syncviewStaffIdentityForHeaders();
         if (!ident || !ident.key) return null;
+        const turn = ++_tdyRosterAsked;
         try {
             const early = _tdyTakeEarly(SMM_WEEKLY_REPORTS_URL + '?action=options', true);
             let resp = null;
@@ -180,6 +182,8 @@ import { svCardPostRetry, svCardsNotOut, svNotOutWords, svPostStillGoes } from '
             });
             const data = await resp.json().catch(() => null);
             if (!resp.ok || !data || !Array.isArray(data.managers)) return null;
+            if (turn < _tdyRosterGot) return _srpState.managers;
+            _tdyRosterGot = turn;
             _srpState.managers = data.managers;
             _srpState.managersLoaded = true;
             _tdyRosterAt = Date.now();

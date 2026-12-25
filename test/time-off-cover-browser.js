@@ -207,6 +207,18 @@ async function main() {
       await page.route('**/smm-weekly-reports*', r => r.fulfill({ status: 503, body: '{}' }));
       await list();
       expect((await list()).includes('Lena Fischer'), 'a read that fails keeps the list that is there');
+      // A slow older read that ends after a newer one does not bring the old list back.
+      const slow = await page.evaluate(async () => {
+        const real = window.fetch, answers = [];
+        window.fetch = (u, o) => /smm-weekly-reports/.test(String(u && u.url || u)) ? new Promise(r => answers.push(r)) : real(u, o);
+        const reply = name => new Response(JSON.stringify({ ok: true, managers: [{ slug: 'maya', name, source_clients: [] }], also_sees: [], covers: [] }));
+        const older = _tdyRoster(true), newer = _tdyRoster(true);
+        await new Promise(r => setTimeout(r, 50));
+        answers[1](reply('newer')); await newer; answers[0](reply('older')); await older;
+        window.fetch = real;
+        return _srpState.managers[0].name;
+      });
+      expect(slow === 'newer', 'the newest read of who runs which client wins: ' + slow);
       expect(!errors.length, 'no page errors when a client changes hands: ' + errors.join('; '));
       await context.close();
     }
