@@ -21,6 +21,7 @@ import {
   type StaffRoleKey,
 } from "../_shared/staff-role-auth.ts";
 import { projectNativeSnapshot, legacyPlanAliases, boardSnapshot } from "./native-snapshot.mjs";
+import { withStaffPass } from "../_shared/staff-pass.ts";
 
 const CORS: Record<string, string> = {
   "Access-Control-Allow-Origin": "*",
@@ -292,7 +293,7 @@ async function setPlan(
   };
 }
 
-Deno.serve(async (req: Request): Promise<Response> => {
+Deno.serve(withStaffPass(async (req: Request): Promise<Response> => {
   const started = Date.now();
   if (req.method === "OPTIONS") {
     return new Response(null, { status: 204, headers: CORS });
@@ -526,4 +527,4 @@ Deno.serve(async (req: Request): Promise<Response> => {
       ...steps,
     }));
   }
-});
+}));

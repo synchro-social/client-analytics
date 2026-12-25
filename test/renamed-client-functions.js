@@ -29,6 +29,7 @@ function serve(name, globals) {
     Deno: { env: { get: () => 'fixture' }, serve: fn => { handler = fn; } },
     console: { warn() {}, error() {}, log() {} },
     AbortController, Date, Promise, Request, Response, TextEncoder, clearTimeout, setTimeout,
+    withStaffPass: fn => fn,   // no personal pass is sent here (test/staff-pass.js runs the real one)
   }, globals));
   return async (body, headers = {}) => {
     const res = await handler(new Request('https://fixture.invalid/functions/v1/' + name, { method: 'POST', headers, body: JSON.stringify(body) }));

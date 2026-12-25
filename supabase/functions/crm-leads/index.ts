@@ -48,6 +48,7 @@ import {
   ENROLMENT_ACTIONS, evaluateEnrolment, sendEventKind, validateSendLog, validateStepEdit,
 } from "../_shared/crm-sequences-core.mjs";
 import { N8N_AUTOMATIONS, sequenceSystemRows } from "../_shared/crm-automations.mjs";
+import { withStaffPass } from "../_shared/staff-pass.ts";
 
 const CORS: Record<string, string> = {
   "Access-Control-Allow-Origin": "https://syncview.synchrosocial.com",
@@ -758,7 +759,7 @@ async function clientsView(db: SupabaseClient) {
   return json({ ok: true, ...view });
 }
 
-Deno.serve(async (req: Request) => {
+Deno.serve(withStaffPass(async (req: Request) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: CORS });
   if (req.method !== "POST") return json({ ok: false, error: "method_not_allowed" }, 405);
 
@@ -894,4 +895,4 @@ Deno.serve(async (req: Request) => {
   } catch (e) {
     return json({ ok: false, error: errCode(e) }, 500);
   }
-});
+}));

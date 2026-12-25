@@ -20,6 +20,7 @@ import {
 } from "../_shared/browser-write-auth.ts";
 import { ACTIONS, approved, botOutcome, botText, botWanted, cardLink, changeOf, changeText, changeWanted, clean, FN, MAX_CARDS, missingPostIdColumn, OPEN, requestRow, rowForCard, shapeOf, versionsOf, WAKE_ACTION, withoutPostId, wokenBy } from "./logic.mjs";
 import { maybeBotMade } from "../_shared/trial-maker.mjs";
+import { withStaffPass } from "../_shared/staff-pass.ts";
 
 type JsonMap = Record<string, unknown>;
 
@@ -161,7 +162,7 @@ async function wakeTrialBot(slug: string, row: JsonMap | null): Promise<void> {
   }
 }
 
-Deno.serve(async (req: Request) => {
+Deno.serve(withStaffPass(async (req: Request) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: CORS });
   if (req.method !== "POST") return json({ ok: false, error: "method" }, 405);
   let body: JsonMap;
@@ -222,4 +223,4 @@ Deno.serve(async (req: Request) => {
     console.error(JSON.stringify({ fn: FN, event: "error", message: String((e as Error)?.message || e).slice(0, 300) }));
     return json({ ok: false, error: "server_error" }, 500);
   }
-});
+}));

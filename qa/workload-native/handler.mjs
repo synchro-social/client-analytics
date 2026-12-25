@@ -59,6 +59,7 @@ function rewritten(source){const importPattern=/import \{\s*createClient,\s*type
  if(!importPattern.test(source))throw Error('Handler loader import drift');
  return source.replace(importPattern,'const createClient=()=>globalThis.__workloadDb; type SupabaseClient=any;')
  .replaceAll('"../_shared/browser-write-auth.ts"',JSON.stringify(pathToFileURL(path.join(root,'supabase/functions/_shared/browser-write-auth.ts')).href))
+ .replaceAll('"../_shared/staff-pass.ts"',JSON.stringify(pathToFileURL(path.join(root,'supabase/functions/_shared/staff-pass.ts')).href))
  .replaceAll('"../_shared/staff-role-auth.ts"',JSON.stringify(pathToFileURL(path.join(root,'supabase/functions/_shared/staff-role-auth.ts')).href))
  .replaceAll('"./native-snapshot.mjs"',JSON.stringify(pathToFileURL(path.join(root,'supabase/functions/workload-plan/native-snapshot.mjs')).href));}
 let checks=0;const ok=(v,m)=>{assert.ok(v,m);checks++;};
