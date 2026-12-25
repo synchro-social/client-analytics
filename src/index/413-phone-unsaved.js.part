@@ -310,19 +310,19 @@ import { svpRvKept } from './460-phone-kasper.js';
     // Refused again: the way out.
     function _svpStillNot(pid) {
         const left = svpUnsaved(pid), e = left.edits;
-        svpAskAgain(_svpOnShow(pid), Object.keys(e).filter(_svpName).map(k => [_svpName(k), _svpWords(k, e[k]) + (_svpAskOf(left, k) ? ': ' + left.asks[_svpPartOf(k)].body : '')]), () => svpFix(pid), () => { svpLetGo(pid); loadCalendarPosts({ background: true, skipCache: true }); });
+        svpAskAgain(_svpOnShow(pid), Object.keys(e).filter(_svpName).map(k => [_svpName(k), _svpWords(k, e[k]) + _svpAskSays(left, k)]), () => svpFix(pid), () => { svpLetGo(pid); loadCalendarPosts({ background: true, skipCache: true }); });
     }
     // all: [[what, the words]]
     const svpAskAgain = (post, all, again, drop) => _svpAskSheet(post, 'Still not saved', all.map(([a, b]) => `<b>${svpEsc(a)}</b><p>${svpEsc(b)}</p>`).join(''), 'Discard', 'Try again', yes => yes ? again() : drop());
     // all: [[what, mine, theirs]]
     const svpAskWhose = (post, all, act) => _svpAskSheet(post, 'Someone else changed this too', all.map(([a, b, c]) => `<h3>${svpEsc(a)}</h3><b>Yours</b><p>${svpEsc(b)}</p><b>Theirs</b><p>${svpEsc(c)}</p>`).join(''), 'Use theirs', 'Keep mine', act);
     function _svpChoose(pid) {
-        const all = svpClash(pid), keys = Object.keys(all);
-        svpAskWhose(_svpOnShow(pid), keys.map(k => [_svpName(k) || k, _svpWords(k, all[k].mine), _svpWords(k, all[k].theirs)]), async mine => {
+        const all = svpClash(pid), keys = Object.keys(all), left = svpUnsaved(pid);
+        svpAskWhose(_svpOnShow(pid), keys.map(k => [_svpName(k) || k, _svpWords(k, all[k].mine) + _svpAskSays(left, k), _svpWords(k, all[k].theirs)]), async mine => {
             const p = _svpOnShow(pid), held = _calConflicts[pid]?.fields || {}, own = keys.filter(k => !held[k]);
             if (!p) return;
             const it = _svpStoreAll()[_svpKeyOf(pid)];
-            if (!mine) { if (own.length) svpLetGo(pid, own); _svpForget(pid, keys); }
+            if (!mine) { if (own.length) svpLetGo(pid, own); keys.forEach(k => _svpAskBack(_svpKeyOf(pid), k)); _svpForget(pid, keys); }
             else if (it) for (const k of own) it.was[k] = _svpNowOf(p, k);                       // seen, and still wanted
             if (own.length < keys.length) _calConflictResolve(pid, mine ? 'mine' : 'theirs');
             await _svpIn(pid);
@@ -626,10 +626,11 @@ import { svpRvKept } from './460-phone-kasper.js';
        and the words are in the box again when it is asked for once more. */
     const _svpAskOut = new Set();        // ids of the notes on their way
     const _svpAskWas = {};               // { box: note } that was taken back: the same words again are the same note
-    const _svpPartOf = k => k.replace('_status', '');
+    const _svpPartOf = k => /_status$/.test(k) ? k.slice(0, -7) : '';       // not the words of the caption
     const _svpAskIn = (p, c, note) => _calCommentsFor(p, c).some(m => m && [m.id, m.native_comment_id].includes(note.id));
     // The note that goes with this status, as long as it is not in. p: the post, to look whether it is.
     const _svpAskOf = (left, k, p) => { const a = left?.asks?.[_svpPartOf(k)]; return a && _svpSame(k, left.edits[k], 'Tweaks Needed') && !(p && _svpAskIn(p, _svpPartOf(k), a)) ? a : null; };
+    const _svpAskSays = (left, k) => { const a = _svpAskOf(left, k); return a ? ': ' + a.body : ''; };
     // Taken back: the words go to the box they came from.
     function _svpAskBack(id, k) {
         const c = _svpPartOf(k), it = _svpStoreAll()[id], a = it?.asks?.[c];
