@@ -383,10 +383,6 @@
         html.sv-phone-new body #sxrView .pocket-staff-samples-heading .thumb-workspace { order: -1; flex: 1; width: auto !important; justify-content: flex-start !important; padding: 0 !important; }
         html.sv-phone-new body #sxrView .thumb-workspace span { font-size: 21px !important; font-weight: 800 !important; letter-spacing: -.01em; color: var(--svp-ink); }
         html.sv-phone-new body #sxrView #calClientLinksWrap { display: none !important; }
-        html.sv-phone-new body .thumb-review-dock { right: 10px !important; left: 10px !important; bottom: var(--svp-room) !important; width: auto !important; border: 0 !important; border-radius: var(--svp-r) !important; background: var(--svp-lift) !important; box-shadow: 0 4px 18px var(--svp-shadow), inset 0 0 0 1px var(--svp-barline); }
-        html.sv-phone-new body .thumb-review-dock button { background: var(--svp-main) !important; color: var(--svp-onmain) !important; font-size: 15px !important; }
-        html.sv-phone-new body .thumb-review-dock small { font-size: 13px !important; }
-        html.sv-phone-new body #sxrView:has(~ .thumb-review-dock, .thumb-review-dock) #sxrBody { padding-bottom: 80px; }
         html.sv-phone-new body #sxrView .thumb-display { border: 0 !important; background: var(--svp-card) !important; }
         html.sv-phone-new body #sxrView .thumb-display button { background: none !important; color: var(--svp-soft) !important; }
         html.sv-phone-new body #sxrView .thumb-display button:is([aria-pressed=true], [aria-current=true], .active, .on) { background: var(--svp-lift) !important; color: var(--svp-ink) !important; }
@@ -615,7 +611,7 @@
         html.sv-phone-new body dialog.thumb-wl-filters .wl-client-search { grid-template-columns: 1fr !important; position: relative; }
         html.sv-phone-new body dialog.thumb-wl-filters .wl-client-search .wl-client-search-clear { position: absolute !important; top: 2px; right: 2px; }
         html.sv-phone-new body dialog.thumb-wl-filters .wl-client-search input { width: 100% !important; max-width: none !important; padding: 0 16px !important; border: 0 !important; border-radius: var(--svp-r) !important; background: var(--svp-card) !important; box-shadow: none !important; outline-offset: -2px; font-size: 16px !important; }
-        html.sv-phone-new body dialog.thumb-wl-filters .wl-client-search input::placeholder { color: var(--svp-ink); font-size: 16px !important; font-weight: 500; opacity: 1; }
+        html.sv-phone-new body dialog.thumb-wl-filters .wl-client-search input::placeholder { color: var(--svp-ink) !important; font-size: 16px !important; font-weight: 500 !important; opacity: 1; }
         /* ---- Lists under a search box: rows a thumb can hit, and no empty list ---- */
         html.sv-phone-new body #content :is(.search-suggestion, .linear-search-suggestion) { min-height: 48px; box-sizing: border-box; font-size: 16px; }
         html.sv-phone-new body #content :is(.search-dropdown, .linear-search-dropdown) { border-radius: var(--svp-r); background: var(--svp-lift); box-shadow: 0 10px 40px var(--svp-shadow), inset 0 0 0 1px var(--svp-barline); }
@@ -885,6 +881,11 @@
         html.sv-phone-new body #sxrView .cal-review-card .kcard-pending { font-size: 15px !important; line-height: 1.45; }
         html.sv-phone-new body #sxrView .cal-review-card :is(.kcard-open-sheet, .kcard-expand-btn) { min-height: 44px; border: 0 !important; border-radius: var(--svp-r) !important; background: var(--svp-second) !important; color: var(--svp-ink) !important; font-size: 15px !important; font-weight: 700; }
         html.sv-phone-new body #sxrView .cal-review-card .kcard-open-sheet svg { display: none; }
+        /* A sample that waits is one row with its arrow; the way to the Sheet comes with the open one. */
+        html.sv-phone-new body #sxrView .cal-review-card:not(.expanded) .kcard-strip { grid-template-columns: auto minmax(0, 1fr) 44px !important; }
+        html.sv-phone-new body #sxrView .cal-review-card:not(.expanded) .kcard-actions { grid-column: 3 !important; grid-row: 1 !important; align-self: center; margin: 0 !important; padding: 0 !important; border: 0 !important; }
+        html.sv-phone-new body #sxrView .cal-review-card:not(.expanded) .kcard-open-sheet { display: none !important; }
+        html.sv-phone-new body #sxrView .cal-review-card .kcard-expand-btn { background: none !important; color: var(--svp-soft) !important; }
         /* The page itself stands still, only the samples move: scrolled away, it took Back and More of an opened sample under the header. */
         html.sv-phone-new:not(.svp-own) body > #mainWrap:has(> #content > #sxrView[data-thumb-collection]) { padding-bottom: 0 !important; }
         html.sv-phone-new body #sxrView[data-thumb-collection] .thumb-detail-head { border: 0; padding: 4px 0 8px; }
@@ -898,7 +899,9 @@
         html.sv-phone-new body #content dialog.thumb-wl-filters .workload-pills { border: 0; background: var(--svp-card) !important; }
         html.sv-phone-new body #content dialog.thumb-wl-filters .workload-pills button { background: none !important; color: var(--svp-soft) !important; font-size: 15px !important; }
         html.sv-phone-new body #content dialog.thumb-wl-filters .workload-pills button.active { background: var(--svp-main) !important; color: var(--svp-onmain) !important; }
-        html.sv-phone-new body dialog.thumb-wl-filters .wl-client-search::after { content: ''; position: absolute; right: 14px; top: 14px; width: 20px; height: 20px; pointer-events: none; background: var(--svp-soft); -webkit-mask: var(--svp-i-down) center / contain no-repeat; mask: var(--svp-i-down) center / contain no-repeat; }
+        html.sv-phone-new body dialog.thumb-wl-filters :is(.wl-client-search, .wl-dropdown .dropdown-trigger)::after { content: ''; position: absolute; right: 14px; top: 14px; width: 20px; height: 20px; pointer-events: none; background: var(--svp-soft); -webkit-mask: var(--svp-i-down) center / contain no-repeat; mask: var(--svp-i-down) center / contain no-repeat; }
+        html.sv-phone-new body dialog.thumb-wl-filters .wl-dropdown .dropdown-trigger { position: relative; }
+        html.sv-phone-new body dialog.thumb-wl-filters .wl-dropdown .dd-arrow { display: none; }
         html.sv-phone-new body dialog.thumb-wl-filters .wl-client-search:has(input:not(:placeholder-shown))::after { display: none; }
         /* SyncLinear: letters and icons of the other pages, and no line that repeats the header. */
         html.sv-phone-new body #prodRoot .prod-topbar:not(.prod-detail-top) { position: absolute; z-index: 3; right: 4px; top: 52px; width: auto; height: 44px; min-height: 0; padding: 0 !important; background: none !important; }
@@ -972,7 +975,7 @@
         html.sv-phone-new body #content .workload-view[data-thumb-wl-queue] .thumb-wl-nav { display: none !important; }
         html.sv-phone-new body #content .thumb-wl-period { display: none; }
         html.sv-phone-new body dialog.thumb-wl-filters > [data-thumb-wl-refresh] { display: block; width: 100%; min-height: 48px; margin-top: 12px; border: 0; background: none; color: var(--svp-ink); font: 700 16px/1.2 'Plus Jakarta Sans', system-ui, sans-serif; }
-        @media (max-width: 359px) { html.sv-phone-new body #content .workload-view .thumb-wl-header strong { font-size: 17px; } html.sv-phone-new body #content .workload-view[data-thumb-workload] .thumb-wl-header [data-thumb-wl-step] { min-width: 38px; } }
+        @media (max-width: 359px) { html.sv-phone-new body #content .workload-view .thumb-wl-header strong { font-size: 16px; } html.sv-phone-new body #content .thumb-wl-header .thumb-wl-now { margin: 0 2px 0 8px; } html.sv-phone-new body #content .workload-view[data-thumb-workload] .thumb-wl-header [data-thumb-wl-step] { min-width: 38px; } }
         /* Its Week: the rows of the Agenda, day under day. */
         html.sv-phone-new body #content .workload-calendar-module .workload-toolbar { display: none; }
         html.sv-phone-new body #content .wl-week h2 { margin: 0; padding: 14px 0 0; font-size: 21px; font-weight: 800; letter-spacing: -.01em; line-height: 1.3; color: var(--svp-ink); }
@@ -1177,7 +1180,7 @@
         html.sv-phone-new body #content .srp-report-client { font-size: 17px; }
         html.sv-phone-new body #content .uf-copy.uf-copy { min-height: 44px; padding: 0; background: none !important; font-size: 16px !important; font-weight: 700; }
         html.sv-phone-new body #prodRoot :is(.prod-subbar, .prod-group) { border: 0; }
-        html.sv-phone-new body #sxrView .thumb-create { min-height: 48px; padding: 0 22px; border: 0; background: var(--svp-second); color: var(--svp-ink); font-size: 16px; font-weight: 700; }
+        html.sv-phone-new body #sxrView .thumb-create { min-height: 48px; padding: 0 22px; border: 0 !important; background: var(--svp-second) !important; color: var(--svp-ink); font-size: 16px !important; font-weight: 700; }
         html.sv-phone-new body #prodRoot .prod-assets-save { padding: 0 16px; border-radius: 11px; background: var(--svp-main); color: var(--svp-onmain); font-weight: 700; }
         html.sv-phone-new body #prodRoot .prod-assets-input:focus { box-shadow: inset 0 0 0 2px var(--svp-ink); }
         html.sv-phone-new body .cal-import-overlay .cc-field :is(input:not([type=hidden]), textarea, .cc-select-trigger) { min-height: 48px; border-color: transparent; border-radius: var(--svp-r); background: var(--svp-card); font-size: 16px; }

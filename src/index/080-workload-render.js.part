@@ -2693,7 +2693,7 @@ import { _prodApplyGatewayRow } from './230-production-create-comments.js';
             const id = wlPhone.person, queue = sorted(rows.filter(s => (s.assigneeId || '') === id));
             const roster = wlState.editorRoster.find(r => r.id === id);
             const name = wlDisplayName(queue[0]?.assigneeName || roster?.name) || 'Unassigned';
-            host.innerHTML = '<div class="thumb-wl-queue-head"><button type="button" data-thumb-wl-back aria-label="Back to agenda">‹</button><div><h2>'+wlEscape(name)+'</h2><small>'+queue.length+' active items · all dates</small></div></div>'+ (queue.length ? queue.map(item).join('') : '<p class="thumb-wl-empty">No active work for these filters.</p>');
+            host.innerHTML = '<div class="thumb-wl-queue-head"><button type="button" data-thumb-wl-back aria-label="Back to agenda">‹</button><div><h2>'+wlEscape(name)+'</h2><small>'+queue.length+(globalThis.svPhoneNew?.() ? ' open' : ' active items · all dates')+'</small></div></div>'+ (queue.length ? queue.map(item).join('') : '<p class="thumb-wl-empty">No active work for these filters.</p>');
             return;
         }
         const monday = wlDefaultWeekStartISO(date);

@@ -570,7 +570,12 @@ function ok(c, m) { if (!c) { failures.push(m); console.error('FAIL  ' + m); } e
     ok(await shown('#wlView .svp-oldfail, .workload-view .svp-oldfail') === 1 && !await shown('.thumb-wl-header'), 'Workload that did not load says so once, without empty dates over it');
     // The lab has no board, so it gets one that loaded, with one piece of work today.
     const board = () => p5.evaluate(() => { const day = wlWorkloadTodayISO(); wlState.error = null; wlState.loading = false; wlState.planStatus = 'ready'; const work = { id: 'w1', identifier: 'VID-1', title: 'One video', assigneeId: 'e1', assigneeName: 'Editor One', clientName: 'Client One', teamKey: 'VID', teamName: 'Video', dueDate: day, workloadUnits: 1 }; wlState.allActiveSubs = [work]; wlState.calendarByDate = new Map([[day, [work]]]); renderWorkloadAll(); });
-    await board(); await p5.evaluate(() => document.querySelector('[data-thumb-wl-mode=week]').click()); await board(); await sleep(400);
+    await board(); await sleep(300);
+    const agenda = await p5.evaluate(() => { const c = document.querySelector('.thumb-wl-content'), w = document.querySelector('.thumb-wl-week'), a = document.querySelector('.thumb-wl-agenda'), y = () => Math.round(w.getBoundingClientRect().top), row = document.querySelector('.thumb-wl-person').innerText.replace(/\s+/g, ' '), was = y();
+      a.insertAdjacentHTML('beforeend', '<div class="lab-tall" style="order:9;flex:none;height:1500px"></div>'); c.scrollTop = 40; const at = [c.scrollTop, y()]; c.scrollTop = 1e6; at.push(y()); a.querySelector('.lab-tall').remove(); c.scrollTop = 0; return { row, was, at }; });
+    ok(agenda.at[0] === 40 && agenda.at[1] === agenda.was && agenda.at[2] === agenda.was, `the days of Workload stay under the week while the list goes by (${JSON.stringify(agenda)})`);
+    ok(/Editor One 1 planned/.test(agenda.row) && agenda.row.match(/\d+/g).length === 1, 'a person in it has one number, and it says what it counts');
+    await p5.evaluate(() => document.querySelector('[data-thumb-wl-mode=week]').click()); await board(); await sleep(400);
     ok(await shown('.wl-week .thumb-wl-person') === 1 && await shown('.thumb-wl-header') === 1, 'a day with work shows who does it, one line each, under the dates');
     const wl = await p5.evaluate(() => { const y = (q) => document.querySelector(q)?.getBoundingClientRect(); return { tabs: y('.thumb-wl-nav')?.top, week: document.querySelector('.thumb-wl-header strong').textContent, boxes: document.querySelectorAll('.workload-day').length, at: document.querySelector('.thumb-wl-content')?.scrollTop }; });
     ok(wl.tabs >= 44 && wl.tabs < 120 && /\d+ to \d+/.test(wl.week) && !wl.boxes && !wl.at, `the Week of Workload opens from the top, with its tabs and its dates, and no empty boxes (${JSON.stringify(wl)})`);
@@ -581,9 +586,19 @@ function ok(c, m) { if (!c) { failures.push(m); console.error('FAIL  ' + m); } e
     const tabs = S.ctx.pages().length, link = await p5.evaluate(() => { const a = [...document.querySelectorAll('.workload-popover.open a[target=_blank]')].find((e) => /prod=1/.test(e.href)); a?.click(); return !!a; });
     await sleep(900);
     ok(link && S.ctx.pages().length === tabs && await p5.evaluate(() => currentNav) === 'production', 'a piece of work in the Week opens in place, not in a second app');
+    ok(!await p5.evaluate(() => document.querySelectorAll('[onclick*=_prodOpenArchiveRepair]').length), 'SyncLinear on a phone has no button for the office tool');
+    const team = await p5.evaluate(() => { _prodOpenTeamScopeMenu({ preventDefault() {}, stopPropagation() {}, currentTarget: document.body, target: document.body }); const n = document.querySelector('.prod-pop'), t = [n?.innerText.replace(/\s+/g, ' '), n?.querySelectorAll('svg[data-n]').length].join(' / '); _prodClearLayer(); return t; });
+    ok(team === 'Team All teams Video Graphics / 3', `its sheet for the team has our words and signs (${team})`);
+
+    await go('sample-reviews'); await p5.locator('#sxrView [aria-label="More options"]').filter({ visible: true }).first().click(); await sleep(500);
+    const dots = await p5.evaluate(() => [...document.querySelectorAll('#svp > .svp-sheet .svp-row')].map((n) => n.innerText).join(' / '));
+    ok(/Copy the link for the client/.test(dots) && !/mode|colours|size|out/i.test(dots) && !await p5.evaluate(() => document.querySelector('dialog[open]')), `the three dots of Samples open a short sheet (${dots})`);
+    await p5.goBack(); await sleep(500);
 
     let dead = true;
-    await p5.route(/functions\/v1\/crm-leads/, (route) => route.fulfill({ status: dead ? 500 : 200, contentType: 'application/json', headers: { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*' }, body: JSON.stringify(dead ? { ok: false } : { ok: true, people: [], due_people: [], calls_passed: [], sends_today: [], sequences: [], n8n: [], rows: [] }) }));
+    await p5.route(/functions\/v1\/crm-leads/, (route) => route.fulfill({ status: dead ? 500 : 200, contentType: 'application/json', headers: { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*' }, body: JSON.stringify(dead ? { ok: false } : { ok: true, people: [], due_people: [], calls_passed: [], sends_today: [], sequences: [], n8n: [], sources: [],
+      rows: /"ads"/.test(route.request().postData() || route.request().url()) ? [{ id: 'a1', name: 'A Very Long Made Up Name That Goes On', email: 'made.up@example.invalid', calendar: 'One Strategy Call', ad: 'Ad 1', booked_at: '2026-12-20T10:00:00Z', call_at: '2026-12-22T10:00:00Z', status: 'booked', instagram: '', test: false, answers: [] }]
+        : /"report"/.test(route.request().postData() || route.request().url()) ? [{ source_id: null, people: 40, form: 30, booked: 20, showed: 10, won: 5 }] : [] }) }));
     await go('leads');
     const leads = () => p5.evaluate(() => ({ fails: document.querySelectorAll('#crmPage [role=alert], .crm-sad').length, asks: /\?/.test(document.querySelector('.crm-home-tiles').textContent), high: [...document.querySelectorAll('.crm-home-tile')].map((b) => Math.round(b.offsetHeight)).join() }));
     const bad = await leads(); dead = false;
@@ -592,6 +607,10 @@ function ok(c, m) { if (!c) { failures.push(m); console.error('FAIL  ' + m); } e
     const good = await leads();
     ok(!good.fails && good.high === bad.high, `Try again fills the same tiles, in the same size (${JSON.stringify(good)})`);
     ok(await p5.evaluate(() => { const n = document.querySelector('.crm-crumbs'); return n.scrollWidth <= n.clientWidth + 4 || n.hasAttribute('data-more-right'); }), 'its sections fit, or fade where they go on');
+    const lead = async (tab) => { await p5.evaluate((t) => _crmGo(t), tab); await sleep(900); return p5.evaluate(() => { const m = document.querySelector('#crmPage'); return { words: m.innerText.replace(/\s+/g, ' '), tables: m.querySelectorAll('table').length, wide: [...m.querySelectorAll('.crm-ad *, .crm-src *')].filter((e) => e.getBoundingClientRect().right > innerWidth).length }; }); };
+    const ads = await lead('ads'), report = await lead('report');
+    ok(/Booked Call with Kasper/.test(ads.words) && /Ad 1, came in/.test(ads.words) && !ads.tables && !ads.wide, 'Ads is one row per person, with the status, the call and the ad, nothing cut');
+    ok(/40 people/.test(report.words) && /10 Showed up|Showed up 10/.test(report.words) && /Signed/.test(report.words) && !report.tables && !report.wide, 'Report is one block per source, all four steps in sight');
 
     // A review (455), given its posts by hand: the next post hangs beside this one under the finger, a second quick push counts,
     // 'on' goes to the part that still waits before it leaves the post, and the box for a change keeps its width above a keyboard.
