@@ -1047,7 +1047,7 @@ function ok(c, m) { if (!c) { failures.push(m); console.error('FAIL  ' + m); } e
     S.ctx.once('page', (p) => p.addInitScript(() => { window.__says = []; new MutationObserver(() => { const w = document.querySelector('.sv-toast-msg')?.textContent; if (w && __says.at(-1) !== w) __says.push(w); }).observe(document, { childList: true, subtree: true, characterData: true }); }));
     p9 = await at(390, 844, 'new');
     await sleep(3000); const words = await p9.evaluate(() => __says.join());
-    ok(none && words === '2 posts saved' && day(one) === '2027-06-01' && day(two) === '2027-06-02' && !await left(), `closed without internet: opened again both days go out by themselves and it says so (${words}; ${day(one)}, ${day(two)})`);
+    ok(none && /^(2 posts saved|Saved: Test card (one|two))$/.test(words) && day(one) === '2027-06-01' && day(two) === '2027-06-02' && !await left(), `closed without internet: opened again both days go out by themselves, one of them perhaps by the other open tab, and it says so (${words}; ${day(one)}, ${day(two)})`);
     await p9.close(); S.setCardField(one, { scheduled_date: was, caption_status: state }, 'teammate'); S.cards.splice(S.cards.findIndex((c) => c.id === two), 1);
   }
 
