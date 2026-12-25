@@ -60,6 +60,7 @@ import { _isClientLink } from './260-production-refresh-boot.js';
        Only the tokened client link uses it (the hand-off lines in 170 and 190
        are guarded by _isClientLink). Staff saves are unchanged. */
     const CLIENT_REVIEW_QUEUE_KEY = 'sv-client-review-queue-v1';
+    const CLIENT_REVIEW_REFUSED_KEY = 'sv-client-review-refused-v1';
     const CLIENT_REVIEW_QUEUE_RETRY_MS = [3000, 6000, 12000, 24000, 45000, 60000];
     const CLIENT_REVIEW_QUEUE_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
     // An answer kept before 22 Dec 2026 does not say what the person saw, so it is held as long as it was then.
@@ -107,6 +108,14 @@ import { _isClientLink } from './260-production-refresh-boot.js';
     function _crqKeepWords(entry) {
         if (entry.kind === 'request') _crqPut(Object.assign({}, entry, { kind: 'words', comp: entry.comp + '|' + entry.actionId, on: entry.comp }));
         else if (entry.note) _crqPut(Object.assign({}, entry, { keepStatus: true, edits: { caption: entry.edits.caption }, comp: 'caption|' + entry.note.id, on: 'caption' }));
+    }
+    /* An answer that was not saved after all. The new phone interface (470) says so on the part and puts the words back, also
+       on a later visit: written down first, because its file may not be here yet, or the page closes in this very moment. */
+    function _crqGiveBack(entry, why) {
+        if (!window.svPhoneNew?.()) return;
+        const back = Object.assign({}, entry, { client: _crqSlug(), why: String(why || ''), refusedAt: Date.now() });
+        try { localStorage.setItem(CLIENT_REVIEW_REFUSED_KEY, JSON.stringify((JSON.parse(localStorage.getItem(CLIENT_REVIEW_REFUSED_KEY)) || []).concat(back).slice(-60))); window.svpTell('unsent'); }
+        catch (e) { window.svpTell('unsent', back); }
     }
     function _crqMine() {
         const slug = _crqSlug();
@@ -389,13 +398,14 @@ import { _isClientLink } from './260-production-refresh-boot.js';
             _crqSchedule();
             return true;
         }
+        if (!_crqRun.moved.has(key) && !_crqApprovalSourcePending(entry)) _crqGiveBack(entry, errorText);
         _crqDrop(pid, comp);
         if (entry.kind === 'request') _crqRefusedRequest(entry);
         _crqTakeBackEdit(entry);
         if (_crqApprovalSourcePending(entry)) _crqTellSavedSyncing();
         else if (_crqIsConnectionFailure(errorText)) _crqTellExpired(entry);
         // The review page says it on the part itself, with the words kept and Try again: no dialog on top.
-        else if (_crqRun.moved.has(key)) _crqQuiet();
+        else if (_crqRun.moved.has(key) || window.svPhoneNew?.()) _crqQuiet();
         else if (typeof svRsStageOn === 'function' && svRsStageOn(pid) && (entry.note || svRsClientPolishOn(calState.client))) _crqQuiet();
         else {
             const words = _calCrqClientWords(errorText);
@@ -546,6 +556,7 @@ import { _isClientLink } from './260-production-refresh-boot.js';
                 if (_crqRun.inflight.has(entry.pid + '|' + entry.comp)) continue;
                 if (_crqExpired(entry)) {
                     const approvalSaved = _crqApprovalSourcePending(entry);
+                    if (!approvalSaved) _crqGiveBack(entry);
                     _crqDrop(entry.pid, entry.comp);
                     if (entry.kind === 'approve' && !approvalSaved) _crqUnapply(entry, null);
                     else _crqSaving(entry, false);
@@ -704,6 +715,7 @@ import { _isClientLink } from './260-production-refresh-boot.js';
                     Object.assign(post, { [comp + '_status']: row[comp + '_status'], [comp + '_status_at']: row[comp + '_status_at'] });
                     _calReviewState.saving[key] = false;
                 }
+                if (!noted) _crqGiveBack(entry);
                 if (!noted) _crqTell('Your change request was not saved', 'The post had already moved on. Please tell your team directly.' + _crqWords(entry));
                 else if (!quiet) _crqTellNoted();
                 else _crqQuiet();
@@ -738,6 +750,7 @@ import { _isClientLink } from './260-production-refresh-boot.js';
             _calReviewState.drafts[key] = _calReviewState.errors[key] = '';
             delete _calReviewState.draftActionIds[key];
             delete _calReviewState.errorActionIds[key];
+            window.svpTell?.('unsent', { noted: entry.actionId, pid: entry.pid, comp: entry.comp });
             _crqTellNoted();
             _calRenderBody({ preserveScroll: true });
         } catch (e) {}

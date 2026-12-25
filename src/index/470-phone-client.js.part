@@ -25,7 +25,7 @@ import { svpChanged, svpReview } from './455-phone-review.js';
        Nothing here saves by itself: answers go through the Calendar's review (190) and its queue (185), notes through the
        note outbox (190), captions through 170, suggested posts through 175, scraps through 197.
        calState.view is always the place on screen: what a client may see of an unfinished post depends on it (170). */
-    const _svpC = { root: null, client: '', r: null, one: null, thread: null, step: null, last: 'organizer', seen: new Set(), acted: new Set(), day: '', want: '', again: 0, busy: 0, top: true, pen: null, lost: new Set(), noted: new Set(), sent: false, tap: null, quiet: 0, slide: null, soon: 0, back: null };
+    const _svpC = { root: null, client: '', r: null, one: null, thread: null, step: null, last: 'organizer', seen: new Set(), acted: new Set(), day: '', want: '', again: 0, busy: 0, top: true, pen: null, lost: new Set(), noted: new Set(), sent: false, now: new Set(), tap: null, quiet: 0, slide: null, soon: 0, back: null };
     const svpCWait = ms => new Promise(done => setTimeout(done, ms));
     const svpCOnReview = () => calState.view === 'review';
 
@@ -40,6 +40,37 @@ import { svpChanged, svpReview } from './455-phone-review.js';
         for (const k in all) if (Date.now() - all[k].at > 12096e5) delete all[k];
         try { localStorage.setItem(SVP_C_WORDS, JSON.stringify(all)); } catch (e) {}
         return text;
+    }
+
+    /* An answer that was not saved after all (185 wrote it down): the part says so until it is answered again, also after
+       the page was closed, and the words are back in the box. The same words sent again are the same request. */
+    const SVP_C_BACK = 'sv-client-review-refused-v1';
+    const svpCUnsent = K => { try { return JSON.parse(svpCWords(K + '|unsent')); } catch (e) { return null; } };
+    // A new version since then is a new question.
+    const svpCStill = (p, part) => { const no = svpCUnsent(p.id + '|' + part); return no && !(Date.parse(p[part + '_status_at']) > no.at) ? no : null; };
+    function svpCGiveBack(d) {
+        const slug = calClientSlug(calState.client);
+        if (!slug) return;
+        if (d?.noted) {
+            const K = d.pid + '|' + d.comp, no = svpCUnsent(K);
+            if (no?.id === d.noted) { svpCWords(K + '|unsent', ''); if (svpCWords(K) === no.words) svpCWords(K, ''); }
+            return;
+        }
+        let all = d ? [d] : [];
+        try { const kept = JSON.parse(localStorage.getItem(SVP_C_BACK)) || [], mine = kept.filter(e => e.client === slug); if (mine.length) { all = all.concat(mine); localStorage.setItem(SVP_C_BACK, JSON.stringify(kept.filter(e => e.client !== slug))); } } catch (e) {}
+        for (const e of all) {
+            const part = e.on || e.comp, K = e.pid + '|' + part, words = String(e.body || '').trim(), has = svpCWords(K);
+            if (words && !has.includes(words)) svpCWords(K, has ? words + '\n\n' + has : words);
+            const say = words ? 'Your request was not sent. Your words are kept, please send it again.' : e.note ? 'Your caption was not saved. Please look at it again.' : _calCrqClientWords(e.why).whole ? svpCWhy(e.why) : `Your approval of the ${svpCName(svpPost(e.pid) || {}, part).toLowerCase()} was not saved. Please try again.`;
+            svpCWords(K + '|unsent', JSON.stringify({ at: e.refusedAt, id: e.actionId, words, say }));
+            if (!_svpC.now.has(K)) setTimeout(svpCTellUnsent, 900, e.pid, part);        // the words can still arrive as a message (185)
+        }
+    }
+    // Not looking at it: said wherever they are, with the way there.
+    function svpCTellUnsent(pid, part) {
+        const p = svpPost(pid), no = p && svpCState(p, part) === 'wait' && svpCStill(p, part), r = _svpC.one || (svpCOnReview() ? _svpC.r : null);
+        if (!no || (r && r.id === String(pid) && r.part === part)) return;
+        svpSay(no.words ? 'Your request was not sent' : 'Your answer was not saved', 'Show', () => window.svpStep.leave(() => { svpCGo('review'); _svpC.r?.go(String(pid), part); }), 12000);
     }
 
     /* ---- a post, in the client's words ---- */
@@ -93,7 +124,7 @@ import { svpChanged, svpReview } from './455-phone-review.js';
             open[part] = !shut || st === 'wait';
             const held = _calCrqHeld(pid, part), hold = open[part] ? '' : st === 'chg' ? 'Your team is making the change' : 'Your team is still working on this';
             parts.push({ key: part, label: svpCName(p, part), st, hold, yes: 'Approve ' + svpCName(p, part).toLowerCase(), no: st === 'wait' || api?.canReopen(p, part) ? 'Ask for a change' : '',
-                say: part === 'caption' && svpTrouble(pid) === 'fail' && svpCWords(pid + '|caption-words') ? 'Your new words were not saved yet' : S.errors[K] ? st === 'wait' ? svpCWhy(S.errors[K]) : '' : held ? 'Waiting for your internet. It is sent by itself.' : noted ? 'Your words went to your team as a message.' : hold ? '' : st === 'ok' ? (svpOut(p) ? 'Posted' : svTrialOffCalendar(p) ? 'A trial, for people who do not follow you yet' : 'Approved') : st === 'chg' ? 'You asked for a change. Your team is on it.' : kept });
+                say: part === 'caption' && svpTrouble(pid) === 'fail' && svpCWords(pid + '|caption-words') ? 'Your new words were not saved yet' : st === 'wait' && !S.saving[K] && svpCStill(p, part) ? svpCStill(p, part).say : S.errors[K] ? st === 'wait' ? svpCWhy(S.errors[K]) : '' : held ? 'Waiting for your internet. It is sent by itself.' : noted ? 'Your words went to your team as a message.' : hold ? '' : st === 'ok' ? (svpOut(p) ? 'Posted' : svTrialOffCalendar(p) ? 'A trial, for people who do not follow you yet' : 'Approved') : st === 'chg' ? 'You asked for a change. Your team is on it.' : kept });
         }
         // The locks (170) go by status. What they just answered stays in view, and a part that is not theirs yet never shows.
         const as = (part, off) => open[part] ? Object.assign({}, p, { [part + '_status']: 'Client Approval' }) : review ? Object.assign({}, p, off) : p;
@@ -114,10 +145,12 @@ import { svpChanged, svpReview } from './455-phone-review.js';
         const p = svpPost(pid);
         if (!p) return 'This post is no longer on your calendar.';
         const had = _svpC.acted.has(K);
-        _svpC.acted.add(K); _svpC.noted.delete(K); S.errors[K] = '';
-        if (run(p, K, S) === false || !(S.saving[K] || S.errors[K])) { if (!had) _svpC.acted.delete(K); const why = off(p); svpCPaint(); return why; }
+        _svpC.acted.add(K); _svpC.noted.delete(K); _svpC.now.add(K); S.errors[K] = '';
+        if (run(p, K, S) === false || !(S.saving[K] || S.errors[K])) { _svpC.now.delete(K); if (!had) _svpC.acted.delete(K); const why = off(p); svpCPaint(); return why; }
         let held = false;
         while (S.saving[K] && !(held = _calCrqHeld(pid, part))) await svpCWait(40);
+        _svpC.now.delete(K);
+        if (!S.errors[K]) svpCWords(K + '|unsent', '');
         if (held && !_svpC.one && !svpCOnReview()) svpSay('No internet. Your answer is kept.', '', null, 3000);        // Review and an opened post say it themselves, above the buttons
         svpCPaint();
         if (S.errors[K]) return svpCWhy(S.errors[K]);
@@ -143,7 +176,8 @@ import { svpChanged, svpReview } from './455-phone-review.js';
             api?.takeBack(p, part);
             if (S.saving[K]) return false;
             const named = api?.change(p, part, text) || '', words = named || text;
-            if (S.drafts[K] !== words) delete S.draftActionIds[K];        // the same words again are the same request
+            const no = svpCUnsent(K);
+            if (no?.id && no.words === words) S.draftActionIds[K] = no.id; else if (S.drafts[K] !== words) delete S.draftActionIds[K];        // the same words again are the same request
             S.drafts[K] = words;
             _calReviewRequestTweak(pid, part, named ? { keepStatus: true } : undefined);
         }, () => {
@@ -510,6 +544,7 @@ import { svpChanged, svpReview } from './455-phone-review.js';
         if (b && (n || !window.svpEarly.live())) { b.hidden = !n; b.textContent = n; }        // before the posts are here: the number the first drawing gave (030)
         svpAll('.svp-c-bar button').forEach(x => { if ((x.dataset.cGo === 'review') === review) x.setAttribute('aria-current', 'page'); else x.removeAttribute('aria-current'); });
         if (review) svpCReview(); else { window.svpEarly.stop(); if (!_svpC.one) svpToastAt(92); svpCCalendar(); }
+        if (svpCMine().length) svpCGiveBack();
         // A message that failed on an earlier visit goes once more by itself; after half a day the person decides.
         if (!_svpC.sent && svpCMine().length && !C.loading) { _svpC.sent = true; for (const p of svpCMine()) for (const e of _noteOutboxFor(p.id, x => Date.now() - x.at < 432e5)) if (e.state === 'failed') setTimeout(_noteOutboxRetry, 0, e.id); }
         if (_svpC.one?.paint) _svpC.one.paint();
@@ -555,10 +590,11 @@ import { svpChanged, svpReview } from './455-phone-review.js';
             size: svpCPaint,
             open(pid) { svpCOpen(pid); },
             ask: svpCQuestion,
-            wipe() { Object.assign(_svpC, { root: null, client: '', r: null, one: null, thread: null, step: null, day: '', top: true, pen: null, sent: false }); _svpC.seen.clear(); _svpC.acted.clear(); _svpC.noted.clear(); _svpC.lost.clear(); clearTimeout(_svpC.again); },
+            wipe() { Object.assign(_svpC, { root: null, client: '', r: null, one: null, thread: null, step: null, day: '', top: true, pen: null, sent: false }); _svpC.seen.clear(); _svpC.acted.clear(); _svpC.noted.clear(); _svpC.lost.clear(); _svpC.now.clear(); clearTimeout(_svpC.again); },
         });
         svpOn((kind, d) => {
             if (kind === 'notes') svpCThreadPaint();
+            if (kind === 'unsent') svpCGiveBack(d);
             if (kind === 'save' && _svpC.pen) setTimeout(() => _svpC.pen?.look(), 150);      // the save itself is over a moment later
             // An answer says it on its own part; anything else that did not save says it here.
             const S = _calReviewState, mine = k => k.startsWith(d.pid + '|');
