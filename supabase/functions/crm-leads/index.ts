@@ -800,7 +800,7 @@ async function commasAll(key: string) {
     const rows = Array.isArray(d.data) ? d.data : d.data && (d.data.transactions || d.data.data);
     if (!Array.isArray(rows)) throw new Error("unexpected_answer");
     out.push(...rows);
-    if (rows.length < 100) return out;
+    if (!(d.data.pagination ? d.data.pagination.has_more : rows.length === 100)) return out;
   }
   throw new Error("too_many_pages");
 }
@@ -811,6 +811,9 @@ async function readPayments(db: SupabaseClient, facts: Facts, people: unknown[],
   if (paymentsRunning) return;
   paymentsRunning = true;
   try {
+    const meta = facts.find((f) => f.kind === "meta" && f.key === "hub"), started = new Date().toISOString();
+    const mark = async (more: Record<string, unknown>) => { if (meta) must(await db.from("crm_hub_facts").update({ data: { ...meta.data, payments_tried_at: started, ...more }, updated_at: started }).eq("kind", "meta").eq("key", "hub")); };
+    await mark({});
     const stripe = Deno.env.get("STRIPE_READ_KEY") || "", commas = Deno.env.get("COMMAS_API_KEY") || "";
     const since = Math.floor(Date.now() / 1000) - 60 * 86400;
     const got = await Promise.allSettled([
@@ -820,8 +823,7 @@ async function readPayments(db: SupabaseClient, facts: Facts, people: unknown[],
     const payments = got.flatMap((g) => (g.status === "fulfilled" ? g.value : []));
     const rows = paymentRows({ payments, facts, people, clients }), at = new Date().toISOString();
     for (let i = 0; i < rows.length; i += 200) must(await db.from("crm_hub_facts").upsert(rows.slice(i, i + 200).map((r) => ({ ...r, updated_at: at })), { onConflict: "kind,key" }));
-    const meta = facts.find((f) => f.kind === "meta" && f.key === "hub");
-    if (meta && got.every((g) => g.status === "fulfilled")) must(await db.from("crm_hub_facts").update({ data: { ...meta.data, payments_to: at.slice(0, 10), payments_synced_at: at }, updated_at: at }).eq("kind", "meta").eq("key", "hub"));
+    if (got.every((g) => g.status === "fulfilled")) await mark({ payments_to: at.slice(0, 10), payments_synced_at: at });
     console.log(JSON.stringify({ fn: "crm-leads", action: "payments", stripe: got[0].status === "fulfilled" ? "ok" : payReason(got[0].reason), commas: got[1].status === "fulfilled" ? "ok" : payReason(got[1].reason), read: payments.length, saved: rows.length }));
   } catch (e) {
     console.error(JSON.stringify({ fn: "crm-leads", action: "payments", error: errCode(e) }));

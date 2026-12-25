@@ -105,7 +105,9 @@ import { _calEsc, _calEscAttr } from './131-core-html.js';
         const timeView = view !== 'paths';
         /* The stretch of time on screen. The list keeps its own; a client opens on their whole time with us. */
         const whole = one ? hubWhole(one) : { a: D.first, b: D.now };
-        const T = one ? { a: whole.a, b: whole.b, y: 0, range: 0 } : K;
+        // Drawn again with fresher numbers: the same client keeps the stretch that was on screen.
+        const T = !one ? K : K.one && K.one.key === one.key ? K.one : { key: one.key, a: whole.a, b: whole.b, y: 0, range: 0 };
+        K.one = one ? T : null;
 
         let W = 0, H = 0, dpr = 1, LX = 176, hits = [], mx = -1, my = -1, asked = false, anim = 0, picked = -1, tapped = false, colours = {}, hover = null, lay = null;
         const X = d => LX + (d - T.a) / (T.b - T.a) * (W - LX - 4);

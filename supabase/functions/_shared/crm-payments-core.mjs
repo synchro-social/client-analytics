@@ -13,9 +13,12 @@ export const TEST_AMOUNT = 2;
 /** How old the payments may be before opening the page reads them again. */
 export const PAYMENTS_STALE_MS = 6 * 3600 * 1000;
 
+/** After a try that failed, or while one is running, wait this long before the next. */
+export const PAYMENTS_RETRY_MS = 30 * 60 * 1000;
+
 export function paymentsStale(meta, now) {
-  const at = Date.parse(text(meta && meta.payments_synced_at));
-  return !(at > 0) || now - at > PAYMENTS_STALE_MS;
+  const older = (v, ms) => { const at = Date.parse(text(v)); return !(at > 0) || now - at > ms; };
+  return older(meta && meta.payments_synced_at, PAYMENTS_STALE_MS) && older(meta && meta.payments_tried_at, PAYMENTS_RETRY_MS);
 }
 
 /** The invoice a Stripe charge paid: same customer and amount, nearest in time (charges no longer name it). */
@@ -28,7 +31,7 @@ function invoiceOf(charge, invoices) {
 export function stripePayments(charges, invoices) {
   const out = [];
   for (const c of list(charges)) {
-    if (!c || c.paid !== true || c.status !== 'succeeded' || c.currency !== 'usd' || c.amount / 100 < TEST_AMOUNT) continue;
+    if (!c || c.paid !== true || c.captured === false || c.status !== 'succeeded' || c.currency !== 'usd' || c.amount / 100 < TEST_AMOUNT) continue;
     const who = c.customer && typeof c.customer === 'object' ? c.customer : {}, bill = c.billing_details || {};
     const inv = invoiceOf({ customer_id: who.id || c.customer, amount: c.amount, created: c.created }, invoices);
     out.push({
@@ -80,14 +83,14 @@ export function paymentRows({ payments, facts, people, clients }) {
   for (const p of list(people)) if (p.client_slug && email(p.email) && !byEmail.has(email(p.email))) byEmail.set(email(p.email), keyOfSlug.get(p.client_slug) || p.client_slug);
   const of = (map, k) => (k && !clash.has(k) && map.get(k)) || null;
 
-  const rows = [];
+  const rows = new Map();
   for (const p of list(payments)) {
     const key = p.source.toLowerCase() + ':' + p.id, was = kept.get(key) || {};
     const data = {
       on: p.on, amount: p.amount, refunded: p.refunded, source: p.source, email: p.email,
       client: was.client || of(byEmail, p.email) || of(byName, nameKey(p.payer)), package: was.package || packageOf(p.line, meta.packages),
     };
-    if (Object.keys(data).some((k) => data[k] !== (was[k] === undefined ? null : was[k]))) rows.push({ kind: 'payment', key, data });
+    if (Object.keys(data).some((k) => data[k] !== (was[k] === undefined ? null : was[k]))) rows.set(key, { kind: 'payment', key, data: { ...was, ...data } });
   }
-  return rows;
+  return Array.from(rows.values());
 }

@@ -39,7 +39,7 @@ The row `meta / hub` says up to which day they were read (`payments_to`), and th
 
 **Payments.** Nothing runs on a timer. When the page is opened and the payments are more than six hours old, `crm-leads` answers with
 what it has, then reads Stripe and Commas in the background (`_shared/crm-payments-core.mjs`) and saves new or changed rows; the page asks
-again 20 seconds later. It only ever reads from both. It needs two function secrets: `STRIPE_READ_KEY` (a restricted key: Charges, Customers and
+again 20 seconds later. A read that fails is tried again after half an hour. It only ever reads from both. It needs two function secrets: `STRIPE_READ_KEY` (a restricted key: Charges, Customers and
 Invoices, read only) and `COMMAS_API_KEY`. Without them nothing is read; take one away to stop it. A new payment goes to the client that payer
 paid for before, else by their email in Leads, else by name; one nobody can place counts in the month without a client. To place it, set
 `client` in its row: a kept client or package is never overwritten. Bank transfers are not seen; add them as a row (`source` says so).

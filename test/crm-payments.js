@@ -17,7 +17,7 @@ function ok(cond, msg) { assert.ok(cond, msg); passed++; }
 
   // ── reading Stripe and Commas ──
   const inv = (amount, d, words) => ({ customer: 'cus_1', amount_due: amount, created: at(d), lines: { data: [{ description: words }] } });
-  const s = p.stripePayments([charge('ch_1'), charge('ch_2', { paid: false }), charge('ch_3', { status: 'failed' }), charge('ch_4', { amount: 100 }), charge('ch_5', { currency: 'gbp' }), charge('ch_6', { customer: null, amount_refunded: 5050, billing_details: { email: 'Two@example.invalid', name: 'Two' } })],
+  const s = p.stripePayments([charge('ch_1'), charge('ch_2', { paid: false }), charge('ch_3', { status: 'failed' }), charge('ch_4', { amount: 100 }), charge('ch_5', { currency: 'gbp' }), charge('ch_7', { captured: false }), charge('ch_6', { customer: null, amount_refunded: 5050, billing_details: { email: 'Two@example.invalid', name: 'Two' } })],
     [inv(249700, '2026-05-01', 'Old words'), inv(249700, '2026-06-01', 'Big Plan (every 4 weeks)'), inv(100, '2026-06-01', 'Other')]);
   ok(s.map((x) => x.id).join() === 'ch_1,ch_6', 'only dollars that arrived count, and a one dollar test does not');
   ok(s[0].on === '2026-06-01' && s[0].amount === 2497 && s[0].email === 'one@example.invalid' && s[0].line === 'Big Plan (every 4 weeks)', 'the day, the amount, the payer, and the words of the nearest invoice');
@@ -53,12 +53,14 @@ function ok(cond, msg) { assert.ok(cond, msg); passed++; }
   // ── when ──
   const now = Date.parse('2026-06-10T12:00:00Z');
   ok(p.paymentsStale(null, now) && p.paymentsStale({ payments_synced_at: '2026-06-10T05:00:00Z' }, now) && !p.paymentsStale({ payments_synced_at: '2026-06-10T08:00:00Z' }, now), 'read again once they are more than six hours old');
+  ok(!p.paymentsStale({ payments_tried_at: '2026-06-10T11:45:00Z' }, now) && p.paymentsStale({ payments_tried_at: '2026-06-10T11:00:00Z' }, now), 'a read that failed is tried again after half an hour, not at every opening');
+  ok(run([pay('twice'), pay('twice')]).length === 1, 'an answer that repeats a payment saves it once');
 
   // ── the function only reads from both ──
   const fn = fs.readFileSync(path.join(ROOT, 'supabase/functions/crm-leads/index.ts'), 'utf8');
   const part = fn.slice(fn.indexOf('async function payGet'), fn.indexOf('async function hubView'));
   ok(part.includes('api.stripe.com') && part.includes('fanbasis.com') && !/method\s*:|POST|body\s*:/.test(part), 'no request to Stripe or Commas can change anything');
   const view = fn.slice(fn.indexOf('async function hubView'), fn.indexOf('Deno.serve('));
-  ok(view.indexOf('hubAllowed(') < view.indexOf('readPayments('), 'only somebody who may see the page starts a read');
+  ok(view.includes('if (!hubAllowed(') && view.indexOf('hubAllowed(') < view.indexOf('readPayments('), 'only somebody who may see the page starts a read');
   console.log(`crm-payments: ${passed} checks passed`);
 })().catch((e) => { console.error(e); process.exit(1); });
