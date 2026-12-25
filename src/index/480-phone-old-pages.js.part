@@ -9,7 +9,7 @@ import { _arxOpen } from './186-archived-restore.js';
 import { _prodOpenTeamView, _prodSetView } from './250-production-controls-data.js';
 import { _isClientLink } from './260-production-refresh-boot.js';
 import { _sxrCopyShareLink, _sxrToggleSelectMode, sxrState } from './270-samples-model.js';
-import { SVP_MON, _svpRoute, svpEsc, svpHead, svpIcon, svpOn, svpPost, svpRoot, svpSay, svpSettle, svpSheet } from './410-phone-base.js';
+import { SVP_MON, _svpRoute, svpEsc, svpHang, svpHead, svpIcon, svpOn, svpPost, svpPull, svpRoot, svpSay, svpSettle, svpSheet } from './410-phone-base.js';
 import { svpSaidWhy, svpTrouble } from './413-phone-unsaved.js';
 import { svpHold, svpRowHtml } from './432-phone-more.js';
 import { svpCan } from './450-phone-menu.js';
@@ -21,9 +21,9 @@ import { svpCan } from './450-phone-menu.js';
     let _svpOldStep = null;
     const _svpOldSeen = el => !!el && (el.checkVisibility ? el.checkVisibility({ visibilityProperty: true }) : getComputedStyle(el).visibility !== 'hidden' && el.getClientRects().length > 0);
     const _svpOldParts = v => { const r = typeof v === 'function' ? v() : v; return typeof r === 'string' ? [...document.querySelectorAll(r)] : [].concat(r?.nodeType ? r : [...(r || [])]); };
-    /* What an old page opens in itself, with no layer to tell about it: an applicant, an onboarding form, the form on a
+    /* What an old page opens in itself, with no layer to tell about it: an applicant, an onboarding form, a client on Clients, the form on a
        filming plan, the Review of Samples, picking samples. Its own button brings it back; only the filming plan keeps what was typed. */
-    const _svpOldOpen = ['#hpBody[data-open] .hp-back', '.obv-detail > .obv-back', '#sxrView .cal-view-btn[data-cal-view=smmreview].active', '#sxrSelectBar .cal-select-cancel'];
+    const _svpOldOpen = ['#hpBody[data-open] .hp-back', '.obv-detail > .obv-back', '.ca-detail-head > .ca-back', '#sxrView .cal-view-btn[data-cal-view=smmreview].active', '#sxrSelectBar .cal-select-cancel'];
     function _svpOldPart() {
         const seen = sel => [...document.querySelectorAll('#content ' + sel)].find(_svpOldSeen);
         if (seen(':is(.fp-edit, .fp-add-card)')) return () => window._fpShut?.();
@@ -114,7 +114,7 @@ import { svpCan } from './450-phone-menu.js';
     /* The header of an old page. A page about one client has that client as its title, as the Calendar has, and its own name
        small under it; the same sheet of clients changes it. Something opened in the page (an applicant, a card, a person's
        work) is closed by the button on the left: the page's own button, which is not drawn any more (028g). */
-    const _svpOldBacks = ['#prodRoot [data-prod-back-card]', '#prodRoot .prod-detail-top > .prod-icon-btn:first-child', '#hpBody[data-open] .hp-back', '.obv-detail > .obv-back', '.thumb-wl-queue-head [data-thumb-wl-back]', '#sxrView .thumb-detail-head button:first-of-type'];
+    const _svpOldBacks = ['#prodRoot [data-prod-back-card]', '#prodRoot .prod-detail-top > .prod-icon-btn:first-child', '#hpBody[data-open] .hp-back', '.obv-detail > .obv-back', '.ca-detail-head > .ca-back', '#crmPanel .crm-x', '.thumb-wl-queue-head [data-thumb-wl-back]', '#sxrView .thumb-detail-head button:first-of-type'];
     const _svpOldBack = () => _svpOldBacks.map(sel => [...document.querySelectorAll('#content ' + sel)].find(el => _svpOldSeen(el.parentElement))).find(Boolean);
     // Post keeps its client twice: TikTok in the one form, the other places in the other.
     const _svpOldPost = () => ['igClient', 'tkClientInput'].map(id => document.getElementById(id)).find(x => x && _svpOldSeen(x.closest('.tk-card'))) || document.getElementById('tkClientInput');
@@ -131,6 +131,8 @@ import { svpCan } from './450-phone-menu.js';
             : page === 'tiktok-upload' && _svpOldPost() ? _svpOldPost().getAttribute('value') : page === 'templates' ? el('.tpl-client-name')?.textContent.trim() || (el('.tpl-index-title') ? '' : shared) : shared;
         return { page, all, name: name || '' };
     };
+    // The same for a page that is only being opened (410): its title, whether that can be changed, and the small word under it.
+    window.svpOldTitle = page => _svpOldName[page] && page !== 'home' ? [svSharedClientGet() || (/^(filming-plans|client-credentials)$/.test(page) ? 'All clients' : 'Pick a client'), true, _svpOldName[page]] : null;
     // Another client on the page itself. false: the app's own switch does it (095).
     window.svpOldPick = name => {
         const of = window.svpOldOf();
@@ -154,6 +156,26 @@ import { svpCan } from './450-phone-menu.js';
         }
         if (of.page === 'tiktok-upload' && document.querySelector('#tkClientInput:disabled, #igClient:disabled, #igClientWrap.is-disabled')) { showToast('A post is on its way. Try again in a moment.'); return true; }
         go();
+        return true;
+    };
+    /* Archived posts (186) moves as our sheets do: it comes up, goes down, and a finger can pull it down. It is drawn anew
+       with every answer, so what moves is looked up each time. */
+    function _svpOldSheet(o) {
+        if (!o || !window.svPhoneNew?.()) return;
+        const back = 'gone' in o.dataset, box = () => o.firstElementChild;
+        delete o.dataset.gone;
+        if (o._svpH) { if (back) o._svpH.to(0).then(o._svpH.off); return; }
+        let tall = box().offsetHeight + 20;
+        const H = o._svpH = svpHang(y => [[box(), { transform: `translateY(${Math.max(0, y)}px)` }], [o, { backgroundColor: `color-mix(in srgb, var(--svp-scrim) ${Math.round(100 * Math.max(0, Math.min(1, 1 - y / tall)))}%, transparent)` }]]);
+        new MutationObserver(() => { if (H.runs && !('gone' in o.dataset)) H.to(0).then(H.off); }).observe(o, { childList: true });
+        svpPull(o, H, pace => { o._svpPace = pace; svLayerClose('arx-list', 'escape'); });
+        H.put(tall); H.to(0).then(H.off);
+        o._svpGo = () => { tall = box().offsetHeight + 20; return H.to(tall, o._svpPace); };
+    }
+    window.svpOldAway = o => {
+        if (!o._svpGo || !window.svPhoneNew?.()) return false;
+        o.dataset.gone = '';
+        o._svpGo().then(() => { if ('gone' in o.dataset) o.remove(); });
         return true;
     };
     let _svpOldAt = '';
@@ -207,7 +229,7 @@ import { svpCan } from './450-phone-menu.js';
         window.svpStep.leave(() => { history.pushState({ nav: 'production', client: null }, '', '/?prod=1&' + (d ? 'd=' + encodeURIComponent(d) : 'batch=' + encodeURIComponent(batch)) + '#production'); navTo('production', false); });
     });
     svpOn((kind, d) => {
-        if (kind === 'layer') { _svpOldLayers.set(d.key, d); setTimeout(_svpOldLook, 0); }
+        if (kind === 'layer') { _svpOldLayers.set(d.key, d); if (d.key === 'arx-list') _svpOldSheet(document.getElementById('arxOverlay')); setTimeout(_svpOldLook, 0); }
         if (kind === 'place') _svpRoute();
     });
     for (const k of ['focusin', 'input']) document.addEventListener(k, e => { if (e.target.matches?.('.search-bar-input, .linear-search-input')) setTimeout(_svpOldLook, 60); });

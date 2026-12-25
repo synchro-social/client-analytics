@@ -1165,7 +1165,7 @@ window.svpEarly = (function () {
     };
     // The third place: the inbox of a manager; editors and designers have none, their place is SyncLinear.
     window.svpThird = function (manager) {
-        return !manager ? '<button type="button" data-svp-go="production"><i>' + svg('M9.500 6.500H20M9.500 12H20M9.500 17.500H20M4 6.500l1 1 2-2M4 12l1 1 2-2M4 17.500l1 1 2-2') + '</i>SyncLinear</button>'
+        return !manager ? '<button type="button" data-svp-go="production"><i>' + svg('M4 5h4.200v14H4zM9.900 5h4.200v9H9.900zM15.800 5H20v11.500h-4.200z', fill('M4 5h4.200v14H4zM9.900 5h4.200v9H9.900zM15.800 5H20v11.500h-4.200z')) + '</i>SyncLinear</button>'
             : '<button type="button" data-svp-go="messages"><i>' + svg('M12 4a8 8 0 0 0-7 11.900L4 20l4.200-1A8 8 0 1 0 12 4', fill('M12 4a8 8 0 0 0-7 11.900L4 20l4.200-1A8 8 0 1 0 12 4')) + '<span class="svp-dot" hidden></span></i>Messages</button>';
     };
     // The app's other pages by name, as the header says them.
@@ -1188,8 +1188,12 @@ window.svpEarly = (function () {
             : page === 'sample-reviews' ? [[73, 22, 0, 52], [123, 18, 12, 24], [123, 18, 62, 24]].concat(rows(212, 150, 134, 19, 3))
             : page === 'client-credentials' ? [[64, 46, 0, 84, 13], [120, 48, 0, 41, 13], [120, 48, 44, 56, 13]].concat(lines(214, 74))
             : page === 'templates' ? [[60, 52, 0, 100, 13]].concat(lines(142, 74))
+            : page === 'kasper/hiring-process' ? [[70, 18, 0, 34], [70, 18, 41, 26], [70, 18, 76, 24], [116, 16, 0, 11], [116, 16, 17, 20], [116, 16, 43, 18], [162, 22, 0, 36]].concat(lines(214, 78))
+            : page === 'staff-onboarding' ? [[60, 48, 0, 85, 13], [134, 18, 0, 44]].concat(lines(176, 74))
+            : page === 'smm-weekly-reports' ? [[60, 48, 0, 85, 13], [118, 48, 0, 48, 13], [118, 48, 52, 48, 13], [176, 48, 0, 100, 13]].concat(lines(256, 74))
             : lines(84, 74);
     };
+    window.svpGreyHtml = function (page) { return svpGrey(page).map(function (b) { return skel('top:' + b[0] + 'px;height:' + b[1] + 'px;left:' + b[2] + '%;width:' + b[3] + '%;border-radius:' + (b[4] || 7) + 'px'); }).join(''); };
 window.svpFrame = function () {
     var root = document.getElementById('svp');
     if (!root || root.firstChild) return;
@@ -1249,7 +1253,7 @@ window.svpFrame = function () {
     if (old && !document.documentElement.classList.contains('svp-own')) {
         kept = document.createElement('div');
         kept.className = 'svp-grey'; kept.setAttribute('aria-hidden', 'true');
-        kept.innerHTML = svpGrey(nav).map(function (b) { return skel('top:' + b[0] + 'px;height:' + b[1] + 'px;left:' + b[2] + '%;width:' + b[3] + '%;border-radius:' + (b[4] || 7) + 'px'); }).join('');
+        kept.innerHTML = window.svpGreyHtml(nav);
         old.parentNode.insertBefore(kept, old);
     }
     root.querySelector('.svp-who i').hidden = !/^(calendar|production)$/.test(nav);   // no page named and Analytics is shown: it is what opens

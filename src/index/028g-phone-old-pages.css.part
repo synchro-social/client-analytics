@@ -440,6 +440,8 @@
         html.sv-phone-new body #content .obv-row-v a { color: var(--svp-ink); }
         html.sv-phone-new body #content .si-pill input:checked + span { border-color: var(--svp-ink) !important; background: var(--svp-second) !important; color: var(--svp-ink) !important; }
         html.sv-phone-new body #content .si-pill span { min-height: 44px; box-sizing: border-box; border-radius: var(--svp-r) !important; font-size: 15px; }
+        html.sv-phone-new body #content .ca-avatar { position: relative; overflow: hidden; background: hsl(var(--ca-h, 220) var(--svp-face-s) var(--svp-face-bg)); color: hsl(var(--ca-h, 220) var(--svp-face-s) var(--svp-face-ink)); font-weight: 700; letter-spacing: 0; box-shadow: none; }
+        html.sv-phone-new body #content .ca-avatar img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
         html.sv-phone-new body #content .ca-hero { border: 0 !important; background: var(--svp-card) !important; }
         /* Time off: every part has its short heading. */
         html.sv-phone-new body #content .pto-card:not(.pto-balance-card) { padding: 18px 0 !important; border-radius: 0 !important; background: none !important; }
@@ -471,7 +473,10 @@
         html.sv-phone-new body #crmPanel .crm-contact .crm-dotsep { display: none; }
         html.sv-phone-new body #crmPanel .crm-contact a { display: inline-flex; align-items: center; min-height: 44px; color: var(--svp-ink); }
         html.sv-phone-new body #crmPanel .crm-contact a[href^="tel:"] { white-space: nowrap; }
-        html.sv-phone-new body #crmPanel .crm-x { width: 44px; height: 44px; margin: 0; }
+        /* A person of Leads stands under the header, whose round Back closes it (480), and above the bar. */
+        html.sv-phone-new body #crmPanel:not(.is-page) { z-index: 50; top: var(--svp-head); bottom: calc(var(--svp-room) - 20px); width: 100%; border: 0; background: var(--svp-page); }
+        html.sv-phone-new.svp-typing body #crmPanel:not(.is-page) { bottom: 0; }
+        html.sv-phone-new body :is(#crmPanel .crm-x, #crmScrim) { display: none; }
         html.sv-phone-new body :is(#crmPanel, #crmPage) .crm-btn, html.sv-phone-new body #crmPanel .crm-reason-opts button { min-height: 44px; font-size: 15px; }
         /* More places: how many wait, after the name. */
         #svp .svp-places [data-pto]:not(:empty) { margin-left: 10px; font-size: 15px; font-weight: 500; }
@@ -1056,7 +1061,7 @@
         #svp .svp-who small:not(:empty) { display: block; grid-area: 2 / 1; font-size: 13px; text-align: center; font-weight: 600; letter-spacing: 0; line-height: 1.2; color: var(--svp-soft); }
         #svp .svp-mb, #svp .svp-me.is-back > :not(.svp-mb) { display: none; }
         #svp .svp-me.is-back .svp-mb { display: grid; }
-        html.sv-phone-new body #content :is(.hp-wrap .hp-back, .obv-detail > .obv-back, .tpl-view .back-btn, .thumb-wl-queue-head [data-thumb-wl-back]), html.sv-phone-new body #sxrView .thumb-detail-head button:first-of-type, html.sv-phone-new body #prodRoot .prod-detail-top > .prod-icon-btn:first-child, html.sv-phone-new body #prodRoot .prod-detail-top .prod-detail-crumb { display: none !important; }
+        html.sv-phone-new body #content :is(.hp-wrap .hp-back, .obv-detail > .obv-back, .ca-back, .tpl-view .back-btn, .thumb-wl-queue-head [data-thumb-wl-back]), html.sv-phone-new body #sxrView .thumb-detail-head button:first-of-type, html.sv-phone-new body #prodRoot .prod-detail-top > .prod-icon-btn:first-child, html.sv-phone-new body #prodRoot .prod-detail-top .prod-detail-crumb { display: none !important; }
         html.sv-phone-new body #content .tpl-client-name, html.sv-phone-new:not([data-svp-all]) body #content :is(.fp-toolbar .search-bar-wrap, .cc-search), html.sv-phone-new[data-svp-client] body #content .tk-card:is(:has(#tkClientWrap), :has(#igClient)) :is(h3, .tk-client-search, #igClientWrap), html.sv-phone-new body #sxrView .pocket-staff-samples-heading .thumb-workspace { display: none !important; }
         html.sv-phone-new body #sxrView .pocket-staff-samples-heading { position: absolute !important; top: 0; right: 6px; z-index: 2; width: 44px !important; margin: 0 !important; padding: 0 !important; border: 0; }
         html.sv-phone-new body #sxrView { position: relative; }

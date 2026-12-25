@@ -1,4 +1,4 @@
-import { _toastEl, hideToast, showToast, svAreaRegister } from './040-shared-briefs.js';
+import { SV_SKELETON_SEL, _toastEl, hideToast, showToast, svAreaRegister } from './040-shared-briefs.js';
 import { currentNav } from './065-core-nav-intake-state.js';
 import { navTo } from './092-core-submit-form-navigation.js';
 import { _syncviewStaffIdentityForHeaders, _syncviewStaffIdentityLoad } from './100-onboarding-staff-controls.js';
@@ -292,14 +292,14 @@ import { svpRimSet } from './450-phone-menu.js';
             // Out of sight before its last px: what lies under it takes a tap by then.
             return Promise.race([H.to(tall, layer.pace), new Promise(done => setTimeout(done, 240))]);
         });
-        _svpPull(el, H, pace => { layer.pace = pace; shut(); });
+        svpPull(el, H, pace => { layer.pace = pace; shut(); });
         wire?.(el, layer);
         if (!el.contains(document.activeElement)) el.focus({ preventScroll: true });     // last, as in svpPage
         // Last: filled, it has its real height, and a text box that takes the focus must not be under the screen (the browser would lift the whole page to it).
         if (layer.open) { tall = el.offsetHeight + 20; H.put(tall); H.to(0).then(H.off); }
         return layer;
     }
-    function _svpPull(el, H, shut) {
+    function svpPull(el, H, shut) {
         const F = svpPace();
         let y0 = null, x0 = 0, base = 0, on = false, went = false;
         const closed = () => { if (el.dataset.gone !== undefined) y0 = null; return y0 === null; };       // Back, with the finger still on it
@@ -312,7 +312,7 @@ import { svpRimSet } from './450-phone-menu.js';
             if (went && e.type === 'pointerup' && svpGoes(H.x, v, Math.min(140, el.offsetHeight / 3))) shut(v); else H.to(0, v).then(H.off);
         };
         // on from the start: caught while it moves. went: and moved, so it is no tap.
-        el.addEventListener('pointerdown', e => { if (!e.isPrimary || el.dataset.gone !== undefined || e.target.closest('input[type=range]')) return; const l = e.target.closest('.svp-box, textarea'); if (!H.runs && l && l.scrollTop > 0) return; on = H.runs; went = false; base = H.hold(); y0 = e.clientY; x0 = e.clientX; F.add(e, y0); });
+        el.addEventListener('pointerdown', e => { if (!e.isPrimary || el.dataset.gone !== undefined || e.target.closest('input[type=range]')) return; const l = e.target.closest('.svp-box, .cal-prompt-body, textarea'); if (!H.runs && l && l.scrollTop > 0) return; on = H.runs; went = false; base = H.hold(); y0 = e.clientY; x0 = e.clientX; F.add(e, y0); });
         el.addEventListener('pointermove', e => {
             if (closed()) return;
             const dy = e.clientY - y0, up = dy < 0;
@@ -320,7 +320,7 @@ import { svpRimSet } from './450-phone-menu.js';
             if (!on) {
                 if (Math.abs(dy) < 9 || Math.abs(dy) < Math.abs(e.clientX - x0) || e.pointerType === 'mouse') return;
                 // Up belongs to a list that can scroll, or to typed words.
-                const l = e.target.closest('.svp-box, textarea');
+                const l = e.target.closest('.svp-box, .cal-prompt-body, textarea');
                 if (up && l && l.scrollHeight > l.clientHeight + 1) { y0 = null; return; }
                 on = true; y0 = e.clientY;
                 try { el.setPointerCapture(e.pointerId); } catch (x) {}
@@ -331,7 +331,7 @@ import { svpRimSet } from './450-phone-menu.js';
         // touchend too: caught lower than it was seen, the finger is beside it and the pointer's end goes to what lies there.
         for (const k of ['pointerup', 'pointercancel', 'touchend']) el.addEventListener(k, end);
         // The browser may scroll a list in the sheet, but not when the sheet itself is being pulled down.
-        el.addEventListener('touchmove', e => { const l = e.target.closest('.svp-box, textarea'); if (e.cancelable && (on || !l || l.scrollHeight <= l.clientHeight + 1)) e.preventDefault(); }, { passive: false });
+        el.addEventListener('touchmove', e => { const l = e.target.closest('.svp-box, .cal-prompt-body, textarea'); if (e.cancelable && (on || !l || l.scrollHeight <= l.clientHeight + 1)) e.preventDefault(); }, { passive: false });
     }
     /* A question with one clear button. yes(): what the button does, after the sheet is gone. */
     function svpAsk({ title, text, yes, no = 'Not now', post, act }) {
@@ -368,7 +368,7 @@ import { svpRimSet } from './450-phone-menu.js';
     const svpOn = fn => { _svpHeard.push(fn); };          // fn(kind, data) for anything the app tells (003 svpTell)
     const svpHere = () => _svpOn && _svpHere;
     // Leaves every sheet and page first, in the browser's history too, then goes.
-    const svpGo = (page, before) => window.svpStep.leave(() => { if (page === 'kasper') return _svpGoKasper(); before?.(); if (currentNav !== page) navTo(page); else { _svpViews[page]?.top?.(); if (before) _svpRoute(); } });
+    const svpGo = (page, before) => { _svpCover(page); window.svpStep.leave(() => { if (page === 'kasper') return _svpGoKasper(); before?.(); if (currentNav !== page) navTo(page); else { _svpViews[page]?.top?.(); if (before) _svpRoute(); } }); };
     /* Kasper's review and the admin's pages (Hiring, Clients...) are one page of the app, which stays at the section used
        last. Here each is a place of its own: every way to one of them says which. */
     function _svpGoKasper(tab = 'review') {
@@ -377,7 +377,39 @@ import { svpRimSet } from './450-phone-menu.js';
         else if (was !== tab) { _kasperGotoTab(tab); _svpRoute(); }
         else _svpViews.kasper?.top?.();
     }
-    const svpGoAdmin = tab => window.svpStep.leave(() => _svpGoKasper(tab));
+    const svpGoAdmin = tab => { _svpCover('kasper', tab); window.svpStep.leave(() => _svpGoKasper(tab)); };
+    /* A place the app draws itself takes a slow phone a while, and until then the last place stood there, then the
+       computer's grey columns. So its name and its lines in grey (030) stand at the tap, over all that, until its own
+       words are there. The app did not go there: what was there comes back. */
+    function _svpCover(page, tab) {
+        const main = svpOne('.svp-main'), of = _svpViews[page], here = () => currentNav === page && (!tab || _kasperState.tab === tab);
+        const was = main && svpOne(':scope > [data-v=wait]', main);
+        if (!_svpOn || !main || _isClientLink || here() || was?.dataset.of === page + (tab || '')) return;
+        was?.remove();
+        if (!tab && (page === 'kasper' || of && of.on?.() !== false)) return;
+        const el = document.createElement('div');
+        el.className = 'svp-v'; el.dataset.v = 'wait'; el.dataset.of = page + (tab || ''); el.setAttribute('aria-hidden', 'true');
+        el.innerHTML = `<div class="svp-grey">${window.svpGreyHtml(tab ? 'kasper/' + tab : page)}</div>`;
+        for (const x of main.children) x.hidden = true;
+        main.append(el);
+        svpHead(...tab ? [window.svpAdmin[tab], false] : window.svpOldTitle?.(page) || [window.svpNames[page] || 'SyncView', page === 'production' && 'views']);
+        _svpBarOn(page, !tab);
+        const box = document.getElementById('content'), t0 = performance.now(), grey = n => { const r = n.getBoundingClientRect(); return r.height > 0 && r.top < innerHeight; };
+        let went = false, asked = 0;
+        const look = () => {
+            asked = 0;
+            const on = here(), late = performance.now() - t0 > 8000;
+            went ||= on;
+            if (el.isConnected && !late && (on ? !box.innerText.trim() || [...box.querySelectorAll(SV_SKELETON_SEL)].some(grey) : !went)) return;
+            eyes.disconnect(); clearInterval(tick);
+            if (!on) { if (el.isConnected) { el.remove(); _svpRoute(); } return; }
+            el.style.pointerEvents = 'none';
+            svpMove(el, [{ opacity: 1 }, { opacity: 0 }], 100).finished.catch(() => {}).then(() => el.remove());
+        };
+        // It looks when the page changes, in the same frame; the clock is for what changes without that.
+        const eyes = new MutationObserver(() => { asked ||= requestAnimationFrame(look); }), tick = setInterval(look, 400);
+        eyes.observe(box, { childList: true, subtree: true });
+    }
     // Kasper's other pages (Hiring, Clients…) are not his Review: they light nothing.
     const _svpBarOn = (page, own = true) => svpAll('.svp-bar button').forEach(b => { if (own && b.dataset.svpGo === page) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current'); });
     /* A tap on the bar. The button and, when it is drawn already, the place itself show at once; the app makes its own page
@@ -387,6 +419,7 @@ import { svpRimSet } from './450-phone-menu.js';
         const def = _svpViews[page], v = svpOne(`.svp-main > [data-v="${page}"]`), head = v && def.on?.() !== false && (def.head ? def.head() : [def.title || '', false]);
         _svpTapped = page;
         _svpBarOn(page);
+        _svpCover(page);
         if (head && document.documentElement.classList.contains('svp-own')) { for (const x of v.parentNode.children) x.hidden = x !== v; svpHead(...head); }
         requestAnimationFrame(() => setTimeout(() => { if (_svpTapped === page) svpGo(page); }));
     }
@@ -418,7 +451,8 @@ import { svpRimSet } from './450-phone-menu.js';
         const fresh = _svpHere !== page;
         _svpHere = page;
         svpRimSet();
-        for (const v of main.children) v.hidden = v.dataset.v !== page;
+        if (own) svpOne(':scope > [data-v=wait]', main)?.remove();
+        for (const v of main.children) v.hidden = v.dataset.v !== page && v.dataset.v !== 'wait';
         const me = _syncviewStaffIdentityForHeaders() || _syncviewStaffIdentityLoad();
         // The third button is SyncLinear for who has no inbox (030).
         const bar = svpOne('.svp-bar:not(.svp-c-bar)'), own1 = bar && svpOne('[data-svp-go=kasper]', bar), first = window.svpFirst(me?.member?.name);
@@ -546,4 +580,4 @@ import { svpRimSet } from './450-phone-menu.js';
         else if (document.getElementById('content')?.childElementCount) navTo(currentNav, false);
     }
     svAreaRegister('phone', { start: _svpStart, stop: _svpStop });
-export { SVP_ICON, SVP_MON, _svpBarOn, _svpInert, _svpLayers, _svpRoute, _svpViews, _svpWide, svpAll, svpAsk, svpAt, svpBack, svpBars, svpCalm, svpEsc, svpFinger, svpFogOn, svpGo, svpGoAdmin, svpGoes, svpHang, svpHead, svpHere, svpIcon, svpIso, svpLayer, svpMove, svpNow, svpOn, svpOne, svpPace, svpPage, svpParts, svpPicFit, svpPicIn, svpPicUrl, svpPost, svpRatio, svpReal, svpRolls, svpRoot, svpSay, svpSettle, svpSheet, svpShown, svpSkin, svpSoft, svpStopped, svpTabIn, svpTabTo, svpTag, svpToastAt, svpView, svpWhen };
+export { SVP_ICON, SVP_MON, _svpBarOn, _svpInert, _svpLayers, _svpRoute, _svpViews, _svpWide, svpAll, svpAsk, svpAt, svpBack, svpBars, svpCalm, svpEsc, svpFinger, svpFogOn, svpGo, svpGoAdmin, svpGoes, svpHang, svpHead, svpHere, svpIcon, svpIso, svpLayer, svpMove, svpNow, svpOn, svpOne, svpPace, svpPage, svpParts, svpPicFit, svpPicIn, svpPicUrl, svpPost, svpPull, svpRatio, svpReal, svpRolls, svpRoot, svpSay, svpSettle, svpSheet, svpShown, svpSkin, svpSoft, svpStopped, svpTabIn, svpTabTo, svpTag, svpToastAt, svpView, svpWhen };

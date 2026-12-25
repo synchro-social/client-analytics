@@ -41,7 +41,8 @@ import { svpKName, svpSmmList, svpSmmReview } from './460-phone-kasper.js';
     const _svpFaceUrl = u => typeof u === 'string' && /^https:\/\/[^\s"'<>]+$/.test(u) ? u : '';
     const _svpImg = u => u ? `<img src="${svpEsc(u)}" alt="" draggable="false" referrerpolicy="no-referrer">` : '';
     // A client's picture when the app knows one (the Messages list brings them), else two letters in their own colour.
-    const svpFace = name => `<span class="svp-face" style="--h:${_svClientHue(name)}">${svpEsc(_svClientInitials(name))}${_svpImg(_svpFaceUrl((_svuPictures().clients || {})[calClientSlug(name)]))}</span>`;
+    window.svpFacePic = name => _svpImg(_svpFaceUrl((_svuPictures().clients || {})[calClientSlug(name)]));      // the Clients page draws its badge with it (323)
+    const svpFace = name => `<span class="svp-face" style="--h:${_svClientHue(name)}">${svpEsc(_svClientInitials(name))}${window.svpFacePic(name)}</span>`;
     function svpMyFace() { const m = svpMe()?.member; return _svpImg(_svpFaceUrl(m && (_svuPictures().members || {})[String(m.id)])); }
     const _svpUnread = () => new Set((_msgState.conversations || []).filter(c => Number(c.unread) > 0).map(c => c.client_slug));
     const SVP_UN = '<u class="svp-un" role="img" aria-label="New messages"></u>';
@@ -677,6 +678,7 @@ import { svpKName, svpSmmList, svpSmmReview } from './460-phone-kasper.js';
     svpRoot().addEventListener('click', e => { const b = e.target.closest('[data-svp=menu], [data-svp=client], [data-svp=search]'); if (b) ({ menu: svpMenu, client: svpClients, search: svpSearch })[b.dataset.svp](); });
     // A picture that does not open leaves the letters under it.
     svpRoot().addEventListener('error', e => { if (e.target.matches?.('.svp-face img, .svp-mface img, .svp-me img')) e.target.remove(); }, true);
+    document.getElementById('content').addEventListener('error', e => { if (e.target.matches?.('.ca-avatar img')) e.target.remove(); }, true);
     function _svpMeDraw() { const at = svpOne('.svp-me'), html = svpMyFace(); if (!at || at._was === html) return; at._was = html; svpOne('img', at)?.remove(); at.insertAdjacentHTML('beforeend', html); }
     svpOn(kind => {
         _svpMeDraw();

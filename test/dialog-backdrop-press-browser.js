@@ -132,6 +132,7 @@ const NOT_A_BACKDROP_CLICK = [
   ['435-phone-notes', 'if (e.target !== box) e.preventDefault(); });', 'keeps the keyboard up while a button of the writing bar is pressed; closes nothing'],
   ['450-phone-menu', 'e.target !== svpRim && !_svpS', 'where a finger began, for the menu that follows it; closes nothing by itself'],
   ['450-phone-menu', 'T.menu = e.target === svpRim', 'where a finger began, for the menu that follows it; closes nothing by itself'],
+  ['450-phone-menu', 'const edge = e.target === svpRim, t = e.touches[0]', 'where a finger landed, for the list that rolls with it; closes nothing by itself'],
   ['450-phone-menu', "x.target.matches('.svp-pic')", 'a row that comes near the screen, not a click'],
   ['328-crm-leads', "if(event.key===\\'Enter\\'&&event.target===this)", 'a key press on a Leads client row, not a click on a backdrop'],
 ];
