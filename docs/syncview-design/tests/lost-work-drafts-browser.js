@@ -279,6 +279,7 @@ async function openProd(S, page) {
     await A.evaluate(() => document.querySelector('#calCommentsModal .cal-cm-send-menu button').click());
     for (let i = 0; i < 40 && !S.log.some(l => l.key === 'gw:comment'); i++) await sleep(100);
     await leave(A); delete S.behave['gw:comment'];
+    S.cannotTell = true;   // asked whether it landed, the server has no answer
     const B = await S.newPage(); await openNotes(S, B);
     // Since the note outbox (2026-10-15) a sent note leaves the box at the
     // click and waits in the thread: a note the thread does not show comes
@@ -290,9 +291,24 @@ async function openProd(S, page) {
       return { box: document.getElementById('calCommentComposer').value, failed: !!(row && row.classList.contains('is-outbox-failed')), retry: !!(row && row.querySelector('.sv-note-outbox-retry')) };
     });
     check(n3.failed && n3.retry && n3.box === '', 'N3: when the thread does not show it, the note comes back in the thread as "Not sent" with Tap to retry (' + JSON.stringify(n3) + ')');
+    S.cannotTell = false;
     await B.click('#calCommentsOverlay .cal-cm-row.is-outbox-failed .sv-note-outbox-retry');
     for (let i = 0; i < 60 && !S.comments.some(c => c.body === 'Unknown whether it arrived'); i++) await sleep(100);
     check(S.comments.filter(c => c.body === 'Unknown whether it arrived').length === 1, 'N3: Retry sends it, once');
+    await S.close();
+  });
+  await section('block 7b', async () => {
+    const S = await createEnv(); const A = await S.newPage(); await openNotes(S, A);
+    await A.fill('#calCommentComposer', 'The server says it never came');
+    S.behave['gw:comment'] = { delay: 15000, commit: false };
+    await A.evaluate(() => document.querySelector('#calCommentsModal .cal-cm-send-menu button').click());
+    for (let i = 0; i < 40 && !S.log.some(l => l.key === 'gw:comment'); i++) await sleep(100);
+    await leave(A); delete S.behave['gw:comment'];
+    const B = await S.newPage(); await openNotes(S, B);
+    const there = () => S.comments.filter(c => c.body === 'The server says it never came').length;
+    for (let i = 0; i < 60 && !there(); i++) await sleep(100);
+    await sleep(1500);
+    check(there() === 1, 'N3: when the server says it never arrived, it goes by itself, once');
     await S.close();
   });
   // ================= P: Production comment and reply =================

@@ -2178,6 +2178,14 @@
       "ci": "representative"
     },
     {
+      "file": "sample-kasper-quick-presses-browser.js",
+      "route": "isolated_browser",
+      "required_for_release": true,
+      "required_inputs": "Installed repository Playwright and Chromium; every backend call answered locally, no hosted credentials and no live data. Checks that what Kasper answers on a sample lands once: two parts one after the other, and approve, change, message and close cut off by a reload.",
+      "reproduce": "node test/sample-kasper-quick-presses-browser.js (after repository Playwright/Chromium setup)",
+      "ci": "representative"
+    },
+    {
       "file": "samples-sheet-skeleton-shape-browser.js",
       "route": "isolated_browser",
       "required_for_release": true,

@@ -363,7 +363,9 @@
         "_svReactSave"
       ],
       "note": "An emoji on a note (note-reactions). Retried on a network failure or a 5xx; a refusal takes it off again, says so with Retry, and is recorded as reaction.",
-      "moments": "not yet: a refresh after the save is tested (note-reactions-browser.js), one during it is not"
+      "moments": [
+        "docs/syncview-design/tests/note-reactions-browser.js"
+      ]
     },
     "230-production-create-comments.js.part|_prodGatewayWrite|PROD_WRITE_EF_URL|POST": {
       "status": "reports-in-callers",
@@ -696,7 +698,9 @@
         "_notifyClientCall"
       ],
       "note": "The Notify client button: status, send and preview calls to client-review-alert (staff only). Recorded as client_alert.",
-      "moments": "not yet: a refused read is tested (notify-client-browser.js), a lost answer to a sent message is not"
+      "moments": [
+        "docs/syncview-design/tests/notify-client-browser.js"
+      ]
     },
     "189-trial-reels-card.js.part|_trqRead|TRQ_EF_URL|POST": {
       "status": "read",
@@ -733,13 +737,15 @@
       "note": "Post tab account pick (OPEN_REPAIRS 712, post_account_pick_v1): the account list is a read sent as a POST; saving the picked account as the client's default records a refusal as post_account_pick.",
       "moments": "not yet"
     },
-    "193-calendar-marks.js.part|marksWrite|MARKS_EF_URL|POST": {
+    "193-calendar-marks.js.part|marksSend|MARKS_EF_URL|POST": {
       "status": "reports",
       "within": [
         "marksRun"
       ],
       "note": "Promo marks and day labels (calendar-placeholder-write: promo_set, day_label_set). Wrapped: a failed or refused write is recorded as calendar_mark, the mark is put back and a notice shows.",
-      "moments": "not yet: a refused save is tested (calendar-marks-browser.js), a refresh or a lost answer is not"
+      "moments": [
+        "test/calendar-marks-browser.js"
+      ]
     },
     "180-calendar-native-post-media.js.part|_calPhWrite|CAL_PH_EF_URL|POST": {
       "status": "reports",

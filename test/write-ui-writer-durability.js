@@ -255,7 +255,7 @@ for (const name of ['_writeUiComponentHasWorkItem', '_writeUiCommentRound', '_ca
   const kasperWrite = extract('_kasperPersistPostWrite');
   assert(/const push = [\s\S]*?_calPushStatusToLinear\(/.test(kasperWrite) && /const saveCard = [\s\S]*?_calUpsertFetch\(/.test(kasperWrite));
   assert(kasperWrite.indexOf('_kasperSend(push') > 0 && kasperWrite.indexOf('_kasperSend(push') < kasperWrite.indexOf('await saveCard()'));
-  assert(extract('_sxrKasperApplyAndPersist').indexOf('await _sxrPushStatusToLinear') < extract('_sxrKasperApplyAndPersist').indexOf('await _sxrKasperPersist'));
+  assert(/await again\(\(\) => _sxrPushStatusToLinear\([\s\S]*?await again\(\(\) => _sxrKasperPersist\(/.test(extract('_sxrKasperApplyAndPersist')));
   for (const fixture of [
     {
       label: 'Calendar',
@@ -3772,7 +3772,7 @@ for (const name of ['_writeUiComponentHasWorkItem', '_writeUiCommentRound', '_ca
     && sxrRepairCarry.includes('_writeUiHeldSourceEdits') && sxrRepairCarry.includes('_writeUiRepairRefs'),
   'background Calendar/Samples merges preserve held edits and exact receipt refs');
   const sxrKasper = extract('_sxrKasperApplyAndPersist');
-  assert(sxrKasper.indexOf('await _sxrPostLinearComment') < sxrKasper.indexOf('await _sxrPushStatusToLinear')
+  assert(sxrKasper.indexOf('await again(() => _sxrPostLinearComment') > 0 && sxrKasper.indexOf('await again(() => _sxrPostLinearComment') < sxrKasper.indexOf('await again(() => _sxrPushStatusToLinear')
     && sxrKasper.includes('reserveStatusIntent') && sxrKasper.includes('repairRecord: companion'),
   'Samples Kasper composite tweaks reserve comment-first exact status companions');
   const calKasperTweak = extract('_kasperRequestTweakComp');

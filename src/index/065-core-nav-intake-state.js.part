@@ -42,7 +42,7 @@ import { _isIntake } from './260-production-refresh-boot.js';
     const LINEAR_RECEIPTS_KEY = 'syncview_linear_intake_receipts_v1';
     const LINEAR_INTAKE_HOLD_KEY = 'syncview_linear_intake_hold_v1';
     const LINEAR_INTAKE_LOAD_ID = Date.now().toString(36) + ':' + Math.random().toString(36).slice(2);
-    const NAV_KEY = 'syncview_nav';
+    const NAV_KEY = 'syncview_nav' + (window.name === 'sv-board-presses' ? '_unseen' : '');   // a board open out of sight (306) is not where anyone was
     const FP_SAVED_KEY = 'syncview_filmingPlansCache_v1';   // Filming plans' saved copy (060)
     const SMM_WEEKLY_ROUTES = ['smm-weekly-report', 'smm-weekly-reports'];
     function _isSmmWeeklyRoute(page) { return SMM_WEEKLY_ROUTES.includes(page); }
