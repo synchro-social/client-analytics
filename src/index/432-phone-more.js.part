@@ -70,7 +70,7 @@ import { svpPlatforms, svpWorkFiles } from './434-phone-extras.js';
                 svpOne('.svp-box', el).onclick = e => {
                     const c = e.target.closest('[data-color]'), a = e.target.closest('[data-a]')?.dataset.a;
                     if (c) {
-                        if (c.getAttribute('aria-checked') === 'true') return;
+                        if (c.getAttribute('aria-checked') === 'true' && svpWish(svpPost(pid) || p, 'color', _calPostColor(svpPost(pid) || p)) === c.dataset.color) return;       // a teammate can have changed it meanwhile
                         svpAll('[data-color]', el).forEach(b => b.setAttribute('aria-checked', b === c));
                         return String(svpPost(pid)?.color || '') === c.dataset.color ? svpStay(pid, { color: c.dataset.color }) : _calSetCardColor(null, pid, c.dataset.color);
                     }

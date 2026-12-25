@@ -8,7 +8,7 @@ import { _calCloseCaptionPromptModal, _calOpenCaptionPromptModal, _calOpenThumbT
 import { svPromo } from './193-calendar-marks.js';
 import { _prodAccessAllowed } from './210-production-state-writes.js';
 import { _isClientLink } from './260-production-refresh-boot.js';
-import { svpEsc, svpHere, svpIcon, svpOne, svpPost, svpSay, svpSheet, svpWhen } from './410-phone-base.js';
+import { svpAll, svpEsc, svpHere, svpIcon, svpOne, svpPost, svpSay, svpSheet, svpWhen } from './410-phone-base.js';
 import { svpUrl } from './412-phone-player.js';
 import { svpLanded } from './413-phone-unsaved.js';
 import { svpName, svpText } from './415-phone-edit.js';
@@ -22,6 +22,12 @@ import { svpPostCame } from './440-phone-today.js';
     const svpSwitch = (a, words, on, small = '', icon = '') => `<button type="button" class="svp-row svp-sw" role="switch" aria-checked="${!!on}" data-a="${a}">${icon ? svpIcon(icon) : ''}<span>${svpEsc(words)}${small ? `<small>${svpEsc(small)}</small>` : ''}</span><u></u></button>`;
 
     /* ---- the work and the files ---- */
+    /* The switches of an open sheet say what is so now: a teammate, another tab or a refused save can change it. is: { its data-a: () => on }.
+       Answers turn(b, run): run turns it over, unless it is already what this tap asks for. */
+    function _svpSwitches(el, sheet, is) {
+        const draw = () => { if (!sheet.open) return clearInterval(t); svpAll('[role=switch]', el).forEach(b => { const on = String(!!is(b.dataset.a)); if (b.getAttribute('aria-checked') !== on) b.setAttribute('aria-checked', on); }); }, t = setInterval(draw, 250);
+        return (b, run) => { const to = b.getAttribute('aria-checked') !== 'true', out = !!is(b.dataset.a) === to ? undefined : run(to); draw(); return out; };
+    }
     const _svpHalf = [['video', 'Video', 'video_deliverable_id', 'video'], ['graphic', 'Thumbnail', 'graphic_deliverable_id', 'graphic']];
     function svpWorkFiles(pid) {
         const p = svpPost(pid), client = calState.client;
@@ -98,13 +104,13 @@ import { svpPostCame } from './440-phone-today.js';
             ${promo ? svpSwitch('promo', 'Promo', promo.on, 'Shows a Promo label on this post') : ''}
             ${yt ? add('yt', 'Add a YouTube title') : ''}${alt ? add('alt', 'Add a second caption') : ''}</div>`,
             wire(el, sheet) {
+                const turn = _svpSwitches(el, sheet, a => a === 'promo' ? svPromo(p.id)?.on : on().includes(a.slice(2)));
                 el.onclick = e => {
                     const b = e.target.closest('[data-a]'), a = b?.dataset.a;
                     if (!a || !sheet.open) return;
                     if (a === 'yt' || a === 'alt') { sheet.close(); return a === 'yt' ? svpText(pid, 'youtube_title') : svpAltPick(pid); }
-                    if (a === 'promo') { const to = b.getAttribute('aria-checked') !== 'true'; b.setAttribute('aria-checked', to); Promise.resolve(svPromo(p.id, to)).then(ok => { if (!ok && b.isConnected) b.setAttribute('aria-checked', !!svPromo(p.id)?.on); }); return; }
-                    _calTogglePostPlatform(null, p.id, a.slice(2));
-                    b.setAttribute('aria-checked', on().includes(a.slice(2)));
+                    if (a === 'promo') return turn(b, to => svPromo(p.id, to));
+                    turn(b, () => _calTogglePostPlatform(null, p.id, a.slice(2)));
                     window.svpTell('cal'); svpLanded(pid);
                 };
             } });
@@ -119,13 +125,13 @@ import { svpPostCame } from './440-phone-today.js';
             ${svpSwitch('title', 'YouTube title review', _calIsTitleReviewOn(), 'The title of a video gets a review too', 'title')}
             ${svpRowHtml('platforms', 'globe', 'Platforms')}${svpRowHtml('caption', 'caption', 'Prompt for captions')}${svpRowHtml('thumb', 'graphic', 'Prompt for thumbnail titles')}${svpRowHtml('yt', 'tube', 'Prompt for YouTube titles')}</div>`,
             wire(el, sheet) {
+                const turn = _svpSwitches(el, sheet, a => a === 'collab' ? _calIsCollabOn() : _calIsTitleReviewOn());
                 el.onclick = async e => {
                     const b = e.target.closest('[data-a]'), a = b?.dataset.a;
                     if (!a || !sheet.open) return;
                     if (a === 'collab' || a === 'title') {
-                        const is = a === 'collab' ? _calIsCollabOn : _calIsTitleReviewOn, run = (a === 'collab' ? _calToggleCollabMode : _calToggleTitleReviewMode)();
-                        b.setAttribute('aria-checked', is());
-                        return _svpSetSaid(run);
+                        const run = turn(b, a === 'collab' ? _calToggleCollabMode : _calToggleTitleReviewMode);
+                        return run && _svpSetSaid(run);
                     }
                     sheet.close();
                     if (a === 'platforms') return _svpSetPlatforms(client, slug);
@@ -143,18 +149,20 @@ import { svpPostCame } from './440-phone-today.js';
         svpSay(calState._settingsUnsaved ? 'This setting is not saved for others yet. Try it again in a moment.' : 'Saved', '', null, calState._settingsUnsaved ? 6000 : 1500);
     }
     function _svpSetPlatforms(client, slug) {
-        const on = new Set(_calEnabledPlatforms(slug));
-        svpSheet({ label: 'Platforms', html: `<div class="svp-sh"><div><span class="svp-nm">Platforms</span><small>${svpEsc(client)}</small></div></div><div class="svp-box">${CAL_PLATFORMS.map(x => svpSwitch(x.key, x.label, on.has(x.key))).join('')}</div>`,
+        const is = k => _calEnabledPlatforms(slug).includes(k);
+        svpSheet({ label: 'Platforms', html: `<div class="svp-sh"><div><span class="svp-nm">Platforms</span><small>${svpEsc(client)}</small></div></div><div class="svp-box">${CAL_PLATFORMS.map(x => svpSwitch(x.key, x.label, is(x.key))).join('')}</div>`,
             wire(el, sheet) {
+                const turn = _svpSwitches(el, sheet, is);
                 el.onclick = e => {
                     const b = e.target.closest('[data-a]'), k = b?.dataset.a;
                     if (!k || !sheet.open || calState.client !== client) return;
-                    if (on.has(k) && on.size === 1) return svpSay('Keep at least one platform on');
-                    on.has(k) ? on.delete(k) : on.add(k);
-                    b.setAttribute('aria-checked', on.has(k));
-                    const keys = CAL_PLATFORMS.map(x => x.key).filter(x => on.has(x));
-                    _calSetEnabledPlatforms(slug, keys);
-                    _svpSetSaid(_calSaveSettings({ enabled_platforms: keys }));
+                    const run = turn(b, to => {
+                        const keys = CAL_PLATFORMS.map(x => x.key).filter(x => x === k ? to : is(x));
+                        if (!keys.length) return void svpSay('Keep at least one platform on');
+                        _calSetEnabledPlatforms(slug, keys);
+                        return _calSaveSettings({ enabled_platforms: keys });
+                    });
+                    if (run) _svpSetSaid(run);
                     window.svpTell('cal');
                 };
             } });
