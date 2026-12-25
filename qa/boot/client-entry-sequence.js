@@ -866,10 +866,11 @@ function installBfcacheSyntheticNetwork(config) {
       }
       if (url.pathname === '/rest/v1/calendar_marks') return jsonResponse([]);
       // Today's own read (097-today, started in the background at boot since
-      // 2026-10-07): every client, the next 14 days, no client filter. It is
+      // 2026-10-07): every client, the next 14 days, and finished posts with
+      // no day ("No date yet", 2026-12-24), no client filter. Such a read is
       // not a Calendar read, so it is recorded under its own kind, answered at
       // once, and the Calendar counts stay exact.
-      if (url.pathname === '/rest/v1/calendar_posts' && !url.searchParams.has('client') && url.searchParams.getAll('scheduled_date').length === 2) {
+      if (url.pathname === '/rest/v1/calendar_posts' && !url.searchParams.has('client') && (url.searchParams.getAll('scheduled_date').length === 2 || url.searchParams.get('or') === '(scheduled_date.is.null,scheduled_date.eq.)')) {
         state.sensitiveClientReads.push({ kind: 'today_posts', at, url: url.href });
         return jsonResponse([]);
       }
@@ -1096,10 +1097,10 @@ function installHeldTailPostLoad(config) {
 
     /* The Calendar reads calendar_posts only (n8n exit, step F: the calendar-get webhook is
        retired), so the held-tail harness answers that table and counts it as the calendar read. */
-    // Today's own background read (every client, next 14 days) is not a Calendar read.
+    // Today's own background reads (every client: next 14 days, and posts with no day) are not Calendar reads.
     if (method === 'GET'
       && url.hostname === 'uzltbbrjidmjwwfakwve.supabase.co'
-      && url.pathname === '/rest/v1/calendar_posts' && !url.searchParams.has('client') && url.searchParams.getAll('scheduled_date').length === 2) {
+      && url.pathname === '/rest/v1/calendar_posts' && !url.searchParams.has('client') && (url.searchParams.getAll('scheduled_date').length === 2 || url.searchParams.get('or') === '(scheduled_date.is.null,scheduled_date.eq.)')) {
       return jsonResponse([]);
     }
     if (method === 'GET'
@@ -1444,10 +1445,11 @@ async function installSyntheticNetwork(context, origin, config = {}) {
         return;
       }
       // Today's own read (097-today, started in the background at boot since
-      // 2026-10-07): every client, the next 14 days, no client filter. It is
+      // 2026-10-07): every client, the next 14 days, and finished posts with
+      // no day ("No date yet", 2026-12-24), no client filter. Such a read is
       // not a Calendar read, so it is recorded under its own kind, answered at
       // once, and the Calendar counts stay exact.
-      if (url.pathname === '/rest/v1/calendar_posts' && !url.searchParams.has('client') && url.searchParams.getAll('scheduled_date').length === 2) {
+      if (url.pathname === '/rest/v1/calendar_posts' && !url.searchParams.has('client') && (url.searchParams.getAll('scheduled_date').length === 2 || url.searchParams.get('or') === '(scheduled_date.is.null,scheduled_date.eq.)')) {
         state.sensitiveClientReads.push({ kind: 'today_posts', at, url: rawUrl });
         await fulfillJson(route, []);
         return;
