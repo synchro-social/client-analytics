@@ -617,7 +617,11 @@ import { svpChanged, svpReview } from './455-phone-review.js';
                 if (!p) return;
                 const d = other(best(p, c)), waitsNow = _calNormStatus(p[c + '_status'] || '') === 'For SMM Approval';
                 svpSheet({ label: 'More', post: p, html: `<div class="svp-sh"><span class="svp-pic"></span><div><span class="svp-nm">${svpEsc(svpName(p))}</span></div></div><div class="svp-box">${waitsNow ? `<button type="button" class="svp-row" data-m="to">${svpIcon('send')}<span>${svpEsc(word(p, c, d))} instead</span></button>` : ''}<button type="button" class="svp-row" data-m="open">${svpIcon('cal')}<span>Open the post</span></button></div>`,
-                    wire(el, sheet) { el.addEventListener('click', e => { const m = e.target.closest('[data-m]')?.dataset.m; if (!m) return; sheet.close(); if (m === 'to') _svpSmm?.all(id, [c], post => { touched.add(id); return send(id, c, d, post); }); else { _svpSmm?.close(); setTimeout(svpOpen, 260, id); } }); } });
+                    wire(el, sheet) { el.addEventListener('click', e => { const m = e.target.closest('[data-m]')?.dataset.m; if (!m) return; sheet.close(); if (m === 'to') _svpSmm?.all(id, [c], post => { touched.add(id); return send(id, c, d, post); }); else {
+                        // Back from the post is this review again, at that post and part.
+                        const back = () => { setTimeout(() => svpHere() === 'calendar' && svpSmmList().length && svpSmmReview(id, c), 260); return null; };
+                        _svpSmm?.close(); setTimeout(() => svpOpen(id, false, undefined, back), 260);
+                    } }); } });
             },
             end: () => '<b>All done</b>No post of this client waits for a review.<button type="button" class="svp-main1" data-svp="back">Back to the calendar</button>',
             onClose() { _svpSmm = null; quietSaves(); const off = () => { if (_svpSmm) return; if (quiet()) window.__svPhoneReview = ''; else setTimeout(off, 300); }; off(); window.svpTell('cal'); },
