@@ -159,6 +159,7 @@ import { svpNotes, svpNotesNew, svpNotesStuck } from './435-phone-notes.js';
         const gap = svpOne('.svp-gap', el);
         gap.addEventListener('touchstart', e => {
             const t = svpFinger(e);
+            if (_svpNow !== N) return;
             if (H.runs) { g = { on: true, x: t.clientX - lean * H.x, y: t.clientY, base: 0 }; side = lean * H.x; g.base = H.hold(); }
             else if (pan.scrollTop <= _svpPanel.half() + 2) g = { x: t.clientX, y: t.clientY, base: 0 };
             F.add(e, t.clientY);

@@ -279,8 +279,8 @@ import { svpKName, svpSmmList, svpSmmReview } from './460-phone-kasper.js';
     }
     // What lies under the edge at this height.
     function _svpUnder(x, y) { svpRim.style.pointerEvents = 'none'; const n = document.elementFromPoint(x, y); svpRim.style.pointerEvents = ''; return n; }
-    // The finger, told to what lies there: some of it (a sheet, the post of a review) listens to the finger itself.
-    const _svpSend = (kind, n, x, y) => { const o = { bubbles: true, cancelable: true, composed: true, view: window, clientX: x, clientY: y, detail: 1 }, up = /up$|click/.test(kind); const e = kind.startsWith('pointer') ? new window.PointerEvent(kind, { ...o, pointerId: 99, pointerType: 'touch', isPrimary: true, buttons: up ? 0 : 1 }) : new window.MouseEvent(kind, { ...o, buttons: up ? 0 : 1 }); e.svpTap = true; n.dispatchEvent(e); };
+    // The finger, told to what lies there (or lies there now, when that was drawn anew): some of it (a sheet, the post of a review) listens to the finger itself.
+    const _svpSend = (kind, n, x, y) => { const o = { bubbles: true, cancelable: true, composed: true, view: window, clientX: x, clientY: y, detail: 1 }, up = /up$|click/.test(kind); const e = kind.startsWith('pointer') ? new window.PointerEvent(kind, { ...o, pointerId: 99, pointerType: 'touch', isPrimary: true, buttons: up ? 0 : 1 }) : new window.MouseEvent(kind, { ...o, buttons: up ? 0 : 1 }); e.svpTap = true; (n.isConnected ? n : _svpUnder(x, y) || n).dispatchEvent(e); };
     const _svpRelay = (kind, n, e) => n.dispatchEvent(Object.assign(new Event(kind, { cancelable: true }), { touches: e.touches, targetTouches: e.touches, changedTouches: e.changedTouches }));
     function _svpTapThrough(n, x, y) {
         if (!n?.isConnected) return;

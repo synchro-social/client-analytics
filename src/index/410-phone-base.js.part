@@ -305,7 +305,7 @@ import { svpRimSet } from './450-phone-menu.js';
         });
         el.addEventListener('pointerup', end); el.addEventListener('pointercancel', end);
         // The browser may scroll a list in the sheet, but not when the sheet itself is being pulled down.
-        el.addEventListener('touchmove', e => { const l = e.target.closest('.svp-box, textarea'); if (on || !l || l.scrollHeight <= l.clientHeight + 1) e.preventDefault(); }, { passive: false });
+        el.addEventListener('touchmove', e => { const l = e.target.closest('.svp-box, textarea'); if (e.cancelable && (on || !l || l.scrollHeight <= l.clientHeight + 1)) e.preventDefault(); }, { passive: false });
     }
     /* A question with one clear button. yes(): what the button does, after the sheet is gone. */
     function svpAsk({ title, text, yes, no = 'Not now', post, act }) {
