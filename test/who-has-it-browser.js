@@ -95,7 +95,7 @@ async function start(browser, origin, opts = {}) {
       const box = x => x.getBoundingClientRect();
       return { left: name ? name.textContent : word.textContent, named: !!name, hidden: word.classList.contains('sr-only'), word: word.textContent, status: label.textContent,
         right: box(label).left >= box(name || word).right && box(label).right > box(wrap).right - 40,
-        icon: wrap.querySelector('.cal-who-ic').dataset.tip, tip: name ? name.dataset.tip : '', nobody: wrap.querySelector('button').classList.contains('is-nobody'), waits: wrap.querySelector('button').classList.contains('is-waiting'), says: label.dataset.tip, height: Math.round(box(wrap).height) };
+        icon: wrap.querySelector('.cal-who-ic').dataset.tip, tip: name ? name.dataset.tip : '', fill: getComputedStyle(wrap.querySelector('button')).backgroundColor, edge: getComputedStyle(wrap.querySelector('button')).boxShadow, nobody: wrap.querySelector('button').classList.contains('is-nobody'), waits: wrap.querySelector('button').classList.contains('is-waiting'), says: label.dataset.tip, height: Math.round(box(wrap).height) };
     }, [id, part]),
     left: async (id, part) => (await t.bar(id, part)).left,
     async done(name) { expect(!pageErrors.length, name + ': no page errors (' + pageErrors.join(' | ') + ')'); await ctx.close(); },
@@ -113,7 +113,8 @@ async function start(browser, origin, opts = {}) {
     expect(await until(async () => await t.left('c1', 'video') === 'Wim'), 'W1: the first name of the person who has the video');
     const seen = {};
     for (const [id, part] of [['c1', 'video'], ['c1', 'graphic'], ['c1', 'caption'], ['c2', 'video'], ['c2', 'graphic'], ['c3', 'video'], ['c3', 'graphic'], ['c4', 'video'], ['c5', 'video'], ['c5', 'graphic']]) seen[id + part] = await t.bar(id, part);
-    expect(seen.c1graphic.left === 'Nobody yet' && seen.c1graphic.nobody && !seen.c1video.nobody, 'W1: "Nobody yet", in an outline, where nobody has it');
+    expect(seen.c1graphic.left === 'Nobody yet' && seen.c1graphic.nobody && !seen.c1video.nobody, 'W1: "Nobody yet" where nobody has it');
+    expect(seen.c1graphic.fill === seen.c3video.fill && seen.c1graphic.fill !== seen.c1video.fill && seen.c1graphic.edge === 'none', 'W1: and its bar is filled like In Progress, no outline, while a To do somebody has is paler (' + [seen.c1graphic.fill, seen.c3video.fill, seen.c1video.fill, seen.c1graphic.edge] + ')');
     expect(seen.c2video.left === 'Zed A.' && seen.c3video.left === 'Cutter Bot' && seen.c5graphic.left === 'Ulla', 'W1: an initial for a shared first name, a bot in full');
     expect(['c1caption', 'c2graphic', 'c3graphic', 'c4video', 'c5video'].every(k => !seen[k].named && !seen[k].hidden), 'W1: the caption, other statuses, a card without work items and a person who left keep the word');
     expect(Object.values(seen).every(b => b.right && b.status) && seen.c1video.status === 'To do' && seen.c2video.status === 'Tweaks Needed', 'W1: the status word is there, on the right');
