@@ -25,7 +25,7 @@ import { _sxrEnabled } from './270-samples-model.js';
 import { _kasperGotoTab, _kasperState } from './305-core-kasper-shared.js';
 import { _msgState } from './326-core-messages-inbox.js';
 import { _svuPictures } from './327-core-unread-badges.js';
-import { _svpInert, _svpLayers, _svpViews, svpAll, svpAsk, svpAt, svpBack, svpEsc, svpFinger, svpGo, svpGoes, svpHang, svpHere, svpIcon, svpLayer, svpOn, svpOne, svpPace, svpPage, svpParts, svpPicIn, svpPost, svpRoot, svpSay, svpSettle, svpSheet, svpTag, svpWhen } from './410-phone-base.js';
+import { _svpInert, _svpLayers, _svpViews, svpAll, svpAsk, svpAt, svpBack, svpEsc, svpFinger, svpGo, svpGoes, svpHang, svpHere, svpIcon, svpLayer, svpOn, svpOne, svpPace, svpPage, svpParts, svpPicIn, svpPost, svpReal, svpRolls, svpRoot, svpSay, svpSettle, svpSheet, svpTag, svpWhen } from './410-phone-base.js';
 import { svpName, svpOwnStatus } from './415-phone-edit.js';
 import { _svpCal, svpCalShow, svpSorted } from './420-phone-calendar.js';
 import { svpMonthDay } from './425-phone-month.js';
@@ -48,12 +48,27 @@ import { svpKName, svpSmmList, svpSmmReview } from './460-phone-kasper.js';
     const SVP_UN = '<u class="svp-un" role="img" aria-label="New messages"></u>';
     const _svpClientRow = (name, cur, un, cls = '') => `<button type="button" class="svp-crow ${cls}" data-c="${svpEsc(name)}"${name === cur ? ' aria-current="true"' : ''}>${svpFace(name)}<span>${svpEsc(name)}</span>${un.has(calClientSlug(name)) ? SVP_UN : ''}</button>`;
 
+    /* Another client on the page that is open is a step of its own, though the page stays: its address (130, 270) names the
+       client, so Back finds there who was open before, and Forward who came after. */
+    const _svpClientAt = () => { const at = /^#(calendar|sample-reviews)\/([^/?]+)/.exec(window.svRoute.hash()); return at && at[1] === currentNav ? at[2] : ''; };
+    function _svpClientTo(name) {
+        const at = _svpClientAt();
+        if (at && at !== calClientSlug(name)) history.pushState({ nav: currentNav, client: null }, '', location.href);
+        svSharedClientPick(name);
+    }
+    addEventListener('popstate', e => {
+        if (!window.svPhoneNew() || _isClientLink || e.state?.svp || e.state?.nav !== svpHere() || window.svpStep.size()) return;
+        const at = _svpClientAt(), name = at && at !== calClientSlug(svSharedClientGet()) && getClientRoster().map(n => _svCanon(n) || n).find(n => calClientSlug(n) === at);
+        if (!name) return;
+        e.stopImmediatePropagation();
+        svSharedClientPick(name); window.svpTell('cal');
+    }, true);
     /* Switching client. Every sheet and page closes first, in the browser's history too, then the app's own switch runs
        (095): it saves what is still open on the old client. A page that is about people goes to the Calendar. */
     function svpPickClient(name) {
         window.svpStep.leave(() => {
             if (window.svpOldPick?.(name)) return;
-            if (SV_CLIENT_FOLLOW_TABS.includes(currentNav)) svSharedClientPick(name);
+            if (SV_CLIENT_FOLLOW_TABS.includes(currentNav)) _svpClientTo(name);
             else { svSharedClientNote(name); navTo('calendar'); }
             window.svpTell('cal');
         });
@@ -61,7 +76,7 @@ import { svpKName, svpSmmList, svpSmmReview } from './460-phone-kasper.js';
 
     // Another client's Calendar, and fn once it is read (ready: what else must be in). Not when the person goes on elsewhere.
     function svpOnClient(name, fn, ready = () => true) {
-        window.svpStep.leave(() => { if (currentNav === 'calendar') svSharedClientPick(name); else { svSharedClientNote(name); navTo('calendar'); } window.svpTell('cal'); });
+        window.svpStep.leave(() => { if (currentNav === 'calendar') _svpClientTo(name); else { svSharedClientNote(name); navTo('calendar'); } window.svpTell('cal'); });
         const until = Date.now() + 20000, tick = setInterval(() => {
             const in_ = calState.client === name && calState.postsClient === name && !calState.loading && !calState.fromCache && ready();
             if (in_ || Date.now() > until) clearInterval(tick);
@@ -167,7 +182,8 @@ import { svpKName, svpSmmList, svpSmmReview } from './460-phone-kasper.js';
         if (_svpT) _svpPullEnd();                                // one whose end was never told: back to where it was
         const t = e.touches[0], M = _svpM, T = { x: t.clientX, y: t.clientY, M: null, base: 0, F: svpPace() };
         T.F.add(e, T.x);
-        if (M?.back) { _svpT = Object.assign(T, { M, tap: true, base: M.H.hold() }); return; }
+        // Beside a menu that slides away, on what itself moves sideways (the posts): that takes the finger.
+        if (M?.back && !(e.target !== svpRim && !M.el.contains(e.target) && _svpSideways(e.target))) { _svpT = Object.assign(T, { M, tap: true, base: M.H.hold() }); return; }
         if (!svpHere() || M || document.documentElement.classList.contains('boot-gate')) return;
         if (window.svpStep.size()) { const top = e.target !== svpRim && !_svpS && _svpTopPage(); if (top && top.el.matches('.svp-page') && top.el.contains(e.target) && !_svpSideways(e.target)) _svpT = Object.assign(T, { page: top }); return; }
         if (_isClientLink || (e.target === svpRim ? !_svpE : _svpSideways(e.target))) return;
@@ -207,9 +223,9 @@ import { svpKName, svpSmmList, svpSmmReview } from './460-phone-kasper.js';
         // Caught by a tap only: it goes on to where it went.
         if (e && !T.tap && svpGoes(M.H.x, v, M.w / 3)) _svpMenuOpen(M, v); else _svpMenuAway(M, v);
     }
-    /* Sideways over the list of a place with tabs (Messages, Today): the other tab. The list goes with the finger and fades; let go,
+    /* Sideways over the list of a place with tabs (Messages, Today): the other tab. The list goes with the finger, a little lighter; let go,
        the other one comes in from its side at the same speed. To the right on the first tab it is the menu, as anywhere. */
-    const _svpTurnHang = els => svpHang(x => els.map(n => [n, { transform: `translateX(${x}px)`, opacity: Math.max(0, 1 - Math.abs(x) / 160) }]));
+    const _svpTurnHang = els => svpHang(x => els.map(n => [n, { transform: `translateX(${x}px)`, opacity: Math.max(.5, 1 - Math.abs(x) / 400) }]));
     let _svpTurnIn = null;       // the list that is still coming in: the next swipe takes it over where it is
     function _svpTurnPut(T, dx) {
         if (!T.H) { T.base = _svpTurnIn?.runs ? _svpTurnIn.hold() : 0; _svpTurnIn?.off(); T.H = _svpTurnHang(T.to.els()); }
@@ -220,7 +236,7 @@ import { svpKName, svpSmmList, svpSmmReview } from './460-phone-kasper.js';
         if (!up || !svpGoes(-T.d * (H.x - T.base), -T.d * v, 90)) { _svpTurnIn = H; return H.to(0, v).then(H.off); }
         H.off(); T.to.go();
         const N = _svpTurnIn = _svpTurnHang(T.to.els());
-        N.put(T.d * 120); N.to(0, v).then(N.off);
+        N.put(T.d * 40); N.to(0, v).then(N.off);
     }
     document.addEventListener('touchend', e => _svpPullEnd(e), { passive: true });
     document.addEventListener('touchcancel', () => _svpLoose(), { passive: true });
@@ -235,12 +251,13 @@ import { svpKName, svpSmmList, svpSmmReview } from './460-phone-kasper.js';
     svpRim.id = 'svpRim'; svpRim.setAttribute('aria-hidden', 'true');
     let _svpE = null;            // the finger on it: { x, y, on: what lies there, way, box, base, F }
     let _svpS = null;            // the layer that moves with it, or by itself after it: { layer, el, H, out }
-    let _svpRoll = 0;            // a list that rolls on
+    let _svpRoll = 0, _svpRollBox = null;            // a list that rolls on
+    let _svpCaught = false;      // this finger stopped a list that rolled: it is no tap
     const _svpIphone = CSS.supports('-webkit-touch-callout', 'none');
     // A client's link has no menu: with nothing open its edge stays the browser's.
     function svpRimSet() {
         svpRim.hidden = !window.svPhoneNew() || !svpHere() || (_isClientLink && !_svpLayers.length);
-        svpRim.classList.toggle('is-wide', !!(_svpS?.H.runs || _svpM?.back));
+        svpRim.classList.toggle('is-wide', !!_svpS?.H.runs);
     }
     // A page over the place it came from. A sheet closes downward, by its own way.
     const _svpTopPage = () => { const top = _svpLayers.at(-1); return top && !top.scrim && !_svpOldBox() ? top : null; };
@@ -301,6 +318,7 @@ import { svpKName, svpSmmList, svpSmmReview } from './460-phone-kasper.js';
     }
     function _svpRollOn(box, v) {
         let at = box.scrollTop, was = performance.now();
+        _svpRollBox = box;
         const step = now => {
             const ms = Math.min(40, now - was);
             was = now; at += v * ms; v *= .998 ** ms;
@@ -309,7 +327,14 @@ import { svpKName, svpSmmList, svpSmmReview } from './460-phone-kasper.js';
         };
         cancelAnimationFrame(_svpRoll); _svpRoll = requestAnimationFrame(step);
     }
-    addEventListener('touchstart', () => { cancelAnimationFrame(_svpRoll); _svpRoll = 0; }, { capture: true, passive: true });
+    /* The browser takes back the tap that stops a list it rolls itself, but not on one that rolls by this script, nor one that
+       comes through the edge. There the list may even roll on: its place, said again, stops it. */
+    addEventListener('touchstart', e => {
+        const edge = e.target === svpRim, t = e.touches[0], n = edge ? _svpUnder(t.clientX, t.clientY) : e.target, box = _svpRoll ? _svpRollBox.contains(n) : edge && svpRolls(n);
+        cancelAnimationFrame(_svpRoll); _svpRoll = 0; _svpCaught = !!box;
+        box?.scrollTo?.({ top: box.scrollTop, behavior: 'instant' });
+    }, { capture: true, passive: true });
+    addEventListener('click', e => { if (_svpCaught && e.detail && svpReal(e)) { e.stopImmediatePropagation(); e.preventDefault(); } }, true);
     svpRim.addEventListener('touchstart', e => {
         const t = e.touches[0], sliding = _svpS?.H.runs || _svpM?.back;
         if (_svpE && e.touches.length === 1) _svpLoose();         // one whose end was never told
@@ -348,7 +373,7 @@ import { svpKName, svpSmmList, svpSmmReview } from './460-phone-kasper.js';
         else if (E.way === 'shut') { if (v > .35 || E.last[0] - E.x > innerWidth / 3) { if (_svpOldBox()) history.back(); else svpBack(); } }
         else if (E.way === 'list') { if (_svpRelay('touchend', E.box, e) && Math.abs(v) > .1) _svpRollOn(E.box, -v); }      // unless the box went on by itself (430)
         else if (E.way === 'told') _svpSend('pointerup', E.on, ...E.last);
-        else if (!E.way) _svpTapThrough(E.on, E.x, E.y);
+        else if (!E.way && !_svpCaught) _svpTapThrough(E.on, E.x, E.y);
         _svpE = null;
     }, { passive: false });
     // A mouse, or a finger the browser kept to itself.

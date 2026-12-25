@@ -75,13 +75,16 @@ import { svpRimSet } from './450-phone-menu.js';
         svpSoft(now, { transform: `translateX(${d}px)` + (whole ? ` scaleX(${was.offsetWidth / now.offsetWidth})` : '') }, 220, { pseudoElement: '::after' });
         return d < 0 ? 1 : -1;
     }
-    const svpTabIn = (side, ...els) => { if (side) els.forEach(el => svpSoft(el, { opacity: 0, transform: `translateX(${side * 14}px)` }, 180)); };
+    // Solid from its first picture: the old one is gone by then, and a page that fades in over nothing is a white blink.
+    const svpTabIn = (side, ...els) => { if (side) els.forEach(el => svpSoft(el, { transform: `translateX(${side * 14}px)` }, 180)); };
     /* Only the finger that began is followed: a second one, laid down or lifted before the first, never reaches a screen
        (_svpFingerOn, svpFinger(e) is its place). And its end is always heard: when what it touched is taken away under it (a
        list drawn anew, a sheet that closed), the browser tells only that lost piece, so from there it is passed on to the
        nearest thing around it that is still there.
        svpStopped(): this touch only stopped something that was still moving (a list that rolled, a month that slid in). */
     let _svpF = null, _svpRoll1 = {}, _svpStop1 = null;       // _svpF: { id, node, path, off }
+    // The list that rolls by itself right now, when n lies in it.
+    const svpRolls = n => { const R = _svpRoll1; return R.n > 2 && performance.now() - R.at < 90 && R.box.contains(n) ? R.box : null; };
     const _svpRuns = new Set(), svpStopped = () => !!_svpStop1;
     const svpFinger = e => [...e.touches].find(t => t.identifier === _svpF?.id) || e.touches[0];
     function _svpFingerOn(root) {
@@ -108,12 +111,11 @@ import { svpRimSet } from './450-phone-menu.js';
         for (const k of ['pointerdown', 'pointermove', 'pointerup', 'pointercancel']) addEventListener(k, e => {
             if (e.pointerType === 'touch' && !e.isPrimary) { if (ours(e)) e.stopImmediatePropagation(); return; }
             if (k !== 'pointerdown') return;
-            const R = _svpRoll1;
-            const roll = R.n > 2 && performance.now() - R.at < 90 && R.box.contains(e.target);
+            const roll = !!svpRolls(e.target);
             _svpStop1 = roll || _svpRuns.size ? { roll, at: performance.now() } : null;
         }, true);
         // More than one step in a row: it rolls. One is only a screen that puts its place back.
-        addEventListener('scroll', e => { const now = performance.now(), R = _svpRoll1; _svpRoll1 = { box: e.target, at: now, n: R.box === e.target && now - R.at < 90 ? R.n + 1 : 1 }; }, live);
+        addEventListener('scroll', e => { if (!e.isTrusted) return; const now = performance.now(), R = _svpRoll1; _svpRoll1 = { box: e.target, at: now, n: R.box === e.target && now - R.at < 90 ? R.n + 1 : 1 }; }, live);
     }
     /* What follows a finger, for every screen the same: caught at any moment where it is, and let go it runs on at the
        finger's own speed. svpPace() hears the finger, svpGoes() decides, svpHang() carries it. */
@@ -151,7 +153,7 @@ import { svpRimSet } from './450-phone-menu.js';
         return H;
     }
     // A tap that lands while something is still sliding belongs to nothing on purpose.
-    let _svpCalmUntil = 0, _svpTopUntil = 0, _svpStillUntil = 0, _svpBackAt = { x: 0, y: 0 };
+    let _svpCalmUntil = 0, _svpTopUntil = 0, _svpStillUntil = 0, _svpTapAt = { x: 0, y: 0, at: 0, until: 0 };      // the last tap; until: a second one there is only its other half
     const svpSettle = (ms = 340) => { _svpCalmUntil = performance.now() + (svpCalm.matches ? 60 : ms); };
 
     /* ---- status: words, colours, bars ---- */
@@ -241,6 +243,7 @@ import { svpRimSet } from './450-phone-menu.js';
         const from = document.activeElement, layer = { el, scrim, open: true };
         layer.step = (how, slid = layer.slid) => {
             layer.open = false;
+            if (performance.now() - _svpTapAt.at < 100) _svpTapAt.until = Math.max(_svpTapAt.until, _svpTapAt.at + 600);      // closed by that tap
             if (slid) { _svpStillUntil = performance.now() + 900; svpRoot()?.classList.add('is-still'); setTimeout(() => svpRoot()?.classList.remove('is-still'), 60); }
             el.dataset.gone = ''; if (scrim) scrim.dataset.gone = '';
             const i = _svpLayers.indexOf(layer);
@@ -320,7 +323,8 @@ import { svpRimSet } from './450-phone-menu.js';
             went ||= Math.abs(e.clientY - y0) > 4;
             H.put(base + e.clientY - y0);
         });
-        el.addEventListener('pointerup', end); el.addEventListener('pointercancel', end);
+        // touchend too: caught lower than it was seen, the finger is beside it and the pointer's end goes to what lies there.
+        for (const k of ['pointerup', 'pointercancel', 'touchend']) el.addEventListener(k, end);
         // The browser may scroll a list in the sheet, but not when the sheet itself is being pulled down.
         el.addEventListener('touchmove', e => { const l = e.target.closest('.svp-box, textarea'); if (e.cancelable && (on || !l || l.scrollHeight <= l.clientHeight + 1)) e.preventDefault(); }, { passive: false });
     }
@@ -369,7 +373,7 @@ import { svpRimSet } from './450-phone-menu.js';
         const def = _svpViews[page], v = svpOne(`.svp-main > [data-v="${page}"]`), head = v && def.on?.() !== false && (def.head ? def.head() : [def.title || '', false]);
         _svpTapped = page;
         _svpBarOn(page);
-        if (head && document.documentElement.classList.contains('svp-own')) { if (v.hidden) svpSoft(v, undefined, 140); for (const x of v.parentNode.children) x.hidden = x !== v; svpHead(...head); }
+        if (head && document.documentElement.classList.contains('svp-own')) { for (const x of v.parentNode.children) x.hidden = x !== v; svpHead(...head); }
         requestAnimationFrame(() => setTimeout(() => { if (_svpTapped === page) svpGo(page); }));
     }
     // Sections of the admin page that also have a place of their own: one name in both.
@@ -470,17 +474,23 @@ import { svpRimSet } from './450-phone-menu.js';
             if (e.key === 'Escape' && _svpOn && _svpLayers.length && !e.defaultPrevented) { e.preventDefault(); svpBack(); }
         });
         root.addEventListener('click', e => {
-            // On a slow phone what closes is still there after that time: it takes no tap at all.
-            if (e.target.closest('[data-gone]')) { e.stopPropagation(); e.preventDefault(); return; }
             // Laid on a list that rolled, and rested there: that is no tap. (A short one the browser takes back itself.)
             if (_svpStop1?.roll && e.isTrusted && e.detail && performance.now() - _svpStop1.at > 350) { e.stopPropagation(); e.preventDefault(); return; }
             if (performance.now() < _svpCalmUntil && svpReal(e) && e.target.closest('.svp-sheet, .svp-scrim, .svp-page, .svp-open')) { e.stopPropagation(); e.preventDefault(); return; }
-            // Under a Back button lies the header, or a post: the second half of a double tap must not open the menu or that post.
+            // Under a Back button lies the header: the second half of a double tap must not open the menu.
             const back = e.target.closest('[data-svp=back]');
-            if (performance.now() < _svpTopUntil && svpReal(e) && (e.target.closest('.svp-top') || !back && Math.hypot(e.clientX - _svpBackAt.x, e.clientY - _svpBackAt.y) < 40)) { e.stopPropagation(); e.preventDefault(); return; }
-            if (back) { e.stopPropagation(); svpSettle(); _svpTopUntil = performance.now() + 650; _svpBackAt = { x: e.clientX, y: e.clientY }; svpBack(); return; }
+            if (performance.now() < _svpTopUntil && svpReal(e) && e.target.closest('.svp-top')) { e.stopPropagation(); e.preventDefault(); return; }
+            if (back) { e.stopPropagation(); svpSettle(); _svpTapAt.until = _svpTopUntil = performance.now() + 650; svpBack(); return; }
             const go = e.target.closest('[data-svp-go]');
             if (go) { e.stopPropagation(); _svpTap(go.dataset.svpGo); }
+        }, true);
+        /* What closes lets a finger through (025), so the next swipe is not lost, but takes a tap: it can still be seen. And the
+           second half of a double tap belongs to what it closed, not to what lies under that. On the old pages too. */
+        addEventListener('click', e => {
+            if (!svpReal(e)) return;
+            const x = e.clientX, y = e.clientY, now = performance.now(), T = _svpTapAt, in_ = n => { const r = n.getBoundingClientRect(); return x >= r.left && x <= r.right && y >= r.top && y <= r.bottom; };
+            if (now < T.until && !e.target.closest?.('[data-svp=back]') && Math.hypot(x - T.x, y - T.y) < 40 || svpAll('[data-gone]').some(in_)) { e.stopImmediatePropagation(); e.preventDefault(); return; }
+            _svpTapAt = { x, y, at: now, until: 0 };
         }, true);
         // The same for a box of the app's own, outside #svp (480): the second tap is not a tap beside it. Its buttons answer a little earlier.
         addEventListener('click', e => { const box = '.confirm-overlay, dialog'; if (performance.now() < _svpCalmUntil - (e.target.matches?.(box) ? 0 : 230) && e.isTrusted && e.target.closest?.(box)) { e.stopPropagation(); e.preventDefault(); } }, true);
@@ -516,4 +526,4 @@ import { svpRimSet } from './450-phone-menu.js';
         else if (document.getElementById('content')?.childElementCount) navTo(currentNav, false);
     }
     svAreaRegister('phone', { start: _svpStart, stop: _svpStop });
-export { SVP_ICON, SVP_MON, _svpBarOn, _svpInert, _svpLayers, _svpRoute, _svpViews, _svpWide, svpAll, svpAsk, svpAt, svpBack, svpBars, svpCalm, svpEsc, svpFinger, svpFogOn, svpGo, svpGoes, svpHang, svpHead, svpHere, svpIcon, svpIso, svpLayer, svpMove, svpNow, svpOn, svpOne, svpPace, svpPage, svpParts, svpPicFit, svpPicIn, svpPicUrl, svpPost, svpRatio, svpReal, svpRoot, svpSay, svpSettle, svpSheet, svpShown, svpSkin, svpSoft, svpStopped, svpTabIn, svpTabTo, svpTag, svpToastAt, svpView, svpWhen };
+export { SVP_ICON, SVP_MON, _svpBarOn, _svpInert, _svpLayers, _svpRoute, _svpViews, _svpWide, svpAll, svpAsk, svpAt, svpBack, svpBars, svpCalm, svpEsc, svpFinger, svpFogOn, svpGo, svpGoes, svpHang, svpHead, svpHere, svpIcon, svpIso, svpLayer, svpMove, svpNow, svpOn, svpOne, svpPace, svpPage, svpParts, svpPicFit, svpPicIn, svpPicUrl, svpPost, svpRatio, svpReal, svpRolls, svpRoot, svpSay, svpSettle, svpSheet, svpShown, svpSkin, svpSoft, svpStopped, svpTabIn, svpTabTo, svpTag, svpToastAt, svpView, svpWhen };

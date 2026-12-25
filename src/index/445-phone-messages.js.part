@@ -236,7 +236,12 @@ import { svpPostFrom } from './440-phone-today.js';
             } });
     }
 
-    function _svpMgTab(tab) { const M = _svpMg; M.tab = tab; M.many = 30; M.scroll.scrollTop = 0; _svpMgList(); }
+    // Each of the two keeps its own place; a tap on the one that is open goes to its top.
+    function _svpMgTab(tab) {
+        const M = _svpMg, [top, many] = tab !== M.tab && M.at?.[tab] || [0, 30];
+        M.at = { [M.tab]: [M.scroll.scrollTop, M.many] };
+        M.tab = tab; M.many = many; _svpMgList(); M.scroll.scrollTop = top;
+    }
     svpView('messages', {
         title: 'Messages',
         // A finger sideways over the list: the other tab (450).
@@ -262,7 +267,7 @@ import { svpPostFrom } from './440-phone-today.js';
         show() { _svpMgList(); if (_msgCanUse()) _msgLoad(false); _svpMgDot(); _svpMgWant(); },
         paint() { if (!_svpMg.page) _svpMgList(); _svpMgPage(); _svpMgWant(); },
         top() { _svpMg.scroll?.scrollTo({ top: 0, behavior: svpCalm.matches ? 'instant' : 'smooth' }); },
-        wipe() { Object.assign(_svpMg, { list: null, find: '', tab: 'all' }); if (_svpMg.page) { _svpMg.page.box.value = ''; } },
+        wipe() { Object.assign(_svpMg, { list: null, find: '', tab: 'all', at: null }); if (_svpMg.page) { _svpMg.page.box.value = ''; } },
     });
     // Today names a conversation and comes here: it opens as soon as it is known.
     function _svpMgWant() { const id = _svpMg.want; if (id && !_svpMg.page && _svpMgOf(id)) { _svpMg.want = null; requestAnimationFrame(() => _svpMgOpen(id)); } else if (id && !_svpMg.page && _msgState.loaded && !_msgState.loading) { _svpMg.want = null; window.svpStep.leave(() => {}); } }

@@ -83,13 +83,17 @@ import { svpNotes, svpNotesNew, svpNotesStuck } from './435-phone-notes.js';
             if (how === 'leave' || slid) return;
             const to = box ? _svpSpot(box.getBoundingClientRect(), box, N) : { transform: 'scale(.94)', clipPath: _SVP_FULL.clipPath, opacity: 0 }, bi = box && svpOne('img', box);
             if (bi) bi.style.visibility = 'hidden';
+            // A swipe may move the cards already: the picture goes along with its own.
+            const strip = box?.closest('.svp-strip'), x0 = strip?.scrollLeft;
+            const along = () => { media.style.translate = x0 - strip.scrollLeft + 'px'; };
+            strip?.addEventListener('scroll', along, { passive: true });
             // The panel is gone before the page under it can be read, and the buttons fade as they came.
             const page = svpMove(svpOne('.svp-bgd', el), [{ opacity: now[1].opacity }, { opacity: 0 }], 200);
             if (!svpCalm.matches) page.effect.updateTiming({ delay: 80 });
             svpMove(pan, [{ transform: now[2].transform }, { transform: 'translateY(70%)' }], 280);
             svpMove(pan, [{ opacity: now[2].opacity }, { opacity: 0 }], 100);
             tops.forEach(([b, opacity]) => svpMove(b, [{ opacity }, { opacity: 0 }], 120));
-            const end = () => { if (bi) bi.style.visibility = ''; if (box) svpAll('.svp-play, .svp-trial', box).forEach(m => svpMove(m, [{ opacity: 0 }, { opacity: 1 }], 150).finished.then(x => x.cancel()).catch(() => {})); };
+            const end = () => { strip?.removeEventListener('scroll', along); if (bi) bi.style.visibility = ''; if (box) svpAll('.svp-play, .svp-trial', box).forEach(m => svpMove(m, [{ opacity: 0 }, { opacity: 1 }], 150).finished.then(x => x.cancel()).catch(() => {})); };
             return svpMove(media, [{ transform: now[0].transform, opacity: now[0].opacity, clipPath: clip === 'none' ? _SVP_FULL.clipPath : clip }, to], 280).finished.then(end, end);
         }, { post: N.pid });
         N.layer.peek = home?.peek; N.home = home;

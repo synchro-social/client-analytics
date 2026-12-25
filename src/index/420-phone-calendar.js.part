@@ -83,7 +83,7 @@ import { svpPickFirst } from './450-phone-menu.js';
         if (!root || _isClientLink) return;      // a client's link has its own Month (470)
         svpHead(C.client || 'Pick a client', true);
         if (S.client !== C.client) {
-            S.soft = S.client ? 1 : 0; S.client = C.client; S.fresh = true;
+            S.soft = S.client ? 1 : 0; S.client = C.client; S.fresh = true; S.touched = false;
             // The strip that stood here before the app did (030): the same cards go on, on the same post.
             const E = window.svpEarly, had = E.strip && E.strip === _svpStrip() && E.client === C.client;
             S.ids = had ? E.ids : []; S.here = had ? E.here : 0;
@@ -98,7 +98,7 @@ import { svpPickFirst } from './450-phone-menu.js';
         // Another client: grey boxes only when it takes a moment, and what comes in comes in softly.
         const soft = S.soft, come = svpOne('.svp-cal' + S.tab, root);
         if (soft === 1 && wait) { S.soft = 2; svpSoft(come, undefined, 160, { delay: 150 }); }
-        else if (soft && !wait) { S.soft = 0; svpSoft(come, soft === 2 ? { opacity: .4 } : { opacity: 0, transform: 'translateY(8px)' }, 200); }
+        else if (soft && !wait) { S.soft = 0; svpSoft(come, soft === 2 ? { opacity: .4 } : { transform: 'translateY(8px)' }, 200); }
         if (S.tab !== 'sheet') { svpMonthPaint(S.tab, wait); return; }
         if (!C.client) return _svpCalSay(svpPickFirst());
         if (wait) return _svpCalSay(window.svpEarly.live() ? '' : window.svpCalSkel());
@@ -146,8 +146,9 @@ import { svpPickFirst } from './450-phone-menu.js';
             if (window.svpEarly.strip) _svpStrip().replaceWith(window.svpEarly.strip);
             const strip = _svpStrip();
             let raf = 0;
-            strip.addEventListener('scroll', () => { _svpCal.touched = true; if (!raf) raf = requestAnimationFrame(() => { raf = 0; const h = _svpAtNow(); if (h !== _svpCal.here && !strip.hidden && strip.clientWidth) { _svpCal.here = h; _svpFill(); } }); }, { passive: true });
-            strip.addEventListener('keydown', e => { const d = { ArrowRight: 1, ArrowLeft: -1 }[e.key]; if (d) { e.preventDefault(); svpCalTo(_svpCal.here + d, true); } });
+            strip.addEventListener('touchmove', () => { _svpCal.touched = true; }, { passive: true });       // by a person: the app's own scrolling does not count
+            strip.addEventListener('scroll', () => { if (!raf) raf = requestAnimationFrame(() => { raf = 0; const h = _svpAtNow(); if (h !== _svpCal.here && !strip.hidden && strip.clientWidth) { _svpCal.here = h; _svpFill(); } }); }, { passive: true });
+            strip.addEventListener('keydown', e => { const d = { ArrowRight: 1, ArrowLeft: -1 }[e.key]; if (d) { e.preventDefault(); _svpCal.touched = true; svpCalTo(_svpCal.here + d, true); } });
             v.addEventListener('click', e => {
                 const t = e.target;
                 if (t.closest('[data-tab]')) return svpCalTab(t.closest('[data-tab]').dataset.tab);
@@ -155,7 +156,7 @@ import { svpPickFirst } from './450-phone-menu.js';
                 const c = t.closest('.svp-strip .svp-card[data-id]');
                 if (!c) return;
                 const pid = c.dataset.id, i = _svpCal.ids.indexOf(pid), st = t.closest('.svp-st');
-                if (i !== _svpAtNow()) return svpCalTo(i, true);
+                if (i !== _svpAtNow()) { _svpCal.touched = true; return svpCalTo(i, true); }
                 if (st) st.dataset.ver ? svpOpen(pid, false, undefined, undefined, st.dataset.ver) : svpStatusSheet(pid, st.dataset.part);
                 else if (t.closest('.svp-day')) svpTrouble(pid) ? svpFix(pid) : svpWentSheet(pid);
                 else if (t.closest('.svp-play:not(.is-n)')) svpOpen(pid, true);

@@ -85,6 +85,9 @@
         html.sv-phone-new body::-webkit-scrollbar { display: none; }
         html.sv-phone-new body .prod-listwrap, html.sv-phone-new body .cal-body, html.sv-phone-new body .thumb-wl-content { overscroll-behavior-y: none; }      /* the old pages that scroll in a box of their own */
         html.sv-phone-new:not(.svp-own) body { height: var(--svp-h, 100%); top: var(--svp-y, 0px) !important; }
+        /* A button of an old page answers a touch as ours do, a little lighter, and not with the browser's own dark box. */
+        html.sv-phone-new { -webkit-tap-highlight-color: transparent; }
+        html.sv-phone-new:not(.svp-own) body :is(button, a, [role=button], summary):active { opacity: .7; }
         html.sv-phone-new.svp-own body { background: var(--svp-page); }
         html.sv-phone-new.svp-own:not(.boot-gate) body { overflow: hidden; }
         /* The old page stays mounted under a screen drawn here (its data, saving and live updates run there), out of sight. */
@@ -101,6 +104,7 @@
         #svp [hidden] { display: none !important; }
         /* A person's own words choose their side: Arabic and Hebrew begin at the right, also while they are typed. */
         #svp :is(textarea, input, p, b, h2, small, .svp-nm, .svp-one, .svp-nt-txt, .svp-nt-txt > *, .svp-c-say span) { unicode-bidi: plaintext; }
+        #svp [data-gone]:not(.svp-menu), #svp [data-gone]:not(.svp-menu) * { pointer-events: none !important; }      /* it closes: a swipe already goes to what comes out under it (410) */
         #svp i { display: inline-flex; flex: none; font-style: normal; }
         #svp svg { display: block; flex: none; }
         #svp img { -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
