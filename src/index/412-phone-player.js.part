@@ -22,7 +22,8 @@ import { svpSay } from './410-phone-base.js';
         return svFrameStageFor(p) || svFrameStagePending(p) ? 'here' : 'away';
     }
     function svpPlayer({ host, scrub, face, on, off }) {
-        let post = null, want = false, live = false, held = false, raf = 0, watch = null, asked = 0, said = null, late = 0;
+        let post = null, want = false, live = false, held = false, raf = 0, watch = null, asked = 0, said = null, late = 0, busy = false, from = 0;
+        const look = n => { busy = n === 'wait'; face(n); };
         const vid = () => host.querySelector('video'), bar = scrub && scrub.querySelector('input'), [now, all] = scrub ? scrub.querySelectorAll('span') : [];
         const show = () => {
             const v = vid(), d = v && v.duration;
@@ -40,7 +41,7 @@ import { svpSay } from './410-phone-base.js';
         const away = p => window.open(svpLink(String(p.asset_url).trim()), '_blank', 'noopener');
         const broken = () => {
             const p = post;
-            me.stop(); face('play');
+            me.stop(); look('play');
             showToast('The video did not open', { duration: 9000, actionLabel: 'Try again', onAction: () => { if (host.isConnected) me.toggle(p); }, also: { label: 'Open the link', onAction: () => away(p) } });
             said = _toastEl;
         };
@@ -49,23 +50,23 @@ import { svpSay } from './410-phone-base.js';
         const tick = () => { show(); const v = vid(); if (v && !v.paused) raf = requestAnimationFrame(tick); };
         const moving = () => {
             if (!post || !want) return;
-            face('pause');
+            look('pause');
             if (!live) { live = true; if (scrub) scrub.hidden = false; on?.(); }
             cancelAnimationFrame(raf); tick();
             quiet();
         };
         // The phone let it start without sound only. 187 marks that a moment before or after the first picture moves.
         const quiet = () => { if (live && want && !asked && host.querySelector('.fv-player[data-automuted]')) { asked = 1; say('Playing without sound', 'Sound on', () => { const v = vid(); if (v) v.muted = false; }, 9000); } };
-        const still = () => { want = false; face('play'); };
-        const listen = { progress: hope, loadedmetadata: () => { hope(); show(); }, playing: moving, waiting: () => want && face('wait'), pause: () => { const v = vid(); if (v && v.paused && !v.ended && !v.seeking) still(); show(); }, seeked: show,
+        const still = () => { want = false; look('play'); };
+        const listen = { progress: hope, loadedmetadata: () => { hope(); show(); }, playing: moving, waiting: () => want && look('wait'), pause: () => { const v = vid(); if (v && v.paused && !v.ended && !v.seeking) still(); show(); }, seeked: show,
             // (paused, above: a start refused with sound says 'pause' while the start without sound is under way already.)
             // Refused without sound too (a phone that saves its battery): 187 gives the sound back, and it waits for a tap.
             volumechange: () => { if (want && vid()?.paused) still(); },
-            // some engines never say 'playing' again after a jump, so the moving clock counts too
-            timeupdate: () => { const v = vid(); if (v && !v.paused && v.currentTime > 0 && !live) moving(); },
-            ended: () => { want = false; live = false; face('play'); if (scrub) scrub.hidden = true; const v = vid(); if (v) v.currentTime = 0; off?.(); } };
+            // some engines never say 'playing' again after a jump or a rest, so the moving clock counts too. And Safari begins a film without sound at 0 again now and then (from)
+            timeupdate: () => { const v = vid(), was = from; from = 0; if (v && v.currentTime < was - .4) v.currentTime = was; if (v && !v.paused && v.currentTime > 0 && (busy || !live)) moving(); },
+            ended: () => { want = false; live = false; look('play'); if (scrub) scrub.hidden = true; const v = vid(); if (v) v.currentTime = 0; off?.(); } };
         for (const k in listen) host.addEventListener(k, listen[k], true);
-        bar?.addEventListener('input', () => { held = true; const v = vid(); if (v && v.duration) svFrameSeek(bar.value / 1000 * v.duration); show(); });
+        bar?.addEventListener('input', () => { held = true; from = 0; const v = vid(); if (v && v.duration) svFrameSeek(bar.value / 1000 * v.duration); show(); });
         bar?.addEventListener('change', () => { held = false; });
         const me = {
             get playing() { return want; }, get live() { return live; },
@@ -74,19 +75,19 @@ import { svpSay } from './410-phone-base.js';
                 const kind = svpHasVideo(p);
                 if (!kind) return;
                 if (kind === 'away') { away(p); return; }
-                if (post && post.id === p.id && post.asset_url === p.asset_url && svFrameStageHost() === host && host.firstElementChild) { want = !want; face(want ? 'wait' : 'play'); hope(); svFrameTogglePlay(); return; }
+                if (post && post.id === p.id && post.asset_url === p.asset_url && svFrameStageHost() === host && host.firstElementChild) { want = !want; from = want && vid()?.currentTime || 0; look(want ? 'wait' : 'play'); hope(); svFrameTogglePlay(); return; }
                 me.stop();
-                post = p; want = true; asked = 0; face('wait'); hope();
+                post = p; want = true; asked = 0; look('wait'); hope();
                 await svFrameFlagWait(3000);
                 if (post !== p || !want) return;
-                if (!svFrameStageFor(p)) { me.stop(); face('play'); say('This video opens in a new tab', 'Open it', () => away(p)); return; }
+                if (!svFrameStageFor(p)) { me.stop(); look('play'); say('This video opens in a new tab', 'Open it', () => away(p)); return; }
                 _fvMarkAutoplay(p.id);
                 svFrameStageMount(host, p, '');
                 watch = new MutationObserver(() => { if (want && host.querySelector('.fv-player')?.dataset.state === 'error') broken(); else quiet(); });
                 watch.observe(host, { subtree: true, attributes: true, attributeFilter: ['data-state', 'data-automuted'] });
             },
             stop() {
-                want = live = held = false; cancelAnimationFrame(raf); clearTimeout(late); watch?.disconnect(); watch = null;
+                want = live = held = false; from = 0; cancelAnimationFrame(raf); clearTimeout(late); watch?.disconnect(); watch = null;
                 if (said && said === _toastEl) hideToast(); said = null;
                 if (post && svFrameStageHost() === host) svFrameStageUnmount();
                 post = null; host.replaceChildren(); if (scrub) scrub.hidden = true; off?.();
