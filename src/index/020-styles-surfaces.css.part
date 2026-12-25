@@ -6690,6 +6690,33 @@
         .ca-mgr-name { flex: 1; min-width: 0; }
         .ca-mgr-count { font-size: 0.72rem; color: var(--text-muted); }
         .ca-mgr-foot { margin-top: 6px; padding: 8px 8px 2px; border-top: 1px solid var(--border-light); font-size: 0.7rem; line-height: 1.45; color: var(--text-muted); }
+        .ca-ho-from { display: block; margin: 8px 8px 4px; font-size: 0.78rem; text-align: left; }
+        /* Hand over all of a manager's clients. */
+        .ca-ho { max-width: 760px; margin: 0 auto; padding: 22px 28px 20px; border: 1px solid var(--border-light); border-radius: 20px; background: var(--white); }
+        .ca-ho-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: 14px; }
+        .ca-ho-head h3 { margin: 0; font-size: 1.3rem; letter-spacing: -0.02em; outline: none; }
+        .ca-ho-row { display: flex; align-items: center; gap: 12px; min-height: 58px; box-sizing: border-box; padding: 9px 0; border-top: 1px solid var(--border-light); font-size: 0.86rem; }
+        .ca-ho-row.is-top { min-height: 0; padding: 0 0 10px; border-top: 0; color: var(--text-secondary); }
+        .ca-ho-row > label, .ca-ho-name { flex: 1; min-width: 0; }
+        .ca-ho-name { font-weight: 700; color: var(--text-primary); overflow-wrap: anywhere; }
+        .ca-ho-row > .sv-select { flex: 0 0 auto; width: 250px; }
+        .ca-ho-foot { display: flex; align-items: center; gap: 12px; padding-top: 16px; border-top: 1px solid var(--border-light); font-size: 0.86rem; color: var(--text-secondary); }
+        .ca-ho-foot > .sv-date { width: 190px; }
+        .ca-ho-foot .cc-btn { margin-left: auto; min-height: 38px; }
+        .ca-ho .ca-msg { margin: 4px 0 14px; }
+        .ca-ho-plan { color: var(--text-secondary); }
+        .ca-ho-land { margin-top: 24px; text-align: center; }
+        .ca-ho-land .ca-ho-line { justify-content: center; }
+        .ca-ho-line { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; margin-top: 10px; font-size: 0.82rem; }
+        .ca-ho-line.is-missed { color: var(--sv-fg-b91c1c); }
+        @media (max-width: 767px) {
+            .ca-ho { padding: 18px 16px; }
+            .ca-ho-row { flex-wrap: wrap; }
+            .ca-ho-row > .sv-select { flex: 1 0 100%; width: 100%; }
+            .ca-ho-foot { flex-wrap: wrap; }
+            .ca-ho-foot > .sv-date { flex: 1; }
+            .ca-ho-foot .cc-btn { flex: 1 0 100%; min-height: 44px; }
+        }
         .ca-scrim { position: fixed; inset: 0; z-index: 69; background: var(--overlay); }
         .ca-reach { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 20px; }
         .ca-reach-btn { display: inline-flex; align-items: center; gap: 8px; min-height: 38px; padding: 0 14px; border: 1px solid var(--border); border-radius: 12px; background: var(--white); font-size: 0.82rem; font-weight: 650; color: var(--text-primary); text-decoration: none; }

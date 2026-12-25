@@ -5,7 +5,7 @@ import { _writeUiTrackSave } from './120-calendar-flags-write-repair.js';
 import { showToast, svArea, svAreaApi, svBusyHtml } from './040-shared-briefs.js';
 import {
   CAL_SUPABASE_URL, _ptoAdminState, _syncviewStaffCan, _syncviewStaffIdentityForHeaders,
-  _syncviewStaffIdentitySignature
+  _syncviewStaffIdentitySignature, _svDateHtml, _svSelectHtml
 } from './100-onboarding-staff-controls.js';
 import { _ptoEnabled, _ptoLoadAdmin } from './110-time-off.js';
 import { _calComponentsFor } from './120-calendar-flags-write-repair.js';
@@ -319,6 +319,7 @@ import { _kasperLoadReview, _kasperReviewInFlight } from './330-kasper-review-hi
         rows: [], authority: null, loaded: false, loading: false, error: null, search: '', selected: '', showArchived: false, edit: null,
         searchOpen: false, active: 0, listOpen: false, folds: {},
         managers: null, assignments: {}, managersError: null, managersLoading: false, picker: false, pickerBusy: false,
+        handOver: false, planned: [], handOpen: false, hand: null,   // handing over all of a manager's clients
         history: null, historyOpen: false, pfmSync: null,
     });
     const _caState = _caFresh();
@@ -716,6 +717,7 @@ import { _kasperLoadReview, _kasperReviewInFlight } from './330-kasper-review-hi
         if (_caState.edit && _caState.edit.slug !== slug) _caState.edit = null;
         if (slug !== _caState.selected) { _caState.history = null; _caState.historyOpen = false; _caState.picker = false; }
         _caState.selected = slug || '';
+        _caState.handOpen = false;   // what was picked there stays for when it is opened again
         if (slug) _caRememberOpened(slug);
         _caState.search = '';
         _caState.searchOpen = false;
@@ -743,6 +745,8 @@ import { _kasperLoadReview, _kasperReviewInFlight } from './330-kasper-review-hi
             _caState.managers = (Array.isArray(out.json.managers) ? out.json.managers : []).slice().sort((a, b) => String(a.name).localeCompare(String(b.name)));
             _caState.assignments = out.json.assignments && typeof out.json.assignments === 'object' ? out.json.assignments : {};
             _caState.managersError = null;
+            _caState.handOver = out.json.hand_over === true;
+            _caState.planned = Array.isArray(out.json.planned_moves) ? out.json.planned_moves : [];
         } else {
             _caState.managersError = out.json.error || ('HTTP ' + out.resp.status);
         }
@@ -771,6 +775,7 @@ import { _kasperLoadReview, _kasperReviewInFlight } from './330-kasper-review-hi
                 <div class="ca-mgr-title">Social media manager${_caPhone() ? ' for ' + _calEsc(_caName(r)) : ''}</div>
                 ${opts || '<div class="ca-none">No managers yet.</div>'}
                 <div class="ca-mgr-foot">One manager per client. The change is kept in the history.</div>
+                ${_caState.handOver && cur ? `<button type="button" class="ca-link ca-ho-from" onclick="_caHandOpen('${_calEscAttr(cur)}')">Hand over all of ${_calEsc(_caMgrName(cur, true))}'s clients</button>` : ''}
             </div>`;
     }
     async function _caMgrPick(managerSlug) {
@@ -805,6 +810,108 @@ import { _kasperLoadReview, _kasperReviewInFlight } from './330-kasper-review-hi
             if (typeof showToast === 'function') showToast(why);
         }
         _caPaint();
+    }
+
+    // ---- Hand over all of a manager's clients (owner's pick, 25 Dec 2026) ----
+    // One screen: who has the clients, who gets each one, and from which day. The server moves all of them or none.
+    const _caMgrName = (slug, short) => { const m = (_caState.managers || []).find(x => x.slug === slug); const n = m ? m.name : slug; return short ? n.split(' ')[0] : n; };
+    const _caToday = () => { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
+    const _caDay = iso => { const d = new Date(iso + 'T12:00:00'); return isNaN(d) ? iso : d.toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'long' }).replace(',', ''); };
+    const _caRowsOf = mgr => (_caState.rows || []).filter(r => !r.archived_at && (_caState.assignments || {})[r.slug] === mgr).slice().sort(_caByName);
+    // The move that waits for this client, unless the client went to someone else meanwhile (then it will not be made).
+    const _caPlanned = slug => (_caState.planned || []).find(p => p.status === 'waiting' && p.client_slug === slug && (_caState.assignments || {})[slug] === p.from_manager_slug) || null;
+    const CA_HAND_WHY = { manager_changed: 'the manager had already been changed', client_archived: 'the client is archived', new_manager_left: 'the new manager is no longer on the team' };
+    function _caHandOpen(from) {
+        if (_caState.edit) return;
+        if (!_caState.hand) _caState.hand = { from: '', to: {}, start: _caToday(), busy: false, error: '' };
+        if (from && from !== _caState.hand.from) { _caState.hand.from = from; _caState.hand.to = {}; }
+        _caState.hand.error = '';
+        _caState.handOpen = true; _caState.picker = false; _caState.selected = '';
+        _caPaint();
+        document.getElementById('caHandTitle')?.focus({ preventScroll: true });
+    }
+    function _caHandClose() { _caState.handOpen = false; _caPaint(); }
+    function _caHandFrom(v) { const h = _caState.hand; if (!h || h.busy || h.from === v) return; h.from = v; h.to = {}; h.error = ''; _caPaint(); }
+    function _caHandTo(slug, v) { const h = _caState.hand; if (!h || h.busy) return; if (v) h.to[slug] = v; else delete h.to[slug]; h.error = ''; _caPaint(); }
+    function _caHandAll(v) { const h = _caState.hand; if (!h || h.busy || !v) return; _caRowsOf(h.from).forEach(r => { if (!_caPlanned(r.slug)) h.to[r.slug] = v; }); h.error = ''; _caPaint(); }
+    function _caHandStart(v) { const h = _caState.hand; if (!h || h.busy) return; h.start = v && v > _caToday() ? v : _caToday(); _caPaint(); }
+    const _caHandPicked = h => _caRowsOf(h.from).filter(r => h.to[r.slug] && !_caPlanned(r.slug)).map(r => ({ slug: r.slug, manager_slug: h.to[r.slug] }));
+    async function _caHandSave() {
+        const h = _caState.hand;
+        if (!h || h.busy) return;
+        const moves = _caHandPicked(h);
+        if (!moves.length) return;
+        const later = h.start > _caToday(), generation = _caGeneration, n = moves.length;
+        h.busy = true; h.error = ''; _caPaint();
+        let out;
+        try { out = await _caEditPost('hand_over', { from_manager_slug: h.from, moves, start_date: later ? h.start : null }); }
+        catch (e) { out = { resp: { status: 0 }, json: { error: 'network_error' } }; }
+        if (generation !== _caGeneration) return;
+        const j = out.json, saved = out.resp.status === 200 && j.ok;
+        if (saved) h.to = {};
+        else h.error = j.error === 'manager_changed' ? 'Someone changed the manager of one of these clients a moment ago. Nothing was moved. The list is up to date now, so check it and try again.'
+            : j.error === 'bad_manager' ? 'One of the new managers is no longer on the team. Nothing was moved.'
+            : j.error === 'client_profile_missing' ? 'One of these clients was just archived. Nothing was moved.'
+            : j.error === 'hand_over_bad_date' ? 'Choose a day within the next year. Nothing was moved.'
+            : out.resp.status === 401 || out.resp.status === 403 ? 'Handing over clients needs an Admin sign-in. Nothing was moved.'
+            : j.error && out.resp.status ? 'Could not hand over the clients. Nothing was moved. Try again.'
+            : 'No answer came back. The list below shows what is saved now.';
+        // Read back what is saved, so the screen never shows a guess.
+        await _caLoadManagers();
+        if (generation !== _caGeneration) return;
+        h.busy = false;
+        if (saved) {
+            _caState.history = null;
+            if (!j.planned) svRosterChanged();
+            if (typeof showToast === 'function') showToast(`${n} client${n === 1 ? '' : 's'} ${j.planned ? (n === 1 ? 'changes' : 'change') + ' manager on ' + _caDay(j.start_date) : 'handed over'}`);
+        }
+        _caPaint();
+    }
+    async function _caHandCancel(slug) {
+        const h = _caState.hand;
+        if (_caState.pickerBusy || (h && h.busy)) return;
+        const generation = _caGeneration;
+        _caState.pickerBusy = true; _caPaint();
+        let out;
+        try { out = await _caEditPost('cancel_hand_over', { slug }); } catch (e) { out = { resp: { status: 0 }, json: {} }; }
+        if (generation !== _caGeneration) return;
+        await _caLoadManagers();
+        if (generation !== _caGeneration) return;
+        _caState.pickerBusy = false;
+        if (typeof showToast === 'function') showToast(out.resp.status === 200 && out.json.ok ? 'The hand over is cancelled' : 'Could not cancel it. Try again.');
+        _caPaint();
+    }
+    function _caPlannedHtml(p) {
+        return `<span class="ca-ho-plan">${_calEsc(_caMgrName(p.to_manager_slug, true))} takes over on ${_calEsc(_caDay(p.start_date))}</span><button type="button" class="ca-link" onclick="_caHandCancel('${_calEscAttr(p.client_slug)}')" ${_caState.pickerBusy ? 'disabled' : ''}>Cancel</button>`;
+    }
+    function _caHandHtml() {
+        const h = _caState.hand, mgrs = _caState.managers || [], count = {};
+        for (const r of _caState.rows || []) { const m = !r.archived_at && _caState.assignments[r.slug]; if (m) count[m] = (count[m] || 0) + 1; }
+        const rows = h.from ? _caRowsOf(h.from) : [], open = rows.filter(r => !_caPlanned(r.slug)), picked = _caHandPicked(h), who = _caMgrName(h.from, true);
+        const tag = m => (count[m.slug] || 0) + ' client' + (count[m.slug] === 1 ? '' : 's');
+        const others = mgrs.filter(m => m.slug !== h.from).map(m => ({ value: m.slug, label: m.name, tag: tag(m) }));
+        const off = { disabled: h.busy };
+        return `<section class="ca-ho" aria-labelledby="caHandTitle">
+                <div class="ca-ho-head"><h3 id="caHandTitle" tabindex="-1">Hand over clients</h3><button type="button" class="ca-iconbtn" onclick="_caHandClose()" aria-label="Close">${CA_ICONS.x}</button></div>
+                <div class="ca-ho-row is-top"><label for="caHandFromBtn">Whose clients</label>${_svSelectHtml('caHandFrom', mgrs.filter(m => count[m.slug]).map(m => ({ value: m.slug, label: m.name, tag: tag(m) })), h.from, 'Choose', { ...off, onchange: '_caHandFrom(this.value)' })}</div>
+                ${open.length > 1 ? `<div class="ca-ho-row is-top"><label for="caHandAllBtn">Give all to</label>${_svSelectHtml('caHandAll', others, new Set(open.map(r => h.to[r.slug] || '')).size === 1 ? h.to[open[0].slug] : '', 'Choose, or pick one by one', { ...off, onchange: '_caHandAll(this.value)' })}</div>` : ''}
+                ${rows.map(r => { const p = _caPlanned(r.slug); return `<div class="ca-ho-row" data-ca-ho="${_calEscAttr(r.slug)}">${_caAvatar(_caName(r))}<span class="ca-ho-name">${_calEsc(_caName(r))}</span>${p ? _caPlannedHtml(p)
+                    : _svSelectHtml('caHandTo_' + r.slug.replace(/&/g, '_'), [{ value: '', label: 'Stays with ' + who }, ...others], h.to[r.slug] || '', '', { ...off, onchange: '_caHandTo(' + JSON.stringify(r.slug) + ',this.value)' })}</div>`; }).join('')}
+                ${h.from && !rows.length ? `<div class="ca-none">${_calEsc(who)} has no clients now.</div>` : ''}
+                ${h.error ? `<div class="ca-msg is-error" role="alert">${_calEsc(h.error)}</div>` : ''}
+                ${open.length ? `<div class="ca-ho-foot"><label for="caHandStartBtn">Starting</label>${_svDateHtml('caHandStart', h.start, { ...off, min: _caToday(), onchange: '_caHandStart(this.value)' })}
+                    <button type="button" class="cc-btn primary" id="caHandSave" onclick="_caHandSave()" ${!picked.length || h.busy ? 'disabled' : ''}>${h.busy ? svBusyHtml('Saving…') : picked.length ? `Hand over ${picked.length} client${picked.length === 1 ? '' : 's'}` : 'Hand over'}</button></div>` : ''}
+            </section>`;
+    }
+    // On the tab's first screen: the way in, what waits, and what could not be done (for two weeks).
+    function _caHandLandingHtml() {
+        if (!_caState.handOver || !_syncviewStaffCan('clients-admin')) return '';
+        const name = slug => { const r = (_caState.rows || []).find(x => x.slug === slug); return r ? _caName(r) : slug; };
+        const list = _caState.planned || [];
+        const waiting = list.filter(p => _caPlanned(p.client_slug) === p), missed = list.filter(p => p.status === 'skipped');
+        return `<div class="ca-ho-land"><button type="button" class="cc-btn" id="caHandBtn" onclick="_caHandOpen('')">Hand over clients</button>
+                ${waiting.map(p => `<div class="ca-ho-line"><b>${_calEsc(name(p.client_slug))}</b>${_caPlannedHtml(p)}</div>`).join('')}
+                ${missed.map(p => `<div class="ca-ho-line is-missed"><b>${_calEsc(name(p.client_slug))}</b><span>did not go to ${_calEsc(_caMgrName(p.to_manager_slug, true))} on ${_calEsc(_caDay(p.start_date))}, because ${_calEsc(CA_HAND_WHY[p.note] || 'it could not be saved')}.</span></div>`).join('')}</div>`;
     }
 
     // ---- History (newest first; details and manager moves) ----
@@ -1040,7 +1147,7 @@ import { _kasperLoadReview, _kasperReviewInFlight } from './330-kasper-review-hi
             ? `<div class="ca-mgr-wrap"><button type="button" class="ca-mgr" id="caMgrBtn" onclick="_caLoadManagers()"><span class="ca-mgr-lbl">Manager not loaded.</span><span class="ca-mgr-cur">Try again</span></button></div>` : '';
         const mgrBtn = mgrRetry || `<div class="ca-mgr-wrap"><button type="button" class="ca-mgr" id="caMgrBtn" aria-haspopup="menu" aria-expanded="${_caState.picker}" onclick="_caMgrToggle()" ${!_caState.managers || !canEdit || ed || _caState.pickerBusy ? 'disabled' : ''}>
                 ${m ? _caAvatar(m.name, 'is-sm') : ''}<span class="ca-mgr-lbl">Managed by</span><span class="ca-mgr-cur">${_caState.pickerBusy ? svBusyHtml('Saving…') : mgrLabel}</span>${_caState.managers && canEdit && !ed ? CA_ICONS.chev : ''}
-            </button>${_caMgrPickerHtml(r)}</div>`;
+            </button>${_caMgrPickerHtml(r)}${_caPlanned(r.slug) && canEdit && !ed ? `<div class="ca-ho-line">${_caPlannedHtml(_caPlanned(r.slug))}</div>` : ''}</div>`;
         const research = `<details class="ca-fold ca-group" data-ca-fold="research"${ed || _caState.folds.research ? ' open' : ''} ontoggle="_caFold('research', this.open)"><summary><h4>${_calEsc(CA_RESEARCH.title)}</h4><span class="ca-fold-tag">Rarely needed</span></summary><dl>${CA_RESEARCH.fields.map(field).join('')}</dl></details>`;
         const extra = r.extra && typeof r.extra === 'object' ? Object.entries(r.extra).filter(([k, v]) => !CA_EXTRA_FIELDS.includes(k) && String(v == null ? '' : v).trim()) : [];
         const extraHtml = extra.length && !ed ? `<details class="ca-fold ca-group" data-ca-fold="extra"${_caState.folds.extra ? ' open' : ''} ontoggle="_caFold('extra', this.open)"><summary><h4>Other sheet columns</h4></summary><dl>${extra.map(([k, v]) => `<div class="ca-field"><dt>${_calEsc(k)}</dt><dd>${_calEsc(String(v))}</dd></div>`).join('')}</dl></details>` : '';
@@ -1077,6 +1184,7 @@ import { _kasperLoadReview, _kasperReviewInFlight } from './330-kasper-review-hi
         return `<div class="ca-land">
                 <p class="ca-land-lead" data-ca-active="${active}" data-ca-archived="${archived}">${active} client${active === 1 ? '' : 's'}. Search above, or open All clients.</p>
                 ${opened.length ? `<div class="ca-land-label">Recently opened</div><div class="ca-recent">${opened.map(r => `<button type="button" class="ca-chip" data-ca-slug="${_calEscAttr(r.slug)}" onclick="_caSelect('${_calEscAttr(r.slug)}')">${_caAvatar(_caName(r), 'is-sm')}${_calEsc(_caName(r))}</button>`).join('')}</div>` : ''}
+                ${_caHandLandingHtml()}
             </div>`;
     }
 
@@ -1092,7 +1200,7 @@ import { _kasperLoadReview, _kasperReviewInFlight } from './330-kasper-review-hi
         // Keep the typed text and focus if a repaint lands while someone is editing.
         const activeEl = document.activeElement;
         const focusId = activeEl && body.contains(activeEl) && activeEl.id ? activeEl.id : '';
-        body.innerHTML = staleNote + (selected ? `<div class="ca-detail" id="caDetail">${_caDetailHtml(selected)}</div>` : _caLandingHtml());
+        body.innerHTML = staleNote + (selected ? `<div class="ca-detail" id="caDetail">${_caDetailHtml(selected)}</div>` : _caState.handOpen && _caState.managers ? _caHandHtml() : _caLandingHtml());
         if (focusId) { const el = document.getElementById(focusId); if (el) { try { el.focus({ preventScroll: true }); } catch (e) {} } }
         _cbSync(selected);
         _caPaintSearch();
@@ -1102,10 +1210,11 @@ import { _kasperLoadReview, _kasperReviewInFlight } from './330-kasper-review-hi
     // ---- window exports (generated by `node scripts/check-modules.js --write-window-exports`; do not edit) ----
     Object.assign(window, {
         _caCloseList, _caCopy, _caEditCancel, _caEditInput, _caEditRefresh, _caEditSave, _caEditStart,
-        _caEditSwitch, _caFold, _caLoad, _caLoadManagers, _caMgrClose, _caMgrPick, _caMgrToggle, _caPfmSync,
-        _caSearchFocus, _caSearchKey, _caSelect, _caSetSearch, _caToggleArchived, _caToggleHistory,
-        _caToggleList, _kasperMarkRepliesRead, _kasperRepliesDraftInput, _kasperRepliesReply,
-        _kasperRepliesToggleAll
+        _caEditSwitch, _caFold, _caHandAll, _caHandCancel, _caHandClose, _caHandFrom, _caHandOpen,
+        _caHandSave, _caHandStart, _caHandTo, _caLoad, _caLoadManagers, _caMgrClose, _caMgrPick, _caMgrToggle,
+        _caPfmSync, _caSearchFocus, _caSearchKey, _caSelect, _caSetSearch, _caToggleArchived,
+        _caToggleHistory, _caToggleList, _kasperMarkRepliesRead, _kasperRepliesDraftInput,
+        _kasperRepliesReply, _kasperRepliesToggleAll
     });
 export {
   _caPurgeSensitiveState, _caRender, _kasperEnsureAllTabCounts, _kasperMarkRepliesRead,

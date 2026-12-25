@@ -8,7 +8,13 @@
 - The reviewer's Messages counted only active people as account managers, so every open question of someone who left dropped out
   of the list the moment they were switched off on the team list. They stay now, until answered or the post is closed.
 - The client's history (Clients tab) wrote a former manager's code instead of the name. The server now sends the names.
+- **Hand over all clients on one screen** (the owner's pick, 25 Dec 2026). Clients tab, "Hand over clients", or the link in a client's
+  manager list: whose clients, who gets each one, and from which day. All of them move or none do. A chosen day waits in
+  `smm_planned_moves`; a timer in the database (`smm-planned-moves-hourly`) makes the moves on that day, Costa Rica's date. It can be
+  cancelled until then. A client that changed hands, was archived, or whose new manager left before the day is skipped, and the
+  Clients tab says so for two weeks.
+- **The migration** `2026-12-26-hand-over-clients.sql` is applied by hand. Until then the button stays hidden and everything else works.
 - **Known and left:** an open Today that nobody touches does not redraw by itself; it follows when it is next opened. Inviting
   the new manager to the client's Slack channels is still done by hand (`NEW_STAFF_ONBOARDING.md`, section 6).
 - Guards: `test/time-off-cover-browser.js` (the last block), `docs/syncview-design/tests/clients-admin-browser.js`,
-  `test/messages-inbox-scope.js`, `test/client-profile-edit.js`. Undo: revert the merge.
+  `test/messages-inbox-scope.js`, `test/client-profile-edit.js`, `test/hand-over-clients-postgres.js` (needs a throwaway PostgreSQL). Undo: revert the merge.
