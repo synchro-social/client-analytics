@@ -20,6 +20,7 @@ import {
   profileForClientLink,
   topVideosCutoff,
 } from "../_shared/sheets-mirror.mjs";
+import { withStaffPass } from "../_shared/staff-pass.ts";
 
 const CORS: Record<string, string> = {
   "Access-Control-Allow-Origin": "*",
@@ -202,7 +203,7 @@ async function clientTokenValid(supabase: SupabaseClient, slug: string, token: s
   return active && !!stored && timingSafeEqual(token, stored);
 }
 
-Deno.serve(async (req: Request): Promise<Response> => {
+Deno.serve(withStaffPass(async (req: Request): Promise<Response> => {
   if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: CORS });
   if (req.method !== "POST") return json({ ok: false, error: "method_not_allowed" }, 405);
   const started = performance.now();
@@ -355,4 +356,4 @@ Deno.serve(async (req: Request): Promise<Response> => {
     console.error("analytics-read failed", e instanceof Error ? e.message : String(e));
     return json({ ok: false, error: "read_failed" }, 500);
   }
-});
+}));

@@ -12,6 +12,7 @@
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { authorizeStaffKey, staffAuthFailureStatus } from "../_shared/staff-role-auth.ts";
 import { handle } from "./logic.mjs";
+import { withStaffPass } from "../_shared/staff-pass.ts";
 
 const PAGE = 1000;
 
@@ -36,7 +37,7 @@ async function fetchAll(supabase: any, table: string, order: string, ascending: 
   return out;
 }
 
-Deno.serve((req: Request) =>
+Deno.serve(withStaffPass((req: Request) =>
   handle(req, {
     cors: CORS_HEADERS,
     // Authenticate first; the service-role client is only built inside load().
@@ -54,4 +55,4 @@ Deno.serve((req: Request) =>
       return { projects, updates, tasks };
     },
   })
-);
+));

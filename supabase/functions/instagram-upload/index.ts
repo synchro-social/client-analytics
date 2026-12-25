@@ -40,6 +40,7 @@ import {
 import { CARD_FIELDS, cardPosts, cardRef, cardSlug, moveToScheduled } from "../_shared/card-upload.mjs";
 import { accountHealth, DISCONNECTED_MSG } from "../_shared/account-health.mjs";
 import { settleInstagramRow } from "../_shared/instagram-settle.mjs";
+import { withStaffPass } from "../_shared/staff-pass.ts";
 
 const PFM = "https://api.postforme.dev/v1";
 const LIST_LIMIT = 100;
@@ -76,7 +77,7 @@ async function pfm(key: string, method: string, path: string, body?: unknown): P
   }
 }
 
-Deno.serve(async (req) => {
+Deno.serve(withStaffPass(async (req) => {
   if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: CORS });
   if (req.method !== "POST") return json({ ok: false, error: "method not allowed" }, 405);
 
@@ -311,4 +312,4 @@ Deno.serve(async (req) => {
   } catch (e) {
     return json({ ok: false, error: e instanceof Error ? e.message : String(e) }, 500);
   }
-});
+}));

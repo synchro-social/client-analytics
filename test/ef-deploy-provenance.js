@@ -128,11 +128,11 @@ ok(manifestCheck.status === 0 && slugRows.length === 90
 ok(/\| `client-review-link` \| \[deploy-on-merge\]\([^)]*\) \| main push \(auto, in order\) \|/.test(manifest)
   && !/\| `client-review-link` \| NONE \|/.test(manifest),
 'client-review-link deploys on merge, not from an operator laptop');
-ok(/\| `hiring-applications` \| \[deploy-on-merge\]\([^)]*\) \| main push \(auto, in order\) \| `_shared\/staff-role-auth\.ts` \|/.test(manifest),
+ok(/\| `hiring-applications` \| \[deploy-on-merge\]\([^)]*\) \| main push \(auto, in order\) \| `_shared\/staff-pass\.ts`<br>`_shared\/staff-role-auth\.ts` \|/.test(manifest),
   'the manifest records that the hiring API deploys on merge, and its auth dependency');
 ok(/\| `hiring-automation` \| \[deploy-on-merge\]\([^)]*\) \| main push \(auto, in order\) \| - \|/.test(manifest),
   'the manifest records the server-to-server hiring bridge and its no-shared-import closure');
-ok(/\| `client-review-link` \|[^|]*\|[^|]*\| `_shared\/browser-write-auth-policy\.mjs`<br>`_shared\/browser-write-auth\.ts`<br>`_shared\/client-review-token-policy\.mjs`<br>`_shared\/staff-role-auth\.ts` \|/.test(manifest),
+ok(/\| `client-review-link` \|[^|]*\|[^|]*\| `_shared\/browser-write-auth-policy\.mjs`<br>`_shared\/browser-write-auth\.ts`<br>`_shared\/client-review-token-policy\.mjs`<br>`_shared\/staff-pass\.ts`<br>`_shared\/staff-role-auth\.ts` \|/.test(manifest),
 'the manifest records the shared review-token policy in the client-review-link deploy closure');
 ok(/\| `client-token-verify` \| NONE \| \*\*NO CI DEPLOY PATH - DELIBERATE-MANUAL\.\*\* Strict client-entry v1 is deliberate-manual: deploy and read back the exact reviewed function source before serving its matching browser caller; no runtime-flag change is part of this release\./.test(manifest),
 'client-token-verify pins the fail-closed provider-before-browser manual release order');

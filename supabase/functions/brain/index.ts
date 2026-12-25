@@ -37,6 +37,7 @@ import {
 import { findClientFolder, parseAudience, parseBrainFacts, parseBrief } from "./parse.mjs";
 import { recordChange as recordBrainChange } from "./change.mjs";
 import { brainConfigured, brainFetch } from "../_shared/brain-repo.mjs";
+import { withStaffPass } from "../_shared/staff-pass.ts";
 
 const CORS: Record<string, string> = {
   "Access-Control-Allow-Origin": "*",
@@ -176,7 +177,7 @@ async function ownFolders(db: SupabaseClient, slug: string, asked: unknown) {
   return { tasks, batches };
 }
 
-Deno.serve(async (req) => {
+Deno.serve(withStaffPass(async (req) => {
   if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: CORS });
   if (req.method !== "POST") return json({ ok: false, error: "method not allowed" }, 405);
   try {
@@ -204,4 +205,4 @@ Deno.serve(async (req) => {
     console.error("[brain]", error);
     return json({ ok: false, error: "brain_unavailable" }, 502);
   }
-});
+}));

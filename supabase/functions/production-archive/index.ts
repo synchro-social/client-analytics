@@ -10,6 +10,7 @@ import {
   staffAuthFailureStatus,
   type StaffRoleKey,
 } from "../_shared/staff-role-auth.ts";
+import { withStaffPass } from "../_shared/staff-pass.ts";
 
 type JsonMap = Record<string, unknown>;
 type Member = {
@@ -231,7 +232,7 @@ async function completeIssueRefs(
   }
 }
 
-Deno.serve(async (req: Request): Promise<Response> => {
+Deno.serve(withStaffPass(async (req: Request): Promise<Response> => {
   if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: CORS });
   if (req.method !== "POST") return json({ ok: false, error: "method_not_allowed" }, 405);
 
@@ -444,4 +445,4 @@ Deno.serve(async (req: Request): Promise<Response> => {
   } catch (_error) {
     return json({ ok: false, error: "read_failed" }, 500);
   }
-});
+}));

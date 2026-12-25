@@ -18,6 +18,7 @@
 
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { authorizeStaffKey, staffAuthFailureStatus } from "../_shared/staff-role-auth.ts";
+import { withStaffPass } from "../_shared/staff-pass.ts";
 
 const CORS: Record<string, string> = {
   "Access-Control-Allow-Origin": "*",
@@ -30,7 +31,7 @@ function json(obj: unknown, status = 200): Response {
   return new Response(JSON.stringify(obj), { status, headers: { ...CORS, "Content-Type": "application/json" } });
 }
 
-Deno.serve(async (req: Request) => {
+Deno.serve(withStaffPass(async (req: Request) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: CORS });
 
   // Admin role keys are the primary path. Preserve the exact legacy fallback:
@@ -85,4 +86,4 @@ Deno.serve(async (req: Request) => {
 
   const warnings = [std.error, ai.error, legacy.error].filter(Boolean).map((e) => e!.message);
   return json({ ok: true, count: submissions.length, submissions, warnings });
-});
+}));
