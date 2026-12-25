@@ -37,14 +37,17 @@ function fakePostForMe({ accounts = {}, posts = {}, results = {}, webhooks = [] 
       return accounts[id] ? { ok: true, status: 200, data: { id, platform: accounts[id] } } : { ok: false, status: 404, data: {} };
     }
     if (method === 'POST' && path === '/social-posts') {
+      if (fn.mode === 'never_came') return { ok: false, status: 502, data: {} };
       if (fn.createError) return { ok: false, status: 400, data: { message: fn.createError } };
       made++;
       const id = 'sp_fixture_' + made;
       posts[id] = { id, status: body.scheduled_at ? 'scheduled' : 'processing', external_id: body.external_id, body };
+      if (fn.mode === 'answer_lost') return { ok: false, status: 502, data: {} };   // taken, and the answer got lost
       return { ok: true, status: 200, data: { id, status: posts[id].status, external_id: body.external_id } };
     }
     if ((m = /^\/social-posts\?external_id=(.+)$/.exec(path))) {
       const ext = decodeURIComponent(m[1]);
+      if (fn.lookup === 'down') return { ok: false, status: 503, data: {} };
       return { ok: true, status: 200, data: { data: Object.values(posts).filter((p) => p.external_id === ext) } };
     }
     if ((m = /^\/social-post-results\?post_id=(.+)$/.exec(path))) {
@@ -87,6 +90,15 @@ function fakeQueueTable({ rows = [], profiles = [] } = {}) {
       if (store.failSave) throw new Error('write failed');
       if (!table.has(row.id)) throw new Error('no such row');
       table.set(row.id, { ...table.get(row.id), ...row });
+    },
+    async startRetry(row, next) {
+      const was = table.get(row.id);
+      if (!was || was.status !== 'failed' || was.updated_at !== row.updated_at) return false;
+      table.set(row.id, { ...was, ...next });
+      return true;
+    },
+    async cardTries(ref) {
+      return { instagram: store.instagram || [], tiktok: [...table.values()].filter((r) => (r.options_json || {}).card_id === ref.card_id && r.options_json.card_client === ref.card_client).reverse() };
     },
     async list(limit) { return [...table.values()].sort((a, b) => sortAt(b) - sortAt(a)).slice(0, limit).map((r) => ({ ...r })); },
     async profiles() { return profiles.map((p) => ({ ...p })); },

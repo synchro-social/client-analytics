@@ -284,3 +284,12 @@ Rule to keep: "newest that exists" is a guess about the date. Work out the date,
 
 ## 2026-12-23 · A client look filled up and refused saves, and nobody noticed
 - One-video notes piled up as permanent rules until both files were full. A save is no longer refused for being full, one-video notes go with the notes, a capped read names what it left out, and save_gaps lists refused or big looks. A size limit needs someone told when it is near.
+
+## 2026-12-24 · The newest client was unknown for nine days, and the log that should have said so lost the entry
+- The client list came from the filming plans only; a new client has none. It is now plans plus the active roster (`plans` in clientinfo.ts), and every tool reads that one list. Fixing one tool (the vault, PR 183) left the others.
+- `ERROR_MAX` was 600 and the table takes 300, so every long refusal vanished. A limit in code must be checked against the table's own (the test now reads it from the migration).
+- A date asked for as "2 Dec" matched 12, 22 and 2026. Match numbers whole.
+
+## 2026-12-25 · Two refusals the team kept hitting were caused by our own wording and a dropped argument
+- A vault file name sent as `filename` or `file` was silently dropped and the answer said "bad name". Likely the cause of most such refusals; the log does not record which argument was used. Accept the obvious spellings, and when an argument is missing say which one.
+- The `who` setting said "leave it out unless asked" while the shared Team link's instructions said "ask once and always send it". The setting won, so people were refused first. Two texts about one setting must agree on each link.

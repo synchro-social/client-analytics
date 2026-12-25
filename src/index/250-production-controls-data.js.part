@@ -12,7 +12,7 @@ import {
   PROD_DELIVERABLE_SELECT, PROD_STATUS_ORDER, PROD_STATUS_TO_ARTIFACT, PROD_TERMINAL_FILTER, _prodAnyOf, _prodApplyDisplayPrefs,
   _prodArtifactStatus, _prodAssigneeOptionsState, _prodAssigneeTeams, _prodBatchFilesReread, _prodBrowserProjectionRows,
   _prodById, _prodCacheIsTerminal,
-  _prodCachePurge, _prodCacheWrite, _prodCarryBatchDescriptions, _prodClientRows,
+  _prodCachePurge, _prodCacheSoon, _prodCarryBatchDescriptions, _prodClientRows,
   _prodDeliverableLive, _prodEnabled, _prodEnsureAssets, _prodEnsureAssigneeOptions,
   _prodAuthorityTake, _prodFetchAuthority, _prodFetchNativeEpochTeams, _prodHydrateFromCache, _prodIssueOnScreen, _prodIdbCacheRead,
   _prodInitials, _prodLoadDeliverableProjection, _prodLoadDisplayPrefs,
@@ -286,7 +286,7 @@ import {
                         disabled: false,
                         guidance: k === 'smm' && smmGate ? smmGate.guidance : blindNote,
                         html: '<span class="mic">' + _prodStatusSVG(k) + '</span><span class="mlbl">' + _calEsc(_prodStatusLabel(k))
-                            + (k === 'smm' && smmGate ? '<small>Needs a deliverable link</small>'
+                            + (k === 'smm' && smmGate ? '<small>No file yet</small>'
                                 : blindNote ? '<small>' + _calEsc(blindNote) + '</small>' : '')
                             + '</span><span class="kbd">' + (n < 10 ? (n + 1) % 10 : '') + '</span>'
                       };
@@ -2183,7 +2183,8 @@ import {
                 _prodState.lastSyncError = '';
                 _prodState.refreshFailures = 0;
                 // Persist this snapshot so the next visit paints instantly.
-                _prodCacheWrite({ clients: mergedClients, members, batches: mergedBatches, deliverables: mergedDeliverables, authority });
+                // After the new list is on screen: writing it takes 30 ms, and 150 ms on a slow computer.
+                _prodCacheSoon(400);
                 /* The tail is PENDING from here, not from when it starts.
 
                    This ordering is the whole bug the previous two fixes missed.
@@ -2898,7 +2899,11 @@ import {
             const link = _prodState.deepLink;
             const linkWaiting = !!link && ((link.kind === 'issue' && !_prodIssue(link.id))
                 || (link.kind === 'batch' && !_prodBatchParentIssue(_prodBatch(link.id))));
-            if (_prodState.loaded && _prodState.fromCache && (linkWaiting || _prodIssueOnScreen())) {
+            /* A sub-issue drawn with its parent shows nothing of the finished rows, so it is left alone too: building the
+               list again took 470 ms on a slow computer, just before the browser could show the task (24 Dec 2026). */
+            const shown = _prodState.view === 'detail' ? _prodIssue(_prodState.openId) : null;
+            const complete = !!(shown && shown.parent && _prodIssue(shown.parent) && !_prodChildrenOf(shown.id).length);
+            if (_prodState.loaded && _prodState.fromCache && (linkWaiting || (_prodIssueOnScreen() && !complete))) {
                 _prodState.adapter = _prodAdapter({
                     clients: _prodState.clients,
                     members: _prodState.members,

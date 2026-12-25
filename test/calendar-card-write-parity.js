@@ -211,6 +211,10 @@ const norm = v => String(v == null ? '' : v).trim().toLowerCase();
 
   ok(same(OLD.mintThumbRev('abc', NOW), NEW.mintThumbRev('abc', NOW)) && NEW.mintThumbRev(Date.parse(NOW).toString(36), NOW) !== Date.parse(NOW).toString(36), 'thumb_rev minting agrees and never repeats');
 
+  // A save's time is never earlier than the card's, however that was written, and a time that cannot be read is no obstacle.
+  ok(NEW.saveTime('', NOW_MS) === NOW && NEW.saveTime('2026-10-16T11:59:59.999Z', NOW_MS) === NOW && NEW.saveTime('not a time', NOW_MS) === NOW, 'a save is stamped with the time it is made');
+  ok(NEW.saveTime(NOW, NOW_MS) === '2026-10-16T12:00:00.001Z' && NEW.saveTime('2026-10-16 14:00:05.123456+02', NOW_MS) === '2026-10-16T12:00:05.124Z', 'and always after the time the card has'); // fixed-date-ok: a fixed time handed to a plain function, no calendar view
+
   // The ledger source is the live writer's: three automation sources pass, anything else is "ui".
   ok(['linear', 'reconcile', 'auto-posted'].every(s => NEW.ledgerSource(s) === s), 'automation sources pass through');
   ok(['', null, 'calendar-component-fill', 'calendar-native', 'UI', 'x'].every(s => NEW.ledgerSource(s) === 'ui'), 'every other source is recorded as ui');
@@ -230,12 +234,14 @@ const norm = v => String(v == null ? '' : v).trim().toLowerCase();
   ok(NEW.WRITE_DEADLINE_MS === 15000 && NEW.WRITE_DEADLINE_MS < 20000, 'the write deadline is 15 s, under the page\'s 20 s timer');
   ok(!NEW.pastWriteDeadline(1000, 1000) && !NEW.pastWriteDeadline(1000, 16000) && NEW.pastWriteDeadline(1000, 16001) && NEW.pastWriteDeadline(0, 131644),
     'past the deadline only after more than 15 s (the 2026-10-26 stall, 131644 ms, is refused)');
-  ok(/const existsAlready = !!\(existingRead\.row && existingRead\.row\.id\);\s*(\/\/[^\n]*\n\s*)?if \(pastWriteDeadline\(started, Date\.now\(\)\)\) throw new Refusal\(503, "too_late"\);\s*await writeCalendarRow\(/.test(NEW_HANDLER),
+  ok(/if \(pastWriteDeadline\(started, Date\.now\(\)\)\) throw new Refusal\(503, "too_late"\);\s*if \(await saveCard\(/.test(NEW_HANDLER),
     'the deadline is checked immediately before the write, after every read, and refuses with 503 too_late');
-  ok(NEW_HANDLER.indexOf('pastWriteDeadline(started') < NEW_HANDLER.indexOf('await writeCalendarRow(') && /const started = Date\.now\(\);\s*if \(req\.method === "OPTIONS"\)/.test(NEW_HANDLER),
+  ok(NEW_HANDLER.indexOf('pastWriteDeadline(started') < NEW_HANDLER.indexOf('await saveCard(') && /const started = Date\.now\(\);\s*if \(req\.method === "OPTIONS"\)/.test(NEW_HANDLER),
     'the clock starts when the request arrives');
   ok(/const FN = "calendar-card-write";/.test(NEW_HANDLER) && /fn: FN,/.test(NEW_HANDLER), 'its log line names this function, apart from calendar-upsert');
-  ok(/supabase\.rpc\("calendar_merge_comments", args\)/.test(NEW_HANDLER) && /\.from\("calendar_post_events"\)\.insert\(events\)/.test(NEW_HANDLER), 'comments merge through the same RPC and the same ledger table');
+// One transaction for notes, fields and history (test/card-saves-whole-postgres.js runs it): no other write of a card or its history here.
+  ok(/supabase\.rpc\("calendar_card_save_v1", \{/.test(NEW_HANDLER) && (NEW_HANDLER.match(/\.rpc\(/g) || []).length === 1 && !/\.(insert|update|upsert|delete)\(/.test(NEW_HANDLER),
+    'a save is one call to the database, and nothing else in the handler writes');
   ok(!/x-syncview-client-token[^\n]*review_token/.test(NEW_HANDLER) && !/\bservice_role\b/.test(NEW_HANDLER.replace(/SUPABASE_SERVICE_ROLE_KEY/g, '')), 'no client-token shortcut and no other service-role path');
 
   console.log(`calendar-card-write-parity: ${checks} checks passed (${compared} generated saves compared with calendar-upsert)`);

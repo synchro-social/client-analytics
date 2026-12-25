@@ -19,7 +19,7 @@ import {
   PROD_CREATE_CLOSED_TEXT, PROD_STATUS_FROM_ARTIFACT, PROD_WRITE_EF_URL, _prodAdoptLabelPayload,
   _prodAssetState, _prodEnsureAssets, _prodEnsureLabels,
   _prodHashText, _prodIssueScopeSignature, _prodLabelState, _prodLinkSource, _prodLinkTrouble, _prodNextLabelRequestToken,
-  _prodNormalizeLabelList, _prodRefreshAuthority, _prodRefreshLabelSurfaces, _prodSmmArtifactGate,
+  _prodNormalizeLabelList, _prodRefreshAuthority, _prodRefreshLabelSurfaces, 
   _prodState
 } from './210-production-state-writes.js';
 import {
@@ -386,6 +386,9 @@ import {
            and got only "could not be verified", with nothing to act on. */
         function _prodAssetStateText(state, guidance) {
             switch (String(state || '')) {
+                // The gateway's own sentence sends people to "the Production tab", which has been SyncLinear for months.
+                case 'missing':
+                    return 'There is no file yet. Add the finished link in Files, then send it for approval again.';
                 /* PROVIDER-NEUTRAL FIRST, with the specifics kept.
                    These three sentences named Drive and only Drive, on a probe
                    that is entirely host-agnostic: probeAssetUrl classifies by
@@ -407,7 +410,7 @@ import {
                 case 'unavailable':
                     return 'We could not open that link from the server. The usual cause is sharing: make it viewable by anyone with the link — Share → "Anyone with the link" on Drive, a public review link on Frame.io — then Check links again. If it is already shared, retry: the access check gives up after 8 seconds.';
             }
-            // `missing` and `invalid` already carry specific, actionable
+            // `invalid` already carries specific, actionable
             // gateway copy; anything unknown keeps whatever the gateway said.
             return String(guidance || 'The canonical deliverable could not be verified. Check access or attach a different link.');
         }
@@ -620,13 +623,15 @@ import {
                 }
             }
         }
-        /* VIDEOS HANDED TO THE SMM WITH NO FILE (Sidney, 2026-12-10).
+        /* WORK HANDED TO THE SMM WITH NO FILE (Sidney, 2026-12-10; thumbnails too, 2026-12-24).
            An editor moved a video to For SMM Approval with nothing in its file
            box and nothing on its calendar card; the SMM found an empty card
-           three hours later and pasted the link in by hand. Thumbnails already
-           have a hard gate (_prodSmmArtifactGate, server-enforced). Videos get
+           three hours later and pasted the link in by hand. Videos get
            a WARNING instead of a stop: a few videos are handed over without a
-           file on purpose, and a hard stop would freeze that editor.
+           file on purpose, and a hard stop would freeze that editor. A
+           thumbnail cannot go without one: the server refuses it. So its box
+           has the same place for the link and no "Send without file"; until
+           24 December a designer got a message about "the Production tab".
 
            "No file" means the protected asset read answered and said the
            deliverable slot is EMPTY (state `missing`, no url). That read
@@ -636,8 +641,8 @@ import {
            status change through: this is a nudge, and a wrong nudge on a video
            that does have a file would be worse than no nudge. */
         const PROD_NO_FILE_CHECK_MS = 4000;
-        async function _prodVideoFileMissing(issue) {
-            if (!issue || _prodWriteTeam(issue.team) !== 'video' || issue.syntheticBatchParent === true) return false;
+        async function _prodFileMissing(issue) {
+            if (!issue || issue.syntheticBatchParent === true) return false;
             if (_prodSavesLink(issue, 'deliverable_file')) return false;   // pasted a moment ago: it is saved before the status
             const read = () => {
                 const state = _prodAssetState(issue.id, issue);
@@ -647,7 +652,8 @@ import {
                 return String(slot.state || '') === 'missing' && !String(slot.url || '').trim();
             };
             const known = read();
-            if (known !== null) return known;
+            // A thumbnail is stopped, not asked, so an old "no file" is read again first: it may be on the card by now.
+            if (known === false || known && _prodWriteTeam(issue.team) === 'video') return known;
             try {
                 await Promise.race([
                     Promise.resolve(_prodEnsureAssets(issue.id, true)),
@@ -658,24 +664,30 @@ import {
         }
         function _prodOpenNoFilePop(ids, missing) {
             const single = missing.length === 1 ? missing[0] : null;
+            const videos = missing.filter(issue => _prodWriteTeam(issue.team) === 'video');
+            const noun = !videos.length ? 'thumbnail' : videos.length === missing.length ? 'video' : '';
+            const named = single && _prodOpenRowId() === single.id ? '' : missing.slice(0, 3).map(issue => issue.title).join(', ')
+                + (missing.length > 3 ? ' and ' + (missing.length - 3) + ' more' : '');
             const canAttach = !!single && _prodCanWrite(single, 'attachment');
             const x = innerWidth / 2;
             const y = 140;
-            const title = single ? 'This video has no file yet' : missing.length + ' of these videos have no file yet';
+            const title = single ? 'This ' + noun + ' has no file yet' : missing.length + (noun ? ' of these ' + noun + 's' : ' of these') + ' have no file yet';
             const copy = canAttach
-                ? 'Paste the finished video link so the SMM can review it.'
+                ? 'Paste the finished ' + noun + ' link so the SMM can review it.'
                 : single
-                    ? 'Add the finished video link in Files first, so the SMM can review it.'
-                    : 'Add each finished video link in Files first, so the SMM can review them.';
+                    ? 'Add the finished ' + noun + ' link in Files first, so the SMM can review it.'
+                    : 'Add each finished ' + (noun ? noun + ' ' : '') + 'link in Files first, so the SMM can review them.';
             const pop = _prodLayerPop(
                 '<div class="prod-pop-hd prod-nofile-hd">' + _calEsc(title) + '</div>'
                 + '<form class="prod-nofile" data-prod-nofile="1" novalidate>'
-                + '<p class="prod-nofile-copy">' + (single && _prodOpenRowId() !== single.id ? '<b>' + _calEsc(single.title) + '</b><br>' : '') + _calEsc(copy) + '</p>'
+                + '<p class="prod-nofile-copy">' + (named ? '<b>' + _calEsc(named) + '</b><br>' : '') + _calEsc(copy) + '</p>'
                 + (canAttach
-                    ? '<input class="prod-assets-input" data-prod-nofile-input="1" type="url" maxlength="2048" autocomplete="off" spellcheck="false" placeholder="Paste the video link" aria-label="Video link">'
+                    ? '<input class="prod-assets-input" data-prod-nofile-input="1" type="url" maxlength="2048" autocomplete="off" spellcheck="false" placeholder="Paste the ' + noun + ' link" aria-label="' + (noun === 'video' ? 'Video' : 'Thumbnail') + ' link">'
                     : '')
                 + '<div class="prod-assets-editor-actions">'
-                + '<button class="prod-assets-action" type="button" data-prod-nofile-skip="1">' + (single ? 'Send without file' : 'Send without files') + '</button>'
+                + (videos.length
+                    ? '<button class="prod-assets-action" type="button" data-prod-nofile-skip="1">' + (single ? 'Send without file' : noun ? 'Send without files' : videos.length === 1 ? 'Send the video without' : 'Send the videos without') + '</button>'
+                    : '<button class="prod-assets-action" type="button" data-prod-nofile-later="1">Not now</button>')
                 + '<span class="prod-spacer"></span>'
                 + (canAttach
                     ? '<button class="prod-assets-action prod-assets-save" type="submit" data-prod-nofile-save="1">Save and send</button>'
@@ -698,13 +710,17 @@ import {
             const form = pop.querySelector('[data-prod-nofile]');
             const input = pop.querySelector('[data-prod-nofile-input]');
             const errorEl = pop.querySelector('[data-prod-nofile-error]');
-            const sendStatus = () => {
+            const sendStatus = which => {
                 _prodClearLayer();
-                _prodRunPickerWrite('status', ids, 'smm', { skipFileCheck: true });
+                _prodRunPickerWrite('status', which, 'smm', { skipFileCheck: true });
             };
-            pop.querySelector('[data-prod-nofile-skip]').addEventListener('click', e => {
+            pop.querySelector('[data-prod-nofile-skip]')?.addEventListener('click', e => {
                 e.preventDefault();
-                sendStatus();
+                sendStatus(videos.map(issue => issue.id));   // a thumbnail without a file stays where it is
+            });
+            pop.querySelector('[data-prod-nofile-later]')?.addEventListener('click', e => {
+                e.preventDefault();
+                _prodClearLayer();
             });
             const cancel = pop.querySelector('[data-prod-nofile-cancel]');
             if (cancel) cancel.addEventListener('click', e => {
@@ -716,7 +732,7 @@ import {
                 e.preventDefault();
                 if (!canAttach || !input) return;
                 const value = String(input.value || '').trim();
-                const trouble = value ? _prodLinkTrouble(single, 'attachment', value) : 'Paste the video link first, or send without a file.';
+                const trouble = value ? _prodLinkTrouble(single, 'attachment', value) : 'Paste the ' + noun + ' link first' + (videos.length ? ', or send without a file.' : '.');
                 errorEl.textContent = trouble;
                 errorEl.hidden = !trouble;
                 if (trouble) {
@@ -725,7 +741,7 @@ import {
                 }
                 // Both go into the save line: the file first, and without it the status does not go either (235).
                 _prodSavesPut('attachment', single, value, _prodLinkSource(single, 'deliverable_file'), 'Deliverable file updated');
-                sendStatus();
+                sendStatus(ids);
             });
             if (input) setTimeout(() => { try { input.focus(); } catch (e) {} }, 0);
             return pop;
@@ -743,14 +759,7 @@ import {
             const toSmm = kind === 'status' && value === 'smm';
             const refused = [];
             const able = picked.filter(issue => {
-                let text = _prodCanWrite(issue, operation) ? '' : _prodWriteGateText(issue, operation);
-                if (!text && toSmm) {
-                    const file = _prodSmmArtifactGate(issue);
-                    if (!file.ok) {
-                        text = file.guidance;
-                        _prodEnsureAssets(issue.id, true);
-                    }
-                }
+                const text = _prodCanWrite(issue, operation) ? '' : _prodWriteGateText(issue, operation);
                 if (text) refused.push({ id: issue.id, title: issue.title, text });
                 return !text;
             });
@@ -761,9 +770,9 @@ import {
             await _prodSavesPick(operation, issues, kind === 'status' ? PROD_STATUS_FROM_ARTIFACT[value] || value
                 : kind === 'assign' && value === '_' ? '' : value, {
                 refused,
-                check: issue => (!toSmm || (opts && opts.skipFileCheck) || _prodWriteTeam(issue.team) !== 'video'
+                check: issue => (!toSmm || (opts && opts.skipFileCheck)
                     || ['smm', 'smm_approval'].includes(String(issue.status || '')) ? null
-                    : _prodVideoFileMissing(issue).then(none => {
+                    : _prodFileMissing(issue).then(none => {
                         if (none) missing.push(issue);
                         return !none;
                     }, () => true))
@@ -1771,6 +1780,7 @@ import {
                 && post._canonicalCommentReads[String(deliverableId || '')];
             const verified = read && read.clientSurface;
             return expected
+                && read
                 && read.status === 'ready'
                 && read.client === true
                 && _prodClientCommentSurfaceKey(verified)
@@ -2695,6 +2705,14 @@ import {
                     client: false,
                     status: 'client_surface_unverifiable'
                 };
+            }
+            /* A client page asks for this thread only when Notes is opened, but checking the link happens on the
+               first change request too. After that request the gate used to answer "linked, still loading" for a
+               thread nobody had asked for: the client's own notes disappeared from the open page, and the next
+               request from it was refused with a code error (2026-12-24). Until the thread is asked for, the page
+               keeps what it does on a fresh load: the card's own notes, sent through the client front door. */
+            if (_isClientLink && !state) {
+                return { linked: false, ready: false, client: false, status: 'client_read_not_started' };
             }
             const exactClientBinding = !_isClientLink || !!(
                 expectedClientSurface

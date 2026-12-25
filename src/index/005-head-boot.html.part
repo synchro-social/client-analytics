@@ -30,6 +30,26 @@
             };
         })(window.fetch);
     }
+    // Our server functions run beside the database (Ohio), not beside the reader. Left alone, a person in Argentina gets the
+    // copy in Sao Paulo, and every question that copy asks the database is a trip of 150 ms: a card save took 0.94 s there and
+    // 0.38 s here, the longer way to it costs 0.12 s (docs/ops/repairs/2026-12-24-functions-run-beside-the-database.md).
+    // The server does not send a call that names a place anywhere else while that place is down. So after a 502, 503 or 504, or
+    // a call that never answered (one given up in its first 8 s says nothing), this tab names none for five minutes, and the
+    // caller's own retry goes wherever there is an answer. Test robots answer these addresses themselves and are left alone,
+    // unless one asks for it (test/function-region.js).
+    if (window.fetch && (navigator.webdriver !== true || window.__svRegionInTest)) {
+        window.fetch = (function (ask) {
+            var ours = 'https://uzltbbrjidmjwwfakwve.supabase.co/functions/v1/', off = 0;
+            return function (input, init) {
+                var url = typeof input === 'string' || input instanceof URL ? String(input) : '';
+                if (url.indexOf(ours) !== 0 || url.indexOf('forceFunctionRegion=') > 0 || url.indexOf('#') > 0 || Date.now() < off) return ask.apply(window, arguments);
+                var at = Date.now(), sent = ask.call(window, url + (url.indexOf('?') < 0 ? '?' : '&') + 'forceFunctionRegion=us-east-1', init);
+                sent.then(function (r) { if (r.status >= 502 && r.status <= 504) off = Date.now() + 300000; },
+                    function (e) { if (navigator.onLine !== false && !(e && e.name === 'AbortError' && Date.now() - at < 8000)) off = Date.now() + 300000; });
+                return sent;
+            };
+        })(window.fetch);
+    }
     (function () {
         try {
             var de = document.documentElement;

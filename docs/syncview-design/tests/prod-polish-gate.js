@@ -197,6 +197,7 @@ const FAILURE_SIGNATURES = [
   ['pwg_archive_park_sub_issues', /PWG_PHASE_ARCHIVE_PARK_SUB_ISSUES\b/],
   // Owner, 2026-12-10: the "no file yet" box on a video's For SMM approval.
   ['pwg_video_missing_file', /PWG_PHASE_VIDEO_MISSING_FILE\b/],
+  ['pwg_thumbnail_missing_file', /PWG_PHASE_THUMBNAIL_MISSING_FILE\b/],
 ];
 
 /* Fallback vocabulary: JavaScript's own built-in error constructor names.

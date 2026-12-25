@@ -25,8 +25,8 @@ const CLIENTS_CSV = ['client_name,postforme_account_id,postforme_instagram_accou
 const iso = (days) => { const d = new Date(Date.now() + days * 86400000); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
 const approved = { video_status: 'Approved', graphic_status: 'Approved', caption_status: 'Approved' };
 const POSTS = [
-  Object.assign({ id: 'p_trial', name: 'Video 16', scheduled_date: iso(3), order_index: 1, asset_url: 'https://f.io/b', caption: 'Card caption' }, approved),
-  Object.assign({ id: 'p_plain', name: 'Video 17', scheduled_date: iso(4), order_index: 2, asset_url: 'https://f.io/plain', caption: 'Plain caption' }, approved),
+  Object.assign({ id: 'p_trial', name: 'Video 16', scheduled_date: iso(0), order_index: 1, asset_url: 'https://f.io/b', caption: 'Card caption' }, approved),
+  Object.assign({ id: 'p_plain', name: 'Video 17', scheduled_date: iso(0), order_index: 2, asset_url: 'https://f.io/plain', caption: 'Plain caption' }, approved),
 ];
 const v = (letter, status, extra) => Object.assign({ id: 'v_' + letter, letter, status, revision: 1, on_card: false, frame_url: 'https://f.io/' + letter.toLowerCase(), effective: { thumbnail_url: 'https://img.example.test/' + letter + '.jpg', caption: 'Caption ' + letter } }, extra || {});
 // The SMM put version B on the card, so A is posted by its letter and B as the card.

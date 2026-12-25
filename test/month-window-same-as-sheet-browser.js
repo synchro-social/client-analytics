@@ -224,7 +224,7 @@ async function sameControls(browser, origin, label, opt, views, ids) {
 }
 
 /* ---- 2. the saves ---- */
-const pick = async (page, trigger, word) => { await page.locator(trigger).click(); await page.locator('.cal-fld-status-menu .cal-fld-status-item', { hasText: new RegExp('^' + word + '$') }).click(); };
+const pick = async (page, trigger, word) => { await page.locator(trigger).click(); await page.locator('.cal-fld-status-menu .cal-fld-status-item', { hasText: new RegExp('^' + word + '$') }).click(); if (word === 'Tweaks Needed') await page.locator('.tw-plain').click(); };
 const EDITS = {
   'the video status': (page, box) => pick(page, box + ' .cal-comp-video .cal-fld-substatus-trigger', 'Tweaks Needed'),
   'the caption status': (page, box) => pick(page, box + ' .cal-comp-caption .cal-fld-substatus-trigger', 'Approved'),

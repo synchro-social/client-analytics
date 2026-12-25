@@ -3,10 +3,12 @@
   "scope": "Unit CI plus separately required isolated/private-input preparation profiles; deferred is NOT_RUN, never PASS",
   "unit": [
     "frame-notes.js",
+    "function-region.js",
     "note-reactions.js",
     "archive-moves-tasks-postgres.js",
     "scrapped-clip-closes-tasks-postgres.js",
     "card-file-reaches-task-postgres.js",
+    "card-saves-whole-postgres.js",
     "early-warnings.js",
     "staff-usage.js",
     "safety-checks.js",
@@ -265,6 +267,7 @@
     "calendar-upsert-live-delta-lane.js",
     "calendar-card-deep-link.js",
     "card-upload.js",
+    "post-once.js",
     "calendar-card-write-jobs.js",
     "calendar-client-links-after-sheet.js",
     "calendar-client-reorder-caption.js",
@@ -455,6 +458,7 @@
     "kcard-thumb-reuse.js",
     "key-verify-behavior.js",
     "staff-pass.js",
+    "staff-sign-in.js",
     "leave-evidence-fingerprint-coupling.js",
     "ledger-archive.js",
     "legacy-route-deferred-source-checkpoint.js",
@@ -601,6 +605,7 @@
     "onboarding-boot-skeleton.js",
     "onboarding-credentials-import.js",
     "onboarding-reader-auth.js",
+    "client-first-month.js",
     "onboarding-viewer-style-preview.js",
     "open-item-speed.js",
     "outbound-unsendable-writes.js",
@@ -765,6 +770,7 @@
     "save-indicator-rollout.js",
     "save-moments-coverage.js",
     "site-undo.js",
+    "pages-keep-files.js",
     "setall-skips-what-it-cannot-set.js",
     "shadow-audit-attribution-classes.js",
     "sheets-mirror-parity-catchup.js",
@@ -1664,10 +1670,18 @@
       "ci": "representative"
     },
     {
+      "file": "handoffs-between-roles-browser.js",
+      "route": "isolated_browser",
+      "required_for_release": true,
+      "required_inputs": "Installed repository Playwright and Chromium; every backend call answered locally, no hosted credentials and no live data. Drives one person's save arriving at another's open page with invented people and cards: a cursor left in a box on the Calendar and in Samples, a sample approved, a change asked, a client's empty change box and Kasper's closing line.",
+      "reproduce": "node test/handoffs-between-roles-browser.js (after repository Playwright/Chromium setup; CHROME_PATH=<chrome> to use an installed Chrome)",
+      "ci": "representative"
+    },
+    {
       "file": "who-has-it-browser.js",
       "route": "isolated_browser",
       "required_for_release": true,
-      "required_inputs": "Installed repository Playwright and Chromium; every backend call answered locally, no hosted credentials and no live data. Drives the Sheet's status bars with invented people: names, Nobody yet, the parts that keep their word, a status picked, the page opened again, a read that fails, the Notes window and a client link.",
+      "required_inputs": "Installed repository Playwright and Chromium; every backend call answered locally, no hosted credentials and no live data. Drives the Sheet's status bars with invented people: names, Nobody yet, the parts that keep their word, a status picked, the page opened again, a read that fails, the Notes window, work given to somebody else, and a client link.",
       "reproduce": "node test/who-has-it-browser.js (after repository Playwright/Chromium setup; CHROME_PATH=<chrome> to use an installed Chrome)",
       "ci": "representative"
     },
@@ -2177,6 +2191,14 @@
       "required_for_release": true,
       "required_inputs": "Installed repository Playwright and Chromium; every backend call answered locally, fictional test client and cards, no hosted credentials. Checks promo cards and day labels behind the calendar_marks switch: nothing drawn while it is off, the promo switch and badge on Sheet, Month and Week, day label add and remove, a failed save put back, and the client link (nothing while clients are off, labels and no promo switch when on).",
       "reproduce": "node test/calendar-marks-browser.js (after repository Playwright/Chromium setup)",
+      "ci": "representative"
+    },
+    {
+      "file": "sample-kasper-quick-presses-browser.js",
+      "route": "isolated_browser",
+      "required_for_release": true,
+      "required_inputs": "Installed repository Playwright and Chromium; every backend call answered locally, no hosted credentials and no live data. Checks that what Kasper answers on a sample lands once: two parts one after the other, and approve, change, message and close cut off by a reload.",
+      "reproduce": "node test/sample-kasper-quick-presses-browser.js (after repository Playwright/Chromium setup)",
       "ci": "representative"
     },
     {

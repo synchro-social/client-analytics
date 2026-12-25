@@ -17,6 +17,7 @@
  *   W9  Starting a task that way leaves nothing behind that a later visit would send again, also when the answer is lost.
  *   W10 Set all to In Progress starts the parts that say To do.
  *   W11 Archiving on a page whose server has not parked the tasks: the page does, and keeps nothing to send again.
+ *   W12 Work given to somebody else while the card stands open: the name follows within a minute, by itself.
  *   W6  The window over a video keeps the dot and the word. A client link reads and shows no name.
  */
 const { chromium } = require('playwright');
@@ -75,6 +76,8 @@ async function start(browser, origin, opts = {}) {
   });
   markProductionWriteMocked(ctx);
   if (!opts.client) await seedStaffIdentity(ctx, ADMIN);
+  // What the page does once a minute happens here every second and a half.
+  await ctx.addInitScript(() => { const every = window.setInterval; window.setInterval = (fn, ms, ...rest) => every(fn, ms === 60000 ? 1500 : ms, ...rest); });
   const page = await ctx.newPage();
   page.on('pageerror', e => pageErrors.push(String(e.message || e).slice(0, 200)));
   const t = {
@@ -173,6 +176,12 @@ async function start(browser, origin, opts = {}) {
     expect(await t.left('c1', 'video') === 'Wim' && await t.left('c1', 'graphic') === 'Nobody yet', 'W4: opened again, the names stand there before the read');
     hold();
     expect(await until(async () => await t.left('c1', 'video') === 'Ulla'), 'W4: somebody new shows after it');
+
+    // The work is given to somebody else while the card stands open: nobody touches the page, and the name follows.
+    const reads = t.reads.length;
+    t.behave.own['v-c1'] = 'e2';
+    await t.page.evaluate(() => { const now = Date.now; Date.now = () => now() + 31000; });
+    expect(await until(async () => await t.left('c1', 'video') === 'Zed A.') && t.reads.length === reads + 1, 'W12: given to another editor, the open card has the new name within a minute, with one read');
 
     await t.page.evaluate(() => { openCalComments('c1'); });
     expect(await until(() => t.page.evaluate(() => !!document.querySelector('.cal-notes-status .cal-fld-substatus-dot'))) && await t.page.evaluate(() => !document.querySelector('.cal-notes-status .cal-who')), 'W6: the window with the notes keeps the dot and the word');

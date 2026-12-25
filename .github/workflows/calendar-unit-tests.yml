@@ -502,6 +502,7 @@ jobs:
           Create Post batch description editor (mocked)|node test/create-post-batch-description-browser.js
           Create posts from the filming plan: ticks, texts, refresh, closed plan and phone (mocked)|node test/create-post-plan-browser.js
           Create Post says who is off and suggests somebody who is working (mocked)|node test/create-post-who-is-off-browser.js
+          Handoffs between roles: an open page takes in the last person's save, samples go to Kasper (mocked)|node test/handoffs-between-roles-browser.js
           Who has it: the name on the Sheet's status bars, nobody yet, a failed read and a client link (mocked)|node test/who-has-it-browser.js
           A second status pick while the first is still saving reaches production-write (mocked)|node docs/syncview-design/tests/cal-status-pick-during-save-browser.js
           Trial reels: a change is about the version it was asked on, and Approve after tweaks names it|node test/trial-reels-change-naming-browser.js
@@ -650,6 +651,7 @@ jobs:
           Trial version card (step 5 part 3): the Drop swap and switching a v2 trial off|node test/trial-step5-swaps-browser.js
           Trials in SyncLinear: a press shows at the click; slow, lost and refused answers, a refresh mid-save, two people|node test/trial-production-saves-browser.js
           Samples write guard (fresh flag read, hold, pause, zero n8n)|node test/samples-write-guard-browser.js
+          Kasper's answers on a sample: a second part right after the first is saved, and each kind of answer cut off by a reload lands once|node test/sample-kasper-quick-presses-browser.js
           Words and statuses on the Calendar and Samples survive a refresh right after them (mocked)|node test/typed-words-survive-refresh-browser.js
           A Calendar save that failed offline is resent when the browser is back online (mocked)|node docs/syncview-design/tests/cal-offline-resend-browser.js
           Sheet loading skeleton has the loaded Sheet's shape (desktop light and dark, phone, first paint)|node test/calendar-sheet-skeleton-shape-browser.js
@@ -659,6 +661,7 @@ jobs:
           Messages New and All switch, what counts as new, live badge (mocked)|node docs/syncview-design/tests/messages-new-view-browser.js
           Quick jump opens a client on a tab from the keyboard|node docs/syncview-design/tests/quick-jump-browser.js
           Creatives open on their own work in Workload and SyncLinear|node docs/syncview-design/tests/smart-defaults-browser.js
+          Signing in with Google or an emergency code, moving over from the menu, making and cancelling codes (mocked)|node docs/syncview-design/tests/google-sign-in-browser.js
           Staff sign-in, account menu keyboard, wrong-role refusals and sign-out purge (mocked)|node docs/syncview-design/tests/b4-staff-login.js
           What to change in the video on the SyncLinear task: Done and "Can't do it", kept through a redraw and a slow server (mocked)|node docs/syncview-design/tests/frame-notes-task-browser.js
           A task in SyncLinear opens on the work: the description first and whole, the cut plays next to what to change, the client's rules, Files (mocked)|node docs/syncview-design/tests/task-opens-on-the-work-browser.js

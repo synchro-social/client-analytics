@@ -53,6 +53,7 @@ const CASES = [
   { name: 'Credentials: history', overlay: '.cc-sensitive-overlay', open: () => _ccOpenHistory('c1', 'fixture') },
   { name: 'Credentials: onboarding import', overlay: '.cc-sensitive-overlay', open: () => _ccOpenOnboardingImport() },
   { name: 'Credentials: bulk import', overlay: '.cc-sensitive-overlay', open: () => _ccOpenBulkImport() },
+  { name: 'Emergency codes', overlay: '#staffCodesOverlay', open: () => svCodesOpen() },
   { name: 'Credentials: client dialog', overlay: '#ccOverlay', open: () => _ccOpenModalNow('Fixture client') },
   // Added 2026-09-29 (#1853) and never covered: this test was run by no
   // workflow until 2026-10-10 (OPEN_REPAIRS 408).
@@ -172,8 +173,8 @@ const SIGN_IN_GATE = { name: 'Staff sign-in (start-up gate)', overlay: '#staffId
       const req = route.request(); const url = req.url();
       if (req.method() === 'OPTIONS') return route.fulfill({ status: 204, headers: cors });
       if (/key-verify/.test(url)) return route.fulfill({ status: 200, contentType: 'application/json', headers: cors, body: JSON.stringify({ ok: true, role: 'admin', member: ADMIN }) });
-      // Two reads travel as a POST: the credentials lists, and the Sheet card in the Calendar preview asking which folders it can offer.
-      const readByPost = /\/client-credentials$/.test(url) ? /"action":"(list|history)"/ : /\/brain$/.test(url) ? /"action":"folders"/ : null;
+      // Four reads travel as a POST: the credentials lists, the emergency codes, the Sheet card in the Calendar preview asking which folders it can offer, and Today asking which posts did not go out.
+      const readByPost = /\/client-credentials$/.test(url) ? /"action":"(list|history)"/ : /\/brain$/.test(url) ? /"action":"folders"/ : /\/staff-sign-in$/.test(url) ? /"action":"codes"/ : /\/instagram-upload$/.test(url) ? /"action":"failed_cards"/ : null;
       if (req.method() !== 'GET' && !/-(read|list|status|verify)(\?|$)/.test(url) && !(readByPost && readByPost.test(req.postData() || ''))) writes.push(req.method() + ' ' + url + ' ' + (req.postData() || '').slice(0, 120));
       if (/\/rest\/v1\/team_members/.test(url)) return route.fulfill({ status: 200, contentType: 'application/json', headers: cors, body: JSON.stringify([{ ...ADMIN, active: true }]) });
       if (/frame_viewer_clients/.test(url)) return route.fulfill({ status: 200, contentType: 'application/json', headers: cors, body: JSON.stringify([{ value: { all: true, clients: [] } }]) });

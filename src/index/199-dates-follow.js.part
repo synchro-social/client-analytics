@@ -12,7 +12,9 @@ import { _isClientLink } from './260-production-refresh-boot.js';
        a message that is ignored leaves the due date as it was.
          - Only work that is still being made. Once it is with a reviewer, its due date has done its job.
          - Only a due date on or before the old day: one after it was never tied to this post's day.
-         - Never a day that is already over: a post moved closer gives today at the earliest. */
+         - Never a day that is already over: a post moved closer gives today at the earliest.
+       WORK DUE AFTER THE POST GOES OUT (Sidney, 24 Dec 2026: "I agree with all of them"). A post that gets a day, its
+       first one too, says so when its video or thumbnail is due later than that day. One press makes it the day before. */
     const DF_MAKING = new Set(['backlog', 'todo', 'in_progress', 'tweak']);
     const DF_MS = 10000;
     const DF_PARTS = [['video_deliverable_id', 'video'], ['graphic_deliverable_id', 'thumbnail']];
@@ -24,8 +26,12 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         const id = _isClientLink ? null : _syncviewStaffIdentityForHeaders();
         return ['admin', 'smm'].includes(String(id && id.role || '').toLowerCase());
     }
+    // Due on the new day itself is said by nobody: the team does finish a post on its own day. A due date that moves with the post is not late.
+    const _dfLate = (due, from, to, today) => !!due && due > to && to >= today && !(from && due <= from);
     function _dfNewDue(due, from, to, today) {
-        if (!due || !from || !to || from === to || due > from) return '';
+        if (!due || !to || from === to) return '';
+        if (_dfLate(due, from, to, today)) return to === today ? today : _calAddDaysISO(to, -1);
+        if (!from || due > from) return '';
         const next = _calAddDaysISO(due, _dfShift(from, to));
         const day = next < today ? today : next;
         return day === due ? '' : day;
@@ -46,11 +52,18 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         return wanted.map(w => {
             const row = rows.get(w.id), was = _dfDay(row && row.due_date);
             const due = row && DF_MAKING.has(String(row.status || '').toLowerCase()) ? _dfNewDue(was, w.move.from, w.move.to, today) : '';
-            return due ? { id: w.id, part: w.part, postId: w.move.id, was, due, seen: row.updated_at } : null;
+            return due ? { id: w.id, part: w.part, postId: w.move.id, was, due, seen: row.updated_at, late: _dfLate(was, w.move.from, w.move.to, today) } : null;
         }).filter(Boolean);
     }
     // What the message adds, and what its button says.
     function _dfWords(left, several) {
+        const late = left.every(p => p.late), one = left.length === 1;
+        if (late && several) return [left.length + (one ? ' due date is' : ' due dates are') + ' after the post goes out.', one ? 'Make it earlier' : 'Make them earlier'];
+        if (late) {
+            const [a, b] = left, days = b && a.was !== b.was;
+            return [days ? 'Its ' + a.part + ' is due ' + _calDayWords(a.was) + ' and its ' + b.part + ' ' + _calDayWords(b.was) + ', after that.'
+                : 'Its ' + (b ? 'video and thumbnail are' : a.part + ' is') + ' due ' + _calDayWords(a.was) + ', after that.', (days ? 'Make both ' : 'Make it ') + _calDayWords(a.due)];
+        }
         if (several) return [left.length + (left.length === 1 ? ' due date has' : ' due dates have') + ' not moved.', left.length === 1 ? 'Move it too' : 'Move them too'];
         const [a, b] = left;
         if (!b) return ['Its ' + a.part + ' is still due ' + _calDayWords(a.was) + '.', 'Make it ' + _calDayWords(a.due)];
@@ -107,7 +120,7 @@ import { _isClientLink } from './260-production-refresh-boot.js';
        the card's own date box, which says nothing when no due date is left behind). */
     async function svDatesFollow(moves, saved, words, undo) {
         const slug = calClientSlug(calState.client), toast = undo ? _toastEl : null;
-        const real = moves.filter(m => m.from && m.to && m.from !== m.to);
+        const real = moves.filter(m => m.to && m.from !== m.to);
         if (!real.length || !_dfMayWrite()) return;
         let left = [];
         try { await saved; if (calClientSlug(calState.client) === slug) left = await _dfLeftBehind(real); } catch (e) { return; }

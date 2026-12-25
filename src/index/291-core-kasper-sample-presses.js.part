@@ -1,0 +1,129 @@
+import { CAL_SUPABASE_ANON_KEY, CAL_SUPABASE_URL } from './100-onboarding-staff-controls.js';
+import { showToast } from './040-shared-briefs.js';
+import { _writeUiPrincipalKey } from './120-calendar-flags-write-repair.js';
+import { COMP_LABELS } from './180-calendar-native-post-media.js';
+import { SXR_TABLE, _sxrMigrateShape, _sxrNormStatus } from './270-samples-model.js';
+import { _sxrCommentsFor } from './280-samples-cards-notes.js';
+import {
+  _sxrKasperApproveComp, _sxrKasperAddCommentComp, _sxrKasperClose, _sxrKasperDismiss, _sxrKasperFindItem, _sxrKasperRequestTweakComp,
+  _sxrKasperApproveAfterTweaksComp, _sxrKasperState, _sxrKasperUndecidedComps, _sxrKasperUndoApprove, _writeUiJournalFinishing
+} from './290-samples-writes-review.js';
+import { _kasperSetSaveAlert, _kasperState } from './305-core-kasper-shared.js';
+import { _kasperNotTheirs, _kasperPartSame, _kasperPartSeen } from './306-core-kasper-presses.js';
+    /* KASPER'S ANSWERS ON A SAMPLE, WRITTEN DOWN BEFORE THEY ARE SENT (bug hunt, 24 Dec 2026). His answers on a card had this
+       (306); on a sample an approval, a change, a message, Close or Finish was gone when the page was refreshed or closed
+       right after it, and nothing said so.
+       One entry per press, in this browser, until it has landed or he was told that it did not. What a page that is gone
+       left is sent by the next SyncView page of the same person, wherever that is, when the part is still what he answered.
+       A note keeps its id, so it is never on the sample twice. */
+    const SXR_PRESS_KEY = 'syncview_kasper_sample_press_v1:';
+    const SXR_PRESS_MAX_MS = 7 * 24 * 60 * 60 * 1000;   // as long as 306
+    const _sxrPressPage = Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+    const _sxrPressesOut = new Map();   // this page's own, by id
+    let _sxrPressSeq = 0, _sxrPressFree = null, _sxrPressLeaving = false, _sxrPressResuming = false;
+    if (typeof window !== 'undefined' && window.addEventListener) {
+        // A page that is going fails its own requests: that is not an answer, so the entry stays.
+        window.addEventListener('pagehide', () => { _sxrPressLeaving = true; });
+        window.addEventListener('pageshow', () => { _sxrPressLeaving = false; });
+        setTimeout(_sxrKasperPressesResume, 1000);
+        setInterval(_sxrKasperPressesResume, 15000);
+    }
+    const _sxrPressRead = key => { try { return JSON.parse(localStorage.getItem(key)); } catch (e) { return null; } };
+    function _sxrPressMine(press) {
+        press.page = _sxrPressPage;
+        _sxrPressesOut.set(press.id, press);
+        try { localStorage.setItem(SXR_PRESS_KEY + press.id, JSON.stringify(press)); } catch (e) {}
+        // Held while this page has any, which is how another tab tells them from those of a page that is gone (306).
+        if (_sxrPressFree || typeof navigator === 'undefined' || !navigator.locks) return;
+        const out = new Promise(free => { _sxrPressFree = free; });
+        navigator.locks.request(SXR_PRESS_KEY + _sxrPressPage, () => out).catch(() => {});
+    }
+    // `kept`: the entry an earlier page left, being sent again.
+    function _sxrKasperPressKeep(act, item, comp, more, kept) {
+        if (kept) return kept;
+        const press = Object.assign({ act, comp, pid: item.post.id, slug: item.slug, client: item.client, name: item.post.name || 'Untitled sample',
+            seen: comp ? { [comp]: _kasperPartSeen(item.post, comp) } : {} }, more,
+            { id: _sxrPressPage + '-' + (++_sxrPressSeq), owner: _writeUiPrincipalKey(), at: new Date().toISOString() });
+        _sxrPressMine(press);
+        return press;
+    }
+    function _sxrKasperPressDone(press) {
+        if (!press || _sxrPressLeaving || !_sxrPressesOut.delete(press.id)) return;
+        // Somebody else is signed in now: it stays for who pressed it, and goes when they are back (306).
+        if (!_kasperNotTheirs(press)) try { localStorage.removeItem(SXR_PRESS_KEY + press.id); } catch (e) {}
+        if (_sxrPressesOut.size || !_sxrPressFree) return;
+        _sxrPressFree();
+        _sxrPressFree = null;
+    }
+    async function _sxrPressesLeft() {
+        const owner = _writeUiPrincipalKey(), left = [];
+        try {
+            for (const key of Object.keys(localStorage)) {
+                if (!key.startsWith(SXR_PRESS_KEY)) continue;
+                const press = _sxrPressRead(key);
+                if (!press || !(Date.now() - Date.parse(press.at) < SXR_PRESS_MAX_MS)) localStorage.removeItem(key);
+                else if (press.owner === owner && !_sxrPressesOut.has(press.id)) left.push(press);
+            }
+            if (!left.length) return left;
+            const open = new Set((await navigator.locks.query()).held.map(lock => lock.name));
+            return left.filter(press => !open.has(SXR_PRESS_KEY + press.page)).sort((a, b) => (a.at < b.at ? -1 : 1));
+        } catch (e) { return []; }
+    }
+    // The sample as the server has it now. undefined: it could not be asked. null: it is not there.
+    async function _sxrPressReadSample(press) {
+        try {
+            const resp = await fetch(CAL_SUPABASE_URL + '/rest/v1/' + SXR_TABLE + '?select=*&client=eq.' + encodeURIComponent(press.slug) + '&id=eq.' + encodeURIComponent(press.pid),
+                { cache: 'no-store', headers: { apikey: CAL_SUPABASE_ANON_KEY, Authorization: 'Bearer ' + CAL_SUPABASE_ANON_KEY } });
+            if (!resp.ok) return undefined;
+            const post = (await resp.json()).find(row => row && row.id === press.pid);
+            if (!post) return null;
+            post.status = _sxrNormStatus(post.status);
+            _sxrMigrateShape(post);
+            return post;
+        } catch (e) { return undefined; }
+    }
+    async function _sxrKasperPressesResume() {
+        if (_sxrPressResuming || !_writeUiPrincipalKey() || _sxrKasperState.loading) return;
+        _sxrPressResuming = true;
+        try {
+            for (const press of await _sxrPressesLeft()) {
+                /* A save of this sample whose first half landed is being finished by the repair journal (290), maybe this very
+                   one: sending it now would only be refused. After that it is looked at like any other. */
+                if ((_kasperState.sxrRepairs || []).some(row => row && row.id === press.pid && row.slug === press.slug)
+                    && _writeUiJournalFinishing('sxr', press.slug, press.pid, press.owner, 'kasper-sxr')) continue;
+                const post = await _sxrPressReadSample(press);
+                if (post === undefined) return;   // the next round asks again
+                const now = _sxrPressRead(SXR_PRESS_KEY + press.id);
+                if (!now || now.page !== press.page || press.owner !== _writeUiPrincipalKey()) continue;   // done, or another tab was first
+                _sxrPressMine(press);
+                const again = post && _sxrPressApplies(press, post);
+                if (!again) { _sxrKasperPressDone(press); continue; }
+                const listed = _sxrKasperFindItem(press.pid);
+                if (listed) { if (!Object.keys(_sxrKasperState.saving).some(key => key.startsWith(press.pid + '|') && _sxrKasperState.saving[key])) listed.post = post; }
+                else _sxrKasperState.items.push({ post, slug: press.slug, client: press.client, smm: null });
+                await again();
+            }
+        } finally { _sxrPressResuming = false; }
+    }
+    // What is left to do about a press, on the sample as it is now: a function that does it, or null.
+    function _sxrPressApplies(press, post) {
+        const { act, pid, comp } = press, status = String(post[comp + '_status'] || ''), same = () => _kasperPartSame(press, comp, post);
+        const noted = press.noteId && _sxrCommentsFor(post, comp).some(c => c && c.id === press.noteId);
+        const after = stamp => Date.parse(stamp || '') >= Date.parse(press.at);
+        if (act === 'close') return after(post.kasper_closed_at) ? null : () => _sxrKasperClose(pid, press);
+        if (act === 'finish') return after(post.kasper_finished_at) || _sxrKasperUndecidedComps(post).length ? null : () => _sxrKasperDismiss(pid, press);
+        if (act === 'message') return noted ? null : () => _sxrKasperAddCommentComp(pid, comp, press);
+        if (act === 'undo') return same() ? () => _sxrKasperUndoApprove({ post, slug: press.slug, client: press.client }, comp, press.prev, null, press) : null;
+        const part = String(COMP_LABELS[comp] || comp).toLowerCase();
+        if (act === 'approve') {
+            if (same()) return () => _sxrKasperApproveComp(pid, comp, press);
+            if (status !== 'Client Approval' && status !== 'Approved') showToast('Not approved: the ' + part + ' of “' + press.name + '” changed after you pressed. Look again, then approve.', { duration: 12000 });
+            return null;
+        }
+        if (noted && status === 'Tweaks Needed') return null;
+        if (same() || status === 'Tweaks Needed') return () => (act === 'after' ? _sxrKasperApproveAfterTweaksComp : _sxrKasperRequestTweakComp)(pid, comp, press);
+        _kasperSetSaveAlert(pid, press.name, press.client, 'conflict', 'Not saved: the ' + part + ' changed before your change request was sent.', [press.body]);
+        showToast('A change you asked on “' + press.name + '” was not saved: the ' + part + ' changed meanwhile. Your words are on Kasper’s review page.', { duration: 12000 });
+        return null;
+    }
+export { _sxrKasperPressDone, _sxrKasperPressKeep };

@@ -44,7 +44,7 @@ const dir = path.join(__dirname, '..', 'supabase', 'functions', 'higgsfield-mcp'
   // Every mapped name.
   const want = { vault_everything: 'everything', vault_save: 'save_text', vault_read: 'read_text', vault_upload_link: 'upload_link', vault_download_link: 'download_link', vault_link_videos: 'link_videos', vault_delete: 'delete' };
   for (const [name, action] of Object.entries(want)) {
-    await sa.studioAction(mk(ok({})), name, { client: 'testclient', path: 'p', videos: ['13'] });
+    await sa.studioAction(mk(ok({})), name, { client: 'testclient', path: 'p', name: 'n.txt', videos: ['13'] });
     assert.strictEqual(JSON.parse(calls.pop().init.body).action, action, name + ' forwards as ' + action);
   }
 
@@ -55,6 +55,31 @@ const dir = path.join(__dirname, '..', 'supabase', 'functions', 'higgsfield-mcp'
   assert.ok(/Could not reach the Client Vault/.test(out), 'network failure said plainly');
   out = await sa.studioAction(mk({ ok: false, status: 403, text: async () => JSON.stringify({ error: 'brain is read only' }) }), 'vault_delete', { path: 'clients/x/brain/a.md' });
   assert.ok(/said no \(403\): brain is read only/.test(out), 'the vault refusal is passed on');
+
+  // A file name sent as "filename" or "file" is used, and characters the vault refuses are cleaned up and said.
+  const sent = async (args, name = 'vault_upload_link') => {
+    const reply = await sa.studioAction(mk(ok({ path: 'p' })), name, { client: 'testclient', area: 'context', ...args });
+    const last = calls.pop();
+    return { reply, name: last && JSON.parse(last.init.body).name };
+  };
+  assert.strictEqual((await sent({ filename: 'Main Take 1.mp4' })).name, 'Main Take 1.mp4', 'filename is accepted');
+  assert.strictEqual((await sent({ file: 'notes.md', text: 'x' }, 'vault_save')).name, 'notes.md', 'file is accepted');
+  assert.ok(!/Saved under/.test((await sent({ name: 'sessions/a.md' })).reply), 'a good name is left alone');
+  const fixed = await sent({ name: "_Sam's Café: take #2!.mp4" });
+  assert.strictEqual(fixed.name, 'Sams Cafe- take -2-.mp4', 'refused characters are cleaned');
+  assert.ok(/Saved under the name "Sams Cafe- take -2-.mp4"/.test(fixed.reply), 'and the person is told');
+  assert.strictEqual((await sent({ name: '/home/x/out/clip.mp4' })).name, 'clip.mp4', 'a computer path keeps the file name');
+  assert.strictEqual((await sent({ name: 'a/b/c/d.mp4' })).name, 'a/b/c - d.mp4', 'too many folders are joined');
+  assert.strictEqual((await sent({ name: 'x'.repeat(200) + '.mp4' })).name.length, 120, 'long names are cut, extension kept');
+  for (const odd of ['\u043a\u043b\u0438\u043f1.mp4', '../x.md', '!!!']) assert.strictEqual((await sent({ name: odd })).name, odd, 'not guessed: ' + odd);
+  calls.length = 0;
+  const none = await sent({});
+  assert.ok(/Which file name/.test(none.reply) && none.name === undefined, 'no name: asked, nothing sent');
+
+  const who = await import(path.join(dir, 'who.mjs'));
+  const recap = await import(path.join(dir, 'recap.mjs'));
+  assert.strictEqual(who.outcomeOf('studio_action', none.reply).ok, false, 'a missing name is logged as a failure');
+  for (const key of ['name', 'filename', 'file']) assert.ok(recap.isRecapSave('vault_save', { area: 'context', [key]: 'sessions/r.md' }), 'recap seen under ' + key);
 
   // A client's normal name: the vault only knows slugs, so the name is looked up and the call sent once more.
   const named = (known) => {
@@ -118,18 +143,31 @@ const dir = path.join(__dirname, '..', 'supabase', 'functions', 'higgsfield-mcp'
   assert.ok(/vaultDeps\(passOf, args\.who\)/.test(runToolSrc), 'the vault deps are built inside runTool');
 
   // The vault keeps files for every active client on the roster, also one without a filming plan.
-  const { findVaultClient } = await import(path.join(dir, 'clientinfo.ts'));
+  const { findVaultClient, findClient, listClients, clientNameMap, filmingPlan } = await import(path.join(dir, 'clientinfo.ts'));
   const tables = {
-    clients: [{ slug: 'noplanfixture', display_name: 'No Plan Fixture', active: true }, { slug: 'fixtureclient', display_name: 'Fixture Client', active: true }, { slug: 'goneclient', display_name: 'Gone Client', active: false }],
+    clients: [{ slug: 'noplanfixture', display_name: 'No Plan Fixture', active: true, kind: 'client' }, { slug: 'fixtureclient', display_name: 'Fixture Client', active: true, kind: 'client' }, { slug: 'goneclient', display_name: 'Gone Client', active: false }, { slug: 'testone', display_name: 'Test One', active: true, kind: 'test' }],
     filming_plans: [{ client_slug: 'fixtureclient', client_name: 'Fixture Client', doc_id: 'd', plan_months: '' }],
   };
   const rosterDb = (broken) => ({ from: (t) => ({ select: () => ({
-    eq: async (k, v) => (broken ? { data: null, error: { message: 'down' } } : { data: tables[t].filter((r) => r[k] === v), error: null }),
+    eq: (k, v) => {
+      const answer = (rows) => Object.assign(Promise.resolve(broken ? { data: null, error: { message: 'down' } } : { data: rows, error: null }), { eq: (k2, v2) => answer(rows.filter((r) => r[k2] === v2)) });
+      return answer(tables[t].filter((r) => r[k] === v));
+    },
     order: async () => ({ data: tables[t], error: null }),
   }) }) });
   assert.deepStrictEqual(await findVaultClient(rosterDb(), 'no plan fixture'), { slug: 'noplanfixture', name: 'No Plan Fixture', choices: [] });
-  assert.strictEqual((await findVaultClient(rosterDb(), 'Fixture')).slug, 'fixtureclient', 'a short name still finds a client with a plan');
+  assert.strictEqual((await findVaultClient(rosterDb(), 'Fixture Cl')).slug, 'fixtureclient', 'a short name still finds a client with a plan');
   assert.strictEqual((await findVaultClient(rosterDb(), 'Gone Client')).slug, '', 'an inactive client is not matched');
   assert.strictEqual((await findVaultClient(rosterDb(true), 'Fixture Client')).slug, 'fixtureclient', 'a failed roster read falls back to the plan list');
+
+  // And every tool knows them. A client created on 15 Dec 2026 was refused by every tool but the vault for nine days
+  // ("Which client?"), because it had no filming plan linked yet.
+  assert.strictEqual((await findClient(rosterDb(), 'No Plan')).plan.client_slug, 'noplanfixture', 'a client without a plan is found');
+  assert.strictEqual((await findClient(rosterDb(), 'fixtureclient')).plan.doc_id, 'd', 'a client with a plan keeps its plan row');
+  assert.ok(!(await findClient(rosterDb(), 'Gone Client')).plan && !(await findClient(rosterDb(), 'Test One')).plan, 'an inactive client or a test one is not added');
+  assert.strictEqual(await listClients(rosterDb()), 'Clients:\n- Fixture Client\n- No Plan Fixture (no filming plan linked)');
+  assert.strictEqual(await filmingPlan(rosterDb(), 'No Plan Fixture', ''), 'No Plan Fixture has no filming plan linked in SyncView.');
+  assert.deepStrictEqual([...await clientNameMap(rosterDb())], [['fixtureclient', 'Fixture Client'], ['noplanfixture', 'No Plan Fixture']]);
+  assert.strictEqual((await findClient(rosterDb(true), 'Fixture Client')).plan.client_slug, 'fixtureclient', 'a failed roster read leaves the plan list');
   console.log('higgsfield-vault: ok');
 })().catch((e) => { console.error(e); process.exit(1); });

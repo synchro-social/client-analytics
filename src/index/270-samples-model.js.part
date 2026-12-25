@@ -1,5 +1,4 @@
 import { svLayerOpen, svLayerOverlay, svLayerRelease } from './041-core-layers.js';
-import { svAlfredStatusList } from './188-review-stage-switch.js';
 import { _writeUiTrackSave } from './120-calendar-flags-write-repair.js';
 import { svCardHistoryBtnHtml } from './199-card-history.js';
 import {
@@ -46,8 +45,8 @@ import {
   _SXR_ROLLBACK_FIELDS, _sxrApprovalBadgeCount, _sxrAwaitCardSave, _sxrCommentsBtnHtml, _sxrFlushAllPending,
   _sxrCommentsFor, _sxrSetCommentsFor, _sxrFlushCardSave, _sxrIsBusy, _sxrIsClientReady, _sxrMarkKasperSeen, _sxrMarkLocalStatus,
   _sxrMergeServerRows, _sxrOnFieldBlur, _sxrOnFieldInput, _sxrPostsEqualForRender,
-  _sxrRefreshCommentsBtn, _sxrRenderBody, _sxrSchedulePendingRender, _sxrSetLastLocalWriteAt,
-  _sxrSetPendingBackgroundRender, _sxrUpdateReviewBadge
+  _sxrRefreshCommentsBtn, _sxrRenderBody, _sxrResolveTweaksDone, _sxrSchedulePendingRender, _sxrSetLastLocalWriteAt,
+  _sxrSetPendingBackgroundRender, _sxrUpdateReviewBadge, _sxrAskChange
 } from './280-samples-cards-notes.js';
 import {
   _sxrKasperState, _sxrPushStatusToLinear, _sxrV2DrainPending, _sxrV2EnsureSubscribed, _sxrV2Teardown,
@@ -56,6 +55,8 @@ import {
 import { _kasperOpenLightbox } from './305-core-kasper-shared.js';
 import { svArxMissing, svArxParked } from './186-archived-restore.js';
 import { svSxrMark, svClientSampleSettle } from './199-card-links.js';
+import { svTweakBox } from './199-ask-tweak.js';
+import { svWhoName } from './199-who-has-it.js';
     // Staff Samples phone chrome delegates every action to its native control.
     // Nothing is mounted at desktop widths or on another staff surface.
     let _sxrStaffPhoneState = null;
@@ -173,6 +174,9 @@ import { svSxrMark, svClientSampleSettle } from './199-card-links.js';
     /* Status vocabulary: the calendar's set MINUS the publishing-only
        Scheduled/Posted (samples never schedule). Terminal = Approved (+Archived). */
     const SXR_STATUSES  = ['In Progress','For SMM Approval','Alfred Review','Kasper Approval','Client Approval','Tweaks Needed','Approved'];
+    /* Alfred's board shows no samples (they are Kasper's), so a sample sent to him waited where nobody looks (24 Dec 2026).
+       The word stays readable for a part that still has it; nothing offers it. */
+    const SXR_PICKS = SXR_STATUSES.filter(s => s !== 'Alfred Review');
     const SXR_PRIORITY  = { 'Tweaks Needed':0,'In Progress':1,'For SMM Approval':2,'Alfred Review':3,'Kasper Approval':4,'Client Approval':5,'Approved':6 };
     /* Two components only — no caption, no title. `graphic` renders as "Thumbnail". */
     const SXR_COMPONENTS = ['video','graphic'];
@@ -625,7 +629,6 @@ import { svSxrMark, svClientSampleSettle } from './199-card-links.js';
         _sxrFocusRequest = { client: match, cardId: pending.cardId };
         _sxrPinClient(match);
         sxrState.view = 'organizer';
-        _sxrRenderShell();
         onSxrClientChange(match);
     }
     // Same as the calendar's _calFollowClientId (134): a renamed client whose id
@@ -825,13 +828,21 @@ import { svSxrMark, svClientSampleSettle } from './199-card-links.js';
     }
     function onSxrClientChange(name) {
         if (typeof _sxrFlushAllPending === 'function') _sxrFlushAllPending();
+        const first = !sxrState.client;
         sxrState.client = name;
         sxrState.markPid = null;
         svSharedClientNote(name);
         _sxrResetSelection();
         sxrState.posts = [];
         _sxrSavePrefs();
-        _sxrRenderTabs();
+        // The bar was drawn while no client was known (a link to a client this browser had not seen yet), so it had no
+        // Notify client, no Select and no Share with client until the page was opened again (2026-12-24).
+        if (first) _sxrRenderShell();
+        else {
+            _sxrRenderTabs();
+            const bell = document.getElementById('sxrNotifyClientBtn');
+            if (bell) bell.outerHTML = _notifyClientBtnHtml('samples');   // its tip names the client
+        }
         _sxrSyncUrlCard(null);   // the address follows the client now showing
         loadSxrCards();
     }
@@ -1112,7 +1123,14 @@ import { svSxrMark, svClientSampleSettle } from './199-card-links.js';
         const haveCache = !!(cached && cached.posts.length > 0);
         if (haveCache && sxrState.posts.length === 0) {
             const refs = _sxrArchivedRefs(slug);
-            sxrState.posts = cached.posts.filter(p => !_sxrIsArchivedRef(p, refs)).map(p => { p.status = _sxrNormStatus(p.status); _sxrMigrateShape(p); return p; });
+            sxrState.posts = cached.posts.filter(p => !_sxrIsArchivedRef(p, refs)).map(p => {
+                // A change still being saved is not in the saved copy yet: the sample keeps showing it (as on the Calendar, 150).
+                const unsaved = Object.assign({}, _sxrSaveInFlight[p.id]?.edits, _sxrPendingEdits[p.id]);
+                for (const k in unsaved) if (k[0] !== '_') p[k] = unsaved[k];
+                p.status = _sxrNormStatus(p.status);
+                _sxrMigrateShape(p);
+                return p;
+            });
             sxrState.loading = false; sxrState.error = null; sxrState.fromCache = true;
             _sxrRenderBody();
             setTimeout(() => { if (typeof _writeUiResumeSourceRepairs === 'function') _writeUiResumeSourceRepairs(); }, 0);
@@ -1848,13 +1866,21 @@ import { svSxrMark, svClientSampleSettle } from './199-card-links.js';
             posts: () => sxrClientSlug(sxrState.client) === slug ? sxrState.posts || [] : null,
             busy: pid => !!(_sxrPendingEdits[pid] || _sxrSaveInFlight[pid]),
             repairing: pid => _writeUiJournalFinishing('sxr', slug, pid, _writeUiPrincipalKey()),
-            send: (pid, fields) => {
+            words: (value, field) => field === 'hide_creative_direction' ? (value ? 'hidden from the client' : 'shown to the client') : value,
+            done: (pid, field, ids) => {
+                const post = sxrState.posts.find(p => p && p.id === pid);
+                if (!_sxrResolveTweaksDone(post, field.slice(0, -7), ids)) return;
+                _sxrFlushCardSave(pid);
+                try { _svPreserveFocus(() => _sxrRenderBody({ preserveScroll: true }), document.getElementById('sxrBody')); } catch (e) {}
+            },
+            send: (pid, fields, done = {}) => {
                 const post = sxrState.posts.find(p => p && p.id === pid), words = {}, picks = {};
                 for (const key of Object.keys(fields)) {
                     if (!/_status$/.test(key)) { words[key] = fields[key]; continue; }
                     const why = _sxrReviewBlockReason(post, key.slice(0, -7), fields[key]);   // an empty part cannot go to review
                     if (why) svTypedStatusRefused('sxr', slug, pid, key, why); else picks[key] = fields[key];
                 }
+                for (const key of Object.keys(done)) if (key in picks) _sxrResolveTweaksDone(post, key.slice(0, -7), done[key]);
                 Object.assign(post, words);
                 if ('thumbnail_url' in words) _calClearThumbnailFolderMeta(post);
                 if (Object.keys(words).length) _sxrPendingEdits[pid] = Object.assign(_sxrPendingEdits[pid] || {}, words);
@@ -2534,15 +2560,18 @@ import { svSxrMark, svClientSampleSettle } from './199-card-links.js';
            has no 'N/A', so the note cannot offer it -- samples carry exactly two
            components and both are expected to exist. */
         const _sxrMenuBlocked = {};
+        const asks = !!which && currentStatus !== 'Tweaks Needed' && !_isClientLink;
+        if (asks) svWhoName(post, which);
         if (which) {
-            for (const s of svAlfredStatusList(SXR_STATUSES)) {
+            for (const s of SXR_PICKS) {
                 const reason = _sxrReviewBlockReason(post, which, s);
                 if (reason) _sxrMenuBlocked[s] = reason;
             }
         }
-        menu.innerHTML = _sxrStatusMenuTitleHtml((which === 'graphic' ? 'Thumbnail' : which === 'video' ? 'Video' : 'Sample') + ' status') + SXR_STATUSES.map(s => {
+        menu.innerHTML = _sxrStatusMenuTitleHtml((which === 'graphic' ? 'Thumbnail' : which === 'video' ? 'Video' : 'Sample') + ' status') + SXR_PICKS.map(s => {
             const blocked = _sxrMenuBlocked[s];
-            return `<button type="button" class="cal-fld-status-item cal-fld-status-${_sxrStatusSlug(s)}${s === currentStatus ? ' active' : ''}"${blocked ? ` disabled data-tip="${_sxrEscAttr(blocked)}"` : ''} onclick="_sxrStatusPick('${_sxrEscAttr(pid)}','${_sxrEscAttr(s)}','${_sxrEscAttr(which)}')">${_sxrEsc(_sxrStatusLabel(s))}</button>`;
+            const press = asks && s === 'Tweaks Needed' ? `onclick="_sxrAskTweak('${_sxrEscAttr(pid)}','${_sxrEscAttr(which)}')"` : `onclick="_sxrStatusPick('${_sxrEscAttr(pid)}','${_sxrEscAttr(s)}','${_sxrEscAttr(which)}')"`;
+            return `<button type="button" class="cal-fld-status-item cal-fld-status-${_sxrStatusSlug(s)}${s === currentStatus ? ' active' : ''}"${blocked ? ` disabled data-tip="${_sxrEscAttr(blocked)}"` : ''} ${press}>${_sxrEsc(_sxrStatusLabel(s))}</button>`;
         }).join('')
             + (Object.keys(_sxrMenuBlocked).length
                 ? `<div class="cal-fld-status-note">${_sxrEsc('The review statuses need ' + (which === 'graphic' ? 'a thumbnail' : 'a video') + ' first.')}</div>`
@@ -2583,6 +2612,17 @@ import { svSxrMark, svClientSampleSettle } from './199-card-links.js';
         return '';
     }
     const SXR_COMP_LABEL = { video: 'Video', graphic: 'Thumbnail' };
+    // "Tweaks Needed" for one part: what should change (199-ask-tweak)?
+    function _sxrAskTweak(pid, comp) {
+        const open = _sxrOpenStatusMenu, post = sxrState.posts.find(p => p.id === pid);
+        if (!open || !post) return;
+        svTweakBox(open.el, {
+            key: 'sxr|' + sxrClientSlug(sxrState.client) + '|' + pid + '|' + comp, anchor: open.triggerEl.getBoundingClientRect(),
+            part: '', name: svWhoName(post, comp), sheet: _sxrStaffPhoneActive(),
+            plain: () => _sxrStatusPick(pid, 'Tweaks Needed', comp),
+            send: (words, id) => { _sxrCloseStatusMenu(); _sxrAskChange(pid, comp, words, id); }
+        });
+    }
     function _sxrStatusPick(pid, status, comp) {
         if (_isClientLink) return;
         _sxrCloseStatusMenu();
@@ -2650,7 +2690,7 @@ import { svSxrMark, svClientSampleSettle } from './199-card-links.js';
                 ? `Apply to ${sxrSettable.map(c => COMP_LABELS[c]).join(', ')} — ${sxrSkipped.map(c => COMP_LABELS[c]).join(' & ')} ${sxrSkipped.length === 1 ? 'has' : 'have'} no work item`
                 : 'Apply to Video & Thumbnail';
         menu.innerHTML = _sxrStatusMenuTitleHtml('Set all to…') + `<div class="cal-fld-setall-menu-head">${_sxrEsc(sxrHeadLabel)}</div>`
-            + svAlfredStatusList(SXR_STATUSES).map(s => `<button type="button" class="cal-fld-status-item cal-fld-status-${_sxrStatusSlug(s)}" onclick="_sxrSetAllStatus('${_sxrEscAttr(pid)}','${_sxrEscAttr(s)}')">${_sxrEsc(_sxrStatusLabel(s))}</button>`).join('');
+            + SXR_PICKS.map(s => `<button type="button" class="cal-fld-status-item cal-fld-status-${_sxrStatusSlug(s)}" onclick="_sxrSetAllStatus('${_sxrEscAttr(pid)}','${_sxrEscAttr(s)}')">${_sxrEsc(_sxrStatusLabel(s))}</button>`).join('');
         document.body.appendChild(menu);
         const rect = triggerEl.getBoundingClientRect();
         const menuW = Math.max(menu.offsetWidth, 220), menuH = menu.offsetHeight;
@@ -2809,6 +2849,7 @@ import { svSxrMark, svClientSampleSettle } from './199-card-links.js';
         const post = sxrState.posts.find(p => p.id === pid);
         if (!post) return;
         const next = _sxrCreativeHidden(post) ? '' : '1';
+        svTypedKeep('sxr', sxrClientSlug(sxrState.client), pid, 'hide_creative_direction', post.hide_creative_direction, next);   // a refresh before the save is done keeps it (137)
         post.hide_creative_direction = next;
         if (!_sxrPendingEdits[pid]) _sxrPendingEdits[pid] = {};
         _sxrPendingEdits[pid].hide_creative_direction = next;
@@ -3235,15 +3276,15 @@ import { svSxrMark, svClientSampleSettle } from './199-card-links.js';
 
     // ---- window exports (generated by `node scripts/check-modules.js --write-window-exports`; do not edit) ----
     Object.assign(window, {
-        _sxrArchiveSelected, _sxrAutosize, _sxrCardSelectClick, _sxrCloseKebab, _sxrCopyShareLink,
-        _sxrEditLink, _sxrFillComponent, _sxrLinearClear, _sxrLinearCommit, _sxrLinearEdit, _sxrLinearKey,
-        _sxrLinkConflictCancel, _sxrMoveLinkConfirm, _sxrOnLinkBlur, _sxrOnLinkInput, _sxrOnLinkKey,
-        _sxrOnTextEditBlur, _sxrOnTextEditFocus, _sxrOnTextEditKey, _sxrOpenLink, _sxrOpenSetAllMenu,
-        _sxrOpenThumbLightbox, _sxrOpenThumbnailFolder, _sxrSendKasperUrgentSlack, _sxrSendUrgentSlack,
-        _sxrSetAllStatus, _sxrStatusPick, _sxrStatusToggleMenu, _sxrTabScrollBy, _sxrThumbClick,
-        _sxrToggleCreativeVisibility, _sxrToggleKebab, _sxrToggleSelectMode, _sxrUpdateTabScroll,
-        addSxrBlankCard, archiveSxrCard, closeSxrLightbox, loadSxrCards, onSxrPickClient, onSxrTabAddClick,
-        onSxrTabClick, onSxrTabRemove, onSxrViewChange, sxrZoom
+        _sxrArchiveSelected, _sxrAskTweak, _sxrAutosize, _sxrCardSelectClick, _sxrCloseKebab,
+        _sxrCopyShareLink, _sxrEditLink, _sxrFillComponent, _sxrLinearClear, _sxrLinearCommit, _sxrLinearEdit,
+        _sxrLinearKey, _sxrLinkConflictCancel, _sxrMoveLinkConfirm, _sxrOnLinkBlur, _sxrOnLinkInput,
+        _sxrOnLinkKey, _sxrOnTextEditBlur, _sxrOnTextEditFocus, _sxrOnTextEditKey, _sxrOpenLink,
+        _sxrOpenSetAllMenu, _sxrOpenThumbLightbox, _sxrOpenThumbnailFolder, _sxrSendKasperUrgentSlack,
+        _sxrSendUrgentSlack, _sxrSetAllStatus, _sxrStatusPick, _sxrStatusToggleMenu, _sxrTabScrollBy,
+        _sxrThumbClick, _sxrToggleCreativeVisibility, _sxrToggleKebab, _sxrToggleSelectMode,
+        _sxrUpdateTabScroll, addSxrBlankCard, archiveSxrCard, closeSxrLightbox, loadSxrCards, onSxrPickClient,
+        onSxrTabAddClick, onSxrTabClick, onSxrTabRemove, onSxrViewChange, sxrZoom
     });
 export {
   _sxrStaffPhoneActive, SXR_CACHE_PREFIX, SXR_COMPONENTS, SXR_LINEAR_OUTBOX_KEY, SXR_REVIEW_COMPONENTS,
