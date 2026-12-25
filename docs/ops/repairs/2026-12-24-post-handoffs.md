@@ -38,3 +38,9 @@
   that day: all 89 open sample tasks name a sample that exists (`open-in-calendar-browser.js`).
 - Guards: `today-upload-dates-browser.js`, `dates-follow-browser.js`, `handoffs-between-roles-browser.js` (H7), the gateway browser
   suite's `thumbnail_missing_file` phase, `prod-asset-state-guidance.js`.
+
+## A reader pulled back down in Notes (25 Dec)
+
+- Scrolling up in Notes in the very moment a picture or late text made the list longer sent the reader back to the end. The page took it for a move
+  of the browser's own (note 928). A longer list never moves up by itself, so that is now a reader. It was on main too: about 1 try in 12 of a
+  scroll followed at once by growth, and it turned one browser check red by chance. Guard: `review-stage-one-question-browser.js` (step 7).

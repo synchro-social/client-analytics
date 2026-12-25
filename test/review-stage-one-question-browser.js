@@ -277,6 +277,17 @@ async function until(fn, ms) { const t0 = Date.now(); while (Date.now() - t0 < m
     await growLast();
     await sleep(200);
     expect(Math.abs((await feedAt()).top - 300) < 4, '7: a late resize never takes a reader back down');
+    // The same with both in one frame, which a busy machine met by chance: from the end, up, and a picture arrives.
+    await t.page.evaluate(() => { const feed = document.getElementById('calCommentsFeed'); feed.scrollTop = feed.scrollHeight; });
+    await sleep(200);
+    await t.page.evaluate(() => {
+      const feed = document.getElementById('calCommentsFeed'), extra = document.createElement('div');
+      extra.style.flex = '0 0 128px';
+      feed.scrollTop = 300;
+      feed.querySelector('.cal-comments-feed-inner').append(extra);
+    });
+    await sleep(200);
+    expect(Math.abs((await feedAt()).top - 300) < 4, '7: nor when the reader scrolls up in the very moment it grows');
     expect(t.errors.length === 0, '7: no page errors (' + t.errors.join(' | ') + ')');
     await t.ctx.close();
   } finally {

@@ -3686,12 +3686,13 @@ import { svWhoPaint } from './199-who-has-it.js';
             if (!feed.isConnected || size !== _calFeedSize) { size.disconnect(); return; }
             if (feed.__calFollows) toEnd();
         });
-        // Only a reader moves the list while its sizes stay the same. The browser also moves it up when the box below
+        // Only a reader moves the list up while there is no less of it and no more room for it. The browser also moves it up when the box below
         // gets shorter, which was taken for a reader: a note just sent then stayed under the edge (OPEN_REPAIRS 928).
+        // Text or a picture that arrives in the same moment only makes the list longer: that never moves it up by itself.
         feed.__calFollows = true;
         feed.addEventListener('scroll', () => {
             const now = [feed.scrollTop, feed.scrollHeight, feed.clientHeight];
-            if (now[0] < seen[0] - 1 && now[1] === seen[1] && now[2] === seen[2]) feed.__calFollows = false;
+            if (now[0] < seen[0] - 1 && now[1] >= seen[1] && now[2] <= seen[2]) feed.__calFollows = false;
             else if (now[1] - now[0] - now[2] <= 1) feed.__calFollows = true;
             seen = now;
         }, { passive: true });
