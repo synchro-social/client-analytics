@@ -306,7 +306,7 @@ import { svpChanged, svpReview } from './455-phone-review.js';
         const rows = [
             open.length > 1 && !svFnRound(pid).length && ['all', 'check', open.length === 2 ? 'Approve both parts' : `Approve all ${open.length} parts`],
             ['cal', 'cal', 'Open in the calendar'],
-            _calShowUrgent(p, 'video') && ['ping', 'send', 'Ping the editor in Slack'],
+            _calShowUrgent(p, 'video') && ['ping', 'bolt', 'Ping the editor in Slack'],
             !sent && ['close', 'close', 'Close this post'],
             !sent && !it._sxr && ['scrap', 'trash', 'Scrap this clip'],
         ].filter(Boolean);
