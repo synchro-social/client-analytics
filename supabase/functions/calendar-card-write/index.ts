@@ -18,6 +18,8 @@
 //   * A save that carries a caption tells the caption history trigger how the
 //     caption changed (typed, redo with its note, restored), as a header on its
 //     own write (captionOriginHeader in logic.mjs).
+//   * A save lands whole or not at all: fields, notes and history in one
+//     transaction, on the card it was decided on (calendar_card_save_v1).
 //
 // Required env: SUPABASE_URL, SUPABASE_SERVICE_ROLE_KEY, and the staff role
 // key secrets the shared write auth reads.
@@ -50,9 +52,10 @@ import {
   pastWriteDeadline,
   responsePayload,
   rosterAllows,
+  SAVE_TRIES,
+  saveTime,
   scalarPayloadForExisting,
   stripPrivate,
-  updatePayload,
 } from "./logic.mjs";
 import { withStaffPass } from "../_shared/staff-pass.ts";
 
@@ -137,30 +140,24 @@ async function readLinkTwins(supabase: SupabaseClient, client: string, incomingL
   return data as ExistingRow[];
 }
 
-async function writeCalendarRow(supabase: SupabaseClient, client: string, row: Row, existsAlready: boolean): Promise<void> {
-  if (existsAlready) {
-    const args = commentRpcArgs(client, row);
-    if (args) {
-      const { error } = await supabase.rpc("calendar_merge_comments", args);
-      if (error) throw new Error("comment merge failed");
-    }
-    const patch = updatePayload(client, scalarPayloadForExisting(row));
-    const { error } = await supabase.from("calendar_posts")
-      .update(patch)
-      .eq("client", client)
-      .eq("id", row.id);
-    if (error) throw new Error("calendar update failed");
-  } else {
-    const insert = updatePayload(client, row);
-    const { error } = await supabase.from("calendar_posts").insert(insert);
-    if (error) throw new Error("calendar create failed");
+/* The whole save in one database transaction (calendar_card_save_v1): the card's fields, its notes joined with the ones there, and
+   the history lines. False: the card is not the one `existing` shows any more, and nothing was written. */
+async function saveCard(supabase: SupabaseClient, client: string, row: Row, existing: ExistingRow | null, events: JsonMap[]): Promise<boolean> {
+  const { data, error } = await supabase.rpc("calendar_card_save_v1", {
+    ...(existing && commentRpcArgs(client, row)),
+    p_client: client,
+    p_id: row.id,
+    p_seen: existing,
+    p_fields: existing ? scalarPayloadForExisting(row) : row,
+    p_events: events,
+  });
+  const answer = (data || {}) as JsonMap;
+  if (error || (answer.saved !== true && answer.moved !== true)) {
+    console.error("calendar-card-write save failed", error?.code, error?.message);
+    throw new Error(existing ? "calendar update failed" : "calendar create failed");
   }
-}
-
-async function insertEvents(supabase: SupabaseClient, events: JsonMap[]): Promise<void> {
-  if (!events.length) return;
-  const { error } = await supabase.from("calendar_post_events").insert(events);
-  if (error) throw error;
+  if (answer.saved === true && answer.history !== true) console.error("calendar-card-write history lines not saved", client, row.id);
+  return answer.saved === true;
 }
 
 Deno.serve(withStaffPass(async (req: Request) => {
@@ -172,11 +169,11 @@ Deno.serve(withStaffPass(async (req: Request) => {
   try { body = JSON.parse(await req.text()) as JsonMap; }
   catch (_e) { return json({ ok: false, error: "invalid body" }, 400); }
 
-  const now = isoNow();
   const actor = ledgerActor(req);
   let client = "";
   let id = "";
   let outcome = "error";
+  let tries = 0;
 
   // Caption history: how this save changed the caption rides on this function's own writes (logic.mjs).
   const captionOrigin = captionOriginHeader(body, actor);
@@ -190,39 +187,49 @@ Deno.serve(withStaffPass(async (req: Request) => {
   );
 
   try {
-    const built = buildIncoming(body, now, normalizeBrowserWriteClient) as { client: string; row: JsonMap };
+    const built = buildIncoming(body, isoNow(), normalizeBrowserWriteClient) as { client: string; row: JsonMap };
     client = built.client;
     id = clean(built.row.id);
     const principal = await authorizeBrowserWrite(supabase, req, client, FN);
     if (principal.kind !== "staff") throw new Refusal(403, "client_path_not_enabled");
     await assertRosterAllows(supabase, client);
 
-    const existingRead = await readExisting(supabase, client, id);
-    const incomingLink = has(built.row, "linear_issue_id") ? clean(built.row.linear_issue_id) : "";
-    const twins = await readLinkTwins(supabase, client, incomingLink);
-    const guarded = applyGuards(built.row, existingRead.row, twins, existingRead.failed, Date.now()) as JsonMap;
-    if (guarded._conflict === true) {
-      outcome = guarded.conflict ? "conflict" : "read_failure";
-      return json(guarded);
-    }
-    // Presence is intentional: rewriting the same Drive link is the signal used
-    // when the file behind it changed. Do not reduce this to a value comparison.
-    const mints = has(built.row, "thumbnail_url") || has(built.row, "asset_url") ||
-      shouldScanGraphicTweakResolution(built.row, guarded, existingRead.row);
-    if (mints) {
-      let v2Enabled = false;
-      try {
-        v2Enabled = thumbnailRevisionV2AllowsClient(await thumbnailRevisionV2Config(supabase), client);
-      } catch (error) {
-        console.warn("calendar-card-write thumbnail_revision_v2 flag unavailable", error);
+    /* What to write is decided on the card as it is read here. When somebody else saves it before this save lands, the database
+       writes nothing, and the card is read and decided on again (SAVE_TRIES). */
+    let existing: ExistingRow = {};
+    let post: Row = {};
+    for (tries = 1; ; tries += 1) {
+      const existingRead = await readExisting(supabase, client, id);
+      existing = existingRead.row;
+      const now = saveTime(existing.updated_at, Date.now());
+      built.row.updated_at = now;
+      const incomingLink = has(built.row, "linear_issue_id") ? clean(built.row.linear_issue_id) : "";
+      const twins = await readLinkTwins(supabase, client, incomingLink);
+      const guarded = applyGuards(built.row, existing, twins, existingRead.failed, Date.now()) as JsonMap;
+      if (guarded._conflict === true) {
+        outcome = guarded.conflict ? "conflict" : "read_failure";
+        return json(guarded);
       }
-      if (v2Enabled) guarded.thumb_rev = mintThumbRev(existingRead.row.thumb_rev, now);
+      // Presence is intentional: rewriting the same Drive link is the signal used
+      // when the file behind it changed. Do not reduce this to a value comparison.
+      const mints = has(built.row, "thumbnail_url") || has(built.row, "asset_url") ||
+        shouldScanGraphicTweakResolution(built.row, guarded, existing);
+      if (mints) {
+        let v2Enabled = false;
+        try {
+          v2Enabled = thumbnailRevisionV2AllowsClient(await thumbnailRevisionV2Config(supabase), client);
+        } catch (error) {
+          console.warn("calendar-card-write thumbnail_revision_v2 flag unavailable", error);
+        }
+        if (v2Enabled) guarded.thumb_rev = mintThumbRev(existing.thumb_rev, now);
+      }
+      post = stripPrivate(guarded) as Row;
+      const events = buildEvents(client, post, built.row, existing, actor, isoNow());
+      // Too slow to still be wanted: the page has given up or is about to. Nothing is written (logic.mjs).
+      if (pastWriteDeadline(started, Date.now())) throw new Refusal(503, "too_late");
+      if (await saveCard(supabase, client, post, existing.id ? existing : null, events)) break;
+      if (tries >= SAVE_TRIES) throw new Refusal(503, "card_busy");
     }
-    const post = stripPrivate(guarded) as Row;
-    const existsAlready = !!(existingRead.row && existingRead.row.id);
-    // Too slow to still be wanted: the page has given up or is about to. Nothing is written (logic.mjs).
-    if (pastWriteDeadline(started, Date.now())) throw new Refusal(503, "too_late");
-    await writeCalendarRow(supabase, client, post, existsAlready);
 
     const shared = {
       supabase,
@@ -231,15 +238,12 @@ Deno.serve(withStaffPass(async (req: Request) => {
       sourceId: id,
       incoming: post,
       patch: built.row,
-      existing: existingRead.row,
+      existing,
       actor,
       now: isoNow(),
     };
     waitUntil(captureGraphicTweakBaseline(shared));
     waitUntil(scanGraphicTweakResolution({ ...shared, now: isoNow() }));
-
-    const events = buildEvents(client, post, built.row, existingRead.row, actor, isoNow());
-    waitUntil(insertEvents(supabase, events));
 
     outcome = "ok";
     return json({ ok: true, post: responsePayload(post) });
@@ -267,6 +271,7 @@ Deno.serve(withStaffPass(async (req: Request) => {
       role: actor.role,
       source: actor.source,
       outcome,
+      tries,
       ms: Date.now() - started,
     }));
   }
