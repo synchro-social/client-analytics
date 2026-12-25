@@ -214,6 +214,7 @@ import { svpPostFrom } from './440-phone-today.js';
                 });
                 open(); svpGrow(T.box);
             } });
+        T.layer.under = _svpMgList;                      // the row just read is out of Unread before the list comes into view (450)
         _svpMgPage();
     }
     function _svpMgMore(c) {

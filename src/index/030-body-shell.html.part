@@ -929,7 +929,7 @@ window.svpPics = (function () {
    Nothing of anybody else: only for who is signed in and the client in the address, and on a client's link only what the
    server gave after it had checked the link (005). */
 window.svpEarly = (function () {
-    const E = { ids: [], here: 0, client: '', strip: null, box: null, touched: false }, pics = window.svpPics, de = document.documentElement;
+    const E = { ids: [], here: 0, client: '', want: '', strip: null, box: null, touched: false }, pics = window.svpPics, de = document.documentElement;
     const root = () => document.getElementById('svp'), one = (sel, el) => (el || root()).querySelector(sel), kept = (store, k) => { try { return JSON.parse(store.getItem(k)); } catch (e) { return null; } };
     const esc = s => String(s ?? '').replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';'), said = v => String(v || '').trim();
     const slugOf = v => String(v || '').toLowerCase().trim().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/^dr\.?\s+/, '').replace(/\s+(?:and|&)\s+/g, '&').replace(/[^a-z0-9&]+/g, '');
@@ -993,8 +993,8 @@ window.svpEarly = (function () {
     const fill = () => { for (const i of [E.here, E.here - 1, E.here + 1]) if (E.strip.children[i]) card(E.strip.children[i], i === E.here); };
     function strip(rows) {
         const place = kept(sessionStorage, 'svp_place'), list = byDay(own(rows).filter(p => kinds[p.id] !== 'only'));
-        if (!list.length) return;
-        const was = E.ids[E.here] || (place && place.c === E.client && Date.now() - place.at < 6 * 36e5 ? place.p : '');
+        if (!list.length || E.want && !list.some(p => String(p.id) === E.want)) return;        // a link names a post: that one first, or nothing yet
+        const was = E.ids[E.here] || E.want || (place && place.c === E.client && Date.now() - place.at < 6 * 36e5 ? place.p : '');
         posts = new Map(list.map(p => [String(p.id), p]));
         const ids = [...posts.keys()], all = list.reduce((k, p, i) => out(p) ? i + 1 : k, 0);
         if (!E.strip) {
@@ -1018,7 +1018,7 @@ window.svpEarly = (function () {
     const waits = (p, c) => norm(p[c + '_status']) === 'Client Approval' && !!full(p, c);
     const folder = p => [p.thumbnail_url, p.asset_url].some(u => /drive\.google\.com/i.test(u) && /\/folders\/[\w-]{15,}|\/folderview\?.*id=[\w-]{15,}/i.test(u));      // a carousel (191)
     function review(rows) {
-        const list = byDay(own(rows).filter(p => kinds[p.id] !== 'only' && parts(p).some(c => waits(p, c)))), was = kept(sessionStorage, 'sv-phone-client-at'), back = was?.client === slug && list.find(x => String(x.id) === String(was.id)), p = back || list[0], v = p && one('[data-v=boot]');   // back: where they were (470 svpCWas)
+        const list = byDay(own(rows).filter(p => kinds[p.id] !== 'only' && parts(p).some(c => waits(p, c)))), was = kept(sessionStorage, 'sv-phone-client-at'), back = !E.want && was?.client === slug && list.find(x => String(x.id) === String(was.id)), p = E.want ? list.find(x => String(x.id) === E.want) : back || list[0], v = p && one('[data-v=boot]');   // back: where they were (470 svpCWas)
         if (!v || E.box || kinds[p.id]) return;
         const now = new Date(), iso = d => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'), today = iso(now), d = day(p), k = back && was.part && parts(p).includes(was.part) && waits(p, was.part) ? was.part : parts(p).find(c => waits(p, c));
         const sub = !d ? 'No date yet' : (d >= today ? 'Goes out ' : 'Planned for ') + (d === today ? 'today' : d === iso(new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1)) ? 'tomorrow' : when(d));
@@ -1128,7 +1128,8 @@ window.svpEarly = (function () {
         E.on = on = true; E.client = client; link = nav === 'link'; grey = one('.svp-main').innerHTML;
         const ask = window.__svEarlyCalendar, answer = ask && ask.response.then(a => a.ok ? a.clone().json() : null), hash = window.svRoute ? decodeURIComponent(window.svRoute.hash()).replace(/^#/, '').split(/[/?]/) : [];
         if (answer) answer.catch(() => {});
-        if (link ? de.hasAttribute('data-rs-tab') || /[?&]post=/.test(location.search) || !ask?.link : nav !== 'calendar' || !id?.member || q || !client && !asked() || hash[2]) return;
+        if (link ? de.hasAttribute('data-rs-tab') || !ask?.link : nav !== 'calendar' || !id?.member || q || !client && !asked()) return;
+        E.want = (link ? new URLSearchParams(location.search).get('post') : hash[2]) || '';
         slug = link ? decodeURIComponent((/client=eq\.([^&]*)/.exec(ask.url) || [])[1] || '') : asked() || slugOf(client);
         E.slug = slug;
         if (!slug) return;

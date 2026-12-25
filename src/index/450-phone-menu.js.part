@@ -272,7 +272,7 @@ import { svpKName, svpSmmList, svpSmmReview } from './460-phone-kasper.js';
         layer.el.getAnimations().forEach(a => a.cancel());
         _svpS = { layer, el: layer.el, H: svpHang(x => [[layer.el, { transform: `translateX(${Math.max(0, x)}px)` }]]) };
         _svpLayers.at(-2)?.el.removeAttribute('data-under');     // the panel of a post under it is back up
-        layer.peek?.(true);
+        layer.peek?.(true); layer.under?.();                     // what lies under it is drawn now, not when it is gone: nothing jumps in sight
         layer.el.classList.add('is-pulled');
         _svpS.H.put(x);
         return x;

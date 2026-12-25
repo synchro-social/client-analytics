@@ -1,7 +1,8 @@
 import { hideToast } from './040-shared-briefs.js';
+import { wlNormalizeClient } from './070-core-client-names.js';
 import { svSharedClientGet } from './095-shared-client.js';
 import { _calNormStatus } from './120-calendar-flags-write-repair.js';
-import { CAL_COLOR_HEX, _calIsCollabOn, _calPostColor, calClientSlug, calState } from './130-calendar-model-cache.js';
+import { CAL_COLOR_HEX, _calFocusRequest, _calIsCollabOn, _calPendingDeepLink, _calPostColor, calClientSlug, calState } from './130-calendar-model-cache.js';
 import { loadCalendarPosts } from './150-calendar-hydration-import.js';
 import { _calClientScrapped, _calDeriveThumbInfo, _calIsClientReady, _calStatusLabel } from './160-calendar-organize-ui.js';
 import { _trlPartShown, _trlShape, svTrialEnded, svTrialKind, svTrialOffCalendar, svTrialOnChange, svTrialOut } from './189-trial-reels-card.js';
@@ -17,7 +18,7 @@ import { svpPickFirst } from './450-phone-menu.js';
     /* THE NEW PHONE INTERFACE: the Calendar. Sheet is a strip of cards you swipe sideways, one post each; Month and Week
        are 425. The posts, their loading, saving and live updates are the Calendar's own (calState). Sorted by day once,
        when the client opens, and then left alone: nothing jumps while a person looks. */
-    const _svpCal = { root: null, tab: 'sheet', client: null, ids: [], here: 0, hot: '', want: '', fresh: true };
+    const _svpCal = { root: null, tab: 'sheet', client: null, ids: [], here: 0, hot: '', want: '', link: '', fresh: true };
     const svpDay = p => String(p.scheduled_date || '').slice(0, 10);
     const svpOut = p => { const st = svpParts(p).map(c => _calNormStatus(p[c + '_status'] || '')); return String(p.status).toLowerCase() === 'posted' || (st.includes('Posted') && st.every(s => s === 'Posted' || s === 'N/A')); };
     // The posts of this client that belong on a calendar.
@@ -81,15 +82,18 @@ import { svpPickFirst } from './450-phone-menu.js';
     function svpCalPaint() {
         const S = _svpCal, root = S.root, C = calState;
         if (!root || _isClientLink) return;      // a client's link has its own Month (470)
-        svpHead(C.client || 'Pick a client', true);
+        // The post a link names, while the app still looks for it: never another one first.
+        const link = _calFocusRequest?.cardId && wlNormalizeClient(_calFocusRequest.client) === wlNormalizeClient(C.client) ? String(_calFocusRequest.cardId) : '';
+        if (link && link !== S.link) { S.link = link; S.touched = false; }
+        svpHead(C.client || (_calPendingDeepLink ? window.svpEarly.who() : 'Pick a client'), true);
         if (S.client !== C.client) {
-            S.soft = S.client ? 1 : 0; S.client = C.client; S.fresh = true; S.touched = false;
+            S.soft = S.client ? 1 : 0; S.client = C.client; S.fresh = true; S.touched = false; S.link = link;
             // The strip that stood here before the app did (030): the same cards go on, on the same post.
             const E = window.svpEarly, had = E.strip && E.strip === _svpStrip() && E.slug === calClientSlug(C.client);
-            S.ids = had ? E.ids : []; S.here = had ? E.here : 0;
+            S.ids = had ? E.ids : []; S.here = had ? E.here : 0; if (had) S.link ||= E.want;
             if (had) { S.soft = 0; S.touched = E.touched; _svpAt = { c: S.client, p: S.ids[S.here], at: Date.now() }; svpCalTo(S.here); } else { E.done(); _svpStrip().replaceChildren(); _svpStrip().scrollLeft = 0; }
         }
-        const list = svpPosts(), wait = C.client && !list.length && (C.loading || C.postsClient !== C.client) && !C.error;
+        const list = svpPosts(), wait = C.client && !list.length && (C.loading || C.postsClient !== C.client) && !C.error || !!link && C.loading && !list.some(p => String(p.id) === link);
         const tab = svpOne('.svp-tabs [aria-current]', root);
         for (const b of svpAll('.svp-tabs button', root)) if ((b.dataset.tab === S.tab) !== b.hasAttribute('aria-current')) { if (b.dataset.tab === S.tab) b.setAttribute('aria-current', 'true'); else b.removeAttribute('aria-current'); }
         svpOne('.svp-calsheet', root).hidden = S.tab !== 'sheet'; svpOne('.svp-calmonth', root).hidden = S.tab !== 'month'; svpOne('.svp-calweek', root).hidden = S.tab !== 'week';
@@ -100,7 +104,7 @@ import { svpPickFirst } from './450-phone-menu.js';
         if (soft === 1 && wait) { S.soft = 2; svpSoft(come, undefined, 160, { delay: 150 }); }
         else if (soft && !wait) { S.soft = 0; svpSoft(come, soft === 2 ? { opacity: .4 } : { transform: 'translateY(8px)' }, 200); }
         if (S.tab !== 'sheet') { svpMonthPaint(S.tab, wait); return; }
-        if (!C.client) return _svpCalSay(svpPickFirst());
+        if (!C.client) return _svpCalSay(!_calPendingDeepLink ? svpPickFirst() : window.svpEarly.live() ? '' : window.svpCalSkel());
         if (wait) return _svpCalSay(window.svpEarly.live() ? '' : window.svpCalSkel());
         if (!list.length) window.svpEarly.stop();
         if (!list.length) return _svpCalSay(C.error ? `<div class="svp-say"><b>The posts did not open</b>${navigator.onLine === false ? 'You have no internet.' : 'Check your internet, then try again.'}<button type="button" class="svp-main1" data-again>Try again</button></div>` : '<div class="svp-say"><b>No posts yet</b>New posts of this client show up here.</div>');
@@ -114,14 +118,15 @@ import { svpPickFirst } from './450-phone-menu.js';
             const by = new Map([...strip.children].map(c => [c.dataset.id, c]));
             strip.replaceChildren(...ids.map(id => { let c = by.get(id); if (!c) { c = document.createElement('article'); c.className = 'svp-card'; c.dataset.id = id; } return c; }));
             S.ids = ids;
-            const back = S.fresh && _svpAt?.c === S.client && Date.now() - _svpAt.at < 6 * 36e5 ? ids.indexOf(_svpAt.p) : -1;
+            const back = S.fresh && !S.touched && ids.includes(S.link) ? ids.indexOf(S.link) : S.fresh && _svpAt?.c === S.client && Date.now() - _svpAt.at < 6 * 36e5 ? ids.indexOf(_svpAt.p) : -1;
             let go = back >= 0 ? back : S.fresh ? Math.min(ids.length - 1, list.length ? svpSorted().reduce((k, p, i) => svpOut(p) ? i + 1 : k, 0) : 0) : ids.indexOf(at);
             if (go < 0) go = Math.min(S.here, ids.length - 1);
             S.here = go; svpCalTo(go);
         }
         if (S.fresh && !C.loading) S.fresh = !!C.fromCache && !S.touched;     // the real list may still arrive after the kept copy
+        if (S.touched && S.link && S.link === String(C.focusPid)) { S.hot = S.link; S.link = ''; }     // swiped on already
         const want = S.want || (C.focusPid && String(C.focusPid) !== S.hot ? String(C.focusPid) : '');
-        if (want && ids.includes(want)) { S.hot = want; S.want = ''; S.here = ids.indexOf(want); svpCalTo(S.here); if (S.open) { S.open = false; _svpFill(); svpOpen(want); } }
+        if (want && ids.includes(want)) { S.hot = want; S.want = S.link = ''; S.here = ids.indexOf(want); svpCalTo(S.here); if (S.open) { S.open = false; _svpFill(); svpOpen(want); } }
         _svpFill();
         window.svpEarly.done();
         svpOne('.svp-stale', root).hidden = !C.staleNotice;
@@ -141,6 +146,8 @@ import { svpPickFirst } from './450-phone-menu.js';
     }
     // Shows one post of the client on screen, on its card. open: also open it.
     function svpCalShow(pid, open) { _svpCal.tab = 'sheet'; _svpCal.want = String(pid); _svpCal.open = open || false; svpCalPaint(); }
+    // The app found the post of a link. It stands there already; who has swiped on meanwhile stays where they are.
+    function _svpCalLinked(pid) { const S = _svpCal, gone = S.touched && S.link === String(pid) && S.ids.includes(S.link); S.link = ''; if (gone) S.hot = String(pid); else svpCalShow(pid); }
     function svpCalTab(tab) { _svpCal.tab = tab; hideToast(); svpCalPaint(); if (tab === 'sheet') requestAnimationFrame(() => svpCalTo(_svpCal.here)); }
 
     svpView('calendar', {
@@ -173,9 +180,9 @@ import { svpPickFirst } from './450-phone-menu.js';
         paint() { svpCalPaint(); },
         size() { if (_svpCal.root && _svpCal.tab === 'sheet') { const h = _svpCal.here; svpCalTo(h); requestAnimationFrame(() => { svpCalTo(h); _svpCal.here = h; svpPicFit(...svpAll('.svp-card .svp-pic', _svpCal.root)); }); } },
         top() { if (_svpCal.tab !== 'sheet') svpCalTab('sheet'); else svpCalTo(Math.min(_svpCal.ids.length - 1, svpSorted().reduce((k, p, i) => svpOut(p) ? i + 1 : k, 0)), true); },
-        wipe() { _svpAt = null; Object.assign(_svpCal, { root: null, client: null, ids: [], here: 0, fresh: true }); },
+        wipe() { _svpAt = null; Object.assign(_svpCal, { root: null, client: null, link: '', ids: [], here: 0, fresh: true }); },
     });
-    svpOn((kind, pid) => { if (kind === 'card') svpCalShow(pid); });     // a link names one card (199)
+    svpOn((kind, pid) => { if (kind === 'card') _svpCalLinked(pid); });     // a link names one card (199)
     addEventListener('sv-carousel-preview', () => { if (svpHere() === 'calendar') svpCalPaint(); });
     addEventListener('sv-frame-switch', () => { if (svpHere() === 'calendar') svpCalPaint(); });
     svTrialOnChange(() => { if (svpHere() === 'calendar') svpCalPaint(); });
