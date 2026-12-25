@@ -7,7 +7,7 @@ import { _calClientScrapped, _calClientSees, _calNextBlankId } from './160-calen
 import { _calAwaitCardSave, _calClientMayEditText, _calClientPartLocked, _calFlushCardSave, _calOnFieldBlur, _calOnFieldInput, _calReviewBlockReason, _calSaveFailure } from './170-calendar-links-status.js';
 import { _calNewPostId, _calNewPostKeep, _calNewPostUnmade } from './175-client-new-posts.js';
 import { _calHasUnreadNotes, _calPhLoad, _calPhRows, _calReviewState, _notesMarkSeen } from './180-calendar-native-post-media.js';
-import { _calCrqClientWords, _calCrqHeld, _calCrqMoved, _calCrqSendEdit, _crqRun } from './185-client-review-queue.js';
+import { _calCrqClientWords, _calCrqEntry, _calCrqHeld, _calCrqMoved, _calCrqSendEdit, _crqRun } from './185-client-review-queue.js';
 import { svRsHelpUrl } from './188-review-stage-switch.js';
 import { svTrialClientWords, svTrialEnded, svTrialOffCalendar, svTrialOut, svTrialReviewWanted, svTrialRouted } from './189-trial-reels-card.js';
 import { _calCaptionEditOf, _calClientAsked, _calCommentRole, _calCurrentAuthor, _calDeleteComment, _calMintCommentId, _calNotesWarm, _calReviewApprove, _calReviewRequestTweak, _calReviewSendingNote, _noteOutboxAsComment, _noteOutboxDiscard, _noteOutboxFor, _noteOutboxInList, _noteOutboxPut, _noteOutboxRetry, _noteOutboxSend, closeCalPreview } from './190-calendar-approval-comments.js';
@@ -83,6 +83,7 @@ import { svpChanged, svpReview } from './455-phone-review.js';
             : s === 'N/A' ? '' : s === 'Client Approval' ? (api?.waits(p, part) === false ? 'ok' : 'wait') : s === 'Tweaks Needed' ? 'chg'
             : ['Approved', 'Scheduled', 'Posted'].includes(s) ? 'ok' : _calCompLinked(p, part) ? 'make' : '';
         if (st === 'wait' && svTrialOffCalendar(p)) st = 'ok';            // a trial of its own is never theirs to sign off
+        if (st === 'wait' && _calCrqEntry(String(p.id), part)?.kind === 'request') st = 'chg';      // asked already, and kept until the team has it
         return st === 'wait' && _calReviewBlockReason(p, part, 'Approved') ? 'make' : st;      // sent, but there is nothing in it yet
     }
     const svpCParts = p => ['video', 'graphic', 'caption', 'title'].filter(c => _calComponentsFor(p).includes(c)).map(c => [c, svpCState(p, c)]).filter(x => x[1]);
