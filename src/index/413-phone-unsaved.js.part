@@ -176,16 +176,26 @@ import { svpRvKept } from './460-phone-kasper.js';
     // Out of every place that would send or show it again.
     function _svpUnsend(pid, k) { _calDropChoice(pid, k); svTypedDrop('cal', calClientSlug(calState.client), pid, k); _calDropUnsent(pid, k); _calTextDraftDiscard(pid, k); }
     function _svpDrop(pid, keys) { for (const k of keys) _svpUnsend(pid, k); _svpForget(pid, keys); }
+    // The app does not send these fields of a refused change again (170).
+    function _svpNotMeant(p, keys) {
+        const meant = p?._calFailedIntent?.edits;
+        if (!meant) return;
+        for (const k of keys) delete meant[k];
+        if (!Object.keys(meant).some(_svpChosen)) _svpClean(p);
+    }
     /* Undo of statuses ({ key: what was set }) that the server refused meanwhile: they are given up and nothing is sent. The
        server is asked first, for one whose answer was lost is in. Answers the keys that are done with. */
     async function svpUndoRefused(pid, set, was) {
         const p = _svpOnShow(pid), it = _svpStoreAll()[_svpKeyOf(pid)], keys = Object.keys(set).filter(k => p && it && k in it.edits && !_svpSame(k, p[k], set[k]) && _svpSame(k, it.edits[k], set[k]));
         if (!keys.length) return [];
+        keys.forEach(k => _svpUnsend(pid, k)); _svpNotMeant(p, keys);
         svpKeepEdit(pid, Object.fromEntries(keys.map(k => [k, was[k]])));                      // that is what counts from this tap on
-        const now = await _calFreshFields(calClientSlug(calState.client), pid, keys).catch(() => null), done = keys.filter(k => !now || !_svpSame(k, now[k], set[k])), q = _svpOnShow(pid);
+        const now = await _calFreshFields(calClientSlug(calState.client), pid, keys).catch(() => null), q = _svpOnShow(pid);
         if (!q) return keys;
-        _svpDrop(pid, keys);
-        for (const k of keys) if (!done.includes(k)) q[k] = set[k];
+        // Something else picked while this was read counts, and stays.
+        const mine = _svpStoreAll()[_svpKeyOf(pid)]?.edits || {}, same = keys.filter(k => !(k in mine) || _svpSame(k, mine[k], was[k])), done = keys.filter(k => !same.includes(k) || !now || !_svpSame(k, now[k], set[k]));
+        _svpDrop(pid, same);
+        for (const k of keys) if (!done.includes(k)) q[k] = (_calEditBase[pid] ||= {})[k] = set[k];      // what goes back starts from that: else the app sees no change (170)
         if (!_svpBusy(q)) _svpClean(q);
         window.svpTell('cal');
         return done;
@@ -237,14 +247,21 @@ import { svpRvKept } from './460-phone-kasper.js';
         calClientSlug(calState.client) === d.slug ? run() : svpOnClient(_svpOpened[d.slug], run);
         return true;
     });
-    // The person picked what the post says already ({ key: value }): something else they chose before that, and that is not in yet, does not count any more.
+    // The person picked what the post says already ({ key: value }): something else they chose before that, and that is not in yet, does not count any more. true when there was.
     function svpStay(pid, set) {
         const mine = _svpStoreAll()[_svpKeyOf(pid)]?.edits || {}, keys = Object.keys(set).filter(k => k in mine && !_svpSame(k, mine[k], set[k]));
-        if (!keys.length) return;
-        if (svpUnsaved(pid)) return svpLetGo(pid, keys);
-        keys.forEach(k => _svpUnsend(pid, k));
-        svpKeepEdit(pid, Object.fromEntries(keys.map(k => [k, set[k]])));       // an older save is still being finished: if that one gets in, it is told
+        if (!keys.length) return false;
+        if (!svpUnsaved(pid)) {
+            keys.forEach(k => _svpUnsend(pid, k));
+            svpKeepEdit(pid, Object.fromEntries(keys.map(k => [k, set[k]])));       // an older save is still being finished: if that one gets in, it is told
+        } else svpUndoRefused(pid, Object.fromEntries(keys.map(k => [k, mine[k]])), set).then(done => {
+            const back = keys.filter(k => !done.includes(k));                       // only the answer was lost: it goes back there too
+            if (!back.length || !_svpOnShow(pid)) return;
+            _calSendAgain(pid, Object.fromEntries(back.map(k => [k, set[k]])));
+            svpLanded(pid);
+        });
         window.svpTell('cal');
+        return true;
     }
     // An older choice of the same part still waits behind another save of this post: a newer one takes its place there, also without internet.
     const svpInLine = (p, keys) => keys.some(k => k in (_calPendingEdits[p.id] || {}));
@@ -260,8 +277,11 @@ import { svpRvKept } from './460-phone-kasper.js';
         const [row, trial] = await Promise.all([own.length ? _calFreshFields(slug, pid, own).catch(() => null) : {}, vers.length ? _trlFresh(svpPost(pid)) : true]), p = _svpOnShow(pid);
         if (!p || calState.client !== client || _svpBusy(p)) return _svpIn(pid);
         if (!row || !trial) return;                                                             // nobody can say what is there now: nothing is written over it
-        const send = {}, over = [];
+        // What they want now goes out: a field was put back or picked anew while this was read.
+        const still = svpUnsaved(pid), send = {}, over = [];
         for (const k of keys) {
+            if (!still || !(k in still.edits) || _svpAskOf(still, k)) continue;
+            left.edits[k] = still.edits[k];
             const now = k.includes('@') ? _svpNowOf(p, k) : row[k];
             if (now === undefined && k.includes('@')) { over.push(k); svpSay(`Version ${k.split('@')[1]} is not there any more`, '', null, 4000); continue; }
             if (now || !/_status$/.test(k)) {
@@ -279,12 +299,13 @@ import { svpRvKept } from './460-phone-kasper.js';
             const why = /_status$/.test(k) && _calReviewBlockReason(p, k.slice(0, -7), send[k]);
             if (why && !_calIsAlfredBlock(why)) { svpSay(why, '', null, 3600); return true; }       // the part was emptied since
         }
+        for (const k of vers) if (k in send) { await _svpVerSend(p, k, send[k], left.was[k]); delete send[k]; }
+        if (vers.length) { const e = svpUnsaved(pid)?.edits || {}; for (const k in send) if (!(k in e) || !_svpSame(k, e[k], send[k])) delete send[k]; }
         // The stamps of an approval go with their own status.
         for (const k in left.edits) if (left.edits[k] && !_svpChosen(k) && k !== 'status' && (k === 'caption_alt_platform' ? 'caption_alt' in send : (/^client_(\w+)_approved_at$/.exec(k)?.[1] || '') + '_status' in send || /^(kasper|posted)_/.test(k) && Object.keys(send).some(s => /_status$/.test(s)))) send[k] = left.edits[k];
-        for (const k of vers) if (k in send) { await _svpVerSend(p, k, send[k], left.was[k]); delete send[k]; }
         if (Object.keys(send).length) { for (const k in send) { if (k in left.was) _calNoteEditBase(pid, k, left.was[k]); _calDropUnsent(pid, k); } _calSendAgain(pid, send); }
         if (asks.length && await _svpAskGo(_svpKeyOf(pid), true) && !svpUnsaved(pid)) return true;
-        if (all.length > keys.length) return _svpArchive(p);
+        if (all.length > keys.length && still && 'archived' in still.edits) return _svpArchive(p);
         return _svpIn(pid);
     }
     /* Back online the app sends a change that did not get through again by itself (170). It asks about words and statuses that a
@@ -461,8 +482,10 @@ import { svpRvKept } from './460-phone-kasper.js';
     }
     // Try again for several: all of them, and then one message of what is left.
     async function _svpFixAll(ids) {
+        const client = !ids.some(_svpOnShow) && svpUnsaved(ids[0])?.client;
+        if (client && client !== calState.client) return svpOnClient(client, () => _svpFixAll(ids));      // their own client first
         const on = ids.filter(id => _svpOnShow(id) && svpTrouble(id) === 'fail' && !_svpTrying.has(id));
-        if (!on.length) return svpFix(ids[0]);              // another client is open, or it is in after all
+        if (!on.length) return svpFix(ids[0]);              // it is in after all, or somebody else changed it too
         on.forEach(id => _svpTrying.add(id)); window.svpTell('cal');
         await Promise.all(on.map(id => svpRetry(id).catch(() => {}).finally(() => { _svpTrying.delete(id); })));
         window.svpTell('cal');
@@ -632,6 +655,7 @@ import { svpRvKept } from './460-phone-kasper.js';
         const all = _svpStoreAll(), id = [me, slug, pid].join('|'), it = all[id] || (all[id] = { edits: {}, was: {} }), typed = _svTypedRead('cal', slug)[pid] || {};
         Object.assign(it, { client: calState.client, name: svpName(_svpOnShow(pid)), at: Date.now(), no: 0 });
         for (const k of keys) {
+            if (!replay && /_status$/.test(k) && _calConflicts[pid]?.fields[k]) _calDropChoice(pid, k);        // another status picked while a question about it stood: that is the answer, as with a day (170)
             if (!(k in it.edits)) delete _svpBefore[id + '|' + k];
             else if (!_svpSame(k, it.edits[k], edits[k])) {
                 if (replay) continue;
@@ -866,10 +890,7 @@ import { svpRvKept } from './460-phone-kasper.js';
         queueMicrotask(() => {
             const p = _svpOnShow(pid), it = _svpStoreAll()[_svpKeyOf(pid)], meant = d.state === 'error' && it && p?._calFailedIntent?.edits;
             // Something else was chosen since: the app does not send the refused one again (170).
-            if (meant && Object.keys(meant).some(k => _svpChosen(k) && k in it.edits && !_svpSame(k, meant[k], it.edits[k]))) {
-                for (const k in meant) if (k in it.edits && !_svpSame(k, meant[k], it.edits[k])) delete meant[k];
-                if (!Object.keys(meant).some(_svpChosen)) _svpClean(p);
-            }
+            if (meant) { const old = Object.keys(meant).filter(k => _svpChosen(k) && k in it.edits && !_svpSame(k, meant[k], it.edits[k])); if (old.length) _svpNotMeant(p, old); }
             if (d.state === 'syncing' && p && it) _svpForget(pid, Object.keys(it.edits).filter(k => /^(video|graphic)_status$/.test(k) && _svpSame(k, p[k], it.edits[k]) && !_svpAskOf(it, k, p)));    // those are in, the app finishes the rest (290)
             if (d.state === 'error' && _svpOutBusy.delete(pid)) return void _svpOut(pid);
             if (d.state === 'error') { if (!_svpSaves.size && (!p || svpTrouble(pid))) svpFailed(pid); }
