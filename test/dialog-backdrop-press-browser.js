@@ -127,6 +127,12 @@ const NOT_A_BACKDROP_CLICK = [
   ['189-trial-reels-card', 'if (pillOf(e.target) === _trlPopFor)', 'a focusout on a trial pill, not a click on a backdrop'],
   ['189-trial-reels-card', "wrap.addEventListener('click', e => { if (e.target === wrap) svTrialGridSheetClose();", 'phone trial versions sheet (touch: a moved press fires no click)'],
   ['189-trial-reels-card', 'x.letter === swap.target', 'a version swap target, not an event target'],
+  ['002-phone-switch', 'if (e.target !== doc.body || !on()) return;', 'which box scrolled, not a pointer event'],
+  ['410-phone-base', '_svpRoll1 = { box: e.target, at: now, n: R.box === e.target', 'which list is rolling, not a click'],
+  ['435-phone-notes', 'if (e.target !== box) e.preventDefault(); });', 'keeps the keyboard up while a button of the writing bar is pressed; closes nothing'],
+  ['450-phone-menu', 'e.target !== svpRim && !_svpS', 'where a finger began, for the menu that follows it; closes nothing by itself'],
+  ['450-phone-menu', 'T.menu = e.target === svpRim', 'where a finger began, for the menu that follows it; closes nothing by itself'],
+  ['450-phone-menu', "x.target.matches('.svp-pic')", 'a row that comes near the screen, not a click'],
   ['328-crm-leads', "if(event.key===\\'Enter\\'&&event.target===this)", 'a key press on a Leads client row, not a click on a backdrop'],
 ];
 const targetCompare = /(\.(target|currentTarget)\b[\s)]*[!=]==?)|([!=]==?[\s(]*[\w$.]*\.(target|currentTarget)\b)|((?<!\$)\{\s*target\s*\})/g;   // any event variable name, either order, across line breaks, through grouping parentheses
