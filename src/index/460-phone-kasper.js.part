@@ -15,7 +15,7 @@ import { _sxrCommentsFor, _sxrMsgIsTweak } from './280-samples-cards-notes.js';
 import { _sxrKasperAddCommentComp, _sxrKasperApproveAfterTweaksComp, _sxrKasperApproveComp, _sxrKasperClose, _sxrKasperDismiss, _sxrKasperLoadQueue, _sxrKasperReadFresh, _sxrKasperRequestTweakComp, _sxrKasperSendUrgentSlack, _sxrKasperState, _sxrKasperUndecidedComps, _writeUiResumeSourceRepairs } from './290-samples-writes-review.js';
 import { KASPER_FRESH_COLUMNS, _kasperFreshDrawn, _kasperPaintReview, _kasperReloadReview, _kasperSamplesMerged, _kasperState } from './305-core-kasper-shared.js';
 import { KASPER_UNDO_LANDS_MS, _kasperPartSame, _kasperPartSeen, _kasperPressDone, _kasperPressKeep, _kasperPressWrite } from './306-core-kasper-presses.js';
-import { svpAll, svpAsk, svpEsc, svpGo, svpHead, svpHere, svpIcon, svpIso, svpMove, svpOn, svpOne, svpPage, svpPicIn, svpPost, svpRoot, svpSay, svpSheet, svpTag, svpToastAt, svpView, svpWhen } from './410-phone-base.js';
+import { svpAll, svpAsk, svpEsc, svpGo, svpHead, svpHere, svpIcon, svpIso, svpMove, svpOn, svpOne, svpPage, svpPicIn, svpPost, svpRoot, svpSay, svpSheet, svpTag, svpToDo, svpToastAt, svpView, svpWhen } from './410-phone-base.js';
 import { SVP_ROOM_YES, svpHearSave, svpNoRoom, svpRoom, svpRoomFor } from './413-phone-unsaved.js';
 import { svpName, svpSetStatus, svpText } from './415-phone-edit.js';
 import { svpOpen } from './430-phone-post.js';
@@ -442,7 +442,7 @@ import { svpChanged, svpReview } from './455-phone-review.js';
 
     /* ---- the list ---- */
     // tag: what a post outside the list waits for now, in the colour of that status.
-    const _svpKAt = it => { const of = _calComponentsFor(it.post).map(c => _calNormStatus(it.post[c + '_status'] || '')).filter(s => s && s !== 'N/A'), s = ['Tweaks Needed', 'In Progress', 'For SMM Approval', 'Kasper Approval', 'Alfred Review', 'Client Approval'].find(x => of.includes(x)) || of[0]; return s ? svpTag(_calStatusLabel(s), s) : ''; };
+    const _svpKAt = it => { const at = c => _calNormStatus(it.post[c + '_status'] || ''), comps = _calComponentsFor(it.post), of = comps.map(at).filter(s => s && s !== 'N/A'), s = ['Tweaks Needed', 'In Progress', 'For SMM Approval', 'Kasper Approval', 'Alfred Review', 'Client Approval'].find(x => of.includes(x)) || of[0], word = s === 'In Progress' && svpToDo(it.post, comps.filter(c => at(c) === s)) ? 'To do' : s; return s ? svpTag(_calStatusLabel(word), word) : ''; };
     const _svpKRow = (it, words, tag = '') => `<button type="button" class="svp-krow" data-id="${svpEsc(svpKId(it))}"><span class="svp-pic"></span><span><b>${svpEsc(svpName(it.post))}</b><small>${svpEsc(words)}</small>${tag}</span>${_svpKFlag(it) && _svpKFlag(it) !== 'Sample' ? svpTag(_svpKFlag(it).replace('Back after changes', 'New version'), _calKasperUrgentActive(it.post) ? 'Tweaks Needed' : 'Kasper Approval') : ''}</button>`;
     function _svpKPaint() {
         const v = _svpK.root, S = _kasperState;
@@ -719,6 +719,7 @@ import { svpChanged, svpReview } from './455-phone-review.js';
             onClose() { _svpSmm = null; quietSaves(); const off = () => { if (_svpSmm) return; if (quiet()) window.__svPhoneReview = ''; else setTimeout(off, 300); }; off(); window.svpTell('cal'); },
         });
     }
+    svpOn(kind => { if (kind === 'cal' && _svpK.all && svpHere() === 'kasper') requestAnimationFrame(_svpKPaint); });      // who has it is read now (199): To do or In Progress
     svpOn(kind => { if (kind === 'cal') _svpSmmCut(); if (_svpSmm && (kind === 'cal' || kind === 'save' || kind === 'notes')) requestAnimationFrame(() => _svpSmm?.paint()); });
     _svpSmmCut();
 export { svpKName, svpRvKept, svpSmmList, svpSmmReview, svpSmmTells };
