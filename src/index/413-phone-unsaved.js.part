@@ -175,6 +175,8 @@ import { svpOnClient } from './450-phone-menu.js';
         svpKeep(pid, Object.fromEntries(keys.map(k => [k, set[k]])));       // an older save is still being finished: if that one gets in, it is told
         window.svpTell('cal');
     }
+    // An older choice of the same part still waits behind another save of this post: a newer one takes its place there, also without internet.
+    const svpInLine = (p, keys) => keys.some(k => k in (_calPendingEdits[p.id] || {}));
     // The app's own note of a refused change (170): this one is complete and lives longer.
     function _svpClean(p) { delete p._saveError; delete p._calFailedIntent; delete p._calFailedIntentLabel; }
 
@@ -596,4 +598,4 @@ import { svpOnClient } from './450-phone-menu.js';
     window.svpHear.push((kind, d) => kind === 'ask' && _svpAskedToo(d.title, d.msg));
     // It can have asked just before this interface was there.
     setTimeout(() => { if (document.querySelector('#confirmOverlay.active') && _svpAskedToo(document.getElementById('confirmTitle').textContent, document.getElementById('confirmMsg').textContent)) dismissConfirm(); }, 0);
-export { svpAskAgain, svpAskWhose, svpBackOn, svpClash, svpDayForget, svpDayKeep, svpDaysKept, svpFix, svpHearSave, svpHush, svpKeep, svpKeepNow, svpLanded, svpLetGo, svpLine, svpNoRoom, svpSaidWhy, svpStay, svpTrouble, svpTroubleHtml, svpTurn, svpUndoRefused, svpUnsaved, svpVerKey, svpVersionSave, svpVersionWish, svpWho, svpWish, svpWrittenDown };
+export { svpAskAgain, svpAskWhose, svpBackOn, svpClash, svpDayForget, svpDayKeep, svpDaysKept, svpFix, svpHearSave, svpHush, svpInLine, svpKeep, svpKeepNow, svpLanded, svpLetGo, svpLine, svpNoRoom, svpSaidWhy, svpStay, svpTrouble, svpTroubleHtml, svpTurn, svpUndoRefused, svpUnsaved, svpVerKey, svpVersionSave, svpVersionWish, svpWho, svpWish, svpWrittenDown };

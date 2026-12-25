@@ -7,7 +7,7 @@ import { svAlfredStatusList } from './188-review-stage-switch.js';
 import { TRL_ERRORS, TRL_STATUS_REVIEW, _trlFind, _trlFollowed, _trlInherits, _trlPartWord, _trlShape, _trlStatusPickOn, _trlStatusWords, _trlTextPut, _trlTextState, svTrialOffCalendar, svTrialPartPick, svTrialVersionsCarryStatus } from './189-trial-reels-card.js';
 import { SVP_MON, svpAll, svpAt, svpEsc, svpFogOn, svpIcon, svpIso, svpOn, svpOne, svpPage, svpPost, svpSay, svpSheet, svpSkin, svpWhen } from './410-phone-base.js';
 import { svpUrl } from './412-phone-player.js';
-import { svpBackOn, svpClash, svpFix, svpHearSave, svpKeep, svpKeepNow, svpLanded, svpLetGo, svpStay, svpTrouble, svpTurn, svpUndoRefused, svpUnsaved, svpVerKey, svpVersionSave, svpWish, svpWrittenDown } from './413-phone-unsaved.js';
+import { svpBackOn, svpClash, svpFix, svpHearSave, svpInLine, svpKeep, svpKeepNow, svpLanded, svpLetGo, svpStay, svpTrouble, svpTurn, svpUndoRefused, svpUnsaved, svpVerKey, svpVersionSave, svpWish, svpWrittenDown } from './413-phone-unsaved.js';
 import { svpWriteBar } from './417-phone-words.js';
 import { svpOnClient } from './450-phone-menu.js';
     /* THE NEW PHONE INTERFACE: everything a person changes on a calendar post. Status, day, words, and what happened to a
@@ -77,7 +77,7 @@ import { svpOnClient } from './450-phone-menu.js';
     async function svpSetStatus(pid, comp, status) {
         const p = svpPost(pid), key = comp + '_status';
         if (!p) return;
-        if (navigator.onLine === false && (comp === 'video' || comp === 'graphic')) { svpKeep(pid, { [key]: status }, { [key]: p[key] }); return svpLanded(pid); }      // the task can't be reached: it waits here
+        if (navigator.onLine === false && (comp === 'video' || comp === 'graphic') && !svpInLine(p, [key])) { svpKeep(pid, { [key]: status }, { [key]: p[key] }); return svpLanded(pid); }      // the task can't be reached: it waits here
         const was = { key, was: p[key], set: status, stamps: Object.fromEntries(SVP_STAMPS.map(k => [k, p[k] || ''])) };
         _calStatusPick(pid, status, comp);
         if (svpPost(pid)?.[key] !== status) return;        // the app asks something first, or said why not
