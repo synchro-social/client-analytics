@@ -959,8 +959,9 @@
         html.sv-phone-new body #content .pto-admin .pto-table td:nth-child(4)::before { content: 'Taken '; }
         html.sv-phone-new body #content .pto-admin .pto-table td:nth-child(5)::before { content: 'Corrected '; }
         html.sv-phone-new body #content .pto-admin .pto-table td.pto-negative { color: var(--svp-bad); }
+        html.sv-phone-new body #content .pto-admin .pto-check { font-size: 16px; color: var(--svp-ink); }
         /* Every client (Clients): the list opens on the page itself, under its button. */
-        html.sv-phone-new body #kasperContent .ca-drop { position: static; flex: 1 0 100%; width: 100%; margin: 6px 0 0; padding: 0; border: 0; border-radius: 0; background: none; box-shadow: none; }
+        html.sv-phone-new body #kasperContent .ca-drop { position: static; order: 9; grid-column: 1 / -1; width: 100%; margin: 6px 0 0; padding: 0; border: 0; border-radius: 0; background: none; box-shadow: none; }
         html.sv-phone-new body #kasperContent .ca-drop .ca-iconbtn, html.sv-phone-new body #kasperContent:has(#caDrop:not([hidden])) .ca-land, html.sv-phone-new body #kasperContent:has(.ca-land-lead[data-ca-active="0"][data-ca-archived="0"]) #caAllBtn { display: none; }
         html.sv-phone-new body #kasperContent .ca-drop-head { min-height: 44px; padding: 0; font-size: 15px; font-weight: 600; color: var(--svp-soft); }
         html.sv-phone-new body #kasperContent .ca-list { max-height: none; overflow: visible; }

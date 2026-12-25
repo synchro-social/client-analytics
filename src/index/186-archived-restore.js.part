@@ -372,7 +372,7 @@ import { _svWait } from './133-core-loading-skeletons.js';
                 const action = saving ? 'Restoring…' : pending ? 'Checking…' : 'Restore';
                 const when = _arxWhen(e ? e.ts : r.updated_at);
                 const by = e && _arxWho(e.actor);
-                const date = kind === 'cal' && r.scheduled_date ? 'Planned for ' + _arxDay(r.scheduled_date) : '';
+                const date = kind === 'cal' && r.scheduled_date ? 'Planned for ' + (window.svPhoneDay?.(r.scheduled_date, { weekday: true }) || _arxDay(r.scheduled_date)) : '';
                 return '<div class="arx-row">' + _arxPic(r) + '<div class="arx-row-main"><div class="arx-row-name">' + _arxEsc(_arxNameOf(r)) + '</div>'
                     + '<div class="arx-row-meta">' + _arxEsc([date, 'Archived ' + when + (by ? ' by ' + by : '')].filter(Boolean).join(' · ')) + '</div>'
                     + '<div class="arx-pills">' + _arxPills(kind, r) + '</div></div>'

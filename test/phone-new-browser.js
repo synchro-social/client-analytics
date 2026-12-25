@@ -478,6 +478,18 @@ function ok(c, m) { if (!c) { failures.push(m); console.error('FAIL  ' + m); } e
     // Kasper's list, seen by another admin: whose it is, what each post outside it waits for, and the folded line stays under the finger.
     await p5.evaluate(() => navTo('kasper')); await sleep(2000);
     ok(/Kasper's review/.test((await text('#svp .svp-top')).join()), 'the review page says whose it is');
+    // An admin page is a place of its own: the review in the menu is always the review, after such a page and after a reload on it.
+    const tapMenu = async (q) => { await p5.locator('#svp .svp-top button').first().click(); await sleep(700); for (const x of q) { await p5.locator(x).filter({ visible: true }).last().click({ timeout: 8000 }); await sleep(800); } await sleep(700); };
+    const place5 = async () => (await text('#svp .svp-top')).join().trim() + ' ' + await p5.evaluate(() => location.pathname.replace(/^.*(\/kasper)/, '$1'));
+    await tapMenu(['[data-m=places]', '[data-kasper=hiring-process]']);
+    const hiring = await place5(); await tapMenu(['[data-svp-go=kasper]']); const review = await place5();
+    await tapMenu(['[data-m=places]', '[data-kasper=sales-intake]']); const off = await place5();
+    await S.openCalendar(p5); await p5.waitForSelector('#svp .svp-top button', { timeout: 15000 }); await sleep(2000); await tapMenu(['[data-svp-go=kasper]']);   // the app opened anew still keeps the last admin page
+    ok(/ Hiring \/kasper\/hiring-process$/.test(hiring) && / Kasper's review \/kasper$/.test(review) && / Sales intake /.test(off) && await place5() === review, `the review and the admin's pages are places of their own (${[hiring, review, off, await place5()].join(' | ')})`);
+    // Schedule on Today names the post it brings along.
+    const brought = await p5.evaluate(async () => { navTo('calendar'); await new Promise((r) => setTimeout(r, 900)); const c = svSharedClientGet(), id = calState.posts.find((p) => p.name).id; svCardPostSchedule(c, id); return svCardPostWanted(c) === id; });
+    ok(brought, 'Schedule brings the post along to Publish a post');
+    await sleep(900); await p5.evaluate(() => { dismissConfirm(); navTo('kasper'); }); await sleep(1500);   // the made-up client is not on the form's list, which is said
     const fold = await p5.evaluate(async () => {
       const posts = calState.posts.filter((p) => p.name).slice(0, 3), box = () => document.querySelector('#svp .svp-kbox'), line = () => box().querySelector('.svp-ksent'), wait = (ms) => new Promise((r) => setTimeout(r, ms));
       _svpK.now = { urgent: [], waiting: [], tweaks: Array.from({ length: 12 }, (_, i) => ({ client: 'x', post: { ...posts[i % posts.length], id: 'fold' + i, video_status: 'Tweaks Needed' } })) };
