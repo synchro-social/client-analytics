@@ -7421,6 +7421,12 @@
         .tdy-dp.none { background: transparent; color: var(--text-secondary); border-style: dashed; }
         .tdy-tw { font-size: 0.68rem; font-weight: 800; color: var(--wl-progress-chip-fg); background: var(--wl-progress-chip-bg); border: 1px solid var(--wl-progress-border); border-radius: 6px; padding: 3px 7px; flex: none; white-space: nowrap; }
         .tdy-tw-note { font-style: italic; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        /* What was asked, on an editor's row: one line, cut at the row's edge, the count always readable. */
+        .tdy-ask { display: flex; gap: 0.3em; max-width: 100%; min-width: 0; margin-top: 2px; color: var(--text-primary); }
+        .tdy-ask span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        .tdy-ask b { flex: none; font-weight: 500; color: var(--text-secondary); }
+        @media (min-width: 768px) { .tdy-cd .tdy-ask { justify-content: center; } }
+        .tdy-cd.c1 .tdy-cn:has(+ .tdy-ask) { margin-bottom: 4px; }
         .tdy-urg { font-size: 0.68rem; font-weight: 800; color: var(--err-solid-fg); background: var(--dn); border-radius: 6px; padding: 3px 7px; flex: none; }
         .tdy-b { display: inline-flex; align-items: center; gap: 6px; font: 700 0.75rem 'Plus Jakarta Sans', sans-serif; color: var(--text-primary); background: var(--surface-subtle); border: 1px solid var(--border-light); border-radius: 8px; padding: 7px 10px; white-space: nowrap; cursor: pointer; flex: none; }
         .tdy-b:hover { background: var(--surface-hover); }
