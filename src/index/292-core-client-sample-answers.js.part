@@ -23,7 +23,8 @@ import { _sxrPressReadSample } from './291-core-kasper-sample-presses.js';
     const SXR_CLIENT_ANSWERS_SHOWS = { video: ['asset_url'], graphic: ['thumbnail_url', 'thumb_rev'] };
     // out: the entries being sent by this page now. own: the parts answered from this page, whose time of status here is old.
     // memory: the entries themselves, when the browser keeps nothing for this site. typed: words written meanwhile. failed: the parts whose save failed, with the words.
-    const _sxrCa = { out: new Set(), own: new Set(), typed: new Map(), failed: new Map(), memory: null, timer: null, tries: 0, busy: false, toast: false };
+    // waiting: the entries shown here as given while they wait.
+    const _sxrCa = { out: new Set(), own: new Set(), typed: new Map(), failed: new Map(), waiting: new Map(), memory: null, timer: null, tries: 0, busy: false, toast: false };
     const _sxrCaText = v => String(v == null ? '' : v).trim();
     // Nothing was refused: the line failed, or an earlier try of the same request is not settled yet. The sample is read again before the next one.
     const _sxrCaLine = text => _crqIsConnectionFailure(text) || /legacy_tweak_confirmation_pending|did not answer, and nothing was committed|delivery could not be confirmed/i.test(String(text || ''));
@@ -71,7 +72,8 @@ import { _sxrPressReadSample } from './291-core-kasper-sample-presses.js';
         _sxrCaWrite(all);
         _sxrCa.failed.delete(post.id + '|' + comp);
         _sxrCa.out.add(entry.key);
-        _sxrCa.own.add(post.id + '|' + comp);
+        _sxrCa.waiting.delete(entry.key);
+        if (kind !== 'comment') _sxrCa.own.add(post.id + '|' + comp);   // a comment leaves the status and its time alone
         return entry;
     }
     /* Two quick answers on one sample are saved one after the other, and the second save takes the first one's failed mark off
@@ -83,13 +85,29 @@ import { _sxrPressReadSample } from './291-core-kasper-sample-presses.js';
         const failed = entry && _sxrCa.failed.get(entry.pid + '|' + entry.comp);
         if (failed && post && !post._saveError) post._saveError = failed;
     }
+    // The words typed in the box while the answer waited go back into it, behind the words that were not saved.
+    function _sxrCaTypedBack(entry, unsaved) {
+        const key = entry.pid + '|' + entry.comp, typed = _sxrCa.typed.get(entry.key);
+        _sxrCa.typed.delete(entry.key);
+        if (!typed) return;
+        const now = _sxrCaText(_sxrReviewState.drafts[key]);
+        if (now && !unsaved) return;
+        _sxrReviewState.drafts[key] = now && now !== _sxrCaText(typed) ? now + '\n' + typed : typed;
+        _sxrCaPaint();
+    }
+    // Not saved, and the caller says so on the part.
+    function sxrClientAnswerRefused(entry) {
+        if (!entry) return;
+        _sxrCaDrop(entry);
+        _sxrCaTypedBack(entry, true);
+        if (_sxrCa.toast && !_sxrCaMine().length) { _sxrCa.toast = false; hideToast(); }
+    }
     function sxrClientAnswerSaved(entry) {
         if (!entry) return;
         _sxrCaDrop(entry);
-        const key = entry.pid + '|' + entry.comp, typed = _sxrCa.typed.get(entry.key);
-        _sxrCa.typed.delete(entry.key);
-        if (typed && !_sxrCaText(_sxrReviewState.drafts[key])) { _sxrReviewState.drafts[key] = typed; _sxrCaPaint(); }
-        if (_sxrCa.toast && !_sxrCaMine().length) _sxrCaSay('Saved. Your team has your answer.', true);
+        _sxrCaTypedBack(entry, false);
+        if (entry.turned) _sxrCaSay('This sample changed while your change request was waiting. Your words are on it as a note for your team.', true);
+        else if (_sxrCa.toast && !_sxrCaMine().length) _sxrCaSay('Saved. Your team has your answer.', true);
         if (!_sxrCaMine().length) _sxrCa.tries = 0;
     }
     /* A send that failed. True: the line did it, so the answer waits and goes again by itself, and the part looks answered
@@ -97,11 +115,13 @@ import { _sxrPressReadSample } from './291-core-kasper-sample-presses.js';
     function sxrClientAnswerWaits(entry, errorText) {
         if (!entry) return false;
         _sxrCa.out.delete(entry.key);
-        if (!_sxrCaLine(errorText) || _sxrCaOld(entry)) { _sxrCaDrop(entry); return false; }
+        const stored = _sxrCaRead()[entry.key];   // gone: its card was saved, and only what comes after that failed
+        if (!stored || stored.id !== entry.id || !_sxrCaLine(errorText) || _sxrCaOld(entry)) { sxrClientAnswerRefused(entry); return false; }
         const key = entry.pid + '|' + entry.comp, post = _sxrCaPost(entry);
         _sxrReviewState.errors[key] = '';
         delete _sxrReviewState.errorActionIds[key];
         _sxrReviewState.saving[key] = true;
+        _sxrCa.waiting.set(entry.key, entry);
         // The mark stays while another answer on this sample is still out: it reads the same mark, and without it would take itself for saved.
         if (post && !_sxrCaMine().some(e => e.pid === entry.pid && _sxrCa.out.has(e.key))) {
             delete post._saveError; delete post._saveErrorAt;
@@ -135,9 +155,23 @@ import { _sxrPressReadSample } from './291-core-kasper-sample-presses.js';
         const wait = SXR_CLIENT_ANSWERS_RETRY_MS[Math.min(_sxrCa.tries++, SXR_CLIENT_ANSWERS_RETRY_MS.length - 1)];
         _sxrCa.timer = setTimeout(() => { _sxrCa.timer = null; sxrClientAnswersResume(); }, wait);
     }
+    /* The same link is open in another tab, and that one sent an answer shown as waiting here: this page lets go of it and
+       shows the part as the server has it. */
+    async function _sxrCaElsewhere() {
+        const all = _sxrCaRead();
+        for (const [key, entry] of [..._sxrCa.waiting]) {
+            if (entry.slug !== _sxrCaHere() || _sxrCa.out.has(key) || (all[key] && all[key].id === entry.id)) continue;
+            _sxrCa.waiting.delete(key);
+            const row = await _sxrPressReadSample(entry);
+            if (entry.slug === _sxrCaHere()) _sxrCaSettle(entry, row || null);
+        }
+        if (_sxrCa.toast && !_sxrCaMine().length) { _sxrCa.toast = false; hideToast(); }
+    }
     /* Everything this link still owes, one after the other. */
     async function sxrClientAnswersResume() {
-        if (!_isClientLink || _sxrCa.busy || !_sxrCaMine().length) return;
+        if (!_isClientLink || _sxrCa.busy) return;
+        if (_sxrCa.waiting.size) _sxrCaElsewhere();
+        if (!_sxrCaMine().length) return;
         _sxrCa.busy = true;
         clearTimeout(_sxrCa.timer);
         _sxrCa.timer = null;
@@ -161,6 +195,7 @@ import { _sxrPressReadSample } from './291-core-kasper-sample-presses.js';
     function _sxrCaSettle(entry, row) {
         const post = _sxrCaPost(entry), key = entry.pid + '|' + entry.comp;
         _sxrCaDrop(entry);
+        _sxrCa.waiting.delete(entry.key);
         _sxrReviewState.saving[key] = false;
         if (post) {
             if (row) {
@@ -178,52 +213,69 @@ import { _sxrPressReadSample } from './291-core-kasper-sample-presses.js';
         let row;
         try { row = await _sxrPressReadSample(entry); } finally { _sxrCa.out.delete(entry.key); }
         if (row === undefined || _sxrCaHere() !== entry.slug) return false;
-        const { comp, kind } = entry, now = _sxrCaRead()[entry.key], post = _sxrCaPost(entry);
-        if (!now || now.id !== entry.id) return true;   // another tab was first
+        const { comp } = entry, now = _sxrCaRead()[entry.key], post = _sxrCaPost(entry);
+        if (!now || now.id !== entry.id) { _sxrCaElsewhere(); return true; }   // another tab was first
         if (!row || !post || _sxrNormStatus(row.status) === 'Archived') {
             _sxrCaSettle(entry, null);
             _sxrCaTell(entry, 'This sample is no longer here', 'Your team took it off while your ' + _sxrCaWhat(entry) + ' was waiting, so it was not sent.');
             return true;
         }
-        const status = _sxrNormStatus(row[comp + '_status']), noted = _sxrCommentsFor(row, comp).some(c => c && (c.id === entry.id || c.native_comment_id === entry.id));
-        if (kind === 'approve' ? status === 'Approved' : noted && (kind === 'comment' || status !== 'Client Approval')) {
+        const status = _sxrNormStatus(row[comp + '_status']), note = _sxrCommentsFor(row, comp).find(c => c && (c.id === entry.id || c.native_comment_id === entry.id));
+        const unmoved = _sxrCaUnmoved(entry, row);
+        // A request whose words are there: only the status can still be missing, and only while the part is what they looked at and nobody did it yet.
+        if (entry.kind === 'approve' ? status === 'Approved' : note && (entry.kind === 'comment' || status !== 'Client Approval' || !unmoved || note.done)) {
             // It had arrived: only its answer was lost. The time they signed off can still be missing on the card.
             const stamp = 'client_' + comp + '_approved_at';
             _sxrCaSettle(entry, row);
-            if (kind === 'approve' && SXR_CLIENT_ANSWERS_SHOWS[comp].every(k => entry.seen[k] === _sxrCaText(row[k])) && !(Date.parse(row[stamp] || '') >= entry.at)) {
+            if (entry.kind === 'approve' && SXR_CLIENT_ANSWERS_SHOWS[comp].every(k => entry.seen[k] === _sxrCaText(row[k])) && !(Date.parse(row[stamp] || '') >= entry.at)) {
                 _sxrPendingEdits[entry.pid] = Object.assign(_sxrPendingEdits[entry.pid] || {}, { [stamp]: new Date(entry.at).toISOString() });
                 _sxrFlushCardSave(entry.pid);
             }
             sxrClientAnswerSaved(entry);
             return true;
         }
-        if (kind === 'approve' ? !_sxrCaUnmoved(entry, row) : kind === 'request' && !['Client Approval', 'Tweaks Needed'].includes(status)) {
+        if (entry.kind === 'approve' && !unmoved) {
             _sxrCaSettle(entry, row);
-            _sxrCaTell(entry, 'This sample changed while your ' + _sxrCaWhat(entry) + ' was waiting', 'The ' + String(COMP_LABELS[comp] || comp).toLowerCase() + (entry.name ? ' of "' + entry.name + '"' : '')
-                + ' is not the one you answered any more, so nothing was saved. Please look at it again' + (kind === 'approve' ? '.' : ', or tell your team.'));
+            _sxrCaTell(entry, 'This sample changed while your approval was waiting', 'The ' + String(COMP_LABELS[comp] || comp).toLowerCase() + (entry.name ? ' of "' + entry.name + '"' : '')
+                + ' is not the one you answered any more, so nothing was saved. Please look at it again.');
             return true;
+        }
+        // The part moved on: their words go on it as a note, and it keeps its status (as 185).
+        if (entry.kind === 'request' && status !== 'Tweaks Needed' && !(status === 'Client Approval' && unmoved)) {
+            const drafted = _sxrReviewState.drafts[entry.pid + '|' + comp];
+            _sxrCaSettle(entry, row);
+            _sxrReviewState.drafts[entry.pid + '|' + comp] = drafted;
+            entry = Object.assign({}, entry, { kind: 'comment', turned: true });
+            entry.key = _sxrCaKey(entry.slug, entry.pid, comp, 'comment', entry.id);
+            const all = _sxrCaRead();
+            all[entry.key] = entry;
+            _sxrCaWrite(all);
         }
         while (_sxrSaveInFlight[entry.pid]) await _sxrSaveInFlight[entry.pid];
         const key = entry.pid + '|' + comp, live = _sxrCaPost(entry), typed = _sxrReviewState.drafts[key];
         if (!live) return false;
         [comp + '_status', comp + '_status_at'].forEach(k => { live[k] = row[k]; });
         _sxrReviewState.saving[key] = false;
-        if (kind === 'approve') { if (_sxrReviewApplyApprove(entry.pid, comp, undefined, null, null, null, entry) === false) _sxrCaDrop(entry); return true; }
+        if (entry.kind === 'approve') { if (_sxrReviewApplyApprove(entry.pid, comp, undefined, null, null, null, entry) === false) _sxrCaDrop(entry); return true; }
         if (_sxrCaText(typed) && _sxrCaText(typed) !== _sxrCaText(entry.body)) _sxrCa.typed.set(entry.key, typed);
         _sxrReviewState.drafts[key] = entry.body;
-        (kind === 'comment' ? _sxrReviewComment : _sxrReviewRequestTweak)(entry.pid, comp, entry);
+        (entry.kind === 'comment' ? _sxrReviewComment : _sxrReviewRequestTweak)(entry.pid, comp, entry);
         return true;
     }
     /* The samples were just read (270): an answer that still waits shows as given, its buttons off, and goes now. */
     function sxrClientAnswersAfterLoad() {
         if (!_isClientLink) return;
+        // What is on screen was just read: its times are the server's again, but for a part whose answer is still out.
+        const out = _sxrCaMine().filter(e => _sxrCa.out.has(e.key)).map(e => e.pid + '|' + e.comp);
+        [..._sxrCa.own].forEach(key => { if (!out.includes(key)) _sxrCa.own.delete(key); });
         const waiting = _sxrCaMine().filter(entry => !_sxrCa.out.has(entry.key) && !_sxrCaOld(entry));
-        waiting.forEach(entry => { if (_sxrCaPost(entry)) _sxrReviewState.saving[entry.pid + '|' + entry.comp] = true; });
+        waiting.forEach(entry => { _sxrCa.waiting.set(entry.key, entry); if (_sxrCaPost(entry)) _sxrReviewState.saving[entry.pid + '|' + entry.comp] = true; });
         if (waiting.length) _sxrCaPaint();
         sxrClientAnswersResume();
     }
     if (typeof window !== 'undefined' && typeof document !== 'undefined') {
+        window.addEventListener('storage', e => { if (e.key === SXR_CLIENT_ANSWERS_KEY && _isClientLink && _sxrCa.waiting.size) _sxrCaElsewhere(); });
         window.addEventListener('online', () => { _sxrCa.tries = 0; sxrClientAnswersResume(); });
         document.addEventListener('visibilitychange', () => { if (document.visibilityState !== 'hidden') sxrClientAnswersResume(); });
     }
-export { sxrClientAnswerBegin, sxrClientAnswerFailed, sxrClientAnswerKeeps, sxrClientAnswerMark, sxrClientAnswerSaved, sxrClientAnswerWaits, sxrClientAnswersAfterLoad };
+export { sxrClientAnswerBegin, sxrClientAnswerFailed, sxrClientAnswerKeeps, sxrClientAnswerMark, sxrClientAnswerRefused, sxrClientAnswerSaved, sxrClientAnswerWaits, sxrClientAnswersAfterLoad };

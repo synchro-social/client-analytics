@@ -16,10 +16,14 @@ On a post this was already so (185). On a sample it was not.
 
 **What changed.** New `292-core-client-sample-answers`: one entry per answer in the client's own browser, from before it is
 sent until the server has it or the client was told. It goes again when the line is back, when the tab is looked at, after a
-while, and on the next visit. The sample is read from the server first: an approval never lands on a newer video, and a
-request or comment keeps its id, so it is never there twice. The team's own saves are unchanged. No server change, no switch.
+while, and on the next visit. The sample is read from the server first: an approval never lands on a newer video or a
+later round, a change request that comes too late goes on the part as a note without moving its status, and words keep their
+id, so they are never there twice. An answer another tab sent is let go here. The team's own saves are unchanged. No server change, no switch.
 
 **Tests.** `test/samples-client-never-lost-browser.js` (new) and the `monthCount` and `heading` parts of
 `test/client-phone-review-bar-browser.js`: each failed on main first, apart from the guards marked as such.
+
+**Review.** One independent read found four faults in the first version (a change already made asked again, a request on a newer
+video, two tabs, a later round). Each is fixed and has its case in the test.
 
 **Undo.** Revert the merge. Entries left in a browser (`sv-client-sample-answers-v1`) are then ignored.

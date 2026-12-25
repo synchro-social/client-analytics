@@ -17,7 +17,7 @@ import { _prodCrosswalkInFlight,
 import { _calCompLinked, _calShouldBumpThumbRevForGraphicStatus } from './130-calendar-model-cache.js';
 import { _svClientPhoneActive, _svClientPhoneRegisterSamplesRefresh, _svPhoneNotesPresentation } from './095-shared-client.js';
 import { _svDraftClear, _svDraftNorm, _svDraftRead, _svDraftSave } from './131-core-html.js';
-import { sxrClientAnswerBegin, sxrClientAnswerFailed, sxrClientAnswerMark, sxrClientAnswerSaved, sxrClientAnswerWaits } from './292-core-client-sample-answers.js';
+import { sxrClientAnswerBegin, sxrClientAnswerFailed, sxrClientAnswerMark, sxrClientAnswerRefused, sxrClientAnswerSaved, sxrClientAnswerWaits } from './292-core-client-sample-answers.js';
 import { svTypedDrop, svTypedKeep, svTypedSaved, svTypedSending } from './137-core-typed-boxes.js';
 import { _writeUiLegacyWithoutRetired, svRestingField, svRestingRepaint } from './134-calendar-prefs-mount.js';
 import {
@@ -1772,7 +1772,7 @@ import { svTweakKeep } from './199-ask-tweak.js';
                 || initialPost;
             sxrClientAnswerMark(answer, current);
             // Saved, or answered on the part below: only a lost line leaves it waiting (292).
-            if (outcome && (['conflict', 'committed'].includes(outcome.state) || !current._saveError)) sxrClientAnswerSaved(answer);
+            if (outcome && outcome.state !== 'conflict' && (outcome.state !== 'saved' || !current._saveError)) sxrClientAnswerSaved(answer);
             if (outcome && outcome.state === 'conflict') {
                 const targetConflict = outcome.conflict || {};
                 if (outcome.action) {
@@ -1787,6 +1787,7 @@ import { svTweakKeep } from './199-ask-tweak.js';
                     _writeUiScheduleDeferredLegacyTweak('sxr');
                 }
                 _sxrReviewState.drafts[key] = rawDraft;
+                sxrClientAnswerRefused(answer);
                 _sxrReviewState.errors[key] = targetConflict.source_superseded === true
                     ? 'This request was saved, but a newer status was applied. Review the latest status before retrying.'
                     : (targetConflict.delivered

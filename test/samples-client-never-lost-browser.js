@@ -8,6 +8,10 @@
  *  together two answers on one sample right after each other, and neither save gets through: both land once.
  *  arrived  a change that had arrived, only its answer was lost: it is on the sample once.
  *  moved    the video is another one by the time the line is back: the approval does not land on it, and the client is told.
+ *  newer    the same for a change: the new video keeps its status, and the words go on it as a note.
+ *  fixed    a change that had arrived and was made meanwhile: it is not asked a second time.
+ *  round    the part went round again behind the same link: the approval does not land on it.
+ *  tabs     another tab of the same link sent it: this one's buttons work again.
  *  refused  a refusal is said on the part, with the words still in the box, and is not sent again.
  *  gone     the team took the sample off meanwhile: the client is told, with their words.
  *  comment  after a comment the part's buttons work again. FAILED BEFORE: they stayed grey on a computer.
@@ -91,6 +95,7 @@ async function open(browser, origin) {
   t.approve = async (id, comp) => (await t.part(id, comp)).locator('.cal-review-approve-btn').click();
   t.write = async (id, comp, words, button) => { const part = await t.part(id, comp); await part.locator('textarea').fill(words); await part.locator(button).click(); };
   t.said = () => t.page.evaluate(() => [...document.querySelectorAll('.active, .show, [class*="toast"], [id*="oast"]')].map(e => e.innerText || '').join(' | '));
+  t.back = () => t.page.evaluate(() => window.dispatchEvent(new Event('online')));
   t.row = id => t.rows.find(r => r.id === id);
   t.notes = (id, comp, words) => JSON.parse(t.row(id)[comp + '_tweaks'] || '[]').filter(c => c.body === words).length;
   return t;
@@ -162,6 +167,47 @@ async function open(browser, origin) {
         expect(await until(async () => /changed while your approval was waiting/i.test(await t.said()), 8000), 'moved: the client is told');
         expect(t.row('s1').video_status === 'Client Approval' && !t.saves.length, 'moved: the new video is not approved');
         expect(await (await t.part('s1', 'video')).locator('.cal-review-approve-btn').isEnabled(), 'moved: and can be answered');
+      }),
+      run('newer', async t => {
+        await t.part('s1', 'video'); t.cut = true;
+        await t.write('s1', 'video', 'Cut the pause', CHANGE); await sleep(600);
+        t.row('s1').asset_url = 'https://example.invalid/new-version.mp4';
+        t.cut = false; await t.back();
+        expect(await until(() => t.notes('s1', 'video', 'Cut the pause') === 1, 8000), 'newer: the words are on the sample once, as a note');
+        expect(await until(async () => /as a note for your team/i.test(await t.said()), 4000), 'newer: the client reads that');
+        expect(t.row('s1').video_status === 'Client Approval', 'newer: the new video still waits for them (' + t.row('s1').video_status + ')');
+        expect(await until(async () => (await t.part('s1', 'video')).locator('.cal-review-approve-btn').isEnabled(), 4000), 'newer: and can be approved');
+      }),
+      run('fixed', async t => {
+        t.lose = true;
+        await t.write('s1', 'video', 'Cut the pause', CHANGE);
+        await until(() => t.row('s1').video_status === 'Tweaks Needed', 6000); await sleep(200); t.lose = false;
+        await t.page.goto('about:blank');
+        const saves = t.saves.length, row = t.row('s1');
+        Object.assign(row, { asset_url: 'https://example.invalid/fixed.mp4', video_status: 'Client Approval', video_status_at: new Date().toISOString(),
+          video_tweaks: JSON.stringify(JSON.parse(row.video_tweaks).map(c => Object.assign(c, { done: true }))) });
+        await t.go(); await sleep(3500);
+        expect(row.video_status === 'Client Approval' && t.saves.length === saves, 'fixed: a change that was made meanwhile is not asked again (' + row.video_status + ')');
+      }),
+      run('round', async t => {
+        await t.write('s1', 'video', 'I like this one', COMMENT); await until(() => t.saves.length, 6000); await sleep(400);
+        t.cut = true; await t.approve('s1', 'video'); await sleep(600);
+        t.row('s1').video_status_at = new Date().toISOString();   // round again, behind the same link
+        t.cut = false; await t.back();
+        expect(await until(async () => /changed while your approval was waiting/i.test(await t.said()), 8000) && t.row('s1').video_status === 'Client Approval',
+          'round: an approval does not land on a later round, also after a comment');
+      }),
+      run('tabs', async t => {
+        await t.part('s1', 'video');
+        const other = await t.ctx.newPage(); t.cut = true;
+        await t.write('s1', 'video', 'Cut the pause', CHANGE);
+        expect(await until(async () => /answer is kept/i.test(await t.said()), 6000), 'tabs: the answer waits');
+        await t.page.evaluate(() => { window.svHoldFetch = window.fetch; window.fetch = () => Promise.reject(new TypeError('Failed to fetch')); });   // this tab stays behind
+        t.cut = false; await other.goto(t.page.url());
+        expect(await until(() => t.row('s1').video_status === 'Tweaks Needed', 9000), 'tabs: the other tab sent it');
+        await t.page.evaluate(() => { window.fetch = window.svHoldFetch; }); await t.back();
+        expect(await until(async () => !await t.page.evaluate(() => _sxrReviewState.saving['s1|video']) && !/is kept/i.test(await t.said()), 6000), 'tabs: this one lets go of it');
+        expect(t.notes('s1', 'video', 'Cut the pause') === 1, 'tabs: once');
       }),
       run('refused', async t => {
         t.refuse = true;
