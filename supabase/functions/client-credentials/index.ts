@@ -14,6 +14,7 @@
 
 import { createClient, SupabaseClient } from "npm:@supabase/supabase-js@2";
 import { authorizeStaffKey, staffAuthFailureStatus } from "../_shared/staff-role-auth.ts";
+import { withStaffPass } from "../_shared/staff-pass.ts";
 
 const CORS: Record<string, string> = {
   "Access-Control-Allow-Origin": "*",
@@ -818,7 +819,7 @@ async function actionOnboardingImport(supabase: SupabaseClient, req: Request, bo
   });
 }
 
-Deno.serve(async (req: Request) => {
+Deno.serve(withStaffPass(async (req: Request) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: CORS });
   if (req.method !== "POST") return json({ ok: false, error: "method" }, 405);
 
@@ -838,6 +839,9 @@ Deno.serve(async (req: Request) => {
   const action = clean(body.action);
   const actor = actorFrom(body);
   if (auth.via === "role" && auth.role) actor.role = auth.role;
+  // A personal pass arrives with its own person in this header (withStaffPass), so the log names them, not the body.
+  const signedIn = clean(req.headers.get("x-syncview-actor"));
+  if (auth.via === "role" && signedIn) actor.name = signedIn;
   const supabase = createClient(
     Deno.env.get("SUPABASE_URL")!,
     Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!,
@@ -857,4 +861,4 @@ Deno.serve(async (req: Request) => {
   } catch (_e) {
     return json({ ok: false, error: "request failed" }, 500);
   }
-});
+}));

@@ -478,6 +478,8 @@ import { _svLoadingSkeletonHtml, _svWait } from './133-core-loading-skeletons.js
     }
     function showToast(msg, opts) {
         opts = opts || {};
+        // A review board open out of sight to send what was left there (306): the page in front says it.
+        if (window.name === 'sv-board-presses') try { if (window.parent.__svBoardSays) return window.parent.__svBoardSays(msg, { duration: opts.duration }); } catch (e) {}
         hideToast();
         const el = document.createElement('div');
         el.className = 'sv-toast';

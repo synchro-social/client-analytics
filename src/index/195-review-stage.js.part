@@ -1,4 +1,4 @@
-import { CAL_SUPABASE_ANON_KEY, CAL_SUPABASE_URL } from './100-onboarding-staff-controls.js';
+import { CAL_SUPABASE_ANON_KEY, CAL_SUPABASE_URL, _svReadWithRetry } from './100-onboarding-staff-controls.js';
 import { hideToast, showConfirm, showNotify, showToast, svAreaRegister, svBusyHtml, svBusyOn, svSpinHtml } from './040-shared-briefs.js';
 import { _calClearStaleApprovals, _calComponentsFor, _calIsYouTubeCard, _calNormStatus, computeOverallStatus, _calHasYtField, _calYtTitleOf } from './120-calendar-flags-write-repair.js';
 import { _calClientPartLocked, _calClientThumbLocked, _calFlushCardSave, _calReviewBlockReason } from './170-calendar-links-status.js';
@@ -615,6 +615,10 @@ svg{display:block;flex-shrink:0}
 .rc-card .ei svg{width:24px;height:24px}
 .rc-card h3{margin:0;font-size:1.2rem;font-weight:800;letter-spacing:-.015em;text-wrap:balance}
 .rc-card p{margin:0;font-size:.9rem;line-height:1.55;color:var(--text-secondary);max-width:42ch;text-wrap:pretty}
+.rc-card .ei.ei-smp{background:var(--accent-soft);color:var(--accent-ink)}
+.rc-go{display:inline-flex;align-items:center;height:42px;margin-top:4px;padding:0 16px;border-radius:11px;background:var(--text-primary);color:var(--deck);font-size:.88rem;font-weight:700}
+.rc-go:hover{opacity:.88}
+.rc-go:focus-visible{outline:2px solid var(--focus-ring);outline-offset:2px}
 .rc-team{display:inline-flex;align-items:center;gap:8px;font-size:.78rem;color:var(--text-secondary);margin-top:2px}
 .recent{display:flex;flex-direction:column;gap:4px;width:100%;margin-top:14px;padding-top:16px;border-top:1px solid var(--hair);text-align:left}
 .recent-h{display:flex;align-items:baseline;justify-content:space-between;gap:10px;font-size:.78rem;font-weight:700;color:var(--text-secondary);padding:0 6px 4px}
@@ -1653,6 +1657,7 @@ ${RS_CORNERS}
     }
     function _rsSv(p, w) { return '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="' + (w || 2.2) + '" stroke-linecap="round" stroke-linejoin="round">' + p + '</svg>'; }
     const RI = {
+        sample: _rsSv('<rect x="4" y="4" width="16" height="16" rx="3"/><path d="m10 8.8 5.2 3.2-5.2 3.2z"/>', 2),
         check: _rsSv('<path d="m5 12.5 4.5 4.5L19 7.5"/>', 2.8),
         clock: _rsSv('<circle cx="12" cy="12" r="8"/><path d="M12 8v4.2l2.8 1.8"/>', 2.3),
         back: _rsSv('<path d="M9 14 4 9l5-5"/><path d="M4 9h11a5 5 0 0 1 0 10h-3"/>', 2.4),
@@ -3333,7 +3338,7 @@ ${RS_CORNERS}
             // "You can still change your mind" speaks of posts already reviewed: with none in the strip (nothing waiting and
             // nothing reviewed) the client link says only "Nothing else waiting" (owner's yes, 2026-10-31, session Linkpolish).
             const done = R.mode === 'client' ? (fin.length ? 'You can still change your mind' : '') : (svAlfredReviewOn() ? 'Approve sends to Alfred' : 'Approve sends to Kasper');
-            _rsPut(sh, '<b class="num">' + (open ? open + ' waiting for you' : 'Nothing else waiting') + '</b><span class="num">' + (open ? (R.mode === 'smm' ? (svAlfredReviewOn() ? 'Approve sends to Alfred' : 'Approve sends to Kasper') : '') : done) + '</span>');
+            _rsPut(sh, '<b class="num">' + (open ? open + ' waiting for you' : _rsSamplesCount() ? _rsSamplesWord() + ' waiting' : 'Nothing else waiting') + '</b><span class="num">' + (open ? (R.mode === 'smm' ? (svAlfredReviewOn() ? 'Approve sends to Alfred' : 'Approve sends to Kasper') : '') : done) + '</span>');
             // The divider stands between waiting and reviewed posts, never alone before the reviewed ones.
             added = _rsPatch(sl, q.map(m => _rsChip(m, cur)).join('') + (fin.length ? (q.length ? '<span class="sk-sep" aria-hidden="true"></span>' : '') + fin.map(m => {
                 const ch = m.parts.some(x => x.st === 'chg');
@@ -5739,6 +5744,44 @@ ${RS_CORNERS}
         if (_kasperState.rosterPending || (_kasperState.loading && !_kasperState.lastLoaded)) return 'waiting';
         return '';
     }
+    /* SAMPLES WAITING, on the client's calendar link (Sidney, 2026-12-24). The calendar said "Nothing waiting on you"
+       while a sample waited for the same client on their Samples link, and no page led to the other. With no post left
+       to review, the count of waiting samples is read, at most once a minute, and the card leads to them. */
+    let _rsSmp = { slug: '', n: 0, at: 0, busy: false };
+    const _rsSamplesHere = () => R.mode === 'client' && _rsSmp.slug === calClientSlug(calState.client) ? _rsSmp : null;
+    function _rsSamplesCount() { const s = _rsSamplesHere(); return s ? s.n : 0; }
+    function _rsSamplesWord() { const n = _rsSamplesCount(); return n === 1 ? '1 sample' : n + ' samples'; }
+    // The same link, on its Samples page: the address holds the client and their key.
+    function _rsSamplesHref() {
+        const q = new URLSearchParams(location.search);
+        if (!q.get('c') || !q.get('t')) return '';
+        const to = new URLSearchParams({ c: q.get('c'), t: q.get('t'), v: 'sample-reviews', sxr: '1', tab: 'review' });
+        return location.pathname + '?' + to;
+    }
+    async function _rsSamplesRead() {
+        const slug = calClientSlug(calState.client);
+        if (R.mode !== 'client' || !_isClientLink || !slug || !_rsSamplesHref()) return;
+        if (_rsSmp.slug !== slug) _rsSmp = { slug, n: 0, at: 0, busy: false };
+        const s = _rsSmp;
+        if (s.busy || Date.now() - s.at < 60 * 1000) return;
+        s.busy = true;
+        try {
+            const url = CAL_SUPABASE_URL + '/rest/v1/sample_reviews?select=status,video_status,graphic_status&client=eq.' + encodeURIComponent(slug)
+                + '&or=(status.is.null,status.neq.Archived)';
+            const rows = await _svReadWithRetry(async () => {
+                const res = await fetch(url, { headers: { apikey: CAL_SUPABASE_ANON_KEY, Authorization: 'Bearer ' + CAL_SUPABASE_ANON_KEY, Accept: 'application/json' } });
+                if (!res.ok) throw new Error('samples ' + res.status);
+                return res.json();
+            });
+            // What their Samples page lists (280, _sxrReviewItems).
+            const n = rows.filter(p => _calNormStatus(p.status || '') !== 'Approved'
+                && ['video_status', 'graphic_status'].some(k => _calNormStatus(p[k] || '') === 'Client Approval')).length;
+            const changed = n !== s.n;
+            s.n = n;
+            if (changed && s === _rsSmp && R.root && !_rsQ('recap').hidden) { _rsStrip(); _rsRecap(); }
+        } catch (e) { /* the page says what it said before */ }
+        finally { s.at = Date.now(); s.busy = false; }
+    }
     function _rsRecap() {
         const r = _rsQ('recap');
         if (R.mode === 'kasper') {
@@ -5763,7 +5806,14 @@ ${RS_CORNERS}
         const fin = (calState.posts || []).filter(p => R.S.finished.has(p.id));
         const head = R.mode === 'client' ? (fin.length ? 'All done. Your team has everything.' : 'Nothing waiting on you.') : (fin.length ? 'All done for ' + (calState.client || 'this client') + '.' : 'Nothing waiting on SMM approval.');
         const line = R.mode === 'client' ? 'Your team will let you know when the next post is ready.' : 'Posts show up here when they reach SMM approval.';
-        r.innerHTML = '<div class="rc-card"><div class="ei">' + RI.check + '</div><h3>' + _re(head) + '</h3><p>' + _re(line) + '</p>'
+        _rsSamplesRead();
+        const smp = _rsSamplesCount(), one = smp === 1;
+        const top = smp
+            ? '<div class="ei ei-smp">' + RI.sample + '</div><h3>' + _rsSamplesWord() + (one ? ' is' : ' are') + ' waiting for you.</h3><p>'
+                + (fin.length ? 'Your posts are done. Your team also sent ' : 'No posts to review right now, but your team sent ') + (one ? 'a sample' : 'samples') + '.</p>'
+                + '<a class="rc-go" href="' + _re(_rsSamplesHref()) + '">Review the ' + (one ? 'sample' : 'samples') + '</a>'
+            : '<div class="ei">' + RI.check + '</div><h3>' + _re(head) + '</h3><p>' + _re(line) + '</p>';
+        r.innerHTML = '<div class="rc-card">' + top
             + (fin.length ? '<div class="recent"><div class="recent-h"><span>Reviewed just now</span></div>' + fin.slice(-3).map(p => { const m = _rsModel(p, R.mode, null); const ok = m.parts.every(x => x.st === 'ok'); return '<div class="rc"><span class="sw"><span class="slot' + (m.land ? ' l' : '') + '">' + (m.thumb ? '<img alt="" src="' + _re(m.thumb) + '">' : '') + '</span></span><span class="rx"><span class="rt">' + _re(m.title) + '</span><span class="rw' + (ok ? '' : ' wt') + '">' + (ok ? RI.check + 'Approved' + (m.date ? ', goes out ' + _re(m.date) : '') : RI.back + 'With your team') + '</span></span></div>'; }).join('') + '</div>' : '') + '</div>';
     }
 

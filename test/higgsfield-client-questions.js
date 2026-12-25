@@ -106,7 +106,7 @@ Stock b-roll or only their own footage?
     return raw ? res(200, null, files[file]) : res(200, { content: b64(files[file]), sha: shas[file] });
   };
   const db = {
-    from: () => ({ select: () => ({ order: async () => ({ data: [{ client_slug: 'fixtureclient', client_name: 'Fixture Client', doc_id: '', plan_months: '' }], error: null }) }) }),
+    from: () => ({ select: () => ({ eq: () => ({ eq: async () => ({ data: [], error: null }) }), order: async () => ({ data: [{ client_slug: 'fixtureclient', client_name: 'Fixture Client', doc_id: '', plan_months: '' }], error: null }) }) }),
   };
   // The hf_activity offer log, in memory, with a movable clock.
   const log = [];

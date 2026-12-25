@@ -38,7 +38,7 @@ const read = (f) => fs.readFileSync(path.join(dir, f), 'utf8');
   assert.strictEqual(failed.error, 'boom stack');
   assert.strictEqual(who.activityRow({ member: 'Team', tool: 'x', args: null, ok: false }).error, 'error', 'a failure always has an error text');
   assert.strictEqual(who.activityRow({ member: 'Team', tool: 'x', args: ['a'], ok: true }).summary, null, 'non-object args are ignored');
-  assert.ok(who.activityRow({ member: 'Team', tool: 'x', args: {}, ok: false, error: 'e'.repeat(900) }).error.length <= 600);
+  assert.ok(who.activityRow({ member: 'Team', tool: 'x', args: {}, ok: false, error: 'e'.repeat(900) }).error.length === who.ERROR_MAX);
   assert.ok(who.activityRow({ member: 'Team', tool: 'x', args: { client: 'c'.repeat(900) }, ok: true }).client.length <= 120);
 
   // logActivity never throws or rejects, whatever the write does.
@@ -101,6 +101,9 @@ const read = (f) => fs.readFileSync(path.join(dir, f), 'utf8');
   const mig = fs.readFileSync(path.join(root, 'supabase', 'migrations', '20261015180000_hf_activity.sql'), 'utf8');
   for (const col of ['id uuid', 'created_at timestamptz', 'member_name text', 'who text', 'tool text', 'client text', 'summary text', 'ok boolean', 'error text']) assert.ok(mig.includes(col), 'column ' + col);
   assert.ok(/length\(summary\) between 1 and 200/.test(mig));
+  // The table refuses a longer reason, and a refused row is lost without a word: about 140 refusals went missing in three
+  // days (21 to 24 Dec 2026) while the code allowed 600.
+  assert.strictEqual(who.ERROR_MAX, Number((mig.match(/length\(error\) between 1 and (\d+)/) || [])[1]), 'the code cuts a reason where the table does');
   assert.ok(/revoke all on table public\.hf_activity from public, anon, authenticated, service_role;/.test(mig));
   assert.ok(/grant select, insert on table public\.hf_activity to service_role;/.test(mig));
   assert.ok(/enable row level security/.test(mig));

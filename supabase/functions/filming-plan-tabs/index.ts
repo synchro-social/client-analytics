@@ -37,6 +37,7 @@ import {
   shapeTabs,
 } from "./tabs.mjs";
 import { VIDEO_DOC_FIELDS, planVideos } from "./videos.mjs";
+import { withStaffPass } from "../_shared/staff-pass.ts";
 
 const CORS: Record<string, string> = {
   "Access-Control-Allow-Origin": "*",
@@ -188,7 +189,7 @@ function requireStaff(req: Request): Response | null {
   return null;
 }
 
-Deno.serve(async (req: Request): Promise<Response> => {
+Deno.serve(withStaffPass(async (req: Request): Promise<Response> => {
   if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: CORS });
   if (req.method !== "GET" && req.method !== "POST") return json({ ok: false, error: "method_not_allowed" }, 405);
 
@@ -249,4 +250,4 @@ Deno.serve(async (req: Request): Promise<Response> => {
   const result = await resolveDocs(parsed.ids, deps, { refresh });
   const out = buildResponse(parsed.ids, parsed.bulk, result, creds ? creds.email : "");
   return json(out.body, out.status);
-});
+}));

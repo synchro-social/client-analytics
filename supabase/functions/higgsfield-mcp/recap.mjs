@@ -4,6 +4,8 @@
 // The rows are the person's own hf_activity rows for today, oldest first: { tool, summary, ok, client }.
 
 // who.mjs adds this to the summary of a vault_save into context/sessions/, so the recap can be told from other saves.
+import { safeName, typedName } from "./vault.mjs";
+
 export const RECAP_MARK = "(recap)";
 
 // A saved recap: vault_save, area context, a file under sessions/. who.mjs uses it to put the mark on the row.
@@ -11,7 +13,7 @@ export function isRecapSave(action, inner) {
   const i = inner && typeof inner === "object" ? inner : {};
   return action === "vault_save"
     && String(i.area || "").trim().toLowerCase() === "context"
-    && /^sessions\//i.test(String(i.name || "").trim());
+    && /^sessions\//i.test(safeName(typedName(i)));
 }
 
 // What counts as client work: tweak notes, brain and profile saves, kit, board and tool saves, any Frame.io action,

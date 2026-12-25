@@ -45,7 +45,7 @@ const shape = (s) => JSON.stringify(String(s).replace(/[^\r\n \t⠀]+/g, 'x'));
 const same = (got, what) => assert.equal(got, CAPTION, what + ': got ' + shape(got) + ', wanted ' + shape(CAPTION));
 
 const iso = (days) => { const d = new Date(Date.now() + days * 86400000); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
-const POSTS = [{ id: 'p_card_fmt', name: 'Video 15', scheduled_date: iso(3), order_index: 1, asset_url: 'https://f.io/cardFmt', caption: CAPTION,
+const POSTS = [{ id: 'p_card_fmt', name: 'Video 15', scheduled_date: iso(0), order_index: 1, asset_url: 'https://f.io/cardFmt', caption: CAPTION,
   video_status: 'Approved', graphic_status: 'Approved', caption_status: 'Approved' }];
 // Three tiny valid PNGs (1x1), named in order.
 const PNG = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==', 'base64');

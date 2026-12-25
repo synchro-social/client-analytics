@@ -1147,6 +1147,13 @@ async function createMockBackend(options = {}) {
         try { inboxBody = request.postDataJSON(); } catch (error) { inboxBody = null; }
         if (inboxBody && inboxBody.action === 'inbox') return fulfill(route, response(200, { ok: true, scope: 'all', conversations: [] }));
       }
+      // Today asks which posts made from a card did not go out (instagram-upload action 'failed_cards'): a read too.
+      // Its writes (create, cancel, card_scheduled, card_unscheduled) still count as unexpected.
+      if (method === 'POST' && url.pathname.endsWith('/functions/v1/instagram-upload')) {
+        let askBody = null;
+        try { askBody = request.postDataJSON(); } catch (error) { askBody = null; }
+        if (askBody && askBody.action === 'failed_cards') return fulfill(route, response(200, { ok: true, cards: [] }));
+      }
       if (!['GET', 'HEAD'].includes(method)) {
         recordUnexpected(
           url.pathname.includes('/functions/v1/') ? 'other_edge_function' : 'external',

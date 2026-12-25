@@ -117,7 +117,7 @@ const beaconCalls = [];
 const ctx2 = vm.createContext({
   console, TextEncoder, AbortController, setTimeout, clearTimeout,
   fetch: (url, init) => { beaconCalls.push({ url, headers: init.headers, body: JSON.parse(init.body) }); return Promise.reject(new Error('offline')); },
-  document: { lastModified: '09/27/2026 14:05:09' },
+  performance: { timeOrigin: Date.UTC(2026, 8, 26, 9, 30, 12) },
   _syncviewStaffIdentityForHeaders: () => ({ key: 'synthetic-staff-key', role: 'smm' }),
   crypto: require('crypto').webcrypto, Map, Date, Math,
   _writeUiSourceClientSlug: () => 'synthetic-client',
@@ -199,7 +199,7 @@ ok(claim.identifiers.card === 'card-A' && claim.identifiers.comment === 'cm_root
 'and it names the thread a human would need to find');
 // OPEN_REPAIRS 101 release A: the page build and, from a staff page, the role
 // key the server verifies (it never stores the key).
-ok(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(claim.app_version), 'the claim carries the page build stamp');
+ok(claim.app_version === '2026-09-26T09:30', 'the claim says when this page was opened, not when it reported: that tells which release it was');
 ok(claim.page === 'staff_page' && beaconCalls[0].headers['X-Syncview-Key'] === 'synthetic-staff-key',
 'a staff page sends its role key so the server can verify the role');
 ok(!('message' in claim), 'an error with no message sends no message');

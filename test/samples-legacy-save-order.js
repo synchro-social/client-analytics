@@ -314,6 +314,7 @@ async function runReviewTweakCase({
       if (saveOk) delete post._saveError;
       else post._saveError = 'save failed';
     },
+    _sxrClientReadSpent() {},   // only a client link has a read to drop (client-first-month.js)
     _writeUiReportFailure: () => { events.push('gateway-report'); },
     _writeUiRecordFailure: () => {},
     _sxrRenderBody: () => {},
@@ -459,7 +460,7 @@ async function runKasperTweakCase({ gateway, saveOk }) {
   vm.runInContext(extract('_sxrPostLinearComment'), context);
   // 290 is a module: it stamps 280's self-echo time through this setter.
   vm.runInContext(extract('_sxrSetLastLocalWriteAt'), context);
-  vm.runInContext("if (typeof _sxrKasperReadFresh === 'undefined') globalThis._sxrKasperReadFresh = async () => ({}); if (typeof _kasperSetSaveAlert === 'undefined') globalThis._kasperSetSaveAlert = () => {}; if (typeof _kasperPaintReview === 'undefined') globalThis._kasperPaintReview = () => {}; if (typeof SXR_REVIEW_COMPONENTS === 'undefined') globalThis.SXR_REVIEW_COMPONENTS = ['video', 'graphic']; if (typeof computeSampleOverallStatus === 'undefined') globalThis.computeSampleOverallStatus = () => 'In Progress'; if (typeof COMP_LABELS === 'undefined') globalThis.COMP_LABELS = { video: 'Video', graphic: 'Thumbnail', caption: 'Caption' };", context);   // OPEN_REPAIRS 316: the decision pre-check and alert seams (no fresh read here)
+  vm.runInContext("if (typeof _sxrKasperReadFresh === 'undefined') globalThis._sxrKasperReadFresh = async () => ({}); if (typeof _kasperNotTheirs === 'undefined') globalThis._kasperNotTheirs = () => false; if (typeof _kasperSend === 'undefined') globalThis._kasperSend = async (send, fits) => { if (fits) await fits(); return send(); }; if (typeof _kasperSetSaveAlert === 'undefined') globalThis._kasperSetSaveAlert = () => {}; if (typeof _kasperPaintReview === 'undefined') globalThis._kasperPaintReview = () => {}; if (typeof SXR_REVIEW_COMPONENTS === 'undefined') globalThis.SXR_REVIEW_COMPONENTS = ['video', 'graphic']; if (typeof computeSampleOverallStatus === 'undefined') globalThis.computeSampleOverallStatus = () => 'In Progress'; if (typeof COMP_LABELS === 'undefined') globalThis.COMP_LABELS = { video: 'Video', graphic: 'Thumbnail', caption: 'Caption' };", context);   // OPEN_REPAIRS 316: the decision pre-check and alert seams (no fresh read here)
   vm.runInContext(extract('_sxrKasperApplyAndPersist'), context);
   await context._sxrKasperApplyAndPersist(pid, 'video', row => {
     const message = {
@@ -617,7 +618,7 @@ async function runKasperTweakCase({ gateway, saveOk }) {
     'the legacy Kasper status and comment transports are retired from the persist path'
   );
   assert(
-    kasperTweak.includes('await _sxrKasperPersist'),
+    /await again\(\(\) => _sxrKasperPersist\(/.test(kasperTweak),
     'the Kasper source persist itself is untouched'
   );
   const failedLegacyKasper = await runKasperTweakCase({ gateway: false, saveOk: false });

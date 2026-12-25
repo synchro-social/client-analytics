@@ -340,6 +340,22 @@ const K = async () => {
     ok(!page.errors.length, 'K: no page error ' + page.errors.join(' | '));
   } finally { await S.close(); }
 };
+/* Leaving the page right after a few emojis: the ones waiting for their turn go out too, as requests that outlive the page.
+   (Playwright does not see a request made while the page goes, so the page writes down what it sends.) */
+const M = async () => {
+  const { S, page } = await world();
+  try {
+    await page.addInitScript(() => { const was = window.fetch; window.fetch = function (u, o) {
+      if (/note-reactions/.test(String(u && u.url || u)) && o && o.body) try { localStorage.setItem('t_left', JSON.stringify([...JSON.parse(localStorage.getItem('t_left') || '[]'), { id: JSON.parse(o.body).note_ids[0], k: !!o.keepalive }])); } catch (e) {}
+      return was.apply(this, arguments);
+    }; });
+    await openNotes(S, page);
+    for (const id of ['a', 'b', 'c']) await press(page, id, HEART);
+    await page.reload({ waitUntil: 'domcontentloaded' });
+    const left = await page.evaluate(() => JSON.parse(localStorage.getItem('t_left') || '[]'));
+    ok(left.map(x => x.id).sort().join() === 'a,b,c' && left.every(x => x.k), 'M: all three went out, once each, and outlive the page ' + JSON.stringify(left));
+  } finally { await S.close(); }
+};
 /* The dot on the Notes button, where the numbers are not (phones and Samples): a teammate's emoji puts it out. */
 const L = async () => {
   const { S, page } = await world();
@@ -355,7 +371,7 @@ const L = async () => {
 };
 (async () => {
   const only = process.env.ONLY ? process.env.ONLY.split(',') : null;
-  const runs = Object.entries({ A, B, C, D, E: () => E(false), F, G, H, I, J: () => E(true), K, L }).filter(([k]) => !only || only.includes(k));
+  const runs = Object.entries({ A, B, C, D, E: () => E(false), F, G, H, I, J: () => E(true), K, L, M }).filter(([k]) => !only || only.includes(k));
   for (let i = 0; i < runs.length; i += 4) await Promise.all(runs.slice(i, i + 4).map(([k, f]) => f().catch(e => { failures++; console.error('FAIL  ' + k + ' stopped: ' + (e && e.message || e)); })));
   if (failures) { console.error('note-reactions-browser: ' + failures + ' failed'); process.exit(1); }
   console.log('note-reactions-browser: all passed');

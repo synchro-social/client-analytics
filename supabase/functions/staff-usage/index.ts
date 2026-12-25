@@ -8,6 +8,7 @@
 import { createClient } from "npm:@supabase/supabase-js@2.49.8";
 import { matchingRoleForKey } from "../_shared/staff-role-auth.ts";
 import { keyFitsMember, MAX_BODY, shapeEvents } from "./logic.mjs";
+import { withStaffPass } from "../_shared/staff-pass.ts";
 
 const CORS: Record<string, string> = {
   "Access-Control-Allow-Origin": "*",
@@ -20,7 +21,7 @@ const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { ...CORS, "Content-Type": "application/json" } });
 const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 
-Deno.serve(async (req: Request): Promise<Response> => {
+Deno.serve(withStaffPass(async (req: Request): Promise<Response> => {
   if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: CORS });
   if (req.method !== "POST") return json({ ok: false, error: "method_not_allowed" }, 405);
   const role = matchingRoleForKey(req.headers.get("x-syncview-key") || "");
@@ -47,4 +48,4 @@ Deno.serve(async (req: Request): Promise<Response> => {
     console.error("staff-usage failed", (e as { code?: string })?.code || (e as Error)?.message);
     return json({ ok: false, error: "unavailable" }, 503);
   }
-});
+}));

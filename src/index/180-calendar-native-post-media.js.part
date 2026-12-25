@@ -76,6 +76,7 @@ import { _isClientLink } from './260-production-refresh-boot.js';
 import { _sxrStaffPhoneActive, sxrClientSlug, sxrState } from './270-samples-model.js';
 import { svTrialCapApply, svTrialCapLive, svTrialCapRefresh, svTrialCapUrl, svTrialClientTagHtml, svTrialMonthMarkHtml, svTrialOffCalendar, svTrialOut, svTrialEnded, svTrialDay, svTrialKind, svTrialVersionsCarryStatus, svTrialsTabPosts } from './189-trial-reels-card.js';
 import { _svWait } from './133-core-loading-skeletons.js';
+import { svCardPostState } from './198-card-posts.js';
     async function _calFetchNativeBatchPostCounts(batches) {
         const rowsIn = Array.isArray(batches) ? batches : [];
         const wanted = [...new Set(rowsIn.map(batch => String(batch && batch.id || '').trim()).filter(Boolean))];
@@ -4244,8 +4245,13 @@ import { _svWait } from './133-core-loading-skeletons.js';
         // One that is out with a single version left has no letters to show, and is out all the same.
         if ((mark && svTrialVersionsCarryStatus(p)) || svTrialOut(p)) return `<span class="cal-tile-bars" data-bars="versions ${_calEscAttr(computeOverallStatus(p))}">${mark}${_calPillBadgeHtml(p, info)}</span>`;
         const { parts, agree, one } = _calTileParts(p, info), id = _calEscAttr(p.id);
+        // Its post did not go out (198): said in red in place of Scheduled, as on the Sheet's date line.
+        const sent = agree.every(x => x.shown === 'Scheduled' || x.shown === 'Approved') ? svCardPostState(p) : null, out = !!sent && sent.failed.length > 0;
         let bars;
-        if (one) {
+        if (out) {
+            const tip = _calEscAttr(sent.tip + '\nClick to set all.');
+            bars = `<button type="button" class="cal-fld-substatus-trigger cal-tile-all cal-tile-notout" onclick="_calOpenSetAllMenu(event,'${id}',this)" data-tip="${tip}" aria-label="${tip}">Didn't go out</button>`;
+        } else if (one) {
             const label = _calStatusLabel(agree[0].shown);
             const tip = _calEscAttr(agree.map(x => COMP_LABELS[x.c]).join(', ') + ': ' + label + '. Click to set all.');
             bars = `<button type="button" class="cal-fld-substatus-trigger cal-tile-all cal-fld-status-${_calStatusSlug(agree[0].shown)}" onclick="_calOpenSetAllMenu(event,'${id}',this)" data-tip="${tip}" aria-label="${tip}">${_calEsc(_calStatusShort(label))}</button>`;
@@ -4257,7 +4263,7 @@ import { _svWait } from './133-core-loading-skeletons.js';
                 bars += `<button type="button" class="cal-title-status-sq cal-tile-title cal-fld-status-${_calStatusSlug(title.shown)}" onclick="_calStatusToggleMenu(event,'${id}',this,'title')" data-tip="${tip}" aria-label="${tip}"></button>`;
             }
         }
-        return `<span class="cal-tile-bars" data-bars="${_calEscAttr((one ? 'one ' : '') + parts.map(x => x.shown).join('|'))}">${mark}${bars}</span>`;
+        return `<span class="cal-tile-bars" data-bars="${_calEscAttr((out ? 'notout ' : one ? 'one ' : '') + parts.map(x => x.shown).join('|'))}">${mark}${bars}</span>`;
     }
     // After a status changed with no repaint of the board (170, 190): the bars are drawn again when they say something
     // else now, since one bar can become three and back.

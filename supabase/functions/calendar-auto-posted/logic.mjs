@@ -203,7 +203,7 @@ function bump(map, key) {
 //                                   card's calendar history rows written since sinceIso
 //   movedBefore(client, id)         true when the card already has an "auto-posted" status
 //                                   history row: a person's undo wins, never move it again
-//   uploadHold(client, id)          "" | "failed" | "waiting": how the posts made from this card went
+//   uploadHold(client, id)          "" | "cancelled" | "failed" | "waiting": how the posts made from this card went
 //   claim(client, id, version)      the job's own record, before anything changes: true =
 //                                   go ahead, false = moved before (calendar_auto_posted_claim)
 //   release(client, id)             hand a claim back after a fresh read showed the attempt

@@ -18,6 +18,8 @@
 
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { authorizeStaffKey, staffAuthFailureStatus } from "../_shared/staff-role-auth.ts";
+import { readOnboardingDrafts } from "../_shared/onboarding-drafts.mjs";
+import { withStaffPass } from "../_shared/staff-pass.ts";
 
 const CORS: Record<string, string> = {
   "Access-Control-Allow-Origin": "*",
@@ -30,7 +32,7 @@ function json(obj: unknown, status = 200): Response {
   return new Response(JSON.stringify(obj), { status, headers: { ...CORS, "Content-Type": "application/json" } });
 }
 
-Deno.serve(async (req: Request) => {
+Deno.serve(withStaffPass(async (req: Request) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: CORS });
 
   // Admin role keys are the primary path. Preserve the exact legacy fallback:
@@ -42,10 +44,11 @@ Deno.serve(async (req: Request) => {
   if (!auth.ok) return json({ ok: false, error: auth.role ? "forbidden" : "unauthorized" }, staffAuthFailureStatus(auth));
 
   const supabase = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
-  const [std, ai, legacy] = await Promise.all([
+  const [std, ai, legacy, drafts] = await Promise.all([
     supabase.from("client_onboarding").select("*").order("created_at", { ascending: false }),
     supabase.from("ai_client_onboarding").select("*").order("created_at", { ascending: false }),
     supabase.from("legacy_onboarding").select("*").order("created_at", { ascending: false }),
+    readOnboardingDrafts(supabase),
   ]);
 
   const submissions: Record<string, unknown>[] = [];
@@ -84,5 +87,5 @@ Deno.serve(async (req: Request) => {
   });
 
   const warnings = [std.error, ai.error, legacy.error].filter(Boolean).map((e) => e!.message);
-  return json({ ok: true, count: submissions.length, submissions, warnings });
-});
+  return json({ ok: true, count: submissions.length, submissions, drafts, warnings });
+}));

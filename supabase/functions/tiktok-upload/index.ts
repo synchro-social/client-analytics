@@ -34,7 +34,9 @@ import { authorizeStaffKey, staffAuthFailureStatus } from "../_shared/staff-role
 import { googleToken, serviceAccount } from "../_shared/roster-sheet-copy.mjs";
 import { sheetRange } from "../_shared/roster-native.mjs";
 import { OPEN, SHEET_TAB, WEBHOOK_HEADER, webhookFor } from "../_shared/tiktok-queue.mjs";
+import { cardTries } from "../_shared/card-upload.mjs";
 import { handleResultWebhook, handleTiktokUpload } from "./handler.mjs";
+import { withStaffPass } from "../_shared/staff-pass.ts";
 
 const PFM = "https://api.postforme.dev/v1";
 const PFM_TIMEOUT_MS = 25000;
@@ -90,6 +92,14 @@ function tableStore(db: any) {
       const { error } = await db.from("tiktok_uploads").update(patch).eq("id", row.id);
       fail(error);
     },
+    async startRetry(row: any, next: any) {
+      const patch: Record<string, unknown> = { options_json: next.options_json };
+      for (const k of SAVE_COLUMNS) if (k in next) patch[k] = next[k] ?? null;
+      const { data, error } = await db.from("tiktok_uploads").update(patch).eq("id", row.id).eq("status", "failed").eq("updated_at", row.updated_at).select("id");
+      fail(error);
+      return (data || []).length === 1;
+    },
+    cardTries: (ref: any) => cardTries(db, ref),
     async list(limit: number) {
       const { data, error } = await db.from("tiktok_uploads").select("*").order("sort_at", { ascending: false }).limit(limit);
       fail(error);
@@ -137,7 +147,7 @@ async function expectedWebhookSecret(pfmKey: string, url: string): Promise<strin
   return webhookSecretCache.value;
 }
 
-Deno.serve(async (req) => {
+Deno.serve(withStaffPass(async (req) => {
   if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: CORS });
   if (req.method !== "POST") return json({ ok: false, error: "method not allowed" }, 405);
 
@@ -200,4 +210,4 @@ Deno.serve(async (req) => {
   } catch (e) {
     return json({ ok: false, error: e instanceof Error ? e.message : String(e) }, 500);
   }
-});
+}));

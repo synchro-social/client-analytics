@@ -991,7 +991,7 @@ import { svDatesFollow } from './199-dates-follow.js';
        message goes untagged. The page never sees or sends the member id. */
     const CLIENT_REVIEW_ALERT_URL = CAL_SUPABASE_URL + '/functions/v1/client-review-alert';
     const NOTIFY_CLIENT_SURFACES = { calendar: 'Calendar', samples: 'Samples' };
-    const _notifyClient = { surface: '', client: '', status: null, busy: false, error: '', loading: false, run: 0, picked: new Set() };
+    const _notifyClient = { surface: '', client: '', status: null, busy: false, error: '', loading: false, unsure: false, run: 0, picked: new Set() };
 
     function _notifyClientBtnHtml(surface) {
         if (_isClientLink) return '';
@@ -1194,7 +1194,7 @@ import { svDatesFollow } from './199-dates-follow.js';
         if (!_syncviewStaffCan('notify-client')) { showToast('Only staff accounts can notify clients.'); return; }
         const dlg = _notifyClientDialog();
         const run = ++_notifyClient.run;
-        Object.assign(_notifyClient, { surface, client, status: null, busy: false, error: '', loading: true, picked: new Set() });
+        Object.assign(_notifyClient, { surface, client, status: null, busy: false, error: '', loading: true, unsure: false, picked: new Set() });
         _notifyClientRender();
         if (!dlg.open) dlg.showModal();
         const res = await _notifyClientCall({ action: 'status', client, surface });
@@ -1225,9 +1225,18 @@ import { svDatesFollow } from './199-dates-follow.js';
         } else if (res.code === 'recently_sent') {
             // Someone else sent while this box was open: show their time, ask again.
             _notifyClient.status = Object.assign({}, st, { recent: true, last: res.json.last || st.last });
-            _notifyClient.error = 'Someone else just sent this alert. Check the time above, then send again if you still want to.';
+            _notifyClient.error = _notifyClient.unsure ? 'It was sent after all. Check the time above, and send again only if you want a second one.'
+                : 'Someone else just sent this alert. Check the time above, then send again if you still want to.';
         } else {
             _notifyClient.error = _notifyClientErrorText(res.code, res.status);
+            /* No answer is not "not sent": the client may have it already. The next press asks the server again, which
+               refuses when one went out in the last hours, and the box then says when (24 Dec 2026). */
+            if (res.code === 'network' || res.code === 'slack_unconfirmed' || res.status >= 500) _notifyClient.status = Object.assign({}, st, { recent: false });
+            if (res.code === 'network') {
+                _notifyClient.unsure = true;
+                _notifyClient.error = st.log_available === false ? 'No answer came back, so it may have been sent. Look in the Slack channel before you send again.'
+                    : 'No answer came back, so it may have been sent. Press send again: if it was, you are told instead of sending it twice.';
+            }
         }
         _notifyClientRender();
     }

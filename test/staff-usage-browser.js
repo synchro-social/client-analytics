@@ -21,7 +21,7 @@ const ok = m => console.log('  ok  ' + m);
 async function open(person) {
   const S = await createEnv();
   const rows = [], posts = [];
-  await S.ctx.route('**/functions/v1/staff-usage', route => {
+  await S.ctx.route('**/functions/v1/staff-usage*', route => {
     const r = route.request();
     if (r.method() === 'OPTIONS') return route.fulfill({ status: 204, headers: { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*' }, body: '' });
     posts.push({ key: r.headers()['x-syncview-key'], body: JSON.parse(r.postData()) });

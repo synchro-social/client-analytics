@@ -75,6 +75,7 @@ import {
 import { makeStore } from "../_shared/roster-handlers.mjs";
 import { accountChoices, MAX_PAGES, NETWORK_SLOTS, PAGE_SIZE, readAccountPage, runAccountSync, safeAccount } from "../_shared/postforme-accounts.mjs";
 import { copyToSheet } from "../_shared/roster-sheet-copy.mjs";
+import { withStaffPass } from "../_shared/staff-pass.ts";
 
 const CORS: Record<string, string> = {
   "Access-Control-Allow-Origin": "*",
@@ -540,7 +541,7 @@ async function pfmAccountPick(supabase: SupabaseClient, body: JsonMap, member: {
   return json({ ok: true, saved_id: accountId, sheet_copy: sheetCopy });
 }
 
-Deno.serve(async (req: Request): Promise<Response> => {
+Deno.serve(withStaffPass(async (req: Request): Promise<Response> => {
   if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: CORS });
   if (req.method !== "POST") return json({ ok: false, error: "method_not_allowed" }, 405);
   // The hourly timer may call pfm_accounts_sync only; its key is checked against Vault once the client exists.
@@ -672,4 +673,4 @@ Deno.serve(async (req: Request): Promise<Response> => {
     console.error("client-profile-write failed", e instanceof Error ? e.message : String(e));
     return json({ ok: false, error: "write_failed" }, 500);
   }
-});
+}));

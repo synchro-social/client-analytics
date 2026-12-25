@@ -457,7 +457,7 @@ ok(!/_kasperCompReviewable/.test(sxrUndecided),
   'and its undecided set is deliberately media-BLIND -- see the note above, this is not drift');
 ok(/if \(stampedAt && _sxrKasperUndecidedComps\(post\)\.length\) return false;/.test(INDEX)
   && /const undecided = _sxrKasperUndecidedComps\(p\);/.test(INDEX)
-  && /if \(_sxrKasperUndecidedComps\(p\)\.length\) return;/.test(INDEX),
+  && /if \(_sxrKasperUndecidedComps\(p\)\.length\) return _sxrKasperPressDone\(kept\);/.test(INDEX),
   'because what matters is that samples reads ONE set in all three places too, which it does');
 
 

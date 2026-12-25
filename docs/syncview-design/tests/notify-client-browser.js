@@ -286,6 +286,22 @@ async function scenario(browser, origin, label, viewport, phone, surface) {
     await page.keyboard.press('Escape');
     mock.offline = false;
 
+    // ── The answer to a send gets lost, after the message went out: never "not sent", and the next press asks the server
+    //    whether one went out instead of sending a second one, also when the first press was already "send again".
+    calls.length = 0;
+    mock.status = { status: 200, body: statusBody(surface, { recent: true, last: { at: new Date(Date.now() - 3600000).toISOString(), by: 'Teammate' } }) };
+    await openNotify();
+    await page.locator('#notifyClientDialog .nc-send:not([disabled])').waitFor();
+    mock.offline = true;
+    await page.locator('#notifyClientDialog .nc-send').click();
+    await page.waitForFunction(() => /may have been sent/.test(document.getElementById('notifyClientDialog').innerText));
+    mock.offline = false;
+    mock.send = b => b.confirm_recent ? { status: 200, body: { ok: true, sent: true } } : { status: 409, body: { ok: false, error: 'recently_sent', last: { at: new Date().toISOString(), by: 'Browser Staff' } } };
+    await page.locator('#notifyClientDialog .nc-send').click();
+    await page.waitForFunction(() => /It was sent after all/.test(document.getElementById('notifyClientDialog').innerText));
+    eq(calls.filter(c => c.body.action === 'send').map(c => c.body.confirm_recent), [true, false], L + ': after a lost answer the next press asks first');
+    await page.keyboard.press('Escape');
+
     // ── The list of waiting posts (Calendar only).
     if (surface === 'calendar') {
       const day = n => new Date(Date.now() + n * 86400000).toLocaleDateString('en-CA', { timeZone: 'America/New_York' });

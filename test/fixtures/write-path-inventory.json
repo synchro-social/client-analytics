@@ -135,6 +135,14 @@
       "status": "read",
       "note": "Staff key verification: answers who is signing in, saves nothing."
     },
+    "101-google-sign-in.js.part|_svSignInAsk|CAL_SUPABASE_URL|POST": {
+      "status": "read",
+      "note": "Signing in (staff-sign-in) and an admin's emergency codes: no client work is saved. A refusal is shown on the card or window."
+    },
+    "101-google-sign-in.js.part|svPassSignOut|CAL_SUPABASE_URL|POST": {
+      "status": "read",
+      "note": "Signing out cancels the personal pass (staff-sign-in). Best effort: the browser has already forgotten it, and an unused pass ends by itself."
+    },
     "112-smm-weekly-reports.js.part|send|url|VAR": {
       "status": "reports",
       "within": [
@@ -355,7 +363,9 @@
         "_svReactSave"
       ],
       "note": "An emoji on a note (note-reactions). Retried on a network failure or a 5xx; a refusal takes it off again, says so with Retry, and is recorded as reaction.",
-      "moments": "not yet: a refresh after the save is tested (note-reactions-browser.js), one during it is not"
+      "moments": [
+        "docs/syncview-design/tests/note-reactions-browser.js"
+      ]
     },
     "230-production-create-comments.js.part|_prodGatewayWrite|PROD_WRITE_EF_URL|POST": {
       "status": "reports-in-callers",
@@ -439,12 +449,22 @@
       "status": "read",
       "note": "Reads a repair receipt."
     },
+    "198-card-posts.js.part|_cpCancel|url|POST": {
+      "status": "reports",
+      "within": [
+        "_cpCancel"
+      ],
+      "note": "Changes asked on a card that is set to go out: cancels its scheduled posts, through the Instagram upload function or TikTok's cancel. Recorded as instagram_cancel or tiktok_cancel.",
+      "moments": [
+        "test/card-posts-browser.js"
+      ]
+    },
     "198-card-posts.js.part|_cpAsk|CAL_SUPABASE_URL|POST": {
       "status": "reports-in-callers",
       "callers": [
-        "svCardPostSent"
+        "_cpMove"
       ],
-      "note": "Instagram upload function: card_posts reads how the posts made from a client's cards went; card_scheduled moves one card's approved parts to Scheduled after its post is made, recorded as post_card_scheduled.",
+      "note": "Instagram upload function: card_posts and failed_cards read how the posts made from cards went; card_scheduled moves one card's approved parts to Scheduled after its post is made, and card_unscheduled moves them back after it is cancelled, recorded as post_card_scheduled and post_card_unscheduled.",
       "moments": "not yet"
     },
     "299-instagram-upload.js.part|ctrl|cmint.json.upload_url|PUT": {
@@ -678,7 +698,9 @@
         "_notifyClientCall"
       ],
       "note": "The Notify client button: status, send and preview calls to client-review-alert (staff only). Recorded as client_alert.",
-      "moments": "not yet: a refused read is tested (notify-client-browser.js), a lost answer to a sent message is not"
+      "moments": [
+        "docs/syncview-design/tests/notify-client-browser.js"
+      ]
     },
     "189-trial-reels-card.js.part|_trqRead|TRQ_EF_URL|POST": {
       "status": "read",
@@ -715,13 +737,15 @@
       "note": "Post tab account pick (OPEN_REPAIRS 712, post_account_pick_v1): the account list is a read sent as a POST; saving the picked account as the client's default records a refusal as post_account_pick.",
       "moments": "not yet"
     },
-    "193-calendar-marks.js.part|marksWrite|MARKS_EF_URL|POST": {
+    "193-calendar-marks.js.part|marksSend|MARKS_EF_URL|POST": {
       "status": "reports",
       "within": [
         "marksRun"
       ],
       "note": "Promo marks and day labels (calendar-placeholder-write: promo_set, day_label_set). Wrapped: a failed or refused write is recorded as calendar_mark, the mark is put back and a notice shows.",
-      "moments": "not yet: a refused save is tested (calendar-marks-browser.js), a refresh or a lost answer is not"
+      "moments": [
+        "test/calendar-marks-browser.js"
+      ]
     },
     "180-calendar-native-post-media.js.part|_calPhWrite|CAL_PH_EF_URL|POST": {
       "status": "reports",

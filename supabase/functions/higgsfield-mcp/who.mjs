@@ -51,9 +51,19 @@ export const WHO_REQUIRED_REPLY =
 export const TEAM_SAVE_NOTE =
   ' This is the shared team link: always pass "who" (the person\'s first name; ask for it first if you do not know it). Without it nothing is saved and the person is asked for their name.';
 
+// The team link's "who" setting. The shared wording (leave it out unless asked)
+// made Claude send no name until a call was refused, so this link says the opposite.
+export const TEAM_WHO_DESCRIPTION =
+  "This is the shared team link: the person's first name. Ask for it once at the start of the conversation, then pass it on every call.";
+
 export function teamTools(tools, member) {
   if (!isTeamLink(member)) return tools;
-  return tools.map((t) => (WHO_REQUIRED_TOOLS.has(t.name) ? { ...t, description: t.description + TEAM_SAVE_NOTE } : t));
+  return tools.map((t) => {
+    const out = WHO_REQUIRED_TOOLS.has(t.name) ? { ...t, description: t.description + TEAM_SAVE_NOTE } : t;
+    const who = t.inputSchema?.properties?.who;
+    if (!who) return out;
+    return { ...out, inputSchema: { ...t.inputSchema, properties: { ...t.inputSchema.properties, who: { ...who, description: TEAM_WHO_DESCRIPTION } } } };
+  });
 }
 
 // The refusal text when this call must not run, or "" when it may. Personal
@@ -111,8 +121,9 @@ export function cleanLine(raw, max) {
   return raw.replace(/[\u0000-\u001F\u007F-\u009F\u2028\u2029]/g, " ").replace(/\s+/g, " ").trim().slice(0, max).trim();
 }
 
-// A refusal keeps its whole reason (a save refused for three reasons lists all three).
-const ERROR_MAX = 600;
+// The table takes at most 300 characters (hf_activity_error_check). A longer reason made the database refuse the whole
+// row, so the refusals with a list in them (the "Which client?" kind) were never logged.
+export const ERROR_MAX = 300;
 
 // Claude's one-line summary of what the person asked, at most 200 characters.
 export function cleanSummary(raw) {
@@ -210,7 +221,7 @@ export const FAILURE_OPENINGS = [
   "The Synchro Brain is not connected", "Skipped:", "Stopped:", "Something went wrong",
   "Transcription is not switched on", "That WAV is compressed",
   "No guide called", "The filming plan is only", "Tell me your first name first", "Which batch?", "Not allowed",
-  "The Client Vault said no",
+  "The Client Vault said no", "Which file name",
 ];
 const LINE_TOOLS = new Set(["check_job", "check_video", "check_jobs", "wait_for_job", "run_recipe"]);
 

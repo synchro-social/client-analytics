@@ -69,6 +69,9 @@ const read = (f) => fs.readFileSync(path.join(dir, f), 'utf8');
   assert.ok(team[1].description.startsWith('Save a profile. This is the shared team link: always pass "who"'));
   assert.strictEqual(team[2], tools[2], 'other tools are untouched');
   assert.strictEqual(tools[0].description, 'Save to the brain.', 'the shared list itself is never changed');
+  const withWho = [{ name: 'client_brain', description: 'Read.', inputSchema: { type: 'object', properties: { who: { type: 'string', description: 'only when asked' } } } }];
+  assert.strictEqual(who.teamTools(withWho, 'Team')[0].inputSchema.properties.who.description, who.TEAM_WHO_DESCRIPTION, 'the team link asks for the name up front');
+  assert.strictEqual(withWho[0].inputSchema.properties.who.description, 'only when asked', 'the shared schema is never changed');
   assert.strictEqual(who.teamTools(tools, 'Pat'), tools, 'personal links get the descriptions unchanged');
   assert.ok(/if \(method === "tools\/list"\) return reply\(\{ jsonrpc: "2\.0", id, result: \{ tools: teamTools\(TOOLS, member\) \} \}\);/.test(idx), 'tools/list serves the per-link list');
 

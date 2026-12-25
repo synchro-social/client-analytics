@@ -11,6 +11,8 @@
 
 import { createClient } from "npm:@supabase/supabase-js@2";
 import { authorizeStaffKey, staffAuthFailureStatus } from "../_shared/staff-role-auth.ts";
+import { readOnboardingDrafts } from "../_shared/onboarding-drafts.mjs";
+import { withStaffPass } from "../_shared/staff-pass.ts";
 
 const CORS: Record<string, string> = {
   "Access-Control-Allow-Origin": "*",
@@ -32,7 +34,7 @@ function stripAnswers(a: unknown): Record<string, unknown> {
   return out;
 }
 
-Deno.serve(async (req: Request) => {
+Deno.serve(withStaffPass(async (req: Request) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: CORS });
 
   // Credential fields are stripped below, so admin, SMM, and creative staff
@@ -45,8 +47,10 @@ Deno.serve(async (req: Request) => {
   if (!auth.ok) return json({ ok: false, error: auth.role ? "forbidden" : "unauthorized" }, staffAuthFailureStatus(auth));
 
   const supabase = createClient(Deno.env.get("SUPABASE_URL")!, Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!);
-  const { data, error } = await supabase
-    .from("client_onboarding").select("*").order("created_at", { ascending: false });
+  const [{ data, error }, drafts] = await Promise.all([
+    supabase.from("client_onboarding").select("*").order("created_at", { ascending: false }),
+    readOnboardingDrafts(supabase),
+  ]);
   if (error) return json({ ok: false, error: error.message }, 500);
   const submissions = (data || []).filter((r) => r && r.id).map((r) => ({
     id: r.id,
@@ -59,5 +63,5 @@ Deno.serve(async (req: Request) => {
     created_at: r.created_at || "",
     answers: stripAnswers(r.answers),
   }));
-  return json({ ok: true, count: submissions.length, submissions });
-});
+  return json({ ok: true, count: submissions.length, submissions, drafts });
+}));
