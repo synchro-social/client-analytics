@@ -499,6 +499,20 @@
         html.sv-phone-new body #content :is(.pto-refresh, .hp-refresh) { width: auto !important; margin-left: auto; padding: 0 !important; border: 0 !important; background: none !important; color: var(--svp-soft) !important; font-size: 15px !important; }
         html.sv-phone-new body #content .pto-balance-card { background: var(--svp-card) !important; color: var(--svp-ink) !important; }
         html.sv-phone-new body #content .pto-balance-card::after { display: none; }
+        html.sv-phone-new body #content .pto-card.pto-left { padding: 6px 44px 6px 0 !important; }
+        html.sv-phone-new body #content .pto-left b { display: block; font-size: 34px; font-weight: 800; line-height: 1.15; letter-spacing: -.02em; }
+        html.sv-phone-new body #content .pto-left p { margin: 4px 0 0; font-size: 16px; color: var(--svp-soft); }
+        html.sv-phone-new body #content .pto-more { border: solid var(--svp-line); border-width: 1px 0; }
+        html.sv-phone-new body #content .pto-more summary { display: flex; align-items: center; justify-content: space-between; min-height: 56px; font-size: 17px; font-weight: 700; list-style: none; }
+        html.sv-phone-new body #content .pto-more summary::-webkit-details-marker { display: none; }
+        html.sv-phone-new body #content .pto-more summary::after { content: ''; width: 8px; height: 8px; margin: -4px 5px 0 0; border: solid currentColor; border-width: 0 2px 2px 0; transform: rotate(45deg); }
+        html.sv-phone-new body #content .pto-more[open] summary::after { margin-top: 5px; transform: rotate(225deg); }
+        html.sv-phone-new body #content .pto-more dl { margin: 0; padding: 0 0 10px; }
+        html.sv-phone-new body #content .pto-more dl div { display: flex; justify-content: space-between; gap: 16px; padding: 9px 0; font-size: 16px; }
+        html.sv-phone-new body #content .pto-more dt { color: var(--svp-soft); }
+        html.sv-phone-new body #content .pto-more dd { margin: 0; font-weight: 600; text-align: right; }
+        html.sv-phone-new body #content .pto-layout[role=status] :is(.pto-balance-metrics, .pto-yearline) { display: none; }
+        html.sv-phone-new body #content .pto-layout[role=status] .pto-balance-card { min-height: 0; padding: 6px 0 !important; background: none !important; }
         /* Weekly reports: the week and the filters first, then the counts in one calm block. */
         html.sv-phone-new body #content .srp-head { margin: 0 !important; }
         html.sv-phone-new body #content .srp-toolbar { padding: 0 !important; border: 0 !important; background: none !important; }
