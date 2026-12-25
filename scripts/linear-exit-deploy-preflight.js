@@ -76,7 +76,7 @@ const ROUTINES = Object.freeze([
   // fails the live gate on a database that matches the migration exactly.
   ['production_native_calendar_status_above(text)', 'migrations/2026-09-18-native-calendar-status-bridge.sql', 'production_native_calendar_status_above', 'public, pg_temp', false],
   ['production_native_calendar_status_map(text,text)', 'supabase/migrations/20261222220000_video_review_status.sql', 'production_native_calendar_status_map', 'public, pg_temp', false],
-  ['production_native_calendar_status_project()', 'migrations/2026-10-08-native-calendar-na-wins-one-client.sql', 'production_native_calendar_status_project', 'public, pg_temp', false],
+  ['production_native_calendar_status_project()', 'supabase/migrations/20261224230000_cancelled_task_shows_na.sql', 'production_native_calendar_status_project', 'public, pg_temp', false],
   // Attributed to the repair, not to the migration that first defined it: the
   // bridge migration's version refuses on every API call with 21000, so the
   // body a live database must hold is the one in the file below.

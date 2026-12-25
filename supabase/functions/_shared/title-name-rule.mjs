@@ -11,7 +11,8 @@
  *
  * THREE COPIES, ONE RULE. This module is the source. The browser carries a
  * copy in src/index/125-title-name-rule.js.part and SQL carries one in
- * migrations/2026-09-23-rename-propagation.sql (`syncview_title_*`).
+ * migrations/2026-09-23-rename-propagation.sql (`syncview_title_*`), whose
+ * `syncview_rename_title` was replaced by 2026-12-24-rename-soon-after-create.sql.
  * test/title-name-rule-drift.js runs the same fixture table through all three
  * and through policy.mjs's parser, and fails on any difference.
  *
@@ -72,6 +73,17 @@ export function nameOfTitle(title) {
   return parts ? parts.name : trimText(title);
 }
 
+// A name that begins with the title's own number, as a card shows it
+// (`Video 4 — Gym`, and typed by hand `Video 4 - Gym` or `Video 4: Gym`),
+// without that number. Another number is part of the name and stays.
+export const OWN_NUMBER = Object.freeze({
+  before: "^(?:Sample )?(?:Video|Thumbnail) #?",
+  after: "(?: ?[\u2014\u2013:,.|-] +|$)",
+});
+export function withoutOwnNumber(name, digits) {
+  return name.replace(new RegExp(OWN_NUMBER.before + digits + OWN_NUMBER.after), "");
+}
+
 /*
  * The title `oldTitle` becomes when its name is set to `newName`.
  * Returns { ok: true, title, changed } or { ok: false, reason }.
@@ -90,8 +102,9 @@ export function renameTitle(oldTitle, newName) {
   const parts = titleParts(before);
   let title;
   if (parts) {
+    const own = withoutOwnNumber(name, parts.digits);
     title = (parts.sample ? "Sample " : "") + parts.kind + " " + parts.digits
-      + (name ? TITLE_SEPARATOR + name : "");
+      + (own ? TITLE_SEPARATOR + own : "");
   } else {
     if (!name) return { ok: false, reason: "empty_name_not_propagated" };
     if (titleParts(name)) return { ok: false, reason: "name_would_look_numbered" };

@@ -8,6 +8,7 @@
  *     SyncView production button), opening the client's saved Frame folder in
  *     a new tab, and the folder is read ONCE for the whole calendar;
  *   - when the client has several saved folders, a frame.io one wins;
+ *   - a card opens its OWN batch's folders, and one from another batch says so;
  *   - a client with no saved folder, or a failed lookup, shows no button;
  *   - a tokened client link never shows it and never asks for the folder.
  * No request leaves the machine. Fixture names only.
@@ -82,6 +83,9 @@ async function newPage(browser, origin, mode, state, client) {
         : mode === 'change' && state.brain.length > 1 ? [{ url: CHANGED_URL, name: 'New batch', at: '2026-09-30' }] : mode === 'both'
         ? [{ url: DRIVE_URL, name: 'Newest batch', at: '2026-09-29' }, { url: FRAME_URL, name: 'Older batch', at: '2026-09-01' }]
         : [{ url: FRAME_URL, name: 'Newest batch', at: '2026-09-29' }];
+      // 'own': the first card's batch has a Frame folder saved and no raw footage; the client's newest are of another batch.
+      if (mode === 'own') return json({ ok: true, frame, raw: [{ url: DRIVE_URL, name: 'Newest batch', at: '2026-09-29' }],
+        tasks: { del_fixture_video: 'b_old' }, batches: { b_old: { name: 'Older batch', at: '2026-08-01', frame: CHANGED_URL, raw: '' } } });
       return json({ ok: true, frame, raw: [] });
     }
     if (r.method() === 'POST') return json({ ok: true });
@@ -153,6 +157,25 @@ async function main() {
     expect(btns.every(b => /Files/.test(b.title) && b.hasSvg), 'the button carries an icon and a tooltip');
     expect(btns.some(b => b.hasProd && b.above === true), 'on a card with a production button the Frame button sits above it');
     expect(state.brain.length === 1 && state.brain[0].action === 'folders', 'the folder is read once for the whole calendar (' + state.brain.length + ' request)');
+    expect(t.pageErrors.length === 0, 'no browser errors ' + JSON.stringify(t.pageErrors));
+    await t.ctx.close();
+
+    // 1b. the card's own batch first; a folder of another batch is offered and says so
+    console.log('--- Staff, the card has its own batch ---');
+    state = { brain: [] };
+    t = await newPage(browser, origin, 'own', state);
+    await openStaff(t.page, origin);
+    expect(JSON.stringify(state.brain[0].taskIds) === '["del_fixture_video"]', 'the cards\' work items are sent along (' + JSON.stringify(state.brain[0].taskIds) + ')');
+    const own = await frameLinks(t.page);
+    expect(own[0].href === CHANGED_URL && own[1].href === FRAME_URL, 'a card opens its own batch\'s folder, a card without a task the newest one');
+    await t.page.locator('.cal-files-btn').first().click();
+    const said = await t.page.$$eval('#calFilesMenu [data-files-kind]', rows => Object.fromEntries(rows.map(e => [e.dataset.filesKind, e.textContent.trim() + ' | ' + (e.dataset.tip || '')])));
+    expect(!/batch/i.test(said.frame.split('|')[0]) && /This card's batch: Older batch/.test(said.frame), 'its own folder says nothing extra, the tooltip names the batch (' + said.frame + ')');
+    expect(/other batch: Newest batch/.test(said.raw) && /has no folder saved/.test(said.raw), 'a folder of another batch says so (' + said.raw + ')');
+    await t.page.keyboard.press('Escape');
+    await t.page.evaluate(() => { calState.posts[1].video_deliverable_id = 'del_made_now'; _calRenderBody({}); });
+    await t.page.waitForTimeout(500);
+    expect(state.brain.length === 2 && state.brain[1].taskIds.includes('del_made_now'), 'a card made since asks once more (' + state.brain.length + ')');
     expect(t.pageErrors.length === 0, 'no browser errors ' + JSON.stringify(t.pageErrors));
     await t.ctx.close();
 
