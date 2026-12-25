@@ -12,6 +12,7 @@ import { _calShowUrgent } from './190-calendar-approval-comments.js';
 import { svCardDownload } from './193-card-download.js';
 import { svCardHistoryIn } from './199-card-history.js';
 import { _clClientWhy, _clCopyClient, _clCopyTeam } from './199-card-links.js';
+import { svWhoWaits } from './199-who-has-it.js';
 import { _isClientLink } from './260-production-refresh-boot.js';
 import { svpAll, svpAsk, svpEsc, svpFogOn, svpIcon, svpOne, svpPage, svpPost, svpSay, svpSheet, svpSkin } from './410-phone-base.js';
 import { svpUrl } from './412-phone-player.js';
@@ -224,6 +225,7 @@ import { svpPlatforms, svpWorkFiles } from './434-phone-extras.js';
         const p = svpPost(pid), id = p?.id, client = calState.client, keys = CAL_COMPONENTS.map(c => c + '_status');
         if (!p) return;
         svpStay(pid, Object.fromEntries(keys.filter(k => p[k] === s).map(k => [k, s])));
+        const starts = s === 'In Progress' && CAL_COMPONENTS.some(c => svWhoWaits(p, c));       // the post stays, its tasks start (199)
         const was = Object.fromEntries([...keys, ...SVP_STAMPS].map(k => [k, p[k] || '']));
         if (navigator.onLine === false && !svpInLine(p, keys)) { const put = keys.filter(k => was[k] !== s && _calSetAllSettable(p, k.slice(0, -7)) && !_calReviewBlockReason(p, k.replace('_status', ''), s)); svpKeepEdit(pid, Object.fromEntries(put.map(k => [k, s])), was); return svpLanded(pid); }
         const moved = () => keys.filter(k => svpPost(pid)?.[k] === s && was[k] !== s);
@@ -234,6 +236,7 @@ import { svpPlatforms, svpWorkFiles } from './434-phone-extras.js';
         try { localStorage.setItem(skip, '1'); } catch (e) {}       // no room: the app then asks itself
         try { _calSetAllStatus(id, s); } finally { if (had === null) localStorage.removeItem(skip); svpAnswer(null); }
         svpKeepNow(pid);
+        if (starts && !moved().length && !_svpAsking()) return svpSay('All statuses: In Progress');
         // The app may ask something first; whatever is answered, this only tells what really changed.
         while (!moved().length) { if (!_svpAsking()) { await new Promise(r => setTimeout(r, 200)); if (!moved().length && !_svpAsking()) return; } await new Promise(r => setTimeout(r, 100)); }
         const ks = moved();

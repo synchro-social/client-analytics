@@ -17,6 +17,7 @@ import { svStaffNoAnalytics } from './188-review-stage-switch.js';
 import { svTrialNotesCopy } from './189-trial-reels-card.js';
 import { _noteOutboxLeft } from './190-calendar-approval-comments.js';
 import { svDayLabels } from './193-calendar-marks.js';
+import { svWhoWaits } from './199-who-has-it.js';
 import { _kasperRealAdmin } from './200-intake-data-startup.js';
 import { _prodAccessAllowed } from './210-production-state-writes.js';
 import { _prodOpenPalette } from './220-production-attribution-views.js';
@@ -24,7 +25,7 @@ import { _isClientLink } from './260-production-refresh-boot.js';
 import { _sxrEnabled } from './270-samples-model.js';
 import { _msgState } from './326-core-messages-inbox.js';
 import { _svuPictures } from './327-core-unread-badges.js';
-import { _svpInert, _svpLayers, _svpViews, svpAll, svpAsk, svpAt, svpBack, svpEsc, svpFinger, svpGo, svpGoAdmin, svpGoes, svpHang, svpHere, svpIcon, svpLayer, svpOn, svpOne, svpPace, svpPage, svpParts, svpPicIn, svpPost, svpReal, svpRolls, svpRoot, svpSay, svpSettle, svpSheet, svpTag, svpWhen } from './410-phone-base.js';
+import { _svpInert, _svpLayers, _svpViews, svpAll, svpAsk, svpAt, svpBack, svpEsc, svpFinger, svpGo, svpGoAdmin, svpGoes, svpHang, svpHere, svpIcon, svpLayer, svpOn, svpOne, svpPace, svpPage, svpParts, svpPicIn, svpPost, svpReal, svpRolls, svpRoot, svpSay, svpSettle, svpSheet, svpTag, svpToDo, svpWhen } from './410-phone-base.js';
 import { svpName, svpOwnStatus } from './415-phone-edit.js';
 import { _svpCal, svpCalShow, svpSorted } from './420-phone-calendar.js';
 import { svpMonthDay } from './425-phone-month.js';
@@ -582,7 +583,7 @@ import { svpKName, svpSmmList, svpSmmReview } from './460-phone-kasper.js';
         let made = true, soon = 0;
         const make = () => {
             made = false; clearTimeout(soon); soon = setTimeout(words, 500);
-            index = (posts || []).map(p => ({ id: String(p.id), p, parts: svpOwnStatus(p) ? svpParts(p).map(c => [c, _calNormStatus(p[c + '_status'] || 'In Progress')]) : [] }));
+            index = (posts || []).map(p => ({ id: String(p.id), p, parts: svpOwnStatus(p) ? svpParts(p).map(c => [c, svWhoWaits(p, c) ? 'To do' : _calNormStatus(p[c + '_status'] || 'In Progress')]) : [] }));
         };
         const words = () => {
             if (made) return;
@@ -639,7 +640,7 @@ import { svpKName, svpSmmList, svpSmmReview } from './460-phone-kasper.js';
                     const un = _svpUnread(), cur = '', on = days.filter(d => said.every(w => d.has.includes(w)));
                     if (people.length) rows.push(`${hits.length || on.length || posts === undefined ? '<h3>Clients</h3>' : ''}${people.map(n => _svpClientRow(n, cur, un, 'is-s')).join('')}${hits.length ? '<h3>Posts</h3>' : ''}`);
                     for (const [, , x, part, inCap] of hits) {
-                        const s = part ? part[1] : _calNormStatus(x.p.status || 'In Progress');
+                        const at = _calNormStatus(x.p.status || 'In Progress'), s = part ? part[1] : at === 'In Progress' && x.parts.length && svpToDo(x.p, svpParts(x.p).filter(c => _calNormStatus(x.p[c + '_status'] || at) === at)) ? 'To do' : at;
                         rows.push(`<button type="button" class="svp-hit" data-p="${svpEsc(x.id)}"><span class="svp-pic"></span><span><b>${svpEsc(svpName(x.p))}</b>${inCap ? `<q>${svpEsc(cut(x.p, said))}</q>` : ''}<small>${svpTag(_calStatusLabel(s), s)}${svpEsc(svpWhen(x.p.scheduled_date, 'No date'))}</small></span></button>`);
                     }
                     if (on.length) rows.push(`${rows.length ? '<h3>On the calendar</h3>' : ''}${on.map(d => `<button type="button" class="svp-hit" data-d="${d.iso}"><span class="svp-pic is-sign">${svpIcon(d.icon, 24)}</span><span><b>${svpEsc(d.name)}</b><small>${svpEsc(d.sub + ', ' + svpWhen(d.iso))}</small></span></button>`).join('')}`);

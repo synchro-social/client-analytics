@@ -964,9 +964,12 @@ window.svpEarly = (function () {
         else pics.tiny(url).then(t => { if (t && !box._svpKey) box.style.setProperty('--svp-fog', t.fog); });
     }
     const first = () => { const w = E.client.trim().split(/\s+/); return /\.$/.test(w[0]) && w[1] ? w[0] + ' ' + w[1] : w[0]; };
+    // Nobody started it, as far as this browser knows (199 keeps the last answer): "To do", the same word the app draws next.
+    let begun = null;
+    const todo = id => { if (!begun) try { begun = new Map(JSON.parse(localStorage.getItem('syncview_who_state_v1') || '[]')); } catch (e) { begun = new Map(); } return !link && /^(triage|backlog|todo)$/.test(begun.get(said(id))); };
     function bar(p, c) {
-        const own = c === 'graphic' ? p.graphic_deliverable_id : c === 'video' ? p.video_deliverable_id : 'x', s0 = norm(p[c + '_status']), s = said(own) || /^(Approved|Scheduled|Posted)$/.test(s0) ? s0 : 'N/A', k = s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
-        return `<button type="button" class="svp-st" data-part="${c}"${said(own) ? '' : ' data-off'} style="--b:var(--cal-status-${k}-bg);--f:var(--cal-status-${k}-fg)">${icon(c, 22)}<span>${NAME[c]}</span><span>${esc(s === 'Client Approval' && E.client ? first() + ' Approval' : s)}</span></button>`;
+        const own = c === 'graphic' ? p.graphic_deliverable_id : c === 'video' ? p.video_deliverable_id : 'x', s0 = norm(p[c + '_status']), s = said(own) || /^(Approved|Scheduled|Posted)$/.test(s0) ? s0 : 'N/A', k = s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, ''), wait = s === 'In Progress' && todo(own);
+        return `<button type="button" class="svp-st" data-part="${c}"${said(own) ? '' : ' data-off'} style="${wait ? '--b:color-mix(in srgb, var(--cal-status-in-progress-bg) 34%, var(--white));--f:var(--text-primary)' : `--b:var(--cal-status-${k}-bg);--f:var(--cal-status-${k}-fg)`}">${icon(c, 22)}<span>${NAME[c]}</span><span>${esc(wait ? 'To do' : s === 'Client Approval' && E.client ? first() + ' Approval' : s)}</span></button>`;
     }
 
     /* ---- the Calendar's strip (420) ---- */

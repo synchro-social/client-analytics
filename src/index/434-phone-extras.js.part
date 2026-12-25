@@ -3,7 +3,7 @@ import { navTo } from './092-core-submit-form-navigation.js';
 import { _calIsTitleReviewOn, _prodCrosswalkVerdict } from './120-calendar-flags-write-repair.js';
 import { CAL_PLATFORMS, CAL_PLATFORM_BY_KEY, _calEnabledPlatforms, _calIsCollabOn, _calPendingEdits, _calPostPlatforms, _calSaveSettings, _calSetEnabledPlatforms, _calToggleCollabMode, _calTogglePostPlatform, _calToggleTitleReviewMode, _calYtTitleCanAdd, calClientSlug, calState } from './130-calendar-model-cache.js';
 import { svAssigneeWords } from './131-core-html.js';
-import { _calFilesEnsurePlans, _calFilesPlanUrl, _calFillComponent, _calFillSiblingId, _calFrameFolderEnsure, _calThumbnailFolderUrl, _calWorkEnsure, _thumbCompareClose, _thumbCompareEligiblePost, _thumbCompareOpen } from './160-calendar-organize-ui.js';
+import { _calFilesEnsurePlans, _calFilesPlanUrl, _calFillComponent, _calFillSiblingId, _calFolderOf, _calFrameFolderEnsure, _calThumbnailFolderUrl, _calWorkEnsure, _thumbCompareClose, _thumbCompareEligiblePost, _thumbCompareOpen } from './160-calendar-organize-ui.js';
 import { _calNoteEditBase } from './170-calendar-links-status.js';
 import { _calCloseCaptionPromptModal, _calOpenCaptionPromptModal, _calOpenThumbTitlePromptModal, _calOpenYtTitlePromptModal } from './180-calendar-native-post-media.js';
 import { svPromo } from './193-calendar-marks.js';
@@ -45,7 +45,8 @@ import { svpPostCame } from './440-phone-today.js';
         const link = (url, icon, words, small) => url ? `<a class="svp-row" href="${svpEsc(url)}" target="_blank" rel="noopener noreferrer">${svpIcon(icon)}<span>${words}${small ? `<small>${svpEsc(small)}</small>` : ''}</span></a>` : '';
         const files = () => {
             const F = _calFrameFolderEnsure(client) || {}, plans = _calFilesPlanBusy(), wait = `<div class="svp-row">${svpIcon('folder')}<span class="svp-skel"></span></div>`;
-            return link(svpUrl(F.raw), 'camera', 'Raw footage', F.rawFrom) + link(svpUrl(F.url), 'folder', 'Frame folder', F.urlFrom) + (F.busy && !F.raw && !F.url ? wait + wait : '')
+            const raw = _calFolderOf(p, F, 'raw'), frame = _calFolderOf(p, F, 'frame');      // this post's own batch first (160)
+            return link(svpUrl(raw.url), 'camera', 'Raw footage', raw.from) + link(svpUrl(frame.url), 'folder', 'Frame folder', frame.from) + (F.busy && !raw.url && !frame.url ? wait + wait : '')
                 + link(svpUrl(_calThumbnailFolderUrl(p, p.thumbnail_url)), 'graphic', 'Thumbnail folder') + (link(svpUrl(_calFilesPlanUrl()), 'film', 'Filming plan') || (plans ? wait : '')) + (_thumbCompareEligiblePost(p) ? svpRowHtml('compare', 'pair', 'Compare thumbnails').replace('</button>', `<i>${svpIcon('right', 22)}</i></button>`) : '');
         };
         svpSheet({ label: 'Work and files', post: p, cls: 'svp-wfiles', html: `<div class="svp-sh"><div><span class="svp-nm">Work and files</span><small>${svpEsc(svpName(p))}</small></div></div><div class="svp-box"><div></div><div></div></div>`,

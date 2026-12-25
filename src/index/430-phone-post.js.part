@@ -5,9 +5,9 @@ import { svFrameWarm } from './187-frame-viewer.js';
 import { _trlInherits, _trlPartShown, _trlShape, svTrialNotesCopy, svTrialNotesLetter, svTrialNotesPick, svTrialTabPost, svTrialTabReset } from './189-trial-reels-card.js';
 import { _calNotesWarm, _calOpenCommentCount } from './190-calendar-approval-comments.js';
 import { svCarouselFolderOf, svCarouselImageUrl, svCarouselList } from './191-carousel-preview.js';
-import { SV_POSTFORME_URL, svCardPostAgain, svCardPostState } from './198-card-posts.js';
+import { SV_POSTFORME_URL, svCardPostAgain, svCardPostState, svCardPostStop } from './198-card-posts.js';
 import { _isClientLink } from './260-production-refresh-boot.js';
-import { _svpWide, svpAll, svpBars, svpCalm, svpEsc, svpFinger, svpFogOn, svpGo, svpGoes, svpHang, svpHere, svpIcon, svpIso, svpLayer, svpMove, svpNow, svpOn, svpOne, svpPace, svpPicIn, svpPost, svpRatio, svpRoot, svpSay, svpSettle, svpSheet, svpToastAt, svpWhen } from './410-phone-base.js';
+import { SVP_MON, _svpWide, svpAll, svpBars, svpCalm, svpEsc, svpFinger, svpFogOn, svpGo, svpGoes, svpHang, svpHere, svpIcon, svpIso, svpLayer, svpMove, svpNow, svpOn, svpOne, svpPace, svpPicIn, svpPost, svpRatio, svpRoot, svpSay, svpSettle, svpSheet, svpToastAt, svpWhen } from './410-phone-base.js';
 import { SVP_SCRUB2, svpHasVideo, svpPlayer } from './412-phone-player.js';
 import { svpFix, svpHush, svpLine, svpTroubleHtml, svpVersionWish, svpWish } from './413-phone-unsaved.js';
 import { SVP_FIELD, svpDaySheet, svpName, svpOwnStatus, svpStatusSheet, svpText, svpVersionStatus, svpVersionText } from './415-phone-edit.js';
@@ -277,6 +277,8 @@ import { svpNotes, svpNotesNew, svpNotesStuck } from './435-phone-notes.js';
     function svpWent(p) {
         const s = svCardPostState(p);
         if (!s) return null;
+        // Changes were asked after it was planned, and it still goes out as it is (198): the tap asks what to do.
+        if (s.changed) return { bad: true, still: true, card: 'Still goes out', full: s.text.replace(/(\d+)\/(\d+)/, (all, m, d) => d + ' ' + SVP_MON[m - 1].slice(0, 3)) };
         const bad = s.stuck || s.failed.length > 0, lead = s.lead, day = s.at?.day, time = s.at?.time, today = day === svpIso(new Date()), out = lead.status === 'posted' ? 'Posted' : Date.parse(lead.due) > Date.now() ? 'Goes out' : '';
         if (bad) return { bad, stuck: s.stuck, failed: s.failed, card: s.stuck ? "Can't go out" : s.some ? 'Not on ' + _svpNet(lead).label : "Didn't go out", full: s.stuck ? 'Instagram signed out' : s.some ? `Didn't go out on ${_svpNet(lead).label}` : "Didn't go out" + (time ? ', ' + time.replace(' ', '\u00a0') : '') };
         const own = !day || day === svpWish(p, 'scheduled_date').slice(0, 10), icons = s.nets.map(n => _svpNet(n).icon || '').join('');
@@ -288,6 +290,7 @@ import { svpNotes, svpNotesNew, svpNotesStuck } from './435-phone-notes.js';
     function svpWentSheet(pid) {
         const p = svpPost(pid), w = p && svpWent(p);
         if (!w?.bad) return svpDaySheet(pid);
+        if (w.still) return svCardPostStop(p.id);
         const why = w.stuck ? "This post can't go out until this Instagram is connected again in Post for Me." : w.failed.map(n => { const on = _svpNet(n).label, why = n.error || 'No reason was given.'; return why.includes(on) ? why : `${on}: ${why}`; }).join('\n');
         svpSheet({ label: w.full, post: p, html: `<div class="svp-sh"><span class="svp-pic"></span><span>${svpEsc(w.full)}</span></div><div class="svp-ask"><p class="svp-why">${svpEsc(why)}</p><button type="button" class="svp-main1">${w.stuck ? 'Reconnect' : 'Publish a post'}</button><button type="button" class="svp-main2">${w.stuck ? 'Not now' : 'Change the day'}</button></div>`,
             wire(el, sheet) {
@@ -310,7 +313,7 @@ import { svpNotes, svpNotesNew, svpNotesStuck } from './435-phone-notes.js';
         if (!box.firstChild) box.innerHTML = `<h1><button type="button" data-a="name" dir="auto"></button></h1><div class="svp-when"><button type="button" class="svp-row" data-a="day">${svpIcon('cal')}<span></span><i>${svpIcon('right', 22)}</i></button><div class="svp-fixes"></div></div><div class="svp-tabs" hidden></div><div class="svp-bars"></div><div class="svp-title"></div><h2>Caption</h2><div class="svp-words is-cut" role="button" tabindex="0" aria-label="Change the caption"><p></p><button type="button" class="svp-more">Show all</button></div><div class="svp-cta"></div><div class="svp-line"></div><button type="button" class="svp-row" data-a="notes">${svpIcon('msg')}<span>Notes</span><em></em><i>${svpIcon('right', 22)}</i></button><button type="button" class="svp-row" data-a="more">${svpIcon('more')}<span>More</span><i>${svpIcon('right', 22)}</i></button>`;
         const put = (sel, html) => { const n = svpOne(sel, box); if (n._was !== html) { n._was = html; n.innerHTML = html; } };
         put('h1 button', `<span${svpColor(p)}>${svpEsc(name)}</span>`); const went = svpWent(p), bad = svpTroubleHtml(p.id);
-        put('[data-a=day] span', svpEsc(svpWhen(svpWish(p, 'scheduled_date').slice(0, 10))) + (went && !went.bad ? svpWentHtml(went, went.full) : '')); put('.svp-fixes', bad || (went?.bad ? svpLine('fail', 'data-went', went.full, went.stuck ? 'Reconnect' : 'Try again') : ''));
+        put('[data-a=day] span', svpEsc(svpWhen(svpWish(p, 'scheduled_date').slice(0, 10))) + (went && !went.bad ? svpWentHtml(went, went.full) : '')); put('.svp-fixes', bad || (went?.bad ? svpLine('fail', 'data-went', went.full, went.stuck ? 'Reconnect' : went.still ? 'Choose' : 'Try again') : ''));
         const ver = _svpVer(p), bars = ver ? _svpVerBars(p, ver) : svpBars(p), bh = svpOne('.svp-bars', box);
         const tabs = svpOne('.svp-tabs', box); tabs.hidden = !ver;
         if (ver) put('.svp-tabs', svpVersions(p).map(v => `<button type="button" data-ver="${svpEsc(v.letter)}"${v.letter === ver.letter ? ' aria-current="true"' : ''}>Video ${svpEsc(v.letter)}</button>`).join(''));

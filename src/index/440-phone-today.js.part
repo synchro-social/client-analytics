@@ -39,7 +39,7 @@ import { svpFace } from './450-phone-menu.js';
         const still = r => String(r.card_id || '') !== w.pid || r.client_slug !== w.slug || r.trialV2 || r.trialWaits || r.status !== 'smm_approval' || _calNormStatus(p[(r.team === 'video' ? 'video' : 'graphic') + '_status']) === 'For SMM Approval';
         return { ...d, posts: d.posts.map(mix), capTweaks: (d.capTweaks || []).map(mix), open: d.open.filter(still) };
     }
-    const SVP_TDY_JOBS = { failed: "Didn't go out", approve: 'Approve', links: 'Links', captions: 'Captions', schedule: 'Schedule' };
+    const SVP_TDY_JOBS = { still: 'Still going out', failed: "Didn't go out", approve: 'Approve', links: 'Links', captions: 'Captions', schedule: 'Schedule' };
     function _svpTdyRows(d) {
         const jobs = Object.fromEntries(_tdyJobs(d).map(j => [j.key, j.rows])), by = new Map(), names = d.names, cards = _svpTdy.cards;
         (d.posts || []).forEach(p => cards.set(_svpCardKey(p.client, p.id), p));
@@ -50,12 +50,16 @@ import { svpFace } from './450-phone-menu.js';
             if (!x.at) x.at = at;
             return x;
         };
-        // Did not go out (097): first of all, whatever else the post still needs. One marked Posted by hand a moment ago is done.
+        // Changes were asked, and it still goes out as it is; then what did not go out (097): first of all, whatever else the
+        // post still needs. One marked Posted by hand a moment ago is done.
         const went = _svpTdy.went, now = went && Date.now() < went.till && calState.client === went.name && svpPost(went.pid);
-        (jobs.failed || []).forEach(({ f }) => {
+        for (const job of ['still', 'failed']) (jobs[job] || []).forEach(({ f }) => {
             if (now && went.pid === String(f.id) && went.slug === f.client && /^posted$/i.test(now.status || '')) return;
-            const s = svNotOutWords(f.nets), x = row(f.client, f.id, '', '', f.name || 'Untitled post');
-            x.jobs.push('failed'); Object.assign(x, { bad: [s.nets, s.when].filter(Boolean).join(', '), note: s.why, act: 'again' });
+            const s = svNotOutWords(f.nets), x = row(f.client, f.id, '', '', f.name || 'Untitled post'), at = [s.nets, s.when].filter(Boolean).join(', ');
+            x.jobs.push(job);
+            if (x.bad) return;
+            Object.assign(x, job === 'failed' ? { bad: "Didn't go out", at2: at, note: s.why, act: 'again' }
+                : { bad: 'Still going out', at2: at, note: (f.by === 'client' ? 'Client: ' : '') + (f.text || (f.by === 'client' ? 'asked for changes' : 'Changes were asked')), pair: ['letgo', 'stop'] });
         });
         const parts = new Map();
         jobs.approve.forEach(({ r, at }) => {
@@ -68,14 +72,14 @@ import { svpFace } from './450-phone-menu.js';
         of(jobs.links, 'links', p => { const g = _calSmmMediaGap(p) || {}; return ['Add the ' + _svpAnd(g.video && 'video', g.thumb && 'thumbnail') + ' link', 'In Progress']; });
         of(jobs.captions, 'captions', (p, o) => o.tweak ? ['Change the caption', 'Tweaks Needed'] : ['Write the caption', 'In Progress']);
         of(jobs.schedule, 'schedule', () => ['Not scheduled', 'Approved']);
-        const need = [...by.values()].map((x, i) => [x, i]).sort((a, b) => !a[0].bad - !b[0].bad || !a[0].at - !b[0].at || String(a[0].at).localeCompare(String(b[0].at)) || a[1] - b[1]).map(a => a[0]);
+        const need = [...by.values()].map((x, i) => [x, i]).sort((a, b) => !a[0].pair - !b[0].pair || !a[0].bad - !b[0].bad || !a[0].at - !b[0].at || String(a[0].at).localeCompare(String(b[0].at)) || a[1] - b[1]).map(a => a[0]);
         need.forEach(x => { x.when = _svpNear(x.at); });
         // Going out: a post that is already above is not said twice, it only gets the button that belongs to it.
         const go = _tdyGoList(d), out = [];
         const AS = { scheduled: 'Scheduled', tweaks: 'Tweaks Needed', making: 'In Progress', smm: 'For SMM Approval', kasper: 'Kasper Approval', client: 'Client Approval', approved: 'Approved' };
         go.forEach(({ p, s }) => {
             const k = _svpCardKey(p.client, p.id), above = by.get(k), act = s.act === 'remind' && !_syncviewStaffCan('notify-client') ? '' : /^(remind|ping|schedule)$/.test(s.act) ? s.act : '';
-            if (above) { if (act) above.act ||= act; return; }
+            if (above) { if (act && !above.pair) above.act ||= act; return; }
             const day = _tdyBand(p.scheduled_date).text;
             out.push({ k, slug: p.client, id: p.id, client: names[p.client] || p.client, name: p.name || 'Untitled post', when: day === 'Today' || day === 'Tomorrow' ? day : svpWhen(p.scheduled_date).split(' ')[0], tags: [[s.head, AS[s.key] || 'In Progress']], sub: s.key === 'approved' ? '' : String(s.sub || '').replace(/^.*changes since (.*) ago$/i, '$1'), act });
         });
@@ -88,9 +92,9 @@ import { svpFace } from './450-phone-menu.js';
     function _svpTdyWork(d) {
         const q = _tdyEditorQueue(d), SAY = { tweak: ['Changes asked', 'Tweaks Needed'], in_progress: ['In progress', 'In Progress'] };
         return q.map((r, i) => {
-            const k = r.origin === 'calendar' && r.card_id ? _svpCardKey(r.client_slug, r.card_id) : '', say = SAY[r.status] || ['To do', 'N/A'];
+            const k = r.origin === 'calendar' && r.card_id ? _svpCardKey(r.client_slug, r.card_id) : '', say = SAY[r.status] || ['To do', 'N/A'], ask = (d.words || {})[r.id];     // what was asked (097)
             return { k: 'e:' + r.id, sync: r.id, pic: k, slug: r.client_slug, client: d.names[r.client_slug] || r.client_slug || '', name: _svpTdy.cards.get(k)?.name || _svpWorkName(r.title), when: _svpNear(r.due_date), jobs: [],
-                tags: [...(d.urgent.includes(r.id) ? [['Urgent', 'Tweaks Needed']] : []), [(r.trialAsk || []).length ? _tdyAsked(r).replace(/^\W+c/, 'C') : say[0], say[1]]], act: !i && q.length > 1 ? 'skip' : '' };
+                tags: [...(d.urgent.includes(r.id) ? [['Urgent', 'Tweaks Needed']] : []), [(r.trialAsk || []).length ? _tdyAsked(r).replace(/^\W+c/, 'C') : ask?.more ? ask.more + 1 + ' changes asked' : say[0], say[1]]], note: ask ? '\u201c' + ask.line + '\u201d' : '', act: !i && q.length > 1 ? 'skip' : '' };
         });
     }
     /* The messages and the time off come a moment after the posts. Until they are in, or for 4 seconds, grey rows stand from
@@ -123,13 +127,13 @@ import { svpFace } from './450-phone-menu.js';
     }
 
     /* ---- the list, as html ---- */
-    const SVP_TDY_ACT = { again: 'Try again', remind: 'Remind client', ping: 'Ping editor', schedule: 'Schedule', skip: 'Skip' };
+    const SVP_TDY_ACT = { again: 'Try again', remind: 'Remind client', ping: 'Ping editor', schedule: 'Schedule', skip: 'Skip', letgo: 'Let it go out', stop: 'Cancel post' };
     function _svpTdyRow(x, small) {
         _svpTdy.rows.set(x.k, x);
-        const say = [x.client, x.name, x.when, x.bad && "Didn't go out", x.bad, ...x.tags.map(t => t[0]), x.sub, x.note].filter(Boolean).join(', ');
-        const act = x.act ? `<button type="button" class="svp-ta" data-act="${x.act}">${SVP_TDY_ACT[x.act]}</button>` : '';
+        const say = [x.client, x.name, x.when, x.bad, x.at2, ...x.tags.map(t => t[0]), x.sub, x.note].filter(Boolean).join(', ');
+        const btn = a => `<button type="button" class="svp-ta" data-act="${a}">${SVP_TDY_ACT[a]}</button>`, act = x.act ? btn(x.act) : '';
         return `<div class="svp-tr${small ? ' is-s' : ''}" data-k="${svpEsc(x.k)}"><button type="button" class="svp-tb" data-open aria-label="${svpEsc(say)}"></button><span class="svp-tile"><span class="svp-pic" data-pic="${svpEsc(x.pic ?? (x.id ? _svpCardKey(x.slug, x.id) : ''))}"></span><i>${svpIcon('graphic', small ? 22 : 28)}</i></span>`
-            + `<div class="svp-tw"><span class="svp-tc"><span>${svpEsc(x.client)}</span>${x.when ? `<em${x.when === 'Late' ? ' class="is-bad"' : ''}>${svpEsc(x.when)}</em>` : ''}</span><b>${svpEsc(x.name)}</b>${x.bad || x.tags.length ? `<span class="svp-tgl"><span class="svp-tgs">${x.bad ? `<span class="svp-went is-bad">Didn't go out</span>` : ''}${x.tags.map(t => svpTag(t[0], t[1])).join('')}${x.sub ? `<small>${svpEsc(x.sub)}</small>` : ''}</span>${act}</span>` : ''}${x.bad ? `<small class="svp-tn">${svpEsc(x.bad)}</small>` : ''}${x.note ? `<small class="svp-tn">${svpEsc(x.note)}</small>` : ''}</div>${x.unread ? '<span class="svp-new"></span>' : ''}</div>`;
+            + `<div class="svp-tw"><span class="svp-tc"><span>${svpEsc(x.client)}</span>${x.when ? `<em${x.when === 'Late' ? ' class="is-bad"' : ''}>${svpEsc(x.when)}</em>` : ''}</span><b>${svpEsc(x.name)}</b>${x.bad || x.tags.length ? `<span class="svp-tgl"><span class="svp-tgs">${x.bad ? `<span class="svp-went is-bad">${x.bad}</span>` : ''}${x.tags.map(t => svpTag(t[0], t[1])).join('')}${x.sub ? `<small>${svpEsc(x.sub)}</small>` : ''}</span>${act}</span>` : ''}${x.at2 ? `<small class="svp-tn">${svpEsc(x.at2)}</small>` : ''}${x.note ? `<small class="svp-tn">${svpEsc(x.note)}</small>` : ''}${x.pair ? `<span class="svp-tp2">${x.pair.map(btn).join('')}</span>` : ''}</div>${x.unread ? '<span class="svp-new"></span>' : ''}</div>`;
     }
     const _svpTdyHead = (words, right = '') => `<h2 data-k="h:${svpEsc(words)}">${svpEsc(words)}${right ? `<span>${svpEsc(right)}</span>` : ''}</h2>`;
     // A long list shows its first rows. Two or fewer hidden rows are simply shown.
@@ -391,6 +395,7 @@ import { svpFace } from './450-phone-menu.js';
                 else if (at('[data-job]')) _svpTdyJob(at('[data-job]'));
                 else if (at('[data-done]')) { S.done = !S.done; _svpTdyShow(); }
                 else if (at('[data-client]')) { const n = at('[data-client]').dataset.client; svpGo('calendar', () => svSharedClientNote(n)); }
+                else if (act?.dataset.act === 'letgo') { svpSay('Saving your answer'); _tdyGoAct(e, 'letgo', row.slug, row.id); }      // the row goes when it is in
                 else if (act && row) act.dataset.act === 'skip' ? _tdySkip(row.sync) : _tdyGoAct({ currentTarget: act, target: act, preventDefault() {}, stopPropagation() {} }, act.dataset.act, row.slug, row.id);
                 else if (row && at('[data-open]')) { if (row.talk) { window.svpTell('talk', row.talk); svpGo('messages'); Promise.resolve().then(() => { if (svpHere() === 'messages') window.svpStep.whole({ talk: row.talk }, () => window.svpTell('talk', '')); }); } else if (row.id) svpTodayOpen(row, svpOne('.svp-pic', at('.svp-tr'))); else svpWorkOpen(row.sync); }
             });

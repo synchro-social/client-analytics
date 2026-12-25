@@ -8,6 +8,7 @@ import { _calDeriveThumbInfo, _calRenderBody, _calRenderShell, _calStatusLabel }
 import { _calClientThumbLocked, _calStatusSlug } from './170-calendar-links-status.js';
 import { COMP_LABELS } from './180-calendar-native-post-media.js';
 import { svCarouselLook } from './191-carousel-preview.js';
+import { svWhoHtml, svWhoWaits } from './199-who-has-it.js';
 import { _isClientLink, _syncviewClientEntryCapability } from './260-production-refresh-boot.js';
 import { _kasperGotoTab, _kasperState } from './305-core-kasper-shared.js';
 import { svpHush } from './413-phone-unsaved.js';
@@ -160,11 +161,16 @@ import { svpRimSet } from './450-phone-menu.js';
     const svpSettle = (ms = 340) => { _svpCalmUntil = performance.now() + (svpCalm.matches ? 60 : ms); };
 
     /* ---- status: words, colours, bars ---- */
-    const svpSkin = s => { const k = _calStatusSlug(s || 'In Progress'); return `--b:var(--cal-status-${k}-bg);--f:var(--cal-status-${k}-fg)`; };
+    // To do: nobody started it (199), so it is paler than In Progress, as on a computer.
+    const svpSkin = s => { if (s === 'To do') return '--b:color-mix(in srgb, var(--cal-status-in-progress-bg) 34%, var(--white));--f:var(--text-primary)'; const k = _calStatusSlug(s || 'In Progress'); return `--b:var(--cal-status-${k}-bg);--f:var(--cal-status-${k}-fg)`; };
     const svpParts = p => (_calComponentsFor(p) || CAL_COMPONENTS);
     const svpShown = (p, comp) => _calPillDisplayStatus(p, comp, _calNormStatus(p[comp + '_status']));
-    const svpBar = (p, comp) => { const s = svpShown(p, comp); return `<button type="button" class="svp-st" data-part="${comp}"${_calCompLinked(p, comp) ? '' : ' data-off'} style="${svpSkin(s)}">${svpIcon(comp, 22)}<span>${COMP_LABELS[comp]}</span><span>${svpEsc(_calStatusLabel(s))}</span></button>`; };
-    const svpBars = p => svpParts(p).map(c => svpBar(p, c)).join('');
+    const svpWord = (p, comp) => svWhoWaits(p, comp) ? 'To do' : svpShown(p, comp);
+    // Nobody started any of these parts (each In Progress). A caption has no task, so it has no say in it (180).
+    const svpToDo = (p, comps) => { const of = comps.filter(c => c === 'video' || c === 'graphic'); return of.length > 0 && of.every(c => svWhoWaits(p, c)); };
+    const svpBar = (p, comp) => { const s = svpWord(p, comp); return `<button type="button" class="svp-st" data-part="${comp}"${_calCompLinked(p, comp) ? '' : ' data-off'} style="${svpSkin(s)}">${svpIcon(comp, 22)}<span>${COMP_LABELS[comp]}</span><span>${svpEsc(_calStatusLabel(s))}</span></button>`; };
+    const svpAskWho = p => { if (!_isClientLink) for (const c of ['video', 'graphic']) svWhoHtml(p, c); };      // read who works on it: Archive says so (180)
+    const svpBars = p => svpAskWho(p) || svpParts(p).map(c => svpBar(p, c)).join('');
     const svpTag = (words, status) => `<span class="svp-tag" style="${svpSkin(status)}">${svpEsc(words)}</span>`;
 
     /* ---- pictures. A post keeps only a link; every address is worked out from it (160). ---- */
@@ -202,7 +208,7 @@ import { svpRimSet } from './450-phone-menu.js';
 
     /* ---- the small message at the bottom. One at a time (040); the app's own go through the same box. ---- */
     const svpSay = (words, label, fn, ms) => showToast(words, label ? { actionLabel: label, onAction: fn, duration: ms || 6000 } : { duration: ms || 2400 });
-    /* How high it stands, in px, or a function that measures it. Measured only when there is one (040 tells 'toast'), once per picture on screen, and written
+    /* How high it stands, in px, or a function that measures it ([how high, where it ends on the right] when it may not stand in the middle). Measured only when there is one (040 tells 'toast'), once per picture on screen, and written
        on its own box: a value on the whole page makes a slow phone work out the whole page again. */
     let _svpTb = 92, _svpTbRaf = 0;
     /* With a sheet or a page on top it stands just above that sheet, or above the line at the foot of that page; else where the screen itself says. */
@@ -213,14 +219,19 @@ import { svpRimSet } from './450-phone-menu.js';
         const y = Math.max(0, innerHeight - root.getBoundingClientRect().bottom) + (foot ? root.clientHeight - foot.offsetTop - safe + 10 : 18);
         return Math.round(Math.min(y, innerHeight - safe - box.offsetHeight - 10));
     };
-    const _svpToastPut = () => { _svpTbRaf ||= requestAnimationFrame(() => { _svpTbRaf = 0; const all = document.querySelectorAll('body > .sv-toast'); if (!all.length) return; const v = _svpToastY(all[all.length - 1]) + 'px'; all.forEach(el => _svpToastTo(el, v)); }); };
+    const _svpToastPut = () => { _svpTbRaf ||= requestAnimationFrame(() => { _svpTbRaf = 0; const all = document.querySelectorAll('body > .sv-toast'); if (!all.length) return; const [y, end] = [_svpToastY(all[all.length - 1])].flat(); all.forEach(el => _svpToastTo(el, y + 'px', end)); }); };
     /* A message that can be seen never jumps to another place: it fades out where it is and in again there. One that is
        leaving stays where it is. Only beside a panel under the finger does it go along (with). */
     let _svpTbWith = false;
-    function _svpToastTo(el, v) {
+    function _svpToastTo(el, v, end) {
         const was = el.style.getPropertyValue('--svp-tb');
-        if (was === v || (was && el !== _toastEl) || el._svpAway) return;
-        if (!was || _svpTbWith || !el.classList.contains('show')) { el.style.setProperty('--svp-tb', v); return; }
+        if ((was === v && el._svpEnd === end) || (was && el !== _toastEl) || el._svpAway) return;
+        if (!was || _svpTbWith || !el.classList.contains('show')) {
+            el.style.setProperty('--svp-tb', v);
+            el.classList.toggle('is-side', !!(el._svpEnd = end));
+            if (end) el.style.setProperty('--svp-te', Math.round(end) + 'px');
+            return;
+        }
         const out = el._svpAway = svpMove(el, [{ opacity: 1 }, { opacity: 0 }], 120);
         out.finished.then(() => {
             if (el !== _toastEl) return;
@@ -533,9 +544,10 @@ import { svpRimSet } from './450-phone-menu.js';
            of the old app: the menu under a Back button stays shut. Only Back may be tapped again and again. A double tap is quick
            (400 ms, by the time of the fingers, not of our work) and stays on its place (20 px), and a third quick tap belongs to it
            too. Up to 500 ms it still is one where its box has gone, or on the very same spot (8 px) of a box that came up, or of a
-           question that took the place of the rows (svp-ask): what lies there saves at once. From a status to the next status bar,
-           and on from there, 350 ms is enough: the parts of a post are set one after the other, and on some phones all that lies
-           on one spot. Any other tap is meant, and always counts. */
+           question that took the place of the rows (svp-ask): what lies there saves at once. The same on a page that swaps what it
+           shows (Workload: a person's row, then their videos). From a status to the next status bar 350 ms is enough: the parts
+           of a post are set one after the other. And 400 from there when all that lies on one spot, as on some phones.
+           Any other tap is meant, and always counts. The place is the finger's own: chromium moves a click to the nearest button. */
         const boxOf = n => {
             const own = n.closest?.('#svp > *');
             if (own) return own.matches('.svp-main, .svp-top, .svp-bar') ? null : own;
@@ -543,15 +555,18 @@ import { svpRimSet } from './450-phone-menu.js';
             for (; n && n.nodeType === 1 && n !== document.body; n = n.parentElement) if (n.matches('dialog') || getComputedStyle(n).position === 'fixed') box = n;
             return box;
         };
+        const away = n => !(n.isConnected && n.dataset.gone === undefined && (n.checkVisibility ? n.checkVisibility({ opacityProperty: true, visibilityProperty: true }) : n.offsetWidth));
+        let up = null;
+        addEventListener('pointerup', e => { up = e; }, true);
         addEventListener('click', e => {
             if (!svpReal(e)) return;
-            const x = e.clientX, y = e.clientY, now = e.timeStamp, T = _svpTapAt, box = boxOf(e.target), back = !!e.target.closest?.('[data-svp=back]'), in_ = n => { const r = n.getBoundingClientRect(); return x >= r.left && x <= r.right && y >= r.top && y <= r.bottom; };
-            const was = T.box, left = was && !(was.isConnected && was.dataset.gone === undefined && (was.checkVisibility ? was.checkVisibility({ opacityProperty: true, visibilityProperty: true }) : was.offsetWidth));
+            const { clientX: x, clientY: y } = up && e.timeStamp - up.timeStamp < 500 ? up : e, now = e.timeStamp, T = _svpTapAt, box = boxOf(e.target), on = e.target.closest?.('button, a, [role=button]') || e.target, back = !!e.target.closest?.('[data-svp=back]'), in_ = n => { const r = n.getBoundingClientRect(); return x >= r.left && x <= r.right && y >= r.top && y <= r.bottom; };
+            const was = T.box, swap = !was && !box && T.on && T.on.className !== on.className && away(T.on), left = swap || (was && away(was));
             const ms = now - T.at, off = Math.hypot(x - T.x, y - T.y), next = ms < 500 && T.pick && !!e.target.closest?.('.svp-st');
-            const ask = !!e.target.closest?.('.svp-ask'), twice = (was !== box || T.ask !== ask) && !(back && T.back) && off < 20 && ms < (next || T.next ? 350 : left || off < 8 ? 500 : 400);
+            const ask = !!e.target.closest?.('.svp-ask'), twice = (was !== box || swap || T.ask !== ask) && !(back && T.back) && off < 20 && ms < (next ? 350 : T.next ? 400 : left || off < 8 ? 500 : 400);
             if (twice && ms < 400) T.at = now;
             if (twice || svpAll('[data-gone]:not(.svp-scrim)').some(in_)) { e.stopImmediatePropagation(); e.preventDefault(); return; }
-            _svpTapAt = { x, y, at: now, box, back, ask, next, pick: !!e.target.closest?.('.svp-pick') };
+            _svpTapAt = { x, y, at: now, on, box, back, ask, next: next && off < 20, pick: !!e.target.closest?.('.svp-pick') };
         }, true);
         // The same for a box of the app's own, outside #svp (480): the second tap is not a tap beside it. Its buttons answer a little earlier.
         addEventListener('click', e => { const box = '.confirm-overlay, dialog'; if (performance.now() < _svpCalmUntil - (e.target.matches?.(box) ? 0 : 230) && e.isTrusted && e.target.closest?.(box)) { e.stopPropagation(); e.preventDefault(); } }, true);
@@ -587,4 +602,4 @@ import { svpRimSet } from './450-phone-menu.js';
         else if (document.getElementById('content')?.childElementCount) navTo(currentNav, false);
     }
     svAreaRegister('phone', { start: _svpStart, stop: _svpStop });
-export { SVP_ICON, SVP_MON, _svpBarOn, _svpInert, _svpLayers, _svpRoute, _svpViews, _svpWide, svpAll, svpAsk, svpAt, svpBack, svpBars, svpCalm, svpEsc, svpFinger, svpFogOn, svpGo, svpGoAdmin, svpGoes, svpHang, svpHead, svpHere, svpIcon, svpIso, svpLayer, svpMove, svpNow, svpOn, svpOne, svpPace, svpPage, svpParts, svpPicFit, svpPicIn, svpPicUrl, svpPost, svpPull, svpRatio, svpReal, svpRolls, svpRoot, svpSay, svpSettle, svpSheet, svpShown, svpSkin, svpSoft, svpStopped, svpTabIn, svpTabTo, svpTag, svpToastAt, svpView, svpWhen };
+export { SVP_ICON, SVP_MON, _svpBarOn, _svpInert, _svpLayers, _svpRoute, _svpViews, _svpWide, svpAll, svpAsk, svpAskWho, svpAt, svpBack, svpBars, svpCalm, svpEsc, svpFinger, svpFogOn, svpGo, svpGoAdmin, svpGoes, svpHang, svpHead, svpHere, svpIcon, svpIso, svpLayer, svpMove, svpNow, svpOn, svpOne, svpPace, svpPage, svpParts, svpPicFit, svpPicIn, svpPicUrl, svpPost, svpPull, svpRatio, svpReal, svpRolls, svpRoot, svpSay, svpSettle, svpSheet, svpShown, svpSkin, svpSoft, svpStopped, svpTabIn, svpTabTo, svpTag, svpToDo, svpToastAt, svpView, svpWhen };
