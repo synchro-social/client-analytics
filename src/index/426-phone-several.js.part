@@ -90,7 +90,7 @@ import { svpAskOurs, svpHue, svpRowHtml } from './432-phone-more.js';
     let _svpHold1 = null, _svpSevQuiet = 0;
     const _svpHoldEnd = () => { clearTimeout(_svpHold1?.t); _svpHold1 = null; };
     document.addEventListener('pointerdown', e => {
-        _svpHoldEnd();
+        _svpHoldEnd(); if (e.isPrimary) _svpSevQuiet = 0;      // a new tap: a hold that ended with a movement was not followed by a click
         const at = e.isPrimary && e.pointerType !== 'mouse' && !svpStopped() && _svpSevAt(e);
         if (!at || !at.ids.length) return;
         _svpHold1 = { x: e.clientX, y: e.clientY, t: setTimeout(() => { _svpHold1 = null; _svpSevQuiet = performance.now() + 700; navigator.vibrate?.(12); if (at.day) svpMonthDay(at.day, true); if (at.un && !_svpSev.on) svpBack(); svpSelect(...at.ids); if (at.un) svpNoDate(); }, 460) };

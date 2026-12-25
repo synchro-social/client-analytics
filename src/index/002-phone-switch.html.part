@@ -165,7 +165,7 @@
             if (!window.svPhoneNew()) return;
             // Did the browser slide the page away itself (an iPhone's swipe from the edge)? Then ours goes at once: no second movement (450).
             var slid = !!window.svpStep.slid && window.svpStep.slid(e);
-            // A second, impatient Back while the first one is still closing something: stay where the first one led.
+            // A Back while something is still closing, by a Back before it or by a tap: it was meant for that. Stay where that led.
             if (shut && !stay && !stack.length && (now - shut < 340 || document.querySelector('#svp > [data-gone]'))) { shut = 0; e.stopImmediatePropagation(); go(1); return; }
             if (stack.length && n < stack.length) {
                 shut = now;
@@ -186,9 +186,12 @@
                 stack.push(close); even();
             },
             // close(from): the top step, or every step above and including that one
-            close: function (from) { var i = from ? stack.indexOf(from) : stack.length - 1; if (i < 0) return; while (stack.length > i) pop('close'); even(); },
+            close: function (from) { var i = from ? stack.indexOf(from) : stack.length - 1; if (i < 0) return; shut = performance.now(); while (stack.length > i) pop('close'); even(); },
             // go somewhere else only when every step is closed in the browser too
             leave: function (fn) { flat = true; while (stack.length) pop('leave'); then.push(fn); even(); },
+            // the top step alone, by a finger or a button of ours. With nothing open nothing happens: only the phone's own Back leaves a page
+            back: function () { if (stack.length) { pop('back'); even(); } },
+            top: function () { return stack[stack.length - 1]; },
             size: function () { return stack.length; },
             // The page just opened is itself the step of what comes on it. gone(how): the person did not wait for it.
             whole: function (at, gone) { stack.push(waits = gone); note({ svp: 1, at: Object.assign({ whole: true }, at) }); },
