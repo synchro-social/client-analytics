@@ -9,6 +9,7 @@
  *   E Google's script blocked: the card says so and shows the role key and code
  *   F Preview: a listed person moves over from their staff menu; anybody else sees nothing of it
  *   G Emergency codes: made, shown once, cancelled; only for an admin with a pass
+ *   J A long team list: nothing cut off, no blank space under it
  *   I With the switch off a code still opens the app
  *   H Signing out cancels the pass
  *
@@ -35,7 +36,7 @@ const ok = (c, m) => { if (c) console.log('  ok  ' + m); else { failures++; cons
 (async () => {
   const server = await serveStatic(), base = 'http://127.0.0.1:' + server.address().port;
   const browser = await chromium.launch();
-  async function world({ flag, gsi = 'ok', identity, phone, dark } = {}) {
+  async function world({ flag, gsi = 'ok', identity, phone, dark, team = 2 } = {}) {
     const w = { signIn: [], gsi: 0, codes: [], flag };
     const ctx = await browser.newContext({ viewport: phone ? { width: 390, height: 844 } : { width: 1280, height: 860 }, deviceScaleFactor: SHOTS ? 2 : 1, colorScheme: dark ? 'dark' : 'light' });
     await ctx.grantPermissions(['clipboard-read', 'clipboard-write'], { origin: base });
@@ -53,7 +54,7 @@ const ok = (c, m) => { if (c) console.log('  ok  ' + m); else { failures++; cons
       if (q.method() === 'OPTIONS') return r.fulfill({ status: 204, headers: CORS });
       if (url.startsWith('https://accounts.google.com/gsi/client')) { w.gsi++; return gsi === 'ok' ? r.fulfill({ contentType: 'text/javascript', body: GSI }) : r.abort(); }
       if (url.includes('key=eq.staff_google_sign_in')) return w.flag === 'down' ? r.abort() : send(w.flag ? [{ value: w.flag }] : []);
-      if (url.includes('/rest/v1/team_members')) return send([BOSS, EDITOR]);
+      if (url.includes('/rest/v1/team_members')) return send([BOSS, EDITOR].concat(Array.from({ length: team - 2 }, (_, i) => ({ ...EDITOR, id: 'fixture-' + i, name: 'Fixture Person ' + i }))));
       if (url.includes('/functions/v1/key-verify')) {
         const b = JSON.parse(q.postData() || '{}'), who = person(q.headers()['x-syncview-key'] || b.key);
         return who ? send({ ok: true, role: who.role === 'admin' ? 'admin' : 'creative', member: who }) : send({ ok: false }, 401);
@@ -193,31 +194,46 @@ const ok = (c, m) => { if (c) console.log('  ok  ' + m); else { failures++; cons
       await w.menu();
       ok(!(await seen(w, '#staffGoogleMenuItem')), 'G already on Google: not offered again');
       await w.page.click('#staffCodesMenuItem');
-      await w.page.waitForSelector('.staff-code-none');
-      await w.page.click('#staffCodeAdd');
-      ok(/Choose a person/.test(await w.page.textContent('#staffCodesBody [role="alert"]')), 'G asks for a person first');
+      await w.page.waitForSelector('.staff-code-person b');
+      ok((await w.page.locator('.staff-code-person b').allTextContents()).join() === [BOSS.name, EDITOR.name].join(), 'G everybody on the team list is there');
       await w.page.focus('#staffCodesClose'); await w.page.keyboard.press('Tab');
       ok(await w.page.evaluate(() => document.querySelector('#staffCodesOverlay').contains(document.activeElement)), 'G Tab stays in the window');
-      await w.page.click('#staffCodeMemberBtn');
-      await w.page.click('[data-cc-select-option][data-value="' + EDITOR.id + '"]');
-      await w.page.click('#staffCodeAdd');
+      await w.page.click('[aria-label="Make a code for ' + EDITOR.name + '"]');
       await w.page.waitForSelector('#staffCodeFresh');
-      await w.page.waitForSelector('.staff-code-row');
+      ok(await w.page.textContent('.staff-code-person b') === EDITOR.name && await w.page.locator('.staff-code-person').first().locator('.is-code').count() === 1, 'G who has a code comes first');
+      ok(await w.page.evaluate(() => document.activeElement.id === 'staffCodeCopy'), 'G Copy is next');
       ok(await w.page.textContent('#staffCodeFresh') === CODE && w.signIn.find(x => x.action === 'code_add').member_id === EDITOR.id, 'G the code is shown, for the person chosen');
-      await w.page.click('.staff-code-fresh button');
+      await w.page.click('#staffCodeCopy');
       ok(await w.page.evaluate(() => navigator.clipboard.readText()) === CODE, 'G Copy copies it');
       await w.shot('7-codes');
       await w.page.click('#staffCodesClose');
       await w.menu(); await w.page.click('#staffCodesMenuItem');
-      await w.page.waitForSelector('.staff-code-row');
+      await w.page.waitForSelector('.is-code');
       ok(!(await w.page.content()).includes(CODE), 'G opened again, the code is not shown any more');
-      await w.page.click('.staff-code-row button');
-      await w.page.waitForSelector('.staff-code-none');
+      await w.page.click('.staff-code-cancel');
+      await w.page.waitForSelector('.is-code', { state: 'detached' });
       ok(w.codes.length === 0, 'G Cancel cancels it');
       await w.page.keyboard.press('Escape');
       ok(!(await seen(w, '#staffCodesOverlay')), 'G Escape closes');
       ok(!w.errors.length, 'G no errors ' + w.errors.join(' | '));
       await w.close();
+    },
+    /* A long team list (owner, 25 Dec 2026: the list of people was cut off and the window scrolled down to nothing). */
+    async J() {
+      for (const phone of [false, true]) {
+        const w = await world({ flag: PREVIEW, identity: boss(PASS), phone, team: 14 });
+        await w.page.waitForFunction(() => !document.documentElement.classList.contains('boot-gate') && document.querySelector('#headerMenuButton.is-valid'));
+        await w.page.evaluate(() => svCodesOpen());
+        await w.page.waitForSelector('.staff-code-person b');
+        const at = await w.page.evaluate(() => {
+          const card = document.querySelector('.staff-codes-card'), list = document.querySelector('.staff-code-list'), box = e => e.getBoundingClientRect();
+          list.scrollTop = 1e6;
+          const last = box(list.lastElementChild), l = box(list), c = box(card), close = box(document.querySelector('#staffCodesClose'));
+          return { still: card.scrollHeight <= card.clientHeight, gap: Math.round(l.bottom - last.bottom), fits: c.top >= 0 && c.bottom <= innerHeight && close.bottom < c.bottom, wide: list.scrollWidth <= list.clientWidth };
+        });
+        ok(at.still && at.fits && at.wide && Math.abs(at.gap) <= 2, 'J ' + (phone ? 'phone' : 'desktop') + ': only the list scrolls, to its last person and no further ' + JSON.stringify(at));
+        await w.close();
+      }
     },
     async H() {
       const w = await world({ flag: ON, identity: boss(PASS), dark: true });

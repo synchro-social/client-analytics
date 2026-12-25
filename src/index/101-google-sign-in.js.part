@@ -5,8 +5,7 @@ import {
   _syncviewStaffIdentityForHeaders, _syncviewStaffRoster
 } from './100-onboarding-staff-controls.js';
 import { _calEsc, _calEscAttr, _jsAttrArg } from './131-core-html.js';
-import { _svSkel, _svWait } from './133-core-loading-skeletons.js';
-import { _ccSelectHtml } from './305-core-kasper-shared.js';
+import { _svSkel } from './133-core-loading-skeletons.js';
     /* SIGN IN WITH GOOGLE (owner, 24 Dec 2026; docs/ops/STAFF_SIGN_IN.md). Each person signs in with their own Google
        account and gets a personal pass (svp_...), kept and sent where the role key is. An emergency code does the same
        without Google. The role keys keep working beside it.
@@ -122,8 +121,8 @@ import { _ccSelectHtml } from './305-core-kasper-shared.js';
     async function svGoogleOnForm(form, settings, { done, say, busy, only }) {
         form.classList.add('is-google');
         const intro = form.querySelector('.staff-auth-intro');
-        if (intro) intro.textContent = 'Use your work Google account.';
-        form.querySelector('.staff-auth-fields').insertAdjacentHTML('beforebegin', '<div class="staff-auth-google"><div class="staff-auth-google-btn" id="staffGoogleButton">' + _svSkel('staff-auth-google-skel') + '</div>'
+        if (intro) intro.textContent = only ? 'From now on you sign in with your own work account, not the role key.' : 'Use your work Google account.';
+        form.querySelector('.staff-auth-fields').insertAdjacentHTML('beforebegin', '<div class="staff-auth-google"><div class="staff-auth-google-btn" id="staffGoogleButton" data-no-tip>' + _svSkel('staff-auth-google-skel') + '</div>'
             + (only ? '' : '<button class="staff-auth-other" type="button" id="staffGoogleOther">Use a role key or an emergency code</button>') + '</div>');
         const place = form.querySelector('#staffGoogleButton'), other = form.querySelector('#staffGoogleOther');
         const showKeys = () => {
@@ -157,7 +156,7 @@ import { _ccSelectHtml } from './305-core-kasper-shared.js';
             place.textContent = '';
             api.renderButton(place, {
                 type: 'standard', size: 'large', shape: 'rectangular', text: 'signin_with', logo_alignment: 'center',
-                theme: document.documentElement.getAttribute('data-theme') === 'dark' ? 'filled_black' : 'outline',
+                theme: 'outline',   // also in dark: Google's dark one puts its G in a white square on a grey bar
                 width: Math.max(200, Math.min(400, Math.round(place.clientWidth)))
             });
         } catch (e) {
@@ -184,7 +183,7 @@ import { _ccSelectHtml } from './305-core-kasper-shared.js';
     }
 
     // ---- Emergency codes (admins) ----
-    const _svCodes = { list: null, fresh: null, error: '', busy: false };
+    const _svCodes = { people: null, list: null, fresh: null, error: '', busy: false };
     const _svCodesOverlay = () => document.getElementById('staffCodesOverlay');
     const _svCodeDay = at => new Date(at).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
     function svCodesClose() {
@@ -196,17 +195,31 @@ import { _ccSelectHtml } from './305-core-kasper-shared.js';
         const button = document.getElementById('headerMenuButton');
         if (button) button.focus();
     }
+    /* Everybody on the team list, the ones with a code first. A code of somebody who is switched off stays in sight. */
+    function _svCodesPeople() {
+        const { people, list } = _svCodes, rows = people.map(p => ({ id: p.id, name: p.name, on: true, codes: list.filter(c => c.member_id === p.id) }));
+        list.forEach(c => {
+            if (people.some(p => p.id === c.member_id)) return;
+            const row = rows.find(x => x.id === c.member_id);
+            if (row) row.codes.push(c); else rows.push({ id: c.member_id, name: c.member, on: false, codes: [c] });
+        });
+        return rows.filter(x => x.codes.length).concat(rows.filter(x => !x.codes.length));
+    }
     function _svCodesPaint() {
-        const body = document.getElementById('staffCodesBody');
-        if (!body) return;
-        const { list, fresh, error, busy } = _svCodes;
-        body.innerHTML = (error ? '<div class="staff-auth-error" role="alert">' + _calEsc(error) + '</div>' : '')
-            + (fresh ? '<div class="staff-code-fresh"><p>' + _calEsc(fresh.name) + '’s code. Copy it now and keep it somewhere safe: it is not shown again.</p><code id="staffCodeFresh">' + _calEsc(fresh.code) + '</code><button class="cal-import-btn-primary" type="button" onclick="svCodeCopy(this)">Copy</button></div>' : '')
-            + '<div class="staff-code-list">' + (list === null ? (error ? '' : _svWait('Reading the codes', ['70%', '55%']))
-                : list.length ? list.map(c => '<div class="staff-code-row"><div><b>' + _calEsc(c.member) + '</b><span>Made ' + _svCodeDay(c.created_at) + ' · ' + (c.last_used_at ? 'last used ' + _svCodeDay(c.last_used_at) : 'never used') + '</span></div><button class="cal-import-btn-ghost" type="button"' + (busy ? ' disabled' : '') + ' aria-label="Cancel ' + _calEscAttr(c.member) + '’s code" onclick="svCodeCancel(' + _jsAttrArg(c.id) + ')">Cancel</button></div>').join('')
-                : '<p class="staff-code-none">No codes yet.</p>') + '</div>';
-        const add = document.getElementById('staffCodeAdd');
-        if (add) add.disabled = busy || list === null;
+        const body = document.getElementById('staffCodesBody'), said = document.getElementById('staffCodesError');
+        if (!body || !said) return;
+        const { people, list, fresh, error, busy } = _svCodes, off = busy ? ' disabled' : '';
+        said.textContent = error;
+        if (!people || !list) {
+            body.innerHTML = error ? '' : ('<div class="staff-code-person" aria-hidden="true"><div class="staff-code-line">' + _svSkel('staff-code-skel') + _svSkel('staff-code-skel is-button') + '</div></div>').repeat(6);
+            return;
+        }
+        const top = body.scrollTop;
+        body.innerHTML = _svCodesPeople().map(p => '<div class="staff-code-person"><div class="staff-code-line"><b>' + _calEsc(p.name) + '</b>'
+            + (p.on ? '<button class="cal-import-btn-ghost" type="button"' + off + ' aria-label="Make a code for ' + _calEscAttr(p.name) + '" onclick="svCodeAdd(' + _jsAttrArg(p.id) + ')">' + (p.codes.length ? 'Make another' : 'Make a code') + '</button>' : '') + '</div>'
+            + (fresh && fresh.member === p.id ? '<div class="staff-code-fresh"><p>Copy it now and keep it somewhere safe. It is not shown again.</p><div><code id="staffCodeFresh">' + _calEsc(fresh.code) + '</code><button class="cal-import-btn-primary" type="button" id="staffCodeCopy" onclick="svCodeCopy(this)">Copy</button></div></div>' : '')
+            + p.codes.map(c => '<div class="staff-code-line is-code"><span>Made ' + _svCodeDay(c.created_at) + ', ' + (c.last_used_at ? 'last used ' + _svCodeDay(c.last_used_at) : 'never used') + '</span><button class="staff-code-cancel" type="button"' + off + ' aria-label="Cancel ' + _calEscAttr(p.name) + '’s code" onclick="svCodeCancel(' + _jsAttrArg(c.id) + ')">Cancel</button></div>').join('') + '</div>').join('');
+        body.scrollTop = top;
     }
     async function _svCodesAsk(body) {
         const identity = _syncviewStaffIdentityForHeaders();
@@ -230,30 +243,29 @@ import { _ccSelectHtml } from './305-core-kasper-shared.js';
         overlay.className = 'cal-import-overlay open staff-auth-overlay';
         overlay.setAttribute('data-backdrop-dismiss', '');
         overlay.innerHTML = '<div class="staff-auth-card staff-codes-card" role="dialog" aria-modal="true" aria-labelledby="staffCodesTitle" tabindex="-1"><h2 id="staffCodesTitle">Emergency codes</h2>'
-            + '<p class="staff-auth-intro">A code signs one person in when Google does not work. Make one, give it to them, and they enter it on the sign-in card. Cancelling it also signs out whoever used it.</p>'
-            + '<div class="staff-code-add"><div class="staff-auth-field" id="staffCodeWho">' + _svSkel('staff-auth-skel is-picker') + '</div><button class="cal-import-btn-primary" type="button" id="staffCodeAdd" onclick="svCodeAdd()" disabled>Make a code</button></div>'
-            + '<div id="staffCodesBody"></div><div class="staff-auth-actions"><button class="cal-import-btn-ghost" type="button" id="staffCodesClose">Close</button></div></div>';
+            + '<p class="staff-auth-intro">A code signs one person in when Google does not work. They enter it on the sign-in card. Cancel a code and whoever used it is signed out.</p>'
+            + '<div class="staff-auth-error" id="staffCodesError" role="alert"></div><div class="staff-code-list" id="staffCodesBody"></div>'
+            + '<div class="staff-auth-actions"><button class="cal-import-btn-ghost" type="button" id="staffCodesClose">Close</button></div></div>';
         overlay.onclick = event => { if (event.target === overlay && overlay._backdropPressBegan) svCodesClose(); };
         document.body.appendChild(overlay);
         overlay.querySelector('#staffCodesClose').onclick = svCodesClose;
         svLayerOpen({ key: 'staff-codes', region: '#staffCodesOverlay', tabBounds: 'button', opener: () => document.getElementById('headerMenuButton'), isOpen: () => !!_svCodesOverlay(), close: svCodesClose });
         overlay.querySelector('[role="dialog"]').focus();
-        Object.assign(_svCodes, { list: null, fresh: null, error: '', busy: false });
+        Object.assign(_svCodes, { people: null, list: null, fresh: null, error: '', busy: false });
         _svCodesRead();
         try {
-            const people = (await _syncviewStaffRoster()).map(m => ({ value: String(m.id), label: String(m.name) }));
-            const who = document.getElementById('staffCodeWho');
-            if (who) who.innerHTML = _ccSelectHtml('staffCodeMember', [{ value: '', label: 'Choose a person' }].concat(people), '', 'Choose a person');
-        } catch (e) { _svCodes.error = 'The team list did not load. Close this and open it again.'; _svCodesPaint(); }
+            _svCodes.people = (await _syncviewStaffRoster()).map(m => ({ id: String(m.id), name: String(m.name) }));
+        } catch (e) { _svCodes.error = 'The team list did not load. Close this and open it again.'; }
+        _svCodesPaint();
     }
-    async function svCodeAdd() {
-        const pick = document.getElementById('staffCodeMember');
-        if (!pick || _svCodes.busy) return;
-        if (!pick.value) { _svCodes.error = 'Choose a person first.'; _svCodesPaint(); return; }
-        const name = document.getElementById('staffCodeMemberBtn').textContent.trim();
-        const out = await _svCodesAsk({ action: 'code_add', member_id: pick.value });
-        if (out) { _svCodes.fresh = { code: out.code, name }; await _svCodesRead(); }
-        else _svCodesPaint();
+    async function svCodeAdd(id) {
+        if (_svCodes.busy) return;
+        const out = await _svCodesAsk({ action: 'code_add', member_id: id });
+        if (!out) { _svCodesPaint(); return; }
+        _svCodes.fresh = { code: out.code, member: id };
+        await _svCodesRead();
+        const copy = document.getElementById('staffCodeCopy');
+        if (copy) { copy.focus({ preventScroll: true }); copy.closest('.staff-code-person').scrollIntoView({ block: 'nearest' }); }
     }
     async function svCodeCancel(id) {
         if (_svCodes.busy) return;
