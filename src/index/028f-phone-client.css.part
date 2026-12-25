@@ -29,6 +29,14 @@
         #svp .is-card .svp-rvh:has(.svp-c-lost) p { padding-right: 148px; }
         #svp .svp-c-lost { font-weight: 700; color: var(--svp-bad); }
         @media (max-width: 359px) { #svp .is-card .svp-rvc h2 { font-size: 23px; } #svp .is-card .svp-rvh p { font-size: 15px; } }
+        /* A small phone: the day is always whole, so what is new is a dot there (red: not sent). */
+        @media (max-width: 359px) and (orientation: portrait) {
+            #svp .is-card .svp-rvh.svp-rvh p { white-space: normal; padding-right: 80px; font-size: 14px; }
+            #svp .is-card .svp-rvi em:not(:empty) { width: 9px; height: 9px; border-radius: 50%; overflow: hidden; background: var(--svp-dot); font-size: 0; }
+            #svp .is-card .svp-rvi em:has(.svp-c-lost) { background: var(--svp-bad); }
+            #svp .is-card .svp-rvi button { gap: 4px; }
+            #svp .is-card .svp-rvh.svp-rvh:has(em:not(:empty)) p { padding-right: 94px; }
+        }
         #svp .svp-c-pen { position: absolute; right: 8px; bottom: 8px; display: flex; align-items: center; gap: 8px; height: 44px; padding: 0 14px 0 12px; border-radius: var(--svp-r); font-size: 15px; font-weight: 700; isolation: isolate; }
         /* A long caption runs under it: the words end softly above. */
         #svp .svp-c-pen::before { content: ''; position: absolute; z-index: -1; inset: -20px -8px -8px -100vw; background: linear-gradient(transparent, var(--svp-card) 26px); pointer-events: none; }
