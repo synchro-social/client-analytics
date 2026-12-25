@@ -27,6 +27,8 @@
  *   - a day two people changed asks once, platforms they both picked are put together, another tab of the same person is
  *     nobody else, an open Platforms sheet follows the post;
  *   - a place the app draws itself stands at the tap with its name in grey, and Archived posts is a sheet like the others;
+ *   - Time off stays with its half filled form when its switch cannot be read, and a request or an answer whose answer was lost
+ *     is looked up before it goes out again, never sent twice; every old page has the same left edge;
  *   - ?phone=old goes back to the page as it was, with its cards drawn; no page errors.
  */
 const fs = require('fs'), path = require('path');
@@ -963,6 +965,51 @@ function ok(c, m) { if (!c) { failures.push(m); console.error('FAIL  ' + m); } e
     const gone = await p9.evaluate(async () => { document.querySelector('#arxOverlay .cal-prompt-close').click(); const o = document.getElementById('arxOverlay'), going = !!o && 'gone' in o.dataset; await new Promise((r) => setTimeout(r, 700)); return [going, !!document.getElementById('arxOverlay')].join(); });
     ok(gone === 'true,false', `its x lets it go down, and then it is gone (${gone})`);
     await p9.close();
+  }
+
+  // Time off: a switch that cannot be read throws nobody out, and nothing is asked or answered twice.
+  {
+    const sent = [], cors = { 'access-control-allow-origin': '*' }, json = (body) => ({ status: 200, contentType: 'application/json', headers: cors, body: JSON.stringify(body) });
+    let lose = '', deaf = false;
+    const day = (n) => new Date(Date.now() + n * 864e5).toISOString().slice(0, 10), start = day(7 + (8 - new Date(Date.now() + 7 * 864e5).getUTCDay()) % 7), done = (id) => sent.find((x) => x.request_id === id);
+    const person = (id, name) => ({ id, member_id: id, member_name: name, type: 'sick', start_date: day(3), end_date: day(3), days: 1, status: 'pending' });
+    const flag = (u) => /syncview_runtime_flags\?.*eq\.pto_v1/.test(decodeURIComponent(u.href)), all = '**/functions/v1/pto**';
+    await S.ctx.route(flag, (route) => deaf ? route.abort() : route.fulfill(json([{ value: { mode: 'on' } }])));
+    await S.ctx.route(all, (route) => {
+      const r = route.request(); if (r.method() === 'OPTIONS') return route.fulfill({ status: 204, headers: { ...cors, 'access-control-allow-headers': '*', 'access-control-allow-methods': '*' } });
+      if (r.method() === 'GET') return deaf ? route.abort() : route.fulfill(json({ ok: true, as_of_date: day(0), balance: { pto_enabled: true, pto_start_date: '2020-01-15', wellness_available: 5.5, wellness_granted: 6, sick_available: 2 }, holidays: [],
+        my_requests: sent.filter((x) => x.action === 'request').map((x) => ({ ...x, id: 'new', status: 'pending' })), pending_requests: [person('q1', 'First Person'), person('q2', 'Second Person')].filter((x) => !done(x.id)), recent_requests: ['q1', 'q2'].filter(done).map((id) => ({ ...person(id, 'x'), status: done(id).decision })) }));
+      const how = lose; lose = '';
+      if (how === 'before') return route.abort();
+      sent.push(r.postDataJSON()); return how ? route.abort() : route.fulfill(json({ ok: true }));
+    });
+    const p9 = await at(390, 844, 'new'), at2 = () => p9.evaluate(() => document.documentElement.getAttribute('data-sv-page')), said = () => p9.evaluate(() => [document.getElementById('ptoFormError').textContent, document.getElementById('ptoSubmit').textContent, document.getElementById('ptoSubmit').disabled].join());
+    await p9.evaluate(() => window.dispatchEvent(new Event('focus'))); await sleep(700);
+    await p9.evaluate(() => svpGo('time-off')); await p9.waitForSelector('#ptoRequestForm', { timeout: 8000 });
+    ok(await p9.locator('.pto-left').innerText().then((w) => /5\.5 days left\s+2 sick days left/.test(w)) && !await p9.locator('.pto-more dl').isVisible(), 'Time off: what is left, the form, the other numbers behind Details');
+    await p9.locator('#ptoNote').fill('With family');
+    await p9.evaluate((d) => { for (const id of ['ptoStartDate', 'ptoEndDate']) { const e = document.getElementById(id); e.disabled = false; e.value = d; e.dispatchEvent(new Event('change', { bubbles: true })); } }, start); await sleep(200);
+    deaf = true; await p9.evaluate(() => window.dispatchEvent(new Event('focus'))); await sleep(700);
+    ok(await at2() === 'time-off' && await p9.locator('#ptoNote').inputValue() === 'With family', `Time off: a switch that cannot be read leaves the form where it is (${await at2()})`);
+    await S.ctx.setOffline(true); await p9.locator('#ptoSubmit').click(); await sleep(500);
+    const off = await said(); await S.ctx.setOffline(false);
+    ok(off === 'Not saved. You have no internet.,Try again,false' && !sent.length, `Time off: without internet the request says so and its button works (${off})`);
+    deaf = false; lose = 'after'; await p9.locator('#ptoSubmit').click(); await sleep(700); const maybe = await said();
+    await p9.locator('#ptoSubmit').click(); await sleep(1200);
+    ok(/^Maybe not saved/.test(maybe) && sent.length === 1 && await p9.locator('#ptoNote').inputValue() === '', `Time off: a request whose answer was lost is looked up, not sent again (${maybe}, ${sent.length} sent)`);
+    const left = [];
+    for (const place of ['workload', 'leads', 'smm-weekly-reports', 'tiktok-upload', 'sample-reviews']) { await p9.evaluate((g) => svpGo(g), place); await sleep(900); left.push(await p9.evaluate(() => { const el = document.querySelector('#content :is(.tk-page, #sxrView)') || document.getElementById('mainWrap'); return [getComputedStyle(el).paddingLeft, document.body.scrollWidth > innerWidth ? 'wide' : ''].join(''); })); }
+    ok(left.every((x) => x === '18px'), `every old page has the edge of Calendar and Today (${left})`);
+    if (await p9.evaluate(() => svpCan('pto-admin') && _kasperRealAdmin())) {
+      sent.length = 0; await p9.evaluate(() => svpGoAdmin('time-off')); const card = p9.locator('.pto-request-card').first(); await card.waitFor({ timeout: 8000 });
+      await card.locator('[data-pto-decision-note]').pressSequentially('Enjoy'); await p9.evaluate(() => _ptoLoadAdmin(true)); await sleep(500);
+      lose = 'before'; await card.locator('.approve').click(); await sleep(600);
+      const kept = [await card.locator('.pto-notice span').innerText(), await card.locator('[data-pto-decision-note]').inputValue(), await card.locator('.approve').isDisabled()].join();
+      lose = 'after'; await card.locator('.pto-notice button').click(); await sleep(700);
+      const b = await card.locator('.approve').boundingBox(); await p9.mouse.dblclick(b.x + 30, b.y + 20, { delay: 10 }); await sleep(1200);
+      ok(kept === 'Maybe not saved.,Enjoy,false' && sent.length === 1 && sent[0].request_id === 'q1' && sent[0].decision_note === 'Enjoy' && await p9.locator('.pto-request-card').count() === 1, `Time off requests: the note stays, one answer goes out once and nobody else is answered (${kept}, ${JSON.stringify(sent.map((x) => x.request_id))})`);
+    }
+    await p9.close(); await S.ctx.unroute(flag); await S.ctx.unroute(all);
   }
 
   // "Tweaks needed" asks what to change (199-ask-tweak), and keeps what is typed.
