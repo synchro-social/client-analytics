@@ -27,7 +27,7 @@ import { svpFace } from './450-phone-menu.js';
     const _svpAnd = (a, b) => a && b ? a + ' and ' + b : a || b;
     // A work item is called "Video 8 (dash) the name": the name is what people know.
     const _svpWorkName = t => String(t || '').replace(/^\s*(video|thumbnail|graphic)s?\s*\d*\s*[\u2014\u2013:-]\s*/i, '').trim() || String(t || '').trim() || 'Untitled';
-    const _svpNear = (iso, due) => { const b = iso ? _tdyBand(iso) : null, n = due ? 'Due ' : ''; return !b ? '' : iso < svpIso(new Date()) ? 'Late' : b.text === 'Today' ? (due ? n + 'today' : 'Today') : b.text === 'Tomorrow' ? (due ? n + 'tomorrow' : 'Tomorrow') : ''; };
+    const _svpNear = iso => { const b = iso ? _tdyBand(iso) : null; return !b ? '' : iso < svpIso(new Date()) ? 'Late' : b.text === 'Today' || b.text === 'Tomorrow' ? b.text : ''; };
     const _svpCardKey = (slug, id) => slug + '|' + id;
     /* The post a person just came back from: the Calendar has their change, the read behind Today may not have it yet.
        For a few seconds the Calendar's word counts for that one post, so what they just did is gone from the list. */
@@ -89,7 +89,7 @@ import { svpFace } from './450-phone-menu.js';
         const q = _tdyEditorQueue(d), SAY = { tweak: ['Changes asked', 'Tweaks Needed'], in_progress: ['In progress', 'In Progress'] };
         return q.map((r, i) => {
             const k = r.origin === 'calendar' && r.card_id ? _svpCardKey(r.client_slug, r.card_id) : '', say = SAY[r.status] || ['To do', 'N/A'];
-            return { k: 'e:' + r.id, sync: r.id, pic: k, slug: r.client_slug, client: d.names[r.client_slug] || r.client_slug || '', name: _svpTdy.cards.get(k)?.name || _svpWorkName(r.title), when: _svpNear(r.due_date, true), jobs: [],
+            return { k: 'e:' + r.id, sync: r.id, pic: k, slug: r.client_slug, client: d.names[r.client_slug] || r.client_slug || '', name: _svpTdy.cards.get(k)?.name || _svpWorkName(r.title), when: _svpNear(r.due_date), jobs: [],
                 tags: [...(d.urgent.includes(r.id) ? [['Urgent', 'Tweaks Needed']] : []), [(r.trialAsk || []).length ? _tdyAsked(r).replace(/^\W+c/, 'C') : say[0], say[1]]], act: !i && q.length > 1 ? 'skip' : '' };
         });
     }
@@ -269,7 +269,9 @@ import { svpFace } from './450-phone-menu.js';
         S.top = S.box.scrollTop;
         const O = { pid: String(x.id), slug: x.slug, name, tile, k: x.k };
         O.wait = setTimeout(() => tile.classList.add('svp-spin'), 220);
-        svpPostFrom(O);
+        // The row answers in the next frame, still dim as under the finger. The Calendar under the post is a lot of work, so that comes after it.
+        S.open = O; tile.closest('.svp-tr')?.classList.add('is-on');
+        requestAnimationFrame(() => setTimeout(() => { if (S.open !== O) return; if (svpHere() === 'today') svpPostFrom(O); else _svpTdyGiveUp(O); }));
     }
     /* A post opened from another page: { pid, name (its client) }. The Calendar under it is not a place of its own: the post
        is the step, and one Back is that page again. talk: it was opened from that conversation, which opens again too (445). */
@@ -306,8 +308,9 @@ import { svpFace } from './450-phone-menu.js';
         O.home = () => _svpTdyBack(O);
         O.home.peek = on => { if (!O.talk) return _svpTdyHold(on); if (!on) return _svpRoute(); for (const v of svpAll('.svp-main > *')) v.hidden = v.dataset.v !== 'messages'; svpHead('Messages', false); _svpBarOn('messages'); };
     }
+    const _svpTdyLit = O => { O.tile?.classList.remove('svp-spin'); O.tile?.closest('.svp-tr')?.classList.remove('is-on'); };
     function _svpTdyGiveUp(O, words) {
-        clearTimeout(O.wait); clearInterval(O.tick); O.tile?.classList.remove('svp-spin');
+        clearTimeout(O.wait); clearInterval(O.tick); _svpTdyLit(O);
         if (_svpTdy.open === O) _svpTdy.open = null;
         if (O.talk && !O.on) window.svpTell('talk', O.talk);
         if (O.held) { O.held = false; window.svpStep.leave(() => {}); }
@@ -320,7 +323,7 @@ import { svpFace } from './450-phone-menu.js';
         if (svpHere() !== 'calendar') return _svpTdyGiveUp(O);
         const mine = C.client && C.client === (O.name || C.client) && C.postsClient === C.client;
         if (mine && svpPost(O.pid)) {
-            O.on = true; O.held = false; clearTimeout(O.wait); clearInterval(O.tick); O.tile?.classList.remove('svp-spin');
+            O.on = true; O.held = false; clearTimeout(O.wait); clearInterval(O.tick); _svpTdyLit(O);
             const near = O.tile && (O.tile.isConnected && svpOne('img.ok', O.tile) ? O.tile : null);
             svpOpen(O.pid, false, near, O.home);
             if (!O.home) _svpTdy.open = null;
