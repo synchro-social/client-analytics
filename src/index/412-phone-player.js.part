@@ -41,7 +41,8 @@ import { svpSay } from './410-phone-base.js';
         const broken = () => {
             const p = post;
             me.stop(); face('play');
-            showToast('The video did not open', { duration: 9000, actionLabel: 'Try again', onAction: () => { if (host.isConnected) me.toggle(p); }, also: { label: 'Open the link', onAction: () => away(p) } });
+            const off = navigator.onLine === false;       // then the link does not open either
+            showToast(off ? 'No internet' : 'The video did not open', { duration: 9000, actionLabel: 'Try again', onAction: () => { if (host.isConnected) me.toggle(p); }, also: off ? null : { label: 'Open the link', onAction: () => away(p) } });
             said = _toastEl;
         };
         // A file that never answers gives no error either: when nothing at all has come in for this long, it says the same.
@@ -71,7 +72,9 @@ import { svpSay } from './410-phone-base.js';
                 if (kind === 'away') { away(p); return; }
                 if (post && post.id === p.id && post.asset_url === p.asset_url && svFrameStageHost() === host && host.firstElementChild) { want = !want; face(want ? 'wait' : 'play'); hope(); svFrameTogglePlay(); return; }
                 me.stop();
-                post = p; want = true; asked = 0; face('wait'); hope();
+                post = p; want = true; asked = 0;
+                if (navigator.onLine === false) return broken();
+                face('wait'); hope();
                 await svFrameFlagWait(3000);
                 if (post !== p || !want) return;
                 if (!svFrameStageFor(p)) { me.stop(); face('play'); say('This video opens in a new tab', 'Open it', () => away(p)); return; }

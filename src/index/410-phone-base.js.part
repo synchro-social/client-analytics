@@ -134,7 +134,7 @@ import { svpRimSet } from './450-phone-menu.js';
             if (off) addEventListener('online', () => info.carousel ? svCarouselLook(p, true) : again(), { once: true });
             if (wide < 200) { if (wide >= 40 && !waits) box.insertAdjacentHTML('beforeend', `<span class="svp-none is-small">${svpIcon('graphic', 22)}</span>`); return; }
             const words = locked ? 'In production' : waits ? '' : off ? 'No internet' : _isClientLink ? 'No picture yet' : info.frameKind === 'frame' ? 'The thumbnail is in Frame.io' : info.carousel?.state === 'not_shared' ? 'The Drive folder is not shared' : p.thumbnail_url ? 'The thumbnail did not open' : 'No thumbnail yet';
-            box.insertAdjacentHTML('beforeend', `<span class="svp-none">${waits ? '' : svpIcon('graphic', 30)}${words}</span>`);
+            box.insertAdjacentHTML('beforeend', `<span class="svp-none${off && !locked ? ' is-off' : ''}">${waits ? '' : svpIcon('graphic', 30)}${words}</span>`);
         }, far);
     }
     // Frosted glass for el (a .svp-fog inside it shows it) in the colours of this post's picture.

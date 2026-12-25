@@ -2735,9 +2735,10 @@ import { _kasperResolveSubtab, _kasperState } from './305-core-kasper-shared.js'
         const retry = opts.retryable
             ? `<button type="button" class="share-btn" onclick="_syncviewStartClientEntry(true)" style="margin-top:4px;">Try again</button>`
             : '';
-        const title = opts.retryable ? 'We could not verify this link' : `This link isn't valid`;
+        const phone = globalThis.svPhoneNew?.();        // the new phone interface says it in a client's words
+        const title = opts.retryable ? (phone ? 'This page did not open' : 'We could not verify this link') : `This link isn't valid`;
         const copy = opts.retryable
-            ? 'Check your connection and try again. No client data was loaded.'
+            ? (phone ? 'Check your internet, then try again.' : 'Check your connection and try again. No client data was loaded.')
             : 'Please ask your social media manager for an updated link.';
         if (content) content.innerHTML = `<div data-client-entry-state="${opts.retryable ? 'retry' : 'invalid'}" style="display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:60vh;gap:14px;padding:40px;text-align:center;font-family:'Plus Jakarta Sans',sans-serif;">
             <div style="font-size:1.15rem;font-weight:700;color:var(--sv-fg-111);">${title}</div>
