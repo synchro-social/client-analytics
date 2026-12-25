@@ -9,7 +9,7 @@ import { svTweakKeep, svTweakWords } from './199-ask-tweak.js';
 import { svWhoName } from './199-who-has-it.js';
 import { SVP_MON, svpAll, svpAt, svpEsc, svpFogOn, svpIcon, svpIso, svpOn, svpOne, svpPage, svpPost, svpSay, svpSheet, svpSkin, svpWhen } from './410-phone-base.js';
 import { svpUrl } from './412-phone-player.js';
-import { svpAskSend, svpBackOn, svpClash, svpFix, svpHearSave, svpInLine, svpKeepEdit, svpKeepNow, svpLanded, svpLetGo, svpStay, svpTrouble, svpTurn, svpUndoRefused, svpUnsaved, svpVerKey, svpVersionSave, svpWish, svpWrittenDown } from './413-phone-unsaved.js';
+import { svpAskSend, svpBackOn, svpBefore, svpClash, svpFix, svpHearSave, svpInLine, svpKeepEdit, svpKeepNow, svpLanded, svpLetGo, svpStay, svpTrouble, svpTurn, svpUndoRefused, svpUnsaved, svpVerKey, svpVersionSave, svpWish, svpWrittenDown } from './413-phone-unsaved.js';
 import { svpWriteBar } from './417-phone-words.js';
 import { svpOnClient } from './450-phone-menu.js';
 import { svpAskChange } from './455-phone-review.js';
@@ -107,6 +107,8 @@ import { svpRvKept } from './460-phone-kasper.js';
         let p = svpPost(pid);
         const back = () => svpSay('Back to ' + _calStatusLabel(_calNormStatus(u.was)));
         if (!p || _calConflicts[pid]?.fields[u.key] && !_calConflicts[pid].fields[u.key].resolved) return;
+        const own = await svpBefore(pid, { [u.key]: u.set }, { [u.key]: u.was });
+        if (own) return svpSay('Back to ' + _calStatusLabel(_calNormStatus(svpUnsaved(pid)?.edits[u.key] || svpPost(pid)?.[u.key])));
         // While the status itself is still on its way the Undo goes right behind it. Is it not there any more, it was refused.
         if (p[u.key] !== u.set) {
             if ((await svpUndoRefused(pid, { [u.key]: u.set }, { [u.key]: u.was })).length) return back();

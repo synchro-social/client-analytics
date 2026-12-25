@@ -149,9 +149,32 @@ import { svpRvKept } from './460-phone-kasper.js';
         window.svpTell('cal');
         return done;
     }
+    /* What was chosen just before the last choice, when that was not in either: an Undo goes back to it, not to what the
+       server said. Answers the keys that went back to one, or null. */
+    const _svpBefore = {};               // { 'person|client|post|field': { to, was } }
+    async function svpBefore(pid, set, was) {
+        const id = _svpOnShow(pid) && _svpKeyOf(pid) || [svpWho(), calClientSlug(calState.client), pid].join('|'), back = {};
+        for (const k in set) { const b = _svpBefore[id + '|' + k]; if (b && _svpSame(k, b.to, set[k]) && !_svpSame(k, b.was, was[k]) && [_svpStoreAll()[id]?.edits[k], svpPost(pid)?.[k]].some(v => v !== undefined && _svpSame(k, v, set[k]))) back[k] = b.was; }
+        const keys = Object.keys(back);
+        if (!keys.length) return null;
+        const p = _svpOnShow(pid), on = String(pid);
+        keys.forEach(k => { if (!_svpBusy(p)) _svpUnsend(pid, k); });
+        svpKeepEdit(pid, back, set);
+        keys.forEach(k => delete _svpBefore[id + '|' + k]);
+        const mine = !_svpTrying.has(on);
+        if (navigator.onLine !== false) (async () => {
+            _svpTrying.add(on);
+            for (let i = 0, q; i < 400 && (q = _svpOnShow(pid)) && _svpBusy(q); i++) await new Promise(r => setTimeout(r, 100));
+            await svpRetry(pid, keys);
+        })().catch(() => {}).finally(() => { if (mine) _svpTrying.delete(on); svpLanded(pid); });
+        else setTimeout(svpFailed, 1200, pid);             // after "Undone"
+        return keys;
+    }
     /* Undo of { key: what was set }, also when it is still on its way or was refused meanwhile (then nothing is sent). stage(post)
        puts back what still says it, and answers false when nothing does. true when it is as it was. */
     async function svpTakeBack(pid, { set, was }, stage) {
+        const own = await svpBefore(pid, set, was);
+        if (own) { if (own.length === Object.keys(set).length) return true; const rest = o => Object.fromEntries(Object.entries(o).filter(([k]) => !own.includes(k))); set = rest(set); was = rest(was); }
         const go = () => { const p = _svpOnShow(pid); if (!p || !stage(p)) return false; _calFlushCardSave(p.id); return true; };
         const over = svpUndoRefused(pid, set, was), first = go(), no = await over;
         return no.length < Object.keys(set).length && go() || first || no.length > 0;
@@ -478,8 +501,10 @@ import { svpRvKept } from './460-phone-kasper.js';
         const all = _svpStoreAll(), id = [me, slug, pid].join('|'), it = all[id] || (all[id] = { edits: {}, was: {} }), typed = _svTypedRead('cal', slug)[pid] || {};
         Object.assign(it, { client: calState.client, name: svpName(_svpOnShow(pid)), at: Date.now(), no: 0 });
         for (const k of keys) {
-            if (k in it.edits && !_svpSame(k, it.edits[k], edits[k])) {
+            if (!(k in it.edits)) delete _svpBefore[id + '|' + k];
+            else if (!_svpSame(k, it.edits[k], edits[k])) {
                 if (replay) continue;
+                _svpBefore[id + '|' + k] = { to: edits[k], was: it.edits[k] };
                 (it.mine ||= {})[k] = [...it.mine[k] || [], it.edits[k]].slice(-6);
                 if (!_svpAskOut.has(it.asks?.[_svpPartOf(k)]?.id)) _svpAskBack(id, k);
             }
@@ -644,7 +669,7 @@ import { svpRvKept } from './460-phone-kasper.js';
                     if (!_svpAskOf(it, k)) { _svpAskOut.delete(ask.id); _svpAskBack(id, k); continue; }
                     const p = _svpOnShow(pid);
                     if (p && calClientSlug(calState.client) === slug) p[k] = 'Tweaks Needed';
-                    await _svpAway({ slug, pid, card: null, entry: { edits: { [k]: 'Tweaks Needed' }, ask } });
+                    await _svpAway({ slug, pid, card: null, entry: { edits: { [k]: 'Tweaks Needed' }, ask: { ...ask, to: undefined } } });
                     _svpAskOut.delete(ask.id);
                     const left = _svpStoreAll()[id];
                     if (left?.asks?.[c]?.id !== ask.id) sent.push([c, ask, k in (left?.edits || {})]);
@@ -666,8 +691,8 @@ import { svpRvKept } from './460-phone-kasper.js';
     const _svpAskLook = () => { const me = !_isClientLink && _writeUiPrincipalKey(); if (me && me !== _svpAskFor) { _svpAskFor = me; _svpAskAll(); } };
     addEventListener('online', () => setTimeout(() => {       // the first request after that often fails
         _svpAskAll();
-        // A status of a video or thumbnail that was picked meanwhile waits here alone (415).
-        if (!_isClientLink) for (const p of calState.posts) { const it = _svpOnShow(p.id) && _svpStoreAll()[_svpKeyOf(p.id)]; if (it && !it.no && !_svpTrying.has(String(p.id)) && ['video', 'graphic'].some(c => c + '_status' in it.edits)) _svpAgain(p); }
+        // What waits here alone, the app never had it: the status of a video or thumbnail (415), an Undo (svpBefore).
+        if (!_isClientLink) for (const p of calState.posts) { const it = _svpOnShow(p.id) && _svpStoreAll()[_svpKeyOf(p.id)]; if (it && !it.no && !_svpTrying.has(String(p.id))) _svpAgain(p); }
     }, 600));
     setTimeout(_svpAskLook, 1500);
     window.svpHear.push((kind, d) => {
@@ -710,4 +735,4 @@ import { svpRvKept } from './460-phone-kasper.js';
     window.svpHear.push((kind, d) => kind === 'ask' && _svpAskedToo(d.title, d.msg));
     // It can have asked just before this interface was there.
     setTimeout(() => { if (document.querySelector('#confirmOverlay.active') && _svpAskedToo(document.getElementById('confirmTitle').textContent, document.getElementById('confirmMsg').textContent)) dismissConfirm(); }, 0);
-export { svpAskAgain, svpAskSend, svpAskWhose, svpBackOn, svpClash, svpDayForget, svpDayKeep, svpDaysKept, svpFix, svpHearSave, svpHush, svpInLine, svpKeepEdit, svpKeepNow, svpLanded, svpLetGo, svpLine, svpNoRoom, svpSaidWhy, svpStay, svpTrouble, svpTroubleHtml, svpTurn, svpUndoRefused, svpUnsaved, svpVerKey, svpVersionSave, svpVersionWish, svpWho, svpWish, svpWrittenDown };
+export { svpAskAgain, svpAskSend, svpAskWhose, svpBackOn, svpBefore, svpClash, svpDayForget, svpDayKeep, svpDaysKept, svpFix, svpHearSave, svpHush, svpInLine, svpKeepEdit, svpKeepNow, svpLanded, svpLetGo, svpLine, svpNoRoom, svpSaidWhy, svpStay, svpTrouble, svpTroubleHtml, svpTurn, svpUndoRefused, svpUnsaved, svpVerKey, svpVersionSave, svpVersionWish, svpWho, svpWish, svpWrittenDown };
