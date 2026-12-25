@@ -941,6 +941,7 @@ import { _svLoadingSkeletonHtml } from './133-core-loading-skeletons.js';
         const rows = CRM_DEAL_DATES.map(f => [f[1], p[f[0]] ? _calEsc(_crmDay(p[f[0]])) : 'Not yet'])
             .concat([['Funnel', p.funnel ? _calEsc(_crmLabel(CRM_FUNNELS, p.funnel)) : 'Not set'], ['Deal value', p.deal_value != null ? _calEsc(_crmMoney(p.deal_value)) : 'Not set'],
                 ['Client', p.client_slug ? '<a href="' + _calEscAttr(_crmClientHref(p.client_slug)) + '" target="_blank" rel="noopener noreferrer" class="crm-deal-link">Open their SyncView page</a>' : 'Not linked']]);
+        if (globalThis.svPhoneNew?.()) { const known = rows.filter(r => !/^Not (yet|set|linked)$/.test(r[1])); if (!known.length) return ''; rows.splice(0, rows.length, ...known); }   // the new phone interface: only what is known
         return '<h3 class="crm-section-title crm-deal-title">Deal</h3><dl class="crm-facts crm-deal">' + rows.map(r => '<div><dt>' + _calEsc(r[0]) + '</dt><dd>' + r[1] + '</dd></div>').join('') + '</dl>';
     }
     function _crmDealEditHtml(p) {
@@ -1285,7 +1286,7 @@ import { _svLoadingSkeletonHtml } from './133-core-loading-skeletons.js';
                 + _crmDealEditHtml(p)
                 + '<div class="crm-form-actions"><button type="button" class="crm-btn" onclick="_crmEditPanel(false)">Cancel</button><button type="submit" class="crm-btn crm-btn-primary"' + (_crmState.saving ? ' disabled' : '') + '>Save changes</button></div>'
                 + '</form>'
-                : '<dl class="crm-facts">' + facts.map(f => '<div><dt>' + _calEsc(f[0]) + '</dt><dd>' + _calEsc(f[1]) + '</dd></div>').join('') + '</dl>'
+                : '<dl class="crm-facts">' + facts.filter(f => !globalThis.svPhoneNew?.() || !/^(Not set|Not known|None yet)$/.test(f[1])).map(f => '<div><dt>' + _calEsc(f[0]) + '</dt><dd>' + _calEsc(f[1]) + '</dd></div>').join('') + '</dl>'
                 + _crmCallHtml(p)
                 + _crmReasonHtml(p)
                 + _crmDealHtml(p);

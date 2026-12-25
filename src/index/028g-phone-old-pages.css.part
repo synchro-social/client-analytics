@@ -881,6 +881,19 @@
         html.sv-phone-new body #sxrView .cal-review-card .kcard-pending { font-size: 15px !important; line-height: 1.45; }
         html.sv-phone-new body #sxrView .cal-review-card :is(.kcard-open-sheet, .kcard-expand-btn) { min-height: 44px; border: 0 !important; border-radius: var(--svp-r) !important; background: var(--svp-second) !important; color: var(--svp-ink) !important; font-size: 15px !important; font-weight: 700; }
         html.sv-phone-new body #sxrView .cal-review-card .kcard-open-sheet svg { display: none; }
+        html.sv-phone-new body #sxrView .cal-review-firstpass { display: none; }
+        html.sv-phone-new body #sxrView .cal-review-card.expanded .kcard-actions { padding: 10px 0 14px !important; border: 0 !important; }
+        /* Picking samples: a ring on every picture, and the bar over the bottom bar. */
+        html.sv-phone-new body #sxrView .thumb-grid-card.cal-card-selectable { position: relative; }
+        html.sv-phone-new body #sxrView .thumb-grid-card.cal-card-selectable::after { content: ''; position: absolute; top: 7px; right: 7px; width: 26px; height: 26px; box-sizing: border-box; border: 2px solid var(--sv-border-rgba-255-255-255-0_85); border-radius: 50%; background: var(--sv-shadow-rgba-0-0-0-0_1); pointer-events: none; }
+        html.sv-phone-new body #sxrView .thumb-grid-card.cal-card-selected::after { background: var(--svp-dot) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 12.500l4 4L18 8'/%3E%3C/svg%3E") center / 18px no-repeat; }
+        html.sv-phone-new body #sxrView .thumb-grid-card.cal-card-selected { outline: 0; box-shadow: none; }
+        html.sv-phone-new body #sxrView[data-thumb-collection] .cal-select-bar { position: fixed !important; inset: auto 10px var(--svp-room) !important; width: auto !important; display: flex; align-items: center; gap: 8px; min-height: 60px; padding: 8px 8px 8px 18px; border: 0; border-radius: 20px; background: var(--svp-lift); color: var(--svp-ink); box-shadow: 0 6px 24px var(--svp-shadow), inset 0 0 0 1px var(--svp-barline); }
+        html.sv-phone-new body #sxrView[data-thumb-mode=select] .thumb-collection-grid { padding: 14px 0 76px; }
+        html.sv-phone-new body #sxrView .cal-select-bar .cal-select-count { flex: 1; font-size: 16px; font-weight: 600; color: var(--svp-ink); }
+        html.sv-phone-new body #sxrView .cal-select-bar button { min-height: 44px; padding: 0 18px; border: 0; border-radius: var(--svp-r); background: none; color: var(--svp-ink); font-size: 16px; font-weight: 700; }
+        html.sv-phone-new body #sxrView .cal-select-bar .cal-select-archive { background: var(--svp-main); color: var(--svp-onmain); }
+        html.sv-phone-new body #sxrView .cal-select-bar .cal-select-archive:disabled { background: var(--svp-second); color: var(--svp-soft); opacity: 1; }
         /* A sample that waits is one row with its arrow; the way to the Sheet comes with the open one. */
         html.sv-phone-new body #sxrView .cal-review-card:not(.expanded) .kcard-strip { grid-template-columns: auto minmax(0, 1fr) 44px !important; }
         html.sv-phone-new body #sxrView .cal-review-card:not(.expanded) .kcard-actions { grid-column: 3 !important; grid-row: 1 !important; align-self: center; margin: 0 !important; padding: 0 !important; border: 0 !important; }
@@ -925,7 +938,11 @@
         html.sv-phone-new body #prodRoot :is(.prod-row, .prod-subrow) .prod-due { padding: 0; border: 0 !important; background: none !important; }
         html.sv-phone-new body #prodRoot .prod-row .prod-chip-client { min-width: 0; max-width: calc(100% - 196px); }
         html.sv-phone-new body #prodRoot .prod-row .prod-chip-client span:last-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-        @media (max-width: 359px) { html.sv-phone-new body #prodRoot .prod-row .prod-chip-client { max-width: calc(100% - 130px); } html.sv-phone-new body #prodRoot .prod-row .prod-due { margin-left: 52px; } }
+        /* A narrow phone: the client and the day on one line, without the number. A tap on the client opens the row, as anywhere else on it. */
+        @media (max-width: 359px) { html.sv-phone-new.fph-on[data-fph="production"] body #prodRoot .prod-row .prod-id { display: none; } html.sv-phone-new body #prodRoot .prod-row .prod-chip-client { max-width: calc(100% - 124px); margin-left: 52px; } }
+        html.sv-phone-new body #prodRoot .prod-row .prod-chip-client { pointer-events: none; }
+        html.sv-phone-new body #prodRoot .prod-row :is(.prod-id, .prod-chip-client, .prod-due) { margin-top: -8px; }
+        html.sv-phone-new body #prodRoot .prod-subrow { margin: 0 !important; }
         html.sv-phone-new body #prodRoot .prod-row .prod-avatar { width: 28px; height: 28px; font-size: 11px; }
         html.sv-phone-new body #prodRoot .prod-loading-group { flex-basis: 48px; padding-left: 60px; border: 0; }
         html.sv-phone-new body #prodRoot .prod-loading-row { flex-basis: 128px; margin: 0 12px; grid-template-columns: 20px minmax(0, 1fr) 28px; gap: 0 26px; padding: 0 12px; }
