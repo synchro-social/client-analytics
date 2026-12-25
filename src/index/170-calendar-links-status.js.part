@@ -3468,7 +3468,8 @@ import { svWhoHtml, svWhoNobody, svWhoPaint } from './199-who-has-it.js';
                         && (row.caption_alt_platform || '') === (fresh.caption_alt_platform || '');
                     if (matches(edits) || matches(bases)) return;
                 } else if (_calNormForCompare(theirs) === _calNormForCompare(mine) || _calNormForCompare(theirs) === _calNormForCompare(base)
-                    || (/_status$/.test(f) && svTypedMine('cal', slug, pid, f, theirs)) || globalThis.svpWasMine?.(pid, f, theirs)) return;   // the new phone interface knows its own words of a moment ago (413)
+                    || (/_status$/.test(f) && svTypedMine('cal', slug, pid, f, theirs))) return;
+                if (f !== 'caption_alt' && globalThis.svpWasMine?.(pid, f, theirs)) return;   // the new phone interface knows its own words of a moment ago (413)
                 held.push({ field: f, mine, theirs });
             });
             // If somebody changed either, both wait for the answer, so their title never loses its review.
