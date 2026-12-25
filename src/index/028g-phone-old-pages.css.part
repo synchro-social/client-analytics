@@ -193,6 +193,8 @@
         html.sv-phone-new body .staff-auth-overlay h2 { margin: 0; font-size: clamp(26px, 7.7vw, 32px); line-height: 1.2; font-weight: 800; letter-spacing: -.03em; color: var(--svp-ink); }
         html.sv-phone-new body .staff-auth-overlay .staff-auth-intro { margin: 6px 0 22px; padding: 0; font-size: 16px; line-height: 1.45; color: var(--svp-soft); }
         html.sv-phone-new body { --focus-ring: var(--svp-ink); --uf-accent: var(--svp-ink); }
+        html.sv-phone-new body .staff-auth-overlay #staffIdentityForm:not(.is-google) > .staff-auth-intro, html.sv-phone-new body .staff-auth-overlay .staff-auth-card[aria-busy] > .staff-auth-intro { display: none; }   /* the two boxes say it */
+        html.sv-phone-new body .staff-auth-overlay :is(#staffIdentityForm:not(.is-google), .staff-auth-card[aria-busy]) > h2 { margin-bottom: 24px; }
         html.sv-phone-new body .staff-auth-overlay .staff-auth-head { padding: 0; margin: 0; border: 0; background: none; }
         html.sv-phone-new body .staff-auth-overlay .staff-auth-eyebrow { display: none; }
         html.sv-phone-new body .staff-auth-overlay label { font-size: 15px; font-weight: 600; color: var(--svp-ink); letter-spacing: 0; text-transform: none; }
@@ -939,8 +941,41 @@
         html.sv-phone-new body #content .tpl-view { position: relative; }
         html.sv-phone-new body #content .tpl-view .tpl-ob-btn { margin: 0; border: 0 !important; background: var(--svp-second) !important; color: var(--svp-ink) !important; }
         html.sv-phone-new body #content .tpl-view { animation: none; }
+        /* The admin's time off: a whole week fits, and one block for each person's balance instead of eight columns. */
+        html.sv-phone-new body #content .pto-cal-admin .pto-calendar { min-width: 0; }
+        html.sv-phone-new body #content .pto-admin .pto-table-scroll-cue, html.sv-phone-new body #content .pto-admin .pto-table thead { display: none; }
+        html.sv-phone-new body #content .pto-admin .pto-table, html.sv-phone-new body #content .pto-admin .pto-table tbody { display: block; }
+        html.sv-phone-new body #content .pto-admin .pto-table tr { display: flex; flex-wrap: wrap; gap: 2px 16px; padding: 13px 0; border-bottom: 1px solid var(--svp-line); }
+        html.sv-phone-new body #content .pto-admin .pto-table tr:last-child { border: 0; }
+        html.sv-phone-new body #content .pto-admin .pto-table td { display: block; padding: 0 !important; border: 0 !important; font-size: 16px; color: var(--svp-soft); }
+        html.sv-phone-new body #content .pto-admin .pto-table td:first-child { flex: 1 0 100%; font-size: 17px; font-weight: 700; color: var(--svp-ink); }
+        html.sv-phone-new body #content .pto-admin .pto-table td:is(:nth-child(2), :nth-child(3), :nth-child(8)) { display: none; }
+        html.sv-phone-new body #content .pto-admin .pto-table td:nth-child(6) { order: 1; font-weight: 700; color: var(--svp-ink); }
+        html.sv-phone-new body #content .pto-admin .pto-table td:nth-child(7) { order: 2; }
+        html.sv-phone-new body #content .pto-admin .pto-table td:nth-child(4) { order: 3; }
+        html.sv-phone-new body #content .pto-admin .pto-table td:nth-child(5) { order: 4; }
+        html.sv-phone-new body #content .pto-admin .pto-table td:nth-child(6)::after { content: ' left'; }
+        html.sv-phone-new body #content .pto-admin .pto-table td:nth-child(7)::before { content: 'Sick '; }
+        html.sv-phone-new body #content .pto-admin .pto-table td:nth-child(4)::before { content: 'Taken '; }
+        html.sv-phone-new body #content .pto-admin .pto-table td:nth-child(5)::before { content: 'Corrected '; }
+        html.sv-phone-new body #content .pto-admin .pto-table td.pto-negative { color: var(--svp-bad); }
+        html.sv-phone-new body #content .pto-admin .pto-check { font-size: 16px; color: var(--svp-ink); }
+        /* Every client (Clients): the list opens on the page itself, under its button. */
+        html.sv-phone-new body #kasperContent .ca-drop { position: static; order: 9; grid-column: 1 / -1; width: 100%; margin: 6px 0 0; padding: 0; border: 0; border-radius: 0; background: none; box-shadow: none; }
+        html.sv-phone-new body #kasperContent .ca-drop .ca-iconbtn, html.sv-phone-new body #kasperContent:has(#caDrop:not([hidden])) .ca-land, html.sv-phone-new body #kasperContent:has(.ca-land-lead[data-ca-active="0"][data-ca-archived="0"]) #caAllBtn { display: none; }
+        html.sv-phone-new body #kasperContent .ca-drop-head { min-height: 44px; padding: 0; font-size: 15px; font-weight: 600; color: var(--svp-soft); }
+        html.sv-phone-new body #kasperContent .ca-list { max-height: none; overflow: visible; }
+        html.sv-phone-new body #kasperContent .ca-drop .ca-row { padding: 8px 0; border-radius: 0; background: none; }
+        html.sv-phone-new body #kasperContent .ca-drop .ca-row-name { font-size: 17px; font-weight: 700; color: var(--svp-ink); }
+        html.sv-phone-new body #kasperContent .ca-drop .ca-row-sub { font-size: 14px; color: var(--svp-soft); }
         /* On Post: the way out stands on its own line. */
         html.sv-phone-new body #content .tk-pfm-link { display: flex; width: max-content; }
+        /* No account: what is missing in bold, what to do, and the button that does it. */
+        html.sv-phone-new body #content .tk-warn-chip { margin: 0 0 3px; font-size: 17px; font-weight: 700; color: var(--svp-ink); }
+        html.sv-phone-new body #content .tk-warn-chip::before { display: none; }
+        html.sv-phone-new body #content .tk-profile-line:has(> .tk-warn-chip) { font-size: 16px; line-height: 1.45; color: var(--svp-soft); }
+        html.sv-phone-new body #content .tk-profile-line > .tk-pfm-link { box-sizing: border-box; justify-content: center; width: 100%; min-height: 52px; margin-top: 14px; border-radius: var(--svp-r); background: var(--svp-second); font-size: 17px; text-decoration: none; }
+        html.sv-phone-new body #content .tk-profile-line > .tk-pfm-link:active { background: var(--svp-press); }
         /* Onboarding: rows with a plain number, like Hiring beside it. */
         html.sv-phone-new body #content .obv-card { min-height: 68px; padding: 12px 0 !important; border: 0 !important; border-bottom: 1px solid var(--svp-line) !important; border-radius: 0 !important; background: none !important; box-shadow: none !important; }
         html.sv-phone-new body #content .obv-card:last-child { border-bottom: 0 !important; }

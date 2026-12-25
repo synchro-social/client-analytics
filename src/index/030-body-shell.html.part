@@ -7,7 +7,7 @@ if (window.svPhoneNew()) window.svPhoneNewSync();
 if (window.svPhoneNew()) {
     // A page the new interface does not draw keeps its own place under the new header and bar.
     // Known before any of the old page is read: on a slow line that page stood there for a moment ("Loading...").
-    if (!/^(workload|production|linear|tiktok-upload|sample-reviews|templates|filming-plans|leads|time-off|staff-onboarding|client-credentials|smm-weekly-reports?|home)$/.test(document.documentElement.getAttribute('data-boot-nav') || '')) document.documentElement.classList.add('svp-own');
+    if (!/^(workload|production|linear|tiktok-upload|sample-reviews|templates|filming-plans|leads|time-off|staff-onboarding|client-credentials|smm-weekly-reports?|home)$/.test(document.documentElement.getAttribute('data-boot-nav') || '') && !/^\/kasper\/(?!review)\w/.test(location.pathname)) document.documentElement.classList.add('svp-own');
 }
 </script>
 </head>
@@ -1169,6 +1169,8 @@ window.svpEarly = (function () {
             : '<button type="button" data-svp-go="messages"><i>' + svg('M12 4a8 8 0 0 0-7 11.900L4 20l4.200-1A8 8 0 1 0 12 4', fill('M12 4a8 8 0 0 0-7 11.900L4 20l4.200-1A8 8 0 1 0 12 4')) + '<span class="svp-dot" hidden></span></i>Messages</button>';
     };
     // The app's other pages by name, as the header says them.
+    // The admin's pages, sections of Kasper's page (410): Hiring is not his review.
+    window.svpAdmin = { 'client-credentials': 'Client logins', 'time-off': 'Time off requests', 'sales-intake': 'Sales intake', 'hiring-process': 'Hiring', clients: 'Clients', onboarding: 'Onboarding' };
     window.svpNames = { workload: 'Workload', production: 'SyncLinear', linear: 'Submit work', 'tiktok-upload': 'Publish a post', 'sample-reviews': 'Samples', samples: 'Samples', templates: 'Templates', 'filming-plans': 'Filming plans', leads: 'Leads', 'time-off': 'Time off', 'staff-onboarding': 'Onboarding', 'client-credentials': 'Client logins', 'smm-weekly-reports': 'Weekly reports', 'smm-weekly-report': 'Weekly report', home: 'Analytics', kasper: 'Kasper' };
     /* The grey blocks of a page the new interface does not draw, where its own things will stand:
        top and height in pixels, left and width in percent, corner. */
@@ -1191,7 +1193,8 @@ window.svpEarly = (function () {
 window.svpFrame = function () {
     var root = document.getElementById('svp');
     if (!root || root.firstChild) return;
-    var nav = document.documentElement.getAttribute('data-boot-nav') || '';
+    var nav = document.documentElement.getAttribute('data-boot-nav') || '', admin = nav === 'kasper' && /^\/kasper\/(?!review)([\w-]+)/.exec(location.pathname);
+    if (admin) nav = admin[0];
     var client = '';
     try { client = localStorage.getItem('syncview_shared_client') || ''; } catch (e) {}
     // A client's private link: no header, no search, two places in plain words (470).
@@ -1241,7 +1244,7 @@ window.svpFrame = function () {
     if (id && id.member) root.querySelector('.svp-me b').textContent = String(id.member.name || '').trim().slice(0, 1).toUpperCase();
     var tab = root.querySelector('[data-svp-go="' + nav + '"]');
     if (tab) tab.setAttribute('aria-current', 'page');
-    root.querySelector('.svp-who span').textContent = nav === 'today' ? '' : nav === 'messages' ? 'Messages' : nav === 'kasper' ? 'Review' : !nav ? 'Analytics' : nav === 'calendar' ? client : window.svpNames[nav] || '';
+    root.querySelector('.svp-who span').textContent = nav === 'today' ? '' : nav === 'messages' ? 'Messages' : nav === 'kasper' ? 'Review' : admin ? window.svpAdmin[admin[1]] || '' : !nav ? 'Analytics' : nav === 'calendar' ? client : window.svpNames[nav] || '';
     var old = document.querySelector('#content > .boot-skeleton-variant');
     if (old && !document.documentElement.classList.contains('svp-own')) {
         kept = document.createElement('div');

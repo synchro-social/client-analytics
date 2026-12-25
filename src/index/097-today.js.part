@@ -15,7 +15,7 @@ import { _calDayWords, notifyClientOpen } from './160-calendar-organize-ui.js';
 import { svRsFlagsReady, svTrialReelsOn, svTrialVersionsV2On } from './188-review-stage-switch.js';
 import { _trlBotFixes, _trlInherits, _trlPartWord, svTrialListSharedMany } from './189-trial-reels-card.js';
 import { _calSmmMediaGap } from './190-calendar-approval-comments.js';
-import { svCardPostRetry, svCardsNotOut, svNotOutWords } from './198-card-posts.js';
+import { svCardPostRetry, svCardPostSchedule, svCardsNotOut, svNotOutWords } from './198-card-posts.js';
     /* TODAY (owner design 2026-09-27, session Compass).
      *
      * One summary page per person: what is waiting on YOU right now, pulled
@@ -849,6 +849,7 @@ import { svCardPostRetry, svCardsNotOut, svNotOutWords } from './198-card-posts.
         const name = d.names[client] || client;
         if (act === 'again') { if (failed) svCardPostRetry(name, id, failed.nets[0]); return; }
         if (act === 'remind') { notifyClientOpen('calendar', { client: name, card: id }); return; }
+        if (act === 'schedule' && globalThis.svPhoneNew?.()) { svCardPostSchedule(name, id); return; }
         if (act === 'schedule') { try { svSharedClientNote(name); } catch (e) {} navTo('tiktok-upload'); return; }
         if (act === 'ping') {
             const w = (d.waits || {})[client + '|' + id] || {};

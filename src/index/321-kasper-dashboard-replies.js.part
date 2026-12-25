@@ -156,13 +156,14 @@ import { svTrialFromSave, svTrialOnChange } from './189-trial-reels-card.js';
     // The last section used comes back on a plain open of Kasper's tab. An address that names a section
     // (/kasper/time-off, #kasper/clients) wins: this file can load after boot has already opened that section,
     // and restoring the saved one here used to send every such address to the Review Session (16 Dec 2026).
+    // The new phone interface has a line of its own for every section: there a plain open is always the review.
     try {
         let _kAddrSub = '';
         try {
             const h = decodeURIComponent(svRoute.hash().replace('#', ''));
             if (h.startsWith('kasper/')) _kAddrSub = _kasperResolveSubtab(h.slice('kasper/'.length));
         } catch (e) {}
-        const _kSavedSub = _kAddrSub ? '' : localStorage.getItem(KASPER_SUBTAB_KEY);
+        const _kSavedSub = _kAddrSub || globalThis.svPhoneNew?.() ? '' : localStorage.getItem(KASPER_SUBTAB_KEY);
         const _kSavedKey = _kSavedSub ? _kasperResolveSubtab(_kSavedSub) : '';
         if (_kAddrSub) _kasperState.tab = _kAddrSub;
         else if (_kSavedKey) _kasperState.tab = _kSavedKey;

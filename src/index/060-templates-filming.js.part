@@ -1382,6 +1382,7 @@ import { _kasperRefreshTabCounts } from './322-core-kasper-tab-counts.js';
     }
     const TPL_LINK_ICONS = {
         doc: '<path d="M14 3v4h4M6 3h8l4 4v14H6z"/>',
+        film: '<path d="M4 9.500h16V19H4zM4 9.500l15-4.500M9 8l2 1.500M14 6.600l2 2.900"/>',   // the sign of filming plans in the phone's menu (410)
         folder: '<path d="M3 7h6l2 2h10v10H3z"/>',
         reel: '<rect x="3" y="4" width="18" height="16" rx="3"/><path d="M10 9l5 3-5 3z"/>',
         photo: '<rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="10" r="2"/><path d="M21 16l-5-5-8 8"/>',
@@ -1819,7 +1820,7 @@ import { _kasperRefreshTabCounts } from './322-core-kasper-tab-counts.js';
         const linksRail = isEdit ? '' : `<div class="tpl-section tpl-links-card">
                 <div class="tpl-section-title">Links</div>
                 <div class="tpl-link-rail">
-                    ${_tplLinkRow('Filming plans', 'doc', /^https?:\/\//i.test(fpLink) ? [fpLink] : [])}
+                    ${_tplLinkRow('Filming plans', globalThis.svPhoneNew?.() ? 'film' : 'doc', /^https?:\/\//i.test(fpLink) ? [fpLink] : [])}
                     ${_tplLinkRow('Editor folder', 'folder', /^https?:\/\//i.test(edLink) ? [edLink] : [])}
                     ${_tplRenderLinksView(name, 'reels_reference_link', 'Reference reel', 'reel')}
                     ${_tplRenderLinksView(name, 'thumbnails_photos_link', 'Client photos', 'photo')}
@@ -2467,6 +2468,7 @@ import { _kasperRefreshTabCounts } from './322-core-kasper-tab-counts.js';
         }
     }
     function _fpDocIcon() {
+        if (globalThis.svPhoneNew?.()) return `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${TPL_LINK_ICONS.film}</svg>`;
         return '<svg width="16" height="16" viewBox="0 0 24 24" fill="none"><path d="M14 3v4a1 1 0 0 0 1 1h4M5 21V3a1 1 0 0 1 1-1h8l5 5v14a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1z" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>';
     }
     function _fpExternalIcon() {

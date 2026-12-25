@@ -93,6 +93,7 @@ import { _svLoadingSkeletonHtml, _svWait } from './133-core-loading-skeletons.js
         });
     } catch (e) {}
     function _svAreaWaitShape(name, page) {
+        if (name === 'kasper' && globalThis.svPhoneNew?.()) return '';   // that shape is the review's, and there it has its own (460)
         const key = page === 'filming-plans' ? 'filming' : name;
         if (_svBootShapes[key]) return _svBootShapes[key];
         return SV_AREA_SKELETON[name] ? _svLoadingSkeletonHtml(SV_AREA_SKELETON[name]) : '';

@@ -175,7 +175,7 @@ import { svpRowHtml } from './432-phone-more.js';
     new MutationObserver(() => { _svpOldRaf ||= requestAnimationFrame(_svpOldBar); }).observe(document.getElementById('content'), { subtree: true, childList: true, attributes: true, attributeFilter: ['hidden', 'data-open', 'data-thumb-wl-queue'] });
     svpRoot().addEventListener('click', e => { if (e.target.closest('[data-svp=oldback]')) _svpOldBack()?.click(); });
     /* SyncLinear: its own search from the header, and its other lists behind the name of the page. */
-    const _svpProdViews = [['Issues', 'list', () => _prodOpenTeamView('all', 'list')], ['My issues', 'check', () => _prodSetView('my', 'all')], ['Projects', 'box', () => _prodOpenTeamView('all', 'board')],
+    const _svpProdViews = [['Issues', 'list', () => _prodOpenTeamView('all', 'list')], ['My issues', 'check', () => _prodSetView('my', 'all')], ['Projects', 'board', () => _prodOpenTeamView('all', 'board')],
         ['Video issues', 'video', () => _prodOpenTeamView('video', 'list')], ['Video projects', 'video', () => _prodOpenTeamView('video', 'board')], ['Graphics issues', 'graphic', () => _prodOpenTeamView('graphics', 'list')], ['Graphics projects', 'graphic', () => _prodOpenTeamView('graphics', 'board')]];
     svpRoot().addEventListener('click', e => {
         if (!e.target.closest('[data-svp=views]')) return;

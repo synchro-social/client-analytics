@@ -356,12 +356,12 @@ import { _svWait } from './133-core-loading-skeletons.js';
             document.body.appendChild(o);
         }
         o.dataset.arxKind = kind;
-        const days = ARX_WINDOW_DAYS[arxState.floorIdx];
+        const days = ARX_WINDOW_DAYS[arxState.floorIdx], phone = !!globalThis.svPhoneNew?.();   // the new phone interface: fewer words
         let body;
         if (arxState.error && !arxState.rows.length) {
-            body = '<div class="arx-error"><div class="arx-error-t">Couldn\'t load archived ' + k.nouns + '.</div><div class="arx-error-s">Nothing was changed. Check your connection and try again.</div><button class="cal-prompt-btn" type="button" data-arx-act="retry">Try again</button></div>';
+            body = '<div class="arx-error"><div class="arx-error-t">' + (phone ? 'The archived ' + k.nouns + ' did not open' : 'Couldn\'t load archived ' + k.nouns + '.') + '</div><div class="arx-error-s">' + (phone ? 'Check your internet, then try again.' : 'Nothing was changed. Check your connection and try again.') + '</div><button class="cal-prompt-btn" type="button" data-arx-act="retry">Try again</button></div>';
         } else if (!arxState.rows.length && !arxState.loading) {
-            body = '<div class="arx-empty"><div class="arx-empty-t">Nothing archived in the last ' + days + ' days.</div><div class="arx-empty-s">Older ' + k.nouns + ' are still kept. ' + (arxState.canWiden ? 'Use Show older to look further back, up to 90 days.' : 'This list covers the last 90 days.') + '</div></div>';
+            body = '<div class="arx-empty"><div class="arx-empty-t">Nothing archived in the last ' + days + (phone ? ' days</div></div>' : ' days.</div><div class="arx-empty-s">Older ' + k.nouns + ' are still kept. ' + (arxState.canWiden ? 'Use Show older to look further back, up to 90 days.' : 'This list covers the last 90 days.') + '</div></div>');
         } else if (!arxState.rows.length) {
             body = ['46%', '38%', '52%', '42%'].map((w, i) => '<div class="arx-row"><div class="arx-pic"></div><div class="arx-row-main">' + _svWait(i ? '' : 'Loading archived ' + k.nouns, [w, '64%']) + '</div></div>').join('');
         } else {
@@ -372,7 +372,7 @@ import { _svWait } from './133-core-loading-skeletons.js';
                 const action = saving ? 'Restoring…' : pending ? 'Checking…' : 'Restore';
                 const when = _arxWhen(e ? e.ts : r.updated_at);
                 const by = e && _arxWho(e.actor);
-                const date = kind === 'cal' && r.scheduled_date ? 'Planned for ' + _arxDay(r.scheduled_date) : '';
+                const date = kind === 'cal' && r.scheduled_date ? 'Planned for ' + (window.svPhoneDay?.(r.scheduled_date, { weekday: true }) || _arxDay(r.scheduled_date)) : '';
                 return '<div class="arx-row">' + _arxPic(r) + '<div class="arx-row-main"><div class="arx-row-name">' + _arxEsc(_arxNameOf(r)) + '</div>'
                     + '<div class="arx-row-meta">' + _arxEsc([date, 'Archived ' + when + (by ? ' by ' + by : '')].filter(Boolean).join(' · ')) + '</div>'
                     + '<div class="arx-pills">' + _arxPills(kind, r) + '</div></div>'
@@ -389,10 +389,10 @@ import { _svWait } from './133-core-loading-skeletons.js';
         const oldBody = o.querySelector('.cal-prompt-body');
         const keepTop = oldBody ? oldBody.scrollTop : 0;
         o.innerHTML = '<div class="cal-prompt-modal arx-modal" role="dialog" aria-modal="true" aria-labelledby="arxTitle">'
-            + '<div class="cal-prompt-head"><div class="cal-prompt-head-text"><h3 id="arxTitle">' + k.title + '</h3><p>Restore puts ' + (kind === 'sxr' ? 'a sample' : 'a card') + ' back exactly as it was.</p></div>'
+            + '<div class="cal-prompt-head"><div class="cal-prompt-head-text"><h3 id="arxTitle">' + k.title + '</h3>' + (phone ? '' : '<p>Restore puts ' + (kind === 'sxr' ? 'a sample' : 'a card') + ' back exactly as it was.</p>') + '</div>'
             + '<button class="cal-prompt-close" type="button" data-arx-act="close" aria-label="Close">&times;</button></div>'
             + '<div class="cal-prompt-body">' + body + '</div>'
-            + '<div class="cal-prompt-foot"><div class="cal-prompt-foot-left"><span class="cal-prompt-hint">Showing the last ' + days + ' days, newest first.</span></div><div class="cal-prompt-foot-right">' + more + '</div></div></div>';
+            + '<div class="cal-prompt-foot"><div class="cal-prompt-foot-left">' + (phone ? '' : '<span class="cal-prompt-hint">Showing the last ' + days + ' days, newest first.</span>') + '</div><div class="cal-prompt-foot-right">' + more + '</div></div></div>';
         const newBody = o.querySelector('.cal-prompt-body');
         if (newBody && keepTop) newBody.scrollTop = keepTop;
         svLayerOverlay('arx-list', '#arxOverlay', '#arxOverlay .arx-modal', () => _arxClose(), { tabBounds: 'button' });
