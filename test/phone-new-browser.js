@@ -765,6 +765,8 @@ function ok(c, m) { if (!c) { failures.push(m); console.error('FAIL  ' + m); } e
     await p7.locator('#svp .svp-tabs button', { hasText: 'Month' }).click(); await sleep(700);
     const grid = await p7.evaluate(() => { const d = document.querySelectorAll('#svp .svp-mw-grid .svp-mw-day'), g = document.querySelector('#svp .svp-mw-grid').getBoundingClientRect(), s = getComputedStyle(document.querySelector('#svp .svp-mw-grid')); return [g.left + parseFloat(s.paddingLeft) + 2, innerWidth - g.right + parseFloat(s.paddingRight) + 2, Math.min(...[...d].map((x) => x.offsetWidth)) >= 44].join(' '); });
     ok(grid === '18 18 true', `the pictures of the month end on the line of its title (${grid})`);
+    const words = await p7.evaluate(() => { const y = new Date().getFullYear(); return _calDayWords(y + '-06-15'); });
+    ok(/^[A-Z][a-z]{2} 15 Jun$/.test(words), `a day in a message has no comma, on an iPhone too (${words})`);
     await p7.close();
   }
 

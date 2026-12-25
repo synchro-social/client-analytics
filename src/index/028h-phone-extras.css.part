@@ -59,7 +59,7 @@
         html.sv-phone-new body #calPromptOverlay:has(.cal-prompt-tabs) { align-items: flex-end; padding: 0 8px calc(8px + env(safe-area-inset-bottom, 0px)); background: var(--svp-scrim); }
         html.sv-phone-new body #calPromptModal:has(.cal-prompt-tabs) { width: 100%; max-width: 480px; max-height: calc(100dvh - 72px); border: 0 !important; border-radius: 30px !important; background: var(--svp-lift) !important; color: var(--svp-ink); }
         html.sv-phone-new body #calPromptModal:has(.cal-prompt-tabs) .cal-prompt-head { padding: 24px 14px 4px var(--svp-side); border: 0; }
-        html.sv-phone-new body #calPromptModal:has(.cal-prompt-tabs) .cal-prompt-head h3 { font-size: 27px; line-height: 1.2; letter-spacing: -.02em; color: var(--svp-ink); }
+        html.sv-phone-new body #calPromptModal:has(.cal-prompt-tabs) .cal-prompt-head h3 { font-size: 28px; line-height: 1.2; letter-spacing: -.02em; color: var(--svp-ink); }
         html.sv-phone-new body #calPromptModal:has(.cal-prompt-tabs) .cal-prompt-head p { font-size: 16px; color: var(--svp-soft); }
         html.sv-phone-new body #calPromptModal:has(.cal-prompt-tabs) .cal-prompt-close { position: static; width: 44px; height: 44px; margin: -4px 0 0; border-radius: 50% !important; background: var(--svp-second); color: var(--svp-ink); }
         html.sv-phone-new body #calPromptModal:has(.cal-prompt-tabs) .cal-prompt-body { gap: 12px; padding: 4px var(--svp-side) 12px; overscroll-behavior: none; }
@@ -69,7 +69,7 @@
         html.sv-phone-new body #calPromptModal .cal-prompt-tab.is-active::after { content: ''; position: absolute; left: 0; right: 0; bottom: 3px; height: 3px; border-radius: 2px; background: var(--svp-ink); }
         html.sv-phone-new body #calPromptModal:has(.cal-prompt-tabs) :is(.cal-prompt-banner, .cal-prompt-hint) { display: block; padding: 0; border: 0; background: none; font-size: 15px; font-weight: 500; line-height: 1.45; color: var(--svp-soft); }
         html.sv-phone-new body #calPromptModal:has(.cal-prompt-tabs) :is(.cal-prompt-textarea, .cal-gen-note) { flex: none; box-sizing: border-box; width: 100%; padding: 14px 16px; border: 0; border-radius: var(--svp-r); background: var(--svp-card); color: var(--svp-ink); font: 500 16px/1.5 'Plus Jakarta Sans', system-ui, sans-serif; resize: none; }
-        html.sv-phone-new body #calPromptModal:has(.cal-prompt-tabs) .cal-prompt-textarea { height: 38dvh; min-height: 170px !important; }
+        html.sv-phone-new body #calPromptModal:has(.cal-prompt-tabs) .cal-prompt-textarea { height: min(38dvh, 100dvh - 428px); min-height: 170px !important; }
         /* What the box is for stands above it, so nothing under it is cut by the buttons. */
         html.sv-phone-new body #calPromptModal .cal-prompt-body:has(.cal-prompt-tabs) > :is(.cal-prompt-tabs, .cal-prompt-banner) { order: -2; }
         html.sv-phone-new body #calPromptModal .cal-prompt-tabs ~ .cal-prompt-textarea + .cal-prompt-hint { order: -1; }

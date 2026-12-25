@@ -318,7 +318,7 @@ import { _svLoadingSkeletonHtml, _svWait } from './133-core-loading-skeletons.js
     }
     function showConfirm(title, msg, onYes, yesLabel, checkboxLabel, owner, other) {
         // The new phone interface asks it in its own sheet, which the phone's Back closes (a client's link, 470).
-        if (!checkboxLabel && !owner && typeof window !== 'undefined' && window.svpTell?.('ask', { title, msg, yes: yesLabel || 'Confirm', run: onYes, no: other })) return;
+        if (!checkboxLabel && (!owner || owner === 'cal-archive') && typeof window !== 'undefined' && window.svpTell?.('ask', { title, msg, yes: yesLabel || 'Confirm', run: onYes, no: other })) return;
         document.getElementById('confirmTitle').textContent = title;
         document.getElementById('confirmMsg').textContent = msg;
         document.getElementById('confirmOverlay').classList.add('active');
