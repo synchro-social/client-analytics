@@ -224,7 +224,7 @@ import { _calEsc, _calEscAttr } from './131-core-html.js';
             parts.forEach((p, i) => {
                 const x = X(p[0]), w = X(p[1]) - x - (i < parts.length - 1 ? 2 : 0), n = slot(p[2]), seen = Math.max(x, LX);
                 g.fillStyle = colour('m' + n); box(x, y, w, bar, 5); font(13, 700);
-                if (p[2] && X(p[1]) - seen > 50) write(fit(p[2], X(p[1]) - seen - 18), seen + 10, y + 17.5, HUB_DARK_TEXT.includes(n) ? '#111110' : n ? '#ffffff' : colour('ink'));
+                if (p[2] && X(p[1]) - seen > 50) write(fit(p[2], X(p[1]) - seen - 18), seen + 10, y + 17.5, colour(HUB_DARK_TEXT.includes(n) ? 'on-light' : n ? 'on-dark' : 'ink'));
                 hits.push({ x, y, w, h: bar, tip: '<b>' + _calEsc(p[2] || 'No account manager on record') + '</b>' + hubFull(p[0]) + ' to ' + (c.current && p[1] === c.to ? 'now' : hubFull(p[1])) });
             });
             /* What happened, above the bar, on as many lines as the names need. */
