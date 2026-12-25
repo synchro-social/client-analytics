@@ -28,6 +28,7 @@
  *   - a day two people changed asks once, platforms they both picked are put together, another tab of the same person is
  *     nobody else, an open Platforms sheet follows the post; a teammate's change that lands while ours is being checked asks too, also when she leaves the Calendar meanwhile;
  *   - a place the app draws itself stands at the tap with its name in grey, and Archived posts is a sheet like the others;
+ *   - a filming plan saved late never touches the page the person is on by then;
  *   - Time off stays with its half filled form when its switch cannot be read, and a request or an answer whose answer was lost
  *     is looked up before it goes out again, never sent twice; every old page has the same left edge;
  *   - ?phone=old goes back to the page as it was, with its cards drawn; no page errors.
@@ -1053,10 +1054,11 @@ function ok(c, m) { if (!c) { failures.push(m); console.error('FAIL  ' + m); } e
     await S.ctx.route(all, (route) => {
       const r = route.request(); if (r.method() === 'OPTIONS') return route.fulfill({ status: 204, headers: { ...cors, 'access-control-allow-headers': '*', 'access-control-allow-methods': '*' } });
       if (r.method() === 'GET') return deaf ? route.abort() : route.fulfill(json({ ok: true, as_of_date: day(0), balance: { pto_enabled: true, pto_start_date: '2020-01-15', wellness_available: 5.5, wellness_granted: 6, sick_available: 2 }, holidays: [],
-        my_requests: sent.filter((x) => x.action === 'request').map((x) => ({ ...x, id: 'new', status: 'pending' })), pending_requests: [person('q1', 'First Person'), person('q2', 'Second Person')].filter((x) => !done(x.id)), recent_requests: ['q1', 'q2'].filter(done).map((id) => ({ ...person(id, 'x'), status: done(id).decision })) }));
+        my_requests: sent.filter((x) => x.action === 'request').map((x) => ({ ...x, id: 'new', status: 'pending' })), pending_requests: [person('q1', 'First Person'), person('q2', 'Second Person')].filter((x) => !done(x.id)), recent_requests: ['q1', 'q2'].filter(done).map((id) => ({ ...person(id, 'x'), status: done(id).decision })),
+        admin_members: [{ member_id: 'm1', name: 'First Person', pto_enabled: true, wellness_adjustment: sent.filter((x) => x.action === 'adjust').reduce((n, x) => n + x.delta, 0) }] }));
       const how = lose; lose = '';
       if (how === 'before') return route.abort();
-      sent.push(r.postDataJSON()); return how ? route.abort() : route.fulfill(json({ ok: true }));
+      sent.push(r.postDataJSON()); return how === 'error' ? route.fulfill({ ...json({ ok: false, error: 'pto_service_failed' }), status: 500 }) : how ? route.abort() : route.fulfill(json({ ok: true }));
     });
     const p9 = await at(390, 844, 'new'), at2 = () => p9.evaluate(() => document.documentElement.getAttribute('data-sv-page')), said = () => p9.evaluate(() => [document.getElementById('ptoFormError').textContent, document.getElementById('ptoSubmit').textContent, document.getElementById('ptoSubmit').disabled].join());
     await p9.evaluate(() => window.dispatchEvent(new Event('focus'))); await sleep(700);
@@ -1083,8 +1085,36 @@ function ok(c, m) { if (!c) { failures.push(m); console.error('FAIL  ' + m); } e
       lose = 'after'; await card.locator('.pto-notice button').click(); await sleep(700);
       const b = await card.locator('.approve').boundingBox(); await p9.mouse.dblclick(b.x + 30, b.y + 20, { delay: 10 }); await sleep(1200);
       ok(kept === 'Maybe not saved.,Enjoy,false' && sent.length === 1 && sent[0].request_id === 'q1' && sent[0].decision_note === 'Enjoy' && await p9.locator('.pto-request-card').count() === 1, `Time off requests: the note stays, one answer goes out once and nobody else is answered (${kept}, ${JSON.stringify(sent.map((x) => x.request_id))})`);
+      sent.length = 0; await p9.evaluate(() => _ptoLoadAdmin(true)); await sleep(500);
+      await p9.evaluate(() => { for (const [id, v] of [['ptoAdjustMember', 'm1'], ['ptoAdjustDelta', '1'], ['ptoAdjustReason', 'Worked a Sunday']]) { const e = document.getElementById(id); e.value = v; e.dispatchEvent(new Event('input', { bubbles: true })); } });
+      const save = p9.locator('form:has(#ptoAdjustReason) [type=submit]'), typed = () => p9.evaluate(() => ['ptoAdjustMember', 'ptoAdjustDelta', 'ptoAdjustReason', 'ptoAdjustError'].map((id) => { const e = document.getElementById(id); return e.value ?? e.textContent; }).join());
+      lose = 'error'; await save.click(); await sleep(700); await p9.evaluate(() => _ptoLoadAdmin(true)); await sleep(500);
+      const half = await typed(); await save.click(); await sleep(1000);
+      ok(/^m1,1,Worked a Sunday,Maybe not saved/.test(half) && sent.length === 1 && await typed() === ',,,', `Correct a balance: the words stay, and what the server had already is not sent again (${half}, ${sent.length} sent)`);
     }
     await p9.close(); await S.ctx.unroute(flag); await S.ctx.unroute(all);
+  }
+
+  // A filming plan saved slowly for another client: the answer never touches the page the person is on by then.
+  {
+    const all = '**/functions/v1/filming-plans**', cors = { 'access-control-allow-origin': '*' }; let refuse = false;
+    await S.ctx.route(all, async (route) => {
+      const r = route.request(); if (r.method() === 'OPTIONS') return route.fulfill({ status: 204, headers: { ...cors, 'access-control-allow-headers': '*', 'access-control-allow-methods': '*' } });
+      const b = r.postDataJSON?.() || {}, saves = !!(b.clientName || b.docUrl); if (saves) await sleep(1200);
+      await route.fulfill({ status: saves && refuse ? 500 : 200, contentType: 'application/json', headers: cors, body: JSON.stringify(saves ? { ok: !refuse, plan: { client_name: b.clientName, client_slug: b.clientSlug, doc_url: b.docUrl } } : { ok: true, plans: [], rows: [] }) }).catch(() => {});
+    });
+    const p9 = await at(390, 844, 'new'), at2 = () => p9.evaluate(() => [svSharedClientGet(), !!document.querySelector('#content .fp-view')].join()), was = await p9.evaluate(() => svSharedClientGet());
+    if (await p9.evaluate(() => svpCan('onboarding'))) {
+      const other = await p9.evaluate((w) => getClientRoster().find((n) => n !== w), was);
+      const add = async (name) => { await p9.evaluate(() => svpGo('filming-plans')); await p9.waitForSelector('#content .fp-empty, #content .fp-list'); if (!await p9.locator('#fpAddClient').count()) await p9.evaluate(() => _fpToggleAdd()); await p9.locator('#fpAddClient').fill(name); await p9.locator('#fpAddDoc').fill('https://example.invalid/plan'); await p9.locator('.fp-add-card .fp-btn.primary').click(); };
+      await add(other); await p9.evaluate(() => svpGo('templates')); await sleep(2200); const away = await at2();
+      ok(away === was + ',false', `a filming plan saved late leaves the other page and its client alone (${away === was + ',false'})`);
+      refuse = true; await add(other); await p9.evaluate(() => svpGo('templates')); await sleep(2200); const said = await p9.locator('.sv-toast').last().innerText().catch(() => ''); await p9.evaluate(() => svpGo('filming-plans')); await sleep(900);
+      ok(/not saved/.test(said) && await p9.locator('#fpAddDoc').inputValue() === 'https://example.invalid/plan', `one that was refused says so there, and its form is open on return (${said})`);
+      refuse = false; await add('Nobody On The List'); await sleep(2200);
+      ok(await p9.evaluate(() => svSharedClientGet()) === was, 'a name that is not on the list becomes nobody\'s page');
+    }
+    await p9.close(); await S.ctx.unroute(all);
   }
 
   // "Tweaks needed" asks what to change (199-ask-tweak), and keeps what is typed.

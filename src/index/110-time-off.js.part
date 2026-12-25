@@ -56,6 +56,7 @@ import { _kasperFallbackToReview, _kasperGotoTab, _kasperSetTabCount, _kasperSta
         const wasEnabled = _ptoEnabled();
         _ptoStoreFlagValue(value && typeof value === 'object' ? value : { mode: 'off' });
         const enabled = _ptoEnabled();
+        if (_ptoPhone()) _ptoLast(enabled);   // every answer, also an "off" that came with something else
         const menuItem = document.getElementById('headerTimeOffMenuItem');
         if (menuItem) menuItem.hidden = !enabled;
         if (!enabled) {
@@ -95,7 +96,6 @@ import { _kasperFallbackToReview, _kasperGotoTab, _kasperSetTabCount, _kasperSta
             const rows = await response.json();
             const row = Array.isArray(rows) ? rows[0] : null;
             _ptoSetFlagValue(row && row.value ? row.value : { mode: 'off' }, generation);
-            if (_ptoPhone()) _ptoLast(_ptoEnabled());
         } catch (error) {
             // The new phone interface: a switch that could not be read keeps its last answer. Nobody is sent off a page for it.
             if (_ptoPhone()) { if (!_ptoEnabled() && _ptoLast()) _ptoSetFlagValue({ mode: 'on' }, generation); return; }
@@ -454,7 +454,8 @@ import { _kasperFallbackToReview, _kasperGotoTab, _kasperSetTabCount, _kasperSta
         return !S.writeOutcomeUnknown;
     }
     const _ptoMaybe = () => Object.assign(new Error('Maybe not saved.'), { ptoWriteOutcomeUnknown: true });
-    const _ptoUnsure = error => _ptoUnknownWrite(error) || error?.status >= 500 || error?.status === 200;   // no answer, or one that says nothing
+    // No answer, or one that says nothing. "Not ready" and "off" are answers: nothing was saved.
+    const _ptoUnsure = error => _ptoUnknownWrite(error) || (error?.status >= 500 || error?.status < 300) && !/_not_ready$|^feature_disabled$/.test(error.code);
     const _ptoGoing = new Set();   // what is being sent now: a page drawn meanwhile has no second button for it
     // A cancel that did not arrive: the small message with Try again, and the page drawn with buttons that work.
     function _ptoTellAgain(surface, error, go) {
@@ -473,6 +474,82 @@ import { _kasperFallbackToReview, _kasperGotoTab, _kasperSetTabCount, _kasperSta
     }
     const _ptoNotSaved = error => _ptoUnsure(error) ? _ptoMaybe().message : window.svpNotSaved?.(error) || error?.message || 'Not saved.';
     const _ptoAgain = error => _ptoUnsure(error) || !error?.status && !!window.svpNoNet?.(error);
+    /* The three forms of an admin in the new phone interface. What is typed in them stays on the phone until the server has it,
+       so no redraw can empty them; and with it what went out without a sure answer (asked), so that also after a reload the
+       next tap looks first. */
+    const PTO_FORMS = {
+        log: ['ptoLogError', 'ptoLogMember', 'ptoLogType', 'ptoLogStart', 'ptoLogEnd', 'ptoLogHalf', 'ptoLogNote'],
+        adjust: ['ptoAdjustError', 'ptoAdjustMember', 'ptoAdjustKind', 'ptoAdjustDelta', 'ptoAdjustDate', 'ptoAdjustReason'],
+        member: ['ptoAdminMemberError', 'ptoAdminMember', 'ptoAdminStart', 'ptoAdminEnabled'] };
+    const _ptoForms = {};
+    let _ptoFormsBack = [];   // those that came back with something in them: they say so
+    const _ptoForm = form => !_ptoPhone() ? {} : _ptoForms[_writeUiPrincipalKey() + form] ||= window.svpKept?.('time-off', 'form ' + form) || {};
+    function _ptoFormKeep(form, change) {
+        const now = Object.assign(_ptoForm(form), change);
+        window.svpKeep?.('time-off', 'form ' + form, now.typed || now.asked ? now : null);
+    }
+    function _ptoFormTyped(event) {
+        const id = event.target.id, form = id && Object.keys(PTO_FORMS).find(key => PTO_FORMS[key].includes(id));
+        if (!form) return;
+        const today = String(_ptoAdminState.overview?.as_of_date || _ptoTodayIso());
+        const empty = { ptoLogStart: today, ptoLogEnd: today, ptoAdjustDate: today, ptoAdjustKind: 'wellness' }, typed = {};
+        for (const box of PTO_FORMS[form].slice(1)) { const el = document.getElementById(box); typed[box] = el.type === 'checkbox' ? el.checked : el.value; }
+        _ptoFormKeep(form, { typed: Object.keys(typed).some(box => (typed[box] || '') !== (empty[box] || '')) ? typed : null, said: '' });
+    }
+    function _ptoFormDrop(form) {
+        _ptoFormKeep(form, { typed: null, said: '' });
+        _ptoFormsBack = _ptoFormsBack.filter(key => key !== form);
+        _ptoRenderAdmin();
+    }
+    // What a form says under its button, and whether that can be tapped.
+    function _ptoFormShow(form) {
+        const error = document.getElementById(PTO_FORMS[form][0]), button = error?.closest('form').querySelector('[type=submit]');
+        if (!button) return;
+        const going = _ptoGoing.has(form), words = button.dataset.words ||= button.textContent;
+        if (_ptoFormsBack.includes(form) && _ptoForm(form).typed && !button.parentNode.querySelector('.sv-draft-note')) button.insertAdjacentHTML('beforebegin', _svDraftNoteHtml('onclick="_ptoFormDrop(' + _jsAttrArg(form) + ')"'));
+        error.textContent = going ? '' : _ptoForm(form).said || '';
+        button.disabled = going;
+        if (going) svBusyText(button, 'Saving…'); else button.textContent = words;
+        if (form === 'log' && !going) _ptoLogRenderQuote();
+    }
+    /* One tap sends once. there(asked, overview): did it arrive? true, false, or null when the list cannot tell; then the
+       person looks and decides. */
+    async function _ptoFormSend(form, action, payload, words, there, saved) {
+        const same = asked => { const core = x => JSON.stringify({ ...x, reason: 0, note: 0 }); return core(asked.payload) === core(payload); };
+        const now = _ptoOnce(form, async () => {
+            const typed = JSON.stringify(_ptoForm(form).typed), asked = _ptoForm(form).asked;
+            _ptoFormKeep(form, { said: '' });
+            try {
+                let came = false;
+                if (asked) {
+                    _ptoAdminState.writeOutcomeUnknown = true;
+                    if (!(await _ptoSure('admin'))) throw _ptoMaybe();
+                    came = there(asked.payload, _ptoAdminState.overview, asked);
+                    if (came !== false) _ptoFormKeep(form, { asked: null });
+                    if (came === null) return _ptoFormKeep(form, { said: 'SyncView cannot tell if this was saved. Look at Member balances before you tap again.' });
+                    if (came && !same(asked)) return _ptoFormKeep(form, { said: 'The one before this was saved. Tap again to save this one too.' });
+                }
+                if (!came) {
+                    const list = _ptoAdminState.overview, member = _ptoAdminMemberRows(list).find(row => String(row.member_id) === payload.member_id);
+                    _ptoFormKeep(form, { asked: { payload, day: list?.as_of_date, was: member?.[payload.kind + '_adjustment'] } });
+                    await _ptoApi(action, 'POST', payload);
+                }
+                _ptoFormKeep(form, { asked: null, ...JSON.stringify(_ptoForm(form).typed) === typed && { typed: null } });
+                _ptoFormsBack = _ptoFormsBack.filter(key => key !== form);
+                saved?.();
+                _ptoShowToast(words);
+                _ptoInvalidateOverviewCaches();
+                await _ptoLoadAdmin(true);
+            } catch (error) {
+                const unsure = _ptoUnsure(error);
+                _ptoFormKeep(form, { ...!unsure && { asked: null }, said: unsure ? 'Maybe not saved. Tap the button again to check.' : _ptoStateConflict(error) ? 'Not saved. Something else changed here first. Look at it, then tap again.' : _ptoNotSaved(form === 'log' ? new Error(_ptoLogMessage(error)) : error) });
+                if (_ptoStateConflict(error)) { _ptoInvalidateOverviewCaches(); await _ptoLoadAdmin(true); }
+            }
+        });
+        _ptoFormShow(form);
+        await now;
+        _ptoFormShow(form);
+    }
     function _ptoDiscardAsk() {
         _ptoForgetAsk();
         _ptoPaint();
@@ -726,12 +803,14 @@ import { _kasperFallbackToReview, _kasperGotoTab, _kasperSetTabCount, _kasperSta
     }
     function _ptoCancelRequest(requestId, button) {
         if (!_ptoPhone() && _ptoBlockWrites('staff')) return;
-        const go = async () => {
+        const key = 'cancel ' + requestId, go = async () => {
+            if (_ptoPhone() && _ptoGoing.has(key)) return;   // being sent: one tap is one send
+            _ptoGoing.add(key);
             if (button) button.disabled = true;
             try {
-                if (_ptoPhone() && _ptoState.writeOutcomeUnknown) {
+                if (_ptoPhone()) {
                     if (!(await _ptoSure('staff'))) throw _ptoMaybe();
-                    if (!(_ptoState.overview.my_requests || _ptoState.overview.requests || []).some(row => String(row.id) === String(requestId) && row.status === 'pending')) { _ptoShowToast('Request cancelled'); return; }
+                    if (_ptoState.overview && !(_ptoState.overview.my_requests || _ptoState.overview.requests || []).some(row => String(row.id) === String(requestId) && row.status === 'pending')) { _ptoShowToast('Request cancelled'); return; }
                 }
                 await _ptoApi('cancel', 'POST', { request_id: requestId });
                 _ptoShowToast('Request cancelled');
@@ -751,7 +830,7 @@ import { _kasperFallbackToReview, _kasperGotoTab, _kasperSetTabCount, _kasperSta
                 }
                 _ptoShowToast(message);
                 if (button) button.disabled = false;
-            }
+            } finally { _ptoGoing.delete(key); }
         };
         showConfirm('Cancel request', 'Cancel this pending time off request?', go, 'Cancel request');
     }
@@ -853,6 +932,7 @@ import { _kasperFallbackToReview, _kasperGotoTab, _kasperSetTabCount, _kasperSta
         const root = document.getElementById('kasperContent');
         if (!root || typeof _kasperState === 'undefined' || _kasperState.tab !== 'time-off') return;
         if (!_ptoEnabled()) { _kasperGotoTab('review'); return; }
+        if (_ptoPhone() && !root.querySelector('.pto-admin')) _ptoFormsBack = Object.keys(PTO_FORMS).filter(form => _ptoForm(form).typed);
         if (!_syncviewStaffCan('pto-admin')) {
             root.innerHTML = '<div class="pto-admin-card"><div class="pto-signin"><strong>Admin sign-in required</strong><span>Requests, hire dates, and adjustments are HR data. Sign in with an Admin role key to manage them.</span><button class="pto-refresh" type="button" onclick="_ptoAdminSignIn()">Sign in as Admin</button></div></div>';
             _kasperSetTabCount('time-off', '—');
@@ -869,14 +949,14 @@ import { _kasperFallbackToReview, _kasperGotoTab, _kasperSetTabCount, _kasperSta
         const upcoming = _ptoAdminUpcoming(overview);
         const recent = _ptoAdminRecent(overview);
         const members = _ptoAdminMemberRows(overview);
-        const writeLocked = _ptoAdminState.writeOutcomeUnknown;
-        const stuck = writeLocked && !_ptoPhone();   // there a tap on the button reads the list first (_ptoSure)
-        const failed = _ptoAdminState.failed && pending.some(row => String(row.id) === String(_ptoAdminState.failed.id)) ? _ptoAdminState.failed : null;
-        _ptoAdminState.failed = failed;
-        const failedHtml = row => failed && String(row.id) === String(failed.id) ? '<div class="pto-notice" role="alert"><span>' + _ptoEsc(failed.words) + '</span>' + (failed.again ? '<button type="button" onclick="_ptoAdminDecide(' + _jsAttrArg(row.id) + ',\'' + failed.decision + '\',this)">Try again</button>' : '') + '</div>' : '';
+        const writeLocked = _ptoAdminState.writeOutcomeUnknown && !_ptoPhone();   // there a tap on the button reads the list first (_ptoSure)
+        const typed = { ..._ptoForm('adjust').typed, ..._ptoForm('member').typed };
+        const failed = _ptoAdminState.failed;
+        for (const id in failed) if (!pending.some(row => String(row.id) === id)) delete failed[id];
+        const failedHtml = row => { const f = failed[row.id]; return !f ? '' : '<div class="pto-notice" role="alert"><span>' + _ptoEsc(f.words) + '</span>' + (f.again ? '<button type="button" onclick="_ptoAdminDecide(' + _jsAttrArg(row.id) + ',\'' + f.decision + '\',this)">Try again</button>' : '') + '</div>'; };
         _kasperSetTabCount('time-off', pending.length);
-        const queue = pending.length ? pending.map(row => '<article class="pto-request-card type-' + _svTone(row.type === 'floating_holiday' ? 'floating' : row.type) + '" data-pto-request-id="' + _ptoAttr(row.id) + '"><div class="pto-request-top"><div><div class="pto-request-name">' + _ptoEsc(row.member_name || row.name || 'Team member') + '</div><div class="pto-request-meta">' + _ptoTypePill(row.type) + '<span>' + _ptoSpan(row) + ' · ' + _ptoDays(row.days) + '</span></div></div>' + _ptoStatusHtml(row.status || 'pending') + '</div>' + (row.note ? '<div class="pto-request-note">' + _ptoEsc(row.note) + '</div>' : '') + failedHtml(row) + '<div class="pto-decision"><input type="text" maxlength="1000" data-pto-decision-note' + _ptoAnswerNote(row.id) + ' placeholder="' + _ptoWord('Add a note', 'Decision note') + ' (optional)" aria-label="Decision note for ' + _ptoAttr(row.member_name || row.name || 'request') + '"><button class="approve" type="button"' + (stuck || _ptoGoing.has(String(row.id)) ? ' disabled' : '') + ' onclick="_ptoAdminDecide(' + _jsAttrArg(row.id) + ',\'approved\',this)">Approve</button><button class="deny" type="button"' + (stuck || _ptoGoing.has(String(row.id)) ? ' disabled' : '') + ' onclick="_ptoAdminDecide(' + _jsAttrArg(row.id) + ',\'denied\',this)">Deny</button></div></article>').join('') : '<div class="pto-empty">No pending requests.</div>';
-        const upcomingRows = upcoming.length ? upcoming.map(row => '<div class="pto-upcoming-row"><div><strong>' + _ptoEsc(row.member_name || row.name || 'Team member') + '</strong><div class="pto-request-meta">' + _ptoTypePill(row.type) + '<span>' + _ptoSpan(row) + ' · ' + _ptoDays(row.days) + '</span></div></div><button class="pto-row-btn" type="button"' + (stuck ? ' disabled' : '') + ' onclick="_ptoAdminCancel(' + _jsAttrArg(row.id) + ',this)">Cancel leave</button></div>').join('') : '<div class="pto-empty">No upcoming approved leave.</div>';
+        const queue = pending.length ? pending.map(row => '<article class="pto-request-card type-' + _svTone(row.type === 'floating_holiday' ? 'floating' : row.type) + '" data-pto-request-id="' + _ptoAttr(row.id) + '"><div class="pto-request-top"><div><div class="pto-request-name">' + _ptoEsc(row.member_name || row.name || 'Team member') + '</div><div class="pto-request-meta">' + _ptoTypePill(row.type) + '<span>' + _ptoSpan(row) + ' · ' + _ptoDays(row.days) + '</span></div></div>' + _ptoStatusHtml(row.status || 'pending') + '</div>' + (row.note ? '<div class="pto-request-note">' + _ptoEsc(row.note) + '</div>' : '') + failedHtml(row) + '<div class="pto-decision"><input type="text" maxlength="1000" data-pto-decision-note' + _ptoAnswerNote(row.id) + ' placeholder="' + _ptoWord('Add a note', 'Decision note') + ' (optional)" aria-label="Decision note for ' + _ptoAttr(row.member_name || row.name || 'request') + '"><button class="approve" type="button"' + (writeLocked || _ptoGoing.has(String(row.id)) ? ' disabled' : '') + ' onclick="_ptoAdminDecide(' + _jsAttrArg(row.id) + ',\'approved\',this)">Approve</button><button class="deny" type="button"' + (writeLocked || _ptoGoing.has(String(row.id)) ? ' disabled' : '') + ' onclick="_ptoAdminDecide(' + _jsAttrArg(row.id) + ',\'denied\',this)">Deny</button></div></article>').join('') : '<div class="pto-empty">No pending requests.</div>';
+        const upcomingRows = upcoming.length ? upcoming.map(row => '<div class="pto-upcoming-row"><div><strong>' + _ptoEsc(row.member_name || row.name || 'Team member') + '</strong><div class="pto-request-meta">' + _ptoTypePill(row.type) + '<span>' + _ptoSpan(row) + ' · ' + _ptoDays(row.days) + '</span></div></div><button class="pto-row-btn" type="button"' + (writeLocked ? ' disabled' : '') + ' onclick="_ptoAdminCancel(' + _jsAttrArg(row.id) + ',this)">Cancel leave</button></div>').join('') : '<div class="pto-empty">No upcoming approved leave.</div>';
         const covers = _ptoAdminCovers(overview);
         const coverHtml = covers.length ? '<div class="pto-admin-section-break"><div><div class="pto-admin-title">Who covers</div><div class="pto-admin-sub" data-say>On those days the person you pick also sees their clients on Today, in the client menu and in Messages. It ends by itself.</div></div></div><div class="pto-upcoming-list">' + covers.map(row => _ptoCoverRowHtml(row, overview, writeLocked)).join('') + '</div>' : '';
         const recentRows = recent.length ? recent.map(row => {
@@ -908,16 +988,20 @@ import { _kasperFallbackToReview, _kasperGotoTab, _kasperSetTabCount, _kasperSta
         const enabledIds = new Set(members.filter(member => member.pto_enabled).map(member => String(member.member_id || '')));
         const logMemberItems = memberItems.filter(item => enabledIds.has(item.value));
         const asOf = String(overview.as_of_date || _ptoTodayIso());
-        const writeUnknownHtml = stuck ? '<div class="pto-notice" role="status">SyncView could not confirm the last admin change. Select Refresh before making another update.</div>' : '';
+        const writeUnknownHtml = writeLocked ? '<div class="pto-notice" role="status">SyncView could not confirm the last admin change. Select Refresh before making another update.</div>' : '';
         root.innerHTML = '<div class="pto-admin">' + _ptoAdminHeadHtml() + writeUnknownHtml + '<div class="pto-admin-grid">'
             + '<section class="pto-admin-card full"><div class="pto-admin-title-row">' + _svExplainLabel('pending-requests', 'Pending requests', 'The server re-checks policy and available balance at the moment an approval is saved.', 'pto-admin-title') + '<span class="pto-status pending">' + pending.length + '</span></div><div class="pto-admin-sub">Review the request, then approve or deny it.</div><div class="pto-admin-queue">' + queue + '</div>' + coverHtml + '<div class="pto-admin-section-break"><div><div class="pto-admin-title">Upcoming approved leave</div><div class="pto-admin-sub">Future approvals can be cancelled here without erasing the original decision record.</div></div><span class="pto-status approved">' + upcoming.length + '</span></div><div class="pto-upcoming-list">' + upcomingRows + '</div><details class="pto-admin-history"><summary>Recent decisions and cancellations <span>' + recent.length + '</span></summary><div class="pto-history-list">' + recentRows + '</div></details></section>'
             + '<section class="pto-admin-card full pto-cal-admin" id="ptoAdminCalendarCard">' + _ptoRenderAdminCalendar(overview) + '</section>'
             + '<section class="pto-admin-card full"><div class="pto-admin-title-row">' + _svExplainLabel('member-balances', 'Member balances', 'Available equals granted minus approved leave, plus or minus adjustments. Credits are shown separately so usage stays understandable.', 'pto-admin-title') + '</div><div class="pto-admin-sub">Approved leave and corrections are separated; negative availability stays red.</div>' + (balanceRows ? '<div class="pto-table-scroll-cue">Swipe sideways to view all balance columns →</div><div class="pto-table-scroll" tabindex="0" aria-label="Member balances; scroll horizontally to view all columns"><table class="pto-table"><thead><tr><th>Member</th><th>Start date</th><th>Granted</th><th>Approved</th><th>Adjustments</th><th>Available</th><th>Sick left</th><th>PTO</th></tr></thead><tbody>' + balanceRows + '</tbody></table></div>' : '<div class="pto-empty">No PTO members have been configured.</div>') + '</section>'
             + _ptoLogCardHtml(overview, logMemberItems, asOf, writeLocked)
-            + '<section class="pto-admin-card"><div class="pto-admin-title-row">' + _svExplainLabel('add-adjustment', _ptoWord('Correct a balance', 'Add adjustment'), 'Corrections are auditable balance entries. Positive adds days; negative removes days. An adjustment never appears on the team calendar.', 'pto-admin-title') + '</div><div class="pto-admin-sub" data-say>Changes a balance only. It does not put anything on the team calendar. To record a day someone was off, use Log time off.</div><form class="pto-admin-form" onsubmit="_ptoAdminAdjust(event)" oninput="_ptoClearValidation(\'ptoAdjustError\', \'ptoAdjustMemberBtn ptoAdjustKindBtn ptoAdjustDelta ptoAdjustDateBtn ptoAdjustReason\')" onchange="_ptoClearValidation(\'ptoAdjustError\', \'ptoAdjustMemberBtn ptoAdjustKindBtn ptoAdjustDelta ptoAdjustDateBtn ptoAdjustReason\')"><div class="pto-field"><label for="ptoAdjustMemberBtn">Team member</label>' + _svSelectHtml('ptoAdjustMember', memberItems, '', 'Choose member') + '</div><div class="pto-form"><div class="pto-field"><label for="ptoAdjustKindBtn">Balance</label>' + _svSelectHtml('ptoAdjustKind', kindItems, 'wellness', 'Choose balance') + '</div><div class="pto-field"><label for="ptoAdjustDelta">' + _svExplainLabel('adjustment-days', 'Days', 'Positive adds days; negative removes days. Zero is not allowed, and half-day steps are accepted.') + '</label>' + _svStepperHtml('ptoAdjustDelta', '', { step: 0.5, required: true, placeholder: '-1.0', downTip: 'Remove half a day', upTip: 'Add half a day' }) + '</div></div><div class="pto-field"><label for="ptoAdjustDateBtn">' + _svExplainLabel('adjustment-effective-date', 'Effective date', 'This date decides which calendar leave year receives the correction.') + '</label>' + _svDateHtml('ptoAdjustDate', asOf, { required: true, today: asOf }) + '</div><div class="pto-field"><label for="ptoAdjustReason">Reason</label><input id="ptoAdjustReason" type="text" maxlength="500" required placeholder="' + _ptoWord('What it is for', 'Migration or correction note') + '"></div><button class="pto-submit" type="submit"' + (writeLocked ? ' disabled' : '') + '>' + _ptoWord('Save the correction', 'Add adjustment') + '</button><div class="pto-form-error" id="ptoAdjustError" role="alert"></div></form></section>'
-            + '<section class="pto-admin-card"><div class="pto-admin-title-row">' + _svExplainLabel('member-setup', _ptoWord('Who can ask for time off', 'Member setup'), 'The start date is private. Enabling PTO lets this person view balances and submit requests.', 'pto-admin-title') + '</div><div class="pto-admin-sub">Set a confirmed contractor\'s private PTO start date.</div><form class="pto-admin-form" onsubmit="_ptoAdminSetMember(event)" oninput="_ptoClearValidation(\'ptoAdminMemberError\', \'ptoAdminMemberBtn ptoAdminStartBtn\')" onchange="_ptoClearValidation(\'ptoAdminMemberError\', \'ptoAdminMemberBtn ptoAdminStartBtn\')"><div class="pto-field"><label for="ptoAdminMemberBtn">Team member</label>' + _svSelectHtml('ptoAdminMember', memberItems, '', 'Choose member', { onchange: '_ptoAdminPickMember(this.value)' }) + '</div><div class="pto-field"><label for="ptoAdminStartBtn">' + _ptoWord('Start date', 'PTO start date') + '</label>' + _svDateHtml('ptoAdminStart', '', { required: true, today: asOf, max: asOf }) + '</div><label class="pto-check"><input id="ptoAdminEnabled" type="checkbox"> ' + _svExplainLabel('pto-enabled', _ptoWord('Can ask for time off', 'PTO enabled'), 'Lets this person view balances and submit Time Off requests.') + '</label><button class="pto-submit" type="submit"' + (writeLocked ? ' disabled' : '') + '>Save member</button><div class="pto-form-error" id="ptoAdminMemberError" role="alert"></div></form></section>'
+            + '<section class="pto-admin-card"><div class="pto-admin-title-row">' + _svExplainLabel('add-adjustment', _ptoWord('Correct a balance', 'Add adjustment'), 'Corrections are auditable balance entries. Positive adds days; negative removes days. An adjustment never appears on the team calendar.', 'pto-admin-title') + '</div><div class="pto-admin-sub" data-say>Changes a balance only. It does not put anything on the team calendar. To record a day someone was off, use Log time off.</div><form class="pto-admin-form" onsubmit="_ptoAdminAdjust(event)" oninput="_ptoClearValidation(\'ptoAdjustError\', \'ptoAdjustMemberBtn ptoAdjustKindBtn ptoAdjustDelta ptoAdjustDateBtn ptoAdjustReason\')" onchange="_ptoClearValidation(\'ptoAdjustError\', \'ptoAdjustMemberBtn ptoAdjustKindBtn ptoAdjustDelta ptoAdjustDateBtn ptoAdjustReason\')"><div class="pto-field"><label for="ptoAdjustMemberBtn">Team member</label>' + _svSelectHtml('ptoAdjustMember', memberItems, typed.ptoAdjustMember || '', 'Choose member') + '</div><div class="pto-form"><div class="pto-field"><label for="ptoAdjustKindBtn">Balance</label>' + _svSelectHtml('ptoAdjustKind', kindItems, typed.ptoAdjustKind || 'wellness', 'Choose balance') + '</div><div class="pto-field"><label for="ptoAdjustDelta">' + _svExplainLabel('adjustment-days', 'Days', 'Positive adds days; negative removes days. Zero is not allowed, and half-day steps are accepted.') + '</label>' + _svStepperHtml('ptoAdjustDelta', typed.ptoAdjustDelta || '', { step: 0.5, required: true, placeholder: '-1.0', downTip: 'Remove half a day', upTip: 'Add half a day' }) + '</div></div><div class="pto-field"><label for="ptoAdjustDateBtn">' + _svExplainLabel('adjustment-effective-date', 'Effective date', 'This date decides which calendar leave year receives the correction.') + '</label>' + _svDateHtml('ptoAdjustDate', typed.ptoAdjustDate || asOf, { required: true, today: asOf }) + '</div><div class="pto-field"><label for="ptoAdjustReason">Reason</label><input id="ptoAdjustReason" type="text" maxlength="500" required' + (typed.ptoAdjustReason ? ' value="' + _ptoAttr(typed.ptoAdjustReason) + '"' : '') + ' placeholder="' + _ptoWord('What it is for', 'Migration or correction note') + '"></div><button class="pto-submit" type="submit"' + (writeLocked ? ' disabled' : '') + '>' + _ptoWord('Save the correction', 'Add adjustment') + '</button><div class="pto-form-error" id="ptoAdjustError" role="alert"></div></form></section>'
+            + '<section class="pto-admin-card"><div class="pto-admin-title-row">' + _svExplainLabel('member-setup', _ptoWord('Who can ask for time off', 'Member setup'), 'The start date is private. Enabling PTO lets this person view balances and submit requests.', 'pto-admin-title') + '</div><div class="pto-admin-sub">Set a confirmed contractor\'s private PTO start date.</div><form class="pto-admin-form" onsubmit="_ptoAdminSetMember(event)" oninput="_ptoClearValidation(\'ptoAdminMemberError\', \'ptoAdminMemberBtn ptoAdminStartBtn\')" onchange="_ptoClearValidation(\'ptoAdminMemberError\', \'ptoAdminMemberBtn ptoAdminStartBtn\')"><div class="pto-field"><label for="ptoAdminMemberBtn">Team member</label>' + _svSelectHtml('ptoAdminMember', memberItems, typed.ptoAdminMember || '', 'Choose member', { onchange: '_ptoAdminPickMember(this.value)' }) + '</div><div class="pto-field"><label for="ptoAdminStartBtn">' + _ptoWord('Start date', 'PTO start date') + '</label>' + _svDateHtml('ptoAdminStart', typed.ptoAdminStart || '', { required: true, today: asOf, max: asOf }) + '</div><label class="pto-check"><input id="ptoAdminEnabled" type="checkbox"' + (typed.ptoAdminEnabled ? ' checked' : '') + '> ' + _svExplainLabel('pto-enabled', _ptoWord('Can ask for time off', 'PTO enabled'), 'Lets this person view balances and submit Time Off requests.') + '</label><button class="pto-submit" type="submit"' + (writeLocked ? ' disabled' : '') + '>Save member</button><div class="pto-form-error" id="ptoAdminMemberError" role="alert"></div></form></section>'
             + '</div></div>';
         _ptoLogSync(false);
+        if (_ptoPhone()) {
+            root.firstElementChild.oninput = root.firstElementChild.onchange = _ptoFormTyped;
+            Object.keys(PTO_FORMS).forEach(_ptoFormShow);
+        }
     }
     /* ── Who covers (Sidney, 23 Dec 2026) ─────────────────────────────────
        One line per approved leave of someone who runs clients, until it is
@@ -995,20 +1079,21 @@ import { _kasperFallbackToReview, _kasperGotoTab, _kasperSetTabCount, _kasperSta
             { value: 'floating_holiday', label: 'Floating holiday', tone: 'floating' },
             { value: 'unpaid', label: 'Unpaid', tone: 'unpaid' },
         ];
+        const typed = _ptoForm('log').typed || {};
         _ptoAdminState.logQuote = null;
-        _ptoAdminState.logEndTouched = false;
+        _ptoAdminState.logEndTouched = typed.ptoLogEnd !== typed.ptoLogStart;
         const last = _ptoAdminState.lastLog;
         const done = last ? '<div class="pto-log-done" role="status"><div><strong>Logged.</strong> ' + _ptoEsc(_ptoTypeLabel(last.type)) + ' for ' + _ptoEsc(last.name) + ', ' + _ptoEsc(_ptoLogRangeText(last.start, last.end)) + ' (' + _ptoEsc(_ptoLogDaysWord(last.days)) + '). It is on the team calendar.</div><button class="pto-row-btn" type="button" onclick="_ptoLogShowOnCalendar(' + _jsAttrArg(last.start) + ')">See it on the calendar</button></div>' : '';
         const controls = 'ptoLogMemberBtn ptoLogTypeBtn ptoLogStartBtn ptoLogEndBtn';
         return '<section class="pto-admin-card pto-log-card" id="ptoLogCard"><div class="pto-admin-title-row">' + _svExplainLabel('log-time-off', 'Log time off', 'For leave someone did not request themselves, such as a sick day. It is saved as approved, shows on the team calendar, and uses their balance exactly like an approved request.', 'pto-admin-title') + '</div><div class="pto-admin-sub" data-say>Record leave for a team member. It goes straight onto the team calendar and uses their balance.</div>'
             + done
             + '<form class="pto-admin-form" id="ptoLogForm" onsubmit="_ptoAdminLog(event)" oninput="_ptoClearValidation(\'ptoLogError\', \'' + controls + '\')" onchange="_ptoClearValidation(\'ptoLogError\', \'' + controls + '\')">'
-            + '<div class="pto-field"><label for="ptoLogMemberBtn">Team member</label>' + _svSelectHtml('ptoLogMember', memberItems, '', memberItems.length ? 'Choose member' : 'Nobody has Time Off on yet', { disabled: !memberItems.length, onchange: '_ptoLogSync(false)' }) + '</div>'
-            + '<div class="pto-field"><label for="ptoLogTypeBtn">' + _svExplainLabel('log-type', 'Type', 'Sick and wellness use their matching balance. A floating holiday uses the one flexible day for that year. Unpaid leave changes no balance.') + '</label>' + _svSelectHtml('ptoLogType', typeItems, '', 'Choose type', { onchange: '_ptoLogSync(false)' }) + '</div>'
-            + '<div class="pto-form"><div class="pto-field"><label for="ptoLogStartBtn">From</label>' + _svDateHtml('ptoLogStart', asOf, { required: true, today: asOf, onchange: '_ptoLogSync(true)' }) + '</div>'
-            + '<div class="pto-field"><label for="ptoLogEndBtn">To</label>' + _svDateHtml('ptoLogEnd', asOf, { required: true, today: asOf, min: asOf, onchange: '_ptoLogEndPicked()' }) + '</div></div>'
-            + '<label class="pto-check"><input id="ptoLogHalf" type="checkbox" onchange="_ptoLogSync(false)"> <span id="ptoLogHalfLabel">Half day</span></label>'
-            + '<div class="pto-field"><label for="ptoLogNote">Note <span class="pto-optional">(optional, they will see it)</span></label><input id="ptoLogNote" type="text" maxlength="1000" placeholder="Called in sick"></div>'
+            + '<div class="pto-field"><label for="ptoLogMemberBtn">Team member</label>' + _svSelectHtml('ptoLogMember', memberItems, typed.ptoLogMember || '', memberItems.length ? 'Choose member' : 'Nobody has Time Off on yet', { disabled: !memberItems.length, onchange: '_ptoLogSync(false)' }) + '</div>'
+            + '<div class="pto-field"><label for="ptoLogTypeBtn">' + _svExplainLabel('log-type', 'Type', 'Sick and wellness use their matching balance. A floating holiday uses the one flexible day for that year. Unpaid leave changes no balance.') + '</label>' + _svSelectHtml('ptoLogType', typeItems, typed.ptoLogType || '', 'Choose type', { onchange: '_ptoLogSync(false)' }) + '</div>'
+            + '<div class="pto-form"><div class="pto-field"><label for="ptoLogStartBtn">From</label>' + _svDateHtml('ptoLogStart', typed.ptoLogStart || asOf, { required: true, today: asOf, onchange: '_ptoLogSync(true)' }) + '</div>'
+            + '<div class="pto-field"><label for="ptoLogEndBtn">To</label>' + _svDateHtml('ptoLogEnd', typed.ptoLogEnd || asOf, { required: true, today: asOf, min: typed.ptoLogStart || asOf, onchange: '_ptoLogEndPicked()' }) + '</div></div>'
+            + '<label class="pto-check"><input id="ptoLogHalf" type="checkbox"' + (typed.ptoLogHalf ? ' checked' : '') + ' onchange="_ptoLogSync(false)"> <span id="ptoLogHalfLabel">Half day</span></label>'
+            + '<div class="pto-field"><label for="ptoLogNote">Note <span class="pto-optional">(optional, they will see it)</span></label><input id="ptoLogNote" type="text" maxlength="1000"' + (typed.ptoLogNote ? ' value="' + _ptoAttr(typed.ptoLogNote) + '"' : '') + ' placeholder="Called in sick"></div>'
             + '<div class="pto-log-quote" id="ptoLogQuote" aria-live="polite">Choose a team member and a type to see what this uses.</div>'
             + '<button class="pto-submit" id="ptoLogSubmit" type="submit" disabled>' + (writeLocked ? 'Refresh to verify' : 'Log time off') + '</button><div class="pto-form-error" id="ptoLogError" role="alert"></div></form></section>';
     }
@@ -1061,7 +1146,7 @@ import { _kasperFallbackToReview, _kasperGotoTab, _kasperSetTabCount, _kasperSta
             const quote = await _ptoApi('log_quote', 'POST', { member_id: inputs.member_id, type: inputs.type, start_date: inputs.start_date, end_date: inputs.end_date, half: inputs.half });
             result = { key, ok: true, quote };
         } catch (error) {
-            result = { key, ok: false, code: error && error.code || '', message: _ptoLogMessage(error) };
+            result = { key, ok: false, gone: !error?.status, code: error && error.code || '', message: _ptoLogMessage(error) };
         }
         if (generation !== _ptoLogQuoteGen || _ptoLogKey(_ptoLogInputs()) !== key) return;
         _ptoAdminState.logQuote = result;
@@ -1110,12 +1195,13 @@ import { _kasperFallbackToReview, _kasperGotoTab, _kasperSetTabCount, _kasperSta
         }
         if (button) {
             button.dataset.quotePending = pending ? 'true' : 'false';
-            button.disabled = _ptoAdminState.writeOutcomeUnknown && !_ptoPhone() || !ready;
+            button.disabled = _ptoAdminState.writeOutcomeUnknown || !ready;
+            if (_ptoPhone()) button.disabled = _ptoGoing.has('log') || !ready && !state?.gone && !_ptoForm('log').asked;   // no internet: a tap counts again
         }
     }
     async function _ptoAdminLog(event) {
         event.preventDefault();
-        if (_ptoBlockWrites('admin')) return;
+        if (!_ptoPhone() && _ptoBlockWrites('admin')) return;
         const button = document.getElementById('ptoLogSubmit');
         const errorBox = document.getElementById('ptoLogError');
         const inputs = _ptoLogInputs();
@@ -1123,15 +1209,21 @@ import { _kasperFallbackToReview, _kasperGotoTab, _kasperSetTabCount, _kasperSta
         if (!inputs.member_id) { _ptoShowValidation('ptoLogError', 'Choose a team member.', 'ptoLogMemberBtn'); return; }
         if (!inputs.type) { _ptoShowValidation('ptoLogError', 'Choose the type of time off.', 'ptoLogTypeBtn'); return; }
         if (!_ptoDate(inputs.start_date) || !_ptoDate(inputs.end_date) || inputs.end_date < inputs.start_date) { _ptoShowValidation('ptoLogError', 'Choose valid dates.', 'ptoLogStartBtn', 'ptoLogStartBtn ptoLogEndBtn'); return; }
-        const state = _ptoAdminState.logQuote;
-        if (!state || !state.ok || state.key !== _ptoLogKey(inputs)) { _ptoShowValidation('ptoLogError', 'Wait for the balance check above before logging.', 'ptoLogMemberBtn'); return; }
-        const days = state.quote.days != null ? _ptoNumber(state.quote.days) : (inputs.half ? _ptoNumber(state.quote.partial_day_count) : _ptoNumber(state.quote.full_days));
+        const state = _ptoAdminState.logQuote, counted = state && state.ok && state.key === _ptoLogKey(inputs);
+        // The new phone interface: what may be saved already is looked up, also when its days cannot be counted now (it stands in the list, or there is no internet).
+        const asked = _ptoForm('log').asked?.payload, again = !!asked && ['member_id', 'type', 'start_date', 'end_date'].every(key => asked[key] === inputs[key]) && (asked.days % 1 !== 0) === inputs.half;
+        if (state?.gone && !again && _ptoPhone()) { _ptoAdminState.logQuote = null; _ptoLogSync(false); return; }
+        if (!counted && !again) { _ptoShowValidation('ptoLogError', 'Wait for the balance check above before logging.', 'ptoLogMemberBtn'); return; }
+        const days = !counted ? asked.days : state.quote.days != null ? _ptoNumber(state.quote.days) : (inputs.half ? _ptoNumber(state.quote.partial_day_count) : _ptoNumber(state.quote.full_days));
         const member = _ptoAdminMemberRows(_ptoAdminState.overview).find(row => String(row.member_id) === inputs.member_id);
+        const payload = { member_id: inputs.member_id, type: inputs.type, start_date: inputs.start_date, end_date: inputs.end_date, days, note: inputs.note };
+        const last = { name: member && member.name || 'Team member', type: inputs.type, start: inputs.start_date, end: inputs.end_date, days };
+        if (_ptoPhone()) return _ptoFormSend('log', 'log', payload, 'Time off logged', (asked, list) => _ptoAdminUpcoming(list).concat(_ptoAdminRecent(list)).some(row => row.status === 'approved' && ['member_id', 'type', 'start_date', 'end_date'].every(key => String(row[key]) === asked[key])), () => { _ptoAdminState.lastLog = last; });
         button.disabled = true;
         svBusyText(button, 'Logging…');
         try {
-            await _ptoApi('log', 'POST', { member_id: inputs.member_id, type: inputs.type, start_date: inputs.start_date, end_date: inputs.end_date, days, note: inputs.note });
-            _ptoAdminState.lastLog = { name: member && member.name || 'Team member', type: inputs.type, start: inputs.start_date, end: inputs.end_date, days };
+            await _ptoApi('log', 'POST', payload);
+            _ptoAdminState.lastLog = last;
             _ptoShowToast('Time off logged');
             _ptoInvalidateOverviewCaches();
             await _ptoLoadAdmin(true);
@@ -1142,8 +1234,7 @@ import { _kasperFallbackToReview, _kasperGotoTab, _kasperSetTabCount, _kasperSta
             if (errorBox) errorBox.textContent = message;
             if (_ptoUnknownWrite(error)) {
                 _ptoAdminState.writeOutcomeUnknown = true;
-                button.textContent = _ptoPhone() ? 'Check' : 'Refresh to verify';
-                if (_ptoPhone()) button.disabled = false;
+                button.textContent = 'Refresh to verify';
                 return;
             }
             if (_ptoStateConflict(error)) {
@@ -1696,7 +1787,7 @@ import { _kasperFallbackToReview, _kasperGotoTab, _kasperSetTabCount, _kasperSta
         if (_ptoPhone() && _ptoAdminState.writeOutcomeUnknown) {
             if (card) card.querySelectorAll('button, input').forEach(element => { element.disabled = true; });
             const sure = await _ptoSure('admin'), same = row => String(row.id) === String(requestId);
-            if (!sure) { _ptoAdminState.failed = { id: requestId, decision, words: _ptoMaybe().message, again: true }; _ptoGoing.delete(String(requestId)); _ptoRenderAdmin(); return; }
+            if (!sure) { _ptoAdminState.failed[requestId] = { decision, words: _ptoMaybe().message, again: true }; _ptoGoing.delete(String(requestId)); _ptoRenderAdmin(); return; }
             if (!_ptoAdminPending(_ptoAdminState.overview).some(same)) {   // it had arrived, or someone else answered
                 const row = _ptoAdminRecent(_ptoAdminState.overview).concat(_ptoAdminUpcoming(_ptoAdminState.overview)).find(same), now = String(row?.status || '');
                 window.svpKeep?.('time-off', requestId, null);
@@ -1712,7 +1803,7 @@ import { _kasperFallbackToReview, _kasperGotoTab, _kasperSetTabCount, _kasperSta
         try {
             await _ptoApi('decide', 'POST', { request_id: requestId, decision, decision_note: note ? note.value.trim() : '' });
             window.svpKeep?.('time-off', requestId, null);
-            _ptoAdminState.failed = null;
+            delete _ptoAdminState.failed[requestId];
             _ptoShowToast(decision === 'approved' ? 'Request approved' : 'Request denied');
             _ptoInvalidateOverviewCaches();
             await _ptoLoadAdmin(true);
@@ -1742,7 +1833,7 @@ import { _kasperFallbackToReview, _kasperGotoTab, _kasperSetTabCount, _kasperSta
             }
             if (_ptoPhone() && !_ptoStateConflict(error)) {
                 _ptoAdminState.writeOutcomeUnknown = _ptoUnsure(error);
-                _ptoAdminState.failed = { id: requestId, decision, words: _ptoNotSaved(error), again: _ptoAgain(error) };
+                _ptoAdminState.failed[requestId] = { decision, words: _ptoNotSaved(error), again: _ptoAgain(error) };
                 _ptoGoing.delete(String(requestId));
                 _ptoRenderAdmin();
                 return;
@@ -1762,12 +1853,14 @@ import { _kasperFallbackToReview, _kasperGotoTab, _kasperSetTabCount, _kasperSta
     }
     function _ptoAdminCancel(requestId, button) {
         if (!_ptoPhone() && _ptoBlockWrites('admin')) return;
-        const go = async () => {
+        const key = 'cancel ' + requestId, go = async () => {
+            if (_ptoPhone() && _ptoGoing.has(key)) return;   // being sent: one tap is one send
+            _ptoGoing.add(key);
             if (button) button.disabled = true;
             try {
-                if (_ptoPhone() && _ptoAdminState.writeOutcomeUnknown) {
+                if (_ptoPhone()) {
                     if (!(await _ptoSure('admin'))) throw _ptoMaybe();
-                    if (!_ptoAdminUpcoming(_ptoAdminState.overview).some(row => String(row.id) === String(requestId))) { _ptoShowToast('Approved leave cancelled'); return; }
+                    if (_ptoAdminState.overview && !_ptoAdminUpcoming(_ptoAdminState.overview).some(row => String(row.id) === String(requestId))) { _ptoShowToast('Approved leave cancelled'); return; }
                 }
                 await _ptoApi('cancel', 'POST', { request_id: requestId });
                 _ptoShowToast('Approved leave cancelled');
@@ -1787,19 +1880,20 @@ import { _kasperFallbackToReview, _kasperGotoTab, _kasperSetTabCount, _kasperSta
                 }
                 _ptoShowToast(message);
                 if (button) button.disabled = false;
-            }
+            } finally { _ptoGoing.delete(key); }
         };
         showConfirm('Cancel approved leave', 'Remove this future approved leave from the team calendar? The original approval record will be preserved.', go, 'Cancel leave');
     }
     async function _ptoAdminSetMember(event) {
         event.preventDefault();
-        if (_ptoBlockWrites('admin')) return;
+        if (!_ptoPhone() && _ptoBlockWrites('admin')) return;
         const errorBox = document.getElementById('ptoAdminMemberError');
         const button = event.currentTarget.querySelector('button[type="submit"]');
         const payload = { member_id: document.getElementById('ptoAdminMember').value, pto_start_date: document.getElementById('ptoAdminStart').value, pto_enabled: document.getElementById('ptoAdminEnabled').checked };
         _ptoClearValidation('ptoAdminMemberError', 'ptoAdminMemberBtn ptoAdminStartBtn');
         if (!payload.member_id) { _ptoShowValidation('ptoAdminMemberError', 'Choose a team member.', 'ptoAdminMemberBtn'); return; }
         if (!_ptoDate(payload.pto_start_date)) { _ptoShowValidation('ptoAdminMemberError', 'Choose a valid PTO start date.', 'ptoAdminStartBtn'); return; }
+        if (_ptoPhone()) return _ptoFormSend('member', 'set_start_date', payload, 'Saved', (asked, list) => _ptoAdminMemberRows(list).some(row => String(row.member_id) === asked.member_id && row.pto_start_date === asked.pto_start_date && !!row.pto_enabled === asked.pto_enabled));
         button.disabled = true;
         try {
             await _ptoApi('set_start_date', 'POST', payload);
@@ -1810,7 +1904,6 @@ import { _kasperFallbackToReview, _kasperGotoTab, _kasperSetTabCount, _kasperSta
             errorBox.textContent = error && error.message ? error.message : 'Could not save this member.';
             if (_ptoUnknownWrite(error)) {
                 _ptoAdminState.writeOutcomeUnknown = true;
-                if (_ptoPhone()) button.disabled = false;
                 return;
             }
             if (_ptoStateConflict(error)) {
@@ -1822,7 +1915,7 @@ import { _kasperFallbackToReview, _kasperGotoTab, _kasperSetTabCount, _kasperSta
     }
     async function _ptoAdminAdjust(event) {
         event.preventDefault();
-        if (_ptoBlockWrites('admin')) return;
+        if (!_ptoPhone() && _ptoBlockWrites('admin')) return;
         const errorBox = document.getElementById('ptoAdjustError');
         const button = event.currentTarget.querySelector('button[type="submit"]');
         const memberId = document.getElementById('ptoAdjustMember').value;
@@ -1834,6 +1927,12 @@ import { _kasperFallbackToReview, _kasperGotoTab, _kasperSetTabCount, _kasperSta
         if (!['wellness', 'sick'].includes(payload.kind)) { _ptoShowValidation('ptoAdjustError', 'Choose the balance to adjust.', 'ptoAdjustKindBtn'); return; }
         if (!_ptoDate(payload.effective_date)) { _ptoShowValidation('ptoAdjustError', 'Choose a valid effective date.', 'ptoAdjustDateBtn'); return; }
         if (!payload.reason) { _ptoShowValidation('ptoAdjustError', 'Add a reason for this adjustment.', 'ptoAdjustReason'); return; }
+        // The list shows only the sum of the corrections that count today. So it can tell when nothing but this one changed it.
+        if (_ptoPhone()) return _ptoFormSend('adjust', 'adjust', payload, 'Balance corrected', (asked, list, { day, was }) => {
+            const now = _ptoAdminMemberRows(list).find(row => String(row.member_id) === asked.member_id)?.[asked.kind + '_adjustment'];
+            if (day !== list.as_of_date || asked.effective_date > day || asked.effective_date.slice(0, 4) !== day.slice(0, 4) || was == null || now == null) return null;
+            return Number(now) === Number(was) + asked.delta ? true : Number(now) === Number(was) ? false : null;
+        });
         button.disabled = true;
         try {
             await _ptoApi('adjust', 'POST', payload);
@@ -1844,7 +1943,6 @@ import { _kasperFallbackToReview, _kasperGotoTab, _kasperSetTabCount, _kasperSta
             errorBox.textContent = error && error.message ? error.message : 'Could not add this adjustment.';
             if (_ptoUnknownWrite(error)) {
                 _ptoAdminState.writeOutcomeUnknown = true;
-                if (_ptoPhone()) button.disabled = false;
                 return;
             }
             if (_ptoStateConflict(error)) {
@@ -1860,8 +1958,8 @@ import { _kasperFallbackToReview, _kasperGotoTab, _kasperSetTabCount, _kasperSta
         _ptoAdminAdjust, _ptoAdminCancel, _ptoAdminDecide, _ptoAdminLog, _ptoAdminPickMember,
         _ptoAdminSetCover, _ptoAdminSetMember, _ptoAdminSignIn, _ptoCalClearDay, _ptoCalDetailKeydown,
         _ptoCalGoToday, _ptoCalGridKeydown, _ptoCalPickDay, _ptoCalReviewRequest, _ptoCalSetView,
-        _ptoCalShiftMonth, _ptoCancelRequest, _ptoClearValidation, _ptoDiscardAsk, _ptoKeepAsk, _ptoKeepNote,
-        _ptoLoadAdmin, _ptoLoadOverview, _ptoLogEndPicked, _ptoLogShowOnCalendar, _ptoLogSync,
+        _ptoCalShiftMonth, _ptoCancelRequest, _ptoClearValidation, _ptoDiscardAsk, _ptoFormDrop, _ptoKeepAsk,
+        _ptoKeepNote, _ptoLoadAdmin, _ptoLoadOverview, _ptoLogEndPicked, _ptoLogShowOnCalendar, _ptoLogSync,
         _ptoOpenFromMenu, _ptoShiftMonth, _ptoSubmitRequest, _ptoSyncRequestForm
     });
 export {
