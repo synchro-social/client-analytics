@@ -21,6 +21,7 @@
 //   enrolment { enrolment_id, op: pause|resume|skip|stop } -> { enrolment }
 //   systems {}                                   -> { automations, sequences }
 //   clients {}                                   -> { current, past, unlinked_won } (the Clients tab; leads_clients_v1)
+//   hub {}                                       -> { hub } (the client timeline and lead paths at /crm; only for whom leads_hub_v1 names)
 // Server key only (the future n8n sender; never the browser):
 //   due { dry_run?, limit? }                     -> { send[], held[], stopped[], completed[] }
 //   log_send { enrolment_id, step_id, result: sent|failed|skipped, provider_id?, error? }
@@ -43,6 +44,7 @@ import {
   normalizeEmail, normalizeHandle, normalizePhone, parseListFilters, validateIngest, validateNote, validatePatch,
 } from "../_shared/crm-leads-core.mjs";
 import { managerRows } from "../_shared/roster-native.mjs";
+import { buildHub, hubAllowed } from "../_shared/crm-hub-core.mjs";
 import { adRows, ingestBodyFor, syncKey, SYNC_KEY_PREFIX, tabRows } from "../_shared/ads-leads-core.mjs";
 import {
   ENROLMENT_ACTIONS, evaluateEnrolment, sendEventKind, validateSendLog, validateStepEdit,
@@ -759,6 +761,38 @@ async function clientsView(db: SupabaseClient) {
   return json({ ok: true, ...view });
 }
 
+/** Every row of a read, a page at a time: the database answers 1,000 rows at most. */
+async function allRows(page: (from: number, to: number) => PromiseLike<{ data: any; error: unknown }>) {
+  const out: any[] = [];
+  for (let from = 0; from < 50000; from += 1000) {
+    const rows = must(await page(from, from + 999)) || [];
+    out.push(...rows);
+    if (rows.length < 1000) break;
+  }
+  return out;
+}
+
+/* The client timeline and the lead paths (/crm). Read only. It carries what each
+   client paid, so the switch is checked here too, not only in the page. */
+async function hubView(db: SupabaseClient, actor: string) {
+  const flag = must(await db.from("syncview_runtime_flags").select("value").eq("key", "leads_hub_v1").maybeSingle());
+  const admins = must(await db.from("team_members").select("id,name").eq("active", true).limit(500)) || [];
+  if (!hubAllowed(flag && flag.value, admins, actor)) return json({ ok: false, error: "forbidden" }, 403);
+  const [clients, managers, sources, facts, posts, followers, people, events] = await Promise.all([
+    allRows((a, b) => db.from("clients").select("slug,display_name,active,kind,created_at,updated_at").eq("kind", "client").order("slug").range(a, b)),
+    allRows((a, b) => db.from("social_media_managers").select("name,active,source_clients").eq("active", true).order("slug").range(a, b)),
+    allRows((a, b) => db.from("crm_sources").select("id,name").order("id").range(a, b)),
+    allRows((a, b) => db.from("crm_hub_facts").select("kind,key,data").order("kind").order("key").range(a, b)),
+    allRows((a, b) => db.from("calendar_posts").select("client,name,scheduled_date").eq("status", "Posted").order("client").order("id").range(a, b)),
+    allRows((a, b) => db.from("analytics_weekly_snapshot").select("client_slug,week_of,followers").eq("platform", "instagram").eq("status", "ok").order("client_slug").order("week_of").range(a, b)),
+    allRows((a, b) => db.from("crm_people").select(PERSON_COLUMNS).order("id").range(a, b)),
+    allRows((a, b) => db.from("crm_events").select("person_id,kind,occurred_at,detail").in("kind", ["message_sent", "booked", "reply", "note", "call"]).order("id").range(a, b)),
+  ]);
+  const hub = buildHub({ clients, managers: managerRows(managers), sources, facts, posts, followers, people, events, today: today() });
+  console.log(JSON.stringify({ fn: "crm-leads", action: "hub", clients: hub.clients.length, leads: hub.leads.length }));
+  return json({ ok: true, hub });
+}
+
 Deno.serve(withStaffPass(async (req: Request) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: CORS });
   if (req.method !== "POST") return json({ ok: false, error: "method_not_allowed" }, 405);
@@ -815,6 +849,7 @@ Deno.serve(withStaffPass(async (req: Request) => {
     if (action === "ads") return await adsView(db);
     if (action === "duplicates") return await duplicatesView(db);
     if (action === "clients") return await clientsView(db);
+    if (action === "hub") return await hubView(db, actor);
     if (action === "merge") return await mergePeople(db, body, actor);
     if (action === "step_edit") return await stepEdit(db, body, actor);
     if (action === "step_approve") {

@@ -1,0 +1,497 @@
+import { _calEsc, _calEscAttr } from './131-core-html.js';
+    /* ── The client timeline and the lead paths (/crm) ──────────────────────
+       docs/features/CRM_HUB.md. Two pictures drawn on a canvas inside the Leads
+       page (328), for whom the switch leads_hub_v1 names:
+
+         clients   every client as a bar over time, with one number above it
+                   (clients, money, videos) that also changes the chart
+         client    one client's own time with us
+         paths     one line per lead, from where they came from to how far they got
+
+       Nothing here writes. 328 reads the data (crm-leads, action `hub`), owns the
+       address and the menu, and calls crmHubMount for one of the three views. What
+       the person was looking at (zoom, scroll, chosen number) is kept while they
+       move between the views, and forgotten on sign-out (crmHubForget). */
+    const HUB_MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+    const HUB_STEP_NAMES = ['New', 'Contacted', 'Call booked', 'Did not show up', 'Had the call', 'Became a client'];
+    const HUB_STEP_ORDER = [5, 4, 2, 3, 1, 0];   // top to bottom on the right
+    const HUB_RANGES = [['1M', 30], ['3M', 91], ['6M', 182], ['1Y', 365], ['2Y', 730], ['All', 0]];
+    const HUB_COLOURS = 7;                        // manager colours in 010 (--hub-m1 and on); anyone after that is grey
+    const HUB_DARK_TEXT = [2, 3, 4, 5];           // the manager colours light enough to need dark words
+    const HUB_CHART = 128;                        // height of the chart above the bars
+    const HUB_FONT = "'Plus Jakarta Sans',system-ui,sans-serif";
+
+    /* Days are whole numbers (days since 1970, UTC), so nothing moves with the reader's clock. */
+    const hubDay = s => Date.UTC(+s.slice(0, 4), +s.slice(5, 7) - 1, +s.slice(8, 10) || 1) / 864e5;
+    const hubDate = n => new Date(n * 864e5);
+    const hubShort = n => HUB_MONTHS[hubDate(n).getUTCMonth()].slice(0, 3) + ' ' + hubDate(n).getUTCDate();
+    const hubFull = n => hubShort(n) + ', ' + hubDate(n).getUTCFullYear();
+    const hubMonth = n => hubDate(n).getUTCFullYear() * 12 + hubDate(n).getUTCMonth();
+    const hubMonthStart = k => Date.UTC(Math.floor(k / 12), k % 12, 1) / 864e5;
+    const hubWeek = n => Math.floor((n + 3) / 7);
+    const hubMoney = n => '$' + Math.round(n).toLocaleString('en-US');
+    const hubBig = n => n >= 1e6 ? (n / 1e6).toFixed(2) + 'M' : n >= 1e4 ? Math.round(n / 1e3) + 'K' : n.toLocaleString('en-US');
+
+    /* The function's answer with its days as numbers, once per read. */
+    function hubPrepare(raw) {
+        const now = hubDay(raw.today), first = hubDay(raw.first_day);
+        const points = (list, more) => (list || []).map(x => Object.assign({ d: hubDay(x[0]) }, more(x)));
+        const clients = raw.clients.map(c => {
+            const from = Math.max(first, hubDay(c.start)), unknown = !c.current && !c.end;
+            const paid = points(c.paid, x => ({ v: x[1], what: x[2] || '' }));
+            return {
+                key: c.key, name: c.name, manager: c.manager, current: c.current, soon: c.soon, package: c.package, from, unknown,
+                fromKnown: c.start_known, toKnown: c.end_known,
+                // With no leaving day the bar is a short fading stub, never a client who is still here.
+                to: c.current ? Math.max(now, from) : unknown ? from + 75 : Math.max(hubDay(c.end), from + 14),
+                paid, total: paid.reduce((a, p) => a + p.v, 0),
+                videos: points(c.videos, x => ({ name: x[1] })), undated: c.undated_videos || 0,
+                followers: points(c.followers, x => ({ v: x[1] })),
+                handovers: points(c.handovers, x => ({ was: x[1], next: x[2] })),
+                signed: c.signed ? hubDay(c.signed) : null, kickoff: c.kickoff ? hubDay(c.kickoff) : null, shoot: c.shoot ? hubDay(c.shoot) : null
+            };
+        });
+        const money = {}, videos = {};
+        Object.keys(raw.paid_by_month || {}).forEach(k => { money[hubMonth(hubDay(k + '-01'))] = raw.paid_by_month[k]; });
+        clients.forEach(c => c.videos.forEach(v => { videos[hubWeek(v.d)] = (videos[hubWeek(v.d)] || 0) + 1; }));
+        return {
+            now, first, clients, money, videos, managers: raw.managers || [], groups: raw.groups || [],
+            here: clients.filter(c => c.current).sort((a, b) => a.from - b.from || a.name.localeCompare(b.name)),
+            past: clients.filter(c => !c.current).sort((a, b) => b.to - a.to),
+            most: Math.max(1, ...clients.map(c => hubCount(clients, c.from))),
+            moneyFrom: raw.payments_from ? hubDay(raw.payments_from) : null, moneyTo: raw.payments_to ? hubDay(raw.payments_to) : null,
+            videosFrom: raw.videos_from ? hubDay(raw.videos_from) : null,
+            leads: raw.leads.map(l => Object.assign({}, l, { t: l.came ? hubDay(l.came) : null, show: 1 }))
+        };
+    }
+    function hubCount(clients, d) { return clients.filter(c => c.from <= d && c.to >= d && !c.unknown && !c.soon).length; }
+
+    /* What the person was looking at, kept between views. */
+    let _hubKeep = null;
+    let _hubLive = null;   // the mounted view
+    function hubFreshKeep() { return { raw: null, data: null, number: 'clients', manager: '', range: 730, a: 0, b: 0, y: 0, lead: null, group: null }; }
+    function crmHubUnmount() { if (_hubLive) { _hubLive.stop.abort(); _hubLive.watch.disconnect(); _hubLive.themeWatch.disconnect(); _hubLive = null; } }
+    function crmHubForget() { crmHubUnmount(); _hubKeep = null; }
+
+    function crmHubHtml(view) {
+        return '<div class="crm-hub"><div class="crm-hub-top" id="crmHubTop"></div><div class="crm-hub-main"><div class="crm-hub-draw" id="crmHubDraw"><canvas id="crmHubCanvas" tabindex="0" role="img"></canvas><div class="crm-hub-tip" id="crmHubTip" hidden></div></div>'
+            + '<aside class="crm-hub-side" id="crmHubSide" aria-label="' + (view === 'paths' ? 'Leads' : 'Client') + '" hidden></aside></div><footer class="crm-hub-foot"><div id="crmHubRange"></div><div id="crmHubKey"></div></footer></div>';
+    }
+    /* Before the first answer: the shape of the page, as a skeleton. */
+    function crmHubSkeleton() {
+        const bar = (w, x) => '<span class="sv-skeleton" style="width:' + w + '%;margin-left:' + x + '%"></span>';
+        return '<div class="crm-hub crm-hub-skel" aria-hidden="true"><div class="crm-hub-top">' + '<span class="sv-skeleton"></span>'.repeat(3) + '</div><div class="crm-hub-bars">'
+            + Array.from({ length: 14 }, (x, i) => bar(88 - i * 5, 12 + i * 5)).join('') + '</div></div>';
+    }
+
+    /* opts: { view: 'clients' | 'client' | 'paths', key, raw, go(key) }. go is 328's _crmGo. */
+    function crmHubMount(host, opts) {
+        crmHubUnmount();
+        if (!host) return;
+        const K = _hubKeep || (_hubKeep = hubFreshKeep());
+        if (K.raw !== opts.raw) {
+            K.raw = opts.raw; K.data = hubPrepare(opts.raw);
+            K.lead = K.lead && K.data.leads.find(l => l.id === K.lead.id) || null;
+            if (!K.b) { K.a = K.data.now - K.range; K.b = K.data.now; }
+        }
+        const D = K.data, view = opts.view;
+        const one = view === 'client' ? D.clients.find(c => c.key === opts.key) : null;
+        if (view === 'client' && !one) { host.innerHTML = '<div class="crm-empty"><p>This client is not on the timeline.</p><button type="button" class="crm-btn" data-hub-back>See every client</button></div>'; host.querySelector('[data-hub-back]').addEventListener('click', () => opts.go('clients')); return; }
+        host.innerHTML = crmHubHtml(view);
+        const $ = id => host.querySelector('#' + id);
+        const canvas = $('crmHubCanvas'), g = canvas.getContext('2d'), tip = $('crmHubTip'), side = $('crmHubSide'), top = $('crmHubTop');
+        const stop = new AbortController(), on = (el, name, fn, more) => el.addEventListener(name, fn, Object.assign({ signal: stop.signal }, more || {}));
+        const still = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+        const timeView = view !== 'paths';
+        /* The stretch of time on screen. The list keeps its own; a client opens on their whole time with us. */
+        const whole = one ? hubWhole(one) : { a: D.first, b: D.now };
+        const T = one ? { a: whole.a, b: whole.b, y: 0, range: 0 } : K;
+
+        let W = 0, H = 0, dpr = 1, LX = 176, hits = [], mx = -1, my = -1, asked = false, anim = 0, colours = {}, hover = null, lay = null;
+        const X = d => LX + (d - T.a) / (T.b - T.a) * (W - LX - 4);
+        const dayAt = x => T.a + (x - LX) / (W - LX - 4) * (T.b - T.a);
+        const perDay = () => (W - LX - 4) / (T.b - T.a);
+        const draw = () => { if (!asked) { asked = true; requestAnimationFrame(() => { asked = false; if (!stop.signal.aborted) render(); }); } };
+
+        // ── colours and words on the canvas ──
+        const probe = document.createElement('i'); probe.hidden = true; host.appendChild(probe);
+        const colour = name => colours[name] || (probe.style.color = 'var(--hub-' + name + ')', colours[name] = getComputedStyle(probe).color);
+        const fade = (c, a) => { const m = c.match(/[\d.]+/g) || [0, 0, 0]; return 'rgba(' + m[0] + ',' + m[1] + ',' + m[2] + ',' + a + ')'; };
+        const slot = name => { const i = D.managers.indexOf(name) + 1; return i > HUB_COLOURS ? 0 : i; };
+        const ofManager = name => 'm' + slot(name);
+        const font = (size, weight) => { g.font = (weight || 500) + ' ' + size + 'px ' + HUB_FONT; };
+        const write = (s, x, y, c, align) => { g.fillStyle = c; g.textAlign = align || 'left'; g.fillText(s, x, y); };
+        const box = (x, y, w, h, r) => { g.beginPath(); g.roundRect(x, y, Math.max(w, 1), Math.max(h, 1), Math.max(0, Math.min(r, Math.max(w, 1) / 2, h / 2))); g.fill(); };
+        const fit = (s, w) => { if (g.measureText(s).width <= w) return s; while (s.length > 2 && g.measureText(s + '…').width > w) s = s.slice(0, -1); return s.trim() + '…'; };
+        const clip = (x, y, w, h) => { g.save(); g.beginPath(); g.rect(x, y, w, h); g.clip(); };
+
+        function dates(y) {
+            const p = perDay(); font(12, 500);
+            if (p > 24) { for (let d = Math.ceil(T.a); d <= T.b; d++) if (X(d) >= LX && X(d) < W - 30) write(p > 52 || hubDate(d).getUTCDate() === 1 ? hubShort(d) : String(hubDate(d).getUTCDate()), X(d), y, colour('faint')); return; }
+            if (p > 7) { for (let d = Math.ceil(T.a); d <= T.b; d++) if (hubDate(d).getUTCDay() === 1 && X(d) < W - 36) write(hubShort(d), X(d), y, colour('faint')); return; }
+            const step = p < 0.25 ? 12 : p < 0.9 ? 3 : p < 1.3 ? 2 : 1; let clear = -1e9;
+            for (let k = hubMonth(T.a); hubMonthStart(k) <= T.b; k++) {
+                const x = X(hubMonthStart(k)); if (k % step || x < LX || x > W - 28 || x < clear) continue;
+                const year = k % 12 === 0; font(12, year ? 700 : 500);
+                const s = year ? String(k / 12) : HUB_MONTHS[k % 12].slice(0, 3); write(s, x, y, colour(year ? 'ink' : 'faint')); clear = x + g.measureText(s).width + 5;
+            }
+        }
+        function crossLine(y) { if (mx < LX || my < 0 || pointers.size) return; g.fillStyle = fade(colour('ink'), 0.28); g.fillRect(mx, y, 1, H - y); }
+
+        // ── every client ──
+        function chart() {
+            const base = HUB_CHART - 34, h = base - 16; clip(LX, 0, W - LX, HUB_CHART);
+            if (K.number === 'clients') {
+                const a = Math.max(T.a, D.first), b = Math.min(T.b, D.now), step = Math.max(1, (b - a) / ((W - LX) / 2)), Y = n => base - n / (D.most * 1.05) * h;
+                g.beginPath(); g.moveTo(X(a), base);
+                for (let d = a; d <= b; d += step) g.lineTo(X(d), Y(hubCount(D.clients, d)));
+                g.lineTo(X(b), Y(hubCount(D.clients, b))); g.lineTo(X(b), base);
+                const fill = g.createLinearGradient(0, 0, 0, base); fill.addColorStop(0, fade(colour('clients'), 0.85)); fill.addColorStop(1, fade(colour('clients'), 0.35)); g.fillStyle = fill; g.fill();
+            } else {
+                const money = K.number === 'money', all = money ? D.money : D.videos;
+                const start = k => money ? hubMonthStart(k) : k * 7 - 3, end = k => money ? hubMonthStart(k + 1) : k * 7 + 4;
+                const seen = Object.keys(all).map(Number).filter(k => start(k) < T.b && end(k) > T.a), most = Math.max(1, ...seen.map(k => all[k]));
+                seen.forEach(k => {
+                    const a = X(Math.max(start(k), D.first)), b = X(Math.min(end(k), D.now + 1)), bh = all[k] / most * h;
+                    g.fillStyle = fade(colour('clients'), mx < LX || (mx >= a && mx < b) ? 0.85 : 0.45);
+                    g.beginPath(); g.roundRect(a, base - bh, Math.max(b - a - 3, 1.5), bh, [5, 5, 0, 0]); g.fill();
+                });
+                const from = money ? D.moneyFrom : D.videosFrom;
+                if (from && X(from) - LX > 240) { font(13, 500); write((money ? 'No payment records before ' : 'No dated videos before ') + HUB_MONTHS[hubDate(from).getUTCMonth()] + ' ' + hubDate(from).getUTCFullYear(), LX, base - 6, colour('faint')); }
+            }
+            g.restore(); dates(HUB_CHART - 12);
+        }
+        const rowH = () => W < 700 ? 24 : 22;
+        const listH = () => (D.here.length + D.past.length) * rowH() + 56;
+        function clientRow(c, y, head) {
+            const rh = rowH(); if (y < head - rh || y > H) return;
+            const over = my >= y && my < y + rh && my > head, off = K.manager && !(c.current && c.manager === K.manager), a = off ? 0.16 : 1;
+            const k = colour(c.current ? ofManager(c.manager) : 'm0'), by = y + 5, bh = rh - 10, plain = K.number === 'clients', x0 = X(c.from), x1 = X(c.to);
+            clip(LX, head, W - LX, H);
+            if (c.current || c.toKnown || (!plain && !c.unknown)) {
+                g.fillStyle = fade(k, a * (plain ? (over && c.current ? 0.8 : 1) : c.current ? 0.28 : 0.6)); box(x0, by, x1 - x0, bh, 4);
+            } else {   // the leaving day is a guess: the end fades out
+                const q = g.createLinearGradient(Math.max(x0, x1 - 44), 0, x1 + 6, 0); q.addColorStop(0, fade(k, a)); q.addColorStop(1, fade(k, 0)); g.fillStyle = q; box(x0, by, x1 + 6 - x0, bh, 4);
+            }
+            g.fillStyle = fade(c.current ? k : colour('faint'), a);
+            if (K.number === 'money') c.paid.forEach(p => { g.beginPath(); g.arc(X(p.d) + 4, y + rh / 2, Math.max(2.5, Math.min(rh / 2 + 1, Math.sqrt(p.v) / 9)), 0, 7); g.fill(); });
+            if (K.number === 'videos') { const w = Math.max(1.6, Math.min(perDay() * 0.7, 10)); c.videos.forEach(v => g.fillRect(X(v.d), by, w, bh)); }
+            g.restore();
+            font(13, over ? 700 : 600); write(fit(c.name, LX - 20), 0, y + rh / 2 + 4.5, fade(colour(c.current ? 'ink' : 'faint'), off ? 0.35 : 1));
+            hits.push({ x: 0, y, w: W, h: rh, client: c });
+        }
+        function drawClients() {
+            chart();
+            const rh = rowH(), head = HUB_CHART + 4, full = listH(), most = Math.max(0, full - (H - head));
+            T.y = Math.max(0, Math.min(most, T.y));
+            clip(0, head, W, H - head);
+            D.here.forEach((c, i) => clientRow(c, head + i * rh - T.y, head));
+            const y = head + D.here.length * rh - T.y + 46;
+            if (D.past.length && y - 12 > head) { font(13, 700); write('Past clients', 0, y - 10, colour('faint')); }
+            D.past.forEach((c, i) => clientRow(c, y + i * rh, head));
+            g.restore();
+            if (most > 0 && mx >= 0) { const h = H - head, t = h * h / full; g.fillStyle = fade(colour('ink'), 0.16); box(W - 4, head + (h - t) * T.y / most, 4, t, 2); }
+            crossLine(0); numbers();
+        }
+        /* The three numbers, for today or for the day under the pointer. */
+        function numbers() {
+            const over = mx >= LX && my >= 0, t = over ? Math.max(D.first, Math.min(D.now, Math.round(dayAt(mx)))) : D.now, k = hubMonth(t);
+            const year = hubDate(t).getUTCFullYear() === hubDate(D.now).getUTCFullYear() ? '' : ' ' + hubDate(t).getUTCFullYear();
+            const noMoney = D.moneyFrom == null || k < hubMonth(D.moneyFrom) || (D.moneyTo != null && k > hubMonth(D.moneyTo));
+            const upTo = !noMoney && D.moneyTo != null && k === hubMonth(D.moneyTo) && D.moneyTo < D.now - 1 && hubMonthStart(k + 1) - 1 > D.moneyTo ? ', up to ' + hubShort(D.moneyTo) : '';
+            const noVideos = D.videosFrom == null || t < D.videosFrom - 7;
+            const rows = [
+                ['clients', hubCount(D.clients, t), over ? 'clients on ' + hubShort(t) + (year ? ',' + year : '') : 'clients'],
+                ['money', noMoney ? 'No record' : hubMoney(D.money[k] || 0), 'paid in ' + HUB_MONTHS[k % 12] + year + upTo],
+                ['videos', noVideos ? 'No record' : D.videos[hubWeek(t)] || 0, over ? 'videos, week of ' + hubShort(hubWeek(t) * 7 - 3) : 'videos this week']
+            ];
+            if (!top.firstChild) top.innerHTML = rows.map(r => '<button type="button" data-hub-number="' + r[0] + '"><b></b><span></span></button>').join('');
+            Array.from(top.children).forEach((b, i) => { b.setAttribute('aria-pressed', String(K.number === rows[i][0])); b.children[0].textContent = rows[i][1]; b.children[1].textContent = rows[i][2]; });
+        }
+
+        // ── one client ──
+        function drawOne() {
+            const c = one, gapTop = H * 0.17, bar = 26, y = gapTop + 4; clip(LX, 0, W - LX, H);
+            let from = c.from; const parts = c.handovers.map(h => { const p = [from, h.d, h.was]; from = h.d; return p; }).concat([[from, c.to, c.manager]]);
+            parts.forEach((p, i) => {
+                const x = X(p[0]), w = X(p[1]) - x - (i < parts.length - 1 ? 2 : 0), n = slot(p[2]), seen = Math.max(x, LX);
+                g.fillStyle = colour('m' + n); box(x, y, w, bar, 5); font(13, 700);
+                if (p[2] && X(p[1]) - seen > 50) write(fit(p[2], X(p[1]) - seen - 18), seen + 10, y + 17.5, HUB_DARK_TEXT.includes(n) ? '#111110' : n ? '#ffffff' : colour('ink'));
+                hits.push({ x, y, w, h: bar, tip: '<b>' + _calEsc(p[2] || 'No account manager on record') + '</b>' + hubFull(p[0]) + ' to ' + (c.current && p[1] === c.to ? 'now' : hubFull(p[1])) });
+            });
+            /* What happened, above the bar, on as many lines as the names need. */
+            const what = [[c.from, c.paid[0] && c.paid[0].d === c.from ? 'First payment' : c.fromKnown ? 'Started' : 'Started, around here']];
+            const add = (d, s) => { if (d != null && !what.some(q => q[0] === d || q[1] === s)) what.push([d, s]); };
+            add(c.signed, 'Signed'); if (c.videos[0]) add(c.videos[0].d, 'First video'); add(c.kickoff, 'Kickoff call'); add(c.shoot, 'Shoot');
+            c.handovers.forEach(h => add(h.d, h.next + ' took over'));
+            if (!c.current) add(c.to, c.unknown ? 'Left, date not known' : c.toKnown ? 'Left' : 'Left, around here');
+            what.sort((a, b) => a[0] - b[0]);
+            const ends = Array(Math.max(2, Math.floor(gapTop / 20))).fill(-1e9); font(13, 600);
+            what.forEach(q => {
+                const w = g.measureText(q[1]).width, x = X(q[0]), flip = x + w + 8 > W; if (x < LX - w) return;
+                const line = Math.max(0, ends.findIndex(e => e < (flip ? x - w : x) - 4)); ends[line] = flip ? x : x + w + 10;
+                const ty = gapTop - 8 - line * 20; g.fillStyle = fade(colour('ink'), 0.22); g.fillRect(x, ty + 4, 1, gapTop + 2 - ty);
+                write(q[1], flip ? x - 4 : x + 1, ty, colour('ink'), flip ? 'right' : 'left');
+                hits.push({ x: flip ? x - w : x - 3, y: ty - 13, w: w + 6, h: 18, tip: '<b>' + _calEsc(q[1]) + '</b>' + hubFull(q[0]) });
+            });
+            g.restore();
+            const y0 = gapTop + bar + 26, h = (H - y0 - 26) / 3, last = c.followers[c.followers.length - 1];
+            [['Paid', c.total ? hubMoney(c.total) : ''], ['Videos', c.videos.length + c.undated ? String(c.videos.length + c.undated) : ''], ['Instagram', last ? hubBig(last.v) : '']].forEach((l, i) => {
+                const yy = y0 + i * h + h / 2; font(13, 500); write(l[0], 0, yy - 6, colour('sub'));
+                font(l[1] ? 20 : 13, l[1] ? 800 : 500); write(l[1] || 'Not on record', 0, yy + 16, colour(l[1] ? 'ink' : 'faint'));
+            });
+            clip(LX, 0, W - LX, H);
+            { const base = y0 + h - 8, most = Math.max(1, ...c.paid.map(p => p.v)); let clear = -1e9;
+              c.paid.forEach(p => {
+                  const x = X(p.d), bh = Math.max(3, p.v / most * (h - 34)), w = Math.max(6, Math.min(perDay() * 6, 24)), s = hubMoney(p.v);
+                  g.fillStyle = colour('clients'); g.beginPath(); g.roundRect(x, base - bh, w, bh, [4, 4, 0, 0]); g.fill();
+                  font(12, 600); const tw = g.measureText(s).width; const at = Math.min(x, W - tw);
+                  /* The amount shows where there is room for it: not over the last one, not behind a taller bar. */
+                  if (at > clear && !c.paid.some(q => q !== p && q.v > p.v && X(q.d) < at + tw + 3 && X(q.d) + w > at - 3)) { write(s, at, base - bh - 6, colour('sub')); clear = at + tw + 8; }
+                  hits.push({ x: x - 3, y: base - h + 8, w: w + 6, h: h - 8, tip: '<b>' + s + '</b>' + hubFull(p.d) + (p.what ? '<br>' + _calEsc(p.what) : '') });
+              }); }
+            { const base = y0 + 2 * h - 8, p = perDay(), step = Math.max(1, Math.ceil(9 / p)), stacks = {};
+              c.videos.forEach(v => { const b = Math.floor(v.d / step); (stacks[b] = stacks[b] || []).push(v); });
+              const most = Math.max(1, ...Object.values(stacks).map(s => s.length)), size = Math.max(2, Math.min(13, (h - 16) / most - 2, p * step - 2));
+              Object.keys(stacks).forEach(b => stacks[b].forEach((v, i) => {
+                  const x = X(b * step), yy = base - (i + 1) * (size + 2), over = mx >= x && mx <= x + size + 1 && my >= yy && my <= yy + size + 2;
+                  g.fillStyle = colour(over ? 'ink' : 'leads'); box(x, yy, size, size, 3);
+                  hits.push({ x, y: yy, w: size + 1, h: size + 2, tip: '<b>' + _calEsc(v.name) + '</b>' + hubFull(v.d) });
+              })); }
+            if (c.followers.length > 1) {
+                const f = c.followers, y1 = y0 + 2 * h + 14, hh = h - 30, lo = Math.min(...f.map(q => q.v)), hi = Math.max(...f.map(q => q.v)), Y = n => y1 + hh - (n - lo) / ((hi - lo) || 1) * hh;
+                g.strokeStyle = colour('followers'); g.lineWidth = 2.5; g.lineJoin = 'round'; g.beginPath(); f.forEach((q, i) => i ? g.lineTo(X(q.d), Y(q.v)) : g.moveTo(X(q.d), Y(q.v))); g.stroke();
+                f.forEach((q, i) => {
+                    const a = i ? (X(f[i - 1].d) + X(q.d)) / 2 : X(q.d) - 8, b = f[i + 1] ? (X(f[i + 1].d) + X(q.d)) / 2 : X(q.d) + 8;
+                    if (mx >= a && mx < b && my > y1 - 10) { g.fillStyle = colour('followers'); g.beginPath(); g.arc(X(q.d), Y(q.v), 5, 0, 7); g.fill(); }
+                    hits.push({ x: a, y: y1 - 8, w: b - a, h: hh + 12, tip: '<b>' + q.v.toLocaleString('en-US') + ' followers</b>' + hubFull(q.d) });
+                });
+            }
+            g.restore(); dates(H - 6); crossLine(0);
+        }
+
+        // ── the lead paths ──
+        function layout() {
+            const seen = D.leads.filter(l => !K.group || K.group.f(l)), left = D.groups.filter(k => seen.some(l => l.group === k)), right = HUB_STEP_ORDER.filter(k => seen.some(l => l.step === k)), gap = 26;
+            const stack = (keys, of) => {
+                const u = Math.min(26, (H - 28 - gap * (keys.length - 1)) / Math.max(1, seen.length)), out = new Map();
+                let y = (H - seen.length * u - gap * (keys.length - 1)) / 2;
+                keys.forEach(k => { const list = seen.filter(l => of(l) === k); out.set(k, { y, h: list.length * u, list }); y += list.length * u + gap; });
+                return [out, u];
+            };
+            const [A, u] = stack(left, l => l.group), [B, ub] = stack(right, l => l.step), newest = (a, b) => (b.t || 0) - (a.t || 0);
+            A.forEach(o => o.list.sort((a, b) => right.indexOf(a.step) - right.indexOf(b.step) || newest(a, b)).forEach((l, i) => { l.to0 = o.y + (i + 0.5) * u; }));
+            B.forEach(o => o.list.sort((a, b) => left.indexOf(a.group) - left.indexOf(b.group) || newest(a, b)).forEach((l, i) => { l.to1 = o.y + (i + 0.5) * ub; }));
+            D.leads.forEach(l => { l.on = seen.includes(l); if (l.y0 == null && l.on) { l.y0 = l.to0; l.y1 = l.to1; } if (l.y0 == null) l.show = 0; });
+            lay = { A, B, left, right, u, thick: lay ? lay.thick : u, seen };
+        }
+        /* Where a line is at x: the curve's own height there, found by halving. */
+        function heightAt(l, x, xa, xb) {
+            const t = (x - xa) / (xb - xa); let lo = 0, hi = 1;
+            for (let i = 0; i < 16; i++) { const m = (lo + hi) / 2; if (1.5 * m * (1 - m) * (1 - m) + 1.5 * m * m * (1 - m) + m * m * m < t) lo = m; else hi = m; }
+            return l.y0 + (l.y1 - l.y0) * lo * lo * (3 - 2 * lo);
+        }
+        function drawPaths() {
+            if (!lay) return;
+            const small = W < 620, lw = small ? 92 : 196, rw = small ? 92 : 170, xa = lw + 14, xb = W - rw - 14, mid = (xa + xb) / 2, speed = still() ? 1 : 0.16; let moving = false;
+            const near = (a, b) => Math.abs(b - a) < 0.3 ? b : (moving = true, a + (b - a) * speed);
+            D.leads.forEach(l => { if (l.on) { l.y0 = near(l.y0, l.to0); l.y1 = near(l.y1, l.to1); } const t = l.on ? 1 : 0; l.show = Math.abs(t - l.show) < 0.02 ? t : (moving = true, l.show + (t - l.show) * Math.min(1, speed * 1.3)); });
+            const u = lay.thick = near(lay.thick, lay.u);
+            let group = null, lead = null; const over = (o, isLeft) => my >= o.y - 11 && my <= o.y + Math.max(o.h, 18) + 11 && (isLeft ? mx >= 0 && mx <= xa : mx >= xb && mx <= W);
+            if (my >= 0) { lay.A.forEach((o, k) => { if (over(o, true)) group = l => l.group === k; }); lay.B.forEach((o, k) => { if (over(o, false)) group = l => l.step === k; }); }
+            if (!group && mx > xa && mx < xb && my >= 0) { let best = 12; lay.seen.forEach(l => { const d = Math.abs(heightAt(l, mx, xa, xb) - my); if (d < best) { best = d; lead = l; } }); }
+            if (hover) lead = hover;
+            const path = l => { g.beginPath(); g.moveTo(xa, l.y0); g.bezierCurveTo(mid, l.y0, mid, l.y1, xb, l.y1); g.stroke(); }, thick = Math.min(u * 0.6, 8);
+            g.lineCap = 'butt';
+            D.leads.forEach(l => {
+                if (l.show <= 0.02) return;
+                g.strokeStyle = fade(colour('s' + l.step), (group ? (group(l) ? (K.lead ? 0.6 : 0.85) : 0.1) : K.lead || lead ? 0.16 : 0.6) * l.show); g.lineWidth = u > 6 ? thick : Math.max(0.9, u * 0.86); path(l);
+            });
+            [K.lead, lead].forEach((l, i) => {
+                if (!l || !l.on || (i && l === K.lead)) return;
+                g.strokeStyle = colour('page'); g.lineWidth = Math.max(7, thick + 4); path(l); g.strokeStyle = colour(i ? 'ink' : 's' + l.step); g.lineWidth = Math.max(3.5, thick); path(l);
+            });
+            if (lead) hits.push({ x: xa, y: 0, w: xb - xa, h: H, lead });
+            if (u >= 11) { font(12, 600); g.lineJoin = 'round'; lay.seen.forEach(l => { const s = fit(l.name, (xb - xa) * 0.4); g.globalAlpha = l.show; g.strokeStyle = colour('page'); g.lineWidth = 5; g.textAlign = 'left'; g.strokeText(s, xa + 12, l.y0 + 4); write(s, xa + 12, l.y0 + 4, colour('ink')); g.globalAlpha = 1; }); }
+            const label = (o, s, isLeft, c) => {
+                const x = isLeft ? lw - 6 : xb + 20, align = isLeft ? 'right' : 'left', y = o.y + o.h / 2, w = (isLeft ? lw : rw) - 6, n = String(o.list.length);
+                g.fillStyle = c; box(isLeft ? xa - 6 : xb, o.y - 1, 6, o.h + 2, 2);
+                if (small) {
+                    font(12, 700); const q = s.split(' '), half = Math.ceil(q.length / 2), lines = q.length > 1 && g.measureText(s).width > w ? [q.slice(0, half).join(' '), q.slice(half).join(' ')] : [s];
+                    lines.forEach((z, i) => write(fit(z, w), x, y + 4 + (i - (lines.length - 1) / 2) * 14, colour('ink'), align)); return;
+                }
+                font(14, 500); const nw = g.measureText(n).width + 8; font(14, 700); const t = fit(s, w - nw), tw = g.measureText(t).width;
+                write(t, x, y + 5, colour('ink'), align); font(14, 500); write(n, isLeft ? x - tw - 8 : x + tw + 8, y + 5, colour('faint'), align);
+            };
+            lay.A.forEach((o, k) => { label(o, k, true, fade(colour('ink'), 0.75)); hits.push({ x: 0, y: o.y - 11, w: xa, h: Math.max(o.h, 18) + 22, group: { name: k, f: l => l.group === k } }); });
+            lay.B.forEach((o, k) => { label(o, HUB_STEP_NAMES[k], false, colour('s' + k)); hits.push({ x: xb, y: o.y - 11, w: rw + 14, h: Math.max(o.h, 18) + 22, group: { name: HUB_STEP_NAMES[k], f: l => l.step === k } }); });
+            if (moving) draw();
+        }
+
+        function render() { hits = []; g.setTransform(dpr, 0, 0, dpr, 0, 0); g.clearRect(0, 0, W, H); if (view === 'paths') drawPaths(); else if (one) drawOne(); else drawClients(); }
+        const hitAt = () => { for (let i = hits.length - 1; i >= 0; i--) { const h = hits[i]; if (mx >= h.x && mx <= h.x + h.w && my >= h.y && my <= h.y + h.h) return h; } return null; };
+        function tipOf(h) {
+            if (!h) return ''; if (h.tip) return h.tip;
+            if (h.lead) return '<b>' + _calEsc(h.lead.name) + '</b>' + HUB_STEP_NAMES[h.lead.step];
+            const c = h.client; if (!c || mx < LX) return '';
+            const near = (list, reach) => { let best = null; list.forEach(q => { const d = Math.abs(X(q.d) + 4 - mx); if (d < reach) { reach = d; best = q; } }); return best; };
+            if (K.number === 'money') { const p = near(c.paid, 9); if (p) return '<b>' + hubMoney(p.v) + ' from ' + _calEsc(c.name) + '</b>' + hubFull(p.d); }
+            if (K.number === 'videos') { const v = near(c.videos, 5); if (v) return '<b>' + _calEsc(v.name) + '</b>' + _calEsc(c.name) + ', ' + hubFull(v.d); }
+            const when = c.current ? (c.manager ? 'With ' + _calEsc(c.manager) + ', since ' : c.soon ? 'Starting ' : 'Since ') + hubFull(c.from)
+                : (c.manager ? 'With ' + _calEsc(c.manager) + '<br>' : '') + (c.unknown ? 'From ' + hubFull(c.from) + ', leaving date not known' : hubFull(c.from) + ' to ' + (c.toKnown ? '' : 'around ') + hubFull(c.to));
+            return '<b>' + _calEsc(c.name) + '</b>' + when + (c.total ? '<br>' + hubMoney(c.total) + ' paid' : '');
+        }
+
+        // ── the words around the picture ──
+        function showSide(html) { side.hidden = !html; side.innerHTML = html || ''; side.scrollTop = 0; size(); }
+        function chrome() {
+            if (one) {
+                const months = Math.round((one.to - one.from) / 30.4), long = months < 1 ? 'under a month' : months + (months === 1 ? ' month' : ' months');
+                const line = [one.current && one.manager ? 'With ' + one.manager : '', one.unknown ? 'from ' + hubFull(one.from) + ', leaving date not known' : one.soon ? 'starting soon' : one.current ? long + ' with us' : long + ', left ' + (one.toKnown ? '' : 'around ') + hubFull(one.to), one.package].filter(Boolean).join(', ');
+                top.innerHTML = '<div><h1>' + _calEsc(one.name) + '</h1><p>' + _calEsc(line) + '</p></div>';
+            }
+            if (view === 'paths') {
+                const n = f => D.leads.filter(f).length;
+                top.innerHTML = [['all', D.leads.length, 'leads'], ['call', n(HUB_FOCUS.call.f), 'had a call'], ['won', n(HUB_FOCUS.won.f), 'became clients']]
+                    .map(r => '<button type="button" data-hub-focus="' + r[0] + '" aria-pressed="' + ((K.group ? K.group.id : 'all') === r[0]) + '"><b>' + r[1] + '</b><span>' + r[2] + '</span></button>').join('');
+                $('crmHubRange').innerHTML = K.group ? '<button type="button" data-hub-focus="all">Back to everyone</button>' : '';
+                $('crmHubKey').innerHTML = '<button type="button" data-hub-list>See as a list</button>';
+            } else {
+                $('crmHubRange').innerHTML = (one ? '<button type="button" data-hub-back>Back</button>' : '') + HUB_RANGES.map(r => '<button type="button" data-hub-range="' + r[1] + '" aria-pressed="' + (T.range === r[1]) + '">' + r[0] + '</button>').join('');
+                const now = D.managers.filter(m => D.here.some(c => c.manager === m));
+                $('crmHubKey').className = K.manager ? 'is-on' : '';
+                $('crmHubKey').innerHTML = one ? '' : now.map(m => '<button type="button" data-hub-manager="' + _calEscAttr(m) + '" aria-pressed="' + (K.manager === m) + '"><i style="background:var(--hub-' + ofManager(m) + ')" aria-hidden="true"></i>' + _calEsc(m) + '</button>').join('');
+            }
+            canvas.className = timeView ? 'is-time' : '';
+            canvas.setAttribute('aria-label', view === 'paths' ? 'Every lead, from where they came from to how far they got' : one ? 'Timeline of ' + one.name : 'Timeline of every client');
+        }
+        const ranges = () => host.querySelectorAll('[data-hub-range]').forEach(b => b.setAttribute('aria-pressed', String(T.range === Number(b.dataset.hubRange))));
+        function person(l) {
+            K.lead = l; hover = null; const c = l.client && D.clients.find(x => x.key === l.client);
+            const steps = l.story.map(s => '<li><b>' + _calEsc(s[1]) + '</b><span>' + hubFull(hubDay(s[0])) + '</span>' + (s[2] ? '<span class="crm-hub-said">' + _calEsc(s[2]) + '</span>' : '') + (s[3] ? '<a href="' + _calEscAttr(s[3]) + '" target="_blank" rel="noopener noreferrer">Watch the call</a>' : '') + '</li>').join('');
+            showSide((K.group ? '<button type="button" class="crm-hub-back" data-hub-people>Back to the list</button>' : '') + '<h2>' + _calEsc(l.name) + '</h2><p>' + _calEsc(HUB_STEP_NAMES[l.step] + (l.value ? ', ' + hubMoney(l.value) : '')) + '</p>'
+                + '<ol style="--k:var(--hub-s' + l.step + ')">' + (steps || '<li><b>Nothing has happened yet</b></li>') + '</ol>'
+                + (c ? '<button type="button" class="crm-hub-more" data-hub-client="' + _calEscAttr(c.key) + '">See their client timeline</button>' : '') + '<button type="button" class="crm-hub-more" data-hub-person="' + _calEscAttr(l.id) + '">Open their page</button>');
+        }
+        function people() {
+            K.lead = null; const list = lay.seen.slice().sort((a, b) => (b.t || 0) - (a.t || 0));
+            showSide('<h2>' + _calEsc(K.group.name) + '</h2><p>' + list.length + (list.length === 1 ? ' person' : ' people') + '</p><ul>' + list.map(l => '<li><button type="button" data-hub-lead="' + _calEscAttr(l.id) + '"><i style="background:var(--hub-s' + l.step + ')" aria-hidden="true"></i>' + _calEsc(l.name) + '</button></li>').join('') + '</ul>');
+        }
+        function focus(group) { K.group = group; K.lead = hover = null; chrome(); layout(); if (group) people(); else showSide(''); draw(); }
+        const unpick = () => { K.lead = null; if (K.group) people(); else showSide(''); draw(); };
+
+        // ── moving through time ──
+        function clamp(v) { const s = Math.max(5, Math.min(v.b - v.a, whole.b - whole.a)); if (v.a < whole.a) { v.a = whole.a; v.b = v.a + s; } if (v.b > whole.b) { v.b = whole.b; v.a = v.b - s; } if (v.a < whole.a) v.a = whole.a; }
+        function moved() { anim++; if (T.range !== null) { T.range = null; ranges(); } draw(); }
+        function slideTo(a, b) {
+            const a0 = T.a, b0 = T.b, t0 = performance.now(), id = ++anim, want = { a, b }, long = still() ? 1 : 380; clamp(want);
+            const step = t => { if (id !== anim || stop.signal.aborted) return; const k = Math.min(1, Math.max(0, (t - t0) / long)), e = 1 - Math.pow(1 - k, 3); T.a = a0 + (want.a - a0) * e; T.b = b0 + (want.b - b0) * e; draw(); if (k < 1) requestAnimationFrame(step); };
+            requestAnimationFrame(step);
+        }
+        function zoom(k, x) { const d = dayAt(Math.max(LX, x)), span = Math.max(5, Math.min(whole.b - whole.a, (T.b - T.a) * k)), q = span / (T.b - T.a); T.a = d - (d - T.a) * q; T.b = T.a + span; clamp(T); moved(); }
+        function pan(days) { T.a += days; T.b += days; clamp(T); moved(); }
+        /* Scroll goes up and down the list, Ctrl (or a pinch) zooms, Shift goes through time (Sidney, 25 Dec 2026). */
+        on(canvas, 'wheel', e => {
+            const zooming = e.ctrlKey || e.metaKey;
+            if (!timeView) { if (zooming) e.preventDefault(); return; }
+            e.preventDefault(); const u = e.deltaMode ? 30 : 1, dx = e.deltaX * u, dy = e.deltaY * u;
+            if (zooming) { const d = dy || dx; zoom(Math.exp(Math.max(-120, Math.min(120, d)) * (Math.abs(d) < 40 ? 0.01 : 0.0022)), e.offsetX); }
+            else if (e.shiftKey || Math.abs(dx) > Math.abs(dy)) pan((dx || dy) / perDay());
+            else { T.y += dy; draw(); }
+        }, { passive: false });
+        const pointers = new Map(); let dragged = 0, pinch = 0;
+        const hideTip = () => { tip.hidden = true; };
+        on(canvas, 'pointerdown', e => { try { canvas.setPointerCapture(e.pointerId); } catch (err) {} pointers.set(e.pointerId, [e.offsetX, e.offsetY]); mx = e.offsetX; my = e.offsetY; pinch = 0; if (pointers.size === 1) dragged = 0; });
+        on(canvas, 'pointermove', e => {
+            const was = pointers.get(e.pointerId); mx = e.offsetX; my = e.offsetY; hover = null;
+            if (was && timeView) {
+                if (pointers.size === 2) {
+                    pointers.set(e.pointerId, [mx, my]); const [a, b] = Array.from(pointers.values()), far = Math.hypot(a[0] - b[0], a[1] - b[1]);
+                    if (pinch && far) zoom(pinch / far, (a[0] + b[0]) / 2); pinch = far; dragged = 9;
+                } else {
+                    const dx = mx - was[0], dy = my - was[1]; dragged = Math.max(dragged, Math.abs(dx) + Math.abs(dy));
+                    if (dragged > 4) { T.y -= dy; if (dx) pan(-dx / perDay()); else draw(); canvas.classList.add('is-drag'); pointers.set(e.pointerId, [mx, my]); }
+                }
+            }
+            draw();
+            requestAnimationFrame(() => {
+                if (stop.signal.aborted) return;
+                const h = hitAt(), s = mx < 0 || (pointers.size && dragged > 4) ? '' : tipOf(h);
+                canvas.classList.toggle('is-link', !!(h && (h.client || h.lead || h.group))); tip.hidden = !s; if (!s) return;
+                tip.innerHTML = s; const w = tip.offsetWidth, th = tip.offsetHeight;
+                tip.style.left = Math.max(4, mx + 18 + w > W ? mx - w - 14 : mx + 18) + 'px'; tip.style.top = Math.max(4, Math.min(H - th - 6, my + 16)) + 'px';
+            });
+        });
+        const lift = e => {
+            const was = pointers.delete(e.pointerId); pinch = 0; canvas.classList.remove('is-drag');
+            if (e.type === 'pointerup' && was && dragged <= 4) {
+                render(); const h = hitAt(); hideTip(); mx = my = -1;
+                if (h && h.client) { opts.go('client:' + h.client.key); return; }
+                if (h && h.lead) person(h.lead); else if (h && h.group) focus(K.group && K.group.name === h.group.name ? null : h.group); else if (view === 'paths' && K.lead) unpick();
+            }
+            if (e.pointerType !== 'mouse') { mx = my = -1; hideTip(); }
+            draw();
+        };
+        on(canvas, 'pointerup', lift); on(canvas, 'pointercancel', lift);
+        on(canvas, 'pointerleave', () => { if (!pointers.size) { mx = my = -1; hideTip(); draw(); } });
+        on(canvas, 'keydown', e => {
+            if (!timeView || e.ctrlKey || e.metaKey || e.altKey) return; const s = (T.b - T.a) * 0.15;
+            if (e.key === 'ArrowLeft') pan(-s); else if (e.key === 'ArrowRight') pan(s); else if (e.key === 'ArrowUp') { T.y -= 66; draw(); } else if (e.key === 'ArrowDown') { T.y += 66; draw(); }
+            else if (e.key === '+' || e.key === '=') zoom(0.7, (LX + W) / 2); else if (e.key === '-') zoom(1.4, (LX + W) / 2); else return;
+            e.preventDefault();
+        });
+        on(document, 'keydown', e => {
+            if (!host.isConnected) { crmHubUnmount(); return; }   // the person went to another page of SyncView
+            if (e.key !== 'Escape' || e.defaultPrevented || document.querySelector('#crmPanel:not([hidden])')) return;
+            if (one) opts.go('clients'); else if (view === 'paths' && K.lead) unpick(); else if (view === 'paths' && K.group) focus(null);
+        });
+        on(side, 'pointerover', e => { const b = e.target.closest('[data-hub-lead]'), l = b ? D.leads.find(x => x.id === b.dataset.hubLead) : null; if (l !== hover) { hover = l; draw(); } });
+        on(side, 'pointerleave', () => { hover = null; draw(); });
+        on(host, 'click', e => {
+            const b = e.target.closest('button'); if (!b) return; const d = b.dataset;
+            if (d.hubNumber) { K.number = d.hubNumber; draw(); }
+            else if (d.hubManager) { K.manager = K.manager === d.hubManager ? '' : d.hubManager; chrome(); draw(); }
+            else if (d.hubRange != null) { const n = Number(d.hubRange); T.range = n; ranges(); if (n) slideTo(whole.b - n, whole.b); else slideTo(whole.a, whole.b); }
+            else if (d.hubFocus) focus(HUB_FOCUS[d.hubFocus] || null);
+            else if (d.hubLead) { const l = D.leads.find(x => x.id === d.hubLead); if (l) { person(l); draw(); } }
+            else if ('hubPeople' in d) { people(); draw(); }
+            else if (d.hubClient) opts.go('client:' + d.hubClient);
+            else if (d.hubPerson) opts.go('person:' + d.hubPerson);
+            else if ('hubBack' in d) opts.go('clients');
+            else if ('hubList' in d) opts.go('pipeline');
+        });
+
+        function size() {
+            const frame = host.querySelector('.crm-hub'); if (!frame) return;
+            frame.style.height = Math.max(460, window.innerHeight - frame.getBoundingClientRect().top - window.scrollY) + 'px';
+            const r = $('crmHubDraw').getBoundingClientRect(); if (r.width < 10) return;
+            W = r.width; H = r.height; dpr = Math.min(2, window.devicePixelRatio || 1); canvas.width = W * dpr; canvas.height = H * dpr; LX = W < 700 ? 112 : 176;
+            if (view === 'paths') layout(); render();
+        }
+        const watch = new ResizeObserver(size), themeWatch = new MutationObserver(() => { colours = {}; draw(); });
+        themeWatch.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+        _hubLive = { stop, watch, themeWatch };
+        chrome(); size(); watch.observe($('crmHubDraw')); on(window, 'resize', size);
+        if (view === 'paths') { if (K.lead) person(K.lead); else if (K.group) people(); }
+        if (document.fonts && document.fonts.ready) document.fonts.ready.then(draw);
+    }
+    const HUB_FOCUS = {
+        call: { id: 'call', name: 'Had a call', f: l => l.step === 4 || (l.step === 5 && l.group !== 'Referrals') },
+        won: { id: 'won', name: 'Became a client', f: l => l.step === 5 }
+    };
+    /* From the first day to today, with a little air on each side. */
+    function hubWhole(c) { const last = Math.max(c.to, c.kickoff || 0, c.shoot || 0), air = Math.max(4, (last - c.from) * 0.03); return { a: c.from - air * 0.3, b: last + air * (c.current ? 0.6 : 2) }; }
+
+    const CRM_HUB_CSS = '.crm-top.is-hub-menu .crm-crumb{border-radius:8px;flex:none}.main:has(.crm-page.is-hub){padding-bottom:0}.crm-page.is-hub{padding-bottom:0}.crm-hub{display:flex;flex-direction:column;max-width:1500px;margin:0 auto;min-width:0;color:var(--hub-ink)}'
+        + '.crm-hub button{border:0;border-radius:8px;background:none;font:600 14px/1.2 inherit;font-family:inherit;color:var(--hub-sub);padding:9px 13px;cursor:pointer}.crm-hub button:hover{color:var(--hub-ink)}.crm-hub button:focus-visible,.crm-hub canvas:focus-visible,.crm-hub a:focus-visible{outline:2px solid var(--focus-ring);outline-offset:2px}'
+        + '.crm-hub-top{flex:none;height:104px;display:flex;justify-content:center;align-items:center;gap:26px;text-align:center}.crm-hub-top button{padding:8px 16px;min-width:150px;font-weight:500;color:var(--hub-faint);white-space:nowrap}.crm-hub-top button b{display:block;font-size:38px;line-height:1.12;font-weight:800;letter-spacing:-.03em;font-variant-numeric:tabular-nums}.crm-hub-top button[aria-pressed=true]{color:var(--hub-ink)}.crm-hub-top button[aria-pressed=true] span{color:var(--hub-sub)}'
+        + '.crm-hub-top h1{margin:0;font-size:38px;line-height:1.12;font-weight:800;letter-spacing:-.03em;text-wrap:balance}.crm-hub-top p{margin:5px 0 0;font-size:15px;color:var(--hub-sub)}'
+        + '.crm-hub-main{flex:1;display:flex;min-height:0;position:relative}.crm-hub-draw{flex:1;position:relative;overflow:hidden;min-width:0}.crm-hub canvas{position:absolute;inset:0;width:100%;height:100%;touch-action:none;display:block}.crm-hub canvas.is-time{cursor:grab}.crm-hub canvas.is-link{cursor:pointer}.crm-hub canvas.is-drag{cursor:grabbing}'
+        + '.crm-hub-tip{position:absolute;z-index:4;pointer-events:none;max-width:270px;padding:8px 12px;border-radius:8px;background:var(--hub-ink);color:var(--hub-page);font-size:13px;line-height:1.4}.crm-hub-tip b{display:block;font-size:14px;font-weight:700}'
+        + '.crm-hub-side{width:330px;flex:none;padding:4px 0 24px 40px;overflow:auto}.crm-hub-side[hidden]{display:none}.crm-hub-side h2{margin:0;font-size:24px;line-height:1.15;font-weight:800;letter-spacing:-.02em;overflow-wrap:anywhere}.crm-hub-side p{margin:4px 0 0;color:var(--hub-sub);font-size:14px}.crm-hub-side .crm-hub-back{margin:0 0 12px -13px}.crm-hub-side .crm-hub-more{display:block;margin:0 0 0 -13px;color:var(--hub-ink)}'
+        + '.crm-hub-side ol{list-style:none;margin:22px 0 0;padding:0}.crm-hub-side ol li{position:relative;padding:0 0 20px 22px;font-size:14px}.crm-hub-side ol li::before{content:"";position:absolute;left:0;top:6px;width:9px;height:9px;border-radius:50%;background:var(--k)}.crm-hub-side ol li:not(:last-child)::after{content:"";position:absolute;left:4px;top:20px;bottom:0;width:1px;background:var(--border)}.crm-hub-side ol b{display:block;font-weight:700}.crm-hub-side ol span{display:block;font-size:13px;color:var(--hub-sub)}.crm-hub-side ol .crm-hub-said{margin-top:3px;color:var(--hub-ink)}.crm-hub-side a{font-size:13px;font-weight:600;color:var(--hub-ink);text-underline-offset:3px}'
+        + '.crm-hub-side ul{list-style:none;margin:16px 0 0;padding:0}.crm-hub-side ul button{display:flex;align-items:center;gap:11px;width:100%;margin-left:-10px;padding:7px 10px;text-align:left;color:var(--hub-ink)}.crm-hub-side ul button:hover{background:var(--surface-hover)}.crm-hub i{width:8px;height:8px;border-radius:50%;flex:none}'
+        + '.crm-hub-foot{flex:none;height:58px;display:flex;align-items:center;justify-content:space-between;gap:20px;margin-left:-13px}.crm-hub-foot>div{display:flex;gap:2px;min-width:0}.crm-hub-foot button{flex:none}.crm-hub-foot button[aria-pressed=true]{color:var(--hub-ink);background:var(--surface-hover)}#crmHubKey button{display:flex;align-items:center;gap:8px}#crmHubKey.is-on button:not([aria-pressed=true]){opacity:.45}'
+        + '.crm-hub-skel{gap:18px}.crm-hub-skel .crm-hub-top span{width:130px;height:46px;border-radius:8px}.crm-hub-bars{display:grid;gap:12px;padding-top:110px}.crm-hub-bars span{height:12px;border-radius:4px}'
+        + '@media(max-width:820px){.crm-top.is-hub-menu .crm-crumbs{justify-content:flex-start}.crm-hub-top{height:84px;gap:0}.crm-hub-top button{flex:1;min-width:0;padding:6px 4px;font-size:12px}.crm-hub-top button b,.crm-hub-top h1{font-size:24px}.crm-hub-foot{height:54px;gap:8px}.crm-hub-foot #crmHubRange{flex:none}.crm-hub-foot #crmHubRange button{padding:9px 8px}#crmHubKey{overflow-x:auto;scrollbar-width:none}.crm-hub-side{position:absolute;inset:auto 0 0;width:auto;max-height:64%;padding:18px 4px 24px;background:var(--hub-page);z-index:5;border-top:1px solid var(--border)}}';
+export { CRM_HUB_CSS, crmHubForget, crmHubMount, crmHubSkeleton, crmHubUnmount };

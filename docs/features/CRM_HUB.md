@@ -1,0 +1,41 @@
+# The client timeline and the lead paths (`/crm`)
+
+Two pictures on top of the Leads page: every client over time, and how far every lead got. Read only.
+Shown to whoever the switch **`leads_hub_v1`** names (`{ "staff": [ids] }` or `{ "all": true }`, a row in
+`syncview_runtime_flags`). For everybody else Leads is exactly as before, at `/leads`.
+
+| Address | What it is | Inside |
+|---|---|---|
+| `/crm` | Clients: one bar per client, with clients, money and videos on top | `?v=clients#leads` |
+| `/crm/client/<key>` | One client: managers, payments, videos, Instagram | `?v=client:<key>` |
+| `/crm/leads` | Lead paths: one line per lead | `?v=paths` |
+| `/crm/list` | The list of leads as it always was ("See as a list") | `?v=pipeline` |
+| `/crm/today`, `/crm/ads`, `/crm/report`, `/crm/automations`, `/crm/person/<id>` | The same pages as under `/leads` | `?v=today` and so on |
+
+`/leads` addresses keep working: `/leads` opens the lead paths, `/leads?v=today` opens Today.
+
+**Moving around.** Scroll goes up and down the clients. Ctrl (Cmd) and scroll, or a pinch, zooms where the pointer is.
+Shift and scroll, or a drag, goes through time. Arrow keys and + and - do the same.
+
+## What is where
+
+| Piece | File |
+|---|---|
+| The pictures (canvas) | `src/index/329-crm-hub.js.part` |
+| Menu, addresses, reading the data | `src/index/328-crm-leads.js.part` (`_crmHub`, `_crmLoadHub`), `src/index/003-sv-route.html.part` |
+| The answer (`crm-leads`, action `hub`) | `supabase/functions/crm-leads/index.ts`, joined in `supabase/functions/_shared/crm-hub-core.mjs` |
+| Kept facts | table `crm_hub_facts`, `supabase/migrations/20261225180000_crm_hub_facts.sql` |
+| Tests | `test/crm-hub.js`, `docs/syncview-design/tests/crm-hub-browser.js` |
+
+## Where the numbers come from
+
+Live, on every read: the client list, account managers, posted cards, weekly Instagram followers, leads and their history.
+
+Kept in `crm_hub_facts` (server only, no browser role can read it): what SyncView never recorded, such as when an old client
+started and left, what each one paid, handovers, and when a lead first came in. **Payments do not grow by themselves yet**: the
+row `meta / hub` says up to which day they were read (`payments_to`), and the page says "No record" after it.
+
+- A date that was estimated is marked (`start_known`, `end_known`): the bar fades out, or the words say "around".
+- A client added in SyncView appears by itself; one that is switched off ends on the day its row changed.
+- More than 20 posted cards on one day is an old batch typed in at once: they count as videos without a date.
+- The switch is checked by the function too, by the signed-in name, because the answer carries what clients paid.

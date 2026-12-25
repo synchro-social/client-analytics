@@ -1,0 +1,207 @@
+'use strict';
+/* crm-hub-browser.js -- the client timeline and the lead paths (/crm, switch leads_hub_v1, docs/features/CRM_HUB.md)
+ * in a real browser, fully offline: every answer is local and made up.
+ *
+ * Checks: with the switch off, /crm is the Leads page as before and the page never asks for the hub; with it on, /crm
+ * opens on the clients and every part has its own address; the three numbers follow the pointer and say "No record"
+ * where nothing was recorded; a plain scroll moves the list and never the time, Ctrl and scroll zooms, Shift and scroll
+ * goes through time; a click opens a client and Back returns; a line on the paths opens that person's story; "See as a
+ * list" is the old list; a failed read says so and can be tried again; a sign-out drops what was on screen; old /leads
+ * addresses still work; at 390px nothing overflows sideways.
+ *
+ * Run: node docs/syncview-design/tests/crm-hub-browser.js [--shots=<dir>] [--data=<a crm-leads hub answer, for a private look>]
+ */
+const fs = require('fs');
+const http = require('http');
+const path = require('path');
+let chromium;
+try { ({ chromium } = require('playwright')); } catch (e) { ({ chromium } = require('/opt/node22/lib/node_modules/playwright')); }
+const { seedStaffIdentity, STAFF_GATE_MEMBER } = require('../../../qa/staff-gate-seed.js');
+
+const root = path.resolve(__dirname, '..', '..', '..');
+const arg = name => (process.argv.find(a => a.startsWith('--' + name + '=')) || '').slice(name.length + 3);
+const SHOTS = arg('shots');
+const mime = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.png': 'image/png' };
+const CORS = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': 'GET,POST,OPTIONS' };
+function serve() {
+  const server = http.createServer((req, res) => {
+    const url = new URL(req.url, 'http://127.0.0.1');
+    const file = decodeURIComponent(url.pathname === '/' || !path.extname(url.pathname) ? '/index.html' : url.pathname);
+    const full = path.join(root, path.normalize(file));
+    if (!full.startsWith(root) || !fs.existsSync(full) || fs.statSync(full).isDirectory()) { res.writeHead(404); res.end(); return; }
+    res.writeHead(200, { 'Content-Type': mime[path.extname(full).toLowerCase()] || 'application/octet-stream' });
+    fs.createReadStream(full).pipe(res);
+  });
+  return new Promise(r => server.listen(0, '127.0.0.1', () => r(server)));
+}
+
+/* Sixty made-up clients, so the list is longer than the window, and thirty made-up leads. */
+function madeUp() {
+  const day = n => new Date(Date.UTC(2025, 0, 1) + n * 864e5).toISOString().slice(0, 10), today = day(530), managers = ['Manager One', 'Manager Two'];
+  const clients = Array.from({ length: 60 }, (x, i) => {
+    const current = i < 20, start = i * 7;
+    return {
+      key: 'made-up-' + i, name: 'Made-up Client ' + i, manager: managers[i % 2], current, soon: false, start: day(start), start_known: i % 3 > 0,
+      end: current ? null : day(Math.min(520, start + 90 + i)), end_known: i % 2 === 0, package: i ? '' : '8 videos a month',
+      paid: i < 5 ? [[day(300 + i), 1000, 'Monthly'], [day(400 + i), 1500, 'Monthly']] : [], videos: i < 8 ? [[day(460), 'Made-up video A' + i], [day(490), 'Made-up video B' + i]] : [], undated_videos: 0,
+      followers: i ? [] : [[day(300), 100], [day(400), 220], [day(500), 640]], handovers: i ? [] : [[day(200), 'Manager Two', 'Manager One']], signed: null, kickoff: i ? null : day(6), shoot: null,
+    };
+  });
+  const groups = ['Ads', 'Referrals', 'Unknown'];
+  const leads = Array.from({ length: 30 }, (x, i) => ({
+    id: '00000000-0000-4000-8000-0000000000' + String(i).padStart(2, '0'), name: 'Made-up Lead ' + i, group: groups[i % 3], step: i % 6, came: day(400 + i), value: i % 6 === 5 ? 3000 : null, client: i === 5 ? 'made-up-1' : null,
+    story: [[day(400 + i), 'Filled in the form', '<b>Made-up</b> answer', ''], [day(405 + i), 'Had the call', '', 'https://example.invalid/call']],
+  }));
+  return { today, clients, leads, paid_by_month: { [day(300).slice(0, 7)]: 5000, [day(400).slice(0, 7)]: 7500 }, managers, groups, first_day: day(0), payments_from: day(300), payments_to: day(520), videos_from: day(460) };
+}
+
+let checks = 0; const failures = [];
+function expect(v, m) { checks++; if (!v) { failures.push(m); console.error('FAIL  ' + m); } else console.log('  ok  ' + m); }
+
+async function run(browser, origin, viewport, on) {
+  const label = viewport.width + 'px, switch ' + (on ? 'on' : 'off'), phone = viewport.width < 500;
+  const ctx = await browser.newContext({ viewport, serviceWorkers: 'block', hasTouch: phone, deviceScaleFactor: SHOTS ? 2 : 1 });
+  const page = await ctx.newPage(); page.setDefaultTimeout(10000);
+  const errors = []; page.on('pageerror', e => errors.push(String(e.message || e).slice(0, 200)));
+  await seedStaffIdentity(page, STAFF_GATE_MEMBER);
+  const state = { asked: [], fail: on, answer: arg('data') ? JSON.parse(fs.readFileSync(arg('data'), 'utf8')) : madeUp() }, D = state.answer;
+  await page.route('**/*', async route => {
+    const r = route.request(), u = new URL(r.url()), p = u.pathname;
+    if (r.url().startsWith(origin)) return route.continue();
+    const json = (b, st) => route.fulfill({ status: st || 200, headers: CORS, contentType: 'application/json', body: JSON.stringify(b) });
+    if (r.method() === 'OPTIONS') return route.fulfill({ status: 204, headers: CORS, body: '' });
+    if (p === '/functions/v1/key-verify') return json({ ok: true, role: 'admin', member: STAFF_GATE_MEMBER });
+    if (p === '/rest/v1/syncview_runtime_flags') return json(on ? [{ key: 'leads_hub_v1', value: { staff: [STAFF_GATE_MEMBER.id] } }] : []);
+    if (p === '/functions/v1/crm-leads') {
+      const body = JSON.parse(r.postData() || '{}'); state.asked.push(body.action);
+      const person = l => ({ id: l.id, display_name: l.name, instagram_handle: '', lead_type: 'ad_lead', niche: '', stage: 'to_contact', owner: '', next_step: '', next_step_due: null, source_id: 's1', tags: [], state_version: 1, updated_at: '2026-01-01T10:00:00Z' });
+      if (body.action === 'hub') { await new Promise(done => setTimeout(done, 250)); if (state.fail) { state.fail = false; return json({ ok: false, error: 'server_error' }, 500); } return json({ ok: true, hub: D }); }
+      if (body.action === 'list') return json({ ok: true, people: D.leads.slice(0, 30).map(person), sources: [{ id: 's1', name: 'Made-up batch', kind: 'csv_import' }], truncated: false });
+      if (body.action === 'get') return json({ ok: true, person: person(D.leads.find(l => l.id === body.id) || D.leads[0]), source: null, events: [] });
+      if (body.action === 'today') return json({ ok: true, due_people: [], calls_passed: [], sends_today: [] });
+      if (body.action === 'sequences') return json({ ok: true, sequences: [], n8n: [] });
+      if (body.action === 'ads') return json({ ok: true, rows: [] });
+      if (body.action === 'report') return json({ ok: true, sources: [], rows: [] });
+      return json({ ok: true, groups: [] });
+    }
+    if (/\/rest\/v1\//.test(p)) return json([]);
+    if (/\/functions\/v1\/|\/webhook\//.test(p)) return json({});
+    if (/docs\.google\.com/.test(u.host)) return route.fulfill({ status: 200, headers: CORS, contentType: 'text/csv', body: '' });
+    return route.abort();
+  });
+  const at = () => { const u = new URL(page.url()); return u.pathname + u.search; };
+  const shoot = async name => { if (!SHOTS) return; for (const theme of ['light', 'dark']) { await page.evaluate(t => document.documentElement.setAttribute('data-theme', t), theme); await page.waitForTimeout(250); await page.screenshot({ path: path.join(SHOTS, (phone ? 'phone-' : '') + name + '-' + theme + '.png') }); } await page.evaluate(() => document.documentElement.setAttribute('data-theme', 'light')); };
+
+  if (!on) {
+    await page.goto(origin + '/crm', { waitUntil: 'domcontentloaded' });
+    await page.waitForSelector('#crmHome .crm-home-tile', { timeout: 30000 });
+    expect(at() === '/leads', label + ': /crm is the Leads page as before (' + at() + ')');
+    await page.goto(origin + '/crm/leads', { waitUntil: 'domcontentloaded' });
+    await page.waitForSelector('#crmBoard', { timeout: 30000 });
+    expect(/v=pipeline/.test(at()) && !state.asked.includes('hub') && !(await page.locator('.crm-hub').count()), label + ': /crm/leads is the list, and the hub is never asked for (' + at() + ')');
+    expect(!errors.length, label + ': no page errors' + (errors.length ? ' (' + errors.join(' | ') + ')' : ''));
+    await ctx.close(); return;
+  }
+
+  // The first read fails: it says so, and trying again works.
+  await page.goto(origin + '/crm', { waitUntil: 'domcontentloaded' });
+  await page.waitForSelector('.crm-hub-skel', { state: 'attached', timeout: 30000 });
+  expect(!/loading/i.test(await page.locator('#crmPage').innerText()), label + ': waiting is a skeleton, never the word Loading');
+  await page.locator('#crmHub .crm-empty button').click();
+  await page.waitForSelector('#crmHubCanvas');
+  expect(at() === '/crm', label + ': a failed read can be tried again, and the address is /crm (' + at() + ')');
+  const menu = await page.locator('#crmTop .crm-crumb').allInnerTexts();
+  expect(menu.join() === 'Clients,Leads,Today,Ads,Report,Automations', label + ': the menu (' + menu.join() + ')');
+  const firstItem = await page.locator('#crmTop .crm-crumb').first().boundingBox(); expect(firstItem.x >= 0, label + ': the start of the menu is on screen');
+  const box = await page.locator('#crmHubDraw').boundingBox(), top = () => page.locator('#crmHubTop').innerText();
+  const move = async (fx, y) => { await page.mouse.move(box.x + box.width * fx, box.y + y); await page.waitForTimeout(80); };
+  const inWindow = await page.evaluate(() => ({ side: document.documentElement.scrollWidth - innerWidth, down: document.documentElement.scrollHeight - innerHeight }));
+  expect(inWindow.side <= 0 && inWindow.down <= 0, label + ': the page fits the window (' + JSON.stringify(inWindow) + ')');
+  await page.mouse.move(2, 2); await page.waitForTimeout(80);
+  const now = D.clients.filter(c => c.current && !c.soon).length;
+  expect((await top()).startsWith(now + '\nclients'), label + ': the count for today (' + (await top()).replace(/\n/g, ' ') + ')');
+  await shoot('clients');
+  await page.locator('[data-hub-range="0"]').click(); await page.waitForTimeout(550);
+  await move(0.42, 40);
+  if (!arg('data')) expect(/No record/.test(await top()), label + ': before the records start it says so, never $0');
+  const dayUnder = async () => { const m = /clients on (.+)/.exec(await top()); return m ? Date.parse(m[1] + (/,/.test(m[1]) ? '' : ', ' + D.today.slice(0, 4)) + ' UTC') / 864e5 : null; };
+  const shown = async () => { await move(0.95, 40); const b = await dayUnder(); await move(0.42, 40); return b - await dayUnder(); };
+
+  if (!phone) {
+    // Scroll, zoom, time.
+    const wide = await shown(), rowAt = async () => { await page.mouse.move(box.x + box.width * 0.9, box.y + 300); await page.waitForTimeout(90); return page.locator('#crmHubTip').innerText().catch(() => ''); };
+    await page.mouse.move(box.x + 40, box.y + 300); await page.mouse.wheel(0, 200); await page.waitForTimeout(90);
+    expect(await shown() === wide, label + ': a plain scroll never changes the time on screen');
+    await page.keyboard.down('Control'); await page.mouse.wheel(0, -120); await page.mouse.wheel(0, -120); await page.waitForTimeout(90); await page.keyboard.up('Control');
+    const near = await shown(); expect(near < wide * 0.9, label + ': Ctrl and scroll zooms (' + wide + ' to ' + near + ' days)');
+    const before = await dayUnder(); await page.keyboard.down('Shift'); await page.mouse.wheel(0, -150); await page.waitForTimeout(90); await page.keyboard.up('Shift');
+    const after = await dayUnder(); expect(after < before && Math.abs(await shown() - near) <= 1, label + ': Shift and scroll goes back in time at the same zoom (' + (before - after) + ' days)');
+    await page.locator('[data-hub-range="0"]').click(); await page.waitForTimeout(550);
+    await page.mouse.wheel(0, -5000); await page.waitForTimeout(90); const first = await rowAt();
+    await page.mouse.wheel(0, 220); const later = await rowAt(); expect(first !== later, label + ': a plain scroll moves the list');
+    await page.mouse.wheel(0, -5000); await page.waitForTimeout(90);
+  }
+  await page.locator('[data-hub-number="money"]').click(); await page.mouse.move(2, 2); await page.waitForTimeout(120); await shoot('money');
+  await page.locator('[data-hub-number="videos"]').click(); await page.waitForTimeout(120); await shoot('videos');
+  await page.locator('[data-hub-number="clients"]').click();
+  const m1 = page.locator('[data-hub-manager]').first(); await m1.click();
+  expect(await m1.getAttribute('aria-pressed') === 'true', label + ': a manager can be picked out'); await m1.click();
+
+  // One client, by a click on their name.
+  await page.mouse.click(box.x + 30, box.y + 128 + 4 + 12); await page.waitForSelector('#crmHubTop h1');
+  const who = await page.locator('#crmHubTop h1').innerText();
+  expect(/^\/crm\/client\/./.test(at()) && D.clients.some(c => c.name === who), label + ': a click opens that client at their own address');
+  if (arg('data')) { const paidMost = D.clients.filter(c => c.current && c.followers.length > 3).sort((a, b) => b.paid.length - a.paid.length)[0]; await page.goto(origin + '/crm/client/' + encodeURIComponent(paidMost.key), { waitUntil: 'domcontentloaded' }); await page.waitForSelector('#crmHubTop h1', { timeout: 30000 }); }
+  await page.mouse.move(2, 2); await shoot('client');
+  await page.reload({ waitUntil: 'domcontentloaded' }); await page.waitForSelector('#crmHubTop h1', { timeout: 30000 });
+  expect(/^\/crm\/client\/./.test(at()), label + ': a reload stays on the client');
+  await page.locator('#crmHubRange [data-hub-back]').click(); await page.waitForSelector('[data-hub-number]');
+  expect(at() === '/crm', label + ': Back returns to every client');
+
+  // The lead paths.
+  await page.locator('#crmTop [data-crm-nav="paths"]').click(); await page.waitForSelector('[data-hub-focus="won"]');
+  expect(at() === '/crm/leads', label + ': the lead paths are at /crm/leads (' + at() + ')');
+  await page.mouse.move(2, 2); await page.waitForTimeout(250); await shoot('paths');
+  await page.locator('[data-hub-focus="won"]').click(); await page.waitForSelector('#crmHubSide [data-hub-lead]'); await page.waitForTimeout(700);
+  expect(await page.locator('#crmHubSide [data-hub-lead]').count() === D.leads.filter(l => l.step === 5).length, label + ': became clients lists exactly those people');
+  await shoot('won');
+  await page.locator('#crmHubSide [data-hub-lead]').first().click(); await page.waitForSelector('#crmHubSide ol');
+  const story = await page.locator('#crmHubSide ol').innerText();
+  expect(arg('data') || (/<b>Made-up<\/b> answer/.test(story) && /Watch the call/.test(story)), label + ': a person shows their story, and what they typed is shown as text');
+  await shoot('person');
+  await page.locator('#crmHubSide [data-hub-person]').click(); await page.waitForSelector('#crmPanel:not([hidden])');
+  expect(/^\/crm\/person\//.test(at()), label + ': their page opens at its own address');
+  await page.goBack(); await page.waitForSelector('#crmHubSide ol');
+  expect(at() === '/crm/leads', label + ': the browser Back returns to the paths with that person still open');
+  await page.locator('[data-hub-focus="all"]').first().click(); await page.locator('[data-hub-list]').click(); await page.waitForSelector('#crmBoard .crm-lead');
+  expect(at() === '/crm/list', label + ': See as a list is the list');
+  await page.locator('#crmTop .crm-up').click(); await page.waitForSelector('[data-hub-focus="won"]');
+  expect(at() === '/crm/leads', label + ': and Back from it returns to the paths');
+  for (const [key, address, sel] of [['today', '/crm/today', '#crmToday'], ['ads', '/crm/ads', '#crmAds'], ['report', '/crm/report', '#crmReport'], ['sequences', '/crm/automations', '#crmSeqs']]) {
+    await page.locator('#crmTop [data-crm-nav="' + key + '"]').click(); await page.waitForSelector(sel, { state: 'attached' });
+    expect(at() === address && await page.locator('#crmSearch').count() === 1 && await page.locator('.crm-page.is-hub').count() === 0, label + ': ' + address + ' is the same page as before');
+  }
+  // Addresses people already have.
+  for (const [old, now2, sel] of [['/leads', '/crm/leads', '[data-hub-focus="won"]'], ['/leads?v=today', '/crm/today', '#crmToday'], ['/leads?v=pipeline', '/crm/list', '#crmBoard'], ['/crm/automations', '/crm/automations', '#crmSeqs']]) {
+    await page.goto(origin + old, { waitUntil: 'domcontentloaded' }); await page.waitForSelector(sel, { state: 'attached', timeout: 30000 });
+    expect(at() === now2, label + ': ' + old + ' opens ' + now2 + ' (' + at() + ')');
+  }
+  await page.goto(origin + '/crm/client/nobody-like-this', { waitUntil: 'domcontentloaded' }); await page.waitForSelector('#crmHub .crm-empty', { timeout: 30000 });
+  await page.locator('#crmHub [data-hub-back]').click(); await page.waitForSelector('[data-hub-number]');
+  expect(at() === '/crm', label + ': an unknown client says so, with a way back');
+  // Leaving Leads: Escape no longer belongs to it. Signing out: nothing is left on screen.
+  await page.evaluate(() => window._crmPurgeSensitiveState());
+  expect(!(await page.locator('.crm-hub').count()) && await page.evaluate(() => localStorage.getItem('sv-crm-hub')) === null, label + ': a sign-out drops the picture and the note about the switch');
+  expect(!errors.length, label + ': no page errors' + (errors.length ? ' (' + errors.join(' | ') + ')' : ''));
+  await ctx.close();
+}
+
+(async () => {
+  if (SHOTS) fs.mkdirSync(SHOTS, { recursive: true });
+  const server = await serve(), origin = 'http://127.0.0.1:' + server.address().port, browser = await chromium.launch();
+  const desk = { width: 1440, height: 860 }, phone = { width: 390, height: 844 };
+  try { await Promise.all([run(browser, origin, desk, true), run(browser, origin, phone, true), run(browser, origin, desk, false)]); }
+  finally { await browser.close(); server.close(); }
+  console.log(failures.length ? `\ncrm-hub-browser: ${failures.length} of ${checks} failed` : `\ncrm-hub-browser: ${checks} checks passed`);
+  process.exit(failures.length ? 1 : 0);
+})().catch(e => { console.error(e); process.exit(1); });

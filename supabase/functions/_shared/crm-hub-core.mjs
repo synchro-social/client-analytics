@@ -1,0 +1,162 @@
+// The client timeline and the lead paths at /crm (docs/features/CRM_HUB.md).
+// Pure: the crm-leads function reads the rows, this file joins them, and
+// test/crm-hub.js runs the same code. Live tables win over the kept facts
+// (public.crm_hub_facts) wherever both know something.
+
+const day = (v) => (typeof v === 'string' && /^\d{4}-\d{2}-\d{2}/.test(v) ? v.slice(0, 10) : null);
+const text = (v) => String(v == null ? '' : v).trim();
+const nameKey = (v) => text(v).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '');
+const list = (v) => (Array.isArray(v) ? v : []);
+const obj = (v) => (v && typeof v === 'object' && !Array.isArray(v) ? v : {});
+
+/** More posted cards than this on one day is an old batch typed in at once, not a day's work. */
+export const SAME_DAY_IMPORT = 20;
+
+/* How far a lead got, as the page draws it. */
+export const HUB_STEPS = { to_contact: 0, contacted: 1, replied: 1, nurture: 1, call1_booked: 2, no_show: 3, call1_done: 4, call2_done: 4, won: 5 };
+/** A lost lead stays at the furthest step it reached. */
+export function stepOf(person) {
+  if (person.stage !== 'lost') return HUB_STEPS[person.stage] == null ? 0 : HUB_STEPS[person.stage];
+  if (person.call_showed === false) return 3;
+  return person.call_showed === true || person.call_at ? 4 : 1;
+}
+
+const GROUPS = { 'doctors-ad': 'Ads for doctors', 'educators-ad': 'Ads for educators', 'spiritual-ad': 'Ads for spiritual teachers', 'Fathom past calls': 'Past sales calls', "Kasper's July CRM": "Kasper's July list" };
+export const HUB_GROUPS = ['Ads for doctors', 'Ads for educators', 'Ads for spiritual teachers', 'Other ads and pages', 'Past sales calls', "Kasper's July list", 'Referrals', 'Dream 100'];
+export function groupOf(person, sourceName) {
+  if (person.lead_type === 'dream100') return 'Dream 100';
+  if (person.lead_type === 'referral') return 'Referrals';
+  return GROUPS[sourceName] || (person.lead_type === 'past_call' ? 'Past sales calls' : 'Other ads and pages');
+}
+const CAME = { 'Ads for doctors': 'Came in from an ad for doctors', 'Ads for educators': 'Came in from an ad for educators', 'Ads for spiritual teachers': 'Came in from an ad for spiritual teachers', 'Past sales calls': 'First sales call', Referrals: 'Came in by referral' };
+
+/** A note written from a recorded call, without the words the importer added around it. */
+function callNote(v) {
+  return text(v).replace('Sales call recorded in Fathom: ', '').replace(/[,;] no signing recorded/, '').replace('Main objection:', 'Held back by:');
+}
+const link = (v) => (/^https:\/\//i.test(text(v)) ? text(v) : '');
+
+/** What happened with one lead, oldest first: [day, what, more words, recording]. */
+export function storyOf(person, events, came, group, today) {
+  let out = [];
+  if (came) out.push([came, CAME[group] || 'Came in', '', '']);
+  const real = list(events).filter((e) => !obj(e.detail).test && day(e.occurred_at));
+  const sent = real.filter((e) => e.kind === 'message_sent').map((e) => day(e.occurred_at)).sort();
+  if (sent.length) out.push([sent[0], 'Got ' + sent.length + (sent.length > 1 ? ' messages' : ' message') + ' from us', '', '']);
+  for (const e of real) {
+    const d = obj(e.detail), on = day(e.occurred_at);
+    if (e.kind === 'booked') out.push([on, 'Booked a call', '', '']);
+    else if (e.kind === 'reply') out.push([on, 'Replied', '', '']);
+    else if (e.kind === 'call' && d.event === 'cancelled') out.push([on, 'Cancelled the call', '', '']);
+    else if (e.kind === 'note' && d.via === 'fathom') {
+      out = out.filter((s) => !(s[1] === 'First sales call' && s[0] === on));
+      out.push([on, 'Sales call', callNote(d.text), link(d.recording)]);
+    }
+  }
+  const call = day(person.call_at);
+  if (call && call <= today && !out.some((s) => s[1] === 'Sales call' && s[0] === call)) out.push([call, stepOf(person) === 3 ? 'Did not show up' : 'Call day', '', '']);
+  if (day(person.contract_signed_at)) out.push([day(person.contract_signed_at), 'Signed', '', '']);
+  if (day(person.first_paid_at)) out.push([day(person.first_paid_at), 'First payment', '', '']);
+  out.sort((a, b) => a[0].localeCompare(b[0]));
+  return out.filter((s, i) => !i || s[0] !== out[i - 1][0] || s[1] !== out[i - 1][1]);
+}
+
+/** Who sees /crm while the switch (leads_hub_v1) names people: the ids on it, as team names. */
+export function hubAllowed(flag, admins, actor) {
+  const f = obj(flag);
+  if (f.all === true) return true;
+  const who = text(actor).toLowerCase();
+  if (!who) return false;
+  const named = new Set(list(f.staff).map((x) => text(x).toLowerCase()));
+  if (named.has(who)) return true;
+  return list(admins).some((m) => text(m.name).toLowerCase() === who && named.has(text(m.id).toLowerCase()));
+}
+
+export function buildHub({ clients, managers, facts, posts, followers, people, events, sources, today }) {
+  const fact = { client: new Map(), lead: new Map(), month: new Map(), meta: new Map() };
+  for (const f of list(facts)) if (fact[f.kind]) fact[f.kind].set(f.key, obj(f.data));
+  const meta = fact.meta.get('hub') || {};
+  const managerOf = new Map();
+  for (const r of list(managers)) if (nameKey(r.client_name) && !managerOf.has(nameKey(r.client_name))) managerOf.set(nameKey(r.client_name), text(r.social_media_manager));
+  const personOf = new Map();
+  for (const p of list(people)) if (p.client_slug) personOf.set(p.client_slug, p);
+
+  const videos = new Map();
+  for (const p of list(posts)) {
+    const d = day(p.scheduled_date);
+    if (!d || d > today) continue;
+    const v = videos.get(p.client) || new Map();
+    v.set(d, (v.get(d) || []).concat(text(p.name) || 'Untitled'));
+    videos.set(p.client, v);
+  }
+  const numbers = new Map();
+  for (const r of list(followers)) if (day(r.week_of) && Number(r.followers) > 0) numbers.set(r.client_slug, (numbers.get(r.client_slug) || []).concat([[day(r.week_of), Number(r.followers)]]));
+
+  /* The live row of a kept client: by its slug, or by its name when it had no slug yet. */
+  const live = new Map(), used = new Set();
+  for (const c of list(clients)) if (c.kind === 'client' && c.slug) live.set(c.slug, c);
+  const byName = new Map(Array.from(live.values(), (c) => [nameKey(c.display_name), c]));
+  const rows = [];
+  const add = (key, f, c) => {
+    const slug = c ? c.slug : f.slug || null;
+    const person = slug ? personOf.get(slug) || {} : {};
+    const start = day(f.start) || day(person.first_paid_at) || day(person.contract_signed_at) || (c ? day(c.created_at) : null);
+    if (!start) return;
+    // still_listed: they left, and SyncView's own list has not caught up yet.
+    const now = c && !(f.still_listed && f.status === 'left') ? c.active === true : f.status !== 'left';
+    // Switched off since the facts were written: the day its row last changed is the best we have.
+    const turnedOff = !now && f.status !== 'left';
+    const end = now ? null : turnedOff ? day(c && c.updated_at) : day(f.end);
+    const vids = [], bulk = [];
+    for (const [d, names] of slug && videos.get(slug) || []) (names.length > SAME_DAY_IMPORT ? bulk : vids).push(...names.map((n) => [d, n]));
+    const kept = list(f.followers);
+    const lastKept = kept.length ? kept[kept.length - 1][0] : '';
+    rows.push({
+      key, name: (c && nameKey(c.display_name) !== nameKey(f.name) ? text(c.display_name) : text(f.name)) || key,
+      manager: (now && c && managerOf.get(nameKey(c.display_name))) || text(f.manager),
+      current: now, soon: now && start > today,
+      start, start_known: f.start ? f.start_known === true : true,
+      end, end_known: !turnedOff && f.end_known === true,
+      package: text(f.package), paid: list(f.payments), videos: vids.sort((a, b) => a[0].localeCompare(b[0])), undated_videos: bulk.length,
+      followers: kept.concat((numbers.get(slug) || []).filter((x) => x[0] > lastKept).sort((a, b) => a[0].localeCompare(b[0]))),
+      handovers: list(f.handovers), signed: day(person.contract_signed_at) || day(f.signed), kickoff: day(f.kickoff), shoot: day(f.shoot),
+    });
+  };
+  for (const [key, f] of fact.client) {
+    const c = live.get(f.slug) || byName.get(nameKey(f.name)) || null;
+    if (c) { if (used.has(c.slug)) continue; used.add(c.slug); }
+    if (!f.hide) add(key, f, c);
+  }
+  for (const c of live.values()) if (!used.has(c.slug)) add(c.slug, {}, c);
+
+  const keyOfSlug = new Map();
+  for (const [key, f] of fact.client) if (!f.hide) { const c = live.get(f.slug) || byName.get(nameKey(f.name)); if (c) keyOfSlug.set(c.slug, key); }
+  for (const c of live.values()) if (!keyOfSlug.has(c.slug)) keyOfSlug.set(c.slug, c.slug);
+  const startOf = new Map(rows.map((r) => [r.key, r.start]));
+  const sourceName = new Map(list(sources).map((s) => [s.id, text(s.name)]));
+  const eventsOf = new Map();
+  for (const e of list(events)) { const a = eventsOf.get(e.person_id); if (a) a.push(e); else eventsOf.set(e.person_id, [e]); }
+  const leads = [];
+  for (const p of list(people)) {
+    const f = fact.lead.get(p.id), tags = list(p.tags);
+    if ((f && f.hide) || tags.includes('test') || tags.includes('not-a-lead') || /@synchrosocial\.com$/i.test(text(p.email))) continue;
+    const group = groupOf(p, sourceName.get(p.source_id) || '');
+    const client = p.client_slug ? keyOfSlug.get(p.client_slug) || '' : '';
+    const came = (group === 'Referrals' && startOf.get(client)) || (f ? day(f.came) : day(p.created_at));
+    leads.push({
+      id: p.id, name: text(p.display_name).replace(/@\S+$/, '') || text(p.instagram_handle) || 'No name yet', group, step: stepOf(p), came: came || null,
+      value: p.deal_value == null ? null : Number(p.deal_value), client: startOf.has(client) ? client : '',
+      story: storyOf(p, eventsOf.get(p.id), came, group, today),
+    });
+  }
+  const order = list(meta.managers).map(text).filter(Boolean);
+  for (const m of Array.from(new Set(rows.filter((r) => r.current && r.manager).map((r) => r.manager))).sort()) if (!order.includes(m)) order.push(m);
+  const paid = {};
+  for (const [k, f] of fact.month) if (Number.isFinite(Number(f.paid))) paid[k] = Number(f.paid);
+  return {
+    today, clients: rows, leads, paid_by_month: paid, managers: order, groups: HUB_GROUPS,
+    first_day: day(meta.first_day) || rows.reduce((a, r) => (r.start < a ? r.start : a), today),
+    payments_from: day(meta.payments_from), payments_to: day(meta.payments_to),
+    videos_from: rows.reduce((a, r) => (r.videos.length && (!a || r.videos[0][0] < a) ? r.videos[0][0] : a), null),
+  };
+}
