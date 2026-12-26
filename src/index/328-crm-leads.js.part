@@ -303,13 +303,12 @@ import { _svLoadingSkeletonHtml } from './133-core-loading-skeletons.js';
     /* One change. Returns the saved person, or false. On a lost race (409) the
        newer copy replaces ours, so the person sees what is really stored; fields
        still being typed stay, with a line that says what each one is now. */
-    async function _crmSave(id, patch, note, operation, outcome) {
+    async function _crmSave(id, patch, note, operation) {
         const card = _crmState.people.find(p => p.id === id);
         const current = _crmState.person && _crmState.person.id === id ? _crmState.person : card;
         if (!current) return false;
         try {
-            const data = outcome ? await _crmCall('call_outcome', { id, expected_version: current.state_version, outcome })
-                : await _crmCall('update', { id, expected_version: current.state_version, patch, note: note || '' });
+            const data = await _crmCall('update', { id, expected_version: current.state_version, patch, note: note || '' });
             _crmMergeCard(data.person);
             if (_crmState.today) _crmLoadToday(true);   // a new due date can put someone on it
             if (_crmState.person && _crmState.person.id === id) {
@@ -1394,13 +1393,13 @@ import { _svLoadingSkeletonHtml } from './133-core-loading-skeletons.js';
         const p = _crmState.person;
         if (!p || _crmState.saving) return;
         _crmState.saving = true; _crmPaintPanel();
-        /* The same answer as Today's buttons, so it does the same: the call that is over is marked and they move on.
-           Changing a wrong answer later moves them too. */
+        /* The same answer as Today's buttons, so the call that is over is marked and they move on; changing a wrong
+           answer later moves them too. Only No-show on Today adds them to the No-show automation. */
         const over = p.stage === 'call1_booked' && p.call_at && Date.parse(p.call_at) <= Date.now();
         const patch = { call_showed: p.call_showed === value ? null : value };
-        if (patch.call_showed === true && p.stage === 'no_show') patch.stage = 'call1_done';
-        if (patch.call_showed === false && p.stage === 'call1_done') patch.stage = 'no_show';
-        const ok = await _crmSave(p.id, patch, '', over ? 'status' : 'update', over ? (value ? 'showed' : 'no_show') : '');
+        if (patch.call_showed === true && (over || p.stage === 'no_show')) patch.stage = 'call1_done';
+        if (patch.call_showed === false && (over || p.stage === 'call1_done')) patch.stage = 'no_show';
+        const ok = await _crmSave(p.id, patch, '', patch.stage ? 'status' : 'update');
         _crmState.saving = false; _crmPaintPanel();
         if (ok) showToast('Saved');
     }

@@ -568,7 +568,8 @@ async function callOutcome(db: SupabaseClient, id: string, body: Record<string, 
   const stage = outcome === "showed" ? "call1_done" : "no_show";
   const events = [{ kind: "call_outcome", channel: "call", detail: { outcome, call_at: before.call_at || null } },
     ...changeEvents(before, effectivePatch(before, { stage }), "")];
-  const after = await apply(db, id, expected, { stage }, actor, events);
+  // The answer is kept on the person too, so an earlier opposite one can't stay on screen.
+  const after = await apply(db, id, expected, { stage, call_showed: outcome === "showed" }, actor, events);
   if (!after) {
     const current = await readPerson(db, id);
     return current ? json({ ok: false, error: "conflict", current }, 409) : json({ ok: false, error: "not_found" }, 404);

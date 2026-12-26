@@ -166,13 +166,18 @@ export function settledStatus(p, evs, status, callAt, now = Date.now()) {
   if (p.stage === 'won' || status === 'won') return 'won';
   const at = Date.parse(callAt || '');
   if ((status === 'booked' || status === 'rescheduled') && (isNaN(at) || at > now)) return status;
-  let mark = STAGE_STATUS[p.stage] || (p.call_showed === true ? 'call_done' : p.call_showed === false ? 'no_show' : '');
-  if (!mark) for (const e of evs) {
-    if (!isNaN(at) && Date.parse(e.occurred_at) < at) continue;   // a mark about an earlier call
-    const d = e.detail || {};
-    if (e.kind === 'call_outcome') mark = d.outcome === 'showed' ? 'call_done' : 'no_show';
-    else if (e.kind === 'stage_changed' && STAGE_STATUS[d.to]) mark = STAGE_STATUS[d.to];
+  // Every time somebody marked a call. A mark from before this call is about an earlier one.
+  let mark = '', older = false;
+  for (const e of evs) {
+    const d = e.detail || {}, said = d.changes && d.changes.call_showed ? d.changes.call_showed.to : null;
+    const m = e.kind === 'call_outcome' ? (d.outcome === 'showed' ? 'call_done' : 'no_show')
+      : e.kind === 'stage_changed' ? STAGE_STATUS[d.to]
+      : e.kind === 'call_tracking_set' ? (said === true ? 'call_done' : said === false ? 'no_show' : '') : '';
+    if (!m) continue;
+    if (!isNaN(at) && Date.parse(e.occurred_at) < at) older = true; else mark = m;
   }
+  // What the person says now wins, unless it was only ever said about an earlier call.
+  if (mark || !older) mark = STAGE_STATUS[p.stage] || (p.call_showed === true ? 'call_done' : p.call_showed === false ? 'no_show' : '') || mark;
   if (status === 'cancelled') return mark === 'call_done' ? 'call_done' : 'cancelled';
   return mark || (status === 'no_show' ? 'no_show' : 'unmarked');
 }

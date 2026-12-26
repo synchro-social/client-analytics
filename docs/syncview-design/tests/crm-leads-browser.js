@@ -821,7 +821,7 @@ async function runWalk(browser, origin, viewport) {
       if (q.action === 'find') return json({ ok: true, people: [{ id: people[1].id, email: 'made-up@example.invalid', phone: '+15550100000' }] });
       if (q.action === 'call_outcome' || q.action === 'update') {
         if (q.expected_version !== p.state_version) return json({ ok: false, error: 'conflict', current: full(p) }, 409);
-        Object.assign(p, q.action === 'update' ? q.patch : { stage: q.outcome === 'showed' ? 'call1_done' : 'no_show' }, { state_version: p.state_version + 1 });
+        Object.assign(p, q.action === 'update' ? q.patch : { stage: q.outcome === 'showed' ? 'call1_done' : 'no_show', call_showed: q.outcome === 'showed' }, { state_version: p.state_version + 1 });
         return json({ ok: true, person: full(p) });
       }
       if (q.action === 'sequences') return json({ ok: true, sequences: [], n8n: [] });
@@ -872,10 +872,10 @@ async function runWalk(browser, origin, viewport) {
   expect(lines[3] === 'Sent the form on the ad page' && /Nov 2, 2025/.test(await page.locator('.crm-ev-meta').last().innerText()), label + ': something reported late stands on the day it happened, with its year');
   await page.locator('#crmPanel .crm-chip-btn', { hasText: /^Yes$/ }).click();
   await page.waitForFunction(() => /Call 1 done/.test(document.getElementById('crmPanel').innerText));
-  expect(await calls() === 0 && await page.locator('#crmPanel .crm-chip-btn[aria-pressed="true"]').innerText() === 'Yes', label + ': Showed on the person marks the call and takes them off Today');
+  expect(await calls() === 0 && await page.locator('#crmPanel .crm-chip-btn[aria-pressed="true"]').innerText() === 'Yes' && people[2].call_showed === true, label + ': Showed on the person marks the call and takes them off Today');
   await page.locator('#crmPanel .crm-chip-btn', { hasText: /^No$/ }).click();
   await page.waitForFunction(() => /No-show/.test(document.querySelector('#crmPanel .crm-facts').innerText));
-  expect(people[2].stage === 'no_show' && people[2].call_showed === false, label + ': changing the answer moves them too');
+  expect(people[2].stage === 'no_show' && people[2].call_showed === false && !st.sent.some(q => q.action === 'call_outcome' && q.id === people[2].id), label + ': changing the answer moves them too, and nothing on the person starts the No-show automation');
   await page.click('.crm-x');
 
   // The person cannot be read: say so, try again, and never clear what was not shown.

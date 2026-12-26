@@ -497,7 +497,7 @@ block in the person panel.
 
 ## Found on the walk (26 Dec 2026)
 
-- Showed / No-show means the same on Today and on a person: a call that is over goes through `call_outcome`. Where `call_showed` is empty, the page reads it from the stage (`_crmShowedOf`).
+- Showed / No-show means the same on Today and on a person: the call that is over is marked, the answer is kept in `call_showed` and the stage moves. Only No-show on Today goes on to the No-show automation. Where `call_showed` is empty, the page reads it from the stage (`_crmShowedOf`).
 - A read that was asked before a save landed is thrown away and asked again (`_crmState.writes`), for the list and for Today.
 - `find { q }` looks people up by email or phone for the search box; the list still carries neither.
 - The timeline shows a row on `detail.occurred_at` when it has one, not on the day it was logged.

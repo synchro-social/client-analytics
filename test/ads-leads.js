@@ -99,6 +99,9 @@ const assert = require('assert');
   const marked = (at) => ({ person_id: 'p', kind: 'call_outcome', occurred_at: at, detail: { outcome: 'showed' } });
   assert.strictEqual(status({ stage: 'nurture' }, [ic('1', b, past, 'call_done'), marked('2026-12-06T10:00:00Z')]), 'call_done');
   assert.strictEqual(status({}, [ic('1', b, past, 'call_done'), marked('2026-12-03T10:00:00Z')]), 'unmarked', 'a mark about an earlier call does not count');
+  const no = (at) => ({ person_id: 'p', kind: 'stage_changed', occurred_at: at, detail: { from: 'call1_booked', to: 'no_show' } });
+  assert.strictEqual(status({ stage: 'no_show', call_showed: false }, [ic('1', b, past, 'call_done'), no('2026-12-03T10:00:00Z')]), 'unmarked', 'a stored No-show from an earlier call does not count');
+  assert.strictEqual(status({ stage: 'no_show' }, [ic('1', b, past, 'call_done'), no('2026-12-06T10:00:00Z')]), 'no_show');
   // Booked twice: the newest booking counts, in whichever order the two were stored.
   assert.strictEqual(status({}, [ic('2', '2026-12-20T10:00:00Z', ahead, 'booked'), ic('1', b, past, 'cancelled')]), 'booked');
 
