@@ -58,6 +58,7 @@ import {
 import { N8N_AUTOMATIONS, sequenceSystemRows } from "../_shared/crm-automations.mjs";
 import { buildReport } from "../_shared/crm-report-core.mjs";
 import { changedSince, readChangedAt, workflowsFor } from "../_shared/crm-n8n-core.mjs";
+import { ASK_AFTER_MS } from "../_shared/crm-call-marks.mjs";
 import { withStaffPass } from "../_shared/staff-pass.ts";
 
 const CORS: Record<string, string> = {
@@ -420,13 +421,14 @@ async function ingest(db: SupabaseClient, body: Record<string, unknown>) {
 
 async function todayView(db: SupabaseClient) {
   const t = today();
+  // Not during the call: robot-crm-calls marks it by itself once its recording is in; Today asks about the rest.
+  const askFrom = new Date(Date.now() - ASK_AFTER_MS).toISOString();
   const duePeople = must(await db.from("crm_people").select(PERSON_COLUMNS).not("tags", "cs", "{not-a-lead}").lte("next_step_due", t).not("stage", "in", "(won,lost)")
     .order("next_step_due", { ascending: true }).limit(LIST_MAX)) || [];
-  const askFrom = new Date(Date.now() - 90 * 60000).toISOString();   // a call is asked about 90 minutes after its start
-  const calls = must(await db.from("crm_people").select(PERSON_COLUMNS).not("tags", "cs", "{not-a-lead}").eq("stage", "call1_booked").lte("call_at", askFrom)
+  const calls = must(await db.from("crm_people").select(PERSON_COLUMNS).not("tags", "cs", "{not-a-lead}").eq("stage", "call1_booked").lt("call_at", askFrom)
     .order("call_at", { ascending: true }).limit(200)) || [];
   // Calls still to come or on now (90 minutes from the start, then they are asked about), and first calls that were cancelled with no new time (and no follow-up date yet).
-  const coming = must(await db.from("crm_people").select(PERSON_COLUMNS).not("tags", "cs", "{not-a-lead}").neq("stage", "won").gt("call_at", askFrom)
+  const coming = must(await db.from("crm_people").select(PERSON_COLUMNS).not("tags", "cs", "{not-a-lead}").neq("stage", "won").gte("call_at", askFrom)
     .order("call_at", { ascending: true }).limit(50)) || [];
   const cancelled = must(await db.from("crm_people").select(PERSON_COLUMNS).not("tags", "cs", "{not-a-lead}").eq("stage", "call1_booked").is("call_at", null).is("next_step_due", null)
     .order("updated_at", { ascending: false }).limit(200)) || [];

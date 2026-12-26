@@ -10,8 +10,8 @@ A workflow-dispatch-only entry has a CI deploy path but never deploys from a mer
 
 | Coverage | Count |
 | --- | ---: |
-| Deployable function slugs | 91 |
-| Main-push plus manual-dispatch paths | 86 |
+| Deployable function slugs | 92 |
+| Main-push plus manual-dispatch paths | 87 |
 | Manual-dispatch-only paths | 0 |
 | No CI deploy path | 5 |
 | Deliberate-manual subset of no-CI paths | 6 |
@@ -50,7 +50,7 @@ A workflow-dispatch-only entry has a CI deploy path but never deploys from a mer
 | `client-token-verify` | NONE | **NO CI DEPLOY PATH - DELIBERATE-MANUAL.** Strict client-entry v1 is deliberate-manual: deploy and read back the exact reviewed function source before serving its matching browser caller; no runtime-flag change is part of this release. | - | - |
 | `cloud-edit-links` | [deploy-on-merge](../../.github/workflows/deploy-edge-functions-on-merge.yml) | main push (auto, in order) | - | `cloud-edit-links/signin.mjs` |
 | `crm-gmail` | [deploy-on-merge](../../.github/workflows/deploy-edge-functions-on-merge.yml) | main push (auto, in order) | - | - |
-| `crm-leads` | [deploy-on-merge](../../.github/workflows/deploy-edge-functions-on-merge.yml) | main push (auto, in order) | `_shared/ads-leads-core.mjs`<br>`_shared/crm-automations.mjs`<br>`_shared/crm-hub-core.mjs`<br>`_shared/crm-leads-core.mjs`<br>`_shared/crm-n8n-core.mjs`<br>`_shared/crm-payments-core.mjs`<br>`_shared/crm-report-core.mjs`<br>`_shared/crm-sequences-core.mjs`<br>`_shared/roster-native.mjs`<br>`_shared/sheets-mirror.mjs`<br>`_shared/staff-pass.ts`<br>`_shared/staff-role-auth.ts` | - |
+| `crm-leads` | [deploy-on-merge](../../.github/workflows/deploy-edge-functions-on-merge.yml) | main push (auto, in order) | `_shared/ads-leads-core.mjs`<br>`_shared/crm-automations.mjs`<br>`_shared/crm-call-marks.mjs`<br>`_shared/crm-hub-core.mjs`<br>`_shared/crm-leads-core.mjs`<br>`_shared/crm-n8n-core.mjs`<br>`_shared/crm-payments-core.mjs`<br>`_shared/crm-report-core.mjs`<br>`_shared/crm-sequences-core.mjs`<br>`_shared/roster-native.mjs`<br>`_shared/sheets-mirror.mjs`<br>`_shared/staff-pass.ts`<br>`_shared/staff-role-auth.ts` | - |
 | `deliverable-write` | [deploy-on-merge](../../.github/workflows/deploy-edge-functions-on-merge.yml) | main push (auto, in order) | `_shared/b4-write.ts`<br>`_shared/staff-pass.ts` | - |
 | `description-image-upload` | [deploy-on-merge](../../.github/workflows/deploy-edge-functions-on-merge.yml) | main push (auto, in order) | `_shared/staff-pass.ts`<br>`_shared/staff-role-auth.ts` | `description-image-upload/policy.mjs` |
 | `edit-bot-wake` | [deploy-on-merge](../../.github/workflows/deploy-edge-functions-on-merge.yml) | main push (auto, in order) | - | `edit-bot-wake/logic.mjs`<br>`frameio-view/logic.mjs`<br>`higgsfield-mcp/editbot.mjs` |
@@ -87,6 +87,7 @@ A workflow-dispatch-only entry has a CI deploy path but never deploys from a mer
 | `quiz-capture` | [deploy-on-merge](../../.github/workflows/deploy-edge-functions-on-merge.yml) | main push (auto, in order) | - | - |
 | `quiz-leads-list` | [deploy-on-merge](../../.github/workflows/deploy-edge-functions-on-merge.yml) | main push (auto, in order) | `_shared/staff-pass.ts`<br>`_shared/staff-role-auth.ts` | - |
 | `read-feed` | [deploy-on-merge](../../.github/workflows/deploy-edge-functions-on-merge.yml) | main push (auto, in order) | - | `read-feed/logic.mjs` |
+| `robot-crm-calls` | [deploy-on-merge](../../.github/workflows/deploy-edge-functions-on-merge.yml) | main push (auto, in order) | `_shared/crm-call-marks.mjs`<br>`_shared/crm-leads-core.mjs`<br>`_shared/robot-timer.mjs`<br>`_shared/staff-role-auth.ts` | - |
 | `robot-frameio-space` | [deploy-on-merge](../../.github/workflows/deploy-edge-functions-on-merge.yml) | main push (auto, in order) | `_shared/frameio-space.mjs`<br>`_shared/robot-timer.mjs`<br>`_shared/staff-role-auth.ts` | - |
 | `robot-n8n-quota` | [deploy-on-merge](../../.github/workflows/deploy-edge-functions-on-merge.yml) | main push (auto, in order) | `_shared/n8n-quota-watchdog.mjs`<br>`_shared/robot-timer.mjs`<br>`_shared/staff-role-auth.ts` | - |
 | `roster-read` | [deploy-on-merge](../../.github/workflows/deploy-edge-functions-on-merge.yml)<br>[deploy-single-function](../../.github/workflows/deploy-single-function.yml) | main push (auto, in order)<br>workflow_dispatch only (pinned SHA guard) | `_shared/roster-handlers.mjs`<br>`_shared/roster-native.mjs`<br>`_shared/roster-sheet-copy.mjs`<br>`_shared/sheets-mirror.mjs` | - |
