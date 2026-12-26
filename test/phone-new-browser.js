@@ -28,7 +28,7 @@
  *   - a day two people changed asks once, platforms they both picked are put together, another tab of the same person is
  *     nobody else, an open Platforms sheet follows the post; a teammate's change that lands while ours is being checked asks too, also when she leaves the Calendar meanwhile;
  *   - the newest choice wins while an older one is sent again, Try again takes every post, and what had no internet goes out at the next opening;
- *   - what the server never got is kept through every try and a closed app, a quick Undo never sends the whole post, and a lost save costs no platform;
+ *   - what the server never got is kept through every try and a closed app, a quick Undo never sends the whole post, and a lost or refused save costs no platform, also with another field saved in between;
  *   - Try again for several names the one a teammate changed too, a change of a post that is gone is told and let go, and
  *     In Progress picked without internet on a part nobody started is kept and starts it later;
  *   - a place the app draws itself stands at the tap with its name in grey, and Archived posts is a sheet like the others;
@@ -1128,7 +1128,7 @@ function ok(c, m) { if (!c) { failures.push(m); console.error('FAIL  ' + m); } e
   // What is chosen is only "in" when the server has it: a day beside a status outlives the tries and a closed app. An Undo of a status
   // a teammate just changed sends nothing. And a platform they added while our first save got lost stays, with both of ours.
   {
-    let p11 = await at(390, 844, 'new'); const id = 'p_t1', c = S.card(id), old = { platforms: c.platforms, video_status: c.video_status, graphic_status: c.graphic_status, caption_status: c.caption_status, status: c.status, scheduled_date: c.scheduled_date, name: c.name };
+    let p11 = await at(390, 844, 'new'); const id = 'p_t1', c = S.card(id), old = { platforms: c.platforms, video_status: c.video_status, graphic_status: c.graphic_status, caption_status: c.caption_status, status: c.status, scheduled_date: c.scheduled_date, name: c.name, color: c.color };
     await p11.evaluate((i) => { CAL_SYNC_RETRY_DELAYS_MS.splice(0, 3, 300, 400, 500); svpCalShow(i); }, id); refuse = true;
     await p11.evaluate((i) => void svpSetStatus(i, 'video', svpPost(i).video_status === 'Approved' ? 'Kasper Approval' : 'Approved'), id); await sleep(700);
     await p11.evaluate((i) => void svpSetDay(i, '2027-07-07'), id); await sleep(9000);
@@ -1152,6 +1152,14 @@ function ok(c, m) { if (!c) { failures.push(m); console.error('FAIL  ' + m); } e
     Object.assign(S.card(id), { platforms: 'instagram,linkedin', updated_at: new Date().toISOString() }); S.behave['read:calendar_posts'] = { delay: 600, times: 2 }; await tap('facebook'); await sleep(250); await tap('youtube'); await sleep(900); await tap('instagram'); await sleep(7000); delete S.behave['read:calendar_posts'];
     const nets = String(S.card(id).platforms).split(',').sort().join();
     ok(nets === 'facebook,linkedin,youtube', `a lost first save costs no platform, theirs or ours (${nets})`);
+    // One tap refused (one put on, one taken off), then something else saved, then another one tapped.
+    S.setCardField(id, { platforms: 'instagram,tiktok', color: '' }, 'teammate'); await sleep(300); await p11.evaluate(() => void loadCalendarPosts({ background: true, skipCache: true })); await sleep(2500);
+    const start = await p11.evaluate((i) => svpWish(svpPost(i), 'platforms'), id);
+    refuse = true; await tap('facebook'); await sleep(900); await tap('tiktok'); await sleep(900); refuse = false;
+    await p11.evaluate((i) => _calSetCardColor(null, i, 'red'), id); await sleep(1500);
+    const marked = await p11.evaluate((i) => svpTrouble(i), id), between = [S.card(id).platforms, S.card(id).color].join(' '); await tap('youtube'); await sleep(2500);
+    const all = String(S.card(id).platforms).split(',').sort().join();
+    ok(marked === 'fail' && between === 'instagram,tiktok red' && all === 'facebook,instagram,youtube' && !await p11.evaluate((i) => svpTrouble(i), id), `platforms that were refused are still meant after another field is saved (${start}; ${between}, ${marked || 'no mark'}; ${all})`);
     await p11.close(); S.setCardField(id, old, 'teammate');
   }
 

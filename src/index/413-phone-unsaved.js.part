@@ -126,11 +126,10 @@ import { svpCTaken } from './470-phone-client.js';
         try { localStorage.setItem(SVP_CHOSE, JSON.stringify(all)); } catch (e) {}
     }
     // Does the server say what this person chose, nothing newer of theirs got in since, and did they choose `mine` after it?
-    // Platforms never: two picks are put together (170).
     const _svpChoseAt = (pid, f, v) => { const list = _svpChoseAll()[_svpChoseId(pid, f)] || [], a = list.findIndex(x => x[0] === _svpFlat(f, v)); return { list, a: a >= 0 && !list.slice(a + 1).some(x => x[2]) ? a : -1 }; };
     function _svpChoseIt(pid, f, now, mine) {
         const { list, a } = _svpChoseAt(pid, f, now);
-        return f !== 'platforms' && a >= 0 && list.findIndex(x => x[0] === _svpFlat(f, mine)) > a && Date.now() - list[a][1] < SVP_CHOSE_MS;
+        return a >= 0 && list.findIndex(x => x[0] === _svpFlat(f, mine)) > a && Date.now() - list[a][1] < SVP_CHOSE_MS;
     }
     /* Asked by the app (130) when the row, with their own last save in it, says something else for a field this person saved
        themselves: is that a teammate's? Not while their own is not in yet, and not their own last choice. The row is never older
@@ -138,8 +137,8 @@ import { svpCTaken } from './470-phone-client.js';
     window.svpTheirs = (id, f, now) => !!window.svPhoneNew?.() && !_isClientLink && !(f in (_svpStoreAll()[_svpKeyOf(String(id))]?.edits || {})) && _svpChoseAt(id, f, now).a < 0;
     // Was it this person who set it to that, a moment earlier? Then nobody else changed it.
     const _svpOwn = (left, pid, k, now) => !!left.mine?.[k]?.some(v => _svpSame(k, v, now)) || _svpChoseIt(pid, k, now, left.edits[k]) || svTypedMine('cal', calClientSlug(calState.client), pid, k, now);
-    // Asked by the app (170) before it says that someone else changed a text or a status.
-    window.svpWasMine = (id, k, now, mine) => { const pid = String(id), left = window.svPhoneNew?.() && _svpStoreAll()[_svpKeyOf(pid)]; return !!window.svPhoneNew?.() && mine !== undefined && _svpChoseIt(pid, k, now, mine) || !!left && k in left.edits && (_svpSame(k, left.edits[k], now) || k in left.was && _svpSame(k, left.was[k], now) || _svpOwn(left, pid, k, now)); };
+    // Asked by the app (170) before it says that someone else changed a text or a status. Platforms are always put together there.
+    window.svpWasMine = (id, k, now, mine) => { const pid = String(id), left = window.svPhoneNew?.() && _svpStoreAll()[_svpKeyOf(pid)]; return k !== 'platforms' && (!!window.svPhoneNew?.() && mine !== undefined && _svpChoseIt(pid, k, now, mine) || !!left && k in left.edits && (_svpSame(k, left.edits[k], now) || k in left.was && _svpSame(k, left.was[k], now) || _svpOwn(left, pid, k, now))); };
     // What a teammate changed too: { field: { mine, theirs } }. The app finds it for words and statuses (170); here also for a day or a link.
     function svpClash(pid, left = svpUnsaved(pid)) {
         const p = _svpOnShow(pid), open = _calConflicts[pid]?.fields || {}, out = {};
@@ -190,7 +189,9 @@ import { svpCTaken } from './470-phone-client.js';
     }
     // Out of every place that would send or show it again.
     function _svpUnsend(pid, k) { const again = _svpOnShow(pid)?._writeUiRetryEdits; if (again && !/^(video|graphic)_status$/.test(k)) delete again[k]; _calDropChoice(pid, k); svTypedDrop('cal', calClientSlug(calState.client), pid, k); _calDropUnsent(pid, k); _calTextDraftDiscard(pid, k); }
-    function _svpDrop(pid, keys) { for (const k of keys) _svpUnsend(pid, k); _svpForget(pid, keys); }
+    function _svpDrop(pid, keys) { for (const k of keys) _svpUnsend(pid, k); _svpForget(pid, keys); _svpCalm(pid); }
+    // The last one that was not saved is settled: the app's own note of an earlier refused save would leave a mark for nothing.
+    const _svpCalm = pid => { const p = _svpOnShow(pid); if (p && !_svpBusy(p) && !svpUnsaved(pid)) _svpClean(p); };
     // The app does not send these fields of a refused change again (170).
     function _svpNotMeant(p, keys) {
         const meant = p?._calFailedIntent?.edits;
@@ -350,6 +351,14 @@ import { svpCTaken } from './470-phone-client.js';
     function _svpSeen(id, row) {
         const [slug, pid] = id.split('|').slice(-2), it = _svpStoreAll()[id], p = calClientSlug(calState.client) === slug && _svpOnShow(pid);
         if (!it?.edits || _svpTrying.has(pid) || (p ? _svpBusy(p) : _calSaveInFlight[pid]) || p && Date.parse(row.updated_at) < Date.parse(p._baseAt)) return false;
+        // What others changed on the platforms belongs to both sides (_svpWrite), so the switches show it too.
+        if ('platforms' in it.edits && 'platforms' in it.was && 'platforms' in row) {
+            const { edits: e, was: b } = it, mine = e.platforms, sure = _svpDoubt[id + '|platforms'];
+            e.platforms = _calBothPlatforms(b.platforms, mine, row.platforms); b.platforms = _calBothPlatforms(mine, b.platforms, row.platforms);
+            if (sure && _svpSame('platforms', sure[0], mine)) sure[0] = e.platforms;
+            if (p) p.platforms = e.platforms;
+            if (!_svpSame('platforms', mine, e.platforms)) { _svpChose(pid, { platforms: e.platforms }); _svpStorePut(); }
+        }
         const now = { ...it.edits, ...p && svpUnsaved(pid)?.edits };       // words typed since are not in
         if (!p) for (const f of CAL_TEXT_FIELDS) { const d = _svDraftRead('cal', slug, pid, f); if (d) now[f] = d.text; }
         const got = Object.keys(it.edits).filter(k => _svpChosen(k) && _svpRowHas(k) && !_svpAskOf(it, k, row) && k in row && (row[k] || !/_status$/.test(k)) && _svpSame(k, row[k], now[k]));
@@ -503,6 +512,7 @@ import { svpCTaken } from './470-phone-client.js';
             if (!mine) { if (own.length) svpLetGo(pid, own); keys.forEach(k => _svpAskBack(_svpKeyOf(pid), k)); _svpForget(pid, keys); }
             else if (it) for (const k of keys) it.was[k] = now[k].theirs;                        // seen, and still wanted: another one is asked about again
             if (own.length < keys.length) _calConflictResolve(pid, mine ? 'mine' : 'theirs');
+            if (!mine) _svpCalm(pid);
             await _svpIn(pid);
             if (mine && own.length) return svpFix(pid);
             await svpLanded(pid);
@@ -786,7 +796,7 @@ import { svpCTaken } from './470-phone-client.js';
 
     /* A save leaves, or a person chose something: in the tap itself, before anything waits. Notes have their own saving (435).
        replay: an older save is only being finished (290), so what was chosen after it stays. */
-    function _svpWrite({ pid, edits, replay }) {
+    function _svpWrite({ pid, edits, replay, was: seen }) {
         const me = _writeUiPrincipalKey(), slug = calClientSlug(calState.client), keys = Object.keys(edits).filter(k => !/^_|^comments$|^(\w+_)?tweaks$/.test(k));
         // One that still waits from another client was written down there, under its own name.
         if (!me || _isClientLink || _calIsBlankId(pid) || !_svpOnShow(pid) || !keys.some(_svpChosen)) return;
@@ -799,6 +809,7 @@ import { svpCTaken } from './470-phone-client.js';
             if (!replay && _svpChosen(k) && !(k in it.edits && _svpSame(k, it.edits[k], edits[k]))) _svpLastPid = String(pid);
             const asked = !replay && /_status$/.test(k) && _calConflicts[pid]?.fields[k];
             if (asked) { it.was[k] = asked.theirs; _calDropChoice(pid, k); }
+            const last = it.edits[k];
             if (!(k in it.edits)) delete _svpBefore[id + '|' + k];
             else if (!_svpSame(k, it.edits[k], edits[k])) {
                 if (replay) continue;
@@ -810,12 +821,17 @@ import { svpCTaken } from './470-phone-client.js';
             if (/_status$/.test(k) && !_svpSame(k, edits[k], 'In Progress')) { const at = k.replace('status', 'start'); delete it.edits[at]; delete it.was[at]; }      // something else picked for it
             // Typed over words of their own that are not in yet: the server still says what it said before those.
             const own = k in it.was && typed[k]?.base !== undefined && it.mine?.[k]?.some(v => _svpSame(k, v, typed[k].base));
+            /* Platforms: a change of one is not a change of the list. `was` says the opposite of each one this person tapped that is
+               not in yet, and what the server says of every other. So the check (170) sends theirs as they left it and leaves
+               the rest to the server, whatever became of the saves before. The app's own start can be a pick that was refused,
+               so it follows this one. seen: that check just read the server. */
+            const list = k === 'platforms' && (seen?.[k] ?? (last !== undefined && k in it.was ? _calBothPlatforms(edits[k], it.was[k], last) : _calEditBase[pid]?.[k]));
+            if (typeof list === 'string') { it.was[k] = (_calEditBase[pid] ||= {})[k] = list; continue; }
             /* An earlier one got no answer, so nobody knows whether it is in: this one starts from that. Else a way back looks
-               like no change to the app (170), and what did get in stays. Of the platforms only the ones put back since start
-               from it: the others from what the server said. */
+               like no change to the app (170), and what did get in stays. */
             const from = _calEditBase[pid], lost = !replay && from && k in from && _svpDoubt[id + '|' + k];
-            if (lost?.[1] && !_svpSame(k, lost[0], edits[k])) from[k] = k === 'platforms' ? _calBothPlatforms(edits[k], from[k], lost[0]) : lost[0];
-            const was = (k === 'platforms' ? from?.[k] : own ? it.was[k] : typed[k]?.base) ?? it.was[k] ?? _calEditBase[pid]?.[k] ?? edits._calPriorStatus?.[k] ?? (k === 'caption' && _calCaptionJobs.get(String(pid))?.base || undefined);     // a redo of the caption (180) says only there what it started from
+            if (lost?.[1] && !_svpSame(k, lost[0], edits[k])) from[k] = lost[0];
+            const was = (own ? it.was[k] : typed[k]?.base) ?? it.was[k] ?? _calEditBase[pid]?.[k] ?? edits._calPriorStatus?.[k] ?? (k === 'caption' && _calCaptionJobs.get(String(pid))?.base || undefined);     // a redo of the caption (180) says only there what it started from
             if (was !== undefined) it.was[k] = was;
             // Words the app wrote do not pass through the box: the copy kept of what was typed before (131) must not come back over them.
             const d = !replay && CAL_TEXT_FIELDS.includes(k) && _svDraftRead('cal', slug, pid, k);
