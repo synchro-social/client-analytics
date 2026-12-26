@@ -11,7 +11,7 @@
 //   get     { id }                               -> { person, source, events, enrolments }
 //   update  { id, expected_version, patch, note? } -> { person } | 409 { current }
 //   note    { id, note }                         -> { person }
-//   today   {}                                   -> { due_people, calls_passed, sends_today }
+//   today   {}                                   -> { due_people, calls_passed, calls_coming, calls_cancelled, sends_today }
 //   find    { q } -> { people: [{ id, email, phone }] }   (search by email or phone; at most 20)
 //   call_outcome { id, expected_version, outcome: showed|no_show } -> { person, enrolment? }
 //   sequences {}                                 -> { sequences (with steps and people in it now), n8n (read-only n8n sequences) }
@@ -42,7 +42,7 @@
 import { createClient, type SupabaseClient } from "npm:@supabase/supabase-js@2.49.8";
 import { authorizeStaffKey, matchingRoleForKey, staffAuthFailureStatus, timingSafeEqual } from "../_shared/staff-role-auth.ts";
 import {
-  altEmailPatch, altEmails, bookingVerdict, onboardingVerdict, returningVerdict, buildClients, cardOf, changeEvents, contactQuery, effectivePatch, ingestPlan, isUuid, leadsAllowedAsync, LIST_MAX, mergeAltEmails, mergeForImport,
+  altEmailPatch, altEmails, bookingVerdict, onboardingVerdict, returningVerdict, buildClients, cardOf, changeEvents, contactQuery, lastCancelled, effectivePatch, ingestPlan, isUuid, leadsAllowedAsync, LIST_MAX, mergeAltEmails, mergeForImport,
   normalizeEmail, normalizeHandle, normalizePhone, parseListFilters, validateIngest, validateNote, validatePatch,
   isTestPerson,
 } from "../_shared/crm-leads-core.mjs";
@@ -421,6 +421,17 @@ async function todayView(db: SupabaseClient) {
     .order("next_step_due", { ascending: true }).limit(LIST_MAX)) || [];
   const calls = must(await db.from("crm_people").select(PERSON_COLUMNS).not("tags", "cs", "{not-a-lead}").eq("stage", "call1_booked").lt("call_at", nowIso)
     .order("call_at", { ascending: true }).limit(200)) || [];
+  // Calls still to come or on now (90 minutes from the start, then they are asked about), and first calls that were cancelled with no new time (and no follow-up date yet).
+  const coming = must(await db.from("crm_people").select(PERSON_COLUMNS).not("tags", "cs", "{not-a-lead}").neq("stage", "won").gt("call_at", new Date(Date.now() - 90 * 60000).toISOString())
+    .order("call_at", { ascending: true }).limit(50)) || [];
+  const cancelled = must(await db.from("crm_people").select(PERSON_COLUMNS).not("tags", "cs", "{not-a-lead}").eq("stage", "call1_booked").is("call_at", null).is("next_step_due", null)
+    .order("updated_at", { ascending: false }).limit(200)) || [];
+  const cancelEvents: any[] = [];
+  for (let i = 0; i < cancelled.length; i += 100) {
+    cancelEvents.push(...(must(await db.from("crm_events").select("person_id,occurred_at,detail").eq("kind", "call").eq("detail->>event", "cancelled")
+      .in("person_id", cancelled.slice(i, i + 100).map((r: any) => r.id)).limit(1000)) || []));
+  }
+  const cancelledAt = lastCancelled(cancelEvents);
   const now = Date.now();
   const horizon = now + 86400000;
   const sends = evaluateAll(await loadEngine(db), now)
@@ -436,6 +447,8 @@ async function todayView(db: SupabaseClient) {
     ok: true,
     due_people: duePeople.map((r: any) => cardOf(r, t)),
     calls_passed: calls.map((r: any) => cardOf(r, t)),
+    calls_coming: coming.map((r: any) => cardOf(r, t)),
+    calls_cancelled: cancelled.map((r: any) => Object.assign(cardOf(r, t), { cancelled_at: cancelledAt[r.id] || null })),
     sends_today: sends,
   });
 }

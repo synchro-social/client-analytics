@@ -322,6 +322,18 @@ export function cardOf(row, today) {
   };
 }
 
+/** When each person last cancelled a call: { person_id: iso }. A report can
+ *  arrive days late, so the day it happened wins over the day we were told. */
+export function lastCancelled(events) {
+  const out = {};
+  for (const e of events || []) {
+    const said = e.detail && e.detail.occurred_at;
+    const at = said && !isNaN(Date.parse(said)) ? said : e.occurred_at;
+    if (at && (!out[e.person_id] || Date.parse(at) > Date.parse(out[e.person_id]))) out[e.person_id] = at;
+  }
+  return out;
+}
+
 /** A typed email or phone as one safe database pattern, or null. A stored
  *  phone can hold spaces and brackets, so the pattern allows them and `fits`
  *  keeps only the numbers that really hold those digits in a row. */
@@ -541,7 +553,9 @@ export function ingestPlan(before, v, now = new Date().toISOString()) {
   const b = before || {};
   const patch = {};
   if (v.event === 'booked') {
-    const to = forwardTo(b.stage, 'call1_booked', ['to_contact', 'contacted', 'replied', 'no_show']);
+    // Someone we had given up on who books a call still to come is back; an old booking that arrives late is not.
+    const back = v.callAt && Date.parse(v.callAt) > Date.parse(now) ? ['lost'] : [];
+    const to = forwardTo(b.stage, 'call1_booked', ['to_contact', 'contacted', 'replied', 'no_show', ...back]);
     if (to) patch.stage = to;
     patch.call_at = v.callAt;
   } else if (v.event === 'rescheduled') {

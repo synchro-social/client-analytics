@@ -108,6 +108,10 @@ function ok(cond, msg) { assert.ok(cond, msg); passed++; }
   const card = c.cardOf({ id: 'i', display_name: 'N', email: 'secret@example.invalid', phone: '5550100000', lead_type: 'email', stage: 'contacted', next_step_due: '2026-10-01', state_version: 3 }, '2026-10-26');
   ok(card.overdue === true && !('email' in card) && !('phone' in card), 'cards mark overdue and leave contact details out of the list');
   ok(card.is_test === false && c.cardOf({ tags: ['test'] }).is_test === true && c.cardOf({ email: 'Somebody@SynchroSocial.com' }).is_test === true, 'a card says when it is a test: tagged, or an address at our own domain');
+  const when = c.lastCancelled([{ person_id: 'a', occurred_at: '2026-12-10T00:00:00Z', detail: { occurred_at: '2026-12-01T00:00:00Z' } }, { person_id: 'a', occurred_at: '2026-12-05T00:00:00Z' }, { person_id: 'b', occurred_at: '2026-12-02T00:00:00Z', detail: { occurred_at: 'soon' } }]);
+  ok(when.a === '2026-12-05T00:00:00Z' && when.b === '2026-12-02T00:00:00Z', 'the last cancelled call counts, on the day it happened');
+  const again = (callAt, stage) => c.ingestPlan({ stage }, { event: 'booked', kind: 'booked', channel: 'call', key: 'k', person: {}, detail: {}, callAt }, '2026-12-26T00:00:00Z').patch.stage;
+  ok(again('2026-12-29T00:00:00Z', 'lost') === 'call1_booked' && !again('2026-11-01T00:00:00Z', 'lost') && !again('2026-12-29T00:00:00Z', 'won'), 'a lead marked Lost who books a coming call is back; an old booking that arrives late changes nothing');
   const mail = c.contactQuery('a_b%@Example'), tel = c.contactQuery('(555) 010-12');
   ok(mail.field === 'email' && mail.pattern === '%a\\_b\\%@Example%', 'a typed email is searched as it is written, wildcards included');
   ok(tel.field === 'phone' && tel.fits({ phone: '+1 (555) 010-1299' }) && !tel.fits({ phone: '+15550910128' }), 'a typed phone matches only its digits in a row');
