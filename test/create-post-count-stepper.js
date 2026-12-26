@@ -105,10 +105,11 @@ function harness(mode, max) {
      no-ops without a dialog in the DOM, so this wraps it to observe the CALL
      the setter is required to make. */
   const real = ctx._calNativeSyncReceipt;
-  const box = { receiptSyncs: 0 };
+  const box = { receiptSyncs: 0, buttonSyncs: 0 };
+  ctx.svPlanSync = function () { box.buttonSyncs++; };   // 242: writes how many on the Create button
   ctx._calNativeSyncReceipt = function () { box.receiptSyncs++; return real.apply(this, arguments); };
   return { nodes, state, input, ctx, press: d => ctx._svStepNumber('calNativePostCount', d),
-    get receiptSyncs() { return box.receiptSyncs; } };
+    get receiptSyncs() { return box.receiptSyncs; }, get buttonSyncs() { return box.buttonSyncs; } };
 }
 const MAX_BOTH = Math.floor(maxItems / 2);
 
@@ -122,6 +123,7 @@ const MAX_BOTH = Math.floor(maxItems / 2);
      now lives in the receipt (2026-09-08, option A). What matters is unchanged
      and is what this asserts: pressing the button must reach whatever renders
      that total, so it can never describe a count the dialog has moved past. */
+  ok(h.buttonSyncs === 1, 'and the Create button is told, so it can say how many');
   ok(h.receiptSyncs === 1,
     'and the receipt is re-rendered on the same press, so the sub-issue total is never stale');
   h.press(-1);

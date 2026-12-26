@@ -40,15 +40,81 @@ let engine = '';
 let checks = 0;
 function expect(v, m) { checks++; m = '[' + engine + '] ' + m; if (!v) { failures.push(m); console.error('FAIL  ' + m); } }
 const sizeOf = (W, z) => ({ width: Math.round(W / z), height: Math.round(W * 0.625 / z) });
-const scan = (page, o) => page.evaluate(layoutScan, Object.assign({ popups: POPUPS }, o || {}));
+/* The page has settled: it has the window's size, and nothing on it has moved for eight frames in a row, no finite
+   animation runs and no part is being swapped. Counted in drawn frames, not in milliseconds: the player gets its new
+   height one frame after its box has (195 _rsFit), and on a busy runner that frame came more than 450 ms later, so the
+   scan measured a page that was still to be drawn (WebKit, 24 Dec 2026). Two equal readings are not enough either: they
+   can both be from before that frame. A page that never settles is a failure of its own. */
+async function settled(page, limit = 15000) {
+  const size = page.viewportSize();
+  return page.evaluate(({ width, limit }) => new Promise(resolve => {
+    const start = performance.now();
+    let last = '', same = 0, over = false;
+    const end = v => { if (!over) { over = true; resolve(v); } };
+    setTimeout(() => end(false), limit);
+    const frame = () => {
+      if (over) return;
+      const roots = [], marks = [scrollX, scrollY, innerWidth, innerHeight];
+      (function walk(root) { roots.push(root); for (const e of root.querySelectorAll('*')) if (e.shadowRoot) walk(e.shadowRoot); })(document);
+      let busy = innerWidth !== width && performance.now() - start < 2000;   // a phone page may be laid out wider
+      for (const root of roots) {
+        if (root.querySelector('.view.swap, .l2g.swap')) busy = true;
+        for (const a of root.getAnimations()) if (a.playState === 'running' && a.effect && a.effect.getComputedTiming().endTime !== Infinity) busy = true;
+        for (const e of root.querySelectorAll('*')) { const r = e.getBoundingClientRect(); if (r.width) marks.push(r.left.toFixed(1), r.top.toFixed(1), r.width.toFixed(1), r.height.toFixed(1)); }
+      }
+      const now = marks.join();
+      same = !busy && now === last ? same + 1 : 0;
+      last = now;
+      if (same >= 8) end(true); else requestAnimationFrame(frame);
+    };
+    requestAnimationFrame(frame);
+  }), { width: size.width, limit });
+}
+async function scan(page, o) {
+  const still = await settled(page);
+  return Object.assign(await page.evaluate(layoutScan, Object.assign({ popups: POPUPS }, o || {})), { still });
+}
 async function shot(page, name) { if (!SHOTS) return; fs.mkdirSync(SHOTS, { recursive: true }); await page.screenshot({ path: path.join(SHOTS, engine + '-' + name + '.png') }); }
 function judge(where, r) {
+  expect(r.still, where + ': the page stands still within 15 seconds');
   expect(!r.overlap.length, where + ': no two controls overlap (' + r.overlap.slice(0, 3).join(' | ') + ')');
   expect(!r.clipped.length, where + ': no control is cut off by its box (' + r.clipped.slice(0, 3).join(' | ') + ')');
   expect(!r.outside.length, where + ': no control past the window\'s edge (' + r.outside.slice(0, 3).join(' | ') + ')');
   expect(!r.truncated.length, where + ': nothing cut short without a tooltip (' + r.truncated.slice(0, 3).join(' | ') + ')');
   expect(!r.hscroll, where + ': the page does not scroll sideways (' + r.hscroll + ' px)');
   expect(r.count > 3, where + ': the page drew its controls (' + r.count + ')');
+}
+/* The scan still sees what it is for. Small pages with one planted fault each: what a scrolled page has taken behind a
+   solid bar is out of sight, and every other overlap counts, also one that looks almost the same. And the wait ends
+   only when a late move has happened. */
+async function selfCheck(type) {
+  const browser = await type.launch();
+  try {
+    const page = await (await browser.newContext({ viewport: { width: 800, height: 600 } })).newPage();
+    const draw = async ({ bar = 'position:sticky;top:0;z-index:5;background:#fff', num = '', scroll = 60, other = false }) => {
+      await page.setContent('<body style="margin:0;height:3000px;font:16px sans-serif"><div style="height:60px"></div>'
+        + '<div style="height:40px;' + bar + '">' + (other ? '<span>Wed</span>' : '<button style="position:absolute;left:0;top:0;width:200px;height:40px">Review</button>') + '</div>'
+        + '<div style="height:60px;padding:22px 0 0 20px;box-sizing:border-box;' + num + '">' + (other ? '<button style="margin-left:-20px">A post</button>' : '<span>5</span>') + '</div>'
+        + '<button>One</button><button>Two</button><button>Three</button></body>');
+      await page.evaluate(y => scrollTo(0, y), scroll);
+      return (await scan(page)).overlap.length;
+    };
+    expect(await draw({ scroll: 100 }) === 0, 'self check: a number scrolled behind a solid bar is out of sight');
+    expect(await draw({ scroll: 100, bar: 'position:sticky;top:0;z-index:5' }) > 0, 'self check: behind a see-through bar it counts');
+    expect(await draw({ scroll: 100, bar: 'position:sticky;top:0;z-index:5;background:rgba(255,255,255,.5)' }) > 0, 'self check: behind a half see-through bar it counts');
+    expect(await draw({ scroll: 100, num: 'position:relative;z-index:9' }) > 0, 'self check: a number painted over the bar counts');
+    expect(await draw({ scroll: 0, num: 'margin-top:-40px' }) > 0, 'self check: a number under the bar of a page that is not scrolled counts');
+    expect(await draw({ scroll: 10, bar: 'position:relative;z-index:5;background:#fff', num: 'margin-top:-40px' }) > 0, 'self check: a number under a bar that scrolls with the page counts');
+    // The other way round: a post scrolled behind the bar with the weekday names.
+    expect(await draw({ scroll: 115, other: true }) === 0, 'self check: a post scrolled behind the words of a solid bar is out of sight');
+    expect(await draw({ scroll: 115, other: true, bar: 'position:sticky;top:0;z-index:5' }) > 0, 'self check: behind the words of a see-through bar it counts');
+    expect(await draw({ scroll: 115, other: true, num: 'position:relative;z-index:9' }) > 0, 'self check: a post painted over the bar\'s words counts');
+    await page.setContent('<body><button id="late" style="position:absolute;left:0;top:0">Late</button></body>');
+    await page.evaluate(() => { let n = 0; const f = () => { if (++n === 6) document.getElementById('late').style.left = '90px'; else requestAnimationFrame(f); }; requestAnimationFrame(f); });
+    expect(await settled(page) && await page.evaluate(() => document.getElementById('late').getBoundingClientRect().left) === 90, 'self check: the wait outlasts a move that comes six frames late');
+    await page.evaluate(() => { let n = 0; const f = () => { document.getElementById('late').style.left = (n++ % 50) + 'px'; requestAnimationFrame(f); }; f(); });
+    expect(!await settled(page, 1000), 'self check: a page that never stands still is reported');
+  } finally { await browser.close(); }
 }
 const shadow = (page, fn, arg) => page.evaluate(([src, a]) => (0, eval)('(' + src + ')')(document.getElementById('svReviewStage').shadowRoot, a), [fn.toString(), arg]);
 
@@ -134,7 +200,7 @@ async function runKasper(type, origin) {
     try {
       for (const W of WIDTHS) {
         const s = sizeOf(W, z);
-        await t.page.setViewportSize(s); await sleep(450);
+        await t.page.setViewportSize(s); await sleep(200);
         const where = 'Kasper ' + (orient === 'l' ? 'wide video' : 'vertical video') + (dark ? ' dark' : '') + ' ' + W + ' at ' + Math.round(z * 100) + '% (' + s.width + ' CSS px)';
         judge(where, await scan(t.page));
         if (z === 1) await shot(t.page, 'kasper-' + orient + (dark ? '-dark' : '') + '-' + W);
@@ -142,7 +208,7 @@ async function runKasper(type, origin) {
         // Thumbnail step first there).
         if (!dark) {
           await shadow(t.page, r => { const b = r.querySelector('[data-step="graphic"]'); if (b && b.offsetParent) b.click(); });
-          await sleep(350);
+          await settled(t.page);
           await zoomCheck(t, where + ', thumbnail zoom', '#bigthumbImg', true);
           await shadow(t.page, r => { const b = r.querySelector('[data-step="video"]'); if (b && b.offsetParent) b.click(); });
           await sleep(250);
@@ -180,7 +246,7 @@ async function runKasper(type, origin) {
     const tiles = await shadow(t.page, r => r.querySelectorAll('.trs [data-trk-go], .trk').length);
     expect(tiles > 0, 'Kasper trial card: the version tiles show (' + tiles + ')');
     for (const W of WIDTHS) {
-      await t.page.setViewportSize(sizeOf(W, 1)); await sleep(450);
+      await t.page.setViewportSize(sizeOf(W, 1)); await sleep(200);
       judge('Kasper trial card ' + W, await scan(t.page));
       await shot(t.page, 'kasper-trial-' + W);
     }
@@ -259,19 +325,27 @@ async function runClient(type, origin) {
         await clientTab(t, v);
         for (const W of WIDTHS) {
           const s = sizeOf(W, z);
-          await t.page.setViewportSize(s); await sleep(450);
+          await t.page.setViewportSize(s); await sleep(200);
           const where = 'client ' + (v === 'organizer' ? 'Sheet' : v[0].toUpperCase() + v.slice(1)) + (dark ? ' dark' : '') + ' ' + W + ' at ' + Math.round(z * 100) + '% (' + s.width + ' CSS px)';
           judge(where, await scan(t.page));
           if (z === 1) await shot(t.page, 'client-' + v + (dark ? '-dark' : '') + '-' + W);
           if (v === 'review' && !dark) {
             await shadow(t.page, r => { const b = r.querySelector('[data-step="graphic"]'); if (b && b.offsetParent) b.click(); });
-            await sleep(350);
+            await settled(t.page);
             await zoomCheck(t, where + ', thumbnail zoom', '#bigthumbImg', true);
             await shadow(t.page, r => { const b = r.querySelector('[data-step="video"]'); if (b && b.offsetParent) b.click(); });
             await sleep(250);
           }
         }
       }
+      // Month opened in a laptop's window, as a person opens it: late in a month it scrolls down to today's week, and the
+      // weeks above go behind the bars at the top.
+      await t.page.setViewportSize(sizeOf(1280, z));
+      await clientTab(t, 'review');
+      await clientTab(t, 'month');
+      judge('client Month opened at 1280, ' + Math.round(z * 100) + '%' + (dark ? ' dark' : ''), await scan(t.page));
+      await t.page.evaluate(() => scrollTo(0, 60));
+      judge('client Month scrolled a little at 1280, ' + Math.round(z * 100) + '%' + (dark ? ' dark' : ''), await scan(t.page));
       expect(!t.errors.length, 'client at ' + z + ': no page errors (' + t.errors.join(' | ') + ')');
     } finally { await browser.close(); }
   }
@@ -335,8 +409,10 @@ async function runClient(type, origin) {
       await probe.close();
       console.log('===== ' + name + ' =====');
       const before = failures.length;
-      await runKasper(type, origin);
-      await runClient(type, origin);
+      await selfCheck(type);
+      // Side by side: both mostly wait, and every scan waits for its own page to stand still, so a busy machine only makes
+      // it slower. Kasper's boards and the client link share nothing but the file server.
+      await Promise.all([runKasper(type, origin), runClient(type, origin)]);
       console.log(name + ': ' + (failures.length - before) + ' failure(s)');
     }
   } finally { server.close(); }

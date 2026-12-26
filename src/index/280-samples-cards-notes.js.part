@@ -2,7 +2,6 @@ import { svLayerOpen, svLayerOverlay, svLayerRelease } from './041-core-layers.j
 import { svNoteAct, svNoteActsFailureHtml, svNoteActsEditReady, svNoteActsTake, svNoteActsView } from './196-note-actions.js';
 import { svuFitNotes } from './327-core-unread-badges.js';
 import { svReactAdopt, svReactAnswered, svReactBtnsHtml, svReactChipsHtml } from './197-note-reactions.js';
-import { svAlfredReviewOn } from './188-review-stage-switch.js';
 import { _svCaptureFocus, _svRestoreFocus, showConfirm, showNotify, showToast, svBusyHtml } from './040-shared-briefs.js';
 import { _prodCrosswalkInFlight,
   _prodCommentAddRoutesLegacy, _prodDropCanonicalTwins, _prodRootAudienceClientRows, _writeUiAdoptRepairAck,
@@ -19,7 +18,7 @@ import { _calCompLinked, _calShouldBumpThumbRevForGraphicStatus } from './130-ca
 import { _svClientPhoneActive, _svClientPhoneRegisterSamplesRefresh, _svPhoneNotesPresentation } from './095-shared-client.js';
 import { _svDraftClear, _svDraftNorm, _svDraftRead, _svDraftSave } from './131-core-html.js';
 import { svTypedDrop, svTypedKeep, svTypedSaved, svTypedSending } from './137-core-typed-boxes.js';
-import { _writeUiLegacyWithoutRetired } from './134-calendar-prefs-mount.js';
+import { _writeUiLegacyWithoutRetired, svRestingField, svRestingRepaint } from './134-calendar-prefs-mount.js';
 import {
   _writeUiApplyOverallStatus, _writeUiApplySupersededTeamDelivery,
   _writeUiClientFrontDoorDelete, _writeUiCommentActionFailureHtml, _writeUiCommitCardCommentLifecycle,
@@ -65,6 +64,7 @@ import {
   _writeUiJournalCoversRepairRefs, _writeUiNewSinceRepair, _writeUiReconcileReplayStatus
 } from './290-samples-writes-review.js';
 import { svSxrMark, svClientPostStart } from './199-card-links.js';
+import { svTweakKeep } from './199-ask-tweak.js';
     /* A redraw takes the box somebody is typing in away and puts it back, and the browser calls that leaving it. It is not:
        the words wait for their own save. A save that failed redraws the card, so without this a box left open with no
        connection was sent again about thirty times a second (OPEN_REPAIRS 906). */
@@ -252,10 +252,13 @@ import { svSxrMark, svClientPostStart } from './199-card-links.js';
     // _sxrPushStatusToLinear — real version in Surface 7, hoisted. (_sxrSyncStatusFromLinear removed in B2.)
 
     function _sxrClientFieldEditBlocked() { return _isClientLink; }   // client never edits fields (no collab)
+    // The text of a box that has already gone on to be saved; a box nobody typed in still holds what it was drawn with.
+    const _sxrHandledText = new WeakMap();
     function _sxrOnFieldInput(el) {
         if (_sxrClientFieldEditBlocked()) return;
         _sxrReadSavingEarly(sxrClientSlug(sxrState.client));
         const pid = el.dataset.pid, fld = el.dataset.fld, val = el.value;
+        _sxrHandledText.set(el, val);
         if (!_sxrPendingEdits[pid]) _sxrPendingEdits[pid] = {};
         _sxrPendingEdits[pid][fld] = val;
         const post = sxrState.posts.find(p => p.id === pid);
@@ -270,6 +273,11 @@ import { svSxrMark, svClientPostStart } from './199-card-links.js';
     function _sxrOnFieldBlur(el) {
         if (!el || !el.dataset || _sxrRedrawing || _sxrClientFieldEditBlocked()) return;
         const pid = el.dataset.pid, fld = el.dataset.fld, val = el.value;
+        // Leaving a box saves only what is new. Before (24 Dec 2026) a click in and out of a title sent the old title
+        // again, over a new one another person had just given the sample.
+        const handled = _sxrHandledText.has(el) ? _sxrHandledText.get(el) : el.defaultValue;
+        if (val === handled && _sxrPendingEdits[pid]?.[fld] !== val) return;
+        _sxrHandledText.set(el, val);
         if (!_sxrPendingEdits[pid]) _sxrPendingEdits[pid] = {};
         _sxrPendingEdits[pid][fld] = val;
         const post = sxrState.posts.find(p => p.id === pid);
@@ -954,8 +962,7 @@ import { svSxrMark, svClientPostStart } from './199-card-links.js';
     function _sxrSmmApproveTo(dest, cur) {
         if (dest === 'client') return 'Client Approval';
         if (dest === 'approved') return 'Approved';
-        // With the Alfred Review switch on, approve sends the part to Alfred first (calendar twin: _calSmmApproveTo).
-        if (svAlfredReviewOn() && _sxrNormStatus(cur || '') !== 'Alfred Review') return 'Alfred Review';
+        // Not to Alfred, as on the calendar: his board shows no samples, so an approved sample sat there unseen.
         return 'Kasper Approval';
     }
     /* The resolve chooser's auto-route destination. Default differs from the
@@ -1143,7 +1150,7 @@ import { svSxrMark, svClientPostStart } from './199-card-links.js';
         if (showApprove) {
             if (mode === 'smm') {
                 const primary = seenByKasper ? 'client' : 'kasper', alt = seenByKasper ? 'kasper' : 'client';
-                const lbl = d => d === 'kasper' ? (svAlfredReviewOn() ? 'Alfred' : 'Kasper') : 'Client';
+                const lbl = d => d === 'kasper' ? 'Kasper' : 'Client';
                 const dis = approveEnabled ? '' : 'disabled';
                 const altIdle = 'Approve and send to ' + lbl(alt) + ' instead';
                 approveControl = `<div class="cal-review-approve-split"><button type="button" class="cal-review-approve-btn cal-review-approve-main" ${dis} data-idle-title="" data-tip="${hasDraft ? _sxrEscAttr(REVIEW_APPROVE_DRAFT_TITLE) : ''}" onclick="_sxrReviewApprove('${escId}','${escComp}','${primary}')">${checkIco}<span class="cal-ap-verb">Approve</span><span class="cal-ap-route">${lbl(primary)}</span></button><button type="button" class="cal-review-approve-alt" ${dis} data-idle-title="${_sxrEscAttr(altIdle)}" data-tip="${hasDraft ? _sxrEscAttr(REVIEW_APPROVE_DRAFT_TITLE) : _sxrEscAttr(altIdle)}" onclick="_sxrReviewApprove('${escId}','${escComp}','${alt}')">${lbl(alt)}</button></div>`;
@@ -1480,6 +1487,29 @@ import { svSxrMark, svClientPostStart } from './199-card-links.js';
             if (current) _sxrReviewNoteSettle(pid);
             if (_sxrStaffPhoneActive() || (_isClientLink && window.matchMedia('(max-width: 767px)').matches)) _sxrReviewRepaintCard(pid); }).catch(e => { _sxrReviewState.saving[key] = false; _sxrReviewState.errors[key] = _writeUiFailureSentence(e); _sxrReviewRepaintCard(pid); });
     }
+    /* A change asked from the status menu of a sample (270, 199-ask-tweak): the review page's own request. Refused, it says
+       so, and the words are in the box when it opens again. */
+    async function _sxrAskChange(pid, comp, body, again) {
+        const key = pid + '|' + comp, slug = sxrClientSlug(sxrState.client), box = 'sxr|' + slug + '|' + key;
+        if (_sxrReviewState.saving[key]) { svTweakKeep(box, body, again); showToast('The change before this one is still being sent. Try again in a moment.'); return; }
+        const id = again || _sxrMintCommentId();
+        const other = String(_sxrReviewState.drafts[key] || '');   // words half written on the review page: put back afterwards
+        _sxrReviewState.draftActionIds[key] = id;
+        _sxrReviewState.drafts[key] = body;
+        _sxrReviewRequestTweak(pid, comp);
+        let shown = false;
+        for (let i = 0; i < 1200 && _sxrReviewState.saving[key]; i++) {
+            const post = sxrClientSlug(sxrState.client) === slug && sxrState.posts.find(p => p.id === pid);
+            if (!shown && post && post[comp + '_status'] === 'Tweaks Needed') { shown = true; _sxrRenderBody({ preserveScroll: true }); }
+            await new Promise(resolve => setTimeout(resolve, shown ? 100 : 16));
+        }
+        if (_sxrReviewState.saving[key]) return;
+        const error = _sxrReviewState.errors[key];
+        if (other.trim() && other.trim() !== body && ['', body].includes(String(_sxrReviewState.drafts[key] || ''))) { _sxrReviewState.drafts[key] = other; delete _sxrReviewState.draftActionIds[key]; }
+        if (!error) return;
+        svTweakKeep(box, body, id);
+        showNotify('Change request not sent', error);
+    }
     function _sxrReviewRequestTweak(pid, comp) {
         const initialPost = sxrState.posts.find(p => p.id === pid);
         if (!initialPost) return;
@@ -1580,6 +1610,7 @@ import { svSxrMark, svClientPostStart } from './199-card-links.js';
                     id: commentId,
                     parent_id: null,
                     author,
+                    ...(!retryGate && _calCurrentAuthorId() ? { author_member_id: _calCurrentAuthorId() } : {}),   // as on the calendar (190)
                     role,
                     is_tweak: true,
                     audience,
@@ -2906,10 +2937,14 @@ import { svSxrMark, svClientPostStart } from './199-card-links.js';
         if (_sxrPendingRenderInterval) return;
         _sxrPendingRenderInterval = setInterval(() => {
             if (!_sxrPendingBackgroundRender) { clearInterval(_sxrPendingRenderInterval); _sxrPendingRenderInterval = null; return; }
-            if (_sxrIsBusy()) return;
+            // A cursor left in a box, with nothing typed for five seconds, does not hold the new words back (134).
+            const body = document.getElementById('sxrBody');
+            const resting = Object.keys(_sxrPendingEdits).length || _sxrOpenStatusMenu ? null : svRestingField(body, sxrState.posts);
+            if (!resting && _sxrIsBusy()) return;
             _sxrPendingBackgroundRender = false;
             clearInterval(_sxrPendingRenderInterval); _sxrPendingRenderInterval = null;
-            _sxrRenderBody({ preserveScroll: true });
+            const draw = () => _sxrRenderBody({ preserveScroll: true });
+            if (resting) svRestingRepaint(resting, body, draw); else draw();
         }, 1200);
     }
     function _sxrMaybeRunPendingRender() {
@@ -3265,7 +3300,7 @@ import { svSxrMark, svClientPostStart } from './199-card-links.js';
         _sxrToggleCommentDone, _sxrToggleShowResolved, closeSxrComments, openSxrComments
     });
 export {
-  _SXR_ROLLBACK_FIELDS, _sxrApplyAutoStatus, _sxrApprovalBadgeCount, _sxrAutoResolveDestStatus, _sxrAwaitCardSave, _sxrMergePostComments,
+  _SXR_ROLLBACK_FIELDS, _sxrApplyAutoStatus, _sxrAskChange, _sxrApprovalBadgeCount, _sxrAutoResolveDestStatus, _sxrAwaitCardSave, _sxrMergePostComments,
   _sxrCanonicalCommentsFor, _sxrClientVisibleLegacyRows, _sxrCommentRole, _sxrCommentsBtnHtml,
   _sxrCommentsFor, _sxrCommentsForView, _sxrCurrentAuthor, _sxrDeleteComment, _sxrFlushAllPending,
   _sxrFlushCardSave, _sxrFmtCommentTime, _sxrRetryUnsent, _sxrIsBusy, _sxrIsClientReady, _sxrLastLocalWriteAt,

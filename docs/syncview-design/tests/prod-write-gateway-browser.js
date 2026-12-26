@@ -71,6 +71,7 @@ const PHASES = [
   // Owner, 2026-12-10: a video moved to For SMM Approval with no file opens
   // a "no file yet" box instead of writing the status straight away.
   'video_missing_file',
+  'thumbnail_missing_file',
 ];
 let currentPhase = PHASES[0];
 function phase(name) {
@@ -283,7 +284,7 @@ function expect(value, message) { if (!value) throw new Error(marker() + message
     // including on this file's own TEST-override case, which asserted a `401` was
     // correct behavior while never actually executing.
     else if (table === 'deliverables' || table === 'production_deliverables_browser_v1') {
-      const idFilter = String(url.searchParams.get('id') || '').replace(/^eq\./, '');
+      const idFilter = String(url.searchParams.get('id') || '').replace(/^(eq\.|(gte|gt|lt)\..*)/, '');
       rows = idFilter ? deliverables.filter(row => row.id === idFilter) : deliverables;
       const select = String(url.searchParams.get('select') || '');
       // The bulk `id,brief` and focused `id,brief,updated_at` REST branches
@@ -398,6 +399,7 @@ function expect(value, message) { if (!value) throw new Error(marker() + message
              needs; every other row keeps the unaccepted shape the earlier
              phases were written against. */
           ...(body.id === 'vid-fixture' ? { id: 'vid-fixture', client_slug: 'normal-fixture', team: 'video' } : {}),
+          ...(body.id === 'gra-fixture' && currentPhase === 'thumbnail_missing_file' ? { id: 'gra-fixture', client_slug: 'normal-fixture', team: 'graphics' } : {}),
           assets: [
             { slot: 'filming_plan', state: 'missing', url: null },
             { slot: 'raw_footage', state: 'missing', url: null },
@@ -1991,6 +1993,34 @@ function expect(value, message) { if (!value) throw new Error(marker() + message
     expect(!writes.slice(writesBeforeSkip).some(write => write.body.operation === 'attachment'),
       'Send without file still wrote a file');
     await page.waitForFunction(() => window._prodIssue('vid-fixture').sourceStatus === 'smm_approval');
+    await page.evaluate(() => _prodClearLayer());
+
+    phase('thumbnail_missing_file');
+    /* Sidney, 2026-12-24: a designer gets the same box as an editor, in place of a message that named "the Production
+       tab". The server refuses a thumbnail with no file, so there is no way to send without one. */
+    const graWrites = () => writes.filter(write => write.body.id === 'gra-fixture' && ['status', 'attachment'].includes(write.body.operation));
+    await page.evaluate(() => _prodOpenDeliverable('gra-fixture'));
+    const graBefore = graWrites().length;
+    await page.locator('[data-prod-prop="status"]').click();
+    await smmPick().first().click();
+    await page.waitForSelector('.prod-nofile-pop [data-prod-nofile-input]');
+    const graBox = await page.locator('.prod-nofile-pop').innerText();
+    expect(/This thumbnail has no file yet/.test(graBox) && /Paste the finished thumbnail link/.test(graBox) && !/video|without/i.test(graBox),
+      'the box for a thumbnail does not speak of a thumbnail: ' + graBox);
+    await page.locator('.prod-nofile-pop [data-prod-nofile-later]').click();
+    expect(!await page.locator('.prod-nofile-pop').count() && graWrites().length === graBefore, 'Not now wrote something or left the box open');
+    await page.evaluate(() => { _prodRunPickerWrite('status', ['gra-fixture', 'vid-fixture'], 'smm'); });
+    await page.waitForSelector('.prod-nofile-pop [data-prod-nofile-later]');
+    await page.evaluate(() => _prodClearLayer());
+    expect(graWrites().length === graBefore, 'a thumbnail in a selection was sent without a file');
+    await page.locator('[data-prod-prop="status"]').click();
+    await smmPick().first().click();
+    await page.locator('.prod-nofile-pop [data-prod-nofile-input]').fill('https://f.io/thumbnail-fixture');
+    await page.locator('.prod-nofile-pop [data-prod-nofile-save]').click();
+    await page.waitForFunction(() => window._prodIssue('gra-fixture').sourceStatus === 'smm_approval');
+    await waitForWrite(write => write.body.id === 'gra-fixture' && write.body.operation === 'status' && write.body.status === 'smm_approval', 'thumbnail to SMM approval');
+    expect(graWrites().slice(graBefore).map(write => write.body.operation).join() === 'attachment,status'
+      && graWrites()[graBefore].body.file_url === 'https://f.io/thumbnail-fixture', 'the thumbnail link and then the status, once each: ' + graWrites().slice(graBefore).map(write => write.body.operation).join());
     await page.evaluate(() => _prodClearLayer());
 
     phase('authoritative_locks');

@@ -71,8 +71,9 @@ ok(/\bkey\b/.test(preserve) && /Map|\[key\]|\.get\(|\.set\(/.test(preserve),
 /* ---- the burst that made this expensive stays off the boot path ---------- */
 const restRows = stripComments(extractFunction(INDEX, '_prodRestRows'));
 const keysetBranch = restRows.slice(restRows.indexOf('if (keysetColumn)'), restRows.indexOf('const pageUrl'));
-ok(keysetBranch.length > 200 && !/Promise\.all/.test(keysetBranch),
-  'the keyset walk asks for one page at a time, so it cannot over-fetch past the end');
+const oneWalk = keysetBranch.slice(keysetBranch.indexOf('const walk = async'), keysetBranch.indexOf('const cuts ='));
+ok(oneWalk.length > 200 && !/Promise\.all/.test(oneWalk),
+  'a keyset walk asks for one page at a time, so it cannot over-fetch past the end (its stretches: test/side-by-side-lists.js)');
 ok(/Promise\.all/.test(restRows.slice(restRows.indexOf('const pageUrl'))),
   'the offset branch still bursts — it is unchanged, and no boot read uses it any more');
 

@@ -110,7 +110,7 @@ function pagesServer() {
         if (table === 'calendar_posts' && String(q.get('client') || '') === 'eq.' + SLUG) return json(posts);
         if (table === 'clients') return json(clients);
         if (table === 'deliverables' || table === 'production_deliverables_browser_v1') {
-          const id = String(q.get('id') || '').replace(/^eq\./, '');
+          const id = String(q.get('id') || '').replace(/^(eq\.|(gte|gt|lt)\..*)/, '');
           return json(id ? deliverables.filter(d => d.id === id) : deliverables);
         }
         return json([]);
@@ -199,8 +199,18 @@ function pagesServer() {
     await gra.close();
     await desk.close();
 
-    /* ---- hidden when there is no Calendar card ---- */
-    for (const [id, why] of [['del_samples', 'a Samples work item'], ['del_none', 'a work item with no card'], ['del_nocard', 'a Calendar-origin work item whose card id is empty']]) {
+    /* ---- made from a sample: the same button, to that sample ---- */
+    const smp = await open('del_samples');
+    const toSample = smp.locator('.prod-detail-top [data-prod-open-card]');
+    expect((await toSample.innerText()).trim() === 'Open in Samples' && await toSample.getAttribute('aria-label') === 'Open in Samples', 'a Samples work item says Open in Samples');
+    expect(/#sample-reviews\/cardlinkfixture\/sample-card-1$/.test(await toSample.getAttribute('href') || ''), 'and links to its own sample');
+    await smp.close();
+    const back = await open('del_samples', 0, '', '&from=samples&card=sample-card-1&cslug=' + SLUG);
+    expect(await back.locator('[data-prod-open-card]').count() === 0, 'opened from that sample, only Back to card shows');
+    await back.close();
+
+    /* ---- hidden when there is no card ---- */
+    for (const [id, why] of [['del_none', 'a work item with no card'], ['del_nocard', 'a Calendar-origin work item whose card id is empty']]) {
       const tab = await open(id);
       expect(await tab.locator('[data-prod-open-card]').count() === 0, why + ' shows no button');
       await tab.close();

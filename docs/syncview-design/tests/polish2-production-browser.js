@@ -84,7 +84,7 @@ async function openPage(browser, base, viewport, state, phone) {
       const keys = /^in\.\(/.test(rawKey) ? rawKey.replace(/^in\.\(/, '').replace(/\)$/, '').split(',').map(k => k.trim()) : [rawKey.replace(/^eq\./, '')];
       rows = keys.filter(k => k !== 'client_comment_gateway_enabled').map(key => ({ key, value: /clients$/.test(key) ? { clients: ['polish-fixture'] } : { video: 'syncview', graphics: 'syncview' } }));
     } else if (table === 'deliverables' || table === 'production_deliverables_browser_v1') {
-      const idFilter = String(url.searchParams.get('id') || '').replace(/^eq\./, '');
+      const idFilter = String(url.searchParams.get('id') || '').replace(/^(eq\.|(gte|gt|lt)\..*)/, '');
       rows = idFilter ? state.rows.filter(row => row.id === idFilter) : state.rows;
     }
     return route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(rows) });

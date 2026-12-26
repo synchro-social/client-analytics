@@ -33,6 +33,7 @@
 // Usage:  node qa/dawn/tier0-live-proof.js        Exit 0 all passed, 1 otherwise.
 'use strict';
 const H = require('../probes/ot4_lib.js');
+const { signIn } = require('./pass-sign-in.js');
 const { nativeSampleRoundTrip } = require('./native-sample-roundtrip.js');
 const { STAGE, stageShown, stagePick, stageRetry } = require('./review-stage-driver.js');
 
@@ -86,16 +87,7 @@ async function issueThroughTheUi(browser) {
       issued = { status: r.status(), ok: !!(j && j.ok && j.token) };
     }
   });
-  await p.goto(LIVE + '/', { waitUntil: 'domcontentloaded', timeout: 45000 });
-  await p.waitForSelector('#staffIdentityMemberBtn', { timeout: 30000 });
-  await p.click('#staffIdentityMemberBtn');
-  const picked = await p.evaluate((who) => {
-    const o = [...document.querySelectorAll('.cc-select-option')].find(b => b.textContent.trim() === who);
-    if (!o) return false; o.click(); return true;
-  }, ACTOR);
-  await p.fill('#staffIdentityKey', ROLE_KEY);
-  await p.click('#staffIdentitySubmit');
-  const signedIn = await p.waitForFunction(() => { const g = document.getElementById('staffGateOverlay'); return !g || getComputedStyle(g).display === 'none' || g.hidden; }, null, { timeout: 30000 }).then(() => true).catch(() => false);
+  const { ok: signedIn, picked } = await signIn(p, LIVE, { key: ROLE_KEY, actor: ACTOR, supabase: H.SUPA, anon: H.KEY });
   if (!picked || !signedIn) { rec('T0-1 share-link issuance', false, `sign-in did not complete (name listed=${picked ? 'yes' : 'no'})`); await ctx.close(); return null; }
   await p.goto(LIVE + '/#calendar/' + TEST_SLUG, { waitUntil: 'domcontentloaded', timeout: 45000 });
   await p.waitForFunction(() => typeof calState === 'object' && !!calState.client && !!document.querySelector('.cal-kebab'), null, { timeout: 30000 }).catch(() => {});

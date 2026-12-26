@@ -209,14 +209,15 @@ const sent = (page, re) => page.waitForFunction((src) => new RegExp(src).test(do
     {
       const { context, page, errors } = await newPage(browser, { ids: { tiktok: IDS.tiktok, instagram: IDS.instagram } });
       await openSide(page, base, 'youtube');
-      assert.equal(await textOf(page, '#igFormCol .tk-profile-line'), '⚠ No YouTube account No YouTube account linked to this client yet. Connect it in Post for Me: it links itself here within the hour. If it still isn\'t here after that, ask Sidney. Open Post for Me'); checks++;
+      assert.equal(await textOf(page, '#igFormCol .tk-profile-line'), '⚠ No YouTube account Connect it in Post for Me: it links itself here within the hour. Open Post for Me'); checks++;
       await attachVideo(page);
       await page.fill('#igTitle', 'Caption');
       ok(await disabled(page, '#igSubmit'), 'no YouTube account: Post stays off');
       await page.click('#tkPlatLinkedin');
       await page.waitForFunction(() => /No LinkedIn account/.test(document.querySelector('#igFormCol .tk-profile-line')?.textContent || ''));
-      ok(/ask Sidney to link it to the client's profile: a LinkedIn account does not link itself/.test(await textOf(page, '#igFormCol .tk-profile-line')), 'LinkedIn: ask Sidney to link it');
+      ok(/Connect it in Post for Me, then ask Sidney to link it\./.test(await textOf(page, '#igFormCol .tk-profile-line')), 'LinkedIn: ask Sidney to link it');
       ok(await page.locator('#igFormCol .tk-profile-line a[href="https://www.postforme.dev"]').count() === 1, 'LinkedIn: Open Post for Me');
+      ok(await page.$eval('#igFormCol .tk-warn-chip', el => el.getBoundingClientRect().height < 26), 'LinkedIn: the label stays on one line');
       // The Instagram side with no Facebook Page: no Facebook card at all.
       await page.click('#tkPlatInstagram');
       await page.waitForFunction(() => /spc_fixtureInstagram01/.test(document.querySelector('#igFormCol .tk-profile-line')?.textContent || ''));

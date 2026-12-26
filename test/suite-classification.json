@@ -800,6 +800,7 @@
     "sxr-optout-probe-waits-for-route.js",
     "sxr-reorder-failclosed.js",
     "synclinear-early-read.js",
+    "side-by-side-lists.js",
     "kasper-seen-one-write.js",
     "calendar-early-read.js",
     "kasper-early-read.js",
@@ -1662,10 +1663,26 @@
       "ci": "representative"
     },
     {
+      "file": "create-post-who-is-off-browser.js",
+      "route": "isolated_browser",
+      "required_for_release": true,
+      "required_inputs": "Installed repository Playwright and Chromium; every backend call answered locally, no hosted credentials and no live data. Opens Create Post with invented people and a fixed clock: who is off is named, the suggestion goes to somebody who is working, and a failed, late or switched off Time Off changes nothing.",
+      "reproduce": "node test/create-post-who-is-off-browser.js (after repository Playwright/Chromium setup; CHROME_PATH=<chrome> to use an installed Chrome)",
+      "ci": "representative"
+    },
+    {
+      "file": "handoffs-between-roles-browser.js",
+      "route": "isolated_browser",
+      "required_for_release": true,
+      "required_inputs": "Installed repository Playwright and Chromium; every backend call answered locally, no hosted credentials and no live data. Drives one person's save arriving at another's open page with invented people and cards: a cursor left in a box on the Calendar and in Samples, a sample approved, a change asked, a client's empty change box and Kasper's closing line.",
+      "reproduce": "node test/handoffs-between-roles-browser.js (after repository Playwright/Chromium setup; CHROME_PATH=<chrome> to use an installed Chrome)",
+      "ci": "representative"
+    },
+    {
       "file": "who-has-it-browser.js",
       "route": "isolated_browser",
       "required_for_release": true,
-      "required_inputs": "Installed repository Playwright and Chromium; every backend call answered locally, no hosted credentials and no live data. Drives the Sheet's status bars with invented people: names, Nobody yet, the parts that keep their word, a status picked, the page opened again, a read that fails, the Notes window and a client link.",
+      "required_inputs": "Installed repository Playwright and Chromium; every backend call answered locally, no hosted credentials and no live data. Drives the Sheet's status bars with invented people: names, Nobody yet, the parts that keep their word, a status picked, the page opened again, a read that fails, the Notes window, work given to somebody else, and a client link.",
       "reproduce": "node test/who-has-it-browser.js (after repository Playwright/Chromium setup; CHROME_PATH=<chrome> to use an installed Chrome)",
       "ci": "representative"
     },
@@ -3053,7 +3070,7 @@
       "file": "review-layout-guard-browser.js",
       "route": "isolated_browser",
       "required_for_release": true,
-      "required_inputs": "Installed repository Playwright with Chromium and WebKit; every backend call answered locally (the shared fixture in test/fixtures/review-stage-fixture.js plus a local trial-versions answer and a carousel folder), no hosted credentials and no live data. OPEN_REPAIRS 714: Kasper's Review Session (second layout, vertical and wide video, Approve menu open, Messages, More, a trial card; his one-at-a-time page below 1360) and the client link (Review, Sheet, Month, Week, the card view with About this post for a reel and a carousel, a phone) at 1280 to 2560 wide and at 125 and 150 percent zoom: no two controls overlap, none is cut off by its box or the window, nothing is cut short without a tooltip, the page never scrolls sideways (test/fixtures/layout-guard.js). LAYOUT_GUARD_FULL=1 adds 110 percent and dark.",
+      "required_inputs": "Installed repository Playwright with Chromium and WebKit; every backend call answered locally (the shared fixture in test/fixtures/review-stage-fixture.js plus a local trial-versions answer and a carousel folder), no hosted credentials and no live data. OPEN_REPAIRS 714: Kasper's Review Session (second layout, vertical and wide video, Approve menu open, Messages, More, a trial card; his one-at-a-time page below 1360) and the client link (Review, Sheet, Month, Week, the card view with About this post for a reel and a carousel, a phone) at 1280 to 2560 wide and at 125 and 150 percent zoom: no two controls overlap, none is cut off by its box or the window, nothing is cut short without a tooltip, the page never scrolls sideways (test/fixtures/layout-guard.js). It first checks itself on small pages with planted faults, and each scan waits until the page stands still. LAYOUT_GUARD_FULL=1 adds 110 percent and dark.",
       "reproduce": "node test/review-layout-guard-browser.js (after repository Playwright/Chromium setup)",
       "ci": "representative"
     },

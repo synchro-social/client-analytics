@@ -19,7 +19,7 @@ import { _CAL_CLIENT_READY_STATES, _calIsBlankId, _calRenderBody, _calStatusLabe
 import {
   _calClientFieldEditBlocked, _calClientMayEditText, _calCloseStatusMenu, _calFlushCardSave, _calOnCaptionInput, _calOnFieldInput,
   _calAttachStatusMenu, _calPrepareSheetMenu, _calOpenStatusMenu, _calRefreshCaption, _calSetOpenStatusMenu, _calClientPartLocked, CAL_CLIENT_LOCKED_WORD,
-  _calStatusSlug, _calTextChoiceOpen, _calNoteEditBase
+  _calStatusSlug, _calTextChoiceOpen, _calNoteEditBase, _calNotePlainBase
 } from './170-calendar-links-status.js';
 import { CAL_BULK_ARCHIVE_CONCURRENCY, _calCapAiToolsHtml, _calCapGenBtnHtml, _calYtGenHtml, _calYtJobDrop, _calMarkKasperSeen, _calRunPooled } from './180-calendar-native-post-media.js';
 import { _calStringifyComments } from './190-calendar-approval-comments.js';
@@ -890,6 +890,7 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         const i = current.indexOf(key);
         if (i >= 0) current.splice(i, 1); else current.push(key);
         const csv = current.join(',');
+        _calNotePlainBase(pid, 'platforms');
         svTypedKeep('cal', calClientSlug(calState.client), pid, 'platforms', post.platforms, csv);
         post.platforms = csv;
         // Removing YouTube ends any title review on this card: title_status is

@@ -991,22 +991,25 @@ import { _kasperResolveSubtab, _kasperState } from './305-core-kasper-shared.js'
            reads as a button; on a phone it drops under the header row.
            Hidden when SyncLinear was opened from this same Calendar card:
            "Back to card" (svRoute.fromCard()) already goes there. A work item
-           from any other card keeps it, since that is somewhere new. */
+           from any other card keeps it, since that is somewhere new.
+           A work item made from a sample gets the same button, to its sample ("Open in Samples", 24 Dec 2026). */
         function _prodCalendarCardHref(d) {
             const raw = d && d.raw;
             if (!raw || _isClientLink) return '';
-            if (String(raw.origin || '').trim().toLowerCase() !== 'calendar') return '';
+            const from = String(raw.origin || '').trim().toLowerCase();
+            if (from !== 'calendar' && from !== 'samples') return '';
             const card = String(raw.card_id || '').trim();
             const slug = wlNormalizeClient(String(raw.client_slug || '').trim());
             if (!card || !slug) return '';
             const came = svRoute.fromCard();
-            if (came && came.from === 'calendar' && came.card === card && wlNormalizeClient(came.slug) === slug) return '';
-            return svRoute.fast('/#calendar/' + slug + '/' + encodeURIComponent(card));
+            if (came && came.from === from && came.card === card && wlNormalizeClient(came.slug) === slug) return '';
+            return svRoute.fast((from === 'samples' ? '/#sample-reviews/' : '/#calendar/') + slug + '/' + encodeURIComponent(card));
         }
         function _prodOpenInCalendarHTML(d) {
             const href = _prodCalendarCardHref(d);
             if (!href) return '';
-            return '<a class="notify-client-btn prod-open-card" href="' + _calEscAttr(href) + '" target="_blank" rel="noopener" data-prod-open-card="' + _calEscAttr(String(d.raw.card_id)) + '" aria-label="Open in Calendar" data-prod-tip="Open in Calendar">' + _prodIcon('cal') + '<span>Open in Calendar</span></a>';
+            const words = String(d.raw.origin).trim().toLowerCase() === 'samples' ? 'Open in Samples' : 'Open in Calendar';
+            return '<a class="notify-client-btn prod-open-card" href="' + _calEscAttr(href) + '" target="_blank" rel="noopener" data-prod-open-card="' + _calEscAttr(String(d.raw.card_id)) + '" aria-label="' + words + '" data-prod-tip="' + words + '">' + _prodIcon('cal') + '<span>' + words + '</span></a>';
         }
         function _prodProjectTopbar() {
             const c = _prodClient(_prodState.openProjectId);

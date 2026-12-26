@@ -82,7 +82,7 @@ function newHarness(opts) {
     String, Number, Array, Set, Promise, Date, Object, encodeURIComponent, console,
     setTimeout: () => 0,
     document: { getElementById: () => ({}) },
-    PROD_LIVE_FILTER: 'live', PROD_BATCH_SELECT: 'id,name', PROD_TAIL_SKEW_MS: 30000,
+    PROD_LIVE_FILTER: 'live', PROD_BATCH_SELECT: 'id,name', PROD_BATCH_CUTS: ['m'], PROD_TAIL_SKEW_MS: 30000,
     _prodState: {
       loaded: false, loading: false, refreshing: false, error: '', cachePartial: false,
       clients: [], members: [], batches: [], deliverables: o.deliverables || [], adapter: null,

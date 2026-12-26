@@ -866,10 +866,11 @@ function installBfcacheSyntheticNetwork(config) {
       }
       if (url.pathname === '/rest/v1/calendar_marks') return jsonResponse([]);
       // Today's own read (097-today, started in the background at boot since
-      // 2026-10-07): every client, the next 14 days, no client filter. It is
+      // 2026-10-07): every client, the next 14 days, and finished posts with
+      // no day ("No date yet", 2026-12-24), no client filter. Such a read is
       // not a Calendar read, so it is recorded under its own kind, answered at
       // once, and the Calendar counts stay exact.
-      if (url.pathname === '/rest/v1/calendar_posts' && !url.searchParams.has('client') && url.searchParams.getAll('scheduled_date').length === 2) {
+      if (url.pathname === '/rest/v1/calendar_posts' && !url.searchParams.has('client') && (url.searchParams.getAll('scheduled_date').length === 2 || url.searchParams.get('or') === '(scheduled_date.is.null,scheduled_date.eq.)')) {
         state.sensitiveClientReads.push({ kind: 'today_posts', at, url: url.href });
         return jsonResponse([]);
       }
@@ -980,7 +981,7 @@ function installBfcacheSyntheticNetwork(config) {
     }
     // Who has a part (199, staff's Sheet only): recorded as a read, so a client page that asks is still seen.
     if (method === 'GET' && url.pathname === '/rest/v1/production_deliverables_browser_v1'
-      && url.search.startsWith('?select=id,assignee_id,created_at&id=in.(')) {
+      && url.search.startsWith('?select=id,assignee_id,created_at,status&id=in.(')) {
       state.sensitiveClientReads.push({ kind: 'who_has_it', at, url: url.href });
       return jsonResponse([]);
     }
@@ -1096,10 +1097,10 @@ function installHeldTailPostLoad(config) {
 
     /* The Calendar reads calendar_posts only (n8n exit, step F: the calendar-get webhook is
        retired), so the held-tail harness answers that table and counts it as the calendar read. */
-    // Today's own background read (every client, next 14 days) is not a Calendar read.
+    // Today's own background reads (every client: next 14 days, and posts with no day) are not Calendar reads.
     if (method === 'GET'
       && url.hostname === 'uzltbbrjidmjwwfakwve.supabase.co'
-      && url.pathname === '/rest/v1/calendar_posts' && !url.searchParams.has('client') && url.searchParams.getAll('scheduled_date').length === 2) {
+      && url.pathname === '/rest/v1/calendar_posts' && !url.searchParams.has('client') && (url.searchParams.getAll('scheduled_date').length === 2 || url.searchParams.get('or') === '(scheduled_date.is.null,scheduled_date.eq.)')) {
       return jsonResponse([]);
     }
     if (method === 'GET'
@@ -1444,10 +1445,11 @@ async function installSyntheticNetwork(context, origin, config = {}) {
         return;
       }
       // Today's own read (097-today, started in the background at boot since
-      // 2026-10-07): every client, the next 14 days, no client filter. It is
+      // 2026-10-07): every client, the next 14 days, and finished posts with
+      // no day ("No date yet", 2026-12-24), no client filter. Such a read is
       // not a Calendar read, so it is recorded under its own kind, answered at
       // once, and the Calendar counts stay exact.
-      if (url.pathname === '/rest/v1/calendar_posts' && !url.searchParams.has('client') && url.searchParams.getAll('scheduled_date').length === 2) {
+      if (url.pathname === '/rest/v1/calendar_posts' && !url.searchParams.has('client') && (url.searchParams.getAll('scheduled_date').length === 2 || url.searchParams.get('or') === '(scheduled_date.is.null,scheduled_date.eq.)')) {
         state.sensitiveClientReads.push({ kind: 'today_posts', at, url: rawUrl });
         await fulfillJson(route, []);
         return;
@@ -1512,7 +1514,7 @@ async function installSyntheticNetwork(context, origin, config = {}) {
     }
     // Who has a part (199, staff's Sheet only): recorded as a read, so a client page that asks is still seen.
     if (request.method() === 'GET' && url.pathname === '/rest/v1/production_deliverables_browser_v1'
-      && url.search.startsWith('?select=id,assignee_id,created_at&id=in.(')) {
+      && url.search.startsWith('?select=id,assignee_id,created_at,status&id=in.(')) {
       state.sensitiveClientReads.push({ kind: 'who_has_it', at, url: rawUrl });
       await fulfillJson(route, []);
       return;
@@ -1609,7 +1611,10 @@ async function streamedNavigation(page, server, action, expectedStaticSurface) {
   try {
     await page.waitForFunction(expected => {
       const snapshot = window.__syncviewBootSnapshot && window.__syncviewBootSnapshot();
-      return snapshot && snapshot.surface === expected;
+      // The trace writes once per drawn frame. On a slow machine this wait could see the surface before the trace had
+      // written it, and the rest of the page then replaced it: "first boot must paint neutral verifier" went red.
+      return snapshot && snapshot.surface === expected
+        && window.__syncviewBootTrace.some(frame => frame.surface === expected);
     }, expectedStaticSurface, { timeout: 10_000 });
   } finally {
     chunk.release();

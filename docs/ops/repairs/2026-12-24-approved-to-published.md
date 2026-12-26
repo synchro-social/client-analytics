@@ -31,3 +31,4 @@
 - Guards: `test/post-once.js` (the functions), `test/post-from-card-browser.js` section 13 and 14 (the page), `test/card-posts-browser.js`,
   `test/today-render.js`, `test/card-upload.js`,
   `test/tiktok-upload-source.js`. No database change. Undo: revert the merge.
+- 25 Dec: a client's change request on a scheduled post is told now: `2026-12-25-client-change-on-a-scheduled-post.md`.

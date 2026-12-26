@@ -63,7 +63,8 @@ JavaScript origins, so the button does not work on preview addresses.
 
 1. **The server accepts passes.** Nothing visible. Back: revert the merge; the tables can stay.
 2. **The Google button and the emergency codes**, behind a switch, for the owner first. Back: switch off.
-3. **Robots get their own passes.** Back: give them the role key again.
+3. **Robots get their own passes.** Back: give them the role key again. Each is a person on the team list whose name ends in "Robot"
+   and who has no team: that keeps it out of every list where people pick a person.
 4. **The shared role keys stop working for people:** the three secrets get new random values that nobody is told. The functions keep
    using them between themselves, so no code changes. Only on the owner's yes, after nothing signs in with them any more. Back: the old
    values. `ONBOARDING_STAFF_KEY` and `CREDENTIALS_STAFF_KEY` open some functions too, with no person behind them (client passwords,

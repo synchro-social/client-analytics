@@ -130,6 +130,24 @@ const LIVE = { video: 'linear', graphics: 'syncview' };
   ok(ui._writeUiRecentAuthority() === null, 'a good answer older than 30 minutes is never used');
   Date.now = realNow;
 
+  /* 4c. A SAVE LEAVES AT ONCE (24 Dec 2026). The real send path, run up to its credential check: it takes the answer the
+   *     page already has instead of a read of its own first. No answer yet, one that is too old, and the old queue, whose
+   *     rule needs today's answer, still ask. */
+  const { extractFunction } = require('./helpers/extract-function.js');
+  let asked = 0, known = null;
+  const send = new Function('_writeUiRecentAuthority', '_writeUiRefreshAuthority', `
+    const _writeUiIntentId = () => 'id', _writeUiSourceTime = v => v, _writeUiHasCredential = () => false;
+    const _writeUiGatewayError = (status, code) => Object.assign(new Error(code), { status, code });
+    ${'async ' + extractFunction(src, '_writeUiGatewayPost').replace(/^async /, '')}
+    return _writeUiGatewayPost;`)(() => known, async () => { asked++; return LIVE; });
+  const outcome = async intent => { asked = 0; try { await send(intent); } catch (e) { return e.code + ' ' + asked; } return 'sent ' + asked; };
+  const status = { nativeId: 'x', team: 'graphics', surface: 'calendar', operation: 'status' };
+  known = LIVE;
+  ok(await outcome(status) === 'credentials_required 0', 'a save with a recent answer does not wait for a new one');
+  ok(await outcome({ ...status, legacyOnly: true }) === 'credentials_required 1', 'the old queue asks every time');
+  known = null;
+  ok(await outcome(status) === 'credentials_required 1', 'a save without a recent answer asks first');
+
   /* 5. The two refusals read differently, because they ask for different
    *    things: one is permanent and explains where the work lives, the other
    *    is transient and says try again. */

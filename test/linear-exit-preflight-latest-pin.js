@@ -149,6 +149,8 @@ ok(pinned.get('production_notification_intent_guard') === 'migrations/2026-09-18
        the contract pinned them. */
     'supabase/migrations/20261222220000_video_review_status.sql',
     'supabase/migrations/20261215160000_creative_reassign_subissue.sql',
+    /* The bridge from tasks to cards, with N/A for a closed task (24 Dec 2026). */
+    'supabase/migrations/20261224230000_cancelled_task_shows_na.sql',
   ]);
   const missing = citedFiles
     .filter(file => !appliedOutsideInventory.has(file))

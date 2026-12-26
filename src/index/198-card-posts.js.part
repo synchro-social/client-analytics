@@ -3,7 +3,7 @@ import { navTo } from './092-core-submit-form-navigation.js';
 import { svSharedClientNote } from './095-shared-client.js';
 import { CAL_SUPABASE_URL } from './100-onboarding-staff-controls.js';
 import { _syncviewEfHeaders, _writeUiRecordFailure } from './120-calendar-flags-write-repair.js';
-import { CAL_PLATFORM_BY_KEY, calClientSlug, calState } from './130-calendar-model-cache.js';
+import { CAL_PLATFORM_BY_KEY, _calCommentsForView, _calMsgIsTweak, calClientSlug, calState } from './130-calendar-model-cache.js';
 import { _calEsc, _calEscAttr } from './131-core-html.js';
 import { _calRepaintWhenFree } from './170-calendar-links-status.js';
 import { _isClientLink } from './260-production-refresh-boot.js';
@@ -60,7 +60,10 @@ import { _isClientLink } from './260-production-refresh-boot.js';
     /* CHANGES WERE ASKED ON A CARD THAT IS SET TO GO OUT (Sidney, 24 Dec 2026). The change request used to say nothing
        about the post, which then went out in its old version. Asked once the status is saved, so nothing waits for the
        answer: "Cancel the post" cancels it for every network, and its other parts go back to Approved; "Let it go out"
-       leaves it, and is not asked again for the same post. What the server says now counts, not what the page kept. */
+       leaves it, and is not asked again for the same post. What the server says now counts, not what the page kept.
+       WHEN THE CLIENT ASKS (Sidney, 25 Dec 2026: "yes" to a warning) nobody of the team is there to answer. Today tells the
+       client's account manager, and the card turns red on the Sheet, Month and Week; each opens the same question. The
+       answer "Let it go out" is kept on the post, so it holds for everybody, until a newer change is asked. */
     const _cpList = a => a.length < 3 ? a.join(' and ') : a.slice(0, -1).join(', ') + ' and ' + a[a.length - 1];
     const _cpAnswered = new Set();
     async function svCardPostAskCancel(slug, id, name) {
@@ -74,14 +77,51 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         const nets = soon(), here = calState.client && calClientSlug(calState.client) === slug && calState.posts.find(p => p.id === id);
         // Put right again while this was on its way.
         if (!nets.length || (here && !['video', 'graphic', 'caption', 'title'].some(c => here[c + '_status'] === 'Tweaks Needed'))) return;
-        const rows = [...new Map(nets.map(n => [key(n), n])).values()], at = new Map();
+        const rows = [...new Map(nets.map(n => [key(n), n])).values()];
         rows.forEach(n => _cpAnswered.add(key(n)));
-        nets.forEach(n => { const w = _cpWhen(n.due, n.tz), t = w.words + ', ' + w.time; at.set(t, (at.get(t) || []).concat(_cpName(n))); });
-        const when = [...at].map(([t, names]) => 'on ' + _cpList(names) + ' ' + t).join(', and ');
-        showConfirm('Cancel the scheduled post too?', (String(name || '').trim() || 'This card') + ' is set to go out ' + when + '. You asked for changes, but that post still goes out as it is.',
-            () => _cpCancel(slug, rows), 'Cancel the post', null, null, { label: 'Let it go out', run: () => {} });
+        _cpAskBox({ client: slug, id, name, nets }, 'You');
     }
-    async function _cpCancel(slug, rows) {
+    const _cpGoing = nets => {
+        const at = new Map();
+        nets.forEach(n => { const w = _cpWhen(n.due, n.tz), t = w.words + ', ' + w.time; at.set(t, (at.get(t) || []).concat(_cpName(n))); });
+        return [...at].map(([t, names]) => 'on ' + _cpList(names) + ' ' + t).join(', and ');
+    };
+    // `who` asked for the changes: "You", "The client" or "Someone". `then`: after either answer.
+    function _cpAskBox(f, who, then) {
+        const { client: slug, id, name, nets } = f, rows = [...new Map(nets.map(n => [n.side + '|' + n.id, n])).values()], done = then || (() => {});
+        showConfirm(who === 'You' ? 'Cancel the scheduled post too?' : 'Cancel the scheduled post?', (String(name || '').trim() || 'This card') + ' is set to go out ' + _cpGoing(nets) + '. ' + who + ' asked for changes, but that post still goes out as it is.',
+            () => _cpCancel(slug, rows, f.todo).then(done), 'Cancel the post', null, null, { label: 'Let it go out', run: () => _cpLetGo(slug, id).then(done) });
+    }
+    async function _cpLetGo(slug, id) {
+        let j = null;
+        try { j = await _cpAsk({ action: 'let_go', cardClient: slug, cardId: id }); } catch (e) {}
+        if (!j) { _writeUiRecordFailure('tiktok', 'post_let_go', { message: 'the answer was not kept' }, {}); showNotify('Your answer was not saved', 'The post still goes out. The warning stays until the answer is saved, so try again.'); return; }
+        const kept = _cpKept.get(slug), at = new Date().toISOString();
+        ((kept && Object.hasOwn(kept.cards, id) && kept.cards[id]) || []).forEach(n => { if (n.status === 'scheduled') n.let_go = at; });
+        if (calState.client && calClientSlug(calState.client) === slug) _calRepaintWhenFree();
+    }
+    // A row of Today, or the red words on a card: the same question.
+    function svPostStillGoes(f, letGo, then) {
+        if (letGo) return _cpLetGo(f.client, f.id).then(then);
+        _cpAskBox(f, f.by === 'client' ? 'The client' : 'Someone', then);
+    }
+    function svCardPostStop(pid) {
+        const p = calState.posts.find(x => x.id === pid), s = p && svCardPostState(p);
+        if (s && s.changed) svPostStillGoes({ client: calClientSlug(calState.client), id: pid, name: p.name, ...s.changed });
+    }
+    /* The rule of the server's changedCards (_shared/card-upload.mjs), for a card on this page: { nets, by, todo } when a change
+       was asked after its post was made, the post is still to go out, and nobody has let it go since. */
+    function _cpChanged(p, nets) {
+        if (/^(archived|posted)$/i.test(p.status || '')) return null;
+        const parts = ['video', 'graphic', 'caption', 'title'], t = v => Date.parse(v) || 0;
+        const note = parts.flatMap(c => _calCommentsForView(p, c)).filter(n => _calMsgIsTweak(n) && !n.deleted && !n.parent_id).sort((a, b) => t(b.created_at) - t(a.created_at))[0];
+        const noted = note ? t(note.created_at) : 0, marked = parts.filter(c => p[c + '_status'] === 'Tweaks Needed'), asked = Math.max(noted, ...marked.map(c => t(p[c + '_status_at'])));
+        const seen = n => Math.max(t(n.made), t(n.let_go));
+        const going = nets.filter(n => n.status === 'scheduled' && t(n.due) > Date.now() && asked > seen(n));
+        return going.length ? { nets: going, by: note && note.role === 'client' && going.some(n => noted > seen(n)) ? 'client' : '', todo: !!note && !note.done && !marked.length } : null;
+    }
+    // `todo`: a client's request leaves a Scheduled card as it is, so nobody has the change yet: said with the good news.
+    async function _cpCancel(slug, rows, todo) {
         const left = [];
         let gone = null;
         for (const n of rows) {
@@ -97,15 +137,20 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         }
         // The server looks at every post of the card, so one call after the last cancel is enough.
         if (gone) await svCardPostCancelled(slug, gone.side, gone.id);
-        if (!left.length) { showToast('The scheduled post is cancelled.'); return; }
+        if (!left.length) { showToast('The scheduled post is cancelled.' + (todo ? ' Set Tweaks Needed on the card, so the editor gets the change.' : '')); return; }
         left.forEach(x => _cpAnswered.delete(x.n.side + '|' + x.n.id));
         showNotify(left.some(x => !x.out) ? 'The post was not cancelled' : 'Already posted, could not cancel',
             left.map(x => _cpName(x.n) + (x.out ? ' went out already.' : ' is still set to go out. Cancel it on the Post page, or try again there.')).join(' '));
     }
 
-    // For Today: every client's cards whose post did not go out (the server picks them). null when it could not be read.
-    async function svCardsNotOut() {
-        try { const j = await _cpAsk({ action: 'failed_cards' }); return j && Array.isArray(j.cards) ? j.cards : null; } catch (e) { return null; }
+    // For Today, every client's cards, picked by the server: those whose post did not go out, and (still: true) those
+    // with a newer change request whose post still goes out. null when it could not be read. `known`: the list from before, whose
+    // second half stays when the server could only read the first.
+    async function svCardsNotOut(known) {
+        try {
+            const j = await _cpAsk({ action: 'failed_cards' });
+            return j && Array.isArray(j.cards) ? j.cards.concat(Array.isArray(j.changed) ? j.changed.map(f => Object.assign(f, { still: true })) : (known || []).filter(f => f.still)) : null;
+        } catch (e) { return null; }
     }
     // The same news in words, for a list: which networks, when, and why.
     function svNotOutWords(nets) {
@@ -152,6 +197,12 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         const posted = String(p.status || '').toLowerCase() === 'posted';
         const failed = posted ? [] : nets.filter(n => n.status === 'failed'), fine = nets.filter(n => n.status !== 'failed');
         if (!failed.length && !fine.length) return null;
+        const changed = _cpChanged(p, nets);   // before a failure on another network: this one can still be stopped
+        if (changed) {
+            const w = _cpWhen(changed.nets[0].due, changed.nets[0].tz);
+            return { text: 'Still goes out ' + (w.words === 'today' ? w.time : w.words), failed: [], stuck: false, changed, nets: [],
+                tip: (changed.by ? 'The client asked for changes' : 'Changes were asked') + ', and the post still goes out as it is.\n' + nets.map(n => _cpName(n) + ': ' + _cpLine(n)).join('\n') };
+        }
         // Still to go out, to an Instagram that is signed out: said now, not when it fails (repairs/2026-12-23-hidden-posts-old-files-warnings.md).
         const stuck = posted || failed.length ? null : fine.find(n => n.signed_out && n.status === 'scheduled' && Date.parse(n.due) > Date.now());
         const lead = failed[0] || fine.find(n => n.status !== 'posted') || fine[0];
@@ -162,6 +213,7 @@ import { _isClientLink } from './260-production-refresh-boot.js';
     // What stands at the right end of that line: the networks, or the way back to the Post page.
     function svCardPostEndHtml(s, pid) {
         if (s.failed.length) return `<button type="button" class="cp-again" data-pid="${pid}" onclick="event.stopPropagation();svCardPostAgain(this.dataset.pid)">Try again</button>`;
+        if (s.changed) return `<button type="button" class="cp-again" data-pid="${pid}" onclick="event.stopPropagation();svCardPostStop(this.dataset.pid)">Cancel</button>`;
         if (s.stuck) return `<a class="cp-again" href="${SV_POSTFORME_URL}" target="_blank" rel="noopener" onclick="event.stopPropagation()">Reconnect</a>`;
         return `<span class="cp-nets" aria-label="${_calEscAttr(s.nets.map(_cpName).join(', '))}">${s.nets.map(n => (CAL_PLATFORM_BY_KEY[n.name] || {}).icon || _calEsc(_cpName(n))).join('')}</span>`;
     }
@@ -199,9 +251,9 @@ import { _isClientLink } from './260-production-refresh-boot.js';
 
     // ---- window exports (generated by `node scripts/check-modules.js --write-window-exports`; do not edit) ----
     Object.assign(window, {
-        svCardPostAgain
+        svCardPostAgain, svCardPostStop
     });
 export {
   SV_POSTFORME_URL, svCardAlreadyOut, svCardPostAskCancel, svCardPostCancelled, svCardPostEndHtml, svCardPostPickWanted, svCardPostRetry,
-  svCardPostSent, svCardPostState, svCardPostWanted, svCardPostsLoad, svCardsNotOut, svNotOutWords
+  svCardPostSent, svCardPostState, svCardPostWanted, svCardPostsLoad, svCardsNotOut, svNotOutWords, svPostStillGoes
 };

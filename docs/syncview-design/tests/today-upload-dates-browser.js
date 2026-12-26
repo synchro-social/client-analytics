@@ -32,6 +32,15 @@ function check(cond, msg) { console.log((cond ? 'PASS ' : 'FAIL ') + msg); if (!
         const now = new Date().toISOString();
         const out = {};
 
+        // 0) The finished posts without a day.
+        const asked = [], keepFetch = window.fetch;
+        window.fetch = url => { asked.push(decodeURIComponent(String(url))); return Promise.resolve({ ok: true, json: async () => /calendar_posts/.test(url)
+          ? [{ id: 'n1', client: 'fixture', video_status: 'Approved', graphic_status: 'N/A', video_deliverable_id: 'w1', graphic_deliverable_id: 'w2' }, { id: 'n2', client: 'fixture', video_status: 'N/A', graphic_status: 'N/A' }]
+          : [{ id: 'w1', status_at: '2026-12-01T10:00:00Z' }, { id: 'w2', status_at: '2026-12-05T10:00:00Z' }] }); };
+        out.noDay = (await _tdyReadySince(await _tdyUndated())).map(p => p.id + ' ' + p.ready);
+        out.noDayAsked = asked;
+        window.fetch = keepFetch;
+
         // 1) The date read: one request, ids of the cards on screen, earliest post wins, archived left out.
         const calls = [];
         const realFetch = window.fetch;
@@ -62,7 +71,8 @@ function check(cond, msg) { console.log((cond ? 'PASS ' : 'FAIL ') + msg); if (!
             del('t1', 'todo', { due_date: iso(-2) }), del('t2', 'todo', { due_date: iso(-9) }), del('t3', 'todo', { due_date: iso(-5) })
           ],
           upload: { a1: iso(12), a2: iso(0), a3: iso(5), a4: iso(-1), a5: iso(1), a7: iso(2), a8: iso(8) },   // a6 has no post
-          posts: [post('p1', 6), post('p2', 0), post('p3', null), post('p4', 3), post('p5', 1), post('p6', 5, { status: 'Approved', caption: 'x', video_status: 'Approved', asset_url: 'x', thumbnail_url: 'x' }), post('p7', 2, { status: 'Approved', caption: 'x', video_status: 'Approved', asset_url: 'x', thumbnail_url: 'x' })]
+          posts: [post('p1', 6), post('p2', 0), post('p3', null), post('p4', 3), post('p5', 1), post('p6', 5, { status: 'Approved', caption: 'x', video_status: 'Approved', asset_url: 'x', thumbnail_url: 'x' }), post('p7', 2, { status: 'Approved', caption: 'x', video_status: 'Approved', asset_url: 'x', thumbnail_url: 'x' })],
+          undated: [post('u1', null, { ready: iso(-3) + 'T12:00:00Z' }), post('u2', null, { ready: '' }), post('u3', null, { ready: iso(-20) + 'T12:00:00Z' })]
         };
         const me = { first: 'Casey', editor: false };
         const host = document.createElement('div');
@@ -76,6 +86,60 @@ function check(cond, msg) { console.log((cond ? 'PASS ' : 'FAIL ') + msg); if (!
         out.captions = order('captions');
         out.schedule = order('schedule');
         out.links = order('links');
+        out.undated = order('undated');
+        out.since = [...host.querySelectorAll('.tdy-dp')].map(n => n.textContent);
+        // The whole row is the button; the two buttons on it stay their own.
+        host.scrollIntoView();
+        const row = host.querySelector('.tdy-rw'), b = row.getBoundingClientRect(), at = (x, y) => document.elementFromPoint(x, y);
+        out.rowOpens = at(b.left + 6, b.top + 6) === row.querySelector('.tdy-open') && [...row.querySelectorAll('.tdy-b')].every(n => { const q = n.getBoundingClientRect(); return n.contains(at(q.left + q.width / 2, q.top + q.height / 2)); });
+        const opened = [], realOpen = window.open;
+        window.open = url => { opened.push(url); };
+        tdyState.data = data;
+        row.querySelector('.tdy-open').click();
+        // A sample's row opens the sample, not the Calendar.
+        const smp = Object.assign({}, data, { open: [del('s1', 'smm_approval', { origin: 'samples', card_id: 'sample-1' })] });
+        tdyState.job = 'approve'; tdyState.data = smp; host.innerHTML = _tdySmmHtml(me, smp, 'Rings');
+        out.sampleWord = host.querySelector('.tdy-rw .tdy-b').textContent;
+        host.querySelector('.tdy-rw .tdy-open').click();
+        tdyState.data = data;
+        window.open = realOpen;
+        out.opened = opened;
+
+        // 2b) An editor's rows: changes asked first, then the soonest due date, with the day in words.
+        const ed = { names: data.names, done: [], urgent: [], open: [del('Video 10', 'todo', { due_date: iso(1) }), del('Video 2', 'todo', { due_date: iso(1) }), del('none', 'todo', { due_date: null }), del('late', 'todo', { due_date: iso(0) }), del('asked', 'tweak', { due_date: iso(9) })] };
+        host.innerHTML = _tdyEditorHtml({ first: 'Casey', editor: true }, ed, 'List');
+        out.editor = [...host.querySelectorAll('.tdy-rw')].map(n => n.querySelector('.tdy-tt').textContent + ':' + ((n.querySelector('.tdy-dp') || {}).textContent || ''));
+
+        // 2c) What was asked, on the editor's rows: read from the card, per part, only for rows with changes asked.
+        const note = (id, body, at, extra) => Object.assign({ id, body, created_at: '2026-12-' + at + 'T10:00:00Z', is_tweak: true, done: false }, extra);
+        const asked6 = [
+          del('w-video', 'tweak', { team: 'video', card_id: 'c1' }), del('w-thumb', 'tweak', { team: 'graphics', card_id: 'c1' }), del('w-sample', 'tweak', { team: 'video', card_id: 's1', origin: 'samples' }),
+          del('w-trial', 'tweak', { team: 'video', card_id: 'c1', trialAsk: ['A'], trialWord: 'Version' }), del('w-doing', 'in_progress', { team: 'video', card_id: 'c1' }), del('w-other', 'tweak', { team: 'video', card_id: 'c2' })
+        ];
+        const wordReads = [];
+        window.fetch = url => { const u = decodeURIComponent(String(url)); wordReads.push(u); return Promise.resolve({ ok: true, json: async () => /sample_reviews/.test(u)
+          ? [{ id: 's1', client: 'fixture', video_tweaks: JSON.stringify([note('x', 'https://example.com/clip\n\nMatch this look', '02')]) }]
+          : [{ id: 'c1', client: 'fixture', graphic_tweaks: JSON.stringify([note('g', '<b>Bigger</b> title ' + 'and more '.repeat(20), '03')]),
+            video_tweaks: JSON.stringify([note('old', 'An older one', '01'), note('new', 'Cut the first three seconds.\nThen the rest', '04'), note('done', 'Already done', '05', { done: true }),
+              note('gone', 'Deleted words', '06', { deleted: true }), note('hid', 'Hidden words', '07', { hidden: true }), note('talk', 'Just a comment', '08', { is_tweak: false }),
+              { id: 'reply', parent_id: 'new', body: 'On it', created_at: '2026-12-09T10:00:00Z' }]) },
+          { id: 'c2', client: 'someone-else', video_tweaks: JSON.stringify([note('z', 'Not this client', '04')]) }] }); };
+        const words = await _tdyTweakWords(asked6);
+        out.wordReads = wordReads;
+        window.fetch = () => Promise.reject(new Error('down'));
+        out.wordsDown = await _tdyTweakWords(asked6);
+        window.fetch = realFetch;
+        const wd = { names: data.names, done: [], urgent: [], open: asked6, words };
+        host.innerHTML = _tdyEditorHtml({ first: 'Casey', editor: true }, wd, 'List');
+        out.words = Object.fromEntries([...host.querySelectorAll('.tdy-rw')].map(n => [n.querySelector('.tdy-tt').textContent.replace('Item ', ''), [...n.querySelectorAll('.tdy-ask > *')].map(x => x.textContent).join(' | ')]));
+        // One line each, inside the row, and the count is never the part that is cut.
+        out.wordsFit = [...host.querySelectorAll('.tdy-ask')].every(n => { const q = n.getBoundingClientRect(), w = n.parentElement.getBoundingClientRect(), b = n.querySelector('b'); return q.height < 24 && q.right <= w.right + 1 && (!b || b.getBoundingClientRect().right <= w.right + 1); })
+          && document.documentElement.scrollWidth <= innerWidth + 1;
+        host.innerHTML = _tdyEditorHtml({ first: 'Casey', editor: true }, Object.assign({}, wd, { open: [asked6[0]] }), 'Deck');
+        out.deckWords = (host.querySelector('.tdy-cd.c1 .tdy-ask') || {}).textContent;
+        delete wd.words;
+        host.innerHTML = _tdyEditorHtml({ first: 'Casey', editor: true }, wd, 'List');
+        out.noWords = host.querySelectorAll('.tdy-rw').length + ' ' + host.querySelectorAll('.tdy-ask').length;
 
         // 3) Colour bands, read from the real computed styles.
         tdyState.job = 'approve';
@@ -103,9 +167,21 @@ function check(cond, msg) { console.log((cond ? 'PASS ' : 'FAIL ') + msg); if (!
         check(r.captions.join() === 'Post p2,Post p5,Post p4,Post p1,Post p3', 'Captions to write: soonest first, no date last (' + r.captions.join() + ')');
         check(r.links.join() === r.captions.join(), 'Missing links is date sorted too (' + r.links.join() + ')');
         check(r.schedule.join() === 'Post p7,Post p6', 'To schedule: soonest first (' + r.schedule.join() + ')');
+        check(r.noDay.join() === 'n1 2026-12-05T10:00:00Z' && r.noDayAsked.length === 2 && /or=\(scheduled_date\.is\.null,scheduled_date\.eq\.\)/.test(r.noDayAsked[0]), 'No date yet: finished posts without a day, ready since the last approval (' + r.noDay.join() + ')');
+        check(r.undated.join() === 'Post u3,Post u1,Post u2' && r.since.slice(0, 2).every(t => /^Ready since .*\d/.test(t)) && r.since[2] === 'No date', 'No date yet: the longest waiting first (' + r.since.join() + ')');
+        check(r.opened.length === 2 && /u3/.test(r.opened[0]), 'pressing a row opens its card');
+        check(r.sampleWord === 'Open sample' && /sample-reviews\/fixture\/sample-1$/.test(r.opened[1]), 'a sample opens in Samples (' + r.sampleWord + ', ' + r.opened[1] + ')');
+        check(/^Item asked:Due .*\d,Item late:Due today,Item Video 2:Due tomorrow,Item Video 10:Due tomorrow,Item none:$/.test(r.editor.join()), 'an editor sees the due day, soonest first, and the same order every time (' + r.editor.join() + ')');
+        check(r.words['w-video'] === '\u201cCut the first three seconds.\u201d | and 1 more', 'an editor reads the newest open request and how many more; done, deleted, hidden notes, comments and answers are left out (' + r.words['w-video'] + ')');
+        check(/^\u201c<b>Bigger<\/b> title .*\u2026\u201d$/.test(r.words['w-thumb']) && r.words['w-thumb'].length <= 92, 'a thumbnail reads its own words, as plain text, cut when long');
+        check(r.words['w-sample'] === '\u201cMatch this look\u201d', 'a sample too, past a bare link (' + r.words['w-sample'] + ')');
+        check(r.words['w-trial'] === '' && r.words['w-doing'] === '' && r.words['w-other'] === '', 'no words on a trial row, on work without changes asked, or from another client\'s card');
+        check(r.wordReads.length === 2 && r.wordReads.some(u => /calendar_posts\?.*id=in\.\(c1,c2\)/.test(u)) && r.wordReads.some(u => /sample_reviews\?.*id=in\.\(s1\)/.test(u)), 'two reads, only for the cards asked about');
+        check(JSON.stringify(r.wordsDown) === '{}' && r.noWords === '6 0', 'a failed read leaves the rows as they were');
+        check(r.deckWords === '\u201cCut the first three seconds.\u201dand 1 more', 'the deck shows them too (' + r.deckWords + ')');
         check(JSON.stringify(r.bandOf) === JSON.stringify({ m1: 'red', 0: 'red', 1: 'amber', 2: 'amber', 3: 'soon', 7: 'soon', 8: 'later' }), 'bands: overdue and today red, 1-2 days amber, 3-7 neutral, later grey (' + JSON.stringify(r.bandOf) + ')');
         check(r.noDate === 'No date|none', 'no date reads "No date"');
-        check(r.rings.join('|') === 'To approve: 8|Missing links: 5|Captions to write: 5|To schedule: 2|Dates to move: 3', 'rings and counts unchanged (' + r.rings.join('|') + ')');
+        check(r.rings.join('|') === 'To approve: 8|Missing links: 5|Captions to write: 5|To schedule: 2|No date yet: 3|Dates to move: 3', 'rings and counts (' + r.rings.join('|') + ')');
       }
       const byTitle = Object.fromEntries(r.pills.map(p => [p.title, p]));
       check(byTitle['Item a2'].text === 'Today' && byTitle['Item a5'].text === 'Tomorrow' && byTitle['Item a6'].text === 'No date', `${tag}: pills say Today, Tomorrow and No date`);
@@ -114,6 +190,8 @@ function check(cond, msg) { console.log((cond ? 'PASS ' : 'FAIL ') + msg); if (!
       const sample = bands.map(b => r.pills.find(p => p.cls === b));
       check(sample.every(Boolean), `${tag}: each band is on screen`);
       check(new Set(sample.map(p => p.bg + p.fg)).size === 5, `${tag}: the five bands look different from each other`);
+      check(r.rowOpens, `${tag}: the whole row is the button, and its own buttons still work`);
+      check(r.wordsFit, `${tag}: the asked words stay on one line inside the row`);
       check(!r.rowOverflow && !r.pageOverflow, `${tag}: no row or page overflows sideways`);
       if (shots) {
         await page.locator('#tdyRoot').screenshot({ path: path.join(shots, `today-upload-dates-${width === 390 ? '390' : 'desktop'}-${theme}.png`) });

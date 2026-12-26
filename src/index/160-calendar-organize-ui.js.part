@@ -45,7 +45,7 @@ import {
 import {
   _calAutosizeTextareas, _calFlushCardSave, _calForceThumbRefresh, _calLivePreviewThumb, _calOnFieldBlur, _calOpenStatusMenu, _calPrepareSheetMenu,
   _calOnFieldInput, _calRefreshCaption, _calRefreshCaptionsTogether, _calRefreshCardThumb, _calRefreshMediaWarning, _calRenderInlineCard, _calSelectionOverlayHtml,
-  _calStatusSlug, _calThumbSrcBase, _svSaveIndHtml, _calClientThumbLocked, _calClientPartLocked, _calClientUnsent, CAL_CARD_HOME, CAL_CLIENT_LOCKED_WORD
+  _calStatusSlug, _calThumbSrcBase, _svSaveIndHtml, _calClientThumbLocked, _calClientPartLocked, _calClientUnsent, _calNotePlainBase, CAL_CARD_HOME, CAL_CLIENT_LOCKED_WORD
 } from './170-calendar-links-status.js';
 import {
   COMP_LABELS, _calCapGenBtnRefresh, _calCardSelectClick, _calWeekDatesHtml, _calWireDragOnCard, _calWithUndatedReserve,
@@ -3122,6 +3122,7 @@ import { svDatesFollow } from './199-dates-follow.js';
         const moveBucket = _calPendingEdits[id];
         moveBucket._calPriorStatus = moveBucket._calPriorStatus || {};
         if (!('scheduled_date' in moveBucket._calPriorStatus)) moveBucket._calPriorStatus.scheduled_date = priorDate;
+        _calNotePlainBase(id, 'scheduled_date');
         svTypedKeep('cal', calClientSlug(calState.client), id, 'scheduled_date', priorDate, iso);   // a refresh before the save is done keeps the day (137)
         post.scheduled_date = iso;
         post.updated_at = new Date().toISOString();
@@ -5277,7 +5278,7 @@ import { svDatesFollow } from './199-dates-follow.js';
             'Add the missing ' + label + '?',
             'This creates the ' + label + ' for this post, in the same batch as its '
                 + (target === 'graphic' ? 'video' : 'thumbnail')
-                + ', and attaches it to this card. It appears in Production and mirrors to Linear.',
+                + ', and attaches it to this card. It shows in SyncLinear too.',
             () => { _calFillComponentSubmit(pid, target, team, label, siblingId, clientSlug, identity); },
             'Add ' + label);
     }
@@ -5350,9 +5351,7 @@ import { svDatesFollow } from './199-dates-follow.js';
                 'It is in Production, but this card could not be linked to it just yet. Press the button again in a moment and it will finish the job.');
             return;
         }
-        showNotify('Added', result && result.mirror_pending === true
-            ? 'The ' + label + ' is on this post; the Linear mirror is still draining.'
-            : 'The ' + label + ' is on this post.');
+        showNotify('Added', 'The ' + label + ' is on this post.');
     }
     /* Frame.io folder button, the top of the pile. One quick lookup per client,
        reused for every card on that calendar: the brain helper's `folders`
@@ -5382,21 +5381,38 @@ import { svDatesFollow } from './199-dates-follow.js';
         const when = isNaN(d) ? '' : d.toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
         return [String(row.name || '').trim(), when].filter(Boolean).join(', ');
     }
+    const _calFolderTasks = p => [p.video_deliverable_id, p.graphic_deliverable_id].map(id => String(id || '').trim()).filter(Boolean);
+    /* One folder of one card (24 Dec 2026). Its own batch comes first. When that batch has none saved, the client's newest
+       one is still offered, and the row says that it belongs to another batch. `kind` is 'raw' or 'frame'. */
+    function _calFolderOf(p, entry, kind) {
+        const mine = _calFolderTasks(p).map(id => (entry.batches || {})[(entry.tasks || {})[id]]).filter(Boolean);
+        const own = mine.find(batch => batch[kind]);
+        if (own) return { url: own[kind], tip: 'This card\'s batch: ' + _calFolderOrigin(own) };
+        const url = (kind === 'raw' ? entry.raw : entry.url) || '', from = kind === 'raw' ? entry.rawFrom : entry.urlFrom;
+        if (!url || !from) return { url };
+        return { url, from: (mine.length ? 'other batch: ' : '') + from,
+            tip: (mine.length ? 'This card\'s batch has no folder saved. This is the latest one of the client: ' : 'Latest saved folder: ') + from };
+    }
     function _calFrameFolderEnsure(name) {
         const cur = _calFrameFolders[name];
-        if (cur && (cur.busy || Date.now() - cur.at < (cur.ok ? _CAL_FRAME_FOLDER_TTL : _CAL_FRAME_FOLDER_RETRY))) return cur;
+        // The work items of the cards on screen: a card made since the last answer asks again.
+        const taskIds = name !== calState.client ? [] : [...new Set((calState.posts || []).flatMap(_calFolderTasks))];
+        const news = !!cur && taskIds.some(id => !cur.asked.has(id));
+        if (cur && (cur.busy || !news && Date.now() - cur.at < (cur.ok ? _CAL_FRAME_FOLDER_TTL : _CAL_FRAME_FOLDER_RETRY))) return cur;
         // Keep showing the last answer while a fresh one is fetched; a failed
         // fetch keeps it too.
-        const entry = _calFrameFolders[name] = { busy: true, url: cur ? cur.url : '', raw: cur ? cur.raw : '', urlFrom: cur ? cur.urlFrom : '', rawFrom: cur ? cur.rawFrom : '', at: Date.now(), ok: cur ? cur.ok : false };
+        const entry = _calFrameFolders[name] = { busy: true, url: cur ? cur.url : '', raw: cur ? cur.raw : '', urlFrom: cur ? cur.urlFrom : '', rawFrom: cur ? cur.rawFrom : '', tasks: cur ? cur.tasks : {}, batches: cur ? cur.batches : {}, asked: new Set(taskIds), at: Date.now(), ok: cur ? cur.ok : false };
         const url = CAL_SUPABASE_URL + '/functions/v1/brain';
-        let before = entry.url + '|' + entry.raw;
+        const before = JSON.stringify([entry.url, entry.raw, entry.tasks, entry.batches]);
         fetch(url, {
             method: 'POST',
             headers: _syncviewEfHeaders({ 'Content-Type': 'application/json', 'X-Syncview-Actor': 'SyncView', 'X-Syncview-Role': 'smm', 'X-Syncview-Source': 'brain' }, url),
-            body: JSON.stringify({ action: 'folders', clientName: calClientSlug(name) })
+            body: JSON.stringify({ action: 'folders', clientName: calClientSlug(name), taskIds })
         }).then(async r => {
             const j = await r.json().catch(() => ({}));
             if (!r.ok || !j.ok) throw new Error(j.error || ('HTTP ' + r.status));
+            entry.tasks = j.tasks || {};
+            entry.batches = j.batches || {};
             entry.url = _calFramePick(j.frame);
             entry.raw = _calFramePick(j.raw);
             entry.urlFrom = _calFolderOrigin(_calFramePickRow(j.frame));
@@ -5405,7 +5421,7 @@ import { svDatesFollow } from './199-dates-follow.js';
         }).catch(() => { entry.ok = false; })
           .then(() => {
               entry.busy = false; entry.at = Date.now();
-              if (entry.url + '|' + entry.raw !== before && calState.client === name) {
+              if (JSON.stringify([entry.url, entry.raw, entry.tasks, entry.batches]) !== before && calState.client === name) {
                   _calRenderBody({ preserveScroll: true, skipIfUnchanged: true });
                   _calFilesMenuRefresh();
               }
@@ -5416,8 +5432,8 @@ import { svDatesFollow } from './199-dates-follow.js';
        2026-10). One small menu per card, built on open, listing the four links
        an editor reaches for. Where each one lives:
          Filming plan       filming_plans.doc_url, per client (_fpLinkForClient)
-         Raw footage folder brain `folders` -> raw[], per client (above)
-         Frame folder       brain `folders` -> frame[], per client (above)
+         Raw footage folder brain `folders` -> the card's own batch, or the client's newest (_calFolderOf, above)
+         Frame folder       the same
          Thumbnail file     the card's own thumbnail_url
          Thumbnail folder   the Drive folder that file is in (thumbnail_folder_url, resolved by thumbnail-folder-resolve;
                             moved here from the Thumbnail row's own folder icon, owner 2026-11-01)
@@ -5465,17 +5481,18 @@ import { svDatesFollow } from './199-dates-follow.js';
         const p = (calState.posts || []).find(x => String(x.id) === String(pid)) || {};
         const entry = _calFrameFolders[calState.client] || {};
         const thumb = String(p.thumbnail_url || '').trim().split(/\s+/)[0] || '';
+        const raw = _calFolderOf(p, entry, 'raw'), frame = _calFolderOf(p, entry, 'frame');
         const rows = [
             ['plan', 'Filming plan', _calFilesPlanUrl()],
-            ['raw', 'Raw footage folder', entry.raw || ''],
-            ['frame', 'Frame folder', entry.url || ''],
+            ['raw', 'Raw footage folder', raw.url],
+            ['frame', 'Frame folder', frame.url],
             ['thumb', 'Thumbnail file', /^https?:\/\//i.test(thumb) ? thumb : ''],
             ['thumbfolder', 'Thumbnail folder', _calThumbnailFolderUrl(p, p.thumbnail_url)],
         ];
         const I = _CAL_FILES_ICONS;
-        const origin = { frame: entry.urlFrom || '', raw: entry.rawFrom || '' };
+        const folder = { raw, frame };
         const items = rows.map(([k, label, url]) => url
-            ? `<a class="dropdown-item cal-files-item" role="menuitem" data-files-kind="${k}" href="${_calEscAttr(url)}" target="_blank" rel="noopener" onclick="_calCloseFilesMenu()"${origin[k] ? ` data-tip="${_calEscAttr('Latest saved folder: ' + origin[k])}"` : ''}>${I[k]}<span>${label}${origin[k] ? `<span class="cal-files-from"> · ${_calEsc(origin[k])}</span>` : ''}</span>${I.ext}</a>`
+            ? `<a class="dropdown-item cal-files-item" role="menuitem" data-files-kind="${k}" href="${_calEscAttr(url)}" target="_blank" rel="noopener" onclick="_calCloseFilesMenu()"${folder[k]?.tip ? ` data-tip="${_calEscAttr(folder[k].tip)}"` : ''}>${I[k]}<span>${label}${folder[k]?.from ? `<span class="cal-files-from"> · ${_calEsc(folder[k].from)}</span>` : ''}</span>${I.ext}</a>`
             : `<span class="dropdown-item cal-files-item is-missing" role="menuitem" aria-disabled="true" tabindex="-1" data-files-kind="${k}">${I[k]}<span>${label}</span><span class="cal-files-miss">not linked yet</span></span>`).join('');
         return `<div class="cal-org-sec">Files</div>${items}`;
     }

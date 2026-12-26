@@ -14,7 +14,7 @@ const body = splitModuleFragment(Buffer.from(src, 'utf8')).body.toString('utf8')
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
 const store = {};
 const fetched = [];
-const retried = [];
+const retried = [], stillAsked = [];
 let identity = null;
 const sandbox = {
   window: {}, document: { addEventListener() {} }, localStorage: { getItem: k => (k in store ? store[k] : null), setItem: (k, v) => { store[k] = String(v); }, removeItem: k => { delete store[k]; } },
@@ -23,6 +23,7 @@ const sandbox = {
   _syncviewStaffIdentityForHeaders: () => identity, svCurrentClients: () => new Map(), svClientKey: x => x, svScopeMode: () => 'all', svSmmCurrentClients: () => [], svRosterEntryFor: () => null,
   _calEsc: esc, _calEscAttr: esc, _calSmmMediaGap: p => (p.asset_url ? null : { video: true }), _svSkel: c => `<div class="sv-skeleton ${c || ''}"></div>`,
   svCardsNotOut: async () => null, svCardPostRetry: (...a) => { retried.push(a); }, svNotOutWords: nets => ({ nets: nets.map(n => ({ tiktok: 'TikTok', instagram: 'Instagram' })[n.name]).join(' and '), when: 'today 9:00 AM', why: nets.map(n => n.error).filter(Boolean).join(' ') }),
+  svPostStillGoes: (...a) => { stillAsked.push(a); },
   _srpState: {}, console, _syncviewStaffCan: () => true,
 };
 vm.createContext(sandbox);
@@ -76,6 +77,26 @@ ok(capIds.join(',') === 'c3,c4', 'Captions to write skips cards whose caption is
   api.tdyState.data = day; api.tdyState.who = 'x';
   api._tdyGoAct({ stopPropagation() {}, preventDefault() {}, currentTarget: {} }, 'again', 'fixture', 'n1');
   ok(retried.length === 1 && retried[0][0] === 'Fixture Client' && retried[0][1] === 'n1' && retried[0][2].side === 'tiktok', 'Try again opens the Post page on that card, on the side that failed');
+  api.tdyState.data = null; api.tdyState.who = '';
+}
+
+// STILL GOING OUT (Sidney, 25 Dec 2026): a change was asked after the post was made, and the old version still goes out.
+{
+  const due = new Date(Date.now() + 5 * 3600e3).toISOString();
+  const f = { still: true, client: 'fixture', id: 's1', name: 'Fixture <b>', date: soon, by: 'client', text: 'Please <i>change', nets: [{ name: 'instagram', side: 'instagram', status: 'scheduled', due }] };
+  const p = { id: 's1', client: 'fixture', name: 'Fixture <b>', scheduled_date: soon, status: 'Tweaks Needed', caption: 'x', asset_url: 'x', video_status: 'Tweaks Needed', graphic_status: 'Approved', caption_status: 'Approved' };
+  const day = { ...smm, open: [], posts: [p], scope: ['fixture'], notOut: [f] }, keys = d => api._tdyJobs(d).map(j => j.key).join();
+  ok(/^still,approve/.test(keys(day)) && !/failed/.test(keys(day)), 'it is the first ring, and not under "Didn\'t go out"');
+  ok(!/still/.test(keys({ ...day, scope: ['other'] })) && !/still/.test(keys({ ...day, notOut: [{ ...f, nets: [{ ...f.nets[0], due: now }] }] })), "not another account manager's, and not once its hour has passed");
+  api.tdyState.job = '';
+  const html = paints(() => api._tdySmmHtml(me, day, 'Rings'), 'the ring and its row paint');
+  ok(/>Still going out</.test(html) && /Client: Please &#60;i&#62;change/.test(html) && !/<i>change/.test(html) && />Let it go out</.test(html) && />Cancel post</.test(html), "the row has the client's words, as text, and both answers");
+  const s = api._tdyGoState(p, {}, null, f);
+  ok(s.head === 'Changes asked' && /^Still goes out/.test(s.sub) && s.tone === 'r' && s.act === 'stop', 'Going out says it too');
+  api.tdyState.data = day; api.tdyState.who = 'x';
+  const ev = { stopPropagation() {}, preventDefault() {}, currentTarget: {} };
+  api._tdyGoAct(ev, 'stop', 'fixture', 's1'); api._tdyGoAct(ev, 'letgo', 'fixture', 's1');
+  ok(stillAsked.length === 2 && stillAsked[0][0].id === 's1' && stillAsked[0][1] === false && stillAsked[1][1] === true, 'Cancel post asks first; Let it go out is the answer itself');
   api.tdyState.data = null; api.tdyState.who = '';
 }
 

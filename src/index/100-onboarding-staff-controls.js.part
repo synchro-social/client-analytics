@@ -1247,6 +1247,7 @@ import { WL_FILTERS_KEY, wlState } from './066-core-workload-state.js';
     const SYNCVIEW_CLIENT_ENTRY_PROTOCOL = 'syncview-client-entry-v1';
     const CLIENT_REVIEW_LINK_URL = CAL_SUPABASE_URL + '/functions/v1/client-review-link';
     const STAFF_KEY_VERIFY_URL = CAL_SUPABASE_URL + '/functions/v1/key-verify';
+    const SV_CAR_KEPT_KEY = 'syncview_carousel_covers_v1';   // 191 fills it
     const THUMBNAIL_FOLDER_RESOLVE_EF_URL = CAL_SUPABASE_URL + '/functions/v1/thumbnail-folder-resolve';
     const THUMBNAIL_REVISION_READ_EF_URL = CAL_SUPABASE_URL + '/functions/v1/thumbnail-revision-read';
     const SMM_WEEKLY_REPORTS_URL = CAL_SUPABASE_URL + '/functions/v1/smm-weekly-reports';
@@ -1584,6 +1585,9 @@ import { WL_FILTERS_KEY, wlState } from './066-core-workload-state.js';
             }
         } catch (e) {}
     }
+    /* A robot with its own password is on the team list too, under a name that ends in "Robot" (docs/ops/STAFF_SIGN_IN.md).
+       It is nobody to pick, so the lists of people leave it out; its name still shows on what it did. */
+    const svIsRobotName = name => /\brobot$/i.test(String(name || '').trim());
     async function _syncviewStaffRoster() {
         if (_syncviewStaffRosterCache) return _syncviewStaffRosterCache;
         const url = CAL_SUPABASE_URL + '/rest/v1/team_members?active=eq.true&select=id,name,role,team&order=name.asc';
@@ -1696,6 +1700,8 @@ import { WL_FILTERS_KEY, wlState } from './066-core-workload-state.js';
         } catch (e) {}
     }
     function _syncviewStaffPurgeSensitiveState() {
+        try { if (typeof window.svCarouselForget === 'function') window.svCarouselForget(); } catch (e) {}   // first, so a late answer can't save the covers again
+        try { localStorage.removeItem(SV_CAR_KEPT_KEY); } catch (e) {}
         svCodesClose();   // a fresh emergency code may be on screen
         try { const wl = svAreaApi('workload'); if (wl) wl.purgePlanSensitiveState(); } catch (e) {}   // in-memory only; nothing loaded before Workload runs
         // Workload's filters name a client and an editor. They are kept for the tab, so they go here, also when Workload never opened.
@@ -1936,7 +1942,7 @@ import { WL_FILTERS_KEY, wlState } from './066-core-workload-state.js';
     function _syncviewRenderStaffIdentityForm(overlay, roster, entry, google, moving) {
         const current = _syncviewStaffIdentityLoad();
         const selectedId = current && current.member ? String(current.member.id || '') : '';
-        const memberItems = [{ value: '', label: 'Choose your name' }].concat(roster.map(member => ({ value: String(member.id), label: String(member.name) })));
+        const memberItems = [{ value: '', label: 'Choose your name' }].concat(roster.filter(member => !svIsRobotName(member.name)).map(member => ({ value: String(member.id), label: String(member.name) })));
         const memberSelectHtml = _ccSelectHtml('staffIdentityMember', memberItems, selectedId, 'Choose your name');
         overlay.innerHTML = '<form class="staff-auth-card" id="staffIdentityForm" role="dialog" aria-modal="true" aria-labelledby="staffIdentityTitle" aria-describedby="staffIdentityIntro staffIdentitySecure">'
             + _syncviewStaffAuthTopHtml(entry)
@@ -2582,7 +2588,7 @@ export {
   CAPTION_PROMPTS_SAVE_EF_URL, CLIENT_REVIEW_LINK_URL,
   CLIENT_TOKEN_VERIFY_URL, OB_VARIANT, PTO_API_TIMEOUT_MS,
   PTO_EF_URL, PTO_FLAG_KEY, SMM_WEEKLY_REPORTS_URL, _svReadWithRetry, SYNCVIEW_CLIENT_ENTRY_PROTOCOL,
-  THUMBNAIL_FOLDER_RESOLVE_EF_URL, THUMBNAIL_REVISION_READ_EF_URL, THUMBNAIL_TITLE_PROMPTS_EF_URL, URGENT_KASPER_SLACK_URL,
+  SV_CAR_KEPT_KEY, THUMBNAIL_FOLDER_RESOLVE_EF_URL, THUMBNAIL_REVISION_READ_EF_URL, THUMBNAIL_TITLE_PROMPTS_EF_URL, URGENT_KASPER_SLACK_URL,
   WORKLOAD_LINEAR_URL, WORKLOAD_PLAN_URL, _obEsc, _obPost, _obReached, _obSetDraftKey, _obSetSubIdKey,
   _obSetVariant, _obZoom, _ptoAdminOverviewGeneration, _ptoAdminState, _ptoAttr, _ptoBlockWrites,
   _ptoEsc, _ptoFlagChannel, _ptoFlagGeneration, _ptoFlagPromise, _ptoFlagValue,
@@ -2596,6 +2602,6 @@ export {
   _syncviewStaffCan, _syncviewStaffEligible, _syncviewStaffGateRequired,
   _syncviewStaffIdentityBoot, _syncviewStaffIdentityClear, _syncviewStaffIdentityForHeaders, _syncviewStaffRoster,
   _syncviewStaffIdentityLoad, _syncviewStaffIdentitySignature, _syncviewStaffIdentityValid,
-  _syncviewStaffRoleLabel, _syncviewStaffRoleValue, _syncviewStaffVerificationEpoch,
+  _syncviewStaffRoleLabel, _syncviewStaffRoleValue, _syncviewStaffVerificationEpoch, svIsRobotName,
   mountOnboardingView, renderOnboardingView
 };

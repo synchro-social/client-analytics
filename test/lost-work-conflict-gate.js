@@ -22,12 +22,20 @@ let failures = 0;
 const ok = (c, m) => { console.log((c ? '  ok  ' : 'FAIL  ') + m); if (!c) failures++; };
 
 ok(/const CAL_TEXT_FIELDS = \['caption', 'name', 'cta', 'caption_alt', 'youtube_title'\];/.test(src)
-  && /const CAL_CONFLICT_FIELDS = \[\.\.\.CAL_TEXT_FIELDS, 'video_status', 'graphic_status', 'caption_status', 'title_status'\];/.test(src),
-  'covers both captions, title, call to action and four component statuses, nothing else');
+  && /const CAL_PLAIN_FIELDS = \['scheduled_date', 'asset_url', 'thumbnail_url', 'platforms'\];/.test(src)
+  && /const CAL_CONFLICT_FIELDS = \[\.\.\.CAL_TEXT_FIELDS, \.\.\.CAL_PLAIN_FIELDS, 'video_status', 'graphic_status', 'caption_status', 'title_status'\];/.test(src),
+  'covers both captions, title, call to action, the day, both links, the platforms and four component statuses, nothing else');
 const gate = (src.match(/async function _calConflictGate\([\s\S]*?\n    \}\n/) || [''])[0];
 ok(gate.length > 500, 'gate found');
 // Since 23 Dec 2026 (OPEN_REPAIRS 919) also a status this person pressed just before: that one landed late, nobody else set it.
-ok(/_calNormForCompare\(theirs\) === _calNormForCompare\(mine\) \|\| _calNormForCompare\(theirs\) === _calNormForCompare\(base\)\s*\|\| \(\/_status\$\/\.test\(f\) && svTypedMine\('cal', slug, pid, f, theirs\)\)\) return;/.test(gate), 'no notice when the server value equals mine, what the person was looking at, or their own press before this one');
+ok(/says\(f, theirs\) === says\(f, mine\) \|\| says\(f, theirs\) === says\(f, base\)\s*\|\| \(!CAL_TEXT_FIELDS\.includes\(f\) && svTypedMine\('cal', slug, pid, f, theirs\)\)\) return;/.test(gate), 'no notice when the server value equals mine, what the person was looking at, or their own press before this one');
+ok(/const says = \(f, v\) => f === 'scheduled_date' \? String\(v \?\? ''\)\.slice\(0, 10\) : _calNormForCompare\(v\);/.test(gate), 'a day is compared as a day, everything else as text');
+// Every place that sets one of the four without a box to type in says what the card showed before it.
+for (const [file, fn, field] of [['160-calendar-organize-ui', '_calMovePostToDate', 'scheduled_date'], ['198-pick-several', '_pickStageDay', 'scheduled_date'], ['130-calendar-model-cache', '_calTogglePostPlatform', 'platforms']]) {
+  const body = (stripComments(fs.readFileSync(path.join(ROOT, 'src/index/' + file + '.js.part'), 'utf8')).match(new RegExp('function ' + fn + '\\([\\s\\S]*?\\n    \\}\\n')) || [''])[0];
+  const at = body.search(new RegExp("_calNotePlainBase\\([\\w.]+, '" + field + "'\\)")), set = body.search(new RegExp('post\\.' + field + ' = '));
+  ok(at > 0 && set > at, fn + ' notes what the card showed before it changes the ' + field);
+}
 // The one mention is after the question is asked (OPEN_REPAIRS 924): with nothing left to save, the card stops looking newer than the server's.
 ok((gate.match(/updated_at/g) || []).length === 1 && / post\.updated_at = post\._baseAt;/.test(gate), 'the gate never compares updated_at');
 ok(/const fresh = real\.length \? await _calFreshFields/.test(gate) && /if \(fresh\) \{/.test(gate), 'a missing fresh read holds nothing (save proceeds)');

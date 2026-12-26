@@ -230,7 +230,8 @@ import { wlState } from './066-core-workload-state.js';
                 if (on) {
                     if (!_fphDisconnectedCopy.has(line)) _fphDisconnectedCopy.set(line, [...line.childNodes].filter(node => node !== warning));
                     // Since L1 the account links itself once it is connected in Post for Me (OPEN_REPAIRS 653).
-                    const guidance = ' Connect it in Post for Me: it links itself here within the hour.';
+                    // A LinkedIn account is the exception: a person links it.
+                    const guidance = /LinkedIn/.test(warning.textContent) ? ' Connect it in Post for Me, then ask Sidney to link it.' : ' Connect it in Post for Me: it links itself here within the hour.';
                     // The Open Post for Me link (plan row N1) stays beside the shorter phone wording.
                     const link = line.querySelector('.tk-pfm-link');
                     const tail = link ? ' ' : '';

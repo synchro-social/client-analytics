@@ -269,6 +269,10 @@ async function start(browser, origin, opts = {}) {
     await t.open(); await t.tick(0);
     await p.click('input[name="calNativeSource"][value="type"]', { force: true });
     expect(!await t.onPlan() && await t.button() === 'Create post', 'P6: typing is one press away');
+    await p.click('#calNativePostCountUp');
+    expect(await t.button() === 'Create 2 posts', 'P6: two typed posts: the button counts them (' + await t.button() + ')');
+    await p.click('#calNativePostCountDown');
+    expect(await t.button() === 'Create post', 'P6: back to one');
     await p.fill('.cal-native-name-input', 'Typed by hand');
     await p.click('input[name="calNativeSource"][value="plan"]', { force: true });
     expect((await t.ticked()).join() === '0', 'P6: the ticks waited');

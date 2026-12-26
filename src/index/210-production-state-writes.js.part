@@ -1095,26 +1095,52 @@ import { SXR_CACHE_PREFIX } from './270-samples-model.js';
                 // no concurrent burst at all.
                 const keysetParams = cleanParams.split('&')
                     .filter(p => p && !/^order=/.test(p)).join('&');
-                let cursor = '';
-                for (let page = 0; page < cap; page++) {
-                    const url = CAL_SUPABASE_URL + '/rest/v1/' + table
-                        + '?select=' + encodeURIComponent(select)
-                        + '&limit=' + limit
-                        + '&order=' + encodeURIComponent(keysetColumn) + '.asc'
-                        + (cursor ? '&' + encodeURIComponent(keysetColumn) + '=gt.' + encodeURIComponent(cursor) : '')
-                        + (keysetParams ? '&' + keysetParams : '');
-                    const batch = await _prodRestPage(url, table, page);
-                    if (!Array.isArray(batch)) return rows;
-                    rows.push(...batch);
-                    if (batch.length < limit) return rows;
-                    const last = batch[batch.length - 1];
-                    const next = String(last && last[keysetColumn] == null ? '' : last[keysetColumn]);
-                    // A page that cannot advance the cursor would loop forever;
-                    // fail loudly instead of silently truncating the projection.
-                    if (!next || next === cursor) throw new Error(table + ' keyset read stalled');
-                    cursor = next;
-                }
-                throw new Error(table + ' read exceeded pagination cap');
+                const column = encodeURIComponent(keysetColumn);
+                // One walk over the ids from `from` (included) up to `to` (not included); '' is an open end.
+                const walk = async (from, to) => {
+                    const found = [];
+                    let cursor = '';
+                    for (let page = 0; page < cap; page++) {
+                        const url = CAL_SUPABASE_URL + '/rest/v1/' + table
+                            + '?select=' + encodeURIComponent(select)
+                            + '&limit=' + limit
+                            + '&order=' + column + '.asc'
+                            + (cursor ? '&' + column + '=gt.' + encodeURIComponent(cursor) : from ? '&' + column + '=gte.' + from : '')
+                            + (to ? '&' + column + '=lt.' + to : '')
+                            + (keysetParams ? '&' + keysetParams : '');
+                        const batch = await _prodRestPage(url, table, page);
+                        if (!Array.isArray(batch)) return found;
+                        found.push(...batch);
+                        if (batch.length < limit) return found;
+                        const last = batch[batch.length - 1];
+                        const next = String(last && last[keysetColumn] == null ? '' : last[keysetColumn]);
+                        // A page that cannot advance the cursor would loop forever;
+                        // fail loudly instead of silently truncating the projection.
+                        if (!next || next === cursor) throw new Error(table + ' keyset read stalled');
+                        cursor = next;
+                    }
+                    throw new Error(table + ' read exceeded pagination cap');
+                };
+                const cuts = options.cuts || [];
+                if (!cuts.length) return walk('', '');
+                /* SIDE BY SIDE, each walk over its own stretch of ids (24 Dec 2026). One walk had to wait for block one
+                   before it could ask for block two, and from Argentina every wait is a trip to Ohio: three blocks of live
+                   items took 2.9 s. This is not the burst described above. There every page made the database work
+                   through the whole list again; here each stretch reads its own rows only, so all of them together cost
+                   less than the one walk did, whose every page worked through everything after it. A stretch that has
+                   grown past one page simply walks on. */
+                const parts = [];
+                let at = 0;
+                const lane = async () => {
+                    while (at <= cuts.length) {
+                        const i = at++;
+                        parts[i] = await walk(cuts[i - 1] || '', cuts[i] || '');
+                    }
+                };
+                await Promise.all(Array.from({ length: Math.min(options.wide || cuts.length + 1, cuts.length + 1) }, lane));
+                const seen = new Map();   // the stretches never overlap; a row answered twice all the same counts once
+                for (const row of parts.flat()) seen.set(row && row[keysetColumn], row);
+                return [...seen.values()];
             }
             const pageUrl = page => {
                 const offset = page * limit;
@@ -1155,6 +1181,14 @@ import { SXR_CACHE_PREFIX } from './270-samples-model.js';
            _prodCacheBatchColumns) and the one the preserve path already knows
            how to refill. */
         const PROD_BATCH_SELECT = 'id,client_slug,team,name,color,status,sort_key,created_by,created_at,updated_at,linear_parent_ids';
+        /* Where the big lists are cut to be read side by side (_prodRestRows). An id is a word and then random digits and
+           letters (`b1_d_` and `b1_b_` are what came over from Linear and grow no more, `del_` and `bat_` are ours), so a cut
+           halfway the digits is halfway the rows. Counted 24 Dec 2026: 505 to 835 live items a stretch, 600 to 820
+           finished ones, 410 to 700 batches. An id of any other shape falls in one of the stretches too. The <head> has the
+           first two lists as a copy (test/synclinear-early-read.js). */
+        const PROD_LIVE_CUTS = ['b1_d_8', 'del_', 'del_5', 'del_a'];
+        const PROD_BATCH_CUTS = ['b1_b_8', 'bat_', 'bat_8'];
+        const PROD_FINISHED_CUTS = ['b1_d_3', 'b1_d_5', 'b1_d_8', 'b1_d_b', 'b1_d_d', 'del_', 'del_4', 'del_8', 'del_c'];
         /* The description is NOT in the boot read. It is read per batch, when
            that parent's panel opens (`_prodEnsureDescription`), the way a
            deliverable's `brief` already is. Measured 2026-09-08: 1,688 batches
@@ -1168,9 +1202,13 @@ import { SXR_CACHE_PREFIX } from './270-samples-model.js';
         async function _prodBrowserProjectionRows(select, params) {
             // A save that landed while this read was under way is newer than its answer.
             const readAt = Date.now();
+            const walk = { keysetColumn: 'id' };
+            if (params === PROD_LIVE_FILTER) walk.cuts = PROD_LIVE_CUTS;
+            // Nobody is waiting for the finished ones: four at a time leaves room for what the person does meanwhile.
+            else if (params === PROD_TERMINAL_FILTER) { walk.cuts = PROD_FINISHED_CUTS; walk.wide = 4; }
             const fresh = rows => _prodReceiptsOver(rows, readAt);
             try {
-                return fresh(await _prodRestRows('production_deliverables_browser_v1', select, params, 1000, 50, { keysetColumn: 'id' }));
+                return fresh(await _prodRestRows('production_deliverables_browser_v1', select, params, 1000, 50, walk));
             } catch (error) {
                 const missing = error && error.status === 400 && error.code === '42703'
                     && ['raw_attribution_project_id', 'raw_attribution_native_epoch'].some(field =>
@@ -1179,7 +1217,7 @@ import { SXR_CACHE_PREFIX } from './270-samples-model.js';
                 // Retain the safe view and pagination. Missing native proof stays missing.
                 const compatible = select.split(',').filter(field =>
                     field !== 'raw_attribution_project_id' && field !== 'raw_attribution_native_epoch').join(',');
-                return fresh(await _prodRestRows('production_deliverables_browser_v1', compatible, params, 1000, 50, { keysetColumn: 'id' }));
+                return fresh(await _prodRestRows('production_deliverables_browser_v1', compatible, params, 1000, 50, walk));
             }
         }
         async function _prodLoadDeliverableProjection(filterParams) {
@@ -2883,7 +2921,7 @@ import { SXR_CACHE_PREFIX } from './270-samples-model.js';
             const file = state.assets && state.assets.deliverable_file || {};
             const none = state.status === 'ready' && state.complete === true && file.state === 'missing' && !String(file.url || '').trim()
                 && !_prodSavesLink(issue, 'deliverable_file');   // one that was pasted a moment ago goes first
-            return none ? { ok: false, issue, guidance: String(file.guidance || 'Add the thumbnail link in Files first.') } : { ok: true, issue, guidance: '' };
+            return none ? { ok: false, issue, guidance: 'You will be asked for the thumbnail link.' } : { ok: true, issue, guidance: '' };
         }
         function _prodRawHasAny(raw, keys) {
             const stack = raw && typeof raw === 'object' ? [raw] : [];
@@ -3383,7 +3421,7 @@ import { SXR_CACHE_PREFIX } from './270-samples-model.js';
     });
 export {
   PROD_ASSET_SPECS, PROD_ATTRIBUTION_CONFLICT, PROD_ATTRIBUTION_NEEDS,
-  PROD_BATCH_DESCRIPTION_SELECT, PROD_BATCH_SELECT, PROD_WAITS_APPROVAL,
+  PROD_BATCH_CUTS, PROD_BATCH_DESCRIPTION_SELECT, PROD_BATCH_SELECT, PROD_WAITS_APPROVAL,
   PROD_COMMENTS_EF_URL, PROD_COMMENTS_PAGE_SIZE, PROD_COMMENTS_READ_TIMEOUT_MS,
   PROD_CREATED_STATUS, PROD_CREATE_CLOSED_TEXT, PROD_CREATE_DRAFT_KEY,
   PROD_CREATIVE_ASSIGNEE_BOUND_OPERATIONS, PROD_CREATIVE_STATUS_TRANSITIONS,

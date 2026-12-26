@@ -2216,7 +2216,8 @@ import {
         if (!targetKey) {
             return _writeUiClassifyTargetless('calendar', component, meta);
         }
-        const repair = meta && meta.linearOnly ? null
+        // taskOnly: no card save follows, so there is nothing to repair, and a kept row would send this status again later.
+        const repair = meta && (meta.linearOnly || meta.taskOnly) ? null
             : (meta && meta.repairRecord ? meta.repairRecord : _writeUiBuildSourceRepair('calendar', 'status', meta));
         /* A push made from inside a background replay (OPEN_REPAIRS 724) runs under the lock that replay already
            holds for this card. Without its owner the push asked for the same lock again and waited on itself. */
@@ -2233,8 +2234,7 @@ import {
                     requestId: _writeUiIntentId('calendar', 'status', [
                         meta && meta.post && meta.post.id, component, nativeStatus,
                         meta && meta.sourceEditedAt || Date.now()
-                    ]),
-                    recentAuthority: meta && meta.repairLane === 'kasper-calendar'
+                    ])
                 }, repair);
         };
         // Keep the stored chain live while returning the real acknowledgement
@@ -2393,7 +2393,6 @@ import {
                     issue: url, nativeId,
                     sourceEditedAt: meta && meta.comment && (meta.comment.updated_at || meta.comment.created_at || meta.comment.editedAt || meta.comment.createdAt),
                     requestId: _writeUiIntentId('calendar', 'comment', [nativeCommentId]),
-                    recentAuthority: meta && meta.repairLane === 'kasper-calendar',
                     waitOnline: (meta && meta.waitOnline) || false,
                     comment: {
                         body: txt,

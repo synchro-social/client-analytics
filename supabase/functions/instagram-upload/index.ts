@@ -21,7 +21,9 @@
 //   POST { action: "card_posts", cardClient }        { ok, cards: { id: [...] } }  for the Calendar: how the newest
 //                                                    post from each of this client's cards went, per network, both queues
 //   POST { action: "failed_cards" }                 { ok, cards: [{ client, id, name, date, nets }] }  for Today: every
-//                                                    client's cards whose post did not go out, with why
+//                                                    client's cards whose post did not go out, with why; and
+//                                                    changed: [...], those with a newer change request whose post still goes out
+//   POST { action: "let_go", cardClient, cardId }   { ok, posts }           those posts go out as they are: not told again
 //   POST { action: "card_scheduled", side, id }      { ok, moved, why? }    that post's card: Approved parts to Scheduled
 //   POST { action: "card_unscheduled", side, id }    { ok, moved, why? }    that post was cancelled: those parts back to Approved
 //   (a create from a card that already has a post on one of its networks answers 409 card_already_out, with `nets`;
@@ -43,7 +45,7 @@ import {
   platformMismatch, publicRow, refreshCandidates,
 } from "./logic.mjs";
 import {
-  alreadyOut, alreadyOutBody, CARD_FIELDS, cardPosts, cardRef, cardSlug, cardTries, failedCards, FAILED_DAYS, moveBack, moveToScheduled, networksOf, noteMoved,
+  alreadyOut, alreadyOutBody, CARD_FIELDS, cardPosts, cardRef, cardSlug, cardTries, CHANGED_FIELDS, changedCards, failedCards, FAILED_DAYS, letGo, moveBack, moveToScheduled, networksOf, noteMoved,
 } from "../_shared/card-upload.mjs";
 import { createPost, findPost, wantsFind } from "../_shared/pfm-once.mjs";
 import { settleTiktokInTable } from "../_shared/tiktok-settle.mjs";
@@ -121,6 +123,24 @@ Deno.serve(withStaffPass(async (req) => {
     ]);
     if (past.error) throw past.error;
     return accountHealth(acct.ok ? acct.data : null, past.data || []);
+  };
+
+  // For Today: posts still to go out from cards on which a change was asked after the post was made (changedCards).
+  const stillGoingOut = async (now: number) => {
+    const [ig, tk] = await Promise.all([["instagram_uploads", "options"], ["tiktok_uploads", "options_json"]].map(async ([table, key]) => {
+      const { data, error } = await db.from(table).select("*").not(`${key}->>card_id`, "is", null).eq("status", "scheduled")
+        .gt("scheduled_for", new Date(now).toISOString()).order("scheduled_for", { ascending: true }).limit(500);
+      if (error) throw error;
+      return data || [];
+    }));
+    const ids = [...new Set([...ig.map((r: any) => clean(r.options.card_id)), ...tk.map((r: any) => clean(r.options_json.card_id))])];
+    const cards: any[] = [];
+    for (let i = 0; i < ids.length; i += 100) {
+      const { data, error } = await db.from("calendar_posts").select(CHANGED_FIELDS.join(",")).in("id", ids.slice(i, i + 100));
+      if (error) throw error;
+      cards.push(...(data || []));
+    }
+    return changedCards(ig, tk, cards, now);
   };
 
   try {
@@ -278,8 +298,10 @@ Deno.serve(withStaffPass(async (req) => {
         if (error) throw error;
         return (data || []).filter((r: any) => Math.max(Date.parse(r.scheduled_for) || 0, Date.parse(r.created_at) || 0) > due);
       })));
+      // A list of its own: when it cannot be read, the failed posts are told all the same, and the page keeps what it knew.
+      const changed = await stillGoingOut(now).catch((e) => { console.error("still going out not read", e?.message || e); return undefined; });
       const ids = [...new Set(failed.flatMap((rows, i) => rows.map((r: any) => clean(r[QUEUES[i][1]].card_id))))].slice(0, 200);
-      if (!ids.length) return json({ ok: true, cards: [] });
+      if (!ids.length) return json({ ok: true, cards: [], changed });
       // Every try from those cards: one that went out after the failed one ends it.
       const [cards, ...tries] = await Promise.all([
         db.from("calendar_posts").select("client,id,name,status,scheduled_date").in("id", ids),
@@ -294,7 +316,13 @@ Deno.serve(withStaffPass(async (req) => {
         ...lost(tk).map(async (r: any) => { fresh.set(r.id, await settleTiktokInTable(db, r, ask).then((x) => x.row)); }),
       ]);
       const settled = (rows: any[]) => rows.map((r: any) => fresh.get(r.id) || r);
-      return json({ ok: true, cards: failedCards(settled(ig), settled(tk), cards.data || [], now) });
+      return json({ ok: true, cards: failedCards(settled(ig), settled(tk), cards.data || [], now), changed });
+    }
+
+    if (action === "let_go") {
+      const ref = cardRef(body);
+      if (!ref.card_id) return json({ ok: false, error: "cardClient and cardId required" }, 400);
+      return json({ ok: true, posts: await letGo(db, ref, Date.now()) });
     }
 
     // A post made from a card, or cancelled: its parts go to Scheduled, or back to Approved.

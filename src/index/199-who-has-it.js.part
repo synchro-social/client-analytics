@@ -2,7 +2,8 @@ import { CAL_SUPABASE_ANON_KEY, CAL_SUPABASE_URL, _syncviewStaffRoster } from '.
 import { _calNormStatus } from './120-calendar-flags-write-repair.js';
 import { _calPillDisplayStatus, calState } from './130-calendar-model-cache.js';
 import { _calEsc, _calEscAttr, svAssigneeWords } from './131-core-html.js';
-import { COMP_LABELS } from './180-calendar-native-post-media.js';
+import { _calCompStatusLabel } from './160-calendar-organize-ui.js';
+import { COMP_LABELS, _calTileBarsSync } from './180-calendar-native-post-media.js';
 import { _isClientLink } from './260-production-refresh-boot.js';
     /* WHO HAS IT (Sidney, 24 Dec 2026, picked from drawings): on the team's Sheet the status bars of a card start with a
        small icon for the part and then the person who has it, or "Nobody yet". The status stays on the right, always.
@@ -10,10 +11,16 @@ import { _isClientLink } from './260-production-refresh-boot.js';
          - Until the name is known, or when the person has left the roster, the word stands there as before.
          - One small read for the parts on screen, 30 seconds apart at the most; the last names are kept in this browser,
            so a calendar opens with them. Staff only: a client link never draws these bars.
-       The window over a video and the small cards of Month and Week keep the dot and the word. */
+       The window over a video and the small cards of Month and Week keep the dot and the word.
+
+       TO DO (24 Dec 2026): a card has one word, In Progress, for work that waits and for work that somebody is doing. The
+       same read brings the task's own status, so every status bar of the team says "To do" until somebody starts. Words
+       only: what the card stores stays In Progress, and a task that was not read yet keeps that word. */
     const WHO_FRESH_MS = 30000;
     const WHO_KEY = 'syncview_who_has_it_v1';
+    const WHO_STATE_KEY = 'syncview_who_state_v1';
     const WHO_KEEP = 400;
+    const WHO_WAITS = new Set(['triage', 'backlog', 'todo']), WHO_BEGUN = new Set(['in_progress', 'tweak']);
     const WHO_MAKING = new Set(['In Progress', 'Tweaks Needed']);
     const WHO_ID = { video: 'video_deliverable_id', graphic: 'graphic_deliverable_id' };
     const _whoSvg = inner => `<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round" aria-hidden="true">${inner}</svg>`;
@@ -23,6 +30,7 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         caption: _whoSvg('<path d="M2 4h12M2 8h12M2 12h7.5"/>'),
     };
     let _whoRows = null;           // work item -> [name on the card, name in full]; ['', ''] is nobody, null somebody we can't name
+    let _whoStates = null;         // work item -> the task's own status
     let _whoAt = 0, _whoBusy = false, _whoTimer = 0;
     const _whoAsked = new Set();   // the parts drawn since the last read
     const _whoRead = new Set();    // the parts that read answered
@@ -31,6 +39,10 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         if (_whoRows) return _whoRows;
         try { _whoRows = new Map(JSON.parse(localStorage.getItem(WHO_KEY) || '[]')); } catch (e) { _whoRows = new Map(); }
         return _whoRows;
+    }
+    function _whoState(id) {
+        if (!_whoStates) { try { _whoStates = new Map(JSON.parse(localStorage.getItem(WHO_STATE_KEY) || '[]')); } catch (e) { _whoStates = new Map(); } }
+        return _whoStates.get(id);
     }
     // "Maximo" is enough on a card. A bot keeps its whole name, and two people with one first name get their initial.
     function _whoShort(person, roster) {
@@ -63,6 +75,34 @@ import { _isClientLink } from './260-production-refresh-boot.js';
     const svWhoHtml = (p, c) => `<span class="cal-who">${_whoInner(_whoWords(p, c), c)}</span>`;
     const svWhoNobody = (p, c) => { const id = _whoId(p, c), who = id && _whoKnown().get(id); return !!who && !who[0]; };
 
+    // Nobody started this part yet. A bar that asks is a part to read, on the small cards and in the video window too.
+    function svWhoWaits(p, c) {
+        const id = _isClientLink ? '' : _whoId(p, c);
+        if (!id || _calNormStatus(p[c + '_status'] || 'In Progress') !== 'In Progress') return false;
+        _whoAsked.add(id);
+        _whoSoon();
+        return WHO_WAITS.has(_whoState(id));
+    }
+    // The card says In Progress and somebody just made that true: the bar follows at once, the next read confirms it.
+    function svWhoStarted(p, c, started = true) {
+        const id = _whoId(p, c);
+        if (!id) return;
+        _whoState(id);
+        _whoStates.set(id, started ? 'in_progress' : 'todo');
+        svWhoPaint(p.id);
+        _calTileBarsSync(p);
+    }
+    // "Maximo has already started the video. ", for the question before a post is archived; '' when nobody did.
+    function svWhoBegun(p) {
+        const by = new Map();
+        for (const c of ['video', 'graphic']) {
+            const id = p ? _whoId(p, c) : '', who = id && _whoKnown().get(id), name = who && who[0] || '';
+            if (id && WHO_BEGUN.has(_whoState(id))) by.set(name, [...(by.get(name) || []), 'the ' + COMP_LABELS[c].toLowerCase()]);
+        }
+        return [...by].map(([name, parts]) => name ? name + ' has already started ' + parts.join(' and ') + '. '
+            : 'Work on ' + parts.join(' and ') + ' has already started. ').join('');
+    }
+
     /* Puts what is known now into the bars that are on screen; also called when a card's status changed under it (170, 190). */
     function svWhoPaint(pid) {
         document.querySelectorAll('.cal-fld-substatus-wrap > button > .cal-who').forEach(lead => {
@@ -73,6 +113,17 @@ import { _isClientLink } from './260-production-refresh-boot.js';
             if ((who ? who.join() : '') !== (name ? name.textContent + ',' + name.dataset.tip : '')) lead.innerHTML = _whoInner(who, c);
             lead.parentNode.classList.toggle('is-nobody', svWhoNobody(p, c));
         });
+        document.querySelectorAll('.cal-fld-substatus-wrap[data-substatus-pid]:not(.is-small) > button').forEach(bar => {
+            const { substatusPid: at, substatusComp: c } = bar.parentNode.dataset, label = bar.querySelector('.cal-fld-substatus-label');
+            const p = pid != null && pid !== at ? null : calState.posts.find(post => post.id === at);
+            if (!p || !label) return;
+            const waits = svWhoWaits(p, c), was = bar.classList.contains('is-waiting');
+            bar.classList.toggle('is-waiting', waits);
+            if (!waits && !was) return;
+            label.textContent = waits ? 'To do' : _calCompStatusLabel(p, c, _calNormStatus(p[c + '_status'] || 'In Progress'));
+            label.dataset.tip = label.textContent;
+        });
+        if (pid == null) document.querySelectorAll('.cal-tile[data-preview-post]').forEach(tile => _calTileBarsSync(calState.posts.find(post => post.id === tile.dataset.previewPost)));
     }
 
     function _whoSoon() {
@@ -93,19 +144,25 @@ import { _isClientLink } from './260-production-refresh-boot.js';
             const parts = [];
             for (let i = 0; i < ids.length; i += 80) parts.push(ids.slice(i, i + 80));
             const [roster, ...lists] = await Promise.all([_syncviewStaffRoster(), ...parts.map(async some => {
-                const r = await fetch(CAL_SUPABASE_URL + '/rest/v1/production_deliverables_browser_v1?select=id,assignee_id,created_at&id=in.(' + some.map(encodeURIComponent).join(',') + ')',
+                const r = await fetch(CAL_SUPABASE_URL + '/rest/v1/production_deliverables_browser_v1?select=id,assignee_id,created_at,status&id=in.(' + some.map(encodeURIComponent).join(',') + ')',
                     { cache: 'no-store', headers: { apikey: CAL_SUPABASE_ANON_KEY, Authorization: 'Bearer ' + CAL_SUPABASE_ANON_KEY, Accept: 'application/json' } });
                 if (!r.ok) throw new Error('who_read_' + r.status);
                 return r.json();
             })]);
             const known = _whoKnown();
+            _whoState('');
             lists.flat().forEach(row => {
                 const person = row.assignee_id && roster.find(one => String(one.id) === String(row.assignee_id));
+                _whoStates.set(String(row.id), String(row.status || ''));
                 known.delete(String(row.id));     // the newest go last, the oldest are forgotten first
                 known.set(String(row.id), !row.assignee_id ? ['', ''] : person ? [_whoShort(person, roster), svAssigneeWords(person.name, person.role, row.created_at)] : null);
             });
             _whoRows = new Map([...known].slice(-WHO_KEEP));
-            try { localStorage.setItem(WHO_KEY, JSON.stringify([..._whoRows])); } catch (e) {}
+            _whoStates = new Map([..._whoStates].filter(([id]) => _whoRows.has(id)));
+            try {
+                localStorage.setItem(WHO_KEY, JSON.stringify([..._whoRows]));
+                localStorage.setItem(WHO_STATE_KEY, JSON.stringify([..._whoStates]));
+            } catch (e) {}
             svWhoPaint();
         } catch (e) { /* what stands there stays */ }
         _whoBusy = false;
@@ -115,4 +172,18 @@ import { _isClientLink } from './260-production-refresh-boot.js';
     document.addEventListener('visibilitychange', () => {
         if (document.visibilityState === 'visible') svWhoPaint();
     });
-export { svWhoHtml, svWhoNobody, svWhoPaint };
+    // Work handed to somebody else changes no card, so nothing redraws and the old name would stay up: look again each minute.
+    setInterval(() => {
+        if (document.visibilityState === 'visible' && document.querySelector('.cal-fld-substatus-wrap .cal-who')) svWhoPaint();
+    }, 60000);
+    /* The first name of who has a part, whatever its status: '' for nobody or somebody we can't name. At once when it is
+       known, else a promise. */
+    function svWhoName(p, c) {
+        const id = String(WHO_ID[c] && p[WHO_ID[c]] || '').trim();
+        if (!id) return '';
+        const first = () => (_whoKnown().get(id) || [''])[0];
+        if (_whoKnown().has(id)) return first();
+        _whoAsked.add(id);
+        return _whoLoad().then(first);
+    }
+export { svWhoBegun, svWhoHtml, svWhoName, svWhoNobody, svWhoPaint, svWhoStarted, svWhoWaits };

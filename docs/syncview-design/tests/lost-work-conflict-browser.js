@@ -22,6 +22,10 @@
  *         only the clock moved, or a different named post landed -> goes through by itself, once
  *         the same name, an unnamed post after another post, a renamed batch -> stops and says so;
  *         the next press in the same window works
+ *   T7  the day, the two links and the platforms                -> the same question, on the card
+ *         in Month a move that lost says so at the bottom, with one button for the person's own day;
+ *         platforms picked by two people are put together, without a question;
+ *         their own quick moves, an undo, and a day they left alone never ask
  */
 const { createEnv, sleep } = require('./lost-work-lib');
 const CARD = '.cal-card[data-pid="p_t1"]';
@@ -31,6 +35,7 @@ const check = (c, m) => { console.log((c ? '  ok  ' : 'FAIL  ') + m); if (!c) fa
 const pick = async (page, nth, slug) => {
   await page.click(CARD + ' .cal-fld-substatus-trigger >> nth=' + nth);
   await page.click('.cal-fld-status-item.cal-fld-status-' + slug);
+  if (slug === 'tweaks-needed') await page.click('.tw-plain');   // it asks what to change first (199-ask-tweak)
 };
 const typeCaption = async (page, text) => { await page.fill(CARD + ' textarea.cal-fld-cap', text); };
 const blurCaption = async (page) => { await page.evaluate(() => document.querySelector('.cal-card[data-pid="p_t1"] textarea.cal-fld-cap').blur()); };
@@ -287,6 +292,140 @@ async function twoTabs() {
     mark = S.log.length; r = await create(A);
     check(r.open && !!r.error && sends(S, mark).length === 1 && videos(S).length === 1, 'T6: an unreadable batch is not retried: ' + JSON.stringify(r));
     check(!A.errors.length, 'T6: no page errors ' + JSON.stringify(A.errors));
+    await S.close();
+  }
+  // ---------------- T7 day, links, platforms ----------------
+  const now = new Date(), day = (n, month = 0) => { const d = new Date(now.getFullYear(), now.getMonth() + month, n, 12); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
+  const dated = async (view) => {
+    const S = await createEnv();
+    S.card('p_t1').scheduled_date = day(10);
+    const B = await S.newPage(); await S.openCalendar(B);
+    if (view) { await B.evaluate(v => onCalViewChange(v), view); await sleep(500); }
+    return { S, B };
+  };
+  const typeLink = async (page, field, text) => {
+    await page.evaluate(([f, v]) => {
+      const el = document.querySelector('.cal-card[data-pid="p_t1"] input[data-fld="' + f + '"]');
+      el.focus(); el.value = v; el.dispatchEvent(new Event('input', { bubbles: true })); el.blur();
+    }, [field, text]);
+  };
+  const linkBox = (page, field) => page.evaluate(f => document.querySelector('.cal-card[data-pid="p_t1"] input[data-fld="' + f + '"]').value, field);
+  const pickDay = (page, iso) => page.evaluate(v => { const el = document.querySelector('.cal-card[data-pid="p_t1"] input[data-fld="scheduled_date"]'); el.value = v; el.dispatchEvent(new Event('change', { bubbles: true })); }, iso);
+  const shownDay = (page) => page.evaluate(() => String(calState.posts.find(p => p.id === 'p_t1').scheduled_date || '').slice(0, 10));
+  const words = (page, iso) => page.evaluate(v => _calDayWords(v), iso);
+  const move = (page, iso) => page.evaluate(v => { _calMovePostToDate('p_t1', v); }, iso);
+  const toasts = (page, from = 0) => page.evaluate(n => window.__seen.filter(s => s.kind === 'toast').slice(n), from);
+  const kept = (page) => page.evaluate(() => Object.keys(localStorage).filter(k => k.startsWith('sv_typed_boxes_v1:')).length);
+  for (const [field, label] of [['asset_url', 'Video link'], ['thumbnail_url', 'Thumbnail link']]) for (const choice of ['mine', 'theirs']) {
+    const { S, B } = await dated(), theirs = 'https://example.invalid/theirs.mp4', mine = 'https://example.invalid/mine.mp4', tag = 'T7/' + field + '/' + choice;
+    S.setCardField('p_t1', { [field]: theirs }, 'teammate');
+    const mark = S.log.length;
+    await typeLink(B, field, mine); await sleep(3000);
+    const text = await banner(B);
+    check(!!text && text.includes(label) && text.includes(theirs) && text.includes(mine), tag + ': the card asks and shows both links (' + text + ')');
+    check(S.card('p_t1')[field] === theirs && !upserts(S, mark).length && (await linkBox(B, field)) === theirs, tag + ': nothing was sent, and the card shows the link that is saved');
+    await typeLink(B, field, theirs); await sleep(1500);
+    check(!!(await banner(B)) && !upserts(S, mark).length, tag + ': leaving the box as it is answers nothing');
+    await B.click(CARD + ' [data-cal-conflict] [data-conflict-' + choice + ']'); await sleep(2500);
+    if (choice === 'theirs') {
+      check(S.card('p_t1')[field] === theirs && /set aside/i.test(await banner(B)), tag + ': theirs stays, and mine can be put back');
+      await B.click(CARD + ' [data-cal-conflict] [data-conflict-restore]'); await sleep(2500);
+    }
+    check(S.card('p_t1')[field] === mine && (await linkBox(B, field)) === mine && (await banner(B)) === null, tag + ': my link is saved and the question is gone (' + S.card('p_t1')[field] + ')');
+    check((await kept(B)) === 0 && !B.errors.length, tag + ': nothing left waiting, no page errors ' + JSON.stringify(B.errors));
+    await S.close();
+  }
+  {
+    // Own typing over several saves, then a link nobody else touched.
+    const { S, B } = await dated();
+    for (const n of [1, 2, 3]) { await typeLink(B, 'asset_url', 'https://example.invalid/own-' + n + '.mp4'); await sleep(n === 1 ? 300 : 1500); }
+    await sleep(2500);
+    check((await banner(B)) === null && S.card('p_t1').asset_url === 'https://example.invalid/own-3.mp4', 'T7: three links of my own in a row: the last one is saved, no question');
+    await S.close();
+  }
+  for (const [name, mineDay] of [['this month', day(20)], ['next month', day(5, 1)]]) {
+    const { S, B } = await dated(), theirs = day(14), tag = 'T7/day on the Sheet, ' + name;
+    S.setCardField('p_t1', { scheduled_date: theirs }, 'teammate');
+    const mark = S.log.length;
+    await pickDay(B, mineDay); await sleep(3000);
+    const text = await banner(B);
+    check(!!text && /Date/.test(text) && text.includes(await words(B, theirs)) && text.includes(await words(B, mineDay)), tag + ': the card stays in view and asks, with both days in words (' + text + ')');
+    check(S.card('p_t1').scheduled_date === theirs && !upserts(S, mark).length && (await shownDay(B)) === theirs, tag + ': nothing was sent and the card is on their day');
+    await B.click(CARD + ' [data-cal-conflict] [data-conflict-mine]'); await sleep(2500);
+    check(S.card('p_t1').scheduled_date === mineDay && (await shownDay(B)) === mineDay && (await banner(B)) === null, tag + ': Keep mine moves it');
+    check((await kept(B)) === 0 && !B.errors.length, tag + ': nothing left waiting, no page errors ' + JSON.stringify(B.errors));
+    await S.close();
+  }
+  {
+    // Picking another day while the card asks is the answer.
+    const { S, B } = await dated();
+    S.setCardField('p_t1', { scheduled_date: day(14) }, 'teammate');
+    await pickDay(B, day(20)); await sleep(3000);
+    await pickDay(B, day(21)); await sleep(3000);
+    check(S.card('p_t1').scheduled_date === day(21) && (await banner(B)) === null, 'T7: another day picked while the card asks is the answer (' + S.card('p_t1').scheduled_date + ')');
+    // The server can say the same day with a time behind it.
+    S.setCardField('p_t1', { scheduled_date: day(21) + 'T00:00:00+00:00' }, 'teammate');
+    await pickDay(B, day(22)); await sleep(3000);
+    check(S.card('p_t1').scheduled_date === day(22) && (await banner(B)) === null, 'T7: the same day written another way is no question');
+    await S.close();
+  }
+  {
+    const { S, B } = await dated('month'), from = (await toasts(B)).length;
+    S.setCardField('p_t1', { scheduled_date: day(14) }, 'teammate');
+    const mark = S.log.length;
+    await move(B, day(20)); await sleep(3000);
+    const last = (await toasts(B, from)).pop();
+    check(/Someone else changed the day/.test(last.a) && last.a.includes(await words(B, day(14))) && last.b === 'Move it to ' + (await words(B, day(20))), 'T7/Month: a move that lost says so, with one button (' + JSON.stringify(last) + ')');
+    check(S.card('p_t1').scheduled_date === day(14) && !upserts(S, mark).length && (await shownDay(B)) === day(14), 'T7/Month: the post is on their day');
+    await B.getByRole('button', { name: last.b }).click(); await sleep(2500);
+    check(S.card('p_t1').scheduled_date === day(20) && (await shownDay(B)) === day(20) && (await kept(B)) === 0, 'T7/Month: the button moves it to mine (' + S.card('p_t1').scheduled_date + ')');
+    check(!B.errors.length, 'T7/Month: no page errors ' + JSON.stringify(B.errors));
+    // My own quick moves, the first save still on its way, then Undo.
+    const n = (await toasts(B)).length;
+    S.behave['cal-upsert'] = { delay: 1500, times: 1 };
+    await move(B, day(21)); await sleep(400); await move(B, day(22)); await sleep(4500);
+    check(S.card('p_t1').scheduled_date === day(22), 'T7/Month: two quick moves of my own: the last one counts (' + S.card('p_t1').scheduled_date + ')');
+    await B.getByRole('button', { name: 'Undo' }).click(); await sleep(2500);
+    check(S.card('p_t1').scheduled_date === day(21) && !(await toasts(B, n)).some(t => /Someone else/.test(t.a)), 'T7/Month: Undo goes back one, and nothing of my own is taken for somebody else\'s');
+    await S.close();
+  }
+  {
+    // Several moved at once with Select: one message for those that lost, and one button for them all.
+    const S = await createEnv();
+    Object.assign(S.card('p_t1'), { scheduled_date: day(10) });
+    for (const n of [2, 3]) S.cards.push({ ...S.card('p_t1'), id: 'p_t' + n, name: 'Test card ' + n, order_index: n, video_deliverable_id: '', graphic_deliverable_id: '', scheduled_date: day(10 + n) });
+    const B = await S.newPage(); await S.openCalendar(B);
+    await B.evaluate(() => onCalViewChange('month')); await sleep(500);
+    const from = (await toasts(B)).length;
+    S.setCardField('p_t1', { scheduled_date: day(24) }, 'teammate'); S.setCardField('p_t2', { scheduled_date: day(25) }, 'teammate');
+    await B.evaluate(([a, b, c]) => { _calMovePostToDate('p_t1', a); _calMovePostToDate('p_t2', b); _calMovePostToDate('p_t3', c); }, [day(16), day(17), day(18)]); await sleep(3500);
+    const said = (await toasts(B, from)).filter(t => /someone else/i.test(t.a));
+    check(said.length === 1 && /^2 posts/.test(said[0].a) && S.card('p_t3').scheduled_date === day(18) && S.card('p_t1').scheduled_date === day(24), 'T7: of three moved, the two that lost are one message, and the third is saved (' + JSON.stringify(said) + ')');
+    await B.getByRole('button', { name: 'Use my days' }).click(); await sleep(3000);
+    check(S.card('p_t1').scheduled_date === day(16) && S.card('p_t2').scheduled_date === day(17), 'T7: one press puts both on my days');
+    await S.close();
+  }
+  {
+    const { S, B } = await dated(), toggle = k => B.evaluate(key => _calTogglePostPlatform(null, 'p_t1', key), k);
+    const lit = () => B.evaluate(() => [...document.querySelectorAll('[data-platforms-strip="p_t1"] .is-active')].map(b => b.dataset.platform).sort().join());
+    await B.evaluate(() => { calState.settings = Object.assign({}, calState.settings, { enabled_platforms: ['instagram', 'tiktok', 'youtube', 'facebook'] }); _calRenderBody(); });
+    S.setCardField('p_t1', { platforms: 'instagram,tiktok' }, 'teammate');
+    await toggle('youtube'); await sleep(3500);
+    check(S.card('p_t1').platforms.split(',').sort().join() === 'instagram,tiktok,youtube' && (await lit()) === 'instagram,tiktok,youtube' && (await banner(B)) === null, 'T7: both people\'s platforms are kept, no question (' + S.card('p_t1').platforms + ')');
+    S.setCardField('p_t1', { platforms: 'instagram,tiktok,youtube,facebook' }, 'teammate');
+    await toggle('instagram'); await toggle('tiktok'); await sleep(3500);
+    check(S.card('p_t1').platforms.split(',').sort().join() === 'facebook,youtube' && (await lit()) === 'facebook,youtube', 'T7: what I took off is off, what they added stays (' + S.card('p_t1').platforms + ')');
+    check((await kept(B)) === 0 && !B.errors.length, 'T7: platforms: nothing left waiting, no page errors ' + JSON.stringify(B.errors));
+    await S.close();
+  }
+  {
+    // A refresh while the card asks: it asks again, and theirs is still what is saved.
+    const { S, B } = await dated();
+    S.setCardField('p_t1', { asset_url: 'https://example.invalid/theirs.mp4' }, 'teammate');
+    await typeLink(B, 'asset_url', 'https://example.invalid/mine.mp4'); await sleep(3000);
+    await S.openCalendar(B); await sleep(1500);
+    const asked = await B.evaluate(() => { const o = document.querySelector('#confirmOverlay.active'); return o ? o.textContent.replace(/\s+/g, ' ') : ''; });
+    check(/mine\.mp4/.test(asked) && /theirs\.mp4/.test(asked) && S.card('p_t1').asset_url === 'https://example.invalid/theirs.mp4', 'T7: refreshed before answering: the page asks again (' + asked.slice(0, 200) + ')');
     await S.close();
   }
   if (failures.length) { console.error('\nlost-work-conflict: ' + failures.length + ' FAILED\n- ' + failures.join('\n- ')); process.exit(1); }
