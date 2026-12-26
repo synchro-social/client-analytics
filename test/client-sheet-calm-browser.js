@@ -34,6 +34,7 @@ const OK = 'Client Approval';
 const cards = () => [
   card('c_all', 1, 'Everything to review', [OK, OK, OK]),
   card('c_mix', 2, 'Video being changed', ['Tweaks Needed', OK, OK], { cta: 'Save this for later.' }),
+  card('c_team', 4, 'Still with the team', ['In Progress', 'Kasper Approval', 'For SMM Approval'], { caption: 'One more line of the caption.\n\n'.repeat(14) }),
   card('c_done', 3, 'Scheduled already', ['Scheduled', 'Scheduled', 'Scheduled']),
 ];
 
@@ -101,6 +102,31 @@ async function answers(t) {
   expect(!t.errors.length, 'no page errors (' + t.errors.slice(0, 2).join(' | ') + ')');
 }
 
+// Every step inside the team is "In progress" to a client; the colour must not say which one it is.
+async function oneColour(t) {
+  const seen = await t.page.evaluate(() => [...document.querySelectorAll('.cal-card[data-pid="c_team"] [data-comp-pill]')].map(e => { const s = getComputedStyle(e); return e.textContent + ' ' + s.color + ' ' + s.backgroundColor + ' ' + s.borderColor; }));
+  expect(seen.length === 3 && new Set(seen.map(x => x.replace(/^[^:]*: /, ''))).size === 1, 'three different steps inside the team look the same to a client (' + seen.join(' | ') + ')');
+}
+
+// On a short window, writing a caption leaves its Send button on the page (it was cut off under the box).
+async function shortCaption(browser, origin) {
+  const list = cards().map(c => c.id === 'c_all' ? Object.assign(c, { video_status: 'Approved', graphic_status: 'Approved', caption: 'One more line of the caption.\n\n'.repeat(14) }) : c);
+  for (const [width, height, least] of [[1366, 650, 76], [1366, 600, 76], [1440, 900, 250]]) {
+    const t = await visit(browser, origin, { width, height, state: { cards: list, upserts: [], gateway: [], flagReads: 0, orient: 'p', writeDelay: 0, writeFail: 0, native: {}, receipts: {}, writeAttempts: 0 } });
+    await t.page.evaluate(() => onCalViewChange('review'));
+    await until(() => shown(t), x => /Everything to review/.test(x.title) && x.step === 'caption');
+    await t.page.locator('#svReviewStage #editBtn').click();
+    await t.page.locator('#svReviewStage .cap-edit textarea').waitFor();
+    await sleep(500);
+    const box = await stage(t, r => {
+      const e = r.querySelector('.cap-edit'), card = e.closest('.tcard').getBoundingClientRect(), b = [...e.querySelectorAll('.row button')].map(x => x.getBoundingClientRect());
+      return { n: b.length, under: Math.round(Math.max(...b.map(x => x.bottom)) - Math.min(card.bottom, innerHeight)), tall: Math.round(e.querySelector('textarea').getBoundingClientRect().height) };
+    });
+    expect(box.n >= 2 && box.under <= 0 && box.tall >= least, 'editing a caption at ' + width + 'x' + height + ': the buttons are whole and the box is tall enough (' + JSON.stringify(box) + ')');
+    await t.ctx.close();
+  }
+}
+
 (async () => {
   const server = await serveStatic();
   const origin = 'http://127.0.0.1:' + server.address().port;
@@ -109,8 +135,10 @@ async function answers(t) {
     const t = await size(browser, origin, 'computer');
     const years = await t.page.evaluate(y => [_calFmtDateShort((y + 1) + '-01-04'), _calFmtDateShort(''), _calFmtDateShort(y + '-03-09')], YEAR);
     expect(years[0] === words(YEAR + 1, 0, 4) + ' ' + (YEAR + 1) && years[1] === '' && years[2] === words(YEAR, 2, 9), 'another year is said, this one is not (' + years.join(' | ') + ')');
+    await oneColour(t);
     await answers(t);
     await t.ctx.close();
+    await shortCaption(browser, origin);
     await (await size(browser, origin, 'computer dark', null, true)).ctx.close();
     for (const width of [320, 390]) await (await size(browser, origin, 'phone ' + width, { width, height: 844, context: { isMobile: true, hasTouch: true } })).ctx.close();
     await (await size(browser, origin, 'tablet', { width: 820, height: 1180 })).ctx.close();

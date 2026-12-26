@@ -3987,7 +3987,8 @@ import { svDatesFollow } from './199-dates-follow.js';
                 ? 'N/A'
                 : stored;
             if (clientHideInProgress && !_CAL_CLIENT_READY_STATES.has(cs)) return '';
-            const slug = _calStatusSlug(cs);
+            // The colour says no more than the words: every step inside the team is "In progress" to a client, in one colour, as on Month (180).
+            const slug = _calStatusSlug(_isClientLink && _calStatusLabel(cs) === 'In progress' ? 'In Progress' : cs);
             const label = COMP_LABELS[c] + ': ' + (out && cs === 'Scheduled' ? 'On trial' : _calCompStatusLabel(p, c, cs));
             return `<span class="cal-review-sub-pill cal-fld-status-${slug}" data-comp-pill="${c}" data-tip="${_calEscAttr(label)}">${_calEsc(label)}</span>`;
         }).join('');
