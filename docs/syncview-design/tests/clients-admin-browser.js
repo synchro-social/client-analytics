@@ -509,6 +509,9 @@ const measure = page => page.evaluate(() => {
       s.ctl.hand.refuse = 'gone'; await p.click('#caHandSave');
       await p.waitForFunction(() => /No answer came back/.test((document.querySelector('.ca-ho .ca-msg') || {}).innerText || ''), null, { timeout: 8000 }).catch(() => failures.push(`${label}: no answer is not told`));
       s.ctl.hand.refuse = '';
+      // The message shows while the saved list is still being read back, and the day and the button are locked until it
+      // is in. A day set by script in that moment is ignored, as it should be, so wait for the lock to open first.
+      await p.waitForFunction(() => { const b = document.getElementById('caHandSave'); return b && !b.disabled; }, null, { timeout: 8000 });
       await p.evaluate(v => { const i = document.getElementById('caHandStart'); i.value = v; i.dispatchEvent(new Event('change', { bubbles: true })); }, day(9));
       const before = sent().length;
       await p.evaluate(() => { const b = document.getElementById('caHandSave'); b.click(); b.click(); });
