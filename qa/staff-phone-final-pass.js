@@ -435,15 +435,12 @@ async function verify(page, name, width, theme) {
       await chip.tap();await page.locator('#wlPopover.open').waitFor();
       assert.equal(await page.locator('#wlPopover .workload-popover-item').count(),count,'Post context retains the native group count and destination');
       assert.equal(await page.evaluate(()=>wlState.popoverAnchor.dataset.wlParentId),parent,'Post context must not redirect its native action');
-      const desktopCount=await page.evaluate(()=>{
-        const chip=wlState.popoverAnchor,source=chip.dataset.wlSource==='tweaks'?wlState.tweaksNeeded:chip.dataset.wlSource==='inprogress'?wlState.nowWorking:wlState.overdue;
-        return source.filter(s=>s.assigneeId===chip.dataset.wlAssigneeId && s.clientName===chip.dataset.wlClient).length;
-      });
-      await page.setViewportSize({width:1440,height:900});
-      await page.waitForFunction(count=>document.querySelectorAll('#wlPopover .workload-popover-item').length===count,desktopCount);
-      assert.equal(await page.locator('#wlPopover .workload-popover-item').count(),desktopCount,'Desktop restores its original client rollup');
-      await page.setViewportSize({width,height:heightFor(width,arg('height'))});
-      await page.waitForFunction(count=>document.querySelectorAll('#wlPopover .workload-popover-item').length===count,count);
+      // The window lists what its chip counts at every width. Until 26 Dec 2026 a computer listed all of the client's
+      // posts under a chip that counts, and links to, one of them: a "2" opened 3.
+      for(const size of [{width:1440,height:900},{width,height:heightFor(width,arg('height'))}]) {
+        await page.setViewportSize(size);await settle(page);
+        assert.equal(await page.locator('#wlPopover .workload-popover-item').count(),count,'The window lists what the chip counts, also after the width changes');
+      }
       await page.keyboard.press('Escape');
     }
     // Wait for the desktop layout to drop the phone labels (a fixed 150 ms raced a busy runner); still fails if they stay.
