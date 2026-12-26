@@ -9,6 +9,8 @@
     "scrapped-clip-closes-tasks-postgres.js",
     "card-file-reaches-task-postgres.js",
     "card-saves-whole-postgres.js",
+    "calendar-samples-postgres.js",
+    "calendar-samples.js",
     "early-warnings.js",
     "staff-usage.js",
     "safety-checks.js",
@@ -2383,6 +2385,14 @@
       "ci": "representative"
     },
     {
+      "file": "pick-several-undo-bad-line-browser.js",
+      "route": "isolated_browser",
+      "required_for_release": true,
+      "required_inputs": "Installed repository Playwright and Chromium; every backend call answered locally, fictional test client and cards, no hosted credentials. Undo of several posts at once, pressed without internet or while the save it undoes is lost on the way, leaves the posts as they were before the change, on the server and on screen.",
+      "reproduce": "node test/pick-several-undo-bad-line-browser.js (after repository Playwright/Chromium setup)",
+      "ci": "representative"
+    },
+    {
       "file": "admin-pages-bad-moments-browser.js",
       "route": "isolated_browser",
       "required_for_release": true,
@@ -2852,6 +2862,14 @@
       "required_for_release": true,
       "required_inputs": "Installed repository Playwright and Chromium; every backend call answered locally (the shared fixture in test/fixtures/review-stage-fixture.js: fictional client, cards, people and token, with Collaborative mode and an undated card switched on by the test), no hosted credentials and no live data. Checks that on a client link the Sheet's caption, call to action and date are read only (Collaborative mode on or off, review page on or off, at 1440 and 390) and that typing, pasting, dropping, blurring or calling the page's handlers saves nothing, that Month and Week offer no dragging and no Unscheduled list, that Notes still send, that the Sheet's Video button opens the in-app viewer (video left, notes right) when the viewer switch is on and the old link when it is off, and that the staff Calendar is unchanged.",
       "reproduce": "node test/client-calendar-read-only-browser.js (after repository Playwright/Chromium setup)",
+      "ci": "representative"
+    },
+    {
+      "file": "calendar-samples-browser.js",
+      "route": "isolated_browser",
+      "required_for_release": true,
+      "required_inputs": "Installed repository Playwright and Chromium; every backend call answered locally (fictional client, people and cards), no hosted credentials and no live data. Checks that a sample is made from Create Post and marked from its first save, that its card has no day, caption, Scheduled or Posted, that it stays out of Month and Week and in every month's Sheet until approved, that it can be made into a post and back, that the client is told nothing gets posted, and that the Samples page's + points to the calendar for the staff on the calendar_samples switch only.",
+      "reproduce": "node test/calendar-samples-browser.js (after repository Playwright/Chromium setup)",
       "ci": "representative"
     },
     {

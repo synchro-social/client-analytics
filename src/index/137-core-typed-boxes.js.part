@@ -28,12 +28,12 @@ import { _isClientLink } from './260-production-refresh-boot.js';
     const SV_TYPED_SENT_MAX = 6;
     const SV_TYPED_STATUS_FRESH_MS = 10 * 60 * 1000;
     const SV_TYPED_REPAIR_WAIT_MS = 2 * 1000;
-    const _svTypedIsStatus = field => /_status$|^(scheduled_date|color|platforms|hide_creative_direction)$/.test(field);   // picked, not typed
+    const _svTypedIsStatus = field => /_status$|^(scheduled_date|sample|color|platforms|hide_creative_direction)$/.test(field);   // picked, not typed
     const SV_TYPED_BOXES = {
         sxr: { name: 'title', creative_direction: 'creative direction', asset_url: 'video link', thumbnail_url: 'thumbnail link',
             video_status: 'video status', graphic_status: 'thumbnail status', hide_creative_direction: 'choice to show or hide the creative direction' },
         cal: { asset_url: 'video link', thumbnail_url: 'thumbnail link',
-            video_status: 'video status', graphic_status: 'thumbnail status', caption_status: 'caption status', title_status: 'title status', scheduled_date: 'date',
+            video_status: 'video status', graphic_status: 'thumbnail status', caption_status: 'caption status', title_status: 'title status', scheduled_date: 'date', sample: 'sample mark',
             color: 'color', platforms: 'platform choice' },
         // A list of links holds them all; 050 fills the older one-link field from it.
         tpl: { reels_reference_link_list: 'reference reel links', thumbnails_photos_link_list: 'client photos links', thumbnails_canva_link_list: 'Canva links', reels_editor_folder_link: 'editor folder link' }

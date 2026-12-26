@@ -90,7 +90,7 @@ const ctx = {
 };
 vm.createContext(ctx);
 vm.runInContext(
-  grabFunc('_calSetAllSettable') + '\n' + grabFunc('_sxrSetAllSettable') + '\n'
+  grabFunc('_calIsSample') + '\n' + grabFunc('_calSetAllSettable') + '\n' + grabFunc('_sxrSetAllSettable') + '\n'
   + 'this.cal = _calSetAllSettable; this.sxr = _sxrSetAllSettable;', ctx);
 
 const linked = { linear_issue_id: 'https://linear.app/x/issue/VID-1/a' };
@@ -107,6 +107,7 @@ ok(ctx.sxr(bare, 'graphic') === false && ctx.sxr({ graphic_deliverable_id: 'del_
   'and the graphic component resolves its own ids, not the video ones');
 ok(ctx.sxr(null, 'video') === false, 'a missing post is not settable rather than a crash');
 
+ok(ctx.cal({ sample: '1' }, 'caption') === false, 'a sample in the calendar has no caption to set');
 ok(ctx.cal(bare, 'caption') === true,
   'on the calendar, caption stays always-settable: it has no sub-issue and never needed one');
 ok(ctx.cal(nativeOnly, 'video') === true,

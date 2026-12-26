@@ -8,7 +8,7 @@ import { currentNav } from './065-core-nav-intake-state.js';
 import { svTypedKeep } from './137-core-typed-boxes.js';
 import { wlNormalizeClient } from './070-core-client-names.js';
 import {
-  CAL_STATUSES, _calIsTitleReviewOn, _calLoadCommentsField, _calNormStatus, _calTitleEngaged,
+  CAL_STATUSES, _calIsSample, _calIsTitleReviewOn, _calLoadCommentsField, _calNormStatus, _calTitleEngaged,
   _calUpsertFetch, computeOverallStatus, _calHasYtField, _calTitlePillShown
 } from './120-calendar-flags-write-repair.js';
 import { _calShowKasperUrgent, _calUrgentButtonHtml } from './140-calendar-legacy-outbox.js';
@@ -1286,6 +1286,8 @@ import { _isClientLink } from './260-production-refresh-boot.js';
     }
     function _calPostInMonthFilter(p, ym) {
         if (!ym || ym === 'all') return true;
+        // A sample never gets a day: until it is approved it stands in every month, or nobody would see it on the Sheet.
+        if (_calIsSample(p)) return !['Approved', 'Scheduled', 'Posted', 'N/A'].includes(_calNormStatus(p.status));
         const d = String(p && p.scheduled_date || '').slice(0, 7);
         // An undated card has no month, so it must NOT pass a concrete-month
         // filter (otherwise it masquerades under every month at once). It only
@@ -1305,7 +1307,7 @@ import { _isClientLink } from './260-production-refresh-boot.js';
     }
     function _calPostInStatusFilter(p, s) {
         if (!s || s === 'all') return true;
-        return s === 'scheduled' ? _calPostHasDate(p) : !_calPostHasDate(p);
+        return s === 'scheduled' ? _calPostHasDate(p) : !_calPostHasDate(p) && !_calIsSample(p);
     }
     /* Card status filter (STATE_OF_THINGS D3). Filters every Calendar view by
        each card's OVERALL status: the roll-up that p.status already carries

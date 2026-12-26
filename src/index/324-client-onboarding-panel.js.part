@@ -46,7 +46,7 @@ import { _svWait } from './133-core-loading-skeletons.js';
         ['credentials_present', 'Logins saved', 'systems', 'Logins vault', 'Shown as present or missing only.'],
         ['onboarding_form_present', 'Onboarding form answers', 'systems', 'Onboarding forms', 'Older clients may have them as a PDF in Drive.'],
         ['cards_present', 'Calendar cards', 'activity', 'Calendar', ''],
-        ['samples_present', 'Sample reviews', 'activity', 'Samples', ''],
+        ['samples_present', 'Samples', 'activity', 'Calendar', ''],
         ['metrics_present', 'Analytics numbers', 'activity', 'Analytics', ''],
     ];
     // Resources that are saved once and kept (client_resources). No row yet = nobody has checked = unknown.
@@ -229,7 +229,7 @@ import { _svWait } from './133-core-loading-skeletons.js';
         const slug = encodeURIComponent(String(r.slug || '').trim());
         if (slug) {
             if (key === 'cards_present') return { href: '/calendar/' + slug, text: 'Open' };
-            if (key === 'samples_present') return { href: '/sample-reviews/' + slug, text: 'Open' };
+            if (key === 'samples_present') return { href: '/calendar/' + slug, text: 'Open' };
             if (key === 'templates_row_present' || key === 'canva_link_present') return { href: '/templates/' + slug, text: 'Open' };
             if (key === 'onboarding_form_present') return { href: '/onboarding/' + slug, text: 'Open' };
         }

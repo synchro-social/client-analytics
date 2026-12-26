@@ -2194,14 +2194,16 @@ import { svTrialErrorText, svTrialPrimeAll, svTrialRouted, svTrialScrap, svTrial
        rejects when that failed; with `_kasperNoted` on the error the work item has the note, and the card's copy is sent
        again by itself (OPEN_REPAIRS 724). A part with no work item (a trial version's own thumbnail, on a card that has
        none) has nowhere else to send it: the note is saved with the card, like a caption's. */
-    async function _kasperWriteNote(item, comp, note, edits, fits, owner = _writeUiPrincipalKey(), answered) {
+    // `again`: the note is sent until it lands, like his other presses (306), instead of failing at the first lost line. The
+    // repair journal keeps it then anyway, so "not scrapped" was said about a clip that was scrapped a moment later.
+    async function _kasperWriteNote(item, comp, note, edits, fits, owner = _writeUiPrincipalKey(), answered, again) {
         const send = () => _calPostLinearComment(_calLinearUrlFor(item.post, comp), note.body, note.author, {
             post: item.post, component: comp, comment: note, audience: 'internal',
             isTweak: note.is_tweak, round: note.round, clientSlug: item.slug, repairLane: 'kasper-calendar',
             repairEdits: Object.assign({ [comp + '_tweaks']: _calStringifyComments(_calCommentsFor(item.post, comp)) }, edits)
         });
         // `fits`: it waits for a connection like his other presses, and is judged on the card before each new try.
-        const ack = _calCompLinked(item.post, comp) && await (fits ? _kasperSend(send, fits, owner) : send());
+        const ack = _calCompLinked(item.post, comp) && await (fits || again ? _kasperSend(send, fits, owner) : send());
         const noted = !!(ack && ack.native_committed), repair = ack && ack.source_repair;
         _writeUiAdoptRepairAck(item.post, ack);
         try { await _kasperPersistPost(item, { owner, answered, precommitted: noted, refs: repair ? [repair] : [], companions: _writeUiRepairCompanions(repair) }); }
@@ -2358,7 +2360,7 @@ import { svTrialErrorText, svTrialPrimeAll, svTrialRouted, svTrialScrap, svTrial
                refuse it. The row save carries the three N/A parts, as the SMM's N/A does. */
             const edits = { status: item.post.status };
             comps.forEach(c => { edits[c + '_status'] = 'N/A'; });
-            await (noted ? _kasperPersistPost(item, { owner, answered }) : _kasperWriteNote(item, noteComp, note, edits, looks && (turn => looks(comps, turn)), owner, answered));
+            await (noted ? _kasperPersistPost(item, { owner, answered }) : _kasperWriteNote(item, noteComp, note, edits, looks && (turn => looks(comps, turn)), owner, answered, true));
             scrapped = true;
         } catch (e) {
             const sent = !!(e && e._kasperNoted), clash = waits && !!(e && e._kasperConflict);

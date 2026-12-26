@@ -2046,7 +2046,7 @@ import { svDatesFollow } from './199-dates-follow.js';
                       'asset_url','thumbnail_url','thumb_rev','caption','caption_alt','caption_alt_platform','cta',
                       'thumbnail_folder_url','thumbnail_folder_id','thumbnail_file_id','thumbnail_folder_resolved_at',
                       'linear_issue_id','video_deliverable_id','graphic_linear_issue_id','graphic_deliverable_id',
-                      'video_status','graphic_status','caption_status','title_status','youtube_title',
+                      'video_status','graphic_status','caption_status','title_status','youtube_title','sample',
                       'updated_at'];
         for (let i = 0; i < a.length; i++) {
             for (const k of keys) {
@@ -4891,7 +4891,7 @@ import { svDatesFollow } from './199-dates-follow.js';
             // otherwise picking a concrete month empties the reserve pile. Only DATED
             // cards are subject to the month filter.
             .filter(p => p.id === calState.focusPid
-                || (statusFilter === 'unscheduled' && !_calPostHasDate(p))
+                || (statusFilter === 'unscheduled' && _calPostInStatusFilter(p, statusFilter))
                 || _calPostInMonthFilter(p, monthFilter))
             .filter(p => p.id === calState.focusPid || _calPostInStatusFilter(p, statusFilter))
             .filter(p => !_calClientScrapped(p))

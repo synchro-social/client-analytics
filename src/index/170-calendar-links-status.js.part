@@ -7,7 +7,7 @@ import { svThumbZoomOpen, svThumbZoomClose } from './192-thumb-zoom.js';
 import { svCardDownloadBtnHtml } from './193-card-download.js';
 import { showConfirm, showNotify, showToast } from './040-shared-briefs.js';
 import { CAL_SUPABASE_ANON_KEY, CAL_SUPABASE_URL, _svSyncStepper, _syncviewStaffIdentityForHeaders } from './100-onboarding-staff-controls.js';
-import {
+import { _calIsSample,
   CAL_COMPONENTS, CAL_REVIEW_COMPONENTS, CAL_STATUSES, CAL_TITLE_STATUSES,
   WRITE_UI_NO_WORK_ITEM_TEXT, _calClearStaleApprovals, _calNormStatus, _calUpsertFetchPinned,
   _calCardWriteOn, _calPrefetchSaveGuards, _syncviewEfHeaders, _writeUiAdoptRepairAck, _writeUiAdoptReplayStatus, _writeUiAppendRepairRef,
@@ -62,7 +62,7 @@ import { SV_EDITOR_BOT_ID, svAlfredReviewOn, svAlfredStatusList } from './188-re
 import { svTrialCardOn, svTrialCardSaved, svTrialCardStatusHtml, svTrialOneVersionOn, svTrialPostGate, svTrialRouted, svTrialSaving, svTrialStatusSaving, svTrialWinnerStripHtml } from './189-trial-reels-card.js';
 import { svNotesLine, svNotesStatusSync } from './198-notes-status.js';
 import { _writeUiClearSupersededSourceRepair, _writeUiJournalCoversRepairRefs, _writeUiNewSinceRepair, _writeUiJournalFinishing, _writeUiReconcileReplayStatus, _writeUiSourceRepairSuperseded } from './290-samples-writes-review.js';
-import { svCardPostAskCancel, svCardPostEndHtml, svCardPostState } from './198-card-posts.js';
+import { svCardPostsFresh, svCardPostAskCancel, svCardPostEndHtml, svCardPostState } from './198-card-posts.js';
 import { svCardHistoryBtnHtml } from './199-card-history.js';
 import { svDatesFollow } from './199-dates-follow.js';
 import { svTweakBox } from './199-ask-tweak.js';
@@ -245,7 +245,11 @@ import { svWhoHtml, svWhoName, svWhoNobody, svWhoPaint, svWhoStarted, svWhoWaits
         const currentStatus = p.status || 'In Progress';
         const isPosted = String(p.status || '').toLowerCase() === 'posted';
         const sent = isBlank ? null : svCardPostState(p);   // what the Post page did with this card (198)
-        const dateHtml = !editableText
+        // A sample says so where a post has its day, so the card gets no taller. Pressing it makes it a post, for a mistake.
+        const sample = _calIsSample(p);
+        const dateHtml = sample
+            ? `<div class="cal-fld-date-wrap${_isClientLink || ro ? ' is-readonly' : ''}"><${_isClientLink || ro ? 'div' : 'button type="button"'} class="cal-date-chip cal-sample-chip"${_isClientLink || ro ? '' : ` onclick="_calSampleAsk('${pid}',false)" data-tip="The client reviews it like a post. It has no day and is never posted."`}><span class="cal-date-txt">Sample</span></${_isClientLink || ro ? 'div' : 'button'}></div>`
+            : !editableText
             ? `<div class="cal-fld-date-wrap is-readonly">
                         <div class="cal-date-chip${dateFmt ? '' : ' is-empty'}">
                             <svg class="cal-cal-ico" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="3" width="12" height="11" rx="2"/><path d="M2 6.5h12M5.5 1.5v3M10.5 1.5v3"/></svg>
@@ -280,7 +284,7 @@ import { svWhoHtml, svWhoName, svWhoNobody, svWhoPaint, svWhoStarted, svWhoWaits
         // project / due date / editor on Linear — same orange thumb banner,
         // clicks open the Linear issue so the SMM can fill the gap.
         const linearMissing = null;
-        const subStatusHtml = (ro || _isClientLink) ? '' : CAL_COMPONENTS.map(c => {
+        const subStatusHtml = (ro || _isClientLink) ? '' : CAL_COMPONENTS.filter(c => !(sample && c === 'caption')).map(c => {
             // URGENT ping. Two flavours, never both at once because their
             // statuses are mutually exclusive: Video at Tweaks Needed pings the
             // editor; ANY component at Kasper Approval pings Kasper. Shared
@@ -299,7 +303,7 @@ import { svWhoHtml, svWhoName, svWhoNobody, svWhoPaint, svWhoStarted, svWhoWaits
         // to set) and the client view. Always rendered for SMM cards even
         // when some components are locked: the writer will quietly skip the
         // locked ones, matching the "click each pill" semantics.
-        const setAllHtml = (ro || _isClientLink || isBlank) ? '' : `<button type="button" class="cal-fld-setall" onclick="_calOpenSetAllMenu(event,'${pid}',this)" aria-label="Set all three to the same status" data-tip="Set all three to the same status">
+        const setAllHtml = (ro || _isClientLink || isBlank) ? '' : `<button type="button" class="cal-fld-setall" onclick="_calOpenSetAllMenu(event,'${pid}',this)" aria-label="${sample ? 'Set both' : 'Set all three'} to the same status" data-tip="${sample ? 'Set both' : 'Set all three'} to the same status">
             <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M7 9a2.5 2.5 0 0 0 3.5 0L13 6.5a2.5 2.5 0 0 0-3.5-3.5L8 4.5"/><path d="M9 7a2.5 2.5 0 0 0-3.5 0L3 9.5a2.5 2.5 0 0 0 3.5 3.5L8 11.5"/></svg>
             <span class="cal-fld-setall-label">Set all to…</span>
             <svg class="cal-fld-setall-chev" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6l4 4 4-4"/></svg>
@@ -329,8 +333,8 @@ import { svWhoHtml, svWhoName, svWhoNobody, svWhoPaint, svWhoStarted, svWhoWaits
                 <div class="cal-meta-row">${dateHtml}</div>
                 ${_calLinkFieldHtml(pid, 'thumbnail_url', p.thumbnail_url, 'Thumbnail URL (Google Drive image)', _isClientLink || ro, _isClientLink && !isBlank, p)}
                 ${_calLinkFieldHtml(pid, 'asset_url', p.asset_url, 'Video URL (Frame.io / Drive)', _isClientLink || ro, _isClientLink && !isBlank, p)}
-                ${_calPhoneSectionHtml('sheet:' + p.id, 'caption', 'Caption', '', `<div class="cal-capblock" data-capblock="${pid}">${_calCapBlockHtml(pid, text, editableCaption, isBlank, mountedCard)}</div>`, true)}
-                ${_calClientPartLocked(p, 'caption') || (!editableCta && !String(text.cta || '').trim()) ? '' : _calPhoneSectionHtml('sheet:' + p.id, 'cta', 'Call to action', '', `<input class="cal-fld-cta" type="text" data-pid="${pid}" data-fld="cta" value="${_calEsc(text.cta)}" placeholder="Call to action" oninput="_calOnFieldInput(this)" onblur="_calOnFieldBlur(this)"${!editableCta ? ' readonly' : ''}>`, false)}
+                ${sample ? '' : _calPhoneSectionHtml('sheet:' + p.id, 'caption', 'Caption', '', `<div class="cal-capblock" data-capblock="${pid}">${_calCapBlockHtml(pid, text, editableCaption, isBlank, mountedCard)}</div>`, true)}
+                ${sample || _calClientPartLocked(p, 'caption') || (!editableCta && !String(text.cta || '').trim()) ? '' : _calPhoneSectionHtml('sheet:' + p.id, 'cta', 'Call to action', '', `<input class="cal-fld-cta" type="text" data-pid="${pid}" data-fld="cta" value="${_calEsc(text.cta)}" placeholder="Call to action" oninput="_calOnFieldInput(this)" onblur="_calOnFieldBlur(this)"${!editableCta ? ' readonly' : ''}>`, false)}
                 ${canApprove ? `<button class="cal-approve-bar" type="button" onclick="_calClientApprove('${pid}')"><svg viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 7.5L6 11l5.5-7"/></svg>Approve post</button>` : ''}
                 ${restored || conflict ? `<div class="cal-recovery">${restored}${conflict}</div>` : ''}
                 <div class="cal-card-foot">
@@ -497,7 +501,7 @@ import { svWhoHtml, svWhoName, svWhoNobody, svWhoPaint, svWhoStarted, svWhoWaits
             if (reason) _menuBlocked['Video Review'] = reason;
             [...menu.querySelectorAll('.cal-fld-status-item')].pop().insertAdjacentHTML('afterend', item('Video Review'));
         });
-        const list = svAlfredStatusList(which === 'title' ? CAL_TITLE_STATUSES : CAL_STATUSES, which, bot);
+        const list = _calSampleStatusList(post, svAlfredStatusList(which === 'title' ? CAL_TITLE_STATUSES : CAL_STATUSES, which, bot));
         if (which) {
             for (const s of list) {
                 const reason = _calReviewBlockReason(post, which, s);
@@ -718,12 +722,12 @@ import { svWhoHtml, svWhoName, svWhoNobody, svWhoPaint, svWhoStarted, svWhoWaits
         // unlinked sees that the unlinked one will be skipped before they
         // pick a status, not after.
         const settable = CAL_COMPONENTS.filter(c => _calSetAllSettable(post, c));
-        const skipped = CAL_COMPONENTS.filter(c => !settable.includes(c));
+        const skipped = CAL_COMPONENTS.filter(c => !settable.includes(c) && !(c === 'caption' && _calIsSample(post)));
         const headLabel = skipped.length
             ? `${settable.map(c => COMP_LABELS[c]).join(' and ')} only. ${skipped.map(c => COMP_LABELS[c]).join(' and ')} ${skipped.length === 1 ? 'has' : 'have'} no task yet.`
-            : 'Video, thumbnail and caption';
+            : _calIsSample(post) ? 'Video and thumbnail' : 'Video, thumbnail and caption';
         menu.innerHTML = _calStatusMenuTitleHtml('Set all to…') + `<div class="cal-fld-setall-menu-head">${_calEsc(headLabel)}</div>`
-            + svAlfredStatusList(CAL_STATUSES).map(s => `<button type="button" class="cal-fld-status-item cal-fld-status-${_calStatusSlug(s)}" onclick="_calSetAllStatus('${_calEscAttr(pid)}','${_calEscAttr(s)}')">${_calEsc(_calStatusLabel(s))}</button>`).join('');
+            + _calSampleStatusList(post, svAlfredStatusList(CAL_STATUSES)).map(s => `<button type="button" class="cal-fld-status-item cal-fld-status-${_calStatusSlug(s)}" onclick="_calSetAllStatus('${_calEscAttr(pid)}','${_calEscAttr(s)}')">${_calEsc(_calStatusLabel(s))}</button>`).join('');
         _calAttachStatusMenu(menu, triggerEl);
         const rect = triggerEl.getBoundingClientRect();
         const menuW = Math.max(menu.offsetWidth, 220);
@@ -796,7 +800,10 @@ import { svWhoHtml, svWhoName, svWhoNobody, svWhoPaint, svWhoStarted, svWhoWaits
         const identity = _syncviewStaffIdentityForHeaders();
         return String(identity && identity.role || '').trim().toLowerCase() === 'smm';
     }
+    const CAL_NOT_FOR_SAMPLES = ['Scheduled', 'Posted'];
+    function _calSampleStatusList(post, list) { return _calIsSample(post) ? list.filter(s => !CAL_NOT_FOR_SAMPLES.includes(s)) : list; }
     function _calReviewBlockReason(post, comp, status) {
+        if (_calIsSample(post) && CAL_NOT_FOR_SAMPLES.includes(_calNormStatus(status || ''))) return 'A sample is never scheduled or posted: Approved is its last step.';
         if (_calSmmSkipsAlfred(post, status)) return CAL_ALFRED_FIRST;
         if (!_calStatusNeedsContent(status)) return '';
         if (_calCompHasContent(post, comp)) return '';
@@ -875,7 +882,7 @@ import { svWhoHtml, svWhoName, svWhoNobody, svWhoPaint, svWhoStarted, svWhoWaits
 
     function _calSetAllSettable(post, comp) {
         if (!post) return false;
-        if (comp === 'caption') return true;
+        if (comp === 'caption') return !_calIsSample(post);
         return _calCompLinked(post, comp);
     }
     const _CAL_SETALL_TERMINAL = new Set(['Approved', 'Scheduled', 'Posted']);
@@ -1555,6 +1562,50 @@ import { svWhoHtml, svWhoName, svWhoNobody, svWhoPaint, svWhoStarted, svWhoWaits
             _calRenderBody({ preserveScroll: true });
         }
     }
+    /* The mark on and off, on the card's own day line: "Make it a sample" stands under the date (345), and "Sample" is the
+       way back. A post that is out or booked cannot become one. The caption's words stay on the card, only out of sight. */
+    function _calSampleAsk(pid, on) {
+        if (_isClientLink || _calIsBlankId(pid)) return;
+        const post = calState.posts.find(p => p.id === pid);
+        if (!post || _calIsSample(post) === on) return;
+        const out = CAL_COMPONENTS.some(c => CAL_NOT_FOR_SAMPLES.includes(_calNormStatus(post[c + '_status'] || '')));
+        if (on && (out || svCardPostState(post) || svTrialCardOn(post))) {
+            showNotify('This one cannot be a sample', svTrialCardOn(post) ? 'It has a trial. End the trial first.' : 'It is already scheduled or posted.');
+            return;
+        }
+        const slug = calClientSlug(calState.client);
+        // Asked again at the press: a post booked a moment ago, or a list that never loaded, would still go out by itself.
+        const mark = async () => {
+            if (on && !await svCardPostsFresh(slug)) { showNotify('Nothing was changed', 'SyncView could not check whether this post is already scheduled. Try again.'); return; }
+            if (calClientSlug(calState.client) !== slug) return;
+            const now = calState.posts.find(p => p.id === pid);
+            if (on && now && svCardPostState(now)) { showNotify('This one cannot be a sample', 'It is already scheduled or posted.'); return; }
+            _calSampleSet(pid, on);
+        };
+        showConfirm(on ? 'Make this a sample?' : 'Make this a normal post?',
+            on ? 'The client reviews it like a post, but it loses its day and its caption step, and it is never posted.'
+                : 'It gets a day and a caption, and can be scheduled and posted.',
+            mark, on ? 'Make it a sample' : 'Make it a post');
+    }
+    function _calSampleSet(pid, on) {
+        const post = calState.posts.find(p => p.id === pid);
+        const caption = on ? 'N/A' : 'In Progress';
+        if (!post || _calIsSample(post) === on || _calReviewBlockReason(post, 'caption', caption)) return;
+        const before = { sample: post.sample || '', scheduled_date: post.scheduled_date || '' };
+        const edits = _calPendingEdits[pid] || (_calPendingEdits[pid] = {});
+        edits._calPriorStatus = Object.assign(before, edits._calPriorStatus);
+        // A refresh before the save is done keeps the mark, the day and the caption's status together (137).
+        const slug = calClientSlug(calState.client), mark = on ? '1' : '';
+        svTypedKeep('cal', slug, pid, 'sample', before.sample, mark);
+        if (on) svTypedKeep('cal', slug, pid, 'scheduled_date', before.scheduled_date, '');
+        post.sample = edits.sample = mark;
+        if (on) post.scheduled_date = edits.scheduled_date = '';
+        _calStageStatuses(post, pid, { caption_status: caption });
+        // Made a post, it has no day yet and would leave the month on the Sheet: it stays in sight until somebody moves on.
+        if (!on) calState.focusPid = pid;
+        _calRenderBody({ preserveScroll: true });
+        _calFlushCardSave(pid);
+    }
     /* If a single specific month is being filtered and `iso` falls outside it,
        switch the filter to that date's month so a just-scheduled card doesn't
        silently disappear from the strip. No-op on the "All months" filter or
@@ -1808,7 +1859,7 @@ import { svWhoHtml, svWhoName, svWhoNobody, svWhoPaint, svWhoStarted, svWhoWaits
         'order_index', 'scheduled_date',
         'linear_issue_id', 'video_deliverable_id', 'graphic_linear_issue_id', 'graphic_deliverable_id',
         'client_video_approved_at', 'client_graphic_approved_at', 'client_caption_approved_at',
-        'kasper_approved_at', 'posted_at', 'kasper_approved_after_tweaks',
+        'kasper_approved_at', 'posted_at', 'kasper_approved_after_tweaks', 'sample',
     ];
 
     /* Backend sentinel for an intentional Linear-link clear. The calendar-upsert
@@ -2021,6 +2072,10 @@ import { svWhoHtml, svWhoName, svWhoNobody, svWhoPaint, svWhoStarted, svWhoWaits
             const bucket = _calPendingEdits[pid] || (_calPendingEdits[pid] = {});
             bucket._calPriorStatus = Object.assign({ scheduled_date: post.scheduled_date }, bucket._calPriorStatus);
         }
+        if ('sample' in words) {
+            const bucket = _calPendingEdits[pid] || (_calPendingEdits[pid] = {});
+            bucket._calPriorStatus = Object.assign({ sample: post.sample || '' }, bucket._calPriorStatus);
+        }
         Object.assign(post, words);
         if ('thumbnail_url' in words) _calClearThumbnailFolderMeta(post);
         if (Object.keys(words).length) _calPendingEdits[pid] = Object.assign(_calPendingEdits[pid] || {}, words);
@@ -2033,7 +2088,7 @@ import { svWhoHtml, svWhoName, svWhoNobody, svWhoPaint, svWhoStarted, svWhoWaits
             posts: () => calClientSlug(calState.client) === slug ? calState.posts || [] : null,
             busy: pid => !!(_calPendingEdits[pid] || _calSaveInFlight[pid] || calState.posts.some(p => p && p.id === pid && p._calFailedIntentLabel)),
             repairing: pid => _writeUiJournalFinishing('calendar', slug, pid, _writeUiPrincipalKey()),
-            words: (value, field) => !value ? '' : field === 'scheduled_date' ? _calDayWords(String(value).slice(0, 10))
+            words: (value, field) => field === 'sample' ? (value ? 'Sample' : 'Normal post') : !value ? '' : field === 'scheduled_date' ? _calDayWords(String(value).slice(0, 10))
                 : field === 'platforms' ? String(value).split(',').map(k => CAL_PLATFORM_BY_KEY[k]?.label || k).join(', ') : value,
             send: _calSendAgain
         });
@@ -2176,7 +2231,7 @@ import { svWhoHtml, svWhoName, svWhoNobody, svWhoPaint, svWhoStarted, svWhoWaits
         let edits = _calPendingEdits[pid];
         if (!edits) return;
         globalThis.svpTell?.('sending', { pid, edits, replay });   // the new phone interface writes it down until it is in (413)
-        _calForgetFailed(pid, edits);
+        const failedBefore = _calForgetFailed(pid, edits);
         // Do not inspect or consume the shared pending bucket while another
         // save owns this card. The owner will dequeue the complete trailing
         // batch (including its repair refs) from finally.
@@ -2294,7 +2349,7 @@ import { svWhoHtml, svWhoName, svWhoNobody, svWhoPaint, svWhoStarted, svWhoWaits
                 _calSendingText.set(_calSaveInFlight[pid], { slug: _saveSlug, principal: _writeUiPrincipalKey(), edits });
             }
             const hadKeys = Object.keys(edits).length;
-            unread = await _calConflictGate(realId, _saveSlug, edits);
+            unread = await _calConflictGate(realId, _saveSlug, edits, failedBefore);
             if (hadKeys && !Object.keys(edits).length) return;
         }
         if (!isBlank && (calClientSlug(calState.client) !== _saveSlug || _calLostItsCard(realId))) {
@@ -2331,6 +2386,8 @@ import { svWhoHtml, svWhoName, svWhoNobody, svWhoPaint, svWhoStarted, svWhoWaits
             // Picked or typed again while the server was read: that stays on the card, not the older value this save carries (new phone interface).
             const next = globalThis.svPhoneNew?.() && _calPendingEdits[realId] || {};
             post = Object.assign({}, calState.posts[idx], edits, Object.fromEntries(Object.entries(next).filter(([k]) => k in edits && k[0] !== '_')));
+            // One more platform tapped while the server was asked stays on the card: the next tap adds to what is there.
+            if (_calPendingEdits[realId] && 'platforms' in _calPendingEdits[realId]) post.platforms = _calPendingEdits[realId].platforms;
             calState.posts[idx] = post;
         }
         /* `post` is the card on screen, so a status picked while this save
@@ -2521,7 +2578,7 @@ import { svWhoHtml, svWhoName, svWhoNobody, svWhoPaint, svWhoStarted, svWhoWaits
                 wirePost = { id: post.id };
                 for (const k of Object.keys(edits)) {
                     if (k === 'comments' || k === 'tweaks' || /_tweaks$/.test(k)) continue;
-                    wirePost[k] = CAL_WHOLE_CARD_STATUS_FIELDS.indexOf(k) >= 0 ? ownStatus[k] : post[k];
+                    wirePost[k] = CAL_WHOLE_CARD_STATUS_FIELDS.indexOf(k) >= 0 ? ownStatus[k] : k === 'platforms' ? edits[k] : post[k];
                 }
                 // Per-component comment threads: send only the component(s)
                 // whose thread changed, re-derived from the live arrays so
@@ -2594,7 +2651,7 @@ import { svWhoHtml, svWhoName, svWhoNobody, svWhoPaint, svWhoStarted, svWhoWaits
                    sending it whole put an old order back after a status change (25 Nov, one
                    client, a dozen cards). A reorder or a move sends its own field in `edits`. */
                 if (!wasNewRow) {
-                    for (const k of ['order_index', 'scheduled_date']) {
+                    for (const k of ['order_index', 'scheduled_date', 'sample']) {
                         if (!(k in edits)) delete wirePost[k];
                     }
                 }
@@ -2855,7 +2912,7 @@ import { svWhoHtml, svWhoName, svWhoNobody, svWhoPaint, svWhoStarted, svWhoWaits
             const goesAgain = signedOut || lineDown
                 || (_isClientLink && CAL_CLIENT_GOES_AGAIN_RE.test(String(e && e.message || '')));
             // A status the server refused, and said so, is not tried again after a refresh. One newer than this save stays.
-            if (!goesAgain) CAL_COMPONENTS.concat('title').map(c => c + '_status').concat('scheduled_date').forEach(f => {
+            if (!goesAgain) CAL_COMPONENTS.concat('title').map(c => c + '_status').concat('scheduled_date', 'sample').forEach(f => {
                 if (f in edits && !(_calPendingEdits[realId] && f in _calPendingEdits[realId])) svTypedDrop('cal', _saveSlug, realId, f);
             });
             if (gatewayCommitted && !wasNewRow) _calSetCardStatus(realId, 'syncing');
@@ -2890,7 +2947,7 @@ import { svWhoHtml, svWhoName, svWhoNobody, svWhoPaint, svWhoStarted, svWhoWaits
                     /* The pill is rolled back above, so the person's choice would
                        exist nowhere. Keep it, so Retry sends what they chose and
                        never the older value the card now shows. */
-                    _calKeepFailedIntent(cur, edits, madeBy, signedOut);
+                    _calKeepFailedIntent(cur, _calIntentWithout(edits, Object.keys(_calPendingEdits[realId] || {})), madeBy, signedOut);
                 } else if (refusedStatusComponents.length) {
                     // Roll back ONLY the refused component(s), drop them from
                     // what the retry re-sends, and re-derive the overall status
@@ -3524,7 +3581,7 @@ import { svWhoHtml, svWhoName, svWhoNobody, svWhoPaint, svWhoStarted, svWhoWaits
         }
         if (next && !Object.keys(next).length) delete _calPendingEdits[pid];
     }
-    async function _calConflictGate(pid, slug, edits) {
+    async function _calConflictGate(pid, slug, edits, failedBefore = []) {
         const bases = _calEditBase[pid];
         const keepAll = _calKeepMineNext[pid];
         const post = calState.posts.find(p => p.id === pid);
@@ -3554,8 +3611,10 @@ import { svWhoHtml, svWhoName, svWhoNobody, svWhoPaint, svWhoStarted, svWhoWaits
         const same = checked.filter(f => !(removal && pair.includes(f)) && says(f, edits[f]) === says(f, bases[f])
             && (f !== 'caption_alt' || edits.caption_alt_platform === bases.caption_alt_platform));
         const real = checked.filter(f => same.indexOf(f) < 0);
+        // Undone after a save that got no answer: that one may have landed after all, and then this has to go too.
+        const unsure = same.filter(f => _CAL_ROLLBACK_FIELDS.includes(f) && failedBefore.includes(f));
         // Text and the platform label are one choice, including on removal.
-        const fields = real.includes('caption_alt') ? real.concat('caption_alt_platform') : real.slice();
+        const fields = (real.includes('caption_alt') ? real.concat('caption_alt_platform') : real).concat(unsure);
         // A blank component means In Progress unless all three are blank,
         // when the legacy overall supplies the value. Use the card's own
         // display rule for both sides. No extra request or broader text read.
@@ -3566,9 +3625,10 @@ import { svWhoHtml, svWhoName, svWhoNobody, svWhoPaint, svWhoStarted, svWhoWaits
         // The new phone interface reads the switches of the save at the same time, so that nothing is waited for between its last look at what came in live and the first write.
         // Read long ago by then, on a very slow line, the save would read them once more: that is done here too.
         const switches = () => Promise.allSettled([_calCardWriteOn(slug), _calPrefetchSaveGuards(slug)]), ready = real.length && _calLiveCounts() && switches();
-        const fresh = real.length ? await _calFreshFields(slug, pid, fields) || await _calFreshPatient(slug, pid, fields) : null;
+        const fresh = fields.length ? await _calFreshFields(slug, pid, fields) || await _calFreshPatient(slug, pid, fields) : null;
         if (fresh === false) return true;
         if (ready) { await ready; await switches(); if (fresh) Object.assign(fresh, _calLiveSince(slug, pid, fresh, fields)); }
+        unsure.forEach(f => { if (!fresh || svTypedMine('cal', slug, pid, f, fresh[f])) same.splice(same.indexOf(f), 1); });
         let both = false;
         const held = [], shown = fresh && checkStatus && statusFields.every(f => f in fresh)
             ? _calMigratePostShape({ ...fresh }, { statusesOnly: true }) : null;
@@ -3798,6 +3858,31 @@ import { svWhoHtml, svWhoName, svWhoNobody, svWhoPaint, svWhoStarted, svWhoWaits
         cur._calFailedIntent = { edits: kept, at: Date.now(), by, signedOut: !!signedOut };
         cur._calFailedIntentLabel = _calIntentLabel(kept);
     }
+    // A failed change without the parts chosen again since (Undo is one too). With no part left, nothing of it is.
+    const _calIsPart = k => k !== 'status' && /_status$|^(scheduled_date|order_index|sample)$/.test(k);
+    function _calIntentWithout(edits, keys) {
+        const gone = keys.filter(k => k in edits && _calIsPart(k)), left = Object.assign({}, edits);
+        if (!gone.length) return left;
+        gone.forEach(k => { delete left[k]; delete left['client_' + k.replace(/_status$/, '_approved_at')]; });
+        if (!Object.keys(left).some(_calIsPart)) _CAL_ROLLBACK_FIELDS.forEach(k => { delete left[k]; });
+        return left;
+    }
+    /* Undo of a change that did not get through: the card already shows what it was, and the change waits to be sent again.
+       It is put back as the change it was, so Undo takes it back like any other. `was`: what the card goes back to when
+       that does not get through either. */
+    function _calUndoFailed(post, set, stage) {
+        const it = _calUsableFailedIntent(post), keys = it ? Object.keys(set).filter(k => it.edits[k] === set[k]) : [];
+        if (!keys.length) return stage();
+        const was = {};
+        keys.concat('status').forEach(k => { was[k] = post[k]; });
+        keys.forEach(k => { post[k] = set[k]; });
+        const left = _calIntentWithout(it.edits, keys);
+        if (_CAL_ROLLBACK_FIELDS.some(k => k in left)) { it.edits = left; post._calFailedIntentLabel = _calIntentLabel(left); }
+        else { delete post._calFailedIntent; delete post._calFailedIntentLabel; }
+        const staged = stage(), bucket = _calPendingEdits[post.id];
+        if (staged && bucket) bucket._calPriorStatus = Object.assign({}, bucket._calPriorStatus, was);
+        return staged;
+    }
     function _calUsableFailedIntent(post) {
         const it = post && post._calFailedIntent;
         if (!it || !it.edits || typeof it.edits !== 'object' || !Object.keys(it.edits).length) return null;
@@ -3832,8 +3917,9 @@ import { svWhoHtml, svWhoName, svWhoNobody, svWhoPaint, svWhoStarted, svWhoWaits
         Object.keys(edits).forEach(k => { rec[k] = why; });
     }
     function _calForgetFailed(pid, edits) {
-        const rec = _calFailedFields[pid];
-        if (rec) Object.keys(edits).forEach(k => { delete rec[k]; });
+        const rec = _calFailedFields[pid], had = rec ? Object.keys(edits).filter(k => rec[k]) : [];
+        had.forEach(k => { delete rec[k]; });
+        return had;
     }
     function _calSaveFailure(post, keys) {
         const rec = post && keys && _calFailedFields[post.id], failed = rec && keys.find(k => rec[k]);
@@ -4528,8 +4614,9 @@ import { svWhoHtml, svWhoName, svWhoNobody, svWhoPaint, svWhoStarted, svWhoWaits
        it; only what is submitted is clamped. */
     function _calNativePostNamesFor(state, count) {
         const held = svPlanOn(state) ? svPlanPicked(state).map(video => video.name) : Array.isArray(state && state.postNames) ? state.postNames : [];
-        return Array.from({ length: Math.max(0, count) }, (unused, index) =>
-            _calNativeCleanName(held[index]));
+        // A sample made on the calendar says so in the name, which is what the editors and the client read.
+        const named = name => !(state && state.sample) || /^sample/i.test(name) ? name : _calNativeCleanName(name ? 'Sample: ' + name : 'Sample');
+        return Array.from({ length: Math.max(0, count) }, (unused, index) => named(_calNativeCleanName(held[index])));
     }
     /* The batch title the parent issue will actually carry: what was typed, or
        the generated default when the field is untouched. The default is not
@@ -4537,7 +4624,7 @@ import { svWhoHtml, svWhoName, svWhoNobody, svWhoPaint, svWhoStarted, svWhoWaits
        the box gets the default back instead of an empty parent. */
     function _calNativeBatchNameFor(state) {
         const typed = _calNativeCleanName(state && state.batchName);
-        const surface = state && state.surface;
+        const surface = state && state.sample ? 'sxr' : state && state.surface;   // a batch of samples is called one
         if (!typed) return _linearIntakeBatchTitle(state && state.clientName, surface);
         /* A SAMPLES parent still has to say it is a sample -- owner ruling
            2026-08-19, which is why the generated title carries ' · Samples · '
@@ -4682,8 +4769,8 @@ import { svWhoHtml, svWhoName, svWhoNobody, svWhoPaint, svWhoStarted, svWhoWaits
         }, CAL_NATIVE_RECEIPT_SPEAK_MS);
     }
     function _calNativePostNamesHtml(state, count, mode) {
-        const names = _calNativePostNamesFor(state, count);
-        const numbered = count > 1, one = state && state.surface === 'sxr' ? 'sample' : 'post';
+        const names = _calNativePostNamesFor(state && { ...state, sample: false }, count);   // the boxes hold what was typed
+        const numbered = count > 1, one = state && (state.surface === 'sxr' || state.sample) ? 'sample' : 'post';
         const rows = names.map((name, index) => `
                         <div class="cal-native-name-item${numbered ? ' is-numbered' : ''}">
                             ${numbered ? `<span class="cal-native-name-index" aria-hidden="true">${index + 1}</span>` : ''}
@@ -4744,7 +4831,7 @@ import { svWhoHtml, svWhoName, svWhoNobody, svWhoPaint, svWhoStarted, svWhoWaits
         _svDraftSave(_calNativeDraftSurface(state), state.clientSlug, 'new-post', 'names',
             JSON.stringify({ postNames: names, batchName: batch, postCount: state.postCount || 1,
                 videoWho: video === state.videoEditorSuggestedId ? '' : video, thumbWho: String(state.graphicDesignerId || ''),
-                source: svPlanOn(state) ? 'plan' : 'type', ...(plan ? { plan } : {}) }));
+                source: svPlanOn(state) ? 'plan' : 'type', ...(state.sample ? { sample: true } : {}), ...(plan ? { plan } : {}) }));
     }
     /* Is this what the names box holds? `payload` is a create that was sent, or is waiting in this browser. */
     function _calNativeDraftIsOf(kept, job) {
@@ -4755,7 +4842,9 @@ import { svWhoHtml, svWhoName, svWhoNobody, svWhoPaint, svWhoStarted, svWhoWaits
         const numbers = [...new Set(items.map(item => Number(item && item.videoNumber)).filter(Boolean))].sort((a, b) => a - b);
         const names = numbers.map(n => String(items.find(item => Number(item.videoNumber) === n && item.name)?.name || ''));
         const ticked = data.source === 'plan' ? data.plan && data.plan.picked || [] : null;
-        const held = ticked ? { postNames: ticked.map(video => video.name) } : data;
+        const sample = data.sample === true;
+        if (sample !== !!(job.context && job.context.sample)) return false;
+        const held = ticked ? { postNames: ticked.map(video => video.name), sample } : data;
         // A text rewritten since then is newer than what was sent.
         const briefs = items.filter(item => item.team === 'video').map(item => String(item.brief || '').trim());
         if (ticked && briefs.length && ticked.some(({ key }) => {
@@ -4765,7 +4854,7 @@ import { svWhoHtml, svWhoName, svWhoNobody, svWhoPaint, svWhoStarted, svWhoWaits
         if (held !== data && held.postNames.length !== numbers.length) return false;
         if (!numbers.length || _calNativePostNamesFor(held, numbers.length).some((name, i) => name !== names[i])) return false;
         return !payload.batch || !_calNativeCleanName(data.batchName)
-            || _calNativeBatchNameFor({ batchName: data.batchName, surface: payload.surface }) === String(payload.batch.name || '');
+            || _calNativeBatchNameFor({ batchName: data.batchName, surface: payload.surface, sample }) === String(payload.batch.name || '');
     }
     /* The server has these posts, whichever page heard so. A refresh while Create was working used to leave the names in the
        box as "unsaved", and one more press made every post twice. Words typed since are not in what was sent, and stay. */
@@ -4787,7 +4876,7 @@ import { svWhoHtml, svWhoName, svWhoNobody, svWhoPaint, svWhoStarted, svWhoWaits
         const plan = half !== 'plan' && data.plan || null;
         if (!names.length && !plan) return _calNativeDraftClear(state);
         _svDraftSave(_calNativeDraftSurface(state), state.clientSlug, 'new-post', 'names', JSON.stringify({
-            postNames: names, batchName: '', postCount: names.length ? data.postCount : 1, source: plan ? 'plan' : 'type', ...(plan ? { plan } : {}) }));
+            postNames: names, batchName: '', postCount: names.length ? data.postCount : 1, source: plan ? 'plan' : 'type', ...(plan ? { plan } : {}), ...(data.sample === true ? { sample: true } : {}) }));
     }
     function _calNativeDraftRestore(state) {
         if (!state || !state.clientSlug) return;
@@ -4809,6 +4898,7 @@ import { svWhoHtml, svWhoName, svWhoNobody, svWhoPaint, svWhoStarted, svWhoWaits
             if (Number.isFinite(n) && n > 1) state.postCount = n;
             state.videoEditorId = String(data.videoWho || '');
             state.graphicDesignerId = String(data.thumbWho || '');
+            state.sample = data.sample === true && state.surface !== 'sxr';
             state.restoredDraft = true;
         } catch (e) { _svDraftClear(_calNativeDraftSurface(state), state.clientSlug, 'new-post', 'names'); }
     }
@@ -4822,6 +4912,7 @@ import { svWhoHtml, svWhoName, svWhoNobody, svWhoPaint, svWhoStarted, svWhoWaits
         state.postNames = [];
         svPlanForget(state);
         state.batchName = '';
+        state.sample = false;
         state.videoEditorId = state.videoEditorSuggestedId || '';
         state.graphicDesignerId = '';
         state.restoredDraft = false;
@@ -5038,7 +5129,7 @@ import { svWhoHtml, svWhoName, svWhoNobody, svWhoPaint, svWhoStarted, svWhoWaits
            state.postNames, and _calNativePostNamesFor keeps the ones the count
            has stepped past, so 3 -> 1 -> 3 gives the third name back. */
         const namesLabel = document.getElementById('calNativePostNamesLabel');
-        if (namesLabel) namesLabel.innerHTML = (state.surface === 'sxr' ? 'Sample' : 'Post') + ' name' + (state.postCount === 1 ? '' : 's')
+        if (namesLabel) namesLabel.innerHTML = (state.surface === 'sxr' || state.sample ? 'Sample' : 'Post') + ' name' + (state.postCount === 1 ? '' : 's')
             + '<span class="cal-native-name-optional">optional</span>';
         const names = document.getElementById('calNativePostNames');
         if (names) names.innerHTML = _calNativePostNamesHtml(state, state.postCount, mode);
@@ -5049,6 +5140,15 @@ import { svWhoHtml, svWhoName, svWhoNobody, svWhoPaint, svWhoStarted, svWhoWaits
         if (typeof _svSyncStepper === 'function') _svSyncStepper('calNativePostCount');
         _calNativeSyncReceipt();
         svPlanSync();   // the button says how many
+    }
+    function _calSetNativePostSample(on) {
+        const state = _calNativePostState;
+        if (!state) return;
+        const selected = document.querySelector('input[name="calNativeBatchChoice"]:checked');
+        state.batchChoice = selected ? { value: selected.value, batchId: String(selected.dataset.batchId || '') } : null;
+        state.sample = !!on;
+        _calNativeDraftKeep(state);
+        _calRenderNativePostChoice();
     }
     function _calSetNativePostMode(mode) {
         const state = _calNativePostState;
@@ -5213,14 +5313,14 @@ import { svWhoHtml, svWhoName, svWhoNobody, svWhoPaint, svWhoStarted, svWhoWaits
         _calConflictResolve, _calConflictRestore, _calMoveLinkConfirm, _calNativeBatchFilter,
         _calNativeDraftDiscard, _calNativeNewBatchPick, _calNativePrevBatchPick, _calOnCaptionBlur,
         _calOnCaptionFocus, _calOnCaptionInput, _calOnCaptionKey, _calOnDateChange, _calOnFieldBlur,
-        _calOnFieldInput, _calOpenSetAllMenu, _calOpenThumbLightbox, _calRetrySave, _calSetAllStatus,
-        _calSetNativeBatchChoice, _calSetNativeBatchName, _calSetNativePostCount, _calSetNativePostEditor,
-        _calSetNativePostMode, _calSetNativePostName, _calSetNativePostWho, _calStatusPick,
-        _calStatusToggleMenu, _calTextDraftDiscard, _calTextDraftSave, _calThumbClick, _calToggleCaption,
-        closeCalLightbox
+        _calOnFieldInput, _calOpenSetAllMenu, _calOpenThumbLightbox, _calRetrySave, _calSampleAsk,
+        _calSetAllStatus, _calSetNativeBatchChoice, _calSetNativeBatchName, _calSetNativePostCount,
+        _calSetNativePostEditor, _calSetNativePostMode, _calSetNativePostName, _calSetNativePostSample,
+        _calSetNativePostWho, _calStatusPick, _calStatusToggleMenu, _calTextDraftDiscard, _calTextDraftSave,
+        _calThumbClick, _calToggleCaption, closeCalLightbox
     });
 export {
-  _calRevealMonthForDate, _calSetAllSettable, _calSmmSkipsAlfred, _calStageStatuses,
+  CAL_NOT_FOR_SAMPLES, _calSampleAsk, _calRevealMonthForDate, _calSetAllSettable, _calSmmSkipsAlfred, _calStageStatuses,
   _calTextChoiceOpen, _calNoteEditBase,
   _calForgetUnsent,
   _calCapCollapsedH, _calRefreshCaptionsTogether, CAL_NATIVE_BATCH_COUNT_TIMEOUT_MS, CAL_NATIVE_BATCH_FILTER_MIN, CAL_NETWORK_FAILURE_RE,
@@ -5241,4 +5341,4 @@ export {
   _calRefreshMediaWarning, _calRenderInlineCard, _calSelectionOverlayHtml, _calParkRequestIfAway, _calRestoreParkedEdits, _calTypedResume, _calReviewBlockReason, _calNotifyReviewBlock, _calUnsentFields,
   _calSetNativeBatchOptionsHtml, _calSetNativePostState, _calSetOpenStatusMenu, _calSmmApproveTo,
   _calAttachStatusMenu, _calPrepareSheetMenu, _calContentSizing, _calDesktopEditing, _calStatusMenuTitleHtml, _calStatusSlug, _calThumbSrcBase, _svSaveIndApply, _svSaveIndHtml,
-  _calSaveChipHtml, _calStatusShort, _calSaveLine, _calStatusBarHtml, _calStatusConflictHtml, _calNotePlainBase, svCalNativeSent, _calConflictResolve, _calConflicts, _calIsAlfredBlock, _calRetrySave, _calStatusPick, _calTextDraftDiscard, _calTextDraftView, _calSetAllStatus, CAL_TEXT_FIELDS, _calSetAllSkipKey, _CAL_SETALL_TERMINAL, _calEditBase, _calFreshFields, _calSendAgain, _calUnsentKeys, CAL_WHOLE_CARD_STATUS_FIELDS, _calApplyClearSentinels, _calBaseAfterSave, _calBothPlatforms, _calInflightNote, _calParkEditsForClient, _calParkedEdits, _calSetCardStatus, _calCompHasContent, _calDropChoice, CAL_SYNC_RETRY_DELAYS_MS, _calSyncRetryState };
+  _calSaveChipHtml, _calStatusShort, _calSaveLine, _calStatusBarHtml, _calStatusConflictHtml, _calNotePlainBase, _calUndoFailed, svCalNativeSent, _calConflictResolve, _calConflicts, _calIsAlfredBlock, _calRetrySave, _calStatusPick, _calTextDraftDiscard, _calTextDraftView, _calSetAllStatus, CAL_TEXT_FIELDS, _calSetAllSkipKey, _CAL_SETALL_TERMINAL, _calEditBase, _calFreshFields, _calSendAgain, _calUnsentKeys, CAL_WHOLE_CARD_STATUS_FIELDS, _calApplyClearSentinels, _calBaseAfterSave, _calBothPlatforms, _calInflightNote, _calParkEditsForClient, _calParkedEdits, _calSetCardStatus, _calCompHasContent, _calDropChoice, CAL_SYNC_RETRY_DELAYS_MS, _calSyncRetryState };

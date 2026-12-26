@@ -288,6 +288,10 @@ export function effectivePatch(before, patch) {
 
 // An address at our own domain is somebody on the team trying the booking page, tagged `test` or not.
 const OWN_EMAIL = /@synchrosocial\.com$/i;
+/** A made-up person of ours: never in the lists, the Report's counts or "Same person twice?". */
+export function isTestPerson(row) {
+  return (Array.isArray(row.tags) && row.tags.includes('test')) || OWN_EMAIL.test(normalizeEmail(row.email));
+}
 /** Row → what the Pipeline card needs. Contact details stay on the person
  *  read, not the list. */
 export function cardOf(row, today) {
@@ -311,11 +315,22 @@ export function cardOf(row, today) {
     call_outcome: row.call_outcome || '',
     cash_collected: row.cash_collected == null ? null : Number(row.cash_collected),
     client_slug: row.client_slug || '',
-    is_test: (Array.isArray(row.tags) && row.tags.includes('test')) || OWN_EMAIL.test(normalizeEmail(row.email)),
+    is_test: isTestPerson(row),
     opted_out: !!row.opted_out_at,
     state_version: row.state_version,
     updated_at: row.updated_at || null,
   };
+}
+
+/** A typed email or phone as one safe database pattern, or null. A stored
+ *  phone can hold spaces and brackets, so the pattern allows them and `fits`
+ *  keeps only the numbers that really hold those digits in a row. */
+export function contactQuery(v) {
+  const q = String(v == null ? '' : v).trim().slice(0, 200);
+  if (q.includes('@')) return q.length < 3 ? null : { field: 'email', pattern: '%' + q.replace(/[\\%_]/g, '\\$&') + '%', fits: () => true };
+  const digits = q.replace(/[^0-9]/g, '');
+  if (digits.length < 4 || /[^0-9+()\-. ]/.test(q)) return null;
+  return { field: 'phone', pattern: '%' + digits.split('').join('%') + '%', fits: (p) => String((p && p.phone) || '').replace(/[^0-9]/g, '').includes(digits) };
 }
 
 // ── Import (scripts/crm-import.js) ──────────────────────────────────────

@@ -1,3 +1,5 @@
+import { navTo } from './092-core-submit-form-navigation.js';
+import { svCalSamplesOn } from './188-review-stage-switch.js';
 import { svLayerOpen, svLayerOverlay, svLayerRelease } from './041-core-layers.js';
 import { _writeUiTrackSave } from './120-calendar-flags-write-repair.js';
 import { svCardHistoryBtnHtml } from './199-card-history.js';
@@ -3092,6 +3094,11 @@ import { svWhoName } from './199-who-has-it.js';
         if (_isClientLink) return;
         const clientName = String(sxrState.client || '').trim();
         const clientSlug = sxrClientSlug(clientName);
+        if (svCalSamplesOn()) {
+            showConfirm('Samples are made in the calendar now', 'Press + on the calendar and tick "This is a sample". The client reviews it like any post. The samples already here stay until they are done.',
+                () => { try { svSharedClientNote(clientName); } catch (e) {} navTo('calendar'); }, 'Open the calendar');
+            return;
+        }
         let useGateway = false;
         try { useGateway = await _writeUiRerouteUseGatewayWhenReady(clientSlug); }
         catch (error) { useGateway = false; }

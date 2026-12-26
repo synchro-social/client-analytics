@@ -34,7 +34,7 @@ import { authorizeStaffKey, staffAuthFailureStatus } from "../_shared/staff-role
 import { googleToken, serviceAccount } from "../_shared/roster-sheet-copy.mjs";
 import { sheetRange } from "../_shared/roster-native.mjs";
 import { OPEN, SHEET_TAB, WEBHOOK_HEADER, webhookFor } from "../_shared/tiktok-queue.mjs";
-import { cardTries } from "../_shared/card-upload.mjs";
+import { cardIsSample, cardTries } from "../_shared/card-upload.mjs";
 import { handleResultWebhook, handleTiktokUpload } from "./handler.mjs";
 import { withStaffPass } from "../_shared/staff-pass.ts";
 
@@ -100,6 +100,7 @@ function tableStore(db: any) {
       return (data || []).length === 1;
     },
     cardTries: (ref: any) => cardTries(db, ref),
+    cardIsSample: (ref: any) => cardIsSample(db, ref),
     async list(limit: number) {
       const { data, error } = await db.from("tiktok_uploads").select("*").order("sort_at", { ascending: false }).limit(limit);
       fail(error);

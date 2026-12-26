@@ -2,7 +2,7 @@ import { hideToast, showConfirm, showNotify, showToast, svAreaApi } from './040-
 import { svFocusKeep, svLayerOverlay, svLayerRelease } from './041-core-layers.js';
 import { WL_CLIENT_NAMES } from './070-core-client-names.js';
 import { CAL_SUPABASE_ANON_KEY, CAL_SUPABASE_URL, _svSelectHtml, _syncviewStaffCan, _syncviewStaffIdentityForHeaders } from './100-onboarding-staff-controls.js';
-import { CAL_STATUSES, _calSaveSignal, _calUpsertFetch, _kasperUrgentPingOn, _syncviewEfHeaders, _writeUiPrincipalKey, _writeUiRecordFailure, _writeUiTrackSave, computeOverallStatus } from './120-calendar-flags-write-repair.js';
+import { _calIsSample, CAL_STATUSES, _calSaveSignal, _calUpsertFetch, _kasperUrgentPingOn, _syncviewEfHeaders, _writeUiPrincipalKey, _writeUiRecordFailure, _writeUiTrackSave, computeOverallStatus } from './120-calendar-flags-write-repair.js';
 import { _calIsCollabOn, _calPendingEdits, _calSaveInFlight, calClientSlug, calState } from './130-calendar-model-cache.js';
 import { _calUrgentButtonHtml } from './140-calendar-legacy-outbox.js';
 import { _calEsc, _calEscAttr } from './131-core-html.js';
@@ -206,7 +206,7 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         try { return calClientSlug(String(client || '')); } catch (e) { return ''; }
     }
     function _trlStaffOn(post) {
-        return !_isClientLink && !!post && !!post.id && svTrialReelsOn(post.client || calState.client);
+        return !_isClientLink && !!post && !!post.id && !_calIsSample(post) && svTrialReelsOn(post.client || calState.client);
     }
     /* ONE PRESS, KEPT UNTIL IT LANDS (Sidney, 21 Dec 2026: "everything should be robust"). Every trial write carries an id of its
        own (the function answers the same id once, `already`), so an answer that got lost on the way is simply asked for

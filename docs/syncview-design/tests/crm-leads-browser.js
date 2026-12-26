@@ -7,7 +7,7 @@
  * (name, niche, next step, overdue in red; no lead-type badge), empty stages
  * in one quiet line; no bordered box sits inside another bordered box on any
  * view; the filters sit behind one View button with a dot when one is on;
- * a drag moves a lead and sends one update
+ * a change to a lead sends one update
  * with the version it had; a refused save is reported to the write-refusal log
  * and the card goes back; the person panel opens with details and the timeline
  * newest first, closes with Escape and returns focus; a lost race shows the
@@ -25,6 +25,9 @@
  * sortable table, a row that opens the linked lead, "Link to a lead" for an
  * unlinked client (one update with client_slug), and the Deal block in the
  * person panel (view and edit, one update with only what changed).
+ *
+ * The walk (runWalk): marking calls quickly on a slow connection, older answers that come back late, a failed read,
+ * the evening when UTC is already tomorrow, search by email and phone, plain timeline words, no pill shapes.
  *
  * Run: node docs/syncview-design/tests/crm-leads-browser.js [--shots=<dir>]
  */
@@ -779,6 +782,139 @@ async function runKept(browser, origin, viewport) {
   await ctx.close();
 }
 
+/* A day with it: calls marked in a hurry, a slow or lost connection, a call answered from the person, an evening
+   when it is already tomorrow in UTC, a search by email or phone, and a timeline in plain words. */
+async function runWalk(browser, origin, viewport) {
+  const label = 'walk ' + viewport.width + 'px', phone = viewport.width < 500;
+  const ctx = await browser.newContext({ viewport, serviceWorkers: 'block', hasTouch: phone, timezoneId: 'America/Costa_Rica' });
+  const page = await ctx.newPage(); page.setDefaultTimeout(8000);
+  const errors = []; page.on('pageerror', e => errors.push(String(e.message || e).slice(0, 200)));
+  const NOW = new Date(Date.UTC(2026, 11, 27, 1, 30));   // 7:30 PM on Dec 26 in Costa Rica, Dec 27 in UTC
+  await page.clock.setFixedTime(NOW);
+  await seedStaffIdentity(page, STAFF_GATE_MEMBER);
+  const at = h => new Date(NOW.getTime() + h * 3600000).toISOString();
+  const P = (n, name, extra) => Object.assign({ id: '00000000-0000-4000-8000-0000000000' + n, display_name: name, instagram_handle: '', lead_type: 'ad_lead', niche: 'Coaching', stage: 'call1_booked', owner: '', next_step: '', next_step_due: null, source_id: 's1',
+    tags: [], call_at: null, source_ad: '', call_showed: null, call_outcome: '', cash_collected: null, client_slug: '', state_version: 1, updated_at: at(-90) }, extra);
+  const people = [P('11', 'Made-up One', { call_at: at(-5) }), P('12', 'Made-up Two', { call_at: at(-30) }), P('13', 'Made-up Three', { call_at: at(-60) }), P('14', 'Made-up Cancelled'),
+    P('15', 'Made-up Quiet', { stage: 'nurture', next_step: 'Check in', next_step_due: '2026-12-26' }), P('16', 'Made-up Tomorrow', { stage: 'contacted', next_step: 'Not yet', next_step_due: '2026-12-27' }), P('17', 'Made-up Later', { stage: 'contacted', next_step_due: '2028-01-30' })];
+  const full = p => Object.assign({ email: 'made-up@example.invalid', phone: '+15550100000', lost_reason: p.stage === 'nurture' ? 'price' : null }, p);
+  const st = { sent: [], fail: {}, hold: {} };
+  const events = [
+    { id: 1, kind: 'imported', actor: 'n8n:made-up', detail: { event: 'form_submit', occurred_at: '2025-11-02T16:00:00Z' }, occurred_at: at(-1) },
+    { id: 2, kind: 'call_outcome', actor: 'QA Staff', detail: { outcome: 'showed', call_at: at(-30) }, occurred_at: at(-2) },
+    { id: 3, kind: 'deal_set', actor: 'QA Staff', detail: { changes: { deal_value: { from: null, to: 3000 } } }, occurred_at: at(-3) },
+    { id: 4, kind: 'enrolment_paused', actor: 'QA Staff', detail: {}, occurred_at: at(-4) }];
+  await page.route('**/*', async route => {
+    const r = route.request(), u = new URL(r.url());
+    if (r.url().startsWith(origin)) return route.continue();
+    const json = (b, code) => route.fulfill({ status: code || 200, headers: CORS, contentType: 'application/json', body: JSON.stringify(b) });
+    if (r.method() === 'OPTIONS') return route.fulfill({ status: 204, headers: CORS, body: '' });
+    if (u.pathname === '/functions/v1/key-verify') return json({ ok: true, role: 'admin', member: STAFF_GATE_MEMBER });
+    if (u.pathname === '/functions/v1/crm-leads') {
+      const q = JSON.parse(r.postData() || '{}'), p = people.find(x => x.id === q.id); st.sent.push(q);
+      if (st.fail[q.action]) return route.abort();
+      const now = JSON.parse(JSON.stringify(people));   // what the database held when this was asked
+      if (st.hold[q.action]) await st.hold[q.action];
+      if (q.action === 'list') return json({ ok: true, people: now, sources: [{ id: 's1', name: 'Made-up batch', kind: 'ad' }], truncated: false });
+      if (q.action === 'today') return json({ ok: true, due_people: now.filter(x => x.next_step_due && x.next_step_due <= '2026-12-27'), calls_passed: now.filter(x => x.stage === 'call1_booked' && x.call_at), sends_today: [] });
+      if (q.action === 'get') return json({ ok: true, person: full(p), source: null, events, enrolments: [] });
+      if (q.action === 'find') return json({ ok: true, people: [{ id: people[1].id, email: 'made-up@example.invalid', phone: '+15550100000' }] });
+      if (q.action === 'call_outcome' || q.action === 'update') {
+        if (q.expected_version !== p.state_version) return json({ ok: false, error: 'conflict', current: full(p) }, 409);
+        Object.assign(p, q.action === 'update' ? q.patch : { stage: q.outcome === 'showed' ? 'call1_done' : 'no_show', call_showed: q.outcome === 'showed' }, { state_version: p.state_version + 1 });
+        return json({ ok: true, person: full(p) });
+      }
+      if (q.action === 'sequences') return json({ ok: true, sequences: [], n8n: [] });
+      return json({ ok: true, rows: [], sources: [], groups: [] });
+    }
+    if (/\/rest\/v1\//.test(u.pathname)) return json([]);
+    if (/\/functions\/v1\/|\/webhook\//.test(u.pathname)) return json({});
+    if (/docs\.google\.com/.test(u.host)) return route.fulfill({ status: 200, headers: CORS, contentType: 'text/csv', body: '' });
+    return route.abort();
+  });
+  const calls = () => page.locator('[data-crm-call]').count();
+  const later = action => { let go; st.hold[action] = new Promise(r => { go = r; }); return () => { st.hold[action] = null; go(); }; };
+  const row = n => page.locator('[data-crm-call="' + people[n].id + '"]');
+
+  await page.goto(origin + '/leads', { waitUntil: 'domcontentloaded' });
+  await page.waitForSelector('#crmHome .crm-home-tile', { timeout: 30000 });
+  await page.waitForFunction(() => /4\s*things to do/.test(document.querySelector('#crmHome [data-crm-nav="today"]').innerText));
+  expect(true, label + ': the Today number leaves out what is due tomorrow here');
+  if (phone) {
+    const cut = await page.evaluate(() => Array.from(document.querySelectorAll('.crm-crumb,.crm-up')).filter(b => b.scrollWidth > b.clientWidth + 1).map(b => b.textContent).join());
+    expect(!cut, label + ': no name in the menu is squeezed (' + cut + ')');
+    await page.evaluate(() => window.scrollTo(0, 300));
+  }
+  await page.click('#crmHome [data-crm-nav="today"]');
+  await page.waitForSelector('[data-crm-call]');
+  expect(await page.evaluate(() => { const b = document.querySelector('#crmTop .is-here').getBoundingClientRect(); return b.top >= 0 && b.left >= 0 && b.right <= innerWidth; }), label + ': the menu, and where you are in it, is in view after moving');
+  const todayText = await page.locator('#crmToday').innerText();
+  expect(/Made-up Quiet/.test(todayText) && !/Made-up Tomorrow/.test(todayText), label + ': in the evening, tomorrow\u2019s follow-up is not shown as due');
+
+  // Two calls marked while the first is still saving, with an older list on its way back.
+  const list = later('list'), day = later('today'), save = later('call_outcome');
+  await page.evaluate(() => { document.querySelector('#crmTop [data-crm-nav="home"]').click(); document.querySelector('#crmHome [data-crm-nav="today"]').click(); });
+  await page.waitForSelector('[data-crm-call]');
+  await row(0).locator('[data-crm-outcome="showed"]').click();
+  await row(1).locator('[data-crm-outcome="no_show"]').click();
+  save();
+  await page.waitForFunction(() => document.querySelectorAll('[data-crm-call]').length === 1);
+  expect(st.sent.filter(q => q.action === 'call_outcome').length === 2, label + ': a second call can be marked while the first is saving');
+  list(); day();
+  await page.waitForTimeout(500);
+  expect(await calls() === 1, label + ': an answer read before the save does not bring a marked call back');
+
+  // Answered from the person: the same as the buttons on Today.
+  await row(2).locator('.crm-row-main').click();
+  await page.waitForSelector('#crmPanel .crm-timeline');
+  const lines = await page.locator('.crm-ev-text').allInnerTexts();
+  expect(lines[0] === 'Showed for the call on Dec 25' && lines[1] === 'Deal value: $3,000' && lines[2] === 'Automation paused', label + ': the timeline is in plain words (' + lines.join(' / ') + ')');
+  expect(lines[3] === 'Sent the form on the ad page' && /Nov 2, 2025/.test(await page.locator('.crm-ev-meta').last().innerText()), label + ': something reported late stands on the day it happened, with its year');
+  await page.locator('#crmPanel .crm-chip-btn', { hasText: /^Yes$/ }).click();
+  await page.waitForFunction(() => /Call 1 done/.test(document.getElementById('crmPanel').innerText));
+  expect(await calls() === 0 && await page.locator('#crmPanel .crm-chip-btn[aria-pressed="true"]').innerText() === 'Yes' && people[2].call_showed === true, label + ': Showed on the person marks the call and takes them off Today');
+  await page.locator('#crmPanel .crm-chip-btn', { hasText: /^No$/ }).click();
+  await page.waitForFunction(() => /No-show/.test(document.querySelector('#crmPanel .crm-facts').innerText));
+  expect(people[2].stage === 'no_show' && people[2].call_showed === false && !st.sent.some(q => q.action === 'call_outcome' && q.id === people[2].id), label + ': changing the answer moves them too, and nothing on the person starts the No-show automation');
+  await page.click('.crm-x');
+
+  // The person cannot be read: say so, try again, and never clear what was not shown.
+  st.fail.get = true;
+  await page.locator('#crmToday .crm-row-main', { hasText: 'Made-up Quiet' }).click();
+  await page.waitForSelector('#crmPanel .crm-person-failed button');
+  await page.click('#crmPanel [data-crm-edit]');
+  await page.fill('#crmPStep', 'Typed without a connection');
+  await page.click('.crm-form button[type="submit"]');
+  await page.waitForFunction(() => !document.getElementById('crmPStep'));
+  const patch = st.sent.filter(q => q.action === 'update').pop().patch;
+  expect(patch.next_step === 'Typed without a connection' && !('lost_reason' in patch), label + ': saving before the person was read leaves the reason it did not close alone');
+  st.fail.get = false;
+  await page.click('.crm-x');
+  st.fail.today = true;
+  await page.evaluate(() => { document.querySelector('#crmTop [data-crm-nav="home"]').click(); document.querySelector('#crmHome [data-crm-nav="today"]').click(); });
+  await page.waitForSelector('#crmToday .crm-stale');
+  expect(/Made-up Quiet/.test(await page.locator('#crmToday').innerText()), label + ': with no connection Today keeps the last list and says so');
+  st.fail.today = false;
+
+  // The list, and the search.
+  await page.click('#crmTop [data-crm-nav="pipeline"]');
+  await page.waitForSelector('.crm-lead');
+  const lead = n => page.locator('[data-crm-card="' + people[n].id + '"]').innerText();
+  expect(/Offer a new time/.test(await lead(3)) && !/Have the call/.test(await lead(3)), label + ': a cancelled call asks for a new time');
+  expect(/Jan 30, 2028/.test(await lead(6)), label + ': a date in another year says its year');
+  if (!phone) expect(/Yes/.test(await lead(0)) && /No\b/.test((await lead(1)).replace('No-show', '')), label + ': the Showed column follows the marked calls');
+  for (const q of ['made-up@exam', '555 010']) {
+    await page.fill('#crmSearch', q);
+    await page.waitForSelector('#crmResults .crm-result');
+    expect(await page.locator('#crmResults .crm-result').count() === 1 && /Made-up Two/.test(await page.locator('#crmResults').innerText()), label + ': search finds a person by \u201c' + q + '\u201d');
+    await page.keyboard.press('Escape');
+  }
+  const pills = await page.evaluate(() => Array.from(document.querySelectorAll('.crm-page button, .crm-page .search-bar-pill')).filter(n => n.offsetWidth && parseFloat(getComputedStyle(n).borderTopLeftRadius) >= n.offsetHeight / 2).map(n => n.className).join());
+  expect(!pills, label + ': no pill shapes (' + pills + ')');
+  expect(!errors.length, label + ': no page errors' + (errors.length ? ' (' + errors.join(' | ') + ')' : ''));
+  await ctx.close();
+}
+
 (async () => {
   if (SHOTS) fs.mkdirSync(SHOTS, { recursive: true });
   const server = await serve();
@@ -791,6 +927,7 @@ async function runKept(browser, origin, viewport) {
     await runClients(browser, origin, { width: 390, height: 844 });
     await runKept(browser, origin, { width: 1360, height: 860 });
     await runKept(browser, origin, { width: 390, height: 844 });
+    await Promise.all([runWalk(browser, origin, { width: 1360, height: 860 }), runWalk(browser, origin, { width: 390, height: 844 })]);
   } finally { await browser.close(); server.close(); }
   console.log(failures.length ? `\ncrm-leads-browser: ${failures.length} of ${checks} failed` : `\ncrm-leads-browser: ${checks} checks passed`);
   process.exit(failures.length ? 1 : 0);

@@ -510,6 +510,7 @@ jobs:
           The team's Calendar bar has no box, and the cards use the room that is left (bar, menus, five window and card sizes)|node test/calendar-quiet-bar-browser.js
           Leads page: pipeline, drag, person panel, refused saves logged (mocked)|node docs/syncview-design/tests/crm-leads-browser.js
           Client timeline and lead paths at /crm: switch on and off, scroll, zoom, addresses, phone (mocked)|node docs/syncview-design/tests/crm-hub-browser.js
+          Ads, Report and Automations: unclear ads and calls, no connection, phone width (mocked)|node docs/syncview-design/tests/crm-tabs-browser.js
           Templates client page shows Audience and copies the brief|node docs/syncview-design/tests/templates-audience-copy-browser.js
           Calendar card video and thumbnail buttons each have their own icon and tooltip|node docs/syncview-design/tests/calendar-prod-button-icons-browser.js
           Top bar keeps flat tabs on a page with no tab of its own (Messages)|node docs/syncview-design/tests/header-nav-no-active-tab-browser.js
@@ -596,6 +597,7 @@ jobs:
           Trial reels on the editor's Today: a version asked to change while the card keeps its review stage is listed with the tweaks, and leaves once the new cut is in|node test/trial-reels-today-browser.js
           Client Credentials: notes are hidden until somebody shows them, and showing them is recorded|node test/credentials-notes-hidden-browser.js
           Admin pages at bad moments: Sales Intake sends once, Time Off and Client Credentials keep typed work (mocked)|node test/admin-pages-bad-moments-browser.js
+          Undo of several posts on a bad line leaves them as they were (mocked)|node test/pick-several-undo-bad-line-browser.js
           LANES
       - name: Entry link and client browser checks, three side by side (part 4 of 6)
         if: ${{ matrix.part == 4 }}
@@ -834,6 +836,7 @@ jobs:
           Client link Notes on a post with no video (the box offers only the parts the post has, a change request lands on the first try, a refused status names its part; OPEN_REPAIRS 733)|node test/client-notes-no-video-part-browser.js
           Client link end state, a held answer and a quoted caption (no lone divider, offline names the connection, caption edit keeps its lines)|node test/review-stage-client-end-words-browser.js
           Calendar placeholders (planned content slots: staff add, edit, move, delete on Month; client sees them read only on Month and Week)|node test/calendar-placeholders-browser.js
+          Samples in the calendar (made in Create Post, no day, never posted, reviewed as a post)|node test/calendar-samples-browser.js
           Client review message box and caption edits (part chips, comment or change request, the caption itself changes, thin scrollbars)|node test/review-stage-client-composer-browser.js
           Dialogs stay open on a press that starts inside them (OPEN_REPAIRS 215)|node test/dialog-backdrop-press-browser.js
           Upload forms: same requests, count control, thumbnail switch, hidden Title|node docs/syncview-design/tests/upload-form-browser.js
