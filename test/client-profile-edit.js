@@ -94,6 +94,14 @@ function ok(cond, msg) { if (!cond) { console.error('FAIL ' + msg); process.exit
   const memberAt = serve.indexOf('const member = await adminMember(');
   ok(['list_managers', 'assign_manager', 'history'].every(a => serve.indexOf(`action === "${a}"`) > memberAt && memberAt > 0),
     'the picker and history actions run only after the active admin member is checked');
+  // Someone switched off who still holds clients can hand them over, and is never offered as a new manager (25 Dec 2026).
+  const roster = fn.slice(fn.indexOf('async function managerRoster'), fn.indexOf('async function listManagers'));
+  const managerRoster = new Function('clean', roster.replace('(supabase: SupabaseClient): Promise<Roster>', '(supabase)').replace(/ as JsonMap\[\]/g, '')
+    .replace(/: \{ slug: string; name: string \}\[\]/g, '').replace('<string, string>', '') + '; return managerRoster;')(v => String(v == null ? '' : v).trim());
+  const rosterRows = [{ slug: 'a', name: 'A', active: false, source_clients: ['One'] }, { slug: 'b', name: 'B', active: true, source_clients: ['one', 'Two'] }, { slug: 'c', name: 'C', active: false, source_clients: [] }];
+  const read3 = await managerRoster({ from: () => ({ select: () => ({ order: async () => ({ data: rosterRows, error: null }) }) }) });
+  ok(JSON.stringify([read3.managers, read3.left, [...read3.byName]]) === JSON.stringify([[{ slug: 'b', name: 'B' }], [{ slug: 'a', name: 'A' }], [['one', 'a'], ['two', 'b']]]),
+    'a manager who is switched off still has their clients, apart from the ones who can be picked');
   const asg = fn.slice(fn.indexOf('async function assignManager'), fn.indexOf('async function history'));
   ok(/supabase\.rpc\("smm_assign_client"/.test(asg) && /p_role: "admin"/.test(asg) && /p_actor: member\.name/.test(asg),
     'a manager move goes through smm_assign_client as the admin, with the member recorded as the editor');
@@ -105,6 +113,8 @@ function ok(cond, msg) { if (!cond) { console.error('FAIL ' + msg); process.exit
   const hist = fn.slice(fn.indexOf('async function history'), fn.indexOf('Deno.serve('));
   ok(!/\.(insert|update|upsert|delete)\(/.test(hist) && !/\.(insert|update|upsert|delete)\(/.test(fn.slice(fn.indexOf('async function listManagers'), fn.indexOf('async function assignManager'))),
     'list_managers and history only read');
+  ok(/old_manager_name/.test(hist) && /new_manager_name/.test(hist) && !/\.eq\("active"/.test(hist),
+    'the history names the managers of a move from the whole roster, so one who has left is named too');
 
   // F3 (OPEN_REPAIRS 666): YouTube and LinkedIn Post for Me slots, the per-client "made for kids" setting,
   // and the TikTok column checked against Post for Me on save like the others.

@@ -15,7 +15,7 @@ import { timingSafeEqual } from "../_shared/staff-role-auth.ts";
 import { chunkIds } from "./chunks.mjs";
 import { readLegacyFeedback } from "./feedback.mjs";
 import { makePictureCache, picturePlan, resolvePictures } from "./pictures.mjs";
-import { buildConversation, clientKey, collectMessages, inboxScope, inboxView, isClosedPost, rosterEntryFor, unreadMark, visibleMessages } from "./inbox.mjs";
+import { buildConversation, clientKey, collectMessages, inboxScope, inboxView, isClosedPost, smmWriterIds, unreadMark, visibleMessages } from "./inbox.mjs";
 import { coverToday, loadCoverGrants } from "../_shared/time-off-cover.mjs";
 import {
   audienceAllowed,
@@ -666,12 +666,7 @@ async function inboxScopeFor(
     supabase.from("team_members").select("id,name,email,role,active"),
   ]);
   if (managers.error || clients.error || staff.error) throw new Error("inbox_scope_failed");
-  // SMM writers, for the reviewer view: an SMM by role, or anyone on the roster.
-  const smmIds = new Set<string>();
-  for (const s of (staff.data || []) as unknown as JsonMap[]) {
-    if (s.active === false) continue;
-    if (clean(s.role).toLowerCase() === "smm" || rosterEntryFor(managers.data || [], s)) smmIds.add(clean(s.id));
-  }
+  const smmIds: Set<string> = smmWriterIds(managers.data || [], staff.data || []);
   const names = new Map<string, string>();
   for (const c of (clients.data || []) as unknown as JsonMap[]) names.set(clean(c.slug), clean(c.display_name));
   // smm_also_sees is optional: a missing grant list narrows, never widens. So are the covers of today.
