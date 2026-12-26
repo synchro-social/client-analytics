@@ -327,9 +327,10 @@ import { _isClientLink } from './260-production-refresh-boot.js';
                   loaded, never played: nothing plays until the person presses play. */
     const FV_START_MS = 4000;
     const FV_STALL_MS = 2500;
-    // A client watches a whole post before the next one, which was warmed when this one opened: theirs is kept longer.
-    const FV_PRE_TTL_MS = 45000, FV_PRE_CLIENT_TTL_MS = 180000;
-    const _fvPreTtl = () => _isClientLink ? FV_PRE_CLIENT_TTL_MS : FV_PRE_TTL_MS;
+    // A client, or Kasper, watches a whole post before the next one, which was warmed when this one opened: those are kept
+    // longer. Kasper's page warms up to three per post, so only the newest few of those hold a loaded video.
+    const FV_PRE_TTL_MS = 45000, FV_PRE_NEXT_TTL_MS = 180000, FV_PRE_NEXT_MAX = 6;
+    const _fvPreFresh = (rec) => Date.now() - rec.at < rec.ttl;
     const FV_PRE = new Map();
     let _fvIntentTimer = 0;
 
@@ -548,25 +549,29 @@ import { _isClientLink } from './260-production-refresh-boot.js';
     function _fvGetVideo(link, cardId, fresh, ask) {
         const key = link + '|' + (_isClientLink ? cardId : '');
         const hit = FV_PRE.get(key);
-        if (!fresh && hit && Date.now() - hit.at < _fvPreTtl()) return hit;
+        if (!fresh && hit && _fvPreFresh(hit)) return hit;
         if (hit) _fvDispose(hit);
-        FV_PRE.forEach((r, k) => { if (Date.now() - r.at >= _fvPreTtl() && !r.adopted) { _fvDispose(r); FV_PRE.delete(k); } });
-        const rec = { at: Date.now(), video: null, comments: null, warm: null, adopted: false };
+        FV_PRE.forEach((r, k) => { if (!_fvPreFresh(r) && !r.adopted) { _fvDispose(r); FV_PRE.delete(k); } });
+        const rec = { at: Date.now(), ttl: _isClientLink ? FV_PRE_NEXT_TTL_MS : FV_PRE_TTL_MS, video: null, comments: null, warm: null, adopted: false };
         rec.video = _fvFetchVideo(link, cardId, ask).then((res) => {
             if (!res.ok) { if (FV_PRE.get(key) === rec) FV_PRE.delete(key); return res; }
             rec.open = res.open_url;
             rec.fileId = res.video.file_id || '';
-            if (!rec.adopted && FV_PRE.get(key) === rec) {
-                const v = _fvNewVideo();
-                v.muted = true;
-                _fvStart(v, res.video, 0);
-                rec.warm = v;
-                setTimeout(() => { if (!rec.adopted) _fvDispose(rec); }, _fvPreTtl());
-            }
+            if (!rec.adopted && FV_PRE.get(key) === rec) _fvWarmUp(rec, res);
             return res;
         });
         FV_PRE.set(key, rec);
         return rec;
+    }
+    function _fvWarmUp(rec, res) {
+        const v = _fvNewVideo();
+        v.muted = true;
+        _fvStart(v, res.video, 0);
+        rec.warm = v;
+        const over = () => { const left = rec.at + rec.ttl - Date.now(); if (left > 0) setTimeout(over, left); else if (rec.warm === v) _fvDispose(rec); };
+        over();
+        const kept = Array.from(FV_PRE.values()).filter(r => r.next && r.warm).sort((a, b) => b.at - a.at);
+        kept.slice(FV_PRE_NEXT_MAX).forEach(r => { _fvDispose(r); r.at = 0; });   // asked for again when it is next once more
     }
     /* A SMALL PLAYER (Compare versions, 189): a bare video element on Frame's small copy, for a place that shows several next
        to each other and draws its own buttons. Answers { ok, video } or { ok: false, message }. */
@@ -599,13 +604,18 @@ import { _isClientLink } from './260-production-refresh-boot.js';
     }
 
     // The Notes button of a card whose Notes will hold the player: warm the video and its comments like the play doors.
-    // `next`: said by the review page (195) for the post a client will see next, the only thing a client link warms.
+    // `next`: said by the review page (195) for a post, or a trial card's version, that is likely to come next: the only
+    // thing a client link warms. One that was on stage a moment ago gave its video away: it is loaded again.
     function svFrameWarm(post, next) {
         if (_isClientLink && !next) return false;
         const link = svFrameStageFor(post);
         if (!link) return false;
         const rec = _fvGetVideo(link, post.id, false, !!post._trvAskLink);
         if (_isClientLink) return true;
+        if (next) {
+            Object.assign(rec, { next: true, ttl: FV_PRE_NEXT_TTL_MS });
+            if (rec.adopted && FV_STAGE.rec !== rec) { rec.adopted = false; rec.video.then(res => { if (res.ok && !rec.adopted && !rec.warm) _fvWarmUp(rec, res); }); }
+        }
         if (!rec.comments) rec.comments = _fvCommentsFor(link);
         return true;   // a warm-up started (false: the switch does not enable this card's client)
     }
