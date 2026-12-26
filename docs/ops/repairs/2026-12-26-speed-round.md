@@ -15,6 +15,9 @@
   data. The second look and the data now go together: one trip less (0.1 to 0.2 s here, more from far away). The server
   refuses while the switch is off, and a switch that says off still sends the person away.
 - Post asked which queue to read only after the staff check. That public switch is read while the check is still out.
+- Today read all of its data again about a second after every opening. It compares the clients table with Clients Info
+  once that lands, and the two never match: Clients Info keeps nine stopped clients. It now compares the clients this
+  person sees, so it reads again only when their own page changes. Guard: `today-own-test-client-browser.js`.
 - **Known and left:** every page still waits for the staff check before it reads staff data (0.3 to 0.7 s). That is on purpose.
 - Guards: `test/pages-ask-at-once-browser.js` (the order each page asks in; the CRM must draw while Analytics and the Sheet never answer),
   `test/cors-maxage-and-key-verify-reads.js`, and the CRM walks. Layout: six CRM tabs at four window sizes, old page
