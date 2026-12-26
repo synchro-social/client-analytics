@@ -1285,7 +1285,7 @@ import { _kasperResolveSubtab, _kasperState, _kasperAddressTab, _kasperGotoTab }
                     if(_kasperUnlocked){
                         if(hash.startsWith('kasper/')){
                             const sub=hash.slice('kasper/'.length);
-                            const key=_kasperResolveSubtab(sub);if(key)_kasperState.tab=key;
+                            const key=_kasperResolveSubtab(sub);if(key)_kasperState.tab=_kasperState.addressTab=key;
                         }
                         navTo('kasper',false);return;
                     }
