@@ -7,7 +7,7 @@ import { svCoverLabel } from './097-today.js';
 import { _ptoAdminState, _syncviewStaffCan, _syncviewStaffIdentityForHeaders, _syncviewStaffIdentityLoad, _syncviewStaffSignOut } from './100-onboarding-staff-controls.js';
 import { svGoogleMenu, svIsPass } from './101-google-sign-in.js';
 import { _ptoAdminPending, _ptoEnabled, _ptoLoadAdmin } from './110-time-off.js';
-import { _calNormStatus, _syncviewIssueClientShareUrl, _syncviewShareClipboardHold, _syncviewShareCopyCurrent, _syncviewShareCopyTicket } from './120-calendar-flags-write-repair.js';
+import { _calIsSample, _calNormStatus, _syncviewIssueClientShareUrl, _syncviewShareClipboardHold, _syncviewShareCopyCurrent, _syncviewShareCopyTicket } from './120-calendar-flags-write-repair.js';
 import { _calSplitSettings, calClientSlug, calState } from './130-calendar-model-cache.js';
 import { _calV2FetchPosts } from './150-calendar-hydration-import.js';
 import { _calFilesEnsurePlans, _calSocialLinksFor, _calStatusLabel, notifyClientOpen } from './160-calendar-organize-ui.js';
@@ -593,7 +593,7 @@ import { svpKName, svpSmmList, svpSmmReview } from './460-phone-kasper.js';
             days = own ? [...[..._calPhByDate().values()].flat().map(r => ({ iso: String(r.scheduled_date).slice(0, 10), name: String(r.title || '').trim() || 'Planned post', sub: r.kind && r.kind !== 'Other' ? r.kind + ', planned' : 'Planned', icon: 'idea' })), ...svDayLabels().map(([iso, label]) => ({ iso, name: label, sub: 'Label', icon: 'tag' }))].map(d => ({ ...d, has: _svpPlain([d.name, d.sub, svpWhen(d.iso), long(d.iso)].join(' ')) })) : [];
             for (const x of index) {
                 const p = x.p, iso = p.scheduled_date;
-                Object.assign(x, { name: _svpPlain(p.name), cap: _svpPlain(p.caption).replace(/\s+/g, ' '), day: _svpPlain(iso ? svpWhen(iso) + ' ' + long(iso) : svpDayWords(p, '', 'no date')), far: iso ? Math.abs(svpAt(iso) - now) : 9e12, parts: x.parts.map(([c, s]) => [_svpPlain(COMP_LABELS[c] + ' ' + _calStatusLabel(s) + ' ' + s), s]) });
+                Object.assign(x, { name: _svpPlain(p.name), cap: _svpPlain(_calIsSample(p) ? '' : p.caption).replace(/\s+/g, ' '), day: _svpPlain(iso ? svpWhen(iso) + ' ' + long(iso) : svpDayWords(p, '', 'no date')), far: iso ? Math.abs(svpAt(iso) - now) : 9e12, parts: x.parts.map(([c, s]) => [_svpPlain(COMP_LABELS[c] + ' ' + _calStatusLabel(s) + ' ' + s), s]) });
             }
         };
         let draw = null;

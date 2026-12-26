@@ -5,7 +5,7 @@ import { _calLiveCounts, _calLiveSince, loadCalendarPosts } from './150-calendar
 import { svLayerLocate, svLayerOpen, svLayerRelease } from './041-core-layers.js';
 import { svThumbZoomOpen, svThumbZoomClose } from './192-thumb-zoom.js';
 import { svCardDownloadBtnHtml } from './193-card-download.js';
-import { showConfirm, showNotify, showToast } from './040-shared-briefs.js';
+import { showConfirm, showNotify, showToast, svArea } from './040-shared-briefs.js';
 import { CAL_SUPABASE_ANON_KEY, CAL_SUPABASE_URL, _svSyncStepper, _syncviewStaffIdentityForHeaders } from './100-onboarding-staff-controls.js';
 import { _calIsSample,
   CAL_COMPONENTS, CAL_REVIEW_COMPONENTS, CAL_STATUSES, CAL_TITLE_STATUSES,
@@ -1576,7 +1576,8 @@ import { svWhoHtml, svWhoName, svWhoNobody, svWhoPaint, svWhoStarted, svWhoWaits
         const slug = calClientSlug(calState.client);
         // Asked again at the press: a post booked a moment ago, or a list that never loaded, would still go out by itself.
         const mark = async () => {
-            if (on && !await svCardPostsFresh(slug)) { showNotify('Nothing was changed', 'SyncView could not check whether this post is already scheduled. Try again.'); return; }
+            // The new phone interface shows and keeps it at the press, and looks just before the save leaves (413 svpMark).
+            if (on && !globalThis.svPhoneNew?.() && !await svCardPostsFresh(slug)) { showNotify('Nothing was changed', 'SyncView could not check whether this post is already scheduled. Try again.'); return; }
             if (calClientSlug(calState.client) !== slug) return;
             const now = calState.posts.find(p => p.id === pid);
             if (on && now && svCardPostState(now)) { showNotify('This one cannot be a sample', 'It is already scheduled or posted.'); return; }
@@ -1586,6 +1587,12 @@ import { svWhoHtml, svWhoName, svWhoNobody, svWhoPaint, svWhoStarted, svWhoWaits
             on ? 'The client reviews it like a post, but it loses its day and its caption step, and it is never posted.'
                 : 'It gets a day and a caption, and can be scheduled and posted.',
             mark, on ? 'Make it a sample' : 'Make it a post');
+    }
+    // New phone interface only: every save that carries the mark is looked at just before it leaves, also one a refresh cut off, which goes before those files are here. true: it waits.
+    async function _calSampleWaits(pid, slug, edits) {
+        if (!('sample' in edits) || _isClientLink || !globalThis.svPhoneNew?.()) return false;
+        try { await svArea('phone'); } catch (e) { return true; }
+        return window.svpMark(pid, slug, edits);
     }
     function _calSampleSet(pid, on) {
         const post = calState.posts.find(p => p.id === pid);
@@ -2349,7 +2356,7 @@ import { svWhoHtml, svWhoName, svWhoNobody, svWhoPaint, svWhoStarted, svWhoWaits
                 _calSendingText.set(_calSaveInFlight[pid], { slug: _saveSlug, principal: _writeUiPrincipalKey(), edits });
             }
             const hadKeys = Object.keys(edits).length;
-            unread = await _calConflictGate(realId, _saveSlug, edits, failedBefore);
+            unread = await _calSampleWaits(realId, _saveSlug, edits) || await _calConflictGate(realId, _saveSlug, edits, failedBefore);
             if (hadKeys && !Object.keys(edits).length) return;
         }
         if (!isBlank && (calClientSlug(calState.client) !== _saveSlug || _calLostItsCard(realId))) {
@@ -2578,7 +2585,8 @@ import { svWhoHtml, svWhoName, svWhoNobody, svWhoPaint, svWhoStarted, svWhoWaits
                 wirePost = { id: post.id };
                 for (const k of Object.keys(edits)) {
                     if (k === 'comments' || k === 'tweaks' || /_tweaks$/.test(k)) continue;
-                    wirePost[k] = CAL_WHOLE_CARD_STATUS_FIELDS.indexOf(k) >= 0 ? ownStatus[k] : k === 'platforms' ? edits[k] : post[k];
+                    // The mark of a sample goes with its own day, not with one picked since (new phone interface).
+                    wirePost[k] = CAL_WHOLE_CARD_STATUS_FIELDS.indexOf(k) >= 0 ? ownStatus[k] : k === 'platforms' || 'sample' in edits && /^(sample|scheduled_date)$/.test(k) && globalThis.svPhoneNew?.() ? edits[k] : post[k];
                 }
                 // Per-component comment threads: send only the component(s)
                 // whose thread changed, re-derived from the live arrays so
@@ -5355,4 +5363,4 @@ export {
   _calRefreshMediaWarning, _calRenderInlineCard, _calSelectionOverlayHtml, _calParkRequestIfAway, _calRestoreParkedEdits, _calTypedResume, _calReviewBlockReason, _calNotifyReviewBlock, _calUnsentFields,
   _calSetNativeBatchOptionsHtml, _calSetNativePostState, _calSetOpenStatusMenu, _calSmmApproveTo,
   _calAttachStatusMenu, _calPrepareSheetMenu, _calContentSizing, _calDesktopEditing, _calStatusMenuTitleHtml, _calStatusSlug, _calThumbSrcBase, _svSaveIndApply, _svSaveIndHtml,
-  _calSaveChipHtml, _calStatusShort, _calSaveLine, _calStatusBarHtml, _calStatusConflictHtml, _calNotePlainBase, _calUndoFailed, svCalNativeSent, _calConflictResolve, _calConflicts, _calIsAlfredBlock, _calRetrySave, _calStatusPick, _calTextDraftDiscard, _calTextDraftView, _calSetAllStatus, CAL_TEXT_FIELDS, _calSetAllSkipKey, _CAL_SETALL_TERMINAL, _calEditBase, _calFreshFields, _calSendAgain, _calUnsentKeys, CAL_WHOLE_CARD_STATUS_FIELDS, _calApplyClearSentinels, _calBaseAfterSave, _calBothPlatforms, _calInflightNote, _calParkEditsForClient, _calParkedEdits, _calSetCardStatus, _calCompHasContent, _calDropChoice, CAL_SYNC_RETRY_DELAYS_MS, _calSyncRetryState, _calForgetFailed };
+  _calSaveChipHtml, _calStatusShort, _calSaveLine, _calStatusBarHtml, _calStatusConflictHtml, _calNotePlainBase, _calUndoFailed, svCalNativeSent, _calConflictResolve, _calConflicts, _calIsAlfredBlock, _calRetrySave, _calStatusPick, _calTextDraftDiscard, _calTextDraftView, _calSetAllStatus, CAL_TEXT_FIELDS, _calSetAllSkipKey, _CAL_SETALL_TERMINAL, _calEditBase, _calFreshFields, _calSendAgain, _calUnsentKeys, CAL_WHOLE_CARD_STATUS_FIELDS, _calApplyClearSentinels, _calBaseAfterSave, _calBothPlatforms, _calInflightNote, _calParkEditsForClient, _calParkedEdits, _calSetCardStatus, _calCompHasContent, _calDropChoice, CAL_SYNC_RETRY_DELAYS_MS, _calSyncRetryState, _calForgetFailed, _calReadAgain };

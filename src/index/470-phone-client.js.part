@@ -499,7 +499,7 @@ import { svpChanged, svpReview } from './455-phone-review.js';
             const day = svpAt(_svpC.day), its = on(_svpC.day, here.filter(p => svpDay(p) === _svpC.day));
             items = [head('hd', `${['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'][day.getDay()]} ${day.getDate()} ${SVP_MON[day.getMonth()]}`, its.length ? '' : 'Nothing on this day')].concat(its);
         } else items = on('', here);
-        const loose = feed.filter(p => !svpDay(p) && !_calIsSample(p)).sort(svpCByDay), samples = grid ? [] : feed.filter(p => _calIsSample(p) && _calPostInMonthFilter(p, month)).sort(svpCByDay), trials = all.filter(p => svTrialOffCalendar(p));
+        const loose = feed.filter(p => !svpDay(p) && !_calIsSample(p)).sort(svpCByDay), done = p => !_calPostInMonthFilter(p, month), samples = grid ? [] : feed.filter(p => _calIsSample(p) && (!done(p) || month === today.slice(0, 7))).sort((a, b) => done(a) - done(b) || svpCByDay(a, b)), trials = all.filter(p => svTrialOffCalendar(p));
         put(say, items.length ? '' : `<div class="svp-say"><b>Nothing in ${SVP_MON[d.getMonth()]} yet</b>${feed.length ? 'Your posts show up here when they have a day.' : 'Your posts show up here when they are ready.'}</div>`);
         if (loose.length) items.push(head('hl', 'No date yet'), ...loose.map(post));
         if (samples.length) items.push(head('hs', 'Samples', 'You review these like a post. They are never posted.'), ...samples.map(post));

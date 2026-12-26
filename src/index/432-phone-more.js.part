@@ -16,7 +16,7 @@ import { svWhoWaits } from './199-who-has-it.js';
 import { _isClientLink } from './260-production-refresh-boot.js';
 import { svpAll, svpAsk, svpEsc, svpFogOn, svpIcon, svpOne, svpPage, svpPost, svpSay, svpSheet, svpSkin } from './410-phone-base.js';
 import { svpUrl } from './412-phone-player.js';
-import { svpBackOn, svpInLine, svpKeepEdit, svpKeepNow, svpLanded, svpStart, svpStay, svpUndoRefused, svpVersionWish, svpWish } from './413-phone-unsaved.js';
+import { svpBackOn, svpInLine, svpKeepEdit, svpKeepNow, svpLanded, svpMade, svpStart, svpStay, svpUndoRefused, svpVersionWish, svpWish } from './413-phone-unsaved.js';
 import { SVP_FIELD, SVP_LOUD, SVP_STAMPS, svpAnswer, svpFor, svpName, svpOwnStatus, svpText, svpVersionText } from './415-phone-edit.js';
 import { svpVersions } from './420-phone-calendar.js';
 import { _svpArchiving, _svpVer } from './430-phone-post.js';
@@ -46,7 +46,7 @@ import { svpPlatforms, svpWorkFiles } from './434-phone-extras.js';
         const p = svpPost(pid);
         if (!p || _isClientLink) return;
         _svpArchiving.delete(String(pid));
-        const own = svpOwnStatus(p), ver = _svpVer(p), video = svpUrl((ver || svTrialShownFiles(p) || p)[ver ? 'frame_url' : 'asset_url']), thumb = svpUrl(ver ? ver.effective?.thumbnail_url ?? ver.thumbnail_url : p.thumbnail_url), cta = (ver && !ver.on_card ? svpVersionWish(p, ver, 'cta') : svpWish(p, 'cta')).trim(), L = ver ? ' ' + ver.letter : '', color = svpWish(p, 'color', _calPostColor(p)), alt = String(p.caption_alt || '').trim(), smp = _calIsSample(p);       // a sample is never posted
+        const own = svpOwnStatus(p), ver = _svpVer(p), video = svpUrl((ver || svTrialShownFiles(p) || p)[ver ? 'frame_url' : 'asset_url']), thumb = svpUrl(ver ? ver.effective?.thumbnail_url ?? ver.thumbnail_url : p.thumbnail_url), cta = (ver && !ver.on_card ? svpVersionWish(p, ver, 'cta') : svpWish(p, 'cta')).trim(), L = ver ? ' ' + ver.letter : '', color = svpWish(p, 'color', _calPostColor(p)), alt = String(p.caption_alt || '').trim(), smp = _calIsSample(svpMade(p));       // a sample is never posted
         const where = u => _calIsFrameLink(u) ? 'Frame.io' : _calLinkLabel(u);
         const told = k => _calUrgentSentForCurrentRound(p, k), ping = _calShowUrgent(p, 'video'), kasper = CAL_REVIEW_COMPONENTS.some(c => _calShowKasperUrgent(p, c));
         const tile = (tag, a, icon, words) => `<${tag} data-a="${a}">${svpIcon(icon, 26)}<span>${words}</span></${tag.split(' ')[0]}>`;
