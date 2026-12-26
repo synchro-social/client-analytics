@@ -2502,7 +2502,11 @@ import { _svLoadingSkeletonHtml } from './133-core-loading-skeletons.js';
     /* An older copy is on screen because the newest read failed: say so, with a way to try again. */
     function _crmOldHtml(text, retry) { return text ? '<p class="crm-sub crm-old" role="status">' + _calEsc(text) + ' <button type="button" class="crm-link" onclick="' + retry + '">Try again</button></p>' : ''; }
     function _crmToggleAd(id) { _crmState.adOpen = _crmState.adOpen === id ? '' : id; _crmPaintAds(); }
-    function _crmToggleAdAll() { _crmState.adAll = !_crmState.adAll; _crmPaintAds(); }
+    function _crmToggleAdAll() {
+        const top = () => document.querySelector('.crm-btn[onclick="_crmToggleAdAll()"]')?.getBoundingClientRect().top || 0, was = top();
+        _crmState.adAll = !_crmState.adAll; _crmPaintAds();
+        window.scrollBy(0, top() - was);   // folding takes rows away above the button: it stays under the finger
+    }
     function _crmToggleAdTests() { _crmState.adTests = !_crmState.adTests; _crmPaintAds(); }
     /* One line per ad: how many leads it brought and how far they got. The same ad can arrive written two ways
        ("Video - Pitch", "Video | Pitch"), so spaces, dashes and bars do not make it a second ad. */

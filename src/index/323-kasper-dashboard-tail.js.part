@@ -841,16 +841,16 @@ import { _kasperLoadReview, _kasperReviewInFlight } from './330-kasper-review-hi
     const _caPlanned = slug => (_caState.planned || []).find(p => p.status === 'waiting' && p.client_slug === slug && (_caState.assignments || {})[slug] === p.from_manager_slug) || null;
     const CA_HAND_WHY = { manager_changed: 'the manager had already been changed', client_archived: 'the client is archived', new_manager_left: 'the new manager is no longer on the team' };
     function _caHandOpen(from) {
-        if (_caState.edit) return;
+        if (_caState.edit && !globalThis.svPhoneNew?.()) return;   // there Back returns to the client, still being edited
         if (!_caState.hand) _caState.hand = { from: '', to: {}, start: _caToday(), busy: false, error: '' };
-        if (from && from !== _caState.hand.from) { _caState.hand.from = from; _caState.hand.to = {}; }
+        if (from && from !== _caState.hand.from && !(_caState.hand.busy && globalThis.svPhoneNew?.())) { _caState.hand.from = from; _caState.hand.to = {}; _caState.hand.error = ''; }
         if (!globalThis.svPhoneNew?.()) _caState.hand.error = '';   // there it is taken away at closing: what is said now came after that
         if (globalThis.svPhoneNew?.() && _caState.hand.start < _caToday()) _caState.hand.start = _caToday();   // picked on an earlier day
         _caState.hand.at = globalThis.svPhoneNew?.() ? _caState.selected : '';   // the client it was opened from: Back goes there
         _caState.handOpen = true; _caState.picker = false; _caState.selected = '';
         _caPaint();
         document.getElementById('caHandTitle')?.focus({ preventScroll: true });
-        if (globalThis.svPhoneNew?.()) window.scrollTo(0, 0);
+        if (globalThis.svPhoneNew?.()) setTimeout(() => window.scrollTo(0, 0), 0);   // after the sheet it was opened from has put the page back
     }
     function _caHandClose() { _caState.handOpen = false; if (globalThis.svPhoneNew?.() && _caState.hand) _caState.hand.error = ''; _caState.selected = _caState.hand?.at || ''; _caPaint(); }
     function _caHandFrom(v) { const h = _caState.hand; if (!h || h.busy || h.from === v) return; h.from = v; h.to = {}; h.error = ''; _caPaint(); }
