@@ -2049,6 +2049,15 @@
       "required_for_release": true
     },
     {
+      "file": "hand-over-clients-postgres.js",
+      "route": "isolated_postgres",
+      "postgres_major": 17,
+      "required_inputs": "Fresh disposable PostgreSQL with PG* pointing at it and ROSTER_NATIVE_TEST_CONFIRM=LOCAL_DISPOSABLE_ONLY; creates and drops its own database",
+      "reproduce": "ROSTER_NATIVE_TEST_CONFIRM=LOCAL_DISPOSABLE_ONLY PGHOST=127.0.0.1 PGPORT=PORT PGUSER=postgres node test/hand-over-clients-postgres.js",
+      "ci": "not_run_by_unit_ci",
+      "required_for_release": true
+    },
+    {
       "file": "roster-native-postgres.js",
       "route": "isolated_postgres",
       "postgres_major": 17,

@@ -1859,6 +1859,7 @@ import { _kasperResolveSubtab, _kasperState } from './305-core-kasper-shared.js'
         const PROD_SMM_RETRY_MS = 60 * 1000;
         const PROD_SMM_MAX_FAILURES = 3;
         let _prodSmmDir = null;
+        let _prodSmmDirOf = null;   // the list it was built from: another part of the page may have read a newer one
         let _prodSmmDirAt = 0;
         let _prodSmmFailures = 0;
         let _prodSmmLoading = false;
@@ -1869,6 +1870,7 @@ import { _kasperResolveSubtab, _kasperState } from './305-core-kasper-shared.js'
            (see _syncviewStaffPurgeSensitiveState). */
         function _prodSmmPurgeSensitiveState() {
             _prodSmmDir = null;
+            _prodSmmDirOf = null;
             _prodSmmDirAt = 0;
             _prodSmmFailures = 0;
             _prodSmmLoading = false;
@@ -1892,6 +1894,11 @@ import { _kasperResolveSubtab, _kasperState } from './305-core-kasper-shared.js'
         }
         async function _prodLoadSmmDirectory() {
             if (_prodSmmLoading) return;
+            if (_prodSmmDir && _srpState.managersLoaded && _prodSmmDirOf !== _srpState.managers) {
+                _prodSmmDirOf = _srpState.managers;
+                _prodSmmDir = _prodSmmDirFrom(_srpState.managers);
+                _prodSmmDirAt = Date.now();
+            }
             const ttl = _prodSmmFailures ? PROD_SMM_RETRY_MS : PROD_SMM_TTL_MS;
             if (_prodSmmDir && (Date.now() - _prodSmmDirAt) < ttl) return;
             if (_prodSmmFailures >= PROD_SMM_MAX_FAILURES) return;
@@ -1904,6 +1911,7 @@ import { _kasperResolveSubtab, _kasperState } from './305-core-kasper-shared.js'
                So a request happens only when nothing has answered yet, and its
                answer is cached where the other surface will find it too. */
             if (!_prodSmmDir && _srpState.managersLoaded) {
+                _prodSmmDirOf = _srpState.managers;
                 _prodSmmDir = _prodSmmDirFrom(_srpState.managers);
                 _prodSmmDirAt = Date.now();
                 return;
@@ -1926,6 +1934,7 @@ import { _kasperResolveSubtab, _kasperState } from './305-core-kasper-shared.js'
                 const managers = data && Array.isArray(data.managers) ? data.managers : [];
                 _srpState.managers = managers;
                 _srpState.managersLoaded = true;
+                _prodSmmDirOf = managers;
                 _prodSmmDir = _prodSmmDirFrom(managers);
                 _prodSmmDirAt = Date.now();
                 _prodSmmFailures = 0;
