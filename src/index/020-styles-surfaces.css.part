@@ -6693,6 +6693,7 @@
         .cn-slack-warn .cc-btn { font-size: 0.74rem; padding: 5px 10px; }
         .ca-ico { width: 16px; height: 16px; flex: none; }
         .ca-drop { position: absolute; left: 0; top: calc(100% + 6px); z-index: 60; width: min(620px, 100%); background: var(--white); border: 1px solid var(--border); border-radius: 16px; box-shadow: var(--shadow-lg); padding: 8px; }
+        .ca-former { grid-column: 1 / -1; margin-top: 8px; padding: 10px 10px 4px; border-top: 1px solid var(--border-light); color: var(--text-muted); font-size: 0.74rem; font-weight: 700; }
         .ca-drop-head { display: flex; align-items: center; gap: 12px; padding: 4px 6px 8px 10px; font-size: 0.74rem; font-weight: 700; color: var(--text-muted); }
         .ca-drop-head .ca-link { margin-left: auto; }
         .ca-iconbtn { display: inline-flex; align-items: center; justify-content: center; width: 30px; height: 30px; border: 0; border-radius: 8px; background: transparent; color: var(--text-secondary); cursor: pointer; }
@@ -11613,3 +11614,6 @@ html:not(.pocket-admin-phone) #kasperContent[data-kasper-page="clients"] .ca-hea
 .cal-cap-edit-old{display:block;white-space:pre-wrap;margin-top:4px;opacity:.8}
 /* The Notes panel's title is the post's own name, big and bold (owner, 18 Dec 2026: the word "Notes" told him nothing). */
 #calCommentsModal .cal-comments-head-text h3 { font-size: 1.25rem; font-weight: 800; line-height: 1.2; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* The Onboarding page carries its own title beside Refresh; on a computer the frame's second one is left out. */
+html:not(.pocket-admin-phone) .sv-staff-page[data-sv-staff-page="staff-onboarding"] > .kasper-head { display: none; }

@@ -9,6 +9,8 @@ import {
 import { clientSearchGhostHtml, clientSearchMatches, clientSearchResultsHtml, getRecent } from './050-market-briefs.js';
 import { WL_CLIENT_NAMES } from './070-core-client-names.js';
 import { svSharedClientFor, svSharedClientNote } from './095-shared-client.js';
+import { svFormerClients } from './097-today.js';
+import { svClientKey } from './098-smm-clients.js';
 import { CAL_SUPABASE_ANON_KEY, CAL_SUPABASE_URL } from './100-onboarding-staff-controls.js';
 import { _svTabFormDone, _svTabFormRead, _svTabFormSave } from './131-core-html.js';
 import { svPostNetworksAny } from './188-review-stage-switch.js';
@@ -1045,7 +1047,7 @@ import { calClientSlug } from './130-calendar-model-cache.js';
 
         col.innerHTML = `
             <div class="tk-card">
-                <h3>Client <span class="tk-card-hint">${clientNames.length} clients</span></h3>
+                <h3>Client <span class="tk-card-hint" id="tkClientCount">${_tkClientCountText()}</span></h3>
                 <div class="tk-row">
                     <div class="tk-client-search search-bar-wrap" id="tkClientWrap">
                         <div class="search-bar-pill">
@@ -1227,6 +1229,20 @@ import { calClientSlug } from './130-calendar-model-cache.js';
     // ranking, ghost preview and result list), picking into this form.
     function _tkClientNames() {
         return [...WL_CLIENT_NAMES].sort((a, b) => a.localeCompare(b));
+    }
+    // Counts today's clients. The ones who left can still be searched and picked: a last post may still have to go out.
+    let _tkFormer;   // undefined: not read yet; null: could not be read, so everyone counts
+    function _tkClientCountText() {
+        if (_tkFormer === undefined) {
+            svFormerClients().then(former => {
+                _tkFormer = former;
+                const el = document.getElementById('tkClientCount');
+                if (el) el.textContent = _tkClientCountText();
+            });
+            return '';
+        }
+        const n = _tkClientNames().filter(name => !(_tkFormer && _tkFormer.has(svClientKey(name)))).length;
+        return `${n} client${n === 1 ? '' : 's'}`;
     }
     function _tkPickClient(name) {
         if ((name || null) !== tkState.client) { _tkDropCaptionFill(); _tkDropForget(); _tkCardDay(null); svPostSourceClear(_tkSrc()); svTitleKeptNote(tkState, tkState.client); }

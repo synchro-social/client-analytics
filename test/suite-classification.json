@@ -2437,6 +2437,14 @@
       "ci": "representative"
     },
     {
+      "file": "clients-address-and-counts-browser.js",
+      "route": "isolated_browser",
+      "required_for_release": true,
+      "required_inputs": "Installed repository Playwright and Chromium; every backend call answered locally, invented people and clients, no hosted credentials. A client profile keeps its own address through refresh, Back and Forward; the All clients list opens under its button; Clients and Post count today's clients; Onboarding shows one title.",
+      "reproduce": "node test/clients-address-and-counts-browser.js (after repository Playwright/Chromium setup)",
+      "ci": "representative"
+    },
+    {
       "file": "hidden-numbers-and-kept-edits-browser.js",
       "route": "isolated_browser",
       "required_for_release": true,
