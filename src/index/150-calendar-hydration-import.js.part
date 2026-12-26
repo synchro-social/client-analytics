@@ -45,7 +45,7 @@ import {
   _calCardStatusClearXHtml, _calCardStatusInOrganize, _calCardStatusLive, _calCardStatusPageHtml, _calCardStatusSummary,
   _calApplyFilterChoice, _calRenderBody, _calStatusFilterLabel, _calSyncOrganizeLabel, _thumbAdoptPersistedRevision, _thumbRefreshChangedCards
 } from './160-calendar-organize-ui.js';
-import { _calClientResumeCaptions, _calRestoreParkedEdits, _calTypedResume, _calUnsentFields } from './170-calendar-links-status.js';
+import { _calClientResumeCaptions, _calNormForCompare, _calRestoreParkedEdits, _calTypedResume, _calUnsentFields } from './170-calendar-links-status.js';
 import { CAL_REORDER_GUARD_MS, _calCapJobsRestore, _calLoadCaptionPrompts, _calReorderOptimistic } from './180-calendar-native-post-media.js';
 import { _calCrqAfterLoad } from './185-client-review-queue.js';
 import { _calMergePostComments, _calRefreshAllCommentsBtns, _calRefreshOpenNotesAfterLoad } from './190-calendar-approval-comments.js';
@@ -1562,6 +1562,20 @@ import { svArxMissing } from './186-archived-restore.js';
         if (run.clientEntryRun && !_syncviewClientEntryRunCurrent(run.clientEntryRun)) return false;
         return !_isClientLink || !!run.clientEntryRun;
     }
+    /* Right after a save, the words just saved stay on this page even when the server has others, because an answer that
+       is on its way can still be the old one. When somebody else wrote the same words over within that time, nothing
+       brought theirs in afterwards: the page showed the older text until the next change or a return to the window. One
+       more read when that time is over does. It only happens for a card where the two still differ. */
+    let _calReadAgainTimer = null;
+    function _calReadAgainLater(slug, mine, theirs, saved, savedAt) {
+        if (_calReadAgainTimer || !(Date.parse(theirs.updated_at || '') > Date.parse(mine.updated_at || ''))) return;
+        const wrote = (saved && saved.fields) || [];
+        if (!wrote.some(f => typeof theirs[f] === 'string' && _calNormForCompare(theirs[f]) !== _calNormForCompare(mine[f]))) return;
+        _calReadAgainTimer = setTimeout(() => {
+            _calReadAgainTimer = null;
+            if (calClientSlug(calState.client) === slug && document.getElementById('calView')) loadCalendarPosts({ background: true, quiet: true });
+        }, Math.max(0, savedAt + CAL_CONFLICT_WINDOW_MS - Date.now()) + 1000);
+    }
     // Both only write when the state changes: a refresh touches nothing it
     // does not change.
     function _calSetRefreshing(on) {
@@ -1864,6 +1878,7 @@ import { svArxMissing } from './186-archived-restore.js';
                         // kept local.
                         if (_calV2Enabled()) {
                             const _rsf = _calRecentSaveFields.get(fp.id);
+                            _calReadAgainLater(slug, lp, fp, _rsf, recentSave);
                             const reconciled = _calRecentSaveReconcile(lp, fp, _rsf, _held);
                             // Heal any stale Linear round-trip we just refused to
                             // adopt: re-assert the kept approval onto the Linear
