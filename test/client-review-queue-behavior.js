@@ -421,6 +421,15 @@ const DAY = 24 * 60 * 60 * 1000;
         const newer = await refusedAt('p2', s => { s.api._calCrqBegin('request', 'p1', 'caption', { body: 'x', actionId: 'a2' }); s.api._calCrqFailed('p1', 'caption', 'This request was saved, but a newer status was applied. Review the latest status before retrying.'); }, { patchFails: 'forbidden' });
         t(!newer.log.notes.some(n => /was not saved/.test(n)), 'a change that was saved is not called unsaved');
     }
+    // The new phone interface gets a refused answer in writing, words and all (470), also after a close: no dialog.
+    {
+        const p = sandbox({ serverRow: { caption_status: 'Client Approval' }, flushError: 'forbidden (code: forbidden)' }), told = [];
+        Object.assign(p.env.window, { svPhoneNew: () => true, svpTell: kind => { told.push(kind); } });
+        p.api._calCrqBegin('request', 'p1', 'caption', { body: 'please change', actionId: 'a1' });
+        p.api._calCrqFailed('p1', 'caption', 'forbidden (code: forbidden)');
+        const kept = JSON.parse(p.o.storage.getItem('sv-client-review-refused-v1') || '[]');
+        t(told[0] === 'unsent' && kept.length === 1 && kept[0].body === 'please change' && kept[0].actionId === 'a1' && kept[0].client === 'c', 'new phone interface: a refused request is written down with its words');
+    }
     // 3d. Two tabs: an approval in one replaces a change request the other still holds. The words are not lost.
     {
         const s = sandbox({ serverRow: { caption_status: 'Client Approval' } });

@@ -55,7 +55,7 @@ import {
   _calAutosizeTextareas, _calCloseNativePost, _calFlushCardSave, _calInsertLocalBlankCard,
   _calNativeBatchCompatible, _calNativeBatchDisplayName, _calNativeBatchLists,
   _calNativeBatchMatches, _calNativeBatchMaxOrdinal, _calNativeBatchNameFor, _calNativeBatchOptionsHtml,
-  _calNativeBatchStartMeta, _calNativeDraftMade, _calNativeDraftRestore, _calNativeParentUuids, _calNativePostCount, _calNativePostCountMax,
+  _calNativeBatchStartMeta, _calNativeCurrentBatchChoice, _calNativeDraftMade, _calNativeDraftRestore, _calNativeParentUuids, _calNativePostCount, _calNativePostCountMax,
   _calNativePostNamesFor, _calNativePostNamesHtml, _calNativePostState, _calNativeReceiptHtml,
   _calNativeTitleOrdinal, _calNativeVideoEditorPool, _calSetNativeBatchOptionsHtml,
   _calSetNativePostState, _calClientPartLocked, _calClientThumbLockAttr, _calClientThumbLocked, CAL_CLIENT_LOCKED_WORD,
@@ -68,7 +68,7 @@ import {
   _linearIntakeActorContext, _linearIntakeBatchTitle, _linearIntakeItems, _linearIntakeJobId,
   _linearIntakeMarkRestored, _linearIntakePending, _linearIntakePrepareReplace, _linearIntakeRead,
   _linearIntakeRemoveIfCurrent, _linearIntakeWithLock, _linearIntakeWrite, _linearSavedWhen,
-  _linearSavedWork, _resumeNativeIntakeJob
+  _linearSavedWork, _linearSentRead, _linearSentWindow, _resumeNativeIntakeJob
 } from './200-intake-data-startup.js';
 import { _prodRestRows } from './210-production-state-writes.js';
 import { FV_PLAY_ICO, svFramePlayIconHtml, svFrameThumbAttrs } from './187-frame-viewer.js';
@@ -721,6 +721,9 @@ import { svCardPostState } from './198-card-posts.js';
             _calNativeSavedRefresh();
             const errorBox = document.getElementById('calNativePostError');
             if (errorBox) errorBox.hidden = true;
+            const row = _linearSentRead().rows.find(item => item.id === requestId);
+            if (row) _linearSentWindow(row);
+            if (errorBox) errorBox.hidden = true;
             showNotify('Saved post created', 'The saved ' + (work.surface === 'submission' ? 'submission' : 'post') + ' was sent. You can create the new one now.');
         } catch (error) {
             _writeUiRecordFailure(work.surface === 'sxr' ? 'sxr' : (work.surface === 'submission' ? 'production' : 'calendar'), 'create_post', error);
@@ -745,8 +748,19 @@ import { svCardPostState } from './198-card-posts.js';
         if (errorBox) { errorBox.hidden = false; errorBox.textContent = 'The saved ' + what + ' was discarded. You can create the new one now.'; }
     }
 
+    /* What the person chose in this window, to know whether a create that went out later is still the same one (200,
+       _linearSentPress). `typed`: words of their own are in it. The suggested editor is not a choice. */
+    function _calNativeFormNow(state) {
+        const choice = _calNativeCurrentBatchChoice(state), fresh = choice.value !== 'batch', count = _calNativePostCount(state);
+        const names = svPlanOn(state) ? svPlanPicked(state).map(video => [video.name, video.brief]) : _calNativePostNamesFor(state, count);
+        const batch = fresh ? String(state.batchName || '').trim() : '', words = fresh ? String(_calNativeDescEntry(state, 'new')?.draft || '').trim() : '';
+        const editor = String(state.videoEditorId || '');
+        return { mode: state.mode, typed: !!(names.some(name => String(name).trim()) || batch || words),
+            asked: JSON.stringify([state.mode, fresh ? '' : choice.batchId, count, names, batch, words, editor === String(state.videoEditorSuggestedId || '') ? '' : editor, String(state.graphicDesignerId || '')]) };
+    }
     function _calNativePostErrorText(error) {
         const code = String(error && (error.code || error.message) || '');
+        if (code === 'native_intake_memory_committed') return 'What you sent first has already arrived. What you changed since then is not part of it. Press the button again to make this as a new one.';
         if (code === 'intake_assignee_override_not_allowed') return 'Choosing a different editor is not live on this workspace yet. Leave the suggested editor selected to create the post now, or reassign it in Production afterwards.';
         if (code === 'intake_assignee_override_conflict') return 'This post asked for two different editors at once. Reopen Create Post and choose one.';
         if (code === 'invalid_intake_item_name') return 'One of the post names is longer than a sub-issue title can carry. Shorten it and try again.';
@@ -1251,8 +1265,9 @@ import { svCardPostState } from './198-card-posts.js';
             expected_batch_updated_at: choice === 'latest' ? String(latest.updated_at || '') : '',
             actor_id: identity && identity.member && identity.member.id
         });
-        // The last press of this window that heard no answer: did it arrive since? Once the window has said so, a changed one is new.
-        const lastTry = state.arrived && state.arrived === state.requestId && state.requestSignature !== signatureNow()
+        const asked = globalThis.svPhoneNew?.() ? { asked: _calNativeFormNow(state).asked } : {};
+        // The last press of this window that heard no answer: did it arrive since? Once the window has said so, a changed one is new. (The new phone interface knows by itself: 200, _linearSentPress.)
+        const lastTry = globalThis.svPhoneNew?.() || state.arrived && state.arrived === state.requestId && state.requestSignature !== signatureNow()
             ? null : { request_id: state.requestId };
         const prepare = seed => _linearIntakeWithLock(() => _linearIntakePending(signatureNow(), (requestId, sourceEditedAt) => {
                 const payload = {
@@ -1270,7 +1285,7 @@ import { svCardPostState } from './198-card-posts.js';
             }, {
                 surface, materialization_source: surface === 'sxr' ? 'samples-native' : 'calendar-native', batch_choice: choice,
                 clientSlug: state.clientSlug, clientName: state.clientName, mode,
-                ...(planned ? { posts_from: 'plan' } : {}),
+                ...(planned ? { posts_from: 'plan' } : {}), ...asked,
                 ...(state.sample ? { sample: true } : {}),   // the card is marked from this (200)
                 videos: videos.map(video => ({ number: video.number })), ..._linearIntakeActorContext(identity)
             }, seed, lastTry));
@@ -1669,7 +1684,7 @@ import { svCardPostState } from './198-card-posts.js';
         const slug = calClientSlug(calState.client);
         const begun = calState.posts.filter(p => ids.includes(p.id) && svWhoBegun(p)).map(p => '“' + (String(p.name || '').trim() || 'Untitled') + '”');
         showConfirm('Archive ' + ids.length + ' post' + (ids.length === 1 ? '' : 's') + '?',
-            (!begun.length ? '' : 'Work has already started on ' + (begun.length > 4 ? begun.slice(0, 3).join(', ') + ' and ' + (begun.length - 3) + ' more' : begun.join(', ')) + '. ') + 'The posts are removed from this calendar. You can bring them back from Archived cards.',
+            (!begun.length ? '' : 'Work has already started on ' + (begun.length > 4 ? begun.slice(0, 3).join(', ') + ' and ' + (begun.length - 3) + ' more' : begun.join(', ')) + '. ') + _calSayNew(ids.length === 1 ? 'The post is removed from this calendar. You can bring it back from Archived posts.' : '', 'The posts are removed from this calendar. You can bring them back from Archived ' + _calCardWord() + 's.'),
             async () => {
                 if (_isClientLink || !slug || calClientSlug(calState.client) !== slug) return;
                 const idSet = new Set(ids);
@@ -1688,9 +1703,10 @@ import { svCardPostState } from './198-card-posts.js';
                 });
                 if (postsById.size !== ids.length || !calState.selectMode
                     || calState.selected.size !== ids.length || ids.some(id => !calState.selected.has(id))) {
-                    showToast('The selection changed. Check the cards and try again.');
+                    showToast(`The selection changed. Check the ${_calCardWord()}s and try again.`);
                     return;
                 }
+                if (globalThis.svpTell?.('archive', [...postsById.values()])) return;   // the new phone interface keeps them on screen until they are archived (413)
                 // Pre-populate the ledger BEFORE the archive HTTPs fire.
                 // A background poll racing the writes would otherwise
                 // refetch the still-live rows and resurrect them; with
@@ -1729,17 +1745,21 @@ import { svCardPostState } from './198-card-posts.js';
                 if (failedCount) {
                     showNotify('Some posts were not archived', failedCount + ' of ' + ids.length + ' could not be archived. They are back on the calendar.');
                     if (calClientSlug(calState.client) === slug) loadCalendarPosts();
-                } else _calArchivedToast(slug, ids, ids.length === 1 ? 'Card archived' : ids.length + ' cards archived');
+                } else _calArchivedToast(slug, ids, ids.length === 1 ? (window.svPhoneNew?.() ? 'Post' : 'Card') + ' archived' : ids.length + ` ${_calCardWord()}s archived`);
             }, 'Archive', null, 'cal-archive');
     }
+    // The new phone interface says post, like all its screens.
+    const _calCardWord = () => window.svPhoneNew?.() ? 'post' : 'card';
+    // The new phone interface says some things shorter; everywhere else the words stay as they are.
+    const _calSayNew = (phone, words) => window.svPhoneNew?.() && phone ? phone : words;
     function _calArchivedToast(slug, ids, msg) {
         if (!_arxCan()) { showToast(msg); return; }
         showToast(msg, { duration: 8000, actionLabel: 'Undo', onAction: async () => {
             const back = await _calRunPooled(ids, CAL_BULK_ARCHIVE_CONCURRENCY, id => svArxUndo(slug, id));
             const failed = back.filter(r => r.status === 'rejected').length, look = back.map(r => r.value).find(Boolean);
             if (calClientSlug(calState.client) === slug) loadCalendarPosts();
-            if (failed) showNotify('Still archived', (ids.length === 1 ? 'The card' : failed + ' of ' + ids.length + ' cards') + ' could not be brought back. Restore from Archived cards.');
-            else showToast((ids.length === 1 ? 'The card is back.' : ids.length + ' cards are back.') + (look ? ' Check ' + look + '.' : ''));
+            if (failed) showNotify('Still archived', (ids.length === 1 ? 'The ' + _calCardWord() : failed + ' of ' + ids.length + ` ${_calCardWord()}s`) + ` could not be brought back. Restore from Archived ${_calCardWord()}s.`);
+            else showToast((ids.length === 1 ? `The ${_calCardWord()} is back.` : ids.length + ` ${_calCardWord()}s are back.`) + (look ? ' Check ' + look + '.' : ''));
         } });
     }
     function archiveCalPost(id) {
@@ -1749,10 +1769,11 @@ import { svCardPostState } from './198-card-posts.js';
         const running = svTrialOut(calState.posts.find(p => p.id === id));
         const named = String(calState.posts.find(p => p.id === id)?.name || '').trim();
         const begun = svWhoBegun(calState.posts.find(p => p.id === id));
-        showConfirm(named ? 'Archive “' + named + '”?' : 'Archive this post?', (running ? 'Its trial is still running. ' : '') + begun + 'The post is removed from this calendar. You can bring it back from Archived cards.', async () => {
+        showConfirm(named ? 'Archive “' + named + '”?' : 'Archive this post?', (running ? 'Its trial is still running. ' : '') + begun + 'The post is removed from this calendar. You can bring it back from Archived ' + _calCardWord() + 's.', async () => {
             if (_isClientLink || !slug || calClientSlug(calState.client) !== slug) return;
             const target = calState.posts.find(p => p.id === id);
             if (!target) { showToast('This card is no longer on the calendar.'); return; }
+            if (globalThis.svpTell?.('archive', target)) return;   // the new phone interface keeps it on screen until it is archived (413)
             const snapshot = calState.posts.slice();
             const refs = _calRefsForPost(target);
             // Pre-populate ledger so a poll racing the archive write
@@ -1767,7 +1788,7 @@ import { svCardPostState } from './198-card-posts.js';
                 // this row from calState.posts -- see the comment on
                 // `preCapturedPost` in _calArchiveOne.
                 await _calArchiveOne(id, slug, target || null);
-                _calArchivedToast(slug, [id], named ? '“' + named + '” is archived' : 'Card archived');
+                _calArchivedToast(slug, [id], named ? '“' + named + '” is archived' : (window.svPhoneNew?.() ? 'Post' : 'Card') + ' archived');
             } catch (e) {
                 console.warn('[Calendar] archive failed', e);
                 _calArchivedRemove(slug, refs);
@@ -2311,7 +2332,7 @@ import { svCardPostState } from './198-card-posts.js';
             if (post) {
                 const card = document.querySelector('.cal-card[data-pid="' + _calCapEsc(job.pid) + '"]');
                 const ta = card ? card.querySelector('textarea[data-fld="caption"][data-pid="' + _calCapEsc(job.pid) + '"]') : null;
-                const typed = String((ta ? ta.value : ((_calPendingEdits[job.pid] || {}).caption || '')) || '').trim();
+                const typed = String((ta ? ta.value : ((_calPendingEdits[job.pid] || {}).caption ?? (globalThis.svPhoneNew?.() ? post.caption : '') ?? '')) || '').trim();   // the new phone interface has no box here: what is saved already are the person's words
                 // Never clobber text the user typed while the job ran.
                 if (!typed || typed === job.caption) {
                     post.caption = job.caption;
@@ -2484,7 +2505,7 @@ import { svCardPostState } from './198-card-posts.js';
         if (!eligible.length) {
             showNotify('Nothing to generate',
                 skippedExisting
-                    ? 'All ' + skippedExisting + ' selected card' + (skippedExisting === 1 ? ' already has' : 's already have') + ' a caption, are already generating, or are missing a Frame.io video URL.'
+                    ? 'All ' + skippedExisting + ` selected ${_calCardWord()}` + (skippedExisting === 1 ? ' already has' : 's already have') + ' a caption, are already generating, or are missing a Frame.io video URL.'
                     : 'Select cards that have a Frame.io video URL and no caption yet.');
             return;
         }
@@ -2508,10 +2529,10 @@ import { svCardPostState } from './198-card-posts.js';
         const cancelled = results.filter(r => r && !r.ok && r.cancelled).length;
         const failed = results.length - ok - cancelled;
         const summary =
-            ok + ' caption' + (ok === 1 ? '' : 's') + ' generated' +
+            ok + ' caption' + (ok === 1 ? '' : 's') + _calSayNew(' written', ' generated') +
             (failed ? ', ' + failed + ' failed' : '') +
             (cancelled ? ', ' + cancelled + ' cancelled' : '') +
-            (skippedExisting ? '. Skipped ' + skippedExisting + ' card' + (skippedExisting === 1 ? '' : 's') + ' with a caption already or no video yet.' : '.');
+            (skippedExisting ? '. Skipped ' + skippedExisting + ` ${_calCardWord()}` + (skippedExisting === 1 ? '' : 's') + ' with a caption already or no video yet.' : '.');
         showNotify(ok ? 'Done' : (cancelled === results.length ? 'Cancelled' : 'Generation failed'), summary);
     }
     /* The chip's Cancel cancels everything in flight — queued jobs die
@@ -2610,7 +2631,7 @@ import { svCardPostState } from './198-card-posts.js';
         const charCount = initial.length;
         const bannerSvgInfo = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="8" r="6.5"/><path d="M8 5.5v3M8 11h.01"/></svg>';
         const bannerSvgCheck = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8.5L6.5 12L13 5"/></svg>';
-        const bannerHtml = isCustom
+        const bannerHtml = window.svPhoneNew?.() ? '<div class="cal-prompt-banner">' + (isCustom ? 'This client has a prompt of its own.' : 'This is the standard prompt. Change it and save to make one for this client.') + '</div>' : isCustom
             ? '<div class="cal-prompt-banner is-custom">' + bannerSvgCheck +
                 '<span>Custom prompt loaded for <strong>' + _calEsc(client) + '</strong> (' + charCount + ' characters).</span></div>'
             : '<div class="cal-prompt-banner is-default">' + bannerSvgInfo +
@@ -2621,8 +2642,8 @@ import { svCardPostState } from './198-card-posts.js';
         modal.innerHTML =
             '<div class="cal-prompt-head">' +
                 '<div class="cal-prompt-head-text">' +
-                    '<h3>Caption prompt — ' + _calEsc(client) + '</h3>' +
-                    '<p>Used whenever you click Generate caption on a card for this client.</p>' +
+                    _calSayNew('<h3>Prompt for captions</h3><p>' + _calEsc(client) + '</p>', '<h3>Caption prompt — ' + _calEsc(client) + '</h3>' +
+                    '<p>Used whenever you click Generate caption on a card for this client.</p>') +
                 '</div>' +
                 '<button class="cal-prompt-close" type="button" onclick="_calCloseCaptionPromptModal()" aria-label="Close"><svg viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M3.5 3.5l7 7M10.5 3.5l-7 7"/></svg></button>' +
             '</div>' +
@@ -2630,17 +2651,17 @@ import { svCardPostState } from './198-card-posts.js';
                 _calPromptTabsHtml('caption') +
                 bannerHtml +
                 '<textarea class="cal-prompt-textarea" id="calPromptTA" oninput="this.dataset.edited=\'1\'" placeholder="The transcript is appended automatically — write only the instructions.">' + _calEsc(initial) + '</textarea>' +
-                '<div class="cal-prompt-hint">' +
+                '<div class="cal-prompt-hint">' + _calSayNew('We add the words of the video for you.',
                     'Tip: the transcript is appended automatically after your prompt, prefixed with <code>Transcript:</code>. ' +
-                    'Don\'t include the transcript yourself. Clear the field and save to fall back to the default.' +
+                    'Don\'t include the transcript yourself. Clear the field and save to fall back to the default.') +
                 '</div>' +
                 '<label class="cal-gen-label" for="calCtaTA">Call to action choices <span class="cal-gen-opt">(one per line)</span></label>' +
                 '<textarea class="cal-gen-note" id="calCtaTA" rows="3" maxlength="400" disabled data-loaded="0"></textarea>' +
-                '<div class="cal-prompt-hint">Shown as choices in the Generate caption box, next to \u201cLet the AI choose\u201d. Keep each one short, like BACK, and explain what each one means in the prompt above. Leave empty for no choices.</div>' +
+                _calSayNew('<div class="cal-prompt-hint">Shown when a caption is written. Keep each one short, like BACK, and say in the prompt what it means.</div>', '<div class="cal-prompt-hint">Shown as choices in the Generate caption box, next to \u201cLet the AI choose\u201d. Keep each one short, like BACK, and explain what each one means in the prompt above. Leave empty for no choices.</div>') +
             '</div>' +
             '<div class="cal-prompt-foot">' +
                 '<div class="cal-prompt-foot-left">' +
-                    '<button type="button" class="cal-prompt-btn" onclick="_calResetCaptionPromptToDefault()">Reset to default</button>' +
+                    '<button type="button" class="cal-prompt-btn" onclick="_calResetCaptionPromptToDefault()">' + _calSayNew('Standard prompt', 'Reset to default') + '</button>' +
                 '</div>' +
                 '<div class="cal-prompt-foot-right">' +
                     '<button type="button" class="cal-prompt-btn" onclick="_calCloseCaptionPromptModal()">Cancel</button>' +
@@ -2649,14 +2670,14 @@ import { svCardPostState } from './198-card-posts.js';
             '</div>';
         const ta = document.getElementById('calPromptTA');
         if (ta) {
-            setTimeout(() => { ta.focus(); ta.setSelectionRange(0, 0); ta.scrollTop = 0; }, 30);
+            if (!window.svPhoneNew?.()) setTimeout(() => { ta.focus(); ta.setSelectionRange(0, 0); ta.scrollTop = 0; }, 30);
         }
         overlay.classList.add('open');
         // The client's call-to-action list fills in when it arrives. Until it has, saving leaves the saved list alone.
         _calLoadCtaOptions(client).then(options => {
             const box = document.getElementById('calCtaTA');
             if (!box || calState.client !== client) return;
-            box.value = options.join('\n');
+            box.value = box.defaultValue = options.join('\n');
             box.disabled = false;
             box.placeholder = 'BACK\nBUILD';
             box.setAttribute('data-loaded', '1');
@@ -2684,7 +2705,7 @@ import { svCardPostState } from './198-card-posts.js';
            (X, Cancel, backdrop, Escape) asks first instead of dropping it. Emptying
            the box leaves nothing to lose, so that closes at once. */
         const pta = document.getElementById('calPromptTA');
-        if (force !== true && overlay && overlay.classList.contains('open') && pta && pta.dataset.edited === '1' && pta.value.trim() && pta.value !== pta.defaultValue) {
+        if (force !== true && overlay && overlay.classList.contains('open') && (pta && pta.dataset.edited === '1' && pta.value.trim() && pta.value !== pta.defaultValue || _calCtaTyped())) {
             showConfirm('Discard your changes?', 'Your edits to this prompt are not saved. Close the box and lose them?', () => _calCloseCaptionPromptModal(true), 'Discard');
             return;
         }
@@ -2699,6 +2720,8 @@ import { svCardPostState } from './198-card-posts.js';
         ta.dataset.edited = '1';
         ta.focus();
     }
+    // On the phone the choices under the prompt are asked about too, before they are let go.
+    const _calCtaTyped = () => { const box = window.svPhoneNew?.() && document.getElementById('calCtaTA'); return !!box && box.getAttribute('data-loaded') === '1' && box.value !== box.defaultValue; };
     function _calCtaLines(text) { return String(text || '').split(/\r?\n/).map(x => x.trim()).filter(Boolean); }
     async function _calSaveCaptionPrompt() {
         const client = calState.client;
@@ -2747,7 +2770,7 @@ import { svCardPostState } from './198-card-posts.js';
             _calCaptionPrompts[calClientSlug(client)] = promptText;
             _calCaptionPromptsLkgWrite(_calCaptionPrompts);
             _calCloseCaptionPromptModal(true);
-            showNotify('Saved', promptText
+            if (window.svPhoneNew?.()) showToast('Saved'); else showNotify('Saved', promptText
                 ? 'Custom caption prompt saved for ' + client + '.'
                 : 'Using the default prompt for ' + client + '.');
         } catch (e) {
@@ -2779,8 +2802,8 @@ import { svCardPostState } from './198-card-posts.js';
     function _calThumbTitlePromptHtml(client, bodyHtml, footHtml) {
         return '<div class="cal-prompt-head">' +
                 '<div class="cal-prompt-head-text">' +
-                    '<h3>Thumbnail title prompt — ' + _calEsc(client) + '</h3>' +
-                    '<p>Used to write the title into each new thumbnail\'s description, from this client\'s filming plan.</p>' +
+                    _calSayNew('<h3>Prompt for thumbnail titles</h3><p>' + _calEsc(client) + '</p>', '<h3>Thumbnail title prompt — ' + _calEsc(client) + '</h3>' +
+                    '<p>Used to write the title into each new thumbnail\'s description, from this client\'s filming plan.</p>') +
                 '</div>' +
                 '<button class="cal-prompt-close" type="button" onclick="_calCloseCaptionPromptModal()" aria-label="Close"><svg viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M3.5 3.5l7 7M10.5 3.5l-7 7"/></svg></button>' +
             '</div>' +
@@ -2812,7 +2835,7 @@ import { svCardPostState } from './198-card-posts.js';
         const initial = isCustom ? String(j.prompt || '') : _calThumbTitleDefault;
         const bannerSvgInfo = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="8" r="6.5"/><path d="M8 5.5v3M8 11h.01"/></svg>';
         const bannerSvgCheck = '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8.5L6.5 12L13 5"/></svg>';
-        const bannerHtml = isCustom
+        const bannerHtml = window.svPhoneNew?.() ? '<div class="cal-prompt-banner">' + (isCustom ? 'This client has a prompt of its own.' : 'This is the standard prompt. Change it and save to make one for this client.') + '</div>' : isCustom
             ? '<div class="cal-prompt-banner is-custom">' + bannerSvgCheck +
                 '<span>Custom prompt loaded for <strong>' + _calEsc(client) + '</strong> (' + initial.length + ' characters).</span></div>'
             : '<div class="cal-prompt-banner is-default">' + bannerSvgInfo +
@@ -2824,19 +2847,19 @@ import { svCardPostState } from './198-card-posts.js';
         modal.innerHTML = _calThumbTitlePromptHtml(client,
             bannerHtml +
             '<textarea class="cal-prompt-textarea" id="calPromptTA" oninput="this.dataset.edited=\'1\'" placeholder="Write only the instructions; the videos and the filming plan are added automatically.">' + _calEsc(initial) + '</textarea>' +
-            '<div class="cal-prompt-hint">' +
+            '<div class="cal-prompt-hint">' + _calSayNew('We add the videos and the filming plan for you. A title is only written where there is none yet.',
                 'Tip: the list of videos and the filming plan are added automatically after your prompt. ' +
-                'Titles are written only into an empty description, never over text someone wrote. Clear the field and save to fall back to the default.' +
+                'Titles are written only into an empty description, never over text someone wrote. Clear the field and save to fall back to the default.') +
             '</div>',
             '<div class="cal-prompt-foot-left">' +
-                '<button type="button" class="cal-prompt-btn" onclick="_calResetThumbTitlePromptToDefault()">Reset to default</button>' +
+                '<button type="button" class="cal-prompt-btn" onclick="_calResetThumbTitlePromptToDefault()">' + _calSayNew('Standard prompt', 'Reset to default') + '</button>' +
             '</div>' +
             '<div class="cal-prompt-foot-right">' +
                 '<button type="button" class="cal-prompt-btn" onclick="_calCloseCaptionPromptModal()">Cancel</button>' +
                 '<button type="button" class="cal-prompt-btn is-primary" id="calPromptSaveBtn" onclick="_calSaveThumbTitlePrompt()">Save</button>' +
             '</div>');
         const ta = document.getElementById('calPromptTA');
-        if (ta) setTimeout(() => { ta.focus(); ta.setSelectionRange(0, 0); ta.scrollTop = 0; }, 30);
+        if (ta && !window.svPhoneNew?.()) setTimeout(() => { ta.focus(); ta.setSelectionRange(0, 0); ta.scrollTop = 0; }, 30);
     }
     function _calResetThumbTitlePromptToDefault() {
         const ta = document.getElementById('calPromptTA');
@@ -2867,7 +2890,7 @@ import { svCardPostState } from './198-card-posts.js';
             const j = await r.json();
             if (!r.ok || !j || !j.ok) throw new Error((j && j.error) || ('HTTP ' + r.status));
             _calCloseCaptionPromptModal(true);
-            showNotify('Saved', j.prompt
+            if (window.svPhoneNew?.()) showToast('Saved'); else showNotify('Saved', j.prompt
                 ? 'Custom thumbnail title prompt saved for ' + client + '.'
                 : 'Using the default thumbnail title prompt for ' + client + '.');
         } catch (e) {
@@ -3400,7 +3423,7 @@ import { svCardPostState } from './198-card-posts.js';
     function _calCapHistRender() {
         const st = _calCapHist, modal = document.getElementById('calPromptModal');
         if (!st || !modal) return;
-        const head = '<div class="caph-head"><span class="caph-pill"><span class="caph-pdot"></span>Caption</span><h3 id="caphTitle">Caption history</h3><span class="caph-sp"></span>' +
+        const head = '<div class="caph-head"><span class="caph-pill"><span class="caph-pdot"></span>Caption</span><h3 id="caphTitle">' + (globalThis.svPhoneNew?.() ? 'Earlier versions' : 'Caption history') + '</h3><span class="caph-sp"></span>' +
             '<button class="cal-prompt-close caph-x" type="button" onclick="_calCloseCaptionPromptModal()" aria-label="Close">' + CAL_CAPH_ICONS.x + '</button></div>';
         let body = '', foot = '';
         const vs = st.versions;
@@ -4418,6 +4441,7 @@ import { svCardPostState } from './198-card-posts.js';
             const changed = sig !== _calPh.sig || _calPh.slug !== slug;
             _calPh.slug = slug; _calPh.rows = rows; _calPh.canAdd = canAdd; _calPh.sig = sig; _calPh.at = Date.now();
             if (changed && (calState.view === 'month' || calState.view === 'week')) _calRenderBody({ preserveScroll: true });
+            else if (changed) window.svpTell?.('cal');   // the new phone interface (425) has its own Month and Week
         } catch (e) {
             _calPh.at = Date.now();   // retry on the next paint after the quiet period, never in a loop
         } finally {
@@ -4510,12 +4534,13 @@ import { svCardPostState } from './198-card-posts.js';
         return json;
     }
     async function _calPhRun(payload, optimistic, failMsg) {
-        const before = _calPh.rows;
+        // Another client was opened meanwhile (the new phone interface, 425): these rows are not theirs.
+        const before = _calPh.rows, slug = _calPh.slug, away = () => window.svPhoneNew?.() && _calPh.slug !== slug;
         _calPh.rows = optimistic(before.slice());
         _calRenderBody({ preserveScroll: true });
         try {
             const json = await _calPhWrite(payload);
-            if (json.placeholder && payload.action === 'create') {
+            if (json.placeholder && payload.action === 'create' && !away()) {
                 _calPh.rows = _calPh.rows.map(x => x.__tmp ? { id: json.placeholder.id, scheduled_date: json.placeholder.scheduled_date, kind: json.placeholder.kind, title: json.placeholder.title } : x);
                 _calRenderBody({ preserveScroll: true });
             }
@@ -4523,19 +4548,20 @@ import { svCardPostState } from './198-card-posts.js';
             return true;
         } catch (e) {
             console.warn('[Calendar] placeholder write failed', e);
-            _writeUiRecordSaveFailure('calendar', 'calendar_placeholder', e, null, { client_slug: _calPh.slug });
+            _writeUiRecordSaveFailure('calendar', 'calendar_placeholder', e, null, { client_slug: slug });
+            if (away()) return;
             _calPh.rows = before;
             _calRenderBody({ preserveScroll: true });
-            showToast(failMsg);
+            if (!globalThis.svPhoneNew?.()) showToast(failMsg);   // the new phone interface says it itself (425)
         }
     }
     function _calPhCreate(iso, kind, title) {
-        _calPhRun({ action: 'create', scheduled_date: iso, kind, title },
+        return _calPhRun({ action: 'create', scheduled_date: iso, kind, title },
             rows => rows.concat([{ id: 'ph_tmp' + Date.now(), scheduled_date: iso, kind, title, __tmp: true }]),
             'Couldn’t add the placeholder. Try again.');
     }
     function _calPhUpdate(id, patch) {
-        _calPhRun({ action: 'update', id, ...patch }, rows => rows.map(x => x.id === id ? { ...x, ...patch } : x), 'Couldn’t save the placeholder. Try again.');
+        return _calPhRun({ action: 'update', id, ...patch }, rows => rows.map(x => x.id === id ? { ...x, ...patch } : x), 'Couldn’t save the placeholder. Try again.');
     }
     async function _calPhDelete(id) {
         const r = _calPh.rows.find(x => x.id === id), slug = _calPh.slug;
@@ -5016,6 +5042,7 @@ import { svCardPostState } from './198-card-posts.js';
         smm:    { reviewStatus: 'For SMM Approval', approveTo: 'Kasper Approval' },
     };
     function _calReviewMode() {
+        if (window.__svPhoneReview === 'smm' && !_isClientLink) return 'smm';   // the SMM's review in the new phone interface (460)
         return (!_isClientLink && calState.view === 'smmreview') ? 'smm' : 'client';
     }
     // A component is "in play" on a review surface only while it's sitting at
@@ -5422,7 +5449,7 @@ import { svCardPostState } from './198-card-posts.js';
     function _calPromptTabsHtml(active) {
         const tab = (k, label, fn) => '<button type="button" class="cal-prompt-tab' + (k === active ? ' is-active' : '') + '" role="tab" aria-selected="' + (k === active) + '"' + (k === active ? '' : ' onclick="_calPromptTabGo(\'' + fn + '\')"') + '>' + label + '</button>';
         return '<div class="cal-prompt-tabs" role="tablist">' +
-            tab('caption', 'Caption', 'caption') + tab('thumb', 'Thumbnail title', 'thumb') + tab('yt', 'YouTube title', 'yt') +
+            tab('caption', 'Caption', 'caption') + tab('thumb', _calSayNew('Thumbnail', 'Thumbnail title'), 'thumb') + tab('yt', _calSayNew('YouTube', 'YouTube title'), 'yt') +
             '</div>';
     }
     function _calPromptTabGo(which) {
@@ -5433,7 +5460,7 @@ import { svCardPostState } from './198-card-posts.js';
             else _calOpenYtTitlePromptModal();
         };
         const pta = document.getElementById('calPromptTA');
-        if (pta && pta.dataset.edited === '1' && pta.value.trim() && pta.value !== pta.defaultValue) {
+        if (pta && pta.dataset.edited === '1' && pta.value.trim() && pta.value !== pta.defaultValue || _calCtaTyped()) {
             showConfirm('Discard your changes?', 'Your edits to this prompt are not saved. Switch and lose them?', go, 'Discard');
             return;
         }
@@ -5443,8 +5470,8 @@ import { svCardPostState } from './198-card-posts.js';
     function _calYtTitlePromptHtml(client, bodyHtml, footHtml) {
         return '<div class="cal-prompt-head">' +
                 '<div class="cal-prompt-head-text">' +
-                    '<h3>YouTube title prompt — ' + _calEsc(client) + '</h3>' +
-                    '<p>Used whenever you click Generate on a card\'s YouTube title tab for this client.</p>' +
+                    _calSayNew('<h3>Prompt for YouTube titles</h3><p>' + _calEsc(client) + '</p>', '<h3>YouTube title prompt — ' + _calEsc(client) + '</h3>' +
+                    '<p>Used whenever you click Generate on a card\'s YouTube title tab for this client.</p>') +
                 '</div>' +
                 '<button class="cal-prompt-close" type="button" onclick="_calCloseCaptionPromptModal()" aria-label="Close"><svg viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M3.5 3.5l7 7M10.5 3.5l-7 7"/></svg></button>' +
             '</div>' +
@@ -5477,22 +5504,22 @@ import { svCardPostState } from './198-card-posts.js';
         _calYtTitleDefault = String(j.default_prompt || '');
         const isCustom = !!j.is_custom;
         const initial = isCustom ? String(j.prompt || '') : _calYtTitleDefault;
-        const bannerHtml = isCustom
+        const bannerHtml = window.svPhoneNew?.() ? '<div class="cal-prompt-banner">' + (isCustom ? 'This client has a prompt of its own.' : 'This is the standard prompt. Change it and save to make one for this client.') + '</div>' : isCustom
             ? '<div class="cal-prompt-banner is-custom"><span>Custom prompt loaded for <strong>' + _calEsc(client) + '</strong> (' + initial.length + ' characters).</span></div>'
             : '<div class="cal-prompt-banner is-default"><span>No custom prompt saved for <strong>' + _calEsc(client) + '</strong> yet. This is the default YouTube title prompt (' + initial.length + ' characters). Edit and Save to make a client-specific version.</span></div>';
         modal.innerHTML = _calYtTitlePromptHtml(client,
             bannerHtml +
             '<textarea class="cal-prompt-textarea" id="calPromptTA" oninput="this.dataset.edited=\'1\'" placeholder="Write only the instructions; the transcript, the caption and the client\'s voice are added automatically.">' + _calEsc(initial) + '</textarea>' +
-            '<div class="cal-prompt-hint">Tip: the video\'s transcript, the card\'s caption and the client\'s voice from the Synchro Brain are added automatically. Ask for three titles, one per line. Clear the field and save to fall back to the default.</div>',
+            _calSayNew('<div class="cal-prompt-hint">We add the words of the video, the caption and the voice of the client for you. Ask for three titles, one per line.</div>', '<div class="cal-prompt-hint">Tip: the video\'s transcript, the card\'s caption and the client\'s voice from the Synchro Brain are added automatically. Ask for three titles, one per line. Clear the field and save to fall back to the default.</div>'),
             '<div class="cal-prompt-foot-left">' +
-                '<button type="button" class="cal-prompt-btn" onclick="_calResetYtTitlePromptToDefault()">Reset to default</button>' +
+                '<button type="button" class="cal-prompt-btn" onclick="_calResetYtTitlePromptToDefault()">' + _calSayNew('Standard prompt', 'Reset to default') + '</button>' +
             '</div>' +
             '<div class="cal-prompt-foot-right">' +
                 '<button type="button" class="cal-prompt-btn" onclick="_calCloseCaptionPromptModal()">Cancel</button>' +
                 '<button type="button" class="cal-prompt-btn is-primary" id="calPromptSaveBtn" onclick="_calSaveYtTitlePrompt()">Save</button>' +
             '</div>');
         const ta = document.getElementById('calPromptTA');
-        if (ta) setTimeout(() => { ta.focus(); ta.setSelectionRange(0, 0); ta.scrollTop = 0; }, 30);
+        if (ta && !window.svPhoneNew?.()) setTimeout(() => { ta.focus(); ta.setSelectionRange(0, 0); ta.scrollTop = 0; }, 30);
     }
     function _calResetYtTitlePromptToDefault() {
         const ta = document.getElementById('calPromptTA');
@@ -5524,7 +5551,7 @@ import { svCardPostState } from './198-card-posts.js';
             const j = await r.json();
             if (!r.ok || !j || !j.ok) throw new Error((j && j.error) || ('HTTP ' + r.status));
             _calCloseCaptionPromptModal(true);
-            showNotify('Saved', j.prompt
+            if (window.svPhoneNew?.()) showToast('Saved'); else showNotify('Saved', j.prompt
                 ? 'Custom YouTube title prompt saved for ' + client + '.'
                 : 'Using the default YouTube title prompt for ' + client + '.');
         } catch (e) {
@@ -5551,11 +5578,11 @@ export {
   CAL_BULK_ARCHIVE_CONCURRENCY, CAL_REORDER_GUARD_MS, COMP_LABELS, COMP_PILL_COLORS,
   _CAL_REVIEW_CFG, _calCapAiRefresh, _calCapAiToolsHtml, _calCapGenBtnHtml, _calYtGenHtml, _calYtJobDrop, _calCapGenBtnRefresh, _calCapJobsRestore, _calCapLiveCaptionOf,
   _calCardSelectClick, _calClearApprovedAfterTweaks, _calHasBeenToKasper, _calHasUnreadNotes, _calLoadCaptionPrompts,
-  _calMarkKasperSeen, _calNativeSavedRefresh, _calOpenNativePost, _calRecordApprovedAfterTweaks,
+  _calMarkKasperSeen, _calNativeFormNow, _calNativeSavedRefresh, _calOpenNativePost, _calRecordApprovedAfterTweaks,
   _calRecordKasperSeenOnPost, _calRenderNativePostChoice, _calReorderOptimistic,
   _calReviewComponentActive, _calReviewMode, _calReviewState, _calRunPooled,
   _calShowApprovedAfterTweaks, _calWireDragEdgeScroll, _calWireDragOnCard, _calWireShiftScroll,
   _kasperGetSeenAt, _kasperHasUnreadReply, _kasperLatestInternalComp, _kasperMarkSeenAt,
   _kasperOwnedThreadRoots, _kasperRepliesSeenBasis, _nativePostViewSlug, _notesGetSeen,
   _notesMarkSeen, _calTileBarsSync, _calTileNotesSync, _calWeekDatesHtml, _calWithUndatedReserve, archiveCalPost, calMonthShift,
-  calWeekShiftDays, renderCalMonth, renderCalTrials, renderCalWeek, wireCalOrganizerDrag, _calTrayShow };
+  calWeekShiftDays, renderCalMonth, renderCalTrials, renderCalWeek, wireCalOrganizerDrag, _calTrayShow, _calPhLoad, _calPhRows, CAL_PH_KINDS, _calPh, _calPhByDate, _calPhCanEdit, _calPhCreate, _calPhUpdate, _calPillStatus, _calCloseCaptionPromptModal, _calPhRun, _calArchiveOne, _calArchivedToast, CAL_CAPTION_TRANSCRIPT_MAX, CAL_CAP_NOTE_MAX, _calCancelCaptionJob, _calCapHistIconOn, _calCapJobActive, _calCapLiveAssetUrl, _calCapTarget, _calGenerateCaption, _calLoadCtaOptions, _calOpenCaptionHistory, _calRedoCaption, _calYtGenerate, _calYtJobs, _calYtPicksClose, _calArchiveSelected, _calBulkGenerateCaptions, _calCanGenerateCaption, _calCancelBulkCaption, _calOpenCaptionPromptModal, _calOpenThumbTitlePromptModal, _calOpenYtTitlePromptModal };

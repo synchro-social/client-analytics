@@ -1,0 +1,136 @@
+import { _toastEl, hideToast, showToast } from './040-shared-briefs.js';
+import { _calClientPartLocked } from './170-calendar-links-status.js';
+import { _fvMarkAutoplay, svFrameFlagWait, svFrameSeek, svFrameStageFor, svFrameStageHost, svFrameStageMount, svFrameStagePending, svFrameStageUnmount, svFrameTogglePlay } from './187-frame-viewer.js';
+import { svCarouselFolderOf } from './191-carousel-preview.js';
+import { svpIcon, svpSay } from './410-phone-base.js';
+    /* THE NEW PHONE INTERFACE: a post's video. The app's own player (187) does the work (address, slow lines, sound); its
+       buttons are hidden by css and driven from here, so every screen has the same big button and bar.
+         const v = svpPlayer({ host, scrub, face, on, off });
+         v.toggle(post)   play or pause (fetched only now)      v.stop()   always when the screen closes
+       face('play' | 'pause' | 'wait') paints the button. on() when the first picture moves, off() when it is over. */
+    const svpClock = s => isFinite(s) ? Math.floor(s / 60) + ':' + String(Math.floor(s % 60)).padStart(2, '0') : '0:00';
+    const SVP_LATE = 12e3;
+    const SVP_SCRUB = '<div class="svp-scrub" hidden><span>0:00</span><input type="range" min="0" max="1000" value="0" aria-label="Place in the video"><span>0:00</span></div>';
+    // An opened post has the speed and the whole screen beside it.
+    const SVP_SCRUB2 = SVP_SCRUB.replace('</div>', `<button type="button" data-v="rate" aria-label="Speed">1x</button><button type="button" data-v="full" aria-label="Full screen">${svpIcon('full', 20)}</button></div>`);
+    // The words as a link, or '' when they are not one.
+    const svpUrl = u => { const s = String(u || '').trim(); return /^(https?:\/\/)?([\w-]+\.)+[a-z]{2,}(:\d+)?([/?#]\S*)?$/i.test(s) ? svpLink(s) : ''; };
+    const svpLink = u => /^https?:\/\//i.test(u) ? u : 'https://' + u;
+    // 'here' plays in SyncView, 'away' only has a page elsewhere, '' has no video (a carousel, or nothing yet).
+    function svpHasVideo(p) {
+        if (!p || _calClientPartLocked(p, 'video')) return '';
+        const link = String(p.asset_url || '').trim();
+        if (!svpUrl(link) || svCarouselFolderOf(p) === link) return '';
+        return svFrameStageFor(p) || svFrameStagePending(p) ? 'here' : 'away';
+    }
+    function svpPlayer({ host, scrub, face, on, off }) {
+        let post = null, want = false, live = false, held = false, raf = 0, watch = null, asked = 0, said = null, late = 0, busy = false, from = 0, at = 0, stuck = 0, gone = 0, last = '';
+        const look = n => { busy = n === 'wait'; face(n); };
+        const vid = () => host.querySelector('video'), bar = scrub && scrub.querySelector('input'), [now, all] = scrub ? scrub.querySelectorAll('span') : [];
+        const show = () => {
+            const v = vid(), d = v && v.duration;
+            if (!bar || !d) return;
+            const to = Math.round(v.currentTime / d * 1000);
+            if (!held && +bar.value !== to) bar.value = to;
+            if (bar._at !== bar.value) bar.style.setProperty('--p', (bar._at = bar.value) / 10 + '%');
+            // Written only when it says something else: every writing makes the phone work out the whole screen again.
+            const at = svpClock(held ? bar.value / 1000 * d : v.currentTime), end = svpClock(d);
+            if (now.textContent !== at) now.textContent = at;
+            if (all.textContent !== end) all.textContent = end;
+        };
+        // What this player says goes when it stops: its buttons are about this video, on this screen.
+        const say = (...a) => { svpSay(...a); said = _toastEl; };
+        const away = p => window.open(svpLink(String(p.asset_url).trim()), '_blank', 'noopener');
+        const broken = () => {
+            const p = post;
+            me.stop(); look('play');
+            const off = navigator.onLine === false;       // then the link does not open either
+            showToast(off ? 'No internet' : 'The video did not open', { duration: 9000, actionLabel: 'Try again', onAction: () => { if (host.isConnected) me.toggle(p); }, also: off ? null : { label: 'Open the link', onAction: () => away(p) } });
+            said = _toastEl;
+        };
+        // A file that never answers gives no error either, nor does one that stops half way: when nothing at all has come in for
+        // this long, it says the same. A phone that slept meanwhile gets the whole time again.
+        const hope = () => {
+            clearTimeout(late);
+            if (!want || (live && !busy)) return;
+            const t = Date.now(), ms = live && navigator.onLine === false ? 3e3 : SVP_LATE;
+            late = setTimeout(() => document.hidden || Date.now() - t > ms + 2e3 ? hope() : broken(), ms);
+        };
+        const tick = () => { show(); const v = vid(); if (v && !v.paused) raf = requestAnimationFrame(tick); };
+        const moving = () => {
+            if (!post || !want) return;
+            look('pause'); clearTimeout(late);
+            if (!live) { live = true; if (scrub) scrub.hidden = false; on?.(); }
+            cancelAnimationFrame(raf); tick(); speed();
+            quiet();
+        };
+        // The phone let it start without sound only. 187 marks that a moment before or after the first picture moves.
+        const quiet = () => { if (live && want && !asked && host.querySelector('.fv-player[data-automuted]')) { asked = 1; say('Playing without sound', 'Sound on', () => { const v = vid(); if (v) v.muted = false; }, 9000); } };
+        const still = () => { if (want) gone = Date.now(); want = false; look('play'); };
+        // A file that is refused: 187 asks once for a new address and puts a new video in, at rest. It was playing, so that one
+        // plays too. Refused again: said here. Some phones say 'pause' a moment before the error, which is nobody's wish.
+        const failed = () => {
+            const on = want || (Date.now() - gone < 1e3 && !document.hidden);
+            if (on && host.querySelector('.fv-player')?.dataset.state === 'error') broken();
+            else if (on && !vid()) { want = true; from = at; look('wait'); hope(); svFrameTogglePlay(); }
+            else quiet();
+        };
+        // Both are done by 187's own buttons and the browser's own player: an iPhone has only that one for the whole screen.
+        const speed = () => { const b = scrub?.querySelector('[data-v=rate]'), own = host.querySelector('.fv-rate'); if (b && own) { b.textContent = own.textContent; b.setAttribute('aria-label', 'Speed ' + own.textContent); } const f = scrub?.querySelector('[data-v=full]'), v = vid(); if (f && v) f.hidden = !v.requestFullscreen && !v.webkitSupportsFullscreen; };
+        scrub?.addEventListener('click', e => {
+            const k = e.target.closest('[data-v]')?.dataset.v, v = vid();
+            if (!k || !v) return;
+            if (k === 'rate') { host.querySelector('.fv-rate')?.click(); return speed(); }
+            if (!v.requestFullscreen) { try { v.webkitEnterFullscreen(); } catch (x) {} return; }
+            v.controls = true; v.requestFullscreen().catch(() => { v.controls = false; });
+        });
+        host.addEventListener('fullscreenchange', () => { const v = vid(); if (v && !document.fullscreenElement) v.controls = false; });
+        host.addEventListener('click', e => { if (document.fullscreenElement) e.stopPropagation(); }, true);        // there the browser's buttons do it, not 187 as well
+        const listen = { progress: hope, loadedmetadata: () => { hope(); show(); }, playing: moving,
+            // The smaller file came instead of a refused one, and lies at rest.
+            loadeddata: () => { if (want && vid()?.paused) svFrameTogglePlay(); }, waiting: () => { if (want) { stuck = vid()?.currentTime || 0; look('wait'); hope(); } }, pause: () => { const v = vid(); if (v && v.paused && !v.ended && !v.seeking) still(); show(); }, seeked: show,
+            // (paused, above: a start refused with sound says 'pause' while the start without sound is under way already.)
+            // Refused without sound too (a phone that saves its battery): 187 gives the sound back, and it waits for a tap.
+            volumechange: () => { if (want && vid()?.paused) still(); },
+            // some engines never say 'playing' again after a jump or a rest, so the moving clock counts too (moving: they say it once more when the film stands still). And Safari begins a film without sound at 0 again now and then (from)
+            timeupdate: () => { const v = vid(), was = from; from = 0; if (v && v.currentTime < was - .4) v.currentTime = was; if (v && !v.paused && v.currentTime > 0) { at = v.currentTime; if (!live || (busy && Math.abs(at - stuck) > .2)) moving(); } },
+            ended: () => { want = false; live = false; at = 0; look('play'); if (scrub) scrub.hidden = true; const v = vid(); if (v) v.currentTime = 0; off?.(); } };
+        for (const k in listen) host.addEventListener(k, listen[k], true);
+        bar?.addEventListener('input', () => { held = true; from = 0; const v = vid(); if (v && v.duration) svFrameSeek(bar.value / 1000 * v.duration); show(); });
+        bar?.addEventListener('change', () => { held = false; });
+        const me = {
+            get playing() { return want; }, get live() { return live; },
+            async toggle(p) {
+                if (!p) return;
+                const kind = svpHasVideo(p);
+                if (!kind) return;
+                if (kind === 'away') { away(p); return; }
+                if (post && post.id === p.id && post.asset_url === p.asset_url && svFrameStageHost() === host && host.firstElementChild?.dataset.state !== 'error') { want = !want; from = want && vid()?.currentTime || 0; look(want ? 'wait' : 'play'); hope(); svFrameTogglePlay(); return; }
+                me.stop();
+                if (last !== p.id + p.asset_url) at = 0;           // tried again: it goes on where it stopped
+                post = p; want = true; asked = 0; last = p.id + p.asset_url;
+                if (navigator.onLine === false) return broken();
+                look('wait'); hope();
+                await svFrameFlagWait(3000);
+                if (post !== p || !want) return;
+                if (!svFrameStageFor(p)) { me.stop(); look('play'); say('This video opens in a new tab', 'Open it', () => away(p)); return; }
+                _fvMarkAutoplay(p.id);
+                svFrameStageMount(host, p, '');
+                if (at) svFrameSeek(at);
+                watch = new MutationObserver(failed);
+                watch.observe(host, { childList: true, subtree: true, attributes: true, attributeFilter: ['data-state', 'data-automuted'] });
+            },
+            stop() {
+                want = live = held = false; from = gone = 0; cancelAnimationFrame(raf); clearTimeout(late); watch?.disconnect(); watch = null;
+                if (said && said === _toastEl) hideToast(); said = null;
+                if (post && svFrameStageHost() === host) svFrameStageUnmount();
+                post = null; host.replaceChildren(); if (scrub) scrub.hidden = true; off?.();
+            },
+        };
+        // A page came over the screen this one is on (410): nobody sees it now, so it rests. Out of the page itself: forgotten.
+        const cover = () => { if (!host.isConnected) removeEventListener('svp-cover', cover); else if (want && !_svpOnTop(host)) me.toggle(post); };
+        addEventListener('svp-cover', cover);
+        return me;
+    }
+    const _svpOnTop = host => { const page = [...document.querySelectorAll('.svp-page')].pop(); return !!page?.contains(host); };
+export { SVP_SCRUB, SVP_SCRUB2, svpHasVideo, svpPlayer, svpUrl };

@@ -910,6 +910,7 @@
     "write-ui-soak-pager.js",
     "write-ui-writer-durability.js",
     "client-request-linked-status-push.js",
+    "phone-new-css-scope.js",
     "staff-phone-css-scope.js",
     "finch-phone-css-scope.js",
     "crm-gmail.js",
@@ -3415,6 +3416,14 @@
       "required_for_release": true,
       "required_inputs": "Installed repository Playwright and Chromium (WebKit with TRIAL_TABS_ENGINE=webkit); every backend call answered locally (test/helpers/trial-polish-lib.js answers trial-reels with v2.mjs, startParts included), no hosted credentials and no live data. Trial card polish item 2: Version A's part pills read what the card's own did, a new Version B starts In Progress, and its Video pill moves to For SMM Approval and back to In Progress, sent as chosen; nothing cut off; at 1440 and 390 pixel width.",
       "reproduce": "node test/trial-polish-normal-start-browser.js (after repository Playwright/Chromium setup)",
+      "ci": "representative"
+    },
+    {
+      "file": "phone-new-browser.js",
+      "route": "isolated_browser",
+      "required_for_release": true,
+      "required_inputs": "Installed repository Playwright and Chromium (WebKit with PHONE_NEW_ENGINE=webkit); every backend call answered locally (docs/syncview-design/tests/lost-work-lib.js), no hosted credentials and no live data. The new phone interface: off by itself on a phone and a computer, never on a computer; chosen, a status and a caption go through the app's own saves, Back closes one layer at a time, a refused save says so and is sent again; going back draws the page as it was.",
+      "reproduce": "node test/phone-new-browser.js (after repository Playwright/Chromium setup)",
       "ci": "representative"
     },
     {

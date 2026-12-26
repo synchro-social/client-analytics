@@ -43,13 +43,13 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         kept.cards = cards;
         if (calState.client && calClientSlug(calState.client) === slug) _calRepaintWhenFree();
     }
-    // Read now, whatever is kept: true when the list is the server's own. For a press that must not miss a booked post.
+    // Read now, whatever is kept: the server's own list, or false. For a press that must not miss a booked post.
     async function svCardPostsFresh(slug) {
         let cards = null;
         try { const j = await _cpAsk({ action: 'card_posts', cardClient: slug }); cards = j && j.cards; } catch (e) {}
         if (!cards) return false;
         _cpKept.set(slug, Object.assign(_cpKept.get(slug) || { busy: false }, { at: Date.now(), cards }));
-        return true;
+        return cards;
     }
     // The Post page made a post from a card: the card moves to Scheduled. The post is already made, so nothing here can
     // stop it, and a card that could not be moved is simply set by hand, as before.
@@ -81,7 +81,9 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         cards = cards || (_cpKept.get(slug) || { cards: {} }).cards;
         const key = n => n.side + '|' + n.id, soon = () => ((Object.hasOwn(cards, id) && cards[id]) || []).filter(n => n.id && n.status === 'scheduled' && Date.parse(n.due) > Date.now() && !_cpAnswered.has(key(n)));
         const box = document.getElementById('confirmOverlay');
-        for (let i = 0; i < 1200 && soon().length && box.classList.contains('active'); i++) await new Promise(r => setTimeout(r, 500));   // another question is open
+        // On the phone also while the next change is being typed: the question would take the keyboard, and a key would answer it.
+        const typing = () => globalThis.svPhoneNew?.() && /^(TEXTAREA|INPUT)$/.test(document.activeElement?.tagName);
+        for (let i = 0; i < 1200 && soon().length && (box.classList.contains('active') || typing()); i++) await new Promise(r => setTimeout(r, 500));   // another question is open
         const nets = soon(), here = calState.client && calClientSlug(calState.client) === slug && calState.posts.find(p => p.id === id);
         // Put right again while this was on its way.
         if (!nets.length || (here && !['video', 'graphic', 'caption', 'title'].some(c => here[c + '_status'] === 'Tweaks Needed'))) return;
@@ -176,7 +178,7 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         const f = (o, loc) => { try { return new Intl.DateTimeFormat(loc || 'en-US', Object.assign({ timeZone: tz || undefined }, o)).format(d); } catch (e) { return new Intl.DateTimeFormat(loc || 'en-US', o).format(d); } };
         const day = f({ year: 'numeric', month: '2-digit', day: '2-digit' }, 'en-CA');
         const now = new Date(), today = new Intl.DateTimeFormat('en-CA', { year: 'numeric', month: '2-digit', day: '2-digit' }).format(now);
-        return { day, time: f({ hour: 'numeric', minute: '2-digit' }), words: day === today ? 'today' : f({ weekday: 'short' }) + ' ' + f({ month: 'numeric', day: 'numeric' }) };
+        return { day, time: f({ hour: 'numeric', minute: '2-digit' }), words: day === today ? 'today' : globalThis.svPhoneDay?.(day, { weekday: 1 }) || f({ weekday: 'short' }) + ' ' + f({ month: 'numeric', day: 'numeric' }) };
     }
     const _cpName = (n) => (CAL_PLATFORM_BY_KEY[n.name] || {}).label || n.name;
     const _cpLine = (n) => {
@@ -193,7 +195,7 @@ import { _isClientLink } from './260-production-refresh-boot.js';
             const w = _cpWhen(n.posted || n.due || n.made, n.tz);
             return _cpName(n) + ': ' + (n.status === 'unconfirmed' ? 'may have gone out' + (w ? ' ' + w.words + ', ' + w.time : '') + ', look at the account first' : _cpLine(n).toLowerCase().replace(/[ap]m$/, x => x.toUpperCase())) + '.';
         };
-        showConfirm('Post this card again?', 'It already has a post. ' + nets.map(line).join(' '),
+        showConfirm(globalThis.svPhoneNew?.() ? 'Publish this post again?' : 'Post this card again?', (globalThis.svPhoneNew?.() ? '' : 'It already has a post. ') + nets.map(line).join(' '),
             () => go(rest.length ? { skip: nets.map(n => n.name) } : { again: true }),
             rest.length ? 'Send to ' + rest.join(' and ') + ' only' : 'Post it again');
     }
@@ -216,7 +218,7 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         const lead = failed[0] || fine.find(n => n.status !== 'posted') || fine[0];
         const w = _cpWhen(lead.status === 'posted' ? lead.posted || lead.due : lead.due || lead.made, lead.tz), day = String(p.scheduled_date || '').slice(0, 10);
         const text = stuck ? 'Instagram signed out' : failed.length ? (fine.length ? _cpName(lead) + " didn't go out" : _cpLine(lead)) : !w || !day || w.day === day ? _cpLine(lead) : '';
-        return { text, failed, stuck: !!stuck, nets: failed.length ? [] : fine, tip: (stuck ? 'It cannot go out until this Instagram is connected again in Post for Me.\n' : '') + nets.map(n => _cpName(n) + ': ' + _cpLine(n) + (n.status === 'failed' && n.error ? ' (' + n.error + ')' : '')).join('\n') };
+        return { text, failed, stuck: !!stuck, lead, at: w, some: fine.length > 0, nets: failed.length ? [] : fine, tip: (stuck ? 'It cannot go out until this Instagram is connected again in Post for Me.\n' : '') + nets.map(n => _cpName(n) + ': ' + _cpLine(n) + (n.status === 'failed' && n.error ? ' (' + n.error + ')' : '')).join('\n') };
     }
     // What stands at the right end of that line: the networks, or the way back to the Post page.
     function svCardPostEndHtml(s, pid) {
@@ -238,20 +240,30 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         try { localStorage.setItem('syncview_uploadPlatform_v1', n.side === 'tiktok' || n.name === 'youtube' || n.name === 'linkedin' ? n.name : 'instagram'); } catch (e) {}
         navTo('tiktok-upload');
     }
+    // "Schedule" on Today, the new phone interface: the Post page as it was left (any side), with this post picked.
+    function svCardPostSchedule(client, pid) {
+        _cpWant = { client, cardId: pid, side: '' };
+        try { svSharedClientNote(client); } catch (e) {}
+        navTo('tiktok-upload');
+    }
     // The Post page's card list keeps that card even when its day is over (299 _igCalendarCards).
     const svCardPostWanted = (client) => (_cpWant && client && calClientSlug(_cpWant.client) === calClientSlug(client) ? _cpWant.cardId : '');
     /* Called each time a side's form is drawn: picks the wanted card once the list has it. Work already on the form, of
        this client or another, stays, and then it says what to do instead. */
     function svCardPostPickWanted(ctx, src, cards, pick) {
         const want = _cpWant;
-        if (!want || want.done || want.side !== ctx.side) return;
+        if (!want || want.done || (want.side && want.side !== ctx.side)) return;
         const mine = svCardPostWanted(ctx.client);
         if (!mine || !ctx.free()) {
             want.done = true;
-            showNotify('A post is already started here', 'Finish it or clear it, then pick the card that did not go out from the list.');
+            showNotify('A post is already started here', 'Finish it or clear it, then pick the ' + (globalThis.svPhoneNew?.() ? 'post' : 'card') + ' ' + (want.side ? 'that did not go out ' : 'you want ') + 'from the list.');
             return;
         }
-        if (!cards.some(c => c.id === mine)) return;
+        if (!cards.some(c => c.id === mine)) {
+            // On the phone it is said: another post could still be picked here, and would look like the one that was asked for.
+            if (globalThis.svPhoneNew?.() && cards.length) { want.done = true; showNotify('This post cannot be picked', 'Only a post that is Approved or Scheduled can be published. Set its status first, then try again.'); }
+            return;
+        }
         want.done = true;
         // After this draw: the pick draws the form again, and must not do so while its buttons are being wired.
         setTimeout(() => { src.mode = 'card'; pick(mine); }, 0);
@@ -262,6 +274,5 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         svCardPostAgain, svCardPostStop
     });
 export {
-  SV_POSTFORME_URL, svCardAlreadyOut, svCardPostAskCancel, svCardPostCancelled, svCardPostEndHtml, svCardPostPickWanted, svCardPostRetry,
-  svCardPostSent, svCardPostState, svCardPostWanted, svCardPostsFresh, svCardPostsLoad, svCardsNotOut, svNotOutWords, svPostStillGoes
-};
+  SV_POSTFORME_URL, svCardAlreadyOut, svCardPostAgain, svCardPostAskCancel, svCardPostCancelled, svCardPostEndHtml, svCardPostPickWanted, svCardPostRetry, svCardPostSchedule,
+  svCardPostSent, svCardPostState, svCardPostWanted, svCardPostsFresh, svCardPostsLoad, svCardsNotOut, svNotOutWords, svPostStillGoes, svCardPostStop };

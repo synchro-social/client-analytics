@@ -1508,6 +1508,7 @@ import { WL_FILTERS_KEY, wlState } from './066-core-workload-state.js';
         } else button.removeAttribute('aria-busy');
     }
     function _syncviewStaffRefreshChrome() {
+        window.svpTell?.('staff');   // signed in, confirmed or signed out: the new phone interface (400) decides again
         const identity = _syncviewStaffIdentityForHeaders();
         const valid = !!identity;
         const role = _syncviewStaffRoleValue(identity);
@@ -1856,7 +1857,9 @@ import { WL_FILTERS_KEY, wlState } from './066-core-workload-state.js';
         return true;
     }
     function _syncviewStaffSignOut() {
+        if (window.svpTell?.('leaving')) return;   // the new phone interface (413): it saves first, or asks, and comes back
         _syncviewCloseStaffAccount();
+        window.svpTell?.('out');   // the new phone interface (413)
         svPassSignOut(_syncviewStaffIdentityLoad());
         _syncviewStaffIdentityClear();
         try { showToast('Signed out'); } catch (e) {}
@@ -1922,9 +1925,10 @@ import { WL_FILTERS_KEY, wlState } from './066-core-workload-state.js';
         };
         document.addEventListener('keydown', overlay._syncviewKeydown, true);
     }
-    const SYNCVIEW_STAFF_AUTH_SECURE_HTML = '<div class="staff-auth-secure" id="staffIdentitySecure"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="7" width="10" height="7" rx="1.5"/><path d="M5.2 7V5.2a2.8 2.8 0 0 1 5.6 0V7"/></svg><span>Your role key stays on this device and is sent only to SyncView secure functions.</span></div>';
+    const _syncviewStaffAuthSecureHtml = () => '<div class="staff-auth-secure" id="staffIdentitySecure"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="7" width="10" height="7" rx="1.5"/><path d="M5.2 7V5.2a2.8 2.8 0 0 1 5.6 0V7"/></svg><span>' + (globalThis.svPhoneNew?.() ? 'Only SyncView sees your key.' : 'Your role key stays on this device and is sent only to SyncView secure functions.') + '</span></div>';
     /* The top of the sign-in card and its note are the same while the staff list loads and once it is there, so nothing moves. */
     function _syncviewStaffAuthTopHtml(entry) {
+        if (globalThis.svPhoneNew?.()) return '<h2 id="staffIdentityTitle">Sign in to SyncView</h2><p class="staff-auth-intro" id="staffIdentityIntro">Choose your name and enter your role key.</p>';
         return '<div class="staff-auth-head"><span class="staff-auth-mark" aria-hidden="true"><svg viewBox="0 0 18 18" fill="none"><path d="M9 2.2 14.2 4v4.1c0 3.4-2 5.9-5.2 7.7-3.2-1.8-5.2-4.3-5.2-7.7V4L9 2.2Z" stroke="currentColor" stroke-width="1.45" stroke-linejoin="round"/><path d="m6.8 8.8 1.5 1.5 3-3.1" stroke="currentColor" stroke-width="1.45" stroke-linecap="round" stroke-linejoin="round"/></svg></span>'
             + '<div class="staff-auth-title-wrap"><div class="staff-auth-eyebrow">SyncView staff</div><h2 id="staffIdentityTitle">Staff sign in</h2></div></div>'
             + '<p class="staff-auth-intro" id="staffIdentityIntro">' + (entry
@@ -1936,25 +1940,28 @@ import { WL_FILTERS_KEY, wlState } from './066-core-workload-state.js';
         const field = (label, cls) => '<div class="staff-auth-field"><label>' + label + '</label>' + _svSkel('staff-auth-skel' + cls) + '</div>';
         return '<div class="staff-auth-card" role="dialog" aria-modal="true" aria-label="Preparing staff sign in" aria-busy="true" tabindex="-1">' + _syncviewStaffAuthTopHtml(entry)
             + '<div class="staff-auth-fields staff-auth-loading" role="status" aria-label="Loading the staff list">' + field('Your name', ' is-picker') + field('Role key', '') + '</div><div class="staff-auth-error"></div>'
-            + SYNCVIEW_STAFF_AUTH_SECURE_HTML
+            + _syncviewStaffAuthSecureHtml()
             + '<div class="staff-auth-actions">' + _svSkel('staff-auth-skel is-send') + '</div></div>';
     }
     function _syncviewRenderStaffIdentityForm(overlay, roster, entry, google, moving) {
         const current = _syncviewStaffIdentityLoad();
         const selectedId = current && current.member ? String(current.member.id || '') : '';
         const memberItems = [{ value: '', label: 'Choose your name' }].concat(roster.filter(member => !svIsRobotName(member.name)).map(member => ({ value: String(member.id), label: String(member.name) })));
-        const memberSelectHtml = _ccSelectHtml('staffIdentityMember', memberItems, selectedId, 'Choose your name');
+        const phone = !!window.svPhoneNew?.();   // the new phone interface: no empty name in the list, and our own words when something is missing
+        const memberSelectHtml = phone ? _ccSelectHtml('staffIdentityMember', memberItems.slice(1), selectedId, 'Choose your name', true)
+            : _ccSelectHtml('staffIdentityMember', memberItems, selectedId, 'Choose your name');
         overlay.innerHTML = '<form class="staff-auth-card" id="staffIdentityForm" role="dialog" aria-modal="true" aria-labelledby="staffIdentityTitle" aria-describedby="staffIdentityIntro staffIdentitySecure">'
             + _syncviewStaffAuthTopHtml(entry)
             + '<div class="staff-auth-fields">'
             + '<div class="staff-auth-field"><label for="staffIdentityMemberBtn">Your name</label>' + memberSelectHtml + '</div>'
-            + '<div class="staff-auth-field"><label for="staffIdentityKey">' + (google ? 'Role key or emergency code' : 'Role key') + '</label><div class="cc-password-wrap"><input id="staffIdentityKey" type="password" autocomplete="current-password" placeholder="' + (google ? 'Enter role key or code' : 'Enter role key') + '" aria-describedby="staffIdentityError" required><button class="cc-pass-toggle" type="button" id="staffIdentityKeyToggle" data-tip="Show role key" aria-label="Show role key" aria-pressed="false" onclick="_syncviewToggleStaffRoleKey(this)">' + CC_ICON_EYE + '</button></div></div>'
+            + '<div class="staff-auth-field"><label for="staffIdentityKey">' + (google ? 'Role key or emergency code' : 'Role key') + '</label><div class="cc-password-wrap"><input id="staffIdentityKey" type="password" autocomplete="current-password" placeholder="' + (phone ? '' : google ? 'Enter role key or code' : 'Enter role key') + '" aria-describedby="staffIdentityError" required><button class="cc-pass-toggle" type="button" id="staffIdentityKeyToggle" data-tip="Show role key" aria-label="Show role key" aria-pressed="false" onclick="_syncviewToggleStaffRoleKey(this)">' + CC_ICON_EYE + '</button></div></div>'
             + '</div><div class="staff-auth-error" id="staffIdentityError" role="alert"></div><div class="staff-auth-status" id="staffIdentityStatus" role="status" aria-live="polite"></div>'
-            + SYNCVIEW_STAFF_AUTH_SECURE_HTML
+            + _syncviewStaffAuthSecureHtml()
             + '<div class="staff-auth-actions">' + (entry ? '' : '<button class="cal-import-btn-ghost" type="button" id="staffIdentityCancel">Not now</button>')
             + '<button class="cal-import-btn-primary" type="submit" id="staffIdentitySubmit">Continue</button></div>'
             + '</form>';
         const form = overlay.querySelector('#staffIdentityForm');
+        form.noValidate = phone;
         const memberInput = overlay.querySelector('#staffIdentityMember');
         const memberTrigger = overlay.querySelector('#staffIdentityMemberBtn');
         const key = overlay.querySelector('#staffIdentityKey');
@@ -1971,6 +1978,7 @@ import { WL_FILTERS_KEY, wlState } from './066-core-workload-state.js';
                 target.setAttribute('aria-invalid', 'true');
                 target.focus();
             }
+            if (phone && message) error.scrollIntoView({ block: 'nearest' });   // on a low screen it is under the button
         };
         const clearError = () => {
             if (!error.textContent) return;
@@ -1978,7 +1986,11 @@ import { WL_FILTERS_KEY, wlState } from './066-core-workload-state.js';
             key.removeAttribute('aria-invalid');
             memberTrigger.removeAttribute('aria-invalid');
         };
+        let checking = false;
         const setBusy = busy => {
+            checking = busy;
+            // On the new phone interface only the button turns: a box that is switched off takes the keyboard away, and the page would jump.
+            if (phone) { form.classList.toggle('is-checking', busy); submit.classList.toggle('is-busy', busy); status.textContent = busy ? 'Checking your key' : ''; return; }
             form.setAttribute('aria-busy', busy ? 'true' : 'false');
             submit.disabled = busy;
             memberTrigger.disabled = busy;
@@ -1990,6 +2002,11 @@ import { WL_FILTERS_KEY, wlState } from './066-core-workload-state.js';
         const cancel = overlay.querySelector('#staffIdentityCancel');
         if (cancel) cancel.onclick = () => _syncviewCloseStaffIdentity(null);
         memberInput.addEventListener('change', clearError);
+        if (phone) {
+            for (const [k, v] of Object.entries({ autocapitalize: 'none', autocorrect: 'off', spellcheck: 'false', enterkeyhint: 'go' })) key.setAttribute(k, v);
+            submit.onmousedown = toggle.onmousedown = e => e.preventDefault();   // the keyboard stays
+            memberTrigger.parentNode.addEventListener('click', e => { if (e.target.closest('[data-cc-select-option]') && !key.value) key.focus(); });   // a name is chosen: on to the key
+        }
         key.addEventListener('input', clearError);
         const finish = verified => {
             // Moving to Google with somebody else's account: start clean, as after a sign-out.
@@ -2009,6 +2026,7 @@ import { WL_FILTERS_KEY, wlState } from './066-core-workload-state.js';
         };
         form.onsubmit = async event => {
             event.preventDefault();
+            if (checking) return;
             const member = roster.find(row => String(row.id) === String(memberInput.value));
             const roleKey = key.value.trim();
             const code = svIsPass(roleKey);   // an emergency code says by itself who it is, also when the Google switch is off
@@ -2023,8 +2041,8 @@ import { WL_FILTERS_KEY, wlState } from './066-core-workload-state.js';
             } catch (e) {
                 if (!overlay.isConnected || overlay._syncviewClosed) return;
                 setBusy(false);
-                showError(e && e.message ? e.message : 'Could not verify this sign-in.', key);
-                key.select();
+                showError(window.svpNoNet?.(e) || (phone && !code ? (e?.status === 401 ? 'This key does not fit this name. Try again.' : 'SyncView did not answer. Try again in a moment.') : e && e.message ? e.message : 'Could not verify this sign-in.'), key);
+                if (!phone || e?.status === 401) key.select();
             }
         };
         if (google) {
@@ -2032,7 +2050,7 @@ import { WL_FILTERS_KEY, wlState } from './066-core-workload-state.js';
             setTimeout(() => { if (overlay.isConnected) form.querySelector('#staffGoogleOther, #staffIdentityCancel')?.focus({ focusVisible: false }); }, 20);
             return;
         }
-        setTimeout(() => { if (overlay.isConnected) (selectedId ? key : memberTrigger).focus(); }, 20);
+        if (!phone) setTimeout(() => { if (overlay.isConnected) (selectedId ? key : memberTrigger).focus(); }, 20);
     }
     function _syncviewOpenStaffIdentity(options) {
         options = options || {};
@@ -2086,7 +2104,7 @@ import { WL_FILTERS_KEY, wlState } from './066-core-workload-state.js';
             }
         })().catch(error => {
             if (!options.silent) {
-                try { showNotify('Staff sign-in unavailable', error && error.message ? error.message : 'Try again shortly.'); } catch (e) {}
+                try { showNotify('Staff sign-in unavailable', window.svpNoNet?.(error) || (error && error.message ? error.message : 'Try again shortly.')); } catch (e) {}
             }
             return null;
         }).finally(() => { _syncviewStaffPromptPromise = null; });
@@ -2138,7 +2156,7 @@ import { WL_FILTERS_KEY, wlState } from './066-core-workload-state.js';
         _syncviewGatePromptOpen = true;
         return _syncviewOpenStaffIdentity({ entry: true, silent: true })
             .then(result => {
-                if (!result) _syncviewSetStaffGateNote('Sign-in could not start. Check your connection and try again.', true);
+                if (!result) _syncviewSetStaffGateNote(globalThis.svPhoneNew?.() ? 'Check your internet, then try again.' : 'Sign-in could not start. Check your connection and try again.', true);
                 return result;
             })
             .finally(() => { _syncviewGatePromptOpen = false; });
@@ -2241,12 +2259,14 @@ import { WL_FILTERS_KEY, wlState } from './066-core-workload-state.js';
         month: new Date(new Date().getFullYear(), new Date().getMonth(), 1),
         monthInitialized: false,
         writeOutcomeUnknown: false,
+        failed: null,   // the new phone interface: what did not save, said where it was tapped
     };
     const _ptoAdminState = {
         overview: null,
         loading: false,
         error: '',
         writeOutcomeUnknown: false,
+        failed: {},   // the new phone interface: the answers that did not save, by request
         // Kasper calendar view state. Kept out of the payload cache so
         // browsing months never re-fetches or re-renders the whole tab.
         month: null,
@@ -2286,7 +2306,7 @@ import { WL_FILTERS_KEY, wlState } from './066-core-workload-state.js';
         showToast(message);
         const toast = _toastEl;
         const viewport = window.visualViewport;
-        if (!toast || !viewport) return;
+        if (!toast || !viewport || globalThis.svPhoneNew?.()) return;   // the new phone interface has its own place for it, above the bar (028b)
         const placeInVisibleViewport = () => {
             if (!toast.isConnected) return;
             const current = window.visualViewport;
@@ -2315,6 +2335,10 @@ import { WL_FILTERS_KEY, wlState } from './066-core-workload-state.js';
     function _ptoBlockWrites(surface) {
         const state = surface === 'admin' ? _ptoAdminState : _ptoState;
         if (!state.writeOutcomeUnknown) return false;
+        if (globalThis.svPhoneNew?.()) {   // the new phone interface looks for the person: what stands there then is what arrived
+            _ptoLoadAdmin(true).then(() => _ptoShowToast(state.writeOutcomeUnknown ? 'No internet. Try again when you are back online' : 'This is how it stands now. Do it again only if it is missing'));
+            return true;
+        }
         _ptoShowToast('Refresh Time Off to confirm the last change before trying another update.');
         return true;
     }
@@ -2338,6 +2362,8 @@ import { WL_FILTERS_KEY, wlState } from './066-core-workload-state.js';
 
     function _svExplainLabel(key, label, text, className) {
         const explanation = String(text || '').trim();
+        // The new phone interface has no help bubbles: the word is just a word.
+        if (globalThis.svPhoneNew?.()) return '<span class="sv-explain-label">' + _ptoEsc(label) + '</span>';
         const classes = ['sv-explain-label', String(className || '').trim()].filter(Boolean).join(' ');
         return '<span class="' + _ptoAttr(classes) + '" tabindex="0" data-sv-explain data-pto-explain="' + _ptoAttr(key) + '" data-tip="' + _ptoAttr(explanation) + '">' + _ptoEsc(label) + '</span>';
     }
@@ -2523,7 +2549,7 @@ import { WL_FILTERS_KEY, wlState } from './066-core-workload-state.js';
     }
     function _svDateLabel(value, placeholder) {
         const date = _ptoDate(value);
-        return date ? new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', year: 'numeric' }).format(date) : (placeholder || 'Choose date');
+        return date ? globalThis.svPhoneDay?.(date) || new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', year: 'numeric' }).format(date) : (placeholder || 'Choose date');
     }
     function _svDateHtml(id, value, opts) {
         opts = opts || {};
@@ -2611,5 +2637,4 @@ export {
   _syncviewStaffIdentityBoot, _syncviewStaffIdentityClear, _syncviewStaffIdentityForHeaders, _syncviewStaffRoster,
   _syncviewStaffIdentityLoad, _syncviewStaffIdentitySignature, _syncviewStaffIdentityValid,
   _syncviewStaffRoleLabel, _syncviewStaffRoleValue, _syncviewStaffVerificationEpoch, svIsRobotName,
-  mountOnboardingView, renderOnboardingView
-};
+  mountOnboardingView, renderOnboardingView, _syncviewStaffSignOut };

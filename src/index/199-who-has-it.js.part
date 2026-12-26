@@ -124,6 +124,7 @@ import { _isClientLink } from './260-production-refresh-boot.js';
             label.dataset.tip = label.textContent;
         });
         if (pid == null) document.querySelectorAll('.cal-tile[data-preview-post]').forEach(tile => _calTileBarsSync(calState.posts.find(post => post.id === tile.dataset.previewPost)));
+        globalThis.svpTell?.('cal');
     }
 
     function _whoSoon() {
@@ -174,7 +175,7 @@ import { _isClientLink } from './260-production-refresh-boot.js';
     });
     // Work handed to somebody else changes no card, so nothing redraws and the old name would stay up: look again each minute.
     setInterval(() => {
-        if (document.visibilityState === 'visible' && document.querySelector('.cal-fld-substatus-wrap .cal-who')) svWhoPaint();
+        if (document.visibilityState === 'visible' && document.querySelector('.cal-fld-substatus-wrap .cal-who, #svp .svp-v:not([hidden]) .svp-st')) svWhoPaint();
     }, 60000);
     /* The first name of who has a part, whatever its status: '' for nobody or somebody we can't name. At once when it is
        known, else a promise. */

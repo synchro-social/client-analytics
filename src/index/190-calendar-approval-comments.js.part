@@ -1788,6 +1788,7 @@ import { svWhoPaint } from './199-who-has-it.js';
     }
     function openCalPreview(id) {
         if (!calState.posts.some(p => p.id === id)) return;
+        if (window.svpTell?.('open', { pid: id })) return;   // the new phone interface (470) opens it itself
         if (calState.view !== 'organizer') svTrialTabReset(id);   // the tile shows the card's own version, so the window opens on it
         _calNotesOrderRead(id);
         _calPreviewShow(id);
@@ -2599,6 +2600,8 @@ import { svWhoPaint } from './199-who-has-it.js';
         setTimeout(() => _noteOutboxSend(e.id), 0);
         return Object.assign({}, e, { state: 'sending' });
     }
+    // How many this person wrote that the server does not have yet, for the question before signing out (450).
+    function _noteOutboxLeft() { const owner = _noteOutboxOwner(); return Object.values(_noteOutboxRead()).filter(e => e && e.owner === owner && e.state !== 'sent' && !e.server_id).length; }
     function _noteOutboxGet(id) {
         const e = _noteOutboxRead()[id];
         return e && e.owner === _noteOutboxOwner() ? e : null;
@@ -2622,6 +2625,18 @@ import { svWhoPaint } from './199-who-has-it.js';
         delete all[id];
         _noteOutboxWrite(all);
     }
+    /* The new phone interface sends an answer from Messages, or a note from Notes (435; `to` says where it belongs), without
+       opening its client, so one that was cut off goes on by itself, whatever is on screen (326, _msgGoOn). After half a
+       day the person decides, as below. */
+    function _noteOutboxGoesOn(e) {
+        return (e.surface === 'msg' || !!e.to) && e.state === 'sending' && !!window.svPhoneNew?.() && Date.now() - Number(e.at || 0) < 12 * 60 * 60 * 1000;
+    }
+    // lost: with those that failed because no answer came back. An iPhone says that of a send its own reload stopped.
+    function _noteOutboxCutOff(lost) {
+        const owner = _noteOutboxOwner();
+        return Object.values(_noteOutboxRead()).filter(e => e && e.owner === owner && !_noteOutboxLive.has(e.id) && (_noteOutboxGoesOn(e)
+            || (lost && e.state === 'failed' && /failed to fetch|load failed|network|aborted|never got an answer/i.test(e.error || '') && _noteOutboxGoesOn({ ...e, state: 'sending' })))).map(e => e.id);
+    }
     /* This sender's waiting notes on one card, oldest first. An entry that says
        "sending" while no send runs in this tab was cut off mid-send: it reads
        as not sent, so the person can send it again (same id, no double). */
@@ -2633,7 +2648,7 @@ import { svWhoPaint } from './199-who-has-it.js';
                 && !(e.state === 'sent' && !_noteOutboxLive.has(e.id) && Date.now() - Number(e.sent_at || e.at || 0) > 60000))
             .map(e => (e.state === 'sending' && !_noteOutboxLive.has(e.id))
                 ? Object.assign({}, e, e.server_id ? { state: 'sent' }   // the server has it; only the card's own copy waits
-                    : { state: 'failed', error: e.error || 'The page was closed before this was confirmed.' })
+                    : _noteOutboxGoesOn(e) ? {} : { state: 'failed', error: e.error || 'The page was closed before this was confirmed.' })
                 : e)
             .sort((a, b) => Number(a.at || 0) - Number(b.at || 0));
     }
@@ -2747,7 +2762,8 @@ import { svWhoPaint } from './199-who-has-it.js';
         const pid = first.pid;
         // Messages opens each conversation's own client to send, so its sends go one at a time over all cards.
         // A save that never answers may hold the other conversations for 20 seconds, not for ever.
-        const lanes = first.surface === 'msg' ? [pid, 'msg'] : [pid];
+        // The new phone interface opens no client for it (326, _msgSendAway).
+        const lanes = first.surface === 'msg' && !window.svPhoneNew?.() ? [pid, 'msg'] : [pid];
         const before = k => {
             const last = (_noteOutboxChains.get(k) || Promise.resolve()).catch(() => {});
             return k === 'msg' ? Promise.race([last, new Promise(resolve => setTimeout(resolve, 20000))]) : last;
@@ -2766,16 +2782,19 @@ import { svWhoPaint } from './199-who-has-it.js';
                 else if (entry.surface === 'sxr') ok = await _sxrSendWaitingNote(entry);
                 else if (entry.kind === 'review-comment' && !(await _noteReviewGoesToGateway(pid, entry.comp))) ok = await _calReviewCommentSend(entry);
                 else {
-                    // A Messages reply cut off because the person opened another client meanwhile goes again.
+                    // A Messages reply cut off because the person opened another client meanwhile goes again. So does a note from
+                    // the new phone interface, which knows its own client.
+                    const far = entry.surface === 'msg' || (!!entry.to && !!window.svPhoneNew?.());
                     for (let go = 0; go < 3; go++) {
-                        if (entry.surface === 'msg' && typeof window._msgBeforeNoteSend === 'function') await window._msgBeforeNoteSend(entry);
+                        const away = far && typeof window._msgBeforeNoteSend === 'function' ? await window._msgBeforeNoteSend(entry) : undefined;
+                        if (away !== undefined) { ok = away; break; }
                         await _calWaitNotesLoaded(pid, entry);
                         if (!await _noteOutboxWriterHere(entry)) { ok = null; break; }
                         ok = await _calAppendComment(pid, entry.parent_id || null, entry.body, {
                             id: entry.id, comp: entry.comp || '', audience: entry.audience, isTweak: !!entry.is_tweak, named: entry.named || '', seen: entry.seen || null, background: true, waitOnline: _noteOutboxWaits(entry)
                         });
-                        if (ok !== null || entry.surface !== 'msg') break;
-                        if (go === 2 || !document.getElementById('msgPage')) {
+                        if (ok !== null || !far) break;
+                        if (go === 2 || !(document.getElementById('msgPage') || window.svPhoneNew?.())) {
                             // Saved already: only the card's own copy waits, for the next time its thread is open.
                             if (!(_noteOutboxGet(id) || {}).server_id) ok = false;
                             break;
@@ -2815,8 +2834,9 @@ import { svWhoPaint } from './199-who-has-it.js';
                 const away = entry.surface === 'prod' ? !(document.getElementById('prodRoot') && _prodOpenRowId() === pid)
                     : entry.surface === 'sxr' ? _sxrOpenCommentsPid !== pid
                     : entry.surface === 'msg' ? !(typeof window._msgIsShowing === 'function' && window._msgIsShowing(pid))
-                    : entry.surface === 'notes' && _calOpenCommentsPid !== pid;
-                if (away) showToast('Your comment was not sent: \u201c' + String(entry.body || '').slice(0, 60) + '\u201d', { actionLabel: 'Retry', duration: 12000, onAction: () => _noteOutboxRetry(id) });
+                    : entry.surface === 'notes' && _calOpenCommentsPid !== pid && !window.svpNotesShowing?.(pid);
+                const phone = window.svPhoneNew?.();
+                if (away) showToast((phone ? 'Not sent: \u201c' : 'Your comment was not sent: \u201c') + String(entry.body || '').slice(0, 60) + '\u201d', { actionLabel: phone ? 'Try again' : 'Retry', duration: 12000, onAction: () => _noteOutboxRetry(id) });
             }
             return ok;
         }).finally(() => {
@@ -4680,6 +4700,7 @@ import { svWhoPaint } from './199-who-has-it.js';
     }
     // Everything on screen that shows this card's notes: the badge on the card and, when it is open, the panel.
     function _calRedrawNotes(pid) {
+        window.svpTell?.('notes', { pid });   // the new phone interface (400)
         _calRefreshCommentsBtn(pid);
         if (_calOpenCommentsPid !== pid) return;
         _calCaptureModalDrafts();
@@ -5211,7 +5232,6 @@ export {
   _calSmmWarnDotHtml, _calSmmWarnOverlayHtml, _calStringifyComments, _calToggleCommentDone,
   _calClientAsked, _calUpdateCardStatusDisplay, _calUpdateReviewBadge, calSetTrialApprove, calSetV2Waits, _calWaitingParts, _calWaitsOn, _calWatchNoteSave, _calWireReviewExpand,
   _kasperCompReviewable, _kasperOpenTweakCount, _kasperPanelComps, _kasperUndecidedComps,
-  _noteBackInBoxSet, _noteIsDoublePress, _noteOutboxAsComment, _noteOutboxDrop, _noteOutboxFor, _noteOutboxGet, _noteOutboxPut, _noteOutboxResume, _noteOutboxSend, _noteOutboxSet, _noteOutboxTry,
+  _noteBackInBoxSet, _noteIsDoublePress, _noteOutboxAsComment, _noteOutboxCutOff, _noteOutboxWriterHere, _noteOutboxDrop, _noteOutboxFor, _noteOutboxGet, _noteOutboxPut, _noteOutboxResume, _noteOutboxSend, _noteOutboxSet, _noteOutboxTry,
   _noteOutboxStatusHtml, renderCalReview, _calCaptionEditBodyHtml,
-  _calComposeComp, _calComposeCompOf, _calNotesStageSync, openCalPreview
-};
+  _calComposeComp, _calComposeCompOf, _calNotesStageSync, openCalPreview, _calNotesWarm, _calCaptionEditOf, _calReviewApprove, _calReviewSendingNote, _noteOutboxDiscard, _noteOutboxRetry, _calResolveDestReason, _calResolveDestRecommend, _calAvatarInitial, _calClientWaits, _calCommentReplies, _calCommentRoots, _calComposeCompsFor, _calDropRequest, _calKeepRequest, _calOpenTweaksForComp, _calRequestArrived, _calRequestPrefix, _calSaveCommentEdit, _calSetNoteDone, _noteOutboxInList, _noteOutboxLive, _noteOutboxLeft, _calEditDrafts, _calEditTarget, _calReplyDrafts, _calReplyTarget, _calEnsureCommentsOverlay, _noteOutboxMemory, _calNoteWaits };

@@ -1,4 +1,15 @@
+        #svp { display: none; }   /* the new phone interface: its own styles (025) come only to who has it */
     </style>
+<!-- The new phone interface (002): its styles and first script, only for who has it. When the file did not come, the old page opens. -->
+<script id="svPhoneStart">window.svPhoneNewStart();</script>
+<script>
+if (window.svPhoneNew()) window.svPhoneNewSync();
+if (window.svPhoneNew()) {
+    // A page the new interface does not draw keeps its own place under the new header and bar.
+    // Known before any of the old page is read: on a slow line that page stood there for a moment ("Loading...").
+    if (!/^(workload|production|linear|tiktok-upload|sample-reviews|templates|filming-plans|leads|time-off|staff-onboarding|client-credentials|smm-weekly-reports?|home)$/.test(document.documentElement.getAttribute('data-boot-nav') || '') && !/^\/kasper\/(?!review)\w/.test(location.pathname)) document.documentElement.classList.add('svp-own');
+}
+</script>
 </head>
 <body>
 <script>
@@ -827,4 +838,526 @@
         </div>
     </div>
 </main>
+<!-- The new phone interface (400 to 480). Empty and hidden unless its switch is on; the scripts fill it. -->
+<div id="svp"></div>
+<script>
+/* phone-start */
+/* THE PICTURES of the new interface (410 and all its screens use this too): here, so the first one does not wait for the app. */
+window.svpPics = (function () {
+    const fine = css => Math.min(1600, Math.ceil(css * Math.min(3, devicePixelRatio || 1) / 160) * 160);
+    const sized = (url, w) => url.replace(/(=w|sz=w)\d+/, '$1' + w);
+    const base = url => url.replace(/([?&])_cb=[^&]*/, '$1');
+    const fogs = new Map();   // address without its clock -> { fog, rows } or a promise of it
+    /* A picture 40 dots wide, softened here once: the frosted glass, the ground under a picture that is still coming, and
+       where its words and faces sit (rows), so a short card shows that part. */
+    function tiny(url) {
+        const key = base(url);
+        if (fogs.has(key)) return Promise.resolve(fogs.get(key));
+        const file = /[?&]id=([\w-]+)/.exec(url), small = file && /drive\.google/.test(url) ? 'https://lh3.googleusercontent.com/d/' + file[1] + '=w64' : sized(url, 64);
+        const made = new Promise(done => {
+            const img = new Image();
+            img.crossOrigin = 'anonymous'; img.decoding = 'async';
+            img.onload = () => { if (softQ.push(() => { try { done(soften(img)); } catch (e) { done({ fog: `url("${small.replace(/["\\]/g, '')}")`, lit: 1, rows: null, ratio: img.naturalHeight / img.naturalWidth }); } }) === 1) requestAnimationFrame(softNext); };
+            img.onerror = () => done(null);
+            img.src = small;
+        });
+        fogs.set(key, made);
+        made.then(v => { if (v) fogs.set(key, v); else fogs.delete(key); });
+        if (fogs.size > 400) fogs.delete(fogs.keys().next().value);
+        return made;
+    }
+    // One picture per frame: a list of them in one go makes the screen stand still.
+    const softQ = [], softNext = () => { softQ[0](); softQ.shift(); if (softQ.length) requestAnimationFrame(softNext); };
+    function soften(img) {
+        const w = 40, h = Math.max(12, Math.min(90, Math.round(w * img.naturalHeight / img.naturalWidth))), c = document.createElement('canvas'), x = c.getContext('2d', { willReadFrequently: true });
+        c.width = w; c.height = h; x.drawImage(img, 0, 0, w, h);
+        const data = x.getImageData(0, 0, w, h), px = data.data, rows = [];
+        for (let y = 0; y < h; y++) { let e = 0; for (let i = 1; i < w; i++) { const a = (y * w + i) * 4, b = a - 4; e += Math.abs(px[a] - px[b]) + Math.abs(px[a + 1] - px[b + 1]) + Math.abs(px[a + 2] - px[b + 2]); } rows.push(e); }
+        const t = new Float32Array(Math.max(w, h));
+        const pass = (n, lines, step, jump) => { const r = 3; for (let l = 0; l < lines; l++) for (let ch = 0; ch < 3; ch++) { const at = l * jump + ch; for (let i = 0; i < n; i++) { let s = 0; for (let k = -r; k <= r; k++) s += px[at + Math.max(0, Math.min(n - 1, i + k)) * step]; t[i] = s / (2 * r + 1); } for (let i = 0; i < n; i++) px[at + i * step] = t[i]; } };
+        for (let i = 0; i < 3; i++) { pass(w, h, 4, w * 4); pass(h, w, w * 4, 4); }
+        x.putImageData(data, 0, 0);
+        let lit = 0; for (let i = 0; i < px.length; i += 4) lit = Math.max(lit, px[i] * .3 + px[i + 1] * .59 + px[i + 2] * .11);
+        return { fog: `url(${c.toDataURL('image/jpeg', .8)})`, lit: Math.max(.1, lit / 255).toFixed(2), rows, ratio: h / w };
+    }
+    // The slice of the picture with the most in it, near the middle when nothing stands out. 0 to 100, for object-position.
+    function crop(tiny, boxRatio) {
+        if (!tiny?.rows || tiny.ratio <= boxRatio * 1.02) return 45;
+        const n = tiny.rows.length, len = Math.max(1, Math.round(n * boxRatio / tiny.ratio)), all = tiny.rows.reduce((a, b) => a + b, 0) || 1;
+        let best = 0, bestAt = 0;
+        for (let i = 0; i + len <= n; i++) { let s = 0; for (let k = i; k < i + len; k++) s += tiny.rows[k]; const mid = n === len ? 0 : i / (n - len); s = s / all - Math.abs(mid - .5) * .12 - (tiny.rows[i] + tiny.rows[i + len - 1]) / all * n * .04;   // not cut through words
+            if (!i || s > best) { best = s; bestAt = i; } }
+        return n === len ? 45 : Math.round(bestAt / (n - len) * 100);
+    }
+    // A picture that is wide is shown whole; a tall or square one fills its box.
+    const isWide = t => !!t && t.ratio < .8;
+    // The same picture, whatever its clock says (every save changes that): then it is left alone.
+    const key = (url, wide) => base(url) + '|' + (wide > 200);
+    /* Draws the picture at url in box (.svp-pic): the soft ground first, then the real one. none(): when there is none, or it does not come. */
+    function put(box, name, url, wide, none, far) {
+        box._svpKey = name;
+        let img = box.querySelector('img');
+        box.querySelector('.svp-none')?.remove();
+        box.style.removeProperty('--svp-fog'); box.classList.remove('is-fog'); box._svpTiny = null;
+        if (!url) return none();
+        if (!img) { img = new Image(); img.alt = ''; img.draggable = false; img.decoding = 'async'; box.prepend(img); }
+        img.classList.remove('ok');
+        // far: not in sight yet, so its cut is worked out a frame later, when nothing has to be laid out for it.
+        const soft = t => { if (box._svpKey !== name || !t) return; box._svpTiny = t; box.dispatchEvent(new Event('svp-shape')); if (fitQ.push(box) === 1) queueMicrotask(() => { const all = fitQ.splice(0); fit(...all); all.forEach(b => { if (b._svpTiny) { b.style.setProperty('--svp-fog', b._svpTiny.fog); b.classList.add('is-fog'); } }); }); };
+        tiny(url).then(t => far ? requestAnimationFrame(() => soft(t)) : soft(t));
+        const steps = [...new Set([sized(url, fine(wide)), url])];
+        const next = () => { const u = steps.shift(); if (u) img.src = u; else none(); };
+        img.onload = () => { img.classList.add('ok'); box.dispatchEvent(new Event('svp-pic')); };
+        img.onerror = next;
+        next();
+    }
+    // Height by width of the picture in a box: of the big one once it is there, else of the small soft one. Either can come first. 0 = not known yet.
+    const ratio = box => { const m = box.querySelector('img.ok'); return m ? m.naturalHeight / m.naturalWidth : box._svpTiny?.ratio || 0; };
+    // All sizes are read before anything is written: in turns, each picture makes the browser lay out the page again.
+    const fitQ = [];
+    function fit(...boxes) {
+        const sizes = boxes.map(b => [b.clientWidth, b.clientHeight]);
+        boxes.forEach((b, i) => { const t = b._svpTiny, [w, h] = sizes[i]; b.classList.toggle('is-wide', isWide(t) && w > 130); if (t && w) b.style.setProperty('--y', crop(t, h / w) + '%'); });
+    }
+    return { fine, base, fogs, tiny, key, put, ratio, fit };
+})();
+/* THE FIRST POSTS, before the app is here: on a slow line its scripts come seconds after this page, and the posts are here
+   long before them, kept on this phone (150) or asked for by the head (005). So the Calendar's strip and the first post of a
+   client's review stand at once, by the same words, colours and picture rules as the app's own (420, 470; the test
+   phone-new-browser compares them). The app takes these very elements over, so nothing jumps. A tap meanwhile is shown as
+   waiting, and is done when the app can do it: the last one, on the post still on screen.
+   Nothing of anybody else: only for who is signed in and the client in the address, and on a client's link only what the
+   server gave after it had checked the link (005). */
+window.svpEarly = (function () {
+    const E = { ids: [], here: 0, client: '', want: '', strip: null, box: null, touched: false }, pics = window.svpPics, de = document.documentElement;
+    const root = () => document.getElementById('svp'), one = (sel, el) => (el || root()).querySelector(sel), kept = (store, k) => { try { return JSON.parse(store.getItem(k)); } catch (e) { return null; } };
+    const esc = s => String(s ?? '').replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';'), said = v => String(v || '').trim();
+    const slugOf = v => String(v || '').toLowerCase().trim().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/^dr\.?\s+/, '').replace(/\s+(?:and|&)\s+/g, '&').replace(/[^a-z0-9&]+/g, '');
+    let on = false, app = false, grey = '', slug = '', link = false, posts = new Map(), kinds = {}, held = null, finger = false, moved = 0, raf = 0;
+
+    /* ---- a post in words: as 120, 160 and 410 say it ---- */
+    const ICON = {
+        video: 'M3.500 7.500a2 2 0 0 1 2-2h13a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2zM10.300 9.500v5l4-2.500z', caption: 'M4 7h16M4 12h16M4 17h9', title: 'M5 6.500h14M12 6.500V18.500', play: 'M7.500 5v14l11-7z',
+        check: 'M5 12.500l4.500 4.500L19 7.500', pen: 'M5 19l1-4L16 5l3 3L9 18z',
+        graphic: 'M3.500 7.500a2 2 0 0 1 2-2h13a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-13a2 2 0 0 1-2-2zM4 16.500l4.500-4.500 3.500 3.500 2.500-2.500 5 4.500M8 9.200h.01', msg: 'M12 4a8 8 0 0 0-7 11.900L4 20l4.200-1A8 8 0 1 0 12 4', more: 'M5 12h.01M12 12h.01M19 12h.01',
+    };
+    const icon = (n, s) => `<svg data-n="${n}" width="${s}" height="${s}" viewBox="0 0 24 24" fill="${n === 'play' ? 'currentColor' : 'none'}" stroke="currentColor" stroke-width="${n === 'more' ? 3 : 2}" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${ICON[n]}"/></svg>`;
+    const NAME = { video: 'Video', graphic: 'Thumbnail', caption: 'Caption', title: 'Title' }, HEX = { red: 'ef4444', amber: 'f59e0b', emerald: '10b981', indigo: '6366f1' };
+    const norm = v => { v = said(v); return !v || /^draft$/i.test(v) ? 'In Progress' : /^(for )?kasper approval$/i.test(v) ? 'Kasper Approval' : /^(for )?alfred review$/i.test(v) ? 'Alfred Review' : /^(for )?rocio approval$/i.test(v) ? 'Rocio Approval' : /^(for )?video[ _]review$/i.test(v) ? 'Video Review' : /^smm approval$/i.test(v) ? 'For SMM Approval' : v; };
+    const smp = p => said(p.sample) === '1';        // a sample (120): no caption, no day
+    const parts = p => { const on = said(p.platforms); return ['video', 'graphic'].concat(smp(p) ? [] : 'caption', said(p.title_status) && (!on || /(^|,)\s*youtube\s*(,|$)/i.test(on) || said(p.youtube_title)) ? 'title' : []); };
+    const day = p => said(p.scheduled_date).slice(0, 10), film = p => /https?:\/\/(?:f\.io\/[\w-]{3,40}|next\.frame\.io\/(?:share|project)\/[0-9a-f-]{36})/i.test(p.asset_url);
+    const out = p => { const st = parts(p).map(c => norm(p[c + '_status'])); return said(p.status).toLowerCase() === 'posted' || (st.includes('Posted') && st.every(s => s === 'Posted' || s === 'N/A')); };
+    const at = iso => { const [y, m, d] = iso.split('-').map(Number); return new Date(y, m - 1, d, 12); };
+    const when = iso => { const d = at(iso); return ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][d.getDay()] + ' ' + d.getDate() + ' ' + ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'][d.getMonth()] + (d.getFullYear() !== new Date().getFullYear() && Math.abs(d - Date.now()) > 180 * 864e5 ? ' ' + d.getFullYear() : ''); };
+    const byDay = list => list.map((p, i) => [p, i]).sort((a, b) => (day(a[0]) || '9999').localeCompare(day(b[0]) || '9999') || (+a[0].order_index || 0) - (+b[0].order_index || 0) || a[1] - b[1]).map(x => x[0]);
+    const own = rows => rows.filter(p => p && p.id && p.id !== 'p_cal_settings' && !/^archived$/i.test(p.status));
+    const picture = p => {
+        const u = said(p.thumbnail_url) || said(p.asset_url), tube = /(?:youtu\.be\/|youtube\.com\/(?:watch\?v=|shorts\/|embed\/))([\w-]{11})/.exec(u), file = /googleusercontent\.com\/d\/([\w-]+)/i.exec(u) || /(?:drive|docs)\.google\.com/i.test(u) && (/\/file\/d\/([\w-]+)/i.exec(u) || /[?&]id=([\w-]+)/i.exec(u));
+        const url = tube ? '' : file ? 'https://lh3.googleusercontent.com/d/' + file[1] + '=w640' : /\.(png|jpe?g|gif|webp|avif)(\?|$)/i.test(u) ? u : '', tag = p.thumb_rev ? '_r=' + encodeURIComponent(p.thumb_rev) : p.updated_at ? '_cb=' + encodeURIComponent(p.updated_at) : '';
+        return tube ? `https://img.youtube.com/vi/${tube[1]}/hqdefault.jpg` : url && tag ? url + (url.includes('?') ? '&' : '?') + tag : url;
+    };
+    // The real picture only where it is looked at: the app's own files come over the same line.
+    function draw(box, p, near, wide = 390) {
+        const url = picture(p), key = url && pics.key(url, wide);
+        if (!url || box._svpKey === key) return;
+        if (near) pics.put(box, key, url, wide, () => { box._svpKey = ''; });     // the app tries it once more, and says it
+        else pics.tiny(url).then(t => { if (t && !box._svpKey) box.style.setProperty('--svp-fog', t.fog); });
+    }
+    const first = () => { const w = E.client.trim().split(/\s+/); return /\.$/.test(w[0]) && w[1] ? w[0] + ' ' + w[1] : w[0]; };
+    // Nobody started it, as far as this browser knows (199 keeps the last answer): "To do", the same word the app draws next.
+    let begun = null;
+    const todo = id => { if (!begun) try { begun = new Map(JSON.parse(localStorage.getItem('syncview_who_state_v1') || '[]')); } catch (e) { begun = new Map(); } return !link && /^(triage|backlog|todo)$/.test(begun.get(said(id))); };
+    function bar(p, c) {
+        const own = c === 'graphic' ? p.graphic_deliverable_id : c === 'video' ? p.video_deliverable_id : 'x', s0 = norm(p[c + '_status']), s = said(own) || /^(Approved|Scheduled|Posted)$/.test(s0) ? s0 : 'N/A', k = s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, ''), wait = s === 'In Progress' && todo(own);
+        return `<button type="button" class="svp-st" data-part="${c}"${said(own) ? '' : ' data-off'} style="${wait ? '--b:color-mix(in srgb, var(--cal-status-in-progress-bg) 34%, var(--white));--f:var(--text-primary)' : `--b:var(--cal-status-${k}-bg);--f:var(--cal-status-${k}-fg)`}">${icon(c, 22)}<span>${NAME[c]}</span><span>${esc(wait ? 'To do' : s === 'Client Approval' && E.client ? first() + ' Approval' : s)}</span></button>`;
+    }
+
+    /* ---- the Calendar's strip (420) ---- */
+    const skel = css => `<span class="svp-skel" style="${css}"></span>`;
+    function card(c, near) {
+        const p = posts.get(c.dataset.id), was = c.firstChild ? c._p : null;
+        if (was !== p) {
+            const name = said(p.name) || 'Untitled', hex = HEX[said(p.color).toLowerCase()], mark = film(p) ? `<span class="svp-play">${icon('play', 22)}</span>` : '';
+            c._p = p;
+            if (!was) c.innerHTML = '<button type="button" class="svp-pic"></button><div class="svp-meta"><button type="button" class="svp-name"></button><button type="button" class="svp-day"></button></div><div class="svp-bars"></div>';
+            const [pic, meta, bars] = c.children;
+            c.setAttribute('aria-label', name); pic.setAttribute('aria-label', 'Open ' + name); pic.dataset.name = name;
+            if (!kinds[p.id] && pic.dataset.say !== mark + '|') { one('.svp-play', pic)?.remove(); pic.dataset.say = mark + '|'; pic.insertAdjacentHTML('beforeend', mark); }
+            meta.children[0].textContent = name; meta.children[0].classList.toggle('is-c', !!hex); if (hex) meta.children[0].style.setProperty('--c', `var(--sv-misc-${hex})`);
+            meta.children[1].textContent = smp(p) ? 'Sample' : day(p) ? when(day(p)) : 'Add date';
+            bars.innerHTML = kinds[p.id] ? skel('height:38px;margin:3px 0').repeat(3) : parts(p).map(x => bar(p, x)).join('');        // a trial reel has bars of its own (189)
+        }
+        draw(c.firstChild, p, near);
+    }
+    const step = () => E.strip.children.length > 1 ? E.strip.children[1].offsetLeft - E.strip.children[0].offsetLeft : 1;
+    const fill = () => { for (const i of [E.here, E.here - 1, E.here + 1]) if (E.strip.children[i]) card(E.strip.children[i], i === E.here); };
+    function strip(rows) {
+        const place = kept(sessionStorage, 'svp_place'), list = byDay(own(rows).filter(p => kinds[p.id] !== 'only'));
+        if (!list.length || E.want && !list.some(p => String(p.id) === E.want)) return;        // a link names a post: that one first, or nothing yet
+        const was = E.ids[E.here] || E.want || (place && place.c === E.client && Date.now() - place.at < 6 * 36e5 ? place.p : '');
+        posts = new Map(list.map(p => [String(p.id), p]));
+        const ids = [...posts.keys()], all = list.reduce((k, p, i) => out(p) ? i + 1 : k, 0);
+        if (!E.strip) {
+            const v = one('[data-v=boot]');
+            v.removeAttribute('aria-hidden');
+            one('.svp-calsheet', v).innerHTML = '<div class="svp-strip" tabindex="0" aria-label="Posts"></div>';
+            E.strip = one('.svp-strip', v);
+            E.strip.addEventListener('scroll', () => { if (!on) return; moved = performance.now(); E.touched ||= finger; raf ||= requestAnimationFrame(() => { raf = 0; const h = on && E.strip.isConnected ? Math.max(0, Math.min(E.ids.length - 1, Math.round(E.strip.scrollLeft / step()))) : E.here; if (h !== E.here) { E.here = h; if (held?.pid) let_(); fill(); } }); }, { passive: true });
+        }
+        if (ids.join() !== E.ids.join()) {
+            const have = new Map([...E.strip.children].map(c => [c.dataset.id, c]));
+            E.strip.replaceChildren(...ids.map(id => { let c = have.get(id); if (!c) { c = document.createElement('article'); c.className = 'svp-card'; c.dataset.id = id; } return c; }));
+            E.ids = ids; E.here = ids.includes(String(was)) ? ids.indexOf(String(was)) : Math.min(ids.length - 1, all);
+        }
+        fill();
+        E.strip.scrollLeft = E.here * step();
+    }
+
+    /* ---- the first post of a client's review (455, 470). Its buttons are grey until they can answer. ---- */
+    const open = s => /^(Client Approval|Approved|Scheduled|Posted)$/.test(s), full = (p, c) => said(c === 'video' ? p.asset_url : c === 'graphic' ? p.thumbnail_url : c === 'caption' ? p.caption : said(p.youtube_title) || p.name);
+    const waits = (p, c) => norm(p[c + '_status']) === 'Client Approval' && !!full(p, c);
+    const folder = p => [p.thumbnail_url, p.asset_url].some(u => /drive\.google\.com/i.test(u) && /\/folders\/[\w-]{15,}|\/folderview\?.*id=[\w-]{15,}/i.test(u));      // a carousel (191)
+    function review(rows) {
+        const list = byDay(own(rows).filter(p => kinds[p.id] !== 'only' && parts(p).some(c => waits(p, c)))), was = kept(sessionStorage, 'sv-phone-client-at'), back = !E.want && was?.client === slug && list.find(x => String(x.id) === String(was.id)), p = E.want ? list.find(x => String(x.id) === E.want) : back || list[0], v = p && one('[data-v=boot]');   // back: where they were (470 svpCWas)
+        if (!v || E.box || kinds[p.id]) return;
+        const now = new Date(), iso = d => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'), today = iso(now), d = day(p), k = back && was.part && parts(p).includes(was.part) && waits(p, was.part) ? was.part : parts(p).find(c => waits(p, c));
+        const sub = smp(p) ? 'Sample, not posted' : !d ? 'No date yet' : (d >= today ? 'Goes out ' : 'Planned for ') + (d === today ? 'today' : d === iso(new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1)) ? 'tomorrow' : when(d));
+        const tab = c => { const s = norm(p[c + '_status']), wait = waits(p, c), ok = /^(Approved|Scheduled|Posted)$/.test(s), name = c !== 'graphic' ? NAME[c] : folder(p) ? 'Carousel' : 'Visual'; return wait || ok || s === 'Tweaks Needed' ? `<button type="button" data-p="${c}"${c === k ? ' aria-current="true"' : ''} aria-label="${name}${wait ? '' : ok ? ', approved' : ', change asked'}"><span>${name}</span>${wait ? '' : `<i>${icon(ok ? 'check' : 'pen', 15)}</i>`}</button>` : ''; };
+        const words = k === 'title' ? said(p.youtube_title) || said(p.name) : k === 'caption' ? said(p.caption) : '';
+        E.box = document.createElement('div'); E.box.className = 'svp-c-host';
+        E.box.innerHTML = `<section class="svp-rv is-card"><article class="svp-rvc" data-part="${k}"><div class="svp-rvs"><span class="svp-pic" data-id="${esc(p.id)}"></span><div class="svp-rvt">${words ? `<p>${esc(words)}</p>` : ''}</div><div class="svp-rvn"></div>${k === 'video' && film(p) ? `<button type="button" class="svp-rvp" data-r="play" aria-label="Play">${icon('play', 30)}</button>` : ''}</div><nav class="svp-tabs">${parts(p).map(tab).join('')}</nav>`
+            + `<div class="svp-rvl"><div class="svp-rvh"><h2>${esc(said(p.name) || 'Untitled')}</h2><span class="svp-rvo">${list.length > 1 ? (list.indexOf(p) + 1) + ' of ' + list.length : ''}</span><p>${sub}</p><div class="svp-rvi"><button type="button" data-r="notes" aria-label="Notes">${icon('msg', 22)}</button><button type="button" data-r="more" aria-label="More">${icon('more', 22)}</button></div></div><div class="svp-pair">${skel('height:50px;border-radius:15px').repeat(2)}</div></div></article></section>`;
+        v.removeAttribute('aria-hidden'); v.replaceChildren(E.box);
+        const n = one('.svp-c-bar b'); n.hidden = false; n.textContent = list.length;
+        E.pic = one('.svp-pic', E.box);
+        // The frame takes the shape of the picture (455 shape).
+        const c = one('.svp-rvc', E.box), f = one('.svp-rvs', E.box), shape = () => { const r = on && pics.ratio(E.pic), w = f.clientWidth, h = f.clientHeight; if (!r || !w || words) return; c.style.removeProperty('--rv-w'); const box = h / f.clientWidth, near = box / r > .84 && box / r < 1.06; c.classList.toggle('is-near', near); if (r > box && !near) c.style.setProperty('--rv-w', Math.round(h / r) + 'px'); };
+        E.pic.addEventListener('svp-pic', shape); E.pic.addEventListener('svp-shape', shape);
+        // Their team's unfinished picture is not for them.
+        if (open(norm(p.graphic_status)) && (said(p.thumbnail_url) || open(norm(p.video_status)))) draw(E.pic, p, true);
+    }
+
+    /* ---- a tap before the app is here ---- */
+    const let_ = () => { held?.el.classList.remove('is-held'); held = null; };
+    function hold(e) {
+        const t = e.target, c = t.closest('.svp-strip .svp-card[data-id]'), late = c || t.closest('.svp-rv');
+        const b = c ? t.closest('[data-part], .svp-day, .svp-play, .svp-name, .svp-pic') : t.closest('[data-svp-go], [data-svp], [data-tab], [data-c-go], [data-view], [data-c], [data-p], [data-r]');
+        if (on && !b && t.closest('.svp-pair .svp-skel')) return tell('One moment', false, 1800);       // its button is not here yet
+        if (!on || !b) return;
+        if (app && !late) return let_();       // the app hears that one itself, and the last tap counts
+        e.stopImmediatePropagation(); e.preventDefault();
+        if (c && c !== E.strip.children[E.here]) return E.strip.scrollTo({ left: E.ids.indexOf(c.dataset.id) * step(), behavior: 'smooth' });
+        const name = c ? '' : ['data-svp-go', 'data-svp', 'data-tab', 'data-c-go', 'data-view', 'data-c', 'data-p', 'data-r'].find(n => b.hasAttribute(n));
+        let_();
+        held = { el: b, late, pid: c?.dataset.id, sel: name ? `[${name}="${b.getAttribute(name)}"]` : (`.svp-card[data-id="${CSS.escape(c.dataset.id)}"] `) + (b.dataset.part ? `[data-part=${b.dataset.part}]` : '.' + b.classList[0]) };
+        b.classList.add('is-held');
+    }
+    function go() { const sel = held?.sel; let_(); if (sel) one(sel)?.click(); }
+    // A swipe to the next post, which only the app has.
+    let from = null;
+    const swipe = e => { if (!on) return; const t = e.changedTouches[0]; if (e.type === 'touchstart') { from = E.box && e.target.closest('.svp-rvc') ? t : null; return; } const x = from && t.clientX - from.clientX; if (on && x && Math.abs(x) > 40 && Math.abs(x) > Math.abs(t.clientY - from.clientY) * 1.4) tell('One moment', false, 1800); from = null; };
+
+    /* ---- the app does not come ----
+       What is drawn here looks like a finished page, so when the app's files are late or lost it says so. A lost file is asked
+       for again, sooner and later, and at once when the internet is back; only when it can be had is the page read again (or
+       the app told to go on), never into the browser's own "no internet" page. By itself three times at most, then by the
+       person's own tap. The first page's check of its scripts (scripts/index-split.js) and 400 say which file is missing. */
+    const AGAIN = 'sv-phone-again', PROBE = 'version.json', nap = ms => new Promise(r => setTimeout(r, ms));
+    let note = null, noteT = 0, watch = 0, came = false, gone = '', onward = null, asking = false, tries = 0, due = 0;
+    function tell(words, button, ms) {
+        clearTimeout(noteT); noteT = 0;
+        if (!words) { note?.remove(); note = null; return; }
+        if (!note) { note = document.createElement('div'); note.className = 'sv-toast'; note.setAttribute('role', 'status'); document.body.append(note); note.getBoundingClientRect(); note.onclick = e => { if (e.target.closest('button')) again(); }; }
+        const html = `<span class="sv-toast-msg">${words}</span>` + (button ? '<button type="button" class="sv-toast-action">Try again</button>' : '');
+        if (note._was !== html) { note._was = html; note.innerHTML = html; }
+        const pair = E.box && one('.svp-pair', E.box);      // above the buttons, as the app says things there
+        note.style.bottom = pair ? Math.round(innerHeight - pair.getBoundingClientRect().top + 14) + 'px' : '';
+        note.classList.add('show');
+        if (ms) noteT = setTimeout(() => { tell(''); look(); }, ms);
+    }
+    const last = () => Math.max(0, ...performance.getEntriesByType('resource').map(r => r.responseEnd));       // when something last came in
+    function look() {
+        if (came || asking || !window.svPhoneNew()) return;
+        const off = navigator.onLine === false, now = performance.now();
+        if (off || gone || now - last() > 12e3) tell(off ? 'No internet. This page goes on by itself.' : 'This page is not ready yet.', true);
+        else if (now > 9e3) tell('One moment, this takes a little longer.');
+        else if (note && !noteT) tell('');
+    }
+    async function again(self) {
+        if (asking || came) return;
+        asking = true; clearTimeout(due);
+        if (!self) tell('One moment');
+        const stop = new AbortController(), t = setTimeout(() => stop.abort(), gone ? 6e4 : 1e4);
+        const [here] = await Promise.all([fetch('/' + (gone || PROBE), { signal: stop.signal, cache: gone && gone !== PROBE ? 'default' : 'no-store' }).then(a => a.arrayBuffer()).then(() => true, () => false), nap(self ? 0 : 700)]);
+        clearTimeout(t); asking = false;
+        if (came) return;
+        let n = 9; try { n = +sessionStorage.getItem(AGAIN) || 0; if (here) sessionStorage.setItem(AGAIN, self ? n + 1 : 0); } catch (e) {}
+        if (here && (!self || n < 3)) {
+            if (!onward) return location.reload();
+            const then = onward; onward = null; gone = ''; return then();
+        }
+        if (!self || tries) look();       // a file lost once is often there a second later: nothing is said yet
+        if (!here) due = setTimeout(again, Math.min(30e3, 3e3 * 2 ** tries++), true);
+    }
+    // file: what is missing. then: how the app goes on once it is there; without it the page is read again.
+    E.lost = (file, then) => { gone = file || PROBE; onward = then || null; came = false; again(true); setTimeout(look, 1500); begin(); };
+    // The app runs. Not when a piece of it is missing: what runs then is not the app.
+    E.came = () => { if (came || gone && !onward) return; came = true; gone = ''; onward = null; clearInterval(watch); clearTimeout(due); tell(''); try { sessionStorage.removeItem(AGAIN); } catch (e) {} };
+    function begin() {
+        clearInterval(watch); watch = setInterval(look, 1500);
+        if (begin.did) return;
+        begin.did = true;
+        addEventListener('offline', look);
+        addEventListener('online', () => { tries = 0; if (came) return; if (gone) { look(); return again(true); } const n = last(); look(); setTimeout(() => { if (last() === n) again(true); }, 4000); });
+    }
+
+    /* A trial that never goes on the feed is not theirs to sign off, and is not counted. The list of them is asked for by the
+       head (005) at the same time; where trials are off, or on a phone that kept the last answer (189), nothing is waited for. */
+    const trials = () => (window.__svEarlyLinkTrials ? window.__svEarlyLinkTrials.response.then(a => a.ok ? a.clone().json() : null) : Promise.resolve()).then(all => { for (const id in all?.cards) { const t = all.cards[id], v = Array.isArray(t?.versions) ? t.versions : []; if (t?.enabled && !t.winner_letter && !v.some(x => x.status === 'winner')) kinds[id] = t.trial_only === true ? 'only' : !t.trial_closed && (v.some(x => x.status === 'on trial') || v.filter(x => x.status !== 'dropped').length > 1) ? 'reel' : ''; }
+        if (all) try { const k = 'syncview_trial_kinds_v1', kept1 = kept(localStorage, k) || {}, mine = Object.entries(kinds).filter(x => x[1]); if (mine.length) { kept1[slug] = Object.fromEntries(mine); localStorage.setItem(k, JSON.stringify(kept1)); } } catch (e) {} }, () => {});       // the app begins with the same answer
+
+    // The client in the address, else the one this person had last (095). Its name as this phone knows it, or '' until the app says it.
+    const asked = () => { const h = window.svRoute ? decodeURIComponent(window.svRoute.hash()).replace(/^#/, '').split(/[/?]/) : []; return h[0] === 'calendar' && h[1] || ''; };
+    E.who = () => { let last = ''; try { last = localStorage.getItem('syncview_shared_client') || ''; } catch (e) {} const is = asked(); return !is ? last : [last].concat(kept(localStorage, 'syncview_recent_clients') || []).find(n => slugOf(n) === is) || ''; };
+
+    /* ---- Messages, as 445 draws the list ----
+       From the list this tab kept (326), else asked for here once the sign-in is confirmed, and kept the same way: the app
+       starts from it, finds the same rows, and asks for the newest itself. Not with a note of theirs that is not sent yet:
+       its row says so, and only the app knows how it stands. */
+    const LIST = 'sv_msg_inbox_v1';
+    function talks(id) {
+        const when = at => {
+            const t = Date.parse(at || ''), m = Math.round((Date.now() - t) / 6e4), h = Math.round(m / 60), d = Math.round(h / 24);
+            return !isFinite(t) ? '' : m < 1 ? 'just now' : m < 60 ? m + 'm ago' : h < 24 ? h + 'h ago' : d < 7 ? d + 'd ago' : new Intl.DateTimeFormat('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }).format(t);
+        };
+        const me = String(id.member.id), old = kept(sessionStorage, LIST), ago = old ? Date.now() - Number(old.at) : -1;
+        if (!/^(admin|smm)$/i.test(id.role || id.member.role || '') || Object.keys(kept(localStorage, 'sv-note-outbox-v1') || {}).length) return;
+        const check = window.__svEarlyKeyVerify;
+        if (old && old.v === 1 && old.member === me && Array.isArray(old.conversations) && ago >= 0 && ago < 6e5) {
+            rows(old.conversations);
+            check?.response.then(a => { const v = one('.svp-v[data-v=boot]'); if (v && (a.status === 401 || a.status === 403)) v.innerHTML = grey; }).catch(() => {});       // the key does not count any more
+            return;
+        }
+        if (!check || !window.fetch || check.memberId !== me || check.key !== String(id.key)) return;
+        check.response.then(a => a.ok ? a.clone().json() : null).then(a => a?.ok === true && !app && fetch('https://uzltbbrjidmjwwfakwve.supabase.co/functions/v1/production-comments?action=inbox', { headers: { 'X-Syncview-Key': id.key, 'X-Syncview-Actor': id.member.name, 'X-Syncview-Role': id.role } })).then(a => a && a.ok ? a.json() : null).then(a => {
+            if (!on || app || a?.ok !== true || !Array.isArray(a.conversations)) return;
+            const all = a.conversations.map(c => ({ post_id: c.post_id, client_slug: c.client_slug, client_name: c.client_name, title: c.title, thumbnail_url: c.thumbnail_url, asset_url: c.asset_url, last_at: c.last_at,
+                last_author: c.last_author, last_author_member_id: c.last_author_member_id, last_role: c.last_role, last_body: said(c.last_body).slice(0, 160), unread: Number(c.unread) || 0 }));
+            try { sessionStorage.setItem(LIST, JSON.stringify({ v: 1, member: me, at: Date.now(), scope: String(a.scope || ''), conversations: all })); } catch (e) { return; }
+            rows(all);
+        }).catch(() => {});
+        function rows(all) {
+            const v = one('.svp-v[data-v=boot]'), n = all.filter(c => c.unread > 0).length, words = t => said(t).replace(/!?\[([^\]\n]*)\]\(https?:\/\/[^\s)]+\)/g, (_, w) => w.trim() || 'Picture').replace(/\s+/g, ' ').trim();
+            if (!v || !all.length) return;
+            v.innerHTML = `<div class="svp-tabs"><button type="button" data-tab="all" aria-current="true">All</button><button type="button" data-tab="new">Unread${n ? ' ' + n : ''}</button></div><div class="svp-scroll">`
+                + (all.length < 9 ? '' : `<label class="svp-find svp-mg-find"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14M20.500 20.500L16 16"/></svg><input type="search" enterkeyhint="search" autocomplete="off" placeholder="Search your messages" aria-label="Search your messages"></label>`)
+                + `<div class="svp-mg-list">${all.slice(0, 30).map(c => {
+                    const mine = c.last_author_member_id ? String(c.last_author_member_id) === me : c.last_role !== 'client' && said(c.last_author).toLowerCase() === said(id.member.name).toLowerCase(), who = mine ? 'You' : said(c.last_author) || (c.last_role === 'client' ? 'Client' : 'The team');
+                    return `<div><button type="button" class="svp-mg-row${c.unread ? ' is-new' : ''}" data-c="${esc(c.post_id)}"><span class="svp-pic"></span><div><span class="svp-mg-1"><span>${esc(c.client_name || c.client_slug)}</span>${c.unread ? '<i class="svp-mg-dot"></i>' : ''}<time>${when(c.last_at)}</time></span><b>${esc(said(c.title) || 'Untitled')}</b><p>${esc(who + ': ' + words(c.last_body))}</p></div></button></div>`;
+                }).join('')}</div></div>`;
+            v.querySelectorAll('.svp-pic').forEach((b, i) => draw(b, all[i], i < 7, 64));
+            v.querySelector('.svp-scroll').addEventListener('scroll', e => { E.top = e.target.scrollTop; }, { passive: true });       // the app's list goes on from there (445)
+        }
+    }
+
+    // The frame is drawn (svpFrame, below). nav: its page.
+    E.start = (nav, client, id) => {
+        const q = history.state && history.state.at, r = root();
+        if (!E.on) for (const [n, fn] of [['click', hold], ['touchstart', e => { finger = true; swipe(e); }], ['touchend', e => { finger = false; swipe(e); }], ['touchcancel', () => { finger = false; from = null; }]]) r.addEventListener(n, fn, { capture: true, passive: n !== 'click' });
+        if (!came) begin();
+        E.on = on = true; E.client = client; link = nav === 'link'; grey = one('.svp-main').innerHTML;
+        const ask = window.__svEarlyCalendar, answer = ask && ask.response.then(a => a.ok ? a.clone().json() : null), hash = window.svRoute ? decodeURIComponent(window.svRoute.hash()).replace(/^#/, '').split(/[/?]/) : [];
+        if (answer) answer.catch(() => {});
+        if (nav === 'messages' && id?.member && !q) return talks(id);
+        if (link ? de.hasAttribute('data-rs-tab') || !ask?.link : nav !== 'calendar' || !id?.member || q || !client && !asked()) return;
+        E.want = (link ? new URLSearchParams(location.search).get('post') : hash[2]) || '';
+        slug = link ? decodeURIComponent((/client=eq\.([^&]*)/.exec(ask.url) || [])[1] || '') : asked() || slugOf(client);
+        E.slug = slug;
+        if (!slug) return;
+        const known = (kept(localStorage, 'syncview_trial_kinds_v1') || {})[slug];
+        kinds = known || {};
+        const mine = link ? null : kept(localStorage, 'syncview_calCache_v2:' + slug), show = rows => { if (on && !app && Array.isArray(rows)) !link ? strip(rows) : E.view === 'review' && review(rows); };
+        if (mine && Date.now() - mine.savedAt < 6048e5) show(mine.posts);
+        if (answer && (link || ask.memberId === String(id.member.id) && ask.url.includes('client=eq.' + encodeURIComponent(slug) + '&'))) answer.then(link ? async rows => { if (!known) await trials(); show(rows); } : show).catch(() => {});
+        // The key does not count any more: the app asks for a new one, and nothing of the client stays behind that.
+        window.__svEarlyKeyVerify?.response.then(a => { if (!link && !app && (a.status === 401 || a.status === 403)) E.stop(true); }).catch(() => {});
+    };
+    // The app is here and hears every tap but those on a post: these wait until it has the posts too (done). own: the page is drawn by 420 or 470.
+    E.ready = own => { if (!on) return; app = true; if (!own) { if (held?.late) let_(); E.done(); } else if (held && !held.late) go(); };
+    E.done = () => { if (!on) return; on = false; go(); posts.clear(); E.strip = E.box = E.pic = null; };
+    E.live = () => on && !!(E.strip || E.box);
+    E.stop = back => { const v = back && E.strip && one('.svp-main'); let_(); on = false; posts.clear(); E.ids = []; E.strip = E.box = E.pic = null; if (v) v.innerHTML = grey; };
+    // Not while a finger moves the strip: it would lose hold of it.
+    E.busy = () => E.live() && (finger || performance.now() - moved < 140);
+    return E;
+})();
+/* Its frame, drawn before anything else is ready: header, a grey copy of the first screen, bottom bar. 410 takes it over. */
+(function () {
+    var skel = function (css) { return '<span class="svp-skel" style="' + css + '"></span>'; };
+    // Today in grey, in its final size (440 uses it too). The words over a long list only where this person last had them.
+    window.svpTodaySkel = function (who) {
+        var kept = null, words = /\|(admin|smm)$/.test(who || '');
+        try { kept = JSON.parse(localStorage.getItem('sv-phone-today')); } catch (e) {}
+        if (kept && kept.who === who) words = /svp-tj/.test(kept.html);
+        return '<div class="svp-tk">' + skel('width:74%;height:35px;margin:20px 0 18.6px') + (words ? '<div class="svp-tj">' + [48, 86, 82, 88].map(function (w) { return skel('flex:none;width:' + w + 'px;height:20px;margin:12px 0'); }).join('') + '</div>' : '')
+            + [1, 2, 3, 4, 5, 6].map(function () { return '<div class="svp-tr"><span class="svp-tile svp-skel"></span><span class="svp-tw">' + skel('width:46%;height:15px') + skel('width:88%;height:21px;margin:7px 0 9px') + skel('width:64%;height:27px') + '</span></div>'; }).join('') + '</div>';
+    };
+    // The Calendar's strip in grey (420 uses it too).
+    window.svpCalSkel = function () { return '<div class="svp-strip is-skel"><article class="svp-card">' + skel('flex:1;border-radius:24px') + '<div class="svp-meta">' + skel('width:58%;height:20px;margin:14px 0') + '</div><div class="svp-bars">' + skel('height:38px;margin:3px 0').repeat(3) + '</div></article></div>'; };
+    // The posts of a client's calendar in grey (470 uses it too).
+    window.svpCSkel = function () { return '<div class="svp-c-skel">' + [1, 2, 3, 4, 5].map(function () { return '<div>' + skel('width:64px;height:84px;border-radius:14px') + '<span>' + skel('width:45%;height:15px') + skel('width:85%;height:21px') + skel('width:52%;height:25px') + '</span></div>'; }).join('') + '</div>'; };
+    var svg = function (d, fill) { return '<svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + (fill || '') + '<path d="' + d + '"/></svg>'; };
+    var fill = function (d) { return '<path class="svp-fill" fill="currentColor" stroke="none" d="' + d + '"/>'; };
+    // Kasper's own place comes first; everybody else has it in the menu, or not at all.
+    const svpEye = function () { return svg('M2.500 12S6 5.500 12 5.500 21.500 12 21.500 12 18 18.500 12 18.500 2.500 12 2.500 12M12 9.200a2.800 2.800 0 1 0 0 5.600 2.800 2.800 0 0 0 0-5.600', fill('M2.500 12S6 5.500 12 5.500 21.500 12 21.500 12 18 18.500 12 18.500 2.500 12 2.500 12')).replace('</svg>', '<circle class="svp-fill" cx="12" cy="12" r="2.800" style="stroke:var(--svp-bar1)"/></svg>'); };      // Review, for Kasper and for a client
+    window.svpFirst = function (name) {
+        return !/^kasper\b/i.test(name || '') ? '' : '<button type="button" data-svp-go="kasper"><i>' + svpEye() + '</i>Review</button>';
+    };
+    // The third place: the inbox of a manager; editors and designers have none, their place is SyncLinear.
+    window.svpThird = function (manager) {
+        return !manager ? '<button type="button" data-svp-go="production"><i>' + svg('M4 5h4.200v14H4zM9.900 5h4.200v9H9.900zM15.800 5H20v11.500h-4.200z', fill('M4 5h4.200v14H4zM9.900 5h4.200v9H9.900zM15.800 5H20v11.500h-4.200z')) + '</i>SyncLinear</button>'
+            : '<button type="button" data-svp-go="messages"><i>' + svg('M12 4a8 8 0 0 0-7 11.900L4 20l4.200-1A8 8 0 1 0 12 4', fill('M12 4a8 8 0 0 0-7 11.900L4 20l4.200-1A8 8 0 1 0 12 4')) + '<span class="svp-dot" hidden></span></i>Messages</button>';
+    };
+    // The app's other pages by name, as the header says them.
+    // The admin's pages, sections of Kasper's page (410): Hiring is not his review.
+    window.svpAdmin = { 'client-credentials': 'Client logins', 'time-off': 'Time off requests', 'sales-intake': 'Sales intake', 'hiring-process': 'Hiring', clients: 'Clients', onboarding: 'Onboarding' };
+    window.svpNames = { workload: 'Workload', production: 'SyncLinear', linear: 'Submit work', 'tiktok-upload': 'Publish a post', 'sample-reviews': 'Samples', samples: 'Samples', templates: 'Templates', 'filming-plans': 'Filming plans', leads: 'Leads', 'time-off': 'Time off', 'staff-onboarding': 'Onboarding', 'client-credentials': 'Client logins', 'smm-weekly-reports': 'Weekly reports', 'smm-weekly-report': 'Weekly report', home: 'Analytics', kasper: 'Kasper' };
+    /* The grey blocks of a page the new interface does not draw, where its own things will stand:
+       top and height in pixels, left and width in percent, corner. */
+    var svpGrey = function (page) {
+        var two = [[68, 18, 12, 24], [68, 18, 62, 24]], b = [], y;
+        var rows = function (from, step, h, r, n) { for (y = from; n--; y += step) b.push([y, h, 0, 100, r]); return b; };
+        var lines = function (from, step) { for (y = from; y < 700; y += step) b.push([y, 17, 13, 58], [y + 28, 13, 13, 36], [y + 4, 26, 0, 8, 13]); return b; };
+        return page === 'tiktok-upload' ? two.concat([[121, 22, 0, 18], [160, 48, 0, 100, 13], [248, 22, 0, 18], [288, 52, 0, 100, 13], [352, 154, 0, 100, 19], [535, 22, 0, 22], [573, 120, 0, 100, 13]])
+            : page === 'linear' ? [[60, 44, 0, 34, 12], [134, 16, 0, 12], [160, 48, 0, 100, 13], [231, 16, 0, 10], [261, 14, 0, 70], [305, 16, 0, 26], [334, 14, 0, 52], [377, 16, 0, 22], [401, 50, 0, 100, 13], [475, 16, 0, 30], [501, 100, 0, 100, 13], [650, 22, 0, 17], [637, 50, 59, 41, 13]]
+            : page === 'production' ? [[74, 18, 6, 14], [74, 18, 31, 18], [74, 18, 58, 20], [104, 44, 0, 32, 12], [172, 20, 13, 22]].concat(lines(226, 87))
+            : page === 'workload' ? two.concat(lines(150, 74))
+            : page === 'leads' ? [[72, 17, 0, 13], [72, 17, 19, 14], [72, 17, 38, 13], [72, 17, 57, 9], [108, 46, 0, 100, 13]].concat(rows(166, 146, 134, 14, 4))
+            : page === 'time-off' ? [[74, 30, 0, 52, 9], [116, 14, 0, 30], [187, 22, 0, 46], [243, 14, 0, 12], [281, 44, 0, 100, 13], [343, 14, 0, 22], [368, 44, 0, 100, 13], [430, 14, 0, 20], [456, 44, 0, 100, 13]]
+            : page === 'filming-plans' ? [[60, 48, 0, 85, 13], [124, 52, 0, 100, 13]].concat(lines(214, 74))
+            : page === 'sample-reviews' ? [[73, 22, 0, 52], [123, 18, 12, 24], [123, 18, 62, 24]].concat(rows(212, 150, 134, 19, 3))
+            : page === 'client-credentials' ? [[64, 46, 0, 84, 13], [120, 48, 0, 41, 13], [120, 48, 44, 56, 13]].concat(lines(214, 74))
+            : page === 'templates' ? [[60, 52, 0, 100, 13]].concat(lines(142, 74))
+            : page === 'kasper/hiring-process' ? [[70, 18, 0, 34], [70, 18, 41, 26], [70, 18, 76, 24], [116, 16, 0, 11], [116, 16, 17, 20], [116, 16, 43, 18], [162, 22, 0, 36]].concat(lines(214, 78))
+            : page === 'staff-onboarding' ? [[60, 48, 0, 85, 13], [134, 18, 0, 44]].concat(lines(176, 74))
+            : page === 'smm-weekly-reports' ? [[60, 48, 0, 85, 13], [118, 48, 0, 48, 13], [118, 48, 52, 48, 13], [176, 48, 0, 100, 13]].concat(lines(256, 74))
+            : lines(84, 74);
+    };
+    window.svpGreyHtml = function (page) { return svpGrey(page).map(function (b) { return skel('top:' + b[0] + 'px;height:' + b[1] + 'px;left:' + b[2] + '%;width:' + b[3] + '%;border-radius:' + (b[4] || 7) + 'px'); }).join(''); };
+window.svpFrame = function () {
+    var root = document.getElementById('svp');
+    if (!root || root.firstChild) return;
+    var nav = document.documentElement.getAttribute('data-boot-nav') || '', admin = nav === 'kasper' && /^\/kasper\/(?!review)([\w-]+)/.exec(location.pathname);
+    if (admin) nav = admin[0];
+    var client = window.svpEarly.who();
+    // A client's private link: no header, no search, two places in plain words (470).
+    if (/[?&]c=/.test(location.search)) {
+        // The Calendar after a reload there, as 134 decides it (_calResolveInitialView); else their review.
+        var at = 'review', now1 = ' aria-current="page"';
+        try { if (performance.getEntriesByType('navigation')[0].type === 'reload' && !/[?&](tab=review|post=)/.test(location.search)) at = JSON.parse(localStorage.getItem('syncview_calendar_prefs')).view || at; } catch (e) {}
+        if (!/^(organizer|month|week|trials)$/.test(at)) at = 'review';
+        window.svpEarly.view = at;
+        root.innerHTML = '<main class="svp-main"><div class="svp-v" data-v="boot" aria-hidden="true">' + (at === 'review' ? '<div class="svp-c-boot">' + skel('width:58%;height:32px') + skel('width:40%;height:18px') + skel('flex:1;border-radius:22px;margin-top:22px') + skel('height:56px;border-radius:15px') + '</div>'
+            : '<div class="svp-c-cal"><header class="svp-c-top"><h1 style="height:44px">' + skel('width:46%;height:25px;margin-top:9px') + '</h1></header><div class="svp-tabs"><button type="button" data-view="organizer"' + (at === 'month' ? '' : now1) + '>List</button><button type="button" data-view="month"' + (at === 'month' ? now1 : '') + '>Month</button></div><div class="svp-scroll">' + window.svpCSkel() + '</div></div>') + '</div></main>'
+            + '<nav class="svp-bar svp-c-bar" aria-label="Main"><button type="button" data-c-go="review"' + (at === 'review' ? now1 : '') + '><i>' + svpEye() + '</i>Review<b hidden></b></button>'
+            + '<button type="button" data-c-go="calendar"' + (at === 'review' ? '' : now1) + '><i>' + svg('M4 8a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2zM4 10h16M8 3.500V7M16 3.500V7', fill('M4 10.500V8a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v2.500z')) + '</i>Calendar</button></nav>';
+        window.svpEarly.start('link', '');
+        return;
+    }
+    // Today as this person last saw it today (440 keeps it), else its rows in grey, in their final size.
+    var today = '', who = '', id = null, kept, now;
+    try {
+        id = JSON.parse(localStorage.getItem('syncview_staff_identity_v1')), kept = JSON.parse(localStorage.getItem('sv-phone-today')), now = new Date();
+        who = id.member.id + '|' + String(id.role || id.member.role || '').toLowerCase();
+        if (kept && kept.who === who && kept.day === now.getFullYear() + '-' + String(now.getMonth() + 1).padStart(2, '0') + '-' + String(now.getDate()).padStart(2, '0')) today = kept.html;
+    } catch (e) {}
+    if (nav !== 'today') today = '';
+    else if (!today) today = window.svpTodaySkel(who);
+    root.innerHTML = '<header class="svp-top"><button type="button" class="svp-me" data-svp="menu" aria-label="Menu"><b></b></button>'
+        + '<button type="button" class="svp-who" data-svp="client"><span></span><i>' + svg('M6 9.5l6 6 6-6') + '</i></button>'
+        + '<button type="button" class="svp-ib" data-svp="search" aria-label="Search">' + svg('M11 4a7 7 0 1 0 0 14 7 7 0 0 0 0-14M20.500 20.500L16 16') + '</button></header>'
+        + '<main class="svp-main"><div class="svp-v" data-v="boot" aria-hidden="true">'
+        + (nav === 'today' ? '<div class="svp-scroll svp-tdy"><div class="svp-tls">' + today + '</div></div>'
+            : nav === 'kasper' ? '<div class="svp-kskel">' + skel('width:62%;height:30px;margin:14px 0 30px') + [1, 2, 3, 4, 5, 6].map(function () { return '<div>' + skel('width:48px;height:64px') + skel('width:52%;height:18px') + '</div>'; }).join('') + '</div>'      // as 460 draws it
+            : !/^(calendar|samples|client)$/.test(nav)      // Messages, and a page that is not known yet
+            ? '<div style="padding:18px 20px;display:grid;gap:18px">' + skel('width:62%;height:34px') + [1, 2, 3, 4, 5].map(function () { return '<div style="display:flex;gap:14px;align-items:center">' + skel('width:64px;height:84px;border-radius:14px;flex:none') + '<div style="flex:1;display:grid;gap:9px">' + skel('width:40%;height:14px') + skel('width:78%;height:20px') + '</div></div>'; }).join('') + '</div>'
+            : '<div class="svp-tabs"><button type="button" data-tab="sheet" aria-current="true">Sheet</button><button type="button" data-tab="month">Month</button><button type="button" data-tab="week">Week</button></div><div class="svp-calsheet"><div class="svp-calsay">' + window.svpCalSkel() + '</div></div>')
+        + '</div></main><nav class="svp-bar" aria-label="Main">' + window.svpFirst(id && id.member && id.member.name)
+        + '<button type="button" data-svp-go="calendar"><i>' + svg('M4 8a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2zM4 10h16M8 3.500V7M16 3.500V7', fill('M4 10.500V8a2 2 0 0 1 2-2h12a2 2 0 0 1 2 2v2.500z')) + '</i>Calendar</button>'
+        + '<button type="button" data-svp-go="today" data-nav="navToday"><i>' + svg('M12 3.500a8.500 8.500 0 1 0 0 17 8.500 8.500 0 0 0 0-17M8.300 12.300l2.600 2.600 4.900-5.200', fill('M12 3.500a8.500 8.500 0 1 0 0 17 8.500 8.500 0 0 0 0-17')).replace('</svg>', '<path class="svp-fill" style="stroke:var(--svp-bar1)" d="M8.300 12.300l2.600 2.600 4.900-5.200"/></svg>') + '</i>Today</button>'
+        + window.svpThird(!who || /\|(admin|smm)$/.test(who)) + '</nav>';
+    if (nav === 'today') {
+        root.querySelector('.svp-tdy').setAttribute('data-who', who);
+        // After a reload the list stands where it was (440 keeps the place).
+        try {
+            now = JSON.parse(sessionStorage.getItem('sv-phone-today-place'));
+            if (now.who === who && now.day === kept.day && kept.who === who && performance.getEntriesByType('navigation')[0].type !== 'navigate') root.querySelector('.svp-tdy').scrollTop = now.top;
+        } catch (e) {}
+    }
+    if (id && id.member) root.querySelector('.svp-me b').textContent = String(id.member.name || '').trim().slice(0, 1).toUpperCase();
+    var tab = root.querySelector('[data-svp-go="' + nav + '"]');
+    if (tab) tab.setAttribute('aria-current', 'page');
+    root.querySelector('.svp-who span').textContent = nav === 'today' ? '' : nav === 'messages' ? 'Messages' : nav === 'kasper' ? 'Review' : admin ? window.svpAdmin[admin[1]] || '' : !nav ? 'Analytics' : nav === 'calendar' ? client : window.svpNames[nav] || '';
+    var old = document.querySelector('#content > .boot-skeleton-variant');
+    if (old && !document.documentElement.classList.contains('svp-own')) {
+        kept = document.createElement('div');
+        kept.className = 'svp-grey'; kept.setAttribute('aria-hidden', 'true');
+        kept.innerHTML = window.svpGreyHtml(nav);
+        old.parentNode.insertBefore(kept, old);
+    }
+    root.querySelector('.svp-who i').hidden = !/^(calendar|production)$/.test(nav);   // no page named and Analytics is shown: it is what opens
+    window.svpEarly.start(nav, client, id);
+};
+})();
+/* Some 850 rules of the old pages ask "is there one of these in here?" (:has), most of them of the whole page. For that the
+   browser looks at every element again after every tap: 20 ms and more each time on a slow phone. Here the same rules ask
+   for a class instead, of the same weight (the #id never exists, it only counts), and the classes follow the page by
+   themselves. Read in small pieces while the phone rests, written in one go. Only for who has the new interface. */
+window.svpHas = function () {
+    const HAS = [
+        ['body', '.pocket-staff-bar', 'sv-has-bar'], ['body', '#calView[data-pocket-staff-phone]', 'sv-has-cal'], ['body', '#sxrView[data-pocket-staff-samples]', 'sv-has-sxr'],
+        ['#calView', '.pocket-client-calendar', 'sv-has-client'], ['.cal-card-thumb', '.sv-phone-card-tools', 'sv-has-tools'], ['.cal-notes-shell', '.cal-notes-status', 'sv-has-status'],
+    ];
+    const SWAP = HAS.map(([host, what, name]) => [`${host}:has(${what})`, host + (what[0] === '#' ? `:is(.${name}, #sv-has.${name})` : '.' + name)]);
+    SWAP.push(['.pocket-run-head > :not(.pocket-run-label)', '.pocket-run-head > :is(.cal-month-cellhead, .cal-week-head, .cal-week-stack)']);     // what stands in such a day (180)
+    const all = HAS.map(x => x[1]).join(), found = [], todo = [], idle = window.requestIdleCallback ? fn => requestIdleCallback(fn, { timeout: 4000 }) : fn => setTimeout(fn, 50);
+    const TOUCH = ['pointerdown', 'pointermove', 'scroll', 'keydown'], touch = () => { touched = performance.now(); };
+    let touched = 0;
+    for (const e of TOUCH) addEventListener(e, touch, { capture: true, passive: true });
+    const set = () => {
+        for (const [host, what, name] of HAS) {
+            for (const el of document.querySelectorAll('.' + name)) if (!el.querySelector(what)) el.classList.remove(name);
+            for (const el of document.querySelectorAll(what)) { const h = el.parentNode.closest(host); if (h && !h.classList.contains(name)) h.classList.add(name); }
+        }
+    };
+    const ours = n => n.nodeType === 1 && (n.matches(all) || !!n.firstElementChild && !!n.querySelector(all));
+    const read = () => {
+        const end = performance.now() + 6;
+        while (todo.length && performance.now() < end) {
+            const at = todo.at(-1), rule = at.list[at.i++];
+            if (!rule) { todo.pop(); continue; }
+            const was = rule.selectorText;
+            if (was && was.includes(':has(')) { const now = SWAP.reduce((t, [a, b]) => t.replaceAll(a, b), was); if (now !== was) found.push([rule, now]); }
+            if (rule.cssRules && rule.cssRules.length) todo.push({ list: rule.cssRules, i: 0 });
+        }
+        if (todo.length) idle(read); else write();
+    };
+    const write = () => {
+        if (performance.now() - touched < 500) return setTimeout(write, 250);        // not under a finger
+        for (const e of TOUCH) removeEventListener(e, touch, { capture: true });
+        set();
+        new MutationObserver(list => { if (list.some(m => m.type === 'attributes' || [...m.addedNodes, ...m.removedNodes].some(ours))) set(); }).observe(document.body, { subtree: true, childList: true, attributes: true, attributeFilter: ['data-pocket-staff-phone', 'data-pocket-staff-samples'] });
+        for (const [rule, now] of found) rule.selectorText = now;
+        window.svpHas.done = found.length;
+    };
+    for (const sheet of document.styleSheets) try { todo.push({ list: sheet.cssRules, i: 0 }); } catch (e) {}      // fonts of another site: not readable, and not ours
+    idle(read);
+};
+/* /phone-start */
+if (window.svPhoneNew && window.svPhoneNew()) {
+    window.svpFrame();
+    addEventListener('load', () => setTimeout(window.svpHas, 600));
+}
+</script>
 <script>

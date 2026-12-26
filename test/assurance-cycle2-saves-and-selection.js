@@ -250,6 +250,7 @@ process.on('exit', c => { if (!finished && c === 0) { console.log('FAIL  the sui
       const _caEditChanges = () => ({ email: 'new@example.invalid' });
       const _caEditSay = () => {};
       const _caPaint = () => { env.paints++; };
+      const _caNear = () => false;
       const _caEditPost = () => pending;
       const _caReplaceRow = row => env.replaced.push(row);
       const _caLoadHistory = () => {};

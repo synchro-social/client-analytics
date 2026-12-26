@@ -93,6 +93,7 @@ import { _svLoadingSkeletonHtml, _svWait } from './133-core-loading-skeletons.js
         });
     } catch (e) {}
     function _svAreaWaitShape(name, page) {
+        if (name === 'kasper' && globalThis.svPhoneNew?.()) return '';   // that shape is the review's, and there it has its own (460)
         const key = page === 'filming-plans' ? 'filming' : name;
         if (_svBootShapes[key]) return _svBootShapes[key];
         return SV_AREA_SKELETON[name] ? _svLoadingSkeletonHtml(SV_AREA_SKELETON[name]) : '';
@@ -113,8 +114,8 @@ import { _svLoadingSkeletonHtml, _svWait } from './133-core-loading-skeletons.js
         svArea(name).then(loaded => { if (stillWaiting()) draw(loaded); }, () => {
             if (!stillWaiting()) return;
             content.innerHTML = '<div class="sv-area-loading" data-sv-area-wait="' + seq + '" role="alert" style="padding:48px 24px;text-align:center;">'
-                + 'This page could not be loaded. Check your connection. '
-                + '<button type="button" class="btn btn-secondary" data-sv-area-retry>Retry</button></div>';
+                + (window.svpOldFail?.('This page did not open', 'data-sv-area-retry') || 'This page could not be loaded. Check your connection. '
+                + '<button type="button" class="btn btn-secondary" data-sv-area-retry>Retry</button>') + '</div>';
             const b = content.querySelector('[data-sv-area-retry]');
             if (b) b.addEventListener('click', () => { if (typeof retry === 'function') retry(); else svWithArea(name, content, draw, retry); });
         });
@@ -150,16 +151,18 @@ import { _svLoadingSkeletonHtml, _svWait } from './133-core-loading-skeletons.js
             el.addEventListener('animationend', done);
         };
         new MutationObserver(records => {
-            const dur = fadeMs();
-            if (!dur) return;
+            // The length is only read when a placeholder was involved: asking for a style makes the browser work out the
+            // whole page there and then, on every change of the page.
+            let ms;
+            const dur = () => ms ??= fadeMs();
             const now = performance.now();
             const places = new Set();
             for (const r of records) {
                 if (!r.addedNodes.length) continue;
                 const started = fading.get(r.target);
-                if (started !== undefined && now - started < dur) { places.add(r.target); continue; }
+                if (started !== undefined && now - started < dur()) { places.add(r.target); continue; }
                 if (!r.removedNodes.length) continue;
-                for (const n of r.removedNodes) if (_svIsSkel(n)) { fading.set(r.target, now); places.add(r.target); break; }
+                for (const n of r.removedNodes) if (_svIsSkel(n)) { if (dur()) { fading.set(r.target, now); places.add(r.target); } break; }
             }
             places.forEach(place => {
                 if (!place.isConnected) return;
@@ -179,7 +182,7 @@ import { _svLoadingSkeletonHtml, _svWait } from './133-core-loading-skeletons.js
         // downloads it. One who left answers on trial versions on their way gets it on any page: it sends them (194).
         let kept = false;
         try { kept = Object.keys(localStorage).some(k => k.startsWith('syncview_trial_answer_pending_v1:')); } catch (e) {}
-        for (const name of Object.keys(lazy)) if (name !== 'reviewstage' || kept) svArea(name).catch(() => {});
+        for (const name of Object.keys(lazy)) if (name !== 'phone' && (name !== 'reviewstage' || kept)) svArea(name).catch(() => {});
     }
     window.addEventListener('load', () => {
         const idle = window.requestIdleCallback || (fn => setTimeout(fn, 1500));
@@ -315,6 +318,8 @@ import { _svLoadingSkeletonHtml, _svWait } from './133-core-loading-skeletons.js
         setTimeout(() => kinds.forEach(k => window.removeEventListener(k, stop, true)), 450);
     }
     function showConfirm(title, msg, onYes, yesLabel, checkboxLabel, owner, other) {
+        // The new phone interface asks it in its own sheet, which the phone's Back closes (a client's link, 470).
+        if (!checkboxLabel && (!owner || owner === 'cal-archive') && typeof window !== 'undefined' && window.svpTell?.('ask', { title, msg, yes: yesLabel || 'Confirm', run: onYes, no: other })) return;
         document.getElementById('confirmTitle').textContent = title;
         document.getElementById('confirmMsg').textContent = msg;
         document.getElementById('confirmOverlay').classList.add('active');
@@ -408,13 +413,14 @@ import { _svLoadingSkeletonHtml, _svWait } from './133-core-loading-skeletons.js
         if (yes) yes.disabled = false;
         if (overlay?.dataset) delete overlay.dataset.confirmOwner;
         const cancelBtn = document.querySelector('#confirmOverlay .brief-action-btn:not(.primary)');
-        if (cancelBtn) { cancelBtn.style.display = ''; cancelBtn.textContent = 'Cancel'; cancelBtn.onclick = dismissConfirm; }
+        if (cancelBtn) { cancelBtn.style.display = ''; cancelBtn.textContent = globalThis.svPhoneNew?.() ? 'Not now' : 'Cancel'; cancelBtn.onclick = dismissConfirm; }
         return cancelBtn;
     }
     /* A notice with one OK button. `opts.actionLabel` + `opts.onAction` add a
        second button beside it (for example "Refresh this card"); clicking it
        closes the notice first and then runs the action. */
     function showNotify(title, msg, opts) {
+        if (typeof window !== 'undefined' && window.svpTell?.('ask', { title, msg, yes: 'OK', no: opts?.actionLabel ? { label: opts.actionLabel, run: opts.onAction } : null, only: !opts?.actionLabel })) return;
         document.getElementById('confirmTitle').textContent = title;
         document.getElementById('confirmMsg').textContent = msg;
         document.getElementById('confirmCheckWrap').hidden = true;
@@ -501,6 +507,7 @@ import { _svLoadingSkeletonHtml, _svWait } from './133-core-loading-skeletons.js
             btn.onclick = () => { hideToast(); try { act.onAction(); } catch (e) { console.warn('[SyncView] toast action failed:', e); } };
             el.appendChild(btn);
         });
+        window.svpTell?.('toast', el);   // the new phone interface (410) says how high it stands
         document.body.appendChild(el);
         _toastEl = el;
         requestAnimationFrame(() => { if (el === _toastEl) el.classList.add('show'); });
@@ -1269,6 +1276,8 @@ import { _svLoadingSkeletonHtml, _svWait } from './133-core-loading-skeletons.js
        queued copy is dropped. */
     let _analyticsPendingExtras = null;
     let _analyticsExtrasApplied = false;
+    let _clientListRead = false;   // the list of clients itself was read, not this browser's older copy of it
+    function svClientListRead(){ return _clientListRead; }
     let _analyticsLiveEssentials = false;   // set when fresh sheet texts are applied
     let _analyticsCachedAt = 0;             // saved-copy time while its numbers are on screen
     function _analyticsApplySnapshot(c, publicClients){
@@ -1806,6 +1815,7 @@ import { _svLoadingSkeletonHtml, _svWait } from './133-core-loading-skeletons.js
             if(clientEntryRun&&!_syncviewClientEntryRunCurrent(clientEntryRun))throw _syncviewStaleClientEntryError();
             _analyticsLiveEssentials = true;
             _applyEssentialRows(mirror.ess.metrics, mirror.ess.clients);
+            _clientListRead = true;
             return;   // a client link never saves a copy
         }
         const staff=clientEntryRun?null:await _analyticsStaffMirrorRead('overview');
@@ -1813,6 +1823,7 @@ import { _svLoadingSkeletonHtml, _svWait } from './133-core-loading-skeletons.js
             _analyticsLiveEssentials = true;
             const publicClientRows = _applyEssentialTexts(staff.metrics, staff.clients);
             _analyticsCacheWrite({ metrics: staff.metrics, clients: publicClientRows });
+            _clientListRead = true;
             return;
         }
         const requestOpts=clientEntryRun?{signal:clientEntryRun.signal}:undefined;
@@ -1821,6 +1832,7 @@ import { _svLoadingSkeletonHtml, _svWait } from './133-core-loading-skeletons.js
             // Staff: the database answer, else this browser's saved copy of it.
             // A client link: its own row from the database, nothing else.
             let clients=clientEntryRun?(mirror&&mirror.clients):(staff&&staff.clients);
+            const live=!!clients;
             if(!clients&&!clientEntryRun){const saved=_analyticsCacheRead();clients=saved&&Array.isArray(saved.clients)&&saved.clients.length?saved.clients:null;}
             if(!clients)throw new Error('analytics_roster_unavailable');
             // The staff response already supplied the complete client list. A desktop review
@@ -1841,6 +1853,7 @@ import { _svLoadingSkeletonHtml, _svWait } from './133-core-loading-skeletons.js
             _analyticsLiveEssentials = true;
             const publicClientRows = _applyEssentialTexts(metricsText, clients);
             if(!clientEntryRun)_analyticsCacheWrite({ metrics: metricsText, clients: publicClientRows });
+            _clientListRead=live;
             return;
         }
         const [mr,cr]=await Promise.all([fetch(METRICS_URL,requestOpts),svFetchRetryOnce(CLIENTS_URL,requestOpts)]);
@@ -1850,6 +1863,7 @@ import { _svLoadingSkeletonHtml, _svWait } from './133-core-loading-skeletons.js
         _analyticsLiveEssentials = true;
         const publicClientRows = _applyEssentialTexts(metricsText, clientsText);
         _analyticsCacheWrite({ metrics: metricsText, clients: publicClientRows });
+        _clientListRead = true;
     }
     function _syncviewClientEssentials(clientEntryRun){
         const cur=_clientEssentialsLoad;
@@ -2373,7 +2387,7 @@ import { _svLoadingSkeletonHtml, _svWait } from './133-core-loading-skeletons.js
         toggleSyncViewStatusPalette, toggleSyncViewTheme
     });
 export {
-  svEssentialsNow, svFetchRetryOnce, ANALYTICS_CACHE_KEY, CONTENT_SUMMARY_WEBHOOK, FILMING_PLANS_EF_URL, FILMING_PLAN_TABS_URL, ICON,
+  svClientListRead, svEssentialsNow, svFetchRetryOnce, ANALYTICS_CACHE_KEY, CONTENT_SUMMARY_WEBHOOK, FILMING_PLANS_EF_URL, FILMING_PLAN_TABS_URL, ICON,
   SHEET_ID, TIKTOK_FORM_KEY, TIKTOK_HIDDEN_KEY, TIKTOK_LEGACY_MAX_BYTES, TIKTOK_MAX_BYTES,
   TIKTOK_MAX_PHOTOS, TIKTOK_OPTIMISTIC_TTL_MS, TIKTOK_PENDING_KEY, TIKTOK_PHOTO_MAX_BYTES,
   TIKTOK_QUEUE_CACHE_KEY, TIKTOK_UPLOADS_LIST_URL, TIKTOK_UPLOAD_CANCEL_URL,
@@ -2400,5 +2414,4 @@ export {
   getWeekRow, growthChart, hideToast, isPhrase, latestPerClient, linearClientRows, linearProjects,
   monthPrevPerClient, n, parseCSV, parseViewCount, prevPerClient, renderBriefContent,
   renderTabSummary, savedHooks, setClientViewTab, showConfirm, showConfirmPick, showNotify, showToast, sortCol, sortDir, svArea, svBusyHtml, svBusyOn, svBusyText, svSpinHtml,
-  svAreaApi, svAreaRegister, svWithArea, topVideos, viewsChart, viewsPlat, weekPrevPerClient
-};
+  svAreaApi, svAreaRegister, svWithArea, topVideos, viewsChart, viewsPlat, weekPrevPerClient, toggleSyncViewTheme, toggleSyncViewStatusPalette, SV_SKELETON_SEL };

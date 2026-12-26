@@ -9,7 +9,7 @@ import {
   CAL_V2_RT_STORM_EVENTS, CAL_V2_RT_STORM_RELOAD_MS, CAL_V2_RT_STORM_WINDOW_MS
 } from './115-core-calendar-flags.js';
 import {
-  CAL_STATUSES, _calNormStatus, _calUpsertFetch,
+  CAL_STATUSES, _calNormStatus, _calUpsertFetch, computeOverallStatus,
   _prodStripEphemeralCanonicalPosts, _prodCarryEphemeralCanonicalState, _writeUiAuthoritySnapshot, _writeUiFilterCachedPosts,
   _writeUiAuthorityPromise, _writeUiIdentifierAllowed, _writeUiLinkSlotSealed, _writeUiNativeId, _writeUiPrincipalKey, _writeUiRefreshAuthority,
   _writeUiSnapshotRepairRefs
@@ -1342,8 +1342,8 @@ import { svArxMissing } from './186-archived-restore.js';
        replacement after a drop, so both paths share the exact binding. */
     function _calV2OpenChannel(client, slug, lease, topic) {
         const channel = client
-            .channel(topic)
-            .on('postgres_changes', { event: '*', schema: 'public', table: 'calendar_posts', filter: 'client=eq.' + slug }, payload => _calV2OnRealtimeChange(slug, lease, payload));
+            .channel(_calV2Late.size ? topic + '~' + (++_calV2RetrySerial) : topic)
+            .on('postgres_changes', { event: '*', schema: 'public', table: 'calendar_posts', filter: 'client=eq.' + slug }, payload => { _calLiveNote(slug, payload.new); _calV2OnRealtimeChange(slug, lease, payload); });
         _calV2Channel = channel;
         _calV2SetRtState('connecting');
         channel.subscribe((status) => {
@@ -1359,7 +1359,9 @@ import { svArxMissing } from './186-archived-restore.js';
                 // the FIRST subscribe — the load that opened this channel
                 // is already current.
                 _calV2RetryAttempt = 0;
-                if (_calV2SubscribedOnce) _calV2OnRealtimeChange(slug, lease);
+                // The new phone interface asks on the first one too: that load left the server before this channel was open, and
+                // what a teammate changed in between is in neither.
+                if (_calV2SubscribedOnce || globalThis.svPhoneNew?.()) _calV2OnRealtimeChange(slug, lease);
                 _calV2SubscribedOnce = true;
             } else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT' || status === 'CLOSED') {
                 console.warn('[Calendar v2] realtime status:', status);
@@ -1414,6 +1416,22 @@ import { svArxMissing } from './186-archived-restore.js';
         }
     }
     try { window.addEventListener('online', _calV2OnBrowserOnline); } catch (e) {}
+    /* The last row of each post that came in live, for the check before a save (170, 413). Its read can have left before a
+       teammate's change and still answer after it. What came in live since is newer by the server's own stamp, and then these
+       fields count as it has them. Words it does not carry were not changed by it. */
+    const _calLiveRows = new Map();      // 'client|post' : an id can be used by two clients
+    const _calV2Late = new Set();        // channels that only wait for the last save (_calV2DropChannel)
+    // The new phone interface only. The normal version has the same gap: `!_isClientLink` alone switches it on there too.
+    const _calLiveCounts = () => !_isClientLink && !!globalThis.svPhoneNew?.();
+    function _calLiveNote(slug, row) {
+        const key = slug + '|' + row?.id;
+        if (row?.id && _calLiveCounts() && !(Date.parse(_calLiveRows.get(key)?.updated_at) > Date.parse(row.updated_at))) _calLiveRows.set(key, row);
+    }
+    function _calLiveSince(slug, pid, row, fields) {
+        const live = _calLiveRows.get(slug + '|' + pid);
+        if (!row || !(Date.parse(live?.updated_at) > Date.parse(row.updated_at))) return {};
+        return Object.fromEntries(fields.filter(f => live[f] != null && typeof live[f] !== 'object' || live[f] === null && /status$|_date$/.test(f)).map(f => [f, live[f]]));
+    }
     /* rearmOnly: re-check what is already waiting (a change that arrived
        while a load was running, serviced once the load is done) without
        recording a new change, so its card and version stay intact. */
@@ -1486,11 +1504,25 @@ import { svArxMissing } from './186-archived-restore.js';
         _calV2RetryAttempt = 0;
         const dropping = _calV2Channel;
         _calV2Channel = null;   // cleared first, so the CLOSED it reports is ignored
-        if (dropping) {
+        const go = () => {
             try {
                 if (_calV2ClientObj && typeof _calV2ClientObj.removeChannel === 'function') _calV2ClientObj.removeChannel(dropping);
                 else if (typeof dropping.unsubscribe === 'function') dropping.unsubscribe();
             } catch {}
+        };
+        /* The person leaves while a save is on its way: the check of that save goes on, so what comes in live is still written
+           down for it (_calLiveRows). The channel does nothing else any more, and goes with the last save. */
+        const saving = () => _calLiveCounts() && Object.keys(_calSaveInFlight).length + Object.keys(_calPendingEdits).length > 0;
+        if (dropping && saving()) {
+            const until = Date.now() + 90000, look = setInterval(() => {
+                if (saving() && Date.now() < until) return;
+                clearInterval(look); _calV2Late.delete(dropping); go();
+                if (!_calV2Late.size && !_calV2Channel) _calLiveRows.clear();
+            }, 500);
+            _calV2Late.add(dropping);
+        } else {
+            if (dropping) go();
+            if (!_calV2Late.size) _calLiveRows.clear();
         }
         _calV2SubSlug = null;
         _calV2Lease = null;
@@ -1625,6 +1657,7 @@ import { svArxMissing } from './186-archived-restore.js';
             } catch {}
         }
         let previewRows;
+        const cachedOwn = new Map();   // new phone interface only
         const paintCached = cached => {
             const cacheSplit = _calSplitSettings(cached.posts);
             // Cache.settings only overrides defaults; localStorage already took
@@ -1649,6 +1682,9 @@ import { svArxMissing } from './186-archived-restore.js';
                     _calMigratePostShape(p);
                     return p;
                 });
+            // The new phone interface writes every unsaved change down itself (413). A saved copy that still shows one after the page
+            // was closed must not pass for the server's word: the change then looked saved, and nothing sent it or said so.
+            if (globalThis.svPhoneNew?.()) for (const p of calState.posts) if (p.updated_at !== p._baseAt && !p._writeUiRetrySourceAt) cachedOwn.set(p.id, p.updated_at);
             if (sheetReload) {
                 // Only a clean, last-read value can be a preview. Retain its
                 // original contents for this read so an edit always wins a tie.
@@ -1809,6 +1845,7 @@ import { svArxMissing } from './186-archived-restore.js';
                 .filter(p => (p.status || '').toLowerCase() !== 'archived')
                 .filter(p => !_calIsArchivedRef(p, archivedRefs)))
                 .map(p => { p.scheduled_date = _calCoerceDate(p.scheduled_date); p.status = _calNormStatus(p.status); _calMigratePostShape(p); return p; });
+            globalThis.svpTell?.('read', { slug, rows: fetchedPosts });   // the new phone interface sees what of its own is in (413)
             // Last-write-wins merge: if the local copy has a newer
             // updated_at than the fetched copy, the local copy holds an
             // optimistic mutation the upsert hasn't propagated to the sheet
@@ -1843,6 +1880,10 @@ import { svArxMissing } from './186-archived-restore.js';
                     // Everything this browser holds unsaved for the card: typed and
                     // queued, a failed save awaiting its resend, a source repair.
                     const _held = Object.assign({}, lp._writeUiRetryEdits || {}, lp._writeUiHeldSourceEdits || {}, _calPendingEdits[fp.id] || {});
+                    // The new phone interface also shows what a save that is being tried again still carries, so that an Undo takes it
+                    // back. Its video and thumbnail status are in already: for those the row is right.
+                    const _trying = globalThis.svPhoneNew?.() && lp._writeUiRetryEdits ? Object.assign({}, lp._writeUiRetryEdits) : null;
+                    if (_trying) for (const k of ['video_status', 'graphic_status']) { delete _trying[k]; if (!(k in (_calPendingEdits[fp.id] || {}))) delete _held[k]; }
                     _calUnsentFields(fp.id).forEach(k => { _held[k] = true; });
                     // Recent-save protection. Within CAL_CONFLICT_WINDOW_MS
                     // of a successful local upsert, prefer the local copy
@@ -1876,6 +1917,7 @@ import { svArxMissing } from './186-archived-restore.js';
                         }
                         return lp;
                     }
+                    if (cachedOwn.has(fp.id) && cachedOwn.get(fp.id) === lp.updated_at && !_calPendingEdits[fp.id] && !_calUnsentFields(fp.id).length) return fp;
                     // A reload preview isn't a local edit. The live row can
                     // have a different link or status under the same stamp.
                     if (previewRows && lT === fT && !_calPendingEdits[fp.id] && !_calUnsentFields(fp.id).length
@@ -1895,8 +1937,10 @@ import { svArxMissing } from './186-archived-restore.js';
                     // updated_at). Overlay them so the next flush still has
                     // them.
                     const pend = _calPendingEdits[fp.id];
-                    if (pend) {
-                        const w = Object.assign({}, fp, pend);
+                    const over = _trying ? Object.assign(_trying, pend) : pend;
+                    if (over) {
+                        const w = Object.assign({}, fp, over);
+                        if (_trying && 'status' in over) w.status = computeOverallStatus(w);
                         // A pending edit can carry a *_tweaks STRING (a queued
                         // comment add, or a delete-tombstone) while the matching
                         // parsed *_comments ARRAY on `w` is still fp's PRE-edit
@@ -1905,7 +1949,7 @@ import { svArxMissing } from './186-archived-restore.js';
                         // re-deriving it a just-deleted comment is silently
                         // resurrected (the "delete needs ~3 tries" bug). Re-parse
                         // the tweaks back into the arrays so the tombstone wins.
-                        if (Object.keys(pend).some(k => /_tweaks$/.test(k))) _calMigratePostShape(w);
+                        if (Object.keys(over).some(k => /_tweaks$/.test(k))) _calMigratePostShape(w);
                         return w;
                     }
                     return fp;
@@ -2105,6 +2149,7 @@ import { svArxMissing } from './186-archived-restore.js';
                         // Notes dots from the already-merged calState so the badge
                         // can't miss it — a cheap footer swap, never a focused field.
                         if (_calV2Ready()) { try { _calRefreshAllCommentsBtns(); } catch {} }
+                        window.svpTell?.('notes');   // the same note, in a conversation open in the new phone interface (400)
                     } else if (opts.background && _calIsCalBusy()) {
                         // Only a PASSIVE refresh (focus/visibility return, the
                         // sole caller that passes {background:true}) may defer
@@ -2478,11 +2523,10 @@ import { svArxMissing } from './186-archived-restore.js';
         _calToggleImportField, _calToggleImportRow, _calToggleOrganizeMenu, loadCalendarPosts, onCalNameFind
     });
 export {
-  _calNameFind, _calNameKey, _calSortSub, CAL_CACHE_KEY_PREFIX, CAL_LOAD_TIMEOUT_MS, _calBgLoadInFlight, _calLoadPostsWithoutScreen, _calCacheRead, _calCacheWrite,
+  _calLiveCounts, _calLiveSince, _calNameFind, _calNameKey, _calSortSub, CAL_CACHE_KEY_PREFIX, CAL_LOAD_TIMEOUT_MS, _calBgLoadInFlight, _calLoadPostsWithoutScreen, _calCacheRead, _calCacheWrite,
   _calFetchDeliverableLinkRows, _calHydrateLinearMeta, _calIdentFromUrl, _calLinkAdoptTriedSet, _calLocalStatusAt,
   _calMarkLocalStatus, _calNextLoadSeq, _calOrganizeHtml, _calOrganizeShowStatus, _calOrganizeIsActive,
   _calOrganizeTriggerLabel, _calPruneLinearMetaForAuthority, _calRenderImportPick,
   _calSetBgLoadInFlight, _calSetLastLocalWriteAt, _calSetOrganizeOpen, _calSetRefreshing,
   _calSupabaseFetchAllRows, _calTakeEarlyAllPage, _calV2Client, _calV2ClientObj, _calV2Enabled, _calV2FetchPosts,
-  _calV2LoadLib, _calV2Log, _calV2Ready, _calV2Teardown, loadCalendarPosts
-};
+  _calV2LoadLib, _calV2Log, _calV2Ready, _calV2Teardown, loadCalendarPosts, _calCacheKey };

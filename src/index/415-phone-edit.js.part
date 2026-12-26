@@ -1,0 +1,315 @@
+import { CAL_STATUSES, CAL_TITLE_STATUSES, _calIsSample, _calNormStatus } from './120-calendar-flags-write-repair.js';
+import { _calAltCapPlatKey, _calCompLinked, _calPendingEdits, _calSaveInFlight, calClientSlug, calState } from './130-calendar-model-cache.js';
+import { _calMovePostToDate, _calRenderBody, _calStatusLabel, _calVideoIsBots } from './160-calendar-organize-ui.js';
+import { CAL_NOT_FOR_SAMPLES, _calConflicts, _calFlushCardSave, _calIsAlfredBlock, _calNoteEditBase, _calOnFieldBlur, _calOnFieldInput, _calReviewBlockReason, _calSampleAsk, _calStageStatuses, _calStatusPick, _calUnsentFields } from './170-calendar-links-status.js';
+import { COMP_LABELS } from './180-calendar-native-post-media.js';
+import { svAlfredStatusList, svCalSamplesOn } from './188-review-stage-switch.js';
+import { TRL_ERRORS, TRL_STATUS_REVIEW, _trlFind, _trlFollowed, _trlInherits, _trlPartWord, _trlShape, _trlStatusPickOn, _trlStatusWords, _trlTextPut, _trlTextState, svTrialOffCalendar, svTrialPartPick, svTrialRouted, svTrialVersionsCarryStatus } from './189-trial-reels-card.js';
+import { svTweakKeep, svTweakWords } from './199-ask-tweak.js';
+import { svWhoName, svWhoWaits } from './199-who-has-it.js';
+import { _isClientLink } from './260-production-refresh-boot.js';
+import { SVP_MON, svpAll, svpAt, svpEsc, svpFogOn, svpIcon, svpIso, svpOn, svpOne, svpPage, svpPost, svpSay, svpSheet, svpSkin, svpWhen } from './410-phone-base.js';
+import { svpUrl } from './412-phone-player.js';
+import { svpAskSend, svpBackOn, svpBefore, svpClash, svpFix, svpHearSave, svpInLine, svpKeepEdit, svpKeepNow, svpLanded, svpLetGo, svpMade, svpOf, svpStart, svpStay, svpStillNot, svpTrouble, svpTurn, svpUndoRefused, svpUnsaved, svpVerKey, svpVersionSave, svpWish, svpWrittenDown } from './413-phone-unsaved.js';
+import { svpWriteBar } from './417-phone-words.js';
+import { svpAskOurs } from './432-phone-more.js';
+import { svpOnClient } from './450-phone-menu.js';
+import { svpAskChange } from './455-phone-review.js';
+import { svpRvKept } from './460-phone-kasper.js';
+    /* THE NEW PHONE INTERFACE: everything a person changes on a calendar post. Status, day, words, and what happened to a
+       save. Every change goes through the Calendar's own saving (160, 170): nothing here sends anything itself.
+       Post objects are replaced by every read, so only ids are kept. */
+    const SVP_STAMPS = ['client_video_approved_at', 'client_graphic_approved_at', 'client_caption_approved_at', 'client_title_approved_at', 'kasper_approved_at'];
+    const SVP_FIELD = { caption: 'Caption', name: 'Name', cta: 'Call to action', youtube_title: 'YouTube title', caption_alt: 'Second caption' };
+    const svpDrawn = () => new Promise(r => requestAnimationFrame(() => setTimeout(r, 0)));
+    const svpName = p => String(p?.name || '').trim() || 'Untitled';
+    const svpOwnStatus = p => !svTrialVersionsCarryStatus(p);
+    const svpFor = (p, list) => _calIsSample(svpMade(p)) ? list.filter(s => !CAL_NOT_FOR_SAMPLES.includes(s)) : list;       // the statuses this one can have (170)
+
+    /* ---- status ---- */
+    const SVP_LOUD = ['Tweaks Needed', 'For SMM Approval'];
+    /* list: [{ s, why }] (why: it can't be chosen, and says so; asks: the app asks something first), cur: the status now, now(): what it is while the sheet stands open, loud: the team hears of some in Slack. */
+    function _svpPickStatus({ icon, title, word, post, cur, now, list, loud, pick, same }) {
+        const row = ({ s, why, asks }) => `<button type="button" class="svp-st" data-s="${svpEsc(s)}" aria-pressed="${s === cur}"${asks ? ' data-asks' : ''}${why && s !== cur ? ` data-off data-why="${svpEsc(why)}"` : ''} style="${svpSkin(s)}"><span style="margin:0">${svpEsc(_calStatusLabel(s))}</span>${s === cur ? `<i>${svpIcon('check')}</i>` : ''}</button>`;
+        svpSheet({ label: title + ' status', post, html: `<div class="svp-sh">${svpIcon(icon, 32)}<span>${svpEsc(title)}</span></div><div class="svp-box svp-pick">${list.map(row).join('')}</div>`,
+            wire(el, sheet) {
+                let done = false;
+                // A teammate or a refused save changed it: the tick goes there, and what was ticked before is a choice again.
+                const look = () => {
+                    if (!sheet.open) return window.clearInterval(t);
+                    const s = done ? cur : now();
+                    if (!s || s === cur) return;
+                    cur = s;
+                    svpAll('.svp-pick .svp-st', el).forEach(b => { const on = b.dataset.s === cur; b.setAttribute('aria-pressed', on); svpOne('i', b)?.remove(); if (on) b.insertAdjacentHTML('beforeend', `<i>${svpIcon('check')}</i>`); });
+                }, t = now && window.setInterval(look, 250);
+                const go = s => { if (done) return; done = true; sheet.close(); pick(s); };
+                svpOne('.svp-pick', el).onclick = e => {
+                    const b = e.target.closest('.svp-st');
+                    if (!b || done) return;
+                    if (b.dataset.why && b.dataset.s !== cur) return svpSay(b.dataset.why, '', null, 3600);
+                    const s = b.dataset.s;
+                    if (s === cur && (!now || now() === s)) { sheet.close(); return same?.(); }      // only what is ticked and still so is no choice
+                    if (loud && SVP_LOUD.includes(s) && !('asks' in b.dataset)) {
+                        // These two tell the team in Slack at once, and no Undo takes that back: one more press.
+                        svpOne('.svp-sh', el).innerHTML = `<span>${svpEsc(_calStatusLabel(s))}</span>`;
+                        const box = svpOne('.svp-pick', el); box.className = 'svp-ask';
+                        box.innerHTML = `<p>The team gets a message in Slack about this ${word}.</p><button type="button" class="svp-main1">Change the status</button><button type="button" class="svp-main2">Not now</button>`;
+                        box.onclick = null; svpOne('.svp-main1', box).onclick = () => go(s); svpOne('.svp-main2', box).onclick = () => sheet.close();
+                        return;
+                    }
+                    svpAll('.svp-pick i', el).forEach(i => i.remove()); b.insertAdjacentHTML('beforeend', `<i>${svpIcon('check')}</i>`);
+                    if ('asks' in b.dataset) return void setTimeout(go, 130, s);
+                    done = true; setTimeout(sheet.close, 130); pick(s);        // it counts from the tap; only the sheet takes its time
+                };
+            } });
+    }
+    function svpStatusSheet(pid, comp) {
+        const p = svpPost(pid);
+        if (!p) return;
+        if (!svpOwnStatus(p)) return svpSay('Each version of this trial has its own status');
+        if (svpClash(pid)[comp + '_status']) return svpFix(pid);      // that comes first
+        const word = COMP_LABELS[comp].toLowerCase();
+        if (!_calCompLinked(p, comp)) return svpSay(`The ${word} has no task yet, so its status can't change`);
+        // Nobody started it (199): nothing is ticked, and In Progress is a real choice.
+        const now = p => svWhoWaits(p, comp) ? 'To do' : _calNormStatus(p[comp + '_status']), at = _calNormStatus(p[comp + '_status']), cur = now(p), base = comp === 'title' ? CAL_TITLE_STATUSES : svAlfredStatusList(CAL_STATUSES, comp, comp === 'video' && _calVideoIsBots(p, null) === true), own = svpFor(p, base);
+        const ask = cur !== 'Tweaks Needed' && !svTrialRouted(p);
+        if (ask) svWhoName(p, comp);       // on its way before the question that names the person
+        _svpPickStatus({ icon: comp, title: COMP_LABELS[comp], word, post: p, cur, now: () => { const p = svpPost(pid); return p && now(p); }, loud: comp === 'video' || comp === 'graphic', pick: s => s === 'Tweaks Needed' && ask ? svpAskTweak(pid, comp) : svpSetStatus(pid, comp, s), same: () => { const p = svpPost(pid); return p && svpStay(pid, { [comp + '_status']: now(p) }); },
+            list: (own.includes(at) ? own : [at, ...own]).map(s => { const why = _calReviewBlockReason(p, comp, s); const asks = _calIsAlfredBlock(why); return { s, asks: asks || !why && ask && s === 'Tweaks Needed', why: asks ? '' : why }; }) });
+    }
+    /* "Tweaks needed" asks what should change (199-ask-tweak, the same question as on a computer). What is typed is kept over
+       a reload too; once it is sent, 413 keeps it until the words and the status are in. */
+    function svpAskTweak(pid, comp) {
+        const p = svpPost(pid), key = 'cal|' + calClientSlug(calState.client) + '|' + pid + '|' + comp;
+        if (!p) return;
+        const who = svWhoName(p, comp), name = typeof who === 'string' ? who : '', keep = w => { svTweakKeep(key, w); svpRvKept(key, w); };
+        svpAskChange({ post: p, title: name ? `What should ${name} change?` : `What should change in the ${COMP_LABELS[comp].toLowerCase()}?`, words: svTweakWords(key).text || svpRvKept(key), keep,
+            tells: comp === 'video' || comp === 'graphic' ? 'The editor gets this in Slack.' : 'The team sees this on the post.', label: 'Ask for a change', plain: ['Set without a note', () => { keep(''); svpSetStatus(pid, comp, 'Tweaks Needed'); }],
+            send(text) { if (_svpNoCaption(svpPost(pid) || p, comp)) return; keep(''); svpAskSend(pid, comp, text, name); } });
+    }
+    // One part of one version of a trial (189 keeps and saves it).
+    function svpVersionStatus(pid, letter, part) {
+        const p = svpPost(pid), shape = p && _trlShape(p), v = shape && _trlFind(shape, letter);
+        if (!v) return;
+        if (_trlInherits(shape, v, part)) return svpSay(`Version ${letter} uses the ${part} of version ${_trlFollowed(shape)}`);
+        if (['lost', 'winner'].includes(v.status) || !_trlStatusPickOn(p, v)) return svpSay('This status can\'t change now');
+        const cur = _trlPartWord(v, part), t = part[0].toUpperCase() + part.slice(1) + ' ' + letter;
+        _svpPickStatus({ icon: part === 'thumbnail' ? 'graphic' : part, title: t, word: part, post: p, cur, loud: part !== 'caption',
+            list: _trlStatusWords(shape).map(s => ({ s, why: !v.frame_url && TRL_STATUS_REVIEW.includes(s) ? TRL_ERRORS.version_has_no_link : '' })),
+            pick: s => _svpPartPick(pid, letter, part, s, r => svpSay(`${t}: ${_calStatusLabel(s)}`, 'Undo', () => _svpPartPick(pid, letter, part, cur, () => svpSay('Back to ' + _calStatusLabel(cur))))) });
+    }
+    function _svpPartPick(pid, letter, part, s, then) {
+        Promise.resolve(svTrialPartPick(pid, letter, part, s)).then(r => { window.svpTell('cal'); if (r) then(); });
+        window.svpTell('cal');
+    }
+    // Somebody made it a sample while its caption was on show here: a sample has none, so nothing of it is saved. That is said.
+    const _svpNoCaption = (p, comp) => comp === 'caption' && _calIsSample(p) && (svpSay('Someone made this a sample, so that was not saved', '', null, 5000), true);
+    async function svpSetStatus(pid, comp, status) {
+        const p = svpPost(pid), key = comp + '_status';
+        if (!p || _svpNoCaption(p, comp)) return;
+        const stays = _calNormStatus(p[key]) === status && svpStay(pid, { [key]: status });      // an older choice that still waits is given up
+        // The post says In Progress already: only its task moves (170 _calStartWaiting, which says it when that fails).
+        if (status === 'In Progress' && svWhoWaits(p, comp)) { const off = navigator.onLine === false; if (off || svpUnsaved(pid)?.edits[comp + '_start']) { svpKeepEdit(pid, ...svpStart([comp])); return off ? svpLanded(pid) : svpFix(pid); } svpSay(`${COMP_LABELS[comp]}: ${_calStatusLabel(status)}`); return _calStatusPick(pid, status, comp); }
+        if (stays) return;
+        if (navigator.onLine === false && (comp === 'video' || comp === 'graphic') && !svpInLine(p, [key])) { svpKeepEdit(pid, { [key]: status }, { [key]: p[key] }); return svpLanded(pid); }      // the task can't be reached: it waits here
+        const was = { key, was: p[key], set: status, stamps: Object.fromEntries(SVP_STAMPS.map(k => [k, p[k] || ''])) };
+        _calStatusPick(pid, status, comp);
+        if (svpPost(pid)?.[key] !== status) return;        // the app asks something first, or said why not
+        svpKeepNow(pid);
+        window.svpTell('cal');
+        svpSay(`${COMP_LABELS[comp]}: ${_calStatusLabel(status)}`, 'Undo', svpBackOn(calState.client, pid, () => _svpUndoStatus(pid, was)));
+        svpTurn(pid, comp);
+        await svpLanded(pid);
+    }
+    async function _svpUndoStatus(pid, u) {
+        let p = svpPost(pid);
+        const back = () => svpSay('Back to ' + _calStatusLabel(_calNormStatus(u.was)));
+        if (!p || _svpNoCaption(p, u.key.slice(0, -7)) || _calConflicts[pid]?.fields[u.key] && !_calConflicts[pid].fields[u.key].resolved) return;
+        const own = await svpBefore(pid, { [u.key]: u.set }, { [u.key]: u.was });
+        if (own) return svpSay('Back to ' + _calStatusLabel(_calNormStatus(svpUnsaved(pid)?.edits[u.key] || svpPost(pid)?.[u.key])));
+        // While the status itself is still on its way the Undo goes right behind it. Is it not there any more, it was refused.
+        if (p[u.key] !== u.set) {
+            if ((await svpUndoRefused(pid, { [u.key]: u.set }, { [u.key]: u.was })).length) return back();
+            p = svpPost(pid);
+            if (p?.[u.key] !== u.set) return p && svpSay('It was changed again since');
+        }
+        const no = _calReviewBlockReason(p, u.key.replace('_status', ''), u.was);
+        if (no) return svpSay(no);
+        _calStageStatuses(p, pid, { [u.key]: u.was });
+        const b = _calPendingEdits[pid];
+        if (!b) return;                                    // an empty bucket would send the whole card
+        for (const k of SVP_STAMPS) if (u.stamps[k] && !p[k]) { p[k] = u.stamps[k]; b[k] = u.stamps[k]; }
+        _calRenderBody({ preserveScroll: true, statusPost: p });
+        _calFlushCardSave(pid);
+        window.svpTell('cal'); back();
+        await svpLanded(pid);
+    }
+
+    /* ---- the day ---- */
+    function svpDaySheet(pid) {
+        const p = svpPost(pid);
+        if (!p) return;
+        const two = svpClash(pid);
+        if (two.scheduled_date || two.sample) return svpFix(pid);
+        // The mark is not saved yet: try again, or let it go. Without internet it only waits, and can be let go.
+        if ('sample' in (svpUnsaved(pid)?.edits || {})) return navigator.onLine === false ? svpStillNot(pid) : svpFix(pid);
+        if (_calIsSample(p)) return svpSample(pid, false);
+        svpDayPick({ post: p, sample: svCalSamplesOn() ? () => svpSample(pid, true) : null, day: svpWish(p, 'scheduled_date').slice(0, 10), sub: 'Pick a day', off: p.scheduled_date ? 'Remove the date' : '', taken: q => String(q.id) !== String(pid), now: true, then: iso => svpSetDay(pid, iso) });
+    }
+    // The mark on and off: 170 asks and saves it, with the day and the caption's status; 413 looks at the bookings before it leaves (svpMark).
+    function svpSample(pid, on) {
+        const p = svpPost(pid);
+        if (p) svpAskOurs(p, () => _calSampleAsk(p.id, on));
+    }
+    // Why it stays a post: in one small message of ours.
+    window.svpHear.push((kind, d) => {
+        if (kind !== 'ask' || !d.only) return false;
+        // Or it became a sample while its statuses were on show.
+        const no = d.title === 'This one cannot be a sample';
+        if (!no && !/^A sample is never/.test(d.msg)) return false;
+        svpSay((no ? d.title + '. ' : '') + d.msg, '', null, 5000);
+        return true;
+    });
+    let _svpDayNew = null;      // the sheet of days on show, for a day that turns
+    /* Any day: then(iso) gets it, '' for the button that removes it. now: in the tap itself, before the sheet closes. */
+    function svpDayPick({ post, day, title, sub = '', off = '', taken, now, then, sample }) {
+        const c = svpAt(day || svpIso(new Date()));
+        c.setDate(1);
+        const has = new Set(calState.posts.filter(q => q.scheduled_date && !svTrialOffCalendar(q) && (!taken || taken(q))).map(q => String(q.scheduled_date).slice(0, 10)));
+        svpSheet({ label: sub || 'Pick a day', post, cls: 'svp-dayc', html: `<div class="svp-sh">${post ? '<span class="svp-pic"></span>' : ''}<div><span class="svp-nm">${svpEsc(title || svpName(post))}</span><small>${svpEsc(sub)}</small></div></div><div class="svp-box"><div class="svp-mon"><span></span><button type="button" aria-label="Month before">${svpIcon('left')}</button><button type="button" aria-label="Month after">${svpIcon('right')}</button></div><div class="svp-days"></div>${off ? `<button type="button" class="svp-off">${svpEsc(off)}</button>` : ''}${sample ? '<button type="button" class="svp-off is-smp">Make it a sample</button>' : ''}</div>`,
+            wire(el, sheet) {
+                let done = false;
+                const days = svpOne('.svp-days', el), draw = () => {
+                    const today = svpIso(new Date()), y = c.getFullYear(), m = c.getMonth(), lead = (new Date(y, m, 1).getDay() + 6) % 7, n = new Date(y, m + 1, 0).getDate();
+                    svpOne('.svp-mon span', el).textContent = SVP_MON[m] + (y !== new Date().getFullYear() ? ' ' + y : '');
+                    days.innerHTML = 'MTWTFSS'.split('').map(x => `<b>${x}</b>`).join('') + Array.from({ length: 42 }, (_, i) => {
+                        const d = i - lead + 1;
+                        if (d < 1 || d > n) return '<span></span>';
+                        const s = svpIso(new Date(y, m, d, 12));
+                        return `<button type="button" data-d="${s}" aria-label="${svpWhen(s)}${has.has(s) ? ', has a post' : ''}"${s === day ? ' aria-pressed="true"' : ''} class="${s < today ? 'is-old ' : ''}${s === today ? 'is-now ' : ''}${s === day ? 'is-sel ' : ''}${has.has(s) ? 'has' : ''}">${d}</button>`;
+                    }).join('');
+                };
+                draw(); _svpDayNew = () => { if (!done && el.isConnected) draw(); };
+                svpAll('.svp-mon button', el).forEach((b, i) => { b.onclick = () => { c.setMonth(c.getMonth() + (i ? 1 : -1)); draw(); }; });
+                const pick = (iso, b) => {
+                    if (done) return;
+                    done = true;
+                    if (b) { svpAll('.is-sel', days).forEach(x => x.classList.remove('is-sel')); b.classList.add('is-sel'); }
+                    setTimeout(() => { sheet.close(); if (!now && iso !== day) then(iso); }, 130);
+                    if (now && iso !== day) then(iso);
+                };
+                days.onclick = e => { const b = e.target.closest('[data-d]'); if (b) pick(b.dataset.d, b); };
+                const o = svpOne('.svp-off:not(.is-smp)', el), smp = svpOne('.is-smp', el);
+                if (o) o.onclick = () => pick('');
+                if (smp) smp.onclick = () => { if (done) return; done = true; sheet.close(); sample(); };
+            } });
+    }
+    async function svpSetDay(pid, iso) {
+        const p = svpPost(pid), from = String(p?.scheduled_date || '').slice(0, 10);
+        if (!p) return;
+        if (from === iso) return svpStay(pid, { scheduled_date: iso });
+        _calMovePostToDate(pid, iso, !iso);                // says "moved to" with its own Undo, and asks about the task's day
+        window.svpTell('cal');
+        if (!iso) svpSay('Date removed', 'Undo', svpBackOn(calState.client, pid, () => svpSetDay(pid, from)));
+        await svpLanded(pid);
+    }
+
+    /* ---- words: opens large, saves by itself ---- */
+    // words: what the box opens with instead (a link that was no link, to put right).
+    function svpText(pid, fld = 'caption', at = null, words = null) {
+        const p = svpPost(pid);
+        if (!p) return;
+        if (svpClash(pid)[fld]) return svpFix(pid);        // two people changed them: that comes first
+        const long = fld === 'caption' || fld === 'caption_alt', link = /_url$/.test(fld), text = () => String(svpPost(pid)?.[fld] || ''), left = svpUnsaved(pid), kept = !!left && fld in left.edits;
+        const client = calState.client, alt = fld === 'caption_alt' ? _calAltCapPlatKey(p.id, p) : '';
+        let el, state, foot = null, start = kept ? String(left.was[fld] ?? text()) : text(), seen = start, typed = false, timer = 0, gone = false, off = null;   // seen: what the server said when these words were looked at
+        // A link box only ever saves a link: while it holds other words the post keeps the link it had.
+        const bad = () => link && !!el.value.trim() && !svpUrl(el.value), box = v => ({ dataset: { pid: String(pid), fld }, value: v });
+        const mine = () => link ? box(bad() ? start : svpUrl(el.value)) : el;
+        const done = async () => {
+            if (gone && bad() && el.value !== start) { const w = el.value; svpSay('This is not a link, so nothing was saved', 'Change it', () => svpText(pid, fld, null, w), 9000); }
+            if (!typed) return;
+            typed = false;
+            const words = mine().value, run = _calOnFieldBlur(mine());
+            window.svpTell('cal');
+            await run;
+            if (!await svpLanded(pid)) return;
+            const undo = () => { const n = box(start); if (!_isClientLink) _calNoteEditBase(pid, fld, words); if (alt) (_calPendingEdits[pid] ||= {}).caption_alt_platform = svpPost(pid).caption_alt_platform = alt; _calOnFieldInput(n); _calOnFieldBlur(n); window.svpTell('cal'); svpLanded(pid); };
+            if (gone && words !== start) svpSay(SVP_FIELD[fld] + (words.trim() ? ' saved' : ' removed') + svpOf(pid), 'Undo', () => svpPost(pid) ? undo() : svpOnClient(client, undo));      // it can come while another client is open
+        };
+        const free = () => !_calPendingEdits[pid] && !_calSaveInFlight[pid] && !_calConflicts[pid]?.fields[fld] && !_calUnsentFields(pid).includes(fld);
+        // Someone else changed it while this page is open. A box with nothing new in it shows theirs; my own words are never touched.
+        const fresh = () => {
+            const now = text();
+            if (gone || !svpPost(pid) || now === seen || !free() || foot?.busy()) return;
+            if (el.value === seen) { const [a, b] = [el.selectionStart, el.selectionEnd]; el.value = now; el.setSelectionRange(a, b); start = now; typed = false; state.textContent = 'Someone else just changed it'; }
+            if (el.value === now) seen = now;
+        };
+        return svpPage({ label: SVP_FIELD[fld], title: SVP_FIELD[fld], from: 'up', cls: 'svp-write', html: `<div class="svp-fog"></div><div class="svp-kept" hidden></div><textarea ${long ? '' : 'rows="1" enterkeyhint="done" '}placeholder="${link ? 'Paste the link' : long ? 'Write the caption' : 'Write it here'}"${link ? ' inputmode="url" autocapitalize="off" autocorrect="off" spellcheck="false"' : ''} aria-label="${SVP_FIELD[fld]}"></textarea>`,
+            onClose() { gone = true; clearTimeout(timer); foot?.end(); off?.(); if (_svpBoxNew === fresh) _svpBoxNew = null; done(); },
+            wire(page, layer) {
+                svpFogOn(page, p);
+                el = svpOne('textarea', page); state = svpOne('.svp-ph small', page);
+                el.dataset.pid = pid; el.dataset.fld = fld; if (alt) el.dataset.altPlatform = alt;
+                const bar = svpOne('.svp-kept', page);
+                el.value = words ?? (kept ? String(left.edits[fld]) : start);
+                if (kept && words === null) {
+                    bar.hidden = false; bar.innerHTML = '<span>These words were not saved yet</span><button type="button" data-k="save">Save</button><button type="button" data-k="drop">Discard</button>';
+                    bar.onclick = e => { const k = e.target.closest('[data-k]')?.dataset.k; if (!k) return; bar.hidden = true; if (k === 'save') svpFix(pid, [fld]); else { svpLetGo(pid, [fld]); el.value = start = seen = text(); } };
+                }
+                const i = at ?? el.value.length;
+                const m = at ? document.createElement('div') : null;      // the words before the tapped place, to know how far down it is; in the page before anything is measured
+                if (m) { m.className = 'svp-write-at'; m.textContent = el.value.slice(0, at); page.append(m); }
+                el.focus({ preventScroll: true }); el.setSelectionRange(i, i); el.scrollTop = m ? m.offsetHeight - 170 : 0;
+                m?.remove();
+                el.oninput = () => {
+                    if (!long && /\n/.test(el.value)) { const s = el.selectionStart; el.value = el.value.replace(/\s*\n\s*/g, ' '); el.setSelectionRange(s, s); }
+                    if (link && /\s/.test(el.value.trim())) el.value = el.value.match(/https?:\/\/\S+/i)?.[0] || el.value;   // shared with words around it
+                    bar.hidden = true; state.textContent = ''; clearTimeout(timer);
+                    if (bad()) { timer = setTimeout(() => { state.textContent = 'This is not a link'; }, 600); if (!typed) return; }
+                    if (free() && text() !== seen) _calNoteEditBase(pid, fld, seen);   // theirs came in under these words: the save then asks, and never writes over it
+                    typed = true;
+                    _calOnFieldInput(mine());
+                };
+                el.onkeydown = e => { if (!long && e.key === 'Enter' && !e.isComposing) { e.preventDefault(); layer.close(); } };
+                _svpBoxNew = fresh;
+                // What the app can write itself (417). typed: a choice of the person, saved like typing; else it is saved already.
+                if (/^(caption|caption_alt|youtube_title)$/.test(fld)) foot = svpWriteBar(page, el, { pid: String(pid), fld, take(w, choice) { el.value = w; el.scrollTop = 0; if (choice) return el.oninput(); clearTimeout(timer); start = seen = w; typed = false; state.textContent = ''; } });
+                off = svpHearSave((id, st) => {
+                    if (String(id) !== String(pid) || gone) return;
+                    clearTimeout(timer);
+                    if (st === 'saved' && typed) timer = setTimeout(() => { fresh(); if (!_calPendingEdits[pid] && !svpTrouble(pid)) state.textContent = 'Saved'; }, 60);
+                    if (st === 'error') state.textContent = !svpWrittenDown(pid, fld, el.value) ? 'This phone is full. Copy your words.' : navigator.onLine === false ? 'No internet. Kept on this phone.' : 'Not saved yet. Kept on this phone.';
+                });
+            } });
+    }
+    // The caption or call to action of another version: its own, or none of its own and then it uses the first one's. Saved when the page closes.
+    function svpVersionText(pid, letter, fld) {
+        const p = svpPost(pid), v = p && _trlFind(_trlShape(p), letter);
+        if (!v || v.on_card) return svpText(pid, fld);
+        const k = svpVerKey(v, fld);
+        if (svpClash(pid)[k]) return svpFix(pid);        // two people changed them: that comes first
+        const st = _trlTextState(p, v, fld), uses = String(v.effective?.[fld] || ''), name = `${SVP_FIELD[fld]} ${letter}`;
+        let start = svpUnsaved(pid)?.edits[k] ?? st.base;
+        let el, foot = null;
+        const client = calState.client;
+        // Typed words are kept in this tab until the page closes; from then on they are kept like every other change (413).
+        const keep = () => _trlTextPut(st.key, el.value.trim() === start ? null : { base: st.base, words: el.value.trim(), at: Date.now() });
+        const save = (words, was, back) => svpVersionSave(pid, k, words, was).then(ok => { if (ok) back ? svpSay(words ? 'Your old words are back' : 'Undone') : svpSay(name + ' saved' + svpOf(pid), 'Undo', svpBackOn(client, pid, () => save(was, words, true))); });
+        svpPage({ label: name, title: name, from: 'up', cls: 'svp-write', html: `<div class="svp-fog"></div><textarea placeholder="${uses ? svpEsc('Uses this one until you write its own: ' + uses.slice(0, 200)) : 'Write it here'}" aria-label="${svpEsc(name)}"></textarea>`,
+            wire(page) { svpFogOn(page, p); el = svpOne('textarea', page); el.value = st.words ?? start; el.focus({ preventScroll: true }); el.oninput = keep;
+                if (fld === 'caption') foot = svpWriteBar(page, el, { pid: String(pid), letter, take(w) { el.value = start = st.base = w; _trlTextPut(st.key, null); } }); },
+            onClose() {
+                foot?.end();
+                const w = el.value.trim();
+                _trlTextPut(st.key, null);
+                if (st.key && w !== start) w === st.base ? svpLetGo(pid, [k]) : save(w, st.base);
+            } });
+    }
+    let _svpBoxNew = null;     // the open box of words hears of every new read
+    svpOn(kind => { if (kind === 'cal') _svpBoxNew?.(); if (kind === 'day') _svpDayNew?.(); });
+    /* A question of the app (040) that a screen of this interface asked already in its own words: fn answers it (432). */
+    let _svpAnswer = null;
+    const svpAnswer = fn => { _svpAnswer = fn; };
+    window.svpHear.push((kind, d) => kind === 'ask' && _svpAnswer?.(d) === true);
+export { SVP_FIELD, SVP_LOUD, SVP_STAMPS, svpAnswer, svpDayPick, svpDaySheet, svpDrawn, svpFor, svpName, svpOwnStatus, svpSetStatus, svpStatusSheet, svpText, svpVersionStatus, svpVersionText };

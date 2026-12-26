@@ -19,14 +19,15 @@
         function shown(el) {
             // These are inline card affordances, not an open menu or modal.
             if (el.matches('.cal-review-video-overlay, .cal-card-select-overlay, .kasper-hero-poster-overlay')) return false;
-            if (!el.isConnected || el.closest('dialog:not([open]), [hidden]')) return false;
+            // #svp is the new phone interface: it keeps its own sheets and scrolling.
+            if (!el.isConnected || el.closest('dialog:not([open]), [hidden], #svp')) return false;
             const css = getComputedStyle(el);
             // Most "menu" class names are inline labels or closed surfaces.
             // Reject them before a geometry read can force a page-wide layout.
             if (css.pointerEvents === 'none' || css.display === 'none'
                 || !el.matches('dialog[open]') && !/^(fixed|absolute)$/.test(css.position)
                 || css.opacity === '0' && !el.matches('.open, .active, .is-open, dialog[open]')) return false;
-            if (!el.checkVisibility({ checkVisibilityCSS: true })) return false;
+            if (!(el.checkVisibility ? el.checkVisibility({ checkVisibilityCSS: true }) : el.getClientRects().length && css.visibility === 'visible')) return false;   // checkVisibility: not in Safari before 17.4
             const rect = el.getBoundingClientRect();
             return rect.width > 0 && rect.height > 0;
         }
@@ -103,6 +104,7 @@
             menu.prepend(head); legacyHeads.add(head);
         }
         function retryControls() {
+            for (const el of retries.keys()) if (!el.isConnected) retries.delete(el);
             document.querySelectorAll('#calStaleNotice, #sxrStaleNotice').forEach(el => {
                 if (retries.has(el)) return;
                 const attrs = ['role', 'tabindex', 'data-tip'].map(key => [key, el.getAttribute(key)]);
@@ -208,7 +210,7 @@
             // Follow its stable id so a disconnected old node cannot redirect
             // focus to the page's unrelated More button after native restore.
             const current = trigger?.isConnected ? trigger : trigger?.id ? document.getElementById(trigger.id) : null;
-            return current?.checkVisibility() ? current : null;
+            return current && (current.checkVisibility ? current.checkVisibility() : current.getClientRects().length) ? current : null;
         }
         function schedule(records) {
             // Field sizing and popup movement do not change card tools. Avoid
@@ -229,7 +231,8 @@
                 record.type === 'attributes' && record.target.matches('.cal-cap-toggle, .cal-cap-wrap, textarea')
                 || record.type === 'childList' && record.target.closest?.('.cal-cap-toggle')
                     && [...record.addedNodes, ...record.removedNodes].every(node => node.nodeType !== 1))) return;
-            if (!queued) { queued = true; queueMicrotask(sync); }
+            // Under the new phone interface (400) right before the next picture: there a measurement in between makes a slow phone work out the page once more.
+            if (!queued) { queued = true; html.classList.contains('svp-own') ? requestAnimationFrame(sync) : queueMicrotask(sync); }
         }
         function pointer(event) {
             const el = event.target.closest('button, a[href], input, textarea, [role="button"], [tabindex]');
@@ -297,7 +300,7 @@
                 if (rect.bottom > bottom || rect.top < top) field.scrollIntoView({ block: 'center', behavior: 'instant' });
             });
         }
-        const observer = new MutationObserver(schedule);
+        const observer = new MutationObserver(records => { const old = records.filter(r => !r.target.closest?.('#svp')); if (old.length) schedule(old); });
         observer.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['open', 'class', 'hidden', 'style'] });
         document.addEventListener('pointerdown', pointer, true);
         document.addEventListener('click', insideDialog, true);

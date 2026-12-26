@@ -148,8 +148,9 @@
     /* The bar's Reload never throws away a draft without asking: the bar can
      * already be up when the reader starts typing. The wall needs no ask --
      * it only appears when wouldLoseWork() said the page is clean. */
+    function onNewPhone(){ return !!(window.svPhoneNew && window.svPhoneNew()); }   // the new phone interface (025, 410)
     function reloadUnlessWork(){
-        if (wouldLoseWork() && !window.confirm('Something in this tab is not saved yet. Reload anyway and lose it?')) return;
+        if (wouldLoseWork() && !window.confirm(onNewPhone() ? 'Something is not saved yet. Refresh anyway and lose it?' : 'Something in this tab is not saved yet. Reload anyway and lose it?')) return;
         location.reload();
     }
     function refreshFloor(){
@@ -268,6 +269,7 @@
         if (!el || el.nodeType !== 1 || !el.dataset) return;
         var type = String(el.type || '').toLowerCase();
         if (type === 'button' || type === 'submit' || type === 'reset' || type === 'image') return;
+        if (type === 'search' && el.closest('#svp')) return;   // what was looked for on the new phone interface is not work
         el.dataset[EDIT_MARK] = '1';
     }
     document.addEventListener('input', markEdited, true);
@@ -302,6 +304,7 @@
             }
             var type = String(el.type || 'text').toLowerCase();
             if (type === 'button' || type === 'submit' || type === 'reset' || type === 'image') continue;
+            if (type === 'search' && el.closest('#svp')) continue;
             if (!onRenderedSurface(el)) continue;
             /* A tick is a choice too. Skipping checkboxes lost "PTO enabled" on
              * the member-setup form, which is a checkbox and nothing else. */
@@ -444,12 +447,12 @@
         card.className = 'sv-wall-card';
         var head = document.createElement('p');
         head.className = 'sv-wall-head';
-        head.textContent = 'This tab is running an outdated version of SyncView.';
+        head.textContent = onNewPhone() ? 'There is a new version' : 'This tab is running an outdated version of SyncView.';
         var body = document.createElement('p');
         body.className = 'sv-wall-body';
-        body.textContent = 'Reload to keep working. Everything you saved is safe.';
+        body.textContent = onNewPhone() ? 'Refresh to go on. Everything you saved is safe.' : 'Reload to keep working. Everything you saved is safe.';
         var reload = document.createElement('button');
-        reload.type = 'button'; reload.className = 'sv-up-reload'; reload.textContent = 'Reload now';
+        reload.type = 'button'; reload.className = 'sv-up-reload'; reload.textContent = onNewPhone() ? 'Refresh' : 'Reload now';
         reload.addEventListener('click', function(){ location.reload(); });
         card.appendChild(head); card.appendChild(body); card.appendChild(reload);
         wall.appendChild(card);
@@ -471,14 +474,16 @@
     }
     function showBar(t, version){
         injectStyle();
+        /* On the new phone interface it is a line of the page, between what is on show and the bottom bar: it lies on nothing. */
+        var phone = onNewPhone() && document.querySelector('#svp > .svp-bar');
         var bar = document.createElement('div');
         bar.id = 'svUpdateBar';
         bar.setAttribute('role', 'status');
         var msg = document.createElement('span');
         msg.className = 'sv-up-txt';
-        msg.textContent = 'A new version of SyncView is available — reload to get the latest.';
+        msg.textContent = phone ? 'There is a new version' : 'A new version of SyncView is available — reload to get the latest.';
         var reload = document.createElement('button');
-        reload.type = 'button'; reload.className = 'sv-up-reload'; reload.textContent = 'Reload';
+        reload.type = 'button'; reload.className = 'sv-up-reload'; reload.textContent = phone ? 'Refresh' : 'Reload';
         reload.addEventListener('click', reloadUnlessWork);
         var dismiss = document.createElement('button');
         dismiss.type = 'button'; dismiss.className = 'sv-up-x'; dismiss.textContent = '×';
@@ -488,7 +493,11 @@
         // owner's floor, can ask this tab again.
         dismiss.addEventListener('click', function(){ version.baseline = t; barDismissed = true; bar.remove(); });
         bar.appendChild(msg); bar.appendChild(reload); bar.appendChild(dismiss);
-        document.body.appendChild(bar);
+        if (!phone) { document.body.appendChild(bar); return; }
+        // The page above it gets a little lower, and higher again when the line goes.
+        var fit = function(){ window.dispatchEvent(new Event('resize')); };
+        dismiss.addEventListener('click', fit);
+        phone.before(bar); fit();
     }
     setTimeout(check, 4000);               // capture the baseline shortly after load
     setInterval(check, POLL_MS);

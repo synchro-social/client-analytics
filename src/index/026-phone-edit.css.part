@@ -1,0 +1,55 @@
+        /* Changing a post on the phone (415), its video (412). */
+        #svp .svp-pick { padding: 0 14px; display: grid; gap: 2px; }
+        #svp .svp-pick .svp-st { height: 49px; font-size: 16px; padding: 0 16px; }
+        #svp .svp-pick .svp-st i { margin-left: auto; }
+        /* A status still on its way: its small picture is a turning ring, in the same place. */
+        #svp .svp-st[aria-busy] svg { border: 2px solid transparent; border-top-color: currentColor; border-radius: 50%; animation: svp-spin var(--sv-spin-dur) linear infinite; }
+        #svp .svp-st[aria-busy] svg > * { visibility: hidden; }
+        #svp .svp-mon { display: flex; align-items: center; padding: 4px 10px 0 var(--svp-side); font-size: 23px; font-weight: 800; letter-spacing: -.01em; }
+        #svp .svp-mon button { width: 44px; height: 44px; display: grid; place-items: center; }
+        #svp .svp-mon button:first-of-type { margin-left: auto; }
+        #svp .svp-days { display: grid; grid-template-columns: repeat(7, 1fr); grid-template-rows: 28px repeat(6, 44px); padding: 0 12px; text-align: center; font-size: 17px; font-weight: 600; }
+        #svp .svp-days b { font-size: 13px; font-weight: 600; color: var(--svp-soft); height: 28px; line-height: 28px; }
+        #svp .svp-days button { position: relative; text-align: center; z-index: 0; }
+        #svp .svp-days .is-old { color: var(--svp-soft); }
+        #svp .svp-days button::before { content: ''; position: absolute; z-index: -1; inset: 2px 50%; margin: 0 -20px; border-radius: var(--svp-r2); }
+        #svp .svp-days .is-now::before { box-shadow: inset 0 0 0 1.5px var(--svp-ink); }
+        #svp .svp-days .is-sel { color: var(--svp-onmain); }
+        #svp .svp-days .is-sel::before { background: var(--svp-main); }
+        #svp .svp-days .has::after { content: ''; position: absolute; left: 50%; bottom: 6px; width: 4px; height: 4px; margin-left: -2px; border-radius: 50%; background: currentColor; }
+        #svp .svp-off { display: block; width: calc(100% - 2 * var(--svp-side)); height: 46px; margin: 2px var(--svp-side) 0; text-align: center; font-weight: 600; color: var(--svp-soft); }
+        #svp .svp-clash { padding: 0 var(--svp-side) 12px; }
+        #svp .svp-clash h3 { font-size: 19px; padding: 6px 0 8px; }
+        #svp .svp-clash b { font-size: 14px; color: var(--svp-soft); }
+        #svp .svp-clash p { padding: 2px 0 14px; white-space: pre-wrap; overflow-wrap: anywhere; }
+        #svp .svp-write { --svp-soft: var(--svp-glasssoft); }
+        #svp .svp-write > .svp-fog::before { inset: -2px; }
+        #svp .svp-write > .svp-fog::after { box-shadow: none; }
+        #svp .svp-write textarea { flex: 1; min-height: 0; font-size: 18px; line-height: 1.55; padding: 8px var(--svp-side) 40vh; }
+        #svp .svp-write-at { position: absolute; left: 0; right: 0; visibility: hidden; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 18px; line-height: 1.55; padding: 0 var(--svp-side); }
+        html.svp-typing #svp .svp-write:not(:has(> .svp-foot)) textarea { padding-bottom: 90px; }   /* a page with a foot has 24 (028h): on its side a phone has no 90 to give */
+        #svp .svp-kept { flex: none; display: flex; align-items: center; gap: 4px; padding: 0 12px 0 var(--svp-side); font-size: 14px; color: var(--svp-soft); }
+        #svp .svp-kept span { flex: 1; }
+        #svp .svp-kept button { min-width: 44px; height: 44px; padding: 0 8px; font-weight: 700; color: var(--svp-ink); }
+        /* The app's player without its own buttons. */
+        #svp .svp-vid { --fv-h: 100%; position: absolute; inset: 0; }
+        #svp .svp-vid .fv-controls, #svp .svp-vid .fv-stage-foot, #svp .svp-vid .fv-unmute, #svp .svp-vid .fv-trouble, #svp .svp-vid .fv-state, #svp .svp-vid .fv-loadline, #svp .svp-vid .fv-poster { display: none !important; }
+        #svp .svp-vid .fv-player { width: 100%; height: 100%; max-width: none; max-height: none; aspect-ratio: auto; border-radius: 0; background: none; box-shadow: none; }
+        #svp .svp-vid video { position: absolute; inset: 0; width: 100%; height: 100%; max-height: none; object-fit: contain; border-radius: 0; background: none; pointer-events: none; }       /* 187 plays and pauses on a tap of its own: a tap here is ours only */
+        #svp .svp-vid video:fullscreen { pointer-events: auto; }
+        #svp .svp-scrub button { min-width: 44px; height: 44px; display: grid; place-items: center; margin: 0 -4px; font-weight: 700; color: inherit; text-shadow: inherit; }
+        #svp .svp-scrub button[hidden] { display: none; }
+        #svp .svp-scrub button:last-child { margin-right: -12px; }
+        #svp .svp-scrub { display: flex; align-items: center; gap: 10px; height: 44px; font-size: 13px; font-weight: 600; font-variant-numeric: tabular-nums; color: var(--svp-onpic); text-shadow: 0 1px 4px var(--svp-shade); }
+        #svp input[type=range] { flex: 1; width: auto; height: 44px; margin: 0; padding: 0; border: 0; appearance: none; -webkit-appearance: none; background: none; touch-action: pan-y; }
+        #svp input[type=range]::-webkit-slider-runnable-track { height: 4px; border-radius: 2px; background: linear-gradient(90deg, var(--svp-onpic) var(--p, 0%), var(--svp-picline) 0); }
+        #svp input[type=range]::-moz-range-track { height: 4px; border-radius: 2px; background: linear-gradient(90deg, var(--svp-onpic) var(--p, 0%), var(--svp-picline) 0); }
+        #svp input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 16px; height: 16px; margin-top: -6px; border: 0; border-radius: 50%; background: var(--svp-onpic); }
+        #svp input[type=range]::-moz-range-thumb { width: 16px; height: 16px; border: 0; border-radius: 50%; background: var(--svp-onpic); }
+        @media (max-height: 600px) {
+            #svp .svp-pick { gap: 0; }
+            #svp .svp-pick .svp-st { height: 44px; }
+            #svp .svp-sh { padding: 2px var(--svp-side) 8px; }
+            #svp .svp-days { grid-template-rows: 24px repeat(6, 40px); }
+            #svp .svp-days b { height: 24px; line-height: 24px; }
+        }

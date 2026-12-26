@@ -20,7 +20,7 @@ import {
 import { _ptoEnabled, _ptoRenderAdmin } from './110-time-off.js';
 import { _syncviewEfHeaders } from './120-calendar-flags-write-repair.js';
 import { _calMigratePostShape, calClientSlug } from './130-calendar-model-cache.js';
-import { _calEsc, _calEscAttr, _jsAttrArg } from './131-core-html.js';
+import { _calEsc, _calEscAttr, _jsAttrArg, _svDraftNoteHtml } from './131-core-html.js';
 import { _calLoaderHtml, _svLoadingSkeletonHtml } from './133-core-loading-skeletons.js';
 import { _calCoerceDate } from './134-calendar-prefs-mount.js';
 import { _calV2Client, _calV2ClientObj, _calV2FetchPosts, _calV2Ready } from './150-calendar-hydration-import.js';
@@ -156,13 +156,14 @@ import { svTrialFromSave, svTrialOnChange } from './189-trial-reels-card.js';
     // The last section used comes back on a plain open of Kasper's tab. An address that names a section
     // (/kasper/time-off, #kasper/clients) wins: this file can load after boot has already opened that section,
     // and restoring the saved one here used to send every such address to the Review Session (16 Dec 2026).
+    // The new phone interface has a line of its own for every section: there a plain open is always the review.
     try {
         let _kAddrSub = '';
         try {
             const h = decodeURIComponent(svRoute.hash().replace('#', ''));
             if (h.startsWith('kasper/')) _kAddrSub = _kasperResolveSubtab(h.slice('kasper/'.length));
         } catch (e) {}
-        const _kSavedSub = _kAddrSub ? '' : localStorage.getItem(KASPER_SUBTAB_KEY);
+        const _kSavedSub = _kAddrSub || globalThis.svPhoneNew?.() ? '' : localStorage.getItem(KASPER_SUBTAB_KEY);
         const _kSavedKey = _kSavedSub ? _kasperResolveSubtab(_kSavedSub) : '';
         if (_kAddrSub) _kasperState.tab = _kAddrSub;
         else if (_kSavedKey) _kasperState.tab = _kSavedKey;
@@ -726,6 +727,7 @@ import { svTrialFromSave, svTrialOnChange } from './189-trial-reels-card.js';
         if (tab === 'leads') {
             if (!_syncviewStaffCan('leads')) { _syncviewOfferStaffSignIn('leads'); return; }
             _kasperSetMoreOpen(false, false, false);
+            if (window.svPhoneNew?.()) { navTo('leads'); return; }   // the new phone interface: its header and Back lead out again
             window.open('/leads', '_blank', 'noopener');
             return;
         }
@@ -1195,8 +1197,9 @@ import { svTrialFromSave, svTrialOnChange } from './189-trial-reels-card.js';
        of every import: filed correctly, awaiting a human glance. */
     function _ccIsTrulyUnmatched(r) { return String(r.client_slug || '').startsWith('unmatched:'); }
     function _ccIsUnmatched(r) { return _ccIsTrulyUnmatched(r) || r.status === 'needs_review'; }
-    function _ccPrettyDate(v) { if (!v) return 'never'; const d = new Date(v); return isNaN(d) ? String(v) : d.toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }); }
-    function _ccPlatformLabel(v) { return String(v || 'account').replace(/[_-]+/g, ' '); }
+    function _ccPrettyDate(v) { if (!v) return 'never'; const d = new Date(v); return isNaN(d) ? String(v) : globalThis.svPhoneDay?.(d, { hour: 1 }) || d.toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }); }
+    const CC_PLATFORM_NAMES = { instagram: 'Instagram', facebook: 'Facebook', tiktok: 'TikTok', youtube: 'YouTube', linkedin: 'LinkedIn', snapchat: 'Snapchat', x: 'X' };
+    function _ccPlatformLabel(v) { return window.svPhoneNew?.() && CC_PLATFORM_NAMES[String(v).trim().toLowerCase()] || String(v || 'account').replace(/[_-]+/g, ' '); }
     function _ccSelectItemsFromValues(values) { return values.map(v => ({ value: v, label: _ccPlatformLabel(v) })); }
     function _ccClientSelectItems(selectedSlug) { return _ccKnownClients().map(n => ({ value: wlNormalizeClient(n) + '|' + n, label: n, active: wlNormalizeClient(n) === selectedSlug })); }
     /* Resolve from the list the person is actually looking at.
@@ -1278,12 +1281,12 @@ import { svTrialFromSave, svTrialOnChange } from './189-trial-reels-card.js';
             <div class="cc-topbar">
                 <div><h2 class="cc-title">Client Credentials</h2><p class="cc-sub">The one place for client Instagram, TikTok, Facebook, LinkedIn, YouTube, and custom account logins. Password reveals and every edit are audited.</p></div>
                 <div class="cc-actions">
-                    <input class="cc-search" id="ccKasperSearch" placeholder="Search client, platform, handle, notes…" value="${_ccEscAttr(_ccState.kasper.search)}" oninput="_ccSetKasperSearch(this.value)">
+                    <input class="cc-search" id="ccKasperSearch" placeholder="${globalThis.svPhoneNew?.() ? 'Search logins' : 'Search client, platform, handle, notes…'}" value="${_ccEscAttr(_ccState.kasper.search)}" oninput="_ccSetKasperSearch(this.value)">
                     <button class="cc-btn" type="button" onclick="_ccLoadKasper(false)">Refresh</button>
                     ${_syncviewStaffRoleValue(_syncviewStaffIdentityForHeaders()) === 'admin'
                         ? '<button class="cc-btn" type="button" onclick="_ccOpenOnboardingImport()">Import from onboarding</button>'
                         : ''}
-                    <button class="cc-btn primary" type="button" onclick="_ccOpenEdit('', 'kasper')">Add credential</button>
+                    <button class="cc-btn primary" type="button" onclick="_ccOpenEdit('', 'kasper')">${window.svPhoneNew?.() ? 'Add login' : 'Add credential'}</button>
                 </div>
             </div>
             <div class="cc-body" id="ccKasperBody"></div>
@@ -1320,6 +1323,8 @@ import { svTrialFromSave, svTrialOnChange } from './189-trial-reels-card.js';
     function _ccFilteredKasperRows() {
         const q = String(_ccState.kasper.search || '').trim().toLowerCase();
         let rows = (_ccState.kasper.credentials || []).slice();
+        const only = window.svpOldOf?.()?.name;   // the new phone interface: the client in its header
+        if (only) return rows.filter(r => r.client_slug === calClientSlug(only)).sort((a, b) => String(a.platform || '').localeCompare(String(b.platform || '')));
         if (q) rows = rows.filter(r => [r.client_name, r.platform, r.label, r.handle, r.notes, r.status].some(v => String(v || '').toLowerCase().includes(q)));
         rows.sort((a, b) => {
             const au = _ccIsUnmatched(a) ? 0 : 1, bu = _ccIsUnmatched(b) ? 0 : 1;
@@ -1331,16 +1336,16 @@ import { svTrialFromSave, svTrialOnChange } from './189-trial-reels-card.js';
 
     // A refresh that failed says so above the last list, which stays: the logins on it are still the ones to use.
     function _ccStaleHtml(error, retry) {
-        return error ? `<div class="ca-stale" role="alert">Refreshing failed: ${_ccEsc(error)}. Showing the last list loaded. <button class="cc-btn" type="button" onclick="${retry}">Try again</button></div>` : '';
+        return error ? `<div class="ca-stale" role="alert">${window.svpOldStale?.(error) || `Refreshing failed: ${_ccEsc(error)}. Showing the last list loaded.`} <button class="cc-btn" type="button" onclick="${retry}">Try again</button></div>` : '';
     }
     function _ccPaintKasper() {
         const body = document.getElementById('ccKasperBody');
         if (!body) return;
         if (_ccState.kasper.loading && !_ccState.kasper.loaded) { body.innerHTML = _calLoaderHtml('Loading credentials…'); return; }
-        if (_ccState.kasper.error && !_ccState.kasper.loaded) { body.innerHTML = `<div class="cc-empty"><strong>Could not load credentials.</strong><br>${_ccEsc(_ccState.kasper.error)}<br><button class="cc-btn" type="button" onclick="_ccLoadKasper()">Try again</button></div>`; return; }
+        if (_ccState.kasper.error && !_ccState.kasper.loaded) { body.innerHTML = window.svpOldFail?.('The logins did not open', 'onclick="_ccLoadKasper(false)"', _ccState.kasper.error) || `<div class="cc-empty"><strong>Could not load credentials.</strong><br>${_ccEsc(_ccState.kasper.error)}<br><button class="cc-btn" type="button" onclick="_ccLoadKasper()">Try again</button></div>`; return; }
         const stale = _ccStaleHtml(_ccState.kasper.error, '_ccLoadKasper(true)');
         const rows = _ccFilteredKasperRows();
-        if (!rows.length) { body.innerHTML = stale + `<div class="cc-empty">No credentials found yet.${_ccState.kasper.search ? '<br>Try a different search.' : '<br>Use Add credential to start.'}</div>`; return; }
+        if (!rows.length) { body.innerHTML = stale + `<div class="cc-empty">${window.svPhoneNew?.() ? (_ccState.kasper.search ? 'Nothing found.' : 'No logins yet.') : 'No credentials found yet.'}${_ccState.kasper.search ? '<br>Try a different search.' : window.svPhoneNew?.() ? '' : '<br>Use Add credential to start.'}</div>`; return; }
         const grouped = new Map();
         rows.forEach(r => {
             const key = String(r.client_slug || 'unknown');
@@ -1361,9 +1366,9 @@ import { svTrialFromSave, svTrialOnChange } from './189-trial-reels-card.js';
         // acts as a disclosure control (the client name, credential count and
         // any "needs review" chip stay visible while collapsed). The modal
         // (single client) is never collapsible.
-        const collapsible = scope === 'kasper';
+        const collapsible = scope === 'kasper' && !window.svpOldOf?.()?.name;
         const open = !collapsible || _ccExpanded.has(slug);
-        const titleHtml = `<div><div class="cc-client">${unmatched ? 'Unmatched: ' : ''}${_ccEsc(clientName)}</div><div class="cc-client-meta"><span>${rows.length} credential${rows.length === 1 ? '' : 's'}</span>${unmatched ? '<span class="cc-chip warn">no matching client — reassign</span>' : (needsReview ? '<span class="cc-chip">imported — glance &amp; confirm</span>' : '')}</div></div>`;
+        const titleHtml = `<div><div class="cc-client">${unmatched ? 'Unmatched: ' : ''}${_ccEsc(clientName)}</div><div class="cc-client-meta"><span>${rows.length} ${window.svPhoneNew?.() ? 'login' : 'credential'}${rows.length === 1 ? '' : 's'}</span>${unmatched ? '<span class="cc-chip warn">' + (window.svPhoneNew?.() ? 'Choose a client' : 'no matching client — reassign') + '</span>' : (needsReview ? '<span class="cc-chip">' + (window.svPhoneNew?.() ? 'To check' : 'imported — glance &amp; confirm') + '</span>' : '')}</div></div>`;
         const headMain = collapsible
             ? `<button class="cc-card-toggle" type="button" aria-expanded="${open ? 'true' : 'false'}" aria-label="Expand or collapse ${_ccEscAttr(clientName)}" onclick="_ccToggleCard(${slugArg}, this)">${CC_ICON_CHEV}${titleHtml}</button>`
             : titleHtml;
@@ -1411,7 +1416,7 @@ import { svTrialFromSave, svTrialOnChange } from './189-trial-reels-card.js';
         const hasPw = String(r.password || '').length > 0;
         const revealed = _ccRevealed.has(r.id);
         const pass = hasPw ? (revealed ? _ccEsc(r.password) : CC_MASK) : 'empty';
-        const statusChip = r.status === 'needs_review' ? '<span class="cc-chip warn">needs review</span>' : (r.status === 'archived' ? '<span class="cc-chip">archived</span>' : '');
+        const statusChip = r.status === 'needs_review' ? '<span class="cc-chip warn">' + (window.svPhoneNew?.() ? 'To check' : 'needs review') + '</span>' : (r.status === 'archived' ? '<span class="cc-chip">archived</span>' : '');
         // The inline "Updated {time} by {person}" line was removed for every role —
         // clicking History gives the full, audited change log. Only the notes (and
         // the reassign control for unmatched rows) remain under the platform.
@@ -1427,9 +1432,10 @@ import { svTrialFromSave, svTrialOnChange } from './189-trial-reels-card.js';
         </div>`;
     }
 
+    const _ccPicked = {};   // the client chosen for a login that did not get assigned (new phone interface): the list drawn again still shows it
     function _ccReassignHtml(r) {
         const selId = 'ccReassign_' + String(r.id || '').replace(/[^a-zA-Z0-9_-]/g, '');
-        return `<div style="margin-top:8px;display:flex;gap:7px;align-items:center;flex-wrap:wrap;"><div style="width:220px;">${_ccSelectHtml(selId, _ccClientSelectItems(''), '', 'Choose client', true)}</div><button class="cc-btn" type="button" onclick="_ccReassign(${_jsAttrArg(r.id)}, ${_jsAttrArg(selId)})">Assign to client</button></div>`;
+        return `<div style="margin-top:8px;display:flex;gap:7px;align-items:center;flex-wrap:wrap;"><div style="width:220px;">${_ccSelectHtml(selId, _ccClientSelectItems(''), _ccPicked[r.id] || '', 'Choose client', true)}</div><button class="cc-btn" type="button" onclick="_ccReassign(${_jsAttrArg(r.id)}, ${_jsAttrArg(selId)})">Assign to client</button></div>`;
     }
 
     async function _ccCopyText(text, msg) {
@@ -1480,36 +1486,52 @@ import { svTrialFromSave, svTrialOnChange } from './189-trial-reels-card.js';
 
     function _ccOpenEdit(id, scope, clientSlug) {
         scope = scope || 'kasper';
+        const only = !id && !clientSlug && scope === 'kasper' && window.svpOldOf?.()?.name;   // the new phone interface: for the client in its header
+        if (only) clientSlug = calClientSlug(only);
         // From the list on screen, never the Kasper store's possibly older copy
         // (the 2026-08-22 _ccFindIn fix had reached Mark reviewed only).
         const row = id ? _ccFindIn(id, scope) : null;
         const fixedClient = scope === 'modal' ? calClientSlug(_ccState.modal.client) : (clientSlug || (row && row.client_slug) || '');
         const fixedName = scope === 'modal' ? _ccState.modal.client : ((row && row.client_name) || _ccClientNameForSlug(fixedClient));
-        const noteHidden = !!row && _ccNoteIsSecret(row) && !_ccRevealed.has(row.id);   // saved as it is unless shown and changed
-        const platformValue = String((row && row.platform) || 'instagram').trim().toLowerCase();
+        /* The new phone interface keeps what is typed here until it is saved or let go (480): never the password, and no
+           note that holds one. */
+        const keptAt = row ? row.id : 'new ' + fixedClient, kept = window.svpKept?.('login', keptAt), had = kept || {};
+        const noteHidden = !!row && _ccNoteIsSecret(row) && !_ccRevealed.has(row.id) && had.notes === undefined;   // saved as it is unless shown and changed
+        const platformValue = String(had.platform || (row && row.platform) || 'instagram').trim().toLowerCase();
         const platformItems = (CC_PLATFORM_OPTIONS.includes(platformValue) ? CC_PLATFORM_OPTIONS : [platformValue].concat(CC_PLATFORM_OPTIONS)).filter(Boolean);
         const ov = document.createElement('div');
         ov.className = 'cal-import-overlay open cc-sensitive-overlay';
         if (typeof ov.setAttribute === 'function') ov.setAttribute('data-backdrop-dismiss', '');
         ov.innerHTML = `<div class="cal-import-modal cc-modal-wide" role="dialog" aria-modal="true">
-            <div class="cal-import-head"><button class="cal-import-x" type="button" id="ccEditClose">×</button><h3>${row ? 'Edit credential' : 'Add credential'}</h3><p>${scope === 'modal' ? _ccEsc(_ccState.modal.client) : 'Kasper credentials store'}</p></div>
-            <div class="cal-import-body">
+            <div class="cal-import-head"><button class="cal-import-x" type="button" id="ccEditClose">×</button><h3>${window.svPhoneNew?.() ? (row ? 'Edit login' : 'Add login') : row ? 'Edit credential' : 'Add credential'}</h3><p>${scope === 'modal' ? _ccEsc(_ccState.modal.client) : window.svPhoneNew?.() ? _ccEsc(fixedName || '') : 'Kasper credentials store'}</p></div>
+            <div class="cal-import-body">${kept ? _svDraftNoteHtml('id="ccEditDiscard"') : ''}
                 <div class="cc-form-grid">
-                    <div class="cc-field full" ${fixedClient ? 'style="display:none;"' : ''}><label>Client</label>${_ccSelectHtml('ccEditClient', _ccClientSelectItems(fixedClient), '', 'Choose client', true)}</div>
+                    <div class="cc-field full" ${fixedClient ? 'style="display:none;"' : ''}><label>Client</label>${_ccSelectHtml('ccEditClient', _ccClientSelectItems(fixedClient), had.client || '', 'Choose client', true)}</div>
                     <div class="cc-field"><label>Platform</label>${_ccSelectHtml('ccEditPlatform', _ccSelectItemsFromValues(platformItems), platformValue, 'Choose platform')}</div>
-                    <div class="cc-field"><label>Handle</label><input id="ccEditHandle" value="${_ccEscAttr((row && row.handle) || '')}" placeholder="@client"></div>
+                    <div class="cc-field"><label>Handle</label><input id="ccEditHandle" value="${_ccEscAttr(had.handle ?? ((row && row.handle) || ''))}" placeholder="@client"></div>
                     <div class="cc-field full"><label>Password</label><div class="cc-password-wrap"><input id="ccEditPassword" type="password" value="${_ccEscAttr((row && row.password) || '')}" placeholder="Password"><button class="cc-pass-toggle" type="button" data-tip="Show password" aria-label="Show password" aria-pressed="false" onclick="_ccTogglePasswordField('ccEditPassword', this)">${CC_ICON_EYE}</button></div></div>
-                    <div class="cc-field full"><label>Notes</label>${noteHidden ? `<button class="cc-btn" type="button" id="ccEditNotesShow">Show note</button>` : ''}<textarea id="ccEditNotes"${noteHidden ? ' hidden' : ''} placeholder="2FA, backup codes, login quirks…">${_ccEsc((row && row.notes) || '')}</textarea></div>
+                    <div class="cc-field full"><label>Notes</label>${noteHidden ? `<button class="cc-btn" type="button" id="ccEditNotesShow">Show note</button>` : ''}<textarea id="ccEditNotes"${noteHidden ? ' hidden' : ''} placeholder="2FA, backup codes, login quirks…">${_ccEsc(had.notes ?? ((row && row.notes) || ''))}</textarea></div>
                 </div>
             </div>
-            <div class="cal-import-foot"><button class="cal-import-btn-ghost" type="button" id="ccEditCancel">Cancel</button><button class="cal-import-btn-primary" type="button" id="ccEditSave">Save</button></div>
+            <div class="cal-import-foot"><button class="cal-import-btn-ghost" type="button" id="ccEditCancel">${window.svPhoneNew?.() ? 'Not now' : 'Cancel'}</button><button class="cal-import-btn-primary" type="button" id="ccEditSave">Save</button></div>
         </div>`;
         document.body.appendChild(ov);
-        const close = () => { _ccCloseSelect(); ov.remove(); };
+        const at = id => ov.querySelector('#' + id).value;
+        const keep = () => {
+            const now = { platform: at('ccEditPlatform'), handle: at('ccEditHandle'), notes: at('ccEditNotes'), client: at('ccEditClient') };
+            const same = now.platform.toLowerCase() === String((row && row.platform) || 'instagram').trim().toLowerCase() && now.handle === ((row && row.handle) || '') && now.notes === ((row && row.notes) || '') && (fixedClient || !now.client);
+            if (noteHidden && now.notes === row.notes || _ccNoteIsSecret({ notes: now.notes, password: at('ccEditPassword') || (row && row.password), raw_import: row && row.raw_import })) delete now.notes;
+            window.svpKeep('login', keptAt, same ? null : now);
+        };
+        if (window.svPhoneNew?.()) for (const k of ['input', 'change']) ov.addEventListener(k, keep);
+        const close = () => { _ccCloseSelect(); ov.remove(); window.svpKeep?.('login', keptAt, null); };
+        if (kept) ov.querySelector('#ccEditDiscard').onclick = () => { close(); _ccOpenEdit(id, scope, clientSlug); };
         const written = () => JSON.stringify(['ccEditClient', 'ccEditPlatform', 'ccEditHandle', 'ccEditPassword', 'ccEditNotes'].map(id => { const el = ov.querySelector('#' + id); return el ? el.value : ''; }));
-        const atFirst = written();
+        const atFirst = kept ? '' : written();
+        ov.dataset.asks = '1';   // it asks by itself: the phone's Back (480) does not ask as well
         const leave = () => {
             if (written() === atFirst) { close(); return; }
+            if (window.svPhoneNew?.()) { window.svpOldLeave(close, ov); return; }
             showConfirm(row ? 'Discard your changes?' : 'Discard this credential?', 'What you typed is not saved. Close the box and lose it?', close, 'Discard');
         };
         ov.querySelector('#ccEditClose').onclick = leave;
@@ -1522,7 +1544,7 @@ import { svTrialFromSave, svTrialOnChange } from './189-trial-reels-card.js';
         };
         ov.onclick = e => { if (e.target === ov && ov._backdropPressBegan) leave(); };
         ov.querySelector('#ccEditSave').onclick = async () => {
-            const btn = ov.querySelector('#ccEditSave'); btn.disabled = true;
+            const btn = ov.querySelector('#ccEditSave'); btn.disabled = true; ov.querySelector('.svp-notsaved')?.remove();
             try {
                 let slug = fixedClient, name = fixedName;
                 if (!slug) {
@@ -1557,10 +1579,36 @@ import { svTrialFromSave, svTrialOnChange } from './189-trial-reels-card.js';
                 if (row && typeof row.raw_import !== 'undefined') credential.raw_import = row.raw_import;
                 await _ccApi('upsert', { credential });
                 _ccLastLocalWriteAt = Date.now();
-                close(); showToast('Credential saved');
+                close(); showToast(window.svPhoneNew?.() ? 'Login saved' : 'Credential saved');
                 if (scope === 'modal') _ccLoadModal(true); else _ccLoadKasper(true);
-            } catch (e) { showToast((e && e.message) || 'Could not save'); btn.disabled = false; }
+            } catch (e) {
+                const said = window.svpNotSaved?.(e);
+                if (said) { btn.textContent = 'Try again'; btn.parentNode.insertAdjacentHTML('beforebegin', '<div class="svp-notsaved" role="alert"><span>' + _ccEsc(said) + '</span></div>'); }
+                else showToast((e && e.message) || 'Could not save');
+                btn.disabled = false;
+            }
         };
+    }
+
+    /* The new phone interface, a button in the list that did not work. No sure answer: the list read again says whether it
+       did. done: is it as asked now? True: it was told as done. */
+    const _ccMaybe = {};   // what may be in although nobody could say so: without internet it stays "maybe"
+    async function _ccFailed(e, word, scope, id, done) {
+        if (!window.svPhoneNew?.()) return false;
+        const key = word + ' ' + id, before = _ccMaybe[key];
+        delete _ccMaybe[key];
+        if (window.svpUnsure(e)) {
+            const list = scope === 'modal' ? _ccState.modal : _ccState.kasper;
+            while (list.loading) await new Promise(r => setTimeout(r, 100));   // that one may have been asked before
+            await (scope === 'modal' ? _ccLoadModal(true) : _ccLoadKasper(true));
+            if (!list.error) { if (done(list.credentials || [])) return true; e = ''; }
+            else _ccMaybe[key] = true;
+        } else if (before && navigator.onLine === false) {
+            _ccMaybe[key] = true;
+            e = 'aborted';
+        }
+        showToast(e ? window.svpNotSaved(e, word) : 'Not ' + word + '. No answer came. Try again in a moment.');
+        return false;
     }
 
     function _ccArchive(id, scope) {
@@ -1568,13 +1616,17 @@ import { svTrialFromSave, svTrialOnChange } from './189-trial-reels-card.js';
         if (!id) return;
         // Styled in-app confirm (showConfirm, z-index 9999 so it layers above the
         // SMM credentials modal) instead of the native browser confirm() dialog.
-        showConfirm('Archive credential', 'Archive this credential? It will disappear from the active list but stay in audit history.', async () => {
+        const login = !!globalThis.svPhoneNew?.();
+        showConfirm(login ? 'Archive this login?' : 'Archive credential', login ? 'It leaves the list. You can still find it in the history.' : 'Archive this credential? It will disappear from the active list but stay in audit history.', async () => {
             try {
                 await _ccApi('delete', { credential_id: id });
                 _ccLastLocalWriteAt = Date.now();
-                showToast('Credential archived');
+                showToast(login ? 'Login archived' : 'Credential archived');
                 if (scope === 'modal') _ccLoadModal(true); else _ccLoadKasper(true);
-            } catch (e) { showToast((e && e.message) || 'Could not archive'); }
+            } catch (e) {
+                if (!login) showToast((e && e.message) || 'Could not archive');
+                else if (await _ccFailed(e, 'archived', scope, id, rows => !rows.some(r => r.id === id))) showToast('Login archived');
+            }
         }, 'Archive');
     }
 
@@ -1604,7 +1656,7 @@ import { svTrialFromSave, svTrialOnChange } from './189-trial-reels-card.js';
            Same shape as the importer defect fixed the same day: absent meant
            NULL, not "no opinion". */
         if (typeof row.password === 'undefined' || typeof row.raw_import === 'undefined') {
-            showToast('Cannot confirm this row from here -- reload and try again');
+            showToast(globalThis.svPhoneNew?.() ? 'Not marked. Refresh and try again' : 'Cannot confirm this row from here -- reload and try again');
             return;
         }
         try {
@@ -1626,7 +1678,10 @@ import { svTrialFromSave, svTrialOnChange } from './189-trial-reels-card.js';
             _ccLastLocalWriteAt = Date.now();
             showToast('Marked reviewed');
             if (scope === 'modal') _ccLoadModal(true); else _ccLoadKasper(true);
-        } catch (e) { showToast((e && e.message) || 'Could not update'); }
+        } catch (e) {
+            if (!window.svPhoneNew?.()) showToast((e && e.message) || 'Could not update');
+            else if (await _ccFailed(e, 'marked', scope, id, rows => rows.some(r => r.id === id && r.status !== 'needs_review'))) showToast('Marked reviewed');
+        }
     }
 
     async function _ccReassign(id, selectId) {
@@ -1634,19 +1689,24 @@ import { svTrialFromSave, svTrialOnChange } from './189-trial-reels-card.js';
         const parts = String(el.value || '').split('|');
         const client_slug = parts[0], client_name = parts.slice(1).join('|');
         if (!client_slug) { showToast('Choose a client first.'); return; }
+        if (window.svPhoneNew?.()) _ccPicked[id] = el.value;
         try {
             await _ccApi('reassign', { credential_id: id, client_slug, client_name });
+            delete _ccPicked[id];
             _ccLastLocalWriteAt = Date.now();
             showToast('Assigned to ' + client_name);
             _ccLoadKasper(true);
-        } catch (e) { showToast((e && e.message) || 'Could not reassign'); }
+        } catch (e) {
+            if (!window.svPhoneNew?.()) showToast((e && e.message) || 'Could not reassign');
+            else if (await _ccFailed(e, 'assigned', 'kasper', id, rows => rows.some(r => r.id === id && r.client_slug === client_slug))) { delete _ccPicked[id]; showToast('Assigned to ' + client_name); }
+        }
     }
 
     function _ccOpenHistory(id, clientSlug) {
         const ov = document.createElement('div');
         ov.className = 'cal-import-overlay open cc-sensitive-overlay';
         if (typeof ov.setAttribute === 'function') ov.setAttribute('data-backdrop-dismiss', '');
-        ov.innerHTML = `<div class="cal-import-modal cc-modal-wide" role="dialog" aria-modal="true"><div class="cal-import-head"><button class="cal-import-x" type="button" id="ccHistClose">×</button><h3>Credential history</h3><p>Every change, reveal, import, and reassignment.</p></div><div class="cal-import-body" id="ccHistBody">${_calLoaderHtml('Loading history…')}</div></div>`;
+        ov.innerHTML = `<div class="cal-import-modal cc-modal-wide" role="dialog" aria-modal="true"><div class="cal-import-head"><button class="cal-import-x" type="button" id="ccHistClose">×</button>${window.svPhoneNew?.() ? '<h3>History</h3>' : '<h3>Credential history</h3><p>Every change, reveal, import, and reassignment.</p>'}</div><div class="cal-import-body" id="ccHistBody">${_calLoaderHtml('Loading history…')}</div></div>`;
         document.body.appendChild(ov);
         const close = () => ov.remove();
         ov.querySelector('#ccHistClose').onclick = close;
@@ -1667,12 +1727,14 @@ import { svTrialFromSave, svTrialOnChange } from './189-trial-reels-card.js';
         if (ev.credential_id) _ccLogReveal(ev.credential_id);
     }
 
+    // The phone says what happened in plain words.
+    const CC_EVENT_WORDS = { create: 'Added', update: 'Changed', delete: 'Removed', reveal: 'Password shown', reassign: 'Moved to another client', bulk_import: 'Added from a list', onboarding_import: 'Added from onboarding' };
     function _ccEventHtml(ev, i) {
         const secret = _ccHistorySecret(ev), value = v => !v ? 'empty' : secret ? CC_MASK : _ccEsc(v);
         const field = ev.field ? `<span class="cc-chip">${_ccEsc(ev.field)}</span>` : '';
         const diff = ev.field ? `<div class="cc-diff"><code>${value(ev.old_value)}</code><span>→</span><code>${value(ev.new_value)}</code>${secret ? `<button class="cc-mini" type="button" data-cc-ev="${i}" data-tip="Show" aria-label="Show">${CC_ICON_EYE}</button>` : ''}</div>` : '';
         const where = [ev.ip, ev.country].filter(Boolean).join(' · ');
-        return `<div class="cc-event"><div class="cc-event-head"><span>${_ccEsc(ev.action)} ${field}</span><span>${_ccPrettyDate(ev.event_at)}</span></div><div class="cc-event-meta">${_ccEsc(ev.actor || 'unknown')} · ${_ccEsc(ev.actor_role || 'staff')}${where ? ' · ' + _ccEsc(where) : ''}</div>${diff}</div>`;
+        return `<div class="cc-event"><div class="cc-event-head"><span>${_ccEsc((window.svPhoneNew?.() && CC_EVENT_WORDS[ev.action]) || ev.action)} ${field}</span><span>${_ccPrettyDate(ev.event_at)}</span></div><div class="cc-event-meta">${_ccEsc(ev.actor || 'unknown')} · ${_ccEsc(ev.actor_role || 'staff')}${where ? ' · ' + _ccEsc(where) : ''}</div>${diff}</div>`;
     }
 
     /* Import the credentials clients already gave us at onboarding.
@@ -1742,7 +1804,7 @@ import { svTrialFromSave, svTrialOnChange } from './189-trial-reels-card.js';
         ov.className = 'cal-import-overlay open cc-sensitive-overlay';
         if (typeof ov.setAttribute === 'function') ov.setAttribute('data-backdrop-dismiss', '');
         ov.innerHTML = `<div class="cal-import-modal cc-modal-wide" role="dialog" aria-modal="true">
-            <div class="cal-import-head"><button class="cal-import-x" type="button" id="ccObClose">&times;</button><h3>Import from onboarding</h3><p>Credentials clients entered on the onboarding form. Nothing is saved until you press Import, and everything imported is marked <strong>needs review</strong>.</p></div>
+            <div class="cal-import-head"><button class="cal-import-x" type="button" id="ccObClose">&times;</button><h3>Import from onboarding</h3><p>${window.svPhoneNew?.() ? 'Logins clients typed in the onboarding form. Each one gets the mark To check.' : `Credentials clients entered on the onboarding form. Nothing is saved until you press Import, and everything imported is marked <strong>needs review</strong>.`}</p></div>
             <div class="cal-import-body"><div class="cal-import-progress" id="ccObBody">Reading onboarding submissions...</div></div>
             <div class="cal-import-foot"><span class="cc-ob-summary" id="ccObSummary"></span><button class="cal-import-btn-ghost" type="button" id="ccObAllBtn" disabled onclick="_ccObAll(true)">Select all</button><button class="cal-import-btn-ghost" type="button" id="ccObNoneBtn" disabled onclick="_ccObAll(false)">Select none</button><button class="cal-import-btn-primary" type="button" id="ccObImportBtn" disabled>Import selected</button></div>
         </div>`;
@@ -1804,7 +1866,7 @@ import { svTrialFromSave, svTrialOnChange } from './189-trial-reels-card.js';
             body.innerHTML = '<div class="cc-empty">' + _ccEsc((e && e.message) || 'Could not read onboarding.') + '</div>';
             return;
         }
-        if (!groups.length) { body.innerHTML = '<div class="cc-empty">Nothing importable found.</div>'; return; }
+        if (!groups.length) { body.innerHTML = '<div class="cc-empty">' + (window.svPhoneNew?.() ? 'No new logins to import.' : 'Nothing importable found.') + '</div>'; return; }
 
         const chosen = new Set();
         groups.forEach((g, gi) => g.rows.forEach((r, ri) => { if (_ccOnboardingRowUsable(r)) chosen.add(gi + ':' + ri); }));
@@ -2880,7 +2942,7 @@ import { svTrialFromSave, svTrialOnChange } from './189-trial-reels-card.js';
             }
             const selected = wrap.querySelector('.kasper-more-item.active .kasper-tab-label-full');
             const title = selected ? selected.textContent : (wrap.querySelector('.kasper-title')?.textContent || 'Client Credentials');
-            if (heading.firstChild.textContent !== title) heading.firstChild.textContent = title;
+            if (heading.firstChild.textContent !== title) { heading.firstChild.textContent = title; window.svpTell?.('place'); }   // the new phone interface (410) shows it in its header
             const actions = heading.lastChild;
             const more = wrap.querySelector('.kasper-more');
             if (more && more.parentNode !== actions) actions.append(more);

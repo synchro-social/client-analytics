@@ -1,0 +1,97 @@
+        /* THE NEW PHONE INTERFACE: Month and Week (425). A row of the month is as high as the phone allows, so the chosen
+           day's first post shows under it; 44px at least. */
+        #svp .svp-calmonth { container-type: size; }
+        #svp .svp-mw-zone, #svp .svp-mw-week { touch-action: pan-y; }
+        #svp .svp-mw-head { flex: none; display: flex; align-items: center; width: 100%; max-width: 480px; height: 48px; margin: 0 auto; padding: 0 10px 0 18px; }
+        #svp .svp-mw-head h2 { flex: 1; font-size: 27px; line-height: 1.2; font-weight: 800; letter-spacing: -.02em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        #svp .svp-mw-head button { flex: none; min-width: 44px; height: 44px; display: grid; place-items: center; }
+        #svp .svp-mw-head [data-m=now] { padding: 0 8px; font-size: 15px; font-weight: 600; color: var(--svp-soft); }
+        #svp .svp-mw-dow, #svp .svp-mw-grid { display: grid; grid-template-columns: repeat(7, 1fr); width: 100%; max-width: 480px; margin: 0 auto; padding: 0 calc(var(--svp-side) - 2px); }      /* a picture stands 2px inside its day */
+        @media (max-width: 359px) { #svp .svp-mw-dow, #svp .svp-mw-grid { padding: 0 8px; } }      /* a day stays 44px wide */
+        #svp .svp-mw-dow b { height: 30px; line-height: 28px; text-align: center; font-size: 13px; font-weight: 600; color: var(--svp-soft); }
+        #svp .svp-mw-box { position: relative; overflow: hidden; }
+        #svp .svp-calmonth .svp-mw-box { overflow: clip visible; }      /* a longer month goes under what follows it, not away in one step */
+        #svp .svp-mw-box > .is-side { position: absolute; left: 0; right: 0; top: 0; pointer-events: none; }
+        #svp .svp-mw-grid { grid-auto-rows: 60px; }
+        #svp .svp-mw-grid[data-n="4"] { grid-auto-rows: clamp(44px, calc((100cqh - 236px) / 4), 74px); }
+        #svp .svp-mw-grid[data-n="5"] { grid-auto-rows: clamp(44px, calc((100cqh - 236px) / 5), 74px); }
+        #svp .svp-mw-grid[data-n="6"] { grid-auto-rows: clamp(44px, calc((100cqh - 236px) / 6), 74px); }
+        #svp .svp-mw-day { position: relative; display: block; }
+        #svp .svp-mw-day::before { content: ''; position: absolute; inset: 0; border-radius: var(--svp-r2); }
+        #svp .svp-mw-day.is-sel::before { z-index: 2; box-shadow: inset 0 0 0 2.5px var(--svp-main); }
+        #svp .svp-mw-day .svp-pic { position: absolute; inset: 2px; border-radius: 8px; }
+        #svp .svp-mw-day .svp-pic img { object-position: 50% 42%; }
+        #svp .svp-mw-day.is-sel .svp-pic { inset: 3.5px; border-radius: 7.5px; }
+        #svp .svp-mw-day em { position: absolute; z-index: 1; left: 50%; top: 8px; min-width: 28px; height: 23px; margin-left: -14px; border-radius: 7px; font-style: normal; font-size: 15px; line-height: 23px; font-weight: 600; text-align: center; color: var(--svp-soft); }
+        #svp .svp-mw-day.has em { left: 2px; top: 2px; min-width: 27px; margin: 0; border-radius: 8px 0 8px 0; font-weight: 700; color: var(--svp-onpic); background: var(--svp-numb); }
+        #svp .svp-mw-day.has.is-sel em { left: 3.5px; top: 3.5px; border-radius: 7.5px 0 9px 0; }
+        #svp .svp-mw-day.is-now em, #svp .svp-mw-day.has.is-now em { font-weight: 700; color: var(--svp-onmain); background: var(--svp-main); }
+        #svp .svp-mw-day.is-bad em, #svp .svp-mw-day.is-bad.is-now em { color: var(--svp-page); background: var(--svp-bad); }
+        #svp .svp-mw-day small { position: absolute; z-index: 1; right: 6px; bottom: 6px; padding: 0 5px; border-radius: 6px; font-size: 12px; line-height: 18px; font-weight: 700; color: var(--svp-onpic); background: var(--svp-picbtn); }
+        #svp .svp-mw-day u { position: absolute; z-index: 1; left: 2px; right: 2px; top: 33px; text-decoration: none; text-align: center; font-size: 11px; line-height: 1.15; font-weight: 600; max-height: 2.3em; overflow: hidden; color: var(--svp-ink); }
+        #svp .svp-mw-day.has u { display: none; }
+        /* No picture yet, and an idea: a quiet tile with a sign in it. */
+        #svp .svp-mw-day .svp-pic svg, #svp .svp-mw-open .svp-pic > svg { position: absolute; inset: 0; margin: auto; color: var(--svp-soft); opacity: .75; }
+        #svp .svp-mw-day .svp-pic svg { top: auto; bottom: 12%; right: var(--mw-r, 0); }
+        #svp .svp-mw-day:has(small) { --mw-r: 46%; --mw-o: 0; }
+        /* Short phones have low tiles: one line of the day's name, and the small picture beside the number. */
+        @media (max-height: 760px) {
+            #svp .svp-mw-day u { top: 31px; white-space: nowrap; text-overflow: ellipsis; }
+            #svp .svp-mw-day .svp-pic svg { opacity: var(--mw-o, .75); inset: auto 4px 4px auto; width: 15px; height: 15px; }
+        }
+        /* Never ask for a [style] inside :has(): then every style a script writes, at every letter and every step of a finger, makes the browser work out the whole page again. */
+        #svp .svp-mw-idea { background: var(--svp-card); }
+        #svp .svp-mw-day:has(.svp-mw-idea) em, #svp .svp-mw-day:has(.svp-pic:not(.is-fog) svg) em { color: var(--svp-soft); background: none; }
+        #svp .svp-mw-day.is-now:has(.svp-pic:not(.is-fog) svg) em { color: var(--svp-onmain); background: var(--svp-main); }
+        #svp .svp-mw-day.is-bad:has(.svp-pic:not(.is-fog) svg) em { color: var(--svp-page); background: var(--svp-bad); }
+
+        #svp .svp-mw-text .svp-went { margin-top: 3px; font-size: 15px; }
+        #svp .svp-mw-pick { padding-top: 14px; }
+        #svp .svp-mw-name { min-height: 44px; padding: 0 var(--svp-side); font-size: 19px; font-weight: 700; color: var(--svp-soft); }
+        #svp .svp-mw-name button { display: flex; align-items: center; gap: 4px; max-width: 100%; height: 44px; }
+        #svp .svp-mw-name > span { display: block; line-height: 44px; }
+        #svp .svp-mw-name span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        #svp .svp-mw-name em { display: block; margin: -7px 0 8px; font-style: normal; font-size: 15px; line-height: 1.3; font-weight: 600; color: var(--svp-ink); overflow-wrap: anywhere; }
+        #svp .svp-mw-none p, #svp .svp-mw-nil { padding: 4px var(--svp-side) 14px; color: var(--svp-soft); }
+        #svp .svp-mw-adds { display: flex; gap: 10px; padding: 0 18px 10px; }
+        #svp .svp-mw-adds:empty { display: none; }
+        #svp .svp-mw-none .svp-main2 { width: auto; min-height: 46px; margin: 0; padding: 0 18px; font-size: 16px; }
+        #svp .svp-mw-void { padding: 10px 18px 14px; font-size: 19px; font-weight: 700; color: var(--svp-soft); }
+        #svp .svp-mw-open { display: flex; align-items: center; gap: 16px; width: 100%; min-height: 96px; padding: 5px 16px 5px var(--svp-side); }
+        #svp .svp-mw-open:disabled { opacity: 1; cursor: default; }
+        #svp button.svp-mw-open:active { background: var(--svp-press); }
+        #svp .svp-mw-open .svp-pic { flex: none; width: 64px; height: 84px; border-radius: var(--svp-r2); }
+        #svp .svp-mw-open > i { color: var(--svp-ink); }
+        #svp .svp-mw-text { flex: 1; display: grid; justify-items: start; gap: 8px; }
+        #svp .svp-mw-text b { max-width: 100%; font-size: 19px; line-height: 1.25; font-weight: 700; letter-spacing: -.01em; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; overflow-wrap: anywhere; }
+        #svp .svp-mw-text small { font-size: 15px; color: var(--svp-soft); }
+        #svp .svp-mw-row .svp-notsaved { width: auto; margin: -4px var(--svp-side) 4px 98px; }
+        #svp .svp-mw-end { padding-bottom: 14px; }
+        #svp .svp-mw-end .svp-row { padding: 0 16px 0 18px; font-size: 17px; font-weight: 600; color: var(--svp-soft); }
+
+        #svp .svp-calweek .svp-mw-box { flex: 1; min-height: 0; }
+        #svp .svp-mw-week { position: absolute; inset: 0; }
+        #svp .svp-mw-week section { padding-bottom: 8px; }
+        #svp .svp-mw-week section.is-none { padding: 0; }
+        #svp .svp-mw-week .svp-mw-name { font-size: 17px; }
+        #svp .svp-mw-week .is-now .svp-mw-name { color: var(--svp-ink); font-weight: 800; }
+
+        #svp .svp-mw-list p { padding: 6px var(--svp-side) 14px; color: var(--svp-soft); }
+        #svp .svp-mw-menu h3 { padding: 2px var(--svp-side) 4px; font-size: 16px; font-weight: 600; color: var(--svp-soft); }
+        #svp .svp-mw-menu .svp-row { min-height: 68px; }
+        #svp .svp-mw-menu .svp-row small { display: block; margin-top: 1px; font-size: 15px; line-height: 1.35; font-weight: 500; color: var(--svp-soft); white-space: normal; }
+        #svp .svp-mw-menu .svp-mw-open { min-height: 74px; }
+        #svp .svp-mw-menu .svp-mw-open .svp-pic { width: 48px; height: 64px; }
+        #svp .svp-mw-word .svp-box input:not([type=range]) { display: block; width: calc(100% - 2 * var(--svp-side)); height: 52px; margin: 2px var(--svp-side) 14px; padding: 0 15px; border-radius: var(--svp-r); background: var(--svp-second); }
+        #svp .svp-mw-kinds { display: flex; flex-wrap: wrap; gap: 8px; padding: 0 var(--svp-side) 14px; }
+        #svp .svp-mw-kinds button { height: 44px; padding: 0 15px; border-radius: var(--svp-r); font-size: 16px; font-weight: 600; background: var(--svp-second); }
+        #svp .svp-mw-kinds [aria-pressed=true] { color: var(--svp-onmain); background: var(--svp-main); }
+        #svp .svp-mw-word .svp-ask p { padding: 0; font-size: 14px; text-wrap: balance; }
+        html.sv-phone-new {
+            --svp-numb: rgba(24,24,27,.62);
+        }
+        @media (max-width: 374px) {
+            #svp .svp-mw-head h2 { font-size: 23px; }
+            #svp .svp-mw-open { gap: 13px; }
+            #svp .svp-mw-name { font-size: 17px; }
+        }

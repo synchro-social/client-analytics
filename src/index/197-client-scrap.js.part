@@ -105,7 +105,8 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         _cscBase.delete(pid);
         _cscRow(pid).then(row => { if (row && _cscSeen(row) === _cscSeen(post)) _cscKeepBase(row); }).catch(() => {});
         showConfirm('Scrap this clip?',
-            (n > 1 ? (n === 2 ? 'Both' : 'All ' + n) + ' versions of this trial reel' : 'The video, thumbnail and caption')
+            // The new phone interface says it without the board's own words.
+            window.svPhoneNew?.() ? 'It is taken off your calendar, and your team sees that. This cannot be undone.' : (n > 1 ? (n === 2 ? 'Both' : 'All ' + n) + ' versions of this trial reel' : 'The video, thumbnail and caption')
                 + ' will be marked N/A and taken off your calendar. Your team will see it. This cannot be undone.',
             () => {
                 // Asked again here: the card may have moved on while the box was open.

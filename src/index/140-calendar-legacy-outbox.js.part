@@ -2231,6 +2231,7 @@ import {
                     issue: url, nativeId,
                     legacyOnly: !!(meta && meta.linearOnly),
                     status: nativeStatus, sourceEditedAt: meta && meta.sourceEditedAt,
+                    expectedStatus: _writeUiNativeStatus(meta && meta.expectedStatus || ''),
                     requestId: _writeUiIntentId('calendar', 'status', [
                         meta && meta.post && meta.post.id, component, nativeStatus,
                         meta && meta.sourceEditedAt || Date.now()
@@ -3706,5 +3707,4 @@ export {
   _writeUiLegacySupersededSourceItem, _writeUiLegacySupersededTeamItem,
   _writeUiLegacyTargetWithLock, _writeUiPersistCanonicalCommentProjection,
   _writeUiQueueDeferredLegacyTweak, _writeUiRequestTweakMarkLocalStatus,
-  _writeUiRollbackRequestTweak, _writeUiScheduleDeferredLegacyTweak, svUrgentPingEditor
-};
+  _writeUiRollbackRequestTweak, _writeUiScheduleDeferredLegacyTweak, svUrgentPingEditor, _calSendKasperUrgentSlack, _calSendUrgentSlack, _calUrgentSentForCurrentRound };

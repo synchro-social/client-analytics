@@ -230,12 +230,26 @@ function loaderSource({ full, parts, lazy, clients, force }) {
                 });
             }
         } catch (e) {}
+        // The new phone interface draws every page a phone opens (002 decided before the first paint): its script travels
+        // with the others, not after them. It still runs last, through svArea.
+        try {
+            if (list === PARTS && LAZY.phone && self.svPhoneNew && self.svPhoneNew()) {
+                var phone = document.createElement('link');
+                phone.rel = 'preload';
+                phone.as = 'script';
+                phone.href = '/' + LAZY.phone;
+                document.head.appendChild(phone);
+            }
+        } catch (e) {}
         for (var i = 0; i < list.length; i++) document.write('<script src="/' + list[i] + '"><\\/script>');
         document.write('<script>(' + function () {
             try {
                 var want = self.__svLoad.files, ran = self.__svParts || [], key = 'syncview_split_reload';
                 for (var i = 0; i < want.length; i++) {
                     if (ran.indexOf(want[i]) === -1) {
+                        // The new phone interface has drawn its first screen already: it says so there, asks for the file
+                        // again, and reads the page again only when that can be had (030, svpEarly.lost).
+                        if (self.svpEarly && self.svPhoneNew && self.svPhoneNew()) { self.svpEarly.lost(want[i]); return; }
                         if (!sessionStorage.getItem(key)) { sessionStorage.setItem(key, '1'); location.reload(); }
                         return;
                     }
@@ -245,6 +259,33 @@ function loaderSource({ full, parts, lazy, clients, force }) {
         } + ')();<\\/script>');
     })();
 `;
+}
+
+/*
+ * THE NEW PHONE INTERFACE'S FIRST FILE (002-phone-switch.html.part).
+ *
+ * Its styles and its first script have to be there before the first paint, but only on a phone that has it. So a split
+ * build takes them out of the page into js/sv-phone-start-<hash>.js: every *-phone-*.css.part, and what stands between
+ * the "phone-start" comments of the page. The page names the file in one slot; 002 asks for it when its switch says
+ * yes, and nobody else downloads it. A build in one file (split.json off) keeps everything in the page, where it works
+ * the same.
+ */
+const PHONE_SLOT = '%SV_PHONE_START%';
+function phoneStart(outputs, entries, bufs, minify) {
+  let page = outputs.get('index.html').toString('utf8');
+  const css = entries.flatMap((e, i) => (/-phone-.*\.css\.part$/.test(e) ? [bufs[i].toString('utf8')] : []));
+  for (const part of css) {
+    if (page.split(part).length !== 2) throw new Error('index-split: the page does not hold each phone style part once');
+    page = page.replace(part, () => '');
+  }
+  const code = [];
+  page = page.replace(/[ \t]*\/\* phone-start \*\/\n([\s\S]*?)[ \t]*\/\* \/phone-start \*\/\n/g, (all, body) => { code.push(body); return ''; });
+  if (!css.length || !code.length || page.includes('phone-start */') || page.split(PHONE_SLOT).length !== 2) throw new Error('index-split: the phone interface\'s styles, its "phone-start" comments or its one slot are missing');
+  let body = Buffer.from(`(function () { var css = document.createElement('style'); css.textContent = ${JSON.stringify(css.join(''))}; document.currentScript.after(css); })();\n${code.join('')}`);
+  if (minify) body = minifyScript(body);
+  const name = `${JS_DIR}/sv-phone-start-${hash(body)}.js`;
+  body = Buffer.concat([body, Buffer.from(`\n;(self.__svParts || (self.__svParts = [])).push(${JSON.stringify(name)});\n`)]);     // its last line, as in every script file: a later publish knows it is whole by it (pages-keep-files.js)
+  return new Map([...outputs, ['index.html', Buffer.from(page.replace(PHONE_SLOT, name))], [name, body]]);
 }
 
 /*
@@ -276,4 +317,4 @@ function stampBuild(page) {
   };
 }
 
-module.exports = { CONFIG_FILE, JS_DIR, BUILD_SLOT, VERSION_FILE, readSplitConfig, buildOutputs, stampBuild };
+module.exports = { CONFIG_FILE, JS_DIR, BUILD_SLOT, VERSION_FILE, readSplitConfig, buildOutputs, phoneStart, stampBuild };

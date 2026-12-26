@@ -87,9 +87,10 @@ import { svDatesFollow } from './199-dates-follow.js';
         if (!_calStaffPhoneActive()) return;
         const root = document.getElementById('calView');
         if (!root || _calStaffPhoneState) return;
+        root.setAttribute('data-pocket-staff-phone', 'calendar');
+        if (document.documentElement.classList.contains('svp-own')) return;   // the new phone interface (400) covers this page and has its own menus; the mark stays, windows over it are styled by it
         const state = { root, moved: [], observer: null, kebab: null };
         _calStaffPhoneState = state;
-        root.setAttribute('data-pocket-staff-phone', 'calendar');
         const heading = document.createElement('div');
         heading.className = 'pocket-staff-cal-heading';
         heading.innerHTML = '<h1>Calendar</h1><button type="button" data-staff-menu="tabs" aria-haspopup="dialog">Tabs <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 7 5 5 5-5"/></svg></button><button type="button" data-staff-menu="more" aria-haspopup="dialog" aria-label="More options"><svg viewBox="0 0 20 20" fill="currentColor" aria-hidden="true"><circle cx="4" cy="10" r="1.7"/><circle cx="10" cy="10" r="1.7"/><circle cx="16" cy="10" r="1.7"/></svg></button>';
@@ -833,10 +834,16 @@ import { svDatesFollow } from './199-dates-follow.js';
         else mid.appendChild(node);
     }
 
+    // The new phone interface (420) covers this page: coming back to the same client, the page that stood here goes back as
+    // it was. Drawing and measuring it anew held a slow phone for a quarter of a second, for something nobody sees.
+    let _calShellKept = null;
     function _calRenderShell() {
         _calStaffPhoneRestore();
         const view = document.getElementById('calView');
         if (!view) return;
+        const keep = globalThis.svPhoneNew?.() && !_isClientLink && calState.client && !calState.embedded && !calState.selectMode ? calState.client + '|' + (_syncviewStaffIdentityForHeaders()?.member?.id || '') : '';
+        if (keep && _calShellKept?.keep === keep && !_calShellKept.view.isConnected) return view.replaceWith(_calShellKept.view);
+        _calShellKept = keep ? { keep, view } : null;
         svRsToolsDrop();   // the client link's new header holds the old bar's tools (188); this shell draws fresh ones
         if (_calPhoneShells.has(view)) {
             const nativeTabs = view.querySelector('.view-tab-toggle');
@@ -1004,7 +1011,7 @@ import { svDatesFollow } from './199-dates-follow.js';
             case 'channel_archived':
                 return 'This client\'s Slack channel is archived, so nothing was sent.';
             case 'no_slack_channel':
-                return 'This client has no private Slack channel on the roster yet, so there is nowhere to send this.';
+                return window.svPhoneNew?.() ? 'This client has no Slack channel yet, so there is nowhere to send this.' : 'This client has no private Slack channel on the roster yet, so there is nowhere to send this.';
             case 'review_token_missing':
                 return 'This client has no review link yet. Use "Copy client link" once to create it, then try again.';
             case 'sending_not_enabled':
@@ -1030,6 +1037,7 @@ import { svDatesFollow } from './199-dates-follow.js';
             case 'network':
                 return 'Could not reach the server. Check your connection and try again.';
             default:
+                if (window.svPhoneNew?.()) return 'The message was not sent. Look in the Slack channel, then try again.';
                 return code ? 'Could not send the alert (' + code + ').' : 'Could not send the alert (HTTP ' + status + ').';
         }
     }
@@ -1169,11 +1177,11 @@ import { svDatesFollow } from './199-dates-follow.js';
         }
         if (_notifyClient.error) body += '<p class="nc-alert" role="alert">' + _calEsc(_notifyClient.error) + '</p>';
         const canSend = !!st && !_notifyClient.loading && st.has_channel && st.link_ready && st.sending_enabled;
-        const sendLabel = busy === 'send' ? svBusyHtml('Sending…') : _calEsc(st && st.recent ? 'Send anyway' : _notifyClientTicked().length ? 'Send reminder' : 'Send alert');
+        const sendLabel = busy === 'send' ? svBusyHtml('Sending…') : _calEsc(st && st.recent ? 'Send anyway' : _notifyClientTicked().length ? 'Send reminder' : globalThis.svPhoneNew?.() ? 'Notify' : 'Send alert');
         dlg.innerHTML = `<h2 id="notifyClientTitle">Notify ${who}</h2>
             ${body}
             <div class="nc-actions">
-                <button type="button" class="nc-cancel" data-nc-act="close"${busy ? ' disabled' : ''}>Cancel</button>
+                <button type="button" class="nc-cancel" data-nc-act="close"${busy ? ' disabled' : ''}>${globalThis.svPhoneNew?.() ? 'Not now' : 'Cancel'}</button>
                 <button type="button" class="nc-send" data-nc-act="send"${canSend && !busy ? '' : ' disabled'}>${sendLabel}</button>
             </div>`;
         const list = dlg.querySelector('.nc-list');
@@ -1733,6 +1741,7 @@ import { svDatesFollow } from './199-dates-follow.js';
                     </div>
                 </div>
             </div>`;
+        if (document.documentElement.classList.contains('svp-own')) return;   // nobody sees the strip under the new phone interface (400): no measuring
         _calScrollTabStripToActive('calTabsScroll');
         _calUpdateTabScroll('calTabsScroll');
     }
@@ -2731,6 +2740,8 @@ import { svDatesFollow } from './199-dates-follow.js';
         ['pointerup', 'pointercancel', 'dragend', 'blur'].forEach(n => (n === 'blur' ? window : document).addEventListener(n, _calPressEnd, true));
     }
     function _calRenderBody(opts) {
+        // The new phone interface (420) draws the Calendar itself: it is told, and the hidden board is not painted.
+        if (window.svpTell?.('cal', opts)) { svNotesStatusSync(); return opts?.patchOnly ? true : undefined; }
         svNotesStatusSync();   // the video window over the board (198), also while the pointer holds the board's own paint
         const drawn = _calRenderBoard(opts);
         window.svCalMarkDraw?.();   // the mark on the card a link or "Open in Sheet" pointed at (199)
@@ -3169,7 +3180,7 @@ import { svDatesFollow } from './199-dates-follow.js';
             });
         });
     }
-    function _calDayWords(iso) { return _calParseIso(iso).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' }); }
+    function _calDayWords(iso) { return globalThis.svPhoneDay?.(iso, { weekday: 1 }) || _calParseIso(iso).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' }); }
     function _calMovePostToDate(id, iso, undo) {
         // Check permissions again at release, including calls from outside the grid.
         if (!_calCanDragCards()) return;
@@ -3202,7 +3213,9 @@ import { svDatesFollow } from './199-dates-follow.js';
         _calPendingEdits[id].scheduled_date = iso;
         _calRenderBody();
         const saved = _calFlushCardSave(id), name = String(post.name || '').trim() || 'The post';
-        const words = name + (iso ? ' moved to ' + _calDayWords(iso) : ' has no date again'), back = () => _calMovePostToDate(id, from, true);
+        const words = window.svPhoneNew?.() && iso ? 'Moved to ' + _calDayWords(iso) : name + (iso ? ' moved to ' + _calDayWords(iso) : ' has no date again'), slug = calClientSlug(calState.client), move = () => _calMovePostToDate(id, from, true);
+        // In the new phone interface also when it is not saved yet, or another client is open (413).
+        const back = () => globalThis.svpTell?.('undo', { slug, ids: [id], sets: [{ set: { scheduled_date: iso }, was: { scheduled_date: from } }], stage: p => String(p.scheduled_date || '').slice(0, 10) === iso && (move(), true) }) || move();
         showToast(words, undo ? {} : { actionLabel: 'Undo', onAction: back });
         if (!undo) svDatesFollow([{ id, from, to: iso }], saved, words, back);   // a due date left behind (199)
         // Not saved: it is back on its old day and says so itself.
@@ -5355,7 +5368,7 @@ import { svDatesFollow } from './199-dates-follow.js';
             'Add the missing ' + label + '?',
             'This creates the ' + label + ' for this post, in the same batch as its '
                 + (target === 'graphic' ? 'video' : 'thumbnail')
-                + ', and attaches it to this card. It shows in SyncLinear too.',
+                + (globalThis.svPhoneNew?.() ? '. It shows up in SyncLinear too.' : ', and attaches it to this card. It shows in SyncLinear too.'),
             () => { _calFillComponentSubmit(pid, target, team, label, siblingId, clientSlug, identity); },
             'Add ' + label);
     }
@@ -6136,5 +6149,4 @@ export {
   _calThumbnailFolderUrl, _calTitleRowHtml, _calUpdateTabScroll, _calVideoIsBots, _kcardHarvestThumbs,
   _kcardRestoreThumbs, _kcardReuseThumbInto, _thumbAdoptPersistedRevision,
   _thumbCompareClose, _thumbCompareScheduleAvailability, _thumbCompareSlotHtml, _thumbRefreshChangedCards,
-  onCalMonthFilterChange, onCalTabClick, onCalViewChange
-};
+  onCalMonthFilterChange, onCalTabClick, onCalViewChange, _calMovePostToDate, _calNextBlankId, _calFilesEnsurePlans, _calLinkLabel, _calFilesPlanUrl, _calFillComponent, _calFillSiblingId, _calFrameFolderEnsure, _calWorkEnsure, _thumbCompareEligiblePost, _thumbCompareOpen, _calFolderOf };

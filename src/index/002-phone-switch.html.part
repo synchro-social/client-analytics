@@ -1,0 +1,261 @@
+    <script>
+    /* THE NEW PHONE INTERFACE, its switch and its Back button (parts 400 to 480, session Phone Redesign, 2026-12-24).
+       Before the first paint, so a phone that has it never shows the old page first. Off for everyone unless
+         - this browser asked for it: ?phone=new (kept here; ?phone=old goes back, ?phone=auto forgets the choice), or
+         - the switch phone_ui_v1 named this person or client the last time it was read (400 keeps that answer here).
+       Decided once, here, for as long as this page is open: the live switch, a choice made in another tab, or a store that
+       lost its key count from the next opening, so nothing changes under a person's hands. Only the width of the window
+       still counts at once. The person's own choice is kept twice, in the store and in a cookie: one brings back the other.
+       The key leaves the address at once: a client link refuses any key it does not know.
+       Who does not have it downloads none of it: the build (scripts/index-split.js, phoneStart) takes its styles and the
+       lines between "phone-start" and "/phone-start" here and in 030 out of the page and into one file, FILE. A phone that
+       has it asks for that file now and runs it at the end of the head (030), still before the first paint. The page
+       waits for it there, white: after 4 s it is read again without it (LATE) and the old page opens, until the next time. */
+    (function () {
+        var de = document.documentElement, KEY = 'sv-phone-ui', SEEN = 'sv-phone-ui-seen', cur = false, mine = '';
+        var FILE = '%SV_PHONE_START%', head = true, asked = null, LATE = 'sv-phone-late', late = false;
+        try { late = sessionStorage.getItem(LATE) === '1'; sessionStorage.removeItem(LATE); } catch (e) {}
+        function keep(v) {
+            mine = v;
+            try { document.cookie = KEY + '=' + v + ';path=/;SameSite=Lax;max-age=' + (v ? 31536000 : 0); } catch (e) {}
+            try { if (v) localStorage.setItem(KEY, v); else localStorage.removeItem(KEY); } catch (e) {}
+        }
+        try { mine = localStorage.getItem(KEY) || ''; } catch (e) {}
+        try { var also = (/(?:^|; )sv-phone-ui=(new|old)/.exec(document.cookie) || [])[1] || ''; if ((mine || also) && mine !== also) keep(mine || also); } catch (e) {}
+        try {
+            var q = /[?&]phone=([^&]*)/.exec(location.search);
+            if (q) {
+                keep(q[1] === 'new' || q[1] === 'old' ? q[1] : '');
+                // Gone back: where its screens stood goes too. Words not sent and changes not saved stay.
+                if (q[1] !== 'new') { ['svp_place', 'sv-phone-today-place', 'sv-phone-review-at'].forEach(function (k) { sessionStorage.removeItem(k); }); localStorage.removeItem('sv-phone-today'); }
+                var rest = location.search.replace(/([?&])phone=[^&]*(&|$)/, function (m, a, b) { return b ? a : ''; });
+                history.replaceState(history.state, '', location.pathname + rest + location.hash);
+            }
+        } catch (e) {}
+        var mq = window.matchMedia ? window.matchMedia('(max-width: 767px), (max-height: 500px) and (pointer: coarse)') : null;   // also the same phone held sideways
+        var who = /[?&](c|t)=/.test(location.search) ? '-client' : '';
+        var yes = !late && (function () {
+            if (/[?&](v=(sample-reviews|samples)|sxr=1)(&|$)/.test(location.search)) return false;   // a client's samples keep their page
+            if (/[?&](onboarding|intake|onboarding_view)=/.test(location.search) || /^\/(intake|onboarding\/)/.test(location.pathname)) return false;
+            try { return mine ? mine === 'new' : localStorage.getItem(SEEN + who) === '1'; } catch (e) { return false; }
+        })();
+        /* Put on the home screen, it is an app of its own: an iPhone gives that empty storage and no address bar. So the
+           choice made in this browser goes along in the address the icon starts from (the manifest). Not for who only the
+           live switch names, or it could not switch them off again, and not on a client's link: that address is its key. */
+        function icon(on) {
+            if (!on) { document.querySelectorAll('[data-svp-icon]').forEach(function (e) { e.remove(); }); return; }
+            if (who || document.querySelector('link[rel=apple-touch-icon]')) return;
+            document.head.insertAdjacentHTML('beforeend', '<link data-svp-icon rel="apple-touch-icon" href="/syncview-favicon.png"><meta data-svp-icon name="apple-mobile-web-app-title" content="SyncView">' + (mine === 'new' ? '<link data-svp-icon rel="manifest" href="/nav-icons/phone-app.webmanifest">' : ''));
+        }
+        /* Is its first file here? In a window made narrow it is fetched first, but never before the page itself is complete:
+           a file that hangs would keep that from ending. It did not come with the page: then not in this opening. */
+        function ready() {
+            if (head || window.svpStep) return true;
+            if (cur) return yes = false;
+            if (asked) return false;
+            if (document.readyState !== 'complete') { asked = true; window.addEventListener('load', function () { asked = null; window.svPhoneNewSync(); }); return false; }
+            asked = document.createElement('script');
+            asked.onload = asked.onerror = function () { asked = null; if (window.svpStep) window.svPhoneNewSync(); };
+            asked.src = '/' + FILE;
+            document.getElementById('svPhoneStart').after(asked);
+            return false;
+        }
+        // 030 calls this at the end of the head, after the app's own styles.
+        window.svPhoneNewStart = function () {
+            head = false;
+            if (!cur || window.svpStep) return;
+            document.write('<script src="/' + FILE + '"><\/script>');
+            setTimeout(function () { if (!window.svpStep && !document.body) try { sessionStorage.setItem(LATE, '1'); location.reload(); } catch (e) {} }, 4000);
+        };
+        window.svPhoneNew = function () { return cur; };
+        window.svPhoneNewListed = function (on) { try { if (on) localStorage.setItem(SEEN + who, '1'); else localStorage.removeItem(SEEN + who); } catch (e) {} };
+        window.svPhoneNewSync = function () {
+            var on = yes && !!mq && mq.matches && ready(), was = cur;
+            cur = on;
+            // Edge to edge, so the bar and the sheets can keep clear of an iPhone's bottom line themselves.
+            var vp = document.querySelector('meta[name=viewport]');
+            if (vp && on !== /viewport-fit/.test(vp.content)) vp.content = on ? vp.content + ', viewport-fit=cover' : vp.content.replace(', viewport-fit=cover', '');
+            // Look 'As phone' (450): the kept theme follows the phone before the first paint reads it (005).
+            if (on) try { if (localStorage.getItem('sv-phone-theme') === 'phone') { if (window.matchMedia('(prefers-color-scheme: dark)').matches) localStorage.setItem('syncview_theme', 'dark'); else localStorage.removeItem('syncview_theme'); } } catch (e) {}
+            if (on || was) icon(on);
+            if (on) de.classList.add('sv-phone-new'); else if (was) de.classList.remove('sv-phone-new', 'svp-own');
+            if (on !== was) window.dispatchEvent(new Event('sv-phone-new'));
+        };
+        window.svPhoneNewSync();
+        if (!cur) try { if (history.state && history.state.svp) history.replaceState(Object.assign({}, history.state, { svp: 0, at: null }), ''); } catch (e) {}   // a step of it, come back to
+        if (cur && !/^%/.test(FILE)) document.head.insertAdjacentHTML('beforeend', '<link rel="preload" as="script" href="/' + FILE + '">');
+        if (late) window.addEventListener('load', function () { fetch('/' + FILE).catch(function () {}); });   // here for the next opening
+        if (mq && mq.addEventListener) mq.addEventListener('change', window.svPhoneNewSync);
+
+        /* The app tells the new interface what changed; it answers true when it draws that itself. The page being opened, or
+           opened before the new screens are here, is theirs too: drawn under them it would only cost time, and its pictures data. */
+        var OWN = { cal: 'calendar', today: 'today', msg: 'messages' };
+        window.svpHear = [];
+        window.svpTell = function (kind, d) {
+            if (!cur) return false;
+            var mine = false;
+            for (var i = 0; i < window.svpHear.length; i++) try { if (window.svpHear[i](kind, d) === true) mine = true; } catch (e) { setTimeout(function () { throw e; }); }
+            return mine || !!OWN[kind] && OWN[kind] === de.getAttribute('data-sv-page');
+        };
+    })();
+    /* phone-start */
+    (function () {
+        var de = document.documentElement;
+        // The app's letters, as kept at an earlier opening (410): Google's come after the first picture, and every word changed then.
+        try {
+            var css = JSON.parse(localStorage.getItem('sv-phone-letters')).css, sheet = document.createElement('style'), file = document.createElement('link');
+            file.rel = 'preload'; file.as = 'font'; file.crossOrigin = ''; file.href = /url\(["']?([^)"']+)/.exec(css)[1];
+            sheet.textContent = css;
+            document.head.append(file, sheet);
+        } catch (e) {}
+        // The small dots of a hidden box, for the two signs a browser draws them with (028g, "Hidden words").
+        try {
+            var dots = new window.FontFace('SV Dots', 'url(data:font/woff2;base64,d09GMgABAAAAAAFQAAoAAAAAApAAAAEKAAEAAAAAAAAAAAAAAAAAAAAAAAAAAAAABmAAPAo8TwE2AiQDBgsGAAQgBWAHIBvqAQA+DPBkjr1qJq4ItD3YJvcJVHMQ+urG78yIKH6vm713CaVUiVDYLh3dIZQiEoRD/sGbO/YCDvX7OQ9LSyTzc0mrvtKTGZKnAUSkpjZAidGzMspPE6iwlEnS1snx9XCiADHRQKwt8TxMLIHcxhCPU/QIjdMWo54zmGniN13DXQtc5y1M0Zt+AOoYxTUoDOwbgn3tBnMtasWnifzpYjEBQIFGsI1dQAOy7Q1dZJIfOCovnaV7zc5OtICU/rdkq395jD/43S/kekvkw1AgHDmonvX6EABA6hnwCaJsCygAALRbAbGEgLJkyZBeEZs2OyqcX79+zl5ffkpdT6ETPcvUKjKHpxEzlDAD)', { unicodeRange: 'U+2022, U+25CF' });
+            document.fonts.add(dots); dots.load().catch(function () {});
+        } catch (e) {}
+        /* Phone Back. Every sheet or page of the new interface is one step: Back closes the top one and nothing else hears it.
+           The steps on screen (stack) and the steps in the browser (history.state.svp) are brought together by even(), one
+           move at a time, because history.back() is only finished when its popstate arrives. The app's own state is kept in
+           every step: a client link without it shows "link isn't valid" on the way back.
+           A step may say what is open on it (history.state.at: a post, a conversation), so a reload, or Forward, can open it
+           again: until then its place in the stack is held (lost, waits). at.whole: the page itself is the step (a post or a
+           conversation opened on Today), so one Back is Today again. */
+        var stack = [], moving = 0, then = [], waits = null, flat = false, shut = 0;
+        function depth() { return (history.state && history.state.svp) || 0; }
+        function whole() { return !!(depth() && history.state.at && history.state.at.whole); }
+        function lost() {}
+        function note(more) { put.call(history, Object.assign({}, history.state, more), '', location.href); }
+        function even() {
+            if (moving) return;
+            var d = depth(), page = flat && whole();
+            if (d > (page ? 1 : stack.length)) { go((page ? 1 : stack.length) - d); return; }
+            flat = false;
+            if (page) { note({ svp: 0, at: null }); d = 0; }     // left for good: it is a page like any other
+            while (d < stack.length) { d++; push.call(history, Object.assign({}, history.state, { svp: d }, stack[d - 1].at && { at: stack[d - 1].at }), '', location.href); }
+            while (then.length && !moving) then.shift()();
+        }
+        function go(n) { moving = setTimeout(landed, 600); history.go(n); }
+        function pop(how, slid) { var f = stack.pop(); if (f === waits) waits = null; f(how, slid); }
+        function landed() { clearTimeout(moving); moving = 0; even(); }
+        // Steps the browser has and the screen does not: 410 opens again what they say, or lets them go.
+        function again() { if (!window.svPhoneNew()) return note({ svp: 0, at: null }); while (stack.length < depth()) stack.push(lost); setTimeout(function () { window.svpTell('again'); }, 0); }
+        /* The app goes somewhere by itself while a box of an old page (480) is the top step: the app's place takes over that
+           step, so Back leads to the page and not to a box that is gone. During our own move back it waits for that. */
+        var push = history.pushState, put = history.replaceState;
+        history.pushState = function (state) {
+            var top = stack[stack.length - 1], all = [].slice.call(arguments);
+            if (moving) { then.push(function () { history.pushState.apply(history, all); }); return; }
+            if (!top || !top.old) { push.apply(history, all); return; }
+            stack.pop();
+            all[0] = Object.assign({}, state, { svp: 0 });
+            history.replaceState.apply(history, all);
+            setTimeout(function () { top('push'); even(); }, 0);
+        };
+        // The app writes its address anew while something is open: the step stays a step.
+        history.replaceState = function (state) {
+            var all = [].slice.call(arguments), was = history.state;
+            if (stack.length && was && was.svp && !(state && 'svp' in state)) all[0] = Object.assign({}, state, { svp: was.svp, at: was.at });
+            put.apply(history, all);
+        };
+        var win = window;
+        win.addEventListener('popstate', function (e) {
+            var n = (e.state && e.state.svp) || 0, nav = e.state && e.state.nav, here = de.getAttribute('data-sv-page'), stay = !nav || nav === here, now = performance.now();
+            // Our own move. When it led to another page (at.whole) the app draws that page, unless we go elsewhere at once.
+            if (moving) { if (stay || then.length) e.stopImmediatePropagation(); landed(); return; }
+            if (!window.svPhoneNew()) return;
+            // Did the browser slide the page away itself (an iPhone's swipe from the edge)? Then ours goes at once: no second movement (450).
+            var slid = !!window.svpStep.slid && window.svpStep.slid(e);
+            // A Back while something is still closing, by a Back before it or by a tap: it was meant for that. Stay where that led.
+            if (shut && !stay && !stack.length && (now - shut < 340 || document.querySelector('#svp > [data-gone]'))) { shut = 0; e.stopImmediatePropagation(); go(1); return; }
+            if (stack.length && n < stack.length) {
+                shut = now;
+                if (stay) e.stopImmediatePropagation();
+                while (stack.length > n) pop('back', slid);
+                even();
+            } else if (n > stack.length) { if (stay) e.stopImmediatePropagation(); again(); }   // Forward onto a closed step
+            else if (!n && stay && window.svpStep.other && window.svpStep.other(e)) e.stopImmediatePropagation();        // the same page with another client (450)
+        }, true);
+        window.svpStep = {
+            // at: what is open on this step, when it can be opened again
+            open: function (close, at) {
+                var held = waits, page = whole();
+                close.at = at; waits = null;
+                if (held && !at) held('open');                   // something else is opened meanwhile
+                if (held && (at || !page)) { stack[0] = close; note({ at: at ? Object.assign({}, history.state.at, at) : null }); return; }
+                if (held) { stack = []; note({ svp: 0, at: null }); }
+                stack.push(close); even();
+            },
+            // close(from): the top step, or every step above and including that one
+            close: function (from) { var i = from ? stack.indexOf(from) : stack.length - 1; if (i < 0) return; shut = performance.now(); while (stack.length > i) pop('close'); even(); },
+            // go somewhere else only when every step is closed in the browser too
+            leave: function (fn) { flat = true; while (stack.length) pop('leave'); then.push(fn); even(); },
+            // the top step alone, by a finger or a button of ours. With nothing open nothing happens: only the phone's own Back leaves a page
+            back: function () { if (stack.length) { pop('back'); even(); } },
+            top: function () { return stack[stack.length - 1]; },
+            size: function () { return stack.length; },
+            // The page just opened is itself the step of what comes on it. gone(how): the person did not wait for it.
+            whole: function (at, gone) { stack.push(waits = gone); note({ svp: 1, at: Object.assign({ whole: true }, at) }); },
+            // The steps without anything on screen: the lowest is held for what opens again (gone, see whole), the others go.
+            held: function (gone) { var i = stack.indexOf(lost); if (i < 0) return; if (gone && !i) stack[i++] = waits = gone; stack.length = i; if (!i) flat = true; even(); }
+        };
+        try { if (depth()) { again(); } } catch (e) {}
+    })();
+    /* The page itself never scrolls on a phone: Safari pulls it to refresh, bounces it, and makes its address bar grow and
+       shrink with it. The body scrolls inside it (025). The old pages ask the window where they stand: they get the
+       body's answer, so not one of them had to change. */
+    (function () {
+        var win = window, doc = document, on = function () { return win.svPhoneNew() && doc.body; };
+        if (!Object.getOwnPropertyDescriptor(win, 'scrollY')) return;
+        ['scrollY', 'pageYOffset'].forEach(function (k) {
+            var own = Object.getOwnPropertyDescriptor(win, k);
+            Object.defineProperty(win, k, { configurable: true, get: function () { return on() ? doc.body.scrollTop : own.get.call(win); }, set: own.set });
+        });
+        ['scrollTo', 'scroll', 'scrollBy'].forEach(function (k) {
+            var own = win[k];
+            win[k] = function () { var b = on(); return b ? b[k].apply(b, arguments) : own.apply(win, arguments); };
+        });
+        Object.defineProperty(doc, 'scrollingElement', { configurable: true, get: function () { return on() || doc.documentElement; } });
+        /* The browser puts a page back where it stood after Back and after a reload, but only when the page itself scrolls:
+           so here by address. The app fills its pages late: tried for a moment, until a finger comes. */
+        var places = {}, stand = null, KEY = 'svp_stood';
+        function put(y, ms) {
+            var me = stand = {}, end = performance.now() + ms;
+            (function go() {
+                if (stand !== me) return;
+                if (on() && doc.body.scrollTop !== y) doc.body.scrollTop = y;
+                if (performance.now() < end) requestAnimationFrame(go); else stand = null;
+            })();
+        }
+        doc.addEventListener('scroll', function (e) {
+            if (e.target !== doc.body || !on()) return;
+            if (!stand) places[location.href] = doc.body.scrollTop;
+            doc.dispatchEvent(new Event('scroll', { bubbles: true }));
+        }, { capture: true, passive: true });
+        win.addEventListener('popstate', function () { var y = places[location.href]; if (y && on() && Math.abs(y - doc.body.scrollTop) > 1) put(y, 1500); }, true);
+        ['touchstart', 'wheel', 'keydown'].forEach(function (k) { win.addEventListener(k, function () { stand = null; }, { capture: true, passive: true }); });
+        win.addEventListener('pagehide', function () { try { sessionStorage.setItem(KEY, JSON.stringify([location.href, on() ? doc.body.scrollTop : 0])); } catch (e) {} });
+        try {
+            var last = JSON.parse(sessionStorage.getItem(KEY)), how = performance.getEntriesByType('navigation')[0];
+            if (last && last[1] && last[0] === location.href && how && how.type !== 'navigate') put(last[1], 4000);
+        } catch (e) {}
+        /* Where nothing can scroll up or down (a header, the bar, a short list) a finger would still take hold of the page. */
+        var from = null;
+        function room(e) {
+            for (var path = e.composedPath(), i = 0; i < path.length && path[i] !== doc.documentElement; i++) {
+                var el = path[i], css = el.nodeType === 1 && getComputedStyle(el);
+                if (!css) continue;
+                if (el.type === 'range' || el.scrollHeight > el.clientHeight + 1 && /auto|scroll/.test(css.overflowY)) return true;
+                if (css.position === 'fixed') return false;
+            }
+            return false;
+        }
+        doc.addEventListener('touchstart', function (e) { var t = e.touches[0]; from = on() && e.touches.length === 1 ? { x: t.clientX, y: t.clientY } : null; }, { capture: true, passive: true });
+        doc.addEventListener('touchmove', function (e) {
+            if (!from || e.touches.length !== 1 || !e.cancelable) return;
+            var t = e.touches[0];
+            if (from.room === undefined) from.room = room(e) || !getSelection().isCollapsed;
+            if (!from.room && Math.abs(t.clientY - from.y) >= Math.abs(t.clientX - from.x)) e.preventDefault();
+        }, { capture: true, passive: false });
+    })();
+    /* /phone-start */
+    </script>

@@ -184,6 +184,21 @@ async function anotherPressGoesByItself() {
   assert.ok(own.video_status === 'Tweaks Needed' && /Cut the pause/.test(own.video_tweaks) && own.kasper_approved_after_tweaks === 'video' && own.client_video_approved_at === '', 'with its words and its marks');
 }
 
+async function hisLaterAnswerWins() {
+  /* He approved the caption on a slow line, then asked for a change and closed the page. Opened again, the change goes
+     while the approval lands late: the caption is where he saw it, so his change is not refused as somebody else's. */
+  const item = approveCaptionItem();
+  item.post.caption_status = 'Tweaks Needed'; item.post.status = 'Tweaks Needed'; item.post.kasper_approved_at = '';
+  const fresh = { updated_at: '2026-10-01T16:00:07.000Z', caption_status: 'Client Approval', video_status: 'Kasper Approval', graphic_status: 'Kasper Approval', status: 'Kasper Approval', kasper_approved_at: '2026-10-01T16:00:06.000Z' };
+  const go = async answered => {
+    const it = clone(item), { sandbox, upsertCalls } = makeSandbox({ upsertResponses: [CONFLICT, OK], freshRows: [fresh] });
+    await sandbox._kasperPersistPostWrite(it, Object.assign({}, noRepair, { comps: ['caption'], answered: { caption: answered } }));
+    return upsertCalls;
+  };
+  assert.strictEqual((await go('Client Approval'))[1].payload.post.caption_status, 'Tweaks Needed');
+  await assert.rejects(() => go('Kasper Approval'), e => !!e._kasperConflict, 'approved by somebody else after he saw it waiting: he is asked');
+}
+
 async function aMessageTakesNoDecisionAlong() {
   /* A message, Finish or Close behind a waiting change took the change along, and nobody checked it against the card. */
   for (const [name, comps] of [['message', ['caption']], ['close', []]]) {
@@ -667,6 +682,7 @@ async function localMarksExpireAndUrgentWins() {
 (async () => {
   await runCase('plain approve refused by an unrelated change is re-checked and applied', approveRefusedByAnUnrelatedChange);
   await runCase('a part answered with another press goes with that press', anotherPressGoesByItself);
+  await runCase('his later change wins over his own approval that landed late', hisLaterAnswerWins);
   await runCase('a message, Finish or Close takes no waiting decision along', aMessageTakesNoDecisionAlong);
   await runCase('a caption edited meanwhile is not approved unread', captionEditedMeanwhile);
   await runCase('a value the server already holds is not re-sent', alreadyApplied);

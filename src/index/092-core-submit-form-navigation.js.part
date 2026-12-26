@@ -20,7 +20,7 @@ import { _calEscAttr, _jsAttrArg } from './131-core-html.js';
 import { _svLoadingSkeletonHtml, _svSkel } from './133-core-loading-skeletons.js';
 import { _calGetPins, _calSavePins, mountCalendar, renderCalendarView } from './134-calendar-prefs-mount.js';
 import { _calV2Enabled, _calV2Teardown } from './150-calendar-hydration-import.js';
-import { _kasperApplyAccess, _linearIntakeBatchTitle, _linearSubmissionHoldRead, renderLinearView } from './200-intake-data-startup.js';
+import { _kasperApplyAccess, _linearIntakeBatchTitle, _linearOwn, _linearSubmissionHoldRead, renderLinearView } from './200-intake-data-startup.js';
 import { _prodAccessAllowed, _prodCacheEnabled } from './210-production-state-writes.js';
 import { mountProductionView, renderProductionView } from './250-production-controls-data.js';
 import { _isClientLink, _isIntake, _syncviewClientEntryCapability, _syncviewInvalidClientLinkScreen } from './260-production-refresh-boot.js';
@@ -283,6 +283,7 @@ import { svStaffClearMove, svStaffMarkMove, svStaffNoAnalytics } from './188-rev
     }
 
     function saveLinearForm() {
+        if (globalThis.svPhoneNew?.()) _linearOwn();
         const cards = document.querySelectorAll('[id^="videoCard_"]');
         const clientInput = document.getElementById('linearClientSearch');
         const selectedClient = _linearResolveClientRow(clientInput?.value || '', clientInput?.dataset.clientSlug || '');
@@ -585,9 +586,10 @@ import { svStaffClearMove, svStaffMarkMove, svStaffNoAnalytics } from './188-rev
     }
     function _svNavQuery(page) {
         const search = svRoute.search();
-        const cur = new URLSearchParams(search);
+        const cur = new URLSearchParams(search), from = _svAddressPage(search, svRoute.hash());
+        if (globalThis.svPhoneNew?.() && from === 'leads' && page !== 'leads') cur.delete('v');   // the tab of Leads (328): its own, no other page's
         const ownAccess = ['c', 't', 'v', 'intake', 'onboarding', 'onboarding_view'].some(k => cur.has(k));
-        const keep = ownAccess || _svAddressPage(search, svRoute.hash()) === page;
+        const keep = ownAccess || from === page;
         if (!keep && ['wl2', 'v2', 'sxr', 'prodcache'].some(k => cur.has(k))) {
             for (const read of [_wlV2Enabled, _calV2Enabled, _sxrEnabled, _prodCacheEnabled]) { try { read(); } catch (e) {} }
         }

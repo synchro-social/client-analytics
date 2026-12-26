@@ -16,7 +16,7 @@ import {
   _autoSummaryAttempted, _templatesSelected, _templatesSetActiveTab, _templatesSetSelected,
   loadTemplates, render
 } from './050-market-briefs.js';
-import { NAV_KEY, _isSmmWeeklyRoute, _syncviewNavEpoch, currentNav } from './065-core-nav-intake-state.js';
+import { NAV_KEY, _isSmmWeeklyRoute, _syncviewNavEpoch, _syncviewSetCurrentNav, currentNav } from './065-core-nav-intake-state.js';
 import {
   WL_CLIENT_NAMES, getClientRoster, wlCanonicalClient, wlClientAtAddress, wlIsAllowedClient, wlLearnClientIds,
   wlNormalizeClient
@@ -38,7 +38,7 @@ import { _calEsc, _calEscAttr, _jsAttrArg, svAssigneeWords } from './131-core-ht
 import { _prodListSkeletonHtml, _svLoadingSkeletonHtml, _svRsBootSkeletonHtml } from './133-core-loading-skeletons.js';
 import {
   _calFlushAllPending, _calResolvePendingDeepLink, _calSetClient, _calSetLinearOutboxFlushTimer,
-  _linearOutboxFlushTimer
+  _linearOutboxFlushTimer, svClientNotFound
 } from './134-calendar-prefs-mount.js';
 import { CAL_CACHE_KEY_PREFIX, _calNextLoadSeq, _calV2Teardown } from './150-calendar-hydration-import.js';
 import {
@@ -959,7 +959,7 @@ import { _kasperResolveSubtab, _kasperState } from './305-core-kasper-shared.js'
             const subbar = '<div class="prod-subbar">' + tabs + '<div class="prod-filter-pills">' + filterPills + '</div><div class="prod-spacer"></div><button class="prod-icon-btn' + ((_prodState.filters || []).length ? ' active' : '') + '" id="prodFilterBtn" type="button" onclick="return _prodOpenFilterMenu(event)" aria-label="Filter" data-prod-tip="Filter">' + _prodIcon('filter') + '</button><button class="prod-icon-btn" id="prodGroupBtn" type="button" onclick="return _prodOpenGroupMenu(event)" aria-label="Display options" data-prod-tip="Display options">' + _prodIcon('display') + '</button></div>';
             const createClient = _prodState.clientSlug && _prodClient(_prodState.clientSlug) ? _prodState.clientSlug : '';
             const createTeam = _prodState.team === 'video' || _prodState.team === 'graphics' ? _prodState.team : '';
-            return '<div class="prod-topbar">' + crumb + '<div class="prod-spacer"></div>' + _prodFreshnessHTML() + '<button class="prod-icon-btn" type="button" onclick="return _prodOpenArchiveRepair()" aria-label="Archive asset repair" data-prod-tip="Archive asset repair">' + _prodIcon('issues') + '</button>' + _prodCreateTopbarButton(createClient, createTeam) + '</div>' + subbar;
+            return '<div class="prod-topbar">' + crumb + '<div class="prod-spacer"></div>' + _prodFreshnessHTML() + (globalThis.svPhoneNew?.() ? '' : '<button class="prod-icon-btn" type="button" onclick="return _prodOpenArchiveRepair()" aria-label="Archive asset repair" data-prod-tip="Archive asset repair">' + _prodIcon('issues') + '</button>') + _prodCreateTopbarButton(createClient, createTeam) + '</div>' + subbar;
         }
         /* "Back to card": shown only when SyncLinear was opened from a card
            (svRoute.fromCard reads it from the address). It goes to that exact
@@ -2086,7 +2086,10 @@ import { _kasperResolveSubtab, _kasperState } from './305-core-kasper-shared.js'
                 catch (e) { console.warn('[SyncView] calendar card job resume failed:', e); }
             }, 8000);
             const qp = new URLSearchParams(svRoute.search());
-            const hashRaw = decodeURIComponent(svRoute.hash().replace('#',''));
+            let hashRaw = decodeURIComponent(svRoute.hash().replace('#',''));
+            // The new phone interface: Messages has no address for one client. Such a link opens Messages, and says it when nobody knows the client.
+            const _msgOfClient = !_isClientLink && hashRaw.startsWith('messages/') && globalThis.svPhoneNew?.() ? hashRaw.split('/')[1] : '';
+            if (_msgOfClient) hashRaw = 'messages';
             svRsKasperBoot(hashRaw, history.state && history.state.nav);   // Kasper's fast boot (188): its slow parts start now, not when the first card paints
             const hashRoute = hashRaw.split('?')[0];
             /* For a landing that draws itself without them and returns early: the reads the rest of the site lives on, in the
@@ -2275,6 +2278,10 @@ import { _kasperResolveSubtab, _kasperState } from './305-core-kasper-shared.js'
             dataLoad.essentials.then(() => {
                 if(_clientEntryStillCurrent())_applyAllDataDependentChrome();
             }, () => {});
+            if (_msgOfClient) {
+                const tell = () => { if (currentNav === 'messages' && !wlClientAtAddress(_msgOfClient)) svClientNotFound(); };
+                dataLoad.essentials.then(tell, tell);
+            }
             // Today mounts before Clients Info lands (it is a fast tab); let
             // it wait for this load instead of reporting "could not read".
             try { tdySetClientsInfoReady(dataLoad.essentials); } catch (e) {}
@@ -2527,7 +2534,13 @@ import { _kasperResolveSubtab, _kasperState } from './305-core-kasper-shared.js'
             // normal chrome, not a half-gated one.
             document.documentElement.removeAttribute('data-boot-nav');
             document.documentElement.removeAttribute('data-boot-subtab');
-            document.getElementById('content').innerHTML=`<div class="error-state">Could not load data. Make sure the Google Sheet is set to "Anyone with the link can view".<br><br><small style="color:var(--sv-fg-aaa)">${err.message}</small></div>`;
+            if (window.svPhoneNew?.()) {   // the words come with a later file (480), and a tap may have opened another page by then
+                for (let i = 0; i < 100 && !window.svpOldFail; i++) await new Promise(r => setTimeout(r, 50));
+                if (document.documentElement.dataset.svPage) return;
+            }
+            const phoneFail = window.svpOldFail?.('This page did not open', 'onclick="location.reload()"', err);
+            if (phoneFail) _syncviewSetCurrentNav('home');   // the new phone interface takes its grey page away once a page is named
+            document.getElementById('content').innerHTML=phoneFail||`<div class="error-state">Could not load data. Make sure the Google Sheet is set to "Anyone with the link can view".<br><br><small style="color:var(--sv-fg-aaa)">${err.message}</small></div>`;
         }
     }
 
@@ -2749,9 +2762,10 @@ import { _kasperResolveSubtab, _kasperState } from './305-core-kasper-shared.js'
         const retry = opts.retryable
             ? `<button type="button" class="share-btn" onclick="_syncviewStartClientEntry(true)" style="margin-top:4px;">Try again</button>`
             : '';
-        const title = opts.retryable ? 'We could not verify this link' : `This link isn't valid`;
+        const phone = globalThis.svPhoneNew?.();        // the new phone interface says it in a client's words
+        const title = opts.retryable ? (phone ? 'This page did not open' : 'We could not verify this link') : `This link isn't valid`;
         const copy = opts.retryable
-            ? 'Check your connection and try again. No client data was loaded.'
+            ? (phone ? 'Check your internet, then try again.' : 'Check your connection and try again. No client data was loaded.')
             : 'Please ask your social media manager for an updated link.';
         if (content) content.innerHTML = `<div data-client-entry-state="${opts.retryable ? 'retry' : 'invalid'}" style="display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:60vh;gap:14px;padding:40px;text-align:center;font-family:'Plus Jakarta Sans',sans-serif;">
             <div style="font-size:1.15rem;font-weight:700;color:var(--sv-fg-111);">${title}</div>
@@ -2834,7 +2848,7 @@ import { _kasperResolveSubtab, _kasperState } from './305-core-kasper-shared.js'
         setTimeout(() => v.remove(), 220);
     }
     function _syncviewRsVeilShow(label) {
-        if (document.getElementById('svRsBootVeil')) return;
+        if (window.svPhoneNew?.() || document.getElementById('svRsBootVeil')) return;   // the new phone interface has its own first picture
         const v = document.createElement('div');
         v.id = 'svRsBootVeil';
         v.className = 'sv-rs-veil';

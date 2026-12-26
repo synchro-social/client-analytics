@@ -60,6 +60,7 @@ import { _isClientLink } from './260-production-refresh-boot.js';
        Only the tokened client link uses it (the hand-off lines in 170 and 190
        are guarded by _isClientLink). Staff saves are unchanged. */
     const CLIENT_REVIEW_QUEUE_KEY = 'sv-client-review-queue-v1';
+    const CLIENT_REVIEW_REFUSED_KEY = 'sv-client-review-refused-v1';
     const CLIENT_REVIEW_QUEUE_RETRY_MS = [3000, 6000, 12000, 24000, 45000, 60000];
     const CLIENT_REVIEW_QUEUE_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
     // An answer kept before 22 Dec 2026 does not say what the person saw, so it is held as long as it was then.
@@ -69,9 +70,10 @@ import { _isClientLink } from './260-production-refresh-boot.js';
     // own: the parts answered from this browser. left: the entries _crqLeave has sent. edits: captions rewritten on the
     // review page whose approval is being pressed. checking: the entries whose post is being read again before they may go
     // (a card id alone: its caption, read by 170). memory: the queue itself, when the browser keeps nothing for this site.
+    // moved: the row of a post whose part the team had moved on when its approval was read against the server (_calCrqStill).
     // held: the entries whose part this page shows as waiting.
     const _crqRun = { timer: null, attempt: 0, busy: false, toast: false, memory: null,
-        inflight: new Set(), replaying: new Set(), own: new Set(), left: new Set(), checking: new Set(), edits: new Map(), held: new Map(), refused: [] };
+  inflight: new Set(), replaying: new Set(), own: new Set(), left: new Set(), checking: new Set(), edits: new Map(), moved: new Map(), held: new Map(), refused: [] };
 
     function _crqActive() {
         return typeof _isClientLink !== 'undefined' && !!_isClientLink;
@@ -109,6 +111,14 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         if (entry.kind === 'request') _crqPut(Object.assign({}, entry, { kind: 'words', comp: entry.comp + '|' + entry.actionId, on: entry.comp }));
         else if (entry.note) _crqPut(Object.assign({}, entry, { keepStatus: true, edits: { caption: entry.edits.caption }, comp: 'caption|' + entry.note.id, on: 'caption' }));
     }
+    /* An answer that was not saved after all. The new phone interface (470) says so on the part and puts the words back, also
+       on a later visit: written down first, because its file may not be here yet, or the page closes in this very moment. */
+    function _crqGiveBack(entry, why) {
+        if (!window.svPhoneNew?.()) return;
+        const back = Object.assign({}, entry, { client: _crqSlug(), why: String(why || ''), refusedAt: Date.now() });
+        try { localStorage.setItem(CLIENT_REVIEW_REFUSED_KEY, JSON.stringify((JSON.parse(localStorage.getItem(CLIENT_REVIEW_REFUSED_KEY)) || []).concat(back).slice(-60))); window.svpTell('unsent'); }
+        catch (e) { window.svpTell('unsent', back); }
+    }
     function _crqMine() {
         const slug = _crqSlug();
         const all = _crqRead();
@@ -138,6 +148,7 @@ import { _isClientLink } from './260-production-refresh-boot.js';
     }
 
     function _crqSay(text, done) {
+        if (window.svPhoneNew?.()) return;   // the new phone interface (470) says it on the part itself
         _crqRun.toast = !done;
         try { showToast(text, { duration: done ? 3200 : 600000 }); } catch (e) {}
     }
@@ -208,6 +219,7 @@ import { _isClientLink } from './260-production-refresh-boot.js';
     function _crqOnScreen(pid) { return !!(window.svReviewShows && window.svReviewShows(pid)); }
     function _crqTellExpired(entry) {
         if (_crqApprovalSourcePending(entry)) { _crqTellSavedSyncing(); return; }
+        if (window.svPhoneNew?.() && _crqPost(entry)) return _crqQuiet();   // the part says it itself, with the words kept
         _crqTell('Your ' + _crqWhat(entry) + ' was not saved',
             'We could not reach SyncView for ' + (entry.seen ? 'a week' : 'a while') + ' after you sent it, so nothing was saved. Please look at the post again.' + _crqWords(entry));
     }
@@ -319,6 +331,28 @@ import { _isClientLink } from './260-production-refresh-boot.js';
     }
     // 170 has read the card's caption as the server holds it: what the client answered may go now, also from a closing page.
     function _calCrqChecked(pid, checked) { _crqRun.checking[checked ? 'delete' : 'add'](pid); }
+    /* An approval is for what the client saw, on the new phone interface for now: the parts in this save are read against
+       the server first (170), as a caption always was. One the team has replaced or taken back since is not approved over;
+       its row is kept for the screen (_calCrqMoved). While the server does not say, the answer waits like any other. */
+    async function _calCrqStill(pid, edits) {
+        for (const entry of _crqMine()) {
+            const c = entry.comp, key = pid + '|' + c, shows = CLIENT_REVIEW_QUEUE_SHOWS[c];
+            if (entry.pid !== pid || entry.kind !== 'approve' || !shows || edits[c + '_status'] !== 'Approved' || !_crqRun.inflight.has(key)) continue;
+            let row;
+            try { row = await _crqReadServerRow(entry); } catch (e) { throw new Error('The server has not answered yet.'); }
+            const now = row && _crqNorm(row[c + '_status']);
+            if (row && _crqNorm(row.status) !== 'archived' && (now === 'approved' || now === _crqNorm((entry.serverStatus || {})[c]))
+                && (shows.some(k => k in edits) || _crqShowsSame(entry, row))) { _crqRun.moved.delete(key); continue; }
+            _crqRun.moved.set(key, row || { status: 'Archived' });
+            throw new Error('Your team changed this post a moment ago. Please look at it again.');
+        }
+    }
+    // set: 170 has found it for a caption.
+    function _calCrqMoved(pid, comp, set) {
+        const key = pid + '|' + comp, row = _crqRun.moved.get(key);
+        if (!set) _crqRun.moved.delete(key); else if (window.svPhoneNew?.()) _crqRun.moved.set(key, set);
+        return row;
+    }
     // True for a part answered from this browser: its save landing is not news from another window or the team.
     function _calCrqOwn(pid, comp) { return _crqRun.own.has(pid + '|' + comp); }
     // True for a failed save this queue holds and sends again by itself: there is nothing to announce (120).
@@ -390,11 +424,14 @@ import { _isClientLink } from './260-production-refresh-boot.js';
             _crqSchedule();
             return true;
         }
+        if (!_crqRun.moved.has(key) && !_crqApprovalSourcePending(entry)) _crqGiveBack(entry, errorText);
         _crqDrop(pid, comp);
         const noted = entry.kind === 'request' ? _crqRefusedRequest(entry) : null;
         _crqTakeBackEdit(entry);
         if (_crqApprovalSourcePending(entry)) _crqTellSavedSyncing();
         else if (_crqIsConnectionFailure(errorText)) _crqTellExpired(entry);
+        // The new phone interface says it on the part itself, also on a later visit (470).
+        else if (_crqRun.moved.has(key) || window.svPhoneNew?.()) _crqQuiet();
         // The review page says it on the part itself, with the words kept and Try again: no dialog on top. Another post is
         // on it by now: a message, unless the words of a change reached the team as a note after all.
         else if (typeof svRsStageOn === 'function' && svRsStageOn(pid) && (entry.note || svRsClientPolishOn(calState.client))) {
@@ -601,6 +638,7 @@ import { _isClientLink } from './260-production-refresh-boot.js';
                 if (_crqRun.inflight.has(entry.pid + '|' + entry.comp)) continue;
                 if (_crqExpired(entry)) {
                     const approvalSaved = _crqApprovalSourcePending(entry);
+                    if (!approvalSaved) _crqGiveBack(entry);
                     _crqDrop(entry.pid, entry.comp);
                     if (entry.kind === 'approve' && !approvalSaved) _crqUnapply(entry, null);
                     else _crqSaving(entry, false);
@@ -759,6 +797,7 @@ import { _isClientLink } from './260-production-refresh-boot.js';
                     Object.assign(post, { [comp + '_status']: row[comp + '_status'], [comp + '_status_at']: row[comp + '_status_at'] });
                     _calReviewState.saving[key] = false;
                 }
+                if (!noted) _crqGiveBack(entry);
                 if (!noted) _crqTell('Your change request was not saved', 'The post had already moved on. Please tell your team directly.' + _crqWords(entry));
                 else if (!quiet) _crqTellNoted();
                 else _crqQuiet();
@@ -793,6 +832,7 @@ import { _isClientLink } from './260-production-refresh-boot.js';
             _calReviewState.drafts[key] = _calReviewState.errors[key] = '';
             delete _calReviewState.draftActionIds[key];
             delete _calReviewState.errorActionIds[key];
+            window.svpTell?.('unsent', { noted: entry.actionId, pid: entry.pid, comp: entry.comp });
             _crqTellNoted();
             _calRenderBody({ preserveScroll: true });
             return true;
@@ -898,7 +938,7 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         });
     }
 export {
-  _calCrqAfterLoad, _calCrqBegin, _calCrqChecked, _calCrqClientWords, _calCrqDone, _calCrqEdit, _calCrqEntry, _calCrqFailed, _calCrqHeld, _calCrqKeeps,
+  _calCrqAfterLoad, _calCrqBegin, _calCrqChecked, _calCrqClientWords, _calCrqDone, _calCrqEdit, _calCrqEntry, _calCrqFailed, _calCrqHeld, _calCrqKeeps, _calCrqMoved, _calCrqStill,
   _calCrqOwn, _calCrqResend, _calCrqResolve, _calCrqSendEdit, _calCrqWarm, _calCrqWords, _calCrqWordsLanded, _crqHeldNotes, _crqIsConnectionFailure, _crqTellChanged,
   calCrqSetTrial
 };

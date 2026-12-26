@@ -134,14 +134,14 @@ import { _syncviewNavEpoch, currentNav } from './065-core-nav-intake-state.js';
                                     { "hidden": true } or any other shape: Analytics is hidden (owner, 2026-10-17
                                     23:20, session Curtain Seven). Read at boot, in the same request as the switches.
        The lists live only in the database, never in this repository. */
-    const RS_FLAG_KEYS = ['review_stage_client_pages', 'review_stage_kasper_staff', 'review_help_video_url', 'analytics_hidden', 'workload_calm_staff', 'review_stage_kasper_layout2', 'kasper_fast_boot', 'review_client_polish', 'trial_reels_pages', 'sheet_fit_v1', 'trial_versions_v2', 'post_sources_v1', 'post_networks_v1', 'post_account_pick_v1', 'trial_reels_switch_staff', 'alfred_review_staff', 'rocio_approval_staff', 'trial_request_button', 'leads_clients_v1', 'leads_hub_v1', 'calendar_samples'];
+    const RS_FLAG_KEYS = ['review_stage_client_pages', 'review_stage_kasper_staff', 'review_help_video_url', 'analytics_hidden', 'workload_calm_staff', 'review_stage_kasper_layout2', 'kasper_fast_boot', 'review_client_polish', 'trial_reels_pages', 'sheet_fit_v1', 'trial_versions_v2', 'post_sources_v1', 'post_networks_v1', 'post_account_pick_v1', 'trial_reels_switch_staff', 'alfred_review_staff', 'rocio_approval_staff', 'trial_request_button', 'leads_clients_v1', 'leads_hub_v1', 'phone_ui_v1', 'calendar_samples'];
     const RS_FLAG_TIMEOUT_MS = 4000;
     const RS_FLAG_RETRY_MS = 30000;
     let _rsFlags = _rsFlagsOff();
     // Nothing read yet, or the read failed: every switch off.
     function _rsFlagsOff() {
         const n = _rsStaffNone;
-        return { loaded: false, all: false, clients: new Set(), staff: n(), calm: n(), alfred: n(), rocio: n(), layout2: n(), fast: n(), cpAll: false, cp: new Set(), trAll: false, tr: new Set(), tvAll: false, tv: new Set(), psAll: false, ps: new Set(), psStaff: n(), pnAll: false, pn: new Set(), apk: n(), trs: n(), fitAll: false, fitStaff: n(), fit: new Set(), lcv: n(), hub: n(), smp: n(), smpClosed: false, help: '', analytics: false };
+        return { loaded: false, all: false, clients: new Set(), staff: n(), calm: n(), alfred: n(), rocio: n(), layout2: n(), fast: n(), cpAll: false, cp: new Set(), trAll: false, tr: new Set(), tvAll: false, tv: new Set(), psAll: false, ps: new Set(), psStaff: n(), pnAll: false, pn: new Set(), apk: n(), trs: n(), fitAll: false, fitStaff: n(), fit: new Set(), lcv: n(), hub: n(), phStaff: n(), ph: new Set(), smp: n(), smpClosed: false, help: '', analytics: false };
     }
     let _rsFlagPromise = null;
     let _rsFlagTriedAt = 0;
@@ -197,6 +197,8 @@ import { _syncviewNavEpoch, currentNav } from './065-core-nav-intake-state.js';
             trs: _rsStaffSwitch(by.trial_reels_switch_staff),
             fitAll: okObj(fitv) && fitv.all === true,
             fitStaff: _rsStaffSwitch(fitv),
+            phStaff: _rsStaffSwitch(by.phone_ui_v1),
+            ph: new Set((okObj(by.phone_ui_v1) && Array.isArray(by.phone_ui_v1.clients) ? by.phone_ui_v1.clients : []).map(m => _calRuntimeFlagSlug(m)).filter(Boolean)),
             alfred: _rsStaffSwitch(by.alfred_review_staff),
             rocio: _rsStaffSwitch(by.rocio_approval_staff),
             trq: _rsStaffSwitch(by.trial_request_button),
@@ -366,7 +368,9 @@ import { _syncviewNavEpoch, currentNav } from './065-core-nav-intake-state.js';
     }
     // The review page has a post on stage: the Review tab, or that window. What it saves, it also says and redraws itself.
     // With a post's id: is that post's answer said there? The window shows one post, so another post's refusal is not.
-    function svRsStageOn(pid) { return svRsCalOn() || (svRsOneOn() && (!pid || pid === calState.previewId)); }
+    // The new phone interface (470) shows every answer of a client on the part itself, on every screen.
+    const _rsPhoneClient = () => _isClientLink && !!window.svPhoneNew?.();
+    function svRsStageOn(pid) { return _rsPhoneClient() || svRsCalOn() || (svRsOneOn() && (!pid || pid === calState.previewId)); }
     // No Analytics for a switched-on client (the company dropped client analytics): render() asks this before it
     // draws a client link, and sends an Analytics route to the Content Calendar instead. Since 2026-10-17 (session
     // Curtain Seven) that is every client link while analytics_hidden hides Analytics (its default).
@@ -378,6 +382,7 @@ import { _syncviewNavEpoch, currentNav } from './065-core-nav-intake-state.js';
     /* The client review page's polish (review_client_polish): the client link only, read once with the other switches.
        Off until that read is in, and off for an unreadable or wrongly shaped answer. */
     function svRsClientPolishOn(client) {
+        if (_rsPhoneClient()) return true;
         if (!_isClientLink || !_rsFlags.loaded) return false;
         if (_rsFlags.cpAll) return true;
         let slug = '';
@@ -453,6 +458,17 @@ import { _syncviewNavEpoch, currentNav } from './065-core-nav-intake-state.js';
     function svTrialRequestOn() { _rsPrime(); return !_isClientLink && _rsStaffOn(_rsFlags.trq); }
     /* Leads: the Clients tile and tab and the Deal block (switch leads_clients_v1). Missing or unreadable: Leads as before. */
     function svLeadsClientsOn() { _rsPrime(); return !_isClientLink && _rsStaffOn(_rsFlags.lcv); }
+    /* The new phone interface (400 to 480; switch phone_ui_v1, { "staff": [...], "clients": [...] }). null = not known yet:
+       the switches are unread, or nobody is confirmed as signed in. A client link needs its own name on the list.
+       Who does not have it only looks at what the page read for itself: asked earlier, before anybody is signed in, the
+       answer finds nobody to switch on, and the public forms would ask too. */
+    function svPhoneUiListed(slug) {
+        const known = _isClientLink || !!_syncviewStaffIdentityForHeaders();
+        if (known && window.svPhoneNew?.()) _rsPrime();
+        if (!_rsFlags.loaded || !known) return null;
+        if (_isClientLink) return slug ? _rsFlags.ph.has(slug) : null;
+        return _rsStaffOn(_rsFlags.phStaff);
+    }
     /* Leads: the client timeline and the lead paths at /crm (switch leads_hub_v1). Missing or unreadable: Leads as before. */
     function svLeadsHubOn() { _rsPrime(); return !_isClientLink && _rsStaffOn(_rsFlags.hub); }
     /* Samples are made in the calendar (switch calendar_samples). */
@@ -888,13 +904,14 @@ import { _syncviewNavEpoch, currentNav } from './065-core-nav-intake-state.js';
         if (calState && calState.client) _rsPrime();
         const on = svRsCalOn();
         const full = svRsClientFull();
-        if ((on || full) && _isClientLink) {
+        if ((on || full || _rsPhoneClient()) && _isClientLink) {
             // The client page has a sun/moon button (the rest of a client link stays light).
             if (!window.__svRsThemeOk) {
                 window.__svRsThemeOk = true;
                 try { _syncviewApplyTheme(localStorage.getItem('syncview_theme') === 'dark' ? 'dark' : 'light', false); } catch (e) {}
             }
         }
+        if (_rsPhoneClient()) { svAreaApi('reviewstage')?.calHide(); window.svpTell('cal'); return; }   // never two review pages at once
         _rsChrome(on, full);
         _rsToolsSync(full);
         // The client page's Notes view holds the player: read its switch now, not on the first Notes click.
@@ -927,6 +944,7 @@ import { _syncviewNavEpoch, currentNav } from './065-core-nav-intake-state.js';
     }
     // Kasper's queue, from his own repaint (330). Answers true when the new page took the queue.
     function svRsKasperPaint(parts) {
+        if (window.svpTell?.('kasper', parts)) { if (document.documentElement.classList.contains('sv-rs-kasper')) svRsKasperLeave(); window.svKasperReady?.(); return true; }   // the new phone interface (400) draws the queue itself
         if (!svRsKasperHeadSync()) { svRsKasperLeave(); return false; }
         document.documentElement.classList.add('sv-rs-kasper');
         _rsChrome(document.documentElement.classList.contains('sv-rs-cal'), document.documentElement.classList.contains('sv-rs-full'));
@@ -1040,4 +1058,4 @@ import { _syncviewNavEpoch, currentNav } from './065-core-nav-intake-state.js';
         }
     });
 export { svRsHeadSize, svUnreadBadgesOn, svAnalyticsMarkDefaultMove, svAnalyticsSeenShown, svCaptionHistoryOn, svRsCalOn, svRsCalPending, svRsCalSync, svRsOneOn, svRsStageOn, svRsClientNoAnalytics, svRsClientReviewOn, svRsFlagsLoaded, svRsFlagsReady, svRsHelpUrl, svRsKasperHeadSync, svRsKasperLayout2On, svRsKasperBoot, svRsKasperFast, svRsKasperLeave, svRsKasperOn, svRsKasperPaint, svRsKasperPending, svRsToolsAdopt, svRsToolsDrop, svRsToolsEl, svStaffClearMove, svStaffMarkMove, svStaffNoAnalytics, svWorkloadCalmOn, svWorkloadCalmPending };
-export { svCalSamplesOn, svOldSamplesClosed, svLeadsClientsOn, svLeadsHubOn, svTrialRequestOn, svAlfredReviewOn, svRocioApprovalOn, svAlfredStatusList, SV_EDITOR_BOT_ID, svSheetFitSync, svThumbTitleButtonsOn, svRsClientPolishOn, svRsKasperPolishOn, svFrameCommentsInNotesOn, svTrialReelsOn, svTrialReelsAny, svTrialVersionsV2On, svPostSourcesOn, svPostNetworksOn, svPostNetworksAny, svPostAccountPickOn, svTrialSwitchStaffOn };
+export { svCalSamplesOn, svOldSamplesClosed, svLeadsClientsOn, svTrialRequestOn, svAlfredReviewOn, svRocioApprovalOn, svAlfredStatusList, SV_EDITOR_BOT_ID, svSheetFitSync, svThumbTitleButtonsOn, svRsClientPolishOn, svRsKasperPolishOn, svFrameCommentsInNotesOn, svTrialReelsOn, svTrialReelsAny, svTrialVersionsV2On, svPostSourcesOn, svPostNetworksOn, svPostNetworksAny, svPostAccountPickOn, svTrialSwitchStaffOn, svPhoneUiListed, svLeadsHubOn };

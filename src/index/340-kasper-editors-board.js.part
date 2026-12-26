@@ -14,7 +14,7 @@ import {
 } from './323-kasper-dashboard-tail.js';
 import {
   _kasperAddCommentComp, _kasperApproveAfterTweaksComp, _kasperApproveComp, _kasperClose,
-  _kasperDismiss, _kasperHistoryThumbFallback, _kasperHoldApprove, _kasperKeepNote, _kasperLoadEditors, _kasperLoadReview, _kasperNoteRepairLandedNow,
+  _kasperBackInList, _kasperDismiss, _kasperHistoryThumbFallback, _kasperHoldApprove, _kasperKeepNote, _kasperLoadEditors, _kasperLoadReview, _kasperNoteRepairLandedNow,
   _kasperOnPanelDraftInput, _kasperPaintReviewNow, _kasperReadOne, _kasperRequestTweakComp, _kasperScrapClip, _kasperSetEditorsAvg,
   _kasperToggleCard, _kasperToggleHistory, _kedToggleInfo
 } from './330-kasper-review-history.js';
@@ -667,6 +667,7 @@ import {
     window._kasperApproveAfterTweaksComp = _kasperApproveAfterTweaksComp;
     window._kasperOnPanelDraftInput = _kasperOnPanelDraftInput;
     window._kasperDismiss = _kasperDismiss;
+    window._kasperBackInList = _kasperBackInList;       // the phone: a post he answered in full, and goes back to with a change (460)
     window._kasperClose = _kasperClose;
     window._kasperMarkRepliesRead = _kasperMarkRepliesRead;
     window._kasperRepliesReply = _kasperRepliesReply;

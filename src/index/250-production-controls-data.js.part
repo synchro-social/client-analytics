@@ -1,6 +1,7 @@
 import { svLayerOpen, svLayerRelease } from './041-core-layers.js';
 import { SV_EDITOR_BOT_ID, svAlfredReviewOn, svRocioApprovalOn } from './188-review-stage-switch.js';
 import { wlWorkloadTodayISO } from './068-core-workload-dates.js';
+import { wlState } from './066-core-workload-state.js';
 import { _syncviewCreativeMe, _syncviewStaffIdentityForHeaders } from './100-onboarding-staff-controls.js';
 import { _calEsc, _calEscAttr } from './131-core-html.js';
 import { _svLoadingSkeletonHtml } from './133-core-loading-skeletons.js';
@@ -55,7 +56,7 @@ import {
                 layer.style.pointerEvents = 'none';
                 const next = document.elementFromPoint(x, y);
                 layer.style.pointerEvents = 'auto';
-                const target = next && next.closest ? next.closest('#prodFilterBtn, #prodGroupBtn, [data-prod-prop], .prod-status[data-st], .prod-due, .prod-assign-hot, [data-prod-pstatus], [data-prod-plead], [data-prod-ptarget]') : null;
+                const target = next && next.closest && !globalThis.svPhoneNew?.() ? next.closest('#prodFilterBtn, #prodGroupBtn, [data-prod-prop], .prod-status[data-st], .prod-due, .prod-assign-hot, [data-prod-pstatus], [data-prod-plead], [data-prod-ptarget]') : null;
                 _prodClearLayer();
                 if (target && (target.id === 'prodFilterBtn' || target.id === 'prodGroupBtn')) return;
                 if (target && root && root.contains(target)) {
@@ -449,8 +450,10 @@ import {
                     }
                     if (e.key === 'Enter') { e.preventDefault(); pick(visible()[sel] || visible()[0]); }
                 });
-                try { inp.focus(); } catch (e) {}
-                setTimeout(() => { try { inp.focus(); } catch (e) {} }, 20);
+                if (!globalThis.svPhoneNew?.()) {   // on the new phone interface the keyboard waits for a tap in the box
+                    try { inp.focus(); } catch (e) {}
+                    setTimeout(() => { try { inp.focus(); } catch (e) {} }, 20);
+                }
             }
             const rows = visible();
             const tick = rows.findIndex(el => !!el.querySelector('.tick'));
@@ -664,7 +667,7 @@ import {
             return x;
         }
         function _prodFmtDue(d) {
-            return PROD_MON[d.getMonth()] + ' ' + d.getDate();
+            return globalThis.svPhoneDay?.(d) || PROD_MON[d.getMonth()] + ' ' + d.getDate();
         }
         function _prodFmtWk(d) {
             return PROD_WK[d.getDay()] + ', ' + d.getDate() + ' ' + PROD_MON[d.getMonth()];
@@ -784,7 +787,7 @@ import {
                 if (was !== row.hidden) pos();
             };
             const quick = () => {
-                let h = '<div class="prod-pop-search"><input data-prod-search placeholder="Try: 2027-02-09, Feb 9 2027"></div>' + reads + '<div class="prod-pop-list">';
+                let h = '<div class="prod-pop-search"><input data-prod-search placeholder="' + (globalThis.svPhoneNew?.() ? 'Type a date, like friday or Jul 20' : 'Try: 2027-02-09, Feb 9 2027') + '"></div>' + reads + '<div class="prod-pop-list">';
                 [['Today', todayRef], ['Tomorrow', _prodAddDays(todayRef, 1)], ['End of this week', _prodAddDays(todayRef, (5 - todayRef.getDay() + 7) % 7 || 7)], ['In one week', _prodAddDays(todayRef, 7)]].forEach(o => {
                     h += '<div class="prod-mi" data-prod-day="' + _calEscAttr(_prodIsoFromDate(o[1])) + '"><span class="mic">' + _prodIcon('cal') + '</span><span class="mlbl">' + _calEsc(o[0]) + '</span><span class="dres">' + _calEsc(_prodFmtWk(o[1])) + '</span></div>';
                 });
@@ -805,7 +808,7 @@ import {
                     const focused = focusDay && dt.toDateString() === focusDay.toDateString();
                     cells += '<div class="prod-cal-d' + (today ? ' today' : '') + (selected ? ' sel' : '') + (focused ? ' focus' : '') + '" data-prod-day="' + _calEscAttr(dayIso) + '">' + d + '</div>';
                 }
-                return '<div class="prod-pop-search"><input data-prod-search placeholder="Type a date, e.g. friday or Jul 20"></div>' + reads + '<div class="prod-cal"><div class="prod-cal-hd"><button class="prod-cal-nav" type="button" data-prod-cal="-1">&lsaquo;</button><span class="prod-cal-mo">' + PROD_MON_FULL[calM.getMonth()] + ' ' + calM.getFullYear() + '</span><button class="prod-cal-nav" type="button" data-prod-cal="1">&rsaquo;</button></div><div class="prod-cal-wk"><span>Su</span><span>Mo</span><span>Tu</span><span>We</span><span>Th</span><span>Fr</span><span>Sa</span></div><div class="prod-cal-grid">' + cells + '</div></div>';
+                return '<div class="prod-pop-search"><input data-prod-search placeholder="Type a date, ' + (globalThis.svPhoneNew?.() ? 'like' : 'e.g.') + ' friday or Jul 20"></div>' + reads + '<div class="prod-cal"><div class="prod-cal-hd"><button class="prod-cal-nav" type="button" data-prod-cal="-1">&lsaquo;</button><span class="prod-cal-mo">' + PROD_MON_FULL[calM.getMonth()] + ' ' + calM.getFullYear() + '</span><button class="prod-cal-nav" type="button" data-prod-cal="1">&rsaquo;</button></div><div class="prod-cal-wk"><span>Su</span><span>Mo</span><span>Tu</span><span>We</span><span>Th</span><span>Fr</span><span>Sa</span></div><div class="prod-cal-grid">' + cells + '</div></div>';
             };
             const pos = () => {
                 const pr = pop.getBoundingClientRect();
@@ -866,8 +869,10 @@ import {
                         else if (typed) _prodToast('That is not a date SyncView can read. Try friday, Jul 20 or 2027-07-20.');
                     }
                 });
-                    try { inp.focus(); } catch (e) {}
-                    setTimeout(() => { try { inp.focus(); } catch (e) {} }, 20);
+                    if (!globalThis.svPhoneNew?.()) {
+                        try { inp.focus(); } catch (e) {}
+                        setTimeout(() => { try { inp.focus(); } catch (e) {} }, 20);
+                    }
                 }
                 pop.style.visibility = 'visible';
                 pos();
@@ -1205,6 +1210,8 @@ import {
                 let view = q.get('view');
                 if (!view && !_prodCreativeDefaultDone && !q.get('d') && !q.get('batch') && !q.get('client')) {
                     if (_syncviewCreativeMe()) view = 'my';
+                    // The new phone interface: the address says it too, so Back from an issue finds My issues again.
+                    if (view && globalThis.svPhoneNew?.()) { q.set('prod', '1'); q.set('view', view); history.replaceState(history.state, '', '/?' + q + '#production'); }
                 }
                 _prodCreativeDefaultDone = true;
                 if (view === 'my' || view === 'board' || view === 'list' || view === 'project') _prodState.view = view === 'board' ? 'board' : view === 'my' ? 'my' : view === 'project' ? 'project' : 'list';
@@ -1450,6 +1457,10 @@ import {
                 : kind === 'batch' ? ' is not a post in Production.'
                 : kind === 'project' ? ' is not a client this view covers.'
                 : ' has no row in Production.';
+            // The new phone interface says it in one sentence, with the name of the item when Workload knows it.
+            const own = globalThis.svPhoneNew?.() ? (kind === 'batch' ? 'This post is not in SyncLinear' : kind === 'project' ? 'This client is not in SyncLinear'
+                : (t => (t ? '“' + _calEsc(t) + '”' : 'This item') + (archived ? ' is archived' : ' is not in SyncLinear'))((wlState.allActiveSubs || []).find(s => s.id === missing || s.identifier === missing)?.title)) : '';
+            if (own) return '<div class="prod-deeplink-missing" data-prod-deeplink-missing="' + _calEscAttr(missing) + '"><span>' + own + '</span><button class="prod-deeplink-dismiss" type="button" onclick="_prodDismissDeepLinkNotice()">OK</button></div>';
             return '<div class="prod-deeplink-missing" data-prod-deeplink-missing="' + _calEscAttr(missing) + '"'
                 + (kind ? ' data-prod-deeplink-kind="' + _calEscAttr(kind) + '"' : '') + '>'
                 + '<b>' + _calEsc(missing) + '</b>' + subject
@@ -2699,7 +2710,8 @@ import {
                 ['video', 'Video'],
                 ['graphics', 'Graphics']
             ];
-            const p = _prodLayerPop('<div class="prod-pop-hd">Team scope</div><div class="prod-pop-list">' + rows.map(row => '<div class="prod-mi" data-prod-team-scope="' + row[0] + '"><span class="mic">' + (row[0] === 'all' ? _prodIcon('issues') : row[0] === 'video' ? '📽️' : '🎨') + '</span><span class="mlbl">' + row[1] + '</span>' + (current === row[0] ? '<span class="tick">' + _prodIcon('check') + '</span>' : '') + '</div>').join('') + '</div>', ev ? ev.clientX : innerWidth / 2, ev ? ev.clientY : 120);
+            const own = globalThis.svPhoneNew?.() && globalThis.svpTeamSign;   // the new phone interface: its own signs (480)
+            const p = _prodLayerPop('<div class="prod-pop-hd">' + (own ? 'Team' : 'Team scope') + '</div><div class="prod-pop-list">' + rows.map(row => '<div class="prod-mi" data-prod-team-scope="' + row[0] + '"><span class="mic">' + (own ? own(row[0]) : row[0] === 'all' ? _prodIcon('issues') : row[0] === 'video' ? '📽️' : '🎨') + '</span><span class="mlbl">' + row[1] + '</span>' + (current === row[0] ? '<span class="tick">' + _prodIcon('check') + '</span>' : '') + '</div>').join('') + '</div>', ev ? ev.clientX : innerWidth / 2, ev ? ev.clientY : 120);
             p.querySelectorAll('[data-prod-team-scope]').forEach(el => el.addEventListener('click', e => {
                 e.preventDefault();
                 e.stopPropagation();

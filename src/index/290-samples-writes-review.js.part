@@ -1,4 +1,4 @@
-import { _writeUiTrackSave, _writeUiOnlineFirst, _writeUiOtherTabSaving, _writeUiSourceEditsOnly, _prodServerParentRef, _calSaveSignal } from './120-calendar-flags-write-repair.js';
+import { _calReadFreshCardStamp, _writeUiTrackSave, _writeUiOnlineFirst, _writeUiOtherTabSaving, _writeUiSourceEditsOnly, _prodServerParentRef, _calSaveSignal } from './120-calendar-flags-write-repair.js';
 import { _svCaptureFocus, _svRestoreFocus, showNotify, showToast, svBusyHtml } from './040-shared-briefs.js';
 import { NATIVE_INTAKE_PENDING_KEY, currentNav } from './065-core-nav-intake-state.js';
 import { wlCanonicalClient, wlNormalizeClient } from './070-core-client-names.js';
@@ -37,8 +37,8 @@ import { _calFlushCardSave } from './170-calendar-links-status.js';
 import { COMP_LABELS, _kasperHasUnreadReply, _kasperMarkSeenAt } from './180-calendar-native-post-media.js';
 import { REVIEW_APPROVE_DRAFT_TITLE, _calMergeCommentLists, _calStringifyComments } from './190-calendar-approval-comments.js';
 import {
-  CAL_CARD_JOBS_KEY, _calCardJobsRead, _linearIntakeJobId, _linearIntakeRead,
-  _linearArrivalWasSaid, _linearRefreshSavedBox, _linearResumeSubmissionHold, _resumeNativeIntakeJob,
+  CAL_CARD_JOBS_KEY, _calCardJobsRead, _linearIntakeHandOver, _linearIntakeJobId, _linearIntakeRead,
+  _linearArrivalWasSaid, _linearRefreshSavedBox, _linearResumeSubmissionHold, _linearSentNews, _resumeNativeIntakeJob,
   _resumePendingCalCardJobs
 } from './200-intake-data-startup.js';
 import { _prodCanonicalCommentGate, _prodClientCommentGatewayContext, _prodComments, _prodVerifiedClientCommentMutationContext } from './230-production-create-comments.js';
@@ -61,11 +61,11 @@ import {
   _sxrStringifyComments, _sxrThumbIconSvg
 } from './280-samples-cards-notes.js';
 import {
-  KASPER_CACHE_KEY, _kasperLoadSMMMap, _kasperNoteRepairLanded, _kasperPaintReview, _kasperPersistCache, _kasperPersistPost, _kasperReadCard,
+  KASPER_CACHE_KEY, KASPER_FRESH_COLUMNS, _kasperTakeServer, _kasperLoadSMMMap, _kasperNoteRepairLanded, _kasperPaintReview, _kasperPersistCache, _kasperPersistPost, _kasperReadCard,
   _kasperLocalFlagLive, _kasperResumeSourceRepairs, _kasperSamplesMerged, _kasperSetSaveAlert, _kasperState, _kasperUrgentSupersedes
 } from './305-core-kasper-shared.js';
 import { _kasperCardBusy, _kasperNotTheirs, _kasperSend } from './306-core-kasper-presses.js';
-import { _sxrKasperPressDone, _sxrKasperPressKeep } from './291-core-kasper-sample-presses.js';
+import { _sxrKasperPressDone, _sxrKasperPressKeep, _sxrPressReadSample } from './291-core-kasper-sample-presses.js';
 import { _kasperRefreshTabCounts } from './322-core-kasper-tab-counts.js';
 import { svRsKasperOn } from './188-review-stage-switch.js';
     /* RETIRED 2026-09-22 (B1 order row 5, OPEN_REPAIRS 239):
@@ -148,7 +148,7 @@ import { svRsKasperOn } from './188-review-stage-switch.js';
         const run = async () => {
             return _writeUiGatewayWithRepair({
                     surface: 'sxr', operation: 'status', team: _writeUiTeam(component), issue: url,
-                    nativeId, status: nativeStatus,
+                    nativeId, status: nativeStatus, expectedStatus: _writeUiNativeStatus(meta && meta.expectedStatus || ''),
                     sourceEditedAt: meta && meta.sourceEditedAt,
                     requestId: _writeUiIntentId('sxr', 'status', [meta && meta.post && meta.post.id, component, nativeStatus, meta && meta.sourceEditedAt || Date.now()])
                 }, repair);
@@ -494,9 +494,12 @@ import { svRsKasperOn } from './188-review-stage-switch.js';
             if (!native) throw _writeUiGatewayError(503, 'native_replay_status_unavailable');
             const status = _calMapNativeStatusStrict(native, _writeUiCardOrigin(intent));
             // (a status this person has set on this page since is newer than the save being finished: 912)
+            // Kasper answered the part once more since that one was in (the new phone interface): the card is ahead of it.
+            const ahead = group.lane === 'kasper-calendar' && globalThis.svPhoneNew?.()
+                && Date.parse(post[component + '_status_at'] || '') > Date.parse(receipt.row.status_at || '');
             if (status && !(group._newerHere && group._newerHere(component + '_status'))) {
-                post[component + '_status'] = status;
-                group.edits[component + '_status'] = status;
+                group.edits[component + '_status'] = ahead ? post[component + '_status'] : status;
+                post[component + '_status'] = group.edits[component + '_status'];
             }
             group.source_at = _writeUiMaxSourceClock(group.source_at, receipt.row.status_at, receipt.row.updated_at) || group.source_at;
         } else if (intent.operation === 'comment') {
@@ -594,9 +597,33 @@ import { svRsKasperOn } from './188-review-stage-switch.js';
         intent.reconciled = true;
         return true;
     }
+    /* KASPER'S KEPT NOTES NEVER COME OVER A NEWER ANSWER (the new phone interface). He approved, scrapped, and closed the app
+       before the last answer: at the next opening the approval's note stood beside the scrap's and put the clip back with
+       the client. So a note counts only where the card still holds what it held at his press, or already what he pressed;
+       of several notes on one field the last one counts. The fields where the card is ahead, with what it holds. A part back
+       at its old status since (the manager brought a scrapped clip back) is ahead too: its time says so, with a minute for
+       a phone whose clock is off. */
+    function _writeUiNewerThanNote(group, post) {
+        const text = value => (value == null ? '' : String(value)), newer = {};
+        const rows = group.records.slice().sort((a, b) => (a.source_at < b.source_at ? -1 : a.source_at > b.source_at ? 1 : 0));
+        for (const key of Object.keys(group.edits)) {
+            const said = rows.filter(row => key in row.edits), last = said[said.length - 1];
+            if (key === 'status' || /_tweaks$/.test(key) || !last) continue;
+            group.edits[key] = last.edits[key];
+            const now = text(post[key]), since = /_status$/.test(key) ? Date.parse(post[key + '_at'] || '') : NaN;
+            const known = said.some(row => !row.was || !(key in row.was) || now === text(row.was[key]) || now === text(row.edits[key]));
+            if (!known || (now !== text(last.edits[key]) && last.was && since > Date.parse(last.source_at) + 60000)) newer[key] = post[key];
+        }
+        // A status that is not the last word on its part is not asked about, nor sent.
+        group.intents.forEach(intent => {
+            const key = intent.component + '_status', last = rows.filter(row => key in row.edits).pop();
+            if (intent.operation === 'status' && (key in newer || (last && last.was && last.key !== intent._repair_key))) intent.over = true;
+        });
+        return newer;
+    }
     async function _writeUiReplayRepairIntents(group, post) {
         for (const intent of group.intents || []) {
-            if (!intent || !intent.key) continue;
+            if (!intent || !intent.key || intent.over) continue;
             const component = intent.component === 'graphic' ? 'graphic' : 'video';
             // localStorage acknowledgement bits are recovery hints, never proof.
             // An attempted intent must be reconciled against the authenticated
@@ -682,6 +709,9 @@ import { svRsKasperOn } from './188-review-stage-switch.js';
             post = item && item.post;
         } else if (group.lane === 'kasper-sxr' && typeof _sxrKasperState === 'object') {
             item = (_sxrKasperState.items || []).find(row => row && row.post && row.post.id === group.post_id && row.slug === group.client_slug);
+            // His last answer on it took the sample off his list: its own copy, kept with the note (the new phone interface).
+            const kept = !item && typeof window !== 'undefined' && window.svPhoneNew?.() && ((typeof _kasperState === 'object' && _kasperState && _kasperState.sxrRepairs) || []).find(row => row && row.id === group.post_id && row.slug === group.client_slug);
+            if (kept && kept.post) item = { post: Object.assign({}, kept.post, { _writeUiKasperRepair: kept }), slug: kept.slug };
             post = item && item.post;
         } else if (group.surface === 'calendar' && typeof calState === 'object'
             && calClientSlug(calState.client) === group.client_slug) {
@@ -707,7 +737,19 @@ import { svRsKasperOn } from './188-review-stage-switch.js';
         const noted = Object.assign({}, group.edits);
         const newerHere = key => !!queue && [queue[group.post_id], flight?.[group.post_id]?.edits].some(edits => edits && key in edits && edits[key] !== noted[key]);
         Object.defineProperty(group, '_newerHere', { value: newerHere });
+        let ahead = null;
+        if (group.lane === 'kasper-calendar' && globalThis.svPhoneNew?.()) {
+            const now = await _calReadFreshCardStamp(group.client_slug, group.post_id, KASPER_FRESH_COLUMNS);   // his list can be older than the note
+            if (!now || _kasperCardBusy(group.post_id)) return false;
+            _kasperTakeServer(item, now);
+            item.post._patchBase.status = String(now.status || '');   // an overall word that stayed behind goes along
+            ahead = _writeUiNewerThanNote(group, post);
+        }
         await _writeUiReplayRepairIntents(group, post);
+        if (ahead) {
+            Object.keys(ahead).forEach(key => { delete group.edits[key]; });
+            group.refs.forEach(ref => _writeUiAdoptRepairAck(post, { native_committed: true, source_repair: ref }));   // also what is over
+        }
         /* OPEN_REPAIRS 904: the list can be read again while the server answers, and `post` is then no longer the card on
            the page. Marking that old copy as committed left the save below on a card that looked untouched: it sent the
            statuses once more, asked for the lock this replay holds, and waited for good, as did every later press on the
@@ -737,6 +779,11 @@ import { svRsKasperOn } from './188-review-stage-switch.js';
         if (Object.keys(group.edits || {}).some(key => /^(video|graphic)_status$/.test(key))) {
             group.edits.status = group.surface === 'sxr' ? computeSampleOverallStatus(post) : computeOverallStatus(post);
         }
+        // A part sent for approval once more since: an older approval's time does not belong on it (the new phone interface).
+        if (globalThis.svPhoneNew?.() && group.surface === 'calendar') ['video', 'graphic', 'caption', 'title'].forEach(c => {
+            const at = 'client_' + c + '_approved_at';
+            if (group.edits[at] && !['Approved', 'Scheduled', 'Posted'].includes(String(post[c + '_status'] || ''))) delete group.edits[at];
+        });
         const edits = _writeUiApplyJournalEdits(post, group.edits, group.surface);
         post.updated_at = group.source_at;
         /* MERGE, never replace. The journal row carries only the status half
@@ -760,16 +807,30 @@ import { svRsKasperOn } from './188-review-stage-switch.js';
             try { _kasperNoteRepairLanded(item, group); } catch (e) {}
         } else if (group.lane === 'kasper-sxr') {
             const sourceRepairRefs = group.refs.map(ref => ({ key: ref.key, token: ref.token }));
-            await _sxrKasperPersist(item, edits);
+            let theirs = null;
+            if (!globalThis.svPhoneNew?.()) await _sxrKasperPersist(item, edits);
+            else for (let turn = 0; ; turn++) {
+                const now = await _sxrKasperLateLook(item, edits);
+                theirs = now.theirs || theirs;
+                try { if (Object.keys(edits).length) await _sxrKasperPersist(item, edits, now.at); break; }
+                catch (e) { if (!e.moved || turn > 2) throw e; }
+            }
             if (await _writeUiCompleteSourceRepairRefs(sourceRepairRefs)) _writeUiRemoveCompletedRepairRefs(post, sourceRepairRefs);
             delete post._writeUiKasperRepair;
             if (typeof _kasperState === 'object' && _kasperState) {
                 _kasperState.sxrRepairs = (_kasperState.sxrRepairs || []).filter(row => row
                     && !(row.id === group.post_id && row.slug === group.client_slug));
+                // It is saved now: its red "Not saved" goes (the new phone interface). One with his words in it stays.
+                const said = globalThis.svPhoneNew?.() && (_kasperState.saveAlerts || {})[group.post_id];
+                if (said && !(said.words || []).length) { delete _kasperState.saveAlerts[group.post_id]; _kasperPaintReview(); }
                 _kasperPersistCache();
             }
+            if (theirs) _sxrKasperLateSay(item, theirs);
         } else if (group.surface === 'calendar') {
-            _calPendingEdits[post.id] = Object.assign({}, carried, edits, _calPendingEdits[post.id] || {}, {
+            globalThis.svpTell?.('finish', { pid: post.id, edits: post._writeUiRetryEdits });   // nobody chose these just now (413)
+            const all = Object.assign({}, carried, edits), again = globalThis.svpNotOnItsWay?.(post.id, all) || all;
+            if (globalThis.svPhoneNew?.() && _calSaveInFlight[post.id] && !Object.keys(again).some(key => key !== 'status')) return false;   // nothing the running save does not bring
+            _calPendingEdits[post.id] = Object.assign({}, again, _calPendingEdits[post.id] || {}, {
                 _writeUiPrecommittedNative: true,
                 _writeUiRepairRefs: group.refs.map(ref => ({ key: ref.key, token: ref.token }))
             });
@@ -983,7 +1044,7 @@ import { svRsKasperOn } from './188-review-stage-switch.js';
             && !(job.context && job.context.initiating_actor_id);
         const nativeResume = publicJob
             ? _resumeNativeIntakeJob(reason).then(result => {
-                if (result && result.native_committed === true && !_linearArrivalWasSaid()) {
+                if (result && result.native_committed === true && !(typeof _linearSentNews === 'function' && _linearSentNews()) && !_linearArrivalWasSaid()) {
                     try { showNotify('Saved submission sent', 'A submission saved in this browser earlier has now been created.'); } catch (e) {}
                 }
             }).catch(() => {})
@@ -1051,9 +1112,11 @@ import { svRsKasperOn } from './188-review-stage-switch.js';
             }
             _writeUiExpireV1Caches();
             if (!_writeUiLegacyResumeOwnerCurrent(owner)) return { deferred: true };
-            const nativeIntakeResume = _linearIntakeRead()
+            const resumeIntake = () => _linearIntakeRead()
                 ? _resumeNativeIntakeJob(reason || 'resume').catch(() => {})
                 : Promise.resolve();
+            const handOver = typeof _linearIntakeHandOver === 'function' ? _linearIntakeHandOver() : null;   // the work of whoever is signed in now
+            const nativeIntakeResume = handOver ? handOver.catch(() => {}).then(resumeIntake) : resumeIntake();
             const linearQueueResume = Promise.all([
                 calendarHasOwnedDebt ? _linearOutboxFlush(owner) : Promise.resolve(),
                 sxrHasOwnedDebt ? _sxrLinearOutboxFlush(owner) : Promise.resolve()
@@ -1650,8 +1713,8 @@ import { svRsKasperOn } from './188-review-stage-switch.js';
             b.dataset.tip = has ? REVIEW_APPROVE_DRAFT_TITLE : (b.getAttribute('data-idle-title') || '');
         });
     }
-    async function _sxrKasperReadFresh(slug, id) {
-        const url = CAL_SUPABASE_URL + '/rest/v1/' + SXR_TABLE + '?select=updated_at,status,video_status,graphic_status&client=eq.' + encodeURIComponent(String(slug || '')) + '&id=eq.' + encodeURIComponent(String(id || '')) + '&limit=2';
+    async function _sxrKasperReadFresh(slug, id, more = '') {
+        const url = CAL_SUPABASE_URL + '/rest/v1/' + SXR_TABLE + '?select=updated_at,status,video_status,graphic_status' + more + '&client=eq.' + encodeURIComponent(String(slug || '')) + '&id=eq.' + encodeURIComponent(String(id || '')) + '&limit=2';
         try {
             // While nothing answers it is asked again (306); a real answer that is no sample is null.
             const resp = await _kasperSend(() => fetch(url, { cache: 'no-store', signal: typeof _calSaveSignal === 'function' ? _calSaveSignal() : undefined, headers: { apikey: CAL_SUPABASE_ANON_KEY, Authorization: 'Bearer ' + CAL_SUPABASE_ANON_KEY, Accept: 'application/json' } }));
@@ -1660,12 +1723,38 @@ import { svRsKasperOn } from './188-review-stage-switch.js';
             return Array.isArray(rows) && rows.length === 1 ? rows[0] : null;
         } catch (e) { return null; }
     }
-    async function _sxrKasperPersist(item, patch) {
+    // `baseAt`: the time of the sample this was decided on. Changed since then, the server refuses it (`moved`).
+    async function _sxrKasperPersist(item, patch, baseAt = '') {
         const sample = Object.assign({ id: item.post.id }, patch);
-        const resp = await _writeUiTrackSave('sxr', 'kasper_sample_save', () => ({ client_slug: item.slug, id: String(item.post.id || '') }), () => _sxrUpsertFetch(item.slug, { client: item.slug, sample, comments_base_at: '' }, 'ui'), { requireOk: true });
+        const resp = await _writeUiTrackSave('sxr', 'kasper_sample_save', () => ({ client_slug: item.slug, id: String(item.post.id || '') }), () => _sxrUpsertFetch(item.slug, { client: item.slug, sample, comments_base_at: baseAt }, 'ui'), { requireOk: true });
         if (!resp.ok) throw new Error('http ' + resp.status);
-        const j = await resp.json(); if (!j.ok) throw new Error(j.error || 'save failed');
+        const j = await resp.json(); if (!j.ok) throw Object.assign(new Error(j.error || 'save failed'), { moved: j.conflict === true });
         return j.sample || sample;
+    }
+    /* An answer of his that was half saved is finished later by itself. The sample is looked at just before, and its time goes
+       along: whoever answered a part since keeps it, and of his only the words still go. A part is his to write while it
+       shows his answer already (the work item brought it) or what he answered on. */
+    async function _sxrKasperLateLook(item, edits) {
+        const post = item.post, now = await _sxrKasperReadFresh(item.slug, post.id, ',video_tweaks,graphic_tweaks,client_video_approved_at,client_graphic_approved_at');
+        if (!now) throw _writeUiGatewayError(503, 'write_failed');
+        let theirs = null;
+        for (const c of SXR_REVIEW_COMPONENTS) {
+            const k = c + '_status', at = _sxrNormStatus(now[k]), mine = edits[k] === undefined ? '' : _sxrNormStatus(edits[k]);
+            if (mine && (at === mine || at === (mine === 'Kasper Approval' ? 'Client Approval' : 'Kasper Approval'))) continue;
+            if (mine) { theirs = { comp: c, undo: mine === 'Kasper Approval', now }; delete edits[k]; }
+            if (now[k] !== undefined) post[k] = now[k];
+        }
+        if (SXR_REVIEW_COMPONENTS.some(c => edits[c + '_status'] !== undefined)) edits.status = post.status = computeSampleOverallStatus(post);
+        else { for (const k of Object.keys(edits)) if (!/_tweaks$/.test(k)) delete edits[k]; if (now.status) post.status = now.status; }
+        return { at: String(now.updated_at || ''), theirs };
+    }
+    function _sxrKasperLateSay(item, { comp, undo, now }) {
+        const post = Object.assign({}, item.post, now), c = String(COMP_LABELS[comp] || comp).toLowerCase();
+        if (undo) return _sxrKasperUndid(item, comp, post, { kept: true });
+        const listed = _sxrKasperFindItem(post.id);
+        if (listed) SXR_REVIEW_COMPONENTS.map(k => k + '_status').concat('status').forEach(k => { listed.post[k] = post[k]; });
+        _sxrKasperRenderQueue();
+        if (post[comp + '_status'] !== 'Approved') globalThis.svpTell?.('late', { id: 's:' + post.id, post, text: 'Someone else just changed the ' + c + '. Your answer was not saved' });
     }
     /* One save of a sample at a time: a second part decided while the first is still being saved waits its turn. It used
        to be refused ("Reload before another action"): the first one's own unfinished note looked like an old one. */
@@ -1745,6 +1834,7 @@ import { svRsKasperOn } from './188-review-stage-switch.js';
            check is the only guard Samples has. The compare-and-write is still two requests,
            so a change landing between them is not caught; closing that needs the server. */
         const statusKey = comp + '_status';
+        const phone = !!globalThis.svPhoneNew?.(), phoneUndo = phone && !!press && press.act === 'undo';
         /* The part he decides is unchanged, but the OTHER part may have moved since his screen
            loaded (Codex P1 on PR 1916), or while a save that got no answer waited to go again. His
            patch carries an overall `status` worked out from the stale companion, and would overwrite
@@ -1761,16 +1851,41 @@ import { svRsKasperOn } from './188-review-stage-switch.js';
             before.status = computeSampleOverallStatus(before);   // what the card goes back to if this fails
             p.status = patch.status = computeSampleOverallStatus(p);
         };
+        let baseAt = '', theirs = '';
+        /* THE CARD'S OWN SAVE IN THE NEW PHONE INTERFACE goes out with the time of the sample as it was read just before, so the
+           server refuses it when somebody saved in between, and it is looked at again. A time from before the work item's save
+           would refuse every approval: the database has moved the sample with it by then (2026-10-01-native-sample-status-bridge).
+           `keepTheirs`: the part was answered after his own answer was in. Theirs stays, on the work item too, and of his only
+           his words still go. */
+        const partIs = (now, status) => _sxrNormStatus(now[statusKey]) === _sxrNormStatus(status);
+        const keepTheirs = async now => {
+            const mine = patch[statusKey], words = p[comp + '_tweaks'];
+            theirs = before[statusKey] = now[statusKey]; before.status = now.status;
+            Object.assign(p, before);
+            if (patch[comp + '_tweaks'] !== undefined) p[comp + '_tweaks'] = words;
+            for (const k of Object.keys(patch)) if (k !== comp + '_tweaks') delete patch[k];
+            baseAt = '';
+            await _sxrPushStatusToLinear(_sxrLinearUrlFor(p, comp), theirs, { post: p, component: comp, clientSlug: it.slug,
+                taskOnly: true, sourceEditedAt: new Date().toISOString(), expectedStatus: mine }).catch(() => {});   // there already, as a rule
+        };
+        const saveCard = async () => {
+            for (let turn = 0; ; turn++) {
+                try { return await again(() => Object.keys(patch).length ? _sxrKasperPersist(it, patch, baseAt) : null, 1); }
+                catch (e) { if (!e.moved || turn > 2) throw e; }
+            }
+        };
         /* While no answer comes at all, a request goes again by itself, as on a card (306): a line that drops, or the page
            being left. Before each new try the part is looked at again, so it never lands over somebody else's change. */
         const again = (send, tries = 0) => _kasperSend(send, async () => {
             if (!tries++ || !patch || patch[statusKey] === undefined) return;
             const now = await _sxrKasperReadFresh(it.slug, p.id);
             if (!now) throw _writeUiGatewayError(503, 'write_failed');
+            if (phone && gatewayCommitted && ![before[statusKey], patch[statusKey]].some(status => partIs(now, status))) return keepTheirs(now);
             if (![before[statusKey], patch[statusKey]].some(v => String(v == null ? '' : v) === String(now[statusKey] == null ? '' : now[statusKey]))) {
                 throw _writeUiGatewayError(409, 'write_conflict');
             }
             adoptOther(now);
+            if (phone) baseAt = String(now.updated_at || '');
         }, owner);
         if (patch && patch[statusKey] !== undefined) {
             _sxrKasperState.saving[key] = true;   // held across the read, so a second click cannot start a second decision
@@ -1868,6 +1983,7 @@ import { svRsKasperOn } from './188-review-stage-switch.js';
                         post: p, component: comp, sourceEditedAt: companion ? companion.source_at : pressedAt,
                         clientSlug: it.slug, repairLane: 'kasper-sxr', repairEdits: patch,
                         repairRecord: companion && companion.record,
+                        expectedStatus: phoneUndo ? before[statusKey] : '',
                         deferLegacyUntilSourceSave: true
                     }));
                     deferredLegacyStatus = !!(acknowledgement && (acknowledgement.deferred_until_source_save
@@ -1883,7 +1999,7 @@ import { svRsKasperOn } from './188-review-stage-switch.js';
                 }
                 if (gatewayCommitted) { checkpointRepair(); repair.statusCommitted = true; checkpointRepair(); }
             }
-            await again(() => _sxrKasperPersist(it, patch));
+            if (phone) await saveCard(); else await again(() => _sxrKasperPersist(it, patch));
             /* The two post-persist legacy sends that stood here are retired
                (OPEN_REPAIRS 239). The persist above was always the write's
                home and still is; only the outbound copy to Linear is gone.
@@ -1902,20 +2018,26 @@ import { svRsKasperOn } from './188-review-stage-switch.js';
             // reviewing" (→ history / Tweaks pending) or the X (Close). The approve
             // handler's afterPersist may complete + log a fully-approved card.
             it._touched = true;
-            if (afterPersist && afterPersist(p, it)) return;
-            _sxrKasperRepaint(pid);
+            if (theirs && !phoneUndo) {
+                if (!linearComment && theirs !== 'Approved') _kasperSetSaveAlert(p.id, p.name, it.client, 'conflict', 'Not saved: someone else changed this card after you pressed, so your decision was not applied. The card now shows the current version.');
+                _sxrKasperRepaint(pid);
+                _kasperPaintReview();
+                return 'moved';   // of a change request the words are in (460 says so)
+            }
+            if (!(afterPersist && afterPersist(p, it))) _sxrKasperRepaint(pid);
+            return true;
         } catch (e) {
-            const theirs = _kasperNotTheirs({ owner });   // somebody else is signed in now: his words and his alert are not for them
+            const left = _kasperNotTheirs({ owner });   // somebody else is signed in now: his words and his alert are not for them
             let wordsBack = false;
             if (!gatewayCommitted) {
                 Object.assign(p, before);
-                wordsBack = !theirs && restoreDraft();
+                wordsBack = !left && restoreDraft();
             } else {
                 try { checkpointRepair(); } catch (checkpointError) {}
             }
             _sxrKasperState.saving[key] = false;
             _sxrKasperRepaint(pid);
-            if (theirs && press) return;   // kept for who pressed it (291)
+            if (left && press) return;   // kept for who pressed it (291)
             const isDecision = !!(patch && patch[statusKey] !== undefined);   // a plain Comment is a note, not a decision
             _kasperSetSaveAlert(p.id, p.name, it.client, 'failed', 'Not saved: your ' + String(COMP_LABELS[comp] || comp).toLowerCase() + (isDecision ? ' decision' : ' note') + ' did not go through. ' + String((e && e.message) || '').trim()
                 + (isDecision ? ' Reload the card and decide again.' : wordsBack ? ' Your words are back in the box; send it again.' : ' Send it again.'));
@@ -1981,25 +2103,46 @@ import { svRsKasperOn } from './188-review-stage-switch.js';
                 // calendar). Otherwise keep it pinned so he can keep deciding.
                 const stillKasper = SXR_REVIEW_COMPONENTS.some(c => _sxrNormStatus(p[c + '_status'] || '') === 'Kasper Approval');
                 const stillTweaks = _sxrKasperPostHasUnresolvedKasperTweak(p);
+                const undo = entryId => () => _sxrKasperUndoApprove(it, comp, prevStatus, entryId);
+                // The new phone interface says it in its own words, with the sample's name (460).
+                const said = entryId => globalThis.svpTell?.('approved', { id: 's:' + pid, post: p, comps: [comp], undo: undo(entryId) });
                 if (stillKasper || stillTweaks) {
                     // Partial approve — the card stays for the remaining decisions,
                     // but Kasper still gets the confirmation + Undo (the calendar's
                     // toast shows in BOTH branches; without it a partial approve
                     // gave no feedback and no way back).
-                    if (typeof showToast === 'function') showToast(COMP_LABELS[comp] + ' approved. Sent to the client.', { actionLabel: 'Undo', onAction: () => _sxrKasperUndoApprove(it, comp, prevStatus, null) }); (window._svUndoToasts = window._svUndoToasts || {})[pid + '|' + comp] = Array.from(document.querySelectorAll('.sv-toast')).pop() || null;
+                    if (!said(null) && typeof showToast === 'function') showToast(COMP_LABELS[comp] + ' approved. Sent to the client.', { actionLabel: 'Undo', onAction: undo(null) }); (window._svUndoToasts = window._svUndoToasts || {})[pid + '|' + comp] = Array.from(document.querySelectorAll('.sv-toast')).pop() || null;
                     return false;
                 }
                 const entry = _sxrKasperHistoryEntryFromPost(p, it.client, it.slug, new Date().toISOString());
                 _sxrKasperRecordHistory(entry);
-                const removed = it;
                 _sxrKasperState.items = _sxrKasperState.items.filter(x => x.post.id !== pid);
                 _sxrKasperRenderQueue();
-                if (typeof showToast === 'function') showToast(COMP_LABELS[comp] + ' approved. Sent to the client.', { actionLabel: 'Undo', onAction: () => _sxrKasperUndoApprove(removed, comp, prevStatus, entry.id) }); (window._svUndoToasts = window._svUndoToasts || {})[pid + '|' + comp] = Array.from(document.querySelectorAll('.sv-toast')).pop() || null;
+                if (!said(entry.id) && typeof showToast === 'function') showToast(COMP_LABELS[comp] + ' approved. Sent to the client.', { actionLabel: 'Undo', onAction: undo(entry.id) }); (window._svUndoToasts = window._svUndoToasts || {})[pid + '|' + comp] = Array.from(document.querySelectorAll('.sv-toast')).pop() || null;
                 return true;
             });
     }
+    /* How an Undo ended, for the new phone interface (460). `post`: the sample as the server has it, when somebody answered the
+       part first: their answer stays, and with nothing left for him the sample is off his list again. */
+    function _sxrKasperUndid(item, comp, post, more) {
+        const pid = item.post.id, at = post && post[comp + '_status'], notes = post ? _sxrCommentsFor(post, comp).filter(_sxrMsgIsTweak) : [];
+        const stays = post ? [{ comp, client: at === 'Approved' ? !!post['client_' + comp + '_approved_at'] : at === 'Tweaks Needed' && (notes.at(-1) || {}).role === 'client' }] : [];
+        if (post) {
+            if ((_kasperState.saveAlerts || {})[pid]) { delete _kasperState.saveAlerts[pid]; _kasperPersistCache(); }
+            const listed = _sxrKasperFindItem(pid);
+            if (listed) SXR_REVIEW_COMPONENTS.map(c => c + '_status').concat('status').forEach(k => { listed.post[k] = post[k]; });
+            if (!_sxrKasperUndecidedComps(post).length && !_sxrKasperPostHasUnresolvedKasperTweak(post)) _sxrKasperState.items = _sxrKasperState.items.filter(x => x.post.id !== pid);
+            _sxrKasperRenderQueue();
+        }
+        globalThis.svpTell?.('undid', Object.assign({ id: 's:' + pid, post: item.post, comps: post ? [] : [comp], stays }, more));
+    }
     function _sxrKasperUndoApprove(item, comp, prevStatus, entryId, kept) {
         if (!item) return;
+        const phone = !!globalThis.svPhoneNew?.(), listed = _sxrKasperFindItem(item.post.id) || item, statusKey = comp + '_status';
+        // The client's answer came in live: nothing is sent.
+        if (phone && ![prevStatus, 'Client Approval'].includes(listed.post[statusKey])) { _sxrKasperPressDone(kept); return _sxrKasperUndid(item, comp, listed.post, { kept: !!kept }); }
+        if (phone && _sxrKasperState.saving[item.post.id + '|' + comp]) return;   // tapped twice: the first one says how it ended
+        const entry = (_sxrKasperState.history || []).find(e => e.id === entryId);
         _sxrKasperState.history = (_sxrKasperState.history || []).filter(e => e.id !== entryId);
         const p = item.post;
         /* The card is NOT set back to prevStatus here. _sxrKasperApplyAndPersist checks the part
@@ -2010,11 +2153,33 @@ import { svRsKasperOn } from './188-review-stage-switch.js';
            check, and repaints. */
         if (!_sxrKasperFindItem(p.id)) _sxrKasperState.items.push(item);
         _sxrKasperRenderQueue();
-        _sxrKasperInTurn(_sxrKasperPressKeep('undo', item, comp, { prev: prevStatus }, kept), p.id, comp, current => {
+        const press = _sxrKasperPressKeep('undo', item, comp, { prev: prevStatus }, kept);
+        const run = _sxrKasperInTurn(press, p.id, comp, current => {
             current[comp + '_status'] = prevStatus;
             current.status = computeSampleOverallStatus(current);
             return { [comp + '_status']: prevStatus, status: current.status };
         });
+        globalThis.svpTell?.('undone', { id: 's:' + p.id, comps: [comp], run });
+        /* Said from what the server has, never from this phone's copy: that one keeps the Undo also when only the work item took
+           it. `half`: the sample's own save is still open. It goes by itself (the journal), or with Try again. */
+        const mend = () => _writeUiResumeSourceRepairs().catch(() => {});
+        const tell = async saved => {
+            const here = () => (_sxrKasperFindItem(p.id) || item).post, half = () => !!here()._writeUiKasperRepair, says = (post, more) => _sxrKasperUndid(item, comp, post, Object.assign({ kept: !!kept }, more));
+            if (_kasperNotTheirs(press)) return;   // kept for who pressed it (291)
+            if (saved && here()[statusKey] === prevStatus) return says(null);
+            const post = await _sxrPressReadSample({ slug: item.slug, pid: p.id }), undone = post && _sxrNormStatus(post[statusKey]) === _sxrNormStatus(prevStatus);
+            if (half()) setTimeout(async () => {
+                if (!half() || _kasperNotTheirs(press) || _sxrKasperState.saving[p.id + '|' + comp]) return;
+                await mend();
+                if (!undone && !half() && here()[statusKey] === prevStatus) says(null);
+            }, 5000);
+            if (undone) return says(null);
+            if (entry && !half()) _sxrKasperState.history = [entry].concat(_sxrKasperState.history || []);
+            if (post && post[statusKey] !== 'Client Approval') return says(post);
+            const again = half() ? () => mend().then(() => tell()) : () => _sxrKasperUndoApprove(_sxrKasperFindItem(p.id) || item, comp, prevStatus, entryId);
+            says(null, { failed: post !== null, gone: post === null, again });
+        };
+        if (phone) return run.then(tell);
     }
     // Comment — internal-only note. No status change, no Linear ping; the card
     // stays exactly where it is (still awaiting his approval).
@@ -2128,7 +2293,7 @@ import { svRsKasperOn } from './188-review-stage-switch.js';
         const key = pid + '|' + comp; const body = kept ? kept.body : String(_sxrKasperState.drafts[key] || '').trim(); if (!body) return;
         if (!kept) _sxrKasperState.drafts[key] = '';
         const press = _sxrKasperPressKeep('change', it, comp, { body, noteId: _sxrMintCommentId() }, kept);
-        _sxrKasperInTurn(press, pid, comp, (p) => {
+        return _sxrKasperInTurn(press, pid, comp, (p) => {
             const list = _sxrCommentsFor(p, comp).slice(); const now = new Date().toISOString();
             if (!list.some(c => c && c.id === press.noteId)) list.push({ id: press.noteId, parent_id: null, author: 'Kasper', role: 'kasper', is_tweak: true, audience: 'internal', round: _sxrNextTweakRound(p, comp), body, created_at: now, updated_at: now, done: false, done_at: '', done_by: '' });
             _sxrSetCommentsFor(p, comp, list);
@@ -2157,7 +2322,7 @@ import { svRsKasperOn } from './188-review-stage-switch.js';
         const key = pid + '|' + comp; const body = kept ? kept.body : String(_sxrKasperState.drafts[key] || '').trim(); if (!body) return;
         if (!kept) _sxrKasperState.drafts[key] = '';
         const press = _sxrKasperPressKeep('after', it, comp, { body, noteId: _sxrMintCommentId() }, kept);
-        _sxrKasperInTurn(press, pid, comp, (p) => {
+        return _sxrKasperInTurn(press, pid, comp, (p) => {
             const list = _sxrCommentsFor(p, comp).slice(); const now = new Date().toISOString();
             if (!list.some(c => c && c.id === press.noteId)) list.push({ id: press.noteId, parent_id: null, author: 'Kasper', role: 'kasper', is_tweak: true, audience: 'internal', round: _sxrNextTweakRound(p, comp), body, created_at: now, updated_at: now, done: false, done_at: '', done_by: '' });
             _sxrSetCommentsFor(p, comp, list);
@@ -2202,5 +2367,4 @@ export {
   _sxrPushStatusToLinear, _sxrV2DrainPending, _sxrV2EnsureSubscribed, _sxrV2Teardown,
   _writeUiClearSupersededSourceRepair, _writeUiJournalCoversRepairRefs, _writeUiNewSinceRepair, _writeUiJournalFinishing,
   _writeUiReconcileReplayStatus, _writeUiResumeLegacyQueues, _writeUiResumeSourceRepairs,
-  _writeUiSourceRepairSuperseded
-};
+  _writeUiSourceRepairSuperseded, _sxrKasperSendUrgentSlack, _sxrKasperReadFresh, _sxrKasperUndid };

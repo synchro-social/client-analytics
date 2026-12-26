@@ -15,7 +15,7 @@ import { _calDayWords, notifyClientOpen } from './160-calendar-organize-ui.js';
 import { svRsFlagsReady, svTrialReelsOn, svTrialVersionsV2On } from './188-review-stage-switch.js';
 import { _trlBotFixes, _trlInherits, _trlPartWord, svTrialListSharedMany } from './189-trial-reels-card.js';
 import { _calSmmMediaGap } from './190-calendar-approval-comments.js';
-import { svCardPostRetry, svCardsNotOut, svNotOutWords, svPostStillGoes } from './198-card-posts.js';
+import { svCardPostRetry, svCardPostSchedule, svCardsNotOut, svNotOutWords, svPostStillGoes } from './198-card-posts.js';
     /* TODAY (owner design 2026-09-27, session Compass).
      *
      * One summary page per person: what is waiting on YOU right now, pulled
@@ -953,6 +953,7 @@ import { svCardPostRetry, svCardsNotOut, svNotOutWords, svPostStillGoes } from '
         }
         if (act === 'again') { if (failed) svCardPostRetry(name, id, failed.nets[0]); return; }
         if (act === 'remind') { notifyClientOpen('calendar', { client: name, card: id }); return; }
+        if (act === 'schedule' && globalThis.svPhoneNew?.()) { svCardPostSchedule(name, id); return; }
         if (act === 'schedule') { try { svSharedClientNote(name); } catch (e) {} navTo('tiktok-upload'); return; }
         if (act === 'ping') {
             const w = (d.waits || {})[client + '|' + id] || {};
@@ -1045,6 +1046,7 @@ import { svCardPostRetry, svCardsNotOut, svNotOutWords, svPostStillGoes } from '
     function _tdyCacheClear() {
         try { localStorage.removeItem(TDY_CACHE_KEY); } catch (e) {}
         try { localStorage.removeItem(TDY_PAINT_KEY); } catch (e) {}
+        try { localStorage.removeItem('sv-phone-today'); } catch (e) {}   // the same day, as the new phone interface keeps it (440)
     }
     /* What to paint the moment the tab opens: the last answer for this
        person if there is one, the skeleton otherwise. */
@@ -1205,6 +1207,7 @@ import { svCardPostRetry, svCardsNotOut, svNotOutWords, svPostStillGoes } from '
     }
     function _tdyPaint() {
         _tdyDropOldDay();
+        if (window.svpTell?.('today')) return;   // the new phone interface (400) draws the day itself
         const root = document.getElementById('tdyRoot');
         if (!root) return;
         const me = _tdyIdentity();
@@ -1474,5 +1477,5 @@ import { svCardPostRetry, svCardsNotOut, svNotOutWords, svPostStillGoes } from '
     });
 export {
   _tdyPurgeSensitiveState, _tdyTeardown, mountTodayView, renderTodayView, svCalmHtml, svCalmNode, svCalmSet, svClientRunBy, svCoverLabel,
-  tdyMyClientNames, tdyRosterChanged, tdySetClientsInfoReady
+  tdyMyClientNames, tdySetClientsInfoReady, _tdyAsked, _tdyBand, _tdyEditorQueue, _tdyGoAct, _tdyGoList, _tdyIdentity, _tdyIn, _tdyJobs, _tdyRest, _tdySkip, _tdyTimeOf, _tdyToday, tdyState, _tdyWho, tdyRosterChanged
 };

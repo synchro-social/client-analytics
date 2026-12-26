@@ -21,6 +21,9 @@
  *      KNOWN_DUPLICATES below and reported, not failed; any other duplicate
  *      fails. That list only ever shrinks.
  *
+ *   2b. NO PHONE PART REPLACES ANOTHER PART'S NAME through `window.name = ...`
+ *      (or has its own replaced that way).
+ *
  *   3. PARSES AS A MODULE. The assembled main script (fragments 040..340) is
  *      parsed with sourceType "module": strict-mode syntax, and the duplicate
  *      rule above as the parser itself enforces it. The earlier copies of the
@@ -230,6 +233,17 @@ if (ast) {
   for (const name of KNOWN_DUPLICATES) {
     if (!decls.has(name) || decls.get(name).length < 2) {
       fail(`KNOWN_DUPLICATES lists ${name}, which is no longer duplicated; remove it from the list`);
+    }
+  }
+
+  // ---- 2b. a name put on window by one phone part, declared by another ------
+  // In one classic script `window.f = ...` replaces a `function f` of any other
+  // part without a word (it happened on 2026-12-24: two parts, two svpKept).
+  const isPhone = f => /^(002|4\d\d)-phone-/.test(f);
+  for (const f of manifest) {
+    for (const m of fs.readFileSync(path.join(SRC_DIR, f), 'utf8').matchAll(/\b(?:window|globalThis)\.([\w$]+)\s*=(?![=>])/g)) {
+      const other = (decls.get(m[1]) || []).find(d => d.frag !== f && (isPhone(d.frag) || isPhone(f)));
+      if (other) fail(`${f} puts ${m[1]} on window and ${other.frag} declares its own ${m[1]}: one silently replaces the other; rename one`);
     }
   }
 

@@ -419,7 +419,7 @@ import { _svSyncDateControl } from './100-onboarding-staff-controls.js';
             return !_isClientLink && !!dpInput && !monthOnly()
                 && (dpInput.id === 'pickFirst' || (dpInput.matches('.cal-fld-date-input') && calState.posts.some(p => p.id === dpInput.dataset.pid)));
         }
-        function weekday(d) { return cardDay() ? (d.getDay() + 6) % 7 : d.getDay(); }
+        function weekday(d) { return cardDay() || globalThis.svPhoneNew?.() ? (d.getDay() + 6) % 7 : d.getDay(); }
         function postsByDay() {
             const by = new Map();
             if (cardDay()) for (const p of calState.posts) {
@@ -478,7 +478,7 @@ import { _svSyncDateControl } from './100-onboarding-staff-controls.js';
             const days = Array.from({ length: months ? 12 : 42 }, (_, i) =>
                 months ? new Date(y, i, 1) : new Date(y, m - 1, 1 - firstDow + i));
             const today = currentUnit();
-            const dows = months ? [] : cardDay() ? ['M','T','W','T','F','S','S'] : ['S','M','T','W','T','F','S'];
+            const dows = months ? [] : globalThis.svPhoneNew?.() ? ['Mon','Tue','Wed','Thu','Fri','Sat','Sun'] : cardDay() ? ['M','T','W','T','F','S','S'] : ['S','M','T','W','T','F','S'];
             const step = months ? 12 : 1;
             const unit = months ? 'year' : 'month';
             const format = months ? { month: 'long', year: 'numeric' } : { month: 'long', day: 'numeric', year: 'numeric' };
@@ -511,7 +511,7 @@ import { _svSyncDateControl } from './100-onboarding-staff-controls.js';
                     ${cellHtml}
                 </div>
                 <div class="dp-foot">
-                    <button type="button" class="dp-foot-btn" data-dp-act="clear">${months ? 'All months' : 'Clear'}</button>
+                    ${globalThis.svPhoneNew?.() && dpInput?.dataset.required ? '<span></span>' : `<button type="button" class="dp-foot-btn" data-dp-act="clear">${months ? 'All months' : globalThis.svPhoneNew?.() ? 'Remove the date' : 'Clear'}</button>`}
                     ${svCalSamplesOn() && cardDay() && dpInput.dataset.pid ? '<button type="button" class="dp-foot-btn" data-dp-act="sample">Make it a sample</button>' : ''}
                     <button type="button" class="dp-foot-btn is-primary" data-dp-act="today"${inBounds(today) ? '' : ' disabled'}>${months ? 'This month' : 'Today'}</button>
                 </div>`;

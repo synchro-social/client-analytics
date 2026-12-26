@@ -377,7 +377,7 @@ import { KASPER_SUBTABS } from './320-core-kasper-subtabs.js';
         // The Alfred board has one list: every card is waiting (Kasper's finish and urgent marks are his, not Alfred's).
         if (typeof window !== 'undefined' && window.__svAlfredBoard) return { urgent, waiting: items.slice(), tweaks };
         for (const it of items) {
-            if (_kasperScrapping.has(it.post.id)) continue;
+            if (_kasperScrapping.has(it.post.id) || globalThis._kasperScrapWaits?.(it.post.id)) continue;
             if (_kasperIsFinished(it.post)) tweaks.push(it);
             else if (_calKasperUrgentActive(it.post)) urgent.push(it);
             else waiting.push(it);
@@ -460,6 +460,7 @@ import { KASPER_SUBTABS } from './320-core-kasper-subtabs.js';
             sourceAt: repairContext && repairContext.sourceAt || '',
             answered: repairContext && repairContext.answered || null,   // what each part was at when he pressed
             fits: repairContext && repairContext.fits || null,
+            expected: repairContext && repairContext.expected || null,   // what a part's work item has to be at, or the server refuses (Undo, 330)
             comps: repairContext && repairContext.comps || null   // the parts he answered with this press
         };
         /* The part statuses this write committed natively ride on its error, so a caller can tell "nothing saved" from
@@ -582,7 +583,9 @@ import { KASPER_SUBTABS } from './320-core-kasper-subtabs.js';
         const verdict = _kasperJudgeConflict(Object.fromEntries(keys.map(k => [k, item.post[k]])), base, fresh);
         const clash = verdict.conflicts.map(c => c.field);
         if (clash.length) item._overtaken = { keys: clash, base };
-        return verdict.send.concat(clash);
+        // The judge skips every column whose name ends like the notes' ("_tweaks"), so this mark of his was lost here (the new phone interface).
+        const mark = keys.filter(k => k === 'kasper_approved_after_tweaks' && globalThis.svPhoneNew?.());
+        return verdict.send.concat(clash, mark);
     }
     // The card as the server holds it, after a refused save or a reload of the card, with what is still on its way kept.
     function _kasperTakeServer(item, fresh) {
@@ -667,16 +670,26 @@ import { KASPER_SUBTABS } from './320-core-kasper-subtabs.js';
         for (const k of KASPER_PATCH_SCALARS) {
             if (others.includes(k)) continue;
             const cur = item.post[k] == null ? '' : String(item.post[k]);
+            if (others.includes(k)) continue;
             if (!base || cur !== (base[k] == null ? '' : String(base[k]))) wire[k] = cur;
         }
         const began = {};   // the card as this save leaves with it: what differs later, he changed meanwhile
         for (const k of KASPER_PATCH_SCALARS) began[k] = others.includes(k) ? String(base[k] || '') : item.post[k] == null ? '' : String(item.post[k]);
         const clashError = (conflicts, fresh) => Object.assign(new Error(_kasperConflictSentence(conflicts)), { _kasperConflict: { fields: conflicts.map(c => c.field), conflicts, fresh } });
+        // The part is where he saw it when he asked for the change (his own approval landed late): nobody else's change.
+        const answered = repairContext && repairContext.answered, own = c => !!answered && [].concat(answered[c.field.replace(/_status$/, '')]).includes(c.theirs) && !c.edited;
+        /* The card read again before or after a refusal. In the new phone interface it is asked for until an answer comes, like
+           every request of a press (306): a line lost just here said "not saved" about an answer the server had taken. */
+        const look = () => {
+            const read = loud => _calReadFreshCardStamp(item.slug, item.post.id, KASPER_FRESH_COLUMNS, loud);
+            return globalThis.svPhoneNew?.() && !repairContext?.flightOwner ? _kasperSend(() => read(true), null, repairContext?.owner).catch(() => null) : read();
+        };
         const asked = overtaken ? overtaken.keys.filter(k => Object.prototype.hasOwnProperty.call(wire, k)) : [];
         if (asked.length) {
-            const now = await _calReadFreshCardStamp(item.slug, item.post.id, KASPER_FRESH_COLUMNS);
+            const now = await look();
             const unknown = !now && { fields: asked, unchecked: true };
-            const { conflicts } = now ? _kasperJudgeConflict(Object.fromEntries(asked.map(k => [k, wire[k]])), overtaken.base, now) : { conflicts: [] };
+            let { conflicts } = now ? _kasperJudgeConflict(Object.fromEntries(asked.map(k => [k, wire[k]])), overtaken.base, now) : { conflicts: [] };
+            if (globalThis.svPhoneNew?.()) conflicts = conflicts.filter(c => !own(c));
             if (unknown || conflicts.length) {
                 const clash = unknown ? Object.assign(new Error('Not saved: the card changed after your screen loaded and could not be re-checked. Reload the card, then decide again.'), { _kasperConflict: unknown })
                     : clashError(conflicts, now);
@@ -721,6 +734,8 @@ import { KASPER_SUBTABS } from './320-core-kasper-subtabs.js';
         for (const comp of ['video', 'graphic']) {
             const statusKey = comp + '_status';
             if (others.includes(statusKey)) continue;
+            // Answered while the part before it was on its way: it goes with its own press, next in line (the new phone interface).
+            if (globalThis.svPhoneNew?.() && String(item.post[statusKey] || '') !== began[statusKey]) continue;
             const current = String(item.post[statusKey] || '');
             const previous = base && String(base[statusKey] || '');
             const companion = companionRepairsForWrite.find(row => row
@@ -748,7 +763,8 @@ import { KASPER_SUBTABS } from './320-core-kasper-subtabs.js';
                     post: item.post, component: comp, sourceEditedAt: companion ? companion.source_at : (sourceAt || item.post.updated_at),
                     clientSlug: item.slug, repairLane: 'kasper-calendar', repairEdits: journalEdits(comp),
                     repairRecord: companion && companion.record,
-                    repairFlightOwner: flightOwner || null
+                    repairFlightOwner: flightOwner || null,
+                    expectedStatus: repairContext && repairContext.expected ? repairContext.expected(comp) : ''
                 });
                 // The card's own save asks two switches first: they are read beside this, not after it.
                 if (!flightOwner) { _calPrefetchSaveGuards(item.slug); _calCardWriteOn(item.slug).catch(() => {}); }
@@ -830,7 +846,7 @@ import { KASPER_SUBTABS } from './320-core-kasper-subtabs.js';
            the server's version and say so (the caller shows a sticky alert).
            Never an overwrite of someone else's change. Bounded at 3 rounds. */
         for (let round = 0; round < 3 && json && json.conflict === true; round++) {
-            const fresh = await _calReadFreshCardStamp(item.slug, item.post.id, KASPER_FRESH_COLUMNS);
+            const fresh = await look();
             const freshAt = fresh && String(fresh.updated_at || '');
             if (!freshAt || freshAt <= String(item.post._baseAt || '')) {
                 if (round === 0) {
@@ -843,6 +859,10 @@ import { KASPER_SUBTABS } from './320-core-kasper-subtabs.js';
                 break;
             }
             const verdict = _kasperJudgeConflict(wire, base, fresh);
+            verdict.conflicts = verdict.conflicts.filter(c => {
+                if (own(c)) verdict.send.push(c.field);
+                return !own(c);
+            });
             if (verdict.conflicts.length) {
                 const clash = clashError(verdict.conflicts, fresh);
                 clash._calRetryIssued = retryIssued;

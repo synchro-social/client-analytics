@@ -316,7 +316,7 @@ import { SV_POSTFORME_URL, svCardAlreadyOut, svCardPostCancelled, svCardPostPick
     function _igFacebookState() {
         if (!igState.client) return { enabled: false, checked: false, reason: '' };
         const fb = _igResolveFacebook(igState.client);
-        if (!IG_ACCOUNT_RE.test(fb)) return { enabled: false, checked: false, noAccount: true, reason: svPostAccountPickOn() ? 'No Facebook Page is saved for this client yet.' : 'No Facebook Page linked to this client yet. Connect it in Post for Me, then ask Sidney to link it to the client\'s profile: a Page does not link itself.' };
+        if (!IG_ACCOUNT_RE.test(fb)) return { enabled: false, checked: false, noAccount: true, reason: svPostAccountPickOn() ? 'No Facebook Page is saved for this client yet.' : window.svPhoneNew?.() ? 'No Facebook Page yet. Connect it in Post for Me, then ask Sidney to link it.' : 'No Facebook Page linked to this client yet. Connect it in Post for Me, then ask Sidney to link it to the client\'s profile: a Page does not link itself.' };
         if (igState.kind === 'reel' && igState.trial) return { enabled: false, checked: false, reason: 'Trial reels are an Instagram feature, so this one posts to Instagram only.' };
         if (igState.kind === 'carousel' && igState.items.some(it => it.isVideo)) return { enabled: false, checked: false, reason: 'Facebook takes a carousel of photos only. This one has a video, so it posts to Instagram only.' };
         return { enabled: true, checked: !igState.facebookOff, reason: '' };
@@ -427,11 +427,13 @@ import { SV_POSTFORME_URL, svCardAlreadyOut, svCardPostCancelled, svCardPostPick
         if (_igNet() !== 'youtube' || !_igMoreState('youtube').checked) return '';
         return `<div class="tk-card" id="igYoutubeCard"><h3>YouTube</h3>${_igYoutubeFieldsHtml()}</div>`;
     }
+    // Where it goes, when no name of the account is known: the new phone says the client, never the account's inner code.
+    const _igNoName = id => globalThis.svPhoneNew?.() ? `Posting for <b>${_igEsc(igState.client)}</b>` : `Posts to Post For Me account <span class="tk-profile-chip">${_igEsc(id)}</span>`;
     // The account line of a YouTube or LinkedIn side.
     function _igSideAccountLine() {
         const net = _igNet(), st = _igMoreState(net);
         const av = st.off ? { line: null, picker: '', hasOthers: false } : svAcctView(net, igState.client, 'igAcct', _igRenderForm, igState.submitting);
-        if (st.checked) return `<div class="tk-profile-line">${av.line || `Posts to Post For Me account <span class="tk-profile-chip">${_igEsc(st.id)}</span>`}</div>${av.picker}`;
+        if (st.checked) return `<div class="tk-profile-line">${av.line || _igNoName(st.id)}</div>${av.picker}`;
         if (st.off) return `<div class="tk-profile-line"><span class="tk-warn-chip">⚠ Not switched on</span> <span>${_igEsc(st.reason)}</span></div>`;
         return svPostNoAccountLineHtml(IG_NET_LABEL[net], !av.hasOthers) + av.picker;
     }
@@ -960,7 +962,7 @@ import { SV_POSTFORME_URL, svCardAlreadyOut, svCardPostCancelled, svCardPostPick
        (the owner, 3 Nov; OPEN_REPAIRS 687). */
     function svPostSourceModeHtml(prefix, src, disabled) {
         const mode = src.mode === 'files' ? 'files' : 'card';
-        return `<div class="cal-cm-audience tk-src-switch" role="radiogroup" aria-label="Where the video comes from"><span class="cal-cm-audience-cap">Video from</span><div class="cal-cm-aud-seg">${[['card', 'From Content Calendar'], ['files', 'From files']].map(([v, label]) =>
+        return `<div class="cal-cm-audience tk-src-switch" role="radiogroup" aria-label="Where the video comes from"><span class="cal-cm-audience-cap">Video from</span><div class="cal-cm-aud-seg">${[['card', globalThis.svPhoneNew?.() ? 'From the Calendar' : 'From Content Calendar'], ['files', 'From files']].map(([v, label]) =>
             `<label class="cal-cm-aud-btn${mode === v ? ' is-active' : ''}"><input type="radio" name="${prefix}SrcMode" value="${v}" ${mode === v ? 'checked' : ''} ${disabled ? 'disabled' : ''}>${label}</label>`).join('')}</div></div>`;
     }
     // The card picker and what the copy has done so far.
@@ -976,7 +978,7 @@ import { SV_POSTFORME_URL, svCardAlreadyOut, svCardPostCancelled, svCardPostPick
             }
             return `<div class="tk-step-note" id="${prefix}SrcEmpty">No Approved or Scheduled cards from today on. Choose From files to drop the file instead.</div>`;
         }
-        const pick = _svSelectHtml(prefix + 'SrcCard', cards.map(x => ({ value: x.id, label: x.date ? x.label + ' · ' + x.date : x.label, tag: _igTrialWord(client, x.id) })), src.cardId || '', 'Pick a card…', { disabled });
+        const pick = _svSelectHtml(prefix + 'SrcCard', cards.map(x => ({ value: x.id, label: x.date ? x.label + (globalThis.svPhoneNew?.() ? ', ' + new Date(x.date + 'T12:00').toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' }).replace(',', '') : ' · ' + x.date) : x.label, tag: _igTrialWord(client, x.id) })), src.cardId || '', globalThis.svPhoneNew?.() ? 'Pick a post' : 'Pick a card…', { disabled });
         let body = '';
         if (src.state === 'copying') {
             body = `<div class="tk-step-note" role="status" id="${prefix}SrcStatus">Copying ${_igEsc(src.cardName)} from Frame… This takes a few seconds. Nothing is downloaded to this device.</div>`;
@@ -1286,8 +1288,8 @@ import { SV_POSTFORME_URL, svCardAlreadyOut, svCardPostCancelled, svCardPostPick
         const c = _igCover(), cards = _igCalendarCards(igState.client), off = igState.submitting ? 'disabled' : '';
         // From a card, the card is already picked above (and its thumbnail is the cover): no second card picker here.
         const cardPick = cards.length && !_igFromCard()
-            ? `<div style="margin-bottom:12px"><div class="tk-step-note" style="margin:0 0 6px">Pick one of this client's Calendar cards (Approved or Scheduled) to use its thumbnail as the cover and its caption if the caption box is empty:</div>
-                ${_svSelectHtml('igCard', [{ value: '', label: 'No Calendar card' }].concat(cards.map(x => ({ value: x.id, label: x.label }))), c.cardId || '', 'Pick a Calendar card…', { disabled: igState.submitting })}</div>`
+            ? `<div style="margin-bottom:12px"><div class="tk-step-note" style="margin:0 0 6px">${window.svPhoneNew?.() ? 'Take the cover and caption from a post in the Calendar.' : `Pick one of this client's Calendar cards (Approved or Scheduled) to use its thumbnail as the cover and its caption if the caption box is empty:`}</div>
+                ${_svSelectHtml('igCard', [{ value: '', label: window.svPhoneNew?.() ? 'No post' : 'No Calendar card' }].concat(cards.map(x => ({ value: x.id, label: x.label }))), c.cardId || '', 'Pick a Calendar card…', { disabled: igState.submitting })}</div>`
             : '';
         const modes = [{ v: 'image', label: 'Image' }, { v: 'frame', label: 'Frame from video' }]
             .map(m => `<label class="tk-radio${c.mode === m.v ? ' active' : ''}"><input type="radio" name="igCoverMode" value="${m.v}" ${c.mode === m.v ? 'checked' : ''} ${off} style="position:absolute;opacity:0">${m.label}</label>`).join('');
@@ -1297,7 +1299,7 @@ import { SV_POSTFORME_URL, svCardAlreadyOut, svCardPostCancelled, svCardPostPick
                 ? `<div class="tk-file-card"><div class="tk-file-meta"><div class="tk-file-meta-text"><div class="tk-file-name">${_igEsc(c.name)}</div><div class="tk-file-size">${_igEsc(c.dims)} · ${_igDeps.formatBytes(c.blob.size)} · ${c.source === 'calendar' ? 'from the Calendar' : 'uploaded'}</div></div><div class="tk-file-actions"><button type="button" class="tk-mini-btn" id="igCoverRemove" ${off}>Remove</button></div></div></div>`
                 : c.remoteUrl
                 ? `<div class="tk-file-card" id="igCoverRemote"><div class="tk-file-meta"><div class="tk-file-meta-text"><div class="tk-file-name">The card's thumbnail</div><div class="tk-file-size">Copied with the video</div></div><div class="tk-file-actions"><button type="button" class="tk-mini-btn" id="igCoverRemove" ${off}>Remove</button></div></div></div>`
-                : `<div class="tk-drop" id="igCoverDrop"><input type="file" id="igCoverFile" accept="image/jpeg,image/png" ${off}><div class="tk-drop-title">Drop a cover image here, or ${window.svIsStaffPhone?.() ? 'tap' : 'click'} to browse</div><div class="tk-drop-sub">JPEG or PNG · 9:16 (1080×1920 is ideal) · up to ${_igDeps.formatBytes(IG_COVER_MAX_BYTES)}</div></div>`;
+                : `<div class="tk-drop" id="igCoverDrop"><input type="file" id="igCoverFile" accept="image/jpeg,image/png" ${off}><div class="tk-drop-title">${window.svPhoneNew?.() ? 'Choose a cover image' : `Drop a cover image here, or ${window.svIsStaffPhone?.() ? 'tap' : 'click'} to browse`}</div><div class="tk-drop-sub">JPEG or PNG · 9:16 (1080×1920 is ideal) · up to ${_igDeps.formatBytes(IG_COVER_MAX_BYTES)}</div></div>`;
         } else {
             const maxMs = Math.max(0, Math.floor((c.duration || 0) * 1000));
             body = igState.file
@@ -1364,7 +1366,7 @@ import { SV_POSTFORME_URL, svCardAlreadyOut, svCardPostCancelled, svCardPostPick
         const drop = items.length < IG_CAROUSEL_MAX ? `
             <div class="tk-drop" id="igCarDrop">
                 <input type="file" id="igCarFile" accept="image/jpeg,image/png,image/webp,video/mp4,video/quicktime,video/*" multiple ${off}>
-                <div class="tk-drop-title">${items.length ? 'Drop more images or videos, or ' + verb + ' to add' : 'Drop images or videos here, or ' + verb + ' to browse'}</div>
+                <div class="tk-drop-title">${window.svPhoneNew?.() ? (items.length ? 'Add more images or videos' : 'Choose images or videos') : items.length ? 'Drop more images or videos, or ' + verb + ' to add' : 'Drop images or videos here, or ' + verb + ' to browse'}</div>
                 <div class="tk-drop-sub">JPEG, PNG, WEBP, MP4 or MOV · ${IG_CAROUSEL_MIN} to ${IG_CAROUSEL_MAX} items · images up to ${_igDeps.formatBytes(IG_CAROUSEL_IMAGE_MAX_BYTES)}</div>
             </div>` : '';
         const count = `<div class="tk-step-note" id="igCarCount">${items.length} of ${IG_CAROUSEL_MAX} items${items.length && items.length < IG_CAROUSEL_MIN ? ' · add at least ' + IG_CAROUSEL_MIN : ''}. Instagram crops every item to the shape of the first one.</div>`;
@@ -1587,7 +1589,7 @@ import { SV_POSTFORME_URL, svCardAlreadyOut, svCardPostCancelled, svCardPostPick
         else if (igState.client) {
             const av = svAcctView('instagram', igState.client, 'igAcct', _igRenderForm, igState.submitting);
             accountLine = (accountOk
-                ? (av.line ? `<div class="tk-profile-line">${av.line}</div>` : `<div class="tk-profile-line">Posts to Post For Me account <span class="tk-profile-chip">${_igEsc(account)}</span></div>`)
+                ? (av.line ? `<div class="tk-profile-line">${av.line}</div>` : `<div class="tk-profile-line">${_igNoName(account)}</div>`)
                 : svPostNoAccountLineHtml('Instagram', !av.hasOthers)) + av.picker + _igHealthHtml(health);
         }
         const media = igState.file
@@ -1605,7 +1607,7 @@ import { SV_POSTFORME_URL, svCardAlreadyOut, svCardPostCancelled, svCardPostPick
                 </div>`
             : `<div class="tk-drop" id="igDrop">
                     <input type="file" id="igFile" accept="video/mp4,video/quicktime,video/*" ${igState.submitting ? 'disabled' : ''}>
-                    <div class="tk-drop-title">Drop a video here, or ${window.svIsStaffPhone?.() ? 'tap' : 'click'} to browse</div>
+                    <div class="tk-drop-title">${window.svPhoneNew?.() ? 'Choose a video' : `Drop a video here, or ${window.svIsStaffPhone?.() ? 'tap' : 'click'} to browse`}</div>
                     <div class="tk-drop-sub">MP4 or MOV · up to ${_igDeps.formatBytes(_igDeps.maxBytes)}</div>
                 </div>`;
         col.innerHTML = `

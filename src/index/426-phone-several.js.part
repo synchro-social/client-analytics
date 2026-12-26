@@ -1,0 +1,171 @@
+import { hideToast } from './040-shared-briefs.js';
+import { _calIsSample } from './120-calendar-flags-write-repair.js';
+import { CAL_COLORS, CAL_COLOR_HEX, _calApplyBulkColor, calState } from './130-calendar-model-cache.js';
+import { _calStatusLabel } from './160-calendar-organize-ui.js';
+import { _calArchiveSelected, _calBulkGenerateCaptions, _calCanGenerateCaption, _calCancelBulkCaption } from './180-calendar-native-post-media.js';
+import { PICK_STEPS, _pickDays, _pickFrom, _pickIds, _pickPlan, _pickSetDays, _pickSetStatus, _pickStatuses } from './198-pick-several.js';
+import { _isClientLink } from './260-production-refresh-boot.js';
+import { svpAll, svpAskWho, svpBack, svpEsc, svpOn, svpOne, svpPost, svpRoot, svpSay, svpSheet, svpSkin, svpStopped, svpToastAt, svpWhen } from './410-phone-base.js';
+import { svpWish } from './413-phone-unsaved.js';
+import { svpDayPick } from './415-phone-edit.js';
+import { svpWriteMany, svpWriting } from './417-phone-words.js';
+import { _svpCal, svpCalToast, svpDay, svpSorted } from './420-phone-calendar.js';
+import { svpMonthDay, svpNoDate } from './425-phone-month.js';
+import { svpAskOurs, svpHue, svpRowHtml } from './432-phone-more.js';
+    /* THE NEW PHONE INTERFACE: several posts at once. A long press on a post (Sheet, Month, Week), a long press on a day of
+       the Month, or "Select posts" in the client's sheet (450) starts it; a tap then picks a post or lets it go. What is done
+       with them is the Calendar's own: status and days (198), colour (130), archive and captions (180), with their own rules
+       and their own Undo. It is one step for phone Back, which leaves it and changes nothing. */
+    const _svpSev = { on: false, client: '', top: null, bar: null, step: null, box: null };
+    const _svpSevIds = () => svpSorted().map(p => String(p.id)).filter(id => calState.selected?.has(id));
+    // 198 hands out days in the order of the posts on screen; it reads that from the old cards, which are not drawn here.
+    window.svpOrder = () => svpSorted().map(p => p.id);
+    const _svpPosts = n => n + (n === 1 ? ' post' : ' posts');
+    const _svpSevDay = iso => svpSorted().filter(p => svpDay(p) === iso).map(p => String(p.id));
+    function svpSelect(...ids) {
+        const S = _svpSev;
+        if (_isClientLink || !_svpCal.root || !calState.client) return;
+        if (!S.on) {
+            hideToast();
+            Object.assign(calState, { selectMode: true, selectAction: 'archive', selected: new Set(), lastSel: null });
+            S.on = true; S.client = calState.client;
+            const make = cls => { const el = document.createElement('div'); el.className = 'svp-sev ' + cls; svpRoot().append(el); return el; };
+            S.top = make('is-top'); S.bar = make('is-bar'); S.box = _svpCal.root;
+            S.top.setAttribute('role', 'status');
+            S.top.innerHTML = '<span></span><button type="button" data-s="done">Done</button>';
+            S.bar.innerHTML = [['status', 'Status'], ['days', 'Days'], ['color', 'Colour'], ['archive', 'Archive'], ['more', 'More']].map(([k, w]) => `<button type="button" data-s="${k}">${w}</button>`).join('');
+            S.top.onclick = S.bar.onclick = _svpSevTap;
+            _svpSevSize();
+            svpToastAt(() => S.on ? S.bar.offsetHeight + 12 : 92);
+            S.step = () => _svpSevEnd();
+            window.svpStep.open(S.step);
+        }
+        ids.forEach(id => calState.selected.add(svpPost(id)?.id));
+        svpSevDraw();
+    }
+    // Exactly over the usual head and bar, whatever their height is on this phone.
+    function _svpSevSize() {
+        const S = _svpSev, root = svpRoot(), head = svpOne('.svp-top', root), nav = svpOne(':scope > .svp-bar', root), r = root.getBoundingClientRect();
+        if (S.top) S.top.style.height = head.getBoundingClientRect().bottom - r.top + 'px';
+        if (S.bar) S.bar.style.height = Math.max(56, r.bottom - nav.getBoundingClientRect().top + 8) + 'px';
+    }
+    addEventListener('resize', () => { if (_svpSev.on) _svpSevSize(); });
+    function _svpSevEnd() {
+        const S = _svpSev;
+        if (!S.on) return;
+        S.on = false; S.top.remove(); S.bar.remove(); S.top = S.bar = null;
+        if (calState.selectMode) Object.assign(calState, { selectMode: false, selectAction: 'archive', selected: new Set(), lastSel: null });
+        svpSevDraw(); svpCalToast();
+    }
+    // What was done ended the picking (130, 180, 198 do that themselves), or another client is open.
+    function _svpSevLook() { const S = _svpSev; if (!S.on) return; if (!calState.selectMode || calState.client !== S.client) { const f = S.step; _svpSevEnd(); window.svpStep.close(f); } else svpSevDraw(); }
+    function svpSevDraw() {
+        const S = _svpSev, sel = calState.selected || new Set(), box = S.box;
+        if (!box) return;
+        if (box.classList.contains('is-sev') !== S.on) box.classList.toggle('is-sev', S.on);
+        // Also the list of posts without a day, a sheet over it (425).
+        const rows = '.svp-mw-row[data-k^=p]', lists = svpAll('.svp-mw-list', svpRoot());
+        lists.forEach(l => l.classList.toggle('is-sev', S.on));
+        for (const c of [...svpAll('.svp-strip:not(.is-skel) .svp-card, ' + rows, box), ...lists.flatMap(l => svpAll(rows, l))]) {
+            const on = S.on && sel.has(c.dataset.id || c.dataset.k.slice(1)), b = svpOne('.svp-pic, .svp-mw-open', c);
+            if (c.classList.contains('is-picked') !== on) c.classList.toggle('is-picked', on);
+            if (b) S.on ? b.setAttribute('aria-pressed', on) : b.removeAttribute('aria-pressed');
+        }
+        for (const b of svpAll('.svp-mw-day', box)) { const on = S.on && _svpSevDay(b.dataset.d).some(id => sel.has(id)); if (b.classList.contains('is-picked') !== on) b.classList.toggle('is-picked', on); }
+        if (!S.on) return;
+        _svpSevIds().forEach(id => { const p = svpPost(id); if (p) svpAskWho(p); });
+        const n = _svpSevIds().length, w = n ? _svpPosts(n) + ' picked' : 'Tap the posts you want';
+        const say = S.top.firstChild; if (say.textContent !== w) say.textContent = w;
+        svpAll('button', S.bar).forEach(b => { b.disabled = !n && b.dataset.s !== 'more'; });
+    }
+    svpOn(kind => { if (kind === 'cal') _svpSevLook(); });
+
+    /* ---- the finger: long press starts, a tap picks ---- */
+    const svpSevOn = () => _svpSev.on;
+    function svpSevPick(pid) {
+        const id = svpPost(pid)?.id, sel = calState.selected;
+        if (!id) return;
+        sel.has(id) ? sel.delete(id) : sel.add(id);
+        svpSevDraw();
+    }
+    const _svpSevAt = e => { const root = _svpCal.root, t = e.target, un = t.closest?.('#svp .svp-mw-list .svp-mw-row[data-k^=p]'); if (_isClientLink || !root || !un && !root.contains(t)) return null; if (un) return { un, ids: [un.dataset.k.slice(1)] }; const c = t.closest('.svp-strip:not(.is-skel) .svp-card[data-id]'), r = t.closest('.svp-mw-row[data-k^=p]'), d = t.closest('.svp-mw-day'); return c ? { c, ids: [c.dataset.id] } : r && t.closest('.svp-mw-open') ? { c: r, ids: [r.dataset.k.slice(1)] } : d ? { day: d.dataset.d, ids: _svpSevDay(d.dataset.d) } : null; };
+    let _svpHold1 = null, _svpSevQuiet = 0;
+    const _svpHoldEnd = () => { clearTimeout(_svpHold1?.t); _svpHold1 = null; };
+    document.addEventListener('pointerdown', e => {
+        _svpHoldEnd(); if (e.isPrimary) _svpSevQuiet = 0;      // a new tap: a hold that ended with a movement was not followed by a click
+        const at = e.isPrimary && e.pointerType !== 'mouse' && !svpStopped() && _svpSevAt(e);
+        if (!at || !at.ids.length) return;
+        _svpHold1 = { x: e.clientX, y: e.clientY, t: setTimeout(() => { _svpHold1 = null; _svpSevQuiet = performance.now() + 700; navigator.vibrate?.(12); if (at.day) svpMonthDay(at.day, true); if (at.un && !_svpSev.on) svpBack(); svpSelect(...at.ids); if (at.un) svpNoDate(); }, 460) };
+    }, true);
+    document.addEventListener('pointermove', e => { const h = _svpHold1; if (h && Math.hypot(e.clientX - h.x, e.clientY - h.y) > 9) _svpHoldEnd(); }, true);
+    for (const n of ['pointerup', 'pointercancel']) document.addEventListener(n, () => { _svpHoldEnd(); if (_svpSevQuiet) _svpSevQuiet = performance.now() + 350; }, true);
+    document.addEventListener('scroll', _svpHoldEnd, true);
+    document.addEventListener('contextmenu', e => { if (_svpCal.root?.contains(e.target) && _svpSevAt(e)) e.preventDefault(); }, true);
+    document.addEventListener('click', e => {
+        const at = (_svpSevQuiet || _svpSev.on) && _svpSevAt(e);
+        if (!at) return;
+        const held = performance.now() < _svpSevQuiet; _svpSevQuiet = 0;
+        if (held) return e.stopPropagation(), e.preventDefault();      // the finger that started it is let go
+        if (!_svpSev.on || at.day || at.un) return;                              // a day shows its posts
+        if (at.c.dataset.id && at.c.dataset.id !== _svpCal.ids[_svpCal.here]) return;      // the edge of the next card: go there first
+        e.stopPropagation(); e.preventDefault();
+        svpSevPick(at.ids[0]);
+    }, true);
+
+    /* ---- what can be done with them ---- */
+    function _svpSevTap(e) {
+        const k = e.target.closest('[data-s]')?.dataset.s, n = _svpSevIds().length;
+        if (k === 'done') { const f = _svpSev.step; _svpSevEnd(); return window.svpStep.close(f); }
+        if (k === 'status') return _svpSevStatus(n);
+        if (k === 'days') {
+            const m = _pickIds().filter(id => !_calIsSample(svpPost(id))).length;       // a sample has no day; that it stayed out is said after it (198)
+            return m ? svpDayPick({ title: m === 1 ? 'Which day?' : 'First day', sub: _svpPosts(m), day: '', then: d => m === 1 ? _svpSevDays(d, 0) : _svpSevSteps(d, m) }) : svpSay('A sample has no day');
+        }
+        if (k === 'color') return _svpSevColor(n);
+        if (k === 'archive') return svpAskOurs(n === 1 ? svpPost(_pickIds()[0]) : null, _calArchiveSelected);
+        if (k === 'more') return _svpSevMore(n);
+    }
+    function _svpSevStatus(n) {
+        const ids = _pickIds(), one = _pickStatuses().map(s => [s, _pickPlan(ids, s).go.length]);
+        svpSheet({ label: 'Status', cls: 'svp-sevst', html: `<div class="svp-sh"><div><span class="svp-nm">Status of ${_svpPosts(n)}</span>${one.some(([, go]) => go < n) ? `<small>Posts further along stay as they are${ids.some(id => _calIsSample(svpPost(id))) ? ', and a sample is never posted' : ''}</small>` : ''}</div></div><div class="svp-box svp-pick">${one.map(([s, go]) => `<button type="button" class="svp-st" data-v="${svpEsc(s)}" style="${svpSkin(s)}"${go ? '' : ' disabled'}><span>${svpEsc(_calStatusLabel(s))}</span><span>${go ? (go === n ? '' : go + ' of ' + n) : ''}</span></button>`).join('')}</div>`,
+            wire(el, sheet) { el.onclick = e => { const v = e.target.closest('[data-v]:not(:disabled)')?.dataset.v; if (!v || !sheet.open) return; sheet.close(); _pickSetStatus(v); _svpSevLook(); }; } });
+    }
+    function _svpSevDays(first, step) { _pickFrom(first); _pickSetDays(String(step)); _svpSevLook(); }
+    // The first day is chosen; the others follow in the order of the Calendar.
+    function _svpSevSteps(first, n) {
+        svpSheet({ label: 'Set the days', html: `<div class="svp-sh"><div><span class="svp-nm">${_svpPosts(n)} from ${svpEsc(svpWhen(first))}</span><small>In the order they have now</small></div></div><div class="svp-box">${PICK_STEPS.map(([w, step]) => { const d = _pickDays(first, step, n), last = d[n - 1]; return `<button type="button" class="svp-row" data-v="${step}"><span>${svpEsc(step === 0 ? 'All on this day' : w)}${last === first ? '' : `<small>until ${svpEsc(svpWhen(last))}</small>`}</span></button>`; }).join('')}</div>`,
+            wire(el, sheet) { el.onclick = e => { const v = e.target.closest('[data-v]')?.dataset.v; if (v === undefined || !sheet.open) return; sheet.close(); _svpSevDays(first, v); }; } });
+    }
+    function _svpSevColor(n) {
+        svpSheet({ label: 'Colour', html: `<div class="svp-sh"><span>Colour of ${_svpPosts(n)}</span></div><div class="svp-box">${['', ...CAL_COLORS].map(c => `<button type="button" class="svp-row" data-v="${c}"><span class="is-c"${c ? ` style="--c:${CAL_COLOR_HEX[c]}"` : ' data-no'}>${svpHue(c)}</span></button>`).join('')}</div>`,
+            wire(el, sheet) { el.onclick = e => { const v = e.target.closest('[data-v]')?.dataset.v; if (v === undefined || !sheet.open) return; sheet.close(); _calApplyBulkColor(null, v); _svpSevLook(); }; } });
+    }
+    function _svpSevMore(n) {
+        const all = svpSorted(), left = _svpSevIds().map(svpPost).filter(p => _calCanGenerateCaption(p) && !svpWish(p, 'caption').trim() && !svpWriting(p.id)).length;
+        svpSheet({ label: 'More', html: `<div class="svp-sh"><span>${n ? _svpPosts(n) + ' picked' : 'Select posts'}</span></div><div class="svp-box">
+            ${n < all.length ? svpRowHtml('all', 'pick', 'Pick all ' + all.length + ' posts') : ''}${n ? svpRowHtml('none', 'close', 'Pick none') : ''}
+            ${n ? svpRowHtml('words', 'caption', 'Write the captions', '', '', left ? '' : 'These posts have a caption already, or no Frame.io video') : ''}</div>`,
+            wire(el, sheet) {
+                el.onclick = e => {
+                    const b = e.target.closest('[data-a]'), a = b?.dataset.a;
+                    if (!a || !sheet.open) return;
+                    if (b.dataset.why) return svpSay(b.dataset.why, '', null, 4500);
+                    sheet.close();
+                    if (a === 'all') all.forEach(p => calState.selected.add(p.id));
+                    if (a === 'none') calState.selected.clear();
+                    if (a === 'words') _svpSevWords(left);
+                    _svpSevLook();
+                };
+            } });
+    }
+    // The app says at the end how many it wrote, in a box of its own (180): here that is one small message.
+    let _svpSevWrites = false;
+    window.svpHear.push((kind, d) => { if (kind !== 'ask' || !_svpSevWrites || !d.only || !/^(Done|Cancelled|Generation failed)$/.test(d.title)) return false; svpSay(d.msg, '', null, 6000); return true; });
+    function _svpSevWords(n) {
+        if (navigator.onLine === false) return svpSay('No internet, so nothing was written');
+        svpWriteMany(_svpSevWrites = true);
+        const run = _calBulkGenerateCaptions();
+        svpSay(`Writing ${n} caption${n === 1 ? '' : 's'}`, 'Stop', () => _calCancelBulkCaption(), 8000);
+        run.finally(() => { svpWriteMany(_svpSevWrites = false); window.svpTell('cal'); });
+    }
+export { svpSelect, svpSevDraw, svpSevOn, svpSevPick };

@@ -1,6 +1,6 @@
 import { svBusyHtml, svBusyText, showConfirm, showToast } from './040-shared-briefs.js';
 import { _writeUiRecordSaveFailure, _writeUiTrackSave } from './120-calendar-flags-write-repair.js';
-import { CAL_SUPABASE_URL, _obEsc, _obPost, _syncviewRequireStaffIdentity } from './100-onboarding-staff-controls.js';
+import { CAL_SUPABASE_URL, _obEsc, _obPost, _syncviewRequireStaffIdentity, _syncviewStaffIdentityLoad } from './100-onboarding-staff-controls.js';
 import { _syncviewEfHeaders } from './120-calendar-flags-write-repair.js';
 import { _calEsc } from './131-core-html.js';
 import { _kasperRenderSalesIntake } from './321-kasper-dashboard-replies.js';
@@ -34,6 +34,7 @@ import { _svWait } from './133-core-loading-skeletons.js';
     const SALES_INTAKE_SUBMIT_URL = 'https://synchrosocial.app.n8n.cloud/webhook/sales-intake-submit';
     const SI_DRAFT_KEY = 'syncview_sales_intake_draft_v1';
     const SI_UNSURE_KEY = 'syncview_sales_intake_unsure_v1';
+    const SI_WENT_KEY = 'syncview_sales_intake_went_v1';
     // Fixed Stripe payment links (from Kasper, 2026-07-02 — docs/features/SALES_INTAKE_DESIGN.md).
     // Monthly = per-4-week subscription, Quarterly = per-12-week subscription.
     // Custom recurring / one-time deals get a pasted link instead.
@@ -251,9 +252,16 @@ import { _svWait } from './133-core-loading-skeletons.js';
     }
 
     // ---- view ----
+    const SI_PHONE_HELP = {   // the new phone interface: few words, and only where a person could go wrong
+        client_phone: 'Finds them again if they pay from another email.',
+        payment_processor: 'The account the money lands in.',
+        invoice_amount: 'Comes with the billing type.',
+        termination_clause_type: 'One-time deals usually need Custom.'
+    };
     function _siField(f) {
         const req = f.required === false ? '' : '<span class="si-req">*</span>';
-        const help = f.help ? '<div class="si-help">' + f.help + '</div>' : '';
+        const words = window.svPhoneNew?.() ? SI_PHONE_HELP[f.id] : f.help;
+        const help = words ? '<div class="si-help">' + words + '</div>' : '';
         let inner;
         if (f.type === 'textarea') {
             inner = '<textarea class="si-input" data-si="' + f.id + '" rows="' + (f.rows || 4) + '" placeholder="' + _obEsc(f.placeholder || '') + '"></textarea>';
@@ -300,8 +308,9 @@ import { _svWait } from './133-core-loading-skeletons.js';
                     '<textarea class="si-input" data-si="termination_clause_custom" rows="4" placeholder="Paste the custom termination clause..." style="display:none;margin-top:6px"></textarea>'
             });
         return '<div class="si-wrap">' +
+            (window.svPhoneNew?.() ? '<div class="si-head"><div class="si-sub">For a client who just closed. Sends the agreement and the invoice in one email.</div></div>' :
             '<div class="si-head"><div class="si-title">Fill this right after closing a client</div>' +
-            '<div class="si-sub">It creates the Sales &amp; Service Agreement and emails the client the signing link with their invoice — one email, both links.</div></div>' +
+            '<div class="si-sub">It creates the Sales &amp; Service Agreement and emails the client the signing link with their invoice — one email, both links.</div></div>') +
             '<div class="si-card" id="siCard"><form id="siForm" onsubmit="return false;" novalidate>' +
             '<div class="si-grid">' + fields + '</div>' +
             '<div class="si-preview" id="siEmailPreview"></div>' +
@@ -331,7 +340,7 @@ import { _svWait } from './133-core-loading-skeletons.js';
     const HP_ROLES = [
         { key: 'client-success-content-manager', label: 'Account Manager' },
         { key: 'video-editor', label: 'Video Editor' },
-        { key: 'community-manager', label: 'Community Manager' },
+        { key: 'community-manager', label: 'Community Manager', short: 'Community' },
     ];
     const HP_APPLICATION_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
     const _hpState = {
@@ -353,7 +362,17 @@ import { _svWait } from './133-core-loading-skeletons.js';
         listController: null,
         detailController: null,
         actionController: null,
+        acts: {},
     };
+    /* What became of the last button on an application. One for the whole page; in the new phone interface each application has
+       its own, so one still on its way holds up no other, and its words never stand on somebody else's page. */
+    const _hpOwn = id => window.svPhoneNew?.() ? _hpState.acts[id] ||= { sending: false, actionMessage: '', actionError: '', actionRequest: 0, actionController: null, asked: null } : _hpState;
+    function _hpHush(id) {   // opened again: only what is still open is still said
+        const own = _hpOwn(id);
+        if (own !== _hpState && (own.sending || own.asked)) return;
+        own.actionError = '';
+        own.actionMessage = '';
+    }
 
     function _hpEsc(value) { return _calEsc(String(value == null ? '' : value)); }
     // A stored job body from before the HTML email rollout is plain text that
@@ -388,7 +407,7 @@ import { _svWait } from './133-core-loading-skeletons.js';
     function _hpShortDate(value) {
         const time = Date.parse(String(value || ''));
         if (!Number.isFinite(time)) return 'Recently';
-        return new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }).format(new Date(time));
+        return globalThis.svPhoneDay?.(time, { hour: 1 }) || new Intl.DateTimeFormat('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }).format(new Date(time));
     }
     function _hpDisplayError(code, fallback) {
         const value = String(code || '').trim();
@@ -404,12 +423,12 @@ import { _svWait } from './133-core-loading-skeletons.js';
         if (value === 'service_unavailable') return 'The hiring service is temporarily unavailable. Please try again.';
         return fallback || 'Something went wrong. Please try again.';
     }
-    function _hpAbort(controllerName) {
-        const controller = _hpState[controllerName];
+    function _hpAbort(controllerName, own = _hpState) {
+        const controller = own[controllerName];
         if (controller && typeof controller.abort === 'function') {
             try { controller.abort(); } catch (e) {}
         }
-        _hpState[controllerName] = null;
+        own[controllerName] = null;
     }
     function _hpPurgeSensitiveState() {
         _hpState.listRequest++;
@@ -418,6 +437,8 @@ import { _svWait } from './133-core-loading-skeletons.js';
         _hpAbort('listController');
         _hpAbort('detailController');
         _hpAbort('actionController');
+        for (const own of Object.values(_hpState.acts)) { own.actionRequest++; _hpAbort('actionController', own); }
+        _hpState.acts = {};
         _hpState.role = 'client-success-content-manager';
         _hpState.filter = 'new';
         _hpState.loadingList = false;
@@ -456,8 +477,9 @@ import { _svWait } from './133-core-loading-skeletons.js';
     }
     function renderHiringProcessView() {
         const filters = HP_FILTERS.map(filter => `<button type="button" class="hp-filter${filter.key === _hpState.filter ? ' active' : ''}" aria-pressed="${filter.key === _hpState.filter ? 'true' : 'false'}" onclick="_hpSetFilter('${filter.key}')">${_hpEsc(filter.label)}</button>`).join('');
-        const roles = HP_ROLES.map(role => `<button type="button" class="hp-filter${role.key === _hpState.role ? ' active' : ''}" aria-pressed="${role.key === _hpState.role ? 'true' : 'false'}" onclick="_hpSetRole('${role.key}')">${_hpEsc(role.label)}</button>`).join('');
+        const roles = HP_ROLES.map(role => `<button type="button" class="hp-filter${role.key === _hpState.role ? ' active' : ''}" aria-pressed="${role.key === _hpState.role ? 'true' : 'false'}" onclick="_hpSetRole('${role.key}')">${_hpEsc((window.svPhoneNew?.() && role.short) || role.label)}</button>`).join('');
         return `<div class="hp-wrap" id="hpBody">
+            ${window.svPhoneNew?.() ? '<button type="button" class="hp-back" onclick="_hpBack()">‹ All applicants</button>' : ''}
             <div class="hp-head">
                 <div>
                     <div class="hp-title">Hiring Process</div>
@@ -487,7 +509,7 @@ import { _svWait } from './133-core-loading-skeletons.js';
     function _hpRenderRoles() {
         const root = document.querySelector('.hp-roles');
         if (!root) return;
-        root.innerHTML = HP_ROLES.map(role => `<button type="button" class="hp-filter${role.key === _hpState.role ? ' active' : ''}" aria-pressed="${role.key === _hpState.role ? 'true' : 'false'}" onclick="_hpSetRole('${role.key}')">${_hpEsc(role.label)}</button>`).join('');
+        root.innerHTML = HP_ROLES.map(role => `<button type="button" class="hp-filter${role.key === _hpState.role ? ' active' : ''}" aria-pressed="${role.key === _hpState.role ? 'true' : 'false'}" onclick="_hpSetRole('${role.key}')">${_hpEsc((window.svPhoneNew?.() && role.short) || role.label)}</button>`).join('');
     }
     function _hpRenderList() {
         const body = document.getElementById('hpListBody');
@@ -530,7 +552,26 @@ import { _svWait } from './133-core-loading-skeletons.js';
         }));
         return [];
     }
+    /* The new phone interface: one applicant is a page of their own. The list waits behind it, where it was left. */
+    let _hpListY = 0;
+    function _hpPhonePage() {
+        const root = document.getElementById('hpBody'), open = !!_hpState.selectedId;
+        if (!root || !window.svPhoneNew?.() || root.hasAttribute('data-open') === open) return;
+        if (open) _hpListY = window.scrollY;
+        root.toggleAttribute('data-open', open);
+        window.scrollTo(0, open ? 0 : _hpListY);
+    }
+    function _hpBack() {
+        _hpAbort('detailController');
+        _hpState.detailRequest++;
+        _hpState.loadingDetail = false;
+        _hpState.selectedId = '';
+        _hpState.detail = null;
+        _hpState.detailError = '';
+        _hpPaint();
+    }
     function _hpRenderDetail() {
+        _hpPhonePage();
         const body = document.getElementById('hpDetailBody');
         const meta = document.getElementById('hpDetailMeta');
         if (!body || !meta) return;
@@ -570,7 +611,8 @@ import { _svWait } from './133-core-loading-skeletons.js';
         const deliveryPending = ['queued', 'dispatching', 'delivery_uncertain'].includes(inviteState);
         const canQueue = invitationsEnabled && !practicalTestGateBlocks && !['invited', 'interview_booked', 'rejected', 'withdrawn'].includes(status) && !inviteState;
         const canRetry = invitationsEnabled && detail.retry_available === true && inviteState === 'failed';
-        const actionDisabled = _hpState.sending ? ' disabled aria-disabled="true"' : '';
+        const own = _hpOwn(detail.id);
+        const actionDisabled = own.sending ? ' disabled aria-disabled="true"' : '';
         const existingNote = inviteState === 'sent'
             ? 'Interview invitation sent.'
             : (inviteState === 'queued' || inviteState === 'dispatching'
@@ -595,7 +637,7 @@ import { _svWait } from './133-core-loading-skeletons.js';
                     ${!deliveryPending && !['rejected', 'withdrawn', 'interview_booked'].includes(status) && status !== 'hold' ? '<button type="button" class="hp-action" onclick="_hpSetStatus(\'hold\')"' + actionDisabled + '>Put on hold</button>' : ''}
                     ${!deliveryPending && !['invited', 'interview_booked', 'rejected', 'withdrawn'].includes(status) ? '<button type="button" class="hp-action danger" onclick="_hpSetStatus(\'rejected\')"' + actionDisabled + '>Mark not moving forward</button>' : ''}
                 </div>
-                <div class="hp-action-status${_hpState.actionError ? ' error' : ''}" id="hpApplicationActionStatus">${_hpState.actionError ? _hpEsc(_hpState.actionError) : svBusyHtml(_hpState.actionMessage)}</div>
+                <div class="hp-action-status${own.actionError ? ' error' : ''}" id="hpApplicationActionStatus">${own.actionError ? _hpEsc(own.actionError) : svBusyHtml(own.actionMessage)}</div>
             </div>
             <div class="hp-section">
                 <div class="hp-section-title">Answers</div>
@@ -610,7 +652,7 @@ import { _svWait } from './133-core-loading-skeletons.js';
                     ${canQueue ? '<button type="button" class="hp-action primary" id="hpInviteButton" onclick="_hpQueueInvite()"' + actionDisabled + '>Send interview invite</button>' : ''}
                     ${canRetry ? '<button type="button" class="hp-action primary" id="hpRetryInviteButton" onclick="_hpRetryInvite()"' + actionDisabled + '>Retry interview invite</button>' : ''}
                 </div>
-                <div class="hp-action-status${_hpState.actionError ? ' error' : ''}" id="hpActionStatus">${_hpState.actionError ? _hpEsc(_hpState.actionError) : _hpState.actionMessage ? svBusyHtml(_hpState.actionMessage) : _hpEsc(existingNote)}</div>
+                <div class="hp-action-status${own.actionError ? ' error' : ''}" id="hpActionStatus">${own.actionError ? _hpEsc(own.actionError) : own.actionMessage ? svBusyHtml(own.actionMessage) : _hpEsc(existingNote)}</div>
             </div>
         </div>`;
     }
@@ -683,8 +725,7 @@ import { _svWait } from './133-core-loading-skeletons.js';
         _hpState.selectedId = '';
         _hpState.detail = null;
         _hpState.detailError = '';
-        _hpState.actionError = '';
-        _hpState.actionMessage = '';
+        _hpHush('');
         _hpPaint();
         _hpLoadList(true);
     }
@@ -694,8 +735,7 @@ import { _svWait } from './133-core-loading-skeletons.js';
         _hpState.selectedId = '';
         _hpState.detail = null;
         _hpState.detailError = '';
-        _hpState.actionError = '';
-        _hpState.actionMessage = '';
+        _hpHush('');
         _hpPaint();
         _hpLoadList(true);
     }
@@ -705,8 +745,7 @@ import { _svWait } from './133-core-loading-skeletons.js';
         _hpState.selectedId = clean;
         _hpState.detail = null;
         _hpState.detailError = '';
-        _hpState.actionError = '';
-        _hpState.actionMessage = '';
+        _hpHush(clean);
         _hpPaint();
         _hpLoadDetail(clean, true);
     }
@@ -724,6 +763,8 @@ import { _svWait } from './133-core-loading-skeletons.js';
             const data = await _hpCall({ action: 'detail', application_id: clean }, controller);
             if (request !== _hpState.detailRequest || clean !== _hpState.selectedId) return;
             _hpState.detail = data.application || null;
+            const own = _hpState.detail && _hpOwn(clean);
+            if (own?.asked && !own.sending) _hpSettle(own, _hpState.detail);
         } catch (e) {
             if (request !== _hpState.detailRequest || (e && e.name === 'AbortError')) return;
             _hpState.detailError = _hpDisplayError(e && e.message, 'Could not load this application.');
@@ -734,183 +775,135 @@ import { _svWait } from './133-core-loading-skeletons.js';
             _hpRenderDetail();
         }
     }
-    async function _hpSetStatus(status) {
-        const detail = _hpState.detail;
-        if (!detail || _hpState.sending) return;
+    /* No sure answer to a button on an application (new phone interface). It is read again and compared with what was asked. A newer
+       version alone proves nothing: that may have been somebody else. "Changed elsewhere" goes the same way: it may be our own first try. */
+    const HP_THERE = {
+        set_status: (now, asked) => now.status === asked.status,
+        queue_invite: (now, asked, was) => !!now.invite_state && now.invite_state !== was.invite_state,
+        queue_practical_test: (now, asked, was) => !!now.practical_test_state && now.practical_test_state !== was.practical_test_state,
+        set_practical_test_verdict: (now, asked) => now.practical_test_verdict === asked.verdict,
+    };
+    HP_THERE.retry_invite = HP_THERE.queue_invite;
+    HP_THERE.retry_practical_test = HP_THERE.queue_practical_test;
+    // What stands there now, in words; returns there, not or moved.
+    function _hpSettle(own, now) {
+        const { was, asked, done } = own.asked;
+        const how = HP_THERE[asked.action](now, asked, was) ? 'there' : now.state_version === was.state_version ? 'not' : 'moved';
+        own.asked = null;
+        own.actionMessage = how === 'there' ? done : '';
+        own.actionError = how === 'not' ? 'Not saved. No answer came. Try again in a moment.' : how === 'moved' ? 'Not saved. This application changed meanwhile. Check it and try again.' : '';
+        return how;
+    }
+    async function _hpLook(own, id) {
+        let now = null;
+        try { now = (await _hpCall({ action: 'detail', application_id: id }, { signal: globalThis.AbortSignal?.timeout?.(15000) })).application; } catch (e) {}
+        if (!own.asked) return '';   // signed out meanwhile
+        if (!now) {
+            own.actionMessage = '';
+            own.actionError = 'Maybe not saved. Tap the button again to check.';
+            return '';
+        }
+        if (_hpState.selectedId === id) {
+            _hpAbort('detailController');
+            _hpState.detailRequest++;
+            _hpState.loadingDetail = false;
+            _hpState.detailError = '';
+            _hpState.detail = now;
+        }
+        own.now = now;
+        const row = _hpState.list.find(item => item && item.id === id);
+        if (row) row.status = now.status;
+        return _hpSettle(own, now);
+    }
+    // One button on the open application. words: while it is on its way, when it is done, when it is not.
+    async function _hpAct(asked, words) {
+        let detail = _hpState.detail;
+        const own = _hpOwn(detail && detail.id), phone = own !== _hpState;
+        if (!detail || own.sending) return;
+        const id = detail.id, name = detail.name || 'Unnamed applicant';
+        _hpAbort('actionController', own);
+        const controller = new AbortController();
+        own.actionController = controller;
+        own.now = null;
+        const request = ++own.actionRequest;
+        own.sending = true;
+        own.actionError = '';
+        own.actionMessage = words.going;
+        _hpRenderDetail();
+        const limit = phone && setTimeout(() => controller.abort(), 30000);
+        const same = first => JSON.stringify(first.asked) === JSON.stringify(asked);
+        let saved = false;
+        try {
+            if (own.asked) {   // the press before this one had no sure answer: look first
+                const again = same(own.asked), how = await _hpLook(own, id);
+                if (request !== own.actionRequest) return;
+                saved = how === 'there' && again;
+                if (!how || how === 'moved' || saved) return;
+                own.actionError = '';
+                own.actionMessage = words.going;
+                detail = own.now;
+            }
+            const data = await _hpCall({ application_id: id, state_version: detail.state_version, ...asked }, controller);
+            if (request !== own.actionRequest) return;
+            own.actionMessage = data.message || words.done;
+            saved = true;
+        } catch (e) {
+            const code = e && e.message;
+            if (request !== own.actionRequest || (!phone && e && e.name === 'AbortError')) return;
+            if (phone && (code === 'state_conflict' || window.svpUnsure(e) || e.status >= 500 && !['feature_disabled', 'interview_event_not_configured'].includes(code))) {
+                own.asked = { was: detail, asked, done: words.done };
+                saved = await _hpLook(own, id) === 'there';
+                return;
+            }
+            own.actionMessage = '';
+            own.actionError = (words.off && code === 'feature_disabled') ? words.off : _hpDisplayError(code, phone && !e.status && window.svpNotSaved(e) || words.not);
+            if (code === 'state_conflict' || (words.again && code === 'retry_not_available')) _hpLoadDetail(id, true);
+        } finally {
+            clearTimeout(limit);
+            if (request === own.actionRequest) {
+                if (saved) {
+                    if (!phone || own.now !== _hpState.detail && _hpState.selectedId === id) await _hpLoadDetail(id, true);
+                    if (phone && request === own.actionRequest) { own.sending = false; _hpRenderDetail(); }   // the list may take its time
+                    await _hpLoadList(true);
+                }
+                if (request === own.actionRequest) {
+                    own.sending = false;
+                    own.actionController = null;
+                    _hpRenderDetail();
+                    // Gone to another page meanwhile, or the list let go of this person: said with the name.
+                    const page = document.getElementById('hpDetailBody');
+                    if (phone && (_hpState.selectedId !== id || !page || !page.getClientRects().length || window.getComputedStyle(page).visibility === 'hidden')) showToast(name + ': ' + (own.asked ? 'Maybe not saved. Open the application to check.' : own.actionError || own.actionMessage));
+                }
+            }
+        }
+    }
+    function _hpSetStatus(status) {
+        if (!_hpState.detail || _hpOwn(_hpState.detail.id).sending) return;
         if (status === 'rejected' && !window.confirm('Mark this applicant as not moving forward? This does not send an email.')) return;
-        _hpAbort('actionController');
-        const controller = new AbortController();
-        _hpState.actionController = controller;
-        const request = ++_hpState.actionRequest;
-        _hpState.sending = true;
-        _hpState.actionError = '';
-        _hpState.actionMessage = 'Saving...';
-        _hpRenderDetail();
-        try {
-            const data = await _hpCall({ action: 'set_status', application_id: detail.id, state_version: detail.state_version, status }, controller);
-            if (request !== _hpState.actionRequest) return;
-            _hpState.actionMessage = data.message || 'Status updated.';
-            await _hpLoadDetail(detail.id, true);
-            await _hpLoadList(true);
-        } catch (e) {
-            if (request !== _hpState.actionRequest || (e && e.name === 'AbortError')) return;
-            _hpState.actionError = _hpDisplayError(e && e.message, 'Could not update this application.');
-            if (e && e.message === 'state_conflict') _hpLoadDetail(detail.id, true);
-        } finally {
-            if (request !== _hpState.actionRequest) return;
-            _hpState.sending = false;
-            _hpState.actionController = null;
-            _hpRenderDetail();
-        }
+        return _hpAct({ action: 'set_status', status }, { going: 'Saving...', done: 'Status updated.', not: 'Could not update this application.' });
     }
-    async function _hpQueueInvite() {
-        const detail = _hpState.detail;
-        if (!detail || _hpState.sending) return;
-        _hpAbort('actionController');
-        const controller = new AbortController();
-        _hpState.actionController = controller;
-        const request = ++_hpState.actionRequest;
-        _hpState.sending = true;
-        _hpState.actionError = '';
-        _hpState.actionMessage = 'Queueing interview invitation...';
-        _hpRenderDetail();
-        try {
-            const data = await _hpCall({ action: 'queue_invite', application_id: detail.id, state_version: detail.state_version }, controller);
-            if (request !== _hpState.actionRequest) return;
-            _hpState.actionMessage = data.message || 'Interview invitation queued for delivery.';
-            await _hpLoadDetail(detail.id, true);
-            await _hpLoadList(true);
-        } catch (e) {
-            if (request !== _hpState.actionRequest || (e && e.name === 'AbortError')) return;
-            _hpState.actionError = _hpDisplayError(e && e.message, 'Could not queue the interview invitation.');
-            if (e && e.message === 'state_conflict') _hpLoadDetail(detail.id, true);
-        } finally {
-            if (request !== _hpState.actionRequest) return;
-            _hpState.sending = false;
-            _hpState.actionController = null;
-            _hpRenderDetail();
-        }
+    function _hpQueueInvite() {
+        return _hpAct({ action: 'queue_invite' }, { going: 'Queueing interview invitation...', done: 'Interview invitation queued for delivery.', not: 'Could not queue the interview invitation.' });
     }
-    async function _hpRetryInvite() {
+    function _hpRetryInvite() {
         const detail = _hpState.detail;
-        if (!detail || _hpState.sending || detail.retry_available !== true) return;
+        if (!detail || _hpOwn(detail.id).sending || detail.retry_available !== true) return;
         if (!window.confirm('Retry this interview invitation? It was confirmed not to have reached the email provider.')) return;
-        _hpAbort('actionController');
-        const controller = new AbortController();
-        _hpState.actionController = controller;
-        const request = ++_hpState.actionRequest;
-        _hpState.sending = true;
-        _hpState.actionError = '';
-        _hpState.actionMessage = 'Requeueing interview invitation...';
-        _hpRenderDetail();
-        try {
-            const data = await _hpCall({ action: 'retry_invite', application_id: detail.id, state_version: detail.state_version }, controller);
-            if (request !== _hpState.actionRequest) return;
-            _hpState.actionMessage = data.message || 'Interview invitation requeued for delivery.';
-            await _hpLoadDetail(detail.id, true);
-            await _hpLoadList(true);
-        } catch (e) {
-            if (request !== _hpState.actionRequest || (e && e.name === 'AbortError')) return;
-            _hpState.actionError = _hpDisplayError(e && e.message, 'Could not retry the interview invitation.');
-            if (e && (e.message === 'state_conflict' || e.message === 'retry_not_available')) _hpLoadDetail(detail.id, true);
-        } finally {
-            if (request !== _hpState.actionRequest) return;
-            _hpState.sending = false;
-            _hpState.actionController = null;
-            _hpRenderDetail();
-        }
+        return _hpAct({ action: 'retry_invite' }, { going: 'Requeueing interview invitation...', done: 'Interview invitation requeued for delivery.', not: 'Could not retry the interview invitation.', again: true });
     }
-    async function _hpQueuePracticalTest() {
-        const detail = _hpState.detail;
-        if (!detail || _hpState.sending) return;
-        _hpAbort('actionController');
-        const controller = new AbortController();
-        _hpState.actionController = controller;
-        const request = ++_hpState.actionRequest;
-        _hpState.sending = true;
-        _hpState.actionError = '';
-        _hpState.actionMessage = 'Queueing practical test...';
-        _hpRenderDetail();
-        try {
-            const data = await _hpCall({
-                action: 'queue_practical_test', application_id: detail.id, state_version: detail.state_version,
-            }, controller);
-            if (request !== _hpState.actionRequest) return;
-            _hpState.actionMessage = data.message || 'Practical test queued for delivery.';
-            await _hpLoadDetail(detail.id, true);
-            await _hpLoadList(true);
-        } catch (e) {
-            if (request !== _hpState.actionRequest || (e && e.name === 'AbortError')) return;
-            _hpState.actionError = (e && e.message === 'feature_disabled')
-                ? 'Practical test emails are not enabled yet.'
-                : _hpDisplayError(e && e.message, 'Could not queue the practical test.');
-            if (e && e.message === 'state_conflict') _hpLoadDetail(detail.id, true);
-        } finally {
-            if (request !== _hpState.actionRequest) return;
-            _hpState.sending = false;
-            _hpState.actionController = null;
-            _hpRenderDetail();
-        }
+    function _hpQueuePracticalTest() {
+        return _hpAct({ action: 'queue_practical_test' }, { going: 'Queueing practical test...', done: 'Practical test queued for delivery.', not: 'Could not queue the practical test.', off: 'Practical test emails are not enabled yet.' });
     }
-    async function _hpRetryPracticalTest() {
+    function _hpRetryPracticalTest() {
         const detail = _hpState.detail;
-        if (!detail || _hpState.sending || detail.practical_test_retry_available !== true) return;
+        if (!detail || _hpOwn(detail.id).sending || detail.practical_test_retry_available !== true) return;
         if (!window.confirm('Retry this practical test email? It was confirmed not to have reached the email provider.')) return;
-        _hpAbort('actionController');
-        const controller = new AbortController();
-        _hpState.actionController = controller;
-        const request = ++_hpState.actionRequest;
-        _hpState.sending = true;
-        _hpState.actionError = '';
-        _hpState.actionMessage = 'Requeueing practical test...';
-        _hpRenderDetail();
-        try {
-            const data = await _hpCall({ action: 'retry_practical_test', application_id: detail.id, state_version: detail.state_version }, controller);
-            if (request !== _hpState.actionRequest) return;
-            _hpState.actionMessage = data.message || 'Practical test requeued for delivery.';
-            await _hpLoadDetail(detail.id, true);
-            await _hpLoadList(true);
-        } catch (e) {
-            if (request !== _hpState.actionRequest || (e && e.name === 'AbortError')) return;
-            _hpState.actionError = (e && e.message === 'feature_disabled')
-                ? 'Practical test emails are not enabled yet.'
-                : _hpDisplayError(e && e.message, 'Could not retry the practical test.');
-            if (e && (e.message === 'state_conflict' || e.message === 'retry_not_available')) _hpLoadDetail(detail.id, true);
-        } finally {
-            if (request !== _hpState.actionRequest) return;
-            _hpState.sending = false;
-            _hpState.actionController = null;
-            _hpRenderDetail();
-        }
+        return _hpAct({ action: 'retry_practical_test' }, { going: 'Requeueing practical test...', done: 'Practical test requeued for delivery.', not: 'Could not retry the practical test.', off: 'Practical test emails are not enabled yet.', again: true });
     }
-    async function _hpSetPracticalTestVerdict(verdict) {
-        const detail = _hpState.detail;
-        if (!detail || _hpState.sending || !['passed', 'not_selected'].includes(verdict)) return;
+    function _hpSetPracticalTestVerdict(verdict) {
+        if (!_hpState.detail || _hpOwn(_hpState.detail.id).sending || !['passed', 'not_selected'].includes(verdict)) return;
         if (verdict === 'not_selected' && !window.confirm('Mark this applicant as not moving forward? This does not send an email.')) return;
-        _hpAbort('actionController');
-        const controller = new AbortController();
-        _hpState.actionController = controller;
-        const request = ++_hpState.actionRequest;
-        _hpState.sending = true;
-        _hpState.actionError = '';
-        _hpState.actionMessage = 'Saving...';
-        _hpRenderDetail();
-        try {
-            const data = await _hpCall({ action: 'set_practical_test_verdict', application_id: detail.id, state_version: detail.state_version, verdict }, controller);
-            if (request !== _hpState.actionRequest) return;
-            _hpState.actionMessage = data.message || 'Practical test verdict recorded.';
-            await _hpLoadDetail(detail.id, true);
-            await _hpLoadList(true);
-        } catch (e) {
-            if (request !== _hpState.actionRequest || (e && e.name === 'AbortError')) return;
-            _hpState.actionError = _hpDisplayError(e && e.message, 'Could not record the practical test verdict.');
-            if (e && e.message === 'state_conflict') _hpLoadDetail(detail.id, true);
-        } finally {
-            if (request !== _hpState.actionRequest) return;
-            _hpState.sending = false;
-            _hpState.actionController = null;
-            _hpRenderDetail();
-        }
+        return _hpAct({ action: 'set_practical_test_verdict', verdict }, { going: 'Saving...', done: 'Practical test verdict recorded.', not: 'Could not record the practical test verdict.' });
     }
 
     function _siSerialize() {
@@ -1009,7 +1002,7 @@ import { _svWait } from './133-core-loading-skeletons.js';
     }
     /* An agreement on its way. It outlives the form: leaving this page and coming back draws a new form, and its button
        must not offer to send a second real contract. */
-    let _siSending = '', _siSendError = '';
+    let _siSending = '', _siSendError = '', _siSendOf = null;
     function _siPaintSending() {
         const btn = document.getElementById('siSubmit'), err = document.getElementById('siErr');
         if (btn) {
@@ -1038,23 +1031,42 @@ import { _svWait } from './133-core-loading-skeletons.js';
         const list = _siUnsureList().filter(o => !_siSameClient(d)(o)).concat(own);
         try { localStorage.setItem(SI_UNSURE_KEY, JSON.stringify(list)); _siUnsureHere = null; } catch (e) { _siUnsureHere = list; }
     }
+    /* The new phone: the versions the receiver said had gone out while a changed one stood in the form. Changed back to
+       exactly that, a press would send the client the same agreement a second time, so the page asks. */
+    let _siWentHere = null;   // when the browser keeps nothing
+    function _siWent() {
+        if (!window.svPhoneNew?.()) return [];
+        if (_siWentHere) return _siWentHere;
+        try { return (JSON.parse(localStorage.getItem(SI_WENT_KEY)) || []).filter(o => Date.now() - o.at < 30 * 864e5); } catch (e) { return []; }
+    }
+    function _siWentKeep(print) {
+        const list = _siWent().filter(o => o.print !== print).concat({ print, at: Date.now() });
+        try { localStorage.setItem(SI_WENT_KEY, JSON.stringify(list)); _siWentHere = null; } catch (e) { _siWentHere = list; }
+    }
     const _siNewSendId = () => { try { return crypto.randomUUID(); } catch (e) { return 'send-' + Date.now() + '-' + Math.random().toString(36).slice(2); } };
     function _siPlanSend(submission) {
         const open = _siUnsureList().filter(_siSameClient(submission)), first = open[0];
         const print = _siAgreementFingerprint(submission), preview = _siCurrentAgreementPreview(submission);
         const same = open.length === 1 && !!first.send && (!first.preview || first.preview.fingerprint === print);
-        return same ? { first, same, print, send: first.send, preview: first.preview || null }
-            : { first, same, print, send: _siNewSendId(), preview };
+        const went = _siWent().some(o => o.print === print);
+        return same ? { first, same, went, print, send: first.send, preview: first.preview || null }
+            : { first, same, went, print, send: _siNewSendId(), preview };
     }
     const SI_UNSURE_CHECK = 'Check first: Sidney gets a Slack message for each one that goes out, and the client gets an email. Sending again can give the client a second agreement and a second invoice.';
+    const SI_WENT = 'This version has already gone out. Sending it again gives the client a second agreement and a second invoice.';
     function _siSayUnsure() {
         const btn = document.getElementById('siSubmit'), err = document.getElementById('siErr');
         if (!btn || !err || _siSending) return;
+        if (window.svPhoneNew?.() && _siSendError && !_siHolds(_siSendOf)) {   // that was about the one before
+            if (err.textContent === _siSendError) err.style.display = 'none';
+            _siSendError = '';
+        }
         const plan = _siPlanSend(_siBuildSubmission(_siSerialize()));
-        if (plan.first) {
+        if (plan.first || plan.went) {
             btn.textContent = 'Send again';
             err.style.display = 'block';
-            err.textContent = plan.first.busy ? 'The first try is still being sent. Wait a minute, then press Send again to see if it went out.'
+            err.textContent = plan.went ? SI_WENT : plan.first.busy ? 'The first try is still being sent. Wait a minute, then press Send again to see if it went out.'
+                : window.svPhoneNew?.() ? 'No clear answer came, so this may have gone out. ' + (plan.same ? 'Press Send again to find out. If it did, the client does not get it twice.' : SI_UNSURE_CHECK)
                 : 'No clear answer came back, so this agreement may have gone out. ' + (plan.same
                     ? 'Press Send again to find out: if it did go out, the client does not get it twice.' : SI_UNSURE_CHECK) +
                     ' Your answers are saved in this browser.';
@@ -1141,6 +1153,7 @@ import { _svWait } from './133-core-loading-skeletons.js';
         const cu = form.querySelector('[data-si="payment_link_custom"]');
         if (cu) cu.addEventListener('input', _siSyncVisibility);
         _siPaintSending();
+        _siSayUnsure();
     }
 
     function _siGenerateAgreementPreview() {
@@ -1176,6 +1189,14 @@ import { _svWait } from './133-core-loading-skeletons.js';
             });
     }
 
+    /* Is this intake still the one on the page (or, with the page left, in the draft)? By the time its answer comes somebody
+       else may be typed there: that form, its draft and its preview are not touched. */
+    function _siHolds(d) {
+        let now = _siSerialize();
+        if (!document.getElementById('siForm')) try { now = JSON.parse(localStorage.getItem(SI_DRAFT_KEY)) || {}; } catch (e) {}
+        return ['client_name', 'client_email'].every(k => String(now[k] || '').trim().toLowerCase() === d[k].toLowerCase());
+    }
+    const _siWho = () => { const id = _syncviewStaffIdentityLoad(); return String(id && id.member && id.member.id || ''); };
     function _siSubmit(again) {
         if (_siSending) return;
         const err = document.getElementById('siErr');
@@ -1187,6 +1208,11 @@ import { _svWait } from './133-core-loading-skeletons.js';
         }
         const submission = _siBuildSubmission(d);
         const plan = _siPlanSend(submission), preview = plan.preview;
+        if (again !== true && plan.went) {
+            _siSayUnsure();
+            showConfirm('Send it a second time?', SI_WENT, () => _siSubmit(true), 'Send again');
+            return;
+        }
         if (again !== true && plan.first && !plan.same) {
             _siSayUnsure();
             showConfirm('Send it again?', 'This agreement may have gone out already. ' + SI_UNSURE_CHECK, () => _siSubmit(true), 'Not sent, send again');
@@ -1205,8 +1231,10 @@ import { _svWait } from './133-core-loading-skeletons.js';
                 preview_sign_url: preview.sign_url
             })
         } : { submission };
+        const own = !!window.svPhoneNew?.(), who = own && _siWho(), tell = words => { if (!own || who === _siWho()) showToast(words); };   // a client's name is not for whoever holds the phone after a sign-out
         _siSending = preview ? 'existing' : 'new';
         _siSendError = '';
+        _siSendOf = d;
         _siPaintSending();
         const before = _siUnsureList().filter(_siSameClient(d)), offline = navigator.onLine === false;
         _siUnsureKeep(d, [{ email: _siLower(d.client_email), name: _siLower(d.client_name), at: Date.now(), send: plan.send, preview }]);
@@ -1214,15 +1242,21 @@ import { _svWait } from './133-core-loading-skeletons.js';
             .then(resp => {
                 _siSending = '';
                 _siUnsureKeep(d, []);
+                if (own && resp && resp.already_sent && resp.print && resp.print !== plan.print) _siWentKeep(resp.print);
+                if (own && !_siHolds(d)) {   // somebody else is typed there by now
+                    _siPaintSending();
+                    tell(!(resp && resp.already_sent) ? 'Intake sent for ' + submission.client_name : resp.print && resp.print !== plan.print ? 'An earlier version for ' + submission.client_name + ' had already gone out. The changed one was not sent.' : 'The intake for ' + submission.client_name + ' had already gone out. It was not sent twice.');
+                    return;
+                }
                 _siAgreementPreview = null;
                 if (resp && resp.already_sent && resp.print && resp.print !== plan.print) {
                     _siSendError = 'An earlier version of this agreement had already gone out, so nothing was sent now. You changed the form since. To send this version too, press Create agreement & send.';
                     _siPaintSending();
-                    if (!document.getElementById('siErr')) showToast('Sales Intake: an earlier version had already gone out, so nothing was sent now.');
+                    if (!document.getElementById('siErr')) tell('Sales Intake: an earlier version had already gone out, so nothing was sent now.');
                     return;
                 }
                 _siDropDraft();
-                if (!document.getElementById('siCard')) showToast(resp && resp.already_sent ? 'The intake for ' + submission.client_name + ' had already gone out. It was not sent twice.' : 'Intake sent for ' + submission.client_name);
+                if (!(own ? _siSeen('siForm') : document.getElementById('siCard'))) tell(resp && resp.already_sent ? 'The intake for ' + submission.client_name + ' had already gone out. It was not sent twice.' : 'Intake sent for ' + submission.client_name);
                 _siShowDone(submission, resp || {});
             })
             .catch(e => {
@@ -1239,12 +1273,16 @@ import { _svWait } from './133-core-loading-skeletons.js';
                 else if (plan.same && why === 'HTTP 409') _siUnsureKeep(d, [Object.assign({}, plan.first, { busy: true })]);
                 else if (notSent) _siUnsureKeep(d, before);
                 _siSendError = dead ? 'The first try failed and nothing reached the client. Press Create agreement & send to try again.'
+                    : notSent && own ? 'Not sent. ' + (offline ? 'You have no internet.' : 'Try again in a minute.') + ' Your answers are saved on this phone.'
                     : notSent ? 'Could not send the intake (' + why + '). Nothing was lost: your answers are saved in this browser. Try again in a minute.' : '';
                 _siPaintSending();
-                if (!document.getElementById('siErr')) showToast('Sales Intake: the agreement was not confirmed. Open the form to see why.');
+                if (own) { if (!_siSeen('siErr')) tell(dead || (notSent && !plan.first) ? 'The sales intake for ' + submission.client_name + ' was not sent' : 'The sales intake may not have been sent. Open Sales intake to check.'); return; }
+                if (!document.getElementById('siErr')) tell('Sales Intake: the agreement was not confirmed. Open the form to see why.');
             });
     }
 
+    // Safari before 17.4 has no checkVisibility.
+    function _siSeen(id) { const el = document.getElementById(id); return !!el && (el.checkVisibility ? el.checkVisibility() : el.getClientRects().length > 0); }
     function _siShowDone(s, resp) {
         const card = document.getElementById('siCard'); if (!card) return;
         const row = (k, v) => '<div class="si-done-row"><span class="k">' + k + '</span><span class="v">' + v + '</span></div>';
@@ -1272,7 +1310,7 @@ import { _svWait } from './133-core-loading-skeletons.js';
 
     // ---- window exports (generated by `node scripts/check-modules.js --write-window-exports`; do not edit) ----
     Object.assign(window, {
-        _hpLoadDetail, _hpLoadList, _hpQueueInvite, _hpQueuePracticalTest, _hpRetryInvite,
+        _hpBack, _hpLoadDetail, _hpLoadList, _hpQueueInvite, _hpQueuePracticalTest, _hpRetryInvite,
         _hpRetryPracticalTest, _hpSelect, _hpSetFilter, _hpSetPracticalTestVerdict, _hpSetRole, _hpSetStatus,
         _siAskClearForm, _siClearForm, _siGenerateAgreementPreview, _siSubmit
     });

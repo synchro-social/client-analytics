@@ -232,7 +232,7 @@ import { _svuAvatar } from './327-core-unread-badges.js';
             box.innerHTML = '<div role="status" aria-label="Reading the history"><span class="sv-skeleton sv-skeleton-line svh-day" style="width:64px"></span>'
                 + ['78%', '62%', '84%', '56%', '72%'].map(w => `<div class="svh-e" aria-hidden="true"><span class="sv-skeleton svh-av"></span><span class="sv-skeleton sv-skeleton-line" style="width:${w}"></span></div>`).join('') + '</div>';
         } else {
-            box.innerHTML = _svhListHtml(st.rows) || `<div class="svh-empty"><p>${st.off ? 'The history is not switched on yet.' : 'Nothing has happened to this card yet.'}</p></div>`;
+            box.innerHTML = _svhListHtml(st.rows) || `<div class="svh-empty"><p>${st.off ? 'The history is not switched on yet.' : window.svPhoneNew?.() ? 'No changes yet' : 'Nothing has happened to this card yet.'}</p></div>`;
             if (st.more) box.insertAdjacentHTML('beforeend', '<p class="svh-end">Older changes are kept, but not shown here.</p>');
         }
     }
@@ -288,6 +288,13 @@ import { _svuAvatar } from './327-core-unread-badges.js';
         st.host.remove();
         svLayerRelease('card-history', { focus: true });
     }
+    // The same list inside a page of the new phone interface (432): host holds a .svh-body. Returns what to call when it closes.
+    function svCardHistoryIn(host, pid) {
+        svCardHistoryClose();
+        const st = _svh = { surface: 'calendar', pid, client: String(calState.client || ''), slug: calClientSlug(calState.client || ''), rows: null, host };
+        _svhRead();
+        return () => { if (_svh === st) _svh = null; };
+    }
     function _svhCaptionCan() { return !!_svh && _svh.surface === 'calendar' && svCaptionHistoryOn() && calState.posts.some(p => p.id === _svh.pid); }
     function _svhCaption() { if (_svhCaptionCan()) window._calOpenCaptionHistory(_svh.pid); }
     /* The button, for the card's window, the Sheet's card and the Samples card. */
@@ -300,4 +307,4 @@ import { _svuAvatar } from './327-core-unread-badges.js';
     Object.assign(window, {
         _svhCaption, _svhRead, svCardHistoryClose, svCardHistoryToggle
     });
-export { svCardHistoryBtnHtml };
+export { svCardHistoryBtnHtml, svCardHistoryIn };

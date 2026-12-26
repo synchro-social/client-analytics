@@ -1,0 +1,286 @@
+import { _syncviewStaffIdentityForHeaders } from './100-onboarding-staff-controls.js';
+import { _writeUiPrincipalKey } from './120-calendar-flags-write-repair.js';
+import { _calMsgAudience } from './130-calendar-model-cache.js';
+import { _svDraftRead } from './131-core-html.js';
+import { COMP_LABELS, _notesMarkSeen } from './180-calendar-native-post-media.js';
+import { _calFmtCommentTime, _calNoteAuthorName, _noteOutboxAsComment, _noteOutboxDrop, _noteOutboxFor, _noteOutboxRetry } from './190-calendar-approval-comments.js';
+import { _msgCanUse, _msgClientName, _msgIsMine, _msgLastAsNote, _msgLoad, _msgLocalDay, _msgMark, _msgOnDraft, _msgPaintCounts, _msgPhone, _msgReply, _msgState, _msgUnreadConversations } from './326-core-messages-inbox.js';
+import { svpAll, svpCalm, svpEsc, svpIcon, svpOn, svpOne, svpPage, svpPicIn, svpSay, svpSheet, svpTabIn, svpTabTo, svpTag, svpView, svpWhen } from './410-phone-base.js';
+import { svpBlocks, svpGrow, svpInSight, svpNoteHtml, svpNoteMenu, svpNoteTap, svpNoteUp, svpPut, svpReads, svpShort, svpSight, svpToSlack, svpWriteHtml, svpWriteWire } from './435-phone-notes.js';
+import { svpPostFrom } from './440-phone-today.js';
+    /* THE NEW PHONE INTERFACE: Messages. The list, and one conversation as a page over it. What is in it, what is new,
+       reading and answering are the inbox's own (326); notes look as they do on a post (435). Nothing is copied: every
+       draw reads _msgState, so a change of sign-in empties this too. */
+    const _svpMg = { list: null, feed: null, tab: 'all', find: '', many: 30, page: null };
+    const _svpMgOf = id => _msgState.conversations.find(c => String(c.post_id) === String(id));
+    const _svpMgPic = c => ({ id: c.post_id, thumbnail_url: c.thumbnail_url, asset_url: c.asset_url, client: c.client_slug });
+    const _svpMgName = c => String(c.title || '').trim() || 'Untitled';
+    const _svpMgWho = m => _msgIsMine(m) ? 'You' : _calNoteAuthorName(m, m.role === 'client' ? 'Client' : 'The team');
+
+    // The dot on the bottom bar: something here was not read yet.
+    function _svpMgDot() { const d = svpOne('.svp-bar [data-svp-go=messages] .svp-dot'); if (d) d.hidden = !(_msgCanUse() && _msgUnreadConversations() > 0); }
+
+    /* ---- the list ---- */
+    const _svpMgSkel = () => Array.from({ length: 6 }, (_, i) => `<div class="svp-mg-row" aria-hidden="true"><span class="svp-skel" style="flex:none;width:64px;height:84px;border-radius:13px"></span><div style="display:grid;gap:9px"><span class="svp-skel" style="width:40%;height:13px"></span><span class="svp-skel" style="width:${82 - i % 3 * 12}%;height:18px"></span><span class="svp-skel" style="width:${66 + i % 2 * 14}%;height:13px"></span></div></div>`).join('');
+    // My newest answer, or note from the post (435), that the inbox does not have yet: the row says so until it is in, or gone.
+    const _svpMgOut = e => e.surface === 'msg' || !!e.to;
+    const _svpMgMine = c => _noteOutboxFor(c.post_id, e => _svpMgOut(e) && !(c.messages || []).some(m => m.id === e.id)).findLast((e, i, all) => e.state === 'failed' || !all.some(x => x.state === 'failed'));
+    function _svpMgRow(c) {
+        const n = Number(c.unread) || 0, mine = _svpMgMine(c), at = mine ? mine.created_at : c.last_at, who = mine ? 'You' : _svpMgWho(_msgLastAsNote(c)), stuck = mine?.state === 'failed';
+        const how = stuck ? 'Not sent: ' : mine?.state === 'sending' ? navigator.onLine === false ? 'Waiting: ' : 'On its way: ' : who ? who + ': ' : '';
+        return { k: 'c' + c.post_id, html: `<button type="button" class="svp-mg-row${n ? ' is-new' : ''}" data-c="${svpEsc(c.post_id)}"><span class="svp-pic"></span><div><span class="svp-mg-1"><span>${svpEsc(_msgClientName(c))}</span>${n ? `<i class="svp-mg-dot" role="img" aria-label="${n} unread"></i>` : ''}<time>${svpEsc(_calFmtCommentTime(at))}</time></span><b>${svpEsc(_svpMgName(c))}</b><p${stuck ? ' class="is-bad"' : ''}>${svpEsc(how + svpShort(mine ? mine.body : c.last_body))}</p></div></button>` };
+    }
+    const _svpMgNet = () => navigator.onLine === false ? 'You have no internet.' : 'Check your internet, then try again.';
+    function _svpMgList() {
+        const M = _svpMg, S = _msgState;
+        if (!M.list) return;
+        const can = _msgCanUse(), all = can ? S.conversations : [], fresh = all.filter(c => Number(c.unread) > 0), find = M.find.trim().toLowerCase();
+        const say = (b, t = '', btn = '') => [{ k: 'say', html: `<div class="svp-say" style="min-height:52vh"><b>${b}</b>${t ? `<span>${t}</span>` : ''}${btn ? `<button type="button" class="svp-main1" data-m="load">${btn}</button>` : ''}</div>` }];
+        let rows;
+        if (!can) rows = _syncviewStaffIdentityForHeaders() ? say('Messages are for the managers', 'Notes on your own work are in SyncLinear.') : [{ k: 'skel', html: _svpMgSkel() }];
+        else if (S.unavailable) rows = say('Messages are switched off for now');
+        else if (!S.loaded && S.error) rows = S.failStatus === 401 || S.failStatus === 403 ? say('Sign in again', 'Your sign-in ended, so your messages did not open.') : say('Your messages did not open', _svpMgNet(), 'Try again');
+        else if (!S.loaded) rows = [{ k: 'skel', html: _svpMgSkel() }];
+        else {
+            const list = (M.tab === 'new' ? fresh : all).filter(c => !find || [_msgClientName(c), c.title, c.last_body].join(' ').toLowerCase().includes(find));
+            const at = new Map(list.map(c => [c, _svpMgMine(c)?.at])), when = c => at.get(c) || Date.parse(c.last_at) || 0;
+            if ([...at.values()].some(Boolean)) list.sort((a, b) => when(b) - when(a));
+            rows = list.slice(0, M.many).map(_svpMgRow);
+            if (!rows.length) rows = find ? say('Nothing found') : M.tab === 'new' ? say('All read', 'New notes on your posts show up here.') : say('No messages yet', 'Notes on your posts show up here.');
+            if (S.error) rows.unshift({ k: 'late', html: '<div class="svp-mg-late"><button type="button" class="svp-notsaved" data-m="load"><span>The newest messages did not open</span><b>Try again</b></button></div>' });
+        }
+        const tabs = svpOne('.svp-tabs', M.root), tab = svpOne('[aria-current]', tabs), few = svpOne('.svp-mg-find', M.root);
+        tabs.hidden = !can || S.unavailable;
+        for (const b of tabs.children) { if (b.dataset.tab === M.tab) b.setAttribute('aria-current', 'true'); else b.removeAttribute('aria-current'); }
+        const w = fresh.length ? `Unread ${fresh.length}` : 'Unread';
+        if (tabs.children[1].textContent !== w) tabs.children[1].textContent = w;
+        few.hidden = !can || !S.loaded || (all.length < 9 && !M.find);
+        svpTabIn(svpTabTo(tab, svpOne('[aria-current]', tabs)), M.list);
+        svpBlocks(M.list, M.scroll, rows);
+        for (const b of svpAll('.svp-mg-row[data-c]', M.list)) { const c = _svpMgOf(b.dataset.c); if (c) svpPicIn(b.firstChild, _svpMgPic(c), 64); }
+    }
+
+    /* ---- one conversation ---- */
+    const _svpMgRoots = c => new Map(c.messages.filter(m => m.root_id === m.id || !m.parent_id).map(m => [m.id, m]));
+    function _svpMgTalk(c) {
+        const T = _svpMg.page, seen = _msgPhone.unread.get(c.post_id), list = [], roots = _svpMgRoots(c);
+        let day = '', before = '';
+        for (const m of c.messages) {
+            const d = _msgLocalDay(m.created_at), root = roots.get(m.root_id) || m, own = root === m;
+            if (d && d !== day) { list.push({ k: 'd' + d, cls: 'svp-mg-day', html: svpEsc(d === _msgLocalDay(new Date().toISOString()) ? 'Today' : svpWhen(d)) }); day = d; }
+            if (m.id === seen) list.push({ k: 'new', cls: 'svp-mg-day is-new', html: 'New' });
+            // Who reads it stands under the first note of a thread, and under everything I wrote.
+            const about = [own && COMP_LABELS[m.component || 'video'], (own ? root.role !== 'client' || _calMsgAudience(root) !== 'client' : _msgIsMine(m)) && svpReads(root)].filter(Boolean).join(' · ');
+            list.push({ k: 'm' + m.id, html: svpNoteHtml(c, { ...m, id: m.id }, { who: _svpMgWho(m), cls: _msgIsMine(m) ? ' is-me' : '', more: false,
+                tag: (own && m.is_tweak ? svpTag('Change asked', 'Tweaks Needed') : '') + (!own && before !== m.root_id ? `<span class="svp-mg-re">To ${svpEsc(_svpMgWho(root))}: ${svpEsc(svpShort(root.body, 60))}</span>` : ''), line: svpEsc(about) }) });
+            before = m.root_id;
+        }
+        _noteOutboxFor(c.post_id, _svpMgOut).forEach(e => {
+            if (e.cut && e.state === 'sending') setTimeout(_noteOutboxRetry, 0, e.id);
+            if (c.messages.some(m => m.id === e.id)) { if (e.state === 'sent' || e.state === 'failed') _noteOutboxDrop(e.id); return; }
+            const root = roots.get(e.parent_id);
+            list.push({ k: 'm' + e.id, html: svpNoteHtml(c, _noteOutboxAsComment(e), { who: 'You', cls: ' is-me', more: false, line: svpEsc([!e.parent_id && COMP_LABELS[e.comp || 'video'], root || e.to ? svpReads(root || e.to) : ''].filter(Boolean).join(' · ')) }) });
+        });
+        svpBlocks(T.feed, T.scroll, list);
+    }
+    function _svpMgPage() {
+        const T = _svpMg.page;
+        if (!T) return;
+        const c = _svpMgOf(T.id);
+        T.gone = !c || _msgState.openId !== T.id;
+        if (T.gone) {                                  // posted meanwhile, or no longer this person's: what is typed stays to read
+            if (!_msgState.loaded && _msgState.loading) return;
+            if (!T.box.value.trim()) { T.layer.close(); svpSay('This conversation left your inbox'); return; }
+            svpPut(svpOne('.svp-cmp-end', T.cmp), '<p class="svp-cmp-err" role="alert">This post left your inbox, so it cannot be answered here.</p>');
+            return;
+        }
+        svpPut(T.head, `<span class="svp-pic"></span><span><b>${svpEsc(_svpMgName(c))}</b><small>${svpEsc(_msgClientName(c))}</small></span>`);
+        svpPicIn(svpOne('.svp-pic', T.head), _svpMgPic(c), 40);
+        if (!Array.isArray(c.messages)) {
+            const bad = !!_msgState.error && !_msgState.loading;
+            return svpBlocks(T.feed, T.scroll, bad ? [{ k: 'say', html: '<div class="svp-say" style="min-height:52vh"><b>The messages did not open</b><span>' + _svpMgNet() + '</span><button type="button" class="svp-main1" data-m="load">Try again</button></div>' }] : [{ k: 'skel', html: [62, 78, 54].map((w, i) => `<span class="svp-skel" style="width:${w}%;height:${58 + i * 12}px;border-radius:18px;margin:8px 0 8px ${i === 1 ? 100 - w : 0}%"></span>`).join('') }]);
+        }
+        const last = c.messages.at(-1), low = T.scroll.scrollHeight - T.scroll.clientHeight - T.scroll.scrollTop < 60;
+        _svpMgTalk(c);
+        if (T.first) {
+            T.first = false;
+            const at = svpOne('.is-new', T.feed);
+            T.scroll.scrollTop = at ? at.offsetTop - 20 : T.scroll.scrollHeight;
+        } else if (low && !T.scroll._note) T.scroll.scrollTop = T.scroll.scrollHeight - T.scroll.clientHeight - new DOMMatrix(getComputedStyle(T.feed).transform).m42;   // still on its way up (svpNoteUp): not twice
+        else if (last && last.id !== T.last && !_msgIsMine(last)) T.down.hidden = false;    // it came in below what is being read
+        T.last = last?.id;
+        _svpMgBox(c); _svpMgSeen();
+    }
+    // What came in while the conversation is open is read, once it is on screen and somebody looks.
+    function _svpMgSeen() {
+        const T = _svpMg.page, c = T && !T.gone && _svpMgOf(T.id);
+        if (!c || !Array.isArray(c.messages) || !(Number(c.unread) > 0) || document.hidden || !T.down.hidden) return;
+        c.unread = 0; _msgPaintCounts(); _msgMark(c.post_id, 'read'); _notesMarkSeen(T.id);
+    }
+    /* Who the answer goes to is always on screen before it can be sent, and it is sent to exactly that thread. An empty box
+       follows the newest message. The first letter ties the words to the thread on screen (_msgState.replyTo, kept with the
+       draft); from then on they never move to another thread by themselves. That thread gone, or a message since then that
+       other people read: nothing can be sent until the reader is picked. */
+    const _svpMgAt = c => Date.parse(c.messages.at(-1)?.created_at) || 0;
+    function _svpMgTie(c, id) { _msgState.replyTo = String(id); _svpMg.page.heard = _svpMgAt(c); }
+    // The newest thread these people read.
+    function _svpMgOfReader(c, who) { const roots = _svpMgRoots(c), m = c.messages.findLast(x => roots.has(x.root_id) && _calMsgAudience(roots.get(x.root_id)) === who); return m && roots.get(m.root_id); }
+    function _svpMgAim(c) {
+        const T = _svpMg.page, S = _msgState, roots = _svpMgRoots(c), tied = roots.get(S.replyTo), words = !!T.box.value.trim();
+        T.ask = '';
+        if (!words && !tied) { S.replyTo = ''; return roots.get(c.messages.at(-1)?.root_id) || [...roots.values()].pop(); }
+        if (!tied) T.ask = S.replyTo ? 'gone' : 'who';
+        else if (words && c.messages.some(m => Date.parse(m.created_at) > T.heard && !_msgIsMine(m) && roots.has(m.root_id) && _calMsgAudience(roots.get(m.root_id)) !== _calMsgAudience(tied))) T.ask = 'who';
+        return tied;
+    }
+    function _svpMgBox(c) {
+        const T = _svpMg.page, root = _svpMgAim(c), top = svpOne('.svp-cmp-top', T.cmp), end = svpOne('.svp-cmp-end', T.cmp);
+        T.root = root && !T.ask ? root.id : '';
+        if (T.ask) {
+            svpPut(top, `<div class="svp-cmp-who"><span>Who reads it?</span><div class="svp-seg" role="group">${[['internal', 'Team only'], ['client', 'The client too']].map(([v, w]) => _svpMgOfReader(c, v) ? `<button type="button" data-who="${v}" aria-pressed="false">${w}</button>` : '').join('')}</div></div>`);
+            return svpPut(end, `${T.ask === 'gone' ? '<p class="svp-cmp-err" role="alert">That note is gone. Your words are still here.</p>' : ''}<button type="button" class="svp-main1" disabled>Pick who reads it first</button>`);
+        }
+        if (!root) return svpPut(top, '');
+        const reads = _calMsgAudience(root), client = reads === 'client', slack = svpToSlack(null, root.component || 'video');
+        if (T.reads && T.reads !== reads && document.activeElement === T.box) T.flip = Date.now();
+        T.reads = reads;
+        svpPut(top, `<div class="svp-cmp-to"><span>To <b>${svpEsc(_msgIsMine(root) ? 'your own note' : _svpMgWho(root))}</b>, ${svpEsc((COMP_LABELS[root.component || 'video'] || '').toLowerCase())}: ${svpEsc(svpShort(root.body, 80))}</span></div>`);
+        svpPut(end, `<p>${client ? 'The client reads this.' + (slack ? ' The team gets it in Slack too.' : '') : 'Team only.' + (slack ? ' They get it in Slack.' : '')}</p><button type="button" class="svp-main1" data-m="send"${T.box.value.trim() ? '' : ' disabled'}>${client ? 'Send to the client' : 'Send to the team'}</button>`);
+    }
+    function _svpMgTyped() {
+        const T = _svpMg.page, S = _msgState, c = _svpMgOf(T.id), known = c && !T.gone && Array.isArray(c.messages);
+        if (!T.box.value.trim()) S.replyTo = '';
+        else if (!S.replyTo && T.root && known && !(Date.now() - T.flip < 1500)) _svpMgTie(c, T.root);   // the reader changed as the finger came down: ask
+        _msgOnDraft(T.box); svpGrow(T.box);
+        if (known) _svpMgBox(c);
+    }
+    function _svpMgSend() {
+        const T = _svpMg.page, S = _msgState, c = _svpMgOf(T.id), to = T.root;
+        if (T.gone || !c || !to || !T.box.value.trim()) return;
+        _svpMgBox(c);
+        if (T.root !== to || S.replyTo !== to) return;     // it changed under the finger: look again first
+        S.draft = T.box.value;
+        T.box.value = '';
+        _msgReply();
+        S.replyTo = '';
+        svpInSight(T.scroll, null);
+        svpNoteUp(T.feed, () => { svpGrow(T.box); _svpMgPage(); T.scroll.scrollTop = T.scroll.scrollHeight; return T.feed.lastElementChild; });
+    }
+    function _svpMgTo(id, note) {
+        const T = _svpMg.page, c = _svpMgOf(T.id);
+        if (!id || !Array.isArray(c?.messages)) return;
+        _svpMgTie(c, id);
+        if (T.box.value.trim()) _msgOnDraft(T.box);
+        _svpMgBox(c);
+        T.box.focus({ preventScroll: true });
+        svpInSight(T.scroll, note && svpOne(`[data-note="${CSS.escape(String(note))}"]`, T.feed));
+    }
+    // The post itself, on the Calendar of its client. Back from it leads to this conversation again, its words still in the box.
+    const _svpMgPost = c => svpPostFrom({ pid: String(c.post_id), name: _msgClientName(c), talk: String(c.post_id) });
+    function _svpMgOpen(id) {
+        const c = _svpMgOf(id);
+        if (!c || _svpMg.page) return;
+        const T = _svpMg.page = { id: String(c.post_id), first: true };
+        T.layer = svpPage({ at: { talk: T.id }, label: 'Conversation about ' + _svpMgName(c), cls: 'svp-talk', right: `<button type="button" class="svp-mg-post" data-m="post"></button><button type="button" class="svp-rb is-r" data-m="more" aria-label="More">${svpIcon('more')}</button>`,
+            html: `<div class="svp-scroll"><div class="svp-nts"></div></div>${svpWriteHtml('Write a reply')}`,
+            onClose() {
+                _svpMg.page = null; T.cmp._stop();
+                if (_msgState.openId === T.id) { if (T.box.value.trim()) _msgOnDraft(T.box); window._msgBack(false); }
+                _svpMgList();
+            },
+            wire(page) {
+                T.scroll = svpOne('.svp-scroll', page); T.feed = svpOne('.svp-nts', page); T.cmp = svpOne('.svp-cmp', page); T.box = svpOne('textarea', page); T.head = svpOne('.svp-mg-post', page);
+                window._msgOpen(T.id, false);            // read here and on the server, its draft back
+                _notesMarkSeen(T.id);
+                T.box.value = _msgState.draft;
+                T.heard = _svDraftRead('msg', _writeUiPrincipalKey(), T.id, 'reply')?.at || 0;   // a draft: what came in after it was typed is new
+                T.down = document.createElement('button'); T.down.type = 'button'; T.down.className = 'svp-mg-down'; T.down.dataset.m = 'down'; T.down.textContent = 'New message'; T.down.hidden = true; T.cmp.prepend(T.down);
+                const open = svpWriteWire(T.cmp, () => { const x = _svpMgOf(T.id); if (x && _svpMg.page === T && Array.isArray(x.messages)) _svpMgBox(x); if (!T.first && T.near && !T.scroll._note) requestAnimationFrame(() => { T.scroll.scrollTop = T.scroll.scrollHeight; }); });
+                T.scroll.addEventListener('scroll', () => { T.near = T.scroll.scrollHeight - T.scroll.clientHeight - T.scroll.scrollTop < 60; if (T.near) { T.down.hidden = true; _svpMgSeen(); } }, { passive: true });
+                T.near = true;
+                T.box.oninput = _svpMgTyped;
+                page.addEventListener('click', e => {
+                    const m = e.target.closest('[data-m]')?.dataset.m, who = e.target.closest('[data-who]')?.dataset.who, n = e.target.closest('button[data-n]'), x = _svpMgOf(T.id);
+                    if (n) return void svpNoteTap(n, T.id);
+                    if (m === 'send') return _svpMgSend();
+                    if (m === 'down') return void T.scroll.scrollTo({ top: T.scroll.scrollHeight, behavior: svpCalm.matches ? 'instant' : 'smooth' });
+                    if (m === 'load') return void _msgLoad(true);
+                    if (!x) return;
+                    if (who) return _svpMgTo(_svpMgOfReader(x, who)?.id);
+                    if (m === 'post') return _svpMgPost(x);
+                    if (m === 'more') return _svpMgMore(x);
+                    const b = e.target.closest('.svp-nt'), note = b && !e.target.closest('a, summary') && !String(getSelection()) && x.messages?.find(y => y.id === b.dataset.note);
+                    if (note) svpNoteMenu({ holder: x, c: note, who: _svpMgWho(note), rows: [['reply', 'Reply to this', 'msg', () => _svpMgTo(note.root_id || note.id, note.id)]] });
+                });
+                open(); svpGrow(T.box);
+            } });
+        T.layer.under = _svpMgList;                      // the row just read is out of Unread before the list comes into view (450)
+        _svpMgPage();
+    }
+    function _svpMgMore(c) {
+        svpSheet({ label: 'This conversation', html: `<div class="svp-sh"><span class="svp-nm">${svpEsc(_svpMgName(c))}</span></div><button type="button" class="svp-row" data-r="post">${svpIcon('cal')}<span>Open the post</span></button><button type="button" class="svp-row" data-r="unread">${svpIcon('dot')}<span>Mark as unread</span></button>`,
+            wire(el, sheet) {
+                let done = false;
+                el.addEventListener('click', e => {
+                    const r = e.target.closest('[data-r]')?.dataset.r;
+                    if (!r || done) return;
+                    done = true;
+                    if (r === 'post') { sheet.close(); return _svpMgPost(c); }
+                    // 326 keeps the conversation open until the server has it, and says it when that fails.
+                    sheet.close();
+                    const T = _svpMg.page;
+                    if (T?.box.value.trim()) _msgOnDraft(T.box);
+                    T?.layer.close();
+                    _msgState.openId = c.post_id;
+                    Promise.resolve(window._msgMarkUnread()).finally(() => { if (_msgState.openId === c.post_id && !_svpMg.page) window._msgBack(false); });
+                });
+            } });
+    }
+
+    // Each of the two keeps its own place; a tap on the one that is open goes to its top.
+    function _svpMgTab(tab) {
+        const M = _svpMg, [top, many] = tab !== M.tab && M.at?.[tab] || [0, 30];
+        M.at = { [M.tab]: [M.scroll.scrollTop, M.many] };
+        M.tab = tab; M.many = many; _svpMgList(); M.scroll.scrollTop = top;
+    }
+    svpView('messages', {
+        title: 'Messages',
+        // A finger sideways over the list: the other tab (450).
+        turn(d) { const M = _svpMg; return d === (M.tab === 'new' ? -1 : 1) && !svpOne('.svp-tabs', M.root).hidden && { els: () => [M.list], go: () => _svpMgTab(d > 0 ? 'new' : 'all') }; },
+        make(v) {
+            const M = _svpMg;
+            M.root = v; M.many = 30;
+            v.innerHTML = '<div class="svp-tabs" role="group" aria-label="Which messages"><button type="button" data-tab="all">All</button><button type="button" data-tab="new">Unread</button></div><div class="svp-scroll"><label class="svp-find svp-mg-find" hidden>' + svpIcon('search', 22) + '<input type="search" enterkeyhint="search" autocomplete="off" placeholder="Search your messages" aria-label="Search your messages"></label><div class="svp-mg-list"></div></div>';
+            M.scroll = svpOne('.svp-scroll', v); M.list = svpOne('.svp-mg-list', v);
+            const f = svpOne('input', v);
+            f.value = M.find;
+            f.oninput = () => { M.find = f.value; M.many = 30; _svpMgList(); };
+            f.onkeydown = e => { if (e.key === 'Enter') f.blur(); };
+            M.scroll.addEventListener('scroll', () => { if (M.many < _msgState.conversations.length && M.scroll.scrollHeight - M.scroll.clientHeight - M.scroll.scrollTop < 700) { M.many += 30; _svpMgList(); } }, { passive: true });
+            v.addEventListener('click', e => {
+                const b = e.target.closest('button');
+                if (!b) return;
+                if (b.dataset.tab) return _svpMgTab(b.dataset.tab);
+                if (b.dataset.m === 'load') { _msgState.error = ''; _svpMgList(); return void _msgLoad(true); }
+                if (b.dataset.c) _svpMgOpen(b.dataset.c);
+            });
+        },
+        show() {
+            // Typed in the search box of the early list: it goes on in this one.
+            const early = window.svpEarly.find, f = svpOne('.svp-mg-find input', _svpMg.root);
+            if (early) { window.svpEarly.find = null; _svpMg.find = f.value = early.text; }
+            _svpMgList(); if (early?.on) f.focus({ preventScroll: true });
+            if (window.svpEarly.top) { _svpMg.scroll.scrollTop = window.svpEarly.top; window.svpEarly.top = 0; } if (_msgCanUse()) _msgLoad(false); _svpMgDot(); _svpMgWant();
+        },
+        paint() { if (!_svpMg.page) _svpMgList(); _svpMgPage(); _svpMgWant(); },
+        top() { _svpMg.scroll?.scrollTo({ top: 0, behavior: svpCalm.matches ? 'instant' : 'smooth' }); },
+        wipe() { Object.assign(_svpMg, { list: null, find: '', tab: 'all', at: null }); if (_svpMg.page) { _svpMg.page.box.value = ''; } },
+    });
+    // Today names a conversation and comes here: it opens as soon as it is known.
+    function _svpMgWant() { const id = _svpMg.want; if (id && !_svpMg.page && _svpMgOf(id)) { _svpMg.want = null; requestAnimationFrame(() => _svpMgOpen(id)); } else if (id && !_svpMg.page && _msgState.loaded && !_msgState.loading) { _svpMg.want = null; window.svpStep.leave(() => {}); } }
+    svpOn((kind, d) => { if (kind === 'counts' || kind === 'staff') _svpMgDot(); if (kind === 'talk') _svpMg.want = String(d); });
+    for (const n of ['sv-note-outbox', 'online', 'offline']) addEventListener(n, () => { requestAnimationFrame(() => { if (_svpMg.page) _svpMgPage(); else _svpMgList(); }); });
+    document.addEventListener('visibilitychange', _svpMgSeen);
+    addEventListener('resize', () => { const T = _svpMg.page; if (T) { svpGrow(T.box); if (!svpSight(T.scroll) && T.near) T.scroll.scrollTop = T.scroll.scrollHeight; } });
+    addEventListener('sv-phone-new', () => setTimeout(_svpMgDot, 60));
+    setTimeout(_svpMgDot, 0);

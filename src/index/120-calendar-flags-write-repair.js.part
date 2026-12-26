@@ -2949,6 +2949,7 @@ import { svRsClientPolishOn, svRsStageOn } from './188-review-stage-switch.js';
         if (_isClientLink && typeof document !== 'undefined' && document.documentElement.classList.contains('sv-rs-client')
             && (code === 'authority_unavailable' || /load failed|failed to fetch|network|offline|aborted|internet/i.test(code))) {
             showNotify('We could not confirm this save', 'Your words are kept in this browser. Reconnect, then check this post before trying again.');
+        } else if (typeof window !== 'undefined' && window.svpTell?.('refused', { surface, operation, code, status: Number(error && error.status || 0), card: context && context.card, kind: WRITE_UI_FAILURE_CODE_CLASS[code] || '' })) {   // the new phone interface (480) says it plainly
         } else if (_isClientLink && surface === 'sxr') {   // a sample: the client's words, never the team's (292)
             showNotify('Not saved', credentialsRequired ? 'Your link is out of date. Please ask your team for a new one.' : sxrClientWords(notice.text + ' (code: ' + code + ')'));
         } else showNotify(notice.title, notice.text + ' (code: ' + code + ')');
@@ -3030,7 +3031,7 @@ import { svRsClientPolishOn, svRsStageOn } from './188-review-stage-switch.js';
         catch (e) { return Date.now().toString(36) + ':' + Math.random().toString(36).slice(2); }
     }
     function _writeUiBuildSourceRepair(surface, operation, meta) {
-        if (meta && meta.linearOnly) return null;
+        if (meta && (meta.linearOnly || meta.keptHere)) return null;   // keptHere: the new phone interface keeps and resends it whole (413)
         const post = meta && meta.post;
         const component = meta && meta.component === 'graphic' ? 'graphic' : 'video';
         const slug = _writeUiSourceClientSlug(surface, meta);
@@ -3083,8 +3084,12 @@ import { svRsClientPolishOn, svRsStageOn } from './188-review-stage-switch.js';
                 comment: null, comment_meta: null, attempted: false, native_committed: false
             });
         }
+        /* Kasper's own note says what the card held before his press (the new phone interface): it is finished later only where
+           the card still holds that (290 _writeUiNewerThanNote). */
+        const before = meta && meta.repairLane === 'kasper-calendar' && globalThis.svPhoneNew?.() && post._patchBase;
+        const was = before && Object.fromEntries(Object.keys(edits).filter(key => key in before).map(key => [key, String(before[key] == null ? '' : before[key])]));
         return {
-            version: 1,
+            version: 1, ...(was ? { was } : {}),
             key: [surface, String(meta && meta.repairLane || 'card'), slug, postId, intentKey].join('|'),
             surface,
             lane: String(meta && meta.repairLane || 'card'),
@@ -3138,6 +3143,11 @@ import { svRsClientPolishOn, svRsStageOn } from './188-review-stage-switch.js';
     async function _writeUiTabsOpen() {
         try { return (await navigator.locks.query()).held.filter(lock => lock.name.indexOf(WRITE_UI_TAB_LOCK) === 0).length; }
         catch (e) { return 1; }
+    }
+    // The names of the open tabs, or null when the browser cannot tell.
+    async function _writeUiTabNames() {
+        try { return (await navigator.locks.query()).held.map(lock => lock.name).filter(name => name.indexOf(WRITE_UI_TAB_LOCK) === 0).map(name => name.slice(WRITE_UI_TAB_LOCK.length)); }
+        catch (e) { return null; }
     }
     async function _writeUiOtherTabSaving(group) {
         _writeUiTab();
@@ -3354,6 +3364,28 @@ import { svRsClientPolishOn, svRsStageOn } from './188-review-stage-switch.js';
         if (!record) return Promise.resolve();
         return _writeUiRepairWithLock(() => _writeUiDiscardSourceRepairUnlocked(record));
     }
+    // A note whose writer was told that it was not saved (330, Scrap): nothing resends it later.
+    // `open`: only one that the server has not confirmed.
+    function _writeUiForgetNote(id, open) {
+        return _writeUiRepairWithLock(() => {
+            const state = _writeUiRepairJournalRead();
+            if (state.unknown) return;
+            const rows = state.rows.filter(row => !(row.intents || []).some(intent => intent && intent.comment && intent.comment.id === id && !(open && intent.native_committed)));
+            if (rows.length !== state.rows.length) _writeUiRepairJournalWrite(rows);
+        }).catch(() => {});
+    }
+    // He scrapped this clip, and that is saved: what an answer of his before it left for a resend would take the clip back
+    // from N/A. The scrap's own note (`keep`) stays.
+    function _writeUiForgetAnswers(pid, keep) {
+        return _writeUiRepairWithLock(() => {
+            const state = _writeUiRepairJournalRead();
+            if (state.unknown) return;
+            const rows = state.rows.filter(row => row.lane !== 'kasper-calendar' || String(row.post_id) !== String(pid)
+                || (row.intents || []).some(intent => intent && intent.comment && intent.comment.id === keep)
+                || !Object.keys(row.edits || {}).some(key => /_status$/.test(key)));
+            if (rows.length !== state.rows.length) _writeUiRepairJournalWrite(rows);
+        }).catch(() => {});
+    }
     function _writeUiCompleteSourceRepairRefsUnlocked(refs) {
         const state = _writeUiRepairJournalRead();
         if (state.unknown) return false;
@@ -3542,6 +3574,7 @@ import { svRsClientPolishOn, svRsStageOn } from './188-review-stage-switch.js';
                 else payload.issue = intent.issue;
                 if (intent.operation === 'status') payload.status = intent.status;
                 else payload.comment = intent.comment;
+                if (intent.expectedStatus) payload.expected_status = intent.expectedStatus;   // no longer there: refused (Kasper's Undo, 330)
                 return payload;
             };
             const runHook = async (name, value) => {
@@ -3744,11 +3777,12 @@ import { svRsClientPolishOn, svRsStageOn } from './188-review-stage-switch.js';
             promise.catch(() => {});
             _calFlagPrefetch[key] = { at: Date.now(), promise };
         }
+        return _calFlagPrefetch[key].promise;
     }
     function _calTakePrefetchedFlag(flagKey) {
         const entry = _calFlagPrefetch[flagKey];
         if (!entry) return null;
-        delete _calFlagPrefetch[flagKey];
+        if (!globalThis.svPhoneNew?.()) delete _calFlagPrefetch[flagKey];      // the new phone interface sends several posts on one read: a second one would come after their last look at the server (170)
         return Date.now() - entry.at <= CAL_SAVE_GUARD_REUSE_MS ? entry.promise : null;
     }
     async function _calAssertFlagAllows(flagKey, clientOrSlug, onListed, what) {
@@ -3897,7 +3931,8 @@ import { svRsClientPolishOn, svRsStageOn } from './188-review-stage-switch.js';
         let identity = null;
         try { identity = _syncviewStaffIdentityForHeaders(); } catch (e) { identity = null; }
         if (!identity) return false;
-        const value = Date.now() - _calCardWriteFlag.at > CAL_CARD_WRITE_FLAG_FRESH_MS ? await _calCardWriteFlagRead() : _calCardWriteFlag.value;
+        // A read that failed is not kept on the new phone interface: back online the next save asks again, not 30 seconds later.
+        const value = Date.now() - _calCardWriteFlag.at > CAL_CARD_WRITE_FLAG_FRESH_MS || !_calCardWriteFlag.value && globalThis.svPhoneNew?.() ? await _calCardWriteFlagRead() : _calCardWriteFlag.value;
         if (!value) return false;
         if (value.all === true) return true;
         const members = _calRuntimeFlagRawMembers(value);
@@ -4011,7 +4046,8 @@ import { svRsClientPolishOn, svRsStageOn } from './188-review-stage-switch.js';
        of a native status push this SAME save just made. Never throws: a failed
        refresh just means the caller keeps its original (stale) baseline and the
        original conflict stands. */
-    async function _calReadFreshCardStamp(clientSlug, id, extraColumns) {
+    // `loud` (305, the new phone interface): a read without an answer throws instead, and null is left for a card that is not there.
+    async function _calReadFreshCardStamp(clientSlug, id, extraColumns, loud) {
         const slug = String(clientSlug || '').trim();
         const postId = String(id || '').trim();
         if (!slug || !postId) return null;
@@ -4036,10 +4072,11 @@ import { svRsClientPolishOn, svRsStageOn } from './188-review-stage-switch.js';
                 signal: typeof _calSaveSignal === 'function' ? _calSaveSignal() : undefined,
                 headers: { apikey: CAL_SUPABASE_ANON_KEY, Authorization: 'Bearer ' + CAL_SUPABASE_ANON_KEY, Accept: 'application/json' }
             });
+            if (!response.ok && loud) throw Object.assign(new Error('HTTP ' + response.status), { status: response.status });
             if (!response.ok) return null;
             const rows = await response.json().catch(() => null);
             return Array.isArray(rows) && rows.length === 1 ? rows[0] : null;
-        } catch (e) { return null; }
+        } catch (e) { if (loud) throw e; return null; }
     }
     /* Read ONE card row (Calendar or Samples) with the browser's read key.
        Used by the urgent ping to learn the round stamp the database set when
@@ -4419,7 +4456,7 @@ export {
   _writeUiLinkSlotSealed, _writeUiLinkSlotSealedLive, _writeUiLinkSlotSealedNotice,
   _writeUiMarkRepairCommitted, _writeUiMergeCommittedBatch, _writeUiCommentRound, _writeUiNativeId, _writeUiNativeStatus,
   _writeUiPrimeRerouteFlag, _writeUiPrincipalKey, _writeUiQueueDiagnostic, _writeUiRecentAuthority, _writeUiRecordFailure, _writeUiReviewEvent,
-  _writeUiRefreshAuthority, _writeUiRemoveCompletedRepairRefs, _writeUiRepairCompanions,
+  _writeUiForgetAnswers, _writeUiForgetNote, _writeUiRefreshAuthority, _writeUiRemoveCompletedRepairRefs, _writeUiRepairCompanions,
   _writeUiRepairJournalRead, _writeUiReportFailure, _writeUiRerouteUseGateway,
   _writeUiWithRepairFlight,
   _writeUiRerouteUseGatewayWhenReady, _writeUiSetLastRenderedAuthoritySig,
@@ -4428,6 +4465,6 @@ export {
 };
 export { _prodCrosswalkInFlight, _prodCrosswalkRunEnd, _prodCrosswalkRunStart, _writeUiRecordSaveFailure, _writeUiTrackSave };
 export { _calClientKeepaliveFetch, _calFlagKnownOn, _calFlagRemember, _calReadWriteFlagFresh };
-export { _writeUiOtherTabSaving, _writeUiTab, _writeUiTabIsMine, _writeUiWatchErrors };
+export { _writeUiOtherTabSaving, _writeUiTabNames, _writeUiTab, _writeUiTabIsMine, _writeUiWatchErrors };
 export { _writeUiUnlinkedStatusRefused };
 export { CAL_PRIORITY, _prodCommentProvenanceKey, _writeUiBoardHinted, _writeUiPageBoard, _writeUiRecordLanded, _writeUiSetBoardHint };

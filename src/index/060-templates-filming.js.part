@@ -20,7 +20,7 @@ import {
 } from './100-onboarding-staff-controls.js';
 import { _syncviewEfHeaders } from './120-calendar-flags-write-repair.js';
 import { CAL_PLATFORM_BY_KEY, calClientSlug } from './130-calendar-model-cache.js';
-import { _jsAttrArg } from './131-core-html.js';
+import { _jsAttrArg, _svDraftNoteHtml } from './131-core-html.js';
 import { _svLoadingSkeletonHtml } from './133-core-loading-skeletons.js';
 import { _calSocialLinksFor } from './160-calendar-organize-ui.js';
 import { _svSaveIndHtml } from './170-calendar-links-status.js';
@@ -222,8 +222,9 @@ import { _kasperRefreshTabCounts } from './322-core-kasper-tab-counts.js';
       }
       if (document.getElementById('obvStandaloneWrap')) { _obvRenderStandalone(); return; }
     }
-    function _obvOpen(id){ _obvSelected = id; _obvRerender(); }
-    function _obvBack(){ _obvSelected = null; _obvRerender(); }
+    let _obvListY = 0;   // the new phone interface: a form opens at its top, and Back finds the list where it was left
+    function _obvOpen(id){ _obvListY = window.scrollY; _obvSelected = id; _obvRerender(); if (window.svPhoneNew?.()) window.scrollTo(0, 0); }
+    function _obvBack(){ _obvSelected = null; _obvRerender(); if (window.svPhoneNew?.()) window.scrollTo(0, _obvListY); }
     function _obvRefresh(){ _obvSubs = null; _obvSelected = null; _obvRerender(); _obvEnsureLoaded(true); }
 
     // Slug index: which clients have ANY onboarding record, so a client's template
@@ -441,7 +442,7 @@ import { _kasperRefreshTabCounts } from './322-core-kasper-tab-counts.js';
       }
       let body;
       if (_obvSubs === null) body = _svLoadingSkeletonHtml('onboarding');
-      else if (_obvError && !_obvSubs.length) body = `<div class="obv-empty">Couldn't load submissions (${_obvEsc(_obvError)}).<br><small>Try the refresh button. If it stays like this, tell Sidney.</small></div>`;
+      else if (_obvError && !_obvSubs.length) body = window.svpOldFail?.('The onboarding forms did not open', 'onclick="_obvRefresh()"', _obvError) || `<div class="obv-empty">Couldn't load submissions (${_obvEsc(_obvError)}).<br><small>Try the refresh button. If it stays like this, tell Sidney.</small></div>`;
       else if (!_obvSubs.length) body = `<div class="obv-empty">No onboarding submissions yet.</div>`;
       else {
         // Three sections: Standard = client_onboarding; AI = ai_client_onboarding;
@@ -486,7 +487,7 @@ import { _kasperRefreshTabCounts } from './322-core-kasper-tab-counts.js';
       if(nm) nm.style.display = (q && !anyVisible) ? '' : 'none';
     }
 
-    function _obvFmtDate(iso){ if(!iso) return ''; const d = new Date(iso); if (isNaN(d)) return ''; return d.toLocaleDateString(undefined,{month:'short',day:'numeric',year:'numeric'}); }
+    function _obvFmtDate(iso){ if(!iso) return ''; const d = new Date(iso); if (isNaN(d)) return ''; return globalThis.svPhoneDay?.(d) || d.toLocaleDateString(undefined,{month:'short',day:'numeric',year:'numeric'}); }
 
     function _obvCard(s){
       const name = ((s.first_name||'')+' '+(s.last_name||'')).trim() || s.email || 'Untitled';
@@ -582,7 +583,7 @@ import { _kasperRefreshTabCounts } from './322-core-kasper-tab-counts.js';
         <button class="obv-back" onclick="_obvBack()">← All submissions</button>
         <div class="obv-detail-head"><div class="obv-detail-name">${_obvEsc(name)}<span class="obv-legacy-tag">Old form</span></div>
           <div class="obv-detail-meta">${meta}</div>
-          <div class="obv-legacy-note">Imported from the old Notion onboarding form — shown exactly as it was answered.${creds ? '' : ' Account logins are hidden here.'}</div></div>
+          <div class="obv-legacy-note">${globalThis.svPhoneNew?.() ? 'From the old Notion form, exactly as it was answered.' : 'Imported from the old Notion onboarding form — shown exactly as it was answered.'}${creds ? '' : ' Account logins are hidden here.'}</div></div>
         <div class="obv-sec"><div class="obv-sec-t">Onboarding responses</div>${inner}</div>
         ${creds ? _obvCredSection(s) : ''}
       </div>`;
@@ -1305,7 +1306,7 @@ import { _kasperRefreshTabCounts } from './322-core-kasper-tab-counts.js';
                 _tplSpecSavedPut(key, { at: Date.now(), was: _tplSpecFact(name, k.kind), parts });
                 // Changed again while it was saving: the form stays open with those values.
                 if (JSON.stringify(_tplSpecTyped[key]) === sending) { delete _tplSpecTyped[key]; if (_tplSpecForm === key) _tplSpecForm = ''; } })
-            .catch(() => { _tplSpecSent[key] = 'error'; })
+            .catch(e => { _tplSpecSent[key] = 'error'; _tplBrainWhy = window.svpNotSaved?.(e) || ''; })
             .then(() => _maybeRerenderTemplates());
     }
     function _tplSpecForm_(name, k, values, key) {
@@ -1332,7 +1333,7 @@ import { _kasperRefreshTabCounts } from './322-core-kasper-tab-counts.js';
                 <button type="button" class="tpl-brain-cancel" data-k="${_tplEscAttr(key)}" onclick="tplSpecOpen(this.dataset.k)">Cancel</button>
                 <button type="button" class="tpl-brain-send" data-k="${_tplEscAttr(key)}" onclick="tplSpecSave(this.dataset.k)"${st === 'sending' ? ' disabled' : ''}>${st === 'sending' ? svBusyHtml('Saving…') : 'Save'}</button>
             </div>
-            ${st === 'error' ? '<div class="tpl-brain-err">Couldn\'t save. Your values are still here; try again.</div>' : ''}
+            ${st === 'error' ? `<div class="tpl-brain-err">${_tplEsc(_tplBrainWhy || "Couldn't save. Your values are still here; try again.")}</div>` : ''}
         </div>`;
     }
     // One "key=value" per line: the key as a small label, the value with any colour as a copyable swatch.
@@ -1381,6 +1382,7 @@ import { _kasperRefreshTabCounts } from './322-core-kasper-tab-counts.js';
     }
     const TPL_LINK_ICONS = {
         doc: '<path d="M14 3v4h4M6 3h8l4 4v14H6z"/>',
+        film: '<path d="M4 9.500h16V19H4zM4 9.500l15-4.500M9 8l2 1.500M14 6.600l2 2.900"/>',   // the sign of filming plans in the phone's menu (410)
         folder: '<path d="M3 7h6l2 2h10v10H3z"/>',
         reel: '<rect x="3" y="4" width="18" height="16" rx="3"/><path d="M10 9l5 3-5 3z"/>',
         photo: '<rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="10" r="2"/><path d="M21 16l-5-5-8 8"/>',
@@ -1431,6 +1433,9 @@ import { _kasperRefreshTabCounts } from './322-core-kasper-tab-counts.js';
             ${others.map(f => `<div class="tpl-spec-group"><div class="tpl-spec-group-head"><span class="tpl-brain-spec-label">${_tplEsc(f.heading.replace(/\s*spec$/i, ''))}</span></div>${_tplSpecList(f.spec)}</div>`).join('')}
         </div>`;
     }
+    let _tplBrainWhy = '';            // the new phone interface: what a note or values that did not go through say
+    // A note whose answer got lost cannot be looked up, so a second one is the person's own choice, said before it.
+    const _tplBrainNot = () => _tplEsc(_tplBrainWhy || "Couldn't send. Your text is still here; try again.");
     function _tplBrainKey(name, id) { return name + '::' + (id || '_new'); }
     function _tplBrainChangeBox(name, fact, fromBrief) {
         const key = _tplBrainKey(name, fact && fact.id);
@@ -1438,22 +1443,24 @@ import { _kasperRefreshTabCounts } from './322-core-kasper-tab-counts.js';
         if (fact && !fromBrief && _tplBriefFormRow) return `<button type="button" class="tpl-brain-change-btn" data-k="${_tplEscAttr(key)}" onclick="tplBrainOpen(this.dataset.k)">${fact.status === 'written' ? 'Send a change' : 'Write this'}</button>`;
         const st = _tplBrainSent[key];
         if (st === 'sent') return `<div class="tpl-brain-sent">Change sent. It shows here within about three hours. <button type="button" class="tpl-brain-change-btn" data-k="${_tplEscAttr(key)}" onclick="tplBrainAnother(this.dataset.k)">Send another</button></div>`;
+        _tplBrainDraft[key] ||= window.svpKept?.('brain', key) || '';   // typed before the app was closed (480)
         if (_tplBrainOpenForm !== key) {
-            const label = !fact ? 'Add something the brain is missing' : (fact.status === 'written' ? 'Send a change' : 'Write this');
+            const label = window.svPhoneNew?.() && _tplBrainDraft[key].trim() ? 'Go on with what you typed' : !fact ? 'Add something the brain is missing' : (fact.status === 'written' ? 'Send a change' : 'Write this');
             return `<button type="button" class="tpl-brain-change-btn" data-k="${_tplEscAttr(key)}" onclick="tplBrainOpen(this.dataset.k)">${label}</button>`;
         }
         let sender = '';
         try { sender = localStorage.getItem(TPL_BRAIN_NAME_KEY) || ''; } catch (e) {}
         return `<div class="tpl-brain-form" data-brain-key="${_tplEscAttr(key)}">
-            <textarea class="tpl-brain-text" rows="4" data-k="${_tplEscAttr(key)}" oninput="_tplBrainDraft[this.dataset.k]=this.value" placeholder="${fact ? 'What is true now? Write it the way you would tell a teammate.' : 'What should the brain know about this client?'}">${_tplEsc(_tplBrainDraft[key] || '')}</textarea>
+            <textarea class="tpl-brain-text" rows="4" data-k="${_tplEscAttr(key)}" oninput="_tplBrainDraft[this.dataset.k]=this.value; _tplBrainKeep(this)" placeholder="${fact ? 'What is true now? Write it the way you would tell a teammate.' : 'What should the brain know about this client?'}">${_tplEsc(_tplBrainDraft[key] || '')}</textarea>
             <div class="tpl-brain-form-row">
                 <input class="tpl-brain-from" type="text" placeholder="Your name" value="${_tplEscAttr(sender)}">
                 <button type="button" class="tpl-brain-cancel" onclick="tplBrainOpen('')">Cancel</button>
                 <button type="button" class="tpl-brain-send" data-k="${_tplEscAttr(key)}" onclick="tplBrainSend(this.dataset.k)">${st === 'sending' ? svBusyHtml('Sending…') : 'Send'}</button>
             </div>
-            ${st === 'error' ? '<div class="tpl-brain-err">Couldn\'t send. Your text is still here; try again.</div>' : ''}
+            ${st === 'error' ? `<div class="tpl-brain-err">${_tplBrainNot()}</div>` : ''}
         </div>`;
     }
+    function _tplBrainKeep(box) { window.svpKeep?.('brain', box.dataset.k, box.value.trim() ? box.value : null); }
     function tplBrainAnother(key) { delete _tplBrainSent[key]; tplBrainOpen(key, _tplBriefFormRow); }
     function tplBrainOpen(key, row) {
         // Set only when opened from a brief line, so the form shows on that line alone.
@@ -1475,12 +1482,14 @@ import { _kasperRefreshTabCounts } from './322-core-kasper-tab-counts.js';
         _tplBrainSent[key] = 'sending';
         _tplBrainPost({ action: 'change', clientName: name, factId: fact ? fact.id : '', heading: fact ? fact.heading : '', from, text })
             .then(() => {
-                _tplBrainSent[key] = 'sent'; _tplBrainOpenForm = ''; delete _tplBrainDraft[key]; _maybeRerenderTemplates();
+                _tplBrainSent[key] = 'sent'; _tplBrainOpenForm = ''; delete _tplBrainDraft[key]; window.svpKeep?.('brain', key, null); _maybeRerenderTemplates();
             })
-            .catch(() => {
+            .catch(e => {
                 _tplBrainSent[key] = 'error';
+                _tplBrainWhy = window.svpUnsure?.(e) ? 'Maybe sent, no answer came. Your text is still here. If you send it again it may arrive twice.' : window.svpNotSaved?.(e, 'sent') || '';
                 if (btn) { btn.disabled = false; btn.textContent = 'Send'; }
-                if (!form.querySelector('.tpl-brain-err')) form.insertAdjacentHTML('beforeend', '<div class="tpl-brain-err">Couldn\'t send. Your text is still here; try again.</div>');
+                if (window.svPhoneNew?.()) form.querySelector('.tpl-brain-err')?.remove();
+                if (!form.querySelector('.tpl-brain-err')) form.insertAdjacentHTML('beforeend', `<div class="tpl-brain-err">${_tplBrainNot()}</div>`);
             });
     }
     function _tplBrainCard(name, f) {
@@ -1754,10 +1763,11 @@ import { _kasperRefreshTabCounts } from './322-core-kasper-tab-counts.js';
     // The page is opened from the Calendar's globe menu, so Back goes to the client's calendar. Only a client
     // picked on the "All templates" list goes back to that list.
     let _tplFromList = false;
-    function _tplBack() { if (_tplFromList) backToTemplatesIndex(); else navTo('calendar'); }
+    const _tplToList = () => _tplFromList || !!window.svPhoneNew?.();   // the new phone interface has Calendar at the bottom of every page
+    function _tplBack() { if (_tplToList()) backToTemplatesIndex(); else navTo('calendar'); }
     // "← Back to calendar". On a phone the arrow is a drawn icon, not a text character; wider screens keep the original text.
     function _tplBackLabel(list) {
-        const words = (list === undefined ? _tplFromList : list) ? 'All templates' : 'Back to calendar';
+        const words = (list === undefined ? _tplToList() : list) ? 'All templates' : 'Back to calendar';
         const phone = window.matchMedia && window.matchMedia('(max-width: 767px)').matches;
         return phone
             ? '<svg class="tpl-back-svg" width="16" height="16" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5l-5 5 5 5"/></svg> ' + words
@@ -1815,7 +1825,7 @@ import { _kasperRefreshTabCounts } from './322-core-kasper-tab-counts.js';
         const linksRail = isEdit ? '' : `<div class="tpl-section tpl-links-card">
                 <div class="tpl-section-title">Links</div>
                 <div class="tpl-link-rail">
-                    ${_tplLinkRow('Filming plans', 'doc', /^https?:\/\//i.test(fpLink) ? [fpLink] : [])}
+                    ${_tplLinkRow('Filming plans', globalThis.svPhoneNew?.() ? 'film' : 'doc', /^https?:\/\//i.test(fpLink) ? [fpLink] : [])}
                     ${_tplLinkRow('Editor folder', 'folder', /^https?:\/\//i.test(edLink) ? [edLink] : [])}
                     ${_tplRenderLinksView(name, 'reels_reference_link', 'Reference reel', 'reel')}
                     ${_tplRenderLinksView(name, 'thumbnails_photos_link', 'Client photos', 'photo')}
@@ -1842,6 +1852,7 @@ import { _kasperRefreshTabCounts } from './322-core-kasper-tab-counts.js';
                 <div class="tpl-client-name-wrap"><div class="tpl-client-name">${_tplEsc(name)}</div>${obBtn}<span class="tpl-social" data-tpl-social>${_tplSocialLinksHtml(name)}</span></div>
                 <div class="tpl-head-right">${_svSaveIndHtml('templates')}${editToggle}</div>
             </div>
+            ${window.svPhoneNew?.() ? '<div class="svp-notsaved" data-tpl-notsaved role="alert" hidden><span></span><button type="button" onclick="_tplAgain()">Try again</button></div>' : ''}
             ${isEdit ? `${links}` : `<div class="tpl-top${quickLook ? '' : ' solo'}">
                 ${quickLook ? `<div class="tpl-top-main">${quickLook}</div>` : ''}
                 <div class="tpl-top-side">${linksRail}</div>
@@ -2012,19 +2023,51 @@ import { _kasperRefreshTabCounts } from './322-core-kasper-tab-counts.js';
        Every status line, search letter and failed save redraws the page, and the forms are filled from here. */
     const _fpDraft = Object.create(null);
     let _fpFormError = { form: '', msg: '' };
-    function _fpTyped(el) { (_fpDraft[el.dataset.fpForm] ||= {})[el.dataset.fpBox] = el.value; }
+    function _fpTyped(el) {
+        const form = el.dataset.fpForm, words = _fpDraft[form] ||= {};
+        words[el.dataset.fpBox] = el.value;
+        window.svpKeep?.('plan', form, _fpIsNew(form, words) ? words : null);
+    }
+    /* The new phone interface keeps an open form on the phone (480), so an app that was closed or refused a save opens the
+       form again with the same words. Asked once for each form, until the person signs out. */
+    const _fpBack = new Set(), _fpAsked = new Set();
+    function _fpIsNew(form, words) {
+        const row = form !== 'add' && _fpPlanForClient(form);
+        return Object.keys(words).some(box => (words[box] || '').trim() !== ((row && (box === 'doc' ? row.docUrl : row.notes)) || ''));
+    }
+    function _fpBringBack(rows) {
+        if (!window.svPhoneNew?.() || !filmingPlansData || !_syncviewStaffCan('onboarding')) return;
+        for (const form of rows.map(r => r.clientSlug).concat('add')) {
+            if (_fpAsked.has(form)) continue;
+            _fpAsked.add(form);
+            const words = _fpDraft[form] ? null : window.svpKept('plan', form);
+            if (!words || !_fpIsNew(form, words)) continue;
+            _fpDraft[form] = words;
+            _fpBack.add(form);
+            if (!_fpEditSlug && !_fpAddOpen) { if (form === 'add') _fpAddOpen = true; else _fpEditSlug = form; }
+        }
+    }
+    function _fpBackHtml(form) { return _fpBack.has(form) ? _svDraftNoteHtml(`onclick="_fpDiscard('${_tplEscAttr(form)}')"`) : ''; }
+    function _fpDiscard(form) { _fpFormClean(form, true); _fpRenderPage(); }
     function _fpBox(form, box, saved) { return _tplEscAttr(_fpDraft[form]?.[box] ?? saved); }
-    function _fpFormFailed(form, msg) { _fpFormError = { form, msg }; _fpStatusMsg = ''; }
+    function _fpFormFailed(form, msg) {
+        _fpFormError = { form, msg }; _fpStatusMsg = '';
+        if (currentNav === 'filming-plans') return;
+        if (form === 'add') _fpAddOpen = true; else _fpEditSlug = form;   // open when the person comes back
+        showToast('The filming plan was not saved. Your words are still there');
+    }
     // `form` is closed, or opened anew: its old message goes, and with `drop` the words in it.
     function _fpFormClean(form, drop) {
-        if (drop) delete _fpDraft[form];
+        if (drop) { delete _fpDraft[form]; _fpBack.delete(form); globalThis.svpKeep?.('plan', form, null); }
         _fpFormError = { form: '', msg: '' };
         _fpStatusMsg = '';
     }
+    function _fpSaveWord(form) { return window.svPhoneNew?.() && _fpFormError.form === form && /^(Maybe n|N)ot saved/.test(_fpFormError.msg) ? 'Try again' : 'Save'; }
     function _fpFormErrorHtml(form) { return _fpFormError.form === form ? `<div class="tpl-brain-err" role="alert">${_tplEsc(_fpFormError.msg)}</div>` : ''; }
     // The browser's own words for a lost connection ("Failed to fetch") say nothing to a person.
     function _fpSaveError(e) {
-        const said = String(e && e.message || '').replace(/[.\s]+$/, '');
+        const said = String(e && e.message || '').replace(/[.\s]+$/, ''), phone = window.svpNotSaved?.(e);
+        if (phone) return phone;
         return e instanceof TypeError || !said ? 'Could not save. Check your connection, your words are still here.' : 'Could not save: ' + said + '. Your words are still here.';
     }
     /* LIVE: A LIGHT POLL WHILE THE PAGE IS OPEN (2026-10-06 findings, item 3).
@@ -2170,6 +2213,7 @@ import { _kasperRefreshTabCounts } from './322-core-kasper-tab-counts.js';
         _fpEditSlug = '';
         _fpSavingSlug = '';
         Object.keys(_fpDraft).forEach(form => { delete _fpDraft[form]; });
+        _fpAsked.clear();
         try { _linearInvalidatePlanMap(); } catch (e) {}
         try { localStorage.removeItem(KASPER_FILMING_CACHE_KEY); } catch (e) {}
         try { localStorage.removeItem(FP_SAVED_KEY); } catch (e) {}
@@ -2341,7 +2385,13 @@ import { _kasperRefreshTabCounts } from './322-core-kasper-tab-counts.js';
     }
     function _fpRenderPage() {
         const content = document.getElementById('content');
-        if (content) { content.innerHTML = renderFilmingPlansView(); mountFilmingPlansView(); }
+        // The answer to a save can come when the person is on another page: that page is never drawn over.
+        if (content && currentNav === 'filming-plans') { content.innerHTML = renderFilmingPlansView(); mountFilmingPlansView(); }
+    }
+    // The new phone interface: the page with its failure and Try again. Nothing is asked for again by itself, that went on and on.
+    function _fpFailed() {
+        const content = document.getElementById('content');
+        if (content && currentNav === 'filming-plans' && !filmingPlansData) content.innerHTML = renderFilmingPlansView();
     }
     // The shared top-bar client pre-fills the search before the page renders.
     function _fpSetQueryQuiet(v) { _fpQuery = String(v || ''); }
@@ -2369,8 +2419,9 @@ import { _kasperRefreshTabCounts } from './322-core-kasper-tab-counts.js';
     }
     function _fpRefresh() {
         _fpLivePending = null;
+        if (window.svPhoneNew?.()) filmingPlansLoadError = '';   // grey rows while it tries again
         _fpSetStatus('');
-        _fpEnsureLoaded(true).then(() => { _fpSetStatus('Refreshed'); _fpRenderPage(); }, e => _fpSetStatus((e && e.message) || 'Refresh failed'));
+        _fpEnsureLoaded(true).then(() => { _fpSetStatus('Refreshed'); _fpRenderPage(); }, e => !window.svPhoneNew?.() ? _fpSetStatus((e && e.message) || 'Refresh failed') : filmingPlansData ? _fpSetStatus('Not refreshed') : _fpFailed());
     }
     function _fpUpsertLocal(row) {
         _fpLivePending = null;   // read before this save; the next poll re-reads
@@ -2409,6 +2460,7 @@ import { _kasperRefreshTabCounts } from './322-core-kasper-tab-counts.js';
         const clientName = document.getElementById('fpAddClient')?.value?.trim() || '';
         const docUrl = document.getElementById('fpAddDoc')?.value?.trim() || '';
         if (!clientName || !docUrl) { _fpFormFailed('add', 'Choose a client and paste the Doc link.'); _fpRenderPage(); return; }
+        const from = window.svpOldOf?.()?.name;   // the new phone interface: the client in the header
         _fpSavingSlug = '__new';
         _fpFormClean('add');
         _fpSetStatus('Saving...');
@@ -2418,6 +2470,8 @@ import { _kasperRefreshTabCounts } from './322-core-kasper-tab-counts.js';
             _fpAddOpen = false;
             _fpFormClean('add', true);
             _fpQuery = clientName;
+            // The new phone interface shows one client: the one of this plan. A name that is not on the list becomes nobody's page, so then all plans show.
+            if (from && currentNav === 'filming-plans' && window.svpOldOf().name === from) window.svpOldPick(getClientRoster().find(n => calClientSlug(n) === calClientSlug(clientName)) || '');
             _fpSetStatus('Saved');
             if (typeof showToast === 'function') showToast('Filming plan saved');
         } catch (e) {
@@ -2428,6 +2482,7 @@ import { _kasperRefreshTabCounts } from './322-core-kasper-tab-counts.js';
         }
     }
     function _fpDocIcon() {
+        if (globalThis.svPhoneNew?.()) return `<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">${TPL_LINK_ICONS.film}</svg>`;
         return '<svg width="16" height="16" viewBox="0 0 24 24" fill="none"><path d="M14 3v4a1 1 0 0 0 1 1h4M5 21V3a1 1 0 0 1 1-1h8l5 5v14a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1z" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>';
     }
     function _fpExternalIcon() {
@@ -2445,10 +2500,10 @@ import { _kasperRefreshTabCounts } from './322-core-kasper-tab-counts.js';
         const edit = editing ? `<div class="fp-edit" data-staff-capability="onboarding"${_syncviewStaffCan('onboarding') ? '' : ' hidden'}>
             <div class="fp-field"><label>Google Doc link</label><input class="fp-input" id="fpDoc_${id}" type="url" value="${_fpBox(row.clientSlug, 'doc', row.docUrl)}" ${box('doc')}></div>
             <div class="fp-field"><label>Notes</label><input class="fp-input" id="fpNotes_${id}" type="text" value="${_fpBox(row.clientSlug, 'notes', row.notes)}" ${box('notes')}></div>
-            ${_fpFormErrorHtml(row.clientSlug)}
+            ${_fpBackHtml(row.clientSlug)}${_fpFormErrorHtml(row.clientSlug)}
             <div class="fp-edit-actions">
                 <button class="fp-btn" type="button" onclick="_fpEdit('${_tplEscAttr(row.clientSlug)}')">Cancel</button>
-                <button class="fp-btn primary" type="button" onclick="_fpSaveExisting('${_tplEscAttr(row.clientSlug)}')" ${_fpSavingSlug ? 'disabled' : ''}>Save</button>
+                <button class="fp-btn primary" type="button" onclick="_fpSaveExisting('${_tplEscAttr(row.clientSlug)}')" ${_fpSavingSlug ? 'disabled' : ''}>${_fpSaveWord(row.clientSlug)}</button>
             </div>
         </div>` : '';
         return `<div class="fp-row">
@@ -2461,7 +2516,7 @@ import { _kasperRefreshTabCounts } from './322-core-kasper-tab-counts.js';
         </div>`;
     }
     function _fpFilteredRows() {
-        const q = _fpQuery.trim().toLowerCase();
+        const q = (window.svpOldOf?.()?.name || _fpQuery).trim().toLowerCase();   // the new phone interface: the client in its header
         const rows = _fpRows();
         if (!q) return rows;
         return rows.filter(r => (r.clientName + ' ' + r.docUrl + ' ' + r.notes).toLowerCase().includes(q));
@@ -2473,32 +2528,33 @@ import { _kasperRefreshTabCounts } from './322-core-kasper-tab-counts.js';
         return `<div class="fp-add-card" data-staff-capability="onboarding"${_syncviewStaffCan('onboarding') ? '' : ' hidden'}>
             <datalist id="fpClientNames">${roster.map(n => `<option value="${_tplEscAttr(n)}"></option>`).join('')}</datalist>
             <div class="fp-form-grid">
-                <div class="fp-field"><label>Client</label><input class="fp-input" id="fpAddClient" list="fpClientNames" value="${_fpBox('add', 'client', '')}" ${box('client')}></div>
+                <div class="fp-field"><label>Client</label><input class="fp-input" id="fpAddClient" list="fpClientNames" value="${_fpBox('add', 'client', window.svpOldOf?.()?.name || '')}" ${box('client')}></div>
                 <div class="fp-field"><label>Google Doc link</label><input class="fp-input" id="fpAddDoc" type="url" value="${_fpBox('add', 'doc', '')}" ${box('doc')} placeholder="https://docs.google.com/document/d/..."></div>
             </div>
-            ${_fpFormErrorHtml('add')}
+            ${_fpBackHtml('add')}${_fpFormErrorHtml('add')}
             <div class="fp-form-actions">
                 <button class="fp-btn" type="button" onclick="_fpToggleAdd()">Cancel</button>
-                <button class="fp-btn primary" type="button" onclick="_fpSaveNew()" ${_fpSavingSlug ? 'disabled' : ''}>Save</button>
+                <button class="fp-btn primary" type="button" onclick="_fpSaveNew()" ${_fpSavingSlug ? 'disabled' : ''}>${_fpSaveWord('add')}</button>
             </div>
         </div>`;
     }
     function renderFilmingPlansView() {
         const hasData = !!filmingPlansData;
         const rows = _fpFilteredRows();
-        const status = _fpStatusMsg ? `<span class="fp-count">${svBusyHtml(_fpStatusMsg)}</span>` : `<span class="fp-count">${rows.length} / ${_fpRows().length}</span>`;
+        _fpBringBack(rows);
+        const status = _fpStatusMsg ? `<span class="fp-count">${svBusyHtml(_fpStatusMsg)}</span>` : window.svPhoneNew?.() ? '' : `<span class="fp-count">${rows.length} / ${_fpRows().length}</span>`;
         const body = !hasData
-            ? `<div class="fp-loading"><div class="tpl-skeleton fp-skel-row"></div><div class="tpl-skeleton fp-skel-row"></div><div class="tpl-skeleton fp-skel-row"></div></div>`
+            ? (filmingPlansLoadError && !filmingPlansLoadPromise && window.svpOldFail?.('The filming plans did not open', 'onclick="_fpRefresh()"', filmingPlansLoadError)) || `<div class="fp-loading"><div class="tpl-skeleton fp-skel-row"></div><div class="tpl-skeleton fp-skel-row"></div><div class="tpl-skeleton fp-skel-row"></div></div>`
             : rows.length
                 ? `<div class="fp-list">${rows.map(_fpRowHtml).join('')}</div>`
-                : `<div class="fp-empty">No filming plans found.</div>`;
+                : `<div class="fp-empty">${window.svPhoneNew?.() ? (_fpRows().length ? (window.svpOldOf?.()?.name ? 'No filming plan yet' : 'No filming plan with that name') : 'No filming plans yet') : 'No filming plans found.'}</div>`;
         return `<div class="fp-view">
             <button class="back-btn" type="button" onclick="navTo('calendar')" style="margin-bottom:12px;">${_tplBackLabel(false)}</button>
             <div class="fp-head">
                 <div><div class="fp-title">Filming Plans</div><div class="fp-sub">Master Google Docs for each client</div></div>
                 <div class="fp-actions">
                     <button class="fp-btn" type="button" onclick="_fpRefresh()">Refresh</button>
-                    <button class="fp-btn primary" data-staff-capability="onboarding"${_syncviewStaffCan('onboarding') ? '' : ' hidden'} type="button" onclick="_fpToggleAdd()">Add / update</button>
+                    <button class="fp-btn primary" data-staff-capability="onboarding"${_syncviewStaffCan('onboarding') ? '' : ' hidden'} type="button" onclick="_fpToggleAdd()">${window.svPhoneNew?.() ? 'Add a filming plan' : 'Add / update'}</button>
                 </div>
             </div>
             <div class="fp-toolbar">
@@ -2533,13 +2589,16 @@ import { _kasperRefreshTabCounts } from './322-core-kasper-tab-counts.js';
             }
         }
         const hadData = !!filmingPlansData;
-        _fpEnsureLoaded(false).then(() => { if (currentNav === 'filming-plans' && !hadData) _fpRenderPage(); }, e => _fpSetStatus((e && e.message) || 'Could not load filming plans'));
+        _fpEnsureLoaded(false).then(() => { if (currentNav === 'filming-plans' && !hadData) _fpRenderPage(); }, e => window.svPhoneNew?.() ? _fpFailed() : _fpSetStatus((e && e.message) || 'Could not load filming plans'));
     }
 
     window._fpSetQuery = _fpSetQuery;
     window._fpToggleAdd = _fpToggleAdd;
     window._fpEdit = _fpEdit;
+    // The phone's Back (480): the open form closes; what was typed in it is there again when it is opened again.
+    window._fpShut = () => { _fpEditSlug = ''; _fpAddOpen = false; _fpLiveApplyHeld(); _fpRenderPage(); };
     window._fpTyped = _fpTyped;
+    window._fpDiscard = _fpDiscard;
     window._fpRefresh = _fpRefresh;
     window._fpLiveReload = _fpLiveReload;
     window._fpSaveExisting = _fpSaveExisting;
@@ -2587,11 +2646,11 @@ import { _kasperRefreshTabCounts } from './322-core-kasper-tab-counts.js';
 
     // ---- window exports (generated by `node scripts/check-modules.js --write-window-exports`; do not edit) ----
     Object.assign(window, {
-        _fpEdit, _fpLiveReload, _fpRefresh, _fpSaveExisting, _fpSaveNew, _fpSetQuery, _fpToggleAdd, _fpTyped,
-        _obvBack, _obvFilter, _obvOpen, _obvOpenPreview, _obvOpenStandalone, _obvRefresh, _tplAddLink,
-        _tplBack, _tplBrainDraft, _tplGoTo, _tplOnSearchFocus, _tplOnSearchIconClick, _tplOnSearchInput,
-        _tplOnSearchKey, _tplRemoveLink, setTemplatesEditMode, tplBrainAnother, tplBrainCopy, tplBrainOpen,
-        tplBrainRetry, tplBrainSend, tplBrainSetTab, tplBriefChange, tplBriefCopyAll, tplBriefMenu,
-        tplBriefToggleSource, tplFoldersRetry, tplLinkRowToggle, tplSpecHexSync, tplSpecOpen, tplSpecSave,
-        tplSpecTyped
+        _fpDiscard, _fpEdit, _fpLiveReload, _fpRefresh, _fpSaveExisting, _fpSaveNew, _fpSetQuery,
+        _fpToggleAdd, _fpTyped, _obvBack, _obvFilter, _obvOpen, _obvOpenPreview, _obvOpenStandalone,
+        _obvRefresh, _tplAddLink, _tplBack, _tplBrainDraft, _tplBrainKeep, _tplGoTo, _tplOnSearchFocus,
+        _tplOnSearchIconClick, _tplOnSearchInput, _tplOnSearchKey, _tplRemoveLink, setTemplatesEditMode,
+        tplBrainAnother, tplBrainCopy, tplBrainOpen, tplBrainRetry, tplBrainSend, tplBrainSetTab,
+        tplBriefChange, tplBriefCopyAll, tplBriefMenu, tplBriefToggleSource, tplFoldersRetry,
+        tplLinkRowToggle, tplSpecHexSync, tplSpecOpen, tplSpecSave, tplSpecTyped
     });

@@ -23,7 +23,7 @@ import { CA_RECENT_KEY, _kasperPersistPost, _kasperSamplesEnabled, _kasperState 
 import { _ccEnsureIdentity, _kasperFallbackToReviewNow, _kasperUpdateReplyCount } from './321-kasper-dashboard-replies.js';
 import { navTo } from './092-core-submit-form-navigation.js';
 import { _cbPurge, _cbSync, _cnRender } from './324-client-onboarding-panel.js';
-import { _svClientHue, svRosterChanged } from './095-shared-client.js';
+import { _svClientHue, _svClientInitials, svRosterChanged } from './095-shared-client.js';
 import { _kasperLoadReview, _kasperReviewInFlight } from './330-kasper-review-history.js';
     function _kasperEnsureAllTabCounts() {
         // The active tab's render path already kicked its own load and set a loading
@@ -318,7 +318,7 @@ import { _kasperLoadReview, _kasperReviewInFlight } from './330-kasper-review-hi
     const _caFresh = () => ({
         rows: [], authority: null, loaded: false, loading: false, error: null, search: '', selected: '', showArchived: false, edit: null,
         searchOpen: false, active: 0, listOpen: false, folds: {},
-        managers: null, assignments: {}, managersError: null, managersLoading: false, picker: false, pickerBusy: false,
+        managers: null, assignments: {}, managersError: null, managersLoading: false, picker: false, pickerBusy: false, pickersBusy: {}, mgrMaybe: {},
         handOver: false, planned: [], handOpen: false, hand: null,   // handing over all of a manager's clients
         history: null, historyOpen: false, pfmSync: null,
     });
@@ -399,14 +399,14 @@ import { _kasperLoadReview, _kasperReviewInFlight } from './330-kasper-review-hi
         return ((parts[0] || '?')[0] + (parts.length > 1 ? parts[parts.length - 1][0] : '')).toUpperCase();
     }
     // Same colour the top-bar client picker gives this client.
-    const _caAvatar = (name, cls) => `<span class="ca-avatar${cls ? ' ' + cls : ''}" style="--ca-h:${_svClientHue(name)}" aria-hidden="true">${_calEsc(_caInitials(name))}</span>`;
+    const _caAvatar = (name, cls) => `<span class="ca-avatar${cls ? ' ' + cls : ''}" style="--ca-h:${_svClientHue(name)}" aria-hidden="true">${globalThis.svPhoneNew?.() ? _calEsc(_svClientInitials(name)) + (window.svpFacePic?.(name) || '') : _calEsc(_caInitials(name))}</span>`;   // the new phone: the badge of its menu
     function _caWhen(iso, withTime) {
         if (!iso) return '';
         const d = new Date(iso);
         if (isNaN(d)) return '';
-        return withTime
+        return globalThis.svPhoneDay?.(d, { hour: withTime }) || (withTime
             ? d.toLocaleString(undefined, { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' })
-            : d.toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' });
+            : d.toLocaleDateString(undefined, { day: 'numeric', month: 'short', year: 'numeric' }));
     }
     const _caPhone = () => !!(window.matchMedia && window.matchMedia('(max-width: 767px)').matches);
 
@@ -523,6 +523,7 @@ import { _kasperLoadReview, _kasperReviewInFlight } from './330-kasper-review-hi
                 : st.error === 'postforme_not_configured' ? 'The Post for Me key is not set on the server.'
                 : st.error === 'postforme_list_incomplete' ? 'Post for Me has more accounts than SyncView reads at once, so nothing was linked.'
                 : st.error === 'authority_not_syncview' ? 'Accounts can be linked once SyncView is the main copy of client details.'
+                : globalThis.svPhoneNew?.() && /^HTTP (0|5\d\d)$/.test(st.error) ? 'No answer came. Check again in a moment, nothing is linked twice.'
                 : 'Could not check (' + _calEsc(st.error) + '). Nothing was changed.';
             body = `<p class="ca-pfm-msg is-error" role="status">${why}</p>`;
         } else if (st.result) {
@@ -716,6 +717,7 @@ import { _kasperLoadReview, _kasperReviewInFlight } from './330-kasper-review-hi
         if (_caState.edit && _caState.edit.slug !== slug && _caEditDirty() && !confirm('Discard your unsaved changes to this client?')) return;
         if (_caState.edit && _caState.edit.slug !== slug) _caState.edit = null;
         if (slug !== _caState.selected) { _caState.history = null; _caState.historyOpen = false; _caState.picker = false; }
+        if (slug) _caState.from = _caState.listOpen ? { at: window.scrollY } : null;
         _caState.selected = slug || '';
         _caState.handOpen = false;   // what was picked there stays for when it is opened again
         if (slug) _caRememberOpened(slug);
@@ -730,7 +732,24 @@ import { _kasperLoadReview, _kasperReviewInFlight } from './330-kasper-review-hi
         if (slug) { try { document.getElementById('caHead')?.scrollIntoView({ block: 'start' }); } catch (e) {} }
     }
 
+    // The new phone's Back (480): from a client to the page it was picked on, with the list as it stood.
+    function _caBack() {
+        const from = _caState.from;
+        _caSelect('');
+        if (_caState.selected || !from) return;
+        setTimeout(() => { if (_caState.selected || _caState.listOpen) return; _caToggleList(); window.scrollTo(0, from.at); }, 0);   // after this tap: a tap beside the list closes it
+    }
+
     // ---- Social media manager (one per client; changed through the picker) ----
+    /* A manager being changed or a hand over being cancelled, by client. In the new phone interface it holds up that client only. */
+    const _caPicking = slug => globalThis.svPhoneNew?.() ? !!_caState.pickersBusy[slug] : !!_caState.pickerBusy;
+    const _caPick = (slug, on) => { if (on) _caState.pickersBusy[slug] = true; else delete _caState.pickersBusy[slug]; _caState.pickerBusy = Object.keys(_caState.pickersBusy).length > 0; };
+    // The list as it is from now on: one that was asked before does not count. false: signed out meanwhile.
+    async function _caManagersNow(generation) {
+        while (globalThis.svPhoneNew?.() && _caState.managersLoading) await new Promise(r => setTimeout(r, 100));
+        if (generation === _caGeneration) await _caLoadManagers();
+        return generation === _caGeneration;
+    }
     async function _caLoadManagers() {
         if (_caState.managersLoading) return;
         const generation = _caGeneration;
@@ -760,7 +779,7 @@ import { _kasperLoadReview, _kasperReviewInFlight } from './330-kasper-review-hi
         return m ? (_caPerson(m) || { slug: m, name: m }) : null;
     }
     function _caMgrToggle() {
-        if (!_caState.managers || _caState.pickerBusy) return;
+        if (!_caState.managers || _caPicking(_caState.selected)) return;
         _caState.picker = !_caState.picker;
         _caPaint();
         if (_caState.picker) document.querySelector('#caMgrPop .ca-mgr-opt.is-current, #caMgrPop .ca-mgr-opt')?.focus({ preventScroll: true });
@@ -771,7 +790,7 @@ import { _kasperLoadReview, _kasperReviewInFlight } from './330-kasper-review-hi
         const cur = (_caState.assignments || {})[r.slug] || '';
         const counts = {};
         for (const m of Object.values(_caState.assignments || {})) counts[m] = (counts[m] || 0) + 1;
-        const opts = (_caState.managers || []).map(m => `<button type="button" role="menuitemradio" aria-checked="${m.slug === cur}" class="ca-mgr-opt${m.slug === cur ? ' is-current' : ''}" data-ca-mgr="${_calEscAttr(m.slug)}" onclick="_caMgrPick('${_calEscAttr(m.slug)}')" ${_caState.pickerBusy ? 'disabled' : ''}>
+        const opts = (_caState.managers || []).map(m => `<button type="button" role="menuitemradio" aria-checked="${m.slug === cur}" class="ca-mgr-opt${m.slug === cur ? ' is-current' : ''}" data-ca-mgr="${_calEscAttr(m.slug)}" onclick="_caMgrPick('${_calEscAttr(m.slug)}')" ${_caPicking(r.slug) ? 'disabled' : ''}>
                 <span class="ca-mgr-check" aria-hidden="true">${m.slug === cur ? '✓' : ''}</span>${_caAvatar(m.name, 'is-sm')}<span class="ca-mgr-name">${_calEsc(m.name)}</span><span class="ca-mgr-count">${counts[m.slug] || 0} client${counts[m.slug] === 1 ? '' : 's'}</span>
             </button>`).join('');
         return `${_caPhone() ? '<div class="ca-scrim" onclick="_caMgrClose()"></div>' : ''}<div class="ca-mgr-pop" id="caMgrPop" role="menu" aria-label="Social media manager for ${_calEscAttr(_caName(r))}">
@@ -783,20 +802,26 @@ import { _kasperLoadReview, _kasperReviewInFlight } from './330-kasper-review-hi
     }
     async function _caMgrPick(managerSlug) {
         const r = (_caState.rows || []).find(x => x.slug === _caState.selected);
-        if (!r || _caState.pickerBusy) return;
+        if (!r || _caPicking(r.slug)) return;
         const cur = (_caState.assignments || {})[r.slug] || '';
         if (managerSlug === cur) { _caMgrClose(); return; }
         const generation = _caGeneration;
-        _caState.pickerBusy = true; _caPaint();
+        const near = _caNear(), here = () => !globalThis.svPhoneNew?.() || _caState.selected === r.slug, seen = () => here() && (!globalThis.svPhoneNew?.() || !!document.getElementById('caDetail')?.getClientRects().length), phone = !!globalThis.svPhoneNew?.(), off = phone && navigator.onLine === false, before = _caState.mgrMaybe[r.slug];
+        _caPick(r.slug, true); _caPaint();
         let out;
         try { out = await _caEditPost('assign_manager', { slug: r.slug, manager_slug: managerSlug, expected_manager_slug: cur }); }
         catch (e) { out = { resp: { status: 0 }, json: { error: 'network_error' } }; }
         if (generation !== _caGeneration) return;
-        _caState.pickerBusy = false;
-        const j = out.json;
-        if (out.resp.status === 200 && j.ok) {
+        const j = out.json, unsure = near && (!out.resp.status || out.resp.status >= 500);
+        // No sure answer: the list says who it is now.
+        if (unsure && !(await _caManagersNow(generation))) return;
+        const maybe = unsure && _caState.managersError && !(off && before !== managerSlug), now = (_caState.assignments || {})[r.slug] || '';
+        _caState.mgrMaybe[r.slug] = maybe ? managerSlug : '';
+        _caPick(r.slug, false);
+        if (near && here()) _caState.picker = false;   // it would lie under the message
+        if (out.resp.status === 200 && j.ok || near && (unsure ? (_caState.assignments || {})[r.slug] : j.manager_slug) === managerSlug) {
             _caState.assignments = Object.assign({}, _caState.assignments, { [r.slug]: j.manager_slug || managerSlug });
-            _caState.picker = false;
+            if (here()) _caState.picker = false;
             _caState.history = null;
             _caLoadHistory();
             svRosterChanged();
@@ -805,13 +830,15 @@ import { _kasperLoadReview, _kasperReviewInFlight } from './330-kasper-review-hi
         } else if (j.error === 'manager_changed') {
             _caState.assignments = Object.assign({}, _caState.assignments, { [r.slug]: j.manager_slug || '' });
             if (!j.manager_slug) delete _caState.assignments[r.slug];
-            if (typeof showToast === 'function') showToast('Someone changed this manager a moment ago. Check it and pick again.');
+            if (typeof showToast === 'function') showToast((seen() ? '' : _caName(r) + ': ') + 'Someone changed this manager a moment ago. Check it and pick again.');
         } else {
             const why = j.error === 'authority_not_syncview' ? 'SyncView is not the main copy of the client list yet.'
                 : out.resp.status === 401 || out.resp.status === 403 ? 'Changing the manager needs an Admin sign-in.'
+                : maybe ? 'Maybe not changed. Pick the manager again to check.'
+                : unsure && phone ? off ? 'Not changed. You have no internet.' : now !== cur ? 'Not changed. Someone else changed this manager a moment ago. Check it and pick again.' : 'Not changed. No answer came. Pick the manager again.'
                 : !out.resp.status ? 'No answer came back, so the manager may or may not have changed. Refresh and check before picking again.'
                 : 'Could not change the manager (' + (j.error || ('HTTP ' + out.resp.status)) + '). Nothing was changed.';
-            if (typeof showToast === 'function') showToast(why);
+            if (typeof showToast === 'function') showToast((seen() ? '' : _caName(r) + ': ') + why);
         }
         _caPaint();
     }
@@ -826,15 +853,18 @@ import { _kasperLoadReview, _kasperReviewInFlight } from './330-kasper-review-hi
     const _caPlanned = slug => (_caState.planned || []).find(p => p.status === 'waiting' && p.client_slug === slug && (_caState.assignments || {})[slug] === p.from_manager_slug) || null;
     const CA_HAND_WHY = { manager_changed: 'the manager had already been changed', client_archived: 'the client is archived', new_manager_left: 'the new manager is no longer on the team' };
     function _caHandOpen(from) {
-        if (_caState.edit) return;
+        if (_caState.edit && !globalThis.svPhoneNew?.()) return;   // there Back returns to the client, still being edited
         if (!_caState.hand) _caState.hand = { from: '', to: {}, start: _caToday(), busy: false, error: '' };
-        if (from && from !== _caState.hand.from) { _caState.hand.from = from; _caState.hand.to = {}; }
-        _caState.hand.error = '';
+        if (from && from !== _caState.hand.from && !(_caState.hand.busy && globalThis.svPhoneNew?.())) { _caState.hand.from = from; _caState.hand.to = {}; _caState.hand.error = ''; }
+        if (!globalThis.svPhoneNew?.()) _caState.hand.error = '';   // there it is taken away at closing: what is said now came after that
+        if (globalThis.svPhoneNew?.() && _caState.hand.start < _caToday()) _caState.hand.start = _caToday();   // picked on an earlier day
+        _caState.hand.at = globalThis.svPhoneNew?.() ? _caState.selected : '';   // the client it was opened from: Back goes there
         _caState.handOpen = true; _caState.picker = false; _caState.selected = '';
         _caPaint();
         document.getElementById('caHandTitle')?.focus({ preventScroll: true });
+        if (globalThis.svPhoneNew?.()) setTimeout(() => window.scrollTo(0, 0), 0);   // after the sheet it was opened from has put the page back
     }
-    function _caHandClose() { _caState.handOpen = false; _caPaint(); }
+    function _caHandClose() { _caState.handOpen = false; if (globalThis.svPhoneNew?.() && _caState.hand) _caState.hand.error = ''; _caState.selected = _caState.hand?.at || ''; _caPaint(); }
     function _caHandFrom(v) { const h = _caState.hand; if (!h || h.busy || h.from === v) return; h.from = v; h.to = {}; h.error = ''; _caPaint(); }
     function _caHandTo(slug, v) { const h = _caState.hand; if (!h || h.busy) return; if (v) h.to[slug] = v; else delete h.to[slug]; h.error = ''; _caPaint(); }
     function _caHandAll(v) { const h = _caState.hand; if (!h || h.busy || !v) return; _caRowsOf(h.from).forEach(r => { if (!_caPlanned(r.slug)) h.to[r.slug] = v; }); h.error = ''; _caPaint(); }
@@ -851,13 +881,21 @@ import { _kasperLoadReview, _kasperReviewInFlight } from './330-kasper-review-hi
         try { out = await _caEditPost('hand_over', { from_manager_slug: h.from, moves, start_date: later ? h.start : null }); }
         catch (e) { out = { resp: { status: 0 }, json: { error: 'network_error' } }; }
         if (generation !== _caGeneration) return;
-        const j = out.json, saved = out.resp.status === 200 && j.ok;
+        let j = out.json, saved = out.resp.status === 200 && j.ok;
+        // No sure answer: the list read again says whether it was saved, so nobody is asked to look for it. "Changed" may be our own first try that landed late.
+        if (!saved && globalThis.svPhoneNew?.() && (!out.resp.status || out.resp.status >= 500 || j.error === 'manager_changed')) {
+            if (!(await _caManagersNow(generation))) return;
+            saved = !_caState.managersError && moves.every(m => later ? _caPlanned(m.slug)?.to_manager_slug === m.manager_slug : _caState.assignments[m.slug] === m.manager_slug);
+            j = saved ? { planned: later, start_date: h.start } : j.error === 'manager_changed' ? j : { error: _caState.managersError ? 'unsure' : 'not_saved' };
+        }
         if (saved) h.to = {};
         else h.error = j.error === 'manager_changed' ? 'Someone changed the manager of one of these clients a moment ago. Nothing was moved. The list is up to date now, so check it and try again.'
             : j.error === 'bad_manager' ? 'One of the new managers is no longer on the team. Nothing was moved.'
             : j.error === 'client_profile_missing' ? 'One of these clients was just archived. Nothing was moved.'
             : j.error === 'hand_over_bad_date' ? 'Choose a day within the next year. Nothing was moved.'
             : out.resp.status === 401 || out.resp.status === 403 ? 'Handing over clients needs an Admin sign-in. Nothing was moved.'
+            : j.error === 'unsure' ? 'Maybe not saved. Look at the list again before you try once more.'
+            : j.error === 'not_saved' ? 'No clear answer came. The clients have not moved so far. You can try again.'
             : j.error && out.resp.status ? 'Could not hand over the clients. Nothing was moved. Try again.'
             : 'No answer came back. The list below shows what is saved now.';
         // Read back what is saved, so the screen never shows a guess.
@@ -870,23 +908,28 @@ import { _kasperLoadReview, _kasperReviewInFlight } from './330-kasper-review-hi
             if (typeof showToast === 'function') showToast(`${n} client${n === 1 ? '' : 's'} ${j.planned ? (n === 1 ? 'changes' : 'change') + ' manager on ' + _caDay(j.start_date) : 'handed over'}`);
         }
         _caPaint();
+        // Who went Back or to another place meanwhile is told there; the page keeps what was chosen and says why.
+        const seen = document.getElementById('caHandTitle');
+        if (!saved && globalThis.svPhoneNew?.() && !(seen && seen.getClientRects().length && window.getComputedStyle(seen).visibility !== 'hidden')) globalThis.svpTell?.('notsaved', { words: j.error === 'unsure' || j.error === 'not_saved' ? 'No clear answer about the hand over' : 'The clients were not handed over', label: 'Look', at: 'clients', again: () => { _caHandOpen(''); setTimeout(() => document.querySelector('.ca-ho .ca-msg')?.scrollIntoView({ block: 'center' }), 60); } });
     }
     async function _caHandCancel(slug) {
         const h = _caState.hand;
-        if (_caState.pickerBusy || (h && h.busy)) return;
+        if (_caPicking(slug) || (h && h.busy)) return;
         const generation = _caGeneration;
-        _caState.pickerBusy = true; _caPaint();
+        const phone = !!globalThis.svPhoneNew?.(), off = phone && navigator.onLine === false, key = 'cancel ' + slug, before = _caState.mgrMaybe[key];
+        _caPick(slug, true); _caPaint();
         let out;
         try { out = await _caEditPost('cancel_hand_over', { slug }); } catch (e) { out = { resp: { status: 0 }, json: {} }; }
         if (generation !== _caGeneration) return;
-        await _caLoadManagers();
-        if (generation !== _caGeneration) return;
-        _caState.pickerBusy = false;
-        if (typeof showToast === 'function') showToast(out.resp.status === 200 && out.json.ok ? 'The hand over is cancelled' : 'Could not cancel it. Try again.');
+        if (!(await _caManagersNow(generation))) return;
+        _caPick(slug, false);
+        const maybe = phone && !(out.resp.status === 200 && out.json.ok) && (!out.resp.status || out.resp.status >= 500) && _caState.managersError && !(off && !before);
+        _caState.mgrMaybe[key] = maybe;
+        if (typeof showToast === 'function') showToast(maybe ? 'Maybe not cancelled. Tap Cancel again to check.' : off && _caState.managersError ? 'Not cancelled. You have no internet.' : out.resp.status === 200 && out.json.ok || phone && !_caState.managersError && !(_caState.planned || []).some(p => p.status === 'waiting' && p.client_slug === slug) ? 'The hand over is cancelled' : 'Could not cancel it. Try again.');
         _caPaint();
     }
     function _caPlannedHtml(p) {
-        return `<span class="ca-ho-plan">${_calEsc(_caMgrName(p.to_manager_slug, true))} takes over on ${_calEsc(_caDay(p.start_date))}</span><button type="button" class="ca-link" onclick="_caHandCancel('${_calEscAttr(p.client_slug)}')" ${_caState.pickerBusy ? 'disabled' : ''}>Cancel</button>`;
+        return `<span class="ca-ho-plan">${_calEsc(_caMgrName(p.to_manager_slug, true))} takes over on ${_calEsc(_caDay(p.start_date))}</span><button type="button" class="ca-link" onclick="_caHandCancel('${_calEscAttr(p.client_slug)}')" ${_caPicking(p.client_slug) || globalThis.svPhoneNew?.() && _caState.hand && _caState.hand.busy ? 'disabled' : ''}>Cancel</button>`;
     }
     function _caHandHtml() {
         const h = _caState.hand, mgrs = _caState.managers || [], count = {};
@@ -903,7 +946,7 @@ import { _kasperLoadReview, _kasperReviewInFlight } from './330-kasper-review-hi
                     : _svSelectHtml('caHandTo_' + r.slug.replace(/&/g, '_'), [{ value: '', label: 'Stays with ' + who }, ...others], h.to[r.slug] || '', '', { ...off, onchange: '_caHandTo(' + JSON.stringify(r.slug) + ',this.value)' })}</div>`; }).join('')}
                 ${h.from && !rows.length ? `<div class="ca-none">${_calEsc(who)} has no clients now.</div>` : ''}
                 ${h.error ? `<div class="ca-msg is-error" role="alert">${_calEsc(h.error)}</div>` : ''}
-                ${open.length ? `<div class="ca-ho-foot"><label for="caHandStartBtn">Starting</label>${_svDateHtml('caHandStart', h.start, { ...off, min: _caToday(), onchange: '_caHandStart(this.value)' })}
+                ${open.length ? `<div class="ca-ho-foot"><label for="caHandStartBtn">Starting</label>${_svDateHtml('caHandStart', h.start, { ...off, min: _caToday(), required: !!globalThis.svPhoneNew?.(), onchange: '_caHandStart(this.value)' })}
                     <button type="button" class="cc-btn primary" id="caHandSave" onclick="_caHandSave()" ${!picked.length || h.busy ? 'disabled' : ''}>${h.busy ? svBusyHtml('Saving…') : picked.length ? `Hand over ${picked.length} client${picked.length === 1 ? '' : 's'}` : 'Hand over'}</button></div>` : ''}
             </section>`;
     }
@@ -1004,11 +1047,24 @@ import { _kasperLoadReview, _kasperReviewInFlight } from './330-kasper-review-hi
         const i = (_caState.rows || []).findIndex(r => r.slug === row.slug);
         if (i >= 0) _caState.rows[i] = Object.assign({}, _caState.rows[i], row);
     }
+    // On a phone what became of a save stands in the bar with the button (the top of the form is far away), or in a small message when the form is gone.
+    const _caNear = () => _caPhone() || !!globalThis.svPhoneNew?.();
     const _caNative = () => !!(_caState.authority && _caState.authority.source === 'syncview');
     async function _caEditSave() {
         const ed = _caState.edit, r = _caEditRow();
         if (!ed || !r || ed.saving) return;
-        const changes = _caEditChanges();
+        const near = _caNear(), changes = _caEditChanges();
+        const seen = () => { const el = document.getElementById('caDetail'); return !!el && (el.checkVisibility ? el.checkVisibility() : el.getClientRects().length > 0); };   // not in Safari before 17.4
+        const tell = words => { if (near && !seen()) showToast(words + ': ' + _caName(r)); };   // gone to another page meanwhile
+        const saved = words => {
+            _caState.edit = null;
+            _caState.history = null;
+            _caPaint();
+            _caLoadHistory();
+            showToast(words);
+        };
+        if (near && navigator.onLine === false) { _caEditSay(ed.maybe && globalThis.svPhoneNew?.() ? 'Maybe not saved. You have no internet to check it.' : 'Not saved. You have no internet.', 'error'); _caPaint(); tell(ed.maybe && globalThis.svPhoneNew?.() ? 'Maybe not saved' : 'Not saved'); return; }
+        if (near && ed.maybe && !(await _caEditLook(ed, r, saved, tell))) return;
         if (!Object.keys(changes).length) { _caEditSay('Nothing changed yet.', ''); _caPaint(); return; }
         const generation = _caGeneration;
         ed.saving = true; ed.conflictFields = null; _caEditSay('', ''); _caPaint();
@@ -1032,25 +1088,29 @@ import { _kasperLoadReview, _kasperReviewInFlight } from './330-kasper-review-hi
             if (typeof showToast === 'function') showToast('Saved');
             return;
         }
-        if (generation !== _caGeneration || _caState.edit !== ed) return;
+        if (generation !== _caGeneration || _caState.edit !== ed) {
+            // The form is gone (another client, or closed): what did not work is said with the name.
+            if (generation === _caGeneration && globalThis.svPhoneNew?.()) showToast(!out.resp.status || out.resp.status >= 500 ? 'Maybe not saved: ' + _caName(r) + '. Open the client to check.' : 'Not saved: ' + _caName(r));
+            return;
+        }
         ed.saving = false;
         const { resp, json } = out;
         const names = list => (list || []).map(k => CA_FIELD_LABELS[k] || k).join(', ');
         if (resp.status === 200 && json.ok) {
             _caReplaceRow(json.row);
-            _caState.edit = null;
-            _caState.history = null;
-            _caPaint();
-            _caLoadHistory();
-            if (typeof showToast === 'function') showToast(json.native ? 'Saved' : 'Saved to the sheet and SyncView');
-            return;
+            return saved(json.native ? 'Saved' : 'Saved to the sheet and SyncView');
         }
         const err = json.error || ('HTTP ' + resp.status);
+        if (near && (!resp.status || resp.status >= 500) && !/^(postforme_|sheet_|saved_to_sheet_only)/.test(err)) {
+            if (await _caEditLook(ed, r, saved, tell)) { _caEditSay('Not saved. Your changes are still here.', 'error'); _caPaint(); tell('Not saved'); }
+            return;
+        }
         if (err === 'sheet_changed') {
             ed.conflictFields = json.fields || [];
             _caEditSay(`Someone changed this client in the sheet since you opened it (${_calEsc(names(json.fields))}). Nothing was saved. <button type="button" class="cc-btn" onclick="_caEditRefresh()">Load the sheet's values</button>`, 'error');
         } else if (err === 'client_profile_version_conflict') {
             _caReplaceRow(json.row);
+            if (near && !Object.keys(_caEditChanges()).length) return saved('Saved');   // it was this person's own save
             _caEditSay('Someone else saved this client a moment ago. Your changes are still here; check them and save again.', 'error');
         } else if (err === 'sheet_not_configured') {
             _caEditSay(`Saving is not switched on yet: the sheet has not been connected${json.service_account ? ` (share it with ${_calEsc(json.service_account)})` : ''}. Nothing was saved.`, 'error');
@@ -1097,6 +1157,24 @@ import { _kasperLoadReview, _kasperReviewInFlight } from './330-kasper-review-hi
             _caEditSay('Could not save (' + _calEsc(err) + '). Nothing was changed.', 'error');
         }
         _caPaint();
+        tell('Not saved');
+    }
+    // No sure answer: what does the server have now? True: still as it was before this save. One that comes in later is refused by the date it goes with.
+    async function _caEditLook(ed, was, saved, tell) {
+        const generation = _caGeneration, before = _caState.rows;
+        ed.saving = true; _caEditSay('', ''); _caPaint();
+        await _caLoad(true);
+        if (generation !== _caGeneration || _caState.edit !== ed) return false;
+        ed.saving = false;
+        ed.maybe = _caState.rows === before;
+        const now = _caEditRow();
+        if (!ed.maybe && now && now.updated_at === was.updated_at) return true;
+        if (!ed.maybe && now && !Object.keys(_caEditChanges()).length) { saved('Saved'); return false; }
+        if (ed.maybe) _caState.error = null;
+        _caEditSay(ed.maybe ? 'Maybe not saved. Tap Save changes to check.' : 'Not saved. This client was changed here first. Your changes are still here: check them and save again.', 'error');
+        _caPaint();
+        tell(ed.maybe ? 'Maybe not saved' : 'Not saved');
+        return false;
     }
     async function _caEditRefresh() {
         const ed = _caState.edit, r = _caEditRow();
@@ -1151,14 +1229,15 @@ import { _kasperLoadReview, _kasperReviewInFlight } from './330-kasper-review-hi
         // A failed manager load offers to try again instead of a dead chip.
         const mgrRetry = !_caState.managers && _caState.managersError && !_caState.managersLoading
             ? `<div class="ca-mgr-wrap"><button type="button" class="ca-mgr" id="caMgrBtn" onclick="_caLoadManagers()"><span class="ca-mgr-lbl">Manager not loaded.</span><span class="ca-mgr-cur">Try again</span></button></div>` : '';
-        const mgrBtn = mgrRetry || `<div class="ca-mgr-wrap"><button type="button" class="ca-mgr" id="caMgrBtn" aria-haspopup="menu" aria-expanded="${_caState.picker}" onclick="_caMgrToggle()" ${!_caState.managers || !canEdit || ed || _caState.pickerBusy ? 'disabled' : ''}>
-                ${m ? _caAvatar(m.name, 'is-sm') : ''}<span class="ca-mgr-lbl">Managed by</span><span class="ca-mgr-cur">${_caState.pickerBusy ? svBusyHtml('Saving…') : mgrLabel}</span>${_caState.managers && canEdit && !ed ? CA_ICONS.chev : ''}
+        const mgrBtn = mgrRetry || `<div class="ca-mgr-wrap"><button type="button" class="ca-mgr" id="caMgrBtn" aria-haspopup="menu" aria-expanded="${_caState.picker}" onclick="_caMgrToggle()" ${!_caState.managers || !canEdit || ed || _caPicking(r.slug) ? 'disabled' : ''}>
+                ${m ? _caAvatar(m.name, 'is-sm') : ''}<span class="ca-mgr-lbl">Managed by</span><span class="ca-mgr-cur">${_caPicking(r.slug) ? svBusyHtml('Saving…') : mgrLabel}</span>${_caState.managers && canEdit && !ed ? CA_ICONS.chev : ''}
             </button>${_caMgrPickerHtml(r)}${_caPlanned(r.slug) && canEdit && !ed ? `<div class="ca-ho-line">${_caPlannedHtml(_caPlanned(r.slug))}</div>` : ''}</div>`;
         const research = `<details class="ca-fold ca-group" data-ca-fold="research"${ed || _caState.folds.research ? ' open' : ''} ontoggle="_caFold('research', this.open)"><summary><h4>${_calEsc(CA_RESEARCH.title)}</h4><span class="ca-fold-tag">Rarely needed</span></summary><dl>${CA_RESEARCH.fields.map(field).join('')}</dl></details>`;
         const extra = r.extra && typeof r.extra === 'object' ? Object.entries(r.extra).filter(([k, v]) => !CA_EXTRA_FIELDS.includes(k) && String(v == null ? '' : v).trim()) : [];
         const extraHtml = extra.length && !ed ? `<details class="ca-fold ca-group" data-ca-fold="extra"${_caState.folds.extra ? ' open' : ''} ontoggle="_caFold('extra', this.open)"><summary><h4>Other sheet columns</h4></summary><dl>${extra.map(([k, v]) => `<div class="ca-field"><dt>${_calEsc(k)}</dt><dd>${_calEsc(String(v))}</dd></div>`).join('')}</dl></details>` : '';
         const onboarding = `<details class="ca-fold ca-group ca-onb" data-ca-fold="onboarding"${_caState.folds.onboarding ? ' open' : ''} ontoggle="_caFold('onboarding', this.open)"><summary><h4>Onboarding</h4><span class="ca-admin-pill">Admin</span><span class="ca-fold-tag" id="caOnbSummary"></span></summary><div class="cb-mount" id="caOnboarding"></div></details>`;
-        return `<header class="ca-hero ca-detail-head" style="--ca-h:${_svClientHue(_caName(r))}">
+        const said = ed && ed.message ? `<div class="ca-msg${ed.messageKind ? ' is-' + ed.messageKind : ''}" role="${ed.messageKind === 'error' ? 'alert' : 'status'}">${ed.message}</div>` : '';
+        return `<header class="ca-hero ca-detail-head" style="--ca-h:${_svClientHue(_caName(r))}">${globalThis.svPhoneNew?.() ? '<button type="button" class="ca-back" onclick="_caBack()">Back</button>' : ''}
                 <div class="ca-hero-top">
                     ${_caAvatar(_caName(r), 'is-lg')}
                     <div class="ca-hero-id">
@@ -1170,11 +1249,11 @@ import { _kasperLoadReview, _kasperReviewInFlight } from './330-kasper-review-hi
                 </div>
                 ${!ed && reach ? `<div class="ca-reach">${reach}</div>` : ''}
             </header>
-            ${ed && ed.message ? `<div class="ca-msg${ed.messageKind ? ' is-' + ed.messageKind : ''}" role="${ed.messageKind === 'error' ? 'alert' : 'status'}">${ed.message}</div>` : ''}
+            ${_caNear() ? '' : said}
             <div class="ca-cards">${cards}</div>
             <div class="cb-mount ca-hs" id="caHubspot"></div>
             <div class="ca-lower">${research}${extraHtml}${onboarding}</div>
-            ${ed ? `<div class="ca-editbar">
+            ${ed ? `<div class="ca-editbar">${_caNear() ? said : ''}
                 <span class="ca-editnote">${_caNative() ? 'Saves only if nobody changed this client since you opened it. Every change is kept in the history.' : 'Saves to the Clients Info sheet first, then SyncView.'}</span>
                 <button type="button" class="cc-btn" onclick="_caEditCancel()" ${ed.saving ? 'disabled' : ''}>Cancel</button>
                 <button type="button" class="cc-btn primary ca-save" onclick="_caEditSave()" ${ed.saving ? 'disabled' : ''}>${ed.saving ? svBusyHtml('Saving…') : 'Save changes'}</button>
@@ -1202,7 +1281,7 @@ import { _kasperLoadReview, _kasperReviewInFlight } from './330-kasper-review-hi
         if (_caState.loading && !_caState.loaded) { body.innerHTML = '<div class="ca-status">' + _svWait('Loading clients', ['34%', '88%', '80%', '86%', '76%', '84%']) + '</div>'; return; }
         if (_caState.error && !_caState.loaded) { body.innerHTML = `<div class="ca-status is-error">${_calEsc(_caState.error)} <button class="cc-btn" type="button" onclick="_caLoad(false)">Try again</button></div>`; return; }
         const selected = (_caState.rows || []).find(r => r.slug === _caState.selected) || null;
-        const staleNote = _caState.error ? `<div class="ca-stale" role="alert">Loading failed: ${_calEsc(_caState.error)} Showing the last list loaded. <button class="cc-btn" type="button" onclick="_caLoad(false)">Try again</button></div>` : '';
+        const staleNote = _caState.error ? `<div class="ca-stale" role="alert">${window.svpOldStale?.(_caState.error) || `Loading failed: ${_calEsc(_caState.error)} Showing the last list loaded.`} <button class="cc-btn" type="button" onclick="_caLoad(false)">Try again</button></div>` : '';
         // Keep the typed text and focus if a repaint lands while someone is editing.
         const activeEl = document.activeElement;
         const focusId = activeEl && body.contains(activeEl) && activeEl.id ? activeEl.id : '';
@@ -1215,10 +1294,10 @@ import { _kasperLoadReview, _kasperReviewInFlight } from './330-kasper-review-hi
 
     // ---- window exports (generated by `node scripts/check-modules.js --write-window-exports`; do not edit) ----
     Object.assign(window, {
-        _caCloseList, _caCopy, _caEditCancel, _caEditInput, _caEditRefresh, _caEditSave, _caEditStart,
-        _caEditSwitch, _caFold, _caHandAll, _caHandCancel, _caHandClose, _caHandFrom, _caHandOpen,
-        _caHandSave, _caHandStart, _caHandTo, _caLoad, _caLoadManagers, _caMgrClose, _caMgrPick, _caMgrToggle,
-        _caPfmSync, _caSearchFocus, _caSearchKey, _caSelect, _caSetSearch, _caToggleArchived,
+        _caBack, _caCloseList, _caCopy, _caEditCancel, _caEditInput, _caEditRefresh, _caEditSave,
+        _caEditStart, _caEditSwitch, _caFold, _caHandAll, _caHandCancel, _caHandClose, _caHandFrom,
+        _caHandOpen, _caHandSave, _caHandStart, _caHandTo, _caLoad, _caLoadManagers, _caMgrClose, _caMgrPick,
+        _caMgrToggle, _caPfmSync, _caSearchFocus, _caSearchKey, _caSelect, _caSetSearch, _caToggleArchived,
         _caToggleHistory, _caToggleList, _kasperMarkRepliesRead, _kasperRepliesDraftInput,
         _kasperRepliesReply, _kasperRepliesToggleAll
     });

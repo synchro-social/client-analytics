@@ -80,6 +80,7 @@ const LAZY_VIEWS = {
 // downloads them (no background fetch). Each names the test that opens it.
 const SWITCH_ONLY = {
   reviewstage: 'test/review-stage-browser.js (the new review page, loaded by 188 only when its switch is on)',
+  phone: 'test/phone-new-browser.js (the new phone interface, loaded by 002 and 400 only on a phone that has it)',
 };
 async function lazyChecks(browser, origin, failures) {
   const lazyNames = JSON.parse(fs.readFileSync(path.join(ROOT, 'src', 'index', 'split.json'), 'utf8')).lazy || [];
@@ -88,7 +89,7 @@ async function lazyChecks(browser, origin, failures) {
       const context = await browser.newContext();
       await context.route(u => !/^http:\/\/127\.0\.0\.1/.test(u.toString()), empty);
       const fetched = [];
-      await context.route(new RegExp(`/js/sv-\\d\\d-${name}-[0-9a-f]+\\.js$`), r => { fetched.push(r.request().url()); return r.continue(); });
+      await context.route(new RegExp(`/js/sv-(\\d\\d-)?${name}-(start-)?[0-9a-f]+\\.js$`), r => { fetched.push(r.request().url()); return r.continue(); });
       await seedStaffGate(context);
       const page = await context.newPage();
       await page.goto(origin + '/', { waitUntil: 'load' });
@@ -282,7 +283,7 @@ async function lazyChecks(browser, origin, failures) {
           const state = await page.evaluate(() => ({ mode: self.__svLoad && self.__svLoad.mode, client: self.__svLoad && self.__svLoad.client, lazyKnown: Object.keys((self.__svLoad && self.__svLoad.lazy) || {}).sort(), ran: self.__svParts || [], files: (self.__svLoad && self.__svLoad.files) || [] }));
           if (state.mode !== 'parts' || state.client !== true) failures.push(`client link (${surface}): expected parts with client=true, got ${JSON.stringify({ mode: state.mode, client: state.client })}`);
           if (state.files.some(f => !state.ran.includes(f))) failures.push(`client link (${surface}): a code file did not run`);
-          if (state.lazyKnown.join() !== 'kasper,reviewstage,templates,tiktok,workload') failures.push(`client link (${surface}): on-demand areas are not registered for a later load: ${state.lazyKnown.join()}`);
+          if (state.lazyKnown.join() !== 'kasper,phone,reviewstage,templates,tiktok,workload') failures.push(`client link (${surface}): on-demand areas are not registered for a later load: ${state.lazyKnown.join()}`);
           if (fetchedLazy.length) failures.push(`client link (${surface}): fetched staff-only code it does not use: ${fetchedLazy.join(', ')}`);
           if (!drew) failures.push(`client link (${surface}): the review card did not draw on the parts`);
           if (errors.length) failures.push(`client link (${surface}): page errors: ${errors.slice(0, 2).join(' | ')}`);

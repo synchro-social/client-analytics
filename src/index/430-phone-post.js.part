@@ -1,0 +1,340 @@
+import { _calIsSample, _calTitlePillShown } from './120-calendar-flags-write-repair.js';
+import { CAL_PLATFORM_BY_KEY, calState } from './130-calendar-model-cache.js';
+import { _calStatusLabel } from './160-calendar-organize-ui.js';
+import { svFrameWarm } from './187-frame-viewer.js';
+import { _trlInherits, _trlPartShown, _trlShape, svTrialNotesCopy, svTrialNotesLetter, svTrialNotesPick, svTrialTabPost, svTrialTabReset } from './189-trial-reels-card.js';
+import { _calNoteWaits, _calNotesWarm, _calOpenCommentCount } from './190-calendar-approval-comments.js';
+import { svCarouselFolderOf, svCarouselImageUrl, svCarouselList } from './191-carousel-preview.js';
+import { SV_POSTFORME_URL, svCardPostAgain, svCardPostState, svCardPostStop } from './198-card-posts.js';
+import { _isClientLink } from './260-production-refresh-boot.js';
+import { _svpWide, svpAll, svpBars, svpCalm, svpDayWords, svpEsc, svpFinger, svpFogOn, svpGo, svpGoes, svpHang, svpHere, svpIcon, svpIso, svpLayer, svpMove, svpNow, svpOn, svpOne, svpPace, svpPicIn, svpPost, svpRatio, svpRoot, svpSay, svpSettle, svpSheet, svpToastAt, svpWhen } from './410-phone-base.js';
+import { SVP_SCRUB2, svpHasVideo, svpPlayer } from './412-phone-player.js';
+import { svpFix, svpHush, svpLine, svpMade, svpTroubleHtml, svpVersionWish, svpWish } from './413-phone-unsaved.js';
+import { SVP_FIELD, svpDaySheet, svpName, svpOwnStatus, svpStatusSheet, svpText, svpVersionStatus, svpVersionText } from './415-phone-edit.js';
+import { svpWriting } from './417-phone-words.js';
+import { _svpBarsPaint, _svpCal, svpCalToast, svpCard, svpColor, svpVersionSkin, svpVersions } from './420-phone-calendar.js';
+import { svpPostMore } from './432-phone-more.js';
+import { svpNotes, svpNotesNew, svpNotesStuck } from './435-phone-notes.js';
+    /* THE NEW PHONE INTERFACE: an opened post. The picture grows out of its card and stays behind a frosted panel that is
+       pulled up and down: low for the picture or the video, half for the statuses, up for the words. Editing is 415, the
+       video 412, notes 435, everything rare 432 (More). */
+    let _svpNow = null;       // the open post: { pid, el, layer, player, card }
+    const _svpArchiving = new Set();   // archived from here (432): the app's own words with Undo say it
+    const svpOpenPid = () => _svpNow && _svpNow.pid;
+    const _svpPanel = {
+        get pan() { return svpOne('.svp-pan', _svpNow.el); },
+        half() { return Math.round(_svpNow.gap - _svpNow.H * .34); },
+    };
+    /* Sizes are read once, before anything is added, and kept (N.H, N.W, N.gap). Reading them again after a change makes
+       the phone work out every style of the app again, which is what made opening a post slow. */
+    function _svpSize(H = svpRoot().clientHeight, W = svpRoot().clientWidth) {
+        const el = _svpNow?.el;
+        if (!el) return;
+        const peek = Math.max(132, Math.round(H - W * 16 / 9));
+        Object.assign(_svpNow, { H, W, gap: H - peek, top: 0 });
+        el.style.setProperty('--peek', peek + 'px'); el.style.setProperty('--gap', H - peek + 'px'); el.style.setProperty('--half', _svpPanel.half() + 'px');
+        svpOne('.svp-media', el).style.width = Math.min(W, 460) + 'px'; svpOne('.svp-media', el).style.left = Math.max(0, (W - 460) / 2) + 'px';
+    }
+    // Where the picture sits inside its card, so it can grow out of it and shrink back into it.
+    function _svpSpot(r, box, N) {
+        const W = Math.min(N.W, 460), s = r.width / W, full = W * 16 / 9 * s, cut = Math.max(0, full - r.height), y = (parseFloat(box.style.getPropertyValue('--y')) || 45) / 100, top = cut * y;
+        return { transform: `translate(${r.left - Math.max(0, (N.W - 460) / 2)}px,${r.top - top}px) scale(${s})`, clipPath: `inset(${top / s}px 0 ${(cut - top) / s}px 0 round ${24 / s}px)`, opacity: 1 };
+    }
+    const _SVP_FULL = { transform: 'none', clipPath: 'inset(0px 0 0px 0 round 0px)', opacity: 1 };
+
+    /* from: the element (.svp-pic) it grows out of; without one it fades in. home(): where it closes to when that is not
+       the Calendar (440): goes there and answers the picture to shrink into. ver: the version of a trial it opens on. */
+    function svpOpen(pid, play, from = svpHere() === 'calendar' && _svpCal.tab === 'sheet' ? svpCard(pid)?.firstChild : null, home, ver) {
+        const p = svpPost(pid);
+        if (!p || _svpNow) return;
+        const H = svpRoot().clientHeight, W = svpRoot().clientWidth, spot = from && from.getBoundingClientRect();
+        svpHush(pid); svpSettle();
+        setTimeout(() => { _calNotesWarm(pid); const q = _svpNow === N && svpPost(pid); if (q && !navigator.connection?.saveData) svFrameWarm(svTrialTabPost(q)); }, 350);      // the video's address too: Play starts it at once
+        svTrialTabReset(pid); if (ver) svTrialNotesPick(p.id, ver);
+        const el = document.createElement('section'), folder = svCarouselFolderOf(p);
+        el.className = 'svp-open' + (folder ? ' is-slides' : ''); el.tabIndex = -1; el.setAttribute('role', 'dialog'); el.setAttribute('aria-modal', 'true'); el.setAttribute('aria-label', svpName(p));
+        el.innerHTML = `<div class="svp-bgd"></div><div class="svp-media"><span class="svp-pic"></span><div class="svp-vid"></div></div><div class="svp-floor"><div class="svp-fog"></div></div><div class="svp-pan"><div class="svp-gap"></div><i class="svp-mid"></i><div class="svp-panel"><div class="svp-fog"></div>${SVP_SCRUB2}<div class="svp-grab"></div><div class="svp-in"></div></div></div><div class="svp-head"><div class="svp-fog"></div><b></b></div><button type="button" class="svp-rb is-l" data-svp="back" aria-label="Back">${svpIcon('left')}</button><button type="button" class="svp-rb is-r svp-go" aria-label="Play">${svpIcon('play')}</button>`;
+        svpRoot().append(el);
+        const media = svpOne('.svp-media', el), go = svpOne('.svp-go', el), pic = svpOne('.svp-pic', media);
+        const N = _svpNow = { pid: String(pid), el, card: from, H, W };
+        N.face = n => { go.classList.toggle('svp-spin', n === 'wait'); const k = n === 'pause' ? 'pause' : 'play'; if (n !== 'wait' && go.dataset.k !== k) { go.dataset.k = k; go.innerHTML = svpIcon(k); go.setAttribute('aria-label', k === 'pause' ? 'Pause' : 'Play'); } };
+        N.player = svpPlayer({ host: svpOne('.svp-vid', el), scrub: svpOne('.svp-scrub', el), face: N.face, on: () => media.classList.add('is-on'), off: () => media.classList.remove('is-on') });
+        _svpSize(H, W); N.start = play ? 0 : _svpPanel.half();
+        svpPostPaint();
+        svpPicIn(pic, svTrialNotesCopy(p), 390);
+        // The picture already on the card is there at once; the sharper one takes its place when it is in.
+        const small = from && svpOne('img.ok', from);
+        if (small) pic.after(Object.assign(small.cloneNode(), { className: 'svp-first', decoding: 'sync' }));
+        if (folder) _svpSlides(N, p, folder);
+        const pan = _svpPanel.pan;
+        const flat = !from || folder || pic.classList.contains('is-flat') || from.classList.contains('is-wide'), img = !flat && svpOne('img', from), first = flat ? { transform: 'scale(.94)', clipPath: _SVP_FULL.clipPath, opacity: 0 } : _svpSpot(spot, from, N);
+        if (img) img.style.visibility = 'hidden';
+        N.anims = [svpMove(media, [first, _SVP_FULL]), svpMove(svpOne('.svp-bgd', el), [{ opacity: 0 }, { opacity: 1 }]), svpMove(pan, [{ transform: 'translateY(70%)', opacity: 0 }, { transform: 'none', opacity: 1 }]), ...svpAll('.svp-rb', el).map(b => svpMove(b, [{ opacity: 0 }, { opacity: 1 }]))];
+        N.anims[0].finished.then(() => { N.anims.forEach(a => a.cancel()); el.classList.add('is-set'); if (img) img.style.visibility = ''; }).catch(() => { if (img) img.style.visibility = ''; });
+        N.layer = svpLayer(el, null, (how, slid) => {
+            _svpNow = null;
+            N.player.stop();
+            el.classList.remove('is-set');
+            const card = how === 'leave' ? null : home ? home() : svpHere() === 'calendar' && _svpCal.tab === 'sheet' ? svpCard(pid)?.firstChild : null, box = flat ? null : card, now = [media, svpOne('.svp-bgd', el), pan].map(svpNow);
+            const clip = getComputedStyle(media).clipPath, tops = svpAll('.svp-rb, .svp-head, .svp-count', el).map(b => [b, svpNow(b).opacity]);
+            N.anims.forEach(a => a.cancel()); N.hang?.off();
+            if (N.shy) N.shy.style.visibility = '';      // hidden while the post hung on the finger
+            svpCalToast();
+            if (how === 'leave' || slid) return;
+            const to = box ? _svpSpot(box.getBoundingClientRect(), box, N) : { transform: 'scale(.94)', clipPath: _SVP_FULL.clipPath, opacity: 0 }, bi = box && svpOne('img', box);
+            if (bi) bi.style.visibility = 'hidden';
+            // A swipe may move the cards already: the picture goes along with its own.
+            const strip = box?.closest('.svp-strip'), x0 = strip?.scrollLeft;
+            const along = () => { media.style.translate = x0 - strip.scrollLeft + 'px'; };
+            strip?.addEventListener('scroll', along, { passive: true });
+            // The panel is gone before the page under it can be read, and the buttons fade as they came.
+            const page = svpMove(svpOne('.svp-bgd', el), [{ opacity: now[1].opacity }, { opacity: 0 }], 200);
+            if (!svpCalm.matches) page.effect.updateTiming({ delay: 80 });
+            svpMove(pan, [{ transform: now[2].transform }, { transform: 'translateY(70%)' }], 280);
+            svpMove(pan, [{ opacity: now[2].opacity }, { opacity: 0 }], 100);
+            tops.forEach(([b, opacity]) => svpMove(b, [{ opacity }, { opacity: 0 }], 120));
+            const end = () => { strip?.removeEventListener('scroll', along); if (bi) bi.style.visibility = ''; if (box) svpAll('.svp-play, .svp-trial', box).forEach(m => svpMove(m, [{ opacity: 0 }, { opacity: 1 }], 150).finished.then(x => x.cancel()).catch(() => {})); };
+            return svpMove(media, [{ transform: now[0].transform, opacity: now[0].opacity, clipPath: clip === 'none' ? _SVP_FULL.clipPath : clip }, to], 280).finished.then(end, end);
+        }, { post: N.pid });
+        N.layer.peek = home?.peek; N.home = home;
+        _svpWirePost(N, go); _svpPostPull(N);
+        pan.scrollTop = N.start; N.opened = true;
+        requestAnimationFrame(() => { if (_svpNow === N && !el.contains(document.activeElement)) el.focus({ preventScroll: true }); });
+        if (play) N.player.toggle(svTrialTabPost(p));
+    }
+    async function _svpSlides(N, p, folder) {
+        const at = svpOne('.svp-media', N.el), put = ids => {
+            if (_svpNow !== N || !ids.length) return;
+            const w = _svpWide(Math.min(N.el.clientWidth, 460)), box = document.createElement('div'), n = document.createElement('span');
+            // The panel lies over the pictures and takes the finger, so the swipe happens in a clear strip on it.
+            const slip = document.createElement('div'); slip.className = 'svp-slip'; slip.innerHTML = '<i></i>'.repeat(ids.length);
+            box.className = 'svp-slides'; n.className = 'svp-count';
+            box.innerHTML = ids.map((id, i) => `<img alt="Picture ${i + 1} of ${ids.length}" draggable="false" data-src="${svpEsc(svCarouselImageUrl(id, w))}">`).join('');
+            const see = () => { const i = Math.round(slip.scrollLeft / (slip.clientWidth || 1)); box.scrollLeft = slip.scrollLeft; n.textContent = `${i + 1} of ${ids.length}`; [i, i + 1, i - 1].forEach(k => { const m = box.children[k]; if (m && m.dataset.src) { m.onload = () => m.classList.toggle('is-tall', m.naturalHeight >= m.naturalWidth * 1.5); m.src = m.dataset.src; delete m.dataset.src; } }); };
+            slip.addEventListener('scroll', see, { passive: true });
+            at.append(box); svpOne('.svp-gap', N.el).append(slip); N.el.insertBefore(n, svpOne('.svp-head', N.el)); see();
+            box.children[0].addEventListener('load', () => { svpOne('.svp-pic', at).style.visibility = 'hidden'; }, { once: true });
+        };
+        put(await svCarouselList(folder, p.client || calState.client));
+    }
+    function _svpHeadOn() {
+        const N = _svpNow;
+        if (!N) return;
+        const media = svpOne('.svp-media', N.el), tall = svpRatio(svpOne('.svp-pic', media)), y = N.opened ? _svpPanel.pan.scrollTop : N.start, gap = N.gap;
+        // The header comes as the panel reaches it, and the name goes into it before its first line would be cut.
+        const free = gap - y, top = free > 180 ? 0 : N.top ||= svpOne('.svp-head', N.el).offsetHeight, cls = N.el.classList;
+        cls.toggle('is-tight', free < top + 50); cls.toggle('is-high', free < top); cls.toggle('is-named', free + 26 < top); cls.toggle('is-low', y < 20); cls.toggle('is-half', y > _svpPanel.half() - 20); cls.toggle('is-under', y < _svpPanel.half() - 1);
+        // A picture that does not fill the screen stays in the middle of what the panel leaves free, its top never cut.
+        media.style.setProperty('--up', tall && tall < 1.5 ? -Math.max(0, Math.min(y / 2, _svpPanel.half() / 2, (gap - Math.min(N.W, 460) * tall) / 2 - 8)) + 'px' : '0px');
+    }
+    // Can a person see "Not saved" on the open post right now?
+    function svpMarkSeen(pid) {
+        const N = _svpNow;
+        if (!N || N.pid !== String(pid) || N.el.hasAttribute('data-under')) return false;
+        svpPostPaint();
+        const r = svpOne('.svp-fixes', N.el).getBoundingClientRect();
+        return r.height > 0 && r.top > 40 && r.bottom < N.H;
+    }
+    // The small message sits above the panel, never on a status.
+    function _svpToastPlace(along) {
+        const N = _svpNow;
+        if (!N) return;
+        const y = N.opened ? _svpPanel.pan.scrollTop : N.start, h = _svpPanel.half();
+        svpToastAt(y > h + 50 ? 18 : Math.round(N.H - (N.gap - y)) + (N.player.live ? 62 : 14), along);
+    }
+    /* The picture pulled down: it hangs on the finger, a little smaller, with the place it came from under it, and let go far
+       enough or fast it goes back into its card (the same closing as Back). The panel keeps its own up and down, and a
+       finger that goes up or sideways, or a panel that is up, is the browser's. */
+    function _svpPostPull(N) {
+        const el = N.el, pan = _svpPanel.pan, media = svpOne('.svp-media', el), F = svpPace();
+        let g = null, side = 0, lean = 0, at = [0, 0], bits = [];
+        const H = N.hang = svpHang(to => {
+            const y = Math.max(0, to), far = Math.min(1, y / 300), s = 1 - .15 * far, x = g?.on ? side * Math.min(1, y / 60) : lean * y;
+            return [[media, { transform: `translate(${x + at[0] * (1 - s)}px,${y + at[1] * (1 - s)}px) scale(${s})`, clipPath: `inset(0px 0 0px 0 round ${24 * Math.min(1, y / 90)}px)` }],
+                [pan, { transform: `translate(${x}px,${y}px)`, opacity: 1 - Math.min(1, y / 120) }],
+                [svpOne('.svp-bgd', el), { opacity: 1 - .7 * far }], ...bits.map(b => [b, { opacity: 1 - Math.min(1, y / 60) }])];
+        }, 0);
+        const card = () => !N.home && svpHere() === 'calendar' && _svpCal.tab === 'sheet' ? svpOne('img', svpCard(N.pid)?.firstChild || el) : null;
+        const lift = on => {
+            el.classList.toggle('is-set', !on); el.classList.toggle('is-hung', on);
+            N.layer.peek?.(on);
+            const img = !media.contains(card()) && card(); if (img) img.style.visibility = on ? 'hidden' : ''; N.shy = on && img;
+        };
+        const start = t => { bits = svpAll('.svp-rb, .svp-count', el); at = [t.clientX - media.offsetLeft, t.clientY]; side = lean = 0; g.on = true; g.x = t.clientX; g.y = t.clientY; lift(true); };
+        const gap = svpOne('.svp-gap', el);
+        gap.addEventListener('touchstart', e => {
+            const t = svpFinger(e);
+            if (_svpNow !== N) return;
+            if (H.runs) { g = { on: true, x: t.clientX - lean * H.x, y: t.clientY, base: 0 }; side = lean * H.x; g.base = H.hold(); }
+            else if (pan.scrollTop <= _svpPanel.half() + 2) g = { x: t.clientX, y: t.clientY, base: 0 };
+            F.add(e, t.clientY);
+        }, { passive: true });
+        gap.addEventListener('touchmove', e => {
+            const t = svpFinger(e);
+            if (!g || !N.layer.open) return void (g = null);        // Back, with the finger still on it
+            F.add(e, t.clientY);
+            if (!g.on) {
+                const dx = t.clientX - g.x, dy = t.clientY - g.y;
+                if (Math.abs(dx) < 3 && Math.abs(dy) < 3) return;
+                if (dy < Math.abs(dx) * 1.2 || !e.cancelable) { g = null; return; }     // up, sideways, or the browser scrolls already
+                if (!el.classList.contains('is-set')) { g.way = dy; return e.preventDefault(); }        // still flying in: taken as soon as it lands, and what the finger went by then counts too
+                start(t);
+            }
+            if (e.cancelable) e.preventDefault();
+            side = t.clientX - g.x;
+            H.put(Math.max(0, g.base + t.clientY - g.y));
+        }, { passive: false });
+        const done = e => {
+            const h = g, v = F.now(e);
+            if (h && !h.on && N.layer.open && !el.classList.contains('is-set') && e.type === 'touchend' && svpGoes(svpFinger({ touches: e.changedTouches }).clientY - h.y, v, 140)) { g = null; e.preventDefault(); return N.layer.close(); }
+            if (!h?.on || !N.layer.open) { g = null; return; }
+            if (e.cancelable) e.preventDefault();       // a finger that caught it is no tap on the picture
+            lean = H.x > 1 ? side * Math.min(1, H.x / 60) / H.x : 0; g = null;
+            if (e.type === 'touchend' && svpGoes(H.x + (h.way || 0), v, Math.min(140, N.H / 3))) { H.to(H.x + Math.max(0, Math.min(160, v * 120)), v); return N.layer.close(); }
+            H.to(0, Math.min(v, 2)).then(() => { H.off(); lift(false); });
+        };
+        for (const n of ['touchend', 'touchcancel']) gap.addEventListener(n, done, { passive: false });
+    }
+    function _svpWirePost(N, go) {
+        const pan = _svpPanel.pan, el = N.el;
+        let touching = false, rest = 0, aim = null, last = 0, down = false;
+        /* Let go between the two low places, the browser brings it to one of them (scroll-snap in 027). What it does not do
+           is done here, once it stands still: a glide of our own that was held up goes on to where it was going, a finger on
+           the left edge (450) scrolls by hand and has no run-out, and the name does not stay half under the header. */
+        const to = top => { aim = top; pan.scrollTo({ top, behavior: svpCalm.matches ? 'instant' : 'smooth' }); };
+        // Where the name begins to go under the header, and where the day stands right below it.
+        const name = () => { const under = Math.ceil(N.gap - (N.top ||= svpOne('.svp-head', el).offsetHeight)); return [under, under + 32 + svpOne('.svp-in h1', el).offsetHeight]; };
+        /* A panel that ends in between would rest with an empty band where its name stood. A little too long, it gives that up
+           at its foot and its name stays; else it gets longer there, until the day stands below the header. */
+        let tail = 0;
+        new ResizeObserver(() => {
+            if (_svpNow !== N) return;
+            const [under, past] = name(), end = pan.scrollHeight - pan.clientHeight - tail, over = end - under - 25, more = over <= 1 || end >= past ? 0 : over < 23 ? -over : past - end;
+            if (more !== tail) svpOne('.svp-panel', el).style.setProperty('--tail', (tail = more) + 'px');
+        }).observe(svpOne('.svp-in', el));
+        const near = () => { clearTimeout(rest); if (touching) return; rest = setTimeout(() => {
+            if (_svpNow !== N || touching) return;
+            const y = pan.scrollTop, h = _svpPanel.half(), was = aim;
+            aim = null;
+            if (was !== null && Math.abs(y - was) > 1.5) return pan.scrollTo({ top: was, behavior: 'smooth' });
+            if (y > 1 && y < h - 1) return to(y < h / 2 ? 0 : h);
+            pan.classList.remove('is-hand');
+            if (!el.classList.contains('is-named')) return;
+            const [under, past] = name();
+            if (y < past - 1 && past <= pan.scrollHeight - pan.clientHeight) to(y < (under + past) / 2 ? under : past);
+        }, 110); };
+        pan.addEventListener('scroll', () => { const y = pan.scrollTop; if (y !== last) { down = y < last; last = y; } _svpHeadOn(); near(); _svpToastPlace(true); }, { passive: true });
+        pan.addEventListener('touchstart', e => { touching = true; aim = null; if (!e.isTrusted) pan.classList.add('is-hand'); }, { passive: true });
+        for (const n of ['touchend', 'touchcancel']) pan.addEventListener(n, e => {
+            touching = false;
+            if (_svpNow !== N) return;      // the same finger closed it
+            const y = pan.scrollTop, h = _svpPanel.half();
+            if (e.isTrusted || y < 1 || y > h - 1) return near();
+            e.preventDefault(); to(down ? 0 : h);       // from the left edge: straight to where the finger was going
+        });
+        const low = () => to(0);
+        const playIt = () => { const p = svpPost(N.pid); if (!p || !svpHasVideo(p)) { if (p && !N.el.classList.contains('is-slides')) low(); return; } N.player.toggle(_isClientLink ? p : svTrialTabPost(p)); if (N.player.playing) low(); };
+        go.onclick = playIt; svpOne('.svp-gap', el).onclick = playIt;
+        _svpToastPlace();
+        const box = svpOne('.svp-in', el);
+        box.addEventListener('click', e => {
+            const t = e.target, pid = N.pid, st = t.closest('.svp-st'), a = t.closest('[data-a]')?.dataset.a;
+            const ver = t.closest('[data-ver]')?.dataset.ver, on = _svpVer(svpPost(pid));
+            if (ver) return svpVersion(ver);
+            if (st) return on ? svpVersionStatus(pid, on.letter, st.dataset.part) : svpStatusSheet(pid, st.dataset.part);
+            if (t.closest('[data-fix]')) return svpFix(pid);
+            if (t.closest('[data-went]')) return svpWentSheet(pid);
+            if (t.closest('.svp-more')) return svpOne('.svp-words', el).classList.remove('is-cut');
+            if (a === 'day') return svpDaySheet(pid);
+            if (a === 'notes') return svpNotes(pid);
+            if (a === 'more') return svpPostMore(pid);
+            if (a === 'cta' && on) return svpVersionText(pid, on.letter, a);
+            if (a === 'name' || a === 'cta' || a === 'youtube_title') return svpText(pid, a);
+            if (t.closest('.svp-words')) {
+                let n = null;
+                const r = document.caretPositionFromPoint?.(e.clientX, e.clientY) || document.caretRangeFromPoint?.(e.clientX, e.clientY), node = r && (r.offsetNode || r.startContainer), p = svpPost(pid);
+                if (node && node === svpOne('.svp-words p', el).firstChild && p?.caption) n = r.offset ?? r.startOffset;
+                if (on && !on.on_card) return svpVersionText(pid, on.letter, 'caption');
+                svpText(pid, 'caption', n);
+            }
+        });
+        box.addEventListener('keydown', e => { if ((e.key === 'Enter' || e.key === ' ') && e.target.matches('.svp-words')) { e.preventDefault(); const v = _svpVer(svpPost(N.pid)); v ? svpVersionText(N.pid, v.letter, 'caption') : svpText(N.pid, 'caption'); } });
+    }
+    // Another version of a trial card: its video, its picture.
+    function svpVersion(letter) {
+        const N = _svpNow, p = N && svpPost(N.pid);
+        if (!p) return;
+        const go = N.player.playing;
+        svTrialNotesPick(p.id, letter);
+        N.player.stop();
+        svpPicIn(svpOne('.svp-media .svp-pic', N.el), svTrialNotesCopy(p), 390); svpOne('.svp-first', N.el)?.remove();
+        svpPostPaint();
+        if (go) N.player.toggle(svTrialTabPost(p));
+    }
+    /* What the Post page did with this post (198; most posts are made by hand, and those say nothing): `card` in a word or two
+       for its card, `full` for the open post, bad: it did not go out, or cannot. */
+    const _svpNet = n => CAL_PLATFORM_BY_KEY[n.name] || { label: n.name };
+    function svpWent(p) {
+        const s = svCardPostState(p);
+        if (!s) return null;
+        // Changes were asked after it was planned, and it still goes out as it is (198): the tap asks what to do.
+        if (s.changed) return { bad: true, still: true, card: 'Still goes out', full: s.text };
+        const bad = s.stuck || s.failed.length > 0, lead = s.lead, day = s.at?.day, time = s.at?.time, today = day === svpIso(new Date()), out = lead.status === 'posted' ? 'Posted' : Date.parse(lead.due) > Date.now() ? 'Goes out' : '';
+        if (bad) return { bad, stuck: s.stuck, failed: s.failed, card: s.stuck ? "Can't go out" : s.some ? 'Not on ' + _svpNet(lead).label : "Didn't go out", full: s.stuck ? 'Instagram signed out' : s.some ? `Didn't go out on ${_svpNet(lead).label}` : "Didn't go out" + (time ? ', ' + time.replace(' ', '\u00a0') : '') };
+        const own = !day || day === svpWish(p, 'scheduled_date').slice(0, 10), icons = s.nets.map(n => _svpNet(n).icon || '').join('');
+        if (!time || !out) return { card: 'Going out now', full: 'Going out now', icons };
+        return { card: own ? time : `${out} ${svpWhen(day).replace(/^\w+ /, '')}`, full: `${out} ${today ? 'today, ' : own ? '' : svpWhen(day) + ', '}${time}`, icons };
+    }
+    const svpWentHtml = (w, words, tag = 'span') => w ? `<${tag} class="svp-went${w.bad ? ' is-bad' : ''}">${svpEsc(words)}${w.icons || ''}</${tag}>` : '';
+    // Why it did not go out, and the way on. Nothing goes out from here.
+    function svpWentSheet(pid) {
+        const p = svpPost(pid), w = p && svpWent(p);
+        if (!w?.bad) return svpDaySheet(pid);
+        if (w.still) return svCardPostStop(p.id);
+        const why = w.stuck ? "This post can't go out until this Instagram is connected again in Post for Me." : w.failed.map(n => { const on = _svpNet(n).label, why = n.error || 'No reason was given.'; return why.includes(on) ? why : `${on}: ${why}`; }).join('\n');
+        svpSheet({ label: w.full, post: p, html: `<div class="svp-sh"><span class="svp-pic"></span><span>${svpEsc(w.full)}</span></div><div class="svp-ask"><p class="svp-why">${svpEsc(why)}</p><button type="button" class="svp-main1">${w.stuck ? 'Reconnect' : 'Publish a post'}</button><button type="button" class="svp-main2">${w.stuck ? 'Not now' : 'Change the day'}</button></div>`,
+            wire(el, sheet) {
+                svpOne('.svp-main1', el).onclick = () => { if (w.stuck) { window.open(SV_POSTFORME_URL, '_blank', 'noopener'); return sheet.close(); } svpGo('tiktok-upload', () => svCardPostAgain(p.id)); };
+                svpOne('.svp-main2', el).onclick = () => { sheet.close(); if (!w.stuck) svpDaySheet(pid); };
+            } });
+    }
+    // The version of a trial that is on show, or null on a post with a status of its own.
+    const _svpVer = p => { if (!p || svpOwnStatus(p)) return null; const all = svpVersions(p); return all.find(v => v.letter === svTrialNotesLetter(p)) || all.find(v => v.on_card) || all[0] || null; };
+    const _svpVerBars = (p, v) => { const shape = _trlShape(p); return [['video', 'Video'], ['thumbnail', 'Thumbnail'], ['caption', 'Caption']].map(([k, w]) => { const s = _trlPartShown(p, shape, v, k); return `<button type="button" class="svp-st" data-part="${k}"${_trlInherits(shape, v, k) ? ' data-off' : ''} style="${svpVersionSkin(s)}">${svpIcon(k === 'thumbnail' ? 'graphic' : k, 22)}<span>${w}</span><span>${svpEsc(_calStatusLabel(s))}</span></button>`; }).join(''); };
+    // Draws what changed in the open post. Called for every change the Calendar hears of.
+    function svpPostPaint() {
+        const N = _svpNow, p = N && svpPost(N.pid);
+        if (!N) return;
+        if (!p) { if (calState.postsClient === calState.client && !calState.loading) { N.layer?.close(); if (!_svpArchiving.has(N.pid)) svpSay('This post is no longer on the calendar'); } return; }
+        const el = N.el, box = svpOne('.svp-in', el), q = svpMade(p), name = svpWish(p, 'name').trim() || 'Untitled', notes = _calOpenCommentCount(p);
+        svpFogOn(el, p);
+        const head = svpOne('.svp-head b', el); if (head.textContent !== name) head.textContent = name;
+        svpOne('.svp-go', el).hidden = !svpHasVideo(p);
+        if (!box.firstChild) box.innerHTML = `<h1><button type="button" data-a="name" dir="auto"></button></h1><div class="svp-when"><button type="button" class="svp-row" data-a="day">${svpIcon('cal')}<span></span><i>${svpIcon('right', 22)}</i></button><div class="svp-fixes"></div></div><div class="svp-tabs" hidden></div><div class="svp-bars"></div><div class="svp-title"></div><h2>Caption</h2><div class="svp-words is-cut" role="button" tabindex="0" aria-label="Change the caption"><p></p><button type="button" class="svp-more">Show all</button></div><div class="svp-cta"></div><div class="svp-line"></div><button type="button" class="svp-row" data-a="notes">${svpIcon('msg')}<span>Notes</span><em></em><i>${svpIcon('right', 22)}</i></button><button type="button" class="svp-row" data-a="more">${svpIcon('more')}<span>More</span><i>${svpIcon('right', 22)}</i></button>`;
+        const put = (sel, html) => { const n = svpOne(sel, box); if (n._was !== html) { n._was = html; n.innerHTML = html; } };
+        put('h1 button', `<span${svpColor(p)}>${svpEsc(name)}</span>`); const went = svpWent(p), bad = svpTroubleHtml(p.id);
+        put('[data-a=day] span', svpEsc(svpDayWords(q, svpWish(p, 'scheduled_date').slice(0, 10))) + (went && !went.bad ? svpWentHtml(went, went.full) : '')); put('.svp-fixes', bad || (went?.bad ? svpLine('fail', 'data-went', went.full, went.stuck ? 'Reconnect' : went.still ? 'Choose' : 'Try again') : ''));
+        const ver = _svpVer(p), bars = ver ? _svpVerBars(p, ver) : svpBars(q), bh = svpOne('.svp-bars', box);
+        const tabs = svpOne('.svp-tabs', box); tabs.hidden = !ver;
+        if (ver) put('.svp-tabs', svpVersions(p).map(v => `<button type="button" data-ver="${svpEsc(v.letter)}"${v.letter === ver.letter ? ' aria-current="true"' : ''}>Video ${svpEsc(v.letter)}</button>`).join(''));
+        if (bh._was !== bars) { bh._was = bars; _svpBarsPaint(bh, bars); }
+        const more = (fld, val) => `<h2>${SVP_FIELD[fld]}</h2><button type="button" class="svp-one${val ? '' : ' is-none'}" data-a="${fld}">${svpEsc(val || (fld === 'cta' ? 'Add a call to action' : 'Add a YouTube title'))}</button>`;
+        const words = f => (ver && !ver.on_card ? svpVersionWish(p, ver, f) : svpWish(p, f)).trim();
+        put('.svp-title', _calTitlePillShown(p) || p.youtube_title ? more('youtube_title', words('youtube_title')) : '');
+        put('.svp-cta', words('cta') && !_calIsSample(q) ? more('cta', words('cta')) : '');
+        const w = svpOne('.svp-words', box), t = svpOne('p', w), none = _calIsSample(q);
+        w.hidden = w.previousElementSibling.hidden = none;
+        const cap = ver ? words('caption') : svpWish(p, 'caption');
+        const busy = !cap && svpWriting(p.id, ver && !ver.on_card ? ver.letter : ''), say = cap || (busy ? 'Writing the caption' : 'Add a caption');
+        if (t.textContent !== say) t.textContent = say;
+        t.classList.toggle('is-none', !cap); if (w.classList.contains('is-cut') && w._cap !== cap) { w._cap = cap; requestAnimationFrame(() => w.classList.toggle('is-long', t.scrollHeight > t.clientHeight + 4)); }
+        const stuck = svpNotesStuck(p);
+        put('[data-a=notes] em', stuck ? 'Not sent' : [(N.unread = svpNotesNew(p)) && 'New', _calNoteWaits(p) ? 'Not sent yet' : notes && notes + ' open'].filter(Boolean).join(' \u00b7 ')); svpOne('[data-a=notes] em', box).classList.toggle('is-bad', stuck);
+        const pic = svpOne('.svp-media .svp-pic', el), flat = () => { const tall = svpRatio(pic); pic.classList.toggle('is-flat', !!tall && tall < 1.5); _svpHeadOn(); };
+        svpPicIn(pic, svTrialNotesCopy(p), 390); flat(); if (!pic._flat) { pic._flat = true; pic.addEventListener('svp-pic', () => { flat(); setTimeout(() => svpOne('.svp-first', el)?.remove(), 260); }); }   // once the sharp one has faded in under it
+    }
+    addEventListener('resize', () => { if (_svpNow) { const pan = _svpPanel.pan, low = pan.scrollTop < 2; _svpSize(); if (!low && pan.scrollTop < _svpPanel.half()) pan.scrollTop = _svpPanel.half(); _svpHeadOn(); requestAnimationFrame(_svpHeadOn); } });
+    for (const n of ['sv-note-outbox', 'sv-trial-notes', 'sv-staff-names']) addEventListener(n, () => svpPostPaint());
+    // The counter tells its number every minute: drawn only when this post's own word changes, or lying still it would ask the server for more each time.
+    svpOn(kind => { const p = kind === 'counts' && _svpNow && svpPost(_svpNow.pid); if (kind === 'notes' || p && svpNotesNew(p) !== _svpNow.unread) svpPostPaint(); });
+export { _svpArchiving, _svpVer, svpMarkSeen, svpOpen, svpOpenPid, svpPostPaint, svpWent, svpWentHtml, svpWentSheet };

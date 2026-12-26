@@ -837,8 +837,9 @@ import { _isClientLink } from './260-production-refresh-boot.js';
     function _fvClock() {
         const v = FV_STAGE.video, d = _fvDuration();
         const now = _fvSp('.fv-now'), dur = _fvSp('.fv-dur'), scrub = _fvSp('.fv-scrub');
-        if (now) now.textContent = svFrameTime(v ? v.currentTime : 0);
-        if (dur) dur.textContent = d ? ' / ' + svFrameTime(d) : '';
+        // Written only when it says something else: every writing makes the phone work out the whole page again.
+        const put = (el, words) => { if (el && el.textContent !== words) el.textContent = words; };
+        put(now, svFrameTime(v ? v.currentTime : 0)); put(dur, d ? ' / ' + svFrameTime(d) : '');
         if (scrub && d && !FV_STAGE.scrubbing) {
             scrub.value = String(Math.round(((v ? v.currentTime : 0) / d) * 1000));
             scrub.style.setProperty('--fv-pos', ((v ? v.currentTime : 0) / d * 100).toFixed(2) + '%');
@@ -866,6 +867,8 @@ import { _isClientLink } from './260-production-refresh-boot.js';
             if (FV_STAGE.video !== v) return;
             if (FV_STAGE.autoplay && err && err.name === 'NotAllowedError' && !v.muted) {
                 v.muted = true;
+                // Refused before its first bytes were in, Safari waits for them for ever. Asked for again, they come.
+                if (!v.readyState && globalThis.svPhoneNew?.()) v.load();
                 const q = v.play();
                 if (q && q.then) q.then(() => { if (FV_STAGE.video === v) _fvAutoMuted(true); }, () => { v.muted = false; _fvPlayIcon(); });
                 return;
@@ -1164,5 +1167,4 @@ import { _isClientLink } from './260-production-refresh-boot.js';
     });
 export {
   FV_MUTED_ICO, FV_PAUSE_ICO, FV_PLAY_ICO, FV_SOUND_ICO, _fvFetchVideo, _fvLinkOf, _fvStop, svFrameExitFullscreen, svFrameSmallCan, svFrameSmallVideo,
-  svFrameFeed, svFrameMarks, svFrameNow, svFrameSeek, svFrameNotesFeed, svFrameNotesLink, svFrameNotesUse, svFrameFlagWait, svFrameIoLinkHtml, svFramePlayIconHtml, svFrameStageFor, svFrameStageHost, svFrameStageMount, svFrameStagePending, svFrameStageUnmount, svFrameSyncPlayIcon, svFrameThumbAttrs, svFrameTileAttrs, svFrameTileLabelHtml, svFrameWarm, svFrameWatchBtnHtml, svFrameTime
-};
+  svFrameFeed, svFrameMarks, svFrameNow, svFrameSeek, svFrameNotesFeed, svFrameNotesLink, svFrameNotesUse, svFrameFlagWait, svFrameIoLinkHtml, svFramePlayIconHtml, svFrameStageFor, svFrameStageHost, svFrameStageMount, svFrameStagePending, svFrameStageUnmount, svFrameSyncPlayIcon, svFrameThumbAttrs, svFrameTileAttrs, svFrameTileLabelHtml, svFrameWarm, svFrameWatchBtnHtml, svFrameTime, _fvMarkAutoplay, svFrameTogglePlay };
