@@ -1048,6 +1048,17 @@
         html.sv-phone-new body #kasperContent .ca-drop .ca-row { padding: 8px 0; border-radius: 0; background: none; }
         html.sv-phone-new body #kasperContent .ca-drop .ca-row-name { font-size: 17px; font-weight: 700; color: var(--svp-ink); }
         html.sv-phone-new body #kasperContent .ca-drop .ca-row-sub { font-size: 14px; color: var(--svp-soft); }
+        /* The timeline and the lead paths (329): what is opened covers the picture, and the header has its Back. */
+        html.sv-phone-new body #crmPage .crm-hub-foot { margin-left: 0; }
+        html.sv-phone-new body #crmPage .crm-hub-foot button { min-width: 44px; min-height: 44px; font-size: 15px; }
+        html.sv-phone-new body #crmPage .crm-hub-foot button[aria-pressed=true] { background: var(--svp-card); }
+        html.sv-phone-new body #crmPage .crm-hub-foot > div { overflow-x: auto; scrollbar-width: none; }
+        html.sv-phone-new body #crmPage .crm-hub-top button { font-size: 13px; }
+        html.sv-phone-new body #crmPage :is(.crm-hub-foot [data-hub-back], .crm-hub-foot [data-hub-focus], .crm-hub-shut, .crm-hub-back) { display: none; }
+        html.sv-phone-new body #crmPage .crm-hub-side { inset: 0; max-height: none; padding: 8px 0 24px; border: 0; background: var(--svp-page); overscroll-behavior: contain; }
+        html.sv-phone-new body #crmPage .crm-hub-side :is(p, ol li) { font-size: 15px; }
+        html.sv-phone-new body #crmPage .crm-hub-side ul button { min-height: 48px; margin-left: 0; padding: 6px 0; font-size: 17px; }
+        html.sv-phone-new body #crmPage .crm-hub-side :is(.crm-hub-more, ol a) { display: flex; align-items: center; min-height: 44px; margin-left: 0; padding-left: 0; font-size: 16px; color: var(--svp-ink); }
         /* Handing over clients: a page of its own, closed by the Back of the header. */
         html.sv-phone-new body #kasperContent:has(.ca-ho) .ca-head, html.sv-phone-new body #content .ca-ho-head > .ca-iconbtn { display: none; }
         html.sv-phone-new body #content .ca-ho { padding: 8px 0 24px; border: 0; border-radius: 0; background: none; }
