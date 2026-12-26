@@ -66,7 +66,7 @@
         .tpl-brain-body p { margin: 0 0 8px; }
         .tpl-brain-quote { margin: 0 0 8px; padding-left: 10px; border-left: 3px solid var(--border); }
         .tpl-brain-source { font-size: 0.72rem; color: var(--text-muted); margin-top: 4px; }
-        .tpl-brain-change-btn { margin-top: 8px; font-size: 0.78rem; border: 1px solid var(--border); background: none; border-radius: 8px; padding: 4px 10px; cursor: pointer; color: inherit; }
+        .tpl-brain-change-btn { margin-top: 8px; font-family: inherit; font-size: 0.78rem; border: 1px solid var(--border); background: none; border-radius: 8px; padding: 4px 10px; cursor: pointer; color: inherit; }
         .tpl-brain-form { margin-top: 10px; }
         .tpl-brain-text { width: 100%; box-sizing: border-box; font: inherit; font-size: 0.86rem; border: 1px solid var(--border); border-radius: 8px; padding: 8px; background: var(--white); color: inherit; }
         .tpl-brain-form-row { display: flex; gap: 8px; margin-top: 8px; align-items: center; flex-wrap: wrap; }
@@ -129,7 +129,7 @@
         .tpl-spec-k { color: var(--text-muted); font-size: 0.76rem; }
         .tpl-spec-v { color: var(--text-primary); overflow-wrap: anywhere; }
         .tpl-spec-empty { font-size: 0.82rem; color: var(--text-secondary); font-style: italic; }
-        .tpl-spec-btn { font-size: 0.76rem; font-weight: 600; border: 1px dashed var(--border); background: none; border-radius: 999px; padding: 3px 11px; cursor: pointer; color: var(--text-secondary); }
+        .tpl-spec-btn { font-family: inherit; font-size: 0.76rem; font-weight: 600; border: 1px dashed var(--border); background: none; border-radius: 8px; padding: 3px 11px; cursor: pointer; color: var(--text-secondary); }
         .tpl-spec-btn:hover, .tpl-spec-btn:focus-visible { border-style: solid; color: var(--text-primary); }
         .tpl-spec-card.tpl-spec-group.is-open { grid-column: 1 / -1; padding: 0; background: none; }
         .tpl-spec-form { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
@@ -1727,6 +1727,7 @@
         .cal-conflict-btn:hover { border-color: var(--sv-border-aaa); }
 
         /* Restored unsaved text: one quiet line, never a dialog (shared draft helper, 131). */
+        .ca-restored .sv-draft-note { margin: 12px 0 0; font-size: 0.8rem; }
         .sv-draft-note { font-size: 0.7rem; color: var(--text-muted); display: flex; gap: 6px; align-items: center; flex-wrap: wrap; margin: 2px 0; }
         .sv-draft-discard { background: none; border: 0; padding: 0; font: inherit; font-weight: 700; color: var(--text-primary); text-decoration: underline; cursor: pointer; }
         .sv-draft-acts { display: inline-flex; align-items: center; gap: 8px; }
@@ -2351,6 +2352,7 @@
         .trl-cmp-zoom svg { width: 12px; height: 12px; }
         .trl-cmp-play { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); width: 40px; height: 40px; display: grid; place-items: center; padding: 0; border: 0; border-radius: 10px; background: rgba(0,0,0,.6); color: #fff; cursor: pointer; }
         .trl-cmp-play svg { width: 18px; height: 18px; }
+        .trl-cmp-none:has(~ .trl-cmp-play) { position: absolute; left: 0; right: 0; top: calc(50% + 30px); text-align: center; }   /* under the play button, not behind it */
         .trl-cmp-bar { position: absolute; left: 0; right: 0; bottom: 0; display: flex; align-items: center; gap: 4px; padding: 18px 6px 4px; background: linear-gradient(transparent, rgba(0,0,0,.7)); color: #fff; }
         .trl-cmp-bar :is(.trl-cmp-play, .trl-cmp-mute) { position: static; transform: none; flex: none; width: 24px; height: 24px; display: grid; place-items: center; padding: 0; border: 0; border-radius: 6px; background: none; color: inherit; cursor: pointer; }
         .trl-cmp-bar svg { width: 13px; height: 13px; }
@@ -2466,6 +2468,15 @@
         /* 17 Nov polish (item 5): another version's caption sits in exactly the card caption box's place and height. */
         .trl-cap-view.trl-cap-ed[style*="height"] { box-sizing: border-box; display: flex; flex-direction: column; overflow: hidden; }
         .trl-cap-view.trl-cap-ed[style*="height"] .trl-cap-in { flex: 1 1 auto; min-height: 0; resize: none; overflow: auto; }
+        /* On a computer the card's own caption box keeps its place, unseen, and the version's box lies over it. So the two are
+           always equally high, also when the Sheet gives the captions more or fewer lines later. A height written down once
+           made the card 24px too tall, and the wheel then moved the page instead of the cards (26 Dec 2026). */
+        .cal-capblock:has(> .trl-cap-over) { display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto auto; }
+        .cal-capblock:has(> .trl-cap-over) > .cal-cap-tabs { grid-area: 1 / 1; }
+        .cal-capblock:has(> .trl-cap-over) > :is(.cal-cap-wrap, .trl-cap-over) { grid-area: 2 / 1; }
+        .cal-card.trl-other .cal-capblock:has(> .trl-cap-over) > .cal-cap-wrap:not(.captab-off) { display: flex; visibility: hidden; }
+        .trl-cap-view.trl-cap-ed.trl-cap-over { contain: size; box-sizing: border-box; display: flex; flex-direction: column; overflow: hidden; }
+        .trl-cap-view.trl-cap-over .trl-cap-in { flex: 1 1 auto; min-height: 0; resize: none; overflow: auto; }
         .trl-cap-in { width: 100%; box-sizing: border-box; resize: vertical; min-height: 4.2em; border: 1px solid transparent; border-radius: 6px; padding: 4px 6px; background: transparent; font: inherit; color: inherit; outline: 0; }
         .trl-cap-view:has(.trl-cap-in:focus) { background: var(--field-bg-focus); box-shadow: inset 0 0 0 1px var(--field-border-focus); }   /* one box, never a box in a box */
         .trl-cap-in::placeholder { color: var(--field-placeholder); }
@@ -5838,6 +5849,9 @@
         .hp-action.danger { color: var(--sv-fg-b91c1c); }
         .hp-action-status { min-height: 22px; color: var(--text-secondary); font-size: .75rem; line-height: 1.4; }
         .hp-action-status.error { color: var(--sv-fg-b91c1c); }
+        .hp-detail { scroll-margin-top: 60px; }
+        /* The list stays beside the application being read and scrolls by itself. */
+        @media (min-width: 801px) { html:not(.pocket-admin-phone) .hp-list { position: sticky; top: 60px; align-self: start; max-height: calc(100vh - 76px); overflow-y: auto; } }
         @media (max-width: 800px) { .hp-workspace { grid-template-columns: 1fr; } .hp-detail-empty { min-height: 220px; } }
         @media (max-width: 560px) { .hp-head { flex-direction: column; } .hp-refresh { width: 100%; min-height: 44px; } .hp-detail-body { padding: 15px; } .hp-actions .hp-action { min-height: 42px; } }
 
@@ -7546,6 +7560,7 @@
             .tdy-rings:has(> .tdy-rg:nth-child(7)) { grid-template-columns: repeat(7, minmax(0, 1fr)); }
         }
         .tdy-rg { background: var(--white); border: 1px solid var(--border-light); border-radius: 16px; padding: 14px 8px 12px; text-align: center; cursor: pointer; font: 600 0.78rem 'Plus Jakarta Sans', sans-serif; color: var(--text-secondary); display: flex; flex-direction: column; align-items: center; gap: 8px; }
+        .tdy-rg:disabled { cursor: default; border-color: var(--border-light); color: var(--text-secondary); }   /* a tick: nothing to open */
         .tdy-rg.on { border-color: var(--text-primary); box-shadow: 0 0 0 1px var(--text-primary); color: var(--text-primary); }
         .tdy-ring { width: 56px; height: 56px; border-radius: 50%; border: 5px solid var(--chart-spend); display: grid; place-items: center; }
         .tdy-ring b { font-size: 1.1rem; font-weight: 800; color: var(--text-primary); }
@@ -9905,6 +9920,7 @@ html .cal-card-thumb .cal-thumb-play:focus-visible { outline: 2px solid var(--fo
 .cal-notes-shell[data-video] > .cal-comments-modal { flex: 0 0 420px; width: 420px; max-width: none; height: auto; max-height: none; border-radius: 0; box-shadow: none; border-left: 1px solid var(--border); }
 .cal-notes-stage { --fv-h: calc(min(86vh, 760px) - 92px); flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; padding: 20px 24px 14px; background: var(--surface-subtle); box-sizing: border-box; font-family: 'Plus Jakarta Sans', sans-serif; }
 .fv-player { position: relative; flex: none; width: min(100%, calc(var(--fv-h) * var(--fv-ar, 1.7778))); aspect-ratio: var(--fv-ar, 16 / 9); background: var(--sv-bg-000); border-radius: 12px; overflow: hidden; }
+.fv-player:focus { outline: none; }
 .fv-poster, .fv-video { position: absolute; inset: 0; width: 100%; height: 100%; display: block; object-fit: contain; }
 .fv-video { background: transparent; cursor: pointer; }
 .fv-player:not([data-state="ready"]) .fv-video { visibility: hidden; }
@@ -11135,6 +11151,7 @@ button.sv-car-about-th { padding: 0; border: 0; cursor: zoom-in; }
 button.sv-car-about-th:disabled { cursor: default; }
 button.sv-car-about-th:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
 .sv-car-about-th img + .sv-car-about-ico { display: none; }
+.sv-car-about-th:has(> .is-empty) { background: var(--media-tub-empty-bg); }
 .sv-car-about-th img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .sv-car-about-ico svg { width: 20px; height: 20px; }
 .sv-car-about-txt { min-width: 0; flex: 1; display: grid; grid-template-columns: minmax(0, 1fr); }
@@ -11573,6 +11590,8 @@ html:not(.pocket-admin-phone) #kasperContent[data-kasper-page="clients"] .ca-hea
 html:not(.pocket-admin-phone) #kasperContent[data-kasper-page="clients"] .ca-head > .cc-title { flex: 1 0 100%; text-align: center; margin-bottom: 8px; }
 html:not(.pocket-admin-phone) #kasperContent[data-kasper-page="clients"] .ca-head > .ca-search { width: min(460px, 100%); flex: 0 1 460px; }
 html:not(.pocket-admin-phone) #kasperContent[data-kasper-page="clients"] .ca-land { text-align: center; }
+html:not(.pocket-admin-phone) #kasperContent[data-kasper-page="clients"] .ca-recent { justify-content: center; }
+html:not(.pocket-admin-phone) #kasperContent[data-kasper-page="clients"] .ca-drop { right: 0; margin-inline: auto; }
 html:not(.pocket-admin-phone) #kasperContent[data-kasper-page="clients"] .ca-head > .ca-newbtn { margin-left: 0; }
 
 /* A client's caption edit, told as an approval (190 _calCaptionEditBodyHtml). */

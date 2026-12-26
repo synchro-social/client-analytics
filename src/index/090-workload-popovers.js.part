@@ -597,10 +597,14 @@ import { wlCalmOn, wlCalmPopoverHtml } from './072-workload-calm.js';
         } else {
             source = wlState.planned;
         }
+        // A chip in the team table counts ONE batch and links to it, so its window lists that batch only: "2" opened
+        // a list of 3 when the client had a second batch, under a link to the first.
+        const onlyParent = !!parentId && (['overdue', 'tweaks', 'inprogress'].includes(sourceMode)
+            || window.matchMedia('(max-width: 767px)').matches);
         const subs = source.filter(s =>
             (s.assigneeId || '') === assigneeId &&
             (clientName === '' || (s.clientName || '') === clientName) &&
-            (!window.matchMedia('(max-width: 767px)').matches || !parentId || (s.parentId || '') === parentId) &&
+            (!onlyParent || (s.parentId || '') === parentId) &&
             (!issueId || String(s.id || '') === issueId) &&
             (!deadlineIds.size || deadlineIds.has(String(s.id || '')))
         );

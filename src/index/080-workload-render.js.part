@@ -863,6 +863,7 @@ import { _prodApplyGatewayRow } from './230-production-create-comments.js';
         try {
             return await _writeUiTrackSave('workload', 'workload_plan_save', () => ({ id: String(issue.id || ''), client_slug: String(issue.clientSlug || '') }), () => fetch(WORKLOAD_PLAN_URL, {
                 method: 'POST',
+                keepalive: true,   // a refresh right after a drag must not lose the day
                 signal: controller.signal,
                 headers: _syncviewEfHeaders({ 'Content-Type': 'application/json' }, WORKLOAD_PLAN_URL),
                 body: JSON.stringify({
@@ -1529,16 +1530,30 @@ import { _prodApplyGatewayRow } from './230-production-create-comments.js';
 
         let moved = 0;
         _wlLastPlanWriteRefusal = 0;
-        for (const move of moves) {
+        /* One after the other, a client with twelve videos took over ten seconds to save, and a refresh in that time
+           silently left the rest on the old day. So a few go at once, and what still waits when the page is left is sent
+           on the way out; the requests outlive the page (keepalive). */
+        let next = 0;
+        const saveOne = async (move) => {
             const saved = await _wlPersistPlanDate(
                 move.issue, target, move.previousDate, sessionGeneration, true
             );
-            if (sessionGeneration !== _wlPlanSessionGeneration) break;
+            if (sessionGeneration !== _wlPlanSessionGeneration) return;
             if (saved) moved++;
             _wlPlanLastWriteGeneration.set(move.key, _wlNextPlanWriteGeneration());
             if (_wlPlanWriteInFlight.get(move.key) === move.token) {
                 _wlPlanWriteInFlight.delete(move.key);
             }
+        };
+        const lane = async () => {
+            while (next < moves.length && sessionGeneration === _wlPlanSessionGeneration) await saveOne(moves[next++]);
+        };
+        const sendRest = () => { while (next < moves.length) saveOne(moves[next++]); };
+        window.addEventListener('pagehide', sendRest);
+        try {
+            await Promise.all(Array.from({ length: Math.min(6, moves.length) }, lane));
+        } finally {
+            window.removeEventListener('pagehide', sendRest);
         }
 
         if (sessionGeneration === _wlPlanSessionGeneration) {

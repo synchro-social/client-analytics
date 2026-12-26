@@ -51,6 +51,7 @@ import { KASPER_SUBTABS } from './320-core-kasper-subtabs.js';
     const KASPER_SMM_URL = `https://docs.google.com/spreadsheets/d/${SHEET_ID}/gviz/tq?tqx=out:csv&sheet=Social%20Media%20Managers`;
     const _kasperState = {
         tab: 'review',
+        addressTab: '',       // the section boot read in the address, for 321, which can load after the address was tidied to /kasper
         wantCard: '',         // the card a link asked for, until it is on the stage
         loading: false,
         loadingSMM: false,

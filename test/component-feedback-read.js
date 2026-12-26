@@ -171,6 +171,24 @@ async function check(label, run) { reset(); await run(); count++; console.log(' 
       const r = await call(); assert.equal(r.body.feedback.rows.length, 2); assert.equal(r.body.feedback.rows.filter(row => row.covered_by).length, 1);
       assert.equal(r.body.feedback.rows[0].covered_version, 1); assert.equal(r.body.feedback.rows[0].covered_updated_at, now);
     });
+    await check('one note signed differently on the card and in the thread is one note', async () => {
+      // What the page really writes for a staff note: one id, the short name and seat on the card, the sign-in's name and role in the thread.
+      const later = '2026-12-31T10:00:00.000Z';
+      const covers = async (card, thread) => {
+        reset([note('shared', { author: 'Fixture', role: 'kasper', ...card })]);
+        db.production_comments = [canonical('shared', { author_name: 'Fixture Reviewer', role: 'admin', ...thread })];
+        const row = (await call()).body.feedback.rows[0];
+        return row.covered_by === 'shared';
+      };
+      assert.equal(await covers({}, {}), true, 'only the signature differs');
+      assert.equal(await covers({}, { resolved_at: later, resolved_by_name: 'Fixture Reviewer', source_updated_at: later }), true, 'marked done in the thread');
+      assert.equal(await covers({ done: true, done_at: later, updated_at: later }, {}), false, 'done on the card only stays visible');
+      assert.equal(await covers({ updated_at: later }, { resolved_at: now, source_updated_at: now }), false, 'reopened on the card after the thread closed it stays visible');
+      assert.equal(await covers({}, { body: 'Other text' }), false, 'different text stays visible');
+      assert.equal(await covers({ edited_at: later }, {}), false, 'an edit the thread does not have stays visible');
+      assert.equal(await covers({}, { native_comment_id: 'another' }), false, 'no shared id, no proof');
+      assert.equal(await covers({}, { audience: 'client' }), false, 'a different audience stays visible');
+    });
     await check('source edit after canonical import remains visible', async () => {
       db.production_comments = [canonical('source-one', { body: 'Earlier body' })];
       assert.equal((await call()).body.feedback.rows[0].covered_by, undefined);

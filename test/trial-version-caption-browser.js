@@ -12,6 +12,9 @@
  *   - a caption function that does not know versions (it does not echo the letter, and would save to the card) is
  *     cancelled at once, nothing is saved, and the box says so;
  *   - no page errors.
+ * And on the Sheet that fits the window (26 Dec 2026): the card is equally tall on Version A and on Version B, also back
+ * from Month and in a window of another height. It grew 24 px there, the page then had something to scroll, and the mouse
+ * wheel moved the page instead of the cards.
  */
 const { createTrialEnv, sleep } = require('./helpers/trial-polish-lib');
 
@@ -102,6 +105,42 @@ const CAP_B = 'A fictional caption written for Version B.';
       `${label}: a function that knows no versions is cancelled at once, nothing is saved, and the box says so (${JSON.stringify({ cancels: G.cancels.length, err: b2.err })})`);
     ok(b2.gen === 'Generate', `${label}: and the pill is back to Generate (${b2.gen})`);
     ok(!errs.length, `${label}: no page errors (${errs.join(' | ')})`);
+    await page.close();
+  }
+  T.flags.sheet_fit_v1 = { all: true };
+  T.enabled = true; T.versions = [T.row('A'), T.row('B')];
+  Object.assign(card, { caption: 'A fictional caption.', youtube_title: 'A fictional title', title_status: 'In Progress' });
+  {
+    const page = await open(1440, 1000);
+    await page.waitForFunction(() => !!document.querySelector('.cal-card[data-pid="p_t1"] .trl-tabs'), null, { timeout: 15000 }).catch(() => {});
+    const tall = () => page.evaluate(() => { const c = document.querySelector('#calStrip .cal-card[data-pid="p_t1"]'); const v = c.querySelector('.trl-cap-view');
+      return { card: c.offsetHeight, over: document.documentElement.scrollHeight - innerHeight, box: v ? v.offsetHeight : 0, tabs: !!c.querySelector('.cal-cap-tabs') }; });
+    const show = async (l) => { await page.evaluate((x) => svTrialTab('p_t1', x), l); await sleep(600); return tall(); };
+    const go = async (v) => { await page.evaluate((x) => document.querySelector('#calView .cal-view-btn[data-cal-view="' + x + '"]').click(), v); await sleep(900); };
+    await sleep(900);
+    for (const h of [1000, 800, 860, 1180]) {
+      await page.setViewportSize({ width: 1440, height: h });
+      await sleep(900);
+      const kept = await tall(), a = await show('A'), b = await show('B');
+      await go('month'); await go('organizer');
+      const back = await tall();
+      const all = JSON.stringify({ kept, a, b, back });
+      ok(a.tabs && a.box === 0 && b.box > 40, `${h} high: Version A shows the card's own caption, Version B a box of its own (${all})`);
+      ok(kept.card === a.card && b.card === a.card && back.card === a.card, `${h} high: the card is equally tall on A and B, resized and back from Month (${all})`);
+      // On the real page the version is drawn before the captions get their height, as after a look at Month.
+      await show('A');
+      const early = await page.evaluate(async () => {
+        const c = document.querySelector('#calStrip .cal-card[data-pid="p_t1"]'), t = c.querySelector('textarea[data-fld="caption"]'), was = t.style.height, before = c.offsetHeight;
+        t.style.height = (parseFloat(was) + 24) + 'px';
+        svTrialTab('p_t1', 'B');
+        await new Promise((r) => setTimeout(r, 300));
+        t.style.height = was;
+        await new Promise((r) => setTimeout(r, 300));
+        return [before, c.offsetHeight];
+      });
+      ok(early[0] === early[1], `${h} high: a version drawn before the captions are sized is no taller either (${early})`);
+      ok(back.over <= Math.max(0, a.over), `${h} high: the page is no taller for it, so the wheel still slides the cards (${all})`);
+    }
     await page.close();
   }
   await S.close();

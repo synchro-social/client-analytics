@@ -58,7 +58,10 @@ async function openAll(browser, hold, staffDelayMs) {
   const base = `http://127.0.0.1:${server.address().port}`;
   const results = [];
   try {
-    for (const addr of ['/kasper/hiring-process', '/#kasper/hiring-process', '/kasper/sales-intake']) {
+    // Kasper's ping (/#kasper/review/<card>) after he last used another section: the Review Session, not that section
+    // (26 Dec 2026: its address reads /kasper once open, and the saved section came up instead of the card).
+    for (const [addr, want, saved] of [['/kasper/hiring-process', 'hiring-process', 'review'], ['/#kasper/hiring-process', 'hiring-process', 'review'], ['/kasper/sales-intake', 'sales-intake', 'review'],
+      ['/#kasper/review/p_ping1', 'review', 'sales-intake'], ['/kasper/review', 'review', 'replies']]) {
       const context = await browser.newContext({ viewport: { width: 1280, height: 900 } });
       await context.route(/^https?:\/\/(?!127\.0\.0\.1)/, async route => {
         const req = route.request(); const url = req.url();
@@ -71,9 +74,9 @@ async function openAll(browser, hold, staffDelayMs) {
         return route.fulfill({ status: 200, contentType: 'application/json', headers: cors, body: /\/rest\/v1\//.test(url) ? '[]' : '{}' });
       });
       await seedStaffIdentity(context, ADMIN);
-      // A returning visitor: the last section used was the Review Session. The address must still win
+      // A returning visitor: the last section used was another one. The address must still win
       // (16 Dec 2026: the Kasper file, loading after boot, put the saved section back over every address).
-      await context.addInitScript(() => { try { if (!sessionStorage.getItem('kdl_seeded')) { localStorage.setItem('syncview_kasper_subtab_v1', 'review'); sessionStorage.setItem('kdl_seeded', '1'); } } catch (e) {} });
+      await context.addInitScript(sub => { try { if (!sessionStorage.getItem('kdl_seeded')) { localStorage.setItem('syncview_kasper_subtab_v1', sub); sessionStorage.setItem('kdl_seeded', '1'); } } catch (e) {} }, saved);
       const page = await context.newPage();
       const errors = [];
       page.on('pageerror', e => errors.push(String(e.message || e)));
@@ -87,7 +90,7 @@ async function openAll(browser, hold, staffDelayMs) {
         errorCard: /Could not load data/.test((document.getElementById('content') || {}).textContent || ''),
         cardText: ((document.querySelector('.error-state') || {}).textContent || '').slice(-80),
       }));
-      results.push({ addr, ...seen, errors });
+      results.push({ addr, want, ...seen, errors });
       await context.close();
     }
   } finally {
@@ -119,12 +122,12 @@ async function openAll(browser, hold, staffDelayMs) {
         opened++;
         if (r.errorCard) failures.push(`${round.label}: ${r.addr}: an admin got "Could not load data" instead of Kasper (${r.cardText.trim()})`);
         else if (r.nav !== 'kasper') failures.push(`${round.label}: ${r.addr}: lands on Kasper (landed on ${r.nav})`);
-        else if (r.tab !== r.addr.split('/').pop()) failures.push(`${round.label}: ${r.addr}: on its sub-tab (on ${r.tab})`);
+        else if (r.tab !== r.want) failures.push(`${round.label}: ${r.addr}: on its sub-tab (on ${r.tab})`);
       }
     }
   } finally {
     await browser.close();
   }
   if (failures.length) { failures.forEach(f => console.error('  FAIL ' + f)); throw new Error(`${failures.length} of ${opened} Kasper sub-tab opens went wrong`); }
-  console.log(`kasper-deep-link-split-race-browser: ${opened} opens of 3 Kasper sub-tab addresses reach their sub-tab, with the ${later.length} later files ${HOLD_MS} ms late together and one at a time ✅`);
+  console.log(`kasper-deep-link-split-race-browser: ${opened} opens of 5 Kasper sub-tab addresses reach their sub-tab, with the ${later.length} later files ${HOLD_MS} ms late together and one at a time ✅`);
 })().catch(e => { console.error(e); process.exit(1); });

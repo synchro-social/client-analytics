@@ -66,6 +66,7 @@ const CORS: Record<string, string> = {
   "Access-Control-Allow-Methods": "POST, OPTIONS",
   "Access-Control-Allow-Headers":
     "authorization, x-client-info, apikey, content-type, x-syncview-key, x-syncview-actor, x-syncview-role",
+  "Access-Control-Max-Age": "7200",   // the browser asks its permission question once, not before every read
   "Cache-Control": "no-store",
 };
 const PERSON_COLUMNS =
@@ -154,16 +155,22 @@ async function enrolRpc(db: SupabaseClient, personId: string, sequenceId: string
 
 /** Everything the rules need for a set of active enrolments. */
 async function loadEngine(db: SupabaseClient) {
-  const enrolments = must(await db.from("crm_enrolments").select(ENROL_COLUMNS).eq("status", "active").limit(2000)) || [];
-  const sequences = must(await db.from("crm_sequences").select(SEQ_COLUMNS)) || [];
-  const steps = must(await db.from("crm_sequence_steps").select(STEP_COLUMNS).eq("is_current", true)) || [];
+  const [enrolments, sequences, steps] = (await Promise.all([
+    db.from("crm_enrolments").select(ENROL_COLUMNS).eq("status", "active").limit(2000),
+    db.from("crm_sequences").select(SEQ_COLUMNS),
+    db.from("crm_sequence_steps").select(STEP_COLUMNS).eq("is_current", true),
+  ])).map((x) => must(x as { data: any; error: unknown }) || []);
   const ids = Array.from(new Set(enrolments.map((e: any) => e.person_id)));
   const people: any[] = [];
   const events: any[] = [];
   for (let i = 0; i < ids.length; i += 200) {
     const chunk = ids.slice(i, i + 200);
-    people.push(...(must(await db.from("crm_people").select(PERSON_COLUMNS).in("id", chunk)) || []));
-    events.push(...(must(await db.from("crm_events").select("person_id,kind,detail,occurred_at").in("person_id", chunk).in("kind", STOP_KINDS)) || []));
+    const [who, what] = await Promise.all([
+      db.from("crm_people").select(PERSON_COLUMNS).in("id", chunk),
+      db.from("crm_events").select("person_id,kind,detail,occurred_at").in("person_id", chunk).in("kind", STOP_KINDS),
+    ]);
+    people.push(...(must(who) || []));
+    events.push(...(must(what) || []));
   }
   return { enrolments, sequences, steps, people, events };
 }
@@ -423,15 +430,21 @@ async function todayView(db: SupabaseClient) {
   const t = today();
   // Not during the call: robot-crm-calls marks it by itself once its recording is in; Today asks about the rest.
   const askFrom = new Date(Date.now() - ASK_AFTER_MS).toISOString();
-  const duePeople = must(await db.from("crm_people").select(PERSON_COLUMNS).not("tags", "cs", "{not-a-lead}").lte("next_step_due", t).not("stage", "in", "(won,lost)")
-    .order("next_step_due", { ascending: true }).limit(LIST_MAX)) || [];
-  const calls = must(await db.from("crm_people").select(PERSON_COLUMNS).not("tags", "cs", "{not-a-lead}").eq("stage", "call1_booked").lt("call_at", askFrom)
-    .order("call_at", { ascending: true }).limit(200)) || [];
-  // Calls still to come or on now (90 minutes from the start, then they are asked about), and first calls that were cancelled with no new time (and no follow-up date yet).
-  const coming = must(await db.from("crm_people").select(PERSON_COLUMNS).not("tags", "cs", "{not-a-lead}").neq("stage", "won").gte("call_at", askFrom)
-    .order("call_at", { ascending: true }).limit(50)) || [];
-  const cancelled = must(await db.from("crm_people").select(PERSON_COLUMNS).not("tags", "cs", "{not-a-lead}").eq("stage", "call1_booked").is("call_at", null).is("next_step_due", null)
-    .order("updated_at", { ascending: false }).limit(200)) || [];
+  // Asked side by side: one after the other these were eight trips to the database.
+  const engine = loadEngine(db);
+  engine.catch(() => {});   // a failure is thrown where it is awaited below
+  const [dueRead, callsRead, comingRead, cancelledRead] = await Promise.all([
+    db.from("crm_people").select(PERSON_COLUMNS).not("tags", "cs", "{not-a-lead}").lte("next_step_due", t).not("stage", "in", "(won,lost)")
+    .order("next_step_due", { ascending: true }).limit(LIST_MAX),
+    db.from("crm_people").select(PERSON_COLUMNS).not("tags", "cs", "{not-a-lead}").eq("stage", "call1_booked").lt("call_at", askFrom)
+    .order("call_at", { ascending: true }).limit(200),
+    // Calls still to come or on now (90 minutes from the start, then they are asked about), and first calls that were cancelled with no new time (and no follow-up date yet).
+    db.from("crm_people").select(PERSON_COLUMNS).not("tags", "cs", "{not-a-lead}").neq("stage", "won").gte("call_at", askFrom)
+    .order("call_at", { ascending: true }).limit(50),
+    db.from("crm_people").select(PERSON_COLUMNS).not("tags", "cs", "{not-a-lead}").eq("stage", "call1_booked").is("call_at", null).is("next_step_due", null)
+    .order("updated_at", { ascending: false }).limit(200),
+  ]);
+  const duePeople = must(dueRead) || [], calls = must(callsRead) || [], coming = must(comingRead) || [], cancelled = must(cancelledRead) || [];
   const cancelEvents: any[] = [];
   for (let i = 0; i < cancelled.length; i += 100) {
     cancelEvents.push(...(must(await db.from("crm_events").select("person_id,occurred_at,detail").eq("kind", "call").eq("detail->>event", "cancelled")
@@ -440,7 +453,7 @@ async function todayView(db: SupabaseClient) {
   const cancelledAt = lastCancelled(cancelEvents) as Record<string, string>;
   const now = Date.now();
   const horizon = now + 86400000;
-  const sends = evaluateAll(await loadEngine(db), now)
+  const sends = evaluateAll(await engine, now)
     .filter(({ person }: any) => !(person && Array.isArray(person.tags) && person.tags.includes("not-a-lead")))
     .filter(({ r }: any) => (r.state === "send" || r.state === "hold" || r.state === "wait") && r.due_at && Date.parse(r.due_at) <= horizon)
     .map(({ enrolment, person, sequence, r }: any) => ({
@@ -459,19 +472,28 @@ async function todayView(db: SupabaseClient) {
   });
 }
 
-async function sequencesView(db: SupabaseClient) {
-  const sequences = must(await db.from("crm_sequences").select(SEQ_COLUMNS).order("created_at", { ascending: true })) || [];
-  const steps = must(await db.from("crm_sequence_steps").select(STEP_COLUMNS).eq("is_current", true)) || [];
-  const active = must(await db.from("crm_enrolments").select("sequence_id").eq("status", "active").limit(5000)) || [];
+/** Our sequences, their current steps and how many people are in each. */
+async function sequenceRows(db: SupabaseClient) {
+  const [sequences, steps, active] = (await Promise.all([
+    db.from("crm_sequences").select(SEQ_COLUMNS).order("created_at", { ascending: true }),
+    db.from("crm_sequence_steps").select(STEP_COLUMNS).eq("is_current", true),
+    db.from("crm_enrolments").select("sequence_id").eq("status", "active").limit(5000),
+  ])).map((x) => must(x as { data: any; error: unknown }) || []);
   const counts: Record<string, number> = {};
   for (const e of active as any[]) counts[e.sequence_id] = (counts[e.sequence_id] || 0) + 1;
+  return { sequences, steps, counts };
+}
+
+async function sequencesView(db: SupabaseClient) {
+  const n8nRead = n8nSequences(db);   // never throws
+  const { sequences, steps, counts } = await sequenceRows(db);
   return json({
     ok: true,
     sequences: (sequences as any[]).map((s) => Object.assign({}, s, {
       people_now: counts[s.id] || 0,
       steps: (steps as any[]).filter((st) => st.sequence_id === s.id).sort((a, b) => a.position - b.position || a.step_key.localeCompare(b.step_key)),
     })),
-    n8n: await n8nSequences(db),
+    n8n: await n8nRead,
   });
 }
 
@@ -507,11 +529,7 @@ async function n8nChangesView(db: SupabaseClient) {
 }
 
 async function systemsView(db: SupabaseClient) {
-  const sequences = must(await db.from("crm_sequences").select(SEQ_COLUMNS).order("created_at", { ascending: true })) || [];
-  const steps = must(await db.from("crm_sequence_steps").select(STEP_COLUMNS).eq("is_current", true)) || [];
-  const active = must(await db.from("crm_enrolments").select("sequence_id").eq("status", "active").limit(5000)) || [];
-  const counts: Record<string, number> = {};
-  for (const e of active as any[]) counts[e.sequence_id] = (counts[e.sequence_id] || 0) + 1;
+  const { sequences, steps, counts } = await sequenceRows(db);
   return json({ ok: true, automations: N8N_AUTOMATIONS, sequences: sequenceSystemRows(sequences, steps, counts) });
 }
 
@@ -772,20 +790,24 @@ async function adsView(db: SupabaseClient) {
    internal rows stay out), split by active, with the sales side from the lead
    linked by crm_people.client_slug, and the SMM from the roster managers. */
 async function clientsView(db: SupabaseClient) {
-  const clients = must(await db.from("clients").select("slug,display_name,active,kind,created_at,updated_at").eq("kind", "client").limit(2000)) || [];
-  let managers: any[] = [];
-  try {
-    const r = await db.from("social_media_managers").select("name,active,source_clients").eq("active", true);
-    if (!r.error && Array.isArray(r.data)) managers = r.data;
-  } catch (_e) { managers = []; }
-  const linked = must(await db.from("crm_people").select(PERSON_COLUMNS).not("client_slug", "is", null).limit(5000)) || [];
-  const won = must(await db.from("crm_people").select(PERSON_COLUMNS).eq("stage", "won").is("client_slug", null).not("tags", "cs", "{not-a-lead}").limit(5000)) || [];
+  // Asked side by side; only the past clients' posts below need an answer first.
+  const factsRead = allRows((a, b) => db.from("crm_hub_facts").select("kind,key,data").order("kind").order("key").range(a, b));
+  factsRead.catch(() => {});   // a failure is thrown where it is awaited below
+  const [clientsRead, managersRead, linkedRead, wonRead, sourcesRead] = await Promise.all([
+    db.from("clients").select("slug,display_name,active,kind,created_at,updated_at").eq("kind", "client").limit(2000),
+    db.from("social_media_managers").select("name,active,source_clients").eq("active", true).then((r) => r, () => ({ data: null, error: "failed" })),
+    db.from("crm_people").select(PERSON_COLUMNS).not("client_slug", "is", null).limit(5000),
+    db.from("crm_people").select(PERSON_COLUMNS).eq("stage", "won").is("client_slug", null).not("tags", "cs", "{not-a-lead}").limit(5000),
+    db.from("crm_sources").select("id,name").limit(1000),
+  ]);
+  const clients = must(clientsRead) || [], linked = must(linkedRead) || [], won = must(wonRead) || [];
+  const managers: any[] = !managersRead.error && Array.isArray(managersRead.data) ? managersRead.data : [];   // without them only the manager's name is missing
   const sources = new Map<string, string>();
-  for (const s of (must(await db.from("crm_sources").select("id,name").limit(1000)) || []) as any[]) sources.set(String(s.id), String(s.name || ""));
+  for (const s of (must(sourcesRead) || []) as any[]) sources.set(String(s.id), String(s.name || ""));
   // Start and leaving days are the client timeline's own (/crm). A guessed leaving day looks at the last posted video, so past clients' posts are read too.
   const gone = (clients as any[]).filter((c) => c.active !== true).map((c) => String(c.slug));
   const [facts, posts] = await Promise.all([
-    allRows((a, b) => db.from("crm_hub_facts").select("kind,key,data").order("kind").order("key").range(a, b)),
+    factsRead,
     gone.length ? allRows((a, b) => db.from("calendar_posts").select("client,name,scheduled_date,video_status").eq("status", "Posted").in("client", gone).order("client").order("id").range(a, b)) : [],
   ]);
   const spans = clientSpans({ clients, facts, posts, people: linked, today: houseDay(Date.now()) });
@@ -866,8 +888,11 @@ async function readPayments(db: SupabaseClient, facts: Facts, people: unknown[],
 }
 
 async function hubView(db: SupabaseClient, actor: string) {
-  const flag = must(await db.from("syncview_runtime_flags").select("value").eq("key", "leads_hub_v1").maybeSingle());
-  const admins = must(await db.from("team_members").select("id,name").eq("active", true).limit(500)) || [];
+  const [flagRead, adminsRead] = await Promise.all([
+    db.from("syncview_runtime_flags").select("value").eq("key", "leads_hub_v1").maybeSingle(),
+    db.from("team_members").select("id,name").eq("active", true).limit(500),
+  ]);
+  const flag = must(flagRead), admins = must(adminsRead) || [];
   if (!hubAllowed(flag && flag.value, admins, actor)) return json({ ok: false, error: "forbidden" }, 403);
   const [clients, managers, sources, facts, posts, followers, people, events] = await Promise.all([
     allRows((a, b) => db.from("clients").select("slug,display_name,active,kind,created_at,updated_at").eq("kind", "client").order("slug").range(a, b)),

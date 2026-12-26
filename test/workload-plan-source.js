@@ -435,8 +435,11 @@ ok(/data-wl-drag-handle="issue"/.test(issueDragHandle)
  'UX limits drag to dedicated handles while preserving branded due-date editing and a visible automatic-plan reset');
 ok(/!issues\.length \|\| !wlPlanEditingEnabled\(\)/.test(clientGroupMove)
   && /issues\.some\(issue => wlIsTweaksNeeded\(issue\) \|\| _wlPlanWriteInFlight\.has/.test(clientGroupMove)
-  && /for \(const move of moves\)[\s\S]*?await _wlPersistPlanDate\([\s\S]*?true[\s\S]*?\);/.test(clientGroupMove)
-  && !/Promise\.all|_wlPlanWriteRequest|action:\s*['"]batch['"]/.test(clientGroupMove)
+  && /const saveOne = async \(move\)[\s\S]*?await _wlPersistPlanDate\([\s\S]*?true[\s\S]*?\);/.test(clientGroupMove)
+  // Six at a time since 2026-12-26: one after the other took over ten seconds for twelve videos, and a refresh lost the rest.
+  && /length: Math\.min\(6, moves\.length\)/.test(clientGroupMove)
+  && /addEventListener\('pagehide', sendRest\)/.test(clientGroupMove)
+  && !/_wlPlanWriteRequest|action:\s*['"]batch['"]/.test(clientGroupMove)
   && /Moved \$\{moved\} of \$\{moves\.length\} — \$\{moves\.length - moved\} not saved/.test(clientGroupMove)
   /* The body is status-aware since 2026-09-14: after an auth refusal the pins
      are purged, so the cards do NOT keep their previous work day — and the
@@ -445,7 +448,7 @@ ok(/!issues\.length \|\| !wlPlanEditingEnabled\(\)/.test(clientGroupMove)
   && /refusal === 401[\s\S]*?sign in again/.test(clientGroupMove)
   && /refusal === 403[\s\S]*?cannot edit saved work days/.test(clientGroupMove)
   && /Each failed item kept its previous work day/.test(clientGroupMove),
-'collapsed group drag stays Admin/SMM-gated, tweak-exclusive, sequential, and aggregate-notified through the one-row writer');
+'collapsed group drag stays Admin/SMM-gated, tweak-exclusive, six at a time, sent on leaving, and aggregate-notified through the one-row writer');
 ok(/rollupEl\.setAttribute\('aria-expanded', 'true'\)/.test(INDEX)
   && /anchor\.setAttribute\('aria-expanded', 'false'\)/.test(INDEX)
   && /pop\.querySelector\('\[data-wl-popover-close\]'\)/.test(INDEX)

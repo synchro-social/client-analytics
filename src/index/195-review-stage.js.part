@@ -390,6 +390,11 @@ svg{display:block;flex-shrink:0}
 .cap-edit{display:flex;flex-direction:column;gap:10px}
 .cap-edit textarea{width:100%;min-height:140px;padding:12px 14px;border:1px solid var(--field-border-focus);border-radius:10px;background:var(--field-bg-focus);font-size:.95rem;line-height:1.55;resize:vertical;outline:0;box-shadow:0 0 0 3px rgba(0,0,0,.04)}
 .cap-edit .row{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+/* The words being edited get the room the caption had, not five lines of it, and on a short window they give some up:
+   the buttons under them were cut off there. */
+.tcard.wc .cap-edit{flex:1 1 auto;min-height:0}
+.tcard.wc .cap-edit textarea{flex:1 1 140px;min-height:76px;resize:none}
+.tcard.wc .cap-edit .row{flex-shrink:0}
 .cap-edit .hint{font-size:.74rem;color:var(--text-secondary)}
 .cap-edit .btns{display:flex;gap:6px;margin-left:auto}
 .btn-dark{display:inline-flex;align-items:center;gap:6px;height:34px;padding:0 14px;background:var(--okb);color:var(--okb-fg);box-shadow:inset 0 0 0 1px var(--okb-line);border-radius:9px;font-size:.8rem;font-weight:800;transition:background .12s,transform .08s}
@@ -731,7 +736,7 @@ svg{display:block;flex-shrink:0}
 .stp.hint{animation:stpHint 1.6s var(--ease) .7s 1 both}
 .sk-list{scroll-behavior:auto}
 .pline{display:none}
-.rs-fv{position:relative;width:min(100%,calc(var(--fv-h,480px) * var(--fv-ar,.5625)));max-width:100%}
+.rs-fv{position:relative;width:min(100%,calc(var(--fv-h,480px) * var(--fv-ar,.5625)));max-width:100%;user-select:none}
 .rs-fv .fv-player{width:100%;aspect-ratio:var(--fv-ar,.5625)}
 .rs-fv .fv-player[data-state="error"] .fv-state{padding-top:44px}
 /* A narrow (vertical) player keeps Full screen: the speed button gives way instead (session Curtain Ten). */
@@ -746,6 +751,8 @@ svg{display:block;flex-shrink:0}
 .rs-fv>.mpill{z-index:4}
 .rs-fv{container-type:inline-size}
 @container (max-width:250px){.rs-fv>.mpill{display:none}}
+/* A video narrower than the link's words (a change being written on a short window): its icon only, or it hangs over the video's edge. */
+@container (max-width:150px){.rs-fv .fv-stage-foot .fv-open-link>span{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}}
 /* The player's bar is the same three-column grid as the decision row, and had the same fault (Layoutpass, OPEN_REPAIRS
    714): at about 265 px the side column holding Mute and Full screen shrank below them and Mute slid under Forward 5
    seconds. The sides never shrink below their buttons now, and a player narrower than the bar needs gives way in steps

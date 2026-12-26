@@ -1062,6 +1062,94 @@ async function runWalk(browser, origin, viewport) {
   await ctx.close();
 }
 
+/* The testing round of 26 Dec: an answer taken back, a merge, Cold with a column filter, a save whose answer was lost, an
+   email searched with Enter, and dates once the year has turned. */
+async function runTestingRound(browser, origin, viewport) {
+  const label = 'testing round ' + viewport.width + 'px';
+  const ctx = await browser.newContext({ viewport, serviceWorkers: 'block' });
+  const page = await ctx.newPage(); page.setDefaultTimeout(8000);
+  const errors = []; page.on('pageerror', e => errors.push(String(e.message || e).slice(0, 200)));
+  const NOW = new Date(Date.UTC(2027, 0, 2, 18, 0)), at = h => new Date(NOW.getTime() + h * 3600000).toISOString();
+  await page.clock.setFixedTime(NOW);
+  await seedStaffIdentity(page, STAFF_GATE_MEMBER);
+  const P = (n, name, extra) => Object.assign({ id: '00000000-0000-4000-8000-0000000000' + n, display_name: name, instagram_handle: '', lead_type: 'ad_lead', niche: '', stage: 'contacted', owner: '', next_step: '', next_step_due: null, source_id: 's1',
+    tags: [], call_at: null, source_ad: '', call_showed: null, call_outcome: '', cash_collected: null, client_slug: '', state_version: 1, updated_at: at(-90) }, extra);
+  let people = [P('21', 'Made-up Shown', { stage: 'call1_done', call_showed: true, call_at: at(-24) }), P('22', 'Made-up Asked', { stage: 'call1_done', call_showed: true, call_at: at(-30) }),
+    P('23', 'Made-up Double', { next_step: 'Call', next_step_due: '2027-01-02' }), P('24', 'Made-up Double', { next_step: 'Call', next_step_due: '2027-01-02' }), P('25', 'Made-up Cold', { lead_type: 'dream100', source_id: 's2' })];
+  const st = { drop: '' }, find = id => people.find(p => p.id === id);
+  await page.route('**/*', async route => {
+    const r = route.request(), u = new URL(r.url());
+    if (r.url().startsWith(origin)) return route.continue();
+    const json = (b, code) => route.fulfill({ status: code || 200, headers: CORS, contentType: 'application/json', body: JSON.stringify(b) });
+    if (r.method() === 'OPTIONS') return route.fulfill({ status: 204, headers: CORS, body: '' });
+    if (u.pathname === '/functions/v1/key-verify') return json({ ok: true, role: 'admin', member: STAFF_GATE_MEMBER });
+    if (u.pathname === '/functions/v1/crm-leads') {
+      const q = JSON.parse(r.postData() || '{}'), p = find(q.id);
+      if (q.action === 'list') return json({ ok: true, people, sources: [{ id: 's1', name: 'Made-up ads', kind: 'ad' }, { id: 's2', name: 'Made-up names', kind: 'csv_import' }], truncated: false });
+      if (q.action === 'today') { await st.today; return json({ ok: true, due_people: people.filter(x => x.next_step_due && x.next_step_due <= '2027-01-02'), calls_passed: people.filter(x => x.stage === 'call1_booked'), sends_today: [] }); }
+      if (q.action === 'get') return json({ ok: true, person: p, source: null, events: [{ id: 1, kind: 'call_tracking_set', actor: 'QA Staff', detail: { changes: { cash_collected: { from: null, to: 1500.5 } } }, occurred_at: at(-2) }], enrolments: [] });
+      if (q.action === 'find') { await new Promise(done => setTimeout(done, 300)); return json({ ok: true, people: [{ id: people[1].id, email: 'made-up@example.invalid', phone: '' }] }); }
+      if (q.action === 'merge') { people = people.filter(x => x.id !== q.drop); return json({ ok: true, person: find(q.keep) }); }
+      if (q.action === 'update') {
+        if (q.expected_version !== p.state_version) return json({ ok: false, error: 'conflict', current: p }, 409);
+        Object.assign(p, q.patch, { state_version: p.state_version + 1 });
+        if (st.drop === 'update') { st.drop = ''; return route.abort(); }   // stored, but the answer never arrives
+        return json({ ok: true, person: p });
+      }
+      if (q.action === 'ads') return json({ ok: true, rows: [{ id: people[0].id, name: 'Made-up Shown', email: '', ad: 'Made-up ad', status: 'form_only', calendar: '', call_at: null, instagram: '', test: false, answers: [], booked_at: '2026-12-20T15:00:00Z' }] });
+      if (q.action === 'sequences') return json({ ok: true, sequences: [], n8n: [] });
+      return json({ ok: true, rows: [], sources: [], groups: [] });
+    }
+    if (/\/rest\/v1\//.test(u.pathname)) return json([]);
+    if (/\/functions\/v1\/|\/webhook\//.test(u.pathname)) return json({});
+    if (/docs\.google\.com/.test(u.host)) return route.fulfill({ status: 200, headers: CORS, contentType: 'text/csv', body: '' });
+    return route.abort();
+  });
+  const on = (what, n) => page.locator('[data-crm-' + what + '="00000000-0000-4000-8000-0000000000' + n + '"]');
+  const shown = (f, ms) => page.waitForFunction(f, null, { timeout: ms || 4000 }).then(() => true, () => false);
+  await page.goto(origin + '/leads', { waitUntil: 'domcontentloaded' });
+  await page.waitForSelector('#crmHome .crm-home-tile', { timeout: 30000 }); await page.click('#crmHome [data-crm-nav="today"]');
+  await on('went', '21').waitFor();
+
+  // The answer never came back; the same tap again says saved, not that somebody else was first.
+  st.drop = 'update'; await on('went', '22').locator('[data-crm-do="won"]').click();
+  expect(await shown(() => /Not saved/.test(document.body.innerText)), label + ': a save without an answer says it may not be saved');
+  await on('went', '22').locator('[data-crm-do="won"]').click();
+  expect(await shown(() => /Back here on Jan 5/.test(document.body.innerText)) && !/changed this person first/.test(await page.locator('body').innerText()) && await on('went', '22').count() === 0, label + ': the same answer again counts as saved, since it is what is stored');
+
+  // Merged from Today: gone from the list at once, not only once the server is asked again.
+  await on('due', '23').locator('.crm-row-main').click();
+  const merge = page.locator('#crmPanel button', { hasText: /merge/i }).first(); await merge.click();
+  let go; st.today = new Promise(done => { go = done; });
+  await merge.click();
+  expect(await shown(() => document.querySelectorAll('[data-crm-due]').length === 1), label + ': the entry merged away leaves Today');
+  go(); st.today = null; await page.keyboard.press('Escape');
+
+  // Yes tapped again takes the answer back, and Today asks once more.
+  await on('went', '21').locator('.crm-row-main').click(); await page.waitForSelector('#crmPanel .crm-timeline');
+  expect(/Cash collected: \$1,500\.50/.test(await page.locator('#crmPanel .crm-timeline').innerText()), label + ': cents are written in full');
+  const yes = page.locator('#crmPanel [aria-label="Showed for the call"] button').first(); await yes.click();
+  expect(await shown(() => { const b = document.querySelector('#crmPanel [aria-label="Showed for the call"] button'); return b && !b.disabled && b.getAttribute('aria-pressed') === 'false'; }) && find(people[0].id).stage === 'call1_booked' && find(people[0].id).call_showed === null, label + ': tapping Yes again takes the answer back');
+  await page.keyboard.press('Escape');
+  expect(await on('call', '21').count() === 1, label + ': and Today asks if they showed up');
+
+  // Cold and Warm count only their own people, and say so when nobody is left.
+  await page.click('#crmTop [data-crm-nav="pipeline"]'); await page.waitForSelector('.crm-lead');
+  await page.locator('#crmTempSeg [data-crm-show="cold"]').click();
+  expect(/^1 person\b/.test(await page.locator('#crmSummary').innerText()), label + ': Cold counts the cold ones (' + await page.locator('#crmSummary').innerText() + ')');
+  await page.locator('[data-crm-col="src"]').click(); await page.locator('#crmColMenu button', { hasText: 'Made-up ads' }).click();
+  expect(/Nobody matches these filters/.test(await page.locator('#crmBoard').innerText()) && /^0 people/.test(await page.locator('#crmSummary').innerText()), label + ': a filter that leaves nobody says so');
+
+  // Enter right after pasting an email opens them once they are found.
+  await page.fill('#crmSearch', 'made-up@example.invalid'); await page.press('#crmSearch', 'Enter');
+  expect(await shown(() => /Made-up Asked/.test((document.querySelector('#crmPanel.is-page h2') || {}).innerText || '')), label + ': an email and Enter opens the person');
+
+  await page.click('#crmTop [data-crm-nav="ads"]'); await page.waitForSelector('.crm-ad-row');
+  expect(/Dec 20, 2026/.test(await page.locator('.crm-ad-row').first().innerText()), label + ': in January an ad lead from December says its year');
+  expect(!errors.length, label + ': no page errors' + (errors.length ? ' (' + errors.join(' | ') + ')' : ''));
+  await ctx.close();
+}
+
 (async () => {
   if (SHOTS) fs.mkdirSync(SHOTS, { recursive: true });
   const server = await serve();
@@ -1075,7 +1163,7 @@ async function runWalk(browser, origin, viewport) {
     await runKept(browser, origin, { width: 1360, height: 860 });
     await runKept(browser, origin, { width: 390, height: 844 });
     await Promise.all([runTodayGroups(browser, origin, { width: 1360, height: 860 }), runTodayGroups(browser, origin, { width: 390, height: 844 })]);
-    await Promise.all([runWalk(browser, origin, { width: 1360, height: 860 }), runWalk(browser, origin, { width: 390, height: 844 })]);
+    await Promise.all([runWalk(browser, origin, { width: 1360, height: 860 }), runWalk(browser, origin, { width: 390, height: 844 }), runTestingRound(browser, origin, { width: 1360, height: 860 })]);
   } finally { await browser.close(); server.close(); }
   console.log(failures.length ? `\ncrm-leads-browser: ${failures.length} of ${checks} failed` : `\ncrm-leads-browser: ${checks} checks passed`);
   process.exit(failures.length ? 1 : 0);

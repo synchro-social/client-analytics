@@ -872,6 +872,8 @@ import { WL_FILTERS_KEY, wlState } from './066-core-workload-state.js';
       const af=document.querySelector('[data-ob="ai_accessories_other"]'); const ao=document.querySelector('[data-ob-multi="ai_accessories"] input[value="other"]'); if(af&&ao) af.style.display=ao.checked?'block':'none';
       _obStyleSel(); _obBrollSync(); _obFilmSync(); _obThumbSync(); _obThumbBuildSync();
       _obSyncSelects(); _obUpdateLikeness(); _obTogglePodcast();
+      // "Can we use that to build your avatar?" is only drawn once the photos or the clip are back, just above: its answer goes in last.
+      const use=d.ai_use_existing && form.querySelector('input[name="ai_use_existing"][value="'+d.ai_use_existing+'"]'); if(use){ use.checked=true; _obUpdateLikenessVisibility(); }
       if((d.first_name||d.last_name||d.email) && !document.getElementById('obRestored')){
         form.insertAdjacentHTML('afterbegin','<div class="ob-info-panel" id="obRestored">We restored the answers you had already typed. Nothing was lost.</div>');
       }
@@ -1025,8 +1027,8 @@ import { WL_FILTERS_KEY, wlState } from './066-core-workload-state.js';
       /* Selectable pick under each preview (Standard / +Highlight): a radio dot that fills. */
       .ob-stp-pick{ display:inline-flex; align-items:center; gap:6px; cursor:pointer; font-size:0.74rem; font-weight:600; color:var(--text-secondary); user-select:none; }
       .ob-stp-pick input{ position:absolute; opacity:0; width:0; height:0; }
-      .ob-stp-dot{ flex-shrink:0; width:15px; height:15px; border-radius:50%; border:1.7px solid var(--border); position:relative; transition:all 0.12s; }
-      .ob-stp-pick:hover .ob-stp-dot{ border-color:var(--text-muted); }
+      .ob-stp-dot{ flex-shrink:0; width:15px; height:15px; border-radius:50%; border:1.7px solid var(--text-muted); position:relative; transition:all 0.12s; }
+      .ob-stp-pick:hover .ob-stp-dot{ border-color:var(--text-primary); }
       .ob-stp-pick input:checked + .ob-stp-dot{ border-color:var(--ob-accent); }
       .ob-stp-pick input:checked + .ob-stp-dot::after{ content:''; position:absolute; inset:3px; border-radius:50%; background:var(--ob-accent); }
       .ob-stp-pick input:checked ~ .ob-stp-pk-txt{ color:var(--ob-accent); }

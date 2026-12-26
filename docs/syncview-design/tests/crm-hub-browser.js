@@ -258,11 +258,14 @@ async function run(browser, origin, viewport, on) {
   if (!arg('data')) {
     const day = n => new Date(Date.UTC(2025, 0, 1) + n * 864e5).toISOString().slice(0, 10), was = state.answer, base = D.clients[0], bare = { current: true, end: null, handovers: [], videos: [], paid: [], followers: [], undated_videos: 0, signed: null, kickoff: null, shoot: null, start_known: true };
     D.clients.push(Object.assign({}, base, bare, { key: 'walk-old', name: 'Made-up Old', start: day(10), paid: [[day(310), 1000, '']] }), Object.assign({}, base, bare, { key: 'walk-new', name: 'Made-up New', start: day(505), signed: day(480), paid: [[day(505), 1000, '']] }),
-      Object.assign({}, base, bare, { key: 'walk-left', name: 'Made-up Left', current: false, start: day(100), end: day(400), end_known: true, paid: [[day(520), 1234, '']] }));
+      Object.assign({}, base, bare, { key: 'walk-left', name: 'Made-up Left', current: false, start: day(100), end: day(400), end_known: true, paid: [[day(520), 1234, '']] }),
+      Object.assign({}, base, bare, { key: 'walk-gone', name: 'Made-up Gone', current: false, manager: '', start: day(100) }));
     const words = async key => {
       await page.goto(origin + '/crm/client/' + key, { waitUntil: 'domcontentloaded' }); await page.waitForSelector('#crmHubTop h1', { timeout: 30000 });
       return page.evaluate(async () => { const out = [], real = CanvasRenderingContext2D.prototype.fillText; CanvasRenderingContext2D.prototype.fillText = function (s, x, y) { const w = this.measureText(s).width; out.push({ s, x: this.textAlign === 'right' ? x - w : x, w, y }); return real.apply(this, arguments); }; window.dispatchEvent(new Event('resize')); await new Promise(r => setTimeout(r, 120)); CanvasRenderingContext2D.prototype.fillText = real; return { out, width: document.getElementById('crmHubCanvas').getBoundingClientRect().width }; });
     };
+    await words('walk-gone');
+    expect(/^Made-up Gone\s+From /.test(await page.locator('#crmHubTop').innerText()), label + ': the line under a name starts with a capital (' + (await page.locator('#crmHubTop').innerText()).replace(/\n/g, ' ') + ')');
     /* Search is on the drawn pages too, and what waits on Today has its number in the menu on every page. */
     await page.goto(origin + '/crm/client/made-up-1', { waitUntil: 'domcontentloaded' }); await page.waitForSelector('#crmHubTop h1', { timeout: 30000 });
     await page.waitForSelector('#crmTop .crm-crumb-n');

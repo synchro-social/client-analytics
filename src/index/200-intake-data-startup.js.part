@@ -1788,7 +1788,9 @@ import { _kasperCalCachePrune } from './305-core-kasper-shared.js';
                 }
             } else if (typeof calState !== 'undefined' && calState && typeof calClientSlug === 'function'
                 && calClientSlug(calState.client) === clientSlug) {
-                const savedPost = Object.assign({}, row, json.post && typeof json.post === 'object' ? json.post : {});
+                // The card's client goes with it, as on a card read from the server: without it the link to its work reads
+                // as another client's (_prodCrosswalkMismatchFields).
+                const savedPost = Object.assign({ client: clientSlug }, row, json.post && typeof json.post === 'object' ? json.post : {});
                 const existingIndex = calState.posts.findIndex(item => item && item.id === cardId);
                 if (existingIndex >= 0) calState.posts[existingIndex] = Object.assign({}, calState.posts[existingIndex], savedPost);
                 else calState.posts.push(savedPost);

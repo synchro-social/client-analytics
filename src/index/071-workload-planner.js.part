@@ -25,7 +25,11 @@ import { _svLoadingSkeletonHtml } from './133-core-loading-skeletons.js';
         if (!/^\d{4}-\d{2}-\d{2}$/.test(dueDate)) return '';
         const today = String(todayISO || wlWorkloadTodayISO()).slice(0, 10);
         const suggested = wlSubWorkingDays(dueDate, 1);
-        return suggested < today ? today : suggested;
+        if (suggested >= today) return suggested;
+        // On a weekend, work due on the next working day waits there: the board opens on the coming week, so on the
+        // Saturday itself nobody saw it, and the Monday looked free.
+        const workday = wlIsWorkingDay(today) ? today : wlAddWorkingDays(today, 1);
+        return dueDate >= workday ? workday : today;
     }
     function wlAutoPlacementDate(sub) {
         const placed = String(wlState.autoPlacementByIssueId.get(String(sub && sub.id || '')) || '').slice(0, 10);

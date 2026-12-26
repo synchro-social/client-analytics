@@ -240,7 +240,7 @@ process.on('exit', c => { if (!finished && c === 0) { console.log('FAIL  the sui
 
   // --- 13. Clients: a save that lands after another client was opened is still adopted
   try {
-    const env = { replaced: [], toasts: [], paints: 0 };
+    const env = { replaced: [], toasts: [], paints: 0, dropped: [] };
     let answer;
     const state = { edit: { slug: 'fixtureclient', saving: false } };
     const saving = new Function('env', 'state', 'pending', `
@@ -255,6 +255,8 @@ process.on('exit', c => { if (!finished && c === 0) { console.log('FAIL  the sui
       const _caLoadHistory = () => {};
       const showToast = text => env.toasts.push(text);
       const CA_FIELD_LABELS = {};
+      const _caDraftKey = slug => [slug];
+      const _svDraftClear = slug => env.dropped.push(slug);
       ${liftAsync('_caEditSave')}
       return _caEditSave();
     `)(env, state, new Promise(resolve => { answer = resolve; }));
@@ -264,6 +266,7 @@ process.on('exit', c => { if (!finished && c === 0) { console.log('FAIL  the sui
     await saving;
     ok(env.replaced.length === 1 && env.replaced[0].updated_at === 'T1', 'Clients: the saved row is taken even though the form is gone');
     ok(env.toasts.join() === 'Saved', 'Clients: and the person is told it saved');
+    ok(env.dropped.join() === 'fixtureclient', 'Clients: and what was kept of it in this browser is dropped');
   } catch (e) { ok(false, 'this block could not run: ' + String(e && e.message || e).slice(0, 120)); }
 
   finished = true;

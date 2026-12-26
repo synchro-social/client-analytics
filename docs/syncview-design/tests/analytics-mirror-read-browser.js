@@ -172,6 +172,8 @@ async function staffScenario(browser, origin, name, flag, efMode, opts = {}) {
       if (flag === 'unreadable' && /analytics_mirror_read_enabled/.test(decodeURIComponent(u.search))) return json({}, 500);
       const rows = [];
       if (flag && /analytics_mirror_read_enabled/.test(decodeURIComponent(u.search))) rows.push({ key: 'analytics_mirror_read_enabled', value: flag });
+      // Staff read the numbers only while Analytics is shown (hidden: test/hidden-numbers-and-kept-edits-browser.js).
+      if (/analytics_hidden/.test(decodeURIComponent(u.search))) rows.push({ key: 'analytics_hidden', value: { hidden: false } });
       return json(rows);
     }
     if (/\/rest\/v1\//.test(u.pathname)) return json([]);

@@ -35,7 +35,7 @@ function harness(opts = {}) {
     clientMap: { [CLIENT]: { client_name: CLIENT } },
     _clientEssentialsLoad: { promise: null, status: 'idle', run: null },
     _analyticsMirrorRead: async () => opts.mirror || null, _analyticsStaffMirrorRead: async () => opts.staff || null,
-    _analyticsRosterFromDatabase: async () => !!opts.roster,
+    _analyticsRosterFromDatabase: async () => !!opts.roster, _analyticsNumbersUnused: async () => !!opts.unused,
     _analyticsCacheRead: () => (opts.noSaved ? null : plain(saved)),
     _analyticsFp: parts => JSON.stringify(parts), wlLearnClientIds() {}, wlMergeClientsFromSheet() {}, svAreaApi: () => null,
     _calFollowClientId() {}, _sxrFollowClientId() {}, _tplFollowClientId() {},
@@ -157,6 +157,13 @@ function harness(opts = {}) {
     assert.deepStrictEqual(rStaff.bodies, ['metrics']);
     assert.deepStrictEqual(Object.keys(rStaff.ctx.clientMap), ['Database Client']);
     assert.deepStrictEqual(rStaff.writes, [{ metrics: METRICS, clients: DB_CLIENTS }]);
+  });
+  const rUnused = harness({ roster: true, unused: true, staff: { metrics: null, clients: DB_CLIENTS } });
+  await rUnused.ctx.fetchEssentials();
+  check('Analytics hidden: the client list applies and is saved, and no Sheet is read', () => {
+    assert.strictEqual(rUnused.calls.length, 0);
+    assert.deepStrictEqual(Object.keys(rUnused.ctx.clientMap), ['Database Client']);
+    assert.deepStrictEqual(rUnused.writes, [{ metrics: '', clients: DB_CLIENTS }]);
   });
   const rSaved = harness({ roster: true });
   await rSaved.ctx.fetchEssentials();

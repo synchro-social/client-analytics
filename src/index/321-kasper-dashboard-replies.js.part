@@ -162,6 +162,9 @@ import { svTrialFromSave, svTrialOnChange } from './189-trial-reels-card.js';
             const h = decodeURIComponent(svRoute.hash().replace('#', ''));
             if (h.startsWith('kasper/')) _kAddrSub = _kasperResolveSubtab(h.slice('kasper/'.length));
         } catch (e) {}
+        // The Review Session's own address (/kasper/review/<card>, Kasper's ping) reads /kasper once it is open, so
+        // here it looked like a plain open and the saved section came up instead of the card (26 Dec 2026).
+        if (!_kAddrSub) _kAddrSub = _kasperState.addressTab;
         const _kSavedSub = _kAddrSub ? '' : localStorage.getItem(KASPER_SUBTAB_KEY);
         const _kSavedKey = _kSavedSub ? _kasperResolveSubtab(_kSavedSub) : '';
         if (_kAddrSub) _kasperState.tab = _kAddrSub;

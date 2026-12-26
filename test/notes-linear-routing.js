@@ -69,13 +69,17 @@ ok(/_calComposeComp = _calComposeCompOf\(calState\.posts\.find\(p => p\.id === p
 
 // ---- 4) the parts a new note can be about (OPEN_REPAIRS 733) ----
 // A Video or Thumbnail with no work item and no file of its own is not on the post, so it is not offered.
-const offer = new Function('_calComponentsFor', 'CAL_COMPONENTS', '_calCompLinked', 'svTrialNotesLetter',
+const offerFor = client => new Function('_calComponentsFor', 'CAL_COMPONENTS', '_calCompLinked', 'svTrialNotesLetter', '_isClientLink', '_calNormStatus',
   grabFunc('_calComposeCompsFor') + grabFunc('_calComposeCompOf') + '; return { list: _calComposeCompsFor, pick: _calComposeCompOf };')(
   () => ['video', 'graphic', 'caption'], ['video', 'graphic', 'caption'],
   (post, c) => !!(c === 'graphic' ? post.graphic_deliverable_id : c === 'video' ? post.video_deliverable_id : true),
-  post => post.trial || '');
+  post => post.trial || '', client, s => s);
+const offer = offerFor(false), offerClient = offerFor(true);
 const pictures = { graphic_deliverable_id: 'del_g', thumbnail_url: 'https://media.fixture.test/folder' };
 ok(offer.list(pictures).join() === 'graphic,caption', "a post with no video (no work item, no file) offers Thumbnail and Caption");
+const oldVideo = Object.assign({ video_deliverable_id: 'del_v', video_status: 'N/A' }, pictures);
+ok(offerClient.list(oldVideo).join() === 'graphic,caption' && offer.list(oldVideo).join() === 'video,graphic,caption', "a client is never offered a part marked N/A; the team still is");
+ok(offerClient.list(Object.assign({}, oldVideo, { graphic_status: 'N/A', caption_status: 'N/A' })).length === 3, "a post with every part at N/A still leaves the client a part to write about");
 ok(offer.pick(pictures, 'video') === 'graphic', "and a note aimed at its video goes to the first part it has");
 ok(offer.list({ video_deliverable_id: 'del_v', graphic_deliverable_id: 'del_g' }).join() === 'video,graphic,caption', "a post with both work items offers all three");
 ok(offer.list({ asset_url: 'https://f.io/x', thumbnail_url: 'https://media.fixture.test/t.png' }).join() === 'video,graphic,caption', "media with no work item is still offered (a card from before work items)");

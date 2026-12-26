@@ -2330,7 +2330,10 @@ import { svWhoPaint } from './199-who-has-it.js';
             if (String((c === 'graphic' ? post.thumbnail_url : post.asset_url) || '').trim()) return true;
             try { return c === 'video' && !!svTrialNotesLetter(post); } catch (e) { return false; }
         });
-        return offered.length ? offered : comps;
+        // A client is never asked about a part marked N/A, as on the review page: a carousel can keep a video's work item
+        // or old link, and "Request a change" then reopened the video instead of the pictures.
+        const live = _isClientLink ? offered.filter(c => _calNormStatus(post[c + '_status'] || '') !== 'N/A') : offered;
+        return live.length ? live : offered.length ? offered : comps;
     }
     // The part the next new note is about: the one picked, when this card offers it; else the first it offers.
     function _calComposeCompOf(post, picked) {
@@ -4181,7 +4184,7 @@ import { svWhoPaint } from './199-who-has-it.js';
                 <span class="cal-cm-audience-cap">This is a…</span>
                 <div class="cal-cm-aud-seg">
                     <button type="button" class="cal-cm-aud-btn${!_calComposeIsTweak ? ' is-active' : ''}" data-tweak="0" onclick="_calSetComposeIsTweak(false)" data-tip="Ask or comment. This doesn’t change the status.">Comment</button>
-                    <button type="button" class="cal-cm-aud-btn${_calComposeIsTweak ? ' is-active' : ''}" data-tweak="1" onclick="_calSetComposeIsTweak(true)" data-tip="Ask for tweaks. Moves the card to Tweaks Needed.">Request a change</button>
+                    <button type="button" class="cal-cm-aud-btn${_calComposeIsTweak ? ' is-active' : ''}" data-tweak="1" onclick="_calSetComposeIsTweak(true)" data-tip="Your team makes the change and sends it back to you.">Request a change</button>
                 </div>
             </div>`
             : '';
@@ -5198,7 +5201,7 @@ function _calCaptionEditBodyHtml(c) {
         svCalNotesStep, svCardNotesIntent
     });
 export {
-  _calAskChange,
+  _calStaffNameById, _calAskChange,
   closeCalComments, closeCalPreview, _calPreviewBarHtml, _calPreviewSync, _calPreviewTile, openCalComments, svCalReviewApproveKeeping, svCalResolveVersionTweaks,
   _CAL_LOCK_ICO, _calOpenCommentCount, _calCommentSendPending, _calFindCompForCommentId,
   CAL_REPLY_DRAFT_MAX, REVIEW_APPROVE_DRAFT_TITLE, _calApplyAutoStatus, _calApprovalBadgeCount,

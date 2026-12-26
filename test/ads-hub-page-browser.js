@@ -87,6 +87,18 @@ const text = (page, sel) => page.locator(sel).first().innerText();
   const hubServer = await serve(); BASE = hubServer.base;
   const browser = await chromium.launch(process.env.PW_CHROMIUM ? { executablePath: process.env.PW_CHROMIUM } : {});
   try {
+    // ---- Back, Forward and a typed address stay inside the Hub ----
+    {
+      const { ctx, page } = await open(browser, {});
+      const at = () => page.evaluate(() => document.title + ' ' + location.hash + ' ' + [...document.querySelectorAll('.ah-nav.on')].map(b => b.dataset.id));
+      const lands = async (label, id) => { await page.waitForTimeout(250); const now = await at(); ok(new RegExp('^' + label + ' .*#ads/' + id + ' ' + id + '$', 'i').test(now), label + ': title, address and menu agree (' + now + ')'); };
+      await page.click('.ah-nav[data-id="dashboard"]'); await page.click('.ah-nav[data-id="analysis"]'); await page.click('.ah-nav[data-id="analysis"]');
+      await page.goBack(); await lands('Dashboard', 'dashboard');
+      await page.goBack(); await lands('Insights', 'insights');
+      await page.goForward(); await lands('Dashboard', 'dashboard');
+      await page.evaluate(() => { location.hash = '#ads/analysis'; }); await lands('Analysis', 'analysis');
+      await ctx.close();
+    }
     // ---- 1 and 2: Insights ----
     {
       const { ctx, page, errors, state } = await open(browser, {});

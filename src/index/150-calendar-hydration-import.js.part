@@ -1963,6 +1963,8 @@ import { svArxMissing } from './186-archived-restore.js';
                 // a real server read or save echo — never by an optimistic
                 // local write — so it always reflects what this browser last
                 // saw the sheet contain.
+                // A card made here was kept without its client (until 26 Dec 2026), and this device's copy wins a tie.
+                if (!winner.client && fp.client) winner.client = fp.client;
                 winner._baseAt = fp.updated_at || '';
                 // Pin a just-applied / in-flight drag's order_index over a
                 // reload that raced the reorder write — the fetched row can
