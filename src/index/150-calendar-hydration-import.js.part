@@ -1359,7 +1359,9 @@ import { svArxMissing } from './186-archived-restore.js';
                 // the FIRST subscribe — the load that opened this channel
                 // is already current.
                 _calV2RetryAttempt = 0;
-                if (_calV2SubscribedOnce) _calV2OnRealtimeChange(slug, lease);
+                // The new phone interface asks on the first one too: that load left the server before this channel was open, and
+                // what a teammate changed in between is in neither.
+                if (_calV2SubscribedOnce || globalThis.svPhoneNew?.()) _calV2OnRealtimeChange(slug, lease);
                 _calV2SubscribedOnce = true;
             } else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT' || status === 'CLOSED') {
                 console.warn('[Calendar v2] realtime status:', status);
