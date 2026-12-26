@@ -52,7 +52,7 @@ function madeUp() {
     id: '00000000-0000-4000-8000-0000000000' + String(i).padStart(2, '0'), name: 'Made-up Lead ' + i, group: groups[i % 3], step: i % 6, came: day(400 + i), value: i % 6 === 5 ? 3000 : null, client: i === 5 ? 'made-up-1' : null,
     story: [[day(400 + i), 'Filled in the form', '<b>Made-up</b> answer', ''], [day(405 + i), 'Had the call', '', 'https://example.invalid/call']],
   }));
-  return { today, clients, leads, paid_by_month: { [day(300).slice(0, 7)]: 5000, [day(400).slice(0, 7)]: 7500 }, managers, groups, first_day: day(0), payments_from: day(300), payments_to: day(520), videos_from: day(460) };
+  return { today, clients, leads, paid_by_month: { [day(300).slice(0, 7)]: 5000, [day(400).slice(0, 7)]: 7500 }, managers, groups, first_day: day(0), unplaced_by_month: { [day(400).slice(0, 7)]: 750 }, payments_from: day(300), payments_to: day(520), videos_from: day(460) };
 }
 
 let checks = 0; const failures = [];
@@ -153,6 +153,36 @@ async function run(browser, origin, viewport, on) {
   await page.setViewportSize(viewport); await page.waitForTimeout(150);
   await page.locator('[data-hub-number="money"]').click(); await page.mouse.move(2, 2); await page.waitForTimeout(120); await shoot('money');
   await page.locator('[data-hub-number="videos"]').click(); await page.waitForTimeout(120); await shoot('videos');
+  // Money: a month opens the list of who paid, and every current client has the day of their last payment.
+  if (!arg('data')) {
+    const written = async () => page.evaluate(async () => { const out = [], real = CanvasRenderingContext2D.prototype.fillText; CanvasRenderingContext2D.prototype.fillText = function (s, x, y) { const w = this.measureText(s).width; out.push({ s, x: this.textAlign === 'right' ? x - w : x, w, y }); return real.apply(this, arguments); }; window.dispatchEvent(new Event('resize')); await new Promise(r => setTimeout(r, 150)); CanvasRenderingContext2D.prototype.fillText = real; return out; });
+    await page.locator('[data-hub-range="0"]').click(); await page.locator('[data-hub-number="money"]').click(); await page.mouse.move(2, 2); await page.waitForTimeout(550);
+    const w = await written(), head = w.find(q => q.s === 'Last paid'), names = w.filter(q => /^Made-up Client/.test(q.s) || /^Made-up/.test(q.s) && q.x === 0), right = w.filter(q => head && q.x > head.x - 30 && q !== head);
+    expect(head && head.x + head.w <= box.width && right.filter(q => q.s === 'No record').length > 0 && right.some(q => /^[A-Z][a-z]{2} \d+$/.test(q.s)) && names.length > 0, label + ': the last paid column has a day, or says there is no record');
+    expect(!w.some(q => q !== head && head && Math.abs(q.y - head.y) < 4 && q.x + q.w > head.x), label + ': no date of the timeline runs into the column title');
+    const dayX = async (want, reach) => { for (let x = box.width * 0.32; x < box.width - 40; x += reach) { await page.mouse.move(box.x + x, box.y + 60); await page.waitForTimeout(25); if (want.test(await top())) return x + reach; } return 0; };
+    const x = await dayX(/paid in February(?! 2025)/, phone ? 2 : 6); expect(x > 0, label + ': February is on screen');
+    await page.mouse.click(box.x + x, box.y + 20); await page.waitForSelector('#crmHubSide .crm-hub-paid');
+    const list = await page.locator('#crmHubSide').innerText();
+    expect(/^Close\s+\$7,500\n/.test(list) && /February 2026, 5 clients paid/.test(list) && (list.match(/\$1,500/g) || []).length === 5 && /Not matched to a client\s+\$750/.test(list), label + ': a click above a month, however short its bar, lists who paid and what could not be matched (' + list.replace(/\n/g, ' ') + ')');
+    await page.mouse.move(2, 2); await shoot('month');
+    await page.locator('[data-hub-manager]').first().click();
+    const mine = await page.locator('#crmHubSide').innerText();
+    expect(/^Close\s+\$4,500\n/.test(mine) && /3 clients with Manager One paid/.test(mine) && !/Not matched/.test(mine), label + ': with a manager picked the month is only their clients (' + mine.replace(/\n/g, ' ') + ')');
+    await page.locator('#crmHubSide [data-hub-client]').first().click(); await page.waitForSelector('#crmHubTop h1');
+    await page.keyboard.press('Escape'); await page.waitForSelector('#crmHubSide .crm-hub-paid'); expect(true, label + ': back from a client on the list, the list is still open');
+    await page.locator('#crmHubSide [data-hub-close]').click(); expect(await page.locator('#crmHubSide').isHidden(), label + ': Close closes the list');
+    // The top numbers are the picked manager's.
+    await page.mouse.move(2, 2); await page.waitForTimeout(120); await shoot('manager');
+    expect(/^10\nclients with Manager One/.test(await top()), label + ': the top numbers are the picked manager\u2019s (' + (await top()).replace(/\n/g, ' ') + ')');
+    await move(0.6, 60); expect(/of Manager One\u2019s clients on /.test(await top()), label + ': and say whose they are on an earlier day');
+    await page.locator('[data-hub-manager]').first().click(); await page.mouse.move(2, 2); await page.waitForTimeout(120);
+    expect(/^20\nclients\n/.test(await top()), label + ': letting go of the manager brings everybody back');
+    // Another number closes the list; so does Escape.
+    const x2 = await dayX(/paid in February(?! 2025)/, phone ? 2 : 6); await page.mouse.click(box.x + x2, box.y + 60); await page.waitForSelector('#crmHubSide .crm-hub-paid');
+    await page.keyboard.press('Escape'); expect(await page.locator('#crmHubSide').isHidden(), label + ': Escape closes the list');
+    await page.locator('[data-hub-range="730"]').click(); await page.waitForTimeout(550);
+  }
   await page.locator('[data-hub-number="clients"]').click();
   const m1 = page.locator('[data-hub-manager]').first(); await m1.click();
   expect(await m1.getAttribute('aria-pressed') === 'true', label + ': a manager can be picked out'); await m1.click();

@@ -473,6 +473,12 @@ block in the person panel.
   was added, marked "added"), deal value, where the lead came from, the SMM (from
   the roster managers table, the same source `roster-read` serves), whole months
   with us (to now for current, to the last update for past), and the linked lead.
+  Since 26 Dec 2026 the page shows `started_at` instead of the signed date, and the months
+  count from it: the same start (and leaving day) as the client timeline at `/crm`, from
+  `clientSpans` in `crm-hub-core.mjs`, marked "around" when the day is not exact and "added"
+  when nothing better is on record. No stored date was changed: `signed_at` and `signed_kind`
+  are still in the answer as they were, so putting the old dates back is taking `spans` out
+  of the `buildClients` call.
   It also returns `unlinked_won`: won leads with no client, for linking by hand.
 - **Page**: the Clients tab has the Leads table look with two folding sections;
   a column title sorts; a row opens the linked lead, or offers "Link to a lead"

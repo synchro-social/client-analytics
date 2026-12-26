@@ -508,7 +508,7 @@ function clientsFixture() {
     current: [
       row('client-a', 'Alpha Studio', 'current', { deal_value: 4000, source: 'doctors-ad', lead_type: 'ad_lead', smm: 'Made Up Manager', months: 4, person_id: '00000000-0000-4000-8000-000000000004' }),
       row('client-b', 'Beta Works', 'current', { signed_at: '2026-10-01T00:00:00Z', signed_kind: 'added', months: 2 }),
-      row('client-d', 'Delta Group', 'current', { signed_at: '2026-05-01T00:00:00Z', deal_value: 2500, lead_type: 'referral', smm: 'Another Manager', months: 7, person_id: '00000000-0000-4000-8000-000000000003' }),
+      row('client-d', 'Delta Group', 'current', { signed_at: '2026-05-01T00:00:00Z', started_at: '2025-03-09', started_kind: 'around', deal_value: 2500, lead_type: 'referral', smm: 'Another Manager', months: 7, person_id: '00000000-0000-4000-8000-000000000003' }),
     ],
     past: [row('client-c', 'Gamma Group', 'past', { signed_at: '2026-01-01T00:00:00Z', signed_kind: 'added', lead_type: 'referral', months: 6 })],
     unlinked_won: [{ id: '00000000-0000-4000-8000-0000000000a1', name: 'Won Person One', state_version: 3 }, { id: '00000000-0000-4000-8000-0000000000a2', name: 'Another Winner', state_version: 1 }],
@@ -566,12 +566,14 @@ async function runClients(browser, origin, viewport) {
   await page.waitForSelector('#crmClients .crm-cl-row');
   expect(/[?&]v=clients/.test(page.url()), label + ': the Clients tab has its own address (' + page.url() + ')');
   const heads = await page.locator('#crmClients .crm-cl .crm-col-btn').allInnerTexts();
-  expect(heads.join() === 'Name ↑,Signed,Deal value,Where they came from,SMM,Months with us' || heads.join() === 'Name,Signed,Deal value,Where they came from,SMM,Months with us', label + ': the columns are Name, Signed, Deal value, Where they came from, SMM, Months with us (' + heads.join() + ')');
+  expect(heads.join() === 'Name ↑,Started,Deal value,Where they came from,SMM,Months with us' || heads.join() === 'Name,Started,Deal value,Where they came from,SMM,Months with us', label + ': the columns are Name, Started, Deal value, Where they came from, SMM, Months with us (' + heads.join() + ')');
   const secs = await page.locator('#crmClients .crm-stage-name').allInnerTexts();
   expect(secs.join() === 'Current,Past', label + ': two sections, Current and Past');
   const names = () => page.locator('#crmClients [data-crm-clsec="current"] .crm-cl-row .crm-lead-name').allInnerTexts();
   expect((await names()).join() === 'Alpha Studio,Beta Works,Delta Group', label + ': Current starts in name order');
   expect(/added/.test(await page.locator('[data-crm-client="client-b"]').innerText()) && !/added/.test(await page.locator('[data-crm-client="client-a"]').innerText()), label + ': a client with no signed date shows "added" beside the day it was added');
+  const started = await page.locator('[data-crm-client="client-d"] .crm-cl-signed').innerText();
+  expect(/2025/.test(started) && /9/.test(started) && /around/.test(started), label + ': the start is the client timeline\u2019s day, and says when it is not exact (' + started + ')');
   const sortBtn = async (k) => { await page.locator('#crmClients [data-crm-clcol="' + k + '"]').click(); };
   await sortBtn('value');
   expect((await names()).join() === 'Delta Group,Alpha Studio,Beta Works', label + ': clicking Deal value sorts low to high, blanks last (' + (await names()).join() + ')');
