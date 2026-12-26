@@ -213,15 +213,16 @@ import { svpRimSet } from './450-phone-menu.js';
     /* How high it stands, in px, or a function that measures it ([how high, where it ends on the right] when it may not stand in the middle). Measured only when there is one (040 tells 'toast'), once per picture on screen, and written
        on its own box: a value on the whole page makes a slow phone work out the whole page again. */
     let _svpTb = 92, _svpTbRaf = 0;
-    /* With a sheet or a page on top it stands just above that sheet, or above the line at the foot of that page; else where the screen itself says. */
+    /* With a sheet or a page on top it stands just above that sheet, or above the line at the foot of that page; else where the screen itself says.
+       The foot of a page is what comes under the part that scrolls: a box to write in, Save, Send. */
     const _svpToastY = box => {
         const el = _svpLayers.at(-1)?.el, root = svpRoot();
         if (!el?.matches('.svp-sheet, .svp-page')) return typeof _svpTb === 'function' ? _svpTb() : _svpTb;
-        const foot = el.matches('.svp-sheet') ? el : svpAll(':scope > :is(.svp-foot, .svp-cmp)', el).find(x => x.offsetHeight), safe = parseFloat(getComputedStyle(svpOne('.svp-bar', root) || root).marginBottom) - 12 || 0;
+        const foot = el.matches('.svp-sheet') ? el : svpAll(':scope > :is(.svp-scroll, textarea) ~ *', el).find(x => x.offsetHeight), safe = parseFloat(getComputedStyle(svpOne('.svp-bar', root) || root).marginBottom) - 12 || 0;
         const y = Math.max(0, innerHeight - root.getBoundingClientRect().bottom) + (foot ? root.clientHeight - foot.offsetTop - safe + 10 : 18);
         return Math.round(Math.min(y, innerHeight - safe - box.offsetHeight - 10));
     };
-    const _svpToastPut = () => { _svpTbRaf ||= requestAnimationFrame(() => { _svpTbRaf = 0; const all = document.querySelectorAll('body > .sv-toast'); if (!all.length) return; const [y, end] = [_svpToastY(all[all.length - 1])].flat(); all.forEach(el => _svpToastTo(el, y + 'px', end)); }); };
+    const svpToastPut = () => { _svpTbRaf ||= requestAnimationFrame(() => { _svpTbRaf = 0; const all = document.querySelectorAll('body > .sv-toast'); if (!all.length) return; const [y, end] = [_svpToastY(all[all.length - 1])].flat(); all.forEach(el => _svpToastTo(el, y + 'px', end)); }); };
     /* A message that can be seen never jumps to another place: it fades out where it is and in again there. One that is
        leaving stays where it is. Only beside a panel under the finger does it go along (with). */
     let _svpTbWith = false;
@@ -237,11 +238,11 @@ import { svpRimSet } from './450-phone-menu.js';
         const out = el._svpAway = svpMove(el, [{ opacity: 1 }, { opacity: 0 }], 120);
         out.finished.then(() => {
             if (el !== _toastEl) return;
-            el.style.removeProperty('--svp-tb'); el._svpAway = null; _svpToastPut();
+            el.style.removeProperty('--svp-tb'); el._svpAway = null; svpToastPut();
             requestAnimationFrame(() => svpMove(el, [{ opacity: 0 }, { opacity: 1 }], 160).finished.then(a => { a.cancel(); out.cancel(); }));
         });
     }
-    const svpToastAt = (at, along = false) => { _svpTb = at; _svpTbWith = along; _svpToastPut(); };
+    const svpToastAt = (at, along = false) => { _svpTb = at; _svpTbWith = along; svpToastPut(); };
 
     /* ---- layers: sheets and pages. Only the top one can be used; phone Back closes it first (003). ---- */
     const _svpLayers = [];
@@ -263,7 +264,7 @@ import { svpRimSet } from './450-phone-menu.js';
             el.dataset.gone = ''; if (scrim) scrim.dataset.gone = '';
             const i = _svpLayers.indexOf(layer);
             if (i >= 0) _svpLayers.splice(i, 1);
-            _svpInert(); _svpToastPut();
+            _svpInert(); svpToastPut();
             const gone = () => { el.remove(); scrim?.remove(); };
             const end = closing(how, slid);
             if (slid) gone(); else Promise.resolve(end).then(gone, gone);
@@ -271,7 +272,7 @@ import { svpRimSet } from './450-phone-menu.js';
         };
         layer.close = () => { if (layer.open) window.svpStep.close(layer.step); };
         _svpLayers.push(layer);
-        _svpInert(); _svpToastPut();
+        _svpInert(); svpToastPut();
         window.svpStep.open(layer.step, at);
         return layer;
     }
@@ -505,7 +506,7 @@ import { svpRimSet } from './450-phone-menu.js';
         for (const fn of _svpHeard) fn(kind, data);
         const of = { cal: 'calendar', save: 'calendar', notes: 'calendar', today: 'today', msg: 'messages', kasper: 'kasper' }[kind];
         if (kind === 'open') return !!(_svpViews[_svpHere]?.open && document.documentElement.classList.contains('svp-own') && (_svpViews[_svpHere].open(data.pid), true));
-        if (kind === 'toast') { const say = data?.querySelector('.sv-toast-msg'); if (say && /[^.]\.$/.test(say.textContent)) say.textContent = say.textContent.slice(0, -1); _svpToastPut(); return false; }      // no message ends with a full stop
+        if (kind === 'toast') { const say = data?.querySelector('.sv-toast-msg'); if (say && /[^.]\.$/.test(say.textContent)) say.textContent = say.textContent.slice(0, -1); svpToastPut(); return false; }      // no message ends with a full stop
         if (kind === 'ask' && data.said) return true;   // said on the screen itself already (435)
         if (kind === 'ask') return !!_svpViews[_svpHere]?.ask && document.documentElement.classList.contains('svp-own') && _svpViews[_svpHere].ask(data) !== false;
         if (kind === 'again') { if (_svpHere) window.svpStep.held(svpAgain()); return false; }
@@ -535,6 +536,7 @@ import { svpRimSet } from './450-phone-menu.js';
         if (up) { de.style.setProperty('--svp-h', vv.height + 'px'); de.style.setProperty('--svp-y', vv.offsetTop + 'px'); }
         else { de.style.removeProperty('--svp-h'); de.style.removeProperty('--svp-y'); }
         de.classList.toggle('svp-typing', typing && (up || innerHeight < 520));
+        svpToastPut();
     }
     let _svpWired = false;
     function _svpWire() {
@@ -619,4 +621,4 @@ import { svpRimSet } from './450-phone-menu.js';
         else if (document.getElementById('content')?.childElementCount) navTo(currentNav, false);
     }
     svAreaRegister('phone', { start: _svpStart, stop: _svpStop });
-export { SVP_ICON, SVP_MON, _svpBarOn, _svpInert, _svpLayers, _svpRoute, _svpViews, _svpWide, svpAll, svpAsk, svpAskWho, svpAt, svpBack, svpBars, svpCalm, svpDayWords, svpEsc, svpFinger, svpFogOn, svpGo, svpGoAdmin, svpGoes, svpHang, svpHead, svpHere, svpIcon, svpIso, svpLayer, svpMove, svpNow, svpOn, svpOne, svpPace, svpPage, svpParts, svpPicFit, svpPicIn, svpPicUrl, svpPost, svpPull, svpRatio, svpReal, svpRolls, svpRoot, svpSay, svpSettle, svpSheet, svpShown, svpSkin, svpSoft, svpStopped, svpTabIn, svpTabTo, svpTag, svpToDo, svpToastAt, svpView, svpWhen };
+export { SVP_ICON, SVP_MON, _svpBarOn, _svpInert, _svpLayers, _svpRoute, _svpViews, _svpWide, svpAll, svpAsk, svpAskWho, svpAt, svpBack, svpBars, svpCalm, svpDayWords, svpEsc, svpFinger, svpFogOn, svpGo, svpGoAdmin, svpGoes, svpHang, svpHead, svpHere, svpIcon, svpIso, svpLayer, svpMove, svpNow, svpOn, svpOne, svpPace, svpPage, svpParts, svpPicFit, svpPicIn, svpPicUrl, svpPost, svpPull, svpRatio, svpReal, svpRolls, svpRoot, svpSay, svpSettle, svpSheet, svpShown, svpSkin, svpSoft, svpStopped, svpTabIn, svpTabTo, svpTag, svpToDo, svpToastAt, svpToastPut, svpView, svpWhen };

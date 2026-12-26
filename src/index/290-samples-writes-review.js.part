@@ -65,7 +65,7 @@ import {
   _kasperLocalFlagLive, _kasperResumeSourceRepairs, _kasperSamplesMerged, _kasperSetSaveAlert, _kasperState, _kasperUrgentSupersedes
 } from './305-core-kasper-shared.js';
 import { _kasperCardBusy, _kasperNotTheirs, _kasperSend } from './306-core-kasper-presses.js';
-import { _sxrKasperPressDone, _sxrKasperPressKeep } from './291-core-kasper-sample-presses.js';
+import { _sxrKasperPressDone, _sxrKasperPressKeep, _sxrPressReadSample } from './291-core-kasper-sample-presses.js';
 import { _kasperRefreshTabCounts } from './322-core-kasper-tab-counts.js';
 import { svRsKasperOn } from './188-review-stage-switch.js';
     /* RETIRED 2026-09-22 (B1 order row 5, OPEN_REPAIRS 239):
@@ -148,7 +148,7 @@ import { svRsKasperOn } from './188-review-stage-switch.js';
         const run = async () => {
             return _writeUiGatewayWithRepair({
                     surface: 'sxr', operation: 'status', team: _writeUiTeam(component), issue: url,
-                    nativeId, status: nativeStatus,
+                    nativeId, status: nativeStatus, expectedStatus: _writeUiNativeStatus(meta && meta.expectedStatus || ''),
                     sourceEditedAt: meta && meta.sourceEditedAt,
                     requestId: _writeUiIntentId('sxr', 'status', [meta && meta.post && meta.post.id, component, nativeStatus, meta && meta.sourceEditedAt || Date.now()])
                 }, repair);
@@ -1795,6 +1795,7 @@ import { svRsKasperOn } from './188-review-stage-switch.js';
            check is the only guard Samples has. The compare-and-write is still two requests,
            so a change landing between them is not caught; closing that needs the server. */
         const statusKey = comp + '_status';
+        const phoneUndo = !!(press && press.act === 'undo' && globalThis.svPhoneNew?.());   // 460 says how it ended
         /* The part he decides is unchanged, but the OTHER part may have moved since his screen
            loaded (Codex P1 on PR 1916), or while a save that got no answer waited to go again. His
            patch carries an overall `status` worked out from the stale companion, and would overwrite
@@ -1918,6 +1919,7 @@ import { svRsKasperOn } from './188-review-stage-switch.js';
                         post: p, component: comp, sourceEditedAt: companion ? companion.source_at : pressedAt,
                         clientSlug: it.slug, repairLane: 'kasper-sxr', repairEdits: patch,
                         repairRecord: companion && companion.record,
+                        expectedStatus: phoneUndo ? before[statusKey] : '',
                         deferLegacyUntilSourceSave: true
                     }));
                     deferredLegacyStatus = !!(acknowledgement && (acknowledgement.deferred_until_source_save
@@ -2031,25 +2033,45 @@ import { svRsKasperOn } from './188-review-stage-switch.js';
                 // calendar). Otherwise keep it pinned so he can keep deciding.
                 const stillKasper = SXR_REVIEW_COMPONENTS.some(c => _sxrNormStatus(p[c + '_status'] || '') === 'Kasper Approval');
                 const stillTweaks = _sxrKasperPostHasUnresolvedKasperTweak(p);
+                const undo = entryId => () => _sxrKasperUndoApprove(it, comp, prevStatus, entryId);
+                // The new phone interface says it in its own words, with the sample's name (460).
+                const said = entryId => globalThis.svpTell?.('approved', { id: 's:' + pid, post: p, comps: [comp], undo: undo(entryId) });
                 if (stillKasper || stillTweaks) {
                     // Partial approve — the card stays for the remaining decisions,
                     // but Kasper still gets the confirmation + Undo (the calendar's
                     // toast shows in BOTH branches; without it a partial approve
                     // gave no feedback and no way back).
-                    if (typeof showToast === 'function') showToast(COMP_LABELS[comp] + ' approved. Sent to the client.', { actionLabel: 'Undo', onAction: () => _sxrKasperUndoApprove(it, comp, prevStatus, null) }); (window._svUndoToasts = window._svUndoToasts || {})[pid + '|' + comp] = Array.from(document.querySelectorAll('.sv-toast')).pop() || null;
+                    if (!said(null) && typeof showToast === 'function') showToast(COMP_LABELS[comp] + ' approved. Sent to the client.', { actionLabel: 'Undo', onAction: undo(null) }); (window._svUndoToasts = window._svUndoToasts || {})[pid + '|' + comp] = Array.from(document.querySelectorAll('.sv-toast')).pop() || null;
                     return false;
                 }
                 const entry = _sxrKasperHistoryEntryFromPost(p, it.client, it.slug, new Date().toISOString());
                 _sxrKasperRecordHistory(entry);
-                const removed = it;
                 _sxrKasperState.items = _sxrKasperState.items.filter(x => x.post.id !== pid);
                 _sxrKasperRenderQueue();
-                if (typeof showToast === 'function') showToast(COMP_LABELS[comp] + ' approved. Sent to the client.', { actionLabel: 'Undo', onAction: () => _sxrKasperUndoApprove(removed, comp, prevStatus, entry.id) }); (window._svUndoToasts = window._svUndoToasts || {})[pid + '|' + comp] = Array.from(document.querySelectorAll('.sv-toast')).pop() || null;
+                if (!said(entry.id) && typeof showToast === 'function') showToast(COMP_LABELS[comp] + ' approved. Sent to the client.', { actionLabel: 'Undo', onAction: undo(entry.id) }); (window._svUndoToasts = window._svUndoToasts || {})[pid + '|' + comp] = Array.from(document.querySelectorAll('.sv-toast')).pop() || null;
                 return true;
             });
     }
+    /* How an Undo ended, for the new phone interface (460). `post`: the sample as the server has it, when somebody answered the
+       part first: their answer stays, and with nothing left for him the sample is off his list again. */
+    function _sxrKasperUndid(item, comp, post, more) {
+        const pid = item.post.id, at = post && post[comp + '_status'], notes = post ? _sxrCommentsFor(post, comp).filter(_sxrMsgIsTweak) : [];
+        const stays = post ? [{ comp, client: at === 'Approved' ? !!post['client_' + comp + '_approved_at'] : at === 'Tweaks Needed' && (notes.at(-1) || {}).role === 'client' }] : [];
+        if (post) {
+            if ((_kasperState.saveAlerts || {})[pid]) { delete _kasperState.saveAlerts[pid]; _kasperPersistCache(); }
+            const listed = _sxrKasperFindItem(pid);
+            if (listed) SXR_REVIEW_COMPONENTS.map(c => c + '_status').concat('status').forEach(k => { listed.post[k] = post[k]; });
+            if (!_sxrKasperUndecidedComps(post).length && !_sxrKasperPostHasUnresolvedKasperTweak(post)) _sxrKasperState.items = _sxrKasperState.items.filter(x => x.post.id !== pid);
+            _sxrKasperRenderQueue();
+        }
+        globalThis.svpTell?.('undid', Object.assign({ id: 's:' + pid, post: item.post, comps: post ? [] : [comp], stays }, more));
+    }
     function _sxrKasperUndoApprove(item, comp, prevStatus, entryId, kept) {
         if (!item) return;
+        const phone = !!globalThis.svPhoneNew?.(), listed = _sxrKasperFindItem(item.post.id) || item, statusKey = comp + '_status';
+        // The client's answer came in live: nothing is sent.
+        if (phone && ![prevStatus, 'Client Approval'].includes(listed.post[statusKey])) { _sxrKasperPressDone(kept); return _sxrKasperUndid(item, comp, listed.post, { kept: !!kept }); }
+        const entry = (_sxrKasperState.history || []).find(e => e.id === entryId);
         _sxrKasperState.history = (_sxrKasperState.history || []).filter(e => e.id !== entryId);
         const p = item.post;
         /* The card is NOT set back to prevStatus here. _sxrKasperApplyAndPersist checks the part
@@ -2060,12 +2082,20 @@ import { svRsKasperOn } from './188-review-stage-switch.js';
            check, and repaints. */
         if (!_sxrKasperFindItem(p.id)) _sxrKasperState.items.push(item);
         _sxrKasperRenderQueue();
-        _sxrKasperInTurn(_sxrKasperPressKeep('undo', item, comp, { prev: prevStatus }, kept), p.id, comp, current => {
+        const run = _sxrKasperInTurn(_sxrKasperPressKeep('undo', item, comp, { prev: prevStatus }, kept), p.id, comp, current => {
             current[comp + '_status'] = prevStatus;
             current.status = computeSampleOverallStatus(current);
             return { [comp + '_status']: prevStatus, status: current.status };
         });
-        globalThis.svpTell?.('undone', { id: 's:' + p.id, comps: [comp] });
+        globalThis.svpTell?.('undone', { id: 's:' + p.id, comps: [comp], run });
+        if (phone) return run.then(async () => {
+            const now = _sxrKasperFindItem(p.id) || item;
+            if (now.post[statusKey] === prevStatus) return _sxrKasperUndid(item, comp, null, { kept: !!kept });
+            const post = await _sxrPressReadSample({ slug: item.slug, pid: p.id });
+            if (entry) _sxrKasperState.history = [entry].concat(_sxrKasperState.history || []);
+            if (post && post[statusKey] !== 'Client Approval') return _sxrKasperUndid(item, comp, post, { kept: !!kept });
+            _sxrKasperUndid(item, comp, null, { kept: !!kept, failed: true, gone: post === null, again: () => _sxrKasperUndoApprove(now, comp, prevStatus, entryId) });
+        });
     }
     // Comment — internal-only note. No status change, no Linear ping; the card
     // stays exactly where it is (still awaiting his approval).
@@ -2253,5 +2283,4 @@ export {
   _sxrPushStatusToLinear, _sxrV2DrainPending, _sxrV2EnsureSubscribed, _sxrV2Teardown,
   _writeUiClearSupersededSourceRepair, _writeUiJournalCoversRepairRefs, _writeUiNewSinceRepair, _writeUiJournalFinishing,
   _writeUiReconcileReplayStatus, _writeUiResumeLegacyQueues, _writeUiResumeSourceRepairs,
-  _writeUiSourceRepairSuperseded, _sxrKasperSendUrgentSlack, _sxrKasperReadFresh
-};
+  _writeUiSourceRepairSuperseded, _sxrKasperSendUrgentSlack, _sxrKasperReadFresh, _sxrKasperUndid };

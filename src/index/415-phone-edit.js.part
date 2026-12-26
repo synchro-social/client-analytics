@@ -7,6 +7,7 @@ import { svAlfredStatusList, svCalSamplesOn } from './188-review-stage-switch.js
 import { TRL_ERRORS, TRL_STATUS_REVIEW, _trlFind, _trlFollowed, _trlInherits, _trlPartWord, _trlShape, _trlStatusPickOn, _trlStatusWords, _trlTextPut, _trlTextState, svTrialOffCalendar, svTrialPartPick, svTrialRouted, svTrialVersionsCarryStatus } from './189-trial-reels-card.js';
 import { svTweakKeep, svTweakWords } from './199-ask-tweak.js';
 import { svWhoName, svWhoWaits } from './199-who-has-it.js';
+import { _isClientLink } from './260-production-refresh-boot.js';
 import { SVP_MON, svpAll, svpAt, svpEsc, svpFogOn, svpIcon, svpIso, svpOn, svpOne, svpPage, svpPost, svpSay, svpSheet, svpSkin, svpWhen } from './410-phone-base.js';
 import { svpUrl } from './412-phone-player.js';
 import { svpAskSend, svpBackOn, svpBefore, svpClash, svpFix, svpHearSave, svpInLine, svpKeepEdit, svpKeepNow, svpLanded, svpLetGo, svpMade, svpOf, svpStart, svpStay, svpStillNot, svpTrouble, svpTurn, svpUndoRefused, svpUnsaved, svpVerKey, svpVersionSave, svpWish, svpWrittenDown } from './413-phone-unsaved.js';
@@ -225,7 +226,7 @@ import { svpRvKept } from './460-phone-kasper.js';
             window.svpTell('cal');
             await run;
             if (!await svpLanded(pid)) return;
-            const undo = () => { const n = box(start); if (alt) (_calPendingEdits[pid] ||= {}).caption_alt_platform = svpPost(pid).caption_alt_platform = alt; _calOnFieldInput(n); _calOnFieldBlur(n); window.svpTell('cal'); svpLanded(pid); };
+            const undo = () => { const n = box(start); if (!_isClientLink) _calNoteEditBase(pid, fld, words); if (alt) (_calPendingEdits[pid] ||= {}).caption_alt_platform = svpPost(pid).caption_alt_platform = alt; _calOnFieldInput(n); _calOnFieldBlur(n); window.svpTell('cal'); svpLanded(pid); };
             if (gone && words !== start) svpSay(SVP_FIELD[fld] + (words.trim() ? ' saved' : ' removed') + svpOf(pid), 'Undo', () => svpPost(pid) ? undo() : svpOnClient(client, undo));      // it can come while another client is open
         };
         const free = () => !_calPendingEdits[pid] && !_calSaveInFlight[pid] && !_calConflicts[pid]?.fields[fld] && !_calUnsentFields(pid).includes(fld);

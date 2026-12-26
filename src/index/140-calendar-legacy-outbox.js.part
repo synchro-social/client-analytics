@@ -2231,6 +2231,7 @@ import {
                     issue: url, nativeId,
                     legacyOnly: !!(meta && meta.linearOnly),
                     status: nativeStatus, sourceEditedAt: meta && meta.sourceEditedAt,
+                    expectedStatus: _writeUiNativeStatus(meta && meta.expectedStatus || ''),
                     requestId: _writeUiIntentId('calendar', 'status', [
                         meta && meta.post && meta.post.id, component, nativeStatus,
                         meta && meta.sourceEditedAt || Date.now()

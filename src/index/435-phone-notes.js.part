@@ -13,7 +13,7 @@ import { svReactionsOf } from './197-note-reactions.js';
 import { _prodCanonicalCommentGate, _prodCardCommentsPending, _prodProjectCanonicalCardComments } from './230-production-create-comments.js';
 import { _isClientLink } from './260-production-refresh-boot.js';
 import { _msgCanUse, _msgMark, _msgPaintCounts, _msgState } from './326-core-messages-inbox.js';
-import { svpAll, svpAsk, svpCalm, svpEsc, svpHere, svpIcon, svpOn, svpOne, svpPage, svpPost, svpSay, svpSheet, svpSkin, svpSoft } from './410-phone-base.js';
+import { svpAll, svpAsk, svpCalm, svpEsc, svpHere, svpIcon, svpOn, svpOne, svpPage, svpPost, svpSay, svpSheet, svpSkin, svpSoft, svpToastPut } from './410-phone-base.js';
 import { svpLanded, svpNoRoom, svpTrouble } from './413-phone-unsaved.js';
 import { svpName, svpOwnStatus, svpSetStatus } from './415-phone-edit.js';
     /* THE NEW PHONE INTERFACE: the notes of a post. What still has to change first, then the notes, then what is done.
@@ -171,8 +171,8 @@ import { svpName, svpOwnStatus, svpSetStatus } from './415-phone-edit.js';
     function svpWriteWire(cmp, paint, held) {
         const box = svpOne('textarea', cmp), open = () => { const on = document.activeElement === box || !!box.value.trim() || !!held?.(); if (cmp.classList.contains('is-open') !== on) { cmp.classList.toggle('is-open', on); paint(); } };
         // The keyboard came or went, or the rows around the box changed. The small message stands just above it all (028b).
-        const de = document.documentElement.style, see = new ResizeObserver(() => { svpGrow(box); de.setProperty('--svp-cmp', cmp.offsetHeight + 10 + 'px'); });
-        see.observe(cmp); see.observe(cmp.parentNode); cmp._stop = () => { see.disconnect(); de.removeProperty('--svp-cmp'); };
+        const see = new ResizeObserver(() => { svpGrow(box); svpToastPut(); });       // a message stands above the box
+        see.observe(cmp); see.observe(cmp.parentNode); cmp._stop = () => see.disconnect();
         cmp.addEventListener('mousedown', e => { if (e.target !== box) e.preventDefault(); });   // the keyboard stays while its buttons are used
         box.addEventListener('focus', open);
         box.addEventListener('blur', () => setTimeout(open, 180));

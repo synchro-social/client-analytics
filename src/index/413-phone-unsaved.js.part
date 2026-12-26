@@ -24,7 +24,7 @@ import { svpDayLook, svpDaySend, svpDaysBusy } from './425-phone-month.js';
 import { svpMarkSeen, svpOpenPid } from './430-phone-post.js';
 import { svpOnClient } from './450-phone-menu.js';
 import { svpRvKept, svpSmmTells } from './460-phone-kasper.js';
-import { svpCTaken } from './470-phone-client.js';
+import { svpCDone, svpCLast, svpCTaken } from './470-phone-client.js';
     /* THE NEW PHONE INTERFACE: a change of a post that did not save. The app keeps words that are typed (131) and sends a
        status or a day that a refresh cut off by itself (137). What it lacks is here: every save that leaves is written down on
        this phone, for its person, client and post, until the server has exactly that or the person lets it go. The last thing
@@ -562,7 +562,9 @@ import { svpCTaken } from './470-phone-client.js';
         _svpAskAt[pid] = Date.now();        // the question itself: no message about it as well
         // A caption that went back to the team: a client is not shown its new words to choose between (470).
         const shut = () => _isClientLink && svpClash(pid).caption && _calClientPartLocked(_svpOnShow(pid), 'caption');
-        if (shut()) return svpCTaken(pid, svpClash(pid).caption.mine);
+        const asked = _isClientLink && svpClash(pid).caption;
+        if (shut()) return svpCTaken(pid, svpCLast(pid, true) || asked.mine);
+        if (asked) { asked.mine = svpCLast(pid) || asked.mine; const sent = _calUnsentKeys[pid]?.vals; if (sent) sent.caption = asked.mine; if (!svpClash(pid).caption) { svpCDone(pid); return _calConflictResolve(pid, 'theirs'); } }      // what they wrote last is what is asked about
         const ask = () => { if (shut()) { setTimeout(() => _svpChoose(pid)); return []; } const left = svpUnsaved(pid), now = svpClash(pid, left); all = Object.fromEntries(Object.entries(now).map(([k, c]) => [k, c.theirs])); const e = left?.edits || {}, one = Object.keys(now).find(k => _svpWithSmp(e, k)), rows = Object.keys(now).filter(k => k !== one).map(k => [_svpName(k) || k, _svpWords(k, now[k].mine) + _svpAskSays(left, k), _svpWords(k, now[k].theirs)]); return one ? [['Sample', _svpWords('sample', e.sample), _svpWords(one, now[one].theirs)], ...rows] : rows; };
         // Away from the Calendar nothing newer comes in by itself: the server is asked what it says now.
         const slug = calClientSlug(calState.client), read = Object.keys(svpClash(pid)).filter(k => k in (svpPost(pid) || {}) && k !== 'caption_alt');
@@ -584,6 +586,7 @@ import { svpCTaken } from './470-phone-client.js';
             if (!mine) { if (own.length) svpLetGo(pid, own); keys.forEach(k => _svpAskBack(_svpKeyOf(pid), k)); _svpForget(pid, keys); }
             else if (it) for (const k of keys) it.was[k] = now[k].theirs;                        // seen, and still wanted: another one is asked about again
             if (own.length < keys.length) _calConflictResolve(pid, mine ? 'mine' : 'theirs');
+            if (_isClientLink) svpCDone(pid);
             if (!mine) _svpCalm(pid);
             await _svpIn(pid);
             if (mine && own.length) return svpFix(pid);

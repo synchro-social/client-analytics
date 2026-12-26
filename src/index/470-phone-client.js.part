@@ -1,6 +1,7 @@
 import { hideToast, svArea, svAreaApi, toggleSyncViewTheme } from './040-shared-briefs.js';
 import { _calIsSample, _calNormStatus, _calReadFreshCardStamp } from './120-calendar-flags-write-repair.js';
 import { _calCommentsFor, _calCommentsForView, _calCompLinked, _calIsCollabOn, _calPendingEdits, _calPostInMonthFilter, _calSaveInFlight, _calSetCommentsFor, calClientSlug, calState } from './130-calendar-model-cache.js';
+import { _svDraftClear } from './131-core-html.js';
 import { _calSaveClientFilters, _calSavePrefs } from './134-calendar-prefs-mount.js';
 import { loadCalendarPosts } from './150-calendar-hydration-import.js';
 import { _calClientScrapped, _calClientSees, _calNextBlankId } from './160-calendar-organize-ui.js';
@@ -15,7 +16,7 @@ import { svCarouselFolderOf } from './191-carousel-preview.js';
 import { _calClientScrapAsk, _calClientScrapOffered } from './197-client-scrap.js';
 import { _isClientLink } from './260-production-refresh-boot.js';
 import { SVP_MON, svpAll, svpAsk, svpAt, svpEsc, svpFogOn, svpHere, svpIcon, svpIso, svpOn, svpOne, svpPage, svpParts, svpPicIn, svpPost, svpReal, svpRoot, svpSay, svpSheet, svpTag, svpToastAt, svpView, svpWhen } from './410-phone-base.js';
-import { SVP_ROOM_YES, svpFix, svpLetGo, svpNoRoom, svpRetry, svpRoom, svpRoomFor, svpTrouble } from './413-phone-unsaved.js';
+import { SVP_ROOM_YES, svpClash, svpFix, svpLetGo, svpNoRoom, svpRetry, svpRoom, svpRoomFor, svpTrouble } from './413-phone-unsaved.js';
 import { svpDayPick, svpName } from './415-phone-edit.js';
 import { svpDay, svpOut } from './420-phone-calendar.js';
 import { _svpMonSlide } from './425-phone-month.js';
@@ -217,11 +218,18 @@ import { svpChanged, svpReview } from './455-phone-review.js';
     // The same for one that had waited for the internet (413). Their words stay in the box they were written in.
     function svpCTaken(pid, words) {
         const p = svpPost(pid), key = pid + '|caption-words';
-        _calConflictResolve(pid, 'theirs'); svpLetGo(pid, ['caption']);
+        hideToast(); _calConflictResolve(pid, 'theirs'); svpLetGo(pid, ['caption']);
+        _svDraftClear('cal', calClientSlug(calState.client), pid, 'caption');        // else the app sends them as a note by itself (170), beside this question
         if (_svpC.pen?.pid === pid) return _svpC.pen.moved(p);
         svpCWords(key, words);
         svpCMoved(p, () => words, said => { svpCWords(key, ''); svpSay(said); }, () => svpSay('Your team took this post off your calendar', '', null, 6000));
     }
+    // The words they wrote last in that box, also when an earlier try is what waits: the one question is about these (413), and the box goes for it.
+    function svpCLast(pid, stay) {
+        if (_svpC.pen?.pid === pid && !stay) _svpC.pen.shut();
+        return (svpCWords(pid + '|caption-words') || '').trim();
+    }
+    const svpCDone = pid => svpCWords(pid + '|caption-words', '');
     /* A caption that waits for them: their words and their OK are one answer (170, 190). Anywhere else it is a plain edit.
        Both go with the button only; Back keeps the words on this phone. */
     function svpCWrite(pid) {
@@ -244,12 +252,13 @@ import { svpChanged, svpReview } from './455-phone-review.js';
                 const gone = () => tell('Your team took this post off your calendar, so this was not saved. Your words are kept here.');
                 // A plain edit that waited for the internet can arrive by itself (170).
                 const landed = () => !both && tried === ta.value.trim() && svpCHas(pid, tried);
-                _svpC.pen = { pid, moved, look() { if (!sent && landed()) over(); } };
+                _svpC.pen = { pid, moved, shut: () => layer.close(), look() { if (!sent && landed()) over(); } };
                 go.onclick = async () => {
                     const now = svpPost(pid), words = ta.value.trim();
                     if (sent) return;
                     if (!now) return gone();
                     if (landed()) return over();
+                    if (!both && svpClash(pid).caption) return svpFix(pid);       // an earlier try of these words is asked about already: one question
                     // Back with the team first: its new words are not theirs to see, so there is nothing to look at.
                     if (both ? svpCState(now, 'caption') !== 'wait' : !svpCMayWrite(now)) return moved(now);
                     if (![from, tried].includes(String(now.caption || ''))) { layer.close(); return svpAsk({ title: 'Your team changed the caption too', text: 'They wrote it while you were writing. Your words are kept here.', yes: 'Look at theirs', no: 'Close', act() { (_svpC.one || _svpC.r)?.go(pid, 'caption'); } }); }
@@ -664,4 +673,4 @@ import { svpChanged, svpReview } from './455-phone-review.js';
             else if (a === 'again') { svpAll('.svp-stale', _svpC.root).forEach(x => { x.hidden = true; }); loadCalendarPosts({ background: !!calState.posts.length, skipCache: true }); svpCPaint(); }
         });
     }
-export { svpCTaken };
+export { svpCDone, svpCLast, svpCTaken };

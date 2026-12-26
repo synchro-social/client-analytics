@@ -11,7 +11,7 @@ import {
 } from './120-calendar-flags-write-repair.js';
 import {
   _calCapSecMeta, _calCommentsFor, _calCompLinked, _calLinearUrlFor, _calMigratePostShape, _calNextTweakRound,
-  _calSetCommentsFor, calClientSlug
+  _calSetCommentsFor, calClientSlug, _calMsgIsTweak
 } from './130-calendar-model-cache.js';
 import { _calEsc, _calEscAttr } from './131-core-html.js';
 import { _svLoadingSkeletonHtml } from './133-core-loading-skeletons.js';
@@ -1717,7 +1717,9 @@ import { svTrialErrorText, svTrialPrimeAll, svTrialRouted, svTrialScrap, svTrial
                 _kasperRepaintCard(pid);
             }
             if (_kasperScrapWaits(pid)) return;   // the scrap that follows says how it ended, and there is nothing to undo
-            showToast(_kasperPartWords(done) + (_alfred ? (window.__svPartBoard ? ' approved. Sent to the SMM.' : ' approved. Sent to Kasper.') : ' approved. Sent to the client.'), { actionLabel: 'Undo', onAction: () => _kasperUndoApprove(pid, _undoCtx) });
+            // The new phone interface names the post (460): on a slow line he is at another one by now.
+            const undo = () => _kasperUndoApprove(pid, _undoCtx);
+            if (!globalThis.svpTell?.('approved', { id: pid, post: item.post, comps: done, undo })) showToast(_kasperPartWords(done) + (_alfred ? (window.__svPartBoard ? ' approved. Sent to the SMM.' : ' approved. Sent to Kasper.') : ' approved. Sent to the client.'), { actionLabel: 'Undo', onAction: undo });
             // The Review Session's own Undo names THIS toast, never whichever one is current (it holds one per card and part).
             const toast = Array.from(document.querySelectorAll('.sv-toast')).pop() || null;
             done.forEach(c => { (window._svUndoToasts = window._svUndoToasts || {})[pid + '|' + c] = toast; });
@@ -1826,6 +1828,7 @@ import { svTrialErrorText, svTrialPrimeAll, svTrialRouted, svTrialScrap, svTrial
         if (Date.now() - (ctx.at || 0) < 320) { setTimeout(() => _kasperUndoApprove(pid, ctx), 350); return; }
         if (!item._saving) item._saving = { video: false, graphic: false, caption: false };
         if (comps.some(c => item._saving[c])) { _kasperPressDone(kept); return; }
+        if (globalThis.svPhoneNew?.()) return _kasperUndoAsked(item, ctx, kept);
         const press = kept || _kasperKeep(item, 'undo', comps, { prev, made });
         const undoing = comps.map(c => pid + '|' + c);
         undoing.forEach(key => _kasperUndoing.add(key));
@@ -1837,7 +1840,6 @@ import { svTrialErrorText, svTrialPrimeAll, svTrialRouted, svTrialScrap, svTrial
         _kasperBackInList(Object.assign({}, ctx, { item }));
         _kasperPersistCache();
         _kasperPaintReview();
-        if (!kept) globalThis.svpTell?.('undone', { id: pid, comps });
         try {
             await _kasperPersistPost(item, press ? { owner: press.owner, sourceAt: press.at, comps, fits: _kasperFits(press, c => prev[c + '_status'], 'Undo') } : null);
             comps.forEach(c => { item._saving[c] = false; });
@@ -1852,6 +1854,82 @@ import { svTrialErrorText, svTrialPrimeAll, svTrialRouted, svTrialScrap, svTrial
         } finally {
             undoing.forEach(key => _kasperUndoing.delete(key));
             _kasperPressDone(press);
+        }
+    }
+    /* THE SAME IN THE NEW PHONE INTERFACE, WHERE AN UNDO TAKES BACK ONLY WHAT NOBODY ANSWERED SINCE (a client's approval was
+       wiped out by it without a word). The card is always read first, however young the press, and the server refuses a status
+       that is no longer the one his approval set. A part somebody answered stays as it is, with the marks of his approval;
+       the others go back. 460 says how it ended. */
+    async function _kasperUndoAsked(item, ctx, kept) {
+        const { comps, prev, made } = ctx, pid = item.post.id, key = c => c + '_status', board = window.__svAlfredBoard;
+        const set = c => (made && made[key(c)]) || (board ? window.__svBoardNextStatus() : 'Client Approval');   // what his approval made of it
+        const marks = v => String(v || '').split(',').map(x => x.trim()).filter(Boolean);
+        const { kasper_approved_at, kasper_seen } = item.post, stays = [], undoing = comps.map(c => pid + '|' + c);
+        // Answered by somebody (`row`: the card as the server has it; none: it came in live, and is on this card already).
+        const leave = (parts, row) => {
+            if (!parts.length) return [];
+            const post = row || item.post, seen = marks(item.post.kasper_seen).concat(parts.filter(c => marks(kasper_seen).includes(c)));
+            const said = parts.map(c => ({ comp: c, client: post[key(c)] === 'Approved' ? !!post['client_' + c + '_approved_at']
+                : post[key(c)] === 'Tweaks Needed' && (_calCommentsFor(post, c).filter(_calMsgIsTweak).at(-1) || {}).role === 'client' }));
+            Object.assign(item.post, { kasper_approved_at, kasper_seen: _KASPER_PARTS.filter(c => seen.includes(c)).join(',') });
+            parts.forEach(c => { item._saving[c] = false; });
+            if (row) _kasperTakeServer(item, row);
+            return said;
+        };
+        const answered = comps.filter(c => ![set(c), prev[key(c)]].includes(item.post[key(c)]));
+        let on = comps.filter(c => !answered.includes(c)), gone = false, over;
+        const end = more => globalThis.svpTell?.('undid', Object.assign({ id: pid, post: item.post, comps: on, stays, gone, kept: !!kept, again: () => _kasperUndoApprove(pid, Object.assign({}, ctx, { comps: on, at: 0 })) }, more));
+        if (!on.length) { stays.push(...leave(answered)); _kasperPressDone(kept); return end(); }
+        // What it answers is his approval, whatever the card shows by now.
+        const press = kept || _kasperKeep(item, 'undo', on, { prev, made, seen: Object.fromEntries(on.map(c => [c, Object.assign(_kasperPartSeen(item.post, c), { status: set(c) })])) });
+        const free = _kasperBusyStart(pid), out = !_kasperState.items.some(x => x.post.id === pid);
+        undoing.forEach(k => _kasperUndoing.add(k));
+        _kasperInvalidateInFlightLoad();
+        _kasperPutBack(item.post, Object.fromEntries(Object.entries(prev).filter(([k]) => !answered.some(c => key(c) === k))), made);   // a part approved since keeps its marks
+        on.forEach(c => { if (item._touchedComps) item._touchedComps.delete(c); item._saving[c] = true; });
+        stays.push(...leave(answered));
+        item.post.status = computeOverallStatus(item.post);
+        if (window.svReviewUndone) window.svReviewUndone(pid, on);
+        _kasperBackInList(Object.assign({}, ctx, { item }));
+        _kasperPersistCache();
+        _kasperPaintReview();
+        if (!kept) globalThis.svpTell?.('undone', { id: pid, comps: on, run: new Promise(done => { over = done; }) });
+        try {
+            for (let turn = 0; ; turn++) {
+                const now = press ? await _kasperSend(() => _kasperReadOne(item.slug, pid).catch(e => { throw Object.assign(e, { network: true }); }), null, press.owner) : { post: item.post };
+                gone = !now;
+                const moved = now ? on.filter(c => now.post[key(c)] !== prev[key(c)] && !_kasperPartSame(press || { act: 'undo', seen: {} }, c, now.post)) : on;
+                on = on.filter(c => !moved.includes(c));
+                if (now) stays.push(...leave(moved, now.post));
+                if (press) { press.comps = on; press.checked = Date.now(); _kasperPressWrite(press); }
+                if (!on.length) break;
+                try {
+                    await _kasperPersistPost(item, press ? { owner: press.owner, sourceAt: press.at, comps: on, expected: set, fits: _kasperFits(press, c => prev[key(c)], 'Undo') } : null);
+                    break;
+                } catch (e) { if (turn > 1 || !(e._kasperConflict || e.code === 'write_conflict')) throw e; }   // somebody was first after all: looked at again
+            }
+            on.forEach(c => { item._saving[c] = false; });
+            if (on.length) _kasperHistoryOff(pid);
+            end();
+        } catch (e) {
+            const pushed = e._kasperPushed || {}, left = on.filter(c => pushed[key(c)] !== prev[key(c)]);
+            on.forEach(c => { item._saving[c] = false; if (item.post._patchBase && !left.includes(c)) item.post._patchBase[key(c)] = prev[key(c)]; });
+            left.forEach(c => { item.post[key(c)] = set(c); });
+            leave(left);
+            if (left.length) { on = left; _kasperNoteSaveFailure(item, e, 'Undoing the approval'); }
+            end({ failed: left.length ? e : null });
+        } finally {
+            on.concat(comps).forEach(c => { item._saving[c] = false; });
+            item.post.status = computeOverallStatus(item.post);
+            // Nothing of it waits for him after all: off the list again, as after his approval.
+            if (gone || (out && !_calComponentsFor(item.post).some(c => _calNormStatus(item.post[key(c)] || '') === _kasperBoardStatus()))) {
+                if (!gone && ctx.entry) { _kasperRecordHistory(ctx.entry); _kasperState.history = _kasperMergeHistory([ctx.entry], _kasperState.history); }
+                _kasperRemoveItem(pid);
+            } else { _kasperPersistCache(); _kasperRepaintCard(pid); }
+            free();
+            undoing.forEach(k => _kasperUndoing.delete(k));
+            _kasperPressDone(press);
+            over?.();
         }
     }
 
@@ -2688,7 +2766,7 @@ import { svTrialErrorText, svTrialPrimeAll, svTrialRouted, svTrialScrap, svTrial
             return null;
         }
         if (press.act === 'undo') {
-            press.comps = comps.filter(c => same(c) && word(c) !== press.prev[c + '_status']);
+            press.comps = comps.filter(c => (globalThis.svPhoneNew?.() || same(c)) && word(c) !== press.prev[c + '_status']);
             return press.comps.length ? () => _kasperUndoApprove(pid, { item, comps: press.comps, prev: press.prev, made: press.made, entry: null, idx: -1, at: 0 }, press) : null;
         }
         if (press.act === 'close') return reached(post.kasper_closed_at, press.at) ? null : () => _kasperClose(pid, press);

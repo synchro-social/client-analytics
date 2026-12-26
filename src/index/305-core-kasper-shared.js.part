@@ -460,6 +460,7 @@ import { KASPER_SUBTABS } from './320-core-kasper-subtabs.js';
             sourceAt: repairContext && repairContext.sourceAt || '',
             answered: repairContext && repairContext.answered || null,   // what each part was at when he pressed
             fits: repairContext && repairContext.fits || null,
+            expected: repairContext && repairContext.expected || null,   // what a part's work item has to be at, or the server refuses (Undo, 330)
             comps: repairContext && repairContext.comps || null   // the parts he answered with this press
         };
         /* The part statuses this write committed natively ride on its error, so a caller can tell "nothing saved" from
@@ -762,7 +763,8 @@ import { KASPER_SUBTABS } from './320-core-kasper-subtabs.js';
                     post: item.post, component: comp, sourceEditedAt: companion ? companion.source_at : (sourceAt || item.post.updated_at),
                     clientSlug: item.slug, repairLane: 'kasper-calendar', repairEdits: journalEdits(comp),
                     repairRecord: companion && companion.record,
-                    repairFlightOwner: flightOwner || null
+                    repairFlightOwner: flightOwner || null,
+                    expectedStatus: repairContext && repairContext.expected ? repairContext.expected(comp) : ''
                 });
                 // The card's own save asks two switches first: they are read beside this, not after it.
                 if (!flightOwner) { _calPrefetchSaveGuards(item.slug); _calCardWriteOn(item.slug).catch(() => {}); }

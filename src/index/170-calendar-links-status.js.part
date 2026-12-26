@@ -3573,9 +3573,12 @@ import { svWhoHtml, svWhoName, svWhoNobody, svWhoPaint, svWhoStarted, svWhoWaits
         if (!read) throw new Error('The server has not answered yet.');
         _calCrqChecked(post.id, true);
         if (base) delete base.caption;
-        if (!fresh || known.includes(_calNormForCompare(fresh.caption))) return;
+        if (!fresh) return;
         const now = _calMigratePostShape({ ...fresh }, { statusesOnly: true });
-        const back = 'caption_status' in fresh && !_CAL_CLIENT_SEE_STATES.has(now.caption_status) && now.caption_status !== _calNormStatus(post.caption_status);   // on the Review tab too: it is the part on show
+        // Somebody else on their side approved it meanwhile, as it was: words of their own do not go over that unasked (470).
+        const taken = 'caption' in edits && globalThis.svPhoneNew?.() && now.caption_status === 'Approved' && _calNormForCompare(fresh.caption) !== _calNormForCompare(edits.caption);
+        if (!taken && known.includes(_calNormForCompare(fresh.caption))) return;
+        const back = taken || 'caption_status' in fresh && !_CAL_CLIENT_SEE_STATES.has(now.caption_status) && now.caption_status !== _calNormStatus(post.caption_status);   // on the Review tab too: it is the part on show
         _calCrqMoved(post.id, 'caption', { status: now.status, caption: fresh.caption, caption_status: now.caption_status });
         const own = 'caption' in edits;
         delete edits.caption;
