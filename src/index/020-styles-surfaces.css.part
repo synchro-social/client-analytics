@@ -3226,6 +3226,11 @@
         .cal-fld-date-wrap.is-readonly .cal-date-chip { cursor: default; }
         .cal-fld-date-wrap.is-readonly:hover .cal-date-chip { background: var(--field-bg); }
         .cal-client-status { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+        /* The parts that wait for the client, as one button (160 _calClientStatusHtml). */
+        .cal-client-review { flex: 1 0 100%; width: 100%; box-sizing: border-box; min-height: 34px; padding: 8px 12px; border: 0; border-radius: 6px;
+            background: var(--text-primary); color: var(--bg); font-family: inherit; font-size: 0.8rem; font-weight: 600; line-height: 1.3; cursor: pointer; }
+        .cal-client-review:hover { opacity: 0.88; }
+        .cal-client-review:focus-visible { outline: 2px solid var(--focus-ring, var(--text-primary)); outline-offset: 2px; }
         /* Client view — let the status pill size to its label so it never
            wraps; the date pill takes the remaining width and truncates. */
         .cal-card-ro .cal-meta-row > .cal-client-status { flex: 0 0 auto; }
@@ -6470,6 +6475,7 @@
             html.boot-client .cal-tab-view .cal-card .cal-link-pill-open { background: transparent; color: var(--text-primary); font-size: 13px; font-weight: 600; }
             html.boot-client .cal-tab-view .cal-card .cal-link-pill-open svg { color: var(--text-secondary); }
             html.boot-client .cal-tab-view .cal-client-status { flex-direction: row; flex-wrap: wrap; gap: 6px; }
+            html.boot-client .cal-tab-view .cal-client-review { min-height: 44px; border-radius: 10px; font-size: 15px; }
             html.boot-client .cal-tab-view .cal-client-status .cal-review-sub-pill { width: auto; padding: 6px 10px; border-color: var(--border); border-radius: 9px; font-size: 13px; font-weight: 600; line-height: 1.4; color: var(--text-primary) !important; }
             html.boot-client .cal-tab-view .cal-cap-toggle { border: 0; background: transparent; color: var(--text-secondary); }
             /* Month and Week: runs of empty days are one slim line. The days stay in the page (a drag still needs each one) and unfold while a post is being dragged. */

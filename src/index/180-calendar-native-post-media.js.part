@@ -4958,7 +4958,8 @@ import { svCardPostState } from './198-card-posts.js';
        client link reviews at "Client Approval" (approve → Approved), and the
        SMM's own Review tab reviews at "For SMM Approval" (approve → Kasper
        Approval, and posts with no media are hidden). */
-    const COMP_LABELS = { video: 'Video', graphic: 'Thumbnail', caption: 'Caption', title: 'Title' };
+    // A client reads "Visual" everywhere, as on their review page (Sidney, 10 and 26 Dec 2026); the team reads "Thumbnail".
+    const COMP_LABELS = { video: 'Video', get graphic() { return _isClientLink ? 'Visual' : 'Thumbnail'; }, caption: 'Caption', title: 'Title' };
     const COMP_PILL_COLORS = { video: 'var(--cal-comp-video-dot)', graphic: 'var(--cal-comp-graphic-dot)', caption: 'var(--cal-comp-caption-dot)', title: 'var(--cal-comp-title-dot)' };
     const _calReviewState = {
         expanded: new Set(),

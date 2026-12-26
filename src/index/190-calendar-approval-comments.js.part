@@ -35,7 +35,7 @@ import {
 import { _calMarkLocalStatus, _calV2Log } from './150-calendar-hydration-import.js';
 import {
   _calClientFirstName, _calClientScrapped, _calClientSees,
-  _calClientCompPillsHtml, _calCompStatusLabel, _calDeriveThumb, _calDeriveThumbInfo,
+  _calClientCompPillsHtml, _calClientStatusHtml, _calCompStatusLabel, _calDeriveThumb, _calDeriveThumbInfo,
   _calPhoneClient, _calPhoneSectionHtml,
   _calFolderOpenUrl, _calFrameOpenUrl, _calIsFolderLink, _calIsFrameLink, _calMiniLinkBadgeHtml,
   _calCaptureLiveUi, _calCaptureScroll, _calPatchItemInUse, _calPatchSwap, _calRestoreLiveUi, _calRestoreScroll,
@@ -154,14 +154,16 @@ import { svWhoPaint } from './199-who-has-it.js';
     function calSetTrialApprove(fn) { _calTrialApprove = typeof fn === 'function' ? fn : null; }
     // Does a part of this card wait on this reviewer ('client' or 'smm')? Never on the client for a clip they scrapped, nor
     // for a card marked Trial only: that one goes SMM, Kasper, ready, whatever its statuses still say (Sidney, 21 Dec 2026).
-    function _calWaitsOn(p, mode) {
-        if (mode === 'client' && (_calClientScrapped(p) || svTrialOffCalendar(p))) return false;
+    function _calWaitsOn(p, mode) { return _calWaitingParts(p, mode).length > 0; }
+    // The same answer, part by part.
+    function _calWaitingParts(p, mode) {
+        if (mode === 'client' && (_calClientScrapped(p) || svTrialOffCalendar(p))) return [];
         // A card trial-reels reads as rules 'v2' counts when one of its versions' parts waits on this reviewer, whatever
         // its status says, as the queue lists it (trial version card, step 1b). The helper lives with the review stage
         // (194, loaded after this bundle), which hands it in when it loads (calSetV2Waits); until then, and for every
         // other card, the status decides.
         const v2 = _calV2Waits, reviewStatus = _CAL_REVIEW_CFG[mode].reviewStatus;
-        return _calComponentsFor(p).some(c => {
+        return _calComponentsFor(p).filter(c => {
             const w2 = v2 ? v2(p, c, mode) : null;
             return w2 !== null ? w2 : _calNormStatus(p[c + '_status'] || '') === reviewStatus;
         });
@@ -1688,7 +1690,8 @@ import { svWhoPaint } from './199-who-has-it.js';
         if (!post || svFrameStageFor(svTrialTabPost(post)) !== _calPreviewStage.dataset.link) _calPreviewStop();
     }
     window.addEventListener('sv-trial-tab', _calPreviewPlayCheck);
-    const _calPreviewTile = id => document.querySelector('#calBody [data-preview-post="' + CSS.escape(id) + '"] .cal-tile-name');
+    const _calPreviewTile = id => document.querySelector('#calBody [data-preview-post="' + CSS.escape(id) + '"] .cal-tile-name')
+        || (_isClientLink && document.querySelector('#calStrip .cal-card[data-pid="' + CSS.escape(id) + '"] :is(.cal-client-review, .cal-comments-btn)'));
     function _calPreviewBarHtml(p) {
         const id = _calEscAttr(p.id);
         const day = p.scheduled_date
@@ -5135,7 +5138,7 @@ import { svWhoPaint } from './199-who-has-it.js';
         const card = document.querySelector(`.cal-card[data-pid="${sel}"]`);
         if (!card) return;
         const chip = card.querySelector('.cal-client-status');
-        if (chip) chip.innerHTML = _calClientCompPillsHtml(post);
+        if (chip) chip.innerHTML = _calClientStatusHtml(post);
         const isPosted = String(post.status || '').toLowerCase() === 'posted';
         card.classList.toggle('cal-card-posted', isPosted);
     }
@@ -5190,7 +5193,7 @@ export {
   _calRefreshAllCommentsBtns, _calRefreshCommentsBtn, _calRefreshOpenNotesAfterLoad, _calRenderCommentsModal, _calRetryCommentEdit,
   _calReviewComponentPreview, _calReviewRequestTweak, _calShowUrgent, _calSmmMissingMedia,
   _calSmmWarnDotHtml, _calSmmWarnOverlayHtml, _calStringifyComments, _calToggleCommentDone,
-  _calClientAsked, _calUpdateCardStatusDisplay, _calUpdateReviewBadge, calSetTrialApprove, calSetV2Waits, _calWaitsOn, _calWatchNoteSave, _calWireReviewExpand,
+  _calClientAsked, _calUpdateCardStatusDisplay, _calUpdateReviewBadge, calSetTrialApprove, calSetV2Waits, _calWaitingParts, _calWaitsOn, _calWatchNoteSave, _calWireReviewExpand,
   _kasperCompReviewable, _kasperOpenTweakCount, _kasperPanelComps, _kasperUndecidedComps,
   _noteBackInBoxSet, _noteIsDoublePress, _noteOutboxAsComment, _noteOutboxDrop, _noteOutboxFor, _noteOutboxGet, _noteOutboxPut, _noteOutboxResume, _noteOutboxSend, _noteOutboxSet, _noteOutboxTry,
   _noteOutboxStatusHtml, renderCalReview, _calCaptionEditBodyHtml,

@@ -2220,6 +2220,14 @@
       "ci": "representative"
     },
     {
+      "file": "samples-client-never-lost-browser.js",
+      "route": "isolated_browser",
+      "required_for_release": true,
+      "required_inputs": "Installed repository Playwright and Chromium; every backend call answered locally, fictional client and samples, no hosted credentials. Checks that a client's approval, change request or comment on a sample is kept until it is saved and lands once, or the client is told.",
+      "reproduce": "node test/samples-client-never-lost-browser.js (after repository Playwright/Chromium setup)",
+      "ci": "representative"
+    },
+    {
       "file": "samples-sheet-skeleton-shape-browser.js",
       "route": "isolated_browser",
       "required_for_release": true,
@@ -2593,6 +2601,14 @@
       "required_for_release": true,
       "required_inputs": "Installed repository Playwright and Chromium; every backend call answered locally (the shared fixture in test/fixtures/review-stage-fixture.js: fictional cards and staff member), no hosted credentials and no live data. A card link opens the card in the window over Month and marks it; the mark survives redraws, clicks and a refresh; Open in Sheet centres the marked card and goes back; every link button offers the team's and the client's link; a client's link for one post opens on it; Kasper's ping opens that card; a phone keeps its full-screen card.",
       "reproduce": "node test/card-links-browser.js (after repository Playwright/Chromium setup)",
+      "ci": "representative"
+    },
+    {
+      "file": "client-sheet-calm-browser.js",
+      "route": "isolated_browser",
+      "required_for_release": true,
+      "required_inputs": "Installed repository Playwright and Chromium; every backend call answered locally (the shared fixture in test/fixtures/review-stage-fixture.js: fictional client and cards), no hosted credentials and no live data. On a client's Sheet, computer (light and dark), tablet and two phones: one button names the parts that wait and opens that post's review page over the Sheet, follows each answer and goes with the last; the other parts keep their label; dates read as words; an empty Call to action is not drawn.",
+      "reproduce": "node test/client-sheet-calm-browser.js (after repository Playwright/Chromium setup)",
       "ci": "representative"
     },
     {

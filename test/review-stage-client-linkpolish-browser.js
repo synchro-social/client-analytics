@@ -5,7 +5,7 @@
  * cards and token), with review_client_polish on as it is live for every client. Each part fails on main:
  *   enter    (Q6)  on a touch screen the message box's Enter key makes a new line and does not send, and no "Enter
  *                  sends" hint is drawn; with a mouse (1440) Enter still sends, and the hint is still there;
- *   colour   (Q7)  "Needs your OK" on the client's Sheet (a part's pill and the YouTube title's) is violet, not
+ *   colour   (Q7)  "Needs your OK" on the client's Month is violet (the Sheet has one Review button), not
  *                  red, with text contrast of at least 4.5:1, light and dark; a staff page keeps red;
  *   empty    (Q8)  with nothing waiting and nothing reviewed the heading is "Nothing else waiting" alone, without
  *                  "You can still change your mind" (the loading screen for that page is checked in
@@ -82,29 +82,32 @@ const sr = (page, fn, arg) => page.evaluate(([f, a]) => (new Function('r', 'a', 
       }
     }
 
-    /* Q7: "Needs your OK" is violet on the client's Sheet, light and dark; red stays for staff. */
+    /* Q7: "Needs your OK" is violet on the client's Month (the Sheet has the Review button since 26 Dec 2026), light and dark; red stays for staff. */
     if (run('colour')) {
       for (const dark of [false, true]) {
         const st = baseState(cards => {
+          cards[0].scheduled_date = new Date().toISOString().slice(0, 10);
           cards[0].platforms = 'youtube'; cards[0].title_status = 'Client Approval'; cards[0].title_tweaks = '[]';
           cards.push({ id: 'p_cal_settings', client: F.SLUG, caption: JSON.stringify({ collab_mode: true }) });
         });
         const t = await F.openClient(browser, origin, { state: st, flags: 'on', polish: true, width: 1440, height: 900, tab: 'review', help: HELP, dark, context: deskCtx(dark) });
         await F.waitNew(t); await sleep(1000);
         await t.page.evaluate(() => onCalViewChange('organizer'));
-        await t.page.waitForSelector('.cal-review-sub-pill.cal-fld-status-client-approval', { timeout: 15000 }).catch(() => {});
+        const button = await t.page.locator('.cal-card[data-pid="' + st.cards[0].id + '"] .cal-client-review').innerText({ timeout: 15000 }).catch(() => '');
+        expect(/^Review .+ and YouTube title$/.test(button), 'colour ' + (dark ? 'dark' : 'light') + ': on the Sheet the Review button names the YouTube title with the other parts (' + button + ')');
+        await t.page.evaluate(() => onCalViewChange('month'));
+        await t.page.waitForSelector('#calBody .cal-status-client-approval', { timeout: 15000 }).catch(() => {});
         const C = await t.page.evaluate(() => {
           const lum = c => { const m = String(c).match(/[\d.]+/g).map(Number); const f = v => { v /= 255; return v <= 0.03928 ? v / 12.92 : Math.pow((v + 0.055) / 1.055, 2.4); }; return 0.2126 * f(m[0]) + 0.7152 * f(m[1]) + 0.0722 * f(m[2]); };
           const ratio = (a, b) => { const x = lum(a), y = lum(b); return Math.round((Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05) * 100) / 100; };
-          const pills = Array.from(document.querySelectorAll('.cal-review-sub-pill.cal-fld-status-client-approval')).filter(e => e.getClientRects().length);
+          const pills = Array.from(document.querySelectorAll('#calBody .cal-status-client-approval')).filter(e => e.getClientRects().length);
           const out = pills.map(e => { const s = getComputedStyle(e); return { comp: e.dataset.compPill || '', text: e.textContent, bg: s.backgroundColor, fg: s.color, cr: ratio(s.backgroundColor, s.color) }; });
           const de = document.documentElement;
           const staff = (() => { de.classList.remove('boot-client'); const v = getComputedStyle(de).getPropertyValue('--cal-status-client-approval-bg').trim(); de.classList.add('boot-client'); return v; })();
           return { out, staff, theme: de.getAttribute('data-theme') || 'light' };
         });
         const label = 'colour ' + (dark ? 'dark' : 'light');
-        const title = C.out.find(p => /title/i.test(p.text));
-        expect(C.out.length >= 2 && !!title, label + ': the Sheet shows "Needs your OK" pills, the YouTube title\'s among them (' + C.out.map(p => p.text).join(', ') + ')');
+        expect(C.out.length >= 1 && C.out.every(p => p.text.trim() === 'Needs your OK'), label + ': Month says "Needs your OK" on the post (' + C.out.map(p => p.text).join(', ') + ')');
         const reddish = c => { const [r, g, b] = String(c).match(/\d+/g).map(Number); return r > 200 && g < 140 && b < 140; };
         expect(C.out.length && C.out.every(p => p.bg === 'rgb(167, 139, 250)' && !reddish(p.bg)), label + ': every one is violet, not red (' + C.out.map(p => p.bg).join(', ') + ')');
         expect(C.out.length && C.out.every(p => p.cr >= 4.5), label + ': text contrast at least 4.5:1 (' + C.out.map(p => p.cr).join(', ') + ')');

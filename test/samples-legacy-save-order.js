@@ -151,7 +151,7 @@ async function runCase({ gateway, saveOk, replay }) {
       };
     },
     console: { warn() {} },
-    svTypedSending: () => {}, svTypedSaved: () => {}, svTypedDrop: () => {}, _writeRefusalIsNetworkFailure: () => false, CAL_NETWORK_FAILURE_RE: /failed to fetch/i,
+    svTypedSending: () => {}, svTypedSaved: () => {}, svTypedDrop: () => {}, sxrClientAnswerFailed: () => {}, _writeRefusalIsNetworkFailure: () => false, CAL_NETWORK_FAILURE_RE: /failed to fetch/i,
     Date,
     JSON,
     Object,
@@ -215,6 +215,7 @@ async function runReviewTweakCase({
     _sxrNoLinearPush: new Set(),
     _sxrLinearPushChain: Object.create(null),
     _isClientLink: false,
+    sxrClientAnswerBegin: () => null, sxrClientAnswerMark: () => {}, sxrClientAnswerSaved: () => {}, sxrClientAnswerRefused: () => {}, sxrClientAnswerWaits: () => false, sxrClientAnswerFailed: () => {},   // a client link's own (292)
     sxrClientSlug: v => String(v || ''), _writeUiOnlineFirst: async () => {}, _sxrParkRequestIfAway: () => false,
     _sxrSaveInFlight: Object.create(null),
     SXR_REVIEW_COMPONENTS: ['video', 'graphic'],
@@ -389,6 +390,7 @@ async function runKasperTweakCase({ gateway, saveOk }) {
   const item = { slug: 'fixtureclient', post };
   const context = {
     _isClientLink: false,
+    sxrClientAnswerBegin: () => null, sxrClientAnswerMark: () => {}, sxrClientAnswerSaved: () => {}, sxrClientAnswerRefused: () => {}, sxrClientAnswerWaits: () => false, sxrClientAnswerFailed: () => {},   // a client link's own (292)
     sxrClientSlug: v => String(v || ''), _writeUiOnlineFirst: async () => {}, _sxrParkRequestIfAway: () => false,
     _sxrSaveInFlight: Object.create(null),
     _sxrKasperState: { saving: {}, errors: {}, drafts: {} },

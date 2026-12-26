@@ -201,12 +201,48 @@ async function month(browser, origin) {
   }
 }
 
+// On a computer Month keeps its frame when the arrows are pressed (the posts without a date hang under it): the line that
+// counts the month follows too. FAILED BEFORE: every month kept the first month's count.
+async function monthCount(browser, origin) {
+  const now = new Date(), day = (m, n) => { const d = new Date(now.getFullYear(), now.getMonth() + m, n); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(n).padStart(2, '0'); };
+  const mk = (id, date, st) => Object.assign({}, cards('client')[0], { id, name: 'Post ' + id, status: st, scheduled_date: date, video_status: st, graphic_status: st, caption_status: st, video_deliverable_id: 'del_' + id, graphic_deliverable_id: 'del_' + id + '_g' });
+  const state = { cards: [mk('n1', day(0, 11), 'Approved'), mk('n2', day(0, 12), 'Approved'), mk('n3', day(1, 11), 'Client Approval'), mk('n4', '', 'Client Approval')],
+    upserts: [], gateway: [], flagReads: 0, orient: 'p', writeDelay: 0, writeFail: 0, native: {}, receipts: {}, writeAttempts: 0 };
+  const t = await openClient(browser, origin, { flags: 'on', polish: true, nativeReceipts: true, project: true, collab: true, state, width: 1440, height: 900 });
+  await t.page.waitForFunction(() => typeof calState === 'object' && !calState.loading && calState.posts.length > 0);
+  await t.page.evaluate(() => onCalViewChange('month'));
+  await t.page.waitForSelector('#calBody [data-preview-post="n1"]');
+  const sum = async () => (await t.page.locator('.cal-month-sum').innerText()).replace(/\s+/g, ' ').trim();
+  expect(/Not scheduled yet/i.test(await t.page.locator('#calBody').innerText()), 'Month: a post without a date hangs under the grid');
+  const first = await sum();
+  await t.page.locator('#calBody .cal-month-nav, #calBody [aria-label*="ext month" i]').last().click();
+  await t.page.waitForSelector('#calBody [data-preview-post="n3"]'); await sleep(300);
+  expect(/^2 approved/.test(first) && /^1 need/.test(await sum()), 'Month: the next month has its own count (' + first + ' / ' + await sum() + ')');
+  expect(!t.errors.length, 'no page errors (' + t.errors.join(' | ') + ')');
+  await t.ctx.close();
+}
+
+// The box stays under the cursor after a change is sent, and the heading still says what is left.
+async function heading(browser, origin) {
+  const t = await openClient(browser, origin, { flags: 'on', polish: true, linkedParts: true, width: 1440, height: 900 });
+  await waitNew(t); await sleep(800);
+  const head = () => inS(t.page, '#side h2').innerText();
+  const first = await head();
+  await inS(t.page, '[data-chg="video"]').first().click(); await sleep(300);
+  await inS(t.page, '#ta').fill('Please cut the pause');
+  await t.page.keyboard.press('Enter');
+  for (let i = 0; i < 80 && t.state.cards[0].video_status !== 'Tweaks Needed'; i++) await sleep(100);
+  await sleep(1200);
+  expect(/Video, Visual and Caption to review/.test(first) && /· Visual and Caption to review/.test(await head()), 'the heading counts what is left after a change is asked (' + first + ' / ' + await head() + ')');
+  await t.ctx.close();
+}
+
 (async () => {
   const server = await serveStatic();
   const origin = 'http://127.0.0.1:' + server.address().port;
   const browser = await chromium.launch();
   try {
-    for (const part of [sizes, wide, answering, refused, month]) if (!process.argv[2] || process.argv[2] === part.name) await part(browser, origin);
+    for (const part of [sizes, wide, answering, refused, month, monthCount, heading]) if (!process.argv[2] || process.argv[2] === part.name) await part(browser, origin);
   } finally { await browser.close(); server.close(); }
   if (failures.length) { console.error('\n' + failures.length + ' of ' + checks + ' failed'); process.exit(1); }
   console.log('\nclient-phone-review-bar-browser: ' + checks + ' checks passed');

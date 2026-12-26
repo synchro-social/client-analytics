@@ -174,10 +174,10 @@ async function suite(engineName, browser, origin) {
       const today = new Date(); const iso = today.getFullYear() + '-' + String(today.getMonth() + 1).padStart(2, '0') + '-' + String(today.getDate()).padStart(2, '0');
       const t = await openSheet(browser, origin, state(cards => { cards[0].scheduled_date = iso; cards[0].caption_status = 'Approved'; }));
       const label = () => t.page.evaluate(v => {
-        const el = v === 'Sheet' ? document.querySelector('.cal-card[data-pid="rs1"] [data-comp-pill="graphic"]') : document.querySelector('.cal-month-pill[data-preview-post="rs1"] .cal-status');
+        const el = v === 'Sheet' ? (document.querySelector('.cal-card[data-pid="rs1"] [data-comp-pill="graphic"]') || document.querySelector('.cal-card[data-pid="rs1"] .cal-client-review')) : document.querySelector('.cal-month-pill[data-preview-post="rs1"] .cal-status');
         return el ? el.textContent.trim() : '';
       }, view);
-      const [ready, asked] = view === 'Sheet' ? ['Thumbnail: Needs your OK', 'Thumbnail: Changes in progress'] : ['Needs your OK', 'In progress'];
+      const [ready, asked] = view === 'Sheet' ? ['Review visual', 'Visual: Changes in progress'] : ['Needs your OK', 'In progress'];
       if (view === 'Month') { await t.page.getByRole('button', { name: 'Month', exact: true }).first().click(); await t.page.locator('.cal-month-pill[data-preview-post="rs1"]').waitFor({ timeout: 15000 }); }
       expect(await label() === ready, 'label, ' + view + ': before the request it reads "' + ready + '" (' + await label() + ')');
       if (view === 'Sheet') await openNotes(t, 'rs1');

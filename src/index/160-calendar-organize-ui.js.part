@@ -51,7 +51,7 @@ import {
   COMP_LABELS, _calCapGenBtnRefresh, _calCardSelectClick, _calWeekDatesHtml, _calWireDragOnCard, _calWithUndatedReserve,
   calMonthShift, calWeekShiftDays, renderCalMonth, renderCalTrials, renderCalWeek, wireCalOrganizerDrag
 } from './180-calendar-native-post-media.js';
-import { _calApprovalBadgeCount, _calClientAsked, _calPreviewSync, _calUpdateReviewBadge, _calWaitsOn, _calWireReviewExpand, renderCalReview } from './190-calendar-approval-comments.js';
+import { _calApprovalBadgeCount, _calClientAsked, _calPreviewSync, _calUpdateReviewBadge, _calWaitingParts, _calWaitsOn, _calWireReviewExpand, renderCalReview } from './190-calendar-approval-comments.js';
 import { PROD_WRITE_EF_URL } from './210-production-state-writes.js';
 import { svFrameSyncPlayIcon, svFrameTileAttrs } from './187-frame-viewer.js';
 import { _isClientLink } from './260-production-refresh-boot.js';
@@ -2907,6 +2907,9 @@ import { svDatesFollow } from './199-dates-follow.js';
             if (old && fresh && label) {
                 if (pictures) _calKeepGridPictures(old, fresh);
                 label.innerHTML = next.querySelector('.cal-month-label').innerHTML;
+                // The client's count line (180 _calMonthSumHtml) belongs to the month shown too.
+                const sum = body.querySelector('.cal-month-sum'), nextSum = next.querySelector('.cal-month-sum');
+                if (sum && nextSum) sum.replaceWith(nextSum);
                 old.replaceWith(fresh);
                 return fresh;
             }
@@ -3877,7 +3880,16 @@ import { svDatesFollow } from './199-dates-follow.js';
         if (_calWaitsOn(p, 'client')) _calClientSeenWaiting.add(p.id);
         return _calClientSeenWaiting.has(p.id);
     }
-    function _calClientCompPillsHtml(p) {
+    /* The foot of a client's Sheet card (Sidney, 26 Dec 2026): one button names every part that waits for them and opens
+       the post's review page over the Sheet, as a press on it in Month does. The other parts keep their label. */
+    function _calClientStatusHtml(p) {
+        const seen = _calClientAsked(p), waits = _calWaitingParts(seen, 'client');
+        const names = waits.map(c => c === 'title' ? 'YouTube title' : COMP_LABELS[c].toLowerCase());
+        const words = names.length > 1 ? names.slice(0, -1).join(', ') + ' and ' + names[names.length - 1] : names[0];
+        return _calClientCompPillsHtml(p, waits)
+            + (words ? `<button type="button" class="cal-client-review" onclick="event.stopPropagation();openCalPreview('${_calEscAttr(p.id)}')">Review ${_calEsc(words)}</button>` : '');
+    }
+    function _calClientCompPillsHtml(p, without = []) {
         p = _calClientAsked(p);
         // In the client view, Collaborative mode gates whether the in-progress
         // status of a component is visible. Finished components (Approved /
@@ -3886,7 +3898,7 @@ import { svDatesFollow } from './199-dates-follow.js';
         // being worked on" pills follow the toggle.
         const clientHideInProgress = _isClientLink && !_calIsCollabOn();
         const out = svTrialOut(p);
-        return _calComponentsFor(p).map(c => {
+        return _calComponentsFor(p).filter(c => !without.includes(c)).map(c => {
             const stored = _calNormStatus(p[c + '_status'] || 'In Progress');
             /* An unlinked video/graphic slot has no Linear sub-issue behind it,
                so "In Progress" is a promise the card cannot keep: the client
@@ -4778,9 +4790,11 @@ import { svDatesFollow } from './199-dates-follow.js';
         const day = String(d.getDate()).padStart(2, '0');
         const mon = String(d.getMonth() + 1).padStart(2, '0');
         const yr = String(d.getFullYear()).slice(2);
-        // Phones use one date format on every Calendar view, staff and client.
-        if (_calStaffPhoneActive() || _calPhoneClient()) return d.toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' });
-        // US order (owner 2026-08-18): clients are American, so month first.
+        // A client's card says "Mon 28 Dec", with the year only when it is not this one (Sidney, 26 Dec 2026).
+        if (_isClientLink) return `${dayName} ${d.getDate()} ${d.toLocaleDateString('en-US', { month: 'short' })}${d.getFullYear() === new Date().getFullYear() ? '' : ' ' + d.getFullYear()}`;
+        // Phones use one date format on every staff Calendar view.
+        if (_calStaffPhoneActive()) return d.toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' });
+        // US order (owner 2026-08-18), month first.
         return `${dayName} ${mon}/${day}/${yr}`;
     }
 
@@ -6045,7 +6059,7 @@ export {
   _calStaffPhoneActive, _calPhoneClient, _calPhoneSectionHtml, _calProdBtnIconSvg, _calProdBtnTip,
   _calCaptureLiveUi, _calCaptureScroll, _calPatchItemInUse, _calPatchSwap, _calRestoreLiveUi, _calRestoreScroll,
   _CAL_CLIENT_READY_STATES, _CAL_WEEK_BUFFER, _calAdoptThumbnailFolderMeta, _calBlankPost,
-  _calChevron, _calClearThumbnailFolderMeta, _calClientCompPillsHtml, _calClientHue,
+  _calChevron, _calClearThumbnailFolderMeta, _calClientCompPillsHtml, _calClientStatusHtml, _calClientHue,
   _calCompStatusLabel, _calCacheBustThumb, _calDeriveThumb, _calDeriveThumbInfo, _calDriveFileId, _calDriveWarnHtml,
   _calFillLookupExisting, _calFmtDateShort, _calFolderOpenUrl, _calFrameOpenUrl, _calIsBlankId,
   _calCardStatusClearXHtml, _calCardStatusInOrganize, _calCardStatusLive, _calCardStatusPageHtml, _calCardStatusSummary, _calIsClientReady, _calClientSees, _calIsFolderLink, _calIsFrameLink, _calLinearPileHtml, _calLinkFieldHtml,

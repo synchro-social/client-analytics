@@ -653,6 +653,7 @@ jobs:
           Trials in SyncLinear: a press shows at the click; slow, lost and refused answers, a refresh mid-save, two people|node test/trial-production-saves-browser.js
           Samples write guard (fresh flag read, hold, pause, zero n8n)|node test/samples-write-guard-browser.js
           Kasper's answers on a sample: a second part right after the first is saved, and each kind of answer cut off by a reload lands once|node test/sample-kasper-quick-presses-browser.js
+          A client's answer on a sample is never lost: refresh, line down, two quick answers, a newer video, a refusal|node test/samples-client-never-lost-browser.js
           Words and statuses on the Calendar and Samples survive a refresh right after them (mocked)|node test/typed-words-survive-refresh-browser.js
           A Calendar save that failed offline is resent when the browser is back online (mocked)|node docs/syncview-design/tests/cal-offline-resend-browser.js
           Sheet loading skeleton has the loaded Sheet's shape (desktop light and dark, phone, first paint)|node test/calendar-sheet-skeleton-shape-browser.js
@@ -761,6 +762,7 @@ jobs:
           Kasper review polish for every signed-in staff member (check at the click with a rollback, change box stays open, quick note without a spinner, threaded Reply in team threads, the same with no switch row)|node test/review-kasper-polish-browser.js
           Production pixel checks against the reference|node docs/syncview-design/tests/pixel-wired.js
           Staff pages first paint, frame by frame (header never moves, no bare Loading line, phone title bar first)|node test/staff-first-paint-browser.js
+          A client's Sheet cards (one Review button for what waits, plain dates, no empty Call to action)|node test/client-sheet-calm-browser.js
           A client's review on a phone (big video, answers in a bar at the bottom, every phone size) and the Month that shows what waits for their OK|node test/client-phone-review-bar-browser.js
           A Kasper sub-tab address opens even when the later script files are slow|node test/kasper-deep-link-split-race-browser.js
           A client reviews one post from Month and Week in their own Review page (approve, change, caption, scrap, what is not theirs yet, phone)|node test/month-client-review-browser.js

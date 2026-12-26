@@ -345,10 +345,11 @@ import { _syncviewNavEpoch, currentNav } from './065-core-nav-intake-state.js';
         if (!document.getElementById('calView')) return false;
         return _rsClientOn(calState.client);
     }
-    /* A client opened one post from Month, Week or Trials: the review page draws it, in a window (195 _rsOneSync). A card
+    /* A client opened one post from Month, Week, Trials or a Sheet card's Review button: the review page draws it, in a window (195 _rsOneSync). A card
        the client is still making opens as the Sheet's card instead: there is nothing of the team's in it to review. */
     function svRsOneOn(id = calState && calState.previewId) {
-        return !!id && ['month', 'week', 'trials'].includes(calState.view) && !_calClientOwnNew.has(id) && svRsClientFull();
+        // On the Sheet only that button opens it: Notes there is the notes window, as before.
+        return !!id && (['month', 'week', 'trials'].includes(calState.view) || (calState.view === 'organizer' && calState.previewId === id)) && !_calClientOwnNew.has(id) && svRsClientFull();
     }
     // The review page has a post on stage: the Review tab, or that window. What it saves, it also says and redraws itself.
     // With a post's id: is that post's answer said there? The window shows one post, so another post's refusal is not.
