@@ -1090,7 +1090,7 @@ jobs:
     timeout-minutes: 10
     services:
       postgres:
-        image: postgres:17.11   # Docker Hub: public.ecr.aws refused every pull on 26 Dec 2026 (its data limit is shared)
+        image: public.ecr.aws/docker/library/postgres:17.11
         env:
           POSTGRES_PASSWORD: postgres
         ports:
