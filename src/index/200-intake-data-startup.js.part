@@ -521,7 +521,7 @@ import { _kasperCalCachePrune } from './305-core-kasper-shared.js';
        else the short list below (_linearIntakeArrivedIds) does it. No typed words are kept, and signing out clears it. */
     const NATIVE_INTAKE_SENT_KEY = 'syncview_native_intake_sent_v1';
     const _linearSentSeen = new Set();
-    let _linearSentFormId = '';
+    let _linearSentFormId = null;   // null: this page has not said yet. After that its own word counts, not a late note of another tab
     /* The number of the Submit form's work while it is on its way: a page drawn again says so too. */
     let _linearGoing = '';
     const _linearBusy = () => !!_linearGoing || !!globalThis.svPhoneNew?.() && !!linearSubmitInFlight;
@@ -534,7 +534,7 @@ import { _kasperCalCachePrune } from './305-core-kasper-shared.js';
         let kept = null;
         if (_linearSentOn()) try { kept = JSON.parse(localStorage.getItem(NATIVE_INTAKE_SENT_KEY) || 'null'); } catch (e) {}
         const rows = kept && Array.isArray(kept.rows) ? kept.rows.filter(row => row && row.id && Math.abs(Date.now() - row.at) < 864e5) : [];
-        return { form: _linearSentFormId || String(kept && kept.form || ''), rows };
+        return { form: _linearSentFormId ?? String(kept && kept.form || ''), rows };
     }
     function _linearSentWrite(kept) {
         _linearSentFormId = kept.form;
