@@ -2995,9 +2995,9 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         }).join('') + '<div class="cal-fld-status-note">The other versions are dropped. Turn trial reels on again and you can bring them back one by one, without their statuses.</div>';
         document.body.appendChild(menu);
         const rect = btn.getBoundingClientRect();
-        menu.style.left = Math.max(10, Math.min(rect.right - 260, window.innerWidth - 270)) + 'px';
-        menu.style.top = Math.max(10, Math.min(rect.bottom + 5, window.innerHeight - menu.offsetHeight - 10)) + 'px';
         menu.style.minWidth = '260px';
+        menu.style.left = Math.max(10, Math.min(rect.right - menu.offsetWidth, window.innerWidth - menu.offsetWidth - 10)) + 'px';
+        menu.style.top = Math.max(10, Math.min(rect.bottom + 5, window.innerHeight - menu.offsetHeight - 10)) + 'px';
         requestAnimationFrame(() => menu.classList.add('open'));
         _calSetOpenStatusMenu({ pid, key: pid + '|trial-off', comp: 'trial', el: menu, triggerEl: btn, keyboard: btn.matches(':focus-visible') });
     }
