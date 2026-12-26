@@ -583,7 +583,8 @@ import { _kasperCalCachePrune } from './305-core-kasper-shared.js';
                 mode: String(job && job.context && job.context.mode || ''),
                 surface: String(job && job.context && job.context.surface || payload.surface || 'submission'),
                 materialization_source: String(job && job.context && job.context.materialization_source || ''),
-                batch_choice: String(job && job.context && job.context.batch_choice || '')
+                batch_choice: String(job && job.context && job.context.batch_choice || ''),
+                ...(job && job.context && job.context.sample === true ? { sample: true } : {})
             },
             result: {
                 ok: true, native_committed: true,

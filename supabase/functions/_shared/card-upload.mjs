@@ -138,6 +138,15 @@ export async function cardTries(db, ref) {
   const [instagram, tiktok] = await Promise.all([read("instagram_uploads", "options"), read("tiktok_uploads", "options_json")]);
   return { instagram, tiktok };
 }
+/* A sample (calendar_posts.sample = '1') is only ever reviewed. Asked here too, right before a post is made: the card can
+   become one while the Post page is open. select("*") because the column may not be there yet. */
+export const SAMPLE_BODY = { ok: false, code: "card_is_sample", error: "This card is a sample, so it is not posted. Make it a normal post on the calendar first." };
+export async function cardIsSample(db, ref) {
+  if (!ref || !ref.card_id || !ref.card_client) return false;
+  const { data, error } = await db.from("calendar_posts").select("*").eq("client", ref.card_client).eq("id", ref.card_id).limit(1);
+  if (error) throw error;
+  return !!(data && data[0]) && clean(data[0].sample) === "1";
+}
 /** Remembers on a queue row which parts of its card it moved. */
 export const noteMoved = (db, row, lanes) => noteOn(db, row, { card_moved: lanes });
 /** "Let it go out": the card was sent back for changes, and somebody decided that its scheduled posts go out as they are. */

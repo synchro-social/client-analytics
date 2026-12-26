@@ -58,11 +58,11 @@ import { _calAskChange,
 import { _linearIntakeBatchTitle, _linearSavedWork } from './200-intake-data-startup.js';
 import { _isClientLink } from './260-production-refresh-boot.js';
 import { svFramePlayIconHtml } from './187-frame-viewer.js';
-import { svCalSamplesOn, SV_EDITOR_BOT_ID, svAlfredReviewOn, svAlfredStatusList } from './188-review-stage-switch.js';
+import { SV_EDITOR_BOT_ID, svAlfredReviewOn, svAlfredStatusList } from './188-review-stage-switch.js';
 import { svTrialCardOn, svTrialCardSaved, svTrialCardStatusHtml, svTrialOneVersionOn, svTrialPostGate, svTrialRouted, svTrialSaving, svTrialStatusSaving, svTrialWinnerStripHtml } from './189-trial-reels-card.js';
 import { svNotesLine, svNotesStatusSync } from './198-notes-status.js';
 import { _writeUiClearSupersededSourceRepair, _writeUiJournalCoversRepairRefs, _writeUiNewSinceRepair, _writeUiJournalFinishing, _writeUiReconcileReplayStatus, _writeUiSourceRepairSuperseded } from './290-samples-writes-review.js';
-import { svCardPostAskCancel, svCardPostEndHtml, svCardPostState } from './198-card-posts.js';
+import { svCardPostsFresh, svCardPostAskCancel, svCardPostEndHtml, svCardPostState } from './198-card-posts.js';
 import { svCardHistoryBtnHtml } from './199-card-history.js';
 import { svDatesFollow } from './199-dates-follow.js';
 import { svTweakBox } from './199-ask-tweak.js';
@@ -1573,10 +1573,19 @@ import { svWhoHtml, svWhoName, svWhoNobody, svWhoPaint, svWhoStarted, svWhoWaits
             showNotify('This one cannot be a sample', svTrialCardOn(post) ? 'It has a trial. End the trial first.' : 'It is already scheduled or posted.');
             return;
         }
+        const slug = calClientSlug(calState.client);
+        // Asked again at the press: a post booked a moment ago, or a list that never loaded, would still go out by itself.
+        const mark = async () => {
+            if (on && !await svCardPostsFresh(slug)) { showNotify('Nothing was changed', 'SyncView could not check whether this post is already scheduled. Try again.'); return; }
+            if (calClientSlug(calState.client) !== slug) return;
+            const now = calState.posts.find(p => p.id === pid);
+            if (on && now && svCardPostState(now)) { showNotify('This one cannot be a sample', 'It is already scheduled or posted.'); return; }
+            _calSampleSet(pid, on);
+        };
         showConfirm(on ? 'Make this a sample?' : 'Make this a normal post?',
             on ? 'The client reviews it like a post, but it loses its day and its caption step, and it is never posted.'
                 : 'It gets a day and a caption, and can be scheduled and posted.',
-            () => _calSampleSet(pid, on), on ? 'Make it a sample' : 'Make it a post');
+            mark, on ? 'Make it a sample' : 'Make it a post');
     }
     function _calSampleSet(pid, on) {
         const post = calState.posts.find(p => p.id === pid);
@@ -1585,9 +1594,15 @@ import { svWhoHtml, svWhoName, svWhoNobody, svWhoPaint, svWhoStarted, svWhoWaits
         const before = { sample: post.sample || '', scheduled_date: post.scheduled_date || '' };
         const edits = _calPendingEdits[pid] || (_calPendingEdits[pid] = {});
         edits._calPriorStatus = Object.assign(before, edits._calPriorStatus);
-        post.sample = edits.sample = on ? '1' : '';
+        // A refresh before the save is done keeps the mark, the day and the caption's status together (137).
+        const slug = calClientSlug(calState.client), mark = on ? '1' : '';
+        svTypedKeep('cal', slug, pid, 'sample', before.sample, mark);
+        if (on) svTypedKeep('cal', slug, pid, 'scheduled_date', before.scheduled_date, '');
+        post.sample = edits.sample = mark;
         if (on) post.scheduled_date = edits.scheduled_date = '';
         _calStageStatuses(post, pid, { caption_status: caption });
+        // Made a post, it has no day yet and would leave the month on the Sheet: it stays in sight until somebody moves on.
+        if (!on) calState.focusPid = pid;
         _calRenderBody({ preserveScroll: true });
         _calFlushCardSave(pid);
     }
@@ -2044,7 +2059,7 @@ import { svWhoHtml, svWhoName, svWhoNobody, svWhoPaint, svWhoStarted, svWhoWaits
             posts: () => calClientSlug(calState.client) === slug ? calState.posts || [] : null,
             busy: pid => !!(_calPendingEdits[pid] || _calSaveInFlight[pid] || calState.posts.some(p => p && p.id === pid && p._calFailedIntentLabel)),
             repairing: pid => _writeUiJournalFinishing('calendar', slug, pid, _writeUiPrincipalKey()),
-            words: (value, field) => !value ? '' : field === 'scheduled_date' ? _calDayWords(String(value).slice(0, 10))
+            words: (value, field) => field === 'sample' ? (value ? 'Sample' : 'Normal post') : !value ? '' : field === 'scheduled_date' ? _calDayWords(String(value).slice(0, 10))
                 : field === 'platforms' ? String(value).split(',').map(k => CAL_PLATFORM_BY_KEY[k]?.label || k).join(', ') : value,
             send: (pid, fields) => {
                 const post = calState.posts.find(p => p && p.id === pid), words = {}, picks = {};
@@ -2059,6 +2074,10 @@ import { svWhoHtml, svWhoName, svWhoNobody, svWhoPaint, svWhoStarted, svWhoWaits
                 if ('scheduled_date' in words) {
                     const bucket = _calPendingEdits[pid] || (_calPendingEdits[pid] = {});
                     bucket._calPriorStatus = Object.assign({ scheduled_date: post.scheduled_date }, bucket._calPriorStatus);
+                }
+                if ('sample' in words) {
+                    const bucket = _calPendingEdits[pid] || (_calPendingEdits[pid] = {});
+                    bucket._calPriorStatus = Object.assign({ sample: post.sample || '' }, bucket._calPriorStatus);
                 }
                 Object.assign(post, words);
                 if ('thumbnail_url' in words) _calClearThumbnailFolderMeta(post);
@@ -2620,7 +2639,7 @@ import { svWhoHtml, svWhoName, svWhoNobody, svWhoPaint, svWhoStarted, svWhoWaits
                    sending it whole put an old order back after a status change (25 Nov, one
                    client, a dozen cards). A reorder or a move sends its own field in `edits`. */
                 if (!wasNewRow) {
-                    for (const k of ['order_index', 'scheduled_date']) {
+                    for (const k of ['order_index', 'scheduled_date', 'sample']) {
                         if (!(k in edits)) delete wirePost[k];
                     }
                 }
@@ -2881,7 +2900,7 @@ import { svWhoHtml, svWhoName, svWhoNobody, svWhoPaint, svWhoStarted, svWhoWaits
             const goesAgain = signedOut || lineDown
                 || (_isClientLink && CAL_CLIENT_GOES_AGAIN_RE.test(String(e && e.message || '')));
             // A status the server refused, and said so, is not tried again after a refresh. One newer than this save stays.
-            if (!goesAgain) CAL_COMPONENTS.concat('title').map(c => c + '_status').concat('scheduled_date').forEach(f => {
+            if (!goesAgain) CAL_COMPONENTS.concat('title').map(c => c + '_status').concat('scheduled_date', 'sample').forEach(f => {
                 if (f in edits && !(_calPendingEdits[realId] && f in _calPendingEdits[realId])) svTypedDrop('cal', _saveSlug, realId, f);
             });
             if (gatewayCommitted && !wasNewRow) _calSetCardStatus(realId, 'syncing');
@@ -4751,7 +4770,7 @@ import { svWhoHtml, svWhoName, svWhoNobody, svWhoPaint, svWhoStarted, svWhoWaits
         const plan = half !== 'plan' && data.plan || null;
         if (!names.length && !plan) return _calNativeDraftClear(state);
         _svDraftSave(_calNativeDraftSurface(state), state.clientSlug, 'new-post', 'names', JSON.stringify({
-            postNames: names, batchName: '', postCount: names.length ? data.postCount : 1, source: plan ? 'plan' : 'type', ...(plan ? { plan } : {}) }));
+            postNames: names, batchName: '', postCount: names.length ? data.postCount : 1, source: plan ? 'plan' : 'type', ...(plan ? { plan } : {}), ...(data.sample === true ? { sample: true } : {}) }));
     }
     function _calNativeDraftRestore(state) {
         if (!state || !state.clientSlug) return;
@@ -4773,7 +4792,7 @@ import { svWhoHtml, svWhoName, svWhoNobody, svWhoPaint, svWhoStarted, svWhoWaits
             if (Number.isFinite(n) && n > 1) state.postCount = n;
             state.videoEditorId = String(data.videoWho || '');
             state.graphicDesignerId = String(data.thumbWho || '');
-            state.sample = data.sample === true && svCalSamplesOn();
+            state.sample = data.sample === true && state.surface !== 'sxr';
             state.restoredDraft = true;
         } catch (e) { _svDraftClear(_calNativeDraftSurface(state), state.clientSlug, 'new-post', 'names'); }
     }

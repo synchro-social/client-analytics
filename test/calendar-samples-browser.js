@@ -6,7 +6,7 @@
  *   C  Create Post: "This is a sample" is there with the switch only; ticked, the words, the task names, the batch name and
  *      the calendar card all say sample, and it survives a refresh. Unticked, nothing about a create changes.
  *   K  The card: "Sample" where the day was, no caption, no Scheduled or Posted, both parts at once in Set all; made into a
- *      post and back; it stands on the Sheet in every month until approved, never on Month or Week, never in the Post page's list.
+ *      post and back; a post already booked, or one nobody could check, cannot become one; a refresh keeps the press; it stands on the Sheet in every month until approved, never on Month or Week, never in the Post page's list.
  *   R  The client reviews it as a post and is told that nothing gets posted.
  *   S  The Samples page's + points to the calendar, with the switch only.
  */
@@ -129,11 +129,17 @@ const words = t => t.page.locator('#calNativePostOverlay').innerText();
         card('po1', { name: 'A dated post', scheduled_date: month + '-15', caption: 'Words', caption_status: 'In Progress', order_index: 3 }), card('po2', { name: 'An undated post', caption_status: 'Approved', status: 'Approved', video_status: 'Approved', graphic_status: 'Approved', order_index: 4 })]);
       const t = await F.open(browser, origin, { stage: 'smm', staff: F.STAFF, state, flagValues: flags, creates: true, width: 1600, context: { deviceScaleFactor: SHOTS ? 2 : 1 } });
       const page = t.page;
+      let booked = {};   // what the Post page's queues say; null: they cannot be read
+      await t.ctx.route(/functions\/v1\/instagram-upload/, r => (r.request().method() === 'OPTIONS' ? r.fulfill({ status: 204, headers: CORS })
+        : r.fulfill({ status: booked ? 200 : 503, contentType: 'application/json', headers: CORS, body: JSON.stringify(booked ? { ok: true, cards: booked } : { ok: false }) })));
+      const load = async () => {
       await page.goto(origin + '/index.html?v=calendar', { waitUntil: 'domcontentloaded' });
       await page.waitForFunction(() => typeof _calSavePins === 'function' && typeof navTo === 'function', null, { timeout: 30000 });
       await page.evaluate(name => { _syncviewStaffIdentityVerified = true; _calSavePins([name]); calState.client = name; navTo('calendar'); }, F.CLIENT);
       await page.waitForFunction(() => !calState.loading && (calState.posts || []).length > 0, null, { timeout: 30000 });
       await page.evaluate(() => svRsFlagsReady());
+      };
+      await load();
       const on = async (view, month) => { await page.evaluate(([v, m]) => { if (m) calState.monthFilter = m; onCalViewChange(v); _calRenderBody(); }, [view, month]); await sleep(700); };
       const sheet = () => page.evaluate(() => [...document.querySelectorAll('#calStrip .cal-card[data-pid]')].map(c => c.dataset.pid).filter(x => /^(sm|po)/.test(x)).join());
       await on('organizer', month);
@@ -157,19 +163,37 @@ const words = t => t.page.locator('#calNativePostOverlay').innerText();
       await page.evaluate(() => { try { dismissConfirm(); } catch (e) {} document.querySelectorAll('.overlay.active,.notify-overlay.active').forEach(x => x.classList.remove('active')); });
 
       for (const view of ['month', 'week']) { await on(view, month); const b = await page.locator('#calView').innerText(); expect(!/Sample: /.test(b), 'K4: ' + view + ' holds no sample'); }
-      await on('organizer', 'all');
+      await on('organizer', month);
       await el.locator('.cal-sample-chip').click();
       await page.locator('#confirmTitle', { hasText: 'Make this a normal post?' }).waitFor({ timeout: 5000 }); await sleep(300); await shot(page, 'to-post');
       await page.click('#confirmYes');
       expect(await until(() => state.cards[0].sample === ''), 'K5: pressed, it becomes a post');
       expect(state.cards[0].caption_status === 'In Progress' && await until(async () => /Add date/.test(await el.innerText())) && await el.locator('.cal-capblock').count() === 1, 'K5: with a day to set and a caption');
+      expect(/sm1/.test(await sheet()), 'K5: and it stays in sight in the month on screen, though it has no day (' + await sheet() + ')');
+      const po = () => state.cards.find(c => c.id === 'po1');
+      const title = page.locator('#confirmTitle'), toSample = async () => {
+        await page.locator('.cal-card[data-pid="po1"] [data-date-display="po1"]').click();
+        await page.locator('[data-dp-act="sample"]').click();
+        await title.filter({ hasText: 'Make this a sample?' }).waitFor({ timeout: 5000 });
+      };
+      const shut = async () => { await page.evaluate(() => { try { dismissConfirm(); } catch (e) {} document.querySelectorAll('.overlay.active,.notify-overlay.active').forEach(x => x.classList.remove('active')); }); await sleep(200); };
+      booked = null; await toSample(); await page.click('#confirmYes');
+      expect(await until(async () => /Nothing was changed/.test(await title.innerText())) && !po().sample && po().scheduled_date, 'K6: when the booked posts cannot be read, nothing changes');
+      await shut();
+      booked = { po1: [{ name: 'instagram', side: 'instagram', id: 'ig1', status: 'scheduled', due: new Date(Date.now() + 864e5).toISOString(), made: new Date().toISOString(), tz: 'UTC' }] };
+      await toSample(); await page.click('#confirmYes');
+      expect(await until(async () => /cannot be a sample/.test(await title.innerText())) && !po().sample && po().scheduled_date, 'K6: a post booked meanwhile stays a post');
+      await shut(); booked = {}; await page.evaluate(s => svCardPostsFresh(s).then(() => _calRenderBody()), F.SLUG);
       await page.locator('.cal-card[data-pid="po1"] [data-date-display="po1"]').click();
       await page.locator('[data-dp-act="sample"]').waitFor(); await shot(page, 'to-sample');
       await page.locator('[data-dp-act="sample"]').click();
+      state.writeOffline = true; const tries = state.writeAttempts;
       await page.click('#confirmYes');
-      const po = () => state.cards.find(c => c.id === 'po1');
-      expect(await until(() => po().sample === '1'), 'K6: a post is made a sample under its day');
-      expect(po().scheduled_date === '' && po().caption_status === 'N/A' && po().caption === 'Words', 'K6: it loses its day, not its words');
+      await until(() => state.writeAttempts > tries);
+      expect(!po().sample, 'K6: the save has not landed');
+      state.writeOffline = false; await load(); await on('organizer', 'all');
+      expect(await until(() => po().sample === '1'), 'K6: a post is made a sample under its day, and a refresh before the save landed does not lose it');
+      expect(await until(() => po().scheduled_date === '' && po().caption_status === 'N/A') && po().caption === 'Words', 'K6: it loses its day, not its words');
       await page.evaluate(() => { calState.posts.find(p => p.id === 'po2').video_status = 'Posted'; _calSampleAsk('po2', true); }); await sleep(200);
       expect(!state.cards.find(c => c.id === 'po2').sample && /cannot be a sample/.test(await page.locator('#confirmTitle').innerText()), 'K6: a post that is out cannot be one');
       expect(!t.errors.length, 'K: no page errors ' + t.errors.join(' | '));

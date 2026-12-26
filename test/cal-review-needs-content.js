@@ -412,7 +412,7 @@ while ((am = anyFn.exec(code))) {
 const GATED = {
   _calStatusPick: '_calReviewBlockReason', _calSetAllStage: '_calReviewBlockReason',
   _calApplyAutoStatus: '_calReviewBlockReason', _calReviewApplyApprove: '_calReviewBlockReason',
-  _kasperApproveComp: '_calReviewBlockReason',
+  _kasperApproveComp: '_calReviewBlockReason', _calSampleSet: '_calReviewBlockReason',
   _sxrStatusPick: '_sxrReviewBlockReason', _sxrSetAllStatus: '_sxrReviewBlockReason',
   _sxrApplyAutoStatus: '_sxrReviewBlockReason', _sxrReviewApplyApprove: '_sxrReviewBlockReason',
   _sxrKasperApproveComp: '_sxrReviewBlockReason',

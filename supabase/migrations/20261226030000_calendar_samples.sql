@@ -9,6 +9,7 @@
 --
 -- The onboarding list's "samples" line (client_resource_status_v1.samples_present) also counts these cards.
 begin;
+set local lock_timeout = '5s';   -- a busy table refuses this instead of queueing everybody's saves behind it
 alter table public.calendar_posts add column if not exists sample text;
 
 create or replace function public.calendar_sample_keep_v1()

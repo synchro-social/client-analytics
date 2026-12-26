@@ -427,7 +427,7 @@ function commentIds(s, includeDeleted = false) {
    name and NEVER its value: anyone with the page's public key can read calendar_post_events, and the values are in
    card_change_journal, which only the server reads. A caption has its own
    version list, and statuses, links to work items and notes have rows of their own. */
-export const HISTORY_FIELDS = ["scheduled_date", "name", "asset_url", "thumbnail_url", "cta", "platforms", "youtube_title"];
+export const HISTORY_FIELDS = ["scheduled_date", "name", "asset_url", "thumbnail_url", "cta", "platforms", "youtube_title", "sample"];
 
 /* The ledger rows, with the live writer's role overrides: an approval is the
    client's and a Kasper approve, finish or close is Kasper's, whoever's key

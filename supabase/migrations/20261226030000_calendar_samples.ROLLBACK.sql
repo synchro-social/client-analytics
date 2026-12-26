@@ -1,6 +1,7 @@
 -- Undo of 20261226030000_calendar_samples.sql. The page and calendar-card-write cope without the column.
 -- It drops the sample marks: a card made as a sample becomes a normal post with no day, still never posted by itself.
 begin;
+set local lock_timeout = '5s';   -- a busy table refuses this instead of queueing everybody's saves behind it
 drop trigger if exists trg_calendar_posts_sample on public.calendar_posts;
 drop function if exists public.calendar_sample_keep_v1();
 do $$

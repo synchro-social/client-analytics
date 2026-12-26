@@ -10,13 +10,14 @@
 //        byPostId(postId) -> row|null
 //        startRetry(row, next) -> true when the row was still the failed one we read, and now is `next`
 //        cardTries({ card_id, card_client }) -> { instagram, tiktok }: every queue row made from that card
+//        cardIsSample({ card_id, card_client }) -> true when that card is a sample, which is never posted
 // readSheet: () -> values (the TikTokUpload tab, first row = headers), or null when no Sheet is configured
 // webhookUrl: the URL Post For Me should POST results to (admin webhook_status / webhook_register)
 import {
   applyCreateResponse, applyResults, buildCreate, expectedAccountId, findClientProfile, planSheetCopy,
   platformMismatch, publicRow, refreshCandidates, retryPlan, sameSecret, sweepCandidates, WEBHOOK_EVENT, webhookFor,
 } from '../_shared/tiktok-queue.mjs';
-import { alreadyOut, alreadyOutBody, cardRef } from '../_shared/card-upload.mjs';
+import { alreadyOut, alreadyOutBody, cardRef, SAMPLE_BODY } from '../_shared/card-upload.mjs';
 import { createPost, findPost, isUnconfirmed, triedIds, wantsFind } from '../_shared/pfm-once.mjs';
 import { settleTiktokRow } from '../_shared/tiktok-settle.mjs';
 
@@ -68,6 +69,11 @@ export async function handleTiktokUpload(args) {
     return { row: out.row, pfm: out.state };
   };
 
+  const isSample = async (row) => {
+    const ref = cardRef({ cardId: (row.options_json || {}).card_id, cardClient: (row.options_json || {}).card_client });
+    return !!(ref.card_id && store.cardIsSample && await store.cardIsSample(ref));
+  };
+
   // Sends a built post to Post For Me and stores the answer on the row.
   const send = async (row, postBody) => {
     const next = applyCreateResponse(row, await createPost(pfm, postBody, { tried: triedIds(row), sleep }), nowIso());
@@ -115,8 +121,10 @@ export async function handleTiktokUpload(args) {
         await store.save(adopted);
         return created(adopted);
       }
+      if (await isSample(row)) return reply(409, SAMPLE_BODY);
       await store.save({ ...existing, ...row, created_at: existing.created_at });
     } else {
+      if (await isSample(row)) return reply(409, SAMPLE_BODY);
       const ref = cardRef({ cardId: row.options_json.card_id, cardClient: row.options_json.card_client });
       if (ref.card_id && input.again !== true && store.cardTries) {
         const tries = await store.cardTries(ref);
@@ -195,6 +203,7 @@ export async function handleTiktokUpload(args) {
       const now = (await refresh(adopted)).row;
       return reply(200, { ok: now.status !== 'failed', error: now.error || undefined, row: publicRow(now) });
     }
+    if (await isSample(row)) return reply(409, SAMPLE_BODY);
     // Its card may have gone out by another try since ("Try again" on the card makes a new row).
     const ref = cardRef({ cardId: (row.options_json || {}).card_id, cardClient: (row.options_json || {}).card_client });
     if (ref.card_id && store.cardTries) {
