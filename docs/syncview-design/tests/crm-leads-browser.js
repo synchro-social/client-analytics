@@ -205,9 +205,9 @@ async function run(browser, origin, viewport) {
   expect(tiles.join() === 'Today,Leads,Ads,Report,Automations', label + ': Leads opens on a home page with Today, Leads, Ads, Report and Automations (' + tiles.join() + ')');
   expect(!(await page.locator('#crmHome [data-crm-nav="clients"]').count()) && !state.actions.includes('clients'), label + ': switch off (no row): no Clients tile and the page never asks for clients');
   await page.locator('#crmHome [data-crm-nav="ads"]').click();
-  await page.locator('#crmAds table').waitFor({ timeout: 5000 });
-  expect(await page.locator('#crmAds tbody tr').count() === 1, label + ': Ads shows real bookings and hides tests');
-  await page.locator('#crmAds tbody button').first().click();
+  await page.locator('#crmAds table.crm-ads').waitFor({ timeout: 5000 });
+  expect(await page.locator('#crmAds .crm-ads tbody tr').count() === 1, label + ': Ads shows real bookings and hides tests');
+  await page.locator('#crmAds .crm-ads tbody button').first().click();
   expect(await page.locator('#crmAds a[href="https://instagram.com/made.up"]').count() === 1 && (await page.locator('#crmAds dl').innerText()).includes('When do you want to start?'), label + ': clicking a name shows the answers and the Instagram link');
   await page.locator('#crmTop [data-crm-nav="home"]').click();
   await page.locator('#crmHome').waitFor({ timeout: 5000 });
@@ -508,7 +508,7 @@ function clientsFixture() {
     current: [
       row('client-a', 'Alpha Studio', 'current', { deal_value: 4000, source: 'doctors-ad', lead_type: 'ad_lead', smm: 'Made Up Manager', months: 4, person_id: '00000000-0000-4000-8000-000000000004' }),
       row('client-b', 'Beta Works', 'current', { signed_at: '2026-10-01T00:00:00Z', signed_kind: 'added', months: 2 }),
-      row('client-d', 'Delta Group', 'current', { signed_at: '2026-05-01T00:00:00Z', deal_value: 2500, lead_type: 'referral', smm: 'Another Manager', months: 7, person_id: '00000000-0000-4000-8000-000000000003' }),
+      row('client-d', 'Delta Group', 'current', { signed_at: '2026-05-01T00:00:00Z', started_at: '2025-03-09', started_kind: 'around', deal_value: 2500, lead_type: 'referral', smm: 'Another Manager', months: 7, person_id: '00000000-0000-4000-8000-000000000003' }),
     ],
     past: [row('client-c', 'Gamma Group', 'past', { signed_at: '2026-01-01T00:00:00Z', signed_kind: 'added', lead_type: 'referral', months: 6 })],
     unlinked_won: [{ id: '00000000-0000-4000-8000-0000000000a1', name: 'Won Person One', state_version: 3 }, { id: '00000000-0000-4000-8000-0000000000a2', name: 'Another Winner', state_version: 1 }],
@@ -566,12 +566,14 @@ async function runClients(browser, origin, viewport) {
   await page.waitForSelector('#crmClients .crm-cl-row');
   expect(/[?&]v=clients/.test(page.url()), label + ': the Clients tab has its own address (' + page.url() + ')');
   const heads = await page.locator('#crmClients .crm-cl .crm-col-btn').allInnerTexts();
-  expect(heads.join() === 'Name ↑,Signed,Deal value,Where they came from,SMM,Months with us' || heads.join() === 'Name,Signed,Deal value,Where they came from,SMM,Months with us', label + ': the columns are Name, Signed, Deal value, Where they came from, SMM, Months with us (' + heads.join() + ')');
+  expect(heads.join() === 'Name ↑,Started,Deal value,Where they came from,SMM,Months with us' || heads.join() === 'Name,Started,Deal value,Where they came from,SMM,Months with us', label + ': the columns are Name, Started, Deal value, Where they came from, SMM, Months with us (' + heads.join() + ')');
   const secs = await page.locator('#crmClients .crm-stage-name').allInnerTexts();
   expect(secs.join() === 'Current,Past', label + ': two sections, Current and Past');
   const names = () => page.locator('#crmClients [data-crm-clsec="current"] .crm-cl-row .crm-lead-name').allInnerTexts();
   expect((await names()).join() === 'Alpha Studio,Beta Works,Delta Group', label + ': Current starts in name order');
   expect(/added/.test(await page.locator('[data-crm-client="client-b"]').innerText()) && !/added/.test(await page.locator('[data-crm-client="client-a"]').innerText()), label + ': a client with no signed date shows "added" beside the day it was added');
+  const started = await page.locator('[data-crm-client="client-d"] .crm-cl-signed').innerText();
+  expect(/2025/.test(started) && /9/.test(started) && /around/.test(started), label + ': the start is the client timeline\u2019s day, and says when it is not exact (' + started + ')');
   const sortBtn = async (k) => { await page.locator('#crmClients [data-crm-clcol="' + k + '"]').click(); };
   await sortBtn('value');
   expect((await names()).join() === 'Delta Group,Alpha Studio,Beta Works', label + ': clicking Deal value sorts low to high, blanks last (' + (await names()).join() + ')');
@@ -784,6 +786,114 @@ async function runKept(browser, origin, viewport) {
 
 /* A day with it: calls marked in a hurry, a slow or lost connection, a call answered from the person, an evening
    when it is already tomorrow in UTC, a search by email or phone, and a timeline in plain words. */
+/* Today's three groups: calls coming up, follow-ups with buttons, and cancelled calls with no new time. */
+async function runTodayGroups(browser, origin, viewport) {
+  const label = 'today groups ' + viewport.width + 'px', phone = viewport.width < 500;
+  const ctx = await browser.newContext({ viewport, serviceWorkers: 'block', hasTouch: phone, timezoneId: 'America/Costa_Rica', locale: 'en-US' });
+  const page = await ctx.newPage(); page.setDefaultTimeout(8000);
+  const errors = []; page.on('pageerror', e => errors.push(String(e.message || e).slice(0, 200)));
+  const NOW = new Date(Date.UTC(2026, 11, 26, 16, 0));   // Saturday, 10 AM in Costa Rica
+  await page.clock.setFixedTime(NOW);
+  await seedStaffIdentity(page, STAFF_GATE_MEMBER);
+  const at = h => new Date(NOW.getTime() + h * 3600000).toISOString();
+  const P = (n, name, extra) => Object.assign({ id: '00000000-0000-4000-8000-0000000000' + n, display_name: name, instagram_handle: '', lead_type: 'ad_lead', niche: '', stage: 'call1_booked', owner: '', next_step: '', next_step_due: null, source_id: null,
+    tags: [], call_at: null, source_ad: '', call_showed: null, call_outcome: '', cash_collected: null, client_slug: '', state_version: 1, updated_at: at(-90) }, extra);
+  const people = [P('21', 'Made-up Monday', { call_at: at(49) }), P('22', 'Made-up Soon', { call_at: at(6) }), P('23', 'Made-up Older', { cancelled_at: '2026-11-03T15:00:00Z' }), P('24', 'Made-up Newer', { cancelled_at: '2026-12-14T15:00:00Z' }),
+    P('25', 'Made-up Overdue', { stage: 'contacted', next_step: 'Send the proposal', next_step_due: '2026-12-23' }), P('26', 'Made-up Due', { stage: 'nurture', next_step: 'Check in', next_step_due: '2026-12-26' }),
+    P('27', 'Made-up Rebooked', { stage: 'contacted', next_step: 'Did they pick a new time?', next_step_due: '2026-12-25', call_at: at(-200) }), P('28', 'Made-up Test', { is_test: true })];
+  const st = { sent: [], conflict: false, down: false };
+  const noTime = x => x.stage === 'call1_booked' && !x.call_at && !x.next_step_due;
+  await page.route('**/*', async route => {
+    const r = route.request(), u = new URL(r.url());
+    if (r.url().startsWith(origin)) return route.continue();
+    const json = (b, code) => route.fulfill({ status: code || 200, headers: CORS, contentType: 'application/json', body: JSON.stringify(b) });
+    if (r.method() === 'OPTIONS') return route.fulfill({ status: 204, headers: CORS, body: '' });
+    if (u.pathname === '/functions/v1/key-verify') return json({ ok: true, role: 'admin', member: STAFF_GATE_MEMBER });
+    if (u.pathname === '/functions/v1/crm-leads') {
+      const q = JSON.parse(r.postData() || '{}'), p = people.find(x => x.id === q.id); st.sent.push(q);
+      if (q.action === 'list') return json({ ok: true, people, sources: [], truncated: false });
+      if (q.action === 'today') return json({ ok: true, due_people: people.filter(x => x.next_step_due && x.next_step_due <= '2026-12-26' && x.stage !== 'lost'), calls_passed: [], sends_today: [],
+        calls_coming: people.filter(x => x.call_at > at(-1.5) && x.stage !== 'won'), calls_cancelled: people.filter(noTime) });
+      if (q.action === 'update') {
+        if (st.down) return route.abort();
+        if (st.conflict) { st.conflict = false; p.state_version++; }
+        if (q.expected_version !== p.state_version) return json({ ok: false, error: 'conflict', current: p }, 409);
+        Object.assign(p, q.patch, { state_version: p.state_version + 1 }); p.next_step_due = p.next_step_due || null;
+        return json({ ok: true, person: p });
+      }
+      if (q.action === 'sequences') return json({ ok: true, sequences: [], n8n: [] });
+      return json({ ok: true, rows: [], sources: [], groups: [], person: p, events: [], enrolments: [] });
+    }
+    if (/\/rest\/v1\//.test(u.pathname)) return json([]);
+    if (/\/functions\/v1\/|\/webhook\//.test(u.pathname)) return json({});
+    if (/docs\.google\.com/.test(u.host)) return route.fulfill({ status: 200, headers: CORS, contentType: 'text/csv', body: '' });
+    return route.abort();
+  });
+  await page.goto(origin + '/leads', { waitUntil: 'domcontentloaded' });
+  await page.waitForFunction(() => /4\s*things to do/.test((document.querySelector('#crmHome [data-crm-nav="today"]') || {}).innerText || ''), null, { timeout: 30000 });
+  expect(true, label + ': the number counts follow-ups and cancelled calls, not calls still to come');
+  await page.click('#crmHome [data-crm-nav="today"]');
+  await page.waitForSelector('[data-crm-cancelled]');
+  const texts = sel => page.locator(sel).allInnerTexts().then(a => a.map(t => t.replace(/\s+/g, ' ').trim()));
+  const titles = await texts('#crmToday .crm-group-title');
+  expect(titles.join('|') === 'Coming up2|Follow up2|Cancelled, no new time2' || titles.join('|') === 'Coming up 2|Follow up 2|Cancelled, no new time 2', label + ': the three groups, in order (' + titles.join('|') + ')');
+  const coming = await texts('[data-crm-coming]');
+  expect(coming[0] === 'Made-up Soon Today, 4:00 PM' && /^Made-up Monday Mon, Dec 28, 11:00/.test(coming[1]), label + ': coming calls, soonest first (' + coming.join(' | ') + ')');
+  const due = await texts('[data-crm-due]');
+  expect(/^Made-up Overdue Send the proposal, overdue, Dec 23 Done Tomorrow Next week$/.test(due[0]) && /^Made-up Due Check in, today Done/.test(due[1]) && due.length === 2, label + ': follow-ups, overdue first; someone who picked a new time is not chased (' + due.join(' | ') + ')');
+  const gone = await texts('[data-crm-cancelled]');
+  expect(/^Made-up Newer Cancelled Dec 14 New time sent Not interested$/.test(gone[0]) && /^Made-up Older Cancelled Nov 3/.test(gone[1]) && gone.length === 2, label + ': cancelled calls, newest first, without test entries (' + gone.join(' | ') + ')');
+  const box = await page.evaluate(() => Array.from(document.querySelectorAll('#crmToday .crm-row')).filter(r => { const c = r.getBoundingClientRect(); return c.right > innerWidth + 1 || Array.from(r.querySelectorAll('.crm-btn')).some(b => { const x = b.getBoundingClientRect(); return x.right > c.right || x.bottom > c.bottom || b.scrollWidth > b.clientWidth + 1; }); }).length);
+  expect(box === 0, label + ': every button fits inside its card');
+  if (SHOTS) await page.waitForTimeout(700);
+  if (SHOTS) await page.screenshot({ path: path.join(SHOTS, 'today-groups-' + viewport.width + '.png'), fullPage: true });
+
+  const card = n => page.locator('#crmToday .crm-row', { hasText: people[n].display_name });
+  const press = (n, what) => card(n).locator('[data-crm-do="' + what + '"]').click();
+  const toast = re => page.waitForFunction(s => new RegExp(s).test((document.querySelector('.sv-toast') || {}).textContent || ''), re);
+  const last = () => st.sent.filter(q => q.action === 'update').pop();
+  await press(3, 'sent'); await toast('Dec 29');
+  expect(last().patch.next_step_due === '2026-12-29' && !last().patch.stage && await card(3).count() === 0, label + ': New time sent takes them off and brings them back in 3 days');
+  await page.click('.sv-toast-action'); await toast('Put back');
+  expect(noTime(people[3]) && await card(3).count() === 1, label + ': Undo puts them back');
+  await press(2, 'lost'); await toast('Moved to Lost');
+  expect(people[2].stage === 'lost' && await card(2).count() === 0, label + ': Not interested moves them to Lost');
+  await page.click('.sv-toast-action'); await toast('Put back');
+  expect(people[2].stage === 'call1_booked' && await card(2).count() === 1, label + ': Undo gives them their stage back');
+  await press(4, 'done'); await toast('Follow-up done');
+  expect(!people[4].next_step && !people[4].next_step_due && people[4].stage === 'contacted', label + ': Done clears the follow-up and nothing else');
+  await page.click('.sv-toast-action'); await toast('Put back');
+  expect(people[4].next_step === 'Send the proposal' && people[4].next_step_due === '2026-12-23', label + ': Undo brings the same follow-up back');
+  await press(4, 'tomorrow'); await toast('Dec 27');
+  expect(people[4].next_step_due === '2026-12-27' && people[4].next_step === 'Send the proposal', label + ': Tomorrow moves the day and keeps the words');
+  st.conflict = true;
+  await press(5, 'week'); await toast('Someone changed this person first');
+  expect(people[5].next_step_due === '2026-12-26' && await card(5).count() === 1, label + ': someone else\u2019s change is never overwritten');
+  await press(5, 'week'); await toast('Jan 2');
+  expect(people[5].next_step_due === '2027-01-02', label + ': Next week is seven days on');
+  st.down = true;
+  await press(3, 'sent'); await toast('Not saved');
+  expect(await card(3).count() === 1 && await card(3).locator('[data-crm-do="sent"]').isEnabled(), label + ': with no connection nothing moves and the button works again');
+  st.down = false;
+  expect(!st.sent.some(q => ['enrol', 'note', 'call_outcome'].includes(q.action)), label + ': no button starts an automation');
+
+  // Three days later: no new time, so they are asked about again, and Done is not offered (it would only bring them back).
+  Object.assign(people[2], { next_step: 'Did they pick a new time?', next_step_due: '2026-12-26' });
+  // A call that is on stays coming up; 90 minutes after its start it moves to "Did they show up?".
+  await page.clock.setFixedTime(new Date(NOW.getTime() + 6.5 * 3600000));
+  await page.evaluate(() => window._crmLoadToday(false));
+  await page.waitForFunction(() => /On now, since 4:00/.test(document.getElementById('crmToday').innerText));
+  expect((await texts('[data-crm-coming]')).length === 2 && await page.locator('[data-crm-call]').count() === 0, label + ': a call that is on is not asked about yet');
+  await page.clock.setFixedTime(new Date(NOW.getTime() + 7.6 * 3600000));
+  await page.evaluate(() => window._crmLoadToday(false));
+  await page.waitForFunction(id => !!document.querySelector('[data-crm-call="' + id + '"]'), people[1].id);
+  expect((await texts('[data-crm-coming]')).length === 1, label + ': a call that is over is asked about, not coming up');
+  const again = (await texts('[data-crm-due]')).find(t => /Made-up Older/.test(t)) || '';
+  expect(/Did they pick a new time\?, today Not interested Tomorrow Next week$/.test(again), label + ': still no new time asks again (' + again + ')');
+  expect(!errors.length, label + ': no page errors' + (errors.length ? ' (' + errors.join(' | ') + ')' : ''));
+  await ctx.close();
+}
+
 async function runWalk(browser, origin, viewport) {
   const label = 'walk ' + viewport.width + 'px', phone = viewport.width < 500;
   const ctx = await browser.newContext({ viewport, serviceWorkers: 'block', hasTouch: phone, timezoneId: 'America/Costa_Rica' });
@@ -927,6 +1037,7 @@ async function runWalk(browser, origin, viewport) {
     await runClients(browser, origin, { width: 390, height: 844 });
     await runKept(browser, origin, { width: 1360, height: 860 });
     await runKept(browser, origin, { width: 390, height: 844 });
+    await Promise.all([runTodayGroups(browser, origin, { width: 1360, height: 860 }), runTodayGroups(browser, origin, { width: 390, height: 844 })]);
     await Promise.all([runWalk(browser, origin, { width: 1360, height: 860 }), runWalk(browser, origin, { width: 390, height: 844 })]);
   } finally { await browser.close(); server.close(); }
   console.log(failures.length ? `\ncrm-leads-browser: ${failures.length} of ${checks} failed` : `\ncrm-leads-browser: ${checks} checks passed`);

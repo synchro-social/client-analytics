@@ -60,6 +60,8 @@ function ok(cond, msg) { assert.ok(cond, msg); passed++; }
   ok(!by('c').current && by('c').end === '2026-04-01' && by('c').end_known, 'somebody who left on a known day has left, whatever the list still says');
   ok(by('d').current && by('d').start === '2026-04-02' && by('d').package === 'New package', 'a new client appears by itself, from the first payment');
   ok(by('old').end === null && !by('old').current, 'a leaving day nobody knows stays unknown');
+  ok(JSON.stringify(out.unplaced_by_month) === JSON.stringify({ '2026-04': 50 }), 'a payment nobody could place is told apart from what clients paid, in its month');
+  ok(by('a').start_added === false && by('b').slug === 'b' && by('old').slug === null, 'a row says which client in the list it is, and whether its start is only the day it was added');
   const lead = (id) => out.leads.find((l) => l.id === id);
   ok(out.leads.map((l) => l.id).join() === 'p1,p3,p5', 'hidden and test leads are left out');
   ok(lead('p1').client === 'a' && lead('p1').came === '2026-01-10' && lead('p1').group === 'Referrals' && lead('p1').value === 3000, 'a referral came when they started, and links to their client');
@@ -76,9 +78,21 @@ function ok(cond, msg) { assert.ok(cond, msg); passed++; }
   ok(guess({ end_known: true }).end === '2026-03-01' && guess({ end: null }).end === null, 'a known leaving day stays, and an unknown one stays unknown');
   const eve = h.buildHub({ today, clients: [client('n', 'Client N', { created_at: '2026-06-16T01:00:00Z' })], facts: [{ kind: 'payment', key: 'commas:8', data: { on: '2026-06-16', amount: 100, client: null } }] });
   ok(eve.clients[0].start === today && !eve.clients[0].soon && eve.paid_by_month['2026-06'] === 100, 'what came in this evening, already tomorrow in UTC, counts as today');
-  const named = (clients2) => h.buildHub({ today, clients: clients2, people: [person('w1', { stage: 'won', display_name: 'Client  Á' }), person('w2', { display_name: 'Client A' })] }).leads.map((l) => l.client).join();
+  const named = (clients2) => h.buildHub({ today, clients: clients2, people: [person('w1', { stage: 'won', display_name: 'Client  Á' }), person('w2', { display_name: 'Client A', call_at: '2999-01-01T00:00:00Z' })] }).leads.map((l) => l.client).join();
   ok(named([client('a', 'Client A')]) === 'a,', 'a won lead nobody linked finds the client of the same name; a lead still open does not');
   ok(named([client('a', 'Client A'), client('a2', 'Client A')]) === ',', 'two clients of one name: no guess');
+
+  // ── the same days for the Clients tab ──
+  const spanRows = { today, clients: [client('a', 'Client A'), client('b', 'Client B'), client('c', 'Client C', { active: false }), client('x', 'Hidden')],
+    facts: [{ kind: 'client', key: 'a', data: { slug: 'a', name: 'Client A', start: '2024-03-01', start_known: true } }, { kind: 'client', key: 'c', data: { slug: 'c', name: 'Client C', status: 'left', start: '2025-01-01', end: '2025-06-01' } },
+      { kind: 'client', key: 'x', data: { slug: 'x', name: 'Hidden', hide: true } }, { kind: 'payment', key: 'p', data: { on: '2025-07-09', amount: 5, client: 'c' } }] };
+  const spans = h.clientSpans(spanRows), drawn = h.buildHub(spanRows).clients;
+  ok(JSON.stringify(spans.get('a')) === JSON.stringify({ start: '2024-03-01', kind: 'started', end: null }) && spans.get('b').kind === 'added' && spans.get('b').start === '2026-05-01', 'a known start is a start; with nothing on record it is the day they were added, and says so');
+  ok(JSON.stringify(spans.get('c')) === JSON.stringify({ start: '2025-01-01', kind: 'around', end: '2025-07-09' }), 'a guessed start says so, and a guessed leaving day follows the last payment');
+  ok(!spans.has('x') && drawn.every((r) => spans.get(r.slug).start === r.start && spans.get(r.slug).end === r.end), 'the Clients tab and the timeline never say different days');
+  const twice = (more) => h.buildHub({ today, clients: [client('a', 'Client A')], people: [person('t1', Object.assign({ display_name: 'Made-Up  Twin' }, more)), person('t2', { stage: 'won', display_name: 'made up twin', client_slug: 'a' })], events: [{ person_id: 't1', kind: 'booked', occurred_at: '2026-06-05T00:00:00Z', detail: {} }] }).leads;
+  ok(twice({}).map((l) => l.id).join() === 't2' && twice({})[0].story.some((s) => s[1] === 'Booked a call'), 'someone in twice, once as a client, counts once, like the list, and keeps what happened');
+  ok(twice({ call_at: '2999-01-01T00:00:00Z' }).length === 2 && twice({ display_name: 'Twin' }).length === 2, 'a call still to come, or another name, stays a lead of its own');
 
   ok(JSON.stringify(out.payments_behind) === JSON.stringify([['Stripe', '2026-05-25']]), 'the place that is behind is named, with its day');
   const level = h.buildHub({ today, clients: [], managers: [], posts: [], followers: [], people: [], events: [], sources: [], facts: [{ kind: 'meta', key: 'hub', data: { stripe_to: '2026-06-10', commas_to: '2026-06-10' } }] });
