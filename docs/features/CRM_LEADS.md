@@ -195,8 +195,8 @@ characters, each email signs off Kasper, and only known placeholders appear.
 
 ## The tabs
 
-- **Today**: next steps due today or overdue, grouped by owner; calls whose
-  `call_at` has passed while the person is still "Call 1 booked", each with
+- **Today**: next steps due today or overdue, grouped by owner; calls that
+  started more than 90 minutes ago while the person is still "Call 1 booked", each with
   **Showed** (stage to Call 1 done) and **No-show** (stage to No-show, and the
   person is **enrolled** in the No-show sequence; enrolment only, it sends
   nothing while the sequence is off or its steps are drafts); and the
@@ -501,3 +501,13 @@ block in the person panel.
 - A read that was asked before a save landed is thrown away and asked again (`_crmState.writes`), for the list and for Today.
 - `find { q }` looks people up by email or phone for the search box; the list still carries neither.
 - The timeline shows a row on `detail.occurred_at` when it has one, not on the day it was logged.
+
+## Calls that mark themselves (26 Dec 2026)
+
+`robot-crm-calls` runs every 15 minutes (pg_cron) over the people at "Call 1 booked" whose call is ahead or at most 14 days old. Rules in `_shared/crm-call-marks.mjs`:
+
+- **Moved or cancelled in iClosed**: the booking behind the newest `booked` row gives the new time, or clears it, with the same rows n8n writes (`call` with `detail.event` `rescheduled` / `cancelled`). Each change is applied once, and a time set in Leads after it stays.
+- **Showed**: a Fathom recording the person was invited to, from the call's time on, in which the lead says at least 30 words. Same change as the Showed button, plus a note with the recording. A call moved by hand in the calendar gets its real time from the recording.
+- **Never a no-show.** No recording proves nothing, so Today asks, from 90 minutes after the start. Nothing is sent and nobody is enrolled.
+- Put back by a person: the same recording does not mark that person again.
+- The Fathom key is in Vault (`crm_call_check_fathom_key`), saved with the server-only function `crm_call_check_key_set`. Without it calls are still followed and the answer says `recordings: not_connected`.
