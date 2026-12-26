@@ -38,6 +38,8 @@
  *   - a late answer of the Sales intake leaves the form of the next client alone, and Today fills by itself after signing out and in;
  *   - work that went out by itself after a lost line is never made twice by pressing again, and its form has ended;
  *   - a browser without checkVisibility (Safari before 17.4) runs without page errors and sends one Sales intake for one press;
+ *   - Scrap is kept from the press on and an approval from just before it stays here, and Try again on a half saved change
+ *     leaves a teammate's newer answer alone;
  *   - ?phone=old goes back to the page as it was, with its cards drawn; no page errors.
  */
 const fs = require('fs'), path = require('path');
@@ -1450,6 +1452,36 @@ function ok(c, m) { if (!c) { failures.push(m); console.error('FAIL  ' + m); } e
       } finally { [_calPostLinearComment, _kasperPersistPost, _calCompLinked, _kasperReadOne] = was; _kasperState.items = _kasperState.items.filter((x) => !/^scrap/.test(x.post.id)); localStorage.removeItem('syncview_write_ui_source_repairs_v1'); }
     });
     ok(scrap === '2,true,true,false,false,true,false,true', `Scrap without internet waits and says nothing false; refused it says so, and nothing scraps the clip later (${scrap})`);
+    const order = await p.evaluate(async () => {
+      const was = [_kasperReadOne, _kasperApproveComp, _kasperScrapClip], went = [];
+      const post = { ...calState.posts[0], id: 'order1', video_status: 'Kasper Approval', graphic_status: 'Kasper Approval', caption_status: 'Kasper Approval' }, it = { slug: 'x', client: 'x', post };
+      _kasperState.items.push(it); _kasperReadOne = async () => ({ post: { ...post } });
+      const approve = _kasperPressKeep({ act: 'approve', pid: 'order1', slug: 'x', client: 'x', name: 'x', comps: ['video'], seen: { video: _kasperPartSeen(post, 'video') } });
+      const scrap = window._kasperScrapKeep('order1');
+      try {
+        const down = !!localStorage['syncview_kasper_press_v1:' + scrap.id] || Object.values({ ...localStorage }).some((v) => v.includes(scrap.noteId));
+        const out = await _kasperFits(approve, () => 'Client Approval', 'Approve')(['video'], 1).then(() => 'goes', (e) => e._kasperScrapped ? 'stays' : 'other');
+        _kasperApproveComp = async () => { went.push('approve'); }; _kasperScrapClip = async () => { went.push('scrap'); };
+        await _kasperResumeCard([approve, scrap], it);
+        return [down, out, went.join('+')].join();
+      } finally { [_kasperReadOne, _kasperApproveComp, _kasperScrapClip] = was; _kasperPressDone(approve); _kasperPressDone(scrap); _kasperState.items = _kasperState.items.filter((x) => x !== it); }
+    });
+    ok(order === 'true,stays,scrap', `Scrap is written down at the press, and an approval from just before it does not reach the client any more, also after closing (${order})`);
+    const again = await p.evaluate(async () => {
+      const was = [_kasperReadOne, _kasperPersistPost], seen = { status: 'Kasper Approval', since: '', shows: '' }, out = [], says = () => document.querySelector('.sv-toast');
+      try {
+        for (const theirs of ['Approved', 'Kasper Approval']) {
+          const post = { ...calState.posts[0], id: 'half1', video_status: theirs }; let saved = 0;
+          _kasperReadOne = async () => ({ slug: 'x', client: 'x', post: { ...post }, _saving: {}, _errors: {} }); _kasperPersistPost = async () => { saved++; };
+          document.querySelectorAll('.sv-toast').forEach((x) => x.remove());
+          const press = { act: 'change', pid: 'half1', slug: 'x', comps: ['video'], owner: _writeUiPrincipalKey(), item: { slug: 'x' }, seen: { video: _kasperPartSeen({ ...post, video_status: 'Kasper Approval' }, 'video') } };
+          _svpKHalfSay('half1', 'video', press); says().querySelector('button').click(); await new Promise((r) => setTimeout(r, 700));
+          out.push(saved, /Someone else just changed the video/.test(document.body.innerText) ? 'moved' : /Saved/.test(document.body.innerText) ? 'saved' : 'nothing');
+        }
+        return out.join();
+      } finally { [_kasperReadOne, _kasperPersistPost] = was; }
+    });
+    ok(again === '0,moved,1,saved', `Try again on a half saved change leaves a teammate's newer answer alone and says so (${again})`);
     await p.close();
   }
   // Submit work sent by itself after a lost line is never made a second time by pressing again, and the form it came from has ended.

@@ -3365,6 +3365,18 @@ import { svRsClientPolishOn, svRsStageOn } from './188-review-stage-switch.js';
             if (rows.length !== state.rows.length) _writeUiRepairJournalWrite(rows);
         }).catch(() => {});
     }
+    // He scrapped this clip, and that is saved: what an answer of his before it left for a resend would take the clip back
+    // from N/A. The scrap's own note (`keep`) stays.
+    function _writeUiForgetAnswers(pid, keep) {
+        return _writeUiRepairWithLock(() => {
+            const state = _writeUiRepairJournalRead();
+            if (state.unknown) return;
+            const rows = state.rows.filter(row => row.lane !== 'kasper-calendar' || String(row.post_id) !== String(pid)
+                || (row.intents || []).some(intent => intent && intent.comment && intent.comment.id === keep)
+                || !Object.keys(row.edits || {}).some(key => /_status$/.test(key)));
+            if (rows.length !== state.rows.length) _writeUiRepairJournalWrite(rows);
+        }).catch(() => {});
+    }
     function _writeUiCompleteSourceRepairRefsUnlocked(refs) {
         const state = _writeUiRepairJournalRead();
         if (state.unknown) return false;
@@ -4422,7 +4434,7 @@ export {
   _writeUiLinkSlotSealed, _writeUiLinkSlotSealedLive, _writeUiLinkSlotSealedNotice,
   _writeUiMarkRepairCommitted, _writeUiMergeCommittedBatch, _writeUiCommentRound, _writeUiNativeId, _writeUiNativeStatus,
   _writeUiPrimeRerouteFlag, _writeUiPrincipalKey, _writeUiQueueDiagnostic, _writeUiRecentAuthority, _writeUiRecordFailure, _writeUiReviewEvent,
-  _writeUiForgetNote, _writeUiRefreshAuthority, _writeUiRemoveCompletedRepairRefs, _writeUiRepairCompanions,
+  _writeUiForgetAnswers, _writeUiForgetNote, _writeUiRefreshAuthority, _writeUiRemoveCompletedRepairRefs, _writeUiRepairCompanions,
   _writeUiRepairJournalRead, _writeUiReportFailure, _writeUiRerouteUseGateway,
   _writeUiWithRepairFlight,
   _writeUiRerouteUseGatewayWhenReady, _writeUiSetLastRenderedAuthoritySig,

@@ -62,6 +62,13 @@ import { _writeRefusalIsNetworkFailure, _writeUiFreeRebuildableStorage, _writeUi
     function _kasperPressStays(pid) { return [..._kasperPressesOut.values()].some(press => press.pid === pid && _kasperNotTheirs(press)); }
     // A change he asked on this card waits behind another save of it: the card is not done with him (the new phone interface).
     const _kasperChangeWaits = pid => !!globalThis.svPhoneNew?.() && [..._kasperPressesOut.values()].some(press => press.pid === pid && press.act === 'change');
+    // He scrapped this clip and that is not saved yet: it is off his list, and an approval that did not go out stays here (330).
+    const _kasperScrapWaits = pid => !!globalThis.svPhoneNew?.() && [..._kasperPressesOut.values()].some(press => press.pid === pid && press.act === 'scrap' && !_kasperNotTheirs(press));
+    // Where his own answers on a part, still on their way, may put it.
+    function _kasperOwnAnswers(pid, comp) {
+        const own = [..._kasperPressesOut.values()].filter(press => press.pid === pid && ['approve', 'change', 'undo'].includes(press.act) && press.comps.includes(comp));
+        return own.length ? ['Kasper Approval', ...own.map(press => press.act === 'approve' ? 'Client Approval' : press.act === 'change' ? 'Tweaks Needed' : press.prev[comp + '_status'])] : [];
+    }
     /* A page with presses on their way holds a lock under its own name, which is how another page tells them from those of
        a page that is gone. Only that long: a browser never keeps a page that holds a lock ready for Back. */
     function _kasperPressHold() {
@@ -183,6 +190,8 @@ import { _writeRefusalIsNetworkFailure, _writeUiFreeRebuildableStorage, _writeUi
     function _kasperPartSame(press, comp, post) {
         const was = press.seen && press.seen[comp], now = _kasperPartSeen(post, comp);
         const waits = press.act === 'change' && now.status === (window.__svAlfredBoard ? window.__svBoardAt() : 'Kasper Approval');
+        // A scrap stands over his own answers before it (`own`), which may land after it was pressed.
+        if (press.act === 'scrap') return now.status === 'N/A' || (!!was && now.shows === was.shows && (now.status === was.status || (was.own || []).includes(now.status)));
         return !!was && (now.status === was.status || waits) && now.shows === was.shows
             && (now.since === was.since || !(Date.parse(now.since) > Math.max(Date.parse(press.at), was.undone || 0)));
     }
@@ -242,5 +251,5 @@ import { _writeRefusalIsNetworkFailure, _writeUiFreeRebuildableStorage, _writeUi
     }
 export {
   KASPER_UNDO_LANDS_MS, _kasperBoardsLeft,
-  _kasperBusyStart, _kasperCardBusy, _kasperChangeWaits, _kasperNotTheirs, _kasperPartSame, _kasperPartSeen, _kasperPressCards, _kasperPressDone, _kasperPressKeep, _kasperPressStays, _kasperPressTake,
-  _kasperPressWrite, _kasperPressesKept, _kasperPressesLeft, _kasperSend, _kasperSendCard, _kasperSending };
+  _kasperBusyStart, _kasperCardBusy, _kasperChangeWaits, _kasperNotTheirs, _kasperOwnAnswers, _kasperPartSame, _kasperPartSeen, _kasperPressCards, _kasperPressDone, _kasperPressKeep, _kasperPressStays, _kasperPressTake,
+  _kasperPressWrite, _kasperPressesKept, _kasperPressesLeft, _kasperScrapWaits, _kasperSend, _kasperSendCard, _kasperSending };
