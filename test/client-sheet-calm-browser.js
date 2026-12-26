@@ -136,6 +136,13 @@ async function shortCaption(browser, origin) {
     const years = await t.page.evaluate(y => [_calFmtDateShort((y + 1) + '-01-04'), _calFmtDateShort(''), _calFmtDateShort(y + '-03-09')], YEAR);
     expect(years[0] === words(YEAR + 1, 0, 4) + ' ' + (YEAR + 1) && years[1] === '' && years[2] === words(YEAR, 2, 9), 'another year is said, this one is not (' + years.join(' | ') + ')');
     await oneColour(t);
+    await t.page.locator('.cal-card[data-pid="c_mix"] button:visible', { hasText: 'Notes' }).first().click();
+    const ask = t.page.locator('.cal-cm-aud-btn[data-tweak="1"]:visible');
+    await ask.waitFor();
+    const says = await t.page.evaluate(() => [...document.querySelectorAll('.cal-cm-audience [data-tip]')].map(e => e.dataset.tip).join(' | '));
+    expect(!/tweak|the card/i.test(says), 'the words over Request a change are for a client, not the team (' + says + ')');
+    await t.page.keyboard.press('Escape');
+    await ask.waitFor({ state: 'hidden' });
     await answers(t);
     await t.ctx.close();
     await shortCaption(browser, origin);
