@@ -114,10 +114,11 @@ import { _kasperCalCachePrune } from './305-core-kasper-shared.js';
 
         // Restore video count from saved data
         // On a phone the form opens with one video block (the count control adds more); trailing blank blocks saved earlier are not drawn.
+        // In the new phone interface the number that was chosen stays the number, with empty blocks too.
         const onPhone = !!(window.svIsStaffPhone && window.svIsStaffPhone());
         const hasContent = _linearVideoHasContent;
         let savedVideoCount = saved.videos?.length || (onPhone ? 1 : LINEAR_DEFAULT_VIDEO_COUNT);
-        if (onPhone && saved.videos?.length && !(_linearSentOn() && _linearSentRead().form)) {   // what was sent keeps its number of videos
+        if (onPhone && saved.videos?.length && !globalThis.svPhoneNew?.()) {
             let last = 0;
             saved.videos.forEach((v, i) => { if (hasContent(v)) last = i + 1; });
             savedVideoCount = Math.max(last, 1);
@@ -169,7 +170,7 @@ import { _kasperCalCachePrune } from './305-core-kasper-shared.js';
                 <input class="uf-copy-field" id="ufCopyField" type="text" readonly hidden aria-label="Client upload link">
             </header>`;
 
-        const going = !!_linearGoing;
+        const going = _linearBusy();
         return `<div class="linear-view uf${isLink ? ' uf-link' : ''}">
             ${successBanner}
             <div id="linearSavedSlot">${_linearSavedBoxHtml()}</div>
@@ -523,6 +524,7 @@ import { _kasperCalCachePrune } from './305-core-kasper-shared.js';
     let _linearSentFormId = '';
     /* The number of the Submit form's work while it is on its way: a page drawn again says so too. */
     let _linearGoing = '';
+    const _linearBusy = () => !!_linearGoing || !!globalThis.svPhoneNew?.() && !!linearSubmitInFlight;
     let _linearDrawnFor = '';   // whose form the page shows
     const _linearWho = () => { const identity = _syncviewStaffIdentityLoad(); return String(identity && identity.member && identity.member.id || ''); };
     function _linearSentOn() { return (typeof _isIntake !== 'undefined' && !!_isIntake) || !!globalThis.svPhoneNew?.(); }
@@ -550,9 +552,12 @@ import { _kasperCalCachePrune } from './305-core-kasper-shared.js';
             const videos = form.videos.map(v => [trim(v.main_cam), trim(v.side_cam), trim(v.audio), trim(v.notes)]);
             asked = JSON.stringify([mode === 'video' ? 'video' : 'both', trim(form.client), trim(form.generalDrive), trim(form.notes), videos]);
         }
-        if (!asked) return '';
+        return asked ? svMark(surface + '|' + client + '|' + asked) : '';
+    }
+    // A short mark of a text: it says whether two are the same, not what they were.
+    function svMark(text) {
         let a = 0xdeadbeef, b = 0x41c6ce57;
-        for (const ch of surface + '|' + client + '|' + asked) {
+        for (const ch of text) {
             const n = ch.codePointAt(0);
             a = Math.imul(a ^ n, 2654435761); b = Math.imul(b ^ n, 1597334677);
         }
@@ -846,9 +851,15 @@ import { _kasperCalCachePrune } from './305-core-kasper-shared.js';
             _linearGoing = '';
             _linearMemoryIntakeJob = null;
             _linearSetSubmitInFlight(null);
-            // The page is still there behind the sign-in, and would write the form down again. Drawn empty, unless it is still the
-            // same person (a new key in another tab).
-            setTimeout(() => { const view = document.querySelector('.linear-view'); if (view && _linearDrawnFor !== _linearWho()) { _linearSetResolvedPlanUrl(''); view.outerHTML = renderLinearView(); } });
+            // The page is still there behind the sign-in, and would write the form down again. Drawn empty, unless it is known to
+            // be still the same person's (a new key in another tab). Leaving a box writes too, so the boxes are left first.
+            setTimeout(() => {
+                const view = document.querySelector('.linear-view');
+                if (view && _linearDrawnFor && _linearDrawnFor === _linearWho()) return;
+                if (view && view.contains(document.activeElement)) document.activeElement.blur();
+                for (const key of [LINEAR_FORM_KEY, LAST_LINK_KEY, LINEAR_THUMB_KEY]) try { localStorage.removeItem(key); } catch (e) {}
+                if (view) { _linearSetResolvedPlanUrl(''); view.outerHTML = renderLinearView(); }
+            });
         }
         try { localStorage.removeItem(LINEAR_FORM_KEY); } catch (e) {}
         try { localStorage.removeItem(LAST_LINK_KEY); } catch (e) {}
@@ -1170,9 +1181,9 @@ import { _kasperCalCachePrune } from './305-core-kasper-shared.js';
     function _linearRefreshSavedBox(options) {
         const slot = document.getElementById('linearSavedSlot');
         if (!slot) return;
-        const typing = globalThis.svPhoneNew?.() && /^(INPUT|TEXTAREA)$/.test(document.activeElement?.tagName || '') && document.activeElement, top = typing && typing.getBoundingClientRect().top;
+        const typing = _linearSentOn() && /^(INPUT|TEXTAREA)$/.test(document.activeElement?.tagName || '') && document.activeElement, top = typing && typing.getBoundingClientRect().top;
         slot.innerHTML = _linearSavedBoxHtml();
-        if (typing) document.body.scrollTop += typing.getBoundingClientRect().top - top;   // the box above comes or goes: what is typed in stays where it is
+        if (typing) (globalThis.svPhoneNew?.() ? document.body : document.scrollingElement).scrollTop += typing.getBoundingClientRect().top - top;   // the box above comes or goes: what is typed in stays where it is
         if (options && options.scroll) { const box = document.getElementById('linearSavedBox'); if (box && box.scrollIntoView) box.scrollIntoView({ block: 'start', behavior: 'smooth' }); }
     }
     function _linearSavedSay(text) { svBusyText(document.getElementById('linearSavedStatus'), text); }
@@ -1552,9 +1563,18 @@ import { _kasperCalCachePrune } from './305-core-kasper-shared.js';
         const request = _submitLinearFormRoutedOnce(mode);
         const guarded = request.finally(() => {
             if (linearSubmitInFlight === guarded) _linearSetSubmitInFlight(null);
+            if (globalThis.svPhoneNew?.()) _linearButton(_linearBusy());
         });
         _linearSetSubmitInFlight(guarded);
+        // The new phone interface: the button answers at the press, not only when the list, a check or an earlier send is through.
+        if (globalThis.svPhoneNew?.()) _linearButton(true);
         return guarded;
+    }
+    function _linearButton(busy) {
+        const button = document.getElementById('linearSubmitBtn');
+        if (!button) return;
+        button.disabled = busy;
+        button.innerHTML = '<span class="linear-submit-primary-label">' + (busy ? 'Submitting…' : 'Create deliverables') + '</span>';
     }
 
     async function _submitLinearFormRoutedOnce(mode) {
@@ -1775,14 +1795,7 @@ import { _kasperCalCachePrune } from './305-core-kasper-shared.js';
             return;
         }
 
-        const buttons = ['linearSubmitBtn']
-            .map(id => document.getElementById(id)).filter(Boolean);
-        const buttonHtml = buttons.map(button => button.innerHTML);
-        buttons.forEach(button => { button.disabled = true; });
-        const activeButton = document.getElementById('linearSubmitBtn');
-        const activeLabel = activeButton?.querySelector('.linear-submit-primary-label');
-        if (activeLabel) activeLabel.textContent = 'Submitting…';
-        else if (activeButton) activeButton.textContent = 'Submitting…';
+        _linearButton(true);
         status.textContent = '';
 
         let nativeResult = pending.result || null;
@@ -1852,9 +1865,7 @@ import { _kasperCalCachePrune } from './305-core-kasper-shared.js';
                 _linearSentShow(line, refused ? status.textContent : lastStep ? 'Almost done. Press the button again to finish it' : 'Not sent yet. Press the button to try again');
             }
         } finally {
-            const button = document.getElementById('linearSubmitBtn');
-            if (asked && button && !buttons.includes(button) && !_linearGoing) { buttons.push(button); buttonHtml.push('<span class="linear-submit-primary-label">Create deliverables</span>'); }
-            buttons.forEach((button, index) => { button.disabled = false; button.innerHTML = buttonHtml[index]; });
+            _linearButton(!!_linearGoing);
             _linearRefreshSavedBox();
         }
     }
@@ -2523,4 +2534,4 @@ export {
   _linearIntakeHandOver, _linearIntakePurgeSensitiveState, _linearIntakeRead, _linearIntakeRemoveIfCurrent,
   _linearIntakeWithLock, _linearIntakeWrite, _linearRefreshSavedBox, _linearResumeSubmissionHold,
   _linearSavedWhen, _linearSavedWork, _linearSentNews, _linearSentRead, _linearSentWindow, _linearSubmissionHoldRead, _resumeNativeIntakeJob,
-  _resumePendingCalCardJobs, renderLinearView, _kasperRealAdmin };
+  _resumePendingCalCardJobs, renderLinearView, svMark, _kasperRealAdmin };

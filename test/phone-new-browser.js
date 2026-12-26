@@ -1584,7 +1584,21 @@ function ok(c, m) { if (!c) { failures.push(m); console.error('FAIL  ' + m); } e
     await p.locator('#vid_main_1').fill('https://drive.google.com/made-up-5'); await waits(3); await sleep(1500);
     const three = made(), stays = await p.evaluate(() => [document.getElementById('vid_main_1')?.value, document.getElementById('linearStatus')?.innerText]);
     ok(three === 3 && /made-up-5$/.test(stays[0]) && /not part of it/.test(stays[1]), `a change typed while the work is being sent stays, with words (${[three, ...stays]})`);
-    await S.ctx.unroute(gate); await p.close();
+    await S.ctx.unroute(gate);
+    // The number of videos somebody chose stays, also when the added ones are still empty and another place was opened.
+    await p.locator('#linearCountPlus').click(); await p.locator('#linearCountPlus').click(); await p.evaluate(() => svpGo('today')); await sleep(700); await p.evaluate(() => svpGo('linear')); await sleep(900);
+    const videos = await p.evaluate(() => document.querySelectorAll('[id^="videoCard_"]').length);
+    ok(videos === 3, `Submit work: the chosen number of videos stays after Today and back (${videos})`);
+    // Signed out, signed in on this same page, something filled in, signed out: nothing of it stands there for the next person.
+    const next = await p.evaluate(async () => {
+      const key = 'syncview_staff_identity_v1', me = localStorage.getItem(key), pause = (ms) => new Promise((r) => setTimeout(r, ms));
+      const now = async (value) => { if (value) localStorage.setItem(key, value); else localStorage.removeItem(key); dispatchEvent(new StorageEvent('storage', { key, newValue: value, storageArea: localStorage })); await pause(700); };
+      const main = () => document.getElementById('vid_main_1'), first = [];
+      await now(null); first.push(main().value); await now(me); main().value = 'https://drive.google.com/made-up-6'; main().dispatchEvent(new Event('input', { bubbles: true })); await now(null);
+      return [...first, main().value, /made-up-6/.test(Object.values(localStorage).join())].join();
+    });
+    ok(next === ',,false', `Submit work: a form that was not sent is not there for the next person (${next})`);
+    await p.close();
   }
   // A browser without Element.checkVisibility (Safari before 17.4): the phone runs without errors, and one press on a computer sends one intake and says so.
   {

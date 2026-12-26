@@ -5,6 +5,7 @@ import { _syncviewEfHeaders } from './120-calendar-flags-write-repair.js';
 import { _calEsc } from './131-core-html.js';
 import { _kasperRenderSalesIntake } from './321-kasper-dashboard-replies.js';
 import { _svWait } from './133-core-loading-skeletons.js';
+import { svMark } from './200-intake-data-startup.js';
     /* ============================================================
        KASPER REVIEW TAB
        Hidden top-level nav unlocked by visiting ?Kasper=1.
@@ -420,7 +421,6 @@ import { _svWait } from './133-core-loading-skeletons.js';
         _hpState[controllerName] = null;
     }
     function _hpPurgeSensitiveState() {
-        _siSentHere = null;
         _hpState.listRequest++;
         _hpState.detailRequest++;
         _hpState.actionRequest++;
@@ -1038,7 +1038,7 @@ import { _svWait } from './133-core-loading-skeletons.js';
     }
     /* An agreement on its way. It outlives the form: leaving this page and coming back draws a new form, and its button
        must not offer to send a second real contract. */
-    let _siSending = '', _siSendError = '';
+    let _siSending = '', _siSendError = '', _siSendOf = null;
     function _siPaintSending() {
         const btn = document.getElementById('siSubmit'), err = document.getElementById('siErr');
         if (btn) {
@@ -1167,12 +1167,13 @@ import { _svWait } from './133-core-loading-skeletons.js';
     /* The new phone interface. The receiver cannot tell a second send of the same intake from a new one: the client would get two agreements and two
        invoices. So each send is written down before it goes and crossed out when its answer is sure. What still stands here
        may have been sent (no answer, a server error, a page closed half way): then the person looks first and is asked, for
-       30 days. */
+       30 days. The form stays filled in over a sign-out, so this stays too: as a mark, without the name or the email. */
     let _siSentHere = null;   // when the browser keeps nothing
-    // Older ones go when the page opens; signing out takes all (100).
+    // Older ones go when the page opens.
     function _siSentTidy() { const list = _siSentList(); try { if (list.length) localStorage.setItem(SI_SENT_KEY, JSON.stringify(list)); else localStorage.removeItem(SI_SENT_KEY); } catch (e) {} }
     function _siSentList() { try { return _siSentHere || (JSON.parse(localStorage.getItem(SI_SENT_KEY)) || []).filter(o => Date.now() - o.at < 30 * 864e5); } catch (e) { return []; } }
-    const _siSentSame = s => o => o.email === String(s.client_email || '').trim().toLowerCase() || o.name === String(s.client_name || '').trim().toLowerCase();
+    const _siSentWho = s => { const mark = v => svMark(String(v || '').trim().toLowerCase()); return { email: mark(s.client_email), name: mark(s.client_name) }; };
+    const _siSentSame = s => { const who = _siSentWho(s); return o => o.email === who.email || o.name === who.name; };
     function _siSentKeep(s, own) {
         const list = _siSentList().filter(o => !_siSentSame(s)(o)).concat(own);
         try { localStorage.setItem(SI_SENT_KEY, JSON.stringify(list)); _siSentHere = null; } catch (e) { _siSentHere = list; }
@@ -1188,6 +1189,10 @@ import { _svWait } from './133-core-loading-skeletons.js';
     function _siSayUnsure() {
         const err = document.getElementById('siErr'), btn = document.getElementById('siSubmit');
         if (!window.svPhoneNew?.() || !err || btn.disabled) return;
+        if (_siSendError && !_siHolds(_siSendOf)) {   // that was about the one before
+            if (err.textContent === _siSendError) err.style.display = 'none';
+            _siSendError = '';
+        }
         if (_siSentList().some(_siSentSame(_siSerialize()))) {
             err.style.display = 'block';
             err.textContent = 'This may have been sent already: SyncView got no clear answer. Look for the Slack message or in the sent emails first. Sending again can give the client a second agreement and invoice.';
@@ -1226,9 +1231,10 @@ import { _svWait } from './133-core-loading-skeletons.js';
             })
         } : { submission };
         const own = !!window.svPhoneNew?.(), before = _siSentList().filter(_siSentSame(submission)), offline = navigator.onLine === false;
-        if (own) _siSentKeep(submission, [{ email: submission.client_email, name: submission.client_name.toLowerCase(), at: Date.now() }]);
+        if (own) _siSentKeep(submission, [{ ..._siSentWho(submission), at: Date.now() }]);
         _siSending = preview ? 'existing' : 'new';
         _siSendError = '';
+        _siSendOf = d;
         _siPaintSending();
         _obPost(SALES_INTAKE_SUBMIT_URL, payload, 45000)
             .then(resp => {
@@ -1251,7 +1257,6 @@ import { _svWait } from './133-core-loading-skeletons.js';
                     : 'No clear answer came back (' + why + '), so the agreement may have gone out. Look for the Slack confirmation first, and send again only if there is none. Your answers are saved in this browser.';
                 if (own) {
                     if (sure) _siSentKeep(submission, before);
-                    if (!_siHolds(d)) _siSendError = '';
                     _siPaintSending(); _siSayUnsure();
                     if (!_siSeen('siErr')) showToast(sure ? 'The sales intake for ' + submission.client_name + ' was not sent' : 'The sales intake may not have been sent. Open Sales intake to check.');
                     return;
