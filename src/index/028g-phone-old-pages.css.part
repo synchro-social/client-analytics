@@ -576,6 +576,7 @@
         html.sv-phone-new body #crmPage .crm-pill.is-main { background: var(--svp-main) !important; color: var(--svp-onmain) !important; }
         html.sv-phone-new body #crmPage .crm-pill.is-main ~ .crm-pill.is-main { background: var(--svp-second) !important; color: var(--svp-ink) !important; }
         html.sv-phone-new body #crmPage #crmToday .crm-row.crm-agenda { min-height: 0 !important; padding: 18px !important; border-radius: var(--svp-r) !important; background: var(--svp-card) !important; }
+        html.sv-phone-new body #crmToday .crm-row.crm-agenda .crm-row-actions { margin: 0 -10px; gap: 0; }   /* the words of the buttons stand under the name */
         html.sv-phone-new body #crmPage .crm-seg button[aria-pressed=true] { background: var(--svp-lift) !important; color: var(--svp-ink) !important; }
         html.sv-phone-new body #content :is(.fp-view, .linear-view, .pto-wrap) { padding-top: 8px !important; }
         html.sv-phone-new body #content .linear-search-pill { border-radius: var(--svp-r) !important; }
@@ -1060,10 +1061,13 @@
         html.sv-phone-new body #crmPage .crm-hub-foot { margin-left: 0; }
         html.sv-phone-new body #crmPage .crm-hub-foot button { min-width: 44px; min-height: 44px; font-size: 15px; }
         html.sv-phone-new body #crmPage .crm-hub-foot button[aria-pressed=true] { background: var(--svp-card); }
-        html.sv-phone-new body #crmPage .crm-hub-foot > div { overflow-x: auto; scrollbar-width: none; }
+        html.sv-phone-new body #crmPage .crm-hub-foot { justify-content: flex-start; overflow-x: auto; scrollbar-width: none; }   /* one strip: beside the ranges nothing was left of the managers at 320 */
+        html.sv-phone-new body #crmPage .crm-hub-foot > div { flex: none; overflow: visible; }
         html.sv-phone-new body #crmPage .crm-hub-top button { font-size: 13px; }
+        html.sv-phone-new body #crmPage .crm-hub-top [data-hub-number=clients] span { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }   /* a manager's long name */
         html.sv-phone-new body #crmPage :is(.crm-hub-foot [data-hub-back], .crm-hub-foot [data-hub-focus], .crm-hub-shut, .crm-hub-back) { display: none; }
-        html.sv-phone-new body #crmPage .crm-hub-side { inset: 0; max-height: none; padding: 8px 0 24px; border: 0; background: var(--svp-page); overscroll-behavior: contain; }
+        html.sv-phone-new body #crmPage .crm-hub-side { inset: 0; max-height: none; padding: 8px 0 24px; border: 0; background: var(--svp-page); }
+        @media (min-width: 821px) { html.sv-phone-new body #crmPage .crm-hub-side { padding-left: 24px; } }   /* sideways it stands beside the picture */
         html.sv-phone-new body #crmPage .crm-hub-side :is(p, ol li) { font-size: 15px; }
         html.sv-phone-new body #crmPage .crm-hub-side ul button { min-height: 48px; margin-left: 0; padding: 6px 0; font-size: 17px; }
         html.sv-phone-new body #crmPage .crm-hub-side :is(.crm-hub-more, ol a) { display: flex; align-items: center; min-height: 44px; margin-left: 0; padding-left: 0; font-size: 16px; color: var(--svp-ink); }
@@ -1179,10 +1183,18 @@
         html.sv-phone-new body #crmPage :is(.crm-tile, .crm-home-tile, .crm-auto-tile, #crmToday .crm-row.crm-agenda):is(:hover, :active) { filter: none !important; transform: none !important; box-shadow: none !important; }   /* a finger that rests there made the grey white */
         html.sv-phone-new body #crmPage .crm-tile-fact .crm-fact-skel { background: color-mix(in srgb, var(--svp-ink) 8%, transparent) !important; animation: none; }
         html.sv-phone-new body #crmPage .crm-view-head { display: block; }
-        html.sv-phone-new body #crmPage .crm-view-head :is(h1, .crm-sub:not(#crmSummary)), html.sv-phone-new body #crmPage .crm-auto-head:not(.crm-leads-head) { display: none !important; }
+        html.sv-phone-new body #crmPage .crm-view-head :is(h1, .crm-sub:not(#crmSummary)), html.sv-phone-new body #crmPage .crm-auto-head:not(.crm-leads-head, #crmReport > *) { display: none !important; }
         html.sv-phone-new body #crmPage :is(.crm-sub, .crm-empty) { text-align: left; }
         html.sv-phone-new body #crmPage #crmSummary { margin: 0 0 8px; }
         html.sv-phone-new body #crmPage .crm-leads-head .crm-seg { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; width: 100%; box-sizing: border-box; }
+        html.sv-phone-new body #crmReport .crm-periods { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(max-content, 1fr); margin: 0; }   /* which people to count, on one line down to 320 */
+        html.sv-phone-new body #crmReport .crm-periods button { padding: 0 6px !important; white-space: nowrap; }
+        html.sv-phone-new body #crmReport > .crm-sub { margin: 14px 0 0; line-height: 1.4; color: var(--svp-soft); }
+        html.sv-phone-new body #crmAds .crm-group-title { margin: 6px 0 0; padding: 0; font-size: 21px; font-weight: 800; letter-spacing: -.01em; color: var(--svp-ink); }
+        html.sv-phone-new body #crmAds .crm-ad-results { margin: 0 0 28px; }
+        html.sv-phone-new body #crmAds .crm-ad-results .crm-btn { width: 100%; margin-top: 12px; }
+        html.sv-phone-new body #crmPage .crm-hub-side .crm-hub-paid button { width: 100%; }
+        html.sv-phone-new body #crmPage .crm-hub-side .crm-hub-rest { min-height: 48px; padding: 6px 0; font-size: 15px; }
         html.sv-phone-new body #crmPage .crm-empty { padding: 20px 0; font-size: 16px; color: var(--svp-soft); }
         html.sv-phone-new body #crmPage .crm-empty p { margin: 0; font-size: 16px; }
         html.sv-phone-new body #crmPage .crm-empty .crm-btn { padding: 0; border: 0; background: none; color: var(--svp-ink); font-size: 16px; font-weight: 700; }

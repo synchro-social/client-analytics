@@ -89,6 +89,8 @@ function ok(cond, msg) { assert.ok(cond, msg); passed++; }
   ok(/revoke all on function public\.crm_apply_change\(uuid, integer, jsonb, text, jsonb\) from public, anon, authenticated, service_role;\s*grant execute on function public\.crm_apply_change\(uuid, integer, jsonb, text, jsonb\) to service_role;/.test(tm), 'tracking migration keeps the four-role revoke and service_role grant');
   ok(/source_ad = case when p_patch \? 'source_ad'/.test(tm) && /cash_collected = case when p_patch \? 'cash_collected'/.test(tm), 'apply change sets the new columns');
   ok(/call_at,source_ad,call_showed,call_outcome,cash_collected,/.test(read('supabase/functions/crm-leads/index.ts')), 'the function reads the new columns');
+  const todayFn = read('supabase/functions/crm-leads/index.ts').split('async function todayView')[1];
+  ok(/askFrom = new Date\(Date\.now\(\) - ASK_AFTER_MS\)/.test(todayFn) && todayFn.includes('.lt("call_at", askFrom)') && todayFn.includes('.gte("call_at", askFrom)'), 'a call on now is coming up until 90 minutes after its start, and only then asked about: never in both lists');
   ok(c.validatePatch([]).error === 'patch_required' && c.validatePatch(null).error === 'patch_required', 'patch must be an object');
   ok(c.validatePatch({ owner: 'x'.repeat(81) }).error === 'bad_owner', 'owner length bounded');
   ok(c.validateNote('  ').error === 'note_required' && c.validateNote('x'.repeat(4001)).error === 'note_too_long' && c.validateNote(' hi ').note === 'hi', 'notes validated');
@@ -108,6 +110,10 @@ function ok(cond, msg) { assert.ok(cond, msg); passed++; }
   const card = c.cardOf({ id: 'i', display_name: 'N', email: 'secret@example.invalid', phone: '5550100000', lead_type: 'email', stage: 'contacted', next_step_due: '2026-10-01', state_version: 3 }, '2026-10-26');
   ok(card.overdue === true && !('email' in card) && !('phone' in card), 'cards mark overdue and leave contact details out of the list');
   ok(card.is_test === false && c.cardOf({ tags: ['test'] }).is_test === true && c.cardOf({ email: 'Somebody@SynchroSocial.com' }).is_test === true, 'a card says when it is a test: tagged, or an address at our own domain');
+  const when = c.lastCancelled([{ person_id: 'a', occurred_at: '2026-12-10T00:00:00Z', detail: { occurred_at: '2026-12-01T00:00:00Z' } }, { person_id: 'a', occurred_at: '2026-12-05T00:00:00Z' }, { person_id: 'b', occurred_at: '2026-12-02T00:00:00Z', detail: { occurred_at: 'soon' } }]);
+  ok(when.a === '2026-12-05T00:00:00Z' && when.b === '2026-12-02T00:00:00Z', 'the last cancelled call counts, on the day it happened');
+  const again = (callAt, stage) => c.ingestPlan({ stage }, { event: 'booked', kind: 'booked', channel: 'call', key: 'k', person: {}, detail: {}, callAt }, '2026-12-26T00:00:00Z').patch.stage;
+  ok(again('2026-12-29T00:00:00Z', 'lost') === 'call1_booked' && !again('2026-11-01T00:00:00Z', 'lost') && !again('2026-12-29T00:00:00Z', 'won'), 'a lead marked Lost who books a coming call is back; an old booking that arrives late changes nothing');
   const mail = c.contactQuery('a_b%@Example'), tel = c.contactQuery('(555) 010-12');
   ok(mail.field === 'email' && mail.pattern === '%a\\_b\\%@Example%', 'a typed email is searched as it is written, wildcards included');
   ok(tel.field === 'phone' && tel.fits({ phone: '+1 (555) 010-1299' }) && !tel.fits({ phone: '+15550910128' }), 'a typed phone matches only its digits in a row');

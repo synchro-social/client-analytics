@@ -18,6 +18,13 @@ Shown to whoever the switch **`leads_hub_v1`** names (`{ "staff": [ids] }` or `{
 Shift and scroll, or a drag, goes through time. With the keyboard: up and down pick a client, Enter opens them,
 left and right go through time, + and - zoom. On a phone a tap shows what a mouse would show by pointing.
 
+**Money.** A click on a month (or anywhere above it) lists who paid in it, most first, and what could not be matched to a client
+(`unplaced_by_month` in the answer). Beside every current client is the day of their last payment; one more than 45 days old, or no
+payment on record, stands out. "No record" is not "never paid": bank transfers and older tools are not seen.
+
+**An account manager.** Picking one makes the numbers and the chart those of the clients they have now, over those clients' whole time
+with us, also before that manager took over.
+
 ## What is where
 
 | Piece | File |
@@ -48,6 +55,7 @@ paid for before, else by their email in Leads, else by name; one nobody can plac
 - "Today" is the day where the team is (`HOUSE_TIME_ZONE`), not in UTC: from 6 in the evening UTC is already in tomorrow.
 - A leaving day that is a guess is never before the last payment or posted video. A known one stays, whatever came after.
 - A won lead nobody linked to a client goes to the client with exactly the same name, if there is only one.
+- Someone in Leads twice, once as a client, counts once, as in the list, unless they have a call coming up. What happened moves to the client's entry.
 - On a client's page "Since Sep 2025" under the total means: they were here before payments were recorded, so the total is not all of it.
 - A date that was estimated is marked (`start_known`, `end_known`): the bar fades out, or the words say "around".
 - A client added in SyncView appears by itself; one that is switched off ends on the day its row changed.
