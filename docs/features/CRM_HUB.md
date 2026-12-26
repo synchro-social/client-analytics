@@ -12,6 +12,8 @@ Shown to whoever the switch **`leads_hub_v1`** names (`{ "staff": [ids] }` or `{
 | `/crm/list` | The list of leads as it always was (the Visual and List switch above the numbers) | `?v=pipeline` |
 | `/crm/today`, `/crm/ads`, `/crm/report`, `/crm/automations`, `/crm/person/<id>` | The same pages as under `/leads` | `?v=today` and so on |
 
+Back is always at the left of the menu, on a client's, a person's and an automation's page; it never moves the menu.
+
 `/leads` addresses keep working: `/leads` opens the lead paths, `/leads?v=today` opens Today.
 
 **Moving around.** Scroll goes up and down the clients. Ctrl (Cmd) and scroll, or a pinch, zooms where the pointer is.
@@ -53,6 +55,13 @@ paid for before, else by their email in Leads, else by name; one nobody can plac
 `client` in its row: a kept client or package is never overwritten. Bank transfers are not seen; add them as a row (`source` says so).
 
 - "Today" is the day where the team is (`HOUSE_TIME_ZONE`), not in UTC: from 6 in the evening UTC is already in tomorrow.
+- The same goes for everything with a time: a payment, booking or signature in the evening counts on that evening (`dayOf`), not on the next day in UTC.
+- A lost lead stays at the furthest step it reached. Booked and then cancelled is "Booked a call", as in the Report.
+- Posted cards without a video (`video_status` N/A: carousels, thumbnails) are not counted as videos.
+- `first_video` on a kept client is the day their first video was finished in the old task tool, for clients from before SyncView kept videos. The page says "First video finished".
+- Before August 2026 only Stripe was read, so the money says "Stripe only"; the first month says from which day.
+- A last payment through a place that is behind is not called late: it is measured up to the day that place was read.
+- The number of clients on an earlier day says "around": most old start and leaving days are estimates, and a past client with no leaving day is not counted.
 - A leaving day that is a guess is never before the last payment or posted video. A known one stays, whatever came after.
 - A won lead nobody linked to a client goes to the client with exactly the same name, if there is only one.
 - Someone in Leads twice, once as a client, counts once, as in the list, unless they have a call coming up. What happened moves to the client's entry.
@@ -66,3 +75,9 @@ paid for before, else by their email in Leads, else by name; one nobody can plac
 The function asks twice, because the answer carries what clients paid: first the Leads key check (an admin key, or a person granted
 Leads), then the switch, by the signed-in name. With a shared admin key that name is what the browser says it is, as everywhere in
 Leads; only a personal staff pass proves it. So the switch decides who is shown the page, and the admin key is what keeps others out.
+
+## Links from one page to the next (26 Dec 2026)
+
+- A client's own page has "Open their page" (the lead they were, `leads[].client`) and "Open their calendar" (`clients[].slug`), each only when there is one.
+- A lead's story also holds the call still to come ("Call with Kasper"), while their stage is `call1_booked`.
+- The sources have one name everywhere: `GROUPS` in `crm-hub-core.mjs` and `CRM_SOURCE_NAMES` in fragment 328 say the same words. Change both.

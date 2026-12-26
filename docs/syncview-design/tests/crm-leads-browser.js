@@ -382,7 +382,7 @@ async function run(browser, origin, viewport) {
   expect(await page.evaluate(() => { const ids = Array.from(document.querySelectorAll('#crmToday .crm-group-title')).map(n => n.id); return ids.join() === 'crmTodayCalls,crmTodayDue,crmTodaySends'; }), label + ': Today runs calls, then follow-ups, then automatic sends');
   expect(await page.locator('#crmToday .crm-sheet').count() === 0 && !/\b0 /.test(todayText) && !/Nothing is sent from this page/.test(todayText), label + ': Today has no boxes, no zero counts and no filler line');
   expect(await boxesInBoxes(page) === '', label + ': Today has no box inside a box');
-  expect(/Sequence is off/.test(todayText) && /No-show on call 1/.test(todayText), label + ': upcoming automatic sends show why they are held');
+  expect(/Automation is off/.test(todayText) && /No-show on call 1/.test(todayText), label + ': upcoming automatic sends show why they are held');
   if (SHOTS) await shoot(page, 'leads-today-' + label, true);
   const callRow = page.locator('[data-crm-call="00000000-0000-4000-8000-000000000003"]');
   expect(await callRow.count() === 1, label + ': a call whose slot passed is listed');
@@ -877,6 +877,41 @@ async function runTodayGroups(browser, origin, viewport) {
   st.down = false;
   expect(!st.sent.some(q => ['enrol', 'note', 'call_outcome'].includes(q.action)), label + ': no button starts an automation');
 
+  // After a call: one tap says how it went, and leaves a next step with a day, or a clear no.
+  const showed = { stage: 'call1_done', call_showed: true };
+  people.push(P('31', 'Made-up Talked', { ...showed, call_at: at(-20) }), P('32', 'Made-up Earlier', { ...showed, call_at: at(-24 * 13) }), P('33', 'Made-up Long ago', { ...showed, call_at: at(-24 * 15) }),
+    P('34', 'Made-up Answered', { ...showed, call_at: at(-30), call_outcome: 'pending' }), P('35', 'Made-up Planned', { ...showed, call_at: at(-30), next_step: 'Send the video', next_step_due: '2026-12-30' }));
+  await page.reload({ waitUntil: 'domcontentloaded' }); await page.waitForSelector('[data-crm-went]', { timeout: 30000 });
+  const wentList = await texts('[data-crm-went]');
+  expect(wentList.length === 2 && /^Made-up Talked Fri, Dec 25, 2:00 PM Won Follow up Lost$/.test(wentList[0]) && /^Made-up Earlier/.test(wentList[1]), label + ': asks how the calls of the last two weeks went, not who has an answer or a next step (' + wentList.join(' | ') + ')');
+  if (SHOTS) await page.screenshot({ path: path.join(SHOTS, 'today-went-' + viewport.width + '.png'), fullPage: true });
+  const n1 = people.findIndex(p => /Talked/.test(p.display_name)), n2 = n1 + 1, talked = people[n1];
+  await press(n1, 'follow_up'); await toast('Dec 29');
+  expect(talked.call_outcome === 'follow_up' && talked.next_step === 'Follow up after the call' && talked.next_step_due === '2026-12-29' && talked.stage === 'call1_done' && await card(n1).count() === 0, label + ': Follow up comes back in 3 days');
+  await page.click('.sv-toast-action'); await toast('Put back');
+  expect(!talked.call_outcome && !talked.next_step && !talked.next_step_due && await card(n1).count() === 1, label + ': Undo asks again');
+  await press(n1, 'lost'); await toast('Moved to Lost');
+  expect(talked.stage === 'lost' && talked.call_outcome === 'lost', label + ': Lost moves them to Lost');
+  await page.click('.sv-toast-action'); await toast('Put back');
+  expect(talked.stage === 'call1_done' && !talked.call_outcome, label + ': and Undo brings them back to the stage they had');
+  st.down = true; await press(n1, 'won'); await toast('Not saved');
+  expect(!talked.call_outcome && await card(n1).locator('[data-crm-do="won"]').isEnabled(), label + ': with no connection the answer is not lost silently');
+  st.down = false; await press(n1, 'won'); await toast('Dec 29');
+  expect(talked.stage === 'call1_done' && talked.next_step === 'Check the contract is signed', label + ': Won waits for the signature and does not make a client by itself');
+  // The same answers on the person: a new answer replaces what the last one wrote, and never what somebody typed.
+  const opened = people[n2], chip = w => page.locator('#crmPanel .crm-chip-btn', { hasText: new RegExp('^' + w + '$') }).click(), until = f => page.waitForTimeout(0).then(async () => { for (let i = 0; i < 80 && !f(); i++) await page.waitForTimeout(50); return f(); });
+  await card(n2).locator('.crm-row-main').click(); await page.waitForSelector('#crmPanel .crm-chip-btn');
+  await chip('Follow-up'); expect(await until(() => opened.next_step === 'Follow up after the call' && opened.next_step_due === '2026-12-29'), label + ': Follow-up on the person gets its day too');
+  await page.waitForSelector('#crmPanel .crm-chip-btn:not([disabled])'); await chip('Won'); expect(await until(() => opened.call_outcome === 'won' && opened.next_step === 'Check the contract is signed'), label + ': another answer changes the step it wrote');
+  await page.waitForSelector('#crmPanel .crm-chip-btn:not([disabled])'); await chip('Lost'); expect(await until(() => opened.stage === 'lost' && !opened.next_step_due), label + ': Lost clears it');
+  await page.waitForSelector('#crmPanel .crm-reason[aria-label="Call outcome"] .crm-chip-btn:not([disabled])'); await page.locator('#crmPanel .crm-reason[aria-label="Call outcome"] .crm-chip-btn', { hasText: 'Lost' }).click(); expect(await until(() => opened.stage === 'call1_done' && !opened.call_outcome), label + ': tapping Lost again takes it back');
+  await page.click('#crmPanel .crm-x');
+  await page.locator('#crmToday').waitFor(); await page.evaluate(id => window._crmOpenPersonById(id), people[n2 + 3].id); await page.waitForSelector('#crmPanel .crm-chip-btn');
+  await chip('Follow-up'); await until(() => people[n2 + 3].call_outcome === 'follow_up');
+  expect(people[n2 + 3].next_step === 'Send the video' && people[n2 + 3].next_step_due === '2026-12-30', label + ': a next step somebody typed stays as it is');
+  await page.click('#crmPanel .crm-x');
+  expect(!st.sent.some(q => ['enrol', 'note', 'call_outcome'].includes(q.action)), label + ': none of these answers starts an automation');
+
   // Three days later: no new time, so they are asked about again, and Done is not offered (it would only bring them back).
   Object.assign(people[2], { next_step: 'Did they pick a new time?', next_step_due: '2026-12-26' });
   // A call that is on stays coming up; 90 minutes after its start it moves to "Did they show up?".
@@ -983,6 +1018,8 @@ async function runWalk(browser, origin, viewport) {
   await page.locator('#crmPanel .crm-chip-btn', { hasText: /^Yes$/ }).click();
   await page.waitForFunction(() => /Call 1 done/.test(document.getElementById('crmPanel').innerText));
   expect(await calls() === 0 && await page.locator('#crmPanel .crm-chip-btn[aria-pressed="true"]').innerText() === 'Yes' && people[2].call_showed === true, label + ': Showed on the person marks the call and takes them off Today');
+  const chosen = await page.evaluate(() => { const root = document.documentElement, was = root.getAttribute('data-theme'), out = {}; for (const t of ['light', 'dark']) { root.setAttribute('data-theme', t); const on = document.querySelector('#crmPanel .crm-chip-btn[aria-pressed="true"]'), off = document.querySelector('#crmPanel .crm-chip-btn[aria-pressed="false"]'); on.style.transition = off.style.transition = 'none'; const l = n => { const v = getComputedStyle(n).backgroundColor.match(/[\d.]+/g).map(Number); return (v[0] + v[1] + v[2]) / 3; }; out[t] = Math.round(Math.abs(l(on) - l(off))); } if (was) root.setAttribute('data-theme', was); else root.removeAttribute('data-theme'); return out; });
+  expect(chosen.light > 100 && chosen.dark > 100, label + ': the chosen answer stands out in light and in dark (' + JSON.stringify(chosen) + ')');
   await page.locator('#crmPanel .crm-chip-btn', { hasText: /^No$/ }).click();
   await page.waitForFunction(() => /No-show/.test(document.querySelector('#crmPanel .crm-facts').innerText));
   expect(people[2].stage === 'no_show' && people[2].call_showed === false && !st.sent.some(q => q.action === 'call_outcome' && q.id === people[2].id), label + ': changing the answer moves them too, and nothing on the person starts the No-show automation');

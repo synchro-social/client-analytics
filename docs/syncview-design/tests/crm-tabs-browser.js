@@ -7,7 +7,10 @@
  * the old records shows its day and no invented hour; a first read that fails
  * can be tried again on every tab; an old copy on screen says it is old; the
  * Report's source names are words, not codes; Automations says which day its
- * wording was copied; nothing is wider than the window.
+ * wording was copied; an ad shows who came from it, a line of the Report opens
+ * its people, and a person says when the call is (also on their clock), what they
+ * answered on the form, and asks Showed only once there was a call; nothing is
+ * wider than the window.
  *
  * Run: node docs/syncview-design/tests/crm-tabs-browser.js [--shots=<dir>]
  */
@@ -51,6 +54,13 @@ const REPORT = [['s1', 102, 102, 26, 5, 3], ['s8', 60, 0, 4, 2, 1], ['s2', 31, 3
   .map(([source_id, people, form, booked, showed, won]) => ({ source_id, people, form, booked, showed, won, won_value: 0 }));
 const PERIODS = { month: { from: '2026-12-01', rows: REPORT.slice(0, 2).map(r => ({ ...r, people: 9, form: 9, booked: 2, showed: 1, won: 1 })) }, quarter: { from: '2026-10-01', rows: [] } };
 const person = (n, name) => ({ id: '00000000-0000-4000-8000-00000000000' + n, display_name: name, instagram_handle: '', lead_type: 'ad_lead', niche: '', stage: 'to_contact', owner: '', next_step: '', next_step_due: null, source_id: n % 2 ? 's1' : 's5', tags: [], state_version: 1, updated_at: '2026-01-01T10:00:00Z' });
+/* Two people to open: a call still to come, booked by someone three hours ahead of us, and a call that is over. */
+const FORM = { event: 'form_submit', q1: 'Phone Number', a1: '+1 555 0100', q2: 'Instagram handle (e.g. @yourhandle)', a2: '@made.up', q3: 'When do you want to start?', a3: 'Now, <b>soon</b>', q4: 'Specialty', a4: '' };
+const OPEN = {
+  ad1: { person: Object.assign(person(1, 'Made-up Person 1'), { id: 'ad1', stage: 'call1_booked', call_at: '2028-01-05T20:00:00Z', timezone: 'America/Sao_Paulo' }), events: [{ id: 'e1', kind: 'imported', occurred_at: '2026-01-01T10:00:00Z', detail: FORM }] },
+  ad2: { person: Object.assign(person(2, 'Made-up Person 2'), { id: 'ad2', stage: 'call1_booked', call_at: iso(-1), timezone: 'America/Costa_Rica' }), events: [] },
+  ad3: { person: Object.assign(person(3, 'Made-up Person 3'), { id: 'ad3', stage: 'to_contact', call_at: null }), events: [] },
+};
 const msg = (label, channel) => ({ label, channel, when: 'Made-up moment', sender: 'Made-up sender', subject: channel === 'email' ? 'Made-up subject line' : null, text: 'Hi {first_name}, made-up wording.', live: true });
 const N8N = [['after_form_doctors', 'Right after the form: doctors'], ['after_form_educators', 'Right after the form: educators'], ['didnt_book_doctors', "Didn't book: doctors"], ['left_early_doctors', 'Left the form early: doctors'], ['didnt_book_consult', "Didn't book: consultation"],
   ['booked_confirmation', 'Booked: confirmation'], ['booked_ai', 'Booked: AI intro call'], ['before_call_doctors', 'Before the call: doctors'], ['before_call_educators', 'Before the call: educators'], ['after_call_ai', 'After the call: AI next steps'], ['after_sign_contract', 'Agreement and first invoice'], ['after_sign_onboarding', 'Onboarding email']]
@@ -80,6 +90,7 @@ async function run(browser, origin, viewport) {
       if (a === 'report') return json({ ok: true, sources: SOURCES, rows: REPORT, ...(state.oldReport ? {} : { periods: PERIODS, undated: 60 }) });
       if (a === 'n8n_changes') return state.changes ? json({ ok: true, ...state.changes }) : json({ ok: false, error: 'bad_action' }, 400);
       if (a === 'duplicates') return json({ ok: true, groups: state.merges.length ? [] : [[person(1, 'Made-up Twice'), person(2, 'Made-up Twice')]] });
+      if (a === 'get' && OPEN[body.id]) return json({ ok: true, source: null, ...OPEN[body.id] });
       if (a === 'merge') { state.merges.push(body); return json({ ok: true, person: person(1, 'Made-up Twice') }); }
       if (a === 'sequences') return json({ ok: true, sequences: [], n8n: N8N });
       if (a === 'list') return json({ ok: true, people: [person(1, 'Made-up Twice')], sources: SOURCES, truncated: false });
@@ -124,11 +135,51 @@ async function run(browser, origin, viewport) {
   await fits('Ads'); await shoot('ads');
   const hidden = await page.evaluate(() => { const b = document.getElementById('crmAds'), r = b.getBoundingClientRect(); return Array.from(b.querySelectorAll('.crm-ad-row > *')).filter(n => n.getBoundingClientRect().right > Math.min(innerWidth, r.right) + 1).length; });
   expect(!hidden, label + ': no part of an Ads row is cut off (' + hidden + ')');
+  /* No word is broken over two lines: "Showe d up" was, on a phone, and Ads ran off a half-screen window. An email may break. */
+  const broken = async box => page.evaluate(sel => Array.from(document.querySelectorAll(sel + ' th,' + sel + ' td')).filter(c => c.offsetParent && !/@/.test(c.textContent)).flatMap(c => {
+    const out = [], walk = document.createTreeWalker(c, NodeFilter.SHOW_TEXT);
+    for (let n; (n = walk.nextNode());) for (const m of n.data.matchAll(/[A-Za-z]+/g)) { const r = document.createRange(); r.setStart(n, m.index); r.setEnd(n, m.index + m[0].length); if (new Set(Array.from(r.getClientRects(), q => Math.round(q.top))).size > 1) out.push(m[0]); }
+    return out;
+  }), box);
+  expect(!(await broken('#crmAds')).length, label + ': no word in Ads is broken over two lines (' + (await broken('#crmAds')).join(', ') + ')');
+  /* The headings stop at the very top while the list goes under them: 60px lower, rows showed above and below them. */
+  if (!phone) { const top = await page.evaluate(() => { const h = document.querySelector('#crmAds .crm-ads thead th') || document.querySelector('#crmAds table:last-of-type thead th'); return getComputedStyle(h).position + ' ' + getComputedStyle(h).top; }); expect(top === 'sticky 0px', label + ': the headings of Ads stay at the top edge (' + top + ')'); }
+  if (!phone) { const full = page.viewportSize(); for (const width of [1000, 860, 740]) { await page.setViewportSize({ width, height: 900 }); await fits('Ads at ' + width + 'px'); expect(!(await broken('#crmAds')).length, label + ': nor at ' + width + 'px (' + (await broken('#crmAds')).join(', ') + ')'); } await page.setViewportSize(full); }
   await row(1).locator('button').click();
   expect(/When do you want to start/.test(await page.locator('#crmAds .crm-ad-answers').innerText()), label + ': a name opens the answers');
   await fits('Ads with answers open'); await shoot('ads-open');
   await row(1).locator('button').click();
   expect(!(await page.locator('#crmAds .crm-ad-answers').count()), label + ': and closes them');
+  // An ad narrows the people below to its own, and lets go again.
+  await page.locator('#crmAds [data-crm-ad]', { hasText: 'Made-up angle 2' }).click();
+  expect(await page.locator('#crmAds .crm-ad-row').count() === 2 && /2 people from Static . Made-up angle 2/.test(await page.locator('#crmAds .crm-ad-pick').innerText()), label + ': an ad shows only who came from it');
+  expect(await page.evaluate(() => document.activeElement.getAttribute('aria-pressed') === 'true'), label + ': the picked ad is marked and keeps the keyboard');
+  await fits('Ads, one ad picked'); await shoot('ads-picked');
+  await page.locator('#crmAds .crm-ad-pick button').click();
+  expect(await page.locator('#crmAds .crm-ad-row').count() === 8 && !(await page.locator('#crmAds .crm-ad-pick').count()), label + ': and Show everyone brings the others back');
+  await page.locator('#crmAds [data-crm-ad]', { hasText: 'Ad not known' }).click();
+  expect(await page.locator('#crmAds .crm-ad-row').count() === 2, label + ': the people whose ad is not known are one click away too');
+  await page.locator('#crmAds [data-crm-ad]', { hasText: 'Ad not known' }).click();
+  expect(await page.locator('#crmAds .crm-ad-row').count() === 8, label + ': the same ad again lets go');
+
+  // From an ad lead to their page: when the call is, what they told us, and no question about a call that is still to come.
+  await row(1).locator('button').click();
+  await page.locator('#crmAds .crm-ad-answers button', { hasText: 'Open their page' }).click();
+  await page.waitForSelector('#crmPanel .crm-told');
+  const ahead = await page.locator('#crmPanel').innerText();
+  expect(/Call with Kasper\s+Wed, Jan 5, 2028, 2:00\sPM \(5:00\sPM for them\)/.test(ahead), label + ': a person says when the call is, on our clock and theirs (' + ahead.replace(/\s+/g, ' ').slice(0, 220) + ')');
+  expect(!/Showed for the call|Won/.test(ahead), label + ': before the call nobody is asked how it went');
+  const told = await page.locator('#crmPanel .crm-told').innerText();
+  expect(/When do you want to start\?\s+Now, <b>soon<\/b>/.test(told) && !/Phone|Instagram|Specialty/.test(told), label + ': what they answered on the form is on their page, as text (' + told.replace(/\s+/g, ' ') + ')');
+  await fits('A person before the call'); await shoot('person-before', true);
+  await page.goBack(); await page.waitForSelector('#crmAds .crm-ad-row');
+  await page.evaluate(() => _crmOpenProfile('ad2')); await page.waitForFunction(() => /Person 2/.test(document.getElementById('crmPanel').innerText) && /Showed for the call/.test(document.getElementById('crmPanel').innerText));
+  const after = await page.locator('#crmPanel').innerText();
+  expect(!/for them/.test(after) && !/What they told us/.test(after) && /Follow-up/.test(after), label + ': once the call is over it asks how it went; the same clock and no answers add nothing');
+  await page.goBack(); await page.waitForSelector('#crmAds .crm-ad-row');
+  await page.evaluate(() => _crmOpenProfile('ad3')); await page.waitForFunction(() => /Person 3/.test(document.getElementById('crmPanel').innerText));
+  expect(!/Showed for the call|Call with Kasper/.test(await page.locator('#crmPanel').innerText()), label + ': someone who never booked is not asked about a call');
+  await page.goBack(); await page.waitForSelector('#crmAds .crm-ad-row');
   state.sync = { error: 'iclosed_500' };
   await go('report', '#crmReport tbody tr'); await go('ads', '#crmAds tbody tr');
   await page.waitForFunction(() => /iClosed did not answer/.test(document.getElementById('crmAds').innerText), null, { timeout: 4000 }).catch(() => {});
@@ -146,9 +197,10 @@ async function run(browser, origin, viewport) {
   await page.locator('#crmReport .crm-old button').click();
   await page.waitForFunction(() => !document.querySelector('#crmReport .crm-old'));
   const rep = await page.locator('#crmReport').innerText();
-  expect(/Educator ads/.test(rep) && /Spiritual ads/.test(rep) && /1:1 call with Kasper/.test(rep) && !/-ad\b|1on1|iclosed-ads/.test(rep), label + ': the Report names sources in words');
+  expect(/Ads for educators/.test(rep) && /Ads for spiritual teachers/.test(rep) && /1:1 call with Kasper/.test(rep) && !/-ad\b|1on1|iclosed-ads/.test(rep), label + ': the Report names sources in words');
   expect(/All\s+157\s+54\s+20\s+7\s+222/.test(rep), label + ': the last line adds up the lines above (' + rep.replace(/\s+/g, ' ').slice(-160) + ')');
   await fits('Report'); await shoot('report', true);
+  expect(!(await broken('#crmReport')).length, label + ': no word in the Report is broken over two lines (' + (await broken('#crmReport')).join(', ') + ')');
   /* Dates: only the people who came in then, said in words, and back to everybody. */
   await page.locator('#crmReport .crm-seg-btn', { hasText: 'This month' }).click();
   const month = await page.locator('#crmReport').innerText();
@@ -159,6 +211,11 @@ async function run(browser, origin, viewport) {
   expect(/Nobody has come in yet/.test(await page.locator('#crmReport').innerText()), label + ': a period with nobody says so');
   await page.locator('#crmReport .crm-seg-btn', { hasText: 'All time' }).click();
   expect(/222/.test(await page.locator('#crmReport tfoot').innerText()), label + ': and All time brings everybody back');
+  // A line opens the list of its people, and Back returns.
+  await page.locator('#crmReport tbody button', { hasText: 'Ads for doctors' }).click();
+  await page.waitForSelector('#crmBoard .crm-lead');
+  expect(/\/crm\/list$/.test(page.url()) && await page.locator('#crmBoard .crm-lead').count() === 1 && (phone || /Ads for doctors/.test(await page.locator('[data-crm-col="src"]').innerText())), label + ': a line of the Report opens the list of its people');
+  await page.goBack(); await page.waitForSelector('#crmReport tbody tr');
   await page.locator('#crmReport .crm-btn', { hasText: 'Merge' }).click();
   expect(!state.merges.length, label + ': Merge asks once first');
   await page.locator('#crmReport .crm-btn', { hasText: 'Yes, merge' }).click();
