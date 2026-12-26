@@ -725,7 +725,8 @@ TikTok rejected it; TikTok posting is the TikTok Upload tab (Post For Me) only.
   modal, webhook constant, and browser sender are absent, so Workload cannot be used to trigger
   repeated client revision emails.
 - Dragging a collapsed client chip moves that exact date/editor/client group optimistically, then
-  sends sequential single-issue writes through the existing `workload-plan` contract. Successful
+  sends single-issue writes through the existing `workload-plan` contract, six at a time; leaving the
+  page sends the ones still waiting (2026-12-26, one after the other lost them). Successful
   items stay moved; each failed item returns to its prior day, with one aggregate result notice.
   Dropping onto an existing matching editor/client group derives one merged chip. Expanded
   single-issue drag remains independent. Admin/SMM users start either drag only from the dedicated

@@ -146,10 +146,11 @@ function makeSetContext(fetchImpl, fastTimeout, staffRole = 'admin', initialPlan
   return { context, issue, renderDays, notifies };
 }
 
-function makeGroupContext() {
+function makeGroupContext(count = 6, hold = null) {
+  const leaving = new Set();
   const sourceDate = '2026-07-24';
   const targetDate = '2026-07-30';
-  const issues = Array.from({ length: 6 }, (_, index) => ({
+  const issues = Array.from({ length: count }, (_, index) => ({
     id: 'synthetic-group-' + (index + 1),
     identifier: 'VID-' + (index + 1),
     clientName: 'Synthetic Client',
@@ -191,7 +192,7 @@ function makeGroupContext() {
       maxActive = Math.max(maxActive, active);
       calls.push(issue.id);
       if (!firstRequestSnapshot) firstRequestSnapshot = new Map(planByIssueId);
-      await Promise.resolve();
+      await (hold || Promise.resolve());
       active--;
       if (failedIds.has(issue.id)) throw new Error('synthetic failure');
       return {
@@ -204,6 +205,10 @@ function makeGroupContext() {
         }),
       };
     },
+    window: {
+      addEventListener: (name, handler) => { if (name === 'pagehide') leaving.add(handler); },
+      removeEventListener: (name, handler) => { leaving.delete(handler); },
+    },
     String, Set, Map, Math, Number, Array, Error, Promise, console,
   };
   context.globalThis = context;
@@ -213,7 +218,7 @@ function makeGroupContext() {
   vm.runInContext(extract('wlMovePlanGroup'), context);
   return {
     context, issues, sourceDate, targetDate, priorOverrideId, fallbackFailureId,
-    calls, notifies, renders, planByIssueId,
+    calls, notifies, renders, planByIssueId, leaving,
     maxActive: () => maxActive,
     firstRequestSnapshot: () => firstRequestSnapshot,
   };
@@ -558,8 +563,8 @@ function ok(condition, message) {
         && h.issues.every(issue => firstSnapshot.get(issue.id) === h.targetDate),
       'group drag paints every member on the target before its first request');
     ok(h.calls.join(',') === h.issues.map(issue => issue.id).join(',')
-        && h.maxActive() === 1,
-      'group drag persists through the existing one-row writer sequentially');
+        && h.maxActive() === 6 && h.leaving.size === 0,
+      'group drag persists through the existing one-row writer, in order, up to six at a time');
     ok(succeeded.every(issue => h.planByIssueId.get(issue.id) === h.targetDate)
         && h.planByIssueId.get(h.priorOverrideId) === h.sourceDate
         && !h.planByIssueId.has(h.fallbackFailureId)
@@ -569,6 +574,22 @@ function ok(condition, message) {
         && h.notifies[0][0] === 'Moved 4 of 6 — 2 not saved'
         && h.renders.length === 2,
       'partial group failure emits one aggregate notification and one settled repaint');
+  }
+
+  {
+    // Twelve videos dragged, the server slow, and the person refreshes: the six that wait are sent on the way out.
+    let release;
+    const h = makeGroupContext(12, new Promise(done => { release = done; }));
+    const move = h.context.wlMovePlanGroup(h.sourceDate, 'synthetic-editor', 'Synthetic Client', h.targetDate);
+    await new Promise(done => setImmediate(done));
+    ok(h.calls.length === 6 && h.leaving.size === 1, 'a big group sends six at once and keeps the rest waiting');
+    for (const leave of h.leaving) leave();
+    await new Promise(done => setImmediate(done));
+    ok(h.calls.length === 12 && new Set(h.calls).size === 12, 'leaving the page sends every waiting video, each once');
+    release();
+    await move;
+    ok(h.context._wlPlanWriteInFlight.size === 0 && h.leaving.size === 0 && h.calls.length === 12,
+      'and nothing is sent twice or left marked as saving');
   }
 
   // A delayed real list fetch captured before a successful write must not
