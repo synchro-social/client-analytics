@@ -19,7 +19,7 @@ import {
   svPostSourceOffered, svPostSourceReady, svPostSourceYoung, svRedrawKeepingFocus, teardownInstagramPanel
 } from './299-instagram-upload.js';
 import { _svWait } from './133-core-loading-skeletons.js';
-import { svCardAlreadyOut, svCardPostCancelled, svCardPostSent } from './198-card-posts.js';
+import { svCardAlreadyOut, svCardPostCancelled, svCardPostSent, svPostFailedWanted } from './198-card-posts.js';
 import { calClientSlug } from './130-calendar-model-cache.js';
     /* ============================================================
        TIKTOK UPLOAD MODULE
@@ -2504,6 +2504,7 @@ import { calClientSlug } from './130-calendar-model-cache.js';
     function _tkRenderQueue() {
         const col = document.getElementById('tkQueueCol');
         if (!col) return;
+        if (svPostFailedWanted('tiktok')) tkState.queueTab = 'failed';
 
         const hidden = _tkLoadHidden();
         const visible = tkState.uploads.filter(r => !hidden.has(r.id));

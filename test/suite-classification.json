@@ -273,6 +273,7 @@
     "calendar-upsert-live-delta-lane.js",
     "calendar-card-deep-link.js",
     "card-upload.js",
+    "posts-told.js",
     "post-once.js",
     "calendar-card-write-jobs.js",
     "calendar-client-links-after-sheet.js",
@@ -1770,6 +1771,14 @@
       "required_for_release": true,
       "required_inputs": "Installed repository Playwright and Chromium; every backend call answered locally, no hosted credentials and no live data.",
       "reproduce": "node test/calendar-link-box-keys-browser.js (after repository Playwright/Chromium setup)",
+      "ci": "representative"
+    },
+    {
+      "file": "posts-told-browser.js",
+      "route": "isolated_browser",
+      "required_for_release": true,
+      "required_inputs": "Installed repository Playwright and Chromium; every backend call answered locally, no hosted credentials and no live data. Checks that Today lists a failed or unanswered post made from a file, that Done and See it work, and that a silent Instagram post stands under Failed.",
+      "reproduce": "node test/posts-told-browser.js (after repository Playwright/Chromium setup)",
       "ci": "representative"
     },
     {
