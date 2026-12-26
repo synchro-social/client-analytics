@@ -631,7 +631,7 @@ import { _svLoadingSkeletonHtml } from './133-core-loading-skeletons.js';
     function _crmPaintHub() {
         const el = document.getElementById('crmHub'), t = _crmState.tab;
         if (!el) return;
-        if (_crmState.hub && t !== 'hubwait') { crmHubMount(el, { view: t, key: _crmState.clientKey, raw: _crmState.hub, go: _crmGo }); return; }
+        if (_crmState.hub && t !== 'hubwait') { crmHubMount(el, { view: t, key: _crmState.clientKey, raw: _crmState.hub, go: _crmGo, back: window.svPhoneNew?.() ? _crmBack : null }); return; }
         el.innerHTML = _crmState.hubError ? '<div class="crm-empty"><p>' + _calEsc(_crmState.hubError) + '</p><button type="button" class="crm-btn" onclick="_crmLoadHub()">Try again</button></div>' : crmHubSkeleton();
     }
     const CRM_HOME_TILES = [['today', 'Today', 'Calls to mark and follow-ups due'], ['pipeline', 'Leads', 'Everyone we might work with'], ['ads', 'Ads', 'Who booked from an ad, and their answers'], ['report', 'Report', 'Calls and wins by where they came from'], ['sequences', 'Automations', 'Every email and text that goes out by itself']];

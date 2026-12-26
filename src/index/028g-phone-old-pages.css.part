@@ -1048,6 +1048,35 @@
         html.sv-phone-new body #kasperContent .ca-drop .ca-row { padding: 8px 0; border-radius: 0; background: none; }
         html.sv-phone-new body #kasperContent .ca-drop .ca-row-name { font-size: 17px; font-weight: 700; color: var(--svp-ink); }
         html.sv-phone-new body #kasperContent .ca-drop .ca-row-sub { font-size: 14px; color: var(--svp-soft); }
+        /* A list that did not refresh: one quiet line over the last one. */
+        html.sv-phone-new body #content .ca-stale { flex-wrap: nowrap; justify-content: space-between; margin: 0 0 12px; padding: 8px 8px 8px 14px; border: 0; border-radius: 14px; background: var(--svp-card); color: var(--svp-ink); font-size: 15px; line-height: 1.35; }
+        html.sv-phone-new body #content .ca-stale button { flex: none; }
+        /* The timeline and the lead paths (329): what is opened covers the picture, and the header has its Back. */
+        html.sv-phone-new body #crmPage .crm-hub { margin-bottom: -24px; }  /* 329 counts on it: nothing is left to scroll */
+        html.sv-phone-new body #crmPage .crm-hub-foot { margin-left: 0; }
+        html.sv-phone-new body #crmPage .crm-hub-foot button { min-width: 44px; min-height: 44px; font-size: 15px; }
+        html.sv-phone-new body #crmPage .crm-hub-foot button[aria-pressed=true] { background: var(--svp-card); }
+        html.sv-phone-new body #crmPage .crm-hub-foot > div { overflow-x: auto; scrollbar-width: none; }
+        html.sv-phone-new body #crmPage .crm-hub-top button { font-size: 13px; }
+        html.sv-phone-new body #crmPage :is(.crm-hub-foot [data-hub-back], .crm-hub-foot [data-hub-focus], .crm-hub-shut, .crm-hub-back) { display: none; }
+        html.sv-phone-new body #crmPage .crm-hub-side { inset: 0; max-height: none; padding: 8px 0 24px; border: 0; background: var(--svp-page); overscroll-behavior: contain; }
+        html.sv-phone-new body #crmPage .crm-hub-side :is(p, ol li) { font-size: 15px; }
+        html.sv-phone-new body #crmPage .crm-hub-side ul button { min-height: 48px; margin-left: 0; padding: 6px 0; font-size: 17px; }
+        html.sv-phone-new body #crmPage .crm-hub-side :is(.crm-hub-more, ol a) { display: flex; align-items: center; min-height: 44px; margin-left: 0; padding-left: 0; font-size: 16px; color: var(--svp-ink); }
+        /* Handing over clients: a page of its own, closed by the Back of the header. */
+        html.sv-phone-new body #kasperContent:has(.ca-ho) .ca-head, html.sv-phone-new body #content .ca-ho-head > .ca-iconbtn { display: none; }
+        html.sv-phone-new body #content .ca-ho { padding: 8px 0 24px; border: 0; border-radius: 0; background: none; }
+        html.sv-phone-new body #content .ca-ho-head h3 { font-size: 26px; font-weight: 800; }
+        html.sv-phone-new body #content .ca-ho-row { min-height: 60px; font-size: 17px; }
+        html.sv-phone-new body #content .ca-ho-row.is-top, html.sv-phone-new body #content .ca-ho-foot { font-size: 15px; }
+        html.sv-phone-new body #content .ca-ho-foot .sv-date-trigger { min-height: 48px; border: 0; background: var(--svp-card); }
+        html.sv-phone-new body #content #caHandBtn { min-height: 48px; padding: 0 20px; border: 0; border-radius: var(--svp-r); background: var(--svp-second); font-size: 16px; font-weight: 700; }
+        html.sv-phone-new body #content .ca-ho-row > .ca-ho-name:not(label) { flex: 1 0 calc(100% - 60px); }
+        html.sv-phone-new body #content .ca-ho-row > .ca-ho-plan { flex: 1; min-width: 0; margin-left: 42px; font-size: 15px; }
+        html.sv-phone-new body #content .ca-ho-row > .ca-link { min-height: 44px; font-size: 15px; font-weight: 700; }
+        html.sv-phone-new body #content .ca-ho-land { text-align: left; }
+        html.sv-phone-new body #content .ca-ho-line { justify-content: flex-start; font-size: 15px; }
+        html.sv-phone-new body #content .ca-ho-line .ca-link, html.sv-phone-new body #content .ca-ho-from { min-height: 44px; font-size: 15px; font-weight: 700; }
         /* On Post: the way out stands on its own line. */
         html.sv-phone-new body #content .tk-pfm-link { display: flex; width: max-content; }
         /* No account: what is missing in bold, what to do, and the button that does it. */

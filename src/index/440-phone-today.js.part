@@ -18,7 +18,7 @@ import { svpFace } from './450-phone-menu.js';
        new messages, late work, time off, clients. Everything comes from the old Today (097), its reads, saved copy and live
        updates included; nothing here writes. A row opens its post over the list, and Back lands on the same row. */
     const SVP_TDY_SAVED = 'sv-phone-today';     // { who, day, html, cards }: the list as it was, drawn by 030 before the scripts are in
-    const _SVP_FOLD = { need: 8, out: 6, days: 3, msgs: 3, due: 4, away: 3, own: 4, also: 4 };
+    const _SVP_FOLD = { need: 8, out: 6, past: 3, days: 3, msgs: 3, due: 4, away: 3, own: 4, also: 4 };
     const _svpTdy = { root: null, box: null, list: null, more: {}, at: {}, job: '', rows: new Map(), cards: new Map(), asked: null, top: 0, open: null, went: null, days: '', full: false, known: false, till: 0, out: false };
     // What 030 drew for the first moment. Its rows are kept and only what differs is changed.
     const _svpTdyBoot = document.querySelector('#svp [data-v=boot] .svp-tdy');
@@ -33,11 +33,11 @@ import { svpFace } from './450-phone-menu.js';
        For a few seconds the Calendar's word counts for that one post, so what they just did is gone from the list. */
     function _svpTdyData() {
         const d = tdyState.data, w = _svpTdy.went, p = w && Date.now() < w.till && calState.client === w.name && svpPost(w.pid);
-        const own = p && d?.posts?.find(x => String(x.id) === w.pid && x.client === w.slug);
+        const own = p && d?.posts?.concat(d.past || []).find(x => String(x.id) === w.pid && x.client === w.slug);
         if (!p || !d?.posts || own && String(own.updated_at || '') > String(p.updated_at || '')) return d;   // a newer word than the Calendar's
         const mine = x => String(x.id) === w.pid && x.client === w.slug, mix = x => mine(x) ? { ...x, ...p, id: x.id, client: x.client } : x;
         const still = r => String(r.card_id || '') !== w.pid || r.client_slug !== w.slug || r.trialV2 || r.trialWaits || r.status !== 'smm_approval' || _calNormStatus(p[(r.team === 'video' ? 'video' : 'graphic') + '_status']) === 'For SMM Approval';
-        return { ...d, posts: d.posts.map(mix), capTweaks: (d.capTweaks || []).map(mix), open: d.open.filter(still) };
+        return { ...d, posts: d.posts.map(mix), capTweaks: (d.capTweaks || []).map(mix), past: (d.past || []).map(mix), open: d.open.filter(still) };
     }
     const SVP_TDY_JOBS = { still: 'Still going out', failed: "Didn't go out", approve: 'Approve', links: 'Links', captions: 'Captions', schedule: 'Schedule' };
     function _svpTdyRows(d) {
@@ -77,17 +77,19 @@ import { svpFace } from './450-phone-menu.js';
         // Going out: a post that is already above is not said twice, it only gets the button that belongs to it.
         const go = _tdyGoList(d), out = [];
         const AS = { scheduled: 'Scheduled', tweaks: 'Tweaks Needed', making: 'In Progress', smm: 'For SMM Approval', kasper: 'Kasper Approval', client: 'Client Approval', approved: 'Approved' };
-        go.forEach(({ p, s }) => {
+        // Day went by (097): the day passed and the post never went out. The same row, with the day it had.
+        const past = [], gone = (jobs.past || []).filter(x => !/^(archived|posted|scheduled|n\/?a)$/i.test(String(x.p.status || '').trim()));
+        go.concat(gone).forEach(({ p, s, kind }) => {
             const k = _svpCardKey(p.client, p.id), above = by.get(k), act = s.act === 'remind' && !_syncviewStaffCan('notify-client') ? '' : /^(remind|ping|schedule)$/.test(s.act) ? s.act : '';
             if (above) { if (act && !above.pair) above.act ||= act; return; }
-            const day = _tdyBand(p.scheduled_date).text;
-            out.push({ k, slug: p.client, id: p.id, client: names[p.client] || p.client, name: p.name || 'Untitled post', when: day === 'Today' || day === 'Tomorrow' ? day : svpWhen(p.scheduled_date).split(' ')[0], tags: [[s.head, AS[s.key] || 'In Progress']], sub: s.key === 'approved' ? '' : String(s.sub || '').replace(/^.*changes since (.*) ago$/i, '$1'), act });
+            const day = kind ? '' : _tdyBand(p.scheduled_date).text;
+            (kind ? past : out).push({ k, slug: p.client, id: p.id, client: names[p.client] || p.client, name: p.name || 'Untitled post', when: day === 'Today' || day === 'Tomorrow' ? day : kind ? svpWhen(p.scheduled_date) : svpWhen(p.scheduled_date).split(' ')[0], tags: [[s.head, AS[s.key] || 'In Progress']], sub: s.key === 'approved' ? '' : String(s.sub || '').replace(/^.*changes since (.*) ago$/i, '$1'), act });
         });
         const due = jobs.dates.map(({ r, at }) => ({ k: 'd:' + r.id, sync: r.id, slug: r.client_slug, pic: r.origin === 'calendar' && r.card_id ? _svpCardKey(r.client_slug, r.card_id) : '', client: names[r.client_slug] || r.client_slug || '', name: cards.get(_svpCardKey(r.client_slug, r.card_id))?.name || _svpWorkName(r.title), tags: [[(r.team === 'video' ? 'Video' : 'Thumbnail') + ' was due ' + svpWhen(at), 'Tweaks Needed']] }));
         // Finished, and nobody gave it a day: longest ready first (097). One given a day on the Calendar a moment ago is done.
         const days = (jobs.undated || []).filter(({ p }) => !by.has(_svpCardKey(p.client, p.id)) && !(now && went.pid === String(p.id) && went.slug === p.client && now.scheduled_date))
             .map(({ p, since }) => ({ k: _svpCardKey(p.client, p.id), slug: p.client, id: p.id, client: names[p.client] || p.client, name: p.name || 'Untitled post', tags: [], note: since ? 'Ready since ' + svpWhen(svpIso(new Date(since))) : '' }));
-        return { need, out, due, days, ready: go.filter(x => x.s.key === 'scheduled').length, going: go.length };
+        return { need, out, past, due, days, ready: go.filter(x => x.s.key === 'scheduled').length, going: go.length };
     }
     function _svpTdyWork(d) {
         const q = _tdyEditorQueue(d), SAY = { tweak: ['Changes asked', 'Tweaks Needed'], in_progress: ['In progress', 'In Progress'] };
@@ -143,15 +145,15 @@ import { svpFace } from './450-phone-menu.js';
     }
     const _svpTdyClient = c => `<button type="button" class="svp-row svp-tl" data-k="c:${svpEsc(c.slug)}" data-client="${svpEsc(c.name)}">${svpFace(c.name)}<span>${svpEsc(c.name)}</span><i>${svpIcon('right', 20)}</i></button>`;
     // What stands above everything that is read later: the one line, the jobs and what needs this person.
-    function _svpTdyTop(me, d, need, unit) {
+    function _svpTdyTop(me, d, need, unit, past = 0) {
         const S = _svpTdy;
         const n = need.length, kinds = Object.keys(SVP_TDY_JOBS).map(j => [j, need.filter(x => x.jobs.includes(j)).length]).filter(j => j[1]);
         const tabs = n > _SVP_FOLD.need + 2 && kinds.length > 1;
         if (S.job && !(tabs && kinds.some(j => j[0] === S.job))) S.job = '';
         const shown = S.job ? need.filter(x => x.jobs.includes(S.job)) : need;
         const none = !me.editor && d.notListed;
-        const big = none ? 'No clients are listed for you yet' : n ? `${n} ${unit}${n === 1 ? ' needs' : 's need'} you` : `All clear${me.first ? ', ' + me.first : ''}.`;
-        const small = none ? 'Ask an admin to add yours to the SMM list.' : !n ? 'Nothing is waiting for you right now.' : '';
+        const big = none ? 'No clients are listed for you yet' : n ? `${n} ${unit}${n === 1 ? ' needs' : 's need'} you` : past ? `${past} post${past === 1 ? ' missed its' : 's missed their'} day` : `All clear${me.first ? ', ' + me.first : ''}.`;
+        const small = none ? 'Ask an admin to add yours to the SMM list.' : !n && !past ? 'Nothing is waiting for you right now.' : '';
         return `<button type="button" class="svp-stale" data-k="stale" data-again${tdyState.error ? '' : ' hidden'}>Could not refresh. Tap to try again.</button><h1 data-k="big">${svpEsc(big)}</h1>`
             + (small ? `<p class="svp-tp" data-k="small">${svpEsc(small)}</p>` : '')
             + (d.trials ? `<p class="svp-tp" data-k="trials">${d.trials} trial${d.trials === 1 ? '' : 's'} running. Pick a winner.</p>` : '')
@@ -160,15 +162,16 @@ import { svpFace } from './450-phone-menu.js';
     }
     function _svpTdyHtml(me, d) {
         const S = _svpTdy, more = [];
-        let need, unit = 'post';
+        let need, unit = 'post', past = 0;
         S.rows.clear();
         if (me.editor) { need = _svpTdyWork(d); unit = me.team === 'video' ? 'video' : 'thumbnail'; }
         else {
             const all = _svpTdyRows(d), m = d.mine || {};
-            need = all.need;
+            need = all.need; past = all.past.length;
             if (all.going) more.push(_svpTdyHead('Going out', all.ready + ' of ' + all.going + ' ready') + (all.out.length ? _svpTdyFold('out', all.out, x => _svpTdyRow(x, true)) : '<p class="svp-tp" data-k="outabove">They are all in the list above.</p>'));
+            if (all.past.length) more.push(_svpTdyHead('Day went by') + _svpTdyFold('past', all.past, x => _svpTdyRow(x, true)));
             const talks = _svpTdyTalks();
-            if (_svpTdyWaits()) return _svpTdyTop(me, d, need, unit) + more.join('') + SVP_TDY_GREY;
+            if (_svpTdyWaits()) return _svpTdyTop(me, d, need, unit, past) + more.join('') + SVP_TDY_GREY;
             if (talks.length) more.push(_svpTdyHead('New messages') + _svpTdyFold('msgs', talks, c => { const k = 't:' + c.post_id; S.cards.set(k, c); return _svpTdyRow({ k, pic: k, talk: c.post_id, unread: true, client: String(c.last_author || '').trim() || c.client_name || '', name: c.title || 'Untitled post', tags: [], note: String(c.last_body || '').replace(/\s+/g, ' ').trim() }, true); }));
             if (all.days.length) more.push(_svpTdyHead('No date yet') + _svpTdyFold('days', all.days, x => _svpTdyRow(x, true)));
             if (all.due.length) more.push(_svpTdyHead('Late work') + _svpTdyFold('due', all.due, x => _svpTdyRow(x, true)));
@@ -180,7 +183,7 @@ import { svpFace } from './450-phone-menu.js';
             }
         }
         const done = _tdyToday(d.done || []), week = (d.done || []).length;
-        return _svpTdyTop(me, d, need, unit) + more.join('')
+        return _svpTdyTop(me, d, need, unit, past) + more.join('')
             + (week ? `<button type="button" class="svp-row svp-tl svp-td" data-k="done" data-done aria-expanded="${!!S.done}"><b>${svpIcon('check', 20)}</b><span>${done.length ? done.length + ' cleared today, ' + week + ' this week' : week + ' cleared this week'}</span>${done.length ? `<i>${svpIcon('down', 20)}</i>` : ''}</button>`
                 + (S.done ? done.map(r => `<p class="svp-tx" data-k="x:${svpEsc(r.id)}"><b>${svpEsc(_svpWorkName(r.title))}</b><span>${svpEsc([d.names[r.client_slug], _tdyTimeOf(r.status_at)].filter(Boolean).join(', '))}</span></p>`).join('') : '') : '');
     }

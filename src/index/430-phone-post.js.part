@@ -3,7 +3,7 @@ import { CAL_PLATFORM_BY_KEY, calState } from './130-calendar-model-cache.js';
 import { _calStatusLabel } from './160-calendar-organize-ui.js';
 import { svFrameWarm } from './187-frame-viewer.js';
 import { _trlInherits, _trlPartShown, _trlShape, svTrialNotesCopy, svTrialNotesLetter, svTrialNotesPick, svTrialTabPost, svTrialTabReset } from './189-trial-reels-card.js';
-import { _calNotesWarm, _calOpenCommentCount } from './190-calendar-approval-comments.js';
+import { _calNoteWaits, _calNotesWarm, _calOpenCommentCount } from './190-calendar-approval-comments.js';
 import { svCarouselFolderOf, svCarouselImageUrl, svCarouselList } from './191-carousel-preview.js';
 import { SV_POSTFORME_URL, svCardPostAgain, svCardPostState, svCardPostStop } from './198-card-posts.js';
 import { _isClientLink } from './260-production-refresh-boot.js';
@@ -327,7 +327,7 @@ import { svpNotes, svpNotesNew, svpNotesStuck } from './435-phone-notes.js';
         if (t.textContent !== say) t.textContent = say;
         t.classList.toggle('is-none', !cap); if (w.classList.contains('is-cut') && w._cap !== cap) { w._cap = cap; requestAnimationFrame(() => w.classList.toggle('is-long', t.scrollHeight > t.clientHeight + 4)); }
         const stuck = svpNotesStuck(p);
-        put('[data-a=notes] em', stuck ? 'Not sent' : [(N.unread = svpNotesNew(p)) && 'New', notes && notes + ' open'].filter(Boolean).join(' \u00b7 ')); svpOne('[data-a=notes] em', box).classList.toggle('is-bad', stuck);
+        put('[data-a=notes] em', stuck ? 'Not sent' : [(N.unread = svpNotesNew(p)) && 'New', _calNoteWaits(p) ? 'Not sent yet' : notes && notes + ' open'].filter(Boolean).join(' \u00b7 ')); svpOne('[data-a=notes] em', box).classList.toggle('is-bad', stuck);
         const pic = svpOne('.svp-media .svp-pic', el), flat = () => { const tall = svpRatio(pic); pic.classList.toggle('is-flat', !!tall && tall < 1.5); _svpHeadOn(); };
         svpPicIn(pic, svTrialNotesCopy(p), 390); flat(); if (!pic._flat) { pic._flat = true; pic.addEventListener('svp-pic', () => { flat(); setTimeout(() => svpOne('.svp-first', el)?.remove(), 260); }); }   // once the sharp one has faded in under it
     }

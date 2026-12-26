@@ -509,7 +509,7 @@ import { _svSyncDateControl } from './100-onboarding-staff-controls.js';
                     ${cellHtml}
                 </div>
                 <div class="dp-foot">
-                    <button type="button" class="dp-foot-btn" data-dp-act="clear">${months ? 'All months' : globalThis.svPhoneNew?.() ? 'Remove the date' : 'Clear'}</button>
+                    ${globalThis.svPhoneNew?.() && dpInput?.dataset.required ? '<span></span>' : `<button type="button" class="dp-foot-btn" data-dp-act="clear">${months ? 'All months' : globalThis.svPhoneNew?.() ? 'Remove the date' : 'Clear'}</button>`}
                     <button type="button" class="dp-foot-btn is-primary" data-dp-act="today"${inBounds(today) ? '' : ' disabled'}>${months ? 'This month' : 'Today'}</button>
                 </div>`;
             // Reposition AFTER innerHTML in case content height changed

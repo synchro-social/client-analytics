@@ -845,11 +845,14 @@ import { _kasperLoadReview, _kasperReviewInFlight } from './330-kasper-review-hi
         if (!_caState.hand) _caState.hand = { from: '', to: {}, start: _caToday(), busy: false, error: '' };
         if (from && from !== _caState.hand.from) { _caState.hand.from = from; _caState.hand.to = {}; }
         _caState.hand.error = '';
+        if (globalThis.svPhoneNew?.() && _caState.hand.start < _caToday()) _caState.hand.start = _caToday();   // picked on an earlier day
+        _caState.hand.at = globalThis.svPhoneNew?.() ? _caState.selected : '';   // the client it was opened from: Back goes there
         _caState.handOpen = true; _caState.picker = false; _caState.selected = '';
         _caPaint();
         document.getElementById('caHandTitle')?.focus({ preventScroll: true });
+        if (globalThis.svPhoneNew?.()) window.scrollTo(0, 0);
     }
-    function _caHandClose() { _caState.handOpen = false; _caPaint(); }
+    function _caHandClose() { _caState.handOpen = false; _caState.selected = _caState.hand?.at || ''; _caPaint(); }
     function _caHandFrom(v) { const h = _caState.hand; if (!h || h.busy || h.from === v) return; h.from = v; h.to = {}; h.error = ''; _caPaint(); }
     function _caHandTo(slug, v) { const h = _caState.hand; if (!h || h.busy) return; if (v) h.to[slug] = v; else delete h.to[slug]; h.error = ''; _caPaint(); }
     function _caHandAll(v) { const h = _caState.hand; if (!h || h.busy || !v) return; _caRowsOf(h.from).forEach(r => { if (!_caPlanned(r.slug)) h.to[r.slug] = v; }); h.error = ''; _caPaint(); }
@@ -866,13 +869,22 @@ import { _kasperLoadReview, _kasperReviewInFlight } from './330-kasper-review-hi
         try { out = await _caEditPost('hand_over', { from_manager_slug: h.from, moves, start_date: later ? h.start : null }); }
         catch (e) { out = { resp: { status: 0 }, json: { error: 'network_error' } }; }
         if (generation !== _caGeneration) return;
-        const j = out.json, saved = out.resp.status === 200 && j.ok;
+        let j = out.json, saved = out.resp.status === 200 && j.ok;
+        // No sure answer: the list read again says whether it was saved, so nobody is asked to look for it.
+        if (!saved && globalThis.svPhoneNew?.() && (!out.resp.status || out.resp.status >= 500)) {
+            await _caLoadManagers();
+            if (generation !== _caGeneration) return;
+            saved = !_caState.managersError && moves.every(m => later ? _caPlanned(m.slug)?.to_manager_slug === m.manager_slug : _caState.assignments[m.slug] === m.manager_slug);
+            j = saved ? { planned: later, start_date: h.start } : { error: _caState.managersError ? 'unsure' : 'not_saved' };
+        }
         if (saved) h.to = {};
         else h.error = j.error === 'manager_changed' ? 'Someone changed the manager of one of these clients a moment ago. Nothing was moved. The list is up to date now, so check it and try again.'
             : j.error === 'bad_manager' ? 'One of the new managers is no longer on the team. Nothing was moved.'
             : j.error === 'client_profile_missing' ? 'One of these clients was just archived. Nothing was moved.'
             : j.error === 'hand_over_bad_date' ? 'Choose a day within the next year. Nothing was moved.'
             : out.resp.status === 401 || out.resp.status === 403 ? 'Handing over clients needs an Admin sign-in. Nothing was moved.'
+            : j.error === 'unsure' ? 'Maybe not saved. Look at it again when you are back online.'
+            : j.error === 'not_saved' ? 'Not saved. Nothing was moved. Try again.'
             : j.error && out.resp.status ? 'Could not hand over the clients. Nothing was moved. Try again.'
             : 'No answer came back. The list below shows what is saved now.';
         // Read back what is saved, so the screen never shows a guess.
@@ -918,7 +930,7 @@ import { _kasperLoadReview, _kasperReviewInFlight } from './330-kasper-review-hi
                     : _svSelectHtml('caHandTo_' + r.slug.replace(/&/g, '_'), [{ value: '', label: 'Stays with ' + who }, ...others], h.to[r.slug] || '', '', { ...off, onchange: '_caHandTo(' + JSON.stringify(r.slug) + ',this.value)' })}</div>`; }).join('')}
                 ${h.from && !rows.length ? `<div class="ca-none">${_calEsc(who)} has no clients now.</div>` : ''}
                 ${h.error ? `<div class="ca-msg is-error" role="alert">${_calEsc(h.error)}</div>` : ''}
-                ${open.length ? `<div class="ca-ho-foot"><label for="caHandStartBtn">Starting</label>${_svDateHtml('caHandStart', h.start, { ...off, min: _caToday(), onchange: '_caHandStart(this.value)' })}
+                ${open.length ? `<div class="ca-ho-foot"><label for="caHandStartBtn">Starting</label>${_svDateHtml('caHandStart', h.start, { ...off, min: _caToday(), required: !!globalThis.svPhoneNew?.(), onchange: '_caHandStart(this.value)' })}
                     <button type="button" class="cc-btn primary" id="caHandSave" onclick="_caHandSave()" ${!picked.length || h.busy ? 'disabled' : ''}>${h.busy ? svBusyHtml('Saving…') : picked.length ? `Hand over ${picked.length} client${picked.length === 1 ? '' : 's'}` : 'Hand over'}</button></div>` : ''}
             </section>`;
     }
@@ -1249,7 +1261,7 @@ import { _kasperLoadReview, _kasperReviewInFlight } from './330-kasper-review-hi
         if (_caState.loading && !_caState.loaded) { body.innerHTML = '<div class="ca-status">' + _svWait('Loading clients', ['34%', '88%', '80%', '86%', '76%', '84%']) + '</div>'; return; }
         if (_caState.error && !_caState.loaded) { body.innerHTML = `<div class="ca-status is-error">${_calEsc(_caState.error)} <button class="cc-btn" type="button" onclick="_caLoad(false)">Try again</button></div>`; return; }
         const selected = (_caState.rows || []).find(r => r.slug === _caState.selected) || null;
-        const staleNote = _caState.error ? `<div class="ca-stale" role="alert">Loading failed: ${_calEsc(_caState.error)} Showing the last list loaded. <button class="cc-btn" type="button" onclick="_caLoad(false)">Try again</button></div>` : '';
+        const staleNote = _caState.error ? `<div class="ca-stale" role="alert">${window.svpOldStale?.(_caState.error) || `Loading failed: ${_calEsc(_caState.error)} Showing the last list loaded.`} <button class="cc-btn" type="button" onclick="_caLoad(false)">Try again</button></div>` : '';
         // Keep the typed text and focus if a repaint lands while someone is editing.
         const activeEl = document.activeElement;
         const focusId = activeEl && body.contains(activeEl) && activeEl.id ? activeEl.id : '';

@@ -139,16 +139,17 @@ import { svpRvKept } from './460-phone-kasper.js';
         if (svpClash(pid).scheduled_date) return svpFix(pid);
         svpDayPick({ post: p, day: svpWish(p, 'scheduled_date').slice(0, 10), sub: 'Pick a day', off: p.scheduled_date ? 'Remove the date' : '', taken: q => String(q.id) !== String(pid), now: true, then: iso => svpSetDay(pid, iso) });
     }
+    let _svpDayNew = null;      // the sheet of days on show, for a day that turns
     /* Any day: then(iso) gets it, '' for the button that removes it. now: in the tap itself, before the sheet closes. */
     function svpDayPick({ post, day, title, sub = '', off = '', taken, now, then }) {
-        const today = svpIso(new Date()), c = svpAt(day || today);
+        const c = svpAt(day || svpIso(new Date()));
         c.setDate(1);
         const has = new Set(calState.posts.filter(q => q.scheduled_date && !svTrialOffCalendar(q) && (!taken || taken(q))).map(q => String(q.scheduled_date).slice(0, 10)));
         svpSheet({ label: sub || 'Pick a day', post, cls: 'svp-dayc', html: `<div class="svp-sh">${post ? '<span class="svp-pic"></span>' : ''}<div><span class="svp-nm">${svpEsc(title || svpName(post))}</span><small>${svpEsc(sub)}</small></div></div><div class="svp-box"><div class="svp-mon"><span></span><button type="button" aria-label="Month before">${svpIcon('left')}</button><button type="button" aria-label="Month after">${svpIcon('right')}</button></div><div class="svp-days"></div>${off ? `<button type="button" class="svp-off">${svpEsc(off)}</button>` : ''}</div>`,
             wire(el, sheet) {
                 let done = false;
                 const days = svpOne('.svp-days', el), draw = () => {
-                    const y = c.getFullYear(), m = c.getMonth(), lead = (new Date(y, m, 1).getDay() + 6) % 7, n = new Date(y, m + 1, 0).getDate();
+                    const today = svpIso(new Date()), y = c.getFullYear(), m = c.getMonth(), lead = (new Date(y, m, 1).getDay() + 6) % 7, n = new Date(y, m + 1, 0).getDate();
                     svpOne('.svp-mon span', el).textContent = SVP_MON[m] + (y !== new Date().getFullYear() ? ' ' + y : '');
                     days.innerHTML = 'MTWTFSS'.split('').map(x => `<b>${x}</b>`).join('') + Array.from({ length: 42 }, (_, i) => {
                         const d = i - lead + 1;
@@ -157,7 +158,7 @@ import { svpRvKept } from './460-phone-kasper.js';
                         return `<button type="button" data-d="${s}" aria-label="${svpWhen(s)}${has.has(s) ? ', has a post' : ''}"${s === day ? ' aria-pressed="true"' : ''} class="${s < today ? 'is-old ' : ''}${s === today ? 'is-now ' : ''}${s === day ? 'is-sel ' : ''}${has.has(s) ? 'has' : ''}">${d}</button>`;
                     }).join('');
                 };
-                draw();
+                draw(); _svpDayNew = () => { if (!done && el.isConnected) draw(); };
                 svpAll('.svp-mon button', el).forEach((b, i) => { b.onclick = () => { c.setMonth(c.getMonth() + (i ? 1 : -1)); draw(); }; });
                 const pick = (iso, b) => {
                     if (done) return;
@@ -274,7 +275,7 @@ import { svpRvKept } from './460-phone-kasper.js';
             } });
     }
     let _svpBoxNew = null;     // the open box of words hears of every new read
-    svpOn(kind => { if (kind === 'cal') _svpBoxNew?.(); });
+    svpOn(kind => { if (kind === 'cal') _svpBoxNew?.(); if (kind === 'day') _svpDayNew?.(); });
     /* A question of the app (040) that a screen of this interface asked already in its own words: fn answers it (432). */
     let _svpAnswer = null;
     const svpAnswer = fn => { _svpAnswer = fn; };
