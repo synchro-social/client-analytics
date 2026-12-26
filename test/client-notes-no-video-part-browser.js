@@ -21,6 +21,8 @@
  *   label    (22 Dec 2026) the post's label reads "Changes in progress" as the request is sent, on the Sheet and on
  *            Month, not 2 or 3 seconds later when the server has answered; a request that is not saved puts "Ready for
  *            your review" back, with the words kept;
+ *   na       (26 Dec 2026) a carousel that kept its old video link and work item, its video at N/A: Notes starts on the
+ *            pictures, never offers Video, and "Request a change" leaves the video at N/A;
  * picker, request and unlinked fail on main. Engines: chromium and webkit (ENGINES=chromium to run one; an engine
  * that is not installed is named and skipped, never counted as passed). Run one part: --only=request
  */
@@ -166,6 +168,22 @@ async function suite(engineName, browser, origin) {
       expect(P2.parts[0] === 'video' && P2.on === 'video', 'picker: a post with a video still offers Video and starts on it (' + P2.parts.join() + ' / ' + P2.on + ')');
     }
     expect(!t.errors.length, 'no page errors (' + t.errors.join(' | ') + ')');
+    await t.ctx.close();
+  }
+
+  if (run('na')) {
+    const t = await openSheet(browser, origin, state(cards => {
+      Object.assign(cards[0], { video_status: 'N/A', video_deliverable_id: 'del_fixture_old_video', asset_url: 'https://f.io/fixture' });
+    }));
+    await openNotes(t, 'rs1');
+    const P = await picker(t);
+    expect(P.parts.join() === 'graphic,caption' && P.on === 'graphic', 'na: a video marked N/A is not offered, and Notes starts on the pictures (' + P.parts.join() + ' / ' + P.on + ')');
+    const n0 = t.state.upserts.length;
+    await requestChange(t, 'Please swap the second picture.');
+    await settle(t, async () => t.state.upserts.length > n0 || !!(await dialog(t)));
+    const card = await t.page.evaluate(() => { const p = calState.posts.find(x => x.id === 'rs1'); return { v: p.video_status, g: p.graphic_status }; });
+    expect(card.v === 'N/A' && card.g === 'Tweaks Needed', 'na: the change is asked of the pictures, the video stays N/A (' + JSON.stringify(card) + ')');
+    expect(!t.errors.length, 'na: no page errors');
     await t.ctx.close();
   }
 

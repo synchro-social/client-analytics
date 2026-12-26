@@ -872,6 +872,8 @@ import { WL_FILTERS_KEY, wlState } from './066-core-workload-state.js';
       const af=document.querySelector('[data-ob="ai_accessories_other"]'); const ao=document.querySelector('[data-ob-multi="ai_accessories"] input[value="other"]'); if(af&&ao) af.style.display=ao.checked?'block':'none';
       _obStyleSel(); _obBrollSync(); _obFilmSync(); _obThumbSync(); _obThumbBuildSync();
       _obSyncSelects(); _obUpdateLikeness(); _obTogglePodcast();
+      // "Can we use that to build your avatar?" is only drawn once the photos or the clip are back, just above: its answer goes in last.
+      const use=d.ai_use_existing && form.querySelector('input[name="ai_use_existing"][value="'+d.ai_use_existing+'"]'); if(use){ use.checked=true; _obUpdateLikenessVisibility(); }
       if((d.first_name||d.last_name||d.email) && !document.getElementById('obRestored')){
         form.insertAdjacentHTML('afterbegin','<div class="ob-info-panel" id="obRestored">We restored the answers you had already typed. Nothing was lost.</div>');
       }
