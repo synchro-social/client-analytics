@@ -52,9 +52,12 @@ import { svpCan } from './450-phone-menu.js';
         return () => {
             const shut = () => form.querySelector('.cal-import-x, #staffIdentityCancel')?.click();
             const typed = [...form.querySelectorAll('textarea, input:not([type=hidden]):not([type=checkbox]):not([type=file])')].some(f => f.value !== f.defaultValue);
-            if (typed) showConfirm('Close without saving?', 'What you typed here is not saved yet.', shut, 'Close it', null, null, { label: 'Keep typing', run() {} }); else shut();
+            if (typed && !form.dataset.asks) _svpOldLeave(shut); else shut();
         };
     }
+    // One question before typed words go, the same for every box.
+    const _svpOldLeave = shut => showConfirm('Close without saving?', 'What you typed here is not saved yet.', shut, 'Close it', null, null, { label: 'Keep typing', run() {} });
+    window.svpOldLeave = _svpOldLeave;
     function _svpOldLook() {
         if (_svpOldStep || !window.svPhoneNew?.() || !_svpOldTop()) return;
         const step = how => {
