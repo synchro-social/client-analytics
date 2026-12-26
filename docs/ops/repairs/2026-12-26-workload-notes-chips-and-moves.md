@@ -13,6 +13,11 @@ Found in the big test of 26 Dec (Workload and SyncLinear).
   same words, files, edits, round and time, is now one note (`sameNoteById`, `production-comments/feedback.mjs`). A note whose
   words differ still shows twice, on purpose.
 - **A chip in the team table opened all of that client's batches** while it counts, and links to, one. "2" opened a list of 3.
+- **At a weekend, Monday's most urgent work was missing.** Work due on Monday was planned "today", a Saturday, while the board
+  opens on the coming week. On 26 Dec five videos due Monday were nowhere on it and that editor's Monday looked free. They now
+  stand on Monday; work due on the weekend itself or already late keeps today, as before (`wlAutoPlanDate`).
+- Small: a Today ring with nothing in it looked like a button and did nothing when pressed; it is a plain tick now. The grey line
+  under a batch in SyncLinear ("This is the main card for the post") was in the browser's own font.
 - Guards: `docs/syncview-design/tests/workload-group-move-browser.js` (real second server, so what is sent while leaving counts),
-  `test/component-feedback-read.js`, `test/workload-plan-failclosed.js`. Each fails without its fix. Undo: revert the merge.
+  `test/component-feedback-read.js`, `test/workload-plan-failclosed.js`, `test/workload-capacity-placement.js`. Each fails without its fix. Undo: revert the merge.
 - Known and left: a client with two batches reads as two chips with the same name in the team table.

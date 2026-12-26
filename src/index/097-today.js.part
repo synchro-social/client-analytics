@@ -996,7 +996,7 @@ import { svCardPostRetry, svCardsNotOut, svNotOutWords, svPostStillGoes } from '
         const on = jobs.find(j => j.key === tdyState.job && j.rows.length) || jobs.find(j => j.rows.length) || jobs[0];
         const rings = jobs.map(j => {
             const n = j.rows.length;
-            return `<button type="button" class="tdy-rg ${j === on ? 'on' : ''}" aria-pressed="${j === on}" aria-label="${_calEscAttr(j.label + ': ' + n)}" data-tdy-key="job-${j.key}" onclick="_tdySetJob(${_calEscAttr(JSON.stringify(j.key))})"><span class="tdy-ring ${n ? '' : 'full'}"><b>${n || ''}</b></span><span>${_calEsc(j.label)}</span></button>`;
+            return `<button type="button" class="tdy-rg ${j === on ? 'on' : ''}" aria-pressed="${j === on}" aria-label="${_calEscAttr(j.label + ': ' + n)}" data-tdy-key="job-${j.key}"${n ? '' : ' disabled'} onclick="_tdySetJob(${_calEscAttr(JSON.stringify(j.key))})"><span class="tdy-ring ${n ? '' : 'full'}"><b>${n || ''}</b></span><span>${_calEsc(j.label)}</span></button>`;
         }).join('');
         const body = `<div class="tdy-ls">${on.rows.slice(0, 12).map(x => _tdySmmRow(x, d)).join('')}${on.rows.length > 12 ? `<div class="tdy-more">${on.rows.length - 12} more in SyncLinear and Calendar</div>` : ''}</div>`;
         return head + scope + `<p class="tdy-big">${me.first ? _calEsc(me.first) + ', ' : ''}${left} to clear.</p>` + _tdyClientsHtml(d) + `<div class="tdy-rings" role="group" aria-label="What is waiting">${rings}</div>` + body + _tdyTrail(today, d.names);
