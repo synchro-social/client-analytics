@@ -52,7 +52,7 @@ import {
   _calRecordKasperSeenOnPost, _calReviewComponentActive, _calReviewMode, _calReviewState,
   _calShowApprovedAfterTweaks, _calTileBarsSync, _calTileNotesSync, _notesMarkSeen
 } from './180-calendar-native-post-media.js';
-import { _calCrqBegin, _calCrqDone, _calCrqFailed, _calCrqHeld, _calCrqResend, _calCrqResolve, _calCrqWordsLanded } from './185-client-review-queue.js';
+import { _calCrqBegin, _calCrqDone, _calCrqFailed, _calCrqHeld, _calCrqResend, _calCrqResolve, _calCrqWords, _calCrqWordsLanded } from './185-client-review-queue.js';
 import { _prodCanonicalCommentGate, _prodClientCommentGatewayContext, _prodCommentsEmptyFeedHtml, _prodCommentsFeedHasRows, _prodProjectCanonicalCardComments, _prodSendWaitingComment } from './230-production-create-comments.js';
 import { _isClientLink, _prodRender } from './260-production-refresh-boot.js';
 import { _prodOpenRowId } from './220-production-attribution-views.js';
@@ -1432,6 +1432,20 @@ import { svWhoPaint } from './199-who-has-it.js';
                 || initialPost;
             if (outcome && outcome.state === 'conflict') {
                 const targetConflict = outcome.conflict || {};
+                /* A client's page open twice, and the same part changed in both: the first request is with the team, so these
+                   words are one more note on that change, sent by the client's own waiting line (185). Refused with "from
+                   another tab was saved first", they were only on this page, and a refresh lost them (26 Dec 2026). */
+                if (_isClientLink && !keepStatus && !outcome.action && targetConflict.delivered && targetConflict.source_superseded !== true) {
+                    delete _calReviewState.sendingNotes[key];
+                    delete _calReviewState.draftActionIds[key];
+                    _calReviewState.drafts[key] = '';
+                    current[comp + '_status'] = 'Tweaks Needed';
+                    current.status = computeOverallStatus(current);
+                    _calCrqResolve(pid, comp);
+                    _calCrqWords(pid, comp, [{ id: attemptId, body, created_at: askedAt }]);
+                    _calRenderBody({ preserveScroll: true });
+                    return;
+                }
                 if (outcome.action) {
                     _writeUiRollbackRequestTweak('calendar', current, comp, outcome.action);
                     outcome.action.rollbackApplied = true;
