@@ -5,7 +5,7 @@ import { _calCommentsForView, _calMsgAudience, calState } from './130-calendar-m
 import { _calEsc, _calEscAttr, _jsAttrArg } from './131-core-html.js';
 import { COMP_LABELS, _notesGetSeen } from './180-calendar-native-post-media.js';
 import { svRsClientPolishOn, svUnreadBadgesOn } from './188-review-stage-switch.js';
-import { _calNoteAuthorName, _calRefreshAllCommentsBtns } from './190-calendar-approval-comments.js';
+import { _calNoteAuthorName, _calNoteWaitsHtml, _calRefreshAllCommentsBtns } from './190-calendar-approval-comments.js';
 import { _msgBootPageOk, _msgClientName, _msgIsPhone, _msgLoad, _msgMe, _msgMyId, _msgPaint, _msgState } from './326-core-messages-inbox.js';
 import { _isClientLink } from './260-production-refresh-boot.js';
     /* UNREAD BADGES, ROUND 5 (session Beacon, 2026-10-24; docs/audits/2026-10-23-unread-badges.md). On for every
@@ -344,7 +344,7 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         const q = _jsAttrArg(pid);
         // Round 7: the whole row (the Notes button, the gap and the bubbles) is one click target that opens Notes; the
         // button inside keeps the keyboard, and its click reaches this row's handler.
-        return `<span class="cal-foot-tweaks svu-foot" data-comments-wrap="${_calEscAttr(pid)}" onclick="openCalComments(${q})" onpointerenter="svuHoverCard(${q}, this)" onpointerleave="svuHideHover()"><button type="button" class="cal-comments-btn svu-notes${any ? ' svu-has-new' : ''}" data-comments-btn="${_calEscAttr(pid)}" onpointerenter="svCardNotesIntent(${q},120)" onfocus="svCardNotesIntent(${q},0)" onpointerdown="svCardNotesIntent(${q},0)" aria-label="Notes">${SVU_NOTES_ICO}<span class="cal-comments-label">Notes</span></button>${strip ? `<span class="svu-strips">${strip}</span>` : ''}</span>`;
+        return `<span class="cal-foot-tweaks svu-foot" data-comments-wrap="${_calEscAttr(pid)}" onclick="openCalComments(${q})" onpointerenter="svuHoverCard(${q}, this)" onpointerleave="svuHideHover()"><button type="button" class="cal-comments-btn svu-notes${any ? ' svu-has-new' : ''}" data-comments-btn="${_calEscAttr(pid)}" onpointerenter="svCardNotesIntent(${q},120)" onfocus="svCardNotesIntent(${q},0)" onpointerdown="svCardNotesIntent(${q},0)" aria-label="${_calNoteWaitsHtml(post) ? 'Notes. A note is not sent yet' : 'Notes'}">${SVU_NOTES_ICO}<span class="cal-comments-label">Notes</span>${_calNoteWaitsHtml(post)}</button>${strip ? `<span class="svu-strips">${strip}</span>` : ''}</span>`;
     }
 
     /* ---------- the hover ---------- */

@@ -351,7 +351,9 @@ Roles used below: **Admin** (Kasper and the owner), **SMM** (social media manage
   - The client's prompt and call-to-action choices are set in ⋮ More → **Caption prompt** (with **Reset to default**).
   - **Switches:** `caption_generate_ef_clients` (all clients). Caption history has no switch: permanent for every signed-in staff member since 2026-10-29, no switch.
 - **Call to action** field.
+- **The day picker** on a card's date, and on **Set days** (staff, since 26 Dec 2026, no switch): weeks start on Monday, as in Month. Dots under a day are the client's other posts already on that day, three dots at most. The client link's picker has no dots and starts on Sunday, and so do the Time Off and Workload pickers.
 - **Notes** button (bottom left). It shows open tweaks and unread replies. It opens the card's Notes:
+  - **Not sent yet** beside Notes (staff, since 26 Dec 2026, no switch): you typed a note on that card and left without sending it. Open Notes to send it or clear it. Only you see it, in the browser you typed in, for seven days. Clients never see it.
   - On desktop, a long draft reopens at the last line. If you are editing the middle when new replies arrive, your place and keyboard Undo stay available.
   - **About the…** picker: Video, Thumbnail, Caption, or Title when title review is in use.
   - With the lock set to **Team only**, the orange button or Enter sends a **Request change**. This moves the chosen part to Tweaks Needed. Your request appears right away. Its sending mark disappears when the save finishes.

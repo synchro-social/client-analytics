@@ -1970,6 +1970,21 @@ import { svWhoPaint } from './199-who-has-it.js';
             _calRestoredRequest = null;
             _calRootDraftRestored = '';
         }
+        _calNoteWaitsSync(pid);
+    }
+    /* "Not sent yet" beside Notes on a card (the owner's yes, 25 Dec 2026): words typed in the box and left there. They
+       were kept, but nothing on the card said so. Staff only: they are in this person's own browser. */
+    function _calNoteWaits(post) {
+        if (_isClientLink || !post || !calState.client) return false;
+        const d = _svDraftRead('cal', calClientSlug(calState.client), post.id, 'note');
+        return !!d && !(d.meta.sending && _calNoteInThread(post, d.text));
+    }
+    const _calNoteWaitsHtml = post => _calNoteWaits(post) ? '<span class="cal-note-waits">Not sent yet</span>' : '';
+    // Every key pressed in the box comes by here, so the card is only drawn again when the words appear or go.
+    function _calNoteWaitsSync(pid) {
+        const wrap = document.querySelector(`.cal-foot-tweaks[data-comments-wrap="${CSS.escape(pid)}"]`);
+        const post = wrap && calState.posts.find(p => p.id === pid);
+        if (post && !!wrap.querySelector('.cal-note-waits') !== _calNoteWaits(post)) _calRefreshCommentsBtn(pid);
     }
     /* The reader or the part picked after the words were typed is kept with them. It was saved with the next key only,
        so after a refresh a note addressed to the client came back as team only (OPEN_REPAIRS 928). */
@@ -1990,6 +2005,7 @@ import { svWhoPaint } from './199-who-has-it.js';
             return;
         }
         _svDraftClearIf('cal', calClientSlug(calState.client), pid, 'note', body);
+        _calNoteWaitsSync(pid);
     }
     function _calNoteDraftDiscard() {
         const pid = _calOpenCommentsPid;
@@ -3185,7 +3201,7 @@ import { svWhoPaint } from './199-who-has-it.js';
         // Tweaks pill + "Approved after tweaks" badge are kept in one left-
         // aligned group so the badge sits right next to the pill (the footer is
         // space-between, which would otherwise fling the badge to the far right).
-        return `<span class="cal-foot-tweaks" data-comments-wrap="${pid}"><button type="button" class="cal-comments-btn${cls}" data-comments-btn="${pid}" onclick="openCalComments('${pid}')" onpointerenter="svCardNotesIntent('${pid}',120)" onfocus="svCardNotesIntent('${pid}',0)" onpointerdown="svCardNotesIntent('${pid}',0)" data-tip="${_calEscAttr(tip)}">${ico}<span class="cal-comments-label">Notes</span>${unread ? '<span class="cal-comments-dot" aria-label="New replies"></span>' : ''}<span class="cal-comments-count">${open} open</span></button>${_calAatBadgeHtml(post)}</span>`;
+        return `<span class="cal-foot-tweaks" data-comments-wrap="${pid}"><button type="button" class="cal-comments-btn${cls}" data-comments-btn="${pid}" onclick="openCalComments('${pid}')" onpointerenter="svCardNotesIntent('${pid}',120)" onfocus="svCardNotesIntent('${pid}',0)" onpointerdown="svCardNotesIntent('${pid}',0)" data-tip="${_calEscAttr(tip)}">${ico}<span class="cal-comments-label">Notes</span>${unread ? '<span class="cal-comments-dot" aria-label="New replies"></span>' : ''}<span class="cal-comments-count">${open} open</span>${_calNoteWaitsHtml(post)}</button>${_calAatBadgeHtml(post)}</span>`;
     }
     function _calRefreshAllCommentsBtns() {
         _calTileNotesSync();
@@ -5187,7 +5203,7 @@ export {
   _CAL_LOCK_ICO, _calOpenCommentCount, _calCommentSendPending, _calFindCompForCommentId,
   CAL_REPLY_DRAFT_MAX, REVIEW_APPROVE_DRAFT_TITLE, _calApplyAutoStatus, _calApprovalBadgeCount,
   _calCommentRole, _calCommentsBtnHtml, _calCompHasUnresolvedKasperTweak, _calCompKasperVisible,
-  _calCurrentAuthor, _calCurrentAuthorId, _calHasMedia, _calNoteAuthorName, _calDeleteComment, _calFmtCommentTime, _calLatestMsgAt, _calSmmMediaGap,
+  _calCurrentAuthor, _calCurrentAuthorId, _calHasMedia, _calNoteAuthorName, _calNoteWaitsHtml, _calDeleteComment, _calFmtCommentTime, _calLatestMsgAt, _calSmmMediaGap,
   _calLatestMsgCreatedAt, _calLoadComments, _calMergeCommentLists, _calMergePostComments,
   _calMintCommentId, _calNoteOnCard, _calOpenCommentsPid, _calRedrawNotes, _calPostHasUnresolvedKasperTweak, _calPostKasperVisible,
   _calRefreshAllCommentsBtns, _calRefreshCommentsBtn, _calRefreshOpenNotesAfterLoad, _calRenderCommentsModal, _calRetryCommentEdit,

@@ -44,7 +44,7 @@ import {
 } from './150-calendar-hydration-import.js';
 import {
   _calAutosizeTextareas, _calFlushCardSave, _calForceThumbRefresh, _calLivePreviewThumb, _calOnFieldBlur, _calOpenStatusMenu, _calPrepareSheetMenu,
-  _calOnFieldInput, _calRefreshCaption, _calRefreshCaptionsTogether, _calRefreshCardThumb, _calRefreshMediaWarning, _calRenderInlineCard, _calSelectionOverlayHtml,
+  _calOnFieldInput, _calCapCollapsedH, _calRefreshCaption, _calRefreshCaptionsTogether, _calRefreshCardThumb, _calRefreshMediaWarning, _calRenderInlineCard, _calSelectionOverlayHtml,
   _calStatusSlug, _calThumbSrcBase, _svSaveIndHtml, _calClientThumbLocked, _calClientPartLocked, _calClientUnsent, _calNotePlainBase, CAL_CARD_HOME, CAL_CLIENT_LOCKED_WORD
 } from './170-calendar-links-status.js';
 import {
@@ -1376,12 +1376,14 @@ import { svDatesFollow } from './199-dates-follow.js';
        The grey cards that stand in while the posts load take the last answer for the same size and window, so the
        real cards arrive where the grey ones stood. */
     const CAL_GROW_ROWS = 12, CAL_GROW_KEY = 'sv_cal_grow';
+    const CAL_GROW_VARS = ['--cal-fit-thumb-h', '--cal-cap-rows', '--cal-fit-air', '--cal-fit-drop'];
     let _calGrowLast = null;
+    const _calGrowKnown = new Map();
     function _calSheetGrowWaiting(view, zoom) {
         let saved = null;
         try { saved = JSON.parse(localStorage.getItem(CAL_GROW_KEY)); } catch (e) {}
         if (!saved || saved.at !== [zoom, window.innerWidth, window.innerHeight].join('|') || !Array.isArray(saved.fit)) return false;
-        ['--cal-fit-thumb-h', '--cal-cap-rows', '--cal-fit-air', '--cal-fit-drop'].forEach((name, i) => {
+        CAL_GROW_VARS.forEach((name, i) => {
             if (Number.isFinite(saved.fit[i])) view.style.setProperty(name, saved.fit[i] + (i % 3 ? '' : 'px'));
         });
         view.toggleAttribute('data-fit-air', saved.fit[2] > 0);
@@ -1402,20 +1404,54 @@ import { svDatesFollow } from './199-dates-follow.js';
         const last = _calGrowLast;
         const waiting = !strip.querySelector('.cal-card');
         if (waiting && _calSheetGrowWaiting(view, zoom)) { _calGrowLast = null; return; }
-        if (last && last.view === view && last.key === key && (pageEnd() <= window.innerHeight || pageEnd() === last.end)) return;
+        const holds = answer => { const end = pageEnd(); return end <= window.innerHeight || end === answer.end || end === answer.most; };
+        if (last && last.view === view && last.key === key && holds(last)) return;
 
         const set = (name, value) => view.style.setProperty(name, value);
         const captions = strip.querySelectorAll('textarea.cal-fld-cap');
+        // Back from Month, back to a client or back to a size already worked out for these same cards: put that answer
+        // back and look once, instead of working it out again (a 160 card Sheet froze for a third of a second each
+        // time). The tallest card can be off the screen, so a page that ends higher than it did still holds.
+        const known = !last && !waiting && _calGrowKnown.get(key);
+        if (known) {
+            CAL_GROW_VARS.forEach((name, i) => { if (known.fit[i]) set(name, known.fit[i]); else view.style.removeProperty(name); });
+            view.toggleAttribute('data-fit-air', known.air);
+            view.toggleAttribute('data-fit-few', known.few);
+            if (captions.length) _calRefreshCaptionsTogether(captions, true, true);
+            const end = pageEnd();
+            if (end <= Math.max(window.innerHeight, known.most)) { _calGrowLast = { view, key, end, most: known.most }; return; }
+            _calGrowKnown.delete(key);
+        }
         const range = CAL_FIT_THUMB[zoom];
         const free = () => window.innerHeight - pageEnd();
         const setAir = air => { set('--cal-fit-air', air); view.toggleAttribute('data-fit-air', air > 0); };
-        const setRows = rows => { set('--cal-cap-rows', rows); if (captions.length) _calRefreshCaptionsTogether(captions, true, true); };
+        // A closed caption is as high as its lines, whatever is written in it, so none has to be read here.
+        const closedIn = card => [...card.querySelectorAll('textarea.cal-fld-cap')].filter(t => !t.closest('.cal-cap-wrap.expanded'));
+        let sized = cards;
+        const setRows = rows => {
+            set('--cal-cap-rows', rows);
+            const closed = sized.flatMap(closedIn);
+            closed.map(t => _calCapCollapsedH(t)).forEach((height, i) => { closed[i].style.height = height + 'px'; });
+        };
         const baseRows = zoom === 'xs' ? 3 : 5;
+        let endOfAll = 0;
         view.toggleAttribute('data-fit-measuring', true);   // on the view: a change to the strip itself would spoil its quick reuse (_calWatchSheet)
         try {
             set('--cal-fit-drop', '0px');
             setAir(0);
             setRows(baseRows);
+            // Every step below adds the same to two cards whose rows are the same, so one of each kind, and only the
+            // tallest, can decide. The others rest: laying all of them out again at every step was most of the wait.
+            const kinds = new Map();
+            for (const c of cards) {
+                const rowsOf = [...(c.querySelector('.cal-card-body') || c).children].map(e => e.className + ':' + e.offsetHeight).join('|');
+                const height = c.offsetHeight, kind = kinds.get(rowsOf);
+                if (!kind) kinds.set(rowsOf, { tallest: c, height, cards: [c] });
+                else { kind.cards.push(c); if (height > kind.height) { kind.tallest = c; kind.height = height; } }
+            }
+            sized = [...kinds.values()].map(kind => kind.tallest);
+            sized.forEach(c => c.setAttribute('data-fit-tall', ''));
+            view.setAttribute('data-fit-measuring', 'tall');
             // The picture: as before it gives up height when the cards do not fit, and now it also takes what is free.
             const shot = strip.querySelector('.cal-card-thumb, .cal-skeleton-thumb');
             const shotCss = shot ? getComputedStyle(shot) : null;
@@ -1443,15 +1479,37 @@ import { svDatesFollow } from './199-dates-follow.js';
                 if (after < 1) setAir(Math.floor((room - 1) / (room - after) * 100) / 100);
                 if (free() < 0) setAir(0);
             }
+            // The resting cards' captions are as high as those of the card that was measured for them.
+            for (const kind of kinds.values()) {
+                const heights = closedIn(kind.tallest).map(t => t.style.height);
+                for (const c of kind.cards) if (c !== kind.tallest) closedIn(c).forEach((t, i) => { if (heights[i]) t.style.height = heights[i]; });
+            }
             const rest = free();
             if (rest > 20) set('--cal-fit-drop', Math.floor(rest / 2) + 'px');
             const gap = parseFloat(getComputedStyle(strip).columnGap) || 0;
             const across = cards.reduce((sum, c) => sum + c.offsetWidth + gap, -gap);
             view.toggleAttribute('data-fit-few', across <= strip.clientWidth - 96);
-        } finally { view.removeAttribute('data-fit-measuring'); }
-        _calGrowLast = { view, key, end: pageEnd() };
+            endOfAll = pageEnd();
+        } finally {
+            view.removeAttribute('data-fit-measuring');
+            sized.forEach(c => c.removeAttribute('data-fit-tall'));
+        }
+        // Now "Show more" and the like, for the captions in view; the others get theirs as they come into view.
+        if (captions.length) {
+            // The browser takes a frame or two to say a card is in view again, so the ones on the screen are named here.
+            const near = new Set(cards.filter(c => { const r = c.getBoundingClientRect(); return r.right > 0 && r.left < window.innerWidth; }));
+            const inView = [], rest = [];
+            captions.forEach(t => { (near.has(t.closest('.cal-card')) ? inView : rest).push(t); });
+            _calRefreshCaptionsTogether(inView, true, true, { revealed: true });
+            _calRefreshCaptionsTogether(rest, true, true);
+        }
+        _calGrowLast = { view, key, end: pageEnd(), most: endOfAll };
         if (waiting) return;
-        const fit = ['--cal-fit-thumb-h', '--cal-cap-rows', '--cal-fit-air', '--cal-fit-drop'].map(name => parseFloat(view.style.getPropertyValue(name)));
+        _calGrowKnown.delete(key);
+        _calGrowKnown.set(key, { most: endOfAll, fit: CAL_GROW_VARS.map(name => view.style.getPropertyValue(name)),
+            air: view.hasAttribute('data-fit-air'), few: view.hasAttribute('data-fit-few') });
+        if (_calGrowKnown.size > 12) _calGrowKnown.delete(_calGrowKnown.keys().next().value);
+        const fit = CAL_GROW_VARS.map(name => parseFloat(view.style.getPropertyValue(name)));
         try { localStorage.setItem(CAL_GROW_KEY, JSON.stringify({ at: [zoom, window.innerWidth, window.innerHeight].join('|'), fit })); } catch (e) {}
     }
     /* Watch the Calendar body (cards loading, a resize, a size change) and the window, and wire the wheel once.
@@ -2425,6 +2483,7 @@ import { svDatesFollow } from './199-dates-follow.js';
         const titles = new Map();
         const changed = records => records.some(r => {
             if (r.type !== 'attributes') return true;
+            if (r.attributeName === 'data-fit-tall') return false;   // on and off again while the cards are fitted
             if (r.attributeName === 'data-tip') {
                 if (!titles.has(r.target)) titles.set(r.target, r.oldValue);
                 return false;
