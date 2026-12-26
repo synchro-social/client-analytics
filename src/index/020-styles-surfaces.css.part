@@ -754,6 +754,9 @@
         .cal-native-mode-toggle span { display: flex; justify-content: center; align-items: center; padding: 8px 6px; border-radius: 7px; font-size: 0.78rem; font-weight: 700; color: var(--text-secondary); white-space: nowrap; }
         .cal-native-mode-toggle input:checked + span { background: var(--white); color: var(--text-primary); box-shadow: var(--shadow-sm); }
         .cal-native-mode-toggle input:focus-visible + span { outline: 2px solid var(--text-primary); outline-offset: 1px; }
+        .cal-native-sample { display: flex; align-items: flex-start; gap: 10px; margin-top: 14px; font-size: 0.78rem; font-weight: 700; color: var(--text-primary); cursor: pointer; }
+        .cal-native-sample input { width: 16px; height: 16px; margin: 1px 0 0; accent-color: var(--text-primary); flex: none; }
+        .cal-native-sample small { display: block; margin-top: 2px; font-size: 0.74rem; font-weight: 500; color: var(--text-muted); }
         .cal-native-count-row { display: flex; align-items: center; gap: 12px; margin-top: 12px; flex-wrap: wrap; }
         .cal-native-count-row label { font-size: 0.78rem; font-weight: 700; color: var(--text-secondary); }
         /* The control itself is the shared `sv-stepper` primitive -- 44px
@@ -2103,6 +2106,8 @@
            _calOnDateChange / save plumbing keeps working unchanged. */
         .cal-fld-date-input[hidden] { display: none; }
         .cal-fld-date-wrap .cal-date-chip { cursor: pointer; }
+        button.cal-date-chip { border: 0; font-family: inherit; text-align: left; }
+        .cal-sample-chip { font-weight: 700; }
         .cal-fld-date-wrap.is-readonly .cal-date-chip { cursor: default; }
         /* What the Post page did with the card (198-card-posts), on the date line itself: the card gets no taller. */
         .cp-line { display: flex; align-items: stretch; background: var(--field-bg); border-radius: 8px; transition: background 0.12s; }

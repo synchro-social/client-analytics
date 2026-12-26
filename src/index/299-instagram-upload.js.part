@@ -2,7 +2,7 @@ import { clientMap, showConfirm, showNotify } from './040-shared-briefs.js';
 import { WL_CLIENT_NAMES } from './070-core-client-names.js';
 import { svSharedClientFor, svSharedClientNote } from './095-shared-client.js';
 import { CAL_SUPABASE_URL, _svDateHtml, _svSelectHtml, _syncviewStaffIdentityForHeaders } from './100-onboarding-staff-controls.js';
-import { _syncviewEfHeaders, _writeUiPrincipalKey, _writeUiRecordFailure, _writeUiTrackSave, computeOverallStatus } from './120-calendar-flags-write-repair.js';
+import { _calIsSample, _syncviewEfHeaders, _writeUiPrincipalKey, _writeUiRecordFailure, _writeUiTrackSave, computeOverallStatus } from './120-calendar-flags-write-repair.js';
 import { CAL_PLATFORM_BY_KEY, calClientSlug, calState } from './130-calendar-model-cache.js';
 import { _calCacheRead, _calV2FetchPosts } from './150-calendar-hydration-import.js';
 import { _calDeriveThumb } from './160-calendar-organize-ui.js';
@@ -818,7 +818,7 @@ import { SV_POSTFORME_URL, svCardAlreadyOut, svCardPostCancelled, svCardPostPick
         const today = _igTodayIso();
         const byManual = (a, b) => Number(a.order || 0) - Number(b.order || 0);
         const cards = posts
-            .filter(p => p && p.id && !p.archived && String(p.id).indexOf('p_cal_settings') !== 0)
+            .filter(p => p && p.id && !p.archived && !_calIsSample(p) && String(p.id).indexOf('p_cal_settings') !== 0)
             .filter(p => { let st = ''; try { st = computeOverallStatus(p); } catch (e) { st = String(p.status || ''); } return st === 'Approved' || st === 'Scheduled'; })
             .map(p => {
                 const iso = String(p.scheduled_date || '').slice(0, 10);
@@ -1112,7 +1112,7 @@ import { SV_POSTFORME_URL, svCardAlreadyOut, svCardPostCancelled, svCardPostPick
         let posts = [];
         try { posts = await _svCalendarPostsFor(client); } catch (e) { return null; }
         const hits = (posts || [])
-            .filter(p => p && p.id && !p.archived && String(p.id).indexOf('p_cal_settings') !== 0 && String(p.status || '').toLowerCase() !== 'archived')
+            .filter(p => p && p.id && !p.archived && !_calIsSample(p) && String(p.id).indexOf('p_cal_settings') !== 0 && String(p.status || '').toLowerCase() !== 'archived')
             .filter(p => _svCapKey(p.name) === key || (!!p.asset_url && _svCapKey(_svLinkStem(p.asset_url)) === key));
         if (hits.length !== 1) return null;
         const p = hits[0];

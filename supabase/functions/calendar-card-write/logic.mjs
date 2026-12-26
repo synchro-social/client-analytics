@@ -19,7 +19,7 @@ export const ALLOWED = [
   "graphic_linear_issue_id", "graphic_deliverable_id",
   "video_tweaks", "graphic_tweaks", "caption_tweaks",
   "client_video_approved_at", "client_graphic_approved_at", "client_caption_approved_at",
-  "title_status", "title_tweaks", "client_title_approved_at", "youtube_title",
+  "title_status", "title_tweaks", "client_title_approved_at", "youtube_title", "sample",
   "kasper_seen", "kasper_approved_after_tweaks",
   "thumb_rev",
   "kasper_finished_at", "kasper_closed_at", "kasper_finish_log",
@@ -34,7 +34,7 @@ export const CONTENT_FIELDS = [
 
 export const SCALAR_FIELDS = [
   "scheduled_date", "name", "caption", "caption_alt", "caption_alt_platform", "asset_url", "thumbnail_url",
-  "post_url", "cta", "youtube_title", "status", "video_status", "graphic_status", "caption_status", "linear_issue_id",
+  "post_url", "cta", "youtube_title", "sample", "status", "video_status", "graphic_status", "caption_status", "linear_issue_id",
   "video_deliverable_id", "graphic_linear_issue_id", "graphic_deliverable_id",
   "platform", "platforms", "color", "kasper_approved_at", "posted_at",
   "video_urgent_pinged_at", "video_urgent_status_at", "video_urgent_issue", "video_urgent_editor",
@@ -312,6 +312,17 @@ export function applyGuards(incoming, existing, twins, readFailed, nowMs) {
   if (!existsAlready && !hasContent) {
     throw new Error("phantom-row guard: refusing to create a row in Calendar_" + clean(incoming._client || "?") +
       " with id " + clean(incoming.id) + " because the row does not exist and the payload contains no substantive content fields. This is the misrouted-skeleton pattern.");
+  }
+
+  // A sample is never posted, so it never gets a day (calendar_posts.sample, 26 Dec 2026). The database blanks the day too;
+  // this says so, or a caller that does not know the mark (SyncMate, an old tab) would report a day that was not kept.
+  // Nor is it Scheduled or Posted: Approved is its last step.
+  const sample = clean(has(incoming, "sample") ? incoming.sample : existing.sample) === "1";
+  if (sample && has(incoming, "scheduled_date") && clean(incoming.scheduled_date) !== "") {
+    return { _conflict: true, ok: false, id: incoming.id, error: "This is a sample, so it cannot have a day. Make it a normal post first." };
+  }
+  if (sample && ["status", "video_status", "graphic_status", "caption_status", "title_status"].some((k) => has(incoming, k) && ["scheduled", "posted"].includes(clean(incoming[k]).toLowerCase()))) {
+    return { _conflict: true, ok: false, id: incoming.id, error: "This is a sample, so it is never scheduled or posted. Make it a normal post first." };
   }
 
   const row = { ...incoming };

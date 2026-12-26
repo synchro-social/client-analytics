@@ -49,6 +49,8 @@ const sandbox = [
   'const _calAlfredSkipAllowed = () => false;   // the one-card "Send to Kasper anyway" allowance is not under test here',
   /const CAL_ALFRED_FIRST = [^;]+;/.exec(INDEX)[0],
   extractFunction(INDEX, '_calSmmSkipsAlfred'),
+  extractFunction(INDEX, '_calIsSample'),
+  /const CAL_NOT_FOR_SAMPLES = [^;]+;/.exec(INDEX)[0],
   extractFunction(INDEX, '_calReviewBlockReason'),
   'module.exports = { _calCompHasContent, _calStatusNeedsContent, _calReviewBlockReason, CAL_STATUSES, setAlfred: (on, role) => { _alfredOn = on; _role = role; } };',
 ].join('\n');
@@ -58,6 +60,10 @@ fs.writeFileSync(tmp, sandbox);
 let api;
 try { api = require(tmp); } finally { try { fs.unlinkSync(tmp); } catch (e) {} }
 const { _calReviewBlockReason: block, _calCompHasContent: has, CAL_STATUSES, setAlfred } = api;
+
+/* ---- a sample in the calendar (26 Dec 2026) is approved and never goes out --- */
+ok(/never scheduled or posted/.test(block({ sample: '1' }, 'video', 'Scheduled')) && /never scheduled or posted/.test(block({ sample: '1' }, 'video', 'Posted')) && !block({ sample: '1' }, 'video', 'Approved'), 'a sample is never Scheduled or Posted, and can be Approved');
+ok(!block({ sample: '' }, 'video', 'Posted'), 'a post can');
 
 /* ---- 0. an SMM sending to Kasper goes through Alfred first (switch on) --- */
 setAlfred(true, 'smm');
