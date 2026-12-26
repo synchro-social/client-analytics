@@ -318,7 +318,7 @@ import { _kasperLoadReview, _kasperReviewInFlight } from './330-kasper-review-hi
     const _caFresh = () => ({
         rows: [], authority: null, loaded: false, loading: false, error: null, search: '', selected: '', showArchived: false, edit: null,
         searchOpen: false, active: 0, listOpen: false, folds: {},
-        managers: null, assignments: {}, managersError: null, managersLoading: false, picker: false, pickerBusy: {}, mgrMaybe: {},
+        managers: null, assignments: {}, managersError: null, managersLoading: false, picker: false, pickerBusy: false, pickersBusy: {}, mgrMaybe: {},
         handOver: false, planned: [], handOpen: false, hand: null,   // handing over all of a manager's clients
         history: null, historyOpen: false, pfmSync: null,
     });
@@ -742,7 +742,8 @@ import { _kasperLoadReview, _kasperReviewInFlight } from './330-kasper-review-hi
 
     // ---- Social media manager (one per client; changed through the picker) ----
     /* A manager being changed or a hand over being cancelled, by client. In the new phone interface it holds up that client only. */
-    const _caPicking = slug => globalThis.svPhoneNew?.() ? !!_caState.pickerBusy[slug] : Object.keys(_caState.pickerBusy).length > 0;
+    const _caPicking = slug => globalThis.svPhoneNew?.() ? !!_caState.pickersBusy[slug] : !!_caState.pickerBusy;
+    const _caPick = (slug, on) => { if (on) _caState.pickersBusy[slug] = true; else delete _caState.pickersBusy[slug]; _caState.pickerBusy = Object.keys(_caState.pickersBusy).length > 0; };
     // The list as it is from now on: one that was asked before does not count. false: signed out meanwhile.
     async function _caManagersNow(generation) {
         while (globalThis.svPhoneNew?.() && _caState.managersLoading) await new Promise(r => setTimeout(r, 100));
@@ -806,7 +807,7 @@ import { _kasperLoadReview, _kasperReviewInFlight } from './330-kasper-review-hi
         if (managerSlug === cur) { _caMgrClose(); return; }
         const generation = _caGeneration;
         const near = _caNear(), here = () => !globalThis.svPhoneNew?.() || _caState.selected === r.slug, seen = () => here() && (!globalThis.svPhoneNew?.() || !!document.getElementById('caDetail')?.getClientRects().length), phone = !!globalThis.svPhoneNew?.(), off = phone && navigator.onLine === false, before = _caState.mgrMaybe[r.slug];
-        _caState.pickerBusy[r.slug] = true; _caPaint();
+        _caPick(r.slug, true); _caPaint();
         let out;
         try { out = await _caEditPost('assign_manager', { slug: r.slug, manager_slug: managerSlug, expected_manager_slug: cur }); }
         catch (e) { out = { resp: { status: 0 }, json: { error: 'network_error' } }; }
@@ -816,7 +817,7 @@ import { _kasperLoadReview, _kasperReviewInFlight } from './330-kasper-review-hi
         if (unsure && !(await _caManagersNow(generation))) return;
         const maybe = unsure && _caState.managersError && !(off && before !== managerSlug), now = (_caState.assignments || {})[r.slug] || '';
         _caState.mgrMaybe[r.slug] = maybe ? managerSlug : '';
-        delete _caState.pickerBusy[r.slug];
+        _caPick(r.slug, false);
         if (near && here()) _caState.picker = false;   // it would lie under the message
         if (out.resp.status === 200 && j.ok || near && (unsure ? (_caState.assignments || {})[r.slug] : j.manager_slug) === managerSlug) {
             _caState.assignments = Object.assign({}, _caState.assignments, { [r.slug]: j.manager_slug || managerSlug });
@@ -916,12 +917,12 @@ import { _kasperLoadReview, _kasperReviewInFlight } from './330-kasper-review-hi
         if (_caPicking(slug) || (h && h.busy)) return;
         const generation = _caGeneration;
         const phone = !!globalThis.svPhoneNew?.(), off = phone && navigator.onLine === false, key = 'cancel ' + slug, before = _caState.mgrMaybe[key];
-        _caState.pickerBusy[slug] = true; _caPaint();
+        _caPick(slug, true); _caPaint();
         let out;
         try { out = await _caEditPost('cancel_hand_over', { slug }); } catch (e) { out = { resp: { status: 0 }, json: {} }; }
         if (generation !== _caGeneration) return;
         if (!(await _caManagersNow(generation))) return;
-        delete _caState.pickerBusy[slug];
+        _caPick(slug, false);
         const maybe = phone && !(out.resp.status === 200 && out.json.ok) && (!out.resp.status || out.resp.status >= 500) && _caState.managersError && !(off && !before);
         _caState.mgrMaybe[key] = maybe;
         if (typeof showToast === 'function') showToast(maybe ? 'Maybe not cancelled. Tap Cancel again to check.' : off && _caState.managersError ? 'Not cancelled. You have no internet.' : out.resp.status === 200 && out.json.ok || phone && !_caState.managersError && !(_caState.planned || []).some(p => p.status === 'waiting' && p.client_slug === slug) ? 'The hand over is cancelled' : 'Could not cancel it. Try again.');

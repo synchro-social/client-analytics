@@ -677,7 +677,7 @@ function ok(c, m) { if (!c) { failures.push(m); console.error('FAIL  ' + m); } e
     const lead = async (tab) => { await p5.evaluate((t) => _crmGo(t), tab); await sleep(900); return p5.evaluate(() => { const m = document.querySelector('#crmPage'); return { words: m.innerText.replace(/\s+/g, ' '), tables: m.querySelectorAll('table').length, wide: [...m.querySelectorAll('.crm-ad *, .crm-src *')].filter((e) => e.getBoundingClientRect().right > innerWidth).length }; }); };
     const ads = await lead('ads'), report = await lead('report');
     ok(/Booked Call with Kasper/.test(ads.words) && /Ad 1, came in/.test(ads.words) && !ads.tables && !ads.wide, 'Ads is one row per person, with the status, the call and the ad, nothing cut');
-    ok(/40 people/.test(report.words) && /10 Showed up|Showed up 10/.test(report.words) && /Signed/.test(report.words) && !report.tables && !report.wide, 'Report is one block per source, all four steps in sight');
+    ok(/40 people/.test(report.words) && /10 Showed up|Showed up 10/.test(report.words) && /Became a client/.test(report.words) && !report.tables && !report.wide, 'Report is one block per source, all four steps in sight');
 
     // A review (455), given its posts by hand: the next post hangs beside this one under the finger, a second quick push counts,
     // 'on' goes to the part that still waits before it leaves the post, and the box for a change keeps its width above a keyboard.
