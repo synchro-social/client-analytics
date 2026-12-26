@@ -2258,6 +2258,14 @@
       "ci": "representative"
     },
     {
+      "file": "leads-opens-at-once-browser.js",
+      "route": "isolated_browser",
+      "required_for_release": true,
+      "required_inputs": "Installed repository Playwright and Chromium; every backend call answered locally, no hosted credentials and no live data. Checks that Leads is drawn, on a first open and after a refresh, while Analytics' numbers and the Google Sheet never answer.",
+      "reproduce": "node test/leads-opens-at-once-browser.js (after repository Playwright/Chromium setup)",
+      "ci": "representative"
+    },
+    {
       "file": "calls-ask-once-browser.js",
       "route": "isolated_browser",
       "required_for_release": true,
