@@ -11135,6 +11135,7 @@ button.sv-car-about-th { padding: 0; border: 0; cursor: zoom-in; }
 button.sv-car-about-th:disabled { cursor: default; }
 button.sv-car-about-th:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
 .sv-car-about-th img + .sv-car-about-ico { display: none; }
+.sv-car-about-th:has(> .is-empty) { background: var(--media-tub-empty-bg); }
 .sv-car-about-th img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .sv-car-about-ico svg { width: 20px; height: 20px; }
 .sv-car-about-txt { min-width: 0; flex: 1; display: grid; grid-template-columns: minmax(0, 1fr); }
