@@ -2131,7 +2131,9 @@ import { _kasperResolveSubtab, _kasperState } from './305-core-kasper-shared.js'
                 || hashRaw.startsWith('samples/')
                 || hashRaw.startsWith('templates/')
                 // The standalone staff pages have their own APIs and checks.
-                || hashRaw === 'staff-onboarding' || hashRaw === 'client-credentials';
+                || hashRaw === 'staff-onboarding' || hashRaw === 'client-credentials'
+                // Leads (/crm, /leads) too: it reads only crm-leads, and waited 1.3 s for Analytics' numbers and a Google Sheet.
+                || hashRaw === 'leads';
             // DEFAULT LANDING (owner, 2026-09-28): the bare site address opens
             // Today for staff on a new visit. A refresh (history.state) still
             // returns you to the tab you were on, Analytics included; client
