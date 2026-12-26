@@ -89,6 +89,8 @@ function ok(cond, msg) { assert.ok(cond, msg); passed++; }
   ok(/revoke all on function public\.crm_apply_change\(uuid, integer, jsonb, text, jsonb\) from public, anon, authenticated, service_role;\s*grant execute on function public\.crm_apply_change\(uuid, integer, jsonb, text, jsonb\) to service_role;/.test(tm), 'tracking migration keeps the four-role revoke and service_role grant');
   ok(/source_ad = case when p_patch \? 'source_ad'/.test(tm) && /cash_collected = case when p_patch \? 'cash_collected'/.test(tm), 'apply change sets the new columns');
   ok(/call_at,source_ad,call_showed,call_outcome,cash_collected,/.test(read('supabase/functions/crm-leads/index.ts')), 'the function reads the new columns');
+  const todayFn = read('supabase/functions/crm-leads/index.ts').split('async function todayView')[1];
+  ok(/askFrom = new Date\(Date\.now\(\) - 90 \* 60000\)/.test(todayFn) && todayFn.includes('.lte("call_at", askFrom)') && todayFn.includes('.gt("call_at", askFrom)'), 'a call on now is coming up until 90 minutes after its start, and only then asked about: never in both lists');
   ok(c.validatePatch([]).error === 'patch_required' && c.validatePatch(null).error === 'patch_required', 'patch must be an object');
   ok(c.validatePatch({ owner: 'x'.repeat(81) }).error === 'bad_owner', 'owner length bounded');
   ok(c.validateNote('  ').error === 'note_required' && c.validateNote('x'.repeat(4001)).error === 'note_too_long' && c.validateNote(' hi ').note === 'hi', 'notes validated');

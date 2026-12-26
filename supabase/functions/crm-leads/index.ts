@@ -420,13 +420,13 @@ async function ingest(db: SupabaseClient, body: Record<string, unknown>) {
 
 async function todayView(db: SupabaseClient) {
   const t = today();
-  const nowIso = new Date().toISOString();
   const duePeople = must(await db.from("crm_people").select(PERSON_COLUMNS).not("tags", "cs", "{not-a-lead}").lte("next_step_due", t).not("stage", "in", "(won,lost)")
     .order("next_step_due", { ascending: true }).limit(LIST_MAX)) || [];
-  const calls = must(await db.from("crm_people").select(PERSON_COLUMNS).not("tags", "cs", "{not-a-lead}").eq("stage", "call1_booked").lt("call_at", nowIso)
+  const askFrom = new Date(Date.now() - 90 * 60000).toISOString();   // a call is asked about 90 minutes after its start
+  const calls = must(await db.from("crm_people").select(PERSON_COLUMNS).not("tags", "cs", "{not-a-lead}").eq("stage", "call1_booked").lte("call_at", askFrom)
     .order("call_at", { ascending: true }).limit(200)) || [];
   // Calls still to come or on now (90 minutes from the start, then they are asked about), and first calls that were cancelled with no new time (and no follow-up date yet).
-  const coming = must(await db.from("crm_people").select(PERSON_COLUMNS).not("tags", "cs", "{not-a-lead}").neq("stage", "won").gt("call_at", new Date(Date.now() - 90 * 60000).toISOString())
+  const coming = must(await db.from("crm_people").select(PERSON_COLUMNS).not("tags", "cs", "{not-a-lead}").neq("stage", "won").gt("call_at", askFrom)
     .order("call_at", { ascending: true }).limit(50)) || [];
   const cancelled = must(await db.from("crm_people").select(PERSON_COLUMNS).not("tags", "cs", "{not-a-lead}").eq("stage", "call1_booked").is("call_at", null).is("next_step_due", null)
     .order("updated_at", { ascending: false }).limit(200)) || [];
@@ -435,7 +435,7 @@ async function todayView(db: SupabaseClient) {
     cancelEvents.push(...(must(await db.from("crm_events").select("person_id,occurred_at,detail").eq("kind", "call").eq("detail->>event", "cancelled")
       .in("person_id", cancelled.slice(i, i + 100).map((r: any) => r.id)).limit(1000)) || []));
   }
-  const cancelledAt: Record<string, string> = lastCancelled(cancelEvents);
+  const cancelledAt = lastCancelled(cancelEvents) as Record<string, string>;
   const now = Date.now();
   const horizon = now + 86400000;
   const sends = evaluateAll(await loadEngine(db), now)
@@ -498,7 +498,7 @@ async function n8nChangesView(db: SupabaseClient) {
   if (key && Date.now() - n8nChangedAt.at > 600000) {
     const base = (Deno.env.get("N8N_BASE_URL") || "https://synchrosocial.app.n8n.cloud").trim().replace(/\/+$/, "");
     const ids = Array.from(new Set((rows as any[]).flatMap((r) => workflowsFor(r.key))));
-    const times: Record<string, string> = await readChangedAt(ids, { base, key });
+    const times = await readChangedAt(ids, { base, key }) as Record<string, string>;
     if (Object.keys(times).length) n8nChangedAt = { at: Date.now(), times };
   }
   return json({ ok: true, ...changedSince(rows, n8nChangedAt.times) });
