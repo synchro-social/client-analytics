@@ -1424,7 +1424,7 @@ function ok(c, m) { if (!c) { failures.push(m); console.error('FAIL  ' + m); } e
     bad = false; await S.ctx.setOffline(true); await sleep(600); await S.ctx.setOffline(false); await read(); await sleep(5000);
     const end = [S.card(id).video_status, d.status, await q.evaluate((x) => svpTrouble(x), id)];
     ok(end.join() === 'For SMM Approval,smm_approval,ask', `a status that was refused asks before it goes over a teammate's newer one (${end})`);
-    await S.ctx.unroute(door, rule); await q.close(); S.setCardField(id, { platforms: kept.platforms, caption: kept.caption, video_status: kept.video_status }, 'teammate'); d.status = kept.work;
+    await S.ctx.unroute(door, rule); await q.evaluate((x) => svpLetGo(x), id); await q.close(); S.setCardField(id, { platforms: kept.platforms, caption: kept.caption, video_status: kept.video_status }, 'teammate'); d.status = kept.work;
   }
 
   // From the app itself: a part nobody started says To do, and In Progress is then a real choice that starts its task; a post
