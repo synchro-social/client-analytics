@@ -90,6 +90,9 @@ function ok(cond, msg) { assert.ok(cond, msg); passed++; }
   ok(JSON.stringify(spans.get('a')) === JSON.stringify({ start: '2024-03-01', kind: 'started', end: null }) && spans.get('b').kind === 'added' && spans.get('b').start === '2026-05-01', 'a known start is a start; with nothing on record it is the day they were added, and says so');
   ok(JSON.stringify(spans.get('c')) === JSON.stringify({ start: '2025-01-01', kind: 'around', end: '2025-07-09' }), 'a guessed start says so, and a guessed leaving day follows the last payment');
   ok(!spans.has('x') && drawn.every((r) => spans.get(r.slug).start === r.start && spans.get(r.slug).end === r.end), 'the Clients tab and the timeline never say different days');
+  const story = (more) => h.storyOf(person('s1', Object.assign({ stage: 'call1_booked' }, more)), [], '2026-06-02', 'Ads for doctors', today).map((s) => s[0] + ' ' + s[1]).join();
+  ok(/2026-06-20 Call with Kasper$/.test(story({ call_at: '2026-06-20T20:00:00Z' })), 'a call still to come is on their story, on its own day');
+  ok(!/Call with Kasper/.test(story({ call_at: '2026-06-20T20:00:00Z', stage: 'lost' })) && !/Call with Kasper/.test(story({})), 'not for someone who is lost, or has no time');
   const twice = (more) => h.buildHub({ today, clients: [client('a', 'Client A')], people: [person('t1', Object.assign({ display_name: 'Made-Up  Twin' }, more)), person('t2', { stage: 'won', display_name: 'made up twin', client_slug: 'a' })], events: [{ person_id: 't1', kind: 'booked', occurred_at: '2026-06-05T00:00:00Z', detail: {} }] }).leads;
   ok(twice({}).map((l) => l.id).join() === 't2' && twice({})[0].story.some((s) => s[1] === 'Booked a call'), 'someone in twice, once as a client, counts once, like the list, and keeps what happened');
   ok(twice({ call_at: '2999-01-01T00:00:00Z' }).length === 2 && twice({ display_name: 'Twin' }).length === 2, 'a call still to come, or another name, stays a lead of its own');

@@ -73,3 +73,9 @@ paid for before, else by their email in Leads, else by name; one nobody can plac
 The function asks twice, because the answer carries what clients paid: first the Leads key check (an admin key, or a person granted
 Leads), then the switch, by the signed-in name. With a shared admin key that name is what the browser says it is, as everywhere in
 Leads; only a personal staff pass proves it. So the switch decides who is shown the page, and the admin key is what keeps others out.
+
+## Links from one page to the next (26 Dec 2026)
+
+- A client's own page has "Open their page" (the lead they were, `leads[].client`) and "Open their calendar" (`clients[].slug`), each only when there is one.
+- A lead's story also holds the call still to come ("Call with Kasper"), while their stage is `call1_booked`.
+- The sources have one name everywhere: `GROUPS` in `crm-hub-core.mjs` and `CRM_SOURCE_NAMES` in fragment 328 say the same words. Change both.
