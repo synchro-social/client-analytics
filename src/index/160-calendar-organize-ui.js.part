@@ -2740,8 +2740,8 @@ import { svDatesFollow } from './199-dates-follow.js';
             _calPress.timer = setTimeout(_calPressEnd, 2500);   // never hold a repaint for a press that never reports its release
         }, true);
         ['pointerup', 'pointercancel', 'dragend'].forEach(n => document.addEventListener(n, _calPressEnd, true));
-        // The window's own blur only: a box losing the focus to this very press is a blur on its way down through here too.
-        window.addEventListener('blur', e => { if (e.target === window) _calPressEnd(); });
+        // Not in the capture phase: a box losing the focus to this very press would be heard here too. This hears the window's own only.
+        window.addEventListener('blur', _calPressEnd);
     }
     function _calRenderBody(opts) {
         svNotesStatusSync();   // the video window over the board (198), also while the pointer holds the board's own paint
