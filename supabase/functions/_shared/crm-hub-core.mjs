@@ -9,6 +9,11 @@ const nameKey = (v) => text(v).normalize('NFD').replace(/[\u0300-\u036f]/g, '').
 const list = (v) => (Array.isArray(v) ? v : []);
 const obj = (v) => (v && typeof v === 'object' && !Array.isArray(v) ? v : {});
 
+/** The day it is where the team counts its days (as the time off page does). In UTC the page would be in tomorrow, and on
+    the last evening of a month in the next month, from 6 in the evening on. */
+export const HOUSE_TIME_ZONE = 'America/Guatemala';
+export function houseDay(at) { return new Date(at).toLocaleDateString('en-CA', { timeZone: HOUSE_TIME_ZONE }); }
+
 /** More posted cards than this on one day is an old batch typed in at once, not a day's work. */
 export const SAME_DAY_IMPORT = 20;
 
@@ -82,9 +87,10 @@ export function buildHub({ clients, managers, facts, posts, followers, people, e
   for (const p of list(people)) if (p.client_slug) personOf.set(p.client_slug, p);
 
   /* What each client paid, after refunds. A payment nobody could place still counts in its month. */
+  const notLater = (d) => (d && d > today ? today : d);   // stamped in UTC, where tomorrow starts in our evening
   const payments = new Map(), paid = {};
   for (const f of fact.payment.values()) {
-    const on = day(f.on), kept = Number(f.amount) - (Number(f.refunded) || 0);
+    const on = notLater(day(f.on)), kept = Number(f.amount) - (Number(f.refunded) || 0);
     if (!on || !(kept >= 1)) continue;
     paid[on.slice(0, 7)] = (paid[on.slice(0, 7)] || 0) + kept;
     if (f.client) payments.set(f.client, (payments.get(f.client) || []).concat([[on, Math.round(kept), text(f.package)]]));
@@ -112,15 +118,19 @@ export function buildHub({ clients, managers, facts, posts, followers, people, e
     const slug = c ? c.slug : f.slug || null;
     const person = slug ? personOf.get(slug) || {} : {};
     const money = payments.get(key) || [], bought = money.filter((x) => x[2] && x[0] > (day(f.package_on) || ''));
-    const start = day(f.start) || (money.length && money[0][0]) || day(person.first_paid_at) || day(person.contract_signed_at) || (c ? day(c.created_at) : null);
+    const start = day(f.start) || (money.length && money[0][0]) || day(person.first_paid_at) || notLater(day(person.contract_signed_at) || (c ? day(c.created_at) : null));
     if (!start) return;
     // still_listed: they left, and SyncView's own list has not caught up yet.
     const now = c && !(f.still_listed && f.status === 'left') ? c.active === true : f.status !== 'left';
     // Switched off since the facts were written: the day its row last changed is the best we have.
     const turnedOff = !now && f.status !== 'left';
-    const end = now ? null : turnedOff ? day(c && c.updated_at) : day(f.end);
     const vids = [], bulk = [];
     for (const [d, names] of slug && videos.get(slug) || []) (names.length > SAME_DAY_IMPORT ? bulk : vids).push(...names.map((n) => [d, n]));
+    vids.sort((a, b) => a[0].localeCompare(b[0]));
+    // A leaving day that is only a guess is never before the last thing they paid or posted.
+    const lastSeen = [money, vids].reduce((a, l) => (l.length && l[l.length - 1][0] > a ? l[l.length - 1][0] : a), '');
+    const left = now ? null : turnedOff ? notLater(day(c && c.updated_at)) : day(f.end);
+    const end = left && f.end_known !== true && lastSeen > left ? lastSeen : left;
     const kept = list(f.followers);
     const lastKept = kept.length ? kept[kept.length - 1][0] : '';
     rows.push({
@@ -129,7 +139,7 @@ export function buildHub({ clients, managers, facts, posts, followers, people, e
       current: now, soon: now && start > today,
       start, start_known: f.start ? f.start_known === true : true,
       end, end_known: !turnedOff && f.end_known === true,
-      package: bought.length ? bought[bought.length - 1][2] : text(f.package), paid: money, videos: vids.sort((a, b) => a[0].localeCompare(b[0])), undated_videos: bulk.length,
+      package: bought.length ? bought[bought.length - 1][2] : text(f.package), paid: money, videos: vids, undated_videos: bulk.length,
       followers: kept.concat((numbers.get(slug) || []).filter((x) => x[0] > lastKept).sort((a, b) => a[0].localeCompare(b[0]))),
       handovers: list(f.handovers), signed: day(person.contract_signed_at) || day(f.signed), kickoff: day(f.kickoff), shoot: day(f.shoot),
     });
@@ -148,12 +158,15 @@ export function buildHub({ clients, managers, facts, posts, followers, people, e
   const sourceName = new Map(list(sources).map((s) => [s.id, text(s.name)]));
   const eventsOf = new Map();
   for (const e of list(events)) { const a = eventsOf.get(e.person_id); if (a) a.push(e); else eventsOf.set(e.person_id, [e]); }
+  /* A lead who became a client but was never linked to them: the client with exactly the same name, if there is one. */
+  const keyOfName = new Map();
+  for (const r of rows) { const k = nameKey(r.name); if (k) keyOfName.set(k, keyOfName.has(k) ? '' : r.key); }
   const leads = [];
   for (const p of list(people)) {
     const f = fact.lead.get(p.id), tags = list(p.tags);
     if ((f && f.hide) || tags.includes('test') || tags.includes('not-a-lead') || /@synchrosocial\.com$/i.test(text(p.email))) continue;
     const group = groupOf(p, sourceName.get(p.source_id) || '');
-    const client = p.client_slug ? keyOfSlug.get(p.client_slug) || '' : '';
+    const client = p.client_slug ? keyOfSlug.get(p.client_slug) || '' : p.stage === 'won' ? keyOfName.get(nameKey(p.display_name)) || '' : '';
     const came = (group === 'Referrals' && startOf.get(client)) || (f ? day(f.came) : day(p.created_at));
     leads.push({
       id: p.id, name: text(p.display_name).replace(/@\S+$/, '') || text(p.instagram_handle) || 'No name yet', group, step: stepOf(p), came: came || null,

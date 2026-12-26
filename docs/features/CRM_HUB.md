@@ -45,6 +45,10 @@ say up to which day each was read, and the page names the one that is behind ("w
 paid for before, else by their email in Leads, else by name; one nobody can place counts in the month without a client. To place it, set
 `client` in its row: a kept client or package is never overwritten. Bank transfers are not seen; add them as a row (`source` says so).
 
+- "Today" is the day where the team is (`HOUSE_TIME_ZONE`), not in UTC: from 6 in the evening UTC is already in tomorrow.
+- A leaving day that is a guess is never before the last payment or posted video. A known one stays, whatever came after.
+- A won lead nobody linked to a client goes to the client with exactly the same name, if there is only one.
+- On a client's page "Since Sep 2025" under the total means: they were here before payments were recorded, so the total is not all of it.
 - A date that was estimated is marked (`start_known`, `end_known`): the bar fades out, or the words say "around".
 - A client added in SyncView appears by itself; one that is switched off ends on the day its row changed.
 - More than 20 posted cards on one day is an old batch typed in at once: they count as videos without a date.

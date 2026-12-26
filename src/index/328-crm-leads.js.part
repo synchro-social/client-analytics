@@ -612,7 +612,7 @@ import { _svLoadingSkeletonHtml } from './133-core-loading-skeletons.js';
             const answer = await _crmCall('hub', {}), data = answer.hub;
             if (gen !== _crmState.gen) return;
             // The server is reading new payments right now: ask once more when it is done.
-            if (first && answer.reading_payments) setTimeout(() => { if (gen === _crmState.gen && _crmState.hubDrawn && document.getElementById('crmHub')) { _crmState.hubAt = 0; _crmLoadHub(); } }, CRM_HUB_PAYMENTS_MS);
+            if (answer.reading_payments) setTimeout(() => { if (gen === _crmState.gen && _crmState.hubDrawn && document.getElementById('crmHub')) { _crmState.hubAt = 0; _crmLoadHub(); } }, CRM_HUB_PAYMENTS_MS);
             const same = !first && JSON.stringify(data) === JSON.stringify(_crmState.hub);
             _crmState.hubAt = Date.now(); _crmState.hubError = '';
             if (!same) _crmState.hub = data;

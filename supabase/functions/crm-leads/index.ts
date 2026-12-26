@@ -45,7 +45,7 @@ import {
   normalizeEmail, normalizeHandle, normalizePhone, parseListFilters, validateIngest, validateNote, validatePatch,
 } from "../_shared/crm-leads-core.mjs";
 import { managerRows } from "../_shared/roster-native.mjs";
-import { buildHub, hubAllowed } from "../_shared/crm-hub-core.mjs";
+import { buildHub, houseDay, hubAllowed } from "../_shared/crm-hub-core.mjs";
 import { commasPayments, paymentRows, paymentsStale, stripePayments } from "../_shared/crm-payments-core.mjs";
 import { adRows, ingestBodyFor, syncKey, SYNC_KEY_PREFIX, tabRows } from "../_shared/ads-leads-core.mjs";
 import {
@@ -856,7 +856,7 @@ async function hubView(db: SupabaseClient, actor: string) {
     const work = readPayments(db, facts as Facts, people, clients);
     if (edge && typeof edge.waitUntil === "function") edge.waitUntil(work);
   }
-  const hub = buildHub({ clients, managers: managerRows(managers), sources, facts, posts, followers, people, events, today: today() });
+  const hub = buildHub({ clients, managers: managerRows(managers), sources, facts, posts, followers, people, events, today: houseDay(Date.now()) });
   console.log(JSON.stringify({ fn: "crm-leads", action: "hub", clients: hub.clients.length, leads: hub.leads.length }));
   return json({ ok: true, hub, reading_payments: reading });
 }

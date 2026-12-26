@@ -140,7 +140,17 @@ async function run(browser, origin, viewport, on) {
     await page.mouse.wheel(0, -5000); await page.waitForTimeout(90); const first = await rowAt();
     await page.mouse.wheel(0, 220); const later = await rowAt(); expect(first !== later, label + ': a plain scroll moves the list');
     await page.mouse.wheel(0, -5000); await page.waitForTimeout(90);
+    // A scroll under a still pointer: the words follow the client that is there now.
+    await rowAt(); const said = await page.locator('#crmHubTip b').innerText(); await page.mouse.wheel(0, 220); await page.waitForTimeout(150);
+    expect(await page.locator('#crmHubTip b').innerText() !== said, label + ': after a scroll the words beside the pointer are about the client under it');
+    await page.mouse.wheel(0, -5000); await page.waitForTimeout(90);
   }
+  // Every account manager can be reached on every width.
+  for (const width of phone ? [390] : [1440, 844]) {
+    await page.setViewportSize({ width, height: viewport.height }); await page.waitForTimeout(150);
+    expect(await page.evaluate(() => { const k = document.getElementById('crmHubKey'), f = document.querySelector('.crm-hub-foot').getBoundingClientRect(); return k.getBoundingClientRect().right <= innerWidth && f.right <= innerWidth; }), label + ': the account managers stay on screen at ' + width + 'px');
+  }
+  await page.setViewportSize(viewport); await page.waitForTimeout(150);
   await page.locator('[data-hub-number="money"]').click(); await page.mouse.move(2, 2); await page.waitForTimeout(120); await shoot('money');
   await page.locator('[data-hub-number="videos"]').click(); await page.waitForTimeout(120); await shoot('videos');
   await page.locator('[data-hub-number="clients"]').click();
@@ -200,6 +210,26 @@ async function run(browser, origin, viewport, on) {
   await page.goto(origin + '/crm/client/nobody-like-this', { waitUntil: 'domcontentloaded' }); await page.waitForSelector('#crmHub .crm-empty', { timeout: 30000 });
   await page.locator('#crmHub [data-hub-back]').click(); await page.waitForSelector('[data-hub-number]');
   expect(at() === '/crm', label + ': an unknown client says so, with a way back');
+
+  // What is written on one client's picture (a canvas, so the words are caught as they are drawn).
+  if (!arg('data')) {
+    const day = n => new Date(Date.UTC(2025, 0, 1) + n * 864e5).toISOString().slice(0, 10), was = state.answer, base = D.clients[0], bare = { current: true, end: null, handovers: [], videos: [], paid: [], followers: [], undated_videos: 0, signed: null, kickoff: null, shoot: null, start_known: true };
+    D.clients.push(Object.assign({}, base, bare, { key: 'walk-old', name: 'Made-up Old', start: day(10), paid: [[day(310), 1000, '']] }), Object.assign({}, base, bare, { key: 'walk-new', name: 'Made-up New', start: day(505), signed: day(480), paid: [[day(505), 1000, '']] }),
+      Object.assign({}, base, bare, { key: 'walk-left', name: 'Made-up Left', current: false, start: day(100), end: day(400), end_known: true, paid: [[day(520), 1234, '']] }));
+    const words = async key => {
+      await page.goto(origin + '/crm/client/' + key, { waitUntil: 'domcontentloaded' }); await page.waitForSelector('#crmHubTop h1', { timeout: 30000 });
+      return page.evaluate(async () => { const out = [], real = CanvasRenderingContext2D.prototype.fillText; CanvasRenderingContext2D.prototype.fillText = function (s, x, y) { const w = this.measureText(s).width; out.push({ s, x: this.textAlign === 'right' ? x - w : x, w, y }); return real.apply(this, arguments); }; window.dispatchEvent(new Event('resize')); await new Promise(r => setTimeout(r, 120)); CanvasRenderingContext2D.prototype.fillText = real; return { out, width: document.getElementById('crmHubCanvas').getBoundingClientRect().width }; });
+    };
+    const old = await words('walk-old'), fresh = await words('walk-new'), left = await words('walk-left'), has = (w, s) => w.out.some(q => q.s === s && q.x >= 0 && q.x + q.w <= w.width + 1);
+    expect(has(old, 'Since Oct 2025') && !has(fresh, 'Since Oct 2025'), label + ': a total that misses the time before payments were recorded says since when');
+    expect(has(old, 'Not on record') && has(fresh, 'None yet'), label + ': a new client without videos has none yet, an old one has none on record');
+    expect(has(fresh, 'Signed'), label + ': the signing is on screen when it came before the start');
+    expect(has(left, '$1,234') && left.out.some(q => q.s === '$1,234' && q.x > left.out.find(z => z.s === 'Left').x), label + ': a payment after they left is on screen, after the leaving day');
+    const dates = w => { const y = Math.max(...w.out.map(q => q.y)); return w.out.filter(q => q.y === y).sort((a, b) => a.x - b.x); }, apart = w => { const l = dates(w); return l.length > 1 && l.every((q, i) => !i || q.x >= l[i - 1].x + l[i - 1].w); };
+    expect([old, fresh, left].every(apart), label + ': no two dates run into each other (' + dates(fresh).map(q => q.s).join(' ') + ')');
+    expect(dates(old).some(q => q.s === '2026'), label + ': the year is always among the dates');
+    D.clients.splice(-3); state.answer = was;
+  }
 
   // Straight to a person, as from a link in a new tab: Back goes to every client, at their own address.
   await page.evaluate(() => history.replaceState(null, '', location.pathname));
