@@ -1,5 +1,5 @@
 import { svLayerOpen, svLayerRelease } from './041-core-layers.js';
-import { _writeUiTrackSave } from './120-calendar-flags-write-repair.js';
+import { _writeUiPrincipalKey, _writeUiTrackSave } from './120-calendar-flags-write-repair.js';
 import { FILMING_PLANS_EF_URL, showToast, svAreaApi, svAreaRegister, svBusyHtml, svBusyText } from './040-shared-briefs.js';
 import {
   CHECK_SVG, PEN_ICON_SVG, PIN_ICON_SVG, TPL_MAX_PINS, TPL_PINS_KEY, TPL_RECENT_KEY, _NOT_SET,
@@ -20,7 +20,7 @@ import {
 } from './100-onboarding-staff-controls.js';
 import { _syncviewEfHeaders } from './120-calendar-flags-write-repair.js';
 import { CAL_PLATFORM_BY_KEY, calClientSlug } from './130-calendar-model-cache.js';
-import { _jsAttrArg } from './131-core-html.js';
+import { _jsAttrArg, _svDraftClear, _svDraftNoteHtml, _svDraftRead, _svDraftSave } from './131-core-html.js';
 import { _svLoadingSkeletonHtml } from './133-core-loading-skeletons.js';
 import { _calSocialLinksFor } from './160-calendar-organize-ui.js';
 import { _svSaveIndHtml } from './170-calendar-links-status.js';
@@ -1103,6 +1103,27 @@ import { _kasperRefreshTabCounts } from './322-core-kasper-tab-counts.js';
     const _tplBrainSent = {};        // `${client}::${factId}` -> 'sending'|'sent'|'error'
     let _tplBrainOpenForm = '';      // `${client}::${factId}` currently showing the change box
     const _tplBrainDraft = {};       // key -> unsent text, survives background rerenders
+    /* The words in an open form of this area (a change for the brain, a spec, a filming plan's link and notes) are also
+       kept in this browser until they are saved or cancelled: a refresh took them (26 Dec 2026). They come back when the
+       same form is opened, with a line that says so. `_tplKeptBack`: brought back here, so that line shows. */
+    const _tplKeptBack = {};
+    const _tplKeptKey = (form, key) => ['tpl', _writeUiPrincipalKey(), key, form];
+    function _tplKeep(form, key, text) { _svDraftSave(..._tplKeptKey(form, key), text); }
+    function _tplKeptDrop(form, key) { _svDraftClear(..._tplKeptKey(form, key)); delete _tplKeptBack[form + key]; }
+    function _tplKeptRead(form, key) {
+        const kept = _svDraftRead(..._tplKeptKey(form, key));
+        if (kept) _tplKeptBack[form + key] = true;
+        return kept ? kept.text : '';
+    }
+    function _tplKeptJson(form, key) { try { return JSON.parse(_tplKeptRead(form, key) || 'null') || undefined; } catch (e) { return undefined; } }
+    function _tplKeptNote(form, key) { return _tplKeptBack[form + key] ? _svDraftNoteHtml(`data-k="${_tplEscAttr(key)}" onclick="tplKeptDiscard('${form}',this.dataset.k)"`) : ''; }
+    function tplKeptDiscard(form, key) {
+        _tplKeptDrop(form, key);
+        if (form === 'brain') delete _tplBrainDraft[key];
+        if (form === 'spec') delete _tplSpecTyped[key];
+        if (form === 'plan') { delete _fpDraft[key]; _fpRenderPage(); } else _maybeRerenderTemplates();
+    }
+    function tplBrainTyped(box) { _tplBrainDraft[box.dataset.k] = box.value; _tplKeep('brain', box.dataset.k, box.value); }
     const TPL_BRAIN_STALE_MS = 3 * 60 * 1000;
 
     function _tplBrainPost(payload) {
@@ -1258,6 +1279,7 @@ import { _kasperRefreshTabCounts } from './322-core-kasper-tab-counts.js';
     function tplSpecTyped(form) {
         const box = f => form.querySelector(`[data-f=${f}]`);
         _tplSpecTyped[form.dataset.k] = { font: box('font').value, colour: box('colour').value, hl: box('hl').value, nohl: box('nohl').checked, from: box('from').value };
+        _tplKeep('spec', form.dataset.k, JSON.stringify(_tplSpecTyped[form.dataset.k]));
     }
     function _tplSpecValues(spec) {
         const out = {};
@@ -1266,7 +1288,7 @@ import { _kasperRefreshTabCounts } from './322-core-kasper-tab-counts.js';
     }
     function tplSpecOpen(key) {
         const opening = _tplSpecForm !== key && !/sending|error/.test(_tplSpecSent[key]);
-        if (opening) _tplSpecForm = key; else { delete _tplSpecTyped[key]; if (_tplSpecForm === key) _tplSpecForm = ''; }
+        if (opening) { _tplSpecForm = key; _tplSpecTyped[key] = _tplSpecTyped[key] || _tplKeptJson('spec', key); } else { delete _tplSpecTyped[key]; _tplKeptDrop('spec', key); if (_tplSpecForm === key) _tplSpecForm = ''; }
         delete _tplSpecSent[key]; _maybeRerenderTemplates();
         // Keep keyboard focus sensible: into the form on open, back to its button on close.
         const sel = opening ? `.tpl-spec-form[data-k="${CSS.escape(key)}"] [data-f=font]` : `.tpl-spec-btn[data-k="${CSS.escape(key)}"]`;
@@ -1304,7 +1326,7 @@ import { _kasperRefreshTabCounts } from './322-core-kasper-tab-counts.js';
             .then(() => { delete _tplSpecSent[key];
                 _tplSpecSavedPut(key, { at: Date.now(), was: _tplSpecFact(name, k.kind), parts });
                 // Changed again while it was saving: the form stays open with those values.
-                if (JSON.stringify(_tplSpecTyped[key]) === sending) { delete _tplSpecTyped[key]; if (_tplSpecForm === key) _tplSpecForm = ''; } })
+                if (JSON.stringify(_tplSpecTyped[key]) === sending) { delete _tplSpecTyped[key]; _tplKeptDrop('spec', key); if (_tplSpecForm === key) _tplSpecForm = ''; } })
             .catch(() => { _tplSpecSent[key] = 'error'; })
             .then(() => _maybeRerenderTemplates());
     }
@@ -1324,6 +1346,7 @@ import { _kasperRefreshTabCounts } from './322-core-kasper-tab-counts.js';
         };
         const st = _tplSpecSent[key];
         return `<div class="tpl-spec-form" data-k="${_tplEscAttr(key)}" oninput="tplSpecTyped(this)">
+            ${_tplKeptNote('spec', key)}
             <label class="tpl-spec-field is-wide"><span>Font</span><input type="text" data-f="font" value="${_tplEscAttr(v.font || '')}" placeholder="e.g. Montserrat Bold"></label>
             ${col(k.colour, 'colour', v[k.colourKey] || '', false)}
             ${col('Highlight colour', 'hl', v.highlight || '', true)}
@@ -1445,11 +1468,12 @@ import { _kasperRefreshTabCounts } from './322-core-kasper-tab-counts.js';
         let sender = '';
         try { sender = localStorage.getItem(TPL_BRAIN_NAME_KEY) || ''; } catch (e) {}
         return `<div class="tpl-brain-form" data-brain-key="${_tplEscAttr(key)}">
-            <textarea class="tpl-brain-text" rows="4" data-k="${_tplEscAttr(key)}" oninput="_tplBrainDraft[this.dataset.k]=this.value" placeholder="${fact ? 'What is true now? Write it the way you would tell a teammate.' : 'What should the brain know about this client?'}">${_tplEsc(_tplBrainDraft[key] || '')}</textarea>
+            ${_tplKeptNote('brain', key)}
+            <textarea class="tpl-brain-text" rows="4" data-k="${_tplEscAttr(key)}" oninput="tplBrainTyped(this)"${st === 'sending' ? ' disabled' : ''} placeholder="${fact ? 'What is true now? Write it the way you would tell a teammate.' : 'What should the brain know about this client?'}">${_tplEsc(_tplBrainDraft[key] || '')}</textarea>
             <div class="tpl-brain-form-row">
                 <input class="tpl-brain-from" type="text" placeholder="Your name" value="${_tplEscAttr(sender)}">
                 <button type="button" class="tpl-brain-cancel" onclick="tplBrainOpen('')">Cancel</button>
-                <button type="button" class="tpl-brain-send" data-k="${_tplEscAttr(key)}" onclick="tplBrainSend(this.dataset.k)">${st === 'sending' ? svBusyHtml('Sending…') : 'Send'}</button>
+                <button type="button" class="tpl-brain-send" data-k="${_tplEscAttr(key)}" onclick="tplBrainSend(this.dataset.k)"${st === 'sending' ? ' disabled' : ''}>${st === 'sending' ? svBusyHtml('Sending…') : 'Send'}</button>
             </div>
             ${st === 'error' ? '<div class="tpl-brain-err">Couldn\'t send. Your text is still here; try again.</div>' : ''}
         </div>`;
@@ -1458,11 +1482,12 @@ import { _kasperRefreshTabCounts } from './322-core-kasper-tab-counts.js';
     function tplBrainOpen(key, row) {
         // Set only when opened from a brief line, so the form shows on that line alone.
         _tplBriefFormRow = row || '';
+        if (key && !_tplBrainDraft[key]) _tplBrainDraft[key] = _tplKeptRead('brain', key);
         _tplBrainOpenForm = key; _maybeRerenderTemplates(); const ta = document.querySelector('.tpl-brain-text'); if (ta) ta.focus(); }
     function tplBrainSend(key) {
         const name = _templatesSelected;
         const form = document.querySelector(`.tpl-brain-form[data-brain-key="${CSS.escape(key)}"]`);
-        if (!name || !form) return;
+        if (!name || !form || _tplBrainSent[key] === 'sending') return;
         const text = form.querySelector('.tpl-brain-text').value.trim();
         const from = form.querySelector('.tpl-brain-from').value.trim();
         if (!text) { form.querySelector('.tpl-brain-text').focus(); return; }
@@ -1471,14 +1496,19 @@ import { _kasperRefreshTabCounts } from './322-core-kasper-tab-counts.js';
         const b0 = _tplBrain[name] || {};
         const fact = (b0.facts || []).concat(b0.audience || []).find(f => f.id === factId);
         const btn = form.querySelector('.tpl-brain-send');
+        const box = form.querySelector('.tpl-brain-text');
+        box.disabled = true;   // what is typed after Send would not go along
         if (btn) { btn.disabled = true; svBusyText(btn, 'Sending…'); }
         _tplBrainSent[key] = 'sending';
         _tplBrainPost({ action: 'change', clientName: name, factId: fact ? fact.id : '', heading: fact ? fact.heading : '', from, text })
             .then(() => {
-                _tplBrainSent[key] = 'sent'; _tplBrainOpenForm = ''; delete _tplBrainDraft[key]; _maybeRerenderTemplates();
+                _tplBrainSent[key] = 'sent'; if (_tplBrainOpenForm === key) _tplBrainOpenForm = ''; delete _tplBrainDraft[key]; _tplKeptDrop('brain', key); _maybeRerenderTemplates();
             })
             .catch(() => {
                 _tplBrainSent[key] = 'error';
+                // The page was drawn again meanwhile: this form is not the one on screen, which would say "Sending" for good.
+                if (!form.isConnected) { _maybeRerenderTemplates(); return; }
+                box.disabled = false;
                 if (btn) { btn.disabled = false; btn.textContent = 'Send'; }
                 if (!form.querySelector('.tpl-brain-err')) form.insertAdjacentHTML('beforeend', '<div class="tpl-brain-err">Couldn\'t send. Your text is still here; try again.</div>');
             });
@@ -2012,12 +2042,12 @@ import { _kasperRefreshTabCounts } from './322-core-kasper-tab-counts.js';
        Every status line, search letter and failed save redraws the page, and the forms are filled from here. */
     const _fpDraft = Object.create(null);
     let _fpFormError = { form: '', msg: '' };
-    function _fpTyped(el) { (_fpDraft[el.dataset.fpForm] ||= {})[el.dataset.fpBox] = el.value; }
+    function _fpTyped(el) { const form = el.dataset.fpForm; (_fpDraft[form] ||= {})[el.dataset.fpBox] = el.value; _tplKeep('plan', form, JSON.stringify(_fpDraft[form])); }
     function _fpBox(form, box, saved) { return _tplEscAttr(_fpDraft[form]?.[box] ?? saved); }
     function _fpFormFailed(form, msg) { _fpFormError = { form, msg }; _fpStatusMsg = ''; }
     // `form` is closed, or opened anew: its old message goes, and with `drop` the words in it.
     function _fpFormClean(form, drop) {
-        if (drop) delete _fpDraft[form];
+        if (drop) { delete _fpDraft[form]; _tplKeptDrop('plan', form); }
         _fpFormError = { form: '', msg: '' };
         _fpStatusMsg = '';
     }
@@ -2355,6 +2385,7 @@ import { _kasperRefreshTabCounts } from './322-core-kasper-tab-counts.js';
         if (!_syncviewStaffCan('onboarding')) { _syncviewOfferStaffSignIn('onboarding'); return; }
         _fpAddOpen = !_fpAddOpen;
         _fpFormClean('add', !_fpAddOpen);
+        if (_fpAddOpen) _fpDraft.add ||= _tplKeptJson('plan', 'add');
         _fpEditSlug = '';
         _fpLiveApplyHeld();
         _fpRenderPage();
@@ -2363,6 +2394,7 @@ import { _kasperRefreshTabCounts } from './322-core-kasper-tab-counts.js';
         if (!_syncviewStaffCan('onboarding')) { _syncviewOfferStaffSignIn('onboarding'); return; }
         _fpEditSlug = (_fpEditSlug === slug) ? '' : slug;
         _fpFormClean(slug, !_fpEditSlug);
+        if (_fpEditSlug) _fpDraft[slug] ||= _tplKeptJson('plan', slug);
         _fpAddOpen = false;
         _fpLiveApplyHeld();
         _fpRenderPage();
@@ -2384,8 +2416,11 @@ import { _kasperRefreshTabCounts } from './322-core-kasper-tab-counts.js';
         const row = _fpPlanForClient(slug);
         if (!row || _fpSavingSlug) return;
         const id = _fpDomId(slug);
-        const docUrl = document.getElementById('fpDoc_' + id)?.value?.trim() || '';
-        const notes = document.getElementById('fpNotes_' + id)?.value?.trim() || '';
+        // A box this person left alone says what is there now, not what was there when the form opened: saving the notes
+        // used to put back the link somebody else had just replaced.
+        const typed = _fpDraft[slug] || {}, now = (_fpLivePending || []).map(_fpNormalizePlan).find(r => r && r.clientSlug === slug);
+        const said = (box, name, there) => (name in typed || !now ? document.getElementById(box + id)?.value : there)?.trim() || '';
+        const docUrl = said('fpDoc_', 'doc', now && now.docUrl), notes = said('fpNotes_', 'notes', now && now.notes);
         _fpSavingSlug = slug;
         _fpFormClean(slug);
         _fpSetStatus('Saving...');
@@ -2443,6 +2478,7 @@ import { _kasperRefreshTabCounts } from './322-core-kasper-tab-counts.js';
             : `<button class="fp-btn" type="button" disabled>Open</button>`;
         const box = name => `data-fp-form="${_tplEscAttr(row.clientSlug)}" data-fp-box="${name}" oninput="_fpTyped(this)" autocomplete="off"${_fpSavingSlug === row.clientSlug ? ' disabled' : ''}`;
         const edit = editing ? `<div class="fp-edit" data-staff-capability="onboarding"${_syncviewStaffCan('onboarding') ? '' : ' hidden'}>
+            ${_tplKeptNote('plan', row.clientSlug)}
             <div class="fp-field"><label>Google Doc link</label><input class="fp-input" id="fpDoc_${id}" type="url" value="${_fpBox(row.clientSlug, 'doc', row.docUrl)}" ${box('doc')}></div>
             <div class="fp-field"><label>Notes</label><input class="fp-input" id="fpNotes_${id}" type="text" value="${_fpBox(row.clientSlug, 'notes', row.notes)}" ${box('notes')}></div>
             ${_fpFormErrorHtml(row.clientSlug)}
@@ -2472,6 +2508,7 @@ import { _kasperRefreshTabCounts } from './322-core-kasper-tab-counts.js';
         const box = name => `data-fp-form="add" data-fp-box="${name}" oninput="_fpTyped(this)" autocomplete="off"${_fpSavingSlug === '__new' ? ' disabled' : ''}`;
         return `<div class="fp-add-card" data-staff-capability="onboarding"${_syncviewStaffCan('onboarding') ? '' : ' hidden'}>
             <datalist id="fpClientNames">${roster.map(n => `<option value="${_tplEscAttr(n)}"></option>`).join('')}</datalist>
+            ${_tplKeptNote('plan', 'add')}
             <div class="fp-form-grid">
                 <div class="fp-field"><label>Client</label><input class="fp-input" id="fpAddClient" list="fpClientNames" value="${_fpBox('add', 'client', '')}" ${box('client')}></div>
                 <div class="fp-field"><label>Google Doc link</label><input class="fp-input" id="fpAddDoc" type="url" value="${_fpBox('add', 'doc', '')}" ${box('doc')} placeholder="https://docs.google.com/document/d/..."></div>
@@ -2589,9 +2626,9 @@ import { _kasperRefreshTabCounts } from './322-core-kasper-tab-counts.js';
     Object.assign(window, {
         _fpEdit, _fpLiveReload, _fpRefresh, _fpSaveExisting, _fpSaveNew, _fpSetQuery, _fpToggleAdd, _fpTyped,
         _obvBack, _obvFilter, _obvOpen, _obvOpenPreview, _obvOpenStandalone, _obvRefresh, _tplAddLink,
-        _tplBack, _tplBrainDraft, _tplGoTo, _tplOnSearchFocus, _tplOnSearchIconClick, _tplOnSearchInput,
-        _tplOnSearchKey, _tplRemoveLink, setTemplatesEditMode, tplBrainAnother, tplBrainCopy, tplBrainOpen,
-        tplBrainRetry, tplBrainSend, tplBrainSetTab, tplBriefChange, tplBriefCopyAll, tplBriefMenu,
-        tplBriefToggleSource, tplFoldersRetry, tplLinkRowToggle, tplSpecHexSync, tplSpecOpen, tplSpecSave,
-        tplSpecTyped
+        _tplBack, _tplGoTo, _tplOnSearchFocus, _tplOnSearchIconClick, _tplOnSearchInput, _tplOnSearchKey,
+        _tplRemoveLink, setTemplatesEditMode, tplBrainAnother, tplBrainCopy, tplBrainOpen, tplBrainRetry,
+        tplBrainSend, tplBrainSetTab, tplBrainTyped, tplBriefChange, tplBriefCopyAll, tplBriefMenu,
+        tplBriefToggleSource, tplFoldersRetry, tplKeptDiscard, tplLinkRowToggle, tplSpecHexSync, tplSpecOpen,
+        tplSpecSave, tplSpecTyped
     });

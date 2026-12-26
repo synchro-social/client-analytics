@@ -17,6 +17,8 @@ function ok(value, label) {
 const LINEAR_200_SETTERS = [
   '_linearSetVideoCount', '_linearNextVideoCount', '_linearSetJustCreated',
   '_linearSetSubmitInFlight', '_linearSetResolvedPlanUrl',
+  // The form's own copy in each tab (131): the real ones, so sign-out is checked against what they leave.
+  '_svTabFormForget',
 ];
 function extract(name) {
   const body = extractOne(name);
@@ -61,6 +63,8 @@ let currentIdentity = { role: 'smm', member: { id: 'actor-a' } };
 const context = {
   NATIVE_INTAKE_PENDING_KEY: 'pending',
   LINEAR_FORM_KEY: 'form',
+  SV_TAB_FORM_SENT: ':sent',
+  sessionStorage: { removeItem: key => store.delete('tab ' + key) },
   LAST_LINK_KEY: 'last-link',
   LINEAR_INTAKE_HOLD_KEY: 'hold',
   localStorage: {
@@ -257,11 +261,11 @@ const result = {
   sensitive.payload.items[0].brief = 'private camera details';
   sensitive.result.batch = { id: 'batch-safe' };
   context._linearIntakeWrite(sensitive, { allowCreate: true });
-  store.set('form', 'private form'); store.set('last-link', 'private link'); store.set('hold', 'private held submission');
+  store.set('form', 'private form'); store.set('form:sent', 'private form'); store.set('tab form', 'private form'); store.set('last-link', 'private link'); store.set('hold', 'private held submission');
   await context._linearIntakePurgeSensitiveState();
   const scrubbedRaw = store.get('pending') || '';
   const scrubbed = JSON.parse(scrubbedRaw);
-  ok(!store.has('form') && !store.has('last-link') && !store.has('hold')
+  ok(!store.has('form') && !store.has('form:sent') && !store.has('tab form') && !store.has('last-link') && !store.has('hold')
     && !scrubbedRaw.includes('private notes') && !scrubbedRaw.includes('drive.invalid')
     && !scrubbedRaw.includes('camera details') && scrubbed.result.native_committed === true,
   'sign-out scrubs form, hold, and sensitive intake payloads while retaining committed recovery IDs');

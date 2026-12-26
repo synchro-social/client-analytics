@@ -10,6 +10,7 @@ import { clientSearchGhostHtml, clientSearchMatches, clientSearchResultsHtml, ge
 import { WL_CLIENT_NAMES } from './070-core-client-names.js';
 import { svSharedClientFor, svSharedClientNote } from './095-shared-client.js';
 import { CAL_SUPABASE_ANON_KEY, CAL_SUPABASE_URL } from './100-onboarding-staff-controls.js';
+import { _svTabFormDone, _svTabFormRead, _svTabFormSave } from './131-core-html.js';
 import { svPostNetworksAny } from './188-review-stage-switch.js';
 import {
   instagramResumePolling, mountInstagramPanel, refreshInstagramForm, renderInstagramPanel, svCalendarCaptionFor,
@@ -693,7 +694,7 @@ import { calClientSlug } from './130-calendar-model-cache.js';
 
     function _tkLoadDraft() {
         try {
-            const raw = localStorage.getItem(TIKTOK_FORM_KEY);
+            const raw = _svTabFormRead(TIKTOK_FORM_KEY);
             if (!raw) return;
             const d = JSON.parse(raw);
             if (d.client && WL_CLIENT_NAMES.includes(d.client)) tkState.client = d.client;
@@ -756,7 +757,8 @@ import { calClientSlug } from './130-calendar-model-cache.js';
                 mediaType: tkState.mediaType,
                 photosMeta: tkState.photos.length ? tkState.photos.map(p => ({ name: p.file.name, size: p.file.size, type: p.file.type })) : tkState.photosMeta,
             };
-            localStorage.setItem(TIKTOK_FORM_KEY, JSON.stringify(payload));
+            _svTabFormSave(TIKTOK_FORM_KEY, JSON.stringify(payload),
+                String(tkState.title || '').trim() && JSON.stringify([tkState.client, tkState.title.trim()]));
         } catch (e) { /* quota or private mode — ignore */ }
     }
 
@@ -777,7 +779,7 @@ import { calClientSlug } from './130-calendar-model-cache.js';
     }
 
     function _tkClearDraft() {
-        try { localStorage.removeItem(TIKTOK_FORM_KEY); } catch {}
+        _svTabFormDone(TIKTOK_FORM_KEY);
         tkState.fileMeta = null;
         tkState.photosMeta = null;
     }

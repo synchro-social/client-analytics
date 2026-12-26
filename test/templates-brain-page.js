@@ -7,7 +7,7 @@ const INDEX = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
 const checks = [
   ['brain URL resolves lazily (CAL_SUPABASE_URL is declared in a later fragment)', /function _tplBrainUrl\(\) \{ return CAL_SUPABASE_URL \+ '\/functions\/v1\/brain'; \}/.test(INDEX) && !/const BRAIN_EF_URL\s*=\s*CAL_SUPABASE_URL/.test(INDEX)],
   ['a background rerender never wipes a change being typed', INDEX.includes("ae.matches('input, textarea') && (ae.closest('.tpl-brain-form') || ae.closest('.tpl-spec-form'))")],
-  ['unsent change text is kept per fact and restored on render', INDEX.includes("_tplBrainDraft[key] || ''") && INDEX.includes("oninput=\"_tplBrainDraft[")],
+  ['unsent change text is kept per fact and restored on render', INDEX.includes("_tplBrainDraft[key] || ''") && INDEX.includes('oninput="tplBrainTyped(this)"')],
   // Sent changes are filed by a check every three hours, so the page says that instead of re-reading after 90 seconds.
   ['after sending, the page says when the change shows', INDEX.includes('Change sent. It shows here within about three hours.') && !/\[90, 240\]\.forEach\(sec/.test(INDEX) && !INDEX.includes('Updating in a minute or two')],
   ['a stale ready copy refreshes on revisit', INDEX.includes('Date.now() - (cur.at || 0) < TPL_BRAIN_STALE_MS')],
