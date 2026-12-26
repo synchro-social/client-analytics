@@ -615,10 +615,20 @@ import { _svLoadingSkeletonHtml } from './133-core-loading-skeletons.js';
         const hub = _crmState.hubDrawn, drawn = t === 'hubwait' || (hub && /^(clients|client|paths)$/.test(t));   // the timeline and the paths (329) fill the page: no search
         const here = k => k === t || (k === 'sequences' && (t === 'seq' || t === 'step')) || (hub && ((k === 'clients' && t === 'client') || (k === 'paths' && t === 'pipeline')));
         const up = t === 'home' || drawn || (hub && !/^(seq|step|person)$/.test(t)) ? '' : '<button type="button" class="crm-up" onclick="_crmUp()" aria-label="' + _calEscAttr('Back to ' + _crmUpLabel()) + '"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 4L6 8l4 4"/></svg>Back</button>';
-        el.innerHTML = '<nav class="crm-crumbs" aria-label="Leads sections">' + up + (hub ? CRM_HUB_MENU : [['home', 'Home']].concat(_crmTiles())).map(x => '<button type="button" class="crm-crumb' + (here(x[0]) ? ' is-here' : '') + '" data-crm-nav="' + x[0] + '"' + (here(x[0]) ? ' aria-current="page"' : '') + ' onclick="_crmGo(' + _jsAttrArg(x[0]) + ')">' + (x[0] === 'home' ? '' : '<i class="crm-dot crm-c-' + x[0] + '" aria-hidden="true"></i>') + _calEsc(x[1]) + '</button>').join('')
-            + '</nav>' + (hub && /^(paths|pipeline)$/.test(t) ? _crmLeadsToggleHtml(t) : '') + (t === 'home' || drawn ? '' : _crmSearchHtml());
+        el.innerHTML = '<nav class="crm-crumbs" aria-label="Leads sections">' + up + (hub ? CRM_HUB_MENU : [['home', 'Home']].concat(_crmTiles())).map(x => '<button type="button" class="crm-crumb' + (here(x[0]) ? ' is-here' : '') + '" data-crm-nav="' + x[0] + '"' + (here(x[0]) ? ' aria-current="page"' : '') + ' onclick="_crmGo(' + _jsAttrArg(x[0]) + ')">' + (x[0] === 'home' ? '' : '<i class="crm-dot crm-c-' + x[0] + '" aria-hidden="true"></i>') + _calEsc(x[1]) + (x[0] === 'today' ? _crmTodayCountHtml() : '') + '</button>').join('')
+            + '</nav>' + (hub && /^(paths|pipeline)$/.test(t) ? _crmLeadsToggleHtml(t) : '') + (t === 'home' || t === 'hubwait' ? '' : _crmSearchHtml());
         const row = el.querySelector('.crm-crumbs'), cur = row.querySelector('.is-here'); if (cur) row.scrollLeft = cur.offsetLeft - row.offsetLeft - 60;   // on a phone the row is wider than the screen
         const pageEl = el.closest('.crm-page'); if (pageEl) pageEl.classList.toggle('is-hub', drawn);
+    }
+    /* How many people wait for someone on Today, beside its name in the menu. Nothing when nobody does, or before we know. */
+    function _crmTodayCountHtml() {
+        const f = _crmState.hubDrawn && _crmState.today ? _crmHomeFact('today') : null;
+        return f && f[0] ? '<b class="crm-crumb-n" aria-label="' + _calEscAttr(f[0] + ' ' + f[1]) + '">' + f[0] + '</b>' : '';
+    }
+    function _crmPaintTodayCount() {
+        const b = document.querySelector('#crmTop [data-crm-nav="today"]'); if (!b) return;
+        const old = b.querySelector('.crm-crumb-n'); if (old) old.remove();
+        b.insertAdjacentHTML('beforeend', _crmTodayCountHtml());
     }
     /* Leads at /crm is one place with two looks, the picture and the list: the same switch, in the same spot on both. */
     const CRM_LEADS_LOOKS = [['paths', 'Visual', '<path d="M2 3.5c6 0 6 9 12 9M2 12.5c6 0 6-9 12-9"/>'], ['pipeline', 'List', '<path d="M2.5 4h11M2.5 8h11M2.5 12h11"/>']];
@@ -678,7 +688,7 @@ import { _svLoadingSkeletonHtml } from './133-core-loading-skeletons.js';
     const CRM_CLIENTS_TILE = ['clients', 'Clients', 'Who is with us now, and who has left'];
     function _crmHomeFact(key) {
         if (key === 'clients') { const c = _crmState.clients; if (!c) return _crmState.clientsError && !_crmState.clientsLoading ? ['?', 'could not load'] : null; const n = c.current.length; return [n, n === 1 ? 'current client' : 'current clients']; }
-        if (key === 'today') { const t = _crmState.today; if (!t) return null; if (!_crmState.loaded && !_crmState.error) return null; const v = _crmTodayLists(t), n = v.calls.length + v.due.length + v.cancelled.length; return [n, n ? (n === 1 ? 'thing to do' : 'things to do') : 'all caught up']; }
+        if (key === 'today') { const t = _crmState.today; if (!t) return null; if (!_crmState.loaded && !_crmState.error) return null; const v = _crmTodayLists(t), n = v.calls.length + v.went.length + v.due.length + v.cancelled.length; return [n, n ? (n === 1 ? 'thing to do' : 'things to do') : 'all caught up']; }
         if (key === 'pipeline') { if (!_crmState.loaded) return null; const all = _crmShown(), n = all.length, o = all.filter(_crmOverdue).length; return [n, (n === 1 ? 'person' : 'people') + (o ? ', ' + o + ' overdue' : '')]; }
         if (key === 'ads') { const a = _crmState.ads; if (!a) return _crmState.adsError && !_crmState.adsLoading ? ['?', 'could not load'] : null; const n = a.rows.filter(r => !r.test && (r.status === 'booked' || r.status === 'rescheduled')).length; return [n, n === 1 ? 'call coming up' : 'calls coming up']; }
         if (key === 'report') { if (!_crmState.loaded) return null; const n = _crmShown().filter(p => ['call1_booked', 'call1_done', 'call2_done'].includes(p.stage)).length; return [n, n === 1 ? 'call booked or done' : 'calls booked or done']; }
@@ -727,7 +737,7 @@ import { _svLoadingSkeletonHtml } from './133-core-loading-skeletons.js';
         if (!body) return;
         _crmCloseStepEditor(true);
         crmHubUnmount();
-        if (_crmState.tab === 'hubwait' || (_crmState.hubDrawn && /^(clients|client|paths)$/.test(_crmState.tab))) { body.innerHTML = '<div id="crmHub"></div>'; _crmPaintHub(); if (_crmState.tab !== 'hubwait') _crmLoadHub(); return; }
+        if (_crmState.tab === 'hubwait' || (_crmState.hubDrawn && /^(clients|client|paths)$/.test(_crmState.tab))) { body.innerHTML = '<div id="crmHub"></div>'; _crmPaintHub(); if (_crmState.tab !== 'hubwait') { _crmLoadHub(); if (!_crmState.today) _crmLoadToday(true); } return; }
         if (_crmState.tab === 'home') { body.innerHTML = '<div id="crmHome"></div>'; _crmPaintHome(); if (!_crmState.today) _crmLoadToday(false); if (!_crmState.ads) _crmLoadAds(true); if (svLeadsClientsOn() && !_crmState.clients) _crmLoadClients(true); return; }
         if (_crmState.tab === 'today') { body.innerHTML = '<div id="crmToday"></div>'; _crmPaintToday(); _crmLoadToday(!!_crmState.today); return; }
         if (_crmState.tab === 'seq') { body.innerHTML = '<div id="crmSeqs"></div>'; _crmPaintSequences(); _crmLoadSequences(!!_crmState.seqs); return; }
@@ -1470,9 +1480,10 @@ import { _svLoadingSkeletonHtml } from './133-core-loading-skeletons.js';
         const p = _crmState.person;
         if (!p || _crmState.saving) return;
         _crmState.saving = true; _crmPaintPanel();
-        const ok = await _crmSave(p.id, { call_outcome: p.call_outcome === value ? '' : value }, '', 'update');
+        const next = p.call_outcome === value ? '' : value, patch = p.stage === 'won' ? { call_outcome: next } : _crmAfterCall(p, next);
+        const ok = await _crmSave(p.id, patch, '', patch.stage ? 'status' : 'update');
         _crmState.saving = false; _crmPaintPanel();
-        if (ok) showToast('Saved');
+        if (ok) showToast(patch.stage ? 'Moved to ' + _crmLabel(CRM_STAGES, patch.stage) + '.' : patch.next_step_due ? 'Saved. On Today on ' + _crmDue(patch.next_step_due) + '.' : 'Saved');
     }
     async function _crmSetReason(reason) {
         const p = _crmState.person;
@@ -1636,7 +1647,7 @@ import { _svLoadingSkeletonHtml } from './133-core-loading-skeletons.js';
     }
     /* A call is asked about 90 minutes after it starts (the function's calls_passed says the same); until then it is still
        coming up, or on now. */
-    const CRM_CALL_MS = 90 * 60000;
+    const CRM_CALL_MS = 90 * 60000, CRM_WENT_MS = 14 * 86400000;   // how long Today asks how a call went
     function _crmCallAhead(p) { return !!p.call_at && Date.parse(p.call_at) + CRM_CALL_MS > Date.now(); }
     /* What Today shows of the last answer: a call whose 90 minutes ran out since then moves to "Did they show up?". */
     function _crmTodayLists(t) {
@@ -1644,6 +1655,7 @@ import { _svLoadingSkeletonHtml } from './133-core-loading-skeletons.js';
         return {
             coming: coming.filter(_crmCallAhead),
             calls: _crmForToday(t.calls).concat(coming.filter(p => !_crmCallAhead(p) && p.stage === 'call1_booked')),
+            went: _crmForToday(_crmState.people || []).filter(p => _crmShowedOf(p) === true && !p.call_outcome && !p.next_step_due && /^call[12]_done$/.test(p.stage) && p.call_at && Date.parse(p.call_at) <= Date.now() && Date.now() - Date.parse(p.call_at) < CRM_WENT_MS),
             due: _crmForToday(_crmDueNow(t.due)), cancelled: _crmForToday(t.cancelled || []), sends: t.sends
         };
     }
@@ -1658,7 +1670,7 @@ import { _svLoadingSkeletonHtml } from './133-core-loading-skeletons.js';
        drawn, and no count says zero. */
     function _crmPaintToday() {
         const el = document.getElementById('crmToday');
-        _crmPaintRefresh();
+        _crmPaintRefresh(); _crmPaintTodayCount();
         if (!el) return;
         // The list says who is already a client, so it comes first (a failed list holds nothing up).
         const waiting = !_crmState.today || (!_crmState.loaded && !_crmState.error);
@@ -1681,7 +1693,9 @@ import { _svLoadingSkeletonHtml } from './133-core-loading-skeletons.js';
             const state = x.state === 'send' ? 'Ready' : x.state === 'wait' ? 'Scheduled' : (CRM_HOLD_REASONS[x.reason] || 'Held');
             return '<li class="crm-row crm-agenda"><span class="crm-when">' + _calEsc(_crmTime(x.due_at)) + '</span><button type="button" class="crm-row-main" onclick="_crmOpenPersonById(' + _jsAttrArg(x.person_id) + ')"><span class="crm-row-name">' + _calEsc(x.display_name || 'Unnamed') + '</span><span class="crm-row-meta">' + _calEsc(x.sequence + ', ' + (CRM_CHANNELS[x.channel] || x.channel)) + '</span></button><span class="crm-tag' + (x.state === 'send' || x.state === 'wait' ? '' : ' is-held') + '">' + _calEsc(state) + '</span></li>';
         }).join('');
-        const total = t.calls.length + t.due.length + t.cancelled.length;
+        const went = t.went.sort((a, b) => Date.parse(b.call_at) - Date.parse(a.call_at))
+            .map(p => _crmTodayCard(p, _calEsc(_crmCallDay(p.call_at)), [['won', 'Won', 1, 'Comes back in 3 days to check the contract is signed'], ['follow_up', 'Follow up', 0, 'Comes back in 3 days'], ['lost', 'Lost', 0, 'Moves them to Lost']], '" data-crm-went="' + _calEscAttr(p.id) + '"')).join('');
+        const total = t.calls.length + t.went.length + t.due.length + t.cancelled.length;
         const dateLine = new Date().toLocaleDateString(undefined, { weekday: 'long', month: 'long', day: 'numeric' });
         const head = '<header class="crm-view-head crm-home-head crm-auto-head"><h1>Today</h1><p class="crm-sub" role="status">' + _calEsc(dateLine) + (total ? (t.calls.length > 1 ? '. Newest call first.' : '') : ', nothing needs you') + '</p></header>';
         const group = (id, title, n, rows, tip) => rows ? '<section class="crm-group crm-day" aria-labelledby="' + id + '"><h3 class="crm-group-title" id="' + id + '"' + (tip ? ' data-tip="' + _calEscAttr(tip) + '"' : '') + '>' + _calEsc(title) + '<span class="crm-group-n">' + n + '</span></h3><ul class="crm-rows">' + rows + '</ul></section>' : '';
@@ -1697,6 +1711,7 @@ import { _svLoadingSkeletonHtml } from './133-core-loading-skeletons.js';
         el.innerHTML = head + stale
             + group('crmTodayComing', 'Coming up', t.coming.length, coming)
             + group('crmTodayCalls', 'Did they show up?', t.calls.length, calls)
+            + group('crmTodayWent', 'How did it go?', t.went.length, went)
             + group('crmTodayDue', 'Follow up', t.due.length, due)
             + group('crmTodayCancelled', 'Cancelled, no new time', t.cancelled.length, cancelled)
             + group('crmTodaySends', 'Sending automatically', t.sends.length, sends, 'Emails and texts going out in the next 24 hours');
@@ -1729,8 +1744,28 @@ import { _svLoadingSkeletonHtml } from './133-core-loading-skeletons.js';
 
     /* The buttons on follow-ups and cancelled calls. Each is one normal save (nothing is sent to anyone), with Undo. */
     function _crmDayAhead(n) { const d = new Date(); return _crmDayKey(new Date(d.getFullYear(), d.getMonth(), d.getDate() + n)); }
+    /* What one answer about the call changes: Lost moves them, the others leave a next step with a day, so nobody is
+       forgotten. A next step somebody typed stays. Won waits for the signature: only the onboarding form makes a client. */
+    const CRM_AFTER_STEP = { won: 'Check the contract is signed', follow_up: 'Follow up after the call' };
+    function _crmAfterCall(p, outcome) {
+        const ours = Object.values(CRM_AFTER_STEP).includes(p.next_step);   // written by an earlier answer, so a new answer may change it
+        // Taking an answer back also takes back what it did.
+        if (!outcome) return Object.assign({ call_outcome: '' }, ours ? { next_step: '', next_step_due: '' } : {}, p.call_outcome === 'lost' && p.stage === 'lost' ? { stage: _crmShowedOf(p) === false ? 'no_show' : 'call1_done' } : {});
+        if (outcome === 'lost') return { call_outcome: 'lost', stage: 'lost', next_step: '', next_step_due: '' };
+        const patch = { call_outcome: outcome };
+        if (p.stage === 'lost') patch.stage = _crmShowedOf(p) === false ? 'no_show' : 'call1_done';   // not lost after all
+        if (CRM_AFTER_STEP[outcome] && !(outcome === 'won' && p.contract_signed_at) && (ours || !p.next_step_due)) Object.assign(patch, { next_step: ours || !p.next_step ? CRM_AFTER_STEP[outcome] : p.next_step, next_step_due: _crmDayAhead(3) });
+        else if (ours) Object.assign(patch, { next_step: '', next_step_due: '' });
+        return patch;
+    }
     function _crmTodayDo(id, what) {
         const t = _crmState.today;
+        const asked = t && _crmTodayLists(t).went.find(x => x.id === id);
+        if (asked) {
+            const patch = _crmAfterCall(asked, what), back = { call_outcome: '', next_step: asked.next_step || '', next_step_due: asked.next_step_due || '' };
+            if (patch.stage) back.stage = asked.stage;
+            return _crmTodaySave(id, asked.state_version, patch, what === 'lost' ? 'Moved to Lost.' : patch.next_step_due ? 'Back here on ' + _crmDue(patch.next_step_due) + '.' : 'Saved.', back);
+        }
         const p = t && t.due.concat(t.cancelled || []).find(x => x.id === id);
         if (!p) return;
         const patch = what === 'done' ? { next_step: '', next_step_due: '' }
@@ -2183,6 +2218,7 @@ import { _svLoadingSkeletonHtml } from './133-core-loading-skeletons.js';
             + '.crm-mail-body{margin:0;font-size:0.8rem;line-height:1.6;color:var(--text-primary);white-space:pre-wrap;overflow-wrap:anywhere}'
             + '.crm-bubble{margin-top:8px;max-width:420px;border-radius:18px 18px 18px 4px;background:var(--surface-subtle);border:1px solid var(--crm-hair);padding:12px 16px;font-size:0.8rem;line-height:1.5;color:var(--text-primary);white-space:pre-wrap;overflow-wrap:anywhere}'
             /* Person panel facts. */
+            + '.crm-crumb-n{margin-left:7px;padding:1px 6px;border-radius:6px;background:var(--crm-c-today);color:var(--bg);font-size:0.68rem;font-weight:700;font-variant-numeric:tabular-nums}'
             + '.crm-told{grid-template-columns:1fr}.crm-told dd{overflow-wrap:anywhere}.crm-report .crm-link[data-crm-ad][aria-pressed="true"]{text-decoration:underline;text-underline-offset:3px}.crm-ad-pick{margin:22px 0 10px;font-size:0.82rem;font-weight:600;color:var(--text-primary);scroll-margin-top:16px}.crm-ad-pick .crm-link{margin-left:10px}'
             + '.crm-facts{display:grid;grid-template-columns:1fr 1fr;gap:12px 16px;margin:0 0 14px;padding:4px 0 14px;border-bottom:1px solid var(--crm-hair)}.crm-facts dt{font-size:0.66rem;color:var(--text-secondary)}.crm-facts dd{margin:2px 0 0;font-size:0.8rem;font-weight:600;color:var(--text-primary);overflow-wrap:anywhere}'
             + '.crm-panel-actions{display:flex;gap:6px;margin:0 0 14px}'

@@ -78,7 +78,7 @@ async function run(browser, origin, viewport, on) {
       if (body.action === 'hub') { await new Promise(done => setTimeout(done, 250)); if (state.fail) { state.fail = false; return json({ ok: false, error: 'server_error' }, 500); } return json({ ok: true, hub: state.next && state.reads++ ? state.next : D, reading_payments: !!state.next && state.reads < 2 }); }
       if (body.action === 'list') return json({ ok: true, people: D.leads.slice(0, 30).map(person), sources: [{ id: 's1', name: 'Made-up batch', kind: 'csv_import' }], truncated: false });
       if (body.action === 'get') return json({ ok: true, person: person(D.leads.find(l => l.id === body.id) || D.leads[0]), source: null, events: [] });
-      if (body.action === 'today') return json({ ok: true, due_people: [], calls_passed: [], sends_today: [] });
+      if (body.action === 'today') return json({ ok: true, due_people: D.leads[2] ? [Object.assign(person(D.leads[2]), { next_step: 'Made-up step', next_step_due: '2025-01-01', stage: 'contacted' })] : [], calls_passed: [], sends_today: [] });
       if (body.action === 'sequences') return json({ ok: true, sequences: [], n8n: [] });
       if (body.action === 'ads') return json({ ok: true, rows: [] });
       if (body.action === 'report') return json({ ok: true, sources: [], rows: [] });
@@ -110,7 +110,7 @@ async function run(browser, origin, viewport, on) {
   await page.locator('#crmHub .crm-empty button').click();
   await page.waitForSelector('#crmHubCanvas');
   expect(at() === '/crm', label + ': a failed read can be tried again, and the address is /crm (' + at() + ')');
-  const menu = await page.locator('#crmTop .crm-crumb').allInnerTexts();
+  const menu = (await page.locator('#crmTop .crm-crumb').allInnerTexts()).map(t => t.replace(/\s+\d+$/, ''));   // without the number beside Today
   expect(menu.join() === 'Clients,Leads,Today,Ads,Report,Automations', label + ': the menu (' + menu.join() + ')');
   const firstItem = await page.locator('#crmTop .crm-crumb').first().boundingBox(); expect(firstItem.x >= 0, label + ': the start of the menu is on screen');
   const box = await page.locator('#crmHubDraw').boundingBox(), top = () => page.locator('#crmHubTop').innerText();
@@ -260,6 +260,18 @@ async function run(browser, origin, viewport, on) {
       await page.goto(origin + '/crm/client/' + key, { waitUntil: 'domcontentloaded' }); await page.waitForSelector('#crmHubTop h1', { timeout: 30000 });
       return page.evaluate(async () => { const out = [], real = CanvasRenderingContext2D.prototype.fillText; CanvasRenderingContext2D.prototype.fillText = function (s, x, y) { const w = this.measureText(s).width; out.push({ s, x: this.textAlign === 'right' ? x - w : x, w, y }); return real.apply(this, arguments); }; window.dispatchEvent(new Event('resize')); await new Promise(r => setTimeout(r, 120)); CanvasRenderingContext2D.prototype.fillText = real; return { out, width: document.getElementById('crmHubCanvas').getBoundingClientRect().width }; });
     };
+    /* Search is on the drawn pages too, and what waits on Today has its number in the menu on every page. */
+    await page.goto(origin + '/crm/client/made-up-1', { waitUntil: 'domcontentloaded' }); await page.waitForSelector('#crmHubTop h1', { timeout: 30000 });
+    await page.waitForSelector('#crmTop .crm-crumb-n');
+    expect(await page.locator('#crmTop .crm-crumb-n').innerText() === '1', label + ': the number beside Today counts who needs something');
+    await page.fill('#crmSearch', 'Made-up Lead 7'); await page.waitForSelector('#crmResults .crm-result');
+    expect(await page.evaluate(() => { const b = document.querySelector('#crmResults .crm-result').getBoundingClientRect(); return !!document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2).closest('#crmResults'); }), label + ': the people found lie over the picture');
+    await shoot('search');
+    await page.keyboard.press('Escape');
+    expect(await page.locator('#crmResults').isHidden() && at() === '/crm/client/made-up-1', label + ': Escape closes the search and stays on the page');
+    await page.fill('#crmSearch', 'Made-up Lead 7'); await page.waitForSelector('#crmResults .crm-result'); await page.keyboard.press('Enter');
+    await page.waitForFunction(() => /Made-up Lead 7/.test((document.getElementById('crmPanel') || {}).innerText || ''));
+    expect(/^\/crm\/person\/./.test(at()), label + ': Enter opens the person');
     /* A client's page leads on to who they were as a lead and to their calendar, and shows neither when there is none. */
     await page.goto(origin + '/crm/client/made-up-1', { waitUntil: 'domcontentloaded' }); await page.waitForSelector('#crmHubTop .crm-hub-links', { timeout: 30000 });
     expect(await page.locator('#crmHubTop a').getAttribute('href') === '/#calendar/made-up-slug-1', label + ': a client\u2019s page opens their calendar');
