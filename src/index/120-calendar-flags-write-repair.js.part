@@ -3081,8 +3081,12 @@ import { svRsClientPolishOn, svRsStageOn } from './188-review-stage-switch.js';
                 comment: null, comment_meta: null, attempted: false, native_committed: false
             });
         }
+        /* Kasper's own note says what the card held before his press (the new phone interface): it is finished later only where
+           the card still holds that (290 _writeUiNewerThanNote). */
+        const before = meta && meta.repairLane === 'kasper-calendar' && globalThis.svPhoneNew?.() && post._patchBase;
+        const was = before && Object.fromEntries(Object.keys(edits).filter(key => key in before).map(key => [key, String(before[key] == null ? '' : before[key])]));
         return {
-            version: 1,
+            version: 1, ...(was ? { was } : {}),
             key: [surface, String(meta && meta.repairLane || 'card'), slug, postId, intentKey].join('|'),
             surface,
             lane: String(meta && meta.repairLane || 'card'),

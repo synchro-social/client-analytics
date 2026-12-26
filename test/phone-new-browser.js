@@ -1556,6 +1556,19 @@ function ok(c, m) { if (!c) { failures.push(m); console.error('FAIL  ' + m); } e
       } finally { [_kasperReadOne, _kasperApproveComp, _kasperScrapClip] = was; _kasperPressDone(approve); _kasperPressDone(scrap); _kasperState.items = _kasperState.items.filter((x) => x !== it); }
     });
     ok(order === 'true,stays,scrap', `Scrap is written down at the press, and an approval from just before it does not reach the client any more, also after closing (${order})`);
+    // Two kept notes of his on one post, all approved and then scrapped: the older one says nothing any more. A part the manager brought back since stays back.
+    const notes = await p.evaluate(() => {
+      const K = 'Kasper Approval', C = 'Client Approval', N = 'N/A', at = '2027-03-01T10:00:00.000Z';
+      const row = (key, source_at, was, to) => ({ key, source_at, edits: { video_status: to }, was: { video_status: was } });
+      const ask = (now, since, rows) => {
+        const group = { records: rows, edits: Object.assign({}, ...rows.map((r) => r.edits)), intents: [{ operation: 'status', component: 'video', _repair_key: rows[0].key }] };
+        const ahead = _writeUiNewerThanNote(group, { video_status: now, video_status_at: since });
+        return [ahead.video_status || group.edits.video_status, !!group.intents[0].over].join(':');
+      };
+      const yes = row('yes', at, K, C), scrap = row('scrap', '2027-03-01T10:00:02.000Z', C, N);
+      return [ask(C, at, [scrap, yes].reverse()), ask(N, at, [yes, scrap]), ask(N, at, [yes]), ask(K, at, [yes]), ask(K, '2027-03-01T10:09:00.000Z', [yes, scrap]), ask('Approved', at, [yes])].join();
+    });
+    ok(notes === 'N/A:true,N/A:true,N/A:true,Client Approval:false,Kasper Approval:true,Approved:true', `an older kept answer of Kasper never comes over a newer one at the next opening (${notes})`);
     const again = await p.evaluate(async () => {
       const was = [_kasperReadOne, _kasperPersistPost, _calPostLinearComment], out = [], says = () => [...document.querySelectorAll('.sv-toast')].pop();
       try {
