@@ -371,7 +371,7 @@ import { _calEsc, _calEscAttr } from './131-core-html.js';
         }
 
         // ── the words around the picture ──
-        function showSide(html) { side.hidden = !html; side.innerHTML = html ? (own ? '<button type="button" class="crm-hub-shut" data-hub-shut>Back</button>' : '') + html : ''; side.scrollTop = 0; size(); if (html && own) setTimeout(() => window.svpOldLook?.(), 0); }   // the phone's Back closes it, also when no tap opened it
+        function showSide(html) { side.hidden = !html; side.innerHTML = html ? (own ? '<button type="button" class="crm-hub-shut" data-hub-shut>Back</button>' : '') + html : ''; side.scrollTop = 0; size(); if (html && own) window.setTimeout(() => window.svpOldLook?.(), 0); }   // the phone's Back closes it, also when no tap opened it
         function chrome() {
             if (one) {
                 const months = Math.round((one.to - one.from) / 30.4), long = months < 1 ? 'under a month' : months + (months === 1 ? ' month' : ' months');

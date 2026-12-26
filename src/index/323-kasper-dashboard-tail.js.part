@@ -901,7 +901,7 @@ import { _kasperLoadReview, _kasperReviewInFlight } from './330-kasper-review-hi
         _caPaint();
         // Who went Back or to another place meanwhile is told there; the page keeps what was chosen and says why.
         const seen = document.getElementById('caHandTitle');
-        if (!saved && !(seen && seen.getClientRects().length && getComputedStyle(seen).visibility !== 'hidden')) globalThis.svpTell?.('notsaved', { words: j.error === 'unsure' || j.error === 'not_saved' ? 'No clear answer about the hand over' : 'The clients were not handed over', label: 'Look', at: 'clients', again: () => { _caHandOpen(''); setTimeout(() => document.querySelector('.ca-ho .ca-msg')?.scrollIntoView({ block: 'center' }), 60); } });
+        if (!saved && globalThis.svPhoneNew?.() && !(seen && seen.getClientRects().length && window.getComputedStyle(seen).visibility !== 'hidden')) globalThis.svpTell?.('notsaved', { words: j.error === 'unsure' || j.error === 'not_saved' ? 'No clear answer about the hand over' : 'The clients were not handed over', label: 'Look', at: 'clients', again: () => { _caHandOpen(''); setTimeout(() => document.querySelector('.ca-ho .ca-msg')?.scrollIntoView({ block: 'center' }), 60); } });
     }
     async function _caHandCancel(slug) {
         const h = _caState.hand;
