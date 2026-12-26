@@ -7,7 +7,7 @@ import { loadCalendarPosts } from './150-calendar-hydration-import.js';
 import { _calClientScrapped, _calDeriveThumbInfo, _calIsClientReady, _calStatusLabel } from './160-calendar-organize-ui.js';
 import { _trlPartShown, _trlShape, svTrialEnded, svTrialKind, svTrialOffCalendar, svTrialOnChange, svTrialOut } from './189-trial-reels-card.js';
 import { _isClientLink } from './260-production-refresh-boot.js';
-import { svpAll, svpBars, svpCalm, svpEsc, svpHead, svpHere, svpIcon, svpOn, svpOne, svpParts, svpPicFit, svpPicIn, svpPost, svpSkin, svpSoft, svpTabIn, svpTabTo, svpToastAt, svpView, svpWhen } from './410-phone-base.js';
+import { svpAll, svpBars, svpCalm, svpDayWords, svpEsc, svpHead, svpHere, svpIcon, svpOn, svpOne, svpParts, svpPicFit, svpPicIn, svpPost, svpSkin, svpSoft, svpTabIn, svpTabTo, svpToastAt, svpView } from './410-phone-base.js';
 import { svpHasVideo } from './412-phone-player.js';
 import { svpFix, svpTrouble, svpWish } from './413-phone-unsaved.js';
 import { svpOwnStatus, svpStatusSheet } from './415-phone-edit.js';
@@ -46,7 +46,7 @@ import { svpPickFirst } from './450-phone-menu.js';
         if (pic.dataset.say !== say) { pic.dataset.say = say; svpAll('.svp-play, .svp-trial', pic).forEach(x => x.remove()); pic.insertAdjacentHTML('beforeend', mark + (svTrialKind(p) ? `<span class="svp-trial">${svpEsc(svpTrialWord(p))}</span>` : '')); }
         if (pic.dataset.name !== name) { pic.dataset.name = name; pic.setAttribute('aria-label', 'Open ' + name); meta.children[0].textContent = name; c.setAttribute('aria-label', name); }
         if (meta._dot !== dot) { meta._dot = dot; meta.children[0].classList.toggle('is-c', !!dot); meta.children[0].style.setProperty('--c', CAL_COLOR_HEX[_calPostColor(p)] || ''); }
-        const day = trouble ? (trouble === 'ask' ? 'Choose' : 'Not saved') : svpWhen(svpDay(p)), d = meta.children[1], went = trouble ? null : svpWent(p), says = svpEsc(day) + (went ? svpWentHtml(went, went.card, 'small') : '');
+        const day = trouble ? (trouble === 'ask' ? 'Choose' : 'Not saved') : svpDayWords(p, svpDay(p)), d = meta.children[1], went = trouble ? null : svpWent(p), says = svpEsc(day) + (went ? svpWentHtml(went, went.card, 'small') : '');
         if (d._was !== says) { d._was = says; d.innerHTML = says; }
         d.classList.toggle('is-bad', !!trouble);
         const html = svpOwnStatus(p) ? svpBars(p) : svpTrialBars(p);

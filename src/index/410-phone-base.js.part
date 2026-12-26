@@ -2,7 +2,7 @@ import { SV_SKELETON_SEL, _toastEl, hideToast, showToast, svAreaRegister } from 
 import { currentNav } from './065-core-nav-intake-state.js';
 import { navTo } from './092-core-submit-form-navigation.js';
 import { _syncviewStaffIdentityForHeaders, _syncviewStaffIdentityLoad } from './100-onboarding-staff-controls.js';
-import { CAL_COMPONENTS, _calComponentsFor, _calNormStatus } from './120-calendar-flags-write-repair.js';
+import { CAL_COMPONENTS, _calComponentsFor, _calIsSample, _calNormStatus } from './120-calendar-flags-write-repair.js';
 import { _calCompLinked, _calPillDisplayStatus, calState } from './130-calendar-model-cache.js';
 import { _calDeriveThumbInfo, _calRenderBody, _calRenderShell, _calStatusLabel } from './160-calendar-organize-ui.js';
 import { _calClientThumbLocked, _calStatusSlug } from './170-calendar-links-status.js';
@@ -163,7 +163,9 @@ import { svpRimSet } from './450-phone-menu.js';
     /* ---- status: words, colours, bars ---- */
     // To do: nobody started it (199), so it is paler than In Progress, as on a computer.
     const svpSkin = s => { if (s === 'To do') return '--b:color-mix(in srgb, var(--cal-status-in-progress-bg) 34%, var(--white));--f:var(--text-primary)'; const k = _calStatusSlug(s || 'In Progress'); return `--b:var(--cal-status-${k}-bg);--f:var(--cal-status-${k}-fg)`; };
-    const svpParts = p => (_calComponentsFor(p) || CAL_COMPONENTS);
+    // A sample (120, _calIsSample) has no caption and no day: it says so where a post has its day.
+    const svpParts = p => (_calComponentsFor(p) || CAL_COMPONENTS).filter(c => c !== 'caption' || !_calIsSample(p));
+    const svpDayWords = (p, iso, none) => _calIsSample(p) ? 'Sample' : svpWhen(iso, none);
     const svpShown = (p, comp) => _calPillDisplayStatus(p, comp, _calNormStatus(p[comp + '_status']));
     const svpWord = (p, comp) => svWhoWaits(p, comp) ? 'To do' : svpShown(p, comp);
     // Nobody started any of these parts (each In Progress). A caption has no task, so it has no say in it (180).
@@ -617,4 +619,4 @@ import { svpRimSet } from './450-phone-menu.js';
         else if (document.getElementById('content')?.childElementCount) navTo(currentNav, false);
     }
     svAreaRegister('phone', { start: _svpStart, stop: _svpStop });
-export { SVP_ICON, SVP_MON, _svpBarOn, _svpInert, _svpLayers, _svpRoute, _svpViews, _svpWide, svpAll, svpAsk, svpAskWho, svpAt, svpBack, svpBars, svpCalm, svpEsc, svpFinger, svpFogOn, svpGo, svpGoAdmin, svpGoes, svpHang, svpHead, svpHere, svpIcon, svpIso, svpLayer, svpMove, svpNow, svpOn, svpOne, svpPace, svpPage, svpParts, svpPicFit, svpPicIn, svpPicUrl, svpPost, svpPull, svpRatio, svpReal, svpRolls, svpRoot, svpSay, svpSettle, svpSheet, svpShown, svpSkin, svpSoft, svpStopped, svpTabIn, svpTabTo, svpTag, svpToDo, svpToastAt, svpView, svpWhen };
+export { SVP_ICON, SVP_MON, _svpBarOn, _svpInert, _svpLayers, _svpRoute, _svpViews, _svpWide, svpAll, svpAsk, svpAskWho, svpAt, svpBack, svpBars, svpCalm, svpDayWords, svpEsc, svpFinger, svpFogOn, svpGo, svpGoAdmin, svpGoes, svpHang, svpHead, svpHere, svpIcon, svpIso, svpLayer, svpMove, svpNow, svpOn, svpOne, svpPace, svpPage, svpParts, svpPicFit, svpPicIn, svpPicUrl, svpPost, svpPull, svpRatio, svpReal, svpRolls, svpRoot, svpSay, svpSettle, svpSheet, svpShown, svpSkin, svpSoft, svpStopped, svpTabIn, svpTabTo, svpTag, svpToDo, svpToastAt, svpView, svpWhen };

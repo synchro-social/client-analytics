@@ -1,5 +1,5 @@
 import { CAL_SUPABASE_ANON_KEY, CAL_SUPABASE_URL } from './100-onboarding-staff-controls.js';
-import { CAL_COMPONENTS } from './120-calendar-flags-write-repair.js';
+import { CAL_COMPONENTS, _calIsSample } from './120-calendar-flags-write-repair.js';
 import { _calIsCollabOn, calClientSlug, calState } from './130-calendar-model-cache.js';
 import { _calAddDaysISO, _calAddMonthsISO, _calIsoMondayOf, _calMonthDays } from './132-calendar-dates-ids.js';
 import { loadCalendarPosts } from './150-calendar-hydration-import.js';
@@ -29,7 +29,7 @@ import { svpOnClient, svpPickFirst } from './450-phone-menu.js';
     }
     // A client link also shows the posts that wait for the client; the team sees what the Sheet shows.
     const _svpMonPosts = () => _isClientLink ? calState.posts.filter(p => !svTrialOffCalendar(p) && !_calClientScrapped(p) && (_calIsCollabOn() || _calClientSees(p))) : svpSorted();
-    const _svpNoDate = () => _svpMonPosts().filter(p => !svpDay(p));
+    const _svpNoDate = () => _svpMonPosts().filter(p => !svpDay(p) && !_calIsSample(p));
 
     /* ---- one post or one idea as a row ---- */
     // The status that holds the post back, and whose it is when it is only one part's.
