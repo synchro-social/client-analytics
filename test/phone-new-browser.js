@@ -38,6 +38,7 @@
  *   - Sales intake never sends a second time by itself or by a plain tap after an unclear answer, and a client saved with a lost answer is looked up;
  *   - a late answer of the Sales intake leaves the form of the next client alone, and Today fills by itself after signing out and in;
  *   - work that went out by itself after a lost line is never made twice by pressing again, and its form has ended;
+ *   - a calendar card that is a sample says so, has no caption, day, Scheduled or Posted, and a day that waited is given up and told;
  *   - a browser without checkVisibility (Safari before 17.4) runs without page errors and sends one Sales intake for one press;
  *   - Scrap is kept from the press on and an approval from just before it stays here, and Try again on a half saved change
  *     leaves a teammate's newer answer alone; Scrap wins over his own answers, half saved or just landed,
@@ -1676,6 +1677,22 @@ function ok(c, m) { if (!c) { failures.push(m); console.error('FAIL  ' + m); } e
     ok(/Ads.*Lead 1/.test(list) && /Filled in/.test(lead) && back === list && !none && here === 'templates', `over the lead paths Back closes the lead, then the list, and stays on the page (${[list, lead, back, none, here].join(' | ')})`);
     await p.mouse.click(...at2); await p.waitForFunction(() => document.querySelector('.crm-hub-side:not([hidden]) [data-hub-lead]')); await p.goBack().catch(() => {}); await sleep(700);
     ok(!await side() && await p.evaluate(() => document.documentElement.getAttribute('data-sv-page')) === 'templates', 'over the lead paths Back right after the tap closes the list, and stays on the page');
+    await p.close();
+  }
+  // A calendar card that is a sample: it says so where the day stands, has no caption and is never offered Scheduled or Posted.
+  // A day that still waited here when a teammate made it a sample can never be saved: it is given up, and that is said.
+  {
+    const p = await at(390, 844, 'new'), id = await p.evaluate(() => String(calState.posts.find((x) => !svTrialVersionsCarryStatus(x)).id));
+    await S.ctx.setOffline(true); await p.evaluate((id) => svpKeepEdit(id, { scheduled_date: '2027-05-05' }, { scheduled_date: svpPost(id).scheduled_date || '' }), id); await sleep(300);
+    const waits = await p.evaluate((id) => svpUnsaved(id)?.edits.scheduled_date, id);
+    S.setCardField(id, { sample: '1', scheduled_date: '', caption_status: 'N/A' }, 'teammate'); await S.ctx.setOffline(false);
+    await p.evaluate((id) => svpRetry(id), id); await sleep(900);
+    const after = await p.evaluate((id) => [svpTrouble(id), svpPost(id).scheduled_date, document.querySelector('.sv-toast')?.innerText].join(), id);
+    ok(waits === '2027-05-05' && after === ',,Someone made this a sample, so it has no day' && !S.card(id).scheduled_date, `a day that waited goes when a teammate made the post a sample, and that is said (${waits} / ${after})`);
+    const card = await p.evaluate((id) => { const c = document.querySelector(`.svp-strip .svp-card[data-id="${id}"]`); return [c.querySelector('.svp-day').innerText, /caption/i.test(c.querySelector('.svp-bars').textContent)].join(); }, id);
+    await p.evaluate((id) => svpStatusSheet(id, 'video'), id); await sleep(500);
+    const list = await p.locator('#svp .svp-sheet').last().innerText();
+    ok(card === 'Sample,false' && /Approved/i.test(list) && !/Scheduled|Posted/i.test(list), `a sample says so in place of the day, without a caption, and is not offered Scheduled or Posted (${card} / ${list.replace(/\s+/g, ' ')})`);
     await p.close();
   }
   // A browser without Element.checkVisibility (Safari before 17.4): the phone runs without errors, and one press on a computer sends one intake and says so.

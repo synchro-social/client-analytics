@@ -1,4 +1,4 @@
-import { _calTitlePillShown } from './120-calendar-flags-write-repair.js';
+import { _calIsSample, _calTitlePillShown } from './120-calendar-flags-write-repair.js';
 import { CAL_PLATFORM_BY_KEY, calState } from './130-calendar-model-cache.js';
 import { _calStatusLabel } from './160-calendar-organize-ui.js';
 import { svFrameWarm } from './187-frame-viewer.js';
@@ -7,9 +7,8 @@ import { _calNoteWaits, _calNotesWarm, _calOpenCommentCount } from './190-calend
 import { svCarouselFolderOf, svCarouselImageUrl, svCarouselList } from './191-carousel-preview.js';
 import { SV_POSTFORME_URL, svCardPostAgain, svCardPostState, svCardPostStop } from './198-card-posts.js';
 import { _isClientLink } from './260-production-refresh-boot.js';
-import { _svpWide, svpAll, svpBars, svpCalm, svpEsc, svpFinger, svpFogOn, svpGo, svpGoes, svpHang, svpHere, svpIcon, svpIso, svpLayer, svpMove, svpNow, svpOn, svpOne, svpPace, svpPicIn, svpPost, svpRatio, svpRoot, svpSay, svpSettle, svpSheet, svpToastAt, svpWhen } from './410-phone-base.js';
+import { _svpWide, svpAll, svpBars, svpCalm, svpDayWords, svpEsc, svpFinger, svpFogOn, svpGo, svpGoes, svpHang, svpHere, svpIcon, svpIso, svpLayer, svpMove, svpNow, svpOn, svpOne, svpPace, svpPicIn, svpPost, svpRatio, svpRoot, svpSay, svpSettle, svpSheet, svpToastAt, svpWhen } from './410-phone-base.js';
 import { SVP_SCRUB2, svpHasVideo, svpPlayer } from './412-phone-player.js';
-import { svpFix, svpHush, svpLine, svpTroubleHtml, svpVersionWish, svpWish } from './413-phone-unsaved.js';
 import { SVP_FIELD, svpDaySheet, svpName, svpOwnStatus, svpStatusSheet, svpText, svpVersionStatus, svpVersionText } from './415-phone-edit.js';
 import { svpWriting } from './417-phone-words.js';
 import { _svpBarsPaint, _svpCal, svpCalToast, svpCard, svpColor, svpVersionSkin, svpVersions } from './420-phone-calendar.js';
@@ -313,7 +312,7 @@ import { svpNotes, svpNotesNew, svpNotesStuck } from './435-phone-notes.js';
         if (!box.firstChild) box.innerHTML = `<h1><button type="button" data-a="name" dir="auto"></button></h1><div class="svp-when"><button type="button" class="svp-row" data-a="day">${svpIcon('cal')}<span></span><i>${svpIcon('right', 22)}</i></button><div class="svp-fixes"></div></div><div class="svp-tabs" hidden></div><div class="svp-bars"></div><div class="svp-title"></div><h2>Caption</h2><div class="svp-words is-cut" role="button" tabindex="0" aria-label="Change the caption"><p></p><button type="button" class="svp-more">Show all</button></div><div class="svp-cta"></div><div class="svp-line"></div><button type="button" class="svp-row" data-a="notes">${svpIcon('msg')}<span>Notes</span><em></em><i>${svpIcon('right', 22)}</i></button><button type="button" class="svp-row" data-a="more">${svpIcon('more')}<span>More</span><i>${svpIcon('right', 22)}</i></button>`;
         const put = (sel, html) => { const n = svpOne(sel, box); if (n._was !== html) { n._was = html; n.innerHTML = html; } };
         put('h1 button', `<span${svpColor(p)}>${svpEsc(name)}</span>`); const went = svpWent(p), bad = svpTroubleHtml(p.id);
-        put('[data-a=day] span', svpEsc(svpWhen(svpWish(p, 'scheduled_date').slice(0, 10))) + (went && !went.bad ? svpWentHtml(went, went.full) : '')); put('.svp-fixes', bad || (went?.bad ? svpLine('fail', 'data-went', went.full, went.stuck ? 'Reconnect' : went.still ? 'Choose' : 'Try again') : ''));
+        put('[data-a=day] span', svpEsc(svpDayWords(p, svpWish(p, 'scheduled_date').slice(0, 10))) + (went && !went.bad ? svpWentHtml(went, went.full) : '')); put('.svp-fixes', bad || (went?.bad ? svpLine('fail', 'data-went', went.full, went.stuck ? 'Reconnect' : went.still ? 'Choose' : 'Try again') : ''));
         const ver = _svpVer(p), bars = ver ? _svpVerBars(p, ver) : svpBars(p), bh = svpOne('.svp-bars', box);
         const tabs = svpOne('.svp-tabs', box); tabs.hidden = !ver;
         if (ver) put('.svp-tabs', svpVersions(p).map(v => `<button type="button" data-ver="${svpEsc(v.letter)}"${v.letter === ver.letter ? ' aria-current="true"' : ''}>Video ${svpEsc(v.letter)}</button>`).join(''));
@@ -321,8 +320,10 @@ import { svpNotes, svpNotesNew, svpNotesStuck } from './435-phone-notes.js';
         const more = (fld, val) => `<h2>${SVP_FIELD[fld]}</h2><button type="button" class="svp-one${val ? '' : ' is-none'}" data-a="${fld}">${svpEsc(val || (fld === 'cta' ? 'Add a call to action' : 'Add a YouTube title'))}</button>`;
         const words = f => (ver && !ver.on_card ? svpVersionWish(p, ver, f) : svpWish(p, f)).trim();
         put('.svp-title', _calTitlePillShown(p) || p.youtube_title ? more('youtube_title', words('youtube_title')) : '');
-        put('.svp-cta', words('cta') ? more('cta', words('cta')) : '');
-        const w = svpOne('.svp-words', box), t = svpOne('p', w), cap = ver ? words('caption') : svpWish(p, 'caption');
+        put('.svp-cta', words('cta') && !_calIsSample(p) ? more('cta', words('cta')) : '');
+        const w = svpOne('.svp-words', box), t = svpOne('p', w), none = _calIsSample(p);
+        w.hidden = w.previousElementSibling.hidden = none;
+        const cap = ver ? words('caption') : svpWish(p, 'caption');
         const busy = !cap && svpWriting(p.id, ver && !ver.on_card ? ver.letter : ''), say = cap || (busy ? 'Writing the caption' : 'Add a caption');
         if (t.textContent !== say) t.textContent = say;
         t.classList.toggle('is-none', !cap); if (w.classList.contains('is-cut') && w._cap !== cap) { w._cap = cap; requestAnimationFrame(() => w.classList.toggle('is-long', t.scrollHeight > t.clientHeight + 4)); }
@@ -335,4 +336,4 @@ import { svpNotes, svpNotesNew, svpNotesStuck } from './435-phone-notes.js';
     for (const n of ['sv-note-outbox', 'sv-trial-notes', 'sv-staff-names']) addEventListener(n, () => svpPostPaint());
     // The counter tells its number every minute: drawn only when this post's own word changes, or lying still it would ask the server for more each time.
     svpOn(kind => { const p = kind === 'counts' && _svpNow && svpPost(_svpNow.pid); if (kind === 'notes' || p && svpNotesNew(p) !== _svpNow.unread) svpPostPaint(); });
-export { _svpArchiving, _svpVer, svpMarkSeen, svpOpen, svpOpenPid, svpPostPaint, svpWent, svpWentHtml, svpWentSheet };
+export { _svpArchiving, _svpVer, svpOpen, svpOpenPid, svpPostPaint, svpWent, svpWentHtml, svpWentSheet };

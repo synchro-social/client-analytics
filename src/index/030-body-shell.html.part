@@ -944,7 +944,8 @@ window.svpEarly = (function () {
     const icon = (n, s) => `<svg data-n="${n}" width="${s}" height="${s}" viewBox="0 0 24 24" fill="${n === 'play' ? 'currentColor' : 'none'}" stroke="currentColor" stroke-width="${n === 'more' ? 3 : 2}" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${ICON[n]}"/></svg>`;
     const NAME = { video: 'Video', graphic: 'Thumbnail', caption: 'Caption', title: 'Title' }, HEX = { red: 'ef4444', amber: 'f59e0b', emerald: '10b981', indigo: '6366f1' };
     const norm = v => { v = said(v); return !v || /^draft$/i.test(v) ? 'In Progress' : /^(for )?kasper approval$/i.test(v) ? 'Kasper Approval' : /^(for )?alfred review$/i.test(v) ? 'Alfred Review' : /^(for )?rocio approval$/i.test(v) ? 'Rocio Approval' : /^(for )?video[ _]review$/i.test(v) ? 'Video Review' : /^smm approval$/i.test(v) ? 'For SMM Approval' : v; };
-    const parts = p => { const on = said(p.platforms); return ['video', 'graphic', 'caption'].concat(said(p.title_status) && (!on || /(^|,)\s*youtube\s*(,|$)/i.test(on) || said(p.youtube_title)) ? 'title' : []); };
+    const smp = p => said(p.sample) === '1';        // a sample (120): no caption, no day
+    const parts = p => { const on = said(p.platforms); return ['video', 'graphic'].concat(smp(p) ? [] : 'caption', said(p.title_status) && (!on || /(^|,)\s*youtube\s*(,|$)/i.test(on) || said(p.youtube_title)) ? 'title' : []); };
     const day = p => said(p.scheduled_date).slice(0, 10), film = p => /https?:\/\/(?:f\.io\/[\w-]{3,40}|next\.frame\.io\/(?:share|project)\/[0-9a-f-]{36})/i.test(p.asset_url);
     const out = p => { const st = parts(p).map(c => norm(p[c + '_status'])); return said(p.status).toLowerCase() === 'posted' || (st.includes('Posted') && st.every(s => s === 'Posted' || s === 'N/A')); };
     const at = iso => { const [y, m, d] = iso.split('-').map(Number); return new Date(y, m - 1, d, 12); };
@@ -984,7 +985,7 @@ window.svpEarly = (function () {
             c.setAttribute('aria-label', name); pic.setAttribute('aria-label', 'Open ' + name); pic.dataset.name = name;
             if (!kinds[p.id] && pic.dataset.say !== mark + '|') { one('.svp-play', pic)?.remove(); pic.dataset.say = mark + '|'; pic.insertAdjacentHTML('beforeend', mark); }
             meta.children[0].textContent = name; meta.children[0].classList.toggle('is-c', !!hex); if (hex) meta.children[0].style.setProperty('--c', `var(--sv-misc-${hex})`);
-            meta.children[1].textContent = day(p) ? when(day(p)) : 'Add date';
+            meta.children[1].textContent = smp(p) ? 'Sample' : day(p) ? when(day(p)) : 'Add date';
             bars.innerHTML = kinds[p.id] ? skel('height:38px;margin:3px 0').repeat(3) : parts(p).map(x => bar(p, x)).join('');        // a trial reel has bars of its own (189)
         }
         draw(c.firstChild, p, near);
@@ -1021,7 +1022,7 @@ window.svpEarly = (function () {
         const list = byDay(own(rows).filter(p => kinds[p.id] !== 'only' && parts(p).some(c => waits(p, c)))), was = kept(sessionStorage, 'sv-phone-client-at'), back = !E.want && was?.client === slug && list.find(x => String(x.id) === String(was.id)), p = E.want ? list.find(x => String(x.id) === E.want) : back || list[0], v = p && one('[data-v=boot]');   // back: where they were (470 svpCWas)
         if (!v || E.box || kinds[p.id]) return;
         const now = new Date(), iso = d => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'), today = iso(now), d = day(p), k = back && was.part && parts(p).includes(was.part) && waits(p, was.part) ? was.part : parts(p).find(c => waits(p, c));
-        const sub = !d ? 'No date yet' : (d >= today ? 'Goes out ' : 'Planned for ') + (d === today ? 'today' : d === iso(new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1)) ? 'tomorrow' : when(d));
+        const sub = smp(p) ? 'Sample, not posted' : !d ? 'No date yet' : (d >= today ? 'Goes out ' : 'Planned for ') + (d === today ? 'today' : d === iso(new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1)) ? 'tomorrow' : when(d));
         const tab = c => { const s = norm(p[c + '_status']), wait = waits(p, c), ok = /^(Approved|Scheduled|Posted)$/.test(s), name = c !== 'graphic' ? NAME[c] : folder(p) ? 'Carousel' : 'Visual'; return wait || ok || s === 'Tweaks Needed' ? `<button type="button" data-p="${c}"${c === k ? ' aria-current="true"' : ''} aria-label="${name}${wait ? '' : ok ? ', approved' : ', change asked'}"><span>${name}</span>${wait ? '' : `<i>${icon(ok ? 'check' : 'pen', 15)}</i>`}</button>` : ''; };
         const words = k === 'title' ? said(p.youtube_title) || said(p.name) : k === 'caption' ? said(p.caption) : '';
         E.box = document.createElement('div'); E.box.className = 'svp-c-host';

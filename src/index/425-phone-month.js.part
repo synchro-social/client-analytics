@@ -1,5 +1,5 @@
 import { CAL_SUPABASE_ANON_KEY, CAL_SUPABASE_URL } from './100-onboarding-staff-controls.js';
-import { CAL_COMPONENTS } from './120-calendar-flags-write-repair.js';
+import { CAL_COMPONENTS, _calIsSample } from './120-calendar-flags-write-repair.js';
 import { _calIsCollabOn, calClientSlug, calState } from './130-calendar-model-cache.js';
 import { _calAddDaysISO, _calAddMonthsISO, _calIsoMondayOf, _calMonthDays } from './132-calendar-dates-ids.js';
 import { loadCalendarPosts } from './150-calendar-hydration-import.js';
@@ -9,7 +9,6 @@ import { svTrialOffCalendar, svTrialOut } from './189-trial-reels-card.js';
 import { marksLoad, setDay, svDayLabel, svDayLabelCan, svDayLabelClient } from './193-calendar-marks.js';
 import { _isClientLink } from './260-production-refresh-boot.js';
 import { SVP_ICON, SVP_MON, svpAll, svpAt, svpCalm, svpEsc, svpGoes, svpHang, svpHere, svpIcon, svpIso, svpOn, svpOne, svpPace, svpPicIn, svpPicUrl, svpSay, svpSheet, svpShown, svpSoft, svpTag, svpToDo, svpToastAt, svpWhen } from './410-phone-base.js';
-import { svpAskAgain, svpAskWhose, svpDayForget, svpDayKeep, svpDaysKept, svpFix, svpLine, svpTrouble, svpTroubleHtml, svpWho } from './413-phone-unsaved.js';
 import { svpDayPick, svpDaySheet, svpName, svpOwnStatus } from './415-phone-edit.js';
 import { _svpCal, svpCalPaint, svpDay, svpSorted, svpTrialWord } from './420-phone-calendar.js';
 import { svpSevDraw, svpSevOn, svpSevPick } from './426-phone-several.js';
@@ -29,7 +28,7 @@ import { svpOnClient, svpPickFirst } from './450-phone-menu.js';
     }
     // A client link also shows the posts that wait for the client; the team sees what the Sheet shows.
     const _svpMonPosts = () => _isClientLink ? calState.posts.filter(p => !svTrialOffCalendar(p) && !_calClientScrapped(p) && (_calIsCollabOn() || _calClientSees(p))) : svpSorted();
-    const _svpNoDate = () => _svpMonPosts().filter(p => !svpDay(p));
+    const _svpNoDate = () => _svpMonPosts().filter(p => !svpDay(p) && !_calIsSample(p));
 
     /* ---- one post or one idea as a row ---- */
     // The status that holds the post back, and whose it is when it is only one part's.
@@ -443,4 +442,4 @@ import { svpOnClient, svpPickFirst } from './450-phone-menu.js';
         _svpDayWords({ key: 'idea:' + r.id, title: 'Change the planned post', un: _svpUnsavedOf('idea:' + r.id), sub: _svpDayName(day), words: title, kind, max, hint, where, yes: 'Save', more: _svpDayAct('move', 'cal', 'Move to another day') + _svpDayAct('drop', 'trash', 'Delete the planned post'), make: { a: 'idea', idea: r.id, day, was },
             act: a => { if (a === 'drop') drop(); else svpDayPick({ day, title: _svpIdeaWords(r).name, sub: 'Pick a day', then: move }); } });
     }
-export { _svpMonSlide, svpDayLook, svpDaySend, svpDaysBusy, svpMonthDay, svpMonthPaint, svpNoDate };
+export { _svpMonSlide, svpMonthDay, svpMonthPaint, svpNoDate };

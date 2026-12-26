@@ -1,11 +1,11 @@
 import { hideToast } from './040-shared-briefs.js';
+import { _calIsSample } from './120-calendar-flags-write-repair.js';
 import { CAL_COLORS, CAL_COLOR_HEX, _calApplyBulkColor, calState } from './130-calendar-model-cache.js';
 import { _calStatusLabel } from './160-calendar-organize-ui.js';
 import { _calArchiveSelected, _calBulkGenerateCaptions, _calCanGenerateCaption, _calCancelBulkCaption } from './180-calendar-native-post-media.js';
 import { PICK_STEPS, _pickDays, _pickFrom, _pickIds, _pickPlan, _pickSetDays, _pickSetStatus, _pickStatuses } from './198-pick-several.js';
 import { _isClientLink } from './260-production-refresh-boot.js';
 import { svpAll, svpAskWho, svpBack, svpEsc, svpOn, svpOne, svpPost, svpRoot, svpSay, svpSheet, svpSkin, svpStopped, svpToastAt, svpWhen } from './410-phone-base.js';
-import { svpWish } from './413-phone-unsaved.js';
 import { svpDayPick } from './415-phone-edit.js';
 import { svpWriteMany, svpWriting } from './417-phone-words.js';
 import { _svpCal, svpCalToast, svpDay, svpSorted } from './420-phone-calendar.js';
@@ -116,14 +116,17 @@ import { svpAskOurs, svpHue, svpRowHtml } from './432-phone-more.js';
         const k = e.target.closest('[data-s]')?.dataset.s, n = _svpSevIds().length;
         if (k === 'done') { const f = _svpSev.step; _svpSevEnd(); return window.svpStep.close(f); }
         if (k === 'status') return _svpSevStatus(n);
-        if (k === 'days') return svpDayPick({ title: n === 1 ? 'Which day?' : 'First day', sub: _svpPosts(n), day: '', then: d => n === 1 ? _svpSevDays(d, 0) : _svpSevSteps(d, n) });
+        if (k === 'days') {
+            const m = _pickIds().filter(id => !_calIsSample(svpPost(id))).length;       // a sample has no day; that it stayed out is said after it (198)
+            return m ? svpDayPick({ title: m === 1 ? 'Which day?' : 'First day', sub: _svpPosts(m), day: '', then: d => m === 1 ? _svpSevDays(d, 0) : _svpSevSteps(d, m) }) : svpSay('A sample has no day');
+        }
         if (k === 'color') return _svpSevColor(n);
         if (k === 'archive') return svpAskOurs(n === 1 ? svpPost(_pickIds()[0]) : null, _calArchiveSelected);
         if (k === 'more') return _svpSevMore(n);
     }
     function _svpSevStatus(n) {
         const ids = _pickIds(), one = _pickStatuses().map(s => [s, _pickPlan(ids, s).go.length]);
-        svpSheet({ label: 'Status', cls: 'svp-sevst', html: `<div class="svp-sh"><div><span class="svp-nm">Status of ${_svpPosts(n)}</span>${one.some(([, go]) => go < n) ? '<small>Posts further along stay as they are</small>' : ''}</div></div><div class="svp-box svp-pick">${one.map(([s, go]) => `<button type="button" class="svp-st" data-v="${svpEsc(s)}" style="${svpSkin(s)}"${go ? '' : ' disabled'}><span>${svpEsc(_calStatusLabel(s))}</span><span>${go ? (go === n ? '' : go + ' of ' + n) : ''}</span></button>`).join('')}</div>`,
+        svpSheet({ label: 'Status', cls: 'svp-sevst', html: `<div class="svp-sh"><div><span class="svp-nm">Status of ${_svpPosts(n)}</span>${one.some(([, go]) => go < n) ? `<small>Posts further along stay as they are${ids.some(id => _calIsSample(svpPost(id))) ? ', and a sample is never posted' : ''}</small>` : ''}</div></div><div class="svp-box svp-pick">${one.map(([s, go]) => `<button type="button" class="svp-st" data-v="${svpEsc(s)}" style="${svpSkin(s)}"${go ? '' : ' disabled'}><span>${svpEsc(_calStatusLabel(s))}</span><span>${go ? (go === n ? '' : go + ' of ' + n) : ''}</span></button>`).join('')}</div>`,
             wire(el, sheet) { el.onclick = e => { const v = e.target.closest('[data-v]:not(:disabled)')?.dataset.v; if (!v || !sheet.open) return; sheet.close(); _pickSetStatus(v); _svpSevLook(); }; } });
     }
     function _svpSevDays(first, step) { _pickFrom(first); _pickSetDays(String(step)); _svpSevLook(); }

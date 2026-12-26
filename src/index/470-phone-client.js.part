@@ -1,6 +1,6 @@
 import { hideToast, svArea, svAreaApi, toggleSyncViewTheme } from './040-shared-briefs.js';
-import { _calComponentsFor, _calNormStatus, _calReadFreshCardStamp } from './120-calendar-flags-write-repair.js';
-import { _calCommentsFor, _calCommentsForView, _calCompLinked, _calIsCollabOn, _calPendingEdits, _calSaveInFlight, _calSetCommentsFor, calClientSlug, calState } from './130-calendar-model-cache.js';
+import { _calIsSample, _calNormStatus, _calReadFreshCardStamp } from './120-calendar-flags-write-repair.js';
+import { _calCommentsFor, _calCommentsForView, _calCompLinked, _calIsCollabOn, _calPendingEdits, _calPostInMonthFilter, _calSaveInFlight, _calSetCommentsFor, calClientSlug, calState } from './130-calendar-model-cache.js';
 import { _calSaveClientFilters, _calSavePrefs } from './134-calendar-prefs-mount.js';
 import { loadCalendarPosts } from './150-calendar-hydration-import.js';
 import { _calClientScrapped, _calClientSees, _calNextBlankId } from './160-calendar-organize-ui.js';
@@ -14,8 +14,7 @@ import { _calCaptionEditOf, _calClientAsked, _calCommentRole, _calCurrentAuthor,
 import { svCarouselFolderOf } from './191-carousel-preview.js';
 import { _calClientScrapAsk, _calClientScrapOffered } from './197-client-scrap.js';
 import { _isClientLink } from './260-production-refresh-boot.js';
-import { SVP_MON, svpAll, svpAsk, svpAt, svpEsc, svpFogOn, svpHere, svpIcon, svpIso, svpOn, svpOne, svpPage, svpPicIn, svpPost, svpReal, svpRoot, svpSay, svpSheet, svpTag, svpToastAt, svpView, svpWhen } from './410-phone-base.js';
-import { SVP_ROOM_YES, svpFix, svpLetGo, svpNoRoom, svpRetry, svpRoom, svpRoomFor, svpTrouble } from './413-phone-unsaved.js';
+import { SVP_MON, svpAll, svpAsk, svpAt, svpEsc, svpFogOn, svpHere, svpIcon, svpIso, svpOn, svpOne, svpPage, svpParts, svpPicIn, svpPost, svpReal, svpRoot, svpSay, svpSheet, svpTag, svpToastAt, svpView, svpWhen } from './410-phone-base.js';
 import { svpDayPick, svpName } from './415-phone-edit.js';
 import { svpDay, svpOut } from './420-phone-calendar.js';
 import { _svpMonSlide } from './425-phone-month.js';
@@ -86,7 +85,7 @@ import { svpChanged, svpReview } from './455-phone-review.js';
         if (st === 'wait' && _calCrqEntry(String(p.id), part)?.kind === 'request') st = 'chg';      // asked already, and kept until the team has it
         return st === 'wait' && _calReviewBlockReason(p, part, 'Approved') ? 'make' : st;      // sent, but there is nothing in it yet
     }
-    const svpCParts = p => ['video', 'graphic', 'caption', 'title'].filter(c => _calComponentsFor(p).includes(c)).map(c => [c, svpCState(p, c)]).filter(x => x[1]);
+    const svpCParts = p => ['video', 'graphic', 'caption', 'title'].filter(c => svpParts(p).includes(c)).map(c => [c, svpCState(p, c)]).filter(x => x[1]);
     const svpCWaits = p => !_calClientScrapped(p) && svpCParts(p).some(x => x[1] === 'wait');
     const svpCMine = () => calState.postsClient && calState.client && calState.postsClient !== calState.client ? [] : calState.posts;
     const svpCByDay = (a, b) => (svpDay(a) || '9999').localeCompare(svpDay(b) || '9999') || (+a.order_index || 0) - (+b.order_index || 0);
@@ -94,6 +93,7 @@ import { svpChanged, svpReview } from './455-phone-review.js';
     const svpCSeen = () => svpCMine().filter(p => { const mine = _calClientSees(p); return !_calClientScrapped(p) && (mine || _calIsCollabOn()); });
     function svpCDay(p) {
         const day = svpDay(p);
+        if (_calIsSample(p)) return 'Sample';
         if (!day) return 'No date yet';
         const d = new Date(), today = svpIso(d), soon = svpIso(new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1, 12));
         return (svpOut(p) ? 'Went out ' : day >= today ? 'Goes out ' : 'Planned for ') + (day === today ? 'today' : day === soon ? 'tomorrow' : svpWhen(day));
@@ -131,7 +131,7 @@ import { svpChanged, svpReview } from './455-phone-review.js';
         }
         // One rule for every screen (170 _calClientPartLocked): what is with the team, new or back again, never shows.
         const as = (part, off) => open[part] ? Object.assign({}, p, { [part + '_status']: 'Client Approval' }) : review ? Object.assign({}, p, off) : p;
-        return { id: pid, post: p, name: svpName(p), sub: svpCDay(p), film: as('video', { asset_url: '' }), pic: as('graphic', { thumbnail_url: '', asset_url: '' }), parts, notes: svpCLost(p) ? '<b class="svp-c-lost">Not sent</b>' : _calHasUnreadNotes(p) ? 'New' : '' };
+        return { id: pid, post: p, name: svpName(p), sub: _calIsSample(p) ? 'Sample, not posted' : svpCDay(p), film: as('video', { asset_url: '' }), pic: as('graphic', { thumbnail_url: '', asset_url: '' }), parts, notes: svpCLost(p) ? '<b class="svp-c-lost">Not sent</b>' : _calHasUnreadNotes(p) ? 'New' : '' };
     }
     // Everything that waits for them, by day; what they answered in this visit stays until they are done.
     function svpCQueue() {
@@ -211,7 +211,7 @@ import { svpChanged, svpReview } from './455-phone-review.js';
         const pen = svpOne('.svp-c-pen', box), may = part === 'caption' && p && svpCMayWrite(p);
         if (!may) pen?.remove(); else if (!pen) svpOne('.svp-rvs', box).insertAdjacentHTML('beforeend', `<button type="button" class="svp-c-pen" data-c="pen" data-id="${svpEsc(pid)}">${svpIcon('pen', 20)}Change the caption</button>`);
     }
-    const svpCMayWrite = p => svpCState(p, 'caption') === 'wait' || (!svpCOnReview() && _calIsCollabOn() && _calClientMayEditText(p.id, 'caption'));
+    const svpCMayWrite = p => !_calIsSample(p) && (svpCState(p, 'caption') === 'wait' || !svpCOnReview() && _calIsCollabOn() && _calClientMayEditText(p.id, 'caption'));
     const svpCMoved = (p, words, over, gone) => svpAsk({ title: svpCState(p, 'caption') === 'ok' ? 'This caption is approved already' : 'Your team changed this post', text: 'So your caption was not saved. Your words are still here. Send them to your team as a message?', yes: 'Send my words', no: 'Not now', act() { if (!svpPost(p.id)) return gone(); svpCNote(p.id, 'caption', 'I would write the caption like this:\n\n' + words().trim(), true); over('Your words go to your team as a message'); } });
     // The same for one that had waited for the internet (413). Their words stay in the box they were written in.
     function svpCTaken(pid, words) {
@@ -498,9 +498,10 @@ import { svpChanged, svpReview } from './455-phone-review.js';
             const day = svpAt(_svpC.day), its = on(_svpC.day, here.filter(p => svpDay(p) === _svpC.day));
             items = [head('hd', `${['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'][day.getDay()]} ${day.getDate()} ${SVP_MON[day.getMonth()]}`, its.length ? '' : 'Nothing on this day')].concat(its);
         } else items = on('', here);
-        const loose = feed.filter(p => !svpDay(p)).sort(svpCByDay), trials = all.filter(p => svTrialOffCalendar(p));
+        const loose = feed.filter(p => !svpDay(p) && !_calIsSample(p)).sort(svpCByDay), samples = grid ? [] : feed.filter(p => _calIsSample(p) && _calPostInMonthFilter(p, month)).sort(svpCByDay), trials = all.filter(p => svTrialOffCalendar(p));
         put(say, items.length ? '' : `<div class="svp-say"><b>Nothing in ${SVP_MON[d.getMonth()]} yet</b>${feed.length ? 'Your posts show up here when they have a day.' : 'Your posts show up here when they are ready.'}</div>`);
         if (loose.length) items.push(head('hl', 'No date yet'), ...loose.map(post));
+        if (samples.length) items.push(head('hs', 'Samples', 'You review these like a post. They are never posted.'), ...samples.map(post));
         if (trials.length) items.push(head('ht', 'Trial only', 'These are shown to people who do not follow you yet. They never go on your feed.'), ...trials.map(post));
         if (_calIsCollabOn()) items.push(['new', '<button type="button" class="svp-main2" data-c="new">Suggest a post</button>']);
         svpCRows(rows, items);
@@ -662,4 +663,3 @@ import { svpChanged, svpReview } from './455-phone-review.js';
             else if (a === 'again') { svpAll('.svp-stale', _svpC.root).forEach(x => { x.hidden = true; }); loadCalendarPosts({ background: !!calState.posts.length, skipCache: true }); svpCPaint(); }
         });
     }
-export { svpCTaken };

@@ -1,4 +1,4 @@
-import { _calComponentsFor, _calNormStatus, _writeUiNativeId } from './120-calendar-flags-write-repair.js';
+import { _calComponentsFor, _calIsSample, _calNormStatus, _writeUiNativeId } from './120-calendar-flags-write-repair.js';
 import { _calCommentsFor, _calCommentsForView, _calCompLinked, _calMsgAudience, _calMsgIsTweak, calClientSlug, calState } from './130-calendar-model-cache.js';
 import { _svDraftFields, _svDraftRead, _svDraftSave } from './131-core-html.js';
 import { _calStatusLabel } from './160-calendar-organize-ui.js';
@@ -14,7 +14,6 @@ import { _prodCanonicalCommentGate, _prodCardCommentsPending, _prodProjectCanoni
 import { _isClientLink } from './260-production-refresh-boot.js';
 import { _msgCanUse, _msgMark, _msgPaintCounts, _msgState } from './326-core-messages-inbox.js';
 import { svpAll, svpAsk, svpCalm, svpEsc, svpHere, svpIcon, svpOn, svpOne, svpPage, svpPost, svpSay, svpSheet, svpSkin, svpSoft } from './410-phone-base.js';
-import { svpLanded, svpNoRoom, svpTrouble } from './413-phone-unsaved.js';
 import { svpName, svpOwnStatus, svpSetStatus } from './415-phone-edit.js';
     /* THE NEW PHONE INTERFACE: the notes of a post. What still has to change first, then the notes, then what is done.
        How a note looks and the box to write in are shared with Messages (445). Everything is saved by the notes' own
@@ -341,7 +340,7 @@ import { svpName, svpOwnStatus, svpSetStatus } from './415-phone-edit.js';
             hint = _isClientLink ? '' : toClient ? `The client reads this.${svpToSlack(p, t.comp) ? ' The team gets it in Slack too.' : ''}` : svpToSlack(p, t?.comp) ? 'Team only. They get it in Slack.' : 'Team only.';
             end = b('send', _isClientLink ? 'Send' : toClient ? 'Send to the client' : 'Send to the team', true, !words);
         } else {
-            const comps = _calComposeCompsFor(p), letter = c => c === 'video' ? svTrialNotesLetter(p) : svTrialNotesFilter(p), st = _calNormStatus(p[N.comp + '_status'] || '');
+            const comps = _calComposeCompsFor(p).filter(c => c !== 'caption' || !_calIsSample(p)), letter = c => c === 'video' ? svTrialNotesLetter(p) : svTrialNotesFilter(p), st = _calNormStatus(p[N.comp + '_status'] || '');
             if (!comps.includes(N.comp)) N.comp = comps[0];
             top = seg('comp', N.comp, comps.map(c => [c, COMP_LABELS[c] + (letter(c) ? ' ' + letter(c) : '')]));
             if (_isClientLink) {

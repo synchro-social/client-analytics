@@ -12,8 +12,7 @@ import { _arxOpen } from './186-archived-restore.js';
 import { _prodOpenTeamView, _prodSetView } from './250-production-controls-data.js';
 import { _isClientLink } from './260-production-refresh-boot.js';
 import { _sxrCopyShareLink, _sxrToggleSelectMode, sxrState } from './270-samples-model.js';
-import { SVP_MON, _svpRoute, svpEsc, svpGoAdmin, svpHang, svpHead, svpIcon, svpOn, svpPost, svpPull, svpRoot, svpSay, svpSettle, svpSheet } from './410-phone-base.js';
-import { svpSaidWhy, svpTrouble } from './413-phone-unsaved.js';
+import { SVP_MON, _svpRoute, svpAsk, svpEsc, svpGoAdmin, svpHang, svpHead, svpIcon, svpOn, svpPost, svpPull, svpRoot, svpSay, svpSettle, svpSheet } from './410-phone-base.js';
 import { svpHold, svpRowHtml } from './432-phone-more.js';
 import { svpCan } from './450-phone-menu.js';
     /* THE NEW PHONE INTERFACE: the pages the old app still draws, between the new header and the new bar. Their look is all
@@ -227,6 +226,12 @@ import { svpCan } from './450-phone-menu.js';
     });
     window.svpTeamSign = team => svpIcon({ video: 'video', graphics: 'graphic' }[team] || 'layers', 22);
     // Samples, the three dots: what you do with samples. Look and colours are in Settings, the rest is in the menu.
+    // The + of the old Samples page (270) speaks of the + of the calendar: that is on the computer. Here an own post is made one.
+    window.svpHear.push((kind, d) => {
+        if (kind !== 'ask' || d.title !== 'Samples are made in the calendar now') return false;
+        svpAsk({ title: d.title, text: 'Open a post there, tap its day, then "Make it a sample". New posts are made on a computer.', yes: d.yes, act: d.run });
+        return true;
+    });
     window.svpSamplesMore = () => {
         if (!window.svPhoneNew?.() || _isClientLink || !sxrState.client) return false;
         const act = { select: () => { _sxrToggleSelectMode(); _svpOldLook(); }, share: () => _sxrCopyShareLink(), notify: () => { notifyClientOpen('samples'); const d = document.getElementById('notifyClientDialog'); svpHold(() => !!d?.open, () => d.close()); }, archived: () => _arxOpen('sxr') };

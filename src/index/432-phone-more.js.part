@@ -1,6 +1,6 @@
 import { dismissConfirm, hideToast } from './040-shared-briefs.js';
 import { _syncviewStaffCan } from './100-onboarding-staff-controls.js';
-import { CAL_COMPONENTS, CAL_REVIEW_COMPONENTS, CAL_STATUSES } from './120-calendar-flags-write-repair.js';
+import { CAL_COMPONENTS, CAL_REVIEW_COMPONENTS, CAL_STATUSES, _calIsSample } from './120-calendar-flags-write-repair.js';
 import { CAL_COLORS, CAL_COLOR_HEX, CAL_PLATFORM_BY_KEY, _calPendingEdits, _calPostColor, _calPostPlatforms, _calSetCardColor, calState } from './130-calendar-model-cache.js';
 import { _calSendKasperUrgentSlack, _calSendUrgentSlack, _calShowKasperUrgent, _calUrgentSentForCurrentRound } from './140-calendar-legacy-outbox.js';
 import { _calIsFrameLink, _calLinkLabel, _calRenderBody, _calStatusLabel } from './160-calendar-organize-ui.js';
@@ -16,8 +16,7 @@ import { svWhoWaits } from './199-who-has-it.js';
 import { _isClientLink } from './260-production-refresh-boot.js';
 import { svpAll, svpAsk, svpEsc, svpFogOn, svpIcon, svpOne, svpPage, svpPost, svpSay, svpSheet, svpSkin } from './410-phone-base.js';
 import { svpUrl } from './412-phone-player.js';
-import { svpBackOn, svpInLine, svpKeepEdit, svpKeepNow, svpLanded, svpStart, svpStay, svpUndoRefused, svpVersionWish, svpWish } from './413-phone-unsaved.js';
-import { SVP_FIELD, SVP_LOUD, SVP_STAMPS, svpAnswer, svpName, svpOwnStatus, svpText, svpVersionText } from './415-phone-edit.js';
+import { SVP_FIELD, SVP_LOUD, SVP_STAMPS, svpAnswer, svpFor, svpName, svpOwnStatus, svpText, svpVersionText } from './415-phone-edit.js';
 import { svpVersions } from './420-phone-calendar.js';
 import { _svpArchiving, _svpVer } from './430-phone-post.js';
 import { svpPlatforms, svpWorkFiles } from './434-phone-extras.js';
@@ -46,7 +45,7 @@ import { svpPlatforms, svpWorkFiles } from './434-phone-extras.js';
         const p = svpPost(pid);
         if (!p || _isClientLink) return;
         _svpArchiving.delete(String(pid));
-        const own = svpOwnStatus(p), ver = _svpVer(p), video = svpUrl((ver || svTrialShownFiles(p) || p)[ver ? 'frame_url' : 'asset_url']), thumb = svpUrl(ver ? ver.effective?.thumbnail_url ?? ver.thumbnail_url : p.thumbnail_url), cta = (ver && !ver.on_card ? svpVersionWish(p, ver, 'cta') : svpWish(p, 'cta')).trim(), L = ver ? ' ' + ver.letter : '', color = svpWish(p, 'color', _calPostColor(p)), alt = String(p.caption_alt || '').trim();
+        const own = svpOwnStatus(p), ver = _svpVer(p), video = svpUrl((ver || svTrialShownFiles(p) || p)[ver ? 'frame_url' : 'asset_url']), thumb = svpUrl(ver ? ver.effective?.thumbnail_url ?? ver.thumbnail_url : p.thumbnail_url), cta = (ver && !ver.on_card ? svpVersionWish(p, ver, 'cta') : svpWish(p, 'cta')).trim(), L = ver ? ' ' + ver.letter : '', color = svpWish(p, 'color', _calPostColor(p)), alt = String(p.caption_alt || '').trim(), smp = _calIsSample(p);       // a sample is never posted
         const where = u => _calIsFrameLink(u) ? 'Frame.io' : _calLinkLabel(u);
         const told = k => _calUrgentSentForCurrentRound(p, k), ping = _calShowUrgent(p, 'video'), kasper = CAL_REVIEW_COMPONENTS.some(c => _calShowKasperUrgent(p, c));
         const tile = (tag, a, icon, words) => `<${tag} data-a="${a}">${svpIcon(icon, 26)}<span>${words}</span></${tag.split(' ')[0]}>`;
@@ -57,11 +56,11 @@ import { svpPlatforms, svpWorkFiles } from './434-phone-extras.js';
             ${kasper ? svpRowHtml('kasper', 'bolt', told('kasper') ? 'Kasper was told it is urgent' : 'Tell Kasper it is urgent', '', told('kasper') ? 'is-off' : '') : ''}
             ${_trlShape(p)?.enabled ? svpRowHtml('trial', 'flask', 'Trial versions', own ? '' : String(svpVersions(p).length || '')) : ''}
             ${svpRowHtml('files', 'folder', 'Work and files')}
-            ${svpRowHtml('where', 'globe', 'Platforms', _calPostPlatforms(p).map(k => CAL_PLATFORM_BY_KEY[k]?.label).filter(Boolean).join(', '))}
+            ${smp ? '' : svpRowHtml('where', 'globe', 'Platforms', _calPostPlatforms(p).map(k => CAL_PLATFORM_BY_KEY[k]?.label).filter(Boolean).join(', '))}
             ${svpRowHtml('asset_url', 'video', `Video${L} link`, video ? where(video) : 'Add it')}
             ${svpRowHtml('thumbnail_url', 'graphic', `Thumbnail${L} link`, thumb ? where(thumb) : 'Add it')}
-            ${cta ? '' : svpRowHtml('cta', 'horn', 'Call to action' + L, 'Add it')}
-            ${alt ? svpRowHtml('caption_alt', 'caption', 'Second caption') : ''}
+            ${cta || smp ? '' : svpRowHtml('cta', 'horn', 'Call to action' + L, 'Add it')}
+            ${alt && !smp ? svpRowHtml('caption_alt', 'caption', 'Second caption') : ''}
             <div class="svp-row svp-colors" role="radiogroup" aria-label="Colour">${svpIcon('drop')}<span>Colour</span>${['', ...CAL_COLORS].map(c => `<button type="button" role="radio" data-color="${c}" aria-checked="${c === color}" aria-label="${svpHue(c)}"${c ? ` style="--c:${CAL_COLOR_HEX[c]}"` : ''}></button>`).join('')}</div>
             ${svpRowHtml('archive', 'box', 'Archive')}</div>`,
             wire(el, sheet) {
@@ -204,7 +203,7 @@ import { svpPlatforms, svpWorkFiles } from './434-phone-extras.js';
     /* ---- one status for every part ---- */
     function svpSetAll(pid) {
         const p = svpPost(pid);
-        const list = svAlfredStatusList(CAL_STATUSES).map(s => `<button type="button" class="svp-st" data-s="${svpEsc(s)}" style="${svpSkin(s)}"><span style="margin:0">${svpEsc(_calStatusLabel(s))}</span></button>`).join('');
+        const list = svpFor(p, svAlfredStatusList(CAL_STATUSES)).map(s => `<button type="button" class="svp-st" data-s="${svpEsc(s)}" style="${svpSkin(s)}"><span style="margin:0">${svpEsc(_calStatusLabel(s))}</span></button>`).join('');
         svpSheet({ label: 'Set all statuses', post: p, html: `<div class="svp-sh"><span>Set all statuses</span></div><div class="svp-box svp-pick">${list}</div>`,
             wire(el, sheet) {
                 let done = false;

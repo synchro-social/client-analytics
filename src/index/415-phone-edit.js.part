@@ -1,16 +1,16 @@
-import { CAL_STATUSES, CAL_TITLE_STATUSES, _calNormStatus } from './120-calendar-flags-write-repair.js';
+import { CAL_STATUSES, CAL_TITLE_STATUSES, _calIsSample, _calNormStatus } from './120-calendar-flags-write-repair.js';
 import { _calAltCapPlatKey, _calCompLinked, _calPendingEdits, _calSaveInFlight, calClientSlug, calState } from './130-calendar-model-cache.js';
 import { _calMovePostToDate, _calRenderBody, _calStatusLabel, _calVideoIsBots } from './160-calendar-organize-ui.js';
-import { _calConflicts, _calFlushCardSave, _calIsAlfredBlock, _calNoteEditBase, _calOnFieldBlur, _calOnFieldInput, _calReviewBlockReason, _calStageStatuses, _calStatusPick, _calUnsentFields } from './170-calendar-links-status.js';
+import { CAL_NOT_FOR_SAMPLES, _calConflicts, _calFlushCardSave, _calIsAlfredBlock, _calNoteEditBase, _calOnFieldBlur, _calOnFieldInput, _calReviewBlockReason, _calSampleAsk, _calStageStatuses, _calStatusPick, _calUnsentFields } from './170-calendar-links-status.js';
 import { COMP_LABELS } from './180-calendar-native-post-media.js';
-import { svAlfredStatusList } from './188-review-stage-switch.js';
+import { svAlfredStatusList, svCalSamplesOn } from './188-review-stage-switch.js';
 import { TRL_ERRORS, TRL_STATUS_REVIEW, _trlFind, _trlFollowed, _trlInherits, _trlPartWord, _trlShape, _trlStatusPickOn, _trlStatusWords, _trlTextPut, _trlTextState, svTrialOffCalendar, svTrialPartPick, svTrialRouted, svTrialVersionsCarryStatus } from './189-trial-reels-card.js';
 import { svTweakKeep, svTweakWords } from './199-ask-tweak.js';
 import { svWhoName, svWhoWaits } from './199-who-has-it.js';
 import { SVP_MON, svpAll, svpAt, svpEsc, svpFogOn, svpIcon, svpIso, svpOn, svpOne, svpPage, svpPost, svpSay, svpSheet, svpSkin, svpWhen } from './410-phone-base.js';
 import { svpUrl } from './412-phone-player.js';
-import { svpAskSend, svpBackOn, svpBefore, svpClash, svpFix, svpHearSave, svpInLine, svpKeepEdit, svpKeepNow, svpLanded, svpLetGo, svpOf, svpStart, svpStay, svpTrouble, svpTurn, svpUndoRefused, svpUnsaved, svpVerKey, svpVersionSave, svpWish, svpWrittenDown } from './413-phone-unsaved.js';
 import { svpWriteBar } from './417-phone-words.js';
+import { svpAskOurs } from './432-phone-more.js';
 import { svpOnClient } from './450-phone-menu.js';
 import { svpAskChange } from './455-phone-review.js';
 import { svpRvKept } from './460-phone-kasper.js';
@@ -22,6 +22,7 @@ import { svpRvKept } from './460-phone-kasper.js';
     const svpDrawn = () => new Promise(r => requestAnimationFrame(() => setTimeout(r, 0)));
     const svpName = p => String(p?.name || '').trim() || 'Untitled';
     const svpOwnStatus = p => !svTrialVersionsCarryStatus(p);
+    const svpFor = (p, list) => _calIsSample(p) ? list.filter(s => !CAL_NOT_FOR_SAMPLES.includes(s)) : list;       // the statuses this one can have (170)
 
     /* ---- status ---- */
     const SVP_LOUD = ['Tweaks Needed', 'For SMM Approval'];
@@ -60,11 +61,11 @@ import { svpRvKept } from './460-phone-kasper.js';
         const word = COMP_LABELS[comp].toLowerCase();
         if (!_calCompLinked(p, comp)) return svpSay(`The ${word} has no task yet, so its status can't change`);
         // Nobody started it (199): nothing is ticked, and In Progress is a real choice.
-        const at = _calNormStatus(p[comp + '_status']), cur = svWhoWaits(p, comp) ? 'To do' : at, base = comp === 'title' ? CAL_TITLE_STATUSES : svAlfredStatusList(CAL_STATUSES, comp, comp === 'video' && _calVideoIsBots(p, null) === true);
+        const at = _calNormStatus(p[comp + '_status']), cur = svWhoWaits(p, comp) ? 'To do' : at, base = comp === 'title' ? CAL_TITLE_STATUSES : svAlfredStatusList(CAL_STATUSES, comp, comp === 'video' && _calVideoIsBots(p, null) === true), own = svpFor(p, base);
         const ask = cur !== 'Tweaks Needed' && !svTrialRouted(p);
         if (ask) svWhoName(p, comp);       // on its way before the question that names the person
         _svpPickStatus({ icon: comp, title: COMP_LABELS[comp], word, post: p, cur, loud: comp === 'video' || comp === 'graphic', pick: s => s === 'Tweaks Needed' && ask ? svpAskTweak(pid, comp) : svpSetStatus(pid, comp, s), same: () => svpStay(pid, { [comp + '_status']: cur }),
-            list: (base.includes(at) ? base : [at, ...base]).map(s => { const why = _calReviewBlockReason(p, comp, s); const asks = _calIsAlfredBlock(why); return { s, asks: asks || !why && ask && s === 'Tweaks Needed', why: asks ? '' : why }; }) });
+            list: (own.includes(at) ? own : [at, ...own]).map(s => { const why = _calReviewBlockReason(p, comp, s); const asks = _calIsAlfredBlock(why); return { s, asks: asks || !why && ask && s === 'Tweaks Needed', why: asks ? '' : why }; }) });
     }
     /* "Tweaks needed" asks what should change (199-ask-tweak, the same question as on a computer). What is typed is kept over
        a reload too; once it is sent, 413 keeps it until the words and the status are in. */
@@ -136,16 +137,29 @@ import { svpRvKept } from './460-phone-kasper.js';
     function svpDaySheet(pid) {
         const p = svpPost(pid);
         if (!p) return;
-        if (svpClash(pid).scheduled_date) return svpFix(pid);
-        svpDayPick({ post: p, day: svpWish(p, 'scheduled_date').slice(0, 10), sub: 'Pick a day', off: p.scheduled_date ? 'Remove the date' : '', taken: q => String(q.id) !== String(pid), now: true, then: iso => svpSetDay(pid, iso) });
+        const two = svpClash(pid);
+        if (two.scheduled_date || two.sample) return svpFix(pid);
+        if (_calIsSample(p)) return svpSample(pid, false);
+        svpDayPick({ post: p, sample: svCalSamplesOn() ? () => svpSample(pid, true) : null, day: svpWish(p, 'scheduled_date').slice(0, 10), sub: 'Pick a day', off: p.scheduled_date ? 'Remove the date' : '', taken: q => String(q.id) !== String(pid), now: true, then: iso => svpSetDay(pid, iso) });
     }
+    // The mark on and off (170 asks, checks that nothing is booked, and saves it with the day and the caption's status).
+    function svpSample(pid, on) {
+        const p = svpPost(pid);
+        if (p) svpAskOurs(p, () => _calSampleAsk(p.id, on));
+    }
+    // Why it stays a post: in one small message of ours.
+    window.svpHear.push((kind, d) => {
+        if (kind !== 'ask' || !d.only || !/^(This one cannot be a sample|Nothing was changed)$/.test(d.title)) return false;
+        svpSay(/^T/.test(d.title) ? d.title + '. ' + d.msg : navigator.onLine === false ? 'No internet, so nothing was changed' : 'Nothing was changed. Try again in a moment.', '', null, 5000);
+        return true;
+    });
     let _svpDayNew = null;      // the sheet of days on show, for a day that turns
     /* Any day: then(iso) gets it, '' for the button that removes it. now: in the tap itself, before the sheet closes. */
-    function svpDayPick({ post, day, title, sub = '', off = '', taken, now, then }) {
+    function svpDayPick({ post, day, title, sub = '', off = '', taken, now, then, sample }) {
         const c = svpAt(day || svpIso(new Date()));
         c.setDate(1);
         const has = new Set(calState.posts.filter(q => q.scheduled_date && !svTrialOffCalendar(q) && (!taken || taken(q))).map(q => String(q.scheduled_date).slice(0, 10)));
-        svpSheet({ label: sub || 'Pick a day', post, cls: 'svp-dayc', html: `<div class="svp-sh">${post ? '<span class="svp-pic"></span>' : ''}<div><span class="svp-nm">${svpEsc(title || svpName(post))}</span><small>${svpEsc(sub)}</small></div></div><div class="svp-box"><div class="svp-mon"><span></span><button type="button" aria-label="Month before">${svpIcon('left')}</button><button type="button" aria-label="Month after">${svpIcon('right')}</button></div><div class="svp-days"></div>${off ? `<button type="button" class="svp-off">${svpEsc(off)}</button>` : ''}</div>`,
+        svpSheet({ label: sub || 'Pick a day', post, cls: 'svp-dayc', html: `<div class="svp-sh">${post ? '<span class="svp-pic"></span>' : ''}<div><span class="svp-nm">${svpEsc(title || svpName(post))}</span><small>${svpEsc(sub)}</small></div></div><div class="svp-box"><div class="svp-mon"><span></span><button type="button" aria-label="Month before">${svpIcon('left')}</button><button type="button" aria-label="Month after">${svpIcon('right')}</button></div><div class="svp-days"></div>${off ? `<button type="button" class="svp-off">${svpEsc(off)}</button>` : ''}${sample ? '<button type="button" class="svp-off is-smp">Make it a sample</button>' : ''}</div>`,
             wire(el, sheet) {
                 let done = false;
                 const days = svpOne('.svp-days', el), draw = () => {
@@ -168,8 +182,9 @@ import { svpRvKept } from './460-phone-kasper.js';
                     if (now && iso !== day) then(iso);
                 };
                 days.onclick = e => { const b = e.target.closest('[data-d]'); if (b) pick(b.dataset.d, b); };
-                const o = svpOne('.svp-off', el);
+                const o = svpOne('.svp-off:not(.is-smp)', el), smp = svpOne('.is-smp', el);
                 if (o) o.onclick = () => pick('');
+                if (smp) smp.onclick = () => { if (done) return; done = true; sheet.close(); sample(); };
             } });
     }
     async function svpSetDay(pid, iso) {
@@ -280,4 +295,4 @@ import { svpRvKept } from './460-phone-kasper.js';
     let _svpAnswer = null;
     const svpAnswer = fn => { _svpAnswer = fn; };
     window.svpHear.push((kind, d) => kind === 'ask' && _svpAnswer?.(d) === true);
-export { SVP_FIELD, SVP_LOUD, SVP_STAMPS, svpAnswer, svpDayPick, svpDaySheet, svpDrawn, svpName, svpOwnStatus, svpSetStatus, svpStatusSheet, svpText, svpVersionStatus, svpVersionText };
+export { SVP_FIELD, SVP_LOUD, SVP_STAMPS, svpAnswer, svpDayPick, svpDaySheet, svpFor, svpName, svpOwnStatus, svpSetStatus, svpStatusSheet, svpText, svpVersionStatus, svpVersionText };

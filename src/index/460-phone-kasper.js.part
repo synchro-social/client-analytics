@@ -1,5 +1,5 @@
 import { _toastEl, showNotify } from './040-shared-briefs.js';
-import { _calComponentsFor, _calIsSample, _calNormStatus, _calReadFreshCardStamp, _writeUiForgetNote, _writeUiPrincipalKey, _writeUiTab, _writeUiTabNames } from './120-calendar-flags-write-repair.js';
+import { _calIsSample, _calNormStatus, _calReadFreshCardStamp, _writeUiForgetNote, _writeUiPrincipalKey, _writeUiTab, _writeUiTabNames } from './120-calendar-flags-write-repair.js';
 import { _calCommentsFor, _calCompLinked, _calMsgIsTweak, _calPendingEdits, _calSaveInFlight, _calSetFocusRequest, calClientSlug, calState } from './130-calendar-model-cache.js';
 import { _calKasperUrgentActive, _calKasperUrgentStamp } from './140-calendar-legacy-outbox.js';
 import { loadCalendarPosts } from './150-calendar-hydration-import.js';
@@ -15,8 +15,7 @@ import { _sxrCommentsFor, _sxrMsgIsTweak } from './280-samples-cards-notes.js';
 import { _sxrKasperAddCommentComp, _sxrKasperApproveAfterTweaksComp, _sxrKasperApproveComp, _sxrKasperClose, _sxrKasperDismiss, _sxrKasperLoadQueue, _sxrKasperReadFresh, _sxrKasperRequestTweakComp, _sxrKasperSendUrgentSlack, _sxrKasperState, _sxrKasperUndecidedComps, _writeUiResumeSourceRepairs } from './290-samples-writes-review.js';
 import { KASPER_FRESH_COLUMNS, _kasperFreshDrawn, _kasperPaintReview, _kasperReloadReview, _kasperSamplesMerged, _kasperState } from './305-core-kasper-shared.js';
 import { KASPER_UNDO_LANDS_MS, _kasperNotTheirs, _kasperPartSame, _kasperPartSeen, _kasperPressDone, _kasperPressKeep, _kasperPressWrite, _kasperScrapWaits } from './306-core-kasper-presses.js';
-import { svpAll, svpAsk, svpEsc, svpGo, svpHead, svpHere, svpIcon, svpIso, svpMove, svpOn, svpOne, svpPage, svpPicIn, svpPost, svpRoot, svpSay, svpSheet, svpTag, svpToDo, svpToastAt, svpView, svpWhen } from './410-phone-base.js';
-import { SVP_ROOM_YES, svpHearSave, svpNoRoom, svpRoom, svpRoomFor } from './413-phone-unsaved.js';
+import { svpAll, svpAsk, svpEsc, svpGo, svpHead, svpHere, svpIcon, svpIso, svpMove, svpOn, svpOne, svpPage, svpParts, svpPicIn, svpPost, svpRoot, svpSay, svpSheet, svpTag, svpToDo, svpToastAt, svpView, svpWhen } from './410-phone-base.js';
 import { svpName, svpSetStatus, svpText } from './415-phone-edit.js';
 import { svpOpen } from './430-phone-post.js';
 import { svpNotes } from './435-phone-notes.js';
@@ -67,7 +66,7 @@ import { svpChanged, svpReview } from './455-phone-review.js';
     const _SVP_KON = ['Client Approval', 'Approved', 'Scheduled', 'Posted'];
     function _svpKParts(it, sent) {
         const p = it.post, id = svpKId(it), had = _svpK.had[id] || (_svpK.had[id] = new Set());
-        const comps = it._sxr ? ['video', 'graphic'] : _calComponentsFor(p), on = it._sxr ? comps : _kasperPanelComps(p);
+        const comps = it._sxr ? ['video', 'graphic'] : svpParts(p), on = it._sxr ? comps : _kasperPanelComps(p);
         const after = new Set(String(p.kasper_approved_after_tweaks || '').split(',').map(s => s.trim()));
         return comps.map(c => {
             const s = _calNormStatus(p[c + '_status'] || ''), asked = s === 'Tweaks Needed', his = on.includes(c) || had.has(c);
@@ -102,7 +101,7 @@ import { svpChanged, svpReview } from './455-phone-review.js';
         // Only when a part he asked something on is waiting again, not because he just approved another part of it.
         return window._kasperReturnInfo?.(it)?.back.some(c => _svpKNotesOf(it, c).some(m => m.role === 'kasper')) ? 'Back after changes' : '';
     }
-    const _svpKItem = (it, sent) => ({ id: svpKId(it), post: it.post, name: svpName(it.post), sub: [it.client || it.post.client, _svpKSmp(it) ? 'Sample' : '', _svpKFlag(it)].filter(Boolean).join(', '), parts: _svpKParts(it, sent), notes: ['video', 'graphic', 'caption', 'title'].reduce((n, c) => n + _svpKNotesOf(it, c).length, 0) });
+    const _svpKItem = (it, sent) => ({ id: svpKId(it), post: it.post, name: svpName(it.post), sub: [_svpKSmp(it) ? 'Sample' : '', it.client || it.post.client, _svpKFlag(it)].filter(Boolean).join(', '), parts: _svpKParts(it, sent), notes: ['video', 'graphic', 'caption', 'title'].reduce((n, c) => n + _svpKNotesOf(it, c).length, 0) });
 
     /* ---- his answers ---- */
     const _svpKWait = ms => new Promise(r => setTimeout(r, ms));
@@ -504,7 +503,7 @@ import { svpChanged, svpReview } from './455-phone-review.js';
 
     /* ---- the list ---- */
     // tag: what a post outside the list waits for now, in the colour of that status.
-    const _svpKAt = it => { const at = c => _calNormStatus(it.post[c + '_status'] || ''), comps = _calComponentsFor(it.post), of = comps.map(at).filter(s => s && s !== 'N/A'), s = ['Tweaks Needed', 'In Progress', 'For SMM Approval', 'Kasper Approval', 'Alfred Review', 'Client Approval'].find(x => of.includes(x)) || of[0], word = s === 'In Progress' && svpToDo(it.post, comps.filter(c => at(c) === s)) ? 'To do' : s; return s ? svpTag(_calStatusLabel(word), word) : ''; };
+    const _svpKAt = it => { const at = c => _calNormStatus(it.post[c + '_status'] || ''), comps = svpParts(it.post), of = comps.map(at).filter(s => s && s !== 'N/A'), s = ['Tweaks Needed', 'In Progress', 'For SMM Approval', 'Kasper Approval', 'Alfred Review', 'Client Approval'].find(x => of.includes(x)) || of[0], word = s === 'In Progress' && svpToDo(it.post, comps.filter(c => at(c) === s)) ? 'To do' : s; return s ? svpTag(_calStatusLabel(word), word) : ''; };
     const _svpKRow = (it, words, tag = '') => `<button type="button" class="svp-krow" data-id="${svpEsc(svpKId(it))}"><span class="svp-pic"></span><span><b>${svpEsc(svpName(it.post))}</b><small>${svpEsc(words)}</small>${tag}</span>${_svpKFlag(it) ? svpTag(_svpKFlag(it).replace('Back after changes', 'New version'), _calKasperUrgentActive(it.post) ? 'Tweaks Needed' : 'Kasper Approval') : ''}</button>`;
     function _svpKPaint() {
         const v = _svpK.root, S = _kasperState;
@@ -614,7 +613,7 @@ import { svpChanged, svpReview } from './455-phone-review.js';
        the Calendar as svpSmmReview() or svpSmmReview(pid). window.__svPhoneReview tells _calReviewMode (180) that a
        staff review is on screen: without it an approval would count as the client's own. ---- */
     const _SVP_SMMTO = { 'Kasper Approval': 'Send to Kasper', 'Alfred Review': 'Send to Alfred', 'Client Approval': 'Send to the client', Approved: 'Approve' };
-    const svpSmmWaits = p => _calHasMedia(p) && !_calComponentsFor(p).some(c => svTrialV2Waits(p, c, 'smm') !== null) && _calComponentsFor(p).some(c => _calNormStatus(p[c + '_status'] || '') === 'For SMM Approval');
+    const svpSmmWaits = p => _calHasMedia(p) && !svpParts(p).some(c => svTrialV2Waits(p, c, 'smm') !== null) && svpParts(p).some(c => _calNormStatus(p[c + '_status'] || '') === 'For SMM Approval');
     const svpSmmList = () => calState.posts.filter(svpSmmWaits).sort((a, b) => (String(a.scheduled_date || '').slice(0, 10) || '9999').localeCompare(String(b.scheduled_date || '').slice(0, 10) || '9999') || (+a.order_index || 0) - (+b.order_index || 0));
     /* Her answers are saved by the page she pressed them on (190). One that a reload cut off is not sent behind her back:
        she is told as soon as this client's calendar is open again. A change also keeps its words in its box. */
@@ -700,7 +699,7 @@ import { svpChanged, svpReview } from './455-phone-review.js';
         const to = {}, best = (p, c) => to[key(p.id, c)] || (to[key(p.id, c)] = _calResolveDestRecommend(p, c)), other = d => d === 'client' ? 'kasper' : 'client';
         const word = (p, c, d) => _SVP_SMMTO[_calSmmApproveTo(d, p[c + '_status'], p)] || 'Approve';
         const none = (p, c) => (c === 'caption' || c === 'title') && !_calCompHasContent(p, c);
-        const parts = p => _calComponentsFor(p).map(c => {
+        const parts = p => svpParts(p).map(c => {
             const s = _calNormStatus(p[c + '_status'] || ''), st = s === 'For SMM Approval' ? 'wait' : s === 'Tweaks Needed' ? 'chg' : ['Alfred Review', 'Kasper Approval', ..._SVP_KON].includes(s) ? 'ok' : '';
             if (!st) return null;
             const part = { key: c, st, yes: none(p, c) ? `Write the ${COMP_LABELS[c].toLowerCase()}` : word(p, c, best(p, c)) };
@@ -740,7 +739,7 @@ import { svpChanged, svpReview } from './455-phone-review.js';
         const waits = () => { const have = svpSmmList(), ids = new Set(have.map(p => String(p.id))); return have.concat(calState.posts.filter(p => touched.has(String(p.id)) && !ids.has(String(p.id)))); };
         _svpSmm = svpReview({
             at, part, look: 'full', back: { review: 'smm' }, moved: (id, c) => _svpRvAt('smm', id, c),
-            list: () => waits().map(p => ({ id: String(p.id), post: p, name: svpName(p), sub: p.scheduled_date ? 'Goes out ' + svpWhen(p.scheduled_date) : 'No date yet', parts: parts(p), notes: _calOpenCommentCount(p) })),
+            list: () => waits().map(p => ({ id: String(p.id), post: p, name: svpName(p), sub: _calIsSample(p) ? 'Sample' : p.scheduled_date ? 'Goes out ' + svpWhen(p.scheduled_date) : 'No date yet', parts: parts(p), notes: _calOpenCommentCount(p) })),
             approve: (id, c, post) => { touched.add(id); return send(id, c, best(svpPost(id), c), post); },
             check(id, c) { const p = svpPost(id), no = !!p && none(p, c); if (no) svpText(id, c === 'title' ? 'youtube_title' : c); return no; },
             change: (id, c, text) => _svpSmmHold(id, async () => {
@@ -796,4 +795,4 @@ import { svpChanged, svpReview } from './455-phone-review.js';
     svpOn(kind => { if (kind === 'cal' && _svpK.all && svpHere() === 'kasper') requestAnimationFrame(_svpKPaint); });      // who has it is read now (199): To do or In Progress
     svpOn(kind => { if (kind === 'cal') _svpSmmCut(); if (_svpSmm && (kind === 'cal' || kind === 'save' || kind === 'notes')) requestAnimationFrame(() => _svpSmm?.paint()); });
     _svpSmmCut();
-export { svpKName, svpRvKept, svpSmmList, svpSmmReview, svpSmmTells };
+export { svpKName, svpRvKept, svpSmmList, svpSmmReview };
