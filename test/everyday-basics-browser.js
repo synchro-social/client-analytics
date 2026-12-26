@@ -147,7 +147,7 @@ const PAGES = [
 
 /* Runs in the page. What a person cannot reach, cannot read or cannot press. */
 function look() {
-  const out = { side: document.documentElement.scrollWidth - innerWidth, unreachable: [], covered: [], cut: [] };
+  const out = { side: document.documentElement.scrollWidth - document.documentElement.clientWidth, unreachable: [], covered: [], cut: [] };
   const name = el => (el.id ? '#' + el.id : el.tagName.toLowerCase() + '.' + String(el.getAttribute('class') || '').trim().split(/\s+/).slice(0, 2).join('.')) + ' "' + String(el.getAttribute('aria-label') || el.innerText || el.value || el.placeholder || '').trim().replace(/\s+/g, ' ').slice(0, 30) + '"';
   const up = el => el.assignedSlot || el.parentElement || (el.getRootNode().host || null);
   const chain = el => { const a = []; for (let n = el; n; n = up(n)) a.push(n); return a; };
