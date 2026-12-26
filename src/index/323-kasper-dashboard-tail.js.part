@@ -845,7 +845,7 @@ import { _kasperLoadReview, _kasperReviewInFlight } from './330-kasper-review-hi
         if (!_caState.hand) _caState.hand = { from: '', to: {}, start: _caToday(), busy: false, error: '' };
         if (from && from !== _caState.hand.from) { _caState.hand.from = from; _caState.hand.to = {}; }
         _caState.hand.error = '';
-        if (_caState.hand.start < _caToday()) _caState.hand.start = _caToday();   // picked on an earlier day
+        if (globalThis.svPhoneNew?.() && _caState.hand.start < _caToday()) _caState.hand.start = _caToday();   // picked on an earlier day
         _caState.hand.at = globalThis.svPhoneNew?.() ? _caState.selected : '';   // the client it was opened from: Back goes there
         _caState.handOpen = true; _caState.picker = false; _caState.selected = '';
         _caPaint();
