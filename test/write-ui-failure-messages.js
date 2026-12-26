@@ -289,8 +289,8 @@ assert.strictEqual(seen.length, 2, 'a throttled failure left no diagnostic row')
 ctx._writeUiReportFailure('sxr', 'comment', new TypeError('Failed to fetch'));
 assert(notices[1][1].endsWith('(code: Failed to fetch)'), notices[1][1]);
 
-// A client-link 401 keeps the review-token wording; staff sessions without the
-// identity opener get the sign-in instruction rather than a bare retry.
+// A client on the samples link reads their own words (26 Dec 2026): no "SMM", no code. The diagnostic keeps the code,
+// and the calendar keeps its review-token wording.
 const clientCtx = Object.assign({}, ctx, {
   _isClientLink: true, _writeUiFailureNoticeAt: Object.create(null),
 });
@@ -299,8 +299,10 @@ clientCtx.showNotify = (title, body) => clientNotices.push([title, body]);
 vm.createContext(clientCtx);
 vm.runInContext(tables + reporter, clientCtx);
 clientCtx._writeUiReportFailure('sxr', 'comment', { status: 401, code: 'invalid_client_token' });
-assert(clientNotices[0][1].includes('Ask your SMM for a fresh link'), clientNotices[0][1]);
-assert(clientNotices[0][1].endsWith('(code: invalid_client_token)'), clientNotices[0][1]);
+assert(/ask your team for a new one/i.test(clientNotices[0][1]) && !/code|SMM/.test(clientNotices[0][1]), clientNotices[0][1]);
+assert.deepStrictEqual(seen[seen.length - 1], ['sxr', 'ui_write_failure', 'comment', 'invalid_client_token'], 'the code still reaches the diagnostics');
+clientCtx._writeUiReportFailure('calendar', 'comment', { status: 401, code: 'invalid_client_token' });
+assert(clientNotices[1][1].includes('Ask your SMM for a fresh link') && clientNotices[1][1].endsWith('(code: invalid_client_token)'), clientNotices[1][1]);
 console.log('  ok  the reporter names the code, records it, and keeps the 401 routes');
 
 // ── 7. The in-modal banner surfaces the code too ────────────────────────────

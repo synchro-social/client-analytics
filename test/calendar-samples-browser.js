@@ -209,6 +209,8 @@ const words = t => t.page.locator('#calNativePostOverlay').innerText();
       expect(await until(async () => /nothing gets posted/.test(await said()), 20000), 'R1: the client is told that nothing gets posted');
       expect(!/on to be posted/.test(await said()), 'R1: and never that approving posts it');
       await sleep(800); await shot(t.page, 'client');
+      const foot = await t.page.evaluate(() => { const p = Object.assign({}, calState.posts[0], { caption: 'Words', caption_status: 'Approved' }); return [_calClientCompPillsHtml(p), _calClientCompPillsHtml(Object.assign({}, p, { sample: '' }))].map(h => /caption/i.test(h)); });
+      expect(!foot[0] && foot[1], 'R2: a sample says nothing about a caption, a post still does ' + foot);
       expect(!t.errors.length, 'R: no page errors ' + t.errors.join(' | '));
       await t.ctx.close();
     }

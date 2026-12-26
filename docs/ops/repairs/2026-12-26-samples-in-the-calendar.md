@@ -28,3 +28,7 @@
 - Guards: `test/calendar-samples.js`, `test/calendar-samples-postgres.js`, `test/calendar-samples-browser.js`.
 - Undo: take the staff off the switch (nothing new is made; cards already marked stay samples). To take it all out, revert the
   merge, then run `20261226030000_calendar_samples.ROLLBACK.sql`.
+- **Added 26 Dec 2026, later:** the client's Sheet no longer shows "Caption: N/A" on a sample. And on the client's old samples
+  link a refused save is said in the client's words, on the part and in the window over it: it showed the sentence written for
+  the team, with its code. The code still reaches the diagnostics. Guards: `test/samples-client-never-lost-browser.js`
+  ('refused'), `test/write-ui-failure-messages.js`, `test/calendar-samples-browser.js` (R2).
