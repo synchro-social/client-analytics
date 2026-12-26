@@ -99,6 +99,7 @@ import { svpCan } from './450-phone-menu.js';
     window.svpKeep = (place, form, words) => { if (window.svPhoneNew?.() && _writeUiPrincipalKey()) _svDraftSave(..._svpKeptAt(place, form), words ? JSON.stringify(words) : ''); };
     window.svpKept = (place, form) => { try { return window.svPhoneNew?.() && _writeUiPrincipalKey() ? JSON.parse(_svDraftRead(..._svpKeptAt(place, form))?.text || 'null') : null; } catch (e) { return null; } };
     // A page or list that did not open: what, why, and Try again (does: the button's own attribute).
+    window.svpOldStale = e => window.svPhoneNew?.() ? (window.svpNoNet(e) ? 'You have no internet.' : 'The list did not refresh.') + ' This is the last one.' : '';
     window.svpOldFail = (words, does, e) => !window.svPhoneNew?.() ? '' : `<div class="svp-oldfail" role="alert"><b>${svpEsc(words)}</b><p>${window.svpNoNet(e) ? 'You have no internet.' : 'Check your internet, then try again.'}</p><button type="button" ${does}>Try again</button></div>`;
     /* A save the server did not take (120). A status on a post of this Calendar is already told where it was tapped (415,
        "Not saved"), so only the reason that a second try cannot change is a box; the rest gets one plain box, no codes. */

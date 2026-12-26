@@ -1336,7 +1336,7 @@ import { svTrialFromSave, svTrialOnChange } from './189-trial-reels-card.js';
 
     // A refresh that failed says so above the last list, which stays: the logins on it are still the ones to use.
     function _ccStaleHtml(error, retry) {
-        return error ? `<div class="ca-stale" role="alert">Refreshing failed: ${_ccEsc(error)}. Showing the last list loaded. <button class="cc-btn" type="button" onclick="${retry}">Try again</button></div>` : '';
+        return error ? `<div class="ca-stale" role="alert">${window.svpOldStale?.(error) || `Refreshing failed: ${_ccEsc(error)}. Showing the last list loaded.`} <button class="cc-btn" type="button" onclick="${retry}">Try again</button></div>` : '';
     }
     function _ccPaintKasper() {
         const body = document.getElementById('ccKasperBody');

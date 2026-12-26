@@ -1261,7 +1261,7 @@ import { _kasperLoadReview, _kasperReviewInFlight } from './330-kasper-review-hi
         if (_caState.loading && !_caState.loaded) { body.innerHTML = '<div class="ca-status">' + _svWait('Loading clients', ['34%', '88%', '80%', '86%', '76%', '84%']) + '</div>'; return; }
         if (_caState.error && !_caState.loaded) { body.innerHTML = `<div class="ca-status is-error">${_calEsc(_caState.error)} <button class="cc-btn" type="button" onclick="_caLoad(false)">Try again</button></div>`; return; }
         const selected = (_caState.rows || []).find(r => r.slug === _caState.selected) || null;
-        const staleNote = _caState.error ? `<div class="ca-stale" role="alert">Loading failed: ${_calEsc(_caState.error)} Showing the last list loaded. <button class="cc-btn" type="button" onclick="_caLoad(false)">Try again</button></div>` : '';
+        const staleNote = _caState.error ? `<div class="ca-stale" role="alert">${window.svpOldStale?.(_caState.error) || `Loading failed: ${_calEsc(_caState.error)} Showing the last list loaded.`} <button class="cc-btn" type="button" onclick="_caLoad(false)">Try again</button></div>` : '';
         // Keep the typed text and focus if a repaint lands while someone is editing.
         const activeEl = document.activeElement;
         const focusId = activeEl && body.contains(activeEl) && activeEl.id ? activeEl.id : '';
