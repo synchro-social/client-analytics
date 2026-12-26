@@ -627,20 +627,21 @@ function ok(c, m) { if (!c) { failures.push(m); console.error('FAIL  ' + m); } e
     await go('workload');
     ok(await shown('#wlView .svp-oldfail, .workload-view .svp-oldfail') === 1 && !await shown('.thumb-wl-header'), 'Workload that did not load says so once, without empty dates over it');
     // The lab has no board, so it gets one that loaded, with one piece of work today.
-    const board = () => p5.evaluate(() => { const day = wlWorkloadTodayISO(); wlState.error = null; wlState.loading = false; wlState.planStatus = 'ready'; const work = { id: 'w1', identifier: 'VID-1', title: 'One video', assigneeId: 'e1', assigneeName: 'Editor One', clientName: 'Client One', teamKey: 'VID', teamName: 'Video', dueDate: day, workloadUnits: 1 }; wlState.allActiveSubs = [work]; wlState.calendarByDate = new Map([[day, [work]]]); renderWorkloadAll(); });
+    // At a weekend its Week opens on the coming work week, so the work of the Week is on that Monday then.
+    const board = (week) => p5.evaluate((week) => { const now = wlWorkloadTodayISO(), first = wlDefaultWeekStartISO(now), day = week && first > now ? first : now; wlState.error = null; wlState.loading = false; wlState.planStatus = 'ready'; const work = { id: 'w1', identifier: 'VID-1', title: 'One video', assigneeId: 'e1', assigneeName: 'Editor One', clientName: 'Client One', teamKey: 'VID', teamName: 'Video', dueDate: day, workloadUnits: 1 }; wlState.allActiveSubs = [work]; wlState.calendarByDate = new Map([[day, [work]]]); renderWorkloadAll(); }, week);
     await board(); await sleep(300);
     const agenda = await p5.evaluate(() => { const c = document.querySelector('.thumb-wl-content'), w = document.querySelector('.thumb-wl-week'), a = document.querySelector('.thumb-wl-agenda'), y = () => Math.round(w.getBoundingClientRect().top), row = document.querySelector('.thumb-wl-person').innerText.replace(/\s+/g, ' '), was = y();
       a.insertAdjacentHTML('beforeend', '<div class="lab-tall" style="order:9;flex:none;height:1500px"></div>'); c.scrollTop = 40; const at = [c.scrollTop, y()]; c.scrollTop = 1e6; at.push(y()); a.querySelector('.lab-tall').remove(); c.scrollTop = 0; return { row, was, at }; });
     ok(agenda.at[0] === 40 && agenda.at[1] === agenda.was && agenda.at[2] === agenda.was, `the days of Workload stay under the week while the list goes by (${JSON.stringify(agenda)})`);
     ok(/Editor One 1 planned/.test(agenda.row) && agenda.row.match(/\d+/g).length === 1, 'a person in it has one number, and it says what it counts');
-    await p5.evaluate(() => document.querySelector('[data-thumb-wl-mode=week]').click()); await board(); await sleep(400);
+    await p5.evaluate(() => document.querySelector('[data-thumb-wl-mode=week]').click()); await board(true); await sleep(400);
     ok(await shown('.wl-week .thumb-wl-person') === 1 && await shown('.thumb-wl-header') === 1, 'a day with work shows who does it, one line each, under the dates');
     const wl = await p5.evaluate(() => { const y = (q) => document.querySelector(q)?.getBoundingClientRect(); return { tabs: y('.thumb-wl-nav')?.top, week: document.querySelector('.thumb-wl-header strong').textContent, boxes: document.querySelectorAll('.workload-day').length, at: document.querySelector('.thumb-wl-content')?.scrollTop }; });
-    ok(wl.tabs >= 44 && wl.tabs < 120 && /\d+ to \d+/.test(wl.week) && !wl.boxes && !wl.at, `the Week of Workload opens from the top, with its tabs and its dates, and no empty boxes (${JSON.stringify(wl)})`);
+    ok(wl.tabs >= 44 && wl.tabs < 120 && /\d+( [A-Z][a-z]+)? to \d+/.test(wl.week) && !wl.boxes && !wl.at, `the Week of Workload opens from the top, with its tabs and its dates, and no empty boxes (${JSON.stringify(wl)})`);
     await p5.locator('[data-thumb-wl-step="1"]').click(); await sleep(400);
     ok(await p5.evaluate((w) => document.querySelector('.thumb-wl-header strong').textContent !== w, wl.week) && await shown('.thumb-wl-now') === 1, 'its arrow goes a week on, and Today is there to come back');
 
-    await p5.locator('.thumb-wl-now').click(); await sleep(400); await board(); await p5.evaluate(() => document.querySelector('.wl-week .thumb-wl-person').click()); await sleep(600);
+    await p5.locator('.thumb-wl-now').click(); await sleep(400); await board(true); await p5.evaluate(() => document.querySelector('.wl-week .thumb-wl-person').click()); await sleep(600);
     const tabs = S.ctx.pages().length, link = await p5.evaluate(() => { const a = [...document.querySelectorAll('.workload-popover.open a[target=_blank]')].find((e) => /prod=1/.test(e.href)); a?.click(); return !!a; });
     await sleep(900);
     ok(link && S.ctx.pages().length === tabs && await p5.evaluate(() => currentNav) === 'production', 'a piece of work in the Week opens in place, not in a second app');
