@@ -318,6 +318,17 @@ export function cardOf(row, today) {
   };
 }
 
+/** A typed email or phone as one safe database pattern, or null. A stored
+ *  phone can hold spaces and brackets, so the pattern allows them and `fits`
+ *  keeps only the numbers that really hold those digits in a row. */
+export function contactQuery(v) {
+  const q = String(v == null ? '' : v).trim().slice(0, 200);
+  if (q.includes('@')) return q.length < 3 ? null : { field: 'email', pattern: '%' + q.replace(/[\\%_]/g, '\\$&') + '%', fits: () => true };
+  const digits = q.replace(/[^0-9]/g, '');
+  if (digits.length < 4 || /[^0-9+()\-. ]/.test(q)) return null;
+  return { field: 'phone', pattern: '%' + digits.split('').join('%') + '%', fits: (p) => String((p && p.phone) || '').replace(/[^0-9]/g, '').includes(digits) };
+}
+
 // ── Import (scripts/crm-import.js) ──────────────────────────────────────
 function pick(row, names) {
   for (const n of names) {
