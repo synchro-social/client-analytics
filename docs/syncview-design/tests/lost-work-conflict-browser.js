@@ -123,6 +123,20 @@ async function twoTabs() {
     check(B.errors.length === 0 && A.errors.length === 0, 'T1/' + choice + ': no page errors ' + JSON.stringify(B.errors.concat(A.errors)));
     await S.close();
   }
+  // ---------------- T8: they wrote over words this page had just saved ----------------
+  {
+    const { S, A } = await twoTabs();
+    await typeCaption(A, 'Mine, saved a moment ago'); await blurCaption(A); await sleep(3000);
+    check(S.card('p_t1').caption === 'Mine, saved a moment ago', 'T8: the caption is saved');
+    S.setCardField('p_t1', { caption: 'Theirs, written right after' });
+    // The time a save protects its own words is nearly over.
+    await A.evaluate(() => { _calLocalRecentSaves.set('p_t1', Date.now() - CAL_CONFLICT_WINDOW_MS + 4000); return loadCalendarPosts({ background: true, quiet: true }); });
+    check((await capBox(A)) === 'Mine, saved a moment ago', 'T8: right after a save the page keeps the words it saved');
+    await sleep(8000);
+    check((await capBox(A)) === 'Theirs, written right after', 'T8: then it shows the newer words by itself (' + (await capBox(A)) + ')');
+    check((await banner(A)) === null && A.errors.length === 0, 'T8: no question and no errors ' + JSON.stringify(A.errors));
+    await S.close();
+  }
   // ---------------- T2 caption ----------------
   for (const choice of ['mine', 'theirs']) {
     const { S, A, B } = await twoTabs();
