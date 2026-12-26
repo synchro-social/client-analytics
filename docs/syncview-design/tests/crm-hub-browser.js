@@ -41,7 +41,7 @@ function madeUp() {
   const clients = Array.from({ length: 60 }, (x, i) => {
     const current = i < 20, start = i * 7;
     return {
-      key: 'made-up-' + i, name: 'Made-up Client ' + i, manager: managers[i % 2], current, soon: false, start: day(start), start_known: i % 3 > 0,
+      key: 'made-up-' + i, slug: i < 3 ? 'made-up-slug-' + i : null, name: 'Made-up Client ' + i, manager: managers[i % 2], current, soon: false, start: day(start), start_known: i % 3 > 0,
       end: current ? null : day(Math.min(520, start + 90 + i)), end_known: i % 2 === 0, package: i ? '' : '8 videos a month',
       paid: i < 5 ? [[day(300 + i), 1000, 'Monthly'], [day(400 + i), 1500, 'Monthly']] : [], videos: i < 8 ? [[day(460), 'Made-up video A' + i], [day(490), 'Made-up video B' + i]] : [], undated_videos: 0,
       followers: i ? [] : [[day(300), 100], [day(400), 220], [day(500), 640]], handovers: i ? [] : [[day(200), 'Manager Two', 'Manager One']], signed: null, kickoff: i ? null : day(6), shoot: null,
@@ -260,6 +260,13 @@ async function run(browser, origin, viewport, on) {
       await page.goto(origin + '/crm/client/' + key, { waitUntil: 'domcontentloaded' }); await page.waitForSelector('#crmHubTop h1', { timeout: 30000 });
       return page.evaluate(async () => { const out = [], real = CanvasRenderingContext2D.prototype.fillText; CanvasRenderingContext2D.prototype.fillText = function (s, x, y) { const w = this.measureText(s).width; out.push({ s, x: this.textAlign === 'right' ? x - w : x, w, y }); return real.apply(this, arguments); }; window.dispatchEvent(new Event('resize')); await new Promise(r => setTimeout(r, 120)); CanvasRenderingContext2D.prototype.fillText = real; return { out, width: document.getElementById('crmHubCanvas').getBoundingClientRect().width }; });
     };
+    /* A client's page leads on to who they were as a lead and to their calendar, and shows neither when there is none. */
+    await page.goto(origin + '/crm/client/made-up-1', { waitUntil: 'domcontentloaded' }); await page.waitForSelector('#crmHubTop .crm-hub-links', { timeout: 30000 });
+    expect(await page.locator('#crmHubTop a').getAttribute('href') === '/#calendar/made-up-slug-1', label + ': a client\u2019s page opens their calendar');
+    await page.locator('#crmHubTop [data-hub-person]').click(); await page.waitForFunction(() => /Made-up Lead 5/.test((document.getElementById('crmPanel') || {}).innerText || ''));
+    expect(/^\/crm\/person\/./.test(at()), label + ': and who they were as a lead');
+    await page.goto(origin + '/crm/client/made-up-9', { waitUntil: 'domcontentloaded' }); await page.waitForSelector('#crmHubTop h1', { timeout: 30000 });
+    expect(!(await page.locator('#crmHubTop .crm-hub-links').count()), label + ': a client with neither has no empty links');
     const old = await words('walk-old'), fresh = await words('walk-new'), left = await words('walk-left'), has = (w, s) => w.out.some(q => q.s === s && q.x >= 0 && q.x + q.w <= w.width + 1);
     expect(has(old, 'Since Oct 2025') && !has(fresh, 'Since Oct 2025'), label + ': a total that misses the time before payments were recorded says since when');
     expect(has(old, 'Not on record') && has(fresh, 'None yet'), label + ': a new client without videos has none yet, an old one has none on record');

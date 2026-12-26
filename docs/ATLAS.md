@@ -1129,7 +1129,8 @@ Double click the video to fill the screen. Double click again to return to the s
 **Person page:**
 - Opens from a row or a search result.
 - **Edit** changes the stage, next step, due date, **Source ad** (which ad or campaign the booking came from, free text) and **Cash collected** (dollars). If they were lost, you also pick why it didn't close (Price, Trust, Timing, Budget, No-show).
-- **Showed for the call** has one-tap **Yes** and **No** buttons, and **Outcome** has **Won**, **Lost**, **Follow-up** and **Pending**. Tap the chosen one again to clear it. They are always visible on the person page (no Edit needed), only admins see them like the rest of Leads, and they record what happened. For a call that has passed, **Yes** also moves the person to Call 1 done and **No** to No-show, which takes them off Today; changing a wrong answer moves them again. They send nothing and never add anyone to an automation (only No-show on Today does). Each change shows in the timeline. Sidney's good-lead and ad tags are the existing tags.
+- **Showed for the call** has one-tap **Yes** and **No** buttons, and **Outcome** has **Won**, **Lost**, **Follow-up** and **Pending**. Tap the chosen one again to clear it. They show once there was a call (or one is marked), not before it starts, with no Edit needed; only admins see them like the rest of Leads, and they record what happened. For a call that has passed, **Yes** also moves the person to Call 1 done and **No** to No-show, which takes them off Today; changing a wrong answer moves them again. They send nothing and never add anyone to an automation (only No-show on Today does). Each change shows in the timeline. Sidney's good-lead and ad tags are the existing tags.
+- **Call with Kasper** says when the call is, and what their own clock says then when it is another one. **What they told us** holds their answers from the booking form, when there are any.
 - "What's happened" is the timeline. Use **Add a note** to write down what happened on a call or in a message.
 - Lists the automations they are in, with pause and resume, **Skip next**, **Stop**, and adding them to one.
 - "Also in Leads as" offers **Merge** for a same-name duplicate.
@@ -1142,17 +1143,17 @@ Double click the video to fill the screen. Double click again to return to the s
 - "Did they show?" for calls that started more than 90 minutes ago. A call with a Fathom recording marks itself as Showed; nothing ever marks a no-show by itself. **Showed** moves the person to Call 1 done. **No-show** moves them to No-show and adds them to the No-show automation.
 - Automatic sends due in the next 24 hours, with their state.
 
-**Report:** one row per source, with the stages left to right, each in its own colour: Filled in the form (came from an ad form, or the form was sent or started), Booked, Showed up and Signed, then Total at the far right. **This month**, **Last 3 months** and **All time** choose who is counted, by the day they came in. It also has "Same person twice?" for merging.
+**Report:** one row per source, with the stages left to right, each in its own colour: Filled in the form (came from an ad form, or the form was sent or started), Booked, Showed up and Became a client, then Total at the far right. Click a source to see its people in the list. **This month**, **Last 3 months** and **All time** choose who is counted, by the day they came in. It also has "Same person twice?" for merging.
 
-**Ads:** a table on top says for each ad how many leads it brought, and how many booked, showed up and signed. Everyone who came from an ad is listed below it.
+**Ads:** a table on top says for each ad how many leads it brought, and how many booked, showed up and became a client. Everyone who came from an ad is listed below it; click an ad to see only its people.
 
 **Clients:** who is with us and who has left, with the day they started ("around" when nobody knows the exact day).
 
-**Clients at `/crm`** (whoever the switch `leads_hub_v1` names): with the money chosen, click a month to see who paid. "Last paid" is beside each current client. Pick an account manager at the bottom and the numbers and the chart are theirs.
+**Clients at `/crm`** (whoever the switch `leads_hub_v1` names): with the money chosen, click a month to see who paid. "Last paid" is beside each current client. Pick an account manager at the bottom and the numbers and the chart are theirs. A client's own page has links to who they were as a lead and to their calendar.
 
 **Automations:**
 - Every email and text a lead gets by itself, grouped by when it starts.
-- SyncView's own sequences start **off**, and every step is a **draft** until an admin presses **Approve**. Use **Edit** and then "Save as draft" to change a step.
+- SyncView's own automations start **off**, and every step is a **draft** until an admin presses **Approve**. Use **Edit** and then "Save as draft" to change a step.
 - n8n automations show read-only, word for word. The page says which ones were changed in n8n after our copy.
 
 #### Hiring Process (briefly)

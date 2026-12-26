@@ -62,6 +62,7 @@ export function storyOf(person, events, came, group, today) {
   }
   const call = day(person.call_at);
   if (call && call <= today && !out.some((s) => s[1] === 'Sales call' && s[0] === call)) out.push([call, stepOf(person) === 3 ? 'Did not show up' : 'Call day', '', '']);
+  if (call > today && person.stage === 'call1_booked') out.push([call, 'Call with Kasper', '', '']);
   if (day(person.contract_signed_at)) out.push([day(person.contract_signed_at), 'Signed', '', '']);
   if (day(person.first_paid_at)) out.push([day(person.first_paid_at), 'First payment', '', '']);
   out.sort((a, b) => a[0].localeCompare(b[0]));
