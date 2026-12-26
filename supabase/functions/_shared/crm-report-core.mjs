@@ -1,7 +1,7 @@
 // The Report (/crm/report): where people came from and how far they got, for all time and for
 // the people who came in lately (docs/features/CRM_LEADS.md, "Search, Report and merging").
 // Pure: the crm-leads function reads the rows, test/crm-report.js runs the same code.
-import { houseDay } from './crm-hub-core.mjs';
+import { clientTwins, houseDay } from './crm-hub-core.mjs';
 
 const BOOKED_STAGES = ['call1_booked', 'no_show', 'call1_done', 'call2_done', 'won'];
 const SHOWED_STAGES = ['call1_done', 'call2_done', 'won'];
@@ -43,6 +43,7 @@ export function sourceRows(people, reached, values = {}) {
     const row = rows.get(k) || { source_id: p.source_id || null, people: 0, form: 0, booked: 0, showed: 0, won: 0, won_value: 0 };
     const set = new Set(reached.get(p.id) || []);
     set.add(p.stage);
+    if (p.call_at) set.add('call1_booked');   // a call day on record: a call was booked, whatever the stage says now
     if (p.call_showed === true) set.add('call1_done');   // "Showed" set on the lead itself, whatever its stage says now
     row.people++;
     if (p.lead_type === 'ad_lead' || set.has('form')) row.form++;
@@ -55,9 +56,12 @@ export function sourceRows(people, reached, values = {}) {
 }
 
 /** All time, plus the same table for people who came in this month and in the last three (this month and the two before).
-    `undated` counts the people whose day nobody knows: they are only in all time. */
-export function buildReport({ people, events, values, facts, today }) {
-  const reached = reachedOf(events), days = new Map(people.map((p) => [p.id, cameOn(p, facts)]));
+    `undated` counts the people whose day nobody knows: they are only in all time. Someone in Leads twice, once as a client,
+    counts once, as everywhere in Leads. */
+export function buildReport({ people: everyone, events, values, facts, today }) {
+  const twins = clientTwins(everyone), people = everyone.filter((p) => !twins.has(p.id));
+  const reached = reachedOf(events.map((e) => (twins.has(e.person_id) ? { ...e, person_id: twins.get(e.person_id).id } : e)));
+  const days = new Map(people.map((p) => [p.id, cameOn(p, facts)]));
   const since = (from) => ({ from, rows: sourceRows(people.filter((p) => days.get(p.id) >= from), reached, values) });
   return {
     rows: sourceRows(people, reached, values),

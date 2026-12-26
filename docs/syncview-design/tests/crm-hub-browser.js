@@ -41,7 +41,7 @@ function madeUp() {
   const clients = Array.from({ length: 60 }, (x, i) => {
     const current = i < 20, start = i * 7;
     return {
-      key: 'made-up-' + i, name: 'Made-up Client ' + i, manager: managers[i % 2], current, soon: false, start: day(start), start_known: i % 3 > 0,
+      key: 'made-up-' + i, slug: i < 3 ? 'made-up-slug-' + i : null, name: 'Made-up Client ' + i, manager: managers[i % 2], current, soon: false, start: day(start), start_known: i % 3 > 0,
       end: current ? null : day(Math.min(520, start + 90 + i)), end_known: i % 2 === 0, package: i ? '' : '8 videos a month',
       paid: i < 5 ? [[day(300 + i), 1000, 'Monthly'], [day(400 + i), 1500, 'Monthly']] : [], videos: i < 8 ? [[day(460), 'Made-up video A' + i], [day(490), 'Made-up video B' + i]] : [], undated_videos: 0,
       followers: i ? [] : [[day(300), 100], [day(400), 220], [day(500), 640]], handovers: i ? [] : [[day(200), 'Manager Two', 'Manager One']], signed: null, kickoff: i ? null : day(6), shoot: null,
@@ -78,7 +78,7 @@ async function run(browser, origin, viewport, on) {
       if (body.action === 'hub') { await new Promise(done => setTimeout(done, 250)); if (state.fail) { state.fail = false; return json({ ok: false, error: 'server_error' }, 500); } return json({ ok: true, hub: state.next && state.reads++ ? state.next : D, reading_payments: !!state.next && state.reads < 2 }); }
       if (body.action === 'list') return json({ ok: true, people: D.leads.slice(0, 30).map(person), sources: [{ id: 's1', name: 'Made-up batch', kind: 'csv_import' }], truncated: false });
       if (body.action === 'get') return json({ ok: true, person: person(D.leads.find(l => l.id === body.id) || D.leads[0]), source: null, events: [] });
-      if (body.action === 'today') return json({ ok: true, due_people: [], calls_passed: [], sends_today: [] });
+      if (body.action === 'today') return json({ ok: true, due_people: D.leads[2] ? [Object.assign(person(D.leads[2]), { next_step: 'Made-up step', next_step_due: '2025-01-01', stage: 'contacted' })] : [], calls_passed: [], sends_today: [] });
       if (body.action === 'sequences') return json({ ok: true, sequences: [], n8n: [] });
       if (body.action === 'ads') return json({ ok: true, rows: [] });
       if (body.action === 'report') return json({ ok: true, sources: [], rows: [] });
@@ -110,7 +110,7 @@ async function run(browser, origin, viewport, on) {
   await page.locator('#crmHub .crm-empty button').click();
   await page.waitForSelector('#crmHubCanvas');
   expect(at() === '/crm', label + ': a failed read can be tried again, and the address is /crm (' + at() + ')');
-  const menu = await page.locator('#crmTop .crm-crumb').allInnerTexts();
+  const menu = (await page.locator('#crmTop .crm-crumb').allInnerTexts()).map(t => t.replace(/\s+\d+$/, ''));   // without the number beside Today
   expect(menu.join() === 'Clients,Leads,Today,Ads,Report,Automations', label + ': the menu (' + menu.join() + ')');
   const firstItem = await page.locator('#crmTop .crm-crumb').first().boundingBox(); expect(firstItem.x >= 0, label + ': the start of the menu is on screen');
   const box = await page.locator('#crmHubDraw').boundingBox(), top = () => page.locator('#crmHubTop').innerText();
@@ -124,7 +124,7 @@ async function run(browser, origin, viewport, on) {
   await page.locator('[data-hub-range="0"]').click(); await page.waitForTimeout(550);
   await move(0.42, 40);
   if (!arg('data')) expect(/No record/.test(await top()), label + ': before the records start it says so, never $0');
-  const dayUnder = async () => { const m = /clients on (.+)/.exec(await top()); return m ? Date.parse(m[1] + (/,/.test(m[1]) ? '' : ', ' + D.today.slice(0, 4)) + ' UTC') / 864e5 : null; };
+  const dayUnder = async () => { const m = /clients (?:on|around) (.+)/.exec(await top()); return m ? Date.parse(m[1] + (/,/.test(m[1]) ? '' : ', ' + D.today.slice(0, 4)) + ' UTC') / 864e5 : null; };
   const shown = async () => { await move(0.95, 40); const b = await dayUnder(); await move(0.42, 40); return b - await dayUnder(); };
 
   if (!phone) {
@@ -175,7 +175,7 @@ async function run(browser, origin, viewport, on) {
     // The top numbers are the picked manager's.
     await page.mouse.move(2, 2); await page.waitForTimeout(120); await shoot('manager');
     expect(/^10\nclients with Manager One/.test(await top()), label + ': the top numbers are the picked manager\u2019s (' + (await top()).replace(/\n/g, ' ') + ')');
-    await move(0.6, 60); expect(/of Manager One\u2019s clients on /.test(await top()), label + ': and say whose they are on an earlier day');
+    await move(0.6, 60); expect(/of Manager One\u2019s clients (on|around) /.test(await top()), label + ': and say whose they are on an earlier day');
     await page.locator('[data-hub-manager]').first().click(); await page.mouse.move(2, 2); await page.waitForTimeout(120);
     expect(/^20\nclients\n/.test(await top()), label + ': letting go of the manager brings everybody back');
     // Another number closes the list; so does Escape.
@@ -199,8 +199,11 @@ async function run(browser, origin, viewport, on) {
   if (phone) { const b = await page.locator('#crmHubDraw').boundingBox(); await page.touchscreen.tap(b.x + b.width * 0.6, b.y + b.height * 0.17 + 14); await page.waitForTimeout(150); expect(await page.locator('#crmHubTip').isVisible(), label + ': a tap shows the details and keeps them'); await shoot('tap'); }
   await page.reload({ waitUntil: 'domcontentloaded' }); await page.waitForSelector('#crmHubTop h1', { timeout: 30000 });
   expect(/^\/crm\/client\/./.test(at()), label + ': a reload stays on the client');
-  await page.locator('#crmHubRange [data-hub-back]').click(); await page.waitForSelector('[data-hub-number]');
+  const topRow = () => page.evaluate(() => { const l = s => { const n = document.querySelector('#crmTop ' + s); return n && Math.round(n.getBoundingClientRect().left); }; return { clients: l('[data-crm-nav="clients"]'), back: l('.crm-up') }; });
+  const onClient = await topRow(); expect(onClient.back !== null && onClient.back >= 0 && onClient.back < onClient.clients, label + ': Back stands whole before the menu (' + JSON.stringify(onClient) + ')');
+  await page.locator('#crmTop .crm-up').click(); await page.waitForSelector('[data-hub-number]');
   expect(at() === '/crm', label + ': Back returns to every client');
+  if (!phone) expect((await topRow()).clients === onClient.clients, label + ': the menu does not move when Back comes and goes (' + (await topRow()).clients + ')');
 
   // The lead paths.
   await page.locator('#crmTop [data-crm-nav="paths"]').click(); await page.waitForSelector('[data-hub-focus="won"]');
@@ -260,6 +263,27 @@ async function run(browser, origin, viewport, on) {
       await page.goto(origin + '/crm/client/' + key, { waitUntil: 'domcontentloaded' }); await page.waitForSelector('#crmHubTop h1', { timeout: 30000 });
       return page.evaluate(async () => { const out = [], real = CanvasRenderingContext2D.prototype.fillText; CanvasRenderingContext2D.prototype.fillText = function (s, x, y) { const w = this.measureText(s).width; out.push({ s, x: this.textAlign === 'right' ? x - w : x, w, y }); return real.apply(this, arguments); }; window.dispatchEvent(new Event('resize')); await new Promise(r => setTimeout(r, 120)); CanvasRenderingContext2D.prototype.fillText = real; return { out, width: document.getElementById('crmHubCanvas').getBoundingClientRect().width }; });
     };
+    /* Search is on the drawn pages too, and what waits on Today has its number in the menu on every page. */
+    await page.goto(origin + '/crm/client/made-up-1', { waitUntil: 'domcontentloaded' }); await page.waitForSelector('#crmHubTop h1', { timeout: 30000 });
+    await page.waitForSelector('#crmTop .crm-crumb-n');
+    expect(await page.locator('#crmTop .crm-crumb-n').innerText() === '1', label + ': the number beside Today counts who needs something');
+    await page.fill('#crmSearch', 'Made-up Lead 7'); await page.waitForSelector('#crmResults .crm-result');
+    expect(await page.evaluate(() => { const b = document.querySelector('#crmResults .crm-result').getBoundingClientRect(); return !!document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2).closest('#crmResults'); }), label + ': the people found lie over the picture');
+    await shoot('search');
+    await page.keyboard.press('Escape');
+    expect(await page.locator('#crmResults').isHidden() && at() === '/crm/client/made-up-1', label + ': Escape closes the search and stays on the page');
+    await page.fill('#crmSearch', 'Made-up Lead 7'); await page.waitForSelector('#crmResults .crm-result'); await page.keyboard.press('Enter');
+    await page.waitForFunction(() => /Made-up Lead 7/.test((document.getElementById('crmPanel') || {}).innerText || ''));
+    expect(/^\/crm\/person\/./.test(at()), label + ': Enter opens the person');
+    /* A client's page leads on to who they were as a lead and to their calendar, and shows neither when there is none. */
+    await page.goto(origin + '/crm/client/made-up-1', { waitUntil: 'domcontentloaded' }); await page.waitForSelector('#crmHubTop .crm-hub-links', { timeout: 30000 });
+    expect(await page.locator('#crmHubTop a').getAttribute('href') === '/#calendar/made-up-slug-1', label + ': a client\u2019s page opens their calendar');
+    const looks = await page.locator('#crmHubTop .crm-hub-links > *').evaluateAll(l => l.map(n => { const c = getComputedStyle(n), b = n.getBoundingClientRect(); return [c.color, c.fontSize, c.fontWeight, Math.round(b.top + b.height / 2)].join(); }));
+    expect(looks.length === 2 && looks[0] === looks[1], label + ': the two links look the same and stand on one line (' + looks.join(' / ') + ')');
+    await page.locator('#crmHubTop [data-hub-person]').click(); await page.waitForFunction(() => /Made-up Lead 5/.test((document.getElementById('crmPanel') || {}).innerText || ''));
+    expect(/^\/crm\/person\/./.test(at()), label + ': and who they were as a lead');
+    await page.goto(origin + '/crm/client/made-up-9', { waitUntil: 'domcontentloaded' }); await page.waitForSelector('#crmHubTop h1', { timeout: 30000 });
+    expect(!(await page.locator('#crmHubTop .crm-hub-links').count()), label + ': a client with neither has no empty links');
     const old = await words('walk-old'), fresh = await words('walk-new'), left = await words('walk-left'), has = (w, s) => w.out.some(q => q.s === s && q.x >= 0 && q.x + q.w <= w.width + 1);
     expect(has(old, 'Since Oct 2025') && !has(fresh, 'Since Oct 2025'), label + ': a total that misses the time before payments were recorded says since when');
     expect(has(old, 'Not on record') && has(fresh, 'None yet'), label + ': a new client without videos has none yet, an old one has none on record');

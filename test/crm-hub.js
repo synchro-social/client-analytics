@@ -53,7 +53,7 @@ function ok(cond, msg) { assert.ok(cond, msg); passed++; }
   });
   const by = (key) => out.clients.find((c) => c.key === key);
   ok(out.clients.map((c) => c.key).sort().join() === 'a,b,c,d,old', 'kept clients, live clients nobody wrote about, no staff rows and nothing hidden');
-  ok(by('a').current && by('a').manager === 'New Manager' && by('a').start === '2026-01-10' && JSON.stringify(by('a').paid) === JSON.stringify([['2026-01-10', 1000, 'Old words']]) && by('a').package === 'First package', 'the live manager wins, the kept start and payments stay');
+  ok(by('a').current && by('a').manager === 'New Manager' && by('a').start === '2026-01-10' && JSON.stringify(by('a').paid) === JSON.stringify([['2026-01-10', 1000, 'Old words', '']]) && by('a').package === 'First package', 'the live manager wins, the kept start and payments stay');
   ok(by('a').videos.length === 1 && by('a').undated_videos === 25, 'a video that is not out yet is left out, and an old batch typed in on one day has no date');
   ok(JSON.stringify(by('a').followers) === JSON.stringify([['2026-05-01', 100], ['2026-06-08', 150]]), 'live follower numbers carry on after the kept ones');
   ok(!by('b').current && by('b').end === '2026-06-01' && by('b').end_known === false, 'switched off since: ended around the day the row changed');
@@ -90,6 +90,9 @@ function ok(cond, msg) { assert.ok(cond, msg); passed++; }
   ok(JSON.stringify(spans.get('a')) === JSON.stringify({ start: '2024-03-01', kind: 'started', end: null }) && spans.get('b').kind === 'added' && spans.get('b').start === '2026-05-01', 'a known start is a start; with nothing on record it is the day they were added, and says so');
   ok(JSON.stringify(spans.get('c')) === JSON.stringify({ start: '2025-01-01', kind: 'around', end: '2025-07-09' }), 'a guessed start says so, and a guessed leaving day follows the last payment');
   ok(!spans.has('x') && drawn.every((r) => spans.get(r.slug).start === r.start && spans.get(r.slug).end === r.end), 'the Clients tab and the timeline never say different days');
+  const story = (more) => h.storyOf(person('s1', Object.assign({ stage: 'call1_booked' }, more)), [], '2026-06-02', 'Ads for doctors', today).map((s) => s[0] + ' ' + s[1]).join();
+  ok(/2026-06-20 Call with Kasper$/.test(story({ call_at: '2026-06-20T20:00:00Z' })), 'a call still to come is on their story, on its own day');
+  ok(!/Call with Kasper/.test(story({ call_at: '2026-06-20T20:00:00Z', stage: 'lost' })) && !/Call with Kasper/.test(story({})), 'not for someone who is lost, or has no time');
   const twice = (more) => h.buildHub({ today, clients: [client('a', 'Client A')], people: [person('t1', Object.assign({ display_name: 'Made-Up  Twin' }, more)), person('t2', { stage: 'won', display_name: 'made up twin', client_slug: 'a' })], events: [{ person_id: 't1', kind: 'booked', occurred_at: '2026-06-05T00:00:00Z', detail: {} }] }).leads;
   ok(twice({}).map((l) => l.id).join() === 't2' && twice({})[0].story.some((s) => s[1] === 'Booked a call'), 'someone in twice, once as a client, counts once, like the list, and keeps what happened');
   ok(twice({ call_at: '2999-01-01T00:00:00Z' }).length === 2 && twice({ display_name: 'Twin' }).length === 2, 'a call still to come, or another name, stays a lead of its own');
@@ -99,6 +102,25 @@ function ok(cond, msg) { assert.ok(cond, msg); passed++; }
   const one = h.buildHub({ today, clients: [], managers: [], posts: [], followers: [], people: [], events: [], sources: [], facts: [{ kind: 'meta', key: 'hub', data: { stripe_to: '2026-06-10' } }] });
   ok(JSON.stringify(one.payments_behind) === JSON.stringify([['Commas', null]]), 'a place that was never read is named too');
   ok(level.payments_behind.length === 0 && level.payments_to === '2026-06-10', 'read to the same day: nothing to say');
+
+  // ── the day it was for the team, and what was reached ──
+  ok(h.dayOf('2026-06-16T01:00:00+00:00') === '2026-06-15' && h.dayOf('2026-06-16 01:00:00Z') === '2026-06-15' && h.dayOf('2026-06-16T00:00:00+00:00') === '2026-06-16' && h.dayOf('2026-06-16') === '2026-06-16' && h.dayOf('') === null,
+    'an evening moment is that evening; a plain date, or a date stored as midnight, keeps its day');
+  const booked = [{ person_id: 'l1', kind: 'booked', occurred_at: '2026-06-04T02:00:00Z', detail: {} }, { person_id: 'l1', kind: 'call', occurred_at: '2026-06-05T18:00:00Z', detail: { event: 'cancelled' } }];
+  const lost = h.buildHub({ today, people: [person('l1', { stage: 'lost' })], events: booked }).leads[0];
+  ok(lost.step === 2 && lost.story.some((s) => s[0] === '2026-06-03' && s[1] === 'Booked a call'), 'lost after a cancelled call: got as far as booking, on the evening it was booked');
+  ok(h.buildHub({ today, people: [person('l1')], facts: [{ kind: 'lead', key: 'l1', data: { came: '2026-06-04' } }], events: booked }).leads[0].came === '2026-06-03', 'nobody came in after they booked');
+  ok(h.stepOf({ stage: 'lost' }, [{ kind: 'booked', detail: { test: true } }]) === 1 && h.stepOf({ stage: 'contacted' }, booked) === 1, 'a test booking does not count, and an open lead stays where its stage says');
+
+  ok(h.stepOf({ stage: 'lost' }, [{ kind: 'stage_changed', detail: { to: 'call1_done' } }]) === 4 && h.stepOf({ stage: 'lost' }, [{ kind: 'call_outcome', detail: { outcome: 'no_show' } }]) === 3 && h.stepOf({ stage: 'lost', call_at: '2026-06-01' }) === 2 && h.stepOf({ stage: 'lost' }, [{ kind: 'stage_changed', detail: { to: 'won' } }]) === 4,
+    'lost: the history says how far, and a call day alone is only a booked call');
+  const post = (name, d, more) => Object.assign({ client: 'v', name, scheduled_date: d }, more), past = [client('v', 'Client V', { active: false })];
+  const vids = (facts, posts) => h.buildHub({ today, clients: past, posts, facts: [{ kind: 'client', key: 'v', data: Object.assign({ slug: 'v', name: 'Client V', status: 'left', start: '2026-01-01', end: '2026-05-01' }, facts) }] }).clients[0];
+  const mix = vids({}, [post('Reel', '2026-05-02'), post('Carousel', '2026-05-09', { video_status: 'N/A' })]);
+  ok(mix.videos.length === 1 && mix.videos[0][1] === 'Reel' && mix.end === '2026-05-09', 'a graphic is not a video, but shows they were still here');
+  ok(vids({ first_video: '2026-02-01' }, [post('Reel', '2026-05-02')]).first_video === '2026-02-01' && vids({ first_video: '2026-05-03' }, [post('Reel', '2026-05-02')]).first_video === null && mix.first_video === null, 'a first video from the old task tool counts, unless an earlier one is on record here');
+  const from = h.buildHub({ today, facts: [['x', '2026-04-02', 'Commas'], ['y', '2026-03-05', 'Stripe'], ['z', '2026-02-05', 'Stripe']].map(([key, on, source]) => ({ kind: 'payment', key, data: { on, amount: 10, source } })) });
+  ok(from.payments_since.Stripe === '2026-02-05' && from.payments_since.Commas === '2026-04-02', 'since when each place has payments');
 
   // ── wiring ──
   const fn = read('supabase/functions/crm-leads/index.ts'), sql = read('supabase/migrations/20261225180000_crm_hub_facts.sql');

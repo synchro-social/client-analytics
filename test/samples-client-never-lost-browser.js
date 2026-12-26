@@ -95,6 +95,8 @@ async function open(browser, origin) {
   t.approve = async (id, comp) => (await t.part(id, comp)).locator('.cal-review-approve-btn').click();
   t.write = async (id, comp, words, button) => { const part = await t.part(id, comp); await part.locator('textarea').fill(words); await part.locator(button).click(); };
   t.said = () => t.page.evaluate(() => [...document.querySelectorAll('.active, .show, [class*="toast"], [id*="oast"]')].map(e => e.innerText || '').join(' | '));
+  // The save has met the cut line. A fixed wait was too short on a busy runner: the line came back first, and the save went straight through.
+  t.kept = async () => { if (!await until(async () => /answer is kept/i.test(await t.said()), 15000)) throw new Error('the page never said the answer is kept'); };
   t.back = () => t.page.evaluate(() => window.dispatchEvent(new Event('online')));
   t.row = id => t.rows.find(r => r.id === id);
   t.notes = (id, comp, words) => JSON.parse(t.row(id)[comp + '_tweaks'] || '[]').filter(c => c.body === words).length;
@@ -161,7 +163,7 @@ async function open(browser, origin) {
       }),
       run('moved', async t => {
         await t.part('s1', 'video'); t.cut = true;
-        await t.approve('s1', 'video'); await sleep(600);
+        await t.approve('s1', 'video'); await t.kept();
         t.row('s1').asset_url = 'https://example.invalid/new-version.mp4';
         t.cut = false; await t.page.evaluate(() => window.dispatchEvent(new Event('online')));
         expect(await until(async () => /changed while your approval was waiting/i.test(await t.said()), 8000), 'moved: the client is told');
@@ -170,7 +172,7 @@ async function open(browser, origin) {
       }),
       run('newer', async t => {
         await t.part('s1', 'video'); t.cut = true;
-        await t.write('s1', 'video', 'Cut the pause', CHANGE); await sleep(600);
+        await t.write('s1', 'video', 'Cut the pause', CHANGE); await t.kept();
         t.row('s1').asset_url = 'https://example.invalid/new-version.mp4';
         t.cut = false; await t.back();
         expect(await until(() => t.notes('s1', 'video', 'Cut the pause') === 1, 8000), 'newer: the words are on the sample once, as a note');
@@ -191,7 +193,7 @@ async function open(browser, origin) {
       }),
       run('round', async t => {
         await t.write('s1', 'video', 'I like this one', COMMENT); await until(() => t.saves.length, 6000); await sleep(400);
-        t.cut = true; await t.approve('s1', 'video'); await sleep(600);
+        t.cut = true; await t.approve('s1', 'video'); await t.kept();
         t.row('s1').video_status_at = new Date().toISOString();   // round again, behind the same link
         t.cut = false; await t.back();
         expect(await until(async () => /changed while your approval was waiting/i.test(await t.said()), 8000) && t.row('s1').video_status === 'Client Approval',
@@ -219,7 +221,7 @@ async function open(browser, origin) {
         // The next answer on that part still knows its round.
         await t.page.locator('#confirmYes').click();
         await part.locator('textarea').fill('');
-        t.cut = true; await t.approve('s1', 'video'); await sleep(600);
+        t.cut = true; await t.approve('s1', 'video'); await t.kept();
         t.row('s1').video_status_at = new Date().toISOString();
         t.cut = false; await t.back();
         expect(await until(async () => /changed while your approval was waiting/i.test(await t.said()), 8000) && t.row('s1').video_status === 'Client Approval',
@@ -227,7 +229,7 @@ async function open(browser, origin) {
       }),
       run('gone', async t => {
         await t.part('s1', 'video'); t.cut = true;
-        await t.write('s1', 'video', 'Cut the pause', CHANGE); await sleep(600);
+        await t.write('s1', 'video', 'Cut the pause', CHANGE); await t.kept();
         t.rows.shift();
         t.cut = false; await t.page.evaluate(() => window.dispatchEvent(new Event('online')));
         expect(await until(async () => /no longer here[\s\S]*Cut the pause/i.test(await t.said()), 8000), 'gone: the client is told, with their words');

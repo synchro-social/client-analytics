@@ -1,6 +1,7 @@
 // Payments from Stripe and Commas for the client timeline (docs/features/CRM_HUB.md).
 // Pure: crm-leads fetches, this file turns the answers into rows of
 // public.crm_hub_facts (kind 'payment'), and test/crm-payments.js runs the same code.
+import { dayOf, houseDay } from './crm-hub-core.mjs';
 
 const text = (v) => String(v == null ? '' : v).trim();
 const list = (v) => (Array.isArray(v) ? v : []);
@@ -35,7 +36,7 @@ export function stripePayments(charges, invoices) {
     const who = c.customer && typeof c.customer === 'object' ? c.customer : {}, bill = c.billing_details || {};
     const inv = invoiceOf({ customer_id: who.id || c.customer, amount: c.amount, created: c.created }, invoices);
     out.push({
-      id: c.id, on: new Date(c.created * 1000).toISOString().slice(0, 10), amount: cents(c.amount / 100), refunded: cents((c.amount_refunded || 0) / 100), source: 'Stripe',
+      id: c.id, on: houseDay(c.created * 1000), amount: cents(c.amount / 100), refunded: cents((c.amount_refunded || 0) / 100), source: 'Stripe',
       email: email(who.email || bill.email), payer: text(who.name || bill.name),
       line: inv ? list(inv.lines && inv.lines.data).map((l) => text(l.description)).filter(Boolean).join(' | ') : '',
     });
@@ -47,7 +48,7 @@ export function stripePayments(charges, invoices) {
 export function commasPayments(transactions) {
   const out = [];
   for (const t of list(transactions)) {
-    const on = text(t && t.transaction_date).slice(0, 10), amount = Number(t && t.amount);
+    const on = dayOf(text(t && t.transaction_date)) || '', amount = Number(t && t.amount);
     if (!t || !t.id || !/^\d{4}-\d{2}-\d{2}$/.test(on) || !(amount >= TEST_AMOUNT)) continue;
     // Given back in full except the card fee, which was never ours: nothing is left.
     const fan = t.fan || {}, back = cents(list(t.refunds).reduce((a, r) => a + (Number(r.amount) || 0), 0)), all = back > 0 && amount - back <= (Number(t.fee_amount) || 0) + TEST_AMOUNT;
