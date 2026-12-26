@@ -269,6 +269,8 @@ const measure = page => page.evaluate(() => {
       await p.click('#caAllBtn');
       const listed = await p.$$eval('#caDrop .ca-row', x => x.length);
       if (listed !== 2) failures.push(`${label}: All clients listed ${listed}, expected the 2 active ones`);
+      const off = await p.evaluate(() => { const mid = e => { const r = e.getBoundingClientRect(); return r.left + r.width / 2; }; return mid(document.getElementById('caDrop')) - mid(document.querySelector('.ca-head')); });
+      if (!phone && Math.abs(off) > 2) failures.push(`${label}: the All clients list opens ${Math.round(off)} px beside the middle, away from its button`);
       await p.click('#caDrop .ca-link');
       const withArchived = await p.$$eval('#caDrop .ca-row', x => x.length);
       if (withArchived !== 3) failures.push(`${label}: "Show archived" did not reveal the archived client`);
