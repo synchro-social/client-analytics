@@ -2081,6 +2081,38 @@
             html[data-boot-cal-zoom="xs"]:not(.boot-client) .boot-skeleton-calendar .cal-sheet-skeleton .cal-sk-body { padding-left: 11px; padding-right: 11px; }
             html[data-boot-nav="calendar"]:not(.boot-client) .boot-skeleton-calendar .cal-sheet-skeleton .cal-organizer-strip { margin-inline: -48px; padding-left: 48px; }
         }
+        /* Where the Sheet fits the window (005 sets data-boot-cal-fit and the last answer of 160 _calSheetGrowLayout), the
+           first paint takes the loaded Sheet's own spacing (020, html.sv-sheet-fit; keep the two in step). Without it the
+           grey cards stood 34px too low and ran past the window: a scroll bar came and went and the page jumped at every
+           opening. test/calendar-sheet-skeleton-shape-browser.js measures both. */
+        @media (min-width: 768px) {
+            html[data-boot-nav="calendar"][data-boot-cal-fit]:not(.boot-client) .main { padding-top: 6px; padding-bottom: 0; }
+            html[data-boot-nav="calendar"][data-boot-cal-fit]:not(.boot-client) .boot-skeleton-calendar .cal-sheet-skeleton.cal-loader { --cal-thumb-h: var(--boot-fit-thumb, 240px); padding-bottom: 8px; }
+            html[data-boot-nav="calendar"][data-boot-cal-fit][data-boot-cal-zoom="s"]:not(.boot-client) .boot-skeleton-calendar .cal-sheet-skeleton.cal-loader { --cal-thumb-h: var(--boot-fit-thumb, 178px); }
+            html[data-boot-nav="calendar"][data-boot-cal-fit][data-boot-cal-zoom="l"]:not(.boot-client) .boot-skeleton-calendar .cal-sheet-skeleton.cal-loader { --cal-thumb-h: var(--boot-fit-thumb, 340px); }
+            html[data-boot-nav="calendar"][data-boot-cal-fit][data-boot-cal-zoom="xs"]:not(.boot-client) .boot-skeleton-calendar .cal-sheet-skeleton.cal-loader { --cal-thumb-h: var(--boot-fit-thumb, 132px); }
+            html[data-boot-nav="calendar"][data-boot-cal-fit]:not(.boot-client) .boot-skeleton-calendar .cal-sheet-skeleton.cal-loader .cal-sk-toolbar { margin: 0 0 2px; padding-block: 6px; }
+            html[data-boot-nav="calendar"][data-boot-cal-fit]:not(.boot-client) .boot-skeleton-calendar .cal-sheet-skeleton.cal-loader .cal-organizer-wrap { padding-block: 0; margin-top: var(--boot-fit-drop, 0px); }
+            html[data-boot-nav="calendar"][data-boot-cal-fit]:not(.boot-client) .boot-skeleton-calendar .cal-sheet-skeleton.cal-loader .cal-organizer-strip { padding-block: 4px; min-height: 0; }
+            html[data-boot-nav="calendar"][data-boot-cal-fit]:not(.boot-client) .boot-skeleton-calendar .cal-sheet-skeleton.cal-loader .cal-skeleton-thumb { height: calc(var(--cal-thumb-h) + 8px); }
+            html[data-boot-nav="calendar"][data-boot-cal-fit]:not(.boot-client) .boot-skeleton-calendar .cal-sheet-skeleton.cal-loader .cal-sk-body { gap: calc(5px + 6px * var(--boot-fit-air, 0)); padding-block: calc(8px + 6px * var(--boot-fit-air, 0)) calc(10px + 6px * var(--boot-fit-air, 0)); }
+            html[data-boot-nav="calendar"][data-boot-cal-fit]:not(.boot-client) .boot-skeleton-calendar .cal-sheet-skeleton.cal-loader .cal-sk-field { height: calc(30px + 6px * var(--boot-fit-air, 0)); }
+            html[data-boot-nav="calendar"][data-boot-cal-fit]:not(.boot-client) .boot-skeleton-calendar .cal-sheet-skeleton.cal-loader .cal-sk-field.is-date { height: calc(29px + 6px * var(--boot-fit-air, 0)); }
+            html[data-boot-nav="calendar"][data-boot-cal-fit]:not(.boot-client) .boot-skeleton-calendar .cal-sheet-skeleton.cal-loader :is(.is-date + .cal-sk-field, .is-date + .cal-sk-field + .cal-sk-field) { height: calc(31px + 6px * var(--boot-fit-air, 0)); }
+            html[data-boot-nav="calendar"][data-boot-cal-fit]:not(.boot-client) .boot-skeleton-calendar .cal-sheet-skeleton.cal-loader .cal-sk-copy { height: calc(107px + 18px * (var(--boot-fit-rows, 5) - 5)); }
+            html[data-boot-nav="calendar"][data-boot-cal-fit]:not(.boot-client) .boot-skeleton-calendar .cal-sheet-skeleton.cal-loader .cal-sk-status-row { margin-top: 4px; padding-top: 3px; }
+            html[data-boot-nav="calendar"][data-boot-cal-fit]:not(.boot-client) .boot-skeleton-calendar .cal-sheet-skeleton.cal-loader .cal-sk-setall { height: calc(27px + 6px * var(--boot-fit-air, 0)); }
+            html[data-boot-nav="calendar"][data-boot-cal-fit]:not(.boot-client) .boot-skeleton-calendar .cal-sheet-skeleton.cal-loader .cal-sk-status { height: calc(21px + 6px * var(--boot-fit-air, 0)); }
+            html[data-boot-nav="calendar"][data-boot-cal-fit][data-boot-cal-zoom="xs"]:not(.boot-client) .boot-skeleton-calendar .cal-sheet-skeleton.cal-loader .cal-sk-body { gap: calc(4px + 6px * var(--boot-fit-air, 0)); padding-block: calc(7px + 6px * var(--boot-fit-air, 0)) calc(8px + 6px * var(--boot-fit-air, 0)); }
+            html[data-boot-nav="calendar"][data-boot-cal-fit][data-boot-cal-zoom="xs"]:not(.boot-client) .boot-skeleton-calendar .cal-sheet-skeleton.cal-loader .cal-sk-title { height: 20px; }
+            html[data-boot-nav="calendar"][data-boot-cal-fit][data-boot-cal-zoom="xs"]:not(.boot-client) .boot-skeleton-calendar .cal-sheet-skeleton.cal-loader .cal-sk-title .sv-skeleton-line { height: 14px; }
+            html[data-boot-nav="calendar"][data-boot-cal-fit][data-boot-cal-zoom="xs"]:not(.boot-client) .boot-skeleton-calendar .cal-sheet-skeleton.cal-loader .cal-sk-field.cal-sk-field.cal-sk-field { height: calc(24px + 6px * var(--boot-fit-air, 0)); }
+            html[data-boot-nav="calendar"][data-boot-cal-fit][data-boot-cal-zoom="xs"]:not(.boot-client) .boot-skeleton-calendar .cal-sheet-skeleton.cal-loader .cal-sk-chip { display: none; }
+            html[data-boot-nav="calendar"][data-boot-cal-fit][data-boot-cal-zoom="xs"]:not(.boot-client) .boot-skeleton-calendar .cal-sheet-skeleton.cal-loader .cal-sk-copy { height: calc(67px + 18px * (var(--boot-fit-rows, 3) - 3)); }
+            html[data-boot-nav="calendar"][data-boot-cal-fit][data-boot-cal-zoom="xs"]:not(.boot-client) .boot-skeleton-calendar .cal-sheet-skeleton.cal-loader .cal-sk-status-row { gap: 3px; }
+            html[data-boot-nav="calendar"][data-boot-cal-fit][data-boot-cal-zoom="xs"]:not(.boot-client) .boot-skeleton-calendar .cal-sheet-skeleton.cal-loader .cal-sk-setall { height: calc(23px + 6px * var(--boot-fit-air, 0)); }
+            html[data-boot-nav="calendar"][data-boot-cal-fit][data-boot-cal-zoom="xs"]:not(.boot-client) .boot-skeleton-calendar .cal-sheet-skeleton.cal-loader .cal-sk-status { height: calc(17px + 6px * var(--boot-fit-air, 0)); }
+        }
         .cal-skeleton-toolbar { display: flex; align-items: center; gap: 16px; padding: 12px 14px; background: var(--white); border: 1px solid var(--border); border-radius: 12px; flex-wrap: wrap; }
         .cal-skeleton-toolbar-left, .cal-skeleton-toolbar-mid, .cal-skeleton-toolbar-right { display: flex; align-items: center; gap: 10px; min-width: 0; }
         .cal-skeleton-toolbar-left { flex: 1 1 380px; }

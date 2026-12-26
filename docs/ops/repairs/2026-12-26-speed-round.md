@@ -18,6 +18,10 @@
 - Today read all of its data again about a second after every opening. It compares the clients table with Clients Info
   once that lands, and the two never match: Clients Info keeps nine stopped clients. It now compares the clients this
   person sees, so it reads again only when their own page changes. Guard: `today-own-test-client-browser.js`.
+- The Calendar's first grey shape never took the spacing of the Sheet that fits the window: it stood 34 px too low and ran
+  past the window, so a scroll bar came and went and the page jumped at every opening. The start of the page now puts it
+  where the cards stood last time in the same window (the answer 160 already keeps in `sv_cal_grow`). Guard:
+  `test/calendar-sheet-skeleton-shape-browser.js`, now also the first paint at five window sizes.
 - **Known and left:** every page still waits for the staff check before it reads staff data (0.3 to 0.7 s). That is on purpose.
 - Guards: `test/pages-ask-at-once-browser.js` (the order each page asks in; the CRM must draw while Analytics and the Sheet never answer),
   `test/cors-maxage-and-key-verify-reads.js`, and the CRM walks. Layout: six CRM tabs at four window sizes, old page

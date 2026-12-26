@@ -448,6 +448,17 @@
             try {
                 var calZoom = ({ small: 'm', 'default': 'l', large: 'l', xs: 'xs', s: 's', m: 'm', l: 'l' })[(JSON.parse(localStorage.getItem('syncview_calendar_prefs') || '{}') || {}).zoom];
                 if (calZoom && calZoom !== 'm') de.setAttribute('data-boot-cal-zoom', calZoom);
+                // And at the place and height the cards took last time in this same window (160 keeps the answer in
+                // sv_cal_grow; it only exists where the Sheet fits the window).
+                var calFit = JSON.parse(localStorage.getItem('sv_cal_grow') || 'null');
+                if (calFit && Array.isArray(calFit.fit)) {
+                    de.setAttribute('data-boot-cal-fit', '');
+                    if (calFit.at === [calZoom || 'm', window.innerWidth, window.innerHeight].join('|')) {
+                        ['thumb', 'rows', 'air', 'drop'].forEach(function (name, i) {
+                            if (isFinite(parseFloat(calFit.fit[i]))) de.style.setProperty('--boot-fit-' + name, parseFloat(calFit.fit[i]) + (i % 3 ? '' : 'px'));
+                        });
+                    }
+                }
             } catch (e) {}
             if (st && st.client) {
                 if (anHidden && st.clientTab !== 'calendar' && st.clientTab !== 'brief') {
