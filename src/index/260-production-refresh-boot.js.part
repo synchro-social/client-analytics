@@ -38,7 +38,7 @@ import { _calEsc, _calEscAttr, _jsAttrArg, svAssigneeWords } from './131-core-ht
 import { _prodListSkeletonHtml, _svLoadingSkeletonHtml, _svRsBootSkeletonHtml } from './133-core-loading-skeletons.js';
 import {
   _calFlushAllPending, _calResolvePendingDeepLink, _calSetClient, _calSetLinearOutboxFlushTimer,
-  _linearOutboxFlushTimer
+  _linearOutboxFlushTimer, svClientNotFound
 } from './134-calendar-prefs-mount.js';
 import { CAL_CACHE_KEY_PREFIX, _calNextLoadSeq, _calV2Teardown } from './150-calendar-hydration-import.js';
 import {
@@ -2077,7 +2077,10 @@ import { _kasperResolveSubtab, _kasperState } from './305-core-kasper-shared.js'
                 catch (e) { console.warn('[SyncView] calendar card job resume failed:', e); }
             }, 8000);
             const qp = new URLSearchParams(svRoute.search());
-            const hashRaw = decodeURIComponent(svRoute.hash().replace('#',''));
+            let hashRaw = decodeURIComponent(svRoute.hash().replace('#',''));
+            // The new phone interface: Messages has no address for one client. Such a link opens Messages, and says it when nobody knows the client.
+            const _msgOfClient = !_isClientLink && hashRaw.startsWith('messages/') && globalThis.svPhoneNew?.() ? hashRaw.split('/')[1] : '';
+            if (_msgOfClient) hashRaw = 'messages';
             svRsKasperBoot(hashRaw, history.state && history.state.nav);   // Kasper's fast boot (188): its slow parts start now, not when the first card paints
             const hashRoute = hashRaw.split('?')[0];
             /* For a landing that draws itself without them and returns early: the reads the rest of the site lives on, in the
@@ -2258,6 +2261,10 @@ import { _kasperResolveSubtab, _kasperState } from './305-core-kasper-shared.js'
             dataLoad.essentials.then(() => {
                 if(_clientEntryStillCurrent())_applyAllDataDependentChrome();
             }, () => {});
+            if (_msgOfClient) {
+                const tell = () => { if (currentNav === 'messages' && !wlClientAtAddress(_msgOfClient)) svClientNotFound(); };
+                dataLoad.essentials.then(tell, tell);
+            }
             // Today mounts before Clients Info lands (it is a fast tab); let
             // it wait for this load instead of reporting "could not read".
             try { tdySetClientsInfoReady(dataLoad.essentials); } catch (e) {}

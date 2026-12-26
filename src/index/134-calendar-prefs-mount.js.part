@@ -1,6 +1,6 @@
 import { svUsageOpen } from './042-core-usage-log.js';
 import { svLayerClose, svLayerKeys, svLayerOverlay, svLayerRelease, svLayerTouches } from './041-core-layers.js';
-import { showNotify, showToast } from './040-shared-briefs.js';
+import { showNotify, showToast, svClientListRead } from './040-shared-briefs.js';
 import { currentNav } from './065-core-nav-intake-state.js';
 import { WL_CLIENT_NAMES, wlCanonicalClient, wlClientAtAddress, wlIsAllowedClient, wlNormalizeClient } from './070-core-client-names.js';
 import { svSharedClientFor, svSharedClientNote } from './095-shared-client.js';
@@ -472,6 +472,11 @@ import { _isClientLink, _syncviewClientEntryCapability } from './260-production-
         loadCalendarPosts();
     }
 
+    // The new phone interface: a link names a client nobody knows, or the list of clients did not come. Not the same thing.
+    function svClientNotFound() {
+        if (svClientListRead()) showNotify('This client was not found', 'Check the link, or choose a client.');
+        else showNotify('This client did not open', 'The list of clients could not be read. Check your internet, then open the link again.');
+    }
     /* Resolve a deferred #calendar/<slug> deep link once fetchAll has merged the
        Clients Info sheet into the allowlist, then open that client as a tab. The
        fast-path router runs before the sheet loads, so a sheet-only client (one
@@ -502,7 +507,7 @@ import { _isClientLink, _syncviewClientEntryCapability } from './260-production-
             // different client's board with no indication anything had failed,
             // which reads as the link being broken rather than the client being
             // unknown to this tab.
-            if (globalThis.svPhoneNew?.()) showNotify('This client was not found', 'Check the link, or choose a client.');
+            if (globalThis.svPhoneNew?.()) svClientNotFound();
             else showNotify('Calendar link not opened',
                 'That link points at a client this tab does not know yet. Reload and try the link again.');
             if (!calState.client) {
@@ -1254,6 +1259,6 @@ export {
   _calSetLastNetworkLoadAt, _calSetLinearOutboxFlushOwnerKey, _calSetLinearOutboxFlushPromise,
   _calSetLinearOutboxFlushTimer, _calSetPendingBackgroundRender, _linearOutboxFlushOwnerKey,
   _linearOutboxFlushPromise, _linearOutboxFlushTimer, _linearOutboxRead, _linearOutboxWrite,
-  _writeUiLegacyRetiredRow, _writeUiLegacyWithoutRetired, calToggleClientPin, closeCalImport,
+  _writeUiLegacyRetiredRow, _writeUiLegacyWithoutRetired, calToggleClientPin, closeCalImport, svClientNotFound,
   mountCalendar, mountCalendarEmbedded, renderCalendarView, svRestingField, svRestingRepaint
 };

@@ -458,7 +458,9 @@ import { svpRimSet } from './450-phone-menu.js';
         if (!_svpOn || !root || !page) return;
         const def = _svpViews[page], own = !!def && def.on?.() !== false, main = svpOne('.svp-main');
         document.documentElement.classList.toggle('svp-own', own);
-        svpOne('.svp-v[data-v=boot]')?.remove();
+        const boot = svpOne('.svp-v[data-v=boot]'), find = boot && svpOne('.svp-mg-find input', boot);
+        if (find) window.svpEarly.find = { text: find.value, on: document.activeElement === find };       // the search of the early Messages (445)
+        boot?.remove();
         if (_svpHere !== page) { _svpViews[_svpHere]?.hide?.(); svpToastAt(92); }
         const fresh = _svpHere !== page;
         _svpHere = page;
