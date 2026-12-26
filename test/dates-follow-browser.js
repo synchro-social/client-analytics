@@ -49,6 +49,7 @@ async function open(browser, origin, items, opts = {}) {
     await page.route('**/functions/v1/calendar-upsert*', async r => {
       if (r.request().method() === 'OPTIONS') return r.fulfill({ status: 204, headers: CORS });
       if (state.saveFails) return r.fulfill({ status: 400, headers: CORS, contentType: 'application/json', body: '{"ok":false,"error":"refused"}' });
+      if (opts.slowSave) await new Promise(done => setTimeout(done, opts.slowSave));   // as on the real site
       const sent = r.request().postDataJSON(), post = sent.post || sent, mine = list.find(c => c.id === post.id);
       Object.assign(mine || {}, post, { updated_at: new Date().toISOString() });
       if (opts.touch && rows.has(opts.touch)) rows.get(opts.touch).updated_at = new Date().toISOString();
@@ -114,12 +115,28 @@ async function shot(page, name) {
       await page.waitForTimeout(900);
       expect(!/due/.test((await toast(page))?.text || '') && !writes.length, 'and then no due date is offered or written');
     });
+    await run('on the way to Undo', { gra1: ['todo', day(6)] }, { slowSave: 900 }, async ({ page, writes }) => {
+      await move(page, 'c1', day(17));
+      const box = await page.locator('.sv-toast button', { hasText: 'Undo' }).boundingBox(), x = box.x + box.width / 2, y = box.y + box.height / 2;
+      await page.mouse.move(x, y);
+      await page.waitForTimeout(2200);
+      expect((await toast(page))?.buttons.join() === 'Undo', 'the message does not change under the mouse: ' + (await toast(page))?.buttons.join('|'));
+      await page.mouse.down(); await page.mouse.up();
+      expect(await said(page, 'moved to ' + words(day(10))) && !writes.length, 'the press is the Undo it was meant to be');
+      await move(page, 'c1', day(17));
+      const again = await page.locator('.sv-toast button', { hasText: 'Undo' }).boundingBox();
+      await page.mouse.move(again.x + 5, again.y + 5);
+      await page.waitForTimeout(1800);
+      await page.mouse.move(5, 5);
+      expect(await said(page, 'still due'), 'and the due date is said once the mouse leaves');
+    });
     await run('both parts', { vid1: ['tweak', day(6)], gra1: ['todo', day(6)], vid2: ['backlog', day(4)], gra2: ['in_progress', day(7)] }, {}, async ({ page, writes }) => {
       await move(page, 'c1', day(12));
       expect(await said(page, 'Its video and thumbnail are still due ' + words(day(6)) + '.'), 'both parts on one day are said once');
       await press(page, 'Make it ' + words(day(8)));
       expect(await said(page, 'The video and thumbnail are now due ' + words(day(8)) + '.') && writes.length === 2, 'one press moves both');
       await page.evaluate(() => document.querySelector('.sv-toast')?.remove());
+      await page.mouse.move(5, 5);   // a person who drags the next card has left the message
       await move(page, 'c2', day(2));
       expect(await said(page, 'Its video is still due ' + words(day(4)) + ' and its thumbnail ' + words(day(7)) + '.'), 'two different days are both said');
       expect((await toast(page)).buttons[0] === 'Move them too', 'with one button for both');
