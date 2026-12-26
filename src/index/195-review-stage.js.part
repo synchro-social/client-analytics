@@ -4576,8 +4576,9 @@ ${RS_CORNERS}
                 const ready = trial ? left.length > 1 : !held && _rsBatchReady(m, true), done = batch && (!u.letter || u.letter === vl.slice(-1)) ? _rsL2UndoHtml(m, m.parts.find(q => u.keys.includes(q.key)) || p.x) : '';
                 const all = trial ? 'data-ok="video" aria-label="Approve all of ' + _re(vl) + '"'
                     : 'id="approveTogether" data-all="1" data-shape="' + _re(_rsBatchShape(m)) + '" data-stamp="' + _re(String(m.post.updated_at || '')) + '" aria-label="Approve all ' + left.length + ' parts"';
+                const of = trial ? ' of ' + _re(vl.slice(-1)) : '';   // a trial card has a second one, for every version
                 if (done) html += '<i class="rv-sep"></i>' + done;
-                else if ((left.length || going) && canAll) html += '<i class="rv-sep"></i><button class="b-ok b-all' + (allHeld ? ' busy' : '') + '" type="button" ' + (ready ? all : (allHeld ? 'aria-busy="true" ' : '') + 'disabled aria-label="' + (allHeld ? 'Approving all' : 'Approve all') + '"') + '>' + (allHeld ? RS_SPIN : '') + '<span class="lw">Approve all</span><span class="sw" aria-hidden="true">All</span></button>';
+                else if ((left.length || going) && canAll) html += '<i class="rv-sep"></i><button class="b-ok b-all' + (allHeld ? ' busy' : '') + '" type="button" ' + (ready ? all : (allHeld ? 'aria-busy="true" ' : '') + 'disabled aria-label="' + (allHeld ? 'Approving all' : 'Approve all') + '"') + '>' + (allHeld ? RS_SPIN : '') + '<span class="lw">Approve all' + of + '</span><span class="sw" aria-hidden="true">All' + of + '</span></button>';
             }
             col(p.k, html);
         });
@@ -7141,23 +7142,18 @@ ${RS_CORNERS}
     // An approved caption folds to three lines only when there is something to fold.
     function _rsLongText(text) { return String(text || '').length > 80 || String(text || '').split('\n').length > 3; }
     function _rsL2Text(m, x) {
-        const S = R.S, k = x.key, tc = _rsQ('tcard-' + k);
+        const k = x.key, tc = _rsQ('tcard-' + k);
         if (!tc) return;
         const yt = k === 'title';
         const text = yt ? m.ytitle : _rsShown(m).caption;
-        const fold = x.st === 'ok' && !yt && _rsLongText(text);
-        const open = !!S.exp[m.id + k];
         let body;
         if (yt) body = '<div class="tc-yt"><div class="ytimg">' + (m.thumb ? '<img alt="" src="' + _re(m.thumb) + '">' : '') + '</div><div class="ytx"><div class="ytt">' + _re(text) + '</div><div class="ytm">' + _re(m.client) + '</div></div></div>';
-        else body = '<div class="tc-text' + (fold && !open ? ' clamp' : '') + '">' + (text ? _re(text) : '<span style="color:var(--text-secondary)">No caption yet.</span>') + '</div>';
-        const foot = fold
-            ? '<div class="tc-foot num"><button class="expand" type="button" data-exp="' + k + '" aria-expanded="' + open + '">' + RI.down + (open ? 'Collapse' : 'Expand the caption') + '</button><span>' + text.length + ' characters</span></div>'
-            : '<div class="tc-foot num">' + text.length + ' characters</div>';
+        else body = '<div class="tc-text">' + (text ? _re(text) : '<span style="color:var(--text-secondary)">No caption yet.</span>') + '</div>';
+        // Approved or not, the caption is whole: its box keeps its size beside the video, so folding it only left it empty.
+        const foot = '<div class="tc-foot num">' + text.length + ' characters</div>';
         const html = yt ? body : '<div class="tc-main"><span class="tc-lbl" style="' + _rsPv(k) + '">' + _rsDot(k) + 'Caption</span>' + body + '</div>' + foot;
         tc.className = yt ? 'tcard' : 'tcard wc';
-        if (!_rsPut(tc, html)) return;
-        const xb = tc.querySelector('[data-exp]');
-        if (xb) xb.addEventListener('click', () => { S.exp[m.id + k] = !S.exp[m.id + k]; _rsL2Text(m, x); });
+        _rsPut(tc, html);
     }
     /* Undo after Approve (owner request 2026-10-20). The old page's Undo is the toast the approve itself raises (330 and
        290: "Video approved, sent to client" with Undo, six seconds, restoring the snapshot the approve took, in the
@@ -7265,7 +7261,7 @@ ${RS_CORNERS}
         // The card's trial read not in yet: the tiles' placeholders, in their place, at once (owner, 2026-10-28).
         // No placeholder row while the read is pending: most cards are not trial reels, and a row of boxes pushed the
         // video, thumbnail and caption down and made them grow once it left (Sidney, 2026-12-18). The tiles join when they arrive.
-        const html = svTrialReviewTilesHtml(m, R.mode) || '';
+        const html = svTrialReviewTilesHtml(m, R.mode, _rsBarOn(m)) || '';
         // The handlers hold this post: identical tiles of another card are bound again (Codex on PR 2366).
         if (el.__trvHtml === html && el.__trvPid === m.id) return;
         el.__trvHtml = html;

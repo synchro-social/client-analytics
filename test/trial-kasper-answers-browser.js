@@ -131,6 +131,8 @@ const T0 = '2026-12-20T10:00:00.000Z';
     if (!spot) { ok(false, 'a button to press: ' + what); return; }
     await page.mouse.click(spot[0], spot[1], o || {});
   };
+  // Approve the version on stage: Kasper's wide page has it once, "All of A" under the parts (26 Dec 2026).
+  const OK_ALL = '[data-trk-ok], .b-all[data-ok]', OK_ANY = '[data-trk-ok], .b-all[data-ok], [data-okp], [data-ok]';
   const toast = (page, re) => page.locator('.sv-toast button').filter({ hasText: re }).first().click({ timeout: 4000 });
   const notes = t => PARTS.flatMap(p => JSON.parse(t.state.cards.find(c => c.id === 'rs1')[(p === 'thumbnail' ? 'graphic' : p) + '_tweaks'] || '[]')).filter(n => n.role === 'kasper' || /kasper|owner/i.test(n.author || '')).map(n => n.body);
 
@@ -176,9 +178,13 @@ const T0 = '2026-12-20T10:00:00.000Z';
       const t = await kasper([waiting('A'), waiting('B'), version('C', DONE(), KASPER(), DONE())]), { page, T } = t;
       const before = await look(page);
       ok(before.on === 'A', 'the card opens on Version A (' + before.on + ')');
+      const row = await inStage(page, r => ({ top: [...r.querySelectorAll('#l2trv .trs-acts button, #l2trv .trk-all')].map(b => (b.textContent || '').trim() || b.getAttribute('aria-label')), old: r.querySelectorAll('[data-trk-ok], [data-trk-chg]').length,
+        parts: r.querySelectorAll('.rv-cols [data-okp], .rv-cols [data-ok]:not(.b-all)').length, all: [...r.querySelectorAll('.rv-cols .b-all')].map(b => b.innerText.trim()).join() }));
+      ok(row.old === 0 && row.parts === 3 && /^(Approve all|All) of A$/.test(row.all), 'one set of approve buttons: each part its own, then all of Version A, and no second Approve or change beside the tabs (' + JSON.stringify(row) + ')');
+      ok(row.top.join('|') === 'Drop Version A|Approve A, B and C', 'beside the tabs: only drop, and approving every waiting version, by name (' + row.top.join('|') + ')');
       T.delay = 1500;
       const t0 = Date.now();
-      await press(page, '[data-trk-ok]', { clickCount: 2, delay: 20 });
+      await press(page, OK_ALL, { clickCount: 2, delay: 20 });
       const next = await until(page, s => s.on === 'B', 3000);
       ok(next.on === 'B' && T.done.size <= 1 && Date.now() - t0 < 1400, 'Version B is on screen before the server has answered (' + (Date.now() - t0) + ' ms)');
       const said = await until(page, s => /Undo/.test(s.toast), 2000);
@@ -194,13 +200,13 @@ const T0 = '2026-12-20T10:00:00.000Z';
       ok(T.words('A') === 'Kasper Approval, Kasper Approval, Kasper Approval', 'and so does the server (' + T.words('A') + ')');
 
       T.delay = 0; T.drop = 1; T.lose = 1;
-      await sleep(800); await press(page, '[data-trk-ok]');
+      await sleep(800); await press(page, OK_ALL);
       await until(page, s => s.on === 'B', 3000);
       await until(page, s => s.kept === 0, 20000);
       const a = T.of('answer').slice(1), moves = T.done.size;
       ok(a.length === 2 && a[0].request_id === a[1].request_id, 'an answer that never arrived is sent again with the same id (' + a.length + ' tries)');
       ok(T.words('A') === 'Client Approval, Client Approval, Client Approval', 'one that arrived and was not heard counts once (' + T.words('A') + ')');
-      await sleep(800); await press(page, '[data-trk-ok]');
+      await sleep(800); await press(page, OK_ALL);
       const c = await until(page, s => s.on === 'C', 3000);
       ok(c.on === 'C' && c.buttons.some(b => /^Approve Version C.s thumbnail$/.test(b)), 'Version C, of which only the thumbnail waits, offers just its thumbnail (' + c.buttons.filter(b => /^Approve/.test(b)).join(', ') + ')');
       await until(page, s => s.kept === 0, 12000);
@@ -231,7 +237,7 @@ const T0 = '2026-12-20T10:00:00.000Z';
     {
       const t = await kasper([waiting('A'), waiting('B')]), { page, T } = t;
       T.delay = 1500;
-      await press(page, '[data-trk-ok]'); await sleep(250);
+      await press(page, OK_ALL); await sleep(250);
       ok((await look(page)).kept === 1, 'an answer on its way is kept in the browser');
       T.delay = 0;
       await t.go();
@@ -257,7 +263,7 @@ const T0 = '2026-12-20T10:00:00.000Z';
 
       await press(page, /^(Version )?B$/); await until(page, x => x.on === 'B', 2000); await sleep(800);
       T.moved = () => { T.rows[1].parts.video = Object.assign(V.emptyPart(), { smm_ok_at: T0, rev: 1 }); };
-      await press(page, '[data-trk-ok]');
+      await press(page, OK_ALL);
       const told = await until(page, x => /Version B/.test(x.toast) && !/Undo/.test(x.toast), 12000);
       ok(!told.late, 'a cut that was replaced since he looked: he is told (' + told.toast + ')');
       await until(page, x => x.kept === 0, 12000);
@@ -310,8 +316,8 @@ const T0 = '2026-12-20T10:00:00.000Z';
     {
       const t = await kasper([waiting('A'), waiting('B')]), { page, T } = t;
       T.drop = 99;
-      await press(page, '[data-trk-ok]'); await until(page, s => s.on === 'B', 3000); await sleep(800);
-      await press(page, '[data-trk-ok]'); await sleep(300);
+      await press(page, OK_ALL); await until(page, s => s.on === 'B', 3000); await sleep(800);
+      await press(page, OK_ALL); await sleep(300);
       ok((await look(page)).kept === 2, 'both answers are kept while the line is down');
       // B's press never went out, and a minute has passed before he is back.
       await page.goto(origin + '/version.json');
@@ -344,7 +350,7 @@ const T0 = '2026-12-20T10:00:00.000Z';
     /* ---- 11 ---- */
     {
       const t = await kasper([waiting('A'), waiting('B')]), { page, T } = t;
-      await press(page, '[data-trk-ok]');
+      await press(page, OK_ALL);
       for (let i = 0; i < 30 && !T.done.size; i++) await sleep(50);
       await until(page, s => /Undo/.test(s.toast), 2000); await sleep(300);
       PARTS.forEach(p => { T.rows[0].parts[p] = Object.assign({}, T.rows[0].parts[p], { client_ok_at: new Date().toISOString() }); });
@@ -400,7 +406,7 @@ const T0 = '2026-12-20T10:00:00.000Z';
       await page.evaluate(() => { Storage.prototype.setItem = () => { throw new DOMException('full', 'QuotaExceededError'); }; });
       T.delay = 2500;
       const asks = () => page.evaluate(() => { const e = new Event('beforeunload', { cancelable: true }); window.dispatchEvent(e); return e.defaultPrevented; });
-      if (what === 'answer') await press(page, '[data-trk-ok]');
+      if (what === 'answer') await press(page, OK_ALL);
       else { await openReviewMenu(page, 'card'); await press(page, '#scrapBtn'); await sleep(500); await press(page, '#scrapBtn'); }
       await sleep(300);
       ok(await asks(), 'a browser that stores nothing: leaving with ' + (what === 'answer' ? 'an answer' : 'a scrap') + ' on its way asks first');
@@ -461,7 +467,7 @@ const T0 = '2026-12-20T10:00:00.000Z';
       const s = await look(page);
       ok(s.on === 'B' && String(await listed(page)) === 'rs1', width + ": Alfred's board lists the card for the version that waits on him, and opens on it (" + s.on + ', ' + await listed(page) + ')');
       ok(!s.buttons.some(b => /^Drop/.test(b)) && !await inStage(page, r => !!r.querySelector('[data-trk-drop], [data-tdrop]')), width + ': and offers him no Drop');
-      await press(page, '[data-trk-ok], [data-ok]');
+      await press(page, OK_ANY);
       const told = await until(page, x => /Undo/.test(x.toast), 4000);
       for (let i = 0; i < 40 && await inList(page); i++) await sleep(100);
       const b = T.of('answer')[0] || {};
@@ -548,7 +554,7 @@ const T0 = '2026-12-20T10:00:00.000Z';
     {
       const sent = l => { const v = toAlfred(l); v.status = 'change asked'; v.parts.video = Object.assign(V.emptyPart(), { rev: 1, change: { by: 'alfred', note: 'Shorter', at: '2026-12-20T10:00:00.000Z', needs_client: true } }); return v; };
       const t = await kasper([toAlfred('A'), sent('B')], ALFRED), { page, T } = t;
-      for (let n = 0; n < 4 && await inList(page); n++) { const s = await look(page); if (!s.buttons.some(b => /^Approve/.test(b))) break; await press(page, '[data-trk-ok], [data-ok]'); await until(page, x => x.kept === 0, 6000); await sleep(700); }
+      for (let n = 0; n < 4 && await inList(page); n++) { const s = await look(page); if (!s.buttons.some(b => /^Approve/.test(b))) break; await press(page, OK_ANY); await until(page, x => x.kept === 0, 6000); await sleep(700); }
       for (let i = 0; i < 40 && await inList(page); i++) await sleep(100);
       const say = await inStage(page, r => r.textContent.replace(/\s+/g, ' ')), line = (/[^.]*left your list[^.]*\./.exec(say) || [''])[0].trim();
       ok(T.words('A').startsWith('Kasper Approval') && !/Sent to the editors/.test(say) && /^(.*)Answered, so it has left your list\.$/.test(line), 'one version passed on, one with the editors: the line does not say it went to the editors (' + line + ')');
@@ -559,7 +565,7 @@ const T0 = '2026-12-20T10:00:00.000Z';
       await change(t, 'Shorter'); await until(page, x => x.kept === 0, 8000); await sleep(600);
       for (let n = 0; n < 8 && !await finish(); n++) {
         const s = await look(page);
-        if (s.buttons.some(x => /^Approve(?! all| the rest)/.test(x))) await press(page, '[data-trk-ok], [data-ok]'); else await page.keyboard.press('Escape');
+        if (s.buttons.some(x => /^Approve(?! all| the rest)/.test(x))) await press(page, OK_ANY); else await page.keyboard.press('Escape');
         await until(page, x => x.kept === 0, 6000); await sleep(600);
       }
       await press(page, '#finishBtn'); await sleep(300);
