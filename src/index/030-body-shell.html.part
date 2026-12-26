@@ -898,12 +898,12 @@ window.svpPics = (function () {
         box._svpKey = name;
         let img = box.querySelector('img');
         box.querySelector('.svp-none')?.remove();
-        box.style.removeProperty('--svp-fog'); box._svpTiny = null;
+        box.style.removeProperty('--svp-fog'); box.classList.remove('is-fog'); box._svpTiny = null;
         if (!url) return none();
         if (!img) { img = new Image(); img.alt = ''; img.draggable = false; img.decoding = 'async'; box.prepend(img); }
         img.classList.remove('ok');
         // far: not in sight yet, so its cut is worked out a frame later, when nothing has to be laid out for it.
-        const soft = t => { if (box._svpKey !== name || !t) return; box._svpTiny = t; box.dispatchEvent(new Event('svp-shape')); if (fitQ.push(box) === 1) queueMicrotask(() => { const all = fitQ.splice(0); fit(...all); all.forEach(b => b._svpTiny && b.style.setProperty('--svp-fog', b._svpTiny.fog)); }); };
+        const soft = t => { if (box._svpKey !== name || !t) return; box._svpTiny = t; box.dispatchEvent(new Event('svp-shape')); if (fitQ.push(box) === 1) queueMicrotask(() => { const all = fitQ.splice(0); fit(...all); all.forEach(b => { if (b._svpTiny) { b.style.setProperty('--svp-fog', b._svpTiny.fog); b.classList.add('is-fog'); } }); }); };
         tiny(url).then(t => far ? requestAnimationFrame(() => soft(t)) : soft(t));
         const steps = [...new Set([sized(url, fine(wide)), url])];
         const next = () => { const u = steps.shift(); if (u) img.src = u; else none(); };

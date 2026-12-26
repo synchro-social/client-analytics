@@ -27,7 +27,7 @@
         #svp .svp-write > .svp-fog::after { box-shadow: none; }
         #svp .svp-write textarea { flex: 1; min-height: 0; font-size: 18px; line-height: 1.55; padding: 8px var(--svp-side) 40vh; }
         #svp .svp-write-at { position: absolute; left: 0; right: 0; visibility: hidden; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 18px; line-height: 1.55; padding: 0 var(--svp-side); }
-        html.svp-typing #svp .svp-write textarea { padding-bottom: 90px; }
+        html.svp-typing #svp .svp-write:not(:has(> .svp-foot)) textarea { padding-bottom: 90px; }   /* a page with a foot has 24 (028h): on its side a phone has no 90 to give */
         #svp .svp-kept { flex: none; display: flex; align-items: center; gap: 4px; padding: 0 12px 0 var(--svp-side); font-size: 14px; color: var(--svp-soft); }
         #svp .svp-kept span { flex: 1; }
         #svp .svp-kept button { min-width: 44px; height: 44px; padding: 0 8px; font-weight: 700; color: var(--svp-ink); }
