@@ -11,10 +11,12 @@
 //   get     { id }                               -> { person, source, events, enrolments }
 //   update  { id, expected_version, patch, note? } -> { person } | 409 { current }
 //   note    { id, note }                         -> { person }
-//   today   {}                                   -> { due_people, calls_passed, sends_today }
+//   today   {}                                   -> { due_people, calls_passed, calls_coming, calls_cancelled, sends_today }
 //   find    { q } -> { people: [{ id, email, phone }] }   (search by email or phone; at most 20)
 //   call_outcome { id, expected_version, outcome: showed|no_show } -> { person, enrolment? }
 //   sequences {}                                 -> { sequences (with steps and people in it now), n8n (read-only n8n sequences) }
+//   n8n_changes {}                               -> { changed: { key: time }, unread: [key] } (n8n sequences changed after they were copied)
+//   report {}                                    -> { sources, rows, periods: { month, quarter: { from, rows } }, undated }
 //   step_edit { step_id, fields }                -> { step } (a new draft version)
 //   step_approve { step_id }                     -> { step }      (admin role only)
 //   sequence_toggle { sequence_id, active }      -> { sequence }
@@ -42,18 +44,20 @@
 import { createClient, type SupabaseClient } from "npm:@supabase/supabase-js@2.49.8";
 import { authorizeStaffKey, matchingRoleForKey, staffAuthFailureStatus, timingSafeEqual } from "../_shared/staff-role-auth.ts";
 import {
-  altEmailPatch, altEmails, bookingVerdict, onboardingVerdict, returningVerdict, buildClients, cardOf, changeEvents, contactQuery, effectivePatch, ingestPlan, isUuid, leadsAllowedAsync, LIST_MAX, mergeAltEmails, mergeForImport,
+  altEmailPatch, altEmails, bookingVerdict, onboardingVerdict, returningVerdict, buildClients, cardOf, changeEvents, contactQuery, lastCancelled, effectivePatch, ingestPlan, isUuid, leadsAllowedAsync, LIST_MAX, mergeAltEmails, mergeForImport,
   normalizeEmail, normalizeHandle, normalizePhone, parseListFilters, validateIngest, validateNote, validatePatch,
   isTestPerson,
 } from "../_shared/crm-leads-core.mjs";
 import { managerRows } from "../_shared/roster-native.mjs";
-import { buildHub, houseDay, hubAllowed } from "../_shared/crm-hub-core.mjs";
+import { buildHub, clientSpans, houseDay, hubAllowed } from "../_shared/crm-hub-core.mjs";
 import { commasPayments, paymentRows, paymentsStale, stripePayments } from "../_shared/crm-payments-core.mjs";
 import { adRows, ingestBodyFor, syncKey, SYNC_KEY_PREFIX, tabRows } from "../_shared/ads-leads-core.mjs";
 import {
   ENROLMENT_ACTIONS, evaluateEnrolment, sendEventKind, validateSendLog, validateStepEdit,
 } from "../_shared/crm-sequences-core.mjs";
 import { N8N_AUTOMATIONS, sequenceSystemRows } from "../_shared/crm-automations.mjs";
+import { buildReport } from "../_shared/crm-report-core.mjs";
+import { changedSince, readChangedAt, workflowsFor } from "../_shared/crm-n8n-core.mjs";
 import { ASK_AFTER_MS } from "../_shared/crm-call-marks.mjs";
 import { withStaffPass } from "../_shared/staff-pass.ts";
 
@@ -423,6 +427,17 @@ async function todayView(db: SupabaseClient) {
     .order("next_step_due", { ascending: true }).limit(LIST_MAX)) || [];
   const calls = must(await db.from("crm_people").select(PERSON_COLUMNS).not("tags", "cs", "{not-a-lead}").eq("stage", "call1_booked").lt("call_at", askFrom)
     .order("call_at", { ascending: true }).limit(200)) || [];
+  // Calls still to come or on now (90 minutes from the start, then they are asked about), and first calls that were cancelled with no new time (and no follow-up date yet).
+  const coming = must(await db.from("crm_people").select(PERSON_COLUMNS).not("tags", "cs", "{not-a-lead}").neq("stage", "won").gte("call_at", askFrom)
+    .order("call_at", { ascending: true }).limit(50)) || [];
+  const cancelled = must(await db.from("crm_people").select(PERSON_COLUMNS).not("tags", "cs", "{not-a-lead}").eq("stage", "call1_booked").is("call_at", null).is("next_step_due", null)
+    .order("updated_at", { ascending: false }).limit(200)) || [];
+  const cancelEvents: any[] = [];
+  for (let i = 0; i < cancelled.length; i += 100) {
+    cancelEvents.push(...(must(await db.from("crm_events").select("person_id,occurred_at,detail").eq("kind", "call").eq("detail->>event", "cancelled")
+      .in("person_id", cancelled.slice(i, i + 100).map((r: any) => r.id)).limit(1000)) || []));
+  }
+  const cancelledAt = lastCancelled(cancelEvents) as Record<string, string>;
   const now = Date.now();
   const horizon = now + 86400000;
   const sends = evaluateAll(await loadEngine(db), now)
@@ -438,6 +453,8 @@ async function todayView(db: SupabaseClient) {
     ok: true,
     due_people: duePeople.map((r: any) => cardOf(r, t)),
     calls_passed: calls.map((r: any) => cardOf(r, t)),
+    calls_coming: coming.map((r: any) => cardOf(r, t)),
+    calls_cancelled: cancelled.map((r: any) => Object.assign(cardOf(r, t), { cancelled_at: cancelledAt[r.id] || null })),
     sends_today: sends,
   });
 }
@@ -471,6 +488,22 @@ async function n8nSequences(db: SupabaseClient) {
   } catch (_e) {
     return [];
   }
+}
+
+/* Did n8n change an automation after we copied its wording? Asked apart from
+   `sequences`, so a slow n8n never holds the page up. Only reads n8n (GET),
+   with the key the quota watchdog already uses, at most every ten minutes. */
+let n8nChangedAt: { at: number; times: Record<string, string> } = { at: 0, times: {} };
+async function n8nChangesView(db: SupabaseClient) {
+  const rows = must(await db.from("crm_n8n_sequences").select("key,synced_at")) || [];
+  const key = (Deno.env.get("N8N_API_KEY") || "").trim();
+  if (key && Date.now() - n8nChangedAt.at > 600000) {
+    const base = (Deno.env.get("N8N_BASE_URL") || "https://synchrosocial.app.n8n.cloud").trim().replace(/\/+$/, "");
+    const ids = Array.from(new Set((rows as any[]).flatMap((r) => workflowsFor(r.key))));
+    const times = await readChangedAt(ids, { base, key }) as Record<string, string>;
+    if (Object.keys(times).length) n8nChangedAt = { at: Date.now(), times };
+  }
+  return json({ ok: true, ...changedSince(rows, n8nChangedAt.times) });
 }
 
 async function systemsView(db: SupabaseClient) {
@@ -586,29 +619,19 @@ async function callOutcome(db: SupabaseClient, id: string, body: Record<string, 
 
 /* Report: one row per source with how many people came in, filled in the
    form (an ad lead, or a form event from n8n), booked a call, showed up and
-   signed. "Booked" and "showed" count anyone whose timeline or
-   current stage ever reached that point, so a later stage still counts. */
-const BOOKED_STAGES = ["call1_booked", "no_show", "call1_done", "call2_done", "won"];
-const SHOWED_STAGES = ["call1_done", "call2_done", "won"];
+   signed: for all time, this month and the last three (crm-report-core.mjs). */
 async function reportView(db: SupabaseClient) {
   const people: any[] = [];
   for (let from = 0; from < 20000; from += 1000) {
-    const page = must(await db.from("crm_people").select("id,source_id,lead_type,stage,call_showed,tags,email").not("tags", "cs", "{not-a-lead}").order("id").range(from, from + 999)) || [];
+    const page = must(await db.from("crm_people").select("id,source_id,lead_type,stage,call_showed,tags,email,created_at").not("tags", "cs", "{not-a-lead}").order("id").range(from, from + 999)) || [];
     people.push(...page.filter((p: any) => !isTestPerson(p)));   // our own test people are not leads
     if (page.length < 1000) break;
   }
-  const reached = new Map<string, Set<string>>();
+  const events: any[] = [];
   for (let from = 0; from < 100000; from += 1000) {
     const page = must(await db.from("crm_events").select("person_id,kind,detail").in("kind", ["stage_changed", "booked", "call_outcome", "imported"])
       .order("id").range(from, from + 999)) || [];
-    for (const e of page as any[]) {
-      const set = reached.get(e.person_id) || new Set<string>();
-      if (e.kind === "imported") { const ev = e.detail && e.detail.event; if (ev === "form_submit" || ev === "form_capture") set.add("form"); }
-      else if (e.kind === "booked") set.add("call1_booked");
-      else if (e.kind === "call_outcome") set.add(e.detail && e.detail.outcome === "showed" ? "call1_done" : "no_show");
-      else if (e.detail && e.detail.to) set.add(String(e.detail.to));
-      reached.set(e.person_id, set);
-    }
+    events.push(...(page as any[]));
     if (page.length < 1000) break;
   }
   let values: Record<string, number> = {};
@@ -616,22 +639,14 @@ async function reportView(db: SupabaseClient) {
     const { data, error } = await db.from("crm_people").select("id,deal_value").not("tags", "cs", "{not-a-lead}").not("deal_value", "is", null).limit(5000);
     if (!error) for (const r of (data || []) as any[]) values[r.id] = Number(r.deal_value) || 0;
   } catch { values = {}; }
-  const sources = must(await db.from("crm_sources").select("id,name,kind").limit(500)) || [];
-  const rows = new Map<string, any>();
-  for (const p of people) {
-    const k = p.source_id || "none";
-    const row = rows.get(k) || { source_id: p.source_id || null, people: 0, form: 0, booked: 0, showed: 0, won: 0, won_value: 0 };
-    const set = reached.get(p.id) || new Set<string>();
-    set.add(p.stage);
-    if (p.call_showed === true) set.add("call1_done");   // "Showed" set on the lead itself, whatever its stage says now
-    row.people++;
-    if (p.lead_type === "ad_lead" || set.has("form")) row.form++;
-    if (BOOKED_STAGES.some((s) => set.has(s))) row.booked++;
-    if (SHOWED_STAGES.some((s) => set.has(s))) row.showed++;
-    if (p.stage === "won") { row.won++; row.won_value += values[p.id] || 0; }
-    rows.set(k, row);
+  const facts = new Map<string, any>();
+  for (let from = 0; from < 20000; from += 1000) {
+    const page = must(await db.from("crm_hub_facts").select("key,data").eq("kind", "lead").order("key").range(from, from + 999)) || [];
+    for (const f of page as any[]) facts.set(f.key, f.data || {});
+    if (page.length < 1000) break;
   }
-  return json({ ok: true, rows: Array.from(rows.values()).sort((a, b) => b.people - a.people), sources });
+  const sources = must(await db.from("crm_sources").select("id,name,kind").limit(500)) || [];
+  return json({ ok: true, sources, ...buildReport({ people, events, values, facts, today: houseDay(Date.now()) }) });
 }
 
 /* Possible duplicates: people with the same name once case, accents and
@@ -764,7 +779,14 @@ async function clientsView(db: SupabaseClient) {
   const won = must(await db.from("crm_people").select(PERSON_COLUMNS).eq("stage", "won").is("client_slug", null).not("tags", "cs", "{not-a-lead}").limit(5000)) || [];
   const sources = new Map<string, string>();
   for (const s of (must(await db.from("crm_sources").select("id,name").limit(1000)) || []) as any[]) sources.set(String(s.id), String(s.name || ""));
-  const view = buildClients({ clients, smmRows: managerRows(managers), people: [...linked, ...won], sources, now: Date.now() });
+  // Start and leaving days are the client timeline's own (/crm). A guessed leaving day looks at the last posted video, so past clients' posts are read too.
+  const gone = (clients as any[]).filter((c) => c.active !== true).map((c) => String(c.slug));
+  const [facts, posts] = await Promise.all([
+    allRows((a, b) => db.from("crm_hub_facts").select("kind,key,data").order("kind").order("key").range(a, b)),
+    gone.length ? allRows((a, b) => db.from("calendar_posts").select("client,name,scheduled_date").eq("status", "Posted").in("client", gone).order("client").order("id").range(a, b)) : [],
+  ]);
+  const spans = clientSpans({ clients, facts, posts, people: linked, today: houseDay(Date.now()) });
+  const view = buildClients({ clients, smmRows: managerRows(managers), people: [...linked, ...won], sources, spans, now: Date.now() });
   console.log(JSON.stringify({ fn: "crm-leads", action: "clients", current: view.current.length, past: view.past.length, unlinked_won: view.unlinked_won.length }));
   return json({ ok: true, ...view });
 }
@@ -924,6 +946,7 @@ Deno.serve(withStaffPass(async (req: Request) => {
     }
     if (action === "today") return await todayView(db);
     if (action === "sequences") return await sequencesView(db);
+    if (action === "n8n_changes") return await n8nChangesView(db);
     if (action === "systems") return await systemsView(db);
     if (action === "report") return await reportView(db);
     if (action === "ads") return await adsView(db);

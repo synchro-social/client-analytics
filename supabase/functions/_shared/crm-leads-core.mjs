@@ -322,6 +322,18 @@ export function cardOf(row, today) {
   };
 }
 
+/** When each person last cancelled a call: { person_id: iso }. A report can
+ *  arrive days late, so the day it happened wins over the day we were told. */
+export function lastCancelled(events) {
+  const out = {};
+  for (const e of events || []) {
+    const said = e.detail && e.detail.occurred_at;
+    const at = said && !isNaN(Date.parse(said)) ? said : e.occurred_at;
+    if (at && (!out[e.person_id] || Date.parse(at) > Date.parse(out[e.person_id]))) out[e.person_id] = at;
+  }
+  return out;
+}
+
 /** A typed email or phone as one safe database pattern, or null. A stored
  *  phone can hold spaces and brackets, so the pattern allows them and `fits`
  *  keeps only the numbers that really hold those digits in a row. */
@@ -541,7 +553,9 @@ export function ingestPlan(before, v, now = new Date().toISOString()) {
   const b = before || {};
   const patch = {};
   if (v.event === 'booked') {
-    const to = forwardTo(b.stage, 'call1_booked', ['to_contact', 'contacted', 'replied', 'no_show']);
+    // Someone we had given up on who books a call still to come is back; an old booking that arrives late is not.
+    const back = v.callAt && Date.parse(v.callAt) > Date.parse(now) ? ['lost'] : [];
+    const to = forwardTo(b.stage, 'call1_booked', ['to_contact', 'contacted', 'replied', 'no_show', ...back]);
     if (to) patch.stage = to;
     patch.call_at = v.callAt;
   } else if (v.event === 'rescheduled') {
@@ -597,7 +611,7 @@ export function monthsBetween(from, to) {
  *  clients: public.clients rows. smmRows: roster managerRows() output.
  *  people: crm_people rows (any with client_slug, plus won people).
  *  sources: id -> name map. */
-export function buildClients({ clients, smmRows, people, sources, now }) {
+export function buildClients({ clients, smmRows, people, sources, spans, now }) {
   const nowIso = new Date(now == null ? Date.now() : now).toISOString();
   const smmByName = new Map();
   for (const r of Array.isArray(smmRows) ? smmRows : []) {
@@ -614,17 +628,23 @@ export function buildClients({ clients, smmRows, people, sources, now }) {
     const isCurrent = c.active === true;
     const signedAt = person && person.contract_signed_at ? person.contract_signed_at : null;
     const from = signedAt || c.created_at || null;
+    /* The day they started and left as the client timeline knows them (clientSpans). Without one: the signed or added
+       day, as before. Those two stay in the answer, so the old dates are never lost. */
+    const span = (spans && spans.get(c.slug)) || null;
+    const started = span ? span.start : from;
     const row = {
       slug: c.slug,
       name: c.display_name || c.slug,
       status: isCurrent ? 'current' : 'past',
       signed_at: from,
       signed_kind: signedAt ? 'signed' : 'added',
+      started_at: started,
+      started_kind: span ? span.kind : signedAt ? 'started' : 'added',
       deal_value: person && person.deal_value != null ? Number(person.deal_value) : null,
       source: person ? (srcName.get(person.source_id) || '') : '',
       lead_type: person ? person.lead_type || '' : '',
       smm: smmByName.get(nameKey(c.display_name)) || '',
-      months: monthsBetween(from, isCurrent ? nowIso : (c.updated_at || nowIso)),
+      months: monthsBetween(started, isCurrent ? nowIso : ((span && span.end) || c.updated_at || nowIso)),
       person_id: person ? person.id : null,
     };
     (isCurrent ? current : past).push(row);

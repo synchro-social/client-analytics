@@ -378,6 +378,16 @@ message changes, refresh its row. `crm-leads` `sequences` returns the rows as
 automatic send (`message_sent` from an `n8n:` actor) to the sequence it came
 from, matched by workflow name and calendar.
 
+**How the copy stays current (26 Dec 2026).** The page asks `crm-leads` for
+`n8n_changes` after the wording is on screen. The function reads (GET only, Edge
+secret `N8N_API_KEY`, kept 10 minutes) when each workflow was last changed and
+compares it with the row's `synced_at`; `_shared/crm-n8n-core.mjs` says which
+workflow each row's key comes from. Changed ones are marked on the page. It says
+only that something changed, not that the wording did. To refresh: read the
+workflow in n8n, update `messages`, and set a new `synced_at` on the row. A row
+with a new kind of key needs its workflow added to `N8N_WORKFLOWS`, else the page
+says it could not check it.
+
 ## Search, Report and merging (27 Oct 2026)
 
 - **Search** sits at the top of the side menu (the site's search pill). Every
@@ -386,6 +396,11 @@ from, matched by workflow name and calendar.
 - **Report** (side menu) is one row per source: people, booked a call, showed
   up, signed. Booked and showed count anyone whose timeline or current stage
   ever reached that point (`crm-leads` action `report`).
+  **Dates (26 Dec 2026):** This month, Last 3 months (this month and the two
+  before) and All time. A period holds the people who *came in* then, and how far
+  they have got by now. The day comes from `crm_hub_facts` when we worked it out
+  there, else from the day we stored them. People whose day is not known are only
+  in All time, and the page says how many. Rules: `_shared/crm-report-core.mjs`.
 - **Merging**: email, phone and handle are unique already, so a duplicate is
   two people with the same full name (`duplicates`). The Report lists them and
   the person panel shows "Also in Leads as"; Merge asks once, then
@@ -414,6 +429,11 @@ from, matched by workflow name and calendar.
 - Drag and drop between stages is gone with the stage sections; change a stage in the person panel.
 
 ## Ads tab
+
+**Results per ad (26 Dec 2026)** sit on top: leads, booked, showed up and signed
+for each ad, worked out in the page from the same rows as the list below, tests
+left out. The same ad written with a bar or a dash is one line; people whose ad is
+not known are the last line.
 
 `/leads` > **Ads** is the ad leads view: name, email, ad (`utm_content`),
 calendar, the day they came in, status (form only, booked, rescheduled,
@@ -473,6 +493,12 @@ block in the person panel.
   was added, marked "added"), deal value, where the lead came from, the SMM (from
   the roster managers table, the same source `roster-read` serves), whole months
   with us (to now for current, to the last update for past), and the linked lead.
+  Since 26 Dec 2026 the page shows `started_at` instead of the signed date, and the months
+  count from it: the same start (and leaving day) as the client timeline at `/crm`, from
+  `clientSpans` in `crm-hub-core.mjs`, marked "around" when the day is not exact and "added"
+  when nothing better is on record. No stored date was changed: `signed_at` and `signed_kind`
+  are still in the answer as they were, so putting the old dates back is taking `spans` out
+  of the `buildClients` call.
   It also returns `unlinked_won`: won leads with no client, for linking by hand.
 - **Page**: the Clients tab has the Leads table look with two folding sections;
   a column title sorts; a row opens the linked lead, or offers "Link to a lead"
@@ -501,6 +527,14 @@ block in the person panel.
 - A read that was asked before a save landed is thrown away and asked again (`_crmState.writes`), for the list and for Today.
 - `find { q }` looks people up by email or phone for the search box; the list still carries neither.
 - The timeline shows a row on `detail.occurred_at` when it has one, not on the day it was logged.
+
+## Today: coming calls, cancelled calls, follow-up buttons (26 Dec 2026)
+
+- `today` also answers `calls_coming` (a call still ahead or started less than 90 minutes ago, not signed) and `calls_cancelled` (stage Call 1 booked, no call time, no follow-up date), each cancelled one with `cancelled_at`.
+- **New time sent** sets the next step "Did they pick a new time?" for three days later, so they leave the list and come back under Follow up. Once they have a call time again that step is no longer shown. **Not interested** moves them to Lost.
+- **Done** clears the follow-up; **Tomorrow** and **Next week** only move its day. Someone who still has no new time gets Not interested in place of Done.
+- All of these are the normal `update` save with Undo. None starts an automation or sends anything.
+- Someone marked Lost who books a call that is still to come goes back to Call 1 booked. An old booking that arrives late changes nothing.
 
 ## Calls that mark themselves (26 Dec 2026)
 

@@ -144,6 +144,12 @@ function ok(cond, msg) { assert.ok(cond, msg); passed++; }
   const g = view.past[0];
   ok(g.slug === 'client-c' && g.status === 'past' && g.signed_kind === 'added' && g.months === 6 && g.lead_type === 'referral' && g.smm === 'Manager One', 'a past client counts months to when it was last updated');
   ok(view.unlinked_won.length === 1 && view.unlinked_won[0].id === 'p3' && view.unlinked_won[0].name === 'Won Person', 'only real won leads with no client link are offered for linking');
+  ok(a.started_at === a.signed_at && a.started_kind === 'started' && b.started_kind === 'added' && g.started_at === '2026-01-01T00:00:00Z', 'without the timeline\u2019s days the start is the signed or added day, as before');
+  const spanned = c.buildClients({ clients, smmRows: smm, people, sources: {}, now: NOW, spans: new Map([['client-a', { start: '2025-12-01', kind: 'around', end: null }], ['client-c', { start: '2025-01-10', kind: 'started', end: '2025-04-20' }]]) });
+  const sa = spanned.current.find((r) => r.slug === 'client-a'), sc = spanned.past[0], sb = spanned.current.find((r) => r.slug === 'client-b');
+  ok(sa.started_at === '2025-12-01' && sa.started_kind === 'around' && sa.months === 12 && sa.signed_at === '2026-08-07T00:00:00Z' && sa.signed_kind === 'signed', 'the start and the months are the timeline\u2019s, and the signed day is still in the answer');
+  ok(sc.months === 3 && sc.started_at === '2025-01-10', 'a past client\u2019s months run to the day they left, not to the last edit of their row');
+  ok(sb.started_at === '2026-10-01T00:00:00Z' && sb.started_kind === 'added', 'a client the timeline does not know keeps the day they were added');
   ok(c.buildClients({ clients: [], smmRows: [], people: [], sources: {}, now: NOW }).current.length === 0, 'empty inputs give empty lists');
   ok(c.monthsBetween(null, '2026-12-01') === null && c.monthsBetween('2026-12-05', '2026-12-01') === 0, 'months never go negative or invent a value');
 

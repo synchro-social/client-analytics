@@ -6,6 +6,8 @@
 const day = (v) => (typeof v === 'string' && /^\d{4}-\d{2}-\d{2}/.test(v) ? v.slice(0, 10) : null);
 const text = (v) => String(v == null ? '' : v).trim();
 const nameKey = (v) => text(v).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '');
+/** A first and last name to match people by, or '' (one word is not enough to say two entries are one person). */
+const fullName = (v) => { const k = text(v).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim(); return k.length >= 4 && k.includes(' ') ? k : ''; };
 const list = (v) => (Array.isArray(v) ? v : []);
 const obj = (v) => (v && typeof v === 'object' && !Array.isArray(v) ? v : {});
 
@@ -95,7 +97,6 @@ export function buildHub({ clients, managers, facts, posts, followers, people, e
     paid[on.slice(0, 7)] = (paid[on.slice(0, 7)] || 0) + kept;
     if (f.client) payments.set(f.client, (payments.get(f.client) || []).concat([[on, Math.round(kept), text(f.package)]]));
   }
-  for (const k of Object.keys(paid)) paid[k] = Math.round(paid[k]);
   for (const l of payments.values()) l.sort((a, b) => a[0].localeCompare(b[0]));
 
   const videos = new Map();
@@ -118,7 +119,8 @@ export function buildHub({ clients, managers, facts, posts, followers, people, e
     const slug = c ? c.slug : f.slug || null;
     const person = slug ? personOf.get(slug) || {} : {};
     const money = payments.get(key) || [], bought = money.filter((x) => x[2] && x[0] > (day(f.package_on) || ''));
-    const start = day(f.start) || (money.length && money[0][0]) || day(person.first_paid_at) || notLater(day(person.contract_signed_at) || (c ? day(c.created_at) : null));
+    const known = day(f.start) || (money.length && money[0][0]) || day(person.first_paid_at) || notLater(day(person.contract_signed_at));
+    const start = known || notLater(c ? day(c.created_at) : null);
     if (!start) return;
     // still_listed: they left, and SyncView's own list has not caught up yet.
     const now = c && !(f.still_listed && f.status === 'left') ? c.active === true : f.status !== 'left';
@@ -134,10 +136,10 @@ export function buildHub({ clients, managers, facts, posts, followers, people, e
     const kept = list(f.followers);
     const lastKept = kept.length ? kept[kept.length - 1][0] : '';
     rows.push({
-      key, name: (c && nameKey(c.display_name) !== nameKey(f.name) ? text(c.display_name) : text(f.name)) || key,
+      key, slug, name: (c && nameKey(c.display_name) !== nameKey(f.name) ? text(c.display_name) : text(f.name)) || key,
       manager: (now && c && managerOf.get(nameKey(c.display_name))) || text(f.manager),
       current: now, soon: now && start > today,
-      start, start_known: f.start ? f.start_known === true : true,
+      start, start_known: f.start ? f.start_known === true : true, start_added: !known,   // added: only the day SyncView got them
       end, end_known: !turnedOff && f.end_known === true,
       package: bought.length ? bought[bought.length - 1][2] : text(f.package), paid: money, videos: vids, undated_videos: bulk.length,
       followers: kept.concat((numbers.get(slug) || []).filter((x) => x[0] > lastKept).sort((a, b) => a[0].localeCompare(b[0]))),
@@ -154,6 +156,14 @@ export function buildHub({ clients, managers, facts, posts, followers, people, e
   const keyOfSlug = new Map();
   for (const [key, f] of fact.client) if (!f.hide) { const c = live.get(f.slug) || byName.get(nameKey(f.name)); if (c) keyOfSlug.set(c.slug, key); }
   for (const c of live.values()) if (!keyOfSlug.has(c.slug)) keyOfSlug.set(c.slug, c.slug);
+  /* What came in for nobody on the page: a payer who could not be placed, or a client who is left out. */
+  const shown = new Set(rows.map((r) => r.key)), unplaced = {};
+  for (const f of fact.payment.values()) {
+    const on = notLater(day(f.on)), kept = Number(f.amount) - (Number(f.refunded) || 0);
+    if (on && kept >= 1 && !shown.has(f.client)) unplaced[on.slice(0, 7)] = (unplaced[on.slice(0, 7)] || 0) + kept;
+  }
+  for (const all of [paid, unplaced]) for (const k of Object.keys(all)) all[k] = Math.round(all[k]);
+
   const startOf = new Map(rows.map((r) => [r.key, r.start]));
   const sourceName = new Map(list(sources).map((s) => [s.id, text(s.name)]));
   const eventsOf = new Map();
@@ -161,10 +171,18 @@ export function buildHub({ clients, managers, facts, posts, followers, people, e
   /* A lead who became a client but was never linked to them: the client with exactly the same name, if there is one. */
   const keyOfName = new Map();
   for (const r of rows) { const k = nameKey(r.name); if (k) keyOfName.set(k, keyOfName.has(k) ? '' : r.key); }
-  const leads = [];
-  for (const p of list(people)) {
+  const leads = [], counted = list(people).filter((p) => {
     const f = fact.lead.get(p.id), tags = list(p.tags);
-    if ((f && f.hide) || tags.includes('test') || tags.includes('not-a-lead') || /@synchrosocial\.com$/i.test(text(p.email))) continue;
+    return !((f && f.hide) || tags.includes('test') || tags.includes('not-a-lead') || /@synchrosocial\.com$/i.test(text(p.email)));
+  });
+  /* Someone in Leads twice, once as a client: one person, as the list says (_crmClientTwins). What happened moves to the client. */
+  const isClient = (p) => p.stage === 'won' || !!p.client_slug, clientNamed = new Map();
+  for (const p of counted) if (isClient(p) && fullName(p.display_name)) clientNamed.set(fullName(p.display_name), p);
+  const twinOf = (p) => (isClient(p) || Date.parse(p.call_at) > Date.now() ? null : clientNamed.get(fullName(p.display_name)) || null);
+  for (const p of counted) { const c = twinOf(p); if (c && eventsOf.has(p.id)) eventsOf.set(c.id, (eventsOf.get(c.id) || []).concat(eventsOf.get(p.id))); }
+  for (const p of counted) {
+    if (twinOf(p)) continue;
+    const f = fact.lead.get(p.id);
     const group = groupOf(p, sourceName.get(p.source_id) || '');
     const client = p.client_slug ? keyOfSlug.get(p.client_slug) || '' : p.stage === 'won' ? keyOfName.get(nameKey(p.display_name)) || '' : '';
     const came = (group === 'Referrals' && startOf.get(client)) || (f ? day(f.came) : day(p.created_at));
@@ -180,10 +198,18 @@ export function buildHub({ clients, managers, facts, posts, followers, people, e
   const readTo = [['Stripe', day(meta.stripe_to)], ['Commas', day(meta.commas_to)]];   // null: never read
   const paidTo = readTo.reduce((a, x) => (x[1] && x[1] > a ? x[1] : a), '') || null;
   return {
-    today, clients: rows, leads, paid_by_month: paid, managers: order, groups: HUB_GROUPS,
+    today, clients: rows, leads, paid_by_month: paid, unplaced_by_month: unplaced, managers: order, groups: HUB_GROUPS,
     first_day: day(meta.first_day) || rows.reduce((a, r) => (r.start < a ? r.start : a), today),
     payments_from: day(meta.payments_from), payments_to: paidTo,
     payments_behind: paidTo ? readTo.filter((x) => !x[1] || x[1] < paidTo) : [],
     videos_from: rows.reduce((a, r) => (r.videos.length && (!a || r.videos[0][0] < a) ? r.videos[0][0] : a), null),
   };
+}
+
+/** When each client in SyncView's own list started and left, exactly as the timeline draws it, by slug. For the Clients
+    tab of Leads, so the two pages never say different days. A client the timeline leaves out is not in it. */
+export function clientSpans(rows) {
+  const out = new Map();
+  for (const r of buildHub(rows).clients) if (r.slug) out.set(r.slug, { start: r.start, kind: r.start_added ? 'added' : r.start_known ? 'started' : 'around', end: r.end });
+  return out;
 }
