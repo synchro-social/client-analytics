@@ -12,7 +12,7 @@ import { wlAddWorkingDays, wlTodayISO } from './068-core-workload-dates.js';
 import { wlNormalizeClient } from './070-core-client-names.js';
 import {
   _linearResolveClientRow, _linearResolvedPlanUrl, _linearSetResolvedPlanUrl, _navPillSync,
-  buildLinearTitle, loadLinearForm, navTo, saveLinearForm
+  _linearFormTyped, buildLinearTitle, loadLinearForm, navTo, saveLinearForm
 } from './092-core-submit-form-navigation.js';
 import {
   CAL_SUPABASE_ANON_KEY, CAL_SUPABASE_URL, _syncviewRequireStaffIdentity,
@@ -23,7 +23,7 @@ import {
   _writeUiRefreshAuthority, _writeUiRerouteUseGatewayWhenReady
 } from './120-calendar-flags-write-repair.js';
 import { calClientSlug, calState } from './130-calendar-model-cache.js';
-import { _calEsc } from './131-core-html.js';
+import { _calEsc, _svTabFormDone, _svTabFormForget, _svTabFormSave, _svTabFormSent } from './131-core-html.js';
 import { _calResolveClientAfterDataReady } from './134-calendar-prefs-mount.js';
 import { _calCacheRead, _calCacheWrite } from './150-calendar-hydration-import.js';
 import { _calRenderBody } from './160-calendar-organize-ui.js';
@@ -538,7 +538,7 @@ import { _kasperCalCachePrune } from './305-core-kasper-shared.js';
     function _linearSubmitDone() {
         _linearLastTry = null;
         window.__svUnsavedUpload = false;
-        try { localStorage.removeItem(LINEAR_FORM_KEY); } catch (e) {}
+        _svTabFormDone(LINEAR_FORM_KEY);
         try { localStorage.removeItem(LAST_LINK_KEY); } catch (e) {}
         _linearThumbStore(true);
         _linearSetJustCreated(true);
@@ -552,6 +552,7 @@ import { _kasperCalCachePrune } from './305-core-kasper-shared.js';
         _linearRefreshSavedBox();
         if (String(job.payload.surface || '') !== 'submission') return;
         const sent = job.context && job.context.form;
+        if (sent) _svTabFormSent(LINEAR_FORM_KEY, _linearFormTyped(sent));   // sent by this tab or another
         const open = currentNav === 'linear' && !!document.getElementById('linearClientSearch');
         const same = !!sent && _linearFormWords(open ? saveLinearForm() : loadLinearForm()) === _linearFormWords(sent)
             && (job.context.mode !== 'video') === (open ? document.getElementById('linearMakeThumbnail')?.checked !== false : _linearThumbStored());
@@ -673,7 +674,7 @@ import { _kasperCalCachePrune } from './305-core-kasper-shared.js';
         if (!_linearIntakeWrite(job)) throw new Error('native_intake_checkpoint_failed');
     }
     function _linearIntakePurgeSensitiveState() {
-        try { localStorage.removeItem(LINEAR_FORM_KEY); } catch (e) {}
+        _svTabFormForget(LINEAR_FORM_KEY);
         try { localStorage.removeItem(LAST_LINK_KEY); } catch (e) {}
         // A held Submit contains the same private draft fields as the ordinary
         // form plus its preallocated request identity. It must never survive a
@@ -1043,7 +1044,7 @@ import { _kasperCalCachePrune } from './305-core-kasper-shared.js';
                 const requestId = _linearIntakeJobId(work.job);
                 const form = _linearFormFromSavedJob(work.job);
                 await _linearIntakeWithLock(() => _linearIntakeMarkRestored(requestId));
-                localStorage.setItem(LINEAR_FORM_KEY, JSON.stringify(form));
+                _svTabFormSave(LINEAR_FORM_KEY, JSON.stringify(form), _linearFormTyped(form));
                 const savedMode = String(work.job && work.job.context && work.job.context.mode || '');
                 if (savedMode) _linearThumbStore(savedMode !== 'video');
             }
