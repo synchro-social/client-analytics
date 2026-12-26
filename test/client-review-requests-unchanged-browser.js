@@ -69,6 +69,11 @@
  * Post handoffs (2026-12-24): only the _calReviewRequestTweak hash (and its Samples twin) was re-pinned. A staff member's
  * change request now carries who asked; a client has no staff id, so the requests above are unchanged.
  *
+ * repairs/2026-12-26-client-side-second-look: only the _calReviewRequestTweak hash was re-pinned. The change is in its
+ * conflict branch only: a client's second request for a part whose first one is already with the team goes on as a note
+ * through the client's own waiting line, instead of being dropped (test/client-second-look-browser.js). The recorded
+ * client requests above are unchanged.
+ *
  * calendar-card-write, retirement plan step 1 (2026-10-16): only the _calUpsertFetchGuarded hash was re-pinned.
  * It is the staff save path (a client link goes to _calUpsertFetchClientLink and never reaches it); it now sends a
  * staff save to calendar-card-write when calendar_card_write_clients lists the client. The requests above are unchanged.
