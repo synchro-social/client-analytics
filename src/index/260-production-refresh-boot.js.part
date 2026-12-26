@@ -87,7 +87,7 @@ import {
 import { SXR_CACHE_PREFIX, _sxrAbortActiveLoad, _sxrNextLoadSeq, sxrState } from './270-samples-model.js';
 import { _sxrFlushAllPending, _sxrLinearOutboxTimer, _sxrSetLinearOutboxTimer, mountSxrClientView } from './280-samples-cards-notes.js';
 import { _sxrV2Teardown, _writeUiResumeLegacyQueues } from './290-samples-writes-review.js';
-import { svAnalyticsMarkDefaultMove, svAnalyticsSeenShown, svRsClientNoAnalytics, svRsClientReviewOn, svRsFlagsLoaded, svRsFlagsReady, svRsKasperBoot, svStaffNoAnalytics } from './188-review-stage-switch.js';
+import { svAnalyticsMarkDefaultMove, svOldSamplesClosed, svAnalyticsSeenShown, svRsClientNoAnalytics, svRsClientReviewOn, svRsFlagsLoaded, svRsFlagsReady, svRsKasperBoot, svStaffNoAnalytics } from './188-review-stage-switch.js';
 import { _kasperResolveSubtab, _kasperState } from './305-core-kasper-shared.js';
         function _prodManualRefresh() {
             // The press must be visibly acknowledged: the refresh itself is a
@@ -2211,7 +2211,15 @@ import { _kasperResolveSubtab, _kasperState } from './305-core-kasper-shared.js'
                 if(!_clientEntryStillCurrent())return;
                 const _sxrLink = _syncviewClientEntryCapability.client;
                 if (!(await _syncviewVerifyClientLinkAccess(_sxrLink))) return;
+                await svRsFlagsReady();
                 if(!_clientEntryStillCurrent())return;
+                // The old Samples page is closed (188): the same link opens the client's calendar, where samples are reviewed now.
+                if (svOldSamplesClosed()) {
+                    const _q = new URLSearchParams(svRoute.search());
+                    _q.set('v', 'calendar'); _q.delete('sxr');
+                    location.replace(location.pathname + '?' + _q.toString());
+                    return;
+                }
                 const _h = document.querySelector('header.header'); if (_h) _h.style.display = 'none';
                 const _sw = document.getElementById('selectorWrap'); if (_sw) _sw.style.display = 'none';
                 const _ps = document.getElementById('pageSub'); if (_ps) _ps.style.display = 'none';

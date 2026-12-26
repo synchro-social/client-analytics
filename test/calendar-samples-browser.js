@@ -25,7 +25,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
 async function until(check, ms = 8000) { for (const end = Date.now() + ms; Date.now() < end; await sleep(50)) if (await check()) return true; return false; }
 async function shot(page, name) { if (SHOTS) { require('fs').mkdirSync(SHOTS, { recursive: true }); await page.screenshot({ path: SHOTS + '/' + name + '.png' }); } }
 
-async function creator(browser, origin, on, surface) {
+async function creator(browser, origin, on, surface, closed) {
   const ctx = await browser.newContext({ viewport: { width: 1280, height: 900 }, serviceWorkers: 'block', deviceScaleFactor: SHOTS ? 2 : 1 });
   const creates = [], cards = [], errors = [];
   await ctx.route(/^https?:\/\/(?!127\.0\.0\.1)/, async route => {
@@ -40,7 +40,7 @@ async function creator(browser, origin, on, surface) {
       const keys = /^in\.\(/.test(raw) ? raw.replace(/^in\.\(/, '').replace(/\)$/, '').split(',') : [raw.replace(/^eq\./, '')];
       return json(keys.map(k => ({ key: k, value: k === 'prod_authority' ? { video: 'syncview', graphics: 'syncview' }
         : k === 'native_intake_epochs' ? { video: { enabled: true, epoch: 'e1' }, graphics: { enabled: true, epoch: 'e1' } }
-          : k === 'calendar_samples' ? { staff: on ? [ADMIN.id] : ['someone-else'] }
+          : k === 'calendar_samples' ? { staff: on ? [ADMIN.id] : ['someone-else'], ...(closed ? { old_page_closed: true } : {}) }
             : /_clients$/.test(k) ? { clients: [SLUG] } : { enabled: false } })));
     }
     if (/production-write/.test(p) && r.method() === 'POST') {
@@ -222,6 +222,30 @@ const words = t => t.page.locator('#calNativePostOverlay').innerText();
       expect(!!asked === on, on ? 'S1: its + says that samples are made in the calendar' : 'S2: without the switch it makes samples as before');
       if (on) { await t.page.click('#confirmYes'); expect(await until(() => t.page.evaluate(n => currentNav === 'calendar' && calState.client === n, NAME)), 'S1: and opens that client\u2019s calendar'); }
       expect(!t.errors.length, 'S: no page errors ' + t.errors.join(' | '));
+      await t.ctx.close();
+    }
+    console.log('--- C: the old Samples page is closed ---');
+    for (const closed of [true, false]) {
+      const t = await creator(browser, origin, true, 'cal', closed);
+      const tab = () => t.page.evaluate(() => getComputedStyle(document.getElementById('navSxr')).display !== 'none');
+      expect(await until(async () => await tab() !== closed), closed ? 'C1: the Samples tab is gone' : 'C2: without it the tab stays');
+      if (closed) {
+        await t.load();
+        expect(!await tab(), 'C1: and is not there after a reload either');
+        await t.page.evaluate(name => { sxrState.client = name; navTo('sample-reviews'); }, NAME);
+        expect(await until(() => t.page.evaluate(() => /Samples are in the calendar now/.test(document.body.innerText))), 'C1: its address says where samples are');
+      }
+      expect(!t.errors.length, 'C: no page errors ' + t.errors.join(' | '));
+      await t.ctx.close();
+    }
+    for (const closed of [true, false]) {
+      const state = fresh([card('sm1', { name: 'Sample: soft light', sample: '1', status: 'Client Approval', video_status: 'Client Approval', graphic_status: 'Client Approval' })]);
+      const t = await F.open(browser, origin, { stage: 'client', flags: 'on', polish: true, state, flagValues: { ...flags, calendar_samples: { all: true, ...(closed ? { old_page_closed: true } : {}) } }, creates: true });
+      await t.page.goto(origin + '/index.html?' + new URLSearchParams({ c: F.CLIENT, v: 'samples', t: F.TOKEN }), { waitUntil: 'domcontentloaded' });
+      const said = () => t.page.evaluate(() => { const h = document.getElementById('svReviewStage'); return h && h.shadowRoot ? h.shadowRoot.textContent : ''; }).catch(() => '');
+      if (closed) expect(await until(async () => /nothing gets posted/.test(await said()), 20000) && /[?&]v=calendar/.test(t.page.url()) && !/sxr=/.test(t.page.url()), 'C3: an old samples link opens the client\u2019s calendar on the sample');
+      else expect(await until(() => /v=sample-reviews/.test(t.page.url())) && !/nothing gets posted/.test(await said()), 'C4: without it the old link opens as before');
+      expect(!t.errors.length, 'C: no page errors ' + t.errors.join(' | '));
       await t.ctx.close();
     }
   } finally { await browser.close(); server.close(); }

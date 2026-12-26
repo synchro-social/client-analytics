@@ -2179,7 +2179,7 @@ import { svRsKasperOn } from './188-review-stage-switch.js';
        samples statement that runs at load — and it only reads the flag and toggles
        one element's display: no network, no supabase-js, no realtime. */
     try {
-        if (_sxrEnabled()) {
+        if (_sxrEnabled() && localStorage.getItem('sv-samples-closed') !== '1') {
             const _sxrNavEl = document.getElementById('navSxr');
             if (_sxrNavEl) _sxrNavEl.style.display = '';
             _navPillSync(false);   // a revealed tab reflows the strip
