@@ -733,6 +733,8 @@ import { KASPER_SUBTABS } from './320-core-kasper-subtabs.js';
         for (const comp of ['video', 'graphic']) {
             const statusKey = comp + '_status';
             if (others.includes(statusKey)) continue;
+            // Answered while the part before it was on its way: it goes with its own press, next in line (the new phone interface).
+            if (globalThis.svPhoneNew?.() && String(item.post[statusKey] || '') !== began[statusKey]) continue;
             const current = String(item.post[statusKey] || '');
             const previous = base && String(base[statusKey] || '');
             const companion = companionRepairsForWrite.find(row => row

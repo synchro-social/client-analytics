@@ -1,4 +1,4 @@
-import { _writeUiTrackSave, _writeUiOnlineFirst, _writeUiOtherTabSaving, _writeUiSourceEditsOnly, _prodServerParentRef, _calSaveSignal } from './120-calendar-flags-write-repair.js';
+import { _calReadFreshCardStamp, _writeUiTrackSave, _writeUiOnlineFirst, _writeUiOtherTabSaving, _writeUiSourceEditsOnly, _prodServerParentRef, _calSaveSignal } from './120-calendar-flags-write-repair.js';
 import { _svCaptureFocus, _svRestoreFocus, showNotify, showToast, svBusyHtml } from './040-shared-briefs.js';
 import { NATIVE_INTAKE_PENDING_KEY, currentNav } from './065-core-nav-intake-state.js';
 import { wlCanonicalClient, wlNormalizeClient } from './070-core-client-names.js';
@@ -61,7 +61,7 @@ import {
   _sxrStringifyComments, _sxrThumbIconSvg
 } from './280-samples-cards-notes.js';
 import {
-  KASPER_CACHE_KEY, _kasperLoadSMMMap, _kasperNoteRepairLanded, _kasperPaintReview, _kasperPersistCache, _kasperPersistPost, _kasperReadCard,
+  KASPER_CACHE_KEY, KASPER_FRESH_COLUMNS, _kasperTakeServer, _kasperLoadSMMMap, _kasperNoteRepairLanded, _kasperPaintReview, _kasperPersistCache, _kasperPersistPost, _kasperReadCard,
   _kasperLocalFlagLive, _kasperResumeSourceRepairs, _kasperSamplesMerged, _kasperSetSaveAlert, _kasperState, _kasperUrgentSupersedes
 } from './305-core-kasper-shared.js';
 import { _kasperCardBusy, _kasperNotTheirs, _kasperSend } from './306-core-kasper-presses.js';
@@ -494,9 +494,12 @@ import { svRsKasperOn } from './188-review-stage-switch.js';
             if (!native) throw _writeUiGatewayError(503, 'native_replay_status_unavailable');
             const status = _calMapNativeStatusStrict(native, _writeUiCardOrigin(intent));
             // (a status this person has set on this page since is newer than the save being finished: 912)
+            // Kasper answered the part once more since that one was in (the new phone interface): the card is ahead of it.
+            const ahead = group.lane === 'kasper-calendar' && globalThis.svPhoneNew?.()
+                && Date.parse(post[component + '_status_at'] || '') > Date.parse(receipt.row.status_at || '');
             if (status && !(group._newerHere && group._newerHere(component + '_status'))) {
-                post[component + '_status'] = status;
-                group.edits[component + '_status'] = status;
+                group.edits[component + '_status'] = ahead ? post[component + '_status'] : status;
+                post[component + '_status'] = group.edits[component + '_status'];
             }
             group.source_at = _writeUiMaxSourceClock(group.source_at, receipt.row.status_at, receipt.row.updated_at) || group.source_at;
         } else if (intent.operation === 'comment') {
@@ -594,9 +597,33 @@ import { svRsKasperOn } from './188-review-stage-switch.js';
         intent.reconciled = true;
         return true;
     }
+    /* KASPER'S KEPT NOTES NEVER COME OVER A NEWER ANSWER (the new phone interface). He approved, scrapped, and closed the app
+       before the last answer: at the next opening the approval's note stood beside the scrap's and put the clip back with
+       the client. So a note counts only where the card still holds what it held at his press, or already what he pressed;
+       of several notes on one field the last one counts. The fields where the card is ahead, with what it holds. A part back
+       at its old status since (the manager brought a scrapped clip back) is ahead too: its time says so, with a minute for
+       a phone whose clock is off. */
+    function _writeUiNewerThanNote(group, post) {
+        const text = value => (value == null ? '' : String(value)), newer = {};
+        const rows = group.records.slice().sort((a, b) => (a.source_at < b.source_at ? -1 : a.source_at > b.source_at ? 1 : 0));
+        for (const key of Object.keys(group.edits)) {
+            const said = rows.filter(row => key in row.edits), last = said[said.length - 1];
+            if (key === 'status' || /_tweaks$/.test(key) || !last) continue;
+            group.edits[key] = last.edits[key];
+            const now = text(post[key]), since = /_status$/.test(key) ? Date.parse(post[key + '_at'] || '') : NaN;
+            const known = said.some(row => !row.was || !(key in row.was) || now === text(row.was[key]) || now === text(row.edits[key]));
+            if (!known || (now !== text(last.edits[key]) && last.was && since > Date.parse(last.source_at) + 60000)) newer[key] = post[key];
+        }
+        // A status that is not the last word on its part is not asked about, nor sent.
+        group.intents.forEach(intent => {
+            const key = intent.component + '_status', last = rows.filter(row => key in row.edits).pop();
+            if (intent.operation === 'status' && (key in newer || (last && last.was && last.key !== intent._repair_key))) intent.over = true;
+        });
+        return newer;
+    }
     async function _writeUiReplayRepairIntents(group, post) {
         for (const intent of group.intents || []) {
-            if (!intent || !intent.key) continue;
+            if (!intent || !intent.key || intent.over) continue;
             const component = intent.component === 'graphic' ? 'graphic' : 'video';
             // localStorage acknowledgement bits are recovery hints, never proof.
             // An attempted intent must be reconciled against the authenticated
@@ -710,7 +737,19 @@ import { svRsKasperOn } from './188-review-stage-switch.js';
         const noted = Object.assign({}, group.edits);
         const newerHere = key => !!queue && [queue[group.post_id], flight?.[group.post_id]?.edits].some(edits => edits && key in edits && edits[key] !== noted[key]);
         Object.defineProperty(group, '_newerHere', { value: newerHere });
+        let ahead = null;
+        if (group.lane === 'kasper-calendar' && globalThis.svPhoneNew?.()) {
+            const now = await _calReadFreshCardStamp(group.client_slug, group.post_id, KASPER_FRESH_COLUMNS);   // his list can be older than the note
+            if (!now || _kasperCardBusy(group.post_id)) return false;
+            _kasperTakeServer(item, now);
+            item.post._patchBase.status = String(now.status || '');   // an overall word that stayed behind goes along
+            ahead = _writeUiNewerThanNote(group, post);
+        }
         await _writeUiReplayRepairIntents(group, post);
+        if (ahead) {
+            Object.keys(ahead).forEach(key => { delete group.edits[key]; });
+            group.refs.forEach(ref => _writeUiAdoptRepairAck(post, { native_committed: true, source_repair: ref }));   // also what is over
+        }
         /* OPEN_REPAIRS 904: the list can be read again while the server answers, and `post` is then no longer the card on
            the page. Marking that old copy as committed left the save below on a card that looked untouched: it sent the
            statuses once more, asked for the lock this replay holds, and waited for good, as did every later press on the
@@ -740,6 +779,11 @@ import { svRsKasperOn } from './188-review-stage-switch.js';
         if (Object.keys(group.edits || {}).some(key => /^(video|graphic)_status$/.test(key))) {
             group.edits.status = group.surface === 'sxr' ? computeSampleOverallStatus(post) : computeOverallStatus(post);
         }
+        // A part sent for approval once more since: an older approval's time does not belong on it (the new phone interface).
+        if (globalThis.svPhoneNew?.() && group.surface === 'calendar') ['video', 'graphic', 'caption', 'title'].forEach(c => {
+            const at = 'client_' + c + '_approved_at';
+            if (group.edits[at] && !['Approved', 'Scheduled', 'Posted'].includes(String(post[c + '_status'] || ''))) delete group.edits[at];
+        });
         const edits = _writeUiApplyJournalEdits(post, group.edits, group.surface);
         post.updated_at = group.source_at;
         /* MERGE, never replace. The journal row carries only the status half
