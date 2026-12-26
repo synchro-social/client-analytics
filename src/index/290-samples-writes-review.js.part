@@ -807,7 +807,14 @@ import { svRsKasperOn } from './188-review-stage-switch.js';
             try { _kasperNoteRepairLanded(item, group); } catch (e) {}
         } else if (group.lane === 'kasper-sxr') {
             const sourceRepairRefs = group.refs.map(ref => ({ key: ref.key, token: ref.token }));
-            await _sxrKasperPersist(item, edits);
+            let theirs = null;
+            if (!globalThis.svPhoneNew?.()) await _sxrKasperPersist(item, edits);
+            else for (let turn = 0; ; turn++) {
+                const now = await _sxrKasperLateLook(item, edits);
+                theirs = now.theirs || theirs;
+                try { if (Object.keys(edits).length) await _sxrKasperPersist(item, edits, now.at); break; }
+                catch (e) { if (!e.moved || turn > 2) throw e; }
+            }
             if (await _writeUiCompleteSourceRepairRefs(sourceRepairRefs)) _writeUiRemoveCompletedRepairRefs(post, sourceRepairRefs);
             delete post._writeUiKasperRepair;
             if (typeof _kasperState === 'object' && _kasperState) {
@@ -818,6 +825,7 @@ import { svRsKasperOn } from './188-review-stage-switch.js';
                 if (said && !(said.words || []).length) { delete _kasperState.saveAlerts[group.post_id]; _kasperPaintReview(); }
                 _kasperPersistCache();
             }
+            if (theirs) _sxrKasperLateSay(item, theirs);
         } else if (group.surface === 'calendar') {
             globalThis.svpTell?.('finish', { pid: post.id, edits: post._writeUiRetryEdits });   // nobody chose these just now (413)
             const all = Object.assign({}, carried, edits), again = globalThis.svpNotOnItsWay?.(post.id, all) || all;
@@ -1722,6 +1730,31 @@ import { svRsKasperOn } from './188-review-stage-switch.js';
         if (!resp.ok) throw new Error('http ' + resp.status);
         const j = await resp.json(); if (!j.ok) throw Object.assign(new Error(j.error || 'save failed'), { moved: j.conflict === true });
         return j.sample || sample;
+    }
+    /* An answer of his that was half saved is finished later by itself. The sample is looked at just before, and its time goes
+       along: whoever answered a part since keeps it, and of his only the words still go. A part is his to write while it
+       shows his answer already (the work item brought it) or what he answered on. */
+    async function _sxrKasperLateLook(item, edits) {
+        const post = item.post, now = await _sxrKasperReadFresh(item.slug, post.id, ',video_tweaks,graphic_tweaks,client_video_approved_at,client_graphic_approved_at');
+        if (!now) throw _writeUiGatewayError(503, 'write_failed');
+        let theirs = null;
+        for (const c of SXR_REVIEW_COMPONENTS) {
+            const k = c + '_status', at = _sxrNormStatus(now[k]), mine = edits[k] === undefined ? '' : _sxrNormStatus(edits[k]);
+            if (mine && (at === mine || at === (mine === 'Kasper Approval' ? 'Client Approval' : 'Kasper Approval'))) continue;
+            if (mine) { theirs = { comp: c, undo: mine === 'Kasper Approval', now }; delete edits[k]; }
+            if (now[k] !== undefined) post[k] = now[k];
+        }
+        if (SXR_REVIEW_COMPONENTS.some(c => edits[c + '_status'] !== undefined)) edits.status = post.status = computeSampleOverallStatus(post);
+        else { for (const k of Object.keys(edits)) if (!/_tweaks$/.test(k)) delete edits[k]; if (now.status) post.status = now.status; }
+        return { at: String(now.updated_at || ''), theirs };
+    }
+    function _sxrKasperLateSay(item, { comp, undo, now }) {
+        const post = Object.assign({}, item.post, now), c = String(COMP_LABELS[comp] || comp).toLowerCase();
+        if (undo) return _sxrKasperUndid(item, comp, post, { kept: true });
+        const listed = _sxrKasperFindItem(post.id);
+        if (listed) SXR_REVIEW_COMPONENTS.map(k => k + '_status').concat('status').forEach(k => { listed.post[k] = post[k]; });
+        _sxrKasperRenderQueue();
+        if (post[comp + '_status'] !== 'Approved') globalThis.svpTell?.('late', { id: 's:' + post.id, post, text: 'Someone else just changed the ' + c + '. Your answer was not saved' });
     }
     /* One save of a sample at a time: a second part decided while the first is still being saved waits its turn. It used
        to be refused ("Reload before another action"): the first one's own unfinished note looked like an old one. */

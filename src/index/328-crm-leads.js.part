@@ -253,6 +253,7 @@ import { _svLoadingSkeletonHtml } from './133-core-loading-skeletons.js';
             if (_crmState.openId !== id || gen !== _crmState.gen) return;
             _crmState.person = data.person; _crmState.events = _crmInOrder(data.events); _crmState.source = data.source || null;
             _crmState.enrolments = Array.isArray(data.enrolments) ? data.enrolments : [];
+            _crmEnrolLanded(id);
             _crmLanded(data);
         } catch (e) {
             if (_crmState.openId !== id) return;
@@ -1713,7 +1714,7 @@ import { _svLoadingSkeletonHtml } from './133-core-loading-skeletons.js';
         try {
             const d = await _crmCall('get', { id });
             // The new phone interface: only the last of these reads counts, an earlier one may be older than what was just pressed.
-            if (_crmState.openId === id && gen === _crmState.gen && (turn === _crmState.timeline || !globalThis.svPhoneNew?.())) { _crmState.events = _crmInOrder(d.events); _crmState.enrolments = d.enrolments || []; _crmPaintPanel(); }
+            if (_crmState.openId === id && gen === _crmState.gen && (turn === _crmState.timeline || !globalThis.svPhoneNew?.())) { _crmState.events = _crmInOrder(d.events); _crmState.enrolments = d.enrolments || []; _crmEnrolLanded(id); _crmPaintPanel(); }
         } catch (e) {}
     }
     function _crmLoadingOr(el, loading, error, retry, view) {
@@ -2200,7 +2201,7 @@ import { _svLoadingSkeletonHtml } from './133-core-loading-skeletons.js';
         if (going[key]) return;   // its button is off
         if (phone) { going[key] = true; _crmPaintPanel(); }
         const look = async want => { const row = ((await _crmLook(p.id)).enrolments || []).find(want); return row && { enrolment: row }; };
-        const first = phone && _crmState.enrolLook[key];   // "maybe" the last time: it may be in, and "Skip next" would skip one more
+        const first = phone && _crmState.enrolLook[key]?.there;   // "maybe" the last time: it may be in, and "Skip next" would skip one more
         try {
             const d = first && await look(first).catch(e => { throw Object.assign(e, { unsure: true }); }) || await _crmSend(action, payload, () => look(there));
             delete going[key];
@@ -2213,12 +2214,17 @@ import { _svLoadingSkeletonHtml } from './133-core-loading-skeletons.js';
             delete going[key];
             _writeUiRecordFailure('leads', 'update', e, { id: String(p.id) });
             if (phone && gen !== _crmState.gen) return;
-            if (phone && e.unsure) _crmState.enrolLook[key] = first || there; else delete _crmState.enrolLook[key];
+            if (phone && e.unsure) _crmState.enrolLook[key] = { id: p.id, there: first || there, said: words[0] }; else delete _crmState.enrolLook[key];
             // Stopped by the next tap before this one arrived: that is what counts.
             if (!(phone && key !== stop && (going[stop] === 'done' || going[stop] && e.status === 409))) showToast(_crmOther(p) + (e.status === 409 ? words[2] : _crmNot(phone ? words[1] : action === 'enrol' ? 'added' : 'changed', e)));
         }
         if (phone) _crmPaintPanel();
         _crmRefreshTimeline(p.id);
+    }
+    // The person was read again: a "maybe" that shows there is settled and said, so the next tap on that button is a new one.
+    function _crmEnrolLanded(id) {
+        const look = _crmState.enrolLook;
+        for (const key of Object.keys(look)) if (look[key].id === id && !_crmState.enrolGoing[key] && _crmState.enrolments.some(look[key].there)) { const said = look[key].said; delete look[key]; showToast(said); }
     }
     function _crmEnrol() {
         const p = _crmState.person;

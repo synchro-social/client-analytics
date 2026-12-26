@@ -275,6 +275,7 @@ import { svpChanged, svpReview } from './455-phone-review.js';
     window.svpHear.push((kind, d) => {
         if (kind === 'approved') _svpKSayOf(d.comps.length === 1 && window.innerWidth >= 360 ? COMP_LABELS[d.comps[0]] + ' approved: ' : 'Approved: ', d.post, 'Undo', d.undo);
         else if (kind === 'undid') _svpKUndid(d);
+        else if (kind === 'late') svpSay(d.text + ': ' + _svpKShort(d.post), '', null, 8000);
         else return false;
         return true;
     });

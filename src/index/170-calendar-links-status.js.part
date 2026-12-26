@@ -3823,8 +3823,11 @@ import { svWhoHtml, svWhoName, svWhoNobody, svWhoPaint, svWhoStarted, svWhoWaits
             const gone = parts.filter(k => !(k in edits));
             if (gone.length) {
                 globalThis.svpTell?.('held', { pid, over: gone });
-                if ('status' in edits) edits.status = post.status = computeOverallStatus(post);
-                if (!CAL_COMPONENTS.some(c => (c + '_status') in edits)) Object.keys(edits).forEach(k => { if (/_approved_at$|^kasper_approved_after_tweaks$/.test(k)) delete edits[k]; });
+                // The overall word goes only with a part it is made from. With none left it stays what the server says.
+                const with1 = CAL_COMPONENTS.some(c => (c + '_status') in edits);
+                if ('status' in edits && with1) edits.status = post.status = computeOverallStatus(post);
+                else if ('status' in edits && !onCard.has.length) { delete edits.status; if (row.status) post.status = row.status; }
+                if (!with1) Object.keys(edits).forEach(k => { if (/_approved_at$|^kasper_approved_after_tweaks$/.test(k)) delete edits[k]; });
             }
             rest.forEach(k => { if (k in row && !globalThis.svpWasMine(pid, k, row[k], edits[k])) { _calDropUnsent(pid, k); out(k); } });
         }

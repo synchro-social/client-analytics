@@ -136,8 +136,10 @@ import { svpRimSet } from './450-phone-menu.js';
             const F = _svpF, t = svpFinger(e);
             if (!_svpOn || !e.cancelable || !F || e.touches.length > 1 || (window.visualViewport?.scale || 1) > 1.01) return;
             if (F.free ??= F.path.some(n => n.nodeType === 1 && (n.matches('iframe, input[type=range]') || n === document.activeElement && (n.isContentEditable || n.value && /text|search|url|tel|mail|number|password/.test(n.type)) || svpWides(n)))) return;
+            // A list that lets itself be pushed sideways too (a sheet, SyncLinear) also goes up and down with a slanted finger.
+            F.slant ??= F.path.some(n => n.nodeType === 1 && n.scrollHeight > n.clientHeight + 4 && (s => /auto|scroll/.test(s.overflowY) && (s.overscrollBehaviorX !== 'none' || n.matches('.svp-box')))(getComputedStyle(n))) ? 1.4 : 1;
             const dx = Math.abs(t.clientX - F.x);
-            if (F.mine || dx >= 9 && dx > Math.abs(t.clientY - F.y)) e.preventDefault();
+            if (F.mine || dx >= 9 && dx > Math.abs(t.clientY - F.y) * F.slant) e.preventDefault();
         }, { passive: false });
     }
     /* What follows a finger, for every screen the same: caught at any moment where it is, and let go it runs on at the
