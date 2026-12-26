@@ -35,7 +35,7 @@ import {
 import { _calMarkLocalStatus, _calV2Log } from './150-calendar-hydration-import.js';
 import {
   _calClientFirstName, _calClientScrapped, _calClientSees,
-  _calClientCompPillsHtml, _calCompStatusLabel, _calDeriveThumb, _calDeriveThumbInfo,
+  _calClientCompPillsHtml, _calClientStatusHtml, _calCompStatusLabel, _calDeriveThumb, _calDeriveThumbInfo,
   _calPhoneClient, _calPhoneSectionHtml,
   _calFolderOpenUrl, _calFrameOpenUrl, _calIsFolderLink, _calIsFrameLink, _calMiniLinkBadgeHtml,
   _calCaptureLiveUi, _calCaptureScroll, _calPatchItemInUse, _calPatchSwap, _calRestoreLiveUi, _calRestoreScroll,
@@ -154,14 +154,16 @@ import { svWhoPaint } from './199-who-has-it.js';
     function calSetTrialApprove(fn) { _calTrialApprove = typeof fn === 'function' ? fn : null; }
     // Does a part of this card wait on this reviewer ('client' or 'smm')? Never on the client for a clip they scrapped, nor
     // for a card marked Trial only: that one goes SMM, Kasper, ready, whatever its statuses still say (Sidney, 21 Dec 2026).
-    function _calWaitsOn(p, mode) {
-        if (mode === 'client' && (_calClientScrapped(p) || svTrialOffCalendar(p))) return false;
+    function _calWaitsOn(p, mode) { return _calWaitingParts(p, mode).length > 0; }
+    // The same answer, part by part.
+    function _calWaitingParts(p, mode) {
+        if (mode === 'client' && (_calClientScrapped(p) || svTrialOffCalendar(p))) return [];
         // A card trial-reels reads as rules 'v2' counts when one of its versions' parts waits on this reviewer, whatever
         // its status says, as the queue lists it (trial version card, step 1b). The helper lives with the review stage
         // (194, loaded after this bundle), which hands it in when it loads (calSetV2Waits); until then, and for every
         // other card, the status decides.
         const v2 = _calV2Waits, reviewStatus = _CAL_REVIEW_CFG[mode].reviewStatus;
-        return _calComponentsFor(p).some(c => {
+        return _calComponentsFor(p).filter(c => {
             const w2 = v2 ? v2(p, c, mode) : null;
             return w2 !== null ? w2 : _calNormStatus(p[c + '_status'] || '') === reviewStatus;
         });
@@ -1688,7 +1690,8 @@ import { svWhoPaint } from './199-who-has-it.js';
         if (!post || svFrameStageFor(svTrialTabPost(post)) !== _calPreviewStage.dataset.link) _calPreviewStop();
     }
     window.addEventListener('sv-trial-tab', _calPreviewPlayCheck);
-    const _calPreviewTile = id => document.querySelector('#calBody [data-preview-post="' + CSS.escape(id) + '"] .cal-tile-name');
+    const _calPreviewTile = id => document.querySelector('#calBody [data-preview-post="' + CSS.escape(id) + '"] .cal-tile-name')
+        || (_isClientLink && document.querySelector('#calStrip .cal-card[data-pid="' + CSS.escape(id) + '"] :is(.cal-client-review, .cal-comments-btn)'));
     function _calPreviewBarHtml(p) {
         const id = _calEscAttr(p.id);
         const day = p.scheduled_date
@@ -1968,6 +1971,21 @@ import { svWhoPaint } from './199-who-has-it.js';
             _calRestoredRequest = null;
             _calRootDraftRestored = '';
         }
+        _calNoteWaitsSync(pid);
+    }
+    /* "Not sent yet" beside Notes on a card (the owner's yes, 25 Dec 2026): words typed in the box and left there. They
+       were kept, but nothing on the card said so. Staff only: they are in this person's own browser. */
+    function _calNoteWaits(post) {
+        if (_isClientLink || !post || !calState.client) return false;
+        const d = _svDraftRead('cal', calClientSlug(calState.client), post.id, 'note');
+        return !!d && !(d.meta.sending && _calNoteInThread(post, d.text));
+    }
+    const _calNoteWaitsHtml = post => _calNoteWaits(post) ? '<span class="cal-note-waits">Not sent yet</span>' : '';
+    // Every key pressed in the box comes by here, so the card is only drawn again when the words appear or go.
+    function _calNoteWaitsSync(pid) {
+        const wrap = document.querySelector(`.cal-foot-tweaks[data-comments-wrap="${CSS.escape(pid)}"]`);
+        const post = wrap && calState.posts.find(p => p.id === pid);
+        if (post && !!wrap.querySelector('.cal-note-waits') !== _calNoteWaits(post)) _calRefreshCommentsBtn(pid);
     }
     /* The reader or the part picked after the words were typed is kept with them. It was saved with the next key only,
        so after a refresh a note addressed to the client came back as team only (OPEN_REPAIRS 928). */
@@ -1988,6 +2006,7 @@ import { svWhoPaint } from './199-who-has-it.js';
             return;
         }
         _svDraftClearIf('cal', calClientSlug(calState.client), pid, 'note', body);
+        _calNoteWaitsSync(pid);
     }
     function _calNoteDraftDiscard() {
         const pid = _calOpenCommentsPid;
@@ -3202,7 +3221,7 @@ import { svWhoPaint } from './199-who-has-it.js';
         // Tweaks pill + "Approved after tweaks" badge are kept in one left-
         // aligned group so the badge sits right next to the pill (the footer is
         // space-between, which would otherwise fling the badge to the far right).
-        return `<span class="cal-foot-tweaks" data-comments-wrap="${pid}"><button type="button" class="cal-comments-btn${cls}" data-comments-btn="${pid}" onclick="openCalComments('${pid}')" onpointerenter="svCardNotesIntent('${pid}',120)" onfocus="svCardNotesIntent('${pid}',0)" onpointerdown="svCardNotesIntent('${pid}',0)" data-tip="${_calEscAttr(tip)}">${ico}<span class="cal-comments-label">Notes</span>${unread ? '<span class="cal-comments-dot" aria-label="New replies"></span>' : ''}<span class="cal-comments-count">${open} open</span></button>${_calAatBadgeHtml(post)}</span>`;
+        return `<span class="cal-foot-tweaks" data-comments-wrap="${pid}"><button type="button" class="cal-comments-btn${cls}" data-comments-btn="${pid}" onclick="openCalComments('${pid}')" onpointerenter="svCardNotesIntent('${pid}',120)" onfocus="svCardNotesIntent('${pid}',0)" onpointerdown="svCardNotesIntent('${pid}',0)" data-tip="${_calEscAttr(tip)}">${ico}<span class="cal-comments-label">Notes</span>${unread ? '<span class="cal-comments-dot" aria-label="New replies"></span>' : ''}<span class="cal-comments-count">${open} open</span>${_calNoteWaitsHtml(post)}</button>${_calAatBadgeHtml(post)}</span>`;
     }
     function _calRefreshAllCommentsBtns() {
         _calTileNotesSync();
@@ -5156,7 +5175,7 @@ import { svWhoPaint } from './199-who-has-it.js';
         const card = document.querySelector(`.cal-card[data-pid="${sel}"]`);
         if (!card) return;
         const chip = card.querySelector('.cal-client-status');
-        if (chip) chip.innerHTML = _calClientCompPillsHtml(post);
+        if (chip) chip.innerHTML = _calClientStatusHtml(post);
         const isPosted = String(post.status || '').toLowerCase() === 'posted';
         card.classList.toggle('cal-card-posted', isPosted);
     }
@@ -5205,13 +5224,13 @@ export {
   _CAL_LOCK_ICO, _calOpenCommentCount, _calCommentSendPending, _calFindCompForCommentId,
   CAL_REPLY_DRAFT_MAX, REVIEW_APPROVE_DRAFT_TITLE, _calApplyAutoStatus, _calApprovalBadgeCount,
   _calCommentRole, _calCommentsBtnHtml, _calCompHasUnresolvedKasperTweak, _calCompKasperVisible,
-  _calCurrentAuthor, _calCurrentAuthorId, _calHasMedia, _calNoteAuthorName, _calDeleteComment, _calFmtCommentTime, _calLatestMsgAt, _calSmmMediaGap,
+  _calCurrentAuthor, _calCurrentAuthorId, _calHasMedia, _calNoteAuthorName, _calNoteWaitsHtml, _calDeleteComment, _calFmtCommentTime, _calLatestMsgAt, _calSmmMediaGap,
   _calLatestMsgCreatedAt, _calLoadComments, _calMergeCommentLists, _calMergePostComments,
   _calMintCommentId, _calNoteOnCard, _calOpenCommentsPid, _calRedrawNotes, _calPostHasUnresolvedKasperTweak, _calPostKasperVisible,
   _calRefreshAllCommentsBtns, _calRefreshCommentsBtn, _calRefreshOpenNotesAfterLoad, _calRenderCommentsModal, _calRetryCommentEdit,
   _calReviewComponentPreview, _calReviewRequestTweak, _calShowUrgent, _calSmmMissingMedia,
   _calSmmWarnDotHtml, _calSmmWarnOverlayHtml, _calStringifyComments, _calToggleCommentDone,
-  _calClientAsked, _calUpdateCardStatusDisplay, _calUpdateReviewBadge, calSetTrialApprove, calSetV2Waits, _calWaitsOn, _calWatchNoteSave, _calWireReviewExpand,
+  _calClientAsked, _calUpdateCardStatusDisplay, _calUpdateReviewBadge, calSetTrialApprove, calSetV2Waits, _calWaitingParts, _calWaitsOn, _calWatchNoteSave, _calWireReviewExpand,
   _kasperCompReviewable, _kasperOpenTweakCount, _kasperPanelComps, _kasperUndecidedComps,
   _noteBackInBoxSet, _noteIsDoublePress, _noteOutboxAsComment, _noteOutboxCutOff, _noteOutboxWriterHere, _noteOutboxDrop, _noteOutboxFor, _noteOutboxGet, _noteOutboxPut, _noteOutboxResume, _noteOutboxSend, _noteOutboxSet, _noteOutboxTry,
   _noteOutboxStatusHtml, renderCalReview, _calCaptionEditBodyHtml,

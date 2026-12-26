@@ -1,6 +1,8 @@
 import { svLayerLocate, svLayerOpen, svLayerRelease } from './041-core-layers.js';
 import { _isClientLink } from './260-production-refresh-boot.js';
 import { wlWorkloadTodayISO } from './068-core-workload-dates.js';
+import { calState } from './130-calendar-model-cache.js';
+import { svTrialOffCalendar } from './189-trial-reels-card.js';
 import { _svSyncDateControl } from './100-onboarding-staff-controls.js';
     /* One shared tip for data-tip controls. Listen inside the review stage too.
        Events between its own buttons never reach the document. Keep accessible
@@ -408,6 +410,22 @@ import { _svSyncDateControl } from './100-onboarding-staff-controls.js';
         // Organize uses a whole month. Its input holds the first day so
         // selection, bounds and positioning use the same date picker.
         function monthOnly() { return dpInput && dpInput.hasAttribute('data-sv-month'); }
+        /* A card's day on the Calendar, and "Set days" for several cards (the owner's yes, 25 Dec 2026): weeks start on
+           Monday as in Month, and a day shows a dot for each other post already on it, three at most. Staff only. Time
+           Off and Workload draw their months from Sunday, so their pickers stay as they were. */
+        function cardDay() {
+            return !_isClientLink && !!dpInput && !monthOnly()
+                && (dpInput.id === 'pickFirst' || (dpInput.matches('.cal-fld-date-input') && calState.posts.some(p => p.id === dpInput.dataset.pid)));
+        }
+        function weekday(d) { return cardDay() || globalThis.svPhoneNew?.() ? (d.getDay() + 6) % 7 : d.getDay(); }
+        function postsByDay() {
+            const by = new Map();
+            if (cardDay()) for (const p of calState.posts) {
+                const day = String(p.scheduled_date || '').slice(0, 10);
+                if (day && p.id !== dpInput.dataset.pid && !svTrialOffCalendar(p)) by.set(day, (by.get(day) || 0) + 1);
+            }
+            return by;
+        }
         function currentUnit() { return monthOnly() ? firstOfMonth(todayISO()) : todayISO(); }
 
         function ensureEl() {
@@ -453,12 +471,12 @@ import { _svSyncDateControl } from './100-onboarding-staff-controls.js';
             const months = monthOnly();
             const monthLabel = months ? String(y) : new Date(y, m - 1, 1).toLocaleDateString('en-US', { month: 'long', year: 'numeric' });
             // Always show a full year or six complete weeks, for a stable height.
-            const own = globalThis.svPhoneNew?.();   // the new phone interface: Monday first, and its own words
-            const firstDow = (new Date(y, m - 1, 1).getDay() + (own ? 6 : 0)) % 7;
+            const firstDow = weekday(new Date(y, m - 1, 1));
+            const busy = postsByDay();
             const days = Array.from({ length: months ? 12 : 42 }, (_, i) =>
                 months ? new Date(y, i, 1) : new Date(y, m - 1, 1 - firstDow + i));
             const today = currentUnit();
-            const dows = months ? [] : own ? ['Mon','Tue','Wed','Thu','Fri','Sat','Sun'] : ['S','M','T','W','T','F','S'];
+            const dows = months ? [] : globalThis.svPhoneNew?.() ? ['Mon','Tue','Wed','Thu','Fri','Sat','Sun'] : cardDay() ? ['M','T','W','T','F','S','S'] : ['S','M','T','W','T','F','S'];
             const step = months ? 12 : 1;
             const unit = months ? 'year' : 'month';
             const format = months ? { month: 'long', year: 'numeric' } : { month: 'long', day: 'numeric', year: 'numeric' };
@@ -474,8 +492,9 @@ import { _svSyncDateControl } from './100-onboarding-staff-controls.js';
                 if (isOut) cls.push('is-out');
                 if (isToday) cls.push('is-today');
                 if (isSelected) cls.push('is-selected');
-                const label = months ? shortMonth.format(d) : d.getDate();
-                return `<button type="button" class="${cls.join(' ')}" data-dp-day="${dIso}" aria-label="${fullLabel.format(d)}" aria-pressed="${isSelected ? 'true' : 'false'}"${isToday ? ' aria-current="date"' : ''} tabindex="${dIso === focusedISO ? '0' : '-1'}"${isDisabled ? ' disabled' : ''}>${label}</button>`;
+                const posts = busy.get(dIso) || 0;
+                const label = months ? shortMonth.format(d) : d.getDate() + (posts ? '<span class="dp-posts">' + '<i></i>'.repeat(Math.min(posts, 3)) + '</span>' : '');
+                return `<button type="button" class="${cls.join(' ')}" data-dp-day="${dIso}" aria-label="${fullLabel.format(d)}${posts ? ', ' + posts + (posts === 1 ? ' post' : ' posts') : ''}" aria-pressed="${isSelected ? 'true' : 'false'}"${isToday ? ' aria-current="date"' : ''} tabindex="${dIso === focusedISO ? '0' : '-1'}"${isDisabled ? ' disabled' : ''}>${label}</button>`;
             }).join('');
             dpEl.innerHTML = `
                 <div class="dp-head">
@@ -490,7 +509,7 @@ import { _svSyncDateControl } from './100-onboarding-staff-controls.js';
                     ${cellHtml}
                 </div>
                 <div class="dp-foot">
-                    <button type="button" class="dp-foot-btn" data-dp-act="clear">${months ? 'All months' : own ? 'Remove the date' : 'Clear'}</button>
+                    <button type="button" class="dp-foot-btn" data-dp-act="clear">${months ? 'All months' : globalThis.svPhoneNew?.() ? 'Remove the date' : 'Clear'}</button>
                     <button type="button" class="dp-foot-btn is-primary" data-dp-act="today"${inBounds(today) ? '' : ' disabled'}>${months ? 'This month' : 'Today'}</button>
                 </div>`;
             // Reposition AFTER innerHTML in case content height changed
@@ -704,10 +723,10 @@ import { _svSyncDateControl } from './100-onboarding-staff-controls.js';
             else if (e.key === 'ArrowDown') next = shiftDay(focusedISO, 7);
             else if (e.key === 'Home') {
                 const d = dateOf(focusedISO);
-                next = shiftDay(focusedISO, -(d ? d.getDay() : 0));
+                next = shiftDay(focusedISO, -(d ? weekday(d) : 0));
             } else if (e.key === 'End') {
                 const d = dateOf(focusedISO);
-                next = shiftDay(focusedISO, 6 - (d ? d.getDay() : 0));
+                next = shiftDay(focusedISO, 6 - (d ? weekday(d) : 0));
             } else if (e.key === 'PageUp') next = shiftFocusedMonth(focusedISO, -1);
             else if (e.key === 'PageDown') next = shiftFocusedMonth(focusedISO, 1);
             else if ((e.key === 'Enter' || e.key === ' ') && e.target.closest && e.target.closest('[data-dp-day]')) {

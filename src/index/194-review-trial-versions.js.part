@@ -406,6 +406,14 @@ import { _calMintCommentId, _calUpdateReviewBadge, calSetV2Waits } from './190-c
         if (!v.frame_url) return Object.assign({}, m.post, { asset_url: '', _trvNoPlayer: true });
         return Object.assign({}, m.post, { asset_url: v.frame_url, _fvPortrait: true }, mode === 'client' && !v.on_card ? { _trvAskLink: true } : {});
     }
+    /* The videos he is likely to open next on a trial card, for the warm-up (195): of the card on stage the version after
+       and the one before, of another card the version it opens on. Reads only: a card not opened yet has picked none. */
+    function svTrialReviewNear(m, mode, onStage) {
+        const vs = m.trial.versions, stage = _trvStage(mode);
+        const at = Math.max(0, vs.findIndex(v => v.letter === _trvCur[m.id]));
+        const near = onStage ? [vs[at + 1], vs[at - 1]] : [vs.find(v => v.letter === _trvCur[m.id]) || vs.find(v => _trvAnswer(v, stage) === 'wait') || vs[0]];
+        return near.filter(v => v && v.frame_url).map(v => Object.assign({}, m.post, { asset_url: v.frame_url }));
+    }
     // Who looks at the version on screen before this reviewer, for "With the team": Alfred once the SMM sent it to him.
     function svTrialReviewTeamWho(m, mode) { return _trvCurOf(m, mode).place === 'alfred' ? 'Alfred' : 'the SMM'; }
     // The version on screen is still with the team (the SMM has not looked at it): the page shows that, not Approve.
@@ -1218,7 +1226,7 @@ import { _calMintCommentId, _calUpdateReviewBadge, calSetV2Waits } from './190-c
     /* KASPER'S SECOND LAYOUT (decision 4): every version side by side, each named "Video A"… with its own Approve, change
        and drop, like today's per-part buttons, and "Approve all" at the top. Only the version on stage loads its video
        (the player beside the tiles); the tiles show the card's poster. A press on a tile puts that version on stage. */
-    function svTrialReviewTilesHtml(m, mode) {
+    function svTrialReviewTilesHtml(m, mode, partBar) {
         if (!m || !m.trial || m.trial.winner || m.trial.versions.length < 2) return '';
         const vs = m.trial.versions, stage = _trvStage(mode), cur = _trvCurOf(m, mode), busy = _trvBusy.has(m.id);
         const open = vs.filter(v => _trvAnswer(v, stage) === 'wait');
@@ -1226,7 +1234,7 @@ import { _calMintCommentId, _calUpdateReviewBadge, calSetV2Waits } from './190-c
         // mark there instead of a black square (owner, 2026-10-28).
         const poster = m.thumb ? '<img alt="" src="' + _calEscAttr(m.thumb) + '">' : TRV_PLAY;
         const own = svTrialReviewFieldsOn(m);
-        const actsOf = {};
+        const actsOf = {}, dropOf = {};
         const tiles = vs.map(v => {
             const a = _trvAnswer(v, stage), l = _calEscAttr(v.letter);
             // V4: each tile shows its version's own thumbnail (else the card's poster, as before).
@@ -1242,15 +1250,20 @@ import { _calMintCommentId, _calUpdateReviewBadge, calSetV2Waits } from './190-c
                     + dropBtn
                 // A version the SMM has not looked at is with the team, never "change asked" (follow-up, 2026-10-28).
                 : '<span class="trk-lab" data-l="' + (a === 'ok' ? 'approved' : a === 'team' ? 'team' : 'change') + '">' + (a === 'ok' ? 'approved' : a === 'team' ? 'with the team' : 'change asked') + '</span>';
-            actsOf[v.letter] = acts;
+            actsOf[v.letter] = acts; dropOf[v.letter] = dropBtn;
             return '<div class="trk-v' + (v === cur ? ' cur' : '') + '"><button type="button" class="trk-go" data-trk-go="' + l + '" aria-label="Put ' + _trvW(m) + l + ' on stage"' + (v === cur ? ' aria-current="true"' : '') + '>'
                 + '<span class="trk-pic">' + vposter + '</span><span class="trk-nm"><span class="trk-n">' + _trvW(m) + l + '</span>'
                 + (_trvClientOk(v, stage) ? '<span class="trv-cok" data-tip="The client approved ' + _trvW(m) + l + '">Client approved</span>' : '') + '</span></button><div class="trk-acts">' + acts + '</div></div>';
         }).join('');
-        // Version tabs: the segmented control, then the selected version's own Approve, change and drop beside it.
+        /* Version tabs: the segmented control, then the selected version's own Approve, change and drop beside it. Where every
+           part has its own buttons under it (`partBar`), those answer the version (Sidney, 26 Dec 2026: one set of approve
+           buttons), so here only what they do not do is left: drop, and approving every waiting version, named. */
+        const said = cur.client_pass_at && cur.status === 'waiting', wait = _trvAnswer(cur, stage) === 'wait';
+        const drop = !partBar || said ? actsOf[cur.letter] || '' : wait ? dropOf[cur.letter] : '';
+        const names = open.map(v => v.letter), allWord = partBar ? 'Approve ' + _calEsc(names.slice(0, -1).join(', ') + ' and ' + names[names.length - 1]) : 'Approve all';
         if (_trvTabs(m)) return '<div class="trk trs-k"><div class="trs-row">' + _trvTabsHtml(m, mode, 'data-trk-go')
-            + '<div class="trk-acts trs-acts">' + (actsOf[cur.letter] || '') + '</div>'
-            + (open.length > 1 ? '<button type="button" class="trk-all" data-trk-all="1" data-tip="Approve the ' + open.length + ' versions still waiting"' + (busy ? ' disabled' : '') + '>' + TRV_CHECK + 'Approve all</button>' : '')
+            + '<div class="trk-acts trs-acts">' + drop + '</div>'
+            + (open.length > 1 ? '<button type="button" class="trk-all" data-trk-all="1" data-tip="Approve the ' + open.length + ' versions still waiting"' + (busy ? ' disabled' : '') + '>' + TRV_CHECK + allWord + '</button>' : '')
             + (busy ? '<span class="trv-busy" role="status">' + svBusyHtml('Saving…') + '</span>' : '') + '</div></div>';
         return '<div class="trk" role="group" aria-label="Versions of this video"><div class="trk-h"><span class="trk-t"><span class="trv-tag trk-tag">Trial</span> ' + vs.length + ' versions</span>'
             + (open.length > 1 ? '<button type="button" class="trk-all" data-trk-all="1" data-tip="Approve the ' + open.length + ' versions still waiting"' + (busy ? ' disabled' : '') + '>' + TRV_CHECK + 'Approve all</button>' : '')
@@ -1449,6 +1462,6 @@ import { _calMintCommentId, _calUpdateReviewBadge, calSetV2Waits } from './190-c
 `;
 export {
   _trv, _trvAllNow, _trvDraw, _trvExpectOf, _trvInTurn, _trvLive, _trvLoad, _trvMine, _trvPending, _trvPendingSave, _trvResend, _trvSlug, _trvTook,
-  svTrialReviewShow, svTrialReviewOneView, svTrialReviewScheduledV2, TRV_CSS, svTrialReviewPartTabsHtml, svTrialReviewBindTabs, svTrialReviewWord, svTrialReviewNoteRe, svTrialReviewNamed, svTrialReviewPartView, svTrialReviewChipHtml, svTrialReviewFieldsOn, svTrialReviewPartPickHtml, svTrialReviewPartComp, svTrialReviewBehind, svTrialReviewPending, svTrialReviewAllHtml, svTrialReviewAnswered, svTrialReviewApprove, svTrialReviewApproveWord, svTrialReviewCanPass, svTrialReviewNotesOnly, svTrialReviewPass, svTrialReviewPassed, svTrialReviewArrowsHtml, svTrialReviewBarHtml, svTrialReviewBind, svTrialReviewBindTiles, svTrialReviewChangeText, svTrialReviewCount, svTrialReviewLetter, svTrialReviewOnChange, svTrialReviewPost, svTrialReviewShape, svTrialReviewStep, svTrialReviewSwipe, svTrialReviewTilesHtml, svTrialReviewUnderHtml, svTrialReviewWithTeam, svTrialReviewChangeHtml, svTrialReviewAsked, svTrialStageWaits, svTrialV2PartWaits, svTrialReviewAfterChange, svTrialReviewOpenChanges, svTrialReviewCanReopen, svTrialReviewMindHtml, svTrialReviewSettles,
+  svTrialReviewShow, svTrialReviewNear, svTrialReviewOneView, svTrialReviewScheduledV2, TRV_CSS, svTrialReviewPartTabsHtml, svTrialReviewBindTabs, svTrialReviewWord, svTrialReviewNoteRe, svTrialReviewNamed, svTrialReviewPartView, svTrialReviewChipHtml, svTrialReviewFieldsOn, svTrialReviewPartPickHtml, svTrialReviewPartComp, svTrialReviewBehind, svTrialReviewPending, svTrialReviewAllHtml, svTrialReviewAnswered, svTrialReviewApprove, svTrialReviewApproveWord, svTrialReviewCanPass, svTrialReviewNotesOnly, svTrialReviewPass, svTrialReviewPassed, svTrialReviewArrowsHtml, svTrialReviewBarHtml, svTrialReviewBind, svTrialReviewBindTiles, svTrialReviewChangeText, svTrialReviewCount, svTrialReviewLetter, svTrialReviewOnChange, svTrialReviewPost, svTrialReviewShape, svTrialReviewStep, svTrialReviewSwipe, svTrialReviewTilesHtml, svTrialReviewUnderHtml, svTrialReviewWithTeam, svTrialReviewChangeHtml, svTrialReviewAsked, svTrialStageWaits, svTrialV2PartWaits, svTrialReviewAfterChange, svTrialReviewOpenChanges, svTrialReviewCanReopen, svTrialReviewMindHtml, svTrialReviewSettles,
   svTrialReviewAsk, svTrialReviewFirstPart, svTrialReviewPartReads, svTrialReviewDrop, svTrialReviewDropLetter, svTrialReviewJustMoved, svTrialReviewPartOf, svTrialReviewTeamLeft, svTrialReviewTeamWho, svTrialReviewOnAnswer, svTrialReviewIsV2, svTrialReviewIsPartByPart, svTrialReviewVideoState, svTrialReviewNextPart, svTrialReviewNoteOpen, svTrialV2ChangeOpen
 };

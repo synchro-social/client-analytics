@@ -1884,7 +1884,7 @@ import { svTrialErrorText, svTrialPrimeAll, svTrialRouted, svTrialScrap, svTrial
         item._errors[comp] = null;
         _kasperRepaintCard(pid);
         try {
-            await _kasperPersistPost(item, press && { owner: press.owner });
+            await _kasperPersistPost(item, { owner: press && press.owner, comps: [comp] });
             svFnLanded(pid, body);
             // Deliberately NO _calPostLinearComment — plain notes don't ping the editor.
             item._saving[comp] = false;
@@ -2425,7 +2425,7 @@ import { svTrialErrorText, svTrialPrimeAll, svTrialRouted, svTrialScrap, svTrial
             _kasperState.dismissed[pid] = Date.now();
             _kasperPersistCache();
             _kasperPaintReview();
-            try { await _kasperPersistPost(item, press && { owner: press.owner }); }
+            try { await _kasperPersistPost(item, { owner: press && press.owner, comps: [] }); }
             catch (e) {
                 /* A refused Finish used to be swallowed: the card looked handed off on his
                    screen only. Put it back and say so (OPEN_REPAIRS 316). */
@@ -2466,7 +2466,7 @@ import { svTrialErrorText, svTrialPrimeAll, svTrialRouted, svTrialScrap, svTrial
         _kasperPersistCache();
         _kasperRemoveItem(pid);
         // If it is refused the card comes back with an alert, not a quiet hide.
-        try { await _kasperPersistPost(item, press && { owner: press.owner }); }
+        try { await _kasperPersistPost(item, { owner: press && press.owner, comps: [] }); }
         catch (e) {
             item.post.kasper_closed_at = prevClosed;
             delete _kasperState.closed[pid];
@@ -2496,7 +2496,7 @@ import { svTrialErrorText, svTrialPrimeAll, svTrialRouted, svTrialScrap, svTrial
             _kasperPersistCache();
             _kasperPaintReviewNow();
             if (window.__svAlfredBoard) return;   // hidden on this screen only: nothing was saved
-            try { await _kasperPersistPost(now); }
+            try { await _kasperPersistPost(now, { comps: [] }); }
             catch (e) { now.post.kasper_closed_at = closed; _kasperNoteSaveFailure(now, e, 'Bringing the card back'); }
         };
     }

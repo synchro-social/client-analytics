@@ -75,7 +75,7 @@ async function open(browser, origin, role, viewport) {
   const calls = [];
   const writes = [];
   const ctl = { fail: false, edit: 'ok', assign: 'ok', managersFail: 0 };
-  const edits = [];
+  const edits = [], rosterReads = [];   // rosterReads: after a move only
   const ROWS = rows();
   await ctx.route(u => !u.toString().startsWith(origin), route => {
     const r = route.request(); const u = new URL(r.url());
@@ -87,12 +87,19 @@ async function open(browser, origin, role, viewport) {
       const b = JSON.parse(r.postData() || '{}');
       edits.push({ body: b, key: r.headers()['x-syncview-key'] });
       if (b.action === 'list_managers' && ctl.managersFail > 0) { ctl.managersFail--; return json({ ok: false, error: 'unknown_action' }, 400); }
+      if (ctl.hand && b.action === 'list_managers') return json({ ok: true, managers: ctl.hand.managers, left: ctl.hand.left || [], assignments: ctl.hand.assignments, hand_over: true, planned_moves: ctl.hand.planned });
+      if (ctl.hand && b.action === 'cancel_hand_over') { ctl.hand.planned = ctl.hand.planned.filter(x => x.client_slug !== b.slug); return json({ ok: true, cancelled: 1 }); }
+      if (ctl.hand && b.action === 'hand_over') {
+        if (ctl.hand.refuse) return ctl.hand.refuse === 'gone' ? route.abort() : json({ ok: false, error: ctl.hand.refuse }, 409);
+        for (const m of b.moves) { if (b.start_date) ctl.hand.planned.push({ client_slug: m.slug, from_manager_slug: b.from_manager_slug, to_manager_slug: m.manager_slug, start_date: b.start_date, status: 'waiting', note: '' }); else ctl.hand.assignments[m.slug] = m.manager_slug; }
+        return json({ ok: true, count: b.moves.length, planned: !!b.start_date, start_date: b.start_date });
+      }
       if (b.action === 'list_managers') return json({ ok: true, managers: MANAGERS, assignments: { fixture1: 'qamanagerone', fixture2: 'qamanagerone' } });
       if (b.action === 'assign_manager') {
         if (ctl.assign === 'changed') return json({ ok: false, error: 'manager_changed', manager_slug: 'qamanagertwo' }, 409);
         return json({ ok: true, manager_slug: b.manager_slug, old_manager_slug: b.expected_manager_slug });
       }
-      if (b.action === 'history') return json({ ok: true, edits: [{ field: 'email', old_value: 'team1@example.invalid', new_value: 'changed@example.invalid', edited_by: 'QA admin', edited_at: '2026-10-07T10:00:00Z' }], manager_moves: [{ old_manager_slug: 'qamanagerone', new_manager_slug: 'qamanagertwo', edited_by: 'QA admin', edited_at: '2026-10-07T09:00:00Z' }] });
+      if (b.action === 'history') return json({ ok: true, edits: [{ field: 'email', old_value: 'team1@example.invalid', new_value: 'changed@example.invalid', edited_by: 'QA admin', edited_at: '2026-10-07T10:00:00Z' }], manager_moves: [{ old_manager_slug: 'qamanagerone', new_manager_slug: 'qamanagertwo', old_manager_name: 'Manager One', new_manager_name: 'Manager Two', edited_by: 'QA admin', edited_at: '2026-10-07T09:00:00Z' }, { old_manager_slug: 'qamanagergone', new_manager_slug: 'qamanagerone', old_manager_name: 'Gone Manager', new_manager_name: 'Manager One', edited_by: 'QA admin', edited_at: '2026-10-06T09:00:00Z' }] });
       if (b.action === 'pfm_accounts_sync') {
         if (ctl.pfm === 'down') return json({ ok: false, error: 'postforme_unreachable' }, 502);
         return json({ ok: true, dry_run: false, accounts: 4, already_linked: 1,
@@ -121,6 +128,7 @@ async function open(browser, origin, role, viewport) {
       }
       return json({ ok: true, native: true, fields: Object.keys(b.changes || {}), row: Object.assign({}, row, changes, { extra, source: 'syncview', updated_by: 'QA admin', updated_at: '2026-09-25T10:00:00Z' }) });
     }
+    if (u.pathname === '/functions/v1/smm-weekly-reports') { if (edits.some(e => /^(assign_manager|hand_over)$/.test(e.body.action))) rosterReads.push(u.search); return json({ ok: true, managers: [], also_sees: [], covers: [] }); }
     if (u.pathname === '/functions/v1/key-verify') return json({ ok: true, role, member: { id: 'qa_' + role, name: 'QA ' + role, role, team: null } });
     if (r.method() !== 'GET' && !/functions\/v1\/(key-verify|write-diagnostics|client-profile-write|analytics-read|client-onboarding|client-hubspot-sync)/.test(u.pathname)) writes.push(r.method() + ' ' + u.pathname);
     if (/rest\/v1/.test(u.pathname)) return json([]);
@@ -137,7 +145,7 @@ async function open(browser, origin, role, viewport) {
   await page.waitForFunction(() => typeof _kasperGotoTab === 'function' && document.querySelector('[data-kasper-tab="clients"]'), null, { timeout: 20000 })
     .catch(() => failures.push(`${role}: Kasper never rendered its tabs`));
   await page.waitForTimeout(1500);
-  return { ctx, page, calls, writes, errors, failures, ctl, edits };
+  return { ctx, page, calls, writes, errors, failures, ctl, edits, rosterReads };
 }
 
 // Every visible control in the tab, for the phone size rule.
@@ -299,6 +307,8 @@ const measure = page => page.evaluate(() => {
       await p.click('#caMgrPop [data-ca-mgr="qamanagertwo"]');
       await p.waitForFunction(() => /Manager Two/.test(document.getElementById('caMgrBtn').innerText), null, { timeout: 4000 }).catch(() => failures.push(`${label}: the new manager is not shown after picking`));
       const asg = s.edits.filter(e => e.body.action === 'assign_manager');
+      await p.waitForTimeout(300);
+      if (!s.rosterReads.length) failures.push(`${label}: the list of who runs which client was not read again after the move`);
       const wantAsg = { action: 'assign_manager', member_id: 'qa_admin', slug: 'fixture1', manager_slug: 'qamanagertwo', expected_manager_slug: 'qamanagerone' };
       if (asg.length !== 1 || asg[0].key !== 'qa-admin-key' || JSON.stringify(asg[0].body, Object.keys(wantAsg).sort()) !== JSON.stringify(wantAsg, Object.keys(wantAsg).sort())) failures.push(`${label}: assign_manager sent ${JSON.stringify(asg)}`);
       // Someone else moved this client meanwhile: the page shows their pick and saves nothing more.
@@ -458,7 +468,7 @@ const measure = page => page.evaluate(() => {
       await p.click('#caHistBtn');
       await p.waitForFunction(() => _caState.history && document.querySelector('.ca-hist-row'), null, { timeout: 4000 }).catch(() => failures.push(`${label}: the history never drew`));
       const hist = await p.$$eval('.ca-hist-row', x => x.map(r => r.innerText.replace(/\s+/g, ' ')));
-      if (hist.length !== 2 || !/changed Email/.test(hist.join('|')) || !/Manager One to Manager Two/.test(hist.join('|'))) failures.push(`${label}: history shows ${JSON.stringify(hist)}`);
+      if (hist.length !== 3 || !/from Gone Manager to Manager One/.test(hist.join('|')) || !/changed Email/.test(hist.join('|')) || !/Manager One to Manager Two/.test(hist.join('|'))) failures.push(`${label}: history shows ${JSON.stringify(hist)}`);
       if (!s.edits.some(e => e.body.action === 'history' && e.body.slug === 'fixture1')) failures.push(`${label}: the history was not read for this client`);
 
       if (vp.width === 1440) {
@@ -468,6 +478,75 @@ const measure = page => page.evaluate(() => {
         const leftover = await p.evaluate(() => ({ rows: document.querySelectorAll('.ca-row, .ca-opt').length, text: /Avery Fixture/.test(document.body.innerText), mem: (_caState.rows || []).length + (_caState.managers ? 1 : 0) }));
         if (leftover.rows || leftover.text || leftover.mem) failures.push(`${label}: client details survived a sign-out (${JSON.stringify(leftover)})`);
       }
+      console.log(`${failures.length ? '...' : 'ok  '} ${label}`);
+      await s.ctx.close();
+    }
+    // Hand over all of a manager's clients on one screen (25 Dec 2026).
+    for (const viewport of [{ width: 1440, height: 900 }, { width: 390, height: 844 }]) {
+      const s = await open(browser, origin, 'admin', viewport), p = s.page, label = `hand over ${viewport.width}`;
+      const bad = (cond, msg) => { if (cond) failures.push(`${label}: ${msg}`); };
+      const day = n => { const d = new Date(); d.setHours(12); d.setDate(d.getDate() + n); return [d.getFullYear(), String(d.getMonth() + 1).padStart(2, '0'), String(d.getDate()).padStart(2, '0')].join('-'); };
+      s.ctl.hand = { managers: [...MANAGERS, { slug: 'qamanagerthree', name: 'Third Manager' }], assignments: { fixture1: 'qamanagerone', fixture2: 'qamanagerone', fixture3: 'qamanagerone' },
+        planned: [{ client_slug: 'fixture2', from_manager_slug: 'qamanagertwo', to_manager_slug: 'qamanagerthree', start_date: day(-1), status: 'skipped', note: 'manager_changed' }] };
+      const pick = async (id, value) => { await p.click(`#${id}Btn`); await p.click(`#${id}Menu [data-value="${value}"]`); await p.waitForTimeout(150); };
+      const text = sel => p.evaluate(q => (document.querySelector(q) || {}).innerText || '', sel);
+      const sent = () => s.edits.filter(e => e.body.action === 'hand_over').map(e => e.body);
+      await p.evaluate(() => _kasperGotoTab('clients'));
+      await p.waitForSelector('#caHandBtn', { timeout: 8000 });
+      bad(!/did not go to Third on .*the manager had already been changed/.test(await text('.ca-ho-land')), 'a hand over that could not be made is not told: ' + await text('.ca-ho-land'));
+      await p.click('#caHandBtn'); await pick('caHandFrom', 'qamanagerone');
+      bad(await p.locator('[data-ca-ho]').count() !== 2, 'it lists the clients of that manager, never an archived one');
+      bad(!(await p.isDisabled('#caHandSave')), 'nothing picked, nothing to press');
+      await pick('caHandAll', 'qamanagertwo'); await pick('caHandTo_fixture2', 'qamanagerthree');
+      bad(!/Hand over 2 clients/.test(await text('#caHandSave')), 'the button counts the clients: ' + await text('#caHandSave'));
+      // Opening a client and coming back keeps what was picked.
+      await p.evaluate(() => { _caSelect('fixture1'); _caHandOpen('qamanagerone'); });
+      bad(!/Third Manager/.test(await text('#caHandTo_fixture2Label')), 'what was picked is lost by looking at a client');
+      s.ctl.hand.refuse = 'manager_changed';
+      await p.click('#caHandSave');
+      await p.waitForSelector('.ca-ho .ca-msg.is-error', { timeout: 5000 }).catch(() => {});
+      bad(!/Nothing was moved/.test(await text('.ca-ho .ca-msg')) || !/Hand over 2 clients/.test(await text('#caHandSave')), 'a refusal says nothing moved and keeps the choices');
+      s.ctl.hand.refuse = 'gone'; await p.click('#caHandSave');
+      await p.waitForFunction(() => /No answer came back/.test((document.querySelector('.ca-ho .ca-msg') || {}).innerText || ''), null, { timeout: 8000 }).catch(() => failures.push(`${label}: no answer is not told`));
+      s.ctl.hand.refuse = '';
+      await p.evaluate(v => { const i = document.getElementById('caHandStart'); i.value = v; i.dispatchEvent(new Event('change', { bubbles: true })); }, day(9));
+      const before = sent().length;
+      await p.evaluate(() => { const b = document.getElementById('caHandSave'); b.click(); b.click(); });
+      await p.waitForFunction(() => document.querySelectorAll('.ca-ho-plan').length === 2, null, { timeout: 5000 }).catch(() => {});
+      const last = sent()[before];
+      bad(sent().length !== before + 1 || JSON.stringify([last.from_manager_slug, last.moves, last.start_date]) !== JSON.stringify(['qamanagerone', [{ slug: 'fixture1', manager_slug: 'qamanagertwo' }, { slug: 'fixture2', manager_slug: 'qamanagerthree' }], day(9)]), 'two presses send it once, with the day: ' + JSON.stringify(sent().slice(before)));
+      bad(!/Manager takes over on/.test(await text('[data-ca-ho=fixture1]')), 'a client that waits says who takes over and when: ' + await text('[data-ca-ho=fixture1]'));
+      if (process.env.CA_SHOT_DIR) await p.screenshot({ path: `${process.env.CA_SHOT_DIR}/hand-over-${viewport.width}.png` });
+      await p.click('[data-ca-ho=fixture1] .ca-link');
+      await p.waitForSelector('#caHandTo_fixture1Btn', { timeout: 5000 }).catch(() => failures.push(`${label}: Cancel did not give the client back`));
+      // Today: moved at once, and the rest of the page is told.
+      await p.evaluate(() => _caHandStart(''));
+      await pick('caHandTo_fixture1', 'qamanagertwo');
+      const reads = s.rosterReads.length;
+      await p.click('#caHandSave');
+      await p.waitForFunction(() => !document.querySelector('[data-ca-ho=fixture1]'), null, { timeout: 5000 }).catch(() => failures.push(`${label}: a client handed over today is still listed`));
+      bad(sent().pop().start_date !== null, 'today is sent as now');
+      await p.waitForTimeout(300);
+      bad(s.rosterReads.length === reads, 'the list of who runs which client is read again after a hand over');
+      // Someone switched off who still has clients: they can be handed over, a waiting one can be cancelled, and nobody is given to them.
+      s.ctl.hand.left = [{ slug: 'qaleft', name: 'Gone Person' }];
+      s.ctl.hand.assignments = { fixture1: 'qaleft', fixture2: 'qaleft' };
+      s.ctl.hand.planned = [{ client_slug: 'fixture2', from_manager_slug: 'qaleft', to_manager_slug: 'qamanagertwo', start_date: day(3), status: 'waiting', note: '' }];
+      await p.evaluate(() => _caLoadManagers());
+      await pick('caHandFrom', 'qaleft');
+      bad(!/takes over on/.test(await text('[data-ca-ho=fixture2]')) || !(await p.$('[data-ca-ho=fixture2] .ca-link')), 'a waiting client of someone who left is shown and can be cancelled');
+      bad(!/Stays with Gone/.test(await text('#caHandTo_fixture1Label')), 'someone who left is shown by name: ' + await text('#caHandTo_fixture1Label'));
+      await pick('caHandTo_fixture1', 'qamanagertwo');
+      await p.click('#caHandFromBtn');
+      bad(!/left the team/.test(await text('#caHandFromMenu')), 'someone who left is marked in the list');
+      await p.keyboard.press('Escape');
+      await p.evaluate(() => _caHandFrom('qamanagertwo')); s.ctl.hand.assignments.fixture1 = 'qamanagertwo';
+      await p.evaluate(() => _caLoadManagers());
+      await p.click('#caHandTo_fixture1Btn');
+      bad(await p.locator('#caHandTo_fixture1Menu [data-value="qaleft"]').count() !== 0, 'someone who left is never offered as the new manager');
+      await p.keyboard.press('Escape');
+      bad(await p.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1), 'the screen is wider than the window');
+      bad(s.errors.length, 'page errors: ' + s.errors.join('; '));
       console.log(`${failures.length ? '...' : 'ok  '} ${label}`);
       await s.ctx.close();
     }

@@ -224,7 +224,7 @@ async function run(browser, origin, action, mode) {
         // waiting on the client, so the approved video leaves the card rather
         // than showing a "Video: Approved" line; it must not ask again.
         assert.doesNotMatch(visible.text, /Approve video|Video and|Video,|Video need/i, label + ': the approved video is asked for again');
-        assert.match(visible.text, /Thumbnail and Caption need your review/i, label + ': the card does not say what is still waiting');
+        assert.match(visible.text, /Visual and Caption need your review/i, label + ': the card does not say what is still waiting');
       }
     } else {
       await until(() => stored[statusField] === expected, label + ' stored status');

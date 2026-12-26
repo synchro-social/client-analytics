@@ -22,7 +22,7 @@ const vm = require('vm');
 
 const ROOT = path.resolve(__dirname, '..');
 
-function routeTable() {
+function routeTable(more) {
   const src = fs.readFileSync(path.join(ROOT, 'src/index/003-sv-route.html.part'), 'utf8');
   const body = src.replace(/^\s*<script>/, '').replace(/<\/script>\s*$/, '');
   const noop = () => {};
@@ -31,6 +31,7 @@ function routeTable() {
     location: { pathname: '/', search: '', hash: '', origin: 'https://example.invalid' },
     history: { state: null, pushState: noop, replaceState: noop },
     window: { addEventListener: noop },
+    ...more,
   };
   vm.createContext(ctx);
   vm.runInContext(body, ctx);

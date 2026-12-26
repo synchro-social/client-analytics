@@ -37,7 +37,7 @@ import {
   _calCacheWrite, _calMarkLocalStatus, _calSetLastLocalWriteAt, _calV2Enabled, _calV2Log
 } from './150-calendar-hydration-import.js';
 import {
-  _calBlankPost, _calClearThumbnailFolderMeta, _calClientCompPillsHtml, _calCompStatusLabel, _calDayWords,
+  _calBlankPost, _calClearThumbnailFolderMeta, _calClientStatusHtml, _calCompStatusLabel, _calDayWords,
   _calDeriveThumbInfo, _calFmtDateShort, _calIsBlankId, _calLinearPileHtml, _calLinkFieldHtml,
   _calPendingLinkMove, _calRenderBody, _calResolveThumbnailFolder, _calSetThumbMedia, _calStaffPhoneActive,
   _calPhoneSectionHtml,
@@ -311,7 +311,7 @@ import { svWhoHtml, svWhoName, svWhoNobody, svWhoPaint, svWhoStarted, svWhoWaits
         // Step 5: after a winner the card is ordinary; only a Clear that stopped half way takes Set all's place.
         const winnerFix = (ro || _isClientLink || isBlank || trialStatus !== null) ? '' : svTrialWinnerStripHtml(p);
         const statusHtml = ro
-            ? `<div class="cal-client-status">${_calClientCompPillsHtml(p)}</div>`
+            ? `<div class="cal-client-status">${_calClientStatusHtml(p)}</div>`
             : trialStatus !== null && !svTrialOneVersionOn(p) ? trialStatus
             : (setAllHtml || subStatusHtml) ? `<div class="cal-card-substatus-row">${winnerFix || setAllHtml}${subStatusHtml}</div>` : '';
         return `<div class="cal-card cal-card-edit${isBlank ? ' is-blank' : ''}${isCurrent ? ' cal-card-current' : ''}${isPosted ? ' cal-card-posted' : ''}${sent && (sent.failed.length || sent.changed) ? ' cal-card-notout' : ''}${ro ? ' cal-card-ro' : ''}${selectable ? ' cal-card-selectable' : ''}${selectable && calState.selected.has(p.id) ? ' cal-card-selected' : ''}" data-pid="${pid}"${_calClientThumbLockAttr(p)} draggable="${draggable}">
@@ -330,7 +330,7 @@ import { svWhoHtml, svWhoName, svWhoNobody, svWhoPaint, svWhoStarted, svWhoWaits
                 ${_calLinkFieldHtml(pid, 'thumbnail_url', p.thumbnail_url, 'Thumbnail URL (Google Drive image)', _isClientLink || ro, _isClientLink && !isBlank, p)}
                 ${_calLinkFieldHtml(pid, 'asset_url', p.asset_url, 'Video URL (Frame.io / Drive)', _isClientLink || ro, _isClientLink && !isBlank, p)}
                 ${_calPhoneSectionHtml('sheet:' + p.id, 'caption', 'Caption', '', `<div class="cal-capblock" data-capblock="${pid}">${_calCapBlockHtml(pid, text, editableCaption, isBlank, mountedCard)}</div>`, true)}
-                ${_calClientPartLocked(p, 'caption') ? '' : _calPhoneSectionHtml('sheet:' + p.id, 'cta', 'Call to action', '', `<input class="cal-fld-cta" type="text" data-pid="${pid}" data-fld="cta" value="${_calEsc(text.cta)}" placeholder="Call to action" oninput="_calOnFieldInput(this)" onblur="_calOnFieldBlur(this)"${!editableCta ? ' readonly' : ''}>`, false)}
+                ${_calClientPartLocked(p, 'caption') || (!editableCta && !String(text.cta || '').trim()) ? '' : _calPhoneSectionHtml('sheet:' + p.id, 'cta', 'Call to action', '', `<input class="cal-fld-cta" type="text" data-pid="${pid}" data-fld="cta" value="${_calEsc(text.cta)}" placeholder="Call to action" oninput="_calOnFieldInput(this)" onblur="_calOnFieldBlur(this)"${!editableCta ? ' readonly' : ''}>`, false)}
                 ${canApprove ? `<button class="cal-approve-bar" type="button" onclick="_calClientApprove('${pid}')"><svg viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M2.5 7.5L6 11l5.5-7"/></svg>Approve post</button>` : ''}
                 ${restored || conflict ? `<div class="cal-recovery">${restored}${conflict}</div>` : ''}
                 <div class="cal-card-foot">
@@ -1357,7 +1357,7 @@ import { svWhoHtml, svWhoName, svWhoNobody, svWhoPaint, svWhoStarted, svWhoWaits
     // shorter. Only the open staff captions depend on the window height.
     let _calCapWindowFrame = 0;
     window.addEventListener('resize', () => {
-        if (_isClientLink || _calCapWindowFrame || !_calDesktopEditing() || !document.getElementById('calStrip')) return;
+        if (_calCapWindowFrame || !document.getElementById('calStrip') || _isClientLink || !_calDesktopEditing()) return;   // calStrip first: before it exists the page is still opening
         _calCapWindowFrame = requestAnimationFrame(() => {
             _calCapWindowFrame = 0;
             if (!_calDesktopEditing()) return;
@@ -5223,7 +5223,7 @@ export {
   _calRevealMonthForDate, _calSetAllSettable, _calSmmSkipsAlfred, _calStageStatuses,
   _calTextChoiceOpen, _calNoteEditBase,
   _calForgetUnsent,
-  _calRefreshCaptionsTogether, CAL_NATIVE_BATCH_COUNT_TIMEOUT_MS, CAL_NATIVE_BATCH_FILTER_MIN, CAL_NETWORK_FAILURE_RE,
+  _calCapCollapsedH, _calRefreshCaptionsTogether, CAL_NATIVE_BATCH_COUNT_TIMEOUT_MS, CAL_NATIVE_BATCH_FILTER_MIN, CAL_NETWORK_FAILURE_RE,
   CAL_NATIVE_EDITOR_NONE, CAL_NATIVE_EDITOR_SELF, _calNativeWhoOf, CAL_NATIVE_EDITOR_POOL_TIMEOUT_MS, CAL_NATIVE_NAME_MAX, CAL_NATIVE_TITLE_SEPARATOR,
   _calAutoResolveDestStatus, _calAutosizeTextareas, _calAwaitCardSave, _calClientFieldEditBlocked, _calClientMayEditText,
   _calClientOwnNew, _calClientPartLocked, _calClientThumbLocked, _calClientThumbLockAttr, CAL_CARD_HOME, CAL_CLIENT_LOCKED_WORD,

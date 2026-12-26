@@ -1026,10 +1026,28 @@ import { _svWait } from './133-core-loading-skeletons.js';
     }
 
     let _siDraftT = null;
+    // Read now, written a moment later: by then the page may have been left, and a form that is gone reads as empty.
     function _siSaveDraftDebounced() {
-        const now = _siSerialize();   // read the form now: after leaving the page there is no form, and an empty draft would replace the typed one
-        if (!Object.keys(now).length) return;
-        clearTimeout(_siDraftT); _siDraftT = setTimeout(() => { try { localStorage.setItem(SI_DRAFT_KEY, JSON.stringify(now)); } catch (e) {} }, 500);
+        const typed = _siSerialize();
+        clearTimeout(_siDraftT);
+        _siDraftT = setTimeout(() => { try { localStorage.setItem(SI_DRAFT_KEY, JSON.stringify(typed)); } catch (e) {} }, 500);
+    }
+    function _siDropDraft() {
+        clearTimeout(_siDraftT);
+        try { localStorage.removeItem(SI_DRAFT_KEY); } catch (e) {}
+    }
+    /* An agreement on its way. It outlives the form: leaving this page and coming back draws a new form, and its button
+       must not offer to send a second real contract. */
+    let _siSending = '', _siSendError = '';
+    function _siPaintSending() {
+        const btn = document.getElementById('siSubmit'), err = document.getElementById('siErr');
+        if (btn) {
+            btn.disabled = !!_siSending;
+            if (_siSending === 'existing') svBusyText(btn, 'Sending agreement...');
+            else if (_siSending) svBusyText(btn, 'Creating agreement…');
+            else btn.textContent = 'Create agreement & send';
+        }
+        if (err && _siSendError) { err.style.display = 'block'; err.textContent = _siSendError; }
     }
     function _siRestoreDraft() {
         let d = null; try { d = JSON.parse(localStorage.getItem(SI_DRAFT_KEY) || 'null'); } catch (e) {}
@@ -1047,8 +1065,8 @@ import { _svWait } from './133-core-loading-skeletons.js';
         showConfirm('Clear this form?', 'Everything typed here is removed. This can\'t be undone.', _siClearForm, 'Clear form');
     }
     function _siClearForm() {
-        _siAgreementPreview = null;
-        try { localStorage.removeItem(SI_DRAFT_KEY); } catch (e) {}
+        _siAgreementPreview = null; _siSendError = '';
+        _siDropDraft();
         _kasperRenderSalesIntake();
     }
 
@@ -1090,7 +1108,7 @@ import { _svWait } from './133-core-loading-skeletons.js';
 
     function mountSalesIntakeView() {
         const form = document.getElementById('siForm'); if (!form) return;
-        _siSentTidy();
+        if (window.svPhoneNew?.()) _siSentTidy();
         _siRestoreDraft();
         // Defaults AFTER the restore so a saved draft wins over them.
         const dt = form.querySelector('[data-si="contract_start_date"]');
@@ -1109,6 +1127,7 @@ import { _svWait } from './133-core-loading-skeletons.js';
         // Live link preview while a custom URL is being typed.
         const cu = form.querySelector('[data-si="payment_link_custom"]');
         if (cu) cu.addEventListener('input', _siSyncVisibility);
+        _siPaintSending();
         _siSayUnsure();
     }
 
@@ -1145,7 +1164,7 @@ import { _svWait } from './133-core-loading-skeletons.js';
             });
     }
 
-    /* The receiver cannot tell a second send of the same intake from a new one: the client would get two agreements and two
+    /* The new phone interface. The receiver cannot tell a second send of the same intake from a new one: the client would get two agreements and two
        invoices. So each send is written down before it goes and crossed out when its answer is sure. What still stands here
        may have been sent (no answer, a server error, a page closed half way): then the person looks first and is asked, for
        30 days. */
@@ -1168,7 +1187,7 @@ import { _svWait } from './133-core-loading-skeletons.js';
     // Says it over the button, also when the page is opened again. A form for somebody else is a plain one.
     function _siSayUnsure() {
         const err = document.getElementById('siErr'), btn = document.getElementById('siSubmit');
-        if (!err || btn.disabled) return;
+        if (!window.svPhoneNew?.() || !err || btn.disabled) return;
         if (_siSentList().some(_siSentSame(_siSerialize()))) {
             err.style.display = 'block';
             err.textContent = 'This may have been sent already: SyncView got no clear answer. Look for the Slack message or in the sent emails first. Sending again can give the client a second agreement and invoice.';
@@ -1180,6 +1199,7 @@ import { _svWait } from './133-core-loading-skeletons.js';
     }
 
     function _siSubmit(again) {
+        if (_siSending) return;
         const err = document.getElementById('siErr');
         const d = _siSerialize();
         const miss = _siValidate(d);
@@ -1187,14 +1207,12 @@ import { _svWait } from './133-core-loading-skeletons.js';
             _siShowMissing(miss);
             return;
         }
-        if (again !== true && _siSentList().some(_siSentSame(d))) {
+        if (window.svPhoneNew?.() && again !== true && _siSentList().some(_siSentSame(d))) {
             _siSayUnsure();
             showConfirm('Send it again?', 'This may have been sent already. Look for the Slack message or in the sent emails first. If it was, the client gets a second agreement and invoice.', () => _siSubmit(true), 'Not sent, send again');
             return;
         }
         err.style.display = 'none';
-        const btn = document.getElementById('siSubmit');
-        btn.disabled = true; btn.textContent = 'Creating agreement…';
         const submission = _siBuildSubmission(d);
         // Draft is only cleared on success — a failed webhook keeps everything
         // typed so Kasper can just hit the button again (onboarding-form rule).
@@ -1207,32 +1225,39 @@ import { _svWait } from './133-core-loading-skeletons.js';
                 preview_sign_url: preview.sign_url
             })
         } : { submission };
-        if (preview) svBusyText(btn, 'Sending agreement...');
-        const before = _siSentList().filter(_siSentSame(submission)), offline = navigator.onLine === false;
-        _siSentKeep(submission, [{ email: submission.client_email, name: submission.client_name.toLowerCase(), at: Date.now() }]);
+        const own = !!window.svPhoneNew?.(), before = _siSentList().filter(_siSentSame(submission)), offline = navigator.onLine === false;
+        if (own) _siSentKeep(submission, [{ email: submission.client_email, name: submission.client_name.toLowerCase(), at: Date.now() }]);
+        _siSending = preview ? 'existing' : 'new';
+        _siSendError = '';
+        _siPaintSending();
         _obPost(SALES_INTAKE_SUBMIT_URL, payload, 45000)
             .then(resp => {
-                _siSentKeep(submission, []);
-                const its = _siHolds(d), seen = its && _siSeen('siForm');
-                if (its) {
-                    clearTimeout(_siDraftT); _siAgreementPreview = null;
-                    try { localStorage.removeItem(SI_DRAFT_KEY); } catch (e) {}
-                    _siShowDone(submission, resp || {});
-                } else {
-                    btn.disabled = false; btn.textContent = 'Create agreement & send';
-                    _siSayUnsure();
-                }
-                if (!seen) showToast('Intake sent for ' + submission.client_name);
+                _siSending = '';
+                if (own) _siSentKeep(submission, []);
+                if (own && !_siHolds(d)) { _siPaintSending(); _siSayUnsure(); showToast('Intake sent for ' + submission.client_name); return; }   // somebody else is typed there by now
+                _siAgreementPreview = null;
+                _siDropDraft();
+                if (!(own ? _siSeen('siForm') : document.getElementById('siCard'))) showToast('Intake sent for ' + submission.client_name);
+                _siShowDone(submission, resp || {});
             })
             .catch(e => {
                 _writeUiRecordSaveFailure('sales_intake', 'sales_intake_submit', e, null, {});
-                const sure = /^HTTP 4(?!08)/.test(e && e.message) || offline && navigator.onLine === false;   // refused, or no internet: this one was not sent
-                if (sure) _siSentKeep(submission, before);
-                btn.disabled = false; btn.textContent = 'Create agreement & send';
-                if (_siHolds(d)) err.style.display = 'block';
-                err.textContent = 'Could not send the intake (' + ((e && e.message) || 'network error') + '). Nothing was lost — your answers are saved in this browser. Try again in a minute.';
-                _siSayUnsure();
-                if (!_siSeen('siErr')) showToast(sure ? 'The sales intake for ' + submission.client_name + ' was not sent' : 'The sales intake may not have been sent. Open Sales intake to check.');
+                _siSending = '';
+                const why = (e && e.message) || 'network error';
+                const sure = /^HTTP 4(?!08)/.test(why) || offline && navigator.onLine === false;   // refused, or no internet: this one was not sent
+                // Only a plain refusal (HTTP 4xx) says nothing was made. No answer, or a crash halfway, leaves it open.
+                _siSendError = /^HTTP 4\d\d$/.test(why) || own && sure
+                    ? 'Could not send the intake (' + why + '). Nothing was lost: your answers are saved in this browser. Try again in a minute.'
+                    : 'No clear answer came back (' + why + '), so the agreement may have gone out. Look for the Slack confirmation first, and send again only if there is none. Your answers are saved in this browser.';
+                if (own) {
+                    if (sure) _siSentKeep(submission, before);
+                    if (!_siHolds(d)) _siSendError = '';
+                    _siPaintSending(); _siSayUnsure();
+                    if (!_siSeen('siErr')) showToast(sure ? 'The sales intake for ' + submission.client_name + ' was not sent' : 'The sales intake may not have been sent. Open Sales intake to check.');
+                    return;
+                }
+                _siPaintSending();
+                if (!document.getElementById('siErr')) showToast('Sales Intake: the agreement was not confirmed. Open the form to see why.');
             });
     }
 

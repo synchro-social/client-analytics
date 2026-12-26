@@ -196,7 +196,7 @@ const trials = () => ({ p_only_ok: shape({ trial_only: true }), p_only_wait: sha
       await go(t, 'organizer');
       await t.page.evaluate(() => { calState.monthFilter = 'all'; calState.statusFilter = 'all'; _calRenderBody(); });
       const chips = await t.page.evaluate(() => [...document.querySelectorAll('#calBody .cal-card[data-pid="p_out"] [data-comp-pill]')].map(e => e.textContent).join(', '));
-      ok(chips === 'Video: On trial, Thumbnail: On trial, Caption: On trial', L + ' sheet: every part says On trial (' + chips + ')');
+      ok(chips === 'Video: On trial, Visual: On trial, Caption: On trial', L + ' sheet: every part says On trial (' + chips + ')');
       ok(await tag('p_both') === 'BUTTON Trial reel opens' && await tag('p_sched') === 'SPAN Trial reel', L + ' sheet: the tag is a button only while the card waits for them (' + await tag('p_both') + ' | ' + await tag('p_sched') + ')');
       const words = () => t.page.evaluate(() => (document.querySelector('.trl-hover') || {}).textContent || '');
       const quiet = t.page.locator('#calBody .cal-card[data-pid="p_sched"] .cal-trial-tag');

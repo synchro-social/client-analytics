@@ -463,6 +463,7 @@ import { _svWait } from './133-core-loading-skeletons.js';
             _cbState.notice[key] = 'Someone else changed this step a moment ago. The latest is shown; check it and try again.';
         } else if (err === 'skip_needs_note') _cbState.notice[key] = 'Write why this step is being skipped first.';
         else if (resp.status === 401 || resp.status === 403) _cbState.notice[key] = 'Changing the checklist needs an Admin sign-in.';
+        else if (!resp.status) _cbState.notice[key] = 'No answer came back, so this may or may not have been saved. Reload the checklist and check.';
         else _cbState.notice[key] = 'Could not save (' + err + '). Nothing was changed.';
         _cbPaint();
     }
@@ -745,7 +746,9 @@ import { _svWait } from './133-core-loading-skeletons.js';
         for (const id of ['cnName', 'cnManager', 'cnEmail']) { const el = document.getElementById(id); if (el) el.disabled = false; }
         if (document.getElementById('cnManagerWrap')) _cnPaintManagers();
         const code = j.error || ('HTTP ' + out.resp.status);
-        _cnState.error = (CN_BLOCKERS[code] || (out.resp.status === 401 || out.resp.status === 403 ? 'Creating a client needs an Admin sign-in.' : 'Could not create the client (' + code + ').')) + ' Nothing was made.';
+        // The same request number goes out again, so pressing Create twice never makes two clients.
+        if (!out.resp.status) _cnState.error = 'No answer came back, so the client may already be made. Press Create again: it will not be made twice.';
+        else _cnState.error = (CN_BLOCKERS[code] || (out.resp.status === 401 || out.resp.status === 403 ? 'Creating a client needs an Admin sign-in.' : 'Could not create the client (' + code + ').')) + ' Nothing was made.';
         // No answer, or the server broke off: it may be made all the same. The same press again (same request number) finds it and makes nothing twice.
         if (globalThis.svPhoneNew?.() && !out.unsent && !CN_BLOCKERS[code] && (!out.resp.status || out.resp.status === 408 || out.resp.status >= 500)) _cnState.error = 'No clear answer came, so the client may have been made. Tap Create client again to check. It will not be made twice.';
         // A refusal from the database means the live roster moved: check again.

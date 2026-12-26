@@ -18,13 +18,14 @@ import {
 } from './120-calendar-flags-write-repair.js';
 import { _calCompLinked, _calPillDisplayStatus } from './130-calendar-model-cache.js';
 import { _calEsc, _calEscAttr, _jsAttrArg } from './131-core-html.js';
+import { sxrClientAnswersAfterLoad } from './292-core-client-sample-answers.js';
 import { svTypedKeep, svTypedResume, svTypedStatusRefused } from './137-core-typed-boxes.js';
 import { _calLoaderHtml, _svLoadingSkeletonHtml } from './133-core-loading-skeletons.js';
 import { _calGetPins, _calLinkKey, _calMapLinearStatusStrict, _calSavePins, svClientNotFound } from './134-calendar-prefs-mount.js';
 import {
   URGENT_EDITOR_NEEDS_NATIVE, _calApplyUrgentButtonState, _calBuildKasperUrgentPatch,
   _calBuildUrgentPatch, _calKasperReviewUrl, _calUrgentButtonHtml, _calUrgentSlackDispatch,
-  _urgentKind
+  _urgentAbout, _urgentKind
 } from './140-calendar-legacy-outbox.js';
 import {
   _calFetchDeliverableLinkRows, _calIdentFromUrl, _calLinkAdoptTriedSet, _calSupabaseFetchAllRows, _calV2LoadLib,
@@ -61,7 +62,7 @@ import { svWhoName } from './199-who-has-it.js';
     // Nothing is mounted at desktop widths or on another staff surface.
     let _sxrStaffPhoneState = null;
     let _sxrStaffPhoneWidth = window.matchMedia('(max-width: 767px)').matches;
-    function _sxrStaffPhoneActive() { return !_isClientLink && _sxrStaffPhoneWidth && !sxrState.embedded && !!document.getElementById('sxrView'); }
+    function _sxrStaffPhoneActive() { return _sxrStaffPhoneWidth && !!document.getElementById('sxrView') && !_isClientLink && !sxrState.embedded; }
     function _sxrStaffPhoneRestore() {
         const state = _sxrStaffPhoneState;
         if (!state) return;
@@ -155,7 +156,7 @@ import { svWhoName } from './199-who-has-it.js';
         const next = window.matchMedia('(max-width: 767px)').matches;
         if (next === _sxrStaffPhoneWidth) return;
         _sxrStaffPhoneWidth = next;
-        if (_isClientLink || !document.getElementById('sxrView')) return;
+        if (!document.getElementById('sxrView') || _isClientLink) return;   // this order: a page still opening has no view, nor _isClientLink
         _sxrStaffPhoneRestore();
         _sxrRenderShell();
         _sxrRenderBody({ preserveScroll: true });
@@ -1223,6 +1224,8 @@ import { svWhoName } from './199-who-has-it.js';
             try { _sxrRestoreParkedEdits(slug); } catch (e) {}
             // Words typed in a box when the page was refreshed or closed too early (137).
             try { _sxrTypedResume(slug); } catch (e) {}
+            // A client's answer that has not reached the server yet (292).
+            try { sxrClientAnswersAfterLoad(); } catch (e) {}
         } catch (e) {
             if (_sxrLoadController === ctrl) _sxrLoadController = null;
             if (seq !== _sxrLoadSeq) return;
@@ -2932,19 +2935,22 @@ import { svWhoName } from './199-who-has-it.js';
        because that is the only place this card is visible to him. */
     async function _sxrSendKasperUrgentSlack(event, pid) {
         if (event) { event.preventDefault(); event.stopPropagation(); }
+        // The sample and its client as they are at the press: another client can be opened during the read below, and the
+        // marker is saved seconds later (see _calSendKasperUrgentSlack).
+        const sourceClient = sxrState && sxrState.client, pressed = sxrState.posts.find(p => p.id === pid);
+        const waited = pressed ? _sxrKasperUrgentPingComp(pressed) : '';
         // Live re-read, not the boot cache: the switch must stop an open tab.
         // Same as the calendar: the roster needs to be asked about a client.
         if (!(await _kasperUrgentPingOnLive(sxrState && sxrState.client))) { showNotify('Urgent pings are off', 'The Kasper urgent ping is currently disabled. Nothing was sent.'); return; }
         const btn = (event && event.currentTarget) ? event.currentTarget : null;
         if (btn && btn.dataset.urgentSent === '1') { if (typeof showNotify === 'function') showNotify('Already sent', _urgentKind('kasper').alreadySent); return; }
-        const post = sxrState.posts.find(p => p.id === pid);
+        const away = sxrState.client !== sourceClient || !sxrState.posts.length;
+        const post = away ? pressed : sxrState.posts.find(p => p.id === pid);
         if (!post) return;
-        const comp = _sxrKasperUrgentPingComp(post);
+        const comp = away ? waited : _sxrKasperUrgentPingComp(post);
         if (!comp) { if (typeof showNotify === 'function') showNotify('Not waiting on Kasper', 'Nothing on this sample is at Kasper Approval right now, so there is nothing to ping him about.'); return; }
-        // The sample's own client, fixed now: the marker is saved seconds later (see _calSendKasperUrgentSlack).
-        const sourceClient = sxrState.client;
         _calUrgentSlackDispatch(btn, String(post.linear_issue_id || '').trim(), String(sourceClient || '').trim(), post.name, {
-            kind: 'kasper',
+            kind: 'kasper', about: away ? _urgentAbout(post.name, sourceClient) : '',
             payload: { url: _calKasperReviewUrl('samples', post.id), surface: 'samples', component: comp },
             persist: (ping) => _sxrPersistKasperUrgentForPost(sourceClient, post, comp, ping),
             preflight: () => _sxrAssertSavingOn(sourceClient)
@@ -3295,7 +3301,7 @@ export {
   _sxrCacheWrite, _sxrClearStaleApprovals, _sxrClientCompPillsHtml, _sxrDeriveThumbInfo,
   _sxrEnabled, _sxrEsc, _sxrEscAttr, _sxrFollowClientId, _sxrForceThumbRefresh, _sxrIsBlankId, _sxrJsArg,
   _sxrLastNetworkLoadAt, _sxrLinkFieldHtml, _sxrLoadPrefs, _sxrLoaderHtml, _sxrMigrateShape,
-  _sxrNextLoadSeq, _sxrNormStatus, _sxrNormZoom, _sxrOpenStatusMenu, _sxrParkEditsForClient, _sxrParkRequestIfAway, _sxrPendingEdits,
+  _sxrNextLoadSeq, _sxrNormStatus, _sxrNormZoom, _sxrOpenStatusMenu, _sxrParkEditsForClient, _sxrNoteBackOnCard, _sxrParkRequestIfAway, _sxrPendingEdits,
   _sxrAssertSavingOn, _sxrReadSavingEarly, _sxrPersistUrgentSentForPost, _sxrPinClient, _sxrPrimeSampleRoutingFlag, _sxrReady,
   _sxrRenderShell, _sxrReorderFetch, _sxrReviewBlockReason, _sxrSaveInFlight,
   _sxrSavePrefs, _sxrSaveTimers, _sxrShowUrgent, _sxrSupabaseFetchAllRows,

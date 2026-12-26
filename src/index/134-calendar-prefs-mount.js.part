@@ -12,7 +12,7 @@ import {
   _calPendingEdits, _calSaveTimers, _calSetFocusRequest, _calSetPendingDeepLink, 
   _calSyncUrlClient, calClientSlug, calState
 } from './130-calendar-model-cache.js';
-import { _calIsoFirstOfMonth, _calIsoMondayOf } from './132-calendar-dates-ids.js';
+import { _calIsoFirstOfMonth, _calIsoMondayOf, _calIsoOf, _calParseIso } from './132-calendar-dates-ids.js';
 import { _calLoaderHtml } from './133-core-loading-skeletons.js';
 import {
   _calBgLoadInFlight, _calRenderImportPick, _calSetBgLoadInFlight, _calSetRefreshing, _calV2Ready,
@@ -55,12 +55,31 @@ import { _isClientLink, _syncviewClientEntryCapability } from './260-production-
         // so one SMM auto-organizing their view can't reorder anyone else's.
         calState.sortMode     = _calNormSortMode(row.sort);
     }
+    /* THE DAY TURNED WHILE THE PAGE WAS OPEN (25 Dec 2026). Month and Week keep the period they were opened on, so a tab
+       left open over a holiday still showed the week its reader left. Whoever was on the current month or week is moved
+       to the new current one; whoever had gone to another month or week stays there. True when the day changed. */
+    let _calDaySeen = '';
+    function _calFollowDay(since) {
+        const was = since || _calDaySeen, now = new Date();
+        _calDaySeen = _calIsoOf(now);
+        if (!was || was === _calDaySeen) return false;
+        const then = _calParseIso(was);
+        if (calState.monthCursor === _calIsoFirstOfMonth(then)) calState.monthCursor = _calIsoFirstOfMonth(now);
+        if (calState.weekCursor === _calIsoMondayOf(then)) calState.weekCursor = _calIsoMondayOf(now);
+        return true;
+    }
+    /* A client's refresh keeps the month and week they were looking at (Sidney, 7 Dec 2026), for the visit only, like the
+       Sheet's scroll below: kept for good, one press on an arrow in December opened December again in January. */
+    const CAL_CLIENT_PERIOD_KEY = 'syncview_client_period_v1';
     function _calRestoreClientCursors(name) {
+        _calDaySeen = _calIsoOf(new Date());
         if (!_isClientLink) return;
         try {
-            const row = _calFiltersRead()[calClientSlug(name || calState.client)] || {};
+            const row = JSON.parse(sessionStorage.getItem(CAL_CLIENT_PERIOD_KEY) || '{}');
+            if (row.slug !== calClientSlug(name || calState.client)) return;
             if (/^\d{4}-\d{2}-01$/.test(row.mc || '')) calState.monthCursor = row.mc;
             if (/^\d{4}-\d{2}-\d{2}$/.test(row.wc || '')) calState.weekCursor = row.wc;
+            if (/^\d{4}-\d{2}-\d{2}$/.test(row.day || '')) _calFollowDay(row.day);
         } catch {}
     }
     function _calSaveClientFilters() {
@@ -69,10 +88,10 @@ import { _isClientLink, _syncviewClientEntryCapability } from './260-production-
         try {
             const m = _calFiltersRead();
             m[slug] = { month: calState.monthFilter, status: calState.statusFilter, cs: _calNormCardStatusFilter(calState.cardStatusFilter), sort: calState.sortMode };
-            // Sidney, 7 Dec 2026: a client's refresh keeps the month and week they were looking at.
-            if (_isClientLink) { m[slug].mc = calState.monthCursor; m[slug].wc = calState.weekCursor; }
             localStorage.setItem(CAL_FILTERS_KEY, JSON.stringify(m));
         } catch {}
+        if (!_isClientLink) return;
+        try { sessionStorage.setItem(CAL_CLIENT_PERIOD_KEY, JSON.stringify({ slug, mc: calState.monthCursor, wc: calState.weekCursor, day: _calDaySeen })); } catch {}
     }
     /* Per-client strip scroll, persisted across browser refreshes.
        Sidney, 17 Dec 2026: on a client link the spot is remembered for the visit only (a refresh keeps it);
@@ -499,14 +518,10 @@ import { _isClientLink, _syncviewClientEntryCapability } from './260-production-
         const match = wlClientAtAddress(pending.slug);
         if (!match) {
             // Slug never resolved to a known client. Don't leave the strip stuck
-            // on its loader — fall back to the normal first-pinned client.
-            //
-            // But SAY SO. Silently opening somebody else's calendar is the exact
+            // on its loader: fall back to the normal first-pinned client. But SAY SO. Silently opening somebody else's calendar is the exact
             // shape of the 2026-09-03 owner report ("it just goes to the first
             // thing"): the reader followed a link to one card and landed on a
             // different client's board with no indication anything had failed,
-            // which reads as the link being broken rather than the client being
-            // unknown to this tab.
             if (globalThis.svPhoneNew?.()) svClientNotFound();
             else showNotify('Calendar link not opened',
                 'That link points at a client this tab does not know yet. Reload and try the link again.');
@@ -692,6 +707,13 @@ import { _isClientLink, _syncviewClientEntryCapability } from './260-production-
         if (!calState.client) return;
         const calBody = document.getElementById('calBody');
         if (!calBody) return;
+        // A new day since this page was last looked at: the period and the mark on today move, even when no post changed.
+        if (_calFollowDay() && !calState.loading) {
+            if (calState.view === 'month') _calMonthRevealToday();
+            _calPendingBackgroundRender = true;
+            _calSchedulePendingRender();
+            _calMaybeRunPendingRender();
+        }
         const _returnMinMs = _calV2Ready() ? CAL_RETURN_REFRESH_MIN_MS_V2 : CAL_RETURN_REFRESH_MIN_MS;
         if (Date.now() - _calLastNetworkLoadAt < _returnMinMs) return;
         // Skip if a load is already in flight — otherwise rapid tab switches

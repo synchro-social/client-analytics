@@ -147,10 +147,10 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         </div>`;
     }
     /* Client link Sheet, while its cards load. The client's card is a different
-       card from the staff one: one link row (Video, never edited), the caption and
-       the call to action with no chip or Set all, the Notes button, and the three
+       card from the staff one: one link row (Video, never edited), the caption
+       with no chip or Set all (a call to action is there only when it has words), the Notes button, and the three
        part statuses as read-only chips. On the phone the same card is a single
-       full-width column with a heading above the caption and the call to action
+       full-width column with a heading above the caption
        (CSS keys that on #calView:has(.pocket-client-calendar)). Rows are drawn at
        the loaded rows' heights; test/client-sheet-skeleton-shape-browser.js. */
     function _svClientSheetCardSkeletonHtml(i) {
@@ -162,7 +162,6 @@ import { _isClientLink } from './260-production-refresh-boot.js';
                 ${_svSkel('cal-sk-field is-date')}
                 ${_svSkel('cal-sk-field is-link')}
                 <div class="cal-sk-csec is-cap">${head(56)}${_svSkel('cal-sk-copy')}</div>
-                <div class="cal-sk-csec is-cta">${head(88)}${_svSkel('cal-sk-field is-cta')}</div>
                 <div class="cal-sk-foot">${_svSkel('sv-skeleton-line', 'width:56px;height:12px;')}</div>
                 <div class="cal-sk-chips">${_svSkel('cal-sk-cpill is-a')}${_svSkel('cal-sk-cpill is-b')}${_svSkel('cal-sk-cpill is-c')}</div>
             </div>

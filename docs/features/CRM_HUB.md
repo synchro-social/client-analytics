@@ -1,0 +1,56 @@
+# The client timeline and the lead paths (`/crm`)
+
+Two pictures on top of the Leads page: every client over time, and how far every lead got. Read only.
+Shown to whoever the switch **`leads_hub_v1`** names (`{ "staff": [ids] }` or `{ "all": true }`, a row in
+`syncview_runtime_flags`). For everybody else Leads is exactly as before, at `/leads`.
+
+| Address | What it is | Inside |
+|---|---|---|
+| `/crm` | Clients: one bar per client, with clients, money and videos on top | `?v=clients#leads` |
+| `/crm/client/<key>` | One client: managers, payments, videos, Instagram | `?v=client:<key>` |
+| `/crm/leads` | Lead paths: one line per lead | `?v=paths` |
+| `/crm/list` | The list of leads as it always was ("See as a list") | `?v=pipeline` |
+| `/crm/today`, `/crm/ads`, `/crm/report`, `/crm/automations`, `/crm/person/<id>` | The same pages as under `/leads` | `?v=today` and so on |
+
+`/leads` addresses keep working: `/leads` opens the lead paths, `/leads?v=today` opens Today.
+
+**Moving around.** Scroll goes up and down the clients. Ctrl (Cmd) and scroll, or a pinch, zooms where the pointer is.
+Shift and scroll, or a drag, goes through time. With the keyboard: up and down pick a client, Enter opens them,
+left and right go through time, + and - zoom. On a phone a tap shows what a mouse would show by pointing.
+
+## What is where
+
+| Piece | File |
+|---|---|
+| The pictures (canvas) | `src/index/329-crm-hub.js.part` |
+| Menu, addresses, reading the data | `src/index/328-crm-leads.js.part` (`_crmHub`, `_crmLoadHub`), `src/index/003-sv-route.html.part` |
+| The answer (`crm-leads`, action `hub`) | `supabase/functions/crm-leads/index.ts`, joined in `supabase/functions/_shared/crm-hub-core.mjs` |
+| Kept facts | table `crm_hub_facts`, `supabase/migrations/20261225180000_crm_hub_facts.sql` |
+| Payments from Stripe and Commas | `supabase/functions/_shared/crm-payments-core.mjs`, `readPayments` in `crm-leads` |
+| Tests | `test/crm-hub.js`, `test/crm-payments.js`, `docs/syncview-design/tests/crm-hub-browser.js` |
+
+## Where the numbers come from
+
+Live, on every read: the client list, account managers, posted cards, weekly Instagram followers, leads and their history.
+
+Kept in `crm_hub_facts` (server only, no browser role can read it): what SyncView never recorded, such as when an old client
+started and left, handovers, and when a lead first came in. Payments are kept there too, one row each, and grow by themselves (below).
+The page says "No record" after it.
+
+**Payments.** Nothing runs on a timer. When the page is opened and the payments are more than six hours old, `crm-leads` answers with
+what it has, then reads Stripe and Commas in the background (`_shared/crm-payments-core.mjs`) and saves new or changed rows; the page asks
+again 20 seconds later. A read that fails is tried again after half an hour. It only ever reads from both. It needs two function secrets: `STRIPE_READ_KEY` (a restricted key: Charges, Customers and
+Invoices, read only) and `COMMAS_API_KEY`. Each works without the other: `stripe_to` and `commas_to` in `meta / hub`
+say up to which day each was read, and the page names the one that is behind ("without Stripe since 25 Dec"). Take a key away to stop that one. A new payment goes to the client that payer
+paid for before, else by their email in Leads, else by name; one nobody can place counts in the month without a client. To place it, set
+`client` in its row: a kept client or package is never overwritten. Bank transfers are not seen; add them as a row (`source` says so).
+
+- A date that was estimated is marked (`start_known`, `end_known`): the bar fades out, or the words say "around".
+- A client added in SyncView appears by itself; one that is switched off ends on the day its row changed.
+- More than 20 posted cards on one day is an old batch typed in at once: they count as videos without a date.
+
+## Who
+
+The function asks twice, because the answer carries what clients paid: first the Leads key check (an admin key, or a person granted
+Leads), then the switch, by the signed-in name. With a shared admin key that name is what the browser says it is, as everywhere in
+Leads; only a personal staff pass proves it. So the switch decides who is shown the page, and the admin key is what keeps others out.

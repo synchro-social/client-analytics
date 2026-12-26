@@ -46,6 +46,13 @@ for (const [search, hash, clean] of pairs) {
   const back = r.toLegacy(u.pathname, u.search);
   assert.equal(r.toClean(back.search, back.hash), clean, `${clean} round-trips`); n++;
 }
+const withCrm = routeTable({ localStorage: { getItem: k => (k === 'sv-crm-hub' ? '1' : null) } });
+// Leads at /crm (docs/features/CRM_HUB.md): its addresses open the Leads page; they are written only in a browser that has the switch.
+for (const [clean, view] of [['/crm', 'clients'], ['/crm/leads', 'paths'], ['/crm/list', 'pipeline'], ['/crm/automations', 'sequences'], ['/crm/today', 'today'], ['/crm/client/some%2Fone', 'client:some/one'], ['/crm/person/p-1', 'person:p-1'], ['/crm/step/2', 'step:2'], ['/crm/n8n/a_b', 'n8n:a_b']]) {
+  const u = r.toLegacy(clean, ''); assert.equal(u.hash, '#leads'); assert.equal(new URLSearchParams(u.search).get('v'), view, clean); n++;
+  assert.equal(r.toClean(u.search, u.hash), '/leads' + u.search, `${clean} without the switch is a /leads address`); n++;
+  assert.equal(withCrm.toClean(u.search, u.hash), clean, `${clean} round-trips with it`); n++;
+}
 // The graphics board's first address still opens it.
 { const old = r.toLegacy('/rocio', ''); assert.equal(r.toClean(old.search, old.hash), '/graphics_review', '/rocio opens /graphics_review'); n++; }
 // Never touched: client share links, onboarding forms, staff client profiles.

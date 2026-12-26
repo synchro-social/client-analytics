@@ -325,22 +325,42 @@ const DAY = 24 * 60 * 60 * 1000;
         await settle(); await settle();
         t(!still.log.patches.length && still.env._calReviewState.errors['p1|caption'] !== '', 'refused while the part still waits: the error stays, with Try again');
     }
-    // 3c2. An approval that was held and is refused when it goes again: said in a dialog with the post's name, never only on a
-    // part nobody looks at. The new phone interface gets it in writing instead, words and all (470), also after a close.
+    // 3c2. Refused while the client looks at another post (it had waited for a connection, or the answer was slow): a message
+    // with the post's name, never only on a part nobody looks at. With the post open its part says it, and nothing else.
     {
-        const held = o => {
+        const refusedAt = async (shown, press, o) => {
             const s = sandbox(Object.assign({ serverRow: { caption_status: 'Client Approval' }, flushError: 'forbidden (code: forbidden)' }, o));
             s.post.name = 'Cookies';
+            s.env.window.svReviewShows = id => id === shown;
+            Object.assign(globalThis, { svRsStageOn: () => true, svRsClientPolishOn: () => true });      // the Review tab is open
+            try { await press(s); await settle(); } finally { delete globalThis.svRsStageOn; delete globalThis.svRsClientPolishOn; }
             return s;
         };
-        const s = held();
-        Object.assign(globalThis, { svRsStageOn: () => true, svRsClientPolishOn: () => true });      // the review page is open
-        s.api._calCrqBegin('approve', 'p1', 'caption', { edits: { caption_status: 'Approved' }, prev: { caption_status: 'Client Approval' }, serverStatus: { caption: 'Client Approval' } });
-        s.api._calCrqFailed('p1', 'caption', 'Failed to fetch');
-        await s.api._calCrqResend();
-        t(!s.api._crqMine().length && /^Your approval for "Cookies" was not saved \|/.test(s.log.notes[0] || ''), 'held approval refused later: told by name (' + s.log.notes[0] + ')');
-        delete globalThis.svRsStageOn; delete globalThis.svRsClientPolishOn;
-        const p = held(), told = [];
+        const approve = s => s.api._calCrqBegin('approve', 'p1', 'caption', { edits: { caption_status: 'Approved' }, prev: { caption_status: 'Client Approval' }, serverStatus: { caption: 'Client Approval' } });
+        const held = async s => { approve(s); s.api._calCrqFailed('p1', 'caption', 'Failed to fetch'); await s.api._calCrqResend(); };
+        const direct = s => { approve(s); s.api._calCrqFailed('p1', 'caption', 'forbidden (code: forbidden)'); };
+        for (const [name, press] of [['held approval refused later', held], ['slow approval refused', direct]]) {
+            const away = await refusedAt('p2', press), here = await refusedAt('p1', press);
+            t(!away.api._crqMine().length && away.log.notes.length === 1 && /^Your approval for "Cookies" was not saved \|.*approve it again/.test(away.log.notes[0]), name + ', another post open: told by name (' + away.log.notes[0] + ')');
+            t(!here.api._crqMine().length && !here.log.notes.length, name + ', that post open: its part says it, no message on top');
+        }
+        const ask = s => { s.api._calCrqBegin('request', 'p1', 'caption', { body: 'please change', actionId: 'a1' }); s.api._calCrqFailed('p1', 'caption', 'forbidden (code: forbidden)'); };
+        const words = await refusedAt('p2', async s => { ask(s); await settle(); }, { patchFails: 'forbidden' });
+        t(words.log.notes.length === 1 && /^Your change request for "Cookies" was not saved \|.*You wrote: "please change"$/.test(words.log.notes[0]), 'refused change, another post open: told by name, with the words (' + words.log.notes.join(' / ') + ')');
+        // A rewritten caption: the words go to the team as a note, and that says so by itself.
+        const caption = await refusedAt('p2', async s => {
+            s.post.caption = 'new words';
+            s.api._calCrqEdit('p1', { note: { id: 'n1', body: 'note' }, was: 'old words' });
+            approve(s); s.api._calCrqFailed('p1', 'caption', 'Failed to fetch'); await s.api._calCrqResend();
+        }, { serverRow: { caption_status: 'Client Approval', caption: 'old words' } });
+        t(!caption.log.notes.length && caption.log.toTeam.join() === 'new words', 'refused caption, another post open: its words go to the team, and no message says they did not (' + caption.log.notes.join(' / ') + ' | ' + caption.log.toTeam.join() + ')');
+        // Saved, and a newer status put on the part since: not told as lost.
+        const newer = await refusedAt('p2', s => { s.api._calCrqBegin('request', 'p1', 'caption', { body: 'x', actionId: 'a2' }); s.api._calCrqFailed('p1', 'caption', 'This request was saved, but a newer status was applied. Review the latest status before retrying.'); }, { patchFails: 'forbidden' });
+        t(!newer.log.notes.some(n => /was not saved/.test(n)), 'a change that was saved is not called unsaved');
+    }
+    // The new phone interface gets a refused answer in writing, words and all (470), also after a close: no dialog.
+    {
+        const p = sandbox({ serverRow: { caption_status: 'Client Approval' }, flushError: 'forbidden (code: forbidden)' }), told = [];
         Object.assign(p.env.window, { svPhoneNew: () => true, svpTell: kind => { told.push(kind); } });
         p.api._calCrqBegin('request', 'p1', 'caption', { body: 'please change', actionId: 'a1' });
         p.api._calCrqFailed('p1', 'caption', 'forbidden (code: forbidden)');

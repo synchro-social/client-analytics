@@ -176,7 +176,7 @@
                     s.append(title, rows); group.append(s); return rows;
                 };
                 const appearance = section('Appearance'), tools = section('Tools'), accountRows = section('Account');
-                const artwork = kind => '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="' + ({ appearance:'M20 14A8 8 0 0 1 10 4a8 8 0 1 0 10 10', palette:'M12 3a9 9 0 1 0 0 18h2a2 2 0 0 0 0-4h-1a2 2 0 0 1 0-4h3a5 5 0 0 0 5-5M8 8h.01M6 12h.01M10 6h.01', jump:'m13 3-9 11h7l-1 7 10-12h-7z', time:'M4 5h16v16H4zM8 3v4M16 3v4M4 10h16M8 14h3M8 17h6', credentials:'M14 10a5 5 0 1 0-4 4l7 7h4v-4h-3v-3h-3z', signout:'M10 4H4v16h6M9 12h12m-4-4 4 4-4 4', tool:'M4 6h16M4 12h16M4 18h16M8 4v4M16 10v4M10 16v4' }[kind] || 'M4 6h16M4 12h16M4 18h16') + '"/></svg>';
+                const artwork = kind => '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="' + ({ appearance:'M20 14A8 8 0 0 1 10 4a8 8 0 1 0 10 10', palette:'M12 3a9 9 0 1 0 0 18h2a2 2 0 0 0 0-4h-1a2 2 0 0 1 0-4h3a5 5 0 0 0 5-5M8 8h.01M6 12h.01M10 6h.01', jump:'m13 3-9 11h7l-1 7 10-12h-7z', time:'M4 5h16v16H4zM8 3v4M16 3v4M4 10h16M8 14h3M8 17h6', credentials:'M14 10a5 5 0 1 0-4 4l7 7h4v-4h-3v-3h-3z', google:'M20.4 12.3H12.6M20.4 12.3a8.4 8.4 0 1 1-2.5-6.2', signout:'M10 4H4v16h6M9 12h12m-4-4 4 4-4 4', tool:'M4 6h16M4 12h16M4 18h16M8 4v4M16 10v4M10 16v4' }[kind] || 'M4 6h16M4 12h16M4 18h16') + '"/></svg>';
                 // A sheet whose own tools already open this client's credentials (Calendar) lists them once.
                 const ownCredentials = body.querySelector('[data-staff-capability="credentials"]:not([hidden])');
                 const proxy = (label, el, rows, icon) => {
@@ -210,6 +210,13 @@
                 }
                 proxy('Sign out', control('staffIdentitySignOut'), accountRows, 'signout');
                 body.append(group);
+                // Whether this person gets the Google line or Emergency codes is known a moment later (at once when it was asked before).
+                svGoogleMenu(_syncviewStaffIdentityForHeaders()).then(() => {
+                    const rows = document.createDocumentFragment();
+                    proxy('Sign in with Google', control('staffGoogleMenuItem'), rows, 'google');
+                    proxy('Emergency codes', control('staffCodesMenuItem'), rows, 'credentials');
+                    body.querySelector('[data-proxy=staffIdentitySignOut]')?.before(rows);   // Calendar and Samples have moved it to a group of their own
+                });
                 window.svThumbCollections?.organizeMenu(body, dialog);
             }
         };

@@ -5,7 +5,8 @@ import {
   _syncviewStaffIdentityForHeaders
 } from './100-onboarding-staff-controls.js';
 import { _syncviewEfHeaders, _writeUiRecordFailure } from './120-calendar-flags-write-repair.js';
-import { svLeadsClientsOn } from './188-review-stage-switch.js';
+import { svLeadsClientsOn, svLeadsHubOn, svRsFlagsLoaded, svRsFlagsReady } from './188-review-stage-switch.js';
+import { CRM_HUB_CSS, crmHubForget, crmHubMount, crmHubSkeleton, crmHubUnmount } from './329-crm-hub.js';
 import { _calEsc, _calEscAttr, _jsAttrArg, _svDraftNoteHtml, _svDraftRead, _svDraftSave } from './131-core-html.js';
 import { _svLoadingSkeletonHtml } from './133-core-loading-skeletons.js';
     /* ── Leads (CRM step 1) ─────────────────────────────────────────────────
@@ -74,7 +75,8 @@ import { _svLoadingSkeletonHtml } from './133-core-loading-skeletons.js';
         seqs: null, n8n: [], seqLoading: false, seqError: '', editStep: '', stepDrafts: {}, seqBusy: '',
         enrolments: [], marking: '', search: '', restored: {}, showTests: false,
         report: null, dupes: null, reportLoading: false, reportError: '', merging: '',
-        clients: null, clientsLoading: false, clientsError: '', clSort: '', clFold: {}, linkFor: '', linkQuery: '', linkBusy: false
+        clients: null, clientsLoading: false, clientsError: '', clSort: '', clFold: {}, linkFor: '', linkQuery: '', linkBusy: false,
+        hub: null, hubAt: 0, hubLoading: false, hubError: '', hubDrawn: false, clientKey: '', hubAsked: false, hubWanted: ''
     };
     let _crmStepLayer = null;
     let _crmPanelLayer = null;
@@ -346,7 +348,13 @@ import { _svLoadingSkeletonHtml } from './133-core-loading-skeletons.js';
             return;
         }
         _crmReadCache();
-        const v = _crmViewFromUrl(); if (v) _crmApplyView(v);
+        _crmState.hubDrawn = _crmHub();
+        const v = (_crmState.hubDrawn && _crmState.hubWanted) || _crmViewFromUrl();   // the /crm view asked for before the switch could be read
+        /* A /crm address in a browser that does not know the switch yet waits for it as a skeleton, never as another page. */
+        const waits = !_crmState.hubDrawn && !svRsFlagsLoaded() && !_crmState.hubAsked && /^(clients|paths|client:.*)$/.test(v);
+        if (_crmState.hubDrawn) _crmState.hubWanted = '';
+        if (waits) { _crmState.tab = 'hubwait'; _crmState.hubAsked = true; _crmState.hubWanted = v; svRsFlagsReady().then(() => { if (_crmState.tab === 'hubwait' && el.isConnected) _crmRenderPage(el); }); }
+        else if (!_crmApplyView(v || (_crmState.tab === 'home' && _crmState.hubDrawn ? 'paths' : _crmViewKey()))) _crmApplyView('home');
         el.innerHTML = '<div class="crm-page"><div class="crm-top" id="crmTop"></div><div class="crm-app">'
             + '<nav class="crm-side" id="crmSide" aria-label="Automations"></nav>'
             + '<div class="crm-main"><div id="crmBody"></div></div></div></div>'
@@ -355,7 +363,7 @@ import { _svLoadingSkeletonHtml } from './133-core-loading-skeletons.js';
         _crmPaintSide();
         _crmPaintTop();
         _crmPaintBody();
-        try { history.replaceState(Object.assign({}, history.state, { crmView: _crmViewKey(), crmIdx: _crmIdx() }), '', _crmViewUrl(_crmViewKey())); } catch (e) {}
+        if (!waits) try { history.replaceState(Object.assign({}, history.state, { crmView: _crmViewKey(), crmIdx: _crmIdx() }), '', _crmViewUrl(_crmViewKey())); } catch (e) {}
         if (_crmState.tab === 'person' && _crmState.openId) _crmOpenPerson(_crmState.openId, { page: true });
         if (!_crmState.loaded) _crmLoad(false); else _crmLoad(true);
         /* Everything loads at once, so moving between sections never waits. */
@@ -499,7 +507,7 @@ import { _svLoadingSkeletonHtml } from './133-core-loading-skeletons.js';
        reload land where you were. */
     function _crmViewKey() {
         const t = _crmState.tab;
-        return t === 'seq' ? _crmState.seqKey : t === 'step' ? 'step:' + (_crmState.stepIdx + 1) : t === 'person' ? 'person:' + _crmState.openId : t;
+        return t === 'seq' ? _crmState.seqKey : t === 'step' ? 'step:' + (_crmState.stepIdx + 1) : t === 'person' ? 'person:' + _crmState.openId : t === 'client' ? 'client:' + _crmState.clientKey : t;
     }
     function _crmViewUrl(key) { return (!key || key === 'home') ? '?#leads' : '?v=' + encodeURIComponent(key) + '#leads'; }
     function _crmIdx() { const st = history.state; return st && typeof st.crmIdx === 'number' ? st.crmIdx : 0; }
@@ -510,14 +518,19 @@ import { _svLoadingSkeletonHtml } from './133-core-loading-skeletons.js';
         if (/^(n8n|own):/.test(key)) { _crmState.tab = 'seq'; _crmState.seqKey = key; return true; }
         if (/^person:./.test(key)) { _crmState.tab = 'person'; _crmState.openId = key.slice(7); _crmState.personPage = true; return true; }
         if (/^step:[1-4]$/.test(key)) { _crmState.tab = 'step'; _crmState.stepIdx = Number(key.slice(5)) - 1; return true; }
+        if (_crmState.hubDrawn) {
+            if (key === 'home') key = 'clients';
+            if (key === 'clients' || key === 'paths') { _crmState.tab = key; return true; }
+            if (/^client:./.test(key)) { _crmState.tab = 'client'; _crmState.clientKey = key.slice(7); return true; }
+        } else if (key === 'paths') key = 'pipeline';
         if (key === 'clients' && svLeadsClientsOn()) { _crmState.tab = key; return true; }
         if (key === 'sequences' || key === 'home' || CRM_TABS.some(x => x[0] === key)) { _crmState.tab = key; return true; }
         return false;
     }
     /* Back always goes one level up: an automation to Automations, a person to
        where they were opened from, a section to Home. */
-    function _crmUpKey() { const t = _crmState.tab; if (t === 'seq') { const i = _crmStepOf(_crmState.seqKey); return i >= 0 ? 'step:' + (i + 1) : 'sequences'; } return t === 'step' ? 'sequences' : 'home'; }
-    function _crmUpLabel() { const t = _crmState.tab, k = _crmUpKey(); return t === 'person' ? 'the last page' : /^step:/.test(k) ? CRM_STEPS[Number(k.slice(5)) - 1][0] : k === 'sequences' ? 'Automations' : 'Home'; }
+    function _crmUpKey() { const t = _crmState.tab; if (t === 'seq') { const i = _crmStepOf(_crmState.seqKey); return i >= 0 ? 'step:' + (i + 1) : 'sequences'; } return t === 'step' ? 'sequences' : t === 'pipeline' && _crmState.hubDrawn ? 'paths' : 'home'; }
+    function _crmUpLabel() { const t = _crmState.tab, k = _crmUpKey(); return t === 'person' ? 'the last page' : /^step:/.test(k) ? CRM_STEPS[Number(k.slice(5)) - 1][0] : k === 'sequences' ? 'Automations' : k === 'paths' ? 'Leads' : 'Home'; }
     function _crmUp() { if (_crmState.tab === 'person') _crmBack(); else _crmGo(_crmUpKey()); }
     function _crmBack() {
         if (history.state && history.state.crmView && _crmIdx() > 0) history.back(); else _crmGo('home');
@@ -536,6 +549,8 @@ import { _svLoadingSkeletonHtml } from './133-core-loading-skeletons.js';
         if (_crmState.tab === 'person' && key !== was) { _crmState.personPage = false; _crmClosePanel(true); }
         else if (_crmState.openId && !/^person:/.test(key)) _crmClosePanel(true);
         if (!_crmApplyView(key)) return;
+        key = _crmViewKey();   // the view that opened: 'home' is the clients at /crm
+        _crmState.hubWanted = '';
         if (_crmState.tab === 'step' && _crmState.treeOpen && CRM_STEPS[_crmState.stepIdx]) delete _crmState.treeOpen[CRM_STEPS[_crmState.stepIdx][0]];
         if (_crmState.tab === 'seq' && _crmState.treeOpen) _crmSeqGroups().forEach(g => g.items.forEach(x => { if (x.key === key) { delete _crmState.treeOpen[g.title]; delete _crmState.treeOpen[g.title + ' / ' + x.sub]; } }));
         if (!(opts && opts.fromHistory) && key !== was) {
@@ -560,18 +575,64 @@ import { _svLoadingSkeletonHtml } from './133-core-loading-skeletons.js';
         el.hidden = false;
         document.body.classList.add('crm-ads-bare');   // every Leads page stands on its own, without the SyncView bar (Sidney, 5 Dec)
         el.classList.toggle('is-home', t === 'home');
+        el.classList.toggle('is-hub-menu', _crmState.hubDrawn);
+        const own = !!window.svPhoneNew?.(), hub = _crmState.hubDrawn, drawn = t === 'hubwait' || (hub && /^(clients|client|paths)$/.test(t));   // the timeline and the paths (329) fill the page: no search
+        const here = k => k === t || (k === 'sequences' && (t === 'seq' || t === 'step')) || (hub && ((k === 'clients' && t === 'client') || (k === 'paths' && t === 'pipeline')));
+        const list = hub ? CRM_HUB_MENU : [['home', 'Home']].concat(_crmTiles()), pageEl = el.closest('.crm-page');
+        if (pageEl) pageEl.classList.toggle('is-hub', drawn);
         // The new phone interface: the sections and the search stand still, only the page under them changes.
-        const own = !!window.svPhoneNew?.(), row = own && el.querySelector('.crm-crumbs');
         const edge = n => { n.toggleAttribute('data-more-left', n.scrollLeft > 4); n.toggleAttribute('data-more-right', n.scrollLeft + n.clientWidth < n.scrollWidth - 4); };
-        if (row && row.children.length === _crmTiles().length + 1) {
-            row.querySelectorAll('[data-crm-nav]').forEach(b => { const on = b.dataset.crmNav === (t === 'seq' || t === 'step' ? 'sequences' : t); b.classList.toggle('is-here', on); b.toggleAttribute('aria-current', on); });
+        const still = own && el.querySelector('.crm-crumbs');
+        if (still && still.children.length === list.length && !!el.querySelector('.crm-search') === !drawn) {
+            still.querySelectorAll('[data-crm-nav]').forEach(n => { const on = here(n.dataset.crmNav); n.classList.toggle('is-here', on); n.toggleAttribute('aria-current', on); });
             return;
         }
-        const here = k => k === t || (k === 'sequences' && (t === 'seq' || t === 'step'));
-        const up = t === 'home' || own ? '' : '<button type="button" class="crm-up" onclick="_crmUp()" aria-label="' + _calEscAttr('Back to ' + _crmUpLabel()) + '"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 4L6 8l4 4"/></svg>Back</button>';
-        el.innerHTML = '<nav class="crm-crumbs" aria-label="Leads sections">' + up + [['home', 'Home']].concat(_crmTiles()).map(x => '<button type="button" class="crm-crumb' + (here(x[0]) ? ' is-here' : '') + '" data-crm-nav="' + x[0] + '"' + (here(x[0]) ? ' aria-current="page"' : '') + ' onclick="_crmGo(' + _jsAttrArg(x[0]) + ')">' + (x[0] === 'home' ? '' : '<i class="crm-dot crm-c-' + x[0] + '" aria-hidden="true"></i>') + _calEsc(x[1]) + '</button>').join('')
-            + '</nav>' + (t === 'home' && !own ? '' : _crmSearchHtml());
-        if (own) { const n = el.firstChild; n.onscroll = () => edge(n); edge(n); }
+        const up = t === 'home' || own || drawn || (hub && !/^(seq|step|person|pipeline)$/.test(t)) ? '' : '<button type="button" class="crm-up" onclick="_crmUp()" aria-label="' + _calEscAttr('Back to ' + _crmUpLabel()) + '"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 4L6 8l4 4"/></svg>Back</button>';
+        el.innerHTML = '<nav class="crm-crumbs" aria-label="Leads sections">' + up + list.map(x => '<button type="button" class="crm-crumb' + (here(x[0]) ? ' is-here' : '') + '" data-crm-nav="' + x[0] + '"' + (here(x[0]) ? ' aria-current="page"' : '') + ' onclick="_crmGo(' + _jsAttrArg(x[0]) + ')">' + (x[0] === 'home' ? '' : '<i class="crm-dot crm-c-' + x[0] + '" aria-hidden="true"></i>') + _calEsc(x[1]) + '</button>').join('')
+            + '</nav>' + (t === 'home' && !own || drawn ? '' : _crmSearchHtml());
+        const row = el.querySelector('.crm-crumbs'), cur = hub && row.querySelector('.is-here'); if (cur) row.scrollLeft = cur.offsetLeft - row.offsetLeft - 60;   // on a phone the row is wider than the screen
+        if (own) { row.onscroll = () => edge(row); edge(row); }
+    }
+    /* The timeline and the lead paths at /crm (switch leads_hub_v1, docs/features/CRM_HUB.md, drawn by 329). Until the
+       switch has been read, what this browser saw last time decides; the function decides who gets the data. */
+    const CRM_HUB_HINT = 'sv-crm-hub';
+    const CRM_HUB_MENU = [['clients', 'Clients'], ['paths', 'Leads'], ['today', 'Today'], ['ads', 'Ads'], ['report', 'Report'], ['sequences', 'Automations']];
+    const CRM_HUB_FRESH_MS = 5 * 60000, CRM_HUB_PAYMENTS_MS = 20000;
+    function _crmHub() {
+        const on = svLeadsHubOn();
+        try {
+            if (!svRsFlagsLoaded()) return localStorage.getItem(CRM_HUB_HINT) === '1';
+            if (on) localStorage.setItem(CRM_HUB_HINT, '1'); else localStorage.removeItem(CRM_HUB_HINT);
+        } catch (e) {}
+        return on;
+    }
+    async function _crmLoadHub() {
+        if (_crmState.hubLoading || (_crmState.hub && Date.now() - _crmState.hubAt < CRM_HUB_FRESH_MS)) return;
+        _crmState.hubLoading = true;
+        const gen = _crmState.gen, first = !_crmState.hub;
+        if (first) { _crmState.hubError = ''; _crmPaintHub(); }
+        try {
+            const answer = await _crmCall('hub', {}), data = answer.hub;
+            if (gen !== _crmState.gen) return;
+            // The server is reading new payments right now: ask once more when it is done.
+            if (first && answer.reading_payments) setTimeout(() => { if (gen === _crmState.gen && _crmState.hubDrawn && document.getElementById('crmHub')) { _crmState.hubAt = 0; _crmLoadHub(); } }, CRM_HUB_PAYMENTS_MS);
+            const same = !first && JSON.stringify(data) === JSON.stringify(_crmState.hub);
+            _crmState.hubAt = Date.now(); _crmState.hubError = '';
+            if (!same) _crmState.hub = data;
+            if (same) return;
+        } catch (e) {
+            if (gen !== _crmState.gen || !first) return;   // a failed refresh keeps the picture that is there
+            _crmState.hubError = _crmErrorText(e);
+        } finally {
+            if (gen === _crmState.gen) _crmState.hubLoading = false;
+        }
+        _crmPaintHub();
+    }
+    function _crmPaintHub() {
+        const el = document.getElementById('crmHub'), t = _crmState.tab;
+        if (!el) return;
+        if (_crmState.hub && t !== 'hubwait') { crmHubMount(el, { view: t, key: _crmState.clientKey, raw: _crmState.hub, go: _crmGo }); return; }
+        el.innerHTML = _crmState.hubError ? '<div class="crm-empty"><p>' + _calEsc(_crmState.hubError) + '</p><button type="button" class="crm-btn" onclick="_crmLoadHub()">Try again</button></div>' : crmHubSkeleton();
     }
     const CRM_HOME_TILES = [['today', 'Today', 'Calls to mark and follow-ups due'], ['pipeline', 'Leads', 'Everyone we might work with'], ['ads', 'Ads', 'Who booked from an ad, and their answers'], ['report', 'Report', 'Calls and wins by where they came from'], ['sequences', 'Automations', 'Every email and text that goes out by itself']];
     /* The Clients tile and tab only exist while the leads_clients_v1 switch is on for this person. */
@@ -645,6 +706,8 @@ import { _svLoadingSkeletonHtml } from './133-core-loading-skeletons.js';
         const body = document.getElementById('crmBody');
         if (!body) return;
         _crmCloseStepEditor(true);
+        crmHubUnmount();
+        if (_crmState.tab === 'hubwait' || (_crmState.hubDrawn && /^(clients|client|paths)$/.test(_crmState.tab))) { body.innerHTML = '<div id="crmHub"></div>'; _crmPaintHub(); if (_crmState.tab !== 'hubwait') _crmLoadHub(); return; }
         if (_crmState.tab === 'home') { body.innerHTML = '<div id="crmHome"></div>'; _crmPaintHome(); if (!_crmState.today) _crmLoadToday(false); if (!_crmState.ads) _crmLoadAds(true); if (svLeadsClientsOn() && !_crmState.clients) _crmLoadClients(true); return; }
         if (_crmState.tab === 'today') { body.innerHTML = '<div id="crmToday"></div>'; _crmPaintToday(); _crmLoadToday(!!_crmState.today); return; }
         if (_crmState.tab === 'seq') { body.innerHTML = '<div id="crmSeqs"></div>'; _crmPaintSequences(); _crmLoadSequences(!!_crmState.seqs); return; }
@@ -1120,6 +1183,7 @@ import { _svLoadingSkeletonHtml } from './133-core-loading-skeletons.js';
     }
     window.addEventListener('sv-review-stage-switch', () => {
         if (!document.getElementById('crmBody')) return;
+        if (_crmHub() !== _crmState.hubDrawn || _crmState.tab === 'hubwait') { _crmRenderPage(document.getElementById('crmPage')); return; }
         _crmPaintTop();
         if (_crmState.tab === 'home') _crmPaintHome();
         if (svLeadsClientsOn() && _crmState.tab === 'home' && !_crmState.clients) _crmLoadClients(true);
@@ -1852,8 +1916,11 @@ import { _svLoadingSkeletonHtml } from './133-core-loading-skeletons.js';
             loading: false, loaded: false, error: '', people: [], sources: [], truncated: false, events: [], source: null,
             personLoading: false, personError: '', saving: false, dragId: '', drafts: {}, edits: {}, noteOpen: false, enrolments: [], editing: false,
             today: null, todayLoading: false, todayError: '', seqs: null, seqLoading: false, seqError: '', editStep: '', stepDrafts: {}, seqBusy: '',
-            n8n: [], marking: '', restored: {}, ads: null, adsLoading: false, adsError: '', clients: null, clientsLoading: false, clientsError: '', linkFor: '', linkQuery: '', linkBusy: false
+            n8n: [], marking: '', restored: {}, ads: null, adsLoading: false, adsError: '', clients: null, clientsLoading: false, clientsError: '', linkFor: '', linkQuery: '', linkBusy: false,
+            hub: null, hubAt: 0, hubLoading: false, hubError: ''
         });
+        crmHubForget();
+        try { localStorage.removeItem(CRM_HUB_HINT); } catch (e) {}
         _crmState.filters = { lead_type: '', niche: '', owner: '', source_id: '', due_this_week: false };
         const host = document.getElementById('crmPage');
         if (host) host.innerHTML = '';
@@ -2057,6 +2124,7 @@ import { _svLoadingSkeletonHtml } from './133-core-loading-skeletons.js';
             + '.crm-row{flex-wrap:wrap;padding:0 4px 4px 0}.crm-row-actions.is-always{width:100%;justify-content:flex-start;padding-left:4px}.crm-row-actions .crm-btn{min-height:40px}'
             + '.crm-row>.crm-due{padding-right:4px}.crm-when{flex-basis:76px;white-space:normal}.crm-agenda{gap:10px}.crm-row-actions.is-always{margin-top:-8px}'
             + '.crm-app.has-side .crm-side{display:none}.crm-top .crm-search{width:100%}.crm-crumbs{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none;width:100%}.crm-crumb{white-space:nowrap}.crm-lead>*{border-left:0;padding:0}.crm-lead{padding:9px 8px;grid-template-areas:"name due" "stage stage" "from from" "step step"}.crm-lead-stage{grid-area:stage;font-size:0.7rem}.crm-home-head h1{font-size:2rem}}'
+            + '.crm-c-paths{--crm-c:var(--crm-c-leads)}' + CRM_HUB_CSS
             + '/* Round 13: Clients tab and Deal block (leads_clients_v1). Same corners as the status bars (8px), no pills. */.crm-c-clients{--crm-c:var(--crm-c-clients)}.crm-cols.crm-cl,.crm-lead.crm-cl-row{grid-template-columns:minmax(0,1.4fr) minmax(0,.9fr) minmax(0,.8fr) minmax(0,1.4fr) minmax(0,1fr) 120px}.crm-cl-row{position:relative}.crm-cl-signed,.crm-cl-smm,.crm-cl-value,.crm-cl-months{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--text-secondary)}.crm-cl-value,.crm-cl-months{font-variant-numeric:tabular-nums}.crm-cl-added{color:var(--text-muted);font-size:0.7rem}.crm-cl-linkhint{border-left:0!important;position:absolute;right:12px;top:50%;transform:translateY(-50%);display:none;padding:2px 8px;border-radius:8px;background:var(--surface-hover);color:var(--text-primary);font-size:0.7rem;font-weight:600}.crm-cl-row.is-unlinked:hover .crm-cl-linkhint,.crm-cl-row.is-unlinked:focus-visible .crm-cl-linkhint{display:block}.crm-cl-link{margin:2px 0 8px 28px;padding:10px 12px;border-radius:8px;background:var(--surface-subtle)}.crm-cl-hits{display:flex;flex-direction:column;gap:2px;margin:6px 0}.crm-cl-hit{min-height:34px;border:0;border-radius:8px;background:transparent;padding:6px 10px;font:inherit;font-size:0.78rem;text-align:left;color:var(--text-primary);cursor:pointer}.crm-cl-hit:hover,.crm-cl-hit:focus-visible{background:var(--surface-hover);outline:none}.crm-deal-title{margin-top:14px}.crm-deal-link,.crm-deal-client a{color:inherit;text-decoration:none;border-bottom:1px solid currentColor;font-weight:600}.crm-deal-link:hover,.crm-deal-client a:hover{opacity:.75}.crm-deal-client{display:flex;align-items:center;gap:10px;font-size:0.78rem;font-weight:500}'
             + '@media (max-width:720px){.crm-cols.crm-cl{display:flex;flex-wrap:wrap;gap:2px;position:static;padding:0 0 6px}.crm-cols.crm-cl .crm-col{border:0;padding:0;width:auto;flex:0 0 auto}.crm-cols.crm-cl .crm-col-btn{min-height:30px;padding:4px 8px;width:auto}.crm-cl-row.crm-lead{grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"name value" "signed signed" "from from" "smm months"}.crm-cl-row .crm-lead-name{grid-area:name}.crm-cl-row .crm-cl-value{grid-area:value}.crm-cl-row .crm-cl-signed{grid-area:signed;font-size:0.7rem}.crm-cl-row .crm-lead-from{grid-area:from;font-size:0.7rem}.crm-cl-row .crm-cl-smm{grid-area:smm;font-size:0.7rem}.crm-cl-row .crm-cl-months{grid-area:months;font-size:0.7rem}.crm-cl-row .crm-cl-months:not(:empty)::after{content:" months"}.crm-cl-link{margin-left:8px}.crm-cl-linkhint{position:static;transform:none;display:block;grid-column:1/-1;justify-self:start}}'
             + '@media (prefers-reduced-motion:reduce){.crm-switch-track,.crm-switch-knob,.crm-sheet,.crm-stage,.crm-row-actions,.crm-step-actions{transition:none}}';
@@ -2300,9 +2368,9 @@ import { _svLoadingSkeletonHtml } from './133-core-loading-skeletons.js';
         _crmAddNote, _crmAgain, _crmApproveStep, _crmClColClick, _crmClLink, _crmClLinkSearch, _crmClearCols,
         _crmClientRow, _crmClosePanel, _crmCloseStepEditor, _crmColClick, _crmColPick, _crmDiscardNote,
         _crmEditPanel, _crmEditStep, _crmEnrol, _crmEnrolmentOp, _crmFoldGroup, _crmGo, _crmLoad,
-        _crmLoadClients, _crmMarkCall, _crmMerge, _crmOpenNote, _crmOpenPersonById, _crmOpenProfile,
-        _crmReadMessage, _crmResultsKey, _crmSavePanel, _crmSaveStep, _crmSearchKey, _crmSetOutcome,
-        _crmSetReason, _crmSetSearch, _crmSetShowed, _crmShowTemp, _crmSignIn, _crmStepCount, _crmToggleAd,
-        _crmToggleAdTests, _crmToggleClientSection, _crmToggleDue, _crmToggleSequence, _crmToggleTemp,
-        _crmToggleTests, _crmUnlinkClient, _crmUp
+        _crmLoadClients, _crmLoadHub, _crmMarkCall, _crmMerge, _crmOpenNote, _crmOpenPersonById,
+        _crmOpenProfile, _crmReadMessage, _crmResultsKey, _crmSavePanel, _crmSaveStep, _crmSearchKey,
+        _crmSetOutcome, _crmSetReason, _crmSetSearch, _crmSetShowed, _crmShowTemp, _crmSignIn, _crmStepCount,
+        _crmToggleAd, _crmToggleAdTests, _crmToggleClientSection, _crmToggleDue, _crmToggleSequence,
+        _crmToggleTemp, _crmToggleTests, _crmUnlinkClient, _crmUp
     });

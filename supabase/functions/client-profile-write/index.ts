@@ -377,25 +377,28 @@ async function pfmAccountsSync(supabase: SupabaseClient, body: JsonMap, member: 
 }
 
 const MANAGER_SLUG = /^[a-z0-9&]+$/;
-type Roster = { managers: { slug: string; name: string }[]; byName: Map<string, string> };
+type Roster = { managers: { slug: string; name: string }[]; left: { slug: string; name: string }[]; byName: Map<string, string> };
 
-// Active managers, and client name (lower case) -> manager slug. Ordered by
-// slug so a client wrongly on two lists resolves the way smm_assign_client does.
+// Active managers, the switched off ones who still hold clients (`left`: they can hand over, never receive), and
+// client name (lower case) -> manager slug. Switched off rows count and slugs are in order, because that is how
+// smm_assign_client and smm_manager_of decide who has a client.
 async function managerRoster(supabase: SupabaseClient): Promise<Roster> {
-  const { data, error } = await supabase.from("social_media_managers").select("slug,name,source_clients").eq("active", true).order("slug");
+  const { data, error } = await supabase.from("social_media_managers").select("slug,name,active,source_clients").order("slug");
   if (error) throw error;
   const byName = new Map<string, string>();
-  const managers: { slug: string; name: string }[] = [];
+  const managers: { slug: string; name: string }[] = [], left: { slug: string; name: string }[] = [];
   for (const m of (data || []) as JsonMap[]) {
     const slug = clean(m.slug);
     if (!slug) continue;
-    managers.push({ slug, name: clean(m.name) || slug });
-    for (const c of Array.isArray(m.source_clients) ? m.source_clients : []) {
+    const clients = Array.isArray(m.source_clients) ? m.source_clients : [];
+    if (m.active === true) managers.push({ slug, name: clean(m.name) || slug });
+    else if (clients.length) left.push({ slug, name: clean(m.name) || slug });
+    for (const c of clients) {
       const k = clean(c).toLowerCase();
       if (k && !byName.has(k)) byName.set(k, slug);
     }
   }
-  return { managers, byName };
+  return { managers, left, byName };
 }
 
 async function listManagers(supabase: SupabaseClient): Promise<Response> {
@@ -407,7 +410,41 @@ async function listManagers(supabase: SupabaseClient): Promise<Response> {
     const m = roster.byName.get(clean(r.display_name).toLowerCase());
     if (m) assignments[clean(r.slug)] = m;
   }
-  return json({ ok: true, managers: roster.managers, assignments });
+  // Hand overs that wait for their day, and the ones of the last two weeks that could not be made. No table yet
+  // (migrations/2026-12-26-hand-over-clients.sql): hand_over false, and the page offers one client at a time as before.
+  const since = new Date(Date.now() - 14 * 86400_000).toISOString();
+  const planned = await supabase.from("smm_planned_moves").select("client_slug,from_manager_slug,to_manager_slug,start_date,status,note")
+    .or(`status.eq.waiting,and(status.eq.skipped,settled_at.gte.${since})`).order("start_date").limit(500);
+  return json({ ok: true, managers: roster.managers, left: roster.left, assignments, hand_over: !planned.error, planned_moves: planned.data || [] });
+}
+
+// Several clients from one manager to others, now or from a day: all of them or none (public.smm_hand_over).
+async function handOver(supabase: SupabaseClient, body: JsonMap, member: { id: string; name: string }): Promise<Response> {
+  const from = clean(body.from_manager_slug), start = clean(body.start_date);
+  const moves = (Array.isArray(body.moves) ? body.moves as JsonMap[] : []).map(m => ({ slug: clientSlug(m && m.slug), manager_slug: clean(m && m.manager_slug) }));
+  if (!MANAGER_SLUG.test(from) || !moves.length || moves.length > 100 || moves.some(m => !m.slug || !MANAGER_SLUG.test(m.manager_slug))) {
+    return json({ ok: false, error: "bad_moves" }, 400);
+  }
+  if (start && !/^\d{4}-\d{2}-\d{2}$/.test(start)) return json({ ok: false, error: "bad_date" }, 400);
+  const { data, error } = await supabase.rpc("smm_hand_over", { p_from: from, p_moves: moves, p_start: start || null, p_actor: member.name });
+  if (error) {
+    const known = ["roster_authority_not_syncview", "manager_changed", "client_profile_missing", "bad_manager", "hand_over_bad_date", "hand_over_bad_moves"]
+      .find(k => String(error.message).includes(k));
+    if (known) return json({ ok: false, error: known }, 409);
+    console.error("client-profile-write: hand_over failed", error.message);
+    return json({ ok: false, error: "write_failed" }, 500);
+  }
+  const out = (data || {}) as JsonMap;
+  if (!out.planned) await copyToSheet({ store: makeStore(supabase), env: Deno.env, fetchFn: fetch });   // best effort
+  return json({ ok: true, count: out.count, planned: !!out.planned, start_date: out.start_date || null });
+}
+
+async function cancelHandOver(supabase: SupabaseClient, body: JsonMap, member: { id: string; name: string }): Promise<Response> {
+  const slug = clientSlug(body.slug);
+  if (!slug) return json({ ok: false, error: "missing_client" }, 400);
+  const { data, error } = await supabase.rpc("smm_cancel_planned_moves", { p_slugs: [slug], p_actor: member.name });
+  if (error) { console.error("client-profile-write: cancel_hand_over failed", error.message); return json({ ok: false, error: "write_failed" }, 500); }
+  return json({ ok: true, cancelled: Number(data) || 0 });
 }
 
 async function assignManager(supabase: SupabaseClient, body: JsonMap, member: { id: string; name: string }): Promise<Response> {
@@ -461,7 +498,13 @@ async function history(supabase: SupabaseClient, body: JsonMap): Promise<Respons
   ]);
   if (edits.error) throw edits.error;
   if (moves.error) throw moves.error;
-  return json({ ok: true, edits: edits.data || [], manager_moves: moves.data || [] });
+  // Names too, of everyone in these moves: a manager who left is not in the page's list. Without them the slug shows.
+  const slugs = [...new Set(((moves.data || []) as JsonMap[]).flatMap(m => [clean(m.old_manager_slug), clean(m.new_manager_slug)]).filter(Boolean))];
+  const named = slugs.length ? await supabase.from("social_media_managers").select("slug,name").in("slug", slugs) : { data: [], error: null };
+  const nameOf = new Map(((named.data || []) as JsonMap[]).map(m => [clean(m.slug), clean(m.name)]));
+  const managerMoves = ((moves.data || []) as JsonMap[]).map(m => ({ ...m,
+    old_manager_name: nameOf.get(clean(m.old_manager_slug)) || null, new_manager_name: nameOf.get(clean(m.new_manager_slug)) || null }));
+  return json({ ok: true, edits: edits.data || [], manager_moves: managerMoves });
 }
 
 // The account pick for every network on the Post tab (OPEN_REPAIRS 712, behind the page's post_account_pick_v1 switch).
@@ -582,13 +625,15 @@ Deno.serve(withStaffPass(async (req: Request): Promise<Response> => {
     if (action === "status") {
       return json({ ok: true, sheet_configured: !!(sa && sheetId), service_account: sa ? sa.email : null, sheet_id_secret: SHEET_ID_SECRET });
     }
-    const PICKER_ACTIONS = ["list_managers", "assign_manager", "history", "pfm_accounts_sync", "pfm_account_choices", "pfm_account_pick"];
+    const PICKER_ACTIONS = ["list_managers", "assign_manager", "hand_over", "cancel_hand_over", "history", "pfm_accounts_sync", "pfm_account_choices", "pfm_account_pick"];
     if (action !== "update_client_profile" && action !== "refresh_from_sheet" && !PICKER_ACTIONS.includes(action)) return json({ ok: false, error: "unknown_action" }, 400);
 
     const member = await adminMember(supabase, clean(body.member_id));
     if (!member) return json({ ok: false, error: "admin_member_required" }, 403);
     if (action === "list_managers") return await listManagers(supabase);
     if (action === "assign_manager") return await assignManager(supabase, body, member);
+    if (action === "hand_over") return await handOver(supabase, body, member);
+    if (action === "cancel_hand_over") return await cancelHandOver(supabase, body, member);
     if (action === "history") return await history(supabase, body);
     if (action === "pfm_accounts_sync") return await pfmAccountsSync(supabase, body, member);
     if (action === "pfm_account_choices") return await pfmAccountChoices(supabase, body);

@@ -78,6 +78,7 @@ ok(/wlRefetchSilent\(\)/.test(watermark) && !/synced_at/.test(watermark),
     wlState: { loading: false, refreshing: false },
     _wlPlanWriteInFlight: new Map(),
     _wlDueWriteInFlight: new Map(),
+    wlFollowDay: () => false,   // the day has not turned
     wlRefetchSilent: async () => { context.refetches++; return true; }
   };
   vm.createContext(context);

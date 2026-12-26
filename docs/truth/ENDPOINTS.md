@@ -238,7 +238,8 @@ Other:
 - `functions/v1/crm-leads` — the Leads CRM page (`/leads`, linked from Kasper > More > Pipeline &
   Admin; `src/index/328-crm-leads.js.part`). POST `{action}`: `list`, `get`, `update` (compare-and-swap on
   `state_version`, 409 with the current row on a lost race), `note`, `today`, `call_outcome`, `sequences`,
-  `step_edit`, `step_approve` (admin), `sequence_toggle`, `enrol`, `enrolment` and `systems`; plus `due` and
+  `step_edit`, `step_approve` (admin), `sequence_toggle`, `enrol`, `enrolment`, `systems` and `hub` (the client timeline and lead paths at `/crm`, only for whom
+  the switch `leads_hub_v1` names: `docs/features/CRM_HUB.md`); plus `due` and
   `log_send`, which take only the server key (`CRM_SENDER_KEY` or the service role) for a future n8n sender.
   Nothing in it sends a message. Staff role key required; access
   is the `leads` rule in `supabase/functions/_shared/crm-leads-core.mjs` (admin, plus per-person grants,

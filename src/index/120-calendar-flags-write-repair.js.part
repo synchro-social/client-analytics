@@ -29,6 +29,7 @@ import { _sxrCommentsFor, _sxrMsgAudience, _sxrStringifyComments } from './280-s
 import { _sxrKasperRenderQueue } from './290-samples-writes-review.js';
 import { _kasperPaintReview } from './305-core-kasper-shared.js';
 import { _calCrqKeeps } from './185-client-review-queue.js';
+import { sxrClientAnswerKeeps } from './292-core-client-sample-answers.js';
 import { svRsClientPolishOn, svRsStageOn } from './188-review-stage-switch.js';
     function _calRuntimeFlagSlug(member) {
         if (typeof member !== 'string') return null;
@@ -2892,6 +2893,7 @@ import { svRsClientPolishOn, svRsStageOn } from './188-review-stage-switch.js';
             Object.assign({ kind: operation }, error && error.diagIds || {}, context || {}), error);
         // A client's answer the review queue keeps and sends again by itself (185) is not a failure to announce.
         if (_isClientLink && typeof _calCrqKeeps === 'function' && _calCrqKeeps(error)) return;
+        if (surface === 'sxr' && sxrClientAnswerKeeps(error)) return;   // their answer on a sample (292)
         /* MAKE THE RELOAD ADVICE TRUE (OPEN_REPAIRS 13, 2026-08-22).
            These two refusals mean the browser named a row the server does not
            have -- the card is being rendered from a display cache whose backing

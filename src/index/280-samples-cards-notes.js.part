@@ -17,6 +17,7 @@ import { _prodCrosswalkInFlight,
 import { _calCompLinked, _calShouldBumpThumbRevForGraphicStatus } from './130-calendar-model-cache.js';
 import { _svClientPhoneActive, _svClientPhoneRegisterSamplesRefresh, _svPhoneNotesPresentation } from './095-shared-client.js';
 import { _svDraftClear, _svDraftNorm, _svDraftRead, _svDraftSave } from './131-core-html.js';
+import { sxrClientAnswerBegin, sxrClientAnswerFailed, sxrClientAnswerMark, sxrClientAnswerRefused, sxrClientAnswerSaved, sxrClientAnswerWaits } from './292-core-client-sample-answers.js';
 import { svTypedDrop, svTypedKeep, svTypedSaved, svTypedSending } from './137-core-typed-boxes.js';
 import { _writeUiLegacyWithoutRetired, svRestingField, svRestingRepaint } from './134-calendar-prefs-mount.js';
 import {
@@ -54,7 +55,7 @@ import {
   _sxrClientCompPillsHtml, _sxrDeriveThumbInfo, _sxrEnabled, _sxrEsc, _sxrEscAttr,
   _sxrForceThumbRefresh, _sxrIsBlankId, _sxrJsArg, _sxrLastNetworkLoadAt, _sxrLoadPrefs,
   _sxrLoaderHtml, _sxrMigrateShape, _sxrNormStatus, _sxrNormZoom, _sxrOpenStatusMenu,
-  _sxrParkEditsForClient, _sxrParkRequestIfAway, _sxrReadSavingEarly, _sxrPendingEdits, _sxrRenderShell, _sxrReorderFetch, _sxrReviewBlockReason,
+  _sxrNoteBackOnCard, _sxrParkEditsForClient, _sxrParkRequestIfAway, _sxrReadSavingEarly, _sxrPendingEdits, _sxrRenderShell, _sxrReorderFetch, _sxrReviewBlockReason,
   _sxrSaveInFlight, _sxrSavePrefs, _sxrSaveTimers, _sxrUpdateCardStatusDisplay,
   _sxrUpsertFetchPinned, archiveSxrCard, computeSampleOverallStatus, loadSxrCards,
   renderSxrOrganizer, renderSxrView, sxrClientSlug, sxrState
@@ -664,6 +665,7 @@ import { svTweakKeep } from './199-ask-tweak.js';
                 if (!goesAgain) ['video_status', 'graphic_status'].forEach(key => {
                     if (key in edits && !(_sxrPendingEdits[realId] && key in _sxrPendingEdits[realId])) svTypedDrop('sxr', _saveSlug, realId, key);
                 });
+                sxrClientAnswerFailed(realId, edits, _writeUiFailureSentence(e, 'save failed'));
                 const iErr = sxrState.posts.findIndex(p => p.id === realId);
                 if (wasNewRow) {
                     _sxrFailedNewCards.add(realId);
@@ -1411,8 +1413,8 @@ import { svTweakKeep } from './199-ask-tweak.js';
         _sxrReviewRepaintCard(pid);
         return true;
     }
-    // onSaved (optional): called once the server has confirmed the save, never after a refused one.
-    function _sxrReviewApplyApprove(pid, comp, dest, resolvedBefore, onSaved, doneIds) {
+    // onSaved (optional): called once the server has confirmed the save, never after a refused one. `kept`: a client's own answer, sent again (292).
+    function _sxrReviewApplyApprove(pid, comp, dest, resolvedBefore, onSaved, doneIds, kept) {
         const post = sxrState.posts.find(p => p.id === pid);
         if (!post) return;
         const key = pid + '|' + comp;
@@ -1432,6 +1434,7 @@ import { svTweakKeep } from './199-ask-tweak.js';
         }
         let kasperSeenCsv = null;
         if (approveTo === 'Kasper Approval') kasperSeenCsv = _sxrRecordKasperSeenOnPost(post, comp);
+        const answer = sxrClientAnswerBegin('approve', post, comp, '', '', kept);
         svTypedKeep('sxr', sxrClientSlug(sxrState.client), pid, subKey, post[subKey], approveTo, doneIds);   // a refresh before the save is done keeps it (137)
         post[subKey] = approveTo;
         if (mode === 'client') post[`client_${comp}_approved_at`] = new Date().toISOString();
@@ -1446,8 +1449,10 @@ import { svTweakKeep } from './199-ask-tweak.js';
         Promise.resolve(_sxrFlushCardSave(pid)).then(() => {
             _sxrReviewState.saving[key] = false;
             const current = sxrState.posts.find(p => p.id === pid) || post;
+            sxrClientAnswerMark(answer, current);
             if (current._saveError) {
                 if (!current._writeUiRetrySourceAt) Object.assign(current, prev);
+                if (sxrClientAnswerWaits(answer, current._saveError)) return;
                 _sxrReviewState.errors[key] = current._saveError || 'Save failed';
                 // A full render, not a repaint (the Calendar's _calReviewApplyApprove
                 // already does this): the failed save's own render can have dropped
@@ -1458,11 +1463,12 @@ import { svTweakKeep } from './199-ask-tweak.js';
                 if (typeof _sxrUpdateReviewBadge === 'function') _sxrUpdateReviewBadge();
                 return;
             }
+            sxrClientAnswerSaved(answer);
             if (clearsCard) _sxrReviewRemoveCard(pid); else _sxrReviewRepaintCard(pid);
             if (typeof onSaved === 'function') onSaved();
         });
     }
-    function _sxrReviewComment(pid, comp) {
+    function _sxrReviewComment(pid, comp, kept) {
         const post = sxrState.posts.find(p => p.id === pid);
         if (!post) return;
         const key = pid + '|' + comp;
@@ -1471,7 +1477,8 @@ import { svTweakKeep } from './199-ask-tweak.js';
         const role = _sxrCommentRole();
         const list = _sxrCommentsFor(post, comp).slice();
         const _now = new Date().toISOString();
-        list.push({ id: _sxrMintCommentId(), parent_id: null, author: _sxrCurrentAuthor(), role, is_tweak: false, audience: (role === 'client') ? 'client' : 'internal', body, created_at: _now, updated_at: _now, done: false, done_at: '', done_by: '' });
+        const answer = sxrClientAnswerBegin('comment', post, comp, body, '', kept), id = answer ? answer.id : _sxrMintCommentId();
+        if (!list.some(c => c && c.id === id)) list.push({ id, parent_id: null, author: _sxrCurrentAuthor(), role, is_tweak: false, audience: (role === 'client') ? 'client' : 'internal', body, created_at: _now, updated_at: _now, done: false, done_at: '', done_by: '' });
         _sxrSetCommentsFor(post, comp, list);
         _sxrClientReadSpent(post, comp);
         post.updated_at = _now;
@@ -1484,9 +1491,13 @@ import { svTweakKeep } from './199-ask-tweak.js';
             _sxrReviewState.saving[key] = false;
             // The save marks the card instead of rejecting (see _calReviewComment): show a comment that did not save.
             const current = sxrState.posts.find(p => p.id === pid);
+            sxrClientAnswerMark(answer, current);
+            if (current && current._saveError && sxrClientAnswerWaits(answer, current._saveError)) return;
             if (current && current._saveError) { _sxrReviewState.errors[key] = 'Comment not saved yet: ' + current._saveError; _sxrReviewRepaintCard(pid); return; }
+            sxrClientAnswerSaved(answer);
             if (current) _sxrReviewNoteSettle(pid);
-            if (_sxrStaffPhoneActive() || (_isClientLink && window.matchMedia('(max-width: 767px)').matches)) _sxrReviewRepaintCard(pid); }).catch(e => { _sxrReviewState.saving[key] = false; _sxrReviewState.errors[key] = _writeUiFailureSentence(e); _sxrReviewRepaintCard(pid); });
+            _sxrReviewRepaintCard(pid);   // its buttons were off while it was sent
+        }).catch(e => { _sxrReviewState.saving[key] = false; if (sxrClientAnswerWaits(answer, _writeUiFailureSentence(e))) return; _sxrReviewState.errors[key] = _writeUiFailureSentence(e); _sxrReviewRepaintCard(pid); });
     }
     /* A change asked from the status menu of a sample (270, 199-ask-tweak): the review page's own request. Refused, it says
        so, and the words are in the box when it opens again. */
@@ -1511,7 +1522,7 @@ import { svTweakKeep } from './199-ask-tweak.js';
         svTweakKeep(box, body, id);
         showNotify('Change request not sent', error);
     }
-    function _sxrReviewRequestTweak(pid, comp) {
+    function _sxrReviewRequestTweak(pid, comp, kept) {
         const initialPost = sxrState.posts.find(p => p.id === pid);
         if (!initialPost) return;
         const slugAtStart = sxrClientSlug(sxrState.client), hereStill = () => sxrClientSlug(sxrState.client) === slugAtStart;
@@ -1529,6 +1540,7 @@ import { svTweakKeep } from './199-ask-tweak.js';
         let deferredLegacyAttempt = false;
         let deferredLegacySourceOnly = false;
         let deferredLegacyOutboxIds = [];
+        const answer = sxrClientAnswerBegin('request', initialPost, comp, body, _sxrReviewState.draftActionIds[key], kept);
         _sxrReviewState.saving[key] = true;
         _sxrReviewState.errors[key] = '';
         delete _sxrReviewState.errorActionIds[key];
@@ -1551,6 +1563,7 @@ import { svTweakKeep } from './199-ask-tweak.js';
                         throw new Error('This item changed while your request was waiting. Your draft is preserved.');
                     }
                 }
+                if (answer) _sxrReviewState.draftActionIds[key] = answer.id;   // the id it was kept under
                 attemptId = String(_sxrReviewState.draftActionIds[key] || '')
                     || _sxrMintCommentId();
                 let inspection = await _writeUiLegacyInspectTargetTweak(
@@ -1736,6 +1749,9 @@ import { svTweakKeep } from './199-ask-tweak.js';
                 if (deferredLegacyOutboxIds.length && !_writeUiNativeId(post, comp)) _sxrNoLinearPush.add(pid + '|' + comp);
                 /* Another client was opened meanwhile. Saved from here this card would be written under that one, as a blank
                    card. It is kept for its own client, said out loud, and saved when that client is open again. */
+                // Another save of this sample can have finished meanwhile and put the server's copy on screen, without these words.
+                const shownNow = _isClientLink && sxrState.posts.find(p => p && p.id === pid);
+                if (shownNow) _sxrNoteBackOnCard(shownNow, { comp, comment: newComment, serverId: String(acknowledgement && acknowledgement.comment && acknowledgement.comment.id || '') });
                 if (!_isClientLink && _sxrParkRequestIfAway(slugAtStart, pid, {
                     comp, comment: newComment, serverId: String(acknowledgement && acknowledgement.comment && acknowledgement.comment.id || ''),
                     was: previousFields[comp + '_status'], statusKeys: Object.keys(repairEdits).filter(k => !/_tweaks$/.test(k))
@@ -1755,6 +1771,9 @@ import { svTweakKeep } from './199-ask-tweak.js';
             const current = sxrState.posts.find(p => p.id === pid)
                 || (action && action.post)
                 || initialPost;
+            sxrClientAnswerMark(answer, current);
+            // Saved, or answered on the part below: only a lost line leaves it waiting (292).
+            if (outcome && outcome.state !== 'conflict' && (outcome.state !== 'saved' || !current._saveError)) sxrClientAnswerSaved(answer);
             if (outcome && outcome.state === 'conflict') {
                 const targetConflict = outcome.conflict || {};
                 if (outcome.action) {
@@ -1769,6 +1788,7 @@ import { svTweakKeep } from './199-ask-tweak.js';
                     _writeUiScheduleDeferredLegacyTweak('sxr');
                 }
                 _sxrReviewState.drafts[key] = rawDraft;
+                sxrClientAnswerRefused(answer);
                 _sxrReviewState.errors[key] = targetConflict.source_superseded === true
                     ? 'This request was saved, but a newer status was applied. Review the latest status before retrying.'
                     : (targetConflict.delivered
@@ -1845,6 +1865,7 @@ import { svTweakKeep } from './199-ask-tweak.js';
                     _sxrReviewState.errors[key] = '';
                     delete _sxrReviewState.draftActionIds[key];
                     delete _sxrReviewState.errorActionIds[key];
+                    sxrClientAnswerSaved(answer);
                     _writeUiLegacyReconcileCommittedTweak('sxr', confirmed.item);
                     _sxrRenderBody({ preserveScroll: true });
                     return;
@@ -1855,6 +1876,7 @@ import { svTweakKeep } from './199-ask-tweak.js';
                     action.rollbackApplied = true;
                 }
                 _sxrReviewState.drafts[key] = rawDraft;
+                if (sxrClientAnswerWaits(answer, current._saveError)) return;
                 _sxrReviewState.errors[key] = current._saveError || 'Save failed';
                 _sxrReviewState.draftActionIds[key] = String(action && action.comment_id || attemptId);
                 _sxrReviewState.errorActionIds[key] = String(action && action.comment_id || attemptId);
@@ -1936,6 +1958,7 @@ import { svTweakKeep } from './199-ask-tweak.js';
                 _sxrReviewState.errors[key] = '';
                 delete _sxrReviewState.draftActionIds[key];
                 delete _sxrReviewState.errorActionIds[key];
+                sxrClientAnswerSaved(answer);
                 _writeUiLegacyReconcileCommittedTweak('sxr', confirmed.item);
                 _sxrRenderBody({ preserveScroll: true });
                 return;
@@ -1946,6 +1969,7 @@ import { svTweakKeep } from './199-ask-tweak.js';
             }
             _sxrReviewState.drafts[key] = rawDraft;
             _writeUiReportFailure('sxr', 'comment', e);
+            if (sxrClientAnswerWaits(answer, _writeUiFailureSentence(e))) return;
             _sxrReviewState.errors[key] = _writeUiFailureSentence(e);
             _sxrReviewState.draftActionIds[key] = String(action && action.comment_id || attemptId);
             _sxrReviewState.errorActionIds[key] = String(action && action.comment_id || attemptId);
@@ -2252,7 +2276,7 @@ import { svTweakKeep } from './199-ask-tweak.js';
         const lockIco = `<svg viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="6.5" width="8" height="5" rx="1"/><path d="M4.75 6.5V5a2.25 2.25 0 0 1 4.5 0v1.5"/></svg>`;
         const canonicalGate = _prodCanonicalCommentGate(post, (isReply || isEdit) && target ? _sxrFindCompForCommentId(post, target.id) : _sxrComposeComp);
         if (role === 'client' && !canonicalGate.linked) {
-            return '<div class="cal-comments-empty" data-notes-unavailable><div class="cal-comments-empty-title">Notes are not available</div>This sample component is not linked to an exact Production deliverable.</div>';
+            return '<div class="cal-comments-empty" data-notes-unavailable><div class="cal-comments-empty-title">Notes are not available</div>To leave a comment or ask for a change on this sample, open Review.</div>';
         }
         if (canonicalGate.linked && canonicalGate.status === 'error') {
             return '<div class="cal-comments-empty"><div class="cal-comments-empty-title">Notes could not load</div>'
@@ -3311,7 +3335,8 @@ export {
   _sxrMergeCommentLists, _sxrMergeServerRows, _sxrMiniLinkBadgeHtml, _sxrMintCommentId,
   _sxrMsgAudience, _sxrMsgIsTweak, _sxrNextTweakRound, _sxrNoteOnCard, _sxrRedrawNotes, _sxrOnFieldBlur, _sxrOnFieldInput,
   _sxrOpenCommentsPid, _sxrPostsEqualForRender, _sxrRefreshCommentsBtn, _sxrRefreshOnReturn,
-  _sxrRenderBody, _sxrRenderCommentsModal, _sxrResolveTweaksDone, _sxrRetryCommentEdit, _sxrReviewComponentPreview,
+  _sxrRenderBody, _sxrRenderCommentsModal, _sxrResolveTweaksDone, _sxrRetryCommentEdit, _sxrReviewApplyApprove, _sxrReviewComment, _sxrReviewComponentPreview,
+  _sxrReviewRequestTweak,
   _sxrReviewState, _sxrSchedulePendingRender, _sxrSetCanonicalCommentsFor, _sxrSetCommentsFor,
   _sxrSendWaitingNote, _sxrSetLastLocalWriteAt, _sxrSetLinearOutboxTimer, _sxrSetPendingBackgroundRender,
   _sxrStringifyComments, _sxrThumbIconSvg, _sxrToggleCommentDone, _sxrUpdateReviewBadge,

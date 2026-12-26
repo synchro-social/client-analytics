@@ -2282,6 +2282,7 @@ import { WL_FILTERS_KEY, wlState } from './066-core-workload-state.js';
         logQuote: null,
         logEndTouched: false,
         lastLog: null,
+        typed: null,   // what the admin was typing while the page is drawn again
     };
 
     function _ptoInvalidateOverviewCaches() {
@@ -2515,6 +2516,16 @@ import { WL_FILTERS_KEY, wlState } from './066-core-workload-state.js';
         const option = event && event.currentTarget;
         if (option && option.getAttribute('aria-disabled') === 'true') return;
         const input = document.getElementById(id);
+        _svSelectShow(id, value, label, tone);
+        if (input) {
+            input.dispatchEvent(new Event('input', { bubbles: true }));
+            input.dispatchEvent(new Event('change', { bubbles: true }));
+        }
+        _svSelectClose(id, true);
+    }
+    // The choice as it is shown, without telling anyone it changed.
+    function _svSelectShow(id, value, label, tone) {
+        const input = document.getElementById(id);
         const labelEl = document.getElementById(id + 'Label');
         const menu = document.getElementById(id + 'Menu');
         const button = document.getElementById(id + 'Btn');
@@ -2522,8 +2533,6 @@ import { WL_FILTERS_KEY, wlState } from './066-core-workload-state.js';
             input.value = value;
             input.dataset.label = label || '';
             input.dataset.tone = _svTone(tone);
-            input.dispatchEvent(new Event('input', { bubbles: true }));
-            input.dispatchEvent(new Event('change', { bubbles: true }));
         }
         if (labelEl) labelEl.textContent = label || '';
         if (button) {
@@ -2538,7 +2547,6 @@ import { WL_FILTERS_KEY, wlState } from './066-core-workload-state.js';
             item.querySelector('.sv-option-check')?.remove();
             if (on) item.insertAdjacentHTML('beforeend', SV_ICON_CHECK);
         });
-        _svSelectClose(id, true);
     }
     function _svDateLabel(value, placeholder) {
         const date = _ptoDate(value);
@@ -2623,7 +2631,7 @@ export {
   _ptoNextOverviewGeneration, _ptoNextQuoteGeneration, _ptoOverviewGeneration, _ptoQuoteGeneration,
   _ptoRefreshAfterConflict, _ptoSetFlagChannel, _ptoSetFlagPromise, _ptoShowToast, _ptoState,
   _ptoStateConflict, _ptoStoreFlagValue, _ptoUnknownWrite, _svBootFlagRows, _svDateHtml, _svEarlyFlagRead,
-  _svExplainLabel, _svSelectClose, _svSelectHtml, _svStepperHtml, _svSyncDateControl, _svSyncStepper, _svTone,
+  _svExplainLabel, _svSelectClose, _svSelectHtml, _svSelectShow, _svStepperHtml, _svSyncDateControl, _svSyncStepper, _svTone,
   _syncviewCloseStaffAccount, _syncviewCreativeMe, _syncviewOfferStaffSignIn,
   _syncviewOpenStaffAccount, _syncviewOpenStaffGate, _syncviewOpenStaffIdentity, _syncviewRequireStaffIdentity,
   _syncviewStaffCan, _syncviewStaffEligible, _syncviewStaffGateRequired,

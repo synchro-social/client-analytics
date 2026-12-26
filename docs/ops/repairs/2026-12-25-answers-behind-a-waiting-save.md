@@ -1,18 +1,23 @@
-# Four saves that went wrong only on a bad line, on the computer too
+# Answers given on a bad connection are no longer refused by mistake or dropped without a word
 
-- **Why:** found while testing the new phone interface without internet and on a slow line (asked by the owner). The faults are in
-  shared code, so they were there with the new interface off as well.
-- **An approval by Kasper behind another answer of his.** He asked for a change on the video while the connection was gone, then
-  approved the thumbnail of the same post. The approval took the video along, and was refused as "the video changed after you
-  pressed". Now an answer that is still on its way goes only with its own save (305, 330). On the computer it was seen after more
-  than a minute without internet, not with short gaps.
-- **A change he asked for right after approving the same part.** When that approval landed late, his own change was refused as
-  somebody else's. Now it counts, as long as the part still shows what he read (305, 306).
-- **A client's approval that waited for internet and was then refused by the server.** After opening the link again the part simply
-  waited once more, without a word. Now a message names the post and asks to approve it again (185). A change request was
-  already kept and said.
-- **The urgent message to Kasper on a slow line.** Opening another client in the same moment could take the message off its own
-  post. Post and client are now fixed at the press (140).
-- **Known and left:** a teammate's change in the few tenths of a second between the check and the save can still be written over.
-- Guards: `test/kasper-never-lose-decision.js`, `test/kasper-press-memory.js`, `test/client-review-queue-behavior.js`,
-  `test/phone-new-browser.js`. Undo: revert the merge.
+- **Why:** the phone redesign session found four saving faults and said they also happen on the computer. Each was tried on an
+  offline copy of the live version first. Three were real; the fourth cannot be reached there.
+- **Kasper's later press was refused because of his own earlier one.** He asked for a change on the video and approved the
+  thumbnail, with no internet for more than a minute. The approval took the waiting video along, and the check before sending
+  refused it: "the video changed after you pressed". Three approvals in a row all landed, but the page said one had not. Now an
+  approval, Undo, change, message, Finish or Close carries only the parts of its own press (305, 330). A part answered with another
+  press goes with that press, with the words of a change: those are not on the card if that change is refused.
+- **A client's refused answer was said where nobody looked.** An approval or change that waited for a connection, or was answered
+  slowly, and was then refused, was said only on that part of that post. A client who had gone on to another post saw nothing,
+  and the first post quietly asked again. Now a message names the post, with the words of a change in it, and one message names
+  all when several are refused (185, 195). With the post open its part says it, as before. A rewritten caption whose
+  words go to the team as a note gets no such message: that says so itself.
+- **An urgent message to Kasper was lost when another client was opened at that moment**, on the Calendar and on Samples: the
+  card was looked up only after the switch had been read. Now the card and its client are taken at the press, and
+  the question before sending names them when they are no longer on screen (140, 270).
+- **Not real on the computer:** a change asked right after approving the same part, refused as somebody else's. The page offers no
+  change there while the approval is on its way, and Undo first works. That repair belongs with the redesign.
+- **Known and left:** the urgent button is not greyed while its message is being sent.
+- Guards: `test/kasper-never-lose-decision.js`, `test/review-stage-kasper-press-kept-browser.js` (19),
+  `test/client-review-queue-behavior.js` (3c2), `test/review-client-never-lost-browser.js` (elsewhere),
+  `test/assurance-cycle2-remaining.js` (1). Each new case fails on the version before. Undo: revert the merge.

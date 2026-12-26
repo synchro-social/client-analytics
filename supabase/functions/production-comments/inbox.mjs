@@ -164,6 +164,14 @@ export function inboxView(scope) {
   return scope === "all" ? "reviewer" : "smm";
 }
 
+// SMM writers, for the reviewer view: an SMM by role, or anyone on the roster. One who has left (active false) still
+// counts: their notes on open posts wait for an answer just the same.
+export function smmWriterIds(managers, staff) {
+  return new Set((Array.isArray(staff) ? staff : [])
+    .filter((s) => s && (clean(s.role).toLowerCase() === "smm" || rosterEntryFor(managers, s)))
+    .map((s) => clean(s.id)).filter(Boolean));
+}
+
 // Written by an SMM: the writer's member id is in smmIds. A staff note saved
 // before the id was stored falls back to the role the note carries.
 export function isSmmAuthor(message, smmIds) {

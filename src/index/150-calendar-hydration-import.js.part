@@ -1934,10 +1934,11 @@ import { svArxMissing } from './186-archived-restore.js';
                     // or edits the reconcile queued without bumping
                     // updated_at). Overlay them so the next flush still has
                     // them.
-                    const pend = _trying ? Object.assign(_trying, _calPendingEdits[fp.id]) : _calPendingEdits[fp.id];
-                    if (pend) {
-                        const w = Object.assign({}, fp, pend);
-                        if (_trying && 'status' in pend) w.status = computeOverallStatus(w);
+                    const pend = _calPendingEdits[fp.id];
+                    const over = _trying ? Object.assign(_trying, pend) : pend;
+                    if (over) {
+                        const w = Object.assign({}, fp, over);
+                        if (_trying && 'status' in over) w.status = computeOverallStatus(w);
                         // A pending edit can carry a *_tweaks STRING (a queued
                         // comment add, or a delete-tombstone) while the matching
                         // parsed *_comments ARRAY on `w` is still fp's PRE-edit
@@ -1946,7 +1947,7 @@ import { svArxMissing } from './186-archived-restore.js';
                         // re-deriving it a just-deleted comment is silently
                         // resurrected (the "delete needs ~3 tries" bug). Re-parse
                         // the tweaks back into the arrays so the tombstone wins.
-                        if (Object.keys(pend).some(k => /_tweaks$/.test(k))) _calMigratePostShape(w);
+                        if (Object.keys(over).some(k => /_tweaks$/.test(k))) _calMigratePostShape(w);
                         return w;
                     }
                     return fp;

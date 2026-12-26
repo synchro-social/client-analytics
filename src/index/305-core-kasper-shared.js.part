@@ -639,9 +639,13 @@ import { KASPER_SUBTABS } from './320-core-kasper-subtabs.js';
            2026). His change on the video waited for a connection, and his approval of the thumbnail behind it took the
            video along: the check before sending (330 _kasperFits) found it was no part of that approval, and refused the
            approval as "the video changed after you pressed". Such a part stays at what the server has here: the save of
-           its own press, which comes after, still finds the difference and sends it. */
+           its own press, which comes after, still finds the difference and sends it. With it stay the words of a change and
+           the marks that change moved: they are not on the card before the change itself is. */
         const comps = repairContext && repairContext.comps, before = item.post._patchBase;
-        const others = comps && before ? KASPER_COMP_STATUS_KEYS.filter(k => { const c = k.replace(/_status$/, ''); return !comps.includes(c) && item._saving && item._saving[c]; }) : [];
+        const apart = comps && before ? _calComponentsFor(item.post).filter(c => !comps.includes(c) && item._saving && item._saving[c]) : [];
+        const cleared = post => comps.filter(c => String(post.kasper_approved_after_tweaks || '').split(',').some(x => x.trim() === c)).join();
+        const others = apart.flatMap(c => [c + '_status', 'client_' + c + '_approved_at'])
+            .concat(apart.length && cleared(item.post) === cleared(before) ? 'kasper_approved_after_tweaks' : []);
         const overallNow = () => computeOverallStatus(others.length ? Object.assign({}, item.post, Object.fromEntries(others.map(k => [k, before[k]]))) : item.post);
         let overall = overallNow();
         // Field-level patch: send the id, the comment cells (always — the upsert
@@ -659,7 +663,9 @@ import { KASPER_SUBTABS } from './320-core-kasper-subtabs.js';
         wire.caption_tweaks = _calStringifyComments(_calCommentsFor(item.post, 'caption'));
         wire.title_tweaks   = _calStringifyComments(_calCommentsFor(item.post, 'title'));
         wire.tweaks = wire.video_tweaks;
+        apart.forEach(c => { delete wire[c + '_tweaks']; if (c === 'video') delete wire.tweaks; });
         for (const k of KASPER_PATCH_SCALARS) {
+            if (others.includes(k)) continue;
             const cur = item.post[k] == null ? '' : String(item.post[k]);
             if (others.includes(k)) continue;
             if (!base || cur !== (base[k] == null ? '' : String(base[k]))) wire[k] = cur;
@@ -854,6 +860,8 @@ import { KASPER_SUBTABS } from './320-core-kasper-subtabs.js';
             for (const k of verdict.applied) delete wire[k];
             const pressed = KASPER_PATCH_SCALARS.filter(k => (item.post[k] == null ? '' : String(item.post[k])) !== began[k]);
             const kept = pressed.length ? _kasperKeepPressed(item, pressed, base, fresh) : [];
+            if (later.length) item._overtaken = { keys: [...new Set(later.concat(item._overtaken ? item._overtaken.keys : []))],
+                base: Object.assign({}, item._overtaken && item._overtaken.base, Object.fromEntries(later.map(k => [k, overtaken.base[k]]))) };
             _kasperAdoptServerFields(item.post, fresh, verdict.send.concat(kept));
             for (const k of KASPER_PATCH_SCALARS) if (kept.indexOf(k) < 0) began[k] = item.post[k] == null ? '' : String(item.post[k]);
             // What the server holds now, for every column not sent: the next write diffs against it.

@@ -503,11 +503,13 @@ jobs:
           Create posts from the filming plan: ticks, texts, refresh, closed plan and phone (mocked)|node test/create-post-plan-browser.js
           Create Post says who is off and suggests somebody who is working (mocked)|node test/create-post-who-is-off-browser.js
           Handoffs between roles: an open page takes in the last person's save, samples go to Kasper (mocked)|node test/handoffs-between-roles-browser.js
+          Back after days away with the tab left open: Today, Calendar, Workload, Time Off and a client link show the new day (mocked)|node test/back-after-days-browser.js
           Who has it: the name on the Sheet's status bars, nobody yet, a failed read and a client link (mocked)|node test/who-has-it-browser.js
           A second status pick while the first is still saving reaches production-write (mocked)|node docs/syncview-design/tests/cal-status-pick-during-save-browser.js
           Trial reels: a change is about the version it was asked on, and Approve after tweaks names it|node test/trial-reels-change-naming-browser.js
           The team's Calendar bar has no box, and the cards use the room that is left (bar, menus, five window and card sizes)|node test/calendar-quiet-bar-browser.js
           Leads page: pipeline, drag, person panel, refused saves logged (mocked)|node docs/syncview-design/tests/crm-leads-browser.js
+          Client timeline and lead paths at /crm: switch on and off, scroll, zoom, addresses, phone (mocked)|node docs/syncview-design/tests/crm-hub-browser.js
           Templates client page shows Audience and copies the brief|node docs/syncview-design/tests/templates-audience-copy-browser.js
           Calendar card video and thumbnail buttons each have their own icon and tooltip|node docs/syncview-design/tests/calendar-prod-button-icons-browser.js
           Top bar keeps flat tabs on a page with no tab of its own (Messages)|node docs/syncview-design/tests/header-nav-no-active-tab-browser.js
@@ -593,6 +595,7 @@ jobs:
           Messages chat day dividers follow the reader's day and read as dates|node docs/syncview-design/tests/messages-day-divider-browser.js
           Trial reels on the editor's Today: a version asked to change while the card keeps its review stage is listed with the tweaks, and leaves once the new cut is in|node test/trial-reels-today-browser.js
           Client Credentials: notes are hidden until somebody shows them, and showing them is recorded|node test/credentials-notes-hidden-browser.js
+          Admin pages at bad moments: Sales Intake sends once, Time Off and Client Credentials keep typed work (mocked)|node test/admin-pages-bad-moments-browser.js
           LANES
       - name: Entry link and client browser checks, three side by side (part 4 of 6)
         if: ${{ matrix.part == 4 }}
@@ -653,6 +656,7 @@ jobs:
           Trials in SyncLinear: a press shows at the click; slow, lost and refused answers, a refresh mid-save, two people|node test/trial-production-saves-browser.js
           Samples write guard (fresh flag read, hold, pause, zero n8n)|node test/samples-write-guard-browser.js
           Kasper's answers on a sample: a second part right after the first is saved, and each kind of answer cut off by a reload lands once|node test/sample-kasper-quick-presses-browser.js
+          A client's answer on a sample is never lost: refresh, line down, two quick answers, a newer video, a refusal|node test/samples-client-never-lost-browser.js
           Words and statuses on the Calendar and Samples survive a refresh right after them (mocked)|node test/typed-words-survive-refresh-browser.js
           A Calendar save that failed offline is resent when the browser is back online (mocked)|node docs/syncview-design/tests/cal-offline-resend-browser.js
           Sheet loading skeleton has the loaded Sheet's shape (desktop light and dark, phone, first paint)|node test/calendar-sheet-skeleton-shape-browser.js
@@ -761,6 +765,7 @@ jobs:
           Kasper review polish for every signed-in staff member (check at the click with a rollback, change box stays open, quick note without a spinner, threaded Reply in team threads, the same with no switch row)|node test/review-kasper-polish-browser.js
           Production pixel checks against the reference|node docs/syncview-design/tests/pixel-wired.js
           Staff pages first paint, frame by frame (header never moves, no bare Loading line, phone title bar first)|node test/staff-first-paint-browser.js
+          A client's Sheet cards (one Review button for what waits, plain dates, no empty Call to action)|node test/client-sheet-calm-browser.js
           A client's review on a phone (big video, answers in a bar at the bottom, every phone size) and the Month that shows what waits for their OK|node test/client-phone-review-bar-browser.js
           A Kasper sub-tab address opens even when the later script files are slow|node test/kasper-deep-link-split-race-browser.js
           A client reviews one post from Month and Week in their own Review page (approve, change, caption, scrap, what is not theirs yet, phone)|node test/month-client-review-browser.js
@@ -1018,6 +1023,8 @@ jobs:
           Kasper's Scrap clip (Chromium and WebKit; the first press arms it and writes nothing, the second writes one team-only note and sets video, thumbnail and caption to N/A, left alone it disarms; never on the client's or the SMM's page)|KASPER_SCRAP_REQUIRE_WEBKIT=1 node test/review-stage-kasper-scrap-browser.js
           Checkpoint ownership survives recovery, another tab, storage failure and reload|node test/repair-checkpoint-browser.js
           [night] Kasper's Redo on each part (Chromium and WebKit; the first click arms it and sends nothing, the second sends the fixed team-only note once and the part goes to Tweaks Needed, left alone it disarms; a post, a sample, phone width; never on the client's or the SMM's page; OPEN_REPAIRS 694)|KASPER_REDO_REQUIRE_WEBKIT=1 node test/review-stage-kasper-redo-browser.js
+          The day picker shows the days that have posts, and a card says a note is not sent yet|node test/calendar-day-picker-and-unsent-note-browser.js
+          Back to the Calendar Sheet without measuring every card again, and the view buttons stay in place|node test/calendar-sheet-return-browser.js
           The Calendar Sheet's repaint after one card changes swaps only that card (the whole board's markup is not read in again; same result as a full repaint; a card in use waits; scroll place kept)|node test/calendar-sheet-quick-repaint-browser.js
           A staff refresh draws the Calendar Sheet's cards once, with the Trial button and the play icon already there (the two switch reads are sent when the page opens and never asked twice)|node test/calendar-boot-switches-browser.js
           Polish audit 18 Nov, second pass, Production (Chromium and WebKit; a comment's Delete asks first, a deleted comment has no tags, Team only, Check links again, Open in Calendar clear of the breadcrumb)|node docs/syncview-design/tests/polish2-production-browser.js

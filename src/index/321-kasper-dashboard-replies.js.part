@@ -1334,20 +1334,25 @@ import { svTrialFromSave, svTrialOnChange } from './189-trial-reels-card.js';
         return rows;
     }
 
+    // A refresh that failed says so above the last list, which stays: the logins on it are still the ones to use.
+    function _ccStaleHtml(error, retry) {
+        return error ? `<div class="ca-stale" role="alert">Refreshing failed: ${_ccEsc(error)}. Showing the last list loaded. <button class="cc-btn" type="button" onclick="${retry}">Try again</button></div>` : '';
+    }
     function _ccPaintKasper() {
         const body = document.getElementById('ccKasperBody');
         if (!body) return;
         if (_ccState.kasper.loading && !_ccState.kasper.loaded) { body.innerHTML = _calLoaderHtml('Loading credentials…'); return; }
-        if (_ccState.kasper.error) { body.innerHTML = window.svpOldFail?.('The logins did not open', 'onclick="_ccLoadKasper(false)"', _ccState.kasper.error) || `<div class="cc-empty"><strong>Could not load credentials.</strong><br>${_ccEsc(_ccState.kasper.error)}</div>`; return; }
+        if (_ccState.kasper.error && !_ccState.kasper.loaded) { body.innerHTML = window.svpOldFail?.('The logins did not open', 'onclick="_ccLoadKasper(false)"', _ccState.kasper.error) || `<div class="cc-empty"><strong>Could not load credentials.</strong><br>${_ccEsc(_ccState.kasper.error)}<br><button class="cc-btn" type="button" onclick="_ccLoadKasper()">Try again</button></div>`; return; }
+        const stale = _ccStaleHtml(_ccState.kasper.error, '_ccLoadKasper(true)');
         const rows = _ccFilteredKasperRows();
-        if (!rows.length) { body.innerHTML = `<div class="cc-empty">${window.svPhoneNew?.() ? (_ccState.kasper.search ? 'Nothing found.' : 'No logins yet.') : 'No credentials found yet.'}${_ccState.kasper.search ? '<br>Try a different search.' : window.svPhoneNew?.() ? '' : '<br>Use Add credential to start.'}</div>`; return; }
+        if (!rows.length) { body.innerHTML = stale + `<div class="cc-empty">${window.svPhoneNew?.() ? (_ccState.kasper.search ? 'Nothing found.' : 'No logins yet.') : 'No credentials found yet.'}${_ccState.kasper.search ? '<br>Try a different search.' : window.svPhoneNew?.() ? '' : '<br>Use Add credential to start.'}</div>`; return; }
         const grouped = new Map();
         rows.forEach(r => {
             const key = String(r.client_slug || 'unknown');
             if (!grouped.has(key)) grouped.set(key, []);
             grouped.get(key).push(r);
         });
-        body.innerHTML = `<div class="cc-grid">${Array.from(grouped.entries()).map(([slug, list]) => _ccClientCardHtml(slug, list, 'kasper')).join('')}</div>`;
+        body.innerHTML = stale + `<div class="cc-grid">${Array.from(grouped.entries()).map(([slug, list]) => _ccClientCardHtml(slug, list, 'kasper')).join('')}</div>`;
     }
 
     function _ccClientCardHtml(slug, rows, scope) {
@@ -1520,15 +1525,21 @@ import { svTrialFromSave, svTrialOnChange } from './189-trial-reels-card.js';
         if (window.svPhoneNew?.()) for (const k of ['input', 'change']) ov.addEventListener(k, keep);
         const close = () => { _ccCloseSelect(); ov.remove(); window.svpKeep?.('login', keptAt, null); };
         if (kept) ov.querySelector('#ccEditDiscard').onclick = () => { close(); _ccOpenEdit(id, scope, clientSlug); };
-        ov.querySelector('#ccEditClose').onclick = close;
-        ov.querySelector('#ccEditCancel').onclick = close;
+        const written = () => JSON.stringify(['ccEditClient', 'ccEditPlatform', 'ccEditHandle', 'ccEditPassword', 'ccEditNotes'].map(id => { const el = ov.querySelector('#' + id); return el ? el.value : ''; }));
+        const atFirst = kept ? '' : written();
+        const leave = () => {
+            if (written() === atFirst) { close(); return; }
+            showConfirm(row ? 'Discard your changes?' : 'Discard this credential?', 'What you typed is not saved. Close the box and lose it?', close, 'Discard');
+        };
+        ov.querySelector('#ccEditClose').onclick = leave;
+        ov.querySelector('#ccEditCancel').onclick = leave;
         if (noteHidden) ov.querySelector('#ccEditNotesShow').onclick = e => {
             e.currentTarget.remove();
             const box = ov.querySelector('#ccEditNotes');
             box.hidden = false; box.focus();
             _ccLogReveal(row.id);
         };
-        ov.onclick = e => { if (e.target === ov && ov._backdropPressBegan) close(); };
+        ov.onclick = e => { if (e.target === ov && ov._backdropPressBegan) leave(); };
         ov.querySelector('#ccEditSave').onclick = async () => {
             const btn = ov.querySelector('#ccEditSave'); btn.disabled = true; ov.querySelector('.svp-notsaved')?.remove();
             try {
@@ -2030,10 +2041,11 @@ import { svTrialFromSave, svTrialOnChange } from './189-trial-reels-card.js';
     function _ccPaintModal() {
         const body = document.getElementById('ccModalBody'); if (!body) return;
         if (_ccState.modal.loading && !_ccState.modal.loaded) { body.innerHTML = _calLoaderHtml('Loading credentials…'); return; }
-        if (_ccState.modal.error) { body.innerHTML = `<div class="cc-empty">${_ccEsc(_ccState.modal.error)}</div>`; return; }
+        if (_ccState.modal.error && !_ccState.modal.loaded) { body.innerHTML = `<div class="cc-empty">${_ccEsc(_ccState.modal.error)}<br><button class="cc-btn" type="button" onclick="_ccLoadModal()">Try again</button></div>`; return; }
+        const stale = _ccStaleHtml(_ccState.modal.error, '_ccLoadModal(true)');
         const rows = _ccState.modal.credentials || [];
-        if (!rows.length) { body.innerHTML = '<div class="cc-empty">No credentials saved for this client yet.<br>Use Add credential to create the first one.</div>'; return; }
-        body.innerHTML = `<div class="cc-card"><div class="cc-rows">${rows.map(r => _ccRowHtml(r, 'modal')).join('')}</div></div>`;
+        if (!rows.length) { body.innerHTML = stale + '<div class="cc-empty">No credentials saved for this client yet.<br>Use Add credential to create the first one.</div>'; return; }
+        body.innerHTML = stale + `<div class="cc-card"><div class="cc-rows">${rows.map(r => _ccRowHtml(r, 'modal')).join('')}</div></div>`;
     }
 
     async function _ccRevEnsureSubscribed(scope) {
@@ -3011,10 +3023,10 @@ import { svTrialFromSave, svTrialOnChange } from './189-trial-reels-card.js';
 
     // ---- window exports (generated by `node scripts/check-modules.js --write-window-exports`; do not edit) ----
     Object.assign(window, {
-        _ccArchive, _ccCloseModal, _ccCopyPassword, _ccCopyText, _ccLoadKasper, _ccMarkReviewed, _ccObReveal,
-        _ccOpenEdit, _ccOpenHistory, _ccOpenOnboardingImport, _ccReassign, _ccReveal, _ccSetKasperSearch,
-        _ccToggleCard, _filmsToggleClient, _filmsToggleInfo, _kadLoad, _kadSetCampaign, _kadSetRange,
-        _kasperCloseLightbox, _kasperLoadFilming, _kasperOnMoreKeydown, _kasperToggleMore
+        _ccArchive, _ccCloseModal, _ccCopyPassword, _ccCopyText, _ccLoadKasper, _ccLoadModal, _ccMarkReviewed,
+        _ccObReveal, _ccOpenEdit, _ccOpenHistory, _ccOpenOnboardingImport, _ccReassign, _ccReveal,
+        _ccSetKasperSearch, _ccToggleCard, _filmsToggleClient, _filmsToggleInfo, _kadLoad, _kadSetCampaign,
+        _kadSetRange, _kasperCloseLightbox, _kasperLoadFilming, _kasperOnMoreKeydown, _kasperToggleMore
     });
 export {
   KASPER_EDITORS_CACHE_KEY, KASPER_EDITORS_CACHE_MAX_AGE_MS, KASPER_HISTORY_CAP,

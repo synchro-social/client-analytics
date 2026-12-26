@@ -92,7 +92,9 @@
     "ads-leads.js",
     "crm-sequences.js",
     "crm-clients.js",
+    "crm-hub.js",
     "crm-hubspot-import.js",
+    "crm-payments.js",
     "higgsfield-trial-reels.js",
     "higgsfield-trial-requests.js",
     "trial-request-logic.js",
@@ -1680,6 +1682,14 @@
       "ci": "representative"
     },
     {
+      "file": "back-after-days-browser.js",
+      "route": "isolated_browser",
+      "required_for_release": true,
+      "required_inputs": "Installed repository Playwright and Chromium; every backend call answered locally, no hosted credentials and no live data. Opens Today, Calendar, Workload, Time Off and a client link on a pinned day with invented people, moves the page's clock three weeks on without a reload, and checks that each one shows the new day.",
+      "reproduce": "node test/back-after-days-browser.js (after repository Playwright/Chromium setup; CHROME_PATH=<chrome> to use an installed Chrome)",
+      "ci": "representative"
+    },
+    {
       "file": "who-has-it-browser.js",
       "route": "isolated_browser",
       "required_for_release": true,
@@ -2048,6 +2058,15 @@
       "required_for_release": true
     },
     {
+      "file": "hand-over-clients-postgres.js",
+      "route": "isolated_postgres",
+      "postgres_major": 17,
+      "required_inputs": "Fresh disposable PostgreSQL with PG* pointing at it and ROSTER_NATIVE_TEST_CONFIRM=LOCAL_DISPOSABLE_ONLY; creates and drops its own database",
+      "reproduce": "ROSTER_NATIVE_TEST_CONFIRM=LOCAL_DISPOSABLE_ONLY PGHOST=127.0.0.1 PGPORT=PORT PGUSER=postgres node test/hand-over-clients-postgres.js",
+      "ci": "not_run_by_unit_ci",
+      "required_for_release": true
+    },
+    {
       "file": "roster-native-postgres.js",
       "route": "isolated_postgres",
       "postgres_major": 17,
@@ -2204,6 +2223,14 @@
       "ci": "representative"
     },
     {
+      "file": "samples-client-never-lost-browser.js",
+      "route": "isolated_browser",
+      "required_for_release": true,
+      "required_inputs": "Installed repository Playwright and Chromium; every backend call answered locally, fictional client and samples, no hosted credentials. Checks that a client's approval, change request or comment on a sample is kept until it is saved and lands once, or the client is told.",
+      "reproduce": "node test/samples-client-never-lost-browser.js (after repository Playwright/Chromium setup)",
+      "ci": "representative"
+    },
+    {
       "file": "samples-sheet-skeleton-shape-browser.js",
       "route": "isolated_browser",
       "required_for_release": true,
@@ -2241,6 +2268,22 @@
       "required_for_release": true,
       "required_inputs": "Installed repository Playwright and Chromium; the real drag code from the fragments in a bare page, no backend, no hosted credentials. A calendar card moves only when picked up by its grip: click-dragging across the title or other text selects it and leaves the card where it is, the grip carries the card, and a picture inside the card cannot carry it.",
       "reproduce": "node test/calendar-grip-only-drag-browser.js (after repository Playwright/Chromium setup)",
+      "ci": "representative"
+    },
+    {
+      "file": "calendar-day-picker-and-unsent-note-browser.js",
+      "route": "isolated_browser",
+      "required_for_release": true,
+      "required_inputs": "Installed repository Playwright and Chromium; every backend call answered locally, fictional test client and cards, no hosted credentials. A card's day picker starts on Monday and marks each day that has other posts, in dots and in words, while another picker is unchanged; a card with words left in the Notes box says Not sent yet at every card size without getting higher, and stops saying it when they go.",
+      "reproduce": "node test/calendar-day-picker-and-unsent-note-browser.js (after repository Playwright/Chromium setup)",
+      "ci": "representative"
+    },
+    {
+      "file": "calendar-sheet-return-browser.js",
+      "route": "isolated_browser",
+      "required_for_release": true,
+      "required_inputs": "Installed repository Playwright and Chromium; every backend call answered locally, fictional test client and cards, no hosted credentials. Coming back to the staff Sheet from Month or Week does not measure every card again and gives the same sizes, while another window height does; the view buttons stay at one height in every view and Month's rows start under the bar; empty and filled link rows are equally tall; a narrow Week does not cut a status label; the promo mark steps aside for the corner buttons.",
+      "reproduce": "node test/calendar-sheet-return-browser.js (after repository Playwright/Chromium setup)",
       "ci": "representative"
     },
     {
@@ -2337,6 +2380,14 @@
       "required_for_release": true,
       "required_inputs": "Installed repository Playwright and Chromium; every backend call answered locally, fictional test client and cards, no hosted credentials. Moving a post offers to move the due date of its unfinished parts by the same days, from the Month, the card date box and Set days; nothing is written unless it is pressed, a conflict is resolved, a refusal can be tried again and Undo puts it back.",
       "reproduce": "node test/dates-follow-browser.js (after repository Playwright/Chromium setup)",
+      "ci": "representative"
+    },
+    {
+      "file": "admin-pages-bad-moments-browser.js",
+      "route": "isolated_browser",
+      "required_for_release": true,
+      "required_inputs": "Installed repository Playwright and Chromium; every backend call answered locally, invented people and clients, no hosted credentials, and the live Sales Intake address is never reached. Sales Intake is sent once however often the page is left and opened, and a lost answer says it may have gone out; Time Off keeps what an admin typed when the page reloads its data; Client Credentials keeps its list when a refresh fails and asks before typed work is closed.",
+      "reproduce": "node test/admin-pages-bad-moments-browser.js (after repository Playwright/Chromium setup)",
       "ci": "representative"
     },
     {
@@ -2577,6 +2628,14 @@
       "required_for_release": true,
       "required_inputs": "Installed repository Playwright and Chromium; every backend call answered locally (the shared fixture in test/fixtures/review-stage-fixture.js: fictional cards and staff member), no hosted credentials and no live data. A card link opens the card in the window over Month and marks it; the mark survives redraws, clicks and a refresh; Open in Sheet centres the marked card and goes back; every link button offers the team's and the client's link; a client's link for one post opens on it; Kasper's ping opens that card; a phone keeps its full-screen card.",
       "reproduce": "node test/card-links-browser.js (after repository Playwright/Chromium setup)",
+      "ci": "representative"
+    },
+    {
+      "file": "client-sheet-calm-browser.js",
+      "route": "isolated_browser",
+      "required_for_release": true,
+      "required_inputs": "Installed repository Playwright and Chromium; every backend call answered locally (the shared fixture in test/fixtures/review-stage-fixture.js: fictional client and cards), no hosted credentials and no live data. On a client's Sheet, computer (light and dark), tablet and two phones: one button names the parts that wait and opens that post's review page over the Sheet, follows each answer and goes with the last; the other parts keep their label; dates read as words; an empty Call to action is not drawn.",
+      "reproduce": "node test/client-sheet-calm-browser.js (after repository Playwright/Chromium setup)",
       "ci": "representative"
     },
     {

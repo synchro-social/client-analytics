@@ -3041,34 +3041,38 @@ import {
         const card = id ? home + '/review/' + encodeURIComponent(id) : home;
         return card.length > 300 ? home : card;
     }
+    // The card is not on screen any more when the confirm opens: it says which one it is about.
+    function _urgentAbout(name, client) { return 'This is about "' + String(name || 'Untitled post').trim() + '" (' + String(client || '').trim() + '). '; }
     /* Ping Kasper about a card parked at Kasper Approval. Reuses the SAME
        confirm → POST → latch dispatch as the editor ping; only the flavour
        differs. */
     async function _calSendKasperUrgentSlack(event, pid) {
         if (event) { event.preventDefault(); event.stopPropagation(); }
         // The card and its client as they are at the press: the read below takes seconds on a slow line, and another
-        // client can be opened meanwhile.
-        const sourceClient = calState && calState.client, pressed = calState.posts.find(p => p.id === pid), waited = pressed && _calKasperUrgentPingComp(pressed);
+        // client can be opened meanwhile, or the posts read again. The ping then still goes, for this card.
+        const sourceClient = calState && calState.client, pressed = calState.posts.find(p => p.id === pid);
+        const waited = pressed ? _calKasperUrgentPingComp(pressed) : '';
         // Live re-read, not the boot cache: the switch must stop an open tab.
         // Pass the CLIENT -- a bare call asks the roster about nobody, which
         // fails closed on every click of a button that rendered fine.
         if (!(await _kasperUrgentPingOnLive(calState && calState.client))) { showNotify('Urgent pings are off', 'The Kasper urgent ping is currently disabled. Nothing was sent.'); return; }
-        const away = calState.client !== sourceClient;
         const btn = (event && event.currentTarget) ? event.currentTarget : null;
         if (btn && btn.dataset.urgentSent === '1') {
             showNotify('Already sent', _urgentKind('kasper').alreadySent);
             return;
         }
+        const away = calState.client !== sourceClient || !calState.posts.length;
         const post = away ? pressed : calState.posts.find(p => p.id === pid);
         if (!post) return;
         const trial = typeof svTrialKasperPing === 'function' ? svTrialKasperPing(post) : null;
-        if (trial && trial.waits) { _calSendKasperUrgentTrial(btn, post, trial, sourceClient); return; }
+        const about = away ? _urgentAbout(post.name, sourceClient) : '';
+        if (trial && trial.waits) { _calSendKasperUrgentTrial(btn, post, trial, sourceClient, about); return; }
         const comp = away ? waited : _calKasperUrgentPingComp(post);
         if (!comp) {
             showNotify('Not waiting on Kasper', 'Nothing on this card is at Kasper Approval right now, so there is nothing to ping him about.');
             return;
         }
-        /* The client this card belongs to, fixed now. The marker is saved after
+        /* The client this card belongs to, fixed at the press. The marker is saved after
            the confirm, two flag reads and the Slack call, and it used to read
            the client on screen at THAT moment: after a quick client switch the
            "sent" marker went to the other client with this card's id, was
@@ -3076,7 +3080,7 @@ import {
            Urgent list missed the card and the button was live for a second
            ping. The editor ping already pins its client the same way. */
         _calUrgentSlackDispatch(btn, String(post.linear_issue_id || '').trim(), String(sourceClient || '').trim(), post.name, {
-            kind: 'kasper',
+            kind: 'kasper', about,
             payload: { url: _calKasperReviewUrl('calendar', post.id), surface: 'calendar', component: comp },
             persist: (ping) => _calPersistKasperUrgentForPost(sourceClient, post, comp, ping),
             preflight: () => _calAssertSavingOn(sourceClient)
@@ -3088,12 +3092,12 @@ import {
          - before sending, the card is read again, so a version he has just answered is not pinged;
          - the marker is saved by trial-reels, not in the card's columns (189 svTrialKasperPing). */
     const URGENT_TRIAL_PART_COMP = { video: 'video', thumbnail: 'graphic', caption: 'caption' };
-    function _calSendKasperUrgentTrial(btn, post, trial, sourceClient) {
+    function _calSendKasperUrgentTrial(btn, post, trial, sourceClient, about) {
         const said = ' (' + svTrialVersionsSay(trial.letters) + ')';
         const name = String(post.name || 'Untitled post').trim().slice(0, 120 - said.length) + said;
         const comp = trial.parts.length === 1 ? (URGENT_TRIAL_PART_COMP[trial.parts[0]] || '') : '';
         _calUrgentSlackDispatch(btn, String(post.linear_issue_id || '').trim(), String(sourceClient || '').trim(), name, {
-            kind: 'kasper',
+            kind: 'kasper', about,
             payload: { url: _calKasperReviewUrl('calendar', post.id), surface: 'calendar', component: comp },
             persist: () => svTrialPingMark(sourceClient, post.id, _calUrgentActorName()),
             preflight: () => svTrialPingCheck(sourceClient, post)
@@ -3466,7 +3470,7 @@ import {
             spec.confirmTitle,
             native
                 ? 'This posts an urgent tweak message in #video-editing and tags the currently assigned editor. Only use it for tweaks that need attention today.'
-                : spec.confirmBody,
+                : (opts && opts.about || '') + spec.confirmBody,
             () => {
                 if (retainedAttempt()) { showUnknown(); return; }
                 if (dispatching) return;
@@ -3689,7 +3693,7 @@ export {
   _calKasperReviewUrl, _calKasperUrgentActive, _calKasperUrgentStamp, _calLinearMetaByIdent, _calLinearMetaHydrated,
   _calParentLinks, _calPersistUrgentSentForPost, _calPostLinearComment, _calPushStatusToLinear,
   _calReassertLinearStatus, _calSetLinearMetaHydrated, _calShowKasperUrgent, _calUrgentButtonHtml,
-  _calUrgentSlackDispatch, _urgentAdoptStampsAfterSave, _linearOutboxFlush, _urgentKind, _writeUiApplyOverallStatus,
+  _calUrgentSlackDispatch, _urgentAbout, _urgentAdoptStampsAfterSave, _linearOutboxFlush, _urgentKind, _writeUiApplyOverallStatus,
   _writeUiApplySupersededTeamDelivery, _writeUiCommentActionFailureHtml,
   _writeUiClientFrontDoorDelete, _writeUiCommitCardCommentLifecycle, _writeUiFlushDeferredLegacyTweak,
   _writeUiLegacyCommittedTweak, _writeUiLegacyDrainWithLock, _writeUiLegacyFinalizeFlush,

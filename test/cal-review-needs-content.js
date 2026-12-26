@@ -274,6 +274,7 @@ while ((sm = sre.exec(code))) {
 }
 const SXR_WRITERS = ['_sxrStatusPick', '_sxrSetAllStatus', '_sxrApplyAutoStatus', '_sxrReviewApplyApprove'];
 const SXR_EXEMPT = {
+  _sxrCaAgain: "puts the server's CURRENT status on the part before a client's kept answer is sent again; the answer itself goes through the writers above",
   _sxrStageStatuses: 'the shared stager: it writes only the parts its callers have put through the gate, and each caller is checked above',
   _sxrRestoreParkedEdits: 'puts back what a gated writer staged, when its client is open again; it never picks a status itself',
   _sxrReviewRequestTweak: "writes 'Tweaks Needed', a rejection",

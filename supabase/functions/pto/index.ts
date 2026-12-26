@@ -517,7 +517,10 @@ async function overview(
   if (keyRole === "admin") {
     response.pending_requests = data.requests
       .filter((row) => row.status === "pending")
-      .map((row) => serializeRequest(row, names.get(row.member_id) || "Team member"));
+      .map((row) => ({
+        ...serializeRequest(row, names.get(row.member_id) || "Team member"),
+        available: availableForRequest(row, data, ptoByMember.get(row.member_id) || null),
+      }));
     response.pending = response.pending_requests;
     response.upcoming_approved_requests = data.requests
       .filter((row) => row.status === "approved" && row.start_date > asOf)
@@ -573,6 +576,15 @@ async function overview(
   }
 
   return json(response);
+}
+
+// The days a pending request can draw on, counted the way finalizeDecision checks an approval: at its first day, so a
+// January request sees January's year and not what is left of this one. null when it uses no balance or cannot be known.
+function availableForRequest(row: PtoRequestRow, data: PtoData, ptoMember: PtoMemberRow | null): number | null {
+  if (!ptoMember || !ptoMember.pto_enabled) return null;
+  const others = data.requests.filter((other) => other.id !== row.id);
+  const balance = computePtoBalance(ptoMember, others, data.adjustments, row.start_date);
+  return availableFor(row.type, balance as unknown as JsonMap, others, row.member_id, row.start_date);
 }
 
 // The people whose Today, client menu and Messages follow a set of clients.

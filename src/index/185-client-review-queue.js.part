@@ -72,7 +72,7 @@ import { _isClientLink } from './260-production-refresh-boot.js';
     // (a card id alone: its caption, read by 170). memory: the queue itself, when the browser keeps nothing for this site.
     // moved: the row of a post whose part the team had moved on when its approval was read against the server (_calCrqStill).
     const _crqRun = { timer: null, attempt: 0, busy: false, toast: false, memory: null,
-        inflight: new Set(), replaying: new Set(), own: new Set(), left: new Set(), checking: new Set(), edits: new Map(), moved: new Map() };
+  inflight: new Set(), replaying: new Set(), own: new Set(), left: new Set(), checking: new Set(), edits: new Map(), moved: new Map(), refused: [] };
 
     function _crqActive() {
         return typeof _isClientLink !== 'undefined' && !!_isClientLink;
@@ -194,6 +194,26 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         _crqTell('Approval saved; card still syncing',
             'Your approval was saved. The card will retry syncing automatically. If the warning remains, tell your team.');
     }
+    /* A refused answer is said on the part itself, which nobody sees while the client looks at another post (25 Dec 2026):
+       the approval waited for a connection, or the answer was slow, they went on, and the part quietly asked again. So
+       here a message, with the post's name. Several refused before it is read are told together. */
+    function _crqTellElsewhere(entry, reason) {
+        const box = typeof document !== 'undefined' && document.getElementById('confirmOverlay');
+        const open = box && box.classList.contains('active') && document.getElementById('confirmTitle').textContent;
+        if (!open || open !== _crqRun.refusedTitle) _crqRun.refused = [];
+        const post = _crqPost(entry), what = 'your ' + _crqWhat(entry) + (post && post.name ? ' for "' + post.name + '"' : ' for another post');
+        const words = _crqWords(entry) || '';
+        if (!_crqRun.refused.some(r => r.what === what && r.words === words)) _crqRun.refused.push({ what, words });
+        const all = _crqRun.refused, list = [...new Set(all.map(r => r.what))], one = list.length === 1;
+        _crqRun.refusedTitle = one ? 'Y' + what.slice(1) + ' was not saved' : 'Some of your answers were not saved';
+        _crqTell(_crqRun.refusedTitle, (one && reason.whole ? reason.text
+            : one ? 'Something went wrong on our side, so your team does not have it. Please open that post and '
+                + (entry.kind === 'approve' && !entry.note ? 'approve it' : 'send it') + ' again, or tell your team if it keeps happening.'
+            : 'Your team does not have ' + list.slice(0, -1).join(', ') + ' and ' + list[list.length - 1]
+                + '. Please open those posts and answer again, or tell your team if it keeps happening.') + all.map(r => r.words).join(''));
+    }
+    // The post is the one the client looks at: its part says what happened.
+    function _crqOnScreen(pid) { return !!(window.svReviewShows && window.svReviewShows(pid)); }
     function _crqTellExpired(entry) {
         if (_crqApprovalSourcePending(entry)) { _crqTellSavedSyncing(); return; }
         if (window.svPhoneNew?.() && _crqPost(entry)) return _crqQuiet();   // the part says it itself, with the words kept
@@ -380,8 +400,8 @@ import { _isClientLink } from './260-production-refresh-boot.js';
        the caller must then leave it looking sent instead of showing an error.
        Returns false when the failure is final: the entry is dropped and a
        clear message is shown; the caller's own rollback and inline error run.
-       late: an approval of a while ago, sent again. They look at another post by now, or opened the page anew. */
-    function _calCrqFailed(pid, comp, errorText, late) {
+       toTeam: the caller hands the client's words to the team as a note, and says so itself. */
+    function _calCrqFailed(pid, comp, errorText, toTeam) {
         if (!_crqActive()) return false;
         const entry = _crqGet(pid, comp);
         _crqRun.inflight.delete(pid + '|' + comp);
@@ -403,19 +423,26 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         }
         if (!_crqRun.moved.has(key) && !_crqApprovalSourcePending(entry)) _crqGiveBack(entry, errorText);
         _crqDrop(pid, comp);
-        if (entry.kind === 'request') _crqRefusedRequest(entry);
+        const noted = entry.kind === 'request' ? _crqRefusedRequest(entry) : null;
         _crqTakeBackEdit(entry);
         if (_crqApprovalSourcePending(entry)) _crqTellSavedSyncing();
         else if (_crqIsConnectionFailure(errorText)) _crqTellExpired(entry);
-        // The review page says it on the part itself, with the words kept and Try again: no dialog on top.
+        // The new phone interface says it on the part itself, also on a later visit (470).
         else if (_crqRun.moved.has(key) || window.svPhoneNew?.()) _crqQuiet();
-        else if (!late && typeof svRsStageOn === 'function' && svRsStageOn(pid) && (entry.note || svRsClientPolishOn(calState.client))) _crqQuiet();
+        // The review page says it on the part itself, with the words kept and Try again: no dialog on top. Another post is
+        // on it by now: a message, unless the words of a change reached the team as a note after all.
+        else if (typeof svRsStageOn === 'function' && svRsStageOn(pid) && (entry.note || svRsClientPolishOn(calState.client))) {
+            const reason = _calCrqClientWords(errorText);
+            // A change that was saved, with a newer status on the part since (190), is not lost either.
+            if (_crqOnScreen(pid) || toTeam || /^This request was saved\b/.test(errorText)) _crqQuiet();
+            else if (noted) noted.then(done => { if (!done && !_crqOnScreen(pid)) _crqTellElsewhere(entry, reason); });
+            else _crqTellElsewhere(entry, reason);
+        }
         else {
             const words = _calCrqClientWords(errorText);
             // The window from Month shows another post by now: the message says which one it is about.
-            const other = (late || typeof svRsOneOn === 'function' && svRsOneOn() && !svRsStageOn(pid)) && (calState.posts || []).find(p => p.id === pid);
+            const other = typeof svRsOneOn === 'function' && svRsOneOn() && !svRsStageOn(pid) && (calState.posts || []).find(p => p.id === pid);
             _crqTell('Your ' + _crqWhat(entry) + (other && other.name ? ' for "' + other.name + '"' : '') + ' was not saved', words.whole ? words.text
-                : late ? 'Something went wrong on our side, so your team does not have it. Please approve it again.'
                 : 'SyncView refused it, so nothing was saved: ' + words.text
                 + ' Please try again, or tell your team if it keeps happening.');
         }
@@ -660,21 +687,21 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         Object.assign(post, target);
         _crqShowNote(entry, post);
         _calPendingEdits[entry.pid] = Object.assign(_calPendingEdits[entry.pid] || {}, target, _crqEditFields(entry));
-        const failed = await _crqSave(entry, post);
+        const failed = await _crqSave(entry, post, !!entry.note);
         // Nobody may be looking at the caption editor any more: a rewritten caption still reaches the team.
         if (failed && entry.note) _calClientCaptionToTeam(entry.pid, entry.edits.caption);
         else if (failed) _calReviewState.errors[key] = failed;
         return failed ? 'failed' : 'done';
     }
     // The card's own save with this answer in it. Resolves to the reason when it was refused for good.
-    async function _crqSave(entry, post) {
+    async function _crqSave(entry, post, toTeam) {
         try { await _calFlushCardSave(entry.pid); }
         catch (e) { post._saveError = _writeUiFailureSentence(e); }
         _crqSaving(entry, false);
         const current = _crqPost(entry) || post, error = _calSaveFailure(current,
             Object.keys(Object.assign({}, entry.edits, _crqEditFields(entry))).filter(k => k !== 'status'));
         if (!error) { _calCrqDone(entry.pid, entry.comp); _crqEdited(entry, current); }
-        else if (_calCrqFailed(entry.pid, entry.comp, error, !entry.note)) return '';
+        else if (_calCrqFailed(entry.pid, entry.comp, error, toTeam)) return '';
         else Object.keys(entry.prev || {}).filter(k => k !== 'caption').forEach(k => { current[k] = entry.prev[k]; });
         try { _calRenderBody({ preserveScroll: true }); } catch (e) {}
         return error || '';
@@ -757,6 +784,7 @@ import { _isClientLink } from './260-production-refresh-boot.js';
             window.svpTell?.('unsent', { noted: entry.actionId, pid: entry.pid, comp: entry.comp });
             _crqTellNoted();
             _calRenderBody({ preserveScroll: true });
+            return true;
         } catch (e) {}
     }
 

@@ -74,7 +74,13 @@
         for (var k in SIMPLE) LEGACY[SIMPLE[k]] = k;
         // Top-level pages. The host serves this page at each of them (the rules in
         // _redirects); each also keeps a stub file for a host that reads no rules.
-        var TOP = ['synclinear', 'intake', 'onboarding', 'rocio', 'graphics_review', 'video_review'].concat(Object.keys(SIMPLE));
+        var TOP = ['synclinear', 'intake', 'onboarding', 'rocio', 'graphics_review', 'video_review', 'crm'].concat(Object.keys(SIMPLE));
+        // Leads at /crm (docs/features/CRM_HUB.md), for whoever the switch leads_hub_v1 names: the same page as /leads,
+        // each view at its own address. Inside, a view is ?v=<key>#leads; "person:<id>" reads /crm/person/<id>. 328 keeps
+        // the note sv-crm-hub while the switch is on for this browser's person; without it the address stays /leads.
+        var CRM = { '': 'clients', 'leads': 'paths', 'list': 'pipeline', 'automations': 'sequences' };
+        var CRM_OUT = { clients: '', paths: 'leads', pipeline: 'list', sequences: 'automations' };
+        function crmOn() { try { return localStorage.getItem('sv-crm-hub') === '1'; } catch (e) { return false; } }
         var enc = encodeURIComponent;
         function dec(s) { try { return decodeURIComponent(s); } catch (e) { return s; } }
         function qs(q) { var s = q.toString(); return s ? '?' + s : ''; }
@@ -114,6 +120,12 @@
             if (head === 'staff-onboarding') return '/onboarding' + qs(q);
             if (!Object.prototype.hasOwnProperty.call(LEGACY, head)) return null;
             if (hq) new URLSearchParams(hq).forEach(function (v, key) { q.set(key, v); });
+            if (head === 'leads' && q.get('v') && crmOn()) {
+                var view = q.get('v'); q.delete('v');
+                var cut = view.indexOf(':');
+                var tail = Object.prototype.hasOwnProperty.call(CRM_OUT, view) ? CRM_OUT[view] : cut < 0 ? enc(view) : enc(view.slice(0, cut)) + '/' + enc(view.slice(cut + 1));
+                return '/crm' + (tail ? '/' + tail : '') + qs(q);
+            }
             return '/' + [LEGACY[head]].concat(seg.slice(1)).join('/') + qs(q);
         }
 
@@ -151,6 +163,12 @@
                     return { search: qs(qo), hash: '' };
                 }
                 return { search: qs(q), hash: '#staff-onboarding' };
+            }
+            if (head === 'crm') {
+                var at = seg.slice(1).map(dec), qc = new URLSearchParams();
+                qc.set('v', at.length < 2 && Object.prototype.hasOwnProperty.call(CRM, at[0] || '') ? CRM[at[0] || ''] : at.length < 2 ? at[0] : at[0] + ':' + at.slice(1).join('/'));
+                q.forEach(function (v, key) { if (key !== 'v') qc.set(key, v); });
+                return { search: qs(qc), hash: '#leads' };
             }
             if (!Object.prototype.hasOwnProperty.call(SIMPLE, head)) return null;
             var hash = '#' + [SIMPLE[head]].concat(seg.slice(1)).join('/');

@@ -65,6 +65,7 @@ function harness({ blank = false, statusEdit = false, oldFailure = false } = {})
     _writeUiAdoptRepairAck: () => {},
     _writeUiAdoptReplayStatus: () => '',
     _writeUiFailureSentence: () => 'Save failed',
+    sxrClientAnswerFailed: () => {},   // a client link's own (292)
     _sxrPushStatusToLinear: async () => ({ legacy_transport_retired: true }),
     _sxrUpsertFetchPinned: async (_scope, body) => {
       const sent = JSON.parse(JSON.stringify(body.sample));

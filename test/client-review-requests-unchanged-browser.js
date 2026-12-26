@@ -116,6 +116,10 @@
  * docs/ops/repairs/2026-12-24-work-lost-at-bad-moments.md: only the _sxrReviewApprove hash was re-pinned. It hands on
  * which change requests it marked done, so a staff approval survives a refresh; a client link keeps nothing (137). The
  * requests above were compared with main's recording before the pin moved: unchanged.
+ *
+ * docs/ops/repairs/2026-12-25-client-sample-answers.md: only the _sxrReviewRequestTweak hash was re-pinned. A client's
+ * change request on a sample is kept on their device until it is saved, and sent again after a lost line (292). The
+ * requests above were compared with main's recording before the pin moved: unchanged.
  */
 require('./helpers/single-file-index.js'); // split switch on: reads of index.html get the single-file page
 const fs = require('fs');

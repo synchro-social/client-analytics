@@ -21,6 +21,8 @@
 //   enrolment { enrolment_id, op: pause|resume|skip|stop } -> { enrolment }
 //   systems {}                                   -> { automations, sequences }
 //   clients {}                                   -> { current, past, unlinked_won } (the Clients tab; leads_clients_v1)
+//   hub {}                                       -> { hub } (the client timeline and lead paths at /crm; only for whom leads_hub_v1 names;
+//                                                   it also reads new payments from Stripe and Commas when the kept ones are hours old)
 // Server key only (the future n8n sender; never the browser):
 //   due { dry_run?, limit? }                     -> { send[], held[], stopped[], completed[] }
 //   log_send { enrolment_id, step_id, result: sent|failed|skipped, provider_id?, error? }
@@ -43,6 +45,8 @@ import {
   normalizeEmail, normalizeHandle, normalizePhone, parseListFilters, validateIngest, validateNote, validatePatch,
 } from "../_shared/crm-leads-core.mjs";
 import { managerRows } from "../_shared/roster-native.mjs";
+import { buildHub, hubAllowed } from "../_shared/crm-hub-core.mjs";
+import { commasPayments, paymentRows, paymentsStale, stripePayments } from "../_shared/crm-payments-core.mjs";
 import { adRows, ingestBodyFor, syncKey, SYNC_KEY_PREFIX, tabRows } from "../_shared/ads-leads-core.mjs";
 import {
   ENROLMENT_ACTIONS, evaluateEnrolment, sendEventKind, validateSendLog, validateStepEdit,
@@ -759,6 +763,104 @@ async function clientsView(db: SupabaseClient) {
   return json({ ok: true, ...view });
 }
 
+/** Every row of a read, a page at a time: the database answers 1,000 rows at most. */
+async function allRows(page: (from: number, to: number) => PromiseLike<{ data: any; error: unknown }>) {
+  const out: any[] = [];
+  for (let from = 0; from < 50000; from += 1000) {
+    const rows = must(await page(from, from + 999)) || [];
+    out.push(...rows);
+    if (rows.length < 1000) break;
+  }
+  return out;
+}
+
+/* The client timeline and the lead paths (/crm). Read only. It carries what each
+   client paid, so the switch is checked here too, not only in the page. */
+// ── payments for the client timeline: reads Stripe and Commas, never writes to them ──
+type Facts = Array<{ kind: string; key: string; data: Record<string, unknown> }>;
+async function payGet(url: string, headers: Record<string, string>) {
+  const r = await fetch(url, { headers: { Accept: "application/json", "User-Agent": "SyncView", ...headers }, signal: AbortSignal.timeout(20000) });
+  if (!r.ok) throw new Error("http_" + r.status);
+  return await r.json();
+}
+async function stripeAll(path: string, key: string) {
+  const out: Array<Record<string, unknown>> = [];
+  for (let page = 0, after = ""; page < 50; page++) {
+    const d = await payGet("https://api.stripe.com/v1/" + path + "&limit=100" + (after ? "&starting_after=" + after : ""), { Authorization: "Bearer " + key });
+    out.push(...d.data);
+    if (!d.has_more) return out;
+    after = String(d.data[d.data.length - 1].id);
+  }
+  throw new Error("too_many_pages");
+}
+async function commasAll(key: string) {
+  const out: Array<Record<string, unknown>> = [];
+  for (let page = 1; page <= 50; page++) {
+    const d = await payGet("https://www.fanbasis.com/public-api/transactions/all?per_page=100&page=" + page, { "x-api-key": key });
+    const rows = Array.isArray(d.data) ? d.data : d.data && (d.data.transactions || d.data.data);
+    if (!Array.isArray(rows)) throw new Error("unexpected_answer");
+    out.push(...rows);
+    if (!(d.data.pagination ? d.data.pagination.has_more : rows.length === 100)) return out;
+  }
+  throw new Error("too_many_pages");
+}
+const payReason = (e: unknown) => (e instanceof Error && /^(http_\d+|no_key|too_many_pages|unexpected_answer)$/.test(e.message) ? e.message : "failed");
+let paymentsRunning = false;
+/** Reads both in full (a refund can change an old payment) and saves what is new. Either one works without the other. */
+async function readPayments(db: SupabaseClient, facts: Facts, people: unknown[], clients: unknown[]) {
+  if (paymentsRunning) return;
+  paymentsRunning = true;
+  try {
+    const meta = facts.find((f) => f.kind === "meta" && f.key === "hub"), started = new Date().toISOString();
+    const mark = async (more: Record<string, unknown>) => { must(await db.from("crm_hub_facts").upsert({ kind: "meta", key: "hub", data: { ...(meta ? meta.data : {}), payments_tried_at: started, ...more }, updated_at: started }, { onConflict: "kind,key" })); };
+    await mark({});
+    const stripe = Deno.env.get("STRIPE_READ_KEY") || "", commas = Deno.env.get("COMMAS_API_KEY") || "";
+    const since = Math.floor(Date.now() / 1000) - 60 * 86400;
+    const got = await Promise.allSettled([
+      stripe ? Promise.all([stripeAll("charges?expand[]=data.customer", stripe), stripeAll("invoices?status=paid&created[gte]=" + since, stripe)]).then(([c, i]) => stripePayments(c, i)) : Promise.reject(new Error("no_key")),
+      commas ? commasAll(commas).then(commasPayments) : Promise.reject(new Error("no_key")),
+    ]);
+    const payments = got.flatMap((g) => (g.status === "fulfilled" ? g.value : []));
+    const rows = paymentRows({ payments, facts, people, clients }), at = new Date().toISOString();
+    for (let i = 0; i < rows.length; i += 200) must(await db.from("crm_hub_facts").upsert(rows.slice(i, i + 200).map((r) => ({ ...r, updated_at: at })), { onConflict: "kind,key" }));
+    // Each source has its own "read up to": one without a key (or that failed) stays behind, and the page says so.
+    const done: Record<string, unknown> = {};
+    if (got[0].status === "fulfilled") done.stripe_to = at.slice(0, 10);
+    if (got[1].status === "fulfilled") done.commas_to = at.slice(0, 10);
+    if (got.some((g) => g.status === "fulfilled")) await mark(got.every((g) => g.status === "fulfilled" || payReason(g.reason) === "no_key") ? { ...done, payments_synced_at: at } : done);
+    console.log(JSON.stringify({ fn: "crm-leads", action: "payments", stripe: got[0].status === "fulfilled" ? "ok" : payReason(got[0].reason), commas: got[1].status === "fulfilled" ? "ok" : payReason(got[1].reason), read: payments.length, saved: rows.length }));
+  } catch (e) {
+    console.error(JSON.stringify({ fn: "crm-leads", action: "payments", error: errCode(e) }));
+  } finally { paymentsRunning = false; }
+}
+
+async function hubView(db: SupabaseClient, actor: string) {
+  const flag = must(await db.from("syncview_runtime_flags").select("value").eq("key", "leads_hub_v1").maybeSingle());
+  const admins = must(await db.from("team_members").select("id,name").eq("active", true).limit(500)) || [];
+  if (!hubAllowed(flag && flag.value, admins, actor)) return json({ ok: false, error: "forbidden" }, 403);
+  const [clients, managers, sources, facts, posts, followers, people, events] = await Promise.all([
+    allRows((a, b) => db.from("clients").select("slug,display_name,active,kind,created_at,updated_at").eq("kind", "client").order("slug").range(a, b)),
+    allRows((a, b) => db.from("social_media_managers").select("name,active,source_clients").eq("active", true).order("slug").range(a, b)),
+    allRows((a, b) => db.from("crm_sources").select("id,name").order("id").range(a, b)),
+    allRows((a, b) => db.from("crm_hub_facts").select("kind,key,data").order("kind").order("key").range(a, b)),
+    allRows((a, b) => db.from("calendar_posts").select("client,name,scheduled_date").eq("status", "Posted").order("client").order("id").range(a, b)),
+    allRows((a, b) => db.from("analytics_weekly_snapshot").select("client_slug,week_of,followers").eq("platform", "instagram").eq("status", "ok").order("client_slug").order("week_of").range(a, b)),
+    allRows((a, b) => db.from("crm_people").select(PERSON_COLUMNS).order("id").range(a, b)),
+    allRows((a, b) => db.from("crm_events").select("person_id,kind,occurred_at,detail").in("kind", ["message_sent", "booked", "reply", "note", "call"]).order("id").range(a, b)),
+  ]);
+  // Payments older than a few hours: read them after this answer. The page asks again shortly after.
+  const meta = (facts as Facts).find((f) => f.kind === "meta" && f.key === "hub");
+  const reading = !!(Deno.env.get("STRIPE_READ_KEY") || Deno.env.get("COMMAS_API_KEY")) && paymentsStale(meta && meta.data, Date.now());
+  if (reading) {
+    const edge = (globalThis as unknown as { EdgeRuntime?: { waitUntil?: (p: Promise<unknown>) => void } }).EdgeRuntime;
+    const work = readPayments(db, facts as Facts, people, clients);
+    if (edge && typeof edge.waitUntil === "function") edge.waitUntil(work);
+  }
+  const hub = buildHub({ clients, managers: managerRows(managers), sources, facts, posts, followers, people, events, today: today() });
+  console.log(JSON.stringify({ fn: "crm-leads", action: "hub", clients: hub.clients.length, leads: hub.leads.length }));
+  return json({ ok: true, hub, reading_payments: reading });
+}
+
 Deno.serve(withStaffPass(async (req: Request) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: CORS });
   if (req.method !== "POST") return json({ ok: false, error: "method_not_allowed" }, 405);
@@ -815,6 +917,7 @@ Deno.serve(withStaffPass(async (req: Request) => {
     if (action === "ads") return await adsView(db);
     if (action === "duplicates") return await duplicatesView(db);
     if (action === "clients") return await clientsView(db);
+    if (action === "hub") return await hubView(db, actor);
     if (action === "merge") return await mergePeople(db, body, actor);
     if (action === "step_edit") return await stepEdit(db, body, actor);
     if (action === "step_approve") {

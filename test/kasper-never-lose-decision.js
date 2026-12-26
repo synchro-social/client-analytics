@@ -162,20 +162,26 @@ async function anotherPressGoesByItself() {
      without the video, also after a refused save read the card again; the video's own save still sends it. */
   const item = approveCaptionItem(), checked = [];
   item.post.video_status = 'Tweaks Needed'; item.post.status = 'Tweaks Needed';
+  item.post.video_comments = [{ id: 'n1', body: 'Cut the pause', role: 'kasper', is_tweak: true }];
+  Object.assign(item.post, { kasper_approved_after_tweaks: 'video', client_video_approved_at: '' });
+  Object.assign(item.post._patchBase, { kasper_approved_after_tweaks: '', client_video_approved_at: '2026-10-01T10:00:00.000Z' });
   item._saving = { video: true, caption: true };
   const fresh = { updated_at: '2026-10-01T16:00:07.000Z', video_status: 'Kasper Approval', graphic_status: 'For SMM Approval', caption_status: 'Kasper Approval', status: 'Kasper Approval', kasper_approved_at: '' };
   const { sandbox, upsertCalls } = makeSandbox({ upsertResponses: [CONFLICT, OK], freshRows: [fresh] });
   const pushed = []; sandbox._calPushStatusToLinear = async (url, status, o) => { pushed.push(o.component + ' ' + status); return { native_committed: true }; };
-  Object.assign(sandbox, { _calPrefetchSaveGuards() {}, _calCardWriteOn: async () => true });
+  Object.assign(sandbox, { _calPrefetchSaveGuards() {}, _calCardWriteOn: async () => true, _kasperSendCard: async (send, check) => { if (check) await check(); return send(); } });
   await sandbox._kasperPersistPostWrite(item, Object.assign({}, noRepair, { comps: ['caption'], fits: async comps => { checked.push(...comps); } }));
   assert.deepStrictEqual(pushed, [], 'the video is not sent by the approval of the caption');
   assert.ok(upsertCalls.length === 2 && upsertCalls.every(c => !('video_status' in c.payload.post) && c.payload.post.status !== 'Tweaks Needed'), 'nor is it in the card save');
-  assert.ok(checked.every(c => c === 'caption'), 'and only his own part is checked');
+  assert.ok(upsertCalls.every(c => !['video_tweaks', 'tweaks', 'kasper_approved_after_tweaks', 'client_video_approved_at'].some(k => k in c.payload.post) && 'caption_tweaks' in c.payload.post),
+    'nor are its words and its marks: that change can still be refused');
+  assert.ok(checked.length && checked.every(c => c === 'caption'), 'and only his own part is checked');
   assert.strictEqual(item.post.video_status, 'Tweaks Needed', 'his change stays as he made it');
   item._saving.caption = false;
   await sandbox._kasperPersistPostWrite(item, Object.assign({}, noRepair, { comps: ['video'] }));
   assert.deepStrictEqual(pushed, ['video Tweaks Needed'], 'its own save sends it');
-  assert.strictEqual(upsertCalls[2].payload.post.video_status, 'Tweaks Needed');
+  const own = upsertCalls[2].payload.post;
+  assert.ok(own.video_status === 'Tweaks Needed' && /Cut the pause/.test(own.video_tweaks) && own.kasper_approved_after_tweaks === 'video' && own.client_video_approved_at === '', 'with its words and its marks');
 }
 
 async function hisLaterAnswerWins() {
@@ -191,6 +197,21 @@ async function hisLaterAnswerWins() {
   };
   assert.strictEqual((await go('Client Approval'))[1].payload.post.caption_status, 'Tweaks Needed');
   await assert.rejects(() => go('Kasper Approval'), e => !!e._kasperConflict, 'approved by somebody else after he saw it waiting: he is asked');
+}
+
+async function aMessageTakesNoDecisionAlong() {
+  /* A message, Finish or Close behind a waiting change took the change along, and nobody checked it against the card. */
+  for (const [name, comps] of [['message', ['caption']], ['close', []]]) {
+    const item = approveCaptionItem();
+    Object.assign(item.post, { caption_status: 'Kasper Approval', kasper_approved_at: '', video_status: 'Tweaks Needed', status: 'Tweaks Needed', kasper_closed_at: 'now' });
+    item._saving = { video: true };
+    const { sandbox, upsertCalls } = makeSandbox({ upsertResponses: [OK], freshRows: [{}] });
+    const pushed = []; sandbox._calPushStatusToLinear = async (url, status, o) => { pushed.push(o.component); return { native_committed: true }; };
+    await sandbox._kasperPersistPostWrite(item, Object.assign({}, noRepair, { comps }));
+    assert.ok(!pushed.length && !('video_status' in upsertCalls[0].payload.post) && upsertCalls[0].payload.post.kasper_closed_at === 'now', name + ': its own save only');
+  }
+  const calls = ['_kasperAddCommentComp', '_kasperClose', '_kasperDismiss'].map(n => extract(n).match(/_kasperPersistPost\([^;]*;/)[0]);
+  assert.ok(calls.every(c => /comps: \[/.test(c)), 'each of them says which parts it is about: ' + calls.join(' '));
 }
 
 async function captionEditedMeanwhile() {
@@ -305,7 +326,7 @@ function cardSandbox(extra) {
     _calEsc: v => String(v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'),
     _calEscAttr: v => String(v).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/'/g, '&#39;'),
     _calComponentsFor: () => ['video', 'graphic', 'caption'],
-    _calCompLinked: () => true, svTrialV2Waits: () => null,
+    _calCompLinked: () => true, svTrialV2Waits: () => null, _isClientLink: false,
     _calShowUrgent: () => false,
     _urgentKind: () => ({ btnTitle: 'Send an urgent ping' }),
     _writeUiFailureSentence: e => String(e && e.message || 'Save failed'),
@@ -662,6 +683,7 @@ async function localMarksExpireAndUrgentWins() {
   await runCase('plain approve refused by an unrelated change is re-checked and applied', approveRefusedByAnUnrelatedChange);
   await runCase('a part answered with another press goes with that press', anotherPressGoesByItself);
   await runCase('his later change wins over his own approval that landed late', hisLaterAnswerWins);
+  await runCase('a message, Finish or Close takes no waiting decision along', aMessageTakesNoDecisionAlong);
   await runCase('a caption edited meanwhile is not approved unread', captionEditedMeanwhile);
   await runCase('a value the server already holds is not re-sent', alreadyApplied);
   await runCase('someone else decided the part: nothing overwritten, conflict reported with the server version', someoneElseDecidedThePart);

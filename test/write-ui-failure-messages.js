@@ -262,6 +262,7 @@ const notices = [];
 const ctx = {
   _writeUiFailureNoticeAt: Object.create(null),
   _isClientLink: false,
+  sxrClientAnswerKeeps: () => false,   // no kept client answer is out (292)
   console: { warn() {} },
   Date,
   _writeUiQueueDiagnostic: (surface, outcome, item, error) =>

@@ -112,6 +112,9 @@ import { _syncviewNavEpoch, currentNav } from './065-core-nav-intake-state.js';
          leads_clients_v1           { "staff": [...] } or { "all": true }: the Leads Clients tile and tab, and the Deal block in the
                                     person panel (money fields, client link; docs/features/CRM_LEADS.md). Same helper as every
                                     staff switch (id or full name). Missing, unreadable or the wrong shape: Leads exactly as before.
+         leads_hub_v1               { "staff": [...] } or { "all": true }: Leads opens at /crm with the client timeline and the lead
+                                    paths (docs/features/CRM_HUB.md, 329). The crm-leads function reads the same row before it
+                                    sends the data. Missing, unreadable or the wrong shape: Leads exactly as before.
          sheet_fit_v1               { "staff": [...], "clients": [...] } and/or { "all": true }: the Calendar Sheet fits
                                     the window (session Sheetzoom, 2026-10-31; 160 and 020 under html.sv-sheet-fit): the
                                     Sheet fills the window under the toolbar with no empty page scroll, tighter spacing,
@@ -125,14 +128,14 @@ import { _syncviewNavEpoch, currentNav } from './065-core-nav-intake-state.js';
                                     { "hidden": true } or any other shape: Analytics is hidden (owner, 2026-10-17
                                     23:20, session Curtain Seven). Read at boot, in the same request as the switches.
        The lists live only in the database, never in this repository. */
-    const RS_FLAG_KEYS = ['review_stage_client_pages', 'review_stage_kasper_staff', 'review_help_video_url', 'analytics_hidden', 'workload_calm_staff', 'review_stage_kasper_layout2', 'kasper_fast_boot', 'review_client_polish', 'trial_reels_pages', 'sheet_fit_v1', 'trial_versions_v2', 'post_sources_v1', 'post_networks_v1', 'post_account_pick_v1', 'trial_reels_switch_staff', 'alfred_review_staff', 'rocio_approval_staff', 'trial_request_button', 'leads_clients_v1', 'phone_ui_v1'];
+    const RS_FLAG_KEYS = ['review_stage_client_pages', 'review_stage_kasper_staff', 'review_help_video_url', 'analytics_hidden', 'workload_calm_staff', 'review_stage_kasper_layout2', 'kasper_fast_boot', 'review_client_polish', 'trial_reels_pages', 'sheet_fit_v1', 'trial_versions_v2', 'post_sources_v1', 'post_networks_v1', 'post_account_pick_v1', 'trial_reels_switch_staff', 'alfred_review_staff', 'rocio_approval_staff', 'trial_request_button', 'leads_clients_v1', 'leads_hub_v1', 'phone_ui_v1'];
     const RS_FLAG_TIMEOUT_MS = 4000;
     const RS_FLAG_RETRY_MS = 30000;
     let _rsFlags = _rsFlagsOff();
     // Nothing read yet, or the read failed: every switch off.
     function _rsFlagsOff() {
         const n = _rsStaffNone;
-        return { loaded: false, all: false, clients: new Set(), staff: n(), calm: n(), alfred: n(), rocio: n(), layout2: n(), fast: n(), cpAll: false, cp: new Set(), trAll: false, tr: new Set(), tvAll: false, tv: new Set(), psAll: false, ps: new Set(), psStaff: n(), pnAll: false, pn: new Set(), apk: n(), trs: n(), fitAll: false, fitStaff: n(), fit: new Set(), lcv: n(), phStaff: n(), ph: new Set(), help: '', analytics: false };
+        return { loaded: false, all: false, clients: new Set(), staff: n(), calm: n(), alfred: n(), rocio: n(), layout2: n(), fast: n(), cpAll: false, cp: new Set(), trAll: false, tr: new Set(), tvAll: false, tv: new Set(), psAll: false, ps: new Set(), psStaff: n(), pnAll: false, pn: new Set(), apk: n(), trs: n(), fitAll: false, fitStaff: n(), fit: new Set(), lcv: n(), hub: n(), phStaff: n(), ph: new Set(), help: '', analytics: false };
     }
     let _rsFlagPromise = null;
     let _rsFlagTriedAt = 0;
@@ -194,6 +197,7 @@ import { _syncviewNavEpoch, currentNav } from './065-core-nav-intake-state.js';
             rocio: _rsStaffSwitch(by.rocio_approval_staff),
             trq: _rsStaffSwitch(by.trial_request_button),
             lcv: _rsStaffSwitch(by.leads_clients_v1),
+            hub: _rsStaffSwitch(by.leads_hub_v1),
             fit: new Set(fitMembers.map(m => _calRuntimeFlagSlug(m)).filter(Boolean)),
             help,
             // Only the exact { "hidden": false } shows Analytics.
@@ -347,10 +351,11 @@ import { _syncviewNavEpoch, currentNav } from './065-core-nav-intake-state.js';
         if (!document.getElementById('calView')) return false;
         return _rsClientOn(calState.client);
     }
-    /* A client opened one post from Month, Week or Trials: the review page draws it, in a window (195 _rsOneSync). A card
+    /* A client opened one post from Month, Week, Trials or a Sheet card's Review button: the review page draws it, in a window (195 _rsOneSync). A card
        the client is still making opens as the Sheet's card instead: there is nothing of the team's in it to review. */
     function svRsOneOn(id = calState && calState.previewId) {
-        return !!id && ['month', 'week', 'trials'].includes(calState.view) && !_calClientOwnNew.has(id) && svRsClientFull();
+        // On the Sheet only that button opens it: Notes there is the notes window, as before.
+        return !!id && (['month', 'week', 'trials'].includes(calState.view) || (calState.view === 'organizer' && calState.previewId === id)) && !_calClientOwnNew.has(id) && svRsClientFull();
     }
     // The review page has a post on stage: the Review tab, or that window. What it saves, it also says and redraws itself.
     // With a post's id: is that post's answer said there? The window shows one post, so another post's refusal is not.
@@ -455,6 +460,8 @@ import { _syncviewNavEpoch, currentNav } from './065-core-nav-intake-state.js';
         if (_isClientLink) return slug ? _rsFlags.ph.has(slug) : null;
         return _rsStaffOn(_rsFlags.phStaff);
     }
+    /* Leads: the client timeline and the lead paths at /crm (switch leads_hub_v1). Missing or unreadable: Leads as before. */
+    function svLeadsHubOn() { _rsPrime(); return !_isClientLink && _rsStaffOn(_rsFlags.hub); }
     function svAlfredReviewOn() { _rsPrime(); return !_isClientLink && _rsStaffOn(_rsFlags.alfred); }
     /* A status list without Alfred Review unless the switch is on for this person. */
     function svRocioApprovalOn() { _rsPrime(); return !_isClientLink && _rsStaffOn(_rsFlags.rocio); }
@@ -1027,4 +1034,4 @@ import { _syncviewNavEpoch, currentNav } from './065-core-nav-intake-state.js';
         }
     });
 export { svRsHeadSize, svUnreadBadgesOn, svAnalyticsMarkDefaultMove, svAnalyticsSeenShown, svCaptionHistoryOn, svRsCalOn, svRsCalPending, svRsCalSync, svRsOneOn, svRsStageOn, svRsClientNoAnalytics, svRsClientReviewOn, svRsFlagsLoaded, svRsFlagsReady, svRsHelpUrl, svRsKasperHeadSync, svRsKasperLayout2On, svRsKasperBoot, svRsKasperFast, svRsKasperLeave, svRsKasperOn, svRsKasperPaint, svRsKasperPending, svRsToolsAdopt, svRsToolsDrop, svRsToolsEl, svStaffClearMove, svStaffMarkMove, svStaffNoAnalytics, svWorkloadCalmOn, svWorkloadCalmPending };
-export { svLeadsClientsOn, svTrialRequestOn, svAlfredReviewOn, svRocioApprovalOn, svAlfredStatusList, SV_EDITOR_BOT_ID, svSheetFitSync, svThumbTitleButtonsOn, svRsClientPolishOn, svRsKasperPolishOn, svFrameCommentsInNotesOn, svTrialReelsOn, svTrialReelsAny, svTrialVersionsV2On, svPostSourcesOn, svPostNetworksOn, svPostNetworksAny, svPostAccountPickOn, svTrialSwitchStaffOn, svPhoneUiListed };
+export { svLeadsClientsOn, svTrialRequestOn, svAlfredReviewOn, svRocioApprovalOn, svAlfredStatusList, SV_EDITOR_BOT_ID, svSheetFitSync, svThumbTitleButtonsOn, svRsClientPolishOn, svRsKasperPolishOn, svFrameCommentsInNotesOn, svTrialReelsOn, svTrialReelsAny, svTrialVersionsV2On, svPostSourcesOn, svPostNetworksOn, svPostNetworksAny, svPostAccountPickOn, svTrialSwitchStaffOn, svPhoneUiListed, svLeadsHubOn };

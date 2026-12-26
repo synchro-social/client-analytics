@@ -9,13 +9,14 @@ import {
   _ptoNextQuoteGeneration, _ptoOverviewGeneration, _ptoQuoteGeneration, _ptoRefreshAfterConflict,
   _ptoSetFlagChannel, _ptoSetFlagPromise, _ptoShowToast, _ptoState, _ptoStateConflict,
   _ptoStoreFlagValue, _ptoUnknownWrite, _svDateHtml, _svExplainLabel, _svSelectHtml,
-  _svStepperHtml, _svSyncDateControl, _svSyncStepper, _svTone, _syncviewCloseStaffAccount,
+  _svSelectShow, _svStepperHtml, _svSyncDateControl, _svSyncStepper, _svTone, _syncviewCloseStaffAccount,
   _syncviewOfferStaffSignIn, _syncviewOpenStaffIdentity, _syncviewRequireStaffIdentity,
   _syncviewStaffCan, _syncviewStaffIdentityClear, _syncviewStaffIdentityForHeaders,
   _syncviewStaffIdentitySignature, _syncviewStaffRoleLabel, svIsRobotName
 } from './100-onboarding-staff-controls.js';
 import { _calRuntimeFlagClient, _syncviewEfHeaders, _writeUiPrincipalKey } from './120-calendar-flags-write-repair.js';
 import { _jsAttrArg, _svDraftClear, _svDraftNoteHtml, _svDraftRead, _svDraftSave } from './131-core-html.js';
+import { _calIsoOf } from './132-calendar-dates-ids.js';
 import { _svSkel } from './133-core-loading-skeletons.js';
 import { _kasperFallbackToReview, _kasperGotoTab, _kasperSetTabCount, _kasperState } from './305-core-kasper-shared.js';
     function _ptoClearValidation(errorId, controlIds) {
@@ -125,9 +126,13 @@ import { _kasperFallbackToReview, _kasperGotoTab, _kasperSetTabCount, _kasperSta
         if (!_ptoFlagPromise) _ptoSetFlagPromise(_ptoFetchFlagOnce().then(_ptoSubscribeFlag).catch(() => null));
         return _ptoFlagPromise;
     }
+    let _ptoDayRead = '';   // the day the overview on screen was read
     function _ptoRefreshFlagOnResume() {
         try { if (document.visibilityState === 'hidden') return; } catch (e) {}
         _ptoFetchFlagOnce();
+        // Open since an earlier day: who is away today, and the balances, are read again. What was being filled in stays.
+        const day = _calIsoOf(new Date());
+        if (_ptoDayRead && _ptoDayRead !== day && _ptoState.overview && !_ptoState.loading && document.getElementById('ptoRoot')) _ptoLoadOverview(true);
     }
     window.addEventListener('focus', _ptoRefreshFlagOnResume);
     document.addEventListener('visibilitychange', _ptoRefreshFlagOnResume);
@@ -353,6 +358,7 @@ import { _kasperFallbackToReview, _kasperGotoTab, _kasperSetTabCount, _kasperSta
             const overview = await _ptoApi('overview', 'GET');
             if (generation !== _ptoOverviewGeneration) return;
             _ptoState.overview = overview;
+            _ptoDayRead = _calIsoOf(new Date());
             _ptoState.writeOutcomeUnknown = false;
             const asOf = _ptoDate(_ptoState.overview && _ptoState.overview.as_of_date);
             if (asOf) {
@@ -949,6 +955,53 @@ import { _kasperFallbackToReview, _kasperGotoTab, _kasperSetTabCount, _kasperSta
             old.after(...nodes.slice(n + 1));
         }
     }
+    /* What an admin is typing on this page: the decision notes and the three forms. Every change reloads the page's
+       data and draws it again, so it is read before and put back after. The form that was just sent starts empty. */
+    function _ptoAdminKeepTyped(sentForm) {
+        if (_ptoPhone()) return;   // the new phone interface keeps them itself (_ptoForms, svpKeep), also over a reload
+        const page = document.querySelector('#kasperContent .pto-admin');
+        if (!page || _ptoAdminState.typed) return;
+        const kept = { notes: {}, fields: [], endTouched: sentForm !== 'ptoLog' && _ptoAdminState.logEndTouched, focus: '' };
+        page.querySelectorAll('[data-pto-request-id]').forEach(card => {
+            const note = card.querySelector('[data-pto-decision-note]');
+            if (note && note.value) kept.notes[card.getAttribute('data-pto-request-id')] = note.value;
+        });
+        ['ptoLog', 'ptoAdjust', 'ptoAdmin'].filter(form => form !== sentForm).forEach(form => {
+            page.querySelectorAll('form input[id^="' + form + '"]').forEach(el => {
+                kept.fields.push({ id: el.id, value: el.value, checked: el.checked, label: el.dataset.label, tone: el.dataset.tone });
+            });
+        });
+        const active = document.activeElement;
+        if (active && page.contains(active) && active.matches('form input[id]')) kept.focus = active.id;
+        _ptoAdminState.typed = kept;
+    }
+    function _ptoAdminPutBackTyped() {
+        const kept = _ptoAdminState.typed;
+        if (!kept) return;
+        _ptoAdminState.typed = null;
+        document.querySelectorAll('#kasperContent [data-pto-request-id]').forEach(card => {
+            const note = card.querySelector('[data-pto-decision-note]'), text = kept.notes[card.getAttribute('data-pto-request-id')];
+            if (note && text) note.value = text;
+        });
+        kept.fields.forEach(field => {
+            const el = document.getElementById(field.id);
+            if (!el) return;
+            const menu = document.getElementById(field.id + 'Menu');
+            if (menu) {
+                // A person or type that is no longer offered stays unchosen.
+                const option = [...menu.querySelectorAll('[data-sv-select-option]')].find(item => item.getAttribute('data-value') === field.value);
+                if (option && field.value && field.value !== el.value) _svSelectShow(field.id, field.value, field.label, field.tone);
+                return;
+            }
+            el.value = field.value;
+            if (el.type === 'checkbox') el.checked = field.checked;
+            if (el.type === 'date') _svSyncDateControl(field.id);
+            if (el.type === 'number') _svSyncStepper(field.id);
+        });
+        _ptoAdminState.logEndTouched = kept.endTouched;
+        const focus = kept.focus && document.getElementById(kept.focus);
+        if (focus) focus.focus({ preventScroll: true });
+    }
     function _ptoRenderAdmin() {
         const root = document.getElementById('kasperContent');
         if (!root || typeof _kasperState === 'undefined' || _kasperState.tab !== 'time-off') return;
@@ -960,6 +1013,7 @@ import { _kasperFallbackToReview, _kasperGotoTab, _kasperSetTabCount, _kasperSta
             return;
         }
         if (_ptoPhone() && _ptoAdminState.loading && !_ptoAdminState.overview && root.querySelector('.pto-admin-grid')) return;   // read again after a save: the page stays as it is, someone may be typing in it
+        _ptoAdminKeepTyped('');
         if (_ptoAdminState.loading && !_ptoAdminState.overview) { root.innerHTML = _ptoAdminSkeletonHtml('Loading Time Off approvals'); return; }
         if (_ptoAdminState.error && !_ptoAdminState.overview) {
             root.innerHTML = window.svpOldFail?.('Time off requests did not open', 'onclick="_ptoLoadAdmin(true)"', _ptoAdminState.error) || '<div class="pto-admin-card"><div class="pto-signin"><strong>Could not load Time Off</strong><span>' + _ptoEsc(_ptoAdminState.error) + '</span><button class="pto-refresh" type="button" onclick="_ptoLoadAdmin(true)">Try again</button></div></div>';
@@ -977,7 +1031,8 @@ import { _kasperFallbackToReview, _kasperGotoTab, _kasperSetTabCount, _kasperSta
         for (const id in failed) if (!pending.some(row => String(row.id) === id)) delete failed[id];
         const failedHtml = row => { const f = failed[row.id]; return !f ? '' : '<div class="pto-notice" role="alert"><span>' + _ptoEsc(f.words) + '</span>' + (f.again ? '<button type="button" onclick="_ptoAdminDecide(' + _jsAttrArg(row.id) + ',\'' + f.decision + '\',this)">Try again</button>' : '') + '</div>'; };
         _kasperSetTabCount('time-off', pending.length);
-        const queue = pending.length ? pending.map(row => '<article class="pto-request-card type-' + _svTone(row.type === 'floating_holiday' ? 'floating' : row.type) + '" data-pto-request-id="' + _ptoAttr(row.id) + '"><div class="pto-request-top"><div><div class="pto-request-name">' + _ptoEsc(row.member_name || row.name || 'Team member') + '</div><div class="pto-request-meta">' + _ptoTypePill(row.type) + '<span>' + _ptoSpan(row) + ' · ' + _ptoDays(row.days) + '</span></div></div>' + _ptoStatusHtml(row.status || 'pending') + '</div>' + (row.note ? '<div class="pto-request-note">' + _ptoEsc(row.note) + '</div>' : '') + failedHtml(row) + '<div class="pto-decision"><input type="text" maxlength="1000" data-pto-decision-note' + _ptoAnswerNote(row.id) + ' placeholder="' + _ptoWord('Add a note', 'Decision note') + ' (optional)" aria-label="Decision note for ' + _ptoAttr(row.member_name || row.name || 'request') + '"><button class="approve" type="button"' + (writeLocked || _ptoGoing.has(String(row.id)) ? ' disabled' : '') + ' onclick="_ptoAdminDecide(' + _jsAttrArg(row.id) + ',\'approved\',this)">Approve</button><button class="deny" type="button"' + (writeLocked || _ptoGoing.has(String(row.id)) ? ' disabled' : '') + ' onclick="_ptoAdminDecide(' + _jsAttrArg(row.id) + ',\'denied\',this)">Deny</button></div></article>').join('') : '<div class="pto-empty">No pending requests.</div>';
+        const calEvents = _ptoCalEvents(overview);
+        const queue = pending.length ? pending.map(row => '<article class="pto-request-card type-' + _svTone(row.type === 'floating_holiday' ? 'floating' : row.type) + '" data-pto-request-id="' + _ptoAttr(row.id) + '"><div class="pto-request-top"><div><div class="pto-request-name">' + _ptoEsc(row.member_name || row.name || 'Team member') + '</div><div class="pto-request-meta">' + _ptoTypePill(row.type) + '<span>' + _ptoSpan(row) + ' · ' + _ptoDays(row.days) + '</span>' + _ptoRequestContextHtml(row, overview, calEvents) + '</div></div>' + _ptoStatusHtml(row.status || 'pending') + '</div>' + (row.note ? '<div class="pto-request-note">' + _ptoEsc(row.note) + '</div>' : '') + failedHtml(row) + '<div class="pto-decision"><input type="text" maxlength="1000" data-pto-decision-note' + _ptoAnswerNote(row.id) + ' placeholder="' + _ptoWord('Add a note', 'Decision note') + ' (optional)" aria-label="Decision note for ' + _ptoAttr(row.member_name || row.name || 'request') + '"><button class="approve" type="button"' + (writeLocked || _ptoGoing.has(String(row.id)) ? ' disabled' : '') + ' onclick="_ptoAdminDecide(' + _jsAttrArg(row.id) + ',\'approved\',this)">Approve</button><button class="deny" type="button"' + (writeLocked || _ptoGoing.has(String(row.id)) ? ' disabled' : '') + ' onclick="_ptoAdminDecide(' + _jsAttrArg(row.id) + ',\'denied\',this)">Deny</button></div></article>').join('') : '<div class="pto-empty">No pending requests.</div>';
         const upcomingRows = upcoming.length ? upcoming.map(row => '<div class="pto-upcoming-row"><div><strong>' + _ptoEsc(row.member_name || row.name || 'Team member') + '</strong><div class="pto-request-meta">' + _ptoTypePill(row.type) + '<span>' + _ptoSpan(row) + ' · ' + _ptoDays(row.days) + '</span></div></div><button class="pto-row-btn" type="button"' + (writeLocked ? ' disabled' : '') + ' onclick="_ptoAdminCancel(' + _jsAttrArg(row.id) + ',this)">Cancel leave</button></div>').join('') : '<div class="pto-empty">No upcoming approved leave.</div>';
         const covers = _ptoAdminCovers(overview);
         const coverHtml = covers.length ? '<div class="pto-admin-section-break"><div><div class="pto-admin-title">Who covers</div><div class="pto-admin-sub" data-say>On those days the person you pick also sees their clients on Today, in the client menu and in Messages. It ends by itself.</div></div></div><div class="pto-upcoming-list">' + covers.map(row => _ptoCoverRowHtml(row, overview, writeLocked)).join('') + '</div>' : '';
@@ -1020,11 +1075,35 @@ import { _kasperFallbackToReview, _kasperGotoTab, _kasperSetTabCount, _kasperSta
             + '<section class="pto-admin-card"><div class="pto-admin-title-row">' + _svExplainLabel('member-setup', _ptoWord('Who can ask for time off', 'Member setup'), 'The start date is private. Enabling PTO lets this person view balances and submit requests.', 'pto-admin-title') + '</div><div class="pto-admin-sub">Set a confirmed contractor\'s private PTO start date.</div><form class="pto-admin-form" onsubmit="_ptoAdminSetMember(event)" oninput="_ptoClearValidation(\'ptoAdminMemberError\', \'ptoAdminMemberBtn ptoAdminStartBtn\')" onchange="_ptoClearValidation(\'ptoAdminMemberError\', \'ptoAdminMemberBtn ptoAdminStartBtn\')"><div class="pto-field"><label for="ptoAdminMemberBtn">Team member</label>' + _svSelectHtml('ptoAdminMember', memberItems, typed.ptoAdminMember || '', 'Choose member', { onchange: '_ptoAdminPickMember(this.value)' }) + '</div><div class="pto-field"><label for="ptoAdminStartBtn">' + _ptoWord('Start date', 'PTO start date') + '</label>' + _svDateHtml('ptoAdminStart', typed.ptoAdminStart || '', { required: true, today: asOf, max: asOf }) + '</div><label class="pto-check"><input id="ptoAdminEnabled" type="checkbox"' + (typed.ptoAdminEnabled ? ' checked' : '') + '> ' + _svExplainLabel('pto-enabled', _ptoWord('Can ask for time off', 'PTO enabled'), 'Lets this person view balances and submit Time Off requests.') + '</label><button class="pto-submit" type="submit"' + (writeLocked ? ' disabled' : '') + '>Save member</button><div class="pto-form-error" id="ptoAdminMemberError" role="alert"></div></form></section>'
             + '</div></div>';
         if (_ptoPhone()) _ptoDrawAround(root, html); else root.innerHTML = html;
+        _ptoAdminPutBackTyped();
         _ptoLogSync(false);
         if (_ptoPhone()) {
             root.firstElementChild.oninput = root.firstElementChild.onchange = _ptoFormTyped;
             Object.keys(PTO_FORMS).forEach(_ptoFormShow);
         }
+    }
+    /* Beside the dates of a request (Sidney, 25 Dec 2026): the days left and who else is away then, so an approval needs
+       no scrolling. The server counts the days at the request's first day, as it does when an approval is saved; an
+       older server sends none, and then nothing is said about them. */
+    function _ptoRequestContextHtml(row, overview, events) {
+        const parts = [];
+        if (row.available != null) {
+            const left = _ptoNumber(row.available), after = left - _ptoNumber(row.days);
+            const kind = { wellness: 'wellness ', sick: 'sick ', floating_holiday: 'floating holiday ' }[row.type] || '';
+            const count = value => String(Math.round(value * 100) / 100);
+            parts.push(count(left) + ' ' + kind + (left === 1 ? 'day' : 'days') + ' left, ' + (after < 0 ? 'not enough for this' : count(after) + ' after this'));
+        }
+        const name = value => String(value || '').trim().toLowerCase();
+        const away = events.filter(event => (event.member_id ? event.member_id !== String(row.member_id) : name(event.name) !== name(row.member_name))
+            && !svIsRobotName(event.name)).map(event => {
+            const from = event.start > row.start_date ? event.start : row.start_date, to = event.end < row.end_date ? event.end : row.end_date;
+            if (to < from || !_ptoCountRequestDays(from, to, overview.holidays)) return '';
+            const day = iso => _ptoFmtDate(iso, { month: 'short', day: 'numeric' });
+            const when = from === row.start_date && to === row.end_date ? '' : ' ' + (from === to ? day(from) : day(from) + ' to ' + day(to));
+            return event.name + when + (event.status === 'pending' ? ' (asked, not approved)' : '');
+        }).filter(Boolean);
+        parts.push(away.length ? 'Also away: ' + away.slice(0, 3).join(', ') + (away.length > 3 ? ' and ' + (away.length - 3) + ' more' : '') : 'Nobody else away');
+        return parts.map(part => '<span data-pto-context>' + _ptoEsc(part) + '</span>').join('');
     }
     /* ── Who covers (Sidney, 23 Dec 2026) ─────────────────────────────────
        One line per approved leave of someone who runs clients, until it is
@@ -1248,6 +1327,7 @@ import { _kasperFallbackToReview, _kasperGotoTab, _kasperSetTabCount, _kasperSta
             await _ptoApi('log', 'POST', payload);
             _ptoAdminState.lastLog = last;
             _ptoShowToast('Time off logged');
+            _ptoAdminKeepTyped('ptoLog');
             _ptoInvalidateOverviewCaches();
             await _ptoLoadAdmin(true);
             const done = document.querySelector('#ptoLogCard .pto-log-done button');
@@ -1781,6 +1861,7 @@ import { _kasperFallbackToReview, _kasperGotoTab, _kasperSetTabCount, _kasperSta
         _ptoCalFocusDate(_ptoIso(target));
     }
     function _ptoCalResetView() {
+        _ptoAdminState.typed = null;
         _ptoAdminState.month = null;
         _ptoAdminState.monthInitialized = false;
         _ptoAdminState.calView = 'month';
@@ -1921,6 +2002,7 @@ import { _kasperFallbackToReview, _kasperGotoTab, _kasperSetTabCount, _kasperSta
         try {
             await _ptoApi('set_start_date', 'POST', payload);
             _ptoShowToast('PTO member saved');
+            _ptoAdminKeepTyped('ptoAdmin');
             _ptoInvalidateOverviewCaches();
             await _ptoLoadAdmin(true);
         } catch (error) {
@@ -1960,6 +2042,7 @@ import { _kasperFallbackToReview, _kasperGotoTab, _kasperSetTabCount, _kasperSta
         try {
             await _ptoApi('adjust', 'POST', payload);
             _ptoShowToast('Balance adjustment added');
+            _ptoAdminKeepTyped('ptoAdjust');
             _ptoInvalidateOverviewCaches();
             await _ptoLoadAdmin(true);
         } catch (error) {
