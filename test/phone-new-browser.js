@@ -1758,14 +1758,16 @@ function ok(c, m) { if (!c) { failures.push(m); console.error('FAIL  ' + m); } e
 
   // LEADS: a note whose answer never came is looked for before it is sent again, and typing goes on while the person is drawn again.
   {
-    const p = await S.newPage(), notes = []; let lose = false, blind = false, slow = 0, n = 0; p.on('pageerror', (e) => errs.push(String(e && e.message || e)));
+    const p = await S.newPage(), notes = [], runs = []; let lose = false, blind = false, slow = 0, n = 0; p.on('pageerror', (e) => errs.push(String(e && e.message || e)));
     const url = /functions\/v1\/crm-leads/, cors = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*' };
     const person = { id: 'lead1', display_name: 'Made Up Lead', stage: 'new', state_version: 1, created_at: '2026-12-01T10:00:00Z', external_ids: {} };
     const leads = async (route) => {
       const r = route.request(); if (r.method() === 'OPTIONS') return route.fulfill({ status: 204, headers: cors });
       const b = r.postDataJSON() || {}; let out = { ok: true, people: [person], due_people: [], calls_passed: [], sends_today: [], sequences: [], n8n: [], sources: [], rows: [] };
       if (b.action === 'note') { notes.push({ id: 'n' + (++n), kind: 'note', actor: 'Browser Staff', detail: { text: b.note }, occurred_at: '2026-12-20T10:00:00Z' }); person.state_version++; out = { ok: true, person }; if (lose) { lose = false; return route.abort(); } }
-      if (b.action === 'get') { if (slow) await sleep(slow); if (blind && notes.length) return route.abort(); out = { ok: true, person, events: [...notes].reverse(), enrolments: [] }; }
+      if (b.action === 'get') { if (slow) await sleep(slow); if (blind && notes.length) return route.abort(); out = { ok: true, person, events: [...notes].reverse(), enrolments: runs }; }
+      if (b.action === 'enrolment' && b.op === 'pause') return undefined;   // no answer
+      if (b.action === 'enrolment') { runs[0].status = 'stopped'; out = { ok: true, enrolment: runs[0] }; }
       return route.fulfill({ status: 200, contentType: 'application/json', headers: cors, body: JSON.stringify(out) }).catch(() => {});
     };
     await S.ctx.route(url, leads);
@@ -1779,7 +1781,32 @@ function ok(c, m) { if (!c) { failures.push(m); console.error('FAIL  ' + m); } e
     ok(notes.length === 1 && kept === typed && !/not added|not saved|no internet/i.test(first.replace(/maybe not (added|saved)/ig, '')), `a note whose answer was lost keeps its words, says truly that it is not known, and a second press does not add it twice (${[notes.length, kept, first]})`);
     await open(); blind = false; await p.evaluate(() => { _crmOpenPerson('lead1'); }); await sleep(1200);
     ok(notes.length === 1 && !await box() && /added/.test(await say()), `after the app was closed the note is found, and its words are let go of (${[notes.length, await box(), await say()]})`);
+    runs.push({ id: 'e1', person_id: 'lead1', sequence_id: 'q1', status: 'active', paused: false, sent_step_keys: [], skipped_step_keys: [] }); await open(); await sleep(800);
+    const press = (words) => p.locator('.crm-enrol button').filter({ hasText: words }).click(); await press('Pause'); await sleep(200);
+    const off = await p.evaluate(() => [...document.querySelectorAll('.crm-enrol button')].map((b) => b.innerText + (b.disabled ? ' off' : '')).join()); await press('Stop'); await sleep(900);
+    ok(off === 'Pause off,Stop' && runs[0].status === 'stopped' && /Stopped/.test(await say()), `Stop on a lead's automation goes out while Pause still waits for its answer (${[off, runs[0].status, await say()]})`);
     await S.ctx.unroute(url, leads); await p.close();
+  }
+
+  // HIRING: a button whose press got lost while somebody else changed the application is not "Saved"; one that did arrive is.
+  {
+    const p = await S.newPage(); let drop = true, tries = 0; p.on('pageerror', (e) => errs.push(String(e && e.message || e)));
+    const url = /functions\/v1\/hiring-applications/, cors = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*' };
+    const a = { id: '11111111-1111-4111-8111-111111111111', name: 'Made Up Applicant', email: 'made.up@example.invalid', status: 'new', role_slug: 'client-success-content-manager', state_version: 1, submitted_at: '2026-12-01T10:00:00Z', answers: [], invites_enabled: true, invite_state: null, invite_preview: { recipient: 'made.up@example.invalid', subject: 'Interview', body: 'Hello' } };
+    const hiring = async (route) => {
+      const r = route.request(); if (r.method() === 'OPTIONS') return route.fulfill({ status: 204, headers: cors });
+      const b = r.postDataJSON() || {}; let out = { ok: true, applications: [a], application: a };
+      if (b.action === 'queue_invite') { tries++; a.state_version++; if (!drop) { a.invite_state = 'queued'; a.status = 'reviewing'; } return route.abort(); }   // drop: only a colleague's change is in
+      return route.fulfill({ status: 200, contentType: 'application/json', headers: cors, body: JSON.stringify(out) }).catch(() => {});
+    };
+    await S.ctx.route(url, hiring);
+    await p.addInitScript(() => localStorage.setItem('sv-phone-ui', 'new')); await p.setViewportSize({ width: 390, height: 844 }); await S.openCalendar(p); await sleep(700);
+    await p.evaluate(async () => { navTo('kasper'); await new Promise((r) => setTimeout(r, 900)); _kasperGotoTab('hiring-process'); }); await sleep(1300);
+    await p.getByText('Made Up Applicant').filter({ visible: true }).first().click(); await sleep(900);
+    const press = async () => { await p.getByText('Send interview invite', { exact: true }).filter({ visible: true }).click(); await sleep(1300); return p.evaluate(() => [...document.querySelectorAll('#hpDetailBody .hp-action-status, #hpDetailBody .hp-error')].map((e) => e.innerText).join(' ')); };
+    const lost = await press(); drop = false; const kept = await press();
+    ok(tries === 2 && /Not saved\. This application changed meanwhile/.test(lost) && /queued/.test(kept) && !/ot saved/.test(kept), `an invitation that got lost while the application changed is not called saved, one that arrived is (${[tries, lost, kept]})`);
+    await S.ctx.unroute(url, hiring); await p.close();
   }
 
   ok(!errs.length, 'no page errors (' + errs.slice(0, 3).join(' | ') + ')');

@@ -100,7 +100,12 @@ import { svpCan } from './450-phone-menu.js';
     const _svpOldGone = e => _svpOldOff() || /load failed|failed to fetch|networkerror|network request|offline|internet|aborted|timed? ?out/i.test(String(e?.message || e || ''));
     window.svpNoNet = e => !window.svPhoneNew?.() || !_svpOldGone(e) ? '' : _svpOldOff() ? 'No internet. Try again when you are back online.' : 'No answer came. Try again in a moment.';
     // Sent, and no sure answer came back: it may be saved all the same. Without internet nothing left the phone.
-    window.svpUnsure = e => !!window.svPhoneNew?.() && !_svpOldOff() && (_svpOldGone(e) || /^http[ _](408|5\d\d)$/i.test(String(e?.message || e || '').trim()));
+    // But a connection that went away after the last tap, or a save that waited until its time was up, did leave it.
+    let _svpOffAt = -1, _svpOldTap = 0;
+    window.addEventListener('offline', () => { _svpOffAt = Date.now(); });
+    for (const kind of ['pointerdown', 'keydown']) document.addEventListener(kind, () => { _svpOldTap = Date.now(); }, true);
+    const _svpOldLeft = e => !_svpOldOff() || _svpOffAt > _svpOldTap || /connection was lost|aborted|timed? ?out/i.test(String(e?.message || e || ''));
+    window.svpUnsure = e => !!window.svPhoneNew?.() && _svpOldLeft(e) && (_svpOldGone(e) || /^http[ _](408|5\d\d)$/i.test(String(e?.message || e || '').trim()));
     // A save that did not land, on an old page: what the server said when that is a sentence, never its code.
     window.svpNotSaved = (e, done = 'saved') => {
         const said = String(e?.message || e || '').trim(), words = !window.svPhoneNew?.() ? '' : window.svpUnsure(e) ? 'Maybe not saved. Tap the button again to check.' : _svpOldGone(e) ? 'Not saved. You have no internet.' : /^[A-Z][^_{}<>]* [^_{}<>]+$/.test(said) ? 'Not saved. ' + said.replace(/[.\s]*$/, '.') : 'Not saved. Try again in a moment.';
