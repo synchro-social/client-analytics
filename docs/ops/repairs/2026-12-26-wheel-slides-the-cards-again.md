@@ -10,3 +10,6 @@
   the wheel still scrolls the page up and down, as since 31 Oct.
 - Guards: `test/calendar-sheet-return-browser.js` (part 7, mixed cards at five window sizes with a real wheel). It passes on the
   version before #291 and fails on #291. Undo: revert the merge.
+- Also here: `test/samples-client-never-lost-browser.js` failed on this change and, run four at a time, on main too. It gave the page a
+  fixed 0.6 s to notice a cut line; on a busy machine the line was back first. It now waits until the page says the answer is kept.
+  Left: its "offline" part can still time out on a click when four copies share one machine (on main too); not looked into.
