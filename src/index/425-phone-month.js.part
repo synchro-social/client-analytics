@@ -235,7 +235,7 @@ import { svpOnClient, svpPickFirst } from './450-phone-menu.js';
         if (say) { if (host._key !== say) { host._key = say; host.innerHTML = `<div class="svp-calsay">${C.client ? `<div class="svp-say">${say}</div>` : say}</div>`; } return; }
         if (S.root !== root || S.key !== key) {
             // Midnight went by with the app open: who stood on today's month, week or day moves on with it, who had gone to another stays there.
-            const was = S.root === root && S.key === C.client + '|' + S.today ? S.today : '', first = iso => iso.slice(0, 8) + '01', gone = (at, then) => was && at !== then, day = gone(S.month, first(was)) || gone(S.day, was);
+            const was = S.root === root && S.key === C.client + '|' + S.today ? S.today : '', first = iso => iso.slice(0, 8) + '01', gone = (at, then) => was && at !== then, day = gone(S.month, first(was)) || gone(S.day, was) && first(S.day) === first(today);
             Object.assign(S, { root, key, today, month: gone(S.month, first(was)) ? S.month : first(today), week: gone(S.week, _calIsoMondayOf(was)) ? S.week : _calIsoMondayOf(today), ...(day ? {} : { day: '', set: false }), seen: gone(S.week, _calIsoMondayOf(was)) });
         }
         S.by = new Map();

@@ -12,7 +12,7 @@ import { _arxOpen } from './186-archived-restore.js';
 import { _prodOpenTeamView, _prodSetView } from './250-production-controls-data.js';
 import { _isClientLink } from './260-production-refresh-boot.js';
 import { _sxrCopyShareLink, _sxrToggleSelectMode, sxrState } from './270-samples-model.js';
-import { SVP_MON, _svpRoute, svpEsc, svpHang, svpHead, svpIcon, svpOn, svpPost, svpPull, svpRoot, svpSay, svpSettle, svpSheet } from './410-phone-base.js';
+import { SVP_MON, _svpRoute, svpEsc, svpGoAdmin, svpHang, svpHead, svpIcon, svpOn, svpPost, svpPull, svpRoot, svpSay, svpSettle, svpSheet } from './410-phone-base.js';
 import { svpSaidWhy, svpTrouble } from './413-phone-unsaved.js';
 import { svpHold, svpRowHtml } from './432-phone-more.js';
 import { svpCan } from './450-phone-menu.js';
@@ -52,12 +52,22 @@ import { svpCan } from './450-phone-menu.js';
         return () => {
             const shut = () => form.querySelector('.cal-import-x, #staffIdentityCancel')?.click();
             const typed = [...form.querySelectorAll('textarea, input:not([type=hidden]):not([type=checkbox]):not([type=file])')].some(f => f.value !== f.defaultValue);
-            if (typed && !form.dataset.asks) _svpOldLeave(shut); else shut();
+            if (typed && !form.dataset.asks) _svpOldLeave(shut, form); else shut();
         };
     }
     // One question before typed words go, the same for every box.
-    const _svpOldLeave = shut => showConfirm('Close without saving?', 'What you typed here is not saved yet.', shut, 'Close it', null, null, { label: 'Keep typing', run() {} });
+    function _svpOldLeave(shut, box) {
+        showConfirm('Close without saving?', 'What you typed here is not saved yet.', shut, 'Close it', null, null, { label: 'Keep typing', run() {} });
+        // Saved meanwhile and the box gone: nothing is left to ask.
+        const look = setInterval(() => {
+            const asks = document.querySelector('.confirm-overlay.active'), gone = !_svpOldSeen(box);
+            if (asks && !gone) return;
+            clearInterval(look);
+            if (asks) dismissConfirm();
+        }, 100);
+    }
     window.svpOldLeave = _svpOldLeave;
+    window.svpOldLook = _svpOldLook;   // a part that opens without a tap (329)
     function _svpOldLook() {
         if (_svpOldStep || !window.svPhoneNew?.() || !_svpOldTop()) return;
         const step = how => {
@@ -108,7 +118,7 @@ import { svpCan } from './450-phone-menu.js';
         artifact: 'The finished work has no link yet. Add the link first, then ask for approval again.', storage: 'This phone has no room left to keep your change. Make some room, then try again.',
         wait: 'The server did not answer. Try again in a moment.', repair: 'Refresh the app and look at the post before you try again.' };
     window.svpHear.push((kind, d) => {
-        if (kind === 'notsaved') { svpSay(d.words, 'Try again', d.again, 8000); return true; }
+        if (kind === 'notsaved') { svpSay(d.words, d.label || 'Try again', () => { d.again(); if (d.at && !(document.documentElement.getAttribute('data-sv-page') === 'kasper' && _svpOldSeen(document.getElementById('caBody')))) svpGoAdmin(d.at); }, 8000); return true; }
         if (kind !== 'refused') return false;
         const gone = _svpOldGone(d.code), may = gone || !d.status || d.kind !== 'storage' && (d.status >= 500 || d.status === 429) || d.kind === 'wait';
         const here = d.surface === 'calendar' && d.operation !== 'comment' && document.documentElement.classList.contains('svp-own') && svpPost(d.card);

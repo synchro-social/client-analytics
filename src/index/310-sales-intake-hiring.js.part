@@ -1,6 +1,6 @@
 import { svBusyHtml, svBusyText, showConfirm, showToast } from './040-shared-briefs.js';
 import { _writeUiRecordSaveFailure, _writeUiTrackSave } from './120-calendar-flags-write-repair.js';
-import { CAL_SUPABASE_URL, _obEsc, _obPost, _syncviewRequireStaffIdentity } from './100-onboarding-staff-controls.js';
+import { CAL_SUPABASE_URL, _obEsc, _obPost, _syncviewRequireStaffIdentity, _syncviewStaffIdentityLoad } from './100-onboarding-staff-controls.js';
 import { _syncviewEfHeaders } from './120-calendar-flags-write-repair.js';
 import { _calEsc } from './131-core-html.js';
 import { _kasperRenderSalesIntake } from './321-kasper-dashboard-replies.js';
@@ -1216,6 +1216,7 @@ import { _svWait } from './133-core-loading-skeletons.js';
         if (!document.getElementById('siForm')) try { now = JSON.parse(localStorage.getItem(SI_DRAFT_KEY)) || {}; } catch (e) {}
         return ['client_name', 'client_email'].every(k => String(now[k] || '').trim().toLowerCase() === d[k].toLowerCase());
     }
+    const _siWho = () => { const id = _syncviewStaffIdentityLoad(); return String(id && id.member && id.member.id || ''); };
     function _siSubmit(again) {
         if (_siSending) return;
         const err = document.getElementById('siErr');
@@ -1245,7 +1246,7 @@ import { _svWait } from './133-core-loading-skeletons.js';
                 preview_sign_url: preview.sign_url
             })
         } : { submission };
-        const own = !!window.svPhoneNew?.();
+        const own = !!window.svPhoneNew?.(), who = own && _siWho(), tell = words => { if (!own || who === _siWho()) showToast(words); };   // a client's name is not for whoever holds the phone after a sign-out
         _siSending = preview ? 'existing' : 'new';
         _siSendError = '';
         _siSendOf = d;
@@ -1258,18 +1259,18 @@ import { _svWait } from './133-core-loading-skeletons.js';
                 _siUnsureKeep(d, []);
                 if (own && !_siHolds(d)) {   // somebody else is typed there by now
                     _siPaintSending();
-                    showToast(resp && resp.already_sent ? 'The intake for ' + submission.client_name + ' had already gone out. It was not sent twice.' : 'Intake sent for ' + submission.client_name);
+                    tell(resp && resp.already_sent ? 'The intake for ' + submission.client_name + ' had already gone out. It was not sent twice.' : 'Intake sent for ' + submission.client_name);
                     return;
                 }
                 _siAgreementPreview = null;
                 if (resp && resp.already_sent && resp.print && resp.print !== plan.print) {
                     _siSendError = 'An earlier version of this agreement had already gone out, so nothing was sent now. You changed the form since. To send this version too, press Create agreement & send.';
                     _siPaintSending();
-                    if (!document.getElementById('siErr')) showToast('Sales Intake: an earlier version had already gone out, so nothing was sent now.');
+                    if (!document.getElementById('siErr')) tell('Sales Intake: an earlier version had already gone out, so nothing was sent now.');
                     return;
                 }
                 _siDropDraft();
-                if (!(own ? _siSeen('siForm') : document.getElementById('siCard'))) showToast(resp && resp.already_sent ? 'The intake for ' + submission.client_name + ' had already gone out. It was not sent twice.' : 'Intake sent for ' + submission.client_name);
+                if (!(own ? _siSeen('siForm') : document.getElementById('siCard'))) tell(resp && resp.already_sent ? 'The intake for ' + submission.client_name + ' had already gone out. It was not sent twice.' : 'Intake sent for ' + submission.client_name);
                 _siShowDone(submission, resp || {});
             })
             .catch(e => {
@@ -1288,8 +1289,8 @@ import { _svWait } from './133-core-loading-skeletons.js';
                 _siSendError = dead ? 'The first try failed and nothing reached the client. Press Create agreement & send to try again.'
                     : notSent ? 'Could not send the intake (' + why + '). Nothing was lost: your answers are saved in this browser. Try again in a minute.' : '';
                 _siPaintSending();
-                if (own) { if (!_siSeen('siErr')) showToast(notSent || dead ? 'The sales intake for ' + submission.client_name + ' was not sent' : 'The sales intake may not have been sent. Open Sales intake to check.'); return; }
-                if (!document.getElementById('siErr')) showToast('Sales Intake: the agreement was not confirmed. Open the form to see why.');
+                if (own) { if (!_siSeen('siErr')) tell(notSent || dead ? 'The sales intake for ' + submission.client_name + ' was not sent' : 'The sales intake may not have been sent. Open Sales intake to check.'); return; }
+                if (!document.getElementById('siErr')) tell('Sales Intake: the agreement was not confirmed. Open the form to see why.');
             });
     }
 

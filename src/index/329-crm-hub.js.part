@@ -371,7 +371,7 @@ import { _calEsc, _calEscAttr } from './131-core-html.js';
         }
 
         // ── the words around the picture ──
-        function showSide(html) { side.hidden = !html; side.innerHTML = html ? (own ? '<button type="button" class="crm-hub-shut" data-hub-shut>Back</button>' : '') + html : ''; side.scrollTop = 0; size(); }
+        function showSide(html) { side.hidden = !html; side.innerHTML = html ? (own ? '<button type="button" class="crm-hub-shut" data-hub-shut>Back</button>' : '') + html : ''; side.scrollTop = 0; size(); if (html && own) setTimeout(() => window.svpOldLook?.(), 0); }   // the phone's Back closes it, also when no tap opened it
         function chrome() {
             if (one) {
                 const months = Math.round((one.to - one.from) / 30.4), long = months < 1 ? 'under a month' : months + (months === 1 ? ' month' : ' months');
@@ -390,7 +390,7 @@ import { _calEsc, _calEscAttr } from './131-core-html.js';
                 $('crmHubKey').className = K.manager ? 'is-on' : '';
                 $('crmHubKey').innerHTML = one ? '' : now.map(m => '<button type="button" data-hub-manager="' + _calEscAttr(m) + '" aria-pressed="' + (K.manager === m) + '"><i style="background:var(--hub-' + ofManager(m) + ')" aria-hidden="true"></i>' + _calEsc(m) + '</button>').join('');
             }
-            canvas.className = timeView ? 'is-time' : ''; if (own && one) canvas.style.touchAction = 'pan-y';   // up and down is the page's
+            canvas.className = timeView ? 'is-time' : '';
             canvas.setAttribute('aria-label', view === 'paths' ? 'Every lead, from where they came from to how far they got' : one ? 'Timeline of ' + one.name : 'Timeline of every client');
         }
         const ranges = () => host.querySelectorAll('[data-hub-range]').forEach(b => b.setAttribute('aria-pressed', String(T.range === Number(b.dataset.hubRange))));
@@ -430,10 +430,16 @@ import { _calEsc, _calEscAttr } from './131-core-html.js';
         }, { passive: false });
         const pointers = new Map(); let dragged = 0, pinch = 0;
         /* A finger on the new phone goes one way at a time, up and down the list or through time, and the list runs on when it lets go. */
-        let way = '', pace = 0, paceAt = 0;
+        let way = '', pace = 0, paceAt = 0, running = 0, stopped = false;
+        /* Sideways the page is longer than the screen: up the page goes first and then the list, down the list first. Says how far the page went. */
+        function slip(d) {
+            const page = document.scrollingElement, from = page.scrollTop, up = d < 0 ? Math.min(0, T.y + d) : d;
+            if (up) page.scrollTop += up;
+            const went = page.scrollTop - from; T.y += d - (d < 0 ? up : went); return went;
+        }
         function runOn() {
-            const id = ++anim; let last = performance.now();
-            const step = now => { if (id !== anim || stop.signal.aborted) return; const ms = Math.min(40, now - last), y = T.y; last = now; T.y -= pace * ms; pace *= Math.pow(0.997, ms); render(); if (Math.abs(pace) > 0.03 && (T.y !== y || !ms)) requestAnimationFrame(step); };
+            const id = running = ++anim; let last = performance.now();
+            const step = now => { if (id !== anim || stop.signal.aborted) return; const ms = Math.min(40, now - last), y = T.y; last = now; const went = slip(-pace * ms); pace *= Math.pow(0.997, ms); render(); if (Math.abs(pace) > 0.03 && (T.y !== y || went || !ms)) requestAnimationFrame(step); else running = 0; };
             requestAnimationFrame(step);
         }
         const hideTip = () => { tip.hidden = true; tapped = false; };
@@ -442,7 +448,7 @@ import { _calEsc, _calEscAttr } from './131-core-html.js';
             tip.innerHTML = html; const w = tip.offsetWidth, h = tip.offsetHeight;
             tip.style.left = Math.max(4, x + 18 + w > W ? x - w - 14 : x + 18) + 'px'; tip.style.top = Math.max(4, Math.min(H - h - 6, y + 16)) + 'px';
         }
-        on(canvas, 'pointerdown', e => { if (e.pointerType === 'mouse' && e.button !== 0) return; if (picked >= 0) { picked = -1; chrome(); } if (tapped) hideTip(); try { canvas.setPointerCapture(e.pointerId); } catch (err) {} pointers.set(e.pointerId, [e.offsetX, e.offsetY]); mx = e.offsetX; my = e.offsetY; pinch = 0; way = ''; if (own) anim++; if (pointers.size === 1) dragged = 0; });
+        on(canvas, 'pointerdown', e => { if (e.pointerType === 'mouse' && e.button !== 0) return; if (picked >= 0) { picked = -1; chrome(); } if (tapped) hideTip(); try { canvas.setPointerCapture(e.pointerId); } catch (err) {} pointers.set(e.pointerId, [e.offsetX, e.offsetY]); mx = e.offsetX; my = e.offsetY; pinch = 0; way = ''; if (pointers.size === 1) { dragged = 0; stopped = !!running; running = 0; } if (own) anim++; });
         on(canvas, 'pointermove', e => {
             const was = pointers.get(e.pointerId); mx = e.offsetX; my = e.offsetY; hover = null;
             if (was && timeView) {
@@ -453,7 +459,7 @@ import { _calEsc, _calEscAttr } from './131-core-html.js';
                     const dx = mx - was[0], dy = my - was[1]; dragged = Math.max(dragged, Math.abs(dx) + Math.abs(dy));
                     if (dragged > 4) {
                         if (own && !way) way = Math.abs(dx) > Math.abs(dy) || one ? 'x' : 'y';
-                        if (way !== 'x') T.y -= dy; if (dx && way !== 'y') pan(-dx / perDay()); else draw(); canvas.classList.add('is-drag'); pointers.set(e.pointerId, [mx, my]);
+                        let went = 0; if (way === 'y') went = slip(-dy); else if (way !== 'x') T.y -= dy; if (dx && way !== 'y') pan(-dx / perDay()); else draw(); canvas.classList.add('is-drag'); pointers.set(e.pointerId, [mx, my + went]);
                         if (way === 'y') { const now = performance.now(), v = dy / Math.max(1, now - paceAt); pace = now - paceAt > 80 ? 0 : pace * 0.4 + v * 0.6; paceAt = now; mx = my = -1; }
                     }
                 }
@@ -470,7 +476,7 @@ import { _calEsc, _calEscAttr } from './131-core-html.js';
         }
         const lift = e => {
             const was = pointers.delete(e.pointerId), touch = e.pointerType !== 'mouse', x = mx, y = my; pinch = 0; canvas.classList.remove('is-drag');
-            if (e.type === 'pointerup' && was && dragged <= 4) {
+            if (e.type === 'pointerup' && was && dragged <= 4 && !stopped) {   // a tap that only stopped the running list opens nobody
                 render(); const h = hitAt(); hideTip(); mx = my = -1;
                 if (h && h.client) { opts.go('client:' + h.client.key); return; }
                 if (h && h.lead) person(h.lead); else if (h && h.group) focus(K.group && K.group.name === h.group.name ? null : h.group); else if (view === 'paths' && K.lead) unpick();
@@ -516,7 +522,9 @@ import { _calEsc, _calEscAttr } from './131-core-html.js';
             const frame = host.querySelector('.crm-hub'); if (!frame) return;
             const room = window.innerHeight - frame.getBoundingClientRect().top - window.scrollY;
             // On the new phone it ends over the bar, so the page itself has nothing to scroll and every finger is for the picture.
-            frame.style.height = (own ? Math.max(one ? 450 : 330, room - (parseFloat(getComputedStyle(document.getElementById('mainWrap')).paddingBottom) || 90) + 24) : Math.max(window.innerHeight < 560 ? 300 : 460, room)) + 'px';
+            const free = own && room - (parseFloat(getComputedStyle(document.getElementById('mainWrap')).paddingBottom) || 90) + 24, least = one ? 450 : 320;
+            if (own && (one || !timeView)) canvas.style.touchAction = one || free < least ? 'pan-y' : '';   // up and down is the page's
+            frame.style.height = (own ? Math.max(least, free) : Math.max(window.innerHeight < 560 ? 300 : 460, room)) + 'px';
             const r = $('crmHubDraw').getBoundingClientRect(); if (r.width < 10) return;
             W = r.width; H = r.height; dpr = Math.min(2, window.devicePixelRatio || 1); canvas.width = W * dpr; canvas.height = H * dpr; CH = own && H < 300 ? 92 : HUB_CHART; LX = own && !one ? 0 : W < 700 ? 112 : 176;   // the new phone writes a name over its bar, so both have the whole width
             if (view === 'paths') layout(); render();

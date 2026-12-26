@@ -479,6 +479,10 @@
         html.sv-phone-new body #crmPage .crm-seg { border-radius: var(--svp-r) !important; background: var(--svp-card) !important; }
         html.sv-phone-new body #crmPage .crm-seg button { min-height: 44px; border-radius: 11px !important; font-size: 15px !important; }
         html.sv-phone-new body #crmPage .crm-sub { font-size: 15px !important; }
+        html.sv-phone-new body #crmPage .crm-looks { align-self: stretch; display: grid; grid-template-columns: 1fr 1fr; border-radius: var(--svp-r); background: var(--svp-card); }   /* Visual or List */
+        html.sv-phone-new body #crmPage .crm-looks button { justify-content: center; min-height: 44px; border-radius: 11px; font-size: 15px; font-weight: 600; color: var(--svp-soft); }
+        html.sv-phone-new body #crmPage .crm-looks button[aria-pressed=true] { background: var(--svp-lift); color: var(--svp-ink); }
+        html.sv-phone-new body #crmPage .crm-agenda .crm-row-main { min-height: 44px; }
         html.sv-phone-new body #crmPage .crm-lead:not(.crm-cl-row) { gap: 3px 12px; padding: 14px 0; border-radius: 0; background: none !important; border-bottom: 1px solid var(--svp-line); }
         html.sv-phone-new body #crmPage .crm-lead-name { font-size: 17px; font-weight: 700; line-height: 1.35; overflow: visible; white-space: normal; overflow-wrap: anywhere; }
         html.sv-phone-new body #crmPage .crm-lead > :is(span, div):not(.crm-lead-name), html.sv-phone-new body #crmPage .crm-lead > * > *, html.sv-phone-new body #crmPage .crm-due { font-size: 14px; }
@@ -1168,6 +1172,8 @@
         html.sv-phone-new body #crmPage .crm-tile-fact b { font-size: 26px; line-height: 34px; color: var(--svp-ink); }
         html.sv-phone-new body #crmPage .crm-tile-fact .crm-fact-skel { width: 118px; height: 20px; border-radius: 8px; opacity: 1; }
         html.sv-phone-new body #crmPage .crm-sad { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 0 0 8px; }
+        html.sv-phone-new body #crmPage :is(.crm-old, .crm-stale) { display: flex; align-items: center; gap: 12px; margin: 0 0 8px; font-size: 15px; line-height: 1.35; color: var(--svp-soft); }   /* the last list, and why */
+        html.sv-phone-new body #crmPage .crm-old button { flex: none; min-height: 44px; margin-left: auto; padding: 0 0 0 8px; color: var(--svp-ink); font-size: 15px; font-weight: 700; text-decoration: none; }
         html.sv-phone-new body #crmPage .crm-sad p { margin: 0; font-size: 16px; color: var(--svp-ink); }
         html.sv-phone-new body #crmPage .crm-sad button { flex: none; min-height: 44px; padding: 0 0 0 10px; border: 0; background: none; color: var(--svp-ink); font: 700 16px/1.2 'Plus Jakarta Sans', system-ui, sans-serif; }
         html.sv-phone-new body #crmPage :is(.crm-tile, .crm-home-tile, .crm-auto-tile, #crmToday .crm-row.crm-agenda):is(:hover, :active) { filter: none !important; transform: none !important; box-shadow: none !important; }   /* a finger that rests there made the grey white */
