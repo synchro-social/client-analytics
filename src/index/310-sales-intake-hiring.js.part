@@ -1024,7 +1024,8 @@ import { _svWait } from './133-core-loading-skeletons.js';
     /* A client must not get two agreements and two invoices (26 Dec 2026). So each send is written down before it goes and
        crossed out when its answer is sure. What still stands may have gone out (no answer, a server error, a page closed
        halfway): the form for that client says so for 30 days. The next press carries the same send id, and the receiver
-       (n8n "Sales Intake, Submit") makes nothing for an id it has seen: it says what became of the first send. Where the
+       (n8n "Sales Intake, Submit") makes nothing for an id it has seen: it says what became of the first send, and which
+       words it carried (send_print), since several tries can be out under one id. Where the
        same id can't be used (a previewed agreement that was changed since), the page asks before it sends. */
     let _siUnsureHere = null;   // when the browser keeps nothing
     function _siUnsureList() {
@@ -1193,6 +1194,7 @@ import { _svWait } from './133-core-loading-skeletons.js';
         }
         err.style.display = 'none';
         submission.send_id = plan.send;
+        submission.send_print = plan.print;
         // Draft is only cleared on success — a failed webhook keeps everything
         // typed so Kasper can just hit the button again (onboarding-form rule).
         const payload = preview ? {
@@ -1207,17 +1209,16 @@ import { _svWait } from './133-core-loading-skeletons.js';
         _siSendError = '';
         _siPaintSending();
         const before = _siUnsureList().filter(_siSameClient(d)), offline = navigator.onLine === false;
-        _siUnsureKeep(d, [{ email: _siLower(d.client_email), name: _siLower(d.client_name), at: Date.now(), send: plan.send, print: plan.print, preview }]);
-        const changed = plan.same && plan.first.print !== plan.print;
+        _siUnsureKeep(d, [{ email: _siLower(d.client_email), name: _siLower(d.client_name), at: Date.now(), send: plan.send, preview }]);
         _obPost(SALES_INTAKE_SUBMIT_URL, payload, 45000)
             .then(resp => {
                 _siSending = '';
                 _siUnsureKeep(d, []);
                 _siAgreementPreview = null;
-                if (resp && resp.already_sent && changed) {
-                    _siSendError = 'The first version of this agreement had already gone out, so nothing was sent now. You changed the form since. To send this version too, press Create agreement & send.';
+                if (resp && resp.already_sent && resp.print && resp.print !== plan.print) {
+                    _siSendError = 'An earlier version of this agreement had already gone out, so nothing was sent now. You changed the form since. To send this version too, press Create agreement & send.';
                     _siPaintSending();
-                    if (!document.getElementById('siErr')) showToast('Sales Intake: the first version had already gone out, so nothing was sent now.');
+                    if (!document.getElementById('siErr')) showToast('Sales Intake: an earlier version had already gone out, so nothing was sent now.');
                     return;
                 }
                 _siDropDraft();
@@ -1256,7 +1257,7 @@ import { _svWait } from './133-core-loading-skeletons.js';
         card.innerHTML = '<div class="si-done-ico">✓</div><h2>' + (before ? 'It had already gone out' : 'Intake sent') + '</h2>' +
             '<p>' + (!before ? 'The agreement is being created and ' + _obEsc(s.client_email) + ' gets one email with the signing link and the invoice.'
                 : resp.status === 'email_sent' ? 'The first try went through and ' + _obEsc(s.client_email) + ' got one email with the signing link and the invoice. Nothing was sent twice.'
-                : 'The agreement was made the first time, so it was not made twice. The email to ' + _obEsc(s.client_email) + ' is not confirmed yet: Sidney gets a Slack message when it goes out, or if it fails.') + '</p>' +
+                : 'The agreement was made the first time, so it was not made twice. The email to ' + _obEsc(s.client_email) + ' is not confirmed yet: ask Sidney, who gets a Slack message when it goes out.') + '</p>' +
             '<div class="si-done-summary">' +
             row('Client', _obEsc(s.client_name)) +
             row('Billing', _obEsc(s.billing_display_label || SI_BILLING_LABELS[s.billing_type] || s.billing_type)) +

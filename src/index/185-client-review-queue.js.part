@@ -542,23 +542,36 @@ import { _isClientLink } from './260-production-refresh-boot.js';
     /* The same link open in two pages shares one list of waiting answers. When the other page took an answer out of it,
        sent or refused, this page kept saying it was still waiting, for good (26 Dec 2026). Its part shows what the server
        holds now. True while the server cannot be asked. */
-    const _crqTakenElsewhere = () => [..._crqRun.held.values()].filter(e => !_crqGet(e.pid, e.comp) && !_crqRun.inflight.has(e.pid + '|' + e.comp));
+    // Nothing is taken while the link is being checked again (a page brought back by the Back button has no client yet).
+    const _crqTakenElsewhere = () => !calState.client ? [] : [..._crqRun.held.values()].filter(e => !_crqGet(e.pid, e.comp) && !_crqRun.inflight.has(e.pid + '|' + e.comp));
     async function _crqSettleElsewhere() {
         for (const entry of _crqTakenElsewhere()) {
             const comps = _crqComps(entry), key = entry.pid + '|' + entry.comp;
             let row;
-            try { row = await _crqReadServerRow(entry); } catch (e) { return true; }
+            const words = () => comps.some(c => _crqRowNotes(row, c).some(n => n && n.id === entry.actionId));
+            try {
+                row = await _crqReadServerRow(entry);
+                // A change the server would not take as one: the other page takes it out first, and then sends its words as a note.
+                if (row && entry.kind !== 'approve' && !words()) {
+                    await new Promise(done => setTimeout(done, 5000));
+                    row = await _crqReadServerRow(entry);
+                }
+            } catch (e) { return true; }
             if (!_crqTakenElsewhere().includes(entry)) continue;   // answered again meanwhile
             const post = _crqPost(entry);
             _crqSaving(entry, false);
             if (entry.kind === 'approve') {
-                const landed = !!row && comps.every(c => _crqNorm(row[c + '_status']) === _crqNorm((entry.edits || {})[c + '_status']));
+                // Approved, or approved and moved on since. A rewritten caption counts by its words.
+                const edits = entry.edits || {}, stamp = c => 'client_' + c + '_approved_at';
+                const landed = !!row && (entry.keepStatus || comps.every(c => _crqNorm(row[c + '_status']) === _crqNorm(edits[c + '_status'])
+                    || Date.parse(row[stamp(c)]) >= Date.parse(edits[stamp(c)]))) && (!entry.note || _crqHasEdit(entry, row));
                 if (landed && post) Object.assign(post, row);
                 else if (!landed) _crqUnapply(entry, row);
                 // A trial card's answer is on its version, not here.
-                if (!landed && !entry.trial) row ? _crqTellChanged(entry) : _crqTellGone(entry);
+                // A caption that could not go in goes to the team from the other page.
+                if (!landed && !entry.trial && !(row && entry.note)) row ? _crqTellChanged(entry) : _crqTellGone(entry);
             } else {
-                const landed = !!row && comps.some(c => _crqRowNotes(row, c).some(n => n && n.id === entry.actionId));
+                const landed = !!row && words();
                 delete _calReviewState.sendingNotes[key];
                 if (post && row) comps.forEach(c => {
                     Object.assign(post, { [c + '_status']: row[c + '_status'], [c + '_status_at']: row[c + '_status_at'] });

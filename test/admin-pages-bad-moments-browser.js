@@ -57,8 +57,11 @@ const ok = (value, message) => { if (value) console.log('  ok  ' + message); els
         if (st.intake === 'lost') return route.abort();
         if (st.intake === 'refuse') return reply({ error: 'bad' }, 400);
         const seen = st.made.get(id);
-        if (seen) return seen === 'failed' ? reply({ ok: false }, 410) : seen === 'submitted' ? reply({ ok: false }, 409) : reply({ ok: true, already_sent: true, status: seen });
-        st.made.set(id, st.becomes || 'email_sent');
+        if (seen) {
+          if (st.intake === 'drop') return route.abort();
+          return seen.status === 'failed' ? reply({ ok: false }, 410) : seen.status === 'submitted' ? reply({ ok: false }, 409) : reply({ ok: true, already_sent: true, ...seen });
+        }
+        st.made.set(id, { status: st.becomes || 'email_sent', print: body.submission.preview_id ? '' : body.submission.send_print });
         if (st.intake === 'wait') await new Promise(done => { st.release = done; });
         if (st.intake === 'drop') return route.abort();
         return reply({ ok: true, contract_id: 'made-up' });
@@ -149,9 +152,16 @@ const ok = (value, message) => { if (value) console.log('  ok  ' + message); els
 
     await fresh(); st.intake = 'drop'; await press(); n = made();
     await page.fill('[data-si="deliverables"]', 'Other work'); st.intake = 'ok'; await press();
-    ok(made() === n && /first version of this agreement had already gone out/.test(await says1()) && await page.inputValue('[data-si="deliverables"]') === 'Other work', '1: a changed form is told that the first version went, and keeps what was typed: ' + await says1());
+    ok(made() === n && /earlier version of this agreement had already gone out/.test(await says1()) && await page.inputValue('[data-si="deliverables"]') === 'Other work', '1: a changed form is told that the first version went, and keeps what was typed: ' + await says1());
     await press();
     ok(made() === n + 1 && /Intake sent/.test(await says1()), '1: and the next press sends the new version');
+
+    // Two tries without an answer, the form changed in between: only the receiver knows which one went.
+    for (const first of ['drop', 'lost']) {
+      await fresh(); st.intake = first; await press(); await page.fill('[data-si="deliverables"]', 'Other work');
+      st.intake = 'drop'; await press(); n = made(); st.intake = 'ok'; await press();
+      ok(made() === n && (first === 'drop' ? /earlier version/.test(await says1()) : /It had already gone out/.test(await says1())), `1: two lost answers, ${first === 'drop' ? 'the old words went: it says so and keeps the new ones' : 'the new words went: nothing left to send'}`);
+    }
 
     await fresh(); st.intake = 'drop'; st.becomes = 'failed'; await press(); n = made();
     st.becomes = ''; st.intake = 'ok'; await press();

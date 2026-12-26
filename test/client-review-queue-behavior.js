@@ -102,7 +102,8 @@ function sandbox(opts) {
             return { ok: true, json: async () => (o.serverRow ? [o.serverRow] : []) };
         },
         _calMintCommentId: () => 'm' + (++log.mints),
-        setTimeout: () => 0, clearTimeout: () => {},
+        // A retry never fires by itself here; the short wait inside one check does, after whatever happens meanwhile.
+        setTimeout: (fn, ms) => { if (ms === 5000) { if (o.meanwhile) o.meanwhile(); fn(); } return 0; }, clearTimeout: () => {},
     };
     const names = Object.keys(env);
     const api = new Function(...names, src + '\nreturn { _calCrqAfterLoad, _calCrqBegin, _calCrqChecked, _calCrqDone, _calCrqEdit, _calCrqFailed, _calCrqKeeps, _calCrqOwn, _calCrqResolve, _calCrqResend, _calCrqSendEdit, _calCrqWordsLanded, _calCrqWarm, _calCrqWords, _crqLeave, _crqMine, _crqRun };')
@@ -151,6 +152,43 @@ const DAY = 24 * 60 * 60 * 1000;
         await a.api._calCrqResend();
         t(!a.env._calReviewState.saving['p1|caption'] && a.post.caption_status === 'Tweaks Needed' && a.post.caption_comments.length === 1 && !a.log.notes.length,
             'two pages: a change the other page sent is on the part here too, with its words');
+    }
+    for (const [what, row, meanwhile, told] of [
+        ['a change that arrived as a note a moment later', { caption_status: 'Approved' }, o => { o.serverRow = { caption_status: 'Approved', caption_tweaks: JSON.stringify([{ id: 'a1', body: 'shorter' }]) }; }, 0],
+        ['a change that never arrived', { caption_status: 'Approved' }, null, 1]]) {
+        const storage = memStorage(), a = sandbox({ storage, serverRow: row, meanwhile: meanwhile && (() => meanwhile(a.o)) });
+        a.api._calCrqBegin('request', 'p1', 'caption', { body: 'shorter', actionId: 'a1' });
+        a.api._calCrqFailed('p1', 'caption', 'Failed to fetch');
+        storage.setItem('sv-client-review-queue-v1', '{}');
+        await a.api._calCrqResend();
+        t(a.log.notes.length === told && !a.env._calReviewState.saving['p1|caption'], 'two pages: ' + what + (told ? ' is told' : ' is not called lost'));
+    }
+    {   // The part was approved, and the team moved it on before this page looked.
+        const storage = memStorage(), at = '2026-12-26T01:00:00.000Z', a = sandbox({ storage, serverRow: { caption_status: 'Scheduled', client_caption_approved_at: at } });
+        a.api._calCrqBegin('approve', 'p1', 'caption', Object.assign({}, approveData, { edits: Object.assign({}, approveData.edits, { client_caption_approved_at: at }) }));
+        a.api._calCrqFailed('p1', 'caption', 'Failed to fetch');
+        storage.setItem('sv-client-review-queue-v1', '{}');
+        await a.api._calCrqResend();
+        t(!a.log.notes.length && a.post.caption_status === 'Scheduled', 'two pages: an approval that landed and was scheduled since is not called lost');
+    }
+    {   // A rewritten caption counts by its words, not by the status alone.
+        for (const [words, kept] of [['Mine', true], ['Theirs', false]]) {
+            const storage = memStorage(), a = sandbox({ storage, post: { caption: 'Old' }, serverRow: { caption_status: 'In Progress', caption: words } });
+            const entry = { kind: 'approve', keepStatus: true, pid: 'p1', comp: 'caption|n1', on: 'caption', note: { id: 'n1' }, edits: { caption: 'Mine' }, prev: { caption: 'Old' }, at: Date.now() };
+            a.api._crqRun.held.set('p1|caption|n1', entry);
+            a.post.caption = 'Mine';
+            await a.api._calCrqResend();
+            t(a.post.caption === words && !a.log.notes.length, 'two pages: a rewritten caption ' + (kept ? 'that is on the card stays' : 'that is not on the card is not shown as if it were'));
+        }
+    }
+    {   // Back from another site: the page has no client until its link is checked again.
+        const storage = memStorage(), a = sandbox({ storage });
+        a.api._calCrqBegin('approve', 'p1', 'caption', approveData);
+        a.api._calCrqFailed('p1', 'caption', 'Failed to fetch');
+        a.env.calState.client = null;
+        storage.setItem('sv-client-review-queue-v1', '{}');
+        await a.api._calCrqResend();
+        t(!a.log.notes.length && !a.log.fetches, 'without a client nothing is settled and nothing is told');
     }
     // 1a. A save the 20 s timeout ended is a connection failure too: held and re-sent after the server row is read, never "refused"
     {

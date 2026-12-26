@@ -525,7 +525,7 @@ import { _kasperCalCachePrune } from './305-core-kasper-shared.js';
         _linearIntakeArrivedHere = ids;
         try { localStorage.setItem(NATIVE_INTAKE_ARRIVED_KEY, JSON.stringify(ids)); } catch (e) {}
     }
-    /* This page's last Submit that got no answer: { request_id, signature }. Create Post keeps its own on its window. */
+    /* This page's last Submit that got no answer: { request_id, words }. Create Post keeps its own on its window. */
     let _linearLastTry = null;
     /* What was typed, without what the page fills in by itself (the plan link, the slug, empty video cards at the end). */
     function _linearFormWords(form) {
@@ -534,6 +534,7 @@ import { _kasperCalCachePrune } from './305-core-kasper-shared.js';
         while (videos.length && videos[videos.length - 1].every(x => !x)) videos.pop();
         return JSON.stringify([form && form.client, form && form.generalDrive, form && form.notes].map(x => String(x || '').trim()).concat(videos));
     }
+    const _linearTryWords = (mode, form) => mode + '|' + _linearFormWords(form);
     function _linearSubmitDone() {
         _linearLastTry = null;
         window.__svUnsavedUpload = false;
@@ -1519,6 +1520,12 @@ import { _kasperCalCachePrune } from './305-core-kasper-shared.js';
             status.textContent = _linearIntakeTooLargeMessage(mode, intakeItemCount);
             return;
         }
+        const words = _linearTryWords(mode, saveLinearForm());
+        // After a refresh this page does not remember its last try. The saved one is it, when it holds this same form: the
+        // page may be sending it by itself right now, and then it is gone by the time this press gets its turn.
+        const waiting = pendingNativeIntake && String(pendingNativeIntake.payload && pendingNativeIntake.payload.surface || '') === 'submission'
+            && pendingNativeIntake.context && _linearTryWords(pendingNativeIntake.context.mode, pendingNativeIntake.context.form) === words;
+        const lastTry = _linearLastTry || (waiting ? { request_id: _linearIntakeJobId(pendingNativeIntake), words } : null);
         const signature = JSON.stringify({
             mode, client_slug: client.slug, title, description, videos,
             actor_id: identity && identity.member && identity.member.id
@@ -1550,13 +1557,14 @@ import { _kasperCalCachePrune } from './305-core-kasper-shared.js';
             }, heldSnapshot && {
                 request_id: heldSnapshot.hold.request_id,
                 source_edited_at: heldSnapshot.hold.source_edited_at
-            }, _linearLastTry));
+            }, lastTry));
             // The native pending job now durably owns the same preallocated
             // identity. Remove only the exact hold version we consumed.
             if (heldSnapshot) _linearCompareRemove(LINEAR_INTAKE_HOLD_KEY, heldSnapshot.raw);
         } catch (error) {
-            if (error && error.code === 'native_intake_memory_committed' && _linearLastTry) {
-                const again = _linearLastTry.signature === signature;
+            if (error && error.code === 'native_intake_memory_committed' && lastTry) {
+                // By what was typed: the due dates move on at midnight, and the plan link may only be known later.
+                const again = lastTry.words === words;
                 _linearLastTry = null;
                 // Exactly what arrived already: that is what this press asked for.
                 if (again) { _linearSubmitDone(); navTo('linear'); return; }
@@ -1596,7 +1604,7 @@ import { _kasperCalCachePrune } from './305-core-kasper-shared.js';
         let nativeResult = pending.result || null;
         try {
             if (pending.memory_only === true) pending.attempted = true;
-            else _linearLastTry = { request_id: _linearIntakeJobId(pending), signature };
+            else _linearLastTry = { request_id: _linearIntakeJobId(pending), words };
             const result = pending.memory_only === true
                 ? await _linearIntakeWithLock(() => _runNativeIntakeJob(pending))
                 : await _resumeNativeIntakeJob('submit', pending);

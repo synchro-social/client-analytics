@@ -28,7 +28,7 @@ ok(/_calPriorStatus\[k\] = post\[k\]/.test(retry), 'a second failure rolls back 
 const refuse = (cal.match(/function _calRefuseLostIntent\(post\) \{[\s\S]*?\n    \}\n/) || [''])[0];
 ok(/showNotify\('Nothing was sent'/.test(refuse) && /You chose ' \+ label/.test(refuse), 'the refusal names what the person chose');
 ok(!/_calFlushCardSave|_calUpsertFetch/.test(refuse), 'the refusal path cannot send');
-ok(/function _calKeepFailedIntent/.test(cal) && /_calKeepFailedIntent\(cur, edits, madeBy, signedOut\);/.test(cal), 'the failed save keeps the change where it rolls the field back');
+ok(/function _calKeepFailedIntent/.test(cal) && /_calKeepFailedIntent\(cur, _calIntentWithout\(edits, Object\.keys\(_calPendingEdits\[realId\] \|\| \{\}\)\), madeBy, signedOut\);/.test(cal), 'the failed save keeps the change where it rolls the field back');
 ok(/CAL_FAILED_INTENT_MAX_AGE_MS = 6 \* 60 \* 60 \* 1000/.test(cal), 'a kept change older than 6 hours is not trusted');
 ok(/delete wirePost\._calFailedIntent;/.test(cal) && /delete wirePost\._calFailedIntentLabel;/.test(cal), 'the kept change is stripped from the whole-card payload');
 ok(/_calSupersedeFailedIntent\(post, edits\);/.test(cal), 'a newer save of the same field drops the older kept change');

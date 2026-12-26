@@ -48,6 +48,7 @@ async function harness(browser, port, { staff } = {}) {
       if (body.operation === 'intake_create') {
         net.intake.push(body);
         if (net.drop) return route.abort('failed');
+        if (net.slow) await net.slow;
         return route.fulfill({ status: 201, contentType: 'application/json', body: JSON.stringify({
           ok: true, native_committed: true, mirror_pending: false, batch: { id: 'batch-' + body.request_id },
           items: body.items.map((item, item_index) => ({ item_index, id: 'd-' + item_index + '-' + body.request_id, team: item.team, card_id: item.card_id })),
@@ -348,7 +349,7 @@ async function getStuck(page, net, port) {
     }
     // 11. The first send loses its line and the app sends it again by itself: the form it came from is done, so the next
     //     press cannot make the work twice (26 Dec 2026). A form changed since then stays, and is told about the first one.
-    for (const staff of [false, true]) for (const how of ['line back', 'refresh', 'changed since', 'another tab']) {
+    for (const staff of [false, true]) for (const how of ['line back', 'refresh', 'pressed while it goes', 'changed since', 'another tab']) {
       const at = (staff ? 'Submit' : 'upload link') + ', ' + how;
       const { context, page, net, errors } = await harness(browser, port, { staff });
       const show = async () => {
@@ -372,7 +373,16 @@ async function getStuck(page, net, port) {
         await context.close(); continue;
       }
       if (how === 'changed since') await page.locator('#vid_main_1').fill('https://drive.invalid/second');
-      if (how === 'refresh') { await page.reload(); await show(); }
+      if (how === 'pressed while it goes') {
+        let go; net.slow = new Promise(done => { go = done; });
+        await page.reload(); await show();
+        await page.waitForSelector('#vid_main_1');
+        for (let i = 0; i < 100 && net.intake.length < 2; i++) await page.waitForTimeout(100);
+        check(net.intake.length === 2 && await page.inputValue('#vid_main_1') === 'https://drive.invalid/first', at + ': after a refresh the page sends it by itself, slowly, and still shows the form');
+        await page.evaluate(() => { document.getElementById('linearMakeThumbnail').checked = false; document.getElementById('linearSubmitBtn').click(); });
+        await page.waitForTimeout(500);
+        go(); net.slow = null;
+      } else if (how === 'refresh') { await page.reload(); await show(); }
       else await page.evaluate(() => window.dispatchEvent(new Event('online')));
       await page.waitForFunction(() => !_linearIntakeRead(), null, { timeout: 15000 }).catch(() => {});
       await page.waitForTimeout(700);
