@@ -10,7 +10,7 @@ Found by walking SyncView as somebody back after a week or more off, with every 
   - On a client link one press on a Month arrow was kept for good, so the next visit, weeks later, opened that old month.
 - **Fixed:** when the tab is looked at again on a later day, a page standing on the then current month or week moves to
   the new one. A month or week somebody had gone to stays. Today reads the client list and covers again when they are
-  older than 10 minutes, and keeps the old answer if that read fails. Time Off reads again on a later day. A client's
+  older than 5 minutes, and keeps the old answer if that read fails. Time Off reads again on a later day. A client's
   month and week are now kept for the visit only: a refresh keeps them, the next visit starts on the current month.
 - **New, "Day went by" on Today (Sidney's yes, 25 Dec):** a post whose day passed and that never went out was on no list.
   It now has the first ring: the last 30 days (35 posts on the day it was built; older ones were let go of long ago),

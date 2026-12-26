@@ -149,29 +149,31 @@ import { svCardPostRetry, svCardsNotOut, svNotOutWords, svPostStillGoes } from '
         return new Set((await Promise.all(reads)).flat().map(r => r.raw_issue_parent_id));
     }
     let _tdyRosterReading = null;   // one roster read in flight, shared
-    /* Who runs which client, and who covers for whom, change while a tab stays open. Read once per page, a person back from
-       a week away kept the client list and the covers of the day the tab was opened. Today's own read asks again when the
-       answer is this old; until the new one is here, and if it fails, the old one stands. */
-    const TDY_ROSTER_MS = 10 * 60 * 1000;
-    let _tdyRosterAt = 0;
     /* The "also sees" grants that came with Today's own roster read (rule 6
        in 098-smm-clients); null until Today has read them. Other tabs load the
        roster without them, so their copy alone is not enough here. */
     let _tdyAlsoSees = null;
     let _tdyCovers = [];   // who covers for whom these days (rule 7), from the same read
-    function _tdyRoster(renew) {
-        const have = _srpState.managersLoaded && !!_tdyAlsoSees;
-        if (have && renew && Date.now() - _tdyRosterAt > TDY_ROSTER_MS && !_tdyRosterReading) {
-            _tdyRosterReading = _tdyRosterRead().then(fresh => fresh || _srpState.managers).finally(() => { _tdyRosterReading = null; });
+    /* A client can change account manager while pages stay open for days, so the list is read again once it is five
+       minutes old (the age SyncLinear's own manager line uses). A read that fails keeps the list that is there. */
+    const TDY_ROSTER_MS = 5 * 60 * 1000;
+    let _tdyRosterAsked = 0, _tdyRosterGot = 0;   // a slow older read must not replace a newer one
+    let _tdyRosterAt = 0;   // when it was read; 0 = not by this page
+    const _tdyRosterOld = () => !!_tdyRosterAt && Date.now() - _tdyRosterAt >= TDY_ROSTER_MS;
+    const _tdyRosterKept = () => _srpState.managersLoaded && _tdyAlsoSees ? _srpState.managers : null;
+    function _tdyRoster(again) {
+        const kept = _tdyRosterKept();
+        if (kept && !again && !_tdyRosterOld()) return Promise.resolve(kept);
+        if (!_tdyRosterReading || again) {
+            const p = _tdyRosterRead().then(list => list || _tdyRosterKept()).finally(() => { if (_tdyRosterReading === p) _tdyRosterReading = null; });
+            _tdyRosterReading = p;
         }
-        if (have && _tdyRosterReading) return _tdyRosterReading;
-        if (_srpState.managersLoaded && _tdyAlsoSees) return Promise.resolve(_srpState.managers);
-        if (!_tdyRosterReading) _tdyRosterReading = _tdyRosterRead().finally(() => { _tdyRosterReading = null; });
         return _tdyRosterReading;
     }
     async function _tdyRosterRead() {
         const ident = _syncviewStaffIdentityForHeaders();
         if (!ident || !ident.key) return null;
+        const turn = ++_tdyRosterAsked;
         try {
             const early = _tdyTakeEarly(SMM_WEEKLY_REPORTS_URL + '?action=options', true);
             let resp = null;
@@ -181,11 +183,13 @@ import { svCardPostRetry, svCardsNotOut, svNotOutWords, svPostStillGoes } from '
             });
             const data = await resp.json().catch(() => null);
             if (!resp.ok || !data || !Array.isArray(data.managers)) return null;
+            if (turn < _tdyRosterGot) return _srpState.managers;
+            _tdyRosterGot = turn;
             _srpState.managers = data.managers;
             _srpState.managersLoaded = true;
+            _tdyRosterAt = Date.now();
             _tdyAlsoSees = Array.isArray(data.also_sees) ? data.also_sees : [];
             _tdyCovers = Array.isArray(data.covers) ? data.covers : [];
-            _tdyRosterAt = Date.now();
             return data.managers;
         } catch (e) { return null; }
     }
@@ -371,7 +375,7 @@ import { svCardPostRetry, svCardsNotOut, svNotOutWords, svPostStillGoes } from '
         _tdyClientRows = null;   // one fresh read per load
         const clientsP = _tdyClients();
         if (!me.editor) {
-            _tdyRoster(true);   // start the roster read now; _tdyVisibleClients reuses it
+            _tdyRoster();   // start the roster read now; _tdyVisibleClients reuses it
             _tdyEmailReading = null; _tdyEmail(me);   // and the member's email, so the match does not wait for it
             // Start every read now; only the client filter waits on the roster.
             const today = _tdyIso(_tdyDays(0));
@@ -1272,6 +1276,7 @@ import { svCardPostRetry, svCardsNotOut, svNotOutWords, svPostStillGoes } from '
         tdyState.data = null; tdyState.who = ''; tdyState.error = ''; tdyState.skipped = [];
         _tdyClientRows = null;
         _tdyAlsoSees = null;
+        _tdyRosterAt = 0;
         _tdyCovers = [];
         _tdyNotOut = { who: '', at: 0, list: null };
         _tdyCacheClear();
