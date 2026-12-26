@@ -9,7 +9,7 @@ Shown to whoever the switch **`leads_hub_v1`** names (`{ "staff": [ids] }` or `{
 | `/crm` | Clients: one bar per client, with clients, money and videos on top | `?v=clients#leads` |
 | `/crm/client/<key>` | One client: managers, payments, videos, Instagram | `?v=client:<key>` |
 | `/crm/leads` | Lead paths: one line per lead | `?v=paths` |
-| `/crm/list` | The list of leads as it always was ("See as a list") | `?v=pipeline` |
+| `/crm/list` | The list of leads as it always was (the Visual and List switch above the numbers) | `?v=pipeline` |
 | `/crm/today`, `/crm/ads`, `/crm/report`, `/crm/automations`, `/crm/person/<id>` | The same pages as under `/leads` | `?v=today` and so on |
 
 `/leads` addresses keep working: `/leads` opens the lead paths, `/leads?v=today` opens Today.
@@ -45,6 +45,10 @@ say up to which day each was read, and the page names the one that is behind ("w
 paid for before, else by their email in Leads, else by name; one nobody can place counts in the month without a client. To place it, set
 `client` in its row: a kept client or package is never overwritten. Bank transfers are not seen; add them as a row (`source` says so).
 
+- "Today" is the day where the team is (`HOUSE_TIME_ZONE`), not in UTC: from 6 in the evening UTC is already in tomorrow.
+- A leaving day that is a guess is never before the last payment or posted video. A known one stays, whatever came after.
+- A won lead nobody linked to a client goes to the client with exactly the same name, if there is only one.
+- On a client's page "Since Sep 2025" under the total means: they were here before payments were recorded, so the total is not all of it.
 - A date that was estimated is marked (`start_known`, `end_known`): the bar fades out, or the words say "around".
 - A client added in SyncView appears by itself; one that is switched off ends on the day its row changed.
 - More than 20 posted cards on one day is an old batch typed in at once: they count as videos without a date.

@@ -1120,12 +1120,16 @@ Double click the video to fill the screen. Double click again to return to the s
 
 **Stages:** To contact, Contacted, Replied, Call 1 booked, No-show, Call 1 done, Call 2 done, Gone quiet, Won, Lost. Hover a stage name for its meaning.
 
+**Visual and List** (at `/crm` only, for whoever the switch `leads_hub_v1` names): the two buttons at the top centre of Leads, above the numbers, change between the lead paths and this list.
+
+**Search** also finds people by a typed email or phone number.
+
 **Changing a stage:** drag and drop between stages was removed. Change a stage on the person's page.
 
 **Person page:**
 - Opens from a row or a search result.
 - **Edit** changes the stage, next step, due date, **Source ad** (which ad or campaign the booking came from, free text) and **Cash collected** (dollars). If they were lost, you also pick why it didn't close (Price, Trust, Timing, Budget, No-show).
-- **Showed for the call** has one-tap **Yes** and **No** buttons, and **Outcome** has **Won**, **Lost**, **Follow-up** and **Pending**. Tap the chosen one again to clear it. They are always visible on the person page (no Edit needed), only admins see them like the rest of Leads, and they only record what happened: they do not move the stage, send anything or start or stop an automation (unlike Today's Showed / No-show buttons). Each change shows in the timeline. Sidney's good-lead and ad tags are the existing tags.
+- **Showed for the call** has one-tap **Yes** and **No** buttons, and **Outcome** has **Won**, **Lost**, **Follow-up** and **Pending**. Tap the chosen one again to clear it. They are always visible on the person page (no Edit needed), only admins see them like the rest of Leads, and they record what happened. For a call that has passed, **Yes** also moves the person to Call 1 done and **No** to No-show, which takes them off Today; changing a wrong answer moves them again. They send nothing and never add anyone to an automation (only No-show on Today does). Each change shows in the timeline. Sidney's good-lead and ad tags are the existing tags.
 - "What's happened" is the timeline. Use **Add a note** to write down what happened on a call or in a message.
 - Lists the automations they are in, with pause and resume, **Skip next**, **Stop**, and adding them to one.
 - "Also in Leads as" offers **Merge** for a same-name duplicate.
