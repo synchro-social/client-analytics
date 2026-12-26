@@ -27,9 +27,10 @@ export const SAME_DAY_IMPORT = 20;
 /* How far a lead got, as the page draws it. */
 export const HUB_STEPS = { to_contact: 0, contacted: 1, replied: 1, nurture: 1, call1_booked: 2, no_show: 3, call1_done: 4, call2_done: 4, won: 5 };
 /** A lost lead stays at the furthest step its history says it reached, as in the Report: a call that was booked and then
-    cancelled was still booked. A call day nobody marked is a booked call, not one that happened. */
+    cancelled was still booked. A call day nobody marked is a booked call, not one that happened. So does one who went quiet
+    (nurture): that is where most calls that did not close end up, and "Had a call" forgot them. */
 export function stepOf(person, events) {
-  if (person.stage !== 'lost') return HUB_STEPS[person.stage] == null ? 0 : HUB_STEPS[person.stage];
+  if (person.stage !== 'lost' && person.stage !== 'nurture') return HUB_STEPS[person.stage] == null ? 0 : HUB_STEPS[person.stage];
   if (person.call_showed === false) return 3;
   let far = person.call_showed === true ? 4 : person.call_at ? 2 : 1;
   for (const e of list(events)) {

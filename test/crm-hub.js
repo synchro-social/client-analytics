@@ -114,6 +114,8 @@ function ok(cond, msg) { assert.ok(cond, msg); passed++; }
 
   ok(h.stepOf({ stage: 'lost' }, [{ kind: 'stage_changed', detail: { to: 'call1_done' } }]) === 4 && h.stepOf({ stage: 'lost' }, [{ kind: 'call_outcome', detail: { outcome: 'no_show' } }]) === 3 && h.stepOf({ stage: 'lost', call_at: '2026-06-01' }) === 2 && h.stepOf({ stage: 'lost' }, [{ kind: 'stage_changed', detail: { to: 'won' } }]) === 4,
     'lost: the history says how far, and a call day alone is only a booked call');
+  ok(h.stepOf({ stage: 'nurture', call_showed: true }) === 4 && h.stepOf({ stage: 'nurture', call_showed: false }) === 3 && h.stepOf({ stage: 'nurture' }, booked) === 2 && h.stepOf({ stage: 'nurture' }) === 1,
+    'gone quiet: the call they had still counts, as in the Report');
   const post = (name, d, more) => Object.assign({ client: 'v', name, scheduled_date: d }, more), past = [client('v', 'Client V', { active: false })];
   const vids = (facts, posts) => h.buildHub({ today, clients: past, posts, facts: [{ kind: 'client', key: 'v', data: Object.assign({ slug: 'v', name: 'Client V', status: 'left', start: '2026-01-01', end: '2026-05-01' }, facts) }] }).clients[0];
   const mix = vids({}, [post('Reel', '2026-05-02'), post('Carousel', '2026-05-09', { video_status: 'N/A' })]);

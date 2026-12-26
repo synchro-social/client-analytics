@@ -56,7 +56,7 @@ paid for before, else by their email in Leads, else by name; one nobody can plac
 
 - "Today" is the day where the team is (`HOUSE_TIME_ZONE`), not in UTC: from 6 in the evening UTC is already in tomorrow.
 - The same goes for everything with a time: a payment, booking or signature in the evening counts on that evening (`dayOf`), not on the next day in UTC.
-- A lost lead stays at the furthest step it reached. Booked and then cancelled is "Booked a call", as in the Report.
+- A lost lead, and one that went quiet, stays at the furthest step it reached. Booked and then cancelled is "Booked a call", as in the Report.
 - Posted cards without a video (`video_status` N/A: carousels, thumbnails) are not counted as videos.
 - `first_video` on a kept client is the day their first video was finished in the old task tool, for clients from before SyncView kept videos. The page says "First video finished".
 - Before August 2026 only Stripe was read, so the money says "Stripe only"; the first month says from which day.
