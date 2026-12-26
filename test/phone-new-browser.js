@@ -714,7 +714,7 @@ function ok(c, m) { if (!c) { failures.push(m); console.error('FAIL  ' + m); } e
     ok(bars.clear && bars.gap >= 0 && bars.notes === 'notes', `while it plays Notes is where it was, the time bar beside it (${JSON.stringify(bars)})`);
     await tapFilm(); const off = await film(); await sleep(400); const still = await film(); await tapFilm(); const on = await film();
     ok(!off.runs && off.button === 'Play' && still.at === off.at && on.runs && on.at > off.at, `a tap on the film stops it and the next one plays on (${JSON.stringify([off, still, on])})`);
-    const back = await p5.evaluate(async () => { const wait = (ms) => new Promise((r) => setTimeout(r, ms)); __rv.go('rf2'); await wait(400); const undo = __rv.drop('rf2'); await wait(400); undo(); await wait(400); HTMLMediaElement.prototype.play = window.__play; return document.querySelector('#svp .svp-rvc:not([inert]) .svp-rvo').textContent + ' ' + __rv.id; });
+    const back = await p5.evaluate(async () => { const wait = (ms) => new Promise((r) => setTimeout(r, ms)); __rv.go('rf2'); await wait(400); const undo = __rv.drop('rf2'); await wait(400); undo(true); await wait(400); HTMLMediaElement.prototype.play = window.__play; return document.querySelector('#svp .svp-rvc:not([inert]) .svp-rvo').textContent + ' ' + __rv.id; });
     ok(back === '2 of 3 rf2', `a post that is closed and taken back has its old place (${back})`);
     await p5.goBack(); await sleep(400);
     // A film whose file is refused, twice (its address is asked again once by itself): said, with the way out, and Try again plays it.
@@ -1264,7 +1264,7 @@ function ok(c, m) { if (!c) { failures.push(m); console.error('FAIL  ' + m); } e
     await p9.close(); await S.ctx.unroute(flag); await S.ctx.unroute(all);
   }
 
-  // Sales intake: a send without a clear answer is never followed by a plain second one. Clients: a lost answer is looked up.
+  // Sales intake: a send without a clear answer goes again under the same number, which the receiver makes only once. Clients: a lost answer is looked up.
   {
     const sent = [], cors = { 'access-control-allow-origin': '*' }, pre = { status: 204, headers: { ...cors, 'access-control-allow-headers': '*', 'access-control-allow-methods': '*' } }, json = (body, status = 200) => ({ status, contentType: 'application/json', headers: cors, body: JSON.stringify(body) });
     const intake = '**/webhook/sales-intake-submit**', read = '**/functions/v1/analytics-read**', write = '**/functions/v1/client-profile-write**';
@@ -1282,16 +1282,16 @@ function ok(c, m) { if (!c) { failures.push(m); console.error('FAIL  ' + m); } e
       const typed = { client_name: 'Made Up Client', closed_by: 'Kasper', instagram: '@madeup', client_email: 'made.up@example.invalid', client_phone: '+1 555 010 0100', contract_start_date: '2026-12-28', deliverables: '8 reels', billing_type: 'one_time', invoice_amount: '1500', payment_processor: 'stripe', payment_link_choice: 'custom', payment_link_custom: 'https://buy.stripe.com/example', termination_clause_type: 'regular', referred_by: '' };
       await p9.evaluate((d) => localStorage.setItem('syncview_sales_intake_draft_v1', JSON.stringify(d)), typed);
       await p9.evaluate(() => svpGoAdmin('sales-intake')); const go = p9.locator('#siSubmit'), says = () => p9.evaluate(() => [document.getElementById('siErr')?.textContent.slice(0, 31), document.getElementById('siSubmit')?.textContent, !!document.querySelector('.confirm-overlay.active')].join());
-      await go.click(); await sleep(700); const first = await says(); await go.click(); await sleep(500); const asked = await says();
-      ok(first === 'This may have been sent already,Send again,false' && asked.endsWith('true') && sent.length === 1, `Sales intake: after no clear answer it says so and asks before it sends again (${first} / ${asked}, ${sent.length} sent)`);
-      status = 200; await p9.locator('#confirmYes').click(); await sleep(700);
-      ok(sent.length === 2 && await p9.locator('.si-done').count() === 1 && await p9.evaluate(() => localStorage.getItem('syncview_sales_intake_unsure_v1')) === '[]', 'Sales intake: sent again on purpose it is over');
+      await go.click(); await sleep(700); const first = await says(); await go.click(); await sleep(500); const again = await says(), id = (n) => sent[n]?.submission?.send_id;
+      ok(first === 'No clear answer came back, so t,Send again,false' && again === first && sent.length === 2 && !!id(0) && id(0) === id(1), `Sales intake: after no clear answer it says so, and Send again carries the same number, so nothing is made twice (${first} / ${again}, ${sent.length} sent)`);
+      status = 200; await go.click(); await sleep(700);
+      ok(sent.length === 3 && id(2) === id(0) && await p9.locator('.si-done').count() === 1 && await p9.evaluate(() => localStorage.getItem('syncview_sales_intake_unsure_v1')) === '[]', 'Sales intake: once a clear answer came it is over');
       // The next client is typed while the answer of the first is on its way.
       let free; const wait = new Promise((r) => { free = r; }); await S.ctx.route(intake, async (route) => { if (route.request().method() !== 'OPTIONS') await wait; return route.fallback(); });
       await p9.evaluate((d) => localStorage.setItem('syncview_sales_intake_draft_v1', JSON.stringify(d)), typed); await p9.evaluate(() => svpGoAdmin('clients')); await sleep(400); await p9.evaluate(() => svpGoAdmin('sales-intake')); await go.click(); await sleep(400);
       await p9.locator('[data-si=client_name]').fill('Second Person'); await p9.locator('[data-si=client_email]').fill('second@example.invalid'); await sleep(700); free(); await sleep(900);
       const kept = await p9.evaluate(() => [document.querySelector('[data-si=client_name]')?.value, JSON.parse(localStorage.getItem('syncview_sales_intake_draft_v1') || '{}').client_name, document.getElementById('siSubmit')?.disabled, document.querySelector('.sv-toast-msg')?.textContent].join());
-      ok(sent.length === 3 && kept === 'Second Person,Second Person,false,Intake sent for Made Up Client', `Sales intake: a late answer leaves the form of somebody else alone (${kept}, ${sent.length} sent)`);
+      ok(sent.length === 4 && id(3) !== id(0) && kept === 'Second Person,Second Person,false,Intake sent for Made Up Client', `Sales intake: a late answer leaves the form of somebody else alone (${kept}, ${sent.length} sent)`);
       await p9.evaluate(() => svpGoAdmin('clients')); await p9.waitForFunction(() => typeof _caSelect === 'function' && document.querySelector('.ca-land')); await p9.evaluate(() => _caSelect('madeupclient'));
       const change = async (to) => { await p9.evaluate(() => _caEditStart('madeupclient')); await p9.locator('#caIn_email').fill(to); await p9.locator('.ca-save').click(); await sleep(900); };
       await change('new@example.invalid'); const over = await p9.locator('.ca-save').count(); lost = 'before'; await change('third@example.invalid');
@@ -1341,6 +1341,7 @@ function ok(c, m) { if (!c) { failures.push(m); console.error('FAIL  ' + m); } e
     for (let i = 0; i < 40 && S.card(pid).video_status !== 'Tweaks Needed'; i++) await sleep(250);
     await sleep(600);
     ok(S.card(pid).video_status === 'Tweaks Needed' && notes() === 1 && await kept() === ',,,Tweaks Needed', `back online the words and the status go out together, once (${S.card(pid).video_status}, ${notes()} note, ${await kept()})`);
+    S.card(pid).caption_status = 'Client Approval';   // what the page is given next is what the server has
     const both = await p9.evaluate(async (id) => { const p = svpPost(id), box = 'cal|' + calClientSlug(calState.client) + '|' + id + '|caption'; p.caption_status = 'Client Approval';
       Object.defineProperty(navigator, 'onLine', { configurable: true, get: () => false }); await svpAskSend(id, 'caption', 'Shorter words', ''); svpKeepEdit(id, { caption: 'New words' }, { caption: p.caption }); svpLetGo(id, ['caption']);
       const still = svpUnsaved(id)?.asks?.caption?.body; svpSetStatus(id, 'caption', 'Approved'); await new Promise((r) => setTimeout(r, 300));
