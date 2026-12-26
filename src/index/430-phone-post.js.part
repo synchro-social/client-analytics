@@ -9,6 +9,7 @@ import { SV_POSTFORME_URL, svCardPostAgain, svCardPostState, svCardPostStop } fr
 import { _isClientLink } from './260-production-refresh-boot.js';
 import { _svpWide, svpAll, svpBars, svpCalm, svpDayWords, svpEsc, svpFinger, svpFogOn, svpGo, svpGoes, svpHang, svpHere, svpIcon, svpIso, svpLayer, svpMove, svpNow, svpOn, svpOne, svpPace, svpPicIn, svpPost, svpRatio, svpRoot, svpSay, svpSettle, svpSheet, svpToastAt, svpWhen } from './410-phone-base.js';
 import { SVP_SCRUB2, svpHasVideo, svpPlayer } from './412-phone-player.js';
+import { svpFix, svpHush, svpLine, svpTroubleHtml, svpVersionWish, svpWish } from './413-phone-unsaved.js';
 import { SVP_FIELD, svpDaySheet, svpName, svpOwnStatus, svpStatusSheet, svpText, svpVersionStatus, svpVersionText } from './415-phone-edit.js';
 import { svpWriting } from './417-phone-words.js';
 import { _svpBarsPaint, _svpCal, svpCalToast, svpCard, svpColor, svpVersionSkin, svpVersions } from './420-phone-calendar.js';
@@ -336,4 +337,4 @@ import { svpNotes, svpNotesNew, svpNotesStuck } from './435-phone-notes.js';
     for (const n of ['sv-note-outbox', 'sv-trial-notes', 'sv-staff-names']) addEventListener(n, () => svpPostPaint());
     // The counter tells its number every minute: drawn only when this post's own word changes, or lying still it would ask the server for more each time.
     svpOn(kind => { const p = kind === 'counts' && _svpNow && svpPost(_svpNow.pid); if (kind === 'notes' || p && svpNotesNew(p) !== _svpNow.unread) svpPostPaint(); });
-export { _svpArchiving, _svpVer, svpOpen, svpOpenPid, svpPostPaint, svpWent, svpWentHtml, svpWentSheet };
+export { _svpArchiving, _svpVer, svpMarkSeen, svpOpen, svpOpenPid, svpPostPaint, svpWent, svpWentHtml, svpWentSheet };

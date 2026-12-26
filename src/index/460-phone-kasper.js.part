@@ -16,6 +16,7 @@ import { _sxrKasperAddCommentComp, _sxrKasperApproveAfterTweaksComp, _sxrKasperA
 import { KASPER_FRESH_COLUMNS, _kasperFreshDrawn, _kasperPaintReview, _kasperReloadReview, _kasperSamplesMerged, _kasperState } from './305-core-kasper-shared.js';
 import { KASPER_UNDO_LANDS_MS, _kasperNotTheirs, _kasperPartSame, _kasperPartSeen, _kasperPressDone, _kasperPressKeep, _kasperPressWrite, _kasperScrapWaits } from './306-core-kasper-presses.js';
 import { svpAll, svpAsk, svpEsc, svpGo, svpHead, svpHere, svpIcon, svpIso, svpMove, svpOn, svpOne, svpPage, svpParts, svpPicIn, svpPost, svpRoot, svpSay, svpSheet, svpTag, svpToDo, svpToastAt, svpView, svpWhen } from './410-phone-base.js';
+import { SVP_ROOM_YES, svpHearSave, svpNoRoom, svpRoom, svpRoomFor } from './413-phone-unsaved.js';
 import { svpName, svpSetStatus, svpText } from './415-phone-edit.js';
 import { svpOpen } from './430-phone-post.js';
 import { svpNotes } from './435-phone-notes.js';
@@ -795,4 +796,4 @@ import { svpChanged, svpReview } from './455-phone-review.js';
     svpOn(kind => { if (kind === 'cal' && _svpK.all && svpHere() === 'kasper') requestAnimationFrame(_svpKPaint); });      // who has it is read now (199): To do or In Progress
     svpOn(kind => { if (kind === 'cal') _svpSmmCut(); if (_svpSmm && (kind === 'cal' || kind === 'save' || kind === 'notes')) requestAnimationFrame(() => _svpSmm?.paint()); });
     _svpSmmCut();
-export { svpKName, svpRvKept, svpSmmList, svpSmmReview };
+export { svpKName, svpRvKept, svpSmmList, svpSmmReview, svpSmmTells };

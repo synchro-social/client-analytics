@@ -9,7 +9,7 @@ import { _svTypedRead, svTypedDrop, svTypedMine, svTypedSaved } from './137-core
 import { _calPostLinearComment, _calPushStatusToLinear } from './140-calendar-legacy-outbox.js';
 import { _calCacheKey, _calCacheWrite, _calLiveSince, _calMarkLocalStatus, loadCalendarPosts } from './150-calendar-hydration-import.js';
 import { _calIsBlankId, _calRenderBody, _calStatusLabel } from './160-calendar-organize-ui.js';
-import { CAL_NETWORK_FAILURE_RE, CAL_SYNC_RETRY_DELAYS_MS, CAL_TEXT_FIELDS, CAL_WHOLE_CARD_STATUS_FIELDS, _calApplyClearSentinels, _calAwaitCardSave, _calBaseAfterSave, _calBothPlatforms, _calClientPartLocked, _calConflictResolve, _calConflicts, _calDropChoice, _calDropUnsent, _calEditBase, _calFlushCardSave, _calForgetFailed, _calForgetUnsent, _calFreshFields, _calFreshRow, _calInflightNote, _calIsAlfredBlock, _calNoteEditBase, _calParkEditsForClient, _calParkedEdits, _calRestoreParkedEdits, _calRetrySave, _calReviewBlockReason, _calSaveFailure, _calSendAgain, _calSetCardStatus, _calSyncRetryState, _calTextDraftDiscard, _calTextDraftView, _calUnsentKeys } from './170-calendar-links-status.js';
+import { CAL_NETWORK_FAILURE_RE, CAL_NOT_FOR_SAMPLES, CAL_SYNC_RETRY_DELAYS_MS, CAL_TEXT_FIELDS, CAL_WHOLE_CARD_STATUS_FIELDS, _calApplyClearSentinels, _calAwaitCardSave, _calBaseAfterSave, _calBothPlatforms, _calClientPartLocked, _calConflictResolve, _calConflicts, _calDropChoice, _calDropUnsent, _calEditBase, _calFlushCardSave, _calForgetFailed, _calForgetUnsent, _calFreshFields, _calFreshRow, _calInflightNote, _calIsAlfredBlock, _calNoteEditBase, _calParkEditsForClient, _calParkedEdits, _calRestoreParkedEdits, _calRetrySave, _calReviewBlockReason, _calSaveFailure, _calSendAgain, _calSetCardStatus, _calSyncRetryState, _calTextDraftDiscard, _calTextDraftView, _calUnsentKeys } from './170-calendar-links-status.js';
 import { CAL_BULK_ARCHIVE_CONCURRENCY, _calArchiveOne, _calArchivedToast, _calReviewState, _calRunPooled } from './180-calendar-native-post-media.js';
 import { _trlFind, _trlFresh, _trlShape, _trlTextKey, _trlTextPut, _trlTextWrite } from './189-trial-reels-card.js';
 import { _calCommentRole, _calCurrentAuthor, _calCurrentAuthorId, _calMergeCommentLists, _calMintCommentId } from './190-calendar-approval-comments.js';
@@ -69,7 +69,7 @@ import { svpCTaken } from './470-phone-client.js';
     /* The mark of a sample goes with its day and its caption's status (170 _calSampleSet): one choice, told, sent, given up
        and asked about as one. true for those two, while they are only that. */
     const SVP_SMP = ['sample', 'scheduled_date', 'caption_status'];
-    const _svpBeside = (e, k) => 'sample' in e && (k === 'scheduled_date' ? !e[k] : k === 'caption_status' && _svpSame(k, e[k], e.sample ? 'N/A' : 'In Progress'));
+    const _svpWithSmp = (e, k) => 'sample' in e && (k === 'scheduled_date' ? !e[k] : k === 'caption_status' && _svpSame(k, e[k], e.sample ? 'N/A' : 'In Progress'));
     const _svpReal = it => !!it?.edits && Object.keys(it.edits).some(_svpChosen);
     const _svpFlat = (k, v) => k === 'scheduled_date' ? String(v || '').slice(0, 10) : /_status$/.test(k) ? _calNormStatus(v || 'In Progress') : k === 'platforms' ? String(v || '').split(',').filter(Boolean).sort().join() : _svDraftNorm(v);
     const _svpSame = (k, a, b) => _svpFlat(k, a) === _svpFlat(k, b);
@@ -180,7 +180,7 @@ import { svpCTaken } from './470-phone-client.js';
     // The same for the words of another version, which shows those of the first one while it has none of its own.
     const svpVersionWish = (p, v, f) => svpWish(p, svpVerKey(v, f), v.effective?.[f] ?? v[f]);
     function svpTroubleHtml(pid) {
-        const t = svpTrouble(pid), e = svpUnsaved(pid)?.edits || {}, names = new Set(Object.keys(e).filter(k => !_svpBeside(e, k)).map(_svpName).filter(Boolean));
+        const t = svpTrouble(pid), e = svpUnsaved(pid)?.edits || {}, names = new Set(Object.keys(e).filter(k => !_svpWithSmp(e, k)).map(_svpName).filter(Boolean));
         return t ? svpLine(t, `data-fix="${svpEsc(pid)}"`, (names.size === 1 ? [...names][0] + ' n' : 'N') + 'ot ' + (names.has('Post') ? 'archived' : 'saved')) : '';
     }
     // Are these words of a post really written down on this phone, in our list or as the app's draft (131)?
@@ -193,7 +193,7 @@ import { svpCTaken } from './470-phone-client.js';
         const p = _svpOnShow(pid), left = svpUnsaved(pid);
         if (!left) return;
         keys = keys || Object.keys(left.edits);
-        if (keys.some(k => k === 'sample' || _svpBeside(left.edits, k))) keys = [...new Set([...keys, ...SVP_SMP])];
+        if (keys.some(k => k === 'sample' || _svpWithSmp(left.edits, k))) keys = [...new Set([...keys, ...SVP_SMP])];
         keys = keys.filter(k => k in left.edits);
         keys.forEach(k => _svpAskBack(_svpKeyOf(pid), k));
         for (const k of keys) if (k in p && k in left.was && _svpSame(k, p[k], left.edits[k])) p[k] = left.was[k];      // words stay on the post when they are refused
@@ -339,7 +339,7 @@ import { svpCTaken } from './470-phone-client.js';
         }
         if (send.sample !== undefined || 'sample' in left.edits && !over.includes('sample')) {
             // Somebody gave it a day meanwhile: that is asked first, and nothing of the mark goes alone.
-            if (own.some(k => (k === 'sample' || _svpBeside(left.edits, k)) && !(k in send) && !over.includes(k))) SVP_SMP.forEach(k => delete send[k]);
+            if (own.some(k => (k === 'sample' || _svpWithSmp(left.edits, k)) && !(k in send) && !over.includes(k))) SVP_SMP.forEach(k => delete send[k]);
             // As at the press (170): a post that was booked since would still go out by itself.
             else if (send.sample) {
                 if (!await svCardPostsFresh(slug) || calState.client !== client) return;
@@ -521,7 +521,7 @@ import { svpCTaken } from './470-phone-client.js';
     // Refused again: the way out.
     function _svpStillNot(pid) {
         const left = svpUnsaved(pid), e = left.edits;
-        svpAskAgain(_svpOnShow(pid), Object.keys(e).filter(k => _svpName(k) && !_svpBeside(e, k)).map(k => [_svpName(k), _svpWords(k, e[k]) + _svpAskSays(left, k)]), () => svpFix(pid), () => { svpLetGo(pid); loadCalendarPosts({ background: true, skipCache: true }); });
+        svpAskAgain(_svpOnShow(pid), Object.keys(e).filter(k => _svpName(k) && !_svpWithSmp(e, k)).map(k => [_svpName(k), _svpWords(k, e[k]) + _svpAskSays(left, k)]), () => svpFix(pid), () => { svpLetGo(pid); loadCalendarPosts({ background: true, skipCache: true }); });
     }
     // all: [[what, the words]]
     const svpAskAgain = (post, all, again, drop) => _svpAskSheet(post, 'Still not saved', all.map(([a, b]) => `<b>${svpEsc(a)}</b><p>${svpEsc(b)}</p>`).join(''), 'Discard', 'Try again', yes => yes ? again() : drop());
@@ -533,7 +533,7 @@ import { svpCTaken } from './470-phone-client.js';
         // A caption that went back to the team: a client is not shown its new words to choose between (470).
         const shut = () => _isClientLink && svpClash(pid).caption && _calClientPartLocked(_svpOnShow(pid), 'caption');
         if (shut()) return svpCTaken(pid, svpClash(pid).caption.mine);
-        const ask = () => { if (shut()) { setTimeout(() => _svpChoose(pid)); return []; } const left = svpUnsaved(pid), now = svpClash(pid, left); all = Object.fromEntries(Object.entries(now).map(([k, c]) => [k, c.theirs])); const e = left?.edits || {}, one = Object.keys(now).filter(k => _svpBeside(e, k)), rows = Object.keys(now).filter(k => !one.includes(k)).map(k => [_svpName(k) || k, _svpWords(k, now[k].mine) + _svpAskSays(left, k), _svpWords(k, now[k].theirs)]); return one.length ? [['Sample', _svpWords('sample', e.sample), one.map(k => (k === 'caption_status' ? 'Caption: ' : '') + _svpWords(k, now[k].theirs)).join(', ')], ...rows] : rows; };
+        const ask = () => { if (shut()) { setTimeout(() => _svpChoose(pid)); return []; } const left = svpUnsaved(pid), now = svpClash(pid, left); all = Object.fromEntries(Object.entries(now).map(([k, c]) => [k, c.theirs])); const e = left?.edits || {}, one = Object.keys(now).filter(k => _svpWithSmp(e, k)), rows = Object.keys(now).filter(k => !one.includes(k)).map(k => [_svpName(k) || k, _svpWords(k, now[k].mine) + _svpAskSays(left, k), _svpWords(k, now[k].theirs)]); return one.length ? [['Sample', _svpWords('sample', e.sample), one.map(k => (k === 'caption_status' ? 'Caption: ' : '') + _svpWords(k, now[k].theirs)).join(', ')], ...rows] : rows; };
         // Away from the Calendar nothing newer comes in by itself: the server is asked what it says now.
         const slug = calClientSlug(calState.client), read = Object.keys(svpClash(pid)).filter(k => k in (svpPost(pid) || {}) && k !== 'caption_alt');
         if (_isClientLink && read.includes('caption')) read.push('caption_status');
