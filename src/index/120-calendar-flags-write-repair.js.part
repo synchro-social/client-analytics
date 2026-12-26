@@ -3927,7 +3927,8 @@ import { svRsClientPolishOn, svRsStageOn } from './188-review-stage-switch.js';
         let identity = null;
         try { identity = _syncviewStaffIdentityForHeaders(); } catch (e) { identity = null; }
         if (!identity) return false;
-        const value = Date.now() - _calCardWriteFlag.at > CAL_CARD_WRITE_FLAG_FRESH_MS ? await _calCardWriteFlagRead() : _calCardWriteFlag.value;
+        // A read that failed is not kept on the new phone interface: back online the next save asks again, not 30 seconds later.
+        const value = Date.now() - _calCardWriteFlag.at > CAL_CARD_WRITE_FLAG_FRESH_MS || !_calCardWriteFlag.value && globalThis.svPhoneNew?.() ? await _calCardWriteFlagRead() : _calCardWriteFlag.value;
         if (!value) return false;
         if (value.all === true) return true;
         const members = _calRuntimeFlagRawMembers(value);

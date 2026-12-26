@@ -39,6 +39,7 @@
  *   - a late answer of the Sales intake leaves the form of the next client alone, and Today fills by itself after signing out and in;
  *   - work that went out by itself after a lost line is never made twice by pressing again, and its form has ended;
  *   - a calendar card that is a sample says so, has no caption, day, Scheduled or Posted, and a day that waited is given up and told;
+ *   - a post made a sample shows and keeps it at the press, before the bookings are read, and stays a post when it is booked; a client still finds the sample they approved;
  *   - a browser without checkVisibility (Safari before 17.4) runs without page errors and sends one Sales intake for one press;
  *   - Scrap is kept from the press on and an approval from just before it stays here, and Try again on a half saved change
  *     leaves a teammate's newer answer alone; Scrap wins over his own answers, half saved or just landed,
@@ -1390,6 +1391,14 @@ function ok(c, m) { if (!c) { failures.push(m); console.error('FAIL  ' + m); } e
     });
     await t.ctx.unroute(/\/rest\/v1\/calendar_posts\?/, row);
     ok(back[0] === 'Your team changed this post' && !back[1] && !back[2], `client: a caption taken back just before the approval is not approved, and its new words do not show (${back.join(' / ')})`);
+    // A sample they approved stays in sight under Samples, and never on a day of the month.
+    const sample = await p.evaluate(async () => {
+      const wait = (ms) => new Promise((r) => setTimeout(r, ms)), q = calState.posts.find((x) => svpCItem(x)), text = () => { const v = document.querySelector('#svp .svp-c-cal') || document.querySelector('#svp .svp-main > .svp-v:not([hidden])'); return v.innerText.replace(/\s+/g, ' '); };
+      Object.assign(q, { sample: '1', scheduled_date: '', caption_status: 'N/A', status: 'Approved', video_status: 'Approved', graphic_status: 'Approved' }); svpCGo('calendar'); await wait(700);
+      const list = text(); [...document.querySelectorAll('#svp button')].find((b) => b.textContent.trim() === 'Month').click(); await wait(500);
+      return [/Samples .* Sample .*Approved/.test(list), !/Sample/.test(text()), list.slice(-160)];
+    });
+    ok(sample[0] && sample[1], `client: a sample they approved is still under Samples, and not in the month (${sample.join(' / ')})`);
     // A full phone: refused before anything goes out, so there is never half an answer.
     let out = 0; p.on('request', (r) => { if (r.method() === 'POST' && /\/(production-write|calendar-upsert|calendar-card-write)/.test(r.url())) out++; });
     const full = await p.evaluate(async () => {
@@ -1714,6 +1723,19 @@ function ok(c, m) { if (!c) { failures.push(m); console.error('FAIL  ' + m); } e
     await p.evaluate((id) => svpStatusSheet(id, 'video'), id); await sleep(500);
     const list = await p.locator('#svp .svp-sheet').last().innerText();
     ok(card === 'Sample,false' && /Approved/i.test(list) && !/Scheduled|Posted/i.test(list), `a sample says so in place of the day, without a caption, and is not offered Scheduled or Posted (${card} / ${list.replace(/\s+/g, ' ')})`);
+    // Made a sample while the bookings take long to come: on the card and written down at the press. Booked after all, it stays a post, and nothing of the mark is sent.
+    const held = [], marks = [], booked = (route) => { if (!/card_posts/.test(route.request().postData() || '')) return route.fallback(); held.push(route); }, seen = (r) => { if (r.method() === 'POST' && /"sample":"1"/.test(r.postData() || '')) marks.push(1); };
+    S.setCardField(id, { sample: '', scheduled_date: '2027-05-05', video_status: 'In Progress', graphic_status: 'N/A', caption_status: 'In Progress', status: 'In Progress' }, 'teammate');
+    await p.evaluate(() => { svpBack(); return loadCalendarPosts({ background: true, skipCache: true }); }); await sleep(900);
+    await S.ctx.route('**/functions/v1/instagram-upload', booked); p.on('request', seen);
+    await p.evaluate((id) => _calSampleAsk(id, true), id); await sleep(500); await p.locator('#confirmYes').click(); await sleep(300);
+    const press = await p.evaluate((id) => [svpWish(svpPost(id), 'sample'), JSON.parse(localStorage.getItem('svp_unsaved_v1') || '{}')[Object.keys(JSON.parse(localStorage.getItem('svp_unsaved_v1') || '{}')).find((k) => k.endsWith('|' + id))]?.edits.sample, document.querySelector(`.svp-strip .svp-card[data-id="${id}"] .svp-day`)?.textContent].join(), id);
+    for (let i = 0; i < 40 && !held.length; i++) await sleep(100);
+    for (const r of held.splice(0)) await r.fulfill({ status: 200, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: JSON.stringify({ ok: true, cards: { [id]: [{ id: 'q1', side: 'client', name: 'instagram', status: 'scheduled', due: new Date(Date.now() + 864e5).toISOString() }] } }) });
+    await sleep(1200);
+    const stays = await p.evaluate((id) => [svpPost(id).sample || '', !!svpUnsaved(id), document.querySelector('.sv-toast')?.innerText.trim()].join(), id);
+    ok(/^1,1,(Sample)?$/.test(press) && !marks.length && stays === ',false,This stays a post. It is already scheduled or posted', `a sample is shown and kept at the press, and a booked post stays a post (${press} / ${stays} / ${marks.length} sent)`);
+    await S.ctx.unroute('**/functions/v1/instagram-upload', booked); p.off('request', seen);
     await p.close();
   }
   // A browser without Element.checkVisibility (Safari before 17.4): the phone runs without errors, and one press on a computer sends one intake and says so.
