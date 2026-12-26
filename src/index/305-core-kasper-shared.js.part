@@ -582,7 +582,9 @@ import { KASPER_SUBTABS } from './320-core-kasper-subtabs.js';
         const verdict = _kasperJudgeConflict(Object.fromEntries(keys.map(k => [k, item.post[k]])), base, fresh);
         const clash = verdict.conflicts.map(c => c.field);
         if (clash.length) item._overtaken = { keys: clash, base };
-        return verdict.send.concat(clash);
+        // The judge skips every column whose name ends like the notes' ("_tweaks"), so this mark of his was lost here (the new phone interface).
+        const mark = keys.filter(k => k === 'kasper_approved_after_tweaks' && globalThis.svPhoneNew?.());
+        return verdict.send.concat(clash, mark);
     }
     // The card as the server holds it, after a refused save or a reload of the card, with what is still on its way kept.
     function _kasperTakeServer(item, fresh) {
@@ -675,9 +677,15 @@ import { KASPER_SUBTABS } from './320-core-kasper-subtabs.js';
         const clashError = (conflicts, fresh) => Object.assign(new Error(_kasperConflictSentence(conflicts)), { _kasperConflict: { fields: conflicts.map(c => c.field), conflicts, fresh } });
         // The part is where he saw it when he asked for the change (his own approval landed late): nobody else's change.
         const answered = repairContext && repairContext.answered, own = c => !!answered && [].concat(answered[c.field.replace(/_status$/, '')]).includes(c.theirs) && !c.edited;
+        /* The card read again before or after a refusal. In the new phone interface it is asked for until an answer comes, like
+           every request of a press (306): a line lost just here said "not saved" about an answer the server had taken. */
+        const look = () => {
+            const read = loud => _calReadFreshCardStamp(item.slug, item.post.id, KASPER_FRESH_COLUMNS, loud);
+            return globalThis.svPhoneNew?.() && !repairContext?.flightOwner ? _kasperSend(() => read(true), null, repairContext?.owner).catch(() => null) : read();
+        };
         const asked = overtaken ? overtaken.keys.filter(k => Object.prototype.hasOwnProperty.call(wire, k)) : [];
         if (asked.length) {
-            const now = await _calReadFreshCardStamp(item.slug, item.post.id, KASPER_FRESH_COLUMNS);
+            const now = await look();
             const unknown = !now && { fields: asked, unchecked: true };
             let { conflicts } = now ? _kasperJudgeConflict(Object.fromEntries(asked.map(k => [k, wire[k]])), overtaken.base, now) : { conflicts: [] };
             if (globalThis.svPhoneNew?.()) conflicts = conflicts.filter(c => !own(c));
@@ -834,7 +842,7 @@ import { KASPER_SUBTABS } from './320-core-kasper-subtabs.js';
            the server's version and say so (the caller shows a sticky alert).
            Never an overwrite of someone else's change. Bounded at 3 rounds. */
         for (let round = 0; round < 3 && json && json.conflict === true; round++) {
-            const fresh = await _calReadFreshCardStamp(item.slug, item.post.id, KASPER_FRESH_COLUMNS);
+            const fresh = await look();
             const freshAt = fresh && String(fresh.updated_at || '');
             if (!freshAt || freshAt <= String(item.post._baseAt || '')) {
                 if (round === 0) {

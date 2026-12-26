@@ -39,8 +39,8 @@ import { _writeRefusalIsNetworkFailure, _writeUiFreeRebuildableStorage, _writeUi
     });
     function _kasperPressKeep(press) {
         Object.assign(press, { id: _kasperPage + '-' + (++_kasperPressSeq), page: _kasperPage, owner: _writeUiPrincipalKey(), at: new Date().toISOString() });
-        // He answers the part anew: a change of which only the words got through is over.
-        if (press.act !== 'message' && globalThis.svPhoneNew?.()) for (const old of _kasperPressesKept()) if (old.half && old.pid === press.pid && (press.act === 'scrap' || press.comps.some(c => old.comps.includes(c)))) localStorage.removeItem(KASPER_PRESS_KEY + old.id);
+        // He answers the part anew: a change of which only the words got through is over. (A scrap ends it once it is saved: _kasperHalvesOver.)
+        if (press.act !== 'message' && globalThis.svPhoneNew?.()) for (const old of _kasperPressesKept()) if (old.half && old.pid === press.pid && press.comps.some(c => old.comps.includes(c))) localStorage.removeItem(KASPER_PRESS_KEY + old.id);
         _kasperPressMine(press);
         return press;
     }
@@ -53,12 +53,15 @@ import { _writeRefusalIsNetworkFailure, _writeUiFreeRebuildableStorage, _writeUi
         if (!press || !_kasperPressesOut.delete(press.id)) return;
         _kasperPressesLoose.delete(press.id);
         // `half` (the new phone interface, 330): his words arrived and the status did not. It is kept, for Try again and for the next opening.
-        if (press.half === 'status') _kasperPressWrite(press);
+        const anew = [..._kasperPressesOut.values()].some(later => later.pid === press.pid && ['approve', 'change'].includes(later.act) && later.comps.some(c => press.comps.includes(c)));   // answered again since, and that waited for this one
+        if (press.half === 'status' && !anew) _kasperPressWrite(press);
         else if (!_kasperNotTheirs(press)) try { localStorage.removeItem(KASPER_PRESS_KEY + press.id); } catch (e) {}
         if (_kasperPressesOut.size || !_kasperPressFree) return;
         _kasperPressFree();
         _kasperPressFree = null;
     }
+    // The clip is scrapped: a change of which only the words got through is over.
+    const _kasperHalvesOver = pid => _kasperPressesKept().forEach(press => { if (press.half && press.pid === pid) localStorage.removeItem(KASPER_PRESS_KEY + press.id); });
     // Somebody else is signed in now, or nobody.
     const _kasperNotTheirs = press => !!press.owner && press.owner !== _writeUiPrincipalKey();
     // The cards of the presses this page took over: a list read meanwhile keeps showing these very ones (330).
@@ -256,5 +259,5 @@ import { _writeRefusalIsNetworkFailure, _writeUiFreeRebuildableStorage, _writeUi
     }
 export {
   KASPER_UNDO_LANDS_MS, _kasperBoardsLeft, _kasperPage,
-  _kasperBusyStart, _kasperCardBusy, _kasperChangeWaits, _kasperNotTheirs, _kasperOwnAnswers, _kasperPartSame, _kasperPartSeen, _kasperPressCards, _kasperPressDone, _kasperPressKeep, _kasperPressStays, _kasperPressTake,
+  _kasperBusyStart, _kasperCardBusy, _kasperChangeWaits, _kasperHalvesOver, _kasperNotTheirs, _kasperOwnAnswers, _kasperPartSame, _kasperPartSeen, _kasperPressCards, _kasperPressDone, _kasperPressKeep, _kasperPressStays, _kasperPressTake,
   _kasperPressWrite, _kasperPressesKept, _kasperPressesLeft, _kasperScrapWaits, _kasperSend, _kasperSendCard, _kasperSending };

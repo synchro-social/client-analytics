@@ -1470,12 +1470,32 @@ function ok(c, m) { if (!c) { failures.push(m); console.error('FAIL  ' + m); } e
         const post = { ...calState.posts[0], id: 'last1', video_status: 'Tweaks Needed' };
         post._patchBase = { ..._kasperPatchSnapshot(post), video_status: theirs };
         _calReadFreshCardStamp = async () => ({ ...post, video_status: theirs });
-        _kasperSend = _kasperSendCard = async () => { throw new Error('goes'); };
+        let sent = 0;        // the first is the look at the card, what comes after it goes out
+        _kasperSend = async (send) => { if (!sent++) return send(); throw new Error('goes'); };
+        _kasperSendCard = async () => { throw new Error('goes'); };
         return _kasperPersistPostWrite({ slug: 'x', post, _overtaken: { keys: ['video_status'], base: { video_status: 'Kasper Approval' } } }, { comps: ['video'], answered: { video: 'Client Approval' } }).then(() => 'goes', (e) => e._kasperConflict ? 'asked' : 'goes');
       };
       try { return [await go('Client Approval'), await go('Approved')].join(); } finally { _calReadFreshCardStamp = read; _kasperSend = send; _kasperSendCard = wait; }
     });
     ok(last === 'goes,asked', `his change on a part goes out over his own approval that landed late, and a teammate's answer still stops it (${last})`);
+    // The line drops while the card is read again between two saves; and a refused answer on one part, taken back while another part was answered.
+    const kept = await p.evaluate(async () => {
+      const read = _calReadFreshCardStamp, send = _kasperSend, wait = _kasperSendCard;
+      const post = { ...calState.posts[0], id: 'last2', video_status: 'Tweaks Needed' };
+      post._patchBase = { ..._kasperPatchSnapshot(post), video_status: 'Client Approval' };
+      let reads = 0, looked = 0;
+      _calReadFreshCardStamp = async (a, b, c, loud) => { reads++; if (reads < 3) { if (loud) throw new TypeError('Failed to fetch'); return null; } return { ...post, video_status: 'Client Approval' }; };
+      _kasperSend = async (go, ...rest) => { if (!looked++) return send(go, ...rest); throw new Error('goes'); };
+      _kasperSendCard = async () => { throw new Error('goes'); };
+      let went;
+      try { went = await _kasperPersistPostWrite({ slug: 'x', post, _overtaken: { keys: ['video_status'], base: { video_status: 'Kasper Approval' } } }, { comps: ['video'], answered: { video: 'Client Approval' } }).then(() => 'goes', (e) => e._kasperConflict ? 'asked' : 'goes'); }
+      finally { _calReadFreshCardStamp = read; _kasperSend = send; _kasperSendCard = wait; }
+      const prev = { video_status: 'Kasper Approval', kasper_approved_after_tweaks: '', kasper_seen: '', kasper_approved_at: '' }, made = { video_status: 'Tweaks Needed', graphic_status: 'Kasper Approval', kasper_approved_after_tweaks: 'video', kasper_seen: '', kasper_approved_at: '' };
+      const card = { ...made, graphic_status: 'Client Approval', kasper_approved_after_tweaks: 'video,graphic', kasper_seen: 'graphic', kasper_approved_at: 'now' };
+      _kasperPutBack(card, prev, made);
+      return [went, reads, card.video_status, card.kasper_approved_after_tweaks, card.kasper_seen, card.kasper_approved_at].join();
+    });
+    ok(kept === 'goes,3,Kasper Approval,graphic,graphic,now', `a line that drops between his two saves is waited for, and taking back one part leaves the answer on another (${kept})`);
     const scrap = await p.evaluate(async () => {
       const was = [_calPostLinearComment, _kasperPersistPost, _calCompLinked, _kasperReadOne], says = () => document.querySelector('.sv-toast')?.textContent || '', rest = (ms) => new Promise((r) => setTimeout(r, ms));
       const item = (id) => { const it = { slug: 'x', client: 'x', post: { ...calState.posts[0], id, video_status: 'Kasper Approval', graphic_status: 'Kasper Approval', caption_status: 'Kasper Approval' } }; _kasperState.items.push(it); const there = { post: { ...it.post } }; _kasperReadOne = async () => there; };
