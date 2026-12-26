@@ -264,7 +264,8 @@ async function around(browser, origin, width) {
   await t.page.evaluate(() => onCalViewChange('organizer'));
   const words = await t.page.waitForSelector('[data-comp-pill]').then(() => t.page.$$eval('[data-comp-pill]', els => [...new Set(els.map(e => e.textContent.replace(/^[^:]+: /, '')))]));
   const known = ['Needs your OK', 'Changes in progress', 'In progress', 'On trial', 'Approved', 'Scheduled', 'Posted', 'N/A'];
-  expect(words.includes('Needs your OK') && words.every(w => known.includes(w)), `${width}: the Sheet uses the same words, none of the team's (${words.join(', ')})`);
+  const review = await t.page.locator('.cal-card[data-pid="w_all"] .cal-client-review').innerText();
+  expect(review === 'Review video, visual and caption' && words.length > 1 && words.every(w => known.includes(w)), `${width}: the Sheet uses the same words, none of the team's (${words.join(', ')}; ${review})`);
   await t.ctx.close();
 }
 

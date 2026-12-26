@@ -20,7 +20,12 @@ while, and on the next visit. The sample is read from the server first: an appro
 later round, a change request that comes too late goes on the part as a note without moving its status, and words keep their
 id, so they are never there twice. An answer another tab sent is let go here. The team's own saves are unchanged. No server change, no switch.
 
-**Tests.** `test/samples-client-never-lost-browser.js` (new) and the `monthCount` and `heading` parts of
+**Calmer Sheet cards (added 26 Dec, the owner's yes the same day on a picture).** On a client's Sheet one button names the
+parts that wait ("Review video, visual and caption") and opens that post's review page over the Sheet, the window Month and
+Week open, in place of a "Needs your OK" label for each part. Clients read "Visual" everywhere and dates as "Mon 28 Dec"; an
+empty Call to action is not drawn (about 6 in 100 posts have one), and the loading shape follows. The team's cards are as they were.
+
+**Tests.** `test/client-sheet-calm-browser.js` (new), `test/samples-client-never-lost-browser.js` (new) and the `monthCount` and `heading` parts of
 `test/client-phone-review-bar-browser.js`: each failed on main first, apart from the guards marked as such.
 
 **Review.** One independent read found four faults in the first version (a change already made asked again, a request on a newer

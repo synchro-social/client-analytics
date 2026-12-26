@@ -61,6 +61,9 @@ setTimeout(() => { console.error('FAIL  no answer for too long. The last line be
     for (const collab of [true, false]) {
       console.log('--- client Sheet, Collaborative mode ' + (collab ? 'on' : 'off') + ' ---');
       const t = await openClient(browser, origin, { flags: 'off', collab, unscheduled: true, finished: true });
+      // A call to action with no words is not drawn on a client's card (26 Dec 2026), so these cards have some.
+      t.state.cards.forEach(c => { c.cta = c.cta || 'Link in bio'; });
+      await t.page.reload();
       await ready(t, 'organizer');
       const label = 'collab ' + (collab ? 'on' : 'off');
       const sheet = await t.page.evaluate(() => {
@@ -132,6 +135,8 @@ setTimeout(() => { console.error('FAIL  no answer for too long. The last line be
     {
       console.log('--- client Sheet, new review page on ---');
       const t = await openClient(browser, origin, { flags: 'on', collab: true, finished: true });
+      t.state.cards.forEach(c => { c.cta = c.cta || 'Link in bio'; });
+      await t.page.reload();
       await ready(t, 'organizer');
       const ro = await t.page.evaluate(() => { const c = Array.from(document.querySelectorAll('textarea[data-fld="caption"]')), f = Array.from(document.querySelectorAll('input[data-fld="cta"]')); return { c: c.length, rw: c.every(e => !e.readOnly), n: f.length, ro: f.every(e => e.readOnly) }; });
       expect(ro.c > 0 && ro.rw, 'review page on, collab on: the caption is editable (' + ro.c + ')');

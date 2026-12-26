@@ -2587,6 +2587,14 @@
       "ci": "representative"
     },
     {
+      "file": "client-sheet-calm-browser.js",
+      "route": "isolated_browser",
+      "required_for_release": true,
+      "required_inputs": "Installed repository Playwright and Chromium; every backend call answered locally (the shared fixture in test/fixtures/review-stage-fixture.js: fictional client and cards), no hosted credentials and no live data. On a client's Sheet, computer (light and dark), tablet and two phones: one button names the parts that wait and opens that post's review page over the Sheet, follows each answer and goes with the last; the other parts keep their label; dates read as words; an empty Call to action is not drawn.",
+      "reproduce": "node test/client-sheet-calm-browser.js (after repository Playwright/Chromium setup)",
+      "ci": "representative"
+    },
+    {
       "file": "client-phone-review-bar-browser.js",
       "route": "isolated_browser",
       "required_for_release": true,

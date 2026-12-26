@@ -269,7 +269,7 @@ function cardSandbox(extra) {
     _calEsc: v => String(v).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;'),
     _calEscAttr: v => String(v).replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/'/g, '&#39;'),
     _calComponentsFor: () => ['video', 'graphic', 'caption'],
-    _calCompLinked: () => true, svTrialV2Waits: () => null,
+    _calCompLinked: () => true, svTrialV2Waits: () => null, _isClientLink: false,
     _calShowUrgent: () => false,
     _urgentKind: () => ({ btnTitle: 'Send an urgent ping' }),
     _writeUiFailureSentence: e => String(e && e.message || 'Save failed'),
