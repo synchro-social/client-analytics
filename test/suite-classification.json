@@ -2258,11 +2258,11 @@
       "ci": "representative"
     },
     {
-      "file": "leads-opens-at-once-browser.js",
+      "file": "pages-ask-at-once-browser.js",
       "route": "isolated_browser",
       "required_for_release": true,
-      "required_inputs": "Installed repository Playwright and Chromium; every backend call answered locally, no hosted credentials and no live data. Checks that Leads is drawn, on a first open and after a refresh, while Analytics' numbers and the Google Sheet never answer.",
-      "reproduce": "node test/leads-opens-at-once-browser.js (after repository Playwright/Chromium setup)",
+      "required_inputs": "Installed repository Playwright and Chromium; every backend call answered locally, no hosted credentials and no live data. Checks that Leads is drawn, on a first open and after a refresh, while Analytics' numbers and the Google Sheet never answer; that Time Off asks for its data without waiting for its switch a second time and leaves when the switch says off; and that Post reads its switch once, while the staff check is still out.",
+      "reproduce": "node test/pages-ask-at-once-browser.js (after repository Playwright/Chromium setup)",
       "ci": "representative"
     },
     {
