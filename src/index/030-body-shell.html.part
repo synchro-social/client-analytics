@@ -238,7 +238,7 @@ if (window.svPhoneNew()) {
     // what it must (a paint decision only, it grants nothing).
     //   picker: every staff page (095 svClientBarSync); never a client link,
     //           an intake or an onboarding form.
-    //   Samples: on unless this browser opted out (270 _sxrEnabled).
+    //   Samples: on unless this browser opted out (270 _sxrEnabled) or the old page is closed (188).
     //   Kasper: an admin identity, or the last one seen here was (200
     //           _kasperAdminAllowed).
     //   Messages: an admin or SMM identity (100 _syncviewStaffCan).
@@ -254,7 +254,7 @@ if (window.svPhoneNew()) {
             var sxrQ = new URLSearchParams(typeof svRoute !== 'undefined' ? svRoute.search() : location.search).get('sxr');
             var sxrOn = sxrQ === '1' || sxrQ === 'true' ? true : (sxrQ === '0' || sxrQ === 'false') ? false : localStorage.getItem('syncview_sxr_off') !== '1';
             var sxr = document.getElementById('navSxr');
-            if (sxr && sxrOn) sxr.style.display = '';
+            if (sxr && sxrOn && localStorage.getItem('sv-samples-closed') !== '1') sxr.style.display = '';
             var admin = String(id.role || '').trim().toLowerCase() === 'admin' || localStorage.getItem('syncview_kasper_admin_seen') === '1';
             var kas = document.getElementById('navKasper');
             if (kas && admin) kas.style.display = '';

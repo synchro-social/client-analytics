@@ -29,7 +29,7 @@ import { _sxrCommentsFor, _sxrMsgAudience, _sxrStringifyComments } from './280-s
 import { _sxrKasperRenderQueue } from './290-samples-writes-review.js';
 import { _kasperPaintReview } from './305-core-kasper-shared.js';
 import { _calCrqKeeps } from './185-client-review-queue.js';
-import { sxrClientAnswerKeeps } from './292-core-client-sample-answers.js';
+import { sxrClientAnswerKeeps, sxrClientWords } from './292-core-client-sample-answers.js';
 import { svRsClientPolishOn, svRsStageOn } from './188-review-stage-switch.js';
     function _calRuntimeFlagSlug(member) {
         if (typeof member !== 'string') return null;
@@ -2949,7 +2949,10 @@ import { svRsClientPolishOn, svRsStageOn } from './188-review-stage-switch.js';
         if (_isClientLink && typeof document !== 'undefined' && document.documentElement.classList.contains('sv-rs-client')
             && (code === 'authority_unavailable' || /load failed|failed to fetch|network|offline|aborted|internet/i.test(code))) {
             showNotify('We could not confirm this save', 'Your words are kept in this browser. Reconnect, then check this post before trying again.');
-        } else if (!(typeof window !== 'undefined' && window.svpTell?.('refused', { surface, operation, code, status: Number(error && error.status || 0), card: context && context.card, kind: WRITE_UI_FAILURE_CODE_CLASS[code] || '' }))) showNotify(notice.title, notice.text + ' (code: ' + code + ')');   // the new phone interface (480) says it plainly
+        } else if (typeof window !== 'undefined' && window.svpTell?.('refused', { surface, operation, code, status: Number(error && error.status || 0), card: context && context.card, kind: WRITE_UI_FAILURE_CODE_CLASS[code] || '' })) {   // the new phone interface (480) says it plainly
+        } else if (_isClientLink && surface === 'sxr') {   // a sample: the client's words, never the team's (292)
+            showNotify('Not saved', credentialsRequired ? 'Your link is out of date. Please ask your team for a new one.' : sxrClientWords(notice.text + ' (code: ' + code + ')'));
+        } else showNotify(notice.title, notice.text + ' (code: ' + code + ')');
     }
     function _writeUiRepairJournalRead() {
         let raw;

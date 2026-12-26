@@ -72,6 +72,7 @@ const sandbox = {
   _calEsc: v => String(v),
   _calEscAttr: v => String(v),
   svTrialOut: () => false,   // no trial on these cards (189)
+  _calIsSample: () => false,   // nor a sample: its caption step is left out (test/calendar-samples-browser.js R2)
 };
 vm.createContext(sandbox);
 // Executing the real source is the point: an undefined free identifier (the

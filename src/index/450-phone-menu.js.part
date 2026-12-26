@@ -13,7 +13,7 @@ import { _calV2FetchPosts } from './150-calendar-hydration-import.js';
 import { _calFilesEnsurePlans, _calSocialLinksFor, _calStatusLabel, notifyClientOpen } from './160-calendar-organize-ui.js';
 import { COMP_LABELS, _calPhByDate } from './180-calendar-native-post-media.js';
 import { _arxCan, _arxClose, _arxOpen, arxState } from './186-archived-restore.js';
-import { svStaffNoAnalytics } from './188-review-stage-switch.js';
+import { svOldSamplesClosed, svStaffNoAnalytics } from './188-review-stage-switch.js';
 import { svTrialNotesCopy } from './189-trial-reels-card.js';
 import { _noteOutboxLeft } from './190-calendar-approval-comments.js';
 import { svDayLabels } from './193-calendar-marks.js';
@@ -508,7 +508,7 @@ import { svpKName, svpSmmList, svpSmmReview } from './460-phone-kasper.js';
         const go = (page, icon, words, may = true) => may ? `<button type="button" class="svp-row" data-svp-go="${page}">${svpIcon(icon)}<span>${words}</span></button>` : '';
         const kasper = (key, icon, words) => `<button type="button" class="svp-row" data-kasper="${key}">${svpIcon(icon)}<span>${words}</span></button>`;
         svpPage({ label: 'More places', title: 'More places', cls: 'svp-places', html: `<div class="svp-scroll">
-            ${go('templates', 'form', 'Templates')}${go('filming-plans', 'film', 'Filming plans')}${go('sample-reviews', 'layers', 'Samples', _sxrEnabled())}${go('leads', 'funnel', 'Leads', svpCan('leads'))}
+            ${go('templates', 'form', 'Templates')}${go('filming-plans', 'film', 'Filming plans')}${go('sample-reviews', 'layers', 'Samples', _sxrEnabled() && !svOldSamplesClosed())}${go('leads', 'funnel', 'Leads', svpCan('leads'))}
             ${go('time-off', 'sun', 'Time off', _ptoEnabled())}${go('staff-onboarding', 'list', 'Onboarding', svpCan('onboarding'))}${go('client-credentials', 'key', 'Client logins', svpCan('credentials'))}
             ${go('smm-weekly-reports', 'page', 'Weekly reports', svpCan('weekly-report-manage'))}${go('linear', 'plus', 'Submit work')}${go('production', 'board', 'SyncLinear', _prodAccessAllowed())}${svStaffNoAnalytics() ? '' : `<button type="button" class="svp-row" data-kasper="home">${svpIcon('trend')}<span>Analytics</span></button>`}
             ${_kasperRealAdmin() ? `<h3>Admin</h3>${kasper('clients', 'person', 'Clients')}${kasper('sales-intake', 'tray', 'Sales intake')}${kasper('hiring-process', 'hire', 'Hiring')}${_ptoEnabled() && svpCan('pto-admin') ? kasper('time-off', 'sun', 'Time off requests<em data-pto></em>') : ''}` : ''}

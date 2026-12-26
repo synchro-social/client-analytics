@@ -17,7 +17,7 @@ import { _prodCrosswalkInFlight,
 import { _calCompLinked, _calShouldBumpThumbRevForGraphicStatus } from './130-calendar-model-cache.js';
 import { _svClientPhoneActive, _svClientPhoneRegisterSamplesRefresh, _svPhoneNotesPresentation } from './095-shared-client.js';
 import { _svDraftClear, _svDraftNorm, _svDraftRead, _svDraftSave } from './131-core-html.js';
-import { sxrClientAnswerBegin, sxrClientAnswerFailed, sxrClientAnswerMark, sxrClientAnswerRefused, sxrClientAnswerSaved, sxrClientAnswerWaits } from './292-core-client-sample-answers.js';
+import { sxrClientAnswerBegin, sxrClientAnswerFailed, sxrClientAnswerMark, sxrClientAnswerRefused, sxrClientAnswerSaved, sxrClientAnswerWaits, sxrClientWords } from './292-core-client-sample-answers.js';
 import { svTypedDrop, svTypedKeep, svTypedSaved, svTypedSending } from './137-core-typed-boxes.js';
 import { _writeUiLegacyWithoutRetired, svRestingField, svRestingRepaint } from './134-calendar-prefs-mount.js';
 import {
@@ -1123,7 +1123,7 @@ import { svTweakKeep } from './199-ask-tweak.js';
         _sxrReviewNoteBack(p, comp);
         const draft = _sxrReviewState.drafts[draftKey] || '';
         const saving = !!_sxrReviewState.saving[draftKey];
-        const err = _sxrReviewState.errors[draftKey] || '';
+        const err = sxrClientWords(_sxrReviewState.errors[draftKey] || '');
         const mode = _sxrReviewMode();
         const reviewStatus = _SXR_REVIEW_CFG[mode].reviewStatus;
         const canAct = (mode === 'smm' || _isClientLink) ? (subStatus === reviewStatus || subStatus === 'Tweaks Needed') : true;
@@ -1520,7 +1520,7 @@ import { svTweakKeep } from './199-ask-tweak.js';
         if (other.trim() && other.trim() !== body && ['', body].includes(String(_sxrReviewState.drafts[key] || ''))) { _sxrReviewState.drafts[key] = other; delete _sxrReviewState.draftActionIds[key]; }
         if (!error) return;
         svTweakKeep(box, body, id);
-        showNotify('Change request not sent', error);
+        showNotify('Change request not sent', sxrClientWords(error));
     }
     function _sxrReviewRequestTweak(pid, comp, kept) {
         const initialPost = sxrState.posts.find(p => p.id === pid);

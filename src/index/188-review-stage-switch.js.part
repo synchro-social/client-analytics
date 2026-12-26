@@ -8,7 +8,8 @@ import { _calRenderBody } from './160-calendar-organize-ui.js';
 import { _isClientLink, _syncviewClientEntryCapability } from './260-production-refresh-boot.js';
 import { _kasperPaintReview, _kasperState } from './305-core-kasper-shared.js';
 import { svFrameFlagWait } from './187-frame-viewer.js';
-import { navTo } from './092-core-submit-form-navigation.js';
+import { _navPillSync, navTo } from './092-core-submit-form-navigation.js';
+import { _sxrEnabled } from './270-samples-model.js';
 import { _syncviewNavEpoch, currentNav } from './065-core-nav-intake-state.js';
     /* THE NEW REVIEW PAGE (layout C, "Guided stage"), behind two switches. Session Marquee, 2026-10-17.
 
@@ -118,7 +119,8 @@ import { _syncviewNavEpoch, currentNav } from './065-core-nav-intake-state.js';
          calendar_samples           { "staff": [...] } or { "all": true }: samples are made in the calendar. "This is a sample" in
                                     Create Post, "Make it a sample" under a card's date, and the Samples page's + points to the
                                     calendar, for the staff it names. A card already marked is a sample for everyone. Missing or
-                                    unreadable: nobody.
+                                    unreadable: nobody. With "old_page_closed": true the Samples tab is gone and a client's old
+                                    samples link opens their calendar.
          sheet_fit_v1               { "staff": [...], "clients": [...] } and/or { "all": true }: the Calendar Sheet fits
                                     the window (session Sheetzoom, 2026-10-31; 160 and 020 under html.sv-sheet-fit): the
                                     Sheet fills the window under the toolbar with no empty page scroll, tighter spacing,
@@ -139,7 +141,7 @@ import { _syncviewNavEpoch, currentNav } from './065-core-nav-intake-state.js';
     // Nothing read yet, or the read failed: every switch off.
     function _rsFlagsOff() {
         const n = _rsStaffNone;
-        return { loaded: false, all: false, clients: new Set(), staff: n(), calm: n(), alfred: n(), rocio: n(), layout2: n(), fast: n(), cpAll: false, cp: new Set(), trAll: false, tr: new Set(), tvAll: false, tv: new Set(), psAll: false, ps: new Set(), psStaff: n(), pnAll: false, pn: new Set(), apk: n(), trs: n(), fitAll: false, fitStaff: n(), fit: new Set(), lcv: n(), hub: n(), phStaff: n(), ph: new Set(), smp: n(), help: '', analytics: false };
+        return { loaded: false, all: false, clients: new Set(), staff: n(), calm: n(), alfred: n(), rocio: n(), layout2: n(), fast: n(), cpAll: false, cp: new Set(), trAll: false, tr: new Set(), tvAll: false, tv: new Set(), psAll: false, ps: new Set(), psStaff: n(), pnAll: false, pn: new Set(), apk: n(), trs: n(), fitAll: false, fitStaff: n(), fit: new Set(), lcv: n(), hub: n(), phStaff: n(), ph: new Set(), smp: n(), smpClosed: false, help: '', analytics: false };
     }
     let _rsFlagPromise = null;
     let _rsFlagTriedAt = 0;
@@ -203,6 +205,7 @@ import { _syncviewNavEpoch, currentNav } from './065-core-nav-intake-state.js';
             lcv: _rsStaffSwitch(by.leads_clients_v1),
             hub: _rsStaffSwitch(by.leads_hub_v1),
             smp: _rsStaffSwitch(by.calendar_samples),
+            smpClosed: okObj(by.calendar_samples) && by.calendar_samples.old_page_closed === true,
             fit: new Set(fitMembers.map(m => _calRuntimeFlagSlug(m)).filter(Boolean)),
             help,
             // Only the exact { "hidden": false } shows Analytics.
@@ -251,6 +254,7 @@ import { _syncviewNavEpoch, currentNav } from './065-core-nav-intake-state.js';
             _rsAnalyticsSync();
             svPhonePolishSync();
             svSheetFitSync();
+            _svOldSamplesSync();
             try { window.dispatchEvent(new Event('sv-review-stage-switch')); } catch (e) {}
         } catch (e) {
             const last = _rsLastRowsFlags();
@@ -469,6 +473,19 @@ import { _syncviewNavEpoch, currentNav } from './065-core-nav-intake-state.js';
     function svLeadsHubOn() { _rsPrime(); return !_isClientLink && _rsStaffOn(_rsFlags.hub); }
     /* Samples are made in the calendar (switch calendar_samples). */
     function svCalSamplesOn() { _rsPrime(); return !_isClientLink && _rsStaffOn(_rsFlags.smp); }
+    /* The old Samples page is closed ("old_page_closed": true in calendar_samples, 26 Dec 2026): no Samples tab, and a
+       client's old samples link opens their calendar (260). The team can still open the address, for archived samples. The
+       browser remembers it, so the tab is not drawn and taken away on every load (030 and 290 read the same key). */
+    function svOldSamplesClosed() { _rsPrime(); return _rsFlags.loaded && _rsFlags.smpClosed === true; }
+    function _svOldSamplesSync() {
+        if (_isClientLink) return;
+        const closed = _rsFlags.smpClosed === true, nav = document.getElementById('navSxr');
+        try {
+            if ((localStorage.getItem('sv-samples-closed') === '1') === closed) return;
+            if (closed) localStorage.setItem('sv-samples-closed', '1'); else localStorage.removeItem('sv-samples-closed');
+        } catch (e) {}
+        if (nav) { nav.style.display = closed || !_sxrEnabled() ? 'none' : ''; _navPillSync(false); }
+    }
     function svAlfredReviewOn() { _rsPrime(); return !_isClientLink && _rsStaffOn(_rsFlags.alfred); }
     /* A status list without Alfred Review unless the switch is on for this person. */
     function svRocioApprovalOn() { _rsPrime(); return !_isClientLink && _rsStaffOn(_rsFlags.rocio); }
@@ -1041,4 +1058,4 @@ import { _syncviewNavEpoch, currentNav } from './065-core-nav-intake-state.js';
         }
     });
 export { svRsHeadSize, svUnreadBadgesOn, svAnalyticsMarkDefaultMove, svAnalyticsSeenShown, svCaptionHistoryOn, svRsCalOn, svRsCalPending, svRsCalSync, svRsOneOn, svRsStageOn, svRsClientNoAnalytics, svRsClientReviewOn, svRsFlagsLoaded, svRsFlagsReady, svRsHelpUrl, svRsKasperHeadSync, svRsKasperLayout2On, svRsKasperBoot, svRsKasperFast, svRsKasperLeave, svRsKasperOn, svRsKasperPaint, svRsKasperPending, svRsToolsAdopt, svRsToolsDrop, svRsToolsEl, svStaffClearMove, svStaffMarkMove, svStaffNoAnalytics, svWorkloadCalmOn, svWorkloadCalmPending };
-export { svCalSamplesOn, svLeadsClientsOn, svTrialRequestOn, svAlfredReviewOn, svRocioApprovalOn, svAlfredStatusList, SV_EDITOR_BOT_ID, svSheetFitSync, svThumbTitleButtonsOn, svRsClientPolishOn, svRsKasperPolishOn, svFrameCommentsInNotesOn, svTrialReelsOn, svTrialReelsAny, svTrialVersionsV2On, svPostSourcesOn, svPostNetworksOn, svPostNetworksAny, svPostAccountPickOn, svTrialSwitchStaffOn, svPhoneUiListed, svLeadsHubOn };
+export { svCalSamplesOn, svOldSamplesClosed, svLeadsClientsOn, svTrialRequestOn, svAlfredReviewOn, svRocioApprovalOn, svAlfredStatusList, SV_EDITOR_BOT_ID, svSheetFitSync, svThumbTitleButtonsOn, svRsClientPolishOn, svRsKasperPolishOn, svFrameCommentsInNotesOn, svTrialReelsOn, svTrialReelsAny, svTrialVersionsV2On, svPostSourcesOn, svPostNetworksOn, svPostNetworksAny, svPostAccountPickOn, svTrialSwitchStaffOn, svPhoneUiListed, svLeadsHubOn };
