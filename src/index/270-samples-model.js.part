@@ -24,7 +24,7 @@ import { _calGetPins, _calLinkKey, _calMapLinearStatusStrict, _calSavePins } fro
 import {
   URGENT_EDITOR_NEEDS_NATIVE, _calApplyUrgentButtonState, _calBuildKasperUrgentPatch,
   _calBuildUrgentPatch, _calKasperReviewUrl, _calUrgentButtonHtml, _calUrgentSlackDispatch,
-  _urgentKind
+  _urgentAbout, _urgentKind
 } from './140-calendar-legacy-outbox.js';
 import {
   _calFetchDeliverableLinkRows, _calIdentFromUrl, _calLinkAdoptTriedSet, _calSupabaseFetchAllRows, _calV2LoadLib,
@@ -2930,19 +2930,22 @@ import { svWhoName } from './199-who-has-it.js';
        because that is the only place this card is visible to him. */
     async function _sxrSendKasperUrgentSlack(event, pid) {
         if (event) { event.preventDefault(); event.stopPropagation(); }
+        // The sample and its client as they are at the press: another client can be opened during the read below, and the
+        // marker is saved seconds later (see _calSendKasperUrgentSlack).
+        const sourceClient = sxrState && sxrState.client, pressed = sxrState.posts.find(p => p.id === pid);
+        const waited = pressed ? _sxrKasperUrgentPingComp(pressed) : '';
         // Live re-read, not the boot cache: the switch must stop an open tab.
         // Same as the calendar: the roster needs to be asked about a client.
         if (!(await _kasperUrgentPingOnLive(sxrState && sxrState.client))) { showNotify('Urgent pings are off', 'The Kasper urgent ping is currently disabled. Nothing was sent.'); return; }
         const btn = (event && event.currentTarget) ? event.currentTarget : null;
         if (btn && btn.dataset.urgentSent === '1') { if (typeof showNotify === 'function') showNotify('Already sent', _urgentKind('kasper').alreadySent); return; }
-        const post = sxrState.posts.find(p => p.id === pid);
+        const away = sxrState.client !== sourceClient || !sxrState.posts.length;
+        const post = away ? pressed : sxrState.posts.find(p => p.id === pid);
         if (!post) return;
-        const comp = _sxrKasperUrgentPingComp(post);
+        const comp = away ? waited : _sxrKasperUrgentPingComp(post);
         if (!comp) { if (typeof showNotify === 'function') showNotify('Not waiting on Kasper', 'Nothing on this sample is at Kasper Approval right now, so there is nothing to ping him about.'); return; }
-        // The sample's own client, fixed now: the marker is saved seconds later (see _calSendKasperUrgentSlack).
-        const sourceClient = sxrState.client;
         _calUrgentSlackDispatch(btn, String(post.linear_issue_id || '').trim(), String(sourceClient || '').trim(), post.name, {
-            kind: 'kasper',
+            kind: 'kasper', about: away ? _urgentAbout(post.name, sourceClient) : '',
             payload: { url: _calKasperReviewUrl('samples', post.id), surface: 'samples', component: comp },
             persist: (ping) => _sxrPersistKasperUrgentForPost(sourceClient, post, comp, ping),
             preflight: () => _sxrAssertSavingOn(sourceClient)

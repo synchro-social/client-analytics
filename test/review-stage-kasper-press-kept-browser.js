@@ -23,6 +23,8 @@
  * 17. He is back on his review page while that page's save still runs: it lands once and the card does not wait again.
  * 18. The same from the graphics, video and Alfred's boards: what was pressed there lands from any other SyncView page, once.
  *     FAILED ON MAIN: it waited until that board was opened again.
+ * 19. No internet for more than a minute, a change on one part and an approval of another (or three approvals): each goes by
+ *     itself and lands, and nothing says a part changed. FAILED ON MAIN: the later press was refused.
  * 11. The row under the video is drawn again while he types (the Undo message comes and goes): every letter stays.
  */
 const { chromium } = require('playwright');
@@ -327,6 +329,29 @@ const PRESSES = {
       await settled(t);
       expect(p.once(t), '12: once');
     });
+
+    for (const [name, asks, now] of [
+      ['a change, then an approval', ['chg video', 'ok graphic'], ['Tweaks Needed', 'Client Approval', 'Kasper Approval']],
+      ['three approvals', ['ok video', 'ok graphic', 'ok caption'], ['Client Approval', 'Client Approval', 'Client Approval']],
+    ]) await run('19', name + ', more than a minute without internet', async t => {
+      await t.page.addInitScript(() => { const D = Date; window.__ahead = 0; window.Date = class extends D { constructor(...a) { if (a.length) super(...a); else super(D.now() + window.__ahead); } static now() { return D.now() + window.__ahead; } }; });
+      await goKasper(t, origin);
+      t.state.writeOffline = true;
+      await t.ctx.setOffline(true);
+      for (const ask of asks) {
+        const [act, part] = ask.split(' ');
+        await press(t, '[data-' + act + '="' + part + '"]');
+        if (act === 'chg') await type(t, 'Cut the pause');
+        await sleep(400);
+      }
+      await t.page.evaluate(() => { window.__ahead = 70000; });   // a minute later, a press is checked against the card again
+      t.state.writeOffline = false;
+      await t.ctx.setOffline(false);
+      expect(await until(() => PARTS.every((k, i) => card(t)[k + '_status'] === now[i]), 20000), '19: ' + name + ': all land (' + words(card(t)) + ')');
+      await settled(t);
+      expect(!(await said(t, /changed after you pressed|NOT saved|Not saved/)), '19: ' + name + ': nothing says one was refused');
+      expect(statuses(t).length === 2 && (asks.length === 3 || times(t, 'Cut the pause') === 1), '19: ' + name + ': each once');
+    }, { staleGuard: true });
 
     await run('11', 'typing while the row is drawn again', async t => {
       const said = 'The first three seconds are slow, please start on the second sentence and keep the rest as it is';

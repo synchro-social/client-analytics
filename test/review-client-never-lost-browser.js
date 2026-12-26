@@ -13,6 +13,7 @@
  *   box      after a change is sent under one part, the next part has its message box, and an approval there moves on;
  *            words typed and not sent under a part go on in the message box, still about that part;
  *   refused  a refused approval on one part never makes the next part's approval, which is saved, read as "Not saved";
+ *   elsewhere  an answer refused while they look at another post: a message names the post (both, when two are refused);
  *   finish   "Finish reviewing" with words still in the box asks first: they are sent, or left out on purpose;
  *   hidden   the page only hidden (all a phone tells before it stops one): the change still waiting its turn goes now;
  *   switch   another app opened while an approved caption is being read against the team's: a newer one is not approved unseen;
@@ -292,6 +293,34 @@ async function change(t, part, words) {
       await sleep(1500);
       const now = await R(t, r => ({ caption: r.querySelector('[data-step="caption"]').className + ' ' + r.querySelector('[data-step="caption"]').textContent, issues: Array.from(r.querySelectorAll('.err')).map(e => e.textContent.trim()) }));
       expect(!/Not saved yet/.test(now.issues.join()) && now.issues.length === 1 && / ok/.test(now.caption), 'refused: and shows as approved, with only the video called not saved (' + JSON.stringify(now) + ')');
+    });
+
+    // Refused while they look at another post: the part that says so is not on screen, so a message with the post's name.
+    for (const [name, slow] of [['held', false], ['slow', true]]) await part('elsewhere', async t => {
+      const box = () => t.page.evaluate(() => document.getElementById('confirmOverlay').classList.contains('active') ? document.getElementById('confirmTitle').textContent + ' | ' + document.getElementById('confirmMsg').textContent : '');
+      const go = async id => { await inS(t.page, '#skList .chipp[data-id="' + id + '"]').click(); await until(async () => (await at(t)).post === id); };
+      Object.assign(t.state, slow ? { writeDelay: 2500, writeRefuse: 9 } : { writeOffline: true });
+      await inS(t.page, '#dec [data-ok="video"]').click();
+      await sleep(slow ? 400 : 1500);
+      await go('rs3');
+      if (!slow) Object.assign(t.state, { writeOffline: false, refusal: { code: 'client_write_refused', status: 403 } });
+      const post = card(t).name;
+      expect(await until(box, 20000) && (await box()).startsWith('Your approval for "' + post + '" was not saved | '), 'elsewhere (' + name + '): the page says which post was not saved (' + await box() + ')');
+      expect(!/code|owner|native/i.test(await box()), 'elsewhere (' + name + '): in plain words');
+      await t.page.click('#confirmYes');
+      await go('rs1');
+      await goStep(t, 'video');
+      expect(/Not saved/.test(await text(t)) && !(await box()), 'elsewhere (' + name + '): back on that post its part says it, with no message on top');
+      if (slow) return;
+      // Two posts refused before the message is read: it names both.
+      Object.assign(t.state, { writeOffline: true, refusal: null });
+      await inS(t.page, '#dec [data-ok="video"]').click(); await sleep(1500);
+      await go('rs3');   // its video has no work item, so its caption
+      await goStep(t, 'caption');
+      await inS(t.page, '#dec [data-ok="caption"]').click(); await sleep(1500);
+      await go('rs2');
+      Object.assign(t.state, { writeOffline: false, writeRefuse: 9 });
+      expect(await until(async () => (await box()).includes('"' + post + '"') && (await box()).includes('"' + card(t, 'rs3').name + '"'), 40000), 'elsewhere: two refused are both named (' + await box() + ')');
     });
 
     await part('hidden', async t => {
