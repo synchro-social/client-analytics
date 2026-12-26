@@ -9,7 +9,7 @@ import { _svTypedRead, svTypedDrop, svTypedMine, svTypedSaved } from './137-core
 import { _calPostLinearComment, _calPushStatusToLinear } from './140-calendar-legacy-outbox.js';
 import { _calCacheKey, _calCacheWrite, _calLiveSince, _calMarkLocalStatus, loadCalendarPosts } from './150-calendar-hydration-import.js';
 import { _calIsBlankId, _calRenderBody, _calStatusLabel } from './160-calendar-organize-ui.js';
-import { CAL_NETWORK_FAILURE_RE, CAL_SYNC_RETRY_DELAYS_MS, CAL_TEXT_FIELDS, CAL_WHOLE_CARD_STATUS_FIELDS, _calApplyClearSentinels, _calAwaitCardSave, _calBaseAfterSave, _calBothPlatforms, _calClientPartLocked, _calConflictResolve, _calConflicts, _calDropChoice, _calDropUnsent, _calEditBase, _calFlushCardSave, _calForgetUnsent, _calFreshFields, _calFreshRow, _calInflightNote, _calIsAlfredBlock, _calNoteEditBase, _calParkEditsForClient, _calParkedEdits, _calRestoreParkedEdits, _calRetrySave, _calReviewBlockReason, _calSaveFailure, _calSendAgain, _calSetCardStatus, _calSyncRetryState, _calTextDraftDiscard, _calTextDraftView, _calUnsentKeys } from './170-calendar-links-status.js';
+import { CAL_NETWORK_FAILURE_RE, CAL_SYNC_RETRY_DELAYS_MS, CAL_TEXT_FIELDS, CAL_WHOLE_CARD_STATUS_FIELDS, _calApplyClearSentinels, _calAwaitCardSave, _calBaseAfterSave, _calBothPlatforms, _calClientPartLocked, _calConflictResolve, _calConflicts, _calDropChoice, _calDropUnsent, _calEditBase, _calFlushCardSave, _calForgetFailed, _calForgetUnsent, _calFreshFields, _calFreshRow, _calInflightNote, _calIsAlfredBlock, _calNoteEditBase, _calParkEditsForClient, _calParkedEdits, _calRestoreParkedEdits, _calRetrySave, _calReviewBlockReason, _calSaveFailure, _calSendAgain, _calSetCardStatus, _calSyncRetryState, _calTextDraftDiscard, _calTextDraftView, _calUnsentKeys } from './170-calendar-links-status.js';
 import { CAL_BULK_ARCHIVE_CONCURRENCY, _calArchiveOne, _calArchivedToast, _calReviewState, _calRunPooled } from './180-calendar-native-post-media.js';
 import { _trlFind, _trlFresh, _trlShape, _trlTextKey, _trlTextPut, _trlTextWrite } from './189-trial-reels-card.js';
 import { _calCommentRole, _calCurrentAuthor, _calCurrentAuthorId, _calMergeCommentLists, _calMintCommentId } from './190-calendar-approval-comments.js';
@@ -85,7 +85,7 @@ import { svpCTaken } from './470-phone-client.js';
     function _svpForget(pid, keys, id = _svpKeyOf(pid)) {
         const it = _svpStoreAll()[id];
         if (!it) return;
-        for (const k of keys || Object.keys(it.edits)) { delete _svpDoubt[id + '|' + k]; delete it.edits[k]; delete it.was[k]; delete it.mine?.[k]; delete it.asks?.[_svpPartOf(k)]; }
+        for (const k of keys || Object.keys(it.edits)) { delete _svpDoubt[id + '|' + k]; delete it.edits[k]; delete it.was[k]; delete it.mine?.[k]; if (k === 'platforms') delete it.may; delete it.asks?.[_svpPartOf(k)]; }
         if (!_svpReal(it) && !it.edits.kasper_seen) delete _svpStore[id];
         _svpStorePut();
     }
@@ -97,7 +97,7 @@ import { svpCTaken } from './470-phone-client.js';
         if (_isClientLink || !_writeUiPrincipalKey()) return null;
         if (!p) return _svpReal(it) ? it : null;
         if (_svpBusy(p) || C.fromCache && navigator.onLine !== false && !it?.no) return null;     // the kept copy can be older than a save nobody heard of
-        if (it && !C.fromCache) { const id = _svpKeyOf(pid), over = Object.keys(it.edits).filter(k => _svpChosen(k) && !(id + '|' + k in _svpDoubt && _svpSame(k, _svpDoubt[id + '|' + k][0], it.edits[k]) && _svpRowHas(k)) && _svpIs(p, k, it.edits[k]) && !_svpAskOf(it, k, p)); if (over.length) _svpForget(pid, over); }
+        if (it && !C.fromCache) { const id = _svpKeyOf(pid), over = Object.keys(it.edits).filter(k => _svpChosen(k) && !(id + '|' + k in _svpDoubt && _svpSame(k, _svpDoubt[id + '|' + k][0], it.edits[k]) && _svpRowHas(k)) && _svpIs(p, k, it.edits[k]) && !_svpAskOf(it, k, p)); if (over.length) { _svpForget(pid, over); _svpCalm(pid); } }
         const now = _svpStoreAll()[_svpKeyOf(pid)], out = { client: C.client, name: svpName(p), edits: { ...now?.edits }, was: { ...now?.was }, mine: { ...now?.mine }, asks: now?.asks };
         // Words that are what they started from are in already: another tab of this person saved them, and this one has not read them yet.
         for (const f of CAL_TEXT_FIELDS) { const d = _calTextDraftView(p, f); if (d && !(d.meta?.base != null && _svpSame(f, d.meta.base, d.text))) { if (f in out.edits) out.mine[f] = [...out.mine[f] || [], out.edits[f]]; out.edits[f] = d.text; if (d.meta?.base != null && !(f in out.was && out.mine[f]?.some(v => _svpSame(f, v, d.meta.base)))) out.was[f] = d.meta.base; } }
@@ -163,8 +163,15 @@ import { svpCTaken } from './470-phone-client.js';
         if (Object.keys(svpClash(pid, left)).length) return 'ask';
         return left || p && _calSaveFailure(p) && !_svpBusy(p) ? 'fail' : '';
     }
+    /* Platforms: each one counts on its own. One this person tapped that is not in yet is as they left it, every other one as the
+       post says, whichever copy of it that is. Others' changes go into both sides of the note, so what differs is what was tapped. */
+    const _svpPlats = (it, now) => { const e = it?.edits?.platforms, b = it?.was?.platforms; return e === undefined || b === undefined ? null : [_calBothPlatforms(b, e, now), _calBothPlatforms(e, b, now)]; };
+    // Kept here while another save of the post is out, and not part of that one.
+    const _svpBeside = (p, f) => { const it = _svpStoreAll()[_svpKeyOf(p.id)]; return it?.edits && f in it.edits && !calState.fromCache && ![_calPendingEdits[p.id], _calSaveInFlight[p.id]?.edits, p._writeUiRetryEdits].some(o => o && f in o) ? it : null; };
     // A field as this person last wanted it, also while that is not saved.
-    function svpWish(p, f, now = p[f]) { const left = svpUnsaved(p.id), k = left && f in left.edits && !(f in svpClash(p.id, left)) ? left.edits[f] : now; return String(k ?? ''); }
+    function svpWish(p, f, now = p[f]) { if (f === 'platforms') return _svpPlats(_svpStoreAll()[_svpKeyOf(p.id)], now)?.[0] ?? String(now ?? ''); const left = svpUnsaved(p.id) || _svpBeside(p, f), k = left && f in left.edits && !(f in svpClash(p.id, left)) ? left.edits[f] : now; return String(k ?? ''); }
+    // Before a platform is tapped: the tap starts from all of that (434).
+    function svpTapFrom(p) { const it = _svpStoreAll()[_svpKeyOf(p.id)], on = _svpPlats(it, p.platforms); if (on) { [p.platforms, it.was.platforms] = on; it.edits.platforms = on[0]; } }
     // The same for the words of another version, which shows those of the first one while it has none of its own.
     const svpVersionWish = (p, v, f) => svpWish(p, svpVerKey(v, f), v.effective?.[f] ?? v[f]);
     function svpTroubleHtml(pid) {
@@ -354,9 +361,9 @@ import { svpCTaken } from './470-phone-client.js';
         // What others changed on the platforms belongs to both sides (_svpWrite), so the switches show it too.
         if ('platforms' in it.edits && 'platforms' in it.was && 'platforms' in row) {
             const { edits: e, was: b } = it, mine = e.platforms, sure = _svpDoubt[id + '|platforms'];
-            e.platforms = _calBothPlatforms(b.platforms, mine, row.platforms); b.platforms = _calBothPlatforms(mine, b.platforms, row.platforms);
+            [e.platforms, b.platforms] = _svpPlats(it, row.platforms);
             if (sure && _svpSame('platforms', sure[0], mine)) sure[0] = e.platforms;
-            if (p) p.platforms = e.platforms;
+            if (p) p.platforms = e.platforms;       // when the app keeps its own copy (150)
             if (!_svpSame('platforms', mine, e.platforms)) { _svpChose(pid, { platforms: e.platforms }); _svpStorePut(); }
         }
         const now = { ...it.edits, ...p && svpUnsaved(pid)?.edits };       // words typed since are not in
@@ -794,10 +801,14 @@ import { svpCTaken } from './470-phone-client.js';
     window.svpHear.push((kind, p) => { if (kind !== 'archive') return false; if (Array.isArray(p)) Object.assign(calState, { selectMode: false, selected: new Set(), lastSel: null }); _svpArchive(p); return true; });
     window.svpHear.push(kind => { if (kind !== 'leaving' || _svpOutSure) return false; if (!_svpOutWait) _svpLeave(); return true; });
 
+    /* { post: what the app puts in its next save to finish an older one }: its journal of half finished saves (290) or its own
+       next try (170). An older choice of this person, or a teammate's status that came in between: chosen now by nobody. */
+    const _svpCarry = {};
+    window.svpHear.push((kind, d) => { if (kind === 'finish') _svpCarry[d.pid] = { ...d.edits }; return false; });
     /* A save leaves, or a person chose something: in the tap itself, before anything waits. Notes have their own saving (435).
-       replay: an older save is only being finished (290), so what was chosen after it stays. */
-    function _svpWrite({ pid, edits, replay, was: seen }) {
-        const me = _writeUiPrincipalKey(), slug = calClientSlug(calState.client), keys = Object.keys(edits).filter(k => !/^_|^comments$|^(\w+_)?tweaks$/.test(k));
+       Only a choice is written down, not what the app finishes of an older save by itself (_svpCarry). */
+    function _svpWrite({ pid, edits, was: seen }) {
+        const me = _writeUiPrincipalKey(), slug = calClientSlug(calState.client), keys = Object.keys(edits).filter(k => !/^_|^comments$|^(\w+_)?tweaks$/.test(k) && !(_svpCarry[pid]?.[k] === edits[k] && !(k in (edits._calPriorStatus || {}))));
         // One that still waits from another client was written down there, under its own name.
         if (!me || _isClientLink || _calIsBlankId(pid) || !_svpOnShow(pid) || !keys.some(_svpChosen)) return;
         _svpOutBusy.delete(String(pid));
@@ -806,13 +817,12 @@ import { svpCTaken } from './470-phone-client.js';
         _svpNamed[pid] = { name: it.name, client: it.client };
         for (const k of keys) {
             // Another status picked while a question about it stood: that is the answer, as with a day (170), and theirs was seen.
-            if (!replay && _svpChosen(k) && !(k in it.edits && _svpSame(k, it.edits[k], edits[k]))) _svpLastPid = String(pid);
-            const asked = !replay && /_status$/.test(k) && _calConflicts[pid]?.fields[k];
+            if (_svpChosen(k) && !(k in it.edits && _svpSame(k, it.edits[k], edits[k]))) _svpLastPid = String(pid);
+            const asked = /_status$/.test(k) && _calConflicts[pid]?.fields[k];
             if (asked) { it.was[k] = asked.theirs; _calDropChoice(pid, k); }
             const last = it.edits[k];
             if (!(k in it.edits)) delete _svpBefore[id + '|' + k];
             else if (!_svpSame(k, it.edits[k], edits[k])) {
-                if (replay) continue;
                 _svpBefore[id + '|' + k] = { to: edits[k], was: it.edits[k] };
                 (it.mine ||= {})[k] = [...it.mine[k] || [], it.edits[k]].slice(-6);
                 if (!_svpAskOut.has(it.asks?.[_svpPartOf(k)]?.id)) _svpAskBack(id, k);
@@ -821,28 +831,50 @@ import { svpCTaken } from './470-phone-client.js';
             if (/_status$/.test(k) && !_svpSame(k, edits[k], 'In Progress')) { const at = k.replace('status', 'start'); delete it.edits[at]; delete it.was[at]; }      // something else picked for it
             // Typed over words of their own that are not in yet: the server still says what it said before those.
             const own = k in it.was && typed[k]?.base !== undefined && it.mine?.[k]?.some(v => _svpSame(k, v, typed[k].base));
-            /* Platforms: a change of one is not a change of the list. `was` says the opposite of each one this person tapped that is
-               not in yet, and what the server says of every other. So the check (170) sends theirs as they left it and leaves
-               the rest to the server, whatever became of the saves before. The app's own start can be a pick that was refused,
-               so it follows this one. seen: that check just read the server. */
-            const list = k === 'platforms' && (seen?.[k] ?? (last !== undefined && k in it.was ? _calBothPlatforms(edits[k], it.was[k], last) : _calEditBase[pid]?.[k]));
+            /* Platforms: a change of one is not a change of the list. `was` is what the server says. Once a save of them left that
+               may be in (it.may), it says the opposite of each one tapped, so that also a way back goes out. The check (170) then
+               sends those as they were left and leaves the rest to the server. The app's own start can be a pick that was
+               refused, so it follows this one. seen: that check just read the server. */
+            const list = k === 'platforms' && (seen?.[k] ?? (last !== undefined && k in it.was ? it.may ? _calBothPlatforms(edits[k], it.was[k], last) : it.was[k] : _calEditBase[pid]?.[k]));
             if (typeof list === 'string') { it.was[k] = (_calEditBase[pid] ||= {})[k] = list; continue; }
             /* An earlier one got no answer, so nobody knows whether it is in: this one starts from that. Else a way back looks
                like no change to the app (170), and what did get in stays. */
-            const from = _calEditBase[pid], lost = !replay && from && k in from && _svpDoubt[id + '|' + k];
+            const from = _calEditBase[pid], lost = from && k in from && _svpDoubt[id + '|' + k];
             if (lost?.[1] && !_svpSame(k, lost[0], edits[k])) from[k] = lost[0];
             const was = (own ? it.was[k] : typed[k]?.base) ?? it.was[k] ?? _calEditBase[pid]?.[k] ?? edits._calPriorStatus?.[k] ?? (k === 'caption' && _calCaptionJobs.get(String(pid))?.base || undefined);     // a redo of the caption (180) says only there what it started from
             if (was !== undefined) it.was[k] = was;
             // Words the app wrote do not pass through the box: the copy kept of what was typed before (131) must not come back over them.
-            const d = !replay && CAL_TEXT_FIELDS.includes(k) && _svDraftRead('cal', slug, pid, k);
+            const d = CAL_TEXT_FIELDS.includes(k) && _svDraftRead('cal', slug, pid, k);
             if (d && !_svpSame(k, d.text, edits[k])) _svDraftSave('cal', slug, pid, k, edits[k], d.meta);
         }
+        _svpNoTap(id, pid);
         _svpStorePut();
-        if (!replay) _svpChose(pid, edits);
+        _svpChose(pid, Object.fromEntries(Object.entries(edits).filter(([k]) => k[0] === '_' || keys.includes(k))));
         // Put on In Progress from something else: its task goes there too, so the bar does not say To do until the next read (199).
         const p = _svpOnShow(pid);
         for (const c of ['video', 'graphic']) { const k = c + '_status', from = edits._calPriorStatus?.[k]; if (p[k] === 'In Progress' && edits[k] === p[k] && from && !_svpSame(k, from, p[k])) svWhoStarted(p, c); }
         _svpSlow(String(pid));
+    }
+    // Tapped on and off again, and surely never in: nothing was chosen.
+    function _svpNoTap(id, pid) {
+        const it = _svpStoreAll()[id], p = _svpOnShow(pid);
+        if (!it?.edits || !('platforms' in it.edits) || it.may || !_svpSame('platforms', it.edits.platforms, it.was.platforms)) return;
+        _calDropUnsent(pid, 'platforms'); _calForgetFailed(pid, { platforms: '' });
+        _svpForget(pid, ['platforms'], id);
+        if (p && !_svpReal(it)) _svpClean(p);
+    }
+    const _svpPlatOut = {};              // { 'person|client|post': { was, off } } of a save with platforms that left: what the server said, when that is sure; whether there was no internet
+    function _svpPlatWent(id, pid, { state, msg, edits }) {
+        const it = _svpStoreAll()[id], out = _svpPlatOut[id], sent = edits || _calSaveInFlight[pid]?.edits;
+        if (!it?.edits || !('platforms' in it.edits) || !sent || !('platforms' in sent)) return;
+        if (state === 'saving') { _svpPlatOut[id] = { was: it.may ? null : it.was.platforms, off: navigator.onLine === false }; it.may = 1; return _svpStorePut(); }
+        if (state !== 'error' || !out) return;
+        delete _svpPlatOut[id];
+        // Surely not in: the server said no, was never asked, or there was no internet from start to end.
+        if (out.was == null || !(out.off && navigator.onLine === false || /has not answered yet/.test(msg || '') || !/^HTTP 5/.test(msg || '') && !CAL_NETWORK_FAILURE_RE.test(msg || ''))) return;
+        delete it.may;
+        it.was.platforms = (_calEditBase[pid] ||= {}).platforms = out.was;
+        _svpNoTap(id, pid);
     }
     // What a person chose, before the app has it: { field: value }, and what the post said.
     const svpKeepEdit = (pid, edits, was) => _svpWrite({ pid, edits: { ...edits, _calPriorStatus: was } });
@@ -864,7 +896,7 @@ import { svpCTaken } from './470-phone-client.js';
     function _svpInNow(pid, edits) {
         const it = _svpStoreAll()[_svpKeyOf(pid)];
         if (it) for (const k in edits) delete _svpDoubt[_svpKeyOf(pid) + '|' + k];
-        if (it) _svpForget(pid, Object.keys(edits).filter(k => { if (_svpSame(k, it.edits[k], edits[k])) return !_svpAskOf(it, k, _svpOnShow(pid)); if (k in it.edits) it.was[k] = edits[k]; }));
+        if (it) _svpForget(pid, Object.keys(edits).filter(k => { if (_svpSame(k, it.edits[k], edits[k])) return !_svpAskOf(it, k, _svpOnShow(pid)); if (k in it.edits) { it.was[k] = edits[k]; if (k === 'platforms') delete it.may; } }));
     }
     /* A change that waited behind another save when the person opened another client. The app keeps it until that client is
        open again and says so in a box (170). Here it goes out by itself, under its own client, by the two doors every save of
@@ -1054,9 +1086,13 @@ import { svpCTaken } from './470-phone-client.js';
         const pid = String(d.pid);
         _svpSaves.forEach(fn => fn(d.pid, d.state));
         if (_isClientLink) return;
-        if (d.state === 'saved' && d.edits) { _svpInNow(pid, d.edits); _svpChose(pid, d.edits, true); }
+        if (d.state === 'saving' && d.edits) delete _svpCarry[pid];
+        // A status nobody picked here is a teammate's (_svpCarry).
+        const picked = (k, v) => { const it = _svpStoreAll()[_svpKeyOf(pid)]; return !/_status$/.test(k) || !!it && [it.edits?.[k], ...it.mine?.[k] || []].some(x => x !== undefined && _svpSame(k, x, v)) || _svpChoseAt(pid, k, v).a >= 0; };
+        if (d.state === 'saved' && d.edits) { const own = Object.fromEntries(Object.entries(d.edits).filter(([k, v]) => picked(k, v))); _svpInNow(pid, own); _svpChose(pid, own, true); }
+        _svpPlatWent(_svpKeyOf(pid), pid, d);
         const it = _svpStoreAll()[_svpKeyOf(pid)];
-        if (it && /^(error|syncing)$/.test(d.state)) for (const [k, v] of Object.entries(_calSaveInFlight[pid]?.edits || {})) if (_svpChosen(k)) _svpDoubt[_svpKeyOf(pid) + '|' + k] = [v, d.state === 'syncing' || /^HTTP 5/.test(d.msg || '') || CAL_NETWORK_FAILURE_RE.test(d.msg || '')];
+        if (it && /^(error|syncing)$/.test(d.state)) for (const [k, v] of Object.entries(_calSaveInFlight[pid]?.edits || {})) if (_svpChosen(k) && picked(k, v)) _svpDoubt[_svpKeyOf(pid) + '|' + k] = [v, d.state === 'syncing' || /^HTTP 5/.test(d.msg || '') || CAL_NETWORK_FAILURE_RE.test(d.msg || '')];
         if (d.state === 'error' && it) { navigator.onLine === false || CAL_NETWORK_FAILURE_RE.test(d.msg || '') ? it.off = true : it.no = 1; _svpStorePut(); }
         if (d.state === 'error' && navigator.onLine !== false && (it?.off || /^HTTP 5/.test(d.msg || ''))) _svpSeeAgain(_svpKeyOf(pid));
         const out = d.state === 'error' && _calSaveInFlight[pid]?.edits, quiet = out && 'kasper_seen' in out && !Object.keys(out).some(_svpChosen);      // _svpSeenAgain
@@ -1080,4 +1116,4 @@ import { svpCTaken } from './470-phone-client.js';
     window.svpHear.push((kind, d) => kind === 'ask' && _svpAskedToo(d.title, d.msg));
     // It can have asked just before this interface was there.
     setTimeout(() => { if (document.querySelector('#confirmOverlay.active') && _svpAskedToo(document.getElementById('confirmTitle').textContent, document.getElementById('confirmMsg').textContent)) dismissConfirm(); }, 0);
-export { SVP_ROOM_YES, svpAskAgain, svpAskSend, svpAskWhose, svpBackOn, svpBefore, svpClash, svpDayForget, svpDayKeep, svpDaysKept, svpFix, svpHearSave, svpHush, svpInLine, svpKeepEdit, svpKeepNow, svpLanded, svpLetGo, svpLine, svpNoRoom, svpOf, svpRetry, svpRoom, svpRoomFor, svpSaidWhy, svpStart, svpStay, svpTrouble, svpTroubleHtml, svpTurn, svpUndoRefused, svpUnsaved, svpVerKey, svpVersionSave, svpVersionWish, svpWho, svpWish, svpWrittenDown };
+export { SVP_ROOM_YES, svpAskAgain, svpAskSend, svpAskWhose, svpBackOn, svpBefore, svpClash, svpDayForget, svpDayKeep, svpDaysKept, svpFix, svpHearSave, svpHush, svpInLine, svpKeepEdit, svpKeepNow, svpLanded, svpLetGo, svpLine, svpNoRoom, svpOf, svpRetry, svpRoom, svpRoomFor, svpSaidWhy, svpStart, svpStay, svpTapFrom, svpTrouble, svpTroubleHtml, svpTurn, svpUndoRefused, svpUnsaved, svpVerKey, svpVersionSave, svpVersionWish, svpWho, svpWish, svpWrittenDown };
