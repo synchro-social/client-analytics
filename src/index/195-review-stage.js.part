@@ -1895,16 +1895,37 @@ ${RS_CORNERS}
     function _rsDraftPut(pid, d) {
         if (!_rsDraftStoreKey() || !pid) return;
         const all = _rsStoreRead();
+        R.S.draftMine[pid] = d.text;
         all[pid] = { text: d.text, part: d.part || null, vis: d.vis || 'team', was: d.was || '', aat: !!d.aat, at: Date.now(), re: _rsReOk(d.re), tl: _rsTl(d.tl), tp: _rsTp(d.tp), box: _rsWs(d.box), fa: d.fa, fw: d.fw };
         _rsStoreWrite(all);
     }
     function _rsDraftDrop(pid) {
         if (!pid) return;
-        if (R.S && R.S.drafts) delete R.S.drafts[pid];
-        if (!_rsDraftStoreKey()) return;
+        const mine = R.S && R.S.draftMine[pid];
+        if (R.S) { delete R.S.drafts[pid]; delete R.S.draftMine[pid]; }
+        if (mine === undefined || !_rsDraftStoreKey()) return;
         const all = _rsStoreRead();
-        if (all[pid]) { delete all[pid]; _rsStoreWrite(all); }
+        if (all[pid] && all[pid].text === mine) { delete all[pid]; _rsStoreWrite(all); }
     }
+    /* TWO WINDOWS (big test, 26 Dec 2026). Both open on the same post. Leaving it with an empty box took away the words
+       being typed on it in the other window, so a refresh there lost them: a window now takes only its own words out of the
+       store (`draftMine`: those it wrote or brought back). And words sent from one window stayed in the other's box, to be
+       sent once more: the same words, taken out there, go here too. */
+    window.addEventListener('storage', e => {
+        const S = R.S;
+        if (!S || !e.key || !e.oldValue || e.key !== _rsDraftStoreKey()) return;
+        let was, now;
+        try { was = JSON.parse(e.oldValue) || {}; now = JSON.parse(e.newValue || '{}') || {}; } catch (x) { return; }
+        Object.keys(was).forEach(id => {
+            const text = was[id] && was[id].text;
+            if (now[id] || !text) return;
+            if (S.drafts[id] && S.drafts[id].text === text) delete S.drafts[id];
+            if (S.draftMine[id] === text) delete S.draftMine[id];
+            if (S.curId !== id || S.note.text !== text) return;
+            S.note = Object.assign(_rsBlankNote(), { vis: S.note.vis });
+            if (_rsBoardOn()) _rsRender({ force: true });
+        });
+    });
     // The words in the box right now, kept for the post on stage (called as they are typed).
     function _rsPersistCur() {
         const S = R.S;
@@ -2207,7 +2228,7 @@ ${RS_CORNERS}
     _writeUiWatchErrors(() => _rsBoardOn(), (code, where) => _rsReport('review_uncaught', code, null, '', where));
     function _rsFreshState() {
         return { curId: null, one: '', oneBack: null, oneSeen: new Set(), step: '', note: _rsBlankNote(), editing: '', editText: '', fold: false, saved: null,
-            menu: '', exp: {}, edOpen: false, qOpen: false, acted: new Set(), finished: new Set(), hinted: false, pinged: {}, retry: {}, retryText: {}, capSent: {}, away: {}, noteQ: {}, slow: {}, pressed: {}, ready: {}, actAt: {}, seen: {}, told: {}, keepK: null, drafts: {}, editDrafts: {}, editBase: {}, editErrors: {}, draftsLoaded: false, moved: null, stageTitle: '', cpOk: {}, cpSent: {}, chgQ: {}, cpBack: {}, cpDel: null, cpW: 0 };
+            menu: '', exp: {}, edOpen: false, qOpen: false, acted: new Set(), finished: new Set(), hinted: false, pinged: {}, retry: {}, retryText: {}, capSent: {}, away: {}, noteQ: {}, slow: {}, pressed: {}, ready: {}, actAt: {}, seen: {}, told: {}, keepK: null, drafts: {}, draftMine: {}, editDrafts: {}, editBase: {}, editErrors: {}, draftsLoaded: false, moved: null, stageTitle: '', cpOk: {}, cpSent: {}, chgQ: {}, cpBack: {}, cpDel: null, cpW: 0 };
     }
 
     /* ---------- the model: one shape for every person ---------- */
@@ -6764,6 +6785,7 @@ ${RS_CORNERS}
         const S = R.S, d = m ? S.drafts[m.id] : null;
         if (!d) return;
         delete S.drafts[m.id];
+        S.draftMine[m.id] = d.text;
         S.note.text = d.text; S.note.vis = d.vis;
         // The words keep the part they were about and the status that part had when they were picked for it, so a
         // "Change my mind" note stays on its approved part, and a part answered elsewhere meanwhile takes the words as
