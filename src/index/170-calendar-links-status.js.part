@@ -3057,7 +3057,10 @@ import { svWhoHtml, svWhoName, svWhoNobody, svWhoPaint, svWhoStarted, svWhoWaits
             _calFlushCardSave(pid);
             return;
         }
-        if (!_calPendingEdits[pid]) _calPendingEdits[pid] = Object.assign({}, post && post._writeUiRetryEdits || {});
+        if (!_calPendingEdits[pid]) {
+            _calPendingEdits[pid] = Object.assign({}, post && post._writeUiRetryEdits || {});
+            globalThis.svpTell?.('finish', { pid, edits: _calPendingEdits[pid] });   // nobody chose these just now (413)
+        }
         _calSetCardStatus(pid, 'saving');
         _calFlushCardSave(pid);
     }
@@ -3938,10 +3941,21 @@ import { svWhoHtml, svWhoName, svWhoNobody, svWhoPaint, svWhoStarted, svWhoWaits
        when the ladder runs out the chip stays clickable for a manual retry. */
     const CAL_SYNC_RETRY_DELAYS_MS = [2000, 8000, 30000];
     const _calSyncRetryState = new Map();
+    /* New phone interface: the video or thumbnail status is in, and somebody else can have moved that part on since. Then the
+       next try leaves it as the server says and brings in only the rest of that save. */
+    async function _calMovedOn(pid) {
+        const slug = calClientSlug(calState.client), on = () => calClientSlug(calState.client) === slug && !_calSaveInFlight[pid] && calState.posts.find(p => p.id === pid);
+        const keys = Object.keys(on()?._writeUiRetryEdits || {}).filter(k => CAL_HEALABLE_KEY.test(k)), row = keys.length && await _calFreshFields(slug, pid, keys.concat('updated_at')), post = row && on(), left = post && post._writeUiRetryEdits;
+        if (!left || !(Date.parse(row.updated_at) > Date.parse(post._writeUiRetrySourceAt))) return;
+        const gone = keys.filter(k => row[k] && row[k] !== left[k] && !(k in (_calPendingEdits[pid] || {})));
+        gone.forEach(k => { post[k] = row[k]; delete left[k]; });
+        if (gone.length) left.status = post.status = computeOverallStatus(post);
+    }
     function _calScheduleSyncRetry(pid) {
         const state = _calSyncRetryState.get(pid) || { attempt: 0, timer: null };
         if (state.timer || state.attempt >= CAL_SYNC_RETRY_DELAYS_MS.length) return;
-        state.timer = setTimeout(() => {
+        state.timer = setTimeout(async () => {
+            if (globalThis.svPhoneNew?.()) await _calMovedOn(pid);
             state.timer = null;
             const post = calState.posts.find(p => p.id === pid);
             if (!post || !post._writeUiRetrySourceAt) { _calSyncRetryState.delete(pid); return; }
@@ -5341,4 +5355,4 @@ export {
   _calRefreshMediaWarning, _calRenderInlineCard, _calSelectionOverlayHtml, _calParkRequestIfAway, _calRestoreParkedEdits, _calTypedResume, _calReviewBlockReason, _calNotifyReviewBlock, _calUnsentFields,
   _calSetNativeBatchOptionsHtml, _calSetNativePostState, _calSetOpenStatusMenu, _calSmmApproveTo,
   _calAttachStatusMenu, _calPrepareSheetMenu, _calContentSizing, _calDesktopEditing, _calStatusMenuTitleHtml, _calStatusSlug, _calThumbSrcBase, _svSaveIndApply, _svSaveIndHtml,
-  _calSaveChipHtml, _calStatusShort, _calSaveLine, _calStatusBarHtml, _calStatusConflictHtml, _calNotePlainBase, _calUndoFailed, svCalNativeSent, _calConflictResolve, _calConflicts, _calIsAlfredBlock, _calRetrySave, _calStatusPick, _calTextDraftDiscard, _calTextDraftView, _calSetAllStatus, CAL_TEXT_FIELDS, _calSetAllSkipKey, _CAL_SETALL_TERMINAL, _calEditBase, _calFreshFields, _calSendAgain, _calUnsentKeys, CAL_WHOLE_CARD_STATUS_FIELDS, _calApplyClearSentinels, _calBaseAfterSave, _calBothPlatforms, _calInflightNote, _calParkEditsForClient, _calParkedEdits, _calSetCardStatus, _calCompHasContent, _calDropChoice, CAL_SYNC_RETRY_DELAYS_MS, _calSyncRetryState };
+  _calSaveChipHtml, _calStatusShort, _calSaveLine, _calStatusBarHtml, _calStatusConflictHtml, _calNotePlainBase, _calUndoFailed, svCalNativeSent, _calConflictResolve, _calConflicts, _calIsAlfredBlock, _calRetrySave, _calStatusPick, _calTextDraftDiscard, _calTextDraftView, _calSetAllStatus, CAL_TEXT_FIELDS, _calSetAllSkipKey, _CAL_SETALL_TERMINAL, _calEditBase, _calFreshFields, _calSendAgain, _calUnsentKeys, CAL_WHOLE_CARD_STATUS_FIELDS, _calApplyClearSentinels, _calBaseAfterSave, _calBothPlatforms, _calInflightNote, _calParkEditsForClient, _calParkedEdits, _calSetCardStatus, _calCompHasContent, _calDropChoice, CAL_SYNC_RETRY_DELAYS_MS, _calSyncRetryState, _calForgetFailed };

@@ -1400,6 +1400,32 @@ function ok(c, m) { if (!c) { failures.push(m); console.error('FAIL  ' + m); } e
     await t.ctx.close(); server.close();
   }
 
+  // A change the server refused, and a teammate on the same post meanwhile: a platform that is not in yet comes along with the next save,
+  // and the app finishing an older status by itself never puts it over a teammate's newer one.
+  {
+    const q = await at(390, 844, 'new'), id = await q.evaluate(() => calState.posts.find((p) => p.name).id), c = S.card(id), d = S.deliv.find((x) => x.id === c.video_deliverable_id), kept = { platforms: c.platforms, caption: c.caption, video_status: c.video_status, work: d.status };
+    let bad = false, slow = 0; const door = /functions\/v1\/(calendar-card-write|calendar-upsert|production-write)/;
+    const rule = async (route) => { if (route.request().method() !== 'POST') return route.fallback(); if (bad) return route.fulfill({ status: 500, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: '{"ok":false,"error":"write_failed"}' }); if (slow) await sleep(slow); return route.fallback(); };
+    await S.ctx.route(door, rule);
+    const has = await q.evaluate((x) => _calPostPlatforms(svpPost(x)), id), free = await q.evaluate((h) => CAL_PLATFORMS.map((x) => x.key).filter((k) => !h.includes(k)), has), tap = (k) => q.locator(`#svp .svp-sheet [data-a="p:${k}"]`).click();
+    await q.evaluate(([x, on]) => { calState.settings = Object.assign({}, calState.settings, { enabled_platforms: on }); svpPlatforms(x); }, [id, has.concat(free.slice(0, 2))]); await sleep(600);
+    bad = true; await tap(free[0]); await sleep(1200); bad = false;
+    // Read again, then another own save is out for a moment while the next platform is tapped.
+    const read = () => q.evaluate(() => loadCalendarPosts({ background: true, skipCache: true }));
+    S.setCardField(id, { caption: 'Words of a teammate' }, 'teammate'); await read(); await sleep(600);
+    slow = 900; await q.evaluate((x) => { svpPost(x).color = 'red'; (_calPendingEdits[x] ||= {}).color = 'red'; _calFlushCardSave(x); }, id); await sleep(150); await tap(free[1]); await sleep(4500); slow = 0;
+    const now = String(S.card(id).platforms).split(',');
+    ok([...has, free[0], free[1]].every((k) => now.includes(k)) && await q.evaluate((x) => !svpTrouble(x), id), `a platform that was refused goes in with the next one, also after the post was read again and beside another save (${now})`);
+    // Two statuses of his own, the second refused; then a teammate's. The app finishes the first by itself when the line is back.
+    await q.evaluate((x) => svpSetStatus(x, 'video', 'Kasper Approval'), id); await sleep(1800);
+    bad = true; await q.evaluate((x) => svpSetStatus(x, 'video', 'Client Approval'), id); await sleep(1500);
+    d.status = 'smm_approval'; d.status_at = d.updated_at = new Date().toISOString(); S.setCardField(id, { video_status: 'For SMM Approval' }, 'teammate');
+    bad = false; await S.ctx.setOffline(true); await sleep(600); await S.ctx.setOffline(false); await read(); await sleep(5000);
+    const end = [S.card(id).video_status, d.status, await q.evaluate((x) => svpTrouble(x), id)];
+    ok(end.join() === 'For SMM Approval,smm_approval,ask', `a status that was refused asks before it goes over a teammate's newer one (${end})`);
+    await S.ctx.unroute(door, rule); await q.close(); S.setCardField(id, { platforms: kept.platforms, caption: kept.caption, video_status: kept.video_status }, 'teammate'); d.status = kept.work;
+  }
+
   // From the app itself: a part nobody started says To do, and In Progress is then a real choice that starts its task; a post
   // that still goes out after a change was asked says so on its card and on Today, with both answers. And held sideways the
   // message after a save lies on nothing that can be pressed.

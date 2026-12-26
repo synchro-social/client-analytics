@@ -772,6 +772,7 @@ import { svRsKasperOn } from './188-review-stage-switch.js';
                 _kasperPersistCache();
             }
         } else if (group.surface === 'calendar') {
+            globalThis.svpTell?.('finish', { pid: post.id, edits: post._writeUiRetryEdits });   // nobody chose these just now (413)
             _calPendingEdits[post.id] = Object.assign({}, carried, edits, _calPendingEdits[post.id] || {}, {
                 _writeUiPrecommittedNative: true,
                 _writeUiRepairRefs: group.refs.map(ref => ({ key: ref.key, token: ref.token }))
