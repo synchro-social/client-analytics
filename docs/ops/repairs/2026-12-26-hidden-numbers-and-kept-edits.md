@@ -6,3 +6,4 @@
 - **Templates opened by the client's id** (`/templates/<id>`) kept the bare id as the title: the list's arrival corrected the name in memory but nothing drew it. It draws now.
 - **Small:** Post on YouTube said "Instagram picks the first frame"; two Templates buttons used another font, and one was a pill; "Recently opened" on Clients sat at the far left of a centred page.
 - Guards: `test/hidden-numbers-and-kept-edits-browser.js` (five of its checks fail on the old page), `test/analytics-essentials-http.js`. Undo: revert the merge.
+- **Hub:** Back left the Hub instead of going to the page before, and an address of another Hub page opened in the same tab did nothing. Each page is now a step. Guard: `test/ads-hub-page-browser.js`.
