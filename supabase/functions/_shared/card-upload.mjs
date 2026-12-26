@@ -30,7 +30,7 @@ const optionsOf = (row) => (row && (row.options || row.options_json)) || {};
 const iso = (v) => { const t = Date.parse(clean(v)); return Number.isFinite(t) ? new Date(t).toISOString() : ""; };
 
 /** One queue row as one line per network it was sent to. No account id, no caption. `out`: Instagram accounts that are signed out. */
-function rowNets(row, side, out) {
+export function rowNets(row, side, out) {
   const o = optionsOf(row), made = iso(row.created_at);
   const net = (name, p) => ({ name, side, id: clean(row.id), status: clean(p.status), due: iso(row.scheduled_for), tz: clean(row.timezone), posted: iso(p.posted_at), error: clean(p.error).slice(0, 200), made });
   const nets = [net(side === "tiktok" ? "tiktok" : clean(o.network) || "instagram", row)];
@@ -149,6 +149,8 @@ export async function cardIsSample(db, ref) {
 }
 /** Remembers on a queue row which parts of its card it moved. */
 export const noteMoved = (db, row, lanes) => noteOn(db, row, { card_moved: lanes });
+/** "Done" on Today: somebody has seen that this post did not go out, and it is not told again. */
+export const noteSeen = (db, row, nowMs) => noteOn(db, row, { seen: new Date(nowMs).toISOString() });
 /** "Let it go out": the card was sent back for changes, and somebody decided that its scheduled posts go out as they are. */
 export async function letGo(db, ref, nowMs) {
   const { instagram, tiktok } = await cardTries(db, ref);

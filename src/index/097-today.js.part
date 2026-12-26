@@ -15,7 +15,7 @@ import { _calDayWords, notifyClientOpen } from './160-calendar-organize-ui.js';
 import { svRsFlagsReady, svTrialReelsOn, svTrialVersionsV2On } from './188-review-stage-switch.js';
 import { _trlBotFixes, _trlInherits, _trlPartWord, svTrialListSharedMany } from './189-trial-reels-card.js';
 import { _calSmmMediaGap } from './190-calendar-approval-comments.js';
-import { svCardPostRetry, svCardsNotOut, svNotOutWords, svPostStillGoes } from './198-card-posts.js';
+import { svCardPostRetry, svCardsNotOut, svNotOutWords, svPostSeen, svPostShowFailed, svPostStillGoes } from './198-card-posts.js';
     /* TODAY (owner design 2026-09-27, session Compass).
      *
      * One summary page per person: what is waiting on YOU right now, pulled
@@ -667,6 +667,7 @@ import { svCardPostRetry, svCardsNotOut, svNotOutWords, svPostStillGoes } from '
     }
     /* DIDN'T GO OUT (Sidney, 24 Dec 2026): a post made from a card that some network did not take. Before, only that card
        on the Sheet and the Post page's queue said so. First of the rings, and there only while there is one.
+       Since 26 Dec it also has posts made from a file, which have no card (loose), and posts nobody ever answered for.
        It comes from the posting service, not from the tables, so it is asked for on its own while Today is open: the page
        never waits for it, and when it does not answer, what was known stays.
        STILL GOING OUT (Sidney, 25 Dec 2026) comes the same way and goes before it: changes were asked on a card, most
@@ -704,8 +705,9 @@ import { svCardPostRetry, svCardsNotOut, svNotOutWords, svPostStillGoes } from '
     }
     function _tdyFailedRow(f, d) {
         const name = d.names[f.client] || f.client || '', s = svNotOutWords(f.nets), arg = _calEscAttr(JSON.stringify(String(f.client))) + ',' + _calEscAttr(JSON.stringify(String(f.id)));
+        const btn = (act, word) => `<button type="button" class="tdy-b" aria-label="${_calEscAttr(word + ': ' + (f.name || 'Untitled post') + ', ' + name)}" onclick="_tdyGoAct(event,'${act}',${arg})">${word}</button>`;
         return `<div class="tdy-rw" data-k="f:${_calEscAttr(f.client + '|' + f.id)}">${_tdyAvatar(f.client, name)}<div class="tdy-who"><div class="tdy-tt">${_calEsc(f.name || 'Untitled post')}</div><div class="tdy-cn">${_calEsc(name)} <span class="tdy-dp red">${_calEsc([s.nets, s.when].filter(Boolean).join(', '))}</span></div>${s.why ? `<div class="tdy-cn tdy-tw-note" data-tip="${_calEscAttr(s.why)}">${_calEsc(s.why)}</div>` : ''}</div>`
-            + `<div class="tdy-pair"><button type="button" class="tdy-b" aria-label="Open card in Calendar" onclick="_tdyGoAct(event,'open',${arg})">${_tdyIco('calendar')}Open card</button><button type="button" class="tdy-b" aria-label="${_calEscAttr('Try again: ' + (f.name || 'Untitled post') + ', ' + name)}" onclick="_tdyGoAct(event,'again',${arg})">Try again</button></div></div>`;
+            + `<div class="tdy-pair">${f.loose ? btn('show', 'See it') + btn('seen', 'Done') : `<button type="button" class="tdy-b" aria-label="Open card in Calendar" onclick="_tdyGoAct(event,'open',${arg})">${_tdyIco('calendar')}Open card</button><button type="button" class="tdy-b" aria-label="${_calEscAttr('Try again: ' + (f.name || 'Untitled post') + ', ' + name)}" onclick="_tdyGoAct(event,'again',${arg})">Try again</button>`}</div></div>`;
     }
     const _tdyFailedFor = (d, p) => _tdyFailed(d).find(f => f.id === p.id && f.client === p.client);
     /* The change requests still open on one part of a card: the newest one's
@@ -949,6 +951,11 @@ import { svCardPostRetry, svCardsNotOut, svNotOutWords, svPostStillGoes } from '
         if (act === 'stop' || act === 'letgo') {
             // Asked again at once after the answer, so the row goes only when the server says it is settled.
             if (still) svPostStillGoes(still, act === 'letgo', () => { _tdyNotOut.at = 0; _tdyNotOutRead(_tdyIdentity()); });
+            return;
+        }
+        if (act === 'show') { if (failed) svPostShowFailed(name, failed.nets[0]); return; }
+        if (act === 'seen') {
+            if (failed) svPostSeen(failed.side, id).then(ok => { if (ok) { _tdyNotOut.at = 0; _tdyNotOutRead(_tdyIdentity()); } });
             return;
         }
         if (act === 'again') { if (failed) svCardPostRetry(name, id, failed.nets[0]); return; }
