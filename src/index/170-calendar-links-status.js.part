@@ -2286,7 +2286,10 @@ import { svWhoHtml, svWhoName, svWhoNobody, svWhoPaint, svWhoStarted, svWhoWaits
         const committedStatusKeys = new Set(Object.keys(committedEdits)
             .filter(k => /_status$/.test(k) && (!(k in edits) || edits[k] === committedEdits[k])));
         Object.entries(replay?.settledStatus || {}).forEach(([k, v]) => { if (edits[k] === v) committedStatusKeys.add(k); });
+        let carried = null;
         if (retryPost && (retryPost._writeUiRetryEdits || retryPost._writeUiHeldSourceEdits)) {
+            carried = Object.assign({}, retryPost._writeUiRetryEdits || {}, retryPost._writeUiHeldSourceEdits || {});
+            Object.keys(carried).forEach(k => { if (k in edits && edits[k] !== carried[k]) delete carried[k]; });       // something newer was chosen
             edits = Object.assign({}, retryPost._writeUiRetryEdits || {}, retryPost._writeUiHeldSourceEdits || {}, edits);
         }
         const sourceRepairRefsForWrite = [];
@@ -2321,7 +2324,9 @@ import { svWhoHtml, svWhoName, svWhoNobody, svWhoPaint, svWhoStarted, svWhoWaits
         try { if (!_isClientLink) _calPrefetchSaveGuards(_saveSlug); } catch (e) {}
         let _releaseSave;
         _calSaveInFlight[pid] = Object.assign(new Promise(res => { _releaseSave = res; }), { edits });   // what it carries (290)
-        let realId = pid, unread = false;
+        // One that waited for its client's list to be on screen again is an older one too: a status picked just now says what it was before.
+        if (_calLiveCounts()) Object.keys(edits).forEach(k => { if (CAL_HEALABLE_KEY.test(k) && !(k in priorStatusForWrite)) (carried ||= {})[k] = edits[k]; });
+        let realId = pid, unread = false, onCard = null;
         _calInflightNote(1, _calIsBlankId(pid) ? '' : pid);
         try {
         const isBlank = _calIsBlankId(pid);
@@ -2349,7 +2354,11 @@ import { svWhoHtml, svWhoName, svWhoNobody, svWhoPaint, svWhoStarted, svWhoWaits
                 _calSendingText.set(_calSaveInFlight[pid], { slug: _saveSlug, principal: _writeUiPrincipalKey(), edits });
             }
             const hadKeys = Object.keys(edits).length;
-            unread = await _calConflictGate(realId, _saveSlug, edits, failedBefore);
+            const gate = () => _calConflictGate(realId, _saveSlug, edits, failedBefore);
+            if (carried && _calLiveCounts()) {
+                ({ unread, onCard } = await _calCarried(realId, _saveSlug, edits, carried, priorStatusForWrite, gate));
+                onCard.again.forEach(k => committedStatusKeys.delete(k));
+            } else unread = await gate();
             if (hadKeys && !Object.keys(edits).length) return;
         }
         if (!isBlank && (calClientSlug(calState.client) !== _saveSlug || _calLostItsCard(realId))) {
@@ -2577,7 +2586,7 @@ import { svWhoHtml, svWhoName, svWhoNobody, svWhoPaint, svWhoStarted, svWhoWaits
             if (_calV2Enabled() && !wasNewRow && Object.keys(edits).length > 0) {
                 wirePost = { id: post.id };
                 for (const k of Object.keys(edits)) {
-                    if (k === 'comments' || k === 'tweaks' || /_tweaks$/.test(k)) continue;
+                    if (k === 'comments' || k === 'tweaks' || /_tweaks$/.test(k) || onCard?.has.includes(k)) continue;
                     wirePost[k] = CAL_WHOLE_CARD_STATUS_FIELDS.indexOf(k) >= 0 ? ownStatus[k] : k === 'platforms' ? edits[k] : post[k];
                 }
                 // Per-component comment threads: send only the component(s)
@@ -3731,6 +3740,45 @@ import { svWhoHtml, svWhoName, svWhoNobody, svWhoPaint, svWhoStarted, svWhoWaits
         if (held.length || both) { try { _calRenderBody({ preserveScroll: true }); } catch (e) {} }
         if (!Object.keys(bases).length) delete _calEditBase[pid];
     }
+    /* New phone interface: a save takes along what an earlier one of this card did not finish (`carried`), whoever starts it: the
+       timer, the next change, Try again, a page that was opened again. Somebody else can have changed that since, so it is
+       looked up here, beside the check of what is new (`gate`).
+       A video or thumbnail status its work item took stands on the card in the same moment. What the card says is right from
+       then on: it is not written again, and when it says something else somebody moved the part on. Only a card that never got
+       it (a work item that does not point back, N/A) shows the old stamp and gets it now. `prior` has what was picked anew.
+       Anything else goes as long as the server says what it said before; else it is left out and the post asks (413).
+       has: on the card already; again: picked once more after somebody moved it on, so its work item has to hear it. */
+    async function _calCarried(pid, slug, edits, carried, prior, gate) {
+        const onCard = { has: [], again: [] }, stampOf = k => 'client_' + k.replace('status', 'approved_at'), at = (row, k) => Date.parse(row?.[k + '_at']) || 0;
+        const said = globalThis.svpSaid?.(pid) || {}, bases = _calEditBase[pid] || (_calEditBase[pid] = {}), keys = Object.keys(carried);
+        keys.forEach(k => { if (k in said && !(k in bases) && CAL_CONFLICT_FIELDS.includes(k)) bases[k] = said[k]; });
+        const parts = keys.filter(k => CAL_HEALABLE_KEY.test(k) && (k in prior || !(k in bases))), rest = keys.filter(k => k in said && !CAL_CONFLICT_FIELDS.includes(k));
+        const read = [...parts, ...rest, ...parts.map(k => k + '_at'), ...parts.map(stampOf)];
+        const [row, unread] = await Promise.all([parts.length + rest.length ? _calFreshFields(slug, pid, read).then(row => row || _calFreshPatient(slug, pid, read)) : null, gate()]);
+        const post = calClientSlug(calState.client) === slug && calState.posts.find(p => p.id === pid), left = post && post._writeUiRetryEdits || {};
+        if (row === false || !post) return { unread: row === false || unread, onCard };
+        if (row) {
+            Object.assign(row, _calLiveSince(slug, pid, row, read));
+            const out = (k, ...more) => { post[k] = row[k]; [k, ...more].forEach(f => { delete edits[f]; }); };
+            for (const k of parts) {
+                const mine = _calNormStatus(carried[k]);
+                if (!row[k] || !(k in edits)) continue;
+                if (_calNormStatus(row[k]) === mine) onCard.has.push(k);
+                else if (k in prior) onCard.again.push(k);
+                else if (_calNormStatus(post[k]) !== mine || at(row, k) !== at(post, k)) { post[stampOf(k)] = row[stampOf(k)]; out(k, stampOf(k)); }
+            }
+            const gone = parts.filter(k => !(k in edits));
+            if (gone.length) {
+                globalThis.svpTell?.('held', { pid, over: gone });
+                if ('status' in edits) edits.status = post.status = computeOverallStatus(post);
+                if (!CAL_COMPONENTS.some(c => (c + '_status') in edits)) Object.keys(edits).forEach(k => { if (/_approved_at$|^kasper_approved_after_tweaks$/.test(k)) delete edits[k]; });
+            }
+            rest.forEach(k => { if (k in row && !globalThis.svpWasMine(pid, k, row[k], edits[k])) { _calDropUnsent(pid, k); out(k); } });
+        }
+        keys.forEach(k => { if (!(k in edits)) delete left[k]; });
+        if (onCard.again.length) post._writeUiRetrySourceAt = new Date().toISOString();       // the server knows the older pick by its time
+        return { unread, onCard };
+    }
     // A long text is shown from just before the first word the other one has differently.
     function _calConflictShort(value, other) {
         const flat = v => String(v ?? '').replace(/\s+/g, ' ').trim();
@@ -3941,21 +3989,10 @@ import { svWhoHtml, svWhoName, svWhoNobody, svWhoPaint, svWhoStarted, svWhoWaits
        when the ladder runs out the chip stays clickable for a manual retry. */
     const CAL_SYNC_RETRY_DELAYS_MS = [2000, 8000, 30000];
     const _calSyncRetryState = new Map();
-    /* New phone interface: the video or thumbnail status is in, and somebody else can have moved that part on since. Then the
-       next try leaves it as the server says and brings in only the rest of that save. */
-    async function _calMovedOn(pid) {
-        const slug = calClientSlug(calState.client), on = () => calClientSlug(calState.client) === slug && !_calSaveInFlight[pid] && calState.posts.find(p => p.id === pid);
-        const keys = Object.keys(on()?._writeUiRetryEdits || {}).filter(k => CAL_HEALABLE_KEY.test(k)), row = keys.length && await _calFreshFields(slug, pid, keys.concat('updated_at')), post = row && on(), left = post && post._writeUiRetryEdits;
-        if (!left || !(Date.parse(row.updated_at) > Date.parse(post._writeUiRetrySourceAt))) return;
-        const gone = keys.filter(k => row[k] && row[k] !== left[k] && !(k in (_calPendingEdits[pid] || {})));
-        gone.forEach(k => { post[k] = row[k]; delete left[k]; });
-        if (gone.length) left.status = post.status = computeOverallStatus(post);
-    }
     function _calScheduleSyncRetry(pid) {
         const state = _calSyncRetryState.get(pid) || { attempt: 0, timer: null };
         if (state.timer || state.attempt >= CAL_SYNC_RETRY_DELAYS_MS.length) return;
-        state.timer = setTimeout(async () => {
-            if (globalThis.svPhoneNew?.()) await _calMovedOn(pid);
+        state.timer = setTimeout(() => {
             state.timer = null;
             const post = calState.posts.find(p => p.id === pid);
             if (!post || !post._writeUiRetrySourceAt) { _calSyncRetryState.delete(pid); return; }

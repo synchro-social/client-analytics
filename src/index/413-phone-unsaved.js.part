@@ -144,6 +144,8 @@ import { svpCTaken } from './470-phone-client.js';
     const _svpOwn = (left, pid, k, now) => !!left.mine?.[k]?.some(v => _svpSame(k, v, now)) || _svpChoseIt(pid, k, now, left.edits[k]) || svTypedMine('cal', calClientSlug(calState.client), pid, k, now);
     // Asked by the app (170) before it says that someone else changed a text or a status. Platforms are always put together there.
     window.svpWasMine = (id, k, now, mine) => { const pid = String(id), left = window.svPhoneNew?.() && _svpStoreAll()[_svpKeyOf(pid)]; return k !== 'platforms' && (!!window.svPhoneNew?.() && mine !== undefined && _svpChoseIt(pid, k, now, mine) || !!left && k in left.edits && (_svpSame(k, left.edits[k], now) || k in left.was && _svpSame(k, left.was[k], now) || _svpOwn(left, pid, k, now))); };
+    // Asked by the app (170) as a save takes along what an earlier one did not bring in: what the server said before each of these. After the app was opened again only the note knows.
+    window.svpSaid = pid => Object.fromEntries(Object.entries(_svpStoreAll()[_svpKeyOf(String(pid))]?.was || {}).filter(([k]) => _svpChosen(k)));
     // What a teammate changed too: { field: { mine, theirs } }. The app finds it for words and statuses (170); here also for a day or a link.
     function svpClash(pid, left = svpUnsaved(pid)) {
         const p = _svpOnShow(pid), open = _calConflicts[pid]?.fields || {}, out = {};
@@ -175,8 +177,8 @@ import { svpCTaken } from './470-phone-client.js';
     const _svpBeside = (p, f) => { const it = _svpStoreAll()[_svpKeyOf(p.id)]; return it?.edits && f in it.edits && !calState.fromCache && ![_calPendingEdits[p.id], _calSaveInFlight[p.id]?.edits, p._writeUiRetryEdits].some(o => o && f in o) ? it : null; };
     // A field as this person last wanted it, also while that is not saved.
     function svpWish(p, f, now = p[f]) { if (f === 'platforms') return _svpPlats(_svpStoreAll()[_svpKeyOf(p.id)], now)?.[0] ?? String(now ?? ''); const left = svpUnsaved(p.id) || _svpBeside(p, f), k = left && f in left.edits && !(f in svpClash(p.id, left)) ? left.edits[f] : now; return String(k ?? ''); }
-    // Before a platform is tapped: the tap starts from all of that (434).
-    function svpTapFrom(p) { const it = _svpStoreAll()[_svpKeyOf(p.id)], on = _svpPlats(it, p.platforms); if (on) { [p.platforms, it.was.platforms] = on; it.edits.platforms = on[0]; } }
+    // Before a platform is tapped: the tap starts from all of that (434), or with nothing on its way from what the post says. What the app still remembers of an earlier one would make a way back look like no change (170).
+    function svpTapFrom(p) { const it = _svpStoreAll()[_svpKeyOf(p.id)], on = _svpPlats(it, p.platforms); if (on) { [p.platforms, it.was.platforms] = on; it.edits.platforms = on[0]; } else if (_calEditBase[p.id] && !('platforms' in (_calPendingEdits[p.id] || {}))) delete _calEditBase[p.id].platforms; }
     // The same for the words of another version, which shows those of the first one while it has none of its own.
     const svpVersionWish = (p, v, f) => svpWish(p, svpVerKey(v, f), v.effective?.[f] ?? v[f]);
     function svpTroubleHtml(pid) {
@@ -890,8 +892,18 @@ import { svpCTaken } from './470-phone-client.js';
         for (const c of ['video', 'graphic']) { const k = c + '_status', from = edits._calPriorStatus?.[k]; if (p[k] === 'In Progress' && edits[k] === p[k] && from && !_svpSame(k, from, p[k])) svWhoStarted(p, c); }
         _svpSlow(String(pid));
     }
+    /* YouTube is on again. Turning it off also ended the review of its title (130): that was not chosen for itself, so as long as
+       it is not in, it goes back with it. One that is on its way is waited for. */
+    function _svpTitleStays(id, pid) {
+        const it = _svpStoreAll()[id], p = _svpOnShow(pid), e = it?.edits, k = 'title_status';
+        if (!p || !e || e[k] !== '' || !it.was[k] || 'youtube_title' in e || k in (_calSaveInFlight[pid]?.edits || {}) || !svpWish(p, 'platforms').split(',').includes('youtube')) return;
+        p[k] = it.was[k];
+        delete _calPendingEdits[pid]?.[k]; delete _calEditBase[pid]?.[k];
+        _svpUnsend(pid, k); _svpNotMeant(p, [k]); _calForgetFailed(pid, { [k]: '' }); _svpForget(pid, [k], id);
+    }
     // Tapped on and off again, and surely never in: nothing was chosen.
     function _svpNoTap(id, pid) {
+        _svpTitleStays(id, pid);
         const it = _svpStoreAll()[id], p = _svpOnShow(pid);
         if (!it?.edits || !('platforms' in it.edits) || it.may || !_svpSame('platforms', it.edits.platforms, it.was.platforms)) return;
         _calDropUnsent(pid, 'platforms'); _calForgetFailed(pid, { platforms: '' });
@@ -1150,6 +1162,9 @@ import { svpCTaken } from './470-phone-client.js';
             if (quiet && p) return _svpClean(p);
             // Something else was chosen since: the app does not send the refused one again (170).
             if (meant) { const old = Object.keys(meant).filter(k => _svpChosen(k) && k in it.edits && !_svpSame(k, meant[k], it.edits[k])); if (old.length) _svpNotMeant(p, old); }
+            if (d.state === 'error') _svpTitleStays(_svpKeyOf(pid), pid);
+            // Refused, and taken back meanwhile: nothing goes out again, so nothing would fetch what others changed while this one was on its way.
+            if (d.state === 'error' && p && !_svpStoreAll()[_svpKeyOf(pid)] && navigator.onLine !== false) setTimeout(() => { if (_svpOnShow(pid) && !_svpBusy(_svpOnShow(pid))) loadCalendarPosts({ background: true, skipCache: true }); }, 1500);
             if (d.state === 'syncing' && p && it) _svpForget(pid, Object.keys(it.edits).filter(k => /^(video|graphic)_status$/.test(k) && _svpSame(k, p[k], it.edits[k]) && !_svpAskOf(it, k, p)));    // those are in, the app finishes the rest (290)
             if (d.state === 'syncing' && p && _svpTired(p) && svpTrouble(pid)) { svpFailed(pid); _svpSeeAgain(_svpKeyOf(pid)); }
             if (d.state === 'error' && _svpOutBusy.delete(pid)) return void _svpOut(pid);

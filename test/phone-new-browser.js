@@ -1405,8 +1405,8 @@ function ok(c, m) { if (!c) { failures.push(m); console.error('FAIL  ' + m); } e
   // and the app finishing an older status by itself never puts it over a teammate's newer one.
   {
     const q = await at(390, 844, 'new'), id = await q.evaluate(() => calState.posts.find((p) => p.name).id), c = S.card(id), d = S.deliv.find((x) => x.id === c.video_deliverable_id), kept = { platforms: c.platforms, caption: c.caption, video_status: c.video_status, work: d.status };
-    let bad = false, slow = 0; const door = /functions\/v1\/(calendar-card-write|calendar-upsert|production-write)/;
-    const rule = async (route) => { if (route.request().method() !== 'POST') return route.fallback(); if (bad) return route.fulfill({ status: 500, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: '{"ok":false,"error":"write_failed"}' }); if (slow) await sleep(slow); return route.fallback(); };
+    let bad = false, half = false, slow = 0; const door = /functions\/v1\/(calendar-card-write|calendar-upsert|production-write)/;
+    const rule = async (route) => { if (route.request().method() !== 'POST') return route.fallback(); if (bad || half && !/production-write/.test(route.request().url())) return route.fulfill({ status: 500, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: '{"ok":false,"error":"write_failed"}' }); if (slow) await sleep(slow); return route.fallback(); };
     await S.ctx.route(door, rule);
     const has = await q.evaluate((x) => _calPostPlatforms(svpPost(x)), id), free = await q.evaluate((h) => CAL_PLATFORMS.map((x) => x.key).filter((k) => !h.includes(k)), has), tap = (k) => q.locator(`#svp .svp-sheet [data-a="p:${k}"]`).click();
     await q.evaluate(([x, on]) => { calState.settings = Object.assign({}, calState.settings, { enabled_platforms: on }); svpPlatforms(x); }, [id, has.concat(free.slice(0, 2))]); await sleep(600);
@@ -1424,6 +1424,14 @@ function ok(c, m) { if (!c) { failures.push(m); console.error('FAIL  ' + m); } e
     bad = false; await S.ctx.setOffline(true); await sleep(600); await S.ctx.setOffline(false); await read(); await sleep(5000);
     const end = [S.card(id).video_status, d.status, await q.evaluate((x) => svpTrouble(x), id)];
     ok(end.join() === 'For SMM Approval,smm_approval,ask', `a status that was refused asks before it goes over a teammate's newer one (${end})`);
+    // His status is in, the save of the post itself is not, and a teammate moves the part on: his next change goes out without that status.
+    await q.evaluate((x) => { svpLetGo(x); }, id); S.setCardField(id, { video_status: 'Kasper Approval' }, 'teammate'); d.status = 'kasper_approval'; await read(); await sleep(1500);
+    half = true; await q.evaluate((x) => svpSetStatus(x, 'video', 'Client Approval'), id); await sleep(1000); const took = d.status;
+    S.setCardField(id, { video_status: 'Client Approval', video_status_at: new Date().toISOString() }, 'trigger'); await sleep(50);
+    d.status = 'smm_approval'; d.status_at = d.updated_at = new Date().toISOString(); S.setCardField(id, { video_status: 'For SMM Approval', video_status_at: d.status_at }, 'teammate'); half = false;
+    await q.evaluate((x) => { svpPost(x).color = 'indigo'; (_calPendingEdits[x] ||= {}).color = 'indigo'; _calFlushCardSave(x); }, id); await sleep(3500);
+    const next = [took, S.card(id).video_status, S.card(id).color, await q.evaluate((x) => svpPost(x).video_status + ' ' + svpTrouble(x), id)];
+    ok(next.join() === 'client_approval,For SMM Approval,indigo,For SMM Approval ', `the next change on a post leaves out an older status a teammate moved on (${next})`);
     await S.ctx.unroute(door, rule); await q.close(); S.setCardField(id, { platforms: kept.platforms, caption: kept.caption, video_status: kept.video_status }, 'teammate'); d.status = kept.work;
   }
 

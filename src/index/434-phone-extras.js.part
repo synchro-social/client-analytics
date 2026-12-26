@@ -23,10 +23,10 @@ import { svpPostCame } from './440-phone-today.js';
 
     /* ---- the work and the files ---- */
     /* The switches of an open sheet say what is so now: a teammate, another tab or a refused save can change it. is: { its data-a: () => on }.
-       Answers turn(b, run): run turns it over, unless it is already what this tap asks for. */
+       Answers turn(b, run): run turns it over, unless it is already what this tap asks for (sure: then too). */
     function _svpSwitches(el, sheet, is) {
         const draw = () => { if (!sheet.open) return clearInterval(t); svpAll('[role=switch]', el).forEach(b => { const on = String(!!is(b.dataset.a)); if (b.getAttribute('aria-checked') !== on) b.setAttribute('aria-checked', on); }); }, t = setInterval(draw, 250);
-        return (b, run) => { const to = b.getAttribute('aria-checked') !== 'true', out = !!is(b.dataset.a) === to ? undefined : run(to); draw(); return out; };
+        return (b, run, sure) => { const to = b.getAttribute('aria-checked') !== 'true', out = !sure && !!is(b.dataset.a) === to ? undefined : run(to); draw(); return out; };
     }
     const _svpHalf = [['video', 'Video', 'video_deliverable_id', 'video'], ['graphic', 'Thumbnail', 'graphic_deliverable_id', 'graphic']];
     function svpWorkFiles(pid) {
@@ -111,11 +111,13 @@ import { svpPostCame } from './440-phone-today.js';
                     if (!a || !sheet.open) return;
                     if (a === 'yt' || a === 'alt') { sheet.close(); return a === 'yt' ? svpText(pid, 'youtube_title') : svpAltPick(pid); }
                     if (a === 'promo') return turn(b, to => svPromo(p.id, to));
-                    turn(b, () => {
-                        svpTapFrom(now());
-                        _calTogglePostPlatform(null, p.id, a.slice(2));
+                    turn(b, to => {
+                        const k = a.slice(2), at = now(), has = (svpTapFrom(at), _calPostPlatforms(at));
+                        // Another copy of the post says that already, since the switch was drawn: the tap counts all the same, and the server is asked.
+                        if (has.includes(k) === to) at.platforms = (to ? has.filter(x => x !== k) : has.concat(k)).join(',');
+                        _calTogglePostPlatform(null, p.id, k);
                         svpKeepNow(p.id);
-                    });
+                    }, true);
                     window.svpTell('cal'); svpLanded(pid);
                 };
             } });
