@@ -3293,7 +3293,8 @@ import { svWhoHtml, svWhoName, svWhoNobody, svWhoPaint, svWhoStarted, svWhoWaits
         const platform = p.caption_alt_platform || '';
         if (alt && d.meta.platform && !Object.hasOwn(CAL_PLATFORM_BY_KEY, d.meta.platform)) return null;
         if (_svDraftNorm(d.text) === _svDraftNorm(p[field]) && (!alt || platform === d.meta.platform)) {
-            if (!live) _svDraftClear('cal', slug, p.id, field);
+            // The saved copy painted before the network answers can hold these same unsent words: only the server says they are saved.
+            if (!live && !calState.fromCache) _svDraftClear('cal', slug, p.id, field);
             return null;
         }
         if (typing || (live && field in (_calSaveInFlight[p.id].edits || {}))) return null;
