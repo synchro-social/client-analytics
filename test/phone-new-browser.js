@@ -1284,7 +1284,7 @@ function ok(c, m) { if (!c) { failures.push(m); console.error('FAIL  ' + m); } e
       await p9.evaluate((d) => localStorage.setItem('syncview_sales_intake_draft_v1', JSON.stringify(d)), typed);
       await p9.evaluate(() => svpGoAdmin('sales-intake')); const go = p9.locator('#siSubmit'), says = () => p9.evaluate(() => [document.getElementById('siErr')?.textContent.slice(0, 31), document.getElementById('siSubmit')?.textContent, !!document.querySelector('.confirm-overlay.active')].join());
       await go.click(); await sleep(700); const first = await says(); await go.click(); await sleep(500); const again = await says(), id = (n) => sent[n]?.submission?.send_id;
-      ok(first === 'No clear answer came back, so t,Send again,false' && again === first && sent.length === 2 && !!id(0) && id(0) === id(1), `Sales intake: after no clear answer it says so, and Send again carries the same number, so nothing is made twice (${first} / ${again}, ${sent.length} sent)`);
+      ok(first === 'No clear answer came, so this m,Send again,false' && again === first && sent.length === 2 && !!id(0) && id(0) === id(1), `Sales intake: after no clear answer it says so, and Send again carries the same number, so nothing is made twice (${first} / ${again}, ${sent.length} sent)`);
       status = 200; await go.click(); await sleep(700);
       ok(sent.length === 3 && id(2) === id(0) && await p9.locator('.si-done').count() === 1 && await p9.evaluate(() => localStorage.getItem('syncview_sales_intake_unsure_v1')) === '[]', 'Sales intake: once a clear answer came it is over');
       // The next client is typed while the answer of the first is on its way.
@@ -1674,6 +1674,8 @@ function ok(c, m) { if (!c) { failures.push(m); console.error('FAIL  ' + m); } e
     await p.mouse.click(...at2); await sleep(700); const list = await side(); await p.evaluate(() => document.querySelector('[data-hub-lead]')?.click()); await sleep(500); const lead = await side(); await p.goBack().catch(() => {}); await sleep(700); const back = await side(); await p.goBack().catch(() => {}); await sleep(700);
     const none = await side(), here = await p.evaluate(() => document.documentElement.getAttribute('data-sv-page'));
     ok(/Ads.*Lead 1/.test(list) && /Filled in/.test(lead) && back === list && !none && here === 'templates', `over the lead paths Back closes the lead, then the list, and stays on the page (${[list, lead, back, none, here].join(' | ')})`);
+    await p.mouse.click(...at2); await p.waitForFunction(() => document.querySelector('.crm-hub-side:not([hidden]) [data-hub-lead]')); await p.goBack().catch(() => {}); await sleep(700);
+    ok(!await side() && await p.evaluate(() => document.documentElement.getAttribute('data-sv-page')) === 'templates', 'over the lead paths Back right after the tap closes the list, and stays on the page');
     await p.close();
   }
   // A browser without Element.checkVisibility (Safari before 17.4): the phone runs without errors, and one press on a computer sends one intake and says so.

@@ -117,7 +117,7 @@ import { _kasperCalCachePrune } from './305-core-kasper-shared.js';
         // In the new phone interface the number that was chosen stays the number, with empty blocks too.
         const onPhone = !!(window.svIsStaffPhone && window.svIsStaffPhone());
         const hasContent = _linearVideoHasContent;
-        let savedVideoCount = saved.videos?.length || (onPhone ? 1 : LINEAR_DEFAULT_VIDEO_COUNT);
+        let savedVideoCount = saved.videos?.length || (onPhone || globalThis.svPhoneNew?.() ? 1 : LINEAR_DEFAULT_VIDEO_COUNT);
         if (onPhone && saved.videos?.length && !globalThis.svPhoneNew?.()) {
             let last = 0;
             saved.videos.forEach((v, i) => { if (hasContent(v)) last = i + 1; });
@@ -527,6 +527,8 @@ import { _kasperCalCachePrune } from './305-core-kasper-shared.js';
     const _linearBusy = () => !!_linearGoing || !!globalThis.svPhoneNew?.() && !!linearSubmitInFlight;
     let _linearDrawnFor = '';   // whose form the page shows
     const _linearWho = () => { const identity = _syncviewStaffIdentityLoad(); return String(identity && identity.member && identity.member.id || ''); };
+    // Drawn while nobody was signed in: it belongs to who writes in it first (092).
+    const _linearOwn = () => { _linearDrawnFor ||= _linearWho(); };
     function _linearSentOn() { return !!globalThis.svPhoneNew?.(); }
     function _linearSentRead() {
         let kept = null;
@@ -2605,6 +2607,6 @@ export {
   _kasperUnlocked, _linearArrivalWasSaid, _linearIntakeActorContext, _linearIntakeBatchTitle, _linearIntakeItems,
   _linearIntakeJobId, _linearIntakeMarkRestored, _linearIntakePending, _linearIntakePrepareReplace,
   _linearIntakeHandOver, _linearIntakePurgeSensitiveState, _linearIntakeRead, _linearIntakeRemoveIfCurrent,
-  _linearIntakeWithLock, _linearIntakeWrite, _linearRefreshSavedBox, _linearResumeSubmissionHold,
+  _linearIntakeWithLock, _linearIntakeWrite, _linearOwn, _linearRefreshSavedBox, _linearResumeSubmissionHold,
   _linearSavedWhen, _linearSavedWork, _linearSentNews, _linearSentRead, _linearSentWindow, _linearSubmissionHoldRead, _resumeNativeIntakeJob,
   _resumePendingCalCardJobs, renderLinearView, _kasperRealAdmin };

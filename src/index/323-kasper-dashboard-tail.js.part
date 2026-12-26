@@ -844,7 +844,7 @@ import { _kasperLoadReview, _kasperReviewInFlight } from './330-kasper-review-hi
         if (_caState.edit) return;
         if (!_caState.hand) _caState.hand = { from: '', to: {}, start: _caToday(), busy: false, error: '' };
         if (from && from !== _caState.hand.from) { _caState.hand.from = from; _caState.hand.to = {}; }
-        _caState.hand.error = '';
+        if (!globalThis.svPhoneNew?.()) _caState.hand.error = '';   // there it is taken away at closing: what is said now came after that
         if (globalThis.svPhoneNew?.() && _caState.hand.start < _caToday()) _caState.hand.start = _caToday();   // picked on an earlier day
         _caState.hand.at = globalThis.svPhoneNew?.() ? _caState.selected : '';   // the client it was opened from: Back goes there
         _caState.handOpen = true; _caState.picker = false; _caState.selected = '';
@@ -852,7 +852,7 @@ import { _kasperLoadReview, _kasperReviewInFlight } from './330-kasper-review-hi
         document.getElementById('caHandTitle')?.focus({ preventScroll: true });
         if (globalThis.svPhoneNew?.()) window.scrollTo(0, 0);
     }
-    function _caHandClose() { _caState.handOpen = false; _caState.selected = _caState.hand?.at || ''; _caPaint(); }
+    function _caHandClose() { _caState.handOpen = false; if (globalThis.svPhoneNew?.() && _caState.hand) _caState.hand.error = ''; _caState.selected = _caState.hand?.at || ''; _caPaint(); }
     function _caHandFrom(v) { const h = _caState.hand; if (!h || h.busy || h.from === v) return; h.from = v; h.to = {}; h.error = ''; _caPaint(); }
     function _caHandTo(slug, v) { const h = _caState.hand; if (!h || h.busy) return; if (v) h.to[slug] = v; else delete h.to[slug]; h.error = ''; _caPaint(); }
     function _caHandAll(v) { const h = _caState.hand; if (!h || h.busy || !v) return; _caRowsOf(h.from).forEach(r => { if (!_caPlanned(r.slug)) h.to[r.slug] = v; }); h.error = ''; _caPaint(); }
@@ -870,12 +870,14 @@ import { _kasperLoadReview, _kasperReviewInFlight } from './330-kasper-review-hi
         catch (e) { out = { resp: { status: 0 }, json: { error: 'network_error' } }; }
         if (generation !== _caGeneration) return;
         let j = out.json, saved = out.resp.status === 200 && j.ok;
-        // No sure answer: the list read again says whether it was saved, so nobody is asked to look for it.
-        if (!saved && globalThis.svPhoneNew?.() && (!out.resp.status || out.resp.status >= 500)) {
+        // No sure answer: the list read again says whether it was saved, so nobody is asked to look for it. "Changed" may be our own first try that landed late.
+        if (!saved && globalThis.svPhoneNew?.() && (!out.resp.status || out.resp.status >= 500 || j.error === 'manager_changed')) {
+            while (_caState.managersLoading) await new Promise(r => setTimeout(r, 100));   // that one may have been asked before
+            if (generation !== _caGeneration) return;
             await _caLoadManagers();
             if (generation !== _caGeneration) return;
             saved = !_caState.managersError && moves.every(m => later ? _caPlanned(m.slug)?.to_manager_slug === m.manager_slug : _caState.assignments[m.slug] === m.manager_slug);
-            j = saved ? { planned: later, start_date: h.start } : { error: _caState.managersError ? 'unsure' : 'not_saved' };
+            j = saved ? { planned: later, start_date: h.start } : j.error === 'manager_changed' ? j : { error: _caState.managersError ? 'unsure' : 'not_saved' };
         }
         if (saved) h.to = {};
         else h.error = j.error === 'manager_changed' ? 'Someone changed the manager of one of these clients a moment ago. Nothing was moved. The list is up to date now, so check it and try again.'
@@ -883,8 +885,8 @@ import { _kasperLoadReview, _kasperReviewInFlight } from './330-kasper-review-hi
             : j.error === 'client_profile_missing' ? 'One of these clients was just archived. Nothing was moved.'
             : j.error === 'hand_over_bad_date' ? 'Choose a day within the next year. Nothing was moved.'
             : out.resp.status === 401 || out.resp.status === 403 ? 'Handing over clients needs an Admin sign-in. Nothing was moved.'
-            : j.error === 'unsure' ? 'Maybe not saved. Look at it again when you are back online.'
-            : j.error === 'not_saved' ? 'Not saved. Nothing was moved. Try again.'
+            : j.error === 'unsure' ? 'Maybe not saved. Look at the list again before you try once more.'
+            : j.error === 'not_saved' ? 'No clear answer came. The clients have not moved so far. You can try again.'
             : j.error && out.resp.status ? 'Could not hand over the clients. Nothing was moved. Try again.'
             : 'No answer came back. The list below shows what is saved now.';
         // Read back what is saved, so the screen never shows a guess.
@@ -897,6 +899,9 @@ import { _kasperLoadReview, _kasperReviewInFlight } from './330-kasper-review-hi
             if (typeof showToast === 'function') showToast(`${n} client${n === 1 ? '' : 's'} ${j.planned ? (n === 1 ? 'changes' : 'change') + ' manager on ' + _caDay(j.start_date) : 'handed over'}`);
         }
         _caPaint();
+        // Who went Back or to another place meanwhile is told there; the page keeps what was chosen and says why.
+        const seen = document.getElementById('caHandTitle');
+        if (!saved && globalThis.svPhoneNew?.() && !(seen && seen.getClientRects().length && window.getComputedStyle(seen).visibility !== 'hidden')) globalThis.svpTell?.('notsaved', { words: j.error === 'unsure' || j.error === 'not_saved' ? 'No clear answer about the hand over' : 'The clients were not handed over', label: 'Look', at: 'clients', again: () => { _caHandOpen(''); setTimeout(() => document.querySelector('.ca-ho .ca-msg')?.scrollIntoView({ block: 'center' }), 60); } });
     }
     async function _caHandCancel(slug) {
         const h = _caState.hand;

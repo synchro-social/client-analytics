@@ -1530,7 +1530,7 @@ import { svTrialFromSave, svTrialOnChange } from './189-trial-reels-card.js';
         ov.dataset.asks = '1';   // it asks by itself: the phone's Back (480) does not ask as well
         const leave = () => {
             if (written() === atFirst) { close(); return; }
-            if (window.svPhoneNew?.()) { window.svpOldLeave(close); return; }
+            if (window.svPhoneNew?.()) { window.svpOldLeave(close, ov); return; }
             showConfirm(row ? 'Discard your changes?' : 'Discard this credential?', 'What you typed is not saved. Close the box and lose it?', close, 'Discard');
         };
         ov.querySelector('#ccEditClose').onclick = leave;
