@@ -1,6 +1,6 @@
 'use strict';
 /*
- * SAMPLES IN THE CALENDAR (repairs/2026-12-26-samples-in-the-calendar.md), in a real browser with every backend call answered
+ * SAMPLES IN THE CALENDAR (repairs, samples-in-the-calendar), in a real browser with every backend call answered
  * here. Fixture names only.
  *
  *   C  Create Post: "This is a sample" is there with the switch only; ticked, the words, the task names, the batch name and

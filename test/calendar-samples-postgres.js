@@ -1,6 +1,6 @@
 'use strict';
 /*
- * SAMPLES IN THE CALENDAR (repairs/2026-12-26-samples-in-the-calendar.md): the real migration
+ * SAMPLES IN THE CALENDAR (repairs, samples-in-the-calendar): the real migration
  * supabase/migrations/20261226030000_calendar_samples.sql and its undo, on a real, disposable PostgreSQL. Invented rows only.
  *
  *  - a card marked as a sample has no day, whoever writes it, and the rest of that save lands;
@@ -8,6 +8,7 @@
  *  - the onboarding list counts samples of either kind, its other columns do not move, and it can run twice;
  *  - nobody can call the trigger's function; the undo puts the list back and keeps the cards.
  */
+const DAY = n => new Date(Date.now() + n * 864e5).toISOString().slice(0, 10);   // n days from today
 const fs = require('node:fs');
 const path = require('node:path');
 const { bootCluster, connectionEnv, psqlAsync, MIGRATIONS } = require('../scripts/native-intake-manifest/harness');
@@ -43,7 +44,7 @@ const ok = (name, value, said) => { if (value) { passed += 1; console.log('  ok 
       create table public.calendar_posts (client text, id text, name text, scheduled_date text, primary key (client, id));
       insert into public.client_profiles values ('fx-old'), ('fx-new'), ('fx-none');
       insert into public.sample_reviews values ('fx-old', 's1');
-      insert into public.calendar_posts values ('fx-new', 'p1', 'A post', '2026-03-04');
+      insert into public.calendar_posts values ('fx-new', 'p1', 'A post', '${DAY(4)}');
       create view public.client_resource_status_v1 with (security_invoker = false) as
         select p.slug as client_slug, (exists (select 1 from public.calendar_posts cp where cp.client = p.slug)) as cards_present,
           (exists (select 1 from public.sample_reviews sr where sr.client = p.slug)) as samples_present, 'x'::text as last_col
@@ -54,19 +55,19 @@ const ok = (name, value, said) => { if (value) { passed += 1; console.log('  ok 
     const day = id => run(`select name || '|' || coalesce(scheduled_date, 'null') || '|' || coalesce(sample, 'null') from public.calendar_posts where id = '${id}'`);
     const before = await list();
     await run(fs.readFileSync(FILE, 'utf8'));
-    ok('nothing moves for the cards that were there', await list() === before && await day('p1') === 'A post|2026-03-04|null');
+    ok('nothing moves for the cards that were there', await list() === before && await day('p1') === `A post|${DAY(4)}|null`);
 
-    await run(`insert into public.calendar_posts (client, id, name, scheduled_date, sample) values ('fx-new', 's1', 'Sample', '2026-03-05', '1')`);
+    await run(`insert into public.calendar_posts (client, id, name, scheduled_date, sample) values ('fx-new', 's1', 'Sample', '${DAY(5)}', '1')`);
     ok('a sample made with a day has none', await day('s1') === 'Sample||1', await day('s1'));
-    await run(`update public.calendar_posts set name = 'Sample: one', scheduled_date = '2026-03-06' where id = 's1'`);
+    await run(`update public.calendar_posts set name = 'Sample: one', scheduled_date = '${DAY(6)}' where id = 's1'`);
     ok('a day set later is dropped and the rest lands', await day('s1') === 'Sample: one||1', await day('s1'));
-    await run(`update public.calendar_posts set scheduled_date = '2026-03-07' where id = 'p1'`);
-    ok('a post keeps its day', await day('p1') === 'A post|2026-03-07|null');
+    await run(`update public.calendar_posts set scheduled_date = '${DAY(7)}' where id = 'p1'`);
+    ok('a post keeps its day', await day('p1') === `A post|${DAY(7)}|null`);
     ok('the onboarding list counts it', await list() === 'fx-new=true/true/x fx-none=false/false/x fx-old=false/true/x', await list());
     await run(`update public.calendar_posts set sample = '1' where id = 'p1'`);
     ok('a post made into a sample loses its day', await day('p1') === 'A post||1');
-    await run(`update public.calendar_posts set sample = '', scheduled_date = '2026-03-08' where id = 'p1'`);
-    ok('a sample made into a post can have one', await day('p1') === 'A post|2026-03-08|');
+    await run(`update public.calendar_posts set sample = '', scheduled_date = '${DAY(8)}' where id = 'p1'`);
+    ok('a sample made into a post can have one', await day('p1') === `A post|${DAY(8)}|`);
 
     const rights = await run(`select concat_ws(',', has_function_privilege('anon', f, 'execute'), has_function_privilege('authenticated', f, 'execute'), has_function_privilege('service_role', f, 'execute'),
       has_table_privilege('anon', v, 'select'), has_table_privilege('authenticated', v, 'select'), has_table_privilege('service_role', v, 'select')) from (select 'public.calendar_sample_keep_v1()' f, 'public.client_resource_status_v1' v) x`);
