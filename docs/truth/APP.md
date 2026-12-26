@@ -538,7 +538,8 @@ TikTok rejected it; TikTok posting is the TikTok Upload tab (Post For Me) only.
   day and the editor/day keeps the red over-capacity badge. The guaranteed bound is **never later
   than the ideal day**, which is not the same as "always before the deadline": the ideal day is
   floored to today, so an item due today, due tomorrow, or already overdue is planned ON today,
-  exactly as under the previous rule.
+  exactly as under the previous rule. On a Saturday or Sunday, work due on the coming working day or later
+  is planned on that working day instead: the board opens on the coming week, so nobody saw it on the weekend.
 - There is ONE automatic placement mode (owner ruling 2026-09-14). A second mode, `shifted`, used to
   mark an automatic card not sitting on its ideal day; under the late-as-possible rule that meant
   capacity had pushed it off the day it should have had. Under earliest-fit every automatic card
