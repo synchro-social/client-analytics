@@ -1637,6 +1637,25 @@ function ok(c, m) { if (!c) { failures.push(m); console.error('FAIL  ' + m); } e
       } finally { [_kasperReadOne, _kasperPersistPost, _calPostLinearComment] = was; }
     });
     ok(again === '0,moved,over,1,saved,over', `Try again on a half saved change leaves a teammate's newer answer alone and says so (${again})`);
+    // Undo of Approve all, and the client was faster with the video: his answer stays, the rest goes back, and Kasper is told.
+    const undo = await p.evaluate(async () => {
+      const was = [_kasperReadOne, _kasperPersistPost], K = 'Kasper Approval', C = 'Client Approval', out = [];
+      try {
+        for (const theirs of [C, 'Tweaks Needed']) {
+          const made = { video_status: C, graphic_status: C, caption_status: C }, prev = { video_status: K, graphic_status: K, caption_status: K }, sent = [];
+          const it = { slug: 'x', client: 'x', post: { ...calState.posts[0], id: 'undo1', ...made }, _saving: {}, _errors: {} };
+          it.post._patchBase = _kasperPatchSnapshot(it.post); _kasperState.items.push(it); _kasperReadOne = async () => ({ slug: 'x', client: 'x', post: { ...it.post, ...made, video_status: theirs }, _saving: {}, _errors: {} });
+          _kasperPersistPost = async (x, how) => { sent.push(how.comps.map((c) => c + '<' + how.expected(c) + '>' + x.post[c + '_status']).join('+')); };
+          document.querySelectorAll('.sv-toast').forEach((x) => x.remove());
+          await _kasperUndoApprove('undo1', { item: it, comps: ['video', 'graphic', 'caption'], prev, made, idx: 0, entry: { id: 'undo1' }, at: 0 });
+          out.push(sent.join('/'), it.post.video_status, /just changed\. The rest is undone/.test(document.querySelector('.sv-toast')?.textContent) ? 'told' : /Approval undone/.test(document.querySelector('.sv-toast')?.textContent) ? 'undone' : 'nothing');
+          _kasperState.items = _kasperState.items.filter((x) => x.post.id !== 'undo1');
+        }
+        return out.join();
+      } finally { [_kasperReadOne, _kasperPersistPost] = was; _kasperState.items = _kasperState.items.filter((x) => x.post.id !== 'undo1'); }
+    });
+    const [g, c] = ['graphic', 'caption'].map((x) => x + '<Client Approval>Kasper Approval');
+    ok(undo === `video<Client Approval>Kasper Approval+${g}+${c},Kasper Approval,undone,${g}+${c},Tweaks Needed,told`, `Undo of an approval leaves the client's newer answer alone, takes back the rest and says so (${undo})`);
     // What the server has, what he did, what somebody else did.
     const whose = await p.evaluate(async () => {
       const was = [_kasperReadOne, _kasperPersistPost, _calPostLinearComment, _calCompLinked], out = [], K = 'Kasper Approval', C = 'Client Approval';

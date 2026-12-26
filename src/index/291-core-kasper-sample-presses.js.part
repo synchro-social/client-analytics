@@ -6,7 +6,7 @@ import { SXR_TABLE, _sxrMigrateShape, _sxrNormStatus } from './270-samples-model
 import { _sxrCommentsFor } from './280-samples-cards-notes.js';
 import {
   _sxrKasperApproveComp, _sxrKasperAddCommentComp, _sxrKasperClose, _sxrKasperDismiss, _sxrKasperFindItem, _sxrKasperRequestTweakComp,
-  _sxrKasperApproveAfterTweaksComp, _sxrKasperState, _sxrKasperUndecidedComps, _sxrKasperUndoApprove, _writeUiJournalFinishing
+  _sxrKasperApproveAfterTweaksComp, _sxrKasperState, _sxrKasperUndecidedComps, _sxrKasperUndoApprove, _writeUiJournalFinishing, _sxrKasperUndid
 } from './290-samples-writes-review.js';
 import { _kasperSetSaveAlert, _kasperState } from './305-core-kasper-shared.js';
 import { _kasperNotTheirs, _kasperPartSame, _kasperPartSeen } from './306-core-kasper-presses.js';
@@ -113,7 +113,12 @@ import { _kasperNotTheirs, _kasperPartSame, _kasperPartSeen } from './306-core-k
         if (act === 'close') return after(post.kasper_closed_at) ? null : () => _sxrKasperClose(pid, press);
         if (act === 'finish') return after(post.kasper_finished_at) || _sxrKasperUndecidedComps(post).length ? null : () => _sxrKasperDismiss(pid, press);
         if (act === 'message') return noted ? null : () => _sxrKasperAddCommentComp(pid, comp, press);
-        if (act === 'undo') return same() ? () => _sxrKasperUndoApprove({ post, slug: press.slug, client: press.client }, comp, press.prev, null, press) : null;
+        if (act === 'undo') {
+            const item = { post, slug: press.slug, client: press.client };
+            if (same()) return () => _sxrKasperUndoApprove(item, comp, press.prev, null, press);
+            if (globalThis.svPhoneNew?.() && status !== press.prev) _sxrKasperUndid(item, comp, post, { kept: true });
+            return null;
+        }
         const part = String(COMP_LABELS[comp] || comp).toLowerCase();
         if (act === 'approve') {
             if (same()) return () => _sxrKasperApproveComp(pid, comp, press);
@@ -122,6 +127,7 @@ import { _kasperNotTheirs, _kasperPartSame, _kasperPartSeen } from './306-core-k
         }
         if (noted && status === 'Tweaks Needed') return null;
         if (same() || status === 'Tweaks Needed') return () => (act === 'after' ? _sxrKasperApproveAfterTweaksComp : _sxrKasperRequestTweakComp)(pid, comp, press);
+        if (noted && globalThis.svPhoneNew?.()) { showToast('Your words reached the editor. Someone else just changed the ' + part + ': ' + (press.name.length > 40 ? press.name.slice(0, 36).trim() + '…' : press.name), { duration: 8000 }); return null; }
         _kasperSetSaveAlert(pid, press.name, press.client, 'conflict', 'Not saved: the ' + part + ' changed before your change request was sent.', [press.body]);
         showToast('A change you asked on “' + press.name + '” was not saved: the ' + part + ' changed meanwhile. Your words are on Kasper’s review page.', { duration: 12000 });
         return null;
