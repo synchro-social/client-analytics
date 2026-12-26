@@ -1459,7 +1459,7 @@ function ok(c, m) { if (!c) { failures.push(m); console.error('FAIL  ' + m); } e
     await S.ctx.route(gate, (route) => cut ? route.abort() : route.fallback());
     await p.evaluate(() => svpGo('linear')); await p.waitForSelector('#linearClientSearch');
     const fill = async (link) => {
-      if (!await p.locator('#linearClientSearch').inputValue()) { const name = await p.evaluate(() => calState.client); await p.locator('#linearClientSearch').click(); await p.keyboard.type(name.slice(0, 5), { delay: 20 }); await sleep(500); await p.locator('#linearSearchResults').getByText(name).first().click(); await sleep(400); }
+      if (!await p.locator('#linearClientSearch').inputValue()) { const name = await p.evaluate(() => calState.client); await p.locator('#linearClientSearch').click(); await p.keyboard.type(name.slice(0, 5), { delay: 20 }); await sleep(500); await p.locator('#linearSearchResults').getByText(/^fixture ?client$/i).first().click(); await sleep(400); }
       await p.locator('#linearGeneralDrive').fill('https://drive.google.com/made-up-folder'); await p.locator('#vid_main_1').fill(link); await sleep(500);
     };
     const waits = async (n) => { for (let i = 0; i < 40 && made() < n; i++) await sleep(250); await sleep(900); };
