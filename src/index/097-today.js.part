@@ -275,17 +275,20 @@ import { svCardPostRetry, svCardsNotOut, svNotOutWords, svPostStillGoes } from '
     /* The current Clients Info clients this person may see: their own roster
        clients, or every one for an admin who is not on the roster (see
        098-smm-clients). */
+    /* Everything the page takes from the client list, as one text: the same
+       text twice means the same page. */
+    const _tdySeenKey = v => v.mode + ':' + [...v.keys].sort().join('|');
     async function _tdyVisibleClients(me, rows) {
         const isAdmin = me.role === 'admin';
         const [current, managers] = await Promise.all([_tdyCurrent(rows, true), _tdyRoster()]);
         // An admin can always fall back to every client; an SMM cannot guess.
         if (!managers && !isAdmin) throw new Error('roster');
         const entry = managers ? await _tdyRosterEntry(me, managers) : null;
-        if (svScopeMode(isAdmin, !!entry) === 'all') return { keys: new Set(current.keys()), notListed: false, provisional: current.provisional ? [...current.keys()] : null, mode: 'all', own: [], also: [], cover: [], ownTest: new Set(), entry: null };
+        if (svScopeMode(isAdmin, !!entry) === 'all') return { keys: new Set(current.keys()), notListed: false, provisional: !!current.provisional, mode: 'all', own: [], also: [], cover: [], ownTest: new Set(), entry: null };
         // The test clients the person's own roster row lists (rule 4's
         // exception): theirs only, never anyone else's, never "all".
         const ownTest = svOwnTestClients(entry, rows, current.basis);
-        const provisional = current.provisional ? [...current.keys(), ...ownTest.keys()] : null;
+        const provisional = !!current.provisional;
         const also = managers ? svAlsoSeesNames(_tdyAlsoSees, managers, me.id) : [];
         const mine = svSmmCurrentClients(entry, current, also, ownTest);
         // Which of them are the person's own (the roster) and which they only
@@ -426,7 +429,7 @@ import { svCardPostRetry, svCardsNotOut, svNotOutWords, svPostStillGoes } from '
             };
             const chips = list => list.map(bySlug).filter(Boolean).sort((a, b) => a.name.localeCompare(b.name));
             const mineClients = { mode: visible.mode, own: chips(visible.own), also: chips(visible.also), cover: visible.cover.map(g => ({ away: g.away, until: g.until, list: chips(g.names) })) };
-            return { trials, names, mine: mineClients, notListed: visible.notListed, provisional: visible.provisional, clientRows: visible.provisional ? clients : null, rosterEntry: visible.provisional ? visible.entry : null, open: openIn, upload, waits: Object.assign({}, pastWaits, waits), undated, past, done: done.filter(r => child(r) && inScope(r)), posts: posts.filter(inScope), capTweaks: (capTweaks || []).filter(inScope), scope: [...scope] };
+            return { trials, names, mine: mineClients, notListed: visible.notListed, provisional: visible.provisional ? _tdySeenKey(visible) : null, clientRows: visible.provisional ? clients : null, open: openIn, upload, waits: Object.assign({}, pastWaits, waits), undated, past, done: done.filter(r => child(r) && inScope(r)), posts: posts.filter(inScope), capTweaks: (capTweaks || []).filter(inScope), scope: [...scope] };
         }
         // Editors: their own queue, read alongside the clients and parents.
         const mine = 'assignee_id=eq.' + encodeURIComponent(me.id);
@@ -1312,7 +1315,7 @@ import { svCardPostRetry, svCardsNotOut, svNotOutWords, svPostStillGoes } from '
             if (tdyState.data && tdyState.who === who && !data.notOut) data.notOut = tdyState.data.notOut;
             tdyState.data = data; tdyState.who = who; tdyState.day = day; tdyState.error = ''; tdyState.freshAt = Date.now();
             _tdyCacheWrite(who, data);
-            if (data.provisional) _tdyRecheckClients(who, data);
+            if (data.provisional) _tdyRecheckClients(me, who, data);
             // Started on hover while Today is already open: show it now.
             if (document.getElementById('tdyRoot')) _tdyPaint();
             return data;
@@ -1323,15 +1326,18 @@ import { svCardPostRetry, svCardsNotOut, svNotOutWords, svPostStillGoes } from '
         return p;
     }
     /* An answer built on the clients-table stand-in (see _tdyCurrent): once
-       Clients Info lands, compare. Same current clients: nothing to do.
-       Different: read again (on screen now) or let the next opening read. */
-    function _tdyRecheckClients(who, data) {
+       Clients Info lands, work out this person's clients again from it. The
+       same clients: nothing to do. Different: read again (on screen now) or
+       let the next opening read. It compares what this person sees, not the
+       two whole lists: Clients Info keeps some stopped clients, so the whole
+       lists always differ and everyone's Today read all its data twice. */
+    function _tdyRecheckClients(me, who, data) {
         if (!_tdyClientsInfo) return;
-        _tdyClientsInfo.then(() => {
-            if (tdyState.data !== data || tdyState.who !== who) return;
-            const cur = svCurrentClients(undefined, data.clientRows);
-            const real = cur.size ? [...cur.keys(), ...svOwnTestClients(data.rosterEntry, data.clientRows).keys()].sort().join('|') : '';
-            if (!real || real === [...data.provisional].sort().join('|')) return;
+        const stale = () => tdyState.data !== data || tdyState.who !== who;
+        _tdyClientsInfo.then(async () => {
+            if (stale()) return;
+            const same = await _tdyVisibleClients(me, data.clientRows).then(v => _tdySeenKey(v) === data.provisional, () => false);
+            if (same || stale()) return;
             tdyState.freshAt = 0;
             if (document.getElementById('tdyRoot')) mountTodayView(true);
         }, () => {});

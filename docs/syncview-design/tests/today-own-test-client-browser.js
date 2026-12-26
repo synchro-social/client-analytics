@@ -95,6 +95,31 @@ function check(cond, msg) { console.log((cond ? 'PASS ' : 'FAIL ') + msg); if (!
       out.dbNames = Object.keys(clientMap).sort();
       out.dbRobin = await run('m2');
       out.dbTess = await run('m1');
+      /* The opening order of the real page: Today reads first, Clients Info
+         lands a second later. Clients Info keeps some stopped clients
+         (active false in the clients table), so the two whole lists differ
+         for everyone. Only a person whose own page changes reads again. */
+      let postReads = 0;
+      const stubbed = window.fetch;
+      window.fetch = (url, o) => { if (/calendar_posts\?/.test(String(url)) && !/caption_status|deliverable_id/.test(String(url))) postReads++; return stubbed(url, o); };
+      clients.push({ slug: 'gone-fixture', display_name: 'Gone Fixture', active: false, kind: 'client' });
+      const open = async (id, owns) => {
+        managers[0].source_clients = owns;
+        who = id; _tdyEmailReading = null; _tdyClientRows = null; _tdyInflight = null;
+        fill([]);
+        let land; tdySetClientsInfoReady(new Promise(res => { land = res; }));
+        document.body.innerHTML = '<div id="content"><div id="tdyRoot" class="tdy"></div></div>';
+        await _tdyFetch(_tdyIdentity());
+        const first = { reads: postReads, data: tdyState.data };
+        fill(['Real Fixture', 'Other Fixture', 'Test Fixture', 'Gone Fixture']);
+        land();
+        await new Promise(res => setTimeout(res, 600));
+        return { again: postReads - first.reads, sameAnswer: tdyState.data === first.data, own: (tdyState.data.mine.own || []).map(c => c.name) };
+      };
+      out.landSame = await open('m1', ['Real Fixture', 'Test Fixture']);
+      out.landOwnsStopped = await open('m1', ['Real Fixture', 'Test Fixture', 'Gone Fixture']);
+      out.landLosesTest = await open('m1', ['Real Fixture', 'Stray Test Fixture']);
+      out.landAdmin = await open('m3', ['Real Fixture']);
       return out;
     });
 
@@ -109,6 +134,10 @@ function check(cond, msg) { console.log((cond ? 'PASS ' : 'FAIL ') + msg); if (!
     check(r.dbRobin.own.join() === 'Other Fixture,Robin Test Fixture' && r.dbRobin.rows.includes('Item d-robin-test') && r.dbRobin.dropdown.slice().sort().join() === 'Other Fixture,Robin Test Fixture', 'database-shaped: Robin\'s own roster row brings his test client onto Today and into My clients (' + r.dbRobin.own.join() + ' | ' + r.dbRobin.rows.join() + ')');
     check(!r.dbTess.own.includes('Robin Test Fixture') && !r.dbTess.rows.includes('Item d-robin-test') && !r.dbTess.dropdown.includes('Robin Test Fixture'), 'database-shaped: Tess never sees Robin\'s test client (' + r.dbTess.rows.join() + ')');
     check(r.standIn.provisional && r.standIn.testKey && r.standIn.own.includes('Test Fixture'), 'before Clients Info loads, the clients-table stand-in gives Tess the same own test client');
+    check(r.landSame.again === 0 && r.landSame.sameAnswer, 'Clients Info lands with a stopped client nobody here owns: Today does not read everything again (' + r.landSame.again + ' more reads)');
+    check(r.landOwnsStopped.again > 0 && r.landOwnsStopped.own.includes('Gone Fixture'), 'the stopped client is on her own list: Today reads again and shows it, as before (' + r.landOwnsStopped.own.join() + ')');
+    check(r.landLosesTest.again > 0 && r.landLosesTest.own.join() === 'Real Fixture', 'a client on her list is not in Clients Info: Today reads again and drops it, as before (' + r.landLosesTest.own.join() + ')');
+    check(r.landAdmin.again > 0, 'an admin who sees every client: Today reads again for the extra client, as before');
   } finally {
     await browser.close();
     server.close();
