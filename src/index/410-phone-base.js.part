@@ -86,7 +86,7 @@ import { svpRimSet } from './450-phone-menu.js';
        list drawn anew, a sheet that closed), the browser tells only that lost piece, so from there it is passed on to the
        nearest thing around it that is still there.
        svpStopped(): this touch only stopped something that was still moving (a list that rolled, a month that slid in). */
-    let _svpF = null, _svpRoll1 = {}, _svpStop1 = null;       // _svpF: { id, node, path, off }
+    let _svpF = null, _svpRoll1 = {}, _svpStop1 = null;       // _svpF: { id, x, y, node, path, off, mine }
     // The list that rolls by itself right now, when n lies in it.
     const svpRolls = n => { const R = _svpRoll1; return R.n > 2 && performance.now() - R.at < 90 && R.box.contains(n) ? R.box : null; };
     const _svpRuns = new Set(), svpStopped = () => !!_svpStop1;
@@ -97,7 +97,7 @@ import { svpRimSet } from './450-phone-menu.js';
         const its = e => !e.bubbles || !e.changedTouches || [...e.changedTouches].some(t => t.identifier === _svpF?.id);
         const lost = e => {
             const F = _svpF, near = !F || F.node.isConnected ? null : F.path.find(n => n.isConnected);
-            near?.dispatchEvent(Object.assign(new Event(e.type, { bubbles: true, cancelable: true }), { touches: e.touches, targetTouches: e.targetTouches, changedTouches: e.changedTouches }));
+            if (near && !near.dispatchEvent(Object.assign(new Event(e.type, { bubbles: true, cancelable: e.cancelable }), { touches: e.touches, targetTouches: e.targetTouches, changedTouches: e.changedTouches }))) e.preventDefault();
         };
         const KINDS = ['touchmove', 'touchend', 'touchcancel'], live = { capture: true, passive: true };
         addEventListener('touchstart', e => {
@@ -105,8 +105,8 @@ import { svpRimSet } from './450-phone-menu.js';
             if (!e.bubbles) return;
             const node = e.target;
             _svpF?.off();
-            _svpF = { id: e.touches[0].identifier, node, path: e.composedPath().filter(n => n.nodeType), off() { KINDS.forEach(k => node.removeEventListener(k, lost)); } };
-            if (ours(e)) KINDS.forEach(k => node.addEventListener(k, lost, { passive: true }));
+            _svpF = { id: e.touches[0].identifier, x: e.touches[0].clientX, y: e.touches[0].clientY, node, path: e.composedPath().filter(n => n.nodeType), off() { KINDS.forEach(k => node.removeEventListener(k, lost)); } };
+            if (ours(e)) KINDS.forEach(k => node.addEventListener(k, lost, { passive: false }));
         }, live);
         KINDS.forEach(k => addEventListener(k, e => {
             if (!its(e)) { if (ours(e)) e.stopImmediatePropagation(); }
@@ -120,6 +120,27 @@ import { svpRimSet } from './450-phone-menu.js';
         }, true);
         // More than one step in a row: it rolls. One is only a screen that puts its place back.
         addEventListener('scroll', e => { if (!e.isTrusted) return; const now = performance.now(), R = _svpRoll1; _svpRoll1 = { box: e.target, at: now, n: R.box === e.target && now - R.at < 90 ? R.n + 1 : 1 }; }, live);
+    }
+    const _svpIphone = window.CSS.supports('-webkit-touch-callout', 'none');
+    /* A push to the side that is ours. The browser takes it for a scroll too: there is nothing to scroll, but after a quick one
+       Android runs out for a second, unseen, and the next tap only stops that. So nowhere does it get anything of a finger that
+       goes sideways, more than up or down as the browser itself decides it, nor of one a screen has taken (svpTake, said at every step it follows). Not where something scrolls sideways
+       itself, on words that are being typed (Android moves the cursor with it), or on a zoomed page. An iPhone has no such
+       run-out, and a list there would begin a little later.
+       Heard on the window, so last: a screen or the menu (450) that wants the finger has seen it by then. */
+    const svpTake = () => { if (_svpF) _svpF.mine = true; };
+    const svpWides = n => n.scrollWidth > n.clientWidth + 4 && /auto|scroll/.test(getComputedStyle(n).overflowX);
+    function _svpOnly() {
+        if (_svpIphone) return;
+        addEventListener('touchmove', e => {
+            const F = _svpF, t = svpFinger(e);
+            if (!_svpOn || !e.cancelable || !F || e.touches.length > 1 || (window.visualViewport?.scale || 1) > 1.01) return;
+            if (F.free ??= F.path.some(n => n.nodeType === 1 && (n.matches('iframe, input[type=range]') || n === document.activeElement && (n.isContentEditable || n.value && /text|search|url|tel|mail|number|password/.test(n.type)) || svpWides(n)))) return;
+            // A list that lets itself be pushed sideways too (a sheet, SyncLinear) also goes up and down with a slanted finger.
+            F.slant ??= F.path.some(n => n.nodeType === 1 && n.scrollHeight > n.clientHeight + 4 && (s => /auto|scroll/.test(s.overflowY) && (s.overscrollBehaviorX !== 'none' || n.matches('.svp-box')))(getComputedStyle(n))) ? 1.4 : 1;
+            const dx = Math.abs(t.clientX - F.x);
+            if (F.mine || dx >= 9 && dx > Math.abs(t.clientY - F.y) * F.slant) e.preventDefault();
+        }, { passive: false });
     }
     /* What follows a finger, for every screen the same: caught at any moment where it is, and let go it runs on at the
        finger's own speed. svpPace() hears the finger, svpGoes() decides, svpHang() carries it. */
@@ -213,15 +234,16 @@ import { svpRimSet } from './450-phone-menu.js';
     /* How high it stands, in px, or a function that measures it ([how high, where it ends on the right] when it may not stand in the middle). Measured only when there is one (040 tells 'toast'), once per picture on screen, and written
        on its own box: a value on the whole page makes a slow phone work out the whole page again. */
     let _svpTb = 92, _svpTbRaf = 0;
-    /* With a sheet or a page on top it stands just above that sheet, or above the line at the foot of that page; else where the screen itself says. */
+    /* With a sheet or a page on top it stands just above that sheet, or above the line at the foot of that page; else where the screen itself says.
+       The foot of a page is what comes under the part that scrolls: a box to write in, Save, Send. */
     const _svpToastY = box => {
         const el = _svpLayers.at(-1)?.el, root = svpRoot();
         if (!el?.matches('.svp-sheet, .svp-page')) return typeof _svpTb === 'function' ? _svpTb() : _svpTb;
-        const foot = el.matches('.svp-sheet') ? el : svpAll(':scope > :is(.svp-foot, .svp-cmp)', el).find(x => x.offsetHeight), safe = parseFloat(getComputedStyle(svpOne('.svp-bar', root) || root).marginBottom) - 12 || 0;
+        const foot = el.matches('.svp-sheet') ? el : svpAll(':scope > :is(.svp-scroll, textarea) ~ *', el).find(x => x.offsetHeight), safe = parseFloat(getComputedStyle(svpOne('.svp-bar', root) || root).marginBottom) - 12 || 0;
         const y = Math.max(0, innerHeight - root.getBoundingClientRect().bottom) + (foot ? root.clientHeight - foot.offsetTop - safe + 10 : 18);
         return Math.round(Math.min(y, innerHeight - safe - box.offsetHeight - 10));
     };
-    const _svpToastPut = () => { _svpTbRaf ||= requestAnimationFrame(() => { _svpTbRaf = 0; const all = document.querySelectorAll('body > .sv-toast'); if (!all.length) return; const [y, end] = [_svpToastY(all[all.length - 1])].flat(); all.forEach(el => _svpToastTo(el, y + 'px', end)); }); };
+    const svpToastPut = () => { _svpTbRaf ||= requestAnimationFrame(() => { _svpTbRaf = 0; const all = document.querySelectorAll('body > .sv-toast'); if (!all.length) return; const [y, end] = [_svpToastY(all[all.length - 1])].flat(); all.forEach(el => _svpToastTo(el, y + 'px', end)); }); };
     /* A message that can be seen never jumps to another place: it fades out where it is and in again there. One that is
        leaving stays where it is. Only beside a panel under the finger does it go along (with). */
     let _svpTbWith = false;
@@ -237,11 +259,11 @@ import { svpRimSet } from './450-phone-menu.js';
         const out = el._svpAway = svpMove(el, [{ opacity: 1 }, { opacity: 0 }], 120);
         out.finished.then(() => {
             if (el !== _toastEl) return;
-            el.style.removeProperty('--svp-tb'); el._svpAway = null; _svpToastPut();
+            el.style.removeProperty('--svp-tb'); el._svpAway = null; svpToastPut();
             requestAnimationFrame(() => svpMove(el, [{ opacity: 0 }, { opacity: 1 }], 160).finished.then(a => { a.cancel(); out.cancel(); }));
         });
     }
-    const svpToastAt = (at, along = false) => { _svpTb = at; _svpTbWith = along; _svpToastPut(); };
+    const svpToastAt = (at, along = false) => { _svpTb = at; _svpTbWith = along; svpToastPut(); };
 
     /* ---- layers: sheets and pages. Only the top one can be used; phone Back closes it first (003). ---- */
     const _svpLayers = [];
@@ -263,7 +285,7 @@ import { svpRimSet } from './450-phone-menu.js';
             el.dataset.gone = ''; if (scrim) scrim.dataset.gone = '';
             const i = _svpLayers.indexOf(layer);
             if (i >= 0) _svpLayers.splice(i, 1);
-            _svpInert(); _svpToastPut();
+            _svpInert(); svpToastPut();
             const gone = () => { el.remove(); scrim?.remove(); };
             const end = closing(how, slid);
             if (slid) gone(); else Promise.resolve(end).then(gone, gone);
@@ -271,7 +293,7 @@ import { svpRimSet } from './450-phone-menu.js';
         };
         layer.close = () => { if (layer.open) window.svpStep.close(layer.step); };
         _svpLayers.push(layer);
-        _svpInert(); _svpToastPut();
+        _svpInert(); svpToastPut();
         window.svpStep.open(layer.step, at);
         return layer;
     }
@@ -505,7 +527,7 @@ import { svpRimSet } from './450-phone-menu.js';
         for (const fn of _svpHeard) fn(kind, data);
         const of = { cal: 'calendar', save: 'calendar', notes: 'calendar', today: 'today', msg: 'messages', kasper: 'kasper' }[kind];
         if (kind === 'open') return !!(_svpViews[_svpHere]?.open && document.documentElement.classList.contains('svp-own') && (_svpViews[_svpHere].open(data.pid), true));
-        if (kind === 'toast') { const say = data?.querySelector('.sv-toast-msg'); if (say && /[^.]\.$/.test(say.textContent)) say.textContent = say.textContent.slice(0, -1); _svpToastPut(); return false; }      // no message ends with a full stop
+        if (kind === 'toast') { const say = data?.querySelector('.sv-toast-msg'); if (say && /[^.]\.$/.test(say.textContent)) say.textContent = say.textContent.slice(0, -1); svpToastPut(); return false; }      // no message ends with a full stop
         if (kind === 'ask' && data.said) return true;   // said on the screen itself already (435)
         if (kind === 'ask') return !!_svpViews[_svpHere]?.ask && document.documentElement.classList.contains('svp-own') && _svpViews[_svpHere].ask(data) !== false;
         if (kind === 'again') { if (_svpHere) window.svpStep.held(svpAgain()); return false; }
@@ -530,11 +552,13 @@ import { svpRimSet } from './450-phone-menu.js';
     function _svpKeys() {
         const vv = window.visualViewport, de = document.documentElement;
         if (!vv || !_svpOn) return;
+        svpRoot().classList.toggle('svp-big', vv.scale > 1.05);
         const f = document.activeElement, typing = !!f && /^(TEXTAREA|INPUT)$/.test(f.tagName) && f.type !== 'range' && vv.scale < 1.05;
         const up = typing && innerHeight - vv.height > 120;
         if (up) { de.style.setProperty('--svp-h', vv.height + 'px'); de.style.setProperty('--svp-y', vv.offsetTop + 'px'); }
         else { de.style.removeProperty('--svp-h'); de.style.removeProperty('--svp-y'); }
         de.classList.toggle('svp-typing', typing && (up || innerHeight < 520));
+        svpToastPut();
     }
     let _svpWired = false;
     function _svpWire() {
@@ -542,6 +566,7 @@ import { svpRimSet } from './450-phone-menu.js';
         _svpWired = true;
         const root = svpRoot();
         _svpFingerOn(root);
+        _svpOnly();
         addEventListener('pointerdown', () => { root.classList.add('svp-touch'); document.documentElement.classList.add('svp-finger'); }, true);
         addEventListener('keydown', e => {
             if (e.key === 'Tab' || e.key.startsWith('Arrow')) { root.classList.remove('svp-touch'); document.documentElement.classList.remove('svp-finger'); }
@@ -619,4 +644,4 @@ import { svpRimSet } from './450-phone-menu.js';
         else if (document.getElementById('content')?.childElementCount) navTo(currentNav, false);
     }
     svAreaRegister('phone', { start: _svpStart, stop: _svpStop });
-export { SVP_ICON, SVP_MON, _svpBarOn, _svpInert, _svpLayers, _svpRoute, _svpViews, _svpWide, svpAll, svpAsk, svpAskWho, svpAt, svpBack, svpBars, svpCalm, svpDayWords, svpEsc, svpFinger, svpFogOn, svpGo, svpGoAdmin, svpGoes, svpHang, svpHead, svpHere, svpIcon, svpIso, svpLayer, svpMove, svpNow, svpOn, svpOne, svpPace, svpPage, svpParts, svpPicFit, svpPicIn, svpPicUrl, svpPost, svpPull, svpRatio, svpReal, svpRolls, svpRoot, svpSay, svpSettle, svpSheet, svpShown, svpSkin, svpSoft, svpStopped, svpTabIn, svpTabTo, svpTag, svpToDo, svpToastAt, svpView, svpWhen };
+export { SVP_ICON, SVP_MON, _svpBarOn, _svpInert, _svpIphone, _svpLayers, _svpRoute, _svpViews, _svpWide, svpAll, svpAsk, svpAskWho, svpAt, svpBack, svpBars, svpCalm, svpDayWords, svpEsc, svpFinger, svpFogOn, svpGo, svpGoAdmin, svpGoes, svpHang, svpHead, svpHere, svpIcon, svpIso, svpLayer, svpMove, svpNow, svpOn, svpOne, svpPace, svpPage, svpParts, svpPicFit, svpPicIn, svpPicUrl, svpPost, svpPull, svpRatio, svpReal, svpRolls, svpRoot, svpSay, svpSettle, svpSheet, svpShown, svpSkin, svpSoft, svpStopped, svpTabIn, svpTabTo, svpTag, svpTake, svpToDo, svpToastAt, svpToastPut, svpView, svpWhen, svpWides };

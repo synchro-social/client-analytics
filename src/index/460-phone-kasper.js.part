@@ -250,6 +250,35 @@ import { svpChanged, svpReview } from './455-phone-review.js';
         return _svpKFind(id);
     }
     const _svpKShort = p => { const name = svpName(p); return name.length > 40 ? name.slice(0, 36).trim() + '\u2026' : name; };
+    /* An approval is saved, or its Undo ended (330, 290). On a slow line he is at another post by then, so the post is named,
+       in one line: the name is cut until it fits. An Undo leaves alone what somebody answered since, and says so. */
+    function _svpKSayOf(words, p, label, fn) {
+        const name = svpName(p);
+        svpSay(words + name, label, fn);
+        const say = _toastEl?.querySelector('.sv-toast-msg'), look = say && window.getComputedStyle(say);
+        const full = () => say.offsetHeight - parseFloat(look.paddingTop) - parseFloat(look.paddingBottom) > parseFloat(look.lineHeight) * 1.5;
+        if (!say || !full()) return;
+        let fits = 1, over = name.length;
+        while (over - fits > 1) { const n = (fits + over) >> 1; say.textContent = words + name.slice(0, n).trim() + '\u2026'; if (full()) over = n; else fits = n; }
+        say.textContent = words + name.slice(0, fits).trim() + '\u2026';
+    }
+    function _svpKUndid({ id, post, comps, stays, gone, failed, kept, again }) {
+        const word = c => COMP_LABELS[c].toLowerCase(), all = stays.map(s => word(s.comp)), parts = all.length > 1 ? all.slice(0, -1).join(', ') + ' and ' + all.at(-1) : all[0], client = stays.every(s => s.client);
+        const of = kept || _svpK.rv?.id !== String(id) ? ': ' + _svpKShort(post) : '';
+        if (failed) return svpSay('Not undone' + of, 'Try again', again, 12000);
+        // It is settled, whoever was first: a "Not saved" of an earlier try goes. One with his words in it stays.
+        if (!_kasperState.saveAlerts?.[_svpKPid(id)]?.words?.length) window._kasperAckAlert?.(_svpKPid(id));
+        if (!stays.length && !gone) return _svpKSayOf('Approval undone: ', post);
+        svpSay((gone ? 'Not undone. This post is not there any more' : !comps.length ? client ? 'Not undone. The client already answered' : `Not undone. The ${parts} was just changed`
+            : client ? `The client already answered the ${parts}. The rest is undone` : `The ${parts} was just changed. The rest is undone`) + of, '', null, 6000);
+    }
+    window.svpHear.push((kind, d) => {
+        if (kind === 'approved') _svpKSayOf(d.comps.length === 1 && window.innerWidth >= 360 ? COMP_LABELS[d.comps[0]] + ' approved: ' : 'Approved: ', d.post, 'Undo', d.undo);
+        else if (kind === 'undid') _svpKUndid(d);
+        else if (kind === 'late') svpSay(d.text + ': ' + _svpKShort(d.post), '', null, 8000);
+        else return false;
+        return true;
+    });
     /* Of a change only the words got through (330 press.half): said, with Try again, which is the same press once more; the card
        is looked at first and somebody else's answer stays. The same words tell how a try ended, here or at a new opening. */
     function _svpKHalfSay(press) {
@@ -303,8 +332,9 @@ import { svpChanged, svpReview } from './455-phone-review.js';
         if (it._sxr) return _svpKQueue(id, async () => {
             const no = await _svpKSample(id, c);
             if (no) return no + (/\.$/.test(no) ? '' : '.') + ' Your words are kept.';
-            _sxrKasperState.drafts[pid + '|' + c] = words; await (tick ? _sxrKasperApproveAfterTweaksComp : _sxrKasperRequestTweakComp)(pid, c); await _svpKUntil(() => !_svpKBusy(id, c));
+            _sxrKasperState.drafts[pid + '|' + c] = words; const went = await (tick ? _sxrKasperApproveAfterTweaksComp : _sxrKasperRequestTweakComp)(pid, c); await _svpKUntil(() => !_svpKBusy(id, c));
             const half = _svpKHalf(id, c), why = _svpKSampleDone(id, c), now = _svpKFind(id);
+            if (went === 'moved') { svpRvKept(key, ''); return { calm: _svpKHalfMoved(c) }; }
             if (half?.commentCommitted) { svpRvKept(key, ''); if (!why) svpSay('Change sent to the editor. The rest saves by itself.'); return why; }
             if (why || _calNormStatus(now?.post[c + '_status'] || 'Tweaks Needed') !== 'Tweaks Needed') return why || 'Not sent. Your words are kept, try again.';
             svpRvKept(key, '');
@@ -358,7 +388,7 @@ import { svpChanged, svpReview } from './455-phone-review.js';
     let _svpRvWant = null;
     const _svpRvAt = (kind, id, part) => { try { sessionStorage.setItem(_SVP_RVAT, JSON.stringify({ kind, id, part, client: calState.client })); } catch (e) {} };
     svpOn((kind, d) => {
-        if (kind === 'undone') _svpK.rv?.undone(d.id, d.comps);
+        if (kind === 'undone') { _svpK.rv?.undone(d.id, d.comps); _svpKRun(d.id, d.run); }
         if (kind === 'words') _svpKBack(d.note ? 'kn|' + d.id : 'k|' + d.id + '|' + d.comp, d.body);      // from before a reload, and refused: in the box again
         if (kind !== 'review') return;
         try { _svpRvWant = d ? JSON.parse(sessionStorage.getItem(_SVP_RVAT)) : null; } catch (e) { _svpRvWant = null; }

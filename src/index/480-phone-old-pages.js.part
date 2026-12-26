@@ -96,12 +96,20 @@ import { svpCan } from './450-phone-menu.js';
     window.svPhoneSpan = (a, b) => (a.getMonth() === b.getMonth() ? a.getDate() : window.svPhoneDay(a)) + ' to ' + window.svPhoneDay(b);
     /* What an old page says when something did not work, in the phone's plain words. All of them answer '' while the
        switch is off, so the page keeps its own words there: window.svpNoNet?.(error) || 'the old words'. */
-    const _svpOldGone = e => navigator.onLine === false || /load failed|failed to fetch|networkerror|network request|offline|internet|aborted|timed? ?out/i.test(String(e?.message || e || ''));
-    window.svpNoNet = e => window.svPhoneNew?.() && _svpOldGone(e) ? 'No internet. Try again when you are back online.' : '';
+    const _svpOldOff = () => navigator.onLine === false;
+    const _svpOldGone = e => _svpOldOff() || /load failed|failed to fetch|networkerror|network request|offline|internet|aborted|timed? ?out/i.test(String(e?.message || e || ''));
+    window.svpNoNet = e => !window.svPhoneNew?.() || !_svpOldGone(e) ? '' : _svpOldOff() ? 'No internet. Try again when you are back online.' : 'No answer came. Try again in a moment.';
+    // Sent, and no sure answer came back: it may be saved all the same. Without internet nothing left the phone.
+    // But a connection that went away after the last tap, or a save that waited until its time was up, did leave it.
+    let _svpOffAt = -1, _svpOldTap = 0;
+    window.addEventListener('offline', () => { _svpOffAt = Date.now(); });
+    for (const kind of ['pointerdown', 'keydown']) document.addEventListener(kind, () => { _svpOldTap = Date.now(); }, true);
+    const _svpOldLeft = e => !_svpOldOff() || _svpOffAt > _svpOldTap || /connection was lost|aborted|timed? ?out/i.test(String(e?.message || e || ''));
+    window.svpUnsure = e => !!window.svPhoneNew?.() && _svpOldLeft(e) && (_svpOldGone(e) || /^http[ _](408|5\d\d)$/i.test(String(e?.message || e || '').trim()));
     // A save that did not land, on an old page: what the server said when that is a sentence, never its code.
-    window.svpNotSaved = e => {
-        const said = String(e?.message || e || '').trim();
-        return !window.svPhoneNew?.() ? '' : _svpOldGone(e) ? 'Not saved. You have no internet.' : /^[A-Z][^_{}<>]* [^_{}<>]+$/.test(said) ? 'Not saved. ' + said.replace(/[.\s]*$/, '.') : 'Not saved. Try again in a moment.';
+    window.svpNotSaved = (e, done = 'saved') => {
+        const said = String(e?.message || e || '').trim(), words = !window.svPhoneNew?.() ? '' : window.svpUnsure(e) ? 'Maybe not saved. Tap the button again to check.' : _svpOldGone(e) ? 'Not saved. You have no internet.' : /^[A-Z][^_{}<>]* [^_{}<>]+$/.test(said) ? 'Not saved. ' + said.replace(/[.\s]*$/, '.') : 'Not saved. Try again in a moment.';
+        return words.replace('ot saved', 'ot ' + done);
     };
     /* What is typed in a form of an old page, kept on this phone for the person signed in, from the first letter until it is
        saved or let go (131: seven days). Never a password. svpKeep(place, form, null) lets go. */
@@ -109,8 +117,8 @@ import { svpCan } from './450-phone-menu.js';
     window.svpKeep = (place, form, words) => { if (window.svPhoneNew?.() && _writeUiPrincipalKey()) _svDraftSave(..._svpKeptAt(place, form), words ? JSON.stringify(words) : ''); };
     window.svpKept = (place, form) => { try { return window.svPhoneNew?.() && _writeUiPrincipalKey() ? JSON.parse(_svDraftRead(..._svpKeptAt(place, form))?.text || 'null') : null; } catch (e) { return null; } };
     // A page or list that did not open: what, why, and Try again (does: the button's own attribute).
-    window.svpOldStale = e => window.svPhoneNew?.() ? (window.svpNoNet(e) ? 'You have no internet.' : 'The list did not refresh.') + ' This is the last one.' : '';
-    window.svpOldFail = (words, does, e) => !window.svPhoneNew?.() ? '' : `<div class="svp-oldfail" role="alert"><b>${svpEsc(words)}</b><p>${window.svpNoNet(e) ? 'You have no internet.' : 'Check your internet, then try again.'}</p><button type="button" ${does}>Try again</button></div>`;
+    window.svpOldStale = () => window.svPhoneNew?.() ? (_svpOldOff() ? 'You have no internet.' : 'The list did not refresh.') + ' This is the last one.' : '';
+    window.svpOldFail = (words, does) => !window.svPhoneNew?.() ? '' : `<div class="svp-oldfail" role="alert"><b>${svpEsc(words)}</b><p>${_svpOldOff() ? 'You have no internet.' : 'Check your internet, then try again.'}</p><button type="button" ${does}>Try again</button></div>`;
     /* A save the server did not take (120). A status on a post of this Calendar is already told where it was tapped (415,
        "Not saved"), so only the reason that a second try cannot change is a box; the rest gets one plain box, no codes. */
     const _svpOldWhy = {
@@ -125,7 +133,7 @@ import { svpCan } from './450-phone-menu.js';
         if (here && (may || svpTrouble(d.card) === 'ask')) return true;
         if (here) svpSaidWhy(d.card);
         const why = _svpOldWhy[d.kind] || (d.status === 409 ? _svpOldWhy.conflict : _isClientLink ? 'Please tell your social media manager.' : 'Trying again will not help. Ask the person who looks after SyncView.');
-        showNotify(gone ? 'No internet' : may ? 'Maybe not saved' : 'Not saved', gone ? 'Look at it again when you are back online, before you repeat it.' : may && d.kind !== 'wait' ? 'Look at it again before you repeat it.' : why);
+        showNotify(_svpOldOff() ? 'No internet' : may ? 'Maybe not saved' : 'Not saved', _svpOldOff() ? 'Look at it again when you are back online, before you repeat it.' : may && d.kind !== 'wait' ? 'Look at it again before you repeat it.' : why);
         return true;
     });
     /* The header of an old page. A page about one client has that client as its title, as the Calendar has, and its own name

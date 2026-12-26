@@ -955,6 +955,7 @@ import { _kasperFallbackToReview, _kasperGotoTab, _kasperSetTabCount, _kasperSta
             old.after(...nodes.slice(n + 1));
         }
     }
+    window.svDrawAround = _ptoDrawAround;   // Leads draws its pages the same way (328)
     /* What an admin is typing on this page: the decision notes and the three forms. Every change reloads the page's
        data and draws it again, so it is read before and put back after. The form that was just sent starts empty. */
     function _ptoAdminKeepTyped(sentForm) {
@@ -1122,7 +1123,7 @@ import { _kasperFallbackToReview, _kasperGotoTab, _kasperSetTabCount, _kasperSta
             tag: (p.away || []).some(days => days[0] <= row.end_date && days[1] >= row.start_date) ? 'Away too' : '' })));
         const day = iso => _ptoEsc(_ptoFmtDate(iso, { weekday: 'short', month: 'short', day: 'numeric' }));
         return '<div class="pto-upcoming-row" data-pto-cover="' + _ptoAttr(row.id) + '"><div><strong>' + _ptoEsc(row.member_name || 'Team member') + '</strong><div class="pto-request-meta"><span>' + day(row.start_date) + (row.end_date === row.start_date ? '' : _ptoTo() + day(row.end_date)) + '</span></div></div><div class="pto-cover-pick" role="group" aria-label="Who covers for ' + _ptoAttr(row.member_name || 'this person') + '">'
-            + _svSelectHtml(_ptoCoverSelectId(row.id), items, String(row.cover_member_id || ''), 'Nobody yet', { disabled: writeLocked, onchange: '_ptoAdminSetCover(' + JSON.stringify(String(row.id)) + ',this.value)' }) + '</div></div>';
+            + _svSelectHtml(_ptoCoverSelectId(row.id), items, String(row.cover_member_id || ''), 'Nobody yet', { disabled: writeLocked || _ptoGoing.has('cover ' + row.id), onchange: '_ptoAdminSetCover(' + JSON.stringify(String(row.id)) + ',this.value)' }) + '</div></div>';
     }
     /* After an approval: if that person runs clients, ask who covers, with
        the picker one key away. False when there is nothing to ask. */
@@ -1136,10 +1137,41 @@ import { _kasperFallbackToReview, _kasperGotoTab, _kasperSetTabCount, _kasperSta
         button.scrollIntoView({ block: 'center', behavior: reduce ? 'auto' : 'smooth' });
         return true;
     }
+    /* The new phone interface: no sure answer, then the list says who covers now. What it says is compared with who was chosen. */
+    async function _ptoCoverPhone(row, wish) {
+        const S = _ptoAdminState, key = 'cover ' + row.id, name = _ptoFirstName(row.member_name);
+        if (_ptoGoing.has(key)) return;   // its picker is off
+        const now = () => String((_ptoAdminCovers(S.overview).find(item => String(item.id) === String(row.id)) || {}).cover_member_id || '');
+        const who = () => ((S.overview?.cover_people || []).find(p => String(p.member_id) === wish) || {}).name;
+        let words = '';
+        _ptoGoing.add(key);
+        _ptoRenderAdmin();
+        try {
+            if (!(await _ptoSure('admin'))) throw _ptoMaybe();   // the one before this had no sure answer
+            if (now() !== wish) {
+                const saved = await _ptoApi('set_cover', 'POST', { request_id: row.id, cover_member_id: wish });
+                const here = _ptoAdminCovers(S.overview).find(item => String(item.id) === String(row.id));
+                if (here) here.cover_member_id = saved.cover_member_id || null;
+            }
+        } catch (error) {
+            const before = String(row.cover_member_id || '');
+            if (_ptoUnsure(error)) {
+                S.writeOutcomeUnknown = true;
+                words = !(await _ptoSure('admin')) ? 'Maybe not saved. Choose who covers again to check.' : now() === wish ? '' : now() === before ? 'Not saved. No answer came. Try again in a moment.' : 'Not saved. Someone else chose who covers a moment ago. Look at it again.';
+            } else if (_ptoStateConflict(error) || error?.code === 'cover_not_allowed') {
+                _ptoGoing.delete(key);
+                await _ptoRefreshAfterConflict('admin', error.message);
+                return;
+            } else words = _ptoNotSaved(error);
+        } finally { _ptoGoing.delete(key); }
+        _ptoShowToast(words ? name + ': ' + words : wish ? _ptoFirstName(who()) + ' covers for ' + name : 'Nobody covers for ' + name);
+        _ptoRenderAdmin();
+    }
     async function _ptoAdminSetCover(requestId, memberId) {
         const row = _ptoAdminCovers(_ptoAdminState.overview).find(item => String(item.id) === String(requestId));
         const was = row && String(row.cover_member_id || '');
         if (!row || was === String(memberId || '')) return;
+        if (_ptoPhone()) return _ptoCoverPhone(row, String(memberId || ''));
         if (_ptoBlockWrites('admin')) { _ptoRenderAdmin(); return; }
         const button = () => document.getElementById(_ptoCoverSelectId(requestId) + 'Btn');
         if (button()) button().disabled = true;

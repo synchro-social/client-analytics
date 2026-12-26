@@ -1432,9 +1432,10 @@ import { svTrialFromSave, svTrialOnChange } from './189-trial-reels-card.js';
         </div>`;
     }
 
+    const _ccPicked = {};   // the client chosen for a login that did not get assigned (new phone interface): the list drawn again still shows it
     function _ccReassignHtml(r) {
         const selId = 'ccReassign_' + String(r.id || '').replace(/[^a-zA-Z0-9_-]/g, '');
-        return `<div style="margin-top:8px;display:flex;gap:7px;align-items:center;flex-wrap:wrap;"><div style="width:220px;">${_ccSelectHtml(selId, _ccClientSelectItems(''), '', 'Choose client', true)}</div><button class="cc-btn" type="button" onclick="_ccReassign(${_jsAttrArg(r.id)}, ${_jsAttrArg(selId)})">Assign to client</button></div>`;
+        return `<div style="margin-top:8px;display:flex;gap:7px;align-items:center;flex-wrap:wrap;"><div style="width:220px;">${_ccSelectHtml(selId, _ccClientSelectItems(''), _ccPicked[r.id] || '', 'Choose client', true)}</div><button class="cc-btn" type="button" onclick="_ccReassign(${_jsAttrArg(r.id)}, ${_jsAttrArg(selId)})">Assign to client</button></div>`;
     }
 
     async function _ccCopyText(text, msg) {
@@ -1589,6 +1590,27 @@ import { svTrialFromSave, svTrialOnChange } from './189-trial-reels-card.js';
         };
     }
 
+    /* The new phone interface, a button in the list that did not work. No sure answer: the list read again says whether it
+       did. done: is it as asked now? True: it was told as done. */
+    const _ccMaybe = {};   // what may be in although nobody could say so: without internet it stays "maybe"
+    async function _ccFailed(e, word, scope, id, done) {
+        if (!window.svPhoneNew?.()) return false;
+        const key = word + ' ' + id, before = _ccMaybe[key];
+        delete _ccMaybe[key];
+        if (window.svpUnsure(e)) {
+            const list = scope === 'modal' ? _ccState.modal : _ccState.kasper;
+            while (list.loading) await new Promise(r => setTimeout(r, 100));   // that one may have been asked before
+            await (scope === 'modal' ? _ccLoadModal(true) : _ccLoadKasper(true));
+            if (!list.error) { if (done(list.credentials || [])) return true; e = ''; }
+            else _ccMaybe[key] = true;
+        } else if (before && navigator.onLine === false) {
+            _ccMaybe[key] = true;
+            e = 'aborted';
+        }
+        showToast(e ? window.svpNotSaved(e, word) : 'Not ' + word + '. No answer came. Try again in a moment.');
+        return false;
+    }
+
     function _ccArchive(id, scope) {
         scope = scope || 'kasper';
         if (!id) return;
@@ -1601,7 +1623,10 @@ import { svTrialFromSave, svTrialOnChange } from './189-trial-reels-card.js';
                 _ccLastLocalWriteAt = Date.now();
                 showToast(login ? 'Login archived' : 'Credential archived');
                 if (scope === 'modal') _ccLoadModal(true); else _ccLoadKasper(true);
-            } catch (e) { showToast((e && e.message) || 'Could not archive'); }
+            } catch (e) {
+                if (!login) showToast((e && e.message) || 'Could not archive');
+                else if (await _ccFailed(e, 'archived', scope, id, rows => !rows.some(r => r.id === id))) showToast('Login archived');
+            }
         }, 'Archive');
     }
 
@@ -1631,7 +1656,7 @@ import { svTrialFromSave, svTrialOnChange } from './189-trial-reels-card.js';
            Same shape as the importer defect fixed the same day: absent meant
            NULL, not "no opinion". */
         if (typeof row.password === 'undefined' || typeof row.raw_import === 'undefined') {
-            showToast('Cannot confirm this row from here -- reload and try again');
+            showToast(globalThis.svPhoneNew?.() ? 'Not marked. Refresh and try again' : 'Cannot confirm this row from here -- reload and try again');
             return;
         }
         try {
@@ -1653,7 +1678,10 @@ import { svTrialFromSave, svTrialOnChange } from './189-trial-reels-card.js';
             _ccLastLocalWriteAt = Date.now();
             showToast('Marked reviewed');
             if (scope === 'modal') _ccLoadModal(true); else _ccLoadKasper(true);
-        } catch (e) { showToast((e && e.message) || 'Could not update'); }
+        } catch (e) {
+            if (!window.svPhoneNew?.()) showToast((e && e.message) || 'Could not update');
+            else if (await _ccFailed(e, 'marked', scope, id, rows => rows.some(r => r.id === id && r.status !== 'needs_review'))) showToast('Marked reviewed');
+        }
     }
 
     async function _ccReassign(id, selectId) {
@@ -1661,12 +1689,17 @@ import { svTrialFromSave, svTrialOnChange } from './189-trial-reels-card.js';
         const parts = String(el.value || '').split('|');
         const client_slug = parts[0], client_name = parts.slice(1).join('|');
         if (!client_slug) { showToast('Choose a client first.'); return; }
+        if (window.svPhoneNew?.()) _ccPicked[id] = el.value;
         try {
             await _ccApi('reassign', { credential_id: id, client_slug, client_name });
+            delete _ccPicked[id];
             _ccLastLocalWriteAt = Date.now();
             showToast('Assigned to ' + client_name);
             _ccLoadKasper(true);
-        } catch (e) { showToast((e && e.message) || 'Could not reassign'); }
+        } catch (e) {
+            if (!window.svPhoneNew?.()) showToast((e && e.message) || 'Could not reassign');
+            else if (await _ccFailed(e, 'assigned', 'kasper', id, rows => rows.some(r => r.id === id && r.client_slug === client_slug))) { delete _ccPicked[id]; showToast('Assigned to ' + client_name); }
+        }
     }
 
     function _ccOpenHistory(id, clientSlug) {

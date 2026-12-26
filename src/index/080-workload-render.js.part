@@ -1204,6 +1204,14 @@ import { _prodApplyGatewayRow } from './230-production-create-comments.js';
         }
     }
 
+    // The new phone interface: no sure answer to a new date. It may be saved, so that is said and the list is read again.
+    function _wlNoAnswer(error, sessionGeneration, quiet) {
+        if (!(window.svpUnsure?.(error) || window.svPhoneNew?.() && error?.status >= 500)) return false;
+        setTimeout(() => { wlQueueSensitiveAuthorityRefresh(sessionGeneration).catch(() => {}); }, 0);
+        if (!quiet) showNotify('Maybe not saved', 'No answer came. The list is being read again, so look at the day before you change it once more.');
+        return true;
+    }
+
     async function wlSetDueDate(issueId, value) {
         const key = String(issueId || '');
         const issue = (wlState.allActiveSubs || []).find(row => String(row.id || '') === key);
@@ -1275,6 +1283,7 @@ import { _prodApplyGatewayRow } from './230-production-create-comments.js';
                 if (adoptedConflict) {
                     wlPublishNativeDueReceipt(row);
                     if (typeof _prodApplyGatewayRow === 'function') _prodApplyGatewayRow(row);
+                    if (window.svPhoneNew?.() && row.due_date === dueDate) { landed = true; return true; }   // the day is in already: this person's own first try
                     if (typeof showNotify === 'function') {
                         showNotify('Due date changed elsewhere', 'The current native due date was reloaded. Review it and try again.');
                     }
@@ -1335,6 +1344,7 @@ import { _prodApplyGatewayRow } from './230-production-create-comments.js';
             }
             if (Number(error && error.status) === 401) _syncviewStaffIdentityClear();
             if (Number(error && error.status) === 403) wlPurgePlanSensitiveState();
+            if (!authorityStale && globalThis.svPhoneNew?.() && _wlNoAnswer(error, sessionGeneration)) return false;
             if (typeof showNotify === 'function') {
                 showNotify(authorityStale
                     ? 'Due-date authority changed'
@@ -1435,6 +1445,7 @@ import { _prodApplyGatewayRow } from './230-production-create-comments.js';
             if (sessionGeneration != null && sessionGeneration !== _wlPlanSessionGeneration) return false;
             wlApplyPlanLocal(issue.id, previousDate);
             if (!quiet) renderWorkloadAll();
+            if (globalThis.svPhoneNew?.() && _wlNoAnswer(error, sessionGeneration, quiet)) return false;
             if (!quiet && typeof showNotify === 'function') {
                 showNotify("Couldn't save the work day", 'It was put back. Please try again.');
             }
@@ -2578,6 +2589,8 @@ import { _prodApplyGatewayRow } from './230-production-create-comments.js';
        remains the sole owner of filters, placements, weights and write guards. */
     const wlPhone = { mode: 'agenda', date: null, person: null, scroll: 0 };
     const wlPhoneClickHandlers = new WeakMap();
+    // The Agenda's week is the one its day is in. The board opens on the week ahead at a weekend; for the Agenda that put Saturday's list under the next week's dates.
+    const wlAgendaMonday = iso => window.svPhoneNew?.() ? wlAddDays(iso, -((wlParseISO(iso).getDay() + 6) % 7)) : wlDefaultWeekStartISO(iso);
     function wlPhoneRender() {
         const root = document.querySelector('.workload-view');
         if (!root) return;
@@ -2635,7 +2648,7 @@ import { _prodApplyGatewayRow } from './230-production-create-comments.js';
                     wlPhone.person = null; wlPhone.mode = mode.dataset.thumbWlMode; content.scrollTop = 0;
                     if (own) history.replaceState({ ...history.state, thumbWorkloadMode: wlPhone.mode }, '');
                     // The new phone interface: both show the same week.
-                    if (own) { const at = wlPhone.date || wlWorkloadTodayISO(); if (wlPhone.mode === 'week') wlState.weekStart = wlDefaultWeekStartISO(at); else if (wlDefaultWeekStartISO(at) !== wlState.weekStart) wlPhone.date = wlState.weekStart === wlDefaultWeekStartISO(wlWorkloadTodayISO()) ? null : wlState.weekStart; }
+                    if (own) { const at = wlPhone.date ? wlAgendaMonday(wlPhone.date) : wlDefaultWeekStartISO(wlWorkloadTodayISO()); if (wlPhone.mode === 'week') wlState.weekStart = at; else if (at !== wlState.weekStart) wlPhone.date = wlState.weekStart === wlDefaultWeekStartISO(wlWorkloadTodayISO()) ? null : wlState.weekStart; }
                     if (wlPhone.mode !== 'agenda') {
                         if (wlPhone.mode === 'month' && wlState.showDeadlines) {
                             // The native Month guard still owns this boundary.
@@ -2683,7 +2696,7 @@ import { _prodApplyGatewayRow } from './230-production-create-comments.js';
         // The new phone interface: the way back to today, only while another day is open.
         const now = root.querySelector('.thumb-wl-now');
         if (now) {
-            const week = wlPhone.mode === 'week', from = week ? wlState.weekStart : wlDefaultWeekStartISO(date);
+            const week = wlPhone.mode === 'week', from = week ? wlState.weekStart : wlAgendaMonday(date);
             now.dataset.thumbWlDate = today; now.hidden = week ? from === wlDefaultWeekStartISO(today) : date === today;
             if (window.svPhoneSpan) root.querySelector('.thumb-wl-header strong').textContent = window.svPhoneSpan(wlParseISO(from), wlParseISO(wlAddDays(from, 6)));
             const only = [wlState.client !== 'all' && wlState.client, wlState.team !== 'all' && (wlState.team === 'graphics' ? 'Graphics' : 'Video'), wlState.editor !== 'all' && (wlDisplayName(wlState.editorRoster.find(e => e.id === wlState.editor)?.name) || 'One person')].filter(Boolean).join(', ');
@@ -2706,7 +2719,7 @@ import { _prodApplyGatewayRow } from './230-production-create-comments.js';
             host.innerHTML = '<div class="thumb-wl-queue-head"><button type="button" data-thumb-wl-back aria-label="Back to agenda">‹</button><div><h2>'+wlEscape(name)+'</h2><small>'+queue.length+(globalThis.svPhoneNew?.() ? ' open' : ' active items · all dates')+'</small></div></div>'+ (queue.length ? queue.map(item).join('') : '<p class="thumb-wl-empty">No active work for these filters.</p>');
             return;
         }
-        const monday = wlDefaultWeekStartISO(date);
+        const monday = wlAgendaMonday(date);
         const strip = Array.from({length:7},(_,i) => {
             const day = wlAddDays(monday,i), d = wlParseISO(day);
             return '<button type="button" data-thumb-wl-date="'+day+'" aria-pressed="'+(day===date)+'" aria-label="'+wlEscape(d.toLocaleDateString('en-GB',{weekday:'long',day:'numeric',month:'long'}))+'"><small>'+d.toLocaleDateString('en-GB',{weekday:'short'})+'</small><strong>'+d.getDate()+'</strong>'+(day===today?'<span class="thumb-wl-today-dot" aria-label="Today"></span>':'')+'</button>';
@@ -2732,7 +2745,7 @@ import { _prodApplyGatewayRow } from './230-production-create-comments.js';
             return '<button type="button" class="thumb-wl-person" data-thumb-wl-person="'+wlEscape(p.id)+'"><span class="thumb-wl-avatar">'+wlEscape(wlInitials(wlDisplayName(p.name)))+'</span><span><strong>'+wlEscape(wlDisplayName(p.name))+'</strong><small>'+wlEscape(p.team==='graphics'?'Graphics':'Video')+' · '+active.length+' active</small><small>'+units+' / '+capacity+' units on this day'+'</small></span><span class="thumb-wl-person-count"><strong>'+assignedToday.length+'</strong><small'+(late?' class="is-overdue"':'')+'>'+(late?late+' overdue':'View queue')+'</small></span><span aria-hidden="true">›</span></button>';
         }).join('');
         const attention = sorted(rows.filter(s=>overdue.has(s.id))).slice(0,5);
-        host.innerHTML = '<div class="thumb-wl-period"><span>'+(window.svPhoneNew?.() && window.svPhoneSpan ? window.svPhoneSpan(wlParseISO(monday), wlParseISO(wlAddDays(monday,6))) : wlFormatShort(monday)+(window.svPhoneNew?.() ? ' to ' : ' – ')+wlFormatShort(wlAddDays(monday,6)))+'</span><button type="button" data-thumb-wl-date="'+wlAddDays(date,-7)+'" aria-label="Previous agenda week">‹</button><button type="button" data-thumb-wl-date="'+wlAddDays(date,7)+'" aria-label="Next agenda week">›</button></div><div class="thumb-wl-week">'+strip+'</div><div class="thumb-wl-summary"><span><strong>'+rows.filter(s=>overdue.has(s.id)).length+'</strong> Overdue</span><span><strong>'+dayRows.length+'</strong> On this day</span><button type="button" data-thumb-wl-date="'+today+'">Today</button></div><h2 class="thumb-wl-date-heading">'+wlParseISO(date).toLocaleDateString('en-GB',{weekday:'long',day:'numeric',month:'long'})+'</h2>'+personHtml+(persons.length?'':'<p class="thumb-wl-empty">No work matches these filters.</p>')+(attention.length?'<h3>Needs attention</h3>'+attention.map(item).join(''):'');
+        host.innerHTML = '<div class="thumb-wl-period"><span>'+(window.svPhoneNew?.() && window.svPhoneSpan ? window.svPhoneSpan(wlParseISO(monday), wlParseISO(wlAddDays(monday,6))) : wlFormatShort(monday)+(window.svPhoneNew?.() ? ' to ' : ' – ')+wlFormatShort(wlAddDays(monday,6)))+'</span><button type="button" data-thumb-wl-date="'+wlAddDays(date,-7)+'" aria-label="Previous agenda week">‹</button><button type="button" data-thumb-wl-date="'+wlAddDays(date,7)+'" aria-label="Next agenda week">›</button></div><div class="thumb-wl-week">'+strip+'</div><div class="thumb-wl-summary"><span><strong>'+rows.filter(s=>overdue.has(s.id)).length+'</strong> Overdue</span><span><strong>'+dayRows.length+'</strong> On this day</span><button type="button" data-thumb-wl-date="'+today+'">Today</button></div><h2 class="thumb-wl-date-heading">'+wlParseISO(date).toLocaleDateString('en-GB',{weekday:'long',day:'numeric',month:'long'})+'</h2>'+personHtml+(persons.length?'':'<p class="thumb-wl-empty">'+(window.svPhoneNew?.() && wlState.client === 'all' && wlState.team === 'all' && wlState.editor === 'all' ? 'No work planned.' : 'No work matches these filters.')+'</p>')+(attention.length?'<h3>Needs attention</h3>'+attention.map(item).join(''):'');
     }
     window.matchMedia?.('(max-width:767px)').addEventListener('change', () => {
         if (document.querySelector('.workload-view') && wlStaffMayView()) wlPhoneRender();

@@ -39,10 +39,14 @@
  *   - a late answer of the Sales intake leaves the form of the next client alone, and Today fills by itself after signing out and in;
  *   - work that went out by itself after a lost line is never made twice by pressing again, and its form has ended;
  *   - a calendar card that is a sample says so, has no caption, day, Scheduled or Posted, and a day that waited is given up and told;
+ *   - a post made a sample shows and keeps it at the press, before the bookings are read, and stays a post when it is booked; a client still finds the sample they approved;
  *   - a browser without checkVisibility (Safari before 17.4) runs without page errors and sends one Sales intake for one press;
  *   - Scrap is kept from the press on and an approval from just before it stays here, and Try again on a half saved change
  *     leaves a teammate's newer answer alone; Scrap wins over his own answers, half saved or just landed,
  *     and never over a teammate's, and a refused status is never shown as done, also after closing;
+ *   - a note on a lead whose answer was lost is there once, also after a second press and after the app was closed; and words
+ *     typed while the person is read again stay in the order they were typed;
+ *   - a change of one tab that was cut off never goes over a newer one from the second tab;
  *   - ?phone=old goes back to the page as it was, with its cards drawn; no page errors.
  */
 const fs = require('fs'), path = require('path');
@@ -1390,6 +1394,14 @@ function ok(c, m) { if (!c) { failures.push(m); console.error('FAIL  ' + m); } e
     });
     await t.ctx.unroute(/\/rest\/v1\/calendar_posts\?/, row);
     ok(back[0] === 'Your team changed this post' && !back[1] && !back[2], `client: a caption taken back just before the approval is not approved, and its new words do not show (${back.join(' / ')})`);
+    // A sample they approved stays in sight under Samples, and never on a day of the month.
+    const sample = await p.evaluate(async () => {
+      const wait = (ms) => new Promise((r) => setTimeout(r, ms)), q = calState.posts.find((x) => svpCItem(x)), text = () => { const v = document.querySelector('#svp .svp-c-cal') || document.querySelector('#svp .svp-main > .svp-v:not([hidden])'); return v.innerText.replace(/\s+/g, ' '); };
+      Object.assign(q, { sample: '1', scheduled_date: '', caption_status: 'N/A', status: 'Approved', video_status: 'Approved', graphic_status: 'Approved' }); svpCGo('calendar'); await wait(700);
+      const list = text(); [...document.querySelectorAll('#svp button')].find((b) => b.textContent.trim() === 'Month').click(); await wait(500);
+      return [/Samples .* Sample .*Approved/.test(list), !/Sample/.test(text()), list.slice(-160)];
+    });
+    ok(sample[0] && sample[1], `client: a sample they approved is still under Samples, and not in the month (${sample.join(' / ')})`);
     // A full phone: refused before anything goes out, so there is never half an answer.
     let out = 0; p.on('request', (r) => { if (r.method() === 'POST' && /\/(production-write|calendar-upsert|calendar-card-write)/.test(r.url())) out++; });
     const full = await p.evaluate(async () => {
@@ -1401,12 +1413,36 @@ function ok(c, m) { if (!c) { failures.push(m); console.error('FAIL  ' + m); } e
     await t.ctx.close(); server.close();
   }
 
+  // A client's own link, the line gone between two answers: the task of the first has it, its post not yet. The second reaches its task too.
+  {
+    const F = require('./fixtures/review-stage-fixture.js'), server = await require('../docs/syncview-design/tests/prod-test-utils.js').serveStatic(), origin = 'http://127.0.0.1:' + server.address().port;
+    const t = await F.open(S.ctx.browser(), origin, { stage: 'client', flags: 'on', polish: true, linkedParts: true, mergeComments: true, nativeReceipts: true, project: true, width: 390, height: 844 }), p = t.page, told = [];
+    p.on('pageerror', (e) => errs.push(String(e && e.message || e)));
+    let cut = false; const door = /\/(functions|rest)\/v1\//, saves = /\/(production-write|calendar-upsert|calendar-card-write)/;      // chromium still answers a mocked request offline
+    await t.ctx.addInitScript(() => { try { localStorage.setItem('sv-phone-ui', 'new'); } catch (e) {} });
+    await t.ctx.route(door, (route) => {
+      if (cut) return route.abort();
+      if (route.request().method() !== 'POST' || !saves.test(route.request().url())) return route.fallback();
+      const b = JSON.parse(route.request().postData() || '{}'), task = /production-write/.test(route.request().url());
+      if (!task) { cut = true; return route.abort(); }
+      if (b.operation === 'status' && !b.reconcile_only) told.push(b.id); return route.fallback();
+    });
+    await p.goto(origin + '/index.html?' + new URLSearchParams({ c: F.CLIENT, v: 'calendar', t: F.TOKEN }), { waitUntil: 'domcontentloaded' }); await p.waitForSelector('#svp .svp-c-rev .svp-rvc:not([inert])', { timeout: 20000 }); await sleep(800);
+    const it = await p.evaluate(() => { const q = svpCMine().find((x) => ['video', 'graphic'].every((k) => x[k + '_status'] === 'Client Approval' && x[k + '_deliverable_id'])); return q && { id: q.id, video: q.video_deliverable_id, graphic: q.graphic_deliverable_id }; });
+    if (it) { await p.evaluate(({ id }) => { svpCApprove(id, 'video'); }, it); for (let i = 0; i < 60 && !cut; i++) await sleep(50); await t.ctx.setOffline(true); await sleep(300); await p.evaluate(({ id }) => { svpCApprove(id, 'graphic'); }, it); await sleep(2500); }
+    await t.ctx.unroute(door); await t.ctx.route(saves, (route) => { const b = JSON.parse(route.request().postData() || '{}'); if (/production-write/.test(route.request().url()) && b.operation === 'status' && !b.reconcile_only) told.push(b.id); return route.fallback(); });
+    await t.ctx.setOffline(false); for (let i = 0; it && i < 60 && !told.includes(it.graphic); i++) await sleep(250); await sleep(2500);
+    const end = it && await p.evaluate(({ id }) => ['video', 'graphic'].map((k) => svpPost(id)[k + '_status']).join(), it);
+    ok(it && told.includes(it.video) && told.includes(it.graphic) && end === 'Approved,Approved', `client: two answers with the line gone between them both reach their task (${it ? [told.filter((x) => x === it.video).length, told.filter((x) => x === it.graphic).length, end] : 'no such post'})`);
+    await t.ctx.close(); server.close();
+  }
+
   // A change the server refused, and a teammate on the same post meanwhile: a platform that is not in yet comes along with the next save,
   // and the app finishing an older status by itself never puts it over a teammate's newer one.
   {
-    const q = await at(390, 844, 'new'), id = await q.evaluate(() => calState.posts.find((p) => p.name).id), c = S.card(id), d = S.deliv.find((x) => x.id === c.video_deliverable_id), kept = { platforms: c.platforms, caption: c.caption, video_status: c.video_status, work: d.status };
-    let bad = false, slow = 0; const door = /functions\/v1\/(calendar-card-write|calendar-upsert|production-write)/;
-    const rule = async (route) => { if (route.request().method() !== 'POST') return route.fallback(); if (bad) return route.fulfill({ status: 500, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: '{"ok":false,"error":"write_failed"}' }); if (slow) await sleep(slow); return route.fallback(); };
+    const q = await at(390, 844, 'new'), id = await q.evaluate(() => calState.posts.find((p) => p.name).id), c = S.card(id), d = S.deliv.find((x) => x.id === c.video_deliverable_id), kept = { platforms: c.platforms, caption: c.caption, video_status: c.video_status, color: c.color, work: d.status };
+    let bad = false, half = false, cut = false, slow = 0; const door = /functions\/v1\/(calendar-card-write|calendar-upsert|production-write)/;
+    const rule = async (route) => { if (route.request().method() !== 'POST') return route.fallback(); if (cut) return route.abort(); if (bad || half && !/production-write/.test(route.request().url())) return route.fulfill({ status: 500, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: '{"ok":false,"error":"write_failed"}' }); if (slow) await sleep(slow); return route.fallback(); };
     await S.ctx.route(door, rule);
     const has = await q.evaluate((x) => _calPostPlatforms(svpPost(x)), id), free = await q.evaluate((h) => CAL_PLATFORMS.map((x) => x.key).filter((k) => !h.includes(k)), has), tap = (k) => q.locator(`#svp .svp-sheet [data-a="p:${k}"]`).click();
     await q.evaluate(([x, on]) => { calState.settings = Object.assign({}, calState.settings, { enabled_platforms: on }); svpPlatforms(x); }, [id, has.concat(free.slice(0, 2))]); await sleep(600);
@@ -1424,7 +1460,32 @@ function ok(c, m) { if (!c) { failures.push(m); console.error('FAIL  ' + m); } e
     bad = false; await S.ctx.setOffline(true); await sleep(600); await S.ctx.setOffline(false); await read(); await sleep(5000);
     const end = [S.card(id).video_status, d.status, await q.evaluate((x) => svpTrouble(x), id)];
     ok(end.join() === 'For SMM Approval,smm_approval,ask', `a status that was refused asks before it goes over a teammate's newer one (${end})`);
-    await S.ctx.unroute(door, rule); await q.evaluate((x) => svpLetGo(x), id); await q.close(); S.setCardField(id, { platforms: kept.platforms, caption: kept.caption, video_status: kept.video_status }, 'teammate'); d.status = kept.work;
+    // His status is in, the save of the post itself is not, and a teammate moves the part on: his next change goes out without that status.
+    await q.evaluate((x) => { svpLetGo(x); }, id); S.setCardField(id, { video_status: 'Kasper Approval' }, 'teammate'); d.status = 'kasper_approval'; await read(); await sleep(1500);
+    half = true; await q.evaluate((x) => svpSetStatus(x, 'video', 'Client Approval'), id); await sleep(1000); const took = d.status;
+    S.setCardField(id, { video_status: 'Client Approval', video_status_at: new Date().toISOString() }, 'trigger'); await sleep(50);
+    d.status = 'smm_approval'; d.status_at = d.updated_at = new Date().toISOString(); S.setCardField(id, { video_status: 'For SMM Approval', video_status_at: d.status_at }, 'teammate'); half = false;
+    await q.evaluate((x) => { svpPost(x).color = 'indigo'; (_calPendingEdits[x] ||= {}).color = 'indigo'; _calFlushCardSave(x); }, id); await sleep(3500);
+    const next = [took, S.card(id).video_status, S.card(id).color, await q.evaluate((x) => svpPost(x).video_status + ' ' + svpTrouble(x), id)];
+    ok(next.join() === 'client_approval,For SMM Approval,indigo,For SMM Approval ', `the next change on a post leaves out an older status a teammate moved on (${next})`);
+    // An older status that is still being finished never goes out behind the newer one the same person picked, also when the app looks at it
+    // while that one is on its way. And back to an earlier one is a pick of its own, not the receipt of the first.
+    await q.evaluate((x) => { svpLetGo(x); }, id); await read(); await sleep(1200);
+    half = true; await q.evaluate((x) => svpSetStatus(x, 'video', 'Approved'), id); await sleep(900); half = false; slow = 700;
+    const reads = /\/rest\/v1\/calendar_posts\?/, late = async (route) => { await sleep(500); return route.fallback(); }; await S.ctx.route(reads, late);
+    await q.evaluate(async (x) => { svpSetStatus(x, 'video', 'Kasper Approval'); for (let i = 0; i < 400 && !_calSaveInFlight[x]; i++) await new Promise((r) => setTimeout(r, 5)); _calRetrySave(x); }, id); await sleep(6000); slow = 0; await S.ctx.unroute(reads, late);
+    const last = [S.card(id).video_status, d.status, await q.evaluate((x) => svpPost(x).video_status + ' ' + svpTrouble(x), id)];
+    half = true; for (const w of ['Approved', 'Client Approval', 'Approved']) { await q.evaluate(([x, w]) => { svpSetStatus(x, 'video', w); }, [id, w]); await sleep(900); } half = false; await sleep(5000);
+    const aba = [S.card(id).video_status, d.status];
+    ok(last.join() === 'Kasper Approval,kasper_approval,Kasper Approval ' && aba.join() === 'Approved,approved', `an older status never comes back over the newer one, and a way back is sent (${last} / ${aba})`);
+    // The line cut a change off, and the same person's second tab saved another one: back online this tab does not send its old one over it.
+    const paint = kept.color === 'amber' ? 'red' : 'amber', theirs = kept.color === 'emerald' ? 'indigo' : 'emerald';
+    cut = true; await q.evaluate(([x, v]) => { svpPost(x).color = v; (_calPendingEdits[x] ||= {}).color = v; _calFlushCardSave(x); }, [id, paint]); await sleep(1500); cut = false;
+    const held = await q.evaluate((x) => svpUnsaved(x)?.edits.color, id); S.setCardField(id, { color: theirs }, 'teammate');
+    await q.evaluate(() => { localStorage.removeItem('svp_unsaved_v1'); dispatchEvent(new StorageEvent('storage', { key: 'svp_unsaved_v1' })); }); await read(); await sleep(600);
+    await S.ctx.setOffline(true); await sleep(500); await S.ctx.setOffline(false); await sleep(4000);
+    ok(held === paint && S.card(id).color === theirs, `a change of this tab that was cut off never goes over a newer one from the second tab (${held}, ${S.card(id).color})`);
+    await S.ctx.unroute(door, rule); await q.evaluate((x) => svpLetGo(x), id); await q.close(); S.setCardField(id, { platforms: kept.platforms, caption: kept.caption, video_status: kept.video_status, color: kept.color || '' }, 'teammate'); d.status = kept.work;
   }
 
   // From the app itself: a part nobody started says To do, and In Progress is then a real choice that starts its task; a post
@@ -1556,6 +1617,19 @@ function ok(c, m) { if (!c) { failures.push(m); console.error('FAIL  ' + m); } e
       } finally { [_kasperReadOne, _kasperApproveComp, _kasperScrapClip] = was; _kasperPressDone(approve); _kasperPressDone(scrap); _kasperState.items = _kasperState.items.filter((x) => x !== it); }
     });
     ok(order === 'true,stays,scrap', `Scrap is written down at the press, and an approval from just before it does not reach the client any more, also after closing (${order})`);
+    // Two kept notes of his on one post, all approved and then scrapped: the older one says nothing any more. A part the manager brought back since stays back.
+    const notes = await p.evaluate(() => {
+      const K = 'Kasper Approval', C = 'Client Approval', N = 'N/A', at = '2027-03-01T10:00:00.000Z';
+      const row = (key, source_at, was, to) => ({ key, source_at, edits: { video_status: to }, was: { video_status: was } });
+      const ask = (now, since, rows) => {
+        const group = { records: rows, edits: Object.assign({}, ...rows.map((r) => r.edits)), intents: [{ operation: 'status', component: 'video', _repair_key: rows[0].key }] };
+        const ahead = _writeUiNewerThanNote(group, { video_status: now, video_status_at: since });
+        return [ahead.video_status || group.edits.video_status, !!group.intents[0].over].join(':');
+      };
+      const yes = row('yes', at, K, C), scrap = row('scrap', '2027-03-01T10:00:02.000Z', C, N);
+      return [ask(C, at, [scrap, yes].reverse()), ask(N, at, [yes, scrap]), ask(N, at, [yes]), ask(K, at, [yes]), ask(K, '2027-03-01T10:09:00.000Z', [yes, scrap]), ask('Approved', at, [yes])].join();
+    });
+    ok(notes === 'N/A:true,N/A:true,N/A:true,Client Approval:false,Kasper Approval:true,Approved:true', `an older kept answer of Kasper never comes over a newer one at the next opening (${notes})`);
     const again = await p.evaluate(async () => {
       const was = [_kasperReadOne, _kasperPersistPost, _calPostLinearComment], out = [], says = () => [...document.querySelectorAll('.sv-toast')].pop();
       try {
@@ -1573,6 +1647,54 @@ function ok(c, m) { if (!c) { failures.push(m); console.error('FAIL  ' + m); } e
       } finally { [_kasperReadOne, _kasperPersistPost, _calPostLinearComment] = was; }
     });
     ok(again === '0,moved,over,1,saved,over', `Try again on a half saved change leaves a teammate's newer answer alone and says so (${again})`);
+    // Undo of Approve all, and the client was faster with the video: his answer stays, the rest goes back, and Kasper is told.
+    const undo = await p.evaluate(async () => {
+      const was = [_kasperReadOne, _kasperPersistPost], K = 'Kasper Approval', C = 'Client Approval', out = [];
+      try {
+        for (const theirs of [C, 'Tweaks Needed']) {
+          const made = { video_status: C, graphic_status: C, caption_status: C }, prev = { video_status: K, graphic_status: K, caption_status: K }, sent = [];
+          const it = { slug: 'x', client: 'x', post: { ...calState.posts[0], id: 'undo1', ...made }, _saving: {}, _errors: {} };
+          it.post._patchBase = _kasperPatchSnapshot(it.post); _kasperState.items.push(it); _kasperReadOne = async () => ({ slug: 'x', client: 'x', post: { ...it.post, ...made, video_status: theirs }, _saving: {}, _errors: {} });
+          _kasperPersistPost = async (x, how) => { sent.push(how.comps.map((c) => c + '<' + how.expected(c) + '>' + x.post[c + '_status']).join('+')); };
+          document.querySelectorAll('.sv-toast').forEach((x) => x.remove());
+          await _kasperUndoApprove('undo1', { item: it, comps: ['video', 'graphic', 'caption'], prev, made, idx: 0, entry: { id: 'undo1' }, at: 0 });
+          out.push(sent.join('/'), it.post.video_status, /just changed\. The rest is undone/.test(document.querySelector('.sv-toast')?.textContent) ? 'told' : /Approval undone/.test(document.querySelector('.sv-toast')?.textContent) ? 'undone' : 'nothing');
+          _kasperState.items = _kasperState.items.filter((x) => x.post.id !== 'undo1');
+        }
+        return out.join();
+      } finally { [_kasperReadOne, _kasperPersistPost] = was; _kasperState.items = _kasperState.items.filter((x) => x.post.id !== 'undo1'); }
+    });
+    const [g, c] = ['graphic', 'caption'].map((x) => x + '<Client Approval>Kasper Approval');
+    ok(undo === `video<Client Approval>Kasper Approval+${g}+${c},Kasper Approval,undone,${g}+${c},Tweaks Needed,told`, `Undo of an approval leaves the client's newer answer alone, takes back the rest and says so (${undo})`);
+    // Undo on a sample. Its two saves go one after the other: an answer that lands in between, or just as the second one goes, stays (the server refuses
+    // a save made on an older time with an answer 200, as sample-review-upsert does), and "undone" is said only when the server has it.
+    const undoS = await p.evaluate(async () => {
+      const was = [_sxrKasperReadFresh, _sxrPressReadSample, _sxrUpsertFetch, _sxrPushStatusToLinear, _writeUiResumeSourceRepairs], K = 'Kasper Approval', C = 'Client Approval', out = [];
+      try {
+        for (const how of ['plain', 'between', 'late', 'refused']) {
+          const row = { id: 'undo2', client: 'x', name: 'x', status: C, video_status: C, graphic_status: C, updated_at: '2027-03-01T10:00:00.000Z' }, work = []; let n = 0;
+          const put = (o) => Object.assign(row, o, { updated_at: '2027-03-01T10:00:0' + ++n + '.000Z' }), client = () => put({ video_status: 'Approved', client_video_approved_at: 'x' });
+          _sxrKasperReadFresh = _sxrPressReadSample = async () => ({ ...row });
+          _sxrPushStatusToLinear = async (url, status, o) => { work.push(status + '<' + o.expectedStatus); if (how === 'between' && work.length === 1) client(); return { native_committed: true }; };
+          _sxrUpsertFetch = async (c, { sample, comments_base_at: base }) => {
+            if (how === 'refused') return new Response('{}', { status: 403 });
+            if (how === 'late' && row.video_status === C) client();
+            if (base && row.updated_at > base && sample.video_status !== row.video_status) return Response.json({ ok: false, conflict: true });
+            put(sample); return Response.json({ ok: true, sample: row });
+          };
+          _writeUiResumeSourceRepairs = async () => {};
+          document.querySelectorAll('.sv-toast').forEach((x) => x.remove());
+          const it = { slug: 'x', client: 'x', post: { ...row } };
+          await _sxrKasperUndoApprove(it, 'video', K);
+          const said = [...document.querySelectorAll('.sv-toast')].pop()?.textContent || '';
+          out.push(how, row.video_status, work.join('+'), /^Not undone\. The client/.test(said) ? 'told' : /^Not undone/.test(said) ? 'not undone' : /^Approval undone/.test(said) ? 'undone' : said, _kasperState.saveAlerts?.undo2 ? 'red' : 'calm');
+          delete it.post._writeUiKasperRepair; _kasperAckAlert('undo2');
+          _sxrKasperState.items = _sxrKasperState.items.filter((x) => x.post.id !== 'undo2'); _kasperState.sxrRepairs = (_kasperState.sxrRepairs || []).filter((x) => x.id !== 'undo2');
+        }
+        return out.join();
+      } finally { [_sxrKasperReadFresh, _sxrPressReadSample, _sxrUpsertFetch, _sxrPushStatusToLinear, _writeUiResumeSourceRepairs] = was; }
+    });
+    ok(undoS === ['plain,Kasper Approval,U,undone,calm', 'between,Approved,U+T,told,calm', 'late,Approved,U+T,told,calm', 'refused,Client Approval,U,not undone,red'].join().replaceAll('U', 'Kasper Approval<Client Approval').replaceAll('T', 'Approved<Kasper Approval'), `Undo on a sample: the client's answer between its two saves stays, and it is undone only when the server says so (${undoS})`);
     // What the server has, what he did, what somebody else did.
     const whose = await p.evaluate(async () => {
       const was = [_kasperReadOne, _kasperPersistPost, _calPostLinearComment, _calCompLinked], out = [], K = 'Kasper Approval', C = 'Client Approval';
@@ -1693,7 +1815,41 @@ function ok(c, m) { if (!c) { failures.push(m); console.error('FAIL  ' + m); } e
     await p.evaluate((id) => svpStatusSheet(id, 'video'), id); await sleep(500);
     const list = await p.locator('#svp .svp-sheet').last().innerText();
     ok(card === 'Sample,false' && /Approved/i.test(list) && !/Scheduled|Posted/i.test(list), `a sample says so in place of the day, without a caption, and is not offered Scheduled or Posted (${card} / ${list.replace(/\s+/g, ' ')})`);
+    // Made a sample while the bookings take long to come: on the card and written down at the press. Booked after all, it stays a post, and nothing of the mark is sent.
+    const held = [], marks = [], booked = (route) => { if (!/card_posts/.test(route.request().postData() || '')) return route.fallback(); held.push(route); }, seen = (r) => { if (r.method() === 'POST' && /"sample":"1"/.test(r.postData() || '')) marks.push(1); };
+    S.setCardField(id, { sample: '', scheduled_date: '2027-05-05', video_status: 'In Progress', graphic_status: 'N/A', caption_status: 'In Progress', status: 'In Progress' }, 'teammate');
+    await p.evaluate(() => { svpBack(); return loadCalendarPosts({ background: true, skipCache: true }); }); await sleep(900);
+    await S.ctx.route('**/functions/v1/instagram-upload', booked); p.on('request', seen);
+    await p.evaluate((id) => _calSampleAsk(id, true), id); await sleep(500); await p.locator('#confirmYes').click(); await sleep(300);
+    const press = await p.evaluate((id) => [svpWish(svpPost(id), 'sample'), JSON.parse(localStorage.getItem('svp_unsaved_v1') || '{}')[Object.keys(JSON.parse(localStorage.getItem('svp_unsaved_v1') || '{}')).find((k) => k.endsWith('|' + id))]?.edits.sample, document.querySelector(`.svp-strip .svp-card[data-id="${id}"] .svp-day`)?.textContent].join(), id);
+    for (let i = 0; i < 40 && !held.length; i++) await sleep(100);
+    for (const r of held.splice(0)) await r.fulfill({ status: 200, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: JSON.stringify({ ok: true, cards: { [id]: [{ id: 'q1', side: 'client', name: 'instagram', status: 'scheduled', due: new Date(Date.now() + 864e5).toISOString() }] } }) });
+    await sleep(1200);
+    const stays = await p.evaluate((id) => [svpPost(id).sample || '', !!svpUnsaved(id), document.querySelector('.sv-toast')?.innerText.trim()].join(), id);
+    ok(/^1,1,(Sample)?$/.test(press) && !marks.length && stays === ',false,This stays a post. It is already scheduled or posted', `a sample is shown and kept at the press, and a booked post stays a post (${press} / ${stays} / ${marks.length} sent)`);
+    await S.ctx.unroute('**/functions/v1/instagram-upload', booked); p.off('request', seen);
     await p.close();
+  }
+  // After a fast push of ours to the side the very next tap counts (Android let its own unseen fling eat it), on Month, in
+  // the menu pulled out from the middle, on an old page that scrolls and from the header.
+  if (!process.env.PHONE_NEW_ENGINE || process.env.PHONE_NEW_ENGINE === 'chromium') {
+    const p = await at(390, 844, 'new'), cdp = await S.ctx.newCDPSession(p), touch = (type, x, y) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: x === undefined ? [] : [{ x, y, id: 1 }] });
+    const flick = async (x, y, dx, dy = 0) => { await touch('touchStart', x, y); for (let i = 1; i <= 5; i++) { await sleep(16); await touch('touchMove', x + dx * i / 5, y + dy * i / 5); } await touch('touchEnd'); };
+    const taps = async (s) => { await sleep(350); const r = await p.evaluate((s) => { window.__hit = false; addEventListener('click', (e) => { if (e.target.closest(s)) window.__hit = true; }, { capture: true, once: true }); const e = [...document.querySelectorAll(s)].find((e) => e.getClientRects().length), b = e.getBoundingClientRect(); return [b.x + b.width / 2, b.y + b.height / 2]; }, s); await touch('touchStart', ...r); await sleep(40); await touch('touchEnd'); await sleep(250); return p.evaluate(() => window.__hit); };
+    await cdp.send('Emulation.setTouchEmulationEnabled', { enabled: true });
+    await p.locator('#svp [data-tab=month]').click(); await sleep(900); const name = () => p.locator('#svp .svp-mw-head h2').first().innerText(), was = await name();
+    await flick(300, 420, -170); const month = await taps('#svp [data-tab=week]'); await sleep(700);
+    await p.locator('#svp [data-tab=month]').click(); await sleep(900); const now = await name();
+    await p.evaluate(() => svpGo('today')); await sleep(1200); await flick(80, 420, 240); const menu = await taps('#svp .svp-menu [data-m=settings]'); await p.goBack(); await sleep(700);
+    await p.evaluate(() => svpGo('linear')); await sleep(1500); await flick(300, 420, -220); const old = await taps('#svp .svp-bar [data-svp-go=today]'); await sleep(1000);
+    await flick(300, 30, -200, 160); const head = await taps('#svp .svp-bar [data-svp-go=messages]');
+    ok(month && menu && old && head && now !== was, `after a fast push to the side the next tap counts, on Month, in the menu, on an old page and slanted from the header (${[month, menu, old, head, was, now]})`);
+    await p.close();
+  }
+  // No rule may ask for a [style] inside :has(): then each letter and each step of a finger costs the style of the whole page.
+  {
+    const p = await at(390, 844, 'new'), slow = await p.evaluate(() => { const out = [], walk = (o) => { for (const r of o.cssRules) { if (/:has\([^{]*\[style/.test(r.selectorText || '')) out.push(r.selectorText.slice(0, 80)); else if (r.cssRules) walk(r); } }; for (const x of document.styleSheets) try { walk(x); } catch (e) {} return out; });
+    ok(!slow.length, `no rule asks for a style inside :has() (${slow[0] || 'none'})`); await p.close();
   }
   // A browser without Element.checkVisibility (Safari before 17.4): the phone runs without errors, and one press on a computer sends one intake and says so.
   {
@@ -1709,6 +1865,59 @@ function ok(c, m) { if (!c) { failures.push(m); console.error('FAIL  ' + m); } e
       { client_name: 'Made Up Client', closed_by: 'kasper', instagram: '@madeup', client_email: 'made.up@example.invalid', client_phone: '+1 555 010 0100 22', contract_start_date: '2026-12-28', deliverables: '8 reels a month', billing_type: 'one_time', invoice_amount: '1500', payment_processor: 'stripe', payment_link_choice: 'custom', payment_link_custom: 'https://buy.stripe.com/lab123', termination_clause_type: 'regular', referred_by: '' });
     ok(sent === 1 && end[0] && /Intake sent/.test(end[1]), `and a sent Sales intake says it is sent and leaves no button to send it again (${[sent, ...end]})`);
     await S.ctx.unroute(intake); await d.close();
+  }
+
+  // LEADS: a note whose answer never came is looked for before it is sent again, and typing goes on while the person is drawn again.
+  {
+    const p = await S.newPage(), notes = [], runs = []; let lose = false, blind = false, slow = 0, n = 0; p.on('pageerror', (e) => errs.push(String(e && e.message || e)));
+    const url = /functions\/v1\/crm-leads/, cors = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*' };
+    const person = { id: 'lead1', display_name: 'Made Up Lead', stage: 'new', state_version: 1, created_at: '2026-12-01T10:00:00Z', external_ids: {} };
+    const leads = async (route) => {
+      const r = route.request(); if (r.method() === 'OPTIONS') return route.fulfill({ status: 204, headers: cors });
+      const b = r.postDataJSON() || {}; let out = { ok: true, people: [person], due_people: [], calls_passed: [], sends_today: [], sequences: [], n8n: [], sources: [], rows: [] };
+      if (b.action === 'note') { notes.push({ id: 'n' + (++n), kind: 'note', actor: 'Browser Staff', detail: { text: b.note }, occurred_at: '2026-12-20T10:00:00Z' }); person.state_version++; out = { ok: true, person }; if (lose) { lose = false; return route.abort(); } }
+      if (b.action === 'get') { if (slow) await sleep(slow); if (blind && notes.length) return route.abort(); out = { ok: true, person, events: [...notes].reverse(), enrolments: runs }; }
+      if (b.action === 'enrolment' && b.op === 'pause') return undefined;   // no answer
+      if (b.action === 'enrolment') { runs[0].status = 'stopped'; out = { ok: true, enrolment: runs[0] }; }
+      return route.fulfill({ status: 200, contentType: 'application/json', headers: cors, body: JSON.stringify(out) }).catch(() => {});
+    };
+    await S.ctx.route(url, leads);
+    await p.addInitScript(() => localStorage.setItem('sv-phone-ui', 'new')); await p.setViewportSize({ width: 390, height: 844 });
+    const open = async () => { await S.openCalendar(p); await sleep(700); await p.evaluate(() => navTo('leads')); await sleep(1300); await p.evaluate(() => { _crmOpenPerson('lead1'); }); await sleep(400); };
+    const save = async () => { await p.getByText('Save note', { exact: true }).filter({ visible: true }).click(); await sleep(1300); };
+    const box = () => p.evaluate(() => document.getElementById('crmPNote')?.value || ''), say = () => p.evaluate(() => [...document.querySelectorAll('.sv-toast, .svp-say')].map((e) => e.innerText).join(' '));
+    slow = 1500; await open(); await p.getByText('Add a note', { exact: true }).filter({ visible: true }).click(); await p.keyboard.type('one two three four five', { delay: 100 }); slow = 0; await sleep(500);
+    const typed = await box(); ok(typed === 'one two three four five', `a note typed while the person is still being read keeps its order (${typed})`);
+    lose = blind = true; await save(); const first = await say(), kept = await box(); await save();
+    ok(notes.length === 1 && kept === typed && !/not added|not saved|no internet/i.test(first.replace(/maybe not (added|saved)/ig, '')), `a note whose answer was lost keeps its words, says truly that it is not known, and a second press does not add it twice (${[notes.length, kept, first]})`);
+    await open(); blind = false; await p.evaluate(() => { _crmOpenPerson('lead1'); }); await sleep(1200);
+    ok(notes.length === 1 && !await box() && /added/.test(await say()), `after the app was closed the note is found, and its words are let go of (${[notes.length, await box(), await say()]})`);
+    runs.push({ id: 'e1', person_id: 'lead1', sequence_id: 'q1', status: 'active', paused: false, sent_step_keys: [], skipped_step_keys: [] }); await open(); await sleep(800);
+    const press = (words) => p.locator('.crm-enrol button').filter({ hasText: words }).click(); await press('Pause'); await sleep(200);
+    const off = await p.evaluate(() => [...document.querySelectorAll('.crm-enrol button')].map((b) => b.innerText + (b.disabled ? ' off' : '')).join()); await press('Stop'); await sleep(900);
+    ok(off === 'Pause off,Stop' && runs[0].status === 'stopped' && /Stopped/.test(await say()), `Stop on a lead's automation goes out while Pause still waits for its answer (${[off, runs[0].status, await say()]})`);
+    await S.ctx.unroute(url, leads); await p.close();
+  }
+
+  // HIRING: a button whose press got lost while somebody else changed the application is not "Saved"; one that did arrive is.
+  {
+    const p = await S.newPage(); let drop = true, tries = 0; p.on('pageerror', (e) => errs.push(String(e && e.message || e)));
+    const url = /functions\/v1\/hiring-applications/, cors = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*' };
+    const a = { id: '11111111-1111-4111-8111-111111111111', name: 'Made Up Applicant', email: 'made.up@example.invalid', status: 'new', role_slug: 'client-success-content-manager', state_version: 1, submitted_at: '2026-12-01T10:00:00Z', answers: [], invites_enabled: true, invite_state: null, invite_preview: { recipient: 'made.up@example.invalid', subject: 'Interview', body: 'Hello' } };
+    const hiring = async (route) => {
+      const r = route.request(); if (r.method() === 'OPTIONS') return route.fulfill({ status: 204, headers: cors });
+      const b = r.postDataJSON() || {}; let out = { ok: true, applications: [a], application: a };
+      if (b.action === 'queue_invite') { tries++; a.state_version++; if (!drop) { a.invite_state = 'queued'; a.status = 'reviewing'; } return route.abort(); }   // drop: only a colleague's change is in
+      return route.fulfill({ status: 200, contentType: 'application/json', headers: cors, body: JSON.stringify(out) }).catch(() => {});
+    };
+    await S.ctx.route(url, hiring);
+    await p.addInitScript(() => localStorage.setItem('sv-phone-ui', 'new')); await p.setViewportSize({ width: 390, height: 844 }); await S.openCalendar(p); await sleep(700);
+    await p.evaluate(async () => { navTo('kasper'); await new Promise((r) => setTimeout(r, 900)); _kasperGotoTab('hiring-process'); }); await sleep(1300);
+    await p.getByText('Made Up Applicant').filter({ visible: true }).first().click(); await sleep(900);
+    const press = async () => { await p.getByText('Send interview invite', { exact: true }).filter({ visible: true }).click(); await sleep(1300); return p.evaluate(() => [...document.querySelectorAll('#hpDetailBody .hp-action-status, #hpDetailBody .hp-error')].map((e) => e.innerText).join(' ')); };
+    const lost = await press(); drop = false; const kept = await press();
+    ok(tries === 2 && /Not saved\. This application changed meanwhile/.test(lost) && /queued/.test(kept) && !/ot saved/.test(kept), `an invitation that got lost while the application changed is not called saved, one that arrived is (${[tries, lost, kept]})`);
+    await S.ctx.unroute(url, hiring); await p.close();
   }
 
   ok(!errs.length, 'no page errors (' + errs.slice(0, 3).join(' | ') + ')');
