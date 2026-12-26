@@ -49,8 +49,8 @@ import {
   _kasperScrapping, _kasperState, _kasperFreshDrawn, _kasperFreshLanded, _kasperOldListHold
 } from './305-core-kasper-shared.js';
 import { _kasperBoardsLeft,
-  KASPER_UNDO_LANDS_MS, _kasperPage, _kasperBusyStart, _kasperCardBusy, _kasperChangeWaits, _kasperNotTheirs, _kasperOwnAnswers, _kasperPartSame, _kasperPartSeen, _kasperPressDone, _kasperPressKeep, _kasperPressTake,
-  _kasperPressCards, _kasperPressStays, _kasperPressWrite, _kasperPressesLeft, _kasperScrapWaits, _kasperSend
+  KASPER_UNDO_LANDS_MS, _kasperPage, _kasperBusyStart, _kasperCardBusy, _kasperChangeWaits, _kasperHalvesOver, _kasperNotTheirs, _kasperOwnAnswers, _kasperPartSame, _kasperPartSeen, _kasperPressDone, _kasperPressKeep, _kasperPressTake,
+  _kasperPressCards, _kasperPressStays, _kasperPressWrite, _kasperPressesKept, _kasperPressesLeft, _kasperScrapWaits, _kasperSend
 } from './306-core-kasper-presses.js';
 import {
   KASPER_EDITORS_CACHE_KEY, KASPER_EDITORS_CACHE_MAX_AGE_MS, KASPER_HISTORY_CAP,
@@ -1687,6 +1687,7 @@ import { svTrialErrorText, svTrialPrimeAll, svTrialRouted, svTrialScrap, svTrial
         }
         item.post.status = computeOverallStatus(item.post);
         if (!_alfred) item.post.kasper_approved_at = item.post.kasper_approved_at || new Date().toISOString();   // Kasper's sign-off, never Alfred's
+        const made = Object.assign({}, item.post);
         _kasperRepaintCard(pid);
         // What follows a saved approval: the card leaves the list (or repaints) and the Undo toast shows.
         const _landed = done => {
@@ -1736,7 +1737,7 @@ import { svTrialErrorText, svTrialPrimeAll, svTrialRouted, svTrialScrap, svTrial
                this browser's repair journal and the background replay writes it (OPEN_REPAIRS 724). A part that clashed
                with someone else's change is still shown as refused. */
             const _clash = e && e._kasperConflict, _pushed = e && e._kasperPushed || {};
-            const stand = comps.filter(c => (c === 'video' || c === 'graphic') && !(_clash && (_clash.unchecked || _clash.fields.includes(c + '_status'))) && String(_pushed[c + '_status'] || '') === _dest);
+            const stand = comps.filter(c => (c === 'video' || c === 'graphic') && !(_clash && (_clash.unchecked && !globalThis.svPhoneNew?.() || _clash.fields.includes(c + '_status'))) && String(_pushed[c + '_status'] || '') === _dest);
             const back = comps.filter(c => !stand.includes(c));
             if (e && e._kasperScrapped) {   // the scrap is next, and says how it went; what is in already is in
                 Object.assign(item.post, prev);
@@ -1757,7 +1758,7 @@ import { svTrialErrorText, svTrialPrimeAll, svTrialRouted, svTrialScrap, svTrial
                 if (!back.length) return;
             } else if (!item.post._writeUiRetrySourceAt || globalThis.svPhoneNew?.()) {
                 const { kasper_approved_at: signed } = item.post;
-                Object.assign(item.post, prev);
+                _kasperPutBack(item.post, prev, made);
                 // Another part approved meanwhile still goes, with his sign-off.
                 if (_KASPER_PARTS.some(c => item._saving[c] && item.post[c + '_status'] === _dest)) item.post.kasper_approved_at = signed;
                 item.post.status = computeOverallStatus(item.post);
@@ -1912,11 +1913,25 @@ import { svTrialErrorText, svTrialPrimeAll, svTrialRouted, svTrialScrap, svTrial
             _kasperPressDone(press);
         }
     }
+    /* What a refused press changed goes back as it was (`prev`). In the new phone interface only that: `made` is the card as
+       the press left it, and what an answer on another part has changed since is that answer's own. */
+    function _kasperPutBack(post, prev, made) {
+        if (!made || !globalThis.svPhoneNew?.()) { Object.assign(post, prev); return; }
+        const list = v => String(v || '').split(',').map(c => c.trim()).filter(Boolean), since = _KASPER_PARTS.filter(c => post[c + '_status'] !== made[c + '_status']);
+        for (const [k, v] of Object.entries(prev)) {
+            if (k === 'kasper_seen' || k === 'kasper_approved_after_tweaks') {
+                const was = list(v), did = list(made[k]), now = new Set(list(post[k]));
+                did.forEach(c => { if (!was.includes(c)) now.delete(c); });
+                was.forEach(c => { if (!did.includes(c)) now.add(c); });
+                post[k] = _KASPER_PARTS.filter(c => now.has(c)).join(',');
+            } else if (!(k === 'kasper_approved_at' ? since.length : since.some(c => k === 'client_' + c + '_approved_at'))) post[k] = v;
+        }
+    }
     // A refused note comes off the card, and the rest is as it was. Notes that landed meanwhile stay: a card saved without
     // them would take them off for everyone.
-    function _kasperTakeNoteOff(item, prev, id) {
+    function _kasperTakeNoteOff(item, prev, id, made) {
         const now = _KASPER_PARTS.map(c => _calCommentsFor(item.post, c).filter(note => note.id !== id));
-        Object.assign(item.post, prev);
+        _kasperPutBack(item.post, prev, made);
         _KASPER_PARTS.forEach((c, i) => _calSetCommentsFor(item.post, c, now[i]));
     }
     // ...and its words go back into the box, above anything he has typed there since.
@@ -1984,6 +1999,7 @@ import { svTrialErrorText, svTrialPrimeAll, svTrialRouted, svTrialScrap, svTrial
         // _kasperPersistPost writes the whole row, not a pending diff.)
         if (!keepStatus) _calClearStaleApprovals(item.post, null);
         item.post.updated_at = new Date().toISOString();
+        const made = Object.assign({}, item.post);
         item._touchedComps.add(comp);
         if (!kept) item._drafts[comp] = '';
         item._saving[comp] = true;
@@ -2029,7 +2045,7 @@ import { svTrialErrorText, svTrialPrimeAll, svTrialRouted, svTrialScrap, svTrial
             _kasperRepaintCard(pid);
         } catch (e) {
             if (!nativeCommentCommitted) {
-                _kasperTakeNoteOff(item, prev, newComment.id);
+                _kasperTakeNoteOff(item, prev, newComment.id, made);
                 item.post.status = computeOverallStatus(item.post);
                 _kasperWordsBack(item, comp, body, press && press.resumed && comp);
                 if (!_kasperPressStays(pid)) _writeUiReportFailure('calendar', 'comment', e);
@@ -2053,7 +2069,7 @@ import { svTrialErrorText, svTrialPrimeAll, svTrialRouted, svTrialScrap, svTrial
                 : clash ? clash.unchecked ? 'status' : 'moved' : e && (e._kasperStatusUncommitted || press.half) ? 'status' : '';
             if (half || press?.half) press.half = half;
             if (half) {
-                _kasperTakeNoteOff(item, prev, '');   // the part is where the server has it, with his words on it
+                _kasperTakeNoteOff(item, prev, '', made);   // the part is where the server has it, with his words on it
                 item.post.status = computeOverallStatus(item.post);
             }
             if (nativeCommentCommitted && !(e && e._kasperStatusUncommitted) && !half) {
@@ -2365,7 +2381,7 @@ import { svTrialErrorText, svTrialPrimeAll, svTrialRouted, svTrialScrap, svTrial
         } catch (e) {
             const sent = !!(e && e._kasperNoted), clash = waits && !!(e && e._kasperConflict);
             scrapped = trialClosed || sent && !e._kasperStatusUncommitted && !clash;
-            if (clash) why = 'Someone else just changed it. ';
+            if (clash && !(waits && e._kasperConflict.unchecked)) why = 'Someone else just changed it. ';
             // Said to be not scrapped, so what was written down for a resend goes too.
             if (waits && !scrapped && !_kasperPressStays(pid)) {
                 await _writeUiForgetNote(scrapNote);
@@ -2380,7 +2396,11 @@ import { svTrialErrorText, svTrialPrimeAll, svTrialRouted, svTrialScrap, svTrial
             }
         }
         comps.forEach(c => { item._saving[c] = false; });
-        if (scrapped && waits) await _writeUiForgetAnswers(pid, scrapNote);
+        if (scrapped && waits) {
+            await _writeUiForgetAnswers(pid, scrapNote);
+            _kasperHalvesOver(pid);
+            _kasperAckAlert(pid);   // nothing is left to press again
+        }
         if (scrapped) {
             if (!_kasperState.closed || typeof _kasperState.closed !== 'object') _kasperState.closed = {};
             _kasperState.closed[pid] = Date.now();
@@ -2539,7 +2559,7 @@ import { svTrialErrorText, svTrialPrimeAll, svTrialRouted, svTrialScrap, svTrial
     async function _kasperScrapClip(pid, kept) {
         const press = kept || _kasperScrapKeep(pid);
         let done = false;
-        try { return done = await _kasperScrapRun(pid, press ? Object.assign({ noteId: press.noteId, slug: press.slug }, press.seen.video || press.seen.caption ? { seen: press.seen } : null, { owner: press.owner, item: press.item }) : {}); }
+        try { return done = await _kasperScrapRun(pid, press ? Object.assign({ noteId: press.noteId, slug: press.slug }, globalThis.svPhoneNew?.() ? { owner: press.owner, item: press.item, seen: press.seen.video || press.seen.caption ? press.seen : undefined } : null) : {}); }
         finally {
             _kasperPressDone(press);
             if (!done && globalThis.svPhoneNew?.()) _kasperPaintReview();   // back in the list
@@ -2600,8 +2620,14 @@ import { svTrialErrorText, svTrialPrimeAll, svTrialRouted, svTrialScrap, svTrial
             if (item === undefined) return;
             while (item && item._saving && press.comps.some(c => item._saving[c])) await new Promise(go => setTimeout(go, 200));   // something he pressed since
             const here = press.half && press.page === _kasperPage, half = press.half;   // Try again on this page (460), not a new opening
+            // He scrapped the clip since: it waits here, and is over once that is saved.
+            if (half && (_kasperScrapWaits(press.pid) || list.slice(i + 1).some(later => later.act === 'scrap'))) continue;
             if (!_kasperPressTake(press)) {
-                if (here) { press.half = 'over'; globalThis.svpTell?.('half', press); }   // he answered the part again meanwhile (306)
+                if (here) {   // another page was first, or he answered the part again meanwhile (306)
+                    const now = await _kasperReadOne(press.slug, press.pid).catch(() => null);
+                    press.half = _kasperPressesKept().some(kept => kept.id === press.id) ? 'away' : now && now.post[press.comps[0] + '_status'] === 'Tweaks Needed' ? '' : 'over';
+                    globalThis.svpTell?.('half', press);
+                }
                 continue;
             }
             const held = !!press.held;

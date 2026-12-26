@@ -4037,7 +4037,8 @@ import { svRsClientPolishOn, svRsStageOn } from './188-review-stage-switch.js';
        of a native status push this SAME save just made. Never throws: a failed
        refresh just means the caller keeps its original (stale) baseline and the
        original conflict stands. */
-    async function _calReadFreshCardStamp(clientSlug, id, extraColumns) {
+    // `loud` (305, the new phone interface): a read without an answer throws instead, and null is left for a card that is not there.
+    async function _calReadFreshCardStamp(clientSlug, id, extraColumns, loud) {
         const slug = String(clientSlug || '').trim();
         const postId = String(id || '').trim();
         if (!slug || !postId) return null;
@@ -4062,10 +4063,11 @@ import { svRsClientPolishOn, svRsStageOn } from './188-review-stage-switch.js';
                 signal: typeof _calSaveSignal === 'function' ? _calSaveSignal() : undefined,
                 headers: { apikey: CAL_SUPABASE_ANON_KEY, Authorization: 'Bearer ' + CAL_SUPABASE_ANON_KEY, Accept: 'application/json' }
             });
+            if (!response.ok && loud) throw Object.assign(new Error('HTTP ' + response.status), { status: response.status });
             if (!response.ok) return null;
             const rows = await response.json().catch(() => null);
             return Array.isArray(rows) && rows.length === 1 ? rows[0] : null;
-        } catch (e) { return null; }
+        } catch (e) { if (loud) throw e; return null; }
     }
     /* Read ONE card row (Calendar or Samples) with the browser's read key.
        Used by the urgent ping to learn the round stamp the database set when

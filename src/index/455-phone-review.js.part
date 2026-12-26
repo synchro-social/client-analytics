@@ -346,7 +346,8 @@ import { svpName } from './415-phone-edit.js';
         // The next part comes by itself, with its buttons in the same place: an impatient second tap is not an answer to it.
         const still = ms => { S.calm = Math.max(S.calm, performance.now() + ms); };
         const later = (ms, fn) => { clearTimeout(S.timer); S.timer = setTimeout(fn, ms); still(Math.max(ms + 400, SVP_RV_LOOK)); };
-        function answer(id, k, as, run) {
+        function answer(id, k, as, run, press = {}) {        // press: what one press said already, for all its parts
+            const name = (...way) => { if (!press.said) { press.said = true; svpSay(`Not saved: ${item(id)?.name || 'a post'}`, ...way); } };
             const at = key(id, k), d = { st: as, landed: false };
             S.did.set(at, d); S.why.delete(at); S.told.add(at); S.cur.news.delete(k);
             draw();
@@ -362,12 +363,12 @@ import { svpName } from './415-phone-edit.js';
                 if (S.cur?.id === id && S.part === k) clearTimeout(S.timer);     // stay with what went wrong
                 S.did.delete(at); read(); S.why.set(at, { why, st: partOf(id, k)?.st });
                 tell?.();
-                if (!S.open) return tell || svpSay(`Not saved: ${item(id)?.name || 'a post'}`);
+                if (!S.open) return tell || name();
                 if (!S.ids.includes(id)) S.ids.push(id);
                 paint();
                 if (tell) return void (S.warned = at);
                 const see = () => o.front ? o.front(() => go(id, k)) : go(id, k);
-                if (S.cur?.id !== id) return (S.warned = at, svpSay(`Not saved: ${item(id)?.name || 'a post'}`, 'Show', see, 12000));
+                if (S.cur?.id !== id) return (S.warned = at, name('Show', see, 12000));
                 // On this very post: shown at once when the part he looks at is answered, else said.
                 if (S.part === k || S.why.has(key(id, S.part))) return;
                 const p = partOf(id, k), on = partOf(id, S.part);
@@ -380,8 +381,8 @@ import { svpName } from './415-phone-edit.js';
             read();
             const k = moved(parts);
             if (k) return k === S.part ? draw() : show(k);
-            const seen = item(id).post, one = Promise.resolve().then(() => run(seen));
-            parts.forEach(k => answer(id, k, 'ok', () => one.then(why => why && typeof why === 'object' ? why[k] : why)));
+            const seen = item(id).post, one = Promise.resolve().then(() => run(seen)), press = {};
+            parts.forEach(k => answer(id, k, 'ok', () => one.then(why => why && typeof why === 'object' ? why[k] : why), press));
             later(SVP_RV_SOFT, () => S.open && S.cur?.id === id && next(false, true));
         }
         function yes() {
