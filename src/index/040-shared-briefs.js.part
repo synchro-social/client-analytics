@@ -6,7 +6,7 @@ import {
   renderMRTab_overview, renderMRTab_sources, renderViewsChart
 } from './050-market-briefs.js';
 import { currentNav } from './065-core-nav-intake-state.js';
-import { svUnreadBadgesOn } from './188-review-stage-switch.js';
+import { svRsFlagsLoaded, svRsFlagsReady, svStaffNoAnalytics, svUnreadBadgesOn } from './188-review-stage-switch.js';
 import { wlCanonicalClient, wlIsAllowedClient, wlLearnClientIds, wlMergeClientsFromSheet } from './070-core-client-names.js';
 import { navTo } from './092-core-submit-form-navigation.js';
 import { CAL_SUPABASE_ANON_KEY, CAL_SUPABASE_URL, _svBootFlagRows, _syncviewStaffIdentityForHeaders } from './100-onboarding-staff-controls.js';
@@ -1727,6 +1727,14 @@ import { _svLoadingSkeletonHtml, _svWait } from './133-core-loading-skeletons.js
     const ANALYTICS_MIRROR_STAFF_TIMEOUT_MS = { overview: 10000, extras: 20000 };
     const ANALYTICS_MIRROR_STAFF_MAX_AGE_DAYS = 3;
     let _analyticsStaffMirror = { overview: null, extras: null };
+    /* NOBODY SEES THE NUMBERS, SO NOBODY WAITS FOR THEM (big test, 2026-12-26). With Analytics hidden (188), every
+       staff page load still read all the numbers, first from the database and then a 3 MB Sheet, and only then learned
+       the client list that Today, Templates and the pickers wait for. Now staff get the list alone. Only a switch that
+       was really read counts: shown, unreadable or a client link loads the numbers as before. */
+    async function _analyticsNumbersUnused(){
+        if (_analyticsIsClientSession()) return false;
+        try { await svRsFlagsReady(); return svRsFlagsLoaded() && svStaffNoAnalytics(); } catch (e) { return false; }
+    }
     // null = read the Sheets; otherwise CSV texts shaped like the Sheet tabs.
     function _analyticsStaffMirrorRead(scope){
         if (_analyticsIsClientSession()) return Promise.resolve(null);
@@ -1738,6 +1746,7 @@ import { _svLoadingSkeletonHtml, _svWait } from './133-core-loading-skeletons.js
             const flagValue = await _analyticsMirrorFlagShared();
             const rosterOn = _analyticsRosterOn(flagValue);
             if (!_analyticsMirrorStaffOn(flagValue) && !(rosterOn && scope === 'overview')) return null;
+            const listOnly = rosterOn && scope === 'overview' && await _analyticsNumbersUnused();
             const controller = typeof AbortController === 'function' ? new AbortController() : null;
             const timer = controller ? setTimeout(() => controller.abort(), ANALYTICS_MIRROR_STAFF_TIMEOUT_MS[scope]) : null;
             try {
@@ -1745,7 +1754,7 @@ import { _svLoadingSkeletonHtml, _svWait } from './133-core-loading-skeletons.js
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json', 'X-Syncview-Key': String(ident.key) },
                     signal: controller ? controller.signal : undefined,
-                    body: JSON.stringify({ scope })
+                    body: JSON.stringify(listOnly ? { scope, metrics: false } : { scope })
                 });
                 if (!resp.ok) throw new Error('HTTP ' + resp.status);
                 const json = await resp.json();
@@ -1765,7 +1774,8 @@ import { _svLoadingSkeletonHtml, _svWait } from './133-core-loading-skeletons.js
                         // vouches for them. The numbers keep their freshness rule;
                         // when it fails, metrics is null and only Metrics uses the Sheet.
                         out = { metrics: null, clients: profiles.map(_analyticsMirrorProfileRow) };
-                        if (!Array.isArray(m.rows) || !m.rows.length) why = 'no copy of the numbers yet';
+                        if (listOnly) why = 'client list only, Analytics is hidden';
+                        else if (!Array.isArray(m.rows) || !m.rows.length) why = 'no copy of the numbers yet';
                         else if (!fresh('metrics')) why = 'no complete copy of the numbers in the last ' + ANALYTICS_MIRROR_STAFF_MAX_AGE_DAYS + ' days';
                         else if (latest < oldest) why = 'numbers are older than ' + ANALYTICS_MIRROR_STAFF_MAX_AGE_DAYS + ' days';
                         else out.metrics = _analyticsMirrorCsv(m.columns, m.rows);
@@ -1785,7 +1795,7 @@ import { _svLoadingSkeletonHtml, _svWait } from './133-core-loading-skeletons.js
                     };
                 }
                 console.log('[SyncView] analytics database ' + scope + ' read in ' + Math.round(performance.now() - started) + ' ms'
-                    + (why ? '; ' + why + (out ? ', numbers from the Metrics Sheet, clients from the database' : ', using the Sheets') : ''));
+                    + (why ? '; ' + why + (listOnly && out ? '' : out ? ', numbers from the Metrics Sheet, clients from the database' : ', using the Sheets') : ''));
                 return out;
             } finally {
                 if (timer) clearTimeout(timer);
@@ -1833,6 +1843,11 @@ import { _svLoadingSkeletonHtml, _svWait } from './133-core-loading-skeletons.js
                 && (currentNav === 'kasper' || document.documentElement.classList.contains('sv-kboot'))) {
                 const names = staff.clients.map(row => String(row?.client_name || '').trim()).filter(Boolean);
                 if (names.length) { wlLearnClientIds(staff.clients); wlMergeClientsFromSheet(names); }
+            }
+            if(!clientEntryRun&&await _analyticsNumbersUnused()){
+                _analyticsLiveEssentials = true;
+                _analyticsCacheWrite({ metrics: '', clients: _applyEssentialTexts('', clients) });
+                return;
             }
             const mr=await fetch(METRICS_URL,requestOpts);
             if(!mr.ok)throw new Error('analytics_essentials_http');

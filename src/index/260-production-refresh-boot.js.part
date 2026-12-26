@@ -2340,7 +2340,8 @@ import { _kasperResolveSubtab, _kasperState } from './305-core-kasper-shared.js'
                     let seed = hashRaw.slice('templates/'.length);
                     const st = history.state || {};
                     if (st.templatesClient) seed = st.templatesClient;
-                    if (seed) _templatesSetSelected(seed);
+                    // An address with the client's id (/templates/<id>) shows their name at once when it is known.
+                    if (seed) _templatesSetSelected(wlIsAllowedClient(seed) ? wlCanonicalClient(seed) : seed);
                     if (st.templatesTab === 'reels' || st.templatesTab === 'thumbnails') _templatesSetActiveTab(st.templatesTab);
                     navTo('templates', false);
                     const _tplEpoch = _syncviewNavEpoch;
