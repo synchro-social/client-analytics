@@ -501,3 +501,11 @@ block in the person panel.
 - A read that was asked before a save landed is thrown away and asked again (`_crmState.writes`), for the list and for Today.
 - `find { q }` looks people up by email or phone for the search box; the list still carries neither.
 - The timeline shows a row on `detail.occurred_at` when it has one, not on the day it was logged.
+
+## Today: coming calls, cancelled calls, follow-up buttons (26 Dec 2026)
+
+- `today` also answers `calls_coming` (a call still ahead or started less than 90 minutes ago, not signed) and `calls_cancelled` (stage Call 1 booked, no call time, no follow-up date), each cancelled one with `cancelled_at`.
+- **New time sent** sets the next step "Did they pick a new time?" for three days later, so they leave the list and come back under Follow up. Once they have a call time again that step is no longer shown. **Not interested** moves them to Lost.
+- **Done** clears the follow-up; **Tomorrow** and **Next week** only move its day. Someone who still has no new time gets Not interested in place of Done.
+- All of these are the normal `update` save with Undo. None starts an automation or sends anything.
+- Someone marked Lost who books a call that is still to come goes back to Call 1 booked. An old booking that arrives late changes nothing.
