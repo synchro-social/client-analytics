@@ -12,6 +12,7 @@
 //   update  { id, expected_version, patch, note? } -> { person } | 409 { current }
 //   note    { id, note }                         -> { person }
 //   today   {}                                   -> { due_people, calls_passed, sends_today }
+//   find    { q } -> { people: [{ id, email, phone }] }   (search by email or phone; at most 20)
 //   call_outcome { id, expected_version, outcome: showed|no_show } -> { person, enrolment? }
 //   sequences {}                                 -> { sequences (with steps and people in it now), n8n (read-only n8n sequences) }
 //   step_edit { step_id, fields }                -> { step } (a new draft version)
@@ -41,12 +42,12 @@
 import { createClient, type SupabaseClient } from "npm:@supabase/supabase-js@2.49.8";
 import { authorizeStaffKey, matchingRoleForKey, staffAuthFailureStatus, timingSafeEqual } from "../_shared/staff-role-auth.ts";
 import {
-  altEmailPatch, altEmails, bookingVerdict, onboardingVerdict, returningVerdict, buildClients, cardOf, changeEvents, effectivePatch, ingestPlan, isUuid, leadsAllowedAsync, LIST_MAX, mergeAltEmails, mergeForImport,
+  altEmailPatch, altEmails, bookingVerdict, onboardingVerdict, returningVerdict, buildClients, cardOf, changeEvents, contactQuery, effectivePatch, ingestPlan, isUuid, leadsAllowedAsync, LIST_MAX, mergeAltEmails, mergeForImport,
   normalizeEmail, normalizeHandle, normalizePhone, parseListFilters, validateIngest, validateNote, validatePatch,
   isTestPerson,
 } from "../_shared/crm-leads-core.mjs";
 import { managerRows } from "../_shared/roster-native.mjs";
-import { buildHub, hubAllowed } from "../_shared/crm-hub-core.mjs";
+import { buildHub, houseDay, hubAllowed } from "../_shared/crm-hub-core.mjs";
 import { commasPayments, paymentRows, paymentsStale, stripePayments } from "../_shared/crm-payments-core.mjs";
 import { adRows, ingestBodyFor, syncKey, SYNC_KEY_PREFIX, tabRows } from "../_shared/ads-leads-core.mjs";
 import {
@@ -858,7 +859,7 @@ async function hubView(db: SupabaseClient, actor: string) {
     const work = readPayments(db, facts as Facts, people, clients);
     if (edge && typeof edge.waitUntil === "function") edge.waitUntil(work);
   }
-  const hub = buildHub({ clients, managers: managerRows(managers), sources, facts, posts, followers, people, events, today: today() });
+  const hub = buildHub({ clients, managers: managerRows(managers), sources, facts, posts, followers, people, events, today: houseDay(Date.now()) });
   console.log(JSON.stringify({ fn: "crm-leads", action: "hub", clients: hub.clients.length, leads: hub.leads.length }));
   return json({ ok: true, hub, reading_payments: reading });
 }
@@ -912,6 +913,12 @@ Deno.serve(withStaffPass(async (req: Request) => {
       return json({ ok: true, count: people.length, truncated: people.length === LIST_MAX, people, sources: sources || [] });
     }
 
+    if (action === "find") {   // the page's search by email or phone, which the list does not carry
+      const q = contactQuery(body.q);
+      if (!q) return json({ ok: true, people: [] });
+      const rows = must(await db.from("crm_people").select("id,email,phone").not("tags", "cs", "{not-a-lead}").not(q.field, "is", null).ilike(q.field, q.pattern).limit(500)) || [];
+      return json({ ok: true, people: (rows as any[]).filter(q.fits).slice(0, 20) });
+    }
     if (action === "today") return await todayView(db);
     if (action === "sequences") return await sequencesView(db);
     if (action === "systems") return await systemsView(db);

@@ -108,6 +108,10 @@ function ok(cond, msg) { assert.ok(cond, msg); passed++; }
   const card = c.cardOf({ id: 'i', display_name: 'N', email: 'secret@example.invalid', phone: '5550100000', lead_type: 'email', stage: 'contacted', next_step_due: '2026-10-01', state_version: 3 }, '2026-10-26');
   ok(card.overdue === true && !('email' in card) && !('phone' in card), 'cards mark overdue and leave contact details out of the list');
   ok(card.is_test === false && c.cardOf({ tags: ['test'] }).is_test === true && c.cardOf({ email: 'Somebody@SynchroSocial.com' }).is_test === true, 'a card says when it is a test: tagged, or an address at our own domain');
+  const mail = c.contactQuery('a_b%@Example'), tel = c.contactQuery('(555) 010-12');
+  ok(mail.field === 'email' && mail.pattern === '%a\\_b\\%@Example%', 'a typed email is searched as it is written, wildcards included');
+  ok(tel.field === 'phone' && tel.fits({ phone: '+1 (555) 010-1299' }) && !tel.fits({ phone: '+15550910128' }), 'a typed phone matches only its digits in a row');
+  ok(c.contactQuery('12') === null && c.contactQuery('Room 1234') === null && c.contactQuery('') === null, 'a name or a short number is not a contact search');
   ok(c.cardOf({ stage: 'won', next_step_due: '2026-10-01' }, '2026-10-26').overdue === false, 'won is never overdue');
 
   // ── import ──
