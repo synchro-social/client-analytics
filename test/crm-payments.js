@@ -25,6 +25,7 @@ function ok(cond, msg) { assert.ok(cond, msg); passed++; }
   const c = p.commasPayments([{ id: 9, transaction_date: '2026-06-02T10:00:00.000000Z', amount: 1383.75, net_amount: 1349, refunds: [{ amount: 100 }, { amount: '20.5' }], fan: { email: 'One@example.invalid', name: 'One Ltd' }, service: { title: 'Small Plan' } }, { id: 10, amount: 5 }, { id: 11, amount: 1, transaction_date: '2026-06-02' }]);
   ok(c.length === 1 && c[0].id === '9' && c[0].amount === 1383.75 && c[0].refunded === 120.5 && c[0].line === 'Small Plan', 'Commas: what the client was charged, with every refund');
 
+  ok(p.commasPayments([{ id: 13, transaction_date: '2026-06-01T04:53:00.000000Z', amount: 10 }])[0].on === '2026-05-31' && p.stripePayments([{ id: 'e', paid: true, status: 'succeeded', currency: 'usd', amount: 1000, created: Date.UTC(2026, 5, 1, 4) / 1000 }], [])[0].on === '2026-05-31', 'paid on the last evening of a month counts in that month');
   const full = p.commasPayments([{ id: 12, transaction_date: '2026-06-02', amount: 102.5, fee_amount: 2.5, refunds: [{ amount: 100 }], service: { title: 'x' } }]);
   ok(full[0].refunded === 102.5, 'the whole price given back leaves nothing, whatever the card fee was');
 

@@ -32,6 +32,11 @@ const assert = require('assert');
   assert.strictEqual(out.undated, 1);
   assert.deepStrictEqual(r.buildReport({ people: [], events: [], values: {}, facts, today: '2026-12-26' }).rows, []);
 
+  // Someone in Leads twice, once as a client: one person, and what happened to the other entry counts for them.
+  const twice = r.buildReport({ people: [p('w', '2026-12-02', { stage: 'won', display_name: 'Made Up' }), p('t', '2026-12-03', { display_name: 'made  up', lead_type: 'email', source_id: 's2' }), p('u', '2026-12-03', { display_name: 'Made' })],
+    events: [{ person_id: 't', kind: 'booked', detail: {} }], values: {}, facts, today: '2026-12-26' });
+  assert.deepStrictEqual(twice.rows.map((x) => [x.source_id, x.people, x.won]), [['s1', 2, 1]]);
+
   const n = await import('../supabase/functions/_shared/crm-n8n-core.mjs');
   assert.deepStrictEqual(n.workflowsFor('left_early_doctors'), n.workflowsFor('didnt_book_other'));
   assert.notDeepStrictEqual(n.workflowsFor('before_call_experts'), n.workflowsFor('before_call_experts_page'), 'the longest start wins');

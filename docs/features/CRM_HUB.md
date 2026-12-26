@@ -53,6 +53,13 @@ paid for before, else by their email in Leads, else by name; one nobody can plac
 `client` in its row: a kept client or package is never overwritten. Bank transfers are not seen; add them as a row (`source` says so).
 
 - "Today" is the day where the team is (`HOUSE_TIME_ZONE`), not in UTC: from 6 in the evening UTC is already in tomorrow.
+- The same goes for everything with a time: a payment, booking or signature in the evening counts on that evening (`dayOf`), not on the next day in UTC.
+- A lost lead stays at the furthest step it reached. Booked and then cancelled is "Booked a call", as in the Report.
+- Posted cards without a video (`video_status` N/A: carousels, thumbnails) are not counted as videos.
+- `first_video` on a kept client is the day their first video was finished in the old task tool, for clients from before SyncView kept videos. The page says "First video finished".
+- Before August 2026 only Stripe was read, so the money says "Stripe only"; the first month says from which day.
+- A last payment through a place that is behind is not called late: it is measured up to the day that place was read.
+- The number of clients on an earlier day says "around": most old start and leaving days are estimates, and a past client with no leaving day is not counted.
 - A leaving day that is a guess is never before the last payment or posted video. A known one stays, whatever came after.
 - A won lead nobody linked to a client goes to the client with exactly the same name, if there is only one.
 - Someone in Leads twice, once as a client, counts once, as in the list, unless they have a call coming up. What happened moves to the client's entry.

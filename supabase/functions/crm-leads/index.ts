@@ -623,7 +623,7 @@ async function callOutcome(db: SupabaseClient, id: string, body: Record<string, 
 async function reportView(db: SupabaseClient) {
   const people: any[] = [];
   for (let from = 0; from < 20000; from += 1000) {
-    const page = must(await db.from("crm_people").select("id,source_id,lead_type,stage,call_showed,tags,email,created_at").not("tags", "cs", "{not-a-lead}").order("id").range(from, from + 999)) || [];
+    const page = must(await db.from("crm_people").select("id,display_name,client_slug,source_id,lead_type,stage,call_at,call_showed,tags,email,created_at").not("tags", "cs", "{not-a-lead}").order("id").range(from, from + 999)) || [];
     people.push(...page.filter((p: any) => !isTestPerson(p)));   // our own test people are not leads
     if (page.length < 1000) break;
   }
@@ -734,7 +734,10 @@ async function iclosedContacts() {
   if (!key) return out;
   try {
     for (let page = 0; page < 30; page++) {
-      const r = await fetch("https://public.api.iclosed.io/v1/contacts?limit=100&page=" + page, { headers: { Authorization: "Bearer " + key } });
+      const read = () => fetch("https://public.api.iclosed.io/v1/contacts?limit=100&page=" + page, { headers: { Authorization: "Bearer " + key } });
+      let r = await read();
+      // Too many reads at once: wait and ask again, or the people on the later pages would show another "Came in" day until the next open.
+      for (let wait = 1500; r.status === 429 && wait <= 3000; wait *= 2) { await new Promise((go) => setTimeout(go, wait)); r = await read(); }
       if (!r.ok) break;
       const d = await r.json().catch(() => null);
       const list = d && d.data && Array.isArray(d.data.contacts) ? d.data.contacts : [];
@@ -783,7 +786,7 @@ async function clientsView(db: SupabaseClient) {
   const gone = (clients as any[]).filter((c) => c.active !== true).map((c) => String(c.slug));
   const [facts, posts] = await Promise.all([
     allRows((a, b) => db.from("crm_hub_facts").select("kind,key,data").order("kind").order("key").range(a, b)),
-    gone.length ? allRows((a, b) => db.from("calendar_posts").select("client,name,scheduled_date").eq("status", "Posted").in("client", gone).order("client").order("id").range(a, b)) : [],
+    gone.length ? allRows((a, b) => db.from("calendar_posts").select("client,name,scheduled_date,video_status").eq("status", "Posted").in("client", gone).order("client").order("id").range(a, b)) : [],
   ]);
   const spans = clientSpans({ clients, facts, posts, people: linked, today: houseDay(Date.now()) });
   const view = buildClients({ clients, smmRows: managerRows(managers), people: [...linked, ...won], sources, spans, now: Date.now() });
@@ -871,7 +874,7 @@ async function hubView(db: SupabaseClient, actor: string) {
     allRows((a, b) => db.from("social_media_managers").select("name,active,source_clients").eq("active", true).order("slug").range(a, b)),
     allRows((a, b) => db.from("crm_sources").select("id,name").order("id").range(a, b)),
     allRows((a, b) => db.from("crm_hub_facts").select("kind,key,data").order("kind").order("key").range(a, b)),
-    allRows((a, b) => db.from("calendar_posts").select("client,name,scheduled_date").eq("status", "Posted").order("client").order("id").range(a, b)),
+    allRows((a, b) => db.from("calendar_posts").select("client,name,scheduled_date,video_status").eq("status", "Posted").order("client").order("id").range(a, b)),
     allRows((a, b) => db.from("analytics_weekly_snapshot").select("client_slug,week_of,followers").eq("platform", "instagram").eq("status", "ok").order("client_slug").order("week_of").range(a, b)),
     allRows((a, b) => db.from("crm_people").select(PERSON_COLUMNS).order("id").range(a, b)),
     allRows((a, b) => db.from("crm_events").select("person_id,kind,occurred_at,detail").in("kind", ["message_sent", "booked", "reply", "note", "call"]).order("id").range(a, b)),

@@ -13,7 +13,7 @@ import { _calEsc, _calEscAttr } from './131-core-html.js';
        the person was looking at (zoom, scroll, chosen number) is kept while they
        move between the views, and forgotten on sign-out (crmHubForget). */
     const HUB_MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
-    const HUB_STEP_NAMES = ['New', 'Contacted', 'Call booked', 'Did not show up', 'Had the call', 'Became a client'];
+    const HUB_STEP_NAMES = ['New', 'Contacted', 'Booked a call', 'Did not show up', 'Had the call', 'Became a client'];
     const HUB_STEP_ORDER = [5, 4, 2, 3, 1, 0];   // top to bottom on the right
     const HUB_RANGES = [['1M', 30], ['3M', 91], ['6M', 182], ['1Y', 365], ['2Y', 730], ['All', 0]];
     const HUB_COLOURS = 7;                        // manager colours in 010 (--hub-m1 and on); anyone after that is grey
@@ -38,12 +38,13 @@ import { _calEsc, _calEscAttr } from './131-core-html.js';
         const points = (list, more) => (list || []).map(x => Object.assign({ d: hubDay(x[0]) }, more(x)));
         const clients = raw.clients.map(c => {
             const from = Math.max(first, hubDay(c.start)), unknown = !c.current && !c.end;
-            const paid = points(c.paid, x => ({ v: x[1], what: x[2] || '' }));
+            const paid = points(c.paid, x => ({ v: x[1], what: x[2] || '', from: x[3] || '' }));
             return {
                 key: c.key, name: c.name, manager: c.manager, current: c.current, soon: c.soon, package: c.package, from, unknown,
                 fromKnown: c.start_known, toKnown: c.end_known,
                 // With no leaving day the bar is a short fading stub, never a client who is still here.
-                to: c.current ? Math.max(now, from) : unknown ? from + 75 : Math.max(hubDay(c.end), from + 14),
+                to: c.current ? Math.max(now, from) : unknown ? from + 75 : Math.max(hubDay(c.end), from + 14),   // drawn at least two weeks wide
+                left: c.end ? Math.max(from, hubDay(c.end)) : null, firstVideo: c.first_video ? hubDay(c.first_video) : null,
                 paid, total: paid.reduce((a, p) => a + p.v, 0),
                 videos: points(c.videos, x => ({ name: x[1] })), undated: c.undated_videos || 0,
                 followers: points(c.followers, x => ({ v: x[1] })),
@@ -62,11 +63,12 @@ import { _calEsc, _calEscAttr } from './131-core-html.js';
             most: Math.max(1, ...clients.map(c => hubCount(clients, c.from))),
             moneyFrom: raw.payments_from ? hubDay(raw.payments_from) : null, moneyTo: raw.payments_to ? hubDay(raw.payments_to) : null,
             behind: (raw.payments_behind || []).map(x => ({ name: x[0], d: x[1] ? hubDay(x[1]) : null })),
+            moneySince: Object.keys(raw.payments_since || {}).map(k => ({ name: k, d: hubDay(raw.payments_since[k]) })).sort((a, b) => a.d - b.d),
             videosFrom: raw.videos_from ? hubDay(raw.videos_from) : null,
             leads: raw.leads.map(l => Object.assign({}, l, { t: l.came ? hubDay(l.came) : null, show: 1 }))
         };
     }
-    function hubCount(clients, d) { return clients.filter(c => c.from <= d && c.to >= d && !c.unknown && !c.soon).length; }
+    function hubCount(clients, d) { return clients.filter(c => c.from <= d && (c.current || c.left >= d) && !c.unknown && !c.soon).length; }
 
     /* The clients an account manager has now, with what those clients paid and posted. The numbers above the bars are
        theirs while the manager is picked, over their clients' whole time with us. */
@@ -78,6 +80,8 @@ import { _calEsc, _calEscAttr } from './131-core-html.js';
         });
         return { clients, money, videos, most: Math.max(1, ...clients.map(c => hubCount(clients, c.from))) };
     }
+    /* Up to which day the place this payment came through was read: quiet after that day says nothing yet. */
+    const hubReadTo = (D, name) => { const b = D.behind.find(x => x.name === name); return b && b.d != null ? Math.min(D.now, b.d) : D.now; };
     const HUB_QUIET = 45;                         // days without a payment before the "last paid" day stands out
 
     /* What the person was looking at, kept between views. */
@@ -219,7 +223,7 @@ import { _calEsc, _calEscAttr } from './131-core-html.js';
             g.restore();
             font(13, over ? 700 : 600); write(fit(c.name, LX - 20), 0, y + rh / 2 + 4.5, fade(colour(c.current ? 'ink' : 'faint'), off ? 0.35 : 1));
             if (lastPaid() && c.current) {   // the day of their last payment; one that is a while ago stands out
-                const p = c.paid[c.paid.length - 1], far = p && D.now - p.d > 300, late = !p || D.now - p.d > HUB_QUIET;
+                const p = c.paid[c.paid.length - 1], far = p && D.now - p.d > 300, late = !p || hubReadTo(D, p.from) - p.d > HUB_QUIET;
                 font(12, late ? 700 : 500); write(!p ? 'No record' : far ? HUB_MONTHS[hubDate(p.d).getUTCMonth()].slice(0, 3) + ' ' + hubDate(p.d).getUTCFullYear() : hubShort(p.d), W - 8, y + rh / 2 + 4.5, fade(colour(late ? 'ink' : 'sub'), off ? 0.35 : 1), 'right');
             }
             hits.push({ x: 0, y, w: W, h: rh, client: c });
@@ -245,10 +249,13 @@ import { _calEsc, _calEscAttr } from './131-core-html.js';
             const noMoney = D.moneyFrom == null || k < hubMonth(D.moneyFrom) || (D.moneyTo != null && k > hubMonth(D.moneyTo));
             const upTo = !noMoney && D.moneyTo != null && k === hubMonth(D.moneyTo) && D.moneyTo < D.now - 1 && hubMonthStart(k + 1) - 1 > D.moneyTo ? ', up to ' + hubShort(D.moneyTo) : '';
             const without = noMoney ? '' : D.behind.filter(x => x.d == null || k >= hubMonth(x.d)).map(x => ', without ' + x.name + (x.d != null && k === hubMonth(x.d) ? ' since ' + hubShort(x.d) : '')).join('');
+            // The first month on record is not a whole one, and before the second place starts only the first was read.
+            const since = noMoney || k !== hubMonth(D.moneyFrom) || D.moneyFrom <= hubMonthStart(k) ? '' : ' from ' + hubShort(D.moneyFrom);
+            const only = !noMoney && D.moneySince.length > 1 && k < hubMonth(D.moneySince[1].d) ? ', ' + D.moneySince[0].name + ' only' : '';
             const noVideos = D.videosFrom == null || t < D.videosFrom - 7;
             const rows = [
-                ['clients', hubCount(N.clients, t), (K.manager ? (over ? 'of ' + whose + ' clients' : 'clients with ' + K.manager) : 'clients') + (over ? ' on ' + hubShort(t) + (year ? ',' + year : '') : '')],
-                ['money', noMoney ? 'No record' : hubMoney(N.money[k] || 0), 'paid in ' + HUB_MONTHS[k % 12] + year + upTo + without],
+                ['clients', hubCount(N.clients, t), (K.manager ? (over ? 'of ' + whose + ' clients' : 'clients with ' + K.manager) : 'clients') + (over ? (t === D.now ? ' on ' : ' around ') + hubShort(t) + (year ? ',' + year : '') : '')],
+                ['money', noMoney ? 'No record' : hubMoney(N.money[k] || 0), 'paid in ' + HUB_MONTHS[k % 12] + year + since + only + upTo + without],
                 ['videos', noVideos ? 'No record' : N.videos[hubWeek(t)] || 0, over ? 'videos, week of ' + hubShort(hubWeek(t) * 7 - 3) : 'videos this week']
             ];
             if (!top.firstChild) top.innerHTML = rows.map(r => '<button type="button" data-hub-number="' + r[0] + '"><b></b><span></span></button>').join('');
@@ -263,15 +270,15 @@ import { _calEsc, _calEscAttr } from './131-core-html.js';
                 const x = X(p[0]), w = X(p[1]) - x - (i < parts.length - 1 ? 2 : 0), n = slot(p[2]), seen = Math.max(x, LX);
                 g.fillStyle = colour('m' + n); box(x, y, w, bar, 5); font(13, 700);
                 if (p[2] && X(p[1]) - seen > 50) write(fit(p[2], X(p[1]) - seen - 18), seen + 10, y + 17.5, colour(HUB_DARK_TEXT.includes(n) ? 'on-light' : n ? 'on-dark' : 'ink'));
-                hits.push({ x, y, w, h: bar, tip: '<b>' + _calEsc(p[2] || 'No manager on record') + '</b>' + hubFull(p[0]) + ' to ' + (c.current && p[1] === c.to ? 'now' : hubFull(p[1])) });
+                hits.push({ x, y, w, h: bar, tip: '<b>' + _calEsc(p[2] || 'No manager on record') + '</b>' + hubFull(p[0]) + ' to ' + (c.current && p[1] === c.to ? 'now' : hubFull(p[1] === c.to && c.left != null ? c.left : p[1])) });
             });
             /* What happened, above the bar, on as many lines as the names need. */
             const what = [[c.from, c.paid[0] && c.paid[0].d === c.from ? 'First payment' : c.fromKnown ? 'Started' : 'Started, around here']];
             const add = (d, s) => { if (d != null && !what.some(q => q[0] === d || q[1] === s)) what.push([d, s]); };
-            add(c.signed, 'Signed'); if (c.videos[0] && D.videosFrom <= c.from) add(c.videos[0].d, 'First video');   // with us before videos were recorded: the first one on record is not their first
+            add(c.signed, 'Signed'); if (c.firstVideo != null) add(c.firstVideo, 'First video finished'); else if (c.videos[0] && D.videosFrom <= c.from) add(c.videos[0].d, 'First video');   // with us before videos were recorded: the first one on record is not their first
              add(c.kickoff, 'Kickoff call'); add(c.shoot, 'Shoot');
             c.handovers.forEach(h => add(h.d, h.next + ' took over'));
-            if (!c.current) add(c.to, c.unknown ? 'Left, date not known' : c.toKnown ? 'Left' : 'Left, around here');
+            if (!c.current) add(c.unknown ? c.to : c.left, c.unknown ? 'Left, date not known' : c.toKnown ? 'Left' : 'Left, around here');
             what.sort((a, b) => a[0] - b[0]);
             const ends = Array(Math.max(2, Math.floor(gapTop / 20))).fill(-1e9); font(13, 600);
             what.forEach(q => {
@@ -286,6 +293,7 @@ import { _calEsc, _calEscAttr } from './131-core-html.js';
             [['Paid', c.total ? hubMoney(c.total) : ''], ['Videos', c.videos.length + c.undated ? String(c.videos.length + c.undated) : ''], ['Instagram', last ? hubBig(last.v) : '']].forEach((l, i) => {
                 const yy = y0 + i * h + h / 2; font(13, 500); write(l[0], 0, yy - 6, colour('sub'));
                 font(l[1] ? 20 : 13, l[1] ? 800 : 500); write(l[1] || (i === 1 && c.current && D.videosFrom != null && D.videosFrom <= c.from ? 'None yet' : 'Not on record'), 0, yy + 16, colour(l[1] ? 'ink' : 'faint'));
+                if (i === 1 && l[1] && !c.undated && D.videosFrom > c.from) { font(12, 500); write('Since ' + HUB_MONTHS[hubDate(D.videosFrom).getUTCMonth()].slice(0, 3) + ' ' + hubDate(D.videosFrom).getUTCFullYear(), 0, yy + 34, colour('sub')); }
                 // What the total leaves out: the time before payments were recorded, and a source that is behind.
                 if (!i) (c.total && D.moneyFrom != null && c.from < D.moneyFrom ? ['Since ' + HUB_MONTHS[hubDate(D.moneyFrom).getUTCMonth()].slice(0, 3) + ' ' + hubDate(D.moneyFrom).getUTCFullYear()] : [])
                     .concat(c.current ? D.behind.map(x => x.d == null ? 'Without ' + x.name : x.name + ' up to ' + hubShort(x.d)) : []).forEach((x, n) => { font(12, 500); write(x, 0, yy + 34 + n * 15, colour('sub')); });
@@ -392,7 +400,7 @@ import { _calEsc, _calEscAttr } from './131-core-html.js';
             if (K.number === 'money') { const p = near(c.paid, 9); if (p) return '<b>' + hubMoney(p.v) + ' from ' + _calEsc(c.name) + '</b>' + hubFull(p.d); }
             if (K.number === 'videos') { const v = near(c.videos, 5); if (v) return '<b>' + _calEsc(v.name) + '</b>' + _calEsc(c.name) + ', ' + hubFull(v.d); }
             const when = c.current ? (c.manager ? 'With ' + _calEsc(c.manager) + ', since ' : c.soon ? 'Starting ' : 'Since ') + hubFull(c.from)
-                : (c.manager ? 'With ' + _calEsc(c.manager) + '<br>' : '') + (c.unknown ? 'From ' + hubFull(c.from) + ', leaving date not known' : hubFull(c.from) + ' to ' + (c.toKnown ? '' : 'around ') + hubFull(c.to));
+                : (c.manager ? 'With ' + _calEsc(c.manager) + '<br>' : '') + (c.unknown ? 'From ' + hubFull(c.from) + ', leaving date not known' : hubFull(c.from) + ' to ' + (c.toKnown ? '' : 'around ') + hubFull(c.left));
             return '<b>' + _calEsc(c.name) + '</b>' + when + (c.total ? '<br>' + hubMoney(c.total) + ' paid' : '');
         }
 
@@ -400,8 +408,8 @@ import { _calEsc, _calEscAttr } from './131-core-html.js';
         function showSide(html) { side.hidden = !html; side.innerHTML = html || ''; side.scrollTop = 0; size(); }
         function chrome() {
             if (one) {
-                const months = Math.round((one.to - one.from) / 30.4), long = months < 1 ? 'under a month' : months + (months === 1 ? ' month' : ' months');
-                const line = [one.current && one.manager ? 'With ' + one.manager : '', one.unknown ? 'from ' + hubFull(one.from) + ', leaving date not known' : one.soon ? 'starting soon' : one.current ? long + ' with us' : long + ', left ' + (one.toKnown ? '' : 'around ') + hubFull(one.to), one.package].filter(Boolean).join(', ');
+                const months = Math.round(((one.left == null ? one.to : one.left) - one.from) / 30.4), long = months < 1 ? 'under a month' : months + (months === 1 ? ' month' : ' months');
+                const line = [one.current && one.manager ? 'With ' + one.manager : '', one.unknown ? 'from ' + hubFull(one.from) + ', leaving date not known' : one.soon ? 'starting soon' : one.current ? long + ' with us' : long + ', left ' + (one.toKnown ? '' : 'around ') + hubFull(one.left), one.package].filter(Boolean).join(', ');
                 top.innerHTML = '<div><h1>' + _calEsc(one.name) + '</h1><p>' + _calEsc(line) + '</p></div>';
             }
             if (view === 'paths') {
