@@ -604,8 +604,13 @@ import { svCardPostState } from './198-card-posts.js';
      * request id and can never make a second batch. */
     function _calNativeSavedBoxHtml() {
         const work = typeof _linearSavedWork === 'function' ? _linearSavedWork() : null;
-        if (!work || work.kind !== 'native') return '';
         const state = _calNativePostState;
+        if (state && state.arrived && state.arrived === state.requestId && !work) {
+            return '<div class="linear-saved-box" id="calNativeSavedBox" role="status"><div class="linear-saved-lead">'
+                + 'This went through after all, by itself, once the connection was back. There is nothing more to send. For another one, change it and press Create.</div>'
+                + '<div class="linear-saved-actions"><button type="button" class="linear-saved-btn primary" onclick="_calCloseNativePost()">Close</button></div></div>';
+        }
+        if (!work || work.kind !== 'native') return '';
         const here = state && state.surface === 'sxr' ? 'sxr' : 'calendar';
         const payload = work.job.payload || {};
         const canRestore = !work.committed && work.surface === here
@@ -632,7 +637,15 @@ import { svCardPostState } from './198-card-posts.js';
             + btn('_calNativeSavedDiscard', 'Discard it', false)
             + '</div><div class="linear-saved-status" id="calNativeSavedStatus" role="status"></div></div>';
     }
-    function _calNativeSavedRefresh() {
+    /* `job` was just finished. When it is what this window pressed Create for, and heard no answer to, the window says so
+       (26 Dec 2026: it went on saying "not created", and the next press made every post twice). */
+    function _calNativeSavedRefresh(job) {
+        const state = _calNativePostState;
+        if (job && state && !state.creating && state.requestId && state.requestId === _linearIntakeJobId(job)) {
+            state.arrived = state.requestId;
+            const errorBox = document.getElementById('calNativePostError');
+            if (errorBox) errorBox.hidden = true;
+        }
         const slot = document.getElementById('calNativeSavedSlot');
         if (slot) slot.innerHTML = _calNativeSavedBoxHtml();
     }
@@ -738,6 +751,7 @@ import { svCardPostState } from './198-card-posts.js';
         if (code === 'assignee_not_eligible' || code === 'assignee_ineligible') return 'That editor cannot take this work right now. Choose someone else.';
         if (code === 'native_intake_pending_conflict') return 'An earlier post is still saved in this browser. Use the box at the top of this window to restore it, send it, or discard it.';
         if (code === 'native_intake_recovery_pending') return 'An earlier post in this browser is still finishing its calendar card. Use the box at the top of this window to finish it or discard it.';
+        if (code === 'native_intake_memory_committed') return 'Your first press went through after all, so nothing was sent again. What you changed since is not part of it. Press Create again to make another one.';
         if (code === 'native_intake_saved_committed') return 'The saved post already went through on the server, so your changes were not sent: they would have made a second batch. Use Send it as it was in the box above to finish it, then create your changes as a new post.';
         if (code === 'native_intake_saved_unverified') return 'Your changes were not sent: the server could not confirm whether the saved post already went through. Try again in a moment, or use the box above to send it as it was or discard it.';
         if (code === 'batch_version_conflict' || code === 'write_conflict') return 'That batch changed while this window was open. Nothing was created. Close Create Post, open it again and try again.';
@@ -1234,6 +1248,9 @@ import { svCardPostState } from './198-card-posts.js';
             expected_batch_updated_at: choice === 'latest' ? String(latest.updated_at || '') : '',
             actor_id: identity && identity.member && identity.member.id
         });
+        // The last press of this window that heard no answer: did it arrive since? Once the window has said so, a changed one is new.
+        const lastTry = state.arrived && state.arrived === state.requestId && state.requestSignature !== signatureNow()
+            ? null : { request_id: state.requestId };
         const prepare = seed => _linearIntakeWithLock(() => _linearIntakePending(signatureNow(), (requestId, sourceEditedAt) => {
                 const payload = {
                     operation: 'intake_create', surface, client_slug: state.clientSlug,
@@ -1252,18 +1269,29 @@ import { svCardPostState } from './198-card-posts.js';
                 clientSlug: state.clientSlug, clientName: state.clientName, mode,
                 ...(planned ? { posts_from: 'plan' } : {}),
                 videos: videos.map(video => ({ number: video.number })), ..._linearIntakeActorContext(identity)
-            }, seed));
+            }, seed, lastTry));
         let pending;
         try {
             await _linearIntakePrepareReplace(surface);
             pending = await prepare();
         } catch (error) {
+            if (error && error.code === 'native_intake_memory_committed') {
+                const again = state.requestSignature === signatureNow();
+                state.requestId = '';
+                // Exactly what arrived already: that is what this press asked for.
+                if (again) {
+                    if (_calNativePostState === state) _calCloseNativePost(true);
+                    showToast('It went through the first time, so it was not made twice.');
+                    return;
+                }
+            }
             _writeUiRecordFailure(surface === 'sxr' ? 'sxr' : 'calendar', 'create_post', error);
             if (errorBox) { errorBox.hidden = false; errorBox.textContent = _calNativePostErrorText(error); }
             _calNativeSavedRefresh();
             return;
         }
         state.requestId = pending.payload.request_id;
+        state.requestSignature = signatureNow();
         state.cardsReady = false;
         let conflictMessage = '';
         try {

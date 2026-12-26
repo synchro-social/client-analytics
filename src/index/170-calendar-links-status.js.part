@@ -2170,7 +2170,7 @@ import { svWhoHtml, svWhoName, svWhoNobody, svWhoPaint, svWhoStarted, svWhoWaits
     async function _calFlushCardSave(pid, replay) {
         let edits = _calPendingEdits[pid];
         if (!edits) return;
-        _calForgetFailed(pid, edits);
+        const failedBefore = _calForgetFailed(pid, edits);
         // Do not inspect or consume the shared pending bucket while another
         // save owns this card. The owner will dequeue the complete trailing
         // batch (including its repair refs) from finally.
@@ -2288,7 +2288,7 @@ import { svWhoHtml, svWhoName, svWhoNobody, svWhoPaint, svWhoStarted, svWhoWaits
                 _calSendingText.set(_calSaveInFlight[pid], { slug: _saveSlug, principal: _writeUiPrincipalKey(), edits });
             }
             const hadKeys = Object.keys(edits).length;
-            await _calConflictGate(realId, _saveSlug, edits);
+            await _calConflictGate(realId, _saveSlug, edits, failedBefore);
             if (hadKeys && !Object.keys(edits).length) return;
         }
         if (!isBlank && (calClientSlug(calState.client) !== _saveSlug || _calLostItsCard(realId))) {
@@ -2323,6 +2323,8 @@ import { svWhoHtml, svWhoName, svWhoNobody, svWhoPaint, svWhoStarted, svWhoWaits
             calState.posts.push(post);
         } else {
             post = Object.assign({}, calState.posts[idx], edits);
+            // One more platform tapped while the server was asked stays on the card: the next tap adds to what is there.
+            if (_calPendingEdits[realId] && 'platforms' in _calPendingEdits[realId]) post.platforms = _calPendingEdits[realId].platforms;
             calState.posts[idx] = post;
         }
         /* `post` is the card on screen, so a status picked while this save
@@ -2511,7 +2513,7 @@ import { svWhoHtml, svWhoName, svWhoNobody, svWhoPaint, svWhoStarted, svWhoWaits
                 wirePost = { id: post.id };
                 for (const k of Object.keys(edits)) {
                     if (k === 'comments' || k === 'tweaks' || /_tweaks$/.test(k)) continue;
-                    wirePost[k] = CAL_WHOLE_CARD_STATUS_FIELDS.indexOf(k) >= 0 ? ownStatus[k] : post[k];
+                    wirePost[k] = CAL_WHOLE_CARD_STATUS_FIELDS.indexOf(k) >= 0 ? ownStatus[k] : k === 'platforms' ? edits[k] : post[k];
                 }
                 // Per-component comment threads: send only the component(s)
                 // whose thread changed, re-derived from the live arrays so
@@ -2877,7 +2879,7 @@ import { svWhoHtml, svWhoName, svWhoNobody, svWhoPaint, svWhoStarted, svWhoWaits
                     /* The pill is rolled back above, so the person's choice would
                        exist nowhere. Keep it, so Retry sends what they chose and
                        never the older value the card now shows. */
-                    _calKeepFailedIntent(cur, edits, madeBy, signedOut);
+                    _calKeepFailedIntent(cur, _calIntentWithout(edits, Object.keys(_calPendingEdits[realId] || {})), madeBy, signedOut);
                 } else if (refusedStatusComponents.length) {
                     // Roll back ONLY the refused component(s), drop them from
                     // what the retry re-sends, and re-derive the overall status
@@ -3482,7 +3484,7 @@ import { svWhoHtml, svWhoName, svWhoNobody, svWhoPaint, svWhoStarted, svWhoWaits
         }
         if (next && !Object.keys(next).length) delete _calPendingEdits[pid];
     }
-    async function _calConflictGate(pid, slug, edits) {
+    async function _calConflictGate(pid, slug, edits, failedBefore = []) {
         const bases = _calEditBase[pid];
         const keepAll = _calKeepMineNext[pid];
         const post = calState.posts.find(p => p.id === pid);
@@ -3512,15 +3514,18 @@ import { svWhoHtml, svWhoName, svWhoNobody, svWhoPaint, svWhoStarted, svWhoWaits
         const same = checked.filter(f => !(removal && pair.includes(f)) && says(f, edits[f]) === says(f, bases[f])
             && (f !== 'caption_alt' || edits.caption_alt_platform === bases.caption_alt_platform));
         const real = checked.filter(f => same.indexOf(f) < 0);
+        // Undone after a save that got no answer: that one may have landed after all, and then this has to go too.
+        const unsure = same.filter(f => _CAL_ROLLBACK_FIELDS.includes(f) && failedBefore.includes(f));
         // Text and the platform label are one choice, including on removal.
-        const fields = real.includes('caption_alt') ? real.concat('caption_alt_platform') : real.slice();
+        const fields = (real.includes('caption_alt') ? real.concat('caption_alt_platform') : real).concat(unsure);
         // A blank component means In Progress unless all three are blank,
         // when the legacy overall supplies the value. Use the card's own
         // display rule for both sides. No extra request or broader text read.
         const statusFields = ['status', 'video_status', 'graphic_status', 'caption_status'];
         const checkStatus = real.some(f => statusFields.includes(f)) && _calDesktopEditing();
         if (checkStatus) fields.push(...statusFields.filter(f => !fields.includes(f)));
-        const fresh = real.length ? await _calFreshFields(slug, pid, fields) : null;
+        const fresh = fields.length ? await _calFreshFields(slug, pid, fields) : null;
+        unsure.forEach(f => { if (!fresh || svTypedMine('cal', slug, pid, f, fresh[f])) same.splice(same.indexOf(f), 1); });
         let both = false;
         const held = [], shown = fresh && checkStatus && statusFields.every(f => f in fresh)
             ? _calMigratePostShape({ ...fresh }, { statusesOnly: true }) : null;
@@ -3724,6 +3729,31 @@ import { svWhoHtml, svWhoName, svWhoNobody, svWhoPaint, svWhoStarted, svWhoWaits
         cur._calFailedIntent = { edits: kept, at: Date.now(), by, signedOut: !!signedOut };
         cur._calFailedIntentLabel = _calIntentLabel(kept);
     }
+    // A failed change without the parts chosen again since (Undo is one too). With no part left, nothing of it is.
+    const _calIsPart = k => k !== 'status' && /_status$|^(scheduled_date|order_index)$/.test(k);
+    function _calIntentWithout(edits, keys) {
+        const gone = keys.filter(k => k in edits && _calIsPart(k)), left = Object.assign({}, edits);
+        if (!gone.length) return left;
+        gone.forEach(k => { delete left[k]; delete left['client_' + k.replace(/_status$/, '_approved_at')]; });
+        if (!Object.keys(left).some(_calIsPart)) _CAL_ROLLBACK_FIELDS.forEach(k => { delete left[k]; });
+        return left;
+    }
+    /* Undo of a change that did not get through: the card already shows what it was, and the change waits to be sent again.
+       It is put back as the change it was, so Undo takes it back like any other. `was`: what the card goes back to when
+       that does not get through either. */
+    function _calUndoFailed(post, set, stage) {
+        const it = _calUsableFailedIntent(post), keys = it ? Object.keys(set).filter(k => it.edits[k] === set[k]) : [];
+        if (!keys.length) return stage();
+        const was = {};
+        keys.concat('status').forEach(k => { was[k] = post[k]; });
+        keys.forEach(k => { post[k] = set[k]; });
+        const left = _calIntentWithout(it.edits, keys);
+        if (_CAL_ROLLBACK_FIELDS.some(k => k in left)) { it.edits = left; post._calFailedIntentLabel = _calIntentLabel(left); }
+        else { delete post._calFailedIntent; delete post._calFailedIntentLabel; }
+        const staged = stage(), bucket = _calPendingEdits[post.id];
+        if (staged && bucket) bucket._calPriorStatus = Object.assign({}, bucket._calPriorStatus, was);
+        return staged;
+    }
     function _calUsableFailedIntent(post) {
         const it = post && post._calFailedIntent;
         if (!it || !it.edits || typeof it.edits !== 'object' || !Object.keys(it.edits).length) return null;
@@ -3758,8 +3788,9 @@ import { svWhoHtml, svWhoName, svWhoNobody, svWhoPaint, svWhoStarted, svWhoWaits
         Object.keys(edits).forEach(k => { rec[k] = why; });
     }
     function _calForgetFailed(pid, edits) {
-        const rec = _calFailedFields[pid];
-        if (rec) Object.keys(edits).forEach(k => { delete rec[k]; });
+        const rec = _calFailedFields[pid], had = rec ? Object.keys(edits).filter(k => rec[k]) : [];
+        had.forEach(k => { delete rec[k]; });
+        return had;
     }
     function _calSaveFailure(post, keys) {
         const rec = post && keys && _calFailedFields[post.id], failed = rec && keys.find(k => rec[k]);
@@ -5166,5 +5197,5 @@ export {
   _calRefreshMediaWarning, _calRenderInlineCard, _calSelectionOverlayHtml, _calParkRequestIfAway, _calRestoreParkedEdits, _calTypedResume, _calReviewBlockReason, _calNotifyReviewBlock, _calUnsentFields,
   _calSetNativeBatchOptionsHtml, _calSetNativePostState, _calSetOpenStatusMenu, _calSmmApproveTo,
   _calAttachStatusMenu, _calPrepareSheetMenu, _calContentSizing, _calDesktopEditing, _calStatusMenuTitleHtml, _calStatusSlug, _calThumbSrcBase, _svSaveIndApply, _svSaveIndHtml,
-  _calSaveChipHtml, _calStatusShort, _calSaveLine, _calStatusBarHtml, _calStatusConflictHtml, _calNotePlainBase, svCalNativeSent
+  _calSaveChipHtml, _calStatusShort, _calSaveLine, _calStatusBarHtml, _calStatusConflictHtml, _calNotePlainBase, _calUndoFailed, svCalNativeSent
 };

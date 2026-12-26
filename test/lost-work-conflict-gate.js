@@ -38,14 +38,14 @@ for (const [file, fn, field] of [['160-calendar-organize-ui', '_calMovePostToDat
 }
 // The one mention is after the question is asked (OPEN_REPAIRS 924): with nothing left to save, the card stops looking newer than the server's.
 ok((gate.match(/updated_at/g) || []).length === 1 && / post\.updated_at = post\._baseAt;/.test(gate), 'the gate never compares updated_at');
-ok(/const fresh = real\.length \? await _calFreshFields/.test(gate) && /if \(fresh\) \{/.test(gate), 'a missing fresh read holds nothing (save proceeds)');
+ok(/const fresh = fields\.length \? await _calFreshFields/.test(gate) && /if \(fresh\) \{/.test(gate), 'a missing fresh read holds nothing (save proceeds)');
 const read = (src.match(/async function _calFreshRow\([\s\S]*?\n    \}\n/) || [''])[0];
 const fields = (src.match(/async function _calFreshFields\([\s\S]*?\n    \}\n/) || [''])[0];
 ok(/_calFreshRow\(slug, pid, \['id'\]\.concat\(fields\)\.join\(','\)\)/.test(fields) && /return read && read\.row;/.test(fields)
   && /select=' \+ select/.test(read) && /&limit=1/.test(read), 'the read asks for the edited field(s) of one row only');
 ok(/catch \(e\) \{ return null; \}/.test(read) && /if \(!resp\.ok\) return null;/.test(read), 'a failed read returns nothing instead of blocking');
 ok(/CAL_CONFLICT_READ_TIMEOUT_MS = 2500/.test(src) && /ctl\.abort\(\)/.test(read), 'a slow read is cut off after 2.5 seconds');
-ok(/if \(!isBlank && \(!_isClientLink \|\| \('caption' in edits && !clientAnswer && !_calPageGoing\)\) && calState\.posts\.some\(p => p\.id === realId\)\) \{[\s\S]*?_calConflictGate\(realId, _saveSlug, edits\)/.test(src),
+ok(/if \(!isBlank && \(!_isClientLink \|\| \('caption' in edits && !clientAnswer && !_calPageGoing\)\) && calState\.posts\.some\(p => p\.id === realId\)\) \{[\s\S]*?_calConflictGate\(realId, _saveSlug, edits, failedBefore\)/.test(src),
   'only on an existing card: for staff always, on a client link for a caption typed on the Sheet');
 ok(/if \(hadKeys && !Object\.keys\(edits\)\.length\) return;/.test(src), 'when every field was held or unchanged nothing is sent');
 ok(/_calBaseAfterSave\(realId, edits, saved\);/.test(src), 'a landed save moves the base forward (continued typing stays unflagged)');

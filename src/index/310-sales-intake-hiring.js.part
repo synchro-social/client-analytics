@@ -33,6 +33,7 @@ import { _svWait } from './133-core-loading-skeletons.js';
        ============================================================ */
     const SALES_INTAKE_SUBMIT_URL = 'https://synchrosocial.app.n8n.cloud/webhook/sales-intake-submit';
     const SI_DRAFT_KEY = 'syncview_sales_intake_draft_v1';
+    const SI_UNSURE_KEY = 'syncview_sales_intake_unsure_v1';
     // Fixed Stripe payment links (from Kasper, 2026-07-02 — docs/features/SALES_INTAKE_DESIGN.md).
     // Monthly = per-4-week subscription, Quarterly = per-12-week subscription.
     // Custom recurring / one-time deals get a pasted link instead.
@@ -1018,6 +1019,49 @@ import { _svWait } from './133-core-loading-skeletons.js';
             else btn.textContent = 'Create agreement & send';
         }
         if (err && _siSendError) { err.style.display = 'block'; err.textContent = _siSendError; }
+        _siSayUnsure();
+    }
+    /* A client must not get two agreements and two invoices (26 Dec 2026). So each send is written down before it goes and
+       crossed out when its answer is sure. What still stands may have gone out (no answer, a server error, a page closed
+       halfway): the form for that client says so for 30 days. The next press carries the same send id, and the receiver
+       (n8n "Sales Intake, Submit") makes nothing for an id it has seen: it says what became of the first send, and which
+       words it carried (send_print), since several tries can be out under one id. Where the
+       same id can't be used (a previewed agreement that was changed since), the page asks before it sends. */
+    let _siUnsureHere = null;   // when the browser keeps nothing
+    function _siUnsureList() {
+        if (_siUnsureHere) return _siUnsureHere;
+        try { return (JSON.parse(localStorage.getItem(SI_UNSURE_KEY)) || []).filter(o => Date.now() - o.at < 30 * 864e5); } catch (e) { return []; }
+    }
+    const _siLower = v => String(v || '').trim().toLowerCase();
+    const _siSameClient = d => o => (!!o.email && o.email === _siLower(d.client_email)) || (!!o.name && o.name === _siLower(d.client_name));
+    function _siUnsureKeep(d, own) {
+        const list = _siUnsureList().filter(o => !_siSameClient(d)(o)).concat(own);
+        try { localStorage.setItem(SI_UNSURE_KEY, JSON.stringify(list)); _siUnsureHere = null; } catch (e) { _siUnsureHere = list; }
+    }
+    const _siNewSendId = () => { try { return crypto.randomUUID(); } catch (e) { return 'send-' + Date.now() + '-' + Math.random().toString(36).slice(2); } };
+    function _siPlanSend(submission) {
+        const open = _siUnsureList().filter(_siSameClient(submission)), first = open[0];
+        const print = _siAgreementFingerprint(submission), preview = _siCurrentAgreementPreview(submission);
+        const same = open.length === 1 && !!first.send && (!first.preview || first.preview.fingerprint === print);
+        return same ? { first, same, print, send: first.send, preview: first.preview || null }
+            : { first, same, print, send: _siNewSendId(), preview };
+    }
+    const SI_UNSURE_CHECK = 'Check first: Sidney gets a Slack message for each one that goes out, and the client gets an email. Sending again can give the client a second agreement and a second invoice.';
+    function _siSayUnsure() {
+        const btn = document.getElementById('siSubmit'), err = document.getElementById('siErr');
+        if (!btn || !err || _siSending) return;
+        const plan = _siPlanSend(_siBuildSubmission(_siSerialize()));
+        if (plan.first) {
+            btn.textContent = 'Send again';
+            err.style.display = 'block';
+            err.textContent = plan.first.busy ? 'The first try is still being sent. Wait a minute, then press Send again to see if it went out.'
+                : 'No clear answer came back, so this agreement may have gone out. ' + (plan.same
+                    ? 'Press Send again to find out: if it did go out, the client does not get it twice.' : SI_UNSURE_CHECK) +
+                    ' Your answers are saved in this browser.';
+        } else if (btn.textContent === 'Send again') {
+            btn.textContent = 'Create agreement & send';
+            err.style.display = 'none';
+        }
     }
     function _siRestoreDraft() {
         let d = null; try { d = JSON.parse(localStorage.getItem(SI_DRAFT_KEY) || 'null'); } catch (e) {}
@@ -1085,7 +1129,7 @@ import { _svWait } from './133-core-loading-skeletons.js';
         const d = _siSerialize();
         if (!d.closed_by) _siSetRadio('closed_by', 'Kasper'); // only closer today
         _siSyncVisibility();
-        form.addEventListener('input', () => { _siInvalidateAgreementPreview(); _siSyncVisibility(); _siSaveDraftDebounced(); });
+        form.addEventListener('input', () => { _siInvalidateAgreementPreview(); _siSyncVisibility(); _siSaveDraftDebounced(); _siSayUnsure(); });
         form.addEventListener('change', e => {
             const t = e.target;
             _siInvalidateAgreementPreview();
@@ -1132,7 +1176,7 @@ import { _svWait } from './133-core-loading-skeletons.js';
             });
     }
 
-    function _siSubmit() {
+    function _siSubmit(again) {
         if (_siSending) return;
         const err = document.getElementById('siErr');
         const d = _siSerialize();
@@ -1141,11 +1185,18 @@ import { _svWait } from './133-core-loading-skeletons.js';
             _siShowMissing(miss);
             return;
         }
-        err.style.display = 'none';
         const submission = _siBuildSubmission(d);
+        const plan = _siPlanSend(submission), preview = plan.preview;
+        if (again !== true && plan.first && !plan.same) {
+            _siSayUnsure();
+            showConfirm('Send it again?', 'This agreement may have gone out already. ' + SI_UNSURE_CHECK, () => _siSubmit(true), 'Not sent, send again');
+            return;
+        }
+        err.style.display = 'none';
+        submission.send_id = plan.send;
+        submission.send_print = plan.print;
         // Draft is only cleared on success — a failed webhook keeps everything
         // typed so Kasper can just hit the button again (onboarding-form rule).
-        const preview = _siCurrentAgreementPreview(submission);
         const payload = preview ? {
             action: 'send_existing_contract',
             submission: Object.assign({}, submission, {
@@ -1157,22 +1208,38 @@ import { _svWait } from './133-core-loading-skeletons.js';
         _siSending = preview ? 'existing' : 'new';
         _siSendError = '';
         _siPaintSending();
+        const before = _siUnsureList().filter(_siSameClient(d)), offline = navigator.onLine === false;
+        _siUnsureKeep(d, [{ email: _siLower(d.client_email), name: _siLower(d.client_name), at: Date.now(), send: plan.send, preview }]);
         _obPost(SALES_INTAKE_SUBMIT_URL, payload, 45000)
             .then(resp => {
                 _siSending = '';
+                _siUnsureKeep(d, []);
                 _siAgreementPreview = null;
+                if (resp && resp.already_sent && resp.print && resp.print !== plan.print) {
+                    _siSendError = 'An earlier version of this agreement had already gone out, so nothing was sent now. You changed the form since. To send this version too, press Create agreement & send.';
+                    _siPaintSending();
+                    if (!document.getElementById('siErr')) showToast('Sales Intake: an earlier version had already gone out, so nothing was sent now.');
+                    return;
+                }
                 _siDropDraft();
-                if (!document.getElementById('siCard')) showToast('Intake sent for ' + submission.client_name);
+                if (!document.getElementById('siCard')) showToast(resp && resp.already_sent ? 'The intake for ' + submission.client_name + ' had already gone out. It was not sent twice.' : 'Intake sent for ' + submission.client_name);
                 _siShowDone(submission, resp || {});
             })
             .catch(e => {
                 _writeUiRecordSaveFailure('sales_intake', 'sales_intake_submit', e, null, {});
                 _siSending = '';
                 const why = (e && e.message) || 'network error';
-                // Only a plain refusal (HTTP 4xx) says nothing was made. No answer, or a crash halfway, leaves it open.
-                _siSendError = /^HTTP 4\d\d$/.test(why)
-                    ? 'Could not send the intake (' + why + '). Nothing was lost: your answers are saved in this browser. Try again in a minute.'
-                    : 'No clear answer came back (' + why + '), so the agreement may have gone out. Look for the Slack confirmation first, and send again only if there is none. Your answers are saved in this browser.';
+                // Only a plain refusal (HTTP 4xx), or a press without internet, says nothing was made. No answer, or a crash
+                // halfway, leaves it open.
+                const notSent = /^HTTP 4(?!08)\d\d$/.test(why) || (offline && navigator.onLine === false);
+                // About the first send of this id: 410 = it failed; 409 = it has not reached the email yet, and after five
+                // minutes it never will. Either way nothing reached the client, so the next press is a new send.
+                const dead = plan.same && (why === 'HTTP 410' || (why === 'HTTP 409' && Date.now() - plan.first.at > 5 * 60e3));
+                if (dead) _siUnsureKeep(d, []);
+                else if (plan.same && why === 'HTTP 409') _siUnsureKeep(d, [Object.assign({}, plan.first, { busy: true })]);
+                else if (notSent) _siUnsureKeep(d, before);
+                _siSendError = dead ? 'The first try failed and nothing reached the client. Press Create agreement & send to try again.'
+                    : notSent ? 'Could not send the intake (' + why + '). Nothing was lost: your answers are saved in this browser. Try again in a minute.' : '';
                 _siPaintSending();
                 if (!document.getElementById('siErr')) showToast('Sales Intake: the agreement was not confirmed. Open the form to see why.');
             });
@@ -1186,8 +1253,11 @@ import { _svWait } from './133-core-loading-skeletons.js';
             (s.payment_link ? '<a class="si-btn-link" href="' + _obEsc(s.payment_link) + '" target="_blank" rel="noopener">Open invoice</a>' : '') +
             '<button type="button" class="si-btn" onclick="_siClearForm()">New intake</button>';
         card.className = 'si-done';
-        card.innerHTML = '<div class="si-done-ico">✓</div><h2>Intake sent</h2>' +
-            '<p>The agreement is being created and ' + _obEsc(s.client_email) + ' gets one email with the signing link and the invoice.</p>' +
+        const before = !!(resp && resp.already_sent);
+        card.innerHTML = '<div class="si-done-ico">✓</div><h2>' + (before ? 'It had already gone out' : 'Intake sent') + '</h2>' +
+            '<p>' + (!before ? 'The agreement is being created and ' + _obEsc(s.client_email) + ' gets one email with the signing link and the invoice.'
+                : resp.status === 'email_sent' ? 'The first try went through and ' + _obEsc(s.client_email) + ' got one email with the signing link and the invoice. Nothing was sent twice.'
+                : 'The agreement was made the first time, so it was not made twice. The email to ' + _obEsc(s.client_email) + ' is not confirmed yet: ask Sidney, who gets a Slack message when it goes out.') + '</p>' +
             '<div class="si-done-summary">' +
             row('Client', _obEsc(s.client_name)) +
             row('Billing', _obEsc(s.billing_display_label || SI_BILLING_LABELS[s.billing_type] || s.billing_type)) +
