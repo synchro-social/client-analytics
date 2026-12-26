@@ -44,3 +44,7 @@ assert.deepStrictEqual(restored({ first_name: 'Test' }, form), form,
   'a draft from before the switch existed leaves it where the form starts it');
 
 console.log('onboarding-draft-toggle-off: a switch turned off stays off when the draft comes back ✅');
+
+// The dot of a subtitle look is a required choice: it is drawn like a tick box, not in the faint border colour that
+// nobody could see on the dark page (26 Dec 2026).
+assert.match(INDEX, /\.ob-stp-dot\{[^}]*border:1\.7px solid var\(--text-muted\)/, 'the empty dot of a subtitle look can be seen');

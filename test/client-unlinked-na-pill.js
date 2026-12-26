@@ -58,6 +58,7 @@ function extractFn(name) {
 const pillsSrc = extractFn('_calClientCompPillsHtml');
 const linkedSrc = extractFn('_calCompLinked');
 const helperSrc = extractFn('_calPillDisplayStatus');
+const labelSrc = extractFn('_calStatusLabel');   // the colour of a client's pill follows its words
 
 const sandbox = {
   _isClientLink: true,
@@ -78,7 +79,7 @@ vm.createContext(sandbox);
 // Executing the real source is the point: an undefined free identifier (the
 // bug this suite exists for) throws here instead of reaching a browser.
 vm.runInContext(
-  `${linkedSrc}\n${helperSrc}\n${pillsSrc}\n`
+  `${labelSrc}\n${linkedSrc}\n${helperSrc}\n${pillsSrc}\n`
   + 'this._calCompLinked = _calCompLinked; this.render = _calClientCompPillsHtml;'
   + ' this.pillStatus = _calPillDisplayStatus;',
   sandbox,

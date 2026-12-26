@@ -1620,7 +1620,11 @@ import { svDatesFollow } from './199-dates-follow.js';
             return;
         }
         const de = document.scrollingElement || document.documentElement;
-        if (de.scrollHeight > de.clientHeight + 1) return;   // the page scrolls up and down: the browser does it
+        // The page scrolls up and down: the browser does it. Not for the few empty pixels under cards that fit whole: at
+        // 800 px tall the wheel moved the page 4 px and the cards not at all.
+        const cardsEnd = strip.getBoundingClientRect().bottom + window.scrollY;
+        const onlyAir = cardsEnd <= de.clientHeight && de.scrollHeight - cardsEnd <= 16;
+        if (de.scrollHeight > de.clientHeight + 1 && !onlyAir) return;
         if (_calFitMoveStrip(strip, dy)) e.preventDefault();
     }
     function calZoom(delta) {
@@ -2707,13 +2711,20 @@ import { svDatesFollow } from './199-dates-follow.js';
        that began inside the body is still down, a repaint waits: it runs once,
        just after the click has been delivered. A patchOnly caller is told
        false (its usual "defer" answer) and keeps its own retry. */
-    const _calPress = { down: false, pending: null, timer: 0, wired: false };
+    const _calPress = { down: false, pending: null, after: [], timer: 0, wired: false };
     function _calPressEnd() {
         if (!_calPress.down) return;
         _calPress.down = false;
         clearTimeout(_calPress.timer);
-        setTimeout(_calPressFlush, 0);   // after the click that follows the release
+        setTimeout(() => {   // after the click that follows the release
+            _calPress.after.splice(0).forEach(run => { try { run(); } catch (e) { console.error(e); } });
+            _calPressFlush();
+        }, 0);
     }
+    /* Pressing something under an open caption takes the focus from the caption. Folding it at that moment moved the
+       button from under the pointer, so the release landed elsewhere and the press did nothing (Notes, "Set all to…",
+       Promo). `run` waits for the end of a press on the board; with no press down it runs at once. */
+    function _calAfterPress(run) { if (_calPress.down) _calPress.after.push(run); else run(); }
     function _calPressFlush() {
         if (_calPress.down || !_calPress.pending) return;
         const o = _calPress.pending; _calPress.pending = null;
@@ -2728,7 +2739,9 @@ import { svDatesFollow } from './199-dates-follow.js';
             clearTimeout(_calPress.timer);
             _calPress.timer = setTimeout(_calPressEnd, 2500);   // never hold a repaint for a press that never reports its release
         }, true);
-        ['pointerup', 'pointercancel', 'dragend', 'blur'].forEach(n => (n === 'blur' ? window : document).addEventListener(n, _calPressEnd, true));
+        ['pointerup', 'pointercancel', 'dragend'].forEach(n => document.addEventListener(n, _calPressEnd, true));
+        // The window's own blur only: a box losing the focus to this very press is a blur on its way down through here too.
+        window.addEventListener('blur', e => { if (e.target === window) _calPressEnd(); });
     }
     function _calRenderBody(opts) {
         svNotesStatusSync();   // the video window over the board (198), also while the pointer holds the board's own paint
@@ -3987,7 +4000,8 @@ import { svDatesFollow } from './199-dates-follow.js';
                 ? 'N/A'
                 : stored;
             if (clientHideInProgress && !_CAL_CLIENT_READY_STATES.has(cs)) return '';
-            const slug = _calStatusSlug(cs);
+            // The colour says no more than the words: every step inside the team is "In progress" to a client, in one colour, as on Month (180).
+            const slug = _calStatusSlug(_isClientLink && _calStatusLabel(cs) === 'In progress' ? 'In Progress' : cs);
             const label = COMP_LABELS[c] + ': ' + (out && cs === 'Scheduled' ? 'On trial' : _calCompStatusLabel(p, c, cs));
             return `<span class="cal-review-sub-pill cal-fld-status-${slug}" data-comp-pill="${c}" data-tip="${_calEscAttr(label)}">${_calEsc(label)}</span>`;
         }).join('');
@@ -6121,7 +6135,7 @@ export {
   onCalClientChange, _notifyClientBtnHtml, _calMonthRevealToday,
   _calStaffPhoneActive, _calPhoneClient, _calPhoneSectionHtml, _calProdBtnIconSvg, _calProdBtnTip,
   _calCaptureLiveUi, _calCaptureScroll, _calPatchItemInUse, _calPatchSwap, _calRestoreLiveUi, _calRestoreScroll,
-  _CAL_CLIENT_READY_STATES, _CAL_WEEK_BUFFER, _calAdoptThumbnailFolderMeta, _calBlankPost,
+  _CAL_CLIENT_READY_STATES, _CAL_WEEK_BUFFER, _calAdoptThumbnailFolderMeta, _calAfterPress, _calBlankPost,
   _calChevron, _calClearThumbnailFolderMeta, _calClientCompPillsHtml, _calClientStatusHtml, _calClientHue,
   _calCompStatusLabel, _calCacheBustThumb, _calDeriveThumb, _calDeriveThumbInfo, _calDriveFileId, _calDriveWarnHtml,
   _calFillLookupExisting, _calFmtDateShort, _calFolderOpenUrl, _calFrameOpenUrl, _calIsBlankId,

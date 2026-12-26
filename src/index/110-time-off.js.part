@@ -324,11 +324,12 @@ import { _kasperFallbackToReview, _kasperGotoTab, _kasperSetTabCount, _kasperSta
         // Do not reuse a balance after leaving and returning: a disconnected
         // realtime client must still converge on the server-side kill switch.
         _ptoInvalidateOverviewCaches();
-        _ptoPaint();
+        // Asked together, not one after the other: the server refuses while the switch is off, and an answer that lands
+        // after the switch said off is dropped with the caches (_ptoSetFlagValue).
+        _ptoLoadOverview(true);
         _ptoFetchFlagOnce().then(() => {
             if (typeof currentNav === 'undefined' || currentNav !== 'time-off') return;
-            if (!_ptoEnabled()) { navTo('home'); return; }
-            _ptoLoadOverview(true);
+            if (!_ptoEnabled()) navTo('home');
         });
     }
     async function _ptoLoadOverview(force) {

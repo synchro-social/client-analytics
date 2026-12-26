@@ -2131,7 +2131,9 @@ import { _kasperResolveSubtab, _kasperState } from './305-core-kasper-shared.js'
                 || hashRaw.startsWith('samples/')
                 || hashRaw.startsWith('templates/')
                 // The standalone staff pages have their own APIs and checks.
-                || hashRaw === 'staff-onboarding' || hashRaw === 'client-credentials';
+                || hashRaw === 'staff-onboarding' || hashRaw === 'client-credentials'
+                // Leads (/crm, /leads) too: it reads only crm-leads, and waited 1.3 s for Analytics' numbers and a Google Sheet.
+                || hashRaw === 'leads';
             // DEFAULT LANDING (owner, 2026-09-28): the bare site address opens
             // Today for staff on a new visit. A refresh (history.state) still
             // returns you to the tab you were on, Analytics included; client
@@ -2340,7 +2342,8 @@ import { _kasperResolveSubtab, _kasperState } from './305-core-kasper-shared.js'
                     let seed = hashRaw.slice('templates/'.length);
                     const st = history.state || {};
                     if (st.templatesClient) seed = st.templatesClient;
-                    if (seed) _templatesSetSelected(seed);
+                    // An address with the client's id (/templates/<id>) shows their name at once when it is known.
+                    if (seed) _templatesSetSelected(wlIsAllowedClient(seed) ? wlCanonicalClient(seed) : seed);
                     if (st.templatesTab === 'reels' || st.templatesTab === 'thumbnails') _templatesSetActiveTab(st.templatesTab);
                     navTo('templates', false);
                     const _tplEpoch = _syncviewNavEpoch;
@@ -2368,7 +2371,7 @@ import { _kasperResolveSubtab, _kasperState } from './305-core-kasper-shared.js'
                             dataPromise.catch(err => console.warn('[SyncView] background fetchAll failed', err));
                             return;
                         }
-                        if (key) _kasperState.tab = key;
+                        if (key) _kasperState.tab = _kasperState.addressTab = key;
                     }
                     navTo('kasper', false);
                 } else if (hashRaw === 'time-off') {
@@ -2495,7 +2498,7 @@ import { _kasperResolveSubtab, _kasperState } from './305-core-kasper-shared.js'
             if(hash.startsWith('kasper/') && _kasperUnlocked){
                 const sub=hash.slice('kasper/'.length);
                 const key=await _bootKasperSubtab(sub); if(!_bootOwnsNav())return;
-                if(key) _kasperState.tab=key;
+                if(key) _kasperState.tab=_kasperState.addressTab=key;
                 navTo('kasper',false);return;
             }
             if(hash.startsWith('calendar/')){

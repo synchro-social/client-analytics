@@ -2258,6 +2258,14 @@
       "ci": "representative"
     },
     {
+      "file": "pages-ask-at-once-browser.js",
+      "route": "isolated_browser",
+      "required_for_release": true,
+      "required_inputs": "Installed repository Playwright and Chromium; every backend call answered locally, no hosted credentials and no live data. Checks that Leads is drawn, on a first open and after a refresh, while Analytics' numbers and the Google Sheet never answer; that Time Off asks for its data without waiting for its switch a second time and leaves when the switch says off; and that Post reads its switch once, while the staff check is still out.",
+      "reproduce": "node test/pages-ask-at-once-browser.js (after repository Playwright/Chromium setup)",
+      "ci": "representative"
+    },
+    {
       "file": "calls-ask-once-browser.js",
       "route": "isolated_browser",
       "required_for_release": true,
@@ -2279,6 +2287,22 @@
       "required_for_release": true,
       "required_inputs": "Installed repository Playwright and Chromium; every backend call answered locally, fictional test client and cards, no hosted credentials. A card's day picker starts on Monday and marks each day that has other posts, in dots and in words, while another picker is unchanged; a card with words left in the Notes box says Not sent yet at every card size without getting higher, and stops saying it when they go.",
       "reproduce": "node test/calendar-day-picker-and-unsent-note-browser.js (after repository Playwright/Chromium setup)",
+      "ci": "representative"
+    },
+    {
+      "file": "everyday-basics-browser.js",
+      "route": "isolated_browser",
+      "required_for_release": true,
+      "required_inputs": "Installed repository Playwright and Chromium; every backend call answered locally, invented client, team, posts, tasks, clients and leads, no hosted credentials. Every main page opens with no page error, is not wider than the window, has no control out of reach, under another one or with its words cut, and answers a real mouse wheel, at 1920x1080, 1440x900, 1366x768 and 1366x650; the Sheet's cards slide sideways; the top bar's tabs, Back, Forward, refresh and seven tabs in a hurry.",
+      "reproduce": "node test/everyday-basics-browser.js (after repository Playwright/Chromium setup)",
+      "ci": "representative"
+    },
+    {
+      "file": "calendar-press-after-caption-browser.js",
+      "route": "isolated_browser",
+      "required_for_release": true,
+      "required_inputs": "Installed repository Playwright and Chromium; every backend call answered locally, fictional test client and cards, no hosted credentials. After writing in a long open caption one press is enough on Set all, a status, Show less, the next card's menu and Notes, and the caption folds afterwards; the wheel slides the cards when only empty pixels under them do not fit the window, and moves the page when the cards themselves do not.",
+      "reproduce": "node test/calendar-press-after-caption-browser.js (after repository Playwright/Chromium setup)",
       "ci": "representative"
     },
     {
@@ -2391,6 +2415,14 @@
       "required_for_release": true,
       "required_inputs": "Installed repository Playwright and Chromium; every backend call answered locally, fictional test client and cards, no hosted credentials. Undo of several posts at once, pressed without internet or while the save it undoes is lost on the way, leaves the posts as they were before the change, on the server and on screen.",
       "reproduce": "node test/pick-several-undo-bad-line-browser.js (after repository Playwright/Chromium setup)",
+      "ci": "representative"
+    },
+    {
+      "file": "hidden-numbers-and-kept-edits-browser.js",
+      "route": "isolated_browser",
+      "required_for_release": true,
+      "required_inputs": "Installed repository Playwright and Chromium; every backend call answered locally, invented people and clients, no hosted credentials. While Analytics is hidden staff pages load the client list without the numbers; Templates opened by a client id shows the name; typed changes on a client profile survive a refresh; Post names the network that is open.",
+      "reproduce": "node test/hidden-numbers-and-kept-edits-browser.js (after repository Playwright/Chromium setup)",
       "ci": "representative"
     },
     {

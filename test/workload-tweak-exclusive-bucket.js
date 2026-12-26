@@ -81,6 +81,8 @@ const wlCarriedDate = compile('wlCarriedDate', {
   wlWorkloadTodayISO: () => '2026-07-15',
 });
 const wlAutoPlanDate = compile('wlAutoPlanDate', {
+  wlIsWorkingDay,
+  wlAddWorkingDays,
   wlSubWorkingDays,
   wlWorkloadTodayISO: () => '2026-07-15',
 });

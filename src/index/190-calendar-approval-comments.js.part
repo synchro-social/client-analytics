@@ -4181,7 +4181,7 @@ import { svWhoPaint } from './199-who-has-it.js';
                 <span class="cal-cm-audience-cap">This is a…</span>
                 <div class="cal-cm-aud-seg">
                     <button type="button" class="cal-cm-aud-btn${!_calComposeIsTweak ? ' is-active' : ''}" data-tweak="0" onclick="_calSetComposeIsTweak(false)" data-tip="Ask or comment. This doesn’t change the status.">Comment</button>
-                    <button type="button" class="cal-cm-aud-btn${_calComposeIsTweak ? ' is-active' : ''}" data-tweak="1" onclick="_calSetComposeIsTweak(true)" data-tip="Ask for tweaks. Moves the card to Tweaks Needed.">Request a change</button>
+                    <button type="button" class="cal-cm-aud-btn${_calComposeIsTweak ? ' is-active' : ''}" data-tweak="1" onclick="_calSetComposeIsTweak(true)" data-tip="Your team makes the change and sends it back to you.">Request a change</button>
                 </div>
             </div>`
             : '';
@@ -5198,7 +5198,7 @@ function _calCaptionEditBodyHtml(c) {
         svCalNotesStep, svCardNotesIntent
     });
 export {
-  _calAskChange,
+  _calStaffNameById, _calAskChange,
   closeCalComments, closeCalPreview, _calPreviewBarHtml, _calPreviewSync, _calPreviewTile, openCalComments, svCalReviewApproveKeeping, svCalResolveVersionTweaks,
   _CAL_LOCK_ICO, _calOpenCommentCount, _calCommentSendPending, _calFindCompForCommentId,
   CAL_REPLY_DRAFT_MAX, REVIEW_APPROVE_DRAFT_TITLE, _calApplyAutoStatus, _calApprovalBadgeCount,

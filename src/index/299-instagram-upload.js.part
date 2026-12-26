@@ -1280,7 +1280,7 @@ import { SV_POSTFORME_URL, svCardAlreadyOut, svCardPostCancelled, svCardPostPick
         if (c.mode === 'image' && c.blob) return c.source === 'calendar' ? 'Calendar thumbnail' : 'Uploaded image';
         if (c.mode === 'image' && c.remoteUrl) return "The card's thumbnail";
         if (c.mode === 'frame' && c.frameMs > 0) return 'Video frame at ' + (c.frameMs / 1000).toFixed(1) + ' s';
-        return (_igNet() === 'linkedin' ? 'LinkedIn' : 'Instagram') + ' picks the first frame';
+        return IG_NET_LABEL[_igNet()] + ' picks the first frame';
     }
     function _igCoverCardHtml() {
         const c = _igCover(), cards = _igCalendarCards(igState.client), off = igState.submitting ? 'disabled' : '';
@@ -1316,7 +1316,7 @@ import { SV_POSTFORME_URL, svCardAlreadyOut, svCardPostCancelled, svCardPostPick
         const url = _igCoverPreviewUrl();
         host.innerHTML = `<div class="tk-card" id="igPreviewCard"><h3>Preview <span class="tk-card-hint">${_igEsc(_igCoverSummary())}</span></h3>
             <div style="width:180px;max-width:100%;aspect-ratio:9/16;margin:0 auto;border-radius:12px;overflow:hidden;background:var(--bg);display:grid;place-items:center">
-                ${url ? `<img id="igPreviewImg" src="${_igEsc(url)}" alt="Cover preview" style="width:100%;height:100%;object-fit:cover">` : '<span class="tk-step-note" style="text-align:center;padding:10px">No cover chosen. ' + (_igNet() === 'linkedin' ? 'LinkedIn' : 'Instagram') + ' will use the first frame of the video.</span>'}
+                ${url ? `<img id="igPreviewImg" src="${_igEsc(url)}" alt="Cover preview" style="width:100%;height:100%;object-fit:cover">` : '<span class="tk-step-note" style="text-align:center;padding:10px">No cover chosen. ' + IG_NET_LABEL[_igNet()] + ' will use the first frame of the video.</span>'}
             </div>
             ${igState.title.trim() ? `<div class="tk-queue-title" style="margin-top:10px">${_igEsc(igState.title.trim().slice(0, 140))}</div>` : ''}
         </div>`;

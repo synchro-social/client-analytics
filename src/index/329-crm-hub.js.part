@@ -411,7 +411,7 @@ import { _calEsc, _calEscAttr } from './131-core-html.js';
         function chrome() {
             if (one) {
                 const months = Math.round(((one.left == null ? one.to : one.left) - one.from) / 30.4), long = months < 1 ? 'under a month' : months + (months === 1 ? ' month' : ' months');
-                const line = [one.current && one.manager ? 'With ' + one.manager : '', one.unknown ? 'from ' + hubFull(one.from) + ', leaving date not known' : one.soon ? 'starting soon' : one.current ? long + ' with us' : long + ', left ' + (one.toKnown ? '' : 'around ') + hubFull(one.left), one.package].filter(Boolean).join(', ');
+                const line = [one.current && one.manager ? 'With ' + one.manager : '', one.unknown ? 'from ' + hubFull(one.from) + ', leaving date not known' : one.soon ? 'starting soon' : one.current ? long + ' with us' : long + ', left ' + (one.toKnown ? '' : 'around ') + hubFull(one.left), one.package].filter(Boolean).join(', ').replace(/^[a-z]/, c => c.toUpperCase());
                 // Where the rest about them is: who they were as a lead, and their work in SyncView.
                 const lead = D.leads.find(l => l.client === one.key);
                 const more = (lead ? '<button type="button" class="crm-link" data-hub-person="' + _calEscAttr(lead.id) + '">Open their page</button>' : '') + (one.slug ? '<a class="crm-link" href="/#calendar/' + encodeURIComponent(one.slug) + '" target="_blank" rel="noopener noreferrer">Open their calendar</a>' : '');

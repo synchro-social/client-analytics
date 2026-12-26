@@ -709,6 +709,10 @@ import { _svWait } from './133-core-loading-skeletons.js';
         _hpState.actionMessage = '';
         _hpPaint();
         _hpLoadDetail(clean, true);
+        // Picked far down the list, the application used to open with its name above the screen: only its last lines
+        // and the invite button showed. Its top is brought into view.
+        const pane = document.querySelector('.hp-detail');
+        if (pane && pane.getBoundingClientRect().top < 0) pane.scrollIntoView({ block: 'start' });
     }
     async function _hpLoadDetail(id, force) {
         const clean = _hpApplicationId(id || _hpState.selectedId);

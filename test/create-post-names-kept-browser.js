@@ -153,6 +153,9 @@ async function start(browser, origin, surface) {
     const video = t.creates[0].items.find(i => i.team === 'video');
     expect(video.unassigned === true && video.name === 'Beta hook', 'C4: the create carries what the window showed');
     expect(await until(() => t.page.evaluate(() => !document.getElementById('calNativePostOverlay')), 15000), 'C4: and it is made');
+    // Without its client the card's link to its work counts as another client's: opening Notes took the two SyncLinear buttons away.
+    const owner = await t.page.evaluate(() => calState.posts.filter(p => p.video_deliverable_id).map(p => p.client || ''));
+    expect(owner.length === 1 && owner[0] === SLUG, 'C4: the new card knows its client (' + owner.join('|') + ')');
     await t.open();
     expect((await t.names()).every(n => !n) && await t.who('video') === usual, 'C4: a made post leaves neither name nor choice behind');
     await t.done('C4');

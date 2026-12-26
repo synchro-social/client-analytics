@@ -1025,8 +1025,8 @@ import { WL_FILTERS_KEY, wlState } from './066-core-workload-state.js';
       /* Selectable pick under each preview (Standard / +Highlight): a radio dot that fills. */
       .ob-stp-pick{ display:inline-flex; align-items:center; gap:6px; cursor:pointer; font-size:0.74rem; font-weight:600; color:var(--text-secondary); user-select:none; }
       .ob-stp-pick input{ position:absolute; opacity:0; width:0; height:0; }
-      .ob-stp-dot{ flex-shrink:0; width:15px; height:15px; border-radius:50%; border:1.7px solid var(--border); position:relative; transition:all 0.12s; }
-      .ob-stp-pick:hover .ob-stp-dot{ border-color:var(--text-muted); }
+      .ob-stp-dot{ flex-shrink:0; width:15px; height:15px; border-radius:50%; border:1.7px solid var(--text-muted); position:relative; transition:all 0.12s; }
+      .ob-stp-pick:hover .ob-stp-dot{ border-color:var(--text-primary); }
       .ob-stp-pick input:checked + .ob-stp-dot{ border-color:var(--ob-accent); }
       .ob-stp-pick input:checked + .ob-stp-dot::after{ content:''; position:absolute; inset:3px; border-radius:50%; background:var(--ob-accent); }
       .ob-stp-pick input:checked ~ .ob-stp-pk-txt{ color:var(--ob-accent); }
