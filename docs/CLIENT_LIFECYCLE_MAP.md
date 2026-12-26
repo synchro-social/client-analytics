@@ -282,7 +282,8 @@ do not safely implement it:
 > unique gate job, joined completion receipt, error workflow, or reconciler. Provider-native
 > verification/correlation plus one atomic idempotent gate and resumable email job are mandatory.
 
-**Onboarding email** (Normal Client / AI Client — Send Onboarding Email):
+**Onboarding email** (Normal Client / AI Client — Send Onboarding Email), sent from
+house@synchrosocial.com since 2026-12-26 (before: hello@):
 subject *"Synchro Social X {first_name} — doesn't that sound magnetic?"*,
 CTA → `synchrosocial.com/onboarding` (normal) or
 `synchrosocial.com/ai_onboarding` (AI). Sets `onboarding_sent=true` and
@@ -637,11 +638,10 @@ new-booking alerts only (§2).
 **External services**: iClosed (booking + webhooks), eSignatures.com
 (contracts), Stripe (payment links + invoice webhook — **being replaced by
 Commas/FanBasis, §14**), Roam, Telegram, Gmail (all client
-email, sender name "Synchro Social", **all sent from
-hello@synchrosocial.com** — every email workflow consolidated onto the one
-"Hello email" n8n credential on 2026-07-17; the old "House gmail"
-(house@synchrosocial.com) credential is now used only by inactive/legacy
-workflows),
+email, sender name "Synchro Social", **sent from
+hello@synchrosocial.com** through the "Hello email" n8n credential since
+2026-07-17, **except the onboarding email, which goes out from
+house@synchrosocial.com** through "House gmail" since 2026-12-26),
 Google Drive/Docs, Sandcastles (content research), Post For Me +
 TikTok API (auto-posting), Wistia/YouTube (site videos), Meta Pixel/CAPI,
 Apify + Replicate + Gemini + Anthropic + OpenAI Whisper (metrics + AI
@@ -849,7 +849,8 @@ table are all slated to become automated/Supabase-native.
     *SyncView — Error Alerts → DM Sidney*, so any future send failure DMs
     Sidney on Slack within seconds instead of failing silently. If the Hello
     password is ever changed, reconnect the "Hello email" credential in n8n
-    (Credentials → Hello email → Reconnect).
+    (Credentials → Hello email → Reconnect). Since 2026-12-26 the onboarding email is on the
+    "House gmail" credential again (owner's choice): after a house@ password change, reconnect that one too.
     ⚠️ **Planned regression:** the booking-recovery emails (§2b) are due to
     move to Kasper's own mailbox. That re-splits the credential surface, so
     his credential must carry the same **Error Workflow** or a password
