@@ -10060,7 +10060,8 @@ button.fv-ask-w { cursor: text; }
 .prod-rules-in { display: none; }
 /* A link that works says nothing; only a real problem is written next to it. */
 .prod-asset-row:not(.trl-prod-v, .trl-prod-row) > .prod-asset-state:is([data-state="available"], [data-state="unverified"], [data-state="missing"]) { display: none; }
-.prod-asset-row:not(.trl-prod-v, .trl-prod-row) { grid-template-columns: minmax(125px, .6fr) minmax(150px, 1.6fr) auto 42px; }
+/* The first column is a share of the whole row, so an "Expired" tag at the end of one row can't pull its link out of line with the others. */
+.prod-asset-row:not(.trl-prod-v, .trl-prod-row) { grid-template-columns: max(125px, 27.27% - 20px) minmax(150px, 1fr) auto 42px; }
 .prod-asset-row:not(.trl-prod-v, .trl-prod-row) > .prod-asset-edit { grid-column: 4; }
 @media (max-width: 900px) { .prod-rules-in { display: block; margin: 0 0 18px; } }
 @media (max-width: 600px) {

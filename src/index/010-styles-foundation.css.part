@@ -3560,7 +3560,7 @@
         .prod-label-pop { width: min(330px, calc(100vw - 20px)); max-height: min(460px, calc(100vh - 24px)); overflow: hidden; }
         .prod-label-pop .prod-pop-list { max-height: 350px; overflow: auto; }
         .prod-label-option { width: 100%; min-height: 36px; border: 0; border-radius: 6px; background: transparent; color: var(--prod-strong); display: grid; grid-template-columns: 16px 10px minmax(0, 1fr); align-items: center; gap: 8px; padding: 6px 8px; font: inherit; text-align: left; cursor: pointer; }
-        .prod-label-option:hover, .prod-label-option:focus-visible { background: var(--prod-menu-hover); outline: 0; }
+        .prod-label-option:hover, .prod-label-option:focus-visible, .prod-label-option.sel { background: var(--prod-menu-hover); outline: 0; }
         .prod-label-option[aria-disabled="true"] { cursor: default; }
         .prod-label-check { width: 14px; height: 14px; border: 1.5px solid var(--prod-faint); border-radius: 4px; background: var(--prod-surface); box-sizing: border-box; display: grid; place-items: center; }
         .prod-label-check[aria-checked="true"] { border-color: var(--prod-accent); background: var(--prod-accent); }
