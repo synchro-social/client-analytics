@@ -2243,6 +2243,14 @@
       "ci": "representative"
     },
     {
+      "file": "calendar-day-picker-and-unsent-note-browser.js",
+      "route": "isolated_browser",
+      "required_for_release": true,
+      "required_inputs": "Installed repository Playwright and Chromium; every backend call answered locally, fictional test client and cards, no hosted credentials. A card's day picker starts on Monday and marks each day that has other posts, in dots and in words, while another picker is unchanged; a card with words left in the Notes box says Not sent yet at every card size without getting higher, and stops saying it when they go.",
+      "reproduce": "node test/calendar-day-picker-and-unsent-note-browser.js (after repository Playwright/Chromium setup)",
+      "ci": "representative"
+    },
+    {
       "file": "calendar-sheet-return-browser.js",
       "route": "isolated_browser",
       "required_for_release": true,

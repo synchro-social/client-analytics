@@ -228,6 +228,8 @@ const CORS = { 'access-control-allow-origin': '*' };
     await page.click('#pickFirstBtn');
     await page.waitForSelector('.dp-popup .dp-day');
     ok(await page.evaluate(() => !!document.querySelector('.pick-menu')), 'days: the calendar opens over the menu, which stays');
+    // The last day of next month: late in a month, this month's last day put a card on the day it already had, and only two moved.
+    await page.click('.dp-popup [data-dp-nav="1"]');
     const day = await page.evaluate(() => { const d = [...document.querySelectorAll('.dp-popup .dp-day:not(.is-out)')].pop(); d.click(); return d.getAttribute('data-dp-day'); });
     await sleep(300);
     const rows = await page.evaluate(() => [...document.querySelectorAll('.pick-row')].map((b) => b.innerText.replace(/\s+/g, ' ')));

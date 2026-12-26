@@ -2146,6 +2146,9 @@
             display: inline-flex; align-items: center; justify-content: center;
             transition: background 0.12s, color 0.12s; }
         .dp-day:hover { background: var(--bg); }
+        .dp-day:has(.dp-posts) { position: relative; }
+        .dp-posts { position: absolute; left: 0; right: 0; bottom: 4px; display: flex; justify-content: center; gap: 3px; pointer-events: none; }
+        .dp-posts i { width: 4px; height: 4px; border-radius: 2px; background: currentColor; opacity: 0.6; }
         .dp-day:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 1px; }
         .dp-day:disabled { color: var(--text-muted); opacity: 0.24; cursor: not-allowed; background: transparent; }
         .dp-day.is-out { color: var(--text-secondary); opacity: 1; }
@@ -4026,6 +4029,7 @@
         .cal-comments-btn:hover svg { opacity: 1; }
         .cal-comments-btn .cal-comments-label { letter-spacing: 0; }
         .cal-comments-btn .cal-comments-count { display: none; }
+        .cal-note-waits { color: var(--sv-fg-b45309); font-weight: 600; white-space: nowrap; }
         /* Unread-replies dot — a new message the viewer hasn't opened yet. */
         .cal-comments-dot { display: inline-block; width: 7px; height: 7px; border-radius: 99px;
             background: var(--cal-notes-dot-bg); box-shadow: 0 0 0 2px var(--cal-notes-dot-ring), 0 0 0 4px var(--cal-notes-dot-glow); flex-shrink: 0; }
