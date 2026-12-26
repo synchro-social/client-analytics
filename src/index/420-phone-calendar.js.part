@@ -85,7 +85,10 @@ import { svpPickFirst } from './450-phone-menu.js';
         // The post a link names, while the app still looks for it: never another one first.
         const link = _calFocusRequest?.cardId && wlNormalizeClient(_calFocusRequest.client) === wlNormalizeClient(C.client) ? String(_calFocusRequest.cardId) : '';
         if (link && link !== S.link) { S.link = link; S.touched = false; }
-        svpHead(C.client || (_calPendingDeepLink ? window.svpEarly.who() : 'Pick a client'), true);
+        // A link to a client this phone does not know waits for the list of clients. Not for ever: after a while the person can choose.
+        if (C.client || !_calPendingDeepLink) S.ask = null; else if (S.ask?.for !== _calPendingDeepLink) { S.ask = { for: _calPendingDeepLink, by: performance.now() + 6000 }; setTimeout(() => { if (svpHere() === 'calendar') svpCalPaint(); }, 6050); }
+        const seek = !!S.ask && performance.now() < S.ask.by;
+        svpHead(C.client || (seek ? window.svpEarly.who() : 'Pick a client'), true);
         if (S.client !== C.client) {
             S.soft = S.client ? 1 : 0; S.client = C.client; S.fresh = true; S.touched = false; S.link = link;
             // The strip that stood here before the app did (030): the same cards go on, on the same post.
@@ -104,7 +107,7 @@ import { svpPickFirst } from './450-phone-menu.js';
         if (soft === 1 && wait) { S.soft = 2; svpSoft(come, undefined, 160, { delay: 150 }); }
         else if (soft && !wait) { S.soft = 0; svpSoft(come, soft === 2 ? { opacity: .4 } : { transform: 'translateY(8px)' }, 200); }
         if (S.tab !== 'sheet') { svpMonthPaint(S.tab, wait); return; }
-        if (!C.client) return _svpCalSay(!_calPendingDeepLink ? svpPickFirst() : window.svpEarly.live() ? '' : window.svpCalSkel());
+        if (!C.client) return _svpCalSay(!seek ? svpPickFirst() : window.svpEarly.live() ? '' : window.svpCalSkel());
         if (wait) return _svpCalSay(window.svpEarly.live() ? '' : window.svpCalSkel());
         if (!list.length) window.svpEarly.stop();
         if (!list.length) return _svpCalSay(C.error ? `<div class="svp-say"><b>The posts did not open</b>${navigator.onLine === false ? 'You have no internet.' : 'Check your internet, then try again.'}<button type="button" class="svp-main1" data-again>Try again</button></div>` : '<div class="svp-say"><b>No posts yet</b>New posts of this client show up here.</div>');

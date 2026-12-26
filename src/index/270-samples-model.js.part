@@ -20,7 +20,7 @@ import { _calCompLinked, _calPillDisplayStatus } from './130-calendar-model-cach
 import { _calEsc, _calEscAttr, _jsAttrArg } from './131-core-html.js';
 import { svTypedKeep, svTypedResume, svTypedStatusRefused } from './137-core-typed-boxes.js';
 import { _calLoaderHtml, _svLoadingSkeletonHtml } from './133-core-loading-skeletons.js';
-import { _calGetPins, _calLinkKey, _calMapLinearStatusStrict, _calSavePins } from './134-calendar-prefs-mount.js';
+import { _calGetPins, _calLinkKey, _calMapLinearStatusStrict, _calSavePins, svClientNotFound } from './134-calendar-prefs-mount.js';
 import {
   URGENT_EDITOR_NEEDS_NATIVE, _calApplyUrgentButtonState, _calBuildKasperUrgentPatch,
   _calBuildUrgentPatch, _calKasperReviewUrl, _calUrgentButtonHtml, _calUrgentSlackDispatch,
@@ -622,7 +622,7 @@ import { svWhoName } from './199-who-has-it.js';
         if (!pending || currentNav !== 'sample-reviews' || sxrState.embedded) return;
         const match = wlClientAtAddress(pending.slug);
         if (!match) {
-            if (globalThis.svPhoneNew?.()) showNotify('This client was not found', 'Check the link, or choose a client.');
+            if (globalThis.svPhoneNew?.()) svClientNotFound();
             else showNotify('Sample link not opened', 'That link points at a client this tab does not know yet. Reload and try the link again.');
             const pins = _sxrGetPins();
             if (pins.length) onSxrClientChange(pins[0]); else _sxrRenderBody();

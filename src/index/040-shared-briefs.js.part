@@ -1276,6 +1276,8 @@ import { _svLoadingSkeletonHtml, _svWait } from './133-core-loading-skeletons.js
        queued copy is dropped. */
     let _analyticsPendingExtras = null;
     let _analyticsExtrasApplied = false;
+    let _clientListRead = false;   // the list of clients itself was read, not this browser's older copy of it
+    function svClientListRead(){ return _clientListRead; }
     let _analyticsLiveEssentials = false;   // set when fresh sheet texts are applied
     let _analyticsCachedAt = 0;             // saved-copy time while its numbers are on screen
     function _analyticsApplySnapshot(c, publicClients){
@@ -1813,6 +1815,7 @@ import { _svLoadingSkeletonHtml, _svWait } from './133-core-loading-skeletons.js
             if(clientEntryRun&&!_syncviewClientEntryRunCurrent(clientEntryRun))throw _syncviewStaleClientEntryError();
             _analyticsLiveEssentials = true;
             _applyEssentialRows(mirror.ess.metrics, mirror.ess.clients);
+            _clientListRead = true;
             return;   // a client link never saves a copy
         }
         const staff=clientEntryRun?null:await _analyticsStaffMirrorRead('overview');
@@ -1820,6 +1823,7 @@ import { _svLoadingSkeletonHtml, _svWait } from './133-core-loading-skeletons.js
             _analyticsLiveEssentials = true;
             const publicClientRows = _applyEssentialTexts(staff.metrics, staff.clients);
             _analyticsCacheWrite({ metrics: staff.metrics, clients: publicClientRows });
+            _clientListRead = true;
             return;
         }
         const requestOpts=clientEntryRun?{signal:clientEntryRun.signal}:undefined;
@@ -1828,6 +1832,7 @@ import { _svLoadingSkeletonHtml, _svWait } from './133-core-loading-skeletons.js
             // Staff: the database answer, else this browser's saved copy of it.
             // A client link: its own row from the database, nothing else.
             let clients=clientEntryRun?(mirror&&mirror.clients):(staff&&staff.clients);
+            const live=!!clients;
             if(!clients&&!clientEntryRun){const saved=_analyticsCacheRead();clients=saved&&Array.isArray(saved.clients)&&saved.clients.length?saved.clients:null;}
             if(!clients)throw new Error('analytics_roster_unavailable');
             // The staff response already supplied the complete client list. A desktop review
@@ -1848,6 +1853,7 @@ import { _svLoadingSkeletonHtml, _svWait } from './133-core-loading-skeletons.js
             _analyticsLiveEssentials = true;
             const publicClientRows = _applyEssentialTexts(metricsText, clients);
             if(!clientEntryRun)_analyticsCacheWrite({ metrics: metricsText, clients: publicClientRows });
+            _clientListRead=live;
             return;
         }
         const [mr,cr]=await Promise.all([fetch(METRICS_URL,requestOpts),svFetchRetryOnce(CLIENTS_URL,requestOpts)]);
@@ -1857,6 +1863,7 @@ import { _svLoadingSkeletonHtml, _svWait } from './133-core-loading-skeletons.js
         _analyticsLiveEssentials = true;
         const publicClientRows = _applyEssentialTexts(metricsText, clientsText);
         _analyticsCacheWrite({ metrics: metricsText, clients: publicClientRows });
+        _clientListRead = true;
     }
     function _syncviewClientEssentials(clientEntryRun){
         const cur=_clientEssentialsLoad;
@@ -2380,7 +2387,7 @@ import { _svLoadingSkeletonHtml, _svWait } from './133-core-loading-skeletons.js
         toggleSyncViewStatusPalette, toggleSyncViewTheme
     });
 export {
-  svEssentialsNow, svFetchRetryOnce, ANALYTICS_CACHE_KEY, CONTENT_SUMMARY_WEBHOOK, FILMING_PLANS_EF_URL, FILMING_PLAN_TABS_URL, ICON,
+  svClientListRead, svEssentialsNow, svFetchRetryOnce, ANALYTICS_CACHE_KEY, CONTENT_SUMMARY_WEBHOOK, FILMING_PLANS_EF_URL, FILMING_PLAN_TABS_URL, ICON,
   SHEET_ID, TIKTOK_FORM_KEY, TIKTOK_HIDDEN_KEY, TIKTOK_LEGACY_MAX_BYTES, TIKTOK_MAX_BYTES,
   TIKTOK_MAX_PHOTOS, TIKTOK_OPTIMISTIC_TTL_MS, TIKTOK_PENDING_KEY, TIKTOK_PHOTO_MAX_BYTES,
   TIKTOK_QUEUE_CACHE_KEY, TIKTOK_UPLOADS_LIST_URL, TIKTOK_UPLOAD_CANCEL_URL,

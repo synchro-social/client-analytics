@@ -37,7 +37,7 @@ import { _calFlushCardSave } from './170-calendar-links-status.js';
 import { COMP_LABELS, _kasperHasUnreadReply, _kasperMarkSeenAt } from './180-calendar-native-post-media.js';
 import { REVIEW_APPROVE_DRAFT_TITLE, _calMergeCommentLists, _calStringifyComments } from './190-calendar-approval-comments.js';
 import {
-  CAL_CARD_JOBS_KEY, _calCardJobsRead, _linearIntakeJobId, _linearIntakeRead,
+  CAL_CARD_JOBS_KEY, _calCardJobsRead, _linearIntakeHandOver, _linearIntakeJobId, _linearIntakeRead,
   _linearRefreshSavedBox, _linearResumeSubmissionHold, _linearSentNews, _resumeNativeIntakeJob,
   _resumePendingCalCardJobs
 } from './200-intake-data-startup.js';
@@ -1054,9 +1054,11 @@ import { svRsKasperOn } from './188-review-stage-switch.js';
             }
             _writeUiExpireV1Caches();
             if (!_writeUiLegacyResumeOwnerCurrent(owner)) return { deferred: true };
-            const nativeIntakeResume = _linearIntakeRead()
+            const resumeIntake = () => _linearIntakeRead()
                 ? _resumeNativeIntakeJob(reason || 'resume').catch(() => {})
                 : Promise.resolve();
+            const handOver = typeof _linearIntakeHandOver === 'function' ? _linearIntakeHandOver() : null;   // the work of whoever is signed in now
+            const nativeIntakeResume = handOver ? handOver.catch(() => {}).then(resumeIntake) : resumeIntake();
             const linearQueueResume = Promise.all([
                 calendarHasOwnedDebt ? _linearOutboxFlush(owner) : Promise.resolve(),
                 sxrHasOwnedDebt ? _sxrLinearOutboxFlush(owner) : Promise.resolve()

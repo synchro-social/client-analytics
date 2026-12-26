@@ -1,4 +1,4 @@
-import { linearClientRows, showNotify, showToast, svBusyText } from './040-shared-briefs.js';
+import { hideToast, linearClientRows, showNotify, showToast, svBusyText } from './040-shared-briefs.js';
 import { renderPins } from './050-market-briefs.js';
 import {
   LAST_LINK_KEY, LINEAR_DEFAULT_VIDEO_COUNT, LINEAR_FORM_KEY, LINEAR_INTAKE_HOLD_KEY,
@@ -16,7 +16,7 @@ import {
 } from './092-core-submit-form-navigation.js';
 import {
   CAL_SUPABASE_ANON_KEY, CAL_SUPABASE_URL, _syncviewRequireStaffIdentity,
-  _svExplainLabel, _syncviewStaffIdentityForHeaders, _syncviewStaffRoleValue
+  _svExplainLabel, _syncviewStaffIdentityForHeaders, _syncviewStaffIdentityLoad, _syncviewStaffRoleValue
 } from './100-onboarding-staff-controls.js';
 import {
   _calUpsertFetch, _syncviewEfHeaders, _writeUiQueueDiagnostic, _writeUiRecordFailure,
@@ -104,6 +104,7 @@ import { _kasperCalCachePrune } from './305-core-kasper-shared.js';
 
     function renderLinearView() {
         const sentWords = _linearSentDraw();
+        _linearDrawnFor = _linearWho();
         const saved = loadLinearForm();
         const heldSubmission = _linearSubmissionHoldRead();
         const savedClient = saved.client || '';
@@ -116,7 +117,7 @@ import { _kasperCalCachePrune } from './305-core-kasper-shared.js';
         const onPhone = !!(window.svIsStaffPhone && window.svIsStaffPhone());
         const hasContent = _linearVideoHasContent;
         let savedVideoCount = saved.videos?.length || (onPhone ? 1 : LINEAR_DEFAULT_VIDEO_COUNT);
-        if (onPhone && saved.videos?.length) {
+        if (onPhone && saved.videos?.length && !(_linearSentOn() && _linearSentRead().form)) {   // what was sent keeps its number of videos
             let last = 0;
             saved.videos.forEach((v, i) => { if (hasContent(v)) last = i + 1; });
             savedVideoCount = Math.max(last, 1);
@@ -168,6 +169,7 @@ import { _kasperCalCachePrune } from './305-core-kasper-shared.js';
                 <input class="uf-copy-field" id="ufCopyField" type="text" readonly hidden aria-label="Client upload link">
             </header>`;
 
+        const going = !!_linearGoing;
         return `<div class="linear-view uf${isLink ? ' uf-link' : ''}">
             ${successBanner}
             <div id="linearSavedSlot">${_linearSavedBoxHtml()}</div>
@@ -234,7 +236,7 @@ import { _kasperCalCachePrune } from './305-core-kasper-shared.js';
                         <span class="uf-switch-label">${_linearHelpLabel('thumb', 'Make a thumbnail too')}</span>
                     </label>
                     <div class="linear-submit-btns">
-                        <button class="linear-submit-btn linear-submit-primary" id="linearSubmitBtn" type="button" onclick="submitLinearUpload()"><span class="linear-submit-primary-label">Create deliverables</span></button>
+                        <button class="linear-submit-btn linear-submit-primary" id="linearSubmitBtn" type="button" onclick="submitLinearUpload()"${going ? ' disabled' : ''}><span class="linear-submit-primary-label">${going ? 'Submitting…' : 'Create deliverables'}</span></button>
                     </div>
                 </div>
                 <div class="linear-status" id="linearStatus">${sentWords}</div>
@@ -519,6 +521,10 @@ import { _kasperCalCachePrune } from './305-core-kasper-shared.js';
     const NATIVE_INTAKE_SENT_KEY = 'syncview_native_intake_sent_v1';
     const _linearSentSeen = new Set();
     let _linearSentFormId = '';
+    /* The number of the Submit form's work while it is on its way: a page drawn again says so too. */
+    let _linearGoing = '';
+    let _linearDrawnFor = '';   // whose form the page shows
+    const _linearWho = () => { const identity = _syncviewStaffIdentityLoad(); return String(identity && identity.member && identity.member.id || ''); };
     function _linearSentOn() { return (typeof _isIntake !== 'undefined' && !!_isIntake) || !!globalThis.svPhoneNew?.(); }
     function _linearSentRead() {
         let kept = null;
@@ -535,15 +541,13 @@ import { _kasperCalCachePrune } from './305-core-kasper-shared.js';
         if (row) { Object.assign(row, change); _linearSentWrite(kept); }
     }
     function _linearSentFormIs(id) { const kept = _linearSentRead(); if (kept.form !== id) { kept.form = id; _linearSentWrite(kept); } }
-    /* A mark of what was asked for. Empty blocks at the end of the Submit form are not drawn again on a phone, so they do not
-       count when `short`; what the page works out itself (title, due dates, filming plan) never does. */
-    function _linearSentMark(surface, client, mode, form, short) {
+    /* A mark of what was asked for. What the page works out itself (title, due dates, filming plan) does not count. */
+    function _linearSentMark(surface, client, mode, form) {
         let asked = form;
         if (surface === 'submission') {
             if (!form || !Array.isArray(form.videos)) return '';
             const trim = value => String(value || '').trim();
             const videos = form.videos.map(v => [trim(v.main_cam), trim(v.side_cam), trim(v.audio), trim(v.notes)]);
-            while (short && videos.length > 1 && !videos[videos.length - 1].join('')) videos.pop();
             asked = JSON.stringify([mode === 'video' ? 'video' : 'both', trim(form.client), trim(form.generalDrive), trim(form.notes), videos]);
         }
         if (!asked) return '';
@@ -562,7 +566,7 @@ import { _kasperCalCachePrune } from './305-core-kasper-shared.js';
         kept.rows = kept.rows.filter(row => row.id !== payload.request_id);
         kept.rows.push({
             id: payload.request_id, at: Date.now(), surface, client,
-            mark: _linearSentMark(surface, client, context.mode, asked), short: _linearSentMark(surface, client, context.mode, asked, true),
+            mark: _linearSentMark(surface, client, context.mode, asked),
             told: !by || NATIVE_INTAKE_EXPLICIT_REASONS.indexOf(by) >= 0,
             result: {
                 ok: true, native_committed: true, mirror_pending: result.mirror_pending === true,
@@ -575,8 +579,7 @@ import { _kasperCalCachePrune } from './305-core-kasper-shared.js';
     }
     function _linearSentSame(row, surface, client, mode, asked) {
         if (row.surface !== surface || row.client !== client || !row.mark) return false;
-        const mark = _linearSentMark(surface, client, mode, asked);
-        return !!mark && (mark === row.mark || mark === row.short);
+        return _linearSentMark(surface, client, mode, asked) === row.mark;
     }
     /* A press on a form whose work is gone from this browser because it was sent. The same form: nothing goes out, and the
        press ends as the send that was made. Changed since: said, once, and the next press is a new one. */
@@ -596,7 +599,7 @@ import { _kasperCalCachePrune } from './305-core-kasper-shared.js';
             row = kept.rows.find(item => same(item) && (submit || !item.told));
             if (!row) return null;
             if (row.told) {   // a form filled in the same way again: a second one only when it is really meant
-                row.mark = row.short = '';
+                row.mark = '';
                 _linearSentWrite(kept);
                 throw Object.assign(_linearIntakeActorError(409, 'native_intake_sent_before'), { at: new Date(row.at).toISOString() });
             }
@@ -612,6 +615,12 @@ import { _kasperCalCachePrune } from './305-core-kasper-shared.js';
             const banner = document.getElementById('linearSuccessBanner');
             if (!_isIntake && !(banner && banner.getBoundingClientRect().bottom > 60)) showToast('Production work created');
         }, 200);
+    }
+    /* The Submit form as it stands now, on the page or in this browser, as one mark. '' when nothing is in it. */
+    function _linearSentNow() {
+        const form = document.getElementById('linearClientSearch') ? saveLinearForm() : loadLinearForm();
+        return [form.client, form.generalDrive, form.notes].some(value => String(value || '').trim()) || (form.videos || []).some(_linearVideoHasContent)
+            ? _linearSentMark('submission', '', _linearThumbStored() ? 'both' : 'video', form) : '';
     }
     /* The Submit form as it lies in this browser: is it this work? Then it goes, as after any send. */
     function _linearSentDraftDone(row) {
@@ -630,18 +639,20 @@ import { _kasperCalCachePrune } from './305-core-kasper-shared.js';
         for (const row of kept.rows) {
             if (row.surface !== 'submission' || !(row.id === kept.form || !row.told)) continue;
             if (_linearSentDraftDone(row)) { _linearSetJustCreated(true); _linearSentPatch(row.id, { told: true }); _linearSentCreated(); return ''; }
-            if (row.id === kept.form) { _linearSentFormIs(''); _linearSentPatch(row.id, { told: true }); return loadLinearForm().client ? LINEAR_SENT_CHANGED : ''; }
+            if (row.id === kept.form) { _linearSentFormIs(''); _linearSentPatch(row.id, { told: true }); if (!loadLinearForm().client) return ''; setTimeout(() => showToast(LINEAR_SENT_SHORT, { duration: 7000 }), 200); return LINEAR_SENT_CHANGED; }
         }
         return '';
     }
-    const LINEAR_SENT_CHANGED = 'What you sent first has arrived by itself. What you changed since then is not part of it. Press the button to send this as a new one.';
+    const LINEAR_SENT_CHANGED = 'What you sent first has arrived. What you changed since then is not part of it. Press the button to send this as a new one.';
     const LINEAR_SENT_SHORT = 'What you sent first has arrived. Your later change is not part of it.';
     /* The bar at the bottom of the new phone interface stands over the line under the button, so the line is brought into
-       view. Not under somebody who types: they get `words` in the small message. */
+       view. Not under somebody who types: they get `words` in the small message, as everybody on the client's link does
+       when the line is out of sight. */
     function _linearSentShow(el, words) {
-        if (!el || !globalThis.svPhoneNew?.()) return;
-        if (words && /^(INPUT|TEXTAREA)$/.test(document.activeElement?.tagName || '')) showToast(words, { duration: 7000 });
-        else setTimeout(() => el.scrollIntoView({ block: 'center' }));
+        const at = el && el.getBoundingClientRect(), high = (window.visualViewport || {}).height || innerHeight;
+        if (!el || !_linearSentOn()) return;
+        if (words && (_isIntake ? at.top < 0 || at.bottom > high : /^(INPUT|TEXTAREA)$/.test(document.activeElement?.tagName || ''))) showToast(words, { duration: 7000 });
+        else if (!_isIntake) setTimeout(() => el.scrollIntoView({ block: 'center' }));
     }
     /* An open Create window: 'ended' (it was this work, and it is closed), 'changed' (said in the window) or ''. */
     function _linearSentWindow(row) {
@@ -797,7 +808,48 @@ import { _kasperCalCachePrune } from './305-core-kasper-shared.js';
         job.suspended = false;
         if (!_linearIntakeWrite(job)) throw new Error('native_intake_checkpoint_failed');
     }
+    /* WHAT ONE PERSON LEFT IS NOT THE NEXT ONE'S. Somebody signs out while their work is going out: it is made, but its cards
+       are not. That used to stand in the way of the next person on this phone, who can neither finish it nor should see it.
+       In the new phone interface it is put aside, out of sight, and goes on when the one who began it is back. */
+    const NATIVE_INTAKE_LEFT_KEY = 'syncview_native_intake_left_v1';
+    const _linearIntakeActor = job => String(job && job.context && job.context.initiating_actor_id || '');
+    function _linearIntakeForeign(job, identity) {
+        const actor = globalThis.svPhoneNew?.() ? _linearIntakeActor(job) : '';
+        return !!actor && actor !== String(identity && identity.member && identity.member.id || '');
+    }
+    function _linearIntakeLeft() {
+        try { const left = JSON.parse(localStorage.getItem(NATIVE_INTAKE_LEFT_KEY) || '[]'); return Array.isArray(left) ? left.filter(job => job && job.payload) : []; }
+        catch (e) { return []; }
+    }
+    function _linearIntakePutAside(job) {
+        const id = _linearIntakeJobId(job), raw = localStorage.getItem(NATIVE_INTAKE_PENDING_KEY);
+        if (!_linearIntakeRemoveIfCurrent(id)) return;   // first out, so there is room for it
+        try { localStorage.setItem(NATIVE_INTAKE_LEFT_KEY, JSON.stringify(_linearIntakeLeft().filter(item => _linearIntakeJobId(item) !== id).concat(job).slice(-10))); }
+        catch (e) { try { localStorage.setItem(NATIVE_INTAKE_PENDING_KEY, raw); } catch (e2) {} }
+    }
+    /* Somebody is signed in: another person's work goes aside, their own comes back. Null when there is nothing to do. */
+    function _linearIntakeHandOver() {
+        const identity = _syncviewStaffIdentityForHeaders(), me = String(identity && identity.member && identity.member.id || '');
+        const mine = () => _linearIntakeLeft().find(job => _linearIntakeActor(job) === me);
+        if (!me || !_linearIntakeForeign(_linearIntakeRead(), identity) && !(mine() && !_linearIntakeRead())) return null;
+        return _linearIntakeWithLock(() => {
+            const job = _linearIntakeRead();
+            if (_linearIntakeForeign(job, identity)) _linearIntakePutAside(job);
+            const own = mine();
+            if (!own || !_linearIntakeWrite(own, { allowCreate: true })) return;
+            localStorage.setItem(NATIVE_INTAKE_LEFT_KEY, JSON.stringify(_linearIntakeLeft().filter(item => _linearIntakeJobId(item) !== _linearIntakeJobId(own))));
+        });
+    }
     function _linearIntakePurgeSensitiveState() {
+        const phone = !!globalThis.svPhoneNew?.();
+        if (phone) {
+            _linearGoing = '';
+            _linearMemoryIntakeJob = null;
+            _linearSetSubmitInFlight(null);
+            // The page is still there behind the sign-in, and would write the form down again. Drawn empty, unless it is still the
+            // same person (a new key in another tab).
+            setTimeout(() => { const view = document.querySelector('.linear-view'); if (view && _linearDrawnFor !== _linearWho()) { _linearSetResolvedPlanUrl(''); view.outerHTML = renderLinearView(); } });
+        }
         try { localStorage.removeItem(LINEAR_FORM_KEY); } catch (e) {}
         try { localStorage.removeItem(LAST_LINK_KEY); } catch (e) {}
         // A held Submit contains the same private draft fields as the ordinary
@@ -809,8 +861,9 @@ import { _kasperCalCachePrune } from './305-core-kasper-shared.js';
             const job = _linearIntakeRead();
             if (!job) return;
             try {
-                if (job.result && job.result.native_committed === true) _linearIntakePersistRecovery(job);
-                else _linearIntakeRemoveIfCurrent(_linearIntakeJobId(job));
+                if (!(job.result && job.result.native_committed === true)) _linearIntakeRemoveIfCurrent(_linearIntakeJobId(job));
+                else if (phone && _linearIntakeActor(job)) _linearIntakePutAside(_linearIntakeRecoveryCopy(job));
+                else _linearIntakePersistRecovery(job);
             } catch (e) {
                 // Fail closed if the browser cannot write a scrubbed recovery:
                 // do not leave the sensitive uncommitted/full payload behind.
@@ -830,6 +883,7 @@ import { _kasperCalCachePrune } from './305-core-kasper-shared.js';
     }
     function _linearIntakePending(signature, makePayload, context, seed) {
         let saved = _linearIntakeRead();
+        if (typeof _linearIntakeForeign === 'function' && _linearIntakeForeign(saved, _syncviewStaffIdentityLoad())) { _linearIntakePutAside(saved); saved = _linearIntakeRead(); }
         /* RESTORED FOR EDITING (owner rule 2026-09-28: never trap the person).
            "Restore it" puts a saved, never-committed job back into the form
            and marks it replace_on_submit. The edited submit then REPLACES it
@@ -1050,6 +1104,7 @@ import { _kasperCalCachePrune } from './305-core-kasper-shared.js';
      */
     function _linearSavedWork() {
         const job = _linearIntakeRead();
+        if (_linearIntakeForeign(job, _syncviewStaffIdentityLoad())) return null;
         if (job) {
             const payload = job.payload || {};
             const context = job.context || {};
@@ -1088,7 +1143,7 @@ import { _kasperCalCachePrune } from './305-core-kasper-shared.js';
     }
     function _linearSavedBoxHtml() {
         const work = _linearSavedWork();
-        if (!work) return '';
+        if (!work || work.job && _linearGoing === _linearIntakeJobId(work.job)) return '';   // it is on its way: nothing to restore or discard
         const from = work.surface === 'submission' ? 'submission' : (work.surface === 'sxr' ? 'Samples post' : 'Calendar post');
         const lead = work.committed
             ? 'A ' + from + ' saved in this browser was already created, but its last step (the calendar cards) did not finish.'
@@ -1115,7 +1170,9 @@ import { _kasperCalCachePrune } from './305-core-kasper-shared.js';
     function _linearRefreshSavedBox(options) {
         const slot = document.getElementById('linearSavedSlot');
         if (!slot) return;
+        const typing = globalThis.svPhoneNew?.() && /^(INPUT|TEXTAREA)$/.test(document.activeElement?.tagName || '') && document.activeElement, top = typing && typing.getBoundingClientRect().top;
         slot.innerHTML = _linearSavedBoxHtml();
+        if (typing) document.body.scrollTop += typing.getBoundingClientRect().top - top;   // the box above comes or goes: what is typed in stays where it is
         if (options && options.scroll) { const box = document.getElementById('linearSavedBox'); if (box && box.scrollIntoView) box.scrollIntoView({ block: 'start', behavior: 'smooth' }); }
     }
     function _linearSavedSay(text) { svBusyText(document.getElementById('linearSavedStatus'), text); }
@@ -1212,7 +1269,8 @@ import { _kasperCalCachePrune } from './305-core-kasper-shared.js';
         } catch (error) {
             _writeUiRecordFailure(work.surface === 'submission' ? 'production' : (work.surface === 'sxr' ? 'sxr' : 'calendar'), 'intake_create', error);
             _linearRefreshSavedBox();
-            _linearSavedSay('It was not sent (' + String(error && (error.code || error.message) || 'error') + '). You can try again, restore it to edit it, or discard it.');
+            _linearSavedSay(globalThis.svPhoneNew?.() ? 'It was not sent. Try again in a moment.'
+                : 'It was not sent (' + String(error && (error.code || error.message) || 'error') + '). You can try again, restore it to edit it, or discard it.');
         }
     }
     async function _linearSavedDiscard() {
@@ -1611,6 +1669,7 @@ import { _kasperCalCachePrune } from './305-core-kasper-shared.js';
             ? String(heldDraft && heldDraft.filmingPlans || '').trim()
             : (_linearResolvedPlanUrl || '');
         const generalDrive = document.getElementById('linearGeneralDrive')?.value?.trim() || '';
+        const asked = _linearSentOn() ? { form: saveLinearForm(), mark: _linearSentNow() } : null;   // what this press sends
         const videos = [];
         let number = 1;
         const todayISO = heldSnapshot ? '' : wlTodayISO();
@@ -1676,7 +1735,7 @@ import { _kasperCalCachePrune } from './305-core-kasper-shared.js';
                 mode,
                 videos: videos.map(video => ({ number: video.number })),
                 // The exact form, so "Restore it" puts back what was typed.
-                form: (() => { try { return saveLinearForm(); } catch (e) { return null; } })(),
+                form: asked ? asked.form : (() => { try { return saveLinearForm(); } catch (e) { return null; } })(),
                 ..._linearIntakeActorContext(identity)
             }, heldSnapshot && {
                 request_id: heldSnapshot.hold.request_id,
@@ -1727,24 +1786,39 @@ import { _kasperCalCachePrune } from './305-core-kasper-shared.js';
         status.textContent = '';
 
         let nativeResult = pending.result || null;
+        const sentId = pending.payload.request_id;
+        const arrived = () => { if (_linearGoing === sentId) _linearGoing = ''; };
         try {
+            if (asked) { _linearGoing = sentId; hideToast(); }   // what was said about the last one is old now
             if (pending.memory_only === true) pending.attempted = true;
             const result = pending.memory_only === true
                 ? await _linearIntakeWithLock(() => _runNativeIntakeJob(pending))
                 : await _resumeNativeIntakeJob('submit', pending);
             nativeResult = result;
+            arrived();
             _linearMemoryIntakeJob = null;
-            window.__svUnsavedUpload = false;
             // The server has it: nothing after this line may turn that into a failure message.
-            try { localStorage.removeItem(LINEAR_FORM_KEY); } catch (e) {}
-            try { localStorage.removeItem(LAST_LINK_KEY); } catch (e) {}
-            _linearThumbStore(true);
-            _linearSentFormIs('');
-            // Gone on to another page meanwhile: the person stays there (new phone interface).
-            if (currentNav !== 'linear' && globalThis.svPhoneNew?.()) showToast('Production work created');
-            else {
-                _linearSetJustCreated(true);
-                navTo('linear');
+            const now = asked ? _linearSentNow() : '';
+            if (now && now !== asked.mark) {   // changed while it was going out: only what was sent ends
+                const line = currentNav === 'linear' && document.getElementById('linearStatus');
+                if (line) {
+                    _linearSentFormIs('');
+                    document.getElementById('linearSuccessBanner')?.remove();
+                    line.textContent = LINEAR_SENT_CHANGED;
+                    _linearSentShow(line, LINEAR_SENT_SHORT);
+                } else showToast(LINEAR_SENT_SHORT, { duration: 7000 });   // Submit work says it once more when it is opened
+            } else {
+                window.__svUnsavedUpload = false;
+                try { localStorage.removeItem(LINEAR_FORM_KEY); } catch (e) {}
+                try { localStorage.removeItem(LAST_LINK_KEY); } catch (e) {}
+                _linearThumbStore(true);
+                _linearSentFormIs('');
+                // Gone on to another page meanwhile: the person stays there (new phone interface).
+                if (currentNav !== 'linear' && globalThis.svPhoneNew?.()) showToast('Production work created');
+                else {
+                    _linearSetJustCreated(true);
+                    navTo('linear');
+                }
             }
             if (result.mirror_pending === true) showNotify('Production created', 'The work is saved.');
             if (result.filming_plan_missing === true) {
@@ -1754,26 +1828,32 @@ import { _kasperCalCachePrune } from './305-core-kasper-shared.js';
             }
         } catch (error) {
             console.warn('[SyncView] Native production submission failed:', error);
-            const savedJob = _linearIntakeRead();
+            arrived();
+            const savedJob = _linearIntakeRead(), refused = String(error && error.code || '') === 'public_intake_too_large';
+            const lastStep = !refused && ((nativeResult && nativeResult.native_committed === true) || (savedJob && savedJob.result));
             /* A refusal the server can name is worth naming. Retrying an
                oversized submission cannot succeed, so the generic "retry to
                resume safely" is actively wrong for this one. */
-            status.textContent = String(error && error.code || '') === 'public_intake_too_large'
+            status.textContent = refused
                 ? _linearIntakeTooLargeMessage(mode, videos.length * _linearIntakeItemsPerVideo(mode))
-                : (nativeResult && nativeResult.native_committed === true) || (savedJob && savedJob.result)
+                : lastStep
                 ? (typeof _isIntake !== 'undefined' && _isIntake)
                     ? 'Your upload was received. We are finishing one last step on our side. Press the button again to finish it; nothing is sent twice.'
                     : 'Saved in Production, but the calendar cards are not all made yet. Press the button again to finish them; nothing is sent twice.'
                 : pending.memory_only === true
                 ? 'Not sent yet. Everything you typed is still on this page. Press the button again to try again.'
                 : 'Not sent yet. Everything you typed is saved. Press the button again to try again; it will not be sent twice.';
-            if (!status.isConnected && globalThis.svPhoneNew?.()) {   // the page was left, or opened again, while it was going out
-                const now = document.getElementById('linearStatus');
-                if (now) now.textContent = status.textContent;
-                else showToast('Not sent yet: your work in Submit work', { actionLabel: 'Show', onAction: () => navTo('linear'), duration: 9000 });
+            const line = document.getElementById('linearStatus');
+            if (!_linearIntakeForeign(pending, _syncviewStaffIdentityLoad())) {   // signed out meanwhile: not a word to the next person
+                if (!status.isConnected && globalThis.svPhoneNew?.()) {   // the page was left, or opened again, while it was going out
+                    if (line) line.textContent = status.textContent;
+                    else showToast('Not sent yet: your work in Submit work', { actionLabel: 'Show', onAction: () => navTo('linear'), duration: 9000 });
+                }
+                _linearSentShow(line, refused ? status.textContent : lastStep ? 'Almost done. Press the button again to finish it' : 'Not sent yet. Press the button to try again');
             }
-            _linearSentShow(status);
         } finally {
+            const button = document.getElementById('linearSubmitBtn');
+            if (asked && button && !buttons.includes(button) && !_linearGoing) { buttons.push(button); buttonHtml.push('<span class="linear-submit-primary-label">Create deliverables</span>'); }
             buttons.forEach((button, index) => { button.disabled = false; button.innerHTML = buttonHtml[index]; });
             _linearRefreshSavedBox();
         }
@@ -2440,7 +2520,7 @@ export {
   _applyAllDataDependentChrome, _calCardJobsRead, _kasperApplyAccess, _kasperForgetAdmin,
   _kasperUnlocked, _linearIntakeActorContext, _linearIntakeBatchTitle, _linearIntakeItems,
   _linearIntakeJobId, _linearIntakeMarkRestored, _linearIntakePending, _linearIntakePrepareReplace,
-  _linearIntakePurgeSensitiveState, _linearIntakeRead, _linearIntakeRemoveIfCurrent,
+  _linearIntakeHandOver, _linearIntakePurgeSensitiveState, _linearIntakeRead, _linearIntakeRemoveIfCurrent,
   _linearIntakeWithLock, _linearIntakeWrite, _linearRefreshSavedBox, _linearResumeSubmissionHold,
   _linearSavedWhen, _linearSavedWork, _linearSentNews, _linearSentRead, _linearSentWindow, _linearSubmissionHoldRead, _resumeNativeIntakeJob,
   _resumePendingCalCardJobs, renderLinearView, _kasperRealAdmin };

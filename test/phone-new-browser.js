@@ -1474,6 +1474,12 @@ function ok(c, m) { if (!c) { failures.push(m); console.error('FAIL  ' + m); } e
     await p.locator('#vid_main_1').fill('https://drive.google.com/made-up-3'); await line(true); await waits(2); await sleep(600);
     const two = made(), kept = await p.evaluate(() => [document.getElementById('vid_main_1')?.value, document.getElementById('linearStatus')?.innerText]);
     ok(two === 2 && /made-up-3$/.test(kept[0]) && /sent|made/i.test(kept[1]), `changed meanwhile, the first is made once and the line over the changed form says so (${[two, ...kept]})`);
+    // Changed while it is on its way: what was sent ends, the change stays and the line says it is not part of it.
+    const slow = async (route) => { await sleep(2500); return route.fallback(); }; await S.ctx.route(gate, slow);
+    await fill('https://drive.google.com/made-up-4'); await p.locator('#linearSubmitBtn').click(); await sleep(700);
+    await p.locator('#vid_main_1').fill('https://drive.google.com/made-up-5'); await waits(3); await sleep(1500);
+    const three = made(), stays = await p.evaluate(() => [document.getElementById('vid_main_1')?.value, document.getElementById('linearStatus')?.innerText]);
+    ok(three === 3 && /made-up-5$/.test(stays[0]) && /not part of it/.test(stays[1]), `a change typed while the work is being sent stays, with words (${[three, ...stays]})`);
     await S.ctx.unroute(gate); await p.close();
   }
   // A browser without Element.checkVisibility (Safari before 17.4): the phone runs without errors, and one press on a computer sends one intake and says so.
