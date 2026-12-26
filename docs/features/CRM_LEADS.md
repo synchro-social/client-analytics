@@ -434,6 +434,12 @@ the answers and an Instagram link. Tests are hidden behind a button.
 - iClosed keeps utm values per contact, not per booking, so the ad shown is
   the contact's newest `utm_content`.
 
+**What the Ads page claims (26 Dec 2026).** `{{ad.name}}` is Facebook's placeholder: it is only filled in when Facebook shows a paid ad, so an old copied
+link brings the placeholder itself. It is never used as a name or campaign and never replaces a real one; the row says "Ad name missing" (`ad_missing`).
+`link_in_bio` is our Instagram profile link, not an ad. iClosed only knows that a call's time passed, so "Call done" and "No-show" come from what was marked
+in Leads, and a passed call nobody marked is "Not marked yet" (`settledStatus`). Someone who booked twice shows their newest booking. Calls from the old records
+have a day and no hour (`call_at` is then `YYYY-MM-DD`). Test people are left out of the Report and "Same person twice?" too (`isTestPerson`).
+
 ## Money fields and the Clients tab (HubSpot exit, steps 1 and 2; Dec 2026)
 
 Behind the runtime flag `leads_clients_v1` (row in `syncview_runtime_flags`,

@@ -43,6 +43,7 @@ import { authorizeStaffKey, matchingRoleForKey, staffAuthFailureStatus, timingSa
 import {
   altEmailPatch, altEmails, bookingVerdict, onboardingVerdict, returningVerdict, buildClients, cardOf, changeEvents, effectivePatch, ingestPlan, isUuid, leadsAllowedAsync, LIST_MAX, mergeAltEmails, mergeForImport,
   normalizeEmail, normalizeHandle, normalizePhone, parseListFilters, validateIngest, validateNote, validatePatch,
+  isTestPerson,
 } from "../_shared/crm-leads-core.mjs";
 import { managerRows } from "../_shared/roster-native.mjs";
 import { buildHub, hubAllowed } from "../_shared/crm-hub-core.mjs";
@@ -588,8 +589,8 @@ const SHOWED_STAGES = ["call1_done", "call2_done", "won"];
 async function reportView(db: SupabaseClient) {
   const people: any[] = [];
   for (let from = 0; from < 20000; from += 1000) {
-    const page = must(await db.from("crm_people").select("id,source_id,lead_type,stage").not("tags", "cs", "{not-a-lead}").order("id").range(from, from + 999)) || [];
-    people.push(...page);
+    const page = must(await db.from("crm_people").select("id,source_id,lead_type,stage,call_showed,tags,email").not("tags", "cs", "{not-a-lead}").order("id").range(from, from + 999)) || [];
+    people.push(...page.filter((p: any) => !isTestPerson(p)));   // our own test people are not leads
     if (page.length < 1000) break;
   }
   const reached = new Map<string, Set<string>>();
@@ -618,6 +619,7 @@ async function reportView(db: SupabaseClient) {
     const row = rows.get(k) || { source_id: p.source_id || null, people: 0, form: 0, booked: 0, showed: 0, won: 0, won_value: 0 };
     const set = reached.get(p.id) || new Set<string>();
     set.add(p.stage);
+    if (p.call_showed === true) set.add("call1_done");   // "Showed" set on the lead itself, whatever its stage says now
     row.people++;
     if (p.lead_type === "ad_lead" || set.has("form")) row.form++;
     if (BOOKED_STAGES.some((s) => set.has(s))) row.booked++;
@@ -637,7 +639,7 @@ async function duplicatesView(db: SupabaseClient) {
   const people: any[] = [];
   for (let from = 0; from < 20000; from += 1000) {
     const page = must(await db.from("crm_people").select(PERSON_COLUMNS).not("tags", "cs", "{not-a-lead}").order("created_at").range(from, from + 999)) || [];
-    people.push(...page);
+    people.push(...page.filter((p: any) => !isTestPerson(p)));
     if (page.length < 1000) break;
   }
   const groups = new Map<string, any[]>();

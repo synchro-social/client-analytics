@@ -16,6 +16,10 @@ function ok(cond, msg) { assert.ok(cond, msg); passed++; }
   const c = await import(pathToFileURL(path.join(ROOT, 'supabase/functions/_shared/crm-leads-core.mjs')).href);
   const { planImport, parseCsv } = require('../scripts/crm-import.js');
 
+  // ── our own test people ──
+  ok(c.isTestPerson({ tags: ['test'] }) && c.isTestPerson({ email: 'Someone@synchrosocial.com' }) && !c.isTestPerson({ tags: ['ad-static'], email: 'a@example.com' }), 'test people are the tagged ones and our own addresses');
+  ok((read('supabase/functions/crm-leads/index.ts').match(/people\.push\(\.\.\.page\.filter\(\(p: any\) => !isTestPerson\(p\)\)\)/g) || []).length === 2, 'the Report and "Same person twice?" both leave test people out');
+
   // ── access ──
   ok(c.leadsAllowed('admin', ''), 'admin may use Leads');
   ok(c.leadsAllowed('ADMIN ', 'anyone'), 'role match is case and space tolerant');

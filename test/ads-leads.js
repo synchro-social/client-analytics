@@ -66,3 +66,46 @@ const assert = require('assert');
   assert.strictEqual(m.cleanAd('Video+++|+Danny+Training'), 'Video | Danny Training');
   console.log('ads-leads: storage checks passed');
 })().catch(e => { console.error(e); process.exit(1); });
+
+// What the Ads page says about people whose link, call or calendar is unclear (26 Dec 2026).
+(async () => {
+  const m = await import('../supabase/functions/_shared/ads-leads-core.mjs');
+  const now = Date.parse('2026-12-26T12:00:00Z');
+  const person = (o) => Object.assign({ id: 'p', display_name: 'Made Up', email: 'made.up@example.com', created_at: '2026-12-01T00:00:00Z', tags: [], source_id: 's1', stage: 'call1_booked' }, o);
+  const ic = (id, booked, call, status, o) => ({ person_id: 'p', kind: 'imported', occurred_at: '2026-12-02T10:00:00Z', detail: Object.assign({ source: 'iclosed-ads', iclosed_id: id, calendar: 'Doctor Strategy Call', booked_at: booked, iclosed_call_at: call, status, utm_content: 'Static | One' }, o) });
+  const one = (p, evs) => m.tabRows([person(p)], evs, [{ id: 's1', name: 'iclosed-ads' }, { id: 's2', name: 'doctors-ad' }], {}, now)[0];
+  const past = '2026-12-05T15:00:00Z', ahead = '2026-12-29T15:00:00Z', b = '2026-12-01T10:00:00Z';
+
+  // Facebook's placeholder is not a name, plain or encoded, and never replaces a real one.
+  let r = one({}, [ic('1', b, ahead, 'booked', { utm_content: '{{ad.name}}', utm_campaign: '{{campaign.name}}' })]);
+  assert.deepStrictEqual([r.ad, r.campaign, r.ad_missing, r.status], ['', '', true, 'booked']);
+  assert.strictEqual(m.isPlaceholder('%7B%7Bad.name%7D%7D'), true); assert.strictEqual(m.isPlaceholder('Static | One'), false);
+  r = one({}, [ic('1', b, ahead, 'booked'), ic('1', b, ahead, 'booked', { utm_content: '{{ad.name}}' })]);
+  assert.deepStrictEqual([r.ad, r.ad_missing], ['Static | One', false]);
+  // The link on our Instagram profile is not an ad, but the same person coming back through an ad is.
+  assert.strictEqual(one({}, [ic('1', b, ahead, 'booked', { utm_content: 'link_in_bio' })]), undefined);
+  assert.ok(one({ source_id: 's2' }, [ic('1', b, ahead, 'booked', { utm_content: 'link_in_bio' })]));
+
+  // iClosed only knows the time passed: "Call done" needs someone to have marked it.
+  const status = (p, evs) => one(p, evs).status;
+  assert.strictEqual(status({}, [ic('1', b, past, 'call_done')]), 'unmarked');
+  assert.strictEqual(status({}, [ic('1', b, past, 'booked')]), 'unmarked');
+  assert.strictEqual(status({ stage: 'call1_done' }, [ic('1', b, past, 'call_done')]), 'call_done');
+  assert.strictEqual(status({ stage: 'nurture', call_showed: true }, [ic('1', b, past, 'call_done')]), 'call_done');
+  assert.strictEqual(status({ stage: 'no_show' }, [ic('1', b, past, 'call_done')]), 'no_show');
+  assert.strictEqual(status({ stage: 'won' }, [ic('1', b, past, 'call_done')]), 'won');
+  assert.strictEqual(status({ stage: 'no_show' }, [ic('1', b, ahead, 'booked')]), 'booked');
+  assert.strictEqual(status({ stage: 'no_show' }, [ic('1', b, past, 'cancelled')]), 'cancelled');
+  const marked = (at) => ({ person_id: 'p', kind: 'call_outcome', occurred_at: at, detail: { outcome: 'showed' } });
+  assert.strictEqual(status({ stage: 'nurture' }, [ic('1', b, past, 'call_done'), marked('2026-12-06T10:00:00Z')]), 'call_done');
+  assert.strictEqual(status({}, [ic('1', b, past, 'call_done'), marked('2026-12-03T10:00:00Z')]), 'unmarked', 'a mark about an earlier call does not count');
+  // Booked twice: the newest booking counts, in whichever order the two were stored.
+  assert.strictEqual(status({}, [ic('2', '2026-12-20T10:00:00Z', ahead, 'booked'), ic('1', b, past, 'cancelled')]), 'booked');
+
+  // Old records hold a day at midnight UTC and no hour; a real booking at that moment keeps its hour.
+  assert.strictEqual(one({ source_id: 's2', stage: 'no_show', call_at: '2026-08-26T00:00:00+00:00' }, []).call_at, '2026-08-26');
+  assert.strictEqual(one({}, [ic('1', b, '2026-12-29T00:00:00.000Z', 'booked')]).call_at, '2026-12-29T00:00:00.000Z');
+  assert.deepStrictEqual(['Spiritual Guide Strategy Call', 'spiritual-guide-strategy-call', 'Strategy Call with Synchro Social', 'Strategy Call with Synchro Social (Check in)', ''].map(m.calendarName),
+    ['Spiritual guide', 'Spiritual guide', 'Strategy call', 'Check in', '']);
+  console.log('ads-leads: unclear link, call and calendar checks passed');
+})().catch(e => { console.error(e); process.exit(1); });

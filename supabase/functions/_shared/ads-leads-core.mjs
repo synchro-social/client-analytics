@@ -116,6 +116,17 @@ export function cleanAd(v) {
   try { t = decodeURIComponent(t.replace(/\+/g, ' ')); } catch { t = t.replace(/\+/g, ' '); }
   return t.replace(/\s+/g, ' ').trim();
 }
+/* Facebook fills {{ad.name}} in only when it shows a paid ad. Someone who opens the ad's link
+   any other way (an old saved link, a copy) arrives with the placeholder itself: not a name. */
+export function isPlaceholder(v) { return /\{\{[^}]*\}\}/.test(cleanAd(v)); }
+/* The link on our Instagram profile, which is not an ad. */
+export function isBioLink(v) { return /^link[ _-]in[ _-]bio$/i.test(cleanAd(v)); }
+export function calendarName(v) {
+  const t = String(v || '').replace(/-/g, ' ').replace(/\s*strategy call\s*/i, ' ').replace(/\bwith synchro social\b/i, ' ').replace(/[()]/g, ' ')
+    .replace(/\s+/g, ' ').trim();
+  if (!t) return v ? 'Strategy call' : '';
+  return t.charAt(0).toUpperCase() + t.slice(1).toLowerCase();
+}
 export function nicheOf(...texts) {
   for (const t of texts) { const s = String(t || ''); for (const [re, name] of NICHES) if (re.test(s)) return name; }
   return '';
@@ -135,7 +146,7 @@ export function splitName(n) {
 const LABELS = {
   form_capture: 'Started the form', form_submit: 'Sent the form', booked: 'Booked a call', cancelled: 'Cancelled the call',
   rescheduled: 'Rescheduled the call', recovery_email_sent: 'Reminder email sent', nurture_sent: 'Follow-up sent',
-  call_done: 'Call happened', no_show: 'Did not show up', won: 'Signed',
+  call_done: 'Call time passed', no_show: 'Did not show up', won: 'Signed',
 };
 function label(e) {
   const d = e.detail || {};
@@ -147,8 +158,27 @@ function label(e) {
 const STATUS_KEYS = new Set(['booked', 'cancelled', 'rescheduled', 'call_done', 'no_show', 'won']);
 const STAGE_STATUS = { no_show: 'no_show', call1_done: 'call_done', call2_done: 'call_done', won: 'won' };
 
+/* What to call this person's latest booking. iClosed only knows that the call's time passed,
+   not who came, so "Call done" and "No-show" come from what was marked in Leads; a passed call
+   nobody marked says so ("unmarked"). A call still ahead, or a cancelled one, stays as it is
+   unless Leads says they came or signed. */
+export function settledStatus(p, evs, status, callAt, now = Date.now()) {
+  if (p.stage === 'won' || status === 'won') return 'won';
+  const at = Date.parse(callAt || '');
+  if ((status === 'booked' || status === 'rescheduled') && (isNaN(at) || at > now)) return status;
+  let mark = STAGE_STATUS[p.stage] || (p.call_showed === true ? 'call_done' : p.call_showed === false ? 'no_show' : '');
+  if (!mark) for (const e of evs) {
+    if (!isNaN(at) && Date.parse(e.occurred_at) < at) continue;   // a mark about an earlier call
+    const d = e.detail || {};
+    if (e.kind === 'call_outcome') mark = d.outcome === 'showed' ? 'call_done' : 'no_show';
+    else if (e.kind === 'stage_changed' && STAGE_STATUS[d.to]) mark = STAGE_STATUS[d.to];
+  }
+  if (status === 'cancelled') return mark === 'call_done' ? 'call_done' : 'cancelled';
+  return mark || (status === 'no_show' ? 'no_show' : 'unmarked');
+}
+
 /** Rows for the Ads page from what is stored: people, all their events, and the source names. */
-export function tabRows(people, events, sources = [], contacts = {}) {
+export function tabRows(people, events, sources = [], contacts = {}, now = Date.now()) {
   const srcName = new Map(sources.map(s => [s.id, String(s.name || '')]));
   const byPerson = new Map();
   for (const e of events) { if (!byPerson.has(e.person_id)) byPerson.set(e.person_id, []); byPerson.get(e.person_id).push(e); }
@@ -156,31 +186,44 @@ export function tabRows(people, events, sources = [], contacts = {}) {
   for (const p of people) {
     const evs = (byPerson.get(p.id) || []).slice().sort((a, b) => String(a.occurred_at).localeCompare(String(b.occurred_at)));
     const sname = srcName.get(p.source_id) || '';
-    let ad = '', campaign = '', calendar = '', callAt = null, status = '', statusAt = '', utmSource = '', iclosed = false, testFlag = false;
+    let ad = '', campaign = '', calendar = '', callAt = null, status = '', utmSource = '', iclosed = false, testFlag = false, adMissing = false, bio = false;
     const ans = new Map();
+    // Someone who booked twice: the newest booking decides, whatever order the two were stored in.
+    let latest = null;
+    for (const e of evs) { const d = e.detail || {}; if (d.iclosed_id && (!latest || String(d.booked_at || '') > String(latest.booked_at || ''))) latest = d; }
     for (const e of evs) {
       const d = e.detail || {};
-      if (d.utm_content) ad = cleanAd(d.utm_content);
-      if (d.utm_campaign) campaign = cleanAd(d.utm_campaign);
+      if (d.utm_content) {
+        if (isPlaceholder(d.utm_content)) adMissing = true;
+        else if (isBioLink(d.utm_content)) bio = true;
+        else ad = cleanAd(d.utm_content);
+      }
+      if (d.utm_campaign && !isPlaceholder(d.utm_campaign)) campaign = cleanAd(d.utm_campaign);
       if (d.utm_source) utmSource = String(d.utm_source);
       if (d.calendar) calendar = String(d.calendar);
       if (d.source === 'iclosed-ads') iclosed = true;
       if (d.test) testFlag = true;
       for (let i = 1; i <= 8; i++) if (d['q' + i]) ans.set(String(d['q' + i]), String(d['a' + i] || ''));
       const key = d.source === 'iclosed-ads' ? d.status : d.event;
-      if (STATUS_KEYS.has(key)) {
-        status = key; statusAt = String(e.occurred_at);
+      if (STATUS_KEYS.has(key) && !(d.iclosed_id && latest && d.iclosed_id !== latest.iclosed_id)) {
+        status = key;
         callAt = d.iclosed_call_at || d.call_at || d.old_call_at || callAt;
       }
     }
     const answers = Array.from(ans, ([q, a]) => ({ q, a })).filter(x => x.a);
-    if (!ad && p.source_ad) ad = cleanAd(p.source_ad);
+    if (!ad && p.source_ad && !isPlaceholder(p.source_ad) && !isBioLink(p.source_ad)) ad = cleanAd(p.source_ad);
     const hiring = HIRING.test(calendar);
-    const signal = !!(ad || campaign || iclosed || /(^|[^a-z])ads?([^a-z]|$)/i.test(sname));
+    const adSource = /(^|[^a-z])ads?([^a-z]|$)/i.test(sname) && !/^iclosed-ads$/i.test(sname);   // iclosed-ads holds every strategy call, from an ad or not
+    const signal = !!(ad || campaign || adMissing || adSource || (!bio && (iclosed || /^iclosed-ads$/i.test(sname))));
     if (hiring || !signal || /^hubspot$/i.test(sname)) continue;
-    if (!status) status = STAGE_STATUS[p.stage] || (p.call_at ? 'booked' : 'form_only');
-    if (!callAt && status !== 'form_only') callAt = p.call_at || null;
-    if (status === 'form_only') callAt = null;
+    let dayOnly = false;
+    if (!callAt && p.call_at) {
+      // Calls brought over from the old records have a day and no hour, saved as midnight UTC.
+      callAt = p.call_at; dayOnly = /T00:00:00(\.0+)?(Z|\+00(:?00)?)$/.test(String(p.call_at));
+    }
+    if (!status && (callAt || STAGE_STATUS[p.stage])) status = 'booked';
+    status = status ? settledStatus(p, evs, status, callAt || (STAGE_STATUS[p.stage] ? p.updated_at || p.created_at : null), now) : 'form_only';
+    if (dayOnly) callAt = String(callAt).slice(0, 10);
     const email = String(p.email || '').trim().toLowerCase();
     const ct = contacts[String(p.email || '').trim().toLowerCase()] || null;   // iClosed's own contact: exact first and last name, creation date
     const first = ct && ct.createdAt ? String(ct.createdAt) : evs.length ? String(evs[0].occurred_at) : p.created_at;
@@ -189,8 +232,8 @@ export function tabRows(people, events, sources = [], contacts = {}) {
     const timeline = evs.map(e => ({ at: e.occurred_at, label: label(e), detail: (e.detail && e.detail.source === 'iclosed-ads' && e.detail.iclosed_call_at) ? e.detail.iclosed_call_at : '' }))
       .filter(x => x.label).filter((x, i, a) => !(i && a[i - 1].label === x.label && a[i - 1].detail === x.detail && Math.abs(Date.parse(x.at) - Date.parse(a[i - 1].at)) < 600000));
     rows.push({
-      id: p.id, name: ct && (ct.firstName || ct.lastName) ? [ct.firstName, ct.lastName].filter(Boolean).join(' ') : nameOf(p, answers), first_name: ct ? ct.firstName : splitName(nameOf(p, answers))[0], last_name: ct ? ct.lastName : splitName(nameOf(p, answers))[1], email, phone, instagram: ig || '', ad, campaign,
-      niche: p.niche || nicheOf(calendar, sname, campaign), calendar: calendar.replace(/-/g, ' ').replace(/\s*strategy call\s*/i, '').replace(/^./, c => c.toUpperCase()),
+      id: p.id, name: ct && (ct.firstName || ct.lastName) ? [ct.firstName, ct.lastName].filter(Boolean).join(' ') : nameOf(p, answers), first_name: ct ? ct.firstName : splitName(nameOf(p, answers))[0], last_name: ct ? ct.lastName : splitName(nameOf(p, answers))[1], email, phone, instagram: ig || '', ad, ad_missing: !ad && adMissing, campaign,
+      niche: p.niche || nicheOf(calendar, sname, campaign), calendar: calendarName(calendar),
       booked_at: first, call_at: callAt, status, answers, timeline,
       test: (Array.isArray(p.tags) && p.tags.includes('test')) || testFlag || /^sidney\.laruel\+/i.test(email) || /test/i.test(utmSource) || /^test\b/i.test(String(p.display_name || '')),
     });
