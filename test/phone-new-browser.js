@@ -44,6 +44,7 @@
  *   - Scrap is kept from the press on and an approval from just before it stays here, and Try again on a half saved change
  *     leaves a teammate's newer answer alone; Scrap wins over his own answers, half saved or just landed,
  *     and never over a teammate's, and a refused status is never shown as done, also after closing;
+ *   - a change of one tab that was cut off never goes over a newer one from the second tab;
  *   - ?phone=old goes back to the page as it was, with its cards drawn; no page errors.
  */
 const fs = require('fs'), path = require('path');
@@ -1437,9 +1438,9 @@ function ok(c, m) { if (!c) { failures.push(m); console.error('FAIL  ' + m); } e
   // A change the server refused, and a teammate on the same post meanwhile: a platform that is not in yet comes along with the next save,
   // and the app finishing an older status by itself never puts it over a teammate's newer one.
   {
-    const q = await at(390, 844, 'new'), id = await q.evaluate(() => calState.posts.find((p) => p.name).id), c = S.card(id), d = S.deliv.find((x) => x.id === c.video_deliverable_id), kept = { platforms: c.platforms, caption: c.caption, video_status: c.video_status, work: d.status };
-    let bad = false, half = false, slow = 0; const door = /functions\/v1\/(calendar-card-write|calendar-upsert|production-write)/;
-    const rule = async (route) => { if (route.request().method() !== 'POST') return route.fallback(); if (bad || half && !/production-write/.test(route.request().url())) return route.fulfill({ status: 500, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: '{"ok":false,"error":"write_failed"}' }); if (slow) await sleep(slow); return route.fallback(); };
+    const q = await at(390, 844, 'new'), id = await q.evaluate(() => calState.posts.find((p) => p.name).id), c = S.card(id), d = S.deliv.find((x) => x.id === c.video_deliverable_id), kept = { platforms: c.platforms, caption: c.caption, video_status: c.video_status, color: c.color, work: d.status };
+    let bad = false, half = false, cut = false, slow = 0; const door = /functions\/v1\/(calendar-card-write|calendar-upsert|production-write)/;
+    const rule = async (route) => { if (route.request().method() !== 'POST') return route.fallback(); if (cut) return route.abort(); if (bad || half && !/production-write/.test(route.request().url())) return route.fulfill({ status: 500, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: '{"ok":false,"error":"write_failed"}' }); if (slow) await sleep(slow); return route.fallback(); };
     await S.ctx.route(door, rule);
     const has = await q.evaluate((x) => _calPostPlatforms(svpPost(x)), id), free = await q.evaluate((h) => CAL_PLATFORMS.map((x) => x.key).filter((k) => !h.includes(k)), has), tap = (k) => q.locator(`#svp .svp-sheet [data-a="p:${k}"]`).click();
     await q.evaluate(([x, on]) => { calState.settings = Object.assign({}, calState.settings, { enabled_platforms: on }); svpPlatforms(x); }, [id, has.concat(free.slice(0, 2))]); await sleep(600);
@@ -1475,7 +1476,14 @@ function ok(c, m) { if (!c) { failures.push(m); console.error('FAIL  ' + m); } e
     half = true; for (const w of ['Approved', 'Client Approval', 'Approved']) { await q.evaluate(([x, w]) => { svpSetStatus(x, 'video', w); }, [id, w]); await sleep(900); } half = false; await sleep(5000);
     const aba = [S.card(id).video_status, d.status];
     ok(last.join() === 'Kasper Approval,kasper_approval,Kasper Approval ' && aba.join() === 'Approved,approved', `an older status never comes back over the newer one, and a way back is sent (${last} / ${aba})`);
-    await S.ctx.unroute(door, rule); await q.close(); S.setCardField(id, { platforms: kept.platforms, caption: kept.caption, video_status: kept.video_status }, 'teammate'); d.status = kept.work;
+    // The line cut a change off, and the same person's second tab saved another one: back online this tab does not send its old one over it.
+    const paint = kept.color === 'amber' ? 'red' : 'amber', theirs = kept.color === 'emerald' ? 'indigo' : 'emerald';
+    cut = true; await q.evaluate(([x, v]) => { svpPost(x).color = v; (_calPendingEdits[x] ||= {}).color = v; _calFlushCardSave(x); }, [id, paint]); await sleep(1500); cut = false;
+    const held = await q.evaluate((x) => svpUnsaved(x)?.edits.color, id); S.setCardField(id, { color: theirs }, 'teammate');
+    await q.evaluate(() => { localStorage.removeItem('svp_unsaved_v1'); dispatchEvent(new StorageEvent('storage', { key: 'svp_unsaved_v1' })); }); await read(); await sleep(600);
+    await S.ctx.setOffline(true); await sleep(500); await S.ctx.setOffline(false); await sleep(4000);
+    ok(held === paint && S.card(id).color === theirs, `a change of this tab that was cut off never goes over a newer one from the second tab (${held}, ${S.card(id).color})`);
+    await S.ctx.unroute(door, rule); await q.close(); S.setCardField(id, { platforms: kept.platforms, caption: kept.caption, video_status: kept.video_status, color: kept.color || '' }, 'teammate'); d.status = kept.work;
   }
 
   // From the app itself: a part nobody started says To do, and In Progress is then a real choice that starts its task; a post

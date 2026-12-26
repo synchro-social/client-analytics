@@ -2630,6 +2630,8 @@ import { svWhoHtml, svWhoName, svWhoNobody, svWhoPaint, svWhoStarted, svWhoWaits
                 // Overall status only moves when a sub-status changes, and
                 // those edits always carry it; send the recomputed value then.
                 if ('video_status' in edits || 'graphic_status' in edits || 'caption_status' in edits) wirePost.status = ownStatus.status;
+                // Every part is on the card already (_calCarried): then so is the overall, or it is made from the parts as the server has them, not from this copy.
+                if (onCard?.has.length && !CAL_COMPONENTS.some(c => (c + '_status') in wirePost)) { if (onCard.overall) wirePost.status = onCard.overall; else delete wirePost.status; }
                 // Patch through the persisted cache-bust token so the echo +
                 // realtime carry the fresh thumbnail URL to every viewer.
                 if (bumpThumbRev) wirePost.thumb_rev = post.thumb_rev;
@@ -3725,6 +3727,14 @@ import { svWhoHtml, svWhoName, svWhoNobody, svWhoPaint, svWhoStarted, svWhoWaits
             if (!CAL_TEXT_FIELDS.includes(f)) svTypedDrop('cal', slug, pid, f);
             if (f === 'caption_alt') delete edits.caption_alt_platform;
         });
+        // The card's overall status and the approval times go with a part, never alone.
+        const partGoes = () => CAL_COMPONENTS.some(c => (c + '_status') in edits), noPart = () => Object.keys(edits).forEach(k => { if (/^status$|_approved_at$|^kasper_approved_after_tweaks$/.test(k)) delete edits[k]; });
+        // A press made this copy look newer than the server's; with nothing of it left to save it is not.
+        const asServer = () => { if (post._baseAt && !Object.keys(edits).some(k => k[0] !== '_') && !_calPendingEdits[pid] && !_calUnsentFields(pid).length) post.updated_at = post._baseAt; };
+        // New phone interface: a part that is back at what it was does not go, so they stay too. An older save that is being finished has its own (_calCarried).
+        if (_calLiveCounts() && same.some(f => /_status$/.test(f)) && !partGoes() && !post._writeUiRetrySourceAt) {
+            noPart(); asServer();
+        }
         if (held.length) {
             if (clientWords && 'caption_status' in fresh) {
                 const { caption_status: at } = _calMigratePostShape({ ...fresh }, { statusesOnly: true });
@@ -3760,11 +3770,7 @@ import { svWhoHtml, svWhoName, svWhoNobody, svWhoPaint, svWhoStarted, svWhoWaits
                 if (h.field === 'scheduled_date') calState.view === 'organizer' ? _calRevealMonthForDate(h.theirs) : _calDayTaken(pid);
             });
             if (held.some(h => /_status$/.test(h.field))) {
-                if (CAL_COMPONENTS.some(c => (c + '_status') in edits)) { post.status = computeOverallStatus(post); edits.status = post.status; }
-                else {
-                    delete edits.status;
-                    Object.keys(edits).forEach(k => { if (/_approved_at$|^kasper_approved_after_tweaks$/.test(k)) delete edits[k]; });
-                }
+                if (partGoes()) { post.status = computeOverallStatus(post); edits.status = post.status; } else noPart();
                 /* Whoever changed this part may have changed the others too (a scrapped clip is N/A on all three), and the
                    press made this copy look newer than the server's, so the next reads kept its old words until a refresh of
                    the page (OPEN_REPAIRS 924). The other parts take what the server says now, but for one still being saved
@@ -3774,8 +3780,7 @@ import { svWhoHtml, svWhoName, svWhoNobody, svWhoPaint, svWhoStarted, svWhoWaits
                 // The card's own word is the server's, unless a part here still differs.
                 if (!edits.status) post.status = shown && CAL_COMPONENTS.every(c => post[c + '_status'] === shown[c + '_status']) ? shown.status : computeOverallStatus(post);
             }
-            // A press made this copy look newer than the server's.
-            if (post._baseAt && held.some(h => !CAL_TEXT_FIELDS.includes(h.field)) && !Object.keys(edits).some(k => k[0] !== '_') && !_calPendingEdits[pid] && !_calUnsentFields(pid).length) post.updated_at = post._baseAt;
+            if (held.some(h => !CAL_TEXT_FIELDS.includes(h.field))) asServer();
             over.forEach(f => { _calDropChoice(pid, f); svTypedDrop('cal', slug, pid, f); });
             globalThis.svpTell?.('held', { pid, over });
         }
@@ -3789,13 +3794,15 @@ import { svWhoHtml, svWhoName, svWhoNobody, svWhoPaint, svWhoStarted, svWhoWaits
        then on: it is not written again, and when it says something else somebody moved the part on. Only a card that never got
        it (a work item that does not point back, N/A) shows the old stamp and gets it now. `prior` has what was picked anew.
        Anything else goes as long as the server says what it said before; else it is left out and the post asks (413).
-       has: on the card already; again: picked once more after somebody moved it on, so its work item has to hear it. */
+       has: on the card already; overall: what the card's overall status has to be when it does not fit its parts;
+       again: picked once more after somebody moved it on, so its work item has to hear it. */
     async function _calCarried(pid, slug, edits, carried, prior, gate) {
         const onCard = { has: [], again: [] }, stampOf = k => 'client_' + k.replace('status', 'approved_at'), at = (row, k) => Date.parse(row?.[k + '_at']) || 0;
         const said = globalThis.svpSaid?.(pid) || {}, bases = _calEditBase[pid] || (_calEditBase[pid] = {}), keys = Object.keys(carried);
-        keys.forEach(k => { if (k in said && !(k in bases) && CAL_CONFLICT_FIELDS.includes(k)) bases[k] = said[k]; });
+        // Something else picked meanwhile started from this very value (413): for this save that is no start, it would look like no change.
+        keys.forEach(k => { if (k in said && (!(k in bases) || CAL_HEALABLE_KEY.test(k) && _calNormStatus(bases[k]) === _calNormStatus(carried[k])) && CAL_CONFLICT_FIELDS.includes(k)) bases[k] = said[k]; });
         const parts = keys.filter(k => CAL_HEALABLE_KEY.test(k) && (k in prior || !(k in bases))), rest = keys.filter(k => k in said && !CAL_CONFLICT_FIELDS.includes(k));
-        const read = [...parts, ...rest, ...parts.map(k => k + '_at'), ...parts.map(stampOf)];
+        const read = [...new Set([...parts, ...rest, ...parts.map(k => k + '_at'), ...parts.map(stampOf), ...parts.length ? ['status', ...CAL_COMPONENTS.map(c => c + '_status')] : []])];
         const [row, unread] = await Promise.all([parts.length + rest.length ? _calFreshFields(slug, pid, read).then(row => row || _calFreshPatient(slug, pid, read)) : null, gate()]);
         const post = calClientSlug(calState.client) === slug && calState.posts.find(p => p.id === pid), left = post && post._writeUiRetryEdits || {};
         if (row === false || !post) return { unread: row === false || unread, onCard };
@@ -3809,6 +3816,7 @@ import { svWhoHtml, svWhoName, svWhoNobody, svWhoPaint, svWhoStarted, svWhoWaits
                 else if (k in prior) onCard.again.push(k);
                 else if (_calNormStatus(post[k]) !== mine || at(row, k) !== at(post, k)) { post[stampOf(k)] = row[stampOf(k)]; out(k, stampOf(k)); }
             }
+            if (onCard.has.length && row.status !== 'Archived') { const all = computeOverallStatus(row); if (all !== row.status) onCard.overall = all; }
             const gone = parts.filter(k => !(k in edits));
             if (gone.length) {
                 globalThis.svpTell?.('held', { pid, over: gone });

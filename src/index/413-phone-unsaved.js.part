@@ -322,7 +322,8 @@ import { svpCTaken } from './470-phone-client.js';
         const asks = Object.keys(left.edits).filter(k => _svpAskOf(left, k) && (!only || only.includes(k))), all = Object.keys(left.edits).filter(k => _svpChosen(k) && !asks.includes(k) && (!only || only.includes(k))), keys = all.filter(k => k !== 'archived' && !_svpIsStart(k)), starts = all.filter(_svpIsStart), id = _svpKeyOf(pid), vers = keys.filter(k => k.includes('@')), own = keys.filter(k => !vers.includes(k)), read = [...own, ...starts.map(k => k.replace('start', 'status'))];
         if (read.length && !read.includes('sample')) read.push('sample');
         const [row, trial] = await Promise.all([read.length ? _calFreshFields(slug, pid, read).catch(() => null) : {}, vers.length ? _trlFresh(svpPost(pid)) : true]), p = _svpOnShow(pid);
-        if (!p || calState.client !== client || _svpBusy(p)) return _svpIn(pid);
+        if (!p || calState.client !== client) return _svpIn(pid);
+        if (_svpBusy(p)) { await _svpIn(pid); return calState.client === client && svpUnsaved(pid) ? svpRetry(pid, only) : undefined; }      // an older save was being finished meanwhile: this comes after it
         if (!row || !trial) return;                                                             // nobody can say what is there now: nothing is written over it
         if (row.sample !== undefined && !('sample' in left.edits)) p.sample = row.sample || '';
         const moot = _svpMoot(pid);
@@ -426,14 +427,32 @@ import { svpCTaken } from './470-phone-client.js';
     /* Back online the app sends a change that did not get through again by itself (170). It asks about words and statuses that a
        teammate changed meanwhile, but writes over a day, a colour or a link. Here every field is compared first. */
     const _svpAgain = p => {
-        const pid = String(p.id), left = svpUnsaved(pid), keys = left && Object.keys(left.edits).filter(k => _svpChosen(k) && k !== 'archived');
+        const pid = String(p.id), id = _svpKeyAt(calState.client, pid);
+        /* Written down when it failed (_svpDoubt) and not any more: another tab of this person got it in, saved something newer
+           or gave it up. What this tab's own lists (170) still have of it is old. */
+        if ((p._calFailedIntent || _calUnsentKeys[pid]) && !_svpBusy(p)) {
+            const e = _svpStoreAll()[id]?.edits || {}, over = o => Object.keys(o || {}).filter(k => { const was = _svpDoubt[id + '|' + k]; return was && !(k in e) && _svpSame(k, was[0], o[k]) && !(CAL_TEXT_FIELDS.includes(k) && _calTextDraftView(p, k)); });
+            _svpNotMeant(p, over(p._calFailedIntent?.edits));
+            over(_calUnsentKeys[pid]?.vals).forEach(k => _calDropUnsent(pid, k));
+            if (!p._calFailedIntent && !_calUnsentKeys[pid] && !_svpReal({ edits: e })) return _svpClean(p), true;
+        }
+        const left = svpUnsaved(pid), keys = left && Object.keys(left.edits).filter(k => _svpChosen(k) && k !== 'archived');
         if (!keys?.length || Object.keys(_calUnsentKeys[p.id]?.vals || {}).some(k => k[0] !== '_' && !(k in left.edits))) return false;       // a note goes the app's own way
-        if (_svpTrying.has(pid) || _svpOld(_svpStoreAll()[_svpKeyOf(pid)] || {})) return true;
+        const goes = keys.filter(k => { const no = _svpDoubt[id + '|' + k]; return !(no && no[1] === false && _svpSame(k, no[0], left.edits[k])); });      // the server said no to the others
+        if (_svpTrying.has(pid) || _svpOld(_svpStoreAll()[id] || {}) || !goes.length) return true;
         _svpTrying.add(pid);
-        svpRetry(pid, keys).catch(() => {}).finally(() => { _svpTrying.delete(pid); svpLanded(pid); });
+        svpRetry(pid, goes).catch(() => {}).finally(() => { _svpTrying.delete(pid); svpLanded(pid); });
         return true;
     };
     window.svpHear.push((kind, p) => kind === 'resend' && _svpAgain(p));
+    /* A save of this post is in. What was picked beside it without internet, and waited here for it to end, goes now by the
+       same door. Nobody else looks: the internet was back, or the app open, before that. true: it goes, and says itself how it went. */
+    async function _svpRest(pid) {
+        await _svpIn(pid);
+        const p = _svpOnShow(pid), it = _svpStoreAll()[_svpKeyOf(pid)];
+        if (p && it && !it.no && navigator.onLine !== false && svpTrouble(pid) === 'fail') _svpAgain(p);
+        return _svpTrying.has(pid);
+    }
     async function _svpVerSend(p, k, words, base) {
         const pid = String(p.id), [f, letter] = k.split('@'), key = _trlTextKey(p, _svpVerOf(p, k), f);
         _svpVerOut.add(pid);
@@ -479,7 +498,8 @@ import { svpCTaken } from './470-phone-client.js';
         for (const k of own) if (_calEditBase[pid]) delete _calEditBase[pid][k];           // judged here, not one by one (170)
         const next = _calPendingEdits[pid] || {}, it = _svpStoreAll()[id];
         if (!says && !('sample' in next && !_svpSame('sample', next.sample, edits.sample))) return;      // taken back while it was looked at: only the last choice goes
-        for (const k of own) { delete edits[k]; if (!(k in next)) p[k] = row[k] || ''; }
+        // The day or the caption's status a teammate gave it with the mark is shown at once: a day picked now starts from theirs.
+        for (const k of SVP_SMP) if (own.includes(k) || !(k in edits) && !(it && k in it.edits)) { delete edits[k]; if (!(k in next)) p[k] = row[k] || ''; }
         if (!CAL_COMPONENTS.some(c => c + '_status' in edits)) for (const k in edits) if (/^status$|_approved_at$|^kasper_approved_after_tweaks$/.test(k)) delete edits[k];
         p.status = computeOverallStatus(p);
         if (says === 'ask') { own.forEach(k => svTypedDrop('cal', slug, pid, k)); window.svpTell('held', { pid, over: [] }); }
@@ -908,9 +928,10 @@ import { svpCTaken } from './470-phone-client.js';
             const list = k === 'platforms' && (seen?.[k] ?? (last !== undefined && k in it.was ? it.may ? _calBothPlatforms(edits[k], it.was[k], last) : it.was[k] : _calEditBase[pid]?.[k]));
             if (typeof list === 'string') { it.was[k] = (_calEditBase[pid] ||= {})[k] = list; continue; }
             /* An earlier one got no answer, so nobody knows whether it is in: this one starts from that. Else a way back looks
-               like no change to the app (170), and what did get in stays. */
+               like no change to the app (170), and what did get in stays. The same one picked again starts from what the
+               server said, or it looks like no change itself. */
             const from = _calEditBase[pid], lost = from && k in from && _svpDoubt[id + '|' + k];
-            if (lost?.[1] && !_svpSame(k, lost[0], edits[k])) from[k] = lost[0];
+            if (lost?.[1]) { if (!_svpSame(k, lost[0], edits[k])) from[k] = lost[0]; else if (k in it.was && _svpSame(k, from[k], lost[0])) from[k] = it.was[k]; }
             const was = (own ? it.was[k] : typed[k]?.base) ?? it.was[k] ?? _calEditBase[pid]?.[k] ?? edits._calPriorStatus?.[k] ?? (k === 'caption' && _calCaptionJobs.get(String(pid))?.base || undefined);     // a redo of the caption (180) says only there what it started from
             if (was !== undefined) it.was[k] = was;
             // Words the app wrote do not pass through the box: the copy kept of what was typed before (131) must not come back over them.
@@ -957,7 +978,10 @@ import { svpCTaken } from './470-phone-client.js';
         _svpNoTap(id, pid);
     }
     // What a person chose, before the app has it: { field: value }, and what the post said.
-    const svpKeepEdit = (pid, edits, was) => _svpWrite({ pid, edits: { ...edits, _calPriorStatus: was } });
+    const svpKeepEdit = (pid, edits, was) => {
+        for (const k in edits) delete _svpCarry[pid]?.[k];       // the app was finishing the same one of an older save: now it is chosen
+        _svpWrite({ pid, edits: { ...edits, _calPriorStatus: was } });
+    };
     // In Progress picked without internet on parts that nobody started (170 _calStartWaiting).
     const svpStart = comps => [Object.fromEntries(comps.map(c => [c + '_start', 'yes'])), Object.fromEntries(comps.map(c => [c + '_start', '']))];
     // A pick of the app waits for a picture before it is sent: written down here at once.
@@ -1202,7 +1226,7 @@ import { svpCTaken } from './470-phone-client.js';
             if (d.state === 'syncing' && p && _svpTired(p) && svpTrouble(pid)) { svpFailed(pid); _svpSeeAgain(_svpKeyOf(pid)); }
             if (d.state === 'error' && _svpOutBusy.delete(pid)) return void _svpOut(pid);
             if (d.state === 'error') { if (!_svpSaves.size && (!p || svpTrouble(pid))) svpFailed(pid); }
-            else if (d.state === 'saved' && it && !_svpSaves.size) svpLanded(pid);       // one part of several was refused: only the rest is in
+            else if (d.state === 'saved' && it && !_svpSaves.size) _svpRest(pid).then(goes => goes || svpLanded(pid));       // one part of several was refused: only the rest is in
             else if (_svpFailBox?.pid === pid && !p?._saveError) _svpOver(_svpFailBox);
         });
     });
