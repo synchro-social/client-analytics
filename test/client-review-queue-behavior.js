@@ -127,6 +127,31 @@ const DAY = 24 * 60 * 60 * 1000;
         t(s.post.caption_status === 'Tweaks Needed', 'two devices: the screen shows the server state (the change request wins)');
         t(/changed while your approval was waiting/.test(s.log.notes.join()), 'two devices: the client is told plainly it was not saved');
     }
+    // 1-2. The same link open in two pages shares one list. The other page settled the answer: this page's part stops waiting.
+    for (const [was, landed] of [['In Progress', false], ['Approved', true]]) {
+        const storage = memStorage(), a = sandbox({ storage, fetchFails: true }), tag = 'two pages, ' + (landed ? 'sent' : 'refused') + ' by the other: ';
+        a.api._calCrqBegin('approve', 'p1', 'caption', approveData);
+        a.api._calCrqFailed('p1', 'caption', 'Failed to fetch');
+        t(a.env._calReviewState.saving['p1|caption'] === true && a.post.caption_status === 'Approved', tag + 'it waits here first');
+        storage.setItem('sv-client-review-queue-v1', '{}');
+        await a.api._calCrqResend();
+        t(a.env._calReviewState.saving['p1|caption'] === true && !a.log.notes.length, tag + 'while the server cannot be asked it keeps waiting');
+        a.o.fetchFails = false; a.o.serverRow = { caption_status: was };
+        await a.api._calCrqResend();
+        t(!a.env._calReviewState.saving['p1|caption'] && a.post.caption_status === was, tag + 'then the part shows what the server holds');
+        t(/changed while your approval was waiting/.test(a.log.notes.join()) === !landed && !a.log.flushes, tag + (landed ? 'nothing to tell' : 'and the client is told') + ', nothing is written');
+        await a.api._calCrqResend();
+        t(a.log.notes.length === (landed ? 0 : 1), tag + 'told once');
+    }
+    {
+        const storage = memStorage(), a = sandbox({ storage, serverRow: { caption_status: 'Tweaks Needed', caption_tweaks: JSON.stringify([{ id: 'a1', body: 'shorter' }]) } });
+        a.api._calCrqBegin('request', 'p1', 'caption', { body: 'shorter', actionId: 'a1' });
+        a.api._calCrqFailed('p1', 'caption', 'Failed to fetch');
+        storage.setItem('sv-client-review-queue-v1', '{}');
+        await a.api._calCrqResend();
+        t(!a.env._calReviewState.saving['p1|caption'] && a.post.caption_status === 'Tweaks Needed' && a.post.caption_comments.length === 1 && !a.log.notes.length,
+            'two pages: a change the other page sent is on the part here too, with its words');
+    }
     // 1a. A save the 20 s timeout ended is a connection failure too: held and re-sent after the server row is read, never "refused"
     {
         const s = sandbox({ serverRow: { caption_status: 'Approved', client_caption_approved_at: 'x' } });

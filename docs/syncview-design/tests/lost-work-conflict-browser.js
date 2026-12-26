@@ -25,7 +25,8 @@
  *   T7  the day, the two links and the platforms                -> the same question, on the card
  *         in Month a move that lost says so at the bottom, with one button for the person's own day;
  *         platforms picked by two people are put together, without a question;
- *         their own quick moves, an undo, and a day they left alone never ask
+ *         their own quick moves, an undo, and a day they left alone never ask;
+ *         platforms tapped quickly while the first tap is still being saved are all kept
  */
 const { createEnv, sleep } = require('./lost-work-lib');
 const CARD = '.cal-card[data-pid="p_t1"]';
@@ -416,6 +417,19 @@ async function twoTabs() {
     await toggle('instagram'); await toggle('tiktok'); await sleep(3500);
     check(S.card('p_t1').platforms.split(',').sort().join() === 'facebook,youtube' && (await lit()) === 'facebook,youtube', 'T7: what I took off is off, what they added stays (' + S.card('p_t1').platforms + ')');
     check((await kept(B)) === 0 && !B.errors.length, 'T7: platforms: nothing left waiting, no page errors ' + JSON.stringify(B.errors));
+    await S.close();
+  }
+  {
+    // Three taps, each while the one before is still being checked on a slow line: none is lost.
+    const { S, B } = await dated(), toggle = k => B.evaluate(key => _calTogglePostPlatform(null, 'p_t1', key), k);
+    await B.evaluate(() => { calState.settings = Object.assign({}, calState.settings, { enabled_platforms: ['instagram', 'tiktok', 'youtube', 'facebook'] }); _calRenderBody(); });
+    const had = S.card('p_t1').platforms || 'instagram';
+    await B.route('**/rest/v1/calendar_posts?*', async route => { if (new URL(route.request().url()).searchParams.get('id')) await sleep(2500); return route.fallback(); });
+    await toggle('tiktok'); await sleep(1500); await toggle('youtube'); await sleep(1800); await toggle('facebook');
+    const want = [...new Set(had.split(',').concat('tiktok', 'youtube', 'facebook'))].sort().join(), now = () => S.card('p_t1').platforms.split(',').sort().join();
+    for (let i = 0; i < 150 && now() !== want; i++) await sleep(100);
+    await sleep(1500);
+    check(now() === want, 'T7: three platforms tapped quickly on a slow line are all saved (' + now() + ')');
     await S.close();
   }
   {

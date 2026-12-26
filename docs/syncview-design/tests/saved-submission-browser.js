@@ -346,6 +346,49 @@ async function getStuck(page, net, port) {
       check(net.intake.length === 1, 'Create Post: nothing was sent');
       await context.close();
     }
+    // 11. The first send loses its line and the app sends it again by itself: the form it came from is done, so the next
+    //     press cannot make the work twice (26 Dec 2026). A form changed since then stays, and is told about the first one.
+    for (const staff of [false, true]) for (const how of ['line back', 'refresh', 'changed since', 'another tab']) {
+      const at = (staff ? 'Submit' : 'upload link') + ', ' + how;
+      const { context, page, net, errors } = await harness(browser, port, { staff });
+      const show = async () => {
+        if (!staff) return;
+        await page.waitForFunction(() => typeof navTo === 'function' && typeof _syncviewStaffIdentityVerified !== 'undefined');
+        await page.evaluate(() => { _syncviewStaffIdentityVerified = true; navTo('linear'); });
+      };
+      const batches = () => new Set(net.intake.map(b => b.request_id)).size;
+      await page.goto(`http://127.0.0.1:${port}/` + (staff ? 'index.html?v=linear' : 'intake'));
+      await show();
+      net.drop = true;
+      await fillSubmit(page, 'https://drive.invalid/first');
+      await page.locator('#linearMakeThumbnail').setChecked(false, { force: true });
+      await submit(page);
+      check(/Not sent yet/.test(await status(page)) && !!(await saved(page)), at + ': the lost send says it is not sent yet');
+      net.drop = false;
+      if (how === 'another tab') {
+        await page.evaluate(() => { const id = _linearIntakeRead().payload.request_id; localStorage.removeItem('syncview_native_intake_pending_v1'); localStorage.setItem('syncview_native_intake_arrived_v1', JSON.stringify([id])); });
+        await submit(page);
+        check(net.intake.length === 1 && !(await page.inputValue('#vid_main_1')), at + ': the same press again sends nothing and the form is empty');
+        await context.close(); continue;
+      }
+      if (how === 'changed since') await page.locator('#vid_main_1').fill('https://drive.invalid/second');
+      if (how === 'refresh') { await page.reload(); await show(); }
+      else await page.evaluate(() => window.dispatchEvent(new Event('online')));
+      await page.waitForFunction(() => !_linearIntakeRead(), null, { timeout: 15000 }).catch(() => {});
+      await page.waitForTimeout(700);
+      const link = await page.inputValue('#vid_main_1');
+      if (how === 'changed since') {
+        check(link === 'https://drive.invalid/second' && /went through after all/.test(await status(page)), at + ': what was typed stays, and the page says the first one arrived');
+        await submit(page);
+        check(batches() === 2 && /drive\.invalid\/second/.test(net.intake[net.intake.length - 1].items[0].brief), at + ': the next press sends the changed one as its own');
+      } else {
+        check(!link && !(await box(page)), at + ': the form is empty and nothing is offered again');
+        check(net.intake.length === 2 && batches() === 1, at + ': one batch on the server');
+        if (how === 'line back') check(await page.locator('#linearSuccessBanner').count() === 1, at + ': and the page says it was received');
+      }
+      check(!errors.length, at + ': no page errors ' + errors.join(' | '));
+      await context.close();
+    }
   } finally {
     await browser.close();
     server.close();

@@ -10,6 +10,8 @@
  *   C4  Closed and opened again, or refreshed, before Create: the names are back, and so is who does the work ("Not
  *       assigned", "Me, with Claude", an editor picked by hand). Discard takes both away. A create sends what is shown.
  *   C5  A create that was refused keeps the names.
+ *   C7  The answer is lost and the app sends it again by itself: the open window says it went through, and pressing Create
+ *       again on the same post does not make it twice. A changed one is a new post. On the Calendar and in Samples.
  */
 const { chromium } = require('playwright');
 const { serveStatic } = require('../docs/syncview-design/tests/prod-test-utils.js');
@@ -45,6 +47,7 @@ async function start(browser, origin, surface) {
       const body = JSON.parse(r.postData() || '{}');
       if (body.operation !== 'intake_create') return json({ ok: true });
       creates.push(body);
+      if (behave.lost) { made.set(body.request_id, 1); return route.abort('connectionreset'); }   // it arrived, its answer did not
       if (behave.refuse) return json({ ok: false, error: 'test_refused' }, 400);
       // The same request is the same posts, however often it is sent: the ids come from it.
       made.set(body.request_id, body.items.map(i => i.card_id));
@@ -177,6 +180,37 @@ async function start(browser, origin, surface) {
     await t.page.locator('.cal-native-name-input').nth(1).fill('Beta hook');
     await t.page.click('#calNativePostCreate');
     expect(await until(async () => /The 2 videos and their thumbnails are saved/.test(await said()), 15000), at + ': two posts are said as two (' + await said() + ')');
+    await t.done(at);
+  });
+  for (const surface of ['calendar', 'sxr']) for (const then of ['same', 'other']) runs.push(async () => {
+    const t = await start(browser, origin, surface), at = 'C7 ' + surface + ', ' + then;
+    const open = () => t.page.evaluate(() => !!document.getElementById('calNativePostOverlay'));
+    const errorShown = () => t.page.evaluate(() => document.getElementById('calNativePostError')?.hidden === false);
+    await t.open(); await t.name('Alpha hook');
+    t.behave.lost = true;
+    await t.page.click('#calNativePostCreate');
+    expect(await until(errorShown), at + ': without an answer the window says it was not created');
+    t.behave.lost = false;
+    await t.page.evaluate(() => window.dispatchEvent(new Event('online')));
+    expect(await until(async () => t.creates.length === 2 && !await t.waiting(), 15000), at + ': it goes again by itself');
+    expect(await until(async () => /went through after all/.test(await t.page.locator('#calNativeSavedSlot').innerText())) && !await errorShown(), at + ': and the window says so');
+    if (then === 'other') await t.name('Beta hook');
+    await t.page.click('#calNativePostCreate');
+    expect(await until(async () => !await open(), 15000), at + ': pressing Create again closes the window');
+    expect(t.made.size === (then === 'same' ? 1 : 2), at + ': ' + (then === 'same' ? 'the same post is not made twice' : 'another post is made') + ' (' + t.made.size + ')');
+    await t.done(at);
+  });
+  // The same press, finished by another tab: this window heard nothing, and still does not make it twice.
+  runs.push(async () => {
+    const t = await start(browser, origin, 'calendar'), at = 'C7 another tab';
+    await t.open(); await t.name('Alpha hook');
+    t.behave.lost = true;
+    await t.page.click('#calNativePostCreate');
+    await until(() => t.page.evaluate(() => document.getElementById('calNativePostError')?.hidden === false));
+    t.behave.lost = false;
+    await t.page.evaluate(() => { const id = _linearIntakeRead().payload.request_id; localStorage.removeItem('syncview_native_intake_pending_v1'); localStorage.setItem('syncview_native_intake_arrived_v1', JSON.stringify([id])); });
+    await t.page.click('#calNativePostCreate');
+    expect(await until(() => t.page.evaluate(() => !document.getElementById('calNativePostOverlay')), 15000) && t.made.size === 1 && t.creates.length === 1, at + ': the same press again sends nothing (' + t.creates.length + ' sent)');
     await t.done(at);
   });
   try {

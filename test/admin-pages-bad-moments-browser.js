@@ -3,6 +3,9 @@
  *
  *   1  Sales Intake: while an agreement is being sent, leaving the page and coming back does not offer Send again (a
  *      second press is a second real contract). A lost line says it may have gone out; a plain refusal says it did not.
+ *      After a lost line, or a refresh while it was being sent, the next press for that client carries the same send id,
+ *      so nothing is made twice, and says what became of the first try. A previewed agreement that was changed since has
+ *      no such id: it asks first. Another client's form says nothing.
  *      Leaving right after typing keeps the form.
  *   2  Time Off (admin): approving one request keeps the note typed on another and the half-filled forms, and empties
  *      only the form that was sent. Coming back to the tab shows a request made meanwhile.
@@ -33,7 +36,7 @@ const ok = (value, message) => { if (value) console.log('  ok  ' + message); els
 
 (async () => {
   const server = await serveStatic(), browser = await chromium.launch(), errors = [];
-  const st = { sent: [], intake: 'wait', release: null, creds: 'ok', saved: 0, drop: false, stray: [],
+  const st = { sent: [], made: new Map(), becomes: '', previews: 0, intake: 'wait', release: null, creds: 'ok', saved: 0, drop: false, stray: [],
     pto: { ok: true, as_of_date: day(0), pto_enabled: true, holidays: [], members: [], absences: [], my_requests: [], upcoming_approved_requests: [], recent_requests: [], cover_requests: [], cover_people: [], admin_members: PEOPLE, pending_requests: [request('r1', PEOPLE[0], 5), request('r2', PEOPLE[1], 9)] } };
   try {
     const context = await browser.newContext({ viewport: { width: 1360, height: 900 }, serviceWorkers: 'block' });
@@ -47,10 +50,17 @@ const ok = (value, message) => { if (value) console.log('  ok  ' + message); els
       if (r.method() === 'OPTIONS') return route.fulfill({ status: 204, headers: cors });
       const body = r.method() === 'POST' ? JSON.parse(r.postData() || '{}') : {};
       if (/sales-intake/.test(at)) {
+        // A stand-in for the receiver: a send id (or a previewed agreement) it has seen makes nothing again.
+        if (body.action === 'preview_contract') return reply({ ok: true, id: 'preview-' + (++st.previews), contract_id: 'made-up', sign_url: 'https://sign.example.invalid/x' });
         st.sent.push(body);
+        const id = body.submission.preview_id || body.submission.send_id;
+        if (st.intake === 'lost') return route.abort();
+        if (st.intake === 'refuse') return reply({ error: 'bad' }, 400);
+        const seen = st.made.get(id);
+        if (seen) return seen === 'failed' ? reply({ ok: false }, 410) : seen === 'submitted' ? reply({ ok: false }, 409) : reply({ ok: true, already_sent: true, status: seen });
+        st.made.set(id, st.becomes || 'email_sent');
         if (st.intake === 'wait') await new Promise(done => { st.release = done; });
         if (st.intake === 'drop') return route.abort();
-        if (st.intake === 'refuse') return reply({ error: 'bad' }, 400);
         return reply({ ok: true, contract_id: 'made-up' });
       }
       if (/key-verify/.test(at)) return reply({ ok: true, mode: 'permissive', role: 'admin', member: ADMIN });
@@ -72,11 +82,14 @@ const ok = (value, message) => { if (value) console.log('  ok  ' + message); els
       }
       return reply(/\/rest\/v1\//.test(at) ? [] : {});
     });
-    await page.goto(`http://127.0.0.1:${server.address().port}/`, { waitUntil: 'domcontentloaded' });
-    await page.waitForFunction(() => typeof window.svArea === 'function', null, { timeout: 30000 });
-    await page.evaluate(() => window.svArea('kasper'));
-    await page.waitForFunction(() => typeof window._siSubmit === 'function' && _syncviewStaffCan('credentials'), null, { timeout: 30000 });
-    await page.evaluate(() => { window._ptoSetFlagValue({ mode: 'on' }); navTo('kasper', false); });
+    const enter = async () => {
+      await page.goto(`http://127.0.0.1:${server.address().port}/`, { waitUntil: 'domcontentloaded' });
+      await page.waitForFunction(() => typeof window.svArea === 'function', null, { timeout: 30000 });
+      await page.evaluate(() => window.svArea('kasper'));
+      await page.waitForFunction(() => typeof window._siSubmit === 'function' && _syncviewStaffCan('credentials'), null, { timeout: 30000 });
+      await page.evaluate(() => { window._ptoSetFlagValue({ mode: 'on' }); navTo('kasper', false); });
+    };
+    await enter();
     const go = async (tab, seen) => { await page.evaluate(t => _kasperGotoTab(t), tab); await page.waitForSelector(seen, { timeout: 15000 }); };
     const toast = () => page.evaluate(() => document.querySelector('.sv-toast')?.textContent || '');
 
@@ -110,12 +123,69 @@ const ok = (value, message) => { if (value) console.log('  ok  ' + message); els
     ok(await page.locator('.si-done').count() === 1, '1: and the answer lands on the page');
     await go('time-off', '.pto-request-card'); await go('sales-intake', '#siForm');
     ok(await page.isEnabled('#siSubmit') && !await page.inputValue('[data-si="client_name"]'), '1: afterwards a new, empty form can be sent');
-    for (const [how, may] of [['drop', true], ['refuse', false]]) {
-      st.intake = how; await fill(); await page.click('#siSubmit');
-      await page.waitForFunction(() => document.getElementById('siErr').style.display === 'block' && !document.getElementById('siSubmit').disabled, null, { timeout: 5000 });
-      const said = await page.textContent('#siErr');
-      ok(/may have gone out/.test(said) === may, `1: ${how === 'drop' ? 'a lost line says it may have gone out' : 'a refusal does not'}: ${said}`);
-    }
+    const press = async () => { await page.click('#siSubmit'); await page.waitForFunction(() => document.querySelector('.si-done') || document.querySelector('#confirmOverlay.active') || (document.getElementById('siErr').style.display === 'block' && !document.getElementById('siSubmit').disabled), null, { timeout: 5000 }); };
+    const says1 = async () => (await page.locator('.si-done').count()) ? page.textContent('.si-done') : page.textContent('#siErr');
+    const button = () => page.textContent('#siSubmit');
+    const asked = () => page.locator('#confirmOverlay.active').count();
+    const fresh = async () => { await page.evaluate(() => _siClearForm()); await page.waitForSelector('#siForm'); await fill(); };
+    const made = () => st.made.size;
+    let n;
+    await fill(); st.intake = 'refuse'; await press();
+    ok(!/may have gone out/.test(await says1()) && await button() !== 'Send again', '1: a refusal does not say it may have gone out: ' + await says1());
+
+    st.intake = 'drop'; n = made(); await press();
+    ok(/may have gone out/.test(await says1()) && await button() === 'Send again' && made() === n + 1, '1: a lost answer says it may have gone out: ' + await says1());
+    await page.fill('[data-si="client_name"]', 'Other Person'); await page.fill('[data-si="client_email"]', 'other@example.invalid');
+    ok(await button() !== 'Send again' && await page.locator('#siErr').isHidden(), '1: a form for another client says nothing of it');
+    await fill(); st.intake = 'ok'; await press();
+    ok(made() === n + 1 && /had already gone out/.test(await says1()) && /Nothing was sent twice/.test(await says1()), '1: Send again finds out that it went, and nothing is made twice');
+    await fresh(); await press();
+    ok(made() === n + 2 && /Intake sent/.test(await says1()), '1: a second agreement on purpose, after a sure answer, still goes');
+
+    await fresh(); st.intake = 'lost'; n = made(); await press();
+    ok(/may have gone out/.test(await says1()) && made() === n, '1: it never arrived, and the page cannot know');
+    st.intake = 'ok'; await press();
+    ok(made() === n + 1 && /Intake sent/.test(await says1()), '1: then Send again sends it, once');
+
+    await fresh(); st.intake = 'drop'; await press(); n = made();
+    await page.fill('[data-si="deliverables"]', 'Other work'); st.intake = 'ok'; await press();
+    ok(made() === n && /first version of this agreement had already gone out/.test(await says1()) && await page.inputValue('[data-si="deliverables"]') === 'Other work', '1: a changed form is told that the first version went, and keeps what was typed: ' + await says1());
+    await press();
+    ok(made() === n + 1 && /Intake sent/.test(await says1()), '1: and the next press sends the new version');
+
+    await fresh(); st.intake = 'drop'; st.becomes = 'failed'; await press(); n = made();
+    st.becomes = ''; st.intake = 'ok'; await press();
+    ok(made() === n && /first try failed and nothing reached the client/.test(await says1()) && await button() !== 'Send again', '1: a first try that failed says so');
+    await press(); ok(made() === n + 1 && /Intake sent/.test(await says1()), '1: and the next press is a new send');
+
+    await fresh(); st.intake = 'drop'; st.becomes = 'submitted'; await press(); n = made();
+    st.becomes = ''; st.intake = 'ok'; await press();
+    ok(made() === n && /still being sent/.test(await says1()) && await button() === 'Send again', '1: a first try that is still on its way says to wait: ' + await says1());
+    await page.evaluate(() => { const k = 'syncview_sales_intake_unsure_v1', l = JSON.parse(localStorage.getItem(k)); l[0].at -= 6 * 60e3; localStorage.setItem(k, JSON.stringify(l)); });
+    await press();
+    ok(made() === n && /nothing reached the client/.test(await says1()), '1: stuck for more than five minutes, it is given up');
+    await press(); ok(made() === n + 1 && /Intake sent/.test(await says1()), '1: and can be sent anew');
+
+    const preview = async () => { await page.click('#siPreviewAgreementBtn'); await page.waitForSelector('#siPreviewAgreementBtn:disabled:has-text("preview ready")', { timeout: 5000 }); };
+    await fresh(); await preview(); st.intake = 'drop'; await press(); n = made();
+    ok(st.sent.at(-1).action === 'send_existing_contract' && !!st.sent.at(-1).submission.send_id, '1: a previewed agreement carries a send id too');
+    await enter(); await go('sales-intake', '#siForm'); await fill(); st.intake = 'ok'; await press();
+    ok(made() === n && /had already gone out/.test(await says1()), '1: sent again after a refresh, the previewed agreement is not made twice');
+    await fresh(); await preview(); st.intake = 'drop'; await press(); n = made();
+    await page.fill('[data-si="deliverables"]', 'Other work'); await press();
+    ok(await asked() === 1 && made() === n && /may have gone out/.test(await page.textContent('#confirmMsg')), '1: a previewed agreement that was changed since asks first, and sends nothing yet');
+    await page.click('#confirmOverlay .brief-action-btn:not(.primary)'); await page.waitForTimeout(200);
+    ok(made() === n && await button() === 'Send again', '1: Cancel sends nothing');
+    st.intake = 'ok'; await press(); await page.click('#confirmYes'); await page.waitForSelector('.si-done', { timeout: 5000 });
+    ok(made() === n + 1, '1: sent again on purpose, once');
+
+    // Refreshed while it is being sent: nobody knows whether it went. The page still knows it was tried.
+    await fresh(); st.intake = 'wait'; await page.waitForTimeout(700); await page.click('#siSubmit'); await page.waitForTimeout(300); n = made();
+    await enter();
+    await go('sales-intake', '#siForm');
+    ok(await button() === 'Send again' && /may have gone out/.test(await page.textContent('#siErr')), '1: after a refresh while it was being sent, the page still knows');
+    st.release(); st.intake = 'ok'; await press();
+    ok(made() === n && /had already gone out/.test(await says1()), '1: and Send again does not make it twice');
 
     // ── 2 Time Off ──
     await go('time-off', '[data-pto-request-id="r2"]');

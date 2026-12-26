@@ -258,6 +258,12 @@ Action modes:
 - `send_existing_contract`: send the combined email using the previously returned
   preview signing URL and contract id.
 
+**Send id (26 Dec 2026).** The page adds `submission.send_id` to both sending actions and sends the same one again when
+no clear answer came back. The row id is made from it (`si_<send_id>`; a previewed agreement keeps its preview row, which
+only one send can move on from `preview_created`), so the primary key refuses a second row and nothing is made twice. The
+answer then says what became of the first send: `200 { already_sent: true, status }`, `409` not at the email yet, `410` the
+agreement service refused it (nothing reached the client). A send without an id works as before.
+
 The active `sales-intake-submit` POST workflow contains the deployed ledger, agreement, Gmail,
 staff-notification, preview, and failure branches. Sanitized live graph review on 2026-07-14 found
 19 nodes. Do not rebuild it from this design description.

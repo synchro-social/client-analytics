@@ -69,8 +69,9 @@ import { _isClientLink } from './260-production-refresh-boot.js';
     // own: the parts answered from this browser. left: the entries _crqLeave has sent. edits: captions rewritten on the
     // review page whose approval is being pressed. checking: the entries whose post is being read again before they may go
     // (a card id alone: its caption, read by 170). memory: the queue itself, when the browser keeps nothing for this site.
+    // held: the entries whose part this page shows as waiting.
     const _crqRun = { timer: null, attempt: 0, busy: false, toast: false, memory: null,
-        inflight: new Set(), replaying: new Set(), own: new Set(), left: new Set(), checking: new Set(), edits: new Map(), refused: [] };
+        inflight: new Set(), replaying: new Set(), own: new Set(), left: new Set(), checking: new Set(), edits: new Map(), held: new Map(), refused: [] };
 
     function _crqActive() {
         return typeof _isClientLink !== 'undefined' && !!_isClientLink;
@@ -100,6 +101,7 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         delete all[_crqKey(pid, comp)];
         _crqWrite(all);
         _crqRun.inflight.delete(pid + '|' + comp);
+        _crqRun.held.delete(pid + '|' + comp);
     }
     // Another answer replaced this one before it went out (two tabs). What the client wrote is kept beside it: the words of
     // a change request go as a note, and a rewritten caption goes without its approval.
@@ -122,6 +124,7 @@ import { _isClientLink } from './260-production-refresh-boot.js';
     }
     function _crqPost(entry) { return (calState.posts || []).find(p => p.id === entry.pid); }
     function _crqSaving(entry, on) {
+        _crqRun.held[on ? 'set' : 'delete'](entry.pid + '|' + entry.comp, entry);
         _crqComps(entry).concat(entry.comp).forEach(c => { _calReviewState.saving[entry.pid + '|' + c] = on; });
     }
 
@@ -536,16 +539,51 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         (calState.posts || []).forEach(p => _crqHeldNotes(p.id).forEach(e => { _noteOutboxSend(e.id); }));
     }
 
+    /* The same link open in two pages shares one list of waiting answers. When the other page took an answer out of it,
+       sent or refused, this page kept saying it was still waiting, for good (26 Dec 2026). Its part shows what the server
+       holds now. True while the server cannot be asked. */
+    const _crqTakenElsewhere = () => [..._crqRun.held.values()].filter(e => !_crqGet(e.pid, e.comp) && !_crqRun.inflight.has(e.pid + '|' + e.comp));
+    async function _crqSettleElsewhere() {
+        for (const entry of _crqTakenElsewhere()) {
+            const comps = _crqComps(entry), key = entry.pid + '|' + entry.comp;
+            let row;
+            try { row = await _crqReadServerRow(entry); } catch (e) { return true; }
+            if (!_crqTakenElsewhere().includes(entry)) continue;   // answered again meanwhile
+            const post = _crqPost(entry);
+            _crqSaving(entry, false);
+            if (entry.kind === 'approve') {
+                const landed = !!row && comps.every(c => _crqNorm(row[c + '_status']) === _crqNorm((entry.edits || {})[c + '_status']));
+                if (landed && post) Object.assign(post, row);
+                else if (!landed) _crqUnapply(entry, row);
+                // A trial card's answer is on its version, not here.
+                if (!landed && !entry.trial) row ? _crqTellChanged(entry) : _crqTellGone(entry);
+            } else {
+                const landed = !!row && comps.some(c => _crqRowNotes(row, c).some(n => n && n.id === entry.actionId));
+                delete _calReviewState.sendingNotes[key];
+                if (post && row) comps.forEach(c => {
+                    Object.assign(post, { [c + '_status']: row[c + '_status'], [c + '_status_at']: row[c + '_status_at'] });
+                    _calSetCommentsFor(post, c, _calMergeCommentLists(_calCommentsFor(post, c), _crqRowNotes(row, c)));
+                });
+                if (!row) _crqTellGone(entry);
+                else if (!landed) _crqTell('Your change request was not saved', 'Please open that post and send it again.' + _crqWords(entry));
+            }
+            _crqQuiet();
+            try { _calRenderBody({ preserveScroll: true }); } catch (e) {}
+        }
+        return false;
+    }
+
     /* Re-send everything this client link still owes. One at a time. */
     async function _calCrqResend() {
         if (!_crqActive() || _crqRun.busy) return;
         if (_crqRun.timer) { clearTimeout(_crqRun.timer); _crqRun.timer = null; }
         _crqResendNotes();
-        const entries = _crqMine();
-        if (!entries.length) { _crqQuiet(); return; }
+        const entries = _crqMine(), taken = _crqTakenElsewhere().length;
+        if (!entries.length && !taken) { _crqQuiet(); return; }
         _crqRun.busy = true;
         let again = false;
         try {
+            if (taken) again = await _crqSettleElsewhere();
             for (const entry of entries) {
                 if (_crqRun.inflight.has(entry.pid + '|' + entry.comp)) continue;
                 if (_crqExpired(entry)) {
@@ -833,6 +871,7 @@ import { _isClientLink } from './260-production-refresh-boot.js';
 
     if (typeof window !== 'undefined' && typeof document !== 'undefined') {
         window.addEventListener('online', () => { _crqRun.attempt = 0; _calCrqResend(); });
+        window.addEventListener('storage', e => { if (e.key === CLIENT_REVIEW_QUEUE_KEY && _crqActive() && _crqTakenElsewhere().length) _calCrqResend(); });
         window.addEventListener('pagehide', _crqLeave);
         document.addEventListener('visibilitychange', () => {
             if (document.visibilityState === 'hidden') _crqLeave();
