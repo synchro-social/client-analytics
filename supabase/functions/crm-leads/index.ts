@@ -54,6 +54,7 @@ import {
   ENROLMENT_ACTIONS, evaluateEnrolment, sendEventKind, validateSendLog, validateStepEdit,
 } from "../_shared/crm-sequences-core.mjs";
 import { N8N_AUTOMATIONS, sequenceSystemRows } from "../_shared/crm-automations.mjs";
+import { ASK_AFTER_MS } from "../_shared/crm-call-marks.mjs";
 import { withStaffPass } from "../_shared/staff-pass.ts";
 
 const CORS: Record<string, string> = {
@@ -416,10 +417,11 @@ async function ingest(db: SupabaseClient, body: Record<string, unknown>) {
 
 async function todayView(db: SupabaseClient) {
   const t = today();
-  const nowIso = new Date().toISOString();
+  // Not during the call: robot-crm-calls marks it by itself once its recording is in; Today asks about the rest.
+  const askFrom = new Date(Date.now() - ASK_AFTER_MS).toISOString();
   const duePeople = must(await db.from("crm_people").select(PERSON_COLUMNS).not("tags", "cs", "{not-a-lead}").lte("next_step_due", t).not("stage", "in", "(won,lost)")
     .order("next_step_due", { ascending: true }).limit(LIST_MAX)) || [];
-  const calls = must(await db.from("crm_people").select(PERSON_COLUMNS).not("tags", "cs", "{not-a-lead}").eq("stage", "call1_booked").lt("call_at", nowIso)
+  const calls = must(await db.from("crm_people").select(PERSON_COLUMNS).not("tags", "cs", "{not-a-lead}").eq("stage", "call1_booked").lt("call_at", askFrom)
     .order("call_at", { ascending: true }).limit(200)) || [];
   const now = Date.now();
   const horizon = now + 86400000;
