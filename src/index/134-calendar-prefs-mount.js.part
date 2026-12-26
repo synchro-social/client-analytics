@@ -493,7 +493,7 @@ import { _isClientLink, _syncviewClientEntryCapability } from './260-production-
 
     // The new phone interface: a link names a client nobody knows, or the list of clients did not come. Not the same thing.
     function svClientNotFound() {
-        if (svClientListRead()) showNotify('This client was not found', 'Check the link, or choose a client.');
+        if (svClientListRead()) showNotify('This client was not found', 'Check the link.');
         else showNotify('This client did not open', 'The list of clients could not be read. Check your internet, then open the link again.');
     }
     /* Resolve a deferred #calendar/<slug> deep link once fetchAll has merged the
