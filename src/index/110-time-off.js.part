@@ -955,6 +955,7 @@ import { _kasperFallbackToReview, _kasperGotoTab, _kasperSetTabCount, _kasperSta
             old.after(...nodes.slice(n + 1));
         }
     }
+    window.svDrawAround = _ptoDrawAround;   // Leads draws its pages the same way (328)
     /* What an admin is typing on this page: the decision notes and the three forms. Every change reloads the page's
        data and draws it again, so it is read before and put back after. The form that was just sent starts empty. */
     function _ptoAdminKeepTyped(sentForm) {

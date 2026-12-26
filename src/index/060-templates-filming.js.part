@@ -1306,7 +1306,7 @@ import { _kasperRefreshTabCounts } from './322-core-kasper-tab-counts.js';
                 _tplSpecSavedPut(key, { at: Date.now(), was: _tplSpecFact(name, k.kind), parts });
                 // Changed again while it was saving: the form stays open with those values.
                 if (JSON.stringify(_tplSpecTyped[key]) === sending) { delete _tplSpecTyped[key]; if (_tplSpecForm === key) _tplSpecForm = ''; } })
-            .catch(() => { _tplSpecSent[key] = 'error'; })
+            .catch(e => { _tplSpecSent[key] = 'error'; _tplBrainWhy = window.svpNotSaved?.(e) || ''; })
             .then(() => _maybeRerenderTemplates());
     }
     function _tplSpecForm_(name, k, values, key) {
@@ -1333,7 +1333,7 @@ import { _kasperRefreshTabCounts } from './322-core-kasper-tab-counts.js';
                 <button type="button" class="tpl-brain-cancel" data-k="${_tplEscAttr(key)}" onclick="tplSpecOpen(this.dataset.k)">Cancel</button>
                 <button type="button" class="tpl-brain-send" data-k="${_tplEscAttr(key)}" onclick="tplSpecSave(this.dataset.k)"${st === 'sending' ? ' disabled' : ''}>${st === 'sending' ? svBusyHtml('Saving…') : 'Save'}</button>
             </div>
-            ${st === 'error' ? '<div class="tpl-brain-err">Couldn\'t save. Your values are still here; try again.</div>' : ''}
+            ${st === 'error' ? `<div class="tpl-brain-err">${_tplEsc(_tplBrainWhy || "Couldn't save. Your values are still here; try again.")}</div>` : ''}
         </div>`;
     }
     // One "key=value" per line: the key as a small label, the value with any colour as a copyable swatch.
@@ -1433,6 +1433,9 @@ import { _kasperRefreshTabCounts } from './322-core-kasper-tab-counts.js';
             ${others.map(f => `<div class="tpl-spec-group"><div class="tpl-spec-group-head"><span class="tpl-brain-spec-label">${_tplEsc(f.heading.replace(/\s*spec$/i, ''))}</span></div>${_tplSpecList(f.spec)}</div>`).join('')}
         </div>`;
     }
+    let _tplBrainWhy = '';            // the new phone interface: what a note or values that did not go through say
+    // A note whose answer got lost cannot be looked up, so a second one is the person's own choice, said before it.
+    const _tplBrainNot = () => _tplEsc(_tplBrainWhy || "Couldn't send. Your text is still here; try again.");
     function _tplBrainKey(name, id) { return name + '::' + (id || '_new'); }
     function _tplBrainChangeBox(name, fact, fromBrief) {
         const key = _tplBrainKey(name, fact && fact.id);
@@ -1454,7 +1457,7 @@ import { _kasperRefreshTabCounts } from './322-core-kasper-tab-counts.js';
                 <button type="button" class="tpl-brain-cancel" onclick="tplBrainOpen('')">Cancel</button>
                 <button type="button" class="tpl-brain-send" data-k="${_tplEscAttr(key)}" onclick="tplBrainSend(this.dataset.k)">${st === 'sending' ? svBusyHtml('Sending…') : 'Send'}</button>
             </div>
-            ${st === 'error' ? '<div class="tpl-brain-err">Couldn\'t send. Your text is still here; try again.</div>' : ''}
+            ${st === 'error' ? `<div class="tpl-brain-err">${_tplBrainNot()}</div>` : ''}
         </div>`;
     }
     function _tplBrainKeep(box) { window.svpKeep?.('brain', box.dataset.k, box.value.trim() ? box.value : null); }
@@ -1481,10 +1484,12 @@ import { _kasperRefreshTabCounts } from './322-core-kasper-tab-counts.js';
             .then(() => {
                 _tplBrainSent[key] = 'sent'; _tplBrainOpenForm = ''; delete _tplBrainDraft[key]; window.svpKeep?.('brain', key, null); _maybeRerenderTemplates();
             })
-            .catch(() => {
+            .catch(e => {
                 _tplBrainSent[key] = 'error';
+                _tplBrainWhy = window.svpUnsure?.(e) ? 'Maybe sent, no answer came. Your text is still here. If you send it again it may arrive twice.' : window.svpNotSaved?.(e, 'sent') || '';
                 if (btn) { btn.disabled = false; btn.textContent = 'Send'; }
-                if (!form.querySelector('.tpl-brain-err')) form.insertAdjacentHTML('beforeend', '<div class="tpl-brain-err">Couldn\'t send. Your text is still here; try again.</div>');
+                if (window.svPhoneNew?.()) form.querySelector('.tpl-brain-err')?.remove();
+                if (!form.querySelector('.tpl-brain-err')) form.insertAdjacentHTML('beforeend', `<div class="tpl-brain-err">${_tplBrainNot()}</div>`);
             });
     }
     function _tplBrainCard(name, f) {
@@ -2057,7 +2062,7 @@ import { _kasperRefreshTabCounts } from './322-core-kasper-tab-counts.js';
         _fpFormError = { form: '', msg: '' };
         _fpStatusMsg = '';
     }
-    function _fpSaveWord(form) { return window.svPhoneNew?.() && _fpFormError.form === form && /^Not saved/.test(_fpFormError.msg) ? 'Try again' : 'Save'; }
+    function _fpSaveWord(form) { return window.svPhoneNew?.() && _fpFormError.form === form && /^(Maybe n|N)ot saved/.test(_fpFormError.msg) ? 'Try again' : 'Save'; }
     function _fpFormErrorHtml(form) { return _fpFormError.form === form ? `<div class="tpl-brain-err" role="alert">${_tplEsc(_fpFormError.msg)}</div>` : ''; }
     // The browser's own words for a lost connection ("Failed to fetch") say nothing to a person.
     function _fpSaveError(e) {
