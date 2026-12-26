@@ -1136,16 +1136,24 @@ Double click the video to fill the screen. Double click again to return to the s
 - With no next step typed, a greyed suggestion from the stage shows.
 
 **Today:**
-- Next steps due today or overdue.
+- Calls coming up. A call stays here until 90 minutes after its start.
+- Next steps due today or overdue, with **Done**, **Tomorrow** and **Next week**.
+- Cancelled calls with no new time: **New time sent** brings them back in 3 days if they pick no time, **Not interested** moves them to Lost. All of these buttons have **Undo**, send nothing and start no automation.
 - "Did they show?" for calls that have passed: **Showed** moves the person to Call 1 done. **No-show** moves them to No-show and adds them to the No-show automation.
 - Automatic sends due in the next 24 hours, with their state.
 
-**Report:** one row per source, with the stages left to right, each in its own colour: Filled in the form (came from an ad form, or the form was sent or started), Booked, Showed up and Signed, then Total at the far right. It also has "Same person twice?" for merging.
+**Report:** one row per source, with the stages left to right, each in its own colour: Filled in the form (came from an ad form, or the form was sent or started), Booked, Showed up and Signed, then Total at the far right. **This month**, **Last 3 months** and **All time** choose who is counted, by the day they came in. It also has "Same person twice?" for merging.
+
+**Ads:** a table on top says for each ad how many leads it brought, and how many booked, showed up and signed. Everyone who came from an ad is listed below it.
+
+**Clients:** who is with us and who has left, with the day they started ("around" when nobody knows the exact day).
+
+**Clients at `/crm`** (whoever the switch `leads_hub_v1` names): with the money chosen, click a month to see who paid. "Last paid" is beside each current client. Pick an account manager at the bottom and the numbers and the chart are theirs.
 
 **Automations:**
 - Every email and text a lead gets by itself, grouped by when it starts.
 - SyncView's own sequences start **off**, and every step is a **draft** until an admin presses **Approve**. Use **Edit** and then "Save as draft" to change a step.
-- n8n automations show read-only, word for word.
+- n8n automations show read-only, word for word. The page says which ones were changed in n8n after our copy.
 
 #### Hiring Process (briefly)
 
