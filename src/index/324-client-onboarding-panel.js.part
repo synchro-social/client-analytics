@@ -61,14 +61,14 @@ import { _svWait } from './133-core-loading-skeletons.js';
     ];
     const CB_STORED_SOURCE_DEFAULT = { drive_client_folder: 'Google Drive', drive_filming_plan_folder: 'Google Drive', hubspot_contact: 'HubSpot', brain_folder: 'Brain repo', sandcastles_project: 'Sandcastles', postforme_instagram_account: 'Post For Me', kickoff_notes: 'Fathom or iClosed' };
 
-    const _cbState = { slug: '', row: null, stamp: '', seq: 0, loading: false, error: null, data: null, open: null, draft: {}, busy: '', notice: {} };
+    const _cbState = { slug: '', row: null, stamp: '', seq: 0, loading: false, error: null, data: null, open: null, draft: {}, busy: {}, maybe: {}, notice: {} };
     // Bumped by every purge and every client change, so an answer for one client
     // can never be drawn under another, or under another staff identity.
     let _cbGeneration = 0;
 
     function _cbPurge() {
         _cbGeneration++;
-        Object.assign(_cbState, { slug: '', row: null, stamp: '', seq: 0, loading: false, error: null, data: null, open: null, draft: {}, busy: '', notice: {} });
+        Object.assign(_cbState, { slug: '', row: null, stamp: '', seq: 0, loading: false, error: null, data: null, open: null, draft: {}, busy: {}, maybe: {}, notice: {} });
         for (const id of ['caOnboarding', 'caHubspot', 'caOnbSummary']) { const el = document.getElementById(id); if (el) el.innerHTML = ''; }
         // A sign-out or role change also closes an open "New client" dialog.
         if (_cnTimer) { clearTimeout(_cnTimer); _cnTimer = 0; }
@@ -114,6 +114,8 @@ import { _svWait } from './133-core-loading-skeletons.js';
         return { resp, json: json || {}, ident };
     }
 
+    /* A step that is being saved holds up its own buttons. In the new phone interface only those; else every step's. */
+    const _cbGoing = key => globalThis.svPhoneNew?.() ? !!_cbState.busy[key] : Object.keys(_cbState.busy).length > 0;
     function _cbStale(generation, slug, ident) {
         if (generation !== _cbGeneration || _cbState.slug !== slug) return true;
         return !!ident && _syncviewStaffIdentitySignature(_syncviewStaffIdentityForHeaders()) !== _syncviewStaffIdentitySignature(ident);
@@ -288,7 +290,7 @@ import { _svWait } from './133-core-loading-skeletons.js';
     const CB_STATUS_STEP = { todo: 'To do', done: 'Done', skipped: 'Skipped', unknown: 'Unknown' };
     function _cbStepActionsHtml(s) {
         const key = _calEscAttr(s.step_key);
-        const busy = _cbState.busy === s.step_key ? ' disabled' : '';
+        const busy = _cbState.busy[s.step_key] ? ' disabled' : '';
         const open = _cbState.open && _cbState.open.key === s.step_key ? _cbState.open : null;
         if (open) return '';
         if (s.status === 'done' || s.status === 'skipped') return `<button type="button" class="cc-btn cb-btn" onclick="_cbReopen('${key}')"${busy}>Reopen</button>`;
@@ -302,7 +304,7 @@ import { _svWait } from './133-core-loading-skeletons.js';
         if (!open || open.key !== s.step_key) return '';
         const key = _calEscAttr(s.step_key);
         const d = _cbState.draft[s.step_key] || {};
-        const busy = _cbState.busy === s.step_key ? ' disabled' : '';
+        const busy = _cbState.busy[s.step_key] ? ' disabled' : '';
         const isSkip = open.mode === 'skip';
         const field = isSkip
             ? `<label class="cb-form-label" for="cbNote_${key}">Why is this step being skipped? (required)</label>
@@ -310,8 +312,8 @@ import { _svWait } from './133-core-loading-skeletons.js';
             : `<label class="cb-form-label" for="cbEv_${key}">Link or ID that shows it is done (optional)</label>
                <input class="ca-input" id="cbEv_${key}" type="text" autocomplete="off" spellcheck="false" maxlength="${CB_MAX_TEXT}" value="${_calEscAttr(d.evidence || '')}" oninput="_cbDraftInput('${key}','evidence',this.value)"${busy}>`;
         const confirm = isSkip
-            ? `<button type="button" class="cc-btn primary cb-btn" onclick="_cbConfirm('${key}')"${busy}>${_cbState.busy === s.step_key ? svBusyHtml('Saving…') : 'Skip step'}</button>`
-            : `<button type="button" class="cc-btn primary cb-btn" onclick="_cbConfirm('${key}')"${busy}>${_cbState.busy === s.step_key ? svBusyHtml('Saving…') : 'Mark done'}</button>`;
+            ? `<button type="button" class="cc-btn primary cb-btn" onclick="_cbConfirm('${key}')"${busy}>${_cbState.busy[s.step_key] ? svBusyHtml('Saving…') : 'Skip step'}</button>`
+            : `<button type="button" class="cc-btn primary cb-btn" onclick="_cbConfirm('${key}')"${busy}>${_cbState.busy[s.step_key] ? svBusyHtml('Saving…') : 'Mark done'}</button>`;
         return `<div class="cb-form">${field}<div class="cb-form-actions">${confirm}<button type="button" class="cc-btn cb-btn" onclick="_cbCancel()"${busy}>Cancel</button></div></div>`;
     }
     function _cbStepHtml(s) {
@@ -390,7 +392,7 @@ import { _svWait } from './133-core-loading-skeletons.js';
         return steps.find(s => s.step_key === key) || null;
     }
     function _cbOpen(key, mode) {
-        if (!_cbStep(key) || _cbState.busy) return;
+        if (!_cbStep(key) || _cbGoing(key)) return;
         _cbState.open = { key, mode: mode === 'skip' ? 'skip' : 'done' };
         _cbState.notice = {};
         _cbState.draft[key] ||= window.svpKept?.('step', _cbState.slug + '|' + key) || {};   // typed before the app was closed (480)
@@ -399,7 +401,7 @@ import { _svWait } from './133-core-loading-skeletons.js';
         if (el && !(window.matchMedia && window.matchMedia('(max-width: 767px)').matches)) { try { el.focus(); } catch (e) {} }
     }
     function _cbCancel() {
-        if (_cbState.busy) return;
+        if (_cbGoing(_cbState.open && _cbState.open.key)) return;
         _cbState.open = null;
         _cbPaint();
     }
@@ -410,18 +412,18 @@ import { _svWait } from './133-core-loading-skeletons.js';
     }
     function _cbSkipOptional(key) {
         const s = _cbStep(key);
-        if (!s || s.required || _cbState.busy) return;
+        if (!s || s.required || _cbGoing(key)) return;
         _cbSend(key, 'skipped', { note: CB_OPTIONAL_SKIP_NOTE });
     }
     function _cbReopen(key) {
-        if (!_cbStep(key) || _cbState.busy) return;
+        if (!_cbStep(key) || _cbGoing(key)) return;
         if (!confirm('Mark this step as not done yet?')) return;
         _cbSend(key, 'todo', {});
     }
     function _cbConfirm(key) {
         const open = _cbState.open;
         const s = _cbStep(key);
-        if (!open || open.key !== key || !s || _cbState.busy) return;
+        if (!open || open.key !== key || !s || _cbGoing(key)) return;
         const d = _cbState.draft[key] || {};
         if (open.mode === 'skip') {
             const note = String(d.note || '').trim();
@@ -434,9 +436,12 @@ import { _svWait } from './133-core-loading-skeletons.js';
     async function _cbSend(key, status, fields) {
         const s = _cbStep(key);
         const slug = _cbState.slug;
-        if (!s || !slug || _cbState.busy) return;
-        const generation = _cbGeneration;
-        _cbState.busy = key; _cbState.notice = {};
+        if (!s || !slug || _cbGoing(key)) return;
+        const generation = _cbGeneration, phone = !!globalThis.svPhoneNew?.(), wish = JSON.stringify([status, fields]), was = _cbState.maybe[key];
+        const who = phone && _syncviewStaffIdentitySignature(_syncviewStaffIdentityForHeaders()), name = _cbState.row && (_cbState.row.display_name || _cbState.row.name) || slug;
+        const shut = () => { if (!phone || _cbState.open && _cbState.open.key === key) _cbState.open = null; };   // another step's form may be open by now
+        _cbState.busy[key] = true;
+        if (phone) delete _cbState.notice[key]; else _cbState.notice = {};
         _cbPaint();
         const body = { action: 'set_step', slug, step_key: key, status, expected_updated_at: s.updated_at };
         if (fields.evidence) body.evidence = fields.evidence;
@@ -444,32 +449,37 @@ import { _svWait } from './133-core-loading-skeletons.js';
         let out;
         try { out = await _cbPost(CB_URL, body, true); }
         catch (e) { out = { resp: { status: 0 }, json: { error: e && e.message ? e.message : 'network_error' }, ident: null }; }
+        const unsure = phone && (out.resp.status >= 500 || !out.resp.status && (was === wish || globalThis.navigator.onLine !== false || globalThis.svpUnsure(out.json.error)));
+        // Gone to another client meanwhile: what did not work is said with the name.
+        if (phone && _cbStale(generation, slug) && out.resp.status !== 200 && who && who === _syncviewStaffIdentitySignature(_syncviewStaffIdentityForHeaders())) showToast(name + ': ' + (unsure ? 'Maybe not saved. Open the client to check.' : 'Onboarding step not saved'));
         if (_cbStale(generation, slug, out.ident)) return;
-        _cbState.busy = '';
+        delete _cbState.busy[key];
         const { resp, json } = out;
         if (resp.status === 200 && json.ok) {
-            _cbState.open = null;
+            shut();
+            delete _cbState.maybe[key];
             delete _cbState.draft[key];
             window.svpKeep?.('step', slug + '|' + key, null);
             // Show the change now, then read the sections again so who and when come from the server.
             Object.assign(s, { status, evidence: fields.evidence || null, note: fields.note || null });
             if (json.result && json.result.updated_at) s.updated_at = json.result.updated_at;
             _cbPaint();
-            await _cbFetchChecklist(slug, generation);
+            await _cbFetchChecklist(slug, generation, phone ? ++_cbState.seq : undefined);
             if (generation === _cbGeneration && _cbState.slug === slug) _cbPaint();
             return;
         }
         const err = json.error || ('HTTP ' + resp.status);
         // The new phone interface: no sure answer, or a version that moved by our own first try: the checklist says what is saved now.
         if (globalThis.svPhoneNew?.() && (!resp.status || resp.status >= 500 || err === 'version_conflict')) {
-            _cbState.busy = key; _cbPaint();
+            _cbState.busy[key] = true; _cbPaint();
             const read = await _cbFetchChecklist(slug, generation);
             if (_cbStale(generation, slug, out.ident)) return;
-            _cbState.busy = '';
+            delete _cbState.busy[key];
             const now = read && _cbStep(key), same = now && now.status === status && String(now.evidence || '') === String(fields.evidence || '') && String(now.note || '') === String(fields.note || '');
             if (!read) _cbState.error = null;   // what is on the page stays
-            if (same) { _cbState.open = null; delete _cbState.draft[key]; window.svpKeep('step', slug + '|' + key, null); }
-            else _cbState.notice[key] = !read ? globalThis.navigator?.onLine === false ? 'Not saved. You have no internet.' : 'Maybe not saved. Tap the button again to check.'
+            _cbState.maybe[key] = !read && unsure ? wish : '';
+            if (same) { shut(); delete _cbState.draft[key]; window.svpKeep('step', slug + '|' + key, null); }
+            else _cbState.notice[key] = !read ? !unsure ? 'Not saved. You have no internet.' : 'Maybe not saved. Tap the button again to check.'
                 : err === 'version_conflict' || now?.updated_at !== s.updated_at ? 'Someone else changed this step a moment ago. The latest is shown; check it and try again.' : 'Not saved. No answer came. Try again in a moment.';
             _cbPaint();
             return;
