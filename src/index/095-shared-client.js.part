@@ -4,7 +4,7 @@ import { _templatesSetSelected, selectClient } from './050-market-briefs.js';
 import { currentNav } from './065-core-nav-intake-state.js';
 import { WL_CLIENT_NAMES, wlCanonicalClient, wlShortName } from './070-core-client-names.js';
 import { _navFitSchedule, _navPillSync, navTo } from './092-core-submit-form-navigation.js';
-import { svClientRunBy, svCoverLabel, tdyMyClientNames } from './097-today.js';
+import { svClientRunBy, svCoverLabel, tdyMyClientNames, tdyRosterChanged } from './097-today.js';
 import { _syncviewStaffIdentityForHeaders } from './100-onboarding-staff-controls.js';
 import { calState } from './130-calendar-model-cache.js';
 import { _calEsc, _calEscAttr } from './131-core-html.js';
@@ -259,7 +259,8 @@ import { _sxrPinClient, _sxrRenderShell, onSxrTabClick, sxrState } from './270-s
      * for today follow, one section per person ("Covering for ... until ..."),
      * and leave by themselves the day after. While searching, a row also says
      * who runs that client and who covers for them. */
-    let _svMine = null;          // { id, names, covers, day, fresh } once loaded (fresh=false: remembered copy)
+    let _svMine = null;          // { id, names, covers, day, at, fresh } once loaded (fresh=false: remembered copy)
+    const SV_MINE_MS = 5 * 60 * 1000;   // then read again behind the list on screen: a client may have changed manager
     const SV_MY_CLIENTS_KEY = 'sv_my_clients_v1';
     let _svMineLoading = null;
     const _svToday = () => { const d = new Date(); return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
@@ -271,7 +272,7 @@ import { _sxrPinClient, _sxrRenderShell, onSxrTabClick, sxrState } from './270-s
         try { const id = _syncviewStaffIdentityForHeaders(); me = id && id.member; role = String(id && id.role || me && me.role || '').toLowerCase(); } catch (e) {}
         if (!me || !me.id) return [];
         const meId = String(me.id) + '|' + role + '|' + String(me.name || '');   // a role or name change re-reads
-        if (_svMine && _svMine.id === meId && _svMine.fresh && _svMine.day === _svToday()) return _svMine.names;
+        if (_svMine && _svMine.id === meId && _svMine.fresh && _svMine.day === _svToday() && Date.now() - _svMine.at < SV_MINE_MS) return _svMine.names;
         // Show the list remembered from the last load at once (owner ask
         // 2026-12-18: the picker showed Recent first and My clients only
         // seconds later). It is kept per member and refreshed below.
@@ -290,7 +291,7 @@ import { _sxrPinClient, _sxrRenderShell, onSxrTabClick, sxrState } from './270-s
                 const names = tidy(r.names);
                 const covers = (r.covers || []).map(g => ({ away: g.away, until: g.until, names: tidy(g.names) }));
                 const same = _svMine && _svMine.id === meId && JSON.stringify([_svMine.names, _svCovers()]) === JSON.stringify([names, covers]);
-                _svMine = { id: meId, names, covers, day: _svToday(), fresh: true };
+                _svMine = { id: meId, names, covers, day: _svToday(), at: Date.now(), fresh: true };
                 try { localStorage.setItem(SV_MY_CLIENTS_KEY, JSON.stringify({ id: meId, names, covers })); } catch (e) {}
                 if (same) return;
                 const pop = document.getElementById('svClientPop');
@@ -303,6 +304,11 @@ import { _sxrPinClient, _sxrRenderShell, onSxrTabClick, sxrState } from './270-s
             }).catch(() => { _svMineLoading = null; });
         }
         return _svMine ? _svMine.names : [];
+    }
+    // After this page moved a client: the menu and "who runs this client" follow at once.
+    function svRosterChanged() {
+        if (_svMine) _svMine.fresh = false;
+        return tdyRosterChanged();
     }
     // No query: My clients (if any), then Recent (at most three rows, the
     // current client first when it is not one of My clients). The current
@@ -688,5 +694,5 @@ import { _sxrPinClient, _sxrRenderShell, onSxrTabClick, sxrState } from './270-s
 export {
   _svClientInitials,
   SV_CLIENT_FOLLOW_TABS, _svClientHue, _svClientPhoneActive, _svClientPhoneMount, _svClientPhoneRestore, _svClientPhoneRegisterSamplesRefresh, _svPhoneNotesPresentation, svClientBarSync, svOpenAnalytics, svSharedClientApply, svSharedClientFor,
-  svSharedClientGet, svSharedClientNote
+  svRosterChanged, svSharedClientGet, svSharedClientNote
 };

@@ -116,6 +116,13 @@ const ok = (c, m) => { if (c) console.log('  ok  ' + m); else { failures++; cons
   const viewAll = inbox.collectMessages(viewPost, []);
   const smmIds = new Set(['u1', 'u2']);
   const ids = list => list.map(m => m.id).join(',');
+  // Someone who left (switched off on the team list) keeps counting as an SMM writer, or their open notes would
+  // drop out of the reviewer's Messages the moment they are switched off.
+  const writers = inbox.smmWriterIds([{ slug: 'rosteronly', name: 'Roster Only', active: true }], [
+    { id: 'u1', name: 'Gone Fixture', role: 'smm', active: false }, { id: 'u2', name: 'Here Fixture', role: 'smm', active: true },
+    { id: 'u3', name: 'Roster Only', role: 'admin', active: true }, { id: 'u7', name: 'Edit Fixture', role: 'editor', active: true }]);
+  ok([...writers].sort().join() === 'u1,u2,u3', 'SMM writers: by role or on the roster, and also one who has left: ' + [...writers].join());
+  ok(ids(inbox.visibleMessages(viewAll, 'reviewer', writers)) === 'v4', 'reviewer view: the note of an SMM who left is still shown');
   ok(inbox.inboxView(inbox.inboxScope(smmOne, managers, [], clients)) === 'smm' && inbox.inboxView(inbox.inboxScope(adminOnRoster, managers, [], clients)) === 'smm', 'an SMM, and an admin on the roster, get the SMM view');
   ok(inbox.inboxView(inbox.inboxScope(reviewer, managers, [], clients)) === 'reviewer', 'an admin not on the roster gets the reviewer view');
   const smmView = inbox.visibleMessages(viewAll, 'smm', smmIds);

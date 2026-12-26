@@ -46,5 +46,3 @@ Revert the merge. Nothing was changed in the database.
 - **"Not sent yet" beside Notes** on a card with words left in the Notes box. The words were kept in that person's browser for
   seven days, but nothing on the card said so. Another person, or another computer, does not see the mark.
 - Guard: `test/calendar-day-picker-and-unsent-note-browser.js`.
-- `test/trial-post-it-browser.js` failed on main too in the last week of a month: it moved three cards to days from this
-  month's last day on, and one card was already on its new day, so only two moved. It now picks the last day of next month.

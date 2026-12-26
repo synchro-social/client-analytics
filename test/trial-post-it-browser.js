@@ -228,9 +228,8 @@ const CORS = { 'access-control-allow-origin': '*' };
     await page.click('#pickFirstBtn');
     await page.waitForSelector('.dp-popup .dp-day');
     ok(await page.evaluate(() => !!document.querySelector('.pick-menu')), 'days: the calendar opens over the menu, which stays');
-    // The last day of next month: late in a month, this month's last day put a card on the day it already had, and only two moved.
-    await page.click('.dp-popup [data-dp-nav="1"]');
-    const day = await page.evaluate(() => { const d = [...document.querySelectorAll('.dp-popup .dp-day:not(.is-out)')].pop(); d.click(); return d.getAttribute('data-dp-day'); });
+    // The last day of the month that no picked card is on already: a card that stays put is not counted as moved (red on 26 Dec 2026).
+    const day = await page.evaluate((taken) => { const d = [...document.querySelectorAll('.dp-popup .dp-day:not(.is-out)')].filter((x) => !taken.includes(x.getAttribute('data-dp-day'))).pop(); d.click(); return d.getAttribute('data-dp-day'); }, was.map((x) => String(x).slice(0, 10)));
     await sleep(300);
     const rows = await page.evaluate(() => [...document.querySelectorAll('.pick-row')].map((b) => b.innerText.replace(/\s+/g, ' ')));
     ok(rows.length === 5 && /^Every day .+ to .+/.test(rows[0]) && /^All on that day (?!.* to )/.test(rows[4]), `days: five ways, each saying the days it gives (${rows.join(' | ')})`);
