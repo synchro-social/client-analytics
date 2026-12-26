@@ -73,7 +73,7 @@ import { _svLoadingSkeletonHtml } from './133-core-loading-skeletons.js';
         drafts: {}, edits: {}, gen: 0, writes: 0, found: null, editing: false,
         today: null, todayLoading: false, todayError: '',
         seqs: null, n8n: [], seqLoading: false, seqError: '', editStep: '', stepDrafts: {}, seqBusy: '',
-        enrolments: [], marking: {}, search: '', restored: {}, showTests: false,
+        enrolments: [], marking: {}, search: '', restored: {}, lost: {}, noteWent: {}, showTests: false,
         report: null, dupes: null, reportLoading: false, reportError: '', merging: '',
         clients: null, clientsLoading: false, clientsError: '', clSort: '', clFold: {}, linkFor: '', linkQuery: '', linkBusy: false,
         hub: null, hubAt: 0, hubLoading: false, hubError: '', hubDrawn: false, clientKey: '', hubAsked: false, hubWanted: ''
@@ -119,9 +119,12 @@ import { _svLoadingSkeletonHtml } from './133-core-loading-skeletons.js';
     }
     function _crmOverdue(p) { return !!(p.next_step_due && p.next_step_due < _crmToday() && p.stage !== 'won' && p.stage !== 'lost'); }
 
-    async function _crmCall(action, payload) {
+    async function _crmCall(action, payload, limit) {
+        // The new phone interface: without internet nothing leaves the phone, so there is nothing to be unsure about.
+        if (globalThis.svPhoneNew?.() && navigator.onLine === false) throw Object.assign(new Error('offline'), { offline: true });
         const resp = await fetch(CRM_EF_URL, {
             method: 'POST',
+            ...(limit && AbortSignal.timeout ? { signal: AbortSignal.timeout(limit) } : {}),
             headers: _syncviewEfHeaders({ 'Content-Type': 'application/json' }, CRM_EF_URL),
             body: JSON.stringify(Object.assign({ action }, payload || {}))
         });
@@ -141,9 +144,51 @@ import { _svLoadingSkeletonHtml } from './133-core-loading-skeletons.js';
         if (s === 403) return 'Leads is open to admins. Ask an admin for access.';
         if (s === 404 && e.code === 'not_found') return 'That person is no longer in Leads.';
         if (s === 400 && e.code === 'bad_id') return 'That person is not in Leads.';   // a mistyped or cut address
-        if (window.svPhoneNew?.()) return !s ? 'No answer. Check your internet.' : 'Leads did not answer.';
+        if (window.svPhoneNew?.()) return e.offline ? 'You have no internet.' : !s ? 'No answer. Check your internet.' : 'Leads did not answer.';
         if (s === 404 || s === 0 || !s) return 'Leads could not be reached. Check your connection and try again.';
         return 'Leads did not answer (' + (e.code || ('HTTP ' + s)) + '). Try again in a minute.';
+    }
+
+    /* A save whose answer got lost may be in. The new phone interface then reads what the server holds (look: what the page needs of
+       it, or nothing when the change is not there) before it says anything; unsure: that could not be read either. */
+    const _crmLook = id => _crmCall('get', { id }, 15000);
+    async function _crmSend(action, payload, look) {
+        if (!globalThis.svPhoneNew?.()) return _crmCall(action, payload);
+        try { return await _crmCall(action, payload, 30000); } catch (e) {
+            if (e.offline || e.status >= 300 && e.status < 500) throw e;
+            let there;
+            try { there = await look(); } catch (x) { e.unsure = true; }
+            if (there) return there;
+            throw e;
+        }
+    }
+    const _crmNot = (done, e) => e.unsure ? 'Maybe not ' + done + '. Tap the button again to check.' : 'Not ' + done + '. ' + _crmErrorText(e);
+    // Said later than the person it is about was on the screen: with the name.
+    const _crmOther = p => globalThis.svPhoneNew?.() && _crmState.openId !== p.id ? _crmName(p) + ': ' : '';
+    /* One change of a person, from what was on the screen (p). Whoever holds what was changed has it saved: the answer was lost, or
+       somebody made the same change. And a save of ours nobody answered is not somebody else's: the next one goes over it. */
+    const _crmHas = (now, p, patch) => {
+        const v = (x, k) => x[k] == null ? '' : /_at$/.test(k) ? String(x[k]).slice(0, 10) : /^(cash_collected|deal_value)$/.test(k) ? String(Number(x[k])) : String(x[k]);
+        const keys = Object.keys(patch).filter(k => v(patch, k) !== v(p, k));
+        return keys.length > 0 && keys.every(k => v(patch, k) === v(now, k));
+    };
+    async function _crmChange(p, patch, action, extra) {
+        const lost = _crmState.lost[p.id], phone = !!globalThis.svPhoneNew?.();
+        let now = null;
+        try {
+            const data = await _crmSend(action || 'update', Object.assign({ id: p.id, expected_version: p.state_version }, extra || { patch, note: '' }), async () => { now = (await _crmLook(p.id)).person; });
+            delete _crmState.lost[p.id];
+            return data;
+        } catch (e) {
+            if (!phone) throw e;
+            if (e.status === 409 && e.current) now = e.current;
+            else if (!e.offline && !(e.status >= 300 && e.status < 500)) _crmState.lost[p.id] = { p, patch };
+            if (!now) throw e;
+            if (_crmHas(now, p, patch)) { delete _crmState.lost[p.id]; return { ok: true, person: now }; }
+            if (now.state_version === p.state_version) throw e;
+            if (lost && now.state_version === lost.p.state_version + 1 && _crmHas(now, lost.p, lost.patch)) { delete _crmState.lost[p.id]; return _crmChange(now, patch, action, extra); }
+            throw Object.assign(e, { status: 409, current: now, unsure: false });
+        }
     }
 
     // ── Data ─────────────────────────────────────────────────────────────
@@ -197,6 +242,7 @@ import { _svLoadingSkeletonHtml } from './133-core-loading-skeletons.js';
             if (_crmState.openId !== id || gen !== _crmState.gen) return;
             _crmState.person = data.person; _crmState.events = _crmInOrder(data.events); _crmState.source = data.source || null;
             _crmState.enrolments = Array.isArray(data.enrolments) ? data.enrolments : [];
+            _crmLanded(data);
         } catch (e) {
             if (_crmState.openId !== id) return;
             _crmState.personError = _crmErrorText(e);
@@ -223,13 +269,54 @@ import { _svLoadingSkeletonHtml } from './133-core-loading-skeletons.js';
         if (!(id in _crmState.drafts)) {
             const kept = _crmMemberId() ? _svDraftRead('crm', _crmMemberId(), id, 'note') : null;
             _crmState.drafts[id] = kept ? kept.text : '';
+            if (kept && kept.meta.went) _crmState.noteWent[id] = kept.meta.went;
         }
         return _crmState.drafts[id];
     }
     function _crmKeepNote(id, text) {
         _crmState.drafts[id] = text;
         if (!text) delete _crmState.restored[id + ':note'];
-        if (_crmMemberId()) _svDraftSave('crm', _crmMemberId(), id, 'note', text);
+        if (_crmMemberId()) _svDraftSave('crm', _crmMemberId(), id, 'note', text, _crmState.noteWent[id] ? { went: _crmState.noteWent[id] } : null);
+    }
+    /* A note has no number the server could know it by. So before one goes out, the new phone interface reads the person and keeps with
+       the text what went out and which notes of the same words by this member stood there (noteWent). One more of them later is
+       that note: it is in, and never sent again. */
+    const _crmSameNotes = (events, text) => {
+        const me = String((_syncviewStaffIdentityForHeaders() || {}).member?.name || '').trim().slice(0, 80);
+        return (events || []).filter(e => e.kind === 'note' && String(e.actor || '').trim() === me && String((e.detail || {}).text || '').trim() === text).map(e => String(e.id));
+    };
+    function _crmNoteIn(id, events) {
+        const went = _crmState.noteWent[id];
+        if (!went || !_crmSameNotes(events, went.text).some(n => !went.seen.includes(n))) return false;
+        delete _crmState.noteWent[id];
+        _crmKeepNote(id, _crmNoteDraft(id).trim() === went.text ? '' : _crmNoteDraft(id));   // words typed since are still unsaved
+        return true;
+    }
+    async function _crmSendNote(id, text) {
+        const was = (_crmState.noteWent[id] || {}).text, before = await _crmLook(id).catch(e => { throw Object.assign(e, { unsure: !!was && !e.offline }); });
+        if (_crmNoteIn(id, before.events)) return Object.assign(before, { earlier: was !== text });
+        _crmState.noteWent[id] = { text, seen: _crmSameNotes(before.events, text) };
+        _crmKeepNote(id, _crmNoteDraft(id));
+        try {
+            const data = await _crmSend('note', { id, note: text }, async () => { const d = await _crmLook(id); return _crmNoteIn(id, d.events) && d; });
+            delete _crmState.noteWent[id];
+            return data;
+        } catch (e) {
+            if (e.offline || e.status >= 300 && e.status < 500) { delete _crmState.noteWent[id]; _crmKeepNote(id, _crmNoteDraft(id)); }
+            else e.unsure = true;   // not there yet is not the same as never
+            throw e;
+        }
+    }
+    /* What the server holds by now, of this person as it was just read: a note or changes kept from before whose answer never came. */
+    function _crmLanded(data) {
+        if (!globalThis.svPhoneNew?.() || !data.person) return;
+        const id = data.person.id;
+        _crmNoteDraft(id);
+        if (!_crmState.saving && _crmNoteIn(id, data.events)) { if (!_crmNoteDraft(id)) _crmState.noteOpen = false; showToast('Your note was added'); }
+        const edits = _crmEdits(id), left = Object.fromEntries(Object.entries(edits).filter(([f, v]) => v[0] !== _crmSavedField(data.person, f)));
+        if (Object.keys(left).length === Object.keys(edits).length) return;
+        _crmKeepEdits(id, left);
+        if (!Object.keys(left).length) _crmState.editing = false;
     }
     function _crmEdits(id) {
         if (!_crmState.edits[id]) {
@@ -313,7 +400,7 @@ import { _svLoadingSkeletonHtml } from './133-core-loading-skeletons.js';
         const current = _crmState.person && _crmState.person.id === id ? _crmState.person : card;
         if (!current) return false;
         try {
-            const data = await _crmCall('update', { id, expected_version: current.state_version, patch, note: note || '' });
+            const data = await _crmChange(current, patch, 'update', { patch, note: note || '' });
             _crmMergeCard(data.person);
             if (_crmState.today) _crmLoadToday(true);   // a new due date can put someone on it
             if (_crmState.person && _crmState.person.id === id) {
@@ -334,7 +421,7 @@ import { _svLoadingSkeletonHtml } from './133-core-loading-skeletons.js';
                 showToast(typed ? 'Someone else changed this person first. Nothing was saved, and what you typed is still here: check it and save again.'
                     : 'Someone else changed this person first. Their version is showing now; make your change again if it still applies.');
             } else {
-                showToast('Not saved. ' + _crmErrorText(e));
+                showToast(_crmOther(current) + _crmNot('saved', e));
             }
             return false;
         } finally {
@@ -1210,14 +1297,14 @@ import { _svLoadingSkeletonHtml } from './133-core-loading-skeletons.js';
         if (!lead || !slug || _crmState.linkBusy) return;
         _crmState.linkBusy = true;
         try {
-            await _crmCall('update', { id: personId, expected_version: lead.state_version, patch: { client_slug: slug } });
+            await _crmChange(lead, { client_slug: slug }, 'update', { patch: { client_slug: slug } });
             _crmState.linkFor = ''; _crmState.linkQuery = '';
             showToast('Linked');
             _crmState.linkBusy = false;
             await _crmLoadClients(true);
         } catch (e) {
             _writeUiRecordFailure('leads', 'update', e, { id: String(personId) });
-            showToast(e.status === 409 ? (e.code === 'client_already_linked' ? 'That client is already linked to another lead.' : 'That lead changed first. Pick it again.') : 'Not linked. ' + _crmErrorText(e));
+            showToast(e.status === 409 ? (e.code === 'client_already_linked' ? 'That client is already linked to another lead.' : 'That lead changed first. Pick it again.') : _crmNot('linked', e));
             if (e.status === 409 && e.code !== 'client_already_linked') await _crmLoadClients(true);
         } finally {
             _crmState.linkBusy = false; _crmPaintClients();
@@ -1357,6 +1444,8 @@ import { _svLoadingSkeletonHtml } from './133-core-loading-skeletons.js';
         _crmClosePanel();
         _crmGo('n8n:' + key);
     }
+    // Drawn again under somebody's fingers: the box they type in stays, with its cursor and the keyboard (110; new phone interface).
+    const _crmDraw = (el, html) => { if (globalThis.svPhoneNew?.() && globalThis.svDrawAround) globalThis.svDrawAround(el, html); else el.innerHTML = html; };
     function _crmPaintPanel() {
         const panel = document.getElementById('crmPanel');
         const scrim = document.getElementById('crmScrim');
@@ -1408,7 +1497,7 @@ import { _svLoadingSkeletonHtml } from './133-core-loading-skeletons.js';
                 + _crmCallHtml(p)
                 + _crmReasonHtml(p)
                 + _crmDealHtml(p);
-            panel.innerHTML = '<div class="crm-panel-head"><div><h2 id="crmPanelTitle">' + _calEsc(_crmName(p)) + '</h2>'
+            const html = '<div class="crm-panel-head"><div><h2 id="crmPanelTitle">' + _calEsc(_crmName(p)) + '</h2>'
                 + '<p class="crm-muted">' + _calEsc(_crmLabel(CRM_LEAD_TYPES, p.lead_type)) + (p.niche ? ', ' + _calEsc(p.niche) : '') + (_crmState.source ? ', came from ' + _calEsc(_crmSourceName(_crmState.source.id) || _crmState.source.name) : '') + '</p>'
                 + (contact ? '<p class="crm-contact">' + contact + '</p>' : '') + '</div>'
                 + close + '</div>'
@@ -1422,6 +1511,7 @@ import { _svLoadingSkeletonHtml } from './133-core-loading-skeletons.js';
                 + '<h3 class="crm-section-title">What\u2019s happened</h3>' + timeline
                 + _crmPanelSeqHtml()
                 + '</div>';
+            _crmDraw(panel, html);
             if (_crmState.editing) { _svSyncDateControl('crmPDue'); if (svLeadsClientsOn()) CRM_DEAL_DATES.forEach(f => _svSyncDateControl(f[2])); }
         }
         if (!wasOpen && !asPage) {
@@ -1564,20 +1654,20 @@ import { _svLoadingSkeletonHtml } from './133-core-loading-skeletons.js';
         if (!p || !text || _crmState.saving) return;
         _crmState.saving = true; _crmPaintPanel();
         try {
-            const data = await _crmCall('note', { id: p.id, note: text });
+            const data = globalThis.svPhoneNew?.() ? await _crmSendNote(p.id, text) : await _crmCall('note', { id: p.id, note: text });
             _crmMergeCard(data.person);
-            if (_crmNoteDraft(p.id).trim() === text) _crmKeepNote(p.id, '');   // words typed since are still unsaved
+            if (!data.earlier && _crmNoteDraft(p.id).trim() === text) _crmKeepNote(p.id, '');   // words typed since are still unsaved
             // The panel may show someone else by now: only touch it if it is still this person.
             if (_crmState.openId === p.id && _crmState.person && _crmState.person.id === p.id) {
                 _crmState.person = data.person;
                 _crmState.noteOpen = false;
-                const d = await _crmCall('get', { id: p.id }).catch(() => null);
+                const d = data.events ? data : await _crmCall('get', { id: p.id }).catch(() => null);
                 if (d && _crmState.openId === p.id) { _crmState.events = _crmInOrder(d.events); _crmState.enrolments = d.enrolments || _crmState.enrolments; }
             }
-            showToast('Note added');
+            showToast(data.earlier ? 'Your earlier words were added already. Tap Save note to add these too' : 'Note added');
         } catch (e) {
             _writeUiRecordFailure('leads', 'comment', e, { id: String(p.id) });
-            showToast('Note not added. ' + _crmErrorText(e) + ' Your text is still in the box.');
+            showToast(_crmOther(p) + (e.unsure ? 'Maybe not added. Tap Save note again to check.' : 'Note not added. ' + _crmErrorText(e)) + ' Your text is still in the box.');
         } finally {
             _crmState.saving = false; _crmPaintPanel();
         }
@@ -1721,7 +1811,7 @@ import { _svLoadingSkeletonHtml } from './133-core-loading-skeletons.js';
         if (!p || _crmState.marking[id]) return;
         _crmState.marking[id] = true; _crmPaintToday();
         try {
-            const d = await _crmCall('call_outcome', { id, expected_version: p.state_version, outcome });
+            const d = await _crmChange(p, { stage: outcome === 'showed' ? 'call1_done' : 'no_show', call_showed: outcome === 'showed' }, 'call_outcome', { outcome });
             _crmMergeCard(d.person);
             showToast(outcome === 'showed' ? 'Marked as showed. Moved to Call 1 done.' : (d.enrolment ? 'Marked as no-show and added to the No-show sequence.' : 'Marked as no-show.'));
             _crmLoadToday(true);
@@ -1732,7 +1822,7 @@ import { _svLoadingSkeletonHtml } from './133-core-loading-skeletons.js';
                 showToast(_crmTodayLists(_crmState.today).calls.some(x => x.id === id) ? 'Someone changed this person first. Check them and mark the call again.' : 'Someone already marked this call.');
                 _crmLoadToday(true);
             }
-            else showToast('Not marked. ' + _crmErrorText(e));
+            else showToast(_crmNot('marked', e));
         } finally {
             delete _crmState.marking[id]; _crmPaintToday();
         }
@@ -1752,16 +1842,16 @@ import { _svLoadingSkeletonHtml } from './133-core-loading-skeletons.js';
         const back = { next_step: p.next_step || '', next_step_due: p.next_step_due || '' };
         if (patch.stage) back.stage = p.stage;
         const said = what === 'done' ? 'Follow-up done.' : what === 'lost' ? 'Moved to Lost.' : what === 'sent' ? 'Back here on ' + _crmDue(patch.next_step_due) + ' if they pick no time.' : 'Moved to ' + _crmDue(patch.next_step_due) + '.';
-        return _crmTodaySave(id, p.state_version, patch, said, back);
+        return _crmTodaySave(id, p, patch, said, back);
     }
-    async function _crmTodaySave(id, version, patch, said, back) {
+    async function _crmTodaySave(id, p, patch, said, back) {
         if (_crmState.marking[id]) return;
         _crmState.marking[id] = true; _crmPaintToday();
         try {
-            const d = await _crmCall('update', { id, expected_version: version, patch, note: '' });
+            const d = await _crmChange(p, patch);
             _crmMergeCard(d.person);
             if (_crmState.person && _crmState.person.id === id) { _crmState.person = d.person; _crmRefreshTimeline(id); }
-            showToast(said, back ? { actionLabel: 'Undo', onAction: () => _crmTodaySave(id, d.person.state_version, back, 'Put back.') } : {});
+            showToast(said, back ? { actionLabel: 'Undo', onAction: () => _crmTodaySave(id, d.person, back, 'Put back.') } : {});
             _crmLoadToday(true);
         } catch (e) {
             _writeUiRecordFailure('leads', patch.stage ? 'status' : 'update', e, { id: String(id) });
@@ -1770,7 +1860,7 @@ import { _svLoadingSkeletonHtml } from './133-core-loading-skeletons.js';
                 showToast('Someone changed this person first. Nothing was saved, check them and try again.');
                 _crmLoadToday(true);
             }
-            else showToast('Not saved. ' + _crmErrorText(e));
+            else showToast(_crmNot('saved', e));
         } finally {
             delete _crmState.marking[id]; _crmPaintToday();
         }
@@ -1786,7 +1876,11 @@ import { _svLoadingSkeletonHtml } from './133-core-loading-skeletons.js';
         try {
             const d = await _crmCall('sequences', {});
             if (gen !== _crmState.gen) return;
+            const open = globalThis.svPhoneNew?.() && _crmState.editStep && _crmStepById(_crmState.editStep);
+            const newer = open && (d.sequences || []).flatMap(s => s.steps).find(x => x.sequence_id === open.sequence_id && x.step_key === open.step_key);
+            if (newer && newer.id !== open.id) _crmStepMoved(open, newer);
             _crmState.seqs = d.sequences || [];
+            if (newer && newer.id !== open.id) _crmPaintSequences();
             _crmState.n8n = Array.isArray(d.n8n) ? d.n8n : [];
             _crmState.seqError = '';
             _crmSaveCache();
@@ -1819,9 +1913,12 @@ import { _svLoadingSkeletonHtml } from './133-core-loading-skeletons.js';
         const editing = _crmState.editStep === st.id;
         const approved = st.approval_state === 'approved';
         if (editing) {
-            const dr = _crmState.stepDrafts[st.id] || { subject: st.subject || '', template: st.template };
+            const dr = _crmStepDraft(st) || { subject: st.subject || '', template: st.template };
+            const moved = dr.was && !_crmStepSame(st, dr.was);
             return '<li class="crm-step is-editing" data-crm-step="' + _calEscAttr(st.id) + '">' + _crmStepWhenHtml(st) + '<div class="crm-step-main">' + _crmStepLine(st)
                 + '<div class="crm-step-editor" id="crmStepEditor">'
+                + (_crmState.stepBack === st.id || moved ? _svDraftNoteHtml('onclick="_crmCloseStepEditor()"', moved ? '(changed by someone since, it says now:)' : '') : '')
+                + (moved ? _crmMsgHtml(st.channel, st.subject, st.template, '') : '')
                 + (st.channel === 'email' ? '<label class="crm-field"><span>Subject</span><input id="crmStepSubject" class="crm-input" maxlength="200" value="' + _calEscAttr(dr.subject) + '"></label>' : '')
                 + '<label class="crm-field"><span>' + (st.channel === 'sms' ? 'Text' : 'Email') + '</span><textarea id="crmStepText" class="crm-input" rows="' + (st.channel === 'sms' ? 4 : 9) + '"' + (st.channel === 'sms' ? ' maxlength="300"' : ' maxlength="4000"') + ' oninput="_crmStepCount()">' + _calEsc(dr.template) + '</textarea></label>'
                 + '<p class="crm-hint"><span id="crmStepCount"></span> Placeholders: {first_name}, {niche}, {rebook_link}, {call2_link}, {case_study_link}, {testimonials_link}, {useful_link}. Saving makes a new draft that needs approving again; texts already sent keep their wording.</p>'
@@ -1831,7 +1928,7 @@ import { _svLoadingSkeletonHtml } from './133-core-loading-skeletons.js';
         return '<li class="crm-step" data-crm-step="' + _calEscAttr(st.id) + '">' + _crmStepWhenHtml(st) + '<div class="crm-step-main">'
             + '<div class="crm-step-top">' + _crmStepLine(st)
             + '<span class="crm-step-actions">'
-            + '<button type="button" class="crm-btn" onclick="_crmEditStep(' + _jsAttrArg(st.id) + ')">Edit</button>'
+            + '<button type="button" class="crm-btn" onclick="_crmEditStep(' + _jsAttrArg(st.id) + ')">' + (_crmStepDraft(st) && globalThis.svPhoneNew?.() ? 'Finish your edit' : 'Edit') + '</button>'
             + (!approved && admin ? '<button type="button" class="crm-btn crm-btn-ok" onclick="_crmApproveStep(' + _jsAttrArg(st.id) + ')"' + (_crmState.seqBusy === st.id ? ' disabled' : '') + '>Approve</button>' : '')
             + '</span></div>'
             + _crmMsgHtml(st.channel, st.subject, st.template, '') + '</div></li>';
@@ -1871,11 +1968,11 @@ import { _svLoadingSkeletonHtml } from './133-core-loading-skeletons.js';
         const approved = s.steps.filter(st => st.approval_state === 'approved').length;
         const n = s.steps.length;
         const days = s.steps.reduce((m, st) => Math.max(m, Number(st.day_offset) || 0), 0);
-        el.innerHTML = '<article class="crm-seq" data-crm-seq="' + _calEscAttr(s.key) + '">'
+        _crmDraw(el, '<article class="crm-seq" data-crm-seq="' + _calEscAttr(s.key) + '">'
             + '<header class="crm-view-head crm-seq-head"><div><h2' + (s.description ? ' data-tip="' + _calEscAttr(s.description) + '"' : '') + '>' + _calEsc(s.name) + '</h2></div>'
             + '<button type="button" class="crm-switch" role="switch" aria-checked="' + (!!s.active) + '" aria-label="' + _calEscAttr(s.name + ' on or off') + '" onclick="_crmToggleSequence(' + _jsAttrArg(s.id) + ')"' + (_crmState.seqBusy === s.id ? ' disabled' : '') + '><span class="crm-switch-label">' + (s.active ? 'Sending' : 'Off') + '</span><span class="crm-switch-track" aria-hidden="true"><span class="crm-switch-knob"></span></span></button></header>'
             + _crmSeqFacts([[s.people_now || '', 'in it now'], [n, n === 1 ? 'message' : 'messages'], [days ? days : '', days === 1 ? 'day' : 'days'], [n && approved < n ? (n - approved) : '', 'waiting for approval']])
-            + (n ? '<ol class="crm-steps">' + s.steps.map(st => _crmStepHtml(st, admin)).join('') + '</ol>' : '<p class="crm-none">No messages yet.</p>') + '</article>';
+            + (n ? '<ol class="crm-steps">' + s.steps.map(st => _crmStepHtml(st, admin)).join('') + '</ol>' : '<p class="crm-none">No messages yet.</p>') + '</article>');
         _crmStepCount();
     }
     /* An n8n automation: read-only, with the exact wording it sends. */
@@ -1895,13 +1992,35 @@ import { _svLoadingSkeletonHtml } from './133-core-loading-skeletons.js';
         const box = document.getElementById('crmStepText');
         const out = document.getElementById('crmStepCount');
         if (!box || !out) return;
-        const st = (_crmState.seqs || []).flatMap(s => s.steps).find(x => x.id === _crmState.editStep);
+        const st = _crmStepById(_crmState.editStep);
         out.textContent = st && st.channel === 'sms' ? box.value.length + ' of 300 characters.' : '';
-        if (st) _crmState.stepDrafts[st.id] = { template: box.value, subject: (document.getElementById('crmStepSubject') || {}).value || '' };
+        if (st) _crmKeepStep(st, { template: box.value, subject: (document.getElementById('crmStepSubject') || {}).value || '' });
+    }
+    /* What is typed in a message of an automation. The new phone interface keeps it on the phone too, like a person's note, by the
+       place of the message (an edit gives it another id), with the words it was typed over (was): null lets go. */
+    const _crmStepSame = (a, b) => ['subject', 'template'].every(k => String(a[k] || '').trim() === String(b[k] || '').trim());
+    const _crmStepAt = st => ['crm', _crmMemberId(), st.sequence_id + ' ' + st.step_key, 'step'];
+    function _crmStepDraft(st) {
+        if (!(st.id in _crmState.stepDrafts) && globalThis.svPhoneNew?.() && _crmMemberId()) {
+            let kept = null;
+            try { kept = JSON.parse((_svDraftRead(..._crmStepAt(st)) || {}).text || 'null'); } catch (e) {}
+            if (kept && _crmStepSame(kept, st)) { _svDraftSave(..._crmStepAt(st), ''); kept = null; }   // it is in: only its answer was lost
+            if (kept) _crmState.stepDrafts[st.id] = kept;
+        }
+        return _crmState.stepDrafts[st.id] || null;
+    }
+    function _crmKeepStep(st, words) {
+        const was = _crmState.stepDrafts[st.id];
+        if (!words || globalThis.svPhoneNew?.() && _crmStepSame(words, st)) delete _crmState.stepDrafts[st.id];
+        else _crmState.stepDrafts[st.id] = Object.assign({}, words, globalThis.svPhoneNew?.() ? { was: was && was.was || { subject: st.subject || '', template: st.template } } : {});
+        if (!words) _crmState.stepBack = '';
+        if (globalThis.svPhoneNew?.() && _crmMemberId()) _svDraftSave(..._crmStepAt(st), _crmState.stepDrafts[st.id] ? JSON.stringify(_crmState.stepDrafts[st.id]) : '');
     }
     function _crmEditStep(id) {
         if (_crmState.editStep && _crmState.editStep !== id) _crmCloseStepEditor(true);
         _crmState.editStep = id;
+        const st = _crmStepById(id);
+        _crmState.stepBack = globalThis.svPhoneNew?.() && st && _crmStepDraft(st) ? id : '';
         _crmPaintSequences();
         const box = document.getElementById('crmStepText');
         if (box) box.focus({ preventScroll: true });
@@ -1912,7 +2031,8 @@ import { _svLoadingSkeletonHtml } from './133-core-loading-skeletons.js';
     function _crmCloseStepEditor(keep, fromLayer) {
         const id = _crmState.editStep;
         if (!id) return true;
-        if (keep === true) _crmStepCount(); else delete _crmState.stepDrafts[id];
+        const st = _crmStepById(id);
+        if (keep === true) _crmStepCount(); else if (st) _crmKeepStep(st, null); else delete _crmState.stepDrafts[id];
         _crmState.editStep = '';
         if (_crmStepLayer && !fromLayer) svLayerRelease(_crmStepLayer, { focus: false });
         _crmStepLayer = null;
@@ -1927,40 +2047,81 @@ import { _svLoadingSkeletonHtml } from './133-core-loading-skeletons.js';
             if (i >= 0 && s.id === step.sequence_id) s.steps[i] = step;
         });
     }
+    const _crmStepById = id => (_crmState.seqs || []).flatMap(s => s.steps).find(x => x.id === id);
     async function _crmSaveStep() {
-        const id = _crmState.editStep;
-        const st = (_crmState.seqs || []).flatMap(s => s.steps).find(x => x.id === id);
+        const id = _crmState.editStep, phone = !!globalThis.svPhoneNew?.();
+        const st = _crmStepById(id);
         if (!st || _crmState.seqBusy) return;
         _crmStepCount();
-        const dr = _crmState.stepDrafts[id] || {};
+        const dr = _crmState.stepDrafts[id] || (phone ? { subject: st.subject || '', template: st.template } : {});
         const fields = { template: String(dr.template || '').trim() };
         if (st.channel === 'email') fields.subject = String(dr.subject || '').trim();
-        _crmState.seqBusy = id;
+        const has = x => x && Object.keys(fields).every(k => String(x[k] || '').trim() === fields[k]);
+        const button = off => { const b = phone && document.querySelector('#crmStepEditor .crm-btn-primary'); if (b) b.disabled = off; };
+        _crmState.seqBusy = id; button(true);
         try {
-            const d = await _crmCall('step_edit', { step_id: id, fields });
+            const send = step => _crmSend('step_edit', { step_id: step, fields }, async () => { const now = await _crmStepNow(st); return has(now) && { step: now }; });
+            const d = await send(id).catch(e => {
+                if (!phone) throw e;
+                const lost = _crmState.lost[id];
+                if (e.status !== 409 || !e.current) { if (!e.offline && !(e.status >= 300 && e.status < 500)) _crmState.lost[id] = fields; throw e; }
+                if (has(e.current)) return { step: e.current };
+                // What stands there is what we sent before, without an answer: this goes over it.
+                if (lost && Object.keys(lost).every(k => String(e.current[k] || '').trim() === lost[k])) return send(e.current.id);
+                throw e;
+            });
+            delete _crmState.lost[id];
+            _crmState.seqBusy = '';
+            if (phone) {   // words typed since, and another message opened since, stay
+                if (_crmState.editStep === id) _crmStepCount();
+                const now = _crmStepDraft(st), more = now && !(now.template.trim() === fields.template && (!('subject' in fields) || now.subject.trim() === fields.subject));
+                const open = _crmState.editStep === id;
+                _crmKeepStep(st, null);
+                _crmReplaceStep(d.step);
+                if (more) { _crmKeepStep(d.step, { template: now.template, subject: now.subject }); if (open) _crmState.editStep = d.step.id; _crmPaintSequences(); }
+                else if (open) _crmCloseStepEditor(false);
+                else { const row = document.querySelector('[data-crm-step="' + CSS.escape(id) + '"]'); if (row) row.outerHTML = _crmStepHtml(d.step, _crmIsAdmin()); }
+                showToast(more ? 'Saved as a draft. What you typed since is not saved yet.' : 'Saved as a draft. It needs approving before it can be sent.');
+                return;
+            }
             delete _crmState.stepDrafts[id];
             _crmReplaceStep(d.step);
-            _crmState.seqBusy = '';
             _crmCloseStepEditor(false);
             showToast('Saved as a draft. It needs approving before it can be sent.');
         } catch (e) {
-            _crmState.seqBusy = '';
+            _crmState.seqBusy = ''; button(false);
             _writeUiRecordFailure('leads', 'update', e, { id: String(id) });
             const why = { text_too_long: 'Texts can be 300 characters at most.', unknown_placeholder: 'One of the {placeholders} is not one we know. Check the spelling.', template_required: 'The message is empty.', bad_subject: 'The email needs a subject.' }[e.code];
-            if (e.status === 409 && e.current) { _crmReplaceStep(e.current); showToast('Someone edited this step first. Their version is showing; your text is kept in the box.'); _crmState.editStep = e.current.id; _crmState.stepDrafts[e.current.id] = dr; _crmPaintSequences(); }
-            else showToast('Not saved. ' + (why || _crmErrorText(e)));
+            if (e.status === 409 && e.current) {
+                if (phone) { _crmStepMoved(st, e.current); _crmPaintSequences(); showToast('Someone changed this message first. Nothing was saved, and what you typed is still here'); return; }
+                _crmReplaceStep(e.current); showToast('Someone edited this step first. Their version is showing; your text is kept in the box.'); _crmState.editStep = e.current.id; _crmState.stepDrafts[e.current.id] = dr; _crmPaintSequences();
+            }
+            else showToast(why ? 'Not saved. ' + why : _crmNot('saved', e));
         }
+    }
+    // The message got a newer version (another id): what is being typed in it goes along.
+    function _crmStepMoved(st, now) {
+        if (_crmState.editStep === st.id) { _crmStepCount(); _crmState.editStep = now.id; }
+        if (_crmState.stepDrafts[st.id]) _crmState.stepDrafts[now.id] = _crmState.stepDrafts[st.id];
+        delete _crmState.stepDrafts[st.id];
+        _crmReplaceStep(now);
+    }
+    // This message as the server holds it now (an edit gives it another id).
+    async function _crmStepNow(st) {
+        const d = await _crmCall('sequences', {}, 15000);
+        return (d.sequences || []).flatMap(s => s.steps).find(x => x.sequence_id === st.sequence_id && x.step_key === st.step_key);
     }
     async function _crmApproveStep(id) {
         if (_crmState.seqBusy) return;
         _crmState.seqBusy = id; _crmPaintSequences();
         try {
-            const d = await _crmCall('step_approve', { step_id: id });
+            const st = _crmStepById(id);
+            const d = await _crmSend('step_approve', { step_id: id }, async () => { const step = await _crmStepNow(st); return step && step.id === id && step.approval_state === 'approved' && { step }; });
             _crmReplaceStep(d.step);
             showToast('Approved');
         } catch (e) {
             _writeUiRecordFailure('leads', 'status', e, { id: String(id) });
-            showToast(e.status === 403 ? 'Only an admin can approve a step.' : e.status === 409 ? 'This step changed since you opened it. Read the new version first.' : 'Not approved. ' + _crmErrorText(e));
+            showToast(e.status === 403 ? 'Only an admin can approve a step.' : e.status === 409 ? 'This step changed since you opened it. Read the new version first.' : _crmNot('approved', e));
             if (e.status === 409) _crmLoadSequences(true);
         } finally {
             _crmState.seqBusy = ''; _crmPaintSequences();
@@ -1972,13 +2133,13 @@ import { _svLoadingSkeletonHtml } from './133-core-loading-skeletons.js';
         const next = !s.active;
         _crmState.seqBusy = id; _crmPaintSequences();
         try {
-            const d = await _crmCall('sequence_toggle', { sequence_id: id, active: next });
+            const d = await _crmSend('sequence_toggle', { sequence_id: id, active: next }, async () => { const q = ((await _crmCall('sequences', {}, 15000)).sequences || []).find(x => x.id === id); return q && !!q.active === next && { sequence: q }; });
             s.active = !!d.sequence.active;
             const approved = s.steps.filter(st => st.approval_state === 'approved').length;
             showToast(s.active ? (approved ? s.name + ' is on. Approved steps can go out once sending is set up.' : s.name + ' is on, but no step is approved yet, so nothing can go out.') : s.name + ' is off. Nothing from it will be sent.');
         } catch (e) {
             _writeUiRecordFailure('leads', 'status', e, { id: String(id) });
-            showToast('Not changed. ' + _crmErrorText(e));
+            showToast(_crmNot('changed', e));
         } finally {
             _crmState.seqBusy = ''; _crmPaintSequences();
             const sw = document.querySelector('[data-crm-seq="' + CSS.escape(s.key) + '"] .crm-switch'); if (sw) sw.focus({ preventScroll: true });
@@ -2017,25 +2178,31 @@ import { _svLoadingSkeletonHtml } from './133-core-loading-skeletons.js';
         const n = document.getElementById('crmPEnrolSeq');
         const seq = n ? n.value : '';
         if (!p || !seq) { showToast('Choose a sequence first.'); return; }
+        if (_crmState.enrolBusy && globalThis.svPhoneNew?.()) return;
+        _crmState.enrolBusy = true;
         try {
-            await _crmCall('enrol', { person_id: p.id, sequence_id: seq });
+            await _crmSend('enrol', { person_id: p.id, sequence_id: seq }, async () => ((await _crmLook(p.id)).enrolments || []).some(e => e.sequence_id === seq && e.status === 'active'));
             showToast('Added to ' + ((_crmSeqById(seq) || {}).name || 'the sequence') + '.');
         } catch (e) {
             _writeUiRecordFailure('leads', 'update', e, { id: String(p.id) });
-            showToast(e.status === 409 ? 'They are already in that sequence.' : 'Not added. ' + _crmErrorText(e));
-        }
+            showToast(e.status === 409 ? 'They are already in that sequence.' : _crmNot('added', e));
+        } finally { _crmState.enrolBusy = false; }
         _crmRefreshTimeline(p.id);
     }
     async function _crmEnrolmentOp(enrolmentId, op, stepKey) {
         const p = _crmState.person;
-        if (!p) return;
+        if (!p || _crmState.enrolBusy && globalThis.svPhoneNew?.()) return;
+        _crmState.enrolBusy = true;
         try {
-            await _crmCall('enrolment', { enrolment_id: enrolmentId, op, step_key: stepKey || undefined });
+            await _crmSend('enrolment', { enrolment_id: enrolmentId, op, step_key: stepKey || undefined }, async () => {
+                const en = ((await _crmLook(p.id)).enrolments || []).find(e => e.id === enrolmentId);
+                return en && (op === 'stop' ? en.status !== 'active' : op === 'skip' ? (en.skipped_step_keys || []).includes(stepKey) : !!en.paused === (op === 'pause'));
+            });
             showToast({ pause: 'Paused', resume: 'Resumed', skip: 'Skipped the next step', stop: 'Stopped' }[op] || 'Done');
         } catch (e) {
             _writeUiRecordFailure('leads', 'update', e, { id: String(p.id) });
-            showToast(e.status === 409 ? 'That sequence has already finished or stopped.' : 'Not changed. ' + _crmErrorText(e));
-        }
+            showToast(e.status === 409 ? 'That sequence has already finished or stopped.' : _crmNot('changed', e));
+        } finally { _crmState.enrolBusy = false; }
         _crmRefreshTimeline(p.id);
     }
 
@@ -2051,8 +2218,8 @@ import { _svLoadingSkeletonHtml } from './133-core-loading-skeletons.js';
         Object.assign(_crmState, {
             loading: false, loaded: false, error: '', people: [], sources: [], truncated: false, events: [], source: null,
             personLoading: false, personError: '', saving: false, found: null, drafts: {}, edits: {}, noteOpen: false, enrolments: [], editing: false,
-            today: null, todayLoading: false, todayError: '', seqs: null, seqLoading: false, seqError: '', editStep: '', stepDrafts: {}, seqBusy: '',
-            n8n: [], marking: {}, restored: {}, ads: null, adsLoading: false, adsError: '', clients: null, clientsLoading: false, clientsError: '', linkFor: '', linkQuery: '', linkBusy: false,
+            today: null, todayLoading: false, todayError: '', seqs: null, seqLoading: false, seqError: '', editStep: '', stepDrafts: {}, stepBack: '', seqBusy: '',
+            n8n: [], marking: {}, restored: {}, lost: {}, noteWent: {}, ads: null, adsLoading: false, adsError: '', clients: null, clientsLoading: false, clientsError: '', linkFor: '', linkQuery: '', linkBusy: false,
             hub: null, hubAt: 0, hubLoading: false, hubError: ''
         });
         crmHubForget();
@@ -2398,7 +2565,8 @@ import { _svLoadingSkeletonHtml } from './133-core-loading-skeletons.js';
         _crmState.merging = drop;
         _crmPaintPanel(); _crmPaintReport();
         try {
-            await _crmCall('merge', { keep, drop });
+            const gone = () => _crmLook(drop).then(() => false, e => { if (e.status === 404) return true; throw e; });   // the one taken in is no longer there
+            await _crmSend('merge', { keep, drop }, gone).catch(async e => { if (!globalThis.svPhoneNew?.() || e.status !== 404 || !await gone().catch(() => false)) throw e; });
             _crmState.people = (_crmState.people || []).filter(x => x.id !== drop);
             if (_crmState.dupes) _crmState.dupes = _crmState.dupes.map(g => g.filter(x => x.id !== drop)).filter(g => g.length > 1);
             showToast('Merged');
@@ -2407,7 +2575,7 @@ import { _svLoadingSkeletonHtml } from './133-core-loading-skeletons.js';
             _crmLoad(true);
         } catch (e) {
             _writeUiRecordFailure('leads', 'update', e, { id: String(keep) });
-            showToast('Not merged. ' + _crmErrorText(e));
+            showToast(_crmNot('merged', e));
         } finally {
             _crmState.merging = '';
             _crmPaintPanel(); _crmPaintReport();
