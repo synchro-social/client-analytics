@@ -84,14 +84,14 @@ import { svpCTaken } from './470-phone-client.js';
     const _svpVerOut = new Set();        // posts with such words on their way
     // The app tries a save again whose video or thumbnail status got in (170), three times. After that nobody does, and it is not saved.
     const _svpTired = p => { const s = _calSyncRetryState.get(p.id); return !!s && !s.timer && s.attempt >= CAL_SYNC_RETRY_DELAYS_MS.length; };
-    // After the app was opened again it tries only the status: what was chosen beside it goes with nobody then.
-    const _svpAlone = p => { const id = _svpKeyOf(p.id), it = _svpStoreAll()[id]; return !!it?.edits && Object.keys(it.edits).some(k => _svpChosen(k) && _svpRowHas(k) && id + '|' + k in _svpDoubt && !(k in (p._writeUiRetryEdits || {})) && !_svpAskOf(it, k)); };
+    // It tries only what it has: what was chosen beside that, or for the same part since, goes with nobody.
+    const _svpAlone = p => { const id = _svpKeyOf(p.id), it = _svpStoreAll()[id]; return !!it?.edits && Object.keys(it.edits).some(k => _svpChosen(k) && _svpRowHas(k) && !(k in (p._writeUiRetryEdits || {}) && _svpSame(k, p._writeUiRetryEdits[k], it.edits[k])) && (id + '|' + k in _svpDoubt || !_svpIs(p, k, it.edits[k])) && !_svpAskOf(it, k)); };
     const _svpBusy = p => !!(_calSaveInFlight[p.id] || _calPendingEdits[p.id] || p._writeUiRetrySourceAt && !_svpTired(p) && !_svpAlone(p) || _svpVerOut.has(String(p.id)));
     function _svpForget(pid, keys, id = _svpKeyOf(pid)) {
         const it = _svpStoreAll()[id];
         if (!it) return;
         if (keys?.includes('sample')) keys = [...keys, ...SVP_SMP.filter(k => _svpWithSmp(it.edits, k))];
-        for (const k of keys || Object.keys(it.edits)) { delete _svpDoubt[id + '|' + k]; delete it.edits[k]; delete it.was[k]; delete it.mine?.[k]; if (k === 'platforms') delete it.may; delete it.asks?.[_svpPartOf(k)]; }
+        for (const k of keys || Object.keys(it.edits)) { delete _svpDoubt[id + '|' + k]; delete it.edits[k]; delete it.was[k]; delete it.mine?.[k]; delete it.on?.[k]; if (k === 'platforms') delete it.may; delete it.asks?.[_svpPartOf(k)]; }
         if (!_svpReal(it) && !it.edits.kasper_seen) delete _svpStore[id];
         _svpStorePut();
     }
@@ -312,6 +312,7 @@ import { svpCTaken } from './470-phone-client.js';
         const left = svpUnsaved(pid), client = calState.client, slug = calClientSlug(client);
         if (!left) {
             // Only what a save did not bring in goes again, never this copy of the whole post (170).
+            if (_calSaveInFlight[pid] || _calPendingEdits[pid]) return _svpIn(pid);       // that one has it, or something newer
             const p = _svpOnShow(pid), vals = !_isClientLink && !p?._writeUiRetrySourceAt && _calUnsentKeys[pid]?.vals;
             if (vals) _calPendingEdits[pid] = { ...vals, ..._calPendingEdits[pid] };
             else if (!_isClientLink && p && !_calPendingEdits[pid] && !_calFailedNewCards.has(pid) && !['_writeUiRetrySourceAt', '_writeUiRetryEdits', '_writeUiHeldSourceEdits', '_calFailedIntentLabel'].some(k => p[k])) return _svpClean(p), true;      // it is in already
@@ -420,12 +421,14 @@ import { svpCTaken } from './470-phone-client.js';
             _svpSeeNow(id, () => _svpTrying.delete(pid));
         }
     }, 0);
+    // Chosen more than three days ago: nobody expects that to happen by itself any more. It says Not saved, and a tap sends it.
+    const _svpOld = it => Object.keys(it.edits || {}).some(k => _svpChosen(k) && Date.now() - (it.on?.[k] || it.at) > 3 * 864e5);
     /* Back online the app sends a change that did not get through again by itself (170). It asks about words and statuses that a
        teammate changed meanwhile, but writes over a day, a colour or a link. Here every field is compared first. */
     const _svpAgain = p => {
         const pid = String(p.id), left = svpUnsaved(pid), keys = left && Object.keys(left.edits).filter(k => _svpChosen(k) && k !== 'archived');
         if (!keys?.length || Object.keys(_calUnsentKeys[p.id]?.vals || {}).some(k => k[0] !== '_' && !(k in left.edits))) return false;       // a note goes the app's own way
-        if (_svpTrying.has(pid)) return true;
+        if (_svpTrying.has(pid) || _svpOld(_svpStoreAll()[_svpKeyOf(pid)] || {})) return true;
         _svpTrying.add(pid);
         svpRetry(pid, keys).catch(() => {}).finally(() => { _svpTrying.delete(pid); svpLanded(pid); });
         return true;
@@ -727,7 +730,7 @@ import { svpCTaken } from './470-phone-client.js';
             _calFlushCardSave(p.id);
         }
     }
-    const _svpGoesNow = id => { const it = _svpStoreAll()[_svpKeyOf(id)], left = it && !it.no && (it.off || Date.now() - it.at > 60000) && svpTrouble(id) === 'fail' && svpUnsaved(id), e = left && Object.keys(left.edits).filter(_svpChosen); return !!e && !e.includes('archived') && e.every(k => k in left.was); };
+    const _svpGoesNow = id => { const it = _svpStoreAll()[_svpKeyOf(id)], left = it && !it.no && !_svpOld(it) && (it.off || Date.now() - it.at > 60000) && svpTrouble(id) === 'fail' && svpUnsaved(id), e = left && Object.keys(left.edits).filter(_svpChosen); return !!e && !e.includes('archived') && e.every(k => k in left.was); };
     function _svpLook() {
         const C = calState, name = C.client;
         if (_isClientLink || C.fromCache || C.loading || !name || C.postsClient !== name || _svpLooked === name || !_writeUiPrincipalKey()) return;
@@ -893,6 +896,7 @@ import { svpCTaken } from './470-phone-client.js';
                 (it.mine ||= {})[k] = [...it.mine[k] || [], it.edits[k]].slice(-6);
                 if (!_svpAskOut.has(it.asks?.[_svpPartOf(k)]?.id)) _svpAskBack(id, k);
             }
+            if (!(it.on?.[k] && _svpTrying.has(String(pid)) && _svpSame(k, last, edits[k]))) (it.on ||= {})[k] = Date.now();      // only sent again: it is as old as it was
             it.edits[k] = edits[k];
             if (/_status$/.test(k) && !_svpSame(k, edits[k], 'In Progress')) { const at = k.replace('status', 'start'); delete it.edits[at]; delete it.was[at]; }      // something else picked for it
             // Typed over words of their own that are not in yet: the server still says what it said before those.
@@ -1137,7 +1141,7 @@ import { svpCTaken } from './470-phone-client.js';
         return _svpAskRun[id] ||= Promise.resolve().then(run);
     }
     // What still waits from before goes out by itself: when the internet is back, and once for everyone who opens the app here.
-    const _svpAskAll = () => { for (const id of _svpMine()) if (Object.keys(_svpStore[id].asks || {}).length) _svpAskGo(id); };
+    const _svpAskAll = () => { for (const id of _svpMine()) if (Object.keys(_svpStore[id].asks || {}).length && !_svpOld(_svpStore[id])) _svpAskGo(id); };
     let _svpAskFor = '';
     const _svpAskLook = () => { const me = !_isClientLink && _writeUiPrincipalKey(); if (me && me !== _svpAskFor) { _svpAskFor = me; _svpAskAll(); } };
     addEventListener('online', () => setTimeout(() => {       // the first request after that often fails
@@ -1193,7 +1197,8 @@ import { svpCTaken } from './470-phone-client.js';
             if (d.state === 'error') _svpTitleStays(_svpKeyOf(pid), pid);
             // Refused, and taken back meanwhile: nothing goes out again, so nothing would fetch what others changed while this one was on its way.
             if (d.state === 'error' && p && !_svpStoreAll()[_svpKeyOf(pid)] && navigator.onLine !== false) setTimeout(() => { if (_svpOnShow(pid) && !_svpBusy(_svpOnShow(pid))) loadCalendarPosts({ background: true, skipCache: true }); }, 1500);
-            if (d.state === 'syncing' && p && it) _svpForget(pid, Object.keys(it.edits).filter(k => /^(video|graphic)_status$/.test(k) && _svpSame(k, p[k], it.edits[k]) && !_svpAskOf(it, k, p)));    // those are in, the app finishes the rest (290)
+            const next = _calPendingEdits[pid] || {};       // picked while this one was on its way: that is not in
+            if (d.state === 'syncing' && p && it) _svpForget(pid, Object.keys(it.edits).filter(k => /^(video|graphic)_status$/.test(k) && !(k in next) && k in (p._writeUiRetryEdits || {}) && _svpSame(k, p[k], it.edits[k]) && !_svpAskOf(it, k, p)));    // those are in, the app finishes the rest (290)
             if (d.state === 'syncing' && p && _svpTired(p) && svpTrouble(pid)) { svpFailed(pid); _svpSeeAgain(_svpKeyOf(pid)); }
             if (d.state === 'error' && _svpOutBusy.delete(pid)) return void _svpOut(pid);
             if (d.state === 'error') { if (!_svpSaves.size && (!p || svpTrouble(pid))) svpFailed(pid); }

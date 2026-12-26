@@ -2034,7 +2034,7 @@ import { svWhoHtml, svWhoName, svWhoNobody, svWhoPaint, svWhoStarted, svWhoWaits
             }
             // Newer input wins: somebody may already be typing in this card
             // again while the load that triggers this restore was in flight.
-            _calPendingEdits[pid] = Object.assign({}, entry.edits, _calPendingEdits[pid] || {});
+            _calPendingEdits[pid] = Object.assign({}, globalThis.svpNotOnItsWay?.(pid, entry.edits) || entry.edits, _calPendingEdits[pid] || {});
             delete forClient[pid];
             restored += 1;
             /* Show it as well as save it. The card was just loaded with the
@@ -2289,7 +2289,7 @@ import { svWhoHtml, svWhoName, svWhoNobody, svWhoPaint, svWhoStarted, svWhoWaits
            is in the fresh bucket and still goes to the gateway as normal. */
         // _calRetrySave seeds the bucket FROM the committed edits, so "same
         // value as committed" is the test, not "absent from the bucket".
-        const committedEdits = retryPost && retryPost._writeUiRetrySourceAt ? (retryPost._writeUiRetryEdits || {}) : {};
+        const committedEdits = Object.assign({}, retryPost && retryPost._writeUiRetrySourceAt ? retryPost._writeUiRetryEdits : null);
         const committedStatusKeys = new Set(Object.keys(committedEdits)
             .filter(k => /_status$/.test(k) && (!(k in edits) || edits[k] === committedEdits[k])));
         Object.entries(replay?.settledStatus || {}).forEach(([k, v]) => { if (edits[k] === v) committedStatusKeys.add(k); });
@@ -2330,7 +2330,7 @@ import { svWhoHtml, svWhoName, svWhoNobody, svWhoPaint, svWhoStarted, svWhoWaits
            the save still stops if it says no. The work-item authority read stays where it was, live per write. */
         try { if (!_isClientLink) _calPrefetchSaveGuards(_saveSlug); } catch (e) {}
         let _releaseSave;
-        _calSaveInFlight[pid] = Object.assign(new Promise(res => { _releaseSave = res; }), { edits });   // what it carries (290)
+        _calSaveInFlight[pid] = Object.assign(new Promise(res => { _releaseSave = res; }), { edits, took: Object.keys(edits) });   // what it carries (290), and what it set out with
         // One that waited for its client's list to be on screen again is an older one too: a status picked just now says what it was before.
         if (_calLiveCounts()) Object.keys(edits).forEach(k => { if (CAL_HEALABLE_KEY.test(k) && !(k in priorStatusForWrite)) (carried ||= {})[k] = edits[k]; });
         let realId = pid, unread = false, onCard = null;
@@ -2457,18 +2457,27 @@ import { svWhoHtml, svWhoName, svWhoNobody, svWhoPaint, svWhoStarted, svWhoWaits
         // so a later status/source failure becomes a durable source repair,
         // never an optimistic rollback that hides the committed comment.
         let gatewayCommitted = precommittedForWrite;
+        /* New phone interface: a status counts as with its work item only after that said yes. The parts of this save that
+           did not hear it yet are not written down as committed, or the next try would write the card alone. */
+        const phone = !!globalThis.svPhoneNew?.();
+        const untold = () => ['video', 'graphic'].filter(c => (c + '_status') in edits && !committedStatusKeys.has(c + '_status')
+            && !(c === 'graphic' ? suppressGraphic : suppressVideo));
+        let looked = false;      // the server was asked whether this save may go
         const checkpointCommittedSource = () => {
             if (!gatewayCommitted) return;
             post._writeUiRetryEdits = Object.assign({}, edits);
+            if (phone) untold().forEach(c => { delete post._writeUiRetryEdits[c + '_status']; delete post._writeUiRetryEdits['client_' + c + '_approved_at']; });
             post._writeUiRetrySourceAt = writeUiSourceAt;
             post._writeUiRetryPrincipal = _writeUiPrincipalKey();
             if (!_calCacheWriteIfCurrent(_saveSlug)) throw _writeUiGatewayError(507, 'repair_storage_unavailable');
         };
         try {
-            checkpointCommittedSource();
+            if (!phone) checkpointCommittedSource();
             if (unread) throw new Error('The server has not answered yet.');   // new phone interface only
             if (clientAnswer) await _calClientCaptionRead(_saveSlug, post, edits);
-            if (_isClientLink && !isBlank && window.svPhoneNew?.()) await _calCrqStill(realId, edits);
+            if (_isClientLink && !isBlank && phone) await _calCrqStill(realId, edits);
+            looked = true;
+            if (phone) checkpointCommittedSource();
             // Comments now live in per-component columns: video_tweaks,
             // graphic_tweaks, caption_tweaks. We also keep writing the
             // legacy `tweaks` column (mirroring video comments) for the
@@ -2503,10 +2512,16 @@ import { svWhoHtml, svWhoName, svWhoNobody, svWhoPaint, svWhoStarted, svWhoWaits
                 const reconciled = companion && companion.intent && companion.intent.attempted === true && await _writeUiReconcileReplayStatus({ edits, source_at: companion.source_at }, companion.intent, post);
                 if (reconciled) return { component, reconciled: true };
                 gatewayAttempted = true;
+                /* A, then B, then A again while the card's own save fails each time: the card keeps its time, so the second A had the
+                   number of the first one, and the server took it for that one. Another status sent since gives it a time of its own. */
+                const sentKey = realId + '|' + component, sent = _calStatusSent[sentKey];
+                if (phone && !(sent && sent.base === post.updated_at && sent.status === edits[component + '_status'])) {
+                    _calStatusSent[sentKey] = { base: post.updated_at, status: edits[component + '_status'], at: sent && sent.base === post.updated_at ? new Date().toISOString() : post.updated_at };
+                }
                 const approvedKey = 'client_' + component + '_approved_at';
                 const pushMeta = {
                     post, component,
-                    sourceEditedAt: companion ? companion.source_at : post.updated_at,
+                    sourceEditedAt: companion ? companion.source_at : phone ? _calStatusSent[sentKey].at : post.updated_at,
                     // Preserve only this action's sign-off edit, never invent one from a status.
                     repairEdits: approvedKey in edits ? { [approvedKey]: edits[approvedKey] } : {},
                     repairRecord: companion && companion.record,
@@ -2555,6 +2570,7 @@ import { svWhoHtml, svWhoName, svWhoNobody, svWhoPaint, svWhoStarted, svWhoWaits
                    approval" in the file. */
                 _calClearStaleApprovals(post, edits);
             }
+            if (phone) statusResults.forEach((r, i) => { if (r.status === 'fulfilled') committedStatusKeys.add(['video', 'graphic'][i] + '_status'); });
             if (statusResults.some(r => r.status === 'fulfilled' && r.value)) checkpointCommittedSource();
             refusedStatusComponents = ['video', 'graphic'].filter((c, i) => statusResults[i].status === 'rejected');
             const refused = statusResults.find(r => r.status === 'rejected');
@@ -2898,6 +2914,7 @@ import { svWhoHtml, svWhoName, svWhoNobody, svWhoPaint, svWhoStarted, svWhoWaits
             /* OPEN_REPAIRS 733: the report names the part whose status push was refused (video or graphic), when one
                was. The first native_link_required from a client link named only the card, which has a thumbnail work
                item, so it read as a linked card being refused; it was the card's video, which has none. */
+            if (phone && gatewayCommitted && !wasNewRow) refusedStatusComponents = untold();
             const failedSave = { card: String(pid || '') };
             if (refusedStatusComponents.length) failedSave.component = refusedStatusComponents[0];
             if (gatewayAttempted && !gatewayCommitted) _writeUiReportFailure('calendar', 'status', e, failedSave);
@@ -2956,7 +2973,7 @@ import { svWhoHtml, svWhoName, svWhoNobody, svWhoPaint, svWhoStarted, svWhoWaits
                 if (iErr >= 0) calState.posts[iErr]._saveError = saveError;
                 if (_isClientLink) _calNoteUnsent(realId, edits, goesAgain, madeBy);
             } else if (prevSnapshot && iErr >= 0) {
-                const cur = calState.posts[iErr];
+                const cur = calState.posts[iErr], meant = phone ? Object.assign({}, edits) : edits;
                 // Something newer was picked for it meanwhile: that stays, and it is what goes back to this if it fails too (new phone interface).
                 const next = globalThis.svPhoneNew?.() && _calPendingEdits[realId] || {};
                 const goesBack = k => { const was = k in priorStatusForWrite ? priorStatusForWrite[k] : prevSnapshot[k]; if (!(k in next)) cur[k] = was; else if (next._calPriorStatus && k in next._calPriorStatus) next._calPriorStatus[k] = was; };
@@ -2968,25 +2985,27 @@ import { svWhoHtml, svWhoName, svWhoNobody, svWhoPaint, svWhoStarted, svWhoWaits
                        exist nowhere. Keep it, so Retry sends what they chose and
                        never the older value the card now shows. */
                     _calKeepFailedIntent(cur, _calIntentWithout(edits, Object.keys(_calPendingEdits[realId] || {})), madeBy, signedOut);
-                } else if (refusedStatusComponents.length) {
+                } else {
                     // Roll back ONLY the refused component(s), drop them from
                     // what the retry re-sends, and re-derive the overall status
                     // from what is actually true now.
-                    refusedStatusComponents.forEach(c => {
-                        [c + '_status', 'client_' + c + '_approved_at'].forEach(k => {
-                            if (k in edits) { goesBack(k); delete edits[k]; }
-                        });
-                    });
+                    const back = refusedStatusComponents.flatMap(c => [c + '_status', 'client_' + c + '_approved_at']).filter(k => k in edits);
+                    // Stopped before anything was sent (new phone interface): nothing it brought is part of the older save that is being finished.
+                    if (phone && !looked && !bucketPrecommitted) back.push(...Object.keys(edits).filter(k => k !== 'status' && !/^(comments|(\w+_)?tweaks)$/.test(k) && !back.includes(k) && !(k in committedEdits && committedEdits[k] === edits[k])));
+                    back.forEach(k => { if (_CAL_ROLLBACK_FIELDS.includes(k)) goesBack(k); delete edits[k]; });
                     // Through the shared helper (one definition of "overall"),
                     // told a component moved so it always recomputes.
-                    _writeUiApplyOverallStatus('calendar', cur, { [refusedStatusComponents[0] + '_status']: cur[refusedStatusComponents[0] + '_status'] }, false, false);
-                    if ('status' in edits) edits.status = cur.status;
+                    const moved = back.find(k => /_status$/.test(k));
+                    if (moved) {
+                        _writeUiApplyOverallStatus('calendar', cur, { [moved]: cur[moved] }, false, false);
+                        if ('status' in edits) edits.status = cur.status;
+                    }
                 }
                 // updated_at must also revert so the next background
                 // merge doesn't see a phantom "we wrote newer" stamp.
                 cur.updated_at = prevSnapshot.updated_at || cur.updated_at;
                 cur._saveError = saveError;
-                _calNoteUnsent(realId, edits, goesAgain, madeBy);
+                _calNoteUnsent(realId, meant, goesAgain, madeBy);
                 if (gatewayCommitted) {
                     cur._writeUiRetryEdits = Object.assign({}, edits);
                     cur._writeUiRetrySourceAt = writeUiSourceAt;
@@ -3029,6 +3048,13 @@ import { svWhoHtml, svWhoName, svWhoNobody, svWhoPaint, svWhoStarted, svWhoWaits
         }
     }
 
+    const _calStatusSent = {};       // new phone interface: { 'post|part': { base, status, at } }, the last status sent to its work item
+    // New phone interface: an older choice is not put in the queue behind a running save that set out with a newer one for the same field.
+    function _calNotOnItsWay(pid, edits) {
+        const out = globalThis.svPhoneNew?.() && _calSaveInFlight[pid], took = out ? out.took || Object.keys(out.edits || {}) : [];
+        return Object.fromEntries(Object.entries(edits).filter(([k]) => !took.includes(k)));
+    }
+    globalThis.svpNotOnItsWay = _calNotOnItsWay;
     /* Retry a card whose save failed. Queues an empty edit bucket so the flush
        re-sends the card's current full row (built from calState.posts) and
        runs it through the normal save funnel — _calFlushCardSave clears the
@@ -3044,6 +3070,10 @@ import { svWhoHtml, svWhoName, svWhoNobody, svWhoPaint, svWhoStarted, svWhoWaits
         }
         const post = calState.posts.find(p => p.id === pid);
         if (_calHealLandedRepair(post)) return;
+        // New phone interface: the save that is running took all of this along, or something newer in its place. Put in the queue now, the older
+        // one went out after it. Only something refused before that it did not take goes behind it.
+        const running = _calSaveInFlight[pid] && globalThis.svPhoneNew?.();
+        if (running && !(post?._calFailedIntentLabel && Object.keys(_calNotOnItsWay(pid, post._calFailedIntent?.edits || {})).some(k => k !== 'status'))) return;
         /* A change the card rolled back (status, date, order, links) was kept as
            the person's intent. Retry resends THAT, not the older value the card
            shows now. If it was chosen but can no longer be recovered, send
@@ -3061,7 +3091,8 @@ import { svWhoHtml, svWhoName, svWhoNobody, svWhoPaint, svWhoStarted, svWhoWaits
             }
             const bucket = _calPendingEdits[pid] || (_calPendingEdits[pid] = {});
             bucket._calPriorStatus = bucket._calPriorStatus || {};
-            for (const k of Object.keys(intent.edits)) {
+            const again = running ? _calNotOnItsWay(pid, intent.edits) : intent.edits;
+            for (const k of Object.keys(again)) {
                 if (k in bucket) continue;   // something newer was chosen since: it wins
                 if (_CAL_ROLLBACK_FIELDS.indexOf(k) >= 0 && !(k in bucket._calPriorStatus)) bucket._calPriorStatus[k] = post[k];
                 bucket[k] = intent.edits[k];
@@ -3070,8 +3101,8 @@ import { svWhoHtml, svWhoName, svWhoNobody, svWhoPaint, svWhoStarted, svWhoWaits
             delete post._calFailedIntent;
             delete post._calFailedIntentLabel;
             // Show the chosen value again while it saves, as the original pick did.
-            CAL_COMPONENTS.forEach(c => { const k = c + '_status'; if (k in intent.edits) post[k] = intent.edits[k]; });
-            if ('status' in intent.edits) post.status = intent.edits.status;
+            CAL_COMPONENTS.forEach(c => { const k = c + '_status'; if (k in again) post[k] = again[k]; });
+            if ('status' in again) post.status = again.status;
             try { _calRenderBody({ preserveScroll: true }); } catch (e) {}
             _calSetCardStatus(pid, 'saving');
             _calFlushCardSave(pid);
@@ -4008,6 +4039,7 @@ import { svWhoHtml, svWhoName, svWhoNobody, svWhoPaint, svWhoStarted, svWhoWaits
             const post = calState.posts.find(p => p.id === pid);
             if (!post || !post._writeUiRetrySourceAt) { _calSyncRetryState.delete(pid); return; }
             if (_calHealLandedRepair(post)) return;
+            if (_calSaveInFlight[pid] && globalThis.svPhoneNew?.()) { state.attempt--; return _calScheduleSyncRetry(pid); }      // not a try: that save finishes it, or this one looks again
             _calRetrySave(pid);
         }, CAL_SYNC_RETRY_DELAYS_MS[state.attempt++]);
         _calSyncRetryState.set(pid, state);

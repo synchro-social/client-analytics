@@ -817,7 +817,9 @@ import { svRsKasperOn } from './188-review-stage-switch.js';
             }
         } else if (group.surface === 'calendar') {
             globalThis.svpTell?.('finish', { pid: post.id, edits: post._writeUiRetryEdits });   // nobody chose these just now (413)
-            _calPendingEdits[post.id] = Object.assign({}, carried, edits, _calPendingEdits[post.id] || {}, {
+            const all = Object.assign({}, carried, edits), again = globalThis.svpNotOnItsWay?.(post.id, all) || all;
+            if (globalThis.svPhoneNew?.() && _calSaveInFlight[post.id] && !Object.keys(again).some(key => key !== 'status')) return false;   // nothing the running save does not bring
+            _calPendingEdits[post.id] = Object.assign({}, again, _calPendingEdits[post.id] || {}, {
                 _writeUiPrecommittedNative: true,
                 _writeUiRepairRefs: group.refs.map(ref => ({ key: ref.key, token: ref.token }))
             });

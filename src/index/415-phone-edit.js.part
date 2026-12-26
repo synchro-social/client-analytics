@@ -27,17 +27,26 @@ import { svpRvKept } from './460-phone-kasper.js';
 
     /* ---- status ---- */
     const SVP_LOUD = ['Tweaks Needed', 'For SMM Approval'];
-    /* list: [{ s, why }] (why: it can't be chosen, and says so; asks: the app asks something first), cur: the status now, loud: the team hears of some in Slack. */
-    function _svpPickStatus({ icon, title, word, post, cur, list, loud, pick, same }) {
+    /* list: [{ s, why }] (why: it can't be chosen, and says so; asks: the app asks something first), cur: the status now, now(): what it is while the sheet stands open, loud: the team hears of some in Slack. */
+    function _svpPickStatus({ icon, title, word, post, cur, now, list, loud, pick, same }) {
         const row = ({ s, why, asks }) => `<button type="button" class="svp-st" data-s="${svpEsc(s)}" aria-pressed="${s === cur}"${asks ? ' data-asks' : ''}${why && s !== cur ? ` data-off data-why="${svpEsc(why)}"` : ''} style="${svpSkin(s)}"><span style="margin:0">${svpEsc(_calStatusLabel(s))}</span>${s === cur ? `<i>${svpIcon('check')}</i>` : ''}</button>`;
         svpSheet({ label: title + ' status', post, html: `<div class="svp-sh">${svpIcon(icon, 32)}<span>${svpEsc(title)}</span></div><div class="svp-box svp-pick">${list.map(row).join('')}</div>`,
             wire(el, sheet) {
                 let done = false;
+                // A teammate or a refused save changed it: the tick goes there, and what was ticked before is a choice again.
+                const look = () => {
+                    if (!sheet.open) return window.clearInterval(t);
+                    const s = done ? cur : now();
+                    if (!s || s === cur) return;
+                    cur = s;
+                    svpAll('.svp-pick .svp-st', el).forEach(b => { const on = b.dataset.s === cur; b.setAttribute('aria-pressed', on); svpOne('i', b)?.remove(); if (on) b.insertAdjacentHTML('beforeend', `<i>${svpIcon('check')}</i>`); });
+                }, t = now && window.setInterval(look, 250);
                 const go = s => { if (done) return; done = true; sheet.close(); pick(s); };
                 svpOne('.svp-pick', el).onclick = e => {
                     const b = e.target.closest('.svp-st');
                     if (!b || done) return;
-                    if (b.dataset.why) return svpSay(b.dataset.why, '', null, 3600);
+                    if (now) look();
+                    if (b.dataset.why && b.dataset.s !== cur) return svpSay(b.dataset.why, '', null, 3600);
                     const s = b.dataset.s;
                     if (s === cur) { sheet.close(); return same?.(); }
                     if (loud && SVP_LOUD.includes(s) && !('asks' in b.dataset)) {
@@ -62,10 +71,10 @@ import { svpRvKept } from './460-phone-kasper.js';
         const word = COMP_LABELS[comp].toLowerCase();
         if (!_calCompLinked(p, comp)) return svpSay(`The ${word} has no task yet, so its status can't change`);
         // Nobody started it (199): nothing is ticked, and In Progress is a real choice.
-        const at = _calNormStatus(p[comp + '_status']), cur = svWhoWaits(p, comp) ? 'To do' : at, base = comp === 'title' ? CAL_TITLE_STATUSES : svAlfredStatusList(CAL_STATUSES, comp, comp === 'video' && _calVideoIsBots(p, null) === true), own = svpFor(p, base);
+        const now = p => svWhoWaits(p, comp) ? 'To do' : _calNormStatus(p[comp + '_status']), at = _calNormStatus(p[comp + '_status']), cur = now(p), base = comp === 'title' ? CAL_TITLE_STATUSES : svAlfredStatusList(CAL_STATUSES, comp, comp === 'video' && _calVideoIsBots(p, null) === true), own = svpFor(p, base);
         const ask = cur !== 'Tweaks Needed' && !svTrialRouted(p);
         if (ask) svWhoName(p, comp);       // on its way before the question that names the person
-        _svpPickStatus({ icon: comp, title: COMP_LABELS[comp], word, post: p, cur, loud: comp === 'video' || comp === 'graphic', pick: s => s === 'Tweaks Needed' && ask ? svpAskTweak(pid, comp) : svpSetStatus(pid, comp, s), same: () => svpStay(pid, { [comp + '_status']: cur }),
+        _svpPickStatus({ icon: comp, title: COMP_LABELS[comp], word, post: p, cur, now: () => { const p = svpPost(pid); return p && now(p); }, loud: comp === 'video' || comp === 'graphic', pick: s => s === 'Tweaks Needed' && ask ? svpAskTweak(pid, comp) : svpSetStatus(pid, comp, s), same: () => { const p = svpPost(pid); return p && svpStay(pid, { [comp + '_status']: now(p) }); },
             list: (own.includes(at) ? own : [at, ...own]).map(s => { const why = _calReviewBlockReason(p, comp, s); const asks = _calIsAlfredBlock(why); return { s, asks: asks || !why && ask && s === 'Tweaks Needed', why: asks ? '' : why }; }) });
     }
     /* "Tweaks needed" asks what should change (199-ask-tweak, the same question as on a computer). What is typed is kept over

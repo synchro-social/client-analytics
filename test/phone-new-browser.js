@@ -1410,6 +1410,30 @@ function ok(c, m) { if (!c) { failures.push(m); console.error('FAIL  ' + m); } e
     await t.ctx.close(); server.close();
   }
 
+  // A client's own link, the line gone between two answers: the task of the first has it, its post not yet. The second reaches its task too.
+  {
+    const F = require('./fixtures/review-stage-fixture.js'), server = await require('../docs/syncview-design/tests/prod-test-utils.js').serveStatic(), origin = 'http://127.0.0.1:' + server.address().port;
+    const t = await F.open(S.ctx.browser(), origin, { stage: 'client', flags: 'on', polish: true, linkedParts: true, mergeComments: true, nativeReceipts: true, project: true, width: 390, height: 844 }), p = t.page, told = [];
+    p.on('pageerror', (e) => errs.push(String(e && e.message || e)));
+    let cut = false; const door = /\/(functions|rest)\/v1\//, saves = /\/(production-write|calendar-upsert|calendar-card-write)/;      // chromium still answers a mocked request offline
+    await t.ctx.addInitScript(() => { try { localStorage.setItem('sv-phone-ui', 'new'); } catch (e) {} });
+    await t.ctx.route(door, (route) => {
+      if (cut) return route.abort();
+      if (route.request().method() !== 'POST' || !saves.test(route.request().url())) return route.fallback();
+      const b = JSON.parse(route.request().postData() || '{}'), task = /production-write/.test(route.request().url());
+      if (!task) { cut = true; return route.abort(); }
+      if (b.operation === 'status' && !b.reconcile_only) told.push(b.id); return route.fallback();
+    });
+    await p.goto(origin + '/index.html?' + new URLSearchParams({ c: F.CLIENT, v: 'calendar', t: F.TOKEN }), { waitUntil: 'domcontentloaded' }); await p.waitForSelector('#svp .svp-c-rev .svp-rvc:not([inert])', { timeout: 20000 }); await sleep(800);
+    const it = await p.evaluate(() => { const q = svpCMine().find((x) => ['video', 'graphic'].every((k) => x[k + '_status'] === 'Client Approval' && x[k + '_deliverable_id'])); return q && { id: q.id, video: q.video_deliverable_id, graphic: q.graphic_deliverable_id }; });
+    if (it) { await p.evaluate(({ id }) => { svpCApprove(id, 'video'); }, it); for (let i = 0; i < 60 && !cut; i++) await sleep(50); await t.ctx.setOffline(true); await sleep(300); await p.evaluate(({ id }) => { svpCApprove(id, 'graphic'); }, it); await sleep(2500); }
+    await t.ctx.unroute(door); await t.ctx.route(saves, (route) => { const b = JSON.parse(route.request().postData() || '{}'); if (/production-write/.test(route.request().url()) && b.operation === 'status' && !b.reconcile_only) told.push(b.id); return route.fallback(); });
+    await t.ctx.setOffline(false); for (let i = 0; it && i < 60 && !told.includes(it.graphic); i++) await sleep(250); await sleep(2500);
+    const end = it && await p.evaluate(({ id }) => ['video', 'graphic'].map((k) => svpPost(id)[k + '_status']).join(), it);
+    ok(it && told.includes(it.video) && told.includes(it.graphic) && end === 'Approved,Approved', `client: two answers with the line gone between them both reach their task (${it ? [told.filter((x) => x === it.video).length, told.filter((x) => x === it.graphic).length, end] : 'no such post'})`);
+    await t.ctx.close(); server.close();
+  }
+
   // A change the server refused, and a teammate on the same post meanwhile: a platform that is not in yet comes along with the next save,
   // and the app finishing an older status by itself never puts it over a teammate's newer one.
   {
@@ -1441,6 +1465,16 @@ function ok(c, m) { if (!c) { failures.push(m); console.error('FAIL  ' + m); } e
     await q.evaluate((x) => { svpPost(x).color = 'indigo'; (_calPendingEdits[x] ||= {}).color = 'indigo'; _calFlushCardSave(x); }, id); await sleep(3500);
     const next = [took, S.card(id).video_status, S.card(id).color, await q.evaluate((x) => svpPost(x).video_status + ' ' + svpTrouble(x), id)];
     ok(next.join() === 'client_approval,For SMM Approval,indigo,For SMM Approval ', `the next change on a post leaves out an older status a teammate moved on (${next})`);
+    // An older status that is still being finished never goes out behind the newer one the same person picked, also when the app looks at it
+    // while that one is on its way. And back to an earlier one is a pick of its own, not the receipt of the first.
+    await q.evaluate((x) => { svpLetGo(x); }, id); await read(); await sleep(1200);
+    half = true; await q.evaluate((x) => svpSetStatus(x, 'video', 'Approved'), id); await sleep(900); half = false; slow = 700;
+    const reads = /\/rest\/v1\/calendar_posts\?/, late = async (route) => { await sleep(500); return route.fallback(); }; await S.ctx.route(reads, late);
+    await q.evaluate(async (x) => { svpSetStatus(x, 'video', 'Kasper Approval'); for (let i = 0; i < 400 && !_calSaveInFlight[x]; i++) await new Promise((r) => setTimeout(r, 5)); _calRetrySave(x); }, id); await sleep(6000); slow = 0; await S.ctx.unroute(reads, late);
+    const last = [S.card(id).video_status, d.status, await q.evaluate((x) => svpPost(x).video_status + ' ' + svpTrouble(x), id)];
+    half = true; for (const w of ['Approved', 'Client Approval', 'Approved']) { await q.evaluate(([x, w]) => { svpSetStatus(x, 'video', w); }, [id, w]); await sleep(900); } half = false; await sleep(5000);
+    const aba = [S.card(id).video_status, d.status];
+    ok(last.join() === 'Kasper Approval,kasper_approval,Kasper Approval ' && aba.join() === 'Approved,approved', `an older status never comes back over the newer one, and a way back is sent (${last} / ${aba})`);
     await S.ctx.unroute(door, rule); await q.close(); S.setCardField(id, { platforms: kept.platforms, caption: kept.caption, video_status: kept.video_status }, 'teammate'); d.status = kept.work;
   }
 
