@@ -366,6 +366,19 @@ async function calendarRun(browser, origin, name, device, orient) {
   await page.locator('#calNotesStage .fv-play').click();
   await sleep(300);
   expect((await videoInfo(page)).paused, `${label}: pressing it again pauses it`);
+  // A press on the picture itself plays it, and from then on the keys work without a trip to the controls.
+  const playing = async () => !(await videoInfo(page)).paused;
+  const picture = await page.locator('#calNotesStage .fv-video').boundingBox();
+  await page.mouse.click(picture.x + picture.width / 2, picture.y + picture.height * 0.3);
+  await sleep(300);
+  expect(await playing(), `${label}: a press on the picture plays it`);
+  await page.keyboard.press('Space');
+  await sleep(300);
+  expect(!(await playing()), `${label}: then the space bar pauses it`);
+  const before = (await videoInfo(page)).t;
+  await page.keyboard.press('ArrowLeft');
+  await sleep(300);
+  expect((await videoInfo(page)).t < before - 1, `${label}: and the left arrow goes back`);
   await shot(page, `${tag}-4-playing-light`);
 
   // DOOR 2: the card's Notes button opens the very same view, also paused.
