@@ -305,12 +305,18 @@ import { _svLoadingSkeletonHtml } from './133-core-loading-skeletons.js';
     /* One change. Returns the saved person, or false. On a lost race (409) the
        newer copy replaces ours, so the person sees what is really stored; fields
        still being typed stay, with a line that says what each one is now. */
+    /* A save whose answer got lost on the way was stored all the same. Sent again it is refused as out of date, by our own
+       save: what is stored is then exactly what was asked for, so it counts as saved. */
+    function _crmAlreadySaved(e, patch) {
+        const now = e && e.status === 409 && e.current, flat = v => Array.isArray(v) ? v.join('\n') : v == null ? '' : String(v);
+        return !!now && Object.keys(patch).length > 0 && Object.keys(patch).every(k => flat(patch[k]) === (/^\d{4}-\d{2}-\d{2}$/.test(flat(patch[k])) ? flat(now[k]).slice(0, 10) : flat(now[k])));
+    }
     async function _crmSave(id, patch, note, operation) {
         const card = _crmState.people.find(p => p.id === id);
         const current = _crmState.person && _crmState.person.id === id ? _crmState.person : card;
         if (!current) return false;
         try {
-            const data = await _crmCall('update', { id, expected_version: current.state_version, patch, note: note || '' });
+            const data = await _crmCall('update', { id, expected_version: current.state_version, patch, note: note || '' }).catch(e => { if (!note && _crmAlreadySaved(e, patch)) return { person: e.current }; throw e; });
             _crmMergeCard(data.person);
             if (_crmState.today) _crmLoadToday(true);   // a new due date can put someone on it
             if (_crmState.person && _crmState.person.id === id) {
@@ -663,7 +669,7 @@ import { _svLoadingSkeletonHtml } from './133-core-loading-skeletons.js';
     async function _crmLoadHub() {
         if (_crmState.hubLoading || (_crmState.hub && Date.now() - _crmState.hubAt < CRM_HUB_FRESH_MS)) return;
         _crmState.hubLoading = true;
-        const gen = _crmState.gen, first = !_crmState.hub;
+        const gen = _crmState.gen, writes = _crmState.writes, first = !_crmState.hub;
         if (first) { _crmState.hubError = ''; _crmPaintHub(); }
         try {
             const answer = await _crmCall('hub', {}), data = answer.hub;
@@ -671,7 +677,7 @@ import { _svLoadingSkeletonHtml } from './133-core-loading-skeletons.js';
             // The server is reading new payments right now: ask once more when it is done.
             if (answer.reading_payments) setTimeout(() => { if (gen === _crmState.gen && _crmState.hubDrawn && document.getElementById('crmHub')) { _crmState.hubAt = 0; _crmLoadHub(); } }, CRM_HUB_PAYMENTS_MS);
             const same = !first && JSON.stringify(data) === JSON.stringify(_crmState.hub);
-            _crmState.hubAt = Date.now(); _crmState.hubError = '';
+            _crmState.hubAt = writes === _crmState.writes ? Date.now() : 0; _crmState.hubError = '';   // read before a save that has landed since: ask again next time
             if (!same) _crmState.hub = data;
             if (same) return;
         } catch (e) {
@@ -864,7 +870,7 @@ import { _svLoadingSkeletonHtml } from './133-core-loading-skeletons.js';
     }
     function _crmMoney(v) {
         if (v == null || v === '' || isNaN(Number(v))) return '';
-        return '$' + Number(v).toLocaleString('en-US', { minimumFractionDigits: 0, maximumFractionDigits: 2 });
+        return '$' + Number(v).toLocaleString('en-US', { minimumFractionDigits: Number.isInteger(Number(v)) ? 0 : 2, maximumFractionDigits: 2 });
     }
     /* What the lists and counts show. Two kinds of entry are held back, and
        only from view: nothing is changed in the database.
@@ -1000,7 +1006,9 @@ import { _svLoadingSkeletonHtml } from './133-core-loading-skeletons.js';
         if (!board) return;
         _crmPaintTempSeg();
         const col = _crmState.col;
-        const people = _crmShown().filter(p => Object.keys(col).every(k => !col[k] || _crmColValue(p, k) === col[k]));
+        /* All: everyone in one list, what is due first. Cold or Warm: just that group, and only they are counted. */
+        const show = _crmState.show || 'all';
+        const people = _crmShown().filter(p => (show === 'all' || _crmTemp(p) === show) && Object.keys(col).every(k => !col[k] || _crmColValue(p, k) === col[k]));
         const overdue = people.filter(_crmOverdue).length;
         const filtered = Object.keys(col).some(k => col[k]);
         const tests = _crmState.people.filter(_crmIsTest).length;
@@ -1021,8 +1029,6 @@ import { _svLoadingSkeletonHtml } from './133-core-loading-skeletons.js';
         const dir = sd === 'desc' ? -1 : 1;
         const order = (a, b) => sk === 'name' ? dir * _crmName(a).localeCompare(_crmName(b))
             : (rank(a.stage) - rank(b.stage)) || String(a.next_step_due || '9999').localeCompare(String(b.next_step_due || '9999')) || _crmName(a).localeCompare(_crmName(b));
-        /* All: everyone in one list, what is due first. Cold or Warm: just that group. */
-        const show = _crmState.show || 'all';
         const allOrder = (a, b) => sk ? order(a, b) : String(a.next_step_due || '9999').localeCompare(String(b.next_step_due || '9999')) || (rank(a.stage) - rank(b.stage)) || _crmName(a).localeCompare(_crmName(b));
         board.innerHTML = '<div class="crm-sheet crm-board' + (_crmState.loading ? ' is-refreshing' : '') + '" role="table" aria-label="Leads">'
             + _crmColHeadHtml()
@@ -1475,13 +1481,18 @@ import { _svLoadingSkeletonHtml } from './133-core-loading-skeletons.js';
     async function _crmSetShowed(value) {
         const p = _crmState.person;
         if (!p || _crmState.saving) return;
-        _crmState.saving = true; _crmPaintPanel();
         /* The same answer as Today's buttons, so the call that is over is marked and they move on; changing a wrong
            answer later moves them too. Only No-show on Today adds them to the No-show automation. */
         const over = p.stage === 'call1_booked' && p.call_at && Date.parse(p.call_at) <= Date.now();
-        const patch = { call_showed: p.call_showed === value ? null : value };
+        const clear = _crmShowedOf(p) === value, patch = { call_showed: clear ? null : value };
+        // Taken back: they are asked about again on Today, instead of the stage still giving the old answer.
+        if (clear && _crmShowedOf(Object.assign({}, p, patch)) === value) {
+            if (p.stage === 'call2_done' || p.call_outcome || !p.call_at) { showToast('Their stage says the same. Change the stage with Edit.'); return; }
+            patch.stage = 'call1_booked';
+        }
         if (patch.call_showed === true && (over || p.stage === 'no_show')) patch.stage = 'call1_done';
         if (patch.call_showed === false && (over || p.stage === 'call1_done')) patch.stage = 'no_show';
+        _crmState.saving = true; _crmPaintPanel();
         const ok = await _crmSave(p.id, patch, '', patch.stage ? 'status' : 'update');
         _crmState.saving = false; _crmPaintPanel();
         if (ok) showToast('Saved');
@@ -1792,7 +1803,7 @@ import { _svLoadingSkeletonHtml } from './133-core-loading-skeletons.js';
         if (_crmState.marking[id]) return;
         _crmState.marking[id] = true; _crmPaintToday();
         try {
-            const d = await _crmCall('update', { id, expected_version: version, patch, note: '' });
+            const d = await _crmCall('update', { id, expected_version: version, patch, note: '' }).catch(e => { if (_crmAlreadySaved(e, patch)) return { person: e.current }; throw e; });
             _crmMergeCard(d.person);
             if (_crmState.person && _crmState.person.id === id) { _crmState.person = d.person; _crmRefreshTimeline(id); }
             showToast(said, back ? { actionLabel: 'Undo', onAction: () => _crmTodaySave(id, d.person.state_version, back, 'Put back.') } : {});
@@ -2377,10 +2388,13 @@ import { _svLoadingSkeletonHtml } from './133-core-loading-skeletons.js';
             try { ((await _crmCall('find', { q })).people || []).forEach(p => { people[p.id] = p; }); } catch (e) {}
             if (gen !== _crmState.gen || _crmState.search.trim() !== q) return;
             _crmState.found = { q, people }; _crmPaintResults();
+            const first = _crmState.searchEnter === q && document.querySelector('#crmResults .crm-result');
+            _crmState.searchEnter = '';
+            if (first) first.click();
         }, 250);
     }
     function _crmSetSearch(v) {
-        _crmState.search = String(v || '');
+        _crmState.search = String(v || ''); _crmState.searchEnter = '';
         _crmFindContact();
         _crmPaintResults();
         if (!_crmState.search.trim() && _crmState.resultsLayer) { _crmState.resultsLayer = false; svLayerRelease('crm-results', { focus: false }); }
@@ -2393,6 +2407,7 @@ import { _svLoadingSkeletonHtml } from './133-core-loading-skeletons.js';
         const box = document.getElementById('crmResults');
         const hits = box ? Array.from(box.querySelectorAll('.crm-result')) : [];
         if (ev.key === 'Enter' && hits.length) { ev.preventDefault(); hits[0].click(); }
+        else if (ev.key === 'Enter' && document.querySelector('#crmResults .crm-results-skel')) _crmState.searchEnter = _crmState.search.trim();   // an address still being looked up opens when it is found
         else if (ev.key === 'ArrowDown' && hits.length) { ev.preventDefault(); hits[0].focus(); }
     }
     function _crmResultsKey(ev) {
@@ -2446,6 +2461,10 @@ import { _svLoadingSkeletonHtml } from './133-core-loading-skeletons.js';
         _crmPaintPanel(); _crmPaintReport();
         try {
             await _crmCall('merge', { keep, drop });
+            // Off every list at once, and a read that was out during the merge does not put them back.
+            _crmState.writes++; _crmState.hubAt = 0;
+            const t = _crmState.today;
+            if (t) { Object.keys(t).forEach(k => { t[k] = t[k].filter(x => x.id !== drop && x.person_id !== drop); }); _crmPaintToday(); _crmLoadToday(true); }
             _crmState.people = (_crmState.people || []).filter(x => x.id !== drop);
             if (_crmState.dupes) _crmState.dupes = _crmState.dupes.map(g => g.filter(x => x.id !== drop)).filter(g => g.length > 1);
             showToast('Merged');
@@ -2545,7 +2564,7 @@ import { _svLoadingSkeletonHtml } from './133-core-loading-skeletons.js';
     }
     function _crmAdDate(iso) {
         const d = new Date(iso || '');
-        return isNaN(d.getTime()) ? '' : d.toLocaleDateString(undefined, { day: 'numeric', month: 'short' });
+        return isNaN(d.getTime()) ? '' : d.toLocaleDateString(undefined, Object.assign({ day: 'numeric', month: 'short' }, d.getFullYear() === new Date().getFullYear() ? {} : { year: 'numeric' }));
     }
     /* Calls from the old records have a day but no hour ("2026-08-26"): show the day only. */
     function _crmAdCall(v) { return /^\d{4}-\d{2}-\d{2}$/.test(String(v || '')) ? _crmAdDate(v + 'T12:00:00') : _crmWhen(v); }
