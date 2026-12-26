@@ -1373,7 +1373,7 @@ import { _svLoadingSkeletonHtml } from './133-core-loading-skeletons.js';
                 + _crmReasonHtml(p)
                 + _crmDealHtml(p);
             panel.innerHTML = '<div class="crm-panel-head"><div><h2 id="crmPanelTitle">' + _calEsc(_crmName(p)) + '</h2>'
-                + '<p class="crm-muted">' + _calEsc(_crmLabel(CRM_LEAD_TYPES, p.lead_type)) + (p.niche ? ', ' + _calEsc(p.niche) : '') + (_crmState.source ? ', came from ' + _calEsc(_crmSourceName(_crmState.source.id) || _crmState.source.name) : '') + '</p>'
+                + '<p class="crm-muted">' + _calEsc(_crmLabel(CRM_LEAD_TYPES, p.lead_type)) + (p.niche ? ', ' + _calEsc(p.niche) : '') + (_crmState.source ? ', came from ' + _calEsc(_crmSourceName(_crmState.source.id) || CRM_SOURCE_NAMES[String(_crmState.source.name || '').trim().toLowerCase()] || _crmState.source.name) : '') + '</p>'
                 + (contact ? '<p class="crm-contact">' + contact + '</p>' : '') + '</div>'
                 + close + '</div>'
                 + '<div class="crm-panel-body">'

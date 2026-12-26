@@ -263,6 +263,8 @@ async function run(browser, origin, viewport, on) {
     /* A client's page leads on to who they were as a lead and to their calendar, and shows neither when there is none. */
     await page.goto(origin + '/crm/client/made-up-1', { waitUntil: 'domcontentloaded' }); await page.waitForSelector('#crmHubTop .crm-hub-links', { timeout: 30000 });
     expect(await page.locator('#crmHubTop a').getAttribute('href') === '/#calendar/made-up-slug-1', label + ': a client\u2019s page opens their calendar');
+    const looks = await page.locator('#crmHubTop .crm-hub-links > *').evaluateAll(l => l.map(n => { const c = getComputedStyle(n), b = n.getBoundingClientRect(); return [c.color, c.fontSize, c.fontWeight, Math.round(b.top + b.height / 2)].join(); }));
+    expect(looks.length === 2 && looks[0] === looks[1], label + ': the two links look the same and stand on one line (' + looks.join(' / ') + ')');
     await page.locator('#crmHubTop [data-hub-person]').click(); await page.waitForFunction(() => /Made-up Lead 5/.test((document.getElementById('crmPanel') || {}).innerText || ''));
     expect(/^\/crm\/person\/./.test(at()), label + ': and who they were as a lead');
     await page.goto(origin + '/crm/client/made-up-9', { waitUntil: 'domcontentloaded' }); await page.waitForSelector('#crmHubTop h1', { timeout: 30000 });
