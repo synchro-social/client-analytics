@@ -39,7 +39,7 @@ import {
 import {
   _calBlankPost, _calClearThumbnailFolderMeta, _calClientStatusHtml, _calCompStatusLabel, _calDayWords,
   _calDeriveThumbInfo, _calFmtDateShort, _calIsBlankId, _calLinearPileHtml, _calLinkFieldHtml,
-  _calPendingLinkMove, _calRenderBody, _calResolveThumbnailFolder, _calSetThumbMedia, _calStaffPhoneActive,
+  _calAfterPress, _calPendingLinkMove, _calRenderBody, _calResolveThumbnailFolder, _calSetThumbMedia, _calStaffPhoneActive,
   _calPhoneSectionHtml,
   _calStatusLabel, _calStripThumbnailFolderFields, _calThumbContent, _calThumbMediaHtml,
   _calThumbIconHtml, _calTitleRowHtml, _calVideoIsBots, onCalMonthFilterChange
@@ -453,6 +453,8 @@ import { svWhoHtml, svWhoName, svWhoNobody, svWhoPaint, svWhoStarted, svWhoWaits
         try { if (trig && trig.setAttribute) trig.setAttribute('aria-expanded', 'false'); } catch (e) {}
         _calOpenStatusMenu = null;
         svLayerRelease('cal-status', { focus: true });
+        // A caption that waited for this menu folds now, but never under a press that is just starting (it closed the menu).
+        if (_calCaptionsToFold.size) setTimeout(() => _calCaptionsToFold.forEach(ta => _calAfterPress(() => _calCaptionFold(ta))), 0);
     }
     function _calStatusToggleMenu(event, pid, triggerEl, comp) {
         event.stopPropagation();
@@ -1247,7 +1249,16 @@ import { svWhoHtml, svWhoName, svWhoNobody, svWhoPaint, svWhoStarted, svWhoWaits
     }
     function _calOnCaptionInput(ta) { _calRefreshCaption(ta, document.activeElement === ta); _calOnFieldInput(ta); }
     function _calOnCaptionFocus(ta) { _calCaptionDragLock(ta, true); _calRefreshCaption(ta, true); }
-    function _calOnCaptionBlur(ta)  { _calCaptionDragLock(ta, false); _calRefreshCaption(ta, false); _calOnFieldBlur(ta); if (ta.dataset.fld === 'caption') _calCapAiRefresh(ta.dataset.pid); }
+    function _calOnCaptionBlur(ta)  { _calCaptionDragLock(ta, false); _calCaptionsToFold.add(ta); _calAfterPress(() => _calCaptionFold(ta)); _calOnFieldBlur(ta); if (ta.dataset.fld === 'caption') _calCapAiRefresh(ta.dataset.pid); }
+    /* An open caption folds once the press that left it is over (_calAfterPress), so the button under the pointer stays
+       there. A status menu opened by that press hangs on its button, and closes when the button moves: the caption then
+       waits for the menu too. */
+    const _calCaptionsToFold = new Set();
+    function _calCaptionFold(ta) {
+        if (!_calCaptionsToFold.has(ta) || (_calOpenStatusMenu && ta.isConnected && document.activeElement !== ta)) return;
+        _calCaptionsToFold.delete(ta);
+        if (ta.isConnected) _calRefreshCaption(ta, document.activeElement === ta);
+    }
     /* While a caption textarea has focus, switch the card's native HTML5 drag
        OFF so click-dragging to SELECT text inside the caption can't grab and
        reorder the whole card ("I'm in the caption and it drags the card").
@@ -1289,6 +1300,8 @@ import { svWhoHtml, svWhoName, svWhoNobody, svWhoPaint, svWhoStarted, svWhoWaits
         const wrap = btn.closest('.cal-cap-wrap');
         if (!wrap) return;
         const ta = wrap.querySelector('textarea');
+        // "Show less" on a caption that is open only because it was being written in: this press already closes it.
+        if (_calCaptionsToFold.has(ta) && !wrap.classList.contains('expanded')) { _calCaptionFold(ta); return; }
         let measured = null;
         if (typeof _calStaffPhoneActive === 'function' && _calStaffPhoneActive() && ta?._phoneCaptionMeasure) {
             const previous = ta._phoneCaptionMeasure;
