@@ -13,7 +13,7 @@ import {
   _syncviewStaffCan, _syncviewStaffIdentityForHeaders, _syncviewStaffRoster
 } from './100-onboarding-staff-controls.js';
 import {
-  _calTitleEngaged,
+  _calIsSample, _calTitleEngaged,
   CAL_COMPONENTS, CAL_STATUSES, _calComponentsFor, _calIsTitleReviewOn, _calNormStatus, _calTitlePillShown, _calHasYtField,
   _calUpsertFetch, _prodCrosswalkVerdict, _syncviewClientWriteToken, _syncviewEfHeaders,
   _writeUiLinkSlotSealed, _writeUiLinkSlotSealedLive, _writeUiLinkSlotSealedNotice,
@@ -3961,7 +3961,7 @@ import { svDatesFollow } from './199-dates-follow.js';
         // being worked on" pills follow the toggle.
         const clientHideInProgress = _isClientLink && !_calIsCollabOn();
         const out = svTrialOut(p);
-        return _calComponentsFor(p).filter(c => !without.includes(c)).map(c => {
+        return _calComponentsFor(p).filter(c => !without.includes(c) && !(c === 'caption' && _calIsSample(p))).map(c => {   // a sample has no caption
             const stored = _calNormStatus(p[c + '_status'] || 'In Progress');
             /* An unlinked video/graphic slot has no Linear sub-issue behind it,
                so "In Progress" is a promise the card cannot keep: the client

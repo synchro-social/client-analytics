@@ -216,6 +216,8 @@ async function open(browser, origin) {
         await t.write('s1', 'video', 'Cut the pause', CHANGE);
         const part = await t.part('s1', 'video');
         expect(await until(async () => (await part.locator('.cal-review-panel-err').count()) && await part.locator('textarea').inputValue() === 'Cut the pause', 6000), 'refused: said on the part, the words still in the box');
+        const words = await t.page.evaluate(() => [...document.querySelectorAll('.cal-review-panel-err, #confirmOverlay')].map(e => e.innerText).join(' '));
+        expect(/went wrong on our side/i.test(words) && !/code|SMM|owner|SyncView|Drive|not_allowed/i.test(words), 'refused: in the client\'s words, never the team\'s: ' + words);
         t.refuse = false; await t.page.evaluate(() => window.dispatchEvent(new Event('online'))); await sleep(1500);
         expect(!t.saves.length, 'refused: not sent again by itself');
         // The next answer on that part still knows its round.
