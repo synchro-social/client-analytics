@@ -7,3 +7,5 @@
 - **Small:** Post on YouTube said "Instagram picks the first frame"; two Templates buttons used another font, and one was a pill; "Recently opened" on Clients sat at the far left of a centred page.
 - Guards: `test/hidden-numbers-and-kept-edits-browser.js` (five of its checks fail on the old page), `test/analytics-essentials-http.js`. Undo: revert the merge.
 - **Hub:** Back left the Hub instead of going to the page before, and an address of another Hub page opened in the same tab did nothing. Each page is now a step. Guard: `test/ads-hub-page-browser.js`.
+
+2026-12-26, later: on the hiring page, an application picked far down the list opened with its name above the screen; only its last lines and the invite button showed. Its top now comes into view and the list stays beside it, scrolling by itself. Proven by `test/kasper-hiring-reload-browser.js` (last of 40 applications).

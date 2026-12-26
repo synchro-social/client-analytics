@@ -5839,6 +5839,9 @@
         .hp-action.danger { color: var(--sv-fg-b91c1c); }
         .hp-action-status { min-height: 22px; color: var(--text-secondary); font-size: .75rem; line-height: 1.4; }
         .hp-action-status.error { color: var(--sv-fg-b91c1c); }
+        .hp-detail { scroll-margin-top: 60px; }
+        /* The list stays beside the application being read and scrolls by itself. */
+        @media (min-width: 801px) { html:not(.pocket-admin-phone) .hp-list { position: sticky; top: 60px; align-self: start; max-height: calc(100vh - 76px); overflow-y: auto; } }
         @media (max-width: 800px) { .hp-workspace { grid-template-columns: 1fr; } .hp-detail-empty { min-height: 220px; } }
         @media (max-width: 560px) { .hp-head { flex-direction: column; } .hp-refresh { width: 100%; min-height: 44px; } .hp-detail-body { padding: 15px; } .hp-actions .hp-action { min-height: 42px; } }
 
