@@ -26,7 +26,7 @@ import { svpCan } from './450-phone-menu.js';
     const _svpOldParts = v => { const r = typeof v === 'function' ? v() : v; return typeof r === 'string' ? [...document.querySelectorAll(r)] : [].concat(r?.nodeType ? r : [...(r || [])]); };
     /* What an old page opens in itself, with no layer to tell about it: an applicant, an onboarding form, a client on Clients, the form on a
        filming plan, the Review of Samples, picking samples, the links of Templates while they are changed. Its own button brings it back. A filming plan and a client being changed keep what was typed when the person goes to another place. */
-    const _svpOldOpen = ['#hpBody[data-open] .hp-back', '.obv-detail > .obv-back', '.ca-detail-head > .ca-back', '#sxrView .cal-view-btn[data-cal-view=smmreview].active', '#sxrSelectBar .cal-select-cancel', '.tpl-edit-btn.done'];
+    const _svpOldOpen = ['#hpBody[data-open] .hp-back', '.obv-detail > .obv-back', '.ca-detail-head > .ca-back', '.ca-ho-head > .ca-iconbtn', '#sxrView .cal-view-btn[data-cal-view=smmreview].active', '#sxrSelectBar .cal-select-cancel', '.tpl-edit-btn.done'];
     function _svpOldPart() {
         const seen = sel => [...document.querySelectorAll('#content ' + sel)].find(_svpOldSeen);
         if (seen(':is(.fp-edit, .fp-add-card)')) return () => window._fpShut?.();
@@ -117,7 +117,7 @@ import { svpCan } from './450-phone-menu.js';
     /* The header of an old page. A page about one client has that client as its title, as the Calendar has, and its own name
        small under it; the same sheet of clients changes it. Something opened in the page (an applicant, a card, a person's
        work) is closed by the button on the left: the page's own button, which is not drawn any more (028g). */
-    const _svpOldBacks = ['#prodRoot [data-prod-back-card]', '#prodRoot .prod-detail-top > .prod-icon-btn:first-child', '#hpBody[data-open] .hp-back', '.obv-detail > .obv-back', '.ca-detail-head > .ca-back', '#crmPanel .crm-x', '.thumb-wl-queue-head [data-thumb-wl-back]', '#sxrView .thumb-detail-head button:first-of-type'];
+    const _svpOldBacks = ['#prodRoot [data-prod-back-card]', '#prodRoot .prod-detail-top > .prod-icon-btn:first-child', '#hpBody[data-open] .hp-back', '.obv-detail > .obv-back', '.ca-detail-head > .ca-back', '.ca-ho-head > .ca-iconbtn', '#crmPanel .crm-x', '.thumb-wl-queue-head [data-thumb-wl-back]', '#sxrView .thumb-detail-head button:first-of-type'];
     const _svpOldBack = () => _svpOldBacks.map(sel => [...document.querySelectorAll('#content ' + sel)].find(el => _svpOldSeen(el.parentElement))).find(Boolean);
     // Post keeps its client twice: TikTok in the one form, the other places in the other.
     const _svpOldPost = () => ['igClient', 'tkClientInput'].map(id => document.getElementById(id)).find(x => x && _svpOldSeen(x.closest('.tk-card'))) || document.getElementById('tkClientInput');

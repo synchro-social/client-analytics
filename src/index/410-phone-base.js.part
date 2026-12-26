@@ -485,6 +485,18 @@ import { svpRimSet } from './450-phone-menu.js';
         def.show?.(v, fresh);
         window.svpEarly.ready(page === 'calendar');
     }
+    /* This is the app that stays open for days. When the day turns, on screen or put away, every page looks again as it does
+       when somebody comes back to it (097, 134), and what stands open is told ('day'). Nothing that is typed is touched. */
+    let _svpToday = svpIso(new Date());
+    function _svpDayTurn() {
+        const day = svpIso(new Date());
+        if (day === _svpToday || document.hidden || !_svpOn) return;
+        _svpToday = day;
+        document.dispatchEvent(new Event('visibilitychange'));
+        window.svpTell('day'); window.svpTell('cal');
+    }
+    setInterval(_svpDayTurn, 20000);
+    document.addEventListener('visibilitychange', _svpDayTurn);
     let _svpPaints = new Map(), _svpRaf = 0;
     function _svpHear(kind, data) {
         if (!_svpOn) return false;

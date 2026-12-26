@@ -1048,6 +1048,17 @@
         html.sv-phone-new body #kasperContent .ca-drop .ca-row { padding: 8px 0; border-radius: 0; background: none; }
         html.sv-phone-new body #kasperContent .ca-drop .ca-row-name { font-size: 17px; font-weight: 700; color: var(--svp-ink); }
         html.sv-phone-new body #kasperContent .ca-drop .ca-row-sub { font-size: 14px; color: var(--svp-soft); }
+        /* Handing over clients: a page of its own, closed by the Back of the header. */
+        html.sv-phone-new body #kasperContent:has(.ca-ho) .ca-head, html.sv-phone-new body #content .ca-ho-head > .ca-iconbtn { display: none; }
+        html.sv-phone-new body #content .ca-ho { padding: 8px 0 24px; border: 0; border-radius: 0; background: none; }
+        html.sv-phone-new body #content .ca-ho-head h3 { font-size: 26px; font-weight: 800; }
+        html.sv-phone-new body #content .ca-ho-row { min-height: 60px; font-size: 17px; }
+        html.sv-phone-new body #content .ca-ho-row.is-top, html.sv-phone-new body #content .ca-ho-foot { font-size: 15px; }
+        html.sv-phone-new body #content .ca-ho-foot .sv-date-trigger { min-height: 48px; border: 0; background: var(--svp-card); }
+        html.sv-phone-new body #content #caHandBtn { min-height: 48px; padding: 0 20px; border: 0; border-radius: var(--svp-r); background: var(--svp-second); font-size: 16px; font-weight: 700; }
+        html.sv-phone-new body #content .ca-ho-land { text-align: left; }
+        html.sv-phone-new body #content .ca-ho-line { justify-content: flex-start; font-size: 15px; }
+        html.sv-phone-new body #content .ca-ho-line .ca-link, html.sv-phone-new body #content .ca-ho-from { min-height: 44px; font-size: 15px; font-weight: 700; }
         /* On Post: the way out stands on its own line. */
         html.sv-phone-new body #content .tk-pfm-link { display: flex; width: max-content; }
         /* No account: what is missing in bold, what to do, and the button that does it. */
