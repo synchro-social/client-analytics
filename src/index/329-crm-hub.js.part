@@ -498,9 +498,9 @@ import { _calEsc, _calEscAttr } from './131-core-html.js';
         function size() {
             if (!host.isConnected) { crmHubUnmount(); return; }   // the person went to another page of SyncView
             const frame = host.querySelector('.crm-hub'); if (!frame) return;
-            frame.style.height = Math.max(window.innerHeight < 560 ? 300 : 460, window.innerHeight - frame.getBoundingClientRect().top - window.scrollY) + 'px';
-            // Over the phone's bar, so the page itself has nothing to scroll and every finger is for the picture.
-            if (own) frame.style.height = Math.max(one ? 450 : 330, window.innerHeight - frame.getBoundingClientRect().top - window.scrollY - (parseFloat(getComputedStyle(document.getElementById('mainWrap')).paddingBottom) || 90) + 24) + 'px';
+            const room = window.innerHeight - frame.getBoundingClientRect().top - window.scrollY;
+            // On the new phone it ends over the bar, so the page itself has nothing to scroll and every finger is for the picture.
+            frame.style.height = (own ? Math.max(one ? 450 : 330, room - (parseFloat(getComputedStyle(document.getElementById('mainWrap')).paddingBottom) || 90) + 24) : Math.max(window.innerHeight < 560 ? 300 : 460, room)) + 'px';
             const r = $('crmHubDraw').getBoundingClientRect(); if (r.width < 10) return;
             W = r.width; H = r.height; dpr = Math.min(2, window.devicePixelRatio || 1); canvas.width = W * dpr; canvas.height = H * dpr; CH = own && H < 300 ? 92 : HUB_CHART; LX = own && !one ? 0 : W < 700 ? 112 : 176;   // the new phone writes a name over its bar, so both have the whole width
             if (view === 'paths') layout(); render();

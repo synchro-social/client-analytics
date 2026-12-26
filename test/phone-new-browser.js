@@ -1545,6 +1545,34 @@ function ok(c, m) { if (!c) { failures.push(m); console.error('FAIL  ' + m); } e
     ok(three === 3 && /made-up-5$/.test(stays[0]) && /not part of it/.test(stays[1]), `a change typed while the work is being sent stays, with words (${[three, ...stays]})`);
     await S.ctx.unroute(gate); await p.close();
   }
+  // What main brought on 25 and 26 December: a box with typed words asks once, midnight passes over an open app and moves nobody,
+  // Today shows what missed its day, and what is opened over the lead paths goes with Back.
+  {
+    const p = await S.newPage(); p.on('pageerror', (e) => errs.push(String(e && e.message || e)));
+    await p.addInitScript(() => { localStorage.setItem('sv-phone-ui', 'new'); const R = Date; let off = 0; window.Date = class extends R { constructor(...a) { if (a.length) super(...a); else super(R.now() + off); } static now() { return R.now() + off; } }; window.__shift = (ms) => { off += ms; }; });
+    await p.setViewportSize({ width: 390, height: 844 }); await S.openCalendar(p); await sleep(1200);
+    const box = () => p.evaluate(() => [!!document.getElementById('ccEditHandle'), !!document.querySelector('.confirm-overlay.active')].join());
+    await p.evaluate(async () => { await svArea('kasper').catch(() => {}); _ccOpenEdit('', 'kasper', 'made-up'); }); await sleep(500); await p.locator('#ccEditHandle').fill('@typed'); await p.goBack().catch(() => {}); await sleep(700);
+    const asked = await box(); await p.locator('.confirm-overlay.active button', { hasText: 'Close it' }).click(); await sleep(700); const end = await box();
+    ok(asked === 'true,true' && end === 'false,false', `a login with typed words asks once when Back is pressed, and then it is closed (${asked} / ${end})`);
+    const days = () => p.evaluate(() => [...document.querySelectorAll('.svp-calmonth h2')].map((x) => x.innerText).join());
+    await p.locator('#svp').getByText('Month', { exact: true }).filter({ visible: true }).first().click(); await sleep(900); const now = await days(); await p.locator('.svp-calmonth [data-m="1"]').click(); await sleep(900);
+    const was = await days(), heard = await p.evaluate(() => { window.__days = 0; svpHear.push((k) => { if (k === 'day') window.__days++; return false; }); __shift(864e5); document.dispatchEvent(new Event('visibilitychange')); return window.__days; }); await sleep(500);
+    ok(heard === 1 && was && was !== now && await days() === was, `a new day is told once to an open app, and the month somebody went to stays (${heard}, ${was})`);
+    const past = await p.evaluate(() => { const v = document.createElement('div'), names = {}; return typeof _svpTdyTop === 'function' ? _svpTdyTop({ first: 'Made' }, { loaded: true }, [], 'post', 2) + '' : 'none'; });
+    ok(/missed their day/.test(past) && !/All clear/.test(past), `Today does not say All clear over posts that missed their day (${past.slice(0, 80)})`);
+    await p.evaluate(() => svpGo('templates')); await sleep(1200);
+    const side = () => p.evaluate(() => (document.querySelector('.crm-hub-side:not([hidden])')?.innerText || '').replace(/\s+/g, ' '));
+    const at2 = await p.evaluate(async () => {
+      await svArea('leads').catch(() => {}); const el = document.createElement('div'); el.id = 'crmHub'; document.getElementById('content').prepend(el); const look = document.createElement('style'); look.textContent = CRM_HUB_CSS; document.head.append(look); const day = '2026-10-10', lead = (n) => ({ id: 'l' + n, name: 'Made-up Lead ' + n, group: 'Ads', step: 0, came: day, value: null, client: null, story: [[day, 'Filled in the form', '', '']] });
+      crmHubMount(el, { view: 'paths', key: '', go() {}, raw: { today: '2026-12-26', clients: [], leads: [lead(1), lead(2)], paid_by_month: {}, managers: [], groups: ['Ads'], first_day: day, payments_from: day, payments_to: day, videos_from: day } });
+      await new Promise((r) => setTimeout(r, 1200)); const r = document.getElementById('crmHubCanvas').getBoundingClientRect(); return [r.left + 20, r.top + r.height / 2];
+    });
+    await p.mouse.click(...at2); await sleep(700); const list = await side(); await p.evaluate(() => document.querySelector('[data-hub-lead]')?.click()); await sleep(500); const lead = await side(); await p.goBack().catch(() => {}); await sleep(700); const back = await side(); await p.goBack().catch(() => {}); await sleep(700);
+    const none = await side(), here = await p.evaluate(() => document.documentElement.getAttribute('data-sv-page'));
+    ok(/Ads.*Lead 1/.test(list) && /Filled in/.test(lead) && back === list && !none && here === 'templates', `over the lead paths Back closes the lead, then the list, and stays on the page (${[list, lead, back, none, here].join(' | ')})`);
+    await p.close();
+  }
   // A browser without Element.checkVisibility (Safari before 17.4): the phone runs without errors, and one press on a computer sends one intake and says so.
   {
     const old = () => { delete Element.prototype.checkVisibility; }, was = errs.length, p = await S.newPage(); p.on('pageerror', (e) => errs.push(String(e && e.message || e)));
