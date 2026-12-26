@@ -45,7 +45,7 @@ import {
   platformMismatch, publicRow, refreshCandidates,
 } from "./logic.mjs";
 import {
-  alreadyOut, alreadyOutBody, CARD_FIELDS, cardPosts, cardRef, cardSlug, cardTries, CHANGED_FIELDS, changedCards, failedCards, FAILED_DAYS, letGo, moveBack, moveToScheduled, networksOf, noteMoved,
+  alreadyOut, alreadyOutBody, CARD_FIELDS, cardIsSample, cardPosts, cardRef, cardSlug, cardTries, CHANGED_FIELDS, changedCards, failedCards, FAILED_DAYS, letGo, moveBack, moveToScheduled, networksOf, noteMoved, SAMPLE_BODY,
 } from "../_shared/card-upload.mjs";
 import { createPost, findPost, wantsFind } from "../_shared/pfm-once.mjs";
 import { settleTiktokInTable } from "../_shared/tiktok-settle.mjs";
@@ -218,9 +218,11 @@ Deno.serve(withStaffPass(async (req) => {
           await db.from("instagram_uploads").update({ status: adopted.status, post_id: adopted.post_id, error: "", options: adopted.options, updated_at: adopted.updated_at }).eq("id", row.id);
           return json({ ok: true, id: adopted.id, status: adopted.status, scheduled_for: adopted.scheduled_for, row: publicRow(adopted) });
         }
+        if (await cardIsSample(db, row.options)) return json(SAMPLE_BODY, 409);
         const { error: rErr } = await db.from("instagram_uploads").update({ status: row.status, error: "", options: row.options, updated_at: row.updated_at }).eq("id", row.id);
         if (rErr) throw rErr;
       } else {
+        if (await cardIsSample(db, row.options)) return json(SAMPLE_BODY, 409);
         // The card may have gone out already, on some or all of these networks ("Facebook didn't go out, Try again" sent the
         // Instagram a second time). The page then asks, and sends only the rest, or everything with again: true.
         if (row.options.card_id && body.again !== true) {

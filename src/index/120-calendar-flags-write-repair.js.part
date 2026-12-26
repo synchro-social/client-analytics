@@ -3933,6 +3933,11 @@ import { svRsClientPolishOn, svRsStageOn } from './188-review-stage-switch.js';
             const origin = _calCapOriginFor(payload && payload.client, payload);
             if (origin) payload = Object.assign({}, payload, { caption_origin: origin });
         }
+        // The sample mark is refused there for the same reason: a sample saved without it would look like a post to publish.
+        if (url === CALENDAR_UPSERT_EF_URL && sent && typeof sent === 'object' && Object.prototype.hasOwnProperty.call(sent, 'sample')) {
+            try { showNotify('Not saved yet', 'Saving is in a backup mode for a moment, and a sample cannot be saved in it. Nothing is lost: try again in a minute.'); } catch (e) {}
+            return new Response(JSON.stringify({ ok: false, error: 'sample_needs_card_write' }), { status: 503, headers: { 'Content-Type': 'application/json' } });
+        }
         const resp = await _calSaveFetch(url, {
             method: 'POST',
             headers: _calUpsertHeaders(source, url),
@@ -4256,6 +4261,10 @@ import { svRsClientPolishOn, svRsStageOn } from './188-review-stage-switch.js';
         if (!post) return '';
         return String((_calHasYtField(post) ? post.youtube_title : post.name) || '');
     }
+    /* A SAMPLE (26 Dec 2026): what a new client reviews before their first post, made on the calendar and reviewed as a post
+       is. The card carries the mark (calendar_posts.sample = '1'): no day, no caption, never Scheduled or Posted, never on
+       the Post page, and in no list of posts to come. The database blanks the day of a marked card too. */
+    function _calIsSample(post) { return !!post && String(post.sample || '') === '1'; }
     /* Map any legacy / external status string onto the current set.
        "Draft" was retired — those posts become "In Progress". */
     function _calNormStatus(s) {
@@ -4380,7 +4389,7 @@ import { svRsClientPolishOn, svRsStageOn } from './188-review-stage-switch.js';
 export {
   CAL_CAPJOB_CANCEL_GRACE_MS, CAL_CAPJOB_CONCURRENCY, CAL_CAPJOB_CONFIRM_MS,
   CAL_CAPJOB_FETCH_TIMEOUT_MS, CAL_CAPJOB_LS_KEY, CAL_CAPJOB_POLL_MS, CAL_CAPJOB_STALE_MS,
-  CAL_COMPONENTS, CAL_REVIEW_COMPONENTS, CAL_STATUSES, CAL_TITLE_STATUSES, DEFAULT_CAPTION_PROMPT,
+  CAL_COMPONENTS, CAL_REVIEW_COMPONENTS, CAL_STATUSES, CAL_TITLE_STATUSES, _calIsSample, DEFAULT_CAPTION_PROMPT,
   WRITE_UI_NO_WORK_ITEM_TEXT, WRITE_UI_PRODUCTION_WRITE_URL, _calCapJobBatch, _calCapJobPollBusy,
   _calCapJobPollTimer, _calCapJobTicker, _calCapJobsRestored, _calCaptionJobs, _calCaptionPrompts,
   _calCaptionPromptsInFlight, _calCaptionPromptsLoaded, _calClearStaleApprovals, _calComponentsFor,

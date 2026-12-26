@@ -144,7 +144,7 @@ import {
     /* ---- What is ticked ---- */
     const _planTab = plan => plan.tabs.find(tab => tab.id === plan.tab) || plan.tabs[0] || null;
     const _planVideos = state => (_planTab(state.plan) || { videos: [] }).videos;
-    const _planBare = name => String(name || '').toLowerCase().replace(/^\s*(?:sample\s+)?(?:video|vid|reel|short|post)?\s*#?\s*\d{1,3}(?:\.\d)?\s*(?:[-–—:.)]+\s*|\s+|$)/, '')
+    const _planBare = name => String(name || '').toLowerCase().replace(/^\s*(?:sample\s+)?(?:video|vid|reel|short|post)?\s*#?\s*\d{1,3}(?:\.\d)?\s*(?:[-–—:.)]+\s*|\s+|$)/, '').replace(/^sample:\s*/, '')
         .replace(/['’]/g, '').replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
     /* Has this video a card already? Same name, whatever number stands in front of it; a long name may be cut on one side. */
     function _planOnCalendar(state) {
@@ -185,7 +185,7 @@ import {
     }
     // The button says how many, typed or ticked, and calls a sample a sample.
     const svPlanCreateWord = state => {
-        const count = _calNativePostCount(state), one = state.surface === 'sxr' ? 'sample' : 'post';
+        const count = _calNativePostCount(state), one = state.surface === 'sxr' || state.sample ? 'sample' : 'post';
         if (count === 1) return svPlanOn(state) ? 'Create 1 ' + one : 'Create ' + one;
         return 'Create ' + (count ? count + ' ' : '') + one + 's';
     };

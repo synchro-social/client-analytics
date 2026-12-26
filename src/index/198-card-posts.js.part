@@ -43,6 +43,14 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         kept.cards = cards;
         if (calState.client && calClientSlug(calState.client) === slug) _calRepaintWhenFree();
     }
+    // Read now, whatever is kept: true when the list is the server's own. For a press that must not miss a booked post.
+    async function svCardPostsFresh(slug) {
+        let cards = null;
+        try { const j = await _cpAsk({ action: 'card_posts', cardClient: slug }); cards = j && j.cards; } catch (e) {}
+        if (!cards) return false;
+        _cpKept.set(slug, Object.assign(_cpKept.get(slug) || { busy: false }, { at: Date.now(), cards }));
+        return true;
+    }
     // The Post page made a post from a card: the card moves to Scheduled. The post is already made, so nothing here can
     // stop it, and a card that could not be moved is simply set by hand, as before.
     const svCardPostSent = (client, side, id) => _cpMove('card_scheduled', client, side, id);
@@ -255,5 +263,5 @@ import { _isClientLink } from './260-production-refresh-boot.js';
     });
 export {
   SV_POSTFORME_URL, svCardAlreadyOut, svCardPostAskCancel, svCardPostCancelled, svCardPostEndHtml, svCardPostPickWanted, svCardPostRetry,
-  svCardPostSent, svCardPostState, svCardPostWanted, svCardPostsLoad, svCardsNotOut, svNotOutWords, svPostStillGoes
+  svCardPostSent, svCardPostState, svCardPostWanted, svCardPostsFresh, svCardPostsLoad, svCardsNotOut, svNotOutWords, svPostStillGoes
 };

@@ -1,3 +1,5 @@
+import { _calSampleAsk } from './170-calendar-links-status.js';
+import { svCalSamplesOn } from './188-review-stage-switch.js';
 import { svLayerLocate, svLayerOpen, svLayerRelease } from './041-core-layers.js';
 import { _isClientLink } from './260-production-refresh-boot.js';
 import { wlWorkloadTodayISO } from './068-core-workload-dates.js';
@@ -510,6 +512,7 @@ import { _svSyncDateControl } from './100-onboarding-staff-controls.js';
                 </div>
                 <div class="dp-foot">
                     <button type="button" class="dp-foot-btn" data-dp-act="clear">${months ? 'All months' : 'Clear'}</button>
+                    ${svCalSamplesOn() && cardDay() && dpInput.dataset.pid ? '<button type="button" class="dp-foot-btn" data-dp-act="sample">Make it a sample</button>' : ''}
                     <button type="button" class="dp-foot-btn is-primary" data-dp-act="today"${inBounds(today) ? '' : ' disabled'}>${months ? 'This month' : 'Today'}</button>
                 </div>`;
             // Reposition AFTER innerHTML in case content height changed
@@ -676,6 +679,7 @@ import { _svSyncDateControl } from './100-onboarding-staff-controls.js';
             } else if (t.hasAttribute('data-dp-act')) {
                 const act = t.getAttribute('data-dp-act');
                 if (act === 'clear') { commit(''); close(true); }
+                else if (act === 'sample') { const pid = dpInput.dataset.pid; close(true); _calSampleAsk(pid, true); }
                 else if (act === 'today') {
                     const today = currentUnit();
                     if (inBounds(today)) { commit(today); close(true); }
@@ -759,6 +763,7 @@ import { _svSyncDateControl } from './100-onboarding-staff-controls.js';
         document.addEventListener('click', function (e) {
             const chip = e.target && e.target.closest && e.target.closest('.cal-date-chip, [data-sv-date-trigger]');
             if (!chip) return;
+            if (chip.classList.contains('cal-sample-chip')) return;   // a sample has no day: its press is its own (170)
             const wrap = chip.closest('.cal-fld-date-wrap, [data-sv-date-picker]');
             if (!wrap || wrap.classList.contains('is-readonly') || wrap.classList.contains('is-disabled') || chip.disabled) return;
             e.preventDefault();

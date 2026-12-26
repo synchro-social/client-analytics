@@ -247,6 +247,8 @@ const result = {
     && calendarRecovery.context.materialization_source === 'calendar-native'
     && calendarRecovery.context.batch_choice === 'latest',
   'committed recovery preserves the Calendar surface, append cursor, and materialization metadata');
+  const sampleRecovery = context._linearIntakeRecoveryCopy({ ...calendarJob, context: { ...calendarJob.context, sample: true } });
+  ok(sampleRecovery.context.sample === true && !('sample' in calendarRecovery.context), 'and that its cards are samples, only when they are');
   store.delete('pending');
 
   const sensitive = JSON.parse(JSON.stringify(first));

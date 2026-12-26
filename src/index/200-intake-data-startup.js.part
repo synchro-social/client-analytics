@@ -640,7 +640,8 @@ import { _kasperCalCachePrune } from './305-core-kasper-shared.js';
                 mode: String(job && job.context && job.context.mode || ''),
                 surface: String(job && job.context && job.context.surface || payload.surface || 'submission'),
                 materialization_source: String(job && job.context && job.context.materialization_source || ''),
-                batch_choice: String(job && job.context && job.context.batch_choice || '')
+                batch_choice: String(job && job.context && job.context.batch_choice || ''),
+                ...(job && job.context && job.context.sample === true ? { sample: true } : {})
             },
             result: {
                 ok: true, native_committed: true,
@@ -1741,7 +1742,9 @@ import { _kasperCalCachePrune } from './305-core-kasper-shared.js';
                 linear_issue_id: video && video.row.linear_issue_url || '',
                 video_deliverable_id: video && video.row.id || '',
                 graphic_linear_issue_id: graphic && graphic.row.linear_issue_url || '',
-                graphic_deliverable_id: graphic && graphic.row.id || ''
+                graphic_deliverable_id: graphic && graphic.row.id || '',
+                // Made as a sample in Create Post: marked from its first save, and it has no caption step.
+                ...(job.context && job.context.sample === true ? { sample: '1', caption_status: 'N/A' } : {})
             };
             _linearIntakeRequireActor(job);
             const materializationSource = String(job && job.context && job.context.materialization_source

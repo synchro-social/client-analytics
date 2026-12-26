@@ -15,5 +15,5 @@ const i = body.indexOf("else if ('status' in edits && !wasNewRow)");
 ok(i > body.indexOf('const ownView = ') && i < body.indexOf('let wirePost;'), 'the recompute sits before the payload is built');
 console.log(`calendar-overall-status-recompute: ${passed} checks passed`);
 // Reorder survives a later status change: the whole-card send leaves out order and date unless edited.
-const strip = /for \(const k of \['order_index', 'scheduled_date'\]\) \{\s*if \(!\(k in edits\)\) delete wirePost\[k\];/;
+const strip = /for \(const k of \['order_index', 'scheduled_date', 'sample'\]\) \{\s*if \(!\(k in edits\)\) delete wirePost\[k\];/;
 ok(strip.test(body), 'a whole-card send of an existing card drops order_index and scheduled_date it did not edit');

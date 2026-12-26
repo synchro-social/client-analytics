@@ -165,6 +165,7 @@ function makeApp(opts, source) {
     _calStringifyComments: list => JSON.stringify(list || []),
     _sxrStringifyComments: list => JSON.stringify(list || []),
     _calLoadComments: post => (Array.isArray(post && post.comments) ? post.comments : []),
+    _calIsSample: () => false,   // no samples here: test/calendar-samples-browser.js
     _calSmmSkipsAlfred: () => false,   // the Alfred step is covered in cal-review-needs-content; this check is about the canonical hold
     _calCommentRole: () => o.role || 'smm',
     _calCurrentAuthor: () => 'SMM Tester',

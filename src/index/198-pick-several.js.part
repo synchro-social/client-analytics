@@ -1,6 +1,6 @@
 import { showNotify, showToast } from './040-shared-briefs.js';
 import { svUsageDecision } from './042-core-usage-log.js';
-import { CAL_COMPONENTS, CAL_PRIORITY, _calNormStatus } from './120-calendar-flags-write-repair.js';
+import { _calIsSample, CAL_COMPONENTS, CAL_PRIORITY, _calNormStatus } from './120-calendar-flags-write-repair.js';
 import { _calCanDragCards, _calPendingEdits, calClientSlug, calState } from './130-calendar-model-cache.js';
 import { _calEsc, _calEscAttr } from './131-core-html.js';
 import { _calAddDaysISO, _calIsoOf, _calParseIso } from './132-calendar-dates-ids.js';
@@ -8,7 +8,7 @@ import { svTypedKeep } from './137-core-typed-boxes.js';
 import { _calDayWords, _calIsBlankId, _calRenderBody, _calStatusLabel } from './160-calendar-organize-ui.js';
 import {
   _calAttachStatusMenu, _calCloseStatusMenu, _calFlushCardSave, _calNotePlainBase, _calOpenStatusMenu, _calRevealMonthForDate, _calReviewBlockReason,
-  _calSetAllSettable, _calSetOpenStatusMenu, _calSmmSkipsAlfred, _calStageStatuses, _calStatusMenuTitleHtml, _calStatusSlug, _calUndoFailed
+  CAL_NOT_FOR_SAMPLES, _calSetAllSettable, _calSetOpenStatusMenu, _calSmmSkipsAlfred, _calStageStatuses, _calStatusMenuTitleHtml, _calStatusSlug, _calUndoFailed
 } from './170-calendar-links-status.js';
 import { CAL_BULK_ARCHIVE_CONCURRENCY, _calRunPooled } from './180-calendar-native-post-media.js';
 import { svTrialPostGate } from './189-trial-reels-card.js';
@@ -42,13 +42,14 @@ import { _isClientLink } from './260-production-refresh-boot.js';
     /* What a status would do to the ticked cards: `go` (card and the parts that move), `there` (already at it or past it),
        `trial` and `empty` (cards nothing can be done for), `gaps` (cards that move, less a part with nothing in it). */
     function _pickPlan(ids, status) {
-        const plan = { go: [], there: 0, trial: 0, empty: 0, gaps: 0 };
+        const plan = { go: [], there: 0, trial: 0, empty: 0, gaps: 0, sample: 0 };
         ids.forEach(id => {
             const post = _pickPost(id);
             if (!post) return;
             const gate = svTrialPostGate(post);
             if (gate && gate.posted) { plan.there++; return; }
             if (gate && (status !== 'Posted' || !gate.ok)) { plan.trial++; return; }
+            if (_calIsSample(post) && CAL_NOT_FOR_SAMPLES.includes(status)) { plan.sample++; return; }
             const behind = CAL_COMPONENTS.filter(c => {
                 const cur = _calNormStatus(post[c + '_status'] || 'In Progress');
                 return _calSetAllSettable(post, c) && cur !== 'N/A' && !(CAL_PRIORITY[cur] >= CAL_PRIORITY[status]);
@@ -60,9 +61,10 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         });
         return plan;
     }
+    const _pickSamples = n => n + (n === 1 ? ' sample' : ' samples') + ' (never posted)';
     function _pickLeftWords(plan) {
         return [plan.there && plan.there + ' already there', plan.trial && plan.trial + (plan.trial === 1 ? ' trial card' : ' trial cards') + ' (set on the card)',
-            plan.empty && plan.empty + ' with nothing to review yet'].filter(Boolean).join(', ');
+            plan.sample && _pickSamples(plan.sample), plan.empty && plan.empty + ' with nothing to review yet'].filter(Boolean).join(', ');
     }
     function _pickSetStatus(status) {
         if (_isClientLink) return;
@@ -135,7 +137,9 @@ import { _isClientLink } from './260-production-refresh-boot.js';
     function _pickSetDays(step) {
         if (!_calCanDragCards()) return;
         _calCloseStatusMenu();
-        const slug = calClientSlug(calState.client), ids = _pickIds(), was = [];
+        const slug = calClientSlug(calState.client), picked = _pickIds(), was = [];
+        const ids = picked.filter(id => !_calIsSample(_pickPost(id))), samples = picked.length - ids.length;   // a sample has no day
+        if (!ids.length && samples) { showNotify('Nothing to change', 'Of the cards you picked: ' + _pickSamples(samples) + '.'); return; }
         const days = _pickDays(_pickFirst, step === 'week' ? step : Number(step), ids.length);
         ids.forEach((id, i) => {
             const post = _pickPost(id), from = String(post && post.scheduled_date || '').slice(0, 10);
@@ -147,7 +151,7 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         _calRevealMonthForDate(days[0]);
         _calRenderBody({ preserveScroll: true });
         const saved = _pickSave(was.map(w => w.id)), last = days[days.length - 1];
-        const words = _pickCards(was.length) + ' moved: ' + _calDayWords(days[0]) + (last === days[0] ? '' : ' to ' + _calDayWords(last)) + '.';
+        const words = _pickCards(was.length) + ' moved: ' + _calDayWords(days[0]) + (last === days[0] ? '' : ' to ' + _calDayWords(last)) + '.' + (samples ? ' Not moved: ' + _pickSamples(samples) + '.' : '');
         const back = () => _pickUndo(slug, was.map(w => w.id), (post, i) => String(post.scheduled_date || '').slice(0, 10) === was[i].to && _pickStageDay(post, was[i].from), i => ({ scheduled_date: was[i].to }));
         showToast(words, { duration: PICK_UNDO_MS, actionLabel: 'Undo', onAction: back });
         svDatesFollow(was, saved, words, back);   // the due dates left behind (199)

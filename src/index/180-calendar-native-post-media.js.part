@@ -6,7 +6,7 @@ import { _prodDescRichCaret, _prodDescRichSetCaret } from './240-production-desc
 import { svLayerOverlay, svLayerRelease } from './041-core-layers.js';
 import { svCarouselMiniChipHtml } from './191-carousel-preview.js';
 import { svReactAnswered } from './197-note-reactions.js';
-import { _writeUiRecordSaveFailure, _writeUiTrackSave } from './120-calendar-flags-write-repair.js';
+import { _calIsSample, _writeUiRecordSaveFailure, _writeUiTrackSave } from './120-calendar-flags-write-repair.js';
 import { _toastEl, hideToast, showConfirm, showNotify, showToast, svBusyText } from './040-shared-briefs.js';
 import { wlAddWorkingDays, wlTodayISO } from './068-core-workload-dates.js';
 import {
@@ -34,7 +34,7 @@ import {
   calClientSlug, calState, _calAltCapDraftPlat, _calYtTitleCanAdd
 } from './130-calendar-model-cache.js';
 import { _calEsc, _calEscAttr, _svDraftNoteHtml } from './131-core-html.js';
-import { SV_EDITOR_BOT_ID, svCaptionHistoryOn } from './188-review-stage-switch.js';
+import { svCalSamplesOn, SV_EDITOR_BOT_ID, svCaptionHistoryOn } from './188-review-stage-switch.js';
 import {
   _calAddDaysISO, _calAddMonthsISO, _calIsoFirstOfMonth, _calIsoMondayOf, _calIsoOf, _calMonthDays, _calParseIso
 } from './132-calendar-dates-ids.js';
@@ -515,7 +515,7 @@ import { svCardPostState } from './198-card-posts.js';
         modal.innerHTML = `
             <div class="cal-import-head">
                 <button class="cal-import-x" type="button" onclick="_calCloseNativePost()" aria-label="Close"><svg viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M3.5 3.5l7 7M10.5 3.5l-7 7"/></svg></button>
-                <h3 id="calNativePostTitle">${state.surface === 'sxr' ? 'Create Sample' : 'Create Post'}</h3>
+                <h3 id="calNativePostTitle">${state.surface === 'sxr' || state.sample ? 'Create Sample' : 'Create Post'}</h3>
             </div>
             <div class="cal-import-body">
                 <div id="calNativeSavedSlot">${_calNativeSavedBoxHtml()}</div>
@@ -524,10 +524,11 @@ import { svCardPostState } from './198-card-posts.js';
                     <label><input type="radio" name="calNativeModeChoice" value="video"${mode === 'video' ? ' checked' : ''} onchange="_calSetNativePostMode(this.value)"><span>Video only</span></label>
                     <label><input type="radio" name="calNativeModeChoice" value="thumbnail"${mode === 'thumbnail' ? ' checked' : ''} onchange="_calSetNativePostMode(this.value)"><span>Thumbnail only</span></label>
                 </div>
+                ${state.surface !== 'sxr' && (state.sample || svCalSamplesOn()) ? `<label class="cal-native-sample"><input type="checkbox" id="calNativeSample"${state.sample ? ' checked' : ''} onchange="_calSetNativePostSample(this.checked)"><span>This is a sample<small>The client reviews it like a post. It is never posted.</small></span></label>` : ''}
                 ${svPlanToggleHtml(state)}
                 ${svPlanOn(state) ? `${state.restoredDraft ? `<div class="cal-plan-note">${_svDraftNoteHtml(`onclick="_calNativeDraftDiscard()"`)}</div>` : ''}<div id="calNativePlanSlot">${svPlanHtml(state)}</div>` : `
                 <div class="cal-native-count-row" oninput="_calSetNativePostCount(event.target.value, true)">
-                    <label for="calNativePostCount">How many ${state.surface === 'sxr' ? 'samples' : 'posts'}?</label>
+                    <label for="calNativePostCount">How many ${state.surface === 'sxr' || state.sample ? 'samples' : 'posts'}?</label>
                     ${_svStepperHtml('calNativePostCount', postCount, {
                         min: 1, max: postCountMax, step: 1,
                         onchange: '_calSetNativePostCount(this.value)',
@@ -536,7 +537,7 @@ import { svCardPostState } from './198-card-posts.js';
                 </div>
                 <div class="cal-native-name-row" role="group" aria-labelledby="calNativePostNamesLabel">
                     ${state.restoredDraft ? _svDraftNoteHtml(`onclick="_calNativeDraftDiscard()"`) : ''}
-                    <div class="cal-native-name-label" id="calNativePostNamesLabel">${state.surface === 'sxr' ? 'Sample' : 'Post'} name${postCount === 1 ? '' : 's'}<span class="cal-native-name-optional">optional</span></div>
+                    <div class="cal-native-name-label" id="calNativePostNamesLabel">${state.surface === 'sxr' || state.sample ? 'Sample' : 'Post'} name${postCount === 1 ? '' : 's'}<span class="cal-native-name-optional">optional</span></div>
                     <div id="calNativePostNames">${_calNativePostNamesHtml(state, postCount, mode)}</div>
                 </div>`}
                 ${editorPickerHtml}
@@ -669,6 +670,7 @@ import { svCardPostState } from './198-card-posts.js';
             return;
         }
         state.mode = ['video', 'thumbnail', 'both'].includes(context.mode) ? context.mode : state.mode;
+        state.sample = context.sample === true;
         if (context.posts_from === 'plan') svPlanSaved(state, items, numbers, nameOf);
         else {
             state.source = 'type';
@@ -856,7 +858,7 @@ import { svCardPostState } from './198-card-posts.js';
        picks which client view is authoritative, which batches the picker
        offers, and which table the finished card lands in. A second copy of
        this dialog would drift from this one within a week. */
-    async function _calOpenNativePost(initiatingClientName, initiatingClientSlug, initiatingSurface) {
+    async function _calOpenNativePost(initiatingClientName, initiatingClientSlug, initiatingSurface, asSample) {
         const surface = initiatingSurface === 'sxr' ? 'sxr' : 'calendar';
         const viewClient = surface === 'sxr'
             ? (typeof sxrState !== 'undefined' && sxrState ? sxrState.client : '')
@@ -890,7 +892,7 @@ import { svCardPostState } from './198-card-posts.js';
         });
         _calSetNativePostState({
             clientName, clientSlug, surface, batchesPending: true, batchOptions: [], batchPostCounts: null, batchMaxOrdinals: null, mode: 'both', batchChoice: null, batchFilter: '',
-            batchName: '', postNames: [],
+            batchName: '', postNames: [], sample: surface === 'calendar' && asSample === true && svCalSamplesOn(),
             videoEditors: [], graphicDesignerId: '', videoEditorId: '', videoEditorSuggestedId: '', videoEditorRankedFirstId: '', videoEditorStatus: 'loading',
         });
         if (surface === 'calendar') svPlanStart(_calNativePostState);
@@ -1235,6 +1237,7 @@ import { svCardPostState } from './198-card-posts.js';
         // same reason -- resuming a saved 3-post job under a 12-post request
         // would silently create the wrong amount of work.
         const signatureNow = () => JSON.stringify({
+            ...(state.sample ? { sample: true } : {}),
             surface, choice, mode, post_count: postCount, client_slug: state.clientSlug,
             video_assignee_id: videoAssigneeId,
             ...(videoUnassigned ? { video_unassigned: true } : {}),
@@ -1268,6 +1271,7 @@ import { svCardPostState } from './198-card-posts.js';
                 surface, materialization_source: surface === 'sxr' ? 'samples-native' : 'calendar-native', batch_choice: choice,
                 clientSlug: state.clientSlug, clientName: state.clientName, mode,
                 ...(planned ? { posts_from: 'plan' } : {}),
+                ...(state.sample ? { sample: true } : {}),   // the card is marked from this (200)
                 videos: videos.map(video => ({ number: video.number })), ..._linearIntakeActorContext(identity)
             }, seed, lastTry));
         let pending;
@@ -1872,7 +1876,7 @@ import { svCardPostState } from './198-card-posts.js';
         return (_calCaptionPrompts && _calCaptionPrompts[slug]) || '';
     }
     function _calCanGenerateCaption(p) {
-        if (!p) return false;
+        if (!p || _calIsSample(p)) return false;
         if (_calIsBlankId(p.id)) return false;
         const url = String(p.asset_url || '').trim();
         if (!url) return false;
@@ -4625,7 +4629,7 @@ import { svCardPostState } from './198-card-posts.js';
         const n = {};
         let all = 0;
         for (const p of calState.posts) {
-            if (String(p.scheduled_date || '').slice(0, 7) !== month || svTrialOffCalendar(p) || _calClientScrapped(p) || svTrialEnded(p)) continue;
+            if (String(p.scheduled_date || '').slice(0, 7) !== month || svTrialOffCalendar(p) || _calIsSample(p) || _calClientScrapped(p) || svTrialEnded(p)) continue;
             const s = _calPillStatus(p, _calDeriveThumbInfo(p));
             if (s === 'N/A') continue;
             const k = _CAL_PILL_BADGE.has(s) ? s.toLowerCase() : _calWaitsOn(_calClientAsked(p), 'client') ? 'client-approval' : 'making';
@@ -4653,7 +4657,7 @@ import { svCardPostState } from './198-card-posts.js';
         // The posts still being made are only counted, in the line beside the month's name.
         const hideUnready = _isClientLink && !_calIsCollabOn();
         for (const p of calState.posts) {
-            if (!p.scheduled_date || svTrialOffCalendar(p)) continue;
+            if (!p.scheduled_date || svTrialOffCalendar(p) || _calIsSample(p)) continue;
             if (_calClientScrapped(p) || (hideUnready && !_calClientSees(p))) continue;
             if (!_calPostPassesCardStatus(p)) continue;
             const d = String(p.scheduled_date).slice(0,10);
@@ -4763,7 +4767,7 @@ import { svCardPostState } from './198-card-posts.js';
                 undated: _isClientLink ? fake(_calUndatedReserve.r) : [],
             };
         }
-        const unsched = _calCanDragCards() ? calState.posts.filter(p => !p.scheduled_date && !svTrialOffCalendar(p) && _calPostPassesCardStatus(p)) : [];
+        const unsched = _calCanDragCards() ? calState.posts.filter(p => !p.scheduled_date && !svTrialOffCalendar(p) && !_calIsSample(p) && _calPostPassesCardStatus(p)) : [];
         const undated = _calClientUndatedPosts(hideUnready);
         _calUndatedMemoNote(unsched, undated);
         return { unsched, undated };
@@ -4823,7 +4827,7 @@ import { svCardPostState } from './198-card-posts.js';
        carries no data-cal-day. Staff keep their own tray above. Hidden when there is nothing to show. */
     function _calClientUndatedPosts(hideUnready) {
         if (!_isClientLink) return [];
-        return calState.posts.filter(p => !p.scheduled_date && !svTrialOffCalendar(p) && !_calClientScrapped(p) && _calPostPassesCardStatus(p) && !(hideUnready && !_calClientSees(p)));
+        return calState.posts.filter(p => !p.scheduled_date && !svTrialOffCalendar(p) && !_calIsSample(p) && !_calClientScrapped(p) && _calPostPassesCardStatus(p) && !(hideUnready && !_calClientSees(p)));
     }
     /* The list folds behind one "Not scheduled yet (N)" row that opens it, so Month and Week start with the calendar
        instead of every undated post (on a phone since 2026-10-31, owner's yes, session Linkpolish; on every screen since
@@ -4928,7 +4932,7 @@ import { svCardPostState } from './198-card-posts.js';
         // The Month tab's client filter: with Collaborative mode off, posts still being made stay hidden.
         const hideUnready = _isClientLink && !_calIsCollabOn();
         for (const p of calState.posts) {
-            if (!p.scheduled_date || svTrialOffCalendar(p)) continue;
+            if (!p.scheduled_date || svTrialOffCalendar(p) || _calIsSample(p)) continue;
             if (_calClientScrapped(p) || (hideUnready && !_calClientSees(p))) continue;
             if (!_calPostPassesCardStatus(p)) continue;
             const d = String(p.scheduled_date).slice(0,10);

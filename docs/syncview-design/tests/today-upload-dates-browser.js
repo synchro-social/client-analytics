@@ -34,8 +34,8 @@ function check(cond, msg) { console.log((cond ? 'PASS ' : 'FAIL ') + msg); if (!
 
         // 0) The finished posts without a day.
         const asked = [], keepFetch = window.fetch;
-        window.fetch = url => { asked.push(decodeURIComponent(String(url))); return Promise.resolve({ ok: true, json: async () => /calendar_posts/.test(url)
-          ? [{ id: 'n1', client: 'fixture', video_status: 'Approved', graphic_status: 'N/A', video_deliverable_id: 'w1', graphic_deliverable_id: 'w2' }, { id: 'n2', client: 'fixture', video_status: 'N/A', graphic_status: 'N/A' }]
+        window.fetch = url => { asked.push(decodeURIComponent(String(url))); return Promise.resolve({ ok: true, json: async () => /calendar_posts.*sample=eq\.1/.test(url) ? [{ id: 'n3', client: 'fixture', sample: '1' }] : /calendar_posts/.test(url)
+          ? [{ id: 'n3', client: 'fixture', video_status: 'Approved', graphic_status: 'Approved' }, { id: 'n1', client: 'fixture', video_status: 'Approved', graphic_status: 'N/A', video_deliverable_id: 'w1', graphic_deliverable_id: 'w2' }, { id: 'n2', client: 'fixture', video_status: 'N/A', graphic_status: 'N/A' }]
           : [{ id: 'w1', status_at: '2026-12-01T10:00:00Z' }, { id: 'w2', status_at: '2026-12-05T10:00:00Z' }] }); };
         out.noDay = (await _tdyReadySince(await _tdyUndated())).map(p => p.id + ' ' + p.ready);
         out.noDayAsked = asked;
@@ -167,7 +167,7 @@ function check(cond, msg) { console.log((cond ? 'PASS ' : 'FAIL ') + msg); if (!
         check(r.captions.join() === 'Post p2,Post p5,Post p4,Post p1,Post p3', 'Captions to write: soonest first, no date last (' + r.captions.join() + ')');
         check(r.links.join() === r.captions.join(), 'Missing links is date sorted too (' + r.links.join() + ')');
         check(r.schedule.join() === 'Post p7,Post p6', 'To schedule: soonest first (' + r.schedule.join() + ')');
-        check(r.noDay.join() === 'n1 2026-12-05T10:00:00Z' && r.noDayAsked.length === 2 && /or=\(scheduled_date\.is\.null,scheduled_date\.eq\.\)/.test(r.noDayAsked[0]), 'No date yet: finished posts without a day, ready since the last approval (' + r.noDay.join() + ')');
+        check(r.noDay.join() === 'n1 2026-12-05T10:00:00Z' && r.noDayAsked.length === 3 && r.noDayAsked.some(u => /or=\(scheduled_date\.is\.null,scheduled_date\.eq\.\)/.test(u)), 'No date yet: finished posts without a day and no sample (n3), ready since the last approval (' + r.noDay.join() + ')');
         check(r.undated.join() === 'Post u3,Post u1,Post u2' && r.since.slice(0, 2).every(t => /^Ready since .*\d/.test(t)) && r.since[2] === 'No date', 'No date yet: the longest waiting first (' + r.since.join() + ')');
         check(r.opened.length === 2 && /u3/.test(r.opened[0]), 'pressing a row opens its card');
         check(r.sampleWord === 'Open sample' && /sample-reviews\/fixture\/sample-1$/.test(r.opened[1]), 'a sample opens in Samples (' + r.sampleWord + ', ' + r.opened[1] + ')');

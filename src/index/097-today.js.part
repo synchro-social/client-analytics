@@ -342,9 +342,13 @@ import { svCardPostRetry, svCardsNotOut, svNotOutWords, svPostStillGoes } from '
        first, by when its last part was approved (the work item knows; the card does not). */
     async function _tdyUndated() {
         const done = _tdyIn(['Approved', 'N/A']);
-        return (await _tdyRest('calendar_posts', 'select=id,client,name,status,video_status,graphic_status,video_deliverable_id,graphic_deliverable_id'
+        // A sample never gets a day. Read on its own: without the answer the posts still show.
+        const samples = _tdyRest('calendar_posts', 'select=id,client,sample&sample=eq.1&order=client.asc,id.asc').catch(() => []);
+        const posts = (await _tdyRest('calendar_posts', 'select=id,client,name,status,video_status,graphic_status,video_deliverable_id,graphic_deliverable_id'
             + '&or=(scheduled_date.is.null,scheduled_date.eq.)&video_status=' + done + '&graphic_status=' + done
             + '&status=not.in.(Archived,Posted,Scheduled,N/A)&order=client.asc,id.asc')).filter(p => p.video_status === 'Approved' || p.graphic_status === 'Approved');
+        const out = new Set((await samples).filter(p => p.sample === '1').map(p => p.client + '|' + p.id));
+        return posts.filter(p => !out.has(p.client + '|' + p.id));
     }
     /* DAY WENT BY (owner, 25 Dec 2026): a post whose day passed and that never went out. Today read posts from today on, so
        these stood on no list: 35 of them in the last 30 days. A Scheduled one is booked, and says so itself when it fails

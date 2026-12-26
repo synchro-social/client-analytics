@@ -1,6 +1,6 @@
 import { CAL_SUPABASE_ANON_KEY, CAL_SUPABASE_URL, _svReadWithRetry } from './100-onboarding-staff-controls.js';
 import { hideToast, showConfirm, showNotify, showToast, svAreaRegister, svBusyHtml, svBusyOn, svSpinHtml } from './040-shared-briefs.js';
-import { _calClearStaleApprovals, _calComponentsFor, _calIsYouTubeCard, _calNormStatus, computeOverallStatus, _calHasYtField, _calYtTitleOf } from './120-calendar-flags-write-repair.js';
+import { _calIsSample, _calClearStaleApprovals, _calComponentsFor, _calIsYouTubeCard, _calNormStatus, computeOverallStatus, _calHasYtField, _calYtTitleOf } from './120-calendar-flags-write-repair.js';
 import { _calClientPartLocked, _calClientThumbLocked, _calFlushCardSave, _calReviewBlockReason } from './170-calendar-links-status.js';
 import { svLayerOpen, svLayerRelease } from './041-core-layers.js';
 import { loadCalendarPosts } from './150-calendar-hydration-import.js';
@@ -4238,7 +4238,7 @@ ${RS_CORNERS}
                 + n + '"' + _rsBusyAttr(askBusy, chg) + '>' + (chg ? RS_SPIN : RI.back) + 'Request change' + '</button>';
             return left + request + approve;
         }
-        const apNote = R.mode === 'client' && x.st === 'wait' && !busy ? '<span class="ap-note">' + (_rsCur().trial ? '' : 'Approving sends this ' + _re(n) + ' on to be posted. ') + 'Need something fixed? Use Ask for a change.</span>' : '';
+        const apNote = R.mode === 'client' && x.st === 'wait' && !busy ? '<span class="ap-note">' + (_rsCur().trial ? '' : _calIsSample(_rsCur().post) ? 'This is a sample, so nothing gets posted. ' : 'Approving sends this ' + _re(n) + ' on to be posted. ') + 'Need something fixed? Use Ask for a change.</span>' : '';
         const edit = _rsEditRowBtn(x, busy);
         const ask = '<button class="b-ask' + (R.mode === 'client' ? ' b-ask-cl' : '') + (chg ? ' busy' : '') + '" type="button"' + _rsAskTitle() + ' data-chg="' + x.key + '"' + _rsLblAttr(chg ? 'Change asked' : 'Ask for a change') + _rsBusyAttr(askBusy, chg) + '>' + (chg ? RS_SPIN : RI.back) + (chg ? _rsLbl('Change asked', 'Asked') : _rsLbl('Ask for a change', 'Ask for change', 'Change')) + '</button>';
         // The step layout keeps its approval arrow. Use the same reading and tab order as the wide board.
