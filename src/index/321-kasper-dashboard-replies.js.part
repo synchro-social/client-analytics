@@ -1589,6 +1589,20 @@ import { svTrialFromSave, svTrialOnChange } from './189-trial-reels-card.js';
         };
     }
 
+    /* The new phone interface, a button in the list that did not work. No sure answer: the list read again says whether it
+       did. done: is it as asked now? True: it was told as done. */
+    async function _ccFailed(e, word, scope, done) {
+        if (!window.svPhoneNew?.()) return false;
+        if (window.svpUnsure(e)) {
+            const list = scope === 'modal' ? _ccState.modal : _ccState.kasper;
+            while (list.loading) await new Promise(r => setTimeout(r, 100));   // that one may have been asked before
+            await (scope === 'modal' ? _ccLoadModal(true) : _ccLoadKasper(true));
+            if (!list.error) { if (done(list.credentials || [])) return true; e = ''; }
+        }
+        showToast(window.svpNotSaved(e, word));
+        return false;
+    }
+
     function _ccArchive(id, scope) {
         scope = scope || 'kasper';
         if (!id) return;
@@ -1601,7 +1615,10 @@ import { svTrialFromSave, svTrialOnChange } from './189-trial-reels-card.js';
                 _ccLastLocalWriteAt = Date.now();
                 showToast(login ? 'Login archived' : 'Credential archived');
                 if (scope === 'modal') _ccLoadModal(true); else _ccLoadKasper(true);
-            } catch (e) { showToast((e && e.message) || 'Could not archive'); }
+            } catch (e) {
+                if (!login) showToast((e && e.message) || 'Could not archive');
+                else if (await _ccFailed(e, 'archived', scope, rows => !rows.some(r => r.id === id))) showToast('Login archived');
+            }
         }, 'Archive');
     }
 
@@ -1653,7 +1670,10 @@ import { svTrialFromSave, svTrialOnChange } from './189-trial-reels-card.js';
             _ccLastLocalWriteAt = Date.now();
             showToast('Marked reviewed');
             if (scope === 'modal') _ccLoadModal(true); else _ccLoadKasper(true);
-        } catch (e) { showToast((e && e.message) || 'Could not update'); }
+        } catch (e) {
+            if (!window.svPhoneNew?.()) showToast((e && e.message) || 'Could not update');
+            else if (await _ccFailed(e, 'marked', scope, rows => rows.some(r => r.id === id && r.status !== 'needs_review'))) showToast('Marked reviewed');
+        }
     }
 
     async function _ccReassign(id, selectId) {
@@ -1666,7 +1686,10 @@ import { svTrialFromSave, svTrialOnChange } from './189-trial-reels-card.js';
             _ccLastLocalWriteAt = Date.now();
             showToast('Assigned to ' + client_name);
             _ccLoadKasper(true);
-        } catch (e) { showToast((e && e.message) || 'Could not reassign'); }
+        } catch (e) {
+            if (!window.svPhoneNew?.()) showToast((e && e.message) || 'Could not reassign');
+            else if (await _ccFailed(e, 'assigned', 'kasper', rows => rows.some(r => r.id === id && r.client_slug === client_slug))) showToast('Assigned to ' + client_name);
+        }
     }
 
     function _ccOpenHistory(id, clientSlug) {

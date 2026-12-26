@@ -1204,6 +1204,14 @@ import { _prodApplyGatewayRow } from './230-production-create-comments.js';
         }
     }
 
+    // The new phone interface: no sure answer to a new date. It may be saved, so that is said and the list is read again.
+    function _wlNoAnswer(error, sessionGeneration, quiet) {
+        if (!(window.svpUnsure?.(error) || window.svPhoneNew?.() && error?.status >= 500)) return false;
+        setTimeout(() => { wlQueueSensitiveAuthorityRefresh(sessionGeneration).catch(() => {}); }, 0);
+        if (!quiet) showNotify('Maybe not saved', 'No answer came. The list is being read again, so look at the day before you change it once more.');
+        return true;
+    }
+
     async function wlSetDueDate(issueId, value) {
         const key = String(issueId || '');
         const issue = (wlState.allActiveSubs || []).find(row => String(row.id || '') === key);
@@ -1275,6 +1283,7 @@ import { _prodApplyGatewayRow } from './230-production-create-comments.js';
                 if (adoptedConflict) {
                     wlPublishNativeDueReceipt(row);
                     if (typeof _prodApplyGatewayRow === 'function') _prodApplyGatewayRow(row);
+                    if (window.svPhoneNew?.() && row.due_date === dueDate) { landed = true; return true; }   // the day is in already: this person's own first try
                     if (typeof showNotify === 'function') {
                         showNotify('Due date changed elsewhere', 'The current native due date was reloaded. Review it and try again.');
                     }
@@ -1335,6 +1344,7 @@ import { _prodApplyGatewayRow } from './230-production-create-comments.js';
             }
             if (Number(error && error.status) === 401) _syncviewStaffIdentityClear();
             if (Number(error && error.status) === 403) wlPurgePlanSensitiveState();
+            if (!authorityStale && _wlNoAnswer(error, sessionGeneration)) return false;
             if (typeof showNotify === 'function') {
                 showNotify(authorityStale
                     ? 'Due-date authority changed'
@@ -1435,6 +1445,7 @@ import { _prodApplyGatewayRow } from './230-production-create-comments.js';
             if (sessionGeneration != null && sessionGeneration !== _wlPlanSessionGeneration) return false;
             wlApplyPlanLocal(issue.id, previousDate);
             if (!quiet) renderWorkloadAll();
+            if (_wlNoAnswer(error, sessionGeneration, quiet)) return false;
             if (!quiet && typeof showNotify === 'function') {
                 showNotify("Couldn't save the work day", 'It was put back. Please try again.');
             }

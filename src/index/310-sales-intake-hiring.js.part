@@ -763,6 +763,19 @@ import { _svWait } from './133-core-loading-skeletons.js';
             _hpRenderDetail();
         }
     }
+    /* The new phone interface: no sure answer to a button on an application. It is read again: its version number moves with
+       every change, so it says whether something was saved. A first try that lands late is refused by the same number. */
+    async function _hpLost(e, was, request) {
+        if (!window.svPhoneNew?.() || e?.name === 'AbortError' || e?.status && e.status < 500 || !e?.status && !window.svpUnsure(e)) return false;
+        await _hpLoadDetail(was.id, true);
+        if (request !== _hpState.actionRequest) return true;
+        const now = _hpState.detail;
+        _hpState.actionMessage = '';
+        if (_hpState.detailError || now?.id !== was.id) _hpState.actionError = 'Maybe not saved. Open this application again to check.';
+        else if (now.state_version === was.state_version) _hpState.actionError = 'Not saved. No answer came. Try again in a moment.';
+        else { _hpState.actionMessage = 'Saved. This is how the application stands now.'; await _hpLoadList(true); }
+        return true;
+    }
     async function _hpSetStatus(status) {
         const detail = _hpState.detail;
         if (!detail || _hpState.sending) return;
@@ -783,6 +796,7 @@ import { _svWait } from './133-core-loading-skeletons.js';
             await _hpLoadList(true);
         } catch (e) {
             if (request !== _hpState.actionRequest || (e && e.name === 'AbortError')) return;
+            if (await _hpLost(e, detail, request)) return;
             _hpState.actionError = _hpDisplayError(e && e.message, 'Could not update this application.');
             if (e && e.message === 'state_conflict') _hpLoadDetail(detail.id, true);
         } finally {
@@ -811,6 +825,7 @@ import { _svWait } from './133-core-loading-skeletons.js';
             await _hpLoadList(true);
         } catch (e) {
             if (request !== _hpState.actionRequest || (e && e.name === 'AbortError')) return;
+            if (await _hpLost(e, detail, request)) return;
             _hpState.actionError = _hpDisplayError(e && e.message, 'Could not queue the interview invitation.');
             if (e && e.message === 'state_conflict') _hpLoadDetail(detail.id, true);
         } finally {
@@ -840,6 +855,7 @@ import { _svWait } from './133-core-loading-skeletons.js';
             await _hpLoadList(true);
         } catch (e) {
             if (request !== _hpState.actionRequest || (e && e.name === 'AbortError')) return;
+            if (await _hpLost(e, detail, request)) return;
             _hpState.actionError = _hpDisplayError(e && e.message, 'Could not retry the interview invitation.');
             if (e && (e.message === 'state_conflict' || e.message === 'retry_not_available')) _hpLoadDetail(detail.id, true);
         } finally {
@@ -870,6 +886,7 @@ import { _svWait } from './133-core-loading-skeletons.js';
             await _hpLoadList(true);
         } catch (e) {
             if (request !== _hpState.actionRequest || (e && e.name === 'AbortError')) return;
+            if (await _hpLost(e, detail, request)) return;
             _hpState.actionError = (e && e.message === 'feature_disabled')
                 ? 'Practical test emails are not enabled yet.'
                 : _hpDisplayError(e && e.message, 'Could not queue the practical test.');
@@ -901,6 +918,7 @@ import { _svWait } from './133-core-loading-skeletons.js';
             await _hpLoadList(true);
         } catch (e) {
             if (request !== _hpState.actionRequest || (e && e.name === 'AbortError')) return;
+            if (await _hpLost(e, detail, request)) return;
             _hpState.actionError = (e && e.message === 'feature_disabled')
                 ? 'Practical test emails are not enabled yet.'
                 : _hpDisplayError(e && e.message, 'Could not retry the practical test.');
@@ -932,6 +950,7 @@ import { _svWait } from './133-core-loading-skeletons.js';
             await _hpLoadList(true);
         } catch (e) {
             if (request !== _hpState.actionRequest || (e && e.name === 'AbortError')) return;
+            if (await _hpLost(e, detail, request)) return;
             _hpState.actionError = _hpDisplayError(e && e.message, 'Could not record the practical test verdict.');
             if (e && e.message === 'state_conflict') _hpLoadDetail(detail.id, true);
         } finally {

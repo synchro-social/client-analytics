@@ -523,6 +523,7 @@ import { _kasperLoadReview, _kasperReviewInFlight } from './330-kasper-review-hi
                 : st.error === 'postforme_not_configured' ? 'The Post for Me key is not set on the server.'
                 : st.error === 'postforme_list_incomplete' ? 'Post for Me has more accounts than SyncView reads at once, so nothing was linked.'
                 : st.error === 'authority_not_syncview' ? 'Accounts can be linked once SyncView is the main copy of client details.'
+                : globalThis.svPhoneNew?.() && /^HTTP (0|5\d\d)$/.test(st.error) ? 'No answer came. Check again in a moment, nothing is linked twice.'
                 : 'Could not check (' + _calEsc(st.error) + '). Nothing was changed.';
             body = `<p class="ca-pfm-msg is-error" role="status">${why}</p>`;
         } else if (st.result) {
@@ -914,7 +915,7 @@ import { _kasperLoadReview, _kasperReviewInFlight } from './330-kasper-review-hi
         await _caLoadManagers();
         if (generation !== _caGeneration) return;
         _caState.pickerBusy = false;
-        if (typeof showToast === 'function') showToast(out.resp.status === 200 && out.json.ok ? 'The hand over is cancelled' : 'Could not cancel it. Try again.');
+        if (typeof showToast === 'function') showToast(out.resp.status === 200 && out.json.ok || globalThis.svPhoneNew?.() && !_caState.managersError && !(_caState.planned || []).some(p => p.status === 'waiting' && p.client_slug === slug) ? 'The hand over is cancelled' : 'Could not cancel it. Try again.');
         _caPaint();
     }
     function _caPlannedHtml(p) {

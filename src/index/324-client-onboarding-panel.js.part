@@ -393,6 +393,7 @@ import { _svWait } from './133-core-loading-skeletons.js';
         if (!_cbStep(key) || _cbState.busy) return;
         _cbState.open = { key, mode: mode === 'skip' ? 'skip' : 'done' };
         _cbState.notice = {};
+        _cbState.draft[key] ||= window.svpKept?.('step', _cbState.slug + '|' + key) || {};   // typed before the app was closed (480)
         _cbPaint();
         const el = document.getElementById((mode === 'skip' ? 'cbNote_' : 'cbEv_') + key);
         if (el && !(window.matchMedia && window.matchMedia('(max-width: 767px)').matches)) { try { el.focus(); } catch (e) {} }
@@ -405,6 +406,7 @@ import { _svWait } from './133-core-loading-skeletons.js';
     function _cbDraftInput(key, field, value) {
         const d = _cbState.draft[key] || (_cbState.draft[key] = {});
         d[field] = String(value == null ? '' : value);
+        window.svpKeep?.('step', _cbState.slug + '|' + key, Object.values(d).some(v => v.trim()) ? d : null);
     }
     function _cbSkipOptional(key) {
         const s = _cbStep(key);
@@ -448,6 +450,7 @@ import { _svWait } from './133-core-loading-skeletons.js';
         if (resp.status === 200 && json.ok) {
             _cbState.open = null;
             delete _cbState.draft[key];
+            window.svpKeep?.('step', slug + '|' + key, null);
             // Show the change now, then read the sections again so who and when come from the server.
             Object.assign(s, { status, evidence: fields.evidence || null, note: fields.note || null });
             if (json.result && json.result.updated_at) s.updated_at = json.result.updated_at;
@@ -457,6 +460,20 @@ import { _svWait } from './133-core-loading-skeletons.js';
             return;
         }
         const err = json.error || ('HTTP ' + resp.status);
+        // The new phone interface: no sure answer, or a version that moved by our own first try: the checklist says what is saved now.
+        if (globalThis.svPhoneNew?.() && (!resp.status || resp.status >= 500 || err === 'version_conflict')) {
+            _cbState.busy = key; _cbPaint();
+            const read = await _cbFetchChecklist(slug, generation);
+            if (_cbStale(generation, slug, out.ident)) return;
+            _cbState.busy = '';
+            const now = read && _cbStep(key), same = now && now.status === status && String(now.evidence || '') === String(fields.evidence || '') && String(now.note || '') === String(fields.note || '');
+            if (!read) _cbState.error = null;   // what is on the page stays
+            if (same) { _cbState.open = null; delete _cbState.draft[key]; window.svpKeep('step', slug + '|' + key, null); }
+            else _cbState.notice[key] = !read ? navigator.onLine === false ? 'Not saved. You have no internet.' : 'Maybe not saved. Tap the button again to check.'
+                : err === 'version_conflict' || now?.updated_at !== s.updated_at ? 'Someone else changed this step a moment ago. The latest is shown; check it and try again.' : 'Not saved. No answer came. Try again in a moment.';
+            _cbPaint();
+            return;
+        }
         if (err === 'version_conflict') {
             if (json.row && typeof json.row === 'object') Object.assign(s, json.row);
             _cbState.open = null;
