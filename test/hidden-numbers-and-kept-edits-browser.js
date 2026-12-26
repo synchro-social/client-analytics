@@ -50,6 +50,7 @@ async function open(browser, analytics) {
       if (body.action === 'list_managers') return reply({ ok: true, managers: [{ slug: 'one', name: 'Manager One' }], assignments: {} });
       if (body.action !== 'update_client_profile') return reply({ ok: true, edits: [], manager_moves: [] });
       st.saves.push(body.changes);
+      if (st.hold) await st.hold;
       Object.assign(st.row, body.changes, { updated_at: '2026-09-26T06:00:00Z' });
       return reply({ ok: true, native: true, row: st.row });
     }
@@ -133,6 +134,20 @@ async function open(browser, analytics) {
       await clients();
       await page.evaluate(s => _caSelect(s), SLUG);
       ok(await page.locator('.ca-edit-btn').count() === 1 && st.saves.length === 1, '3: Discard drops them for good and saves nothing');
+      // A slow save, left and come back to, with more typed before it answers: only what it carried is let go.
+      let answer; st.hold = new Promise(done => { answer = done; });
+      await page.click('.ca-edit-btn');
+      await page.fill(email, 'in-the-save@example.invalid');
+      await page.click('.ca-save');
+      page.once('dialog', d => d.accept());   // leaving asks first
+      await page.evaluate(s => { _caSelect(''); _caSelect(s); }, SLUG);
+      await page.fill(words, 'typed after the save');
+      answer(); st.hold = null;
+      await page.waitForFunction(() => [...document.querySelectorAll('body *')].some(e => !e.children.length && e.textContent.trim() === 'Saved'), null, { timeout: 5000 });
+      await clients();
+      await page.evaluate(s => _caSelect(s), SLUG);
+      ok(await page.locator(words).count() === 1 && await page.inputValue(words) === 'typed after the save', '3: words typed while an older save was on its way are still kept after it');
+      await page.click('[data-sv-draft-discard]');
     }
 
     // ── 4 Post ──
