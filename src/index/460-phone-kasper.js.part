@@ -13,7 +13,7 @@ import { _calHasMedia, _calNoteAuthorName, _calOpenCommentCount, _calResolveDest
 import { _isClientLink } from './260-production-refresh-boot.js';
 import { _sxrCommentsFor, _sxrMsgIsTweak } from './280-samples-cards-notes.js';
 import { _sxrKasperAddCommentComp, _sxrKasperApproveAfterTweaksComp, _sxrKasperApproveComp, _sxrKasperClose, _sxrKasperDismiss, _sxrKasperLoadQueue, _sxrKasperReadFresh, _sxrKasperRequestTweakComp, _sxrKasperSendUrgentSlack, _sxrKasperState, _sxrKasperUndecidedComps, _writeUiResumeSourceRepairs } from './290-samples-writes-review.js';
-import { KASPER_FRESH_COLUMNS, _kasperFreshDrawn, _kasperPaintReview, _kasperPersistPost, _kasperReloadReview, _kasperSamplesMerged, _kasperState, _kasperTakeServer } from './305-core-kasper-shared.js';
+import { KASPER_FRESH_COLUMNS, _kasperFreshDrawn, _kasperPaintReview, _kasperReloadReview, _kasperSamplesMerged, _kasperState } from './305-core-kasper-shared.js';
 import { KASPER_UNDO_LANDS_MS, _kasperNotTheirs, _kasperPartSame, _kasperPartSeen, _kasperPressDone, _kasperPressKeep, _kasperPressWrite, _kasperScrapWaits } from './306-core-kasper-presses.js';
 import { svpAll, svpAsk, svpEsc, svpGo, svpHead, svpHere, svpIcon, svpIso, svpMove, svpOn, svpOne, svpPage, svpPicIn, svpPost, svpRoot, svpSay, svpSheet, svpTag, svpToDo, svpToastAt, svpView, svpWhen } from './410-phone-base.js';
 import { SVP_ROOM_YES, svpHearSave, svpNoRoom, svpRoom, svpRoomFor } from './413-phone-unsaved.js';
@@ -65,14 +65,12 @@ import { svpChanged, svpReview } from './455-phone-review.js';
 
     /* ---- one post of his queue, as the card wants it ---- */
     const _SVP_KON = ['Client Approval', 'Approved', 'Scheduled', 'Posted'];
-    // His words arrived and the status did not (_svpKHalfSay): the part still waits for him, whatever the page has tried.
-    const _svpKOpen = (it, c) => !it._sxr && !!it._errors?.[c] && !it._saving?.[c] && it.post[c + '_status'] === 'Tweaks Needed' && it.post._patchBase?.[c + '_status'] === 'Kasper Approval';
     function _svpKParts(it, sent) {
         const p = it.post, id = svpKId(it), had = _svpK.had[id] || (_svpK.had[id] = new Set());
         const comps = it._sxr ? ['video', 'graphic'] : _calComponentsFor(p), on = it._sxr ? comps : _kasperPanelComps(p);
         const after = new Set(String(p.kasper_approved_after_tweaks || '').split(',').map(s => s.trim()));
         return comps.map(c => {
-            const s = _calNormStatus((_svpKOpen(it, c) ? p._patchBase : p)[c + '_status'] || ''), asked = s === 'Tweaks Needed', his = on.includes(c) || had.has(c);
+            const s = _calNormStatus(p[c + '_status'] || ''), asked = s === 'Tweaks Needed', his = on.includes(c) || had.has(c);
             const ready = it._sxr ? _calCompLinked(p, c) || c === 'video' : _kasperCompReviewable(p, c);
             const st = s === 'Kasper Approval' ? his || !ready ? ready ? 'wait' : 'none' : '' : asked ? after.has(c) ? 'ok' : 'chg' : _SVP_KON.includes(s) ? 'ok' : '';
             if (!st) return null;
@@ -250,35 +248,23 @@ import { svpChanged, svpReview } from './455-phone-review.js';
         if (item) window._kasperBackInList?.({ item, idx: -1, entry: { id } });
         return _svpKFind(id);
     }
-    // The status that did not get through with his words: once more, and only that.
-    // The card is looked at first, as before every later try: somebody else's answer stays.
+    const _svpKShort = p => { const name = svpName(p); return name.length > 40 ? name.slice(0, 36).trim() + '\u2026' : name; };
+    /* Of a change only the words got through (330 press.half): said, with Try again, which is the same press once more; the card
+       is looked at first and somebody else's answer stays. The same words tell how a try ended, here or at a new opening. */
+    function _svpKHalfSay(press) {
+        const c = press.comps[0], id = String(press.pid), of = _svpK.rv?.id === id ? '' : ': ' + _svpKShort((press.item || _svpKFind(id))?.post || press);
+        if (press.half === 'status') return svpSay('Your words reached the editor, the status is not saved' + of, 'Try again', () => { if (!_svpKBusy(id, c) && !_kasperNotTheirs(press)) _svpKRun(id, window._kasperTryAgain(press)); }, 20000);
+        _kasperReloadReview();
+        svpSay((press.half === 'moved' ? _svpKHalfMoved(c) : press.half === 'gone' ? 'Your words reached the editor. This post is not there any more' : press.half ? 'You answered this again since' : 'Saved') + of);
+    }
     const _svpKHalfMoved = c => `Your words reached the editor. Someone else just changed the ${COMP_LABELS[c].toLowerCase()}`;
-    const _svpKHalfSay = (id, c, press) => svpSay('Your words reached the editor, the status is not saved', 'Try again', () => _svpKRun(id, (async () => {
-        const pid = _svpKPid(id), key = c + '_status', it = _svpKFind(id), open = !!it && _svpKOpen(it, c);
-        if (_svpKBusy(id, c) || _kasperNotTheirs(press)) return;           // answered anew since, or not his any more
-        if (open) { it._saving[c] = true; _svpKPaint(); }
-        let now = null, bad = null;
-        try {
-            now = await window._kasperReadOne(press.slug || press.item.slug, pid);
-            const at = now?.post[key], fits = now && (press.seen ? _kasperPartSame(press, c, now.post) : at === 'Kasper Approval');
-            if (at !== 'Tweaks Needed') {
-                if (!fits) bad = 'moved';
-                else {
-                    // The list was read again meanwhile: the status goes on the card as it is now.
-                    const card = open ? it : now;
-                    if (!open) { card._saving[c] = true; card.post[key] = 'Tweaks Needed'; }
-                    await _kasperPersistPost(card, { comps: [c], owner: press.owner, answered: { [c]: at } });
-                }
-            }
-        } catch (e) { bad = e?._kasperConflict && !e._kasperConflict.unchecked ? 'moved' : 'again'; }
-        if (open) { it._saving[c] = false; if (bad !== 'again') it._errors[c] = null; if (bad === 'moved' && now) _kasperTakeServer(it, now.post); }
-        if (bad === 'again') _svpKHalfSay(id, c, press);
-        else {
-            window._kasperAckAlert(pid); _kasperReloadReview();
-            svpSay(!bad ? 'Saved' : now ? _svpKHalfMoved(c) : 'Your words reached the editor. This post is not there any more');
-        }
-        _svpKPaint();
-    })()), 20000);
+    window.svpHear.push((kind, d) => {
+        if (kind === 'half') _svpKHalfSay(d);
+        // A scrap that was refused: he stays where he is, and may go to it.
+        else if (kind === 'unscrapped') svpSay(`\u201c${_svpKShort(d.post)}\u201d was not scrapped. ${d.why}`.trim(), _svpK.rv?.id && _svpKFind(d.post.id) ? 'Show' : '', () => _svpKFind(d.post.id) && _svpK.rv?.go(d.post.id), 12000);
+        else return false;
+        return true;
+    });
     /* The post left his list while he wrote. His words can still go to the team as a note on it, which changes no status; or he
        opens the post, with the words copied. Archived, or a sample: he can take them along. */
     const _svpKCopy = (words, wait = 0) => { const say = x => setTimeout(svpSay, wait, x), no = () => say('Not copied. Your words are kept'); try { navigator.clipboard.writeText(words).then(() => say('Your words are copied'), no); } catch (e) { no(); } };
@@ -333,7 +319,7 @@ import { svpChanged, svpReview } from './455-phone-review.js';
             const went = on && await window._kasperRequestTweakComp(pid, c, !!tick, { kept: press });
             if (!on) _kasperPressDone(press);
             const why = on ? _svpKDone(id, [c]) : _svpKMoved(c), now = _svpKFind(id);
-            if (press.half) return press.half === 'moved' ? { calm: _svpKHalfMoved(c) } : { why: why || 'The status is not saved yet.', tell: () => _svpKHalfSay(id, c, press) };
+            if (press.half) return press.half === 'moved' ? { calm: _svpKHalfMoved(c) } : { why: why || 'The status is not saved yet.', tell: () => _svpKHalfSay(press) };
             if (now?._drafts) now._drafts[c] = '';                             // the box here keeps them; a filled one on the item is only in the way
             if (went && !why && _calNormStatus(now?.post[c + '_status'] || 'Tweaks Needed') === 'Tweaks Needed') return said();
             _svpKBack(key, text, round, pid);
@@ -405,7 +391,7 @@ import { svpChanged, svpReview } from './455-phone-review.js';
     function _svpKMore(id, c, sent) {
         const it = _svpKFind(id), pid = _svpKPid(id);
         if (!it) return;
-        const p = it.post, open = it._sxr || sent ? [] : _kasperUndecidedComps(p).filter(x => !_calReviewBlockReason(p, x, 'Client Approval'));
+        const p = it.post, open = it._sxr || sent || _svpKTrial(it) ? [] : _kasperUndecidedComps(p).filter(x => !_calReviewBlockReason(p, x, 'Client Approval'));
         const rows = [
             open.length > 1 && !svFnRound(pid).length && ['all', 'check', open.length === 2 ? 'Approve both parts' : `Approve all ${open.length} parts`],
             ['cal', 'cal', 'Open the post'],
@@ -430,10 +416,10 @@ import { svpChanged, svpReview } from './455-phone-review.js';
                         if (_svpKChecking()) return svpSay('One moment, checking what changed. Then press it again.');
                         const back = it._sxr ? null : window._kasperCloseUndo(pid), again = _svpK.rv?.drop(id);
                         if (it._sxr) _sxrKasperClose(pid); else window._kasperClose(pid);
-                        svpSay('Closed until someone writes on it or sends you a part.', back ? 'Undo' : '', back && (() => { back(); again?.(); }), 7000);
+                        svpSay('Closed until someone writes on it or sends you a part.', back ? 'Undo' : '', back && (() => { back(); again?.(true); }), 7000);
                     } else if (m === 'scrap') svpAsk({ title: 'Scrap this clip?', text: 'Every part is marked N/A and the post leaves the calendar. The team sees that you scrapped it. This cannot be undone.', yes: 'Scrap it', no: 'Keep it', post: p, act: async () => {
                         if (_svpKChecking()) return svpSay('One moment, checking what changed. Then press it again.');
-                        const press = window._kasperScrapKeep(pid);         // down at once: it is done also when he closes the app now
+                        const press = window._kasperScrapKeep(pid, it);     // down at once: it is done also when he closes the app now. `it`: his approval may have taken it off the list while he read
                         const back = _svpK.rv?.drop(id), late = () => setTimeout(() => svpSay(navigator.onLine === false ? 'No internet. That clip is scrapped when you are back online' : 'That clip is not scrapped yet. It goes by itself', '', null, 5000), navigator.onLine === false ? 500 : 5000);
                         const say = late();
                         while (_svpK.run.has(id)) await _svpK.run.get(id).catch(() => {});   // a change goes first; an approval that is not out yet stays here (330)
@@ -528,7 +514,7 @@ import { svpChanged, svpReview } from './455-phone-review.js';
         const groups = new Map();
         L.mine.forEach(it => { const c = it.client || it.post.client || ''; groups.set(c, (groups.get(c) || []).concat(it)); });
         const alerts = Object.values(S.saveAlerts || {}).filter(Boolean), gaps = (S.unloaded || []).length || S.error || _sxrKasperState.error;
-        const tell = [...alerts.map(a => `<div class="svp-kbad"><b>Not saved: ${svpEsc(a.name)}</b><p>${svpEsc([a.kind === 'conflict' ? svpPlain(String(a.text).split(' Your words: ')[0].replace(/^Not saved: (.)/, (m, x) => x.toUpperCase())) : _svpKStuck(a.text).replace('Not saved. ', '') || 'Your answer did not go through. Open the post and press again.', ...(a.words || []).map(w => 'Your words: ' + w)].join(' '))}</p><div><button type="button" data-k="again" data-pid="${svpEsc(a.pid)}">Show the latest</button><button type="button" data-k="ok" data-pid="${svpEsc(a.pid)}">OK</button></div></div>`),
+        const tell = [...alerts.map(a => `<div class="svp-kbad"><b>Not saved: ${svpEsc(a.name)}</b><p>${svpEsc([a.kind === 'conflict' ? svpPlain(String(a.text).split(' Your words: ')[0].replace(/^Not saved: (.)/, (m, x) => x.toUpperCase())) : _svpKStuck(a.text).replace('Not saved. ', '') || Object.values(_svpKFind(a.pid)?._errors || {}).map(svpPlain).find(x => /^Your words/.test(x)) || 'Your answer did not go through. Open the post and press again.', ...(a.words || []).map(w => 'Your words: ' + w)].join(' '))}</p><div><button type="button" data-k="again" data-pid="${svpEsc(a.pid)}">Show the latest</button><button type="button" data-k="ok" data-pid="${svpEsc(a.pid)}">OK</button></div></div>`),
             gaps ? `<div class="svp-kbad"><b>${all ? 'Some posts did not open' : 'Your list did not open'}</b><p>${navigator.onLine === false ? 'You have no internet.' : 'Check your internet, then try again.'}</p><div><button type="button" data-k="load">Try again</button></div></div>` : ''];
         // One string per line of the list, so only a line that changed is touched. Under an open review nothing is: closing it paints.
         const html = _svpK.rv ? null : [...tell, !known && (all || ready) ? '<h1><span class="svp-skel" style="width:62%;height:1.2em"></span></h1>' : all ? `<h1>${all === 1 ? '1 post' : all + ' posts'} waiting${_svpKMe() ? ' for you' : ''}</h1>` : ready && !S.loading && !gaps ? `<div class="svp-say"><b>All done</b>Nothing is waiting for ${_svpKWho()}.</div>` : '',

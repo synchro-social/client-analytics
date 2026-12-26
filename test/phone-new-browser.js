@@ -40,7 +40,8 @@
  *   - work that went out by itself after a lost line is never made twice by pressing again, and its form has ended;
  *   - a browser without checkVisibility (Safari before 17.4) runs without page errors and sends one Sales intake for one press;
  *   - Scrap is kept from the press on and an approval from just before it stays here, and Try again on a half saved change
- *     leaves a teammate's newer answer alone;
+ *     leaves a teammate's newer answer alone; Scrap wins over his own answers, half saved or just landed,
+ *     and never over a teammate's, and a refused status is never shown as done, also after closing;
  *   - ?phone=old goes back to the page as it was, with its cards drawn; no page errors.
  */
 const fs = require('fs'), path = require('path');
@@ -1499,20 +1500,52 @@ function ok(c, m) { if (!c) { failures.push(m); console.error('FAIL  ' + m); } e
     });
     ok(order === 'true,stays,scrap', `Scrap is written down at the press, and an approval from just before it does not reach the client any more, also after closing (${order})`);
     const again = await p.evaluate(async () => {
-      const was = [_kasperReadOne, _kasperPersistPost], seen = { status: 'Kasper Approval', since: '', shows: '' }, out = [], says = () => document.querySelector('.sv-toast');
+      const was = [_kasperReadOne, _kasperPersistPost, _calPostLinearComment], out = [], says = () => [...document.querySelectorAll('.sv-toast')].pop();
       try {
+        _calPostLinearComment = async () => ({ native_committed: true });
         for (const theirs of ['Approved', 'Kasper Approval']) {
           const post = { ...calState.posts[0], id: 'half1', video_status: theirs }; let saved = 0;
           _kasperReadOne = async () => ({ slug: 'x', client: 'x', post: { ...post }, _saving: {}, _errors: {} }); _kasperPersistPost = async () => { saved++; };
           document.querySelectorAll('.sv-toast').forEach((x) => x.remove());
-          const press = { act: 'change', pid: 'half1', slug: 'x', comps: ['video'], owner: _writeUiPrincipalKey(), item: { slug: 'x' }, seen: { video: _kasperPartSeen({ ...post, video_status: 'Kasper Approval' }, 'video') } };
-          _svpKHalfSay('half1', 'video', press); says().querySelector('button').click(); await new Promise((r) => setTimeout(r, 700));
-          out.push(saved, /Someone else just changed the video/.test(document.body.innerText) ? 'moved' : /Saved/.test(document.body.innerText) ? 'saved' : 'nothing');
+          const press = _kasperPressKeep({ act: 'change', pid: 'half1', slug: 'x', client: 'x', name: 'x', comps: ['video'], note: { id: 'half1n', body: 'Bigger' }, seen: { video: _kasperPartSeen({ ...post, video_status: 'Kasper Approval' }, 'video') } });
+          press.half = 'status'; _kasperPressDone(press);
+          _svpKHalfSay(press); says().querySelector('button').click(); await new Promise((r) => setTimeout(r, 700));
+          out.push(saved, /Someone else just changed the video/.test(document.body.innerText) ? 'moved' : /Saved/.test(document.body.innerText) ? 'saved' : 'nothing', Object.values({ ...localStorage }).some((v) => v.includes('half1n')) ? 'kept' : 'over');
         }
         return out.join();
-      } finally { [_kasperReadOne, _kasperPersistPost] = was; }
+      } finally { [_kasperReadOne, _kasperPersistPost, _calPostLinearComment] = was; }
     });
-    ok(again === '0,moved,1,saved', `Try again on a half saved change leaves a teammate's newer answer alone and says so (${again})`);
+    ok(again === '0,moved,over,1,saved,over', `Try again on a half saved change leaves a teammate's newer answer alone and says so (${again})`);
+    // What the server has, what he did, what somebody else did.
+    const whose = await p.evaluate(async () => {
+      const was = [_kasperReadOne, _kasperPersistPost, _calPostLinearComment, _calCompLinked], out = [], K = 'Kasper Approval', C = 'Client Approval';
+      const make = (id) => { const post = { ...calState.posts[0], id, asset_url: 'https://x.test/a', thumbnail_url: 'https://x.test/b', caption: 'Words', video_status: K, graphic_status: K, caption_status: K }; post._patchBase = _kasperPatchSnapshot(post); return { slug: 'x', client: 'x', post, _saving: {}, _errors: {} }; };
+      const scrapAs = async (it, server) => {          // which of these statuses of the video the scrap takes for nobody else's, in its look and in its save
+        let sent = null; _kasperReadOne = async () => ({ post: { ...it.post, ...server } }); _kasperPersistPost = async (x, how) => { sent = how.answered; };
+        const press = window._kasperScrapKeep(it.post.id, it), done = await _kasperScrapClip(it.post.id, press);
+        return done + ':' + (sent ? sent.video.includes(server.video_status) : 'none');
+      };
+      try {
+        _calCompLinked = () => true; _calPostLinearComment = async () => ({ native_committed: true });
+        // All approved, stopped by the scrap when only the video was in.
+        const all = make('whose1'); _kasperState.items.push(all);
+        _kasperPersistPost = async () => { throw Object.assign(new Error('scrapped'), { _kasperScrapped: true, _kasperPushed: { video_status: C } }); };
+        await _kasperApproveComp('whose1', ['video', 'graphic'], 'client');
+        out.push([all.post.video_status, all.post._patchBase.video_status, all.post.graphic_status].join('/') === [C, C, K].join('/'), await scrapAs(all, { video_status: C }));
+        // The approval took the post off his list while he read the question.
+        const gone = make('whose2'); gone.post.video_status = gone.post._patchBase.video_status = C;
+        out.push(await scrapAs(gone, { video_status: C }), await scrapAs(Object.assign(make('whose3')), { video_status: 'Approved' }));
+        // His words arrived, the status was refused: the part is where the server has it, the change is kept for the next opening, and he can scrap.
+        const half = make('whose4'); _kasperState.items.push(half);
+        _kasperPersistPost = async () => { throw Object.assign(new Error('no'), { status: 409, _kasperStatusUncommitted: true }); };
+        const change = window._kasperKeepNote(half, 'video', 'Bigger', { change: true });
+        await _kasperRequestTweakComp('whose4', 'video', false, { kept: change });
+        const key = Object.keys(localStorage).find((k) => k.endsWith(change.id)), left = async (page) => { if (!key) return 'not kept'; localStorage[key] = JSON.stringify({ ...JSON.parse(localStorage[key]), page }); return (await _kasperPressesLeft()).some((x) => x.id === change.id); }, mine = change.page;
+        out.push(half.post.video_status === K, !!half._errors.video, await left('gone'), await left(mine), await scrapAs(half, { video_status: K }), key in localStorage);
+        return out.join();
+      } finally { [_kasperReadOne, _kasperPersistPost, _calPostLinearComment, _calCompLinked] = was; _kasperState.items = _kasperState.items.filter((x) => !/^whose/.test(x.post.id)); _kasperState.saveAlerts = {}; }
+    });
+    ok(whose === 'true,true:true,true:true,false:none,true,true,true,false,true:true,false', `Scrap wins over his own answers, half saved or just landed, and never over somebody else's; a refused status is not shown as done and is sent at the next opening (${whose})`);
     await p.close();
   }
   // Submit work sent by itself after a lost line is never made a second time by pressing again, and the form it came from has ended.
