@@ -54,7 +54,7 @@ Roles used below: **Admin** (Kasper and the owner), **SMM** (social media manage
 
 - Every staff page is covered by a sign-in screen until you sign in. Client links and the onboarding forms do not ask for it.
 - **Staff sign in** card: pick **Your name** from the team list, type your **Role key** (the eye button shows or hides it), press **Continue**. A wrong key says "That role key does not match the selected name."
-- **Sign in with Google** (while the `staff_google_sign_in` switch is on for you): choose your work Google account and you are in, under your own name. **Use a role key or an emergency code** opens the two fields; an emergency code works without choosing a name and without Google. An account that is not on the team list is told so.
+- **Sign in with Google** (on for the whole team since 25 Dec 2026, switch `staff_google_sign_in`): choose your work Google account and you are in, under your own name. **Use a role key or an emergency code** opens the two fields; an emergency code works without choosing a name and without Google. An account that is not on the team list is told so.
 - Your role (Admin, SMM or Creative) comes from the key or from the team list, and decides what you can do. The key stays saved on that device ("Verified on this device"), so you only sign in once per browser.
 - When a page needs a higher role you get a plain message, for example "Work-day planning requires an Admin or SMM account." Sign out and sign in with the right account.
 
@@ -65,8 +65,8 @@ Roles used below: **Admin** (Kasper and the owner), **SMM** (social media manage
 - **Time Off**: your leave page (shown while the `pto_v1` switch is on; it is on).
 - **Onboarding**: the onboarding forms inbox (Admin, SMM, Creative).
 - **Client Credentials**: the client logins vault (Admin, SMM).
-- **Sign in with Google**: moves you from the role key to your own Google account (only while you use a role key and the switch is on for you).
-- **Emergency codes** (Admin, signed in with Google): make a code that signs one person in when Google does not work, see who has one, and cancel it. A code is shown once. Cancelling it also signs out whoever used it.
+- **Sign in with Google**: moves you from the role key to your own Google account (only while you use a role key and the switch is on). On a phone it is in **More** (the three dots), above **Sign out**.
+- **Emergency codes** (Admin, signed in with Google): make a code that signs one person in when Google does not work, see who has one, and cancel it. A code is shown once. Cancelling it also signs out whoever used it. On a phone it is in **More**, above **Sign out**.
 - **Dark mode** on/off, and **Original status colors** (use the classic workflow colour palette). Both are remembered per browser.
 - **Messages** sits beside the menu as its own button, for Admin and SMM only (editors have no inbox).
 
