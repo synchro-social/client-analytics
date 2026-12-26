@@ -1679,6 +1679,14 @@
       "ci": "representative"
     },
     {
+      "file": "back-after-days-browser.js",
+      "route": "isolated_browser",
+      "required_for_release": true,
+      "required_inputs": "Installed repository Playwright and Chromium; every backend call answered locally, no hosted credentials and no live data. Opens Today, Calendar, Workload, Time Off and a client link on a pinned day with invented people, moves the page's clock three weeks on without a reload, and checks that each one shows the new day.",
+      "reproduce": "node test/back-after-days-browser.js (after repository Playwright/Chromium setup; CHROME_PATH=<chrome> to use an installed Chrome)",
+      "ci": "representative"
+    },
+    {
       "file": "who-has-it-browser.js",
       "route": "isolated_browser",
       "required_for_release": true,
