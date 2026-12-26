@@ -45,7 +45,7 @@ import { _svLoadingSkeletonHtml } from './133-core-loading-skeletons.js';
     const CRM_LEAD_TYPES = [['dream100', 'Dream 100'], ['ad_lead', 'Ad lead'], ['past_call', 'Past call'], ['email', 'Email list'], ['referral', 'Referral']];
     const CRM_LOST_REASONS = [['price', 'Price'], ['trust', 'Trust'], ['timing', 'Timing'], ['budget', 'Budget'], ['no_show', 'No-show']];
     const CRM_OUTCOMES = [['won', 'Won'], ['lost', 'Lost'], ['follow_up', 'Follow-up'], ['pending', 'Pending']];
-    const CRM_TYPE_HINTS = { dream100: 'Someone we picked to reach out to', ad_lead: 'Filled in the form on an ad', past_call: 'Had a call with Kasper before', email: 'On our email list', referral: 'Came to us by word of mouth' };
+    const CRM_TYPE_HINTS = { dream100: 'Someone we picked to reach out to', ad_lead: 'Came in from one of our ads', past_call: 'Had a call with Kasper before', email: 'On our email list', referral: 'Came to us by word of mouth' };
     const CRM_TABS = [['today', 'Today'], ['pipeline', 'Leads'], ['ads', 'Ads'], ['report', 'Report']];
     const CRM_PAGE_NAMES = { clients: 'Clients', today: 'Today', pipeline: 'Leads', ads: 'Ads', report: 'Report', sequences: 'Automations', seq: 'Automations' };
     const CRM_CHANNELS = { sms: 'Text', email: 'Email', 'email+sms': 'Email and text', 'sms+email': 'Text and email', telegram: 'Telegram', meta_event: 'Meta event', none: 'None' };
@@ -2472,7 +2472,7 @@ import { _svLoadingSkeletonHtml } from './133-core-loading-skeletons.js';
             : 'People who came in since ' + _crmAdDate(per[on].from + 'T12:00:00') + ', and how far they got.' + (undated ? ' ' + undated + (undated === 1 ? ' person' : ' people') + ' with no known date ' + (undated === 1 ? 'is' : 'are') + ' only in All time.' : '');
         const tot = rows.reduce((a, r) => ({ people: a.people + r.people, form: a.form + (r.form || 0), booked: a.booked + r.booked, showed: a.showed + r.showed, won: a.won + r.won }), { people: 0, form: 0, booked: 0, showed: 0, won: 0 });
         // Stages left to right, each with its own colour; Total sits last.
-        const cols = [['form', 'Filled in the form', 'auto', 'filled in the form', 'Sent the form, or came from an ad form'], ['booked', 'Booked', 'leads', 'booked a call', 'Booked a call at some point'], ['showed', 'Showed up', 'today', 'had a call', 'Had at least one call'], ['won', 'Became a client', 'report', 'became a client', 'Sent back the onboarding form, or was marked as won']];
+        const cols = [['form', 'Started a form', 'auto', 'started a form', 'Started our form or came in from an ad. Not everyone finished it'], ['booked', 'Booked', 'leads', 'booked a call or became a client', 'Booked a call at some point, also when it was cancelled. Everyone who became a client counts'], ['showed', 'Showed up', 'today', 'had a call or became a client', 'Had at least one call. Everyone who became a client counts, also when their call is not on record'], ['won', 'Became a client', 'report', 'became a client', 'Sent back the onboarding form, or was marked as won']];
         const cell = (n, of, c) => '<td class="crm-num crm-rep-' + c[2] + '"' + (n && of ? ' data-tip="' + _calEscAttr(_crmPct(n, of) + ' of the people from here ' + c[3]) + '"' : '') + '>' + (n ? n : '') + '</td>';
         const line = r => cols.map(c => cell(r[c[0]] || 0, r.people, c)).join('') + '<td class="crm-num crm-rep-total">' + r.people + '</td>';
         const dupes = (_crmState.dupes || []).filter(g => g.length > 1);

@@ -413,6 +413,7 @@ says it could not check it.
 
 ## Round 4 (28 Oct 2026)
 
+- What the Report's columns mean: "Started a form" is anyone who started our form or came in from an ad, finished or not. "Booked" and "Showed up" also count everyone who signed, because many older calls were never recorded. Someone in Leads twice, once as a client, counts once (`clientTwins`), so the total is the same as in Leads.
 - People tagged `not-a-lead` (staff, test and made-up rows) are left out of the Pipeline, Today, Report and the duplicate check. They stay in the table with their history.
 - "Nurture" is now called "Gone quiet". Stage names and lead types explain themselves on hover.
 - A lead with no typed next step shows a greyed suggestion from its stage.

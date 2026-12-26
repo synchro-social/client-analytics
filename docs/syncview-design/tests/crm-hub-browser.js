@@ -124,7 +124,7 @@ async function run(browser, origin, viewport, on) {
   await page.locator('[data-hub-range="0"]').click(); await page.waitForTimeout(550);
   await move(0.42, 40);
   if (!arg('data')) expect(/No record/.test(await top()), label + ': before the records start it says so, never $0');
-  const dayUnder = async () => { const m = /clients on (.+)/.exec(await top()); return m ? Date.parse(m[1] + (/,/.test(m[1]) ? '' : ', ' + D.today.slice(0, 4)) + ' UTC') / 864e5 : null; };
+  const dayUnder = async () => { const m = /clients (?:on|around) (.+)/.exec(await top()); return m ? Date.parse(m[1] + (/,/.test(m[1]) ? '' : ', ' + D.today.slice(0, 4)) + ' UTC') / 864e5 : null; };
   const shown = async () => { await move(0.95, 40); const b = await dayUnder(); await move(0.42, 40); return b - await dayUnder(); };
 
   if (!phone) {
@@ -175,7 +175,7 @@ async function run(browser, origin, viewport, on) {
     // The top numbers are the picked manager's.
     await page.mouse.move(2, 2); await page.waitForTimeout(120); await shoot('manager');
     expect(/^10\nclients with Manager One/.test(await top()), label + ': the top numbers are the picked manager\u2019s (' + (await top()).replace(/\n/g, ' ') + ')');
-    await move(0.6, 60); expect(/of Manager One\u2019s clients on /.test(await top()), label + ': and say whose they are on an earlier day');
+    await move(0.6, 60); expect(/of Manager One\u2019s clients (on|around) /.test(await top()), label + ': and say whose they are on an earlier day');
     await page.locator('[data-hub-manager]').first().click(); await page.mouse.move(2, 2); await page.waitForTimeout(120);
     expect(/^20\nclients\n/.test(await top()), label + ': letting go of the manager brings everybody back');
     // Another number closes the list; so does Escape.
