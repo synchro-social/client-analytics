@@ -2368,7 +2368,7 @@ import { _kasperResolveSubtab, _kasperState } from './305-core-kasper-shared.js'
                             dataPromise.catch(err => console.warn('[SyncView] background fetchAll failed', err));
                             return;
                         }
-                        if (key) _kasperState.tab = key;
+                        if (key) _kasperState.tab = _kasperState.addressTab = key;
                     }
                     navTo('kasper', false);
                 } else if (hashRaw === 'time-off') {
@@ -2495,7 +2495,7 @@ import { _kasperResolveSubtab, _kasperState } from './305-core-kasper-shared.js'
             if(hash.startsWith('kasper/') && _kasperUnlocked){
                 const sub=hash.slice('kasper/'.length);
                 const key=await _bootKasperSubtab(sub); if(!_bootOwnsNav())return;
-                if(key) _kasperState.tab=key;
+                if(key) _kasperState.tab=_kasperState.addressTab=key;
                 navTo('kasper',false);return;
             }
             if(hash.startsWith('calendar/')){

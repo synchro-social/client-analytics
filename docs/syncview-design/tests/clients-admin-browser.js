@@ -254,6 +254,17 @@ const measure = page => page.evaluate(() => {
       if ((await p.$eval('.ca-detail-head h3', h => h.innerText).catch(() => '')) !== 'Blake Sample') failures.push(`${label}: Enter did not open the highlighted client`);
       if (!(await p.$eval('#caSearchPop', x => x.hidden)) || (await p.inputValue('#caSearch')) !== '') failures.push(`${label}: opening a client did not clear and close the search`);
 
+      // Back on the first screen, the clients opened last sit in the middle under their label, like the rest of it.
+      const row = await p.evaluate(() => {
+        const was = _caState.selected; _caState.selected = null; _caPaint();
+        const box = document.querySelector('.ca-recent'), chips = box ? [...box.querySelectorAll('.ca-chip')].map(c => c.getBoundingClientRect()) : [];
+        const b = box && box.getBoundingClientRect();
+        const out = chips.length ? { n: chips.length, left: Math.min(...chips.map(c => c.left)) - b.left, right: b.right - Math.max(...chips.map(c => c.right)) } : { n: 0 };
+        _caState.selected = was; _caPaint();
+        return out;
+      });
+      if (!row.n || (!phone && Math.abs(row.left - row.right) > 2)) failures.push(`${label}: the clients opened last are not in the middle (${JSON.stringify(row)})`);
+
       // All clients: closed by default, archived hidden until asked, picks and closes.
       await p.click('#caAllBtn');
       const listed = await p.$$eval('#caDrop .ca-row', x => x.length);
