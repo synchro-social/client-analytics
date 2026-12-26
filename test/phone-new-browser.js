@@ -1666,6 +1666,35 @@ function ok(c, m) { if (!c) { failures.push(m); console.error('FAIL  ' + m); } e
     });
     const [g, c] = ['graphic', 'caption'].map((x) => x + '<Client Approval>Kasper Approval');
     ok(undo === `video<Client Approval>Kasper Approval+${g}+${c},Kasper Approval,undone,${g}+${c},Tweaks Needed,told`, `Undo of an approval leaves the client's newer answer alone, takes back the rest and says so (${undo})`);
+    // Undo on a sample. Its two saves go one after the other: an answer that lands in between, or just as the second one goes, stays (the server refuses
+    // a save made on an older time with an answer 200, as sample-review-upsert does), and "undone" is said only when the server has it.
+    const undoS = await p.evaluate(async () => {
+      const was = [_sxrKasperReadFresh, _sxrPressReadSample, _sxrUpsertFetch, _sxrPushStatusToLinear, _writeUiResumeSourceRepairs], K = 'Kasper Approval', C = 'Client Approval', out = [];
+      try {
+        for (const how of ['plain', 'between', 'late', 'refused']) {
+          const row = { id: 'undo2', client: 'x', name: 'x', status: C, video_status: C, graphic_status: C, updated_at: '2027-03-01T10:00:00.000Z' }, work = []; let n = 0;
+          const put = (o) => Object.assign(row, o, { updated_at: '2027-03-01T10:00:0' + ++n + '.000Z' }), client = () => put({ video_status: 'Approved', client_video_approved_at: 'x' });
+          _sxrKasperReadFresh = _sxrPressReadSample = async () => ({ ...row });
+          _sxrPushStatusToLinear = async (url, status, o) => { work.push(status + '<' + o.expectedStatus); if (how === 'between' && work.length === 1) client(); return { native_committed: true }; };
+          _sxrUpsertFetch = async (c, { sample, comments_base_at: base }) => {
+            if (how === 'refused') return new Response('{}', { status: 403 });
+            if (how === 'late' && row.video_status === C) client();
+            if (base && row.updated_at > base && sample.video_status !== row.video_status) return Response.json({ ok: false, conflict: true });
+            put(sample); return Response.json({ ok: true, sample: row });
+          };
+          _writeUiResumeSourceRepairs = async () => {};
+          document.querySelectorAll('.sv-toast').forEach((x) => x.remove());
+          const it = { slug: 'x', client: 'x', post: { ...row } };
+          await _sxrKasperUndoApprove(it, 'video', K);
+          const said = [...document.querySelectorAll('.sv-toast')].pop()?.textContent || '';
+          out.push(how, row.video_status, work.join('+'), /^Not undone\. The client/.test(said) ? 'told' : /^Not undone/.test(said) ? 'not undone' : /^Approval undone/.test(said) ? 'undone' : said, _kasperState.saveAlerts?.undo2 ? 'red' : 'calm');
+          delete it.post._writeUiKasperRepair; _kasperAckAlert('undo2');
+          _sxrKasperState.items = _sxrKasperState.items.filter((x) => x.post.id !== 'undo2'); _kasperState.sxrRepairs = (_kasperState.sxrRepairs || []).filter((x) => x.id !== 'undo2');
+        }
+        return out.join();
+      } finally { [_sxrKasperReadFresh, _sxrPressReadSample, _sxrUpsertFetch, _sxrPushStatusToLinear, _writeUiResumeSourceRepairs] = was; }
+    });
+    ok(undoS === ['plain,Kasper Approval,U,undone,calm', 'between,Approved,U+T,told,calm', 'late,Approved,U+T,told,calm', 'refused,Client Approval,U,not undone,red'].join().replaceAll('U', 'Kasper Approval<Client Approval').replaceAll('T', 'Approved<Kasper Approval'), `Undo on a sample: the client's answer between its two saves stays, and it is undone only when the server says so (${undoS})`);
     // What the server has, what he did, what somebody else did.
     const whose = await p.evaluate(async () => {
       const was = [_kasperReadOne, _kasperPersistPost, _calPostLinearComment, _calCompLinked], out = [], K = 'Kasper Approval', C = 'Client Approval';
