@@ -1791,6 +1791,26 @@ function ok(c, m) { if (!c) { failures.push(m); console.error('FAIL  ' + m); } e
     await S.ctx.unroute('**/functions/v1/instagram-upload', booked); p.off('request', seen);
     await p.close();
   }
+  // After a fast push of ours to the side the very next tap counts (Android let its own unseen fling eat it), on Month, in
+  // the menu pulled out from the middle and on an old page that scrolls.
+  if (!process.env.PHONE_NEW_ENGINE || process.env.PHONE_NEW_ENGINE === 'chromium') {
+    const p = await at(390, 844, 'new'), cdp = await S.ctx.newCDPSession(p), touch = (type, x, y) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: x === undefined ? [] : [{ x, y, id: 1 }] });
+    const flick = async (x, y, dx, dy = 0) => { await touch('touchStart', x, y); for (let i = 1; i <= 5; i++) { await sleep(16); await touch('touchMove', x + dx * i / 5, y + dy * i / 5); } await touch('touchEnd'); };
+    const taps = async (s) => { await sleep(350); const r = await p.evaluate((s) => { window.__hit = false; addEventListener('click', (e) => { if (e.target.closest(s)) window.__hit = true; }, { capture: true, once: true }); const e = [...document.querySelectorAll(s)].find((e) => e.getClientRects().length), b = e.getBoundingClientRect(); return [b.x + b.width / 2, b.y + b.height / 2]; }, s); await touch('touchStart', ...r); await sleep(40); await touch('touchEnd'); await sleep(250); return p.evaluate(() => window.__hit); };
+    await cdp.send('Emulation.setTouchEmulationEnabled', { enabled: true });
+    await p.locator('#svp [data-tab=month]').click(); await sleep(900); const name = () => p.locator('#svp .svp-mw-head h2').first().innerText(), was = await name();
+    await flick(300, 420, -170); const month = await taps('#svp [data-tab=week]'); await sleep(700);
+    await p.locator('#svp [data-tab=month]').click(); await sleep(900); const now = await name();
+    await p.evaluate(() => svpGo('today')); await sleep(1200); await flick(80, 420, 240); const menu = await taps('#svp .svp-menu [data-m=settings]'); await p.goBack(); await sleep(700);
+    await p.evaluate(() => svpGo('linear')); await sleep(1500); await flick(300, 420, -220); const old = await taps('#svp .svp-bar [data-svp-go=today]');
+    ok(month && menu && old && now !== was, `after a fast push to the side the next tap counts, on Month, in the menu and on an old page (${[month, menu, old, was, now]})`);
+    await p.close();
+  }
+  // No rule may ask for a [style] inside :has(): then each letter and each step of a finger costs the style of the whole page.
+  {
+    const p = await at(390, 844, 'new'), slow = await p.evaluate(() => { const out = [], walk = (o) => { for (const r of o.cssRules) { if (/:has\([^{]*\[style/.test(r.selectorText || '')) out.push(r.selectorText.slice(0, 80)); else if (r.cssRules) walk(r); } }; for (const x of document.styleSheets) try { walk(x); } catch (e) {} return out; });
+    ok(!slow.length, `no rule asks for a style inside :has() (${slow[0] || 'none'})`); await p.close();
+  }
   // A browser without Element.checkVisibility (Safari before 17.4): the phone runs without errors, and one press on a computer sends one intake and says so.
   {
     const old = () => { delete Element.prototype.checkVisibility; }, was = errs.length, p = await S.newPage(); p.on('pageerror', (e) => errs.push(String(e && e.message || e)));

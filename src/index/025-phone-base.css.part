@@ -100,6 +100,10 @@
         html.sv-phone-new.boot-gate #svp { visibility: hidden; }
         #svp *, #svp *::before, #svp *::after { box-sizing: border-box; }
         #svp * { margin: 0; min-width: 0; -webkit-tap-highlight-color: transparent; }
+        /* Two fingers make a page bigger, never the strip of cards or the bars: those are for one finger. A page that is
+           bigger already can be made small again anywhere. */
+        #svp :is(.svp-strip, .svp-v > .svp-tabs, .svp-bar) { touch-action: pan-x; }
+        #svp.svp-big :is(.svp-strip, .svp-tabs, .svp-bar, .svp-scroll, .svp-mw-zone) { touch-action: auto; }
         #svp button { font: inherit; letter-spacing: inherit; color: inherit; background: none; border: 0; border-radius: 0; padding: 0; text-align: inherit; cursor: pointer; touch-action: manipulation; -webkit-user-select: none; user-select: none; box-shadow: none; }
         #svp button:disabled { opacity: .45; }
         #svp [hidden] { display: none !important; }

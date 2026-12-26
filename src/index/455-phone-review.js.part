@@ -4,7 +4,7 @@ import { _calDeriveThumbInfo, _calFrameOpenUrl } from './160-calendar-organize-u
 import { COMP_LABELS } from './180-calendar-native-post-media.js';
 import { svFrameWarm } from './187-frame-viewer.js';
 import { svCarouselFolderOf, svCarouselImageUrl, svCarouselList } from './191-carousel-preview.js';
-import { _svpWide, svpAll, svpCalm, svpEsc, svpFinger, svpFogOn, svpGoes, svpHang, svpIcon, svpLayer, svpMove, svpNow, svpOne, svpPace, svpPicIn, svpRatio, svpReal, svpRoot, svpSay, svpSettle, svpSheet, svpToastAt } from './410-phone-base.js';
+import { _svpWide, svpAll, svpCalm, svpEsc, svpFinger, svpFogOn, svpGoes, svpHang, svpIcon, svpLayer, svpMove, svpNow, svpOne, svpOnly, svpPace, svpPicIn, svpRatio, svpReal, svpRoot, svpSay, svpSettle, svpSheet, svpTake, svpToastAt } from './410-phone-base.js';
 import { SVP_SCRUB, svpHasVideo, svpPlayer } from './412-phone-player.js';
 import { svpName } from './415-phone-edit.js';
     /* THE NEW PHONE INTERFACE: one post to judge at a time. Used by Kasper's review (460), the SMM's review of one client
@@ -424,10 +424,11 @@ import { svpName } from './415-phone-edit.js';
         const down = e => {
             S.drag = false;
             const t = e.target;
-            if (!S.cur || !e.isPrimary || t.closest('button:not(.svp-rvp, .sv-toast *)') || !full && t.closest('.svp-slides, input')) return;
-            const bar = t.closest('input');
-            S.nxt?.come?.cancel();
-            g = { x: e.clientX, y: e.clientY, held: H.runs, base: H.hold(), m: 0, on: false, text: full && t.closest('.svp-rvt'), bar, time: bar?.value };
+            if (!S.cur || !e.isPrimary || !full && t.closest('.svp-slides, input')) return;
+            // On a button it may still be a tap: nothing is stopped, and it is a push only when the browser sees no tap in it any more.
+            const bar = t.closest('input'), btn = !!t.closest('button:not(.svp-rvp, .sv-toast *)');
+            if (!btn) S.nxt?.come?.cancel();
+            g = { x: e.clientX, y: e.clientY, btn, held: !btn && H.runs, base: btn ? 0 : H.hold(), m: 0, on: false, text: full && t.closest('.svp-rvt'), bar, time: bar?.value };
             F.add(e, way(e));
         };
         const move = e => {
@@ -435,14 +436,17 @@ import { svpName } from './415-phone-edit.js';
             const a = way(e) - (full ? g.y : g.x), b = full ? e.clientX - g.x : e.clientY - g.y;
             F.add(e, way(e));
             if (!g.on) {
+                const least = g.btn ? 16 : 10;
                 if (Math.abs(b) > 10 && Math.abs(b) > Math.abs(a)) return free();
-                if (Math.abs(a) < 10) return;
+                if (Math.abs(a) < least) return;
                 if (g.text && reads(g.text, a)) return free();
-                g.on = S.drag = true; g.off = Math.max(-10, Math.min(10, a)); g.up = nextId(S.cur.id); g.dn = S.ids[S.ids.indexOf(S.cur.id) - 1] || '';
+                if (g.btn) { S.nxt?.come?.cancel(); g.held = H.runs; g.base = H.hold(); }
+                g.on = S.drag = true; g.off = Math.max(-least, Math.min(least, a)); g.up = nextId(S.cur.id); g.dn = S.ids[S.ids.indexOf(S.cur.id) - 1] || '';
                 if (!g.held) S.span = span();
                 try { el.setPointerCapture(e.pointerId); } catch (x) {}
                 time();
             }
+            svpTake();
             g.m = a - g.off;
             const to = g.m < 0 ? g.up : g.dn;
             if (g.m) beside(g.m < 0 ? 1 : -1, to);
@@ -452,6 +456,7 @@ import { svpName } from './415-phone-edit.js';
             const h = S.open ? g : g = null;
             if (!h?.on) return free();
             time(); g = null;
+            if (h.btn) S.quiet = Math.max(S.quiet, performance.now() + 350);
             setTimeout(() => { S.drag = false; }, 0);
             const v = F.now(e), up = h.m < 0, to = up ? h.up : h.dn;
             if (to && e.type === 'pointerup' && svpGoes(Math.abs(h.m), up ? -v : v, 110)) go(to, '', !up, v); else H.to(0, to ? v : v / 4).then(rested);
@@ -463,7 +468,7 @@ import { svpName } from './415-phone-edit.js';
             addEventListener(kind, said);
         }
         // The browser must not take a push on short words for a scroll of its own.
-        if (full) el.addEventListener('touchmove', e => { if (g && e.cancelable && (g.on || g.text && !reads(g.text, svpFinger(e).clientY - g.y))) e.preventDefault(); }, { passive: false });
+        if (full) el.addEventListener('touchmove', e => { if (g && e.cancelable && (g.on || g.text && !reads(g.text, svpFinger(e).clientY - g.y))) e.preventDefault(); }, { passive: false }); else svpOnly(el);
 
         function paint() {
             if (!S.open) return;

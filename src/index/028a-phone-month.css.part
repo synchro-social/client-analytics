@@ -39,10 +39,11 @@
             #svp .svp-mw-day u { top: 31px; white-space: nowrap; text-overflow: ellipsis; }
             #svp .svp-mw-day .svp-pic svg { opacity: var(--mw-o, .75); inset: auto 4px 4px auto; width: 15px; height: 15px; }
         }
+        /* Never ask for a [style] inside :has(): then every style a script writes, at every letter and every step of a finger, makes the browser work out the whole page again. */
         #svp .svp-mw-idea { background: var(--svp-card); }
-        #svp .svp-mw-day:has(.svp-mw-idea) em, #svp .svp-mw-day:has(.svp-pic:not([style*="--svp-fog"]) svg) em { color: var(--svp-soft); background: none; }
-        #svp .svp-mw-day.is-now:has(.svp-pic:not([style*="--svp-fog"]) svg) em { color: var(--svp-onmain); background: var(--svp-main); }
-        #svp .svp-mw-day.is-bad:has(.svp-pic:not([style*="--svp-fog"]) svg) em { color: var(--svp-page); background: var(--svp-bad); }
+        #svp .svp-mw-day:has(.svp-mw-idea) em, #svp .svp-mw-day:has(.svp-pic:not(.is-fog) svg) em { color: var(--svp-soft); background: none; }
+        #svp .svp-mw-day.is-now:has(.svp-pic:not(.is-fog) svg) em { color: var(--svp-onmain); background: var(--svp-main); }
+        #svp .svp-mw-day.is-bad:has(.svp-pic:not(.is-fog) svg) em { color: var(--svp-page); background: var(--svp-bad); }
 
         #svp .svp-mw-text .svp-went { margin-top: 3px; font-size: 15px; }
         #svp .svp-mw-pick { padding-top: 14px; }
