@@ -32,3 +32,6 @@ empty Call to action is not drawn (about 6 in 100 posts have one), and the loadi
 video, two tabs, a later round). Each is fixed and has its case in the test.
 
 **Undo.** Revert the merge. Entries left in a browser (`sv-client-sample-answers-v1`) are then ignored.
+
+2026-12-26: the automatic reviewer on the pull request found one more: after a refused answer, the next approval of that part no
+longer knew its review round, so it could land on a later one. Fixed, with its case in `refused`.

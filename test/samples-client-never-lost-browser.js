@@ -216,6 +216,14 @@ async function open(browser, origin) {
         expect(await until(async () => (await part.locator('.cal-review-panel-err').count()) && await part.locator('textarea').inputValue() === 'Cut the pause', 6000), 'refused: said on the part, the words still in the box');
         t.refuse = false; await t.page.evaluate(() => window.dispatchEvent(new Event('online'))); await sleep(1500);
         expect(!t.saves.length, 'refused: not sent again by itself');
+        // The next answer on that part still knows its round.
+        await t.page.locator('#confirmYes').click();
+        await part.locator('textarea').fill('');
+        t.cut = true; await t.approve('s1', 'video'); await sleep(600);
+        t.row('s1').video_status_at = new Date().toISOString();
+        t.cut = false; await t.back();
+        expect(await until(async () => /changed while your approval was waiting/i.test(await t.said()), 8000) && t.row('s1').video_status === 'Client Approval',
+          'refused: an approval after it does not land on a later round');
       }),
       run('gone', async t => {
         await t.part('s1', 'video'); t.cut = true;

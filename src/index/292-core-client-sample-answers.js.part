@@ -98,6 +98,8 @@ import { _sxrPressReadSample } from './291-core-kasper-sample-presses.js';
     // Not saved, and the caller says so on the part.
     function sxrClientAnswerRefused(entry) {
         if (!entry) return;
+        // Refused with nothing saved: the time of status this page has is the server's again, so the next answer keeps it.
+        if (entry.kind !== 'comment' && 'at' in (entry.seen || {}) && (_sxrCaRead()[entry.key] || {}).id === entry.id) _sxrCa.own.delete(entry.pid + '|' + entry.comp);
         _sxrCaDrop(entry);
         _sxrCaTypedBack(entry, true);
         if (_sxrCa.toast && !_sxrCaMine().length) { _sxrCa.toast = false; hideToast(); }
