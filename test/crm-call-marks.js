@@ -30,6 +30,9 @@ function ok(cond, msg) { assert.ok(cond, msg); passed++; }
   ok(words(meeting(), [say('Host Person', 200), say('Host Person G6', 50), say('Mara', 60), say('Second Teammate', 60)]) === 0, 'the host on two devices and teammates are not the lead');
   const joined = meeting({ calendar_invitees: meeting().calendar_invitees.concat({ name: 'Second Teammate', email: 's@agency.invalid', is_external: false }) });
   ok(words(joined, [say('Somebody Else', 90)]) === 0 && words(joined, [say('Ada', 90)]) === 90, 'with a teammate invited, only a name that fits counts');
+  const alex = lead({ display_name: 'Alex Lead' }), withAlex = meeting({ calendar_invitees: meeting().calendar_invitees.concat({ name: 'Alex Staff', email: 'a@agency.invalid', is_external: false }) });
+  ok(words(withAlex, [say('Alex Staff', 90)], alex) === 0 && words(withAlex, [say('Alex Lead', 90)], alex) === 90, 'a teammate with the first name of the lead is not the lead');
+  ok(words(meeting(), [say('Mara', 90)], lead({ display_name: 'Mara Lead' })) === 0 && words(meeting(), [say('Mara Lead', 90)], lead({ display_name: 'Mara Lead' })) === 90, 'nor is one we only know by a first name');
   ok(words(meeting(), []) === 0 && words(meeting(), null) === 0, 'an empty transcript');
 
   // ── which recording ──
@@ -41,6 +44,8 @@ function ok(cond, msg) { assert.ok(cond, msg); passed++; }
   const booked = { person_id: 'p1', kind: 'booked', occurred_at: '2026-06-05T10:00:05Z', detail: {} };
   const deal = (more) => Object.assign({ id: 9, inviteeEmail: 'ada@example.invalid', createdAt: '2026-06-05T10:00:00Z', updatedAt: '2026-06-08T10:00:00Z', dateTimeUTC: CALL, isRescheduled: false, isCancelled: false }, more);
   ok(c.bookingOf(lead(), [booked], [deal({ id: 8, createdAt: '2026-06-01T10:00:00Z' }), deal()]).id === 9, 'the booking made when the newest booked row was written');
+  ok(c.bookingOf(lead(), [{ kind: 'booked', occurred_at: '2026-06-06T10:00:00Z', detail: { occurred_at: '2026-06-05T10:00:03Z' } }], [deal()]).id === 9, 'a booking logged a day late is still found by its own time');
+  ok(c.moveOf(lead(), [booked], deal({ rescheduledBy: 'INVITEE', dateTimeUTC: '2026-06-12T15:00:00Z' })).event === 'rescheduled', 'a reschedule known only by who did it');
   ok(c.bookingOf(lead(), [], [deal()]) === null && c.bookingOf(lead(), [booked], [deal({ inviteeEmail: 'x@example.invalid' })]) === null, 'no guess without a booked row, or for somebody else');
   ok(c.moveOf(lead(), [booked], deal()) === null && c.moveOf(lead(), [booked], deal({ dateTimeUTC: '2026-06-12T15:00:00Z' })) === null, 'nothing moved: a time that differs without a reschedule stays');
   const moved = c.moveOf(lead(), [booked], deal({ isRescheduled: true, dateTimeUTC: '2026-06-12T15:00:00Z' }));

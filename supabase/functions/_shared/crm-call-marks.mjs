@@ -26,11 +26,12 @@ export function emailsOf(person) {
 
 /* ── 1. Moved and cancelled in iClosed ─────────────────────────────────── */
 
-/** The iClosed booking behind this person's current call: made at the moment their newest `booked` row was written.
+/** The iClosed booking behind this person's current call: made at the moment of their newest `booked` row (its own time
+ *  when it has one, because a row can be logged late).
  *  Someone with several bookings (a kickoff, an interview) never gets the time of another one. */
 export function bookingOf(person, events, calls) {
   const mine = emailsOf(person);
-  const booked = Math.max(...events.filter((e) => e.kind === 'booked').map((e) => ms(e.occurred_at) || 0), 0);
+  const booked = Math.max(...events.filter((e) => e.kind === 'booked').map((e) => ms(e.detail && e.detail.occurred_at) ?? ms(e.occurred_at) ?? 0), 0);
   if (!booked) return null;
   const near = calls.filter((c) => mine.has(normalizeEmail(c.inviteeEmail)) && ms(c.createdAt) !== null && Math.abs(ms(c.createdAt) - booked) <= SAME_BOOKING_MS)
     .sort((a, b) => Math.abs(ms(a.createdAt) - booked) - Math.abs(ms(b.createdAt) - booked));
@@ -43,7 +44,7 @@ export function moveOf(person, events, booking) {
   if (!booking || !person.call_at) return null;
   const cancelled = !!(booking.isCancelled || booking.cancelledBy);
   const at = ms(booking.dateTimeUTC);
-  if (!cancelled && (!booking.isRescheduled || at === null || at === ms(person.call_at))) return null;
+  if (!cancelled && (!(booking.isRescheduled || booking.rescheduledBy) || at === null || at === ms(person.call_at))) return null;
   const changed = ms(booking.updatedAt);
   // Cancelled only after its time: the call may well have happened, so the recording or a person answers that.
   if (cancelled && (changed === null || changed > ms(person.call_at))) return null;
@@ -87,9 +88,10 @@ export function leadWords(person, meeting, transcript, team = []) {
     const s = (line && line.speaker) || {}, email = normalizeEmail(s.matched_calendar_invitee_email), name = tokens(s.display_name);
     if (email && oursEmails.has(email)) continue;
     if (hostNames.length && hostNames.every((t) => name.includes(t))) continue;
-    const fits = (email && mine.has(email)) || name.some((t) => leadNames.has(t));
-    const isOurs = oursNames.some((n) => n.every((t) => name.includes(t)));
-    if (fits || (onlyHost && !isOurs && name.length)) words += String(line.text || '').split(/\s+/).filter(Boolean).length;
+    const isLead = email && mine.has(email), shared = name.filter((t) => leadNames.has(t)).length;
+    // A teammate with the lead's first name is still a teammate: the name that fits more of the speaker's wins, ours on a tie.
+    const isOurs = oursNames.some((n) => n.length >= shared && n.every((t) => name.includes(t)));
+    if (isLead || (!isOurs && name.length && (shared || onlyHost))) words += String(line.text || '').split(/\s+/).filter(Boolean).length;
   }
   return words;
 }
