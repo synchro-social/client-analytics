@@ -1055,11 +1055,14 @@ import { _svLoadingSkeletonHtml } from './133-core-loading-skeletons.js';
             if (gen === _crmState.gen) { _crmPaintClients(); _crmPaintHome(); }
         }
     }
-    const CRM_CL_COLS = [['name', 'Name'], ['signed', 'Signed'], ['value', 'Deal value'], ['from', 'Where they came from'], ['smm', 'SMM'], ['months', 'Months with us']];
+    const CRM_CL_COLS = [['name', 'Name'], ['signed', 'Started'], ['value', 'Deal value'], ['from', 'Where they came from'], ['smm', 'SMM'], ['months', 'Months with us']];
     function _crmClSource(r) { const raw = String(r.source || '').trim(); return raw ? (CRM_SOURCE_NAMES[raw.toLowerCase()] || raw.replace(/^dream 100\s*[-–·:]\s*/i, '')) : ''; }
+    /* The day they started, the same as on the client timeline. */
+    function _crmClStart(r) { return r.started_at || r.signed_at; }
+    const CRM_CL_START_NOTES = { added: ['added', 'No start date on record; this is the day they were added to SyncView'], around: ['around', 'The exact day is not on record; this is the closest we have'] };
     function _crmClSortKey(r, key) {
         if (key === 'name') return String(r.name || '').toLowerCase();
-        if (key === 'signed') return r.signed_at ? Date.parse(r.signed_at) : null;
+        if (key === 'signed') return _crmClStart(r) ? Date.parse(_crmClStart(r)) : null;
         if (key === 'value') return r.deal_value == null ? null : Number(r.deal_value);
         if (key === 'from') return (_crmLabel(CRM_LEAD_TYPES, r.lead_type) + ' ' + _crmClSource(r)).trim().toLowerCase() || null;
         if (key === 'smm') return String(r.smm || '').toLowerCase() || null;
@@ -1094,7 +1097,8 @@ import { _svLoadingSkeletonHtml } from './133-core-loading-skeletons.js';
     }
     function _crmClRowHtml(r) {
         const linked = !!r.person_id;
-        const signed = r.signed_at ? _calEsc(_crmDay(r.signed_at)) + (r.signed_kind === 'added' ? ' <span class="crm-cl-added" data-tip="No signed date yet; this is the day they were added to SyncView">added</span>' : '') : '';
+        const note = CRM_CL_START_NOTES[r.started_kind || r.signed_kind];
+        const signed = _crmClStart(r) ? _calEsc(_crmDay(_crmClStart(r))) + (note ? ' <span class="crm-cl-added" data-tip="' + _calEscAttr(note[1]) + '">' + note[0] + '</span>' : '') : '';
         const type = r.lead_type ? _crmLabel(CRM_LEAD_TYPES, r.lead_type) : '';
         const src = _crmClSource(r);
         const from = (type || src) ? '<span class="crm-lead-from" data-crm-type="' + _calEscAttr(r.lead_type || '') + '"><span class="crm-from-type" data-tip="' + _calEscAttr(CRM_TYPE_HINTS[r.lead_type] || '') + '">' + _calEsc(type) + '</span>' + (src ? '<span class="crm-from-src">' + _calEsc(src) + '</span>' : '') + '</span>' : '<span class="crm-lead-from"></span>';

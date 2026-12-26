@@ -47,7 +47,7 @@ import {
   isTestPerson,
 } from "../_shared/crm-leads-core.mjs";
 import { managerRows } from "../_shared/roster-native.mjs";
-import { buildHub, houseDay, hubAllowed } from "../_shared/crm-hub-core.mjs";
+import { buildHub, clientSpans, houseDay, hubAllowed } from "../_shared/crm-hub-core.mjs";
 import { commasPayments, paymentRows, paymentsStale, stripePayments } from "../_shared/crm-payments-core.mjs";
 import { adRows, ingestBodyFor, syncKey, SYNC_KEY_PREFIX, tabRows } from "../_shared/ads-leads-core.mjs";
 import {
@@ -762,7 +762,14 @@ async function clientsView(db: SupabaseClient) {
   const won = must(await db.from("crm_people").select(PERSON_COLUMNS).eq("stage", "won").is("client_slug", null).not("tags", "cs", "{not-a-lead}").limit(5000)) || [];
   const sources = new Map<string, string>();
   for (const s of (must(await db.from("crm_sources").select("id,name").limit(1000)) || []) as any[]) sources.set(String(s.id), String(s.name || ""));
-  const view = buildClients({ clients, smmRows: managerRows(managers), people: [...linked, ...won], sources, now: Date.now() });
+  // Start and leaving days are the client timeline's own (/crm). A guessed leaving day looks at the last posted video, so past clients' posts are read too.
+  const gone = (clients as any[]).filter((c) => c.active !== true).map((c) => String(c.slug));
+  const [facts, posts] = await Promise.all([
+    allRows((a, b) => db.from("crm_hub_facts").select("kind,key,data").order("kind").order("key").range(a, b)),
+    gone.length ? allRows((a, b) => db.from("calendar_posts").select("client,name,scheduled_date").eq("status", "Posted").in("client", gone).order("client").order("id").range(a, b)) : [],
+  ]);
+  const spans = clientSpans({ clients, facts, posts, people: linked, today: houseDay(Date.now()) });
+  const view = buildClients({ clients, smmRows: managerRows(managers), people: [...linked, ...won], sources, spans, now: Date.now() });
   console.log(JSON.stringify({ fn: "crm-leads", action: "clients", current: view.current.length, past: view.past.length, unlinked_won: view.unlinked_won.length }));
   return json({ ok: true, ...view });
 }

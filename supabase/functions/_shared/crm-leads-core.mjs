@@ -597,7 +597,7 @@ export function monthsBetween(from, to) {
  *  clients: public.clients rows. smmRows: roster managerRows() output.
  *  people: crm_people rows (any with client_slug, plus won people).
  *  sources: id -> name map. */
-export function buildClients({ clients, smmRows, people, sources, now }) {
+export function buildClients({ clients, smmRows, people, sources, spans, now }) {
   const nowIso = new Date(now == null ? Date.now() : now).toISOString();
   const smmByName = new Map();
   for (const r of Array.isArray(smmRows) ? smmRows : []) {
@@ -614,17 +614,23 @@ export function buildClients({ clients, smmRows, people, sources, now }) {
     const isCurrent = c.active === true;
     const signedAt = person && person.contract_signed_at ? person.contract_signed_at : null;
     const from = signedAt || c.created_at || null;
+    /* The day they started and left as the client timeline knows them (clientSpans). Without one: the signed or added
+       day, as before. Those two stay in the answer, so the old dates are never lost. */
+    const span = (spans && spans.get(c.slug)) || null;
+    const started = span ? span.start : from;
     const row = {
       slug: c.slug,
       name: c.display_name || c.slug,
       status: isCurrent ? 'current' : 'past',
       signed_at: from,
       signed_kind: signedAt ? 'signed' : 'added',
+      started_at: started,
+      started_kind: span ? span.kind : signedAt ? 'started' : 'added',
       deal_value: person && person.deal_value != null ? Number(person.deal_value) : null,
       source: person ? (srcName.get(person.source_id) || '') : '',
       lead_type: person ? person.lead_type || '' : '',
       smm: smmByName.get(nameKey(c.display_name)) || '',
-      months: monthsBetween(from, isCurrent ? nowIso : (c.updated_at || nowIso)),
+      months: monthsBetween(started, isCurrent ? nowIso : ((span && span.end) || c.updated_at || nowIso)),
       person_id: person ? person.id : null,
     };
     (isCurrent ? current : past).push(row);
