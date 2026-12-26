@@ -2330,7 +2330,10 @@ import { svWhoPaint } from './199-who-has-it.js';
             if (String((c === 'graphic' ? post.thumbnail_url : post.asset_url) || '').trim()) return true;
             try { return c === 'video' && !!svTrialNotesLetter(post); } catch (e) { return false; }
         });
-        return offered.length ? offered : comps;
+        // A client is never asked about a part marked N/A, as on the review page: a carousel can keep a video's work item
+        // or old link, and "Request a change" then reopened the video instead of the pictures.
+        const live = _isClientLink ? offered.filter(c => _calNormStatus(post[c + '_status'] || '') !== 'N/A') : offered;
+        return live.length ? live : offered.length ? offered : comps;
     }
     // The part the next new note is about: the one picked, when this card offers it; else the first it offers.
     function _calComposeCompOf(post, picked) {
