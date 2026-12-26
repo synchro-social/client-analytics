@@ -43,6 +43,7 @@ export function sourceRows(people, reached, values = {}) {
     const row = rows.get(k) || { source_id: p.source_id || null, people: 0, form: 0, booked: 0, showed: 0, won: 0, won_value: 0 };
     const set = new Set(reached.get(p.id) || []);
     set.add(p.stage);
+    if (p.call_at) set.add('call1_booked');   // a call day on record: a call was booked, whatever the stage says now
     if (p.call_showed === true) set.add('call1_done');   // "Showed" set on the lead itself, whatever its stage says now
     row.people++;
     if (p.lead_type === 'ad_lead' || set.has('form')) row.form++;

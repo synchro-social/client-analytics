@@ -877,7 +877,7 @@ async function hubView(db: SupabaseClient, actor: string) {
     allRows((a, b) => db.from("calendar_posts").select("client,name,scheduled_date,video_status").eq("status", "Posted").order("client").order("id").range(a, b)),
     allRows((a, b) => db.from("analytics_weekly_snapshot").select("client_slug,week_of,followers").eq("platform", "instagram").eq("status", "ok").order("client_slug").order("week_of").range(a, b)),
     allRows((a, b) => db.from("crm_people").select(PERSON_COLUMNS).order("id").range(a, b)),
-    allRows((a, b) => db.from("crm_events").select("person_id,kind,occurred_at,detail").in("kind", ["message_sent", "booked", "reply", "note", "call"]).order("id").range(a, b)),
+    allRows((a, b) => db.from("crm_events").select("person_id,kind,occurred_at,detail").in("kind", ["message_sent", "booked", "reply", "note", "call", "stage_changed", "call_outcome"]).order("id").range(a, b)),
   ]);
   // Payments older than a few hours: read them after this answer. The page asks again shortly after.
   const meta = (facts as Facts).find((f) => f.kind === "meta" && f.key === "hub");

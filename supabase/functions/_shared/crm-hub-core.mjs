@@ -26,12 +26,18 @@ export const SAME_DAY_IMPORT = 20;
 
 /* How far a lead got, as the page draws it. */
 export const HUB_STEPS = { to_contact: 0, contacted: 1, replied: 1, nurture: 1, call1_booked: 2, no_show: 3, call1_done: 4, call2_done: 4, won: 5 };
-/** A lost lead stays at the furthest step it reached: a call that was booked and then cancelled was still booked. */
+/** A lost lead stays at the furthest step its history says it reached, as in the Report: a call that was booked and then
+    cancelled was still booked. A call day nobody marked is a booked call, not one that happened. */
 export function stepOf(person, events) {
   if (person.stage !== 'lost') return HUB_STEPS[person.stage] == null ? 0 : HUB_STEPS[person.stage];
   if (person.call_showed === false) return 3;
-  if (person.call_showed === true || person.call_at) return 4;
-  return list(events).some((e) => e.kind === 'booked' && !obj(e.detail).test) ? 2 : 1;
+  let far = person.call_showed === true ? 4 : person.call_at ? 2 : 1;
+  for (const e of list(events)) {
+    const d = obj(e.detail);
+    const at = d.test ? 0 : e.kind === 'booked' ? 2 : e.kind === 'call_outcome' ? (d.outcome === 'showed' ? 4 : 3) : e.kind === 'stage_changed' ? HUB_STEPS[d.to] || 0 : 0;
+    far = Math.max(far, Math.min(at, 4));
+  }
+  return far;
 }
 
 /** Someone in Leads twice, once as a client, is one person, as the list says (_crmClientTwins): id of the other entry => the
@@ -206,7 +212,10 @@ export function buildHub({ clients, managers, facts, posts, followers, people, e
     const f = fact.lead.get(p.id);
     const group = groupOf(p, sourceName.get(p.source_id) || '');
     const client = p.client_slug ? keyOfSlug.get(p.client_slug) || '' : p.stage === 'won' ? keyOfName.get(nameKey(p.display_name)) || '' : '';
-    const came = (group === 'Referrals' && startOf.get(client)) || (f ? day(f.came) : dayOf(p.created_at));
+    let came = (group === 'Referrals' && startOf.get(client)) || (f ? day(f.came) : dayOf(p.created_at));
+    // Nobody books before they came in: some kept days are the day in UTC, one later than the evening they booked.
+    const booked = list(eventsOf.get(p.id)).filter((e) => e.kind === 'booked').map((e) => dayOf(e.occurred_at)).sort()[0];
+    if (came && booked && booked < came && group !== 'Referrals') came = booked;
     leads.push({
       id: p.id, name: text(p.display_name).replace(/@\S+$/, '') || text(p.instagram_handle) || 'No name yet', group, step: stepOf(p, eventsOf.get(p.id)), came: came || null,
       value: p.deal_value == null ? null : Number(p.deal_value), client: startOf.has(client) ? client : '',

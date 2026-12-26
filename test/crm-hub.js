@@ -106,8 +106,11 @@ function ok(cond, msg) { assert.ok(cond, msg); passed++; }
   const booked = [{ person_id: 'l1', kind: 'booked', occurred_at: '2026-06-04T02:00:00Z', detail: {} }, { person_id: 'l1', kind: 'call', occurred_at: '2026-06-05T18:00:00Z', detail: { event: 'cancelled' } }];
   const lost = h.buildHub({ today, people: [person('l1', { stage: 'lost' })], events: booked }).leads[0];
   ok(lost.step === 2 && lost.story.some((s) => s[0] === '2026-06-03' && s[1] === 'Booked a call'), 'lost after a cancelled call: got as far as booking, on the evening it was booked');
+  ok(h.buildHub({ today, people: [person('l1')], facts: [{ kind: 'lead', key: 'l1', data: { came: '2026-06-04' } }], events: booked }).leads[0].came === '2026-06-03', 'nobody came in after they booked');
   ok(h.stepOf({ stage: 'lost' }, [{ kind: 'booked', detail: { test: true } }]) === 1 && h.stepOf({ stage: 'contacted' }, booked) === 1, 'a test booking does not count, and an open lead stays where its stage says');
 
+  ok(h.stepOf({ stage: 'lost' }, [{ kind: 'stage_changed', detail: { to: 'call1_done' } }]) === 4 && h.stepOf({ stage: 'lost' }, [{ kind: 'call_outcome', detail: { outcome: 'no_show' } }]) === 3 && h.stepOf({ stage: 'lost', call_at: '2026-06-01' }) === 2 && h.stepOf({ stage: 'lost' }, [{ kind: 'stage_changed', detail: { to: 'won' } }]) === 4,
+    'lost: the history says how far, and a call day alone is only a booked call');
   const post = (name, d, more) => Object.assign({ client: 'v', name, scheduled_date: d }, more), past = [client('v', 'Client V', { active: false })];
   const vids = (facts, posts) => h.buildHub({ today, clients: past, posts, facts: [{ kind: 'client', key: 'v', data: Object.assign({ slug: 'v', name: 'Client V', status: 'left', start: '2026-01-01', end: '2026-05-01' }, facts) }] }).clients[0];
   const mix = vids({}, [post('Reel', '2026-05-02'), post('Carousel', '2026-05-09', { video_status: 'N/A' })]);
