@@ -36,3 +36,8 @@
   link a refused save is said in the client's words, on the part and in the window over it: it showed the sentence written for
   the team, with its code. The code still reaches the diagnostics. Guards: `test/samples-client-never-lost-browser.js`
   ('refused'), `test/write-ui-failure-messages.js`, `test/calendar-samples-browser.js` (R2).
+- **Added 26 Dec 2026, later still (the owner's note):** "This is a sample" in Create Post was the browser's own tick box, a white
+  square on the dark window. It is a switch now, the promo card's, in the neutral colour. The cause was general: a light
+  `accent-color` makes Chrome draw the light box, so every plain tick box looked like that in dark. One rule at the top of
+  `010-styles-foundation.css.part` now draws them all; it weighs nothing, so a place with its own drawing keeps it.
+  Guard: `test/calendar-samples-browser.js` (C5).

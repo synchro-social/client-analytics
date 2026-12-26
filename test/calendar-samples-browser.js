@@ -108,7 +108,17 @@ const words = t => t.page.locator('#calNativePostOverlay').innerText();
     }
     {
       const t = await creator(browser, origin, true);
-      await t.open(); await t.page.locator('.cal-native-name-input').first().fill('A post');
+      await t.open();
+      const look = () => t.page.evaluate(() => { const box = document.getElementById('calNativeSample'), track = document.querySelector('.cal-native-sample-track'); return [getComputedStyle(box).opacity, track && track.offsetWidth, getComputedStyle(track, '::after').left]; });
+      const before = await look();
+      await t.page.locator('.cal-native-sample-words').click({ force: true });
+      await t.page.waitForFunction(() => getComputedStyle(document.querySelector('.cal-native-sample-track'), '::after').left === '18px', null, { timeout: 5000 }).catch(() => {});
+      const after = await look();
+      expect(before[0] === '0' && before[1] === 36 && before[2] === '2px' && after[2] === '18px' && await t.page.locator('#calNativeSample').isChecked(), 'C5: it is a switch, not the browser’s own box, and pressing its row moves it (' + JSON.stringify([before, after]) + ')');
+      const plain = await t.page.evaluate(() => { const i = document.createElement('input'); i.type = 'checkbox'; document.body.append(i); const c = getComputedStyle(i); const r = [c.appearance, c.width]; i.remove(); return r; });
+      expect(plain.join() === 'none,16px', 'C5: a plain tick box anywhere is drawn by SyncView (' + plain + ')');
+      await t.page.locator('.cal-native-sample-words').click({ force: true });
+      await t.page.locator('.cal-native-name-input').first().fill('A post');
       await t.page.click('#calNativePostCreate');
       await until(() => t.cards.length >= 1, 15000);
       expect(t.cards.length && t.cards.every(c => !('sample' in c) && c.caption_status === 'In Progress') && t.creates[0].items.every(i => i.name === 'A post'), 'C5: not ticked, a post is made as before (' + JSON.stringify([t.cards, t.creates[0].items.map(i => i.name)]) + ')');
