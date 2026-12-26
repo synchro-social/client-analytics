@@ -26,7 +26,7 @@ import {
   _sxrKasperPartitionItems, _sxrKasperRenderCard, _sxrKasperState, _writeUiJournalCoversRepairRefs,
   _writeUiReconcileReplayStatus
 } from './290-samples-writes-review.js';
-import { _kasperBusyStart, _kasperCardBusy, _kasperScrapWaits, _kasperSend, _kasperSendCard, _kasperSending } from './306-core-kasper-presses.js';
+import { _kasperBusyStart, _kasperCardBusy, _kasperSend, _kasperSendCard, _kasperSending } from './306-core-kasper-presses.js';
 import { KASPER_SUBTABS } from './320-core-kasper-subtabs.js';
     const KASPER_SUBTAB_ALIASES = { samples: 'review' };
     // An address can name a card too (review/<card>, Kasper's ping): the Review Session opens on it (195).
@@ -377,7 +377,7 @@ import { KASPER_SUBTABS } from './320-core-kasper-subtabs.js';
         // The Alfred board has one list: every card is waiting (Kasper's finish and urgent marks are his, not Alfred's).
         if (typeof window !== 'undefined' && window.__svAlfredBoard) return { urgent, waiting: items.slice(), tweaks };
         for (const it of items) {
-            if (_kasperScrapping.has(it.post.id) || _kasperScrapWaits(it.post.id)) continue;
+            if (_kasperScrapping.has(it.post.id) || globalThis._kasperScrapWaits?.(it.post.id)) continue;
             if (_kasperIsFinished(it.post)) tweaks.push(it);
             else if (_calKasperUrgentActive(it.post)) urgent.push(it);
             else waiting.push(it);

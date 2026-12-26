@@ -68,6 +68,7 @@ import { _writeRefusalIsNetworkFailure, _writeUiFreeRebuildableStorage, _writeUi
     const _kasperChangeWaits = pid => !!globalThis.svPhoneNew?.() && [..._kasperPressesOut.values()].some(press => press.pid === pid && press.act === 'change');
     // He scrapped this clip and that is not saved yet: it is off his list, and an approval that did not go out stays here (330).
     const _kasperScrapWaits = pid => !!globalThis.svPhoneNew?.() && [..._kasperPressesOut.values()].some(press => press.pid === pid && press.act === 'scrap' && !_kasperNotTheirs(press));
+    globalThis._kasperScrapWaits = _kasperScrapWaits;   // asked by the list (305)
     // Where his own answers on a part, still on their way, may put it.
     function _kasperOwnAnswers(pid, comp) {
         const own = [..._kasperPressesOut.values()].filter(press => press.pid === pid && ['approve', 'change', 'undo'].includes(press.act) && press.comps.includes(comp));
