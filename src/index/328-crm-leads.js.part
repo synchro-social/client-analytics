@@ -526,8 +526,8 @@ import { _svLoadingSkeletonHtml } from './133-core-loading-skeletons.js';
     }
     /* Back always goes one level up: an automation to Automations, a person to
        where they were opened from, a section to Home. */
-    function _crmUpKey() { const t = _crmState.tab; if (t === 'seq') { const i = _crmStepOf(_crmState.seqKey); return i >= 0 ? 'step:' + (i + 1) : 'sequences'; } return t === 'step' ? 'sequences' : t === 'pipeline' && _crmState.hubDrawn ? 'paths' : 'home'; }
-    function _crmUpLabel() { const t = _crmState.tab, k = _crmUpKey(); return t === 'person' ? 'the last page' : /^step:/.test(k) ? CRM_STEPS[Number(k.slice(5)) - 1][0] : k === 'sequences' ? 'Automations' : k === 'paths' ? 'Leads' : 'Home'; }
+    function _crmUpKey() { const t = _crmState.tab; if (t === 'seq') { const i = _crmStepOf(_crmState.seqKey); return i >= 0 ? 'step:' + (i + 1) : 'sequences'; } return t === 'step' ? 'sequences' : 'home'; }
+    function _crmUpLabel() { const t = _crmState.tab, k = _crmUpKey(); return t === 'person' ? 'the last page' : /^step:/.test(k) ? CRM_STEPS[Number(k.slice(5)) - 1][0] : k === 'sequences' ? 'Automations' : 'Home'; }
     function _crmUp() { if (_crmState.tab === 'person') _crmBack(); else _crmGo(_crmUpKey()); }
     function _crmBack() {
         if (history.state && history.state.crmView && _crmIdx() > 0) history.back(); else _crmGo('home');
@@ -572,11 +572,23 @@ import { _svLoadingSkeletonHtml } from './133-core-loading-skeletons.js';
         el.classList.toggle('is-hub-menu', _crmState.hubDrawn);
         const hub = _crmState.hubDrawn, drawn = t === 'hubwait' || (hub && /^(clients|client|paths)$/.test(t));   // the timeline and the paths (329) fill the page: no search
         const here = k => k === t || (k === 'sequences' && (t === 'seq' || t === 'step')) || (hub && ((k === 'clients' && t === 'client') || (k === 'paths' && t === 'pipeline')));
-        const up = t === 'home' || drawn || (hub && !/^(seq|step|person|pipeline)$/.test(t)) ? '' : '<button type="button" class="crm-up" onclick="_crmUp()" aria-label="' + _calEscAttr('Back to ' + _crmUpLabel()) + '"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 4L6 8l4 4"/></svg>Back</button>';
+        const up = t === 'home' || drawn || (hub && !/^(seq|step|person)$/.test(t)) ? '' : '<button type="button" class="crm-up" onclick="_crmUp()" aria-label="' + _calEscAttr('Back to ' + _crmUpLabel()) + '"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 4L6 8l4 4"/></svg>Back</button>';
         el.innerHTML = '<nav class="crm-crumbs" aria-label="Leads sections">' + up + (hub ? CRM_HUB_MENU : [['home', 'Home']].concat(_crmTiles())).map(x => '<button type="button" class="crm-crumb' + (here(x[0]) ? ' is-here' : '') + '" data-crm-nav="' + x[0] + '"' + (here(x[0]) ? ' aria-current="page"' : '') + ' onclick="_crmGo(' + _jsAttrArg(x[0]) + ')">' + (x[0] === 'home' ? '' : '<i class="crm-dot crm-c-' + x[0] + '" aria-hidden="true"></i>') + _calEsc(x[1]) + '</button>').join('')
-            + '</nav>' + (t === 'home' || drawn ? '' : _crmSearchHtml());
+            + '</nav>' + (hub && /^(paths|pipeline)$/.test(t) ? _crmLeadsToggleHtml(t) : '') + (t === 'home' || drawn ? '' : _crmSearchHtml());
         const row = el.querySelector('.crm-crumbs'), cur = hub && row.querySelector('.is-here'); if (cur) row.scrollLeft = cur.offsetLeft - row.offsetLeft - 60;   // on a phone the row is wider than the screen
         const pageEl = el.closest('.crm-page'); if (pageEl) pageEl.classList.toggle('is-hub', drawn);
+    }
+    /* Leads at /crm is one place with two looks, the picture and the list: the same switch, in the same spot on both. */
+    const CRM_LEADS_LOOKS = [['paths', 'Visual', '<path d="M2 3.5c6 0 6 9 12 9M2 12.5c6 0 6-9 12-9"/>'], ['pipeline', 'List', '<path d="M2.5 4h11M2.5 8h11M2.5 12h11"/>']];
+    function _crmLeadsToggleHtml(t) {
+        return '<div class="crm-looks" role="group" aria-label="Show leads as">' + CRM_LEADS_LOOKS.map(x => '<button type="button" data-crm-look="' + x[0] + '" aria-pressed="' + (t === x[0]) + '" onclick="_crmLeadsLook(' + _jsAttrArg(x[0]) + ')">'
+            + '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true">' + x[2] + '</svg>' + x[1] + '</button>').join('') + '</div>';
+    }
+    function _crmLeadsLook(key) {
+        if (key === _crmState.tab) return;
+        _crmGo(key);
+        window.scrollTo({ top: 0, behavior: 'instant' });   // on a phone _crmGo scrolls past the menu, and the switch with it
+        const b = document.querySelector('[data-crm-look="' + key + '"]'); if (b) b.focus({ preventScroll: true });   // the menu row was drawn again
     }
     /* The timeline and the lead paths at /crm (switch leads_hub_v1, docs/features/CRM_HUB.md, drawn by 329). Until the
        switch has been read, what this browser saw last time decides; the function decides who gets the data. */
@@ -2317,8 +2329,8 @@ import { _svLoadingSkeletonHtml } from './133-core-loading-skeletons.js';
     Object.assign(window, {
         _crmAddNote, _crmApproveStep, _crmClColClick, _crmClLink, _crmClLinkSearch, _crmClearCols,
         _crmClientRow, _crmClosePanel, _crmCloseStepEditor, _crmColClick, _crmColPick, _crmDiscardNote,
-        _crmEditPanel, _crmEditStep, _crmEnrol, _crmEnrolmentOp, _crmFoldGroup, _crmGo, _crmLoad,
-        _crmLoadClients, _crmLoadHub, _crmMarkCall, _crmMerge, _crmOpenNote, _crmOpenPersonById,
+        _crmEditPanel, _crmEditStep, _crmEnrol, _crmEnrolmentOp, _crmFoldGroup, _crmGo, _crmLeadsLook,
+        _crmLoad, _crmLoadClients, _crmLoadHub, _crmMarkCall, _crmMerge, _crmOpenNote, _crmOpenPersonById,
         _crmOpenProfile, _crmReadMessage, _crmResultsKey, _crmSavePanel, _crmSaveStep, _crmSearchKey,
         _crmSetOutcome, _crmSetReason, _crmSetSearch, _crmSetShowed, _crmShowTemp, _crmSignIn, _crmStepCount,
         _crmToggleAd, _crmToggleAdTests, _crmToggleClientSection, _crmToggleDue, _crmToggleSequence,

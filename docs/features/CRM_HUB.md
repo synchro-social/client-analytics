@@ -9,7 +9,7 @@ Shown to whoever the switch **`leads_hub_v1`** names (`{ "staff": [ids] }` or `{
 | `/crm` | Clients: one bar per client, with clients, money and videos on top | `?v=clients#leads` |
 | `/crm/client/<key>` | One client: managers, payments, videos, Instagram | `?v=client:<key>` |
 | `/crm/leads` | Lead paths: one line per lead | `?v=paths` |
-| `/crm/list` | The list of leads as it always was ("See as a list") | `?v=pipeline` |
+| `/crm/list` | The list of leads as it always was (the Visual and List switch above the numbers) | `?v=pipeline` |
 | `/crm/today`, `/crm/ads`, `/crm/report`, `/crm/automations`, `/crm/person/<id>` | The same pages as under `/leads` | `?v=today` and so on |
 
 `/leads` addresses keep working: `/leads` opens the lead paths, `/leads?v=today` opens Today.

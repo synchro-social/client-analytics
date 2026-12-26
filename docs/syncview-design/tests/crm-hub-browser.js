@@ -5,8 +5,8 @@
  * Checks: with the switch off, /crm is the Leads page as before and the page never asks for the hub; with it on, /crm
  * opens on the clients and every part has its own address; the three numbers follow the pointer and say "No record"
  * where nothing was recorded; a plain scroll moves the list and never the time, Ctrl and scroll zooms, Shift and scroll
- * goes through time; a click opens a client and Back returns; the arrows and Enter open one too; on a phone a tap shows the details; a line on the paths opens that person's story; "See as a
- * list" is the old list; a failed read says so and can be tried again; a sign-out drops what was on screen; old /leads
+ * goes through time; a click opens a client and Back returns; the arrows and Enter open one too; on a phone a tap shows the details; a line on the paths opens that person's story; the switch above
+ * the numbers goes to the list and back; a failed read says so and can be tried again; a sign-out drops what was on screen; old /leads
  * addresses still work; at 390px nothing overflows sideways.
  *
  * Run: node docs/syncview-design/tests/crm-hub-browser.js [--shots=<dir>] [--data=<a crm-leads hub answer, for a private look>]
@@ -180,10 +180,14 @@ async function run(browser, origin, viewport, on) {
   expect(/^\/crm\/person\//.test(at()), label + ': their page opens at its own address');
   await page.goBack(); await page.waitForSelector('#crmHubSide ol');
   expect(at() === '/crm/leads', label + ': the browser Back returns to the paths with that person still open');
-  await page.locator('[data-hub-focus="all"]').first().click(); await page.locator('[data-hub-list]').click(); await page.waitForSelector('#crmBoard .crm-lead');
-  expect(at() === '/crm/list', label + ': See as a list is the list');
-  await page.locator('#crmTop .crm-up').click(); await page.waitForSelector('[data-hub-focus="won"]');
-  expect(at() === '/crm/leads', label + ': and Back from it returns to the paths');
+  await page.locator('[data-hub-focus="all"]').first().click();
+  const looks = async () => page.evaluate(() => ({ now: document.querySelector('.crm-looks [aria-pressed="true"]').textContent, y: Math.round(document.querySelector('.crm-looks').getBoundingClientRect().top), under: document.querySelector('#crmHubTop') ? document.querySelector('#crmHubTop').getBoundingClientRect().top >= document.querySelector('.crm-looks').getBoundingClientRect().bottom : null, focus: document.activeElement.dataset.crmLook || '' }));
+  const drawn = await looks(); expect(drawn.now === 'Visual' && drawn.under, label + ': the switch sits above the numbers and says Visual');
+  await page.locator('[data-crm-look="pipeline"]').click(); await page.waitForSelector('#crmBoard .crm-lead');
+  const listed = await looks(); expect(at() === '/crm/list' && listed.now === 'List' && listed.y === drawn.y && listed.focus === 'pipeline', label + ': List is the old list, and the switch has not moved ' + JSON.stringify(listed));
+  await shoot('list');
+  await page.locator('[data-crm-look="paths"]').click(); await page.waitForSelector('[data-hub-focus="won"]');
+  expect(at() === '/crm/leads', label + ': and Visual returns to the paths');
   for (const [key, address, sel] of [['today', '/crm/today', '#crmToday'], ['ads', '/crm/ads', '#crmAds'], ['report', '/crm/report', '#crmReport'], ['sequences', '/crm/automations', '#crmSeqs']]) {
     await page.locator('#crmTop [data-crm-nav="' + key + '"]').click(); await page.waitForSelector(sel, { state: 'attached' });
     expect(at() === address && await page.locator('#crmSearch').count() === 1 && await page.locator('.crm-page.is-hub').count() === 0, label + ': ' + address + ' is the same page as before');

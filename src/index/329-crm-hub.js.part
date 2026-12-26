@@ -234,7 +234,8 @@ import { _calEsc, _calEscAttr } from './131-core-html.js';
             /* What happened, above the bar, on as many lines as the names need. */
             const what = [[c.from, c.paid[0] && c.paid[0].d === c.from ? 'First payment' : c.fromKnown ? 'Started' : 'Started, around here']];
             const add = (d, s) => { if (d != null && !what.some(q => q[0] === d || q[1] === s)) what.push([d, s]); };
-            add(c.signed, 'Signed'); if (c.videos[0]) add(c.videos[0].d, 'First video'); add(c.kickoff, 'Kickoff call'); add(c.shoot, 'Shoot');
+            add(c.signed, 'Signed'); if (c.videos[0] && D.videosFrom <= c.from) add(c.videos[0].d, 'First video');   // with us before videos were recorded: the first one on record is not their first
+             add(c.kickoff, 'Kickoff call'); add(c.shoot, 'Shoot');
             c.handovers.forEach(h => add(h.d, h.next + ' took over'));
             if (!c.current) add(c.to, c.unknown ? 'Left, date not known' : c.toKnown ? 'Left' : 'Left, around here');
             what.sort((a, b) => a[0] - b[0]);
@@ -265,6 +266,7 @@ import { _calEsc, _calEscAttr } from './131-core-html.js';
               }); }
             { const base = y0 + 2 * h - 8, p = perDay(), step = Math.max(1, Math.ceil(9 / p)), stacks = {};
               c.videos.forEach(v => { const b = Math.floor(v.d / step); (stacks[b] = stacks[b] || []).push(v); });
+              if (c.videos[0] && D.videosFrom > c.from && X(c.videos[0].d) - Math.max(LX, X(c.from)) > 230) { font(13, 500); write('No dated videos before ' + HUB_MONTHS[hubDate(D.videosFrom).getUTCMonth()] + ' ' + hubDate(D.videosFrom).getUTCFullYear(), Math.max(LX, X(c.from)), base - 4, colour('faint')); }
               const most = Math.max(1, ...Object.values(stacks).map(s => s.length)), size = Math.max(2, Math.min(13, (h - 16) / most - 2, p * step - 2));
               Object.keys(stacks).forEach(b => stacks[b].forEach((v, i) => {
                   const x = X(b * step), yy = base - (i + 1) * (size + 2), over = mx >= x && mx <= x + size + 1 && my >= yy && my <= yy + size + 2;
@@ -368,7 +370,7 @@ import { _calEsc, _calEscAttr } from './131-core-html.js';
                 top.innerHTML = [['all', D.leads.length, 'leads'], ['call', n(HUB_FOCUS.call.f), 'had a call'], ['won', n(HUB_FOCUS.won.f), 'became clients']]
                     .map(r => '<button type="button" data-hub-focus="' + r[0] + '" aria-pressed="' + ((K.group ? K.group.id : 'all') === r[0]) + '"><b>' + r[1] + '</b><span>' + r[2] + '</span></button>').join('');
                 $('crmHubRange').innerHTML = K.group ? '<button type="button" data-hub-focus="all">Back to everyone</button>' : '';
-                $('crmHubKey').innerHTML = '<button type="button" data-hub-list>See as a list</button>';
+                $('crmHubKey').innerHTML = '';
             } else {
                 $('crmHubRange').innerHTML = (one ? '<button type="button" data-hub-back>Back</button>' : '') + HUB_RANGES.map(r => '<button type="button" data-hub-range="' + r[1] + '" aria-pressed="' + (T.range === r[1]) + '">' + r[0] + '</button>').join('');
                 const now = D.managers.filter(m => D.here.some(c => c.manager === m));
@@ -476,7 +478,6 @@ import { _calEsc, _calEscAttr } from './131-core-html.js';
             else if (d.hubClient) opts.go('client:' + d.hubClient);
             else if (d.hubPerson) opts.go('person:' + d.hubPerson);
             else if ('hubBack' in d) opts.go('clients');
-            else if ('hubList' in d) opts.go('pipeline');
         });
 
         function size() {
@@ -501,7 +502,8 @@ import { _calEsc, _calEscAttr } from './131-core-html.js';
     /* From the first day to today, with a little air on each side. */
     function hubWhole(c) { const last = Math.max(c.to, c.kickoff || 0, c.shoot || 0), air = Math.max(4, (last - c.from) * 0.03); return { a: c.from - air * 0.3, b: last + air * (c.current ? 0.6 : 2) }; }
 
-    const CRM_HUB_CSS = '.crm-top.is-hub-menu .crm-crumb{border-radius:8px;flex:none}.main:has(.crm-page.is-hub){padding-bottom:0}.crm-page.is-hub{padding-bottom:0}.crm-hub{display:flex;flex-direction:column;max-width:1500px;margin:0 auto;min-width:0;color:var(--hub-ink)}'
+    const CRM_HUB_CSS = '.crm-looks{align-self:center;display:flex;gap:4px;padding:4px;border-radius:10px;background:var(--hub-track)}.crm-looks button{display:flex;align-items:center;gap:9px;padding:10px 24px;border:0;border-radius:7px;background:none;font:700 15px/1.2 inherit;font-family:inherit;color:var(--hub-sub);cursor:pointer}.crm-looks svg{width:16px;height:16px}.crm-looks button:hover{color:var(--hub-ink)}.crm-looks button[aria-pressed=true]{background:var(--hub-ink);color:var(--hub-page)}.crm-looks button:focus-visible{outline:2px solid var(--focus-ring);outline-offset:2px}'
+        + '.crm-top.is-hub-menu .crm-crumb{border-radius:8px;flex:none}.main:has(.crm-page.is-hub){padding-bottom:0}.crm-page.is-hub{padding-bottom:0}.crm-hub{display:flex;flex-direction:column;max-width:1500px;margin:0 auto;min-width:0;color:var(--hub-ink)}'
         + '.crm-hub button{border:0;border-radius:8px;background:none;font:600 14px/1.2 inherit;font-family:inherit;color:var(--hub-sub);padding:9px 13px;cursor:pointer}.crm-hub button:hover{color:var(--hub-ink)}.crm-hub button:focus-visible,.crm-hub canvas:focus-visible,.crm-hub a:focus-visible{outline:2px solid var(--focus-ring);outline-offset:2px}'
         + '.crm-hub-top{flex:none;height:104px;display:flex;justify-content:center;align-items:center;gap:26px;text-align:center}.crm-hub-top button{padding:8px 16px;min-width:150px;font-weight:500;color:var(--hub-faint);white-space:nowrap}.crm-hub-top button b{display:block;font-size:38px;line-height:1.12;font-weight:800;letter-spacing:-.03em;font-variant-numeric:tabular-nums}.crm-hub-top button[aria-pressed=true]{color:var(--hub-ink)}.crm-hub-top button[aria-pressed=true] span{color:var(--hub-sub)}'
         + '.crm-hub-top h1{margin:0;font-size:38px;line-height:1.12;font-weight:800;letter-spacing:-.03em;text-wrap:balance}.crm-hub-top p{margin:5px 0 0;font-size:15px;color:var(--hub-sub)}'
