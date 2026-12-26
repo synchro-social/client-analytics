@@ -1564,7 +1564,9 @@ import { _kasperResolveSubtab, _kasperState, _kasperAddressTab, _kasperGotoTab }
     // Same as the calendar's _calFollowClientId (134): rows read before the
     // client list came are filed under a renamed client's old name. Read again.
     function _tplFollowClientId() {
-        if (_templatesSelected) _templatesSelected = wlCanonicalClient(_templatesSelected);
+        const known = _templatesSelected && wlCanonicalClient(_templatesSelected);
+        // Drawn again too: a page opened by the client's id kept the bare id as its title for good.
+        if (known && known !== _templatesSelected) { _templatesSelected = known; _maybeRerenderTemplates(); }
         if (Object.keys(templatesData).some(name => wlCanonicalClient(name) !== name)) loadTemplates();
     }
     function _maybeRerenderTemplates() {

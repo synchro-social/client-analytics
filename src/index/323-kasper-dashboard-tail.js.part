@@ -1,7 +1,7 @@
 import { svLayerOpen, svLayerRelease } from './041-core-layers.js';
 import { _msgInboxLive, _msgMountEmbedded, _msgOnFallback } from './326-core-messages-inbox.js';
 import { svRsKasperOn } from './188-review-stage-switch.js';
-import { _writeUiTrackSave } from './120-calendar-flags-write-repair.js';
+import { _writeUiPrincipalKey, _writeUiTrackSave } from './120-calendar-flags-write-repair.js';
 import { showToast, svArea, svAreaApi, svBusyHtml } from './040-shared-briefs.js';
 import {
   CAL_SUPABASE_URL, _ptoAdminState, _syncviewStaffCan, _syncviewStaffIdentityForHeaders,
@@ -10,7 +10,7 @@ import {
 import { _ptoEnabled, _ptoLoadAdmin } from './110-time-off.js';
 import { _calComponentsFor } from './120-calendar-flags-write-repair.js';
 import { _calCommentsFor, _calMsgAudience, _calMsgIsTweak, _calSetCommentsFor } from './130-calendar-model-cache.js';
-import { _calEsc, _calEscAttr } from './131-core-html.js';
+import { _calEsc, _calEscAttr, _svDraftClear, _svDraftNoteHtml, _svDraftRead, _svDraftSave } from './131-core-html.js';
 import { _svLoadingSkeletonHtml, _svWait } from './133-core-loading-skeletons.js';
 import { _calDeriveThumb } from './160-calendar-organize-ui.js';
 import {
@@ -714,7 +714,7 @@ import { _kasperLoadReview, _kasperReviewInFlight } from './330-kasper-review-hi
 
     function _caSelect(slug) {
         if (_caState.edit && _caState.edit.slug !== slug && _caEditDirty() && !confirm('Discard your unsaved changes to this client?')) return;
-        if (_caState.edit && _caState.edit.slug !== slug) _caState.edit = null;
+        if (_caState.edit && _caState.edit.slug !== slug) { if (!_caState.edit.saving) _svDraftClear(..._caDraftKey(_caState.edit.slug)); _caState.edit = null; }
         if (slug !== _caState.selected) { _caState.history = null; _caState.historyOpen = false; _caState.picker = false; }
         _caState.selected = slug || '';
         _caState.handOpen = false;   // what was picked there stays for when it is opened again
@@ -726,7 +726,10 @@ import { _kasperLoadReview, _kasperReviewInFlight } from './330-kasper-review-hi
         if (input) { input.value = ''; input.blur(); }
         _caPaintSearch();
         _caPaintList();
-        _caPaint();
+        // Changes typed here before a refresh or a closed tab come back, open, with the saved values around them.
+        const row = slug && !_caState.edit ? (_caState.rows || []).find(r => r.slug === slug) : null;
+        if (row && !row.archived_at && _svDraftRead(..._caDraftKey(slug))) _caEditStart(slug);
+        else _caPaint();
         if (slug) { try { document.getElementById('caHead')?.scrollIntoView({ block: 'start' }); } catch (e) {} }
     }
 
@@ -967,9 +970,51 @@ import { _kasperLoadReview, _kasperReviewInFlight } from './330-kasper-review-hi
         return out;
     }
     function _caEditDirty() { return Object.keys(_caEditChanges()).length > 0; }
+    /* What is typed and not saved is kept in this browser, per client and person, until it is saved or discarded: a
+       refresh used to lose all of it without a word. Each field remembers the saved value it started from, so a
+       restored one that somebody else changed since is marked, never quietly put back over their change. */
+    const _caDraftKey = slug => ['client', slug, _writeUiPrincipalKey(), 'profile'];
+    function _caEditKeep() {
+        const ed = _caState.edit, r = _caEditRow();
+        if (!ed || !r) return;
+        const kept = {};
+        for (const [k, v] of Object.entries(_caEditChanges())) {
+            if (!(k in ed.was)) ed.was[k] = _caFieldValue(r, k);
+            kept[k] = { v, was: ed.was[k] };
+        }
+        if (Object.keys(kept).length) _svDraftSave(..._caDraftKey(ed.slug), JSON.stringify(kept));
+        else _svDraftClear(..._caDraftKey(ed.slug));
+    }
+    function _caEditRestore(ed, r) {
+        const held = r && _svDraftRead(..._caDraftKey(ed.slug));
+        if (!held) return;
+        let kept = {};
+        try { kept = JSON.parse(held.text) || {}; } catch (e) {}
+        const known = new Set([...CA_GROUPS.flatMap(g => g.fields), ...CA_RESEARCH.fields].map(f => f[0]));
+        const moved = [];
+        for (const [k, d] of Object.entries(kept)) {
+            const now = _caFieldValue(r, k);
+            if (!known.has(k) || !d || typeof d.v !== 'string' || d.v.trim() === now.trim()) continue;
+            ed.draft[k] = d.v;
+            ed.was[k] = String(d.was == null ? '' : d.was);
+            if (ed.was[k].trim() !== now.trim()) moved.push(k);
+        }
+        if (!Object.keys(ed.draft).length) { _svDraftClear(..._caDraftKey(ed.slug)); return; }
+        ed.restored = moved.length
+            ? `(someone changed ${moved.map(k => CA_FIELD_LABELS[k] || k).join(', ')} since, so check before you save)` : ' ';
+        if (moved.length) ed.conflictFields = moved;
+    }
+    function _caEditDiscard() {
+        const ed = _caState.edit;
+        if (!ed || ed.saving) return;
+        _svDraftClear(..._caDraftKey(ed.slug));
+        _caState.edit = null;
+        _caPaint();
+    }
     function _caEditStart(slug) {
         if (!_syncviewStaffCan('clients-admin')) return;
-        _caState.edit = { slug, draft: {}, saving: false, message: '', messageKind: '', conflictFields: null };
+        _caState.edit = { slug, draft: {}, was: {}, restored: '', saving: false, message: '', messageKind: '', conflictFields: null };
+        _caEditRestore(_caState.edit, _caEditRow());
         _caState.picker = false;
         _caPaint();
         const first = document.querySelector('#caDetail .ca-input');
@@ -979,6 +1024,7 @@ import { _kasperLoadReview, _kasperReviewInFlight } from './330-kasper-review-hi
         const ed = _caState.edit;
         if (!ed || !el) return;
         ed.draft[el.getAttribute('data-ca-field')] = el.value;
+        _caEditKeep();
     }
     function _caEditSwitch(el) {
         const ed = _caState.edit;
@@ -988,11 +1034,11 @@ import { _kasperLoadReview, _kasperReviewInFlight } from './330-kasper-review-hi
         const lbl = el.querySelector('.ca-switch-label');
         if (lbl) lbl.textContent = on ? 'On' : 'Off';
         ed.draft[el.getAttribute('data-ca-field')] = on ? 'true' : '';
+        _caEditKeep();
     }
     function _caEditCancel() {
         if (_caEditDirty() && !confirm('Discard your unsaved changes?')) return;
-        _caState.edit = null;
-        _caPaint();
+        _caEditDiscard();
     }
     function _caEditSay(message, kind) {
         if (!_caState.edit) return;
@@ -1028,6 +1074,7 @@ import { _kasperLoadReview, _kasperReviewInFlight } from './330-kasper-review-hi
         if (generation === _caGeneration && _caState.edit !== ed
             && out.resp.status === 200 && out.json && out.json.ok && out.json.row) {
             _caReplaceRow(out.json.row);
+            _svDraftClear(..._caDraftKey(ed.slug));
             _caPaint();
             if (typeof showToast === 'function') showToast('Saved');
             return;
@@ -1038,6 +1085,7 @@ import { _kasperLoadReview, _kasperReviewInFlight } from './330-kasper-review-hi
         const names = list => (list || []).map(k => CA_FIELD_LABELS[k] || k).join(', ');
         if (resp.status === 200 && json.ok) {
             _caReplaceRow(json.row);
+            _svDraftClear(..._caDraftKey(ed.slug));
             _caState.edit = null;
             _caState.history = null;
             _caPaint();
@@ -1170,6 +1218,7 @@ import { _kasperLoadReview, _kasperReviewInFlight } from './330-kasper-review-hi
                 </div>
                 ${!ed && reach ? `<div class="ca-reach">${reach}</div>` : ''}
             </header>
+            ${ed && ed.restored ? `<div class="ca-restored">${_svDraftNoteHtml('onclick="_caEditDiscard()"', ed.restored.trim())}</div>` : ''}
             ${ed && ed.message ? `<div class="ca-msg${ed.messageKind ? ' is-' + ed.messageKind : ''}" role="${ed.messageKind === 'error' ? 'alert' : 'status'}">${ed.message}</div>` : ''}
             <div class="ca-cards">${cards}</div>
             <div class="cb-mount ca-hs" id="caHubspot"></div>

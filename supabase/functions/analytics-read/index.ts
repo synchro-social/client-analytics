@@ -248,8 +248,10 @@ Deno.serve(withStaffPass(async (req: Request): Promise<Response> => {
       }
       const supabase = createClient(url, serviceKey, { auth: { persistSession: false } });
       if (scope === "overview") {
+        // metrics: false = the client list alone, for staff pages that show no
+        // numbers (Analytics is hidden). Anything else reads both, as before.
         const [metrics, profiles, receipts] = await Promise.all([
-          readAllParallel((a, b, count) => supabase.from("analytics_metrics")
+          body.metrics === false ? Promise.resolve([]) : readAllParallel((a, b, count) => supabase.from("analytics_metrics")
             .select(METRICS_COLUMNS.join(","), count ? { count: "exact" } : undefined)
             .order("date").order("seq").range(a, b)),
           readAll((a, b) => supabase.from("client_profiles").select(STAFF_PROFILE_COLUMNS)
