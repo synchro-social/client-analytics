@@ -172,7 +172,11 @@ function ok(cond, msg) { assert.ok(cond, msg); passed++; }
   const probe = fetches.filter(f => /\/rest\/v1\/rpc\/b4_service_role_probe/.test(f));
   const iclosedRead = fetches.filter(f => /public\.api\.iclosed\.io\/v1\/eventCalls/.test(f));
   const iclosedContacts = fetches.filter(f => /public\.api\.iclosed\.io\/v1\/contacts/.test(f));   // the Ads page also READS iClosed contacts (GET only), 3 Dec 2026
-  ok(fetches.length === 3 && probe.length === 1 && iclosedRead.length === 1 && iclosedContacts.length === 1 && !/method:\s*["'](?:POST|PUT|PATCH|DELETE)/i.test(ef.slice(ef.indexOf('public.api.iclosed.io'), ef.indexOf('public.api.iclosed.io') + 300) + ef.slice(ef.indexOf('v1/contacts'), ef.indexOf('v1/contacts') + 300)) && !/twilio|sendgrid|smtp|gmail\.googleapis/i.test(ef), 'the function never sends anything (its fetches are the key probe and a read-only iClosed list)');
+  // Since 26 Dec 2026 the client timeline READS payments: one GET helper, used for Stripe and Commas only.
+  const payGet = ef.slice(ef.indexOf('async function payGet('), ef.indexOf('async function stripeAll('));
+  const payCalls = ef.match(/await payGet\([^,]*/g) || [], payRead = fetches.filter(f => f === 'fetch(url');
+  ok(payRead.length === 1 && payGet.includes('fetch(url, {') && !/method|body/.test(payGet) && payCalls.length === 2 && payCalls[0].startsWith('await payGet("https://api.stripe.com/v1/"') && payCalls[1].startsWith('await payGet("https://www.fanbasis.com/public-api/transactions/all?'), 'payments are only read, from Stripe and Commas');
+  ok(fetches.length === 4 && probe.length === 1 && iclosedRead.length === 1 && iclosedContacts.length === 1 && !/method:\s*["'](?:POST|PUT|PATCH|DELETE)/i.test(ef.slice(ef.indexOf('public.api.iclosed.io'), ef.indexOf('public.api.iclosed.io') + 300) + ef.slice(ef.indexOf('v1/contacts'), ef.indexOf('v1/contacts') + 300)) && !/twilio|sendgrid|smtp|gmail\.googleapis/i.test(ef), 'the function never sends anything (its fetches are the key probe, read-only iClosed lists and the payment read)');
   ok(/if \(role !== "admin"\) return json\(\{ ok: false, error: "admin_only" \}, 403\)/.test(ef), 'only an admin approves a step');
   ok(/rpc\("crm_step_new_version"/.test(ef) && /rpc\("crm_enrolment_apply"/.test(ef) && /rpc\("crm_enrol"/.test(ef), 'enrolment and step changes go through the transactional functions');
   ok(/key", "no_show"/.test(ef) && /outcome === "showed" \? "call1_done" : "no_show"/.test(ef), 'call outcome moves the stage and enrols a no-show');
