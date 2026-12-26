@@ -3585,9 +3585,12 @@ import { svWhoHtml, svWhoName, svWhoNobody, svWhoPaint, svWhoStarted, svWhoWaits
                     || (!CAL_TEXT_FIELDS.includes(f) && svTypedMine('cal', slug, pid, f, theirs))) return;
                 if (f !== 'caption_alt' && globalThis.svpWasMine?.(pid, f, theirs, mine)) return;   // the new phone interface knows its own words of a moment ago (413)
                 if (f === 'platforms') {
-                    const next = _calPendingEdits[pid];   // one more picked while this was read
+                    const next = _calPendingEdits[pid], phone = globalThis.svPhoneNew?.();   // one more picked while this was read
                     post.platforms = edits.platforms = _calBothPlatforms(base, mine, theirs);
-                    if (next && 'platforms' in next) post.platforms = next.platforms = _calBothPlatforms(base, next.platforms, theirs);
+                    // The new phone interface: what was picked since is compared with this pick, not with the start, and what the
+                    // others changed is part of the start from now on. The answer of this save can get lost (413).
+                    if (next && 'platforms' in next) post.platforms = next.platforms = phone ? _calBothPlatforms(mine, next.platforms, edits.platforms) : _calBothPlatforms(base, next.platforms, theirs);
+                    if (phone) bases.platforms = _calBothPlatforms(mine, base, theirs);
                     both = true;
                     globalThis.svpTell?.('sending', { pid, edits: { platforms: edits.platforms } });   // the new phone interface waits for these now (413)
                     return;
@@ -3631,8 +3634,7 @@ import { svWhoHtml, svWhoName, svWhoNobody, svWhoPaint, svWhoStarted, svWhoWaits
                         if (!CAL_COMPONENTS.some(c => (c + '_status') in next)) Object.keys(next).forEach(k => { if (/^status$|_approved_at$|^kasper_approved_after_tweaks$/.test(k)) delete next[k]; });
                     }
                     // Nothing but the note of what it was before is no save: it sent the whole card.
-                    if (next._calPriorStatus) { delete next._calPriorStatus[h.field]; if (!Object.keys(next._calPriorStatus).length) delete next._calPriorStatus; }
-                    if (!Object.keys(next).length) delete _calPendingEdits[pid];
+                    if (!Object.keys(next).some(k => k !== '_calPriorStatus')) delete _calPendingEdits[pid];
                 }
                 // Put back meanwhile to what it was, an Undo mostly: then there is nothing to ask, theirs stays.
                 if (_calLiveCounts() && base !== undefined && says(h.field, choice.mine) === says(h.field, base)) over.push(h.field);

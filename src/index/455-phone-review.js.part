@@ -420,16 +420,16 @@ import { svpName } from './415-phone-edit.js';
         const free = () => { const h = g; g = null; if (h?.held) H.to(0).then(rested); };
         // A push that began on the time bar: the video stays where it was.
         const time = () => { if (g.bar) { g.bar.value = g.time; g.bar.dispatchEvent(new Event('input')); g.bar.dispatchEvent(new Event('change')); } };
-        el.addEventListener('pointerdown', e => {
+        const down = e => {
             S.drag = false;
             const t = e.target;
-            if (!S.cur || !e.isPrimary || t.closest('button:not(.svp-rvp)') || !full && t.closest('.svp-slides, input')) return;
+            if (!S.cur || !e.isPrimary || t.closest('button:not(.svp-rvp, .sv-toast *)') || !full && t.closest('.svp-slides, input')) return;
             const bar = t.closest('input');
             S.nxt?.come?.cancel();
             g = { x: e.clientX, y: e.clientY, held: H.runs, base: H.hold(), m: 0, on: false, text: full && t.closest('.svp-rvt'), bar, time: bar?.value };
             F.add(e, way(e));
-        });
-        el.addEventListener('pointermove', e => {
+        };
+        const move = e => {
             if (!g || !S.open) return void (g = null);
             const a = way(e) - (full ? g.y : g.x), b = full ? e.clientX - g.x : e.clientY - g.y;
             F.add(e, way(e));
@@ -446,7 +446,7 @@ import { svpName } from './415-phone-edit.js';
             const to = g.m < 0 ? g.up : g.dn;
             if (g.m) beside(g.m < 0 ? 1 : -1, to);
             H.put(g.base + (to ? g.m : g.m / 4));
-        });
+        };
         const drop = e => {
             const h = S.open ? g : g = null;
             if (!h?.on) return free();
@@ -455,7 +455,12 @@ import { svpName } from './415-phone-edit.js';
             const v = F.now(e), up = h.m < 0, to = up ? h.up : h.dn;
             if (to && e.type === 'pointerup' && svpGoes(Math.abs(h.m), up ? -v : v, 110)) go(to, '', !up, v); else H.to(0, to ? v : v / 4).then(rested);
         };
-        el.addEventListener('pointerup', drop); el.addEventListener('pointercancel', drop);
+        for (const [kind, fn] of [['pointerdown', down], ['pointermove', move], ['pointerup', drop], ['pointercancel', drop]]) {
+            el.addEventListener(kind, fn);
+            // The small message lies over the post: a push that begins on it is for the post, a tap is its own.
+            const said = e => { if (!S.open) return removeEventListener(kind, said); if (e.target.closest?.('.sv-toast') && el.clientHeight && !el.closest('[inert]')) fn(e); };
+            addEventListener(kind, said);
+        }
         // The browser must not take a push on short words for a scroll of its own.
         if (full) el.addEventListener('touchmove', e => { if (g && e.cancelable && (g.on || g.text && !reads(g.text, svpFinger(e).clientY - g.y))) e.preventDefault(); }, { passive: false });
 
