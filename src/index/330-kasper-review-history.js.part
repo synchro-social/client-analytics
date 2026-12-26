@@ -1616,11 +1616,23 @@ import { svTrialErrorText, svTrialPrimeAll, svTrialRouted, svTrialScrap, svTrial
         return names.length > 1 ? names.slice(0, -1).join(', ') + ' and ' + names[names.length - 1] : names[0];
     };
     /* A press that has waited a minute for a connection is compared with the card as it is now before it goes: the part is
-       what he answered, or already where he sent it (`target`). Otherwise it is not applied, and he is told. */
-    function _kasperFits(press, target, doing) {
+       what he answered, or already where he sent it (`target`). Otherwise it is not applied, and he is told.
+       `look`: at once too, for an approval. His list can be half a minute old, and a video or thumbnail he had asked a
+       change on in another window, or that the team had taken back, went to the client with no word (26 Dec 2026). Only
+       the status counts then, and one that cannot be read holds nothing up. A caption's own save is checked by the server. */
+    function _kasperFits(press, target, doing, look) {
         if (!press) return null;
         return async comps => {
-            if (Date.now() - (press.checked || Date.parse(press.at)) < KASPER_LOOK_AGAIN_MS) return;
+            if (Date.now() - (press.checked || Date.parse(press.at)) < KASPER_LOOK_AGAIN_MS) {
+                const natives = look ? comps.filter(c => c === 'video' || c === 'graphic') : [];
+                const card = natives.length ? await _calReadFreshCardStamp(press.slug, press.pid, natives.map(c => c + '_status')) : null;
+                const at = c => _calNormStatus(card[c + '_status'] || '');
+                const off = card ? natives.filter(c => at(c) && at(c) !== target(c) && at(c) !== _calNormStatus(press.seen[c].status)) : [];
+                if (!off.length) return;
+                const fresh = await _kasperReadOne(press.slug, press.pid).catch(() => null);
+                throw Object.assign(new Error('Not saved: the ' + _kasperPartWords(off).toLowerCase() + ' was already at ' + at(off[0]) + ', so ' + doing + ' was not applied. The card now shows the current version.'),
+                    { _kasperConflict: { fields: off.map(c => c + '_status'), conflicts: [], fresh: fresh ? fresh.post : null } });
+            }
             const now = await _kasperReadOne(press.slug, press.pid).catch(e => { throw Object.assign(e, { network: true }); });
             const moved = now ? comps.filter(c => now.post[c + '_status'] !== target(c) && !_kasperPartSame(press, c, now.post)) : comps;
             if (!moved.length) { press.checked = Date.now(); return; }
@@ -1706,7 +1718,7 @@ import { svTrialErrorText, svTrialPrimeAll, svTrialRouted, svTrialScrap, svTrial
             done.forEach(c => { (window._svUndoToasts = window._svUndoToasts || {})[pid + '|' + c] = toast; });
         };
         try {
-            await _kasperPersistPost(item, press ? { owner: press.owner, sourceAt: press.at, comps, fits: _kasperFits(press, () => _dest, 'your approval') } : null);
+            await _kasperPersistPost(item, press ? { owner: press.owner, sourceAt: press.at, comps, fits: _kasperFits(press, () => _dest, 'your approval', true) } : null);
             comps.forEach(c => { item._saving[c] = false; });
             _kasperPersistCache();
             _landed(comps);
