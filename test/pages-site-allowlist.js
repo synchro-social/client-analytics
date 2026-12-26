@@ -141,6 +141,10 @@ async function main() {
 
     // The build's own name (OPEN_REPAIRS 813): open tabs compare the name their page carries with the one
     // version.json publishes, so the two must be in the site folder and must agree.
+    for (const page of ['team', 'hub', 'start']) {
+      const links = raw(path.join(siteDir, page, 'index.html')).toString('utf8').match(/(?:src|href)="\/[^"]+\.(?:js|css)[^"]*"/g) || [];
+      assert.ok(links.length && links.every(l => /\?v=[0-9a-f]{10}"$/.test(l)), '/' + page + ' names its own files by content, so a browser never keeps an old one after a publish: ' + links.join(' '));
+    }
     const stamp = JSON.parse(raw(path.join(siteDir, 'version.json')).toString('utf8'));
     assert.match(String(stamp.build), /^[0-9a-f]{16}$/, 'version.json names the build');
     const named = raw(path.join(siteDir, 'index.html')).toString('utf8').match(/var OWN_BUILD = '([^']*)';/g) || [];
