@@ -91,6 +91,7 @@ async function answers(t) {
   await t.page.keyboard.press('Enter');
   s = await until(() => shown(t), x => x.open && x.step === 'graphic');
   expect(!s.late, 'the keyboard opens it too, on the next part (' + s.step + ')');
+  await sleep(700);   // as below: on a fast computer all of this fits in the moment after the first answer
   await t.page.locator('#svReviewStage [data-ok="graphic"]').first().click();
   await until(() => shown(t), x => x.step === 'caption');
   await sleep(700);   // the page takes no press right after it moves on by itself, so a double press approves one part
