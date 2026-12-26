@@ -66,15 +66,33 @@ const dir = path.join(__dirname, '..', 'supabase', 'functions', 'higgsfield-mcp'
   assert.strictEqual((await sent({ file: 'notes.md', text: 'x' }, 'vault_save')).name, 'notes.md', 'file is accepted');
   assert.ok(!/Saved under/.test((await sent({ name: 'sessions/a.md' })).reply), 'a good name is left alone');
   const fixed = await sent({ name: "_Sam's Café: take #2!.mp4" });
-  assert.strictEqual(fixed.name, 'Sams Cafe- take -2-.mp4', 'refused characters are cleaned');
-  assert.ok(/Saved under the name "Sams Cafe- take -2-.mp4"/.test(fixed.reply), 'and the person is told');
-  assert.strictEqual((await sent({ name: '/home/x/out/clip.mp4' })).name, 'clip.mp4', 'a computer path keeps the file name');
-  assert.strictEqual((await sent({ name: 'a/b/c/d.mp4' })).name, 'a/b/c - d.mp4', 'too many folders are joined');
+  assert.ok(/^Sams Cafe- take -2--[0-9a-f]{6}\.mp4$/.test(fixed.name), 'refused characters are cleaned');
+  assert.ok(fixed.reply.includes(`Saved under the name "${fixed.name}"`), 'and the person is told');
+  assert.notStrictEqual((await sent({ name: 'a:b.txt' })).name, (await sent({ name: 'a*b.txt' })).name, 'two names never become one');
+  assert.strictEqual((await sent({ name: '/home/x/out/clip.mp4' })).name.replace(/-[0-9a-f]{6}(?=\.mp4)/, ''), 'clip.mp4', 'a computer path keeps the file name');
+  assert.strictEqual((await sent({ name: 'a/b/c/d.mp4' })).name.replace(/-[0-9a-f]{6}(?=\.mp4)/, ''), 'a/b/c - d.mp4', 'too many folders are joined');
   assert.strictEqual((await sent({ name: 'x'.repeat(200) + '.mp4' })).name.length, 120, 'long names are cut, extension kept');
   for (const odd of ['\u043a\u043b\u0438\u043f1.mp4', '../x.md', '!!!']) assert.strictEqual((await sent({ name: odd })).name, odd, 'not guessed: ' + odd);
   calls.length = 0;
   const none = await sent({});
   assert.ok(/Which file name/.test(none.reply) && none.name === undefined, 'no name: asked, nothing sent');
+
+  // Footage already there is never replaced: the link is asked for again under the next free name.
+  const taken = ['clip.mp4', 'clip-2.mp4'].map((f) => ({ path: 'clients/testclient/footage/s1/' + f }));
+  const asked = [];
+  const footage = (files) => ({ vault: () => ({ pass: async () => 'p', url: 'u', timeout: () => undefined, fetch: async (_u, init) => {
+    const b = JSON.parse(init.body); asked.push(b);
+    if (b.action === 'list') return files ? ok({ files }) : { ok: false, status: 500, text: async () => '{"error":"down"}' };
+    return ok({ path: `clients/testclient/footage/s1/${b.name}` });
+  } }) });
+  const clip = { client: 'testclient', area: 'footage', shoot: 's1', name: 'clip.mp4' };
+  let said = await sa.studioAction(footage(taken), 'vault_upload_link', clip);
+  assert.ok(said.includes('footage/s1/clip-3.mp4') && /would have been replaced/.test(said), 'a taken name gets the next free one');
+  asked.length = 0;
+  said = await sa.studioAction(footage([]), 'vault_upload_link', clip);
+  assert.ok(said.includes('footage/s1/clip.mp4') && asked.length === 2, 'a free name is kept');
+  said = await sa.studioAction(footage(null), 'vault_upload_link', clip);
+  assert.ok(/no upload link was made/.test(said) && !said.includes('footage/s1'), 'an unreadable folder gives no link');
 
   const who = await import(path.join(dir, 'who.mjs'));
   const recap = await import(path.join(dir, 'recap.mjs'));

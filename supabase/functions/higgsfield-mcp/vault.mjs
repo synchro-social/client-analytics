@@ -34,7 +34,9 @@ export async function vault(deps, actionName, args) {
     // A file name sent as "filename" or "file" used to be dropped, and the vault answered "bad name".
     const typed = typedName(args);
     if (!typed) return 'Which file name should it be saved as? Pass it as "name" and call this again. Nothing was saved.';
-    body.name = safeName(typed);
+    const safe = safeName(typed);
+    // Different names can clean to the same one ("a:b" and "a*b"), so a cleaned name carries a mark of what was typed.
+    body.name = safe === typed ? typed : withMark(safe, mark(typed));
     if (body.name !== typed) renamed = `Saved under the name "${body.name}" (the Client Vault does not allow some of the characters or folders in "${typed.slice(0, 160)}"). Tell the person.\n`;
   }
   let got = await send(deps, pass, body);
@@ -45,10 +47,47 @@ export async function vault(deps, actionName, args) {
     if (fix.ask) return fix.ask;
     if (fix.body) got = await send(deps, pass, fix.body);
   }
+  if (actionName === "vault_upload_link" && got.out && body.area === "footage") {
+    const free = await keepFootage(deps, pass, body, got);
+    if (free.note) renamed = free.note;
+    got = free.got;
+  }
   if (got.lost) return got.lost;
   if (got.why !== undefined) return `The Client Vault said no (${got.status}): ${got.why}`;
   const out = got.out.length > MAX_OUT ? got.out.slice(0, MAX_OUT) + "\n... (cut: ask for one area or one folder at a time)" : got.out;
   return renamed + out;
+}
+
+// The vault replaces raw footage sent again under a name it has, and keeps no old copy. So when the name is taken,
+// ask for a link under the next free one. If the folder cannot be read, no link is handed out.
+async function keepFootage(deps, pass, body, got) {
+  let link, list;
+  try { link = JSON.parse(got.out); } catch { return { got }; }
+  const at = /^clients\/([^/]+)\/footage\/[^/]+\/(.+)$/.exec(String(link.path || ""));
+  if (!at) return { got };
+  const listed = await send(deps, pass, { action: "list", client: at[1], area: "footage", ...(body.who ? { who: body.who } : {}) });
+  try { list = JSON.parse(listed.out).files.map((f) => f.path); } catch { return { got: { lost: "Could not check whether that footage name is already taken, so no upload link was made. Try again in a minute." } }; }
+  const folder = link.path.slice(0, -at[2].length);
+  if (!list.includes(link.path)) return { got };
+  let n = 2;
+  while (list.includes(folder + withMark(at[2], n))) n++;
+  const name = withMark(at[2], n);
+  return { got: await send(deps, pass, { ...body, client: at[1], name }), note: `A file called "${at[2]}" is already there and would have been replaced, so this one is saved as "${name}". Tell the person.\n` };
+}
+
+// "clip.mp4" + 2 -> "clip-2.mp4", kept inside 120 characters.
+function withMark(name, extra) {
+  const parts = name.split("/");
+  const file = parts.pop();
+  const ext = /\.[A-Za-z0-9]{1,8}$/.exec(file)?.[0] || "";
+  const tail = `-${extra}${ext}`;
+  return [...parts, file.slice(0, file.length - ext.length).slice(0, 120 - tail.length).trim() + tail].join("/");
+}
+
+function mark(text) {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < text.length; i++) h = Math.imul(h ^ text.charCodeAt(i), 0x01000193) >>> 0;
+  return h.toString(16).padStart(8, "0").slice(0, 6);
 }
 
 const NAMED = new Set(["vault_save", "vault_upload_link"]);
