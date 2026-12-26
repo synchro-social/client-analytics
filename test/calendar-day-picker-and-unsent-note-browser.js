@@ -15,7 +15,12 @@ const failures = [];
 let checks = 0;
 function expect(value, message) { if (value) checks++; else { failures.push(message); console.error('FAIL  ' + message); } }
 
-const MONTH = '2027-03';   // 1 March 2027 is a Monday
+const iso = d => [d.getFullYear(), String(d.getMonth() + 1).padStart(2, '0'), String(d.getDate()).padStart(2, '0')].join('-');
+// The next month that begins on a Monday, so the first day drawn tells the two kinds of week apart.
+const FIRST = new Date(new Date().getFullYear(), new Date().getMonth() + 1, 1, 12);
+while (FIRST.getDay() !== 1) FIRST.setMonth(FIRST.getMonth() + 1);
+const MONTH = iso(FIRST).slice(0, 7);
+const SUNDAY_BEFORE = iso(new Date(FIRST.getFullYear(), FIRST.getMonth(), 0, 12));
 const day = n => MONTH + '-' + String(n).padStart(2, '0');
 const DAYS = [day(10), day(11), day(12), day(12), day(18), day(18), day(18), day(18)];
 
@@ -32,7 +37,7 @@ async function picker(page) {
   }));
   const now = await read();
   expect(now.heads === 'MTWTFSS', 'weeks start on Monday: ' + now.heads);
-  expect(now.first === day(1), 'the first day drawn is Monday 1 March: ' + now.first);
+  expect(now.first === day(1), 'the first day drawn is Monday the 1st: ' + now.first);
   expect(JSON.stringify(now.dots) === JSON.stringify({ [day(11)]: 1, [day(12)]: 2, [day(18)]: 3 }), 'a dot for each other post, three at most, none for the card itself: ' + JSON.stringify(now.dots));
   expect(/, 1 post$/.test(now.said[day(11)]) && /, 4 posts$/.test(now.said[day(18)]) && !/post/.test(now.said[day(10)]), 'the posts are said in words: ' + now.said[day(18)]);
   expect(now.size <= 2, 'the dots do not change the size of a day');
@@ -48,7 +53,7 @@ async function picker(page) {
   }, day(10));
   await page.locator('#other button').click();
   const other = await read();
-  expect(other.heads === 'SMTWTFS' && other.first === '2027-02-28' && !Object.keys(other.dots).length, 'another picker is as it was: ' + JSON.stringify([other.heads, other.first]));
+  expect(other.heads === 'SMTWTFS' && other.first === SUNDAY_BEFORE && !Object.keys(other.dots).length, 'another picker is as it was: ' + JSON.stringify([other.heads, other.first]));
   await page.keyboard.press('Escape');
   await page.evaluate(() => document.getElementById('other').remove());
 }

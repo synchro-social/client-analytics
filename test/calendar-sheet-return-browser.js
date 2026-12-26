@@ -1,6 +1,6 @@
 'use strict';
 /*
- * The staff Calendar's Sheet after a look at another view (owner's polish round, 2026-12-25).
+ * The staff Calendar's Sheet after a look at another view (owner's polish round, 25 Dec 2026).
  *
  *  1. Coming back to the Sheet does not measure every card again: the sizes that fit the window are remembered,
  *     and are the same sizes. On a client with many posts this froze the page for about half a second each time.
