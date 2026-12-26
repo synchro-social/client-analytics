@@ -34,6 +34,7 @@ import { _svWait } from './133-core-loading-skeletons.js';
     const SALES_INTAKE_SUBMIT_URL = 'https://synchrosocial.app.n8n.cloud/webhook/sales-intake-submit';
     const SI_DRAFT_KEY = 'syncview_sales_intake_draft_v1';
     const SI_UNSURE_KEY = 'syncview_sales_intake_unsure_v1';
+    const SI_WENT_KEY = 'syncview_sales_intake_went_v1';
     // Fixed Stripe payment links (from Kasper, 2026-07-02 — docs/features/SALES_INTAKE_DESIGN.md).
     // Monthly = per-4-week subscription, Quarterly = per-12-week subscription.
     // Custom recurring / one-time deals get a pasted link instead.
@@ -1066,15 +1067,29 @@ import { _svWait } from './133-core-loading-skeletons.js';
         const list = _siUnsureList().filter(o => !_siSameClient(d)(o)).concat(own);
         try { localStorage.setItem(SI_UNSURE_KEY, JSON.stringify(list)); _siUnsureHere = null; } catch (e) { _siUnsureHere = list; }
     }
+    /* The new phone: the versions the receiver said had gone out while a changed one stood in the form. Changed back to
+       exactly that, a press would send the client the same agreement a second time, so the page asks. */
+    let _siWentHere = null;   // when the browser keeps nothing
+    function _siWent() {
+        if (!window.svPhoneNew?.()) return [];
+        if (_siWentHere) return _siWentHere;
+        try { return (JSON.parse(localStorage.getItem(SI_WENT_KEY)) || []).filter(o => Date.now() - o.at < 30 * 864e5); } catch (e) { return []; }
+    }
+    function _siWentKeep(print) {
+        const list = _siWent().filter(o => o.print !== print).concat({ print, at: Date.now() });
+        try { localStorage.setItem(SI_WENT_KEY, JSON.stringify(list)); _siWentHere = null; } catch (e) { _siWentHere = list; }
+    }
     const _siNewSendId = () => { try { return crypto.randomUUID(); } catch (e) { return 'send-' + Date.now() + '-' + Math.random().toString(36).slice(2); } };
     function _siPlanSend(submission) {
         const open = _siUnsureList().filter(_siSameClient(submission)), first = open[0];
         const print = _siAgreementFingerprint(submission), preview = _siCurrentAgreementPreview(submission);
         const same = open.length === 1 && !!first.send && (!first.preview || first.preview.fingerprint === print);
-        return same ? { first, same, print, send: first.send, preview: first.preview || null }
-            : { first, same, print, send: _siNewSendId(), preview };
+        const went = _siWent().some(o => o.print === print);
+        return same ? { first, same, went, print, send: first.send, preview: first.preview || null }
+            : { first, same, went, print, send: _siNewSendId(), preview };
     }
     const SI_UNSURE_CHECK = 'Check first: Sidney gets a Slack message for each one that goes out, and the client gets an email. Sending again can give the client a second agreement and a second invoice.';
+    const SI_WENT = 'This version has already gone out. Sending it again gives the client a second agreement and a second invoice.';
     function _siSayUnsure() {
         const btn = document.getElementById('siSubmit'), err = document.getElementById('siErr');
         if (!btn || !err || _siSending) return;
@@ -1083,10 +1098,10 @@ import { _svWait } from './133-core-loading-skeletons.js';
             _siSendError = '';
         }
         const plan = _siPlanSend(_siBuildSubmission(_siSerialize()));
-        if (plan.first) {
+        if (plan.first || plan.went) {
             btn.textContent = 'Send again';
             err.style.display = 'block';
-            err.textContent = plan.first.busy ? 'The first try is still being sent. Wait a minute, then press Send again to see if it went out.'
+            err.textContent = plan.went ? SI_WENT : plan.first.busy ? 'The first try is still being sent. Wait a minute, then press Send again to see if it went out.'
                 : window.svPhoneNew?.() ? 'No clear answer came, so this may have gone out. ' + (plan.same ? 'Press Send again to find out. If it did, the client does not get it twice.' : SI_UNSURE_CHECK)
                 : 'No clear answer came back, so this agreement may have gone out. ' + (plan.same
                     ? 'Press Send again to find out: if it did go out, the client does not get it twice.' : SI_UNSURE_CHECK) +
@@ -1229,6 +1244,11 @@ import { _svWait } from './133-core-loading-skeletons.js';
         }
         const submission = _siBuildSubmission(d);
         const plan = _siPlanSend(submission), preview = plan.preview;
+        if (again !== true && plan.went) {
+            _siSayUnsure();
+            showConfirm('Send it a second time?', SI_WENT, () => _siSubmit(true), 'Send again');
+            return;
+        }
         if (again !== true && plan.first && !plan.same) {
             _siSayUnsure();
             showConfirm('Send it again?', 'This agreement may have gone out already. ' + SI_UNSURE_CHECK, () => _siSubmit(true), 'Not sent, send again');
@@ -1258,6 +1278,7 @@ import { _svWait } from './133-core-loading-skeletons.js';
             .then(resp => {
                 _siSending = '';
                 _siUnsureKeep(d, []);
+                if (own && resp && resp.already_sent && resp.print && resp.print !== plan.print) _siWentKeep(resp.print);
                 if (own && !_siHolds(d)) {   // somebody else is typed there by now
                     _siPaintSending();
                     tell(!(resp && resp.already_sent) ? 'Intake sent for ' + submission.client_name : resp.print && resp.print !== plan.print ? 'An earlier version for ' + submission.client_name + ' had already gone out. The changed one was not sent.' : 'The intake for ' + submission.client_name + ' had already gone out. It was not sent twice.');
