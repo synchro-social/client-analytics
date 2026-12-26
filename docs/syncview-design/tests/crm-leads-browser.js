@@ -983,6 +983,8 @@ async function runWalk(browser, origin, viewport) {
   await page.locator('#crmPanel .crm-chip-btn', { hasText: /^Yes$/ }).click();
   await page.waitForFunction(() => /Call 1 done/.test(document.getElementById('crmPanel').innerText));
   expect(await calls() === 0 && await page.locator('#crmPanel .crm-chip-btn[aria-pressed="true"]').innerText() === 'Yes' && people[2].call_showed === true, label + ': Showed on the person marks the call and takes them off Today');
+  const chosen = await page.evaluate(() => { const root = document.documentElement, was = root.getAttribute('data-theme'), out = {}; for (const t of ['light', 'dark']) { root.setAttribute('data-theme', t); const on = document.querySelector('#crmPanel .crm-chip-btn[aria-pressed="true"]'), off = document.querySelector('#crmPanel .crm-chip-btn[aria-pressed="false"]'); on.style.transition = off.style.transition = 'none'; const l = n => { const v = getComputedStyle(n).backgroundColor.match(/[\d.]+/g).map(Number); return (v[0] + v[1] + v[2]) / 3; }; out[t] = Math.round(Math.abs(l(on) - l(off))); } if (was) root.setAttribute('data-theme', was); else root.removeAttribute('data-theme'); return out; });
+  expect(chosen.light > 100 && chosen.dark > 100, label + ': the chosen answer stands out in light and in dark (' + JSON.stringify(chosen) + ')');
   await page.locator('#crmPanel .crm-chip-btn', { hasText: /^No$/ }).click();
   await page.waitForFunction(() => /No-show/.test(document.querySelector('#crmPanel .crm-facts').innerText));
   expect(people[2].stage === 'no_show' && people[2].call_showed === false && !st.sent.some(q => q.action === 'call_outcome' && q.id === people[2].id), label + ': changing the answer moves them too, and nothing on the person starts the No-show automation');

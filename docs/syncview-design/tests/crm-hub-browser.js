@@ -199,8 +199,11 @@ async function run(browser, origin, viewport, on) {
   if (phone) { const b = await page.locator('#crmHubDraw').boundingBox(); await page.touchscreen.tap(b.x + b.width * 0.6, b.y + b.height * 0.17 + 14); await page.waitForTimeout(150); expect(await page.locator('#crmHubTip').isVisible(), label + ': a tap shows the details and keeps them'); await shoot('tap'); }
   await page.reload({ waitUntil: 'domcontentloaded' }); await page.waitForSelector('#crmHubTop h1', { timeout: 30000 });
   expect(/^\/crm\/client\/./.test(at()), label + ': a reload stays on the client');
-  await page.locator('#crmHubRange [data-hub-back]').click(); await page.waitForSelector('[data-hub-number]');
+  const topRow = () => page.evaluate(() => { const l = s => { const n = document.querySelector('#crmTop ' + s); return n && Math.round(n.getBoundingClientRect().left); }; return { clients: l('[data-crm-nav="clients"]'), back: l('.crm-up') }; });
+  const onClient = await topRow(); expect(onClient.back !== null && onClient.back >= 0 && onClient.back < onClient.clients, label + ': Back stands whole before the menu (' + JSON.stringify(onClient) + ')');
+  await page.locator('#crmTop .crm-up').click(); await page.waitForSelector('[data-hub-number]');
   expect(at() === '/crm', label + ': Back returns to every client');
+  if (!phone) expect((await topRow()).clients === onClient.clients, label + ': the menu does not move when Back comes and goes (' + (await topRow()).clients + ')');
 
   // The lead paths.
   await page.locator('#crmTop [data-crm-nav="paths"]').click(); await page.waitForSelector('[data-hub-focus="won"]');

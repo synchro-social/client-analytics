@@ -124,6 +124,14 @@ async function run(browser, origin, viewport) {
   await fits('Ads'); await shoot('ads');
   const hidden = await page.evaluate(() => { const b = document.getElementById('crmAds'), r = b.getBoundingClientRect(); return Array.from(b.querySelectorAll('.crm-ad-row > *')).filter(n => n.getBoundingClientRect().right > Math.min(innerWidth, r.right) + 1).length; });
   expect(!hidden, label + ': no part of an Ads row is cut off (' + hidden + ')');
+  /* No word is broken over two lines: "Showe d up" was, on a phone, and Ads ran off a half-screen window. An email may break. */
+  const broken = async box => page.evaluate(sel => Array.from(document.querySelectorAll(sel + ' th,' + sel + ' td')).filter(c => c.offsetParent && !/@/.test(c.textContent)).flatMap(c => {
+    const out = [], walk = document.createTreeWalker(c, NodeFilter.SHOW_TEXT);
+    for (let n; (n = walk.nextNode());) for (const m of n.data.matchAll(/[A-Za-z]+/g)) { const r = document.createRange(); r.setStart(n, m.index); r.setEnd(n, m.index + m[0].length); if (new Set(Array.from(r.getClientRects(), q => Math.round(q.top))).size > 1) out.push(m[0]); }
+    return out;
+  }), box);
+  expect(!(await broken('#crmAds')).length, label + ': no word in Ads is broken over two lines (' + (await broken('#crmAds')).join(', ') + ')');
+  if (!phone) { const full = page.viewportSize(); for (const width of [1000, 860, 740]) { await page.setViewportSize({ width, height: 900 }); await fits('Ads at ' + width + 'px'); expect(!(await broken('#crmAds')).length, label + ': nor at ' + width + 'px (' + (await broken('#crmAds')).join(', ') + ')'); } await page.setViewportSize(full); }
   await row(1).locator('button').click();
   expect(/When do you want to start/.test(await page.locator('#crmAds .crm-ad-answers').innerText()), label + ': a name opens the answers');
   await fits('Ads with answers open'); await shoot('ads-open');
@@ -149,6 +157,7 @@ async function run(browser, origin, viewport) {
   expect(/Educator ads/.test(rep) && /Spiritual ads/.test(rep) && /1:1 call with Kasper/.test(rep) && !/-ad\b|1on1|iclosed-ads/.test(rep), label + ': the Report names sources in words');
   expect(/All\s+157\s+54\s+20\s+7\s+222/.test(rep), label + ': the last line adds up the lines above (' + rep.replace(/\s+/g, ' ').slice(-160) + ')');
   await fits('Report'); await shoot('report', true);
+  expect(!(await broken('#crmReport')).length, label + ': no word in the Report is broken over two lines (' + (await broken('#crmReport')).join(', ') + ')');
   /* Dates: only the people who came in then, said in words, and back to everybody. */
   await page.locator('#crmReport .crm-seg-btn', { hasText: 'This month' }).click();
   const month = await page.locator('#crmReport').innerText();

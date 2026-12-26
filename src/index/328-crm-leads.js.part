@@ -569,8 +569,8 @@ import { _svLoadingSkeletonHtml } from './133-core-loading-skeletons.js';
     }
     /* Back always goes one level up: an automation to Automations, a person to
        where they were opened from, a section to Home. */
-    function _crmUpKey() { const t = _crmState.tab; if (t === 'seq') { const i = _crmStepOf(_crmState.seqKey); return i >= 0 ? 'step:' + (i + 1) : 'sequences'; } return t === 'step' ? 'sequences' : 'home'; }
-    function _crmUpLabel() { const t = _crmState.tab, k = _crmUpKey(); return t === 'person' ? 'the last page' : /^step:/.test(k) ? CRM_STEPS[Number(k.slice(5)) - 1][0] : k === 'sequences' ? 'Automations' : 'Home'; }
+    function _crmUpKey() { const t = _crmState.tab; if (t === 'seq') { const i = _crmStepOf(_crmState.seqKey); return i >= 0 ? 'step:' + (i + 1) : 'sequences'; } return t === 'step' ? 'sequences' : t === 'client' ? 'clients' : 'home'; }
+    function _crmUpLabel() { const t = _crmState.tab, k = _crmUpKey(); return t === 'person' ? 'the last page' : /^step:/.test(k) ? CRM_STEPS[Number(k.slice(5)) - 1][0] : k === 'sequences' ? 'Automations' : k === 'clients' ? 'Clients' : 'Home'; }
     function _crmUp() { if (_crmState.tab === 'person') _crmBack(); else _crmGo(_crmUpKey()); }
     function _crmBack() {
         if (history.state && history.state.crmView && _crmIdx() > 0) history.back(); else _crmGo('home');
@@ -614,11 +614,17 @@ import { _svLoadingSkeletonHtml } from './133-core-loading-skeletons.js';
         el.classList.toggle('is-hub-menu', _crmState.hubDrawn);
         const hub = _crmState.hubDrawn, drawn = t === 'hubwait' || (hub && /^(clients|client|paths)$/.test(t));   // the timeline and the paths (329) fill the page: no search
         const here = k => k === t || (k === 'sequences' && (t === 'seq' || t === 'step')) || (hub && ((k === 'clients' && t === 'client') || (k === 'paths' && t === 'pipeline')));
-        const up = t === 'home' || drawn || (hub && !/^(seq|step|person)$/.test(t)) ? '' : '<button type="button" class="crm-up" onclick="_crmUp()" aria-label="' + _calEscAttr('Back to ' + _crmUpLabel()) + '"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 4L6 8l4 4"/></svg>Back</button>';
+        const up = t === 'home' || (drawn && t !== 'client') || (hub && !/^(seq|step|person|client)$/.test(t)) ? '' : '<button type="button" class="crm-up" onclick="_crmUp()" aria-label="' + _calEscAttr('Back to ' + _crmUpLabel()) + '"><svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 4L6 8l4 4"/></svg>Back</button>';
         el.innerHTML = '<nav class="crm-crumbs" aria-label="Leads sections">' + up + (hub ? CRM_HUB_MENU : [['home', 'Home']].concat(_crmTiles())).map(x => '<button type="button" class="crm-crumb' + (here(x[0]) ? ' is-here' : '') + '" data-crm-nav="' + x[0] + '"' + (here(x[0]) ? ' aria-current="page"' : '') + ' onclick="_crmGo(' + _jsAttrArg(x[0]) + ')">' + (x[0] === 'home' ? '' : '<i class="crm-dot crm-c-' + x[0] + '" aria-hidden="true"></i>') + _calEsc(x[1]) + '</button>').join('')
             + '</nav>' + (hub && /^(paths|pipeline)$/.test(t) ? _crmLeadsToggleHtml(t) : '') + (t === 'home' || drawn ? '' : _crmSearchHtml());
-        const row = el.querySelector('.crm-crumbs'), cur = row.querySelector('.is-here'); if (cur) row.scrollLeft = cur.offsetLeft - row.offsetLeft - 60;   // on a phone the row is wider than the screen
+        const row = el.querySelector('.crm-crumbs'), cur = row.querySelector('.is-here'); if (cur && cur.offsetLeft - row.offsetLeft + cur.offsetWidth + 40 > row.clientWidth) row.scrollLeft = cur.offsetLeft - row.offsetLeft - 60;   // on a phone the row is wider than the screen: move it only when the open tab would be cut
+        _crmRowEdges(row); row.addEventListener('scroll', () => _crmRowEdges(row), { passive: true });
         const pageEl = el.closest('.crm-page'); if (pageEl) pageEl.classList.toggle('is-hub', drawn);
+    }
+    /* A row wider than the screen fades out on the side where there is more. */
+    function _crmRowEdges(row) {
+        row.classList.toggle('has-before', row.scrollLeft > 4);
+        row.classList.toggle('has-after', row.scrollLeft + row.clientWidth < row.scrollWidth - 4);
     }
     /* Leads at /crm is one place with two looks, the picture and the list: the same switch, in the same spot on both. */
     const CRM_LEADS_LOOKS = [['paths', 'Visual', '<path d="M2 3.5c6 0 6 9 12 9M2 12.5c6 0 6-9 12-9"/>'], ['pipeline', 'List', '<path d="M2.5 4h11M2.5 8h11M2.5 12h11"/>']];
@@ -832,8 +838,10 @@ import { _svLoadingSkeletonHtml } from './133-core-loading-skeletons.js';
     };
     function _crmSourceName(id) {
         const src = (_crmState.sources || []).find(x => x.id === id);
-        if (!src || !src.name) return '';
-        const raw = String(src.name).trim();
+        return src && src.name ? _crmSourceWords(src.name) : '';
+    }
+    function _crmSourceWords(name) {
+        const raw = String(name).trim();
         return CRM_SOURCE_NAMES[raw.toLowerCase()] || raw.replace(/^dream 100\s*[-–·:]\s*/i, '');
     }
     function _crmFromHtml(p) {
@@ -1351,11 +1359,11 @@ import { _svLoadingSkeletonHtml } from './133-core-loading-skeletons.js';
             const lastTouch = _crmLastTouch(_crmState.events);
             const facts = [['Stage', _crmLabel(CRM_STAGES, p.stage) + (p.stage !== 'won' && p.lost_reason ? ' (' + _crmLabel(CRM_LOST_REASONS, p.lost_reason).toLowerCase() + ')' : '')],
                 ['Next step', p.next_step || p.next_step_due ? (p.next_step || 'Next step') + (p.next_step_due ? ', ' + (_crmOverdue(p) ? 'overdue since ' : 'due ') + _crmDue(p.next_step_due) : '') : 'None yet'],
-                ['Source ad', p.source_ad || 'Not set'],
-                ['Showed', _crmShowedOf(p) === true ? 'Yes' : _crmShowedOf(p) === false ? 'No' : 'Not known'],
-                ['Outcome', p.call_outcome ? _crmLabel(CRM_OUTCOMES, p.call_outcome) : 'Not set'],
-                ['Cash collected', p.cash_collected != null ? _crmMoney(p.cash_collected) : 'None yet'],
+                ['Source ad', p.source_ad || ''],
+                ['Cash collected', p.cash_collected != null ? _crmMoney(p.cash_collected) : ''],
                 ['Last touch', lastTouch ? _crmDue(_crmLocalDay(lastTouch)) : 'None yet']];
+            /* Showed and Outcome are the buttons right below, and an empty field says nothing: only what is known is listed. */
+            const known = facts.filter(f => f[1]);
             const now = field => _crmFieldNow(p, field);
             const note = _crmNoteDraft(p.id);
             const edit = _crmState.editing
@@ -1369,12 +1377,12 @@ import { _svLoadingSkeletonHtml } from './133-core-loading-skeletons.js';
                 + _crmDealEditHtml(p)
                 + '<div class="crm-form-actions"><button type="button" class="crm-btn" onclick="_crmEditPanel(false)">Cancel</button><button type="submit" class="crm-btn crm-btn-primary"' + (_crmState.saving ? ' disabled' : '') + '>Save changes</button></div>'
                 + '</form>'
-                : '<dl class="crm-facts">' + facts.map(f => '<div><dt>' + _calEsc(f[0]) + '</dt><dd>' + _calEsc(f[1]) + '</dd></div>').join('') + '</dl>'
+                : '<dl class="crm-facts">' + known.map(f => '<div><dt>' + _calEsc(f[0]) + '</dt><dd>' + _calEsc(f[1]) + '</dd></div>').join('') + '</dl>'
                 + _crmCallHtml(p)
                 + _crmReasonHtml(p)
                 + _crmDealHtml(p);
             panel.innerHTML = '<div class="crm-panel-head"><div><h2 id="crmPanelTitle">' + _calEsc(_crmName(p)) + '</h2>'
-                + '<p class="crm-muted">' + _calEsc(_crmLabel(CRM_LEAD_TYPES, p.lead_type)) + (p.niche ? ', ' + _calEsc(p.niche) : '') + (_crmState.source ? ', came from ' + _calEsc(_crmSourceName(_crmState.source.id) || _crmState.source.name) : '') + '</p>'
+                + '<p class="crm-muted">' + _calEsc(_crmLabel(CRM_LEAD_TYPES, p.lead_type)) + (p.niche ? ', ' + _calEsc(p.niche) : '') + (_crmState.source ? ', came from ' + _calEsc(_crmSourceName(_crmState.source.id) || _crmSourceWords(_crmState.source.name)) : '') + '</p>'
                 + (contact ? '<p class="crm-contact">' + contact + '</p>' : '') + '</div>'
                 + close + '</div>'
                 + '<div class="crm-panel-body">'
@@ -2227,6 +2235,17 @@ import { _svLoadingSkeletonHtml } from './133-core-loading-skeletons.js';
             + '/* Round 14: rounded corners, no pills; buttons show on a person\'s own page. */.crm-page .crm-crumb,.crm-page .crm-up,.crm-pill,.crm-page .crm-side-item{border-radius:8px}.crm-chip-btn{border-radius:8px}.crm-seg{border-radius:10px;padding:4px;background:var(--hub-track,var(--surface-subtle))}.crm-seg-btn{border-radius:7px}.crm-search .search-bar-pill{border-radius:10px}.crm-search .search-bar-icon{border-radius:8px}.crm-panel.is-page .crm-chip-btn:not([aria-pressed="true"]),.crm-panel.is-page .crm-btn-soft{background:var(--hub-track,var(--surface-hover))}.crm-person-failed .crm-btn{margin-top:8px}'
             + '/* Round 13: Clients tab and Deal block (leads_clients_v1). Same corners as the status bars (8px), no pills. */.crm-c-clients{--crm-c:var(--crm-c-clients)}.crm-cols.crm-cl,.crm-lead.crm-cl-row{grid-template-columns:minmax(0,1.4fr) minmax(0,.9fr) minmax(0,.8fr) minmax(0,1.4fr) minmax(0,1fr) 120px}.crm-cl-row{position:relative}.crm-cl-signed,.crm-cl-smm,.crm-cl-value,.crm-cl-months{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--text-secondary)}.crm-cl-value,.crm-cl-months{font-variant-numeric:tabular-nums}.crm-cl-added{color:var(--text-muted);font-size:0.7rem}.crm-cl-linkhint{border-left:0!important;position:absolute;right:12px;top:50%;transform:translateY(-50%);display:none;padding:2px 8px;border-radius:8px;background:var(--surface-hover);color:var(--text-primary);font-size:0.7rem;font-weight:600}.crm-cl-row.is-unlinked:hover .crm-cl-linkhint,.crm-cl-row.is-unlinked:focus-visible .crm-cl-linkhint{display:block}.crm-cl-link{margin:2px 0 8px 28px;padding:10px 12px;border-radius:8px;background:var(--surface-subtle)}.crm-cl-hits{display:flex;flex-direction:column;gap:2px;margin:6px 0}.crm-cl-hit{min-height:34px;border:0;border-radius:8px;background:transparent;padding:6px 10px;font:inherit;font-size:0.78rem;text-align:left;color:var(--text-primary);cursor:pointer}.crm-cl-hit:hover,.crm-cl-hit:focus-visible{background:var(--surface-hover);outline:none}.crm-deal-title{margin-top:14px}.crm-deal-link,.crm-deal-client a{color:inherit;text-decoration:none;border-bottom:1px solid currentColor;font-weight:600}.crm-deal-link:hover,.crm-deal-client a:hover{opacity:.75}.crm-deal-client{display:flex;align-items:center;gap:10px;font-size:0.78rem;font-weight:500}'
             + '@media (max-width:720px){.crm-cols.crm-cl{display:flex;flex-wrap:wrap;gap:2px;position:static;padding:0 0 6px}.crm-cols.crm-cl .crm-col{border:0;padding:0;width:auto;flex:0 0 auto}.crm-cols.crm-cl .crm-col-btn{min-height:30px;padding:4px 8px;width:auto}.crm-cl-row.crm-lead{grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"name value" "signed signed" "from from" "smm months"}.crm-cl-row .crm-lead-name{grid-area:name}.crm-cl-row .crm-cl-value{grid-area:value}.crm-cl-row .crm-cl-signed{grid-area:signed;font-size:0.7rem}.crm-cl-row .crm-lead-from{grid-area:from;font-size:0.7rem}.crm-cl-row .crm-cl-smm{grid-area:smm;font-size:0.7rem}.crm-cl-row .crm-cl-months{grid-area:months;font-size:0.7rem}.crm-cl-row .crm-cl-months::after{content:" months"}.crm-cl-link{margin-left:8px}.crm-cl-linkhint{position:static;transform:none;display:block;grid-column:1/-1;justify-self:start}}'
+            /* Round 15 (26 Dec 2026): one finished look. Grey words are readable, one kind of switch, one kind of corner, Back in one place. */
+            + '.crm-page,.crm-panel{--text-muted:var(--hub-faint)}.crm-page .crm-tile,.crm-page .crm-home-tile,#crmToday .crm-row.crm-agenda{border-radius:8px}.crm-results,.crm-col-menu,.crm-page .crm-mail,.crm-page .crm-bubble{border-radius:8px}'
+            + '.crm-auto-tile,.crm-page .crm-auto-tile:hover{background:color-mix(in srgb,var(--crm-c-auto) calc(var(--crm-tint,20%) + 2%),var(--white))}#crmToday .crm-row.crm-agenda{background:color-mix(in srgb,var(--crm-c-today) 13%,var(--white));min-height:0;gap:14px;padding:18px 20px}.crm-page .crm-auto-tile.is-off,.crm-page .crm-auto-tile.is-off:hover{background:var(--hub-track);color:var(--text-secondary)}'
+            + '.crm-seg-btn.is-on{background:var(--hub-ink);color:var(--hub-page)}.crm-chip-btn[aria-pressed="true"],.crm-panel .crm-btn-primary:not(:disabled),.crm-page .crm-btn-primary:not(:disabled){background:var(--hub-ink);color:var(--hub-page)}'
+            + '.crm-main h1,.crm-panel.is-page .crm-panel-head h2{font-size:2.1rem;font-weight:800;letter-spacing:-.025em}.crm-main .crm-home-head .crm-sub{font-size:0.88rem}.crm-auto-head{padding-top:12px}.crm-app.has-side .crm-auto-head{padding-top:0}.crm-panel.is-page .crm-panel-head{padding-top:0}'
+            + '.crm-page .crm-tree-head{font-size:0.78rem;font-weight:600;min-height:28px}.crm-panel .crm-section-title{text-transform:none;letter-spacing:0;font-size:0.95rem;color:var(--text-primary);margin:22px 0 12px}.crm-panel .crm-facts dt,.crm-panel .crm-reason-label,.crm-panel .crm-ev-meta,.crm-panel .crm-ev-by{font-size:0.74rem}'
+            + '.crm-report .crm-ad-row .crm-link{font-size:inherit;color:var(--text-primary)}.crm-report .crm-ad-row:hover>*{background:var(--surface-hover)}.crm-leads-head .crm-link,.crm-panel .crm-link{color:var(--text-primary);text-decoration:underline;text-underline-offset:3px;text-decoration-color:var(--hub-faint)}.crm-search .search-bar-input::placeholder{color:var(--hub-faint);opacity:1}'
+            + '@media (min-width:821px){.crm-crumbs{position:relative}.crm-top .crm-up{position:absolute;left:0;top:0;margin:0}}'
+            + '@media (max-width:820px){.crm-crumbs.has-after{-webkit-mask-image:linear-gradient(90deg,black calc(100% - 44px),transparent);mask-image:linear-gradient(90deg,black calc(100% - 44px),transparent)}.crm-crumbs.has-before{-webkit-mask-image:linear-gradient(270deg,black calc(100% - 44px),transparent);mask-image:linear-gradient(270deg,black calc(100% - 44px),transparent)}.crm-crumbs.has-before.has-after{-webkit-mask-image:linear-gradient(90deg,transparent,black 44px calc(100% - 44px),transparent);mask-image:linear-gradient(90deg,transparent,black 44px calc(100% - 44px),transparent)}}'
+            + '@media (max-width:720px){.crm-main h1,.crm-panel.is-page .crm-panel-head h2{font-size:1.9rem}.crm-report:not(.crm-ads) thead th{overflow-wrap:normal;padding:9px 2px}.crm-report:not(.crm-ads) thead th.crm-num{padding-right:6px}.crm-panel.is-page{margin:0 8px 48px}}'
+            + '/* A half-screen window: fewer columns, each one readable. */@media (min-width:721px) and (max-width:1040px){.crm-cols:not(.crm-cl),.crm-lead:not(.crm-cl-row),.crm-skel-cols{grid-template-columns:minmax(0,1.3fr) minmax(110px,.7fr) minmax(0,1.5fr) 78px minmax(0,1fr) 100px}.crm-col-ad,.crm-col-outcome,.crm-col-cash,.crm-lead-ad,.crm-lead-outcome,.crm-lead-cash,.crm-skel-cols>:nth-child(n+7){display:none}.crm-ads{table-layout:fixed}.crm-ads thead th{white-space:normal;overflow-wrap:normal}.crm-ads td{overflow-wrap:normal}.crm-ads td:nth-child(2),.crm-ads td:nth-child(3){overflow-wrap:anywhere}.crm-ads thead th:nth-child(1){width:16%}.crm-ads thead th:nth-child(2){width:21%}.crm-ads thead th:nth-child(3){width:17%}.crm-ads thead th:nth-child(4){width:13%}.crm-ads thead th:nth-child(5){width:9%}.crm-ads thead th:nth-child(6){width:11%}}'
             + '@media (prefers-reduced-motion:reduce){.crm-switch-track,.crm-switch-knob,.crm-sheet,.crm-stage,.crm-row-actions,.crm-step-actions{transition:none}}';
         document.head.appendChild(style);
     }

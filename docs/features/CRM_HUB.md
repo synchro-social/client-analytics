@@ -12,6 +12,8 @@ Shown to whoever the switch **`leads_hub_v1`** names (`{ "staff": [ids] }` or `{
 | `/crm/list` | The list of leads as it always was (the Visual and List switch above the numbers) | `?v=pipeline` |
 | `/crm/today`, `/crm/ads`, `/crm/report`, `/crm/automations`, `/crm/person/<id>` | The same pages as under `/leads` | `?v=today` and so on |
 
+Back is always at the left of the menu, on a client's, a person's and an automation's page; it never moves the menu.
+
 `/leads` addresses keep working: `/leads` opens the lead paths, `/leads?v=today` opens Today.
 
 **Moving around.** Scroll goes up and down the clients. Ctrl (Cmd) and scroll, or a pinch, zooms where the pointer is.
