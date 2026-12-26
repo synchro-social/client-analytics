@@ -1843,6 +1843,7 @@ import { svArxMissing } from './186-archived-restore.js';
                 .filter(p => (p.status || '').toLowerCase() !== 'archived')
                 .filter(p => !_calIsArchivedRef(p, archivedRefs)))
                 .map(p => { p.scheduled_date = _calCoerceDate(p.scheduled_date); p.status = _calNormStatus(p.status); _calMigratePostShape(p); return p; });
+            globalThis.svpTell?.('read', { slug, rows: fetchedPosts });   // the new phone interface sees what of its own is in (413)
             // Last-write-wins merge: if the local copy has a newer
             // updated_at than the fetched copy, the local copy holds an
             // optimistic mutation the upsert hasn't propagated to the sheet
