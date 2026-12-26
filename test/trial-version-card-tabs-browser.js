@@ -130,7 +130,7 @@ const LINK = (l) => 'https://f.io/fixture-tabs-' + l.toLowerCase();
       href: open && open.tagName === 'A' ? open.getAttribute('href') : '',
       rowName: open ? open.getAttribute('aria-label') || '' : '',
       img: img ? img.getAttribute('src') : '',
-      capShown: !!(cap && cap.offsetParent), capVal: cap ? cap.value : null,
+      capShown: !!(cap && cap.offsetParent && getComputedStyle(cap).visibility !== 'hidden'), capVal: cap ? cap.value : null,
       // Step 3: the selected version's caption is a box of its own (its words, or with none of its own, its hint).
       capView: capView ? (capView.innerText + ' ' + (((capView.querySelector('textarea') || {}).value) || ((capView.querySelector('textarea') || {}).placeholder) || '')).replace(/\s+/g, ' ').trim() : '',
       capBox: !!(capView && capView.querySelector('textarea.trl-cap-in')),
