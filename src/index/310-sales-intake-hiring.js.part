@@ -1,4 +1,4 @@
-import { svBusyHtml, svBusyText, showConfirm } from './040-shared-briefs.js';
+import { svBusyHtml, svBusyText, showConfirm, showToast } from './040-shared-briefs.js';
 import { _writeUiRecordSaveFailure, _writeUiTrackSave } from './120-calendar-flags-write-repair.js';
 import { CAL_SUPABASE_URL, _obEsc, _obPost, _syncviewRequireStaffIdentity } from './100-onboarding-staff-controls.js';
 import { _syncviewEfHeaders } from './120-calendar-flags-write-repair.js';
@@ -996,7 +996,29 @@ import { _svWait } from './133-core-loading-skeletons.js';
     }
 
     let _siDraftT = null;
-    function _siSaveDraftDebounced() { clearTimeout(_siDraftT); _siDraftT = setTimeout(() => { try { localStorage.setItem(SI_DRAFT_KEY, JSON.stringify(_siSerialize())); } catch (e) {} }, 500); }
+    // Read now, written a moment later: by then the page may have been left, and a form that is gone reads as empty.
+    function _siSaveDraftDebounced() {
+        const typed = _siSerialize();
+        clearTimeout(_siDraftT);
+        _siDraftT = setTimeout(() => { try { localStorage.setItem(SI_DRAFT_KEY, JSON.stringify(typed)); } catch (e) {} }, 500);
+    }
+    function _siDropDraft() {
+        clearTimeout(_siDraftT);
+        try { localStorage.removeItem(SI_DRAFT_KEY); } catch (e) {}
+    }
+    /* An agreement on its way. It outlives the form: leaving this page and coming back draws a new form, and its button
+       must not offer to send a second real contract. */
+    let _siSending = '', _siSendError = '';
+    function _siPaintSending() {
+        const btn = document.getElementById('siSubmit'), err = document.getElementById('siErr');
+        if (btn) {
+            btn.disabled = !!_siSending;
+            if (_siSending === 'existing') svBusyText(btn, 'Sending agreement...');
+            else if (_siSending) svBusyText(btn, 'Creating agreement…');
+            else btn.textContent = 'Create agreement & send';
+        }
+        if (err && _siSendError) { err.style.display = 'block'; err.textContent = _siSendError; }
+    }
     function _siRestoreDraft() {
         let d = null; try { d = JSON.parse(localStorage.getItem(SI_DRAFT_KEY) || 'null'); } catch (e) {}
         if (!d) return;
@@ -1013,8 +1035,8 @@ import { _svWait } from './133-core-loading-skeletons.js';
         showConfirm('Clear this form?', 'Everything typed here is removed. This can\'t be undone.', _siClearForm, 'Clear form');
     }
     function _siClearForm() {
-        _siAgreementPreview = null;
-        try { localStorage.removeItem(SI_DRAFT_KEY); } catch (e) {}
+        _siAgreementPreview = null; _siSendError = '';
+        _siDropDraft();
         _kasperRenderSalesIntake();
     }
 
@@ -1074,6 +1096,7 @@ import { _svWait } from './133-core-loading-skeletons.js';
         // Live link preview while a custom URL is being typed.
         const cu = form.querySelector('[data-si="payment_link_custom"]');
         if (cu) cu.addEventListener('input', _siSyncVisibility);
+        _siPaintSending();
     }
 
     function _siGenerateAgreementPreview() {
@@ -1110,6 +1133,7 @@ import { _svWait } from './133-core-loading-skeletons.js';
     }
 
     function _siSubmit() {
+        if (_siSending) return;
         const err = document.getElementById('siErr');
         const d = _siSerialize();
         const miss = _siValidate(d);
@@ -1118,8 +1142,6 @@ import { _svWait } from './133-core-loading-skeletons.js';
             return;
         }
         err.style.display = 'none';
-        const btn = document.getElementById('siSubmit');
-        btn.disabled = true; btn.textContent = 'Creating agreement…';
         const submission = _siBuildSubmission(d);
         // Draft is only cleared on success — a failed webhook keeps everything
         // typed so Kasper can just hit the button again (onboarding-form rule).
@@ -1132,18 +1154,27 @@ import { _svWait } from './133-core-loading-skeletons.js';
                 preview_sign_url: preview.sign_url
             })
         } : { submission };
-        if (preview) svBusyText(btn, 'Sending agreement...');
+        _siSending = preview ? 'existing' : 'new';
+        _siSendError = '';
+        _siPaintSending();
         _obPost(SALES_INTAKE_SUBMIT_URL, payload, 45000)
             .then(resp => {
+                _siSending = '';
                 _siAgreementPreview = null;
-                try { localStorage.removeItem(SI_DRAFT_KEY); } catch (e) {}
+                _siDropDraft();
+                if (!document.getElementById('siCard')) showToast('Intake sent for ' + submission.client_name);
                 _siShowDone(submission, resp || {});
             })
             .catch(e => {
                 _writeUiRecordSaveFailure('sales_intake', 'sales_intake_submit', e, null, {});
-                btn.disabled = false; btn.textContent = 'Create agreement & send';
-                err.style.display = 'block';
-                err.textContent = 'Could not send the intake (' + ((e && e.message) || 'network error') + '). Nothing was lost — your answers are saved in this browser. Try again in a minute.';
+                _siSending = '';
+                const why = (e && e.message) || 'network error';
+                // Only a plain refusal (HTTP 4xx) says nothing was made. No answer, or a crash halfway, leaves it open.
+                _siSendError = /^HTTP 4\d\d$/.test(why)
+                    ? 'Could not send the intake (' + why + '). Nothing was lost: your answers are saved in this browser. Try again in a minute.'
+                    : 'No clear answer came back (' + why + '), so the agreement may have gone out. Look for the Slack confirmation first, and send again only if there is none. Your answers are saved in this browser.';
+                _siPaintSending();
+                if (!document.getElementById('siErr')) showToast('Sales Intake: the agreement was not confirmed. Open the form to see why.');
             });
     }
 
