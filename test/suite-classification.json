@@ -2482,6 +2482,14 @@
       "ci": "representative"
     },
     {
+      "file": "client-second-look-browser.js",
+      "route": "isolated_browser",
+      "required_for_release": true,
+      "required_inputs": "Installed repository Playwright and Chromium; every backend call answered locally, fictional client and cards, no hosted credentials. Checks that the onboarding form open in two pages never puts older answers over newer ones, that a change to the same part asked from two pages of a client link reaches the team, both sets of words, once each, and that a video in a short window covers neither the parts nor the change box.",
+      "reproduce": "node test/client-second-look-browser.js (after repository Playwright/Chromium setup)",
+      "ci": "representative"
+    },
+    {
       "file": "calendar-status-row-urgent-height-browser.js",
       "route": "isolated_browser",
       "required_for_release": true,

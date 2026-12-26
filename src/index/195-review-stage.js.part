@@ -2967,7 +2967,9 @@ ${RS_CORNERS}
     function _rsFit() {
         const v = _rsQ('view'), h = _rsQ('fvHost');
         if (!v || !h) return;
-        const fv = Math.max(160, v.clientHeight - 2) + 'px';
+        // In a short window (or a zoomed page) with a long post name less than 160 px is left: a small video, never one that
+        // covers the parts above it and the change box below it (26 Dec 2026). 160 is for a box that has no size yet.
+        const fv = Math.max(v.clientHeight ? 60 : 160, v.clientHeight - 2) + 'px';
         if (h.style.getPropertyValue('--fv-h') !== fv) h.style.setProperty('--fv-h', fv);
         // The shape of what is shown on the box around it too: on a client's phone the box is as tall as the video or the
         // picture (RS_CSS_CP). A carousel keeps one height for all its pictures.
