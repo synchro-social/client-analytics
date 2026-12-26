@@ -12,6 +12,7 @@
 //   update  { id, expected_version, patch, note? } -> { person } | 409 { current }
 //   note    { id, note }                         -> { person }
 //   today   {}                                   -> { due_people, calls_passed, sends_today }
+//   find    { q } -> { people: [{ id, email, phone }] }   (search by email or phone; at most 20)
 //   call_outcome { id, expected_version, outcome: showed|no_show } -> { person, enrolment? }
 //   sequences {}                                 -> { sequences (with steps and people in it now), n8n (read-only n8n sequences) }
 //   step_edit { step_id, fields }                -> { step } (a new draft version)
@@ -41,7 +42,7 @@
 import { createClient, type SupabaseClient } from "npm:@supabase/supabase-js@2.49.8";
 import { authorizeStaffKey, matchingRoleForKey, staffAuthFailureStatus, timingSafeEqual } from "../_shared/staff-role-auth.ts";
 import {
-  altEmailPatch, altEmails, bookingVerdict, onboardingVerdict, returningVerdict, buildClients, cardOf, changeEvents, effectivePatch, ingestPlan, isUuid, leadsAllowedAsync, LIST_MAX, mergeAltEmails, mergeForImport,
+  altEmailPatch, altEmails, bookingVerdict, onboardingVerdict, returningVerdict, buildClients, cardOf, changeEvents, contactQuery, effectivePatch, ingestPlan, isUuid, leadsAllowedAsync, LIST_MAX, mergeAltEmails, mergeForImport,
   normalizeEmail, normalizeHandle, normalizePhone, parseListFilters, validateIngest, validateNote, validatePatch,
 } from "../_shared/crm-leads-core.mjs";
 import { managerRows } from "../_shared/roster-native.mjs";
@@ -910,6 +911,12 @@ Deno.serve(withStaffPass(async (req: Request) => {
       return json({ ok: true, count: people.length, truncated: people.length === LIST_MAX, people, sources: sources || [] });
     }
 
+    if (action === "find") {   // the page's search by email or phone, which the list does not carry
+      const q = contactQuery(body.q);
+      if (!q) return json({ ok: true, people: [] });
+      const rows = must(await db.from("crm_people").select("id,email,phone").not("tags", "cs", "{not-a-lead}").not(q.field, "is", null).ilike(q.field, q.pattern).limit(500)) || [];
+      return json({ ok: true, people: (rows as any[]).filter(q.fits).slice(0, 20) });
+    }
     if (action === "today") return await todayView(db);
     if (action === "sequences") return await sequencesView(db);
     if (action === "systems") return await systemsView(db);

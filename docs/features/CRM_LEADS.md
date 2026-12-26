@@ -488,3 +488,10 @@ block in the person panel.
 - A reload or a link straight to `/leads` is tagged by the boot script (`data-boot-nav="leads"`), so the SyncView bar is hidden from the first paint and no stand-in skeleton shows: the page is blank until Leads draws.
 - The home tiles keep their numbers (counts and words only, no names) in `localStorage` key `sv_crm_home_facts_v1`, per signed-in member, so a reload or a new tab draws every tile with its number at once. Each number is replaced when its own read answers. Sign-out or a change of member clears it.
 - The Ads read (which asks iClosed for new bookings first) starts when the page mounts, with the other reads.
+
+## Found on the walk (26 Dec 2026)
+
+- Showed / No-show means the same on Today and on a person: a call that is over goes through `call_outcome`. Where `call_showed` is empty, the page reads it from the stage (`_crmShowedOf`).
+- A read that was asked before a save landed is thrown away and asked again (`_crmState.writes`), for the list and for Today.
+- `find { q }` looks people up by email or phone for the search box; the list still carries neither.
+- The timeline shows a row on `detail.occurred_at` when it has one, not on the day it was logged.

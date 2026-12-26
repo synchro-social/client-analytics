@@ -175,6 +175,16 @@ async function run(browser, origin, viewport, on) {
   await page.locator('#crmHubSide [data-hub-lead]').first().click(); await page.waitForSelector('#crmHubSide ol');
   const story = await page.locator('#crmHubSide ol').innerText();
   expect(arg('data') || (/<b>Made-up<\/b> answer/.test(story) && /Watch the call/.test(story)), label + ': a person shows their story, and what they typed is shown as text');
+  if (phone) {
+    await page.waitForTimeout(700);
+    const seen = await page.evaluate(() => {   // the picture's middle, from its top to where the story begins: one line runs through it, whole
+      const c = document.getElementById('crmHubDraw').querySelector('canvas') || document.getElementById('crmHubDraw'), b = c.getBoundingClientRect(), k = c.width / b.width, h = Math.floor((document.getElementById('crmHubSide').getBoundingClientRect().top - b.top) * k);
+      const px = c.getContext('2d').getImageData(Math.floor(c.width / 2), 0, 1, h).data; let first = -1, last = -1;
+      for (let y = 0; y < h; y++) if (px[y * 4 + 3] > 200 && Math.max(px[y * 4], px[y * 4 + 1], px[y * 4 + 2]) - Math.min(px[y * 4], px[y * 4 + 1], px[y * 4 + 2]) > 60) { if (first < 0) first = y; last = y; }
+      return { first, last, h };
+    });
+    expect(seen.first > 0 && seen.last < seen.h - 4, label + ': the chosen person\u2019s line stays in view above their story (' + JSON.stringify(seen) + ')');
+  }
   await shoot('person');
   await page.locator('#crmHubSide [data-hub-person]').click(); await page.waitForSelector('#crmPanel:not([hidden])');
   expect(/^\/crm\/person\//.test(at()), label + ': their page opens at its own address');

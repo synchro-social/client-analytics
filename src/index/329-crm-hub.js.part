@@ -287,10 +287,12 @@ import { _calEsc, _calEscAttr } from './131-core-html.js';
 
         // ── the lead paths ──
         function layout() {
-            const seen = D.leads.filter(l => !K.group || K.group.f(l)), left = D.groups.filter(k => seen.some(l => l.group === k)), right = HUB_STEP_ORDER.filter(k => seen.some(l => l.step === k)), gap = 26;
+            const seen = D.leads.filter(l => !K.group || K.group.f(l)), left = D.groups.filter(k => seen.some(l => l.group === k)), right = HUB_STEP_ORDER.filter(k => seen.some(l => l.step === k)), 
+                // On a phone the person's story lies over the lower part: the lines fit in what is left, so the chosen one stays in view.
+                cover = !side.hidden && getComputedStyle(side).position === 'absolute', room = cover ? Math.max(120, Math.min(H, side.getBoundingClientRect().top - canvas.getBoundingClientRect().top)) : H, gap = cover ? Math.min(26, room * 0.05) : 26;
             const stack = (keys, of) => {
-                const u = Math.min(26, (H - 28 - gap * (keys.length - 1)) / Math.max(1, seen.length)), out = new Map();
-                let y = (H - seen.length * u - gap * (keys.length - 1)) / 2;
+                const u = Math.min(26, (room - 28 - gap * (keys.length - 1)) / Math.max(1, seen.length)), out = new Map();
+                let y = (room - seen.length * u - gap * (keys.length - 1)) / 2;
                 keys.forEach(k => { const list = seen.filter(l => of(l) === k); out.set(k, { y, h: list.length * u, list }); y += list.length * u + gap; });
                 return [out, u];
             };
