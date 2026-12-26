@@ -8,7 +8,7 @@ import { svTypedKeep } from './137-core-typed-boxes.js';
 import { _calDayWords, _calIsBlankId, _calRenderBody, _calStatusLabel } from './160-calendar-organize-ui.js';
 import {
   _calAttachStatusMenu, _calCloseStatusMenu, _calFlushCardSave, _calNotePlainBase, _calOpenStatusMenu, _calRevealMonthForDate, _calReviewBlockReason,
-  CAL_NOT_FOR_SAMPLES, _calSetAllSettable, _calSetOpenStatusMenu, _calSmmSkipsAlfred, _calStageStatuses, _calStatusMenuTitleHtml, _calStatusSlug
+  CAL_NOT_FOR_SAMPLES, _calSetAllSettable, _calSetOpenStatusMenu, _calSmmSkipsAlfred, _calStageStatuses, _calStatusMenuTitleHtml, _calStatusSlug, _calUndoFailed
 } from './170-calendar-links-status.js';
 import { CAL_BULK_ARCHIVE_CONCURRENCY, _calRunPooled } from './180-calendar-native-post-media.js';
 import { svTrialPostGate } from './189-trial-reels-card.js';
@@ -92,12 +92,13 @@ import { _isClientLink } from './260-production-refresh-boot.js';
                 const back = {};
                 Object.keys(was[i].before).forEach(key => { if (post[key] === status) back[key] = was[i].before[key]; });
                 return Object.keys(back).length > 0 && _calStageStatuses(post, post.id, back);
-            });
+            }, i => Object.fromEntries(Object.keys(was[i].before).map(key => [key, status])));
         } });
     }
-    function _pickUndo(slug, ids, stage) {
+    // `set(i)`: what this press wrote on that card. Not saved yet, it is taken back too (170, _calUndoFailed).
+    function _pickUndo(slug, ids, stage, set) {
         if (calClientSlug(calState.client) !== slug) { showNotify('Not undone', 'Another client is open now. Go back to that calendar and change the cards there.'); return; }
-        const back = ids.filter((id, i) => { const post = _pickPost(id); return post && stage(post, i); });
+        const back = ids.filter((id, i) => { const post = _pickPost(id); return post && _calUndoFailed(post, set(i), () => stage(post, i)); });
         _calRenderBody({ preserveScroll: true });
         _pickSave(back);
         showToast(back.length === ids.length ? 'Undone.' : 'Undone on ' + back.length + ' of ' + ids.length + '. The others were changed since then.');
@@ -151,7 +152,7 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         _calRenderBody({ preserveScroll: true });
         const saved = _pickSave(was.map(w => w.id)), last = days[days.length - 1];
         const words = _pickCards(was.length) + ' moved: ' + _calDayWords(days[0]) + (last === days[0] ? '' : ' to ' + _calDayWords(last)) + '.' + (samples ? ' Not moved: ' + _pickSamples(samples) + '.' : '');
-        const back = () => _pickUndo(slug, was.map(w => w.id), (post, i) => String(post.scheduled_date || '').slice(0, 10) === was[i].to && _pickStageDay(post, was[i].from));
+        const back = () => _pickUndo(slug, was.map(w => w.id), (post, i) => String(post.scheduled_date || '').slice(0, 10) === was[i].to && _pickStageDay(post, was[i].from), i => ({ scheduled_date: was[i].to }));
         showToast(words, { duration: PICK_UNDO_MS, actionLabel: 'Undo', onAction: back });
         svDatesFollow(was, saved, words, back);   // the due dates left behind (199)
     }

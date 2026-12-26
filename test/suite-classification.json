@@ -2384,6 +2384,14 @@
       "ci": "representative"
     },
     {
+      "file": "pick-several-undo-bad-line-browser.js",
+      "route": "isolated_browser",
+      "required_for_release": true,
+      "required_inputs": "Installed repository Playwright and Chromium; every backend call answered locally, fictional test client and cards, no hosted credentials. Undo of several posts at once, pressed without internet or while the save it undoes is lost on the way, leaves the posts as they were before the change, on the server and on screen.",
+      "reproduce": "node test/pick-several-undo-bad-line-browser.js (after repository Playwright/Chromium setup)",
+      "ci": "representative"
+    },
+    {
       "file": "admin-pages-bad-moments-browser.js",
       "route": "isolated_browser",
       "required_for_release": true,

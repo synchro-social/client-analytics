@@ -509,6 +509,63 @@ import { _kasperCalCachePrune } from './305-core-kasper-shared.js';
             return true;
         } catch (e) { return false; }
     }
+    /* SENT AFTER ALL (26 Dec 2026). A send whose answer was lost is kept and goes again by itself: when the connection
+       is back, when the tab is looked at, or from another tab. The page that made it kept saying "Not sent yet", and the
+       next press made the same work twice. So every finished request leaves its id here (ids only, the last few), and a page
+       asks about its own last try before it starts a new request. */
+    const NATIVE_INTAKE_ARRIVED_KEY = 'syncview_native_intake_arrived_v1';
+    let _linearIntakeArrivedHere = [];
+    function _linearIntakeArrivedIds() {
+        let kept = [];
+        try { kept = JSON.parse(localStorage.getItem(NATIVE_INTAKE_ARRIVED_KEY) || '[]'); } catch (e) {}
+        return (Array.isArray(kept) ? kept : []).concat(_linearIntakeArrivedHere);
+    }
+    function _linearIntakeMarkArrived(requestId) {
+        const ids = [...new Set(_linearIntakeArrivedIds())].filter(id => id !== requestId).concat(requestId).slice(-20);
+        _linearIntakeArrivedHere = ids;
+        try { localStorage.setItem(NATIVE_INTAKE_ARRIVED_KEY, JSON.stringify(ids)); } catch (e) {}
+    }
+    /* This page's last Submit that got no answer: { request_id, words }. Create Post keeps its own on its window. */
+    let _linearLastTry = null;
+    /* What was typed, without what the page fills in by itself (the plan link, the slug, empty video cards at the end). */
+    function _linearFormWords(form) {
+        const videos = (form && Array.isArray(form.videos) ? form.videos : [])
+            .map(v => [v.main_cam, v.side_cam, v.audio, v.notes].map(x => String(x || '').trim()));
+        while (videos.length && videos[videos.length - 1].every(x => !x)) videos.pop();
+        return JSON.stringify([form && form.client, form && form.generalDrive, form && form.notes].map(x => String(x || '').trim()).concat(videos));
+    }
+    const _linearTryWords = (mode, form) => mode + '|' + _linearFormWords(form);
+    function _linearSubmitDone() {
+        _linearLastTry = null;
+        window.__svUnsavedUpload = false;
+        try { localStorage.removeItem(LINEAR_FORM_KEY); } catch (e) {}
+        try { localStorage.removeItem(LAST_LINK_KEY); } catch (e) {}
+        _linearThumbStore(true);
+        _linearSetJustCreated(true);
+    }
+    let _linearArrivalSaid = false;   // the open page told the person itself: no message on top (290)
+    function _linearArrivalWasSaid() { return _linearArrivalSaid; }
+    /* A Submit finished while nobody pressed: the form it came from is done, unless it was changed since. */
+    function _linearSubmitArrived(job) {
+        _linearArrivalSaid = false;
+        if (linearSubmitInFlight) return;
+        _linearRefreshSavedBox();
+        if (String(job.payload.surface || '') !== 'submission') return;
+        const sent = job.context && job.context.form;
+        const open = currentNav === 'linear' && !!document.getElementById('linearClientSearch');
+        const same = !!sent && _linearFormWords(open ? saveLinearForm() : loadLinearForm()) === _linearFormWords(sent)
+            && (job.context.mode !== 'video') === (open ? document.getElementById('linearMakeThumbnail')?.checked !== false : _linearThumbStored());
+        if (same) {
+            _linearSubmitDone();
+            _linearSetJustCreated(open);
+            if (open) { _linearArrivalSaid = true; navTo('linear', false); }
+        } else if (open && _linearLastTry && _linearLastTry.request_id === _linearIntakeJobId(job)) {
+            _linearLastTry = null;   // said here, so the next press is a new upload on purpose
+            const status = document.getElementById('linearStatus');
+            _linearArrivalSaid = !!status;
+            if (status) status.textContent = 'Your first send went through after all. What you changed since was not part of it: press the button to send it as a new one.';
+        }
+    }
     function _linearIntakeActorContext(identity) {
         return {
             initiating_actor_id: String(identity && identity.member && identity.member.id || ''),
@@ -645,7 +702,10 @@ import { _kasperCalCachePrune } from './305-core-kasper-shared.js';
             try { localStorage.removeItem(NATIVE_INTAKE_PENDING_KEY); } catch (e) {}
         });
     }
-    function _linearIntakePending(signature, makePayload, context, seed) {
+    function _linearIntakePending(signature, makePayload, context, seed, lastTry) {
+        if (lastTry && lastTry.request_id && !seed && _linearIntakeArrivedIds().includes(lastTry.request_id)) {
+            throw _linearIntakeActorError(409, 'native_intake_memory_committed');
+        }
         let saved = _linearIntakeRead();
         /* RESTORED FOR EDITING (owner rule 2026-09-28: never trap the person).
            "Restore it" puts a saved, never-committed job back into the form
@@ -1461,6 +1521,12 @@ import { _kasperCalCachePrune } from './305-core-kasper-shared.js';
             status.textContent = _linearIntakeTooLargeMessage(mode, intakeItemCount);
             return;
         }
+        const words = _linearTryWords(mode, saveLinearForm());
+        // After a refresh this page does not remember its last try. The saved one is it, when it holds this same form: the
+        // page may be sending it by itself right now, and then it is gone by the time this press gets its turn.
+        const waiting = pendingNativeIntake && String(pendingNativeIntake.payload && pendingNativeIntake.payload.surface || '') === 'submission'
+            && pendingNativeIntake.context && _linearTryWords(pendingNativeIntake.context.mode, pendingNativeIntake.context.form) === words;
+        const lastTry = _linearLastTry || (waiting ? { request_id: _linearIntakeJobId(pendingNativeIntake), words } : null);
         const signature = JSON.stringify({
             mode, client_slug: client.slug, title, description, videos,
             actor_id: identity && identity.member && identity.member.id
@@ -1492,11 +1558,18 @@ import { _kasperCalCachePrune } from './305-core-kasper-shared.js';
             }, heldSnapshot && {
                 request_id: heldSnapshot.hold.request_id,
                 source_edited_at: heldSnapshot.hold.source_edited_at
-            }));
+            }, lastTry));
             // The native pending job now durably owns the same preallocated
             // identity. Remove only the exact hold version we consumed.
             if (heldSnapshot) _linearCompareRemove(LINEAR_INTAKE_HOLD_KEY, heldSnapshot.raw);
         } catch (error) {
+            if (error && error.code === 'native_intake_memory_committed' && lastTry) {
+                // By what was typed: the due dates move on at midnight, and the plan link may only be known later.
+                const again = lastTry.words === words;
+                _linearLastTry = null;
+                // Exactly what arrived already: that is what this press asked for.
+                if (again) { _linearSubmitDone(); navTo('linear'); return; }
+            }
             // Every refusal here reaches the save-problems log (no client name
             // or slug), so the next stuck person shows up before they text us.
             _writeUiRecordFailure('production', 'intake_create', error);
@@ -1532,17 +1605,14 @@ import { _kasperCalCachePrune } from './305-core-kasper-shared.js';
         let nativeResult = pending.result || null;
         try {
             if (pending.memory_only === true) pending.attempted = true;
+            else _linearLastTry = { request_id: _linearIntakeJobId(pending), words };
             const result = pending.memory_only === true
                 ? await _linearIntakeWithLock(() => _runNativeIntakeJob(pending))
                 : await _resumeNativeIntakeJob('submit', pending);
             nativeResult = result;
             _linearMemoryIntakeJob = null;
-            window.__svUnsavedUpload = false;
             // The server has it: nothing after this line may turn that into a failure message.
-            try { localStorage.removeItem(LINEAR_FORM_KEY); } catch (e) {}
-            try { localStorage.removeItem(LAST_LINK_KEY); } catch (e) {}
-            _linearThumbStore(true);
-            _linearSetJustCreated(true);
+            _linearSubmitDone();
             navTo('linear');
             if (result.mirror_pending === true) showNotify('Production created', 'The work is saved.');
             if (result.filming_plan_missing === true) {
@@ -1853,7 +1923,9 @@ import { _kasperCalCachePrune } from './305-core-kasper-shared.js';
         job.stage = 'complete';
         _linearIntakeCheckpointOrSuspend(job);
         _linearIntakeRemoveIfCurrent(job.payload.request_id);
-        _calNativeSavedRefresh();   // Create Post may be open on it
+        _linearIntakeMarkArrived(_linearIntakeJobId(job));
+        _calNativeSavedRefresh(job);   // Create Post may be open on it
+        _linearSubmitArrived(job);
         return result;
     }
 
@@ -2224,7 +2296,7 @@ import { _kasperCalCachePrune } from './305-core-kasper-shared.js';
 export {
   BARE_LANDING_OK_PARAMS, CAL_CARD_JOBS_KEY, FAST_TABS, KASPER_UNLOCK_KEY, RESTORABLE_FAST_TABS,
   _applyAllDataDependentChrome, _calCardJobsRead, _kasperApplyAccess, _kasperForgetAdmin,
-  _kasperUnlocked, _linearIntakeActorContext, _linearIntakeBatchTitle, _linearIntakeItems,
+  _kasperUnlocked, _linearArrivalWasSaid, _linearIntakeActorContext, _linearIntakeBatchTitle, _linearIntakeItems,
   _linearIntakeJobId, _linearIntakeMarkRestored, _linearIntakePending, _linearIntakePrepareReplace,
   _linearIntakePurgeSensitiveState, _linearIntakeRead, _linearIntakeRemoveIfCurrent,
   _linearIntakeWithLock, _linearIntakeWrite, _linearRefreshSavedBox, _linearResumeSubmissionHold,

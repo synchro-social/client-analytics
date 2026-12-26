@@ -129,6 +129,28 @@ async function runEngine(type, origin) {
       expect(!t.errors.length, w + ' wide: no page errors (' + t.errors.join(' | ') + ')');
     } finally { await t.browser.close(); }
   }
+  // Scrapped without internet: the page never says it was not scrapped, because it goes through once the line is back.
+  {
+    const t = await openKasper(type, origin, {});
+    try {
+      let down = true;
+      await t.page.route(u => !u.toString().startsWith(origin), r => down ? r.abort('internetdisconnected') : r.fallback());
+      await inS(t.page, '#scrapBtn').first().click(); await sleep(500); await inS(t.page, '#scrapBtn').first().click();
+      const said = new Set();
+      for (let i = 0; i < 50; i++) {
+        await sleep(400);
+        said.add(await t.page.evaluate(() => [document.getElementById('svReviewStage')?.shadowRoot?.getElementById('rsToast'), ...document.querySelectorAll('[class*=toast], .confirm-overlay.active')].map(e => e ? e.textContent : '').join(' ')));
+      }
+      const wrong = [...said].filter(x => /not scrapped|may not be saved/i.test(x));
+      expect(!wrong.length, 'without internet nothing says it was not scrapped (' + wrong.join(' | ').slice(0, 200) + ')');
+      expect(!notes(t).length && card(t).video_status !== 'N/A', 'without internet nothing is saved yet');
+      down = false; await t.page.evaluate(() => window.dispatchEvent(new Event('online')));
+      for (let i = 0; i < 200 && !(notes(t).length && card(t).caption_status === 'N/A'); i++) await sleep(100);
+      await sleep(1500);
+      expect(notes(t).length === 1 && [card(t).video_status, card(t).graphic_status, card(t).caption_status].every(x => x === 'N/A'), 'once the line is back the clip is scrapped, with one note (' + notes(t).length + ')');
+      expect(!t.errors.length, 'without internet: no page errors (' + t.errors.join(' | ') + ')');
+    } finally { await t.browser.close(); }
+  }
   // The guard after a scrap is about Scrap and Close only: his Approve on the next card counts at once.
   {
     const t = await openKasper(type, origin, { linkSecondVideo: true });
