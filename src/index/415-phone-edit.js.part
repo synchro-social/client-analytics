@@ -45,10 +45,9 @@ import { svpRvKept } from './460-phone-kasper.js';
                 svpOne('.svp-pick', el).onclick = e => {
                     const b = e.target.closest('.svp-st');
                     if (!b || done) return;
-                    if (now) look();
                     if (b.dataset.why && b.dataset.s !== cur) return svpSay(b.dataset.why, '', null, 3600);
                     const s = b.dataset.s;
-                    if (s === cur) { sheet.close(); return same?.(); }
+                    if (s === cur && (!now || now() === s)) { sheet.close(); return same?.(); }      // only what is ticked and still so is no choice
                     if (loud && SVP_LOUD.includes(s) && !('asks' in b.dataset)) {
                         // These two tell the team in Slack at once, and no Undo takes that back: one more press.
                         svpOne('.svp-sh', el).innerHTML = `<span>${svpEsc(_calStatusLabel(s))}</span>`;
