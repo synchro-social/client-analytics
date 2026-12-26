@@ -435,7 +435,7 @@ async function todayView(db: SupabaseClient) {
     cancelEvents.push(...(must(await db.from("crm_events").select("person_id,occurred_at,detail").eq("kind", "call").eq("detail->>event", "cancelled")
       .in("person_id", cancelled.slice(i, i + 100).map((r: any) => r.id)).limit(1000)) || []));
   }
-  const cancelledAt = lastCancelled(cancelEvents);
+  const cancelledAt: Record<string, string> = lastCancelled(cancelEvents);
   const now = Date.now();
   const horizon = now + 86400000;
   const sends = evaluateAll(await loadEngine(db), now)
@@ -498,7 +498,7 @@ async function n8nChangesView(db: SupabaseClient) {
   if (key && Date.now() - n8nChangedAt.at > 600000) {
     const base = (Deno.env.get("N8N_BASE_URL") || "https://synchrosocial.app.n8n.cloud").trim().replace(/\/+$/, "");
     const ids = Array.from(new Set((rows as any[]).flatMap((r) => workflowsFor(r.key))));
-    const times = await readChangedAt(ids, { base, key });
+    const times: Record<string, string> = await readChangedAt(ids, { base, key });
     if (Object.keys(times).length) n8nChangedAt = { at: Date.now(), times };
   }
   return json({ ok: true, ...changedSince(rows, n8nChangedAt.times) });
