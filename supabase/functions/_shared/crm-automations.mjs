@@ -30,7 +30,7 @@ export const N8N_AUTOMATIONS = [
   { id: 'meta_booked_call', name: 'Meta "booked call" event', trigger: 'A call is booked', audience: 'Meta ads (conversion signal, no message)', channel: 'meta_event', from: 'Server event', timing: 'Right after booking', logged: false, owner: 'n8n' },
   { id: 'contract_email', name: 'Contract email', trigger: 'A deal is marked to contract', audience: 'The new client', channel: 'email', from: 'hello@ Gmail signed Kasper', timing: 'When the contract is sent', logged: false, owner: 'n8n' },
   { id: 'payment_email', name: 'Payment email', trigger: 'The contract is signed', audience: 'The new client', channel: 'email', from: 'hello@ Gmail signed Kasper', timing: 'After signing', logged: false, owner: 'n8n' },
-  { id: 'onboarding_email', name: 'Onboarding email', trigger: 'The first payment arrives', audience: 'The new client', channel: 'email', from: 'hello@ Gmail signed Kasper', timing: 'After payment', logged: true, owner: 'n8n' },
+  { id: 'onboarding_email', name: 'Onboarding email', trigger: 'The first payment arrives', audience: 'The new client', channel: 'email', from: 'house@ Gmail signed Kasper', timing: 'After payment', logged: true, owner: 'n8n' },
   { id: 'inbound_text_relay', name: 'Inbound text relay', trigger: 'A lead texts the toll-free number', audience: 'Kasper', channel: 'telegram', from: 'Telegram to Kasper', timing: 'As each text arrives', logged: false, owner: 'n8n' },
 ];
 

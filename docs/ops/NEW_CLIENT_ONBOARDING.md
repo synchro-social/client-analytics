@@ -149,6 +149,12 @@
 
 ## 2. Intake
 
+**The onboarding email** (the link to the form) goes out by itself once the agreement is signed and the first payment is in,
+from **house@synchrosocial.com** since 2026-12-26 (before that, from hello@). If the automatic send misses someone, SyncView's
+client check sends it with the n8n workflow "Clients: Onboarding Email Fallback (house@)". That one looks in the Sent folders of
+both house@ and hello@ first, so nobody gets it twice. If a form link was sent by hand, fill in "onboarding sent" in Leads, or
+the automatic email can still go out when a payment arrives.
+
 The client submits the current SyncView **standard** or **AI** onboarding form. An authorized staff
 member opens the protected onboarding inbox and verifies the exact submission there; a fail-soft
 Slack alert may prompt that check but is not the receipt. Today, the intake-row 2xx/Thank You screen

@@ -807,3 +807,13 @@ Undo: restore the "before" versions in n8n's workflow history and publish.
 Why: the two schedules cost about 17,280 runs a month for 12 emails since August. The Supabase timer `hiring-dispatch-wake` (`migrations/2026-12-23-hiring-dispatch-wake.sql`) wakes them only when work waits.
 Tested: one practical test and one invite to the company's own mailbox, a made-up applicant (runs 735446 and 735447). Each went out once, within about a minute, with a Gmail receipt. After the schedules were removed, both starts were called once more with an empty queue.
 Undo: `select cron.unschedule('hiring-dispatch-wake');`, then restore the "before" versions in n8n's workflow history and publish.
+
+## 2026-12-26, onboarding emails go out from house@ (owner's yes, 26 Dec 18:04 UTC)
+
+- Normal Client, Send Onboarding Email (`I6EES5l97h2fCims`): before `114fcf76-9878-45b1-810b-0a5e1b13ca10`, after `93c40e2a-14bf-40ef-afc7-e08bdb8fed78` (published 26 Dec, about 18:06 UTC).
+- AI Client, Send Onboarding Email (`z9Rt1Np00nfvFe6J`): before `05cc129d-b26c-4dcb-a106-77644869b452`, after `e672e8e9-d0ee-47a8-8f10-d0cee5c3e3cd` (published at the same time).
+- In both, only the Gmail login on "Send Onboarding Email" changed, from "Hello email" to "House gmail". Text and other steps are the same.
+- Clients: Onboarding Email Fallback (`Ieh3huLmI8a1bcqE`, never published, run by hand): before `71348d11-ec16-4c0f-85a9-db5dbd221cfe`, after `63583b99-7a3d-415a-8338-14c4fb7ad33d`. It sends from house@, and a new step, "Already sent from house@?", means it skips when either mailbox already sent one.
+Why: the owner wants every onboarding email to come from house@. Agreements, invoices and sales emails stay on hello@.
+Tested: the fallback, with the owner's own test addresses. A fresh address got one email from house@ (run 735969), the same address again was skipped because of house@ (735970), and an address emailed from hello@ on 7 Dec was skipped because of hello@ (735971). The two automatic ones use the same login but can't be started by hand, so their first real send is still to be seen.
+Undo: restore the "before" versions in n8n's workflow history, and publish the first two.
