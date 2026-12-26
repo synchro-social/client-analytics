@@ -1648,7 +1648,7 @@ import { svTrialFromSave, svTrialOnChange } from './189-trial-reels-card.js';
            Same shape as the importer defect fixed the same day: absent meant
            NULL, not "no opinion". */
         if (typeof row.password === 'undefined' || typeof row.raw_import === 'undefined') {
-            showToast('Cannot confirm this row from here -- reload and try again');
+            showToast(globalThis.svPhoneNew?.() ? 'Not marked. Refresh and try again' : 'Cannot confirm this row from here -- reload and try again');
             return;
         }
         try {

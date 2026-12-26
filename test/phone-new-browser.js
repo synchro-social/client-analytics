@@ -44,6 +44,8 @@
  *   - Scrap is kept from the press on and an approval from just before it stays here, and Try again on a half saved change
  *     leaves a teammate's newer answer alone; Scrap wins over his own answers, half saved or just landed,
  *     and never over a teammate's, and a refused status is never shown as done, also after closing;
+ *   - a note on a lead whose answer was lost is there once, also after a second press and after the app was closed; and words
+ *     typed while the person is read again stay in the order they were typed;
  *   - ?phone=old goes back to the page as it was, with its cards drawn; no page errors.
  */
 const fs = require('fs'), path = require('path');
@@ -1752,6 +1754,32 @@ function ok(c, m) { if (!c) { failures.push(m); console.error('FAIL  ' + m); } e
       { client_name: 'Made Up Client', closed_by: 'kasper', instagram: '@madeup', client_email: 'made.up@example.invalid', client_phone: '+1 555 010 0100 22', contract_start_date: '2026-12-28', deliverables: '8 reels a month', billing_type: 'one_time', invoice_amount: '1500', payment_processor: 'stripe', payment_link_choice: 'custom', payment_link_custom: 'https://buy.stripe.com/lab123', termination_clause_type: 'regular', referred_by: '' });
     ok(sent === 1 && end[0] && /Intake sent/.test(end[1]), `and a sent Sales intake says it is sent and leaves no button to send it again (${[sent, ...end]})`);
     await S.ctx.unroute(intake); await d.close();
+  }
+
+  // LEADS: a note whose answer never came is looked for before it is sent again, and typing goes on while the person is drawn again.
+  {
+    const p = await S.newPage(), notes = []; let lose = false, blind = false, slow = 0, n = 0; p.on('pageerror', (e) => errs.push(String(e && e.message || e)));
+    const url = /functions\/v1\/crm-leads/, cors = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*' };
+    const person = { id: 'lead1', display_name: 'Made Up Lead', stage: 'new', state_version: 1, created_at: '2026-12-01T10:00:00Z', external_ids: {} };
+    const leads = async (route) => {
+      const r = route.request(); if (r.method() === 'OPTIONS') return route.fulfill({ status: 204, headers: cors });
+      const b = r.postDataJSON() || {}; let out = { ok: true, people: [person], due_people: [], calls_passed: [], sends_today: [], sequences: [], n8n: [], sources: [], rows: [] };
+      if (b.action === 'note') { notes.push({ id: 'n' + (++n), kind: 'note', actor: 'Browser Staff', detail: { text: b.note }, occurred_at: '2026-12-20T10:00:00Z' }); person.state_version++; out = { ok: true, person }; if (lose) { lose = false; return route.abort(); } }
+      if (b.action === 'get') { if (slow) await sleep(slow); if (blind && notes.length) return route.abort(); out = { ok: true, person, events: [...notes].reverse(), enrolments: [] }; }
+      return route.fulfill({ status: 200, contentType: 'application/json', headers: cors, body: JSON.stringify(out) }).catch(() => {});
+    };
+    await S.ctx.route(url, leads);
+    await p.addInitScript(() => localStorage.setItem('sv-phone-ui', 'new')); await p.setViewportSize({ width: 390, height: 844 });
+    const open = async () => { await S.openCalendar(p); await sleep(700); await p.evaluate(() => navTo('leads')); await sleep(1300); await p.evaluate(() => { _crmOpenPerson('lead1'); }); await sleep(400); };
+    const save = async () => { await p.getByText('Save note', { exact: true }).filter({ visible: true }).click(); await sleep(1300); };
+    const box = () => p.evaluate(() => document.getElementById('crmPNote')?.value || ''), say = () => p.evaluate(() => [...document.querySelectorAll('.sv-toast, .svp-say')].map((e) => e.innerText).join(' '));
+    slow = 1500; await open(); await p.getByText('Add a note', { exact: true }).filter({ visible: true }).click(); await p.keyboard.type('one two three four five', { delay: 100 }); slow = 0; await sleep(500);
+    const typed = await box(); ok(typed === 'one two three four five', `a note typed while the person is still being read keeps its order (${typed})`);
+    lose = blind = true; await save(); const first = await say(), kept = await box(); await save();
+    ok(notes.length === 1 && kept === typed && !/not added|not saved|no internet/i.test(first.replace(/maybe not (added|saved)/ig, '')), `a note whose answer was lost keeps its words, says truly that it is not known, and a second press does not add it twice (${[notes.length, kept, first]})`);
+    await open(); blind = false; await p.evaluate(() => { _crmOpenPerson('lead1'); }); await sleep(1200);
+    ok(notes.length === 1 && !await box() && /added/.test(await say()), `after the app was closed the note is found, and its words are let go of (${[notes.length, await box(), await say()]})`);
+    await S.ctx.unroute(url, leads); await p.close();
   }
 
   ok(!errs.length, 'no page errors (' + errs.slice(0, 3).join(' | ') + ')');

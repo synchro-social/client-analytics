@@ -121,10 +121,10 @@ import { _svLoadingSkeletonHtml } from './133-core-loading-skeletons.js';
 
     async function _crmCall(action, payload, limit) {
         // The new phone interface: without internet nothing leaves the phone, so there is nothing to be unsure about.
-        if (globalThis.svPhoneNew?.() && navigator.onLine === false) throw Object.assign(new Error('offline'), { offline: true });
+        if (globalThis.svPhoneNew?.() && globalThis.navigator?.onLine === false) throw Object.assign(new Error('offline'), { offline: true });
         const resp = await fetch(CRM_EF_URL, {
             method: 'POST',
-            ...(limit && AbortSignal.timeout ? { signal: AbortSignal.timeout(limit) } : {}),
+            ...(limit && globalThis.AbortSignal?.timeout ? { signal: globalThis.AbortSignal.timeout(limit) } : {}),
             headers: _syncviewEfHeaders({ 'Content-Type': 'application/json' }, CRM_EF_URL),
             body: JSON.stringify(Object.assign({ action }, payload || {}))
         });

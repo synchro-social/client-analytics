@@ -469,7 +469,7 @@ import { _svWait } from './133-core-loading-skeletons.js';
             const now = read && _cbStep(key), same = now && now.status === status && String(now.evidence || '') === String(fields.evidence || '') && String(now.note || '') === String(fields.note || '');
             if (!read) _cbState.error = null;   // what is on the page stays
             if (same) { _cbState.open = null; delete _cbState.draft[key]; window.svpKeep('step', slug + '|' + key, null); }
-            else _cbState.notice[key] = !read ? navigator.onLine === false ? 'Not saved. You have no internet.' : 'Maybe not saved. Tap the button again to check.'
+            else _cbState.notice[key] = !read ? globalThis.navigator?.onLine === false ? 'Not saved. You have no internet.' : 'Maybe not saved. Tap the button again to check.'
                 : err === 'version_conflict' || now?.updated_at !== s.updated_at ? 'Someone else changed this step a moment ago. The latest is shown; check it and try again.' : 'Not saved. No answer came. Try again in a moment.';
             _cbPaint();
             return;
