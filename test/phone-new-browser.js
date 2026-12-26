@@ -1831,7 +1831,7 @@ function ok(c, m) { if (!c) { failures.push(m); console.error('FAIL  ' + m); } e
     await p.close();
   }
   // After a fast push of ours to the side the very next tap counts (Android let its own unseen fling eat it), on Month, in
-  // the menu pulled out from the middle and on an old page that scrolls.
+  // the menu pulled out from the middle, on an old page that scrolls and from the header.
   if (!process.env.PHONE_NEW_ENGINE || process.env.PHONE_NEW_ENGINE === 'chromium') {
     const p = await at(390, 844, 'new'), cdp = await S.ctx.newCDPSession(p), touch = (type, x, y) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: x === undefined ? [] : [{ x, y, id: 1 }] });
     const flick = async (x, y, dx, dy = 0) => { await touch('touchStart', x, y); for (let i = 1; i <= 5; i++) { await sleep(16); await touch('touchMove', x + dx * i / 5, y + dy * i / 5); } await touch('touchEnd'); };
@@ -1841,8 +1841,9 @@ function ok(c, m) { if (!c) { failures.push(m); console.error('FAIL  ' + m); } e
     await flick(300, 420, -170); const month = await taps('#svp [data-tab=week]'); await sleep(700);
     await p.locator('#svp [data-tab=month]').click(); await sleep(900); const now = await name();
     await p.evaluate(() => svpGo('today')); await sleep(1200); await flick(80, 420, 240); const menu = await taps('#svp .svp-menu [data-m=settings]'); await p.goBack(); await sleep(700);
-    await p.evaluate(() => svpGo('linear')); await sleep(1500); await flick(300, 420, -220); const old = await taps('#svp .svp-bar [data-svp-go=today]');
-    ok(month && menu && old && now !== was, `after a fast push to the side the next tap counts, on Month, in the menu and on an old page (${[month, menu, old, was, now]})`);
+    await p.evaluate(() => svpGo('linear')); await sleep(1500); await flick(300, 420, -220); const old = await taps('#svp .svp-bar [data-svp-go=today]'); await sleep(1000);
+    await flick(300, 30, -200, 160); const head = await taps('#svp .svp-bar [data-svp-go=messages]');
+    ok(month && menu && old && head && now !== was, `after a fast push to the side the next tap counts, on Month, in the menu, on an old page and slanted from the header (${[month, menu, old, head, was, now]})`);
     await p.close();
   }
   // No rule may ask for a [style] inside :has(): then each letter and each step of a finger costs the style of the whole page.

@@ -8,7 +8,7 @@ import { CAL_PH_KINDS, COMP_LABELS, _calPh, _calPhByDate, _calPhCanEdit, _calPhC
 import { svTrialOffCalendar, svTrialOut } from './189-trial-reels-card.js';
 import { marksLoad, setDay, svDayLabel, svDayLabelCan, svDayLabelClient } from './193-calendar-marks.js';
 import { _isClientLink } from './260-production-refresh-boot.js';
-import { SVP_ICON, SVP_MON, svpAll, svpAt, svpCalm, svpEsc, svpGoes, svpHang, svpHere, svpIcon, svpIso, svpOn, svpOne, svpOnly, svpPace, svpPicIn, svpPicUrl, svpSay, svpSheet, svpShown, svpSoft, svpTag, svpTake, svpToDo, svpToastAt, svpWhen } from './410-phone-base.js';
+import { SVP_ICON, SVP_MON, svpAll, svpAt, svpCalm, svpEsc, svpGoes, svpHang, svpHere, svpIcon, svpIso, svpOn, svpOne, svpPace, svpPicIn, svpPicUrl, svpSay, svpSheet, svpShown, svpSoft, svpTag, svpTake, svpToDo, svpToastAt, svpWhen } from './410-phone-base.js';
 import { svpAskAgain, svpAskWhose, svpDayForget, svpDayKeep, svpDaysKept, svpFix, svpLine, svpTrouble, svpTroubleHtml, svpWho } from './413-phone-unsaved.js';
 import { svpDayPick, svpDaySheet, svpName, svpOwnStatus } from './415-phone-edit.js';
 import { _svpCal, svpCalPaint, svpDay, svpSorted, svpTrialWord } from './420-phone-calendar.js';
@@ -140,7 +140,6 @@ import { svpOnClient, svpPickFirst } from './450-phone-menu.js';
             S.H.to(0, pace).then(rest);
         };
         const go = (d, at = how.step(d)) => { rest(); bring(d, at); land(); };
-        svpOnly(zone);
         // on from the start: caught while it moves.
         zone.addEventListener('pointerdown', e => { if (!e.isPrimary || e.target.closest('[data-m]') || how.on?.() === false) return; g = { t: performance.now(), x: e.clientX, y: e.clientY, on: !!S?.H.runs, base: S ? S.H.hold() : 0 }; F.add(e, g.x); });
         zone.addEventListener('pointermove', e => {

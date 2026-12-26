@@ -25,7 +25,7 @@ import { _isClientLink } from './260-production-refresh-boot.js';
 import { _sxrEnabled } from './270-samples-model.js';
 import { _msgState } from './326-core-messages-inbox.js';
 import { _svuPictures } from './327-core-unread-badges.js';
-import { _svpInert, _svpIphone, _svpLayers, _svpViews, svpAll, svpAsk, svpAt, svpBack, svpDayWords, svpEsc, svpFinger, svpGo, svpGoAdmin, svpGoes, svpHang, svpHere, svpIcon, svpLayer, svpOn, svpOne, svpOnly, svpPace, svpPage, svpParts, svpPicIn, svpPost, svpReal, svpRolls, svpRoot, svpSay, svpSettle, svpSheet, svpTag, svpTake, svpToDo, svpWhen, svpWides } from './410-phone-base.js';
+import { _svpInert, _svpIphone, _svpLayers, _svpViews, svpAll, svpAsk, svpAt, svpBack, svpDayWords, svpEsc, svpFinger, svpGo, svpGoAdmin, svpGoes, svpHang, svpHere, svpIcon, svpLayer, svpOn, svpOne, svpPace, svpPage, svpParts, svpPicIn, svpPost, svpReal, svpRolls, svpRoot, svpSay, svpSettle, svpSheet, svpTag, svpTake, svpToDo, svpWhen, svpWides } from './410-phone-base.js';
 import { svpName, svpOwnStatus } from './415-phone-edit.js';
 import { _svpCal, svpCalShow, svpSorted } from './420-phone-calendar.js';
 import { svpMonthDay } from './425-phone-month.js';
@@ -134,7 +134,7 @@ import { svpKName, svpSmmList, svpSmmReview } from './460-phone-kasper.js';
             const v = F.now(e);
             if (went && e.type === 'pointerup' && svpGoes(M.w - M.H.x, -v, M.w / 3)) { svpSettle(120); M.pace = v; M.layer.close(); } else M.H.to(M.w, v);
         };
-        for (const n of [el, scrim]) { svpOnly(n); n.addEventListener('pointerdown', down); n.addEventListener('pointermove', move); n.addEventListener('pointerup', up); n.addEventListener('pointercancel', up); }
+        for (const n of [el, scrim]) { n.addEventListener('pointerdown', down); n.addEventListener('pointermove', move); n.addEventListener('pointerup', up); n.addEventListener('pointercancel', up); }
         return M;
     }
     // Gone at once.
@@ -204,7 +204,7 @@ import { svpKName, svpSmmList, svpSmmReview } from './460-phone-kasper.js';
         T.F.add(e, t.clientX);
         if (T.slide || T.to || T.M && !T.tap) svpTake();
         if (!T.M && !T.slide) {
-            const dx = t.clientX - T.x, way = _svpWay(dx, t.clientY - T.y), free = !e.defaultPrevented || e.svpOnly;
+            const dx = t.clientX - T.x, way = _svpWay(dx, t.clientY - T.y), free = !e.defaultPrevented;
             if (T.to) return _svpTurnPut(T, dx);
             if (!way) return;
             const d = dx < 0 ? 1 : -1, to = T.turn && _svpWay(Math.abs(dx), t.clientY - T.y) === 'side' && free && T.turn(d);

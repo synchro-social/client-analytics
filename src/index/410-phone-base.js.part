@@ -97,7 +97,7 @@ import { svpRimSet } from './450-phone-menu.js';
         const its = e => !e.bubbles || !e.changedTouches || [...e.changedTouches].some(t => t.identifier === _svpF?.id);
         const lost = e => {
             const F = _svpF, near = !F || F.node.isConnected ? null : F.path.find(n => n.isConnected);
-            near?.dispatchEvent(Object.assign(new Event(e.type, { bubbles: true, cancelable: true }), { touches: e.touches, targetTouches: e.targetTouches, changedTouches: e.changedTouches }));
+            if (near && !near.dispatchEvent(Object.assign(new Event(e.type, { bubbles: true, cancelable: e.cancelable }), { touches: e.touches, targetTouches: e.targetTouches, changedTouches: e.changedTouches }))) e.preventDefault();
         };
         const KINDS = ['touchmove', 'touchend', 'touchcancel'], live = { capture: true, passive: true };
         addEventListener('touchstart', e => {
@@ -106,7 +106,7 @@ import { svpRimSet } from './450-phone-menu.js';
             const node = e.target;
             _svpF?.off();
             _svpF = { id: e.touches[0].identifier, x: e.touches[0].clientX, y: e.touches[0].clientY, node, path: e.composedPath().filter(n => n.nodeType), off() { KINDS.forEach(k => node.removeEventListener(k, lost)); } };
-            if (ours(e)) KINDS.forEach(k => node.addEventListener(k, lost, { passive: true }));
+            if (ours(e)) KINDS.forEach(k => node.addEventListener(k, lost, { passive: false }));
         }, live);
         KINDS.forEach(k => addEventListener(k, e => {
             if (!its(e)) { if (ours(e)) e.stopImmediatePropagation(); }
@@ -123,20 +123,21 @@ import { svpRimSet } from './450-phone-menu.js';
     }
     const _svpIphone = window.CSS.supports('-webkit-touch-callout', 'none');
     /* A push to the side that is ours. The browser takes it for a scroll too: there is nothing to scroll, but after a quick one
-       Android runs out for a second, unseen, and the next tap only stops that. So on el it gets none of a finger that goes
-       sideways, nor of one a screen has taken (svpTake, said at every step it follows). Not where something scrolls sideways
-       itself, in the box that is typed in, or on a zoomed page. An iPhone has no such run-out, and a list there would begin a little later. */
+       Android runs out for a second, unseen, and the next tap only stops that. So nowhere does it get anything of a finger that
+       goes sideways, more than up or down as the browser itself decides it, nor of one a screen has taken (svpTake, said at every step it follows). Not where something scrolls sideways
+       itself, on words that are being typed (Android moves the cursor with it), or on a zoomed page. An iPhone has no such
+       run-out, and a list there would begin a little later.
+       Heard on the window, so last: a screen or the menu (450) that wants the finger has seen it by then. */
     const svpTake = () => { if (_svpF) _svpF.mine = true; };
     const svpWides = n => n.scrollWidth > n.clientWidth + 4 && /auto|scroll/.test(getComputedStyle(n).overflowX);
-    function svpOnly(el) {
+    function _svpOnly() {
         if (_svpIphone) return;
-        el.addEventListener('touchmove', e => {
+        addEventListener('touchmove', e => {
             const F = _svpF, t = svpFinger(e);
             if (!_svpOn || !e.cancelable || !F || e.touches.length > 1 || (window.visualViewport?.scale || 1) > 1.01) return;
-            F.from ||= F.path.slice(0, F.path.indexOf(el));
-            if (F.free ??= F.from.some(n => n.matches?.('iframe, input[type=range]') || n === document.activeElement && n.matches('input, textarea, [contenteditable]') || svpWides(n))) return;
+            if (F.free ??= F.path.some(n => n.nodeType === 1 && (n.matches('iframe, input[type=range]') || n === document.activeElement && (n.isContentEditable || n.value && /text|search|url|tel|mail|number|password/.test(n.type)) || svpWides(n)))) return;
             const dx = Math.abs(t.clientX - F.x);
-            if (F.mine || dx >= 9 && dx >= Math.abs(t.clientY - F.y) * 1.4) { e.preventDefault(); e.svpOnly = true; }
+            if (F.mine || dx >= 9 && dx > Math.abs(t.clientY - F.y)) e.preventDefault();
         }, { passive: false });
     }
     /* What follows a finger, for every screen the same: caught at any moment where it is, and let go it runs on at the
@@ -376,7 +377,7 @@ import { svpRimSet } from './450-phone-menu.js';
         const el = document.createElement('section'), away = from === 'side' ? 'translateX(100%)' : 'translateY(40px)', dim = from === 'side' ? 1 : 0;
         el.className = 'svp-page ' + cls; el.tabIndex = -1; el.setAttribute('role', 'dialog'); el.setAttribute('aria-modal', 'true'); el.setAttribute('aria-label', label || title || '');
         el.innerHTML = `<header class="svp-ph"><button type="button" class="svp-rb is-l" data-svp="back" aria-label="Back">${svpIcon('left')}</button><b>${svpEsc(title || '')}</b><small>${svpEsc(sub)}</small>${right}</header>${html}`;
-        svpRoot().append(el); svpOnly(el);
+        svpRoot().append(el);
         let a = null;
         const layer = svpLayer(el, null, (how, slid) => {
             onClose?.(how);
@@ -501,7 +502,7 @@ import { svpRimSet } from './450-phone-menu.js';
         if (window.svpOldHead?.(page, own)) return window.svpEarly.ready();
         if (!own) { const named = page === 'kasper' && document.querySelector('.pocket-admin-heading h1')?.textContent; svpHead(page === 'kasper' && window.svpAdmin[_kasperState.tab] || named || window.svpNames[page] || def?.title || 'SyncView', page === 'production' && 'views'); window.svpEarly.ready(); return; }
         let v = svpOne(`.svp-main > [data-v="${page}"]`);
-        if (!v) { v = document.createElement('div'); v.className = 'svp-v'; v.dataset.v = page; main.append(v); if (page !== 'calendar') svpOnly(v); def.make?.(v); }
+        if (!v) { v = document.createElement('div'); v.className = 'svp-v'; v.dataset.v = page; main.append(v); def.make?.(v); }
         svpHead(def.title || '', false);
         def.show?.(v, fresh);
         window.svpEarly.ready(page === 'calendar');
@@ -563,7 +564,7 @@ import { svpRimSet } from './450-phone-menu.js';
         _svpWired = true;
         const root = svpRoot();
         _svpFingerOn(root);
-        svpOnly(document.getElementById('mainWrap'));      // the pages that are not ours: a push that finds nothing there
+        _svpOnly();
         addEventListener('pointerdown', () => { root.classList.add('svp-touch'); document.documentElement.classList.add('svp-finger'); }, true);
         addEventListener('keydown', e => {
             if (e.key === 'Tab' || e.key.startsWith('Arrow')) { root.classList.remove('svp-touch'); document.documentElement.classList.remove('svp-finger'); }
@@ -641,4 +642,4 @@ import { svpRimSet } from './450-phone-menu.js';
         else if (document.getElementById('content')?.childElementCount) navTo(currentNav, false);
     }
     svAreaRegister('phone', { start: _svpStart, stop: _svpStop });
-export { SVP_ICON, SVP_MON, _svpBarOn, _svpInert, _svpIphone, _svpLayers, _svpRoute, _svpViews, _svpWide, svpAll, svpAsk, svpAskWho, svpAt, svpBack, svpBars, svpCalm, svpDayWords, svpEsc, svpFinger, svpFogOn, svpGo, svpGoAdmin, svpGoes, svpHang, svpHead, svpHere, svpIcon, svpIso, svpLayer, svpMove, svpNow, svpOn, svpOne, svpOnly, svpPace, svpPage, svpParts, svpPicFit, svpPicIn, svpPicUrl, svpPost, svpPull, svpRatio, svpReal, svpRolls, svpRoot, svpSay, svpSettle, svpSheet, svpShown, svpSkin, svpSoft, svpStopped, svpTabIn, svpTabTo, svpTag, svpTake, svpToDo, svpToastAt, svpToastPut, svpView, svpWhen, svpWides };
+export { SVP_ICON, SVP_MON, _svpBarOn, _svpInert, _svpIphone, _svpLayers, _svpRoute, _svpViews, _svpWide, svpAll, svpAsk, svpAskWho, svpAt, svpBack, svpBars, svpCalm, svpDayWords, svpEsc, svpFinger, svpFogOn, svpGo, svpGoAdmin, svpGoes, svpHang, svpHead, svpHere, svpIcon, svpIso, svpLayer, svpMove, svpNow, svpOn, svpOne, svpPace, svpPage, svpParts, svpPicFit, svpPicIn, svpPicUrl, svpPost, svpPull, svpRatio, svpReal, svpRolls, svpRoot, svpSay, svpSettle, svpSheet, svpShown, svpSkin, svpSoft, svpStopped, svpTabIn, svpTabTo, svpTag, svpTake, svpToDo, svpToastAt, svpToastPut, svpView, svpWhen, svpWides };
