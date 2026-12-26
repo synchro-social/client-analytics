@@ -70,6 +70,8 @@ function ok(cond, msg) { assert.ok(cond, msg); passed++; }
 
   ok(JSON.stringify(out.payments_behind) === JSON.stringify([['Stripe', '2026-05-25']]), 'the place that is behind is named, with its day');
   const level = h.buildHub({ today, clients: [], managers: [], posts: [], followers: [], people: [], events: [], sources: [], facts: [{ kind: 'meta', key: 'hub', data: { stripe_to: '2026-06-10', commas_to: '2026-06-10' } }] });
+  const one = h.buildHub({ today, clients: [], managers: [], posts: [], followers: [], people: [], events: [], sources: [], facts: [{ kind: 'meta', key: 'hub', data: { stripe_to: '2026-06-10' } }] });
+  ok(JSON.stringify(one.payments_behind) === JSON.stringify([['Commas', null]]), 'a place that was never read is named too');
   ok(level.payments_behind.length === 0 && level.payments_to === '2026-06-10', 'read to the same day: nothing to say');
 
   // ── wiring ──

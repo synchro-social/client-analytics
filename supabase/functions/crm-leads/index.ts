@@ -812,7 +812,7 @@ async function readPayments(db: SupabaseClient, facts: Facts, people: unknown[],
   paymentsRunning = true;
   try {
     const meta = facts.find((f) => f.kind === "meta" && f.key === "hub"), started = new Date().toISOString();
-    const mark = async (more: Record<string, unknown>) => { if (meta) must(await db.from("crm_hub_facts").update({ data: { ...meta.data, payments_tried_at: started, ...more }, updated_at: started }).eq("kind", "meta").eq("key", "hub")); };
+    const mark = async (more: Record<string, unknown>) => { must(await db.from("crm_hub_facts").upsert({ kind: "meta", key: "hub", data: { ...(meta ? meta.data : {}), payments_tried_at: started, ...more }, updated_at: started }, { onConflict: "kind,key" })); };
     await mark({});
     const stripe = Deno.env.get("STRIPE_READ_KEY") || "", commas = Deno.env.get("COMMAS_API_KEY") || "";
     const since = Math.floor(Date.now() / 1000) - 60 * 86400;

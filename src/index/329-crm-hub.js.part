@@ -60,7 +60,7 @@ import { _calEsc, _calEscAttr } from './131-core-html.js';
             past: clients.filter(c => !c.current).sort((a, b) => b.to - a.to),
             most: Math.max(1, ...clients.map(c => hubCount(clients, c.from))),
             moneyFrom: raw.payments_from ? hubDay(raw.payments_from) : null, moneyTo: raw.payments_to ? hubDay(raw.payments_to) : null,
-            behind: (raw.payments_behind || []).map(x => ({ name: x[0], d: hubDay(x[1]) })),
+            behind: (raw.payments_behind || []).map(x => ({ name: x[0], d: x[1] ? hubDay(x[1]) : null })),
             videosFrom: raw.videos_from ? hubDay(raw.videos_from) : null,
             leads: raw.leads.map(l => Object.assign({}, l, { t: l.came ? hubDay(l.came) : null, show: 1 }))
         };
@@ -210,7 +210,7 @@ import { _calEsc, _calEscAttr } from './131-core-html.js';
             const year = hubDate(t).getUTCFullYear() === hubDate(D.now).getUTCFullYear() ? '' : ' ' + hubDate(t).getUTCFullYear();
             const noMoney = D.moneyFrom == null || k < hubMonth(D.moneyFrom) || (D.moneyTo != null && k > hubMonth(D.moneyTo));
             const upTo = !noMoney && D.moneyTo != null && k === hubMonth(D.moneyTo) && D.moneyTo < D.now - 1 && hubMonthStart(k + 1) - 1 > D.moneyTo ? ', up to ' + hubShort(D.moneyTo) : '';
-            const without = noMoney ? '' : D.behind.filter(x => k >= hubMonth(x.d)).map(x => ', without ' + x.name + (k === hubMonth(x.d) ? ' since ' + hubShort(x.d) : '')).join('');
+            const without = noMoney ? '' : D.behind.filter(x => x.d == null || k >= hubMonth(x.d)).map(x => ', without ' + x.name + (x.d != null && k === hubMonth(x.d) ? ' since ' + hubShort(x.d) : '')).join('');
             const noVideos = D.videosFrom == null || t < D.videosFrom - 7;
             const rows = [
                 ['clients', hubCount(D.clients, t), over ? 'clients on ' + hubShort(t) + (year ? ',' + year : '') : 'clients'],
@@ -251,7 +251,7 @@ import { _calEsc, _calEscAttr } from './131-core-html.js';
             [['Paid', c.total ? hubMoney(c.total) : ''], ['Videos', c.videos.length + c.undated ? String(c.videos.length + c.undated) : ''], ['Instagram', last ? hubBig(last.v) : '']].forEach((l, i) => {
                 const yy = y0 + i * h + h / 2; font(13, 500); write(l[0], 0, yy - 6, colour('sub'));
                 font(l[1] ? 20 : 13, l[1] ? 800 : 500); write(l[1] || 'Not on record', 0, yy + 16, colour(l[1] ? 'ink' : 'faint'));
-                if (!i && c.current) D.behind.forEach((x, n) => { font(12, 500); write(x.name + ' up to ' + hubShort(x.d), 0, yy + 34 + n * 15, colour('sub')); });
+                if (!i && c.current) D.behind.forEach((x, n) => { font(12, 500); write(x.d == null ? 'Without ' + x.name : x.name + ' up to ' + hubShort(x.d), 0, yy + 34 + n * 15, colour('sub')); });
             });
             clip(LX, 0, W - LX, H);
             { const base = y0 + h - 8, most = Math.max(1, ...c.paid.map(p => p.v)); let clear = -1e9;
