@@ -378,6 +378,16 @@ message changes, refresh its row. `crm-leads` `sequences` returns the rows as
 automatic send (`message_sent` from an `n8n:` actor) to the sequence it came
 from, matched by workflow name and calendar.
 
+**How the copy stays current (26 Dec 2026).** The page asks `crm-leads` for
+`n8n_changes` after the wording is on screen. The function reads (GET only, Edge
+secret `N8N_API_KEY`, kept 10 minutes) when each workflow was last changed and
+compares it with the row's `synced_at`; `_shared/crm-n8n-core.mjs` says which
+workflow each row's key comes from. Changed ones are marked on the page. It says
+only that something changed, not that the wording did. To refresh: read the
+workflow in n8n, update `messages`, and set a new `synced_at` on the row. A row
+with a new kind of key needs its workflow added to `N8N_WORKFLOWS`, else the page
+says it could not check it.
+
 ## Search, Report and merging (27 Oct 2026)
 
 - **Search** sits at the top of the side menu (the site's search pill). Every
@@ -386,6 +396,11 @@ from, matched by workflow name and calendar.
 - **Report** (side menu) is one row per source: people, booked a call, showed
   up, signed. Booked and showed count anyone whose timeline or current stage
   ever reached that point (`crm-leads` action `report`).
+  **Dates (26 Dec 2026):** This month, Last 3 months (this month and the two
+  before) and All time. A period holds the people who *came in* then, and how far
+  they have got by now. The day comes from `crm_hub_facts` when we worked it out
+  there, else from the day we stored them. People whose day is not known are only
+  in All time, and the page says how many. Rules: `_shared/crm-report-core.mjs`.
 - **Merging**: email, phone and handle are unique already, so a duplicate is
   two people with the same full name (`duplicates`). The Report lists them and
   the person panel shows "Also in Leads as"; Merge asks once, then
@@ -414,6 +429,11 @@ from, matched by workflow name and calendar.
 - Drag and drop between stages is gone with the stage sections; change a stage in the person panel.
 
 ## Ads tab
+
+**Results per ad (26 Dec 2026)** sit on top: leads, booked, showed up and signed
+for each ad, worked out in the page from the same rows as the list below, tests
+left out. The same ad written with a bar or a dash is one line; people whose ad is
+not known are the last line.
 
 `/leads` > **Ads** is the ad leads view: name, email, ad (`utm_content`),
 calendar, the day they came in, status (form only, booked, rescheduled,

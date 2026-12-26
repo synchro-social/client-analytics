@@ -43,11 +43,13 @@ const ad = (n, over) => Object.assign({
 const ADS = [
   ad(1, { ad: '', ad_missing: true, status: 'booked', call_at: iso(3), instagram: 'made.up', answers: [{ q: 'Instagram handle', a: '@made.up' }, { q: 'When do you want to start?', a: 'Now' }] }),
   ad(2, { status: 'unmarked', call_at: iso(-1) }), ad(3), ad(4, { status: 'cancelled', call_at: iso(-2) }), ad(5, { ad: '', calendar: 'Educator' }),
-  ad(6, { status: 'no_show', call_at: '2026-08-26', booked_at: '2026-08-20T15:00:00Z', ad: 'Video - Made-up pitch' }), ad(7, { status: 'won', call_at: iso(-9) }), ad(8, { status: 'call_done', call_at: iso(-10) }), ad(9, { test: true }),
+  ad(6, { status: 'no_show', call_at: '2026-08-26', booked_at: '2026-08-20T15:00:00Z', ad: 'Video - Made-up pitch' }), ad(7, { status: 'won', call_at: iso(-9) }), ad(8, { status: 'call_done', call_at: iso(-10), ad: 'Static - Made-up angle 2' }), ad(9, { test: true, ad: 'Made-up test ad' }),
+  
 ];
 const SOURCES = [['s1', 'doctors-ad'], ['s2', 'educators-ad'], ['s3', 'spiritual-ad'], ['s4', 'relationship-ad'], ['s5', 'kasper-1on1'], ['s6', 'consultation'], ['s7', 'iclosed-ads'], ['s8', 'Dream 100 - made-up list']].map(([id, name]) => ({ id, name, kind: 'ad' }));
 const REPORT = [['s1', 102, 102, 26, 5, 3], ['s8', 60, 0, 4, 2, 1], ['s2', 31, 31, 9, 4, 1], ['s3', 12, 12, 5, 2, 0], ['s4', 6, 6, 2, 1, 0], ['s5', 5, 0, 5, 5, 2], ['s6', 4, 4, 1, 0, 0], ['s7', 2, 2, 2, 1, 0]]
   .map(([source_id, people, form, booked, showed, won]) => ({ source_id, people, form, booked, showed, won, won_value: 0 }));
+const PERIODS = { month: { from: '2026-12-01', rows: REPORT.slice(0, 2).map(r => ({ ...r, people: 9, form: 9, booked: 2, showed: 1, won: 1 })) }, quarter: { from: '2026-10-01', rows: [] } };
 const person = (n, name) => ({ id: '00000000-0000-4000-8000-00000000000' + n, display_name: name, instagram_handle: '', lead_type: 'ad_lead', niche: '', stage: 'to_contact', owner: '', next_step: '', next_step_due: null, source_id: n % 2 ? 's1' : 's5', tags: [], state_version: 1, updated_at: '2026-01-01T10:00:00Z' });
 const msg = (label, channel) => ({ label, channel, when: 'Made-up moment', sender: 'Made-up sender', subject: channel === 'email' ? 'Made-up subject line' : null, text: 'Hi {first_name}, made-up wording.', live: true });
 const N8N = [['after_form_doctors', 'Right after the form: doctors'], ['after_form_educators', 'Right after the form: educators'], ['didnt_book_doctors', "Didn't book: doctors"], ['left_early_doctors', 'Left the form early: doctors'], ['didnt_book_consult', "Didn't book: consultation"],
@@ -63,7 +65,7 @@ async function run(browser, origin, viewport) {
   const page = await ctx.newPage(); page.setDefaultTimeout(10000);
   const errors = []; page.on('pageerror', e => errors.push(String(e.message || e).slice(0, 200)));
   await seedStaffIdentity(page, STAFF_GATE_MEMBER);
-  const state = { fail: new Set(), sync: { added: 0, failed: 0 }, merges: [] };
+  const state = { fail: new Set(), sync: { added: 0, failed: 0 }, merges: [], oldReport: true };
   await page.route('**/*', async route => {
     const r = route.request(), u = new URL(r.url()), p = u.pathname;
     if (r.url().startsWith(origin)) return route.continue();
@@ -75,7 +77,8 @@ async function run(browser, origin, viewport) {
       const body = JSON.parse(r.postData() || '{}'), a = body.action;
       if (state.fail.has(a)) return route.abort();   // the connection is gone
       if (a === 'ads') return json({ ok: true, rows: ADS, sync: state.sync });
-      if (a === 'report') return json({ ok: true, sources: SOURCES, rows: REPORT });
+      if (a === 'report') return json({ ok: true, sources: SOURCES, rows: REPORT, ...(state.oldReport ? {} : { periods: PERIODS, undated: 60 }) });
+      if (a === 'n8n_changes') return state.changes ? json({ ok: true, ...state.changes }) : json({ ok: false, error: 'bad_action' }, 400);
       if (a === 'duplicates') return json({ ok: true, groups: state.merges.length ? [] : [[person(1, 'Made-up Twice'), person(2, 'Made-up Twice')]] });
       if (a === 'merge') { state.merges.push(body); return json({ ok: true, person: person(1, 'Made-up Twice') }); }
       if (a === 'sequences') return json({ ok: true, sequences: [], n8n: N8N });
@@ -93,7 +96,7 @@ async function run(browser, origin, viewport) {
   const go = async (tab, first) => { await page.locator('#crmTop [data-crm-nav="' + tab + '"]').click(); await page.waitForSelector(first); };
 
   // Every first read fails, then "Try again" brings the tab back.
-  for (const [url, action, box, good] of [['ads', 'ads', '#crmAds', '#crmAds tbody tr'], ['report', 'report', '#crmReport', '#crmReport tbody tr'], ['automations', 'sequences', '#crmSeqs', '#crmSeqs .crm-auto-tile'], ['today', 'today', '#crmToday', '#crmToday']]) {
+  for (const [url, action, box, good] of [['ads', 'ads', '#crmAds', '#crmAds .crm-ad-row'], ['report', 'report', '#crmReport', '#crmReport tbody tr'], ['automations', 'sequences', '#crmSeqs', '#crmSeqs .crm-auto-tile'], ['today', 'today', '#crmToday', '#crmToday']]) {
     state.fail = new Set([action]);
     if (page.url().startsWith(origin)) await page.evaluate(() => { for (const st of [localStorage, sessionStorage]) Object.keys(st).filter(k => /crm/.test(k)).forEach(k => st.removeItem(k)); });   // nothing kept from before
     await page.goto(origin + '/crm/' + url, { waitUntil: 'domcontentloaded' });
@@ -113,6 +116,9 @@ async function run(browser, origin, viewport) {
   expect(/Ad name missing/.test(await row(1).innerText()) && !/\{\{/.test(await page.locator('#crmAds').innerText()), label + ': a placeholder from Facebook shows as "Ad name missing"');
   expect(!/Ad name missing/.test(await row(5).innerText()), label + ': a lead with no ad link at all is simply blank');
   expect(/Not marked yet/.test(await row(2).innerText()), label + ': a passed call nobody marked says so');
+  /* One line per ad: the same ad written with a bar or a dash is one, people whose ad is unknown go last, and nobody who is a test counts. */
+  const per = await page.locator('#crmAds .crm-ad-results tbody tr').evaluateAll(l => l.map(r => Array.from(r.children).map(c => c.textContent)));
+  expect(JSON.stringify(per) === JSON.stringify([['Static | Made-up angle 1', '2', '2', '1', '1'], ['Static | Made-up angle 2', '2', '2', '1', ''], ['Video - Made-up pitch', '1', '1', '', ''], ['Static | Made-up angle 0', '1', '', '', ''], ['Ad not known', '2', '1', '', '']]), label + ': results per ad add up (' + JSON.stringify(per) + ')');
   const old = await row(6).innerText();
   expect(/26/.test(old) && /Aug/.test(old) && !/25|:00|[AP]M/.test(old), label + ': an old call shows its own day and no hour (' + old.replace(/\s+/g, ' ') + ')');
   await fits('Ads'); await shoot('ads');
@@ -129,10 +135,12 @@ async function run(browser, origin, viewport) {
   expect(/iClosed did not answer/.test(await page.locator('#crmAds').innerText()), label + ': when iClosed does not answer, Ads says the newest bookings may be missing');
   state.sync = { added: 0, failed: 0 }; state.fail = new Set(['ads', 'report']);
 
+  state.oldReport = false;
   // Report, with the connection gone after a good read.
   await go('report', '#crmReport tbody tr');
   await page.waitForFunction(() => /could not be refreshed/.test(document.getElementById('crmReport').innerText), null, { timeout: 4000 }).catch(() => {});
   expect(/could not be refreshed/.test(await page.locator('#crmReport').innerText()) && await page.locator('#crmReport tbody tr').count() === 8, label + ': an old Report stays on screen and says it is old');
+  expect(!(await page.locator('#crmReport .crm-seg').count()), label + ': an answer without dates shows no date buttons');
   await shoot('report-old');
   state.fail = new Set();
   await page.locator('#crmReport .crm-old button').click();
@@ -141,6 +149,16 @@ async function run(browser, origin, viewport) {
   expect(/Educator ads/.test(rep) && /Spiritual ads/.test(rep) && /1:1 call with Kasper/.test(rep) && !/-ad\b|1on1|iclosed-ads/.test(rep), label + ': the Report names sources in words');
   expect(/All\s+157\s+54\s+20\s+7\s+222/.test(rep), label + ': the last line adds up the lines above (' + rep.replace(/\s+/g, ' ').slice(-160) + ')');
   await fits('Report'); await shoot('report', true);
+  /* Dates: only the people who came in then, said in words, and back to everybody. */
+  await page.locator('#crmReport .crm-seg-btn', { hasText: 'This month' }).click();
+  const month = await page.locator('#crmReport').innerText();
+  expect(/since .*1/.test(month) && /60 people with no known date/.test(month) && /All\s+18\s+4\s+2\s+2\s+18/.test(month), label + ': This month counts only who came in this month, and says so (' + month.replace(/\s+/g, ' ').slice(0, 330) + ')');
+  expect(await page.locator('#crmReport .crm-seg-btn[aria-pressed="true"]').innerText() === 'This month' && await page.evaluate(() => /This month/.test(document.activeElement.textContent)), label + ': the chosen one is marked and keeps the keyboard');
+  await fits('Report, this month'); await shoot('report-month', true);
+  await page.locator('#crmReport .crm-seg-btn', { hasText: 'Last 3 months' }).click();
+  expect(/Nobody has come in yet/.test(await page.locator('#crmReport').innerText()), label + ': a period with nobody says so');
+  await page.locator('#crmReport .crm-seg-btn', { hasText: 'All time' }).click();
+  expect(/222/.test(await page.locator('#crmReport tfoot').innerText()), label + ': and All time brings everybody back');
   await page.locator('#crmReport .crm-btn', { hasText: 'Merge' }).click();
   expect(!state.merges.length, label + ': Merge asks once first');
   await page.locator('#crmReport .crm-btn', { hasText: 'Yes, merge' }).click();
@@ -150,6 +168,11 @@ async function run(browser, origin, viewport) {
   // Automations.
   await go('sequences', '#crmSeqs .crm-auto-tile');
   expect(/Copied from n8n on .*27/.test(await page.locator('#crmSeqs .crm-auto-head').innerText()), label + ': Automations says which day the wording was copied, the oldest one');
+  expect(!/changed|check/i.test(await page.locator('#crmSeqs .crm-auto-head').innerText()), label + ': when nothing answers about changes, only the day of the copy is said');
+  state.changes = { changed: { after_form_doctors: '2026-12-30T15:00:00Z' }, unread: [] };
+  await go('ads', '#crmAds .crm-ad-row'); await go('sequences', '#crmSeqs .crm-auto-tile');
+  await page.waitForFunction(() => /changed in n8n since/.test(document.querySelector('#crmSeqs .crm-auto-head').innerText), null, { timeout: 4000 }).catch(() => {});
+  expect(/1 has changed in n8n since/.test(await page.locator('#crmSeqs .crm-auto-head').innerText()), label + ': an automation changed in n8n after the copy is counted');
   await fits('Automations'); await shoot('automations', true);
   const steps = await page.locator('#crmSeqs [data-crm-nav^="step:"]').count();
   for (let i = 0; i < steps; i++) {
@@ -163,6 +186,8 @@ async function run(browser, origin, viewport) {
       await page.waitForSelector('#crmSeqs .crm-seq.is-n8n');
       const t = await page.locator('#crmSeqs').innerText();
       if (!/made-up wording/.test(t) || !/Copied from n8n/.test(t)) expect(false, label + ': ' + name + ' shows its wording and its day');
+      if (/after_form_doctors/.test(name)) expect(/Changed in n8n on .*30/.test(t), label + ': and it says on which day');
+      if (/after_form_educators/.test(name)) expect(!/Changed in n8n/.test(t), label + ': the others do not');
       if (!i && !k) { await fits('One automation'); await shoot('automation-one'); }
       await page.goBack(); await page.waitForSelector('#crmSeqs [data-crm-nav^="n8n:"]');
     }
