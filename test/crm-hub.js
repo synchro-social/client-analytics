@@ -76,9 +76,13 @@ function ok(cond, msg) { assert.ok(cond, msg); passed++; }
   ok(guess({ end_known: true }).end === '2026-03-01' && guess({ end: null }).end === null, 'a known leaving day stays, and an unknown one stays unknown');
   const eve = h.buildHub({ today, clients: [client('n', 'Client N', { created_at: '2026-06-16T01:00:00Z' })], facts: [{ kind: 'payment', key: 'commas:8', data: { on: '2026-06-16', amount: 100, client: null } }] });
   ok(eve.clients[0].start === today && !eve.clients[0].soon && eve.paid_by_month['2026-06'] === 100, 'what came in this evening, already tomorrow in UTC, counts as today');
-  const named = (clients2) => h.buildHub({ today, clients: clients2, people: [person('w1', { stage: 'won', display_name: 'Client  Á' }), person('w2', { display_name: 'Client A' })] }).leads.map((l) => l.client).join();
+  const named = (clients2) => h.buildHub({ today, clients: clients2, people: [person('w1', { stage: 'won', display_name: 'Client  Á' }), person('w2', { display_name: 'Client A', call_at: '2999-01-01T00:00:00Z' })] }).leads.map((l) => l.client).join();
   ok(named([client('a', 'Client A')]) === 'a,', 'a won lead nobody linked finds the client of the same name; a lead still open does not');
   ok(named([client('a', 'Client A'), client('a2', 'Client A')]) === ',', 'two clients of one name: no guess');
+
+  const twice = (more) => h.buildHub({ today, clients: [client('a', 'Client A')], people: [person('t1', Object.assign({ display_name: 'Made-Up  Twin' }, more)), person('t2', { stage: 'won', display_name: 'made up twin', client_slug: 'a' })], events: [{ person_id: 't1', kind: 'booked', occurred_at: '2026-06-05T00:00:00Z', detail: {} }] }).leads;
+  ok(twice({}).map((l) => l.id).join() === 't2' && twice({})[0].story.some((s) => s[1] === 'Booked a call'), 'someone in twice, once as a client, counts once, like the list, and keeps what happened');
+  ok(twice({ call_at: '2999-01-01T00:00:00Z' }).length === 2 && twice({ display_name: 'Twin' }).length === 2, 'a call still to come, or another name, stays a lead of its own');
 
   ok(JSON.stringify(out.payments_behind) === JSON.stringify([['Stripe', '2026-05-25']]), 'the place that is behind is named, with its day');
   const level = h.buildHub({ today, clients: [], managers: [], posts: [], followers: [], people: [], events: [], sources: [], facts: [{ kind: 'meta', key: 'hub', data: { stripe_to: '2026-06-10', commas_to: '2026-06-10' } }] });

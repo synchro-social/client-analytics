@@ -6,6 +6,8 @@
 const day = (v) => (typeof v === 'string' && /^\d{4}-\d{2}-\d{2}/.test(v) ? v.slice(0, 10) : null);
 const text = (v) => String(v == null ? '' : v).trim();
 const nameKey = (v) => text(v).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '');
+/** A first and last name to match people by, or '' (one word is not enough to say two entries are one person). */
+const fullName = (v) => { const k = text(v).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim(); return k.length >= 4 && k.includes(' ') ? k : ''; };
 const list = (v) => (Array.isArray(v) ? v : []);
 const obj = (v) => (v && typeof v === 'object' && !Array.isArray(v) ? v : {});
 
@@ -161,10 +163,18 @@ export function buildHub({ clients, managers, facts, posts, followers, people, e
   /* A lead who became a client but was never linked to them: the client with exactly the same name, if there is one. */
   const keyOfName = new Map();
   for (const r of rows) { const k = nameKey(r.name); if (k) keyOfName.set(k, keyOfName.has(k) ? '' : r.key); }
-  const leads = [];
-  for (const p of list(people)) {
+  const leads = [], counted = list(people).filter((p) => {
     const f = fact.lead.get(p.id), tags = list(p.tags);
-    if ((f && f.hide) || tags.includes('test') || tags.includes('not-a-lead') || /@synchrosocial\.com$/i.test(text(p.email))) continue;
+    return !((f && f.hide) || tags.includes('test') || tags.includes('not-a-lead') || /@synchrosocial\.com$/i.test(text(p.email)));
+  });
+  /* Someone in Leads twice, once as a client: one person, as the list says (_crmClientTwins). What happened moves to the client. */
+  const isClient = (p) => p.stage === 'won' || !!p.client_slug, clientNamed = new Map();
+  for (const p of counted) if (isClient(p) && fullName(p.display_name)) clientNamed.set(fullName(p.display_name), p);
+  const twinOf = (p) => (isClient(p) || Date.parse(p.call_at) > Date.now() ? null : clientNamed.get(fullName(p.display_name)) || null);
+  for (const p of counted) { const c = twinOf(p); if (c && eventsOf.has(p.id)) eventsOf.set(c.id, (eventsOf.get(c.id) || []).concat(eventsOf.get(p.id))); }
+  for (const p of counted) {
+    if (twinOf(p)) continue;
+    const f = fact.lead.get(p.id);
     const group = groupOf(p, sourceName.get(p.source_id) || '');
     const client = p.client_slug ? keyOfSlug.get(p.client_slug) || '' : p.stage === 'won' ? keyOfName.get(nameKey(p.display_name)) || '' : '';
     const came = (group === 'Referrals' && startOf.get(client)) || (f ? day(f.came) : day(p.created_at));
