@@ -1444,7 +1444,11 @@ import { svDatesFollow } from './199-dates-follow.js';
             // tallest, can decide. The others rest: laying all of them out again at every step was most of the wait.
             const kinds = new Map();
             for (const c of cards) {
-                const rowsOf = [...(c.querySelector('.cal-card-body') || c).children].map(e => e.className + ':' + e.offsetHeight).join('|');
+                // The captions' own heights count too: a card with caption tabs is as tall as one without, but its
+                // caption is shorter by the tabs. Given the other's height it grew past the window, the page then had
+                // something to scroll, and the wheel stopped sliding the cards (owner, 26 Dec 2026).
+                const rowsOf = [...(c.querySelector('.cal-card-body') || c).children].map(e => e.className + ':' + e.offsetHeight)
+                    .concat(closedIn(c).map(t => t.style.height)).join('|');
                 const height = c.offsetHeight, kind = kinds.get(rowsOf);
                 if (!kind) kinds.set(rowsOf, { tallest: c, height, cards: [c] });
                 else { kind.cards.push(c); if (height > kind.height) { kind.tallest = c; kind.height = height; } }
@@ -3939,7 +3943,7 @@ import { svDatesFollow } from './199-dates-follow.js';
         if (_calWaitsOn(p, 'client')) _calClientSeenWaiting.add(p.id);
         return _calClientSeenWaiting.has(p.id);
     }
-    /* The foot of a client's Sheet card (Sidney, 26 Dec 2026): one button names every part that waits for them and opens
+    /* The foot of a client's Sheet card (owner, 26 Dec 2026): one button names every part that waits for them and opens
        the post's review page over the Sheet, as a press on it in Month does. The other parts keep their label. */
     function _calClientStatusHtml(p) {
         const seen = _calClientAsked(p), waits = _calWaitingParts(seen, 'client');
@@ -4849,7 +4853,7 @@ import { svDatesFollow } from './199-dates-follow.js';
         const day = String(d.getDate()).padStart(2, '0');
         const mon = String(d.getMonth() + 1).padStart(2, '0');
         const yr = String(d.getFullYear()).slice(2);
-        // A client's card says "Mon 28 Dec", with the year only when it is not this one (Sidney, 26 Dec 2026).
+        // A client's card says "Mon 28 Dec", with the year only when it is not this one (owner, 26 Dec 2026).
         if (_isClientLink) return `${dayName} ${d.getDate()} ${d.toLocaleDateString('en-US', { month: 'short' })}${d.getFullYear() === new Date().getFullYear() ? '' : ' ' + d.getFullYear()}`;
         // Phones use one date format on every staff Calendar view.
         if (_calStaffPhoneActive()) return d.toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' });

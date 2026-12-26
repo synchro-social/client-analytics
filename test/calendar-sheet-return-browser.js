@@ -10,6 +10,8 @@
  *  4. An empty link row is as tall as a filled one.
  *  5. In a narrow Week a status label is not cut to two letters.
  *  6. The promo mark makes room for the card's corner buttons while the pointer is on the card.
+ *  7. A card with caption tabs and one without, side by side, all keep to the window at every height where they
+ *     can, so an ordinary mouse wheel slides the cards sideways (it scrolls the page only when the page is taller).
  *
  * Offline: a fictional client, no backend.
  */
@@ -83,6 +85,49 @@ async function sheetComesBack(browser, origin) {
   await ctx.close();
 }
 
+// Cards with caption tabs (a YouTube title) are as tall as cards without, but their caption is shorter by the tabs. One
+// given the other's caption height made the page taller than the window, off the screen where nobody saw it, and the
+// mouse wheel then scrolled the page instead of the cards (26 Dec 2026).
+async function wheelSlidesMixedCards(browser, origin) {
+  const mixed = cards(16).map((c, i) => ({
+    ...c, cta: 'Link in bio', youtube_title: i % 3 === 1 ? 'A test title' : '',
+    ...(i % 3 === 1 ? { title_status: 'In Progress' } : {}),
+  }));
+  const { ctx, page, errors } = await openSheet(browser, origin, 16, { cards: mixed, flags: FLAGS, width: 1870, height: 920 });
+  await settle(page, 1500);
+  // Window heights of a 1080 screen at 100% and 90%, a 1200 and a 1440 screen, and back to the first.
+  for (const [width, height] of [[1870, 920], [1870, 860], [2078, 1022], [1870, 1067], [2560, 1300], [1870, 920]]) {
+    const L = width + 'x' + height + ': ';
+    await page.setViewportSize({ width, height });
+    await settle(page);
+    // Every card is drawn once on the way to the end and back, so each one's real height counts.
+    for (const left of [900, 1800, 2700, 3600, 9999, 0]) {
+      await page.evaluate(x => { document.getElementById('calStrip').scrollLeft = x; }, left);
+      await settle(page, 150);
+    }
+    const state = await page.evaluate(() => {
+      const caps = [...document.querySelectorAll('#calStrip .cal-card textarea[data-fld="caption"]')];
+      return {
+        overflow: document.documentElement.scrollHeight - innerHeight, tabs: document.querySelectorAll('#calStrip .cal-cap-tabs').length, cards: caps.length,
+        wrong: caps.filter(t => parseFloat(t.style.height) !== _calCapCollapsedH(t)).length,
+      };
+    });
+    expect(state.tabs > 0 && state.tabs < state.cards, L + 'cards with and without caption tabs are mixed (' + state.tabs + ' of ' + state.cards + ')');
+    expect(state.wrong === 0, L + 'every closed caption has its own height (' + state.wrong + ' do not)');
+    expect(state.overflow <= 0, L + 'the page is no taller than the window (' + state.overflow + 'px over)');
+    await page.mouse.move(width / 2, height * 0.35);
+    await page.mouse.wheel(0, 240);
+    await settle(page, 200);
+    const down = await page.evaluate(() => [document.getElementById('calStrip').scrollLeft, scrollY]);
+    await page.mouse.wheel(0, -240);
+    await settle(page, 200);
+    const up = await page.evaluate(() => [document.getElementById('calStrip').scrollLeft, scrollY]);
+    expect(down[0] >= 200 && down[1] === 0 && up[0] <= 1, L + 'the mouse wheel slides the cards right and back, and not the page (' + JSON.stringify([down, up]) + ')');
+  }
+  expect(errors.length === 0, 'mixed cards: no page errors: ' + errors.join(' / '));
+  await ctx.close();
+}
+
 async function barStaysPut(browser, origin, width) {
   const { ctx, page } = await openSheet(browser, origin, 8, { cards: mixedCards(8), flags: FLAGS, width, height: 900 });
   await settle(page);
@@ -140,6 +185,7 @@ async function smallThings(browser, origin) {
   const browser = await chromium.launch();
   try {
     await sheetComesBack(browser, origin);
+    await wheelSlidesMixedCards(browser, origin);
     await barStaysPut(browser, origin, 1440);
     await barStaysPut(browser, origin, 1100);
     await smallThings(browser, origin);
