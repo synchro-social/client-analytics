@@ -205,9 +205,9 @@ async function run(browser, origin, viewport) {
   expect(tiles.join() === 'Today,Leads,Ads,Report,Automations', label + ': Leads opens on a home page with Today, Leads, Ads, Report and Automations (' + tiles.join() + ')');
   expect(!(await page.locator('#crmHome [data-crm-nav="clients"]').count()) && !state.actions.includes('clients'), label + ': switch off (no row): no Clients tile and the page never asks for clients');
   await page.locator('#crmHome [data-crm-nav="ads"]').click();
-  await page.locator('#crmAds table').waitFor({ timeout: 5000 });
-  expect(await page.locator('#crmAds tbody tr').count() === 1, label + ': Ads shows real bookings and hides tests');
-  await page.locator('#crmAds tbody button').first().click();
+  await page.locator('#crmAds table.crm-ads').waitFor({ timeout: 5000 });
+  expect(await page.locator('#crmAds .crm-ads tbody tr').count() === 1, label + ': Ads shows real bookings and hides tests');
+  await page.locator('#crmAds .crm-ads tbody button').first().click();
   expect(await page.locator('#crmAds a[href="https://instagram.com/made.up"]').count() === 1 && (await page.locator('#crmAds dl').innerText()).includes('When do you want to start?'), label + ': clicking a name shows the answers and the Instagram link');
   await page.locator('#crmTop [data-crm-nav="home"]').click();
   await page.locator('#crmHome').waitFor({ timeout: 5000 });
