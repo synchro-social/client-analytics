@@ -1282,10 +1282,9 @@ function ok(c, m) { if (!c) { failures.push(m); console.error('FAIL  ' + m); } e
       const typed = { client_name: 'Made Up Client', closed_by: 'Kasper', instagram: '@madeup', client_email: 'made.up@example.invalid', client_phone: '+1 555 010 0100', contract_start_date: '2026-12-28', deliverables: '8 reels', billing_type: 'one_time', invoice_amount: '1500', payment_processor: 'stripe', payment_link_choice: 'custom', payment_link_custom: 'https://buy.stripe.com/example', termination_clause_type: 'regular', referred_by: '' };
       await p9.evaluate((d) => localStorage.setItem('syncview_sales_intake_draft_v1', JSON.stringify(d)), typed);
       await p9.evaluate(() => svpGoAdmin('sales-intake')); const go = p9.locator('#siSubmit'), says = () => p9.evaluate(() => [document.getElementById('siErr')?.textContent.slice(0, 31), document.getElementById('siSubmit')?.textContent, !!document.querySelector('.confirm-overlay.active')].join());
-      await go.click(); await sleep(700); const first = await says(); await go.click(); await sleep(500); const asked = await says();
-      ok(first === 'This may have been sent already,Send again,false' && asked.endsWith('true') && sent.length === 1, `Sales intake: after no clear answer it says so and asks before it sends again (${first} / ${asked}, ${sent.length} sent)`);
-      status = 200; await p9.locator('#confirmYes').click(); await sleep(700);
-      ok(sent.length === 2 && await p9.locator('.si-done').count() === 1 && await p9.evaluate(() => localStorage.getItem('syncview_sales_intake_unsure_v1')) === '[]', 'Sales intake: sent again on purpose it is over');
+      await go.click(); await sleep(700); const first = await says(); status = 200; await go.click(); await sleep(900); const id = (n) => (sent[n]?.submission || sent[n] || {}).send_id;
+      ok(first === 'No clear answer came, so this m,Send again,false' && sent.length === 2 && id(0) && id(0) === id(1), `Sales intake: after no clear answer it says so, and Send again asks for the same sending, never a second one (${first}, ${sent.length} sent)`);
+      ok(await p9.locator('.si-done').count() === 1 && await p9.evaluate(() => localStorage.getItem('syncview_sales_intake_unsure_v1')) === '[]', 'Sales intake: with a clear answer it is over');
       // The next client is typed while the answer of the first is on its way.
       let free; const wait = new Promise((r) => { free = r; }); await S.ctx.route(intake, async (route) => { if (route.request().method() !== 'OPTIONS') await wait; return route.fallback(); });
       await p9.evaluate((d) => localStorage.setItem('syncview_sales_intake_draft_v1', JSON.stringify(d)), typed); await p9.evaluate(() => svpGoAdmin('clients')); await sleep(400); await p9.evaluate(() => svpGoAdmin('sales-intake')); await go.click(); await sleep(400);
@@ -1626,6 +1625,8 @@ function ok(c, m) { if (!c) { failures.push(m); console.error('FAIL  ' + m); } e
     await p.mouse.click(...at2); await sleep(700); const list = await side(); await p.evaluate(() => document.querySelector('[data-hub-lead]')?.click()); await sleep(500); const lead = await side(); await p.goBack().catch(() => {}); await sleep(700); const back = await side(); await p.goBack().catch(() => {}); await sleep(700);
     const none = await side(), here = await p.evaluate(() => document.documentElement.getAttribute('data-sv-page'));
     ok(/Ads.*Lead 1/.test(list) && /Filled in/.test(lead) && back === list && !none && here === 'templates', `over the lead paths Back closes the lead, then the list, and stays on the page (${[list, lead, back, none, here].join(' | ')})`);
+    await p.mouse.click(...at2); await p.waitForFunction(() => document.querySelector('.crm-hub-side:not([hidden]) [data-hub-lead]')); await p.goBack().catch(() => {}); await sleep(700);
+    ok(!await side() && await p.evaluate(() => document.documentElement.getAttribute('data-sv-page')) === 'templates', 'over the lead paths Back right after the tap closes the list, and stays on the page');
     await p.close();
   }
   // A browser without Element.checkVisibility (Safari before 17.4): the phone runs without errors, and one press on a computer sends one intake and says so.
