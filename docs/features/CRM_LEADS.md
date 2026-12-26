@@ -434,6 +434,12 @@ the answers and an Instagram link. Tests are hidden behind a button.
 - iClosed keeps utm values per contact, not per booking, so the ad shown is
   the contact's newest `utm_content`.
 
+**What the Ads page claims (26 Dec 2026).** `{{ad.name}}` is Facebook's placeholder: it is only filled in when Facebook shows a paid ad, so an old copied
+link brings the placeholder itself. It is never used as a name or campaign and never replaces a real one; the row says "Ad name missing" (`ad_missing`).
+`link_in_bio` is our Instagram profile link, not an ad. iClosed only knows that a call's time passed, so "Call done" and "No-show" come from what was marked
+in Leads, and a passed call nobody marked is "Not marked yet" (`settledStatus`). Someone who booked twice shows their newest booking. Calls from the old records
+have a day and no hour (`call_at` is then `YYYY-MM-DD`). Test people are left out of the Report and "Same person twice?" too (`isTestPerson`).
+
 ## Money fields and the Clients tab (HubSpot exit, steps 1 and 2; Dec 2026)
 
 Behind the runtime flag `leads_clients_v1` (row in `syncview_runtime_flags`,
@@ -488,3 +494,10 @@ block in the person panel.
 - A reload or a link straight to `/leads` is tagged by the boot script (`data-boot-nav="leads"`), so the SyncView bar is hidden from the first paint and no stand-in skeleton shows: the page is blank until Leads draws.
 - The home tiles keep their numbers (counts and words only, no names) in `localStorage` key `sv_crm_home_facts_v1`, per signed-in member, so a reload or a new tab draws every tile with its number at once. Each number is replaced when its own read answers. Sign-out or a change of member clears it.
 - The Ads read (which asks iClosed for new bookings first) starts when the page mounts, with the other reads.
+
+## Found on the walk (26 Dec 2026)
+
+- Showed / No-show means the same on Today and on a person: the call that is over is marked, the answer is kept in `call_showed` and the stage moves. Only No-show on Today goes on to the No-show automation. Where `call_showed` is empty, the page reads it from the stage (`_crmShowedOf`).
+- A read that was asked before a save landed is thrown away and asked again (`_crmState.writes`), for the list and for Today.
+- `find { q }` looks people up by email or phone for the search box; the list still carries neither.
+- The timeline shows a row on `detail.occurred_at` when it has one, not on the day it was logged.

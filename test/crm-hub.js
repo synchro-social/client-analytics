@@ -68,6 +68,18 @@ function ok(cond, msg) { assert.ok(cond, msg); passed++; }
   ok(!/@/.test(lead('p5').name), 'an email address is never shown as a name');
   ok(out.payments_to === '2026-06-10' && out.paid_by_month['2026-01'] === 1000 && out.paid_by_month['2026-04'] === 750 && out.videos_from === '2026-06-01', 'how far the records reach is part of the answer');
 
+  // ── what the records can and cannot say (walk of 26 Dec 2026) ──
+  ok(h.houseDay('2026-07-01T02:00:00Z') === '2026-06-30' && h.houseDay('2026-07-01T06:30:00Z') === '2026-07-01', 'the last evening of a month is still that month');
+  const guess = (f, more) => h.buildHub(Object.assign({ today, facts: [{ kind: 'client', key: 'g', data: Object.assign({ slug: 'g', name: 'Client G', status: 'left', start: '2026-01-01', end: '2026-03-01' }, f) }, { kind: 'payment', key: 'commas:9', data: { on: '2026-04-20', amount: 100, client: 'g' } }] }, more)).clients[0];
+  ok(guess({}).end === '2026-04-20' && guess({}).end_known === false, 'a guessed leaving day is not before their last payment');
+  ok(guess({}, { posts: [{ client: 'g', name: 'Video', scheduled_date: '2026-05-02' }] }).end === '2026-05-02', 'nor before their last video');
+  ok(guess({ end_known: true }).end === '2026-03-01' && guess({ end: null }).end === null, 'a known leaving day stays, and an unknown one stays unknown');
+  const eve = h.buildHub({ today, clients: [client('n', 'Client N', { created_at: '2026-06-16T01:00:00Z' })], facts: [{ kind: 'payment', key: 'commas:8', data: { on: '2026-06-16', amount: 100, client: null } }] });
+  ok(eve.clients[0].start === today && !eve.clients[0].soon && eve.paid_by_month['2026-06'] === 100, 'what came in this evening, already tomorrow in UTC, counts as today');
+  const named = (clients2) => h.buildHub({ today, clients: clients2, people: [person('w1', { stage: 'won', display_name: 'Client  Á' }), person('w2', { display_name: 'Client A' })] }).leads.map((l) => l.client).join();
+  ok(named([client('a', 'Client A')]) === 'a,', 'a won lead nobody linked finds the client of the same name; a lead still open does not');
+  ok(named([client('a', 'Client A'), client('a2', 'Client A')]) === ',', 'two clients of one name: no guess');
+
   ok(JSON.stringify(out.payments_behind) === JSON.stringify([['Stripe', '2026-05-25']]), 'the place that is behind is named, with its day');
   const level = h.buildHub({ today, clients: [], managers: [], posts: [], followers: [], people: [], events: [], sources: [], facts: [{ kind: 'meta', key: 'hub', data: { stripe_to: '2026-06-10', commas_to: '2026-06-10' } }] });
   const one = h.buildHub({ today, clients: [], managers: [], posts: [], followers: [], people: [], events: [], sources: [], facts: [{ kind: 'meta', key: 'hub', data: { stripe_to: '2026-06-10' } }] });
