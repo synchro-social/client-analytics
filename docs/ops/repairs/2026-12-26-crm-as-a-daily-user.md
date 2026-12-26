@@ -5,5 +5,6 @@
 - An ad opens the people it brought, a line of the Report opens its people in the list, an ad lead's answers lead to their page, and a client's page leads to who they were as a lead and to their calendar. These were dead ends.
 - The Visual side panel says when a coming call is (`crm-leads` function, no migration).
 - One word for one thing: "automation" instead of "sequence", one name per source, "Became a client" instead of "Signed" (it counts people who sent the onboarding form back, not signatures).
-- **Known and left:** an outcome of Won or Lost still does not move the stage, and Follow-up asks for no day. Both are visible changes and wait for the owner.
+- Added after the owner's yes (26 Dec 2026): "How did it go?" on Today after a call (Won, Follow up, Lost), search on every page, and a number beside Today in the menu. Lost moves the person to Lost; Won and Follow up leave a next step due in 3 days. The outcome buttons on a person's page follow the same rule. Nothing is sent and no automation starts.
+- **Known and left:** Won does not move the stage. Only the returned onboarding form makes somebody a client.
 - Guards: `crm-tabs-browser.js`, `crm-hub-browser.js`, `crm-leads-browser.js`, `test/crm-hub.js`. Undo: revert the merge.

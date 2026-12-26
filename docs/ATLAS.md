@@ -1122,14 +1122,14 @@ Double click the video to fill the screen. Double click again to return to the s
 
 **Visual and List** (at `/crm` only, for whoever the switch `leads_hub_v1` names): the two buttons at the top centre of Leads, above the numbers, change between the lead paths and this list.
 
-**Search** also finds people by a typed email or phone number.
+**Search** also finds people by a typed email or phone number. At `/crm` it is on every page, also Clients and Visual, and the menu shows a number beside **Today**: how many people need something.
 
 **Changing a stage:** drag and drop between stages was removed. Change a stage on the person's page.
 
 **Person page:**
 - Opens from a row or a search result.
 - **Edit** changes the stage, next step, due date, **Source ad** (which ad or campaign the booking came from, free text) and **Cash collected** (dollars). If they were lost, you also pick why it didn't close (Price, Trust, Timing, Budget, No-show).
-- **Showed for the call** has one-tap **Yes** and **No** buttons, and **Outcome** has **Won**, **Lost**, **Follow-up** and **Pending**. Tap the chosen one again to clear it. They show once there was a call (or one is marked), not before it starts, with no Edit needed; only admins see them like the rest of Leads, and they record what happened. For a call that has passed, **Yes** also moves the person to Call 1 done and **No** to No-show, which takes them off Today; changing a wrong answer moves them again. They send nothing and never add anyone to an automation (only No-show on Today does). Each change shows in the timeline. Sidney's good-lead and ad tags are the existing tags.
+- **Showed for the call** has one-tap **Yes** and **No** buttons, and **Outcome** has **Won**, **Lost**, **Follow-up** and **Pending**. An outcome does the same as the buttons under "How did it go?" on Today, and a next step somebody typed stays (only Lost clears it). Tap the chosen one again to clear it. They show once there was a call (or one is marked), not before it starts, with no Edit needed; only admins see them like the rest of Leads, and they record what happened. For a call that has passed, **Yes** also moves the person to Call 1 done and **No** to No-show, which takes them off Today; changing a wrong answer moves them again. They send nothing and never add anyone to an automation (only No-show on Today does). Each change shows in the timeline. Sidney's good-lead and ad tags are the existing tags.
 - **Call with Kasper** says when the call is, and what their own clock says then when it is another one. **What they told us** holds their answers from the booking form, when there are any.
 - "What's happened" is the timeline. Use **Add a note** to write down what happened on a call or in a message.
 - Lists the automations they are in, with pause and resume, **Skip next**, **Stop**, and adding them to one.
@@ -1139,6 +1139,7 @@ Double click the video to fill the screen. Double click again to return to the s
 **Today:**
 - Calls coming up. A call stays here until 90 minutes after its start.
 - Next steps due today or overdue, with **Done**, **Tomorrow** and **Next week**.
+- "How did it go?" for people who showed up in the last 14 days and have no outcome or next step yet. **Won** and **Follow up** leave a next step and bring them back in 3 days, **Lost** moves them to Lost. Won does not make them a client: that happens when their onboarding form comes back.
 - Cancelled calls with no new time: **New time sent** brings them back in 3 days if they pick no time, **Not interested** moves them to Lost. All of these buttons have **Undo**, send nothing and start no automation.
 - "Did they show?" for calls that started more than 90 minutes ago. A call with a Fathom recording marks itself as Showed; nothing ever marks a no-show by itself. **Showed** moves the person to Call 1 done. **No-show** moves them to No-show and adds them to the No-show automation.
 - Automatic sends due in the next 24 hours, with their state.
