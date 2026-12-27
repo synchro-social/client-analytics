@@ -28,7 +28,7 @@
         #svp .svp-card .svp-bars { flex: none; padding: 0 12px 11px; }
         #svp .svp-stale { flex: none; height: 44px; margin-top: -8px; text-align: center; font-size: 14px; font-weight: 600; color: var(--svp-soft); }
 
-        #svp .svp-open { --svp-soft: var(--svp-glasssoft); --svp-line: var(--svp-glassrule); --peek: 150px; position: absolute; inset: 0; z-index: 10; overflow: hidden; pointer-events: auto; }
+        #svp .svp-open { --svp-soft: var(--svp-glasssoft); --svp-line: var(--svp-glassrule); --peek: 150px; position: absolute; inset: 0; z-index: 10; overflow: hidden; overflow: clip; pointer-events: auto; }
         #svp .svp-bgd { position: absolute; inset: 0; background: var(--svp-page); }
         #svp .svp-open.is-hung :is(.svp-media, .svp-pan) { will-change: transform; }
         #svp .svp-bgd::after { content: ''; position: absolute; inset: 0; background: var(--svp-fog, none) center/cover; opacity: .6; }
@@ -91,6 +91,36 @@
         #svp .svp-words p.is-none, #svp .svp-one.is-none { color: var(--svp-soft); }
         #svp .svp-words .svp-more { display: none; height: 44px; margin: 0 0 -12px; padding-right: 20px; font-weight: 600; color: var(--svp-soft); }
         #svp .svp-words.is-cut.is-long .svp-more { display: block; }
+        /* The post of an editor or a designer (431): what to change, the brief, the files. */
+        #svp .svp-in [data-a=day] span b { margin-right: 10px; font-weight: 700; }
+        #svp .svp-in .svp-when:has([data-a=day] b) { flex-wrap: wrap; }
+        #svp .svp-in .svp-when.svp-when [data-a=day]:has(b) { flex: 1 1 100%; height: auto; min-height: 56px; }
+        #svp .svp-in .svp-when [data-a=day]:has(b) span { white-space: normal; }
+        #svp .svp-in [data-a=day] :is(b, em) { display: inline-block; font-style: normal; white-space: nowrap; }
+        #svp .svp-in .svp-when:has([data-a=day] b) .svp-notsaved { display: flex; justify-content: space-between; width: 100%; padding: 0 4px; text-align: left; }
+        #svp .svp-jb-files .svp-row small { display: block; font-size: 14px; font-weight: 400; color: var(--svp-soft); }
+        #svp .svp-in :is(.svp-jb-ask, .svp-jb):is([hidden], :empty) { display: none; }
+        #svp .svp-in .svp-jb-ask { margin: 6px 0 12px; padding: 0 14px; border-radius: var(--svp-r); background: var(--svp-lift); }
+        #svp .svp-in .svp-jb-ask h2 { padding: 14px 0 4px; color: var(--svp-ink); }
+        #svp .svp-jb-one { padding: 6px 0; }
+        #svp .svp-jb-one + .svp-jb-one { margin-top: 6px; padding-top: 12px; border-top: 1px solid var(--svp-line); }
+        #svp .svp-jb-ask p { font-size: 17px; line-height: 1.45; white-space: pre-wrap; overflow-wrap: anywhere; }
+        #svp .svp-jb-ask small { display: block; margin-top: 2px; font-size: 14px; color: var(--svp-soft); }
+        #svp .svp-jb-all { height: 48px; width: 100%; text-align: left; font-size: 16px; font-weight: 600; }
+        #svp .svp-jb .is-none, #svp .svp-jb-ask .is-none { color: var(--svp-soft); }
+        #svp :is(.svp-jb-brief, .svp-jb-ask) > .svp-skel { display: block; height: 16px; margin: 8px 4px; }
+        #svp .svp-jb-brief { max-height: 154px; overflow: hidden; padding: 0 4px; font-size: 17px; line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; -webkit-user-select: text; user-select: text; }
+        #svp .svp-jb.is-long:not(.is-whole) .svp-jb-brief { -webkit-mask-image: linear-gradient(var(--svp-ink) 60%, transparent); mask-image: linear-gradient(var(--svp-ink) 60%, transparent); }
+        #svp .svp-jb.is-whole .svp-jb-brief { max-height: none; }
+        #svp .svp-jb-brief img { display: block; max-width: 100%; height: auto; border-radius: var(--svp-r); }
+        #svp .svp-jb :is(.svp-jb-brief, li) a, #svp .svp-jb-one a { color: inherit; text-decoration: underline; text-underline-offset: 3px; }
+        #svp .svp-jb > .svp-jb-more { display: none; height: 44px; padding: 0 4px; font-weight: 600; color: var(--svp-soft); }
+        #svp .svp-jb.is-long:not(.is-whole) > .svp-jb-more { display: block; }
+        #svp .svp-jb-rules summary { list-style: none; }
+        #svp .svp-jb-rules summary::-webkit-details-marker { display: none; }
+        #svp .svp-jb-rules[open] summary i { transform: rotate(180deg); }
+        #svp .svp-jb-rules > b { display: block; padding: 8px 4px 2px; }
+        #svp .svp-jb-rules ul { margin: 0; padding: 0 4px 8px 22px; font-size: 16px; line-height: 1.5; }
         #svp .svp-line { height: 1px; background: var(--svp-line); margin: 0 0 4px; }
         #svp .svp-open > .svp-rb { color: var(--svp-ink); }
         #svp .svp-open > .svp-head { position: absolute; inset: 0 0 auto; height: calc(60px + env(safe-area-inset-top, 0px)); padding: env(safe-area-inset-top, 0px) 74px 0; display: grid; place-items: center; isolation: isolate; opacity: 0; pointer-events: none; transition: opacity .15s; font-size: 17px; }

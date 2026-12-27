@@ -12,6 +12,7 @@ import { SVP_MON, svpAll, svpAsk, svpAt, svpEsc, svpFogOn, svpIcon, svpIso, svpO
 import { svpUrl } from './412-phone-player.js';
 import { svpAskSend, svpBackOn, svpBefore, svpClash, svpFix, svpHearSave, svpInLine, svpKeepEdit, svpKeepNow, svpLanded, svpLetGo, svpMade, svpOf, svpStart, svpStay, svpStillNot, svpTrouble, svpTurn, svpUndoRefused, svpUnsaved, svpVerKey, svpVersionSave, svpWish, svpWrittenDown } from './413-phone-unsaved.js';
 import { svpWriteBar } from './417-phone-words.js';
+import { svpJobOf } from './431-phone-job.js';
 import { svpAskOurs } from './432-phone-more.js';
 import { svpOnClient } from './450-phone-menu.js';
 import { svpAskChange } from './455-phone-review.js';
@@ -49,7 +50,7 @@ import { svpRvKept } from './460-phone-kasper.js';
                     if (b.dataset.why && b.dataset.s !== cur) return svpSay(b.dataset.why, '', null, 3600);
                     const s = b.dataset.s;
                     if (s === cur && (!now || now() === s)) { sheet.close(); return same?.(); }      // only what is ticked and still so is no choice
-                    if (loud && SVP_LOUD.includes(s) && !('asks' in b.dataset)) {
+                    if (loud && SVP_LOUD.includes(s) && !('asks' in b.dataset) && !(s === 'For SMM Approval' && svpJobOf(post)?.comp === icon)) {        // an editor hands in their own work with one press, as in SyncLinear
                         // These two tell the team in Slack at once, and no Undo takes that back: one more press.
                         svpOne('.svp-sh', el).innerHTML = `<span>${svpEsc(_calStatusLabel(s))}</span>`;
                         const box = svpOne('.svp-pick', el); box.className = 'svp-ask';

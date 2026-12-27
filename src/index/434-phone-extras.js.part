@@ -29,8 +29,21 @@ import { svpPostCame } from './440-phone-today.js';
         return (b, run, sure) => { const to = b.getAttribute('aria-checked') !== 'true', out = !sure && !!is(b.dataset.a) === to ? undefined : run(to); draw(); return out; };
     }
     const _svpHalf = [['video', 'Video', 'video_deliverable_id', 'video'], ['graphic', 'Thumbnail', 'graphic_deliverable_id', 'graphic']];
+    // Where the files behind a post are, as rows (also on the post of an editor, 431).
+    function svpFileRows(p, written) {
+        const link = (url, icon, words, small) => url ? `<a class="svp-row" href="${svpEsc(url)}" target="_blank" rel="noopener noreferrer">${svpIcon(icon)}<span>${words}${small ? `<small>${svpEsc(small)}</small>` : ''}</span></a>` : '';
+        const F = _calFrameFolderEnsure(calState.client) || {}, plans = _calFilesPlanBusy(), wait = `<div class="svp-row">${svpIcon('folder')}<span class="svp-skel"></span></div>`;
+        const raw = _calFolderOf(p, F, 'raw'), frame = _calFolderOf(p, F, 'frame');      // this post's own batch first (160)
+        return link(svpUrl(raw.url) || written, 'camera', 'Raw footage', raw.url ? raw.from : written && 'From the brief') + link(svpUrl(frame.url), 'folder', 'Frame folder', frame.from) + (F.busy && !raw.url && !frame.url && !written ? wait + wait : '')
+            + link(svpUrl(_calThumbnailFolderUrl(p, p.thumbnail_url)), 'graphic', 'Thumbnail folder') + (link(svpUrl(_calFilesPlanUrl()), 'film', 'Filming plan') || (plans ? wait : '')) + (_thumbCompareEligiblePost(p) ? svpRowHtml('compare', 'pair', 'Compare thumbnails').replace('</button>', `<i>${svpIcon('right', 22)}</i></button>`) : '');
+    }
+    function svpFileTap(p, a) {
+        if (a !== 'compare') return false;
+        _thumbCompareOpen(null, 'calendar', p.id); const box = () => document.getElementById('thumbCompareOverlay')?.classList.contains('open'); svpHold(box, _thumbCompareClose);
+        return true;
+    }
     function svpWorkFiles(pid) {
-        const p = svpPost(pid), client = calState.client;
+        const p = svpPost(pid);
         if (!p || _isClientLink) return;
         const id = f => String(p[f] || '').trim(), rows = {};
         const work = () => _svpHalf.map(([k, word, f, icon]) => {
@@ -41,13 +54,7 @@ import { svpPostCame } from './440-phone-today.js';
             }
             return _calFillSiblingId(p, k) ? svpRowHtml('add:' + k, 'plus', `Add the ${word.toLowerCase()} work item`) : '';
         }).join('');
-        const link = (url, icon, words, small) => url ? `<a class="svp-row" href="${svpEsc(url)}" target="_blank" rel="noopener noreferrer">${svpIcon(icon)}<span>${words}${small ? `<small>${svpEsc(small)}</small>` : ''}</span></a>` : '';
-        const files = () => {
-            const F = _calFrameFolderEnsure(client) || {}, plans = _calFilesPlanBusy(), wait = `<div class="svp-row">${svpIcon('folder')}<span class="svp-skel"></span></div>`;
-            const raw = _calFolderOf(p, F, 'raw'), frame = _calFolderOf(p, F, 'frame');      // this post's own batch first (160)
-            return link(svpUrl(raw.url), 'camera', 'Raw footage', raw.from) + link(svpUrl(frame.url), 'folder', 'Frame folder', frame.from) + (F.busy && !raw.url && !frame.url ? wait + wait : '')
-                + link(svpUrl(_calThumbnailFolderUrl(p, p.thumbnail_url)), 'graphic', 'Thumbnail folder') + (link(svpUrl(_calFilesPlanUrl()), 'film', 'Filming plan') || (plans ? wait : '')) + (_thumbCompareEligiblePost(p) ? svpRowHtml('compare', 'pair', 'Compare thumbnails').replace('</button>', `<i>${svpIcon('right', 22)}</i></button>`) : '');
-        };
+        const files = () => svpFileRows(p);
         svpSheet({ label: 'Work and files', post: p, cls: 'svp-wfiles', html: `<div class="svp-sh"><div><span class="svp-nm">Work and files</span><small>${svpEsc(svpName(p))}</small></div></div><div class="svp-box"><div></div><div></div></div>`,
             wire(el, sheet) {
                 const [a, b] = svpOne('.svp-box', el).children, put = (n, html) => { if (n._was !== html) { n._was = html; n.innerHTML = html; } }, until = Date.now() + 20000;
@@ -62,7 +69,7 @@ import { svpPostCame } from './440-phone-today.js';
                     if (w) return svpWorkFrom(pid, w);
                     if (!k) return;
                     sheet.close();
-                    if (k === 'compare') { _thumbCompareOpen(null, 'calendar', p.id); const box = () => document.getElementById('thumbCompareOverlay')?.classList.contains('open'); return svpHold(box, _thumbCompareClose); }
+                    if (svpFileTap(p, k)) return;
                     if (navigator.onLine === false) return svpSay('No internet, so nothing was added');
                     _calFillComponent(p.id, k.slice(4)).then(svpHoldAsk);        // the app asks, adds it and says how it went
                 };
@@ -174,4 +181,4 @@ import { svpPostCame } from './440-phone-today.js';
                 };
             } });
     }
-export { svpCalSettings, svpPlatforms, svpWorkFiles };
+export { svpCalSettings, svpFileRows, svpFileTap, svpPlatforms, svpWorkFiles, svpWorkFrom };

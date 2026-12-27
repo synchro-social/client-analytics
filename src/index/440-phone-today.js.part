@@ -11,6 +11,7 @@ import { _prodAccessAllowed } from './210-production-state-writes.js';
 import { _isClientLink } from './260-production-refresh-boot.js';
 import { _msgLoad, _msgState } from './326-core-messages-inbox.js';
 import { _svpBarOn, _svpRoute, svpAll, svpCalm, svpEsc, svpGo, svpHead, svpHere, svpIcon, svpIso, svpMove, svpOn, svpOne, svpPicIn, svpPost, svpRoot, svpSay, svpSoft, svpTabIn, svpTabTo, svpTag, svpView, svpWhen } from './410-phone-base.js';
+import { svpOwnStatus } from './415-phone-edit.js';
 import { svpCalShow } from './420-phone-calendar.js';
 import { svpOpen } from './430-phone-post.js';
 import { svpFace } from './450-phone-menu.js';
@@ -96,7 +97,7 @@ import { svpFace } from './450-phone-menu.js';
         const q = _tdyEditorQueue(d), SAY = { tweak: ['Changes asked', 'Tweaks Needed'], in_progress: ['In progress', 'In Progress'] };
         return q.map((r, i) => {
             const k = r.origin === 'calendar' && r.card_id ? _svpCardKey(r.client_slug, r.card_id) : '', say = SAY[r.status] || ['To do', 'N/A'], ask = (d.words || {})[r.id];     // what was asked (097)
-            return { k: 'e:' + r.id, sync: r.id, pic: k, slug: r.client_slug, client: d.names[r.client_slug] || r.client_slug || '', name: _svpTdy.cards.get(k)?.name || _svpWorkName(r.title), when: _svpNear(r.due_date), jobs: [],
+            return { k: 'e:' + r.id, sync: r.id, id: k && !r.trialAsk?.length ? r.card_id : '', pic: k, slug: r.client_slug, client: d.names[r.client_slug] || r.client_slug || '', name: _svpTdy.cards.get(k)?.name || _svpWorkName(r.title), when: _svpNear(r.due_date), jobs: [],
                 tags: [...(d.urgent.includes(r.id) ? [['Urgent', 'Tweaks Needed']] : []), [(r.trialAsk || []).length ? _tdyAsked(r).replace(/^\W+c/, 'C') : ask?.more ? ask.more + 1 + ' changes asked' : say[0], say[1]]], note: ask ? '\u201c' + ask.line + '\u201d' : '', act: !i && q.length > 1 ? 'skip' : '' };
         });
     }
@@ -275,7 +276,7 @@ import { svpFace } from './450-phone-menu.js';
         const S = _svpTdy, name = tdyState.data?.names[x.slug];
         if (S.open || !name) return;
         S.top = S.box.scrollTop;
-        const O = { pid: String(x.id), slug: x.slug, name, tile, k: x.k };
+        const O = { pid: String(x.id), slug: x.slug, name, tile, k: x.k, sync: x.sync };
         O.wait = setTimeout(() => tile.classList.add('svp-spin'), 220);
         // The row answers in the next frame, still dim as under the finger. The Calendar under the post is a lot of work, so that comes after it.
         S.open = O; tile.closest('.svp-tr')?.classList.add('is-on');
@@ -331,6 +332,8 @@ import { svpFace } from './450-phone-menu.js';
         if (svpHere() !== 'calendar') return _svpTdyGiveUp(O);
         const mine = C.client && C.client === (O.name || C.client) && C.postsClient === C.client;
         if (mine && svpPost(O.pid)) {
+            // The versions of this trial have a status of their own, which an editor sets in SyncLinear (431).
+            if (O.sync && !svpOwnStatus(svpPost(O.pid))) { _svpTdyGiveUp(O); return svpWorkOpen(O.sync); }
             O.on = true; O.held = false; clearTimeout(O.wait); clearInterval(O.tick); _svpTdyLit(O);
             const near = O.tile && (O.tile.isConnected && svpOne('img.ok', O.tile) ? O.tile : null);
             svpOpen(O.pid, false, near, O.home);
@@ -338,7 +341,7 @@ import { svpFace } from './450-phone-menu.js';
             setTimeout(() => { if (_svpTdy.open === O && svpHere() === 'calendar') _svpTdyHold(false); }, 360);
         }
         else if (C.error && !C.loading) _svpTdyGiveUp(O);
-        else if (mine && !C.loading && !C.fromCache && Date.now() - O.at > 1200) _svpTdyGiveUp(O, 'This post is no longer on the calendar');
+        else if (mine && !C.loading && !C.fromCache && Date.now() - O.at > 1200) { _svpTdyGiveUp(O, O.sync ? '' : 'This post is no longer on the calendar'); if (O.sync) svpWorkOpen(O.sync); }
         else if (Date.now() - O.at > 15000) _svpTdyGiveUp(O);
     }
     // The post closes: the list is back under it, and the picture shrinks into its row when that row is still there.
