@@ -25,6 +25,7 @@ const CLIENTS = [...NAMES.map(n => ({ slug: slug(n), display_name: n, active: tr
   const server = await serveStatic();
   const browser = await chromium.launch();
   const shots = process.env.SHOTS;
+  let late = null;   // a promise: who left is answered only once it is kept
   try {
     const context = await browser.newContext({ viewport: { width: 1366, height: 768 }, deviceScaleFactor: shots ? 2 : 1 });
     await context.route(/^https?:\/\/(?!127\.0\.0\.1)/, route => {
@@ -36,7 +37,7 @@ const CLIENTS = [...NAMES.map(n => ({ slug: slug(n), display_name: n, active: tr
       if (/\/functions\/v1\/analytics-read/.test(url) && JSON.parse(req.postData() || '{}').scope === 'overview') return json({ ok: true, principal: 'staff', scope: 'overview', latest_metrics_date: null, receipts: {}, data: { metrics: { columns: ['date', 'client_name', 'ig_followers'], rows: [] }, client_profiles: everyone } });
       if (/\/functions\/v1\/analytics-read/.test(url)) return json({ ok: true, principal: 'staff', authority: { source: 'syncview' }, clients: everyone, metrics: [] });
       if (/\/functions\/v1\/client-profile-write/.test(url)) return json({ ok: true, managers: [{ slug: 'managerone', name: 'Manager One' }], assignments: Object.fromEntries(NAMES.map(n => [slug(n), 'managerone'])) });
-      if (/\/rest\/v1\/clients\?/.test(url)) return json(CLIENTS);
+      if (/\/rest\/v1\/clients\?/.test(url)) return Promise.resolve(late).then(() => json(CLIENTS));
       return json(/\/rest\/v1\//.test(url) ? [] : {});
     });
     await seedStaffIdentity(context, ADMIN);
@@ -108,6 +109,20 @@ const CLIENTS = [...NAMES.map(n => ({ slug: slug(n), display_name: n, active: tr
       await page.goto(origin + '/kasper/clients/nobodyhere', { waitUntil: 'domcontentloaded' });
       await landing();
       assert.equal(await where(), '/kasper/clients', 'an address nobody has shows the landing');
+    }
+
+    if (!shots) {
+      // Who left is answered late: the profiles are there without it, and the count and the open list follow.
+      let answer; late = new Promise(done => { answer = done; });
+      await page.goto(origin + '/kasper/clients', { waitUntil: 'domcontentloaded' });
+      await landing();
+      const lead = () => page.evaluate(() => document.querySelector('.ca-land-lead').textContent);
+      assert.match(await lead(), /^12 clients\./, 'everyone is counted while nobody is known to have left');
+      await page.click('#caAllBtn');
+      await page.waitForSelector('#caDrop .ca-row');
+      answer(); late = null;
+      await page.waitForSelector('#caDrop .ca-former', { timeout: 5000 });
+      assert.match(await lead(), /^10 clients\./, 'the count follows the late answer');
     }
 
     await page.goto(origin + '/post', { waitUntil: 'domcontentloaded' });
