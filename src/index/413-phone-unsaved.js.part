@@ -573,11 +573,12 @@ import { svpCDone, svpCLast, svpCTaken } from './470-phone-client.js';
     }
     // Refused again: the way out.
     function svpStillNot(pid) {
-        const left = svpUnsaved(pid), e = left.edits;
-        svpAskAgain(_svpOnShow(pid), Object.keys(e).filter(k => _svpName(k) && !_svpWithSmp(e, k)).map(k => [_svpName(k), _svpWords(k, e[k]) + _svpAskSays(left, k)]), () => svpFix(pid), () => { svpLetGo(pid); loadCalendarPosts({ background: true, skipCache: true }); });
+        // What was picked after it is what goes again: the sheet names that, and goes when nothing is left to save.
+        const all = () => { const left = svpUnsaved(pid), e = left?.edits || {}; return Object.keys(e).filter(k => _svpName(k) && !_svpWithSmp(e, k)).map(k => [_svpName(k), _svpWords(k, e[k]) + _svpAskSays(left, k)]); };
+        svpAskAgain(_svpOnShow(pid), all, () => svpFix(pid), () => { svpLetGo(pid); loadCalendarPosts({ background: true, skipCache: true }); });
     }
-    // all: [[what, the words]]
-    const svpAskAgain = (post, all, again, drop) => _svpAskSheet(post, 'Still not saved', all.map(([a, b]) => `<b>${svpEsc(a)}</b>${a === b ? '' : `<p>${svpEsc(b)}</p>`}`).join(''), 'Discard', 'Try again', yes => yes ? again() : drop());
+    // all: [[what, the words]], or a function that gives them
+    const svpAskAgain = (post, all, again, drop) => { const html = all => all.map(([a, b]) => `<b>${svpEsc(a)}</b>${a === b ? '' : `<p>${svpEsc(b)}</p>`}`).join(''); _svpAskSheet(post, 'Still not saved', typeof all === 'function' ? () => html(all()) : html(all), 'Discard', 'Try again', yes => yes ? again() : drop()); };
     // all: [[what, mine, theirs]], or a function that gives them
     const svpAskWhose = (post, all, act) => { const html = all => all.map(([a, b, c]) => `<h3>${svpEsc(a)}</h3><b>Yours</b><p>${svpEsc(b)}</p><b>Theirs</b><p>${svpEsc(c)}</p>`).join(''); _svpAskSheet(post, 'Someone else changed this too', typeof all === 'function' ? () => html(all()) : html(all), 'Use theirs', 'Keep mine', act); };
     function _svpChoose(pid) {
@@ -660,7 +661,7 @@ import { svpCDone, svpCLast, svpCTaken } from './470-phone-client.js';
         if (svpOpenPid() === pid) {
             await new Promise(r => setTimeout(r, 450));    // the page over it is still closing
             if (!svpTrouble(pid)) return;
-            if (svpMarkSeen(pid)) return hideToast();      // the open post says it itself
+            if (svpMarkSeen(pid) || svpOne('.svp-sheet .svp-clash')) return hideToast();      // the open post says it itself, or the question over it
         }
         const kept = _svpStorePut(), off = navigator.onLine === false;
         if (kept && (off || !svpNoRoom(p?._saveError)) && _svpManySay(pid, off)) return;

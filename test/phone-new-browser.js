@@ -1128,6 +1128,13 @@ function ok(c, m) { if (!c) { failures.push(m); console.error('FAIL  ' + m); } e
     S.behave['cal-upsert'] = { delay: 1200, mode: 'reject', commit: true, times: 1 }; const n = S.upserts.length;
     await set(one, '2027-05-08'); await sleep(700); await set(one, was || '2027-05-05'); await sleep(4000); delete S.behave['cal-upsert'];
     ok(S.upserts[n]?.post.scheduled_date === '2027-05-08' && day(one) === (was || '2027-05-05') && !await left(), `also when the first one got in and only its answer was lost (${S.upserts.slice(n).map((u) => u.post.scheduled_date)}, ${day(one)})`);
+    // Refused again with a newer day picked meanwhile: the question names the newest, that one goes, and no message says it a second time.
+    await p9.evaluate((id) => svpOpen(id), one); await sleep(800); refuse = true; await set(one, '2027-05-11'); await sleep(2500);
+    await p9.evaluate((id) => void svpFix(id), one); await sleep(200); await set(one, '2027-05-12'); await sleep(4000);
+    const still = await p9.evaluate(() => [document.querySelector('#svp .svp-clash')?.innerText.replace(/\s+/g, ' ') || 'no question', document.querySelector('.sv-toast-msg')?.textContent || ''].join('|')); refuse = false;
+    await p9.locator('#svp .svp-pair .svp-main1').click({ timeout: 3000 }).catch(() => {}); await sleep(2500);
+    ok(/12 May/.test(still) && still.endsWith('|') && day(one) === '2027-05-12' && !await left(), `a question about a save that failed twice names the newest choice, which is what goes (${still}; ${day(one)})`);
+    await p9.goBack(); await sleep(600);
     refuse = true; await set(one, '2027-05-06'); await sleep(300); await set(two, '2027-05-07'); await sleep(2500);
     const both = await said(), next = await p9.evaluate(() => { const was = calState.client; WL_CLIENT_NAMES.push(was); svpPickClient(getClientRoster().find((n) => calClientSlug(n) !== calClientSlug(was))); return was; }); await sleep(1500); refuse = false;      // the lab gives every client the same posts: the client decides, not the id
     await p9.locator('.sv-toast-action', { hasText: 'Try again' }).click(); await sleep(6000);
