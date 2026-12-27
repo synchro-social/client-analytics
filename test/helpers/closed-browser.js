@@ -51,6 +51,8 @@ function close(playwright) {
 const isPlaywright = id => /(^|[\\/])(playwright|playwright-core|@playwright[\\/]test)$/.test(String(id));
 if (closedFor(process.argv[1]) && !Module.closedBrowser) {
   Module.closedBrowser = true;
+  // Older Playwright (the one GitHub runs) sends this computer's own addresses to the proxy too, whatever the list above says.
+  process.env.PLAYWRIGHT_DISABLE_FORCED_CHROMIUM_PROXIED_LOOPBACK = '1';
   const load = Module._load;
   Module._load = function (id, ...rest) {
     const loaded = load.call(this, id, ...rest);

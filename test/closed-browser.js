@@ -31,9 +31,9 @@ assert.deepStrictEqual(open, [], 'these browser tests can reach the live site: l
 assert(/^require\('.*closed-browser'\);$/m.test(fs.readFileSync(path.join(ROOT, 'docs/syncview-design/tests/prod-test-utils.js'), 'utf8')),
   'prod-test-utils.js closes the browser for every test that uses it');
 
-assert.strictEqual(closedFor(path.join(ROOT, 'test/any-browser.js')), true);
-assert.strictEqual(closedFor(path.join(ROOT, 'docs/syncview-design/tests/any-browser.js')), true);
-assert.strictEqual(closedFor(path.join(ROOT, 'qa/any-probe.js')), false);
+assert.strictEqual(closedFor(path.join(ROOT, 'test/everyday-basics-browser.js')), true);
+assert.strictEqual(closedFor(path.join(ROOT, 'docs/syncview-design/tests/upload-form-browser.js')), true);
+assert.strictEqual(closedFor(path.join(ROOT, 'qa/lazy/fragment-usage.js')), false);
 for (const rel of Object.keys(LIVE_READERS)) {
   assert(fs.existsSync(path.join(ROOT, rel)), `${rel} is on the list of live readers but does not exist`);
   assert.strictEqual(closedFor(path.join(ROOT, rel)), false);
@@ -47,11 +47,12 @@ fs.writeFileSync(path.join(fake, 'index.js'),
 for (const order of ['helper first', 'playwright first']) {
   const load = [`require(${JSON.stringify(HELPER)});`, 'const p = require("playwright");'];
   if (order === 'playwright first') load.reverse();
-  const code = `process.argv[1] = ${JSON.stringify(path.join(ROOT, 'test/any-browser.js'))}; ${load.join(' ')}
-    console.log(JSON.stringify([p.chromium.launch({ headless: true }), p.webkit.launch(), p.firefox.launchPersistentContext('x', {})]));`;
+  const code = `process.argv[1] = ${JSON.stringify(path.join(ROOT, 'test/everyday-basics-browser.js'))}; ${load.join(' ')}
+    console.log(JSON.stringify([p.chromium.launch({ headless: true }), p.webkit.launch(), p.firefox.launchPersistentContext('x', {}),
+      process.env.PLAYWRIGHT_DISABLE_FORCED_CHROMIUM_PROXIED_LOOPBACK]));`;
   const run = spawnSync(process.execPath, ['-e', code], { encoding: 'utf8', env: { ...process.env, NODE_OPTIONS: '', NODE_PATH: path.dirname(fake) } });
   assert.strictEqual(run.status, 0, run.stderr);
-  assert.deepStrictEqual(JSON.parse(run.stdout), [{ proxy: NOWHERE, headless: true }, { proxy: NOWHERE }, { proxy: NOWHERE }], order);
+  assert.deepStrictEqual(JSON.parse(run.stdout), [{ proxy: NOWHERE, headless: true }, { proxy: NOWHERE }, { proxy: NOWHERE }, '1'], order);
 }
 fs.rmSync(path.dirname(path.dirname(fake)), { recursive: true, force: true });
 
