@@ -129,7 +129,9 @@ async function assertNoWriteRequests(requests) {
     try { body = JSON.parse(r.postData || 'null'); } catch (e) { return false; }
     if (!body || typeof body !== 'object' || Array.isArray(body)) return false;
     const keys = Object.keys(body).sort();
-    return keys.join(',') === 'action,client_slug,id,surface'
+    // The links before they are checked: the same read, with links_first: true.
+    return (keys.join(',') === 'action,client_slug,id,surface'
+        || keys.join(',') === 'action,client_slug,id,links_first,surface' && body.links_first === true)
       && body.action === 'asset_access_read'
       && body.surface === 'production'
       && typeof body.id === 'string'

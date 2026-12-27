@@ -82,7 +82,9 @@ function expect(condition, message) {
       try { body = JSON.parse(request.postData() || 'null'); } catch (e) {}
       if (body && Object.keys(body).sort().join(',') === 'action,id,surface'
         && body.action === 'labels_read' && body.surface === 'production' && typeof body.id === 'string') return;
-      if (body && Object.keys(body).sort().join(',') === 'action,client_slug,id,surface'
+      // A task nobody has read asks for its links before they are checked: the same read, with links_first: true.
+      if (body && (Object.keys(body).sort().join(',') === 'action,client_slug,id,surface'
+          || Object.keys(body).sort().join(',') === 'action,client_slug,id,links_first,surface' && body.links_first === true)
         && body.action === 'asset_access_read'
         && body.surface === 'production'
         && typeof body.id === 'string'
