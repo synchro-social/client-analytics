@@ -1,0 +1,14 @@
+# Whole calendar cards fit a laptop window
+
+- **Why:** in a laptop's window the default card was taller than the page, so the statuses were cut off at the bottom and the
+  mouse wheel moved the page instead of the cards. Sidney said yes to a smaller picture (27 Dec 2026).
+- On the team's own Sheet, at the small and default sizes, the picture may now shrink to 118 px (it stopped at 132 and 178). When
+  the cards still miss by a few pixels, the closed captions show four lines instead of five, but only when that makes them fit.
+- **Below that** (about 720 px of window with the fixture's cards, a little more with real ones) nothing helps enough: five lines
+  again, the smallest picture, and the wheel scrolls the page as before. The smallest size (minus button) fits there.
+- With a picture under 150 px the Download button lay on the Files button. It stands beside Archive then, as at the smallest
+  size, and the full screen button of a wide picture keeps to its left.
+- Unchanged: the client link, the smallest and the large size, and every window where the cards already fitted.
+- Guards: `laptopCases` in `test/calendar-sheet-fit-window-browser.js` (both sizes, seven windows, a real wheel, no button on
+  another). `calendar-press-after-caption-browser.js` checks its few empty pixels at the large size now, because the default
+  size fits there. Undo: revert the merge.

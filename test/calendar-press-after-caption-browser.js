@@ -92,8 +92,11 @@ async function press(page, target) {
       await ctx.close();
     }
     // A window that shows the whole cards but not the last empty pixels under them: the wheel still slides the cards.
-    // (Seen live at 1280x800: it moved the page 4 px and the cards not at all.)
+    // (Seen live at 1280x800: it moved the page 4 px and the cards not at all. Since 27 Dec 2026 the smaller sizes give
+    // up a little more there and fit, so the large size is the one that still gets into this.)
     const { ctx, page } = await openSheet(browser, origin, 12, { flags: { sheet_fit_v1: { all: true } }, width: 1280, height: 700 });
+    await page.evaluate(() => { calState.zoom = 'l'; _calApplyZoom(); });
+    await page.waitForTimeout(400);
     const cardsEnd = await page.evaluate(() => Math.ceil(document.getElementById('calStrip').getBoundingClientRect().bottom + scrollY));
     const wheelAt = async height => {
       await page.setViewportSize({ width: 1280, height });
