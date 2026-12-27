@@ -48,6 +48,9 @@
  *     typed while the person is read again stay in the order they were typed;
  *   - a change of one tab that was cut off never goes over a newer one from the second tab;
  *   - a post held in Month or Week is carried to another day by the finger, also over a turned month, with its Undo; let go beside the days changes nothing;
+ *   - a post somebody else moves while it hangs on the finger is never written over without a tap, and one that is planned already says when it still goes out;
+ *   - in the client form Save is in reach from the first field, and what a teammate put in the same field is named;
+ *   - Back from a job in SyncLinear, Today is read again;
  *   - ?phone=old goes back to the page as it was, with its cards drawn; no page errors.
  */
 const fs = require('fs'), path = require('path');
@@ -1312,6 +1315,7 @@ function ok(c, m) { if (!c) { failures.push(m); console.error('FAIL  ' + m); } e
     await S.ctx.route(write, (route) => {
       if (route.request().method() === 'OPTIONS') return route.fulfill(pre);
       const b = route.request().postDataJSON(); if (b.action !== 'update_client_profile') return route.fulfill(json({ ok: true, managers: [], assignments: {}, edits: [] }));
+      if (lost === 'mate') return route.fulfill(json({ ok: false, error: 'client_profile_version_conflict', row }, 409));
       saves++; if (lost === 'before') return route.fulfill(json({ ok: false, error: 'write_failed' }, 500));
       Object.assign(row, b.changes, { updated_at: 'T' + (saves + 1) }); return route.abort();
     });
@@ -1335,6 +1339,12 @@ function ok(c, m) { if (!c) { failures.push(m); console.error('FAIL  ' + m); } e
       await change('new@example.invalid'); const over = await p9.locator('.ca-save').count(); lost = 'before'; await change('third@example.invalid');
       const bar = await p9.evaluate(() => { const m = document.querySelector('.ca-editbar .ca-msg'), b = document.querySelector('.ca-save'); return [m?.textContent, Math.round(b.getBoundingClientRect().top - m?.getBoundingClientRect().bottom) < 30, document.getElementById('caIn_email').value].join(); });
       ok(!over && saves === 2 && row.email === 'new@example.invalid' && bar === 'Not saved. Your changes are still here.,true,third@example.invalid', `Clients: a lost answer is looked up, a failed save says so at its button (${over}, ${saves} saves, ${bar})`);
+      // The buttons stay in reach on the long form, and what a teammate put in the same field is said before it is written over.
+      const reach = await p9.evaluate(() => { window.scrollTo(0, 0); document.querySelector('#caIn_email').scrollIntoView({ block: 'center' }); const b = document.querySelector('.ca-save').getBoundingClientRect(), nav = [...document.querySelectorAll('#svp *')].filter((n) => n.checkVisibility?.() !== false && getComputedStyle(n).position !== 'static').map((n) => n.getBoundingClientRect()).filter((r) => r.height > 30 && r.height < 120 && r.bottom > innerHeight - 40 && r.width > 200)[0]; return [b.top > 0, b.bottom <= (nav ? nav.top : innerHeight)].join(); });
+      ok(reach === 'true,true', `Clients: Save stands in view while the first field is typed (${reach})`);
+      Object.assign(row, { email: 'mate@example.invalid', updated_at: 'M1' }); lost = 'mate'; await change('fourth@example.invalid');
+      const clash = await p9.evaluate(() => [document.querySelector('.ca-editbar .ca-msg')?.textContent, document.getElementById('caIn_email').value].join());
+      ok(row.email === 'mate@example.invalid' && clash === 'Not saved. Someone else changed this a moment ago: Email is now “mate@example.invalid”. Save again to put yours there.,fourth@example.invalid', `Clients: what a teammate put in the same field is named, and nothing is written over (${clash})`);
     }
     await p9.close(); for (const u of [intake, read, write]) await S.ctx.unroute(u);
   }
@@ -2036,10 +2046,52 @@ function ok(c, m) { if (!c) { failures.push(m); console.error('FAIL  ' + m); } e
     await p.evaluate(([id, d]) => svpSetDay(id, d), [id, was]); await sleep(1500); await p.evaluate((d) => svpMonthDay(d), was); await sleep(700);
     await carry(day(was), [[384, 330], 1300], [[195, 330]], [day(next)]); await sleep(1500);
     ok(on() === next, `held at the side the next month comes, and the post is let go there (${on()})`);
+    // Two people at once, and what is booked already.
+    const say = () => p.evaluate(() => [...document.querySelectorAll('.sv-toast')].map((n) => n.innerText.replace(/\s+/g, ' ')).join('|')), press = (t) => p.locator('.sv-toast-action', { hasText: t }).click();
+    const hold = async (d) => { await p.evaluate((d) => svpMonthDay(d), d); await sleep(700); }, mate = (d) => { S.setCardField(id, { scheduled_date: d }, 'teammate'); const { scheduled_date, updated_at } = S.card(id); return p.evaluate(([id, row]) => { setTimeout(() => Object.assign(calState.posts.find((x) => x.id === id), row), 760); }, [id, { scheduled_date, updated_at }]); };
+    const base = on(), to = (d) => `${base.slice(0, 8)}${d}`;
+    await hold(base); await mate(to('17')); await carry(day(base), [day(to('24')), 600]); await sleep(1200); const held = await say();
+    ok(/^Someone else just moved it to \w+ 17 \w+ ?Move anyway/.test(held) && on() === to('17'), `a post somebody else moved while it hung on the finger is not written over: it says where it is now (${[held, on()]})`);
+    await press('Move anyway'); await sleep(1500);
+    ok(on() === to('24'), `and Move anyway puts it where it was let go (${on()})`);
+    const second = 'p_t2', stop = async () => { if (await p.evaluate(() => svpSevOn())) { await p.goBack(); await sleep(500); } }; S.cards.push({ ...S.card(id), id: second, name: 'Test card two', video_deliverable_id: '', graphic_deliverable_id: '' });
+    await p.evaluate(() => loadCalendarPosts({ background: true, quiet: true, skipProductionReconcile: true })); await sleep(1200);
+    const both = () => [id, second].map((x) => String(S.card(x).scheduled_date || '').slice(0, 10)).join();
+    await hold(to('24')); await mate(to('17')); await carry(day(to('24')), [day(to('25')), 600]); await sleep(1200);
+    ok(/^Someone else just moved one of these/.test(await say()) && both() === `${to('17')},${to('24')}`, `the same with several picked: none of them is moved (${[await say(), both()]})`);
+    await stop(); await p.evaluate(([id, d]) => svpSetDay(id, d), [id, to('24')]); await sleep(1500);
+    const writes = /\/functions\/v1\/calendar-(card-write|upsert)/, no = (route) => route.request().method() === 'POST' && route.request().postData().includes(second) ? route.fulfill({ status: 400, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: '{"ok":false,"error":"refused"}' }) : route.fallback();
+    await S.ctx.route(writes, no); await hold(to('24')); await carry(day(to('24')), [day(to('25'))]); await sleep(3500);
+    ok(both() === `${to('25')},${to('24')}` && /not saved/i.test(await say()), `two carried and one refused: it goes on saying that one is not saved (${[await say(), both()]})`);
+    await S.ctx.unroute(writes, no); await stop(); await p.evaluate(([a, b, d]) => { svpSetDay(a, d); svpSetDay(b, d); }, [id, second, to('24')]); await sleep(1800);
+    await S.ctx.route('**/functions/v1/instagram-upload', (route) => /card_posts/.test(route.request().postData() || '') ? route.fulfill({ status: 200, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: JSON.stringify({ ok: true, cards: { [id]: [{ name: 'instagram', side: 'instagram', status: 'scheduled', due: new Date(Date.now() + 9 * 864e5).toISOString() }] } }) }) : route.fallback());
+    await p.evaluate(() => svCardPostSent(calState.client, 'instagram', 'x')); await sleep(1500);
+    await p.evaluate(([id, d]) => svpSetDay(id, d), [second, to('26')]); await sleep(1500);
+    await hold(to('24')); await carry(day(to('24')), [day(to('25'))]); await sleep(1500);
+    ok(/^Moved to \w+ 25 \w+\. It still goes out \w+ \d+ \w+/.test(await say()) && on() === to('25'), `a post that is planned on Instagram already says that it still goes out on that day (${await say()})`);
+    await S.ctx.unroute('**/functions/v1/instagram-upload'); S.cards.splice(S.cards.findIndex((c) => c.id === second), 1);
     const [mon, wed] = await p.evaluate((id) => { const d = _calAddDaysISO(_calIsoMondayOf(svpIso(new Date())), 7); svpSetDay(id, d); return [d, _calAddDaysISO(d, 2)]; }, id); await sleep(1500);
     await tab('week'); await p.evaluate(() => document.querySelector('#svp .svp-calweek [data-m="1"]').click()); await sleep(900);
     const sect = (d) => `#svp .svp-mw-week:not(.is-side) section[data-d="${d}"]`, week = await carry(`${sect(mon)} .svp-pic`, [sect(wed)]); await sleep(1500);
     ok(week.endsWith(`,${wed},0`) && on() === wed, `in Week the same (${[week, on()]})`);
+    await p.close();
+  }
+
+  // Back from a job in SyncLinear, Today is asked again (what was finished there is no longer first), and what waits for the internet is said there in whole.
+  {
+    const p = await at(390, 844, 'new'), read = []; p.on('request', (r) => { if (/production_deliverables/.test(r.url())) read.push(Date.now()); });
+    await p.evaluate(() => svpGo('today')); await sleep(1800);
+    await p.evaluate(() => svpWorkOpen('del_vid_1')); await p.waitForSelector('#prodRoot .prod-detail-top', { timeout: 9000 }); await sleep(1200);
+    const line = await p.evaluate(() => {
+      const top = document.querySelector('#prodRoot .prod-detail-top'), n = document.createElement('div'); n.className = 'prod-freshness'; n.dataset.prodFreshness = 'unsaved'; n.innerHTML = '<span class="prod-freshness-age">No connection. 12 changes will be saved when it is back</span>'; top.querySelector('.prod-freshness')?.remove(); top.append(n);
+      const s = n.firstChild, r = [s.scrollWidth <= s.clientWidth + 1 || getComputedStyle(s).display === 'inline', s.getBoundingClientRect().right <= innerWidth, getComputedStyle(s).whiteSpace].join(); n.remove(); return r;
+    });
+    ok(line === 'true,true,normal', `what is not saved yet is said in whole over a job (${line})`);
+    // As if what stands there was read a moment ago, which by itself is not asked again for 20 seconds.
+    await p.evaluate(() => { Object.assign(tdyState, { data: tdyState.data || { posts: [], open: [], done: [], names: {}, capTweaks: [] }, who: _tdyWho(_tdyIdentity()), day: _tdyIso(_tdyDays(0)), error: '', freshAt: Date.now() }); });
+    const known = await p.evaluate(() => _tdyRecent(tdyState.who)), n = await p.evaluate(() => tdyState.seq); await p.goBack(); await sleep(2000);
+    const after = await p.evaluate(() => [svpHere(), tdyState.seq]);
+    ok(known && after[0] === 'today' && after[1] > n, `Back from a job Today is read again at once (${[known, n, after]})`);
     await p.close();
   }
 
