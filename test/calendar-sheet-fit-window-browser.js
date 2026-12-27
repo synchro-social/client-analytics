@@ -248,13 +248,16 @@ async function defaultSizeCases(engineName, browser, origin) {
 // The cards here have everything that takes room: both captions, notes, urgent marks, all buttons, a missing link, wide pictures.
 async function laptopCases(engineName, browser, origin) {
   const was = CARDS.map(c => ({ ...c }));
-  CARDS.forEach((c, i) => Object.assign(c, { youtube_title: i % 3 ? '' : 'A test title', video_status: 'Tweaks Needed', platforms: 'instagram,tiktok,youtube',
-    video_deliverable_id: 'v' + i, graphic_deliverable_id: 'g' + i, thumbnail_url: i % 4 === 1 ? '' : i % 4 === 2 ? 'https://example.invalid/thumb-wide-' + i + '.png' : c.thumbnail_url }));
+  CARDS.forEach((c, i) => Object.assign(c, { youtube_title: i % 3 ? '' : 'A test title', video_status: 'Tweaks Needed', platforms: 'instagram,tiktok,facebook,youtube,linkedin',
+    video_deliverable_id: 'v' + i, graphic_deliverable_id: 'g' + i, asset_url: 'https://f.io/madeup' + i, thumbnail_url: i % 4 === 1 ? '' : i % 4 === 2 ? 'https://example.invalid/thumb-wide-' + i + '.png' : c.thumbnail_url }));
   const { ctx, page, errors } = await staffPage(browser, origin, { flag: { all: true }, zoom: 'm', viewport: { width: 1440, height: 900 }, reduced: true });
+  await page.evaluate(() => { calState.settings = { ...calState.settings, enabled_platforms: ['instagram', 'tiktok', 'facebook', 'youtube', 'linkedin'] }; _calRenderBody(); });
+  await settle(page);
   const look = () => page.evaluate(() => {
+    document.querySelectorAll('#calStrip .cal-thumb-play').forEach(b => { b.hidden = false; });   // its own switch is not part of this
     const view = document.getElementById('calView'), out = [];
     for (const card of document.querySelectorAll('#calStrip > .cal-card')) {
-      const all = [...card.querySelectorAll('.cal-card-thumb button, .cal-card-thumb a, .cal-smm-warn-overlay, .cal-card-grip, .cal-card-link, .cal-card-hist, .cal-card-del, .cal-card-dl')]
+      const all = [...card.querySelectorAll('.cal-card-thumb button, .cal-card-thumb a, .cal-card-platforms > *, .cal-card-color-tag, .cal-smm-warn-overlay, .cal-card-grip, .cal-card-link, .cal-card-hist, .cal-card-del, .cal-card-dl')]
         .filter(e => !e.closest('.cal-smm-warn-overlay *') && (!e.matches('.cal-thumb-zoom') || view.hasAttribute('data-fit-short') && e.style.getPropertyValue('--zx'))).map(e => [e.className, e.getBoundingClientRect()]).filter(x => x[1].width > 4 && x[1].width < 300);
       all.forEach(([a, p], i) => all.slice(i + 1).forEach(([b, q]) => {
         if (Math.min(p.right, q.right) - Math.max(p.left, q.left) > 1 && Math.min(p.bottom, q.bottom) - Math.max(p.top, q.top) > 1) out.push(a + ' / ' + b);
@@ -271,6 +274,8 @@ async function laptopCases(engineName, browser, origin) {
   // The page with the smallest picture and all five caption lines: every window below is measured from it.
   const low = await at(1440, 500, 'm');
   expect(low.shot === 118 && low.rows === 5 && low.pageH > low.inner, `${engineName} laptop: far too short a window keeps the caption's five lines, stops the picture at 118 and scrolls (${low.shot}, ${low.rows}, page ${low.pageH})`);
+  const has = await page.evaluate(() => ['.cal-card-platforms > *', '.cal-thumb-play', '.cal-smm-warn-overlay', '.cal-linear-pile > *'].filter(q => !document.querySelector('#calStrip ' + q)));
+  expect(!has.length, `${engineName} laptop: the cards carry everything that can stand on the picture (missing: ${has})`);
   const five = low.pageH;
   for (const zoom of ['m', 's']) {
     for (const [label, h, rows] of [['the most the old least picture left out', five + 59, 5], ['a middling window', five + 30, 5], ['the last with five lines', five, 5], ['a few pixels short', five - 10, 4], ['a line short', five - 17, 4]]) {

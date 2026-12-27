@@ -12,3 +12,5 @@
 - Guards: `laptopCases` in `test/calendar-sheet-fit-window-browser.js` (both sizes, seven windows, a real wheel, no button on
   another). `calendar-press-after-caption-browser.js` checks its few empty pixels at the large size now, because the default
   size fits there. Undo: revert the merge.
+- **27 Dec, later:** the look with real cards found two overlaps on a short picture, both corrected: with four or more networks the
+  last icon lay on the color dot, and Play lay on the missing link warning. The same guard watches them.

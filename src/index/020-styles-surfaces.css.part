@@ -1581,6 +1581,12 @@
            picture's own icons: beside Archive there, with the full screen button of a wide picture to its left. */
         html:not(.boot-client):not(.sv-staff-phone) .cal-view:is([data-zoom="xs"], [data-fit-short]) .cal-card-dl { top: 7px; right: 37px; }
         html:not(.boot-client):not(.sv-staff-phone) .cal-view:is([data-zoom="xs"], [data-fit-short]) .cal-card-thumb > .cal-thumb-zoom { left: min(var(--zx, calc(50% - 9px)), calc(100% - 84px)); }
+        /* On such a short picture four or more network icons start a second column above the color dot, or stand in one
+           row above a missing link warning, and Play stands above that warning too. */
+        html:not(.boot-client):not(.sv-staff-phone) .cal-view[data-fit-short] #calStrip .cal-card-platforms { max-height: calc(var(--cal-fit-thumb-h, 178px) - 64px); }
+        html:not(.boot-client):not(.sv-staff-phone) .cal-view #calStrip .cal-card-thumb:has(> .cal-smm-warn-overlay) > .cal-thumb-play { top: min(50%, max(25px, calc(100% - 90px))); }
+        html:not(.boot-client):not(.sv-staff-phone) .cal-view[data-fit-short] #calStrip .cal-card-thumb:has(> .cal-smm-warn-overlay) > .cal-card-platforms { max-height: 22px; }
+        html:not(.boot-client):not(.sv-staff-phone) .cal-view[data-fit-short] #calStrip .cal-card-thumb:has(> .cal-smm-warn-overlay) > .cal-thumb-play { left: max(50%, 155px); }
         html.sv-staff-phone [data-card-dl] { display: none; }
         [data-card-dl].is-busy { cursor: default; }
         [data-card-dl].is-busy svg { animation: sv-card-dl 0.9s ease-in-out infinite; }
