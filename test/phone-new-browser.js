@@ -2094,7 +2094,7 @@ function ok(c, m) { if (!c) { failures.push(m); console.error('FAIL  ' + m); } e
 
   // The post of an editor (431): what to change over the statuses, the brief and its raw footage under them, one press to hand it in. Everybody else has the page as it was.
   {
-    const BRIEF = 'Cut the first second.\n\nRaw footage: https://drive.google.com/drive/folders/made-up-raw', cors = { 'access-control-allow-origin': '*' }; let bad = true, asked = 0;
+    const BRIEF = 'Cut the first second.\n' + 'One more line.\n'.repeat(12) + '\nRaw footage: https://drive.google.com/drive/folders/made-up-raw', cors = { 'access-control-allow-origin': '*' }; let bad = true, asked = 0;
     const p = await at(390, 844, 'new');
     await p.route(/rest\/v1\/deliverables\?.*id=in/, (route) => { const q = decodeURIComponent(route.request().url()); return route.fulfill({ status: 200, headers: cors, contentType: 'application/json', body: JSON.stringify(S.deliv.filter((d) => q.includes(d.id))) }); });      // the shared library answers with every row
     await p.route('**/functions/v1/production-write', (route) => { if (!/description_read/.test(route.request().postData() || '')) return route.fallback(); asked++; return bad ? route.fulfill({ status: 500, headers: cors, body: '{}' }) : route.fulfill({ status: 200, contentType: 'application/json', headers: cors, body: JSON.stringify({ ok: true, complete: true, row: { id: 'del_vid_1', client_slug: JSON.parse(route.request().postData()).client_slug, team: 'video', brief: BRIEF } }) }); });
@@ -2118,6 +2118,8 @@ function ok(c, m) { if (!c) { failures.push(m); console.error('FAIL  ' + m); } e
     ok(/did not open/.test(one.text), `a brief that does not come says so (${one.text})`);
     bad = false; await p.evaluate(() => document.querySelector('.svp-jb-brief [data-a=brief]').click()); await sleep(900);
     const two = await post(); ok(/Cut the first second/.test(two.text) && /Raw footage/.test(two.raw), `Try again brings it, with the raw footage as a file of its own (${JSON.stringify([two.text, two.raw])})`);
+    const cut = await p.evaluate(async () => { const b = document.querySelector('.svp-jb-brief'), h = () => b.getBoundingClientRect().height, one = h(); document.querySelector('.svp-jb-more').click(); const all = h(), o = document.querySelector('.svp-open'); o.scrollTop = 200; document.querySelector('.svp-jb-files .svp-row').scrollIntoView(); return { one, all, at: o.scrollTop }; });
+    ok(cut.one < 160 && cut.all > cut.one + 60 && !cut.at, `Show all opens a long brief, and nothing pushes the open post off the screen (${JSON.stringify(cut)})`);
     await p.evaluate(() => document.querySelector('.svp-open .svp-bars [data-part=video]').click()); await sleep(700);
     await p.evaluate(() => document.querySelector('.svp-pick .svp-st[data-s="For SMM Approval"]').click()); await sleep(1500);
     const three = await post(); ok(S.cards[0].video_status === 'For SMM Approval' && !three.ask && !(await p.evaluate(() => !!document.querySelector('.svp-ask'))), `one press hands it in, and nothing is left to change (${[S.cards[0].video_status, three.ask]})`);

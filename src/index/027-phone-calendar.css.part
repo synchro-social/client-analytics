@@ -28,7 +28,7 @@
         #svp .svp-card .svp-bars { flex: none; padding: 0 12px 11px; }
         #svp .svp-stale { flex: none; height: 44px; margin-top: -8px; text-align: center; font-size: 14px; font-weight: 600; color: var(--svp-soft); }
 
-        #svp .svp-open { --svp-soft: var(--svp-glasssoft); --svp-line: var(--svp-glassrule); --peek: 150px; position: absolute; inset: 0; z-index: 10; overflow: hidden; pointer-events: auto; }
+        #svp .svp-open { --svp-soft: var(--svp-glasssoft); --svp-line: var(--svp-glassrule); --peek: 150px; position: absolute; inset: 0; z-index: 10; overflow: hidden; overflow: clip; pointer-events: auto; }
         #svp .svp-bgd { position: absolute; inset: 0; background: var(--svp-page); }
         #svp .svp-open.is-hung :is(.svp-media, .svp-pan) { will-change: transform; }
         #svp .svp-bgd::after { content: ''; position: absolute; inset: 0; background: var(--svp-fog, none) center/cover; opacity: .6; }
@@ -114,8 +114,8 @@
         #svp .svp-jb.is-whole .svp-jb-brief { max-height: none; }
         #svp .svp-jb-brief img { display: block; max-width: 100%; height: auto; border-radius: var(--svp-r); }
         #svp .svp-jb :is(.svp-jb-brief, li) a, #svp .svp-jb-one a { color: inherit; text-decoration: underline; text-underline-offset: 3px; }
-        #svp .svp-jb > .svp-more { display: none; height: 44px; padding: 0 4px; font-weight: 600; color: var(--svp-soft); }
-        #svp .svp-jb.is-long:not(.is-whole) > .svp-more { display: block; }
+        #svp .svp-jb > .svp-jb-more { display: none; height: 44px; padding: 0 4px; font-weight: 600; color: var(--svp-soft); }
+        #svp .svp-jb.is-long:not(.is-whole) > .svp-jb-more { display: block; }
         #svp .svp-jb-rules summary { list-style: none; }
         #svp .svp-jb-rules summary::-webkit-details-marker { display: none; }
         #svp .svp-jb-rules[open] summary i { transform: rotate(180deg); }

@@ -55,7 +55,7 @@ import { svpNoteWords, svpNotesAsked } from './435-phone-notes.js';
         return `<details class="svp-jb-rules"><summary class="svp-row">${svpIcon('check')}<span>Rules of this client</span><i>${svpIcon('down', 22)}</i></summary>${r.groups.map(g => `<b>${svpEsc(g.title)}</b><ul>${g.lines.map(l => `<li>${l}</li>`).join('')}</ul>`).join('')}</details>`;
     }
     const _svpJobSkel = '<span class="svp-skel"></span><span class="svp-skel" style="width:72%"></span>';
-    const SVP_JOB_HOSTS = ['<div class="svp-jb-ask" hidden></div>', '<div class="svp-jb" hidden><h2>Brief</h2><div class="svp-jb-brief"></div><button type="button" class="svp-more" data-a="brief-all">Show all</button><h2>Files</h2><div class="svp-jb-files"></div><div class="svp-jb-rule"></div></div>'];      // over the statuses, and under them
+    const SVP_JOB_HOSTS = ['<div class="svp-jb-ask" hidden></div>', '<div class="svp-jb" hidden><h2>Brief</h2><div class="svp-jb-brief"></div><button type="button" class="svp-jb-more" data-a="brief-all">Show all</button><h2>Files</h2><div class="svp-jb-files"></div><div class="svp-jb-rule"></div></div>'];      // over the statuses, and under them
     let _svpJobPost = null, _svpJobReads = 0;
     function _svpJobAsk(p) {
         const end = () => { _svpJobReads--; svpPostPaint(); };
@@ -68,8 +68,9 @@ import { svpNoteWords, svpNotesAsked } from './435-phone-notes.js';
         if (!J) return null;
         const slug = String(p.client || '').trim() || calClientSlug(calState.client), who = c => c.role === 'client' ? _calNoteAuthorName(c, 'Client') : _calNoteAuthorName(c, 'Synchro team');
         if (fresh) { _calFilesEnsurePlans(); _svpBriefRead(J.id, slug); _calWorkEnsure(J.id).then(r => { if (r) { J.work = r; svpPostPaint(); } }, () => {}); }
-        // What was asked is read with the post, and once more when a refresh swaps the post for a new copy.
-        if (_svpJobPost !== p) { _svpJobPost = p; _svpJobAsk(p); }
+        // What was asked is read with the post, and again only when a refresh brought a new copy that knows nothing of it.
+        if (fresh || _svpJobPost !== p && !p._canonicalCommentReads) _svpJobAsk(p);
+        _svpJobPost = p;
         // What to change: the same words as in Notes, where the answer to them is written too.
         const waits = svpWord(p, J.comp) === 'Tweaks Needed', asks = waits ? svpNotesAsked(p, J.comp) : [];
         const one = c => `<div class="svp-jb-one"><p>${c.frame ? svpEsc(c.body) : svpNoteWords(p, c)}</p><small>${svpEsc([c.frame ? c.author || 'Guest' : who(c), c.frame && c.time != null ? 'at ' + svFrameTime(c.time) : _calFmtCommentTime(c.created_at)].filter(Boolean).join(', '))}</small></div>`;
