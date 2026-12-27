@@ -2139,7 +2139,7 @@ function ok(c, m) { if (!c) { failures.push(m); console.error('FAIL  ' + m); } e
     await p.route('**/functions/v1/production-comments', (route) => /del_gra_1/.test(route.request().postData() || '') ? route.fulfill({ status: 403, contentType: 'application/json', headers: cors, body: '{"ok":false,"error":"forbidden"}' }) : route.fallback());
     await S.openCalendar(p); await sleep(1500);
     await p.evaluate((id) => svpNotes(id), pid); await sleep(2000);
-    const half = await p.evaluate(() => [/did not open/.test(document.querySelector('#svp').innerText), [...document.querySelectorAll('.svp-nt')].some((n) => /Hold the end/.test(n.innerText)), [...document.querySelectorAll('#svp .svp-seg [data-comp]')].map((n) => n.innerText).join()].join('|'));
+    const half = await p.evaluate(() => [/notes did not open/.test(document.querySelector('#svp').innerText), [...document.querySelectorAll('.svp-nt')].some((n) => /Hold the end/.test(n.innerText)), [...document.querySelectorAll('#svp .svp-seg [data-comp]')].map((n) => n.innerText).join()].join('|'));
     ok(half.startsWith('false|true|') && !/Thumbnail/.test(half), `an editor's notes open, and the other half is not said to have failed nor offered (${half})`);
     await p.goBack(); await sleep(800);
     await p.evaluate((id) => svpOpen(id), pid); await p.waitForSelector('.svp-jb-brief [data-a=brief]', { timeout: 8000 }).catch(() => {}); await sleep(600);
