@@ -104,6 +104,8 @@ create trigger track_b_deliverable_ledger_guard_after after insert or update on 
     psqlFile(path.join(ROOT, 'migrations/2026-09-23-rename-propagation.sql'));
     psqlFile(path.join(ROOT, 'migrations/2026-12-24-rename-soon-after-create.sql'));
     psqlFile(path.join(ROOT, 'migrations/2026-12-24-rename-soon-after-create.sql'));
+    psqlFile(path.join(ROOT, 'migrations/2026-12-27-rename-newest-name-wins.sql'));
+    psqlFile(path.join(ROOT, 'migrations/2026-12-27-rename-newest-name-wins.sql'));
     ok(true, 'migration applies twice');
 
     // ── B: the SQL copy agrees with the module on every fixture ──
@@ -205,6 +207,18 @@ create trigger track_b_deliverable_ledger_guard_after after insert or update on 
     sql(`update public.deliverables set created_at = now() - interval '61 seconds' where card_id = 'k4c';
          update public.rename_propagation_outbox set next_attempt_at = now() where source_id = 'k4c'`);
     eq(drain(), { done: 1 }, 'done a minute after it was made');
+
+    // Renamed twice in its first minute, and the newer rename is copied first: the older one never writes over it.
+    seed('k4d', 'Video 10', 'Thumbnail 10');
+    sql(`update public.deliverables set created_at = now() where card_id = 'k4d'`);
+    sql(`update public.calendar_posts set name = 'Typed firs' where id = 'k4d'`);
+    eq(drain(), { deferred: 1 }, 'the first rename waits');
+    sql(`update public.deliverables set created_at = now() - interval '61 seconds' where card_id = 'k4d';
+         update public.calendar_posts set name = 'Typed second' where id = 'k4d'`);
+    eq(drain(), { done: 1 }, 'the second is copied while the first still waits');
+    sql(`update public.rename_propagation_outbox set next_attempt_at = now() where source_id = 'k4d'`);
+    eq(drain(), { superseded: 1 }, 'the first then stands down');
+    eq([title('k4d-v'), title('k4d-g')], ['Video 10' + SEP + 'Typed second', 'Thumbnail 10' + SEP + 'Typed second'], 'both tasks keep the newest name');
 
     // ── C: two cards claiming one sub-issue -> skipped, never guessed ──
     seed('k5', 'Video 3', 'Thumbnail 3');

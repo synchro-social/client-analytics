@@ -838,6 +838,7 @@
     "note-actions-late-and-shared.js",
     "cal-status-pick-shows-at-once.js",
     "cal-resolve-route-shows-at-once.js",
+    "production-evening-dates.js",
     "thumbnail-titles-source.js",
     "thumbnail-title-buttons-source.js",
     "thumbnail-borrowed-tab.js",
@@ -1965,6 +1966,14 @@
       "required_for_release": true,
       "required_inputs": "Installed repository Playwright and Chromium; every backend call answered locally, no hosted credentials and no live data. Checks YouTube and LinkedIn as their own sides of the Post tab behind post_networks_v1: the platform switch, the Instagram side with only Also post to Facebook (hidden with no Page), the YouTube card (title from the caption, Short by default and refused for a landscape card, made for kids from the profile), the create body per side, no-account messages, each side's queue, the switch off, and 390 wide.",
       "reproduce": "node test/post-networks-browser.js (after repository Playwright/Chromium setup)",
+      "ci": "representative"
+    },
+    {
+      "file": "post-card-caption-follows-browser.js",
+      "route": "isolated_browser",
+      "required_for_release": true,
+      "required_inputs": "Installed repository Playwright and Chromium; every backend call answered locally, no hosted credentials and no live data. Checks on both sides of the Post tab that a picked card's caption follows a change made in the Calendar, that a change found at the press is shown and nothing is sent, and that words changed on the Post tab or a caption emptied in the Calendar leave the box as it was.",
+      "reproduce": "node test/post-card-caption-follows-browser.js (after repository Playwright/Chromium setup)",
       "ci": "representative"
     },
     {

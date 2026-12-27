@@ -1245,18 +1245,31 @@ import { _prodRender, _prodRowSetComplete } from './260-production-refresh-boot.
             const label = _prodIssueDisplayLabel(d);
             return '<span class="prod-id"' + (label ? _prodTitleAttrs(label) : '') + '>' + _calEsc(label) + '</span>';
         }
+        /* The day to show. A plain day (a due date) is that day; a moment (created, updated, a note) is the day it was in the
+           app's own time zone, the one "today" goes by. Cut from the UTC text, everything done in the evening said tomorrow. */
+        const _prodDays = new Map();   // a list formats the same moments at every drawing
+        function _prodDayOf(v) {
+            const s = String(v);
+            if (!/^\d{4}-\d{2}-\d{2}[T ]\d/.test(s)) return s.slice(0, 10);
+            if (!_prodDays.has(s)) {
+                const t = new Date(s);
+                if (_prodDays.size > 20000) _prodDays.clear();
+                _prodDays.set(s, isNaN(t) ? s.slice(0, 10) : wlWorkloadTodayISO(t));
+            }
+            return _prodDays.get(s);
+        }
         function _prodFmtDate(v) {
             // Compact written display ("Jul 15") for every column/pill; year accuracy lives in the
             // hover via _prodFmtDateFull (owner decisions 2026-07-17/18: no two-line wrap on desktop).
             if (!v) return '';
-            const s = String(v).slice(0, 10);
+            const s = _prodDayOf(v);
             const p = s.split('-');
             if (p.length !== 3) return s;
             return PROD_MON[Math.min(11, Math.max(0, (+p[1] || 1) - 1))] + ' ' + (+p[2] || 1);
         }
         function _prodFmtDateFull(v) {
             if (!v) return '';
-            const s = String(v).slice(0, 10);
+            const s = _prodDayOf(v);
             const p = s.split('-');
             if (p.length !== 3) return s;
             const label = PROD_MON[Math.min(11, Math.max(0, (+p[1] || 1) - 1))] + ' ' + (+p[2] || 1);

@@ -925,6 +925,7 @@ jobs:
           Post tab caption keeps its exact lines and spaces from the card to the request (Windows paste, From Content Calendar, draft reload); a TikTok photo post with line breaks says TikTok can show one paragraph|node test/post-caption-format-browser.js
           Staff-only team page at /team (closed until a SyncView key is accepted, then every chapter and screenshot)|node test/team-page-browser.js
           Post tab source choice: From Content Calendar by default, in the house's small two-option row (not the post-type control); switch off is today's page|node test/post-source-choice-browser.js
+          Post tab: a picked card's caption follows a change in the Calendar; one found at the press is shown first, nothing sent|node test/post-card-caption-follows-browser.js
           TikTok upload through the functions|node test/tiktok-upload-browser.js
           TikTok upload layout|node --require ./test/helpers/single-file-index.js test/tiktok-upload-redesign-browser.js
           Production list scrolls inside its frame|node docs/syncview-design/tests/prod-list-scroll-containment.js
