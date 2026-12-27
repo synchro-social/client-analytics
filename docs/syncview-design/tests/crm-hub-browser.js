@@ -64,6 +64,7 @@ async function run(browser, origin, viewport, on) {
   const ctx = await browser.newContext({ viewport, serviceWorkers: 'block', hasTouch: phone, deviceScaleFactor: SHOTS ? 2 : 1 });
   const page = await ctx.newPage(); page.setDefaultTimeout(10000);
   const errors = []; page.on('pageerror', e => errors.push(String(e.message || e).slice(0, 200)));
+  let sawSkeleton; const skeletonSeen = new Promise(done => { sawSkeleton = done; });
   await seedStaffIdentity(page, STAFF_GATE_MEMBER);
   const state = { asked: [], fail: on, answer: arg('data') ? JSON.parse(fs.readFileSync(arg('data'), 'utf8')) : madeUp() }, D = state.answer;
   await page.route('**/*', async route => {
@@ -76,7 +77,7 @@ async function run(browser, origin, viewport, on) {
     if (p === '/functions/v1/crm-leads') {
       const body = JSON.parse(r.postData() || '{}'); state.asked.push(body.action);
       const person = l => ({ id: l.id, display_name: l.name, instagram_handle: '', lead_type: 'ad_lead', niche: '', stage: 'to_contact', owner: '', next_step: '', next_step_due: null, source_id: 's1', tags: [], state_version: 1, updated_at: '2026-01-01T10:00:00Z' });
-      if (body.action === 'hub') { await new Promise(done => setTimeout(done, 250)); if (state.fail) { state.fail = false; return json({ ok: false, error: 'server_error' }, 500); } return json({ ok: true, hub: state.next && state.reads++ ? state.next : D, reading_payments: !!state.next && state.reads < 2 }); }
+      if (body.action === 'hub') { await new Promise(done => setTimeout(done, 250)); if (state.fail) { state.fail = false; await skeletonSeen; return json({ ok: false, error: 'server_error' }, 500); } return json({ ok: true, hub: state.next && state.reads++ ? state.next : D, reading_payments: !!state.next && state.reads < 2 }); }
       if (body.action === 'list') return json({ ok: true, people: D.leads.slice(0, 30).map(person), sources: [{ id: 's1', name: 'Made-up batch', kind: 'csv_import' }], truncated: false });
       if (body.action === 'get') return json({ ok: true, person: person(D.leads.find(l => l.id === body.id) || D.leads[0]), source: null, events: [] });
       if (body.action === 'today') return json({ ok: true, due_people: D.leads[2] ? [Object.assign(person(D.leads[2]), { next_step: 'Made-up step', next_step_due: '2025-01-01', stage: 'contacted' })] : [], calls_passed: [], sends_today: [] });
@@ -104,10 +105,12 @@ async function run(browser, origin, viewport, on) {
     await ctx.close(); return;
   }
 
-  // The first read fails: it says so, and trying again works.
+  // The first read fails: it says so, and trying again works. It is answered only once the skeleton was seen: on a busy
+  // machine a quarter of a second was over before the test looked.
   await page.goto(origin + '/crm', { waitUntil: 'domcontentloaded' });
   await page.waitForSelector('.crm-hub-skel', { state: 'attached', timeout: 30000 });
   expect(!/loading/i.test(await page.locator('#crmPage').innerText()), label + ': waiting is a skeleton, never the word Loading');
+  sawSkeleton();
   await page.locator('#crmHub .crm-empty button').click();
   await page.waitForSelector('#crmHubCanvas');
   expect(at() === '/crm', label + ': a failed read can be tried again, and the address is /crm (' + at() + ')');
