@@ -141,7 +141,7 @@ import { svpUndo, svpUndoOn } from './465-phone-undo.js';
             open[part] = !shut || st === 'wait';
             const held = _calCrqHeld(pid, part), hold = open[part] ? '' : st === 'chg' ? held ? 'You asked for a change' : 'Your team is making the change' : 'Your team is still working on this';
             const mine = hold && st === 'chg' ? svpCSaid(p, part) : '', no = st === 'wait' && !S.saving[K] && svpCStill(p, part);
-            parts.push({ key: part, label: svpCName(p, part), st, hold, said: mine, bad: !!no, yes: 'Approve ' + svpCName(p, part).toLowerCase(), no: st === 'wait' || api?.canReopen(p, part) || svpCAfter(p, part, is) ? 'Ask for a change' : '',
+            parts.push({ key: part, label: svpCName(p, part), st, hold, said: mine, bad: !!no, yes: 'Approve ' + svpCName(p, part).toLowerCase(), no: st === 'wait' || api?.canReopen(p, part) || svpCAfter(p, part, is) ? 'Ask for a change' : '', act: st === 'ok' && svpUndoOn(p, part) && ['Undo', () => svpCUndo(pid, part)],
                 say: part === 'caption' && svpTrouble(pid) === 'fail' && svpCWords(pid + '|caption-words') ? 'Your new words were not saved yet' : no ? no.say : S.errors[K] ? st === 'wait' ? svpCWhy(S.errors[K]) : '' : held ? navigator.onLine === false ? 'Waiting for your internet. It is sent by itself.' : 'Not with your team yet. It is sent by itself.' : noted ? 'Your message to your team: “' + svpShort(noted, 90) + '”' : hold ? '' : st === 'ok' ? (svpOut(p) ? 'Posted' : svTrialOffCalendar(p) ? 'A trial, for people who do not follow you yet' : 'Approved') : st === 'chg' ? 'You asked for a change. Your team is on it.' : kept });
         }
         // One rule for every screen (170 _calClientPartLocked): what is with the team, new or back again, never shows.
@@ -196,14 +196,14 @@ import { svpUndo, svpUndoOn } from './465-phone-undo.js';
         if (!p) return SVP_C_GONE;
         return row.status === 'Archived' ? 'This post is no longer on your calendar.' : svpCState(p, part) === 'wait' ? svpChanged(svpCName(p, part), part) : svpCOver(p, part) ?? SVP_C_GONE;
     }
-    /* Their way back (465): on the message after an approval, and for ten minutes behind the three dots of the post. */
+    /* Their way back (465): on the message after an approval, and for ten minutes beside the word "Approved" on the part itself. */
     const svpCSaidYes = (p, part) => svpSay(svpCName(p, part) + ' approved', 'Undo', () => svpCUndo(p.id, part), 7000);
     async function svpCUndo(pid, part) {
         const name = svpCName(svpPost(pid) || {}, part), slow = setTimeout(svpSay, 600, 'One moment', '', null, 20000), how = await svpUndo(pid, part), K = pid + '|' + part;
         clearTimeout(slow);
         if (!how) return;
         if (how === 'done') {
-            _svpC.acted.delete(K); _svpC.noted.delete(K);
+            _svpC.acted.delete(K);
             (_svpC.one || _svpC.r)?.undone(pid, [part]);
             svpCPaint();
             svpSay(name + ' is not approved any more', '', null, 4000);
@@ -323,14 +323,14 @@ import { svpUndo, svpUndoOn } from './465-phone-undo.js';
     function svpCMore(pid, part) {
         const p = svpPost(pid);
         if (!p) return;
-        const row = (a, icon, words) => `<button type="button" class="svp-row" data-a="${a}">${svpIcon(icon)}<span>${words}</span></button>`, undo = svpCParts(p).map(x => x[0]).filter(c => svpUndoOn(p, c));
-        svpSheet({ label: svpName(p), post: p, html: `<div class="svp-sh"><span class="svp-nm">${svpEsc(svpName(p))}</span></div><div class="svp-box">${undo.map(c => row('undo-' + c, 'again', 'Undo my approval' + (undo.length > 1 ? ': ' + svpCName(p, c).toLowerCase() : ''))).join('')}${row('msg', 'msg', 'Message your team')}${svpCMayWrite(p) ? row('pen', 'pen', 'Change the caption') : ''}${_calClientScrapOffered(p) ? row('scrap', 'trash', 'Scrap this clip') : ''}</div>`,
+        const row = (a, icon, words) => `<button type="button" class="svp-row" data-a="${a}">${svpIcon(icon)}<span>${words}</span></button>`;
+        svpSheet({ label: svpName(p), post: p, html: `<div class="svp-sh"><span class="svp-nm">${svpEsc(svpName(p))}</span></div><div class="svp-box">${row('msg', 'msg', 'Message your team')}${svpCMayWrite(p) ? row('pen', 'pen', 'Change the caption') : ''}${_calClientScrapOffered(p) ? row('scrap', 'trash', 'Scrap this clip') : ''}</div>`,
             wire(el, sheet) {
                 el.onclick = e => {
                     const a = e.target.closest('[data-a]')?.dataset.a;
                     if (!a) return;
                     sheet.close();
-                    if (a.startsWith('undo-')) svpCUndo(pid, a.slice(5)); else if (a === 'msg') svpCThread(pid, part); else if (a === 'pen') svpCWrite(pid);
+                    if (a === 'msg') svpCThread(pid, part); else if (a === 'pen') svpCWrite(pid);
                     else _calClientScrapAsk(pid, () => { _svpC.seen.delete(String(pid)); if (_svpC.one) _svpC.one.close(); _svpC.r?.drop(pid); });
                 };
             } });

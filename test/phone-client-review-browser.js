@@ -69,7 +69,7 @@ async function answers(browser, origin) {
   await sleep(200); const soon = await faint(); await sleep(1500);
   ok(soon < .6 && await faint() === 1, `the next Approve looks asleep while a press on it does nothing, and then awake (${soon}, ${await faint()})`);
   await press(t, '[data-p=graphic]'); m = await until(t, x => x.part === 'graphic' && x.say);
-  ok(m.say === 'Approved' && /^Ask for a change\/Next/.test(m.buttons), `an approved part still takes a change (${m.say}, ${m.buttons})`);
+  ok(/^Approved(Undo)?$/.test(m.say) && /^Ask for a change\/Next/.test(m.buttons), `an approved part still takes a change (${m.say}, ${m.buttons})`);
   const row = () => t.state.cards.find(c => c.id === first), was = row().graphic_status;
   await press(t, '[data-r=no]'); await sleep(500);
   await t.page.locator('.svp-askc textarea').fill('A bigger title after all'); await t.page.locator('.svp-askc .svp-main1').tap();

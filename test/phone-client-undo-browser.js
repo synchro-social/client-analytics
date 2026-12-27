@@ -1,7 +1,7 @@
 'use strict';
 /*
  * THE NEW PHONE INTERFACE: A CLIENT TAKES BACK THEIR OWN APPROVAL, FOR TEN MINUTES (src/index 465, 470; 27 Dec 2026).
- *   - the message after an approval has Undo; the same way back stands behind the three dots of the post;
+ *   - the message after an approval has Undo; for ten minutes the same stands beside "Approved" on the part itself, also after a refresh;
  *   - a video or thumbnail goes through its work item, a caption through its card with take_back and nothing else in it;
  *   - afterwards the part waits for them again, on that very post, and the card's mark of the approval is gone;
  *   - when the server says no, or does not answer, the approval stays as it is and the person is told;
@@ -30,6 +30,7 @@ async function client(browser, origin) {
     const json = (body, status = 200) => route.fulfill({ status, headers: CORS, contentType: 'application/json', body: JSON.stringify(body) });
     t.back.push(b);
     const card = t.state.cards.find(c => b.take_back ? c.id === b.post.id : c.video_deliverable_id === b.id || c.graphic_deliverable_id === b.id);
+    if (t.slow) await sleep(t.slow);
     if (t.how === 'no') return json({ ok: false, error: 'take_back_refused', reason: 'moved_on' }, 409);
     if (t.how === 'gone') return route.abort('connectionfailed');
     const part = b.take_back || (card.graphic_deliverable_id === b.id ? 'graphic' : 'video');
@@ -81,24 +82,25 @@ async function goes(browser, origin) {
   ok(m.id === id && c.take_back === 'caption' && Object.keys(c.post).sort().join() === 'caption_status,client_caption_approved_at,id', `a caption's undo carries nothing else (${JSON.stringify(c)})`);
   ok(card().video_status === 'Approved' && card().graphic_status === 'Approved' && card().caption_status === 'Client Approval', 'and the other approvals stand');
 
-  // The way back later: behind the three dots.
-  await sleep(500); await t.page.locator(CARD + '[data-r=more]').first().tap(); await sleep(600);
-  const rows = await t.page.evaluate(() => [...document.querySelectorAll('.svp-sheet .svp-row')].map(r => r.innerText.trim()).join('/'));
+  // The way back later: beside "Approved" on the part itself, a finger's size, with "Ask for a change" still there.
+  await t.page.reload({ waitUntil: 'domcontentloaded' });
+  await t.page.waitForFunction(q => document.querySelector(q + '.svp-pair button'), CARD, { timeout: 30000 }); await sleep(1300);
+  await t.page.locator(CARD + '[data-p=graphic]').tap(); await sleep(700);
+  const line = await t.page.evaluate(q => { const c = document.querySelector(q), w = c.querySelector('.svp-rvw'), b = w.querySelector('button'), s = b && getComputedStyle(b, '::after'); return { say: w.innerText.replace(/\s+/g, ' ').trim(), high: b && b.offsetHeight - 2 * parseFloat(s.top), buttons: [...c.querySelectorAll('.svp-pair button')].map(x => x.textContent).join('/') }; }, CARD);
   if (process.env.SHOTS) await t.page.screenshot({ path: process.env.SHOTS + '/undo-3.png' });
-  ok(/^Undo my approval: video\/Undo my approval: visual\/Message your team/i.test(rows), `the same way back stands behind the three dots (${rows})`);
-  await t.page.locator('.svp-sheet .svp-row').nth(1).tap();
+  ok(/^Approved ?Undo$/.test(line.say) && line.high >= 40 && /^Ask for a change\//.test(line.buttons), `after a refresh it still stands beside "Approved" (${JSON.stringify(line)})`);
+  await t.page.locator(CARD + '[data-r=act]').tap();
   m = await until(() => seen(t), x => x.part === 'graphic' && /Approve/.test(x.buttons));
   ok(m.part === 'graphic' && card().graphic_status === 'Client Approval', `and it works there (${JSON.stringify(m)})`);
 
   // Too old, or planned: not offered.
-  const offered = await t.page.evaluate(async id => {
-    const p = calState.posts.find(x => x.id === id), list = () => { document.querySelector('#svp .svp-rvc:not([inert]) [data-r=more]').click(); return new Promise(r => setTimeout(() => { const n = [...document.querySelectorAll('.svp-sheet .svp-row')].filter(x => /Undo/.test(x.innerText)).length; svpBack(); setTimeout(r, 500, n); }, 500)); };
-    const now = await list(), was = p.client_video_approved_at;
-    p.client_video_approved_at = new Date(Date.now() - 600000).toISOString(); const old = await list(); p.client_video_approved_at = was;
-    p.status = 'Scheduled'; const planned = await list();
-    return { now, old, planned };
+  const offered = await t.page.evaluate(id => {
+    const p = calState.posts.find(x => x.id === id), has = () => !!svpCItem(p).parts.find(x => x.key === 'video').act, now = has(), was = p.client_video_approved_at;
+    p.client_video_approved_at = new Date(Date.now() - 600000).toISOString(); const old = has(); p.client_video_approved_at = was;
+    p.status = 'Scheduled'; const planned = has();
+    return { now, old, planned, more: svpCItem(p).parts.find(x => x.key === 'video').no };
   }, id);
-  ok(offered.now === 1 && offered.old === 0 && offered.planned === 0, `after ten minutes, or once it is planned, it is not offered (${JSON.stringify(offered)})`);
+  ok(offered.now && !offered.old && !offered.planned && offered.more === 'Ask for a change', `after ten minutes, or once it is planned, it is not offered, and a change still is (${JSON.stringify(offered)})`);
   ok(!t.errors.length, `no page errors (${t.errors})`);
   await t.ctx.close();
 }
@@ -120,10 +122,31 @@ async function refused(browser, origin) {
   await t.ctx.close();
 }
 
+// A slow line, an impatient finger, and somebody else on the same link.
+async function together(browser, origin) {
+  const t = await client(browser, origin), id = (await seen(t)).id, card = () => t.state.cards.find(c => c.id === id);
+  await yes(t, 'video'); t.slow = 2500; await undo(t); await sleep(1200);
+  let said = await toast(t);
+  ok(/One moment/.test(said) && card().video_status === 'Approved', `on a slow line it says one moment (${said})`);
+  await t.page.evaluate(id => { svpCUndo(id, 'video'); svpCUndo(id, 'video'); }, id);
+  let m = await until(() => seen(t), x => x.part === 'video' && /Approve/.test(x.buttons));
+  ok(m.part === 'video' && t.back.length === 1, `pressed again meanwhile it is still one undo (${t.back.length})`);
+  t.slow = 0; await yes(t, 'video'); await sleep(8000);
+  ok(card().video_status === 'Approved' && !!card().client_video_approved_at, 'approved again right after, nothing of the undo comes behind it');
+  // The other person took it back already: their answer is on the server, this page does not know yet.
+  await t.page.locator(CARD + '[data-p=video]').tap(); await sleep(600);
+  Object.assign(card(), { video_status: 'Client Approval', client_video_approved_at: '', updated_at: new Date().toISOString() });
+  t.how = 'no'; await t.page.locator(CARD + '[data-r=act]').tap();
+  m = await until(() => seen(t), x => x.part === 'video' && /Approve/.test(x.buttons));
+  ok(/Approve video/.test(m.buttons), `taken back by the other person first: it waits here too, no error (${JSON.stringify(m)}, ${await toast(t)})`);
+  ok(!t.errors.length, `no page errors (${t.errors})`);
+  await t.ctx.close();
+}
+
 (async () => {
   const server = await serveStatic(), origin = 'http://127.0.0.1:' + server.address().port;
   const browser = await playwright[process.env.PHONE_NEW_ENGINE || 'chromium'].launch();
-  try { for (const part of [goes, refused]) await part(browser, origin); } finally { await browser.close(); server.close(); }
+  try { for (const part of [goes, refused, together]) await part(browser, origin); } finally { await browser.close(); server.close(); }
   console.log(failures.length ? `\n${failures.length} of ${checks} failed` : `\nall ${checks} checks passed`);
   process.exit(failures.length ? 1 : 0);
 })().catch(e => { console.error(e); process.exit(1); });
