@@ -47,6 +47,7 @@
  *   - a note on a lead whose answer was lost is there once, also after a second press and after the app was closed; and words
  *     typed while the person is read again stay in the order they were typed;
  *   - a change of one tab that was cut off never goes over a newer one from the second tab;
+ *   - a post held in Month or Week is carried to another day by the finger, also over a turned month, with its Undo; let go beside the days changes nothing;
  *   - ?phone=old goes back to the page as it was, with its cards drawn; no page errors.
  */
 const fs = require('fs'), path = require('path');
@@ -1928,6 +1929,39 @@ function ok(c, m) { if (!c) { failures.push(m); console.error('FAIL  ' + m); } e
     ok(/^[3-9],1$/.test(rows), `with the keyboard open each status has the whole width (${rows})`);
     const said = {}; for (const c of ['video', 'graphic']) { await p.evaluate((c) => svpAskTweak('p_t1', c), c); await sleep(600); said[c] = await p.evaluate(() => (document.querySelector('#svp').innerText.match(/The (\w+) gets this in Slack/) || [])[1]); await p.goBack(); await sleep(700); }
     ok(said.video === 'editor' && said.graphic === 'designer', `a change is said to go to who gets it (${JSON.stringify(said)})`);
+    await p.close();
+  }
+
+  // A FINGER THAT HOLDS A POST CARRIES IT: to another day in Month and in Week, the month turned on the way, Undo, and let go beside the days it changes nothing.
+  {
+    const p = await at(390, 844, 'new'), id = 'p_t1', on = () => String(S.card(id).scheduled_date || '').slice(0, 10), was = on(), of = (d) => `${was.slice(0, 8)}${d}`;
+    const tab = async (t) => { await p.evaluate((t) => document.querySelector(`#svp [data-tab=${t}]`).click(), t); await sleep(700); };
+    // hold what `from` names, go to each place in turn (a rest on each), let go on the last; answers what was on show just before
+    const carry = (from, ...to) => p.evaluate(async ([from, to]) => {
+      const wait = (ms) => new Promise((r) => setTimeout(r, ms)), at = (s) => { const b = document.querySelector(s).getBoundingClientRect(); return [b.x + b.width / 2, b.y + Math.min(b.height / 2, 60)]; };
+      const send = (n, [x, y]) => (document.elementFromPoint(x, y) || document.body).dispatchEvent(new PointerEvent(n, { bubbles: true, cancelable: true, isPrimary: true, pointerType: 'touch', pointerId: 9, clientX: x, clientY: y }));
+      let here = at(from); send('pointerdown', here); await wait(600);
+      for (const [where, rest] of to) { const go = Array.isArray(where) ? where : at(where); for (let i = 1; i <= 8; i++) { send('pointermove', [here[0] + (go[0] - here[0]) * i / 8, here[1] + (go[1] - here[1]) * i / 8]); await wait(16); } here = go; await wait(rest || 60); }
+      const seen = [document.querySelectorAll('#svp .svp-drag').length, document.querySelector('#svp .svp-dragsay')?.textContent || '', document.querySelector('#svp .is-drop')?.dataset.d || ''].join();
+      send('pointerup', here); await wait(60);
+      return seen + ',' + document.querySelectorAll('#svp .svp-drag, #svp .svp-dragsay, #svp .is-drop').length;
+    }, [from, to]);
+    const day = (d) => `#svp .svp-calmonth .svp-mw-day[data-d="${d}"]`;
+    await tab('month'); await p.evaluate((d) => svpMonthDay(d), was); await sleep(700);
+    const seen = await carry(day(was), [day(of('21'))]); await sleep(1500);
+    ok(/^1,Move to \w+ 21 \w+,/.test(seen) && seen.endsWith(`${of('21')},0`) && on() === of('21') && !await p.evaluate(() => svpSevOn()), `a post held in Month and carried to another day is on that day, which was named and marked on the way (${[seen, on()]})`);
+    await p.locator('.sv-toast-action', { hasText: 'Undo' }).click(); await sleep(1500);
+    ok(on() === was, `and Undo brings it back (${on()})`);
+    await p.evaluate((d) => svpMonthDay(d), was); await sleep(700);
+    const beside = await carry(day(was), [[195, 30]]); await sleep(900);
+    ok(/^1,Move to a day,,0$/.test(beside) && on() === was && !await p.evaluate(() => svpSevOn()), `let go where no day is, it stays on its day and nothing is left picked (${[beside, on()]})`);
+    const next = `${was.slice(0, 5)}${String(+was.slice(5, 7) + 1).padStart(2, '0')}-11`;
+    await carry(day(was), [[384, 330], 1300], [[195, 330]], [day(next)]); await sleep(1500);
+    ok(on() === next, `held at the side the next month comes, and the post is let go there (${on()})`);
+    const [mon, wed] = await p.evaluate((id) => { const d = _calAddDaysISO(_calIsoMondayOf(svpIso(new Date())), 7); svpSetDay(id, d); return [d, _calAddDaysISO(d, 2)]; }, id); await sleep(1500);
+    await tab('week'); await p.evaluate(() => document.querySelector('#svp .svp-calweek [data-m="1"]').click()); await sleep(900);
+    const sect = (d) => `#svp .svp-mw-week:not(.is-side) section[data-d="${d}"]`, week = await carry(`${sect(mon)} .svp-pic`, [sect(wed)]); await sleep(1500);
+    ok(week.endsWith(`,${wed},0`) && on() === wed, `in Week the same (${[week, on()]})`);
     await p.close();
   }
 

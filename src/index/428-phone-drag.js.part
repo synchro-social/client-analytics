@@ -1,0 +1,69 @@
+import { _calIsSample } from './120-calendar-flags-write-repair.js';
+import { _calCanDragCards } from './130-calendar-model-cache.js';
+import { _pickIds } from './198-pick-several.js';
+import { svpAll, svpOn, svpOne, svpPost, svpRoot, svpTake, svpWhen } from './410-phone-base.js';
+import { svpClash } from './413-phone-unsaved.js';
+import { svpDaySheet, svpSetDay } from './415-phone-edit.js';
+import { _svpCal, svpDay } from './420-phone-calendar.js';
+import { svpMonthDay } from './425-phone-month.js';
+import { svpSevDays, svpSevOn, svpSevStop } from './426-phone-several.js';
+    /* THE NEW PHONE INTERFACE: a post goes to another day with the finger, in Month and Week. The hold that picks a post (426)
+       also lifts it: moved on, it hangs on the finger, the day under it is marked and named at the top, and let go there it is on
+       that day, saved by the Calendar's own way with its own Undo (415, 198). Let go without moving, it stays picked as before; let
+       go where no day is, nothing happened. What is picked goes along. Held on an arrow or at the side of the screen, the month or week beside comes. */
+    let _svpDrag = null;        // { x, y: where the finger was held, el: what hangs on it, day: the one under it, pic, own: the hold began the picking }
+    const _svpDragEnd = () => { const D = _svpDrag; _svpDrag = null; if (!D) return; clearInterval(D.tick); D.el?.remove(); svpAll('.is-drop', _svpCal.root).forEach(n => n.classList.remove('is-drop')); D.say?.remove(); };
+    function svpLift(from, x, y, own) {
+        _svpDragEnd();
+        if (_svpCal.tab !== 'sheet' && _calCanDragCards()) _svpDrag = { x, y, at: [x, y], own, pic: svpOne('.svp-pic', from), day: '', turned: 0, tick: 0 };
+    }
+    function _svpDragStart() {
+        const D = _svpDrag, n = _pickIds().length, el = document.createElement('div'), say = document.createElement('div');
+        el.className = 'svp-drag'; el.append(D.pic?.cloneNode(true) || ''); if (n > 1) el.insertAdjacentHTML('beforeend', `<b>${n}</b>`);
+        say.className = 'svp-dragsay'; say.setAttribute('role', 'status');
+        svpRoot().append(el, say);
+        Object.assign(D, { el, say, tick: setInterval(_svpDragTick, 16) });
+    }
+    function _svpDragDraw() {
+        const D = _svpDrag, [x, y] = D.at, r = svpRoot().getBoundingClientRect();
+        D.el.style.transform = `translate(${x - r.left}px, ${y - r.top}px)`;
+        const under = document.elementFromPoint(x, y), n = _svpCal.root.contains(under) ? under.closest('.svp-mw-day, .svp-mw-week section[data-d]') : null, day = n?.dataset.d || '';
+        if (D.over !== n) { D.over?.classList.remove('is-drop'); n?.classList.add('is-drop'); D.over = n; if (day && day !== D.day) navigator.vibrate?.(4); }
+        D.day = day;
+        const words = day ? 'Move to ' + svpWhen(day) : 'Move to a day';
+        if (D.say.textContent !== words) D.say.textContent = words;
+        D.turn = under?.closest?.('[data-m="1"], [data-m="-1"]')?.dataset.m || (x < r.left + 14 ? '-1' : x > r.right - 14 ? '1' : '');
+    }
+    // While it hangs: near the top or the bottom the days go by, and at a side the month or week turns, once in a while.
+    function _svpDragTick() {
+        const D = _svpDrag, host = svpOne(_svpCal.tab === 'month' ? '.svp-calmonth' : '.svp-calweek', _svpCal.root), now = performance.now(), y = D.at[1];
+        if (!D.turn) D.turned = now;
+        else if (now - D.turned > 650) { D.turned = now + 350; svpOne(`[data-m="${D.turn}"]`, host).click(); }
+        const box = svpOne('.svp-mw-week:not(.is-side)', host) || svpOne('.svp-mw-zone', host), r = box.getBoundingClientRect(), bottom = Math.min(r.bottom, svpOne('.svp-sev.is-bar')?.getBoundingClientRect().top || r.bottom);
+        const by = y < r.top + 44 ? -5 : y > bottom - 44 ? 5 : 0, was = box.scrollTop;
+        if (by) box.scrollTop += by;
+        if (box.scrollTop !== was || D.turn) _svpDragDraw();
+    }
+    function _svpDragDrop() {
+        const { day, own } = _svpDrag, ids = _pickIds(), one = ids.length === 1 && svpPost(ids[0]);
+        _svpDragEnd();
+        if (!day || !ids.length || ids.every(id => svpDay(svpPost(id)) === day)) return void (own && svpSevStop());
+        // Two people changed its day, or it is kept unsaved as a sample: the sheet of days asks that first.
+        if (one && (svpClash(one.id).scheduled_date || svpClash(one.id).sample || _calIsSample(one))) { svpSevStop(); return svpDaySheet(one.id); }
+        if (one) { svpSevStop(); svpSetDay(one.id, day); } else svpSevDays(day, 0);
+        if (_svpCal.tab === 'month') svpMonthDay(day, true);
+    }
+    // Heard before the month that slides (425): what hangs on the finger moves alone, and nothing scrolls under it.
+    addEventListener('touchmove', e => { if (_svpDrag && e.cancelable && e.touches.length === 1) e.preventDefault(); }, { capture: true, passive: false });
+    document.addEventListener('pointermove', e => {
+        const D = _svpDrag;
+        if (!D || !e.isPrimary) return;
+        e.stopPropagation(); svpTake();
+        D.at = [e.clientX, e.clientY];
+        if (!D.el) { if (Math.hypot(e.clientX - D.x, e.clientY - D.y) < 10) return; if (!svpSevOn()) return _svpDragEnd(); _svpDragStart(); }
+        _svpDragDraw();
+    }, true);
+    document.addEventListener('pointerup', e => { if (_svpDrag && e.isPrimary) _svpDrag.el ? _svpDragDrop() : _svpDragEnd(); }, true);
+    for (const n of ['pointercancel', 'pointerdown']) document.addEventListener(n, _svpDragEnd, true);
+    svpOn(kind => { if (kind === 'cal' && _svpDrag && !svpSevOn()) _svpDragEnd(); });       // Back, or another client
+export { svpLift };

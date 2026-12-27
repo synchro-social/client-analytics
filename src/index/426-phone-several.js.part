@@ -11,6 +11,7 @@ import { svpDayPick } from './415-phone-edit.js';
 import { svpWriteMany, svpWriting } from './417-phone-words.js';
 import { _svpCal, svpCalToast, svpDay, svpSorted } from './420-phone-calendar.js';
 import { svpMonthDay, svpNoDate } from './425-phone-month.js';
+import { svpLift } from './428-phone-drag.js';
 import { svpAskOurs, svpHue, svpRowHtml } from './432-phone-more.js';
     /* THE NEW PHONE INTERFACE: several posts at once. A long press on a post (Sheet, Month, Week), a long press on a day of
        the Month, or "Select posts" in the client's sheet (450) starts it; a tap then picks a post or lets it go. What is done
@@ -57,6 +58,7 @@ import { svpAskOurs, svpHue, svpRowHtml } from './432-phone-more.js';
         if (calState.selectMode) Object.assign(calState, { selectMode: false, selectAction: 'archive', selected: new Set(), lastSel: null });
         svpSevDraw(); svpCalToast();
     }
+    function svpSevStop() { const f = _svpSev.step; _svpSevEnd(); window.svpStep.close(f); }
     // What was done ended the picking (130, 180, 198 do that themselves), or another client is open.
     function _svpSevLook() { const S = _svpSev; if (!S.on) return; if (!calState.selectMode || calState.client !== S.client) { const f = S.step; _svpSevEnd(); window.svpStep.close(f); } else svpSevDraw(); }
     function svpSevDraw() {
@@ -95,7 +97,7 @@ import { svpAskOurs, svpHue, svpRowHtml } from './432-phone-more.js';
         _svpHoldEnd(); if (e.isPrimary) _svpSevQuiet = 0;      // a new tap: a hold that ended with a movement was not followed by a click
         const at = e.isPrimary && e.pointerType !== 'mouse' && !svpStopped() && _svpSevAt(e);
         if (!at || !at.ids.length) return;
-        _svpHold1 = { x: e.clientX, y: e.clientY, t: setTimeout(() => { _svpHold1 = null; _svpSevQuiet = performance.now() + 700; navigator.vibrate?.(12); if (at.day) svpMonthDay(at.day, true); if (at.un && !_svpSev.on) svpBack(); svpSelect(...at.ids); if (at.un) svpNoDate(); }, 460) };
+        _svpHold1 = { x: e.clientX, y: e.clientY, t: setTimeout(() => { _svpHold1 = null; _svpSevQuiet = performance.now() + 700; navigator.vibrate?.(12); if (at.day) svpMonthDay(at.day, true); const own = !_svpSev.on; if (at.un && own) svpBack(); svpSelect(...at.ids); if (!at.un) svpLift(e.target.closest('.svp-mw-day, .svp-mw-row'), e.clientX, e.clientY, own); if (at.un) svpNoDate(); }, 460) };
     }, true);
     document.addEventListener('pointermove', e => { const h = _svpHold1; if (h && Math.hypot(e.clientX - h.x, e.clientY - h.y) > 9) _svpHoldEnd(); }, true);
     for (const n of ['pointerup', 'pointercancel']) document.addEventListener(n, () => { _svpHoldEnd(); if (_svpSevQuiet) _svpSevQuiet = performance.now() + 350; }, true);
@@ -115,11 +117,11 @@ import { svpAskOurs, svpHue, svpRowHtml } from './432-phone-more.js';
     /* ---- what can be done with them ---- */
     function _svpSevTap(e) {
         const k = e.target.closest('[data-s]')?.dataset.s, n = _svpSevIds().length;
-        if (k === 'done') { const f = _svpSev.step; _svpSevEnd(); return window.svpStep.close(f); }
+        if (k === 'done') return svpSevStop();
         if (k === 'status') return _svpSevStatus(n);
         if (k === 'days') {
             const m = _pickIds().filter(id => !_calIsSample(svpPost(id))).length;       // a sample has no day; that it stayed out is said after it (198)
-            return m ? svpDayPick({ title: m === 1 ? 'Which day?' : 'First day', sub: _svpPosts(m), day: '', then: d => m === 1 ? _svpSevDays(d, 0) : _svpSevSteps(d, m) }) : svpSay('A sample has no day');
+            return m ? svpDayPick({ title: m === 1 ? 'Which day?' : 'First day', sub: _svpPosts(m), day: '', then: d => m === 1 ? svpSevDays(d, 0) : _svpSevSteps(d, m) }) : svpSay('A sample has no day');
         }
         if (k === 'color') return _svpSevColor(n);
         if (k === 'archive') return svpAskOurs(n === 1 ? svpPost(_pickIds()[0]) : null, _calArchiveSelected);
@@ -130,11 +132,11 @@ import { svpAskOurs, svpHue, svpRowHtml } from './432-phone-more.js';
         svpSheet({ label: 'Status', cls: 'svp-sevst', html: `<div class="svp-sh"><div><span class="svp-nm">Status of ${_svpPosts(n)}</span>${one.some(([, go]) => go < n) ? `<small>Posts further along stay as they are${ids.some(id => _calIsSample(svpPost(id))) ? ', and a sample is never posted' : ''}</small>` : ''}</div></div><div class="svp-box svp-pick">${one.map(([s, go]) => `<button type="button" class="svp-st" data-v="${svpEsc(s)}" style="${svpSkin(s)}"${go ? '' : ' disabled'}><span>${svpEsc(_calStatusLabel(s))}</span><span>${go ? (go === n ? '' : go + ' of ' + n) : ''}</span></button>`).join('')}</div>`,
             wire(el, sheet) { el.onclick = e => { const v = e.target.closest('[data-v]:not(:disabled)')?.dataset.v; if (!v || !sheet.open) return; sheet.close(); _pickSetStatus(v); _svpSevLook(); }; } });
     }
-    function _svpSevDays(first, step) { _pickFrom(first); _pickSetDays(String(step)); _svpSevLook(); }
+    function svpSevDays(first, step) { _pickFrom(first); _pickSetDays(String(step)); _svpSevLook(); }
     // The first day is chosen; the others follow in the order of the Calendar.
     function _svpSevSteps(first, n) {
         svpSheet({ label: 'Set the days', html: `<div class="svp-sh"><div><span class="svp-nm">${_svpPosts(n)} from ${svpEsc(svpWhen(first))}</span><small>In the order they have now</small></div></div><div class="svp-box">${PICK_STEPS.map(([w, step]) => { const d = _pickDays(first, step, n), last = d[n - 1]; return `<button type="button" class="svp-row" data-v="${step}"><span>${svpEsc(step === 0 ? 'All on this day' : w)}${last === first ? '' : `<small>until ${svpEsc(svpWhen(last))}</small>`}</span></button>`; }).join('')}</div>`,
-            wire(el, sheet) { el.onclick = e => { const v = e.target.closest('[data-v]')?.dataset.v; if (v === undefined || !sheet.open) return; sheet.close(); _svpSevDays(first, v); }; } });
+            wire(el, sheet) { el.onclick = e => { const v = e.target.closest('[data-v]')?.dataset.v; if (v === undefined || !sheet.open) return; sheet.close(); svpSevDays(first, v); }; } });
     }
     function _svpSevColor(n) {
         svpSheet({ label: 'Colour', html: `<div class="svp-sh"><span>Colour of ${_svpPosts(n)}</span></div><div class="svp-box">${['', ...CAL_COLORS].map(c => `<button type="button" class="svp-row" data-v="${c}"><span class="is-c"${c ? ` style="--c:${CAL_COLOR_HEX[c]}"` : ' data-no'}>${svpHue(c)}</span></button>`).join('')}</div>`,
@@ -168,4 +170,4 @@ import { svpAskOurs, svpHue, svpRowHtml } from './432-phone-more.js';
         svpSay(`Writing ${n} caption${n === 1 ? '' : 's'}`, 'Stop', () => _calCancelBulkCaption(), 8000);
         run.finally(() => { svpWriteMany(_svpSevWrites = false); window.svpTell('cal'); });
     }
-export { svpSelect, svpSevDraw, svpSevOn, svpSevPick };
+export { svpSelect, svpSevDays, svpSevDraw, svpSevOn, svpSevPick, svpSevStop };

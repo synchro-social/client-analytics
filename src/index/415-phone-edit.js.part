@@ -312,4 +312,4 @@ import { svpRvKept } from './460-phone-kasper.js';
     let _svpAnswer = null;
     const svpAnswer = fn => { _svpAnswer = fn; };
     window.svpHear.push((kind, d) => kind === 'ask' && _svpAnswer?.(d) === true);
-export { SVP_FIELD, SVP_LOUD, SVP_STAMPS, svpAnswer, svpDayPick, svpDaySheet, svpDrawn, svpFor, svpName, svpOwnStatus, svpSetStatus, svpStatusSheet, svpText, svpVersionStatus, svpVersionText };
+export { SVP_FIELD, SVP_LOUD, SVP_STAMPS, svpAnswer, svpDayPick, svpDaySheet, svpDrawn, svpFor, svpName, svpOwnStatus, svpSetDay, svpSetStatus, svpStatusSheet, svpText, svpVersionStatus, svpVersionText };
