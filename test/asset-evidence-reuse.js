@@ -84,13 +84,13 @@ const URL = 'https://www.dropbox.com/scl/fo/footage/AAA?rlkey=k1';
 /* ---- 1. Wiring, read from source --------------------------------------- */
 
 const snapshot = grabFunc(GATEWAY, 'assetSnapshot');
-ok(/async function assetSnapshot\(\s*supabase: SupabaseClient,\s*deliverable: JsonMap,\s*recheck = false,\s*\)/.test(GATEWAY),
-  'assetSnapshot takes a plain recheck flag, default off -- a plain parameter rather than an options object, because three sibling suites lift this function by brace-matching from its name and an inline type literal would be the first brace they met');
-ok(/const held = recheck \? null : await heldAssetEvidence\(supabase, slot\.key, values\[slot\.key\]\);\s*\n\s*const evidence = await probeAssetUrl\(slot\.key, values\[slot\.key\], held\);\s*\n\s*await recordAssetEvidence\(/.test(snapshot),
-  'per slot: ask the ledger, then probe with what it held, then record for THIS deliverable -- in that order');
+ok(/async function assetSnapshot\(\s*supabase: SupabaseClient,\s*deliverable: JsonMap,\s*recheck = false,\s*linksFirst = false,\s*\)/.test(GATEWAY),
+  'assetSnapshot takes two plain flags, both default off -- a plain parameter rather than an options object, because three sibling suites lift this function by brace-matching from its name and an inline type literal would be the first brace they met');
+ok(/const held = recheck \? null : await heldAssetEvidence\(supabase, slot\.key, values\[slot\.key\]\);\s*\n\s*const evidence = await probeAssetUrl\(slot\.key, values\[slot\.key\], held, linksFirst\);\s*\n(?:\s*\/\/[^\n]*\n)?\s*if \(evidence\.state !== "checking"\) \{\s*\n\s*await recordAssetEvidence\(/.test(snapshot),
+  'per slot: ask the ledger, then probe with what it held, then record a verdict for THIS deliverable -- in that order, and "checking" is never recorded as one');
 const readHandler = grabFunc(GATEWAY, 'handleAssetAccessRead');
-ok(/assetSnapshot\(supabase, existing, body\.recheck === true\)/.test(readHandler),
-  'the read handler passes only a literal `recheck: true` through');
+ok(/assetSnapshot\(supabase, existing, body\.recheck === true, body\.links_first === true && body\.recheck !== true\)/.test(readHandler),
+  'the read handler passes only a literal `recheck: true` and `links_first: true` through, and a recheck always looks');
 const approval = grabFunc(GATEWAY, 'assertGraphicsApprovalArtifact');
 ok(/probeAssetUrl\("deliverable_file", candidate\.url\)/.test(approval) && !/heldAssetEvidence/.test(approval),
   'the approval gate still probes LIVE -- it never reuses, because it is the moment resolvability is asserted');
@@ -202,6 +202,22 @@ const row = over => Object.assign({ state: 'available', http_status: 200, result
   probe = makeProbe(Object.assign({}, deps, { assetTypeAllowed: () => false }));
   out = await probe('filming_plan', URL, row());
   ok(out.state === 'invalid', 'and the slot check -- the same URL held as a valid folder elsewhere is still invalid where a document is required');
+
+  /* ---- 3b. Executed: links first (2026-12-27) ---------------------------- */
+
+  const before = fetched;
+  probe = makeProbe(deps);
+  out = await probe('raw_footage', URL, null, true);
+  ok(out.state === 'checking' && out.checked_at === null && fetched === before, 'links first: a link nobody looked at lately says checking, and the provider is not asked');
+  out = await probe('raw_footage', URL, row({ state: 'permission_denied', http_status: 403, result_code: 'asset_permission_denied' }), true);
+  ok(out.state === 'permission_denied' && out.reused === true && fetched === before, 'a verdict that is held is given at once, a broken one too');
+  ok((await probe('raw_footage', '', null, true)).state === 'missing', 'an empty slot is missing, at once');
+  ok((await makeProbe(Object.assign({}, deps, { assetUrlType: () => 'invalid' }))('raw_footage', URL, null, true)).state === 'invalid'
+    && (await makeProbe(Object.assign({}, deps, { signedAssetExpired: () => true }))('raw_footage', URL, null, true)).state === 'expired',
+    'and what can be told from the link itself is told at once: invalid, expired');
+  ok((await probe('raw_footage', URL, null)).state === 'available' && fetched === before + 1, 'without it the provider is asked, as before');
+  const order = ['authenticate(', 'principal.kind === "client"', 'client.active !== true', 'staffAssetReadAllowed(', 'assetSnapshot('].map(n => readHandler.indexOf(n));
+  ok(order.every((at, i) => at > 0 && (!i || at > order[i - 1])), 'links are only looked up after the same checks: signed in, not a client, an active client, allowed to read');
 
   /* ---- 4. The ledger write keeps the original clock --------------------- */
 
