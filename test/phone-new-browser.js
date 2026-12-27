@@ -2111,6 +2111,9 @@ function ok(c, m) { if (!c) { failures.push(m); console.error('FAIL  ' + m); } e
     const known = await p.evaluate(() => _tdyRecent(tdyState.who)), n = await p.evaluate(() => tdyState.seq); await p.goBack(); await sleep(2000);
     const after = await p.evaluate(() => [svpHere(), tdyState.seq]);
     ok(known && after[0] === 'today' && after[1] > n, `Back from a job Today is read again at once (${[known, n, after]})`);
+    await p.evaluate(() => svpWorkOpen('del_vid_1')); await p.waitForSelector('#prodRoot .prod-detail-top', { timeout: 9000 }); await sleep(900);
+    await p.locator('#svp .svp-top [data-svp=oldback]').click(); await sleep(1500); const arrow = await p.evaluate(() => svpHere());
+    ok(arrow === 'today', `and the arrow on top goes there too, not to the batch of the job (${arrow})`);
     await p.close();
   }
 
@@ -2181,6 +2184,33 @@ function ok(c, m) { if (!c) { failures.push(m); console.error('FAIL  ' + m); } e
     const four = await p.evaluate((id) => [svTrialVersionsCarryStatus(svpPost(id)), /Cut the first/.test(document.querySelector('.svp-jb-brief')?.innerText), !!document.querySelector('.svp-jb-files [data-a=asset_url]'), !!document.querySelector('.svp-jb-files [data-a=job]')].join(), pid);
     await p.evaluate(() => document.querySelector('.svp-jb-files [data-a=job]')?.click()); await sleep(1800); const there = await p.evaluate(() => svpHere());
     ok(four === 'true,true,false,true' && there === 'production', `on a trial the brief and the files stay, with the way to its page in SyncLinear (${[four, there]})`);
+    // From Today a trial goes on to SyncLinear. The Calendar was only looked at on the way: one Back is Today.
+    await p.evaluate(() => svpGo('today')); await sleep(1500);
+    await p.evaluate((id) => svpPostFrom({ pid: id, slug: calState.client.toLowerCase().replace(/[^a-z0-9]+/g, ''), name: calState.client, sync: 'del_vid_1' }), pid);
+    for (let i = 0; i < 60 && await p.evaluate(() => svpHere()) !== 'production'; i++) await sleep(150); await sleep(900);
+    const went = await p.evaluate(() => svpHere()); await p.goBack(); await sleep(1500); const home = await p.evaluate(() => svpHere());
+    ok(went === 'production' && home === 'today', `a trial opened from Today: one Back is Today again (${[went, home]})`);
+    // Words and a link typed for version B when the page was refreshed: the post says so, and they are in the box again.
+    const typed = async (open, w) => { await p.evaluate(open, pid); await sleep(700); await p.locator('.svp-write textarea').fill(w); const done = await p.locator('.svp-write .svp-okay').count(); await sleep(200); await p.reload(); await sleep(2500); if (!await p.evaluate(() => typeof svpOpen === 'function' && svpHere() === 'calendar')) { await S.openCalendar(p); } await sleep(1500); await p.evaluate((id) => { if (!document.querySelector('.svp-open')) svpOpen(id); }, pid); await sleep(1500);
+      const says = await p.evaluate(() => document.querySelector('.svp-open .svp-fixes')?.innerText.replace(/\s+/g, ' ').trim()); await p.locator('.svp-open .svp-fixes [data-kept]').click({ timeout: 4000 }).catch(() => {}); await sleep(700);
+      return [done, says, await p.evaluate(() => document.querySelector('.svp-write textarea')?.value)].join('|'); };
+    const words = await typed((id) => svpVersionText(id, 'B', 'caption'), 'Words for B');
+    ok(/^1\|Caption B not saved.*\|Words for B$/.test(words), `the words for version B are still there after a refresh, and the post says so (${words})`);
+    await p.locator('.svp-write textarea').fill(''); await p.locator('.svp-write .svp-okay').click(); await sleep(900);
+    const link = await typed((id) => svpVersionLink(id, 'B'), 'https://f.io/newer');
+    ok(/^1\|Video B link not saved.*\|https:\/\/f\.io\/newer$/.test(link), `so is a pasted link, and its page has Done (${link})`);
+    await p.locator('.svp-write textarea').fill('https://f.io/B'); await p.locator('.svp-write .svp-okay').click(); await sleep(900);
+    const none = await p.evaluate(() => document.querySelector('.svp-open .svp-fixes')?.innerText.trim()); ok(none === '', `and with nothing left to save it says nothing (${none})`);
+    // The client need not see version B: what is chosen as their approval is approved at once, and that is what is said.
+    await p.route('**/functions/v1/trial-reels', (route) => { const b = JSON.parse(route.request().postData() || '{}'); if (b.action !== 'version_status_set') return route.fallback(); cards[pid].versions[1].part_words[b.part] = 'Approved'; return route.fulfill({ status: 200, contentType: 'application/json', headers: cors, body: JSON.stringify({ ok: true, ...cards[pid] }) }); });
+    await p.route('**/functions/v1/key-verify', (route) => route.request().method() === 'OPTIONS' ? route.fallback() : route.fulfill({ status: 200, contentType: 'application/json', headers: cors, body: JSON.stringify({ ok: true, role: 'smm', member: { id: 'm1', name: 'Browser Staff', role: 'smm' } }) }));
+    await p.evaluate(() => { const key = Object.keys(localStorage).find((k) => /staff.*identity/i.test(k)), v = JSON.parse(localStorage.getItem(key)); v.role = v.member.role = 'smm'; localStorage.setItem(key, JSON.stringify(v)); });
+    Object.assign(cards[pid].versions[1], { card_status: 'Kasper Approval', part_words: { video: 'Kasper Approval', thumbnail: 'Approved', caption: 'Approved' } });
+    await S.openCalendar(p); await sleep(1500); await p.evaluate((id) => { svpOpen(id); }, pid); await sleep(900);
+    await p.evaluate((id) => { svpVersionStatus(id, 'B', 'video'); }, pid); await sleep(600);
+    const pick = async () => p.evaluate(() => { const b = document.querySelector('.svp-pick .svp-st[data-s="Client Approval"]'); if (b) b.click(); return !!b; }), had = await pick(); await sleep(500); await p.evaluate(() => document.querySelector('.svp-ask .svp-main1')?.click()); await sleep(1500);
+    const told = await p.evaluate(() => [...document.querySelectorAll('.sv-toast')].map((n) => n.innerText.replace(/\s+/g, ' ')).join('|'));
+    ok(had && /Video B: Approved/.test(told || ''), `a version that needs no client is said to be approved (${[had, told, await p.evaluate(() => document.querySelector('.svp-pick')?.innerText.slice(0, 200))]})`);
     S.comments.splice(-2); for (const k of Object.keys(S.cards[0])) if (!(k in was)) delete S.cards[0][k]; Object.assign(S.cards[0], was, { updated_at: new Date().toISOString() });
     await p.close();
   }

@@ -14,7 +14,7 @@ import { SVP_FIELD, svpDaySheet, svpName, svpOwnStatus, svpStatusSheet, svpText,
 import { svpWriting } from './417-phone-words.js';
 import { _svpBarsPaint, _svpCal, svpCalToast, svpCard, svpColor, svpVersionSkin, svpVersions } from './420-phone-calendar.js';
 import { SVP_JOB_HOSTS, svpJobDue, svpJobPaint, svpJobTap } from './431-phone-job.js';
-import { svpPostMore } from './432-phone-more.js';
+import { svpPostMore, svpVersionKept } from './432-phone-more.js';
 import { svpNotes, svpNotesNew, svpNotesStuck } from './435-phone-notes.js';
     /* THE NEW PHONE INTERFACE: an opened post. The picture grows out of its card and stays behind a frosted panel that is
        pulled up and down: low for the picture or the video, half for the statuses, up for the words. Editing is 415, the
@@ -245,6 +245,7 @@ import { svpNotes, svpNotesNew, svpNotesStuck } from './435-phone-notes.js';
             if (ver) return svpVersion(ver);
             if (st) return on ? svpVersionStatus(pid, on.letter, st.dataset.part) : svpStatusSheet(pid, st.dataset.part);
             if (t.closest('[data-fix]')) return svpFix(pid);
+            if (t.closest('[data-kept]')) return svpVersionKept(svpPost(pid))?.open();
             if (t.closest('[data-went]')) return svpWentSheet(pid);
             if (t.closest('.svp-more')) return svpOne('.svp-words', el).classList.remove('is-cut');
             if (a === 'day') return svpDaySheet(pid);
@@ -321,7 +322,8 @@ import { svpNotes, svpNotesNew, svpNotesStuck } from './435-phone-notes.js';
         const J = svpJobPaint(p, box, put, !N.job), due = J && svpJobDue(p); N.job = true;
         const day = svpEsc(svpDayWords(q, svpWish(p, 'scheduled_date').slice(0, 10)));
         put('[data-a=day] span', (due ? `<b>${svpEsc(due)}</b><em>${svpWish(p, 'scheduled_date') ? 'Posts ' : ''}${day}</em>` : day) + (went && !went.bad ? svpWentHtml(went, went.full) : ''));
-        put('.svp-fixes', bad || (went?.bad ? svpLine('fail', 'data-went', went.full, went.stuck ? 'Reconnect' : went.still ? 'Choose' : 'Try again') : ''));
+        const kept = !bad && !svpOwnStatus(p) && svpVersionKept(p);
+        put('.svp-fixes', bad || (kept ? svpLine('fail', 'data-kept', kept.words, 'Open') : went?.bad ? svpLine('fail', 'data-went', went.full, went.stuck ? 'Reconnect' : went.still ? 'Choose' : 'Try again') : ''));
         const ver = _svpVer(p), bars = ver ? _svpVerBars(p, ver) : svpBars(q), bh = svpOne('.svp-bars', box);
         const tabs = svpOne('.svp-tabs', box); tabs.hidden = !ver;
         if (ver) put('.svp-tabs', svpVersions(p).map(v => `<button type="button" data-ver="${svpEsc(v.letter)}"${v.letter === ver.letter ? ' aria-current="true"' : ''}>Video ${svpEsc(v.letter)}</button>`).join(''));

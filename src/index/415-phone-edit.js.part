@@ -12,6 +12,7 @@ import { SVP_MON, svpAll, svpAsk, svpAt, svpEsc, svpFogOn, svpIcon, svpIso, svpO
 import { svpUrl } from './412-phone-player.js';
 import { svpAskSend, svpBackOn, svpBefore, svpClash, svpFix, svpHearSave, svpInLine, svpKeepEdit, svpKeepNow, svpLanded, svpLetGo, svpMade, svpOf, svpStart, svpStay, svpStillNot, svpTrouble, svpTurn, svpUndoRefused, svpUnsaved, svpVerKey, svpVersionSave, svpWish, svpWrittenDown } from './413-phone-unsaved.js';
 import { svpWriteBar } from './417-phone-words.js';
+import { svpPostPaint } from './430-phone-post.js';
 import { svpJobOf } from './431-phone-job.js';
 import { svpAskOurs } from './432-phone-more.js';
 import { svpOnClient } from './450-phone-menu.js';
@@ -94,10 +95,12 @@ import { svpRvKept } from './460-phone-kasper.js';
         if (!v) return;
         if (_trlInherits(shape, v, part)) return svpSay(`Version ${letter} uses the ${part} of version ${_trlFollowed(shape)}`);
         if (['lost', 'winner'].includes(v.status) || !_trlStatusPickOn(p, v)) return svpSay('This status can\'t change now');
+        // What it became: a version the client need not see goes from their approval to Approved at once.
+        const is = s => { const x = _trlFind(_trlShape(svpPost(pid) || p), letter); return x ? _trlPartWord(x, part) : s; };
         const cur = _trlPartWord(v, part), t = part[0].toUpperCase() + part.slice(1) + ' ' + letter;
         _svpPickStatus({ icon: part === 'thumbnail' ? 'graphic' : part, title: t, word: part, post: p, cur, loud: part !== 'caption',
             list: _trlStatusWords(shape).map(s => ({ s, why: !v.frame_url && TRL_STATUS_REVIEW.includes(s) ? TRL_ERRORS.version_has_no_link : '' })),
-            pick: s => _svpPartPick(pid, letter, part, s, r => svpSay(`${t}: ${_calStatusLabel(s)}`, 'Undo', () => _svpPartPick(pid, letter, part, cur, () => svpSay('Back to ' + _calStatusLabel(cur))))) });
+            pick: s => _svpPartPick(pid, letter, part, s, () => svpSay(`${t}: ${_calStatusLabel(is(s))}`, 'Undo', () => _svpPartPick(pid, letter, part, cur, () => svpSay('Back to ' + _calStatusLabel(is(cur)))))) });
     }
     function _svpPartPick(pid, letter, part, s, then) {
         Promise.resolve(svTrialPartPick(pid, letter, part, s)).then(r => { window.svpTell('cal'); if (r) then(); });
@@ -311,6 +314,7 @@ import { svpRvKept } from './460-phone-kasper.js';
                 foot?.end();
                 const w = el.value.trim();
                 _trlTextPut(st.key, null);
+                svpPostPaint();
                 if (st.key && w !== start) w === st.base ? svpLetGo(pid, [k]) : save(w, st.base);
             } });
     }
@@ -320,4 +324,4 @@ import { svpRvKept } from './460-phone-kasper.js';
     let _svpAnswer = null;
     const svpAnswer = fn => { _svpAnswer = fn; };
     window.svpHear.push((kind, d) => kind === 'ask' && _svpAnswer?.(d) === true);
-export { SVP_FIELD, SVP_LOUD, SVP_STAMPS, svpAnswer, svpDayPick, svpDaySheet, svpDrawn, svpFor, svpName, svpOwnStatus, svpSetDay, svpSetStatus, svpStatusSheet, svpText, svpVersionStatus, svpVersionText };
+export { SVP_DONE, SVP_FIELD, SVP_LOUD, SVP_STAMPS, svpAnswer, svpDayPick, svpDaySheet, svpDrawn, svpFor, svpName, svpOwnStatus, svpSetDay, svpSetStatus, svpStatusSheet, svpText, svpVersionStatus, svpVersionText };

@@ -333,7 +333,7 @@ import { svpFace } from './450-phone-menu.js';
         const mine = C.client && C.client === (O.name || C.client) && C.postsClient === C.client;
         if (mine && svpPost(O.pid)) {
             // The versions of this trial have a status of their own, which an editor sets in SyncLinear (431).
-            if (O.sync && !svpOwnStatus(svpPost(O.pid))) { _svpTdyGiveUp(O); return svpWorkOpen(O.sync); }
+            if (O.sync && !svpOwnStatus(svpPost(O.pid))) { _svpTdyGiveUp(O); return svpWorkOpen(O.sync, true); }
             O.on = true; O.held = false; clearTimeout(O.wait); clearInterval(O.tick); _svpTdyLit(O);
             const near = O.tile && (O.tile.isConnected && svpOne('img.ok', O.tile) ? O.tile : null);
             svpOpen(O.pid, false, near, O.home);
@@ -341,7 +341,7 @@ import { svpFace } from './450-phone-menu.js';
             setTimeout(() => { if (_svpTdy.open === O && svpHere() === 'calendar') _svpTdyHold(false); }, 360);
         }
         else if (C.error && !C.loading) _svpTdyGiveUp(O);
-        else if (mine && !C.loading && !C.fromCache && Date.now() - O.at > 1200) { _svpTdyGiveUp(O, O.sync ? '' : 'This post is no longer on the calendar'); if (O.sync) svpWorkOpen(O.sync); }
+        else if (mine && !C.loading && !C.fromCache && Date.now() - O.at > 1200) { _svpTdyGiveUp(O, O.sync ? '' : 'This post is no longer on the calendar'); if (O.sync) svpWorkOpen(O.sync, true); }
         else if (Date.now() - O.at > 15000) _svpTdyGiveUp(O);
     }
     // The post closes: the list is back under it, and the picture shrinks into its row when that row is still there.
@@ -359,11 +359,13 @@ import { svpFace } from './450-phone-menu.js';
         return r && r.top > b.top - 40 && r.bottom < b.bottom + 40 && svpOne('img.ok', box) ? box : null;
     }
     // SyncLinear opens in this window, on that one item, so Back comes back here (the old Today opened a new tab).
-    function svpWorkOpen(id) {
+    // over: in the place of the Calendar, which was only opened to look at the post.
+    function svpWorkOpen(id, over) {
         if (!id) return;
         if (!_prodAccessAllowed()) return svpSay('SyncLinear is not open to you');
         _svpTdy.work = true;
-        window.svpStep.leave(() => { history.pushState({ nav: 'production', client: null }, '', '/?prod=1&d=' + encodeURIComponent(id) + '#production'); navTo('production', false); });
+        window.svpOldFrom = String(id);
+        window.svpStep.leave(() => { history[over ? 'replaceState' : 'pushState']({ nav: 'production', client: null }, '', '/?prod=1&d=' + encodeURIComponent(id) + '#production'); navTo('production', false); });
     }
 
     const _svpTdySeen = n => { const r = n.getBoundingClientRect(); return r.bottom > 0 && r.top < innerHeight; };

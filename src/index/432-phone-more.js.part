@@ -7,7 +7,7 @@ import { _calIsFrameLink, _calLinkLabel, _calRenderBody, _calStatusLabel } from 
 import { _CAL_SETALL_TERMINAL, _calConflicts, _calFlushCardSave, _calMarkPosted, _calOfferKasperAnyway, _calReviewBlockReason, _calSetAllSettable, _calSetAllSkipKey, _calSetAllStatus, _calSmmSkipsAlfred, _calStageStatuses } from './170-calendar-links-status.js';
 import { _calCloseCaptionPromptModal, archiveCalPost } from './180-calendar-native-post-media.js';
 import { svAlfredStatusList } from './188-review-stage-switch.js';
-import { TRL_ERRORS, _trlAddNext, _trlCardState, _trlDraft, _trlEditing, _trlFieldEdit, _trlFind, _trlLinkError, _trlLinkLocked, _trlNextLetter, _trlPickable, _trlShape, _trlVersionsItems, svTrialCardStatusHtml, svTrialFieldSave, svTrialLinkSave, svTrialPick, svTrialPickV2, svTrialShownFiles, svTrialStripAct, svTrialVersionsPick, svTrialWinnerStripHtml } from './189-trial-reels-card.js';
+import { TRL_ERRORS, _trlAddNext, _trlCardState, _trlDraft, _trlEditing, _trlFieldEdit, _trlFind, _trlLinkError, _trlLinkLocked, _trlNextLetter, _trlPickable, _trlShape, _trlTextPut, _trlTextState, _trlVersionsItems, svTrialCardStatusHtml, svTrialFieldSave, svTrialLinkSave, svTrialPick, svTrialPickV2, svTrialShownFiles, svTrialStripAct, svTrialVersionsPick, svTrialWinnerStripHtml } from './189-trial-reels-card.js';
 import { _calShowUrgent } from './190-calendar-approval-comments.js';
 import { svCardDownload } from './193-card-download.js';
 import { svCardHistoryIn } from './199-card-history.js';
@@ -17,9 +17,9 @@ import { _isClientLink } from './260-production-refresh-boot.js';
 import { svpAll, svpAsk, svpEsc, svpFogOn, svpIcon, svpOne, svpPage, svpPost, svpSay, svpSheet, svpSkin } from './410-phone-base.js';
 import { svpUrl } from './412-phone-player.js';
 import { svpBackOn, svpInLine, svpKeepEdit, svpKeepNow, svpLanded, svpMade, svpStart, svpStay, svpUndoRefused, svpVersionWish, svpWish } from './413-phone-unsaved.js';
-import { SVP_FIELD, SVP_LOUD, SVP_STAMPS, svpAnswer, svpFor, svpName, svpOwnStatus, svpText, svpVersionText } from './415-phone-edit.js';
+import { SVP_DONE, SVP_FIELD, SVP_LOUD, SVP_STAMPS, svpAnswer, svpFor, svpName, svpOwnStatus, svpText, svpVersionText } from './415-phone-edit.js';
 import { svpVersions } from './420-phone-calendar.js';
-import { _svpArchiving, _svpVer } from './430-phone-post.js';
+import { _svpArchiving, _svpVer, svpPostPaint } from './430-phone-post.js';
 import { svpPlatforms, svpWorkFiles } from './434-phone-extras.js';
     /* THE NEW PHONE INTERFACE: everything rare about one post. What a person does often is on the post itself (430); here
        are four quick ones (copy a link, download, open the video, history) and a short list. Saving is the Calendar's own
@@ -105,12 +105,15 @@ import { svpPlatforms, svpWorkFiles } from './434-phone-extras.js';
         if (v && !pic && _svpHeld(p.id, v)) return svpSay('This version is on trial, so its link can\'t change now');
         const start = String((pic ? v.thumbnail_url : v?.frame_url) || ''), name = `${pic ? 'Thumbnail' : 'Video'} ${v ? letter : _svpNext(p, shape)} link`;
         let el;
+        // What is typed is kept in this tab until the page closes, as with the words of a version (415).
+        const st = _svpLinkKept(p, v, pic), keep = () => _trlTextPut(st.key, el.value.trim() === start ? null : { base: st.base, words: el.value.trim(), at: Date.now() });
         const wrong = u => !u ? 'This is not a link' : pic ? (/^https:/i.test(u) ? '' : 'The link has to start with https') : TRL_ERRORS[_trlLinkError(u)] || (shape.versions.some(x => x.letter !== letter && x.frame_url === u) ? TRL_ERRORS.link_used_by_another_version : '');
         const again = (say, w, label) => svpSay(say, label, () => svpVersionLink(pid, letter, fld, w), 9000);
-        svpPage({ label: name, title: name, from: 'up', cls: 'svp-write', html: `<div class="svp-fog"></div><textarea rows="1" enterkeyhint="done" placeholder="Paste the link" inputmode="url" autocapitalize="off" autocorrect="off" spellcheck="false" aria-label="${svpEsc(name)}"></textarea>`,
-            wire(page, layer) { svpFogOn(page, p); el = svpOne('textarea', page); el.value = words ?? start; el.focus({ preventScroll: true }); el.onkeydown = e => { if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); layer.close(); } }; },
+        svpPage({ label: name, title: name, from: 'up', cls: 'svp-write', right: SVP_DONE, html: `<div class="svp-fog"></div><textarea rows="1" enterkeyhint="done" placeholder="Paste the link" inputmode="url" autocapitalize="off" autocorrect="off" spellcheck="false" aria-label="${svpEsc(name)}"></textarea>`,
+            wire(page, layer) { svpFogOn(page, p); el = svpOne('textarea', page); el.value = words ?? st.words ?? start; el.focus({ preventScroll: true }); el.oninput = keep; el.onkeydown = e => { if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); layer.close(); } }; },
             async onClose() {
                 const w = el.value.trim(), u = svpUrl(w), no = w && wrong(u);
+                _trlTextPut(st.key, null); svpPostPaint();
                 if (w === start || (!w && !pic)) return;
                 if (no) return again(no + (/\.$/.test(no) ? ' Nothing was saved.' : ', so nothing was saved'), w, 'Change it');
                 const box = { dataset: { pid: p.id, letter, k: fld }, value: u, isConnected: true, classList: { contains: () => false } };
@@ -123,6 +126,19 @@ import { svpPlatforms, svpWorkFiles } from './434-phone-extras.js';
                 window.svpTell('cal');
                 if (ok) svpSay(v ? name + ' saved' : `Version ${name.split(' ')[1]} added`); else again(name + ' not saved', w, 'Try again');
             } });
+    }
+    const _svpLinkKept = (p, v, pic) => _trlTextState(p, v || { id: '+', letter: '+' }, pic ? 'thumbnail_url' : 'frame_url');
+    /* Words or a link typed for a version when the page was refreshed: they are still here, and nothing else would say so. */
+    function svpVersionKept(p) {
+        const shape = _trlShape(p);
+        for (const v of [...(shape?.versions || []), null]) {
+            const own = v?.on_card, name = v ? v.letter : shape && _svpNext(p, shape);
+            for (const f of !shape || !name ? [] : !v ? ['asset_url'] : own ? ['asset_url'] : ['caption', 'cta', 'asset_url', 'thumbnail_url']) {
+                const link = /_url$/.test(f), st = link ? _svpLinkKept(p, v, f === 'thumbnail_url') : _trlTextState(p, v, f);
+                if (st.words != null) return { words: `${link ? (f === 'thumbnail_url' ? 'Thumbnail' : 'Video') : SVP_FIELD[f]} ${name}${link ? ' link' : ''} not saved`, open: () => link ? svpVersionLink(p.id, v ? v.letter : '+', f) : svpVersionText(p.id, v.letter, f) };
+            }
+        }
+        return null;
     }
     const _svpNext = (p, shape) => shape.rules === 'v2' ? _trlAddNext(p, shape) : shape.versions?.some(v => ['on trial', 'winner', 'lost'].includes(v.status)) ? '' : _trlNextLetter(p, shape.versions);
     function svpTrial(pid) {
@@ -266,4 +282,4 @@ import { svpPlatforms, svpWorkFiles } from './434-phone-extras.js';
         if (!first) svpSay(no.length || more ? 'The statuses are back as they were' : 'It was changed again since');
         if (first || more) await svpLanded(pid);
     }
-export { svpAskOurs, svpHold, svpHoldAsk, svpHue, svpPostMore, svpRowHtml };
+export { svpAskOurs, svpHold, svpHoldAsk, svpHue, svpPostMore, svpRowHtml, svpVersionKept };

@@ -100,6 +100,7 @@ import { svpUndo, svpUndoOn } from './465-phone-undo.js';
         if (_calIsSample(p)) return 'Sample';
         if (!day) return 'No date yet';
         const d = new Date(), today = svpIso(d), soon = svpIso(new Date(d.getFullYear(), d.getMonth(), d.getDate() + 1, 12));
+        if (svpOut(p) && day > today) return 'Already posted';        // earlier than its day
         return (svpOut(p) ? 'Went out ' : day >= today ? 'Goes out ' : 'Planned for ') + (day === today ? 'today' : day === soon ? 'tomorrow' : svpWhen(day));
     }
     function svpCTag(p) {
