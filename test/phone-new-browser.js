@@ -51,6 +51,7 @@
  *   - a post somebody else moves while it hangs on the finger is never written over without a tap, and one that is planned already says when it still goes out;
  *   - in the client form Save is in reach from the first field, and what a teammate put in the same field is named;
  *   - Back from a job in SyncLinear, Today is read again;
+ *   - an editor opens the same post as everyone, with what to change, the brief and the raw footage on it, and hands it in with one press; nobody else sees any of that;
  *   - ?phone=old goes back to the page as it was, with its cards drawn; no page errors.
  */
 const fs = require('fs'), path = require('path');
@@ -2082,6 +2083,35 @@ function ok(c, m) { if (!c) { failures.push(m); console.error('FAIL  ' + m); } e
     const known = await p.evaluate(() => _tdyRecent(tdyState.who)), n = await p.evaluate(() => tdyState.seq); await p.goBack(); await sleep(2000);
     const after = await p.evaluate(() => [svpHere(), tdyState.seq]);
     ok(known && after[0] === 'today' && after[1] > n, `Back from a job Today is read again at once (${[known, n, after]})`);
+    await p.close();
+  }
+
+  // The post of an editor (431): what to change over the statuses, the brief and its raw footage under them, one press to hand it in. Everybody else has the page as it was.
+  {
+    const BRIEF = 'Cut the first second.\n\nRaw footage: https://drive.google.com/drive/folders/made-up-raw', cors = { 'access-control-allow-origin': '*' }; let bad = true, asked = 0;
+    const p = await at(390, 844, 'new');
+    await p.route(/rest\/v1\/deliverables\?.*id=in/, (route) => { const q = decodeURIComponent(route.request().url()); return route.fulfill({ status: 200, headers: cors, contentType: 'application/json', body: JSON.stringify(S.deliv.filter((d) => q.includes(d.id))) }); });      // the shared library answers with every row
+    await p.route('**/functions/v1/production-write', (route) => { if (!/description_read/.test(route.request().postData() || '')) return route.fallback(); asked++; return bad ? route.fulfill({ status: 500, headers: cors, body: '{}' }) : route.fulfill({ status: 200, contentType: 'application/json', headers: cors, body: JSON.stringify({ ok: true, complete: true, row: { id: 'del_vid_1', client_slug: JSON.parse(route.request().postData()).client_slug, team: 'video', brief: BRIEF } }) }); });
+    const post = () => p.evaluate(() => { const at = (q) => { const n = document.querySelector('.svp-open ' + q); return n && n.checkVisibility() ? Math.round(n.getBoundingClientRect().top) : 0; }; return { ask: at('.svp-jb-ask'), bars: at('.svp-bars'), brief: at('.svp-jb'), words: document.querySelector('.svp-jb-ask')?.innerText || '', text: document.querySelector('.svp-jb-brief')?.innerText || '', raw: document.querySelector('.svp-jb-files a[href*="made-up-raw"]')?.innerText || '' }; });
+    const was = JSON.parse(JSON.stringify(S.cards[0]));
+    Object.assign(S.cards[0], { video_status: 'Tweaks Needed', updated_at: new Date().toISOString() });
+    const T = new Date().toISOString(); S.comments.push({ id: 'c_job', deliverable_id: 'del_vid_1', component: 'video', body: 'Hold the end card', role: 'client', author: 'Client', author_name: 'Client', audience: 'client', is_tweak: true, round: 1, resolved: false, deleted: false, version: 1, created_at: T, updated_at: T, row_updated_at: T, native_comment_id: 'n_c_job' });
+    await S.openCalendar(p); await sleep(1500);
+    await p.evaluate((id) => svpOpen(id), pid); await sleep(1200);
+    const smm = await post(); ok(smm.bars && !smm.ask && !smm.brief && !asked, `a manager has the post as it was, and no brief is asked for (${JSON.stringify([smm.ask, smm.brief, asked])})`);
+    await p.goBack(); await sleep(800);
+    await p.route('**/functions/v1/key-verify', (route) => route.request().method() === 'OPTIONS' ? route.fallback() : route.fulfill({ status: 200, contentType: 'application/json', headers: cors, body: JSON.stringify({ ok: true, role: 'creative', member: { id: 'm1', name: 'Browser Staff', role: 'creative', team: 'video' } }) }));
+    await p.evaluate(() => { const key = Object.keys(localStorage).find((k) => /staff.*identity/i.test(k)), v = JSON.parse(localStorage.getItem(key)); v.role = 'creative'; Object.assign(v.member, { role: 'creative', team: 'video' }); localStorage.setItem(key, JSON.stringify(v)); });
+    await S.openCalendar(p); await sleep(1500);
+    await p.evaluate((id) => svpOpen(id), pid); await sleep(1800);
+    const one = await post(); ok(one.ask && one.ask < one.bars && one.bars < one.brief && /Hold the end card/.test(one.words), `an editor sees what to change first, then the statuses, then the brief (${JSON.stringify(one)})`);
+    ok(/did not open/.test(one.text), `a brief that does not come says so (${one.text})`);
+    bad = false; await p.evaluate(() => document.querySelector('.svp-jb-brief [data-a=brief]').click()); await sleep(900);
+    const two = await post(); ok(/Cut the first second/.test(two.text) && /Raw footage/.test(two.raw), `Try again brings it, with the raw footage as a file of its own (${JSON.stringify([two.text, two.raw])})`);
+    await p.evaluate(() => document.querySelector('.svp-open .svp-bars [data-part=video]').click()); await sleep(700);
+    await p.evaluate(() => document.querySelector('.svp-pick .svp-st[data-s="For SMM Approval"]').click()); await sleep(1500);
+    const three = await post(); ok(S.cards[0].video_status === 'For SMM Approval' && !three.ask && !(await p.evaluate(() => !!document.querySelector('.svp-ask'))), `one press hands it in, and nothing is left to change (${[S.cards[0].video_status, three.ask]})`);
+    S.comments.pop(); for (const k of Object.keys(S.cards[0])) if (!(k in was)) delete S.cards[0][k]; Object.assign(S.cards[0], was, { updated_at: new Date().toISOString() });
     await p.close();
   }
 

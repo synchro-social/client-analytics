@@ -13,6 +13,7 @@ import { svpFix, svpHush, svpLine, svpMade, svpTroubleHtml, svpVersionWish, svpW
 import { SVP_FIELD, svpDaySheet, svpName, svpOwnStatus, svpStatusSheet, svpText, svpVersionStatus, svpVersionText } from './415-phone-edit.js';
 import { svpWriting } from './417-phone-words.js';
 import { _svpBarsPaint, _svpCal, svpCalToast, svpCard, svpColor, svpVersionSkin, svpVersions } from './420-phone-calendar.js';
+import { SVP_JOB_HOSTS, svpJobDue, svpJobPaint, svpJobTap } from './431-phone-job.js';
 import { svpPostMore } from './432-phone-more.js';
 import { svpNotes, svpNotesNew, svpNotesStuck } from './435-phone-notes.js';
     /* THE NEW PHONE INTERFACE: an opened post. The picture grows out of its card and stays behind a frosted panel that is
@@ -239,6 +240,7 @@ import { svpNotes, svpNotesNew, svpNotesStuck } from './435-phone-notes.js';
         const box = svpOne('.svp-in', el);
         box.addEventListener('click', e => {
             const t = e.target, pid = N.pid, st = t.closest('.svp-st'), a = t.closest('[data-a]')?.dataset.a;
+            if (t.closest('a, summary')) return;
             const ver = t.closest('[data-ver]')?.dataset.ver, on = _svpVer(svpPost(pid));
             if (ver) return svpVersion(ver);
             if (st) return on ? svpVersionStatus(pid, on.letter, st.dataset.part) : svpStatusSheet(pid, st.dataset.part);
@@ -248,6 +250,7 @@ import { svpNotes, svpNotesNew, svpNotesStuck } from './435-phone-notes.js';
             if (a === 'day') return svpDaySheet(pid);
             if (a === 'notes') return svpNotes(pid);
             if (a === 'more') return svpPostMore(pid);
+            if (a && svpPost(pid) && svpJobTap(svpPost(pid), a, t)) return;
             if (a === 'cta' && on) return svpVersionText(pid, on.letter, a);
             if (a === 'name' || a === 'cta' || a === 'youtube_title') return svpText(pid, a);
             if (t.closest('.svp-words')) {
@@ -312,10 +315,13 @@ import { svpNotes, svpNotesNew, svpNotesStuck } from './435-phone-notes.js';
         svpFogOn(el, p);
         const head = svpOne('.svp-head b', el); if (head.textContent !== name) head.textContent = name;
         svpOne('.svp-go', el).hidden = !svpHasVideo(p);
-        if (!box.firstChild) box.innerHTML = `<h1><button type="button" data-a="name" dir="auto"></button></h1><div class="svp-when"><button type="button" class="svp-row" data-a="day">${svpIcon('cal')}<span></span><i>${svpIcon('right', 22)}</i></button><div class="svp-fixes"></div></div><div class="svp-tabs" hidden></div><div class="svp-bars"></div><div class="svp-title"></div><h2>Caption</h2><div class="svp-words is-cut" role="button" tabindex="0" aria-label="Change the caption"><p></p><button type="button" class="svp-more">Show all</button></div><div class="svp-cta"></div><div class="svp-line"></div><button type="button" class="svp-row" data-a="notes">${svpIcon('msg')}<span>Notes</span><em></em><i>${svpIcon('right', 22)}</i></button><button type="button" class="svp-row" data-a="more">${svpIcon('more')}<span>More</span><i>${svpIcon('right', 22)}</i></button>`;
+        if (!box.firstChild) box.innerHTML = `<h1><button type="button" data-a="name" dir="auto"></button></h1><div class="svp-when"><button type="button" class="svp-row" data-a="day">${svpIcon('cal')}<span></span><i>${svpIcon('right', 22)}</i></button><div class="svp-fixes"></div></div>${SVP_JOB_HOSTS[0]}<div class="svp-tabs" hidden></div><div class="svp-bars"></div>${SVP_JOB_HOSTS[1]}<div class="svp-title"></div><h2>Caption</h2><div class="svp-words is-cut" role="button" tabindex="0" aria-label="Change the caption"><p></p><button type="button" class="svp-more">Show all</button></div><div class="svp-cta"></div><div class="svp-line"></div><button type="button" class="svp-row" data-a="notes">${svpIcon('msg')}<span>Notes</span><em></em><i>${svpIcon('right', 22)}</i></button><button type="button" class="svp-row" data-a="more">${svpIcon('more')}<span>More</span><i>${svpIcon('right', 22)}</i></button>`;
         const put = (sel, html) => { const n = svpOne(sel, box); if (n._was !== html) { n._was = html; n.innerHTML = html; } };
         put('h1 button', `<span${svpColor(p)}>${svpEsc(name)}</span>`); const went = svpWent(p), bad = svpTroubleHtml(p.id);
-        put('[data-a=day] span', svpEsc(svpDayWords(q, svpWish(p, 'scheduled_date').slice(0, 10))) + (went && !went.bad ? svpWentHtml(went, went.full) : '')); put('.svp-fixes', bad || (went?.bad ? svpLine('fail', 'data-went', went.full, went.stuck ? 'Reconnect' : went.still ? 'Choose' : 'Try again') : ''));
+        const J = svpJobPaint(p, box, put, !N.job), due = J && svpJobDue(p); N.job = true;
+        const day = svpEsc(svpDayWords(q, svpWish(p, 'scheduled_date').slice(0, 10)));
+        put('[data-a=day] span', (due ? `<b>${svpEsc(due)}</b><em>${svpWish(p, 'scheduled_date') ? 'Posts ' : ''}${day}</em>` : day) + (went && !went.bad ? svpWentHtml(went, went.full) : ''));
+        put('.svp-fixes', bad || (went?.bad ? svpLine('fail', 'data-went', went.full, went.stuck ? 'Reconnect' : went.still ? 'Choose' : 'Try again') : ''));
         const ver = _svpVer(p), bars = ver ? _svpVerBars(p, ver) : svpBars(q), bh = svpOne('.svp-bars', box);
         const tabs = svpOne('.svp-tabs', box); tabs.hidden = !ver;
         if (ver) put('.svp-tabs', svpVersions(p).map(v => `<button type="button" data-ver="${svpEsc(v.letter)}"${v.letter === ver.letter ? ' aria-current="true"' : ''}>Video ${svpEsc(v.letter)}</button>`).join(''));
@@ -336,7 +342,7 @@ import { svpNotes, svpNotesNew, svpNotesStuck } from './435-phone-notes.js';
         svpPicIn(pic, svTrialNotesCopy(p), 390); flat(); if (!pic._flat) { pic._flat = true; pic.addEventListener('svp-pic', () => { flat(); setTimeout(() => svpOne('.svp-first', el)?.remove(), 260); }); }   // once the sharp one has faded in under it
     }
     addEventListener('resize', () => { if (_svpNow) { const pan = _svpPanel.pan, low = pan.scrollTop < 2; _svpSize(); if (!low && pan.scrollTop < _svpPanel.half()) pan.scrollTop = _svpPanel.half(); _svpHeadOn(); requestAnimationFrame(_svpHeadOn); } });
-    for (const n of ['sv-note-outbox', 'sv-trial-notes', 'sv-staff-names']) addEventListener(n, () => svpPostPaint());
+    for (const n of ['sv-note-outbox', 'sv-trial-notes', 'sv-staff-names', 'sv-frame-feed', 'sv-rules-ready']) addEventListener(n, () => svpPostPaint());
     // The counter tells its number every minute: drawn only when this post's own word changes, or lying still it would ask the server for more each time.
     svpOn(kind => { const p = kind === 'counts' && _svpNow && svpPost(_svpNow.pid); if (kind === 'notes' || p && svpNotesNew(p) !== _svpNow.unread) svpPostPaint(); });
 export { _svpArchiving, _svpVer, svpMarkSeen, svpOpen, svpOpenPid, svpPostPaint, svpWent, svpWentHtml, svpWentSheet };

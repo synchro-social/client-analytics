@@ -271,6 +271,14 @@ import { svpName, svpOwnStatus, svpSetStatus } from './415-phone-edit.js';
         }
         return all.filter(t => !t.root.deleted || t.replies.some(r => !r.deleted)).sort((a, b) => String(b.root.created_at).localeCompare(String(a.root.created_at)));
     }
+    /* What is still to change in one part, newest first, for the post of an editor (431): asked here, and written on the video in Frame.io. */
+    function svpNotesAsked(p, comp) {
+        const list = _calCommentRoots(_calCommentsForView(p, comp)).filter(c => _calMsgIsTweak(c) && !c.done && !c.deleted).sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)));
+        if (comp !== 'video') return list;
+        svFrameNotesUse(svFrameCommentsInNotesOn());
+        const f = svFrameFeed(p.id) || svFrameNotesFeed(svTrialNotesPost(p));
+        return f?.state === 'ok' ? [...list, ...f.comments.filter(c => !c.done && String(c.text).trim()).map(c => ({ frame: true, author: c.author, body: c.text, time: c.time, created_at: c.created_at }))] : list;
+    }
     const _svpNtIsAsk = t => t.comp !== 'frame' && !t.loose && !t.root.deleted && _calMsgIsTweak(t.root);
     // Who may do what with this note (map section 15).
     function _svpNtCan(t, c) {
@@ -587,4 +595,4 @@ import { svpName, svpOwnStatus, svpSetStatus } from './415-phone-edit.js';
     document.addEventListener('visibilitychange', () => { if (_svpNt?.read) _svpNtSeen(); });
     for (const n of ['sv-note-outbox', 'sv-staff-names', 'sv-frame-feed', 'sv-trial-notes', 'online', 'offline']) addEventListener(n, _svpNtSoon);
     addEventListener('resize', () => { if (_svpNt) svpGrow(_svpNt.box); });
-export { svpBlocks, svpGrow, svpInSight, svpNoteHtml, svpNoteMenu, svpNoteTap, svpNoteUp, svpNotes, svpNotesGoOn, svpNotesNew, svpNotesStuck, svpPut, svpReads, svpShort, svpSight, svpToSlack, svpWriteHtml, svpWriteWire };
+export { svpBlocks, svpGrow, svpInSight, svpNoteHtml, svpNoteMenu, svpNoteTap, svpNoteUp, svpNoteWords, svpNotes, svpNotesAsked, svpNotesGoOn, svpNotesNew, svpNotesStuck, svpPut, svpReads, svpShort, svpSight, svpToSlack, svpWriteHtml, svpWriteWire };
