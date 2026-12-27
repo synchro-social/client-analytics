@@ -506,7 +506,7 @@ import { svTweakKeep } from './199-ask-tweak.js';
                     if (!reconciled) {
                         const gatewayAttemptedBefore = gatewayAttempted;
                         gatewayAttempted = true;
-                        const sourceEditedAt = companion ? companion.source_at : post.updated_at;
+                        const sourceEditedAt = companion ? companion.source_at : recoveringWriteUiSource ? new Date().toISOString() : post.updated_at;   // as on the Calendar (170)
                         const acknowledgement = await _sxrPushStatusToLinear(post.linear_issue_id, post.video_status, {
                             post, component: 'video', sourceEditedAt,
                             repairRecord: companion && companion.record,
@@ -535,7 +535,7 @@ import { svTweakKeep } from './199-ask-tweak.js';
                     if (!reconciled) {
                         const gatewayAttemptedBefore = gatewayAttempted;
                         gatewayAttempted = true;
-                        const sourceEditedAt = companion ? companion.source_at : post.updated_at;
+                        const sourceEditedAt = companion ? companion.source_at : recoveringWriteUiSource ? new Date().toISOString() : post.updated_at;   // as on the Calendar (170)
                         const acknowledgement = await _sxrPushStatusToLinear(post.graphic_linear_issue_id, post.graphic_status, {
                             post, component: 'graphic', sourceEditedAt,
                             repairRecord: companion && companion.record,

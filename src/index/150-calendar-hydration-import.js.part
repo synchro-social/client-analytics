@@ -45,7 +45,7 @@ import {
   _calCardStatusClearXHtml, _calCardStatusInOrganize, _calCardStatusLive, _calCardStatusPageHtml, _calCardStatusSummary,
   _calApplyFilterChoice, _calRenderBody, _calStatusFilterLabel, _calSyncOrganizeLabel, _thumbAdoptPersistedRevision, _thumbRefreshChangedCards
 } from './160-calendar-organize-ui.js';
-import { _calClientResumeCaptions, _calNormForCompare, _calRestoreParkedEdits, _calTypedResume, _calUnsentFields } from './170-calendar-links-status.js';
+import { _calClientResumeCaptions, _calKeepUnsaved, _calNormForCompare, _calRestoreParkedEdits, _calTypedResume, _calUnsentFields } from './170-calendar-links-status.js';
 import { CAL_REORDER_GUARD_MS, _calCapJobsRestore, _calLoadCaptionPrompts, _calReorderOptimistic } from './180-calendar-native-post-media.js';
 import { _calCrqAfterLoad } from './185-client-review-queue.js';
 import { _calMergePostComments, _calRefreshAllCommentsBtns, _calRefreshOpenNotesAfterLoad } from './190-calendar-approval-comments.js';
@@ -1970,6 +1970,7 @@ import { svArxMissing } from './186-archived-restore.js';
                 // now be a reconciled copy (neither lp nor fp), so key off fp:
                 // anything but the server row unions with the server's comments.
                 _calMergePostComments(winner, winner === fp ? lp : fp);
+                winner = _calKeepUnsaved(winner, lp);
                 // A refresh that takes the server's copy must not lose what this tab already learned about the
                 // card's note thread (see _prodCarryEphemeralCanonicalState).
                 if (winner !== lp) winner = _prodCarryEphemeralCanonicalState(lp, winner);
