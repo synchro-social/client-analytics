@@ -1920,12 +1920,14 @@ function ok(c, m) { if (!c) { failures.push(m); console.error('FAIL  ' + m); } e
     await S.ctx.unroute(url, hiring); await p.close();
   }
 
-  // An upright phone with its keyboard open is low but not wide: the statuses of an opened post stay whole, one under the other.
+  // An upright phone with its keyboard open is low but not wide: the statuses of an opened post stay whole, one under the other. And a change of a thumbnail goes to the designer, not the editor.
   {
     const p = await at(390, 380, 'new');
     await p.evaluate(() => svpOpen('p_t1')); await sleep(900);
     const rows = await p.evaluate(() => { const b = [...document.querySelectorAll('#svp .svp-open .svp-bars > *')].filter((n) => n.getClientRects().length); return [b.length, new Set(b.map((n) => Math.round(n.getBoundingClientRect().left))).size].join(); });
     ok(/^[3-9],1$/.test(rows), `with the keyboard open each status has the whole width (${rows})`);
+    const said = {}; for (const c of ['video', 'graphic']) { await p.evaluate((c) => svpAskTweak('p_t1', c), c); await sleep(600); said[c] = await p.evaluate(() => (document.querySelector('#svp').innerText.match(/The (\w+) gets this in Slack/) || [])[1]); await p.goBack(); await sleep(700); }
+    ok(said.video === 'editor' && said.graphic === 'designer', `a change is said to go to who gets it (${JSON.stringify(said)})`);
     await p.close();
   }
 

@@ -376,8 +376,8 @@ import { svpChanged, svpReview } from './455-phone-review.js';
         return {
             title: c === 'graphic' ? 'What should change on the thumbnail?' : c === 'caption' ? 'What should change in the caption?' : 'What should change?',
             words: svpRvKept(key, undefined, said), keep: w => svpRvKept(key, w),
-            label: slack ? 'Send to the editor' : 'Send to the team',
-            tells: slack ? `The editor gets this in Slack${timed ? ' and on Frame.io' : ''}.` : 'The team sees this on the post.',
+            label: `Send to the ${c === 'video' ? 'editor' : slack ? 'designer' : 'team'}`,
+            tells: slack ? `The ${c === 'video' ? 'editor' : 'designer'} gets this in Slack${timed ? ' and on Frame.io' : ''}.` : 'The team sees this on the post.',
             quick: c === 'video' ? [['Notes on Frame.io', _svpKFrame], ['Take a fresh look', _svpKRedo]] : [],
             tick: slack ? 'No need to show me again' : '',
             moments: timed ? { list: () => svFnRound(pid), set: n => { svFnRoundSet(pid, n); _svpKPaint(); }, now: () => { const n = svFrameNow(it.post.asset_url); return n ? { seconds: n.seconds, file: n.file } : null; } } : null,
@@ -806,7 +806,7 @@ import { svpChanged, svpReview } from './455-phone-review.js';
                 svpRvKept('m|' + k, ''); svpSay(c === 'video' || c === 'graphic' ? 'Change sent to the editor' : 'Change saved for the team');
                 return '';
             }),
-            ask: (id, c) => ({ words: svpRvKept('m|' + key(id, c), undefined, svpPost(id) ? _calCommentsFor(svpPost(id), c) : []), keep: w => svpRvKept('m|' + key(id, c), w), label: c === 'video' || c === 'graphic' ? 'Send to the editor' : 'Send to the team', tells: c === 'video' || c === 'graphic' ? 'The editor gets this in Slack.' : 'The team sees this on the post.' }),
+            ask: (id, c) => ({ words: svpRvKept('m|' + key(id, c), undefined, svpPost(id) ? _calCommentsFor(svpPost(id), c) : []), keep: w => svpRvKept('m|' + key(id, c), w), label: `Send to the ${{ video: 'editor', graphic: 'designer' }[c] || 'team'}`, tells: c === 'video' || c === 'graphic' ? `The ${c === 'video' ? 'editor' : 'designer'} gets this in Slack.` : 'The team sees this on the post.' }),
             notes: id => svpNotes(id), has: id => !!svpPost(id),
             more(id, c) {
                 const p = svpPost(id);
