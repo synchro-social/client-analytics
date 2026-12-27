@@ -359,6 +359,7 @@ import { svpFace } from './450-phone-menu.js';
     function svpWorkOpen(id) {
         if (!id) return;
         if (!_prodAccessAllowed()) return svpSay('SyncLinear is not open to you');
+        _svpTdy.work = true;
         window.svpStep.leave(() => { history.pushState({ nav: 'production', client: null }, '', '/?prod=1&d=' + encodeURIComponent(id) + '#production'); navTo('production', false); });
     }
 
@@ -420,8 +421,8 @@ import { svpFace } from './450-phone-menu.js';
             if (S.out && _tdyIdentity()) { S.out = false; mountTodayView(); }
             if (!fresh) return;
             S.box.scrollTop = S.top;
-            // The read of a moment ago does not know what was done on the post meanwhile.
-            if (S.went && Date.now() < S.went.till) { S.asked = null; mountTodayView(true); }
+            // The read of a moment ago does not know what was done on the post, or in SyncLinear, meanwhile.
+            if (S.work || S.went && Date.now() < S.went.till) { S.work = false; S.asked = null; mountTodayView(true); }
             else if (tdyState.error) _svpTdyOnline();
             S.asked1 = S.asked2 = false; _svpTdyMore();
         },

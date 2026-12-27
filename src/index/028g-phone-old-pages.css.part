@@ -1237,6 +1237,9 @@
         /* SyncLinear, an open card: one row under the header; an open project and the list of clients the same. */
         html.sv-phone-new body #prodRoot .prod-detail-top { flex-wrap: wrap; align-items: center; min-height: 52px; padding: 4px 8px 4px 14px !important; gap: 0; }
         html.sv-phone-new body #prodRoot .prod-detail-top > * { order: 0 !important; margin-top: 0 !important; margin-bottom: 0 !important; }
+        /* What is not saved yet (no internet) is said in whole, on a line of its own. */
+        html.sv-phone-new body #prodRoot .prod-detail-top > .prod-freshness[data-prod-freshness="unsaved"] { flex: 1 0 100%; order: 1 !important; padding: 2px 8px 6px 4px; }
+        html.sv-phone-new body #prodRoot .prod-detail-top > .prod-freshness[data-prod-freshness="unsaved"] .prod-freshness-age { max-width: none; white-space: normal; font-size: 14px; }
         html.sv-phone-new body #prodRoot .prod-detail-top > .prod-spacer { flex: 1 1 0; width: auto; min-width: 0; }
         html.sv-phone-new body #prodRoot .prod-detail-top > .prod-sibling-pos { display: none; }
         html.sv-phone-new body #prodRoot .prod-detail-top:has(~ .prod-subbar) { position: absolute; z-index: 3; top: 0; right: 4px; width: auto; padding: 4px 0 !important; }

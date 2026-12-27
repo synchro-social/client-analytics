@@ -2057,6 +2057,24 @@ function ok(c, m) { if (!c) { failures.push(m); console.error('FAIL  ' + m); } e
     await p.close();
   }
 
+  // Back from a job in SyncLinear, Today is asked again (what was finished there is no longer first), and what waits for the internet is said there in whole.
+  {
+    const p = await at(390, 844, 'new'), read = []; p.on('request', (r) => { if (/production_deliverables/.test(r.url())) read.push(Date.now()); });
+    await p.evaluate(() => svpGo('today')); await sleep(1800);
+    await p.evaluate(() => svpWorkOpen('del_vid_1')); await p.waitForSelector('#prodRoot .prod-detail-top', { timeout: 9000 }); await sleep(1200);
+    const line = await p.evaluate(() => {
+      const top = document.querySelector('#prodRoot .prod-detail-top'), n = document.createElement('div'); n.className = 'prod-freshness'; n.dataset.prodFreshness = 'unsaved'; n.innerHTML = '<span class="prod-freshness-age">No connection. 12 changes will be saved when it is back</span>'; top.querySelector('.prod-freshness')?.remove(); top.append(n);
+      const s = n.firstChild, r = [s.scrollWidth <= s.clientWidth + 1 || getComputedStyle(s).display === 'inline', s.getBoundingClientRect().right <= innerWidth, getComputedStyle(s).whiteSpace].join(); n.remove(); return r;
+    });
+    ok(line === 'true,true,normal', `what is not saved yet is said in whole over a job (${line})`);
+    // As if what stands there was read a moment ago, which by itself is not asked again for 20 seconds.
+    await p.evaluate(() => { Object.assign(tdyState, { data: tdyState.data || { posts: [], open: [], done: [], names: {}, capTweaks: [] }, who: _tdyWho(_tdyIdentity()), day: _tdyIso(_tdyDays(0)), error: '', freshAt: Date.now() }); });
+    const known = await p.evaluate(() => _tdyRecent(tdyState.who)), n = await p.evaluate(() => tdyState.seq); await p.goBack(); await sleep(2000);
+    const after = await p.evaluate(() => [svpHere(), tdyState.seq]);
+    ok(known && after[0] === 'today' && after[1] > n, `Back from a job Today is read again at once (${[known, n, after]})`);
+    await p.close();
+  }
+
   ok(!errs.length, 'no page errors (' + errs.slice(0, 3).join(' | ') + ')');
   await S.ctx.close();
   if (failures.length) { console.error(`\n${failures.length} check(s) failed`); process.exit(1); }
