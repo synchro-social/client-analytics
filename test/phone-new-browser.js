@@ -1920,6 +1920,15 @@ function ok(c, m) { if (!c) { failures.push(m); console.error('FAIL  ' + m); } e
     await S.ctx.unroute(url, hiring); await p.close();
   }
 
+  // An upright phone with its keyboard open is low but not wide: the statuses of an opened post stay whole, one under the other.
+  {
+    const p = await at(390, 380, 'new');
+    await p.evaluate(() => svpOpen('p_t1')); await sleep(900);
+    const rows = await p.evaluate(() => { const b = [...document.querySelectorAll('#svp .svp-open .svp-bars > *')].filter((n) => n.getClientRects().length); return [b.length, new Set(b.map((n) => Math.round(n.getBoundingClientRect().left))).size].join(); });
+    ok(/^[3-9],1$/.test(rows), `with the keyboard open each status has the whole width (${rows})`);
+    await p.close();
+  }
+
   ok(!errs.length, 'no page errors (' + errs.slice(0, 3).join(' | ') + ')');
   await S.ctx.close();
   if (failures.length) { console.error(`\n${failures.length} check(s) failed`); process.exit(1); }

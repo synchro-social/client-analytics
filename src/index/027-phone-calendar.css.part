@@ -122,7 +122,8 @@
             #svp .svp-card .svp-bars { padding-bottom: 8px; }
             #svp .svp-in h1 span { -webkit-line-clamp: 2; }
         }
-        @media (max-height: 480px) {
+        /* Low and also wide: a phone upright with its keyboard open is only low, and there two statuses side by side are cut off. */
+        @media (max-height: 480px) and (min-width: 480px) {
             /* Held sideways: the picture on the left, the words and statuses beside it. */
             #svp .svp-strip { padding: 0 calc(50% - 250px); }
             #svp .svp-card { display: grid; grid-template: auto 1fr / 40% 1fr; }
