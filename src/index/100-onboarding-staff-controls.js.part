@@ -955,7 +955,7 @@ import { WL_FILTERS_KEY, wlState } from './066-core-workload-state.js';
       .ob-subgroup.collapsed .ob-sg-chev{ transform:rotate(-90deg); }
       .ob-sg-body{ display:grid; grid-template-rows:1fr; transition:grid-template-rows 0.28s cubic-bezier(.4,0,.2,1); }
       .ob-subgroup.collapsed .ob-sg-body{ grid-template-rows:0fr; }
-      .ob-sg-inner{ min-height:0; overflow:visible; }
+      .ob-sg-inner{ min-width:0; min-height:0; overflow:visible; }
       .ob-subgroup.collapsed .ob-sg-inner{ overflow:hidden; }
       .ob-q{ margin:0 0 16px; }
       .ob-label{ display:block; font-size:0.88rem; font-weight:600; margin-bottom:5px; line-height:1.4; }
@@ -1123,6 +1123,9 @@ import { WL_FILTERS_KEY, wlState } from './066-core-workload-state.js';
       .ob-top.show{ opacity:1; pointer-events:auto; transform:translateY(0); }
       .ob-top:hover{ border-color:var(--text-muted); }
       @media(max-width:560px){ .ob-card{ padding:24px 16px; } .ob-genres,.ob-sub-grid{ grid-template-columns:1fr; } }
+      /* A phone: the two subtitle previews share the row (at 112px each they pushed the whole Style section past the right
+         edge below about 390px), and fields are 16px, because an iPhone zooms the page in on a tap in a smaller one. */
+      @media(max-width:560px){ .ob-input{ font-size:16px; } .ob-stp-row:not(.ob-look-row){ gap:10px; } .ob-stp-row:not(.ob-look-row) .ob-stp{ flex:0 1 112px; min-width:0; } .ob-stp-row:not(.ob-look-row) .ob-sub-thumb{ width:100%; height:auto; aspect-ratio:112 / 199; } }
       `;
       const st=document.createElement('style'); st.id='obStyles'; st.textContent=css; document.head.appendChild(st);
     }
