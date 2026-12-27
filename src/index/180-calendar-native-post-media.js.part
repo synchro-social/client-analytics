@@ -55,7 +55,7 @@ import {
   _calAutosizeTextareas, _calCloseNativePost, _calFlushCardSave, _calInsertLocalBlankCard,
   _calNativeBatchCompatible, _calNativeBatchDisplayName, _calNativeBatchLists,
   _calNativeBatchMatches, _calNativeBatchMaxOrdinal, _calNativeBatchNameFor, _calNativeBatchOptionsHtml,
-  _calNativeBatchStartMeta, _calNativeDraftMade, _calNativeDraftRestore, _calNativeParentUuids, _calNativePostCount, _calNativePostCountMax,
+  _calNativeBatchStartMeta, _calNativeDraftKeep, _calNativeDraftMadeHere, _calNativeDraftOwn, _calNativeDraftRestore, _calNativeParentUuids, _calNativePostCount, _calNativePostCountMax,
   _calNativePostNamesFor, _calNativePostNamesHtml, _calNativePostState, _calNativeReceiptHtml,
   _calNativeTitleOrdinal, _calNativeVideoEditorPool, _calSetNativeBatchOptionsHtml,
   _calSetNativePostState, _calClientPartLocked, _calClientThumbLockAttr, _calClientThumbLocked, CAL_CLIENT_LOCKED_WORD,
@@ -650,11 +650,24 @@ import { svCardPostState } from './198-card-posts.js';
         const slot = document.getElementById('calNativeSavedSlot');
         if (slot) slot.innerHTML = _calNativeSavedBoxHtml();
     }
+    /* Another tab finished the saved post, or threw it away (200, on `storage`). Its box stayed here, saying "not sent yet"
+       over buttons that did nothing. `arrived`: the requests that went through. */
+    function _calNativeSavedElsewhere(arrived) {
+        const state = _calNativePostState;
+        if (!state || state.creating) return;
+        const mine = !!state.requestId && arrived.includes(state.requestId);
+        if (!mine && !document.getElementById('calNativeSavedBox')) return;
+        if (mine) state.arrived = state.requestId;
+        const errorBox = document.getElementById('calNativePostError');
+        if (errorBox && !_linearSavedWork()) errorBox.hidden = true;
+        _calNativeSavedRefresh();
+    }
     function _calNativeSavedSay(text) { svBusyText(document.getElementById('calNativeSavedStatus'), text); }
     async function _calNativeSavedRestore() {
         const state = _calNativePostState;
         const work = _linearSavedWork();
-        if (!state || !work || work.kind !== 'native' || work.committed) return;
+        if (!work) return _calNativeSavedRefresh();   // gone since the box was drawn
+        if (!state || work.kind !== 'native' || work.committed) return;
         const job = work.job, payload = job.payload || {}, context = job.context || {};
         const items = Array.isArray(payload.items) ? payload.items : [];
         const numbers = [...new Set(items.map(item => Number(item && item.videoNumber)).filter(Boolean))].sort((a, b) => a - b);
@@ -698,7 +711,8 @@ import { svCardPostState } from './198-card-posts.js';
     }
     async function _calNativeSavedSend() {
         const work = _linearSavedWork();
-        if (!work || work.kind !== 'native') return;
+        if (!work) return _calNativeSavedRefresh();
+        if (work.kind !== 'native') return;
         _calNativeSavedSay('Sending…');
         document.querySelectorAll('#calNativeSavedBox button').forEach(button => { button.disabled = true; });
         const requestId = _linearIntakeJobId(work.job);
@@ -730,7 +744,8 @@ import { svCardPostState } from './198-card-posts.js';
     }
     async function _calNativeSavedDiscard() {
         const work = _linearSavedWork();
-        if (!work || work.kind !== 'native') return;
+        if (!work) return _calNativeSavedRefresh();
+        if (work.kind !== 'native') return;
         const what = work.surface === 'submission' ? 'submission' : 'post';
         const question = work.committed
             ? 'Discard the saved ' + what + '? It was already created in Production; discarding only stops this browser from finishing its calendar card.'
@@ -1007,6 +1022,11 @@ import { svCardPostState } from './198-card-posts.js';
         // through the last card. A late roster or count can update state, but
         // must never replace the busy button or change what a click meant.
         state.creating = true;
+        // What is kept says exactly what is sent, so a refresh now still knows these names as this post's (170, _calNativeDraftIsOf).
+        if (_calNativeDraftOwn(state)) {
+            state.batchChoice = { value: selected.value, batchId: String(selected.dataset.batchId || '') };
+            _calNativeDraftKeep(state);
+        }
         overlay.dataset.busy = '1';
         const modal = overlay.querySelector('.cal-import-modal');
         const controls = modal.querySelectorAll('.cal-import-head, .cal-import-body, .cal-import-btn-ghost');
@@ -1318,10 +1338,10 @@ import { svCardPostState } from './198-card-posts.js';
                 result = await _resumeNativeIntakeJob(reason, pending);
             }
             const first = result && Array.isArray(result.items) ? result.items.find(item => item && item.card_id) : null;
-            _calNativeDraftMade(state, planned ? 'plan' : 'type');   // created: no longer unsaved
+            _calNativeDraftMadeHere(state, planned ? 'plan' : 'type');   // created: no longer unsaved
             /* A new batch's description went with the posts. An existing batch's
                draft is cleared only by its own confirmed save, never here. */
-            if (descTarget === 'new') _calNativeDescClearDraft(state, descTarget);
+            if (descTarget === 'new') _calNativeDescClearDraft(state, descTarget, desc.text);
             if (_calNativePostState !== state) return;
             _calCloseNativePost(true);
             let returnTo;
@@ -5562,7 +5582,7 @@ export {
   CAL_BULK_ARCHIVE_CONCURRENCY, CAL_REORDER_GUARD_MS, COMP_LABELS, COMP_PILL_COLORS,
   _CAL_REVIEW_CFG, _calCapAiRefresh, _calCapAiToolsHtml, _calCapGenBtnHtml, _calYtGenHtml, _calYtJobDrop, _calCapGenBtnRefresh, _calCapJobsRestore, _calCapLiveCaptionOf,
   _calCardSelectClick, _calClearApprovedAfterTweaks, _calHasBeenToKasper, _calHasUnreadNotes, _calLoadCaptionPrompts,
-  _calMarkKasperSeen, _calNativeSavedRefresh, _calOpenNativePost, _calRecordApprovedAfterTweaks,
+  _calMarkKasperSeen, _calNativeSavedElsewhere, _calNativeSavedRefresh, _calOpenNativePost, _calRecordApprovedAfterTweaks,
   _calRecordKasperSeenOnPost, _calRenderNativePostChoice, _calReorderOptimistic,
   _calReviewComponentActive, _calReviewMode, _calReviewState, _calRunPooled,
   _calShowApprovedAfterTweaks, _calWireDragEdgeScroll, _calWireDragOnCard, _calWireShiftScroll,

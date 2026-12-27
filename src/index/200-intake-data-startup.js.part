@@ -28,7 +28,7 @@ import { _calResolveClientAfterDataReady } from './134-calendar-prefs-mount.js';
 import { _calCacheRead, _calCacheWrite } from './150-calendar-hydration-import.js';
 import { _calRenderBody } from './160-calendar-organize-ui.js';
 import { CAL_NATIVE_TITLE_SEPARATOR, _calNativePostState, svCalNativeSent } from './170-calendar-links-status.js';
-import { _calNativeSavedRefresh } from './180-calendar-native-post-media.js';
+import { _calNativeSavedElsewhere, _calNativeSavedRefresh } from './180-calendar-native-post-media.js';
 import { PROD_CREATED_STATUS, PROD_WRITE_EF_URL } from './210-production-state-writes.js';
 import { _isClientLink, _isIntake } from './260-production-refresh-boot.js';
 import {
@@ -992,6 +992,14 @@ import { _kasperCalCachePrune } from './305-core-kasper-shared.js';
         slot.innerHTML = _linearSavedBoxHtml();
         if (options && options.scroll) { const box = document.getElementById('linearSavedBox'); if (box && box.scrollIntoView) box.scrollIntoView({ block: 'start', behavior: 'smooth' }); }
     }
+    /* Two tabs: the one that did not press sees the saved work go too, here and in Create Post. While another tab is only
+       sending, nothing changes here. */
+    window.addEventListener('storage', e => {
+        if (e.key !== NATIVE_INTAKE_PENDING_KEY && e.key !== NATIVE_INTAKE_ARRIVED_KEY) return;
+        if (e.key === NATIVE_INTAKE_PENDING_KEY && e.newValue) return;
+        if (document.getElementById('linearSavedBox')) _linearRefreshSavedBox();
+        _calNativeSavedElsewhere(_linearIntakeArrivedIds());
+    });
     function _linearSavedSay(text) { svBusyText(document.getElementById('linearSavedStatus'), text); }
     /* The form a saved job was made from. New jobs carry it; an older job is
        rebuilt from its payload (the brief is the notes, then the asset lines). */
@@ -1038,7 +1046,8 @@ import { _kasperCalCachePrune } from './305-core-kasper-shared.js';
     }
     async function _linearSavedRestore() {
         const work = _linearSavedWork();
-        if (!work || !work.restorable) return;
+        if (!work) return _linearRefreshSavedBox();   // gone since the box was drawn: another tab
+        if (!work.restorable) return;
         try {
             if (work.kind === 'native') {
                 const requestId = _linearIntakeJobId(work.job);
@@ -1059,7 +1068,7 @@ import { _kasperCalCachePrune } from './305-core-kasper-shared.js';
     }
     async function _linearSavedSend() {
         const work = _linearSavedWork();
-        if (!work) return;
+        if (!work) return _linearRefreshSavedBox();
         _linearSavedSay('Sending…');
         document.querySelectorAll('#linearSavedBox button').forEach(button => { button.disabled = true; });
         try {
@@ -1089,7 +1098,7 @@ import { _kasperCalCachePrune } from './305-core-kasper-shared.js';
     }
     async function _linearSavedDiscard() {
         const work = _linearSavedWork();
-        if (!work) return;
+        if (!work) return _linearRefreshSavedBox();
         const what = work.surface === 'submission' ? 'submission' : 'post';
         const question = work.committed
             ? 'Discard the saved ' + what + '? It was already created in Production; discarding only stops this browser from finishing its calendar cards.'
