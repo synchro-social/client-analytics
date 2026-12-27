@@ -2,7 +2,7 @@ import { _calComponentsFor, _calIsSample, _calNormStatus, _writeUiNativeId } fro
 import { _calCommentsFor, _calCommentsForView, _calCompLinked, _calMsgAudience, _calMsgIsTweak, calClientSlug, calState } from './130-calendar-model-cache.js';
 import { _svDraftFields, _svDraftRead, _svDraftSave } from './131-core-html.js';
 import { _calStatusLabel } from './160-calendar-organize-ui.js';
-import { _calAutoResolveDestStatus, _calNotifyReviewBlock, _calReviewBlockReason } from './170-calendar-links-status.js';
+import { _calAutoResolveDestStatus, _calNotifyReviewBlock, _calReviewBlockReason, _calSmmSkipsAlfred } from './170-calendar-links-status.js';
 import { COMP_LABELS, _calHasUnreadNotes, _calReviewState, _notesMarkSeen } from './180-calendar-native-post-media.js';
 import { svFrameFeed, svFrameNotesFeed, svFrameNotesUse, svFrameTime } from './187-frame-viewer.js';
 import { svFrameCommentsInNotesOn } from './188-review-stage-switch.js';
@@ -471,7 +471,7 @@ import { svpName, svpOwnStatus, svpSetStatus } from './415-phone-edit.js';
         const out = p.status === 'Posted' || p.status === 'Scheduled' || (comp !== 'title' && svTrialRouted(p));
         if (out || _calOpenTweaksForComp(p, comp).some(x => x.id !== id)) { _svpNtMark(p, comp, c, true); svpSay('Done', 'Undo', undo); return _svpNtPaint(); }
         // The last change on this part: somebody has to say where the part goes now.
-        const first = _calResolveDestRecommend(p, comp), part = COMP_LABELS[comp].toLowerCase(), all = [first, ...['kasper', 'client'].filter(d => d !== first), 'approved'];
+        const first = _calResolveDestRecommend(p, comp), part = COMP_LABELS[comp].toLowerCase(), all = [first, ...['kasper', 'client'].filter(d => d !== first), 'approved'].flatMap(d => d === 'kasper' && _calSmmSkipsAlfred(p, 'Kasper Approval') ? ['alfred', d] : [d]);
         const go = dest => {
             const q = svpPost(pid), s = dest !== 'stay' && _calAutoResolveDestStatus(dest), block = q && s && _calReviewBlockReason(q, comp, s);
             if (!q) return;

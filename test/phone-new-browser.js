@@ -1921,6 +1921,43 @@ function ok(c, m) { if (!c) { failures.push(m); console.error('FAIL  ' + m); } e
     await S.ctx.unroute(url, hiring); await p.close();
   }
 
+  // THE NEXT STEP IS THE BIG ONE. While Alfred looks first, Kasper picked by an account manager offers Alfred; what waits to be scheduled is not green; words have a Done; Month marks the days that wait for an answer.
+  {
+    const cors = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*' }, json = (body) => ({ status: 200, contentType: 'application/json', headers: cors, body: JSON.stringify(body) }), who = { id: 'm1', name: 'Browser Staff', role: 'smm', team: null };
+    const flags = (u) => /syncview_runtime_flags\?.*alfred_review_staff/.test(decodeURIComponent(u.href)), key = '**/functions/v1/key-verify', on = async (route) => { const r = await S.flags(route.request().url()); return route.fulfill(json([...r, { key: 'alfred_review_staff', value: { all: true } }])); };
+    S.flags = (u) => decodeURIComponent(u).match(/key=in\.\(([^)]*)/)?.[1].split(',').filter((k) => k !== 'alfred_review_staff' && !/_clients$/.test(k)).map((k) => ({ key: k, value: { enabled: false } })) || [];
+    const verify = (route) => route.fulfill(json({ ok: true, role: 'smm', member: who }));
+    await S.ctx.route(flags, on); await S.ctx.route(key, verify);
+    S.setCardField('p_t1', { video_status: 'For SMM Approval', graphic_status: 'Approved', caption_status: 'Approved', title_status: 'Approved', status: 'For SMM Approval' }, 'teammate');
+    const p = await S.newPage(); p.on('pageerror', (e) => errs.push(String(e && e.message || e)));
+    await p.addInitScript(() => { localStorage.setItem('sv-phone-ui', 'new'); for (const s of [localStorage, sessionStorage]) for (const k of Object.keys(s)) { const v = s.getItem(k); if (/Browser Staff/.test(v)) s.setItem(k, v.replace(/"role":"admin"/g, '"role":"smm"')); } });
+    await p.setViewportSize({ width: 390, height: 844 }); await S.openCalendar(p); await sleep(1500);
+    const press = async (words) => { await p.locator('#svp .svp-sheet').getByText(words, { exact: true }).last().click(); await sleep(700); };
+    await p.evaluate(() => svpStatusSheet('p_t1', 'video')); await sleep(600); await press('Kasper Approval');
+    const asks = await p.evaluate(() => ['.svp-main1', '.svp-main2'].map((q) => document.querySelector('#svp .svp-sheet ' + q)?.textContent).join());
+    ok(asks === 'Send to Alfred,Send to Kasper anyway', `Alfred first: the usual step is the big button, the way past it the small one (${asks})`);
+    await press('Send to Alfred'); await sleep(900);
+    ok(S.card('p_t1').video_status === 'Alfred Review', `and it is with Alfred (${S.card('p_t1').video_status})`);
+    await p.evaluate(() => svpStatusSheet('p_t1', 'video')); await sleep(600); await press('Kasper Approval'); if (await p.locator('#svp .svp-sheet').count()) await press('Send to Kasper anyway'); else await p.getByText('Send to Kasper anyway', { exact: true }).filter({ visible: true }).click(); await sleep(1500);
+    ok(S.card('p_t1').video_status === 'Kasper Approval', `the way past it works too (${S.card('p_t1').video_status})`);
+    // Month: the day of that post has its mark, in the colour of the status, and says it.
+    await p.evaluate(() => document.querySelector('#svp [data-tab=month]').click()); await sleep(500); await p.evaluate((d) => svpMonthDay(d), S.card('p_t1').scheduled_date); await sleep(800);
+    const mark = () => p.evaluate((d) => { const b = document.querySelector(`#svp .svp-mw-day[data-d="${d}"]`); return [!!b.querySelector('s'), /waits for /.test(b.getAttribute('aria-label'))].join(); }, String(S.card('p_t1').scheduled_date).slice(0, 10));
+    const waits = await mark(); await p.evaluate(() => svpSetStatus('p_t1', 'video', 'Approved')); await sleep(1500);
+    ok(waits === 'true,true' && await mark() === 'false,false', `Month marks a day that waits for an answer, and no longer when it is given (${[waits, await mark()]})`);
+    // The caption: Done closes the page and the words are saved, as with Back.
+    await p.evaluate(() => svpText('p_t1')); await sleep(600); await p.keyboard.type(' By Done.'); await p.locator('#svp .svp-write').getByText('Done', { exact: true }).click(); await sleep(1600);
+    ok(/By Done\.$/.test(String(S.card('p_t1').caption)) && !await p.locator('#svp .svp-write').count() && /Caption saved/.test(await p.evaluate(() => document.body.innerText)), 'the caption has a Done, which saves, closes and says so');
+    // Today: a finished post without a time, days from now, is work to do and can be scheduled from its row.
+    const soon = await p.evaluate(() => _calAddDaysISO(svpIso(new Date()), 5)); S.setCardField('p_t1', { video_status: 'Approved', status: 'Approved', scheduled_date: soon }, 'teammate');
+    await p.close(); await S.ctx.unroute(flags, on); await S.ctx.unroute(key, verify);
+    const people = /rest\/v1\/clients/, real = (route) => route.fulfill(json([{ slug: S.card('p_t1').client, display_name: 'Fixture Client', active: true, kind: 'client' }]));      // Today leaves a test client out
+    await S.ctx.route(people, real); const t = await at(390, 844, 'new'); await t.evaluate(() => svpGo('today')); await sleep(3500);
+    const row = await t.evaluate(() => { const r = [...document.querySelectorAll('#svp .svp-tr')].find((n) => /Not scheduled/.test(n.innerText)); return r ? [!/approved/.test(r.querySelector('.svp-tag').getAttribute('style')), r.querySelector('[data-act]')?.dataset.act].join() : 'no row'; });
+    ok(row === 'true,schedule', `Today: not scheduled is not in the green of Approved, and Schedule is offered days before too (${row})`);
+    await t.close(); await S.ctx.unroute(people, real);
+  }
+
   // An upright phone with its keyboard open is low but not wide: the statuses of an opened post stay whole, one under the other. And a change of a thumbnail goes to the designer, not the editor.
   {
     const p = await at(390, 380, 'new');

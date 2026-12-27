@@ -818,7 +818,9 @@ import { svWhoHtml, svWhoName, svWhoNobody, svWhoPaint, svWhoStarted, svWhoWaits
     function _calIsAlfredBlock(reason) { return String(reason || '').indexOf(CAL_ALFRED_FIRST) === 0; }
     /* The one box every "Alfred first" refusal shows: the warning stays, with a way past it. `retry` runs the action
        again once the card is allowed, so the SMM does not have to press it twice. */
-    function _calOfferKasperAnyway(post, retry) {
+    function _calOfferKasperAnyway(post, retry, alfred) {
+        // The new phone interface puts the usual step first (415): alfred sends it to Alfred instead.
+        if (alfred && window.svpTell?.('alfred', { post, alfred, kasper: () => { _calAlfredSkipOk[post.id] = Date.now() + 2 * 60 * 1000; retry(); } })) return;
         showConfirm('Alfred reviews this first',
             'Kasper usually gets this after Alfred approves it. If this one cannot wait, for example you already fixed what Alfred asked for, you can send it to Kasper now.',
             () => {
@@ -827,8 +829,8 @@ import { svWhoHtml, svWhoName, svWhoNobody, svWhoPaint, svWhoStarted, svWhoWaits
             }, 'Send to Kasper anyway');
     }
     /* showNotify for a review refusal, except the Alfred one, which offers the way past it. */
-    function _calNotifyReviewBlock(post, reason, retry, tail) {
-        if (_calIsAlfredBlock(reason) && typeof retry === 'function') { _calOfferKasperAnyway(post, retry); return; }
+    function _calNotifyReviewBlock(post, reason, retry, tail, alfred) {
+        if (_calIsAlfredBlock(reason) && typeof retry === 'function') { _calOfferKasperAnyway(post, retry, alfred); return; }
         showNotify('Nothing to review yet', reason + (tail || ''));
     }
     const CAL_COMP_LABEL = { video: 'Video', graphic: 'Thumbnail', caption: 'Caption', title: 'Title' };
@@ -878,6 +880,7 @@ import { svWhoHtml, svWhoName, svWhoNobody, svWhoPaint, svWhoStarted, svWhoWaits
        the route is going BEFORE it resolves anything. */
     function _calAutoResolveDestStatus(dest) {
         return (dest === 'kasper') ? 'Kasper Approval'
+             : (dest === 'alfred') ? 'Alfred Review'
              : (dest === 'approved') ? 'Approved'
              : 'Client Approval';
     }

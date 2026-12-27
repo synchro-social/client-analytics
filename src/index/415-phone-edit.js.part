@@ -1,14 +1,14 @@
 import { CAL_STATUSES, CAL_TITLE_STATUSES, _calIsSample, _calNormStatus } from './120-calendar-flags-write-repair.js';
 import { _calAltCapPlatKey, _calCompLinked, _calPendingEdits, _calSaveInFlight, calClientSlug, calState } from './130-calendar-model-cache.js';
 import { _calMovePostToDate, _calRenderBody, _calStatusLabel, _calVideoIsBots } from './160-calendar-organize-ui.js';
-import { CAL_NOT_FOR_SAMPLES, _calConflicts, _calFlushCardSave, _calIsAlfredBlock, _calNoteEditBase, _calOnFieldBlur, _calOnFieldInput, _calReviewBlockReason, _calSampleAsk, _calStageStatuses, _calStatusPick, _calUnsentFields } from './170-calendar-links-status.js';
+import { CAL_NOT_FOR_SAMPLES, _calConflicts, _calFlushCardSave, _calIsAlfredBlock, _calNoteEditBase, _calOfferKasperAnyway, _calOnFieldBlur, _calOnFieldInput, _calReviewBlockReason, _calSampleAsk, _calSmmSkipsAlfred, _calStageStatuses, _calStatusPick, _calUnsentFields } from './170-calendar-links-status.js';
 import { COMP_LABELS } from './180-calendar-native-post-media.js';
 import { svAlfredStatusList, svCalSamplesOn } from './188-review-stage-switch.js';
 import { TRL_ERRORS, TRL_STATUS_REVIEW, _trlFind, _trlFollowed, _trlInherits, _trlPartWord, _trlShape, _trlStatusPickOn, _trlStatusWords, _trlTextPut, _trlTextState, svTrialOffCalendar, svTrialPartPick, svTrialRouted, svTrialVersionsCarryStatus } from './189-trial-reels-card.js';
 import { svTweakKeep, svTweakWords } from './199-ask-tweak.js';
 import { svWhoName, svWhoWaits } from './199-who-has-it.js';
 import { _isClientLink } from './260-production-refresh-boot.js';
-import { SVP_MON, svpAll, svpAt, svpEsc, svpFogOn, svpIcon, svpIso, svpOn, svpOne, svpPage, svpPost, svpSay, svpSheet, svpSkin, svpWhen } from './410-phone-base.js';
+import { SVP_MON, svpAll, svpAsk, svpAt, svpEsc, svpFogOn, svpIcon, svpIso, svpOn, svpOne, svpPage, svpPost, svpSay, svpSheet, svpSkin, svpWhen } from './410-phone-base.js';
 import { svpUrl } from './412-phone-player.js';
 import { svpAskSend, svpBackOn, svpBefore, svpClash, svpFix, svpHearSave, svpInLine, svpKeepEdit, svpKeepNow, svpLanded, svpLetGo, svpMade, svpOf, svpStart, svpStay, svpStillNot, svpTrouble, svpTurn, svpUndoRefused, svpUnsaved, svpVerKey, svpVersionSave, svpWish, svpWrittenDown } from './413-phone-unsaved.js';
 import { svpWriteBar } from './417-phone-words.js';
@@ -104,9 +104,12 @@ import { svpRvKept } from './460-phone-kasper.js';
     }
     // Somebody made it a sample while its caption was on show here: a sample has none, so nothing of it is saved. That is said.
     const _svpNoCaption = (p, comp) => comp === 'caption' && _calIsSample(p) && (svpSay('Someone made this a sample, so that was not saved', '', null, 5000), true);
+    // Kasper picked while Alfred looks first (170): the usual step is the big button, the way past it the small one.
+    window.svpHear.push((kind, d) => { if (kind !== 'alfred') return false; svpAsk({ title: 'Alfred reviews this first', text: 'Kasper gets it after Alfred approves it.', yes: 'Send to Alfred', no: 'Send to Kasper anyway', post: d.post, act: d.alfred, or: d.kasper }); return true; });
     async function svpSetStatus(pid, comp, status) {
         const p = svpPost(pid), key = comp + '_status';
         if (!p || _svpNoCaption(p, comp)) return;
+        if (_calSmmSkipsAlfred(p, status)) return _calOfferKasperAnyway(p, () => svpSetStatus(pid, comp, status), _calNormStatus(p[key]) !== 'Alfred Review' && (() => svpSetStatus(pid, comp, 'Alfred Review')));
         const stays = _calNormStatus(p[key]) === status && svpStay(pid, { [key]: status });      // an older choice that still waits is given up
         // The post says In Progress already: only its task moves (170 _calStartWaiting, which says it when that fails).
         if (status === 'In Progress' && svWhoWaits(p, comp)) { const off = navigator.onLine === false; if (off || svpUnsaved(pid)?.edits[comp + '_start']) { svpKeepEdit(pid, ...svpStart([comp])); return off ? svpLanded(pid) : svpFix(pid); } svpSay(`${COMP_LABELS[comp]}: ${_calStatusLabel(status)}`); return _calStatusPick(pid, status, comp); }
@@ -216,6 +219,8 @@ import { svpRvKept } from './460-phone-kasper.js';
 
     /* ---- words: opens large, saves by itself ---- */
     // words: what the box opens with instead (a link that was no link, to put right).
+    // Words save themselves; this says so to somebody who looks for a button. It closes the page, as Back does.
+    const SVP_DONE = _isClientLink ? '' : '<button type="button" class="svp-okay" data-svp="back">Done</button>';
     function svpText(pid, fld = 'caption', at = null, words = null) {
         const p = svpPost(pid);
         if (!p) return;
@@ -245,7 +250,7 @@ import { svpRvKept } from './460-phone-kasper.js';
             if (el.value === seen) { const [a, b] = [el.selectionStart, el.selectionEnd]; el.value = now; el.setSelectionRange(a, b); start = now; typed = false; state.textContent = 'Someone else just changed it'; }
             if (el.value === now) seen = now;
         };
-        return svpPage({ label: SVP_FIELD[fld], title: SVP_FIELD[fld], from: 'up', cls: 'svp-write', html: `<div class="svp-fog"></div><div class="svp-kept" hidden></div><textarea ${long ? '' : 'rows="1" enterkeyhint="done" '}placeholder="${link ? 'Paste the link' : long ? 'Write the caption' : 'Write it here'}"${link ? ' inputmode="url" autocapitalize="off" autocorrect="off" spellcheck="false"' : ''} aria-label="${SVP_FIELD[fld]}"></textarea>`,
+        return svpPage({ label: SVP_FIELD[fld], title: SVP_FIELD[fld], from: 'up', cls: 'svp-write', right: SVP_DONE, html: `<div class="svp-fog"></div><div class="svp-kept" hidden></div><textarea ${long ? '' : 'rows="1" enterkeyhint="done" '}placeholder="${link ? 'Paste the link' : long ? 'Write the caption' : 'Write it here'}"${link ? ' inputmode="url" autocapitalize="off" autocorrect="off" spellcheck="false"' : ''} aria-label="${SVP_FIELD[fld]}"></textarea>`,
             onClose() { gone = true; clearTimeout(timer); foot?.end(); off?.(); if (_svpBoxNew === fresh) _svpBoxNew = null; done(); },
             wire(page, layer) {
                 svpFogOn(page, p);
@@ -296,7 +301,7 @@ import { svpRvKept } from './460-phone-kasper.js';
         // Typed words are kept in this tab until the page closes; from then on they are kept like every other change (413).
         const keep = () => _trlTextPut(st.key, el.value.trim() === start ? null : { base: st.base, words: el.value.trim(), at: Date.now() });
         const save = (words, was, back) => svpVersionSave(pid, k, words, was).then(ok => { if (ok) back ? svpSay(words ? 'Your old words are back' : 'Undone') : svpSay(name + ' saved' + svpOf(pid), 'Undo', svpBackOn(client, pid, () => save(was, words, true))); });
-        svpPage({ label: name, title: name, from: 'up', cls: 'svp-write', html: `<div class="svp-fog"></div><textarea placeholder="${uses ? svpEsc('Uses this one until you write its own: ' + uses.slice(0, 200)) : 'Write it here'}" aria-label="${svpEsc(name)}"></textarea>`,
+        svpPage({ label: name, title: name, from: 'up', cls: 'svp-write', right: SVP_DONE, html: `<div class="svp-fog"></div><textarea placeholder="${uses ? svpEsc('Uses this one until you write its own: ' + uses.slice(0, 200)) : 'Write it here'}" aria-label="${svpEsc(name)}"></textarea>`,
             wire(page) { svpFogOn(page, p); el = svpOne('textarea', page); el.value = st.words ?? start; el.focus({ preventScroll: true }); el.oninput = keep;
                 if (fld === 'caption') foot = svpWriteBar(page, el, { pid: String(pid), letter, take(w) { el.value = start = st.base = w; _trlTextPut(st.key, null); } }); },
             onClose() {
