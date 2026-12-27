@@ -3628,7 +3628,7 @@ import { svWhoHtml, svWhoName, svWhoNobody, svWhoPaint, svWhoStarted, svWhoWaits
         const kept = _calUnsentKeys[pid]?.vals || {};
         const unsure = same.filter(f => failedBefore.includes(f) && (_CAL_ROLLBACK_FIELDS.includes(f) || (CAL_TEXT_FIELDS.includes(f) && f in kept)));
         // Text and the platform label are one choice, including on removal.
-        const fields = (real.includes('caption_alt') ? real.concat('caption_alt_platform') : real).concat(unsure);
+        const fields = real.concat(unsure, real.concat(unsure).includes('caption_alt') ? 'caption_alt_platform' : []);
         // A blank component means In Progress unless all three are blank,
         // when the legacy overall supplies the value. Use the card's own
         // display rule for both sides. No extra request or broader text read.
@@ -3636,7 +3636,8 @@ import { svWhoHtml, svWhoName, svWhoNobody, svWhoPaint, svWhoStarted, svWhoWaits
         const checkStatus = real.some(f => statusFields.includes(f)) && _calDesktopEditing();
         if (checkStatus) fields.push(...statusFields.filter(f => !fields.includes(f)));
         const fresh = fields.length ? await _calFreshFields(slug, pid, fields) : null;
-        unsure.forEach(f => { if (!fresh || (CAL_TEXT_FIELDS.includes(f) ? says(f, fresh[f]) === says(f, kept[f]) : svTypedMine('cal', slug, pid, f, fresh[f]))) same.splice(same.indexOf(f), 1); });
+        const landed = f => says(f, fresh[f]) === says(f, kept[f]) && (f !== 'caption_alt' || !('caption_alt_platform' in kept) || (fresh.caption_alt_platform || '') === (kept.caption_alt_platform || ''));
+        unsure.forEach(f => { if (!fresh || (CAL_TEXT_FIELDS.includes(f) ? landed(f) : svTypedMine('cal', slug, pid, f, fresh[f]))) same.splice(same.indexOf(f), 1); });
         let both = false;
         const held = [], shown = fresh && checkStatus && statusFields.every(f => f in fresh)
             ? _calMigratePostShape({ ...fresh }, { statusesOnly: true }) : null;

@@ -18,7 +18,7 @@
 - **Also known and left:** a later save that goes through clears "Save failed" even when words from an earlier refused save are still
   unsaved, so the next read can still take those. And when the answer to a status is lost, the repeat is a new request, not the same one.
 - **Found in review:** within 90 seconds of another save on the card, the page compared the unsaved words with its own copy, took them
-  for saved, and Retry then sent the whole card. It compares with the server's row now (case 7 of the new test). The other caption and its network now count as one: theirs is never replaced without asking (case 8).
+  for saved, and Retry then sent the whole card. It compares with the server's row now (case 7 of the new test). The other caption and its network now count as one: theirs is never replaced without asking (cases 8 and 9).
 - Page only: no server function and no database change. It touches how cards are saved.
 - Guards: `test/failed-save-stays-in-order-browser.js` (new), case 23 in `test/review-stage-kasper-press-kept-browser.js`, a new part in
   `test/kasper-never-lose-decision.js`. All three fail on the version before. Undo: revert the merge.

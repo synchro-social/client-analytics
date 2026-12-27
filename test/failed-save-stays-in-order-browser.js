@@ -10,6 +10,7 @@
  * 6. A caption that did not save and is typed back to what it was: the mark goes, and nothing is sent.
  * 7. As 3, just after another change on that card did save.
  * 8. The network of the other caption did not save, and the teammate picked another one: Retry asks.
+ * 9. The same, and the first network is picked again: nothing goes over the teammate's.
  */
 const { createEnv, sleep } = require('../docs/syncview-design/tests/lost-work-lib');
 const failures = [];
@@ -151,9 +152,20 @@ const CASES = {
     check(!(await view(page)).failed, '8: once asked, no Retry is left beside the question to go around it');
     return S;
   },
+  async 9() {
+    const S = await createEnv(); S.setCardField('p_t1', { caption_alt: 'The other caption.', caption_alt_platform: 'linkedin' }, 'mate');
+    const page = await S.newPage(); await S.openCalendar(page);
+    await page.click(CARD + '[data-captab="alt"]'); await sleep(300);
+    S.behave['cal-upsert'] = { mode: 'http', status: 500, commit: false, times: 1 };
+    await page.evaluate(() => _calCapPlatPick('p_t1', 'tiktok', 'change')); await sleep(2500);
+    S.setCardField('p_t1', { caption_alt_platform: 'youtube' }, 'mate');   // not read here yet
+    await page.evaluate(() => _calCapPlatPick('p_t1', 'linkedin', 'change')); await sleep(3000);
+    check(S.card('p_t1').caption_alt_platform === 'youtube', '9: the first network picked again does not go over theirs (' + S.card('p_t1').caption_alt_platform + ')');
+    return S;
+  },
 };
 (async () => {
-  await Promise.all(['1 2', '3 4 samples', '5 6 7 8'].map(async lane => {
+  await Promise.all(['1 2', '3 4 samples', '5 6 7 8 9'].map(async lane => {
     for (const n of lane.split(' ')) {
       if (ONLY && !ONLY.test(n)) continue;
       try { const S = await CASES[n](); if (S) await S.close(); } catch (e) { check(false, n + ' threw ' + String(e && e.message || e).split('\n')[0]); }
