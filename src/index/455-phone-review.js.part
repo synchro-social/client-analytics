@@ -403,9 +403,10 @@ import { svpName } from './415-phone-edit.js';
                 again: () => { if (S.cur === card && S.part === 'video' && !card.player.playing) card.player.toggle(film(id)); },
                 send: (text, extra) => answer(id, k, 'chg', () => o.change(id, k, text, extra)) }));
         }
+        // Only an answer has to wait until the post was seen (calm). Asking for a change opens a box that sends nothing, so it is ready before that.
         el.addEventListener('click', e => {
             const r = e.target.closest('[data-r]')?.dataset.r, tab = e.target.closest('[data-p]'), c = S.cur;
-            if (!c || S.drag || svpReal(e) && performance.now() < (e.target.closest('.svp-pair button') ? Math.max(S.quiet, S.calm) : S.quiet)) return;
+            if (!c || S.drag || svpReal(e) && performance.now() < (r !== 'no' && e.target.closest('.svp-pair button') ? Math.max(S.quiet, S.calm) : S.quiet)) return;
             if (tab) return show(tab.dataset.p);
             S.had = Object.assign({}, c.saw);
             if (r === 'yes') yes(); else if (r === 'no') no(); else if (r === 'next') next(); else if (r === 'skip') { if (o.stay) me.close(); else next(true); } else if (r === 'more') o.more(c.id, S.part); else if (r === 'notes') o.notes(c.id, S.part);

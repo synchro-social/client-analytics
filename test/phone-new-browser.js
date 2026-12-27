@@ -720,6 +720,12 @@ function ok(c, m) { if (!c) { failures.push(m); console.error('FAIL  ' + m); } e
     ok(rv.mid[0] < -60 && rv.mid[2] === 'Post 2' && Math.abs(rv.mid[1] - rv.mid[0] - rv.mid[3] - 4) < 2, `the next post is there under the finger (${JSON.stringify(rv.mid)})`);
     ok(rv.two === 'rv3' && rv.cards === 1, `two quick pushes go two posts on (${rv.two}, ${rv.cards})`);
     ok(rv.on.join() === 'rv3,graphic', `on: the part that still waits comes first (${rv.on})`);
+    // A post that just came: Approve waits until it was seen, a tap on the other button opens its box at once.
+    await p5.evaluate(() => { __rv.go('rv4', 'graphic'); }); await sleep(450);
+    const ask = await p5.evaluate(() => { const r = document.querySelector('#svp .svp-rvc:not([inert]) [data-r=no]').getBoundingClientRect(); __rv.next(false); __rv.go('rv4', 'graphic'); return [r.left + r.width / 2, r.top + r.height / 2]; });
+    await sleep(430); await p5.mouse.click(...ask); await sleep(400);
+    ok(await p5.evaluate(() => !!document.querySelector('#svp .svp-askc')), 'a change can be asked for as soon as the post is there');
+    await p5.goBack(); await sleep(500);
     await p5.evaluate(() => { __rv.ask(); }); await p5.setViewportSize({ width: 390, height: 360 }); await sleep(500);
     const box = await p5.evaluate(() => document.querySelector('#svp .svp-askc textarea').offsetWidth); await p5.setViewportSize({ width: 390, height: 844 });
     ok(box > 300, `the box for a change stays wide above a keyboard (${box})`);
