@@ -50,7 +50,7 @@ import {
 import {
   alreadyOut, alreadyOutBody, CARD_FIELDS, cardIsSample, cardPosts, cardRef, cardSlug, cardTries, CHANGED_FIELDS, changedCards, failedCards, FAILED_DAYS, letGo, moveBack, moveToScheduled, networksOf, noteMoved, noteSeen, rowNets, SAMPLE_BODY,
 } from "../_shared/card-upload.mjs";
-import { looseFailed, LOOSE_DAYS, sayNoAnswer, worthAsking } from "../_shared/posts-told.mjs";
+import { looseFailed, LOOSE_DAYS, sayNoAnswer, unansweredFilter, worthAsking } from "../_shared/posts-told.mjs";
 import { createPost, findPost, wantsFind } from "../_shared/pfm-once.mjs";
 import { settleTiktokInTable } from "../_shared/tiktok-settle.mjs";
 import { refreshCandidates as tiktokCandidates } from "../_shared/tiktok-queue.mjs";
@@ -318,14 +318,14 @@ Deno.serve(withStaffPass(async (req) => {
 
     if (action === "failed_cards") {
       const now = Date.now(), since = new Date(now - CARD_POSTS_DAYS * 86400000).toISOString(), due = now - FAILED_DAYS * 86400000;
-      // Failed, or due and still without an answer.
-      const open = "status.in.(queued,uploading,processing,scheduled)", over = `and(${open},scheduled_for.is.null),and(${open},scheduled_for.lte.${new Date(now).toISOString()})`;
+      // Failed, or due and still without an answer, on any of the post's networks.
+      const parts = ["options->facebook", "options->networks->youtube", "options->networks->linkedin"];
       const QUEUES = [
-        ["instagram_uploads", "options", "status.eq.failed,options->facebook->>status.eq.failed,options->networks->youtube->>status.eq.failed,options->networks->linkedin->>status.eq.failed"],
-        ["tiktok_uploads", "options_json", "status.eq.failed"],
+        ["instagram_uploads", "options", ["status", ...parts.map((p) => p + "->>status")].map((s) => s + ".eq.failed").join(",") + "," + unansweredFilter(now, parts)],
+        ["tiktok_uploads", "options_json", "status.eq.failed," + unansweredFilter(now)],
       ];
       const failed = (await Promise.all(QUEUES.map(async ([table, key, which]) => {
-        const { data, error } = await db.from(table).select("*").not(`${key}->>card_id`, "is", null).or(which + "," + over)
+        const { data, error } = await db.from(table).select("*").not(`${key}->>card_id`, "is", null).or(which)
           .gte("created_at", since).order("created_at", { ascending: false }).limit(300);
         if (error) throw error;
         return (data || []).filter((r: any) => Math.max(Date.parse(r.scheduled_for) || 0, Date.parse(r.created_at) || 0) > due);

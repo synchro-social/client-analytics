@@ -1,4 +1,5 @@
 'use strict';
+require('../../../test/helpers/closed-browser');
 /* entry-links-boot-browser.js -- every signed-out special entry link must reach
  * its own screen, in a real browser, fully offline.
  *

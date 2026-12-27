@@ -2,6 +2,8 @@
   "format": "explicit-test-suite-routing-v1",
   "scope": "Unit CI plus separately required isolated/private-input preparation profiles; deferred is NOT_RUN, never PASS",
   "unit": [
+    "closed-browser.js",
+    "tab-form-copies.js",
     "frame-notes.js",
     "function-region.js",
     "note-reactions.js",
@@ -2432,6 +2434,14 @@
       "required_for_release": true,
       "required_inputs": "Installed repository Playwright and Chromium; every backend call answered locally, fictional test client and cards, no hosted credentials. Undo of several posts at once, pressed without internet or while the save it undoes is lost on the way, leaves the posts as they were before the change, on the server and on screen.",
       "reproduce": "node test/pick-several-undo-bad-line-browser.js (after repository Playwright/Chromium setup)",
+      "ci": "representative"
+    },
+    {
+      "file": "clients-address-and-counts-browser.js",
+      "route": "isolated_browser",
+      "required_for_release": true,
+      "required_inputs": "Installed repository Playwright and Chromium; every backend call answered locally, invented people and clients, no hosted credentials. A client profile keeps its own address through refresh, Back and Forward; the All clients list opens under its button; Clients and Post count today's clients; Onboarding shows one title.",
+      "reproduce": "node test/clients-address-and-counts-browser.js (after repository Playwright/Chromium setup)",
       "ci": "representative"
     },
     {

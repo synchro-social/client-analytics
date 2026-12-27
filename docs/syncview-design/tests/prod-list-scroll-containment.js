@@ -1,4 +1,5 @@
 'use strict';
+require('../../../test/helpers/closed-browser');
 /*
  * Production list scroll containment — measured proof.
  *

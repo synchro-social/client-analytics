@@ -1,4 +1,5 @@
 'use strict';
+require('../../../test/helpers/closed-browser');
 /* calendar-prod-button-icons-browser.js -- the two Production buttons in a
  * Calendar card's pile (video work item, thumbnail work item) each carry their
  * own icon and tooltip, fully offline, on fictional data.

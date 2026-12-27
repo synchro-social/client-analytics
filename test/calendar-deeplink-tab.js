@@ -104,8 +104,22 @@ ${grabFunc('_calGetPins')}
 ${grabFunc('_calSavePins')}
 ${grabFunc('_calSetClient')}
 ${grabFunc('_calOpenClientTab')}
+// Stopped clients: the names of the archived ones, as the clients table answers. A gate holds the answer back.
+let stopped = {}, asks = 0, gate = null;
+const CAL_SUPABASE_URL = 'https://db.test', CAL_SUPABASE_ANON_KEY = 'k';
+const WL_CLIENT_CANONICAL = new Map();
+async function fetch(url) {
+  asks++;
+  if (gate) await gate;
+  if (stopped === 'down') throw new Error('offline');
+  if (!/active=eq\\.false/.test(url) || !/kind=eq\\.client/.test(url)) throw new Error('asked for the wrong clients: ' + url);
+  const slug = decodeURIComponent(url.match(/slug=eq\\.([^&]+)/)[1]);
+  return { ok: true, json: async () => stopped[slug] ? [{ slug, display_name: stopped[slug] }] : [] };
+}
+${grabFunc('_calLearnStoppedClient').replace(/^function/, 'async function')}
 ${grabFunc('_calResolvePendingDeepLink')}
 return {
+  set stopped(v){ stopped = v; }, get asks(){ return asks; }, set asks(v){ asks = v; }, set gate(v){ gate = v; }, get WL(){ return WL_CLIENT_NAMES; },
   _store, CAL_PINS_KEY, calls, notices,
   _calGetPins, _calSavePins, _calSetClient, _calOpenClientTab, _calResolvePendingDeepLink,
   get calState(){ return calState; },
@@ -132,8 +146,10 @@ function reset() {
   m.calls.renderShell = 0;
   m.calls.teardown = 0;
   m.calls.hideToast = 0;
+  m.stopped = {}; m.asks = 0; m.gate = null; m.notices.length = 0;
 }
 
+(async () => {
 console.log('— _calOpenClientTab pins AND switches to the client —');
 reset();
 m._calOpenClientTab('Jenna Phillips Ballard');
@@ -165,7 +181,7 @@ reset();
 m._calSavePins(['Baya Voce']);              // user had Baya open last
 m.pending = { slug: 'jennaphillipsballard', cardId: null };
 m.WL = ['Baya Voce', 'Jessica Winterstern', 'Morgan Burton', 'Jenna Phillips Ballard']; // sheet merged
-m._calResolvePendingDeepLink();
+await m._calResolvePendingDeepLink();
 ok(m.calState.client === 'Jenna Phillips Ballard', 'switches to the deep-linked client');
 ok(m._calGetPins()[0] === 'Jenna Phillips Ballard', 'and opens it as a tab');
 ok(m.calls.renderShell === 1, 'deferred deep link restores More and Sheet actions');
@@ -175,7 +191,7 @@ console.log('\n— Boot race: a card deep link carries the cardId into the focus
 reset();
 m.pending = { slug: 'jennaphillipsballard', cardId: 'p_abc123' };
 m.WL = ['Baya Voce', 'Jenna Phillips Ballard'];
-m._calResolvePendingDeepLink();
+await m._calResolvePendingDeepLink();
 ok(m.focus && m.focus.client === 'Jenna Phillips Ballard' && m.focus.cardId === 'p_abc123',
    'focus request set so the card scrolls into view after load');
 // Codex review, item 176 PR: the deferred pin's own "Opening linked card…"
@@ -191,7 +207,7 @@ m._calSavePins(['Baya Voce']);
 m.calState.client = null;                   // loader is showing, no client yet
 m.pending = { slug: 'whoisthis', cardId: null };
 // WL stays seed-only → slug never resolves
-m._calResolvePendingDeepLink();
+await m._calResolvePendingDeepLink();
 ok(m.calState.client === 'Baya Voce', 'falls back to the first pinned client');
 ok(m.calls.renderShell === 1, 'fallback uses the same complete toolbar activation path');
 ok(m.calls.loadCalendarPosts === 1, 'and loads it (no stuck loader)');
@@ -200,7 +216,7 @@ console.log('\n— Codex review, item 176 PR: an unresolvable slug\'s card link 
 reset();
 m.calState.client = null;
 m.pending = { slug: 'whoisthis', cardId: 'p_xyz' };  // this time the link had a card
-m._calResolvePendingDeepLink();
+await m._calResolvePendingDeepLink();
 ok(m.calls.hideToast === 1,
    'the "Calendar link not opened" notice does not have to share the screen with a toast still claiming the card is opening');
 
@@ -211,7 +227,7 @@ m.pending = { slug: 'whoisthis', cardId: 'p_gone' };  // a card link, this time 
                                                        // even reaches the WL lookup below, so the
                                                        // slug need not resolve to anything real
 m.nav = 'home';                             // user left the calendar
-m._calResolvePendingDeepLink();
+await m._calResolvePendingDeepLink();
 ok(m.calState.client === null, 'active client untouched');
 ok(m.calls.loadCalendarPosts === 0 && m.calls.renderBody === 0, 'no calendar work done');
 ok(m.pending === null, 'pending deep link still cleared (no leak)');
@@ -221,5 +237,56 @@ ok(m.pending === null, 'pending deep link still cleared (no leak)');
 ok(m.calls.hideToast === 1,
    'the pending-link toast does not follow the reader off the calendar');
 
+console.log('\n— A stopped, archived client still opens at their address —');
+reset();
+m.WL = ['Ada Stone', 'Bea Field'];
+m._calSavePins(['Ada Stone']);
+m.pending = { slug: 'gonebefore', cardId: 'p_old' };
+m.stopped = { gonebefore: 'Gone Before' };
+await m._calResolvePendingDeepLink();
+ok(m.calState.client === 'Gone Before' && m.notices.length === 0, 'their calendar opens, with no "not opened" message');
+ok(m.focus && m.focus.cardId === 'p_old', 'on the card the link named');
+ok(m.pending === null && m.asks === 1, 'asked once, and nothing left pending');
+
+console.log('\n— A client on the list is never looked up; an unknown one is, once, and is then told —');
+reset();
+m.WL = ['Ada Stone', 'Bea Field'];
+m.pending = { slug: 'adastone', cardId: null };
+await m._calResolvePendingDeepLink();
+ok(m.asks === 0 && m.calState.client === 'Ada Stone', 'a current client opens without an extra question');
+reset();
+m.WL = ['Ada Stone', 'Bea Field'];
+m.pending = { slug: 'whoisthis', cardId: null };
+await m._calResolvePendingDeepLink();
+ok(m.asks === 1 && m.notices.length === 1, 'an unknown address is still said out loud');
+reset();
+m.WL = ['Ada Stone', 'Bea Field'];
+m.pending = { slug: 'gonebefore', cardId: null };
+m.stopped = 'down';
+await m._calResolvePendingDeepLink();
+ok(m.notices.length === 1 && m.pending === null, 'and so is one the server could not answer for: no stuck loader');
+
+console.log('\n— One client never opens as another —');
+reset();
+m.WL = ['Ada Stone', 'Bea Field'];
+m.pending = { slug: 'gonebefore', cardId: null };
+m.stopped = { gonebefore: 'Somebody Else' };
+await m._calResolvePendingDeepLink();
+ok(m.calState.client !== 'Somebody Else' && m.notices.length === 1, 'a name that does not spell the address is not used');
+
+console.log('\n— Another client chosen while the question is out: the answer changes nothing —');
+reset();
+m.WL = ['Ada Stone', 'Bea Field'];
+let open; m.gate = new Promise(r => { open = r; });
+m.pending = { slug: 'gonebefore', cardId: null };
+m.stopped = { gonebefore: 'Gone Before' };
+const waiting = m._calResolvePendingDeepLink();
+await m._calResolvePendingDeepLink();
+ok(m.asks === 1, 'a second call while waiting does not ask again');
+m._calOpenClientTab('Bea Field');
+open(); await waiting;
+ok(m.calState.client === 'Bea Field' && m.notices.length === 0, 'the person stays where they went');
+
 console.log('\n' + (fail === 0 ? 'OVERALL: PASS' : 'OVERALL: FAIL (' + fail + ' failed)'));
 process.exit(fail === 0 ? 0 : 1);
+})().catch(e => { console.error(e); process.exit(1); });

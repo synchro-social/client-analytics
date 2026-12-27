@@ -1,4 +1,5 @@
 'use strict';
+require('../../../test/helpers/closed-browser');
 
 /*
  * SHARED BOOT + MOCK RIG for the two Workload workday-calendar browser suites

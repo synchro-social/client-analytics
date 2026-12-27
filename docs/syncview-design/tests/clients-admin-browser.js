@@ -1,4 +1,5 @@
 'use strict';
+require('../../../test/helpers/closed-browser');
 /* clients-admin-browser.js -- Kasper › More › Clients (admin), in a real
  * browser, fully offline. The layout is the owner's pick of 2026-10-07
  * (direction A "Dossier", docs/syncview-design/mockups/clients-redesign).
@@ -269,8 +270,13 @@ const measure = page => page.evaluate(() => {
       await p.click('#caAllBtn');
       const listed = await p.$$eval('#caDrop .ca-row', x => x.length);
       if (listed !== 2) failures.push(`${label}: All clients listed ${listed}, expected the 2 active ones`);
-      const off = await p.evaluate(() => { const mid = e => { const r = e.getBoundingClientRect(); return r.left + r.width / 2; }; return mid(document.getElementById('caDrop')) - mid(document.querySelector('.ca-head')); });
-      if (!phone && Math.abs(off) > 2) failures.push(`${label}: the All clients list opens ${Math.round(off)} px beside the middle, away from its button`);
+      // Under its own button (the owner's pick of 26 Dec 2026), or against the edge of the page when there is no room for that.
+      const off = await p.evaluate(() => {
+        const [drop, btn, head] = ['caDrop', 'caAllBtn', 'caHead'].map(id => document.getElementById(id).getBoundingClientRect());
+        const atEdge = Math.abs(drop.left - head.left) <= 2 || Math.abs(drop.right - head.right) <= 2;
+        return drop.left < head.left - 2 || drop.right > head.right + 2 ? 999 : atEdge && drop.left <= btn.left && drop.right >= btn.right ? 0 : (drop.left + drop.right - btn.left - btn.right) / 2;
+      });
+      if (!phone && Math.abs(off) > 2) failures.push(`${label}: the All clients list opens ${Math.round(off)} px away from its button`);
       await p.click('#caDrop .ca-link');
       const withArchived = await p.$$eval('#caDrop .ca-row', x => x.length);
       if (withArchived !== 3) failures.push(`${label}: "Show archived" did not reveal the archived client`);

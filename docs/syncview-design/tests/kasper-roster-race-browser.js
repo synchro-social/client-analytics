@@ -1,4 +1,5 @@
 'use strict';
+require('../../../test/helpers/closed-browser');
 /* kasper-roster-race-browser.js -- Kasper's review queue and a slow client list,
  * in a real browser, fully offline.
  *

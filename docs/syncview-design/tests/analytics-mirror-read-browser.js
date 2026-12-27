@@ -1,4 +1,5 @@
 'use strict';
+require('../../../test/helpers/closed-browser');
 /* analytics-mirror-read-browser.js -- Analytics Phase 2 on a client link,
  * fully offline (docs/plans/2026-09-24-sheets-to-supabase.md).
  *

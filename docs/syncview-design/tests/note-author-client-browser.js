@@ -1,4 +1,5 @@
 'use strict';
+require('../../../test/helpers/closed-browser');
 /* note-author-client-browser.js -- a client never sees who on the team wrote a
  * note (Notes Step 2, "who wrote it").
  *

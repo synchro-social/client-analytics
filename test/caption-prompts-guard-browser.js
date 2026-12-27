@@ -1,4 +1,5 @@
 'use strict';
+require('./helpers/closed-browser');
 /*
  * n8n exit, PR 3: Caption Prompts.
  *

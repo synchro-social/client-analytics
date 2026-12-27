@@ -35,6 +35,10 @@ const same = (a, b, m) => { assert.deepEqual(a, b, m); checks++; };
   same([said.status, said.options.facebook.status, said.options.networks.youtube.status, said.options.networks.linkedin.status], ['posted', 'failed', 'posted', 'failed'], 'each network by itself');
   ok(mixed.options.facebook.status === 'processing', 'and the row that is kept is not changed');
 
+  // What the database is asked for: every network, not only the first.
+  same(T.unansweredFilter(NOW, ['options->facebook']).split(/,(?=and\()/), ['status', 'options->facebook->>status'].flatMap((field) =>
+    ['is.null', 'lte.2026-12-30T12:00:00.000Z'].map((when) => `and(${field}.in.(queued,uploading,processing,scheduled),scheduled_for.${when})`)), 'a post out on its first network while Facebook never answered is asked for too');
+
   // On a card: Today's own list has it.
   const card = { client: 'fixture', id: 'c1', name: 'Post one', scheduled_date: '2026-12-30', status: 'Scheduled' }, ref = { card_id: 'c1', card_client: 'fixture' };
   same(U.failedCards([], [tk({ options_json: ref })], [card], NOW), [], 'without this rule a card with no answer is on no list');

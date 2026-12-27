@@ -1,4 +1,5 @@
 'use strict';
+require('../../../test/helpers/closed-browser');
 /*
  * "Notify client" button and its confirm box, driven in a real browser. Nothing here reaches a live
  * backend or Slack: the fixture transport answers every request and the client-review-alert Edge

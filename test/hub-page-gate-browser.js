@@ -1,4 +1,5 @@
 'use strict';
+require('./helpers/closed-browser');
 /*
  * The Hub page (/hub) sign-in gate, run in Chromium against the real hub/ folder with fake network replies.
  *   1. nobody signed in: only the sign-in form, no data call is made;

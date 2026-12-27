@@ -114,6 +114,20 @@ const wait = ms => new Promise(r => setTimeout(r, ms));
       check(await words(one) === 'caption of tab one', 'B: another page and back keeps this tab\'s own caption', await words(one));
       await again(one, 'tiktok-upload');
       check(await words(one) === 'caption of tab one', 'B: so does a refresh', await words(one));
+      // The same caption with another video is another post: sent from tab two, tab one's stays. A copy of it goes.
+      const pick = async (page, name) => {
+        await page.fill('#tkTitle', 'one caption');
+        await page.setInputFiles('#tkFile', { name, mimeType: 'video/mp4', buffer: Buffer.from(name) }); await wait(600);
+        return page.evaluate(() => JSON.parse(sessionStorage.getItem('syncview_tiktokUploadForm_v1')));
+      };
+      await two.evaluate(() => navTo('tiktok-upload')); await ready(two);
+      const [first, second] = [await pick(one, 'first.mp4'), await pick(two, 'second.mp4')];
+      check(first.words === second.words && /first/.test(first.files) && /second/.test(second.files), 'B: the video is part of what a form is', JSON.stringify([first.files, second.files]));
+      const sent = own => two.evaluate(note => { localStorage.setItem('syncview_tiktokUploadForm_v1:sent', note); localStorage.removeItem('syncview_tiktokUploadForm_v1'); }, own.words + '\n' + own.files);
+      await sent(second); await again(one, 'tiktok-upload');
+      check(await words(one) === 'one caption', 'B: the other tab sent another video with this caption: this form stays', await words(one));
+      await sent(first); await again(one, 'tiktok-upload');
+      check(await words(one) !== 'one caption', 'B: a copy of the post that was sent is not offered again', await words(one));
     }
     if (only.includes('C')) {
       const show = async page => { await page.waitForFunction(() => !!svAreaApi('templates')); await page.evaluate(n => openClientTemplate(n), NAME); await page.waitForSelector('.tpl-brain-change-btn', { state: 'attached' }); };

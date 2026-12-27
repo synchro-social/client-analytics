@@ -1,4 +1,5 @@
 'use strict';
+require('./helpers/closed-browser');
 /*
  * Ads section of the Hub page (/hub, admin only), run in Chromium with made-up numbers.
  *

@@ -1,4 +1,5 @@
 'use strict';
+require('../../../test/helpers/closed-browser');
 // A background refresh must never move what the user is looking at.
 // Fictional client and posts, fully offline: every request is answered by the
 // shared fixture.

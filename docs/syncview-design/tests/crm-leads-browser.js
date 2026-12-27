@@ -1,4 +1,5 @@
 'use strict';
+require('../../../test/helpers/closed-browser');
 /* crm-leads-browser.js -- the Leads page (/leads) in a real browser, fully
  * offline: every crm-leads answer is local and made up (example.invalid).
  *
@@ -1153,7 +1154,7 @@ async function runTestingRound(browser, origin, viewport) {
   const yes = page.locator('#crmPanel [aria-label="Showed for the call"] button').first(); await yes.click();
   expect(await shown(() => { const b = document.querySelector('#crmPanel [aria-label="Showed for the call"] button'); return b && !b.disabled && b.getAttribute('aria-pressed') === 'false'; }) && find(people[0].id).stage === 'call1_booked' && find(people[0].id).call_showed === null, label + ': tapping Yes again takes the answer back');
   await page.keyboard.press('Escape');
-  expect(await on('call', '21').count() === 1, label + ': and Today asks if they showed up');
+  expect(await on('call', '21').waitFor({ timeout: 10000 }).then(() => true, () => false) && await on('call', '21').count() === 1, label + ': and Today asks if they showed up');
 
   // Cold and Warm count only their own people, and say so when nobody is left.
   await page.click('#crmTop [data-crm-nav="pipeline"]'); await page.waitForSelector('.crm-lead');

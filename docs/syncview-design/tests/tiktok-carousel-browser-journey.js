@@ -1,4 +1,5 @@
 'use strict';
+require('../../../test/helpers/closed-browser');
 /*
  * TikTok Upload — Photo carousel BROWSER journey (Codex round-2 Finding A,
  * PR #1355). test/tiktok-carousel-transport.js proves the transport's

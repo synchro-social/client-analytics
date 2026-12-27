@@ -1,4 +1,5 @@
 'use strict';
+require('./helpers/closed-browser');
 /*
  * SYNCLINEAR IS REDRAWN IN PLACE (src/index/257, owner, 21 Dec 2026: "everything seems as quick as possible").
  *

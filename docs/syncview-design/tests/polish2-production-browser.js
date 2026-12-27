@@ -1,4 +1,5 @@
 'use strict';
+require('../../../test/helpers/closed-browser');
 
 /*
  * POLISH AUDIT 18 NOV 2026, SECOND PASS, THE PRODUCTION TAB (docs/qa/polish-2026-11-18/REPORT.md).

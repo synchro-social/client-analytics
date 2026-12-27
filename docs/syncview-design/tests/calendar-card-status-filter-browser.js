@@ -1,4 +1,5 @@
 'use strict';
+require('../../../test/helpers/closed-browser');
 /*
  * Calendar card status filter (STATE_OF_THINGS D3), driven in a real browser on
  * generated data. Nothing here reaches a live backend: the fixture transport

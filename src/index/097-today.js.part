@@ -203,6 +203,13 @@ import { svCardPostRetry, svCardsNotOut, svNotOutWords, svPostSeen, svPostShowFa
         }
         return _tdyClientRows;
     }
+    /* The clients who left and the test clients, as svClientKey keys, for the pages that count or list everyone.
+       null when it cannot be read: then nobody is called former. */
+    function svFormerClients() {
+        return _tdyClients().then(rows => new Set((Array.isArray(rows) ? rows : [])
+            .filter(c => c && (c.active === false || (c.kind && c.kind !== 'client')))
+            .flatMap(c => [svClientKey(c.slug), svClientKey(c.display_name)]).filter(Boolean)), () => null);
+    }
     /* Boot hands over the Clients Info load so Today, which mounts before
        it, can wait for it instead of reporting "could not read". */
     function tdySetClientsInfoReady(p) {
@@ -1486,6 +1493,6 @@ import { svCardPostRetry, svCardsNotOut, svNotOutWords, svPostSeen, svPostShowFa
         mountTodayView
     });
 export {
-  _tdyPurgeSensitiveState, _tdyTeardown, mountTodayView, renderTodayView, svCalmHtml, svCalmNode, svCalmSet, svClientRunBy, svCoverLabel,
+  _tdyPurgeSensitiveState, _tdyTeardown, mountTodayView, renderTodayView, svCalmHtml, svCalmNode, svCalmSet, svClientRunBy, svCoverLabel, svFormerClients,
   tdyMyClientNames, tdyRosterChanged, tdySetClientsInfoReady
 };

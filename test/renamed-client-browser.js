@@ -1,4 +1,5 @@
 'use strict';
+require('./helpers/closed-browser');
 /*
  * A renamed client keeps their address, IN A REAL BROWSER, fully offline, with made-up clients (OPEN_REPAIRS 850).
  * One client was created as "Ada Stone" and is called "Stone Studio" now: everything of theirs is saved under adastone,
@@ -11,6 +12,8 @@
  *          what the page sends for them (a new post, a changed card, the client link, Notify client, templates, filming
  *          plan, brain) carries the id;
  *   client a link with today's name and one made before the rename both open, and open again after a refresh;
+ *   a stopped client, archived and so off the client list: their address and their card links still open their calendar,
+ *          and they do not count as a current client;
  *   nobody ever sees another client's cards, and once the id is known nothing is read at the new spelling.
  */
 const { chromium } = require('playwright');
@@ -18,6 +21,8 @@ const { markProductionWriteMocked, seedStaffIdentity } = require('../qa/staff-ga
 const site = require('../scripts/pages-site.js');
 
 const ADA = { id: 'adastone', was: 'Ada Stone', name: 'Stone Studio', spells: 'stonestudio', token: 'fixture-token-ada' };
+// Stopped and archived: off the client list, cards kept.
+const CAL = { id: 'calgone', name: 'Cal Gone' };
 const BEA = { id: 'beafield', name: 'Bea Field', token: 'fixture-token-bea' };
 const ADMIN = { id: 'qa_admin', name: 'QA Admin', role: 'admin', team: null };
 const EDITOR = { id: 'ed-1', native_id: 'nat-ed-1', name: 'editor-1', team: 'video' };
@@ -33,7 +38,7 @@ const card = (id, client, name, status) => ({ id, client, name, status, video_st
   updated_at: '2026-12-01T12:00:00.000Z', scheduled_date: today, asset_url: '', thumbnail_url: '', caption: 'A caption.', video_tweaks: '[]', graphic_tweaks: '[]', caption_tweaks: '[]' });
 const TABLES = {
   team_members: [Object.assign({ active: true }, ADMIN)],
-  calendar_posts: [card('p_ada_1', ADA.id, 'Ada one', 'Kasper Approval'), card('p_ada_2', ADA.id, 'Ada two', 'Client Approval'), card('p_bea_1', BEA.id, 'Bea one', 'Client Approval')],
+  calendar_posts: [card('p_ada_1', ADA.id, 'Ada one', 'Kasper Approval'), card('p_ada_2', ADA.id, 'Ada two', 'Client Approval'), card('p_bea_1', BEA.id, 'Bea one', 'Client Approval'), card('p_cal_1', CAL.id, 'Cal one', 'Posted')],
   // A sample says its status only once a work item is behind it.
   sample_reviews: [card('s_ada_1', ADA.id, 'Ada sample one', 'Client Approval'), { ...card('s_ada_2', ADA.id, 'Ada sample two', 'Client Approval'), video_deliverable_id: 'del_s_ada_2' }, { ...card('s_bea_1', BEA.id, 'Bea sample', 'Client Approval'), video_deliverable_id: 'del_s_bea_1' }],
   // Saved before the rename, so the row still carries the name of that day.
@@ -94,6 +99,7 @@ async function visitor(browser, base, opt = {}) {
       const keys = raw.startsWith('in.(') ? raw.slice(4, -1).split(',') : [raw.replace(/^eq\./, '')];
       return json(keys.filter(k => Object.hasOwn(values, k)).map(k => ({ key: k, value: values[k] })));
     }
+    if (p === '/rest/v1/clients' && u.searchParams.get('active') === 'eq.false') return json(u.searchParams.get('slug') === 'eq.' + CAL.id ? [{ slug: CAL.id, display_name: CAL.name }] : []);
     if (p === '/rest/v1/clients') return json(u.searchParams.get('kind') === 'eq.test' ? [] : [ADA, BEA].map(c => ({ slug: c.id, display_name: c.name, active: true, kind: 'client' })));
     const table = p.startsWith('/rest/v1/') ? p.slice('/rest/v1/'.length) : '';
     if (TABLES[table]) {
@@ -266,6 +272,22 @@ async function visitor(browser, base, opt = {}) {
       }
       await sleep(700);
       ok(v.world.listServed === 1 && !v.world.errors.length, 'Samples asks for it once, not at every visit (' + v.world.listServed + ') ' + v.world.errors.join(' | '));
+      await v.context.close();
+    }
+
+    console.log('--- a stopped client, archived ---');
+    for (const [what, address] of [['their address', '/calendar/' + CAL.id], ['a link to one of their cards', '/calendar/' + CAL.id + '/p_cal_1']]) {
+      const v = await visitor(browser, base, {});
+      await v.go(address);
+      for (const visit of ['opens', 'opens again after a refresh']) {
+        await v.page.waitForFunction(() => calState.posts.length, null, { timeout: 15000 }).catch(() => {});
+        await v.page.waitForFunction(() => Object.keys(clientMap).length, null, { timeout: 15000 }).catch(() => {});
+        const got = await v.page.evaluate(() => ({ client: calState.client, posts: calState.posts.map(p => p.id), current: Object.keys(clientMap), told: /Calendar link not opened/.test(document.body.innerText) }));
+        ok(got.client === CAL.name && same(got.posts, ['p_cal_1']) && !got.told, what + ' ' + visit + ' (' + JSON.stringify(got) + ')');
+        ok(got.current.length === 2 && !got.current.includes(CAL.name), '  and they are not a current client');
+        await v.page.reload({ waitUntil: 'domcontentloaded' });
+      }
+      ok(!v.world.errors.length, '  no page errors ' + v.world.errors.join(' | '));
       await v.context.close();
     }
 

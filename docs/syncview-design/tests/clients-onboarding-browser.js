@@ -1,4 +1,5 @@
 'use strict';
+require('../../../test/helpers/closed-browser');
 /* clients-onboarding-browser.js -- Kasper › More › Clients, the onboarding sections on a client's
  * profile (Sales, Resources, Onboarding checklist; fragment 324), in a real browser, fully offline.
  *

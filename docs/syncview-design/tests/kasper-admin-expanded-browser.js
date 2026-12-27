@@ -1,4 +1,5 @@
 'use strict';
+require('../../../test/helpers/closed-browser');
 // Native product renders, fictional data, and fully intercepted transports.
 // Local review uses headless Chrome per the owner's no-focus request; CI may supply its own browser.
 const fs = require('node:fs');

@@ -35,6 +35,7 @@ import { KASPER_SUBTABS } from './320-core-kasper-subtabs.js';
         if (cut > 0) {
             const tab = _kasperResolveSubtab(sub.slice(0, cut));
             if (tab === 'review') _kasperState.wantCard = sub.slice(cut + 1);
+            if (tab === 'clients') _kasperState.wantClient = sub.slice(cut + 1);
             return tab;
         }
         const key = Object.prototype.hasOwnProperty.call(KASPER_SUBTAB_ALIASES, sub) ? KASPER_SUBTAB_ALIASES[sub] : sub;
@@ -45,6 +46,11 @@ import { KASPER_SUBTABS } from './320-core-kasper-subtabs.js';
         const at = /^#kasper(?:\/([^/?]*))?/.exec(svRoute.hash());
         return at ? _kasperResolveSubtab(at[1] || 'review') : '';
     }
+    // The client profile the address names (/kasper/clients/<client>), '' when it names none.
+    function _kasperAddressClient() {
+        const at = /^#kasper\/clients\/([^/?]+)/.exec(svRoute.hash());
+        return at ? at[1] : '';
+    }
     // Samples in Kasper's queue follow the samples feature switch.
     function _kasperSamplesEnabled() { return typeof _sxrEnabled === 'function' && _sxrEnabled(); }
     const KASPER_MORE_NOTIFICATION_KEYS = ['time-off', 'onboarding'];
@@ -53,6 +59,7 @@ import { KASPER_SUBTABS } from './320-core-kasper-subtabs.js';
         tab: 'review',
         addressTab: '',       // the section boot read in the address, for 321, which can load after the address was tidied to /kasper
         wantCard: '',         // the card a link asked for, until it is on the stage
+        wantClient: null,     // the client profile an address asked for ('' = the landing), until Clients has drawn it
         loading: false,
         loadingSMM: false,
         items: [],            // [{ post, client, slug, smm, _expanded, _saving, _saveError, _draft }]
@@ -1060,5 +1067,5 @@ export {
   _kasperFreshDrawn, _kasperFreshLanded, _kasperOldListHold,
   _kasperPersistCache, _kasperPersistPost, _kasperSetSaveAlert, _kasperResolveSubtab, _kasperResumeSourceRepairs,
   _kasperSampleOpenCount, _kasperSamplePartition, _kasperSamplesEnabled, _kasperSamplesMerged,
-  _kasperScrapping, _kasperSetTabCount, _kasperState, _kasperSyncMoreNotificationCount, _kasperAddressTab
+  _kasperScrapping, _kasperSetTabCount, _kasperState, _kasperSyncMoreNotificationCount, _kasperAddressClient, _kasperAddressTab
 };

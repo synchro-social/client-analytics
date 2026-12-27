@@ -1,4 +1,5 @@
 'use strict';
+require('../../../test/helpers/closed-browser');
 /* client-phone-review-browser.js -- the client's Calendar review link, on a
  * phone, end to end, fully offline.
  *

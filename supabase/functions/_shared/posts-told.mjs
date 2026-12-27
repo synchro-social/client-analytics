@@ -31,6 +31,12 @@ export function worthAsking(row, nowMs) {
   return clean(row.status) !== "cancelled" && [row.status, ...partsOf(optionsOf(row)).map((p) => p.status)].some(isOpen);
 }
 
+/** The database filter for posts that are due while a network has not answered. `parts`: where the row keeps the status of
+ *  each network after its first one, as ["options->facebook"]. */
+export const unansweredFilter = (nowMs, parts = []) => ["status", ...parts.map((p) => p + "->>status")]
+  .map((field) => `${field}.in.(${OPEN})`)
+  .flatMap((open) => [`and(${open},scheduled_for.is.null)`, `and(${open},scheduled_for.lte.${new Date(nowMs).toISOString()})`]).join(",");
+
 /** The row as it is told: each network that never answered counts as not gone out. The same row when there is none. */
 export function sayNoAnswer(row, nowMs) {
   const due = dueOf(row);

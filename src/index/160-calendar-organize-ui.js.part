@@ -1327,6 +1327,10 @@ import { svDatesFollow } from './199-dates-follow.js';
        staff page and the client link both fit. Not while a caption is open: an opened caption may make the card
        taller, and the page then scrolls as it always did. */
     const CAL_FIT_THUMB = { xs: [132, 48], s: [178, 132], m: [240, 178], l: [340, 240] };
+    // On the team's own Sheet the small and default sizes give up more, so that whole cards fit a laptop window and
+    // the wheel slides them (Sidney, 27 Dec 2026). At 118 the buttons on the picture still have room under Archive.
+    // The client link keeps the heights above.
+    const CAL_FIT_TEAM_LEAST = { s: 118, m: 118 };
     function _calSheetFitApplies() {
         if (!_calSheetFitOn() || calState.view !== 'organizer' || calState.embedded && !_isClientLink) return false;
         if (window.innerWidth < 768 || _calStaffPhoneActive()) return false;
@@ -1393,8 +1397,10 @@ import { svDatesFollow } from './199-dates-follow.js';
     function _calSheetGrowClear(view) {
         _calGrowLast = null;
         for (const name of ['--cal-cap-rows', '--cal-fit-air', '--cal-fit-drop']) if (view.style.getPropertyValue(name)) view.style.removeProperty(name);
-        for (const name of ['data-fit-few', 'data-fit-air']) if (view.hasAttribute(name)) view.removeAttribute(name);
+        for (const name of ['data-fit-few', 'data-fit-air', 'data-fit-short']) if (view.hasAttribute(name)) view.removeAttribute(name);
     }
+    // Under 150 the three buttons on the picture reach up to Download, which then stands beside Archive (020).
+    function _calSheetGrowShort(view) { view.toggleAttribute('data-fit-short', parseFloat(view.style.getPropertyValue('--cal-fit-thumb-h')) < 150); }
     function _calSheetGrowLayout(view, strip, main, zoom) {
         const cards = [...strip.querySelectorAll('.cal-card, .cal-sk-card')];
         const drop = parseFloat(view.style.getPropertyValue('--cal-fit-drop')) || 0;
@@ -1417,6 +1423,7 @@ import { svDatesFollow } from './199-dates-follow.js';
             CAL_GROW_VARS.forEach((name, i) => { if (known.fit[i]) set(name, known.fit[i]); else view.style.removeProperty(name); });
             view.toggleAttribute('data-fit-air', known.air);
             view.toggleAttribute('data-fit-few', known.few);
+            _calSheetGrowShort(view);
             if (captions.length) _calRefreshCaptionsTogether(captions, true, true);
             const end = pageEnd();
             if (end <= Math.max(window.innerHeight, known.most)) { _calGrowLast = { view, key, end, most: known.most }; return; }
@@ -1463,11 +1470,21 @@ import { svDatesFollow } from './199-dates-follow.js';
             const most = Math.max(range[0], Math.round(wide * 16 / 9));
             // Reserve a line for the selection actions on short windows: only the space missing, never from a field.
             const tools = strip.parentElement?.querySelector(':scope[data-picking] > #calSelectBar');
-            const least = tools ? Math.max(CAL_FIT_THUMB.xs[1], range[1] - tools.offsetHeight) : range[1];
-            const cur = parseFloat(getComputedStyle(view).getPropertyValue('--cal-thumb-h')) || range[0];
-            set('--cal-fit-thumb-h', Math.max(least, Math.min(most, Math.floor(cur + free() - 1))) + 'px');
+            const usual = tools ? Math.max(CAL_FIT_THUMB.xs[1], range[1] - tools.offsetHeight) : range[1];
+            const least = Math.min(usual, CAL_FIT_TEAM_LEAST[zoom] || usual);
+            const fitShot = () => {
+                const cur = parseFloat(getComputedStyle(view).getPropertyValue('--cal-thumb-h')) || range[0];
+                set('--cal-fit-thumb-h', Math.max(least, Math.min(most, Math.floor(cur + free() - 1))) + 'px');
+            };
+            fitShot();
+            // A few pixels short with the smallest picture (a Windows laptop at 125%): the closed captions show one
+            // line less, but only when that makes the cards fit. The picture takes back what is then left over.
+            if (CAL_FIT_TEAM_LEAST[zoom] && free() < 0) {
+                setRows(baseRows - 1);
+                if (free() < 0) setRows(baseRows); else fitShot();
+            }
             // The closed captions. Every card grows by at most the lines added, so the lines that fit are known.
-            let rows = baseRows;
+            let rows = parseInt(view.style.getPropertyValue('--cal-cap-rows'), 10);
             const line = captions.length ? parseFloat(getComputedStyle(captions[0]).lineHeight) || 20 : 0;
             for (let pass = 0; line && pass < 3 && rows < CAL_GROW_ROWS; pass++) {
                 const more = Math.min(CAL_GROW_ROWS - rows, Math.floor((free() - 1) / line));
@@ -1493,6 +1510,7 @@ import { svDatesFollow } from './199-dates-follow.js';
             const gap = parseFloat(getComputedStyle(strip).columnGap) || 0;
             const across = cards.reduce((sum, c) => sum + c.offsetWidth + gap, -gap);
             view.toggleAttribute('data-fit-few', across <= strip.clientWidth - 96);
+            _calSheetGrowShort(view);
             endOfAll = pageEnd();
         } finally {
             view.removeAttribute('data-fit-measuring');

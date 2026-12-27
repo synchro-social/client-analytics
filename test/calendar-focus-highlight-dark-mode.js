@@ -1,4 +1,5 @@
 'use strict';
+require('./helpers/closed-browser');
 /*
  * OPEN_REPAIRS item 177 — the calendar's "which card is this" highlight
  * (the persistent outline a pasted card link puts on its target, and its
