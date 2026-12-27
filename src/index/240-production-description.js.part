@@ -14,7 +14,7 @@ import {
   _prodWriteGateAttrs, _prodWriteGateText, _prodWriteTeam, _prodIssueDisplayLabel
 } from './220-production-attribution-views.js';
 import {
-  _prodAdoptRow, _prodDescriptionHTML, _prodDescriptionState, _prodDescriptionText,
+  _prodAdoptRow, _prodCommentTime, _prodDescriptionHTML, _prodDescriptionState, _prodDescriptionText,
   _prodNextDescriptionRequestToken, _prodSyncBatchDescriptionRow
 } from './230-production-create-comments.js';
 import { _prodSavesLink, _prodSavesPut, _prodSavesText } from './235-production-save-line.js';
@@ -2871,7 +2871,7 @@ import { _prodRender } from './260-production-refresh-boot.js';
                 const slotMissingTip = assetState === 'missing' && !url
                     ? (spec.key === 'raw_footage' ? 'No raw footage link yet.' : spec.key === 'delivery_folder' ? 'No Frame folder link yet.' : '')
                     : '';
-                const tip = slotMissingTip || String(asset.guidance || (asset.checked_at ? 'Checked ' + asset.checked_at : _prodAssetStateLabel(assetState)));
+                const tip = slotMissingTip || String(asset.guidance || (asset.checked_at ? 'Checked ' + (_prodCommentTime({ created_at: asset.checked_at }).tip || asset.checked_at) : _prodAssetStateLabel(assetState)));
                 /* The control belongs on the ROW, not in the header.
                    There used to be one writable slot, so one header button
                    could mean "the deliverable file" without saying so. Three

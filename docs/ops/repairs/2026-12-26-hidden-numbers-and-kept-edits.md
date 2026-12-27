@@ -9,3 +9,5 @@
 - **Hub:** Back left the Hub instead of going to the page before, and an address of another Hub page opened in the same tab did nothing. Each page is now a step. Guard: `test/ads-hub-page-browser.js`.
 
 2026-12-26, later: on the hiring page, an application picked far down the list opened with its name above the screen; only its last lines and the invite button showed. Its top now comes into view and the list stays beside it, scrolling by itself. Proven by `test/kasper-hiring-reload-browser.js` (last of 40 applications).
+
+2026-12-26, live check: a browser that had opened the Hub before kept the old Hub files for up to 4 hours after a release, so the Back fix was not there. The built site now names the Hub and Start page files by their content, as it already did for /team. Proven by `test/pages-site-allowlist.js`.

@@ -1590,7 +1590,10 @@ import { _svLoadingSkeletonHtml } from './133-core-loading-skeletons.js';
         if (!p || !text || _crmState.saving) return;
         _crmState.saving = true; _crmPaintPanel();
         try {
-            const data = await _crmCall('note', { id: p.id, note: text });
+            // The last try may have been saved although its answer never came: then the server does not save it twice.
+            const again = _crmState.noteFailed && _crmState.noteFailed.id === p.id && _crmState.noteFailed.text === text;
+            const data = await _crmCall('note', Object.assign({ id: p.id, note: text }, again ? { retry: true } : {}));
+            if (again) _crmState.noteFailed = null;
             _crmMergeCard(data.person);
             if (_crmNoteDraft(p.id).trim() === text) _crmKeepNote(p.id, '');   // words typed since are still unsaved
             // The panel may show someone else by now: only touch it if it is still this person.
@@ -1603,6 +1606,7 @@ import { _svLoadingSkeletonHtml } from './133-core-loading-skeletons.js';
             showToast('Note added');
         } catch (e) {
             _writeUiRecordFailure('leads', 'comment', e, { id: String(p.id) });
+            _crmState.noteFailed = { id: p.id, text };
             showToast('Note not added. ' + _crmErrorText(e) + ' Your text is still in the box.');
         } finally {
             _crmState.saving = false; _crmPaintPanel();
@@ -1864,10 +1868,10 @@ import { _svLoadingSkeletonHtml } from './133-core-loading-skeletons.js';
         const editing = _crmState.editStep === st.id;
         const approved = st.approval_state === 'approved';
         if (editing) {
-            const dr = _crmState.stepDrafts[st.id] || { subject: st.subject || '', template: st.template };
+            const back = !_crmState.stepDrafts[st.id] && !!_crmStepDraft(st.id), dr = _crmStepDraft(st.id) || { subject: st.subject || '', template: st.template };
             return '<li class="crm-step is-editing" data-crm-step="' + _calEscAttr(st.id) + '">' + _crmStepWhenHtml(st) + '<div class="crm-step-main">' + _crmStepLine(st)
-                + '<div class="crm-step-editor" id="crmStepEditor">'
-                + (st.channel === 'email' ? '<label class="crm-field"><span>Subject</span><input id="crmStepSubject" class="crm-input" maxlength="200" value="' + _calEscAttr(dr.subject) + '"></label>' : '')
+                + '<div class="crm-step-editor" id="crmStepEditor">' + (back ? _svDraftNoteHtml('onclick="_crmCloseStepEditor()"') : '')
+                + (st.channel === 'email' ? '<label class="crm-field"><span>Subject</span><input id="crmStepSubject" class="crm-input" maxlength="200" oninput="_crmStepCount()" value="' + _calEscAttr(dr.subject) + '"></label>' : '')
                 + '<label class="crm-field"><span>' + (st.channel === 'sms' ? 'Text' : 'Email') + '</span><textarea id="crmStepText" class="crm-input" rows="' + (st.channel === 'sms' ? 4 : 9) + '"' + (st.channel === 'sms' ? ' maxlength="300"' : ' maxlength="4000"') + ' oninput="_crmStepCount()">' + _calEsc(dr.template) + '</textarea></label>'
                 + '<p class="crm-hint"><span id="crmStepCount"></span> Placeholders: {first_name}, {niche}, {rebook_link}, {call2_link}, {case_study_link}, {testimonials_link}, {useful_link}. Saving makes a new draft that needs approving again; texts already sent keep their wording.</p>'
                 + '<div class="crm-step-actions is-always"><button type="button" class="crm-btn" onclick="_crmCloseStepEditor()">Cancel</button><button type="button" class="crm-btn crm-btn-primary" onclick="_crmSaveStep()"' + (_crmState.seqBusy ? ' disabled' : '') + '>Save as draft</button></div>'
@@ -1942,7 +1946,21 @@ import { _svLoadingSkeletonHtml } from './133-core-loading-skeletons.js';
         if (!box || !out) return;
         const st = (_crmState.seqs || []).flatMap(s => s.steps).find(x => x.id === _crmState.editStep);
         out.textContent = st && st.channel === 'sms' ? box.value.length + ' of 300 characters.' : '';
-        if (st) _crmState.stepDrafts[st.id] = { template: box.value, subject: (document.getElementById('crmStepSubject') || {}).value || '' };
+        if (st) _crmKeepStep(st, { template: box.value, subject: (document.getElementById('crmStepSubject') || {}).value || '' });
+    }
+    /* A message being rewritten is kept on this computer too, like a note: a refresh lost it. */
+    function _crmStepDraft(id) {
+        if (_crmState.stepDrafts[id]) return _crmState.stepDrafts[id];
+        try { const d = _crmMemberId() ? _svDraftRead('crm', _crmMemberId(), id, 'step') : null, k = d ? JSON.parse(d.text) : null; return k && typeof k.template === 'string' ? { template: k.template, subject: String(k.subject || '') } : null; } catch (e) { return null; }
+    }
+    function _crmStepSame(st, dr) { return dr.template.trim() === String(st.template || '').trim() && (st.channel !== 'email' || dr.subject.trim() === String(st.subject || '').trim()); }
+    function _crmKeepStep(st, dr) {
+        _crmState.stepDrafts[st.id] = dr;
+        if (_crmMemberId()) _svDraftSave('crm', _crmMemberId(), st.id, 'step', _crmStepSame(st, dr) ? '' : JSON.stringify(dr));
+    }
+    function _crmDropStep(id) {
+        delete _crmState.stepDrafts[id];
+        if (_crmMemberId()) _svDraftSave('crm', _crmMemberId(), id, 'step', '');
     }
     function _crmEditStep(id) {
         if (_crmState.editStep && _crmState.editStep !== id) _crmCloseStepEditor(true);
@@ -1952,12 +1970,11 @@ import { _svLoadingSkeletonHtml } from './133-core-loading-skeletons.js';
         if (box) box.focus({ preventScroll: true });
         _crmStepLayer = svLayerOpen({ key: 'crm-step-edit', region: '#crmStepEditor', isOpen: () => !!document.getElementById('crmStepEditor'), close: () => _crmCloseStepEditor(true, true) });
     }
-    /* Closing keeps what was typed (stepDrafts) until it is saved or the
-       person signs out; Cancel throws the draft away. */
+    /* Closing keeps what was typed (stepDrafts, and on this computer) until it is saved; Cancel throws the draft away. */
     function _crmCloseStepEditor(keep, fromLayer) {
         const id = _crmState.editStep;
         if (!id) return true;
-        if (keep === true) _crmStepCount(); else delete _crmState.stepDrafts[id];
+        if (keep === true) _crmStepCount(); else _crmDropStep(id);
         _crmState.editStep = '';
         if (_crmStepLayer && !fromLayer) svLayerRelease(_crmStepLayer, { focus: false });
         _crmStepLayer = null;
@@ -1983,7 +2000,7 @@ import { _svLoadingSkeletonHtml } from './133-core-loading-skeletons.js';
         _crmState.seqBusy = id;
         try {
             const d = await _crmCall('step_edit', { step_id: id, fields });
-            delete _crmState.stepDrafts[id];
+            _crmDropStep(id);
             _crmReplaceStep(d.step);
             _crmState.seqBusy = '';
             _crmCloseStepEditor(false);
@@ -1992,7 +2009,11 @@ import { _svLoadingSkeletonHtml } from './133-core-loading-skeletons.js';
             _crmState.seqBusy = '';
             _writeUiRecordFailure('leads', 'update', e, { id: String(id) });
             const why = { text_too_long: 'Texts can be 300 characters at most.', unknown_placeholder: 'One of the {placeholders} is not one we know. Check the spelling.', template_required: 'The message is empty.', bad_subject: 'The email needs a subject.' }[e.code];
-            if (e.status === 409 && e.current) { _crmReplaceStep(e.current); showToast('Someone edited this step first. Their version is showing; your text is kept in the box.'); _crmState.editStep = e.current.id; _crmState.stepDrafts[e.current.id] = dr; _crmPaintSequences(); }
+            if (e.status === 409 && e.current && _crmStepSame(e.current, dr)) {   // our own save from a moment ago, whose answer never came
+                _crmDropStep(id); _crmReplaceStep(e.current); _crmCloseStepEditor(false);
+                showToast('Saved as a draft. It needs approving before it can be sent.');
+            }
+            else if (e.status === 409 && e.current) { _crmDropStep(id); _crmReplaceStep(e.current); showToast('Someone edited this step first. Their version is showing; your text is kept in the box.'); _crmState.editStep = e.current.id; _crmKeepStep(e.current, dr); _crmPaintSequences(); }
             else showToast('Not saved. ' + (why || _crmErrorText(e)));
         }
     }

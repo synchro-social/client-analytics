@@ -3510,6 +3510,7 @@
         .prod-comment-meta { display: flex; align-items: baseline; flex-wrap: wrap; gap: 5px; min-height: 18px; color: var(--prod-faint); font-size: 12px; line-height: 18px; }
         .prod-comment-author { color: var(--prod-strong); font-weight: 600; }
         .prod-comment-edited { color: var(--prod-faint); }
+        .cal-cm-row-body > .prod-comment-edited { margin-left: 5px; }
         .prod-comment-pill { display: inline-flex; align-items: center; min-height: 17px; padding: 0 5px; border-radius: 4px; background: var(--prod-hover); color: var(--prod-muted); font-size: 10.5px; font-weight: 600; }
         .prod-comment-body { margin-top: 2px; color: var(--prod-strong); font-size: 13px; line-height: 20px; overflow-wrap: anywhere; white-space: normal; user-select: text; }
         .prod-comment-body a { color: var(--prod-link); text-decoration: none; }
@@ -3559,7 +3560,7 @@
         .prod-label-pop { width: min(330px, calc(100vw - 20px)); max-height: min(460px, calc(100vh - 24px)); overflow: hidden; }
         .prod-label-pop .prod-pop-list { max-height: 350px; overflow: auto; }
         .prod-label-option { width: 100%; min-height: 36px; border: 0; border-radius: 6px; background: transparent; color: var(--prod-strong); display: grid; grid-template-columns: 16px 10px minmax(0, 1fr); align-items: center; gap: 8px; padding: 6px 8px; font: inherit; text-align: left; cursor: pointer; }
-        .prod-label-option:hover, .prod-label-option:focus-visible { background: var(--prod-menu-hover); outline: 0; }
+        .prod-label-option:hover, .prod-label-option:focus-visible, .prod-label-option.sel { background: var(--prod-menu-hover); outline: 0; }
         .prod-label-option[aria-disabled="true"] { cursor: default; }
         .prod-label-check { width: 14px; height: 14px; border: 1.5px solid var(--prod-faint); border-radius: 4px; background: var(--prod-surface); box-sizing: border-box; display: grid; place-items: center; }
         .prod-label-check[aria-checked="true"] { border-color: var(--prod-accent); background: var(--prod-accent); }

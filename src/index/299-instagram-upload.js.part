@@ -9,7 +9,7 @@ import { _calDeriveThumb } from './160-calendar-organize-ui.js';
 import { svRsFlagsLoaded, svRsFlagsReady, svPostAccountPickOn, svPostNetworksOn, svPostSourcesOn, svTrialReelsOn, svTrialVersionsV2On } from './188-review-stage-switch.js';
 import { svTrialListShared, svTrialPostWord } from './189-trial-reels-card.js';
 import { _svWait } from './133-core-loading-skeletons.js';
-import { SV_POSTFORME_URL, svCardAlreadyOut, svCardPostCancelled, svCardPostPickWanted, svCardPostSent, svCardPostWanted } from './198-card-posts.js';
+import { SV_POSTFORME_URL, svCardAlreadyOut, svCardPostCancelled, svCardPostPickWanted, svCardPostSent, svCardPostWanted, svPostFailedWanted } from './198-card-posts.js';
     /* ============================================================
        INSTAGRAM UPLOAD (the Instagram side of the Post tab, once called TikTok Upload)
        Posts a video to a client's Instagram through Post For Me. Unlike TikTok, which
@@ -51,7 +51,7 @@ import { SV_POSTFORME_URL, svCardAlreadyOut, svCardPostCancelled, svCardPostPick
     // Since L1 (3 Nov) a client's Post for Me accounts link themselves every hour on an exact handle match, so the
     // message says to connect it there (OPEN_REPAIRS 653).
     const IG_NO_ACCOUNT_MSG = "No Instagram account linked to this client yet. Connect it in Post for Me: it links itself here within the hour. If it still isn't here after that, ask Sidney.";
-    const IG_STATUS_LABELS = { uploading: 'Uploading', processing: 'Posting', scheduled: 'Scheduled', posted: 'Posted', failed: 'Failed', cancelled: 'Cancelled' };
+    const IG_STATUS_LABELS = { noresult: 'No result from Post For Me', uploading: 'Uploading', processing: 'Posting', scheduled: 'Scheduled', posted: 'Posted', failed: 'Failed', cancelled: 'Cancelled' };
     const IG_UPCOMING = ['uploading', 'processing', 'scheduled'];
     const IG_COVER_MAX_BYTES = 8 * 1024 * 1024;     // Instagram's own limit for a cover image
     const IG_COVER_RATIO = 9 / 16;
@@ -2149,16 +2149,21 @@ import { SV_POSTFORME_URL, svCardAlreadyOut, svCardPostCancelled, svCardPostPick
     // Every network a row went to, the row's own first: [{ name, status, url, error }]. A row from before P3 has no
     // `network` (Instagram) and no `networks`.
     const IG_NET_NAMES = { instagram: 'Instagram', facebook: 'Facebook', youtube: 'YouTube', linkedin: 'LinkedIn' };
+    const IG_OVERDUE_MS = 3 * 3600000;
     function _igRowNets(r) {
         const out = [{ name: IG_NET_NAMES[r.network] || 'Instagram', status: r.status, url: r.instagram_url, error: r.error }];
         if (r.facebook) out.push({ name: 'Facebook', status: r.facebook.status, url: r.facebook.url, error: r.facebook.error });
         const n = r.networks && typeof r.networks === 'object' ? r.networks : {};
         ['youtube', 'linkedin'].forEach(k => { if (n[k]) out.push({ name: IG_NET_NAMES[k], status: n[k].status, url: n[k].url, error: n[k].error }); });
+        // Three hours past its time without an answer, as on the TikTok side: it is not on its way any more, and stands under Failed.
+        const due = Date.parse(r.scheduled_for || r.created_at || '');
+        if (r.status !== 'cancelled' && Date.now() - due > IG_OVERDUE_MS) out.forEach(x => { if (IG_UPCOMING.includes(x.status)) x.status = 'noresult'; });
         return out;
     }
     function _igEffective(r) {
         const all = _igRowNets(r).map(n => n.status);
         if (all.includes('failed')) return 'failed';
+        if (all.includes('noresult')) return 'noresult';
         return all.find(s => IG_UPCOMING.includes(s)) || r.status;
     }
     /* WHY A POST FAILED, IN ONE PLAIN SENTENCE (Sidney, 22 Dec 2026; OPEN_REPAIRS 925). Post for Me hands on the network's own
@@ -2202,13 +2207,14 @@ import { SV_POSTFORME_URL, svCardAlreadyOut, svCardPostCancelled, svCardPostPick
     function _igRenderQueue() {
         const col = document.getElementById('igQueueCol');
         if (!col) return;
+        if (svPostFailedWanted('instagram')) igState.queueTab = 'failed';
         const t = (r) => { const d = new Date(r.scheduled_for || r.posted_at || r.created_at || 0); return d.getTime() || 0; };
         // Each side lists the posts that went to its own network (the Instagram side: Instagram and Facebook).
         const side = { instagram: ['Instagram', 'Facebook'], youtube: ['YouTube'], linkedin: ['LinkedIn'] }[_igNet()];
         const all = igState.uploads.filter(r => _igRowNets(r).some(n => side.includes(n.name)));
         const groups = {
             upcoming: all.filter(r => IG_UPCOMING.includes(_igEffective(r))).sort((x, y) => t(x) - t(y)),
-            failed: all.filter(r => _igEffective(r) === 'failed').sort((x, y) => t(y) - t(x)),
+            failed: all.filter(r => ['failed', 'noresult'].includes(_igEffective(r))).sort((x, y) => t(y) - t(x)),
             done: all.filter(r => ['posted', 'cancelled'].includes(_igEffective(r))).sort((x, y) => t(y) - t(x)),
         };
         const tab = groups[igState.queueTab] ? igState.queueTab : 'upcoming';
@@ -2220,7 +2226,7 @@ import { SV_POSTFORME_URL, svCardAlreadyOut, svCardPostCancelled, svCardPostPick
             const when = _igWhen(r);
             const id = _igEsc(r.id);
             const actions = [];
-            if (r.status === 'scheduled') actions.push(`<button type="button" class="tk-q-btn tk-q-danger" data-ig-cancel="${id}">Cancel</button>`);
+            if (r.status === 'scheduled' && status !== 'noresult') actions.push(`<button type="button" class="tk-q-btn tk-q-danger" data-ig-cancel="${id}">Cancel</button>`);
             const nets = _igRowNets(r);
             const many = nets.length > 1;
             nets.forEach(n => { if (n.url) actions.push(`<a class="tk-q-btn" href="${_igEsc(n.url)}" target="_blank" rel="noopener"${many ? ` aria-label="Open on ${n.name}"` : ''}>${many ? n.name : 'Open'}</a>`); });

@@ -14,7 +14,7 @@ const body = splitModuleFragment(Buffer.from(src, 'utf8')).body.toString('utf8')
 const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
 const store = {};
 const fetched = [];
-const retried = [], stillAsked = [];
+const retried = [], stillAsked = [], shown = [], seen = [];
 let identity = null;
 const sandbox = {
   window: {}, document: { addEventListener() {} }, localStorage: { getItem: k => (k in store ? store[k] : null), setItem: (k, v) => { store[k] = String(v); }, removeItem: k => { delete store[k]; } },
@@ -23,7 +23,7 @@ const sandbox = {
   _syncviewStaffIdentityForHeaders: () => identity, svCurrentClients: () => new Map(), svClientKey: x => x, svScopeMode: () => 'all', svSmmCurrentClients: () => [], svRosterEntryFor: () => null,
   _calEsc: esc, _calEscAttr: esc, _calSmmMediaGap: p => (p.asset_url ? null : { video: true }), _svSkel: c => `<div class="sv-skeleton ${c || ''}"></div>`,
   svCardsNotOut: async () => null, svCardPostRetry: (...a) => { retried.push(a); }, svNotOutWords: nets => ({ nets: nets.map(n => ({ tiktok: 'TikTok', instagram: 'Instagram' })[n.name]).join(' and '), when: 'today 9:00 AM', why: nets.map(n => n.error).filter(Boolean).join(' ') }),
-  svPostStillGoes: (...a) => { stillAsked.push(a); },
+  svPostStillGoes: (...a) => { stillAsked.push(a); }, svPostShowFailed: (...a) => { shown.push(a); }, svPostSeen: async (...a) => { seen.push(a); return false; },
   _srpState: {}, console, _syncviewStaffCan: () => true,
 };
 vm.createContext(sandbox);
@@ -77,6 +77,20 @@ ok(capIds.join(',') === 'c3,c4', 'Captions to write skips cards whose caption is
   api.tdyState.data = day; api.tdyState.who = 'x';
   api._tdyGoAct({ stopPropagation() {}, preventDefault() {}, currentTarget: {} }, 'again', 'fixture', 'n1');
   ok(retried.length === 1 && retried[0][0] === 'Fixture Client' && retried[0][1] === 'n1' && retried[0][2].side === 'tiktok', 'Try again opens the Post page on that card, on the side that failed');
+  api.tdyState.data = null; api.tdyState.who = '';
+}
+
+// A POST MADE FROM A FILE (26 Dec 2026): it has no card, so its row opens the Post page's failed ones, or is done with.
+{
+  const f = { loose: true, client: 'fixture', id: 'u1', side: 'instagram', name: 'From <b> a file', nets: [{ name: 'instagram', side: 'instagram', status: 'failed', error: 'No answer', due: now, made: now }] };
+  const day = { ...smm, open: [], posts: [], scope: ['fixture'], notOut: [f] };
+  api.tdyState.job = '';
+  const html = paints(() => api._tdySmmHtml(me, day, 'Rings'), 'a post without a card paints');
+  ok(/>See it</.test(html) && />Done</.test(html) && !/>Try again</.test(html) && !/>Open card</.test(html), 'with See it and Done, and nothing that needs a card');
+  api.tdyState.data = day; api.tdyState.who = 'x';
+  const ev = { stopPropagation() {}, preventDefault() {}, currentTarget: {} };
+  api._tdyGoAct(ev, 'show', 'fixture', 'u1'); api._tdyGoAct(ev, 'seen', 'fixture', 'u1');
+  ok(shown.length === 1 && shown[0][0] === 'Fixture Client' && shown[0][1].name === 'instagram' && seen.length === 1 && seen[0].join() === 'instagram,u1', 'both go to the right post');
   api.tdyState.data = null; api.tdyState.who = '';
 }
 

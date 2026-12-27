@@ -174,8 +174,9 @@ async function run(browser, origin, viewport) {
       if (body.action === 'step_edit') {
         state.edits.push(body);
         const s = state.seqs[0]; const i = s.steps.findIndex(x => x.id === body.step_id);
+        if (i < 0) return json({ ok: false, error: 'conflict', current: s.steps[0] }, 409);
         const next = Object.assign({}, s.steps[i], body.fields, { id: 'st1v2', version: 2, approval_state: 'draft', approved_by: null });
-        s.steps[i] = next; return json({ ok: true, step: next });
+        s.steps[i] = next; if (state.loseEdit) { state.loseEdit = false; return route.abort(); } return json({ ok: true, step: next });
       }
       if (body.action === 'step_approve') {
         state.approvals.push(body);
@@ -426,9 +427,16 @@ async function run(browser, origin, viewport) {
   await page.waitForFunction(() => !document.getElementById('crmStepText'));
   await page.locator('[data-crm-step="st1"] button', { hasText: 'Edit' }).click();
   expect(await page.inputValue('#crmStepText') === 'Hi {first_name}, a changed made-up text', label + ': Escape closes the editor and keeps the typed text');
+  await page.reload();
+  await page.locator('[data-crm-step="st1"] button', { hasText: 'Edit' }).click();
+  expect(await page.inputValue('#crmStepText') === 'Hi {first_name}, a changed made-up text' && await page.locator('#crmStepEditor [data-sv-draft-note]').count() === 1, label + ': a refresh keeps the typed text and says it is not saved yet');
+  state.loseEdit = true;
+  await page.locator('#crmStepEditor button', { hasText: 'Save as draft' }).click();
+  await page.waitForFunction(() => /Not saved/.test(document.body.innerText));
   await page.locator('#crmStepEditor button', { hasText: 'Save as draft' }).click();
   await page.waitForSelector('[data-crm-step="st1v2"]');
-  expect(state.edits.length === 1 && state.edits[0].fields.template === 'Hi {first_name}, a changed made-up text' && !('subject' in state.edits[0].fields), label + ': saving a text step sends its new wording only');
+  expect(!/Someone edited this step/.test(await page.evaluate(() => document.body.innerText)), label + ': your own save whose answer got lost is not called somebody else\'s');
+  expect(state.edits.length === 2 && state.edits[0].fields.template === 'Hi {first_name}, a changed made-up text' && !('subject' in state.edits[0].fields), label + ': saving a text step sends its new wording only');
   expect(/edited \(v2\)/.test(await page.locator('[data-crm-step="st1v2"]').innerText()), label + ': the edited step shows as a new version');
   await page.locator('[data-crm-step="st1v2"] button', { hasText: 'Approve' }).click();
   await page.waitForFunction(() => !document.querySelector('[data-crm-step="st1v2"] .crm-btn-ok'));
@@ -670,7 +678,7 @@ async function runKept(browser, origin, viewport) {
         Object.assign(person, body.patch, { state_version: person.state_version + 1 });
         return json({ ok: true, person });
       }
-      if (body.action === 'note') { state.notes.push(body); return json({ ok: true, person }); }
+      if (body.action === 'note') { state.notes.push(body); if (state.loseNote) { state.loseNote = false; return route.abort(); } return json({ ok: true, person }); }
       if (body.action === 'today') return json({ ok: true, due_people: [], calls_passed: state.people.filter(x => x.stage === 'call1_booked' && x.call_at < iso(0)), sends_today: [] });
       if (body.action === 'ads') return json({ ok: true, rows: [] });
       return json({ ok: true, sequences: [], n8n: [], rows: [], groups: [] });
@@ -718,6 +726,20 @@ async function runKept(browser, origin, viewport) {
   await page.click('#crmPanel .crm-note button.crm-btn-primary');
   await page.waitForFunction(() => !document.getElementById('crmPNote'));
   expect(state.notes.length === 1 && state.notes[0].note === 'A made-up note, not saved', label + ': saving sends it once and closes the box');
+  // An answer that never arrives: the note may be saved, so the next press says it is a second try and the server saves it once.
+  state.loseNote = true;
+  await page.locator('#crmPanel button', { hasText: 'Add a note' }).click();
+  await page.fill('#crmPNote', 'Answer lost on the way');
+  await page.click('#crmPanel .crm-note button.crm-btn-primary');
+  await page.waitForFunction(() => /Note not added/.test(document.body.innerText));
+  await page.click('#crmPanel .crm-note button.crm-btn-primary');
+  await page.waitForFunction(() => !document.getElementById('crmPNote'));
+  expect(state.notes.length === 3 && !state.notes[1].retry && state.notes[2].retry === true && state.notes[2].note === 'Answer lost on the way', label + ': after a lost answer the same note goes again as a second try');
+  await page.locator('#crmPanel button', { hasText: 'Add a note' }).click();
+  await page.fill('#crmPNote', 'Answer lost on the way');
+  await page.click('#crmPanel .crm-note button.crm-btn-primary');
+  await page.waitForFunction(() => !document.getElementById('crmPNote'));
+  expect(state.notes.length === 4 && !state.notes[3].retry, label + ': the same words later are a new note');
   await page.click('#crmPanel [data-crm-edit]');
   await page.fill('#crmPStep', 'Call them on Friday');
   await page.keyboard.press('Escape');

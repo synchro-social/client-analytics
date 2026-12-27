@@ -104,6 +104,9 @@ async function apply(db: SupabaseClient, id: string, expected: number, patch: Re
   return Array.isArray(data) && data.length ? data[0] : null;
 }
 
+/** How long after a failed try the same words from the same person are taken as that one again. */
+const NOTE_RETRY_MS = 60 * 60000;
+
 function errCode(e: unknown): string {
   return e instanceof Error && /^(read|write)_failed$/.test(e.message) ? e.message : "server_error";
 }
@@ -1046,6 +1049,15 @@ Deno.serve(withStaffPass(async (req: Request) => {
     if (action === "note") {
       const n = validateNote(body.note);
       if (!n.ok) return json({ ok: false, error: n.error }, 400);
+      // A second try after an answer that never arrived: the first one may have been saved, and then it is not saved again.
+      if (body.retry === true) {
+        const same = must(await db.from("crm_events").select("id").eq("person_id", id).eq("kind", "note").eq("actor", actor)
+          .eq("detail->>text", n.note as string).gte("occurred_at", new Date(Date.now() - NOTE_RETRY_MS).toISOString()).limit(1));
+        if (same && same.length) {
+          const person = await readPerson(db, id);
+          return person ? json({ ok: true, person, already: true }) : json({ ok: false, error: "not_found" }, 404);
+        }
+      }
       // A note never conflicts with someone else's edit: it is applied on the
       // version just read, retried once if a save slipped in between.
       for (let attempt = 0; attempt < 2; attempt++) {

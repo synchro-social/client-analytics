@@ -496,6 +496,7 @@ jobs:
           Moving a post offers to move its thumbnail's and video's due date too (Month, date box, Set days; mocked)|node test/dates-follow-browser.js
           Trial card polish (items 3, 4, 5): one quiet trial line, compact rows (1440 and 390)|node test/trial-polish-compact-browser.js
           Client link Sheet: a caption or a suggested post is never lost (refresh, offline, closed tab, busy server, the team on the same card)|node test/client-sheet-never-lost-browser.js
+          Client's side open twice and in a short window: onboarding answers, two change requests, the video's height|node test/client-second-look-browser.js
           Trial version card (step 4): the staff card's trial strip and the selected version's parts|node test/trial-step4-card-browser.js
           A client's answer on a trial card lands on its version, also with the tab closed|CLIENT_TRIALS_QUICK=1 node test/client-trial-answers-browser.js
           Two notes sent close together both stay in the thread and in the card's calendar copy, whichever the server answers first (desktop and phone) (mocked)|node docs/syncview-design/tests/note-send-overlap-browser.js
@@ -673,6 +674,8 @@ jobs:
           Staff sign-in, account menu keyboard, wrong-role refusals and sign-out purge (mocked)|node docs/syncview-design/tests/b4-staff-login.js
           What to change in the video on the SyncLinear task: Done and "Can't do it", kept through a redraw and a slow server (mocked)|node docs/syncview-design/tests/frame-notes-task-browser.js
           A task in SyncLinear opens on the work: the description first and whole, the cut plays next to what to change, the client's rules, Files (mocked)|node docs/syncview-design/tests/task-opens-on-the-work-browser.js
+          SyncLinear, the second pass of 26 Dec: file links in line, (edited) only for changed words, hovers with a real date, labels by keyboard (mocked)|node docs/syncview-design/tests/synclinear-second-pass-browser.js
+          Words typed on Submit, the TikTok form, Templates and filming plans stay through a refresh and a second tab (mocked)|node docs/syncview-design/tests/smaller-pages-words-kept-browser.js
           Samples Sheet and Review loading skeletons have the loaded shape (desktop light and dark)|node test/samples-sheet-skeleton-shape-browser.js
           Sheet strip wheel reads a long open caption (scrolls it, stops at its end, slides between cards)|node test/calendar-sheet-caption-wheel-browser.js
           The thumbnail folder opens from the card's Files menu, not its own row icon (desktop and phone)|node test/calendar-thumb-folder-in-files-browser.js
@@ -862,6 +865,7 @@ jobs:
           Polish audit 18 Nov, Kasper's empty board (the card starts at the top and scrolls)|node test/polish-kasper-empty-board-browser.js
           Calm Workload, a client row with 3+ days of buffer keeps its green dot (red, orange, mixed grey, dark)|node docs/syncview-design/tests/workload-calm-buffer-dot-browser.js
           TikTok queue, overdue rows say so|node test/tiktok-overdue-status-browser.js
+          A failed or unanswered post made from a file is on Today, and its row leads to it on the Post page|node test/posts-told-browser.js
           Staff Notes button never counts a reply inside a done thread (history in Notes)|node test/staff-done-thread-badge-browser.js
           Instagram carousel picker (2 to 10 items, reorder, remove, one create in order)|node test/instagram-carousel-browser.js
           Onboarding page from the staff menu|node docs/syncview-design/tests/staff-onboarding-page-browser.js
@@ -1032,6 +1036,7 @@ jobs:
           Back to the Calendar Sheet without measuring every card again, and the view buttons stay in place|node test/calendar-sheet-return-browser.js
           The everyday basics on every main page (opens, fits the window, the real mouse wheel, nothing out of reach, covered or cut, tabs, Back and refresh)|node test/everyday-basics-browser.js
           One press is enough right after writing a caption|node test/calendar-press-after-caption-browser.js
+          The posts without a date open in sight in Month and Week, wherever the page stands|node test/calendar-undated-drawer-in-sight-browser.js
           The Calendar Sheet's repaint after one card changes swaps only that card (the whole board's markup is not read in again; same result as a full repaint; a card in use waits; scroll place kept)|node test/calendar-sheet-quick-repaint-browser.js
           A staff refresh draws the Calendar Sheet's cards once, with the Trial button and the play icon already there (the two switch reads are sent when the page opens and never asked twice)|node test/calendar-boot-switches-browser.js
           Polish audit 18 Nov, second pass, Production (Chromium and WebKit; a comment's Delete asks first, a deleted comment has no tags, Team only, Check links again, Open in Calendar clear of the breadcrumb)|node docs/syncview-design/tests/polish2-production-browser.js

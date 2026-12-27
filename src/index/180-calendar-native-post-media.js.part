@@ -4797,11 +4797,22 @@ import { svCardPostState } from './198-card-posts.js';
         }
         return _calTrayOpen;
     }
+    /* The button stays on screen with the month's name, and the row it opens is at the top of the page. Further down the
+       page (Month opens there late in a month) it opened out of sight and the press looked like it did nothing. */
+    function _calTrayInSight(sec, btn) {
+        const head = btn.closest('.cal-month-header'), over = head ? sec.getBoundingClientRect().top - head.getBoundingClientRect().bottom : 0;
+        if (over < 0) window.scrollBy({ top: over, behavior: 'instant' });
+    }
     function _calTrayToggle(btn) {
+        const row = document.querySelector('#calBody .cal-unscheduled.is-in-head.is-open'), head = btn.closest('.cal-month-header');
+        // Open, but most of it is out of sight: bring it back instead of closing it unseen.
+        if (row && head && row.getBoundingClientRect().bottom - head.getBoundingClientRect().bottom < row.offsetHeight / 2) { _calTrayInSight(row, btn); return; }
         _calTrayOpen = !_calTrayIsOpen();
         try { localStorage.setItem(_CAL_TRAY_KEY, _calTrayOpen ? 'open' : 'closed'); } catch (e) {}
-        (btn.closest('.cal-unscheduled') || document.querySelector('#calBody .cal-unscheduled')).classList.toggle('is-open', _calTrayOpen);
+        const sec = btn.closest('.cal-unscheduled') || document.querySelector('#calBody .cal-unscheduled');
+        sec.classList.toggle('is-open', _calTrayOpen);
         btn.setAttribute('aria-expanded', String(_calTrayOpen));
+        if (_calTrayOpen) _calTrayInSight(sec, btn);
     }
     // A card a link points at has no date (199): the row it is in is open, for this visit.
     function _calTrayShow() { _calTrayOpen = true; }

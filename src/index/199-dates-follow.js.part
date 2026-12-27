@@ -124,6 +124,8 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         if (!real.length || !_dfMayWrite()) return;
         let left = [];
         try { await saved; if (calClientSlug(calState.client) === slug) left = await _dfLeftBehind(real); } catch (e) { return; }
+        // The mouse is already on this message, so its Undo is about to be pressed: "Make it Tue 13" must not slide under it.
+        while (left.length && toast && _toastEl === toast && toast.matches(':hover')) await new Promise(done => setTimeout(done, 150));
         // Undone, moved again, or another client since: nothing to say. Nor over a newer message.
         left = left.filter(p => { const post = _dfPost(p.postId), m = real.find(x => x.id === p.postId); return post && _dfDay(post.scheduled_date) === m.to; });
         if (!left.length || calClientSlug(calState.client) !== slug || (_toastEl && _toastEl !== toast)) return;

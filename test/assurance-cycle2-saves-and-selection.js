@@ -256,6 +256,7 @@ process.on('exit', c => { if (!finished && c === 0) { console.log('FAIL  the sui
       const showToast = text => env.toasts.push(text);
       const CA_FIELD_LABELS = {};
       const _caDraftKey = slug => [slug];
+      const _svDraftRead = () => null;
       const _svDraftClear = slug => env.dropped.push(slug);
       ${liftAsync('_caEditSave')}
       return _caEditSave();

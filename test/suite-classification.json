@@ -273,6 +273,7 @@
     "calendar-upsert-live-delta-lane.js",
     "calendar-card-deep-link.js",
     "card-upload.js",
+    "posts-told.js",
     "post-once.js",
     "calendar-card-write-jobs.js",
     "calendar-client-links-after-sheet.js",
@@ -1773,6 +1774,14 @@
       "ci": "representative"
     },
     {
+      "file": "posts-told-browser.js",
+      "route": "isolated_browser",
+      "required_for_release": true,
+      "required_inputs": "Installed repository Playwright and Chromium; every backend call answered locally, no hosted credentials and no live data. Checks that Today lists a failed or unanswered post made from a file, that Done and See it work, and that a silent Instagram post stands under Failed.",
+      "reproduce": "node test/posts-told-browser.js (after repository Playwright/Chromium setup)",
+      "ci": "representative"
+    },
+    {
       "file": "tiktok-overdue-status-browser.js",
       "route": "isolated_browser",
       "required_for_release": true,
@@ -2298,6 +2307,14 @@
       "ci": "representative"
     },
     {
+      "file": "calendar-undated-drawer-in-sight-browser.js",
+      "route": "isolated_browser",
+      "required_for_release": true,
+      "required_inputs": "Installed repository Playwright and Chromium; every backend call answered locally, fictional test client and cards, no hosted credentials. In Month and Week the button for the posts without a date shows their row wherever the page stands; a press brings an open row that is out of sight back, closes one that is in sight, and at the top nothing moves.",
+      "reproduce": "node test/calendar-undated-drawer-in-sight-browser.js (after repository Playwright/Chromium setup)",
+      "ci": "representative"
+    },
+    {
       "file": "calendar-press-after-caption-browser.js",
       "route": "isolated_browser",
       "required_for_release": true,
@@ -2479,6 +2496,14 @@
       "required_for_release": true,
       "required_inputs": "Installed repository Playwright and Chromium; every backend call answered locally, fictional test client and cards, no hosted credentials. Checks that a caption or a suggested post written on the client link's Sheet survives a refresh, a dropped line, a closed tab, a busy server and the team changing the same card, on desktop and phone, and that nothing on the card jumps.",
       "reproduce": "node test/client-sheet-never-lost-browser.js (after repository Playwright/Chromium setup)",
+      "ci": "representative"
+    },
+    {
+      "file": "client-second-look-browser.js",
+      "route": "isolated_browser",
+      "required_for_release": true,
+      "required_inputs": "Installed repository Playwright and Chromium; every backend call answered locally, fictional client and cards, no hosted credentials. Checks that the onboarding form open in two pages never puts older answers over newer ones, that a change to the same part asked from two pages of a client link reaches the team, both sets of words, once each, and that a video in a short window covers neither the parts nor the change box.",
+      "reproduce": "node test/client-second-look-browser.js (after repository Playwright/Chromium setup)",
       "ci": "representative"
     },
     {

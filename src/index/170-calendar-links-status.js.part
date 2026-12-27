@@ -3293,7 +3293,8 @@ import { svWhoHtml, svWhoName, svWhoNobody, svWhoPaint, svWhoStarted, svWhoWaits
         const platform = p.caption_alt_platform || '';
         if (alt && d.meta.platform && !Object.hasOwn(CAL_PLATFORM_BY_KEY, d.meta.platform)) return null;
         if (_svDraftNorm(d.text) === _svDraftNorm(p[field]) && (!alt || platform === d.meta.platform)) {
-            if (!live) _svDraftClear('cal', slug, p.id, field);
+            // The saved copy painted before the network answers can hold these same unsent words: only the server says they are saved.
+            if (!live && !calState.fromCache) _svDraftClear('cal', slug, p.id, field);
             return null;
         }
         if (typing || (live && field in (_calSaveInFlight[p.id].edits || {}))) return null;
@@ -5259,7 +5260,7 @@ import { svWhoHtml, svWhoName, svWhoNobody, svWhoPaint, svWhoStarted, svWhoWaits
     });
 export {
   CAL_NOT_FOR_SAMPLES, _calSampleAsk, _calRevealMonthForDate, _calSetAllSettable, _calSmmSkipsAlfred, _calStageStatuses,
-  _calTextChoiceOpen, _calNoteEditBase,
+  _calTextChoiceOpen, _calNoteEditBase, _calNormForCompare,
   _calForgetUnsent,
   _calCapCollapsedH, _calRefreshCaptionsTogether, CAL_NATIVE_BATCH_COUNT_TIMEOUT_MS, CAL_NATIVE_BATCH_FILTER_MIN, CAL_NETWORK_FAILURE_RE,
   CAL_NATIVE_EDITOR_NONE, CAL_NATIVE_EDITOR_SELF, _calNativeWhoOf, CAL_NATIVE_EDITOR_POOL_TIMEOUT_MS, CAL_NATIVE_NAME_MAX, CAL_NATIVE_TITLE_SEPARATOR,

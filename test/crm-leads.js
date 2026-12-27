@@ -193,6 +193,7 @@ function ok(cond, msg) { assert.ok(cond, msg); passed++; }
   ok(/window\._crmOnIdentity\(\)/.test(chrome.slice(0, 3000)), 'the staff chrome refresh re-renders Leads');
   ok(/_crmState\.gen\+\+/.test(frag) && /gen !== _crmState\.gen/.test(frag), 'reads still in flight at an identity change are ignored');
   ok(/if \(_crmState\.openId === p\.id && _crmState\.person && _crmState\.person\.id === p\.id\)/.test(frag), 'a note answer only touches the panel if it still shows that person');
+  ok(/body\.retry === true\) \{\s*const same = must\(await db\.from\("crm_events"\)[\s\S]{0,120}\.eq\("kind", "note"\)\.eq\("actor", actor\)\s*\.eq\("detail->>text"/.test(read('supabase/functions/crm-leads/index.ts')), 'a second try of a note looks for the first one before saving');
   ok(/function _crmColChoices\(key\)[^]*?_crmShown\(\)\.forEach/.test(frag) && /_crmPaintBoard\(\); _crmPaintHome\(\); _crmPaintToday\(\); _crmPaintResults\(\);/.test(frag), 'column filter choices come from the list just loaded');
   ok(!/\bconfirm\(|\balert\(/.test(frag), 'no native dialogs');
   ok(!/#[0-9a-fA-F]{3,8}\b|rgba?\(/.test(frag.slice(frag.indexOf('_crmInjectStyles'))), 'styles use theme tokens only');
