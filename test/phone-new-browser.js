@@ -2101,10 +2101,14 @@ function ok(c, m) { if (!c) { failures.push(m); console.error('FAIL  ' + m); } e
     const post = () => p.evaluate(() => { const at = (q) => { const n = document.querySelector('.svp-open ' + q); return n && n.checkVisibility() ? Math.round(n.getBoundingClientRect().top) : 0; }; return { ask: at('.svp-jb-ask'), bars: at('.svp-bars'), brief: at('.svp-jb'), words: document.querySelector('.svp-jb-ask')?.innerText || '', text: document.querySelector('.svp-jb-brief')?.innerText || '', raw: document.querySelector('.svp-jb-files a[href*="made-up-raw"]')?.innerText || '' }; });
     const was = JSON.parse(JSON.stringify(S.cards[0]));
     Object.assign(S.cards[0], { video_status: 'Tweaks Needed', updated_at: new Date().toISOString() });
-    const T = new Date().toISOString(); S.comments.push({ id: 'c_job', deliverable_id: 'del_vid_1', component: 'video', body: 'Hold the end card', role: 'client', author: 'Client', author_name: 'Client', audience: 'client', is_tweak: true, round: 1, resolved: false, deleted: false, version: 1, created_at: T, updated_at: T, row_updated_at: T, native_comment_id: 'n_c_job' });
+    const T = new Date().toISOString(); S.comments.push({ id: 'c_job', deliverable_id: 'del_vid_1', component: 'video', body: 'Hold the end card', role: 'client', author: 'Client', author_name: 'Client', audience: 'client', is_tweak: true, round: 1, resolved: false, deleted: false, version: 1, created_at: T, updated_at: T, row_updated_at: T, native_comment_id: 'n_c_job' }); S.comments.push({ ...S.comments.at(-1), id: 'c_day', deliverable_id: 'del_gra_1', component: 'graphic', body: 'Which day is this', is_tweak: false, native_comment_id: 'n_c_day' });
     await S.openCalendar(p); await sleep(1500);
     await p.evaluate((id) => svpOpen(id), pid); await sleep(1200);
     const smm = await post(); ok(smm.bars && !smm.ask && !smm.brief && !asked, `a manager has the post as it was, and no brief is asked for (${JSON.stringify([smm.ask, smm.brief, asked])})`);
+    await p.evaluate((id) => svpNotes(id), pid); await sleep(1500);
+    const said = await p.evaluate(() => [...document.querySelectorAll('.svp-nt')].map((n) => n.innerText.replace(/\s+/g, ' ')).filter((t) => /Hold the end|Which day/.test(t)));
+    ok(said.length === 2 && /Video/.test(said.find((t) => /Hold/.test(t))) && !/Thumbnail/.test(said.join()), `a note names the part it asks to change, and a general note names none (${said.join(' | ')})`);
+    await p.goBack(); await sleep(500);
     await p.goBack(); await sleep(800);
     await p.route('**/functions/v1/key-verify', (route) => route.request().method() === 'OPTIONS' ? route.fallback() : route.fulfill({ status: 200, contentType: 'application/json', headers: cors, body: JSON.stringify({ ok: true, role: 'creative', member: { id: 'm1', name: 'Browser Staff', role: 'creative', team: 'video' } }) }));
     await p.evaluate(() => { const key = Object.keys(localStorage).find((k) => /staff.*identity/i.test(k)), v = JSON.parse(localStorage.getItem(key)); v.role = 'creative'; Object.assign(v.member, { role: 'creative', team: 'video' }); localStorage.setItem(key, JSON.stringify(v)); });
@@ -2117,7 +2121,7 @@ function ok(c, m) { if (!c) { failures.push(m); console.error('FAIL  ' + m); } e
     await p.evaluate(() => document.querySelector('.svp-open .svp-bars [data-part=video]').click()); await sleep(700);
     await p.evaluate(() => document.querySelector('.svp-pick .svp-st[data-s="For SMM Approval"]').click()); await sleep(1500);
     const three = await post(); ok(S.cards[0].video_status === 'For SMM Approval' && !three.ask && !(await p.evaluate(() => !!document.querySelector('.svp-ask'))), `one press hands it in, and nothing is left to change (${[S.cards[0].video_status, three.ask]})`);
-    S.comments.pop(); for (const k of Object.keys(S.cards[0])) if (!(k in was)) delete S.cards[0][k]; Object.assign(S.cards[0], was, { updated_at: new Date().toISOString() });
+    S.comments.splice(-2); for (const k of Object.keys(S.cards[0])) if (!(k in was)) delete S.cards[0][k]; Object.assign(S.cards[0], was, { updated_at: new Date().toISOString() });
     await p.close();
   }
 
