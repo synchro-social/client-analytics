@@ -22,6 +22,7 @@ import { svpDay, svpOut } from './420-phone-calendar.js';
 import { _svpMonSlide } from './425-phone-month.js';
 import { svpShort } from './435-phone-notes.js';
 import { svpChanged, svpReview } from './455-phone-review.js';
+import { svpUndo, svpUndoOn } from './465-phone-undo.js';
     /* THE NEW PHONE INTERFACE: what a client sees from their private link. Two places: Review (one post at a time, drawn by
        455) and Calendar (their posts, as a list or a month). An opened post is the same card as in Review.
        Nothing here saves by itself: answers go through the Calendar's review (190) and its queue (185), notes through the
@@ -140,7 +141,7 @@ import { svpChanged, svpReview } from './455-phone-review.js';
             open[part] = !shut || st === 'wait';
             const held = _calCrqHeld(pid, part), hold = open[part] ? '' : st === 'chg' ? held ? 'You asked for a change' : 'Your team is making the change' : 'Your team is still working on this';
             const mine = hold && st === 'chg' ? svpCSaid(p, part) : '', no = st === 'wait' && !S.saving[K] && svpCStill(p, part);
-            parts.push({ key: part, label: svpCName(p, part), st, hold, said: mine, bad: !!no, yes: 'Approve ' + svpCName(p, part).toLowerCase(), no: st === 'wait' || api?.canReopen(p, part) || svpCAfter(p, part, is) ? 'Ask for a change' : '',
+            parts.push({ key: part, label: svpCName(p, part), st, hold, said: mine, bad: !!no, yes: 'Approve ' + svpCName(p, part).toLowerCase(), no: st === 'wait' || api?.canReopen(p, part) || svpCAfter(p, part, is) ? 'Ask for a change' : '', act: st === 'ok' && svpUndoOn(p, part) && ['Undo', () => svpCUndo(pid, part)],
                 say: part === 'caption' && svpTrouble(pid) === 'fail' && svpCWords(pid + '|caption-words') ? 'Your new words were not saved yet' : no ? no.say : S.errors[K] ? st === 'wait' ? svpCWhy(S.errors[K]) : '' : held ? navigator.onLine === false ? 'Waiting for your internet. It is sent by itself.' : 'Not with your team yet. It is sent by itself.' : noted ? 'Your message to your team: “' + svpShort(noted, 90) + '”' : hold ? '' : st === 'ok' ? (svpOut(p) ? 'Posted' : svTrialOffCalendar(p) ? 'A trial, for people who do not follow you yet' : 'Approved') : st === 'chg' ? 'You asked for a change. Your team is on it.' : kept });
         }
         // One rule for every screen (170 _calClientPartLocked): what is with the team, new or back again, never shows.
@@ -191,9 +192,23 @@ import { svpChanged, svpReview } from './455-phone-review.js';
     // Approved for what they saw, and nothing newer.
     async function svpCApprove(pid, part) {
         const why = await svpCAnswer(pid, part, () => _calReviewApprove(pid, part), p => svpCOver(p, part) ?? SVP_C_MOVED), row = svpCFresh(pid, part), p = svpPost(pid);
-        if (!row) return why;
+        if (!row) { if (!why && svpUndoOn(p, part)) svpCSaidYes(p, part); return why; }
         if (!p) return SVP_C_GONE;
         return row.status === 'Archived' ? 'This post is no longer on your calendar.' : svpCState(p, part) === 'wait' ? svpChanged(svpCName(p, part), part) : svpCOver(p, part) ?? SVP_C_GONE;
+    }
+    /* Their way back (465): on the message after an approval, and for ten minutes beside the word "Approved" on the part itself. */
+    const svpCSaidYes = (p, part) => svpSay(svpCName(p, part) + ' approved', 'Undo', () => svpCUndo(p.id, part), 7000);
+    async function svpCUndo(pid, part) {
+        const name = svpCName(svpPost(pid) || {}, part), slow = setTimeout(svpSay, 600, 'One moment', '', null, 20000), how = await svpUndo(pid, part), K = pid + '|' + part;
+        clearTimeout(slow);
+        if (!how) return;
+        if (how === 'done') {
+            _svpC.acted.delete(K);
+            (_svpC.one || _svpC.r)?.undone(pid, [part]);
+            svpCPaint();
+            svpSay(name + ' is not approved any more', '', null, 4000);
+        } else if (how === 'lost') svpSay(navigator.onLine === false ? 'No internet. Not undone yet' : 'No answer. Not undone yet', 'Try again', () => svpCUndo(pid, part), 12000);
+        else { loadCalendarPosts({ background: true, skipCache: true }); svpSay('Too late to undo. Ask for a change instead', '', null, 6000); }
     }
     async function svpCChange(pid, part, text) {
         const was = svpPost(pid), after = !!was && svpCAfter(was, part);
