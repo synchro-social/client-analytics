@@ -838,6 +838,7 @@
     "note-actions-late-and-shared.js",
     "cal-status-pick-shows-at-once.js",
     "cal-resolve-route-shows-at-once.js",
+    "production-evening-dates.js",
     "thumbnail-titles-source.js",
     "thumbnail-title-buttons-source.js",
     "thumbnail-borrowed-tab.js",
@@ -1968,6 +1969,14 @@
       "ci": "representative"
     },
     {
+      "file": "post-card-caption-follows-browser.js",
+      "route": "isolated_browser",
+      "required_for_release": true,
+      "required_inputs": "Installed repository Playwright and Chromium; every backend call answered locally, no hosted credentials and no live data. Checks on both sides of the Post tab that a picked card's caption follows a change made in the Calendar, that a change found at the press is shown and nothing is sent, and that words changed on the Post tab or a caption emptied in the Calendar leave the box as it was.",
+      "reproduce": "node test/post-card-caption-follows-browser.js (after repository Playwright/Chromium setup)",
+      "ci": "representative"
+    },
+    {
       "file": "post-source-choice-browser.js",
       "route": "isolated_browser",
       "required_for_release": true,
@@ -2514,6 +2523,14 @@
       "required_for_release": true,
       "required_inputs": "Installed repository Playwright and Chromium; every backend call answered locally, fictional client and cards, no hosted credentials. Checks that the onboarding form open in two pages never puts older answers over newer ones, that a change to the same part asked from two pages of a client link reaches the team, both sets of words, once each, and that a video in a short window covers neither the parts nor the change box.",
       "reproduce": "node test/client-second-look-browser.js (after repository Playwright/Chromium setup)",
+      "ci": "representative"
+    },
+    {
+      "file": "client-phones-safari-browser.js",
+      "route": "isolated_browser",
+      "required_for_release": true,
+      "required_inputs": "Installed repository Playwright, Chromium and WebKit; every backend call answered locally or refused, fictional client and cards, no hosted credentials. Checks on phone sizes that Month starts right under the tabs after the Caption step, that the reason of a refused change stays on screen, that the onboarding form fits and its fields are 16px, and that Month keeps its place when the posts take the skeleton's place.",
+      "reproduce": "PHONES_ENGINES=chromium,webkit node test/client-phones-safari-browser.js (after repository Playwright setup with both browsers)",
       "ci": "representative"
     },
     {

@@ -1013,6 +1013,19 @@ import { SV_POSTFORME_URL, svCardAlreadyOut, svCardPostCancelled, svCardPostPick
         if (!mine) return;
         Object.assign(state, { title: mine, captionFill: { name: card.name, text: mine } });
     }
+    /* The card's caption was changed in the Calendar after the card was picked here: an untouched copy follows it, at the next
+       drawing (coming back to this page draws it). Words a person changed here stay. Until 27 Dec 2026 the old copy
+       stayed, with nothing said, and went out. True when the words in the box changed. */
+    function svPostCardFollow(state, src, platform, max) {
+        const f = state.captionFill;
+        if (!f || f.from || state.submitting || state.title !== f.text || !src || src.mode !== 'card' || src.client !== state.client || !svPostSourceReady(src)) return false;
+        const card = _igCalendarCards(state.client).find(c => c.id === src.cardId);
+        const now = String(svPostSourceCaption(card, platform) || '').slice(0, max);
+        if (!now || now === f.text) return false;
+        Object.assign(state, { title: now, captionFill: { name: card.name, text: now } });
+        return true;
+    }
+    const SV_CAPTION_MOVED = "This card's caption was just changed in the Calendar. The new one is in the box now: read it, then press again.";
     /* The client changes (from: the one before): words still in the box, or in a kept draft, were written for the one
        before. They stay, and the line under the box says for whom they were until they are edited or cleared. */
     function svTitleKeptNote(state, from) {
@@ -1565,7 +1578,14 @@ import { SV_POSTFORME_URL, svCardAlreadyOut, svCardPostCancelled, svCardPostPick
         igState.carouselAttempt = d.carouselAttempt || null;
         _igDraftClient = client;
     }
+    // The card's caption as it stands in the Calendar now, while nobody changed it here (svPostCardFollow).
+    function _igCardFollow() {
+        if (!svPostCardFollow(igState, _igSrc(), _igNet(), IG_MAX_CAPTION)) return false;
+        igState.titleFromCard = igState.title;
+        return true;
+    }
     function _igRenderForm() {
+        _igCardFollow();
         _igDraftSave();
         const col = document.getElementById('igFormCol');
         if (!col) return;
@@ -1912,6 +1932,7 @@ import { SV_POSTFORME_URL, svCardAlreadyOut, svCardPostCancelled, svCardPostPick
     async function _igSubmit(how) {
         const { again = false, skip = [] } = how || {};
         _igFromCard();
+        if (_igCardFollow()) { igState.error = SV_CAPTION_MOVED; _igRenderForm(); _igRenderPreview(); return; }
         if (_igTrialHold()) return;
         if (_igTrialVersionsOn()) return _igSubmitTrialVersions();
         igState.instagramOn = _igInstagramOn();
@@ -2470,7 +2491,7 @@ import { SV_POSTFORME_URL, svCardAlreadyOut, svCardPostCancelled, svCardPostPick
 
 export {
   instagramResumePolling, mountInstagramPanel, refreshInstagramForm, renderInstagramPanel, svCalendarCaptionFor,
-  svCaptionFillHtml, svCaptionKeptHtml, svCaptionKeptUse, svPlatformLogo, svPostButtonLabel, svPostCardCaption, svPostCardDay, svPostCardDayHtml, svPostFailedHtml, svTitleKeptNote, svPostForMeLinkHtml, svPostNoAccountLineHtml, svAcctBind, svAcctView, teardownInstagramPanel,
+  svCaptionFillHtml, svCaptionKeptHtml, svCaptionKeptUse, svPlatformLogo, svPostButtonLabel, svPostCardCaption, svPostCardFollow, SV_CAPTION_MOVED, svPostCardDay, svPostCardDayHtml, svPostFailedHtml, svTitleKeptNote, svPostForMeLinkHtml, svPostNoAccountLineHtml, svAcctBind, svAcctView, teardownInstagramPanel,
   svPostSourceActive, svPostSourceBind, svPostSourceCaption, svPostSourceCardHtml, svPostSourceClear, svPostSourceFresh,
   svPostSourceModeHtml, svPostSourceNew, svPostSourceOffered, svPostSourceReady, svPostSourceYoung,
   svDropFoundLine, svDropNoteHtml, svDropPickHtml, svDropPicked, svDropSorted, svDropText, svDroppedFolder, svRedrawKeepingFocus
