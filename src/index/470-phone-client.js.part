@@ -208,7 +208,7 @@ import { svpUndo, svpUndoOn } from './465-phone-undo.js';
             svpCPaint();
             svpSay(name + ' is not approved any more', '', null, 4000);
         } else if (how === 'lost') svpSay(navigator.onLine === false ? 'No internet. Not undone yet' : 'No answer. Not undone yet', 'Try again', () => svpCUndo(pid, part), 12000);
-        else { loadCalendarPosts({ background: true, skipCache: true }); svpSay('Too late to undo. Ask for a change instead', '', null, 6000); }
+        else { loadCalendarPosts({ background: true, skipCache: true }); const on = (_svpC.one || _svpC.r)?.id === pid; svpSay(`Too late to undo${on ? '' : ' “' + svpName(svpPost(pid) || {}) + '”'}. Ask for a change${on ? ' instead' : ' there'}`, '', null, 6000); }
     }
     async function svpCChange(pid, part, text) {
         const was = svpPost(pid), after = !!was && svpCAfter(was, part);

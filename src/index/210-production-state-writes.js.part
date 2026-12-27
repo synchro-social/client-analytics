@@ -2371,7 +2371,10 @@ import { SXR_CACHE_PREFIX } from './270-samples-model.js';
             current.error = '';
             _prodState.assets.set(id, current);
             _prodRefreshAssetSurfaces(id);
-            try {
+            /* LINKS FIRST (2026-12-27). A row nobody has read yet asks for its links alone, which takes half a second, and
+               asks again behind them how each one is doing: that answer waits for Drive or Frame.io, up to 8 seconds a
+               link. A row that shows links already keeps them and their state while it is read again. */
+            const ask = async linksFirst => {
                 const response = await fetch(PROD_WRITE_EF_URL, {
                     method: 'POST',
                     headers: _syncviewEfHeaders({
@@ -2392,7 +2395,8 @@ import { SXR_CACHE_PREFIX } from './270-samples-model.js';
                            AFTER someone fixes sharing on a folder, and the held
                            verdict is exactly what they need to get past. An
                            older gateway ignores the field and probes anyway. */
-                        ...(recheck ? { recheck: true } : {})
+                        ...(recheck ? { recheck: true } : {}),
+                        ...(linksFirst ? { links_first: true } : {})
                     })
                 });
                 const json = await response.json().catch(() => ({}));
@@ -2407,6 +2411,9 @@ import { SXR_CACHE_PREFIX } from './270-samples-model.js';
                     error.code = String(json && json.error || 'asset_read_failed');
                     throw error;
                 }
+                return json;
+            };
+            const land = json => {
                 const next = _prodAssetDefaultEvidence(issue);
                 json.assets.forEach(asset => {
                     const slot = String(asset && asset.slot || '');
@@ -2468,6 +2475,33 @@ import { SXR_CACHE_PREFIX } from './270-samples-model.js';
                 _prodState.assets.set(id, current);
                 _prodLinkSeen(issue, current);
                 _prodRefreshAssetSurfaces(id);
+            };
+            const checkBehind = async () => {
+                current.looking = true;
+                try {
+                    const json = await ask(false);
+                    if (!json) {   // an old answer: unless a newer question is on its way, the next draw asks again
+                        if (requestToken === _prodState.assetRequestTokens.get(id)) Object.assign(current, { looking: false, status: 'idle' });
+                        return;
+                    }
+                    current.looking = false;
+                    land(json);
+                } catch (error) {
+                    if (!requestStillCurrent()) return;
+                    // The links stay. Nobody could look at them, and that is what they say: "Not checked".
+                    current.looking = false;
+                    Object.values(current.assets).forEach(asset => {
+                        if (asset.state === 'checking') asset.state = 'unavailable';
+                    });
+                    _prodRefreshAssetSurfaces(id);
+                }
+            };
+            current.looking = false;
+            try {
+                const json = await ask(!recheck && !current.scopeSignature);
+                if (!json) return null;
+                land(json);
+                if (Object.values(current.assets).some(asset => asset.state === 'checking')) checkBehind();
                 return current;
             } catch (error) {
                 if (!requestStillCurrent()) return null;

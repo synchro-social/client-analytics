@@ -1,4 +1,4 @@
-import { CALENDAR_CARD_WRITE_EF_URL, _calClientKeepaliveFetch, _calNormStatus, _calReadFreshCardStamp, _calUpsertFetch, _calUpsertHeaders, _writeUiGatewayPost, _writeUiIntentId, _writeUiNativeId, _writeUiTeam, computeOverallStatus } from './120-calendar-flags-write-repair.js';
+import { CALENDAR_CARD_WRITE_EF_URL, _calClientKeepaliveFetch, _calNormStatus, _calReadFreshCardStamp, _calUpsertFetch, _calUpsertHeaders, _writeUiGatewayPost, _writeUiIntentId, _writeUiNativeId, _writeUiTeam, _writeUiTrackSave, computeOverallStatus } from './120-calendar-flags-write-repair.js';
 import { _calLinearUrlFor, calClientSlug, calState } from './130-calendar-model-cache.js';
 import { _calMarkLocalStatus } from './150-calendar-hydration-import.js';
 import { _calReviewState } from './180-calendar-native-post-media.js';
@@ -60,7 +60,7 @@ import { svpParts, svpPost } from './410-phone-base.js';
     async function svpUndoText(slug, p, part, mark) {
         const send = () => _calClientKeepaliveFetch(CALENDAR_CARD_WRITE_EF_URL, { method: 'POST', headers: _calUpsertHeaders('ui', CALENDAR_CARD_WRITE_EF_URL),
             body: JSON.stringify({ client: slug, take_back: part, post: { id: p.id, [part + '_status']: 'Client Approval', [mark]: '' }, comments_base_at: '' }) });
-        const resp = await send(), json = await resp.json().catch(() => null);
+        const resp = await _writeUiTrackSave('calendar', 'client_take_back', { client_slug: slug, id: String(p.id) }, send, { requireOk: true }), json = await resp.json().catch(() => null);
         if (!resp.ok || !json?.ok) throw Object.assign(new Error(json?.error || 'HTTP ' + resp.status), { status: resp.ok ? 409 : resp.status });
         return json.post || {};
     }

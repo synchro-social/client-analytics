@@ -116,6 +116,10 @@ async function month(browser, origin) {
   ok(before === '2026-10-23,2026-10-28', `Month marks the days that wait for them, and no other (${before})`);
   await t.page.evaluate(() => { for (const k of ['video', 'graphic', 'caption']) calState.posts.find(p => p.id === 'rs1')[k + '_status'] = 'Approved'; svpCPaint(); }).catch(() => {});
   ok(await marks() === '2026-10-28', `the mark goes with the answer (${await marks()})`);
+  // A post opened from the calendar, on a part they have answered already: what still waits comes before a message.
+  await t.page.evaluate(() => { calState.posts.find(p => p.id === 'rs1').caption_status = 'Client Approval'; svpCOpen('rs1', 'graphic'); }); await sleep(900);
+  const offers = await t.page.evaluate(() => [...document.querySelectorAll('#svp .svp-rvc')].filter(c => c.dataset.id === 'rs1' && c.dataset.part === 'graphic').map(c => c.querySelector('.svp-main1')?.textContent).join());
+  ok(offers === 'Next: caption', `an opened post leads to the part that still waits (${offers})`);
   ok(!t.errors.length, `no page errors (${t.errors})`);
   await t.ctx.close();
 }
