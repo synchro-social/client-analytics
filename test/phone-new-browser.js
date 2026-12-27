@@ -48,6 +48,9 @@
  *     typed while the person is read again stay in the order they were typed;
  *   - a change of one tab that was cut off never goes over a newer one from the second tab;
  *   - a post held in Month or Week is carried to another day by the finger, also over a turned month, with its Undo; let go beside the days changes nothing;
+ *   - a post somebody else moves while it hangs on the finger is never written over without a tap, and one that is planned already says when it still goes out;
+ *   - in the client form Save is in reach from the first field, and what a teammate put in the same field is named;
+ *   - Back from a job in SyncLinear, Today is read again;
  *   - ?phone=old goes back to the page as it was, with its cards drawn; no page errors.
  */
 const fs = require('fs'), path = require('path');
@@ -1312,6 +1315,7 @@ function ok(c, m) { if (!c) { failures.push(m); console.error('FAIL  ' + m); } e
     await S.ctx.route(write, (route) => {
       if (route.request().method() === 'OPTIONS') return route.fulfill(pre);
       const b = route.request().postDataJSON(); if (b.action !== 'update_client_profile') return route.fulfill(json({ ok: true, managers: [], assignments: {}, edits: [] }));
+      if (lost === 'mate') return route.fulfill(json({ ok: false, error: 'client_profile_version_conflict', row }, 409));
       saves++; if (lost === 'before') return route.fulfill(json({ ok: false, error: 'write_failed' }, 500));
       Object.assign(row, b.changes, { updated_at: 'T' + (saves + 1) }); return route.abort();
     });
@@ -1335,6 +1339,12 @@ function ok(c, m) { if (!c) { failures.push(m); console.error('FAIL  ' + m); } e
       await change('new@example.invalid'); const over = await p9.locator('.ca-save').count(); lost = 'before'; await change('third@example.invalid');
       const bar = await p9.evaluate(() => { const m = document.querySelector('.ca-editbar .ca-msg'), b = document.querySelector('.ca-save'); return [m?.textContent, Math.round(b.getBoundingClientRect().top - m?.getBoundingClientRect().bottom) < 30, document.getElementById('caIn_email').value].join(); });
       ok(!over && saves === 2 && row.email === 'new@example.invalid' && bar === 'Not saved. Your changes are still here.,true,third@example.invalid', `Clients: a lost answer is looked up, a failed save says so at its button (${over}, ${saves} saves, ${bar})`);
+      // The buttons stay in reach on the long form, and what a teammate put in the same field is said before it is written over.
+      const reach = await p9.evaluate(() => { window.scrollTo(0, 0); document.querySelector('#caIn_email').scrollIntoView({ block: 'center' }); const b = document.querySelector('.ca-save').getBoundingClientRect(), nav = [...document.querySelectorAll('#svp *')].filter((n) => n.checkVisibility?.() !== false && getComputedStyle(n).position !== 'static').map((n) => n.getBoundingClientRect()).filter((r) => r.height > 30 && r.height < 120 && r.bottom > innerHeight - 40 && r.width > 200)[0]; return [b.top > 0, b.bottom <= (nav ? nav.top : innerHeight)].join(); });
+      ok(reach === 'true,true', `Clients: Save stands in view while the first field is typed (${reach})`);
+      Object.assign(row, { email: 'mate@example.invalid', updated_at: 'M1' }); lost = 'mate'; await change('fourth@example.invalid');
+      const clash = await p9.evaluate(() => [document.querySelector('.ca-editbar .ca-msg')?.textContent, document.getElementById('caIn_email').value].join());
+      ok(row.email === 'mate@example.invalid' && clash === 'Not saved. Someone else changed this a moment ago: Email is now “mate@example.invalid”. Save again to put yours there.,fourth@example.invalid', `Clients: what a teammate put in the same field is named, and nothing is written over (${clash})`);
     }
     await p9.close(); for (const u of [intake, read, write]) await S.ctx.unroute(u);
   }

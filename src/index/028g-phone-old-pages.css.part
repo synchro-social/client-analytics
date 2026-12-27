@@ -558,7 +558,7 @@
         html.sv-phone-new body #content :is(.pto-admin-card, .hp-detail, .cc-wrap, .si-form, .srp-report) button:not(.pto-cal-day, .pto-cal-event) { font-size: 15px !important; }
         /* What sticks to the bottom, or says "saved", stands over the bar; a field that gets the focus is never under it. */
         html.sv-phone-new:not(.svp-own) { scroll-padding: calc(var(--svp-head) + 12px) 0 calc(var(--svp-room) + 12px); }
-        html.sv-phone-new body #content .ca-editbar { bottom: var(--svp-room) !important; border: 0 !important; border-radius: var(--svp-r) !important; background: var(--svp-lift) !important; box-shadow: 0 4px 18px var(--svp-shadow), inset 0 0 0 1px var(--svp-barline) !important; }
+        html.sv-phone-new body #content .ca-editbar { position: sticky; bottom: var(--svp-room) !important; border: 0 !important; border-radius: var(--svp-r) !important; background: var(--svp-lift) !important; box-shadow: 0 4px 18px var(--svp-shadow), inset 0 0 0 1px var(--svp-barline) !important; }
         html.sv-phone-new.svp-typing body #content .ca-editbar { bottom: 12px !important; }
         html.sv-phone-new:not(.svp-own) body .prod-toast { bottom: var(--svp-room) !important; }
         html.sv-phone-new body #content .pto-cal-today { width: auto !important; padding: 0 12px !important; }
