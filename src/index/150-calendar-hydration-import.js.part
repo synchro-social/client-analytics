@@ -1970,7 +1970,7 @@ import { svArxMissing } from './186-archived-restore.js';
                 // now be a reconciled copy (neither lp nor fp), so key off fp:
                 // anything but the server row unions with the server's comments.
                 _calMergePostComments(winner, winner === fp ? lp : fp);
-                winner = _calKeepUnsaved(winner, lp);
+                winner = _calKeepUnsaved(winner, lp, fp);
                 // A refresh that takes the server's copy must not lose what this tab already learned about the
                 // card's note thread (see _prodCarryEphemeralCanonicalState).
                 if (winner !== lp) winner = _prodCarryEphemeralCanonicalState(lp, winner);

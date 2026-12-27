@@ -3108,11 +3108,13 @@ import { svWhoHtml, svWhoName, svWhoNobody, svWhoPaint, svWhoStarted, svWhoWaits
     }
     /* What did not save stays on the card, with its mark and Retry, when a read brings in what somebody else changed on it.
        The words were taken out of their box and the mark went with them, so nothing said that they had not been saved; only
-       a refresh asked about them. Retry then asks if that same field was changed. `lp` is the card as it was here. */
-    function _calKeepUnsaved(row, lp) {
+       a refresh asked about them. Retry then asks if that same field was changed. `lp` is the card as it was here, `fp` the
+       row the server sent: only that one tells what was saved, because `row` can hold the unsaved words itself (within 90 s
+       of another save on the card). */
+    function _calKeepUnsaved(row, lp, fp) {
         if (_isClientLink || row === lp || !lp._saveError) return row;
         const rec = _calUnsentKeys[lp.id], it = lp._calFailedIntent, out = {};
-        const same = (k, v) => _calNormForCompare(row[k]) === _calNormForCompare(v);
+        const same = (k, v) => _calNormForCompare(fp[k]) === _calNormForCompare(v);
         if (rec && (!rec.by || rec.by === _writeUiPrincipalKey())) Object.keys(rec.vals).forEach(k => {
             if (/tweaks$|^comments$/.test(k) || k in (_calPendingEdits[lp.id] || {})) return;   // notes are joined one by one (150)
             if (same(k, rec.vals[k])) _calDropUnsent(lp.id, k);   // it is there after all

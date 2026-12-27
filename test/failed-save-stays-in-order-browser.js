@@ -8,6 +8,7 @@
  * 4. The same, and the teammate changed the caption itself: Retry asks whose to keep, and nothing is sent over theirs.
  * 5. The same two for a status the server refused.
  * 6. A caption that did not save and is typed back to what it was: the mark goes, and nothing is sent.
+ * 7. As 3, just after another change on that card did save.
  */
 const { createEnv, sleep } = require('../docs/syncview-design/tests/lost-work-lib');
 const failures = [];
@@ -122,9 +123,23 @@ const CASES = {
     check(v.caption === was && !v.failed && S.card('p_t1').caption === was, '6: typed back, nothing is left to retry (' + JSON.stringify(v) + ')');
     return S;
   },
+  async 7() {
+    const S = await createEnv(), page = await S.newPage(); await S.openCalendar(page);
+    await pick(page, 'p_t1', 'for-smm-approval'); await until(() => S.card('p_t1').video_status === 'For SMM Approval', 8000); await sleep(1500);
+    S.behave['cal-upsert'] = { mode: 'http', status: 500, commit: false, times: 1 };
+    await page.fill(BOX, 'My long own caption.'); await page.locator(BOX).blur(); await sleep(2000);
+    await mate(S, page, { name: 'New name by teammate' });
+    const v = await view(page);
+    check(v.caption === 'My long own caption.' && v.failed, '7: the words and their mark are still on the card (' + JSON.stringify(v) + ')');
+    const from = S.log.length; await retry(page);
+    const out = sends(S, from);
+    check(S.card('p_t1').caption === 'My long own caption.' && S.card('p_t1').name === 'New name by teammate', '7: Retry saves the caption and leaves the new name alone');
+    check(out.length === 1 && !/video_status|"name"/.test(out[0]), '7: and sends nothing else (' + out.join(' ') + ')');
+    return S;
+  },
 };
 (async () => {
-  await Promise.all(['1 2', '3 4 samples', '5 6'].map(async lane => {
+  await Promise.all(['1 2', '3 4 samples', '5 6 7'].map(async lane => {
     for (const n of lane.split(' ')) {
       if (ONLY && !ONLY.test(n)) continue;
       try { const S = await CASES[n](); if (S) await S.close(); } catch (e) { check(false, n + ' threw ' + String(e && e.message || e).split('\n')[0]); }
