@@ -677,6 +677,7 @@
                                     + '&or=(scheduled_date.is.null,scheduled_date.eq.)&video_status=' + tdDone + '&graphic_status=' + tdDone + '&status=not.in.(Archived,Posted,Scheduled,N/A)' + tdOrder);
                                 tdRest('calendar_posts', 'select=id,client,name,scheduled_date,status,video_status,graphic_status,caption,caption_alt,caption_status,asset_url,thumbnail_url,video_deliverable_id,graphic_deliverable_id'
                                     + '&scheduled_date=gte.' + tdIso(tdDay(-30)) + '&scheduled_date=lt.' + tdIso(tdDay(0)) + '&status=not.in.(Archived,Posted,Scheduled,N/A)' + tdOrder);
+                                tdRest('team_members', 'select=id,name&order=id.asc');
                             }
                             tdRest('team_members', 'select=email&id=eq.' + encodeURIComponent(String(tdId.member.id)));
                             var tdRosterUrl = tdBase + '/functions/v1/smm-weekly-reports?action=options';

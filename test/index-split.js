@@ -7,7 +7,7 @@ const path = require('path');
 const os = require('os');
 const vm = require('vm');
 const { readModuleList, servedBytes } = require('../scripts/index-modules');
-const { buildOutputs, phoneStart, readSplitConfig, stampBuild, BUILD_SLOT } = require('../scripts/index-split');
+const { buildOutputs, phoneStart, readSplitConfig, squeezeStyles, stampBuild, BUILD_SLOT } = require('../scripts/index-split');
 
 const SRC = path.join(__dirname, '..', 'src', 'index');
 let failed = 0;
@@ -216,6 +216,26 @@ for (const force of ['split', 'parts']) {
   t(Buffer.byteLength(page) < before.get('index.html').length - 180000, 'phone: the page is that much smaller (' + before.get('index.html').length + ' -> ' + Buffer.byteLength(page) + ' bytes)');
   let refused = false; try { phoneStart(new Map([['index.html', Buffer.from('<html></html>')]]), entries, bufs, false); } catch (e) { refused = true; }
   t(refused, 'phone: a page without them is refused');
+}
+
+// The styles are served without their comments and indentation, and nothing else about them changes.
+{
+  const cases = [
+    ['a { color: red; /* why */\n\n      b: c; }\n', 'a { color: red;\nb: c; }\n', 'a comment and the indentation go'],
+    ['.a/* x */.b { }', '.a/**/.b { }', 'a comment between two words still keeps them apart'],
+    ['i::after { content: "/* not one */  \\"  x"; }', 'i::after { content: "/* not one */  \\"  x"; }', 'a quoted text stays letter for letter'],
+    ["b { background: url(data:image/png;base64,AA/*BB*/CC); } /* it's gone */", 'b { background: url(data:image/png;base64,AA/*BB*/CC); } ', 'so does an address, and an apostrophe in a comment opens nothing'],
+  ];
+  for (const [from, to, words] of cases) t(squeezeStyles(from) === to, 'styles: ' + words + (squeezeStyles(from) === to ? '' : ' ' + JSON.stringify(squeezeStyles(from))));
+  // Read letter by letter, by a second reader: every letter outside comments and spaces is there, in its place.
+  const letters = css => { let out = ''; for (let i = 0; i < css.length;) { const c = css[i];
+    if (c === '"' || c === "'") { let j = i + 1; while (css[j] !== c) j += css[j] === '\\' ? 2 : 1; out += css.slice(i, j + 1); i = j + 1; }
+    else if (c === '/' && css[i + 1] === '*') i = css.indexOf('*/', i + 2) + 2;
+    else { if (!/\s/.test(c)) out += c; else if (!/\s$/.test(out)) out += ' '; i++; } } return out.replace(/ +/g, ' ').trim(); };
+  const styles = entries.filter(e => e.endsWith('.css.part')).map(e => fs.readFileSync(path.join(SRC, e), 'utf8'));
+  t(styles.length > 10 && styles.every(c => letters(c) === letters(squeezeStyles(c))), 'styles: every part of ours says the same afterwards');
+  const before = buildWith(false, 'split'), page = phoneStart(before, entries, bufs, true).get('index.html'), plain = phoneStart(before, entries, bufs, false).get('index.html');
+  t(page.length < plain.length - 200000, 'styles: the page is that much smaller (' + plain.length + ' -> ' + page.length + ' bytes)');
 }
 
 // The build's own name (OPEN_REPAIRS 813): the page carries it and version.json publishes it, so an open tab can
