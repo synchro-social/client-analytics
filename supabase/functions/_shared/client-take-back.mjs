@@ -2,8 +2,8 @@
    link may only answer "approved" or "tweak". For ten minutes it may also put its own approval back to "waiting for me",
    and only while the part is still exactly as that approval left it.
 
-   Nothing here trusts the browser: the time is the database's own, and who approved is read from the ledger (video and
-   thumbnail, production-write) or from the card itself (caption and title, calendar-card-write). Each function answers ''
+   Nothing here trusts the browser: the time is the database's own, and who approved is read from the history: the work item's own (video
+   and thumbnail, production-write) or the card's (caption and title, calendar-card-write). Each function answers ''
    when it is allowed, or one word that says why not. */
 export const CLIENT_TAKE_BACK_MS = 10 * 60 * 1000;
 
@@ -40,20 +40,32 @@ export function deliverableTakeBackRefusal(row, events, card, now) {
   return young(last.ts, now) ? "" : "too_late";
 }
 
-/* Caption and title have no work item: the card is their only record. `patch` may hold nothing but the undo itself. */
-export function cardTakeBackRefusal(part, patch, card, now) {
+/* Caption and title have no work item: the card and its own history are their record. The request may hold nothing but the
+   undo itself: the part's status and its emptied mark. */
+export function cardTakeBackAsk(part, patch) {
   if (part !== "caption" && part !== "title") return "invalid_take_back";
   const status = part + "_status", mark = "client_" + part + "_approved_at";
   const sent = Object.keys(patch || {}).filter((k) => !k.startsWith("_") && k !== "id" && k !== "updated_at");
-  if (sent.some((k) => ![status, mark, "status"].includes(k)) || patch[status] !== "Client Approval"
-      || patch[mark] !== "" || (patch.status !== undefined && ["archived", "posted", "scheduled"].includes(low(patch.status)))) return "invalid_take_back";
-  if (cardMovedOn(card) || low(card[status]) !== "approved") return "moved_on";
-  if (!text(card[mark])) return "not_their_approval";
-  return young(card[status + "_at"], now) ? "" : "too_late";
+  return sent.length === 2 && patch[status] === "Client Approval" && patch[mark] === "" ? "" : "invalid_take_back";
 }
 
-/* The same undo sent again because its answer was lost: it is done already, and that is what the page is told. */
+/* `events` are the card's history lines of this part, newest first. Notes, and the line that says who approved, stand
+   beside the change of status and do not count. */
+export function cardTakeBackRefusal(part, card, events, now) {
+  if (cardMovedOn(card) || low(card[part + "_status"]) !== "approved") return "moved_on";
+  const last = (Array.isArray(events) ? events : []).find((e) => !/^(comment|approve_)/.test(low(e && e.action)));
+  if (!last || last.action !== "status_change" || low(last.role) !== "client"
+      || low(last.from_status) !== "client approval" || low(last.to_status) !== "approved") return "not_their_approval";
+  return young(last.ts, now) ? "" : "too_late";
+}
+
+/* The card's own status is the least far of its video, thumbnail and caption (the page's computeOverallStatus). "Approved"
+   means none of them was behind, so one that waits again makes it "Client Approval". A title never counts. */
+export const cardStatusAfter = (part, card) => part === "caption" && low(card.status) === "approved" ? "Client Approval" : "";
+
+/* The same undo sent again because its answer was lost: it is done already. The page is told what the card holds now. */
 export function cardTakenBackAlready(part, card) {
-  return (part === "caption" || part === "title") && !cardMovedOn(card)
-    && low(card[part + "_status"]) === "client approval" && !text(card["client_" + part + "_approved_at"]);
+  const status = part + "_status", mark = "client_" + part + "_approved_at";
+  if (cardMovedOn(card) || low(card[status]) !== "client approval" || text(card[mark])) return null;
+  return Object.fromEntries(["id", status, mark, "status", "updated_at"].map((k) => [k, text(card[k])]));
 }

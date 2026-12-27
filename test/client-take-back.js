@@ -24,6 +24,8 @@ const cardOf = (over) => ({ id: 'p1', client: 'fixture', status: 'Approved', pos
   video_deliverable_id: 'v1', graphic_deliverable_id: 'g1', caption: 'words', client_caption_approved_at: ago(2), caption_status_at: ago(2), title_status_at: ago(2), client_title_approved_at: '', ...over });
 const rowOf = (over) => ({ id: 'v1', client_slug: 'fixture', team: 'video', origin: 'calendar', card_id: 'p1', status: 'approved', updated_at: ago(2), ...over });
 const theirs = (min) => ({ action: 'status_change', role: 'client', from_status: 'client_approval', to_status: 'approved', ts: ago(min) });
+// A line of the card's own history (caption, title), newest first where several are given.
+const cardEvent = (min, over) => ({ action: 'status_change', role: 'client', from_status: 'Client Approval', to_status: 'Approved', ts: ago(min), ...over });
 const team = (from, to, min) => ({ action: 'status_change', role: 'admin', from_status: from, to_status: to, ts: ago(min) });
 
 function rules(rule) {
@@ -59,7 +61,7 @@ async function cardWriter(rule) {
     from(table) {
       const answer = () => table === 'syncview_runtime_flags' ? { data: { value: { all: true } }, error: null }
         : state.readFails ? { data: null, error: new Error('fixture') } : { data: JSON.parse(JSON.stringify(state.card)), error: null };
-      const q = { select: () => q, eq: () => q, maybeSingle: async () => answer(), then: (a, b) => Promise.resolve({ data: [], error: null }).then(a, b) };
+      const q = { select: () => q, eq: (k, v) => { if (table === 'calendar_post_events') state.asked.push(k + '=' + v); return q; }, order: () => q, limit: async () => ({ data: state.events, error: state.historyFails ? new Error('fixture') : null }), maybeSingle: async () => answer(), then: (a, b) => Promise.resolve({ data: [], error: null }).then(a, b) };
       return q;
     },
   });
@@ -71,11 +73,11 @@ async function cardWriter(rule) {
     thumbnailRevisionV2AllowsClient: () => false, thumbnailRevisionV2Config: async () => ({}), withStaffPass: (fn) => fn,
   });
   return async (post, opts = {}) => {
-    state = { card: cardOf(opts.card), saved: [], meanwhile: opts.meanwhile, readFails: opts.readFails, who: opts.who || 'client' };
+    state = { card: cardOf(opts.card), events: opts.events || [cardEvent(2)], saved: [], meanwhile: opts.meanwhile, readFails: opts.readFails, historyFails: opts.historyFails, asked: [], who: opts.who || 'client' };
     const body = { client: 'fixture', post: { id: 'p1', ...post }, ...(opts.takeBack === null ? {} : { take_back: opts.takeBack || 'caption' }) };
     const res = await handler(new Request('https://fixture.invalid/calendar-card-write', { method: 'POST', body: JSON.stringify(body), headers: { 'x-syncview-role': 'admin' } }));
     const json = await res.json();
-    return { status: res.status, why: json.reason || json.error || '', saved: state.saved.length, card: state.card, events: state.saved[0] ? state.saved[0].events : [] };
+    return { status: res.status, why: json.reason || json.error || '', saved: state.saved.length, card: state.card, post: json.post, asked: state.asked.join(' '), events: state.saved[0] ? state.saved[0].events : [] };
   };
 }
 
@@ -88,16 +90,27 @@ async function cardWriter(rule) {
   const short = ({ status, why, saved }) => [status, why, saved];
   let r = await save(undo);
   eq([...short(r), r.card.caption_status, r.card.client_caption_approved_at, r.card.caption], [200, '', 1, 'Client Approval', '', 'words'], 'a caption approved two minutes ago is waiting for the client again, its words untouched');
-  r = await save({ ...undo, status: 'Client Approval' });
-  eq([...short(r), r.card.status], [200, '', 1, 'Client Approval'], 'the page may send the card\'s own status along');
-  r = await save({ title_status: 'Client Approval', client_title_approved_at: '' }, { takeBack: 'title', card: { title_status: 'Approved', client_title_approved_at: ago(1), title_status_at: ago(1) } });
-  eq([...short(r), r.card.title_status], [200, '', 1, 'Client Approval'], 'a title too');
-  eq(short(await save(undo, { card: { caption_status_at: ago(11) } })), [409, 'too_late', 0], 'not after ten minutes');
-  eq(short(await save(undo, { card: { client_caption_approved_at: '' } })), [409, 'not_their_approval', 0], 'not an approval the team made');
+  eq([r.card.status, r.post.status], ['Client Approval', 'Client Approval'], 'the card as a whole waits with it, and the page is told');
+  eq(r.asked, 'client=fixture post_id=p1 component=caption', 'who approved, and when, is read from the history of that part of that card');
+  r = await save(undo, { card: { status: 'Kasper Approval', video_status: 'Kasper Approval' } });
+  eq([...short(r), r.card.status], [200, '', 1, 'Kasper Approval'], 'a card that is less far for another part stays where it is');
+  r = await save({ title_status: 'Client Approval', client_title_approved_at: '' }, { takeBack: 'title', card: { title_status: 'Approved', client_title_approved_at: ago(1) } });
+  eq([...short(r), r.card.title_status, r.card.status], [200, '', 1, 'Client Approval', 'Approved'], 'a title too, which never moves the card as a whole');
+  r = await save(undo, { card: { sample: '1' } });
+  eq(short(r), [200, '', 1], 'a sample that lives in the calendar is a card like any other');
+  eq(short(await save(undo, { events: [cardEvent(1, { action: 'comment_add' }), cardEvent(2, { action: 'approve_caption', from_status: null, to_status: null }), cardEvent(2)] })), [200, '', 1], 'a note, or the line that says who approved, does not count as moving on');
+  eq(short(await save(undo, { events: [cardEvent(11)] })), [409, 'too_late', 0], 'not after ten minutes, by the history\'s clock');
+  eq(short(await save(undo, { events: [cardEvent(1, { role: 'smm' }), cardEvent(4, { role: 'smm', from_status: 'Approved', to_status: 'Client Approval' }), cardEvent(9)] })), [409, 'not_their_approval', 0], 'not an approval the team made, also when an older mark of the client still stands on the card');
+  eq(short(await save(undo, { events: [cardEvent(1, { action: 'trial_caption_follows', role: 'system' })] })), [409, 'not_their_approval', 0], 'nor one the system made');
+  eq(short(await save(undo, { events: [] })), [409, 'not_their_approval', 0], 'nothing in the history, nothing to take back');
+  eq(short(await save(undo, { historyFails: true })), [503, 'card_unreadable', 0], 'and an unreadable history never means yes');
   eq(short(await save(undo, { card: { status: 'Scheduled' } })), [409, 'moved_on', 0], 'not once the post is planned');
   eq(short(await save(undo, { card: { caption_status: 'Tweaks Needed' } })), [409, 'moved_on', 0], 'not once the caption moved on');
-  eq(short(await save(undo, { card: { caption_status: 'Client Approval', client_caption_approved_at: '' } })), [200, '', 0], 'sent again after a lost answer it says yes and saves nothing');
-  eq(short(await save({ ...undo, caption: 'other words' })), [409, 'invalid_take_back', 0], 'nothing else can ride along with it');
+  const done = { caption_status: 'Client Approval', client_caption_approved_at: '', status: 'Client Approval', updated_at: 'then' };
+  r = await save(undo, { card: done });
+  eq([...short(r), r.post], [200, '', 0, { id: 'p1', caption_status: 'Client Approval', client_caption_approved_at: '', status: 'Client Approval', updated_at: 'then' }], 'sent again after a lost answer it says yes, saves nothing, and tells what the card holds, with the card\'s own time');
+  eq(short(await save({ ...undo, caption: 'other words' }, { card: done })), [409, 'invalid_take_back', 0], 'also then nothing else can ride along with it');
+  eq([await save({ ...undo, caption: 'other words' }), await save({ ...undo, status: 'Kasper Approval' }), await save({ ...undo, status: 'Client Approval' }), await save({ caption_status: 'Client Approval' }), await save({ ...undo, caption_status: 'Approved' })].map(short), Array(5).fill([409, 'invalid_take_back', 0]), 'no other words and no status for the card: the request is the undo and nothing more');
   eq(short(await save(undo, { takeBack: 'video' })), [409, 'invalid_take_back', 0], 'a video is not taken back here: its work item decides');
   r = await save(undo, { meanwhile: { caption_status: 'Tweaks Needed' } });
   eq([...short(r), r.card.caption_status], [409, 'moved_on', 0, 'Tweaks Needed'], 'a change that lands in the same moment wins');
@@ -105,7 +118,7 @@ async function cardWriter(rule) {
   eq(short(await save(undo, { takeBack: null })), [403, 'client_path_not_enabled', 0], 'a client\'s link opens nothing else on this function');
   eq(short(await save({ caption: 'other words' }, { who: 'staff', takeBack: null })), [200, '', 1], 'the team\'s own saves go exactly as before');
   r = await save(undo);
-  eq(r.events.filter((e) => e.action === 'status_change').map((e) => [e.component, e.from_status, e.to_status, e.role]), [['caption', 'Approved', 'Client Approval', 'client']], 'the card\'s history says the client did it, whatever the request claims');
+  eq(r.events.filter((e) => e.action === 'status_change').map((e) => [e.component, e.from_status, e.to_status, e.role]), [[null, 'Approved', 'Client Approval', 'client'], ['caption', 'Approved', 'Client Approval', 'client']], 'the card\'s history says the client did it, whatever the request claims');
 
   // production-write: what it reads, and where in its handler the rule stands.
   const edge = read('production-write/index.ts');

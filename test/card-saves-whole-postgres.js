@@ -54,11 +54,14 @@ function createClient(_url, _key, options) {
   const headers = (options && options.global && options.global.headers) || {};
   return {
     from(table) {
-      const where = [];
+      const where = [], by = [];
+      let most = '';
       const q = {
         select() { return q; },
         eq(column, value) { where.push(`"${column}" = ${lit(value)}`); return q; },
-        async rows() { calls.push('read ' + table); return api(headers, `select coalesce(json_agg(t), '[]') from public.${table} t where ${where.join(' and ')}`); },
+        order(column, o) { by.push(`"${column}" ${o.ascending ? 'asc' : 'desc'}`); return q; },
+        limit(n) { most = ' limit ' + n; return q; },
+        async rows() { calls.push('read ' + table); return api(headers, `select coalesce(json_agg(t), '[]') from (select * from public.${table} where ${where.join(' and ')}${by.length ? ' order by ' + by.join() : ''}${most}) t`); },
         async maybeSingle() { const r = await q.rows(); return r.error ? r : { data: r.data[0] || null, error: null }; },
         then(a, b) { return q.rows().then(a, b); },
       };
@@ -228,16 +231,17 @@ const meanwhile = (sql, always) => { beforeSave = async () => { if (!always) bef
     const minutesAgo = (m) => new Date(Date.now() - m * 60000).toISOString();
     const approved = (m) => ({ caption: 'Their words', caption_status: 'Approved', caption_status_at: minutesAgo(m), client_caption_approved_at: minutesAgo(m), caption_tweaks: JSON.stringify([note('n1')]) });
     const takeBack = { caption_status: 'Client Approval', client_caption_approved_at: '' };
-    id = card(approved(2));
+    const said = (m) => cluster.exec(`insert into public.calendar_post_events (client, post_id, ts, role, action, component, from_status, to_status) values ('${CLIENT}', '${id}', now() - interval '${m} minutes', 'client', 'status_change', 'caption', 'Client Approval', 'Approved')`);
+    id = card(approved(2)); said(2);
     r = await save({ id, ...takeBack }, { take_back: 'caption' });
     now = row(id);
     ok('a client takes back a caption: it waits for them again, words and notes stay', r.body.ok === true && now.caption_status === 'Client Approval' && !now.client_caption_approved_at
       && now.caption === 'Their words' && noteIds(now.caption_tweaks) === 'n1' && events(id).some((e) => e.component === 'caption' && e.to_status === 'Client Approval' && e.role === 'client'));
-    id = card(approved(2));
+    id = card(approved(2)); said(2);
     meanwhile(`update public.calendar_posts set status = 'Scheduled' where id = '${id}'`);
     r = await save({ id, ...takeBack }, { take_back: 'caption' });
     ok('planned by the team in the same moment: refused, and the caption stays approved', r.status === 409 && r.body.reason === 'moved_on' && row(id).caption_status === 'Approved');
-    id = card(approved(11));
+    id = card(approved(11)); said(11);
     r = await save({ id, ...takeBack }, { take_back: 'caption' });
     ok('eleven minutes later: refused', r.status === 409 && r.body.reason === 'too_late' && changes(id) === 0);
     r = await save({ id, caption: 'x' });

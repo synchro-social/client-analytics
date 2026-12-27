@@ -61,7 +61,7 @@ import {
   stripPrivate,
 } from "./logic.mjs";
 import { withStaffPass } from "../_shared/staff-pass.ts";
-import { cardTakeBackRefusal, cardTakenBackAlready } from "../_shared/client-take-back.mjs";
+import { cardStatusAfter, cardTakeBackAsk, cardTakeBackRefusal, cardTakenBackAlready } from "../_shared/client-take-back.mjs";
 
 const FN = "calendar-card-write";
 
@@ -88,6 +88,7 @@ class Refusal extends Error {
 class TakeBackRefused extends Refusal {
   reason = "";
 }
+const takeBackRefused = (reason: string) => Object.assign(new TakeBackRefused(409, "take_back_refused"), { reason });
 
 function json(obj: unknown, status = 200): Response {
   return new Response(JSON.stringify(obj), {
@@ -137,6 +138,15 @@ async function readExisting(supabase: SupabaseClient, client: string, id: string
     .maybeSingle();
   if (error) return { row: {}, failed: true };
   return { row: (data || {}) as ExistingRow, failed: false };
+}
+
+async function readPartHistory(supabase: SupabaseClient, client: string, id: string, part: string): Promise<JsonMap[]> {
+  const { data, error } = await supabase.from("calendar_post_events")
+    .select("action, role, from_status, to_status, ts")
+    .eq("client", client).eq("post_id", id).eq("component", part)
+    .order("ts", { ascending: false }).order("id", { ascending: false }).limit(50);
+  if (error || !Array.isArray(data)) throw new Refusal(503, "card_unreadable");
+  return data as JsonMap[];
 }
 
 async function readLinkTwins(supabase: SupabaseClient, client: string, incomingLink: string): Promise<ExistingRow[]> {
@@ -204,6 +214,7 @@ Deno.serve(withStaffPass(async (req: Request) => {
     const takeBack = principal.kind === "client" ? clean(body.take_back) : "";
     if (principal.kind !== "staff" && !takeBack) throw new Refusal(403, "client_path_not_enabled");
     if (takeBack) actor.role = "client";
+    if (takeBack && cardTakeBackAsk(takeBack, built.row)) throw takeBackRefused("invalid_take_back");
     await assertRosterAllows(supabase, client);
 
     /* What to write is decided on the card as it is read here. When somebody else saves it before this save lands, the database
@@ -215,10 +226,14 @@ Deno.serve(withStaffPass(async (req: Request) => {
       existing = existingRead.row;
       if (takeBack) {
         if (existingRead.failed) throw new Refusal(503, "card_unreadable");
-        // Sent again after a lost answer: it is done, nothing is written.
-        if (cardTakenBackAlready(takeBack, existing)) { post = stripPrivate(built.row) as Row; break; }
-        const reason = cardTakeBackRefusal(takeBack, built.row, existing, Date.now());
-        if (reason) throw Object.assign(new TakeBackRefused(409, "take_back_refused"), { reason });
+        // Sent again after a lost answer: it is done, nothing is written, and the page hears what the card holds.
+        const done = cardTakenBackAlready(takeBack, existing);
+        if (done) { post = done as Row; break; }
+        const reason = cardTakeBackRefusal(takeBack, existing, await readPartHistory(supabase, client, id, takeBack), Date.now());
+        if (reason) throw takeBackRefused(reason);
+        // The card's own status is worked out here, never taken from the request.
+        const status = cardStatusAfter(takeBack, existing);
+        if (status) built.row.status = status; else delete built.row.status;
       }
       const now = saveTime(existing.updated_at, Date.now());
       built.row.updated_at = now;
