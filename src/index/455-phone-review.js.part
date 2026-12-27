@@ -574,7 +574,7 @@ import { svpName } from './415-phone-edit.js';
                     const list = notes(), has = !!ta.value.trim();
                     go.disabled = !has && !list.length; go.textContent = list.length + (has ? 1 : 0) > 1 ? `Send ${list.length + (has ? 1 : 0)} notes` : label;
                     moms.innerHTML = list.map((n, i) => `<div class="svp-mom"><b>${svpEsc(clock(n.t).replace('At ', ''))}</b><span>${svpEsc(n.text)}</span><button type="button" data-x="${i}" aria-label="Remove this note">${svpIcon('close', 18)}</button></div>`).join('');
-                    const w = svpOne('[data-k=when]', el); if (w) { w.hidden = !at || at.seconds < 1; w.textContent = clock(when); svpOne('[data-k=add]', el).hidden = !has; }
+                    const w = svpOne('[data-k=when]', el); if (w) { w.hidden = !at || at.seconds < 1; w.innerHTML = svpIcon(when == null ? 'plus' : 'check', 18) + clock(at?.seconds); w.setAttribute('aria-pressed', when != null); svpOne('[data-k=add]', el).hidden = !has; }
                     svpOne('.svp-quick', el)?.classList.toggle('has-words', has);       // the ready answers before his words, the second of the video with them
                     ta.style.height = 'auto'; ta.style.height = Math.min(260, Math.max(innerHeight < 600 ? 72 : 112, ta.scrollHeight)) + 'px';
                 };
