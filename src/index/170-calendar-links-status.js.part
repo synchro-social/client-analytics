@@ -3113,13 +3113,15 @@ import { svWhoHtml, svWhoName, svWhoNobody, svWhoPaint, svWhoStarted, svWhoWaits
        of another save on the card). */
     function _calKeepUnsaved(row, lp, fp) {
         if (_isClientLink || row === lp || !lp._saveError) return row;
-        const rec = _calUnsentKeys[lp.id], it = lp._calFailedIntent, out = {};
+        const rec = _calUnsentKeys[lp.id], it = lp._calFailedIntent, out = {}, saved = [];
         const same = (k, v) => _calNormForCompare(fp[k]) === _calNormForCompare(v);
         if (rec && (!rec.by || rec.by === _writeUiPrincipalKey())) Object.keys(rec.vals).forEach(k => {
             if (/tweaks$|^comments$/.test(k) || k in (_calPendingEdits[lp.id] || {})) return;   // notes are joined one by one (150)
-            if (same(k, rec.vals[k])) _calDropUnsent(lp.id, k);   // it is there after all
+            const pair = /^caption_alt(_platform)?$/.test(k) ? ['caption_alt', 'caption_alt_platform'].filter(f => f in rec.vals) : [k];   // the other caption and its network are one answer
+            if (pair.every(f => same(f, rec.vals[f]))) saved.push(k);   // it is there after all
             else out[k] = rec.vals[k];
         });
+        saved.forEach(k => _calDropUnsent(lp.id, k));
         if (it && it.edits) {
             const left = _calIntentWithout(it.edits, Object.keys(it.edits).filter(k => _calIsPart(k) && same(k, it.edits[k])));
             if (Object.keys(left).some(_calIsPart)) {
