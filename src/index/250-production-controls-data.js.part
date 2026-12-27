@@ -2954,7 +2954,7 @@ import {
                 return out;
             };
             return {
-                assets: list(_prodState.assets, state => state.status === 'loading'),
+                assets: list(_prodState.assets, state => state.status === 'loading' || state.looking),
                 descriptions: list(_prodState.descriptions, state => state.refreshing)
             };
         }

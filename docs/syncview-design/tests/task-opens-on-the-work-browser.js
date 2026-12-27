@@ -12,6 +12,7 @@
  *   G approved work and a batch see no box
  *   H a long description shows its first lines and "Show all" (24 Dec); a short one, one being written, and one with nothing
  *     under it but the files stay whole
+ *   I the links are there before Drive and Frame.io have said whether they open; a broken one is flagged when they have
  *
  * SHOTS=<folder> saves pictures.
  */
@@ -47,10 +48,11 @@ async function world(opt = {}) {
   S.comments.push({ id: 'c900', deliverable_id: 'del_gra_1', round: null, body: 'The title is hard to read on the sky.', audience: 'internal', author_name: 'Kasper', is_tweak: true, created_at: iso(Date.now() - 36e5), updated_at: iso(Date.now() - 36e5) });
   if (opt.asked) S.comments.push({ id: 'c901', deliverable_id: 'del_vid_1', round: null, body: opt.asked, audience: 'internal', author_name: 'Kasper', is_tweak: true, created_at: iso(Date.now() - 36e5), updated_at: iso(Date.now() - 36e5) });
   const file = { del_vid_1: opt.noFile ? null : 'https://f.io/FixtureTask', del_gra_1: 'https://media.fixture.test/thumb.png' };
-  await S.ctx.route('**/functions/v1/production-write', r => {
+  await S.ctx.route('**/functions/v1/production-write', async r => {
     const b = JSON.parse(r.request().postData() || '{}');
     if (b.action === 'asset_access_read') {
-      const slot = (slot, url, state) => ({ slot, state: state || (url ? 'available' : 'missing'), url: url || null, http_status: state === 'permission_denied' ? 403 : null });
+      if (opt.slow && !b.links_first) await opt.slow;
+      const slot = (slot, url, state) => b.links_first && opt.slow && url ? { slot, url, state: 'checking' } : ({ slot, state: state || (url ? 'available' : 'missing'), url: url || null, http_status: state === 'permission_denied' ? 403 : null });
       return r.fulfill({ status: 200, headers: CORS, contentType: 'application/json', body: JSON.stringify({ ok: true, complete: true, id: b.id, client_slug: b.client_slug, team: /gra/.test(b.id) ? 'graphics' : 'video',
         assets: [slot('filming_plan', 'https://docs.google.com/document/d/fixtureplan/edit'), slot('raw_footage', 'https://www.dropbox.com/fixture', 'permission_denied'), slot('delivery_folder'), slot('deliverable_file', file[b.id])] }) });
     }
@@ -115,6 +117,23 @@ const PARTS = {
     await p.evaluate(() => _prodSetView('board'));
     ok(await until(() => p.evaluate(() => window.__v.paused)), 'A: leaving the task stops the video');
     ok(!w.errors.length, 'no page errors ' + w.errors.join(' | '));
+    await w.S.close();
+  },
+  async links() {
+    let say; const slow = new Promise(done => { say = done; });
+    const w = await world({ slow, context: { viewport: { width: 1360, height: 900 } } }), p = w.page;
+    await w.task('del_vid_1');
+    const raw = '[data-prod-asset-slot="raw_footage"]';
+    ok(await until(() => p.locator(raw + ' a[href="https://www.dropbox.com/fixture"]').count()), 'I: the links are there while they are being checked');
+    ok(await until(() => p.locator('.prod-cut .fv-player[data-state="ready"]').count()), 'I: and so is the cut');
+    ok(await p.locator(raw + ' .prod-asset-skeleton-pill').count() === 1 && !/checking/i.test(await T(w, raw)), 'I: a grey shape beside a link, no word');
+    ok(/not provided/i.test(await T(w, '[data-prod-asset-slot="delivery_folder"]')), 'I: an empty one says so at once');
+    await w.shot('9-links-being-checked', '[data-prod-assets-panel], .prod-assets-list');
+    say();
+    ok(await until(async () => /permission denied/i.test(await T(w, raw))), 'I: a link that does not open is flagged when the check is in');
+    ok(!await p.locator('.prod-assets-list .prod-asset-skeleton').count(), 'I: and no grey shape is left');
+    await w.shot('9b-links-checked', '[data-prod-assets-panel], .prod-assets-list');
+    ok(!w.errors.length, 'I: no page errors ' + w.errors.join(' | '));
     await w.S.close();
   },
   async fresh() {
