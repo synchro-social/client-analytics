@@ -2891,7 +2891,9 @@ import {
             }
             Object.assign(state, { refreshing: false, refreshError: '', refreshSilent: true, status: state.hasValue ? 'stale' : 'idle' });
         }
-        function _prodInvalidateScopedReads() {
+        // `underWay`: the reads that go on (_prodReadsUnderWay), only at a page's first live list.
+        function _prodInvalidateScopedReads(underWay) {
+            const goesOn = (kind, id) => !!(underWay && underWay[kind].has(id));
             /* THE PILLS STAY UP WHILE THEY RE-ASK (2026-09-05).
                The file-pill cache used to be cleared here outright, so every
                refresh -- and a tab return runs one -- took every sub-issue pill
@@ -2906,6 +2908,7 @@ import {
                screen, revalidate underneath, refuse at the moment of use. */
             _prodState.batchFilesStatus.clear();
             _prodState.assetRequestTokens.forEach((token, id) => {
+                if (goesOn('assets', id)) return;
                 _prodState.assetRequestTokens.set(id, Number(token || 0) + 1);
             });
             /* THIS NO LONGER DELETES, and that is the second half of the
@@ -2938,6 +2941,7 @@ import {
                _prodEnsureAssets still re-reads. The difference is only what is
                on screen while it does. */
             _prodState.assets.forEach((state, id) => {
+                if (goesOn('assets', id)) return;
                 if (!state) {
                     _prodState.assets.delete(id);
                     return;
@@ -2977,7 +2981,7 @@ import {
                 state.complete = false;
                 state.error = '';
             });
-            new Set([..._prodState.descriptionRequestTokens.keys(), ..._prodState.descriptions.keys()]).forEach(_prodDescriptionReread);
+            new Set([..._prodState.descriptionRequestTokens.keys(), ..._prodState.descriptions.keys()]).forEach(id => { if (!goesOn('descriptions', id)) _prodDescriptionReread(id); });
             _prodState.linearRaw.clear();
         }
         function _prodMarkDescriptionsStale() {

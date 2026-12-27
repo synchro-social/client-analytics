@@ -17,7 +17,7 @@ import {
   _prodAuthorityTake, _prodFetchAuthority, _prodFetchNativeEpochTeams, _prodHydrateFromCache, _prodIssueOnScreen, _prodIdbCacheRead,
   _prodInitials, _prodLoadDeliverableProjection, _prodLoadDisplayPrefs,
   _prodPostRows, _prodPreserveProjectedFields, _prodPreviewText, _prodRefreshAuthority, _prodRestRows,
-  _prodScopeSignatures, _prodSmmArtifactGate, _prodStartAuthorityRefresh, _prodState,
+  _prodIssueScopeSignature, _prodScopeSignatures, _prodSmmArtifactGate, _prodStartAuthorityRefresh, _prodState,
   _prodTerminalCopyRead, _prodTerminalCopyWrite, _prodWarmAssigneeOptions, _prodRestoreFilters
 } from './210-production-state-writes.js';
 import {
@@ -2149,8 +2149,10 @@ import {
                 const ownRows = _prodCarryDeepLinkRows(liveRows);
                 const mergedDeliverables = _prodCarryTerminalRows(ownRows, _prodState.deliverables);
                 _prodFinishedLent = new Set(tailFull ? mergedDeliverables.slice(ownRows.length) : []);
+                const underWay = _prodState.lastFullSyncAt ? null : _prodReadsUnderWay();
+                _prodState.generationCarried = underWay ? _prodState.projectionGeneration : null;
                 _prodState.projectionGeneration++;
-                _prodInvalidateScopedReads();
+                _prodInvalidateScopedReads(underWay);
                 _prodState.clients = mergedClients;
                 _prodState.members = members;
                 _prodState.batches = mergedBatches;
@@ -2171,6 +2173,7 @@ import {
                 _prodState.catchUpSince = before && Date.parse(before) < Date.parse(since) ? before : since;
                 _prodAuthorityTake(authority);
                 _prodState.adapter = _prodAdapter({ clients: mergedClients, members, batches: mergedBatches, deliverables: mergedDeliverables });
+                _prodDropMovedReads(underWay);
                 _prodState.loaded = true;
                 _prodState.loading = false;
                 _prodState.refreshing = false;
@@ -2934,6 +2937,43 @@ import {
             if (!held.length) return rows;
             const liveIds = new Set(rows.map(row => String(row && row.id || '')));
             return rows.concat(held.filter(row => row && !liveIds.has(String(row.id || ''))));
+        }
+        /* A LINK TO ONE TASK ASKED FOR ITS FILES AND ITS DESCRIPTION TWICE (27 Dec 2026).
+           The task is drawn before the list is here, and its files are asked for at that moment. The live list then
+           landed and threw that answer away, on its way or not, so the grey boxes stayed until a second answer came:
+           0.5 s longer. At a page's FIRST live list the reads on their way now go on. Afterwards _prodDropMovedReads
+           refuses each one whose task is gone, went to another client or team, or changed since it was asked for (its
+           own row or its batch, with room for the clocks). Every later load throws away as before. */
+        function _prodReadsUnderWay() {
+            const list = (states, busy) => {
+                const out = new Map();
+                states.forEach((state, id) => {
+                    const issue = state && state.askedAt && busy(state) ? _prodIssue(id) : null;
+                    if (issue) out.set(id, { scope: _prodIssueScopeSignature(issue), since: state.askedAt - PROD_TAIL_SKEW_MS });
+                });
+                return out;
+            };
+            return {
+                assets: list(_prodState.assets, state => state.status === 'loading'),
+                descriptions: list(_prodState.descriptions, state => state.refreshing)
+            };
+        }
+        function _prodDropMovedReads(underWay) {
+            if (!underWay) return;
+            const same = (read, id) => {
+                const issue = _prodIssue(id);
+                if (!issue || _prodIssueScopeSignature(issue) !== read.scope) return false;
+                const batch = _prodBatch(issue.batchId);
+                return ![issue.updatedRaw, batch && batch.updated_at].some(stamp => Date.parse(stamp || '') >= read.since);
+            };
+            underWay.assets.forEach((read, id) => {
+                if (same(read, id)) return;
+                _prodState.assetRequestTokens.set(id, Number(_prodState.assetRequestTokens.get(id) || 0) + 1);
+                const state = _prodState.assets.get(id);
+                if (state && (state.scopeSignature || state.editing || Object.keys(state.refused).length)) Object.assign(state, { status: 'idle', complete: false, error: '' });
+                else _prodState.assets.delete(id);
+            });
+            underWay.descriptions.forEach((read, id) => { if (!same(read, id)) _prodDescriptionReread(id); });
         }
         function _prodInvalidateScopedReadsFor(ids) {
             const targets = new Set((ids || []).map(id => String(id || '')).filter(Boolean));

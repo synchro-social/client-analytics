@@ -143,6 +143,7 @@ function newHarness(opts) {
     _prodAdvanceBatchDeltaCursor() {},
     _prodInvalidateBatchDescriptionReads() {},
     _prodInvalidateScopedReads() {},
+    _prodReadsUnderWay: () => null, _prodDropMovedReads() {},   // run in prod-open-task-reads-go-on.js
     _prodCacheSoon() { log.cacheWrites++; },   // the live swap writes the copy after the new list is drawn (24 Dec 2026)
     _prodCachePurge() {},
     _prodApplyDeepLinkFallback(authoritative) {
