@@ -3,7 +3,7 @@
    and only while the part is still exactly as that approval left it.
 
    Nothing here trusts the browser: the time is the database's own, and who approved is read from the ledger (video and
-   thumbnail, production-write) or from the card itself (caption and title, calendar-upsert). Each function answers ''
+   thumbnail, production-write) or from the card itself (caption and title, calendar-card-write). Each function answers ''
    when it is allowed, or one word that says why not. */
 export const CLIENT_TAKE_BACK_MS = 10 * 60 * 1000;
 

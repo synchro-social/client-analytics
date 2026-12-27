@@ -1,7 +1,7 @@
 'use strict';
 /*
  * A client takes back their own approval, for ten minutes (docs/ops/repairs/2026-12-27-client-takes-back-an-approval.md).
- * The rule itself, then calendar-upsert as written with a fake database (caption and title), then production-write's own
+ * The rule itself, then calendar-card-write as written with a fake database (caption and title), then production-write's own
  * reading of the ledger and the card (video and thumbnail) and the places in its handler that the rule stands on.
  * Everything here is made up; nothing leaves this file.
  */
@@ -45,40 +45,37 @@ function rules(rule) {
     Array(4).fill('not_on_calendar'), 'only for a part that is on the calendar card it says it is on');
 }
 
-function calendarUpsert(rule) {
+async function cardWriter(rule) {
+  const logic = await load('calendar-card-write/logic.mjs');
   let handler = null, state = null;
   const createClient = () => ({
-    async rpc(name) { state.rpc.push(name); return { data: null, error: null }; },
+    async rpc(name, args) {
+      if (state.meanwhile) { Object.assign(state.card, state.meanwhile); state.meanwhile = null; }
+      if (JSON.stringify(args.p_seen) !== JSON.stringify(state.card)) return { data: { moved: true }, error: null };
+      state.saved.push({ name, fields: args.p_fields, events: args.p_events });
+      Object.assign(state.card, args.p_fields);
+      return { data: { saved: true, history: true }, error: null };
+    },
     from(table) {
-      const where = []; let patch = null;
-      const run = () => {
-        if (table !== 'calendar_posts') return { data: [], error: null };
-        if (state.readFails && !patch) return { data: null, error: new Error('fixture') };
-        if (patch && state.meanwhile) { Object.assign(state.card, state.meanwhile); state.meanwhile = null; }
-        const hit = state.card && where.every(([k, v]) => String(state.card[k]) === String(v));
-        if (hit && patch) { state.saved.push(patch); Object.assign(state.card, patch); }
-        return { data: hit ? [{ ...state.card }] : [], error: null };
-      };
-      const q = { select: () => q, limit: () => q, order: () => q, neq: () => q, in: () => q, is: () => q, abortSignal: () => q,
-        eq: (k, v) => { where.push([k, v]); return q; }, update: (p) => { patch = p; return q; }, insert: () => q,
-        maybeSingle: async () => { const r = run(); return { data: r.data ? r.data[0] || null : null, error: r.error }; },
-        then: (a, b) => Promise.resolve().then(run).then(a, b) };
+      const answer = () => table === 'syncview_runtime_flags' ? { data: { value: { all: true } }, error: null }
+        : state.readFails ? { data: null, error: new Error('fixture') } : { data: JSON.parse(JSON.stringify(state.card)), error: null };
+      const q = { select: () => q, eq: () => q, maybeSingle: async () => answer(), then: (a, b) => Promise.resolve({ data: [], error: null }).then(a, b) };
       return q;
     },
   });
-  vm.runInNewContext(stripTypeScriptTypes(read('calendar-upsert/index.ts').replace(/^import [\s\S]*?;$/gm, ''), { mode: 'transform' }), {
+  vm.runInNewContext(stripTypeScriptTypes(read('calendar-card-write/index.ts').replace(/^import [\s\S]*?;$/gm, ''), { mode: 'transform' }), {
     Deno: { env: { get: () => 'fixture' }, serve: (fn) => { handler = fn; } }, console: { log() {}, warn() {}, error() {} },
-    Date, Promise, Request, Response, URL, setTimeout, clearTimeout, createClient, ...rule,
-    authorizeBrowserWrite: async () => ({ kind: 'client' }), browserWriteAuthResponse: () => null, normalizeBrowserWriteClient: (v) => String(v || '').trim(),
+    Date, Promise, Request, Response, createClient, ...rule, ...logic,
+    authorizeBrowserWrite: async () => ({ kind: state.who }), browserWriteAuthResponse: () => null, normalizeBrowserWriteClient: (v) => String(v || '').trim(),
     captureGraphicTweakBaseline: async () => null, scanGraphicTweakResolution: async () => null, shouldScanGraphicTweakResolution: () => false,
     thumbnailRevisionV2AllowsClient: () => false, thumbnailRevisionV2Config: async () => ({}), withStaffPass: (fn) => fn,
   });
   return async (post, opts = {}) => {
-    state = { card: cardOf(opts.card), saved: [], rpc: [], meanwhile: opts.meanwhile, readFails: opts.readFails };
+    state = { card: cardOf(opts.card), saved: [], meanwhile: opts.meanwhile, readFails: opts.readFails, who: opts.who || 'client' };
     const body = { client: 'fixture', post: { id: 'p1', ...post }, ...(opts.takeBack === null ? {} : { take_back: opts.takeBack || 'caption' }) };
-    const res = await handler(new Request('https://fixture.invalid/calendar-upsert', { method: 'POST', body: JSON.stringify(body) }));
+    const res = await handler(new Request('https://fixture.invalid/calendar-card-write', { method: 'POST', body: JSON.stringify(body), headers: { 'x-syncview-role': 'admin' } }));
     const json = await res.json();
-    return { status: res.status, why: json.reason || json.error || '', saved: state.saved.length, card: state.card };
+    return { status: res.status, why: json.reason || json.error || '', saved: state.saved.length, card: state.card, events: state.saved[0] ? state.saved[0].events : [] };
   };
 }
 
@@ -86,7 +83,7 @@ function calendarUpsert(rule) {
   const rule = await load('_shared/client-take-back.mjs');
   rules(rule);
 
-  const save = calendarUpsert(rule);
+  const save = await cardWriter(rule);
   const undo = { caption_status: 'Client Approval', client_caption_approved_at: '' };
   const short = ({ status, why, saved }) => [status, why, saved];
   let r = await save(undo);
@@ -104,8 +101,11 @@ function calendarUpsert(rule) {
   eq(short(await save(undo, { takeBack: 'video' })), [409, 'invalid_take_back', 0], 'a video is not taken back here: its work item decides');
   r = await save(undo, { meanwhile: { caption_status: 'Tweaks Needed' } });
   eq([...short(r), r.card.caption_status], [409, 'moved_on', 0, 'Tweaks Needed'], 'a change that lands in the same moment wins');
-  eq(short(await save(undo, { readFails: true })), [503, 'take_back_unavailable', 0], 'and if the card cannot be read, nothing is saved');
-  eq(short(await save(undo, { takeBack: null, card: { caption_status_at: ago(999) } })), [200, '', 1], 'a save that does not say "take back" goes exactly as before');
+  eq(short(await save(undo, { readFails: true })), [503, 'card_unreadable', 0], 'and if the card cannot be read, nothing is saved');
+  eq(short(await save(undo, { takeBack: null })), [403, 'client_path_not_enabled', 0], 'a client\'s link opens nothing else on this function');
+  eq(short(await save({ caption: 'other words' }, { who: 'staff', takeBack: null })), [200, '', 1], 'the team\'s own saves go exactly as before');
+  r = await save(undo);
+  eq(r.events.filter((e) => e.action === 'status_change').map((e) => [e.component, e.from_status, e.to_status, e.role]), [['caption', 'Approved', 'Client Approval', 'client']], 'the card\'s history says the client did it, whatever the request claims');
 
   // production-write: what it reads, and where in its handler the rule stands.
   const edge = read('production-write/index.ts');
