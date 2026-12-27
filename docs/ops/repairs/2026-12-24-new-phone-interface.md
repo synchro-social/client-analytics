@@ -44,3 +44,8 @@
 - Repaired: a second version's link that was not saved is also said on a post with one version (430); "Video approved, Undo" names its post when the next one is on show already (470); an editor's trial in Today says "Changes on B", which fits (440).
 - Known and left: on a line that is "on" but lets nothing through, a status can stay "Not saved" until it is tried again by hand (the card says so in red). An editor's Undo in the same quarter second as a manager's send to Kasper wins, and neither is told.
 - Not tried by anyone: a real iPhone, real scheduling, and the real send of the onboarding form.
+
+27 Dec 2026, the independent review:
+
+- What follows a client's undo of a video or thumbnail (its approval mark and the card's status, 465 `svpUndoTidy`) reads the card first and sends that row's time along, so an approval or a planned post from another phone in between is never written over. Before, it went without a time and would have won.
+- `phone-form-browser.js` compared the drafts that save themselves by the clock too, and was red now and then for it. The two safe copies of a sent form are compared strictly, and must both be there.

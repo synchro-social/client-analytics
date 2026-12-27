@@ -105,6 +105,24 @@ async function goes(browser, origin) {
   await t.ctx.close();
 }
 
+// What follows an undo of a video (its mark, the card's status) never writes over what another phone did in between.
+async function newer(browser, origin) {
+  for (const when of ['before it is read', 'after it is read']) {
+    const t = await client(browser, origin), id = (await seen(t)).id, card = () => t.state.cards.find(c => c.id === id), again = '2031-01-01T00:00:00.000Z', bases = [];
+    const other = () => Object.assign(card(), { video_status: 'Approved', client_video_approved_at: again, status: 'Approved', updated_at: new Date(Date.now() + 1000).toISOString() });
+    let done = false;
+    await t.page.route(/\/rest\/v1\/calendar_posts\?.*title_status/, async route => { if (!t.back.length || done || !/client_video_approved_at/.test(route.request().url())) return route.fallback(); done = true;
+      if (when === 'before it is read') { other(); return route.fallback(); }
+      const row = { ...card() }; other(); return route.fulfill({ status: 200, headers: CORS, contentType: 'application/json', body: JSON.stringify([row]) }); });
+    // As calendar-upsert's own guard: a save older than the row is refused.
+    await t.page.route(/\/functions\/v1\/calendar-upsert$/, route => { const b = JSON.parse(route.request().postData() || '{}'); if (!done || b.post?.client_video_approved_at !== '') return route.fallback(); bases.push(b.comments_base_at);
+      return b.comments_base_at && card().updated_at > b.comments_base_at ? route.fulfill({ status: 200, headers: CORS, contentType: 'application/json', body: JSON.stringify({ ok: false, conflict: true, id }) }) : route.fallback(); });
+    await yes(t, 'video'); await undo(t); await until(async () => done, Boolean); await sleep(9000);
+    ok(done && card().video_status === 'Approved' && card().client_video_approved_at === again && card().status === 'Approved' && bases.length === (when === 'after it is read' ? 1 : 0) && bases.every(Boolean), `approved again on another phone ${when}: that approval stands (${JSON.stringify([done, card().client_video_approved_at, card().status, bases.length])})`);
+    await t.ctx.close();
+  }
+}
+
 async function refused(browser, origin) {
   const t = await client(browser, origin), id = (await seen(t)).id, card = () => t.state.cards.find(c => c.id === id);
   await yes(t, 'video'); t.how = 'no'; await undo(t);
@@ -146,7 +164,7 @@ async function together(browser, origin) {
 (async () => {
   const server = await serveStatic(), origin = 'http://127.0.0.1:' + server.address().port;
   const browser = await playwright[process.env.PHONE_NEW_ENGINE || 'chromium'].launch();
-  try { for (const part of [goes, refused, together]) await part(browser, origin); } finally { await browser.close(); server.close(); }
+  try { for (const part of [goes, refused, newer, together]) await part(browser, origin); } finally { await browser.close(); server.close(); }
   console.log(failures.length ? `\n${failures.length} of ${checks} failed` : `\nall ${checks} checks passed`);
   process.exit(failures.length ? 1 : 0);
 })().catch(e => { console.error(e); process.exit(1); });

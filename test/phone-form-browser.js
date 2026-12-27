@@ -120,7 +120,10 @@ async function same(browser, origin, ai) {
   const a = submitted(long)[0], b = submitted(t)[0], diff = a && b ? [...new Set([...Object.keys(a.answers), ...Object.keys(b.answers)])].filter(k => JSON.stringify(a.answers[k]) !== JSON.stringify(b.answers[k])) : ['nothing sent'];
   ok(!diff.length && submitted(t).length === 1 && Object.keys(a).join() === Object.keys(b).join(), `${name}: the same ${a ? Object.keys(a.answers).length : 0} answers are sent as from the long page (${diff.map(k => k + ' ' + JSON.stringify(a?.answers[k]) + ' / ' + JSON.stringify(b?.answers[k])).join(' | ')})`);
   ok(a && Object.values(a.answers).filter(v => v && v.length !== 0).length > 25, `${name}: and it is a full one`);
-  ok(JSON.stringify([...new Set(long.sent.map(s => s.url + s.body?.kind))].sort()) === JSON.stringify([...new Set(t.sent.map(s => s.url + s.body?.kind))].sort()), `${name}: with the same safe copies`);
+// The safe copies of a sent form, one before and one after it, word for word the same kind on both. The draft that saves itself goes
+  // by the clock, so a page filled in quickly may never send one: it is no part of the comparison.
+  const copies = x => x.sent.filter(s => s.body?.kind !== 'draft').map(s => s.url + ' ' + (s.body?.kind || '')).sort();
+  ok(JSON.stringify(copies(long)) === JSON.stringify(copies(t)) && ['submit-pending', 'submitted'].every(k => t.sent.some(s => s.body?.kind === k)), `${name}: with the same safe copies (${JSON.stringify([long, t].map(x => x.sent.map(s => s.body?.kind || s.url.split('/').pop())))})`);
   ok(!await t.page.evaluate(() => document.documentElement.classList.contains('svf') || document.querySelector('.svf-foot')), `${name}: after sending only the thanks stands there`);
   ok(!t.errors.length && !long.errors.length, `${name}: no page errors (${t.errors.concat(long.errors)})`);
   await long.ctx.close(); await t.ctx.close();
