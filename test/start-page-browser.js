@@ -1,4 +1,5 @@
 'use strict';
+require('./helpers/closed-browser');
 /*
  * THE PUBLIC "START HERE" PAGE (/start), in a real browser, fully offline. Session Foyer, 2026-10-18;
  * round 2 (Sidney's feedback) by session Foyer 2, 2026-10-18.

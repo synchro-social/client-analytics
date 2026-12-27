@@ -1,4 +1,5 @@
 'use strict';
+require('./helpers/closed-browser');
 /*
  * OPEN_REPAIRS 638 (session Reviewguard, 2026-11-02): the Workload calendar sends the same reports Kasper's review
  * board and the client link send (OPEN_REPAIRS 626), so the scheduled watcher sees Workload's problems too.

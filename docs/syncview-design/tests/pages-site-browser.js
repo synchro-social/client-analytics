@@ -1,4 +1,5 @@
 'use strict';
+require('../../../test/helpers/closed-browser');
 /* pages-site-browser.js -- every address the app answers still loads from the
  * allowlisted site folder, in a real browser, fully offline.
  *

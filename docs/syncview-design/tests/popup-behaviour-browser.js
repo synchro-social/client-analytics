@@ -1,4 +1,5 @@
 'use strict';
+require('../../../test/helpers/closed-browser');
 /* popup-behaviour-browser.js -- every pop-up, menu, expanded panel and modal on
  * the staff screens behaves the same way, in a real browser, fully offline.
  *

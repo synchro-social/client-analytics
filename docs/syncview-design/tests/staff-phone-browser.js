@@ -1,4 +1,5 @@
 'use strict';
+require('../../../test/helpers/closed-browser');
 /* Staff phone screens: Templates, Filming Plans, Submit and Today, every
  * state, at 360 / 390 / 430 px, in light and dark.
  *

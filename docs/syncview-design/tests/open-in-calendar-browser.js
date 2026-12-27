@@ -1,4 +1,5 @@
 'use strict';
+require('../../../test/helpers/closed-browser');
 
 /*
  * "OPEN IN CALENDAR" BESIDE A WORK ITEM'S TITLE.

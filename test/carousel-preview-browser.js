@@ -1,4 +1,5 @@
 'use strict';
+require('./helpers/closed-browser');
 /* carousel-preview-browser.js -- the carousel preview (session Carouselbuild, OPEN_REPAIRS 710), real generated app,
  * synthetic client, every backend answer local. Covers, on the CLIENT link (desktop and phone) and the STAFF calendar:
  *   - PERMANENT for every client (no switch, any staff member, any client link, a client the page has never heard of);

@@ -1,4 +1,5 @@
 'use strict';
+require('../../../test/helpers/closed-browser');
 /* clients-admin-browser.js -- Kasper › More › Clients (admin), in a real
  * browser, fully offline. The layout is the owner's pick of 2026-10-07
  * (direction A "Dossier", docs/syncview-design/mockups/clients-redesign).

@@ -1,4 +1,5 @@
 'use strict';
+require('./helpers/closed-browser');
 /*
  * n8n exit, step K (Calendar): A CLIENT LINK ALWAYS SAVES THROUGH THE FUNCTION.
  *

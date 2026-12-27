@@ -1,4 +1,5 @@
 'use strict';
+require('../../../test/helpers/closed-browser');
 /* calendar-grip-drag-tooltip-browser.js -- two Calendar card behaviours on the real page, offline, fictional data.
  *
  *   A card moves only by its grip. Pressing in the call to action or the title (inputs that are not focused yet)

@@ -1,4 +1,5 @@
 'use strict';
+require('../../../test/helpers/closed-browser');
 
 const fs = require('fs');
 const { recoveryFor } = require('./prod-schema-compat-audit');

@@ -1,4 +1,5 @@
 'use strict';
+require('./helpers/closed-browser');
 /*
  * Saves and frequent reads ask the browser's permission question once, and no read shows an old answer
  * (docs/ops/repairs/2026-12-23-calls-ask-permission-once.md).

@@ -1,4 +1,5 @@
 'use strict';
+require('./helpers/closed-browser');
 /* The organizer strip's drag: hovering the GAP between two cards proposes the slot at once, a release in a
    gap is a drop, Escape puts the cards back without a redraw, and the edge scroll speed does not depend on
    the frame rate (huddle, 30 Nov). Runs the real functions extracted from the fragment in a bare page. */

@@ -1,4 +1,5 @@
 'use strict';
+require('../../../test/helpers/closed-browser');
 /* Shared stateful mock backend for the lost-work proofs (OPEN_REPAIRS 314). Fully mocked: every
  * non-localhost request is answered here, nothing reaches a live backend. Only the made-up client
  * `fixtureclient` appears. Modelled on prod-write-gateway-browser.js.

@@ -1,4 +1,5 @@
 'use strict';
+require('./helpers/closed-browser');
 /*
  * A renamed client keeps their address, IN A REAL BROWSER, fully offline, with made-up clients (OPEN_REPAIRS 850).
  * One client was created as "Ada Stone" and is called "Stone Studio" now: everything of theirs is saved under adastone,

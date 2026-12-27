@@ -1,4 +1,5 @@
 'use strict';
+require('../../../test/helpers/closed-browser');
 /* clients-create-browser.js -- Kasper › More › Clients, "New client" (step 2.5 of
  * docs/plans/2026-10-01-onboarding-checklist-and-profile.md; fragments 323 and 324), in a real
  * browser, fully offline. The roster and every mutation are intercepted fictional fixtures; the

@@ -1,4 +1,5 @@
 'use strict';
+require('../../../test/helpers/closed-browser');
 /* backdrop-press-fallthrough-browser.js -- clicking a pop-up's dimmed
  * backdrop with a mouse closes it and puts focus back on the button that
  * opened it. It must never hand the click to whatever sits underneath. The

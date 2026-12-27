@@ -1,4 +1,5 @@
 'use strict';
+require('../../../test/helpers/closed-browser');
 /* crm-leads-browser.js -- the Leads page (/leads) in a real browser, fully
  * offline: every crm-leads answer is local and made up (example.invalid).
  *

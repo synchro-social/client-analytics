@@ -1,4 +1,5 @@
 'use strict';
+require('./helpers/closed-browser');
 // Trial-reels reads from a harness page signed in with an invented staff key (session Trialchange, 2026-11-02).
 //
 // The shared gate seed (qa/staff-gate-seed.js seedStaffGate) answers key-verify in the browser, so a harness page is

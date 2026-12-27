@@ -1,4 +1,5 @@
 'use strict';
+require('./helpers/closed-browser');
 /*
  * A fresh open of a Kasper sub-tab address (/kasper/<subtab>, #kasper/<subtab>)
  * reaches that sub-tab even when the later script files are still on their

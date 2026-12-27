@@ -1,4 +1,5 @@
 'use strict';
+require('../../../test/helpers/closed-browser');
 /* note-send-outbox-browser.js -- a note shows the moment it is sent and is
  * never lost (owner, 2026-10-15; the note outbox in 190-calendar-approval-comments).
  *

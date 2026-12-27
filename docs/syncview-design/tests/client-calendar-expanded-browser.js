@@ -1,4 +1,5 @@
 'use strict';
+require('../../../test/helpers/closed-browser');
 /* Real generated app, synthetic client, intercepted backend only.
  * --headed uses visible Chrome. --capture-before records the unchanged page
  * from --before-root without pretending it passed the new Expanded contract.

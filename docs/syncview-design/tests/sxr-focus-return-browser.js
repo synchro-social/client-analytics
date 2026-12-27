@@ -1,4 +1,5 @@
 'use strict';
+require('../../../test/helpers/closed-browser');
 /* sxr-focus-return-browser.js -- Samples: coming back to the tab keeps the
  * caret in the box the person was typing in. Fully offline.
  *

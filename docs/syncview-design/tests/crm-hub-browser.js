@@ -1,4 +1,5 @@
 'use strict';
+require('../../../test/helpers/closed-browser');
 /* crm-hub-browser.js -- the client timeline and the lead paths (/crm, switch leads_hub_v1, docs/features/CRM_HUB.md)
  * in a real browser, fully offline: every answer is local and made up.
  *

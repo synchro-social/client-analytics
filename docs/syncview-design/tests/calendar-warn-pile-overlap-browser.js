@@ -1,4 +1,5 @@
 'use strict';
+require('../../../test/helpers/closed-browser');
 /* calendar-warn-pile-overlap-browser.js -- the "No video linked" warning on a
  * Calendar card must not sit under the card's button pile (the Files button,
  * and the SyncLinear buttons when a part is linked). Since the Files button

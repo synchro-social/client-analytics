@@ -1,4 +1,5 @@
 'use strict';
+require('../../../test/helpers/closed-browser');
 // Generated product, fictional client and intercepted backend. Optional
 // --capture-before records the unchanged source without claiming acceptance.
 // --headed uses visible Chrome; the local transport adapter can preserve focus.

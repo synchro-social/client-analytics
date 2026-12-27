@@ -1,4 +1,5 @@
 'use strict';
+require('./helpers/closed-browser');
 /*
  * THE STAFF-ONLY TEAM PAGE (/team), in a real browser, fully offline. 2026-12-11.
  *

@@ -1,4 +1,5 @@
 'use strict';
+require('./helpers/closed-browser');
 /*
  * A CLIENT SAMPLES LINK OPENS THE SAMPLES REVIEW, WITH THE NEW REVIEW PAGE ON.
  *

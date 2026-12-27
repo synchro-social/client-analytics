@@ -1,4 +1,5 @@
 'use strict';
+require('../../../test/helpers/closed-browser');
 // Native generated product and fictional data. No external write can escape
 // the fixture transport. Public pictures substitute a generic reviewer label.
 const fs = require('node:fs');

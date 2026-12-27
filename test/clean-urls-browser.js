@@ -1,4 +1,5 @@
 'use strict';
+require('./helpers/closed-browser');
 // Clean addresses (docs/features/CLEAN_URLS.md). Drives the real page offline
 // in a headless browser, behind the local server that answers the way the host
 // does (scripts/pages-site.js: the rule file _redirects serves the app page at

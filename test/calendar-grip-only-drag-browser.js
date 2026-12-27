@@ -1,4 +1,5 @@
 'use strict';
+require('./helpers/closed-browser');
 /* A calendar card moves only when it is picked up by its grip. Click-dragging across the title, the call to
    action or any other text selects it and leaves the card where it is; the grip still carries the card; and a
    picture inside the card cannot carry it either. Runs the real code from the fragments in a bare page. */

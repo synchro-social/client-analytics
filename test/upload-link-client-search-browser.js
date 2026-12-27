@@ -1,4 +1,5 @@
 'use strict';
+require('./helpers/closed-browser');
 /*
  * THE PUBLIC UPLOAD LINK DOES NOT LIST THE CLIENTS (Sidney, 2026-12-22; src/index/065-core-nav-intake-state.js.part).
  *

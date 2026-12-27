@@ -1,4 +1,5 @@
 'use strict';
+require('./helpers/closed-browser');
 /*
  * The "new version" bar asks once, not once per publish, and never eats a draft.
  *
