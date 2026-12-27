@@ -61,20 +61,22 @@ async function refused(browser, origin, at) {
 }
 
 async function form(browser, origin, at) {
-  for (const [kind, width] of [['1', 320], ['1', 375], ['1', 390], ['ai', 360]]) {
+  // wide: a phone's own font can be wider than this computer's; that pushed a whole section out at 320 in one engine only.
+  for (const [kind, width, wide] of [['1', 320], ['1', 320, true], ['1', 375], ['1', 390], ['ai', 360]]) {
     const ctx = await browser.newContext(Object.assign({ viewport: { width, height: 664 }, serviceWorkers: 'block' }, PHONE));
     await ctx.route('**/*', route => route.request().url().startsWith(origin) ? route.continue() : route.abort());
     const page = await ctx.newPage();
     await page.goto(origin + '/index.html?onboarding=' + kind);
     await page.locator('.ob-stp').first().waitFor();
+    if (wide) await page.addStyleTag({ content: '.ob-card *{letter-spacing:1.2px !important}' });
     await sleep(400);
     const m = await page.evaluate(() => {
       const card = document.querySelector('.ob-card').getBoundingClientRect(), seen = e => e.offsetWidth > 1;
       return { cut: [...document.querySelectorAll('.ob-stp, .ob-label, .ob-input, .ob-pill-opt')].filter(e => seen(e) && e.getBoundingClientRect().right > card.right).length,
         small: [...document.querySelectorAll('.ob-input')].filter(e => seen(e) && parseFloat(getComputedStyle(e).fontSize) < 16).length };
     });
-    expect(!m.cut, at + 'form ' + kind + ' at ' + width + ': nothing is cut off at the right (' + m.cut + ')');
-    expect(!m.small, at + 'form ' + kind + ' at ' + width + ': every field is at least 16px (' + m.small + ' smaller)');
+    expect(!m.cut, at + 'form ' + kind + ' at ' + width + (wide ? ', wider font' : '') + ': nothing is cut off at the right (' + m.cut + ')');
+    expect(!m.small, at + 'form ' + kind + ' at ' + width + (wide ? ', wider font' : '') + ': every field is at least 16px (' + m.small + ' smaller)');
     await ctx.close();
   }
 }
