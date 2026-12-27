@@ -14,7 +14,7 @@ import { _svTabFormDone, _svTabFormRead, _svTabFormSave } from './131-core-html.
 import { svPostNetworksAny } from './188-review-stage-switch.js';
 import {
   instagramResumePolling, mountInstagramPanel, refreshInstagramForm, renderInstagramPanel, svCalendarCaptionFor,
-  svCaptionFillHtml, svCaptionKeptHtml, svCaptionKeptUse, svPostCardCaption, svTitleKeptNote, svDropFoundLine, svDropNoteHtml, svDropPickHtml, svDropPicked, svDropSorted, svDropText, svDroppedFolder,
+  svCaptionFillHtml, svCaptionKeptHtml, svCaptionKeptUse, svPostCardCaption, svPostCardFollow, SV_CAPTION_MOVED, svTitleKeptNote, svDropFoundLine, svDropNoteHtml, svDropPickHtml, svDropPicked, svDropSorted, svDropText, svDroppedFolder,
   svAcctBind, svAcctView, svPlatformLogo, svPostButtonLabel, svPostCardDay, svPostCardDayHtml, svPostFailedHtml, svPostForMeLinkHtml, svPostNoAccountLineHtml, svPostSourceActive, svPostSourceBind,
   svPostSourceCaption, svPostSourceCardHtml, svPostSourceClear, svPostSourceFresh, svPostSourceModeHtml, svPostSourceNew,
   svPostSourceOffered, svPostSourceReady, svPostSourceYoung, svRedrawKeepingFocus, teardownInstagramPanel
@@ -938,9 +938,16 @@ import { calClientSlug } from './130-calendar-model-cache.js';
         return bits.join(' · ');
     }
 
+    // The card's caption as it stands in the Calendar now, while nobody changed it here (299 svPostCardFollow).
+    function _tkCardFollow() {
+        if (!svPostCardFollow(tkState, _tkSrc(), 'tiktok', 2200)) return false;
+        _tkSaveDraftSoon();
+        return true;
+    }
     function _tkRenderForm() {
         const col = document.getElementById('tkFormCol');
         if (!col) return;
+        _tkCardFollow();
         // Keep the resolved profile in sync with the latest client map on every
         // render, so the "@profile" chip self-heals once the Clients Info sheet
         // loads — otherwise a profile resolved before the data arrived would keep
@@ -1698,6 +1705,7 @@ import { calClientSlug } from './130-calendar-model-cache.js';
             tkState.profileSource = r.source;
         }
         _tkFromCard();
+        if (_tkCardFollow()) { tkState.error = SV_CAPTION_MOVED; _tkRenderForm(); _tkRenderPreview(); return; }
         const err = _tkValidate();
         if (err) { tkState.error = err; _tkRenderForm(); return; }
 
