@@ -241,7 +241,7 @@ import { svpName } from './415-phone-edit.js';
             w.hidden = !say || !why && S.done === key(id, k); w.classList.toggle('is-bad', !!why || s === 'wait' && !!p?.bad); put(w, svpEsc(say) + (p?.act && !why && !gone && s === 'ok' ? `<button type="button" data-r="act">${svpEsc(p.act[0])}</button>` : ''));
             const no = !p || (gone && !(why && full)) ? '' : p.no ?? 'Ask for a change', yes = gone || s === 'ok' ? '' : p.yes ?? 'Approve ' + word;
             const more = here && nextPart(id, k), on2 = more ? 'Next: ' + svpPartWord(partOf(id, more)).toLowerCase() : nextId(id) ? 'Next post' : 'Done';
-            const right = gone && (p || !o.stay) ? [here ? 'next' : 'skip', on2] : s === 'wait' ? yes && ['yes', yes] : o.stay ? ['notes', o.stay] : ['next', on2];
+            const right = gone && (p || !o.stay) ? [here ? 'next' : 'skip', on2] : s === 'wait' ? yes && ['yes', yes] : o.stay && !more ? ['notes', o.stay] : ['next', on2];
             put(svpOne('.svp-pair', c), (no ? `<button type="button" class="svp-main2" data-r="no">${svpEsc(no)}</button>` : '') + (right ? `<button type="button" class="svp-main1" data-r="${right[0]}">${svpEsc(right[1])}</button>` : ''));
             svpOne('.svp-pair', c).classList.toggle('is-one', !no || !right);
         }

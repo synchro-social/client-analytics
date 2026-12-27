@@ -195,6 +195,7 @@ and SMM weekly reports.
 | `326-core-messages-inbox.js` | `_msgCall` | `MSG_URL` POST | background |  | Messages inbox: 'inbox' lists conversations (a read) and 'inbox_mark' stores only this person's read mark, never card data; a failed mark leaves the conversation unread. A reply is saved by _calAppendComment, which reports. |
 | `328-crm-leads.js` | `_crmCall` | `CRM_EF_URL` POST | reports-in-callers | `via _crmSave`, `_crmAddNote`, `_crmMarkCall`, `_crmTodaySave`, `_crmSaveStep`, `_crmApproveStep`, `_crmToggleSequence`, `_crmEnrolDo` | Leads CRM. list, get, today, sequences and systems are reads; update is recorded as status (drag) or update (panel), note as comment, call_outcome / step_approve / sequence_toggle as status, step_edit / enrol / enrolment as update. |
 | `431-phone-job.js` | `_svpBriefRead` | `PROD_WRITE_EF_URL` POST | read |  | The brief of an editor's work item on the opened post of the phone interface (description_read). It saves nothing. |
+| `465-phone-undo.js` | `send` | `CALENDAR_CARD_WRITE_EF_URL` POST | reports | `svpUndoText` | A client's ten minute undo of an approved caption or title on the phone interface. The server decides; nothing is kept to be sent later. |
 <!-- inventory:end -->
 
 ## 5. Proof

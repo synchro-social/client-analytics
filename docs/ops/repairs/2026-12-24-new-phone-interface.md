@@ -23,3 +23,7 @@
   fifth of what the page weighs on the line (305 to 242 KB, and 71 to 61 KB for the new phone's first file). Only those are left
   out: Chromium reads the same 11,484 rules, in the same order and word for word, before and after. `"minify": false` brings them
   back. With it, and with everybody's first name read early on the new phone (097), Today's list stands after 8.5 s instead of 9.3.
+- **Fourth round (2026-12-27).** On an editor's opened post, what did not save shared a line with the two days and was squeezed to a few
+  pixels: it has a line of its own (027). A status that is not theirs to set says who can (480). In Workload a tweak or late work counts
+  on today, so its row says "Work today" (080). A client's post opened from the calendar leads to the part that still waits before it
+  offers a message (455). A refused undo of a caption or a title is in the failed-saves log like every other save (465).

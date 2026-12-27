@@ -97,6 +97,7 @@
         #svp .svp-in .svp-when.svp-when [data-a=day]:has(b) { flex: 1 1 100%; height: auto; min-height: 56px; }
         #svp .svp-in .svp-when [data-a=day]:has(b) span { white-space: normal; }
         #svp .svp-in [data-a=day] :is(b, em) { display: inline-block; font-style: normal; white-space: nowrap; }
+        #svp .svp-in .svp-when:has([data-a=day] b) .svp-fixes:not(:empty) { flex: 1 0 100%; }        /* two days stand beside it: a line of its own */
         #svp .svp-in .svp-when:has([data-a=day] b) .svp-notsaved { display: flex; justify-content: space-between; width: 100%; padding: 0 4px; text-align: left; }
         #svp .svp-jb-files .svp-row small { display: block; font-size: 14px; font-weight: 400; color: var(--svp-soft); }
         #svp .svp-in :is(.svp-jb-ask, .svp-jb):is([hidden], :empty) { display: none; }

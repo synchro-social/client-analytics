@@ -772,6 +772,16 @@
     "431-phone-job.js.part|_svpBriefRead|PROD_WRITE_EF_URL|POST": {
       "status": "read",
       "note": "The brief of an editor's work item on the opened post of the phone interface (description_read). It saves nothing."
+    },
+    "465-phone-undo.js.part|send|CALENDAR_CARD_WRITE_EF_URL|POST": {
+      "status": "reports",
+      "within": [
+        "svpUndoText"
+      ],
+      "note": "A client's ten minute undo of an approved caption or title on the phone interface. The server decides; nothing is kept to be sent later.",
+      "moments": [
+        "test/phone-client-undo-browser.js"
+      ]
     }
   }
 }
