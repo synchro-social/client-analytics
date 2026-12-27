@@ -573,6 +573,7 @@ import { svpKName, svpSmmList, svpSmmReview } from './460-phone-kasper.js';
         if (svpHere() === 'production') return _prodOpenPalette();   // SyncLinear finds its own cards
         const name = svSharedClientGet(), short = name ? wlShortName(name) : '';
         let posts = null, index = [], days = [], failed = false;
+        const queue = svpHere() === 'kasper' ? (_svpViews.kasper?.find?.() || []).map(x => ({ ...x, has: _svpPlain(x.name + ' ' + x.client) })) : [];      // on the review page: what waits there, of every client
         const load = () => {
             // Their Calendar is open: its own posts, live. Else they are read once, for this page only.
             if (name && calState.client === name && calState.posts.length) posts = svpSorted();
@@ -599,13 +600,13 @@ import { svpKName, svpSmmList, svpSmmReview } from './460-phone-kasper.js';
         };
         let draw = null;
         load();
-        svpPage({ label: 'Search', from: 'up', cls: 'svp-search', html: `<label class="svp-find">${svpIcon('search', 22)}<input type="text" inputmode="search" enterkeyhint="search" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="${svpEsc(short ? 'Posts or clients' : 'Find a client')}" aria-label="Search"></label><div class="svp-scroll svp-found" tabindex="-1"></div>`,
+        svpPage({ label: 'Search', from: 'up', cls: 'svp-search', html: `<label class="svp-find">${svpIcon('search', 22)}<input type="text" inputmode="search" enterkeyhint="search" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="${svpEsc(short || queue.length ? 'Posts or clients' : 'Find a client')}" aria-label="Search"></label><div class="svp-scroll svp-found" tabindex="-1"></div>`,
             onClose() { draw = _svpFindRedraw = null; clearTimeout(soon); },
             wire(el, layer) {
                 const input = svpOne('input', el), box = svpOne('.svp-found', el);
                 let rows = [], shown = 0;
                 const say = (b, t = '') => { box.innerHTML = `<div class="svp-say"><b>${svpEsc(b)}</b>${svpEsc(t)}</div>`; };
-                const eye = new IntersectionObserver(all => all.forEach(x => { if (!x.isIntersecting) return; eye.unobserve(x.target); if (x.target.matches('.svp-pic')) { const p = posts?.find(q => String(q.id) === x.target.parentNode.dataset.p); if (p) svpPicIn(x.target, svTrialNotesCopy(p), 60); } else more(); }), { root: box, rootMargin: '300px 0px' });
+                const eye = new IntersectionObserver(all => all.forEach(x => { if (!x.isIntersecting) return; eye.unobserve(x.target); if (x.target.matches('.svp-pic')) { const p = x.target.parentNode.dataset.k ? queue.find(q => q.id === x.target.parentNode.dataset.k)?.p : posts?.find(q => String(q.id) === x.target.parentNode.dataset.p); if (p) svpPicIn(x.target, svTrialNotesCopy(p), 60); } else more(); }), { root: box, rootMargin: '300px 0px' });
                 const more = () => {
                     svpOne('.svp-end', box)?.remove();
                     const t = document.createElement('template');
@@ -639,7 +640,9 @@ import { svpKName, svpSmmList, svpSmmReview } from './460-phone-kasper.js';
                     }
                     hits.sort((a, b) => a[0] - b[0] || a[1] - b[1]);
                     const un = _svpUnread(), cur = '', on = days.filter(d => said.every(w => d.has.includes(w)));
-                    if (people.length) rows.push(`${hits.length || on.length || posts === undefined ? '<h3>Clients</h3>' : ''}${people.map(n => _svpClientRow(n, cur, un, 'is-s')).join('')}${hits.length ? '<h3>Posts</h3>' : ''}`);
+                    const mine = queue.filter(x => said.every(w => x.has.includes(w)));
+                    if (mine.length) rows.push('<h3>Waiting for review</h3>', ...mine.map(x => `<button type="button" class="svp-hit" data-k="${svpEsc(x.id)}"><span class="svp-pic"></span><span><b>${svpEsc(x.name)}</b><small>${svpEsc(x.client)}</small></span></button>`));
+                    if (people.length) rows.push(`${hits.length || on.length || mine.length || posts === undefined ? '<h3>Clients</h3>' : ''}${people.map(n => _svpClientRow(n, cur, un, 'is-s')).join('')}${hits.length ? '<h3>Posts</h3>' : ''}`);
                     for (const [, , x, part, inCap] of hits) {
                         const at = _calNormStatus(x.p.status || 'In Progress'), s = part ? part[1] : at === 'In Progress' && x.parts.length && svpToDo(x.p, svpParts(x.p).filter(c => _calNormStatus(x.p[c + '_status'] || at) === at)) ? 'To do' : at;
                         rows.push(`<button type="button" class="svp-hit" data-p="${svpEsc(x.id)}"><span class="svp-pic"></span><span><b>${svpEsc(svpName(x.p))}</b>${inCap ? `<q>${svpEsc(cut(x.p, said))}</q>` : ''}<small>${svpTag(_calStatusLabel(s), s)}${svpEsc(svpDayWords(x.p, x.p.scheduled_date, 'No date'))}</small></span></button>`);
@@ -661,6 +664,8 @@ import { svpKName, svpSmmList, svpSmmReview } from './460-phone-kasper.js';
                     if (!layer.open) return;
                     if (h) { input.value = h.dataset.q; draw(); return; }
                     if (c) { input.blur(); return svpPickClient(c.dataset.c); }
+                    const k = e.target.closest('[data-k]');
+                    if (k) { input.blur(); return window.svpStep.leave(() => setTimeout(() => _svpViews.kasper.open(k.dataset.k), 0)); }
                     if (p) { input.blur(); svpFindOpen(p.dataset.p); }
                     if (d) { input.blur(); window.svpStep.leave(() => { if (currentNav !== 'calendar') navTo('calendar'); setTimeout(svpMonthDay, 0, d.dataset.d); }); }
                 };

@@ -79,6 +79,9 @@
         #svp .svp-rvw { font-size: 15px; font-weight: 600; line-height: 1.35; overflow-wrap: anywhere; }
         #svp .svp-rvl .svp-pair.is-one { grid-template-columns: 1fr; }
         #svp .svp-rvl .svp-pair button { padding: 0 4px; min-height: 50px; font-size: clamp(14px, 4.1vw, 16px); }
+        /* A press right now would do nothing yet (455): the post has only just come. */
+        #svp .svp-rvl .svp-pair .svp-main1 { transition: opacity .16s; }
+        #svp .is-calm .svp-rvl .svp-pair .svp-main1 { opacity: .45; }
 
         /* full: the picture fills the page. Always on dark, like every video viewer, in both themes. */
         #svp .svp-rv.is-full {
