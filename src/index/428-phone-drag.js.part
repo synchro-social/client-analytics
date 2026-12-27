@@ -1,7 +1,7 @@
 import { _calIsSample } from './120-calendar-flags-write-repair.js';
 import { _calCanDragCards } from './130-calendar-model-cache.js';
 import { _pickIds } from './198-pick-several.js';
-import { svpAll, svpOn, svpOne, svpPost, svpRoot, svpTake, svpWhen } from './410-phone-base.js';
+import { svpAll, svpIso, svpOn, svpOne, svpPost, svpRoot, svpTake, svpWhen } from './410-phone-base.js';
 import { svpClash } from './413-phone-unsaved.js';
 import { svpDaySheet, svpSetDay } from './415-phone-edit.js';
 import { _svpCal, svpDay } from './420-phone-calendar.js';
@@ -30,7 +30,7 @@ import { svpSevDays, svpSevOn, svpSevStop } from './426-phone-several.js';
         const under = document.elementFromPoint(x, y), n = _svpCal.root.contains(under) ? under.closest('.svp-mw-day, .svp-mw-week section[data-d]') : null, day = n?.dataset.d || '';
         if (D.over !== n) { D.over?.classList.remove('is-drop'); n?.classList.add('is-drop'); D.over = n; if (day && day !== D.day) navigator.vibrate?.(4); }
         D.day = day;
-        const words = day ? 'Move to ' + svpWhen(day) : 'Move to a day';
+        const words = day ? 'Move to ' + svpWhen(day) + (day < svpIso(new Date()) ? ' (passed)' : '') : 'Move to a day';
         if (D.say.textContent !== words) D.say.textContent = words;
         D.turn = under?.closest?.('[data-m="1"], [data-m="-1"]')?.dataset.m || (x < r.left + 14 ? '-1' : x > r.right - 14 ? '1' : '');
     }

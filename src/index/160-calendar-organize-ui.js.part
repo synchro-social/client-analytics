@@ -28,7 +28,7 @@ import {
   calState
 } from './130-calendar-model-cache.js';
 import { _calEsc, _calEscAttr, _jsAttrArg, svAssigneeWords } from './131-core-html.js';
-import { _calAddDaysISO, _calParseIso } from './132-calendar-dates-ids.js';
+import { _calAddDaysISO, _calIsoOf, _calParseIso } from './132-calendar-dates-ids.js';
 import { _calLoaderHtml, _svSkel, _svWait } from './133-core-loading-skeletons.js';
 import { svTypedKeep } from './137-core-typed-boxes.js';
 import {
@@ -3247,7 +3247,7 @@ import { svDatesFollow } from './199-dates-follow.js';
         _calPendingEdits[id].scheduled_date = iso;
         _calRenderBody();
         const saved = _calFlushCardSave(id), name = String(post.name || '').trim() || 'The post';
-        const words = window.svPhoneNew?.() && iso ? 'Moved to ' + _calDayWords(iso) : name + (iso ? ' moved to ' + _calDayWords(iso) : ' has no date again'), slug = calClientSlug(calState.client), move = () => _calMovePostToDate(id, from, true);
+        const words = window.svPhoneNew?.() && iso ? 'Moved to ' + _calDayWords(iso) + (undo || iso >= _calIsoOf(new Date()) ? '' : ', which has passed') : name + (iso ? ' moved to ' + _calDayWords(iso) : ' has no date again'), slug = calClientSlug(calState.client), move = () => _calMovePostToDate(id, from, true);
         // In the new phone interface also when it is not saved yet, or another client is open (413).
         const back = () => globalThis.svpTell?.('undo', { slug, ids: [id], sets: [{ set: { scheduled_date: iso }, was: { scheduled_date: from } }], stage: p => String(p.scheduled_date || '').slice(0, 10) === iso && (move(), true) }) || move();
         showToast(words, undo ? {} : { actionLabel: 'Undo', onAction: back });
