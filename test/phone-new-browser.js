@@ -2123,6 +2123,14 @@ function ok(c, m) { if (!c) { failures.push(m); console.error('FAIL  ' + m); } e
     await p.evaluate(() => document.querySelector('.svp-open .svp-bars [data-part=video]').click()); await sleep(700);
     await p.evaluate(() => document.querySelector('.svp-pick .svp-st[data-s="For SMM Approval"]').click()); await sleep(1500);
     const three = await post(); ok(S.cards[0].video_status === 'For SMM Approval' && !three.ask && !(await p.evaluate(() => !!document.querySelector('.svp-ask'))), `one press hands it in, and nothing is left to change (${[S.cards[0].video_status, three.ask]})`);
+    // It turns out to be a trial: its versions have a status of their own, handed in in SyncLinear. The brief and the files stay, and the way there is with them.
+    const ver = (letter) => ({ id: 'v' + letter, letter, status: 'in_progress', frame_url: 'https://f.io/' + letter }), cards = { [pid]: { enabled: true, rules: 'v2', card_letter: 'A', winner_letter: null, versions: [ver('A'), ver('B')] } };
+    await p.route('**/functions/v1/trial-reels', (route) => { if (route.request().method() !== 'POST') return route.fallback(); const b = JSON.parse(route.request().postData()); return route.fulfill({ status: 200, contentType: 'application/json', headers: cors, body: JSON.stringify(b.action === 'list_many' ? { ok: true, clients: Object.fromEntries([].concat(b.clients).map((c) => [c, { cards }])) } : b.action === 'list' ? { ok: true, cards } : { ok: true, ...cards[pid] }) }); });
+    await p.route('**/rest/v1/syncview_runtime_flags*', (route) => { const q = decodeURIComponent(route.request().url()), on = ['trial_reels_pages', 'trial_versions_v2'].filter((k) => q.includes(k)); return on.length ? route.fulfill({ status: 200, contentType: 'application/json', headers: cors, body: JSON.stringify(on.map((key) => ({ key, value: { all: true } }))) }) : route.fallback(); });
+    await S.openCalendar(p); await sleep(1500); await p.evaluate((id) => svpOpen(id), pid); await sleep(1800);
+    const four = await p.evaluate((id) => [svTrialVersionsCarryStatus(svpPost(id)), /Cut the first/.test(document.querySelector('.svp-jb-brief')?.innerText), !!document.querySelector('.svp-jb-files [data-a=asset_url]'), !!document.querySelector('.svp-jb-files [data-a=job]')].join(), pid);
+    await p.evaluate(() => document.querySelector('.svp-jb-files [data-a=job]')?.click()); await sleep(1800); const there = await p.evaluate(() => svpHere());
+    ok(four === 'true,true,false,true' && there === 'production', `on a trial the brief and the files stay, with the way to its page in SyncLinear (${[four, there]})`);
     S.comments.splice(-2); for (const k of Object.keys(S.cards[0])) if (!(k in was)) delete S.cards[0][k]; Object.assign(S.cards[0], was, { updated_at: new Date().toISOString() });
     await p.close();
   }
