@@ -3067,7 +3067,7 @@ import { svWhoHtml, svWhoName, svWhoNobody, svWhoPaint, svWhoStarted, svWhoWaits
             return;
         }
         // What failed, by its fields, so it is held against what the server says now. The whole card goes only when nothing is known of it.
-        if (!_calPendingEdits[pid]) _calPendingEdits[pid] = Object.assign({}, _calFailedNewCards.has(pid) ? null : _calUnsentKeys[pid]?.vals, post && post._writeUiRetryEdits);
+        if (!_calPendingEdits[pid]) _calPendingEdits[pid] = Object.assign({}, post && post._writeUiRetryEdits, _calFailedNewCards.has(pid) ? null : _calUnsentKeys[pid]?.vals);
         _calSetCardStatus(pid, 'saving');
         _calFlushCardSave(pid);
     }
