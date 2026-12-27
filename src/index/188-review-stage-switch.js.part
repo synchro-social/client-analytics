@@ -679,7 +679,7 @@ import { _syncviewNavEpoch, currentNav } from './065-core-nav-intake-state.js';
             if (!sub) { try { sub = localStorage.getItem('syncview_kasper_subtab_v1') || ''; } catch (e) { sub = ''; } }
             if (sub && sub !== 'review' && sub !== 'samples') return;   // 'samples' is the old name of the Review Session (_kasperResolveSubtab)
             // The review page's code only if the last read named this person for it too (else it can never mount here).
-            svArea('reviewstage').catch(() => {});
+            if (!window.svPhoneNew?.()) svArea('reviewstage').catch(() => {});   // the new phone interface draws the queue itself (460)
             svFrameFlagWait(0);
         } catch (e) {}
     }

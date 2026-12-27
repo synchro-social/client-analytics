@@ -634,7 +634,7 @@ import { _kasperCalCachePrune } from './305-core-kasper-shared.js';
         if (_linearSubmissionHoldRead()) return false;
         const form = loadLinearForm();
         if (!form.client || !_linearSentSame(row, 'submission', '', _linearThumbStored() ? 'both' : 'video', form)) return false;
-        try { localStorage.removeItem(LINEAR_FORM_KEY); localStorage.removeItem(LAST_LINK_KEY); } catch (e) {}
+        try { _svTabFormDone(LINEAR_FORM_KEY); localStorage.removeItem(LAST_LINK_KEY); } catch (e) {}
         window.__svUnsavedUpload = false;
         _linearThumbStore(true);
         _linearSentFormIs('');

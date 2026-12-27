@@ -219,7 +219,8 @@ function loaderSource({ full, parts, lazy, clients, force }) {
             var page = document.documentElement.classList;
             var board = !isClient && page.contains('sv-kboot') && self.matchMedia('(min-width: 1024px)').matches;
             // A client link that opens on the review page needs the same script (the class is the head's, 005).
-            if (list === PARTS && LAZY.reviewstage && (board || (isClient && page.contains('sv-rs-paint')))) {
+            // Not in the new phone interface: that draws the review itself, and asks for this script once it stands (470).
+            if (list === PARTS && LAZY.reviewstage && (board || (isClient && page.contains('sv-rs-paint') && !page.contains('sv-phone-new')))) {
                 [LAZY.reviewstage, board && LAZY.kasper].forEach(function (file) {
                     if (!file) return;
                     var review = document.createElement('link');
@@ -234,11 +235,14 @@ function loaderSource({ full, parts, lazy, clients, force }) {
         // with the others, not after them. It still runs last, through svArea.
         try {
             if (list === PARTS && LAZY.phone && self.svPhoneNew && self.svPhoneNew()) {
-                var phone = document.createElement('link');
-                phone.rel = 'preload';
-                phone.as = 'script';
-                phone.href = '/' + LAZY.phone;
-                document.head.appendChild(phone);
+                [LAZY.phone, document.documentElement.getAttribute('data-boot-nav') === 'kasper' && LAZY.kasper].forEach(function (file) {   // his list needs his own script too
+                    if (!file) return;
+                    var phone = document.createElement('link');
+                    phone.rel = 'preload';
+                    phone.as = 'script';
+                    phone.href = '/' + file;
+                    document.head.appendChild(phone);
+                });
             }
         } catch (e) {}
         for (var i = 0; i < list.length; i++) document.write('<script src="/' + list[i] + '"><\\/script>');
