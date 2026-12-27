@@ -25,6 +25,11 @@
  *     FAILED ON MAIN: it waited until that board was opened again.
  * 19. No internet for more than a minute, a change on one part and an approval of another (or three approvals): each goes by
  *     itself and lands, and nothing says a part changed. FAILED ON MAIN: the later press was refused.
+ * 20. His review page open in two windows, on the same card: words typed in one are still there after the other left the card
+ *     with an empty box and this one was refreshed, and words sent from one do not wait in the other to be sent again.
+ *     FAILED ON MAIN: the first were gone, the second stayed.
+ * 21. A change asked on a part in one window, and Approve pressed on it in the other before that one has heard: the change
+ *     stands and he is told. FAILED ON MAIN: the video went to the client.
  * 11. The row under the video is drawn again while he types (the Undo message comes and goes): every letter stays.
  */
 const { chromium } = require('playwright');
@@ -351,6 +356,62 @@ const PRESSES = {
       await settled(t);
       expect(!(await said(t, /changed after you pressed|NOT saved|Not saved/)), '19: ' + name + ': nothing says one was refused');
       expect(statuses(t).length === 2 && (asks.length === 3 || times(t, 'Cut the pause') === 1), '19: ' + name + ': each once');
+    }, { staleGuard: true });
+
+    const box = page => inS(page, '#ta').inputValue();
+    const second = async t => { const w = Object.assign({}, t, { page: await t.ctx.newPage() }); await goKasper(w, origin); return w; };
+    await run('20', 'two windows, words in the box', async t => {
+      const w = await second(t);
+      await press(w, '[data-chg="video"]');
+      await w.page.keyboard.type('Typed during a call');
+      await t.page.bringToFront();
+      await press(t, '#qlList [data-id]:not([aria-current="true"])');
+      await sleep(300);
+      await w.page.bringToFront();
+      await goKasper(w, origin);
+      expect(await box(w.page) === 'Typed during a call', '20: the words are still in their own window after a refresh ("' + await box(w.page) + '")');
+      await goKasper(t, origin);
+      expect(await box(t.page) === 'Typed during a call', '20: a window opened later has them too');
+      await press(t, '#ta');
+      await t.page.keyboard.press('Enter');
+      expect(await until(() => times(t, 'Typed during a call') === 1, 12000), '20: sent from one window');
+      await settled(t);
+      expect(await box(w.page) === '', '20: they do not wait in the other one ("' + await box(w.page) + '")');
+      await press(w, '#ta');
+      await w.page.keyboard.type('Other words');
+      await sleep(300);
+      expect(await box(w.page) === 'Other words' && await box(t.page) === '', '20: what is typed next stays where it is typed');
+      await w.page.close();
+    });
+
+    await run('21', 'two windows, a change in one and Approve in the other', async t => {
+      const w = await second(t);
+      await w.page.evaluate(() => { _kasperLoadReview = () => Promise.resolve(); }).catch(() => {});
+      await PRESSES['a change'].go(t);
+      expect(await until(() => PRESSES['a change'].landed(t), 12000), '21: the change landed');
+      await settled(t);
+      await w.page.bringToFront();
+      const before = await inS(w.page, '[data-ok="video"]').count();
+      expect(before > 0, '21: the other window has not heard yet');
+      if (before) await press(w, '[data-ok="video"]');
+      await until(() => said(w, /already at Tweaks Needed/), 8000);
+      await settled(w);
+      expect(card(t).video_status === 'Tweaks Needed' && !statuses(t).some(b => b.status === 'client_approval'), '21: the video stays with the change (' + words(card(t)) + ')');
+      expect(await said(w, /already at Tweaks Needed, so your approval was not applied/), '21: and he is told');
+      await press(w, '[data-ok="graphic"]');
+      expect(await until(() => card(t).graphic_status === 'Client Approval', 12000), '21: the next part he approves there lands');
+      await w.page.close();
+    });
+
+    await run('22', 'Undo after the client has already answered', async t => {
+      await press(t, '[data-ok="caption"]');
+      expect(await until(() => card(t).caption_status === 'Client Approval', 12000), '22: the approval landed');
+      await settled(t);
+      card(t).caption_status = 'Tweaks Needed'; card(t).caption_status_at = card(t).updated_at = new Date().toISOString();
+      await press(t, '[data-undo="caption"]');
+      expect(await until(() => said(t, /Someone changed this card after you approved it, so your approval was not undone/), 12000), '22: he is told in plain words that it was not undone');
+      expect(!(await said(t, /revert to the sheet|Undo failed/)), '22: nothing reads like a broken page');
+      expect(card(t).caption_status === 'Tweaks Needed', '22: the client\'s answer stands (' + words(card(t)) + ')');
     }, { staleGuard: true });
 
     await run('11', 'typing while the row is drawn again', async t => {

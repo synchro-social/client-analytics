@@ -143,6 +143,16 @@ const ENGINE = String(process.env.TRIAL_TABS_ENGINE || 'chromium').trim();
       await shotCard(page, `menu-only-${w}-${th}`);
       await page.keyboard.press('Escape');
       await sleep(300); await shotCard(page, `card-only-${w}-${th}`);
+      if (w > 767) {
+        // The question before the trial is turned off, asked from a card at the right side of the window.
+        await page.addStyleTag({ content: '.cal-card[data-pid="p_t1"] { margin-left: 940px !important; }' });
+        await press(page, C + ' .trl-menu-btn');
+        await page.locator('.trl-dd .trl-dd-i', { hasText: 'Turn off trial reels' }).click(); await sleep(500);
+        const ask = await page.evaluate(() => { const r = document.querySelector('.cal-fld-status-menu.open').getBoundingClientRect(); return { left: Math.round(r.left), right: Math.round(r.right), w: Math.round(r.width), win: innerWidth }; });
+        ok(ask.w <= 300 && ask.left >= 0 && ask.right <= ask.win, `${label}: "Which version stays on the card?" is all on the screen (${JSON.stringify(ask)})`);
+        await shotCard(page, `menu-ask-${w}-${th}`);
+        await page.keyboard.press('Escape'); await sleep(200);
+      }
       await page.close();
       if (th === 'light') {
         // ---- a link typed in the row ----

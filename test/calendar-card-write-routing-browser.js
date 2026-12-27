@@ -1,4 +1,5 @@
 'use strict';
+require('./helpers/closed-browser');
 /*
  * calendar-card-write routing (calendar-upsert retirement plan, step 1), in a real browser, fully mocked.
  *

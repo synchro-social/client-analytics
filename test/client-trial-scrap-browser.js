@@ -74,7 +74,7 @@ parts['where it is not offered'] = async (ok, go) => {
 parts['one version'] = async (ok, go) => {
   const C = await go({ view: 'organizer', trials: { rs1: { letters: 'A' } } });
   await press.organizer(C); await sleep(200);
-  ok(/^The video, thumbnail and caption will be marked N\/A/.test((await C.box() || {}).text), 'a trial with one version is asked like any clip');
+  ok(/^The video, visual and caption will be marked N\/A/.test((await C.box() || {}).text), 'a trial with one version is asked like any clip');
   await C.page.locator('#confirmOverlay .brief-action-btn:not(.primary)').click(); await sleep(300);
   ok(await shown(C, 'rs1') && !C.scraps().length, 'Cancel leaves it');
 };

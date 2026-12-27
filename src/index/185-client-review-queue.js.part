@@ -73,7 +73,7 @@ import { _isClientLink } from './260-production-refresh-boot.js';
     // moved: the row of a post whose part the team had moved on when its approval was read against the server (_calCrqStill).
     // held: the entries whose part this page shows as waiting.
     const _crqRun = { timer: null, attempt: 0, busy: false, toast: false, memory: null,
-  inflight: new Set(), replaying: new Set(), own: new Set(), left: new Set(), checking: new Set(), edits: new Map(), moved: new Map(), held: new Map(), refused: [] };
+        inflight: new Set(), replaying: new Set(), own: new Set(), left: new Set(), checking: new Set(), edits: new Map(), moved: new Map(), held: new Map(), taken: new Map(), refused: [] };
 
     function _crqActive() {
         return typeof _isClientLink !== 'undefined' && !!_isClientLink;
@@ -353,6 +353,26 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         if (!set) _crqRun.moved.delete(key); else if (window.svPhoneNew?.()) _crqRun.moved.set(key, set);
         return row;
     }
+    /* 170 read the card before a caption's answer goes: true when the team took the caption back since the client saw it.
+       _calCrqFailed then ends that answer. A trial card's one word stands for all its versions, so it says nothing here. */
+    const CLIENT_REVIEW_QUEUE_TEAM = ['in progress', 'for smm approval', 'alfred review', 'kasper approval'];
+    function _calCrqTaken(pid, row) {
+        const entry = _crqActive() && _crqMine().find(e => e.pid === pid && e.kind === 'approve' && !e.keepStatus && _crqComps(e).includes('caption'));
+        if (!entry || _crqNorm((entry.serverStatus || {}).caption) !== 'client approval'
+            || !CLIENT_REVIEW_QUEUE_TEAM.includes(_crqNorm(row.caption_status))) return false;
+        _crqRun.taken.set(entry.pid + '|' + entry.comp, row);
+        return true;
+    }
+    // The part leaves the client's list as after a refresh, and they are told. Words they wrote reach the team as a note.
+    function _crqEndTaken(entry, row) {
+        const post = _crqPost(entry);
+        _crqDrop(entry.pid, entry.comp);
+        ['_saveError', '_calFailedIntent', '_calFailedIntentLabel'].forEach(k => { if (post) delete post[k]; });
+        _crqUnapply(entry, row);
+        if (entry.note) { _calClientCaptionToTeam(entry.pid, entry.edits.caption); return; }
+        _crqTell('Your team is working on this caption again', 'They took the caption' + (post && post.name ? ' of "' + post.name + '"' : '')
+            + ' back a moment ago, so your approval was not saved. You can review it here when it is ready.');
+    }
     // True for a part answered from this browser: its save landing is not news from another window or the team.
     function _calCrqOwn(pid, comp) { return _crqRun.own.has(pid + '|' + comp); }
     // True for a failed save this queue holds and sends again by itself: there is nothing to announce (120).
@@ -403,6 +423,7 @@ import { _isClientLink } from './260-production-refresh-boot.js';
        the caller must then leave it looking sent instead of showing an error.
        Returns false when the failure is final: the entry is dropped and a
        clear message is shown; the caller's own rollback and inline error run.
+       A caption the team took back also returns true: the answer is over, and the client has been told.
        toTeam: the caller hands the client's words to the team as a note, and says so itself. */
     function _calCrqFailed(pid, comp, errorText, toTeam) {
         if (!_crqActive()) return false;
@@ -412,6 +433,9 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         const key = pid + '|' + comp;
         // The queue holds this caption or gives it back: the card's own resend (170) leaves it alone.
         if (entry.note) ['caption', 'caption_tweaks'].forEach(k => _calDropUnsent(pid, k));
+        const taken = _crqRun.taken.get(key);
+        _crqRun.taken.delete(key);
+        if (taken) { _crqEndTaken(entry, taken); return true; }
         if (_crqIsConnectionFailure(errorText) && !_crqExpired(entry)) {
             if (entry.kind === 'request') {
                 entry.actionId = String(_calReviewState.draftActionIds[key] || entry.actionId || '');
@@ -938,7 +962,7 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         });
     }
 export {
-  _calCrqAfterLoad, _calCrqBegin, _calCrqChecked, _calCrqClientWords, _calCrqDone, _calCrqEdit, _calCrqEntry, _calCrqFailed, _calCrqHeld, _calCrqKeeps, _calCrqMoved, _calCrqStill,
+  _calCrqAfterLoad, _calCrqBegin, _calCrqChecked, _calCrqClientWords, _calCrqDone, _calCrqEdit, _calCrqEntry, _calCrqFailed, _calCrqHeld, _calCrqKeeps, _calCrqMoved, _calCrqStill, _calCrqTaken,
   _calCrqOwn, _calCrqResend, _calCrqResolve, _calCrqSendEdit, _calCrqWarm, _calCrqWords, _calCrqWordsLanded, _crqHeldNotes, _crqIsConnectionFailure, _crqTellChanged,
   calCrqSetTrial
 };

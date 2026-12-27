@@ -1,4 +1,5 @@
 'use strict';
+require('../../../test/helpers/closed-browser');
 /* calendar-hover-files-browser.js -- two Calendar card additions, end to end,
  * fully offline, on fictional data.
  *

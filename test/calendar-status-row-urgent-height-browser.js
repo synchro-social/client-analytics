@@ -1,4 +1,5 @@
 'use strict';
+require('./helpers/closed-browser');
 /*
  * Staff Calendar and Samples Sheet: every status row stays one line and the
  * same height as the others when a part is Urgent.

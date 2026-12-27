@@ -153,13 +153,32 @@ import { _isClientLink } from './260-production-refresh-boot.js';
             left.map(x => _cpName(x.n) + (x.out ? ' went out already.' : ' is still set to go out. Cancel it on the Post page, or try again there.')).join(' '));
     }
 
+    /* A post made from a file has no card to open: Today shows it on the Post page, among the ones that failed there. */
+    let _cpWantFailed = '';
+    function svPostShowFailed(client, n) {
+        _cpWantFailed = n.side;
+        _cpGoPost(client, n);
+    }
+    // Asked by each side's list when it is drawn; true once.
+    function svPostFailedWanted(side) {
+        if (_cpWantFailed !== side) return false;
+        _cpWantFailed = '';
+        return true;
+    }
+    // "Done" on that row: kept on the post, so it is off everybody's Today.
+    async function svPostSeen(side, id) {
+        let j = null;
+        try { j = await _cpAsk({ action: 'post_seen', side, id }); } catch (e) {}
+        if (!j) { _writeUiRecordFailure('tiktok', 'post_seen', { message: 'the answer was not kept' }, {}); showNotify('That was not saved', 'The post stays on the list. Check your internet and press Done again.'); }
+        return !!j;
+    }
     // For Today, every client's cards, picked by the server: those whose post did not go out, and (still: true) those
     // with a newer change request whose post still goes out. null when it could not be read. `known`: the list from before, whose
     // second half stays when the server could only read the first.
     async function svCardsNotOut(known) {
         try {
             const j = await _cpAsk({ action: 'failed_cards' });
-            return j && Array.isArray(j.cards) ? j.cards.concat(Array.isArray(j.changed) ? j.changed.map(f => Object.assign(f, { still: true })) : (known || []).filter(f => f.still)) : null;
+            return j && Array.isArray(j.cards) ? j.cards.concat(Array.isArray(j.loose) ? j.loose.map(f => Object.assign(f, { loose: true })) : (known || []).filter(f => f.loose), Array.isArray(j.changed) ? j.changed.map(f => Object.assign(f, { still: true })) : (known || []).filter(f => f.still)) : null;
         } catch (e) { return null; }
     }
     // The same news in words, for a list: which networks, when, and why.
@@ -235,6 +254,9 @@ import { _isClientLink } from './260-production-refresh-boot.js';
     }
     function svCardPostRetry(client, pid, n) {
         _cpWant = { client, cardId: pid, side: n.side };
+        _cpGoPost(client, n);
+    }
+    function _cpGoPost(client, n) {
         try { svSharedClientNote(client); } catch (e) {}
         // The side that page opens on (300 TK_PLATFORM_KEY); its code may not be loaded yet.
         try { localStorage.setItem('syncview_uploadPlatform_v1', n.side === 'tiktok' || n.name === 'youtube' || n.name === 'linkedin' ? n.name : 'instagram'); } catch (e) {}
@@ -275,4 +297,5 @@ import { _isClientLink } from './260-production-refresh-boot.js';
     });
 export {
   SV_POSTFORME_URL, svCardAlreadyOut, svCardPostAgain, svCardPostAskCancel, svCardPostCancelled, svCardPostEndHtml, svCardPostPickWanted, svCardPostRetry, svCardPostSchedule,
-  svCardPostSent, svCardPostState, svCardPostWanted, svCardPostsFresh, svCardPostsLoad, svCardsNotOut, svNotOutWords, svPostStillGoes, svCardPostStop };
+  svCardPostSent, svCardPostState, svCardPostWanted, svCardPostsFresh, svCardPostsLoad, svCardsNotOut, svNotOutWords, svPostFailedWanted, svPostSeen, svPostShowFailed, svPostStillGoes, svCardPostStop
+};

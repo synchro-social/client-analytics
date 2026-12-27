@@ -1241,15 +1241,20 @@ import { svRsClientPolishOn, svRsStageOn } from './188-review-stage-switch.js';
         if (!legacy.length) return true;
         const canonical = Array.isArray(canonicalRows) ? canonicalRows : [];
         if (!canonical.length) return false;
-        const available = new Map(), gone = _prodDeletedInstants(canonical);
+        const available = new Map(), gone = _prodDeletedInstants(canonical), edited = new Map();
         for (const row of canonical) {
             const key = _prodCommentProvenanceKey(row);
             available.set(key, (available.get(key) || 0) + 1);
+            if (row && row.edited) edited.set(_prodCommentInstant(row), (edited.get(_prodCommentInstant(row)) || 0) + 1);
         }
+        edited.delete(null);
         for (const row of legacy) {
             if (gone.has(_prodCommentInstant(row))) continue;   // deleted on the server: nothing is lost
             const key = _prodCommentProvenanceKey(row);
             const remaining = available.get(key) || 0;
+            // Its words were changed on the server since: the page's copy still holds the old ones, written at the same instant.
+            const at = _prodCommentInstant(row);
+            if (remaining <= 0 && edited.get(at) > 0) { edited.set(at, edited.get(at) - 1); continue; }
             // Absent entirely, or every canonical copy already spoken for by
             // an earlier legacy row: this legacy message would be lost.
             if (remaining <= 0) return false;
@@ -1276,22 +1281,26 @@ import { svRsClientPolishOn, svRsStageOn } from './188-review-stage-switch.js';
        through here, so the pair is one note wherever it is shown, counted or
        saved again. Counted as a multiset, like the coverage test: one canonical
        row absorbs one plain row. A canonical row's own state wins, because the
-       server thread is the authority. */
+       server thread is the authority. An edited note no longer has the words of
+       the browser's copy, so that pair is found by the instant it was written;
+       before, the old words stood under the new ones as a second note. */
     function _prodDropCanonicalTwins(rows) {
         if (!Array.isArray(rows) || rows.length < 2) return rows;
-        const available = new Map(), gone = new Map();
+        const available = new Map(), gone = new Map(), edited = new Map();
         for (const row of rows) {
             if (!row || row.canonical !== true) continue;
             const key = _prodCommentProvenanceKey(row), at = _prodCommentInstant(row);
             available.set(key, (available.get(key) || []).concat([row.id]));
             if (row.deleted && at !== null) gone.set(at, row.id);
+            else if (row.edited && at !== null) edited.set(at, (edited.get(at) || []).concat([row.id]));
         }
         if (!available.size) return rows;
         const twinOf = new Map();
         const kept = rows.filter(row => {
             if (!row || row.canonical === true) return true;
             const at = _prodCommentInstant(row);
-            const twin = gone.has(at) ? gone.get(at) : (available.get(_prodCommentProvenanceKey(row)) || []).shift();
+            let twin = gone.has(at) ? gone.get(at) : (available.get(_prodCommentProvenanceKey(row)) || []).shift();
+            if (twin === undefined) twin = (edited.get(at) || []).shift();
             if (twin === undefined) return true;
             twinOf.set(row.id, twin);
             return false;

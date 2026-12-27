@@ -2,6 +2,8 @@
   "format": "explicit-test-suite-routing-v1",
   "scope": "Unit CI plus separately required isolated/private-input preparation profiles; deferred is NOT_RUN, never PASS",
   "unit": [
+    "closed-browser.js",
+    "tab-form-copies.js",
     "frame-notes.js",
     "function-region.js",
     "note-reactions.js",
@@ -273,6 +275,7 @@
     "calendar-upsert-live-delta-lane.js",
     "calendar-card-deep-link.js",
     "card-upload.js",
+    "posts-told.js",
     "post-once.js",
     "calendar-card-write-jobs.js",
     "calendar-client-links-after-sheet.js",
@@ -835,6 +838,7 @@
     "note-actions-late-and-shared.js",
     "cal-status-pick-shows-at-once.js",
     "cal-resolve-route-shows-at-once.js",
+    "production-evening-dates.js",
     "thumbnail-titles-source.js",
     "thumbnail-title-buttons-source.js",
     "thumbnail-borrowed-tab.js",
@@ -1774,6 +1778,14 @@
       "ci": "representative"
     },
     {
+      "file": "posts-told-browser.js",
+      "route": "isolated_browser",
+      "required_for_release": true,
+      "required_inputs": "Installed repository Playwright and Chromium; every backend call answered locally, no hosted credentials and no live data. Checks that Today lists a failed or unanswered post made from a file, that Done and See it work, and that a silent Instagram post stands under Failed.",
+      "reproduce": "node test/posts-told-browser.js (after repository Playwright/Chromium setup)",
+      "ci": "representative"
+    },
+    {
       "file": "tiktok-overdue-status-browser.js",
       "route": "isolated_browser",
       "required_for_release": true,
@@ -1955,6 +1967,14 @@
       "required_for_release": true,
       "required_inputs": "Installed repository Playwright and Chromium; every backend call answered locally, no hosted credentials and no live data. Checks YouTube and LinkedIn as their own sides of the Post tab behind post_networks_v1: the platform switch, the Instagram side with only Also post to Facebook (hidden with no Page), the YouTube card (title from the caption, Short by default and refused for a landscape card, made for kids from the profile), the create body per side, no-account messages, each side's queue, the switch off, and 390 wide.",
       "reproduce": "node test/post-networks-browser.js (after repository Playwright/Chromium setup)",
+      "ci": "representative"
+    },
+    {
+      "file": "post-card-caption-follows-browser.js",
+      "route": "isolated_browser",
+      "required_for_release": true,
+      "required_inputs": "Installed repository Playwright and Chromium; every backend call answered locally, no hosted credentials and no live data. Checks on both sides of the Post tab that a picked card's caption follows a change made in the Calendar, that a change found at the press is shown and nothing is sent, and that words changed on the Post tab or a caption emptied in the Calendar leave the box as it was.",
+      "reproduce": "node test/post-card-caption-follows-browser.js (after repository Playwright/Chromium setup)",
       "ci": "representative"
     },
     {
@@ -2259,6 +2279,14 @@
       "ci": "representative"
     },
     {
+      "file": "pages-ask-at-once-browser.js",
+      "route": "isolated_browser",
+      "required_for_release": true,
+      "required_inputs": "Installed repository Playwright and Chromium; every backend call answered locally, no hosted credentials and no live data. Checks that Leads is drawn, on a first open and after a refresh, while Analytics' numbers and the Google Sheet never answer; that Time Off asks for its data without waiting for its switch a second time and leaves when the switch says off; and that Post reads its switch once, while the staff check is still out.",
+      "reproduce": "node test/pages-ask-at-once-browser.js (after repository Playwright/Chromium setup)",
+      "ci": "representative"
+    },
+    {
       "file": "calls-ask-once-browser.js",
       "route": "isolated_browser",
       "required_for_release": true,
@@ -2280,6 +2308,30 @@
       "required_for_release": true,
       "required_inputs": "Installed repository Playwright and Chromium; every backend call answered locally, fictional test client and cards, no hosted credentials. A card's day picker starts on Monday and marks each day that has other posts, in dots and in words, while another picker is unchanged; a card with words left in the Notes box says Not sent yet at every card size without getting higher, and stops saying it when they go.",
       "reproduce": "node test/calendar-day-picker-and-unsent-note-browser.js (after repository Playwright/Chromium setup)",
+      "ci": "representative"
+    },
+    {
+      "file": "everyday-basics-browser.js",
+      "route": "isolated_browser",
+      "required_for_release": true,
+      "required_inputs": "Installed repository Playwright and Chromium; every backend call answered locally, invented client, team, posts, tasks, clients and leads, no hosted credentials. Every main page opens with no page error, is not wider than the window, has no control out of reach, under another one or with its words cut, and answers a real mouse wheel, at 1920x1080, 1440x900, 1366x768 and 1366x650; the Sheet's cards slide sideways; the top bar's tabs, Back, Forward, refresh and seven tabs in a hurry.",
+      "reproduce": "node test/everyday-basics-browser.js (after repository Playwright/Chromium setup)",
+      "ci": "representative"
+    },
+    {
+      "file": "calendar-undated-drawer-in-sight-browser.js",
+      "route": "isolated_browser",
+      "required_for_release": true,
+      "required_inputs": "Installed repository Playwright and Chromium; every backend call answered locally, fictional test client and cards, no hosted credentials. In Month and Week the button for the posts without a date shows their row wherever the page stands; a press brings an open row that is out of sight back, closes one that is in sight, and at the top nothing moves.",
+      "reproduce": "node test/calendar-undated-drawer-in-sight-browser.js (after repository Playwright/Chromium setup)",
+      "ci": "representative"
+    },
+    {
+      "file": "calendar-press-after-caption-browser.js",
+      "route": "isolated_browser",
+      "required_for_release": true,
+      "required_inputs": "Installed repository Playwright and Chromium; every backend call answered locally, fictional test client and cards, no hosted credentials. After writing in a long open caption one press is enough on Set all, a status, Show less, the next card's menu and Notes, and the caption folds afterwards; the wheel slides the cards when only empty pixels under them do not fit the window, and moves the page when the cards themselves do not.",
+      "reproduce": "node test/calendar-press-after-caption-browser.js (after repository Playwright/Chromium setup)",
       "ci": "representative"
     },
     {
@@ -2395,6 +2447,22 @@
       "ci": "representative"
     },
     {
+      "file": "clients-address-and-counts-browser.js",
+      "route": "isolated_browser",
+      "required_for_release": true,
+      "required_inputs": "Installed repository Playwright and Chromium; every backend call answered locally, invented people and clients, no hosted credentials. A client profile keeps its own address through refresh, Back and Forward; the All clients list opens under its button; Clients and Post count today's clients; Onboarding shows one title.",
+      "reproduce": "node test/clients-address-and-counts-browser.js (after repository Playwright/Chromium setup)",
+      "ci": "representative"
+    },
+    {
+      "file": "hidden-numbers-and-kept-edits-browser.js",
+      "route": "isolated_browser",
+      "required_for_release": true,
+      "required_inputs": "Installed repository Playwright and Chromium; every backend call answered locally, invented people and clients, no hosted credentials. While Analytics is hidden staff pages load the client list without the numbers; Templates opened by a client id shows the name; typed changes on a client profile survive a refresh; Post names the network that is open.",
+      "reproduce": "node test/hidden-numbers-and-kept-edits-browser.js (after repository Playwright/Chromium setup)",
+      "ci": "representative"
+    },
+    {
       "file": "admin-pages-bad-moments-browser.js",
       "route": "isolated_browser",
       "required_for_release": true,
@@ -2448,6 +2516,22 @@
       "required_for_release": true,
       "required_inputs": "Installed repository Playwright and Chromium; every backend call answered locally, fictional test client and cards, no hosted credentials. Checks that a caption or a suggested post written on the client link's Sheet survives a refresh, a dropped line, a closed tab, a busy server and the team changing the same card, on desktop and phone, and that nothing on the card jumps.",
       "reproduce": "node test/client-sheet-never-lost-browser.js (after repository Playwright/Chromium setup)",
+      "ci": "representative"
+    },
+    {
+      "file": "client-second-look-browser.js",
+      "route": "isolated_browser",
+      "required_for_release": true,
+      "required_inputs": "Installed repository Playwright and Chromium; every backend call answered locally, fictional client and cards, no hosted credentials. Checks that the onboarding form open in two pages never puts older answers over newer ones, that a change to the same part asked from two pages of a client link reaches the team, both sets of words, once each, and that a video in a short window covers neither the parts nor the change box.",
+      "reproduce": "node test/client-second-look-browser.js (after repository Playwright/Chromium setup)",
+      "ci": "representative"
+    },
+    {
+      "file": "client-phones-safari-browser.js",
+      "route": "isolated_browser",
+      "required_for_release": true,
+      "required_inputs": "Installed repository Playwright, Chromium and WebKit; every backend call answered locally or refused, fictional client and cards, no hosted credentials. Checks on phone sizes that Month starts right under the tabs after the Caption step, that the reason of a refused change stays on screen, that the onboarding form fits and its fields are 16px, and that Month keeps its place when the posts take the skeleton's place.",
+      "reproduce": "PHONES_ENGINES=chromium,webkit node test/client-phones-safari-browser.js (after repository Playwright setup with both browsers)",
       "ci": "representative"
     },
     {

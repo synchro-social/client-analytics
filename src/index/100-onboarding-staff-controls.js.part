@@ -625,6 +625,7 @@ import { WL_FILTERS_KEY, wlState } from './066-core-workload-state.js';
       if(!_obBeaconBound){
         _obBeaconBound=true;
         window.addEventListener('pagehide', _obDraftBeacon);
+        window.addEventListener('storage', _obOtherPage);
         document.addEventListener('visibilitychange', ()=>{ if(document.visibilityState==='hidden') _obDraftBeacon(); });
       }
     }
@@ -816,8 +817,18 @@ import { WL_FILTERS_KEY, wlState } from './066-core-workload-state.js';
     }
 
     let _obDraftT=null;
-    function _obSaveDraftDebounced(){ clearTimeout(_obDraftT); _obDraftT=setTimeout(_obSaveDraft,600); _obQueueDraftSync(); }
-    function _obSaveDraft(){ try{ localStorage.setItem(OB_DRAFT_KEY, JSON.stringify(_obSerialize())); }catch(e){} }
+    let _obTyped=false;   // an answer changed on this page that its saved copy does not have yet
+    function _obSaveDraftDebounced(){ _obTyped=true; clearTimeout(_obDraftT); _obDraftT=setTimeout(_obSaveDraft,600); _obQueueDraftSync(); }
+    function _obSaveDraft(){ _obTyped=false; try{ localStorage.setItem(OB_DRAFT_KEY, JSON.stringify(_obSerialize())); }catch(e){} }
+
+    /* The form open twice (the link in the email clicked again): both pages keep one saved copy. Without this, the page
+       that was not typed in wrote its own older answers over the newer ones when it was closed, on the device and in the
+       team's backup (26 Dec 2026). So it takes over what the other page saves, and knows when the form was sent there. */
+    function _obOtherPage(e){
+      if(e.key!==OB_DRAFT_KEY || _obDone || _obSubmitting || !document.getElementById('obForm')) return;
+      if(e.newValue===null) _obThankYou(_obSerialize());
+      else if(!_obTyped) _obRestoreDraft(true);
+    }
 
     // ---- draft backup sync ----
     // The localStorage draft only lives on the client's device (and silently doesn't
@@ -845,7 +856,7 @@ import { WL_FILTERS_KEY, wlState } from './066-core-workload-state.js';
       try{ _obBackupSend(p, 10000).then(function(){ _obLastSyncBody=body; }).catch(function(){}); }catch(e){}
     }
     function _obDraftBeacon(){
-      if(!_obDone) _obSaveDraft();   // keep the on-device copy current the instant the page hides
+      if(!_obDone && _obTyped) _obSaveDraft();   // keep the on-device copy current the instant the page hides
       const p=_obDraftPayload(); if(!p) return;
       const body=JSON.stringify(p); if(body===_obLastSyncBody) return;
       let sent=false;
@@ -858,21 +869,24 @@ import { WL_FILTERS_KEY, wlState } from './066-core-workload-state.js';
       const cont=document.getElementById(rep==='creators'?'obCreators':'obClips'); if(!cont||!Array.isArray(arr)||!arr.length) return;
       cont.innerHTML=''; arr.forEach((o,i)=>{ cont.insertAdjacentHTML('beforeend', _obRepRowHtml(rep, i===0)); const row=cont.lastElementChild; row.querySelectorAll('[data-rep-k]').forEach(inp=>{ const k=inp.getAttribute('data-rep-k'); if(o[k]!=null) inp.value=o[k]; }); });
     }
-    function _obRestoreDraft(){
+    // live: the other open page saved these answers just now, so what was taken off there goes off here too.
+    function _obRestoreDraft(live){
       let d=null; try{ d=JSON.parse(localStorage.getItem(OB_DRAFT_KEY)||'null'); }catch(e){}
       if(!d) return; const form=document.getElementById('obForm'); if(!form) return;
-      _obRebuildRep('creators', d.creators);
+      _obRebuildRep('creators', live && d.creators && !d.creators.length ? [{}] : d.creators);
       if(d.ai_avatar){ _obToggleAi(d.ai_avatar); }
       _obUpdateLikeness();
       form.querySelectorAll('[data-ob]').forEach(el=>{ const k=el.getAttribute('data-ob'); if(d[k]!=null && typeof d[k]!=='object') el.value=d[k]; });
       form.querySelectorAll('[data-ob-radio]').forEach(g=>{ const v=d[g.getAttribute('data-ob-radio')]; if(v){ const i=g.querySelector('input[value="'+v+'"]'); if(i) i.checked=true; } });
-      form.querySelectorAll('[data-ob-multi]').forEach(g=>{ const arr=d[g.getAttribute('data-ob-multi')]; if(Array.isArray(arr)) arr.forEach(v=>{ const i=g.querySelector('input[value="'+v+'"]'); if(i) i.checked=true; }); });
+      form.querySelectorAll('[data-ob-multi]').forEach(g=>{ const arr=d[g.getAttribute('data-ob-multi')]; if(Array.isArray(arr)) g.querySelectorAll('input').forEach(i=>{ i.checked=arr.includes(i.value); }); });
       // Off is an answer too: a switch that starts on (the thumbnail look) must come back off when it was turned off.
       form.querySelectorAll('[data-ob-toggle]').forEach(t=>{ const v=d[t.getAttribute('data-ob-toggle')]; if(typeof v==='boolean') t.checked=v; });
       const af=document.querySelector('[data-ob="ai_accessories_other"]'); const ao=document.querySelector('[data-ob-multi="ai_accessories"] input[value="other"]'); if(af&&ao) af.style.display=ao.checked?'block':'none';
       _obStyleSel(); _obBrollSync(); _obFilmSync(); _obThumbSync(); _obThumbBuildSync();
       _obSyncSelects(); _obUpdateLikeness(); _obTogglePodcast();
-      if((d.first_name||d.last_name||d.email) && !document.getElementById('obRestored')){
+      // "Can we use that to build your avatar?" is only drawn once the photos or the clip are back, just above: its answer goes in last.
+      const use=d.ai_use_existing && form.querySelector('input[name="ai_use_existing"][value="'+d.ai_use_existing+'"]'); if(use){ use.checked=true; _obUpdateLikenessVisibility(); }
+      if(!live && (d.first_name||d.last_name||d.email) && !document.getElementById('obRestored')){
         form.insertAdjacentHTML('afterbegin','<div class="ob-info-panel" id="obRestored">We restored the answers you had already typed. Nothing was lost.</div>');
       }
     }
@@ -941,7 +955,7 @@ import { WL_FILTERS_KEY, wlState } from './066-core-workload-state.js';
       .ob-subgroup.collapsed .ob-sg-chev{ transform:rotate(-90deg); }
       .ob-sg-body{ display:grid; grid-template-rows:1fr; transition:grid-template-rows 0.28s cubic-bezier(.4,0,.2,1); }
       .ob-subgroup.collapsed .ob-sg-body{ grid-template-rows:0fr; }
-      .ob-sg-inner{ min-height:0; overflow:visible; }
+      .ob-sg-inner{ min-width:0; min-height:0; overflow:visible; }
       .ob-subgroup.collapsed .ob-sg-inner{ overflow:hidden; }
       .ob-q{ margin:0 0 16px; }
       .ob-label{ display:block; font-size:0.88rem; font-weight:600; margin-bottom:5px; line-height:1.4; }
@@ -1025,8 +1039,8 @@ import { WL_FILTERS_KEY, wlState } from './066-core-workload-state.js';
       /* Selectable pick under each preview (Standard / +Highlight): a radio dot that fills. */
       .ob-stp-pick{ display:inline-flex; align-items:center; gap:6px; cursor:pointer; font-size:0.74rem; font-weight:600; color:var(--text-secondary); user-select:none; }
       .ob-stp-pick input{ position:absolute; opacity:0; width:0; height:0; }
-      .ob-stp-dot{ flex-shrink:0; width:15px; height:15px; border-radius:50%; border:1.7px solid var(--border); position:relative; transition:all 0.12s; }
-      .ob-stp-pick:hover .ob-stp-dot{ border-color:var(--text-muted); }
+      .ob-stp-dot{ flex-shrink:0; width:15px; height:15px; border-radius:50%; border:1.7px solid var(--text-muted); position:relative; transition:all 0.12s; }
+      .ob-stp-pick:hover .ob-stp-dot{ border-color:var(--text-primary); }
       .ob-stp-pick input:checked + .ob-stp-dot{ border-color:var(--ob-accent); }
       .ob-stp-pick input:checked + .ob-stp-dot::after{ content:''; position:absolute; inset:3px; border-radius:50%; background:var(--ob-accent); }
       .ob-stp-pick input:checked ~ .ob-stp-pk-txt{ color:var(--ob-accent); }
@@ -1109,6 +1123,9 @@ import { WL_FILTERS_KEY, wlState } from './066-core-workload-state.js';
       .ob-top.show{ opacity:1; pointer-events:auto; transform:translateY(0); }
       .ob-top:hover{ border-color:var(--text-muted); }
       @media(max-width:560px){ .ob-card{ padding:24px 16px; } .ob-genres,.ob-sub-grid{ grid-template-columns:1fr; } }
+      /* A phone: the two subtitle previews share the row (at 112px each they pushed the whole Style section past the right
+         edge below about 390px), and fields are 16px, because an iPhone zooms the page in on a tap in a smaller one. */
+      @media(max-width:560px){ .ob-input{ font-size:16px; } .ob-stp-row:not(.ob-look-row){ gap:10px; } .ob-stp-row:not(.ob-look-row) .ob-stp{ flex:0 1 112px; min-width:0; } .ob-stp-row:not(.ob-look-row) .ob-sub-thumb{ width:100%; height:auto; aspect-ratio:112 / 199; } }
       `;
       const st=document.createElement('style'); st.id='obStyles'; st.textContent=css; document.head.appendChild(st);
     }

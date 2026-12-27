@@ -143,7 +143,37 @@ function importerAudience(raw, rawById, parentById) {
   return ownAudience(rawById.get(cursor) || {});
 }
 
+// The SAME note, proven by the id the card gave it: the page writes a note into
+// the card cell and into the thread with one id. The two copies are then signed
+// differently on purpose (the card keeps the short name and the seat, the thread
+// keeps the name and role of the sign-in), so the labels of a proven twin never
+// disqualify it. Comparing them printed nearly every staff note twice.
+// What people read (text, files, edits, deletion, audience, round) must still
+// agree. "Done" may differ in one direction only: marked done in the thread and
+// not since touched on the card. A note done on the card but open in the thread
+// stays visible, as does any later card change.
+function sameNoteById(source, canonical, matchAudience) {
+  const deleted = !!clean(canonical.deleted_at);
+  const resolved = !!clean(canonical.resolved_at);
+  const canonicalUpdated = stamp(canonical.source_updated_at || canonical.source_created_at || canonical.created_at);
+  return !!source.native_id && clean(canonical.native_comment_id) === source.native_id
+    && clean(canonical.component) === source.component
+    && ((matchAudience || source.source_audience || '') === ''
+      || (matchAudience || source.source_audience) === canonical.audience)
+    && source.body === (deleted ? '' : String(canonical.body ?? ''))
+    && source.deleted === deleted
+    && (source.done === resolved
+      || (resolved && !!source.source_updated_at && !!canonicalUpdated && source.source_updated_at <= canonicalUpdated))
+    && (source.is_tweak === null || source.is_tweak === canonical.is_tweak)
+    && source.round === (canonical.round == null ? null : Number(canonical.round))
+    && !!source.source_created_at
+    && source.source_created_at === stamp(canonical.source_created_at || canonical.created_at)
+    && source.edited_at === stamp(canonical.edited_at)
+    && equal(source.attachments, deleted ? [] : safeAttachments(canonical.attachments));
+}
+
 function sameCurrentComment(source, canonical, matchAudience) {
+  if (sameNoteById(source, canonical, matchAudience)) return true;
   const deleted = !!clean(canonical.deleted_at);
   const resolved = !!clean(canonical.resolved_at);
   return clean(canonical.component) === source.component

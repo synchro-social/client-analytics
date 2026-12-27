@@ -70,6 +70,8 @@ function harness() {
     _fpSlug: (v) => String(v || '').toLowerCase().replace(/[^a-z0-9]/g, ''),
     _linearInvalidatePlanMap() {},
     _fpSavedWrite() { log.saved++; },
+    _tplKeptDrop() {},
+    _tplKeptJson() {},
     _fpRenderPage() { log.renders++; },
     _syncviewStaffCan: () => true,
     _syncviewOfferStaffSignIn() { log.prompts++; },

@@ -39,7 +39,7 @@ import {
 import {
   _calBlankPost, _calClearThumbnailFolderMeta, _calClientStatusHtml, _calCompStatusLabel, _calDayWords,
   _calDeriveThumbInfo, _calFmtDateShort, _calIsBlankId, _calLinearPileHtml, _calLinkFieldHtml,
-  _calPendingLinkMove, _calRenderBody, _calResolveThumbnailFolder, _calSetThumbMedia, _calStaffPhoneActive,
+  _calAfterPress, _calPendingLinkMove, _calRenderBody, _calResolveThumbnailFolder, _calSetThumbMedia, _calStaffPhoneActive,
   _calPhoneSectionHtml,
   _calStatusLabel, _calStripThumbnailFolderFields, _calThumbContent, _calThumbMediaHtml,
   _calThumbIconHtml, _calTitleRowHtml, _calVideoIsBots, onCalMonthFilterChange
@@ -49,7 +49,7 @@ import {
   COMP_LABELS, COMP_PILL_COLORS, _calCapAiRefresh, _calRenderNativePostChoice, _calReviewState, _calWireDragOnCard,
   _calTileBarsSync, _nativePostViewSlug, archiveCalPost
 } from './180-calendar-native-post-media.js';
-import { _calCrqBegin, _calCrqChecked, _calCrqDone, _calCrqEdit, _calCrqFailed, _calCrqMoved, _calCrqStill } from './185-client-review-queue.js';
+import { _calCrqBegin, _calCrqChecked, _calCrqDone, _calCrqEdit, _calCrqFailed, _calCrqMoved, _calCrqStill, _calCrqTaken } from './185-client-review-queue.js';
 import { _calClientScrapOffered } from './197-client-scrap.js';
 import { _calAskChange,
   _calCommentsBtnHtml, _calCurrentAuthor, _calMergePostComments, _calMintCommentId, _calShowUrgent, _calSmmWarnOverlayHtml,
@@ -453,6 +453,8 @@ import { svWhoHtml, svWhoName, svWhoNobody, svWhoPaint, svWhoStarted, svWhoWaits
         try { if (trig && trig.setAttribute) trig.setAttribute('aria-expanded', 'false'); } catch (e) {}
         _calOpenStatusMenu = null;
         svLayerRelease('cal-status', { focus: true });
+        // A caption that waited for this menu folds now, but never under a press that is just starting (it closed the menu).
+        if (_calCaptionsToFold.size) setTimeout(() => _calCaptionsToFold.forEach(ta => _calAfterPress(() => _calCaptionFold(ta))), 0);
     }
     function _calStatusToggleMenu(event, pid, triggerEl, comp) {
         event.stopPropagation();
@@ -1247,7 +1249,16 @@ import { svWhoHtml, svWhoName, svWhoNobody, svWhoPaint, svWhoStarted, svWhoWaits
     }
     function _calOnCaptionInput(ta) { _calRefreshCaption(ta, document.activeElement === ta); _calOnFieldInput(ta); }
     function _calOnCaptionFocus(ta) { _calCaptionDragLock(ta, true); _calRefreshCaption(ta, true); }
-    function _calOnCaptionBlur(ta)  { _calCaptionDragLock(ta, false); _calRefreshCaption(ta, false); _calOnFieldBlur(ta); if (ta.dataset.fld === 'caption') _calCapAiRefresh(ta.dataset.pid); }
+    function _calOnCaptionBlur(ta)  { _calCaptionDragLock(ta, false); _calCaptionsToFold.add(ta); _calAfterPress(() => _calCaptionFold(ta)); _calOnFieldBlur(ta); if (ta.dataset.fld === 'caption') _calCapAiRefresh(ta.dataset.pid); }
+    /* An open caption folds once the press that left it is over (_calAfterPress), so the button under the pointer stays
+       there. A status menu opened by that press hangs on its button, and closes when the button moves: the caption then
+       waits for the menu too. */
+    const _calCaptionsToFold = new Set();
+    function _calCaptionFold(ta) {
+        if (!_calCaptionsToFold.has(ta) || (_calOpenStatusMenu && ta.isConnected && document.activeElement !== ta)) return;
+        _calCaptionsToFold.delete(ta);
+        if (ta.isConnected) _calRefreshCaption(ta, document.activeElement === ta);
+    }
     /* While a caption textarea has focus, switch the card's native HTML5 drag
        OFF so click-dragging to SELECT text inside the caption can't grab and
        reorder the whole card ("I'm in the caption and it drags the card").
@@ -1289,6 +1300,8 @@ import { svWhoHtml, svWhoName, svWhoNobody, svWhoPaint, svWhoStarted, svWhoWaits
         const wrap = btn.closest('.cal-cap-wrap');
         if (!wrap) return;
         const ta = wrap.querySelector('textarea');
+        // "Show less" on a caption that is open only because it was being written in: this press already closes it.
+        if (_calCaptionsToFold.has(ta) && !wrap.classList.contains('expanded')) { _calCaptionFold(ta); return; }
         let measured = null;
         if (typeof _calStaffPhoneActive === 'function' && _calStaffPhoneActive() && ta?._phoneCaptionMeasure) {
             const previous = ta._phoneCaptionMeasure;
@@ -3350,7 +3363,8 @@ import { svWhoHtml, svWhoName, svWhoNobody, svWhoPaint, svWhoStarted, svWhoWaits
         const platform = p.caption_alt_platform || '';
         if (alt && d.meta.platform && !Object.hasOwn(CAL_PLATFORM_BY_KEY, d.meta.platform)) return null;
         if (_svDraftNorm(d.text) === _svDraftNorm(p[field]) && (!alt || platform === d.meta.platform)) {
-            if (!live) _svDraftClear('cal', slug, p.id, field);
+            // The saved copy painted before the network answers can hold these same unsent words: only the server says they are saved.
+            if (!live && !calState.fromCache) _svDraftClear('cal', slug, p.id, field);
             return null;
         }
         if (typing || (live && field in (_calSaveInFlight[p.id].edits || {}))) return null;
@@ -3597,15 +3611,20 @@ import { svWhoHtml, svWhoName, svWhoNobody, svWhoPaint, svWhoStarted, svWhoWaits
     }
     /* A client approves, or rewrites, the caption they read. When the team has changed it since, nothing of that goes out
        and the team's wording comes on screen to be read first. The review page keeps the client's own words (195). While
-       the server does not say, the answer waits like any other the line has cut off (185), and is checked again. In the
-       new phone interface a caption that went back to the team is not theirs to read: its new words stay off the screen. */
+       the server does not say, the answer waits like any other the line has cut off (185), and is checked again. A caption
+       the team took back is not theirs to answer: its unfinished words were shown with Approve under them (27 Dec 2026).
+       The new phone interface says that on the part itself (470), and looks if somebody else approved it meanwhile. */
     async function _calClientCaptionRead(slug, post, edits) {
         const phone = !!globalThis.svPhoneNew?.(), base = _calEditBase[post.id], known = [post.caption, base?.caption ?? post.caption].map(_calNormForCompare);
         _calCrqChecked(post.id, false);
-        const read = _calPageGoing ? null : await _calFreshRow(slug, post.id, phone ? 'id,caption,status,video_status,graphic_status,caption_status' : 'id,caption'), fresh = read && read.row;
+        const read = _calPageGoing ? null : await _calFreshRow(slug, post.id, phone ? 'id,caption,status,video_status,graphic_status,caption_status' : 'id,caption,status,caption_status,caption_status_at'), fresh = read && read.row;
         if (!read) throw new Error('The server has not answered yet.');
         _calCrqChecked(post.id, true);
         if (base) delete base.caption;
+        if (fresh && !phone && _calCrqTaken(post.id, fresh)) {
+            delete edits.caption;
+            throw new Error('Your team took the caption back to work on it, so this was not saved. Please try again.');
+        }
         if (!fresh) return;
         const now = _calMigratePostShape({ ...fresh }, { statusesOnly: true });
         // Somebody else on their side approved it meanwhile, as it was: words of their own do not go over that unasked (470).
@@ -5425,7 +5444,7 @@ import { svWhoHtml, svWhoName, svWhoNobody, svWhoPaint, svWhoStarted, svWhoWaits
     });
 export {
   CAL_NOT_FOR_SAMPLES, _calSampleAsk, _calRevealMonthForDate, _calSetAllSettable, _calSmmSkipsAlfred, _calStageStatuses,
-  _calTextChoiceOpen, _calNoteEditBase,
+  _calTextChoiceOpen, _calNoteEditBase, _calNormForCompare,
   _calForgetUnsent,
   _calCapCollapsedH, _calRefreshCaptionsTogether, CAL_NATIVE_BATCH_COUNT_TIMEOUT_MS, CAL_NATIVE_BATCH_FILTER_MIN, CAL_NETWORK_FAILURE_RE,
   CAL_NATIVE_EDITOR_NONE, CAL_NATIVE_EDITOR_SELF, _calNativeWhoOf, CAL_NATIVE_EDITOR_POOL_TIMEOUT_MS, CAL_NATIVE_NAME_MAX, CAL_NATIVE_TITLE_SEPARATOR,

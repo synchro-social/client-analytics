@@ -1,4 +1,5 @@
 'use strict';
+require('./helpers/closed-browser');
 /*
  * n8n exit, PR 2: every staff Calendar write, reorder and confirmation read goes
  * to the Supabase functions and NEVER to n8n, behind a fresh, bounded flag read.

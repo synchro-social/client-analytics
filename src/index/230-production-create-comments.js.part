@@ -886,6 +886,18 @@ import {
             });
             const input = pop.querySelector('[data-prod-label-search-input]');
             if (input) {
+                /* The keyboard works as in the other menus: typing marks the first match, the
+                   arrows move the mark, Enter ticks it. Nothing is marked until a key is used,
+                   so Enter on a list just opened changes nothing. */
+                const visible = () => Array.from(pop.querySelectorAll('[data-prod-label-option]')).filter(row => row.style.display !== 'none');
+                const mark = n => {
+                    const rows = visible();
+                    pop.querySelectorAll('[data-prod-label-option].sel').forEach(row => row.classList.remove('sel'));
+                    if (n < 0 || !rows.length) return;
+                    const row = rows[Math.min(n, rows.length - 1)];
+                    row.classList.add('sel');
+                    row.scrollIntoView({ block: 'nearest' });
+                };
                 input.addEventListener('input', () => {
                     const query = String(input.value || '').trim().toLowerCase();
                     let shown = 0;
@@ -895,9 +907,14 @@ import {
                         if (match) shown++;
                     });
                     _prodPickerEmptyState(pop, shown);
+                    mark(query ? 0 : -1);
                 });
                 input.addEventListener('keydown', event => {
                     event.stopPropagation();
+                    const at = visible().findIndex(row => row.classList.contains('sel'));
+                    if (event.key === 'ArrowDown') { event.preventDefault(); mark(at + 1); return; }
+                    if (event.key === 'ArrowUp') { event.preventDefault(); mark(Math.max(0, at - 1)); return; }
+                    if (event.key === 'Enter') { event.preventDefault(); if (at >= 0) visible()[at].click(); return; }
                     if (event.key === 'Escape') {
                         event.preventDefault();
                         _prodClearLayer();
@@ -1639,8 +1656,12 @@ import {
                 parent_unavailable: row.parent_unavailable === true,
                 feedback_origin: ['native', 'linear', 'legacy', 'bridge'].includes(row.feedback_origin) ? row.feedback_origin : '',
                 tweak_known: typeof row.is_tweak === 'boolean' && row.tweak_known !== false,
+                // Resolving or reopening a comment also moves its last change, so a row that
+                // says itself whether its words were changed is taken at its word. The dates
+                // decide only for a row that says nothing (a card's own older note).
                 edited: !deleted && (!!String(row.edited_at || '').trim() || _prodCommentTruthy(row.edited)
-                    || (Number.isFinite(createdMs) && Number.isFinite(updatedMs) && updatedMs > createdMs + 1000)),
+                    || (!('edited_at' in row) && !('edited' in row)
+                        && Number.isFinite(createdMs) && Number.isFinite(updatedMs) && updatedMs > createdMs + 1000)),
                 deleted,
                 hidden,
                 done: !!String(row.resolved_at || '').trim() || _prodCommentTruthy(row.done) || _prodCommentTruthy(row.resolved),
@@ -1675,15 +1696,17 @@ import {
         function _prodCommentTime(comment) {
             const raw = String(comment && (comment.created_at || comment.updated_at) || '').trim();
             const ms = Date.parse(raw);
-            if (!raw || !Number.isFinite(ms)) return { text: 'Time unavailable', raw: '' };
+            if (!raw || !Number.isFinite(ms)) return { text: 'Time unavailable', raw: '', tip: '' };
+            // What a hover says: the day and time on the reader's own clock, never the stored stamp.
+            const tip = new Date(ms).toLocaleString('en-GB', { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit' });
             const mins = Math.max(0, Math.round((Date.now() - ms) / 60000));
-            if (mins < 1) return { text: 'just now', raw };
-            if (mins < 60) return { text: mins + 'm ago', raw };
+            if (mins < 1) return { text: 'just now', raw, tip };
+            if (mins < 60) return { text: mins + 'm ago', raw, tip };
             const hrs = Math.round(mins / 60);
-            if (hrs < 24) return { text: hrs + 'h ago', raw };
+            if (hrs < 24) return { text: hrs + 'h ago', raw, tip };
             const days = Math.round(hrs / 24);
-            if (days < 7) return { text: days + 'd ago', raw };
-            return { text: new Date(ms).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }), raw };
+            if (days < 7) return { text: days + 'd ago', raw, tip };
+            return { text: new Date(ms).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' }), raw, tip };
         }
         /* "Resolved 2h ago", in the reader's own time like every other comment
            stamp. The line used to print the stored value as it came, a raw UTC
@@ -1726,9 +1749,9 @@ import {
             return '<div class="prod-comment' + (c.parent_id ? ' is-reply' : '') + (c.deleted ? ' is-deleted' : '') + '" data-prod-comment-id="' + _calEscAttr(c.id) + '">'
                 + _prodAvatar(null, 18)
                 + '<div class="prod-comment-main"><div class="prod-comment-meta"><span class="prod-comment-author">' + _calEsc(c.author) + '</span>'
-                + '<span aria-hidden="true">·</span><time' + (time.raw ? ' datetime="' + _calEscAttr(time.raw) + '" data-prod-tip="' + _calEscAttr(time.raw) + '"' : '') + '>' + _calEsc(time.text) + '</time>'
+                + '<span aria-hidden="true">·</span><time' + (time.raw ? ' datetime="' + _calEscAttr(time.raw) + '" data-prod-tip="' + _calEscAttr(time.tip) + '"' : '') + '>' + _calEsc(time.text) + '</time>'
                 + edited + pills + '</div><div class="prod-comment-body">' + body + '</div>' + attachments
-                + (c.done && c.resolved_at ? '<div class="prod-feedback-context" data-prod-tip="' + _calEscAttr(c.resolved_at) + '">Resolved ' + _calEsc(_prodCommentResolvedWhen(c.resolved_at)) + (c.resolved_by_name ? ' by ' + _calEsc(c.resolved_by_name) : '') + '</div>' : '')
+                + (c.done && c.resolved_at ? '<div class="prod-feedback-context" data-prod-tip="' + _calEscAttr(_prodCommentTime({ created_at: c.resolved_at }).tip || c.resolved_at) + '">Resolved ' + _calEsc(_prodCommentResolvedWhen(c.resolved_at)) + (c.resolved_by_name ? ' by ' + _calEsc(c.resolved_by_name) : '') + '</div>' : '')
                 + (c.source_only ? '<div class="prod-feedback-context">Read-only here; manage on the original ' + (c.source_surface === 'sxr' ? 'Samples' : 'Calendar') + ' card.'
                     + (c.parent_unavailable ? ' Original reply parent is unavailable.' : '') + '</div>' : '')
                 + actions + '</div></div>';
@@ -2995,6 +3018,7 @@ import {
         _prodProjectCanonicalCardComments, _prodSubmitComment, _prodSubmitCreate, _prodToggleCreateLabel
     });
 export {
+  _prodCommentTime,
   _prodAdoptRow, _prodApplyGatewayRow, 
   _prodCanonicalCommentGate, _prodCommentNormalize, _prodCommentsEmptyFeedHtml, _prodCommentsFeedHasRows, _prodClientCommentGatewayContext,
   _prodComments, _prodComposerHTML, _prodDescriptionHTML, _prodDescriptionReread, _prodDescriptionState,

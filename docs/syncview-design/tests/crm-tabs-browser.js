@@ -1,4 +1,5 @@
 'use strict';
+require('../../../test/helpers/closed-browser');
 /* crm-tabs-browser.js -- the Ads, Report and Automations tabs in a real browser,
  * fully offline: every crm-leads answer is local and made up (example.invalid).
  *

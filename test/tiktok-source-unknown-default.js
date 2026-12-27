@@ -43,6 +43,7 @@ async function sourceWith({ saved, read }) {
     Date, Array, JSON, AbortSignal, encodeURIComponent,
     CAL_SUPABASE_URL: 'https://x.invalid', CAL_SUPABASE_ANON_KEY: 'k', TIKTOK_UPLOAD_SOURCE_FLAG_KEY: 'tiktok_upload_source',
     localStorage: { getItem: k => (store.has(k) ? store.get(k) : null), setItem: (k, v) => store.set(k, String(v)) },
+    window: { __svReadCache: () => 'default' },
     fetch: async () => {
       if (read === 'throw') throw new Error('offline');
       if (read === 'http500') return { ok: false, status: 500, json: async () => ({}) };
@@ -50,7 +51,7 @@ async function sourceWith({ saved, read }) {
     },
   };
   vm.createContext(s);
-  vm.runInContext([constLine('TK_SOURCE_TTL_MS'), constLine('TK_SOURCE_LAST_KEY'), 'let _tkSourceCache = null;', extract('_tkSource')].join('\n'), s);
+  vm.runInContext([constLine('TK_SOURCE_TTL_MS'), constLine('TK_SOURCE_LAST_KEY'), 'let _tkSourceCache = null, _tkSourceAsk = null;', extract('_tkSource'), extract('_tkSourceRead')].join('\n'), s);
   return { value: await s._tkSource(true), saved: store.get('syncview_tiktok_upload_source_last') };
 }
 

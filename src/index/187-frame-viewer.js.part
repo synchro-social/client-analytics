@@ -1029,7 +1029,13 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         if (!v._fvStageWired) {
             v._fvStageWired = true;
             const mine = () => FV_STAGE.video === v;
-            v.addEventListener('click', () => { if (mine()) svFrameTogglePlay(); });
+            v.addEventListener('click', () => {
+                if (!mine()) return;
+                svFrameTogglePlay();
+                // In the team's windows a press on the picture hands the player the keys, so the space bar pauses it again.
+                const p = _isClientLink ? null : v.closest('#calNotesStage .fv-player, .cal-preview-stage .fv-player');
+                if (p) { p.tabIndex = -1; p.focus({ preventScroll: true }); }
+            });
             v.addEventListener('timeupdate', () => { if (mine()) _fvClock(); });
             v.addEventListener('loadedmetadata', () => {
                 if (!mine()) return;

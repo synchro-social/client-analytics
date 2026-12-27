@@ -1,4 +1,5 @@
 'use strict';
+require('../../../test/helpers/closed-browser');
 /* Failure-scenario harness lib. Fully mocked: every non-localhost request is answered here.
  * Only the test client slug `sidneylaruel` appears. Modelled on prod-write-gateway-browser.js,
  * save-problems-browser.js and calendar-frame-folder-button-browser.js.

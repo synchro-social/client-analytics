@@ -58,6 +58,32 @@ async function openProd(S, page) {
     check(B.errors.length === 0, 'C1: no page errors ' + JSON.stringify(B.errors));
     await S.close();
   });
+  await section('Another card saves meanwhile', async () => {
+    // That save stores the whole calendar for the next visit, the words still being typed here included.
+    const S = await createEnv();
+    const other = 'p_t2';
+    S.cards.push({ ...S.cards[0], id: other, name: 'Test card two', order_index: 2, scheduled_date: '2026-10-10', video_deliverable_id: '', graphic_deliverable_id: '' });
+    try {
+      const A = await S.newPage(); await S.openCalendar(A);
+      S.behave['cal-upsert'] = { delay: 700, times: 1 };
+      await A.fill('.cal-card[data-pid="' + other + '"] [data-fld="name"]', 'Renamed next door');
+      await A.click(CAP);
+      let kept = false;
+      for (let i = 0; i < 60 && !kept; i++) {   // keep typing, so this caption is not sent yet
+        await A.fill(CAP, 'Still typing this one ' + i); await sleep(100);
+        kept = await A.evaluate(() => Object.keys(localStorage).some(k => /calCache/.test(k) && localStorage[k].includes('Still typing this one')));
+      }
+      check(kept, 'C1b: the other card was stored together with the words still being typed');
+      const typed = await capBox(A);
+      await leave(A);
+      check(S.card(other).name === 'Renamed next door' && S.card('p_t1').caption === 'A fictional caption.', 'C1b: only the other card had been saved');
+      S.behave['read:calendar_posts'] = { delay: 1500 };   // the stored copy is on screen first, as on a normal line
+      const B = await S.newPage(); await S.openCalendar(B); await sleep(2000);
+      check((await capBox(B)) === typed && /Caption not saved yet/.test(await noteText(B, CARD) || ''), 'C1b: the typed caption is back, and says it is not saved yet');
+      await B.click(CAP); await B.click('.cal-card[data-pid="' + other + '"] [data-fld="name"]'); await sleep(3000);
+      check(S.card('p_t1').caption === typed && !(await draftKeys(B)).length, 'C1b: leaving the box saves it, and the draft is gone');
+    } finally { await S.close(); }
+  });
   await section('Sheet title and call to action', async () => {
     const S = await createEnv();
     try {

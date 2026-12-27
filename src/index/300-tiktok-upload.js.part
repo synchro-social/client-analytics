@@ -9,17 +9,20 @@ import {
 import { clientSearchGhostHtml, clientSearchMatches, clientSearchResultsHtml, getRecent } from './050-market-briefs.js';
 import { WL_CLIENT_NAMES } from './070-core-client-names.js';
 import { svSharedClientFor, svSharedClientNote } from './095-shared-client.js';
+import { svFormerClients } from './097-today.js';
+import { svClientKey } from './098-smm-clients.js';
 import { CAL_SUPABASE_ANON_KEY, CAL_SUPABASE_URL } from './100-onboarding-staff-controls.js';
+import { _svTabFormDone, _svTabFormRead, _svTabFormSave } from './131-core-html.js';
 import { svPostNetworksAny } from './188-review-stage-switch.js';
 import {
   instagramResumePolling, mountInstagramPanel, refreshInstagramForm, renderInstagramPanel, svCalendarCaptionFor,
-  svCaptionFillHtml, svCaptionKeptHtml, svCaptionKeptUse, svPostCardCaption, svTitleKeptNote, svDropFoundLine, svDropNoteHtml, svDropPickHtml, svDropPicked, svDropSorted, svDropText, svDroppedFolder,
+  svCaptionFillHtml, svCaptionKeptHtml, svCaptionKeptUse, svPostCardCaption, svPostCardFollow, SV_CAPTION_MOVED, svTitleKeptNote, svDropFoundLine, svDropNoteHtml, svDropPickHtml, svDropPicked, svDropSorted, svDropText, svDroppedFolder,
   svAcctBind, svAcctView, svPlatformLogo, svPostButtonLabel, svPostCardDay, svPostCardDayHtml, svPostFailedHtml, svPostForMeLinkHtml, svPostNoAccountLineHtml, svPostSourceActive, svPostSourceBind,
   svPostSourceCaption, svPostSourceCardHtml, svPostSourceClear, svPostSourceFresh, svPostSourceModeHtml, svPostSourceNew,
   svPostSourceOffered, svPostSourceReady, svPostSourceYoung, svRedrawKeepingFocus, teardownInstagramPanel
 } from './299-instagram-upload.js';
 import { _svWait } from './133-core-loading-skeletons.js';
-import { svCardAlreadyOut, svCardPostCancelled, svCardPostSent } from './198-card-posts.js';
+import { svCardAlreadyOut, svCardPostCancelled, svCardPostSent, svPostFailedWanted } from './198-card-posts.js';
 import { calClientSlug } from './130-calendar-model-cache.js';
     /* ============================================================
        TIKTOK UPLOAD MODULE
@@ -146,12 +149,18 @@ import { calClientSlug } from './130-calendar-model-cache.js';
     const TK_SOURCE_TTL_MS = 60000;
     const TK_SOURCE_LAST_KEY = 'syncview_tiktok_upload_source_last';
     let _tkSourceCache = null;   // { at, value }
+    let _tkSourceAsk = null;     // the read on its way: two callers at once share it
     async function _tkSource(fresh) {
-        if (!fresh && _tkSourceCache && Date.now() - _tkSourceCache.at < TK_SOURCE_TTL_MS) return _tkSourceCache.value;
+        if (fresh) return _tkSourceRead();
+        if (_tkSourceCache && Date.now() - _tkSourceCache.at < TK_SOURCE_TTL_MS) return _tkSourceCache.value;
+        if (!_tkSourceAsk) _tkSourceAsk = _tkSourceRead().finally(() => { _tkSourceAsk = null; });
+        return _tkSourceAsk;
+    }
+    async function _tkSourceRead() {
         let value = null;
         try {
             const url = CAL_SUPABASE_URL + '/rest/v1/syncview_runtime_flags?select=value&key=eq.' + encodeURIComponent(TIKTOK_UPLOAD_SOURCE_FLAG_KEY) + '&limit=1';
-            const resp = await fetch(url, { headers: { apikey: CAL_SUPABASE_ANON_KEY, Authorization: 'Bearer ' + CAL_SUPABASE_ANON_KEY, Accept: 'application/json' }, cache: 'no-store', signal: (AbortSignal.timeout ? AbortSignal.timeout(4000) : undefined) });
+            const resp = await fetch(url, { headers: { apikey: CAL_SUPABASE_ANON_KEY, Authorization: 'Bearer ' + CAL_SUPABASE_ANON_KEY, Accept: 'application/json' }, cache: window.__svReadCache(), signal: (AbortSignal.timeout ? AbortSignal.timeout(4000) : undefined) });
             if (resp.ok) {
                 const rows = await resp.json();
                 const v = Array.isArray(rows) && rows[0] ? rows[0].value : null;
@@ -687,7 +696,7 @@ import { calClientSlug } from './130-calendar-model-cache.js';
 
     function _tkLoadDraft() {
         try {
-            const raw = localStorage.getItem(TIKTOK_FORM_KEY);
+            const raw = _svTabFormRead(TIKTOK_FORM_KEY);
             if (!raw) return;
             const d = JSON.parse(raw);
             if (d.client && WL_CLIENT_NAMES.includes(d.client)) tkState.client = d.client;
@@ -750,7 +759,9 @@ import { calClientSlug } from './130-calendar-model-cache.js';
                 mediaType: tkState.mediaType,
                 photosMeta: tkState.photos.length ? tkState.photos.map(p => ({ name: p.file.name, size: p.file.size, type: p.file.type })) : tkState.photosMeta,
             };
-            localStorage.setItem(TIKTOK_FORM_KEY, JSON.stringify(payload));
+            const files = tkState.mediaType === 'photo' ? payload.photosMeta : (tkState.source && tkState.source.active) ? { card: tkState.source.cardId } : payload.fileMeta;
+            _svTabFormSave(TIKTOK_FORM_KEY, JSON.stringify(payload),
+                String(tkState.title || '').trim() && JSON.stringify([tkState.client, tkState.title.trim()]), files && JSON.stringify(files));
         } catch (e) { /* quota or private mode — ignore */ }
     }
 
@@ -771,7 +782,7 @@ import { calClientSlug } from './130-calendar-model-cache.js';
     }
 
     function _tkClearDraft() {
-        try { localStorage.removeItem(TIKTOK_FORM_KEY); } catch {}
+        _svTabFormDone(TIKTOK_FORM_KEY);
         tkState.fileMeta = null;
         tkState.photosMeta = null;
     }
@@ -930,9 +941,16 @@ import { calClientSlug } from './130-calendar-model-cache.js';
         return bits.join(' · ');
     }
 
+    // The card's caption as it stands in the Calendar now, while nobody changed it here (299 svPostCardFollow).
+    function _tkCardFollow() {
+        if (!svPostCardFollow(tkState, _tkSrc(), 'tiktok', 2200)) return false;
+        _tkSaveDraftSoon();
+        return true;
+    }
     function _tkRenderForm() {
         const col = document.getElementById('tkFormCol');
         if (!col) return;
+        _tkCardFollow();
         // Keep the resolved profile in sync with the latest client map on every
         // render, so the "@profile" chip self-heals once the Clients Info sheet
         // loads — otherwise a profile resolved before the data arrived would keep
@@ -1036,7 +1054,7 @@ import { calClientSlug } from './130-calendar-model-cache.js';
 
         col.innerHTML = `
             <div class="tk-card">
-                <h3>Client <span class="tk-card-hint">${clientNames.length} clients</span></h3>
+                <h3>Client <span class="tk-card-hint" id="tkClientCount">${_tkClientCountText()}</span></h3>
                 <div class="tk-row">
                     <div class="tk-client-search search-bar-wrap" id="tkClientWrap">
                         <div class="search-bar-pill">
@@ -1218,6 +1236,20 @@ import { calClientSlug } from './130-calendar-model-cache.js';
     // ranking, ghost preview and result list), picking into this form.
     function _tkClientNames() {
         return [...WL_CLIENT_NAMES].sort((a, b) => a.localeCompare(b));
+    }
+    // Counts today's clients. The ones who left can still be searched and picked: a last post may still have to go out.
+    let _tkFormer;   // undefined: not read yet; null: could not be read, so everyone counts
+    function _tkClientCountText() {
+        if (_tkFormer === undefined) {
+            svFormerClients().then(former => {
+                _tkFormer = former;
+                const el = document.getElementById('tkClientCount');
+                if (el) el.textContent = _tkClientCountText();
+            });
+            return '';
+        }
+        const n = _tkClientNames().filter(name => !(_tkFormer && _tkFormer.has(svClientKey(name)))).length;
+        return `${n} client${n === 1 ? '' : 's'}`;
     }
     function _tkPickClient(name) {
         if ((name || null) !== tkState.client) { _tkDropCaptionFill(); _tkDropForget(); _tkCardDay(null); svPostSourceClear(_tkSrc()); svTitleKeptNote(tkState, tkState.client); }
@@ -1690,6 +1722,7 @@ import { calClientSlug } from './130-calendar-model-cache.js';
             tkState.profileSource = r.source;
         }
         _tkFromCard();
+        if (_tkCardFollow()) { tkState.error = SV_CAPTION_MOVED; _tkRenderForm(); _tkRenderPreview(); return; }
         const err = _tkValidate();
         if (err) { tkState.error = err; _tkRenderForm(); return; }
 
@@ -2498,6 +2531,7 @@ import { calClientSlug } from './130-calendar-model-cache.js';
     function _tkRenderQueue() {
         const col = document.getElementById('tkQueueCol');
         if (!col) return;
+        if (svPostFailedWanted('tiktok')) tkState.queueTab = 'failed';
 
         const hidden = _tkLoadHidden();
         const visible = tkState.uploads.filter(r => !hidden.has(r.id));
@@ -2798,6 +2832,9 @@ import { calClientSlug } from './130-calendar-model-cache.js';
         // A roster arriving late redraws the form; the Instagram side needs the same refresh when it is the one showing.
         renderForm: () => { _tkRenderForm(); if (_tkPanelSide()) refreshInstagramForm(); }
     });
+
+    // Opened straight on Post: this public switch is read while the staff check is still out, so the queue need not wait for it after.
+    if (document.documentElement.getAttribute('data-boot-nav') === 'tiktok-upload') _tkSource();
 
     // ---- window exports (generated by `node scripts/check-modules.js --write-window-exports`; do not edit) ----
     Object.assign(window, {

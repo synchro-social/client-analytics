@@ -321,7 +321,7 @@ async function staffEnv(opts = {}) {
   const open = async (w, h, view) => {
     const page = await S.newPage();
     page.on('pageerror', (e) => errors.push(String(e && e.message || e).slice(0, 300)));
-    page.on('console', (m) => { if (m.type() === 'error' && !/Failed to load resource|net::ERR/.test(m.text())) errors.push('console: ' + m.text().slice(0, 300)); });
+    page.on('console', (m) => { if (m.type() === 'error' && !/Failed to load resource|net::ERR|^Failed to preconnect to /.test(m.text())) errors.push('console: ' + m.text().slice(0, 300)); });
     await page.setViewportSize({ width: w, height: h });
     await S.openCalendar(page);
     if (view && view !== 'organizer') { await page.evaluate((v) => { if (calState.view !== v) onCalViewChange(v); }, view); await sleep(1500); }

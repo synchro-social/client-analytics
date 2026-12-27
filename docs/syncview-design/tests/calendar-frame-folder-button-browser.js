@@ -1,4 +1,5 @@
 'use strict';
+require('../../../test/helpers/closed-browser');
 /* calendar-frame-folder-button-browser.js -- the Frame.io folder button on
  * Calendar cards, end to end, fully offline.
  *

@@ -69,6 +69,14 @@ ok(ids(drop([later, tomb])) === 'c_5,pc_1' && covers([tomb], [later]) === false,
 ok(ids(drop([Object.assign({}, mine, { created_at: '' }), Object.assign({}, tomb, { created_at: '' })])) === 'c_1,pc_1', 'and so does a note with no time on it');
 // A reply that names the copy that goes hangs under the one that stays.
 const reply = { id: 'c_7', parent_id: 'c_1', body: 'Yes', created_at: '2026-11-25T18:00:00.000Z' };
-for (const t of [twin, tomb]) ok(drop([mine, reply, t]).find(r => r.id === 'c_7').parent_id === 'pc_1' && reply.parent_id === 'c_1', 'a reply follows its note to the copy that stays' + (t.deleted ? ', a deleted one too' : ''));
+// The words were changed on the server: the page's own copy still holds the old ones (26 Dec 2026, shown as two notes).
+const changed = Object.assign({}, twin, { body: 'Tweaks are on Frame, see 0:12.', edited: true });
+ok(ids(drop([mine, changed])) === 'pc_1' && ids(drop([changed, mine])) === 'pc_1', 'an edited note is one note, with its new words');
+ok(covers([changed], [mine]) === true, 'and its old copy does not hold the card');
+ok(ids(drop([mine, Object.assign({}, changed, { edited: false })])) === 'c_1,pc_1' && covers([Object.assign({}, changed, { edited: false })], [mine]) === false, 'other words at the same instant, not marked as edited, are still two notes');
+const after = Object.assign({}, other, { created_at: '2026-11-25T17:20:00.000+00:00' });
+ok(ids(drop([mine, changed, after])) === 'pc_1,c_2' && covers([changed], [mine, after]) === false, 'a note written at another time is kept');
+ok(ids(drop([mine, other, changed])) === 'c_2,pc_1' && covers([changed], [mine, other]) === false, 'one edited note takes one old copy, never two');
+for (const t of [twin, tomb, changed]) ok(drop([mine, reply, t]).find(r => r.id === 'c_7').parent_id === 'pc_1' && reply.parent_id === 'c_1', 'a reply follows its note to the copy that stays' + (t.deleted ? ', a deleted one too' : ''));
 if (failures) process.exit(1);
 console.log('canonical-coverage-stale-twin: all passed');

@@ -538,7 +538,8 @@ TikTok rejected it; TikTok posting is the TikTok Upload tab (Post For Me) only.
   day and the editor/day keeps the red over-capacity badge. The guaranteed bound is **never later
   than the ideal day**, which is not the same as "always before the deadline": the ideal day is
   floored to today, so an item due today, due tomorrow, or already overdue is planned ON today,
-  exactly as under the previous rule.
+  exactly as under the previous rule. On a Saturday or Sunday, work due on the coming working day or later
+  is planned on that working day instead: the board opens on the coming week, so nobody saw it on the weekend.
 - There is ONE automatic placement mode (owner ruling 2026-09-14). A second mode, `shifted`, used to
   mark an automatic card not sitting on its ideal day; under the late-as-possible rule that meant
   capacity had pushed it off the day it should have had. Under earliest-fit every automatic card
@@ -725,7 +726,8 @@ TikTok rejected it; TikTok posting is the TikTok Upload tab (Post For Me) only.
   modal, webhook constant, and browser sender are absent, so Workload cannot be used to trigger
   repeated client revision emails.
 - Dragging a collapsed client chip moves that exact date/editor/client group optimistically, then
-  sends sequential single-issue writes through the existing `workload-plan` contract. Successful
+  sends single-issue writes through the existing `workload-plan` contract, six at a time; leaving the
+  page sends the ones still waiting (2026-12-26, one after the other lost them). Successful
   items stay moved; each failed item returns to its prior day, with one aggregate result notice.
   Dropping onto an existing matching editor/client group derives one merged chip. Expanded
   single-issue drag remains independent. Admin/SMM users start either drag only from the dedicated

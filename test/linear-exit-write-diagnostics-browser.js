@@ -1,4 +1,5 @@
 'use strict';
+require('./helpers/closed-browser');
 /* WR-101 browser beacon.
 
    WHAT THIS PROVES, as of the 2026-09-22 release rewrite: that the beacon

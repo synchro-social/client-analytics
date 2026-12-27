@@ -686,6 +686,18 @@ check('a weekend policy day starts the walk on Monday, not on the weekend itself
   assert.strictEqual(place([dueNow], SAT)[0], SAT, 'a card due today stays on today even on a weekend');
 });
 
+check('at a weekend, work due on Monday stands on Monday, where the board opens', () => {
+  reset();
+  // Monday's work already full of later deadlines: the urgent card takes its room first, the later ones move on.
+  const SAT = '2026-08-08', MONDAY = '2026-08-10';
+  const urgent = Array.from({ length: 3 }, () => sub({ due: MONDAY }));
+  const later = Array.from({ length: 4 }, () => sub({ due: '2026-08-13' }));
+  const days = place(urgent.concat(later), SAT);
+  assert.deepStrictEqual(days.slice(0, 3), [MONDAY, MONDAY, MONDAY], 'not on the Saturday nobody sees');
+  assert.strictEqual(days.filter(d => d === MONDAY).length, 4, 'Monday is filled to its four and no further');
+  assert.strictEqual(context.wlAutoPlanDate(sub({ due: '2026-08-07' }), SAT), SAT, 'overdue work keeps today');
+});
+
 check('an automatic card renders ONE automatic icon and names the day it is on', () => {
   reset();
   const pinned = Array.from({ length: 4 }, () => sub({ plan: WED, due: '2026-08-14' }));

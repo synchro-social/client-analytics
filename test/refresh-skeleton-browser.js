@@ -1,4 +1,5 @@
 'use strict';
+require('./helpers/closed-browser');
 // A refresh never changes the tab and never paints another tab's loading
 // skeleton. Drives the real page offline behind the local server that answers
 // the way the host does (scripts/pages-site.js: every clean address is answered

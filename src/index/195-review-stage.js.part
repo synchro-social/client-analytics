@@ -390,6 +390,11 @@ svg{display:block;flex-shrink:0}
 .cap-edit{display:flex;flex-direction:column;gap:10px}
 .cap-edit textarea{width:100%;min-height:140px;padding:12px 14px;border:1px solid var(--field-border-focus);border-radius:10px;background:var(--field-bg-focus);font-size:.95rem;line-height:1.55;resize:vertical;outline:0;box-shadow:0 0 0 3px rgba(0,0,0,.04)}
 .cap-edit .row{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+/* The words being edited get the room the caption had, not five lines of it, and on a short window they give some up:
+   the buttons under them were cut off there. */
+.tcard.wc .cap-edit{flex:1 1 auto;min-height:0}
+.tcard.wc .cap-edit textarea{flex:1 1 140px;min-height:76px;resize:none}
+.tcard.wc .cap-edit .row{flex-shrink:0}
 .cap-edit .hint{font-size:.74rem;color:var(--text-secondary)}
 .cap-edit .btns{display:flex;gap:6px;margin-left:auto}
 .btn-dark{display:inline-flex;align-items:center;gap:6px;height:34px;padding:0 14px;background:var(--okb);color:var(--okb-fg);box-shadow:inset 0 0 0 1px var(--okb-line);border-radius:9px;font-size:.8rem;font-weight:800;transition:background .12s,transform .08s}
@@ -731,7 +736,7 @@ svg{display:block;flex-shrink:0}
 .stp.hint{animation:stpHint 1.6s var(--ease) .7s 1 both}
 .sk-list{scroll-behavior:auto}
 .pline{display:none}
-.rs-fv{position:relative;width:min(100%,calc(var(--fv-h,480px) * var(--fv-ar,.5625)));max-width:100%}
+.rs-fv{position:relative;width:min(100%,calc(var(--fv-h,480px) * var(--fv-ar,.5625)));max-width:100%;user-select:none}
 .rs-fv .fv-player{width:100%;aspect-ratio:var(--fv-ar,.5625)}
 .rs-fv .fv-player[data-state="error"] .fv-state{padding-top:44px}
 /* A narrow (vertical) player keeps Full screen: the speed button gives way instead (session Curtain Ten). */
@@ -746,6 +751,8 @@ svg{display:block;flex-shrink:0}
 .rs-fv>.mpill{z-index:4}
 .rs-fv{container-type:inline-size}
 @container (max-width:250px){.rs-fv>.mpill{display:none}}
+/* A video narrower than the link's words (a change being written on a short window): its icon only, or it hangs over the video's edge. */
+@container (max-width:150px){.rs-fv .fv-stage-foot .fv-open-link>span{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}}
 /* The player's bar is the same three-column grid as the decision row, and had the same fault (Layoutpass, OPEN_REPAIRS
    714): at about 265 px the side column holding Mute and Full screen shrank below them and Mute slid under Forward 5
    seconds. The sides never shrink below their buttons now, and a player narrower than the bar needs gives way in steps
@@ -1615,7 +1622,7 @@ ${RS_CORNERS}
 .rs.client.cp .dec>:is(.b-ok,.b-ask){flex:1 1 0;justify-content:center;height:48px;padding:0 10px;font-size:.92rem;white-space:nowrap}
 .rs.client.cp .dec>.b-ok{flex-grow:1.2;order:1}
 .rs.client.cp .dec:has(>:is(.b-pass,.b-edr))>.b-ok{flex-basis:100%}
-.rs.client.cp .app:has(.dec>:is(.b-pass,.b-edr)){--pv:326px;padding-bottom:calc(144px + env(safe-area-inset-bottom,0px) + var(--rs-bar,0px) * 2.2)}
+.rs.client.cp .app:not(.bar):has(.dec>:is(.b-pass,.b-edr)){--pv:326px;padding-bottom:calc(144px + env(safe-area-inset-bottom,0px) + var(--rs-bar,0px) * 2.2)}
 .rs.client.cp .dec>.b-ok~.ap-note{position:absolute;width:1px;height:1px;padding:0;overflow:hidden;clip:rect(0 0 0 0)}
 /* "Done. … Undo" shows over the tabs: at the bottom it covered Approve, and above the bar it would cover Play. */
 .rs.client.cp .toast{bottom:auto;top:calc(8px + env(safe-area-inset-top,0px))}
@@ -1888,16 +1895,37 @@ ${RS_CORNERS}
     function _rsDraftPut(pid, d) {
         if (!_rsDraftStoreKey() || !pid) return;
         const all = _rsStoreRead();
+        R.S.draftMine[pid] = d.text;
         all[pid] = { text: d.text, part: d.part || null, vis: d.vis || 'team', was: d.was || '', aat: !!d.aat, at: Date.now(), re: _rsReOk(d.re), tl: _rsTl(d.tl), tp: _rsTp(d.tp), box: _rsWs(d.box), fa: d.fa, fw: d.fw };
         _rsStoreWrite(all);
     }
     function _rsDraftDrop(pid) {
         if (!pid) return;
-        if (R.S && R.S.drafts) delete R.S.drafts[pid];
-        if (!_rsDraftStoreKey()) return;
+        const mine = R.S && R.S.draftMine[pid];
+        if (R.S) { delete R.S.drafts[pid]; delete R.S.draftMine[pid]; }
+        if (mine === undefined || !_rsDraftStoreKey()) return;
         const all = _rsStoreRead();
-        if (all[pid]) { delete all[pid]; _rsStoreWrite(all); }
+        if (all[pid] && all[pid].text === mine) { delete all[pid]; _rsStoreWrite(all); }
     }
+    /* TWO WINDOWS (big test, 26 Dec 2026). Both open on the same post. Leaving it with an empty box took away the words
+       being typed on it in the other window, so a refresh there lost them: a window now takes only its own words out of the
+       store (`draftMine`: those it wrote or brought back). And words sent from one window stayed in the other's box, to be
+       sent once more: the same words, taken out there, go here too. */
+    window.addEventListener('storage', e => {
+        const S = R.S;
+        if (!S || !e.key || !e.oldValue || e.key !== _rsDraftStoreKey()) return;
+        let was, now;
+        try { was = JSON.parse(e.oldValue) || {}; now = JSON.parse(e.newValue || '{}') || {}; } catch (x) { return; }
+        Object.keys(was).forEach(id => {
+            const text = was[id] && was[id].text;
+            if (now[id] || !text) return;
+            if (S.drafts[id] && S.drafts[id].text === text) delete S.drafts[id];
+            if (S.draftMine[id] === text) delete S.draftMine[id];
+            if (S.curId !== id || S.note.text !== text) return;
+            S.note = Object.assign(_rsBlankNote(), { vis: S.note.vis });
+            if (_rsBoardOn()) _rsRender({ force: true });
+        });
+    });
     // The words in the box right now, kept for the post on stage (called as they are typed).
     function _rsPersistCur() {
         const S = R.S;
@@ -2200,7 +2228,7 @@ ${RS_CORNERS}
     _writeUiWatchErrors(() => _rsBoardOn(), (code, where) => _rsReport('review_uncaught', code, null, '', where));
     function _rsFreshState() {
         return { curId: null, one: '', oneBack: null, oneSeen: new Set(), step: '', note: _rsBlankNote(), editing: '', editText: '', fold: false, saved: null,
-            menu: '', exp: {}, edOpen: false, qOpen: false, acted: new Set(), finished: new Set(), hinted: false, pinged: {}, retry: {}, retryText: {}, capSent: {}, away: {}, noteQ: {}, slow: {}, pressed: {}, ready: {}, actAt: {}, seen: {}, told: {}, keepK: null, drafts: {}, editDrafts: {}, editBase: {}, editErrors: {}, draftsLoaded: false, moved: null, stageTitle: '', cpOk: {}, cpSent: {}, chgQ: {}, cpBack: {}, cpDel: null, cpW: 0 };
+            menu: '', exp: {}, edOpen: false, qOpen: false, acted: new Set(), finished: new Set(), hinted: false, pinged: {}, retry: {}, retryText: {}, capSent: {}, away: {}, noteQ: {}, slow: {}, pressed: {}, ready: {}, actAt: {}, seen: {}, told: {}, keepK: null, drafts: {}, draftMine: {}, editDrafts: {}, editBase: {}, editErrors: {}, draftsLoaded: false, moved: null, stageTitle: '', cpOk: {}, cpSent: {}, chgQ: {}, cpBack: {}, cpDel: null, cpW: 0 };
     }
 
     /* ---------- the model: one shape for every person ---------- */
@@ -2929,6 +2957,8 @@ ${RS_CORNERS}
         if (!R.host || R.host.hidden || !matchMedia('(max-width:860px), (max-width:1023px) and (pointer:coarse)').matches) return;
         const t = R.root && R.root.activeElement;
         if (!t || !t.matches('textarea,input:not([type=range])')) return;
+        // The page is on its way up to why a save was refused (_rsRefusedTop): an empty box does not pull it back down.
+        if (!t.value && Date.now() - (R.S.refusedAt || 0) < 1500) return;
         const v = window.visualViewport, b = t.getBoundingClientRect();
         const top = v ? v.offsetTop : 0, bottom = top + (v ? v.height : innerHeight);
         if (b.top < top + 16 || b.bottom > bottom - 16) t.scrollIntoView({ block: 'center', behavior: 'instant' });
@@ -2960,7 +2990,9 @@ ${RS_CORNERS}
     function _rsFit() {
         const v = _rsQ('view'), h = _rsQ('fvHost');
         if (!v || !h) return;
-        const fv = Math.max(160, v.clientHeight - 2) + 'px';
+        // In a short window (or a zoomed page) with a long post name less than 160 px is left: a small video, never one that
+        // covers the parts above it and the change box below it (26 Dec 2026). 160 is for a box that has no size yet.
+        const fv = Math.max(v.clientHeight ? 60 : 160, v.clientHeight - 2) + 'px';
         if (h.style.getPropertyValue('--fv-h') !== fv) h.style.setProperty('--fv-h', fv);
         // The shape of what is shown on the box around it too: on a client's phone the box is as tall as the video or the
         // picture (RS_CSS_CP). A carousel keeps one height for all its pictures.
@@ -3098,7 +3130,13 @@ ${RS_CORNERS}
         _rsSkeletonOff();
         if (R.bar && !R.S.one) { _rsHeader(); return; }   // Sheet, Month or Week under the client link's header: no stage
         if (!(opts && opts.force) && _rsTyping()) {
-            R.pending = true; _rsHeader(); if (!R.S.one) _rsStrip(); if (R.cp) _rsCpTypingPaint();
+            R.pending = true;
+            /* The post they are writing on has just left their list (archived, or taken back). The name, the steps and the
+               list moved on to the next post while its picture and the box still stood there. Nothing moves under a hand
+               that types: all of it changes together, with the notice, once they stop or press Send. */
+            const on = R.mode !== 'kasper' && R.S.shown && _rsCur();
+            if (on && on.id !== R.S.shown) { _rsHeader(); return; }
+            _rsHeader(); if (!R.S.one) _rsStrip(); if (R.cp) _rsCpTypingPaint();
             // A trial card's version bar still follows while a box is typed in: it holds no input of its own.
             const tm = _rsCur();
             if (tm && tm.trial && !R.l2 && _rsKind(R.S.step) === 'video') _rsTrialBar(tm, _rsQ('view'));
@@ -3849,7 +3887,7 @@ ${RS_CORNERS}
     // from anywhere on the page, so the page goes up to it. Never while words are being typed.
     function _rsRefusedTop(k) {
         const box = R.root.activeElement;   // the change box keeps the cursor after a send, empty: nothing is being typed
-        if (R.mode === 'client' && R.S.step === k && !(box && box.value) && window.matchMedia('(max-width:767px)').matches) _rsTopSoon(k);
+        if (R.mode === 'client' && R.S.step === k && !(box && box.value) && window.matchMedia('(max-width:767px)').matches) { R.S.refusedAt = Date.now(); _rsTopSoon(k); }
     }
     // The client's change box can stand under this part: it is theirs to answer, or to change their mind about.
     function _rsChangeFits(m, k) {
@@ -6757,6 +6795,7 @@ ${RS_CORNERS}
         const S = R.S, d = m ? S.drafts[m.id] : null;
         if (!d) return;
         delete S.drafts[m.id];
+        S.draftMine[m.id] = d.text;
         S.note.text = d.text; S.note.vis = d.vis;
         // The words keep the part they were about and the status that part had when they were picked for it, so a
         // "Change my mind" note stays on its approved part, and a part answered elsewhere meanwhile takes the words as

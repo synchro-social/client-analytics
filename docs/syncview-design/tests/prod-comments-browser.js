@@ -1,10 +1,12 @@
 'use strict';
+require('../../../test/helpers/closed-browser');
 
 const fs = require('fs');
 const { seedStaffGate } = require('../../../qa/staff-gate-seed.js');
 const http = require('http');
 const path = require('path');
 const { chromium } = require('playwright');
+const { installProductionList } = require('../../../test/helpers/production-list');
 
 const root = path.resolve(__dirname, '..', '..', '..');
 const mime = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml' };
@@ -101,6 +103,7 @@ function expect(condition, message) {
     }
     unexpectedWrites.push(`${request.method()} ${request.url()}`);
   });
+  await installProductionList(page);
   await seedStaffGate(page);
   await page.route('**/functions/v1/production-comments', async route => {
     const request = route.request();
@@ -224,7 +227,7 @@ function expect(condition, message) {
           && !!_prodWriteTeam(issue.team);
       })
       .slice(0, 2));
-    expect(ids.length >= 2, 'fixture requires two attribution-resolved live Production rows');
+    expect(ids.length >= 2, 'fixture requires two attribution-resolved Production rows');
 
     // The signed-out comments state is still a real state, but the entry gate
     // changed how a harness gets into it: the suite must sign in to boot at all,

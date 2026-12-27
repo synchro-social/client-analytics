@@ -12,7 +12,7 @@ import { wlAddWorkingDays, wlTodayISO } from './068-core-workload-dates.js';
 import { wlNormalizeClient } from './070-core-client-names.js';
 import {
   _linearResolveClientRow, _linearResolvedPlanUrl, _linearSetResolvedPlanUrl, _navPillSync,
-  buildLinearTitle, loadLinearForm, navTo, saveLinearForm
+  _linearFormTyped, buildLinearTitle, loadLinearForm, navTo, saveLinearForm
 } from './092-core-submit-form-navigation.js';
 import {
   CAL_SUPABASE_ANON_KEY, CAL_SUPABASE_URL, _syncviewRequireStaffIdentity,
@@ -23,7 +23,7 @@ import {
   _writeUiRefreshAuthority, _writeUiRerouteUseGatewayWhenReady
 } from './120-calendar-flags-write-repair.js';
 import { calClientSlug, calState } from './130-calendar-model-cache.js';
-import { _calEsc } from './131-core-html.js';
+import { _calEsc, _svTabFormDone, _svTabFormForget, _svTabFormSave, _svTabFormSent } from './131-core-html.js';
 import { _calResolveClientAfterDataReady } from './134-calendar-prefs-mount.js';
 import { _calCacheRead, _calCacheWrite } from './150-calendar-hydration-import.js';
 import { _calRenderBody } from './160-calendar-organize-ui.js';
@@ -739,7 +739,7 @@ import { _kasperCalCachePrune } from './305-core-kasper-shared.js';
     function _linearSubmitDone() {
         _linearLastTry = null;
         window.__svUnsavedUpload = false;
-        try { localStorage.removeItem(LINEAR_FORM_KEY); } catch (e) {}
+        _svTabFormDone(LINEAR_FORM_KEY);
         try { localStorage.removeItem(LAST_LINK_KEY); } catch (e) {}
         _linearThumbStore(true);
         _linearSetJustCreated(true);
@@ -753,6 +753,7 @@ import { _kasperCalCachePrune } from './305-core-kasper-shared.js';
         _linearRefreshSavedBox();
         if (String(job.payload.surface || '') !== 'submission') return;
         const sent = job.context && job.context.form;
+        if (sent) _svTabFormSent(LINEAR_FORM_KEY, _linearFormTyped(sent));   // sent by this tab or another
         const open = currentNav === 'linear' && !!document.getElementById('linearClientSearch');
         const same = !!sent && _linearFormWords(open ? saveLinearForm() : loadLinearForm()) === _linearFormWords(sent)
             && (job.context.mode !== 'video') === (open ? document.getElementById('linearMakeThumbnail')?.checked !== false : _linearThumbStored());
@@ -917,11 +918,12 @@ import { _kasperCalCachePrune } from './305-core-kasper-shared.js';
                 const view = document.querySelector('.linear-view');
                 if (view && _linearDrawnFor && _linearDrawnFor === _linearWho()) return;
                 if (view && view.contains(document.activeElement)) document.activeElement.blur();
-                for (const key of [LINEAR_FORM_KEY, LAST_LINK_KEY, LINEAR_THUMB_KEY]) try { localStorage.removeItem(key); } catch (e) {}
+                _svTabFormForget(LINEAR_FORM_KEY);
+                for (const key of [LAST_LINK_KEY, LINEAR_THUMB_KEY]) try { localStorage.removeItem(key); } catch (e) {}
                 if (view) { _linearSetResolvedPlanUrl(''); view.outerHTML = renderLinearView(); }
             });
         }
-        try { localStorage.removeItem(LINEAR_FORM_KEY); } catch (e) {}
+        _svTabFormForget(LINEAR_FORM_KEY);
         try { localStorage.removeItem(LAST_LINK_KEY); } catch (e) {}
         // A held Submit contains the same private draft fields as the ordinary
         // form plus its preallocated request identity. It must never survive a
@@ -1301,7 +1303,7 @@ import { _kasperCalCachePrune } from './305-core-kasper-shared.js';
                 const requestId = _linearIntakeJobId(work.job);
                 const form = _linearFormFromSavedJob(work.job);
                 await _linearIntakeWithLock(() => _linearIntakeMarkRestored(requestId));
-                localStorage.setItem(LINEAR_FORM_KEY, JSON.stringify(form));
+                _svTabFormSave(LINEAR_FORM_KEY, JSON.stringify(form), _linearFormTyped(form));
                 const savedMode = String(work.job && work.job.context && work.job.context.mode || '');
                 if (savedMode) _linearThumbStore(savedMode !== 'video');
             }
@@ -2088,7 +2090,9 @@ import { _kasperCalCachePrune } from './305-core-kasper-shared.js';
                 }
             } else if (typeof calState !== 'undefined' && calState && typeof calClientSlug === 'function'
                 && calClientSlug(calState.client) === clientSlug) {
-                const savedPost = Object.assign({}, row, json.post && typeof json.post === 'object' ? json.post : {});
+                // The card's client goes with it, as on a card read from the server: without it the link to its work reads
+                // as another client's (_prodCrosswalkMismatchFields).
+                const savedPost = Object.assign({ client: clientSlug }, row, json.post && typeof json.post === 'object' ? json.post : {});
                 const existingIndex = calState.posts.findIndex(item => item && item.id === cardId);
                 if (existingIndex >= 0) calState.posts[existingIndex] = Object.assign({}, calState.posts[existingIndex], savedPost);
                 else calState.posts.push(savedPost);

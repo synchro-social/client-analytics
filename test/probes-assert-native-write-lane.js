@@ -1,4 +1,5 @@
 'use strict';
+require('./helpers/closed-browser');
 /*
  * THE NIGHTLY MUST ASSERT THE LANE PRODUCTION TAKES, NOT THE ONE IT LEFT.
  *

@@ -1,4 +1,5 @@
 'use strict';
+require('../../../test/helpers/closed-browser');
 /* popup-behaviour-areas-browser.js -- the second half of the pop-up behaviour
  * check (the first half, popup-behaviour-browser.js, covers Calendar, Samples,
  * Today, Messages and the main bar). This one covers SyncLinear / Production,

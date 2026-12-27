@@ -1,4 +1,5 @@
 'use strict';
+require('./helpers/closed-browser');
 /*
  * Projects section of the Hub page (/hub, admin only), run in Chromium with made-up text.
  * The real hub/ folder is served locally (test/helpers/hub-page-harness.js), signed in as a made-up admin, and

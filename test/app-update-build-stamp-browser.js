@@ -1,4 +1,5 @@
 'use strict';
+require('./helpers/closed-browser');
 /*
  * The "new version" reminder works on a host that sends no ETag and no Last-Modified on the page.
  *

@@ -80,6 +80,29 @@ const lines = page => page.$$eval('.svh-e .svh-d', els => els.map(e => e.innerTe
       await page.keyboard.press('Escape');
       expect(!await page.locator('#svhOverlay').count() && await page.evaluate(() => document.activeElement.matches('.cal-card-hist')), 'Escape closes it and gives the keyboard back to the clock');
 
+      // A note kept on the card is signed by the team; the person beside it is named, as in the Notes window.
+      const notes = T.answer.rows;
+      T.answer.rows = [
+        row('23T16:10:01', 'Ana Ruiz', 'smm', 'status', 'caption', 'In Progress', 'Tweaks Needed'),
+        row('23T16:10:00', 'Synchro Social', 'smm', 'note', 'caption', null, 'team', 'Shorter, please'),
+        row('23T16:05:00', 'Synchro Social', 'smm', 'note', 'caption', null, 'team', 'Looks good'),
+        row('23T16:00:00', 'Synchro Social', 'smm', 'note', 'caption', null, 'team', 'An old note'),
+      ];
+      await page.evaluate(() => {
+        const me = _syncviewStaffIdentityForHeaders().member;
+        calState.posts.find(p => p.id === 'c1').caption_comments = [{ id: 'n1', author: 'Synchro Social', role: 'smm', author_member_id: me.id, created_at: '2026-12-23T16:05:00.000Z', body: 'Looks good' }];
+      });
+      const mine = await page.evaluate(() => _syncviewStaffIdentityForHeaders().member.name);
+      await page.hover('.cal-card[data-pid="c1"]');
+      await page.click('.cal-card[data-pid="c1"] .cal-card-hist');
+      await page.waitForSelector('#svhOverlay .svh-ul');
+      const who = await lines(page);
+      expect(/^Ana Ruiz asked for a change to the caption/.test(who[0]), 'a change asked on the caption names who asked (' + who[0] + ')');
+      expect(mine && who[1].startsWith(mine + ' left a note on the caption'), 'a caption note names its writer (' + who[1] + ')');
+      expect(/^Synchro Social left a note/.test(who[2]), 'an old note without a writer keeps the team\'s name (' + who[2] + ')');
+      T.answer.rows = notes;
+      await page.keyboard.press('Escape');
+
       // The card's window: beside the picture, over the fields.
       await page.evaluate(() => openCalPreview('c2'));
       await page.click('#calPreview [data-card-hist]');

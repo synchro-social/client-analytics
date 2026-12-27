@@ -162,6 +162,7 @@ async function inApp(browser, origin, label, viewport, theme, zoom, fit, grown) 
   expect(loaded, `${label}: the cards load`);
   await page.waitForTimeout(800);
   const real = await page.evaluate(measure, 'loaded');
+  real.pageHeight = await page.evaluate(() => document.scrollingElement.scrollHeight);
   await shot(page, `${label}-loaded`);
   if (fit && !phone && !grown) {
     const answer = await page.evaluate(() => localStorage.getItem('sv_cal_grow'));
@@ -182,7 +183,7 @@ async function inApp(browser, origin, label, viewport, theme, zoom, fit, grown) 
   }
   expect(errors.length === 0, `${label}: no page errors (${errors.join(' | ')})`);
   await ctx.close();
-  return real;
+  return Object.assign(real, { grown });
 }
 
 // First paint, before the app's files run: the boot copy in the page shell.
@@ -190,6 +191,8 @@ async function bootPaint(browser, origin, label, viewport, theme, real, zoom) {
   const ctx = await browser.newContext({ serviceWorkers: 'block', viewport, colorScheme: theme });
   await ctx.addInitScript(t => { try { localStorage.setItem('syncview_theme', t); } catch (e) {} }, theme);
   await seedZoom(ctx, zoom);
+  // Where the Sheet fits the window, the size the cards took last time is on this computer.
+  if (real.grown) await ctx.addInitScript(g => { try { localStorage.setItem('sv_cal_grow', g); } catch (e) {} }, real.grown);
   const page = await ctx.newPage();
   await seedStaffGate(page);
   await routeBackend(page, origin, { noApp: true });
@@ -201,6 +204,10 @@ async function bootPaint(browser, origin, label, viewport, theme, real, zoom) {
   compare(`${label} toolbar and its items`, skel.toolbar || [], real.toolbar || []);
   compare(`${label} cards`, skel.cards || [], real.cards.slice(0, (skel.cards || []).length || real.cards.length));
   compare(`${label} first card rows`, skel.rows || [], real.rows);
+  if (real.grown && real.pageHeight <= viewport.height) {
+    const high = await page.evaluate(() => document.scrollingElement.scrollHeight);
+    expect(high <= viewport.height, `${label}: the first paint ends inside the window like the loaded Sheet (${high} of ${viewport.height})`);
+  }
   await ctx.close();
 }
 
@@ -224,9 +231,18 @@ async function bootPaint(browser, origin, label, viewport, theme, real, zoom) {
     await inApp(browser, origin, 'phone-light-smallest', { width: 390, height: 844 }, 'light', 'xs');
     // The Sheet-fit switch (sheet_fit_v1, 2026-10-31): its tighter spacing and its compact smallest size, whose
     // thumbnail gives up height in a short window, still match the loaded cards.
-    await inApp(browser, origin, 'desktop-light-fit', desk, 'light', null, true);
-    await inApp(browser, origin, 'desktop-light-fit-smallest', desk, 'light', 'xs', true);
-    await inApp(browser, origin, 'desktop-light-fit-smallest-short', { width: 1366, height: 635 }, 'light', 'xs', true);
+    // And the first paint stands where those cards stand, at every size of window and card.
+    for (const [label, size, zoom] of [
+      ['desktop-light-fit', desk, null],
+      ['desktop-light-fit-smallest', desk, 'xs'],
+      ['desktop-light-fit-smallest-short', { width: 1366, height: 635 }, 'xs'],
+      ['desktop-light-fit-wide', { width: 1920, height: 1080 }, null],
+      ['desktop-light-fit-laptop', { width: 1366, height: 768 }, 's'],
+      ['desktop-light-fit-short', { width: 1366, height: 650 }, null],
+    ]) {
+      const fitted = await inApp(browser, origin, label, size, 'light', zoom, true);
+      await bootPaint(browser, origin, 'first-paint-' + label, size, 'light', fitted, zoom);
+    }
     await inApp(browser, origin, 'phone-light-fit', { width: 390, height: 844 }, 'light', 'xs', true);
   } finally {
     await browser.close();

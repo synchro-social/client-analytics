@@ -1,4 +1,5 @@
 'use strict';
+require('./helpers/closed-browser');
 /*
  * n8n exit, PR 4: every staff Sample Review write and reorder goes
  * to the Supabase functions and NEVER to n8n, behind a fresh, bounded flag read.

@@ -1,4 +1,5 @@
 'use strict';
+require('../../../test/helpers/closed-browser');
 /* header-nav-no-active-tab-browser.js -- the staff top bar keeps one look on
  * every page. On a page that has no tab of its own in the bar (Messages opens
  * from the chat button), the bar used to fall back to its old style: every tab

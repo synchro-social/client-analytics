@@ -1,4 +1,5 @@
 'use strict';
+require('../../../test/helpers/closed-browser');
 /*
  * Thumbnail titles from the filming plan, in the browser (session Titlecard, 2026-10-23, OPEN_REPAIRS 481).
  *

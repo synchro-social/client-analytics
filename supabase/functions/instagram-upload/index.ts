@@ -23,6 +23,9 @@
 //   POST { action: "failed_cards" }                 { ok, cards: [{ client, id, name, date, nets }] }  for Today: every
 //                                                    client's cards whose post did not go out, with why; and
 //                                                    changed: [...], those with a newer change request whose post still goes out
+//                                                    loose: [...], posts made from a file that did not go out. A post
+//                                                    nobody ever answered for counts as one (_shared/posts-told.mjs)
+//   POST { action: "post_seen", side, id }           { ok }   "Done": that post without a card is not told again
 //   POST { action: "let_go", cardClient, cardId }   { ok, posts }           those posts go out as they are: not told again
 //   POST { action: "card_scheduled", side, id }      { ok, moved, why? }    that post's card: Approved parts to Scheduled
 //   POST { action: "card_unscheduled", side, id }    { ok, moved, why? }    that post was cancelled: those parts back to Approved
@@ -45,8 +48,9 @@ import {
   platformMismatch, publicRow, refreshCandidates,
 } from "./logic.mjs";
 import {
-  alreadyOut, alreadyOutBody, CARD_FIELDS, cardIsSample, cardPosts, cardRef, cardSlug, cardTries, CHANGED_FIELDS, changedCards, failedCards, FAILED_DAYS, letGo, moveBack, moveToScheduled, networksOf, noteMoved, SAMPLE_BODY,
+  alreadyOut, alreadyOutBody, CARD_FIELDS, cardIsSample, cardPosts, cardRef, cardSlug, cardTries, CHANGED_FIELDS, changedCards, failedCards, FAILED_DAYS, letGo, moveBack, moveToScheduled, networksOf, noteMoved, noteSeen, rowNets, SAMPLE_BODY,
 } from "../_shared/card-upload.mjs";
+import { looseFailed, LOOSE_DAYS, sayNoAnswer, unansweredFilter, worthAsking } from "../_shared/posts-told.mjs";
 import { createPost, findPost, wantsFind } from "../_shared/pfm-once.mjs";
 import { settleTiktokInTable } from "../_shared/tiktok-settle.mjs";
 import { refreshCandidates as tiktokCandidates } from "../_shared/tiktok-queue.mjs";
@@ -123,6 +127,29 @@ Deno.serve(withStaffPass(async (req) => {
     ]);
     if (past.error) throw past.error;
     return accountHealth(acct.ok ? acct.data : null, past.data || []);
+  };
+
+  // Asks about the posts whose hour has passed without an answer, a few at a time, and gives the rows back as they are now.
+  // Instagram's answers never come by themselves, and TikTok's can go missing.
+  const settled = async (rows: any[], side: string, now: number) => {
+    const due = rows.filter((r: any) => wantsFind(r, now) || worthAsking(r, now))
+      .sort((a: any, b: any) => (Date.parse(a.last_checked_at) || 0) - (Date.parse(b.last_checked_at) || 0)).slice(0, 5);
+    const fresh = new Map<string, any>();
+    await Promise.all(due.map(async (r: any) => { fresh.set(r.id, side === "tiktok" ? await settleTiktokInTable(db, r, ask).then((x) => x.row) : await refresh(r)); }));
+    return rows.map((r: any) => sayNoAnswer(fresh.get(r.id) || r, now));
+  };
+
+  // For Today: posts made from a file, which no card can speak for.
+  const looseOnes = async (now: number) => {
+    const from = new Date(now - LOOSE_DAYS * 86400000).toISOString();
+    const [ig, tk, profiles] = await Promise.all([
+      ...[["instagram_uploads", "options"], ["tiktok_uploads", "options_json"]].map(([table, key]) => db.from(table).select("*").is(`${key}->>card_id`, null)
+        .or(`scheduled_for.gte.${from},created_at.gte.${from}`).order("created_at", { ascending: false }).limit(500)),
+      db.from("client_profiles").select("slug,display_name").is("archived_at", null),
+    ]);
+    for (const r of [ig, tk, profiles]) if (r.error) throw r.error;
+    const [instagram, tiktok] = await Promise.all([settled(ig.data || [], "instagram", now), settled(tk.data || [], "tiktok", now)]);
+    return looseFailed({ instagram, tiktok }, profiles.data || [], rowNets, now);
   };
 
   // For Today: posts still to go out from cards on which a change was asked after the post was made (changedCards).
@@ -285,14 +312,17 @@ Deno.serve(withStaffPass(async (req) => {
       const waiting = [...new Set(rows.filter((r: any) => r.status === "scheduled" && !r.options?.network).map((r: any) => clean(r.account_id)))].slice(0, 3) as string[];
       const out = new Set<string>();
       await Promise.all(waiting.map(async (id) => { if ((await health(id)).state) out.add(id); }));
-      return json({ ok: true, cards: cardPosts(rows, tkRows, out) });
+      const said = (list: any[]) => list.map((r: any) => sayNoAnswer(r, now));
+      return json({ ok: true, cards: cardPosts(said(rows), said(tkRows), out) });
     }
 
     if (action === "failed_cards") {
       const now = Date.now(), since = new Date(now - CARD_POSTS_DAYS * 86400000).toISOString(), due = now - FAILED_DAYS * 86400000;
+      // Failed, or due and still without an answer, on any of the post's networks.
+      const parts = ["options->facebook", "options->networks->youtube", "options->networks->linkedin"];
       const QUEUES = [
-        ["instagram_uploads", "options", "status.eq.failed,options->facebook->>status.eq.failed,options->networks->youtube->>status.eq.failed,options->networks->linkedin->>status.eq.failed"],
-        ["tiktok_uploads", "options_json", "status.eq.failed"],
+        ["instagram_uploads", "options", ["status", ...parts.map((p) => p + "->>status")].map((s) => s + ".eq.failed").join(",") + "," + unansweredFilter(now, parts)],
+        ["tiktok_uploads", "options_json", "status.eq.failed," + unansweredFilter(now)],
       ];
       const failed = (await Promise.all(QUEUES.map(async ([table, key, which]) => {
         const { data, error } = await db.from(table).select("*").not(`${key}->>card_id`, "is", null).or(which)
@@ -300,10 +330,13 @@ Deno.serve(withStaffPass(async (req) => {
         if (error) throw error;
         return (data || []).filter((r: any) => Math.max(Date.parse(r.scheduled_for) || 0, Date.parse(r.created_at) || 0) > due);
       })));
-      // A list of its own: when it cannot be read, the failed posts are told all the same, and the page keeps what it knew.
-      const changed = await stillGoingOut(now).catch((e) => { console.error("still going out not read", e?.message || e); return undefined; });
+      // Two lists of their own: when one cannot be read, the failed posts are told all the same, and the page keeps what it knew.
+      const [changed, loose] = await Promise.all([
+        stillGoingOut(now).catch((e) => { console.error("still going out not read", e?.message || e); return undefined; }),
+        looseOnes(now).catch((e) => { console.error("posts without a card not read", e?.message || e); return undefined; }),
+      ]);
       const ids = [...new Set(failed.flatMap((rows, i) => rows.map((r: any) => clean(r[QUEUES[i][1]].card_id))))].slice(0, 200);
-      if (!ids.length) return json({ ok: true, cards: [], changed });
+      if (!ids.length) return json({ ok: true, cards: [], changed, loose });
       // Every try from those cards: one that went out after the failed one ends it.
       const [cards, ...tries] = await Promise.all([
         db.from("calendar_posts").select("client,id,name,status,scheduled_date").in("id", ids),
@@ -311,14 +344,17 @@ Deno.serve(withStaffPass(async (req) => {
       ]);
       for (const r of [cards, ...tries]) if (r.error) throw r.error;
       // "Failed" on a post whose answer got lost is not known yet: it is asked for first, as the Calendar does.
-      const fresh = new Map<string, any>(), lost = (list: any[]) => list.filter((r: any) => wantsFind(r, now)).slice(0, 5);
-      const [ig, tk] = tries.map((r) => r.data || []);
-      await Promise.all([
-        ...lost(ig).map(async (r: any) => { fresh.set(r.id, await refresh(r)); }),
-        ...lost(tk).map(async (r: any) => { fresh.set(r.id, await settleTiktokInTable(db, r, ask).then((x) => x.row)); }),
-      ]);
-      const settled = (rows: any[]) => rows.map((r: any) => fresh.get(r.id) || r);
-      return json({ ok: true, cards: failedCards(settled(ig), settled(tk), cards.data || [], now), changed });
+      const [ig, tk] = await Promise.all(tries.map((r, i) => settled(r.data || [], i ? "tiktok" : "instagram", now)));
+      return json({ ok: true, cards: failedCards(ig, tk, cards.data || [], now), changed, loose });
+    }
+
+    if (action === "post_seen") {
+      const id = clean(body.id), table = body.side === "tiktok" ? "tiktok_uploads" : "instagram_uploads";
+      if (!id) return json({ ok: false, error: "id required" }, 400);
+      const { data: row, error } = await db.from(table).select("*").eq("id", id).maybeSingle();
+      if (error) throw error;
+      if (!row) return json({ ok: false, error: "not found" }, 404);
+      return json({ ok: await noteSeen(db, row, Date.now()) });
     }
 
     if (action === "let_go") {

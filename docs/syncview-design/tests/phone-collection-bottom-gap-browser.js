@@ -1,4 +1,5 @@
 'use strict';
+require('../../../test/helpers/closed-browser');
 // The phone picture grid (Calendar and Samples, staff, 390 wide) fills the
 // screen down to its bottom edge (the "Review posts" bar went with the team's Review tab, OPEN_REPAIRS 884). Before this fix the grid measured
 // its distance from the top of the page once, when it first appeared and the

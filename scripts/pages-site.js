@@ -183,8 +183,8 @@ function splitStyle(siteDir) {
 
 // Pages whose own .js and .css links get ?v=<content hash> in the built site, so a browser that
 // cached the old file (Cloudflare lets browsers keep .js and .css for 4 hours) picks up a publish
-// at once. Found on /team, 2026-12-11. The repository copy keeps the plain links.
-const STAMPED_PAGES = ['team/index.html'];
+// at once. Found on /team, 2026-12-11, and again on /hub, 2026-12-26 (also /start). The repository copy keeps the plain links.
+const STAMPED_PAGES = ['team/index.html', 'hub/index.html', 'start/index.html'];
 function stampAssets(pageFile, siteDir) {
   const html = fs.readFileSync(pageFile, 'utf8');
   const out = html.replace(/(\s(?:src|href)=")(\/[A-Za-z0-9_\/-]+\.(?:js|css))(")/g, (m, a, url, z) => {

@@ -1,4 +1,5 @@
 'use strict';
+require('../../../test/helpers/closed-browser');
 /* Tokened client Calendar review, with every external request intercepted.
  * Exercise visible actions against a fictional row; never contact a backend. */
 const assert = require('node:assert/strict');

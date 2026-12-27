@@ -1,4 +1,5 @@
 'use strict';
+require('./helpers/closed-browser');
 /*
  * Saves and frequent reads ask the browser's permission question once, and no read shows an old answer
  * (docs/ops/repairs/2026-12-23-calls-ask-permission-once.md).
@@ -52,6 +53,7 @@ const ONCE = [
   ['188-review-stage-switch.js.part', 'const resp = await svFetchRetryOnce(url, {', 'rest'],
   ['199-card-history.js.part', "fetch(url, { method: 'GET', headers: _syncviewEfHeaders({ Accept: 'application/json' }, CAPTION_GENERATE_EF_URL)", 'caption-generate'],
   ['260-production-refresh-boot.js.part', "encodeURIComponent(PROD_RT_FLAG_KEY) + '&limit=1';\n                const response = await fetch(url, {", 'rest'],
+  ['300-tiktok-upload.js.part', "encodeURIComponent(TIKTOK_UPLOAD_SOURCE_FLAG_KEY) + '&limit=1';\n            const resp = await fetch(url, {", 'rest'],
   ['326-core-messages-inbox.js.part', "fetch(listUrl, { method: 'GET',", 'production-comments']
 ];
 const KEPT_YES = ['production-write', 'production-comments', 'trial-reels', 'trial-request', 'thumbnail-folder-resolve',

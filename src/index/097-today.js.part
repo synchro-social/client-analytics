@@ -15,7 +15,7 @@ import { _calDayWords, notifyClientOpen } from './160-calendar-organize-ui.js';
 import { svRsFlagsReady, svTrialReelsOn, svTrialVersionsV2On } from './188-review-stage-switch.js';
 import { _trlBotFixes, _trlInherits, _trlPartWord, svTrialListSharedMany } from './189-trial-reels-card.js';
 import { _calSmmMediaGap } from './190-calendar-approval-comments.js';
-import { svCardPostRetry, svCardPostSchedule, svCardsNotOut, svNotOutWords, svPostStillGoes } from './198-card-posts.js';
+import { svCardPostRetry, svCardPostSchedule, svCardsNotOut, svNotOutWords, svPostSeen, svPostShowFailed, svPostStillGoes } from './198-card-posts.js';
     /* TODAY (owner design 2026-09-27, session Compass).
      *
      * One summary page per person: what is waiting on YOU right now, pulled
@@ -203,6 +203,13 @@ import { svCardPostRetry, svCardPostSchedule, svCardsNotOut, svNotOutWords, svPo
         }
         return _tdyClientRows;
     }
+    /* The clients who left and the test clients, as svClientKey keys, for the pages that count or list everyone.
+       null when it cannot be read: then nobody is called former. */
+    function svFormerClients() {
+        return _tdyClients().then(rows => new Set((Array.isArray(rows) ? rows : [])
+            .filter(c => c && (c.active === false || (c.kind && c.kind !== 'client')))
+            .flatMap(c => [svClientKey(c.slug), svClientKey(c.display_name)]).filter(Boolean)), () => null);
+    }
     /* Boot hands over the Clients Info load so Today, which mounts before
        it, can wait for it instead of reporting "could not read". */
     function tdySetClientsInfoReady(p) {
@@ -275,17 +282,20 @@ import { svCardPostRetry, svCardPostSchedule, svCardsNotOut, svNotOutWords, svPo
     /* The current Clients Info clients this person may see: their own roster
        clients, or every one for an admin who is not on the roster (see
        098-smm-clients). */
+    /* Everything the page takes from the client list, as one text: the same
+       text twice means the same page. */
+    const _tdySeenKey = v => v.mode + ':' + [...v.keys].sort().join('|');
     async function _tdyVisibleClients(me, rows) {
         const isAdmin = me.role === 'admin';
         const [current, managers] = await Promise.all([_tdyCurrent(rows, true), _tdyRoster()]);
         // An admin can always fall back to every client; an SMM cannot guess.
         if (!managers && !isAdmin) throw new Error('roster');
         const entry = managers ? await _tdyRosterEntry(me, managers) : null;
-        if (svScopeMode(isAdmin, !!entry) === 'all') return { keys: new Set(current.keys()), notListed: false, provisional: current.provisional ? [...current.keys()] : null, mode: 'all', own: [], also: [], cover: [], ownTest: new Set(), entry: null };
+        if (svScopeMode(isAdmin, !!entry) === 'all') return { keys: new Set(current.keys()), notListed: false, provisional: !!current.provisional, mode: 'all', own: [], also: [], cover: [], ownTest: new Set(), entry: null };
         // The test clients the person's own roster row lists (rule 4's
         // exception): theirs only, never anyone else's, never "all".
         const ownTest = svOwnTestClients(entry, rows, current.basis);
-        const provisional = current.provisional ? [...current.keys(), ...ownTest.keys()] : null;
+        const provisional = !!current.provisional;
         const also = managers ? svAlsoSeesNames(_tdyAlsoSees, managers, me.id) : [];
         const mine = svSmmCurrentClients(entry, current, also, ownTest);
         // Which of them are the person's own (the roster) and which they only
@@ -426,7 +436,7 @@ import { svCardPostRetry, svCardPostSchedule, svCardsNotOut, svNotOutWords, svPo
             };
             const chips = list => list.map(bySlug).filter(Boolean).sort((a, b) => a.name.localeCompare(b.name));
             const mineClients = { mode: visible.mode, own: chips(visible.own), also: chips(visible.also), cover: visible.cover.map(g => ({ away: g.away, until: g.until, list: chips(g.names) })) };
-            return { trials, names, mine: mineClients, notListed: visible.notListed, provisional: visible.provisional, clientRows: visible.provisional ? clients : null, rosterEntry: visible.provisional ? visible.entry : null, open: openIn, upload, waits: Object.assign({}, pastWaits, waits), undated, past, done: done.filter(r => child(r) && inScope(r)), posts: posts.filter(inScope), capTweaks: (capTweaks || []).filter(inScope), scope: [...scope] };
+            return { trials, names, mine: mineClients, notListed: visible.notListed, provisional: visible.provisional ? _tdySeenKey(visible) : null, clientRows: visible.provisional ? clients : null, open: openIn, upload, waits: Object.assign({}, pastWaits, waits), undated, past, done: done.filter(r => child(r) && inScope(r)), posts: posts.filter(inScope), capTweaks: (capTweaks || []).filter(inScope), scope: [...scope] };
         }
         // Editors: their own queue, read alongside the clients and parents.
         const mine = 'assignee_id=eq.' + encodeURIComponent(me.id);
@@ -667,6 +677,7 @@ import { svCardPostRetry, svCardPostSchedule, svCardsNotOut, svNotOutWords, svPo
     }
     /* DIDN'T GO OUT (Sidney, 24 Dec 2026): a post made from a card that some network did not take. Before, only that card
        on the Sheet and the Post page's queue said so. First of the rings, and there only while there is one.
+       Since 26 Dec it also has posts made from a file, which have no card (loose), and posts nobody ever answered for.
        It comes from the posting service, not from the tables, so it is asked for on its own while Today is open: the page
        never waits for it, and when it does not answer, what was known stays.
        STILL GOING OUT (Sidney, 25 Dec 2026) comes the same way and goes before it: changes were asked on a card, most
@@ -704,8 +715,9 @@ import { svCardPostRetry, svCardPostSchedule, svCardsNotOut, svNotOutWords, svPo
     }
     function _tdyFailedRow(f, d) {
         const name = d.names[f.client] || f.client || '', s = svNotOutWords(f.nets), arg = _calEscAttr(JSON.stringify(String(f.client))) + ',' + _calEscAttr(JSON.stringify(String(f.id)));
+        const btn = (act, word) => `<button type="button" class="tdy-b" aria-label="${_calEscAttr(word + ': ' + (f.name || 'Untitled post') + ', ' + name)}" onclick="_tdyGoAct(event,'${act}',${arg})">${word}</button>`;
         return `<div class="tdy-rw" data-k="f:${_calEscAttr(f.client + '|' + f.id)}">${_tdyAvatar(f.client, name)}<div class="tdy-who"><div class="tdy-tt">${_calEsc(f.name || 'Untitled post')}</div><div class="tdy-cn">${_calEsc(name)} <span class="tdy-dp red">${_calEsc([s.nets, s.when].filter(Boolean).join(', '))}</span></div>${s.why ? `<div class="tdy-cn tdy-tw-note" data-tip="${_calEscAttr(s.why)}">${_calEsc(s.why)}</div>` : ''}</div>`
-            + `<div class="tdy-pair"><button type="button" class="tdy-b" aria-label="Open card in Calendar" onclick="_tdyGoAct(event,'open',${arg})">${_tdyIco('calendar')}Open card</button><button type="button" class="tdy-b" aria-label="${_calEscAttr('Try again: ' + (f.name || 'Untitled post') + ', ' + name)}" onclick="_tdyGoAct(event,'again',${arg})">Try again</button></div></div>`;
+            + `<div class="tdy-pair">${f.loose ? btn('show', 'See it') + btn('seen', 'Done') : `<button type="button" class="tdy-b" aria-label="Open card in Calendar" onclick="_tdyGoAct(event,'open',${arg})">${_tdyIco('calendar')}Open card</button><button type="button" class="tdy-b" aria-label="${_calEscAttr('Try again: ' + (f.name || 'Untitled post') + ', ' + name)}" onclick="_tdyGoAct(event,'again',${arg})">Try again</button>`}</div></div>`;
     }
     const _tdyFailedFor = (d, p) => _tdyFailed(d).find(f => f.id === p.id && f.client === p.client);
     /* The change requests still open on one part of a card: the newest one's
@@ -951,6 +963,11 @@ import { svCardPostRetry, svCardPostSchedule, svCardsNotOut, svNotOutWords, svPo
             if (still) svPostStillGoes(still, act === 'letgo', () => { _tdyNotOut.at = 0; _tdyNotOutRead(_tdyIdentity()); });
             return;
         }
+        if (act === 'show') { if (failed) svPostShowFailed(name, failed.nets[0]); return; }
+        if (act === 'seen') {
+            if (failed) svPostSeen(failed.side, id).then(ok => { if (ok) { _tdyNotOut.at = 0; _tdyNotOutRead(_tdyIdentity()); } });
+            return;
+        }
         if (act === 'again') { if (failed) svCardPostRetry(name, id, failed.nets[0]); return; }
         if (act === 'remind') { notifyClientOpen('calendar', { client: name, card: id }); return; }
         if (act === 'schedule' && globalThis.svPhoneNew?.()) { svCardPostSchedule(name, id); return; }
@@ -997,7 +1014,7 @@ import { svCardPostRetry, svCardPostSchedule, svCardsNotOut, svNotOutWords, svPo
         const on = jobs.find(j => j.key === tdyState.job && j.rows.length) || jobs.find(j => j.rows.length) || jobs[0];
         const rings = jobs.map(j => {
             const n = j.rows.length;
-            return `<button type="button" class="tdy-rg ${j === on ? 'on' : ''}" aria-pressed="${j === on}" aria-label="${_calEscAttr(j.label + ': ' + n)}" data-tdy-key="job-${j.key}" onclick="_tdySetJob(${_calEscAttr(JSON.stringify(j.key))})"><span class="tdy-ring ${n ? '' : 'full'}"><b>${n || ''}</b></span><span>${_calEsc(j.label)}</span></button>`;
+            return `<button type="button" class="tdy-rg ${j === on ? 'on' : ''}" aria-pressed="${j === on}" aria-label="${_calEscAttr(j.label + ': ' + n)}" data-tdy-key="job-${j.key}"${n ? '' : ' disabled'} onclick="_tdySetJob(${_calEscAttr(JSON.stringify(j.key))})"><span class="tdy-ring ${n ? '' : 'full'}"><b>${n || ''}</b></span><span>${_calEsc(j.label)}</span></button>`;
         }).join('');
         const body = `<div class="tdy-ls">${on.rows.slice(0, 12).map(x => _tdySmmRow(x, d)).join('')}${on.rows.length > 12 ? `<div class="tdy-more">${on.rows.length - 12} more in SyncLinear and Calendar</div>` : ''}</div>`;
         return head + scope + `<p class="tdy-big">${me.first ? _calEsc(me.first) + ', ' : ''}${left} to clear.</p>` + _tdyClientsHtml(d) + `<div class="tdy-rings" role="group" aria-label="What is waiting">${rings}</div>` + body + _tdyTrail(today, d.names);
@@ -1315,7 +1332,7 @@ import { svCardPostRetry, svCardPostSchedule, svCardsNotOut, svNotOutWords, svPo
             if (tdyState.data && tdyState.who === who && !data.notOut) data.notOut = tdyState.data.notOut;
             tdyState.data = data; tdyState.who = who; tdyState.day = day; tdyState.error = ''; tdyState.freshAt = Date.now();
             _tdyCacheWrite(who, data);
-            if (data.provisional) _tdyRecheckClients(who, data);
+            if (data.provisional) _tdyRecheckClients(me, who, data);
             // Started on hover while Today is already open: show it now.
             if (document.getElementById('tdyRoot')) _tdyPaint();
             return data;
@@ -1326,15 +1343,18 @@ import { svCardPostRetry, svCardPostSchedule, svCardsNotOut, svNotOutWords, svPo
         return p;
     }
     /* An answer built on the clients-table stand-in (see _tdyCurrent): once
-       Clients Info lands, compare. Same current clients: nothing to do.
-       Different: read again (on screen now) or let the next opening read. */
-    function _tdyRecheckClients(who, data) {
+       Clients Info lands, work out this person's clients again from it. The
+       same clients: nothing to do. Different: read again (on screen now) or
+       let the next opening read. It compares what this person sees, not the
+       two whole lists: Clients Info keeps some stopped clients, so the whole
+       lists always differ and everyone's Today read all its data twice. */
+    function _tdyRecheckClients(me, who, data) {
         if (!_tdyClientsInfo) return;
-        _tdyClientsInfo.then(() => {
-            if (tdyState.data !== data || tdyState.who !== who) return;
-            const cur = svCurrentClients(undefined, data.clientRows);
-            const real = cur.size ? [...cur.keys(), ...svOwnTestClients(data.rosterEntry, data.clientRows).keys()].sort().join('|') : '';
-            if (!real || real === [...data.provisional].sort().join('|')) return;
+        const stale = () => tdyState.data !== data || tdyState.who !== who;
+        _tdyClientsInfo.then(async () => {
+            if (stale()) return;
+            const same = await _tdyVisibleClients(me, data.clientRows).then(v => _tdySeenKey(v) === data.provisional, () => false);
+            if (same || stale()) return;
             tdyState.freshAt = 0;
             if (document.getElementById('tdyRoot')) mountTodayView(true);
         }, () => {});
@@ -1476,6 +1496,6 @@ import { svCardPostRetry, svCardPostSchedule, svCardsNotOut, svNotOutWords, svPo
         mountTodayView
     });
 export {
-  _tdyPurgeSensitiveState, _tdyTeardown, mountTodayView, renderTodayView, svCalmHtml, svCalmNode, svCalmSet, svClientRunBy, svCoverLabel,
+  _tdyPurgeSensitiveState, _tdyTeardown, mountTodayView, renderTodayView, svCalmHtml, svCalmNode, svCalmSet, svClientRunBy, svCoverLabel, svFormerClients,
   tdyMyClientNames, tdySetClientsInfoReady, _tdyAsked, _tdyBand, _tdyEditorQueue, _tdyGoAct, _tdyGoList, _tdyIdentity, _tdyIn, _tdyJobs, _tdyRest, _tdySkip, _tdyTimeOf, _tdyToday, tdyState, _tdyWho, tdyRosterChanged
 };

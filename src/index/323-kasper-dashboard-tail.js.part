@@ -1,7 +1,7 @@
 import { svLayerOpen, svLayerRelease } from './041-core-layers.js';
 import { _msgInboxLive, _msgMountEmbedded, _msgOnFallback } from './326-core-messages-inbox.js';
 import { svRsKasperOn } from './188-review-stage-switch.js';
-import { _writeUiTrackSave } from './120-calendar-flags-write-repair.js';
+import { _writeUiPrincipalKey, _writeUiTrackSave } from './120-calendar-flags-write-repair.js';
 import { showToast, svArea, svAreaApi, svBusyHtml } from './040-shared-briefs.js';
 import {
   CAL_SUPABASE_URL, _ptoAdminState, _syncviewStaffCan, _syncviewStaffIdentityForHeaders,
@@ -10,7 +10,7 @@ import {
 import { _ptoEnabled, _ptoLoadAdmin } from './110-time-off.js';
 import { _calComponentsFor } from './120-calendar-flags-write-repair.js';
 import { _calCommentsFor, _calMsgAudience, _calMsgIsTweak, _calSetCommentsFor } from './130-calendar-model-cache.js';
-import { _calEsc, _calEscAttr } from './131-core-html.js';
+import { _calEsc, _calEscAttr, _svDraftClear, _svDraftNoteHtml, _svDraftRead, _svDraftSave } from './131-core-html.js';
 import { _svLoadingSkeletonHtml, _svWait } from './133-core-loading-skeletons.js';
 import { _calDeriveThumb } from './160-calendar-organize-ui.js';
 import {
@@ -19,9 +19,12 @@ import {
 } from './180-calendar-native-post-media.js';
 import { _calFmtCommentTime, _calLatestMsgAt, _calLatestMsgCreatedAt, _calMintCommentId, _calNoteAuthorName } from './190-calendar-approval-comments.js';
 import { _sxrKasperLoadQueue, _sxrKasperState } from './290-samples-writes-review.js';
-import { CA_RECENT_KEY, _kasperPersistPost, _kasperSamplesEnabled, _kasperState } from './305-core-kasper-shared.js';
+import { CA_RECENT_KEY, _kasperAddressClient, _kasperPersistPost, _kasperSamplesEnabled, _kasperState } from './305-core-kasper-shared.js';
 import { _ccEnsureIdentity, _kasperFallbackToReviewNow, _kasperUpdateReplyCount } from './321-kasper-dashboard-replies.js';
+import { currentNav } from './065-core-nav-intake-state.js';
 import { navTo } from './092-core-submit-form-navigation.js';
+import { svFormerClients } from './097-today.js';
+import { svClientKey } from './098-smm-clients.js';
 import { _cbPurge, _cbSync, _cnRender } from './324-client-onboarding-panel.js';
 import { _svClientHue, _svClientInitials, svRosterChanged } from './095-shared-client.js';
 import { _kasperLoadReview, _kasperReviewInFlight } from './330-kasper-review-history.js';
@@ -316,6 +319,7 @@ import { _kasperLoadReview, _kasperReviewInFlight } from './330-kasper-review-hi
     const CA_FIELD_LABELS = Object.fromEntries(CA_GROUPS.concat([CA_RESEARCH]).flatMap(g => g.fields));
     const CA_SEARCH_SHOWN = 8;
     const _caFresh = () => ({
+        former: null,   // svFormerClients(): who left, and the test clients
         rows: [], authority: null, loaded: false, loading: false, error: null, search: '', selected: '', showArchived: false, edit: null,
         searchOpen: false, active: 0, listOpen: false, folds: {},
         managers: null, assignments: {}, managersError: null, managersLoading: false, picker: false, pickerBusy: false, pickersBusy: {}, mgrMaybe: {},
@@ -411,9 +415,35 @@ import { _kasperLoadReview, _kasperReviewInFlight } from './330-kasper-review-hi
     const _caPhone = () => !!(window.matchMedia && window.matchMedia('(max-width: 767px)').matches);
 
     // ---- Page frame ----
+    /* A client's profile has its own address, /kasper/clients/<client>, so a refresh opens it again, a link to it can be
+       sent, and Back goes to the client before. Opening a client writes the address; an address opens its client. */
+    function _caShowAddress(push) {
+        if (_kasperAddressClient() === _caState.selected) return;
+        try { history[push ? 'pushState' : 'replaceState']({ nav: 'kasper' }, '', '/' + svRoute.search() + '#kasper/clients' + (_caState.selected ? '/' + _caState.selected : '')); } catch (e) {}
+    }
+    function _caFollowAddress() {
+        const want = _kasperState.wantClient;
+        _kasperState.wantClient = null;
+        if (want != null && want !== _caState.selected) {
+            // What was typed for the client left behind is kept as after a refresh (_caEditKeep).
+            if (!_caState.edit || !_caState.edit.saving) _caState.edit = null;
+            _caState.history = null; _caState.historyOpen = false; _caState.picker = false; _caState.handOpen = false;
+            _caState.selected = want;
+            if (want && _caState.loaded) { _caRememberOpened(want); _caReopenTyped(); }
+        }
+        _caShowAddress(false);
+    }
+    // Changes typed here before a refresh or a closed tab come back, open, with the saved values around them.
+    function _caReopenTyped() {
+        const row = _caState.selected && !_caState.edit ? (_caState.rows || []).find(r => r.slug === _caState.selected) : null;
+        if (!row || row.archived_at || !_svDraftRead(..._caDraftKey(row.slug))) return false;
+        _caEditStart(row.slug);
+        return true;
+    }
     function _caRender() {
         const el = document.getElementById('kasperContent');
         if (!el) return;
+        _caFollowAddress();
         el.innerHTML = `<div class="cc-wrap ca-wrap">
             <div class="ca-head" id="caHead">
                 <h2 class="cc-title">Clients</h2>
@@ -450,6 +480,7 @@ import { _kasperLoadReview, _kasperReviewInFlight } from './330-kasper-review-hi
             || _syncviewStaffIdentitySignature(_syncviewStaffIdentityForHeaders()) !== _syncviewStaffIdentitySignature(ident);
         try {
             ident = await _ccEnsureIdentity();
+            const former = svFormerClients().then(set => { if (generation === _caGeneration) _caState.former = set; });
             const resp = await fetch(CA_READ_URL, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json', 'X-Syncview-Key': ident.key },
@@ -461,8 +492,20 @@ import { _kasperLoadReview, _kasperReviewInFlight } from './330-kasper-review-hi
             if (resp.status === 401) throw new Error('This needs an Admin sign-in.');
             if (!resp.ok || !json || !json.ok) throw new Error('Could not load clients (' + ((json && json.error) || ('HTTP ' + resp.status)) + ').');
             _caState.rows = Array.isArray(json.clients) ? json.clients : [];
+            // Who left is a second question to the server. The profiles never wait long for it: a late answer is painted
+            // when it comes, on the landing and the open list only, never under an open client.
+            const inTime = await Promise.race([former.then(() => true), new Promise(done => setTimeout(done, 800, false))]);
+            if (stale()) return;
+            if (!inTime) former.then(() => {
+                if (stale() || currentNav !== 'kasper' || _kasperState.tab !== 'clients') return;
+                if (_caState.listOpen) _caPaintList();
+                if (!_caState.selected) _caPaintLandingCount();
+            });
             _caState.authority = json.authority || null;
             _caState.loaded = true;
+            // The address of a client that is not here (a typing mistake, one removed since) shows the landing.
+            if (_caState.selected && !_caState.rows.some(r => r.slug === _caState.selected)) _caState.selected = '';
+            if (currentNav === 'kasper' && _kasperState.tab === 'clients') { _caShowAddress(false); if (_caState.selected && !background) { _caRememberOpened(_caState.selected); _caReopenTyped(); } }
         } catch (e) {
             if (!stale()) _caState.error = e && e.message ? e.message : String(e);
         } finally {
@@ -553,6 +596,8 @@ import { _kasperLoadReview, _kasperReviewInFlight } from './330-kasper-review-hi
         try { localStorage.setItem(CA_RECENT_KEY, JSON.stringify(out)); } catch (e) {}
     }
     const _caName = r => String(r.display_name || r.slug || '');
+    // The count and the top of the list are today's clients; the ones who left, and the test clients, come after them.
+    const _caIsFormer = r => !!(_caState.former && [r.slug, r.display_name].some(v => _caState.former.has(svClientKey(v))));
     const _caByName = (a, b) => _caName(a).localeCompare(_caName(b), undefined, { sensitivity: 'base' });
     // Matches on name, handle and email. The clients this person opened most
     // recently come first; the rest follow alphabetically.
@@ -681,22 +726,32 @@ import { _kasperLoadReview, _kasperReviewInFlight } from './330-kasper-review-hi
         if (!drop) return;
         drop.hidden = !_caState.listOpen;
         if (!_caState.listOpen) { drop.innerHTML = ''; return; }
+        _caPlaceList();
         const all = _caState.rows || [];
         const archived = all.filter(r => r.archived_at).length;
-        const rows = all.filter(r => _caState.showArchived || !r.archived_at).slice().sort(_caByName);
+        const shown = all.filter(r => _caState.showArchived || !r.archived_at).slice().sort(_caByName);
+        const rows = shown.filter(r => !_caIsFormer(r)), former = shown.filter(_caIsFormer);
         const mgrName = r => { const m = _caManager(r.slug); return m ? m.name : ''; };
         drop.innerHTML = `<div class="ca-drop-head"><span>${rows.length} client${rows.length === 1 ? '' : 's'}</span>
                 ${archived ? `<button type="button" class="ca-link" onclick="_caToggleArchived()">${_caState.showArchived ? 'Hide' : 'Show'} ${archived} archived</button>` : ''}
                 <button type="button" class="ca-iconbtn" onclick="_caCloseList()" aria-label="Close the list">${CA_ICONS.x}</button></div>
-            <ul class="ca-list">${rows.map(r => `<li><button type="button" class="ca-row${r.slug === _caState.selected ? ' is-active' : ''}${r.archived_at ? ' is-archived' : ''}" data-ca-slug="${_calEscAttr(r.slug)}" onclick="_caSelect('${_calEscAttr(r.slug)}')">
+            <ul class="ca-list">${[...rows, ...former].map((r, i) => `${former.length && i === rows.length ? `<li class="ca-former">Not current: ${former.length} former or test</li>` : ''}<li><button type="button" class="ca-row${r.slug === _caState.selected ? ' is-active' : ''}${r.archived_at ? ' is-archived' : ''}" data-ca-slug="${_calEscAttr(r.slug)}" onclick="_caSelect('${_calEscAttr(r.slug)}')">
                 ${_caAvatar(_caName(r))}<span class="ca-row-text"><span class="ca-row-name">${_calEsc(_caName(r))}</span><span class="ca-row-sub">${_calEsc(mgrName(r) || r.instagram_handle || r.email || 'No handle or email yet')}</span></span>
             </button></li>`).join('') || '<li class="ca-none">No clients yet.</li>'}</ul>`;
+    }
+    // The list opens under its own button, as far as the page has room.
+    function _caPlaceList() {
+        const drop = document.getElementById('caDrop'), btn = document.getElementById('caAllBtn'), head = document.getElementById('caHead');
+        if (!drop || drop.hidden || !btn || !head) return;
+        const middle = btn.offsetLeft + btn.offsetWidth / 2 - drop.offsetWidth / 2;
+        drop.style.left = Math.max(0, Math.min(middle, head.clientWidth - drop.offsetWidth)) + 'px';
     }
     // One listener for the whole tab: a click outside closes the search and the list.
     let _caOutsideBound = false;
     function _caBindOutside() {
         if (_caOutsideBound) return;
         _caOutsideBound = true;
+        window.addEventListener('resize', _caPlaceList);
         document.addEventListener('click', e => {
             const t = e.target;
             // A click that redrew its own panel (Show archived, a manager) has
@@ -715,7 +770,7 @@ import { _kasperLoadReview, _kasperReviewInFlight } from './330-kasper-review-hi
 
     function _caSelect(slug) {
         if (_caState.edit && _caState.edit.slug !== slug && _caEditDirty() && !confirm('Discard your unsaved changes to this client?')) return;
-        if (_caState.edit && _caState.edit.slug !== slug) _caState.edit = null;
+        if (_caState.edit && _caState.edit.slug !== slug) { if (!_caState.edit.saving) _svDraftClear(..._caDraftKey(_caState.edit.slug)); _caState.edit = null; }
         if (slug !== _caState.selected) { _caState.history = null; _caState.historyOpen = false; _caState.picker = false; }
         if (slug) _caState.from = _caState.listOpen ? { at: window.scrollY } : null;
         _caState.selected = slug || '';
@@ -728,7 +783,8 @@ import { _kasperLoadReview, _kasperReviewInFlight } from './330-kasper-review-hi
         if (input) { input.value = ''; input.blur(); }
         _caPaintSearch();
         _caPaintList();
-        _caPaint();
+        _caShowAddress(true);
+        if (!_caReopenTyped()) _caPaint();
         if (slug) { try { document.getElementById('caHead')?.scrollIntoView({ block: 'start' }); } catch (e) {} }
     }
 
@@ -1010,9 +1066,51 @@ import { _kasperLoadReview, _kasperReviewInFlight } from './330-kasper-review-hi
         return out;
     }
     function _caEditDirty() { return Object.keys(_caEditChanges()).length > 0; }
+    /* What is typed and not saved is kept in this browser, per client and person, until it is saved or discarded: a
+       refresh used to lose all of it without a word. Each field remembers the saved value it started from, so a
+       restored one that somebody else changed since is marked, never quietly put back over their change. */
+    const _caDraftKey = slug => ['client', slug, _writeUiPrincipalKey(), 'profile'];
+    function _caEditKeep() {
+        const ed = _caState.edit, r = _caEditRow();
+        if (!ed || !r) return;
+        const kept = {};
+        for (const [k, v] of Object.entries(_caEditChanges())) {
+            if (!(k in ed.was)) ed.was[k] = _caFieldValue(r, k);
+            kept[k] = { v, was: ed.was[k] };
+        }
+        if (Object.keys(kept).length) _svDraftSave(..._caDraftKey(ed.slug), JSON.stringify(kept));
+        else _svDraftClear(..._caDraftKey(ed.slug));
+    }
+    function _caEditRestore(ed, r) {
+        const held = r && _svDraftRead(..._caDraftKey(ed.slug));
+        if (!held) return;
+        let kept = {};
+        try { kept = JSON.parse(held.text) || {}; } catch (e) {}
+        const known = new Set([...CA_GROUPS.flatMap(g => g.fields), ...CA_RESEARCH.fields].map(f => f[0]));
+        const moved = [];
+        for (const [k, d] of Object.entries(kept)) {
+            const now = _caFieldValue(r, k);
+            if (!known.has(k) || !d || typeof d.v !== 'string' || d.v.trim() === now.trim()) continue;
+            ed.draft[k] = d.v;
+            ed.was[k] = String(d.was == null ? '' : d.was);
+            if (ed.was[k].trim() !== now.trim()) moved.push(k);
+        }
+        if (!Object.keys(ed.draft).length) { _svDraftClear(..._caDraftKey(ed.slug)); return; }
+        ed.restored = moved.length
+            ? `(someone changed ${moved.map(k => CA_FIELD_LABELS[k] || k).join(', ')} since, so check before you save)` : ' ';
+        if (moved.length) ed.conflictFields = moved;
+    }
+    function _caEditDiscard() {
+        const ed = _caState.edit;
+        if (!ed || ed.saving) return;
+        _svDraftClear(..._caDraftKey(ed.slug));
+        _caState.edit = null;
+        _caPaint();
+    }
     function _caEditStart(slug) {
         if (!_syncviewStaffCan('clients-admin')) return;
-        _caState.edit = { slug, draft: {}, saving: false, message: '', messageKind: '', conflictFields: null };
+        _caState.edit = { slug, draft: {}, was: {}, restored: '', saving: false, message: '', messageKind: '', conflictFields: null };
+        _caEditRestore(_caState.edit, _caEditRow());
         _caState.picker = false;
         _caPaint();
         const first = document.querySelector('#caDetail .ca-input');
@@ -1022,6 +1120,7 @@ import { _kasperLoadReview, _kasperReviewInFlight } from './330-kasper-review-hi
         const ed = _caState.edit;
         if (!ed || !el) return;
         ed.draft[el.getAttribute('data-ca-field')] = el.value;
+        _caEditKeep();
     }
     function _caEditSwitch(el) {
         const ed = _caState.edit;
@@ -1031,11 +1130,11 @@ import { _kasperLoadReview, _kasperReviewInFlight } from './330-kasper-review-hi
         const lbl = el.querySelector('.ca-switch-label');
         if (lbl) lbl.textContent = on ? 'On' : 'Off';
         ed.draft[el.getAttribute('data-ca-field')] = on ? 'true' : '';
+        _caEditKeep();
     }
     function _caEditCancel() {
         if (_caEditDirty() && !confirm('Discard your unsaved changes?')) return;
-        _caState.edit = null;
-        _caPaint();
+        _caEditDiscard();
     }
     function _caEditSay(message, kind) {
         if (!_caState.edit) return;
@@ -1067,6 +1166,9 @@ import { _kasperLoadReview, _kasperReviewInFlight } from './330-kasper-review-hi
         if (near && ed.maybe && !(await _caEditLook(ed, r, saved, tell))) return;
         if (!Object.keys(changes).length) { _caEditSay('Nothing changed yet.', ''); _caPaint(); return; }
         const generation = _caGeneration;
+        // What is typed after this press (here again, or in another tab) is not in this save, so its kept copy stays.
+        const kept = () => (_svDraftRead(..._caDraftKey(ed.slug)) || {}).text, sent = kept();
+        const forgetSent = () => { if (kept() === sent) _svDraftClear(..._caDraftKey(ed.slug)); };
         ed.saving = true; ed.conflictFields = null; _caEditSay('', ''); _caPaint();
         let out = null;
         try {
@@ -1084,6 +1186,7 @@ import { _kasperLoadReview, _kasperReviewInFlight } from './330-kasper-review-hi
         if (generation === _caGeneration && _caState.edit !== ed
             && out.resp.status === 200 && out.json && out.json.ok && out.json.row) {
             _caReplaceRow(out.json.row);
+            forgetSent();
             _caPaint();
             if (typeof showToast === 'function') showToast('Saved');
             return;
@@ -1098,6 +1201,7 @@ import { _kasperLoadReview, _kasperReviewInFlight } from './330-kasper-review-hi
         const names = list => (list || []).map(k => CA_FIELD_LABELS[k] || k).join(', ');
         if (resp.status === 200 && json.ok) {
             _caReplaceRow(json.row);
+            forgetSent();
             return saved(json.native ? 'Saved' : 'Saved to the sheet and SyncView');
         }
         const err = json.error || ('HTTP ' + resp.status);
@@ -1249,6 +1353,7 @@ import { _kasperLoadReview, _kasperReviewInFlight } from './330-kasper-review-hi
                 </div>
                 ${!ed && reach ? `<div class="ca-reach">${reach}</div>` : ''}
             </header>
+            ${ed && ed.restored ? `<div class="ca-restored">${_svDraftNoteHtml('onclick="_caEditDiscard()"', ed.restored.trim())}</div>` : ''}
             ${_caNear() ? '' : said}
             <div class="ca-cards">${cards}</div>
             <div class="cb-mount ca-hs" id="caHubspot"></div>
@@ -1261,13 +1366,19 @@ import { _kasperLoadReview, _kasperReviewInFlight } from './330-kasper-review-hi
             <footer class="ca-prov">Last saved ${_calEsc(_caWhen(r.updated_at) || 'unknown')} by ${_calEsc(r.updated_by || 'unknown')} · <button type="button" class="ca-link" id="caHistBtn" aria-expanded="${_caState.historyOpen}" onclick="_caToggleHistory()">${_caState.historyOpen ? 'Hide history' : 'See history'}</button>${_caHistoryHtml()}</footer>`;
     }
 
+    const _caActive = () => (_caState.rows || []).filter(r => !r.archived_at && !_caIsFormer(r)).length;
+    const _caLeadText = active => `${active} client${active === 1 ? '' : 's'}. Search above, or open All clients.`;
+    function _caPaintLandingCount() {
+        const lead = document.querySelector('#caBody .ca-land-lead'), active = _caActive();
+        if (lead) { lead.textContent = _caLeadText(active); lead.dataset.caActive = active; }
+    }
     function _caLandingHtml() {
         const recent = _caRecentMap();
         const opened = (_caState.rows || []).filter(r => !r.archived_at && recent[r.slug]).sort((a, b) => recent[b.slug] - recent[a.slug]).slice(0, 6);
-        const active = (_caState.rows || []).filter(r => !r.archived_at).length;
-        const archived = (_caState.rows || []).length - active;
+        const active = _caActive();
+        const archived = (_caState.rows || []).filter(r => r.archived_at).length;
         return `<div class="ca-land">
-                <p class="ca-land-lead" data-ca-active="${active}" data-ca-archived="${archived}">${active} client${active === 1 ? '' : 's'}. Search above, or open All clients.</p>
+                <p class="ca-land-lead" data-ca-active="${active}" data-ca-archived="${archived}">${_caLeadText(active)}</p>
                 ${opened.length ? `<div class="ca-land-label">Recently opened</div><div class="ca-recent">${opened.map(r => `<button type="button" class="ca-chip" data-ca-slug="${_calEscAttr(r.slug)}" onclick="_caSelect('${_calEscAttr(r.slug)}')">${_caAvatar(_caName(r), 'is-sm')}${_calEsc(_caName(r))}</button>`).join('')}</div>` : ''}
                 ${_caHandLandingHtml()}
             </div>`;
@@ -1294,11 +1405,11 @@ import { _kasperLoadReview, _kasperReviewInFlight } from './330-kasper-review-hi
 
     // ---- window exports (generated by `node scripts/check-modules.js --write-window-exports`; do not edit) ----
     Object.assign(window, {
-        _caBack, _caCloseList, _caCopy, _caEditCancel, _caEditInput, _caEditRefresh, _caEditSave,
-        _caEditStart, _caEditSwitch, _caFold, _caHandAll, _caHandCancel, _caHandClose, _caHandFrom,
-        _caHandOpen, _caHandSave, _caHandStart, _caHandTo, _caLoad, _caLoadManagers, _caMgrClose, _caMgrPick,
-        _caMgrToggle, _caPfmSync, _caSearchFocus, _caSearchKey, _caSelect, _caSetSearch, _caToggleArchived,
-        _caToggleHistory, _caToggleList, _kasperMarkRepliesRead, _kasperRepliesDraftInput,
+        _caBack, _caCloseList, _caCopy, _caEditCancel, _caEditDiscard, _caEditInput, _caEditRefresh,
+        _caEditSave, _caEditStart, _caEditSwitch, _caFold, _caHandAll, _caHandCancel, _caHandClose,
+        _caHandFrom, _caHandOpen, _caHandSave, _caHandStart, _caHandTo, _caLoad, _caLoadManagers, _caMgrClose,
+        _caMgrPick, _caMgrToggle, _caPfmSync, _caSearchFocus, _caSearchKey, _caSelect, _caSetSearch,
+        _caToggleArchived, _caToggleHistory, _caToggleList, _kasperMarkRepliesRead, _kasperRepliesDraftInput,
         _kasperRepliesReply, _kasperRepliesToggleAll
     });
 export {

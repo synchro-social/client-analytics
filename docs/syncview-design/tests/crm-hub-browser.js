@@ -1,4 +1,5 @@
 'use strict';
+require('../../../test/helpers/closed-browser');
 /* crm-hub-browser.js -- the client timeline and the lead paths (/crm, switch leads_hub_v1, docs/features/CRM_HUB.md)
  * in a real browser, fully offline: every answer is local and made up.
  *
@@ -63,6 +64,7 @@ async function run(browser, origin, viewport, on) {
   const ctx = await browser.newContext({ viewport, serviceWorkers: 'block', hasTouch: phone, deviceScaleFactor: SHOTS ? 2 : 1 });
   const page = await ctx.newPage(); page.setDefaultTimeout(10000);
   const errors = []; page.on('pageerror', e => errors.push(String(e.message || e).slice(0, 200)));
+  let sawSkeleton; const skeletonSeen = new Promise(done => { sawSkeleton = done; });
   await seedStaffIdentity(page, STAFF_GATE_MEMBER);
   const state = { asked: [], fail: on, answer: arg('data') ? JSON.parse(fs.readFileSync(arg('data'), 'utf8')) : madeUp() }, D = state.answer;
   await page.route('**/*', async route => {
@@ -75,7 +77,7 @@ async function run(browser, origin, viewport, on) {
     if (p === '/functions/v1/crm-leads') {
       const body = JSON.parse(r.postData() || '{}'); state.asked.push(body.action);
       const person = l => ({ id: l.id, display_name: l.name, instagram_handle: '', lead_type: 'ad_lead', niche: '', stage: 'to_contact', owner: '', next_step: '', next_step_due: null, source_id: 's1', tags: [], state_version: 1, updated_at: '2026-01-01T10:00:00Z' });
-      if (body.action === 'hub') { await new Promise(done => setTimeout(done, 250)); if (state.fail) { state.fail = false; return json({ ok: false, error: 'server_error' }, 500); } return json({ ok: true, hub: state.next && state.reads++ ? state.next : D, reading_payments: !!state.next && state.reads < 2 }); }
+      if (body.action === 'hub') { await new Promise(done => setTimeout(done, 250)); if (state.fail) { state.fail = false; await skeletonSeen; return json({ ok: false, error: 'server_error' }, 500); } return json({ ok: true, hub: state.next && state.reads++ ? state.next : D, reading_payments: !!state.next && state.reads < 2 }); }
       if (body.action === 'list') return json({ ok: true, people: D.leads.slice(0, 30).map(person), sources: [{ id: 's1', name: 'Made-up batch', kind: 'csv_import' }], truncated: false });
       if (body.action === 'get') return json({ ok: true, person: person(D.leads.find(l => l.id === body.id) || D.leads[0]), source: null, events: [] });
       if (body.action === 'today') return json({ ok: true, due_people: D.leads[2] ? [Object.assign(person(D.leads[2]), { next_step: 'Made-up step', next_step_due: '2025-01-01', stage: 'contacted' })] : [], calls_passed: [], sends_today: [] });
@@ -103,10 +105,12 @@ async function run(browser, origin, viewport, on) {
     await ctx.close(); return;
   }
 
-  // The first read fails: it says so, and trying again works.
+  // The first read fails: it says so, and trying again works. It is answered only once the skeleton was seen: on a busy
+  // machine a quarter of a second was over before the test looked.
   await page.goto(origin + '/crm', { waitUntil: 'domcontentloaded' });
   await page.waitForSelector('.crm-hub-skel', { state: 'attached', timeout: 30000 });
   expect(!/loading/i.test(await page.locator('#crmPage').innerText()), label + ': waiting is a skeleton, never the word Loading');
+  sawSkeleton();
   await page.locator('#crmHub .crm-empty button').click();
   await page.waitForSelector('#crmHubCanvas');
   expect(at() === '/crm', label + ': a failed read can be tried again, and the address is /crm (' + at() + ')');
@@ -258,11 +262,14 @@ async function run(browser, origin, viewport, on) {
   if (!arg('data')) {
     const day = n => new Date(Date.UTC(2025, 0, 1) + n * 864e5).toISOString().slice(0, 10), was = state.answer, base = D.clients[0], bare = { current: true, end: null, handovers: [], videos: [], paid: [], followers: [], undated_videos: 0, signed: null, kickoff: null, shoot: null, start_known: true };
     D.clients.push(Object.assign({}, base, bare, { key: 'walk-old', name: 'Made-up Old', start: day(10), paid: [[day(310), 1000, '']] }), Object.assign({}, base, bare, { key: 'walk-new', name: 'Made-up New', start: day(505), signed: day(480), paid: [[day(505), 1000, '']] }),
-      Object.assign({}, base, bare, { key: 'walk-left', name: 'Made-up Left', current: false, start: day(100), end: day(400), end_known: true, paid: [[day(520), 1234, '']] }));
+      Object.assign({}, base, bare, { key: 'walk-left', name: 'Made-up Left', current: false, start: day(100), end: day(400), end_known: true, paid: [[day(520), 1234, '']] }),
+      Object.assign({}, base, bare, { key: 'walk-gone', name: 'Made-up Gone', current: false, manager: '', start: day(100) }));
     const words = async key => {
       await page.goto(origin + '/crm/client/' + key, { waitUntil: 'domcontentloaded' }); await page.waitForSelector('#crmHubTop h1', { timeout: 30000 });
       return page.evaluate(async () => { const out = [], real = CanvasRenderingContext2D.prototype.fillText; CanvasRenderingContext2D.prototype.fillText = function (s, x, y) { const w = this.measureText(s).width; out.push({ s, x: this.textAlign === 'right' ? x - w : x, w, y }); return real.apply(this, arguments); }; window.dispatchEvent(new Event('resize')); await new Promise(r => setTimeout(r, 120)); CanvasRenderingContext2D.prototype.fillText = real; return { out, width: document.getElementById('crmHubCanvas').getBoundingClientRect().width }; });
     };
+    await words('walk-gone');
+    expect(/^Made-up Gone\s+From /.test(await page.locator('#crmHubTop').innerText()), label + ': the line under a name starts with a capital (' + (await page.locator('#crmHubTop').innerText()).replace(/\n/g, ' ') + ')');
     /* Search is on the drawn pages too, and what waits on Today has its number in the menu on every page. */
     await page.goto(origin + '/crm/client/made-up-1', { waitUntil: 'domcontentloaded' }); await page.waitForSelector('#crmHubTop h1', { timeout: 30000 });
     await page.waitForSelector('#crmTop .crm-crumb-n');

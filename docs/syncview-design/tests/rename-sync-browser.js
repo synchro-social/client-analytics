@@ -1,4 +1,5 @@
 'use strict';
+require('../../../test/helpers/closed-browser');
 /*
  * rename-sync-browser.js — the browser side of release 1 of the card/sub-issue
  * rename (OPEN_REPAIRS 242), on the real built index.html, fully mocked.

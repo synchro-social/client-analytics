@@ -1627,15 +1627,27 @@ import { svTrialErrorText, svTrialPrimeAll, svTrialRouted, svTrialScrap, svTrial
     };
     /* A press that has waited a minute for a connection is compared with the card as it is now before it goes: the part is
        what he answered, or already where he sent it (`target`). Otherwise it is not applied, and he is told. Each part of
-       an "All" by itself: one that was looked at says nothing about the next. */
-    function _kasperFits(press, target, doing) {
+       an "All" by itself: one that was looked at says nothing about the next.
+       `look`: at once too, for an approval. His list can be half a minute old, and a video or thumbnail he had asked a
+       change on in another window, or that the team had taken back, went to the client with no word (26 Dec 2026). Only
+       the status counts then, and one that cannot be read holds nothing up. A caption's own save is checked by the server. */
+    function _kasperFits(press, target, doing, look) {
         if (!press) return null;
         const looked = {};
         return async (comps, again) => {
             // Scrapped since: an approval that did not go out yet never reaches the client.
             if (press.act === 'approve' && _kasperScrapWaits(press.pid)) throw Object.assign(new Error('scrapped'), { _kasperScrapped: true });
             // The new phone interface looks as well when the try before this one got no answer: somebody may have been first.
-            if (!(again && globalThis.svPhoneNew?.()) && comps.every(c => Date.now() - (looked[c] || press.checked || Date.parse(press.at)) < (press.again || KASPER_LOOK_AGAIN_MS))) return;
+            if (!(again && globalThis.svPhoneNew?.()) && comps.every(c => Date.now() - (looked[c] || press.checked || Date.parse(press.at)) < (press.again || KASPER_LOOK_AGAIN_MS))) {
+                const natives = look ? comps.filter(c => c === 'video' || c === 'graphic') : [];
+                const card = natives.length ? await _calReadFreshCardStamp(press.slug, press.pid, natives.map(c => c + '_status')) : null;
+                const at = c => _calNormStatus(card[c + '_status'] || '');
+                const off = card ? natives.filter(c => at(c) && at(c) !== target(c) && at(c) !== _calNormStatus(press.seen[c].status)) : [];
+                if (!off.length) return;
+                const fresh = await _kasperReadOne(press.slug, press.pid).catch(() => null);
+                throw Object.assign(new Error('Not saved: the ' + _kasperPartWords(off).toLowerCase() + ' was already at ' + at(off[0]) + ', so ' + doing + ' was not applied. The card now shows the current version.'),
+                    { _kasperConflict: { fields: off.map(c => c + '_status'), conflicts: [], fresh: fresh ? fresh.post : null } });
+            }
             const now = await _kasperReadOne(press.slug, press.pid).catch(e => { throw Object.assign(e, { network: true }); });
             const moved = now ? comps.filter(c => now.post[c + '_status'] !== target(c) && !_kasperPartSame(press, c, now.post)) : comps;
             if (!moved.length) { comps.forEach(c => { looked[c] = Date.now(); }); return; }
@@ -1725,7 +1737,7 @@ import { svTrialErrorText, svTrialPrimeAll, svTrialRouted, svTrialScrap, svTrial
             done.forEach(c => { (window._svUndoToasts = window._svUndoToasts || {})[pid + '|' + c] = toast; });
         };
         try {
-            await _kasperPersistPost(item, press ? { owner: press.owner, sourceAt: press.at, comps, fits: _kasperFits(press, () => _dest, 'your approval') } : null);
+            await _kasperPersistPost(item, press ? { owner: press.owner, sourceAt: press.at, comps, fits: _kasperFits(press, () => _dest, 'your approval', true) } : null);
             comps.forEach(c => { item._saving[c] = false; });
             _kasperPersistCache();
             _landed(comps);
@@ -1849,7 +1861,10 @@ import { svTrialErrorText, svTrialPrimeAll, svTrialRouted, svTrialScrap, svTrial
         } catch (e) {
             comps.forEach(c => { item._saving[c] = false; });
             _kasperRepaintCard(pid);
-            showNotify('Undo failed', 'Could not write the revert to the sheet (' + ((e && e.message) || 'error') + '). Refresh the queue and check the card before retrying.');
+            const why = String((e && e.message) || 'error').replace(/\.$/, '');
+            // Somebody answered the card between the approval and the Undo: nothing is broken, and there is nothing to retry.
+            if (/^Not saved: (someone else changed this card|the .* (changed after you pressed|was already at))/.test(why)) showNotify('Undo not possible', 'Someone changed this card after you approved it, so your approval was not undone. The card now shows the current version.');
+            else showNotify('Undo not saved', 'Your approval may still be in place (' + why + '). Refresh the page and check the card before you try again.');
             _kasperNoteSaveFailure(item, e, 'Undoing the approval');
         } finally {
             undoing.forEach(key => _kasperUndoing.delete(key));

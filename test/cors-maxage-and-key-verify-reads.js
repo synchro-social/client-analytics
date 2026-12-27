@@ -18,7 +18,7 @@ let passed = 0;
 const ok = (c, m) => { assert.ok(c, m); passed++; console.log('  ok  ' + m); };
 
 const WITH = ['key-verify', 'production-comments', 'analytics-read', 'brain', 'thumbnail-revision-read', 'smm-weekly-reports', 'workload-plan',
-  'production-write', 'thumbnail-folder-resolve', 'trial-request', 'instagram-upload', 'tiktok-upload'];
+  'production-write', 'thumbnail-folder-resolve', 'trial-request', 'instagram-upload', 'tiktok-upload', 'pto', 'onboarding-full'];
 for (const fn of WITH) {
   const s = src(fn);
   const map = s.slice(s.indexOf('const CORS'), s.indexOf('};', s.indexOf('const CORS')));
@@ -26,6 +26,9 @@ for (const fn of WITH) {
   ok(/"Access-Control-Allow-Origin": "\*"/.test(map), fn + ': the allowed origins are unchanged');
 }
 ok(!/Access-Control-Max-Age/.test(src('calendar-upsert')), 'calendar-upsert: left alone (frozen by owner directive)');
+
+// crm-leads answers only our own addresses, so its map is not in the list above.
+ok(/"Access-Control-Max-Age": "7200"/.test(src('crm-leads')), 'crm-leads: a preflight answer is kept for 7200 s too');
 
 const kv = src('key-verify');
 ok(/const role = matchingRoleForKey\(key\);/.test(kv), 'the role comes from a pure comparison, before any database call');

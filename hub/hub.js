@@ -109,6 +109,13 @@ function _syncviewEfHeaders(headers, url) {
     go(at.sec, at.page, false);
   }
 
+  // Back, Forward, or another Hub address typed or opened in this tab.
+  window.addEventListener('popstate', function () {
+    if (!SV_HUB_VERIFIED || !root || !root.querySelector('#hubContent')) return;
+    var at = parseHash();
+    if (at.sec !== state.sec || at.page !== state.page) go(at.sec, at.page, false);
+  });
+
   function go(secId, pageId, push) {
     var sec = sections().filter(function (s) { return s.id === secId; })[0];
     if (!sec) return;
@@ -118,7 +125,8 @@ function _syncviewEfHeaders(headers, url) {
     var host = root.querySelector('#hubContent');
     var title = (sec.pages.filter(function (p) { return p.id === pageId; })[0] || {}).label || sec.title;
     document.title = title + ' | Hub';
-    if (push) { try { history.replaceState(null, '', '#' + secId + '/' + pageId); } catch (e) {} }
+    // Each page is a step, so Back goes to the page before it instead of out of the Hub.
+    if (push && !force) { try { history.pushState(null, '', '#' + secId + '/' + pageId); } catch (e) {} }
     // A fresh element each time, so a section never ends up with its click handler attached twice.
     host.textContent = '';
     var el = document.createElement('div');

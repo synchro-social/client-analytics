@@ -1,4 +1,5 @@
 'use strict';
+require('../../../test/helpers/closed-browser');
 /* archived-restore-browser.js -- the More menu flow for archived cards and
  * samples, end to end, fully offline (docs/plans/2026-09-29-calendar-unarchive.md).
  *

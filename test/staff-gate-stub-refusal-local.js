@@ -1,4 +1,5 @@
 'use strict';
+require('./helpers/closed-browser');
 // Headless suites sign in with a stub staff key the live backend cannot accept.
 // Every production-write call carrying it used to reach the live function and
 // land as an invalid_staff_key row in write_refusal_diagnostics.receipts_v1

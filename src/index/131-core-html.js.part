@@ -1,3 +1,4 @@
+import { _writeUiPrincipalKey } from './120-calendar-flags-write-repair.js';
 import { _isClientLink } from './260-production-refresh-boot.js';
     function _calEsc(s) { return String(s == null ? '' : s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;'); }
     /* NOTE: _calEscAttr is for plain attribute VALUES (data-*, title, value).
@@ -106,6 +107,52 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         const d = _svDraftRead(surface, client, card, field);
         if (d && _svDraftNorm(d.text) === _svDraftNorm(savedText)) _svDraftClear(surface, client, card, field);
     }
+    /* ONE FORM, TWO TABS (26 Dec 2026). Submit and the TikTok form keep what is typed under one name in this browser. With
+       the page open twice the tab that typed last won: a refresh of the other one, or just a look at another page and
+       back, put this tab's words in that form, and its own were gone. So each tab also keeps its own copy, which only
+       that tab reads. A new tab still gets the last one typed anywhere. `words`: what was typed, or '' for nothing worth
+       keeping. What went out is noted by those words, so a copy of a sent form in another tab is not offered again.
+       `files`: what is attached. The same words with other files are another post, and stay (27 Dec 2026). */
+    const SV_TAB_FORM_SENT = ':sent';
+    const _svTabFormOwner = () => { try { return _writeUiPrincipalKey(); } catch (e) { return ''; } };
+    function _svTabFormOwn(key) {
+        try {
+            const own = JSON.parse(sessionStorage.getItem(key) || 'null');
+            return own && typeof own.raw === 'string' && own.owner === _svTabFormOwner() ? own : null;
+        } catch (e) { return null; }
+    }
+    function _svTabFormSave(key, raw, words, files) {
+        try {
+            if (words) sessionStorage.setItem(key, JSON.stringify({ raw, words, files, owner: _svTabFormOwner() }));
+            else sessionStorage.removeItem(key);
+        } catch (e) {}
+        localStorage.setItem(key, raw);   // a full or refused store is the caller's to tell
+    }
+    function _svTabFormWent(key, own) {
+        const sent = localStorage.getItem(key + SV_TAB_FORM_SENT) || '';
+        return sent === own.words || sent.startsWith(own.words + '\n') && (!own.files || sent === own.words + '\n' + own.files);
+    }
+    function _svTabFormRead(key) {
+        const own = _svTabFormOwn(key);
+        try { if (own && !_svTabFormWent(key, own)) return own.raw; } catch (e) { return own.raw; }
+        return localStorage.getItem(key);
+    }
+    /* This tab's form went out, or is emptied. The copy they share goes only when it is this form's. */
+    function _svTabFormDone(key) {
+        const own = _svTabFormOwn(key);
+        try { sessionStorage.removeItem(key); } catch (e) {}
+        try {
+            if (own) _svTabFormSent(key, own.words + (own.files ? '\n' + own.files : ''));
+            if (!own || localStorage.getItem(key) === own.raw) localStorage.removeItem(key);
+        } catch (e) { try { localStorage.removeItem(key); } catch (e2) {} }
+    }
+    function _svTabFormSent(key, words) { if (words) try { localStorage.setItem(key + SV_TAB_FORM_SENT, words); } catch (e) {} }
+    function _svTabFormForget(key) {
+        for (const name of [key, key + SV_TAB_FORM_SENT]) {
+            try { localStorage.removeItem(name); } catch (e) {}
+            try { sessionStorage.removeItem(name); } catch (e) {}
+        }
+    }
     // Separate requests from two tabs can survive for the same card. Look
     // only at keys for this field family. _svDraftRead still checks expiry.
     function _svDraftFields(surface, client, card, prefix) {
@@ -140,4 +187,4 @@ import { _isClientLink } from './260-production-refresh-boot.js';
     Object.assign(window, {
         _calEscAttr
     });
-export { _calEsc, _calEscAttr, _jsAttrArg, _svDraftClear, _svDraftClearIf, _svDraftFields, _svDraftNoteHtml, _svDraftNorm, _svDraftRead, _svDraftSave, svAssigneeWords };
+export { _calEsc, _calEscAttr, _jsAttrArg, _svDraftClear, _svDraftClearIf, _svDraftFields, _svDraftNoteHtml, _svDraftNorm, _svDraftRead, _svDraftSave, _svTabFormDone, _svTabFormForget, _svTabFormRead, _svTabFormSave, _svTabFormSent, svAssigneeWords };

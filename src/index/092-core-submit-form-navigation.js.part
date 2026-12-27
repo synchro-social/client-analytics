@@ -16,7 +16,7 @@ import { OB_VARIANT, mountOnboardingView, renderOnboardingView } from './100-onb
 import { _ptoEnabled, mountTimeOffView, renderTimeOffView } from './110-time-off.js';
 import { mountSmmWeeklyReportFormView, mountSmmWeeklyReportsView, renderSmmWeeklyReportFormView, renderSmmWeeklyReportsView } from './112-smm-weekly-reports.js';
 import { _calAbandonLinkOnCalendarExit, _calSetFocusRequest, calState } from './130-calendar-model-cache.js';
-import { _calEscAttr, _jsAttrArg } from './131-core-html.js';
+import { _calEscAttr, _jsAttrArg, _svTabFormRead, _svTabFormSave } from './131-core-html.js';
 import { _svLoadingSkeletonHtml, _svSkel } from './133-core-loading-skeletons.js';
 import { _calGetPins, _calSavePins, mountCalendar, renderCalendarView } from './134-calendar-prefs-mount.js';
 import { _calV2Enabled, _calV2Teardown } from './150-calendar-hydration-import.js';
@@ -282,6 +282,11 @@ import { svStaffClearMove, svStaffMarkMove, svStaffNoAnalytics } from './188-rev
         saveLinearForm();
     }
 
+    // What a person typed in a Submit form, '' when that is nothing yet (a client alone is not).
+    function _linearFormTyped(f) {
+        const said = [f.generalDrive, f.notes, ...(f.videos || []).flatMap(v => [v.main_cam, v.side_cam, v.audio, v.notes])].map(v => String(v || '').trim());
+        return said.some(Boolean) ? JSON.stringify([String(f.client || '').trim(), ...said.filter(Boolean)]) : '';
+    }
     function saveLinearForm() {
         if (globalThis.svPhoneNew?.()) _linearOwn();
         const cards = document.querySelectorAll('[id^="videoCard_"]');
@@ -309,11 +314,12 @@ import { svStaffClearMove, svStaffMarkMove, svStaffNoAnalytics } from './188-rev
            send. The page itself still holds what was typed, and the send
            below keeps its own copy in memory when it cannot be stored. */
         let unsaved = false;
-        try { localStorage.setItem(LINEAR_FORM_KEY, JSON.stringify(f)); }
+        const words = _linearFormTyped(f);
+        try { _svTabFormSave(LINEAR_FORM_KEY, JSON.stringify(f), words); }
         catch (e) {
             // Typed text that now lives only on this page: closing, reloading or going back would lose
             // it, so the page head asks the browser to confirm leaving (see window.__svUnsavedUpload).
-            unsaved = !!(f.notes || f.generalDrive || f.videos.some(v => v.main_cam || v.side_cam || v.audio || v.notes));
+            unsaved = !!words;
         }
         window.__svUnsavedUpload = unsaved;
         return f;
@@ -323,7 +329,7 @@ import { svStaffClearMove, svStaffMarkMove, svStaffNoAnalytics } from './188-rev
         try {
             const hold = typeof _linearSubmissionHoldRead === 'function' ? _linearSubmissionHoldRead() : null;
             const raw = hold && typeof hold.draft_raw === 'string'
-                ? hold.draft_raw : localStorage.getItem(LINEAR_FORM_KEY);
+                ? hold.draft_raw : _svTabFormRead(LINEAR_FORM_KEY);
             return JSON.parse(raw || '{}');
         } catch { return {}; }
     }
@@ -957,6 +963,6 @@ export {
   _modClick,
   _linearInvalidatePlanMap, _linearResolveClientRow, _linearResolvedPlanUrl,
   _linearSetResolvedPlanUrl, _navFitSchedule, _navPillSync, _syncviewApplyTabFavicon,
-  buildLinearTitle, loadLinearForm, navTo, renderLinearSearchResults, saveLinearForm,
+  buildLinearTitle, loadLinearForm, navTo, renderLinearSearchResults, saveLinearForm, _linearFormTyped,
   updateLinearFilmingPlan, updateLinearSearchGhost, updateLinearTitle
 };
