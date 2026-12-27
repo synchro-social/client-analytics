@@ -716,7 +716,8 @@ function ok(c, m) { if (!c) { failures.push(m); console.error('FAIL  ' + m); } e
     await p5.waitForFunction(() => document.querySelector('#svp .svp-rvc:not([inert]) video')?.currentTime > .2, null, { timeout: 15000 }).catch(() => {}); await sleep(300);
     const quiet = await film(), said = await p5.evaluate(() => [...document.querySelectorAll('.sv-toast')].map((n) => n.innerText).join(' '));
     ok(quiet.runs && quiet.muted && quiet.button === 'Pause' && /without sound/.test(said), `a film that may only start without sound runs, and says so (${JSON.stringify(quiet)}, ${said.replace(/\s+/g, ' ')})`);
-    await sleep(2300);
+    // The bar takes a moment to go to its place; a slow machine is given the time, the place itself is checked below.
+    await p5.waitForFunction(() => document.querySelector('#svp .svp-rvc:not([inert])')?.classList.contains('is-clear'), null, { timeout: 8000 }).catch(() => {}); await sleep(900);
     const bars = await p5.evaluate(() => { const c = document.querySelector('#svp .svp-rvc:not([inert])'), q = (s) => c.querySelector(s).getBoundingClientRect(), n = q('.svp-rvi'); return { clear: c.classList.contains('is-clear'), gap: Math.round(n.left - q('.svp-scrub').right), notes: document.elementFromPoint(q('[data-r=notes]').left + 20, n.top + 20)?.closest('button')?.dataset.r }; });
     ok(bars.clear && bars.gap >= 0 && bars.notes === 'notes', `while it plays Notes is where it was, the time bar beside it (${JSON.stringify(bars)})`);
     await tapFilm(); const off = await film(); await sleep(400); const still = await film(); await tapFilm(); const on = await film();
