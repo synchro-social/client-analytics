@@ -555,6 +555,7 @@ import { svpCDone, svpCLast, svpCTaken } from './470-phone-client.js';
         let said = false;
         try { said = await svpRetry(pid, only) === true; } finally { _svpTrying.delete(pid); }
         window.svpTell('cal');
+        if (_svpNotYours(pid)) return;
         const after = svpTrouble(pid);
         if (said || !_svpOnShow(pid)) return;
         if (after === 'ask') _svpChoose(pid); else if (!after) _svpSaved(); else if (navigator.onLine === false || !svpUnsaved(pid)) svpFailed(pid); else svpStillNot(pid);
@@ -651,8 +652,19 @@ import { svpCDone, svpCLast, svpCTaken } from './470-phone-client.js';
        the notes of the part with it), for a client five times; and the older notes of that part again. */
     const SVP_ROOM_YES = 5e3, svpRoomFor = (words, notes) => (_isClientLink ? .6 : 1) * (1e4 + 9 * words.length + 5 * JSON.stringify(notes || []).length);
     const _svpShort = name => name.length > 40 ? name.slice(0, 36).trim() + '…' : name;
+    /* A status this person may not set (an editor, on someone else's video): no second try can change that, so it is said once
+       and given up. Kept, it would ask for another try on every page. Two at a time: which one was refused is not known. */
+    function _svpNotYours(pid) {
+        const p = _svpOnShow(pid), why = p?._saveError || '', left = /assignment_scope_forbidden|operation_forbidden/.test(why) && svpUnsaved(pid), keys = left ? Object.keys(left.edits).filter(k => /^(video|graphic)_status$/.test(k)) : [];
+        if (keys.length !== 1) return false;
+        svpLetGo(pid, keys);
+        if (svpTrouble(pid)) return false;                                  // something else of this post is still to be told
+        if (Date.now() > (_svpFailAt[pid] || 0)) svpSay('Not saved. ' + (/assignment/.test(why) ? 'Only the person it is assigned to can change it' : 'You may not change this status'), '', null, 6000);        // else a box just said it (480)
+        return true;
+    }
     async function svpFailed(pid) {
         pid = String(pid);
+        if (_svpNotYours(pid)) return;
         const p = _svpOnShow(pid), left = svpUnsaved(pid);
         if (p && _calIsSample(p) && !svpTrouble(pid)) return;          // given up, and said (_svpMoot)
         const ago = Date.now() - (_svpFailAt[pid] || 0);
@@ -726,6 +738,7 @@ import { svpCDone, svpCLast, svpCTaken } from './470-phone-client.js';
     // true when the change is in; says it when it is not.
     async function svpLanded(pid) {
         await _svpIn(pid);
+        if (_svpNotYours(pid)) return false;
         const t = svpTrouble(pid);
         window.svpTell('cal');
         if (t === 'fail') svpFailed(pid); else if (t === 'ask') _svpTwoSay(String(pid));
