@@ -289,7 +289,7 @@ import { svpNotes, svpNotesNew, svpNotesStuck } from './435-phone-notes.js';
         return { card: own ? time : `${out} ${svpWhen(day).replace(/^\w+ /, '')}`, full: `${out} ${today ? 'today, ' : own ? '' : svpWhen(day) + ', '}${time}`, icons };
     }
     // Its day in the Calendar moved, but what is planned on Instagram or TikTok did not: the day and time it still goes out, or ''.
-    window.svpStillOut = p => { const w = svpWent(p); return w && !w.bad && /^Goes out \S/.test(w.card) ? w.full.replace(/^Goes out /, '') : ''; };
+    window.svpStillOut = p => { const w = svpWent(p); if (w?.still) return w.full.replace(/^Still goes out /, ''); return w && !w.bad && /^Goes out \S/.test(w.card) ? w.full.replace(/^Goes out /, '') : ''; };
     const svpWentHtml = (w, words, tag = 'span') => w ? `<${tag} class="svp-went${w.bad ? ' is-bad' : ''}">${svpEsc(words)}${w.icons || ''}</${tag}>` : '';
     // Why it did not go out, and the way on. Nothing goes out from here.
     function svpWentSheet(pid) {

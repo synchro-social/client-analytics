@@ -36,7 +36,6 @@ import {
   _ccSelectHtml, _ccTogglePasswordField, _kasperFallbackToReview, _kasperState
 } from './305-core-kasper-shared.js';
 import { WL_FILTERS_KEY, wlState } from './066-core-workload-state.js';
-import { svPhoneForm } from './400-phone-switch.js';
     /* ============================================================
        CLIENT ONBOARDING MODULE  (standalone, private-link page)
        Reachable ONLY via ?onboarding=<token>. Mirrors ?intake=1: bypasses the
@@ -559,7 +558,8 @@ import { svPhoneForm } from './400-phone-switch.js';
         window.addEventListener('scroll', _obToggleTop, {passive:true}); _obToggleTop();
       }
       if(!_obDocClickBound){ document.addEventListener('click', _obDocClick); _obDocClickBound=true; }
-      _obWire(); _obThumbPreload(); _obThumbSync(); _obThumbBuildSync(); _obUpdateLikeness(); _obRestoreDraft(); svPhoneForm();
+      _obWire(); _obThumbPreload(); _obThumbSync(); _obThumbBuildSync(); _obUpdateLikeness(); _obRestoreDraft();
+      window.svPhoneForm?.();   // 400 may not have run yet on a fast opening: then it looks for this form itself
     }
 
     function _obToggleTop(){ const b=document.getElementById('obTop'); if(b) b.classList.toggle('show', window.scrollY>300); }

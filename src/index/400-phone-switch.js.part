@@ -56,6 +56,9 @@ import { _isClientLink, _syncviewClientEntryCapability } from './260-production-
             if (on && !was) { _svpFormOn = true; draw(true); }
         }).catch(() => {});
     }
+    // The form can be drawn before this file has run (100 comes earlier): then it is started from here.
+    window.svPhoneForm = svPhoneForm;
+    if (document.getElementById('obForm')) svPhoneForm();
     if (window.svPhoneNew) {
         if (_isClientLink && document.getElementById('content')) new MutationObserver(_svpLink).observe(document.getElementById('content'), { childList: true });
         window.addEventListener('sv-phone-new', _svpSwitch);
@@ -65,4 +68,3 @@ import { _isClientLink, _syncviewClientEntryCapability } from './260-production-
         _svpSwitch();
         if (_isClientLink) _svpLink();   // the link may have been refused before this ran
     }
-export { svPhoneForm };

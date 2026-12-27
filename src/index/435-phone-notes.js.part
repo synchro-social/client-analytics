@@ -1,3 +1,4 @@
+import { _tdyIdentity } from './097-today.js';
 import { _calComponentsFor, _calIsSample, _calNormStatus, _writeUiNativeId } from './120-calendar-flags-write-repair.js';
 import { _calCommentsFor, _calCommentsForView, _calCompLinked, _calMsgAudience, _calMsgIsTweak, calClientSlug, calState } from './130-calendar-model-cache.js';
 import { _svDraftFields, _svDraftRead, _svDraftSave } from './131-core-html.js';
@@ -223,9 +224,13 @@ import { svpName, svpOwnStatus, svpSetStatus } from './415-phone-edit.js';
         if (_calNormStatus(svpPost(N.pid)?.[key] || '') === 'Tweaks Needed' && !svpTrouble(N.pid)) _calDropRequest(half); else N.half = half;
         _svpNtSoon();
     }
+    // The server gives an editor the notes of the video and a designer those of the thumbnail, and nobody else's half (staffTargetAllowed).
+    // That "no" is not a failure, so nothing here says it is, and nothing it would refuse is offered: the card's own copy of the other half's notes is to read only.
+    function _svpNtTrade() { const me = !_isClientLink && _tdyIdentity(); return me?.editor ? me.team === 'video' ? 'video' : 'graphic' : ''; }
+    const _svpNtNotMine = (p, c) => { const own = _svpNtTrade(); return !!own && c !== own && (c === 'video' || c === 'graphic') && !!_writeUiNativeId(p, c); };
     function _svpNtLoad(p) {
         const N = _svpNt, d = _svpNtStore('note');
-        N.comp = _calComposeCompOf(p, '');
+        N.comp = _calComposeCompOf(p, _svpNtTrade());
         if (d) { N.box.value = d.text; if (d.meta.comp) N.comp = _calComposeCompOf(p, d.meta.comp); if (d.meta.who === 'client') { N.who = 'client'; N.asks = !!d.meta.asked; N.waits = 'draft'; } return; }
         if (_isClientLink) return;
         // A change that was asked for, and the page went away before it was in.
@@ -284,7 +289,7 @@ import { svpName, svpOwnStatus, svpSetStatus } from './415-phone-edit.js';
     const _svpNtIsAsk = t => t.comp !== 'frame' && !t.loose && !t.root.deleted && _calMsgIsTweak(t.root);
     // Who may do what with this note (map section 15).
     function _svpNtCan(t, c) {
-        const root = c === t.root, sent = !c._outbox && !c.deleted && t.comp !== 'frame', N = _svpNt, p = N && svpPost(N.pid);
+        const root = c === t.root, N = _svpNt, p = N && svpPost(N.pid), sent = !c._outbox && !c.deleted && t.comp !== 'frame' && !(p && _svpNtNotMine(p, t.comp));
         // Who may mark a note as done is the server's word. Until its notes are in, the button waits: it must not stand there and go again.
         const wait = !c.canonical && !N?.read && !!p && !!_writeUiNativeId(p, t.comp);
         return {
@@ -313,7 +318,7 @@ import { svpName, svpOwnStatus, svpSetStatus } from './415-phone-edit.js';
         N.threads = _svpNtFeed(p);
         // A refresh swaps the post for a new copy without what the server said about its notes (who may change or delete them): ask that again.
         if (N.post !== p) { N.post = p; if (N.read && !_isClientLink && N.threads.some(t => !t.root._outbox && !t.root.canonical && t.comp !== 'frame' && _prodCanonicalCommentGate(p, t.comp).linked)) _prodProjectCanonicalCardComments('calendar', N.pid).then(_svpNtSoon, () => {}); }
-        const bad = _calComponentsFor(p).some(c => { const g = _prodCanonicalCommentGate(p, c); return g.linked && g.status === 'error'; });
+        const bad = _calComponentsFor(p).some(c => { const g = _prodCanonicalCommentGate(p, c); return g.linked && g.status === 'error' && !_svpNtNotMine(p, c); });
         const block = t => ({ k: 't' + t.root.id, cls: 'svp-nt-thr', html: _svpNtThread(p, t) });
         const asks = N.threads.filter(t => _svpNtIsAsk(t) && !t.root.done), old = N.threads.filter(t => t.root.done), rest = N.threads.filter(t => !asks.includes(t) && !old.includes(t)), list = [];
         if (bad) list.push({ k: 'bad', html: N.threads.length ? '<button type="button" class="svp-notsaved" data-n="load"><span>Some notes did not open</span><b>Try again</b></button>' : '<div class="svp-say"><b>The notes did not open</b><span>' + (navigator.onLine === false ? 'You have no internet.' : 'Check your internet, then try again.') + '</span><button type="button" class="svp-main1" data-n="load">Try again</button></div>' });
@@ -351,7 +356,7 @@ import { svpName, svpOwnStatus, svpSetStatus } from './415-phone-edit.js';
             hint = _isClientLink ? '' : toClient ? `The client reads this.${svpToSlack(p, t.comp) ? ' The team gets it in Slack too.' : ''}` : svpToSlack(p, t?.comp) ? 'Team only. They get it in Slack.' : 'Team only.';
             end = b('send', _isClientLink ? 'Send' : toClient ? 'Send to the client' : 'Send to the team', true, !words);
         } else {
-            const comps = _calComposeCompsFor(p).filter(c => c !== 'caption' || !_calIsSample(p)), letter = c => c === 'video' ? svTrialNotesLetter(p) : svTrialNotesFilter(p), st = _calNormStatus(p[N.comp + '_status'] || '');
+            const comps = _calComposeCompsFor(p).filter(c => (c !== 'caption' || !_calIsSample(p)) && !_svpNtNotMine(p, c)), letter = c => c === 'video' ? svTrialNotesLetter(p) : svTrialNotesFilter(p), st = _calNormStatus(p[N.comp + '_status'] || '');
             if (!comps.includes(N.comp)) N.comp = comps[0];
             top = seg('comp', N.comp, comps.map(c => [c, COMP_LABELS[c] + (letter(c) ? ' ' + letter(c) : '')]));
             if (_isClientLink) {

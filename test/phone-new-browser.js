@@ -89,6 +89,7 @@ function ok(c, m) { if (!c) { failures.push(m); console.error('FAIL  ' + m); } e
     await page.close();
   }
   // A new client's form, also after a reload (its address is rewritten by then): no title bar, search or tabs of the team over it.
+  // It opens as its list of steps (485, test/phone-form-browser.js); until that is there the long page stands, with its boxes.
   for (const to of ['/?onboarding=1', '/onboarding_form', '/ai_onboarding_form']) {
     const page = await S.newPage();
     page.on('pageerror', (e) => errs.push(String(e && e.message || e)));
@@ -96,9 +97,9 @@ function ok(c, m) { if (!c) { failures.push(m); console.error('FAIL  ' + m); } e
     await page.addInitScript(() => { try { localStorage.setItem('sv-phone-ui', 'new'); } catch (e) {} });
     await page.setViewportSize({ width: 390, height: 664 });
     await page.goto(S.origin + to, { waitUntil: 'domcontentloaded' }); await sleep(1200); await page.reload({ waitUntil: 'domcontentloaded' });
-    await page.waitForFunction(() => [...document.querySelectorAll('input')].some((n) => n.offsetWidth), null, { timeout: 15000 }).catch(() => {});
-    const form = await page.evaluate(() => { const n = [...document.querySelectorAll('input')].find((x) => x.offsetWidth); return { at: location.pathname, field: !!n && getComputedStyle(n).visibility, on: document.documentElement.classList.contains('sv-phone-new'), layer: getComputedStyle(document.getElementById('svp')).display }; });
-    ok(form.field === 'visible' && !form.on && form.layer === 'none', `the onboarding form is only the form, also after a reload (${to}: ${JSON.stringify(form)})`);
+    await page.waitForFunction(() => [...document.querySelectorAll('.svf-row')].some((n) => n.offsetWidth), null, { timeout: 15000 }).catch(() => {});
+    const form = await page.evaluate(() => { const n = [...document.querySelectorAll('.svf-row')].find((x) => x.offsetWidth); return { at: location.pathname, step: !!n && getComputedStyle(n).visibility, on: document.documentElement.classList.contains('sv-phone-new'), layer: getComputedStyle(document.getElementById('svp')).display }; });
+    ok(form.step === 'visible' && !form.on && form.layer === 'none', `the onboarding form is only the form, also after a reload (${to}: ${JSON.stringify(form)})`);
     await page.close();
   }
   {
@@ -1128,6 +1129,13 @@ function ok(c, m) { if (!c) { failures.push(m); console.error('FAIL  ' + m); } e
     S.behave['cal-upsert'] = { delay: 1200, mode: 'reject', commit: true, times: 1 }; const n = S.upserts.length;
     await set(one, '2027-05-08'); await sleep(700); await set(one, was || '2027-05-05'); await sleep(4000); delete S.behave['cal-upsert'];
     ok(S.upserts[n]?.post.scheduled_date === '2027-05-08' && day(one) === (was || '2027-05-05') && !await left(), `also when the first one got in and only its answer was lost (${S.upserts.slice(n).map((u) => u.post.scheduled_date)}, ${day(one)})`);
+    // Refused again with a newer day picked meanwhile: the question names the newest, that one goes, and no message says it a second time.
+    await p9.evaluate((id) => svpOpen(id), one); await sleep(800); refuse = true; await set(one, '2027-05-11'); await sleep(2500);
+    await p9.evaluate((id) => void svpFix(id), one); await sleep(200); await set(one, '2027-05-12'); await sleep(4000);
+    const still = await p9.evaluate(() => [document.querySelector('#svp .svp-clash')?.innerText.replace(/\s+/g, ' ') || 'no question', document.querySelector('.sv-toast-msg')?.textContent || ''].join('|')); refuse = false;
+    await p9.locator('#svp .svp-pair .svp-main1').click({ timeout: 3000 }).catch(() => {}); await sleep(2500);
+    ok(/12 May/.test(still) && still.endsWith('|') && day(one) === '2027-05-12' && !await left(), `a question about a save that failed twice names the newest choice, which is what goes (${still}; ${day(one)})`);
+    await p9.goBack(); await sleep(600);
     refuse = true; await set(one, '2027-05-06'); await sleep(300); await set(two, '2027-05-07'); await sleep(2500);
     const both = await said(), next = await p9.evaluate(() => { const was = calState.client; WL_CLIENT_NAMES.push(was); svpPickClient(getClientRoster().find((n) => calClientSlug(n) !== calClientSlug(was))); return was; }); await sleep(1500); refuse = false;      // the lab gives every client the same posts: the client decides, not the id
     await p9.locator('.sv-toast-action', { hasText: 'Try again' }).click(); await sleep(6000);
@@ -2075,7 +2083,11 @@ function ok(c, m) { if (!c) { failures.push(m); console.error('FAIL  ' + m); } e
     await p.evaluate(() => svCardPostSent(calState.client, 'instagram', 'x')); await p.waitForFunction((id) => svCardPostState(calState.posts.find((x) => x.id === id)), id, { timeout: 15000 });
     await p.evaluate(([id, d]) => svpSetDay(id, d), [second, to('26')]); await sleep(1500);
     await hold(to('24')); await carry(day(to('24')), [day(to('25'))]); await sleep(1500);
-    ok(/^Moved to \w+ 25 \w+\. It still goes out \w+ \d+ \w+/.test(await say()) && on() === to('25'), `a post that is planned on Instagram already says that it still goes out on that day (${await say()})`);
+    ok(/^Moved to \w+ 25 \w+(, which has passed)?\. It still goes out \w+ \d+ \w+/.test(await say()) && on() === to('25'), `a post that is planned on Instagram already says that it still goes out on that day (${await say()})`);
+    // Changes asked after it was planned: it still goes out as it is, and a move says so too.
+    const calm = S.card(id).video_status; await p.evaluate((id) => { svpPost(id).video_status = 'Tweaks Needed'; }, id);
+    const still = await p.evaluate((id) => [svCardPostState(svpPost(id))?.text, svpStillOut(svpPost(id))].join('|'), id); await p.evaluate(([id, v]) => { svpPost(id).video_status = v; }, [id, calm]);
+    ok(/^Still goes out (\w+ \d+ \w+.*)\|\1$/.test(still), `also when changes were asked after it was planned (${still})`);
     await S.ctx.unroute('**/functions/v1/instagram-upload'); S.cards.splice(S.cards.findIndex((c) => c.id === second), 1);
     const [mon, wed] = await p.evaluate((id) => { const d = _calAddDaysISO(_calIsoMondayOf(svpIso(new Date())), 7); svpSetDay(id, d); return [d, _calAddDaysISO(d, 2)]; }, id); await sleep(1500);
     await tab('week'); await p.evaluate(() => document.querySelector('#svp .svp-calweek [data-m="1"]').click()); await sleep(900);
@@ -2121,7 +2133,8 @@ function ok(c, m) { if (!c) { failures.push(m); console.error('FAIL  ' + m); } e
     await p.route('**/functions/v1/production-write', (route) => { const sent = route.request().postData() || ''; if (notHis && /"status"/.test(sent)) return route.fulfill({ status: notHis, contentType: 'application/json', headers: cors, body: notHis === 403 ? '{"ok":false,"error":"assignment_scope_forbidden"}' : '{"ok":false}' }); if (!/description_read/.test(sent)) return route.fallback(); asked++; return bad ? route.fulfill({ status: 500, headers: cors, body: '{}' }) : route.fulfill({ status: 200, contentType: 'application/json', headers: cors, body: JSON.stringify({ ok: true, complete: true, row: { id: 'del_vid_1', client_slug: JSON.parse(route.request().postData()).client_slug, team: 'video', brief: BRIEF } }) }); });
     const post = () => p.evaluate(() => { const at = (q) => { const n = document.querySelector('.svp-open ' + q); return n && n.checkVisibility() ? Math.round(n.getBoundingClientRect().top) : 0; }; return { ask: at('.svp-jb-ask'), bars: at('.svp-bars'), brief: at('.svp-jb'), words: document.querySelector('.svp-jb-ask')?.innerText || '', text: document.querySelector('.svp-jb-brief')?.innerText || '', raw: document.querySelector('.svp-jb-files a[href*="made-up-raw"]')?.innerText || '' }; });
     const was = JSON.parse(JSON.stringify(S.cards[0]));
-    Object.assign(S.cards[0], { video_status: 'Tweaks Needed', updated_at: new Date().toISOString() }); S.deliv.find((d) => d.id === 'del_vid_1').due_date = new Date(Date.now() + 86400000).toISOString().slice(0, 10);
+    S.comments.length = 0;      // a note from further up stands on the card only, and then the app keeps the card's own list (legacy_retained)
+    Object.assign(S.cards[0], { video_status: 'Tweaks Needed', video_tweaks: '[]', graphic_tweaks: '[]', updated_at: new Date().toISOString() }); S.deliv.find((d) => d.id === 'del_vid_1').due_date = new Date(Date.now() + 86400000).toISOString().slice(0, 10);
     const T = new Date().toISOString(); S.comments.push({ id: 'c_job', deliverable_id: 'del_vid_1', component: 'video', body: 'Hold the end card', role: 'client', author: 'Client', author_name: 'Client', audience: 'client', is_tweak: true, round: 1, resolved: false, deleted: false, version: 1, created_at: T, updated_at: T, row_updated_at: T, native_comment_id: 'n_c_job' }); S.comments.push({ ...S.comments.at(-1), id: 'c_day', deliverable_id: 'del_gra_1', component: 'graphic', body: 'Which day is this', is_tweak: false, native_comment_id: 'n_c_day' });
     await S.openCalendar(p); await sleep(1500);
     await p.evaluate((id) => svpOpen(id), pid); await sleep(1200);
@@ -2133,8 +2146,14 @@ function ok(c, m) { if (!c) { failures.push(m); console.error('FAIL  ' + m); } e
     await p.goBack(); await sleep(800);
     await p.route('**/functions/v1/key-verify', (route) => route.request().method() === 'OPTIONS' ? route.fallback() : route.fulfill({ status: 200, contentType: 'application/json', headers: cors, body: JSON.stringify({ ok: true, role: 'creative', member: { id: 'm1', name: 'Browser Staff', role: 'creative', team: 'video' } }) }));
     await p.evaluate(() => { const key = Object.keys(localStorage).find((k) => /staff.*identity/i.test(k)), v = JSON.parse(localStorage.getItem(key)); v.role = 'creative'; Object.assign(v.member, { role: 'creative', team: 'video' }); localStorage.setItem(key, JSON.stringify(v)); });
+    // As the server does (staffTargetAllowed): the thumbnail's notes are not for an editor of videos.
+    await p.route('**/functions/v1/production-comments', (route) => /del_gra_1/.test(route.request().postData() || '') ? route.fulfill({ status: 403, contentType: 'application/json', headers: cors, body: '{"ok":false,"error":"forbidden"}' }) : route.fallback());
     await S.openCalendar(p); await sleep(1500);
-    await p.evaluate((id) => svpOpen(id), pid); await sleep(1800);
+    await p.evaluate((id) => svpNotes(id), pid); await sleep(2000);
+    const half = await p.evaluate(() => [/notes did not open/.test(document.querySelector('#svp').innerText), [...document.querySelectorAll('.svp-nt')].some((n) => /Hold the end/.test(n.innerText)), [...document.querySelectorAll('#svp .svp-seg [data-comp]')].map((n) => n.innerText).join()].join('|'));
+    ok(half.startsWith('false|true|') && !/Thumbnail/.test(half), `an editor's notes open, and the other half is not said to have failed nor offered (${half})`);
+    await p.goBack(); await sleep(800);
+    await p.evaluate((id) => svpOpen(id), pid); await p.waitForSelector('.svp-jb-brief [data-a=brief]', { timeout: 8000 }).catch(() => {}); await sleep(600);
     const one = await post(); ok(one.ask && one.ask < one.bars && one.bars < one.brief && /Hold the end card/.test(one.words), `an editor sees what to change first, then the statuses, then the brief (${JSON.stringify(one)})`);
     ok(/did not open/.test(one.text), `a brief that does not come says so (${one.text})`);
     bad = false; await p.evaluate(() => document.querySelector('.svp-jb-brief [data-a=brief]').click()); await sleep(900);
