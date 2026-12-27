@@ -3249,9 +3249,15 @@ import {
         }
         return changed;
     }
+    // The page is leaving: a save that ends now asks for nothing more. WebKit reports such a read as a page error. As in 187, a leave can be answered "stay".
+    let _urgentLeaving = false;
+    addEventListener('beforeunload', () => { _urgentLeaving = true; setTimeout(() => { if (!document.hidden) _urgentLeaving = false; }, 1500); });
+    addEventListener('pagehide', () => { _urgentLeaving = true; });
+    addEventListener('pageshow', () => { _urgentLeaving = false; });
     /* Called, fire and forget, right after a status save succeeded. */
     async function _urgentAdoptStampsAfterSave(surface, slug, pid, edits) {
         try {
+            if (_urgentLeaving) return;
             if (typeof _isClientLink !== 'undefined' && _isClientLink) return;
             if (!edits || !Object.keys(edits).some(key => /^(video|graphic|caption|title)_status$/.test(key))) return;
             const row = await _urgentReadCardRow(surface, slug, pid);

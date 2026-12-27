@@ -2142,6 +2142,10 @@ function ok(c, m) { if (!c) { failures.push(m); console.error('FAIL  ' + m); } e
     const T = new Date().toISOString(); S.comments.push({ id: 'c_job', deliverable_id: 'del_vid_1', component: 'video', body: 'Hold the end card', role: 'client', author: 'Client', author_name: 'Client', audience: 'client', is_tweak: true, round: 1, resolved: false, deleted: false, version: 1, created_at: T, updated_at: T, row_updated_at: T, native_comment_id: 'n_c_job' }); S.comments.push({ ...S.comments.at(-1), id: 'c_day', deliverable_id: 'del_gra_1', component: 'graphic', body: 'Which day is this', is_tweak: false, native_comment_id: 'n_c_day' });
     await S.openCalendar(p); await sleep(1500);
     await p.evaluate((id) => svpOpen(id), pid); await sleep(1200);
+    // A save that ends while the page is leaving starts no read any more (WebKit calls that a page error); when the page stays after all, the next one does.
+    const reads = await p.evaluate(async (id) => { const f = window.fetch, slug = calClientSlug(calState.client), wait = (t) => new Promise((r) => setTimeout(r, t)); let n = 0; window.fetch = function (u) { if (/calendar_posts\?select=\*.*limit=2/.test(String(u && u.url || u))) n++; return f.apply(this, arguments); };
+      const save = async () => { n = 0; await _urgentAdoptStampsAfterSave('calendar', slug, id, { video_status: 1 }); return n; }, out = [await save()]; dispatchEvent(new Event('beforeunload')); out.push(await save()); await wait(1700); out.push(await save()); window.fetch = f; return out.join(); }, pid);
+    ok(reads === '1,0,1', `a save that ends while the page is leaving asks for nothing more (${reads})`);
     const smm = await post(); ok(smm.bars && !smm.ask && !smm.brief && !asked, `a manager has the post as it was, and no brief is asked for (${JSON.stringify([smm.ask, smm.brief, asked])})`);
     await p.evaluate((id) => svpNotes(id), pid); await sleep(1500);
     const said = await p.evaluate(() => [...document.querySelectorAll('.svp-nt')].map((n) => n.innerText.replace(/\s+/g, ' ')).filter((t) => /Hold the end|Which day/.test(t)));
