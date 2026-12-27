@@ -297,7 +297,7 @@ Roles used below: **Admin** (Kasper and the owner), **SMM** (social media manage
     - What you ticked and changed is kept, also while you look at **Type them**, close the window or refresh. If the plan was edited since, a renamed video keeps its tick and your text. One that was taken out stays in the list, marked "Not in the plan now", or a line says it is not ticked any more.
     - If the plan can't be opened, the window says so, with **Try again**. **Type them** works as always.
   - **How many posts?** Type a number or use the minus and plus buttons. The name fields and preview update as you type. The limit is 100 sub-issues in total.
-  - **Post name(s)** are optional, 160 letters at most (the window says so when a name is full). Names you have not created yet, and who does the work, come back after a refresh or a closed window. You can type as soon as the window opens, while the editor and batch lists load. A read error leaves the text in the window.
+  - **Post name(s)** are optional, 160 letters at most (the window says so when a name is full). Names you have not created yet come back after a refresh or a closed window, with who does the work, what it makes (video, thumbnail or both) and the earlier batch you chose. If that batch is gone, it goes back to a new one. With the same client open in two tabs, creating in one leaves what you are typing in the other. You can type as soon as the window opens, while the editor and batch lists load. A read error leaves the text in the window.
   - **Who edits the video?** Four choices, always in view:
     - **An editor** (the default): the list under it shows each editor's open videos and marks one as "(suggested)". If the list cannot be read it says "Assigned automatically".
     - **Me, with Claude**: you edit it yourself. Your name goes on the video, the edit bot stays off, and it does not wait under Needs assignment. The calendar's hover card and SyncLinear show it as "your name, with Claude".
@@ -306,10 +306,10 @@ Roles used below: **Admin** (Kasper and the owner), **SMM** (social media manage
   - **Who makes the thumbnail?** **The designer** (the default), **Me, with Claude**, or **Not assigned**, with the same meanings.
   - **Who is off (since 25 Dec 2026):** approved Time Off between today and the due date stands behind the person's name in the list ("off Dec 28 to 31") and in a line under the choice. Somebody who is off on the due day is not suggested while another editor is working.
   - "Me, with Claude" can only be picked here, when the post is created. Clients never see these choices.
-  - **Batch**: **Start a new batch** (its name is pre-filled and you can change it) or **Add to a previous batch** (searchable). Your selection stays put when the editor list loads. A search with no match hides the description and preview until you pick a batch again. Open the list with an arrow key and press **Enter** to choose. **Escape** closes the list without choosing, or clears the search if you are typing in it.
+  - **Batch**: **Start a new batch** (its name is pre-filled and you can change it) or **Add to a previous batch** (searchable). Your selection stays put while the lists load. A search with no match hides the description and preview until you pick a batch again. Open the list with an arrow key and press **Enter** to choose. **Escape** closes the list without choosing, or clears the search if you are typing in it.
   - A preview lists exactly what will be created, for example "Video 3 — name" and "Thumbnail 3 — name".
   - **Tab** and **Shift+Tab** stay inside the window. After creating a post, press **Enter** on **OK** to edit the new title. A question with a choice starts on **Cancel**.
-  - **Create post** makes the work items in Production and then the calendar card. The form stays locked while that happens. Pressing twice sends one request. The new cards appear together. If only some cards were saved, those cards still appear. Retrying the same request finishes the remaining cards.
+  - **Create post** makes the work items in Production and then the calendar card. The form stays locked while that happens. Pressing twice sends one request. The new cards appear together. If only some cards were saved, those cards still appear. Retrying the same request finishes the remaining cards. A post that was not sent stays in a box saying it is saved in this browser. The box leaves every open tab once the post is sent or discarded, here and on Submit.
   - **If the batch changed while the window was open** (for example you added another post or a thumbnail in a second tab), **Create post** updates the window and sends your post by itself. It stops and creates nothing when a post with the same name is already in the batch, when another post was added and yours has no name, or when the batch was renamed or changed. Read the message, then press **Create post** again if you still want it. If the batch is closed or cannot take the post, choose another one or start a new batch.
 - **Switch:** the dialog is used for clients on the `write_ui_reroute_clients` list (38 clients live). For any other client, Create Post just adds a blank card (unconfirmed which clients are outside the list). `editor_suggest_last` (one staff member listed) puts named editors last in the suggestion order.
 
@@ -745,7 +745,7 @@ Roles used below: **Admin** (Kasper and the owner), **SMM** (social media manage
 - **Who may change what:**
   - **Admins and SMMs:** everything above.
   - **Editors and designers:**
-    - Can comment on their own team's issues.
+    - Can comment on their own team's issues. On the other team's issue, one grey line says who can see its comments.
     - Can change the status and the title only on their team's issues that are **assigned to them**.
     - Can edit the Raw footage, Frame folder and Deliverable/Thumbnail file links on any issue.
     - Cannot change the assignee, due date, labels or description.

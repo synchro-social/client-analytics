@@ -1209,6 +1209,8 @@ import {
             const writable = _prodCanWrite(issue, 'comment');
             const gate = _prodWriteGateText(issue, 'comment');
             if (!writable) {
+                // The line above says who can see these comments, so a box that says "cannot" adds nothing.
+                if (!_isClientLink && (_prodComments.stateFor(issue.id) || {}).status === 'forbidden') return '';
                 return '<div class="prod-composer"><span>' + _prodAvatar(null, 18) + '</span><button class="prod-composer-box" type="button" data-prod-disabled="composer" onclick="_prodToast(' + _jsAttrArg(gate) + ');return false" aria-description="' + _calEscAttr(gate) + '" data-prod-tip="' + _calEscAttr(gate) + '">' + _calEsc(gate) + '</button></div>';
             }
             const draft = _prodCommentDraftFor(issue.id);
@@ -2273,6 +2275,8 @@ import {
                 if (!state || state.status === 'loading') return (state && state.busy ? '<div class="prod-comment-state" data-prod-comments-state="busy">Many threads were opened in a few minutes. This one comes by itself, usually within a minute or two.</div>' : '')
                     + _prodCommentLoadingHTML() + waiting;
                 if (state.status === 'signin') return '<div class="prod-comment-state" data-prod-comments-state="signin">Sign in with your staff account to view comments.<br><button class="prod-comment-state-action" type="button" onclick="_prodComments.signIn(' + _jsAttrArg(id) + ')">Sign in to view comments</button></div>' + waiting;
+                // An ordinary step for a designer who looks at the video, or an editor at the thumbnail: said, not alarmed about.
+                if (state.status === 'forbidden' && !_isClientLink) return '<div class="prod-comment-state" data-prod-comments-state="forbidden">Only the team that makes this one and the SMMs can see its comments.</div>' + waiting;
                 if (state.status === 'forbidden') return '<div class="prod-comment-state is-error" data-prod-comments-state="forbidden">This comment thread is not available to your exact team or client scope.</div>' + waiting;
                 if (state.status === 'error') return '<div class="prod-comment-state is-error" data-prod-comments-state="error">' + (state.timedOut ? 'Comments took too long to load.' : 'Comments could not load.') + '<br><button class="prod-comment-state-action" type="button" onclick="_prodComments.retry(' + _jsAttrArg(id) + ')">Retry</button></div>' + waiting;
                 const feedback = _prodFeedbackHTML(state.feedback, state.items, id, !!(state.hasMore || state.pageIncomplete || state.moreError || state.refreshError));
@@ -2290,7 +2294,7 @@ import {
                 const state = stateFor(id);
                 return state && Array.isArray(state.items) ? state.items : [];
             }
-            return { clear, ensure, refresh, reread, retry, loadOlder, signIn, render, find, adopt, readCanonical, rows };
+            return { clear, stateFor, ensure, refresh, reread, retry, loadOlder, signIn, render, find, adopt, readCanonical, rows };
         })();
         function _prodCanonicalCardComment(row) {
             const c = _prodCommentNormalize(row);
