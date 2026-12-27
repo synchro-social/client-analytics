@@ -57,8 +57,8 @@ import { OB_DRAFT_KEY, _obEsc, _obSerialize, _obValidate } from './100-onboardin
         const d = _obSerialize(), miss = new Set(_svfMissing(d).flatMap(x => x.keys));
         const rows = [...new Set(_svf.pages.map(p => p.sec))].map(sec => {
             const qs = _svf.pages.slice(sec.from, sec.to).flatMap(p => p.qs), need = qs.filter(_svfNeeds), left = need.filter(q => miss.has(q)).length;
-            const some = qs.some(q => _svfHas(q, d));
-            const say = need.length ? (!left ? 'Done' : left < need.length ? (need.length - left) + ' of ' + need.length : '') : some ? 'Done' : 'Optional';
+            const all = qs.filter(q => _svfKey(q) && _svfShown(q)), some = all.filter(q => _svfHas(q, d)).length;       // an optional step that was only looked at is not done
+            const say = need.length ? (!left ? 'Done' : left < need.length ? (need.length - left) + ' of ' + need.length : '') : !some ? 'Optional' : some < all.length ? some + ' of ' + all.length : 'Done';
             return `<button type="button" class="svf-row${say === 'Done' ? ' is-done' : ''}" data-svf="${sec.from}"><b>${_obEsc(sec.name)}</b><span>${say}</span></button>`;
         }).join('');
         const any = Object.values(_svf.seen).length > 0, to = Math.min(_svf.far, _svf.pages.length);
@@ -72,6 +72,8 @@ import { OB_DRAFT_KEY, _obEsc, _obSerialize, _obValidate } from './100-onboardin
         _svfHeadLine(names.indexOf(p.sec), names.length);
         _svf.title.textContent = p.qs.length > 1 || !_svfLabel(p.qs[0]) ? _SVF_TITLE[p.key] || _svfLabel(p.qs[0]) || p.sec.name : _svfLabel(p.qs[0]);
         _svf.sub.textContent = p.sec.name;
+        p.qs.forEach(q => q.classList.toggle('is-said', _svfLabel(q) === _svf.title.textContent));       // the page's title already
+        if (/^Optional\.?$/.test(_svfOne('.ob-sec-intro', document.getElementById(p.sec.id))?.textContent.trim()) && /optional/i.test(_svf.title.textContent)) _svf.box.classList.remove('is-first');
         _svfNext(p, d);
     }
     function _svfHeadLine(n, all) {
@@ -101,14 +103,16 @@ import { OB_DRAFT_KEY, _obEsc, _obSerialize, _obValidate } from './100-onboardin
     }
 
     /* ---- moving ---- at: -1 the list, a page, or one past the last: what is left. */
-    function _svfGo(at, how = '') {
+    function _svfGo(at, how = '', from = null) {
         const n = _svf.pages.length, typing = document.activeElement?.matches?.('#obForm input:not([type=radio]):not([type=checkbox]), #obForm textarea');
         while (how && at >= 0 && at < n && !_svf.pages[at].qs.some(_svfShown)) at += how === 'back' ? -1 : 1;
         at = Math.max(-1, Math.min(n, at));
         const moved = at !== _svf.at;
         _svf.at = at;
+        _svf.from = at < 0 ? from : null;        // the list was opened from a page: Back goes there
+        if (at < 0 || at === n) _svf.fix = false;
         const p = _svf.pages[at];
-        _svfAll('#obForm .ob-q.is-on').forEach(q => q.classList.remove('is-on'));
+        _svfAll('#obForm .ob-q.is-on').forEach(q => q.classList.remove('is-on', 'is-said'));
         _svfAll('#obForm .ob-sec').forEach(s => s.classList.toggle('is-on', !!p && s.id === p.sec.id));
         _svf.box.classList.remove('is-list', 'is-end', 'is-ready', 'is-one', 'is-first');
         _svf.box.classList.add(at < 0 ? 'is-list' : at === n ? 'is-end' : 'is-page');
@@ -120,7 +124,7 @@ import { OB_DRAFT_KEY, _obEsc, _obSerialize, _obValidate } from './100-onboardin
             _svf.far = Math.max(_svf.far, at);
             _svfPage();
         } else { _svf.box.classList.remove('is-page'); if (at < 0) _svfList(); else { _svf.far = n; _svfEnd(); } }
-        try { sessionStorage.setItem(_SVF_AT, String(at)); localStorage.setItem(_SVF_FAR, JSON.stringify({ k: OB_DRAFT_KEY, far: _svf.far, seen: _svf.seen })); } catch (e) {}
+        try { sessionStorage.setItem(_SVF_AT, String(at)); localStorage.setItem(_SVF_FAR, JSON.stringify({ k: OB_DRAFT_KEY, far: _svf.far, seen: _svf.seen, fix: _svf.fix })); } catch (e) {}
         if (moved) { _svf.scroll.scrollTop = 0; _svfQuiet(); }
         // The keyboard stays up from one question to be typed to the next, and never comes up by itself.
         const box = p && typing && how === 'on' && _svfAll('.ob-q.is-on input:not([type=hidden]):not([type=radio]):not([type=checkbox]), .ob-q.is-on textarea').filter(_svfShown)[0];
@@ -134,8 +138,8 @@ import { OB_DRAFT_KEY, _obEsc, _obSerialize, _obValidate } from './100-onboardin
     function _svfStep() {
         const deep = !!history.state?.svf;
         try {
-            if (_svf.at >= 0 && !deep) history.pushState(Object.assign({}, history.state, { svf: 1 }), '', location.href);
-            else if (_svf.at < 0 && deep) { _svf.leave = true; history.back(); }
+            if ((_svf.at >= 0 || _svf.from != null) && !deep) history.pushState(Object.assign({}, history.state, { svf: 1 }), '', location.href);
+            else if (_svf.at < 0 && _svf.from == null && deep) { _svf.leave = true; history.back(); }
         } catch (e) {}
     }
     function _svfPop() {        // true: done here. The app would draw the whole form anew (050 asks first).
@@ -143,19 +147,23 @@ import { OB_DRAFT_KEY, _obEsc, _obSerialize, _obValidate } from './100-onboardin
         if (_svf.leave) { _svf.leave = false; return true; }
         const zoom = _svfOne('#obZoom.show');
         if (zoom) zoom.click();
-        else if (_svf.at >= 0 && !history.state?.svf) { _svf.back = true; _svfGo(_svf.at - 1, 'back'); _svf.back = false; }
+        else if (!history.state?.svf && (_svf.at >= 0 || _svf.from != null)) { _svf.back = true; if (_svf.at < 0) _svfGo(_svf.from); else _svfBack(); _svf.back = false; }
         if (_svf.at >= 0 && !history.state?.svf) _svfStep();
         return true;
     }
+
+    // On from here. Come from the list of what is missing: to the next missing one, and back to that list after the last.
+    function _svfOn() { _svfGo(_svf.fix ? _svfMissing(_obSerialize()).find(x => x.i > _svf.at)?.i ?? _svf.pages.length : _svf.at + 1, 'on'); }
+    function _svfBack() { _svfGo(_svf.fix ? _svf.pages.length : _svf.at - 1, 'back'); }
 
     function _svfClick(e) {
         const b = e.target.closest('[data-svf]');
         if (!b) return;
         const to = b.dataset.svf;
-        if (to === 'next') _svfGo(_svf.at + 1, 'on');
-        else if (to === 'back') _svfGo(_svf.at - 1, 'back');
-        else if (to === 'list') _svfGo(-1);
-        else _svfGo(+to, 'on');
+        if (to === 'next') _svfOn();
+        else if (to === 'back') _svfBack();
+        else if (to === 'list') _svfGo(-1, '', _svf.at);
+        else { if (_svf.at === _svf.pages.length) _svf.fix = true; _svfGo(+to, 'on'); }
     }
     function _svfTyped(e) {
         if (!_svf || _svf.at < 0 || _svf.at >= _svf.pages.length) return;
@@ -171,7 +179,7 @@ import { OB_DRAFT_KEY, _obEsc, _obSerialize, _obValidate } from './100-onboardin
         if (e.key !== 'Enter' || e.isComposing || !e.target.matches('input.ob-input')) return;
         e.preventDefault();
         const boxes = _svfAll('.ob-q.is-on input.ob-input, .ob-q.is-on textarea').filter(_svfShown), next = boxes[boxes.indexOf(e.target) + 1];
-        if (next) next.focus(); else _svfGo(_svf.at + 1, 'on');
+        if (next) next.focus(); else _svfOn();
     }
     // The screen above the keyboard, so the button is always in reach (an iPhone lays its keyboard over the page).
     function _svfSize() {
@@ -194,11 +202,13 @@ import { OB_DRAFT_KEY, _obEsc, _obSerialize, _obValidate } from './100-onboardin
         wrap.prepend(head); wrap.append(foot); scroll.prepend(list, top);
         let far = null;
         try { far = JSON.parse(localStorage.getItem(_SVF_FAR) || 'null'); if (far && (far.k !== OB_DRAFT_KEY || !localStorage.getItem(OB_DRAFT_KEY))) far = null; } catch (e) {}
-        _svf = { box, scroll, head, foot, list, title: _svfOne('h1', top), sub: _svfOne('small', top), pages: [], at: -2, far: far?.far || 0, seen: far?.seen || {}, eyes: null };
+        _svf = { box, scroll, head, foot, list, title: _svfOne('h1', top), sub: _svfOne('small', top), pages: [], at: -2, far: far?.far || 0, seen: far?.seen || {}, fix: !!far?.fix, from: null, eyes: null };
         _svf.pages = _svfPages();
         for (const [key, set] of Object.entries(_SVF_KEYS)) for (const [k, v] of Object.entries(set)) _svfOne('[data-ob="' + key + '"]', form)?.setAttribute(k, v);
         for (const key of _SVF_LOGIN) { const el = _svfOne('[data-ob="' + key + '"]', form); if (el) { el.autocapitalize = 'off'; el.spellcheck = false; el.setAttribute('autocorrect', 'off'); } }
         _svfAll('input.ob-input', form).forEach(el => { el.enterKeyHint = 'next'; });
+        _svfWords(form);
+        _svf.says = new MutationObserver(() => _svfWords(form)); _svf.says.observe(_svfOne('.ob-footer', form), { childList: true, characterData: true, subtree: true });        // 100 writes both again after a try
         document.documentElement.classList.add('svf');
         box.addEventListener('click', _svfClick);
         foot.addEventListener('mousedown', _svfHold);
@@ -218,13 +228,22 @@ import { OB_DRAFT_KEY, _obEsc, _obSerialize, _obValidate } from './100-onboardin
         _svf.back = true; _svfGo(Number.isFinite(at) ? at : -1); _svf.back = false;
         if (_svf.at >= 0) _svfStep();
     }
+    // Two words of the long page that say it differently here; given back with the long page.
+    function _svfWords(form, back) {
+        const [dot, tap, submit, send] = back ? ['tap the dot', 'click the dot', 'Send', 'Submit'] : ['click the dot', 'tap the dot', 'Submit', 'Send'];
+        const help = form && _svfAll('.ob-help', form).flatMap(h => [...h.childNodes]).find(n => n.nodeType === 3 && n.data.includes(dot)), btn = form && _svfOne('#obSubmit');
+        if (help) help.data = help.data.replace(dot, tap);
+        if (btn && btn.textContent === submit) btn.textContent = send;
+        const err = form && _svfOne('#obErr', form), said = err?.childNodes.length === 1 && err.firstChild;
+        if (said?.nodeType === 3 && said.data.includes('press ' + submit)) said.data = said.data.replace('press ' + submit, 'press ' + send);
+    }
     // A press on the button would close the keyboard first and move the button away from under the finger.
     function _svfHold(e) { e.preventDefault(); }
     // The long page again: the window got wide, or the form was sent. Every answer stands in the form as it was.
     function _svfStop() {
         if (!_svf) return;
         const { box, head, foot, list, title, eyes, said } = _svf;
-        eyes.disconnect(); clearTimeout(said);
+        eyes.disconnect(); _svf.says.disconnect(); clearTimeout(said);
         box.removeEventListener('click', _svfClick);
         const form = document.getElementById('obForm');
         for (const on of ['input', 'change', 'click']) form?.removeEventListener(on, _svfTyped);
@@ -234,7 +253,8 @@ import { OB_DRAFT_KEY, _obEsc, _obSerialize, _obValidate } from './100-onboardin
         window.removeEventListener('resize', _svfSize);
         [head, foot, list, title.parentNode].forEach(el => el.remove());
         box.classList.remove('is-list', 'is-end', 'is-ready', 'is-one', 'is-first', 'is-page');
-        _svfAll('.ob-q.is-on, .ob-sec.is-on').forEach(el => el.classList.remove('is-on'));
+        _svfAll('.ob-q.is-on, .ob-sec.is-on').forEach(el => el.classList.remove('is-on', 'is-said'));
+        _svfWords(form, true);
         document.documentElement.classList.remove('svf');
         _svf = null;
     }
@@ -280,8 +300,10 @@ import { OB_DRAFT_KEY, _obEsc, _obSerialize, _obValidate } from './100-onboardin
         html.svf #obForm .ob-ai-fields { margin: 0; }
         html.svf #obForm .ob-q:not(.is-on), html.svf #obForm .ob-sec-intro { display: none !important; }
         html.svf .is-first #obForm .ob-sec-intro { display: block !important; font-size: 16px; margin: 0 0 18px; }
-        html.svf .is-ready .ob-footer { display: block; margin: 20px 0 0; padding: 0; border: 0; }
-        html.svf .is-one .ob-q.is-on > .ob-label, html.svf .is-one .ob-q.is-on > div > .ob-label { display: none; }
+        html.svf .is-ready .ob-card { display: flex; flex-direction: column; padding-bottom: calc(12px + env(safe-area-inset-bottom)); }
+        html.svf .is-ready #obForm, html.svf .is-ready .ob-card > :has(> #obForm) { flex: 1; display: flex; flex-direction: column; }
+        html.svf .is-ready .ob-footer { display: block; margin: auto 0 0; padding: 20px 0 0; border: 0; }
+        html.svf .ob-q.is-said > .ob-label, html.svf .ob-q.is-said > div > .ob-label { display: none; }
         html.svf .ob-q { margin: 0 0 22px; }
         html.svf .ob-label { font-size: 16px; margin-bottom: 7px; }
         html.svf .ob-help { font-size: 16px; line-height: 1.5; margin-bottom: 14px; }

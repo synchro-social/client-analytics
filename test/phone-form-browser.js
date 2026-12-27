@@ -97,6 +97,8 @@ async function same(browser, origin, ai) {
     if (/Almost there|Ready to send/.test(m.title)) break;
     seen.push(...m.qs); bad.push(...m.bad.map(b => m.title + ': ' + b)); if (m.wide) bad.push(m.title + ': wider than the screen');
     if (!m.title || !m.qs.length) idle.push(i);
+    const twice = await t.page.evaluate(() => { const h = document.querySelector('.svf-top h1').textContent.trim(); return [...document.querySelectorAll('.ob-q.is-on .ob-label')].filter(l => l.getClientRects().length && l.textContent.replace('*', '').trim() === h).length; });
+    if (twice) bad.push(m.title + ': its title stands there twice');
     await fill(t);
     seen.push(...(await look(t)).qs);
     await shot(t, (ai ? 'ai' : 'std') + '-' + String(i).padStart(2, '0'));
@@ -152,13 +154,34 @@ async function kept(browser, origin) {
   await shot(t, 'missing');
   await t.page.locator('.svf-row', { hasText: 'PROCESS' }).click(); await sleep(150);
   ok((await look(t)).qs.join() === 'process', 'and each line leads to its question');
+  await t.page.locator('[data-ob="process"]').fill('Step by step'); await press(t, 'Next'); await sleep(150);
+  const on = await look(t);
+  ok(on.qs.join() === 'subtitle_style', `Next goes on to the next missing answer (${on.qs})`);
+  ok(/then tap the dot/.test(await t.page.evaluate(() => [...document.querySelectorAll('.ob-q.is-on .ob-help')].map(e => e.innerText).join())), 'where it says tap, not click');
+  await t.page.goBack(); await sleep(200);
+  ok(/Almost there/.test((await look(t)).title), 'and the phone\'s Back to what is missing');
+  await press(t, 'Answer them'); await sleep(100);
+  for (let i = 0; i < 9 && !/Almost/.test((await look(t)).title); i++) { await press(t, (await look(t)).next); await sleep(60); }
+  ok(/Almost there/.test((await look(t)).title), 'after the last missing one it is back at the end, not at thirty questions');
   ok(!t.errors.length, `no page errors (${t.errors})`);
   // Without internet: the long page's own words, the answers stay, and a second press sends them.
   for (let i = 0; i < 2; i++) { const left = await t.page.evaluate(() => ['process', 'desired_outcomes', 'success'].map(k => document.querySelector(`[data-ob="${k}"]`)).filter(e => !e.value).map(e => { e.value = 'Words'; e.dispatchEvent(new Event('input', { bubbles: true })); return 1; }).length + (document.querySelector('[data-ob="subtitle_style"]').value ? 0 : (document.querySelector('input[name=subtitle_pick]').click(), 1))); if (!left) break; }
   for (let i = 0; i < 40 && !/Ready/.test((await look(t)).title); i++) { await press(t, (await look(t)).next); await sleep(30); }
   ok(/Ready/.test((await look(t)).title), 'with everything answered it is ready to send (' + await t.page.locator('.svf-list').innerText() + ')');
+  const send = await t.page.evaluate(() => { const b = document.querySelector('#obSubmit'), r = b.getBoundingClientRect(); return { text: b.textContent, low: Math.round(innerHeight - r.bottom), high: Math.round(r.height) }; });
+  await shot(t, 'ready');
+  ok(send.text === 'Send' && send.low >= 8 && send.low <= 30 && send.high === 52, `Send stands at the bottom, where the button was all along (${JSON.stringify(send)})`);
+  await t.page.locator('.svf-row', { hasText: 'See all steps' }).click(); await sleep(200);
+  ok(/set up your content/.test((await look(t)).title), 'all steps can be seen from there');
+  const rows = await t.page.evaluate(() => [...document.querySelectorAll('.svf-row')].map(r => r.innerText.replace(/\s+/g, ' ')));
+  ok(rows.includes('AI images of you Optional') && !rows.some(r => /^(Where you film|Sample video) Done/.test(r)), `a step that was skipped does not say Done (${rows})`);
+  await t.page.goBack(); await sleep(250);
+  ok(/Ready/.test((await look(t)).title), 'and the phone\'s Back goes back to sending');
+  await t.page.goBack(); await sleep(250);
+  ok(!/Ready|set up/.test((await look(t)).title), 'and once more to the last question');
+  await press(t, (await look(t)).next); await sleep(150);
   await t.ctx.setOffline(true); await t.page.locator('#obSubmit').click(); await sleep(200); await shot(t, 'offline');
-  ok(/offline/.test(await t.page.locator('#obErr').innerText()) && !submitted(t).length, 'without internet it says so and sends nothing');
+  ok(/offline.*press Send again/.test(await t.page.locator('#obErr').innerText()) && !submitted(t).length, 'without internet it says so and sends nothing');
   await t.ctx.setOffline(false); await t.page.locator('#obSubmit').click();
   await t.page.waitForFunction(() => document.querySelector('.ob-thanks'), null, { timeout: 15000 });
   ok(submitted(t).length === 1 && submitted(t)[0].answers.ideal_customer === 'Busy people', 'and sends everything when it is back');
