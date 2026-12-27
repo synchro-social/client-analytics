@@ -8,6 +8,7 @@ const assert = require('node:assert/strict');
 const { chromium } = require('playwright');
 const F = require('../docs/syncview-design/tests/workload-calm-fixture.js');
 const U = require('../docs/syncview-design/tests/prod-test-utils');
+const { installProductionList } = require('./helpers/production-list');
 
 let checks = 0;
 function ok(cond, msg) { assert.ok(cond, 'CALM_PAGES ' + msg); checks++; }
@@ -114,6 +115,7 @@ async function production() {
   const browser = await chromium.launch({ headless: true });
   try {
     const page = await browser.newPage({ viewport: { width: 1440, height: 950 } });
+    await installProductionList(page);
     await U.installProductionInit(page);
     await U.openProduction(page, server.address().port, '/?prod=1', { allowSkeleton: true });
     // OPEN_REPAIRS 680: wait for the real list. On a loaded runner the loading
