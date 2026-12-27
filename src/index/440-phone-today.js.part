@@ -71,12 +71,13 @@ import { svpFace } from './450-phone-menu.js';
         const of = (list, job, tag) => list.forEach(o => { const p = o.p, x = row(p.client, p.id, '', o.at, p.name || 'Untitled post'); x.jobs.push(job); x.tags.push(tag(p, o)); if (o.tweak && o.tweak !== true) x.note ||= o.tweak; });
         of(jobs.links, 'links', p => { const g = _calSmmMediaGap(p) || {}; return ['Add the ' + _svpAnd(g.video && 'video', g.thumb && 'thumbnail') + ' link', 'In Progress']; });
         of(jobs.captions, 'captions', (p, o) => o.tweak ? ['Change the caption', 'Tweaks Needed'] : ['Write the caption', 'In Progress']);
-        of(jobs.schedule, 'schedule', () => ['Not scheduled', 'Approved']);
+        of(jobs.schedule, 'schedule', () => ['Not scheduled', 'In Progress']);
+        by.forEach(x => { if (x.jobs.includes('schedule') && !x.pair) x.act = 'schedule'; });
         const need = [...by.values()].map((x, i) => [x, i]).sort((a, b) => !a[0].pair - !b[0].pair || !a[0].bad - !b[0].bad || !a[0].at - !b[0].at || String(a[0].at).localeCompare(String(b[0].at)) || a[1] - b[1]).map(a => a[0]);
         need.forEach(x => { x.when = _svpNear(x.at); });
         // Going out: a post that is already above is not said twice, it only gets the button that belongs to it.
         const go = _tdyGoList(d), out = [];
-        const AS = { scheduled: 'Scheduled', tweaks: 'Tweaks Needed', making: 'In Progress', smm: 'For SMM Approval', kasper: 'Kasper Approval', client: 'Client Approval', approved: 'Approved' };
+        const AS = { scheduled: 'Scheduled', tweaks: 'Tweaks Needed', making: 'In Progress', smm: 'For SMM Approval', kasper: 'Kasper Approval', client: 'Client Approval', approved: 'In Progress' };
         // Day went by (097): the day passed and the post never went out. The same row, with the day it had.
         const past = [], gone = (jobs.past || []).filter(x => !/^(archived|posted|scheduled|n\/?a)$/i.test(String(x.p.status || '').trim()));
         go.concat(gone).forEach(({ p, s, kind }) => {
