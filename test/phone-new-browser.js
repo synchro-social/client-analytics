@@ -82,6 +82,19 @@ function ok(c, m) { if (!c) { failures.push(m); console.error('FAIL  ' + m); } e
     ok(!s.on && !s.layer && !s.cards && s.old > 0, `${name} without the choice keeps the page as it is (${JSON.stringify(s)})`);
     await page.close();
   }
+  // A new client's form, also after a reload (its address is rewritten by then): no title bar, search or tabs of the team over it.
+  for (const to of ['/?onboarding=1', '/onboarding_form', '/ai_onboarding_form']) {
+    const page = await S.newPage();
+    page.on('pageerror', (e) => errs.push(String(e && e.message || e)));
+    await page.route((u) => /onboarding_form$/.test(u.pathname), async (r) => r.fulfill({ response: await r.fetch({ url: S.origin + '/index.html' }) }));
+    await page.addInitScript(() => { try { localStorage.setItem('sv-phone-ui', 'new'); } catch (e) {} });
+    await page.setViewportSize({ width: 390, height: 664 });
+    await page.goto(S.origin + to, { waitUntil: 'domcontentloaded' }); await sleep(1200); await page.reload({ waitUntil: 'domcontentloaded' });
+    await page.waitForFunction(() => [...document.querySelectorAll('input')].some((n) => n.offsetWidth), null, { timeout: 15000 }).catch(() => {});
+    const form = await page.evaluate(() => { const n = [...document.querySelectorAll('input')].find((x) => x.offsetWidth); return { at: location.pathname, field: !!n && getComputedStyle(n).visibility, on: document.documentElement.classList.contains('sv-phone-new'), layer: getComputedStyle(document.getElementById('svp')).display }; });
+    ok(form.field === 'visible' && !form.on && form.layer === 'none', `the onboarding form is only the form, also after a reload (${to}: ${JSON.stringify(form)})`);
+    await page.close();
+  }
   {
     const page = await at(1280, 800, 'new'), s = await look(page);
     ok(!s.on && !s.layer && s.old > 0, `a computer never gets it, chosen or not (${JSON.stringify(s)})`);

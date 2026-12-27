@@ -36,7 +36,7 @@
         var who = /[?&](c|t)=/.test(location.search) ? '-client' : '';
         var yes = !late && (function () {
             if (/[?&](v=(sample-reviews|samples)|sxr=1)(&|$)/.test(location.search)) return false;   // a client's samples keep their page
-            if (/[?&](onboarding|intake|onboarding_view)=/.test(location.search) || /^\/(intake|onboarding\/)/.test(location.pathname)) return false;
+            if (/[?&](onboarding|intake|onboarding_view)=/.test(location.search) || /^\/(intake|onboarding\/)|\/(ai_)?onboarding_form\/?$/i.test(location.pathname)) return false;   // the form rewrites its address to the last two, and a reload starts there
             try { return mine ? mine === 'new' : localStorage.getItem(SEEN + who) === '1'; } catch (e) { return false; }
         })();
         /* Put on the home screen, it is an app of its own: an iPhone gives that empty storage and no address bar. So the
