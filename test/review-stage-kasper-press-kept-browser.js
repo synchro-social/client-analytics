@@ -414,6 +414,20 @@ const PRESSES = {
       expect(card(t).caption_status === 'Tweaks Needed', '22: the client\'s answer stands (' + words(card(t)) + ')');
     }, { staleGuard: true });
 
+    // The client's answer on a video: the server compares nothing there, and it can be on his page already.
+    for (const [how, answer] of [['his page has not heard', 'Approved'], ['his page has heard', 'Tweaks Needed']]) await run('23', 'Undo after the client has answered the video, ' + how, async t => {
+      await press(t, '[data-ok="video"]');
+      expect(await until(() => card(t).video_status === 'Client Approval', 12000), '23: the approval landed');
+      await settled(t);
+      card(t).video_status = answer; card(t).video_status_at = card(t).updated_at = new Date().toISOString();
+      if (/has heard/.test(how)) await t.page.evaluate(a => { const it = _kasperState.items.find(x => x.post.id === 'rs1'); if (!it) throw new Error('the card left the list'); it.post.video_status = a; }, answer);
+      await press(t, '[data-undo="video"]');
+      expect(await until(() => said(t, /Someone changed this card after you approved it, so your approval was not undone/), 12000), '23: he is told that it was not undone, ' + how);
+      await settled(t);
+      expect(card(t).video_status === answer, '23: the client\'s answer stands (' + words(card(t)) + ')');
+      expect(!statuses(t).some(b => b.status === 'kasper_approval'), '23: nothing was sent over it');
+    });
+
     await run('11', 'typing while the row is drawn again', async t => {
       const said = 'The first three seconds are slow, please start on the second sentence and keep the rest as it is';
       await PRESSES.approve.go(t);

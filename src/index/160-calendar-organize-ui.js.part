@@ -1095,7 +1095,9 @@ import { svDatesFollow } from './199-dates-follow.js';
         const soonDay = c => c.date && c.date === today ? 'today' : c.date && c.date === tomorrow ? 'tomorrow' : '';
         const n = cards.length, soon = cards.filter(soonDay), days = [...new Set(soon.map(soonDay))];
         const and = l => l.length < 2 ? l.join('') : l.slice(0, -1).join(', ') + ' and ' + l[l.length - 1];
-        const lead = n === 1 ? '1 post is waiting for your yes' + (soon.length ? ', and it goes out ' + days[0] : '') + ':' : n + ' posts are waiting for your yes' + (soon.length ? '.' : ':');
+        // A sample is never posted, so it is never called a post.
+        const samples = cards.filter(c => c.sample).length, many = (k, w) => k ? [k + ' ' + w + (k === 1 ? '' : 's')] : [];
+        const lead = and([...many(n - samples, 'post'), ...many(samples, 'sample')]) + (n === 1 ? ' is' : ' are') + ' waiting for your yes' + (n === 1 && soon.length ? ', and it goes out ' + days[0] : '') + (n > 1 && soon.length ? '.' : ':');
         const first = n > 1 && soon.length
           ? (soon.length > 3 || days.length > 1 ? soon.length + ' of them go out by tomorrow' : and(soon.map(c => c.name)) + (soon.length === 1 ? ' goes' : ' go') + ' out ' + days[0]) + ', so ' + (soon.length === 1 ? 'that one' : 'those') + ' first:'
           : '';
@@ -2744,7 +2746,9 @@ import { svDatesFollow } from './199-dates-follow.js';
        Promo). `run` waits for the end of a press on the board; with no press down it runs at once. */
     function _calAfterPress(run) { if (_calPress.down) _calPress.after.push(run); else run(); }
     function _calPressFlush() {
-        if (_calPress.down || !_calPress.pending) return;
+        // The menu this very press opened hangs on its button. A repaint now closes the caption above it, the button moves
+        // and the menu shuts by itself. It comes when the menu closes (_calCloseStatusMenu).
+        if (_calPress.down || !_calPress.pending || _calOpenStatusMenu) return;
         const o = _calPress.pending; _calPress.pending = null;
         try { _calRenderBody(o); } catch (e) { console.error(e); }
     }
@@ -6162,7 +6166,7 @@ export {
   _calFillLookupExisting, _calFmtDateShort, _calFolderOpenUrl, _calFrameOpenUrl, _calIsBlankId,
   _calCardStatusClearXHtml, _calCardStatusInOrganize, _calCardStatusLive, _calCardStatusPageHtml, _calCardStatusSummary, _calIsClientReady, _calClientSees, _calIsFolderLink, _calIsFrameLink, _calLinearPileHtml, _calLinkFieldHtml,
   _calMatchClients, _calMiniLinkBadgeHtml, _calMonthWarnChipHtml, _calNormZoom, _calOpenCardMeta,
-  _calApplyFilterChoice, _calSyncOrganizeLabel, _calPendingLinkMove, _calPostPassesCardStatus, _calPostsEqualForRender, _calRefreshOrganize, _calRenderBody,
+  _calApplyFilterChoice, _calSyncOrganizeLabel, _calPendingLinkMove, _calPostPassesCardStatus, _calPostsEqualForRender, _calPressFlush, _calRefreshOrganize, _calRenderBody,
   _calRenderClientSearchResults, _calRenderShell, _calRenderTabs, _calResetSelection, _calSyncSheetSelection,
   _calResolveThumbnailFolder, _calReviewFrameHtml, _calScrollTabStripToActive, _calSetThumbMedia,
   _calSocialLinksFor, _calStatusFilterLabel, _calStatusLabel, _calStripThumbnailFolderFields,
