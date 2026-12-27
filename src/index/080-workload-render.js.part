@@ -2680,10 +2680,15 @@ import { _prodApplyGatewayRow } from './230-production-create-comments.js';
                 if (date) { wlPhone.date = date.dataset.thumbWlDate; wlPhoneRender(); return; }
                 const person = e.target.closest('[data-thumb-wl-person]');
                 if (person) {
-                    wlPhone.scroll = content.scrollTop; wlPhone.person = person.dataset.thumbWlPerson;
+                    wlPhone.scroll = content.scrollTop; wlPhone.person = person.dataset.thumbWlPerson; wlPhone.rest = false;
                     history.replaceState({...history.state,thumbWorkloadParent:true,thumbWorkloadQueue:false,thumbWorkloadPerson:null},'');
                     history.pushState({...history.state,thumbWorkloadParent:false,thumbWorkloadQueue:true,thumbWorkloadPerson:wlPhone.person},'');
                     wlPhoneRender(); content.scrollTop = 0; root.querySelector('[data-thumb-wl-back]')?.focus({preventScroll:true}); return;
+                }
+                if (e.target.closest('[data-thumb-wl-rest]')) {
+                    wlPhone.rest = !wlPhone.rest; wlPhoneRender();
+                    const row = root.querySelector('.thumb-wl-rest'); if (wlPhone.rest && row) content.scrollTop += row.getBoundingClientRect().top - content.getBoundingClientRect().top;      // what it opened lies under it
+                    return;
                 }
                 if (e.target.closest('[data-thumb-wl-back]')) {
                     const id = wlPhone.person; wlPhone.person = null; wlPhoneRender(); content.scrollTop = wlPhone.scroll;
@@ -2731,7 +2736,16 @@ import { _prodApplyGatewayRow } from './230-production-create-comments.js';
             const id = wlPhone.person, queue = sorted(rows.filter(s => (s.assigneeId || '') === id));
             const roster = wlState.editorRoster.find(r => r.id === id);
             const name = wlDisplayName(queue[0]?.assigneeName || roster?.name) || 'Unassigned';
-            host.innerHTML = '<div class="thumb-wl-queue-head"><button type="button" data-thumb-wl-back aria-label="Back to agenda">‹</button><div><h2>'+wlEscape(name)+'</h2><small>'+queue.length+(globalThis.svPhoneNew?.() ? ' open' : ' active items · all dates')+'</small></div></div>'+ (queue.length ? queue.map(item).join('') : '<p class="thumb-wl-empty">No active work for these filters.</p>');
+            // The new phone interface: the work of the day that was tapped, the same as its row counts (what waits now stands on today). The rest is one tap further.
+            if (globalThis.svPhoneNew?.()) {
+                const of = new Set([...(id ? wlState.calendarByDate.get(date) || [] : queue.filter(s => workday(s) === date || due(s) === date)), ...(date === today ? [...(wlState.tweaksNeeded || []), ...(wlState.overdue || [])] : [])].map(s => s.id));
+                const day = queue.filter(s => of.has(s.id)), rest = queue.filter(s => !of.has(s.id)), open = wlPhone.rest || !day.length;
+                host.innerHTML = '<div class="thumb-wl-queue-head"><button type="button" data-thumb-wl-back aria-label="Back to agenda">‹</button><div><h2>'+wlEscape(name)+'</h2><small>'+wlParseISO(date).toLocaleDateString('en-GB',{weekday:'long',day:'numeric',month:'long'})+'</small></div></div>'
+                    + (day.length ? day.map(item).join('') : '<p class="thumb-wl-empty">Nothing to do on this day</p>')
+                    + (rest.length ? (day.length ? '<button type="button" class="thumb-wl-rest" data-thumb-wl-rest aria-expanded="'+open+'"><strong>All other open work</strong><span>'+rest.length+'</span></button>' : '<h3>Other open work</h3>') + (open ? rest.map(item).join('') : '') : '');
+                return;
+            }
+            host.innerHTML = '<div class="thumb-wl-queue-head"><button type="button" data-thumb-wl-back aria-label="Back to agenda">‹</button><div><h2>'+wlEscape(name)+'</h2><small>'+queue.length+' active items · all dates'+'</small></div></div>'+ (queue.length ? queue.map(item).join('') : '<p class="thumb-wl-empty">No active work for these filters.</p>');
             return;
         }
         const monday = wlAgendaMonday(date);

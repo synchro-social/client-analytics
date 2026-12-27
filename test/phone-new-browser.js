@@ -51,6 +51,8 @@
  *   - a post somebody else moves while it hangs on the finger is never written over without a tap, and one that is planned already says when it still goes out;
  *   - in the client form Save is in reach from the first field, and what a teammate put in the same field is named;
  *   - Back from a job in SyncLinear, Today is read again;
+ *   - an editor opens the same post as everyone, with what to change, the brief and the raw footage on it, and hands it in with one press; nobody else sees any of that;
+ *   - a tap on a person in the Agenda of Workload opens that day's work, with the rest one tap further;
  *   - ?phone=old goes back to the page as it was, with its cards drawn; no page errors.
  */
 const fs = require('fs'), path = require('path');
@@ -667,6 +669,11 @@ function ok(c, m) { if (!c) { failures.push(m); console.error('FAIL  ' + m); } e
       a.insertAdjacentHTML('beforeend', '<div class="lab-tall" style="order:9;flex:none;height:1500px"></div>'); c.scrollTop = 40; const at = [c.scrollTop, y()]; c.scrollTop = 1e6; at.push(y()); a.querySelector('.lab-tall').remove(); c.scrollTop = 0; return { row, was, at }; });
     ok(agenda.at[0] === 40 && agenda.at[1] === agenda.was && agenda.at[2] === agenda.was, `the days of Workload stay under the week while the list goes by (${JSON.stringify(agenda)})`);
     ok(/Editor One 1 planned/.test(agenda.row) && agenda.row.match(/\d+/g).length === 1, 'a person in it has one number, and it says what it counts');
+    await p5.evaluate(() => { const w = wlState.allActiveSubs[0]; wlState.allActiveSubs = [w, { ...w, id: 'w2', identifier: 'VID-2', title: 'Later video', dueDate: wlAddDays(w.dueDate, 9), planDate: '' }]; wlPhoneRender(); document.querySelector('.thumb-wl-agenda .thumb-wl-person').click(); }); await sleep(300);
+    const mine = () => p5.evaluate(() => [...document.querySelectorAll('.thumb-wl-agenda .thumb-wl-item strong')].map((n) => n.textContent).join()), dayOnly = await mine();
+    await p5.evaluate(() => document.querySelector('.thumb-wl-rest')?.click()); await sleep(200);
+    ok(dayOnly === 'One video' && await mine() === 'One video,Later video', `a tap on a person's day opens the work of that day, and all other open work is one tap further (${dayOnly} | ${await mine()})`);
+    await p5.goBack(); await sleep(500);
     await p5.evaluate(() => document.querySelector('[data-thumb-wl-mode=week]').click()); await board(true); await sleep(400);
     ok(await shown('.wl-week .thumb-wl-person') === 1 && await shown('.thumb-wl-header') === 1, 'a day with work shows who does it, one line each, under the dates');
     const wl = await p5.evaluate(() => { const y = (q) => document.querySelector(q)?.getBoundingClientRect(); return { tabs: y('.thumb-wl-nav')?.top, week: document.querySelector('.thumb-wl-header strong').textContent, boxes: document.querySelectorAll('.workload-day').length, at: document.querySelector('.thumb-wl-content')?.scrollTop }; });
@@ -2092,6 +2099,49 @@ function ok(c, m) { if (!c) { failures.push(m); console.error('FAIL  ' + m); } e
     const known = await p.evaluate(() => _tdyRecent(tdyState.who)), n = await p.evaluate(() => tdyState.seq); await p.goBack(); await sleep(2000);
     const after = await p.evaluate(() => [svpHere(), tdyState.seq]);
     ok(known && after[0] === 'today' && after[1] > n, `Back from a job Today is read again at once (${[known, n, after]})`);
+    await p.close();
+  }
+
+  // The post of an editor (431): what to change over the statuses, the brief and its raw footage under them, one press to hand it in. Everybody else has the page as it was.
+  {
+    const BRIEF = 'Cut the first second.\n' + 'One more line.\n'.repeat(12) + '\nRaw footage: https://drive.google.com/drive/folders/made-up-raw', cors = { 'access-control-allow-origin': '*' }; let bad = true, asked = 0;
+    const p = await at(390, 844, 'new');
+    await p.route(/rest\/v1\/deliverables\?.*id=in/, (route) => { const q = decodeURIComponent(route.request().url()); return route.fulfill({ status: 200, headers: cors, contentType: 'application/json', body: JSON.stringify(S.deliv.filter((d) => q.includes(d.id))) }); });      // the shared library answers with every row
+    await p.route('**/functions/v1/production-write', (route) => { if (!/description_read/.test(route.request().postData() || '')) return route.fallback(); asked++; return bad ? route.fulfill({ status: 500, headers: cors, body: '{}' }) : route.fulfill({ status: 200, contentType: 'application/json', headers: cors, body: JSON.stringify({ ok: true, complete: true, row: { id: 'del_vid_1', client_slug: JSON.parse(route.request().postData()).client_slug, team: 'video', brief: BRIEF } }) }); });
+    const post = () => p.evaluate(() => { const at = (q) => { const n = document.querySelector('.svp-open ' + q); return n && n.checkVisibility() ? Math.round(n.getBoundingClientRect().top) : 0; }; return { ask: at('.svp-jb-ask'), bars: at('.svp-bars'), brief: at('.svp-jb'), words: document.querySelector('.svp-jb-ask')?.innerText || '', text: document.querySelector('.svp-jb-brief')?.innerText || '', raw: document.querySelector('.svp-jb-files a[href*="made-up-raw"]')?.innerText || '' }; });
+    const was = JSON.parse(JSON.stringify(S.cards[0]));
+    Object.assign(S.cards[0], { video_status: 'Tweaks Needed', updated_at: new Date().toISOString() });
+    const T = new Date().toISOString(); S.comments.push({ id: 'c_job', deliverable_id: 'del_vid_1', component: 'video', body: 'Hold the end card', role: 'client', author: 'Client', author_name: 'Client', audience: 'client', is_tweak: true, round: 1, resolved: false, deleted: false, version: 1, created_at: T, updated_at: T, row_updated_at: T, native_comment_id: 'n_c_job' }); S.comments.push({ ...S.comments.at(-1), id: 'c_day', deliverable_id: 'del_gra_1', component: 'graphic', body: 'Which day is this', is_tweak: false, native_comment_id: 'n_c_day' });
+    await S.openCalendar(p); await sleep(1500);
+    await p.evaluate((id) => svpOpen(id), pid); await sleep(1200);
+    const smm = await post(); ok(smm.bars && !smm.ask && !smm.brief && !asked, `a manager has the post as it was, and no brief is asked for (${JSON.stringify([smm.ask, smm.brief, asked])})`);
+    await p.evaluate((id) => svpNotes(id), pid); await sleep(1500);
+    const said = await p.evaluate(() => [...document.querySelectorAll('.svp-nt')].map((n) => n.innerText.replace(/\s+/g, ' ')).filter((t) => /Hold the end|Which day/.test(t)));
+    ok(said.length === 2 && /Video/.test(said.find((t) => /Hold/.test(t))) && !/Thumbnail/.test(said.join()), `a note names the part it asks to change, and a general note names none (${said.join(' | ')})`);
+    await p.goBack(); await sleep(500);
+    await p.goBack(); await sleep(800);
+    await p.route('**/functions/v1/key-verify', (route) => route.request().method() === 'OPTIONS' ? route.fallback() : route.fulfill({ status: 200, contentType: 'application/json', headers: cors, body: JSON.stringify({ ok: true, role: 'creative', member: { id: 'm1', name: 'Browser Staff', role: 'creative', team: 'video' } }) }));
+    await p.evaluate(() => { const key = Object.keys(localStorage).find((k) => /staff.*identity/i.test(k)), v = JSON.parse(localStorage.getItem(key)); v.role = 'creative'; Object.assign(v.member, { role: 'creative', team: 'video' }); localStorage.setItem(key, JSON.stringify(v)); });
+    await S.openCalendar(p); await sleep(1500);
+    await p.evaluate((id) => svpOpen(id), pid); await sleep(1800);
+    const one = await post(); ok(one.ask && one.ask < one.bars && one.bars < one.brief && /Hold the end card/.test(one.words), `an editor sees what to change first, then the statuses, then the brief (${JSON.stringify(one)})`);
+    ok(/did not open/.test(one.text), `a brief that does not come says so (${one.text})`);
+    bad = false; await p.evaluate(() => document.querySelector('.svp-jb-brief [data-a=brief]').click()); await sleep(900);
+    const two = await post(); ok(/Cut the first second/.test(two.text) && /Raw footage/.test(two.raw), `Try again brings it, with the raw footage as a file of its own (${JSON.stringify([two.text, two.raw])})`);
+    const cut = await p.evaluate(async () => { const b = document.querySelector('.svp-jb-brief'), h = () => b.getBoundingClientRect().height, one = h(); document.querySelector('.svp-jb-more').click(); const all = h(), o = document.querySelector('.svp-open'); o.scrollTop = 200; document.querySelector('.svp-jb-files .svp-row').scrollIntoView(); return { one, all, at: o.scrollTop }; });
+    ok(cut.one < 160 && cut.all > cut.one + 60 && !cut.at, `Show all opens a long brief, and nothing pushes the open post off the screen (${JSON.stringify(cut)})`);
+    await p.evaluate(() => document.querySelector('.svp-open .svp-bars [data-part=video]').click()); await sleep(700);
+    await p.evaluate(() => document.querySelector('.svp-pick .svp-st[data-s="For SMM Approval"]').click()); await sleep(1500);
+    const three = await post(); ok(S.cards[0].video_status === 'For SMM Approval' && !three.ask && !(await p.evaluate(() => !!document.querySelector('.svp-ask'))), `one press hands it in, and nothing is left to change (${[S.cards[0].video_status, three.ask]})`);
+    // It turns out to be a trial: its versions have a status of their own, handed in in SyncLinear. The brief and the files stay, and the way there is with them.
+    const ver = (letter) => ({ id: 'v' + letter, letter, status: 'in_progress', frame_url: 'https://f.io/' + letter }), cards = { [pid]: { enabled: true, rules: 'v2', card_letter: 'A', winner_letter: null, versions: [ver('A'), ver('B')] } };
+    await p.route('**/functions/v1/trial-reels', (route) => { if (route.request().method() !== 'POST') return route.fallback(); const b = JSON.parse(route.request().postData()); return route.fulfill({ status: 200, contentType: 'application/json', headers: cors, body: JSON.stringify(b.action === 'list_many' ? { ok: true, clients: Object.fromEntries([].concat(b.clients).map((c) => [c, { cards }])) } : b.action === 'list' ? { ok: true, cards } : { ok: true, ...cards[pid] }) }); });
+    await p.route('**/rest/v1/syncview_runtime_flags*', (route) => { const q = decodeURIComponent(route.request().url()), on = ['trial_reels_pages', 'trial_versions_v2'].filter((k) => q.includes(k)); return on.length ? route.fulfill({ status: 200, contentType: 'application/json', headers: cors, body: JSON.stringify(on.map((key) => ({ key, value: { all: true } }))) }) : route.fallback(); });
+    await S.openCalendar(p); await sleep(1500); await p.evaluate((id) => svpOpen(id), pid); await sleep(1800);
+    const four = await p.evaluate((id) => [svTrialVersionsCarryStatus(svpPost(id)), /Cut the first/.test(document.querySelector('.svp-jb-brief')?.innerText), !!document.querySelector('.svp-jb-files [data-a=asset_url]'), !!document.querySelector('.svp-jb-files [data-a=job]')].join(), pid);
+    await p.evaluate(() => document.querySelector('.svp-jb-files [data-a=job]')?.click()); await sleep(1800); const there = await p.evaluate(() => svpHere());
+    ok(four === 'true,true,false,true' && there === 'production', `on a trial the brief and the files stay, with the way to its page in SyncLinear (${[four, there]})`);
+    S.comments.splice(-2); for (const k of Object.keys(S.cards[0])) if (!(k in was)) delete S.cards[0][k]; Object.assign(S.cards[0], was, { updated_at: new Date().toISOString() });
     await p.close();
   }
 

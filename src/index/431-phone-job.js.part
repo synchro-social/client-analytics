@@ -1,0 +1,106 @@
+import { svArea, svAreaApi } from './040-shared-briefs.js';
+import { _tdyIdentity } from './097-today.js';
+import { CAL_SUPABASE_ANON_KEY } from './100-onboarding-staff-controls.js';
+import { _syncviewEfHeaders } from './120-calendar-flags-write-repair.js';
+import { calClientSlug, calState } from './130-calendar-model-cache.js';
+import { _calFilesEnsurePlans, _calWork, _calWorkEnsure } from './160-calendar-organize-ui.js';
+import { svFrameTime } from './187-frame-viewer.js';
+import { _calFmtCommentTime, _calNoteAuthorName } from './190-calendar-approval-comments.js';
+import { PROD_WRITE_EF_URL } from './210-production-state-writes.js';
+import { _prodCanonicalCommentGate, _prodCardCommentsPending, _prodDescriptionHTML, _prodProjectCanonicalCardComments } from './230-production-create-comments.js';
+import { _isClientLink } from './260-production-refresh-boot.js';
+import { svpEsc, svpIcon, svpOne, svpWhen, svpWord } from './410-phone-base.js';
+import { svpUrl } from './412-phone-player.js';
+import { svpWish } from './413-phone-unsaved.js';
+import { svpOwnStatus, svpText } from './415-phone-edit.js';
+import { svpPostPaint } from './430-phone-post.js';
+import { svpRowHtml } from './432-phone-more.js';
+import { svpFileRows, svpFileTap, svpWorkFrom } from './434-phone-extras.js';
+import { svpNoteWords, svpNotesAsked } from './435-phone-notes.js';
+    /* THE NEW PHONE INTERFACE: an opened post, for an editor or a designer. It is the same page everyone has (430), with what
+       their work needs on it: when it is due, what to change first of all, then the statuses, the brief, the files and the
+       client's rules. A trial whose versions have a status of their own is still handed in in SyncLinear (440): an editor
+       may not set those from the post, so there it has the way to that page instead of what to change.
+       Only reads. The brief comes from the same read as in SyncLinear (240), the files from the Calendar's own (160). */
+    const SVP_BRIEF_MS = 4 * 60000;           // the pictures in a brief have an address for five minutes
+    const _svpBriefs = new Map();             // work item: { html, at, busy, bad }
+    // The half of this post that is this person's trade: { comp, id, team }, or null for everybody else.
+    function svpJobOf(p) {
+        const me = !_isClientLink && p && _tdyIdentity();
+        if (!me?.editor) return null;
+        const video = me.team === 'video', id = String(p[video ? 'video_deliverable_id' : 'graphic_deliverable_id'] || '').trim();
+        return id ? { comp: video ? 'video' : 'graphic', id, team: video ? 'video' : 'graphics', trial: !svpOwnStatus(p) } : null;
+    }
+    async function _svpBriefRead(id, slug) {
+        const old = _svpBriefs.get(id);
+        if (old && (old.busy || Date.now() - old.at < SVP_BRIEF_MS)) return;
+        const B = { html: old?.html, at: Date.now(), busy: true };
+        _svpBriefs.set(id, B);
+        try {
+            const r = await fetch(PROD_WRITE_EF_URL, { method: 'POST', headers: _syncviewEfHeaders({ apikey: CAL_SUPABASE_ANON_KEY, Authorization: 'Bearer ' + CAL_SUPABASE_ANON_KEY, Accept: 'application/json', 'Content-Type': 'application/json' }, PROD_WRITE_EF_URL), body: JSON.stringify({ action: 'description_read', surface: 'production', id, client_slug: slug }) });
+            const j = await r.json().catch(() => null), row = j?.row;
+            if (!r.ok || j?.ok !== true || j.complete !== true || String(row?.id || '') !== id || String(row.client_slug || '').trim() !== slug) throw new Error('brief');
+            const words = String(j.media?.complete === true && typeof j.media.render_brief === 'string' ? j.media.render_brief : row.brief || '').trim();
+            B.raw = svpUrl((/raw[^\n]*?(https?:\/\/[^\s)>\]]+)/i.exec(words) || [])[1] || '');
+            B.html = words ? _prodDescriptionHTML(words, true, '', true) : '';
+        } catch (e) { B.bad = B.html === undefined; B.at = 0; }
+        B.busy = false;
+        if (_svpBriefs.get(id) === B) svpPostPaint();
+    }
+    function _svpJobRules(client, team) {
+        const tpl = svAreaApi('templates');
+        if (!tpl) { svArea('templates').then(() => svpPostPaint(), () => {}); return ''; }
+        const r = tpl.rulesShort(client, team);
+        if (!r || r.waiting || !r.groups?.length) return '';
+        return `<details class="svp-jb-rules"><summary class="svp-row">${svpIcon('check')}<span>Rules of this client</span><i>${svpIcon('down', 22)}</i></summary>${r.groups.map(g => `<b>${svpEsc(g.title)}</b><ul>${g.lines.map(l => `<li>${l}</li>`).join('')}</ul>`).join('')}</details>`;
+    }
+    const _svpJobSkel = '<span class="svp-skel"></span><span class="svp-skel" style="width:72%"></span>';
+    const SVP_JOB_HOSTS = ['<div class="svp-jb-ask" hidden></div>', '<div class="svp-jb" hidden><h2>Brief</h2><div class="svp-jb-brief"></div><button type="button" class="svp-jb-more" data-a="brief-all">Show all</button><h2>Files</h2><div class="svp-jb-files"></div><div class="svp-jb-rule"></div></div>'];      // over the statuses, and under them
+    let _svpJobPost = null, _svpJobReads = 0;
+    function _svpJobAsk(p) {
+        const end = () => { _svpJobReads--; svpPostPaint(); };
+        _svpJobReads++; _prodProjectCanonicalCardComments('calendar', p.id).then(end, end);
+    }
+    // Called with every drawing of the open post (430). fresh: it was opened just now, so what can be old is asked again.
+    function svpJobPaint(p, box, put, fresh) {
+        const J = svpJobOf(p), ask = svpOne('.svp-jb-ask', box), more = svpOne('.svp-jb', box);
+        ask.hidden = more.hidden = !J;
+        if (!J) return null;
+        const slug = String(p.client || '').trim() || calClientSlug(calState.client), who = c => c.role === 'client' ? _calNoteAuthorName(c, 'Client') : _calNoteAuthorName(c, 'Synchro team');
+        if (fresh) { _calFilesEnsurePlans(); _svpBriefRead(J.id, slug); _calWorkEnsure(J.id).then(r => { if (r) { J.work = r; svpPostPaint(); } }, () => {}); }
+        // What was asked is read with the post, and again only when a refresh brought a new copy that knows nothing of it.
+        if (fresh || _svpJobPost !== p && !p._canonicalCommentReads) _svpJobAsk(p);
+        _svpJobPost = p;
+        // What to change: the same words as in Notes, where the answer to them is written too.
+        const waits = !J.trial && svpWord(p, J.comp) === 'Tweaks Needed', asks = waits ? svpNotesAsked(p, J.comp) : [];
+        const one = c => `<div class="svp-jb-one"><p>${c.frame ? svpEsc(c.body) : svpNoteWords(p, c)}</p><small>${svpEsc([c.frame ? c.author || 'Guest' : who(c), c.frame && c.time != null ? 'at ' + svFrameTime(c.time) : _calFmtCommentTime(c.created_at)].filter(Boolean).join(', '))}</small></div>`;
+        put('.svp-jb-ask', !waits ? '' : '<h2>What to change</h2>' + (asks.length ? asks.slice(0, 5).map(one).join('') : _svpJobReads || _prodCardCommentsPending(p, 'calendar') ? _svpJobSkel : _prodCanonicalCommentGate(p, J.comp).status === 'error' ? '<button type="button" class="svp-notsaved" data-a="asked"><span>What to change did not open</span><b>Try again</b></button>' : '<p class="is-none">Nobody wrote what to change yet.</p>') + `<button type="button" class="svp-jb-all" data-a="notes">${asks.length > 5 ? `${asks.length - 5} more in Notes` : 'Answer in Notes'}</button>`);
+        const B = _svpBriefs.get(J.id), files = svpFileRows(p, B?.raw), F = J.comp === 'video' ? 'asset_url' : 'thumbnail_url', has = svpWish(p, F).trim();
+        const brief = B?.html !== undefined ? B.html || '<span class="is-none">There is no brief for this one.</span>' : B?.bad ? '' : _svpJobSkel;
+        put('.svp-jb-brief', brief || `<button type="button" class="svp-notsaved" data-a="brief"><span>The brief did not open</span><b>Try again</b></button>`);
+        put('.svp-jb-files', files + (J.trial ? svpRowHtml('job', 'bars', 'Hand in a version in SyncLinear') : svpRowHtml(F, J.comp, J.comp === 'video' ? 'Video link' : 'Thumbnail link', has ? 'Change it' : 'Add it')));
+        put('.svp-jb-rule', _svpJobRules(calState.client, J.team));
+        const b = svpOne('.svp-jb-brief', box);
+        if (b._long !== b._was) { b._long = b._was; requestAnimationFrame(() => _svpBriefLong(b)); }
+        return J;
+    }
+    const _svpBriefLong = b => b.parentNode.classList.toggle('is-long', b.scrollHeight > b.clientHeight + 24);
+    addEventListener('load', e => { const b = e.target.closest?.('#svp .svp-jb-brief'); if (b) _svpBriefLong(b); }, true);       // a picture in it arrived
+    // When it is due, for the row with its day. The Calendar keeps this read for a minute (160).
+    function svpJobDue(p) {
+        const J = svpJobOf(p), due = J && String(_calWork.rows.get(J.id)?.due_date || '').slice(0, 10);
+        return due ? 'Due ' + svpWhen(due) : '';
+    }
+    // True when the tap was for something here.
+    function svpJobTap(p, a, t) {
+        const J = svpJobOf(p);
+        if (!J) return false;
+        if (a === 'brief') { _svpBriefs.delete(J.id); _svpBriefRead(J.id, String(p.client || '').trim() || calClientSlug(calState.client)); svpPostPaint(); }
+        else if (a === 'asked') { _svpJobAsk(p); svpPostPaint(); }
+        else if (a === 'brief-all') t.closest('.svp-jb').classList.add('is-whole');
+        else if (a === 'job' && J.trial) svpWorkFrom(p.id, J.id);
+        else if (a === 'asset_url' || a === 'thumbnail_url') svpText(p.id, a);
+        else return a === 'compare' && svpFileTap(p, a);
+        return true;
+    }
+export { SVP_JOB_HOSTS, svpJobDue, svpJobOf, svpJobPaint, svpJobTap };
