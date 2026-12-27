@@ -228,7 +228,7 @@ import { svpRvKept } from './460-phone-kasper.js';
         if (svpClash(pid)[fld]) return svpFix(pid);        // two people changed them: that comes first
         const long = fld === 'caption' || fld === 'caption_alt', link = /_url$/.test(fld), text = () => String(svpPost(pid)?.[fld] || ''), left = svpUnsaved(pid), kept = !!left && fld in left.edits;
         const client = calState.client, alt = fld === 'caption_alt' ? _calAltCapPlatKey(p.id, p) : '';
-        let el, state, foot = null, start = kept ? String(left.was[fld] ?? text()) : text(), seen = start, typed = false, timer = 0, gone = false, off = null;   // seen: what the server said when these words were looked at
+        let el, state, foot = null, start = kept ? String(left.was[fld] ?? text()) : text(), seen = start, typed = false, saves = null, timer = 0, gone = false, off = null;   // seen: what the server said when these words were looked at
         // A link box only ever saves a link: while it holds other words the post keeps the link it had.
         const bad = () => link && !!el.value.trim() && !svpUrl(el.value), box = v => ({ dataset: { pid: String(pid), fld }, value: v });
         const mine = () => link ? box(bad() ? start : svpUrl(el.value)) : el;
@@ -252,7 +252,7 @@ import { svpRvKept } from './460-phone-kasper.js';
             if (el.value === now) seen = now;
         };
         return svpPage({ label: SVP_FIELD[fld], title: SVP_FIELD[fld], from: 'up', cls: 'svp-write', right: SVP_DONE, html: `<div class="svp-fog"></div><div class="svp-kept" hidden></div><textarea ${long ? '' : 'rows="1" enterkeyhint="done" '}placeholder="${link ? 'Paste the link' : long ? 'Write the caption' : 'Write it here'}"${link ? ' inputmode="url" autocapitalize="off" autocorrect="off" spellcheck="false"' : ''} aria-label="${SVP_FIELD[fld]}"></textarea>`,
-            onClose() { gone = true; clearTimeout(timer); foot?.end(); off?.(); if (_svpBoxNew === fresh) _svpBoxNew = null; done(); },
+            onClose() { gone = true; clearTimeout(timer); foot?.end(); off?.(); if (_svpBoxNew === fresh) _svpBoxNew = null; if (!typed && saves?.()) svpFix(pid, [fld]); else done(); },
             wire(page, layer) {
                 svpFogOn(page, p);
                 el = svpOne('textarea', page); state = svpOne('.svp-ph small', page);
@@ -263,6 +263,8 @@ import { svpRvKept } from './460-phone-kasper.js';
                     bar.hidden = false; bar.innerHTML = '<span>These words were not saved yet</span><button type="button" data-k="save">Save</button><button type="button" data-k="drop">Discard</button>';
                     bar.onclick = e => { const k = e.target.closest('[data-k]')?.dataset.k; if (!k) return; bar.hidden = true; if (k === 'save') svpFix(pid, [fld]); else { svpLetGo(pid, [fld]); el.value = start = seen = text(); } };
                 }
+                // Done says yes to them too, as it does to typed words. The arrow back leaves them as they were.
+                saves = () => !bar.hidden && !!layer.by?.matches('.svp-okay');
                 const i = at ?? el.value.length;
                 const m = at ? document.createElement('div') : null;      // the words before the tapped place, to know how far down it is; in the page before anything is measured
                 if (m) { m.className = 'svp-write-at'; m.textContent = el.value.slice(0, at); page.append(m); }

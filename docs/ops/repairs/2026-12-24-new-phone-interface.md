@@ -27,3 +27,6 @@
   pixels: it has a line of its own (027). A status that is not theirs to set says who can (480). In Workload a tweak or late work counts
   on today, so its row says "Work today" (080). A client's post opened from the calendar leads to the part that still waits before it
   offers a message (455). A refused undo of a caption or a title is in the failed-saves log like every other save (465).
+- **Fifth round (2026-12-27).** A caption a client wrote and did not send is said on the part, and Approve asks which one first (470).
+  Done on the team's caption page saves words that were not saved before a refresh too; the arrow back leaves them (415). A status a
+  person may not set is said once and given up, it no longer asks for another try on every page (413).

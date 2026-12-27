@@ -577,7 +577,7 @@ import { svpRimSet } from './450-phone-menu.js';
             if (_svpStop1?.roll && e.isTrusted && e.detail && performance.now() - _svpStop1.at > 350) { e.stopPropagation(); e.preventDefault(); return; }
             if (performance.now() < _svpCalmUntil && svpReal(e) && e.target.closest('.svp-sheet, .svp-scrim, .svp-page, .svp-open')) { e.stopPropagation(); e.preventDefault(); return; }
             const back = e.target.closest('[data-svp=back]');
-            if (back) { e.stopPropagation(); svpSettle(); const own = _svpLayers.find(l => l.el.contains(back)); if (own) own.close(); else svpBack(); return; }
+            if (back) { e.stopPropagation(); svpSettle(); const own = _svpLayers.find(l => l.el.contains(back)); if (own) { own.by = back; own.close(); } else svpBack(); return; }
             const go = e.target.closest('[data-svp-go]');
             if (go) { e.stopPropagation(); _svpTap(go.dataset.svpGo); }
         }, true);

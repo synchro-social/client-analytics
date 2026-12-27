@@ -2102,12 +2102,23 @@ function ok(c, m) { if (!c) { failures.push(m); console.error('FAIL  ' + m); } e
     await p.close();
   }
 
+  // Words that were not saved, met again after a refresh: Done saves them like typed words, the arrow back leaves them.
+  {
+    const p = await at(390, 844, 'new'), was = S.cards[0].caption, has = () => S.cards[0].caption === 'Words from before the refresh';
+    const open = async () => { await p.evaluate((id) => svpText(id), pid); await sleep(700); return p.evaluate(() => !document.querySelector('.svp-write .svp-kept').hidden && document.querySelector('.svp-write textarea').value); };
+    await p.evaluate((id) => svpKeepEdit(id, { caption: 'Words from before the refresh' }), pid);
+    const first = await open(); await p.locator('.svp-write [data-svp=back]').first().click(); await sleep(1500); const after = has(), again = await open();
+    await p.locator('.svp-write .svp-okay').click(); for (let i = 0; i < 40 && !has(); i++) await sleep(150);
+    ok(first === 'Words from before the refresh' && !after && again === first && has() && !await p.evaluate((id) => svpTrouble(id), pid), `Done saves the words that were not saved yet (${[first, after, again, S.cards[0].caption]})`);
+    await p.close(); Object.assign(S.cards[0], { caption: was, updated_at: new Date().toISOString() });
+  }
+
   // The post of an editor (431): what to change over the statuses, the brief and its raw footage under them, one press to hand it in. Everybody else has the page as it was.
   {
     const BRIEF = 'Cut the first second.\n' + 'One more line.\n'.repeat(12) + '\nRaw footage: https://drive.google.com/drive/folders/made-up-raw', cors = { 'access-control-allow-origin': '*' }; let bad = true, notHis = false, asked = 0;
     const p = await at(390, 844, 'new');
     await p.route(/rest\/v1\/(deliverables|production_deliverables_browser_v1)\?.*id=in/, (route) => { const q = decodeURIComponent(route.request().url()); return route.fulfill({ status: 200, headers: cors, contentType: 'application/json', body: JSON.stringify(S.deliv.filter((d) => q.includes(d.id))) }); });      // the shared library answers with every row
-    await p.route('**/functions/v1/production-write', (route) => { const sent = route.request().postData() || ''; if (notHis && /"status"/.test(sent)) return route.fulfill({ status: 403, contentType: 'application/json', headers: cors, body: '{"ok":false,"error":"assignment_scope_forbidden"}' }); if (!/description_read/.test(sent)) return route.fallback(); asked++; return bad ? route.fulfill({ status: 500, headers: cors, body: '{}' }) : route.fulfill({ status: 200, contentType: 'application/json', headers: cors, body: JSON.stringify({ ok: true, complete: true, row: { id: 'del_vid_1', client_slug: JSON.parse(route.request().postData()).client_slug, team: 'video', brief: BRIEF } }) }); });
+    await p.route('**/functions/v1/production-write', (route) => { const sent = route.request().postData() || ''; if (notHis && /"status"/.test(sent)) return route.fulfill({ status: notHis, contentType: 'application/json', headers: cors, body: notHis === 403 ? '{"ok":false,"error":"assignment_scope_forbidden"}' : '{"ok":false}' }); if (!/description_read/.test(sent)) return route.fallback(); asked++; return bad ? route.fulfill({ status: 500, headers: cors, body: '{}' }) : route.fulfill({ status: 200, contentType: 'application/json', headers: cors, body: JSON.stringify({ ok: true, complete: true, row: { id: 'del_vid_1', client_slug: JSON.parse(route.request().postData()).client_slug, team: 'video', brief: BRIEF } }) }); });
     const post = () => p.evaluate(() => { const at = (q) => { const n = document.querySelector('.svp-open ' + q); return n && n.checkVisibility() ? Math.round(n.getBoundingClientRect().top) : 0; }; return { ask: at('.svp-jb-ask'), bars: at('.svp-bars'), brief: at('.svp-jb'), words: document.querySelector('.svp-jb-ask')?.innerText || '', text: document.querySelector('.svp-jb-brief')?.innerText || '', raw: document.querySelector('.svp-jb-files a[href*="made-up-raw"]')?.innerText || '' }; });
     const was = JSON.parse(JSON.stringify(S.cards[0]));
     Object.assign(S.cards[0], { video_status: 'Tweaks Needed', updated_at: new Date().toISOString() }); S.deliv.find((d) => d.id === 'del_vid_1').due_date = new Date(Date.now() + 86400000).toISOString().slice(0, 10);
@@ -2131,10 +2142,15 @@ function ok(c, m) { if (!c) { failures.push(m); console.error('FAIL  ' + m); } e
     const cut = await p.evaluate(async () => { const b = document.querySelector('.svp-jb-brief'), h = () => b.getBoundingClientRect().height, one = h(); document.querySelector('.svp-jb-more').click(); const all = h(), o = document.querySelector('.svp-open'); o.scrollTop = 200; document.querySelector('.svp-jb-files .svp-row').scrollIntoView(); return { one, all, at: o.scrollTop }; });
     ok(cut.one < 160 && cut.all > cut.one + 60 && !cut.at, `Show all opens a long brief, and nothing pushes the open post off the screen (${JSON.stringify(cut)})`);
     const hand = async () => { await p.evaluate(() => document.querySelector('.svp-open .svp-bars [data-part=video]').click()); await sleep(700); await p.evaluate(() => document.querySelector('.svp-pick .svp-st[data-s="For SMM Approval"]').click()); await sleep(1500); };
-    // It is someone else's: the reason says so, and what did not save has a line of its own under the two days, wide enough to read and to press.
-    notHis = true; await hand();
-    const no = await p.evaluate(() => { const n = document.querySelector('.svp-open .svp-fixes .svp-notsaved'), r = n?.getBoundingClientRect(), d = document.querySelector('.svp-open [data-a=day]'), [a, b] = n ? [...n.children].map((x) => x.getBoundingClientRect()) : []; return { two: !!d.querySelector('b'), wide: Math.round(r?.width || 0), end: Math.round(r?.right || 0), under: !!r && r.top >= d.getBoundingClientRect().bottom - 1, apart: !!a && a.right <= b.left, why: /Only the person it is assigned to/.test(document.body.innerText) }; });
-    ok(no.two && no.wide > 280 && no.end <= 390 && no.under && no.apart && no.why, `a status that is not theirs to set says so, and Try again can be read and pressed (${JSON.stringify(no)})`);
+    // It is someone else's: the reason says so and the change is given up, for no second try can bring it in.
+    notHis = 403; await hand();
+    const his = await p.evaluate((id) => ({ why: /Only the person it is assigned to/.test(document.body.innerText), left: svpTrouble(id), line: !!document.querySelector('.svp-open .svp-fixes .svp-notsaved'), word: svpWish(svpPost(id), 'video_status') }), pid);
+    ok(his.why && !his.left && !his.line && his.word === 'Tweaks Needed', `a status that is not theirs to set says who can, and nothing asks for another try (${JSON.stringify(his)})`);
+    await p.evaluate(() => { [...document.querySelectorAll('button')].find((b) => /^(OK|Got it|Close)$/.test(b.textContent.trim()) && b.checkVisibility())?.click(); }); await sleep(600);
+    // The server is away: what did not save has a line of its own under the two days, wide enough to read and to press.
+    notHis = 503; await hand();
+    const no = await p.evaluate(() => { const n = document.querySelector('.svp-open .svp-fixes .svp-notsaved'), r = n?.getBoundingClientRect(), d = document.querySelector('.svp-open [data-a=day]'), [a, b] = n ? [...n.children].map((x) => x.getBoundingClientRect()) : []; return { two: !!d.querySelector('b'), wide: Math.round(r?.width || 0), end: Math.round(r?.right || 0), under: !!r && r.top >= d.getBoundingClientRect().bottom - 1, apart: !!a && a.right <= b.left }; });
+    ok(no.two && no.wide > 280 && no.end <= 390 && no.under && no.apart, `under two days Try again can be read and pressed (${JSON.stringify(no)})`);
     notHis = false; await p.evaluate(() => { [...document.querySelectorAll('button')].find((b) => /^(OK|Got it|Close)$/.test(b.textContent.trim()) && b.checkVisibility())?.click(); }); await sleep(500);
     await p.evaluate(() => document.querySelector('.svp-open .svp-fixes .svp-notsaved')?.click()); await sleep(1500);
     const three = await post(); ok(S.cards[0].video_status === 'For SMM Approval' && !three.ask && !(await p.evaluate(() => !!document.querySelector('.svp-ask'))), `one press hands it in, and nothing is left to change (${[S.cards[0].video_status, three.ask]})`);

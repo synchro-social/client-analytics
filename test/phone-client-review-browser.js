@@ -91,6 +91,29 @@ async function answers(browser, origin) {
   await t.ctx.close();
 }
 
+// A caption they wrote and did not send: it is said on the part, and asked about before the other one is approved.
+async function words(browser, origin) {
+  const t = await client(browser, origin), id = (await seen(t)).id, row = () => t.state.cards.find(c => c.id === id), mine = 'A caption of my own', asks = () => t.page.evaluate(() => [...document.querySelectorAll('#svp .svp-ask button')].map(b => b.textContent).join('/'));
+  await press(t, '[data-p=caption]'); await until(t, x => x.part === 'caption'); await sleep(1300);
+  await t.page.locator(CARD + '[data-c=pen]').tap(); await sleep(500);
+  await t.page.locator('.svp-write textarea').fill(mine); await t.page.locator('.svp-write [data-svp=back]').first().tap();
+  let m = await until(t, x => /You wrote a new caption/.test(x.say));
+  ok(/You wrote a new caption. It was not sent yet/.test(m.say), `words left in the box are said on the part (${m.say})`);
+  await t.page.reload({ waitUntil: 'domcontentloaded' }); await t.page.waitForFunction(q => document.querySelector(q), CARD + '.svp-pair button', { timeout: 30000 }); await sleep(1200);
+  if ((await seen(t)).part !== 'caption') await press(t, '[data-p=caption]');
+  m = await until(t, x => x.part === 'caption' && x.say); await sleep(1500);
+  await press(t, '[data-r=yes]'); await sleep(700);
+  ok(/You wrote a new caption/.test(m.say) && await asks() === 'Look at mine/Approve the one shown' && row().caption_status !== 'Approved', `and after a refresh too: Approve asks which one first (${m.say} | ${await asks()} | ${row().caption_status})`);
+  await t.page.locator('#svp .svp-ask .svp-main1').tap(); await sleep(700);
+  ok(await t.page.locator('.svp-write textarea').inputValue() === mine, 'their own one opens with the words they wrote');
+  await t.page.locator('.svp-write [data-svp=back]').first().tap(); await sleep(1500);
+  await press(t, '[data-r=yes]'); await sleep(700); await t.page.locator('#svp .svp-ask .svp-main2').tap();
+  for (let i = 0; i < 40 && row().caption_status !== 'Approved'; i++) await sleep(150);
+  ok(row().caption_status === 'Approved' && row().caption !== mine, `the one shown is approved when they say so (${row().caption_status})`);
+  ok(!t.errors.length, `no page errors (${t.errors})`);
+  await t.ctx.close();
+}
+
 async function cover(browser, origin) {
   const t = await client(browser, origin, cards => { cards[0].thumbnail_url = ''; });
   const m = await until(t, x => x.video && x.video.wide && x.video.seen === 1);
@@ -176,7 +199,7 @@ async function queue(browser, origin) {
 (async () => {
   const server = await serveStatic(), origin = 'http://127.0.0.1:' + server.address().port;
   const browser = await playwright[process.env.PHONE_NEW_ENGINE || 'chromium'].launch();
-  try { for (const part of [answers, cover, month, letters, queue]) await part(browser, origin); } finally { await browser.close(); server.close(); }
+  try { for (const part of [answers, words, cover, month, letters, queue]) await part(browser, origin); } finally { await browser.close(); server.close(); }
   console.log(failures.length ? `\n${failures.length} of ${checks} failed` : `\nall ${checks} checks passed`);
   process.exit(failures.length ? 1 : 0);
 })().catch(e => { console.error(e); process.exit(1); });
