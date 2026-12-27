@@ -1163,10 +1163,11 @@ function ok(c, m) { if (!c) { failures.push(m); console.error('FAIL  ' + m); } e
     await p10.evaluate((i) => svpCalShow(i), id);
     await theirs({ caption_status: 'Client Approval' });      // first: without a save of this post a moment ago
     refuse = true; await several('Scheduled'); await sleep(150); await p10.evaluate(() => svpGo('today')); await sleep(4200); S.setCardField(id, { color: 'amber' }, 'teammate');
-    const row = /calendar_posts.*[?&]id=eq\./, late = async (route) => { await sleep(1800); await route.fallback().catch(() => {}); };
+    // Let go with hold, never with unroute: a read still held then goes on by itself, past the made-up server, and WebKit calls its failure a page error.
+    let hold = true; const row = /calendar_posts.*[?&]id=eq\./, late = async (route) => { if (hold) await sleep(1800); await route.fallback().catch(() => {}); };
     await p10.route(row, late); await p10.evaluate(() => svpGo('calendar')); await sleep(900);      // refused twice; the list is read again, and behind it the save goes again: it reads the post first
     const again = await p10.evaluate((i) => !!svpPost(i)._writeUiRetrySourceAt, id);
-    await p10.locator('.sv-toast-action', { hasText: 'Undo' }).click(); await sleep(400); refuse = false; await sleep(3000); await p10.unroute(row, late); await sleep(8000);
+    await p10.locator('.sv-toast-action', { hasText: 'Undo' }).click(); await sleep(400); refuse = false; await sleep(3000); hold = false; await sleep(8000);
     const seen = await p10.evaluate((i) => svpWish(svpPost(i), 'caption_status'), id);
     ok(again && S.card(id).caption_status === 'Client Approval' && seen === 'Client Approval', `Undo of several posts takes the status out of a save that is tried again (${again}, ${S.card(id).caption_status}, ${seen})`);
     await theirs({ platforms: 'instagram' }); slow(3);
@@ -1529,8 +1530,8 @@ function ok(c, m) { if (!c) { failures.push(m); console.error('FAIL  ' + m); } e
     // while that one is on its way. And back to an earlier one is a pick of its own, not the receipt of the first.
     await q.evaluate((x) => { svpLetGo(x); }, id); await read(); await sleep(1200);
     half = true; await q.evaluate((x) => svpSetStatus(x, 'video', 'Approved'), id); await sleep(900); half = false; slow = 700;
-    const reads = /\/rest\/v1\/calendar_posts\?/, late = async (route) => { await sleep(500); return route.fallback(); }; await S.ctx.route(reads, late);
-    await q.evaluate(async (x) => { svpSetStatus(x, 'video', 'Kasper Approval'); for (let i = 0; i < 400 && !_calSaveInFlight[x]; i++) await new Promise((r) => setTimeout(r, 5)); _calRetrySave(x); }, id); await sleep(6000); slow = 0; await S.ctx.unroute(reads, late);
+    let hold = true; const reads = /\/rest\/v1\/calendar_posts\?/, late = async (route) => { if (hold) await sleep(500); return route.fallback().catch(() => {}); };      // let go with hold, as above await S.ctx.route(reads, late);
+    await q.evaluate(async (x) => { svpSetStatus(x, 'video', 'Kasper Approval'); for (let i = 0; i < 400 && !_calSaveInFlight[x]; i++) await new Promise((r) => setTimeout(r, 5)); _calRetrySave(x); }, id); await sleep(6000); slow = 0; hold = false;
     const last = [S.card(id).video_status, d.status, await q.evaluate((x) => svpPost(x).video_status + ' ' + svpTrouble(x), id)];
     half = true; for (const w of ['Approved', 'Client Approval', 'Approved']) { await q.evaluate(([x, w]) => { svpSetStatus(x, 'video', w); }, [id, w]); await sleep(900); } half = false; await sleep(5000);
     const aba = [S.card(id).video_status, d.status];
