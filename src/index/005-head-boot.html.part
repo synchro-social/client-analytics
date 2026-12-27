@@ -666,6 +666,18 @@
                             tdRest(tdD, tdSel + '&status=' + tdIn(['alfred_review', 'kasper_approval', 'client_approval', 'approved', 'scheduled', 'posted']) + '&status_at=gte.' + tdMonday);
                             tdRest('calendar_posts', 'select=id,client,name,scheduled_date,status,video_status,graphic_status,caption,caption_alt,caption_status,asset_url,thumbnail_url,video_deliverable_id,graphic_deliverable_id'
                                 + '&scheduled_date=gte.' + tdIso(tdDay(0)) + '&scheduled_date=lte.' + tdIso(tdDay(14)) + '&status=not.in.(Archived,Posted)&order=client.asc,id.asc');
+                            // A phone with the new interface asks for the rest of the list now too (097: sent back captions, no day, samples,
+                            // day went by): on a slow line its scripts are a while away, and the list waits for all of them.
+                            if (window.svPhoneNew && window.svPhoneNew()) {
+                                var tdDone = tdIn(['Approved', 'N/A']), tdOrder = '&order=client.asc,id.asc';
+                                tdRest('calendar_posts', 'select=id,client,name,scheduled_date,status,caption_status,caption_tweaks,video_deliverable_id,graphic_deliverable_id'
+                                    + '&scheduled_date=gte.0001-01-01&scheduled_date=lte.9999-12-31&caption_status=eq.' + encodeURIComponent('Tweaks Needed') + '&status=not.in.(Archived,Posted,Scheduled)' + tdOrder);
+                                tdRest('calendar_posts', 'select=id,client,sample&sample=eq.1' + tdOrder);
+                                tdRest('calendar_posts', 'select=id,client,name,status,video_status,graphic_status,video_deliverable_id,graphic_deliverable_id'
+                                    + '&or=(scheduled_date.is.null,scheduled_date.eq.)&video_status=' + tdDone + '&graphic_status=' + tdDone + '&status=not.in.(Archived,Posted,Scheduled,N/A)' + tdOrder);
+                                tdRest('calendar_posts', 'select=id,client,name,scheduled_date,status,video_status,graphic_status,caption,caption_alt,caption_status,asset_url,thumbnail_url,video_deliverable_id,graphic_deliverable_id'
+                                    + '&scheduled_date=gte.' + tdIso(tdDay(-30)) + '&scheduled_date=lt.' + tdIso(tdDay(0)) + '&status=not.in.(Archived,Posted,Scheduled,N/A)' + tdOrder);
+                            }
                             tdRest('team_members', 'select=email&id=eq.' + encodeURIComponent(String(tdId.member.id)));
                             var tdRosterUrl = tdBase + '/functions/v1/smm-weekly-reports?action=options';
                             var tdRoster = tdGate.then(function () { return fetch(tdRosterUrl, { headers: { Accept: 'application/json', apikey: tdKey, Authorization: 'Bearer ' + tdKey, 'X-Syncview-Key': String(tdId.key) } }); });

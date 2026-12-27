@@ -9,3 +9,10 @@
 - **A change Kasper asks for right after approving the same part (2026-12-26).** When that approval landed late, his own change was
   refused as somebody else's. Today's page offers no change there, so only the new interface can do it, and only there it counts
   (305 `answered`, 306 `waits`). The other three saves found with it are on main (`2026-12-25-answers-behind-a-waiting-save.md`).
+- **Joined with main and tested again (2026-12-27).** PR 301 to 305 came in: today's site keeps main's version everywhere. Two faults
+  of the join, found by the tests and repaired: in Leads on a computer the line that the words are not saved yet was gone after a
+  refresh (328), and Submit on the new phone put a form back that had already gone out (200, the tab's own copy stayed).
+- **First opening on a slow phone.** (`index-split.js`, `005`, `188`, `440`, new interface only.) The review page's script is not
+  fetched before a client's own buttons, Kasper's script comes with the others, and Today's four later reads start in the head.
+  Measured with a processor four times slower and 1.6 Mbit: a client's buttons after 8.5 s instead of 9.7, Kasper's list 9.3 instead of 10,
+  Today 9.3 instead of 9.7. `test/today-render.js` holds the early addresses.
