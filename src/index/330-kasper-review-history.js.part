@@ -1834,7 +1834,10 @@ import { svTrialErrorText, svTrialPrimeAll, svTrialRouted, svTrialScrap, svTrial
         } catch (e) {
             comps.forEach(c => { item._saving[c] = false; });
             _kasperRepaintCard(pid);
-            showNotify('Undo failed', 'Could not write the revert to the sheet (' + ((e && e.message) || 'error') + '). Refresh the queue and check the card before retrying.');
+            const why = String((e && e.message) || 'error').replace(/\.$/, '');
+            // Somebody answered the card between the approval and the Undo: nothing is broken, and there is nothing to retry.
+            if (/^Not saved: (someone else changed this card|the .* (changed after you pressed|was already at))/.test(why)) showNotify('Undo not possible', 'Someone changed this card after you approved it, so your approval was not undone. The card now shows the current version.');
+            else showNotify('Undo not saved', 'Your approval may still be in place (' + why + '). Refresh the page and check the card before you try again.');
             _kasperNoteSaveFailure(item, e, 'Undoing the approval');
         } finally {
             undoing.forEach(key => _kasperUndoing.delete(key));

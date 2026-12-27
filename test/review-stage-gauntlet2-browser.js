@@ -55,6 +55,29 @@ const refresh = async (t) => { await t.page.evaluate(() => loadCalendarPosts({ b
       expect(!t.errors.length, '1: no page errors (' + t.errors.join(' | ') + ')');
       await t.ctx.close();
     });
+    await section('1c', async () => {
+      // 1c. the same while the cursor stays in the change box: nothing on the page speaks of the next post until they stop
+      console.log('--- the post leaves the list while the client writes a change ---');
+      let t = await openClient(browser, origin, { flags: 'on', polish: true });
+      await waitNew(t); await sleep(800);
+      const chip = () => inS(t.page, '#skList .chipp.cur').getAttribute('data-id').catch(() => '');
+      await inS(t.page, '[data-chg]').first().click(); await sleep(500);
+      await inS(t.page, '#ta').click();
+      await t.page.keyboard.type('A change for the first post');
+      await refresh(t);
+      const was = await title(t), steps = () => inS(t.page, '#stepper').innerText().catch(() => ''), had = await steps();
+      const gone = t.state.cards.find(c => c.id === 'rs1'); gone.client = 'not-this-client'; gone.updated_at = new Date().toISOString();
+      await refresh(t);
+      expect(await title(t) === was && await steps() === had && await chip() === 'rs1', '1c: the name, the steps and the list stay with the picture (' + await chip() + ')');
+      await t.page.keyboard.type(', and more');
+      await t.page.keyboard.press('Enter'); await sleep(1200);
+      expect(await title(t) !== was && await chip() !== 'rs1', '1c: Enter shows the next post, all of it');
+      expect(/no longer on your list/.test(await inS(t.page, '#elsew').textContent({ timeout: 2000 }).catch(() => '')), '1c: and says why');
+      expect((await inS(t.page, '#ta').inputValue().catch(() => '')) === 'A change for the first post, and more', '1c: every word is kept');
+      expect(!t.state.upserts.some(u => JSON.stringify(u).includes('A change for the first post')), '1c: nothing was sent on the other post');
+      expect(!t.errors.length, '1c: no page errors (' + t.errors.join(' | ') + ')');
+      await t.ctx.close();
+    });
     await section('1b', async () => {
       // 1b. the list is empty for a moment (or everything was finished) and a post comes back: no "left your list" notice
       console.log('--- an empty list and then a post: no false notice ---');
@@ -156,6 +179,43 @@ const refresh = async (t) => { await t.page.evaluate(() => loadCalendarPosts({ b
       expect(g.footInCard, '3: and inside the card');
       expect(g.lastLineReachable, '3: the last line can be scrolled into view');
       expect(!t.errors.length, '3: no page errors (' + t.errors.join(' | ') + ')');
+      await t.ctx.close();
+    });
+    for (const [name, words, own] of [['3b', 'Half a sentence the team is still', ''], ['3c', '', ''], ['3d', 'Half a sentence the team is still', 'My own words for this caption']]) await section(name, async () => {
+      // 3b, 3c, 3d. the team takes the caption back (with new words, or as it was) and this page has not heard: Approve,
+      // or the client's own rewrite, must not count, and the team's unfinished words are never shown
+      console.log('--- the team took the caption back: ' + (own ? 'the client sends their own words' : 'the client presses Approve') + (words ? ', the words changed' : ', same words') + ' ---');
+      let t = await openClient(browser, origin, { flags: 'on', polish: true });
+      await waitNew(t); await sleep(800);
+      await inS(t.page, '.stp[data-step="caption"]').click(); await sleep(400);
+      if (own) { await inS(t.page, '#editBtn').click(); await inS(t.page, '#capTa').fill(own); }
+      const row = t.state.cards.find(c => c.id === 'rs1'), n0 = t.state.upserts.length;
+      if (words) row.caption = words;
+      row.caption_status = 'In Progress'; row.updated_at = new Date().toISOString();
+      const before = row.caption;
+      await t.page.evaluate(w => {   // the unfinished words may not show for a moment either
+        const r = document.getElementById('svReviewStage').shadowRoot;
+        window.__seen = false;
+        new MutationObserver(() => { if (w && (r.textContent + document.getElementById('confirmOverlay').textContent).includes(w)) window.__seen = true; }).observe(r, { subtree: true, childList: true, characterData: true });
+      }, words);
+      await inS(t.page, own ? '#capSave' : '[data-ok]').click(); await sleep(2500);
+      expect(!await t.page.evaluate(() => window.__seen), name + ': the unfinished caption is never shown');
+      expect(row.caption_status === 'In Progress' && row.caption === before, name + ': the caption stays with the team (' + row.caption_status + ')');
+      expect(!t.state.upserts.slice(n0).some(u => u.caption_status || 'caption' in u), name + ': no approval and no caption is sent');
+      expect(!await inS(t.page, '.stp[data-step="caption"]').count() && await inS(t.page, '[data-ok="video"]').count() === 1, name + ': the caption leaves the steps and the next part is up');
+      const box = await t.page.evaluate(() => { const b = document.querySelector('#confirmOverlay.active'); return b ? b.textContent : ''; });
+      if (own) {
+        expect(String(row.caption_tweaks || '').includes(own), name + ': their words reach the team as a note');
+        expect(!box, name + ': no question about a caption that is not theirs (' + box.slice(0, 60) + ')');
+      } else expect(/working on this caption again/.test(box) && /not saved/.test(box), name + ': and says why (' + box.slice(0, 60) + ')');
+      row.caption = 'The finished caption'; row.caption_status = 'Client Approval'; row.updated_at = new Date(Date.now() + 1000).toISOString();
+      if (box) await t.page.keyboard.press('Escape');
+      await refresh(t);
+      await inS(t.page, '.stp[data-step="caption"]').click(); await sleep(400);
+      expect(/The finished caption/.test(await inS(t.page, '#tcard').textContent()), name + ': the finished caption comes back');
+      await inS(t.page, '[data-ok]').click(); await sleep(1500);
+      expect(row.caption_status === 'Approved', name + ': and can be approved');
+      expect(!t.errors.length, name + ': no page errors (' + t.errors.join(' | ') + ')');
       await t.ctx.close();
     });
     await section('4', async () => {

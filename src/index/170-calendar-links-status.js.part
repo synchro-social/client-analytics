@@ -49,7 +49,7 @@ import {
   COMP_LABELS, COMP_PILL_COLORS, _calCapAiRefresh, _calRenderNativePostChoice, _calReviewState, _calWireDragOnCard,
   _calTileBarsSync, _nativePostViewSlug, archiveCalPost
 } from './180-calendar-native-post-media.js';
-import { _calCrqBegin, _calCrqChecked, _calCrqDone, _calCrqEdit, _calCrqFailed } from './185-client-review-queue.js';
+import { _calCrqBegin, _calCrqChecked, _calCrqDone, _calCrqEdit, _calCrqFailed, _calCrqTaken } from './185-client-review-queue.js';
 import { _calClientScrapOffered } from './197-client-scrap.js';
 import { _calAskChange,
   _calCommentsBtnHtml, _calCurrentAuthor, _calMergePostComments, _calMintCommentId, _calShowUrgent, _calSmmWarnOverlayHtml,
@@ -3522,14 +3522,19 @@ import { svWhoHtml, svWhoName, svWhoNobody, svWhoPaint, svWhoStarted, svWhoWaits
     }
     /* A client approves, or rewrites, the caption they read. When the team has changed it since, nothing of that goes out
        and the team's wording comes on screen to be read first. The review page keeps the client's own words (195). While
-       the server does not say, the answer waits like any other the line has cut off (185), and is checked again. */
+       the server does not say, the answer waits like any other the line has cut off (185), and is checked again. A caption
+       the team took back is not theirs to answer: its unfinished words were shown with Approve under them (27 Dec 2026). */
     async function _calClientCaptionRead(slug, post, edits) {
         const base = _calEditBase[post.id], known = [post.caption, base?.caption ?? post.caption].map(_calNormForCompare);
         _calCrqChecked(post.id, false);
-        const read = _calPageGoing ? null : await _calFreshRow(slug, post.id, 'id,caption'), fresh = read && read.row;
+        const read = _calPageGoing ? null : await _calFreshRow(slug, post.id, 'id,caption,status,caption_status,caption_status_at'), fresh = read && read.row;
         if (!read) throw new Error('The server has not answered yet.');
         _calCrqChecked(post.id, true);
         if (base) delete base.caption;
+        if (fresh && _calCrqTaken(post.id, fresh)) {
+            delete edits.caption;
+            throw new Error('Your team took the caption back to work on it, so this was not saved. Please try again.');
+        }
         if (!fresh || known.includes(_calNormForCompare(fresh.caption))) return;
         (calState.posts.find(p => p.id === post.id) || post).caption = fresh.caption;
         delete edits.caption;
