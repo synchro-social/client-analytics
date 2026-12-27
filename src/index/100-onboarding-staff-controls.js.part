@@ -1464,7 +1464,7 @@ import { WL_FILTERS_KEY, wlState } from './066-core-workload-state.js';
         if (capability === 'workload-linear') return role === 'admin' || role === 'smm';
         return !!identity;
     }
-    const SV_INTAKE_WHO = 'Only account managers and admins can create work. Ask the client\u2019s account manager, or sign in with another account.';
+    const SV_INTAKE_WHO = 'Only SMMs and admins can create work. Ask the client\u2019s SMM, or sign in with another account.';
     async function _syncviewRequireStaffIdentity(capability) {
         let identity = _syncviewStaffIdentityForHeaders();
         if (!identity) {

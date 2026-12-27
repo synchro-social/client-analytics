@@ -189,7 +189,7 @@ async function behaviour(browser, port) {
     const said = await page.locator('#linearWhoNote').allInnerTexts();
     if (role === 'smm') check(said.length === 0, 'nor does an account manager');
     else {
-      check(/^Only account managers and admins can create work\./.test(said.join()), 'an editor or designer reads at the top that they cannot create work');
+      check(/^Only SMMs and admins can create work\./.test(said.join()), 'an editor or designer reads at the top that they cannot create work');
       await fillForm(page);
       await page.locator('#linearSubmitBtn').click();
       await page.waitForTimeout(300);
