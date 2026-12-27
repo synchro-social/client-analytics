@@ -63,6 +63,10 @@ let passed = 0;
 function ok(c, m) { if (!c) { failures.push(m); console.error('FAIL  ' + m); } else { passed++; console.log('  ok  ' + m); } }
 
 (async () => {
+  // It takes over ten minutes in one go, so the checks run it in four parts side by side: node test/phone-new-browser.js 2/4. Without that, all of it.
+  const [turn, turns] = (process.argv[2] || '1/1').split('/').map(Number);
+  if (turns !== 1 && (turns !== 4 || !(turn >= 1 && turn <= 4))) throw new Error('Which part? 1/4, 2/4, 3/4 or 4/4');
+  const here = (part) => turns === 1 || part === turn;
   const S = await createEnv(process.env.PHONE_NEW_ENGINE ? { engine: process.env.PHONE_NEW_ENGINE } : {});
   const errs = [];
   const at = async (w, h, choice) => {
@@ -76,6 +80,11 @@ function ok(c, m) { if (!c) { failures.push(m); console.error('FAIL  ' + m); } e
   };
   const look = (page) => page.evaluate(() => ({ on: document.documentElement.classList.contains('sv-phone-new'), layer: getComputedStyle(document.getElementById('svp')).display !== 'none', cards: document.querySelectorAll('#svp .svp-card').length, old: [...document.querySelectorAll('#content .cal-card')].filter((c) => c.getClientRects().length).length }));
 
+  const pid = 'p_t1';
+  let refuse = false;      // true: the server refuses every save of a card
+  await S.ctx.route('**/functions/v1/calendar-card-write', (route) => refuse && route.request().method() === 'POST' ? route.fulfill({ status: 400, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: '{"ok":false,"error":"refused"}' }) : route.fallback());
+  await S.ctx.route('**/functions/v1/calendar-upsert', (route) => refuse && route.request().method() === 'POST' ? route.fulfill({ status: 400, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: '{"ok":false,"error":"refused"}' }) : route.fallback());
+  if (here(1)) {      // the opening walk, on one page
   for (const [w, h, name] of [[390, 844, 'a phone'], [1280, 800, 'a computer']]) {
     const page = await at(w, h), s = await look(page);
     const files = await page.evaluate(() => performance.getEntriesByType('resource').map((r) => r.name).filter((n) => /sv-[^/]*phone/.test(n)));
@@ -113,7 +122,7 @@ function ok(c, m) { if (!c) { failures.push(m); console.error('FAIL  ' + m); } e
   const s = await look(page);
   ok(s.on && s.layer && s.cards > 0, `a phone that chose it gets the cards (${JSON.stringify(s)})`);
   ok(await page.evaluate(() => getComputedStyle(document.getElementById('mainWrap')).visibility === 'hidden'), 'the page under it stays in place, not on show');
-  const pid = 'p_t1', post = (k) => page.evaluate(([p, f]) => calState.posts.find((x) => x.id === p)[f], [pid, k]);
+  const post = (k) => page.evaluate(([p, f]) => calState.posts.find((x) => x.id === p)[f], [pid, k]);
   const layers = () => page.evaluate(() => document.querySelectorAll('#svp .svp-open, #svp .svp-sheet, #svp .svp-page').length);
   await page.evaluate((p) => svpCalShow(p), pid); await sleep(400);
 
@@ -218,9 +227,7 @@ function ok(c, m) { if (!c) { failures.push(m); console.error('FAIL  ' + m); } e
   ok(await page.evaluate(() => svpHere() === 'messages' && !document.querySelector('#svp .svp-open')), 'one Back is Messages again, without the post');
   await page.evaluate(() => navTo('calendar')); await sleep(1500);
 
-  let refuse = true;
-  await S.ctx.route('**/functions/v1/calendar-card-write', (route) => refuse && route.request().method() === 'POST' ? route.fulfill({ status: 400, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: '{"ok":false,"error":"refused"}' }) : route.fallback());
-  await S.ctx.route('**/functions/v1/calendar-upsert', (route) => refuse && route.request().method() === 'POST' ? route.fulfill({ status: 400, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: '{"ok":false,"error":"refused"}' }) : route.fallback());
+  refuse = true;
   await page.locator(`#svp .svp-card[data-id="${pid}"] [data-part=caption]`).click(); await sleep(450);
   // "There is a new version" (350) sits on the page, so a sheet over the page is over that line too: a tap on Refresh must never choose a status.
   const line = await page.evaluate(() => {
@@ -472,7 +479,8 @@ function ok(c, m) { if (!c) { failures.push(m); console.error('FAIL  ' + m); } e
   const back = await look(page);
   ok(!back.on && !back.layer && back.old > 0 && await page.evaluate(() => getComputedStyle(document.documentElement).overflowY !== 'hidden'), `a window made wide draws the page as it was (${JSON.stringify(back)})`);
   await page.close();
-  {
+  }
+  if (here(1)) {
     // The key in the address: kept as a choice, and gone before anything reads the address (a client link refuses a key it does not know).
     const p2 = await S.newPage(), u = 'https://phone.test/calendar?client=x&phone=new&tab=month';
     await p2.route('https://phone.test/**', (route) => route.fulfill({ contentType: 'text/html', body: '<!doctype html><html><head><meta name="viewport" content="width=device-width">' + fs.readFileSync(path.join(__dirname, '..', 'src/index/002-phone-switch.html.part'), 'utf8') + '</head><body></body></html>' }));
@@ -495,7 +503,7 @@ function ok(c, m) { if (!c) { failures.push(m); console.error('FAIL  ' + m); } e
     await p2.close();
   }
 
-  {
+  if (here(1)) {
     // Turned, or made smaller: every picture is cut anew, not only the first.
     const p3 = await at(390, 844, 'new'), cuts = () => p3.evaluate(() => [...document.querySelectorAll('#svp .svp-card .svp-pic')].map((b) => b.style.getPropertyValue('--y')).join());
     await p3.evaluate(() => document.querySelectorAll('#svp .svp-card .svp-pic').forEach((b) => { b._svpTiny ||= { ratio: .5, rows: [1] }; b.style.setProperty('--y', '-7%'); }));
@@ -509,7 +517,7 @@ function ok(c, m) { if (!c) { failures.push(m); console.error('FAIL  ' + m); } e
     ok(await p3.evaluate(() => document.querySelector('#svp .svp-notes textarea')?.value === 'Half a note' && !document.body.classList.contains('cal-modal-open')), 'a note half written in the old window goes on in the new one');
     await p3.close();
   }
-  {
+  if (here(1)) {
     // Words and first impressions (the owner's points of 24 December 2026).
     const marks = (u) => /syncview_runtime_flags\?.*eq\.calendar_(marks|placeholders)/.test(decodeURIComponent(u.href));      // day labels (for clients too) and planned posts switched on
     await S.ctx.route(marks, (route) => route.fulfill({ status: 200, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: '[{"value":{"enabled":true,"all":true,"clients":true}}]' }));
@@ -609,7 +617,7 @@ function ok(c, m) { if (!c) { failures.push(m); console.error('FAIL  ' + m); } e
     ok(/does not fit this name/.test((await text('#staffIdentityError')).join()), 'a wrong key says so in plain words');
     await S.ctx.unroute(marks); await p5.close();
   }
-  {
+  if (here(1)) {
     // Its first file does not answer: the old page opens without it. Something else comes in its place: asked for once more, then left in peace.
     for (const [how, answer] of [['never comes', () => {}], ['is a web page', (route) => route.fulfill({ contentType: 'text/html', body: '<!doctype html><p>x</p>' })]]) {
       const p4 = await S.newPage(), before = errs.length; let asked = 0;
@@ -624,7 +632,7 @@ function ok(c, m) { if (!c) { failures.push(m); console.error('FAIL  ' + m); } e
     }
   }
 
-  {
+  if (here(1)) {
     // The pages the old app draws, under the new header (Sidney's walk, 24 Dec 2026).
     const p5 = await at(390, 844, 'new'), go = async (x) => { await p5.evaluate((n) => navTo(n), x); await sleep(1500); };
     const head = () => p5.evaluate(() => [document.querySelector('#svp .svp-who span').textContent, document.querySelector('#svp .svp-who small')?.textContent || '', document.querySelector('#svp .svp-me').dataset.svp].join(' / '));
@@ -785,7 +793,7 @@ function ok(c, m) { if (!c) { failures.push(m); console.error('FAIL  ' + m); } e
   }
 
   // What follows a finger (svpHang, 410). points: [x, y, ms after the one before].
-  {
+  if (here(1)) {
     const p6 = await at(390, 844, 'new');
     await p6.waitForFunction(() => document.querySelector('#svp .svp-card .svp-name'), null, { timeout: 15000 }).catch(() => {});
     await p6.evaluate((p) => svpCalShow(p), pid); await sleep(400);
@@ -938,7 +946,7 @@ function ok(c, m) { if (!c) { failures.push(m); console.error('FAIL  ' + m); } e
   }
 
   // A manager's day.
-  {
+  if (here(1)) {
     const p7 = await at(390, 844, 'new');
     await p7.waitForFunction(() => document.querySelector('#svp .svp-card .svp-name'), null, { timeout: 15000 }).catch(() => {});
     const sheets = () => p7.evaluate(() => document.querySelectorAll('#svp .svp-sheet').length);
@@ -957,7 +965,7 @@ function ok(c, m) { if (!c) { failures.push(m); console.error('FAIL  ' + m); } e
     ok(!await p7.evaluate(() => document.getElementById('calPromptOverlay')?.classList.contains('open')), 'Back closes the prompt');
   }
   // One look.
-  {
+  if (here(2)) {
     const p7 = await at(390, 664, 'new'), pid = await p7.locator('#svp .svp-card').first().getAttribute('data-id');
     const say = (words) => p7.evaluate(async (words) => { svpSay(words); await new Promise((r) => setTimeout(r, 350)); const box = document.querySelector('body > .sv-toast'), foot = document.querySelector('#svp > .svp-sheet:last-of-type, #svp > .svp-page > .svp-foot'); return [Math.round(foot.getBoundingClientRect().top - box.getBoundingClientRect().bottom), box.querySelector('.sv-toast-msg').textContent]; }, words);
     await p7.evaluate((id) => svpText(id), pid); await sleep(700);
@@ -988,7 +996,7 @@ function ok(c, m) { if (!c) { failures.push(m); console.error('FAIL  ' + m); } e
   }
 
   // The manager's review keeps what she typed, and never says sent when it was not.
-  {
+  if (here(2)) {
     const p8 = await at(390, 844, 'new'), box = '#svp .svp-askc textarea', no = '#svp .svp-rvc:not([inert]) [data-r=no]';
     await p8.evaluate(() => { const p = calState.posts[0]; p.video_status = 'For SMM Approval'; p.asset_url ||= 'https://example.com/v.mp4'; svpSmmReview(p.id, 'video'); }); await sleep(1500);
     await p8.locator(no).click(); await sleep(700);
@@ -1010,7 +1018,7 @@ function ok(c, m) { if (!c) { failures.push(m); console.error('FAIL  ' + m); } e
     ok(said[0] === 0 && /not sent/.test(said[1]) && said[2] === 1, `another client opened before the check came back: nothing goes out, and she is told (${said.join(', ')})`);
     await p8.close();
   }
-  {
+  if (here(2)) {
     const p8 = await at(390, 844, 'new');
     await p8.evaluate(() => { const p = calState.posts[0]; p.video_status = 'For SMM Approval'; p.asset_url ||= 'https://example.com/v.mp4'; svpSmmReview(p.id, 'video'); }); await sleep(1500);
     // Slow line, the words arrive and the status is refused: that message stays, with its question, and is not replaced by "not saved".
@@ -1030,7 +1038,7 @@ function ok(c, m) { if (!c) { failures.push(m); console.error('FAIL  ' + m); } e
   }
 
   // An answer of hers that was cut off: told when the client opens again, also when the phone's file comes after the posts, one after the other.
-  {
+  if (here(2)) {
     const p8 = await at(390, 844, 'new'), id = await p8.evaluate(() => calState.posts.find((p) => p.name).id), now = Date.now(), was = { ...S.card(id) }, body = 'Half of this change';
     S.setCardField(id, { video_status: 'For SMM Approval', graphic_status: 'For SMM Approval', video_tweaks: JSON.stringify([{ id: 'half1', author: 'Lab', role: 'smm', is_tweak: true, audience: 'internal', round: 1, body, created_at: new Date(now).toISOString() }]) }, 'teammate');
     await p8.evaluate(([id, body, at]) => localStorage.setItem('sv-phone-smm-out', JSON.stringify(Object.fromEntries([['video', body], ['graphic', 'Never arrived']].map(([c, words]) => [_writeUiPrincipalKey() + '|' + id + '|' + c, { id, c, words, client: calState.client, was: 'For SMM Approval', page: 'gone', at }])))), [id, body, now]);
@@ -1047,7 +1055,7 @@ function ok(c, m) { if (!c) { failures.push(m); console.error('FAIL  ' + m); } e
   }
 
   // Two people at once (170): the day and a link ask once, here; the platforms both picked are put together without a question.
-  {
+  if (here(2)) {
     const p9 = await at(390, 844, 'new'), pid = await p9.evaluate(() => calState.posts.find((p) => p.name).id), mine = '2027-01-12', theirs = '2027-01-20';
     await p9.evaluate(() => { window.__says = []; new MutationObserver(() => { const w = document.querySelector('.sv-toast')?.innerText; if (w && __says.at(-1) !== w) __says.push(w); }).observe(document.body, { childList: true, subtree: true, characterData: true }); });
     for (const keep of [true, false]) {
@@ -1116,7 +1124,7 @@ function ok(c, m) { if (!c) { failures.push(m); console.error('FAIL  ' + m); } e
 
   // The newest choice wins while an older one is sent again; Try again takes every post, also of another client; a new pick ends an old question;
   // and what had no internet when the app was closed is said and goes out when it is opened again.
-  {
+  if (here(2)) {
     S.cards.push({ ...S.card('p_t1'), id: 'p_t2', name: 'Test card two', scheduled_date: '2026-10-10', video_deliverable_id: '', graphic_deliverable_id: '' });
     let p9 = await at(390, 844, 'new');
     const one = 'p_t1', two = 'p_t2', day = (id) => String(S.card(id).scheduled_date || '').slice(0, 10), was = day(one), state = S.card(one).caption_status;
@@ -1155,7 +1163,7 @@ function ok(c, m) { if (!c) { failures.push(m); console.error('FAIL  ' + m); } e
 
   // Changed again while the first save still reads the server: nothing is lost. The last choice wins over an older one that waits,
   // also with several posts. And an Undo takes a status out of a save that is still being tried.
-  {
+  if (here(2)) {
     const p10 = await at(390, 844, 'new'), id = 'p_t1', c = S.card(id), old = { platforms: c.platforms, video_status: c.video_status, graphic_status: c.graphic_status, caption_status: c.caption_status, color: c.color || '' };
     const nets = () => String(S.card(id).platforms || '').split(',').sort().join(), slow = (t) => { S.behave['read:calendar_posts'] = { delay: 900, times: t }; S.behave['cal-upsert'] = { delay: 900, times: t }; };
     const several = (to) => p10.evaluate(([i, to]) => { calState.selectMode = true; calState.selected = new Set([i]); _pickSetStatus(to); }, [id, to]);
@@ -1185,7 +1193,7 @@ function ok(c, m) { if (!c) { failures.push(m); console.error('FAIL  ' + m); } e
 
   // What is chosen is only "in" when the server has it: a day beside a status outlives the tries and a closed app. An Undo of a status
   // a teammate just changed sends nothing. And a platform they added while our first save got lost stays, with both of ours.
-  {
+  if (here(2)) {
     let p11 = await at(390, 844, 'new'); const id = 'p_t1', c = S.card(id), old = { platforms: c.platforms, video_status: c.video_status, graphic_status: c.graphic_status, caption_status: c.caption_status, status: c.status, scheduled_date: c.scheduled_date, name: c.name, color: c.color };
     await p11.evaluate((i) => { CAL_SYNC_RETRY_DELAYS_MS.splice(0, 3, 300, 400, 500); svpCalShow(i); }, id); refuse = true;
     await p11.evaluate((i) => void svpSetStatus(i, 'video', svpPost(i).video_status === 'Approved' ? 'Kasper Approval' : 'Approved'), id); await sleep(700);
@@ -1223,7 +1231,7 @@ function ok(c, m) { if (!c) { failures.push(m); console.error('FAIL  ' + m); } e
 
   // Try again for several says which one a teammate changed too; a change of a post that is gone is told once and let go, but
   // never because a list or an answer did not come.
-  {
+  if (here(3)) {
     S.cards.push({ ...S.card('p_t1'), id: 'p_t2', name: 'Test card two', scheduled_date: '2026-10-10', video_deliverable_id: '', graphic_deliverable_id: '' });
     let p9 = await at(390, 844, 'new');
     const one = 'p_t1', two = 'p_t2', was = S.card(one).scheduled_date, said = () => p9.evaluate(() => document.querySelector('.sv-toast-msg')?.textContent || ''), left = () => p9.evaluate(() => localStorage.getItem('svp_unsaved_v1') || '');
@@ -1243,7 +1251,7 @@ function ok(c, m) { if (!c) { failures.push(m); console.error('FAIL  ' + m); } e
   }
 
   // A place the app draws itself stands at the tap with its name and grey lines, never the last place, and lets go when it is drawn.
-  {
+  if (here(3)) {
     const p9 = await at(390, 844, 'new');
     const see = () => p9.evaluate(() => [[...document.querySelectorAll('#svp .svp-main > .svp-v:not([hidden])')].map((v) => v.dataset.v).join('+'), document.querySelector('#svp .svp-who span').textContent, document.querySelectorAll('#svp [data-v=wait] .svp-skel').length > 5].join());
     const first = await p9.evaluate(() => { svpGo('workload'); const v = [...document.querySelectorAll('#svp .svp-main > .svp-v:not([hidden])')]; return v.map((x) => x.dataset.v).join('+') + ',' + document.querySelector('#svp .svp-who span').textContent + ',' + (v[0].querySelectorAll('.svp-skel').length > 5); });
@@ -1257,7 +1265,7 @@ function ok(c, m) { if (!c) { failures.push(m); console.error('FAIL  ' + m); } e
   }
 
   // Archived posts is a sheet like the others: its edges, its grab line, its round x, and it goes down before it is gone.
-  {
+  if (here(3)) {
     const p9 = await at(390, 844, 'new');
     await p9.evaluate(() => _arxOpen('cal')); await sleep(1500);
     const m = await p9.evaluate(() => { const o = document.getElementById('arxOverlay'), b = o.querySelector('.arx-modal'), r = b.getBoundingClientRect(), x = o.querySelector('.cal-prompt-close'), g = getComputedStyle(b, '::before'); return [r.left, innerWidth - r.right, innerHeight - r.bottom, g.width, x.offsetWidth, x.offsetHeight, getComputedStyle(x).borderRadius].join(); });
@@ -1268,7 +1276,7 @@ function ok(c, m) { if (!c) { failures.push(m); console.error('FAIL  ' + m); } e
   }
 
   // Time off: a switch that cannot be read throws nobody out, and nothing is asked or answered twice.
-  {
+  if (here(3)) {
     const sent = [], cors = { 'access-control-allow-origin': '*' }, json = (body) => ({ status: 200, contentType: 'application/json', headers: cors, body: JSON.stringify(body) });
     let lose = '', deaf = false;
     const day = (n) => new Date(Date.now() + n * 864e5).toISOString().slice(0, 10), start = day(7 + (8 - new Date(Date.now() + 7 * 864e5).getUTCDay()) % 7), done = (id) => sent.find((x) => x.request_id === id);
@@ -1322,7 +1330,7 @@ function ok(c, m) { if (!c) { failures.push(m); console.error('FAIL  ' + m); } e
   }
 
   // Sales intake: a send without a clear answer goes again under the same number, which the receiver makes only once. Clients: a lost answer is looked up.
-  {
+  if (here(3)) {
     const sent = [], cors = { 'access-control-allow-origin': '*' }, pre = { status: 204, headers: { ...cors, 'access-control-allow-headers': '*', 'access-control-allow-methods': '*' } }, json = (body, status = 200) => ({ status, contentType: 'application/json', headers: cors, body: JSON.stringify(body) });
     const intake = '**/webhook/sales-intake-submit**', read = '**/functions/v1/analytics-read**', write = '**/functions/v1/client-profile-write**';
     const row = { slug: 'madeupclient', display_name: 'Made Up Client', email: 'old@example.invalid', updated_at: 'T1', extra: {} }; let status = 504, lost = 'after', saves = 0;
@@ -1366,7 +1374,7 @@ function ok(c, m) { if (!c) { failures.push(m); console.error('FAIL  ' + m); } e
   }
 
   // A filming plan saved slowly for another client: the answer never touches the page the person is on by then.
-  {
+  if (here(3)) {
     const all = '**/functions/v1/filming-plans**', cors = { 'access-control-allow-origin': '*' }; let refuse = false;
     await S.ctx.route(all, async (route) => {
       const r = route.request(); if (r.method() === 'OPTIONS') return route.fulfill({ status: 204, headers: { ...cors, 'access-control-allow-headers': '*', 'access-control-allow-methods': '*' } });
@@ -1388,7 +1396,7 @@ function ok(c, m) { if (!c) { failures.push(m); console.error('FAIL  ' + m); } e
   }
 
   // "Tweaks needed" asks what to change (199-ask-tweak), and keeps what is typed.
-  {
+  if (here(3)) {
     const p9 = await at(390, 844, 'new'), pid = await p9.evaluate(() => { const p = calState.posts.find((x) => _calCompLinked(x, 'video')); p.video_status = 'Client Approval'; p.asset_url ||= 'https://example.com/v.mp4'; return p.id; }), box = '#svp .svp-askc textarea'; S.card(pid).video_status = 'Client Approval';
     const ask = async () => { await p9.evaluate((id) => svpStatusSheet(id, 'video'), pid); await sleep(600); await p9.locator('#svp .svp-st[data-s="Tweaks Needed"]').click(); await sleep(800); };
     await ask();
@@ -1415,7 +1423,7 @@ function ok(c, m) { if (!c) { failures.push(m); console.error('FAIL  ' + m); } e
   }
 
   // A client's own link: an answer they were told is kept, refused when it goes out (500), stays on its part with its words, also after closing twice.
-  {
+  if (here(3)) {
     const F = require('./fixtures/review-stage-fixture.js'), server = await require('../docs/syncview-design/tests/prod-test-utils.js').serveStatic(), origin = 'http://127.0.0.1:' + server.address().port;
     const t = await F.open(S.ctx.browser(), origin, { stage: 'client', flags: 'on', polish: true, linkedParts: true, mergeComments: true, nativeReceipts: true, project: true, width: 390, height: 844 });
     let net = 'ok', p = t.page;
@@ -1472,7 +1480,7 @@ function ok(c, m) { if (!c) { failures.push(m); console.error('FAIL  ' + m); } e
   }
 
   // A client's own link, the line gone between two answers: the task of the first has it, its post not yet. The second reaches its task too.
-  {
+  if (here(3)) {
     const F = require('./fixtures/review-stage-fixture.js'), server = await require('../docs/syncview-design/tests/prod-test-utils.js').serveStatic(), origin = 'http://127.0.0.1:' + server.address().port;
     const t = await F.open(S.ctx.browser(), origin, { stage: 'client', flags: 'on', polish: true, linkedParts: true, mergeComments: true, nativeReceipts: true, project: true, width: 390, height: 844 }), p = t.page, told = [];
     p.on('pageerror', (e) => errs.push(String(e && e.message || e)));
@@ -1497,7 +1505,7 @@ function ok(c, m) { if (!c) { failures.push(m); console.error('FAIL  ' + m); } e
 
   // A change the server refused, and a teammate on the same post meanwhile: a platform that is not in yet comes along with the next save,
   // and the app finishing an older status by itself never puts it over a teammate's newer one.
-  {
+  if (here(3)) {
     const q = await at(390, 844, 'new'), id = await q.evaluate(() => calState.posts.find((p) => p.name).id), c = S.card(id), d = S.deliv.find((x) => x.id === c.video_deliverable_id), kept = { platforms: c.platforms, caption: c.caption, video_status: c.video_status, color: c.color, work: d.status };
     let bad = false, half = false, cut = false, slow = 0; const door = /functions\/v1\/(calendar-card-write|calendar-upsert|production-write)/;
     const rule = async (route) => { if (route.request().method() !== 'POST') return route.fallback(); if (cut) return route.abort(); if (bad || half && !/production-write/.test(route.request().url())) return route.fulfill({ status: 500, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: '{"ok":false,"error":"write_failed"}' }); if (slow) await sleep(slow); return route.fallback(); };
@@ -1549,7 +1557,7 @@ function ok(c, m) { if (!c) { failures.push(m); console.error('FAIL  ' + m); } e
   // From the app itself: a part nobody started says To do, and In Progress is then a real choice that starts its task; a post
   // that still goes out after a change was asked says so on its card and on Today, with both answers. And held sideways the
   // message after a save lies on nothing that can be pressed.
-  {
+  if (here(3)) {
     const c = S.card(pid), d = S.deliv.find((x) => x.id === c.video_deliverable_id), later = new Date(Date.now() + 864e5).toISOString(), net = { side: 'instagram', id: 'n1', name: 'instagram', status: 'scheduled', due: later, made: new Date(Date.now() - 864e5).toISOString() };
     Object.assign(c, { status: 'In Progress', video_status: 'In Progress', scheduled_date: later.slice(0, 10), updated_at: new Date().toISOString() }); d.status = 'todo';
     let let_go = 0;
@@ -1609,7 +1617,7 @@ function ok(c, m) { if (!c) { failures.push(m); console.error('FAIL  ' + m); } e
     await p.close();
   }
 
-  {
+  if (here(3)) {
     // Kasper's last answer counts, and what he is told about Scrap is what happens.
     const p = await at(390, 844, 'new');
     const last = await p.evaluate(async () => {
@@ -1786,7 +1794,7 @@ function ok(c, m) { if (!c) { failures.push(m); console.error('FAIL  ' + m); } e
     await p.close();
   }
   // Submit work sent by itself after a lost line is never made a second time by pressing again, and the form it came from has ended.
-  {
+  if (here(3)) {
     const p = await at(390, 844, 'new'), before = S.intakeCount || 0, made = () => (S.intakeCount || 0) - before;
     const gate = '**/functions/v1/production-write**'; let cut = false; const line = async (up) => { cut = !up; await S.ctx.setOffline(!up); };      // chromium still answers a mocked request offline
     await S.ctx.route(gate, (route) => cut ? route.abort() : route.fallback());
@@ -1831,7 +1839,7 @@ function ok(c, m) { if (!c) { failures.push(m); console.error('FAIL  ' + m); } e
   }
   // What main brought on 25 and 26 December: a box with typed words asks once, midnight passes over an open app and moves nobody,
   // Today shows what missed its day, and what is opened over the lead paths goes with Back.
-  {
+  if (here(3)) {
     const p = await S.newPage(); p.on('pageerror', (e) => errs.push(String(e && e.message || e)));
     await p.addInitScript(() => { localStorage.setItem('sv-phone-ui', 'new'); const R = Date; let off = 0; window.Date = class extends R { constructor(...a) { if (a.length) super(...a); else super(R.now() + off); } static now() { return R.now() + off; } }; window.__shift = (ms) => { off += ms; }; });
     await p.setViewportSize({ width: 390, height: 844 }); await S.openCalendar(p); await sleep(1200);
@@ -1861,7 +1869,7 @@ function ok(c, m) { if (!c) { failures.push(m); console.error('FAIL  ' + m); } e
   }
   // A calendar card that is a sample: it says so where the day stands, has no caption and is never offered Scheduled or Posted.
   // A day that still waited here when a teammate made it a sample can never be saved: it is given up, and that is said.
-  {
+  if (here(3)) {
     const p = await at(390, 844, 'new'), id = await p.evaluate(() => String(calState.posts.find((x) => !svTrialVersionsCarryStatus(x)).id));
     await S.ctx.setOffline(true); await p.evaluate((id) => svpKeepEdit(id, { scheduled_date: '2027-05-05' }, { scheduled_date: svpPost(id).scheduled_date || '' }), id); await sleep(300);
     const waits = await p.evaluate((id) => svpUnsaved(id)?.edits.scheduled_date, id);
@@ -1890,7 +1898,7 @@ function ok(c, m) { if (!c) { failures.push(m); console.error('FAIL  ' + m); } e
   }
   // After a fast push of ours to the side the very next tap counts (Android let its own unseen fling eat it), on Month, in
   // the menu pulled out from the middle, on an old page that scrolls and from the header.
-  if (!process.env.PHONE_NEW_ENGINE || process.env.PHONE_NEW_ENGINE === 'chromium') {
+  if (here(4) && (!process.env.PHONE_NEW_ENGINE || process.env.PHONE_NEW_ENGINE === 'chromium')) {
     const p = await at(390, 844, 'new'), cdp = await S.ctx.newCDPSession(p), touch = (type, x, y) => cdp.send('Input.dispatchTouchEvent', { type, touchPoints: x === undefined ? [] : [{ x, y, id: 1 }] });
     const flick = async (x, y, dx, dy = 0) => { await touch('touchStart', x, y); for (let i = 1; i <= 5; i++) { await sleep(16); await touch('touchMove', x + dx * i / 5, y + dy * i / 5); } await touch('touchEnd'); };
     const taps = async (s) => { await sleep(350); const r = await p.evaluate((s) => { window.__hit = false; addEventListener('click', (e) => { if (e.target.closest(s)) window.__hit = true; }, { capture: true, once: true }); const e = [...document.querySelectorAll(s)].find((e) => e.getClientRects().length), b = e.getBoundingClientRect(); return [b.x + b.width / 2, b.y + b.height / 2]; }, s); await touch('touchStart', ...r); await sleep(40); await touch('touchEnd'); await sleep(250); return p.evaluate(() => window.__hit); };
@@ -1905,12 +1913,12 @@ function ok(c, m) { if (!c) { failures.push(m); console.error('FAIL  ' + m); } e
     await p.close();
   }
   // No rule may ask for a [style] inside :has(): then each letter and each step of a finger costs the style of the whole page.
-  {
+  if (here(4)) {
     const p = await at(390, 844, 'new'), slow = await p.evaluate(() => { const out = [], walk = (o) => { for (const r of o.cssRules) { if (/:has\([^{]*\[style/.test(r.selectorText || '')) out.push(r.selectorText.slice(0, 80)); else if (r.cssRules) walk(r); } }; for (const x of document.styleSheets) try { walk(x); } catch (e) {} return out; });
     ok(!slow.length, `no rule asks for a style inside :has() (${slow[0] || 'none'})`); await p.close();
   }
   // A browser without Element.checkVisibility (Safari before 17.4): the phone runs without errors, and one press on a computer sends one intake and says so.
-  {
+  if (here(4)) {
     const old = () => { delete Element.prototype.checkVisibility; }, was = errs.length, p = await S.newPage(); p.on('pageerror', (e) => errs.push(String(e && e.message || e)));
     await p.addInitScript(old); await p.addInitScript(() => localStorage.setItem('sv-phone-ui', 'new')); await p.setViewportSize({ width: 390, height: 844 }); await S.openCalendar(p); await sleep(900);
     for (const to of ['today', 'linear', 'time-off', 'calendar']) { await p.evaluate((x) => svpGo(x), to); await sleep(700); }
@@ -1926,7 +1934,7 @@ function ok(c, m) { if (!c) { failures.push(m); console.error('FAIL  ' + m); } e
   }
 
   // LEADS: a note whose answer never came is looked for before it is sent again, and typing goes on while the person is drawn again.
-  {
+  if (here(4)) {
     const p = await S.newPage(), notes = [], runs = []; let lose = false, blind = false, slow = 0, n = 0; p.on('pageerror', (e) => errs.push(String(e && e.message || e)));
     const url = /functions\/v1\/crm-leads/, cors = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*' };
     const person = { id: 'lead1', display_name: 'Made Up Lead', stage: 'new', state_version: 1, created_at: '2026-12-01T10:00:00Z', external_ids: {} };
@@ -1958,7 +1966,7 @@ function ok(c, m) { if (!c) { failures.push(m); console.error('FAIL  ' + m); } e
   }
 
   // HIRING: a button whose press got lost while somebody else changed the application is not "Saved"; one that did arrive is.
-  {
+  if (here(4)) {
     const p = await S.newPage(); let drop = true, tries = 0; p.on('pageerror', (e) => errs.push(String(e && e.message || e)));
     const url = /functions\/v1\/hiring-applications/, cors = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*' };
     const a = { id: '11111111-1111-4111-8111-111111111111', name: 'Made Up Applicant', email: 'made.up@example.invalid', status: 'new', role_slug: 'client-success-content-manager', state_version: 1, submitted_at: '2026-12-01T10:00:00Z', answers: [], invites_enabled: true, invite_state: null, invite_preview: { recipient: 'made.up@example.invalid', subject: 'Interview', body: 'Hello' } };
@@ -1979,7 +1987,7 @@ function ok(c, m) { if (!c) { failures.push(m); console.error('FAIL  ' + m); } e
   }
 
   // THE NEXT STEP IS THE BIG ONE. While Alfred looks first, Kasper picked by an account manager offers Alfred; what waits to be scheduled is not green; words have a Done; Month marks the days that wait for an answer.
-  {
+  if (here(4)) {
     const cors = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*' }, json = (body) => ({ status: 200, contentType: 'application/json', headers: cors, body: JSON.stringify(body) }), who = { id: 'm1', name: 'Browser Staff', role: 'smm', team: null };
     const flags = (u) => /syncview_runtime_flags\?.*alfred_review_staff/.test(decodeURIComponent(u.href)), key = '**/functions/v1/key-verify', on = async (route) => { const r = await S.flags(route.request().url()); return route.fulfill(json([...r, { key: 'alfred_review_staff', value: { all: true } }])); };
     S.flags = (u) => decodeURIComponent(u).match(/key=in\.\(([^)]*)/)?.[1].split(',').filter((k) => k !== 'alfred_review_staff' && !/_clients$/.test(k)).map((k) => ({ key: k, value: { enabled: false } })) || [];
@@ -2016,7 +2024,7 @@ function ok(c, m) { if (!c) { failures.push(m); console.error('FAIL  ' + m); } e
   }
 
   // An upright phone with its keyboard open is low but not wide: the statuses of an opened post stay whole, one under the other. And a change of a thumbnail goes to the designer, not the editor.
-  {
+  if (here(4)) {
     const p = await at(390, 380, 'new');
     await p.evaluate(() => svpOpen('p_t1')); await sleep(900);
     const rows = await p.evaluate(() => { const b = [...document.querySelectorAll('#svp .svp-open .svp-bars > *')].filter((n) => n.getClientRects().length); return [b.length, new Set(b.map((n) => Math.round(n.getBoundingClientRect().left))).size].join(); });
@@ -2027,7 +2035,7 @@ function ok(c, m) { if (!c) { failures.push(m); console.error('FAIL  ' + m); } e
   }
 
   // A FINGER THAT HOLDS A POST CARRIES IT: to another day in Month and in Week, the month turned on the way, Undo, and let go beside the days it changes nothing.
-  {
+  if (here(4)) {
     const p = await at(390, 844, 'new'), id = 'p_t1', on = () => String(S.card(id).scheduled_date || '').slice(0, 10), was = on(), of = (d) => `${was.slice(0, 8)}${d}`;
     const tab = async (t) => { await p.evaluate((t) => document.querySelector(`#svp [data-tab=${t}]`).click(), t); await sleep(700); };
     // hold what `from` names, go to each place in turn (a rest on each), let go on the last; answers what was on show just before
@@ -2098,7 +2106,7 @@ function ok(c, m) { if (!c) { failures.push(m); console.error('FAIL  ' + m); } e
   }
 
   // Back from a job in SyncLinear, Today is asked again (what was finished there is no longer first), and what waits for the internet is said there in whole.
-  {
+  if (here(4)) {
     const p = await at(390, 844, 'new'), read = []; p.on('request', (r) => { if (/production_deliverables/.test(r.url())) read.push(Date.now()); });
     await p.evaluate(() => svpGo('today')); await sleep(1800);
     await p.evaluate(() => svpWorkOpen('del_vid_1')); await p.waitForSelector('#prodRoot .prod-detail-top', { timeout: 9000 }); await sleep(1200);
@@ -2119,7 +2127,7 @@ function ok(c, m) { if (!c) { failures.push(m); console.error('FAIL  ' + m); } e
   }
 
   // Words that were not saved, met again after a refresh: Done saves them like typed words, the arrow back leaves them.
-  {
+  if (here(4)) {
     const p = await at(390, 844, 'new'), was = S.cards[0].caption, has = () => S.cards[0].caption === 'Words from before the refresh';
     const open = async () => { await p.evaluate((id) => svpText(id), pid); await sleep(700); return p.evaluate(() => !document.querySelector('.svp-write .svp-kept').hidden && document.querySelector('.svp-write textarea').value); };
     await p.evaluate((id) => svpKeepEdit(id, { caption: 'Words from before the refresh' }), pid);
@@ -2130,7 +2138,7 @@ function ok(c, m) { if (!c) { failures.push(m); console.error('FAIL  ' + m); } e
   }
 
   // The post of an editor (431): what to change over the statuses, the brief and its raw footage under them, one press to hand it in. Everybody else has the page as it was.
-  {
+  if (here(4)) {
     const BRIEF = 'Cut the first second.\n' + 'One more line.\n'.repeat(12) + '\nRaw footage: https://drive.google.com/drive/folders/made-up-raw', cors = { 'access-control-allow-origin': '*' }; let bad = true, notHis = false, asked = 0;
     for (const q of S.ctx.pages()) await q.close();      // one browser is one person: a manager's tab further up writes its own sign-in over the editor's
     const p = await at(390, 844, 'new');

@@ -49,3 +49,4 @@
 
 - What follows a client's undo of a video or thumbnail (its approval mark and the card's status, 465 `svpUndoTidy`) reads the card first and sends that row's time along, so an approval or a planned post from another phone in between is never written over. Before, it went without a time and would have won.
 - `phone-form-browser.js` compared the drafts that save themselves by the clock too, and was red now and then for it. The two safe copies of a sent form are compared strictly, and must both be there.
+- `phone-new-browser.js` had grown past the 25 minutes a job may take. The checks run it in four parts side by side (`node test/phone-new-browser.js 2/4`), each on its own page; without a part it still runs whole. No check was taken out.

@@ -527,6 +527,7 @@ jobs:
           NODE_PATH: ${{ runner.temp }}/pw/node_modules
         run: |
           node scripts/ci-lanes.js --lanes=3 <<'LANES'
+          The new phone interface, part 1 of 4: off by itself, never on a computer, a status and a caption, Back, the edge pull, a refused save, and the way back (mocked)|node test/phone-new-browser.js 1/4
           Kasper's answers on a trial card: one press each, shown at once, never lost (slow line, lost answer, reload, Undo, Scrap, Drop)|node test/trial-kasper-answers-browser.js
           [night] Trialcheck audit, 19 Nov: the staff card's findings on a v2 trial card|node test/trialcheck-card-browser.js
           [night] Trial version card (step 1b): on a v2 card the SMM tab, Kasper and the client link list a card when a version's part waits, whatever the card's status (Scheduled included); the Review badge agrees; rules null reads as today|node test/trial-v2-queues-browser.js
@@ -535,7 +536,6 @@ jobs:
           [night] Time off lifecycle from request to return, 35 coverage gates (mocked backend)|NODE_OPTIONS=--require=./test/helpers/single-file-index.js node qa/pto-lifecycle/run.js
           Split load, opt-out and on-demand areas (browser)|node docs/syncview-design/tests/split-load-browser.js
           [night] Make trial reels button on an approved video card: picker, one request, its status|node test/trial-request-button-browser.js
-          The new phone interface: off by itself, never on a computer; its saves, its Back button and the way back (mocked)|node test/phone-new-browser.js
           Trial card, 18 Nov feedback (items 1 and 3): the tabs and their + only; the + has two choices; Drop-only menu|node test/trial-minimal-card-browser.js
           [night] A client scraps a trial card, every view and every case|node test/client-trial-scrap-browser.js
           Every button's code exists (staff tabs, entry links, client link)|node docs/syncview-design/tests/inline-handlers-browser.js
@@ -609,6 +609,7 @@ jobs:
           NODE_PATH: ${{ runner.temp }}/pw/node_modules
         run: |
           node scripts/ci-lanes.js --lanes=3 <<'LANES'
+          The new phone interface, part 2 of 4: half saved answers, a day two people change, lost lines, days on more posts (mocked)|node test/phone-new-browser.js 2/4
           [night] Watch here viewer (Calendar card, SMM and Kasper review, desktop and phone, no button for clients)|node test/frameio-viewer-browser.js
           Trials, Dec 2026: a press is kept until it lands (lost answer, offline, server down), and the winner steps can be finished|node test/trial-press-kept-browser.js
           A background Calendar refresh keeps the card in view in place on every view|node docs/syncview-design/tests/calendar-refresh-scroll-browser.js
@@ -647,6 +648,7 @@ jobs:
           NODE_PATH: ${{ runner.temp }}/pw/node_modules
         run: |
           node scripts/ci-lanes.js --lanes=3 <<'LANES'
+          The new phone interface, part 4 of 4: Submit, samples, signing out, notes, Month by finger, versions of a trial (mocked)|node test/phone-new-browser.js 4/4
           [night] Trial version card (step 7): Month, Week and phone show one dot per live version|node test/trial-step7-month-browser.js
           Typed captions, notes, comments and descriptions survive a closed tab or a failed save (mocked)|node docs/syncview-design/tests/lost-work-drafts-browser.js
           Trial reels: one card's whole journey across the card, Production, the SMM, Kasper and the client link (Probe's check)|node test/trial-reels-journey-browser.js
@@ -691,6 +693,7 @@ jobs:
           NODE_PATH: ${{ runner.temp }}/pw/node_modules
         run: |
           node scripts/ci-lanes.js --lanes=3 <<'LANES'
+          The new phone interface, part 3 of 4: sheets and old pages, Time off, plans, a client's answers, Today, the pages of the makers (mocked)|node test/phone-new-browser.js 3/4
           [night] A client answers a trial card on Review and in Notes, every case: a lost line, a reload, a closed tab, newer work|node test/client-trial-answers-browser.js
           Every pop-up closes the same way (Escape, outside click, focus return, kept text, refresh)|node docs/syncview-design/tests/popup-behaviour-browser.js
           Two people on one Calendar card get a notice, not an overwrite (mocked)|node docs/syncview-design/tests/lost-work-conflict-browser.js

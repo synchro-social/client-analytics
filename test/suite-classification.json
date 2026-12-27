@@ -3534,7 +3534,7 @@
       "route": "isolated_browser",
       "required_for_release": true,
       "required_inputs": "Installed repository Playwright and Chromium (WebKit with PHONE_NEW_ENGINE=webkit); every backend call answered locally (docs/syncview-design/tests/lost-work-lib.js), no hosted credentials and no live data. The new phone interface: off by itself on a phone and a computer, never on a computer; chosen, a status and a caption go through the app's own saves, Back closes one layer at a time, a refused save says so and is sent again; going back draws the page as it was.",
-      "reproduce": "node test/phone-new-browser.js (after repository Playwright/Chromium setup)",
+      "reproduce": "node test/phone-new-browser.js, or one part of it: node test/phone-new-browser.js 2/4 (after repository Playwright/Chromium setup)",
       "ci": "representative"
     },
     {
