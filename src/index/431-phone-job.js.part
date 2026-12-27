@@ -15,21 +15,21 @@ import { svpWish } from './413-phone-unsaved.js';
 import { svpOwnStatus, svpText } from './415-phone-edit.js';
 import { svpPostPaint } from './430-phone-post.js';
 import { svpRowHtml } from './432-phone-more.js';
-import { svpFileRows, svpFileTap } from './434-phone-extras.js';
+import { svpFileRows, svpFileTap, svpWorkFrom } from './434-phone-extras.js';
 import { svpNoteWords, svpNotesAsked } from './435-phone-notes.js';
     /* THE NEW PHONE INTERFACE: an opened post, for an editor or a designer. It is the same page everyone has (430), with what
        their work needs on it: when it is due, what to change first of all, then the statuses, the brief, the files and the
-       client's rules. A trial whose versions have a status of their own is still worked on in SyncLinear (440): an editor
-       may not set those from the post.
+       client's rules. A trial whose versions have a status of their own is still handed in in SyncLinear (440): an editor
+       may not set those from the post, so there it has the way to that page instead of what to change.
        Only reads. The brief comes from the same read as in SyncLinear (240), the files from the Calendar's own (160). */
     const SVP_BRIEF_MS = 4 * 60000;           // the pictures in a brief have an address for five minutes
     const _svpBriefs = new Map();             // work item: { html, at, busy, bad }
     // The half of this post that is this person's trade: { comp, id, team }, or null for everybody else.
     function svpJobOf(p) {
         const me = !_isClientLink && p && _tdyIdentity();
-        if (!me?.editor || !svpOwnStatus(p)) return null;
+        if (!me?.editor) return null;
         const video = me.team === 'video', id = String(p[video ? 'video_deliverable_id' : 'graphic_deliverable_id'] || '').trim();
-        return id ? { comp: video ? 'video' : 'graphic', id, team: video ? 'video' : 'graphics' } : null;
+        return id ? { comp: video ? 'video' : 'graphic', id, team: video ? 'video' : 'graphics', trial: !svpOwnStatus(p) } : null;
     }
     async function _svpBriefRead(id, slug) {
         const old = _svpBriefs.get(id);
@@ -72,13 +72,13 @@ import { svpNoteWords, svpNotesAsked } from './435-phone-notes.js';
         if (fresh || _svpJobPost !== p && !p._canonicalCommentReads) _svpJobAsk(p);
         _svpJobPost = p;
         // What to change: the same words as in Notes, where the answer to them is written too.
-        const waits = svpWord(p, J.comp) === 'Tweaks Needed', asks = waits ? svpNotesAsked(p, J.comp) : [];
+        const waits = !J.trial && svpWord(p, J.comp) === 'Tweaks Needed', asks = waits ? svpNotesAsked(p, J.comp) : [];
         const one = c => `<div class="svp-jb-one"><p>${c.frame ? svpEsc(c.body) : svpNoteWords(p, c)}</p><small>${svpEsc([c.frame ? c.author || 'Guest' : who(c), c.frame && c.time != null ? 'at ' + svFrameTime(c.time) : _calFmtCommentTime(c.created_at)].filter(Boolean).join(', '))}</small></div>`;
         put('.svp-jb-ask', !waits ? '' : '<h2>What to change</h2>' + (asks.length ? asks.slice(0, 5).map(one).join('') : _svpJobReads || _prodCardCommentsPending(p, 'calendar') ? _svpJobSkel : _prodCanonicalCommentGate(p, J.comp).status === 'error' ? '<button type="button" class="svp-notsaved" data-a="asked"><span>What to change did not open</span><b>Try again</b></button>' : '<p class="is-none">Nobody wrote what to change yet.</p>') + `<button type="button" class="svp-jb-all" data-a="notes">${asks.length > 5 ? `${asks.length - 5} more in Notes` : 'Answer in Notes'}</button>`);
         const B = _svpBriefs.get(J.id), files = svpFileRows(p, B?.raw), F = J.comp === 'video' ? 'asset_url' : 'thumbnail_url', has = svpWish(p, F).trim();
         const brief = B?.html !== undefined ? B.html || '<span class="is-none">There is no brief for this one.</span>' : B?.bad ? '' : _svpJobSkel;
         put('.svp-jb-brief', brief || `<button type="button" class="svp-notsaved" data-a="brief"><span>The brief did not open</span><b>Try again</b></button>`);
-        put('.svp-jb-files', files + svpRowHtml(F, J.comp, J.comp === 'video' ? 'Video link' : 'Thumbnail link', has ? 'Change it' : 'Add it'));
+        put('.svp-jb-files', files + (J.trial ? svpRowHtml('job', 'bars', 'Hand in a version in SyncLinear') : svpRowHtml(F, J.comp, J.comp === 'video' ? 'Video link' : 'Thumbnail link', has ? 'Change it' : 'Add it')));
         put('.svp-jb-rule', _svpJobRules(calState.client, J.team));
         const b = svpOne('.svp-jb-brief', box);
         if (b._long !== b._was) { b._long = b._was; requestAnimationFrame(() => _svpBriefLong(b)); }
@@ -98,6 +98,7 @@ import { svpNoteWords, svpNotesAsked } from './435-phone-notes.js';
         if (a === 'brief') { _svpBriefs.delete(J.id); _svpBriefRead(J.id, String(p.client || '').trim() || calClientSlug(calState.client)); svpPostPaint(); }
         else if (a === 'asked') { _svpJobAsk(p); svpPostPaint(); }
         else if (a === 'brief-all') t.closest('.svp-jb').classList.add('is-whole');
+        else if (a === 'job' && J.trial) svpWorkFrom(p.id, J.id);
         else if (a === 'asset_url' || a === 'thumbnail_url') svpText(p.id, a);
         else return a === 'compare' && svpFileTap(p, a);
         return true;
