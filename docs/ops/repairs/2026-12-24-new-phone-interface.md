@@ -30,3 +30,11 @@
 - **Fifth round (2026-12-27).** A caption a client wrote and did not send is said on the part, and Approve asks which one first (470).
   Done on the team's caption page saves words that were not saved before a refresh too; the arrow back leaves them (415). A status a
   person may not set is said once and given up, it no longer asks for another try on every page (413).
+
+27 Dec 2026, sixth round (nothing serious) and the tests of the normal site:
+
+- The onboarding form for the phone was fetched in the background on every staff page (040), although only its switch may ask for it. `split-load-browser.js` found it; the form is now one of its areas.
+- Today's site: a save waited one step before it asked the server what is on the post, also without the switch (170, `_calSampleWaits`). Leaving the calendar in that very moment put the words aside until its list was read again. It asks at once again. `month-window-same-as-sheet-browser.js` found it.
+- The link of a trial's version has Done, and what is typed there or in a version's caption when the page is refreshed is kept, and the post says "not saved".
+- A trial opened from Today goes to SyncLinear in the place of the Calendar, and both the phone's Back and the arrow on top are Today.
+- After an approval of a version the client need not see, the message says Approved. A post that went out before its day says "Already posted" to a client.

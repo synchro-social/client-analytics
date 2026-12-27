@@ -1608,10 +1608,9 @@ import { svWhoHtml, svWhoName, svWhoNobody, svWhoPaint, svWhoStarted, svWhoWaits
             mark, on ? 'Make it a sample' : 'Make it a post');
     }
     // New phone interface only: every save that carries the mark is looked at just before it leaves, also one a refresh cut off, which goes before those files are here. true: it waits.
-    async function _calSampleWaits(pid, slug, edits) {
-        if (!('sample' in edits) || _isClientLink || !globalThis.svPhoneNew?.()) return false;
-        try { await svArea('phone'); } catch (e) { return true; }
-        return window.svpMark(pid, slug, edits);
+    function _calSampleWaits(pid, slug, edits) {
+        if (!('sample' in edits) || _isClientLink || !globalThis.svPhoneNew?.()) return null;
+        return svArea('phone').then(() => window.svpMark(pid, slug, edits), () => true);
     }
     function _calSampleSet(pid, on) {
         const post = calState.posts.find(p => p.id === pid);
@@ -2381,7 +2380,9 @@ import { svWhoHtml, svWhoName, svWhoNobody, svWhoPaint, svWhoStarted, svWhoWaits
             }
             const hadKeys = Object.keys(edits).length;
             const gate = () => _calConflictGate(realId, _saveSlug, edits, failedBefore);
-            unread = await _calSampleWaits(realId, _saveSlug, edits);
+            // Only when there is something to wait for: the check of the server below begins in this same moment, while its list is still on screen.
+            const waits = _calSampleWaits(realId, _saveSlug, edits);
+            if (waits) unread = await waits;
             // The mark of a sample, its day and its caption status were looked at there, and what it took out is no longer taken along.
             if (carried) Object.keys(carried).forEach(k => { if (!(k in edits) || 'sample' in edits && /^(sample|scheduled_date|caption_status)$/.test(k)) delete carried[k]; });
             if (!unread && carried && _calLiveCounts()) {
