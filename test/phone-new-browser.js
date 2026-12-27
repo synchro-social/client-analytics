@@ -52,6 +52,7 @@
  *   - in the client form Save is in reach from the first field, and what a teammate put in the same field is named;
  *   - Back from a job in SyncLinear, Today is read again;
  *   - an editor opens the same post as everyone, with what to change, the brief and the raw footage on it, and hands it in with one press; nobody else sees any of that;
+ *   - a tap on a person in the Agenda of Workload opens that day's work, with the rest one tap further;
  *   - ?phone=old goes back to the page as it was, with its cards drawn; no page errors.
  */
 const fs = require('fs'), path = require('path');
@@ -668,6 +669,11 @@ function ok(c, m) { if (!c) { failures.push(m); console.error('FAIL  ' + m); } e
       a.insertAdjacentHTML('beforeend', '<div class="lab-tall" style="order:9;flex:none;height:1500px"></div>'); c.scrollTop = 40; const at = [c.scrollTop, y()]; c.scrollTop = 1e6; at.push(y()); a.querySelector('.lab-tall').remove(); c.scrollTop = 0; return { row, was, at }; });
     ok(agenda.at[0] === 40 && agenda.at[1] === agenda.was && agenda.at[2] === agenda.was, `the days of Workload stay under the week while the list goes by (${JSON.stringify(agenda)})`);
     ok(/Editor One 1 planned/.test(agenda.row) && agenda.row.match(/\d+/g).length === 1, 'a person in it has one number, and it says what it counts');
+    await p5.evaluate(() => { const w = wlState.allActiveSubs[0]; wlState.allActiveSubs = [w, { ...w, id: 'w2', identifier: 'VID-2', title: 'Later video', dueDate: wlAddDays(w.dueDate, 9), planDate: '' }]; wlPhoneRender(); document.querySelector('.thumb-wl-agenda .thumb-wl-person').click(); }); await sleep(300);
+    const mine = () => p5.evaluate(() => [...document.querySelectorAll('.thumb-wl-agenda .thumb-wl-item strong')].map((n) => n.textContent).join()), dayOnly = await mine();
+    await p5.evaluate(() => document.querySelector('.thumb-wl-rest')?.click()); await sleep(200);
+    ok(dayOnly === 'One video' && await mine() === 'One video,Later video', `a tap on a person's day opens the work of that day, and all other open work is one tap further (${dayOnly} | ${await mine()})`);
+    await p5.goBack(); await sleep(500);
     await p5.evaluate(() => document.querySelector('[data-thumb-wl-mode=week]').click()); await board(true); await sleep(400);
     ok(await shown('.wl-week .thumb-wl-person') === 1 && await shown('.thumb-wl-header') === 1, 'a day with work shows who does it, one line each, under the dates');
     const wl = await p5.evaluate(() => { const y = (q) => document.querySelector(q)?.getBoundingClientRect(); return { tabs: y('.thumb-wl-nav')?.top, week: document.querySelector('.thumb-wl-header strong').textContent, boxes: document.querySelectorAll('.workload-day').length, at: document.querySelector('.thumb-wl-content')?.scrollTop }; });
