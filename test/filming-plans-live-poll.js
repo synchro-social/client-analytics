@@ -35,7 +35,7 @@ const NAMES = [
   '_fpNormalizePlan', '_fpSetData', '_fpRows', '_fpLiveFingerprint', '_fpLiveDirty',
   '_fpLiveNoticeHtml', '_fpLiveSyncNotice', '_fpLiveAdopt', '_fpLiveRepaint', '_fpLiveReload',
   '_fpLiveApplyHeld', '_fpLiveTick', '_fpLiveStart', '_fpLiveStop', '_fpEdit', '_fpToggleAdd',
-  '_fpUpsertLocal', '_fpDocId', '_fpFormClean'
+  '_fpUpsertLocal', '_fpDocId', '_fpFormClean', '_fpFormFailed'
 ];
 
 function harness() {
@@ -192,7 +192,22 @@ const plan = (slug, url, notes, at) => ({ client_slug: slug, client_name: slug.t
     ok(h.log.cleared === 1 && h.log.fetches === 1, 'leaving the page stops the poll without reading');
   }
 
-  // 6. Source wiring.
+  // 6. A save that fails after the person left: that other page stays as it is, a line says so, the form is open on return.
+  {
+    const h = harness(), drawn = { innerHTML: 'another page' }, said = [];
+    h.ctx.document.getElementById = id => (id === 'content' ? drawn : null);
+    h.ctx.showToast = words => said.push(words);
+    vm.runInContext(extractFunction(INDEX, '_fpRenderPage') + "currentNav = 'calendar';", h.ctx);   // the real one
+    h.get('_fpFormFailed')('alpha', 'Not saved.');
+    h.get('_fpRenderPage')();
+    ok(drawn.innerHTML === 'another page', 'the late answer to a save never draws over another page');
+    ok(said.length === 1 && /was not saved/.test(said[0]) && h.get('_fpEditSlug') === 'alpha', 'it says that the plan was not saved and leaves its form open');
+    vm.runInContext("currentNav = 'filming-plans';", h.ctx);
+    h.get('_fpFormFailed')('alpha', 'Not saved.');
+    ok(said.length === 1, 'on the page itself the form says it, with no second message');
+  }
+
+  // 7. Source wiring.
   const load = extractFunction(INDEX, '_fpLoadFromSupabase');
   ok(load.indexOf('if (quiet) throw') >= 0 && load.indexOf('if (quiet) throw') < load.indexOf('_syncviewStaffIdentityClear()'),
     'a quiet (poll) read never clears the sign-in or opens the dialog on a 401');
