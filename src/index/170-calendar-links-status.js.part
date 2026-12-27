@@ -39,7 +39,7 @@ import {
 import {
   _calBlankPost, _calClearThumbnailFolderMeta, _calClientStatusHtml, _calCompStatusLabel, _calDayWords,
   _calDeriveThumbInfo, _calFmtDateShort, _calIsBlankId, _calLinearPileHtml, _calLinkFieldHtml,
-  _calAfterPress, _calPendingLinkMove, _calRenderBody, _calResolveThumbnailFolder, _calSetThumbMedia, _calStaffPhoneActive,
+  _calAfterPress, _calPendingLinkMove, _calPressFlush, _calRenderBody, _calResolveThumbnailFolder, _calSetThumbMedia, _calStaffPhoneActive,
   _calPhoneSectionHtml,
   _calStatusLabel, _calStripThumbnailFolderFields, _calThumbContent, _calThumbMediaHtml,
   _calThumbIconHtml, _calTitleRowHtml, _calVideoIsBots, onCalMonthFilterChange
@@ -454,7 +454,10 @@ import { svWhoHtml, svWhoName, svWhoNobody, svWhoPaint, svWhoStarted, svWhoWaits
         _calOpenStatusMenu = null;
         svLayerRelease('cal-status', { focus: true });
         // A caption that waited for this menu folds now, but never under a press that is just starting (it closed the menu).
-        if (_calCaptionsToFold.size) setTimeout(() => _calCaptionsToFold.forEach(ta => _calAfterPress(() => _calCaptionFold(ta))), 0);
+        setTimeout(() => {
+            _calCaptionsToFold.forEach(ta => _calAfterPress(() => _calCaptionFold(ta)));
+            _calPressFlush();   // a repaint that waited for this menu too
+        }, 0);
     }
     function _calStatusToggleMenu(event, pid, triggerEl, comp) {
         event.stopPropagation();
