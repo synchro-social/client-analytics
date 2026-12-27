@@ -1622,7 +1622,7 @@ ${RS_CORNERS}
 .rs.client.cp .dec>:is(.b-ok,.b-ask){flex:1 1 0;justify-content:center;height:48px;padding:0 10px;font-size:.92rem;white-space:nowrap}
 .rs.client.cp .dec>.b-ok{flex-grow:1.2;order:1}
 .rs.client.cp .dec:has(>:is(.b-pass,.b-edr))>.b-ok{flex-basis:100%}
-.rs.client.cp .app:has(.dec>:is(.b-pass,.b-edr)){--pv:326px;padding-bottom:calc(144px + env(safe-area-inset-bottom,0px) + var(--rs-bar,0px) * 2.2)}
+.rs.client.cp .app:not(.bar):has(.dec>:is(.b-pass,.b-edr)){--pv:326px;padding-bottom:calc(144px + env(safe-area-inset-bottom,0px) + var(--rs-bar,0px) * 2.2)}
 .rs.client.cp .dec>.b-ok~.ap-note{position:absolute;width:1px;height:1px;padding:0;overflow:hidden;clip:rect(0 0 0 0)}
 /* "Done. … Undo" shows over the tabs: at the bottom it covered Approve, and above the bar it would cover Play. */
 .rs.client.cp .toast{bottom:auto;top:calc(8px + env(safe-area-inset-top,0px))}
@@ -2957,6 +2957,8 @@ ${RS_CORNERS}
         if (!R.host || R.host.hidden || !matchMedia('(max-width:860px), (max-width:1023px) and (pointer:coarse)').matches) return;
         const t = R.root && R.root.activeElement;
         if (!t || !t.matches('textarea,input:not([type=range])')) return;
+        // The page is on its way up to why a save was refused (_rsRefusedTop): an empty box does not pull it back down.
+        if (!t.value && Date.now() - (R.S.refusedAt || 0) < 1500) return;
         const v = window.visualViewport, b = t.getBoundingClientRect();
         const top = v ? v.offsetTop : 0, bottom = top + (v ? v.height : innerHeight);
         if (b.top < top + 16 || b.bottom > bottom - 16) t.scrollIntoView({ block: 'center', behavior: 'instant' });
@@ -3879,7 +3881,7 @@ ${RS_CORNERS}
     // from anywhere on the page, so the page goes up to it. Never while words are being typed.
     function _rsRefusedTop(k) {
         const box = R.root.activeElement;   // the change box keeps the cursor after a send, empty: nothing is being typed
-        if (R.mode === 'client' && R.S.step === k && !(box && box.value) && window.matchMedia('(max-width:767px)').matches) _rsTopSoon(k);
+        if (R.mode === 'client' && R.S.step === k && !(box && box.value) && window.matchMedia('(max-width:767px)').matches) { R.S.refusedAt = Date.now(); _rsTopSoon(k); }
     }
     // The client's change box can stand under this part: it is theirs to answer, or to change their mind about.
     function _rsChangeFits(m, k) {

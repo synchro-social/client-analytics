@@ -2507,6 +2507,14 @@
       "ci": "representative"
     },
     {
+      "file": "client-phones-safari-browser.js",
+      "route": "isolated_browser",
+      "required_for_release": true,
+      "required_inputs": "Installed repository Playwright, Chromium and WebKit; every backend call answered locally or refused, fictional client and cards, no hosted credentials. Checks on phone sizes that Month starts right under the tabs after the Caption step, that the reason of a refused change stays on screen, that the onboarding form fits and its fields are 16px, and that Month keeps its place when the posts take the skeleton's place.",
+      "reproduce": "PHONES_ENGINES=chromium,webkit node test/client-phones-safari-browser.js (after repository Playwright setup with both browsers)",
+      "ci": "representative"
+    },
+    {
       "file": "calendar-status-row-urgent-height-browser.js",
       "route": "isolated_browser",
       "required_for_release": true,

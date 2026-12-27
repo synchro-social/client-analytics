@@ -1123,6 +1123,9 @@ import { WL_FILTERS_KEY, wlState } from './066-core-workload-state.js';
       .ob-top.show{ opacity:1; pointer-events:auto; transform:translateY(0); }
       .ob-top:hover{ border-color:var(--text-muted); }
       @media(max-width:560px){ .ob-card{ padding:24px 16px; } .ob-genres,.ob-sub-grid{ grid-template-columns:1fr; } }
+      /* A phone: the two subtitle previews share the row (at 112px each they pushed the whole Style section past the right
+         edge below about 390px), and fields are 16px, because an iPhone zooms the page in on a tap in a smaller one. */
+      @media(max-width:560px){ .ob-input{ font-size:16px; } .ob-stp-row:not(.ob-look-row){ gap:10px; } .ob-stp-row:not(.ob-look-row) .ob-stp{ flex:0 1 112px; min-width:0; } .ob-stp-row:not(.ob-look-row) .ob-sub-thumb{ width:100%; height:auto; aspect-ratio:112 / 199; } }
       `;
       const st=document.createElement('style'); st.id='obStyles'; st.textContent=css; document.head.appendChild(st);
     }

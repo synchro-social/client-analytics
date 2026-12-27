@@ -2941,7 +2941,10 @@ import { svDatesFollow } from './199-dates-follow.js';
             // Dragging a card out of Unscheduled redraws the page. The row stays where it was scrolled to.
             const tray = () => body.querySelector('.cal-unscheduled-list');
             const trayX = lastPaint.client === calState.client && tray()?.scrollLeft;
+            // Safari puts the page back at the top when the posts take the skeleton's place.
+            const y = window.scrollY;
             const fresh = _calPaintDateGrid(body, viewHtml, lastPaint, opts?.dateStep);
+            if (y > 0 && window.scrollY < y) window.scrollTo(window.scrollX, y);
             if (trayX && tray()) tray().scrollLeft = trayX;
             if (calState.view === 'week') _calWireWeekWheel(body);
             else if (fresh === body) _calWireWheelNav(body.querySelector('.cal-month-wrap'), n => calMonthShift(n, false));
