@@ -78,9 +78,9 @@ const PATHS = [
   ['240-production-description.js.part', "(pending ? svBusyHtml('Saving…') : (batchWide", 'Production: saving assets'],
   ['280-samples-cards-notes.js.part', `<div class="pocket-staff-samples-saving" role="status">\${svBusyHtml('Saving…')}`, 'Samples on a phone: a part being saved'],
   ['290-samples-writes-review.js.part', "svBusyHtml('Saving…')", "Samples: Kasper's Approve"],
-  ['310-sales-intake-hiring.js.part', 'svBusyHtml(_hpState.actionMessage)', 'Hiring: the action status'],
+  ['310-sales-intake-hiring.js.part', 'svBusyHtml(own.actionMessage)', 'Hiring: the action status'],
   ['310-sales-intake-hiring.js.part', "svBusyText(btn, 'Sending agreement...')", 'Sales intake: sending the agreement'],
-  ['323-kasper-dashboard-tail.js.part', "${_caState.pickerBusy ? svBusyHtml('Saving…')", 'Clients: saving the manager'],
+  ['323-kasper-dashboard-tail.js.part', "${_caPicking(r.slug) ? svBusyHtml('Saving…')", 'Clients: saving the manager'],
   ['323-kasper-dashboard-tail.js.part', "${ed.saving ? svBusyHtml('Saving…')", 'Clients: saving an edit'],
   ['324-client-onboarding-panel.js.part', "svBusyHtml('Saving…') : 'Mark done'", 'Onboarding: marking a step'],
   ['330-kasper-review-history.js.part', "svBusyHtml('Saving…')", "Kasper: Approve"],
@@ -94,8 +94,8 @@ ok(!/(['"`>])\s*(Sending|Saving)(…|\.\.\.)/.test(code('327-core-unread-badges.
 
 // The ratchet. A visible literal: quote or ">" then the word then "…" or "...", outside a comment line, that does not
 // go through svBusyHtml / svBusyText, directly or through a status line that renders with them (the sinks below).
-const SINKS = /(?:svBusy(?:Html|Text)\((?:[^()'"`]|'[^']*'|"[^"]*")*\)|(?:_fpSetStatus|_calNativeSavedSay|_linearSavedSay)\('[^']*'\)|_hpState\.actionMessage = '[^']*')/g;
-ok(src('060-templates-filming.js.part').includes('svBusyHtml(_fpStatusMsg)') && src('310-sales-intake-hiring.js.part').includes('svBusyHtml(_hpState.actionMessage)')
+const SINKS = /(?:svBusy(?:Html|Text)\((?:[^()'"`]|'[^']*'|"[^"]*")*\)|(?:_fpSetStatus|_calNativeSavedSay|_linearSavedSay)\('[^']*'\)|\{ going: '[^']*')/g;
+ok(src('060-templates-filming.js.part').includes('svBusyHtml(_fpStatusMsg)') && src('310-sales-intake-hiring.js.part').includes('svBusyHtml(own.actionMessage)')
   && /function _calNativeSavedSay\(text\) \{ svBusyText\(/.test(src('180-calendar-native-post-media.js.part')) && /function _linearSavedSay\(text\) \{ svBusyText\(/.test(src('200-intake-data-startup.js.part')),
   'every status line the ratchet treats as handled renders through svBusyHtml / svBusyText');
 // What is left, each with its reason. The client review page's share is session Porch's.

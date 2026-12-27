@@ -1063,6 +1063,7 @@ import { svTweakKeep } from './199-ask-tweak.js';
         if (!awaiting.length && !inFlight.length) return '';
         const human = (list) => { const labels = list.map(c => `<span class="kcard-pending-strong">${_sxrEsc(COMP_LABELS[c])}</span>`); if (labels.length === 1) return labels[0]; return labels.slice(0, -1).join(', ') + ' and ' + labels.slice(-1)[0]; };
         const parts = [];
+        if (mode === 'smm' && globalThis.svPhoneNew?.()) return [awaiting.length && human(awaiting) + ' to review', inFlight.length && human(inFlight) + (inFlight.length === 1 ? ' is' : ' are') + ' being changed'].filter(Boolean).join(', ');
         if (awaiting.length) parts.push(human(awaiting) + (awaiting.length === 1 ? ' needs' : ' need') + (mode === 'smm' ? ' SMM approval' : ' your review'));
         if (inFlight.length) parts.push(mode === 'smm' ? ('tweaks requested on ' + human(inFlight)) : ("we're working on your tweaks for " + human(inFlight)));
         const joined = parts.join(' · ');

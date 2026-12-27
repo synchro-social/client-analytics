@@ -138,7 +138,7 @@ import { _isClientLink } from './260-production-refresh-boot.js';
        `view.words(value)`, if there: the value as a person reads it. `view.done(id, field, ids)`, if there: marks
        these change requests done, when the status that did so landed without them. `view.repairing(id)`, if there: a status of that
        card that had left is being finished by the repair journal (290), so it waits for that. Once the server says it
-       never arrived, it is sent again like any other. */
+       never arrived, it is sent again like any other. `view.tabs`, if there: the names of the tabs that are open. */
     function svTypedResume(surface, slug, view, tries = 0) {
         const posts = !_isClientLink && slug && view.posts(), me = _writeUiPrincipalKey();
         if (!posts || !me) return;
@@ -159,7 +159,7 @@ import { _isClientLink } from './260-production-refresh-boot.js';
                 const row = all[pid][field], key = _svTypedKey(surface, slug, pid, field);
                 if (row.owner !== me || !SV_TYPED_BOXES[surface]?.[field] || _svTypedHere.has(key) || _svTypedAsked.has(key)) continue;
                 // The first moments of a page: is this tab's name its own, or was the tab duplicated (120)?
-                const rest = _writeUiTabIsMine(row.tab) ? 0 : row.tab === _writeUiTab() ? 1 : SV_TYPED_OTHER_TAB_MS - (Date.now() - row.at);
+                const rest = _writeUiTabIsMine(row.tab) || view.tabs && !view.tabs.includes(row.tab) ? 0 : row.tab === _writeUiTab() ? 1 : SV_TYPED_OTHER_TAB_MS - (Date.now() - row.at);
                 if (rest > 0) { wait = Math.max(wait, rest); continue; }
                 const theirs = _svDraftNorm(post[field]), status = _svTypedIsStatus(field);
                 const started = [row.base, ...row.sent].some(v => _svDraftNorm(v) === theirs);
@@ -216,4 +216,4 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         svTypedDrop(surface, slug, pid, field);
         showNotify('A status you set was not saved', why);
     }
-export { svTypedDrop, svTypedHeld, svTypedKeep, svTypedMine, svTypedResume, svTypedSaved, svTypedSending, svTypedStatusRefused };
+export { svTypedDrop, svTypedHeld, svTypedKeep, svTypedMine, svTypedResume, svTypedSaved, svTypedSending, svTypedStatusRefused, _svTypedRead };

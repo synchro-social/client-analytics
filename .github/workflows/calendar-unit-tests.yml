@@ -527,6 +527,7 @@ jobs:
           NODE_PATH: ${{ runner.temp }}/pw/node_modules
         run: |
           node scripts/ci-lanes.js --lanes=3 <<'LANES'
+          The new phone interface, part 1 of 4: off by itself, never on a computer, a status and a caption, Back, the edge pull, a refused save, and the way back (mocked)|node test/phone-new-browser.js 1/4
           Kasper's answers on a trial card: one press each, shown at once, never lost (slow line, lost answer, reload, Undo, Scrap, Drop)|node test/trial-kasper-answers-browser.js
           [night] Trialcheck audit, 19 Nov: the staff card's findings on a v2 trial card|node test/trialcheck-card-browser.js
           [night] Trial version card (step 1b): on a v2 card the SMM tab, Kasper and the client link list a card when a version's part waits, whatever the card's status (Scheduled included); the Review badge agrees; rules null reads as today|node test/trial-v2-queues-browser.js
@@ -608,6 +609,7 @@ jobs:
           NODE_PATH: ${{ runner.temp }}/pw/node_modules
         run: |
           node scripts/ci-lanes.js --lanes=3 <<'LANES'
+          The new phone interface, part 2 of 4: half saved answers, a day two people change, lost lines, days on more posts (mocked)|node test/phone-new-browser.js 2/4
           [night] Watch here viewer (Calendar card, SMM and Kasper review, desktop and phone, no button for clients)|node test/frameio-viewer-browser.js
           Trials, Dec 2026: a press is kept until it lands (lost answer, offline, server down), and the winner steps can be finished|node test/trial-press-kept-browser.js
           A background Calendar refresh keeps the card in view in place on every view|node docs/syncview-design/tests/calendar-refresh-scroll-browser.js
@@ -646,6 +648,7 @@ jobs:
           NODE_PATH: ${{ runner.temp }}/pw/node_modules
         run: |
           node scripts/ci-lanes.js --lanes=3 <<'LANES'
+          The new phone interface, part 4 of 4: Submit, samples, signing out, notes, Month by finger, versions of a trial (mocked)|node test/phone-new-browser.js 4/4
           [night] Trial version card (step 7): Month, Week and phone show one dot per live version|node test/trial-step7-month-browser.js
           Typed captions, notes, comments and descriptions survive a closed tab or a failed save (mocked)|node docs/syncview-design/tests/lost-work-drafts-browser.js
           Trial reels: one card's whole journey across the card, Production, the SMM, Kasper and the client link (Probe's check)|node test/trial-reels-journey-browser.js
@@ -690,6 +693,7 @@ jobs:
           NODE_PATH: ${{ runner.temp }}/pw/node_modules
         run: |
           node scripts/ci-lanes.js --lanes=3 <<'LANES'
+          The new phone interface, part 3 of 4: sheets and old pages, Time off, plans, a client's answers, Today, the pages of the makers (mocked)|node test/phone-new-browser.js 3/4
           [night] A client answers a trial card on Review and in Notes, every case: a lost line, a reload, a closed tab, newer work|node test/client-trial-answers-browser.js
           Every pop-up closes the same way (Escape, outside click, focus return, kept text, refresh)|node docs/syncview-design/tests/popup-behaviour-browser.js
           Two people on one Calendar card get a notice, not an overwrite (mocked)|node docs/syncview-design/tests/lost-work-conflict-browser.js
@@ -774,6 +778,9 @@ jobs:
           Production pixel checks against the reference|node docs/syncview-design/tests/pixel-wired.js
           Staff pages first paint, frame by frame (header never moves, no bare Loading line, phone title bar first)|node test/staff-first-paint-browser.js
           A client's Sheet cards (one Review button for what waits, plain dates, no empty Call to action)|node test/client-sheet-calm-browser.js
+          The new phone interface on a client's link: arrows, their own words, a change after an approval, a video without a cover, days that wait (mocked)|node test/phone-client-review-browser.js
+          The onboarding form on a phone sends the same answers as the long page and loses nothing (mocked)|node test/phone-form-browser.js
+          A client takes back their own approval on the phone, and a refusal is said (mocked)|node test/phone-client-undo-browser.js
           A client's review on a phone (big video, answers in a bar at the bottom, every phone size) and the Month that shows what waits for their OK|node test/client-phone-review-bar-browser.js
           A Kasper sub-tab address opens even when the later script files are slow|node test/kasper-deep-link-split-race-browser.js
           A client reviews one post from Month and Week in their own Review page (approve, change, caption, scrap, what is not theirs yet, phone)|node test/month-client-review-browser.js

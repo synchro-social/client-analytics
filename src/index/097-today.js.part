@@ -15,7 +15,7 @@ import { _calDayWords, notifyClientOpen } from './160-calendar-organize-ui.js';
 import { svRsFlagsReady, svTrialReelsOn, svTrialVersionsV2On } from './188-review-stage-switch.js';
 import { _trlBotFixes, _trlInherits, _trlPartWord, svTrialListSharedMany } from './189-trial-reels-card.js';
 import { _calSmmMediaGap } from './190-calendar-approval-comments.js';
-import { svCardPostRetry, svCardsNotOut, svNotOutWords, svPostSeen, svPostShowFailed, svPostStillGoes } from './198-card-posts.js';
+import { svCardPostRetry, svCardPostSchedule, svCardsNotOut, svNotOutWords, svPostSeen, svPostShowFailed, svPostStillGoes } from './198-card-posts.js';
     /* TODAY (owner design 2026-09-27, session Compass).
      *
      * One summary page per person: what is waiting on YOU right now, pulled
@@ -393,6 +393,8 @@ import { svCardPostRetry, svCardsNotOut, svNotOutWords, svPostSeen, svPostShowFa
         if (!me.editor) {
             _tdyRoster();   // start the roster read now; _tdyVisibleClients reuses it
             _tdyEmailReading = null; _tdyEmail(me);   // and the member's email, so the match does not wait for it
+            // The new phone interface asks for everybody's name now (005 already has), not at the very end for the few it needs: one wait less.
+            const everyone = globalThis.svPhoneNew?.() ? _tdyRest('team_members', 'select=id,name&order=id.asc').catch(() => null) : null;
             // Start every read now; only the client filter waits on the roster.
             const today = _tdyIso(_tdyDays(0));
             const reads = Promise.all([
@@ -426,7 +428,7 @@ import { svCardPostRetry, svCardsNotOut, svNotOutWords, svPostSeen, svPostShowFa
             const openIn = await _tdyTrialV2Smm(open.filter(r => child(r) && inScope(r) && _tdyFresh(r)), [...scope], DSEL);
             const past = gone.filter(inScope);
             const [trials, upload, waits, undated, pastWaits] = await Promise.all([_tdyTrialsRunning([...scope]).catch(() => 0),
-                _tdyUploadDates(openIn.filter(r => r.status === 'smm_approval').map(r => r.id)), _tdyGoWaits(posts.filter(inScope)), _tdyReadySince(noDay.filter(inScope)), _tdyGoWaits(past)]);
+                _tdyUploadDates(openIn.filter(r => r.status === 'smm_approval').map(r => r.id)), _tdyGoWaits(posts.filter(inScope), everyone), _tdyReadySince(noDay.filter(inScope)), _tdyGoWaits(past, everyone)]);
             // Clients Info names to { slug, name } for the chips (slug: the
             // avatar colour and the Calendar to open).
             const bySlug = name => {
@@ -851,7 +853,7 @@ import { svCardPostRetry, svCardsNotOut, svNotOutWords, svPostSeen, svPostShowFa
     const _tdyGoLast = () => _tdyIso(_tdyDays(TDY_GO_DAYS - 1));
     /* What the page's main read does not carry: since when each part stands where it stands, and who is on the task. Asked
        only for the posts on the list, and never a reason for Today to fail: without it a row says who has it, not since when. */
-    async function _tdyGoWaits(posts) {
+    async function _tdyGoWaits(posts, everyone) {
         const last = _tdyGoLast(), near = posts.filter(p => String(p.scheduled_date || '') <= last && p.status !== 'Scheduled');
         if (!near.length) return {};
         try {
@@ -862,7 +864,7 @@ import { svCardPostRetry, svCardsNotOut, svNotOutWords, svPostSeen, svPostShowFa
             ]);
             const on = new Map(tasks.filter(t => t.assignee_id).map(t => [String(t.id), String(t.assignee_id)]));
             const people = [...new Set(on.values())];
-            const names = new Map((people.length ? await _tdyRest('team_members', 'select=id,name&id=' + _tdyIn(people)).catch(() => []) : []).map(m => [String(m.id), String(m.name || '').trim().split(/\s+/)[0] || '']));
+            const names = new Map((people.length ? await everyone || await _tdyRest('team_members', 'select=id,name&id=' + _tdyIn(people)).catch(() => []) : []).map(m => [String(m.id), String(m.name || '').trim().split(/\s+/)[0] || '']));
             const out = {};
             near.forEach(p => {
                 const s = stamps.find(x => x.id === p.id && x.client === p.client) || {};
@@ -970,6 +972,7 @@ import { svCardPostRetry, svCardsNotOut, svNotOutWords, svPostSeen, svPostShowFa
         }
         if (act === 'again') { if (failed) svCardPostRetry(name, id, failed.nets[0]); return; }
         if (act === 'remind') { notifyClientOpen('calendar', { client: name, card: id }); return; }
+        if (act === 'schedule' && globalThis.svPhoneNew?.()) { svCardPostSchedule(name, id); return; }
         if (act === 'schedule') { try { svSharedClientNote(name); } catch (e) {} navTo('tiktok-upload'); return; }
         if (act === 'ping') {
             const w = (d.waits || {})[client + '|' + id] || {};
@@ -1062,6 +1065,7 @@ import { svCardPostRetry, svCardsNotOut, svNotOutWords, svPostSeen, svPostShowFa
     function _tdyCacheClear() {
         try { localStorage.removeItem(TDY_CACHE_KEY); } catch (e) {}
         try { localStorage.removeItem(TDY_PAINT_KEY); } catch (e) {}
+        try { localStorage.removeItem('sv-phone-today'); } catch (e) {}   // the same day, as the new phone interface keeps it (440)
     }
     /* What to paint the moment the tab opens: the last answer for this
        person if there is one, the skeleton otherwise. */
@@ -1222,6 +1226,7 @@ import { svCardPostRetry, svCardsNotOut, svNotOutWords, svPostSeen, svPostShowFa
     }
     function _tdyPaint() {
         _tdyDropOldDay();
+        if (window.svpTell?.('today')) return;   // the new phone interface (400) draws the day itself
         const root = document.getElementById('tdyRoot');
         if (!root) return;
         const me = _tdyIdentity();
@@ -1494,5 +1499,5 @@ import { svCardPostRetry, svCardsNotOut, svNotOutWords, svPostSeen, svPostShowFa
     });
 export {
   _tdyPurgeSensitiveState, _tdyTeardown, mountTodayView, renderTodayView, svCalmHtml, svCalmNode, svCalmSet, svClientRunBy, svCoverLabel, svFormerClients,
-  tdyMyClientNames, tdyRosterChanged, tdySetClientsInfoReady
+  tdyMyClientNames, tdySetClientsInfoReady, _tdyAsked, _tdyBand, _tdyEditorQueue, _tdyGoAct, _tdyGoList, _tdyIdentity, _tdyIn, _tdyJobs, _tdyRest, _tdySkip, _tdyTimeOf, _tdyToday, tdyState, _tdyWho, tdyRosterChanged
 };

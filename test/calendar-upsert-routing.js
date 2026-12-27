@@ -36,9 +36,10 @@ function ok(cond, msg) {
    goes out from _cscLeave (197), the same row save sent without waiting. And 15
    (OPEN_REPAIRS 868) -- a trial's press that finishes after another client was
    opened saves its card for that card's own client (_trlSaveCard, 189).
-   OPEN_REPAIRS 866: 14 -- Kasper's card save and its conflict retry are one call site now. */
+   OPEN_REPAIRS 866: 14 -- Kasper's card save and its conflict retry are one call site now. And 16 -- a client's ten minute
+   undo on the new phone interface (svpUndoTidy, 465): only the mark and the card's own status, once the server said yes. */
 const frontendCalls = (INDEX.match(/_calUpsertFetch\(/g) || []).length;
-ok(frontendCalls === 15, 'expected _calUpsertFetch definition plus fourteen frontend call sites including native Submit materialization, deliverable-link adoption, component fill, the archived-card restore, a scrap sent as the page closes, the card save of a trial after a change of client, and the two urgent-marker writes (n8n exit PR 4: they now use the guarded step instead of a bare fetch) and the client words that go again, got ' + frontendCalls);
+ok(frontendCalls === 17, 'expected _calUpsertFetch definition plus sixteen frontend call sites including native Submit materialization, deliverable-link adoption, component fill, the archived-card restore, a scrap sent as the page closes, the card save of a trial after a change of client, and the two urgent-marker writes (n8n exit PR 4: they now use the guarded step instead of a bare fetch) and the client words that go again, and an answer from Messages on the new phone interface (326, _msgSendAway), and a client\'s undo there (465, svpUndoTidy), got ' + frontendCalls);
 ok(!/fetch\(CALENDAR_UPSERT_URL/.test(INDEX), 'frontend must not fetch CALENDAR_UPSERT_URL directly');
 ok(/CALENDAR_UPSERT_N8N_URL/.test(INDEX), 'frontend n8n fallback URL constant missing');
 ok(/CALENDAR_UPSERT_EF_URL/.test(INDEX), 'frontend EF URL constant missing');

@@ -146,7 +146,8 @@ import { wlCalmOn } from './072-workload-calm.js';
             green: 'Green: due 3 or more days after this work day.',
         };
         const tip = [meanings[meta.tone] || '', meta.label].filter(Boolean).join(' ');
-        return `<span class="wl-deadline-tag${meta.tone ? ' is-' + meta.tone : ''}" data-tip="${wlEscape(tip)}">${wlEscape(meta.label)}</span>`;
+        const words = globalThis.svPhoneNew?.() ? meta.label.split(' · ')[0] : meta.label;   // the new phone interface says the date, the colour says how near it is
+        return `<span class="wl-deadline-tag${meta.tone ? ' is-' + meta.tone : ''}" data-tip="${wlEscape(tip)}">${wlEscape(words)}</span>`;
     }
     function wlDeadlineDotHtml() {
         return '<span class="wl-deadline-dot" aria-hidden="true"></span>';

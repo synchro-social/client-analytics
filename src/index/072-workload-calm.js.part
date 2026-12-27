@@ -483,7 +483,7 @@ import { svWorkloadCalmOn, svWorkloadCalmPending } from './188-review-stage-swit
         const head = '<div class="wl-calm-pop-head">'
             + '<span class="wl-calm-pop-title">' + wlEscape(o.headerTitle || '') + '</span>'
             + '<span class="wl-calm-pop-links">'
-            + (o.parentSyncUrl ? link(o.parentSyncUrl, 'SyncLinear →') : '')
+            + (o.parentSyncUrl ? link(o.parentSyncUrl, window.svPhoneNew?.() ? 'Open in SyncLinear' : 'SyncLinear →') : '')
             + '</span>'
             + '<button type="button" class="workload-popover-close" data-wl-popover-close="1" aria-label="Close">' + WL_CALM_ICON.close + '</button>'
             + '</div>';

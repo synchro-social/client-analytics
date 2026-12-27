@@ -273,7 +273,7 @@ ok(/Member balances/.test(admin) && /<th>Granted<\/th>/.test(admin) && /<th>Appr
 ok(/member\.sick_available\) < 0 \? 'pto-negative'/.test(admin), 'negative sick balances are styled red in Kasper');
 ok(/_ptoAdminSetMember/.test(admin) && /_svSelectHtml\('ptoAdminMember'/.test(admin) && /_svDateHtml\('ptoAdminStart'/.test(admin) && /id="ptoAdminEnabled"/.test(admin)
   && /_ptoAdminAdjust/.test(admin) && /_svStepperHtml\('ptoAdjustDelta'/.test(admin) && /id="ptoAdjustReason"/.test(admin), 'Kasper uses branded member setup and signed adjustment controls');
-ok(/_svDateHtml\('ptoAdminStart', '', \{ required: true, today: asOf, max: asOf \}\)/.test(admin),
+ok(/_svDateHtml\('ptoAdminStart', typed\.ptoAdminStart \|\| '', \{ required: true, today: asOf, max: asOf \}\)/.test(admin),
   'Kasper member setup calendar blocks future dates before the server validates them');
 ok(/Choose a team member/.test(adminSetMember) && /Choose a valid PTO start date/.test(adminSetMember)
   && /_ptoShowValidation\('ptoAdminMemberError'/.test(adminSetMember)

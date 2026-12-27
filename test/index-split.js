@@ -7,7 +7,7 @@ const path = require('path');
 const os = require('os');
 const vm = require('vm');
 const { readModuleList, servedBytes } = require('../scripts/index-modules');
-const { buildOutputs, readSplitConfig, stampBuild, BUILD_SLOT } = require('../scripts/index-split');
+const { buildOutputs, phoneStart, readSplitConfig, squeezeStyles, stampBuild, BUILD_SLOT } = require('../scripts/index-split');
 
 const SRC = path.join(__dirname, '..', 'src', 'index');
 let failed = 0;
@@ -203,6 +203,39 @@ for (const force of ['split', 'parts']) {
   const fl = forced.slice(forced.indexOf('    /* SyncView loader.'));
   t(run(fl.slice(0, fl.indexOf('\n    })();\n') + '\n    })();\n'.length), { url: CLIENT }).client === true, 'loader: forced-parts preview still flags a client link, so it skips the quiet download');
   fs.rmSync(tmp, { recursive: true, force: true });
+}
+
+// The new phone interface's styles and first script are not in the page: only a phone that has it asks for them.
+{
+  const before = buildWith(false, 'split'), out = phoneStart(before, entries, bufs, false);
+  const name = [...out.keys()].find(k => /^js\/sv-phone-start-[0-9a-f]{12}\.js$/.test(k)), page = out.get('index.html').toString('utf8'), start = out.get(name).toString('utf8');
+  const css = entries.filter(e => /-phone-.*\.css\.part$/.test(e)).map(e => fs.readFileSync(path.join(SRC, e), 'utf8'));
+  t(out.size === before.size + 1 && css.length > 5 && start.includes(JSON.stringify(css.join(''))) && css.every(c => !page.includes(c)), 'phone: its styles leave the page whole, into one file of their own');
+  t(['window.svpStep =', 'window.svpFrame ='].every(w => start.includes(w) && !page.includes(w)) && !/phone-start \*\//.test(page), 'phone: so do its Back button and its frame');
+  t(page.split(name).length === 2 && !page.includes('%SV_PHONE_START%'), 'phone: the page names the file once, for the switch (002) to ask for');
+  t(Buffer.byteLength(page) < before.get('index.html').length - 180000, 'phone: the page is that much smaller (' + before.get('index.html').length + ' -> ' + Buffer.byteLength(page) + ' bytes)');
+  let refused = false; try { phoneStart(new Map([['index.html', Buffer.from('<html></html>')]]), entries, bufs, false); } catch (e) { refused = true; }
+  t(refused, 'phone: a page without them is refused');
+}
+
+// The styles are served without their comments and indentation, and nothing else about them changes.
+{
+  const cases = [
+    ['a { color: red; /* why */\n\n      b: c; }\n', 'a { color: red;\nb: c; }\n', 'a comment and the indentation go'],
+    ['.a/* x */.b { }', '.a/**/.b { }', 'a comment between two words still keeps them apart'],
+    ['i::after { content: "/* not one */  \\"  x"; }', 'i::after { content: "/* not one */  \\"  x"; }', 'a quoted text stays letter for letter'],
+    ["b { background: url(data:image/png;base64,AA/*BB*/CC); } /* it's gone */", 'b { background: url(data:image/png;base64,AA/*BB*/CC); } ', 'so does an address, and an apostrophe in a comment opens nothing'],
+  ];
+  for (const [from, to, words] of cases) t(squeezeStyles(from) === to, 'styles: ' + words + (squeezeStyles(from) === to ? '' : ' ' + JSON.stringify(squeezeStyles(from))));
+  // Read letter by letter, by a second reader: every letter outside comments and spaces is there, in its place.
+  const letters = css => { const out = []; for (let i = 0; i < css.length;) { const c = css[i];
+    if (c === '"' || c === "'") { let j = i + 1; while (css[j] !== c) j += css[j] === '\\' ? 2 : 1; out.push(css.slice(i, j + 1)); i = j + 1; }
+    else if (c === '/' && css[i + 1] === '*') i = css.indexOf('*/', i + 2) + 2;
+    else { if (!/\s/.test(c)) out.push(c); else if (out[out.length - 1] !== ' ') out.push(' '); i++; } } return out.join('').trim(); };
+  const styles = entries.filter(e => e.endsWith('.css.part')).map(e => fs.readFileSync(path.join(SRC, e), 'utf8'));
+  t(styles.length > 10 && styles.every(c => letters(c) === letters(squeezeStyles(c))), 'styles: every part of ours says the same afterwards');
+  const before = buildWith(false, 'split'), page = phoneStart(before, entries, bufs, true).get('index.html'), plain = phoneStart(before, entries, bufs, false).get('index.html');
+  t(page.length < plain.length - 200000, 'styles: the page is that much smaller (' + plain.length + ' -> ' + page.length + ' bytes)');
 }
 
 // The build's own name (OPEN_REPAIRS 813): the page carries it and version.json publishes it, so an open tab can

@@ -87,7 +87,7 @@ import { _calEsc, _calEscAttr } from './131-core-html.js';
     /* What the person was looking at, kept between views. */
     let _hubKeep = null;
     let _hubLive = null;   // the mounted view
-    function hubFreshKeep() { return { raw: null, data: null, number: 'clients', manager: '', range: 730, a: 0, b: 0, y: 0, lead: null, group: null, month: null }; }
+    function hubFreshKeep() { return { raw: null, data: null, number: 'clients', manager: '', range: 730, a: 0, b: 0, y: 0, lead: null, group: null, month: null, at: 0 }; }
     function crmHubUnmount() { if (_hubLive) { _hubLive.stop.abort(); _hubLive.watch.disconnect(); _hubLive.themeWatch.disconnect(); _hubLive = null; } }
     function crmHubForget() { crmHubUnmount(); _hubKeep = null; }
 
@@ -120,16 +120,16 @@ import { _calEsc, _calEscAttr } from './131-core-html.js';
         const canvas = $('crmHubCanvas'), g = canvas.getContext('2d'), tip = $('crmHubTip'), side = $('crmHubSide'), top = $('crmHubTop');
         const stop = new AbortController(), on = (el, name, fn, more) => el.addEventListener(name, fn, Object.assign({ signal: stop.signal }, more || {}));
         const still = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-        const timeView = view !== 'paths';
+        const timeView = view !== 'paths', phone = !!globalThis.svPhoneNew?.();   // phone: the new phone interface (480 closes what is open here)
         /* The stretch of time on screen. The list keeps its own; a client opens on their whole time with us. */
         const whole = one ? hubWhole(one) : { a: D.first, b: D.now };
         // Drawn again with fresher numbers: the same client keeps the stretch that was on screen.
         const T = !one ? K : K.one && K.one.key === one.key ? K.one : { key: one.key, a: whole.a, b: whole.b, y: 0, range: 0 };
         K.one = one ? T : null;
 
-        let W = 0, H = 0, dpr = 1, LX = 176, hits = [], mx = -1, my = -1, asked = false, anim = 0, picked = -1, tapped = false, colours = {}, hover = null, lay = null;
-        /* What is left free on the right: a sliver, or the "Last paid" column while the list shows money. */
-        const lastPaid = () => view === 'clients' && K.number === 'money', RX = () => lastPaid() ? (W < 700 ? 74 : 92) : 4, end = () => W - RX() + 4;
+        let W = 0, H = 0, CH = HUB_CHART, dpr = 1, LX = 176, hits = [], mx = -1, my = -1, asked = false, anim = 0, picked = -1, tapped = false, colours = {}, hover = null, lay = null;
+        /* What is left free on the right: a sliver, or the "Last paid" column while the list shows money (the phone writes it beside the name). */
+        const lastPaid = () => view === 'clients' && K.number === 'money', RX = () => lastPaid() && !phone ? (W < 700 ? 74 : 92) : 4, end = () => W - RX() + 4;
         const X = d => LX + (d - T.a) / (T.b - T.a) * (W - LX - RX());
         const dayAt = x => T.a + (x - LX) / (W - LX - RX()) * (T.b - T.a);
         const perDay = () => (W - LX - RX()) / (T.b - T.a);
@@ -151,19 +151,19 @@ import { _calEsc, _calEscAttr } from './131-core-html.js';
         const clip = (x, y, w, h) => { g.save(); g.beginPath(); g.rect(x, y, w, h); g.clip(); };
 
         function dates(y) {
-            const p = perDay(); font(12, 500);
+            const p = perDay(), to = end() - (phone && lastPaid() ? 60 : 0); font(12, 500);   // the words "Last paid" stand in this line
             if (p > 24) {
                 let clear = -1e9;   // the first of a month is a longer word: the days it would run into are left out
                 for (let d = Math.ceil(T.a); d <= T.b; d++) {
-                    const x = X(d), s = p > 52 || hubDate(d).getUTCDate() === 1 ? hubShort(d) : String(hubDate(d).getUTCDate()); if (x < LX || x >= end() - 30 || x < clear) continue;
+                    const x = X(d), s = p > 52 || hubDate(d).getUTCDate() === 1 ? hubShort(d) : String(hubDate(d).getUTCDate()); if (x < LX || x >= to - 30 || x < clear) continue;
                     write(s, x, y, colour('faint')); clear = x + g.measureText(s).width + 5;
                 }
                 return;
             }
-            if (p > 7) { for (let d = Math.ceil(T.a); d <= T.b; d++) if (hubDate(d).getUTCDay() === 1 && X(d) < end() - 36) write(hubShort(d), X(d), y, colour('faint')); return; }
+            if (p > 7) { for (let d = Math.ceil(T.a); d <= T.b; d++) if (hubDate(d).getUTCDay() === 1 && X(d) < to - 36) write(hubShort(d), X(d), y, colour('faint')); return; }
             const step = [1, 2, 3, 6].find(n => n * 30.4 * p >= 38) || 12; let clear = -1e9;
             for (let k = hubMonth(T.a); hubMonthStart(k) <= T.b; k++) {
-                const x = X(hubMonthStart(k)); if (k % step || x < LX || x > end() - 28 || x < clear) continue;
+                const x = X(hubMonthStart(k)); if (k % step || x < LX || x > to - 28 || x < clear) continue;
                 const year = k % 12 === 0; font(12, year ? 700 : 500);
                 const s = year ? String(k / 12) : HUB_MONTHS[k % 12].slice(0, 3); write(s, x, y, colour(year ? 'ink' : 'faint')); clear = x + g.measureText(s).width + 5;
             }
@@ -172,7 +172,7 @@ import { _calEsc, _calEscAttr } from './131-core-html.js';
 
         // ── every client ──
         function chart() {
-            const base = HUB_CHART - 34, h = base - 16, N = own(); clip(LX, 0, end() - LX, HUB_CHART);
+            const base = CH - 34, h = base - 16, N = own(); clip(LX, 0, end() - LX, CH);
             if (K.number === 'clients') {
                 const a = Math.max(T.a, D.first), b = Math.min(T.b, D.now), step = Math.max(1, (b - a) / ((W - LX) / 2)), Y = n => base - n / (N.most * 1.05) * h;
                 g.beginPath(); g.moveTo(X(a), base);
@@ -195,12 +195,12 @@ import { _calEsc, _calEscAttr } from './131-core-html.js';
                     if (X(money ? hubMonthStart(hubMonth(from)) : from - 7) - LX > g.measureText(words).width + 10) write(words, LX, base - 6, colour('faint'));
                 }
             }
-            g.restore(); dates(HUB_CHART - 12);
+            g.restore(); dates(CH - 12);
         }
-        const rowH = () => W < 700 ? 24 : 22, rowAt = i => D.here[i] || D.past[i - D.here.length];
+        const rowH = () => phone ? 44 : W < 700 ? 24 : 22, rowAt = i => D.here[i] || D.past[i - D.here.length];
         /* The arrows pick a client, Enter opens them. */
         function pick(step) {
-            const last = D.here.length + D.past.length - 1, rh = rowH(), seen = H - HUB_CHART - 4;
+            const last = D.here.length + D.past.length - 1, rh = rowH(), seen = H - CH - 4;
             picked = Math.max(0, Math.min(last, picked + step));
             const at = picked * rh + (picked >= D.here.length ? 46 : 0);
             if (at < T.y) T.y = at; else if (at + rh > T.y + seen) T.y = at + rh - seen;
@@ -210,7 +210,7 @@ import { _calEsc, _calEscAttr } from './131-core-html.js';
         function clientRow(c, y, head) {
             const rh = rowH(); if (y < head - rh || y > H) return;
             const over = (my >= y && my < y + rh && my > head) || c === rowAt(picked), off = K.manager && !(c.current && c.manager === K.manager), a = off ? 0.16 : 1;
-            const k = colour(c.current ? ofManager(c.manager) : 'm0'), by = y + 5, bh = rh - 10, plain = K.number === 'clients', x0 = X(c.from), x1 = X(c.to);
+            const k = colour(c.current ? ofManager(c.manager) : 'm0'), bh = phone ? 12 : rh - 10, by = y + (phone ? 26 : 5), plain = K.number === 'clients', x0 = X(c.from), x1 = X(c.to);
             clip(LX, head, end() - LX, H);
             if (c.current || c.toKnown || (!plain && !c.unknown)) {
                 g.fillStyle = fade(k, a * (plain ? (over && c.current ? 0.8 : 1) : c.current ? 0.28 : 0.6)); box(x0, by, x1 - x0, bh, 4);
@@ -218,19 +218,20 @@ import { _calEsc, _calEscAttr } from './131-core-html.js';
                 const q = g.createLinearGradient(Math.max(x0, x1 - 44), 0, x1 + 6, 0); q.addColorStop(0, fade(k, a)); q.addColorStop(1, fade(k, 0)); g.fillStyle = q; box(x0, by, x1 + 6 - x0, bh, 4);
             }
             g.fillStyle = fade(c.current ? k : colour('faint'), a);
-            if (K.number === 'money') c.paid.forEach(p => { const r = Math.max(2.5, Math.min(rh / 2 + 1, Math.sqrt(p.v) / 9)), x = X(p.d) + 4; g.beginPath(); g.arc(x > end() ? x : Math.min(x, end() - r), y + rh / 2, r, 0, 7); g.fill(); });
+            if (K.number === 'money') c.paid.forEach(p => { const r = Math.max(2.5, Math.min(phone ? 8 : rh / 2 + 1, Math.sqrt(p.v) / 9)), x = X(p.d) + 4; g.beginPath(); g.arc(x > end() ? x : Math.min(x, end() - r), by + bh / 2, r, 0, 7); g.fill(); });
             if (K.number === 'videos') { const w = Math.max(1.6, Math.min(perDay() * 0.7, 10)); c.videos.forEach(v => g.fillRect(X(v.d), by, w, bh)); }
             g.restore();
-            font(13, over ? 700 : 600); write(fit(c.name, LX - 20), 0, y + rh / 2 + 4.5, fade(colour(c.current ? 'ink' : 'faint'), off ? 0.35 : 1));
+            const line = phone ? y + 18 : y + rh / 2 + 4.5;
+            font(phone ? 15 : 13, over ? 700 : 600); write(fit(c.name, phone ? W - (lastPaid() && c.current ? 82 : 0) : LX - 20), 0, line, fade(colour(c.current ? 'ink' : 'faint'), off ? 0.35 : 1));
             if (lastPaid() && c.current) {   // the day of their last payment; one that is a while ago stands out
                 const p = c.paid[c.paid.length - 1], far = p && D.now - p.d > 300, late = !p || hubReadTo(D, p.from) - p.d > HUB_QUIET;
-                font(12, late ? 700 : 500); write(!p ? 'No record' : far ? HUB_MONTHS[hubDate(p.d).getUTCMonth()].slice(0, 3) + ' ' + hubDate(p.d).getUTCFullYear() : hubShort(p.d), W - 8, y + rh / 2 + 4.5, fade(colour(late ? 'ink' : 'sub'), off ? 0.35 : 1), 'right');
+                font(phone ? 13 : 12, late ? 700 : 500); write(!p ? 'No record' : far ? HUB_MONTHS[hubDate(p.d).getUTCMonth()].slice(0, 3) + ' ' + hubDate(p.d).getUTCFullYear() : hubShort(p.d), W - (phone ? 2 : 8), line, fade(colour(late ? 'ink' : 'sub'), off ? 0.35 : 1), 'right');
             }
             hits.push({ x: 0, y, w: W, h: rh, client: c });
         }
         function drawClients() {
             chart();
-            const rh = rowH(), head = HUB_CHART + 4, full = listH(), most = Math.max(0, full - (H - head));
+            const rh = rowH(), head = CH + 4, full = listH(), most = Math.max(0, full - (H - head));
             T.y = Math.max(0, Math.min(most, T.y));
             clip(0, head, W, H - head);
             D.here.forEach((c, i) => clientRow(c, head + i * rh - T.y, head));
@@ -239,7 +240,7 @@ import { _calEsc, _calEscAttr } from './131-core-html.js';
             D.past.forEach((c, i) => clientRow(c, y + i * rh, head));
             g.restore();
             if (most > 0 && mx >= 0) { const h = H - head, t = h * h / full; g.fillStyle = fade(colour('ink'), 0.16); box(W - 4, head + (h - t) * T.y / most, 4, t, 2); }
-            if (lastPaid()) { font(12, 600); write('Last paid', W - 8, HUB_CHART - 12, colour('sub'), 'right'); }
+            if (lastPaid()) { font(12, 600); write('Last paid', W - (phone ? 2 : 8), CH - 12, colour('sub'), 'right'); }
             crossLine(0); numbers();
         }
         /* The three numbers, for today or for the day under the pointer. */
@@ -254,7 +255,7 @@ import { _calEsc, _calEscAttr } from './131-core-html.js';
             const only = !noMoney && D.moneySince.length > 1 && k < hubMonth(D.moneySince[1].d) ? ', ' + D.moneySince[0].name + ' only' : '';
             const noVideos = D.videosFrom == null || t < D.videosFrom - 7;
             const rows = [
-                ['clients', hubCount(N.clients, t), (K.manager ? (over ? 'of ' + whose + ' clients' : 'clients with ' + K.manager) : 'clients') + (over ? (t === D.now ? ' on ' : ' around ') + hubShort(t) + (year ? ',' + year : '') : '')],
+                ['clients', hubCount(N.clients, t), (K.manager ? (phone ? 'with ' + K.manager : over ? 'of ' + whose + ' clients' : 'clients with ' + K.manager) : 'clients') + (over ? (t === D.now ? ' on ' : ' around ') + hubShort(t) + (year ? ',' + year : '') : '')],
                 ['money', noMoney ? 'No record' : hubMoney(N.money[k] || 0), 'paid in ' + HUB_MONTHS[k % 12] + year + since + only + upTo + without],
                 ['videos', noVideos ? 'No record' : N.videos[hubWeek(t)] || 0, over ? 'videos, week of ' + hubShort(hubWeek(t) * 7 - 3) : 'videos this week']
             ];
@@ -264,7 +265,7 @@ import { _calEsc, _calEscAttr } from './131-core-html.js';
 
         // ── one client ──
         function drawOne() {
-            const c = one, gapTop = H * 0.17, bar = 26, y = gapTop + 4; clip(LX, 0, W - LX, H);
+            const c = one, gapTop = phone ? Math.max(64, Math.min(104, H * 0.2)) : H * 0.17, bar = 26, y = gapTop + 4; clip(LX, 0, W - LX, H);
             let from = c.from; const parts = c.handovers.map(h => { const p = [from, h.d, h.was]; from = h.d; return p; }).concat([[from, c.to, c.manager]]);
             parts.forEach((p, i) => {
                 const x = X(p[0]), w = X(p[1]) - x - (i < parts.length - 1 ? 2 : 0), n = slot(p[2]), seen = Math.max(x, LX);
@@ -283,9 +284,11 @@ import { _calEsc, _calEscAttr } from './131-core-html.js';
             const ends = Array(Math.max(2, Math.floor(gapTop / 20))).fill(-1e9); font(13, 600);
             what.forEach(q => {
                 const w = g.measureText(q[1]).width, x = X(q[0]), flip = x + w + 8 > W; if (x < LX - w) return;
-                const line = Math.max(0, ends.findIndex(e => e < (flip ? x - w : x) - 4)); ends[line] = flip ? x : x + w + 10;
+                const at = Math.max(LX, Math.min(W - w, flip ? x - 4 - w : x + 1)), free = ends.findIndex(e => e < (phone ? at : flip ? x - w : x) - 4);
+                if (phone && free < 0) return;   // no room beside the others on a phone
+                const line = Math.max(0, free); ends[line] = phone ? at + w + 8 : flip ? x : x + w + 10;
                 const ty = gapTop - 8 - line * 20; g.fillStyle = fade(colour('ink'), 0.22); g.fillRect(x, ty + 4, 1, gapTop + 2 - ty);
-                write(q[1], flip ? x - 4 : x + 1, ty, colour('ink'), flip ? 'right' : 'left');
+                if (phone) write(q[1], at, ty, colour('ink')); else write(q[1], flip ? x - 4 : x + 1, ty, colour('ink'), flip ? 'right' : 'left');
                 hits.push({ x: flip ? x - w : x - 3, y: ty - 13, w: w + 6, h: 18, tip: '<b>' + _calEsc(q[1]) + '</b>' + hubFull(q[0]) });
             });
             g.restore();
@@ -373,7 +376,7 @@ import { _calEsc, _calEscAttr } from './131-core-html.js';
                 g.strokeStyle = colour('page'); g.lineWidth = Math.max(7, thick + 4); path(l); g.strokeStyle = colour(i ? 'ink' : 's' + l.step); g.lineWidth = Math.max(3.5, thick); path(l);
             });
             if (lead) hits.push({ x: xa, y: 0, w: xb - xa, h: H, lead });
-            if (u >= 11) { font(12, 600); g.lineJoin = 'round'; lay.seen.forEach(l => { const s = fit(l.name, (xb - xa) * 0.4); g.globalAlpha = l.show; g.strokeStyle = colour('page'); g.lineWidth = 5; g.textAlign = 'left'; g.strokeText(s, xa + 12, l.y0 + 4); write(s, xa + 12, l.y0 + 4, colour('ink')); g.globalAlpha = 1; }); }
+            if (u >= 11 && !(phone && small)) { font(12, 600); g.lineJoin = 'round'; lay.seen.forEach(l => { const s = fit(l.name, (xb - xa) * 0.4); g.globalAlpha = l.show; g.strokeStyle = colour('page'); g.lineWidth = 5; g.textAlign = 'left'; g.strokeText(s, xa + 12, l.y0 + 4); write(s, xa + 12, l.y0 + 4, colour('ink')); g.globalAlpha = 1; }); }
             /* On a phone a name takes two lines only where its neighbours leave room for them. */
             const tight = (o, side) => { const c = o.y + o.h / 2; return Array.from(side.values()).some(q => q !== o && Math.abs(q.y + q.h / 2 - c) < 30); };
             const label = (o, s, isLeft, c) => {
@@ -395,7 +398,7 @@ import { _calEsc, _calEscAttr } from './131-core-html.js';
         const hitAt = () => { for (let i = hits.length - 1; i >= 0; i--) { const h = hits[i]; if (mx >= h.x && mx <= h.x + h.w && my >= h.y && my <= h.y + h.h) return h; } return null; };
         function tipOf(h) {
             if (!h) return ''; if (h.tip) return h.tip;
-            if (h.month) return mx < LX ? '' : '<b>' + hubMoney(own().money[h.month]) + '</b>' + HUB_MONTHS[h.month % 12] + ' ' + Math.floor(h.month / 12) + ', click to see who paid';
+            if (h.month) return mx < LX ? '' : '<b>' + hubMoney(own().money[h.month]) + '</b>' + HUB_MONTHS[h.month % 12] + ' ' + Math.floor(h.month / 12) + (phone ? '' : ', click to see who paid');
             if (h.lead) return '<b>' + _calEsc(h.lead.name) + '</b>' + HUB_STEP_NAMES[h.lead.step];
             const c = h.client; if (!c || mx < LX) return '';
             const near = (list, reach) => { let best = null; list.forEach(q => { const d = Math.abs(X(q.d) + 4 - mx); if (d < reach) { reach = d; best = q; } }); return best; };
@@ -407,7 +410,7 @@ import { _calEsc, _calEscAttr } from './131-core-html.js';
         }
 
         // ── the words around the picture ──
-        function showSide(html) { side.hidden = !html; side.innerHTML = html || ''; side.scrollTop = 0; size(); }
+        function showSide(html) { side.hidden = !html; side.innerHTML = html ? (phone ? '<button type="button" class="crm-hub-shut" data-hub-shut>Back</button>' : '') + html : ''; side.scrollTop = 0; size(); if (html && phone) window.setTimeout(() => window.svpOldLook?.(), 0); }   // the phone's Back closes it, also when no tap opened it
         function chrome() {
             if (one) {
                 const months = Math.round(((one.left == null ? one.to : one.left) - one.from) / 30.4), long = months < 1 ? 'under a month' : months + (months === 1 ? ' month' : ' months');
@@ -444,7 +447,7 @@ import { _calEsc, _calEscAttr } from './131-core-html.js';
             K.lead = null; const list = lay.seen.slice().sort((a, b) => (b.t || 0) - (a.t || 0));
             showSide('<h2>' + _calEsc(K.group.name) + '</h2><p>' + list.length + (list.length === 1 ? ' person' : ' people') + '</p><ul>' + list.map(l => '<li><button type="button" data-hub-lead="' + _calEscAttr(l.id) + '"><i style="background:var(--hub-s' + l.step + ')" aria-hidden="true"></i>' + _calEsc(l.name) + '</button></li>').join('') + '</ul>');
         }
-        function focus(group) { K.group = group; K.lead = hover = null; chrome(); layout(); if (group) people(); else showSide(''); draw(); }
+        function focus(group) { K.at = 0; K.group = group; K.lead = hover = null; chrome(); layout(); if (group) people(); else showSide(''); draw(); }
         /* Who paid in one month, most first. A picked manager's month is only their clients. */
         function month(k) {
             const N = own(), sums = N.clients.map(c => ({ c, v: c.paid.reduce((a, p) => a + (hubMonth(p.d) === k ? p.v : 0), 0) })).filter(q => q.v).sort((a, b) => b.v - a.v || a.c.name.localeCompare(b.c.name));
@@ -455,7 +458,8 @@ import { _calEsc, _calEscAttr } from './131-core-html.js';
                 + (rest ? '<li class="crm-hub-rest"><i aria-hidden="true"></i><span>Not matched to a client</span><b>' + hubMoney(rest) + '</b></li>' : '') + '</ul>');
         }
         function closeMonth() { if (K.month == null) return; K.month = null; showSide(''); draw(); }
-        const unpick = () => { K.lead = null; if (K.group) people(); else showSide(''); draw(); };
+        const again = list => { const at = K.at; list(); if (phone) side.scrollTop = at; };   // back in a list the finger stands where it was
+        const unpick = () => { K.lead = null; if (K.group) again(people); else showSide(''); draw(); };
 
         // ── moving through time ──
         function clamp(v) { const s = Math.max(5, Math.min(v.b - v.a, whole.b - whole.a)); if (v.a < whole.a) { v.a = whole.a; v.b = v.a + s; } if (v.b > whole.b) { v.b = whole.b; v.a = v.b - s; } if (v.a < whole.a) v.a = whole.a; }
@@ -478,13 +482,26 @@ import { _calEsc, _calEscAttr } from './131-core-html.js';
             retip();
         }, { passive: false });
         const pointers = new Map(); let dragged = 0, pinch = 0;
+        /* A finger on the new phone goes one way at a time, up and down the list or through time, and the list runs on when it lets go. */
+        let way = '', pace = 0, paceAt = 0, running = -1, stopped = false;   // running is the anim of a list that runs on; anything that stops it (a finger, a range, a zoom) counts anim on
+        /* Sideways the page is longer than the screen: up the page goes first and then the list, down the list first. Says how far the page went. */
+        function slip(d) {
+            const page = document.scrollingElement, from = page.scrollTop, up = d < 0 ? Math.min(0, T.y + d) : d;
+            if (up) page.scrollTop += up;
+            const went = page.scrollTop - from; T.y += d - (d < 0 ? up : went); return went;
+        }
+        function runOn() {
+            const id = running = ++anim; let last = performance.now();
+            const step = now => { if (id !== anim || stop.signal.aborted) return; const ms = Math.min(40, now - last), y = T.y; last = now; const went = slip(-pace * ms); pace *= Math.pow(0.997, ms); render(); if (Math.abs(pace) > 0.03 && (T.y !== y || went || !ms)) requestAnimationFrame(step); else running = -1; };
+            requestAnimationFrame(step);
+        }
         const hideTip = () => { tip.hidden = true; tapped = false; };
         function showTip(html, x, y) {
             tip.hidden = !html; if (!html) return;
             tip.innerHTML = html; const w = tip.offsetWidth, h = tip.offsetHeight;
             tip.style.left = Math.max(4, x + 18 + w > W ? x - w - 14 : x + 18) + 'px'; tip.style.top = Math.max(4, Math.min(H - h - 6, y + 16)) + 'px';
         }
-        on(canvas, 'pointerdown', e => { if (e.pointerType === 'mouse' && e.button !== 0) return; if (picked >= 0) { picked = -1; chrome(); } if (tapped) hideTip(); try { canvas.setPointerCapture(e.pointerId); } catch (err) {} pointers.set(e.pointerId, [e.offsetX, e.offsetY]); mx = e.offsetX; my = e.offsetY; pinch = 0; if (pointers.size === 1) dragged = 0; });
+        on(canvas, 'pointerdown', e => { if (e.pointerType === 'mouse' && e.button !== 0) return; if (picked >= 0) { picked = -1; chrome(); } if (tapped) hideTip(); try { canvas.setPointerCapture(e.pointerId); } catch (err) {} pointers.set(e.pointerId, [e.offsetX, e.offsetY]); mx = e.offsetX; my = e.offsetY; pinch = 0; way = ''; if (pointers.size === 1) { dragged = 0; stopped = running === anim; } if (phone) anim++; });
         on(canvas, 'pointermove', e => {
             const was = pointers.get(e.pointerId); mx = e.offsetX; my = e.offsetY; hover = null;
             if (was && timeView) {
@@ -493,7 +510,11 @@ import { _calEsc, _calEscAttr } from './131-core-html.js';
                     if (pinch && far) zoom(pinch / far, (a[0] + b[0]) / 2); pinch = far; dragged = 9;
                 } else {
                     const dx = mx - was[0], dy = my - was[1]; dragged = Math.max(dragged, Math.abs(dx) + Math.abs(dy));
-                    if (dragged > 4) { T.y -= dy; if (dx) pan(-dx / perDay()); else draw(); canvas.classList.add('is-drag'); pointers.set(e.pointerId, [mx, my]); }
+                    if (dragged > 4) {
+                        if (phone && !way) way = Math.abs(dx) > Math.abs(dy) || one ? 'x' : 'y';
+                        let went = 0; if (way === 'y') went = slip(-dy); else if (way !== 'x') T.y -= dy; if (dx && way !== 'y') pan(-dx / perDay()); else draw(); canvas.classList.add('is-drag'); pointers.set(e.pointerId, [mx, my + went]);
+                        if (way === 'y') { const now = performance.now(), v = dy / Math.max(1, now - paceAt); pace = now - paceAt > 80 ? 0 : pace * 0.4 + v * 0.6; paceAt = now; mx = my = -1; }
+                    }
                 }
             }
             draw(); retip();
@@ -508,16 +529,18 @@ import { _calEsc, _calEscAttr } from './131-core-html.js';
         }
         const lift = e => {
             const was = pointers.delete(e.pointerId), touch = e.pointerType !== 'mouse', x = mx, y = my; pinch = 0; canvas.classList.remove('is-drag');
-            if (e.type === 'pointerup' && was && dragged <= 4) {
+            if (e.type === 'pointerup' && was && dragged <= 4 && !stopped) {   // a tap that only stopped the running list opens nobody
                 render(); const h = hitAt(); hideTip(); mx = my = -1;
                 if (h && h.client) { opts.go('client:' + h.client.key); return; }
-                if (h && h.month) { if (h.month === K.month) closeMonth(); else month(h.month); return; }
+                if (h && h.month) { if (h.month === K.month) closeMonth(); else { K.at = 0; month(h.month); } return; }
                 if (h && h.lead) person(h.lead); else if (h && h.group) focus(K.group && K.group.name === h.group.name ? null : h.group); else if (view === 'paths' && K.lead) unpick();
                 if (touch && h && h.tip) { showTip(h.tip, x, y); tapped = true; }   // a finger has no hover: a tap shows it until the next one
             }
             if (touch) { mx = my = -1; if (!tapped) hideTip(); }
+            if (way === 'y' && was && !pointers.size && performance.now() - paceAt < 60 && Math.abs(pace) > 0.1 && !still()) { runOn(); return; }
             draw();
         };
+        if (phone) on(canvas, 'touchend', e => { if (e.cancelable) e.preventDefault(); }, { passive: false });   // or the click that follows would land on the list that just came under the finger
         on(canvas, 'pointerup', lift); on(canvas, 'pointercancel', lift);
         on(canvas, 'pointerleave', () => { if (!pointers.size && !tapped) { mx = my = -1; hideTip(); draw(); } });
         on(canvas, 'keydown', e => {
@@ -533,6 +556,7 @@ import { _calEsc, _calEscAttr } from './131-core-html.js';
             if (one) opts.go('clients'); else if (view === 'clients') closeMonth(); else if (view === 'paths' && K.lead) unpick(); else if (view === 'paths' && K.group) focus(null);
         });
         on(side, 'pointerover', e => { const b = e.target.closest('[data-hub-lead]'), l = b ? D.leads.find(x => x.id === b.dataset.hubLead) : null; if (l !== hover) { hover = l; draw(); } });
+        on(side, 'scroll', () => { if (!K.lead) K.at = side.scrollTop; });
         on(side, 'pointerleave', () => { hover = null; draw(); });
         on(host, 'click', e => {
             const b = e.target.closest('button'); if (!b) return; const d = b.dataset;
@@ -545,23 +569,28 @@ import { _calEsc, _calEscAttr } from './131-core-html.js';
             else if ('hubPeople' in d) { people(); draw(); }
             else if (d.hubClient) opts.go('client:' + d.hubClient);
             else if (d.hubPerson) opts.go('person:' + d.hubPerson);
-            else if ('hubBack' in d) opts.go('clients');
+            else if ('hubShut' in d) { if (K.month != null) closeMonth(); else if (K.lead) unpick(); else focus(null); }
+            else if ('hubBack' in d) (opts.back || opts.go)('clients');
         });
 
         function size() {
             if (!host.isConnected) { crmHubUnmount(); return; }   // the person went to another page of SyncView
             const frame = host.querySelector('.crm-hub'); if (!frame) return;
-            frame.style.height = Math.max(window.innerHeight < 560 ? 300 : 460, window.innerHeight - frame.getBoundingClientRect().top - window.scrollY) + 'px';
+            const room = window.innerHeight - frame.getBoundingClientRect().top - window.scrollY;
+            // On the new phone it ends over the bar, so the page itself has nothing to scroll and every finger is for the picture.
+            const free = phone && room - (parseFloat(getComputedStyle(document.getElementById('mainWrap')).paddingBottom) || 90) + 24, least = one ? 450 : 320;
+            if (phone && (one || !timeView)) canvas.style.touchAction = one || free < least ? 'pan-y' : '';   // up and down is the page's
+            frame.style.height = (phone ? Math.max(least, free) : Math.max(window.innerHeight < 560 ? 300 : 460, room)) + 'px';
             const r = $('crmHubDraw').getBoundingClientRect(); if (r.width < 10) return;
-            W = r.width; H = r.height; dpr = Math.min(2, window.devicePixelRatio || 1); canvas.width = W * dpr; canvas.height = H * dpr; LX = W < 700 ? 112 : 176;
+            W = r.width; H = r.height; dpr = Math.min(2, window.devicePixelRatio || 1); canvas.width = W * dpr; canvas.height = H * dpr; CH = phone && H < 300 ? 92 : HUB_CHART; LX = phone && !one ? 0 : W < 700 ? 112 : 176;   // the new phone writes a name over its bar, so both have the whole width
             if (view === 'paths') layout(); render();
         }
         const watch = new ResizeObserver(size), themeWatch = new MutationObserver(() => { colours = {}; draw(); });
         themeWatch.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
         _hubLive = { stop, watch, themeWatch };
         chrome(); size(); watch.observe($('crmHubDraw')); on(window, 'resize', size);
-        if (view === 'paths') { if (K.lead) person(K.lead); else if (K.group) people(); }
-        else if (!one && K.month != null) month(K.month);   // back from one of the clients on the list
+        if (view === 'paths') { if (K.lead) person(K.lead); else if (K.group) again(people); }
+        else if (!one && K.month != null) again(() => month(K.month));   // back from one of the clients on the list
         if (document.fonts && document.fonts.ready) document.fonts.ready.then(draw);
     }
     const HUB_FOCUS = {

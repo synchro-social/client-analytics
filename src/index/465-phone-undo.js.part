@@ -1,0 +1,82 @@
+import { CALENDAR_CARD_WRITE_EF_URL, _calClientKeepaliveFetch, _calNormStatus, _calReadFreshCardStamp, _calUpsertFetch, _calUpsertHeaders, _writeUiGatewayPost, _writeUiIntentId, _writeUiNativeId, _writeUiTeam, _writeUiTrackSave, computeOverallStatus } from './120-calendar-flags-write-repair.js';
+import { _calLinearUrlFor, calClientSlug, calState } from './130-calendar-model-cache.js';
+import { _calMarkLocalStatus } from './150-calendar-hydration-import.js';
+import { _calReviewState } from './180-calendar-native-post-media.js';
+import { _calCrqEntry } from './185-client-review-queue.js';
+import { svTrialRouted } from './189-trial-reels-card.js';
+import { _isClientLink } from './260-production-refresh-boot.js';
+import { svpParts, svpPost } from './410-phone-base.js';
+    /* THE NEW PHONE INTERFACE: a client takes back an approval of theirs, for ten minutes (the owner, 27 Dec 2026).
+       The server decides (supabase/functions/_shared/client-take-back.mjs): its own clock, its own history. Here only: when
+       it is worth offering, the one request, and what the card looks like after it. Nothing is changed on screen before the
+       server has said yes, and nothing is kept to be sent later: a late undo would land on a post that has moved on. */
+    const SVP_UNDO_MS = 570000;        // half a minute less than the server gives, so what is offered is also granted
+    const _svpUndo = new Map();        // card id|part|approval -> its request: tried again it is the same one
+    const _svpUndoing = new Set();
+    const svpUndoMark = part => 'client_' + part + '_approved_at';
+    const svpUndoIs = (p, part, word) => _calNormStatus(p?.[part + '_status']) === word;
+
+    function svpUndoOn(p, part) {
+        if (!_isClientLink || !p || !svpUndoIs(p, part, 'Approved') || svTrialRouted(p)) return false;
+        const age = Date.now() - Date.parse(p[svpUndoMark(part)] || ''), K = p.id + '|' + part, word = String(p.status).toLowerCase();
+        return age > -60000 && age < SVP_UNDO_MS && !p.posted_at && !['archived', 'posted', 'scheduled'].includes(word)
+            && !svpParts(p).some(c => ['Posted', 'Scheduled'].includes(_calNormStatus(p[c + '_status'] || '')))
+            && (part === 'caption' || part === 'title' || !!_writeUiNativeId(p, part))
+            && !_calReviewState.saving[K] && !_calCrqEntry(p.id, part) && !_svpUndoing.has(K);        // not before the approval itself is there
+    }
+
+    /* 'done', 'late' (the server says no: the team has gone on, or the ten minutes are over) or 'lost' (no answer). */
+    async function svpUndo(pid, part) {
+        const p = svpPost(pid), K = pid + '|' + part, client = calState.client, slug = calClientSlug(client);
+        if (!p || _svpUndoing.has(K)) return '';
+        const mark = svpUndoMark(part), at = K + '|' + p[mark];
+        if (!_svpUndo.has(at)) _svpUndo.set(at, { at: new Date().toISOString(), id: _writeUiIntentId('calendar', 'status', [pid, part, 'take_back', p[mark]]) });
+        const ask = _svpUndo.get(at), text = part === 'caption' || part === 'title';
+        // What the card holds now, by the server: after an answer that never came.
+        const there = async () => { const row = await _calReadFreshCardStamp(slug, pid, ['status', part + '_status', mark]); return row && svpUndoIs(row, part, 'Client Approval') ? row : null; };
+        const was = Object.assign({}, p);
+        _svpUndoing.add(K);
+        try {
+            let row = null;
+            try { row = text ? await svpUndoText(slug, p, part, mark) : await svpUndoWork(p, part, ask) || {}; }
+            catch (e) {
+                row = await there();
+                if (!row) return e?.status >= 400 && e.status < 500 && ![408, 425, 429].includes(e.status) ? 'late' : 'lost';
+            }
+            const now = calState.client === client && svpPost(pid);
+            if (now) {
+                Object.assign(now, { [part + '_status']: 'Client Approval', [mark]: '' }, row.updated_at && { updated_at: row.updated_at });
+                now.status = text && row.status ? row.status : computeOverallStatus(now);
+                _calMarkLocalStatus(pid, part);
+            }
+            // The work item has moved its card's status by itself; the mark and the card's own status are the card's.
+            if (!text) svpUndoTidy(slug, pid, part, mark, was);
+            _svpUndo.delete(at);
+            return 'done';
+        } finally { _svpUndoing.delete(K); }
+    }
+    const svpUndoWork = (p, part, ask) => _writeUiGatewayPost({ surface: 'calendar', operation: 'status', team: _writeUiTeam(part), issue: _calLinearUrlFor(p, part),
+        nativeId: _writeUiNativeId(p, part), status: 'client_approval', expectedStatus: 'approved', sourceEditedAt: ask.at, requestId: ask.id }).then(() => null);
+    // Nothing but the undo itself rides in it: the server refuses anything more.
+    async function svpUndoText(slug, p, part, mark) {
+        const send = () => _calClientKeepaliveFetch(CALENDAR_CARD_WRITE_EF_URL, { method: 'POST', headers: _calUpsertHeaders('ui', CALENDAR_CARD_WRITE_EF_URL),
+            body: JSON.stringify({ client: slug, take_back: part, post: { id: p.id, [part + '_status']: 'Client Approval', [mark]: '' }, comments_base_at: '' }) });
+        const resp = await _writeUiTrackSave('calendar', 'client_take_back', { client_slug: slug, id: String(p.id) }, send, { requireOk: true }), json = await resp.json().catch(() => null);
+        if (!resp.ok || !json?.ok) throw Object.assign(new Error(json?.error || 'HTTP ' + resp.status), { status: resp.ok ? 409 : resp.status });
+        return json.post || {};
+    }
+    /* Left undone it harms nothing: a mark counts only beside "Approved", and the next save of the card sets its status.
+       The server's own row is read first, and the save carries its time: approved again or planned meanwhile, on any phone,
+       is seen here or refused there (calendar-upsert's guard), never written over. */
+    async function svpUndoTidy(slug, pid, part, mark, was) {
+        for (const wait of [0, 1500, 6000]) {
+            if (wait) await new Promise(done => setTimeout(done, wait));
+            if (wait && !svpUndoIs(svpPost(pid), part, 'Client Approval')) return;        // answered again meanwhile: that answer brings its own
+            const row = await _calReadFreshCardStamp(slug, pid, ['status', 'video_status', 'graphic_status', 'caption_status', 'title_status', mark]);
+            if (!row?.updated_at || svpUndoIs(row, part, 'Approved') && row[mark] === was[mark]) continue;      // not read, or its work item has not moved the card yet
+            if (!svpUndoIs(row, part, 'Client Approval') || /^(scheduled|posted|archived)$/i.test(row.status || '')) return;
+            const post = { id: pid, [mark]: '', status: computeOverallStatus(Object.assign({}, was, row)) };
+            try { const resp = await _calUpsertFetch(slug, { client: slug, post, comments_base_at: row.updated_at }, 'ui'); if (resp.ok && (await resp.json()).ok) return; } catch (e) {}
+        }
+    }
+export { svpUndo, svpUndoOn };

@@ -123,14 +123,14 @@ import { _svSkel } from './133-core-loading-skeletons.js';
         const intro = form.querySelector('.staff-auth-intro');
         if (intro) intro.textContent = only ? 'From now on you sign in with your own work account, not the role key.' : 'Use your work Google account.';
         form.querySelector('.staff-auth-fields').insertAdjacentHTML('beforebegin', '<div class="staff-auth-google"><div class="staff-auth-google-btn" id="staffGoogleButton" data-no-tip>' + _svSkel('staff-auth-google-skel') + '</div>'
-            + (only ? '' : '<button class="staff-auth-other" type="button" id="staffGoogleOther">Use a role key or an emergency code</button>') + '</div>');
+            + (only ? '' : '<button class="staff-auth-other" type="button" id="staffGoogleOther">' + (globalThis.svPhoneNew?.() ? 'Use a role key or a code' : 'Use a role key or an emergency code') + '</button>') + '</div>');
         const place = form.querySelector('#staffGoogleButton'), other = form.querySelector('#staffGoogleOther');
         const showKeys = () => {
             form.classList.add('is-keys');
             if (other) other.hidden = true;
-            if (intro) intro.textContent = 'Use Google, choose your name and enter your role key, or enter an emergency code on its own.';
+            if (intro) intro.textContent = globalThis.svPhoneNew?.() ? 'Choose your name and enter your role key. An emergency code works on its own.' : 'Use Google, choose your name and enter your role key, or enter an emergency code on its own.';
         };
-        if (other) other.onclick = () => { showKeys(); form.querySelector('#staffIdentityMemberBtn').focus(); };
+        if (other) other.onclick = () => { if (globalThis.svPhoneNew?.()) say(''); showKeys(); form.querySelector('#staffIdentityMemberBtn').focus(); };
         svGoogleReferrer(true);
         try {
             const api = await _svGoogleLoad();
@@ -185,7 +185,7 @@ import { _svSkel } from './133-core-loading-skeletons.js';
     // ---- Emergency codes (admins) ----
     const _svCodes = { people: null, list: null, fresh: null, error: '', busy: false };
     const _svCodesOverlay = () => document.getElementById('staffCodesOverlay');
-    const _svCodeDay = at => new Date(at).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+    const _svCodeDay = at => globalThis.svPhoneDay?.(new Date(at)) || new Date(at).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
     function svCodesClose() {
         const overlay = _svCodesOverlay();
         if (!overlay) return;
@@ -227,7 +227,7 @@ import { _svSkel } from './133-core-loading-skeletons.js';
         _svCodes.error = '';
         _svCodesPaint();
         try { return await _svSignInAsk(body, identity && identity.key); }
-        catch (e) { _svCodes.error = e.message; return null; }
+        catch (e) { _svCodes.error = window.svpNoNet?.(e) || e.message; return null; }
         finally { _svCodes.busy = false; }
     }
     async function _svCodesRead() {

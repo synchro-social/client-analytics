@@ -1,0 +1,160 @@
+        /* THE NEW PHONE INTERFACE: menu, clients, search, more places, settings (450), a post's More sheet (432). */
+        html.sv-phone-new {
+            --svp-face-s: 42%;
+            --svp-face-bg: 86%;
+            --svp-face-ink: 26%;
+            --svp-menubg: #ffffff;
+            --svp-here: rgba(15,16,19,.065);
+            --svp-veil: rgba(15,16,19,.16);
+        }
+        html.sv-phone-new[data-theme="dark"] {
+            --svp-face-s: 24%;
+            --svp-face-bg: 27%;
+            --svp-face-ink: 90%;
+            --svp-menubg: #131318;
+            --svp-here: rgba(255,255,255,.12);
+            --svp-veil: rgba(0,0,0,.34);
+        }
+        /* Two windows of the app that open from here: they live under this interface, in the old page (180, 186). */
+        html.sv-phone-new #arxOverlay { z-index: 950; }
+        html.sv-phone-new #calPromptOverlay.open { z-index: 950; visibility: visible; }
+
+        /* ---- the menu ---- */
+        #svp .svp-menu { position: absolute; z-index: 13; left: 0; top: 0; bottom: 0; background: var(--svp-menubg); pointer-events: auto; will-change: transform; touch-action: pan-y; }
+        /* The page beside it: dimmed, with round corners cut by the menu's own colour. */
+        #svp .svp-mscrim { z-index: 12; right: 0; border-radius: 40px 0 0 40px; background: var(--svp-veil); box-shadow: 0 0 0 44px var(--svp-menubg), inset 1px 0 0 var(--svp-barline); touch-action: pan-y; will-change: transform; }
+        #svp .svp-mbox { touch-action: pan-y; height: 100%; overflow-y: auto; overscroll-behavior: none; scrollbar-width: none; display: flex; flex-direction: column; padding: calc(34px + env(safe-area-inset-top, 0px)) 12px calc(18px + env(safe-area-inset-bottom, 0px)); }
+        #svp .svp-mbox::-webkit-scrollbar { display: none; }
+        #svp .svp-mbox > * { flex: none; }
+        #svp .svp-mface { position: relative; width: 80px; height: 80px; margin-left: 11px; border-radius: 50%; overflow: hidden; display: grid; place-items: center; background: var(--svp-second); font-size: 32px; font-weight: 800; }
+        #svp .svp-mface img, #svp .svp-face img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+        #svp .svp-me img { position: absolute; left: 3px; top: 3px; width: 38px; height: 38px; border-radius: 50%; object-fit: cover; }
+        #svp .svp-mname { padding: 10px 12px 0; font-size: 26px; line-height: 1.2; font-weight: 800; letter-spacing: -.02em; overflow-wrap: anywhere; }
+        #svp .svp-menu h3 { padding: 24px 12px 8px; font-size: 17px; font-weight: 600; color: var(--svp-soft); }
+        #svp .svp-face { position: relative; flex: none; width: 46px; height: 46px; border-radius: 50%; overflow: hidden; display: grid; place-items: center; background: hsl(var(--h) var(--svp-face-s) var(--svp-face-bg)); color: hsl(var(--h) var(--svp-face-s) var(--svp-face-ink)); font-size: 16px; font-weight: 700; letter-spacing: 0; }
+        #svp .svp-crow { display: flex; align-items: center; gap: 15px; width: 100%; min-height: 60px; padding: 5px 12px; border-radius: var(--svp-r); font-size: 20px; font-weight: 700; letter-spacing: -.01em; }
+        #svp .svp-crow > span:nth-of-type(2) { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; line-height: 1.2; overflow-wrap: anywhere; }
+        #svp .svp-crow:active { background: var(--svp-press); }
+        #svp .svp-un { flex: none; width: 9px; height: 9px; margin-left: auto; border-radius: 50%; background: var(--svp-dot); }
+        #svp .svp-mcur { display: flex; border-radius: var(--svp-r); background: var(--svp-here); }
+        #svp .svp-mcur > .svp-crow { flex: 1; padding-right: 0; }
+        #svp .svp-mcur > button:last-child { flex: none; width: 48px; display: grid; place-items: center; color: var(--svp-soft); }
+        #svp .svp-menu .svp-crow[aria-current]:not(.svp-mcur > *) { background: var(--svp-here); }
+        #svp .svp-mrow { display: flex; align-items: center; gap: 18px; width: 100%; min-height: 50px; padding: 0 12px 0 16px; border-radius: var(--svp-r); font-size: 20px; font-weight: 700; letter-spacing: -.01em; }
+        #svp .svp-mrow:active { background: var(--svp-press); }
+        #svp .svp-mrow.is-soft { min-height: 54px; font-weight: 600; font-size: 19px; color: var(--svp-soft); }
+        #svp .svp-mplaces { margin-top: auto; padding-top: 14px; }
+        #svp .svp-pulling .svp-scroll, #svp.svp-pulling .svp-scroll { overflow-y: hidden; }
+        #svp .svp-calsheet { position: relative; }
+        /* The left edge (450): a thin clear piece over everything that hears the finger first. Wide while something it let go still slides, so that can be caught. */
+        html.sv-phone-new #svpRim:not([hidden]) { position: fixed; z-index: 901; left: 0; top: 0; bottom: 0; width: 20px; touch-action: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+        html.sv-phone-new #svpRim.is-wide { width: 100%; }
+        html.sv-phone-new.boot-gate #svpRim { visibility: hidden; }
+        #svp > .is-pulled { box-shadow: 0 0 0 1px var(--svp-barline), 0 0 34px var(--svp-shadow); will-change: transform; }
+        #svp.is-still .svp-panel { transition: none; }
+
+        /* ---- the client list, search ---- */
+        #svp .svp-tall { max-height: calc(100% - 60px - env(safe-area-inset-top, 0px)); padding-bottom: 0; overflow: hidden; }
+        #svp .svp-find { flex: none; display: flex; align-items: center; gap: 11px; height: 46px; margin: 2px var(--svp-side) 8px; padding: 0 14px; border-radius: var(--svp-r); background: var(--svp-second); color: var(--svp-soft); }
+        #svp .svp-find input { flex: 1; height: 46px; line-height: 24px; }
+        #svp .svp-clist { flex: 1; padding: 0 6px 22px; }
+        #svp .svp-whose { flex: 1; }
+        #svp .svp-whose h2 { margin: 0; padding: 26px var(--svp-side) 10px; font-size: 26px; font-weight: 750; letter-spacing: -.02em; line-height: 1.15; }
+        #svp .svp-crow.is-soft { color: var(--svp-soft); }
+        #svp .svp-crow.is-soft > svg { width: 40px; height: 24px; flex: none; }
+        #svp .svp-clist h3, #svp .svp-found h3 { padding: 16px 12px 4px; font-size: 15px; font-weight: 600; color: var(--svp-soft); }
+        #svp .svp-clist h3:first-child, #svp .svp-found h3:first-child { padding-top: 6px; }
+        #svp .svp-crow.is-s { min-height: 56px; font-size: 18px; font-weight: 600; }
+        #svp .svp-crow.is-s .svp-face { width: 40px; height: 40px; font-size: 14px; }
+        #svp .svp-crow.is-s[aria-current] { background: var(--svp-here); font-weight: 700; }
+        #svp .svp-search .svp-find { margin: calc(8px + env(safe-area-inset-top, 0px)) 14px 8px 70px; }
+        #svp .svp-search .svp-ph { position: absolute; left: 0; top: 0; width: 70px; min-height: 0; padding: 0; z-index: 2; }
+        #svp .svp-search .svp-rb { top: calc(9px + env(safe-area-inset-top, 0px)); }
+        #svp .svp-found { padding: 4px 6px 40px; }
+        #svp .svp-hints { display: flex; flex-wrap: wrap; gap: 2px 14px; padding: 4px 12px; }
+        #svp .svp-hints button { min-height: 44px; display: flex; align-items: center; gap: 7px; }
+        #svp .svp-hints .svp-tag { font-size: 15px; }
+        #svp .svp-hints em { font-style: normal; font-size: 15px; color: var(--svp-soft); }
+        #svp .svp-hit { display: flex; align-items: center; gap: 14px; width: 100%; padding: 8px 12px; border-radius: var(--svp-r); }
+        #svp .svp-hit:active { background: var(--svp-press); }
+        #svp .svp-hit > .svp-pic { flex: none; width: 48px; height: 64px; border-radius: var(--svp-r2); }
+        #svp .svp-hit > .is-sign { display: grid; place-items: center; background: var(--svp-card); color: var(--svp-soft); }
+        #svp .svp-hit > span:nth-child(2) { flex: 1; }
+        #svp .svp-hit b { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; font-size: 17px; line-height: 1.25; font-weight: 700; overflow-wrap: anywhere; }
+        #svp .svp-hit small { display: flex; flex-wrap: wrap; align-items: center; gap: 3px 9px; margin-top: 5px; font-size: 14px; color: var(--svp-soft); white-space: nowrap; }
+        #svp .svp-hit q { display: block; quotes: none; font-size: 14px; color: var(--svp-soft); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        #svp .svp-hit .svp-tag { font-size: 13px; }
+        #svp .svp-wait { display: grid; gap: 12px; padding: 12px; }
+        #svp .svp-wait .svp-skel { height: 64px; }
+
+        /* ---- more places, settings ---- */
+        #svp .svp-row > span { overflow: hidden; text-overflow: ellipsis; }
+        #svp .svp-row > span:not(:last-child) { flex: 1 0 auto; max-width: 78%; white-space: nowrap; }
+        #svp .svp-row > span:not(:last-child):has(+ i) { flex-shrink: 1; }      /* a long name gives way, the arrow stays in sight */
+        #svp a.svp-row, #svp .svp-tiles a { color: inherit; text-decoration: none; }
+        #svp .svp-row > em { flex: 0 99 auto; margin-left: auto; font-size: 15px; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+        #svp .svp-places .svp-scroll { padding: 4px 0 30px; }
+        #svp .svp-places h3 { padding: 22px var(--svp-side) 8px; font-size: 15px; font-weight: 600; color: var(--svp-soft); }
+        #svp .svp-places h3:first-child { padding-top: 10px; }
+        #svp .svp-three { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; padding: 0 var(--svp-side); }
+        #svp .svp-three.is-2 { grid-template-columns: 1fr 1fr; }
+        #svp .svp-three button { height: 50px; border-radius: var(--svp-r); text-align: center; font-weight: 600; background: var(--svp-second); }
+        #svp .svp-three [aria-checked=true] { background: var(--svp-main); color: var(--svp-onmain); font-weight: 700; }
+
+        /* ---- a post's More sheet, its history ---- */
+        #svp .svp-hist .svh-empty { min-height: 60%; display: grid; place-content: center; justify-items: center; padding: 24px 34px; font-size: 21px; line-height: 1.25; font-weight: 800; letter-spacing: -.01em; color: var(--svp-ink); }
+        #svp .svp-tiles { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; padding: 0 12px 10px; }
+        #svp .svp-tiles > * { display: grid; justify-items: center; align-content: center; gap: 8px; min-height: 68px; border-radius: var(--svp-r); text-align: center; font-size: 14px; font-weight: 600; }
+        #svp .svp-tiles > :active { background: var(--svp-press); }
+        #svp .svp-moresheet .svp-row { min-height: 48px; }
+        #svp .svp-sheet .svp-row.is-off { color: var(--svp-soft); }
+        #svp .svp-colors:active { background: none !important; }
+        #svp .svp-colors { gap: 0; }
+        #svp .svp-colors > span { margin: 0 0 0 14px; }
+        #svp .svp-colors button { position: relative; flex: none; width: 44px; height: 44px; }
+        #svp .svp-colors button:last-child { margin-right: -10px; }      /* the dot ends where the other rows end */
+        #svp .svp-colors button::before { content: ''; position: absolute; inset: 10px; border-radius: 50%; background: var(--c, none); }
+        #svp .svp-colors button[data-color=""]::before { box-shadow: inset 0 0 0 2px var(--svp-soft); }
+        #svp .svp-colors [aria-checked=true]::after { content: ''; position: absolute; inset: 5px; border-radius: 50%; box-shadow: inset 0 0 0 2px var(--svp-ink); }
+        #svp .svp-ask .svp-why { font-size: 15px; }
+        #svp .svp-hist .svh-body { padding: 0 var(--svp-side) 30px; }
+        #svp .svp-hist .svh-day { margin: 20px 0 4px; font-size: 15px; font-weight: 600; color: var(--svp-soft); }
+        #svp .svp-hist .svh-e { grid-template-columns: 34px minmax(0, 1fr) auto; column-gap: 12px; padding: 10px 0; font-size: 16px; }
+        #svp .svp-hist .svh-av { width: 34px; height: 34px; border-radius: 50%; font-size: 13px; }
+        #svp .svp-hist .svh-d { padding-top: 5px; }
+        #svp .svp-hist .svh-t { padding-top: 7px; font-size: 13px; color: var(--svp-soft); }
+        #svp .svp-hist .svh-w, #svp .svp-hist .svh-end { color: var(--svp-soft); font-size: 15px; }
+        #svp .svp-hist .svh-st { padding: 2px 8px 3px; border-radius: 8px; font-size: 14px; font-weight: 600; white-space: normal; }
+        #svp .svp-hist .svh-q { margin-top: 8px; padding: 10px 13px; border-radius: var(--svp-r); background: var(--svp-card); font-size: 15px; }
+        #svp .svp-hist .svh-lk { min-height: 44px; font-size: 15px; color: var(--svp-ink); white-space: normal; }
+        #svp .svp-hist .svh-again { width: auto; min-width: 150px; min-height: 52px; margin-top: 16px; border: 0; border-radius: var(--svp-r); text-align: center; background: var(--svp-main); color: var(--svp-onmain); font-size: 17px; }
+
+        /* ---- Notify the client: the app's own window (160), here a sheet from the bottom like the others ---- */
+        html.sv-phone-new body .notify-client-dialog { inset: auto 8px calc(8px + env(safe-area-inset-bottom, 0px)); box-sizing: border-box; width: auto; max-width: 480px; max-height: calc(100dvh - 72px); margin: 0 auto; padding: 26px var(--svp-side) 20px; border: 0; border-radius: 30px; background: var(--svp-lift); color: var(--svp-ink); font-size: 16px; box-shadow: 0 10px 40px var(--svp-shadow), inset 0 0 0 1px var(--svp-barline); animation: svp-nc .32s cubic-bezier(.2, .8, .2, 1); }
+        html.sv-phone-new body .notify-client-dialog::backdrop { background: var(--svp-scrim); }
+        @keyframes svp-nc { from { transform: translateY(40%); opacity: 0; } }
+        @media (prefers-reduced-motion: reduce) { html.sv-phone-new body .notify-client-dialog { animation: none; } }
+        html.sv-phone-new body .notify-client-dialog h2 { margin-bottom: 14px; font-size: 27px; letter-spacing: -.02em; line-height: 1.2; }
+        html.sv-phone-new body .notify-client-dialog .nc-msg { padding: 14px 16px; border: 0; border-radius: 16px; background: var(--svp-card); }
+        html.sv-phone-new body .notify-client-dialog :is(.nc-card, .nc-msg-items, .nc-msg-line, .nc-msg-link) { font-size: 16px; }
+        html.sv-phone-new body .notify-client-dialog .nc-card input { width: 22px; height: 22px; accent-color: var(--svp-main); }
+        html.sv-phone-new body .notify-client-dialog :is(.nc-msg-link, .nc-msg-mention) { color: var(--svp-ink); }
+        html.sv-phone-new body .notify-client-dialog :is(.nc-card-w, .nc-note, .nc-last, .nc-tag) { font-size: 15px; color: var(--svp-soft); }
+        html.sv-phone-new body .notify-client-dialog .nc-tag b { color: var(--svp-ink); }
+        html.sv-phone-new body .notify-client-dialog :is(.nc-warn, .nc-alert) { padding: 0; background: none; font-size: 15px; color: var(--svp-ink); }
+        html.sv-phone-new body .notify-client-dialog :is(.nc-alert, .nc-card.late .nc-card-w) { color: var(--svp-bad); }
+        html.sv-phone-new body .notify-client-dialog .nc-actions { gap: 10px; margin-top: 20px; }
+        html.sv-phone-new body .notify-client-dialog .nc-actions button { min-height: 52px; border: 0; border-radius: var(--svp-r); background: var(--svp-second); color: var(--svp-ink); font-size: 17px; }
+        html.sv-phone-new body .notify-client-dialog .nc-actions .nc-send { background: var(--svp-main); color: var(--svp-onmain); }
+        @media (max-height: 700px) {
+            #svp .svp-mbox { padding-top: calc(18px + env(safe-area-inset-top, 0px)); }
+            #svp .svp-mface { width: 56px; height: 56px; font-size: 23px; }
+            #svp .svp-mname { padding-top: 6px; font-size: 22px; }
+            #svp .svp-menu h3 { padding: 14px 12px 4px; font-size: 15px; }
+            #svp .svp-menu .svp-crow { min-height: 52px; font-size: 18px; }
+            #svp .svp-menu .svp-face { width: 40px; height: 40px; font-size: 14px; }
+            #svp .svp-mrow { min-height: 46px; font-size: 18px; }
+            #svp .svp-mrow.is-soft { min-height: 48px; font-size: 17px; }
+        }
+        @media (max-height: 600px) { #svp .svp-tiles > * { min-height: 62px; } #svp .svp-moresheet .svp-row { min-height: 48px; } }
+        @media (max-width: 350px) { #svp .svp-colors > svg { display: none; } #svp .svp-colors > span { margin: 0; } #svp .svp-moresheet .svp-row > em { font-size: 14px; } #svp .svp-menu .svp-crow { gap: 10px; font-size: 17px; } #svp .svp-mcur > button:last-child { width: 44px; } #svp .svp-tiles { grid-auto-columns: auto; justify-content: space-between; padding: 0 var(--svp-side) 8px; } #svp .svp-tiles > * { font-size: 13px; white-space: nowrap; } #svp .svp-sheet .svp-three button { font-size: 14px; } }

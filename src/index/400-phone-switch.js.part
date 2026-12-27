@@ -1,0 +1,70 @@
+import { svArea, svAreaApi } from './040-shared-briefs.js';
+import { currentNav } from './065-core-nav-intake-state.js';
+import { navTo } from './092-core-submit-form-navigation.js';
+import { CAL_SUPABASE_ANON_KEY, CAL_SUPABASE_URL } from './100-onboarding-staff-controls.js';
+import { svPhoneUiListed } from './188-review-stage-switch.js';
+import { _isClientLink, _syncviewClientEntryCapability } from './260-production-refresh-boot.js';
+    /* THE NEW PHONE INTERFACE (session Phone Redesign, 2026-12-24), part 1: its switch, always loaded, so it stays tiny.
+       002 decides before the first paint from what this browser remembers; here the answer of the live switch
+       phone_ui_v1 is kept for the next opening. The screens are the lazy area "phone" (410 to 480): a computer never fetches
+       them. Older parts send window.svpTell (002) or ask with `?.` for one of ours, and work without them. */
+    let _svpArea = null;
+    function _svpListed() {
+        const cap = _syncviewClientEntryCapability;
+        const on = svPhoneUiListed(cap && cap.verified ? cap.slug : '');
+        if (on === null) return;
+        window.svPhoneNewListed(on);
+    }
+    function _svpSwitch(changed) {
+        // Off before the new screens were here: the page under them was not drawn (002), so it is now.
+        if (!window.svPhoneNew?.()) { if (_svpArea) _svpArea.stop(); else if (changed && !_isClientLink && document.getElementById('content')?.childElementCount) navTo(currentNav, false); return; }
+        window.svpFrame();
+        svArea('phone').then(area => { _svpArea = area; if (window.svPhoneNew()) area.start(); },
+            () => { if (!_svpArea) window.svpEarly.lost(self.__svLoad?.lazy?.phone || '', _svpSwitch); });       // 030: says it, and asks again by itself
+    }
+    /* A client's private link: the new screens draw the calendar only. "This link isn't valid", "Try again" and any other
+       page of a link are the app's own, and nothing may lie over them. */
+    function _svpLink() {
+        const cap = _syncviewClientEntryCapability, off = !!document.querySelector('#content > :is([data-client-entry-state], [data-client-extras-state=error])') || !!cap && cap.view !== 'calendar';
+        document.documentElement.classList.toggle('svp-off', off);
+        if (window.svPhoneNew()) document.documentElement.classList.toggle('svp-own', !off);
+        window.svpTell('link', off);
+    }
+    /* The onboarding form on a phone, one question at a time (485, fetched here). Its own word in the same switch, "form":
+       true, because who fills it in is on no list yet; and for who chose the new interface in this browser (002). The
+       answer is kept for the next opening. Nobody who has begun on the long page gets another one under their hands. */
+    let _svpFormOn = null;
+    function svPhoneForm() {
+        const KEY = 'sv-phone-form', form = document.getElementById('obForm'), kept = k => { try { return localStorage.getItem(k); } catch (e) { return null; } };
+        const mq = window.matchMedia?.('(max-width: 767px)');
+        if (!form || !mq) return;
+        let begun = false;
+        for (const on of ['input', 'click']) form.addEventListener(on, e => { if (e.isTrusted) begun = true; }, { once: true });
+        const draw = first => {
+            if (!_svpFormOn || !document.getElementById('obForm')) return;
+            if (!mq.matches) { svAreaApi('form')?.stop(); return; }
+            svArea('form').then(area => { if (mq.matches && !(first && (begun || window.scrollY > 60))) area.start(); }, () => {});   // not fetched: the long page is there
+        };
+        if (_svpFormOn === null) mq.addEventListener('change', () => draw(false));
+        _svpFormOn = kept('sv-phone-ui') === 'new' || kept(KEY) === '1';
+        draw(true);
+        if (!mq.matches || kept('sv-phone-ui')) return;
+        fetch(CAL_SUPABASE_URL + '/rest/v1/syncview_runtime_flags?select=value&key=eq.phone_ui_v1&limit=1', { headers: { apikey: CAL_SUPABASE_ANON_KEY } }).then(r => (r.ok ? r.json() : null)).then(rows => {
+            if (!Array.isArray(rows)) return;
+            const on = rows[0]?.value?.form === true, was = _svpFormOn;
+            try { if (on) localStorage.setItem(KEY, '1'); else localStorage.removeItem(KEY); } catch (e) {}
+            if (on && !was) { _svpFormOn = true; draw(true); }
+        }).catch(() => {});
+    }
+    // The form can be drawn before this file has run (100 comes earlier): then it is started from here.
+    window.svPhoneForm = svPhoneForm;
+    if (document.getElementById('obForm')) svPhoneForm();
+    if (window.svPhoneNew) {
+        if (_isClientLink && document.getElementById('content')) new MutationObserver(_svpLink).observe(document.getElementById('content'), { childList: true });
+        window.addEventListener('sv-phone-new', _svpSwitch);
+        window.addEventListener('sv-review-stage-switch', _svpListed);
+        new MutationObserver(_svpListed).observe(document.documentElement, { attributes: true, attributeFilter: ['data-staff-role', 'data-sv-page'] });
+        _svpListed();
+        _svpSwitch();
+        if (_isClientLink) _svpLink();   // the link may have been refused before this ran
+    }

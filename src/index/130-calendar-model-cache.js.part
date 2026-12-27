@@ -820,7 +820,7 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         const value = CAL_COLORS.includes(color) ? color : '';
         const ids = Array.from(calState.selected).filter(id => id && !_calIsBlankId(id));
         if (!ids.length) return;
-        const before = new Map(ids.map(id => [id, calState.posts.find(p => p.id === id)?.color || '']));
+        const slug = calClientSlug(calState.client), before = new Map(ids.map(id => [id, calState.posts.find(p => p.id === id)?.color || '']));
         // Selection captured — drop out of select mode so the blue overlays and
         // the swatch bar clear, then repaint with the new dots in place.
         calState.selectMode = false;
@@ -831,7 +831,11 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         if (!await _calSaveColors(new Map(ids.map(id => [id, value])))) return;
         const n = ids.length + (ids.length === 1 ? ' post' : ' posts');
         showToast(value ? n + (ids.length === 1 ? ' is' : ' are') + ' now ' + value : 'Color taken off ' + n,
-            { actionLabel: 'Undo', onAction: () => _calSaveColors(before) });
+            { actionLabel: 'Undo', onAction: () => {
+                // In the new phone interface also while another client is open (413).
+                const stage = p => { if ((p.color || '') !== value) return false; svTypedKeep('cal', slug, p.id, 'color', p.color, before.get(p.id)); (_calPendingEdits[p.id] ||= {}).color = p.color = before.get(p.id); return true; };
+                if (!globalThis.svpTell?.('undo', { slug, ids, stage, sets: ids.map(id => ({ set: { color: value }, was: { color: before.get(id) } })) })) _calSaveColors(before);
+            } });
     }
     // Puts each card's colour on the page, then saves it. Says so itself when some were not saved, and returns false.
     async function _calSaveColors(colors) {
@@ -1166,6 +1170,7 @@ import { _isClientLink } from './260-production-refresh-boot.js';
                     const resp = await _calUpsertFetch(_saveSlug, { client: _saveSlug, post: wirePost, comments_base_at: '' });
                     const j = await resp.json();
                     if (!j || !j.ok) throw new Error((j && j.error) || ('HTTP ' + resp.status));
+                    calState._settingsUnsaved = false;
                     return true;
                 } catch (e) {
                     /* n8n exit, PR 2: the shared save guard refused this write
@@ -1183,6 +1188,7 @@ import { _isClientLink } from './260-production-refresh-boot.js';
                     // without surfacing a scary modal.
                     console.warn('[Calendar] settings backend sync failed after 3 attempts; local value will reconcile to the backend once the trust window lapses', e);
                     _writeUiRecordSaveFailure('calendar', 'calendar_settings_save', e, null, { client_slug: _saveSlug });
+                    calState._settingsUnsaved = true;      // said by the new phone interface (434)
                     return true;
                 }
             }
@@ -1458,8 +1464,9 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         const wroteFields = new Set(Array.isArray(rsf.fields) ? rsf.fields : []);
         for (const f of Object.keys(fp)) {
             if (CAL_RECONCILE_SKIP_FIELDS.has(f) || f.charAt(0) === '_' || /_(tweaks|comments)$/.test(f)) continue;
-            if (wroteFields.has(f) || (pend && Object.prototype.hasOwnProperty.call(pend, f))) continue;
+            if (pend && Object.prototype.hasOwnProperty.call(pend, f)) continue;
             const sv = fp[f];
+            if (wroteFields.has(f) && !globalThis.svpTheirs?.(fp.id, f, sv)) continue;   // the new phone interface shows a teammate's day, link or platforms at once (413)
             if (sv !== null && typeof sv === 'object') continue;
             if (sv === undefined || sv === lp[f]) continue;
             if (!merged) merged = Object.assign({}, lp);
@@ -1471,7 +1478,10 @@ import { _isClientLink } from './260-production-refresh-boot.js';
             if (sv == null) continue;
             const wrote = rsf.wrote ? rsf.wrote[f] : undefined;
             const base = rsf.base ? rsf.base[f] : undefined;
-            if (sv !== wrote && sv !== base) {
+            // The new phone interface: a choice that is not in yet stays, and a teammate's shows at once, also when it is what was there before (413).
+            const phone = !!globalThis.svPhoneNew?.();
+            if (phone && pend && f in pend) continue;
+            if (sv !== wrote && sv !== base || phone && sv !== lp[f] && [sv, lp[f]].some(v => globalThis.svpTheirs(fp.id, f, v))) {
                 // Stale Linear round-trip guard (the "video reverts after a
                 // client approves it" bug). The Linear Status Sync writes back
                 // ONLY the matched sub-status (never a comment, never clearing
@@ -1518,7 +1528,7 @@ import { _isClientLink } from './260-production-refresh-boot.js';
            source of truth. Pure (besides the status normaliser). */
     function _calIsStaleLinearRegress(lp, fp, comp, rsf) {
         if (!lp || !fp || !rsf) return false;
-        if (comp !== 'video' && comp !== 'graphic') return false;
+        if (comp !== 'video' && comp !== 'graphic' || globalThis.svPhoneNew?.()) return false;   // the new phone interface knows a teammate's change from an echo (413)
         const f = comp + '_status';
         const sv = fp[f];
         if (sv == null) return false;
@@ -1583,7 +1593,7 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         req = _calFocusHow(req);
         _calFocusRequest = req;
         _calFocusRequestLoadFailed = false;
-        if (req && req.cardId) {
+        if (req && req.cardId && !globalThis.svPhoneNew?.()) {      // the new phone interface stays grey until that card is there (420)
             showToast('Opening linked card…', { duration: CAL_LOAD_TIMEOUT_MS + 1000 });
         }
     }
@@ -1625,7 +1635,7 @@ import { _isClientLink } from './260-production-refresh-boot.js';
      * _calSetFocusRequest, and the same reason: one assignment site. */
     function _calSetPendingDeepLink(v) {
         _calPendingDeepLink = v;
-        if (v && v.cardId) {
+        if (v && v.cardId && !globalThis.svPhoneNew?.()) {
             showToast('Opening linked card…', { duration: CAL_LOAD_TIMEOUT_MS + 1000 });
         }
     }
@@ -1725,5 +1735,4 @@ export {
   _calSetFocusRequestLoadFailed, _calSetPendingDeepLink, _calShiftMonthIso,
   _calShouldBumpThumbRevForGraphicStatus, _calSplitSettings, _calSyncCollabSwitch,
   _calSyncTitleReviewSwitch, _calSyncUrlCard, _calSyncUrlClient, _calThumbRev, calClientSlug,
-  calState
-};
+  calState, CAL_COLORS, CAL_COLOR_HEX, _calSetCardColor, CAL_PLATFORMS, _calAltCapPlatKey, _calApplyBulkColor, _calEnabledPlatforms, _calSetEnabledPlatforms, _calToggleCollabMode, _calTogglePostPlatform, _calToggleTitleReviewMode };

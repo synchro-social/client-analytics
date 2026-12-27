@@ -41,7 +41,7 @@
         window.svPhoneDate = function (value) {
             if (!phone || !phone.matches || document.documentElement.classList.contains('boot-client')) return '';
             const d = value instanceof Date ? value : new Date(/^\d{4}-\d{2}-\d{2}$/.test(String(value || '')) ? value + 'T12:00:00' : value);
-            return isNaN(d) ? '' : DAYS[d.getDay()] + ', ' + d.getDate() + ' ' + MONTHS[d.getMonth()] + ' ' + d.getFullYear();
+            return isNaN(d) ? '' : window.svPhoneDay?.(d, { weekday: 1 }) || DAYS[d.getDay()] + ', ' + d.getDate() + ' ' + MONTHS[d.getMonth()] + ' ' + d.getFullYear();
         };
         const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
@@ -246,7 +246,7 @@
                 watch.disconnect(); phone.removeEventListener('change', resize);
                 pop.hidden = true; badge.setAttribute('aria-expanded', 'false'); badge.classList.remove('is-open');
                 parent.insertBefore(pop, nextNode?.parentNode === parent ? nextNode : null); dialog.remove();
-                if (focus?.isConnected && focus.checkVisibility()) focus.focus();
+                if (focus?.isConnected && (focus.checkVisibility ? focus.checkVisibility() : focus.getClientRects().length)) focus.focus();
             }, { once: true });
             document.getElementById('svClientSearch')?.focus();
         };
@@ -363,14 +363,15 @@
         function shown(el) {
             // These are inline card affordances, not an open menu or modal.
             if (el.matches('.cal-review-video-overlay, .cal-card-select-overlay, .kasper-hero-poster-overlay')) return false;
-            if (!el.isConnected || el.closest('dialog:not([open]), [hidden]')) return false;
+            // #svp is the new phone interface: it keeps its own sheets and scrolling.
+            if (!el.isConnected || el.closest('dialog:not([open]), [hidden], #svp')) return false;
             const css = getComputedStyle(el);
             // Most "menu" class names are inline labels or closed surfaces.
             // Reject them before a geometry read can force a page-wide layout.
             if (css.pointerEvents === 'none' || css.display === 'none'
                 || !el.matches('dialog[open]') && !/^(fixed|absolute)$/.test(css.position)
                 || css.opacity === '0' && !el.matches('.open, .active, .is-open, dialog[open]')) return false;
-            if (!el.checkVisibility({ checkVisibilityCSS: true })) return false;
+            if (!(el.checkVisibility ? el.checkVisibility({ checkVisibilityCSS: true }) : el.getClientRects().length && css.visibility === 'visible')) return false;   // checkVisibility: not in Safari before 17.4
             const rect = el.getBoundingClientRect();
             return rect.width > 0 && rect.height > 0;
         }
@@ -447,6 +448,7 @@
             menu.prepend(head); legacyHeads.add(head);
         }
         function retryControls() {
+            for (const el of retries.keys()) if (!el.isConnected) retries.delete(el);
             document.querySelectorAll('#calStaleNotice, #sxrStaleNotice').forEach(el => {
                 if (retries.has(el)) return;
                 const attrs = ['role', 'tabindex', 'data-tip'].map(key => [key, el.getAttribute(key)]);
@@ -552,7 +554,7 @@
             // Follow its stable id so a disconnected old node cannot redirect
             // focus to the page's unrelated More button after native restore.
             const current = trigger?.isConnected ? trigger : trigger?.id ? document.getElementById(trigger.id) : null;
-            return current?.checkVisibility() ? current : null;
+            return current && (current.checkVisibility ? current.checkVisibility() : current.getClientRects().length) ? current : null;
         }
         function schedule(records) {
             // Field sizing and popup movement do not change card tools. Avoid
@@ -573,7 +575,8 @@
                 record.type === 'attributes' && record.target.matches('.cal-cap-toggle, .cal-cap-wrap, textarea')
                 || record.type === 'childList' && record.target.closest?.('.cal-cap-toggle')
                     && [...record.addedNodes, ...record.removedNodes].every(node => node.nodeType !== 1))) return;
-            if (!queued) { queued = true; queueMicrotask(sync); }
+            // Under the new phone interface (400) right before the next picture: there a measurement in between makes a slow phone work out the page once more.
+            if (!queued) { queued = true; html.classList.contains('svp-own') ? requestAnimationFrame(sync) : queueMicrotask(sync); }
         }
         function pointer(event) {
             const el = event.target.closest('button, a[href], input, textarea, [role="button"], [tabindex]');
@@ -641,7 +644,7 @@
                 if (rect.bottom > bottom || rect.top < top) field.scrollIntoView({ block: 'center', behavior: 'instant' });
             });
         }
-        const observer = new MutationObserver(schedule);
+        const observer = new MutationObserver(records => { const old = records.filter(r => !r.target.closest?.('#svp')); if (old.length) schedule(old); });
         observer.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['open', 'class', 'hidden', 'style'] });
         document.addEventListener('pointerdown', pointer, true);
         document.addEventListener('click', insideDialog, true);
@@ -860,7 +863,7 @@
         if (m.dock) {
             const review = root.querySelector('[data-cal-view=smmreview]');
             const count = Number(review?.querySelector('.cal-view-badge')?.textContent || 0);
-            const dockVisible = state.view === 'organizer' && !detail && !state.selectMode && !!state.client && !state.loading && !state.error;
+            const dockVisible = state.view === 'organizer' && !detail && !state.selectMode && !!state.client && !state.loading && !state.error && !globalThis.svPhoneNew?.();   // the new phone interface says it on the Review tab
             if (m.dock.hidden !== !dockVisible) m.dock.hidden = !dockVisible;
             const text = count ? count + ' ready for you' : 'Review content';
             if (m.dock.querySelector('strong').textContent !== text) m.dock.querySelector('strong').textContent = text;
@@ -901,7 +904,10 @@
             const heading = root.querySelector('[class$="-heading"]');
             const workspace = document.createElement('button'); workspace.type = 'button'; workspace.className = 'thumb-workspace';
             workspace.setAttribute('aria-label','Change client');
-            workspace.innerHTML = '<span></span>' + icon('down'); workspace.onclick = () => window.svPhoneOpenClientPicker();
+            workspace.innerHTML = '<span></span>' + icon('down'); workspace.onclick = e => {
+                if (window.svPhoneNew?.()) e.stopPropagation();   // else the page's own click outside closes the list as it opens (today it does)
+                window.svPhoneOpenClientPicker();
+            };
             heading.append(workspace);
             const detailHead = document.createElement('div'); detailHead.className = 'thumb-detail-head'; detailHead.hidden = true;
             detailHead.innerHTML = '<button type="button" aria-label="Back to collection">' + icon('back') + '</button><strong></strong><button type="button" aria-label="More card options">' + icon('list') + '</button>';
@@ -910,7 +916,7 @@
             let dock = null;
             if (type === 'samples') {
                 dock = document.createElement('div'); dock.className = 'thumb-review-dock';
-                dock.innerHTML = '<div><strong></strong><small>Video & graphic</small></div><button type="button">Review samples</button>';
+                dock.innerHTML = '<div><strong></strong><small>Video & ' + (window.svPhoneNew?.() ? 'thumbnail' : 'graphic') + '</small></div><button type="button">Review samples</button>';
                 dock.querySelector('button').onclick = () => root.querySelector('[data-cal-view=smmreview]')?.click();
                 root.append(dock);
             }
@@ -975,15 +981,16 @@
             if (!active(state)) return nativeHtml;
             const r = record(type,state);
             // Bulk modes retain the native selection strip and its write guards.
-            if (state.selectMode) return nativeHtml;
-            if (state.focusPid && posts.some(p => String(p.id) === String(state.focusPid))) r.detail = String(state.focusPid);
-            if (r.detail) {
+            const pick = state.selectMode && type === 'samples' && globalThis.svPhoneNew?.();   // the new phone interface picks on the small pictures
+            if (state.selectMode && !pick) return nativeHtml;
+            if (!pick && state.focusPid && posts.some(p => String(p.id) === String(state.focusPid))) r.detail = String(state.focusPid);
+            if (r.detail && !pick) {
                 const post = posts.find(p => String(p.id) === String(r.detail));
                 return post ? '<div class="cal-organizer-wrap"><div class="cal-organizer-strip" id="' + (type === 'samples' ? 'sxrStrip' : 'calStrip') + '">' + renderCard(post) + '</div></div>'
                     : '<div class="cal-empty">This card is no longer in this collection. Use Back to return.</div>';
             }
             const viewbar = '<div class="thumb-collection-bar"><strong>' + posts.length + ' ' + (type === 'samples' ? 'sample' : 'post') + (posts.length === 1 ? '' : 's') + '</strong><div class="thumb-display" role="group" aria-label="Sheet display">' + ['grid','list'].map(mode => '<button type="button" aria-label="' + (mode === 'grid' ? 'Grid view' : 'List view') + '" aria-pressed="' + (r.mode === mode) + '" data-thumb-display="' + mode + '">' + icon(mode) + '</button>').join('') + '</div></div>';
-            if (r.mode === 'list' || !posts.length) return viewbar + nativeHtml;
+            if (!pick && (r.mode === 'list' || !posts.length)) return viewbar + nativeHtml;
             const html = posts.map((post,i) => {
                 // The native renderer resolves final-host thumbnail URLs,
                 // server revisions, Drive warnings and fallback semantics.
@@ -998,12 +1005,14 @@
                     image.loading = 'lazy';
                 }
                 const title = post.name || 'Untitled card';
-                const status = post.status || 'In progress';
+                const status = post.status || 'In progress', own = type === 'samples' && window.svPhoneNew?.();   // the new phone interface: the status in its own colour and name
                 const date = type === 'calendar' && post.scheduled_date ? window.svPhoneDate(post.scheduled_date) : '';
                 // Grid is another presentation of the native card collection.
                 // Keep its strip and card identities for filters and refreshes.
-                return '<div class="cal-card thumb-grid-card" data-pid="' + esc(post.id) + '"><button type="button" class="thumb-tile" id="thumb-' + type + '-card-' + esc(post.id) + '" data-thumb-card="' + esc(post.id) + '" aria-label="Open ' + esc(title) + '"><span class="thumb-tile-media cal-card-thumb" aria-hidden="true">' + (image?.outerHTML || '') + '</span><span class="thumb-tile-fallback">' + icon('grid') + '</span>' + '<span class="thumb-tile-number">' + (i+1) + '</span><span class="thumb-tile-info"><strong>' + esc(title) + '</strong><span>' + esc(status) + '</span>' + (date ? '<span>' + esc(date) + '</span>' : '') + '</span></button></div>';
+                const can = pick && card.content.querySelector('.cal-card-selectable');
+                return '<div class="cal-card thumb-grid-card' + (can ? ' cal-card-selectable' + (state.selected.has(post.id) ? ' cal-card-selected' : '') : '') + '" data-pid="' + esc(post.id) + '"><button type="button" class="thumb-tile" id="thumb-' + type + '-card-' + esc(post.id) + '" ' + (pick ? can ? 'onclick="_sxrCardSelectClick(event,this.parentNode.dataset.pid)"' : 'disabled' : 'data-thumb-card="' + esc(post.id) + '"') + ' aria-label="' + (pick ? 'Select ' : 'Open ') + esc(title) + '"><span class="thumb-tile-media cal-card-thumb" aria-hidden="true">' + (image?.outerHTML || '') + '</span><span class="thumb-tile-fallback">' + (globalThis.svPhoneNew?.() && window.svpTeamSign?.('graphics') || icon('grid')) + '</span>' + '<span class="thumb-tile-number">' + (i+1) + '</span><span class="thumb-tile-info"><strong>' + esc(title) + '</strong><span' + (own ? ' class="cal-fld-status-' + status.toLowerCase().replace(/ /g, '-') + '"' : '') + '>' + esc(own && [...card.content.querySelectorAll('.cal-fld-substatus-wrap[data-val="' + status + '"] .cal-fld-substatus-label')].map(el => el.textContent.trim()).find(word => word !== 'N/A') || status) + '</span>' + (date ? '<span>' + esc(date) + '</span>' : '') + '</span></button></div>';
             }).join('');
+            if (pick) return '<div class="thumb-collection-grid" id="sxrStrip">' + html + '</div>' + nativeHtml.match(/<div class="cal-select-bar"[\s\S]*?<\/div>/)[0];
             return viewbar + '<div class="thumb-collection-grid" id="' + (type === 'samples' ? 'sxrStrip' : 'calStrip') + '">' + html + '</div><button type="button" class="thumb-create" onclick="' + (type === 'samples' ? 'addSxrBlankCard()' : 'addCalBlankCard()') + '">Create ' + (type === 'samples' ? 'sample' : 'post') + '</button>';
         }
     };

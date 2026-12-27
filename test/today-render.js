@@ -178,25 +178,26 @@ const at = headSrc.indexOf("if (target === 'today' && window.fetch) {");
 let depth = 0, end = at;
 for (let i = headSrc.indexOf('{', at); i < headSrc.length; i++) { if (headSrc[i] === '{') depth++; else if (headSrc[i] === '}' && --depth === 0) { end = i + 1; break; } }
 ok(at > 0 && end > at, 'the head script has its Today early-read block');
-function earlyUrls(role, team) {
+function earlyUrls(role, team, phone) {
   const id = { key: 'k', role, member: { id: 'm1', name: 'Casey', team } };
-  const win = { fetch: url => { return Promise.resolve({ ok: true, json: async () => [] }); } };
+  const win = { svPhoneNew: () => !!phone, fetch: url => { return Promise.resolve({ ok: true, json: async () => [] }); } };
   const st = { getItem: () => JSON.stringify(id) };
   vm.runInNewContext("var target='today'; " + headSrc.slice(at, end), { window: win, fetch: win.fetch, localStorage: st, JSON, Date, String, encodeURIComponent, Error });
   return Object.keys(win.__svEarlyToday.reads).map(u => u.replace('https://uzltbbrjidmjwwfakwve.supabase.co', 'https://fixture.example'));
 }
-async function moduleUrls(role, team) {
-  fetched.length = 0;
+async function moduleUrls(role, team, phone) {
+  fetched.length = 0; sandbox.svPhoneNew = () => !!phone;
   identity = { key: 'k', role, member: { id: 'm1', name: 'Casey', team } };
   api.tdyState.who = '';
   try { await api._tdyLoad({ id: 'm1', name: 'Casey', role, team, editor: role !== 'admin' && role !== 'smm' && (team === 'video' || team === 'graphics') }); } catch (e) {}
   return fetched.slice();
 }
 (async () => {
-  for (const [label, role, team] of [['SMM and admin', 'smm', null], ['editor', 'editor', 'video']]) {
-    const early = earlyUrls(role, team), asked = await moduleUrls(role, team);
+  for (const [label, role, team, phone] of [['SMM and admin', 'smm', null], ['editor', 'editor', 'video'], ['SMM on the new phone interface', 'smm', null, true]]) {
+    const early = earlyUrls(role, team, phone), asked = await moduleUrls(role, team, phone);
     const missing = early.filter(u => !asked.includes(u));
     ok(early.length >= 3 && missing.length === 0, label + ': every early read is the exact URL the tab asks for (' + early.length + ' early, ' + missing.length + ' unmatched)');
+    if (phone) ok(early.length === earlyUrls(role, team).length + 5, 'the new phone interface asks for the whole list early, today\'s page asks for what it did');
   }
   if (failed) { console.log(`today-render: ${failed} failed`); process.exit(1); }
   console.log('today-render: all checks passed');

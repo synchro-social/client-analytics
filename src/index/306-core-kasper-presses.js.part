@@ -39,6 +39,8 @@ import { _writeRefusalIsNetworkFailure, _writeUiFreeRebuildableStorage, _writeUi
     });
     function _kasperPressKeep(press) {
         Object.assign(press, { id: _kasperPage + '-' + (++_kasperPressSeq), page: _kasperPage, owner: _writeUiPrincipalKey(), at: new Date().toISOString() });
+        // He answers the part anew: a change of which only the words got through is over. (A scrap ends it once it is saved: _kasperHalvesOver.)
+        if (press.act !== 'message' && globalThis.svPhoneNew?.()) for (const old of _kasperPressesKept()) if (old.half && old.pid === press.pid && press.comps.some(c => old.comps.includes(c))) localStorage.removeItem(KASPER_PRESS_KEY + old.id);
         _kasperPressMine(press);
         return press;
     }
@@ -50,16 +52,31 @@ import { _writeRefusalIsNetworkFailure, _writeUiFreeRebuildableStorage, _writeUi
     function _kasperPressDone(press) {
         if (!press || !_kasperPressesOut.delete(press.id)) return;
         _kasperPressesLoose.delete(press.id);
-        if (!_kasperNotTheirs(press)) try { localStorage.removeItem(KASPER_PRESS_KEY + press.id); } catch (e) {}
+        // `half` (the new phone interface, 330): his words arrived and the status did not. It is kept, for Try again and for the next opening.
+        const anew = [..._kasperPressesOut.values()].some(later => later.pid === press.pid && ['approve', 'change'].includes(later.act) && later.comps.some(c => press.comps.includes(c)));   // answered again since, and that waited for this one
+        if (press.half === 'status' && !anew) _kasperPressWrite(press);
+        else if (!_kasperNotTheirs(press)) try { localStorage.removeItem(KASPER_PRESS_KEY + press.id); } catch (e) {}
         if (_kasperPressesOut.size || !_kasperPressFree) return;
         _kasperPressFree();
         _kasperPressFree = null;
     }
+    // The clip is scrapped: a change of which only the words got through is over.
+    const _kasperHalvesOver = pid => _kasperPressesKept().forEach(press => { if (press.half && press.pid === pid) localStorage.removeItem(KASPER_PRESS_KEY + press.id); });
     // Somebody else is signed in now, or nobody.
     const _kasperNotTheirs = press => !!press.owner && press.owner !== _writeUiPrincipalKey();
     // The cards of the presses this page took over: a list read meanwhile keeps showing these very ones (330).
     const _kasperPressCards = () => [..._kasperPressesOut.values()].filter(press => press.resumed && press.item).map(press => press.item);
     function _kasperPressStays(pid) { return [..._kasperPressesOut.values()].some(press => press.pid === pid && _kasperNotTheirs(press)); }
+    // A change he asked on this card waits behind another save of it: the card is not done with him (the new phone interface).
+    const _kasperChangeWaits = pid => !!globalThis.svPhoneNew?.() && [..._kasperPressesOut.values()].some(press => press.pid === pid && press.act === 'change');
+    // He scrapped this clip and that is not saved yet: it is off his list, and an approval that did not go out stays here (330).
+    const _kasperScrapWaits = pid => !!globalThis.svPhoneNew?.() && [..._kasperPressesOut.values()].some(press => press.pid === pid && press.act === 'scrap' && !_kasperNotTheirs(press));
+    globalThis._kasperScrapWaits = _kasperScrapWaits;   // asked by the list (305)
+    // Where his own answers on a part, still on their way, may put it.
+    function _kasperOwnAnswers(pid, comp) {
+        const own = [..._kasperPressesOut.values()].filter(press => press.pid === pid && ['approve', 'change', 'undo'].includes(press.act) && press.comps.includes(comp));
+        return own.length ? ['Kasper Approval', ...own.map(press => press.act === 'approve' ? 'Client Approval' : press.act === 'change' ? 'Tweaks Needed' : press.prev[comp + '_status'])] : [];
+    }
     /* A page with presses on their way holds a lock under its own name, which is how another page tells them from those of
        a page that is gone. Only that long: a browser never keeps a page that holds a lock ready for Back. */
     function _kasperPressHold() {
@@ -101,7 +118,7 @@ import { _writeRefusalIsNetworkFailure, _writeUiFreeRebuildableStorage, _writeUi
     // Those of a page that is gone, and those this one let go of when somebody else signed in.
     async function _kasperPressesLeft() {
         _kasperOldScraps();
-        const kept = _kasperPressesKept().filter(press => !_kasperPressesOut.has(press.id));
+        const kept = _kasperPressesKept().filter(press => !_kasperPressesOut.has(press.id) && !(press.half && press.page === _kasperPage));
         if (!kept.length) return kept;
         try {
             const open = new Set((await navigator.locks.query()).held.map(lock => lock.name));
@@ -174,11 +191,16 @@ import { _writeRefusalIsNetworkFailure, _writeUiFreeRebuildableStorage, _writeUi
         return { status: text(comp + '_status'), since: text(comp + '_status_at'), shows: KASPER_PART_SHOWS[comp].map(text).join('\n') };
     }
     /* Is the part still what he answered? A time that is new to this page counts only when it is after the press. His own
-       Undo, still on its way at the press, gives the part a later time too (`undone`: until when that explains it). */
+       Undo, still on its way at the press, gives the part a later time too (`undone`: until when that explains it).
+       A change he asked for right after approving the part is still his answer when that approval never landed: the part
+       waits for him, and shows what he read. */
     const KASPER_UNDO_LANDS_MS = 10 * 60 * 1000;
     function _kasperPartSame(press, comp, post) {
         const was = press.seen && press.seen[comp], now = _kasperPartSeen(post, comp);
-        return !!was && now.status === was.status && now.shows === was.shows
+        const waits = press.act === 'change' && now.status === (window.__svAlfredBoard ? window.__svBoardAt() : 'Kasper Approval');
+        // A scrap stands over what the server had and over his own answers before it (`own`, 330), which may land after it was pressed.
+        if (press.act === 'scrap') return now.status === 'N/A' || (!!was && now.shows === was.shows && (now.status === was.status || (was.own || []).includes(now.status)));
+        return !!was && (now.status === was.status || waits) && now.shows === was.shows
             && (now.since === was.since || !(Date.parse(now.since) > Math.max(Date.parse(press.at), was.undone || 0)));
     }
 
@@ -199,7 +221,7 @@ import { _writeRefusalIsNetworkFailure, _writeUiFreeRebuildableStorage, _writeUi
         const timer = setTimeout(on, ms);
         window.addEventListener('online', on);
     });
-    // `fits` runs before each try and throws when the press no longer applies. `owner`: who pressed.
+    // `fits` runs before each try (told which one it is) and throws when the press no longer applies. `owner`: who pressed.
     async function _kasperSend(send, fits, owner = _writeUiPrincipalKey()) {
         const theirs = async () => {
             while (owner && !_writeUiPrincipalKey()) await _kasperPause(1000);   // the sign-in is being checked, or nobody is signed in
@@ -209,7 +231,7 @@ import { _writeRefusalIsNetworkFailure, _writeUiFreeRebuildableStorage, _writeUi
         for (let turn = 0; ; turn++) {
             try {
                 await theirs();
-                if (fits) { await fits(); await theirs(); }
+                if (fits) { await fits(turn); await theirs(); }
                 return await send();
             } catch (e) {
                 const again = _kasperSendAgain(e);
@@ -236,7 +258,6 @@ import { _writeRefusalIsNetworkFailure, _writeUiFreeRebuildableStorage, _writeUi
         }
     }
 export {
-  KASPER_UNDO_LANDS_MS, _kasperBoardsLeft,
-  _kasperBusyStart, _kasperCardBusy, _kasperNotTheirs, _kasperPartSame, _kasperPartSeen, _kasperPressCards, _kasperPressDone, _kasperPressKeep, _kasperPressStays, _kasperPressTake,
-  _kasperPressWrite, _kasperPressesKept, _kasperPressesLeft, _kasperSend, _kasperSendCard, _kasperSending
-};
+  KASPER_UNDO_LANDS_MS, _kasperBoardsLeft, _kasperPage,
+  _kasperBusyStart, _kasperCardBusy, _kasperChangeWaits, _kasperHalvesOver, _kasperNotTheirs, _kasperOwnAnswers, _kasperPartSame, _kasperPartSeen, _kasperPressCards, _kasperPressDone, _kasperPressKeep, _kasperPressStays, _kasperPressTake,
+  _kasperPressWrite, _kasperPressesKept, _kasperPressesLeft, _kasperScrapWaits, _kasperSend, _kasperSendCard, _kasperSending };

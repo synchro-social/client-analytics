@@ -23,7 +23,7 @@ import { _calEsc, _calEscAttr, _jsAttrArg } from './131-core-html.js';
 import { sxrClientAnswersAfterLoad } from './292-core-client-sample-answers.js';
 import { svTypedKeep, svTypedResume, svTypedStatusRefused } from './137-core-typed-boxes.js';
 import { _calLoaderHtml, _svLoadingSkeletonHtml } from './133-core-loading-skeletons.js';
-import { _calGetPins, _calLinkKey, _calMapLinearStatusStrict, _calSavePins } from './134-calendar-prefs-mount.js';
+import { _calGetPins, _calLinkKey, _calMapLinearStatusStrict, _calSavePins, svClientNotFound } from './134-calendar-prefs-mount.js';
 import {
   URGENT_EDITOR_NEEDS_NATIVE, _calApplyUrgentButtonState, _calBuildKasperUrgentPatch,
   _calBuildUrgentPatch, _calKasperReviewUrl, _calUrgentButtonHtml, _calUrgentSlackDispatch,
@@ -103,6 +103,7 @@ import { svWhoName } from './199-who-has-it.js';
             menus[kind] = dialog;
             const trigger = heading.querySelector(`[data-staff-menu=${kind}]`);
             trigger.addEventListener('click', () => {
+                if (kind === 'more' && globalThis.svpSamplesMore?.()) return;   // the new phone interface has its own short sheet (480)
                 if (kind === 'tabs') window.svStaffPhoneMenus.tabs(dialog.querySelector('.pocket-staff-samples-menu-body'), dialog);
                 if (kind === 'more') {
                     const body = dialog.querySelector('.pocket-staff-samples-menu-body');
@@ -624,7 +625,8 @@ import { svWhoName } from './199-who-has-it.js';
         if (!pending || currentNav !== 'sample-reviews' || sxrState.embedded) return;
         const match = wlClientAtAddress(pending.slug);
         if (!match) {
-            showNotify('Sample link not opened', 'That link points at a client this tab does not know yet. Reload and try the link again.');
+            if (globalThis.svPhoneNew?.()) svClientNotFound();
+            else showNotify('Sample link not opened', 'That link points at a client this tab does not know yet. Reload and try the link again.');
             const pins = _sxrGetPins();
             if (pins.length) onSxrClientChange(pins[0]); else _sxrRenderBody();
             return;
@@ -3313,4 +3315,4 @@ export {
   _sxrSavePrefs, _sxrSaveTimers, _sxrShowUrgent, _sxrSupabaseFetchAllRows,
   _sxrUpdateCardStatusDisplay, _sxrUpsertFetch, _sxrUpsertFetchPinned, _sxrV2LoadLib,
   archiveSxrCard, computeSampleOverallStatus, loadSxrCards, mountSxrView, onSxrTabClick,
-  renderSxrOrganizer, renderSxrView, sxrClientSlug, sxrState, _sxrArchivedRemove, _sxrSyncUrlCard };
+  renderSxrOrganizer, renderSxrView, sxrClientSlug, sxrState, _sxrArchivedRemove, _sxrSyncUrlCard, _sxrCopyShareLink, _sxrToggleSelectMode };

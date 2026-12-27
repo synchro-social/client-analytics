@@ -2724,7 +2724,7 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         const post = _trlPost(pid);
         const shape = post && _trlShape(post);
         if (!shape || shape.rules !== 'v2' || !TRL_STATUS_WORDS.includes(status)) return null;
-        if (_trlSmmSkipsAlfred(post, shape, status)) { _calOfferKasperAnyway(post, () => svTrialSetAllPick(pid, status)); return null; }
+        if (_trlSmmSkipsAlfred(post, shape, status)) { _calOfferKasperAnyway(post, () => svTrialSetAllPick(pid, status), _trlStatusWords(shape).includes('Alfred Review') && (() => svTrialSetAllPick(pid, 'Alfred Review'))); return null; }
         const live = v => !['dropped', 'winner', 'lost', 'on trial', 'no clear winner'].includes(v.status);
         const ask = status === 'Approved' && arguments[2] !== true ? _trlClosesClientChange(post, shape, live) : '';
         if (ask) {
@@ -2758,7 +2758,7 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         // Approval as soon as the version had a link). Only a video with no link cannot leave In Progress.
         const want = status === 'For SMM Approval' && part === 'video' && !v.frame_url ? 'In Progress' : status;
         if (want === _trlPartWord(v, part)) return;
-        if (_trlSmmSkipsAlfred(post, shape, status)) { _calOfferKasperAnyway(post, () => svTrialPartPick(pid, letter, part, status)); return; }
+        if (_trlSmmSkipsAlfred(post, shape, status)) { _calOfferKasperAnyway(post, () => svTrialPartPick(pid, letter, part, status), _trlStatusWords(shape).includes('Alfred Review') && (() => svTrialPartPick(pid, letter, part, 'Alfred Review'))); return; }
         /* Step 8 (16.2): sending a part back on a Scheduled card asks whether the client must approve the fix again (off:
            the team's fix ends at Approved; on: the client sees Approve on that version only, once the team approved it). */
         if (want === 'Tweaks Needed' && shape.rules === 'v2' && _trlScheduledV2(post, shape) && !arguments[4]) {
@@ -4726,5 +4726,4 @@ export {
   svTrialCapApply, svTrialCapLive, svTrialCapRefresh, svTrialCapUrl,
   svTrialAlfredOn, svTrialPostWord, _trlBotFixes, _trlInherits, _trlLinkError, _trlPartWord, svTrialWord, svTrialMonthMarkHtml, svTrialVersionsCarryStatus, svTrialAttachBack, svTrialCall, svTrialRead, svTrialSaving, svTrialCardSaved, svTrialHash, svTrialOnChange, svTrialListShared, svTrialListSharedMany, svTrialTakeCard, svTrialCardOn, svTrialLabelHtml, svTrialLabelShown, svTrialErrorText, svTrialMoveCard, svTrialNotesBody, svTrialClientTagHtml, svTrialReviewWanted, svTrialPrimeAll, svTrialWaitingCards, svTrialWaitsSince, svTrialV2Waits, svTrialKasperPing, svTrialVersionsSay, svTrialPingCheck, svTrialPingMark, svTrialRouted, svTrialWaitsWith,
   svTrialTabReset, svTrialChangeWithdraw, svTrialStaffAsk, svTrialStaffChange, svTrialNotesLetter, svTrialNotesFilter, svTrialNotesIsFor, svTrialNotesPost, svTrialNotesCopy, svTrialNotesLocked, svTrialNotesOnly, svTrialNotesPlain, svTrialTabPost, svTrialNotesSwitchHtml, svTrialNotesBarHtml, svTrialSwitchHtml, svTrialVideoRowHtml, svTrialCardStatusHtml, svTrialOneVersionOn, svTrialPostGate, svTrialStatusSaving, svTrialWinnerStripHtml,
-  svTrialShownFiles, svTrialDropLentCard, svTrialSaved, svTrialToSave, svTrialFromSave, svTrialClientReview
-};
+  svTrialShownFiles, svTrialDropLentCard, svTrialSaved, svTrialToSave, svTrialFromSave, svTrialClientReview, _trlShape, TRL_ERRORS, TRL_STATUS_REVIEW, _trlFind, _trlFollowed, _trlPartShown, _trlStatusPickOn, _trlStatusWords, _trlTextPut, _trlTextState, _trlTextWrite, svTrialNotesPick, svTrialPartPick, _trlAddNext, _trlCardState, _trlDraft, _trlEditing, _trlFieldEdit, _trlLinkLocked, _trlNextLetter, _trlPickable, _trlVersionsItems, svTrialFieldSave, svTrialLinkSave, svTrialPick, svTrialPickV2, svTrialStripAct, svTrialVersionsPick, _trlFresh, _trlTextKey };

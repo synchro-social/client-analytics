@@ -1,4 +1,4 @@
-import { showNotify } from './040-shared-briefs.js';
+import { showNotify, svAreaRegister } from './040-shared-briefs.js';
 import { _calNormStatus, _writeRefusalNewId } from './120-calendar-flags-write-repair.js';
 import { calState } from './130-calendar-model-cache.js';
 import { _calReviewState } from './180-calendar-native-post-media.js';
@@ -6,7 +6,7 @@ import { _calCrqBegin, _calCrqDone, _calCrqEntry, _calCrqFailed, _calCrqResolve,
 import { svRsFlagsReady, svTrialReelsOn } from './188-review-stage-switch.js';
 import { svTrialCall, svTrialErrorText, svTrialNoteName, svTrialOffCalendar, svTrialRead } from './189-trial-reels-card.js';
 import { calSetTrialApprove } from './190-calendar-approval-comments.js';
-import { _trv, _trvAllNow, _trvDraw, _trvExpectOf, _trvInTurn, _trvLive, _trvLoad, _trvMine, _trvPending, _trvPendingSave, _trvResend, _trvSlug, _trvTook } from './194-review-trial-versions.js';
+import { _trv, _trvAllNow, _trvDraw, _trvExpectOf, _trvInTurn, _trvLive, _trvLoad, _trvMine, _trvPending, _trvPendingSave, _trvResend, _trvSlug, _trvTook, svTrialV2PartWaits } from './194-review-trial-versions.js';
 import { _isClientLink } from './260-production-refresh-boot.js';
     /* A TRIAL CARD ON THE CLIENT'S REVIEW PAGE (21 Dec 2026).
 
@@ -246,6 +246,8 @@ import { _isClientLink } from './260-production-refresh-boot.js';
        one still waiting for the card's earlier answer goes now, beside it, and the server takes both. Everything stays written
        down in this browser until the server has it, so the next visit sends again what did not land. */
     const _ctcLeaving = () => { if (_isClientLink) _trvAllNow(); };
+    // The new phone interface (470) asks the same questions.
+    svAreaRegister('trialclient', { state: svTrialClientState, waits: (post, comp) => svTrialV2PartWaits(post, comp, 'client', true), change: svTrialClientChange, canReopen: svTrialClientCanReopen, takeBack: svTrialClientTakeBack, resume: svTrialClientResume });
     // First in line on this event: 260 forgets the client on it.
     window.addEventListener('pagehide', _ctcLeaving, true);
     // A phone may never say more than this before it stops the page.
