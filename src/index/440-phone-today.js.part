@@ -98,7 +98,7 @@ import { svpFace } from './450-phone-menu.js';
         return q.map((r, i) => {
             const k = r.origin === 'calendar' && r.card_id ? _svpCardKey(r.client_slug, r.card_id) : '', say = SAY[r.status] || ['To do', 'N/A'], ask = (d.words || {})[r.id];     // what was asked (097)
             return { k: 'e:' + r.id, sync: r.id, id: k && !r.trialAsk?.length ? r.card_id : '', pic: k, slug: r.client_slug, client: d.names[r.client_slug] || r.client_slug || '', name: _svpTdy.cards.get(k)?.name || _svpWorkName(r.title), when: _svpNear(r.due_date), jobs: [],
-                tags: [...(d.urgent.includes(r.id) ? [['Urgent', 'Tweaks Needed']] : []), [(r.trialAsk || []).length ? _tdyAsked(r).replace(/^\W+c/, 'C') : ask?.more ? ask.more + 1 + ' changes asked' : say[0], say[1]]], note: ask ? '\u201c' + ask.line + '\u201d' : '', act: !i && q.length > 1 ? 'skip' : '' };
+                tags: [...(d.urgent.includes(r.id) ? [['Urgent', 'Tweaks Needed']] : []), [(r.trialAsk || []).length ? _tdyAsked(r).replace(/^\W+c/, 'C').replace(/ asked on (Version|Video)s? /i, ' on ') : ask?.more ? ask.more + 1 + ' changes asked' : say[0], say[1]]], note: ask ? '\u201c' + ask.line + '\u201d' : '', act: !i && q.length > 1 ? 'skip' : '' };
         });
     }
     /* The messages and the time off come a moment after the posts. Until they are in, or for 4 seconds, grey rows stand from

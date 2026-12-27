@@ -322,7 +322,7 @@ import { svpNotes, svpNotesNew, svpNotesStuck } from './435-phone-notes.js';
         const J = svpJobPaint(p, box, put, !N.job), due = J && svpJobDue(p); N.job = true;
         const day = svpEsc(svpDayWords(q, svpWish(p, 'scheduled_date').slice(0, 10)));
         put('[data-a=day] span', (due ? `<b>${svpEsc(due)}</b><em>${svpWish(p, 'scheduled_date') ? 'Posts ' : ''}${day}</em>` : day) + (went && !went.bad ? svpWentHtml(went, went.full) : ''));
-        const kept = !bad && !svpOwnStatus(p) && svpVersionKept(p);
+        const kept = !bad && svpVersionKept(p);
         put('.svp-fixes', bad || (kept ? svpLine('fail', 'data-kept', kept.words, 'Open') : went?.bad ? svpLine('fail', 'data-went', went.full, went.stuck ? 'Reconnect' : went.still ? 'Choose' : 'Try again') : ''));
         const ver = _svpVer(p), bars = ver ? _svpVerBars(p, ver) : svpBars(q), bh = svpOne('.svp-bars', box);
         const tabs = svpOne('.svp-tabs', box); tabs.hidden = !ver;

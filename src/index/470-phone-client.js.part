@@ -16,7 +16,7 @@ import { svCarouselFolderOf } from './191-carousel-preview.js';
 import { _calClientScrapAsk, _calClientScrapOffered } from './197-client-scrap.js';
 import { _isClientLink } from './260-production-refresh-boot.js';
 import { SVP_MON, svpAll, svpAsk, svpAt, svpEsc, svpFogOn, svpHere, svpIcon, svpIso, svpOn, svpOne, svpPage, svpParts, svpPicIn, svpPost, svpReal, svpRoot, svpSay, svpSheet, svpTag, svpToastAt, svpView, svpWhen } from './410-phone-base.js';
-import { SVP_ROOM_YES, svpClash, svpFix, svpLetGo, svpNoRoom, svpRetry, svpRoom, svpRoomFor, svpTrouble } from './413-phone-unsaved.js';
+import { SVP_ROOM_YES, _svpShort, svpClash, svpFix, svpLetGo, svpNoRoom, svpRetry, svpRoom, svpRoomFor, svpTrouble } from './413-phone-unsaved.js';
 import { svpDayPick, svpName } from './415-phone-edit.js';
 import { svpDay, svpOut } from './420-phone-calendar.js';
 import { _svpMonSlide } from './425-phone-month.js';
@@ -198,7 +198,8 @@ import { svpUndo, svpUndoOn } from './465-phone-undo.js';
         return row.status === 'Archived' ? 'This post is no longer on your calendar.' : svpCState(p, part) === 'wait' ? svpChanged(svpCName(p, part), part) : svpCOver(p, part) ?? SVP_C_GONE;
     }
     /* Their way back (465): on the message after an approval, and for ten minutes beside the word "Approved" on the part itself. */
-    const svpCSaidYes = (p, part) => svpSay(svpCName(p, part) + ' approved', 'Undo', () => svpCUndo(p.id, part), 7000);
+    // On a slow line the next post is on show when this comes: then it says which one it means.
+    const svpCSaidYes = (p, part) => svpSay(svpCName(p, part) + ' approved' + (((_svpC.one || _svpC.r)?.id ?? p.id) === p.id ? '' : ': ' + _svpShort(svpName(p))), 'Undo', () => svpCUndo(p.id, part), 7000);
     async function svpCUndo(pid, part) {
         const name = svpCName(svpPost(pid) || {}, part), slow = setTimeout(svpSay, 600, 'One moment', '', null, 20000), how = await svpUndo(pid, part), K = pid + '|' + part;
         clearTimeout(slow);

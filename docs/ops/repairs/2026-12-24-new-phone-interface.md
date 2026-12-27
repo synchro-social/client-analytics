@@ -38,3 +38,9 @@
 - The link of a trial's version has Done, and what is typed there or in a version's caption when the page is refreshed is kept, and the post says "not saved".
 - A trial opened from Today goes to SyncLinear in the place of the Calendar, and both the phone's Back and the arrow on top are Today.
 - After an approval of a version the client need not see, the message says Approved. A post that went out before its day says "Already posted" to a client.
+
+27 Dec 2026, seventh round (nothing serious, the second in a row, so the test rounds end here):
+
+- Repaired: a second version's link that was not saved is also said on a post with one version (430); "Video approved, Undo" names its post when the next one is on show already (470); an editor's trial in Today says "Changes on B", which fits (440).
+- Known and left: on a line that is "on" but lets nothing through, a status can stay "Not saved" until it is tried again by hand (the card says so in red). An editor's Undo in the same quarter second as a manager's send to Kasper wins, and neither is told.
+- Not tried by anyone: a real iPhone, real scheduling, and the real send of the onboarding form.
