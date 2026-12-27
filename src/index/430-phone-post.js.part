@@ -7,7 +7,7 @@ import { _calNoteWaits, _calNotesWarm, _calOpenCommentCount } from './190-calend
 import { svCarouselFolderOf, svCarouselImageUrl, svCarouselList } from './191-carousel-preview.js';
 import { SV_POSTFORME_URL, svCardPostAgain, svCardPostState, svCardPostStop } from './198-card-posts.js';
 import { _isClientLink } from './260-production-refresh-boot.js';
-import { _svpWide, svpAll, svpBars, svpCalm, svpDayWords, svpEsc, svpFinger, svpFogOn, svpGo, svpGoes, svpHang, svpHere, svpIcon, svpIso, svpLayer, svpMove, svpNow, svpOn, svpOne, svpPace, svpPicIn, svpPost, svpRatio, svpRoot, svpSay, svpSettle, svpSheet, svpToastAt, svpWhen } from './410-phone-base.js';
+import { _svpWide, svpAll, svpBars, svpCalm, svpDayWords, svpEsc, svpFinger, svpFogOn, svpGo, svpGoes, svpHang, svpHere, svpIcon, svpIso, svpLayer, svpMove, svpNow, svpOn, svpOne, svpPace, svpPicIn, svpPicUrl, svpPost, svpRatio, svpRoot, svpSay, svpSettle, svpSheet, svpToastAt, svpWhen } from './410-phone-base.js';
 import { SVP_SCRUB2, svpHasVideo, svpPlayer } from './412-phone-player.js';
 import { svpFix, svpHush, svpLine, svpMade, svpTroubleHtml, svpVersionWish, svpWish } from './413-phone-unsaved.js';
 import { SVP_FIELD, svpDaySheet, svpName, svpOwnStatus, svpStatusSheet, svpText, svpVersionStatus, svpVersionText } from './415-phone-edit.js';
@@ -49,7 +49,7 @@ import { svpNotes, svpNotesNew, svpNotesStuck } from './435-phone-notes.js';
         if (!p || _svpNow) return;
         const H = svpRoot().clientHeight, W = svpRoot().clientWidth, spot = from && from.getBoundingClientRect();
         svpHush(pid); svpSettle();
-        setTimeout(() => { _calNotesWarm(pid); const q = _svpNow === N && svpPost(pid); if (q && !navigator.connection?.saveData) svFrameWarm(svTrialTabPost(q)); }, 350);      // the video's address too: Play starts it at once
+        setTimeout(() => { _calNotesWarm(pid); const q = _svpNow === N && svpPost(pid); if (q && !navigator.connection?.saveData) { svFrameWarm(svTrialTabPost(q)); if (!folder && !N.player.playing && !svpPicUrl(svTrialNotesCopy(q))) N.player.rest(svTrialTabPost(q)); } }, 350);      // the video's address too: Play starts it at once
         svTrialTabReset(pid); if (ver) svTrialNotesPick(p.id, ver);
         const el = document.createElement('section'), folder = svCarouselFolderOf(p);
         el.className = 'svp-open' + (folder ? ' is-slides' : ''); el.tabIndex = -1; el.setAttribute('role', 'dialog'); el.setAttribute('aria-modal', 'true'); el.setAttribute('aria-label', svpName(p));

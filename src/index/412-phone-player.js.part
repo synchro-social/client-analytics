@@ -7,6 +7,7 @@ import { svpIcon, svpSay } from './410-phone-base.js';
        buttons are hidden by css and driven from here, so every screen has the same big button and bar.
          const v = svpPlayer({ host, scrub, face, on, off });
          v.toggle(post)   play or pause (fetched only now)      v.stop()   always when the screen closes
+         v.rest(post)     its first picture, at rest: for a post without a cover, where there would be an empty box
        face('play' | 'pause' | 'wait') paints the button. on() when the first picture moves, off() when it is over. */
     const svpClock = s => isFinite(s) ? Math.floor(s / 60) + ':' + String(Math.floor(s % 60)).padStart(2, '0') : '0:00';
     const SVP_LATE = 12e3;
@@ -70,6 +71,7 @@ import { svpIcon, svpSay } from './410-phone-base.js';
         // A file that is refused: 187 asks once for a new address and puts a new video in, at rest. It was playing, so that one
         // plays too. Refused again: said here. Some phones say 'pause' a moment before the error, which is nobody's wish.
         const failed = () => {
+            if (rests() && vid()?.preload === 'auto') vid().preload = 'metadata';        // its beginning is enough
             const on = want || (Date.now() - gone < 1e3 && !document.hidden);
             if (on && host.querySelector('.fv-player')?.dataset.state === 'error') broken();
             else if (on && !vid()) { want = true; from = at; look('wait'); hope(); svFrameTogglePlay(); }
@@ -86,9 +88,10 @@ import { svpIcon, svpSay } from './410-phone-base.js';
         });
         host.addEventListener('fullscreenchange', () => { const v = vid(); if (v && !document.fullscreenElement) v.controls = false; });
         host.addEventListener('click', e => { if (document.fullscreenElement) e.stopPropagation(); }, true);        // there the browser's buttons do it, not 187 as well
-        const listen = { progress: hope, loadedmetadata: () => { hope(); show(); }, playing: moving,
+        const rests = () => !!post && !want && !live && !at && !!vid();       // an iPhone draws nothing of a film at rest until it is asked for a moment of it
+        const listen = { progress: hope, loadedmetadata: () => { hope(); show(); if (rests()) vid().currentTime = .01; }, playing: moving,
             // The smaller file came instead of a refused one, and lies at rest.
-            loadeddata: () => { if (want && vid()?.paused) svFrameTogglePlay(); }, waiting: () => { if (want) { stuck = vid()?.currentTime || 0; look('wait'); hope(); } }, pause: () => { const v = vid(); if (v && v.paused && !v.ended && !v.seeking) still(); show(); }, seeked: show,
+            loadeddata: () => { if (want && vid()?.paused) svFrameTogglePlay(); }, waiting: () => { if (want) { stuck = vid()?.currentTime || 0; look('wait'); hope(); } }, pause: () => { const v = vid(); if (v && v.paused && !v.ended && !v.seeking) still(); show(); }, seeked: () => { show(); if (rests()) on?.(); },
             // (paused, above: a start refused with sound says 'pause' while the start without sound is under way already.)
             // Refused without sound too (a phone that saves its battery): 187 gives the sound back, and it waits for a tap.
             volumechange: () => { if (want && vid()?.paused) still(); },
@@ -98,6 +101,12 @@ import { svpIcon, svpSay } from './410-phone-base.js';
         for (const k in listen) host.addEventListener(k, listen[k], true);
         bar?.addEventListener('input', () => { held = true; from = 0; const v = vid(); if (v && v.duration) svFrameSeek(bar.value / 1000 * v.duration); show(); });
         bar?.addEventListener('change', () => { held = false; });
+        const mount = p => {
+            svFrameStageMount(host, p, '');
+            if (at) svFrameSeek(at);
+            watch = new MutationObserver(failed);
+            watch.observe(host, { childList: true, subtree: true, attributes: true, attributeFilter: ['data-state', 'data-automuted'] });
+        };
         const me = {
             get playing() { return want; }, get live() { return live; },
             async toggle(p) {
@@ -105,7 +114,7 @@ import { svpIcon, svpSay } from './410-phone-base.js';
                 const kind = svpHasVideo(p);
                 if (!kind) return;
                 if (kind === 'away') { away(p); return; }
-                if (post && post.id === p.id && post.asset_url === p.asset_url && svFrameStageHost() === host && host.firstElementChild?.dataset.state !== 'error') { want = !want; from = want && vid()?.currentTime || 0; look(want ? 'wait' : 'play'); hope(); svFrameTogglePlay(); return; }
+                if (post && post.id === p.id && post.asset_url === p.asset_url && svFrameStageHost() === host && host.firstElementChild?.dataset.state !== 'error') { want = !want; from = want && vid()?.currentTime || 0; if (vid()) vid().preload = 'auto'; look(want ? 'wait' : 'play'); hope(); svFrameTogglePlay(); return; }
                 me.stop();
                 if (last !== p.id + p.asset_url) at = 0;           // tried again: it goes on where it stopped
                 post = p; want = true; asked = 0; last = p.id + p.asset_url;
@@ -115,10 +124,15 @@ import { svpIcon, svpSay } from './410-phone-base.js';
                 if (post !== p || !want) return;
                 if (!svFrameStageFor(p)) { me.stop(); look('play'); say('This video opens in a new tab', 'Open it', () => away(p)); return; }
                 _fvMarkAutoplay(p.id);
-                svFrameStageMount(host, p, '');
-                if (at) svFrameSeek(at);
-                watch = new MutationObserver(failed);
-                watch.observe(host, { childList: true, subtree: true, attributes: true, attributeFilter: ['data-state', 'data-automuted'] });
+                mount(p);
+            },
+            async rest(p) {
+                if (post || svpHasVideo(p) !== 'here' || navigator.onLine === false || navigator.connection?.saveData || svFrameStageHost()) return;
+                post = p; last = p.id + p.asset_url; at = 0;
+                await svFrameFlagWait(3000);
+                if (post !== p || want) return;
+                if (!host.isConnected || svFrameStageHost() || !svFrameStageFor(p)) return void (post = null);
+                mount(p);
             },
             stop() {
                 want = live = held = false; from = gone = 0; cancelAnimationFrame(raf); clearTimeout(late); watch?.disconnect(); watch = null;
