@@ -1577,8 +1577,10 @@
         .cal-card-dl:hover { color: var(--text-primary); }
         .cal-card-dl:focus-visible { outline: 2px solid var(--focus-ring); outline-offset: 2px; }
         .cal-card-dl svg { width: 14px; height: 14px; display: block; }
-        /* The smallest zoom has no room between Archive and the picture's own icons: beside Archive there. */
-        html:not(.boot-client) .cal-view[data-zoom="xs"] .cal-card-dl { top: 7px; right: 37px; }
+        /* The smallest zoom, and a picture made short to fit the window (160), have no room between Archive and the
+           picture's own icons: beside Archive there, with the full screen button of a wide picture to its left. */
+        html:not(.boot-client):not(.sv-staff-phone) .cal-view:is([data-zoom="xs"], [data-fit-short]) .cal-card-dl { top: 7px; right: 37px; }
+        html:not(.boot-client):not(.sv-staff-phone) .cal-view:is([data-zoom="xs"], [data-fit-short]) .cal-card-thumb > .cal-thumb-zoom { left: min(var(--zx, calc(50% - 9px)), calc(100% - 84px)); }
         html.sv-staff-phone [data-card-dl] { display: none; }
         [data-card-dl].is-busy { cursor: default; }
         [data-card-dl].is-busy svg { animation: sv-card-dl 0.9s ease-in-out infinite; }

@@ -10,6 +10,8 @@
  *    scrollbars; Windows 1920x1080 at 100%, 1536x864 (125%), 1280x720 (150%), 1366x768 with classic scrollbars
  *    that take room; plus 1920x1200. The sideways scrollbar sits right under the cards. Title, thumbnail and the
  *    three status pills show.
+ *  - at the small and default sizes on a laptop, the picture (and one caption line, if that is enough) gives way so
+ *    whole cards show, and the wheel slides them.
  *  - at a big size, when the cards are taller than the window, the page scrolls as it always did, and so does
  *    the wheel.
  *  - a plain vertical wheel slides the cards sideways when nothing scrolls up or down, wherever the pointer is
@@ -57,6 +59,8 @@ const CARDS = Array.from({ length: 9 }, (_, i) => ({
 }));
 const THUMB = '<svg xmlns="http://www.w3.org/2000/svg" width="1080" height="1920"><rect width="1080" height="1920" fill="#c7b8ea"/></svg>';
 
+const WIDE = '<svg xmlns="http://www.w3.org/2000/svg" width="1920" height="1080"><rect width="1920" height="1080" fill="#c7b8ea"/></svg>';
+
 async function routeBackend(page, origin, flag) {
   await page.route('**/*', async route => {
     const r = route.request(); const u = new URL(r.url());
@@ -64,7 +68,7 @@ async function routeBackend(page, origin, flag) {
     const json = body => route.fulfill({ status: 200, headers: CORS, contentType: 'application/json', body: JSON.stringify(body) });
     if (r.method() === 'OPTIONS') return route.fulfill({ status: 204, headers: CORS, body: '' });
     const p = u.pathname; const sp = u.searchParams;
-    if (u.hostname === 'example.invalid' && /thumb/.test(p)) return route.fulfill({ status: 200, contentType: 'image/svg+xml', body: THUMB });
+    if (u.hostname === 'example.invalid' && /thumb/.test(p)) return route.fulfill({ status: 200, contentType: 'image/svg+xml', body: /wide/.test(p) ? WIDE : THUMB });
     if (p === '/functions/v1/key-verify') return json({ ok: true, role: 'admin', member: { id: ME, name: 'Browser Staff', role: 'admin', team: null } });
     if (r.method() === 'POST') return json({ ok: true });
     if (p === '/rest/v1/clients') return json([{ slug: SLUG, display_name: NAME, active: true, kind: 'video' }]);
@@ -237,6 +241,57 @@ async function defaultSizeCases(engineName, browser, origin) {
     }
     await ctx.close();
   }
+}
+
+// The default and the small size on a laptop (Sidney, 27 Dec 2026): on the team's Sheet the picture gives up more, and in
+// a window a few pixels short the closed captions give up one line, so whole cards show and a plain wheel slides them.
+// The cards here have everything that takes room: both captions, notes, urgent marks, all buttons, a missing link, wide pictures.
+async function laptopCases(engineName, browser, origin) {
+  const was = CARDS.map(c => ({ ...c }));
+  CARDS.forEach((c, i) => Object.assign(c, { youtube_title: i % 3 ? '' : 'A test title', video_status: 'Tweaks Needed', platforms: 'instagram,tiktok,youtube',
+    video_deliverable_id: 'v' + i, graphic_deliverable_id: 'g' + i, thumbnail_url: i % 4 === 1 ? '' : i % 4 === 2 ? 'https://example.invalid/thumb-wide-' + i + '.png' : c.thumbnail_url }));
+  const { ctx, page, errors } = await staffPage(browser, origin, { flag: { all: true }, zoom: 'm', viewport: { width: 1440, height: 900 }, reduced: true });
+  const look = () => page.evaluate(() => {
+    const view = document.getElementById('calView'), out = [];
+    for (const card of document.querySelectorAll('#calStrip > .cal-card')) {
+      const all = [...card.querySelectorAll('.cal-card-thumb button, .cal-card-thumb a, .cal-smm-warn-overlay, .cal-card-grip, .cal-card-link, .cal-card-hist, .cal-card-del, .cal-card-dl')]
+        .filter(e => !e.closest('.cal-smm-warn-overlay *') && (!e.matches('.cal-thumb-zoom') || view.hasAttribute('data-fit-short') && e.style.getPropertyValue('--zx'))).map(e => [e.className, e.getBoundingClientRect()]).filter(x => x[1].width > 4 && x[1].width < 300);
+      all.forEach(([a, p], i) => all.slice(i + 1).forEach(([b, q]) => {
+        if (Math.min(p.right, q.right) - Math.max(p.left, q.left) > 1 && Math.min(p.bottom, q.bottom) - Math.max(p.top, q.top) > 1) out.push(a + ' / ' + b);
+      }));
+    }
+    return { shot: parseFloat(view.style.getPropertyValue('--cal-fit-thumb-h')), rows: Number(view.style.getPropertyValue('--cal-cap-rows')), over: [...new Set(out)] };
+  });
+  const at = async (w, h, zoom) => {
+    await page.setViewportSize({ width: w, height: h });
+    await page.evaluate(z => { calState.zoom = z; _calApplyZoom(); }, zoom);
+    await settle(page);
+    return { ...await page.evaluate(fitReport), ...await look() };
+  };
+  // The page with the smallest picture and all five caption lines: every window below is measured from it.
+  const low = await at(1440, 500, 'm');
+  expect(low.shot === 118 && low.rows === 5 && low.pageH > low.inner, `${engineName} laptop: far too short a window keeps the caption's five lines, stops the picture at 118 and scrolls (${low.shot}, ${low.rows}, page ${low.pageH})`);
+  const five = low.pageH;
+  for (const zoom of ['m', 's']) {
+    for (const [label, h, rows] of [['the most the old least picture left out', five + 59, 5], ['a middling window', five + 30, 5], ['the last with five lines', five, 5], ['a few pixels short', five - 10, 4], ['a line short', five - 17, 4]]) {
+      const r = await at(1440, h, zoom), L = `${engineName} laptop, size ${zoom}, ${label} (1440x${h})`;
+      expect(r.pageH <= r.inner && r.cardBottom <= r.inner && r.pills === 3, `${L}: whole cards show, down to the last status (${r.cardBottom} of ${r.inner}, page ${r.pageH})`);
+      expect(r.shot >= 118 && r.shot < 178 && r.rows === rows, `${L}: the picture gave up height (${r.shot}) and the captions show ${rows} lines (${r.rows})`);
+      expect(!r.over.length, `${L}: no button or warning on the picture lies on another (${r.over.slice(0, 3).join(' | ')})`);
+      await page.evaluate(() => { document.getElementById('calStrip').scrollLeft = 0; });
+      await realWheel(page, 'card', 0, 240);
+      const after = await page.evaluate(() => [document.getElementById('calStrip').scrollLeft, scrollY]);
+      expect(after[0] >= 200 && after[1] === 0, `${L}: a plain wheel slides the cards, not the page (${after})`);
+      await shot(page, `${engineName}-laptop-${zoom}-${h}`);
+    }
+    const short = await at(1440, five - 60, zoom);
+    expect(short.pageH > short.inner && short.rows === 5 && short.shot === 118, `${engineName} laptop, size ${zoom}, too short: five lines again and the page scrolls (${short.rows}, ${short.shot})`);
+    const tall = await at(1440, five + 200, zoom);
+    expect(tall.shot > 240 && tall.pageH <= tall.inner, `${engineName} laptop, size ${zoom}: in a tall window the picture is large again (${tall.shot})`);
+  }
+  expect(errors.length === 0, `${engineName} laptop: no page errors (${errors.join(' | ')})`);
+  await ctx.close();
+  CARDS.forEach((c, i) => { for (const k of Object.keys(c)) delete c[k]; Object.assign(c, was[i]); });
 }
 
 // A WheelEvent the way the page receives one, so the handler's own decision can be read.
@@ -590,6 +645,8 @@ async function launchOptional(type, opts) {
     if (wk) await viewportCases('WebKit', wk, origin, MAC.concat(WIN.slice(-1)), 'WebKit');
     await defaultSizeCases('Chromium', classic, origin);
     if (wk) await defaultSizeCases('WebKit', wk, origin);
+    await laptopCases('Chromium', classic, origin);
+    if (wk) await laptopCases('WebKit', wk, origin);
     await wheelCases('Chromium', classic, origin);
     if (wk) await wheelCases('WebKit', wk, origin);
     await reviewStageCases('Chromium', classic, origin);
