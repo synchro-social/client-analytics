@@ -772,6 +772,13 @@
     "431-phone-job.js.part|_svpBriefRead|PROD_WRITE_EF_URL|POST": {
       "status": "read",
       "note": "The brief of an editor's work item on the opened post of the phone interface (description_read). It saves nothing."
+    },
+    "465-phone-undo.js.part|send|CALENDAR_CARD_WRITE_EF_URL|POST": {
+      "status": "client-transport",
+      "note": "A client takes back an approval of theirs (caption or title) within ten minutes, on a client link only. A refusal is said on the part itself and nothing is kept to be sent later. Tested in test/phone-client-undo-browser.js.",
+      "moments": [
+        "test/phone-client-undo-browser.js"
+      ]
     }
   }
 }
