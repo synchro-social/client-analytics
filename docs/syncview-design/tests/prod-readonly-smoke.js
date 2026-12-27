@@ -126,7 +126,7 @@ async function assertNoWriteRequests(requests) {
     try { body = JSON.parse(r.postData || 'null'); } catch (e) { return false; }
     if (!body || typeof body !== 'object' || Array.isArray(body)) return false;
     if (Object.keys(body).sort().join(',') !== keys) return false;
-    return body.action === action && body.surface === 'production';
+    return body.action === action && body.surface === 'production' && (!('links_first' in body) || body.links_first === true);
   };
   // The staff entry gate verifies a role key on every boot with a POST that
   // writes nothing; it is authentication, not a mutation. Same exemption as
@@ -136,6 +136,7 @@ async function assertNoWriteRequests(requests) {
     && !isEntryGateVerify(r)
     && !isCommentRead(r)
     && !isProtectedRead(r, 'asset_access_read', 'action,client_slug,id,surface')
+    && !isProtectedRead(r, 'asset_access_read', 'action,client_slug,id,links_first,surface')
     && !isProtectedRead(r, 'batch_files_read', 'action,batch_id,client_slug,surface'));
   if (writes.length) {
     throw new Error('Production preview made write-like browser requests: '

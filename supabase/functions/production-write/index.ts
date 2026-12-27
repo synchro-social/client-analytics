@@ -501,6 +501,7 @@ async function probeAssetUrl(
   slot: string,
   value: unknown,
   held?: JsonMap | null,
+  linksFirst = false,
 ): Promise<JsonMap> {
   const raw = clean(value);
   const checkedAt = new Date().toISOString();
@@ -561,6 +562,8 @@ async function probeAssetUrl(
       reused: true,
     };
   }
+  // Nobody has looked at this link lately and the page wants the links now: say so. It asks again for the verdict.
+  if (linksFirst) return { slot, state: "checking", url_type: urlType, checked_at: null, guidance: null };
   try {
     const { response, sample } = await boundedAssetFetch(raw);
     const state = response.status === 401 || response.status === 403
@@ -3835,6 +3838,7 @@ async function assetSnapshot(
   supabase: SupabaseClient,
   deliverable: JsonMap,
   recheck = false,
+  linksFirst = false,
 ): Promise<JsonMap> {
   const BATCH_ASSET_COLUMNS =
     "id,client_slug,team,updated_at,filming_doc_url,footage_folder_url,delivery_folder_url";
@@ -4150,8 +4154,11 @@ async function assetSnapshot(
      see heldAssetEvidence for what counts as fresh and reusable. */
   const assets = await Promise.all(ASSET_SLOTS.map(async slot => {
     const held = recheck ? null : await heldAssetEvidence(supabase, slot.key, values[slot.key]);
-    const evidence = await probeAssetUrl(slot.key, values[slot.key], held);
-    await recordAssetEvidence(supabase, deliverableId, slot.key, values[slot.key], evidence);
+    const evidence = await probeAssetUrl(slot.key, values[slot.key], held, linksFirst);
+    // "checking" is not a verdict, so it is never written down as one.
+    if (evidence.state !== "checking") {
+      await recordAssetEvidence(supabase, deliverableId, slot.key, values[slot.key], evidence);
+    }
     // Typed asset columns are not browser-readable. Return the exact value only
     // inside this already-authorized, no-store response.
     return {
@@ -4337,7 +4344,11 @@ async function handleAssetAccessRead(
      * detection costs nothing extra, and a page older than this deploy simply
      * ignores a field it does not read. */
     capabilities: ASSET_READ_CAPABILITIES,
-    ...(await assetSnapshot(supabase, existing, body.recheck === true)),
+    /* LINKS FIRST (2026-12-27). Asking Drive or Frame.io about a link nobody opened lately takes 2 to 8 seconds, and
+     * the page showed nothing until every answer was in. With `links_first` it gets the links at once, "checking" where
+     * nothing fresh is known, and asks again without it for the verdicts. The same people, after the same checks above,
+     * get the same links as before. Refresh access always looks. */
+    ...(await assetSnapshot(supabase, existing, body.recheck === true, body.links_first === true && body.recheck !== true)),
   });
 }
 

@@ -55,7 +55,8 @@ function isProtectedReadPost(req) {
   if (pathname !== '/functions/v1/production-write' || body.surface !== 'production' || typeof body.id !== 'string') return false;
   if (body.action === 'labels_read') return shape === 'action,id,surface';
   if (body.action === 'asset_access_read' || body.action === 'description_read') {
-    return shape === 'action,client_slug,id,surface' && typeof body.client_slug === 'string';
+    return (shape === 'action,client_slug,id,surface'
+      || body.action === 'asset_access_read' && shape === 'action,client_slug,id,links_first,surface' && body.links_first === true) && typeof body.client_slug === 'string';
   }
   return false;
 }
