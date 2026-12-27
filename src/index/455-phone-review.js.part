@@ -167,11 +167,13 @@ import { svpName } from './415-phone-edit.js';
         }
         // What a part shows. looked(): is it another one than the person had on screen? Then that is said, and an approval waits a moment.
         const looks = (it, k) => k === 'video' ? String((it.film || it.post).asset_url || '').trim() : k === 'graphic' ? ['thumbnail_url', 'thumb_rev'].map(x => (it.pic || it.post)[x] || '').join('|') : words(it, k);
+        // The button that answers is faint for as long as a press on it does nothing yet, so nobody thinks it was taken.
+        const faint = () => { const ms = S.calm - performance.now(); if (ms > 60) { el.classList.add('is-calm'); clearTimeout(S.faint); S.faint = setTimeout(() => S.calm - performance.now() > 20 ? faint() : el.classList.remove('is-calm'), ms); } };
         function looked(card, k) {
             const now = looks(item(card.id), k), was = card.saw[k];
             if (was === now || (was !== undefined && st(card.id, partOf(card.id, k)) !== 'wait')) return false;
             card.saw[k] = now;
-            if (was !== undefined) { if (!/^<p class="is-none"/.test(was)) card.news.add(k); S.calm = Math.max(S.calm, performance.now() + 900); }
+            if (was !== undefined) { if (!/^<p class="is-none"/.test(was)) card.news.add(k); S.calm = Math.max(S.calm, performance.now() + 900); faint(); }
             return was !== undefined;
         }
         // The first of these parts that is no longer what they saw when they pressed.
@@ -323,7 +325,7 @@ import { svpName } from './415-phone-edit.js';
             if (!card.el.isConnected) el.append(card.el);
             card.come?.cancel();
             // Opened with a tap (full): its buttons stand where that finger still is.
-            S.quiet = old ? performance.now() + 340 : full ? performance.now() + 400 : 0; S.calm = Math.max(S.calm, performance.now() + (old || o.host ? 400 : SVP_RV_LOOK));
+            S.quiet = old ? performance.now() + 340 : full ? performance.now() + 400 : 0; S.calm = Math.max(S.calm, performance.now() + (old || o.host ? 400 : SVP_RV_LOOK)); faint();
             if (!old) return show(k);
             S.part = k; ready(card, k, true); old.el.inert = true;
             if (full) el.classList.toggle('is-last', !nextId(id));
@@ -350,7 +352,7 @@ import { svpName } from './415-phone-edit.js';
 
         /* ---- answers ---- */
         // The next part comes by itself, with its buttons in the same place: an impatient second tap is not an answer to it.
-        const still = ms => { S.calm = Math.max(S.calm, performance.now() + ms); };
+        const still = ms => { S.calm = Math.max(S.calm, performance.now() + ms); faint(); };
         const later = (ms, fn) => { clearTimeout(S.timer); S.timer = setTimeout(fn, ms); still(Math.max(ms + 400, SVP_RV_LOOK)); };
         function answer(id, k, as, run, press = {}) {        // press: what one press said already, for all its parts
             const name = (...way) => { if (!press.said) { press.said = true; svpSay(`Not saved: ${item(id)?.name || 'a post'}`, ...way); } };
@@ -488,7 +490,7 @@ import { svpName } from './415-phone-edit.js';
             const id = nextId('') || (S.ids.includes(String(o.at)) ? String(o.at) : '');
             if (id) go(id); else if (!el.classList.contains('is-end')) finish(); else put(svpOne('.svp-rve', el), o.end ? o.end() : '<b>All done</b>');
         }
-        const shut = () => { S.open = false; S.rest?.(); clearTimeout(S.timer); clearTimeout(S.warm); if (S.cur) { rest(S.cur); leave(S.cur.id); } };
+        const shut = () => { S.open = false; S.rest?.(); clearTimeout(S.timer); clearTimeout(S.warm); clearTimeout(S.faint); if (S.cur) { rest(S.cur); leave(S.cur.id); } };
         const me = {
             paint, next: (skip = true) => next(skip), get id() { return S.cur?.id || ''; }, get part() { return S.part; }, get left() { return left(); }, el,
             go(id, part) { read(); go(id, part); }, all, stop() { S.cur?.player.stop(); }, ask: no,

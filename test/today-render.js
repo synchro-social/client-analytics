@@ -185,8 +185,8 @@ function earlyUrls(role, team, phone) {
   vm.runInNewContext("var target='today'; " + headSrc.slice(at, end), { window: win, fetch: win.fetch, localStorage: st, JSON, Date, String, encodeURIComponent, Error });
   return Object.keys(win.__svEarlyToday.reads).map(u => u.replace('https://uzltbbrjidmjwwfakwve.supabase.co', 'https://fixture.example'));
 }
-async function moduleUrls(role, team) {
-  fetched.length = 0;
+async function moduleUrls(role, team, phone) {
+  fetched.length = 0; sandbox.svPhoneNew = () => !!phone;
   identity = { key: 'k', role, member: { id: 'm1', name: 'Casey', team } };
   api.tdyState.who = '';
   try { await api._tdyLoad({ id: 'm1', name: 'Casey', role, team, editor: role !== 'admin' && role !== 'smm' && (team === 'video' || team === 'graphics') }); } catch (e) {}
@@ -194,10 +194,10 @@ async function moduleUrls(role, team) {
 }
 (async () => {
   for (const [label, role, team, phone] of [['SMM and admin', 'smm', null], ['editor', 'editor', 'video'], ['SMM on the new phone interface', 'smm', null, true]]) {
-    const early = earlyUrls(role, team, phone), asked = await moduleUrls(role, team);
+    const early = earlyUrls(role, team, phone), asked = await moduleUrls(role, team, phone);
     const missing = early.filter(u => !asked.includes(u));
     ok(early.length >= 3 && missing.length === 0, label + ': every early read is the exact URL the tab asks for (' + early.length + ' early, ' + missing.length + ' unmatched)');
-    if (phone) ok(early.length === earlyUrls(role, team).length + 4, 'the new phone interface asks for the whole list early, today\'s page asks for what it did');
+    if (phone) ok(early.length === earlyUrls(role, team).length + 5, 'the new phone interface asks for the whole list early, today\'s page asks for what it did');
   }
   if (failed) { console.log(`today-render: ${failed} failed`); process.exit(1); }
   console.log('today-render: all checks passed');

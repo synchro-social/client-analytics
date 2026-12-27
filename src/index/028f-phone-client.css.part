@@ -44,6 +44,8 @@
         #svp .svp-rva[data-r=back] { right: auto; left: 22px; }
         #svp .svp-rva[data-r=on] svg { transform: scaleX(-1); }
         #svp .svp-rva[hidden] { display: none; }
+        /* An opened video has its time bar there: over it. */
+        #svp .svp-rvc:has(.svp-rvx .svp-scrub:not([hidden])) .svp-rva { bottom: 54px; }
         #svp .svp-rva:active { opacity: .6; }
         #svp .svp-rvc:has(.svp-rva:not([hidden])) .svp-rvt { padding-bottom: 60px; }
         #svp .svp-rvc:has(.svp-rva[data-r=on]:not([hidden])) .svp-c-pen { right: 54px; }

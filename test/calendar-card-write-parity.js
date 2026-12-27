@@ -225,8 +225,8 @@ const norm = v => String(v == null ? '' : v).trim().toLowerCase();
   ok(!NEW.rosterAllows({ clients: ['other'] }, 'fixture') && !NEW.rosterAllows({ clients: ['fixture'] }, ''), 'an unlisted or empty client is off');
 
   // The handler's wiring.
-  ok(/const principal = await authorizeBrowserWrite\(supabase, req, client, FN\);\s*if \(principal\.kind !== "staff"\) throw new Refusal\(403, "client_path_not_enabled"\);\s*await assertRosterAllows\(supabase, client\);/.test(NEW_HANDLER),
-    'a staff key is required, a client token is refused, and the roster is checked before any read or write');
+  ok(/const principal = await authorizeBrowserWrite\(supabase, req, client, FN\);[^;]*\s*const takeBack = principal\.kind === "client" \? clean\(body\.take_back\) : "";\s*if \(principal\.kind !== "staff" && !takeBack\) throw new Refusal\(403, "client_path_not_enabled"\);\s*if \(takeBack\) actor\.role = "client";\s*if \(takeBack && cardTakeBackAsk\(takeBack, built\.row\)\) throw takeBackRefused\("invalid_take_back"\);\s*await assertRosterAllows\(supabase, client\);/.test(NEW_HANDLER),
+    'a staff key is required, a client token is refused for anything but taking back its own approval (test/client-take-back.js), and the roster is checked before any read or write');
   ok(/\.from\("syncview_runtime_flags"\)\s*\.select\("value"\)\s*\.eq\("key", FLAG_KEY\)/.test(NEW_HANDLER) && /if \(error\) throw new Refusal\(503, "switch_unreadable"\);/.test(NEW_HANDLER),
     'the function reads its own switch and an unreadable switch refuses');
   ok(NEW.FLAG_KEY === 'calendar_card_write_clients', 'the switch key');

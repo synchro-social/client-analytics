@@ -69,6 +69,22 @@
         };
         window.svPhoneNew = function () { return cur; };
         window.svPhoneNewListed = function (on) { try { if (on) localStorage.setItem(SEEN + who, '1'); else localStorage.removeItem(SEEN + who); } catch (e) {} };
+        /* The phone's own text size: an iPhone tells it only through the size of its system letters, 17px as it comes. The
+           screens take it up to a third bigger (025); smaller stays as drawn, under 16px an iPhone zooms into every box. */
+        function text() {
+            var by = 1;
+            try {
+                if (!window.CSS || !CSS.supports('font', '-apple-system-body')) return;
+                var kept = de.style.font;
+                de.style.font = '-apple-system-body';
+                by = parseFloat(getComputedStyle(de).fontSize) / 17;
+                de.style.font = kept;
+            } catch (e) {}
+            by = Math.round(Math.max(1, Math.min(1.35, by || 1)) * 100);
+            if (by > 100) de.style.setProperty('--svp-text', by + '%'); else de.style.removeProperty('--svp-text');
+            de.classList.toggle('svp-big', by > 112);
+        }
+        document.addEventListener('visibilitychange', function () { if (cur && !document.hidden) text(); });   // changed in Settings meanwhile
         window.svPhoneNewSync = function () {
             var on = yes && !!mq && mq.matches && ready(), was = cur;
             cur = on;
@@ -78,6 +94,7 @@
             // Look 'As phone' (450): the kept theme follows the phone before the first paint reads it (005).
             if (on) try { if (localStorage.getItem('sv-phone-theme') === 'phone') { if (window.matchMedia('(prefers-color-scheme: dark)').matches) localStorage.setItem('syncview_theme', 'dark'); else localStorage.removeItem('syncview_theme'); } } catch (e) {}
             if (on || was) icon(on);
+            if (on) text();
             if (on) de.classList.add('sv-phone-new'); else if (was) de.classList.remove('sv-phone-new', 'svp-own');
             if (on !== was) window.dispatchEvent(new Event('sv-phone-new'));
         };

@@ -1150,6 +1150,7 @@ import { _kasperResolveSubtab, _kasperState, _kasperAddressClient, _kasperAddres
         if (typeof _calCloseForHistory === 'function') e.svClosedBox = _calCloseForHistory();
     }, true);
     window.addEventListener('popstate',(e)=>{
+        if (window.svFormBack?.()) return;   // the onboarding form on a phone: one question back (485)
         if (window.svThumbCollections?.consumeHistory(e)) return;
         if (window.svThumbMessagesConsumeHistory?.(e)) return;
         if (window.svMessagesConsumeReturn?.(e)) return;

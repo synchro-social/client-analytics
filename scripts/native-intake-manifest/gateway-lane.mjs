@@ -62,6 +62,9 @@ source = rewriteOnce(source, 'from "../_shared/linear-create-id.mjs";',
 if (source.includes('from "../_shared/native-brief-media.mjs";')) source = rewriteOnce(source,
   'from "../_shared/native-brief-media.mjs";',
   `from "${pathToFileURL(path.join(ROOT, 'supabase/functions/_shared/native-brief-media.mjs')).href}";`);
+if (source.includes('from "../_shared/client-take-back.mjs";')) source = rewriteOnce(source,
+  'from "../_shared/client-take-back.mjs";',
+  `from "${pathToFileURL(path.join(ROOT, 'supabase/functions/_shared/client-take-back.mjs')).href}";`);
 if (source.includes('from "../_shared/title-name-rule.mjs";')) source = rewriteOnce(source,
   'from "../_shared/title-name-rule.mjs";',
   `from "${pathToFileURL(path.join(ROOT, 'supabase/functions/_shared/title-name-rule.mjs')).href}";`);

@@ -111,3 +111,7 @@
         html.sv-phone-new body #calPromptModal:has(.cal-prompt-tabs) .cal-prompt-foot .cal-prompt-btn { width: 100%; min-height: 52px !important; padding-inline: 4px; white-space: nowrap; border: 0; border-radius: var(--svp-r) !important; background: var(--svp-second); color: var(--svp-ink); font-size: 16px; font-weight: 700; text-align: center; }
         html.sv-phone-new body #calPromptModal:has(#calPromptSaveBtn) .cal-prompt-foot-right .cal-prompt-btn:not(.is-primary) { display: none; }
         html.sv-phone-new body #calPromptModal:has(.cal-prompt-tabs) .cal-prompt-foot .cal-prompt-btn.is-primary { background: var(--svp-main); color: var(--svp-onmain); }
+        /* The phone's own larger text (002 sets --svp-text and svp-big): titles are big already and grow by less; the parts of
+           a post keep their distance. */
+        html.sv-phone-new.svp-big #svp :is(h1, h2) { -webkit-text-size-adjust: 112%; text-size-adjust: 112%; }
+        html.sv-phone-new.svp-big #svp .svp-rvc .svp-tabs { -webkit-text-size-adjust: 115%; text-size-adjust: 115%; }

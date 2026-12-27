@@ -1,28 +1,32 @@
 'use strict';
 /*
- * THE NEW PHONE INTERFACE, WHAT A CLIENT NEEDS WITHOUT BEING TOLD (testing round of 27 Dec 2026; src/index 412, 455, 470).
+ * THE NEW PHONE INTERFACE, WHAT A CLIENT AND KASPER NEED WITHOUT BEING TOLD (testing round of 27 Dec 2026; src/index 412, 450, 455, 460, 470).
  *   - arrows beside the picture go to the next post and back without an answer, for who does not know the push to the side;
  *   - the picture keeps its size while "Approved" is shown, and the number of waiting posts does not stand beside the place;
  *   - on a part they asked to change stand their own words;
  *   - a part they approved in this visit still takes a change: the server lets no client take an approval back, so it goes
  *     to the team as a message and the approval stays;
  *   - a video without a cover shows its first picture, at rest and with only its beginning asked for, and then plays;
+ *   - a button that would not take a press yet looks like it, for that second only;
+ *   - Kasper's review goes in the order of its list, pinged posts first, then client by client; search there finds them;
+ *   - the letters follow a phone set to larger text, and nothing leaves the screen or its button;
  *   - Month marks the days with a post that waits for them, and the mark goes with the answer.
  * Real browser, fully offline, the shared mocked backend (one fictional client). PHONE_NEW_ENGINE=webkit runs it in WebKit.
  * Run: node test/phone-client-review-browser.js
  */
 const playwright = require('playwright');
 const { serveStatic } = require('../docs/syncview-design/tests/prod-test-utils.js');
-const { open, sleep, CLIENT, TOKEN } = require('./fixtures/review-stage-fixture.js');
+const { open, sleep, CLIENT, STAFF, TOKEN } = require('./fixtures/review-stage-fixture.js');
 
 const failures = [];
 let checks = 0;
 function ok(value, message) { checks++; if (!value) { failures.push(message); console.error('FAIL  ' + message); } else console.log('  ok  ' + message); }
 
-async function client(browser, origin, change) {
+async function client(browser, origin, change, init) {
   const t = await open(browser, origin, { stage: 'client', linkedParts: true, width: 390, height: 664, context: { isMobile: true, hasTouch: true } });
   if (change) change(t.state.cards);
   t.page.setDefaultTimeout(10000);
+  if (init) await t.page.addInitScript(init);
   await t.page.addInitScript(() => { try { localStorage.setItem('sv-phone-ui', 'new'); } catch (e) {} });
   await t.page.goto(origin + '/index.html?' + new URLSearchParams({ c: CLIENT, v: 'calendar', t: TOKEN }), { waitUntil: 'domcontentloaded' });
   await t.page.waitForFunction(() => document.querySelector('#svp .svp-rvc:not([inert]) .svp-pair button'), null, { timeout: 30000 });
@@ -60,7 +64,10 @@ async function answers(browser, origin) {
   await press(t, '[data-r=yes]'); const sizes = [];
   for (let i = 0; i < 12; i++) { const x = await seen(t); if (x.part === 'graphic') sizes.push(x.high); await sleep(30); }
   ok(sizes.length > 0 && sizes.every(h => h === high), `the picture keeps its size while the answer is shown (${high}: ${sizes})`);
-  await until(t, x => x.part === 'caption'); await sleep(1500);
+  await until(t, x => x.part === 'caption');
+  const faint = () => t.page.evaluate(q => +getComputedStyle(document.querySelector(q + '.svp-pair .svp-main1')).opacity, CARD);
+  await sleep(200); const soon = await faint(); await sleep(1500);
+  ok(soon < .6 && await faint() === 1, `the next Approve looks asleep while a press on it does nothing, and then awake (${soon}, ${await faint()})`);
   await press(t, '[data-p=graphic]'); m = await until(t, x => x.part === 'graphic' && x.say);
   ok(m.say === 'Approved' && /^Ask for a change\/Next/.test(m.buttons), `an approved part still takes a change (${m.say}, ${m.buttons})`);
   const row = () => t.state.cards.find(c => c.id === first), was = row().graphic_status;
@@ -72,6 +79,14 @@ async function answers(browser, origin) {
   const sent = JSON.stringify([t.state.upserts, t.state.gateway]);
   ok(/go to your team as a message/.test(told) && /A bigger title after all/.test(sent), `their words are sent, and it says how (${told})`);
   ok(was === 'Approved' && row().graphic_status === 'Approved', `and the approval stays (${was}, ${row().graphic_status})`);
+
+  // Opened again: what they wrote and the way to ask are still there, until the team moves the part.
+  const again = async () => { await t.page.reload({ waitUntil: 'domcontentloaded' }); await t.page.waitForFunction(q => document.querySelector(q), CARD + '.svp-pair button', { timeout: 30000 }); await sleep(1200); if ((await seen(t)).id !== first) return seen(t); await press(t, '[data-p=graphic]'); return until(t, x => x.part === 'graphic' && x.say); };
+  m = await again();
+  ok(m.id === first && /A bigger title after all/.test(m.say) && /^Ask for a change\//.test(m.buttons), `after a refresh their words and the way to ask are still there (${m.say}, ${m.buttons})`);
+  row().graphic_status_at = new Date(Date.now() + 60000).toISOString();
+  m = await again();
+  ok(m.id === first && !/A bigger title/.test(m.say), `once the team moved the part they are answered (${m.say})`);
   ok(!t.errors.length, `no page errors (${t.errors})`);
   await t.ctx.close();
 }
@@ -83,6 +98,9 @@ async function cover(browser, origin) {
   ok(m.video && m.video.preload === 'metadata', 'and only its beginning is asked for');
   await press(t, '.svp-rvp'); const run = await until(t, x => x.video && !x.video.paused);
   ok(run.video && !run.video.paused && run.video.preload === 'auto', `one tap plays it (${JSON.stringify(run.video)})`);
+  await sleep(600);
+  const over = await t.page.evaluate(q => { const c = document.querySelector(q), box = s => c.querySelector(s).getBoundingClientRect(), bar = box('.svp-scrub'), on = box('[data-r=on]'); return { bar: [bar.top, bar.bottom, bar.height].map(Math.round), on: [on.top, on.bottom].map(Math.round) }; }, CARD);
+  ok(over.bar[2] > 20 && over.on[1] <= over.bar[0], `the arrow is over its time bar, not on it (${JSON.stringify(over)})`);
   await press(t, '[data-r=on]'); await until(t, x => x.id !== m.id); await sleep(900);
   ok(!(await seen(t)).video, 'a post with a cover asks for no video by itself');
   ok(!t.errors.length, `no page errors (${t.errors})`);
@@ -102,10 +120,59 @@ async function month(browser, origin) {
   await t.ctx.close();
 }
 
+// An iPhone at its largest ordinary text size: its system letters are 23px instead of 17.
+async function letters(browser, origin) {
+  const t = await client(browser, origin, null, () => {
+    const can = CSS.supports.bind(CSS), css = window.getComputedStyle.bind(window);
+    CSS.supports = (...a) => a[1] === '-apple-system-body' || can(...a);
+    window.getComputedStyle = (el, p) => el === document.documentElement && !document.body ? { fontSize: '23px' } : css(el, p);
+  });
+  const m = await t.page.evaluate(q => {
+    const c = document.querySelector(q), out = [];
+    for (const e of c.querySelectorAll('button, h2, small, span')) { const r = e.getBoundingClientRect(); if (r.width && !e.closest('[hidden]') && (r.right > innerWidth + 1 || r.left < -1)) out.push(e.className + ' ' + e.textContent.slice(0, 20)); }
+    for (const b of c.querySelectorAll('.svp-pair button')) if (b.scrollHeight > b.clientHeight + 2 || b.scrollWidth > b.clientWidth + 2) out.push('too tight: ' + b.textContent);
+    return { set: document.documentElement.style.getPropertyValue('--svp-text'), big: document.documentElement.classList.contains('svp-big'), out };
+  }, CARD);
+  ok(m.set === '135%' && m.big, 'a phone set to larger text gets larger letters (' + m.set + ')');
+  ok(!m.out.length, 'and everything still fits the screen and its button (' + m.out.join(', ') + ')');
+  await t.ctx.close();
+}
+
+async function queue(browser, origin) {
+  const t = await open(browser, origin, { stage: 'kasper', staff: STAFF, linkedParts: true, width: 390, height: 664, context: { isMobile: true, hasTouch: true } });
+  t.page.setDefaultTimeout(10000);
+  await t.page.addInitScript(() => { try { localStorage.setItem('sv-phone-ui', 'new'); } catch (e) {} });
+  await t.page.goto(origin + '/index.html', { waitUntil: 'domcontentloaded' });
+  await t.page.waitForFunction(() => typeof navTo === 'function', null, { timeout: 30000 });
+  await t.page.evaluate(name => { try { _syncviewStaffIdentityVerified = true; } catch (e) {} try { wlMergeClientsFromSheet([name]); } catch (e) {} navTo('kasper'); }, CLIENT);
+  await t.page.waitForFunction(() => document.querySelector('#svp .svp-krow'), null, { timeout: 30000 });
+  await sleep(800);
+  // Two clients, one post after the other, and a ping on the last one.
+  const m = await t.page.evaluate(async () => {
+    const K = 'Kasper Approval', it = (id, client, ping) => ({ client, slug: 'x', post: { ..._svpK.now.waiting.concat(_svpK.now.urgent)[0].post, id, name: 'Post ' + id, status: K, video_status: K, video_status_at: '2026-10-12T10:00:00.000Z',
+      ...(ping ? { kasper_urgent_comp: 'video', kasper_urgent_by: 'Nora Vale', kasper_urgent_pinged_at: '2026-10-12T11:00:00.000Z', kasper_urgent_status_at: '2026-10-12T10:00:00.000Z' } : {}) } });
+    const all = [it('q5', 'Maple', true), it('q1', 'Maple'), it('q2', 'Harbor'), it('q3', 'Maple'), it('q4', 'Harbor')];
+    _kasperState.items = all; _svpK.now = { ..._svpK.now, urgent: all.slice(0, 1), waiting: all.slice(1), tweaks: [] }; _svpKPaint();
+    const rows = [...document.querySelectorAll('.svp-krow')].map(r => r.dataset.id).join(), heads = [...document.querySelectorAll('.svp-kbox h2')].map(h => h.innerText).join('/');
+    svpSearch(); await new Promise(r => setTimeout(r, 400));
+    const box = document.querySelector('.svp-find input'); box.value = 'harbor q4'; box.oninput(); await new Promise(r => setTimeout(r, 300));
+    const found = [...document.querySelectorAll('.svp-found .svp-hit')].map(r => r.dataset.k).join();
+    document.querySelector('.svp-found .svp-hit')?.click(); await new Promise(r => setTimeout(r, 1200));
+    const at = _svpK.rv?.id, order = []; _svpK.rv?.go('q5');
+    for (let i = 0; i < 5; i++) { await new Promise(r => setTimeout(r, 700)); order.push(_svpK.rv?.id); _svpK.rv?.next(); }
+    return { rows, heads, found, at, order: order.join() };
+  });
+  ok(m.rows === 'q5,q1,q3,q2,q4' && m.heads === 'Pinged/Maple/Harbor', `the list has the pinged post first, then client by client (${m.rows}, ${m.heads})`);
+  ok(m.order === m.rows, `and the review goes through it in that order (${m.order})`);
+  ok(m.found === 'q4' && m.at === 'q4', `search on the review page finds a waiting post by its client and name, and opens it (${m.found}, ${m.at})`);
+  ok(!t.errors.length, `no page errors (${t.errors})`);
+  await t.ctx.close();
+}
+
 (async () => {
   const server = await serveStatic(), origin = 'http://127.0.0.1:' + server.address().port;
   const browser = await playwright[process.env.PHONE_NEW_ENGINE || 'chromium'].launch();
-  try { for (const part of [answers, cover, month]) await part(browser, origin); } finally { await browser.close(); server.close(); }
+  try { for (const part of [answers, cover, month, letters, queue]) await part(browser, origin); } finally { await browser.close(); server.close(); }
   console.log(failures.length ? `\n${failures.length} of ${checks} failed` : `\nall ${checks} checks passed`);
   process.exit(failures.length ? 1 : 0);
 })().catch(e => { console.error(e); process.exit(1); });

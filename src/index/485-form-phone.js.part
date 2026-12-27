@@ -1,0 +1,346 @@
+import { svAreaRegister } from './040-shared-briefs.js';
+import { OB_DRAFT_KEY, _obEsc, _obSerialize, _obValidate } from './100-onboarding-staff-controls.js';
+    /* THE ONBOARDING FORM ON A PHONE (27 Dec 2026): the same form (100), shown one question at a time.
+       Nothing is copied and nothing is sent from here. The form stays in the page whole, with every field, its own saving,
+       its safe copies and its own Submit; this only says which questions are on the screen (is-on). So the answers that
+       arrive are the ones of the long page, and a question added to 100 shows up by itself, on a page of its own.
+       On demand: fetched only for a phone that has it (400). */
+    const _SVF_AT = 'sv-form-at', _SVF_FAR = 'sv-form-far';
+    // These questions stand on the page of the question before them: short ones that belong together.
+    const _SVF_WITH = new Set(['last_name', 'email', 'phone', 'brand_colours_fonts', 'brand_look_refs', 'broll_link', 'music_refs', 'video_reference_desc',
+        'thumbnail_reference_desc', 'sample_clip', 'signature_items', 'film_location_other', 'questions', 'instagram_backup', 'facebook', 'linkedin', 'youtube',
+        'ai_podcast_setting', 'ai_framing', 'ai_makeup']);
+    const _SVF_TITLE = { first_name: 'About you', brand_guidelines: 'Your brand', video_reference: 'Videos you like', thumbnail_reference: 'Thumbnails you like', '': 'A short clip of you',
+        colours_wear: 'What you like to wear', anything_else: 'Anything else?', instagram: 'Instagram', tiktok: 'Your other accounts', ai_setting: 'The scene', ai_hair: 'Hair and makeup', lastpass_sent: 'How do you want to share your logins?' };
+    // What the phone's own keyboard and saved details need to know. Logins are never corrected or given a capital.
+    const _SVF_KEYS = { first_name: { autocomplete: 'given-name' }, last_name: { autocomplete: 'family-name' }, email: { autocomplete: 'email' }, phone: { autocomplete: 'tel' } };
+    const _SVF_LOGIN = ['instagram', 'instagram_backup', 'tiktok', 'facebook', 'linkedin', 'youtube'];
+    let _svf = null;
+
+    const _svfOne = (q, el = document) => el.querySelector(q), _svfAll = (q, el = document) => [...el.querySelectorAll(q)];
+    const _svfKey = q => q.dataset.obQ || (_svfOne('[data-ob-toggle]', q)?.dataset.obToggle || '');
+    const _svfShown = q => !q.closest('[style*="display: none"], [style*="display:none"]');
+
+    // The pages, in the order of the form. The line about LastPass and its tick stand together, before the logins.
+    function _svfPages() {
+        const pages = [];
+        for (const sec of _svfAll('#obForm .ob-sec')) {
+            const own = { id: sec.id, name: _svfOne('.ob-sec-h h2', sec).textContent, from: pages.length };
+            const tick = _svfOne('[data-ob-toggle="lastpass_sent"]', sec)?.closest('.ob-q');
+            for (const q of _svfAll('.ob-q', sec)) {
+                if (q === tick) continue;
+                const key = _svfKey(q), last = pages[pages.length - 1];
+                if (_SVF_WITH.has(key) && last && last.sec === own) { last.qs.push(q); continue; }
+                pages.push({ sec: own, key: key || (tick ? 'lastpass_sent' : ''), qs: [q] });
+                if (tick && pages[pages.length - 1].key === 'lastpass_sent') pages[pages.length - 1].qs.push(tick);
+            }
+            own.to = pages.length;
+        }
+        return pages;
+    }
+    // Which answers a question holds, and if one is there. The thumbnail look starts filled in: seen counts as answered.
+    function _svfHas(q, d) {
+        const key = _svfKey(q);
+        if (!key) return false;
+        if (key === 'thumbnail') return !!_svf.seen.thumbnail;
+        if (key === 'ai_likeness') return d.ai_use_existing === 'yes' || !!d.ai_new_likeness;
+        const v = d[key];
+        return Array.isArray(v) ? v.length > 0 : v === true || !!v && v !== 'false';
+    }
+    const _svfNeeds = q => _svfOne('.ob-req', q) || _svfKey(q) === 'ai_likeness';
+    const _svfFull = (p, d) => p.qs.some(q => _svfHas(q, d));
+    const _svfMissing = d => { const miss = _obValidate(d); return _svf.pages.map((p, i) => ({ i, p, keys: p.qs.filter(q => miss.includes(_svfKey(q))) })).filter(x => x.keys.length); };
+    const _svfLabel = q => { const l = _svfOne('.ob-label', q)?.cloneNode(true); if (!l) return ''; l.querySelectorAll('.ob-req, button').forEach(n => n.remove()); return l.textContent.trim(); };
+
+    /* ---- the three screens: the list of steps, a page of questions, and what is left before sending ---- */
+    function _svfList() {
+        const d = _obSerialize(), miss = new Set(_svfMissing(d).flatMap(x => x.keys));
+        const rows = [...new Set(_svf.pages.map(p => p.sec))].map(sec => {
+            const qs = _svf.pages.slice(sec.from, sec.to).flatMap(p => p.qs), need = qs.filter(_svfNeeds), left = need.filter(q => miss.has(q)).length;
+            const some = qs.some(q => _svfHas(q, d));
+            const say = need.length ? (!left ? 'Done' : left < need.length ? (need.length - left) + ' of ' + need.length : '') : some ? 'Done' : 'Optional';
+            return `<button type="button" class="svf-row${say === 'Done' ? ' is-done' : ''}" data-svf="${sec.from}"><b>${_obEsc(sec.name)}</b><span>${say}</span></button>`;
+        }).join('');
+        const any = Object.values(_svf.seen).length > 0, to = Math.min(_svf.far, _svf.pages.length);
+        _svf.head.innerHTML = '<img class="svf-logo" src="/synchro-social-logo.png" alt="Synchro Social">';
+        _svf.list.innerHTML = '<h1>Let\'s set up your content</h1><p>' + (any ? 'Your answers are saved on this phone. Go on where you stopped, or open any step.'
+            : 'The more you tell us, the faster we make content that feels like you. It is saved as you go, so you can stop and come back.') + '</p>' + rows;
+        _svfFoot([['next', !any ? 'Start' : to < _svf.pages.length ? 'Continue: ' + _svf.pages[to].sec.name : 'Check and send', any ? to : 0]]);
+    }
+    function _svfPage() {
+        const p = _svf.pages[_svf.at], d = _obSerialize(), names = [...new Set(_svf.pages.map(x => x.sec))];
+        _svfHeadLine(names.indexOf(p.sec), names.length);
+        _svf.title.textContent = p.qs.length > 1 || !_svfLabel(p.qs[0]) ? _SVF_TITLE[p.key] || _svfLabel(p.qs[0]) || p.sec.name : _svfLabel(p.qs[0]);
+        _svf.sub.textContent = p.sec.name;
+        _svfNext(p, d);
+    }
+    function _svfHeadLine(n, all) {
+        _svf.head.innerHTML = '<button type="button" class="svf-back" data-svf="back" aria-label="Back"><svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button>'
+            + '<button type="button" class="svf-bars" data-svf="list" aria-label="' + (n < all ? 'Step ' + (n + 1) + ' of ' + all : 'All steps') + ', see all steps">' + Array.from({ length: all }, (x, i) => '<i' + (i <= n ? ' class="is-on"' : '') + '></i>').join('') + '</button><span class="svf-saved" aria-live="polite"></span>';
+    }
+    // "Next" once there is an answer. Without one it says what going on means, and never stops anybody.
+    function _svfNext(p = _svf.pages[_svf.at], d = _obSerialize()) {
+        const need = p.qs.some(q => _svfNeeds(q) && _svfShown(q)), full = _svfFull(p, d), left = need && _obValidate(d).some(k => p.qs.some(q => _svfKey(q) === k));
+        const text = left ? (full ? 'Next' : 'Answer later') : full || need ? 'Next' : 'Skip';
+        _svfFoot([['next', text, '', !full]]);
+    }
+    function _svfEnd() {
+        const left = _svfMissing(_obSerialize());
+        _svfHeadLine(99, new Set(_svf.pages.map(p => p.sec)).size);
+        _svf.list.innerHTML = left.length ? '<h1>Almost there</h1><p>We still need these before you can send it.</p>' + left.map(x => x.keys.map(q => {
+            const key = _svfKey(q);
+            return `<button type="button" class="svf-row" data-svf="${x.i}"><b>${_obEsc(_svfLabel(q))}</b><span>${key === 'email' && _obSerialize().email ? 'Check it' : 'Missing'}</span></button>`;
+        }).join('')).join('') : '<h1>Ready to send</h1><p>Your team gets everything right away. You can still look at any step first.</p><button type="button" class="svf-row" data-svf="list"><b>See all steps</b><span></span></button>';
+        _svf.box.classList.toggle('is-ready', !left.length);
+        _svfFoot(left.length ? [['next', 'Answer them', left[0].i]] : []);
+    }
+    function _svfFoot(buttons) {
+        const html = buttons.map(([kind, text, to, calm]) => `<button type="button" class="svf-${kind}${calm ? ' is-calm' : ''}" data-svf="${to === undefined || to === '' ? kind : to}">${_obEsc(text)}</button>`).join('');
+        if (_svf.foot._was !== html) { _svf.foot._was = html; _svf.foot.innerHTML = html; }
+        _svf.foot.hidden = !buttons.length;
+    }
+
+    /* ---- moving ---- at: -1 the list, a page, or one past the last: what is left. */
+    function _svfGo(at, how = '') {
+        const n = _svf.pages.length, typing = document.activeElement?.matches?.('#obForm input:not([type=radio]):not([type=checkbox]), #obForm textarea');
+        while (how && at >= 0 && at < n && !_svf.pages[at].qs.some(_svfShown)) at += how === 'back' ? -1 : 1;
+        at = Math.max(-1, Math.min(n, at));
+        const moved = at !== _svf.at;
+        _svf.at = at;
+        const p = _svf.pages[at];
+        _svfAll('#obForm .ob-q.is-on').forEach(q => q.classList.remove('is-on'));
+        _svfAll('#obForm .ob-sec').forEach(s => s.classList.toggle('is-on', !!p && s.id === p.sec.id));
+        _svf.box.classList.remove('is-list', 'is-end', 'is-ready', 'is-one', 'is-first');
+        _svf.box.classList.add(at < 0 ? 'is-list' : at === n ? 'is-end' : 'is-page');
+        if (p) {
+            _svf.box.classList.toggle('is-one', p.qs.length === 1);
+            _svf.box.classList.toggle('is-first', at === p.sec.from);
+            p.qs.forEach(q => q.classList.add('is-on'));
+            _svf.seen[p.key] = 1;
+            _svf.far = Math.max(_svf.far, at);
+            _svfPage();
+        } else { _svf.box.classList.remove('is-page'); if (at < 0) _svfList(); else { _svf.far = n; _svfEnd(); } }
+        try { sessionStorage.setItem(_SVF_AT, String(at)); localStorage.setItem(_SVF_FAR, JSON.stringify({ k: OB_DRAFT_KEY, far: _svf.far, seen: _svf.seen })); } catch (e) {}
+        if (moved) { _svf.scroll.scrollTop = 0; _svfQuiet(); }
+        // The keyboard stays up from one question to be typed to the next, and never comes up by itself.
+        const box = p && typing && how === 'on' && _svfAll('.ob-q.is-on input:not([type=hidden]):not([type=radio]):not([type=checkbox]), .ob-q.is-on textarea').filter(_svfShown)[0];
+        if (box) box.focus({ preventScroll: true }); else if (moved) document.activeElement?.blur?.();
+        if (moved && !_svf.back) _svfStep(how);
+    }
+    // A sample still playing on the page that was left would go on without a button to stop it.
+    function _svfQuiet() { _svfOne('#obForm .ob-play.ob-playing')?.click(); }
+    /* The phone's own Back: one page back, and off the list it leaves, as on the long page. One step in the browser stands
+       for "not on the list"; it is put back after each Back, so the history never fills up. */
+    function _svfStep() {
+        const deep = !!history.state?.svf;
+        try {
+            if (_svf.at >= 0 && !deep) history.pushState(Object.assign({}, history.state, { svf: 1 }), '', location.href);
+            else if (_svf.at < 0 && deep) { _svf.leave = true; history.back(); }
+        } catch (e) {}
+    }
+    function _svfPop() {        // true: done here. The app would draw the whole form anew (050 asks first).
+        if (!_svf || !document.getElementById('obForm')) return false;
+        if (_svf.leave) { _svf.leave = false; return true; }
+        const zoom = _svfOne('#obZoom.show');
+        if (zoom) zoom.click();
+        else if (_svf.at >= 0 && !history.state?.svf) { _svf.back = true; _svfGo(_svf.at - 1, 'back'); _svf.back = false; }
+        if (_svf.at >= 0 && !history.state?.svf) _svfStep();
+        return true;
+    }
+
+    function _svfClick(e) {
+        const b = e.target.closest('[data-svf]');
+        if (!b) return;
+        const to = b.dataset.svf;
+        if (to === 'next') _svfGo(_svf.at + 1, 'on');
+        else if (to === 'back') _svfGo(_svf.at - 1, 'back');
+        else if (to === 'list') _svfGo(-1);
+        else _svfGo(+to, 'on');
+    }
+    function _svfTyped(e) {
+        if (!_svf || _svf.at < 0 || _svf.at >= _svf.pages.length) return;
+        e.target.closest?.('.ob-q.ob-missing')?.classList.remove('ob-missing');
+        setTimeout(() => { if (_svf && _svf.pages[_svf.at]) _svfNext(); }, 0);
+        const say = _svfOne('.svf-saved');
+        if (say) say.textContent = '';
+        clearTimeout(_svf.said);
+        _svf.said = setTimeout(() => { let kept = null; try { kept = localStorage.getItem(OB_DRAFT_KEY); } catch (x) {} const s = _svfOne('.svf-saved'); if (s && kept) s.textContent = 'Saved'; }, 900);
+    }
+    // Return on the keyboard: the next box of this page, then the next page. In a big box it stays a new line.
+    function _svfReturn(e) {
+        if (e.key !== 'Enter' || e.isComposing || !e.target.matches('input.ob-input')) return;
+        e.preventDefault();
+        const boxes = _svfAll('.ob-q.is-on input.ob-input, .ob-q.is-on textarea').filter(_svfShown), next = boxes[boxes.indexOf(e.target) + 1];
+        if (next) next.focus(); else _svfGo(_svf.at + 1, 'on');
+    }
+    // The screen above the keyboard, so the button is always in reach (an iPhone lays its keyboard over the page).
+    function _svfSize() {
+        const v = window.visualViewport;
+        if (!_svf || v && v.scale > 1.01) return;
+        _svf.box.style.setProperty('--svf-h', (v ? v.height : innerHeight) + 'px');
+        _svf.box.style.setProperty('--svf-y', (v ? v.offsetTop : 0) + 'px');
+        const on = document.activeElement;
+        if (on && on.closest?.('.ob-q.is-on')) on.scrollIntoView({ block: 'nearest' });
+    }
+
+    function _svfStart() {
+        const form = document.getElementById('obForm'), wrap = form?.closest('.ob-wrap');
+        if (_svf && !_svf.box.isConnected) _svfStop();
+        if (_svf || !form) return;
+        _svfStyles();
+        const add = (tag, cls) => { const el = document.createElement(tag); el.className = cls; return el; };
+        const box = wrap, scroll = _svfOne('.ob-card', wrap), head = add('div', 'svf-head'), foot = add('div', 'svf-foot'), list = add('div', 'svf-list'), top = add('div', 'svf-top');
+        top.innerHTML = '<small></small><h1></h1>';
+        wrap.prepend(head); wrap.append(foot); scroll.prepend(list, top);
+        let far = null;
+        try { far = JSON.parse(localStorage.getItem(_SVF_FAR) || 'null'); if (far && (far.k !== OB_DRAFT_KEY || !localStorage.getItem(OB_DRAFT_KEY))) far = null; } catch (e) {}
+        _svf = { box, scroll, head, foot, list, title: _svfOne('h1', top), sub: _svfOne('small', top), pages: [], at: -2, far: far?.far || 0, seen: far?.seen || {}, eyes: null };
+        _svf.pages = _svfPages();
+        for (const [key, set] of Object.entries(_SVF_KEYS)) for (const [k, v] of Object.entries(set)) _svfOne('[data-ob="' + key + '"]', form)?.setAttribute(k, v);
+        for (const key of _SVF_LOGIN) { const el = _svfOne('[data-ob="' + key + '"]', form); if (el) { el.autocapitalize = 'off'; el.spellcheck = false; el.setAttribute('autocorrect', 'off'); } }
+        _svfAll('input.ob-input', form).forEach(el => { el.enterKeyHint = 'next'; });
+        document.documentElement.classList.add('svf');
+        box.addEventListener('click', _svfClick);
+        foot.addEventListener('mousedown', _svfHold);
+        form.addEventListener('input', _svfTyped);
+        form.addEventListener('change', _svfTyped);
+        form.addEventListener('click', _svfTyped);
+        form.addEventListener('keydown', _svfReturn);
+        window.svFormBack = _svfPop;
+        for (const on of ['resize', 'scroll']) window.visualViewport?.addEventListener(on, _svfSize);
+        window.addEventListener('resize', _svfSize);
+        // Sent: the form is gone and "Thanks" stands there (100).
+        _svf.eyes = new MutationObserver(() => { if (!document.getElementById('obForm')) { try { sessionStorage.removeItem(_SVF_AT); localStorage.removeItem(_SVF_FAR); } catch (e) {} _svfStop(); } });
+        _svf.eyes.observe(scroll, { childList: true });
+        _svfSize();
+        let at = -1;
+        try { at = far ? parseInt(sessionStorage.getItem(_SVF_AT) ?? '-1', 10) : -1; } catch (e) {}   // read again on a page: that page
+        _svf.back = true; _svfGo(Number.isFinite(at) ? at : -1); _svf.back = false;
+        if (_svf.at >= 0) _svfStep();
+    }
+    // A press on the button would close the keyboard first and move the button away from under the finger.
+    function _svfHold(e) { e.preventDefault(); }
+    // The long page again: the window got wide, or the form was sent. Every answer stands in the form as it was.
+    function _svfStop() {
+        if (!_svf) return;
+        const { box, head, foot, list, title, eyes, said } = _svf;
+        eyes.disconnect(); clearTimeout(said);
+        box.removeEventListener('click', _svfClick);
+        const form = document.getElementById('obForm');
+        for (const on of ['input', 'change', 'click']) form?.removeEventListener(on, _svfTyped);
+        form?.removeEventListener('keydown', _svfReturn);
+        window.svFormBack = null;
+        for (const on of ['resize', 'scroll']) window.visualViewport?.removeEventListener(on, _svfSize);
+        window.removeEventListener('resize', _svfSize);
+        [head, foot, list, title.parentNode].forEach(el => el.remove());
+        box.classList.remove('is-list', 'is-end', 'is-ready', 'is-one', 'is-first', 'is-page');
+        _svfAll('.ob-q.is-on, .ob-sec.is-on').forEach(el => el.classList.remove('is-on'));
+        document.documentElement.classList.remove('svf');
+        _svf = null;
+    }
+
+    function _svfStyles() {
+        if (document.getElementById('svfStyles')) return;
+        const st = document.createElement('style');
+        st.id = 'svfStyles';
+        st.textContent = `
+        html.svf body { overflow: hidden; }
+        html.svf .ob-wrap { position: fixed; left: 0; right: 0; top: var(--svf-y, 0px); height: var(--svf-h, 100%); max-width: none; margin: 0; padding: 0; display: flex; flex-direction: column; background: var(--bg); z-index: 5; }
+        html.svf .ob-card { flex: 1; min-height: 0; overflow-y: auto; overscroll-behavior: contain; background: none; border: 0; border-radius: 0; box-shadow: none; padding: 10px 20px 28px; }
+        html.svf :is(.ob-headblock, .ob-rail, .ob-crail, .ob-sec-h, .ob-subhead, .ob-tp-note, .ob-footer) { display: none; }
+        html.svf :is(#obRestored, #obTop) { display: none; }
+        html.svf .svf-head { display: flex; align-items: center; gap: 8px; min-height: 52px; padding: calc(4px + env(safe-area-inset-top)) 20px 0 8px; }
+        html.svf .is-list .svf-head { justify-content: center; padding-left: 20px; }
+        html.svf .svf-logo { height: 40px; width: auto; }
+        html.svf .ob-wrap button { -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
+        html.svf .svf-back { width: 44px; height: 44px; display: grid; place-items: center; border: 0; background: none; color: var(--text-primary); padding: 0; }
+        html.svf .svf-bars { flex: 1; min-width: 0; height: 44px; display: flex; align-items: center; gap: 5px; border: 0; background: none; padding: 0; }
+        html.svf .svf-bars i { flex: 1; height: 4px; border-radius: 2px; background: var(--border); }
+        html.svf .svf-bars i.is-on { background: var(--text-primary); }
+        html.svf .svf-saved { width: 46px; text-align: right; font-size: 13px; color: var(--text-secondary); }
+        html.svf .svf-foot { padding: 10px 20px calc(12px + env(safe-area-inset-bottom)); }
+        html.svf .svf-next, html.svf .ob-submit { width: 100%; min-height: 52px; border: 0; border-radius: 14px; padding: 8px 16px; font-family: inherit; font-size: 17px; font-weight: 700; line-height: 1.25; background: var(--text-primary); color: var(--bg); overflow: hidden; text-overflow: ellipsis; }
+        html.svf .svf-next.is-calm { background: var(--border); color: var(--text-primary); }
+        html.svf .svf-next:active, html.svf .svf-row:active { opacity: .7; }
+        html.svf .svf-list, html.svf .svf-top { display: none; }
+        html.svf :is(.is-list, .is-end) .svf-list, html.svf .is-page .svf-top { display: block; }
+        html.svf :is(.svf-list, .svf-top) h1 { font-size: 27px; line-height: 1.2; font-weight: 800; letter-spacing: -.02em; margin: 0; overflow-wrap: anywhere; }
+        html.svf .svf-list p { font-size: 16px; line-height: 1.5; color: var(--text-secondary); margin: 8px 0 14px; }
+        html.svf .svf-top small { display: block; font-size: 14px; font-weight: 600; color: var(--text-secondary); margin-bottom: 4px; }
+        html.svf .svf-top { margin-bottom: 12px; }
+        html.svf .svf-row { width: 100%; min-height: 54px; display: flex; align-items: center; justify-content: space-between; gap: 16px; text-align: left; border: 0; border-bottom: 1px solid var(--border-light); background: none; padding: 8px 0; color: var(--text-primary); font-family: inherit; font-size: 17px; font-weight: 600; line-height: 1.35; }
+        html.svf .svf-row b { font-weight: 600; }
+        html.svf .svf-row span { flex: none; font-size: 15px; font-weight: 500; color: var(--text-secondary); }
+        html.svf .svf-row.is-done b { color: var(--text-secondary); }
+        html.svf #obForm .ob-sec { display: none; border: 0; margin: 0; padding: 0; }
+        html.svf .is-page #obForm .ob-sec.is-on { display: block; }
+        html.svf #obForm :is(.ob-sec-body, .ob-sg-body) { display: block; }
+        html.svf #obForm :is(.ob-sec-inner, .ob-sg-inner) { overflow: visible !important; }
+        html.svf #obForm .ob-subgroup { margin: 0; padding: 0; }
+        html.svf #obForm .ob-ai-fields { margin: 0; }
+        html.svf #obForm .ob-q:not(.is-on), html.svf #obForm .ob-sec-intro { display: none !important; }
+        html.svf .is-first #obForm .ob-sec-intro { display: block !important; font-size: 16px; margin: 0 0 18px; }
+        html.svf .is-ready .ob-footer { display: block; margin: 20px 0 0; padding: 0; border: 0; }
+        html.svf .is-one .ob-q.is-on > .ob-label, html.svf .is-one .ob-q.is-on > div > .ob-label { display: none; }
+        html.svf .ob-q { margin: 0 0 22px; }
+        html.svf .ob-label { font-size: 16px; margin-bottom: 7px; }
+        html.svf .ob-help { font-size: 16px; line-height: 1.5; margin-bottom: 14px; }
+        html.svf .ob-drivenote { font-size: 14px; line-height: 1.45; color: var(--text-secondary); margin-top: 10px; align-items: flex-start; }
+        html.svf .ob-info-panel, html.svf .ob-script, html.svf .ob-err { font-size: 16px; line-height: 1.55; border-radius: 14px; padding: 14px 16px; margin: 0 0 16px; background: var(--white); }
+        html.svf :is(.ob-input, .ob-cs-btn) { font-size: 17px; line-height: 1.4; min-height: 52px; padding: 13px 15px; border-radius: 14px; background: var(--white); }
+        html.svf .ob-input:focus { border-color: var(--text-primary); box-shadow: none; }
+        html.svf .is-one .ob-ta { min-height: 150px; }
+        html.svf .ob-ta { resize: none; min-height: 84px; field-sizing: content; }
+        html.svf :is(.ob-radios, .ob-checks) { flex-direction: column; gap: 10px; }
+        html.svf .ob-pill-opt { min-height: 56px; padding: 12px 48px 12px 16px; font-size: 17px; border-radius: 14px; }
+        html.svf .ob-pill-opt:has(input:checked) { background: var(--white); border-color: var(--text-primary); color: var(--text-primary); }
+        html.svf .ob-pill-opt:has(input:checked)::after { content: ''; position: absolute; right: 20px; top: 50%; width: 7px; height: 13px; margin-top: -9px; border: solid currentColor; border-width: 0 2.4px 2.4px 0; transform: rotate(45deg); }
+        html.svf .ob-genres { gap: 10px; }
+        html.svf .ob-genre { padding: 4px 6px 4px 16px; border-radius: 14px; }
+        html.svf .ob-genre-pick { min-height: 46px; font-size: 17px; gap: 12px; }
+        html.svf .ob-genre:has(input:checked) { border-color: var(--text-primary); }
+        html.svf .ob-chk { width: 24px; height: 24px; border-radius: 7px; border-color: var(--text-muted); }
+        html.svf .ob-genre-pick input:checked + .ob-chk::after { left: 8px; top: 3.5px; width: 5px; height: 11px; }
+        html.svf .ob-lp-check { align-items: flex-start; font-size: 16px; }
+        html.svf .ob-play { width: 44px; height: 44px; }
+        html.svf .ob-stcard:has(input:checked) { border-color: var(--text-primary); }
+        html.svf .ob-stcard { padding: 14px; border-radius: 14px; }
+        html.svf .ob-sub-name { font-size: 17px; }
+        html.svf .ob-sub-desc { font-size: 15px; }
+        html.svf .ob-stp-row { justify-content: center; }
+        html.svf .ob-stp-row:not(.ob-look-row) .ob-stp { flex: 1 1 0; max-width: 170px; }
+        html.svf .ob-stp { gap: 0; }
+        html.svf .ob-stp-pick { min-height: 48px; font-size: 14px; gap: 8px; color: var(--text-primary); line-height: 1.25; }
+        html.svf .ob-stp-dot { width: 22px; height: 22px; }
+        html.svf .ob-stp-pick input:checked + .ob-stp-dot::after { inset: 4px; }
+        html.svf .ob-look-pick { min-height: 48px; align-items: center; font-size: 15px; }
+        html.svf .ob-look-row { flex-wrap: nowrap; }
+        html.svf .ob-look-row .ob-stp { flex: 1 1 0; min-width: 0; }
+        html.svf .ob-look-row .ob-stp .ob-sub-thumb { width: 100%; height: auto; aspect-ratio: 9 / 16; }
+        html.svf .ob-zoom-ic { opacity: 1; transform: translate(-50%, -50%); }
+        html.svf .ob-zoom-x { top: calc(10px + env(safe-area-inset-top)); right: 10px; width: 44px; height: 44px; display: grid; place-items: center; opacity: 1; }
+        html.svf .ob-tp { flex-direction: row; align-items: flex-start; gap: 16px; }
+        html.svf :is(.ob-tp-prev, .ob-tp-img) { width: 128px; }
+        html.svf .ob-seg-btn { min-height: 46px; font-size: 16px; padding: 8px 15px; border-radius: 12px; }
+        html.svf .ob-seg-btn.sel { background: var(--text-primary); border-color: var(--text-primary); color: var(--bg); }
+        html.svf .ob-tp-lbl, html.svf .ob-tp-buildlbl { font-size: 16px; text-transform: none; letter-spacing: 0; font-weight: 600; color: var(--text-primary); }
+        html.svf .ob-toggle-q .ob-help { margin: 2px 0 0; }
+        html.svf .ob-switch { width: 52px; height: 32px; margin: 6px 0; }
+        html.svf .ob-switch-track::before { width: 26px; height: 26px; }
+        html.svf .ob-switch input:checked + .ob-switch-track::before { transform: translateX(20px); }
+        html.svf .ob-rep-row { padding-bottom: 14px; }
+        html.svf .ob-rep-row .ob-input { flex: 1 1 100%; }
+        html.svf .ob-rep-x { width: auto; min-width: 44px; height: 44px; margin: -6px 0 0 auto; }
+        html.svf .ob-add { min-height: 44px; margin: 0; font-size: 16px; color: var(--text-primary); }
+        html.svf .ob-cs-panel { position: static; margin-top: 8px; border-radius: 14px; box-shadow: none; }
+        html.svf .ob-cs-opt { min-height: 48px; font-size: 17px; }
+        html.svf .ob-i { width: 44px; height: 44px; margin: -12px 0; }
+        html.svf .ob-sample-eg { padding: 0; border: 0; background: none; gap: 14px; }
+        html.svf :is(.ob-sample-eg-title, .ob-sample-eg-desc) { font-size: 16px; }
+        html.svf .ob-flash { bottom: 96px; font-size: 16px; border-radius: 12px; }
+        html.svf :is(.ob-dl, .ob-dl-note) { font-size: 16px; }
+        html.svf .ob-dl { min-height: 44px; }
+        `;
+        document.head.appendChild(st);
+    }
+    svAreaRegister('form', { start: _svfStart, stop: _svfStop });

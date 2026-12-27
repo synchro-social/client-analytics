@@ -2034,13 +2034,23 @@ function ok(c, m) { if (!c) { failures.push(m); console.error('FAIL  ' + m); } e
     const day = (d) => `#svp .svp-calmonth .svp-mw-day[data-d="${d}"]`;
     await tab('month'); await p.evaluate((d) => svpMonthDay(d), was); await sleep(700);
     const seen = await carry(day(was), [day(of('21'))]); await sleep(1500);
-    ok(/^1,Move to \w+ 21 \w+,/.test(seen) && seen.endsWith(`${of('21')},0`) && on() === of('21') && !await p.evaluate(() => svpSevOn()), `a post held in Month and carried to another day is on that day, which was named and marked on the way (${[seen, on()]})`);
+    ok(/^1,Move to \w+ 21 \w+( \(passed\))?,/.test(seen) && seen.endsWith(`${of('21')},0`) && on() === of('21') && !await p.evaluate(() => svpSevOn()), `a post held in Month and carried to another day is on that day, which was named and marked on the way (${[seen, on()]})`);
     await p.locator('.sv-toast-action', { hasText: 'Undo' }).click(); await sleep(1500);
     ok(on() === was, `and Undo brings it back (${on()})`);
     await p.evaluate((d) => svpMonthDay(d), was); await sleep(700);
     const beside = await carry(day(was), [[195, 30]]); await sleep(900);
     ok(/^1,Move to a day,,0$/.test(beside) && on() === was && !await p.evaluate(() => svpSevOn()), `let go where no day is, it stays on its day and nothing is left picked (${[beside, on()]})`);
     const next = `${was.slice(0, 5)}${String(+was.slice(5, 7) + 1).padStart(2, '0')}-11`;
+    // A day that has passed is said while it is carried and after: the day before today, in the month that has it.
+    const passed = await p.evaluate(() => _calAddDaysISO(svpIso(new Date()), -1));
+    await p.evaluate(([id, d]) => { svpSetDay(id, _calAddDaysISO(d, d.endsWith('-01') ? 1 : d.slice(8) > '15' ? -2 : 2)); }, [id, passed]); await sleep(1500);
+    const from = on(); await p.evaluate((d) => svpMonthDay(d), from); await sleep(700);
+    if (from.slice(0, 7) === passed.slice(0, 7)) {
+      const old = await carry(day(from), [day(passed)]); await sleep(700);
+      const told = await p.evaluate(() => [...document.querySelectorAll('.sv-toast')].map((n) => n.innerText).join());
+      ok(/ \(passed\),/.test(old) && on() === passed && /which has passed/.test(told) && /Undo/.test(told), `a post let go on a day that has passed says so, with Undo (${[old, told]})`);
+    }
+    await p.evaluate(([id, d]) => svpSetDay(id, d), [id, was]); await sleep(1500); await p.evaluate((d) => svpMonthDay(d), was); await sleep(700);
     await carry(day(was), [[384, 330], 1300], [[195, 330]], [day(next)]); await sleep(1500);
     ok(on() === next, `held at the side the next month comes, and the post is let go there (${on()})`);
     // Two people at once, and what is booked already.

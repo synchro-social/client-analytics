@@ -27,7 +27,7 @@ import { svpChanged, svpReview } from './455-phone-review.js';
        Nothing here saves by itself: answers go through the Calendar's review (190) and its queue (185), notes through the
        note outbox (190), captions through 170, suggested posts through 175, scraps through 197.
        calState.view is always the place on screen: what a client may see of an unfinished post depends on it (170). */
-    const _svpC = { root: null, client: '', r: null, one: null, thread: null, step: null, last: 'organizer', seen: new Set(), acted: new Set(), day: '', want: '', again: 0, busy: 0, top: true, pen: null, lost: new Set(), noted: new Set(), sent: false, now: new Set(), tap: null, quiet: 0, slide: null, soon: 0, back: null };
+    const _svpC = { root: null, client: '', r: null, one: null, thread: null, step: null, last: 'organizer', seen: new Set(), acted: new Set(), day: '', want: '', again: 0, busy: 0, top: true, pen: null, lost: new Set(), sent: false, now: new Set(), tap: null, quiet: 0, slide: null, soon: 0, back: null };
     const svpCWait = ms => new Promise(done => setTimeout(done, ms));
     const svpCOnReview = () => calState.view === 'review';
 
@@ -119,9 +119,12 @@ import { svpChanged, svpReview } from './455-phone-review.js';
         const w = _calCrqClientWords(words), full = svpNoRoom(words);
         return full ? full : w.whole ? w.text : navigator.onLine === false ? 'No internet, so this was not saved. Please try again.' : 'This was not saved. Please try again.';
     }
-    // They approved it in this visit and it is not out: a client cannot take an approval back (the server says no), so what they
-    // still want goes to the team as a message.
-    const svpCAfter = (p, part, st = svpCState(p, part)) => st === 'ok' && !svpOut(p) && _svpC.acted.has(p.id + '|' + part);
+    // They approved it, now or on an earlier visit, and it is not out: what they still want goes to the team as a message.
+    const svpCAfter = (p, part, st = svpCState(p, part)) => st === 'ok' && !svpOut(p) && (_svpC.acted.has(p.id + '|' + part) || !!p['client_' + part + '_approved_at']);
+    // Those words, kept on this phone: they stand on the part until the team moves it.
+    function svpCNoted(p, part) {
+        try { const n = JSON.parse(svpCWords(p.id + '|' + part + '|noted')); return Date.parse(p[part + '_status_at']) > n.at ? '' : n.words; } catch (e) { return ''; }
+    }
     // What they asked for on this part, in their own words, while the team is at it.
     function svpCSaid(p, part) {
         const n = _calReviewSendingNote(p.id, part) || _calCommentsForView(p, part).filter(n => n.role === 'client' && n.is_tweak && !n.parent_id && !n.done && !n.deleted).sort((a, b) => String(a.created_at).localeCompare(String(b.created_at))).at(-1);
@@ -132,13 +135,13 @@ import { svpChanged, svpReview } from './455-phone-review.js';
         const review = svpCOnReview(), pid = String(p.id), S = _calReviewState, api = svAreaApi('trialclient'), parts = [], open = {};
         const n = svpCHeld(), many = n > 1, kept = !n ? '' : navigator.onLine === false ? `No internet. Your answer${many ? 's are' : ' is'} kept.` : `Your last answer${many ? 's are' : ' is'} on the way.`;
         for (const [part, is] of svpCParts(p)) {
-            const K = pid + '|' + part, noted = is === 'ok' && _svpC.noted.has(K), st = noted ? 'chg' : is, shut = _calClientPartLocked(p, part) || is === 'chg';        // asked for a change: from that moment it is with the team, before the status has moved too
+            const K = pid + '|' + part, noted = is === 'ok' && svpCNoted(p, part), st = noted ? 'chg' : is, shut = _calClientPartLocked(p, part) || is === 'chg';        // asked for a change: from that moment it is with the team, before the status has moved too
             if (st === 'make' && (review || !_calIsCollabOn())) continue;
             open[part] = !shut || st === 'wait';
             const held = _calCrqHeld(pid, part), hold = open[part] ? '' : st === 'chg' ? held ? 'You asked for a change' : 'Your team is making the change' : 'Your team is still working on this';
             const mine = hold && st === 'chg' ? svpCSaid(p, part) : '', no = st === 'wait' && !S.saving[K] && svpCStill(p, part);
-            parts.push({ key: part, label: svpCName(p, part), st, hold, said: mine, bad: !!no, yes: 'Approve ' + svpCName(p, part).toLowerCase(), no: st === 'wait' || api?.canReopen(p, part) || svpCAfter(p, part, st) ? 'Ask for a change' : '',
-                say: part === 'caption' && svpTrouble(pid) === 'fail' && svpCWords(pid + '|caption-words') ? 'Your new words were not saved yet' : no ? no.say : S.errors[K] ? st === 'wait' ? svpCWhy(S.errors[K]) : '' : held ? navigator.onLine === false ? 'Waiting for your internet. It is sent by itself.' : 'Not with your team yet. It is sent by itself.' : noted ? 'Your words went to your team as a message.' : hold ? '' : st === 'ok' ? (svpOut(p) ? 'Posted' : svTrialOffCalendar(p) ? 'A trial, for people who do not follow you yet' : 'Approved') : st === 'chg' ? 'You asked for a change. Your team is on it.' : kept });
+            parts.push({ key: part, label: svpCName(p, part), st, hold, said: mine, bad: !!no, yes: 'Approve ' + svpCName(p, part).toLowerCase(), no: st === 'wait' || api?.canReopen(p, part) || svpCAfter(p, part, is) ? 'Ask for a change' : '',
+                say: part === 'caption' && svpTrouble(pid) === 'fail' && svpCWords(pid + '|caption-words') ? 'Your new words were not saved yet' : no ? no.say : S.errors[K] ? st === 'wait' ? svpCWhy(S.errors[K]) : '' : held ? navigator.onLine === false ? 'Waiting for your internet. It is sent by itself.' : 'Not with your team yet. It is sent by itself.' : noted ? 'Your message to your team: “' + svpShort(noted, 90) + '”' : hold ? '' : st === 'ok' ? (svpOut(p) ? 'Posted' : svTrialOffCalendar(p) ? 'A trial, for people who do not follow you yet' : 'Approved') : st === 'chg' ? 'You asked for a change. Your team is on it.' : kept });
         }
         // One rule for every screen (170 _calClientPartLocked): what is with the team, new or back again, never shows.
         const as = (part, off) => open[part] ? Object.assign({}, p, { [part + '_status']: 'Client Approval' }) : review ? Object.assign({}, p, off) : p;
@@ -161,7 +164,7 @@ import { svpChanged, svpReview } from './455-phone-review.js';
         const full = svpRoom(words ? svpRoomFor(words, _calCommentsFor(p, part)) : SVP_ROOM_YES);
         if (full) return full;
         const had = _svpC.acted.has(K);
-        _svpC.acted.add(K); _svpC.noted.delete(K); _svpC.now.add(K); S.errors[K] = '';
+        _svpC.acted.add(K); svpCWords(K + '|noted', ''); _svpC.now.add(K); S.errors[K] = '';
         if (run(p, K, S) === false || !(S.saving[K] || S.errors[K])) { _svpC.now.delete(K); if (!had) _svpC.acted.delete(K); const why = off(p); svpCPaint(); return why; }
         let held = false;
         while (S.saving[K] && !(held = _calCrqHeld(pid, part))) await svpCWait(40);
@@ -204,7 +207,7 @@ import { svpChanged, svpReview } from './455-phone-review.js';
             S.drafts[K] = words;
             _calReviewRequestTweak(pid, part, named ? { keepStatus: true } : undefined);
         }, () => {
-            svpCNote(pid, part, text, true); _svpC.noted.add(pid + '|' + part);
+            svpCNote(pid, part, text, true); svpCWords(pid + '|' + part + '|noted', JSON.stringify({ words: text, at: Date.now() }));
             svpSay(after ? 'Your words go to your team as a message' : 'This post had just changed. Your words go to your team as a message.', '', null, 6000);
             return '';
         }, text);
@@ -635,7 +638,7 @@ import { svpChanged, svpReview } from './455-phone-review.js';
             size: svpCPaint,
             open(pid) { svpCOpen(pid); },
             ask: svpCQuestion,
-            wipe() { Object.assign(_svpC, { root: null, client: '', r: null, one: null, thread: null, step: null, day: '', top: true, pen: null, sent: false }); _svpC.seen.clear(); _svpC.acted.clear(); _svpC.noted.clear(); _svpC.lost.clear(); _svpC.now.clear(); clearTimeout(_svpC.again); },
+            wipe() { Object.assign(_svpC, { root: null, client: '', r: null, one: null, thread: null, step: null, day: '', top: true, pen: null, sent: false }); _svpC.seen.clear(); _svpC.acted.clear(); _svpC.lost.clear(); _svpC.now.clear(); clearTimeout(_svpC.again); },
         });
         // Their own message was taken away and the answer got lost: the server is asked first. Gone there too: nothing to say.
         const cutLook = async ({ pid, id }) => {

@@ -2143,6 +2143,13 @@ import { svRsKasperOn } from './188-review-stage-switch.js';
         if (phone && ![prevStatus, 'Client Approval'].includes(listed.post[statusKey])) { _sxrKasperPressDone(kept); return _sxrKasperUndid(item, comp, listed.post, { kept: !!kept }); }
         if (phone && _sxrKasperState.saving[item.post.id + '|' + comp]) return;   // tapped twice: the first one says how it ended
         const entry = (_sxrKasperState.history || []).find(e => e.id === entryId);
+        /* The client can have answered since, and their answer can be on this page already: the check against the server below
+           would then find the same status on both sides, and the Undo went over it. It only takes back his own approval. */
+        const now = _sxrNormStatus((_sxrKasperFindItem(item.post.id) || item).post[comp + '_status'] || '');
+        if (!phone && !kept && now !== 'Client Approval') {
+            showNotify('Undo not possible', 'Someone changed this sample after you approved it, so your approval was not undone. The sample shows the current version.');
+            return;
+        }
         _sxrKasperState.history = (_sxrKasperState.history || []).filter(e => e.id !== entryId);
         const p = item.post;
         /* The card is NOT set back to prevStatus here. _sxrKasperApplyAndPersist checks the part
