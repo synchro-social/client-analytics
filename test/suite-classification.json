@@ -3513,6 +3513,14 @@
       "ci": "representative"
     },
     {
+      "file": "phone-client-undo-browser.js",
+      "route": "isolated_browser",
+      "required_for_release": true,
+      "required_inputs": "Installed repository Playwright and Chromium (WebKit with PHONE_NEW_ENGINE=webkit); every backend call answered locally (the shared fixture in test/fixtures/review-stage-fixture.js: fictional client and cards), no hosted credentials and no live data. A client's Undo of their own approval on the new phone interface: from the message and beside \"Approved\" on the part, a video through its work item and a caption through its card, a refusal and a lost answer said plainly, the same request on every try, not offered after ten minutes or on a planned post.",
+      "reproduce": "node test/phone-client-undo-browser.js (after repository Playwright/Chromium setup)",
+      "ci": "representative"
+    },
+    {
       "file": "phone-client-review-browser.js",
       "route": "isolated_browser",
       "required_for_release": true,

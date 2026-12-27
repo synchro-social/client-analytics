@@ -56,7 +56,7 @@
         #svp .svp-drag { position: absolute; z-index: 12; left: -30px; top: -92px; width: 60px; height: 80px; pointer-events: none; }
         #svp .svp-drag .svp-pic { position: absolute; inset: 0; width: auto; height: auto; border-radius: var(--svp-r2); overflow: hidden; background: var(--svp-second); box-shadow: 0 10px 26px var(--svp-shadow); }
         #svp .svp-drag b { position: absolute; right: -8px; top: -8px; min-width: 24px; padding: 0 6px; border-radius: 8px; font-size: 14px; line-height: 24px; text-align: center; color: var(--svp-onmain); background: var(--svp-main); }
-        #svp .svp-dragsay { position: absolute; z-index: 11; left: 0; right: 0; top: 0; height: calc(52px + env(safe-area-inset-top, 0px)); padding: env(safe-area-inset-top, 0px) var(--svp-side) 0; display: flex; align-items: center; font-size: 19px; font-weight: 800; background: var(--svp-page); pointer-events: none; }
+        #svp .svp-dragsay { position: absolute; z-index: 11; left: 0; right: 0; top: 0; height: calc(52px + env(safe-area-inset-top, 0px)); padding: env(safe-area-inset-top, 0px) var(--svp-side) 0; display: flex; align-items: center; font-size: 19px; font-weight: 800; white-space: nowrap; -webkit-text-size-adjust: 100%; text-size-adjust: 100%; background: var(--svp-page); pointer-events: none; }
         #svp .svp-mw-day.is-drop::before { z-index: 3; box-shadow: inset 0 0 0 3px var(--svp-main); background: var(--svp-press); }
         #svp .svp-mw-week section.is-drop { background: var(--svp-press); }
         #svp .svp-sevst .svp-st:disabled { background: var(--svp-second) padding-box; color: var(--svp-soft); opacity: 1; }      /* nothing it can change */
