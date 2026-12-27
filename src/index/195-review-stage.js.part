@@ -3128,7 +3128,13 @@ ${RS_CORNERS}
         _rsSkeletonOff();
         if (R.bar && !R.S.one) { _rsHeader(); return; }   // Sheet, Month or Week under the client link's header: no stage
         if (!(opts && opts.force) && _rsTyping()) {
-            R.pending = true; _rsHeader(); if (!R.S.one) _rsStrip(); if (R.cp) _rsCpTypingPaint();
+            R.pending = true;
+            /* The post they are writing on has just left their list (archived, or taken back). The name, the steps and the
+               list moved on to the next post while its picture and the box still stood there. Nothing moves under a hand
+               that types: all of it changes together, with the notice, once they stop or press Send. */
+            const on = R.mode !== 'kasper' && R.S.shown && _rsCur();
+            if (on && on.id !== R.S.shown) { _rsHeader(); return; }
+            _rsHeader(); if (!R.S.one) _rsStrip(); if (R.cp) _rsCpTypingPaint();
             // A trial card's version bar still follows while a box is typed in: it holds no input of its own.
             const tm = _rsCur();
             if (tm && tm.trial && !R.l2 && _rsKind(R.S.step) === 'video') _rsTrialBar(tm, _rsQ('view'));

@@ -403,6 +403,17 @@ const PRESSES = {
       await w.page.close();
     });
 
+    await run('22', 'Undo after the client has already answered', async t => {
+      await press(t, '[data-ok="caption"]');
+      expect(await until(() => card(t).caption_status === 'Client Approval', 12000), '22: the approval landed');
+      await settled(t);
+      card(t).caption_status = 'Tweaks Needed'; card(t).caption_status_at = card(t).updated_at = new Date().toISOString();
+      await press(t, '[data-undo="caption"]');
+      expect(await until(() => said(t, /Someone changed this card after you approved it, so your approval was not undone/), 12000), '22: he is told in plain words that it was not undone');
+      expect(!(await said(t, /revert to the sheet|Undo failed/)), '22: nothing reads like a broken page');
+      expect(card(t).caption_status === 'Tweaks Needed', '22: the client\'s answer stands (' + words(card(t)) + ')');
+    }, { staleGuard: true });
+
     await run('11', 'typing while the row is drawn again', async t => {
       const said = 'The first three seconds are slow, please start on the second sentence and keep the rest as it is';
       await PRESSES.approve.go(t);

@@ -55,6 +55,29 @@ const refresh = async (t) => { await t.page.evaluate(() => loadCalendarPosts({ b
       expect(!t.errors.length, '1: no page errors (' + t.errors.join(' | ') + ')');
       await t.ctx.close();
     });
+    await section('1c', async () => {
+      // 1c. the same while the cursor stays in the change box: nothing on the page speaks of the next post until they stop
+      console.log('--- the post leaves the list while the client writes a change ---');
+      let t = await openClient(browser, origin, { flags: 'on', polish: true });
+      await waitNew(t); await sleep(800);
+      const chip = () => inS(t.page, '#skList .chipp.cur').getAttribute('data-id').catch(() => '');
+      await inS(t.page, '[data-chg]').first().click(); await sleep(500);
+      await inS(t.page, '#ta').click();
+      await t.page.keyboard.type('A change for the first post');
+      await refresh(t);
+      const was = await title(t), steps = () => inS(t.page, '#stepper').innerText().catch(() => ''), had = await steps();
+      const gone = t.state.cards.find(c => c.id === 'rs1'); gone.client = 'not-this-client'; gone.updated_at = new Date().toISOString();
+      await refresh(t);
+      expect(await title(t) === was && await steps() === had && await chip() === 'rs1', '1c: the name, the steps and the list stay with the picture (' + await chip() + ')');
+      await t.page.keyboard.type(', and more');
+      await t.page.keyboard.press('Enter'); await sleep(1200);
+      expect(await title(t) !== was && await chip() !== 'rs1', '1c: Enter shows the next post, all of it');
+      expect(/no longer on your list/.test(await inS(t.page, '#elsew').textContent({ timeout: 2000 }).catch(() => '')), '1c: and says why');
+      expect((await inS(t.page, '#ta').inputValue().catch(() => '')) === 'A change for the first post, and more', '1c: every word is kept');
+      expect(!t.state.upserts.some(u => JSON.stringify(u).includes('A change for the first post')), '1c: nothing was sent on the other post');
+      expect(!t.errors.length, '1c: no page errors (' + t.errors.join(' | ') + ')');
+      await t.ctx.close();
+    });
     await section('1b', async () => {
       // 1b. the list is empty for a moment (or everything was finished) and a post comes back: no "left your list" notice
       console.log('--- an empty list and then a post: no false notice ---');
