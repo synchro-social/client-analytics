@@ -2072,7 +2072,7 @@ function ok(c, m) { if (!c) { failures.push(m); console.error('FAIL  ' + m); } e
     ok(both() === `${to('25')},${to('24')}` && /not saved/i.test(await say()), `two carried and one refused: it goes on saying that one is not saved (${[await say(), both()]})`);
     await S.ctx.unroute(writes, no); await stop(); await p.evaluate(([a, b, d]) => { svpSetDay(a, d); svpSetDay(b, d); }, [id, second, to('24')]); await sleep(1800);
     await S.ctx.route('**/functions/v1/instagram-upload', (route) => /card_posts/.test(route.request().postData() || '') ? route.fulfill({ status: 200, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' }, body: JSON.stringify({ ok: true, cards: { [id]: [{ name: 'instagram', side: 'instagram', status: 'scheduled', due: new Date(Date.now() + 9 * 864e5).toISOString() }] } }) }) : route.fallback());
-    await p.evaluate(() => svCardPostSent(calState.client, 'instagram', 'x')); await sleep(1500);
+    await p.evaluate(() => svCardPostSent(calState.client, 'instagram', 'x')); await p.waitForFunction((id) => svCardPostState(calState.posts.find((x) => x.id === id)), id, { timeout: 15000 });
     await p.evaluate(([id, d]) => svpSetDay(id, d), [second, to('26')]); await sleep(1500);
     await hold(to('24')); await carry(day(to('24')), [day(to('25'))]); await sleep(1500);
     ok(/^Moved to \w+ 25 \w+\. It still goes out \w+ \d+ \w+/.test(await say()) && on() === to('25'), `a post that is planned on Instagram already says that it still goes out on that day (${await say()})`);
