@@ -53,6 +53,7 @@ try{
   if(source.includes('from "../_shared/native-brief-media.mjs";'))change('from "../_shared/native-brief-media.mjs";',`from "${pathToFileURL(path.join(ROOT,'supabase/functions/_shared/native-brief-media.mjs')).href}";`);
   if(source.includes('from "./card-link.mjs";'))change('from "./card-link.mjs";',`from "${pathToFileURL(path.join(ROOT,'supabase/functions/production-write/card-link.mjs')).href}";`);
   if(source.includes('from "../_shared/staff-pass.ts";'))change('from "../_shared/staff-pass.ts";',`from "${pathToFileURL(path.join(ROOT,'supabase/functions/_shared/staff-pass.ts')).href}";`);
+  if(source.includes('from "../_shared/client-take-back.mjs";'))change('from "../_shared/client-take-back.mjs";',`from "${pathToFileURL(path.join(ROOT,'supabase/functions/_shared/client-take-back.mjs')).href}";`);
   if(source.includes('from "../_shared/title-name-rule.mjs";'))change('from "../_shared/title-name-rule.mjs";',`from "${pathToFileURL(path.join(ROOT,'supabase/functions/_shared/title-name-rule.mjs')).href}";`);
   // WR-101 (ledger 240): the refusal-diagnostics helper, guarded like the line above.
   if(source.includes('from "../_shared/write-refusal-diagnostics.mjs";'))change('from "../_shared/write-refusal-diagnostics.mjs";',`from "${pathToFileURL(path.join(ROOT,'supabase/functions/_shared/write-refusal-diagnostics.mjs')).href}";`);

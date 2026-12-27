@@ -127,6 +127,8 @@ try {
     'from "../_shared/native-brief-media.mjs";', 'from '+JSON.stringify(pathToFileURL(path.resolve(FN_DIR,'../_shared/native-brief-media.mjs')).href)+';');
   if(baselineSource.includes('from "../_shared/staff-pass.ts";')) baselineSource=rewriteOnce(baselineSource,
     'from "../_shared/staff-pass.ts";', 'from '+JSON.stringify(pathToFileURL(path.resolve(FN_DIR,'../_shared/staff-pass.ts')).href)+';');
+  if(baselineSource.includes('from "../_shared/client-take-back.mjs";')) baselineSource=rewriteOnce(baselineSource,
+    'from "../_shared/client-take-back.mjs";', 'from '+JSON.stringify(pathToFileURL(path.resolve(FN_DIR,'../_shared/client-take-back.mjs')).href)+';');
   if(baselineSource.includes('from "../_shared/title-name-rule.mjs";')) baselineSource=rewriteOnce(baselineSource,
     'from "../_shared/title-name-rule.mjs";', 'from '+JSON.stringify(pathToFileURL(path.resolve(FN_DIR,'../_shared/title-name-rule.mjs')).href)+';');
   if(baselineSource.includes('from "../_shared/write-refusal-diagnostics.mjs";')) baselineSource=rewriteOnce(baselineSource,
