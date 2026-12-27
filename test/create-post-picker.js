@@ -193,6 +193,7 @@ const PICKER_SOURCES = [
   "function _calNativeSavedBoxHtml() { return ''; }",
   // Keeping the names and who does the work in this browser: test/create-post-names-kept-browser.js.
   'function _calNativeDraftKeep() {}',
+  extract('_calNativeCurrentBatchChoice'),
   extract('_calRenderNativePostChoice'),
   extract('_calNativePrevBatchPick'),
   // 180 is a module: it writes 170's dialog state through these setters.
@@ -849,6 +850,7 @@ console.log('6) the post-count read is one bounded projection query that counts 
     context3.receiptSyncs = 0;
     vm.runInContext('function _calNativeSyncReceipt(){ receiptSyncs++; }', context3);
     vm.runInContext('function _calNativeDescRefreshSlot(){}', context3);   // the description box (241) is its own module
+    vm.runInContext('function _calNativeDraftKeep(){}', context3);   // test/create-post-names-kept-browser.js, C8
     vm.runInContext(extract('_calNativePrevBatchPick'), context3);
     context3.__sel = { value: 'bat-b' };
     vm.runInContext('_calNativePrevBatchPick(__sel, true)', context3);

@@ -12,6 +12,10 @@
  *   C5  A create that was refused keeps the names.
  *   C7  The answer is lost and the app sends it again by itself: the open window says it went through, and pressing Create
  *       again on the same post does not make it twice. A changed one is a new post. On the Calendar and in Samples.
+ *   C8  What it makes ("Thumbnail only") and the earlier batch it goes to come back with the names, and the create sends them.
+ *       A press on another choice while the batches are still being read does not lose the batch. Discard takes both away.
+ *   C9  Two tabs, one client: Create in one tab leaves the names and the batch description being typed in the other.
+ *   C10 Two tabs: a post saved in this browser is finished, or thrown away, in one. Its box leaves the other too.
  */
 const { chromium } = require('playwright');
 const { serveStatic } = require('../docs/syncview-design/tests/prod-test-utils.js');
@@ -19,6 +23,7 @@ const { seedStaffIdentity, markProductionWriteMocked } = require('../qa/staff-ga
 
 const ADMIN = { id: 'qa_admin', name: 'QA Admin', role: 'admin', team: null };
 const NAME = 'Fixture client', SLUG = 'fixtureclient', CLOCK = '2026-12-02T15:00:00.000Z';
+const BATCHES = ['b_new', 'b_old'].map((id, i) => ({ id, client_slug: SLUG, team: null, name: 'Batch ' + id, status: 'active', purpose: 'calendar', created_at: `2026-12-0${2 - i}T10:00:00.000Z`, updated_at: CLOCK, linear_parent_ids: null }));
 const EDITORS = [{ id: 'ed_a', name: 'Editor One', role: 'creative', team: 'video', active: true }, { id: 'ed_b', name: 'Editor Two', role: 'creative', team: 'video', active: true }];
 const CORS = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*', 'access-control-allow-methods': '*' };
 const failures = [];
@@ -43,6 +48,7 @@ async function start(browser, origin, surface) {
         : k === 'native_intake_epochs' ? { video: { enabled: true, epoch: 'e1' }, graphics: { enabled: true, epoch: 'e1' } }
           : /_clients$/.test(k) ? { clients: [SLUG] } : { enabled: false } })));
     }
+    if (p === '/rest/v1/batches' && behave.batches) { if (behave.batchesHeld) await behave.batchesHeld; return json(BATCHES); }
     if (/production-write/.test(p) && r.method() === 'POST') {
       const body = JSON.parse(r.postData() || '{}');
       if (body.operation !== 'intake_create') return json({ ok: true });
@@ -62,7 +68,7 @@ async function start(browser, origin, surface) {
   });
   markProductionWriteMocked(ctx);
   await seedStaffIdentity(ctx, ADMIN);
-  const page = await ctx.newPage();
+  let page = await ctx.newPage();
   page.on('pageerror', e => pageErrors.push(String(e.message || e).slice(0, 200)));
   const view = surface === 'sxr' ? 'sample-reviews&sxr=1' : 'calendar';
   const show = async () => {
@@ -73,7 +79,7 @@ async function start(browser, origin, surface) {
     }, [surface, NAME]);
   };
   const t = {
-    page, ctx, behave, creates, made, pageErrors,
+    get page() { return page; }, set page(next) { page = next; }, ctx, behave, creates, made, pageErrors,
     async load() { await page.goto(`${origin}/index.html?v=${view}`, { waitUntil: 'domcontentloaded' }); await show(); },
     async open() {
       await page.evaluate(([name, slug, surface]) => { _calOpenNativePost(name, slug, surface); }, [NAME, SLUG, surface]);
@@ -216,9 +222,83 @@ async function start(browser, origin, surface) {
     expect(await until(() => t.page.evaluate(() => !document.getElementById('calNativePostOverlay')), 15000) && t.made.size === 1 && t.creates.length === 1, at + ': the same press again sends nothing (' + t.creates.length + ' sent)');
     await t.done(at);
   });
+  runs.push(async () => {
+    const t = await start(browser, origin, 'calendar');
+    const shown = () => t.page.evaluate(() => ({ mode: _calNativePostState.mode, batch: document.querySelector('input[name="calNativeBatchChoice"]:checked')?.value, id: document.getElementById('calNativePrevBatch')?.value || '' }));
+    const is = (now, mode, batch, id) => now.mode === mode && now.batch === batch && now.id === id;
+    t.behave.batches = true;
+    await t.open(); await t.name('Alpha hook');
+    await t.page.evaluate(() => _calSetNativePostMode('thumbnail'));
+    await t.page.locator('#calNativePrevBatchRadio').check({ force: true });
+    await t.page.evaluate(() => { const sel = document.getElementById('calNativePrevBatch'); sel.value = 'b_old'; _calNativePrevBatchPick(sel, true); });
+    await t.close(); await t.open();
+    let now = await shown();
+    expect((await t.names())[0] === 'Alpha hook' && is(now, 'thumbnail', 'batch', 'b_old'), 'C8: closed and opened, it is still a thumbnail for the earlier batch (' + JSON.stringify(now) + ')');
+    await t.load();
+    let go; t.behave.batchesHeld = new Promise(done => { go = done; });
+    await t.page.evaluate(([name, slug]) => { _calOpenNativePost(name, slug, 'calendar'); }, [NAME, SLUG]);
+    await t.page.waitForSelector('.cal-native-name-input');
+    await t.pick('graphics', 'none');
+    expect(await t.page.locator('#calNativePostCreate').isDisabled(), 'C8: Create waits for the batches');
+    t.behave.batchesHeld = null; go();
+    await t.page.waitForSelector('#calNativePostCreate:not([disabled])');
+    now = await shown();
+    expect(is(now, 'thumbnail', 'batch', 'b_old') && await t.who('graphics') === 'none', 'C8: after a refresh too, with a press before the batches were there (' + JSON.stringify(now) + ')');
+    await t.page.click('#calNativePostCreate');
+    expect(await until(() => t.creates.length === 1), 'C8: created');
+    const sent = t.creates[0];
+    expect(sent.batch_id === 'b_old' && sent.items.length === 1 && sent.items[0].team === 'graphics' && sent.items[0].name === 'Alpha hook', 'C8: one thumbnail in that batch, no video (' + sent.batch_id + ', ' + sent.items.map(i => i.team) + ')');
+    await until(() => t.page.evaluate(() => !document.getElementById('calNativePostOverlay')), 15000);
+    await t.open();
+    expect(is(await shown(), 'both', 'new', '') && !await t.restored(), 'C8: a made post leaves nothing behind');
+    await t.name('Beta hook'); await t.page.evaluate(() => _calSetNativePostMode('video')); await t.close(); await t.open();
+    expect((await shown()).mode === 'video', 'C8: "Video only" is kept too');
+    await t.page.evaluate(() => document.querySelector('#calNativePostOverlay [data-sv-draft-discard]').click());   // the "saved" notice may still be over it
+    expect((await shown()).mode === 'both', 'C8: Discard takes it away');
+    await t.done('C8');
+  });
+  runs.push(async () => {
+    const t = await start(browser, origin, 'calendar');
+    const first = t.page, second = await t.ctx.newPage();
+    const words = () => t.page.evaluate(() => _calNativeDescEntry(_calNativePostState, 'new').draft);
+    const describe = text => t.page.evaluate(text => { const entry = _calNativeDescEntry(_calNativePostState, 'new'); entry.draft = text; entry.open = true; _calNativeDescKeep(_calNativePostState, 'new', entry); }, text);
+    await t.open(); await t.name('Alpha hook'); await describe('First batch words');
+    t.page = second; await t.load(); await t.open();
+    await t.name('Gamma hook'); await describe('Second batch words');
+    t.page = first; await t.page.click('#calNativePostCreate');
+    expect(await until(() => t.page.evaluate(() => !document.getElementById('calNativePostOverlay')), 15000) && t.creates[0].items[0].name === 'Alpha hook', 'C9: the first tab makes its own post');
+    t.page = second; await t.load(); await t.open();
+    expect((await t.names())[0] === 'Gamma hook', 'C9: the names typed in the other tab survive its refresh (' + await t.names() + ')');
+    expect(await words() === 'Second batch words', 'C9: and its batch description (' + await words() + ')');
+    await t.page.click('#calNativePostCreate');
+    await until(() => t.page.evaluate(() => !document.getElementById('calNativePostOverlay')), 15000);
+    await t.open();
+    expect(t.creates.length === 2 && (await t.names()).every(n => !n) && !await words(), 'C9: made as well, they are not offered again');
+    await t.done('C9');
+  });
+  for (const how of ['sent', 'thrown away']) runs.push(async () => {
+    const t = await start(browser, origin, 'calendar'), at = 'C10 ' + how;
+    const first = t.page, second = await t.ctx.newPage();
+    const box = () => t.page.evaluate(() => document.getElementById('calNativeSavedSlot').innerText.trim());
+    await t.open(); await t.name('Alpha hook');
+    t.behave.lost = true;
+    await t.page.click('#calNativePostCreate');
+    await until(() => t.page.evaluate(() => document.getElementById('calNativePostError')?.hidden === false));
+    await t.load(); await t.open();
+    expect(await until(async () => /is saved in this browser/.test(await box())), at + ': the first tab offers the saved post');
+    t.page = second; await t.load(); await t.open();
+    expect(await until(async () => /is saved in this browser/.test(await box())), at + ': so does the second');
+    t.behave.lost = false;
+    second.on('dialog', dialog => dialog.accept());
+    await t.page.evaluate(how => { how === 'sent' ? _calNativeSavedSend() : _calNativeSavedDiscard(); }, how);
+    expect(await until(async () => !await t.waiting(), 15000), at + ': the second tab settles it');
+    t.page = first;
+    expect(await until(async () => !await box()), at + ': and the box leaves the first tab (' + await box() + ')');
+    await t.done(at);
+  });
   try {
     const next = async () => { for (let run; (run = runs.shift());) { try { await run(); } catch (e) { expect(false, 'a check stopped: ' + String(e.message || e).split('\n').slice(0, 3).join(' ')); } } };
-    await Promise.all([next(), next(), next()]);
+    await Promise.all([next(), next(), next(), next()]);
   } finally { await browser.close(); server.close(); }
   if (failures.length) { console.error('\n' + failures.length + ' failed'); process.exit(1); }
   console.log('\nall good');
