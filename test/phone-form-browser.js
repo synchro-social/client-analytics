@@ -30,6 +30,8 @@ async function open(browser, origin, o = {}) {
   page.on('pageerror', e => { if (!/ResizeObserver/.test(e.message)) errors.push(e.message); });
   await page.route('**/*', route => {
     const r = route.request(), url = r.url();
+    if (o.late && /onboarding_form$/.test(url)) return route.fulfill({ contentType: 'text/html', body: fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8') });
+    if (o.late && /\/js\/sv-\d+-core/.test(url) && fs.readFileSync(path.join(__dirname, '..', new URL(url).pathname), 'utf8').includes('sv-phone-form')) { setTimeout(() => route.continue().catch(() => {}), 1500); return; }
     if (url.startsWith(origin)) return route.continue();
     if (/syncview_runtime_flags/.test(url)) { asked.push(url); return route.fulfill({ json: /phone_ui_v1&/.test(url) ? [{ value: o.flag || {} }] : [], headers: { 'access-control-allow-origin': '*' } }); }
     if (r.method() === 'POST') { let body = null; try { body = JSON.parse(r.postData()); } catch (e) {} sent.push({ url, body }); return route.fulfill({ status: 200, json: { ok: true }, headers: { 'access-control-allow-origin': '*' } }); }
@@ -37,7 +39,8 @@ async function open(browser, origin, o = {}) {
     return route.abort();
   });
   if (o.phone) await page.addInitScript(() => { try { localStorage.setItem('sv-phone-ui', 'new'); } catch (e) {} });
-  await page.goto(origin + '/index.html?onboarding=' + (o.ai ? 'ai' : '1'), { waitUntil: 'domcontentloaded' });
+  if (o.late) await page.addInitScript(() => { try { localStorage.setItem('syncview_staff_identity_v1', '{}'); } catch (e) {} });
+  await page.goto(origin + (o.late ? '/onboarding_form' : '/index.html?onboarding=' + (o.ai ? 'ai' : '1')), { waitUntil: o.late ? 'commit' : 'domcontentloaded' });
   await page.waitForFunction(() => document.getElementById('obForm'), null, { timeout: 30000 });
   if (o.phone) await page.waitForFunction(() => document.documentElement.classList.contains('svf'));
   await sleep(300);
@@ -175,6 +178,11 @@ async function who(browser, origin) {
   await on.page.waitForFunction(() => document.documentElement.classList.contains('svf'), null, { timeout: 6000 }).catch(() => {});
   ok(await on.page.evaluate(() => document.documentElement.classList.contains('svf')), 'with "form": true in the switch a new client gets the phone form');
   await on.ctx.close();
+  // A browser with a staff sign-in gets the code in parts, and the form can be drawn before the part that knows the phone one (400).
+  const late = await open(browser, origin, { flag: { form: true }, late: true }), first = await late.page.evaluate(() => typeof window.svPhoneForm);
+  await late.page.waitForFunction(() => document.documentElement.classList.contains('svf'), null, { timeout: 6000 }).catch(() => {});
+  ok(first === 'undefined' && await late.page.evaluate(() => document.documentElement.classList.contains('svf')), `also when the form is drawn before the code of the phone version is there (${first})`);
+  await late.ctx.close();
   const wide = await open(browser, origin, { flag: { form: true }, wide: true, width: 1200, height: 800 });
   ok(!wide.asked.some(u => /phone_ui_v1&/.test(u)) && await wide.page.evaluate(() => !document.documentElement.classList.contains('svf')), 'a computer keeps the long page and asks nothing more');
   await wide.ctx.close();
