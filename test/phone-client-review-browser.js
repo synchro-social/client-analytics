@@ -9,6 +9,7 @@
  *   - a video without a cover shows its first picture, at rest and with only its beginning asked for, and then plays;
  *   - a button that would not take a press yet looks like it, for that second only;
  *   - Kasper's review goes in the order of its list, pinged posts first, then client by client; search there finds them;
+ *   - the letters follow a phone set to larger text, and nothing leaves the screen or its button;
  *   - Month marks the days with a post that waits for them, and the mark goes with the answer.
  * Real browser, fully offline, the shared mocked backend (one fictional client). PHONE_NEW_ENGINE=webkit runs it in WebKit.
  * Run: node test/phone-client-review-browser.js
@@ -21,10 +22,11 @@ const failures = [];
 let checks = 0;
 function ok(value, message) { checks++; if (!value) { failures.push(message); console.error('FAIL  ' + message); } else console.log('  ok  ' + message); }
 
-async function client(browser, origin, change) {
+async function client(browser, origin, change, init) {
   const t = await open(browser, origin, { stage: 'client', linkedParts: true, width: 390, height: 664, context: { isMobile: true, hasTouch: true } });
   if (change) change(t.state.cards);
   t.page.setDefaultTimeout(10000);
+  if (init) await t.page.addInitScript(init);
   await t.page.addInitScript(() => { try { localStorage.setItem('sv-phone-ui', 'new'); } catch (e) {} });
   await t.page.goto(origin + '/index.html?' + new URLSearchParams({ c: CLIENT, v: 'calendar', t: TOKEN }), { waitUntil: 'domcontentloaded' });
   await t.page.waitForFunction(() => document.querySelector('#svp .svp-rvc:not([inert]) .svp-pair button'), null, { timeout: 30000 });
@@ -107,6 +109,24 @@ async function month(browser, origin) {
   await t.ctx.close();
 }
 
+// An iPhone at its largest ordinary text size: its system letters are 23px instead of 17.
+async function letters(browser, origin) {
+  const t = await client(browser, origin, null, () => {
+    const can = CSS.supports.bind(CSS), css = window.getComputedStyle.bind(window);
+    CSS.supports = (...a) => a[1] === '-apple-system-body' || can(...a);
+    window.getComputedStyle = (el, p) => el === document.documentElement && !document.body ? { fontSize: '23px' } : css(el, p);
+  });
+  const m = await t.page.evaluate(q => {
+    const c = document.querySelector(q), out = [];
+    for (const e of c.querySelectorAll('button, h2, small, span')) { const r = e.getBoundingClientRect(); if (r.width && !e.closest('[hidden]') && (r.right > innerWidth + 1 || r.left < -1)) out.push(e.className + ' ' + e.textContent.slice(0, 20)); }
+    for (const b of c.querySelectorAll('.svp-pair button')) if (b.scrollHeight > b.clientHeight + 2 || b.scrollWidth > b.clientWidth + 2) out.push('too tight: ' + b.textContent);
+    return { set: document.documentElement.style.getPropertyValue('--svp-text'), big: document.documentElement.classList.contains('svp-big'), out };
+  }, CARD);
+  ok(m.set === '135%' && m.big, 'a phone set to larger text gets larger letters (' + m.set + ')');
+  ok(!m.out.length, 'and everything still fits the screen and its button (' + m.out.join(', ') + ')');
+  await t.ctx.close();
+}
+
 async function queue(browser, origin) {
   const t = await open(browser, origin, { stage: 'kasper', staff: STAFF, linkedParts: true, width: 390, height: 664, context: { isMobile: true, hasTouch: true } });
   t.page.setDefaultTimeout(10000);
@@ -141,7 +161,7 @@ async function queue(browser, origin) {
 (async () => {
   const server = await serveStatic(), origin = 'http://127.0.0.1:' + server.address().port;
   const browser = await playwright[process.env.PHONE_NEW_ENGINE || 'chromium'].launch();
-  try { for (const part of [answers, cover, month, queue]) await part(browser, origin); } finally { await browser.close(); server.close(); }
+  try { for (const part of [answers, cover, month, letters, queue]) await part(browser, origin); } finally { await browser.close(); server.close(); }
   console.log(failures.length ? `\n${failures.length} of ${checks} failed` : `\nall ${checks} checks passed`);
   process.exit(failures.length ? 1 : 0);
 })().catch(e => { console.error(e); process.exit(1); });
