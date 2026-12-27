@@ -2083,7 +2083,11 @@ function ok(c, m) { if (!c) { failures.push(m); console.error('FAIL  ' + m); } e
     await p.evaluate(() => svCardPostSent(calState.client, 'instagram', 'x')); await sleep(1500);
     await p.evaluate(([id, d]) => svpSetDay(id, d), [second, to('26')]); await sleep(1500);
     await hold(to('24')); await carry(day(to('24')), [day(to('25'))]); await sleep(1500);
-    ok(/^Moved to \w+ 25 \w+\. It still goes out \w+ \d+ \w+/.test(await say()) && on() === to('25'), `a post that is planned on Instagram already says that it still goes out on that day (${await say()})`);
+    ok(/^Moved to \w+ 25 \w+(, which has passed)?\. It still goes out \w+ \d+ \w+/.test(await say()) && on() === to('25'), `a post that is planned on Instagram already says that it still goes out on that day (${await say()})`);
+    // Changes asked after it was planned: it still goes out as it is, and a move says so too.
+    const calm = S.card(id).video_status; await p.evaluate((id) => { svpPost(id).video_status = 'Tweaks Needed'; }, id);
+    const still = await p.evaluate((id) => [svCardPostState(svpPost(id))?.text, svpStillOut(svpPost(id))].join('|'), id); await p.evaluate(([id, v]) => { svpPost(id).video_status = v; }, [id, calm]);
+    ok(/^Still goes out (\w+ \d+ \w+.*)\|\1$/.test(still), `also when changes were asked after it was planned (${still})`);
     await S.ctx.unroute('**/functions/v1/instagram-upload'); S.cards.splice(S.cards.findIndex((c) => c.id === second), 1);
     const [mon, wed] = await p.evaluate((id) => { const d = _calAddDaysISO(_calIsoMondayOf(svpIso(new Date())), 7); svpSetDay(id, d); return [d, _calAddDaysISO(d, 2)]; }, id); await sleep(1500);
     await tab('week'); await p.evaluate(() => document.querySelector('#svp .svp-calweek [data-m="1"]').click()); await sleep(900);
@@ -2118,7 +2122,8 @@ function ok(c, m) { if (!c) { failures.push(m); console.error('FAIL  ' + m); } e
     await p.route('**/functions/v1/production-write', (route) => { if (!/description_read/.test(route.request().postData() || '')) return route.fallback(); asked++; return bad ? route.fulfill({ status: 500, headers: cors, body: '{}' }) : route.fulfill({ status: 200, contentType: 'application/json', headers: cors, body: JSON.stringify({ ok: true, complete: true, row: { id: 'del_vid_1', client_slug: JSON.parse(route.request().postData()).client_slug, team: 'video', brief: BRIEF } }) }); });
     const post = () => p.evaluate(() => { const at = (q) => { const n = document.querySelector('.svp-open ' + q); return n && n.checkVisibility() ? Math.round(n.getBoundingClientRect().top) : 0; }; return { ask: at('.svp-jb-ask'), bars: at('.svp-bars'), brief: at('.svp-jb'), words: document.querySelector('.svp-jb-ask')?.innerText || '', text: document.querySelector('.svp-jb-brief')?.innerText || '', raw: document.querySelector('.svp-jb-files a[href*="made-up-raw"]')?.innerText || '' }; });
     const was = JSON.parse(JSON.stringify(S.cards[0]));
-    Object.assign(S.cards[0], { video_status: 'Tweaks Needed', updated_at: new Date().toISOString() });
+    S.comments.length = 0;      // a note from further up stands on the card only, and then the app keeps the card's own list (legacy_retained)
+    Object.assign(S.cards[0], { video_status: 'Tweaks Needed', video_tweaks: '[]', graphic_tweaks: '[]', updated_at: new Date().toISOString() });
     const T = new Date().toISOString(); S.comments.push({ id: 'c_job', deliverable_id: 'del_vid_1', component: 'video', body: 'Hold the end card', role: 'client', author: 'Client', author_name: 'Client', audience: 'client', is_tweak: true, round: 1, resolved: false, deleted: false, version: 1, created_at: T, updated_at: T, row_updated_at: T, native_comment_id: 'n_c_job' }); S.comments.push({ ...S.comments.at(-1), id: 'c_day', deliverable_id: 'del_gra_1', component: 'graphic', body: 'Which day is this', is_tweak: false, native_comment_id: 'n_c_day' });
     await S.openCalendar(p); await sleep(1500);
     await p.evaluate((id) => svpOpen(id), pid); await sleep(1200);
@@ -2131,7 +2136,7 @@ function ok(c, m) { if (!c) { failures.push(m); console.error('FAIL  ' + m); } e
     await p.route('**/functions/v1/key-verify', (route) => route.request().method() === 'OPTIONS' ? route.fallback() : route.fulfill({ status: 200, contentType: 'application/json', headers: cors, body: JSON.stringify({ ok: true, role: 'creative', member: { id: 'm1', name: 'Browser Staff', role: 'creative', team: 'video' } }) }));
     await p.evaluate(() => { const key = Object.keys(localStorage).find((k) => /staff.*identity/i.test(k)), v = JSON.parse(localStorage.getItem(key)); v.role = 'creative'; Object.assign(v.member, { role: 'creative', team: 'video' }); localStorage.setItem(key, JSON.stringify(v)); });
     await S.openCalendar(p); await sleep(1500);
-    await p.evaluate((id) => svpOpen(id), pid); await sleep(1800);
+    await p.evaluate((id) => svpOpen(id), pid); await p.waitForSelector('.svp-jb-brief [data-a=brief]', { timeout: 8000 }).catch(() => {}); await sleep(600);
     const one = await post(); ok(one.ask && one.ask < one.bars && one.bars < one.brief && /Hold the end card/.test(one.words), `an editor sees what to change first, then the statuses, then the brief (${JSON.stringify(one)})`);
     ok(/did not open/.test(one.text), `a brief that does not come says so (${one.text})`);
     bad = false; await p.evaluate(() => document.querySelector('.svp-jb-brief [data-a=brief]').click()); await sleep(900);
