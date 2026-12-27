@@ -222,13 +222,13 @@ import { svpFace } from './450-phone-menu.js';
             S.html = html; S.full = true;
             if (first && S.top) S.box.scrollTop = S.top;
         }
-        svpAll('.svp-pic[data-pic]', S.list).forEach(b => { S.eye.observe(b); if (b._near) _svpTdyPic(b); });
+        { const wide = innerWidth; svpAll('.svp-pic[data-pic]', S.list).forEach(b => { S.eye.observe(b); if (b._near) _svpTdyPic(b, wide); }); }
         _svpTdyCards(d);
         clearTimeout(S.keep); S.keep = setTimeout(_svpTdySave, 700);
     }
     // A picture is fetched when its row is near the screen.
-    const _svpTdyNear = all => all.forEach(e => { if (e.isIntersecting && !e.target._near) { e.target._near = true; _svpTdyPic(e.target); } });
-    function _svpTdyPic(box) { const c = _svpTdy.cards.get(box.dataset.pic); if (c && ('thumbnail_url' in c)) svpPicIn(box, c, box.closest('.is-s') ? 76 : Math.min(113, innerWidth * .29)); }   // its width by 028c: measuring lays the whole page out, once for every row
+    const _svpTdyNear = all => { const wide = innerWidth; all.forEach(e => { if (e.isIntersecting && !e.target._near) { e.target._near = true; _svpTdyPic(e.target, wide); } }); };
+    function _svpTdyPic(box, wide) { const c = _svpTdy.cards.get(box.dataset.pic); if (c && ('thumbnail_url' in c)) svpPicIn(box, c, box.closest('.is-s') ? 76 : Math.min(113, wide * .29)); }   // its width by 028c, the window's asked once (wide): measuring lays the whole page out, once for every row
     // The old Today knows an approval by its work item only: the picture and the name are on the post.
     function _svpTdyCards(d) {
         const S = _svpTdy, all = svpAll('.svp-pic[data-pic]', S.list).map(b => b.dataset.pic).filter(k => k && !k.startsWith('t:') && !(S.cards.get(k) && 'thumbnail_url' in S.cards.get(k)));
@@ -446,5 +446,5 @@ import { svpFace } from './450-phone-menu.js';
         clearTimeout(_svpTdyRetry); _svpTdyRetry = setTimeout(ask, 4000); ask();
     }
     addEventListener('online', _svpTdyOnline);
-    addEventListener('sv-carousel-preview', () => { if (svpHere() === 'today') svpAll('.svp-pic[data-pic]', _svpTdy.list).forEach(b => { if (b._near) _svpTdyPic(b); }); });
+    addEventListener('sv-carousel-preview', () => { const wide = innerWidth; if (svpHere() === 'today') svpAll('.svp-pic[data-pic]', _svpTdy.list).forEach(b => { if (b._near) _svpTdyPic(b, wide); }); });
 export { svpAgain, svpPostCame, svpPostFrom };

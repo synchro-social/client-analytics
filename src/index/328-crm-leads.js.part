@@ -2032,7 +2032,7 @@ import { _svLoadingSkeletonHtml } from './133-core-loading-skeletons.js';
         return '<li class="crm-step" data-crm-step="' + _calEscAttr(st.id) + '">' + _crmStepWhenHtml(st) + '<div class="crm-step-main">'
             + '<div class="crm-step-top">' + _crmStepLine(st)
             + '<span class="crm-step-actions">'
-            + '<button type="button" class="crm-btn" onclick="_crmEditStep(' + _jsAttrArg(st.id) + ')">' + (_crmStepDraft(st) && globalThis.svPhoneNew?.() ? 'Finish your edit' : 'Edit') + '</button>'
+            + '<button type="button" class="crm-btn" onclick="_crmEditStep(' + _jsAttrArg(st.id) + ')">' + (globalThis.svPhoneNew?.() && _crmStepDraft(st) ? 'Finish your edit' : 'Edit') + '</button>'
             + (!approved && admin ? '<button type="button" class="crm-btn crm-btn-ok" onclick="_crmApproveStep(' + _jsAttrArg(st.id) + ')"' + (_crmGoing('seqBusy', st.id) === st.id ? ' disabled' : '') + '>Approve</button>' : '')
             + '</span></div>'
             + _crmMsgHtml(st.channel, st.subject, st.template, '') + '</div></li>';
