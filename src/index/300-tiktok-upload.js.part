@@ -757,8 +757,9 @@ import { calClientSlug } from './130-calendar-model-cache.js';
                 mediaType: tkState.mediaType,
                 photosMeta: tkState.photos.length ? tkState.photos.map(p => ({ name: p.file.name, size: p.file.size, type: p.file.type })) : tkState.photosMeta,
             };
+            const files = tkState.mediaType === 'photo' ? payload.photosMeta : (tkState.source && tkState.source.active) ? { card: tkState.source.cardId } : payload.fileMeta;
             _svTabFormSave(TIKTOK_FORM_KEY, JSON.stringify(payload),
-                String(tkState.title || '').trim() && JSON.stringify([tkState.client, tkState.title.trim()]));
+                String(tkState.title || '').trim() && JSON.stringify([tkState.client, tkState.title.trim()]), files && JSON.stringify(files));
         } catch (e) { /* quota or private mode — ignore */ }
     }
 

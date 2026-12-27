@@ -111,7 +111,8 @@ import { _isClientLink } from './260-production-refresh-boot.js';
        the page open twice the tab that typed last won: a refresh of the other one, or just a look at another page and
        back, put this tab's words in that form, and its own were gone. So each tab also keeps its own copy, which only
        that tab reads. A new tab still gets the last one typed anywhere. `words`: what was typed, or '' for nothing worth
-       keeping. What went out is noted by those words, so a copy of a sent form in another tab is not offered again. */
+       keeping. What went out is noted by those words, so a copy of a sent form in another tab is not offered again.
+       `files`: what is attached. The same words with other files are another post, and stay (27 Dec 2026). */
     const SV_TAB_FORM_SENT = ':sent';
     const _svTabFormOwner = () => { try { return _writeUiPrincipalKey(); } catch (e) { return ''; } };
     function _svTabFormOwn(key) {
@@ -120,16 +121,20 @@ import { _isClientLink } from './260-production-refresh-boot.js';
             return own && typeof own.raw === 'string' && own.owner === _svTabFormOwner() ? own : null;
         } catch (e) { return null; }
     }
-    function _svTabFormSave(key, raw, words) {
+    function _svTabFormSave(key, raw, words, files) {
         try {
-            if (words) sessionStorage.setItem(key, JSON.stringify({ raw, words, owner: _svTabFormOwner() }));
+            if (words) sessionStorage.setItem(key, JSON.stringify({ raw, words, files, owner: _svTabFormOwner() }));
             else sessionStorage.removeItem(key);
         } catch (e) {}
         localStorage.setItem(key, raw);   // a full or refused store is the caller's to tell
     }
+    function _svTabFormWent(key, own) {
+        const sent = localStorage.getItem(key + SV_TAB_FORM_SENT) || '';
+        return sent === own.words || sent.startsWith(own.words + '\n') && (!own.files || sent === own.words + '\n' + own.files);
+    }
     function _svTabFormRead(key) {
         const own = _svTabFormOwn(key);
-        try { if (own && localStorage.getItem(key + SV_TAB_FORM_SENT) !== own.words) return own.raw; } catch (e) { return own.raw; }
+        try { if (own && !_svTabFormWent(key, own)) return own.raw; } catch (e) { return own.raw; }
         return localStorage.getItem(key);
     }
     /* This tab's form went out, or is emptied. The copy they share goes only when it is this form's. */
@@ -137,7 +142,7 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         const own = _svTabFormOwn(key);
         try { sessionStorage.removeItem(key); } catch (e) {}
         try {
-            if (own) _svTabFormSent(key, own.words);
+            if (own) _svTabFormSent(key, own.words + (own.files ? '\n' + own.files : ''));
             if (!own || localStorage.getItem(key) === own.raw) localStorage.removeItem(key);
         } catch (e) { try { localStorage.removeItem(key); } catch (e2) {} }
     }
