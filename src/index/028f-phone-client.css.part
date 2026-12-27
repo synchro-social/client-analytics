@@ -37,10 +37,23 @@
             #svp .is-card .svp-rvi button { gap: 4px; }
             #svp .is-card .svp-rvh.svp-rvh:has(em:not(:empty)) p { padding-right: 94px; }
         }
+        #svp .is-card .svp-rvn q { display: block; margin-top: 10px; font-size: 16px; line-height: 1.45; font-weight: 500; color: var(--svp-ink); overflow-wrap: anywhere; }
+        /* The post before and the next one: low beside the picture, under the thumb. On words they lie in the corner of the box. */
+        #svp .svp-rvas { order: 3; position: relative; z-index: 2; height: 0; }
+        #svp .svp-rva { position: absolute; right: 22px; bottom: 6px; width: 44px; height: 44px; display: grid; place-items: center; border-radius: var(--svp-r); color: var(--svp-ink); background: var(--svp-round); box-shadow: inset 0 0 0 1px var(--svp-roundline); }
+        #svp .svp-rva[data-r=back] { right: auto; left: 22px; }
+        #svp .svp-rva[data-r=on] svg { transform: scaleX(-1); }
+        #svp .svp-rva[hidden] { display: none; }
+        #svp .svp-rva:active { opacity: .6; }
+        #svp .svp-rvc:has(.svp-rva:not([hidden])) .svp-rvt { padding-bottom: 60px; }
+        #svp .svp-rvc:has(.svp-rva[data-r=on]:not([hidden])) .svp-c-pen { right: 54px; }
+        /* The number beside Review says how many wait; on the page itself its own line says where they are. */
+        #svp .svp-c-bar [aria-current] b { display: none; }
         #svp .svp-c-pen { position: absolute; right: 8px; bottom: 8px; display: flex; align-items: center; gap: 8px; height: 44px; padding: 0 14px 0 12px; border-radius: var(--svp-r); font-size: 15px; font-weight: 700; isolation: isolate; }
         /* A long caption runs under it: the words end softly above. */
         #svp .svp-c-pen::before { content: ''; position: absolute; z-index: -1; inset: -20px -8px -8px -100vw; background: linear-gradient(transparent, var(--svp-card) 26px); pointer-events: none; }
         #svp .svp-c-pen:active { opacity: .6; }
+        #svp .svp-rvc:has(.svp-rva[data-r=on]:not([hidden])) .svp-c-pen::before { right: -54px; }
         #svp .svp-rvs:has(> .svp-c-pen) .svp-rvt { padding-bottom: 72px; }
         #svp .svp-c-done { width: 64px; height: 64px; margin-bottom: 10px; border-radius: 50%; display: grid; place-items: center; background: var(--svp-main); color: var(--svp-onmain); }
         #svp .svp-c-done.svp-spin { position: relative; background: none; color: var(--svp-soft); }
@@ -89,6 +102,8 @@
         #svp .svp-c-days .has { place-items: start; }
         #svp .svp-c-days .has > i { min-width: 27px; margin: 0; border-radius: 10px 0 9px 0; font-weight: 700; color: var(--day-c, var(--svp-ink)); background: var(--day-b, none); }
         #svp .svp-c-days .has:has(img.ok) { --day-c: var(--svp-onpic); --day-b: var(--svp-numb); }
+        /* A post there waits for their answer: the same blue as the number on Review. */
+        #svp .svp-c-days .is-ask::after { content: ''; position: absolute; left: 5px; bottom: 5px; width: 11px; height: 11px; border-radius: 50%; background: var(--svp-num); box-shadow: 0 0 0 2px var(--svp-page); }
         #svp .svp-c-days .is-plan { background: var(--svp-card); }
         #svp .svp-c-days .is-plan > i { color: var(--svp-ink); font-weight: 700; }
         #svp .svp-c-days .is-now > i { font-weight: 700; color: var(--svp-onmain); background: var(--svp-main); }
@@ -123,6 +138,8 @@
             #svp .svp-c-rev, #svp .svp-c-cal { padding-left: env(safe-area-inset-left, 0px); padding-right: env(safe-area-inset-right, 0px); }
             #svp .is-card.is-page .svp-rvc { inset: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px) env(safe-area-inset-bottom, 0px) env(safe-area-inset-left, 0px); }
             #svp .is-card .svp-rvc { display: grid; grid-template: auto auto 1fr auto auto / minmax(0, 1fr) clamp(250px, 36vw, 320px); }
+            #svp .is-card .svp-rvas { grid-area: 1 / 1 / -1 / 2; align-self: end; margin-bottom: 8px; }
+            #svp .is-card.is-page .svp-rvas { margin-left: 54px; }
             #svp .is-card .svp-rvs { grid-area: 1 / 1 / -1 / 2; width: min(100% - 16px, var(--rv-w, 999px)); margin: 10px 0 8px 16px; }
             #svp .is-card.is-page .svp-rvs { width: min(100% - 70px, var(--rv-w, 999px)); margin-left: 70px; }
             #svp .is-card .svp-rvx { grid-area: 1 / 1 / -1 / 2; align-self: end; width: min(100% - 36px, var(--rv-w, 999px) - 20px); margin: 0 10px 8px 26px; }

@@ -17,6 +17,7 @@ import { _calClientScrapAsk, _calClientScrapOffered } from './197-client-scrap.j
 import { _isClientLink } from './260-production-refresh-boot.js';
 import { SVP_MON, svpAll, svpAsk, svpAt, svpEsc, svpFogOn, svpHere, svpIcon, svpIso, svpOn, svpOne, svpPage, svpParts, svpPicIn, svpPost, svpReal, svpRoot, svpSay, svpSheet, svpTag, svpToastAt, svpView, svpWhen } from './410-phone-base.js';
 import { SVP_ROOM_YES, svpClash, svpFix, svpLetGo, svpNoRoom, svpRetry, svpRoom, svpRoomFor, svpTrouble } from './413-phone-unsaved.js';
+import { svpShort } from './435-phone-notes.js';
 import { svpDayPick, svpName } from './415-phone-edit.js';
 import { svpDay, svpOut } from './420-phone-calendar.js';
 import { _svpMonSlide } from './425-phone-month.js';
@@ -118,6 +119,14 @@ import { svpChanged, svpReview } from './455-phone-review.js';
         const w = _calCrqClientWords(words), full = svpNoRoom(words);
         return full ? full : w.whole ? w.text : navigator.onLine === false ? 'No internet, so this was not saved. Please try again.' : 'This was not saved. Please try again.';
     }
+    // They approved it in this visit and it is not out: a client cannot take an approval back (the server says no), so what they
+    // still want goes to the team as a message.
+    const svpCAfter = (p, part, st = svpCState(p, part)) => st === 'ok' && !svpOut(p) && _svpC.acted.has(p.id + '|' + part);
+    // What they asked for on this part, in their own words, while the team is at it.
+    function svpCSaid(p, part) {
+        const n = _calReviewSendingNote(p.id, part) || _calCommentsForView(p, part).filter(n => n.role === 'client' && n.is_tweak && !n.parent_id && !n.done && !n.deleted).sort((a, b) => String(a.created_at).localeCompare(String(b.created_at))).at(-1);
+        return n && !_calCaptionEditOf(n) ? svpShort(svTrialClientWords(p, n), 400) : '';
+    }
     function svpCItem(p) {
         p = Object.assign({}, p);          // as it was: a post that left their list stays on screen (455), and what the server says of it later is not theirs
         const review = svpCOnReview(), pid = String(p.id), S = _calReviewState, api = svAreaApi('trialclient'), parts = [], open = {};
@@ -127,8 +136,8 @@ import { svpChanged, svpReview } from './455-phone-review.js';
             if (st === 'make' && (review || !_calIsCollabOn())) continue;
             open[part] = !shut || st === 'wait';
             const held = _calCrqHeld(pid, part), hold = open[part] ? '' : st === 'chg' ? held ? 'You asked for a change' : 'Your team is making the change' : 'Your team is still working on this';
-            const no = st === 'wait' && !S.saving[K] && svpCStill(p, part);
-            parts.push({ key: part, label: svpCName(p, part), st, hold, bad: !!no, yes: 'Approve ' + svpCName(p, part).toLowerCase(), no: st === 'wait' || api?.canReopen(p, part) ? 'Ask for a change' : '',
+            const mine = hold && st === 'chg' ? svpCSaid(p, part) : '', no = st === 'wait' && !S.saving[K] && svpCStill(p, part);
+            parts.push({ key: part, label: svpCName(p, part), st, hold, said: mine, bad: !!no, yes: 'Approve ' + svpCName(p, part).toLowerCase(), no: st === 'wait' || api?.canReopen(p, part) || svpCAfter(p, part, st) ? 'Ask for a change' : '',
                 say: part === 'caption' && svpTrouble(pid) === 'fail' && svpCWords(pid + '|caption-words') ? 'Your new words were not saved yet' : no ? no.say : S.errors[K] ? st === 'wait' ? svpCWhy(S.errors[K]) : '' : held ? navigator.onLine === false ? 'Waiting for your internet. It is sent by itself.' : 'Not with your team yet. It is sent by itself.' : noted ? 'Your words went to your team as a message.' : hold ? '' : st === 'ok' ? (svpOut(p) ? 'Posted' : svTrialOffCalendar(p) ? 'A trial, for people who do not follow you yet' : 'Approved') : st === 'chg' ? 'You asked for a change. Your team is on it.' : kept });
         }
         // One rule for every screen (170 _calClientPartLocked): what is with the team, new or back again, never shows.
@@ -184,6 +193,7 @@ import { svpChanged, svpReview } from './455-phone-review.js';
         return row.status === 'Archived' ? 'This post is no longer on your calendar.' : svpCState(p, part) === 'wait' ? svpChanged(svpCName(p, part), part) : svpCOver(p, part) ?? SVP_C_GONE;
     }
     async function svpCChange(pid, part, text) {
+        const was = svpPost(pid), after = !!was && svpCAfter(was, part);
         const why = await svpCAnswer(pid, part, (p, K, S) => {
             const api = svAreaApi('trialclient');
             api?.takeBack(p, part);
@@ -195,7 +205,7 @@ import { svpChanged, svpReview } from './455-phone-review.js';
             _calReviewRequestTweak(pid, part, named ? { keepStatus: true } : undefined);
         }, () => {
             svpCNote(pid, part, text, true); _svpC.noted.add(pid + '|' + part);
-            svpSay('This post had just changed. Your words go to your team as a message.', '', null, 6000);
+            svpSay(after ? 'Your words go to your team as a message' : 'This post had just changed. Your words go to your team as a message.', '', null, 6000);
             return '';
         }, text);
         if (why && !svpPost(pid)) { svpCWords(pid + '|' + part, text); return 'Your team took this post off your calendar, so this was not sent.'; }
@@ -462,11 +472,11 @@ import { svpChanged, svpReview } from './455-phone-review.js';
     }
     // The days of a month (its first day), with their posts.
     function svpCDays(el, first) {
-        const month = first.slice(0, 7), d = svpAt(month + '-01'), today = svpIso(new Date()), has = new Map(), plan = new Set(_calPhRows().map(r => String(r.scheduled_date || '').slice(0, 10)));
+        const month = first.slice(0, 7), d = svpAt(month + '-01'), today = svpIso(new Date()), asks = list => !!list?.some(svpCWaits), has = new Map(), plan = new Set(_calPhRows().map(r => String(r.scheduled_date || '').slice(0, 10)));
         svpCSeen().filter(p => !svTrialOffCalendar(p) && svpDay(p).startsWith(month)).sort(svpCByDay).forEach(p => { const k = svpDay(p); has.set(k, (has.get(k) || []).concat(p)); });
         const html = '<span></span>'.repeat((d.getDay() + 6) % 7) + Array.from({ length: new Date(d.getFullYear(), d.getMonth() + 1, 0).getDate() }, (_, i) => {
             const iso = month + '-' + String(i + 1).padStart(2, '0'), list = has.get(iso);
-            return `<button type="button" data-c="day" data-day="${iso}" class="${list ? 'has' : plan.has(iso) ? 'is-plan' : ''}${iso === today ? ' is-now' : ''}" aria-label="${svpEsc(svpWhen(iso))}${list ? ', ' + list.length + (list.length > 1 ? ' posts' : ' post') : ''}">${list ? `<span class="svp-pic" data-id="${svpEsc(list[0].id)}"></span>` : ''}<i>${i + 1}</i>${list && list.length > 1 ? `<em>${list.length}</em>` : ''}</button>`;
+            return `<button type="button" data-c="day" data-day="${iso}" class="${list ? 'has' : plan.has(iso) ? 'is-plan' : ''}${iso === today ? ' is-now' : ''}${asks(list) ? ' is-ask' : ''}" aria-label="${svpEsc(svpWhen(iso))}${list ? ', ' + list.length + (list.length > 1 ? ' posts' : ' post') : ''}${asks(list) ? ', waiting for you' : ''}">${list ? `<span class="svp-pic" data-id="${svpEsc(list[0].id)}"></span>` : ''}<i>${i + 1}</i>${list && list.length > 1 ? `<em>${list.length}</em>` : ''}</button>`;
         }).join('');
         if (el._was !== html) { el._was = html; el.innerHTML = html; }
         svpAll('.svp-pic', el).forEach(b => { const p = svpPost(b.dataset.id); if (p) svpPicIn(b, p, 90); });

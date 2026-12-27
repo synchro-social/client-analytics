@@ -3503,6 +3503,14 @@
       "ci": "representative"
     },
     {
+      "file": "phone-client-review-browser.js",
+      "route": "isolated_browser",
+      "required_for_release": true,
+      "required_inputs": "Installed repository Playwright and Chromium (WebKit with PHONE_NEW_ENGINE=webkit); every backend call answered locally (the shared fixture in test/fixtures/review-stage-fixture.js: fictional client and cards), no hosted credentials and no live data. The new phone interface on a client's link: arrows to the next post and back, the picture keeps its size while an answer is shown, their own words on a part they asked to change, a change after an approval goes to the team as a message, a video without a cover shows its first picture, Month marks the days that wait for them.",
+      "reproduce": "node test/phone-client-review-browser.js (after repository Playwright/Chromium setup)",
+      "ci": "representative"
+    },
+    {
       "file": "phone-new-browser.js",
       "route": "isolated_browser",
       "required_for_release": true,
