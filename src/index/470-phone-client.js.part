@@ -22,6 +22,7 @@ import { svpDay, svpOut } from './420-phone-calendar.js';
 import { _svpMonSlide } from './425-phone-month.js';
 import { svpShort } from './435-phone-notes.js';
 import { svpChanged, svpReview } from './455-phone-review.js';
+import { svpUndo, svpUndoOn } from './465-phone-undo.js';
     /* THE NEW PHONE INTERFACE: what a client sees from their private link. Two places: Review (one post at a time, drawn by
        455) and Calendar (their posts, as a list or a month). An opened post is the same card as in Review.
        Nothing here saves by itself: answers go through the Calendar's review (190) and its queue (185), notes through the
@@ -188,9 +189,23 @@ import { svpChanged, svpReview } from './455-phone-review.js';
     // Approved for what they saw, and nothing newer.
     async function svpCApprove(pid, part) {
         const why = await svpCAnswer(pid, part, () => _calReviewApprove(pid, part), p => svpCOver(p, part) ?? SVP_C_MOVED), row = svpCFresh(pid, part), p = svpPost(pid);
-        if (!row) return why;
+        if (!row) { if (!why && svpUndoOn(p, part)) svpCSaidYes(p, part); return why; }
         if (!p) return SVP_C_GONE;
         return row.status === 'Archived' ? 'This post is no longer on your calendar.' : svpCState(p, part) === 'wait' ? svpChanged(svpCName(p, part), part) : svpCOver(p, part) ?? SVP_C_GONE;
+    }
+    /* Their way back (465): on the message after an approval, and for ten minutes behind the three dots of the post. */
+    const svpCSaidYes = (p, part) => svpSay(svpCName(p, part) + ' approved', 'Undo', () => svpCUndo(p.id, part), 7000);
+    async function svpCUndo(pid, part) {
+        const name = svpCName(svpPost(pid) || {}, part), slow = setTimeout(svpSay, 600, 'One moment', '', null, 20000), how = await svpUndo(pid, part), K = pid + '|' + part;
+        clearTimeout(slow);
+        if (!how) return;
+        if (how === 'done') {
+            _svpC.acted.delete(K); _svpC.noted.delete(K);
+            (_svpC.one || _svpC.r)?.undone(pid, [part]);
+            svpCPaint();
+            svpSay(name + ' is not approved any more', '', null, 4000);
+        } else if (how === 'lost') svpSay(navigator.onLine === false ? 'No internet. Not undone yet' : 'No answer. Not undone yet', 'Try again', () => svpCUndo(pid, part), 12000);
+        else { loadCalendarPosts({ background: true, skipCache: true }); svpSay('Too late to undo. Ask for a change instead', '', null, 6000); }
     }
     async function svpCChange(pid, part, text) {
         const was = svpPost(pid), after = !!was && svpCAfter(was, part);
@@ -305,14 +320,14 @@ import { svpChanged, svpReview } from './455-phone-review.js';
     function svpCMore(pid, part) {
         const p = svpPost(pid);
         if (!p) return;
-        const row = (a, icon, words) => `<button type="button" class="svp-row" data-a="${a}">${svpIcon(icon)}<span>${words}</span></button>`;
-        svpSheet({ label: svpName(p), post: p, html: `<div class="svp-sh"><span class="svp-nm">${svpEsc(svpName(p))}</span></div><div class="svp-box">${row('msg', 'msg', 'Message your team')}${svpCMayWrite(p) ? row('pen', 'pen', 'Change the caption') : ''}${_calClientScrapOffered(p) ? row('scrap', 'trash', 'Scrap this clip') : ''}</div>`,
+        const row = (a, icon, words) => `<button type="button" class="svp-row" data-a="${a}">${svpIcon(icon)}<span>${words}</span></button>`, undo = svpCParts(p).map(x => x[0]).filter(c => svpUndoOn(p, c));
+        svpSheet({ label: svpName(p), post: p, html: `<div class="svp-sh"><span class="svp-nm">${svpEsc(svpName(p))}</span></div><div class="svp-box">${undo.map(c => row('undo-' + c, 'again', 'Undo my approval' + (undo.length > 1 ? ': ' + svpCName(p, c).toLowerCase() : ''))).join('')}${row('msg', 'msg', 'Message your team')}${svpCMayWrite(p) ? row('pen', 'pen', 'Change the caption') : ''}${_calClientScrapOffered(p) ? row('scrap', 'trash', 'Scrap this clip') : ''}</div>`,
             wire(el, sheet) {
                 el.onclick = e => {
                     const a = e.target.closest('[data-a]')?.dataset.a;
                     if (!a) return;
                     sheet.close();
-                    if (a === 'msg') svpCThread(pid, part); else if (a === 'pen') svpCWrite(pid);
+                    if (a.startsWith('undo-')) svpCUndo(pid, a.slice(5)); else if (a === 'msg') svpCThread(pid, part); else if (a === 'pen') svpCWrite(pid);
                     else _calClientScrapAsk(pid, () => { _svpC.seen.delete(String(pid)); if (_svpC.one) _svpC.one.close(); _svpC.r?.drop(pid); });
                 };
             } });
