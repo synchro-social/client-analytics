@@ -314,6 +314,7 @@ import { SXR_CACHE_PREFIX } from './270-samples-model.js';
             lastSilentLoadStatus: 0,
             assets: new Map(),
             assetRequestTokens: new Map(),
+            generationCarried: null,   // reads begun under it stay good after the first live list (_prodReadsUnderWay)
             /* deliverable id -> the link its file pill opens, and batch id ->
                the read that filled it. Answered in ONE request per batch by
                batch_files_read, because the browser projection deliberately
@@ -2360,11 +2361,12 @@ import { SXR_CACHE_PREFIX } from './270-samples-model.js';
                 return verificationEpoch === _syncviewStaffVerificationEpoch
                     && identitySignature === _syncviewStaffIdentitySignature(_syncviewStaffIdentityForHeaders())
                     && requestToken === _prodState.assetRequestTokens.get(id)
-                    && projectionGeneration === _prodState.projectionGeneration
+                    && (projectionGeneration === _prodState.projectionGeneration || projectionGeneration === _prodState.generationCarried)
                     && !!liveIssue
                     && _prodIssueScopeSignature(liveIssue) === scopeSignature;
             };
             current.status = 'loading';
+            current.askedAt = Date.now();
             current.complete = false;
             current.error = '';
             _prodState.assets.set(id, current);

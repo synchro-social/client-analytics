@@ -275,13 +275,37 @@ function loaderSource({ full, parts, lazy, clients, force }) {
  * the same.
  */
 const PHONE_SLOT = '%SV_PHONE_START%';
+
+/*
+ * THE STYLES, SHRUNK THE CAREFUL WAY ("minify": true, a split build only).
+ *
+ * A quarter of the page a browser downloads was the comments and the indentation of the styles. They are left out here,
+ * and nothing else: no rule is rewritten, joined or put in another order. A quoted text and an address in url() stay
+ * letter for letter. A comment that stands between two words without a space keeps its place as an empty one, because
+ * there it is what keeps the two words apart.
+ */
+function squeezeStyles(css) {
+  const whole = /"(?:[^"\\]|\\[\s\S])*"|'(?:[^'\\]|\\[\s\S])*'|url\(\s*[^"'\s)][^)]*\)|\/\*[\s\S]*?\*\/|[ \t]*\r?\n\s*/gi;
+  const kept = css.replace(whole, (t, at) => {
+    if (/^\s/.test(t)) return '\n';
+    if (!t.startsWith('/*')) return t;
+    const before = css[at - 1], after = css[at + t.length];
+    return [before, after].some((c) => c === undefined || /[\s{};,]/.test(c)) ? '' : '/**/';
+  });
+  return kept.replace(/^\n+/, '\n').replace(whole, (t) => (/^\s/.test(t) ? '\n' : t));     // the empty lines the comments left
+}
+
 function phoneStart(outputs, entries, bufs, minify) {
   let page = outputs.get('index.html').toString('utf8');
-  const css = entries.flatMap((e, i) => (/-phone-.*\.css\.part$/.test(e) ? [bufs[i].toString('utf8')] : []));
-  for (const part of css) {
-    if (page.split(part).length !== 2) throw new Error('index-split: the page does not hold each phone style part once');
-    page = page.replace(part, () => '');
-  }
+  const css = [];
+  entries.forEach((e, i) => {
+    const phone = /-phone-.*\.css\.part$/.test(e);
+    if (!phone && !(minify && e.endsWith('.css.part'))) return;
+    const part = bufs[i].toString('utf8'), small = minify ? squeezeStyles(part) : part;
+    if (page.split(part).length !== 2) throw new Error(`index-split: the page does not hold the styles of ${e} once`);
+    page = page.replace(part, () => (phone ? '' : small));
+    if (phone) css.push(small);
+  });
   const code = [];
   page = page.replace(/[ \t]*\/\* phone-start \*\/\n([\s\S]*?)[ \t]*\/\* \/phone-start \*\/\n/g, (all, body) => { code.push(body); return ''; });
   if (!css.length || !code.length || page.includes('phone-start */') || page.split(PHONE_SLOT).length !== 2) throw new Error('index-split: the phone interface\'s styles, its "phone-start" comments or its one slot are missing');
@@ -321,4 +345,4 @@ function stampBuild(page) {
   };
 }
 
-module.exports = { CONFIG_FILE, JS_DIR, BUILD_SLOT, VERSION_FILE, readSplitConfig, buildOutputs, phoneStart, stampBuild };
+module.exports = { CONFIG_FILE, JS_DIR, BUILD_SLOT, VERSION_FILE, readSplitConfig, buildOutputs, phoneStart, squeezeStyles, stampBuild };

@@ -1215,7 +1215,11 @@ import { _kasperLoadReview, _kasperReviewInFlight } from './330-kasper-review-hi
         } else if (err === 'client_profile_version_conflict') {
             _caReplaceRow(json.row);
             if (near && !Object.keys(_caEditChanges()).length) return saved('Saved');   // it was this person's own save
-            _caEditSay('Someone else saved this client a moment ago. Your changes are still here; check them and save again.', 'error');
+            // The new phone says what stands there now in a field both of them changed: saving again takes the other person's words away.
+            const both = globalThis.svPhoneNew?.() ? Object.keys(_caEditChanges()).filter(k => _caFieldValue(json.row, k).trim() !== _caFieldValue(r, k).trim()) : [];
+            const theirs = k => { const v = CA_SWITCH_FIELDS.includes(k) ? (_caFieldValue(json.row, k) ? 'On' : 'Off') : _caFieldValue(json.row, k).trim(); return (CA_FIELD_LABELS[k] || k) + (v ? ' is now “' + (v.length > 60 ? v.slice(0, 60) + '…' : v) + '”' : ' is now empty'); };
+            if (both.length) { ed.conflictFields = both; _caEditSay(`Not saved. Someone else changed this a moment ago: ${_calEsc(both.map(theirs).join(', '))}. Save again to put yours there.`, 'error'); }
+            else _caEditSay('Someone else saved this client a moment ago. Your changes are still here; check them and save again.', 'error');
         } else if (err === 'sheet_not_configured') {
             _caEditSay(`Saving is not switched on yet: the sheet has not been connected${json.service_account ? ` (share it with ${_calEsc(json.service_account)})` : ''}. Nothing was saved.`, 'error');
         } else if (err === 'sheet_not_shared' || err === 'sheet_not_editable') {

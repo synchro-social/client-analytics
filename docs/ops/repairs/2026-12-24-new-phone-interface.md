@@ -16,3 +16,10 @@
   fetched before a client's own buttons, Kasper's script comes with the others, and Today's four later reads start in the head.
   Measured with a processor four times slower and 1.6 Mbit: a client's buttons after 8.5 s instead of 9.7, Kasper's list 9.3 instead of 10,
   Today 9.3 instead of 9.7. `test/today-render.js` holds the early addresses.
+- **Second round (2026-12-27).** On a client's review the arrow to the next post stood on the time bar of an opened video: it stands
+  over it now. What a client wrote about a part they had already approved, and the button to ask, were gone after a refresh: they stay
+  until the team moves that part (kept on that phone, two weeks at most). A post let go on a day that has passed says so.
+- **A smaller page, for everyone.** (`index-split.js`, `squeezeStyles`.) The styles were served with their comments and indentation, a
+  fifth of what the page weighs on the line (305 to 242 KB, and 71 to 61 KB for the new phone's first file). Only those are left
+  out: Chromium reads the same 11,484 rules, in the same order and word for word, before and after. `"minify": false` brings them
+  back. With it, and with everybody's first name read early on the new phone (097), Today's list stands after 8.5 s instead of 9.3.

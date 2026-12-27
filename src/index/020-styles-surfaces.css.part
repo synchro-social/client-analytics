@@ -7499,7 +7499,9 @@
         .tdy-who { flex: 1; min-width: 0; }
         .tdy-tt { font-size: 0.88rem; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
         .tdy-cn { font-size: 0.78rem; color: var(--text-secondary); font-weight: 500; }
-        .tdy-dp { display: inline-block; vertical-align: baseline; margin-left: 4px; padding: 1px 7px; border-radius: 5px; font-size: 0.68rem; font-weight: 700; line-height: 1.5; white-space: nowrap; background: var(--surface-subtle); color: var(--text-secondary); border: 1px solid var(--border-light); }
+        .tdy-dp { display: inline-block; vertical-align: baseline; margin-left: 4px; padding: 1px 7px; border-radius: 5px; font-size: 0.68rem; font-weight: 700; line-height: 1.2; white-space: nowrap; background: var(--surface-subtle); color: var(--text-secondary); border: 1px solid var(--border-light); }
+        /* Room above the label, so it never covers the title's y and g; the shorter label gives the height back. */
+        .tdy-cn:has(.tdy-dp) { padding-top: 3px; }
         .tdy-dp.red { background: var(--wl-overdue-chip-bg); color: var(--wl-overdue-chip-fg); border-color: var(--wl-overdue-border); }
         .tdy-dp.amber { background: var(--wl-progress-chip-bg); color: var(--wl-progress-chip-fg); border-color: var(--wl-progress-border); }
         .tdy-dp.soon { background: var(--border); color: var(--text-primary); border-color: var(--border); }

@@ -79,6 +79,14 @@ async function answers(browser, origin) {
   const sent = JSON.stringify([t.state.upserts, t.state.gateway]);
   ok(/go to your team as a message/.test(told) && /A bigger title after all/.test(sent), `their words are sent, and it says how (${told})`);
   ok(was === 'Approved' && row().graphic_status === 'Approved', `and the approval stays (${was}, ${row().graphic_status})`);
+
+  // Opened again: what they wrote and the way to ask are still there, until the team moves the part.
+  const again = async () => { await t.page.reload({ waitUntil: 'domcontentloaded' }); await t.page.waitForFunction(q => document.querySelector(q), CARD + '.svp-pair button', { timeout: 30000 }); await sleep(1200); if ((await seen(t)).id !== first) return seen(t); await press(t, '[data-p=graphic]'); return until(t, x => x.part === 'graphic' && x.say); };
+  m = await again();
+  ok(m.id === first && /A bigger title after all/.test(m.say) && /^Ask for a change\//.test(m.buttons), `after a refresh their words and the way to ask are still there (${m.say}, ${m.buttons})`);
+  row().graphic_status_at = new Date(Date.now() + 60000).toISOString();
+  m = await again();
+  ok(m.id === first && !/A bigger title/.test(m.say), `once the team moved the part they are answered (${m.say})`);
   ok(!t.errors.length, `no page errors (${t.errors})`);
   await t.ctx.close();
 }
@@ -90,6 +98,9 @@ async function cover(browser, origin) {
   ok(m.video && m.video.preload === 'metadata', 'and only its beginning is asked for');
   await press(t, '.svp-rvp'); const run = await until(t, x => x.video && !x.video.paused);
   ok(run.video && !run.video.paused && run.video.preload === 'auto', `one tap plays it (${JSON.stringify(run.video)})`);
+  await sleep(600);
+  const over = await t.page.evaluate(q => { const c = document.querySelector(q), box = s => c.querySelector(s).getBoundingClientRect(), bar = box('.svp-scrub'), on = box('[data-r=on]'); return { bar: [bar.top, bar.bottom, bar.height].map(Math.round), on: [on.top, on.bottom].map(Math.round) }; }, CARD);
+  ok(over.bar[2] > 20 && over.on[1] <= over.bar[0], `the arrow is over its time bar, not on it (${JSON.stringify(over)})`);
   await press(t, '[data-r=on]'); await until(t, x => x.id !== m.id); await sleep(900);
   ok(!(await seen(t)).video, 'a post with a cover asks for no video by itself');
   ok(!t.errors.length, `no page errors (${t.errors})`);

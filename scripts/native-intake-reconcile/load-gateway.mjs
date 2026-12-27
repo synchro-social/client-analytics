@@ -48,6 +48,8 @@ export async function loadGateway() {
     `from "${pathToFileURL(path.join(ROOT, 'supabase', 'functions', '_shared', 'linear-create-id.mjs')).href}";`);
   source = rewriteOnce(source, 'from "../_shared/native-brief-media.mjs";',
     `from "${pathToFileURL(path.join(ROOT, 'supabase', 'functions', '_shared', 'native-brief-media.mjs')).href}";`);
+  if (source.includes('from "../_shared/client-take-back.mjs";')) source = rewriteOnce(source, 'from "../_shared/client-take-back.mjs";',
+    `from "${pathToFileURL(path.join(ROOT, 'supabase', 'functions', '_shared', 'client-take-back.mjs')).href}";`);
   source = rewriteOnce(source, 'from "../_shared/title-name-rule.mjs";',
     `from "${pathToFileURL(path.join(ROOT, 'supabase', 'functions', '_shared', 'title-name-rule.mjs')).href}";`);
   // WR-101 (ledger 240): production-write imports the refusal-diagnostics

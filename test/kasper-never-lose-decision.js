@@ -505,6 +505,17 @@ async function samplesUndoOfHisOwnApprove() {
   assert.strictEqual(b.calls.status + b.calls.upsert, 0, 'a client approval that landed after his approve is not undone');
   assert.strictEqual(b.calls.alerts.length, 1, 'and he is told');
   assert.strictEqual(b.calls.alerts[0][3], 'conflict', b.calls.alerts[0][4]);
+  /* nor one that is on his page already: the check against the server finds the same status on both sides then (27 Dec 2026) */
+  const c = samplesSandbox({ fresh: Object.assign({}, fresh, { video_status: 'Approved' }) }), told = [];
+  vm.runInContext(must('_sxrKasperUndoApprove'), c.s);
+  c.s._sxrKasperRenderQueue = () => {};
+  c.s.showNotify = title => told.push(title);
+  c.s._sxrKasperState.history = [];
+  Object.assign(c.p, { video_status: 'Approved', graphic_status: 'Client Approval', status: 'Client Approval' });
+  c.s._sxrKasperUndoApprove(c.it, 'video', 'Kasper Approval', null);
+  await new Promise(r => setTimeout(r, 0)); await new Promise(r => setTimeout(r, 0));
+  assert.strictEqual(c.calls.status + c.calls.upsert, 0, 'a client approval his page already shows is not undone');
+  assert.deepStrictEqual(told, ['Undo not possible'], 'and he is told');
 }
 async function samplesFinishAndCloseAreNotQuiet() {
   for (const which of ['_sxrKasperDismiss', '_sxrKasperClose']) {

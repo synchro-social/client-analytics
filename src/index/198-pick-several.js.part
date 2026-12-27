@@ -161,7 +161,9 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         _calRevealMonthForDate(days[0]);
         _calRenderBody({ preserveScroll: true });
         const saved = _pickSave(was.map(w => w.id)), last = days[days.length - 1];
-        const words = _pickCards(was.length) + ' moved: ' + _calDayWords(days[0]) + (last === days[0] ? '' : ' to ' + _calDayWords(last)) + '.' + (samples ? ' Not moved: ' + _pickSamples(samples) + '.' : '');
+        const still = window.svPhoneNew?.() ? was.filter(w => globalThis.svpStillOut?.(_pickPost(w.id))).length : 0;      // new phone interface: planned on Instagram or TikTok for another day
+        const passed = window.svPhoneNew?.() && days[0] < _calIsoOf(new Date()) ? (last === days[0] ? ', which has passed' : ', and some of those days have passed') : '';
+        const words = _pickCards(was.length) + ' moved: ' + _calDayWords(days[0]) + (last === days[0] ? '' : ' to ' + _calDayWords(last)) + passed + '.' + (samples ? ' Not moved: ' + _pickSamples(samples) + '.' : '') + (still ? ` ${still} still go${still === 1 ? 'es' : ''} out on the day ${still === 1 ? 'it was' : 'they were'} planned.` : '');
         const back = () => _pickUndo(slug, was.map(w => w.id), (post, i) => String(post.scheduled_date || '').slice(0, 10) === was[i].to && _pickStageDay(post, was[i].from),
             was.map(w => ({ set: { scheduled_date: w.to }, was: { scheduled_date: w.from } })));
         showToast(words, { duration: PICK_UNDO_MS, actionLabel: 'Undo', onAction: back });
