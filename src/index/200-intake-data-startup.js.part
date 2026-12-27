@@ -15,8 +15,8 @@ import {
   _linearFormTyped, buildLinearTitle, loadLinearForm, navTo, saveLinearForm
 } from './092-core-submit-form-navigation.js';
 import {
-  CAL_SUPABASE_ANON_KEY, CAL_SUPABASE_URL, _syncviewRequireStaffIdentity,
-  _svExplainLabel, _syncviewStaffIdentityForHeaders, _syncviewStaffRoleValue
+  CAL_SUPABASE_ANON_KEY, CAL_SUPABASE_URL, SV_INTAKE_WHO, _syncviewRequireStaffIdentity,
+  _svExplainLabel, _syncviewStaffCan, _syncviewStaffIdentityForHeaders, _syncviewStaffRoleValue
 } from './100-onboarding-staff-controls.js';
 import {
   _calUpsertFetch, _syncviewEfHeaders, _writeUiQueueDiagnostic, _writeUiRecordFailure,
@@ -102,6 +102,9 @@ import { _kasperCalCachePrune } from './305-core-kasper-shared.js';
         } catch (e) { manual(); }
     }
 
+    // Said before the form is filled in, not only at the last press (27 Dec 2026). The press still asks again.
+    const _linearWhoNote = () => _syncviewStaffIdentityForHeaders() && !_syncviewStaffCan('intake')
+        ? `<p class="linear-who" id="linearWhoNote" role="note">${SV_INTAKE_WHO}</p>` : '';
     function renderLinearView() {
         const saved = loadLinearForm();
         const heldSubmission = _linearSubmissionHoldRead();
@@ -164,6 +167,7 @@ import { _kasperCalCachePrune } from './305-core-kasper-shared.js';
                     <button class="uf-copy" id="ufCopyLink" type="button" onclick="copyLinearUploadLink()">Copy upload link</button>
                 </div>
                 <p class="linear-form-sub">Create native video and graphics deliverables</p>
+                ${_linearWhoNote()}
                 <input class="uf-copy-field" id="ufCopyField" type="text" readonly hidden aria-label="Client upload link">
             </header>`;
 

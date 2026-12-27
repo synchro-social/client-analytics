@@ -350,6 +350,10 @@ async function call(mod, deps, body, headers = { 'x-syncview-key': 'smm-key', 'x
       ok(a.json.ok && a.json.waiting.length === 0 && b.status === 503 && !x.slack.log.channel.length, 'cards unreadable: the box still opens, a listed send is refused'); }
     const waitsOn = (over) => mod.waitingCards([card('c', 'Alt', { video_status: 'Approved', caption_status: 'Client Approval', caption: '', ...over })], NOW);
     ok(waitsOn({ caption_alt: 'other words' })[0].parts.join() === 'caption' && !waitsOn({}).length, 'a second caption alone is a caption to approve; no words at all is not');
+    const sample = waitsOn({ sample: '1', caption: 'words', scheduled_date: '' })[0], lead = (l) => mod.reminderWords(l, NOW).lead;
+    ok(sample.sample === true && waitsOn({ caption: 'words' })[0].sample === false && /select\('id,name,sample,/.test(fs.readFileSync(path.join(ROOT, 'supabase/functions/_shared/client-review-alert.mjs'), 'utf8')), 'a sample is read as a sample');
+    const post = { ...sample, sample: false };
+    ok(lead([sample]) === '1 sample is waiting for your yes:' && lead([sample, sample]) === '2 samples are waiting for your yes:' && lead([sample, post, post]) === '2 posts and 1 sample are waiting for your yes:' && lead([post]) === '1 post is waiting for your yes:', 'a sample is never called a post');
     const long = Array.from({ length: 40 }, (_, i) => ({ id: 'l' + i, name: 'N'.repeat(80), parts: ['video', 'thumbnail', 'caption'], date: '', since: null }));
     const big = mod.buildReminder(long, 'https://a.test/?a=1&b=2', '', NOW);
     ok(big.blocks.length > 1 && big.blocks.every((b) => b.text.text.length < 3000), 'forty long names stay inside what Slack takes a block');
@@ -359,7 +363,7 @@ async function call(mod, deps, body, headers = { 'x-syncview-key': 'smm-key', 'x
     const from = page.indexOf('    const _notifyClientDay ='), to = page.indexOf('    const _notifyClientWaiting =');
     const words = new Function(page.slice(from, to) + '; return _notifyClientWords;')();
     const c = (name, date) => ({ id: name, name, parts: ['video'], date, since: null });
-    const sets = [[c('A', '')], [c('A', '2026-10-14')], [c('A', '2026-10-15'), c('B', '')], [c('A', '2026-10-14'), c('B', '2026-10-14')], [c('A', '2026-10-14'), c('B', '2026-10-15'), c('C', '')], [c('A', '2026-10-15'), c('B', '2026-10-15'), c('C', '2026-10-15'), c('D', '2026-10-15')], [c('A', '2026-10-01'), c('B', '')]];
+    const sets = [[c('A', '')], [c('A', '2026-10-14')], [c('A', '2026-10-15'), c('B', '')], [c('A', '2026-10-14'), c('B', '2026-10-14')], [c('A', '2026-10-14'), c('B', '2026-10-15'), c('C', '')], [c('A', '2026-10-15'), c('B', '2026-10-15'), c('C', '2026-10-15'), c('D', '2026-10-15')], [{ ...c('A', ''), sample: true }], [{ ...c('A', ''), sample: true }, c('B', '2026-10-14')], [c('A', '2026-10-01'), c('B', '')]];
     ok(sets.every((l) => JSON.stringify(words(l, NOW)) === JSON.stringify(mod.reminderWords(l, NOW))), 'the box and the message say the same words');
   }
 

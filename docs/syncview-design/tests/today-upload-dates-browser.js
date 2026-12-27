@@ -146,7 +146,7 @@ function check(cond, msg) { console.log((cond ? 'PASS ' : 'FAIL ') + msg); if (!
         host.innerHTML = _tdySmmHtml(me, data, 'Rings');
         out.pills = [...host.querySelectorAll('.tdy-rw')].map(row => {
           const p = row.querySelector('.tdy-dp'), cs = getComputedStyle(p);
-          return { title: row.querySelector('.tdy-tt').textContent, text: p.textContent, cls: p.className.replace('tdy-dp ', ''), bg: cs.backgroundColor, fg: cs.color, aria: p.getAttribute('aria-label') };
+          return { title: row.querySelector('.tdy-tt').textContent, text: p.textContent, cls: p.className.replace('tdy-dp ', ''), bg: cs.backgroundColor, fg: cs.color, aria: p.getAttribute('aria-label'), gap: p.getBoundingClientRect().top - row.querySelector('.tdy-tt').getBoundingClientRect().bottom };
         });
         out.bandOf = {};
         for (const [k, n] of [['m1', -1], ['0', 0], ['1', 1], ['2', 2], ['3', 3], ['7', 7], ['8', 8]]) out.bandOf[k] = _tdyBand(iso(n)).cls;
@@ -158,6 +158,7 @@ function check(cond, msg) { console.log((cond ? 'PASS ' : 'FAIL ') + msg); if (!
       }, theme);
 
       const tag = `${width}px ${theme}`;
+      check(r.pills.length && r.pills.every(p => p.gap >= 1), `${tag}: the date label stays clear of the title above it, so no y or g is cut (${Math.min(...r.pills.map(p => p.gap)).toFixed(1)} px)`);
       if (width === 1100 && theme === 'light') {
         check(Object.keys(r.map).sort().join() === 'w1,w2' && r.map.w1.length === 10 && r.calls.length === 1, `one request reads the dates, only for ids asked about (${r.calls.length} request)`);
         check(r.calls[0].includes('calendar_posts') && r.calls[0].includes('video_deliverable_id.in.(w1,w2,w3,w4)') && r.calls[0].includes('graphic_deliverable_id.in.(w1,w2,w3,w4)') && !/scheduled_date=(gte|lte)/.test(r.calls[0]), 'the read goes through both deliverable columns and has no 14-day window');
