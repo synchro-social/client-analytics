@@ -2327,7 +2327,7 @@ import { svWhoHtml, svWhoName, svWhoNobody, svWhoPaint, svWhoStarted, svWhoWaits
            the save still stops if it says no. The work-item authority read stays where it was, live per write. */
         try { if (!_isClientLink) _calPrefetchSaveGuards(_saveSlug); } catch (e) {}
         let _releaseSave;
-        _calSaveInFlight[pid] = Object.assign(new Promise(res => { _releaseSave = res; }), { edits });   // what it carries (290)
+        _calSaveInFlight[pid] = Object.assign(new Promise(res => { _releaseSave = res; }), { edits, took: Object.keys(edits) });   // what it carries (290), and what it set out with
         let realId = pid;
         _calInflightNote(1, _calIsBlankId(pid) ? '' : pid);
         try {
@@ -2490,7 +2490,10 @@ import { svWhoHtml, svWhoName, svWhoNobody, svWhoPaint, svWhoStarted, svWhoWaits
                 const approvedKey = 'client_' + component + '_approved_at';
                 const pushMeta = {
                     post, component,
-                    sourceEditedAt: companion ? companion.source_at : post.updated_at,
+                    // While an older save of the card is being finished the card keeps that save's time. A status picked
+                    // since is a change of its own: with the same time, A, then B, then A again sent the first A's
+                    // request number, the server took it for that one, and the pick was gone.
+                    sourceEditedAt: companion ? companion.source_at : recoveringWriteUiSource ? new Date().toISOString() : post.updated_at,
                     // Preserve only this action's sign-off edit, never invent one from a status.
                     repairEdits: approvedKey in edits ? { [approvedKey]: edits[approvedKey] } : {},
                     repairRecord: companion && companion.record,
@@ -3024,6 +3027,11 @@ import { svWhoHtml, svWhoName, svWhoNobody, svWhoPaint, svWhoStarted, svWhoWaits
         }
         const post = calState.posts.find(p => p.id === pid);
         if (_calHealLandedRepair(post)) return;
+        /* The save that is running took the unfinished one along, or something newer in its place. Queued behind it now, the
+           older status went out last and won. Only what was refused before and is not on its way goes behind it. */
+        const running = _calSaveInFlight[pid], took = running ? running.took || Object.keys(running.edits || {}) : [];
+        if (running && !(post && post._calFailedIntentLabel
+            && Object.keys(post._calFailedIntent?.edits || {}).some(k => k !== 'status' && !took.includes(k)))) return;
         /* A change the card rolled back (status, date, order, links) was kept as
            the person's intent. Retry resends THAT, not the older value the card
            shows now. If it was chosen but can no longer be recovered, send
@@ -3043,6 +3051,7 @@ import { svWhoHtml, svWhoName, svWhoNobody, svWhoPaint, svWhoStarted, svWhoWaits
             bucket._calPriorStatus = bucket._calPriorStatus || {};
             for (const k of Object.keys(intent.edits)) {
                 if (k in bucket) continue;   // something newer was chosen since: it wins
+                if (took.includes(k)) continue;   // or is on its way
                 if (_CAL_ROLLBACK_FIELDS.indexOf(k) >= 0 && !(k in bucket._calPriorStatus)) bucket._calPriorStatus[k] = post[k];
                 bucket[k] = intent.edits[k];
             }
@@ -3050,14 +3059,15 @@ import { svWhoHtml, svWhoName, svWhoNobody, svWhoPaint, svWhoStarted, svWhoWaits
             delete post._calFailedIntent;
             delete post._calFailedIntentLabel;
             // Show the chosen value again while it saves, as the original pick did.
-            CAL_COMPONENTS.forEach(c => { const k = c + '_status'; if (k in intent.edits) post[k] = intent.edits[k]; });
-            if ('status' in intent.edits) post.status = intent.edits.status;
+            CAL_COMPONENTS.forEach(c => { const k = c + '_status'; if (k in intent.edits && !took.includes(k)) post[k] = intent.edits[k]; });
+            if ('status' in intent.edits && !took.includes('status')) post.status = intent.edits.status;
             try { _calRenderBody({ preserveScroll: true }); } catch (e) {}
             _calSetCardStatus(pid, 'saving');
             _calFlushCardSave(pid);
             return;
         }
-        if (!_calPendingEdits[pid]) _calPendingEdits[pid] = Object.assign({}, post && post._writeUiRetryEdits || {});
+        // What failed, by its fields, so it is held against what the server says now. The whole card goes only when nothing is known of it.
+        if (!_calPendingEdits[pid]) _calPendingEdits[pid] = Object.assign({}, _calFailedNewCards.has(pid) ? null : _calUnsentKeys[pid]?.vals, post && post._writeUiRetryEdits);
         _calSetCardStatus(pid, 'saving');
         _calFlushCardSave(pid);
     }
@@ -3095,6 +3105,27 @@ import { svWhoHtml, svWhoName, svWhoNobody, svWhoPaint, svWhoStarted, svWhoWaits
     function _calUnsentFields(id) {
         const rec = _calUnsentKeys[id];
         return rec ? Object.keys(rec.vals) : [];
+    }
+    /* What did not save stays on the card, with its mark and Retry, when a read brings in what somebody else changed on it.
+       The words were taken out of their box and the mark went with them, so nothing said that they had not been saved; only
+       a refresh asked about them. Retry then asks if that same field was changed. `lp` is the card as it was here. */
+    function _calKeepUnsaved(row, lp) {
+        if (_isClientLink || row === lp || !lp._saveError) return row;
+        const rec = _calUnsentKeys[lp.id], it = lp._calFailedIntent, out = {};
+        const same = (k, v) => _calNormForCompare(row[k]) === _calNormForCompare(v);
+        if (rec && (!rec.by || rec.by === _writeUiPrincipalKey())) Object.keys(rec.vals).forEach(k => {
+            if (/tweaks$|^comments$/.test(k) || k in (_calPendingEdits[lp.id] || {})) return;   // notes are joined one by one (150)
+            if (same(k, rec.vals[k])) _calDropUnsent(lp.id, k);   // it is there after all
+            else out[k] = rec.vals[k];
+        });
+        if (it && it.edits) {
+            const left = _calIntentWithout(it.edits, Object.keys(it.edits).filter(k => _calIsPart(k) && same(k, it.edits[k])));
+            if (Object.keys(left).some(_calIsPart)) {
+                out._calFailedIntent = Object.assign({}, it, { edits: left });
+                out._calFailedIntentLabel = _calIntentLabel(left);
+            }
+        }
+        return Object.keys(out).length ? Object.assign({}, row, out, { _saveError: lp._saveError }) : row;
     }
     function _calForgetUnsent(id, pid, edits) {
         [id, pid].forEach(key => {
@@ -3589,7 +3620,8 @@ import { svWhoHtml, svWhoName, svWhoNobody, svWhoPaint, svWhoStarted, svWhoWaits
             && (f !== 'caption_alt' || edits.caption_alt_platform === bases.caption_alt_platform));
         const real = checked.filter(f => same.indexOf(f) < 0);
         // Undone after a save that got no answer: that one may have landed after all, and then this has to go too.
-        const unsure = same.filter(f => _CAL_ROLLBACK_FIELDS.includes(f) && failedBefore.includes(f));
+        const kept = _calUnsentKeys[pid]?.vals || {};
+        const unsure = same.filter(f => failedBefore.includes(f) && (_CAL_ROLLBACK_FIELDS.includes(f) || (CAL_TEXT_FIELDS.includes(f) && f in kept)));
         // Text and the platform label are one choice, including on removal.
         const fields = (real.includes('caption_alt') ? real.concat('caption_alt_platform') : real).concat(unsure);
         // A blank component means In Progress unless all three are blank,
@@ -3599,7 +3631,7 @@ import { svWhoHtml, svWhoName, svWhoNobody, svWhoPaint, svWhoStarted, svWhoWaits
         const checkStatus = real.some(f => statusFields.includes(f)) && _calDesktopEditing();
         if (checkStatus) fields.push(...statusFields.filter(f => !fields.includes(f)));
         const fresh = fields.length ? await _calFreshFields(slug, pid, fields) : null;
-        unsure.forEach(f => { if (!fresh || svTypedMine('cal', slug, pid, f, fresh[f])) same.splice(same.indexOf(f), 1); });
+        unsure.forEach(f => { if (!fresh || (CAL_TEXT_FIELDS.includes(f) ? says(f, fresh[f]) === says(f, kept[f]) : svTypedMine('cal', slug, pid, f, fresh[f]))) same.splice(same.indexOf(f), 1); });
         let both = false;
         const held = [], shown = fresh && checkStatus && statusFields.every(f => f in fresh)
             ? _calMigratePostShape({ ...fresh }, { statusesOnly: true }) : null;
@@ -3634,6 +3666,7 @@ import { svWhoHtml, svWhoName, svWhoNobody, svWhoPaint, svWhoStarted, svWhoWaits
         same.forEach(f => {
             if (CAL_TEXT_FIELDS.includes(f)) _svDraftClearIf('cal', slug, pid, f, edits[f]);
             delete edits[f]; forget(f);
+            _calDropUnsent(pid, f);   // typed back to what it was: the words that failed before are given up
             if (!CAL_TEXT_FIELDS.includes(f)) svTypedDrop('cal', slug, pid, f);
             if (f === 'caption_alt') delete edits.caption_alt_platform;
         });
@@ -3642,6 +3675,7 @@ import { svWhoHtml, svWhoName, svWhoNobody, svWhoPaint, svWhoStarted, svWhoWaits
             held.forEach(h => {
                 delete edits[h.field];
                 forget(h.field);
+                _calDropUnsent(pid, h.field);   // the question has it from here
                 if (!CAL_TEXT_FIELDS.includes(h.field)) svTypedHeld('cal', slug, pid, h.field, h.mine);   // the card asks now, and again after a refresh
                 const choice = rec.fields[h.field] = { mine: h.mine, theirs: h.theirs, resolved: '' };
                 _calHoldQueuedText(pid, h.field, choice, edits, fresh, post);
@@ -3669,6 +3703,12 @@ import { svWhoHtml, svWhoName, svWhoNobody, svWhoPaint, svWhoStarted, svWhoWaits
             }
             // A press made this copy look newer than the server's.
             if (post._baseAt && held.some(h => !CAL_TEXT_FIELDS.includes(h.field)) && !Object.keys(edits).some(k => k[0] !== '_') && !_calPendingEdits[pid] && !_calUnsentFields(pid).length) post.updated_at = post._baseAt;
+        }
+        // Nothing is left that failed: it is asked about, or given up. The mark's Retry would send the whole card.
+        if ((held.length || same.length) && post._saveError && !post._calFailedIntent && !post._writeUiRetrySourceAt
+            && !_calFailedNewCards.has(pid) && !_calUnsentFields(pid).length) {
+            delete post._saveError;
+            if (!held.length) try { _calRenderBody({ preserveScroll: true }); } catch (e) {}
         }
         if (held.length || both) { try { _calRenderBody({ preserveScroll: true }); } catch (e) {} }
         if (!Object.keys(bases).length) delete _calEditBase[pid];
@@ -3891,6 +3931,8 @@ import { svWhoHtml, svWhoName, svWhoNobody, svWhoPaint, svWhoStarted, svWhoWaits
             const post = calState.posts.find(p => p.id === pid);
             if (!post || !post._writeUiRetrySourceAt) { _calSyncRetryState.delete(pid); return; }
             if (_calHealLandedRepair(post)) return;
+            // Another save of the card is running and brings this one in: look again later, it does not count as a try.
+            if (_calSaveInFlight[pid]) { state.attempt--; _calScheduleSyncRetry(pid); return; }
             _calRetrySave(pid);
         }, CAL_SYNC_RETRY_DELAYS_MS[state.attempt++]);
         _calSyncRetryState.set(pid, state);
@@ -5282,7 +5324,7 @@ export {
   _calOnFieldBlur, _calOnFieldInput, _calOpenStatusMenu, _calRefreshCaption, _calRefreshCardThumb,
   CAL_CLIENT_DRAFT_REST_MS, _calClientCaptionToTeam, _calClientResendLater, _calClientResumeCaptions, _calClientUnsent,
   _calDropUnsent, _calFreshRow, _calPageGoingAway, _calRepaintWhenFree, _calSaveFailure, _calUnsentSignedIn,
-  _calRefreshMediaWarning, _calRenderInlineCard, _calSelectionOverlayHtml, _calParkRequestIfAway, _calRestoreParkedEdits, _calTypedResume, _calReviewBlockReason, _calNotifyReviewBlock, _calUnsentFields,
+  _calRefreshMediaWarning, _calRenderInlineCard, _calSelectionOverlayHtml, _calParkRequestIfAway, _calRestoreParkedEdits, _calTypedResume, _calReviewBlockReason, _calNotifyReviewBlock, _calKeepUnsaved, _calUnsentFields,
   _calSetNativeBatchOptionsHtml, _calSetNativePostState, _calSetOpenStatusMenu, _calSmmApproveTo,
   _calAttachStatusMenu, _calPrepareSheetMenu, _calContentSizing, _calDesktopEditing, _calStatusMenuTitleHtml, _calStatusSlug, _calThumbSrcBase, _svSaveIndApply, _svSaveIndHtml,
   _calSaveChipHtml, _calStatusShort, _calSaveLine, _calStatusBarHtml, _calStatusConflictHtml, _calNotePlainBase, _calUndoFailed, svCalNativeSent

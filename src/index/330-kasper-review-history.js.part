@@ -1628,10 +1628,8 @@ import { svTrialErrorText, svTrialPrimeAll, svTrialRouted, svTrialScrap, svTrial
                 const card = natives.length ? await _calReadFreshCardStamp(press.slug, press.pid, natives.map(c => c + '_status')) : null;
                 const at = c => _calNormStatus(card[c + '_status'] || '');
                 const off = card ? natives.filter(c => at(c) && at(c) !== target(c) && at(c) !== _calNormStatus(press.seen[c].status)) : [];
-                if (!off.length) return;
-                const fresh = await _kasperReadOne(press.slug, press.pid).catch(() => null);
-                throw Object.assign(new Error('Not saved: the ' + _kasperPartWords(off).toLowerCase() + ' was already at ' + at(off[0]) + ', so ' + doing + ' was not applied. The card now shows the current version.'),
-                    { _kasperConflict: { fields: off.map(c => c + '_status'), conflicts: [], fresh: fresh ? fresh.post : null } });
+                if (off.length) await _kasperMoved(press, off, at(off[0]), doing);
+                return;
             }
             const now = await _kasperReadOne(press.slug, press.pid).catch(e => { throw Object.assign(e, { network: true }); });
             const moved = now ? comps.filter(c => now.post[c + '_status'] !== target(c) && !_kasperPartSame(press, c, now.post)) : comps;
@@ -1639,6 +1637,25 @@ import { svTrialErrorText, svTrialPrimeAll, svTrialRouted, svTrialScrap, svTrial
             throw Object.assign(new Error('Not saved: the ' + _kasperPartWords(moved).toLowerCase() + ' changed after you pressed, so ' + doing + ' was not applied. ' + (now ? 'The card now shows the current version.' : 'The card is no longer there.')),
                 { _kasperConflict: { fields: moved.map(c => c + '_status'), conflicts: [], fresh: now ? now.post : null } });
         };
+    }
+    /* An Undo only takes back what the approval set (`was`). The client can have answered since, and their answer can be on
+       this page already, so the card he pressed on is no measure: a video they had approved, or sent back with a change,
+       went to his review again with no word. The server compares nothing for a video or thumbnail. A card that cannot be
+       read holds nothing up, as above. */
+    function _kasperUndoFits(press, prev) {
+        const fits = _kasperFits(press, c => prev[c + '_status'], 'Undo');
+        return async comps => {
+            const card = press.was ? await _calReadFreshCardStamp(press.slug, press.pid, comps.map(c => c + '_status')) : null;
+            const at = c => _calNormStatus((card && card[c + '_status']) || '');
+            const off = comps.filter(c => at(c) && at(c) !== press.was && at(c) !== _calNormStatus(prev[c + '_status'] || ''));
+            if (off.length) await _kasperMoved(press, off, at(off[0]), 'Undo');
+            return fits(comps);
+        };
+    }
+    async function _kasperMoved(press, off, at, doing) {
+        const fresh = await _kasperReadOne(press.slug, press.pid).catch(() => null);
+        throw Object.assign(new Error('Not saved: the ' + _kasperPartWords(off).toLowerCase() + ' was already at ' + at + ', so ' + doing + ' was not applied. The card now shows the current version.'),
+            { _kasperConflict: { fields: off.map(c => c + '_status'), conflicts: [], fresh: fresh ? fresh.post : null } });
     }
     /* `asked`: one part, or several approved with one press ("All"), which are one press here too: one entry, one save, one
        Undo. A part whose status is saved stands whatever happens to the others. `kept`: a press taken up again
@@ -1698,7 +1715,7 @@ import { svTrialErrorText, svTrialPrimeAll, svTrialRouted, svTrialScrap, svTrial
             // approves the rest of it.
             const stillHasTweaks = _calComponentsFor(item.post)
                 .some(c => _calCompKasperVisible(item.post, c) && _calCompHasUnresolvedKasperTweak(item.post, c));
-            const _undoCtx = { item: item, comps: done, prev: prev, entry: null, idx: -1, at: Date.now() };
+            const _undoCtx = { item: item, comps: done, prev: prev, was: _dest, entry: null, idx: -1, at: Date.now() };
             if (!stillKasper && !stillHasTweaks && _alfred) {
                 _kasperRemoveItem(pid);   // Alfred's board keeps no approval history
             } else if (!stillKasper && !stillHasTweaks) {
@@ -1814,7 +1831,7 @@ import { svTrialErrorText, svTrialPrimeAll, svTrialRouted, svTrialScrap, svTrial
         if (Date.now() - (ctx.at || 0) < 320) { setTimeout(() => _kasperUndoApprove(pid, ctx), 350); return; }
         if (!item._saving) item._saving = { video: false, graphic: false, caption: false };
         if (comps.some(c => item._saving[c])) { _kasperPressDone(kept); return; }
-        const press = kept || _kasperKeep(item, 'undo', comps, { prev });
+        const press = kept || _kasperKeep(item, 'undo', comps, { prev, was: ctx.was });
         const undoing = comps.map(c => pid + '|' + c);
         undoing.forEach(key => _kasperUndoing.add(key));
         _kasperInvalidateInFlightLoad();
@@ -1826,7 +1843,7 @@ import { svTrialErrorText, svTrialPrimeAll, svTrialRouted, svTrialScrap, svTrial
         _kasperPersistCache();
         _kasperPaintReview();
         try {
-            await _kasperPersistPost(item, press ? { owner: press.owner, sourceAt: press.at, comps, fits: _kasperFits(press, c => prev[c + '_status'], 'Undo') } : null);
+            await _kasperPersistPost(item, press ? { owner: press.owner, sourceAt: press.at, comps, fits: _kasperUndoFits(press, prev) } : null);
             comps.forEach(c => { item._saving[c] = false; });
             _kasperPersistCache();
             _kasperRepaintCard(pid);
@@ -2558,7 +2575,7 @@ import { svTrialErrorText, svTrialPrimeAll, svTrialRouted, svTrialScrap, svTrial
         }
         if (press.act === 'undo') {
             press.comps = comps.filter(c => same(c) && word(c) !== press.prev[c + '_status']);
-            return press.comps.length ? () => _kasperUndoApprove(pid, { item, comps: press.comps, prev: press.prev, entry: null, idx: -1, at: 0 }, press) : null;
+            return press.comps.length ? () => _kasperUndoApprove(pid, { item, comps: press.comps, prev: press.prev, was: press.was, entry: null, idx: -1, at: 0 }, press) : null;
         }
         if (press.act === 'close') return reached(post.kasper_closed_at, press.at) ? null : () => _kasperClose(pid, press);
         if (press.act === 'finish') return reached(post.kasper_finished_at, press.stamp) || _kasperUndecidedComps(post).length ? null : () => _kasperDismiss(pid, press);
