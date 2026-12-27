@@ -1,7 +1,7 @@
 import { _calIsSample } from './120-calendar-flags-write-repair.js';
 import { _calCanDragCards } from './130-calendar-model-cache.js';
 import { _pickIds } from './198-pick-several.js';
-import { svpAll, svpOn, svpOne, svpPost, svpRoot, svpTake, svpWhen } from './410-phone-base.js';
+import { svpAll, svpOn, svpOne, svpPost, svpRoot, svpSay, svpTake, svpWhen } from './410-phone-base.js';
 import { svpClash } from './413-phone-unsaved.js';
 import { svpDaySheet, svpSetDay } from './415-phone-edit.js';
 import { _svpCal, svpDay } from './420-phone-calendar.js';
@@ -11,11 +11,11 @@ import { svpSevDays, svpSevOn, svpSevStop } from './426-phone-several.js';
        also lifts it: moved on, it hangs on the finger, the day under it is marked and named at the top, and let go there it is on
        that day, saved by the Calendar's own way with its own Undo (415, 198). Let go without moving, it stays picked as before; let
        go where no day is, nothing happened. What is picked goes along. Held on an arrow or at the side of the screen, the month or week beside comes. */
-    let _svpDrag = null;        // { x, y: where the finger was held, el: what hangs on it, day: the one under it, pic, own: the hold began the picking }
+    let _svpDrag = null;        // { x, y: where the finger was held, el: what hangs on it, day: the one under it, pic, own: the hold began the picking, was: the day each post had then }
     const _svpDragEnd = () => { const D = _svpDrag; _svpDrag = null; if (!D) return; clearInterval(D.tick); D.el?.remove(); svpAll('.is-drop', _svpCal.root).forEach(n => n.classList.remove('is-drop')); D.say?.remove(); };
     function svpLift(from, x, y, own) {
         _svpDragEnd();
-        if (_svpCal.tab !== 'sheet' && _calCanDragCards()) _svpDrag = { x, y, at: [x, y], own, pic: svpOne('.svp-pic', from), day: '', turned: 0, tick: 0 };
+        if (_svpCal.tab !== 'sheet' && _calCanDragCards()) _svpDrag = { x, y, at: [x, y], own, pic: svpOne('.svp-pic', from), was: Object.fromEntries(_pickIds().map(id => [id, svpDay(svpPost(id))])), day: '', turned: 0, tick: 0 };
     }
     function _svpDragStart() {
         const D = _svpDrag, n = _pickIds().length, el = document.createElement('div'), say = document.createElement('div');
@@ -45,8 +45,13 @@ import { svpSevDays, svpSevOn, svpSevStop } from './426-phone-several.js';
         if (box.scrollTop !== was || D.turn) _svpDragDraw();
     }
     function _svpDragDrop() {
-        const { day, own } = _svpDrag, ids = _pickIds(), one = ids.length === 1 && svpPost(ids[0]);
+        const { day, own, was } = _svpDrag, ids = _pickIds(), one = ids.length === 1 && svpPost(ids[0]);
         _svpDragEnd();
+        // Somebody else moved it, or put it away, while it hung on the finger: said, and never written over without a tap.
+        if (day && !ids.length && Object.keys(was).length) { svpSevStop(); return svpSay('It is no longer in the Calendar'); }
+        const moved = day ? ids.filter(id => id in was && svpDay(svpPost(id)) !== was[id] && svpDay(svpPost(id)) !== day) : [];
+        if (moved.length && !one) return svpSay(moved.length === 1 ? 'Someone else just moved one of these. Check its day first' : `Someone else just moved ${moved.length} of these. Check their days first`, '', null, 7000);
+        if (moved.length) { const now = svpDay(one); svpSevStop(); return svpSay(now ? 'Someone else just moved it to ' + svpWhen(now) : 'Someone else just removed its day', 'Move anyway', () => svpPost(one.id) && svpSetDay(one.id, day), 9000); }
         if (!day || !ids.length || ids.every(id => svpDay(svpPost(id)) === day)) return void (own && svpSevStop());
         // Two people changed its day, or it is kept unsaved as a sample: the sheet of days asks that first.
         if (one && (svpClash(one.id).scheduled_date || svpClash(one.id).sample || _calIsSample(one))) { svpSevStop(); return svpDaySheet(one.id); }

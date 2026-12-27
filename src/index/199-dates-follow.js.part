@@ -128,6 +128,8 @@ import { _isClientLink } from './260-production-refresh-boot.js';
         while (left.length && toast && _toastEl === toast && toast.matches(':hover')) await new Promise(done => setTimeout(done, 150));
         // Undone, moved again, or another client since: nothing to say. Nor over a newer message.
         left = left.filter(p => { const post = _dfPost(p.postId), m = real.find(x => x.id === p.postId); return post && _dfDay(post.scheduled_date) === m.to; });
+        // New phone interface: one of them was not saved, and the message says so by now (413). That stays, instead of "moved" again.
+        if (window.svPhoneNew?.() && real.some(m => { const post = _dfPost(m.id); return post && _dfDay(post.scheduled_date) !== m.to; })) return;
         if (!left.length || calClientSlug(calState.client) !== slug || (_toastEl && _toastEl !== toast)) return;
         left.forEach(p => { p.now = p.was; });
         const [more, label] = _dfWords(left, moves.length > 1);
