@@ -128,6 +128,7 @@ export function waitingCards(rows, now) {
     out.push({
       id: clean(r.id), name: clean(r.name).replace(/\s+/g, ' ').slice(0, 80) || 'Untitled post',
       parts: at.map(([, word]) => word), date, since: since ? new Date(since).toISOString() : null,
+      sample: clean(r.sample) === '1',
     });
   }
   const rank = (c) => (c.date === today ? 0 : c.date === soon ? 1 : 2);
@@ -142,7 +143,9 @@ export function reminderWords(cards, now) {
     const soonDay = c => c.date && c.date === today ? 'today' : c.date && c.date === tomorrow ? 'tomorrow' : '';
     const n = cards.length, soon = cards.filter(soonDay), days = [...new Set(soon.map(soonDay))];
     const and = l => l.length < 2 ? l.join('') : l.slice(0, -1).join(', ') + ' and ' + l[l.length - 1];
-    const lead = n === 1 ? '1 post is waiting for your yes' + (soon.length ? ', and it goes out ' + days[0] : '') + ':' : n + ' posts are waiting for your yes' + (soon.length ? '.' : ':');
+    // A sample is never posted, so it is never called a post.
+    const samples = cards.filter(c => c.sample).length, many = (k, w) => k ? [k + ' ' + w + (k === 1 ? '' : 's')] : [];
+    const lead = and([...many(n - samples, 'post'), ...many(samples, 'sample')]) + (n === 1 ? ' is' : ' are') + ' waiting for your yes' + (n === 1 && soon.length ? ', and it goes out ' + days[0] : '') + (n > 1 && soon.length ? '.' : ':');
     const first = n > 1 && soon.length
       ? (soon.length > 3 || days.length > 1 ? soon.length + ' of them go out by tomorrow' : and(soon.map(c => c.name)) + (soon.length === 1 ? ' goes' : ' go') + ' out ' + days[0]) + ', so ' + (soon.length === 1 ? 'that one' : 'those') + ' first:'
       : '';
@@ -233,7 +236,7 @@ export function buildHandler(deps) {
     if (surface !== 'calendar') return [];
     try {
       const res = await db.from('calendar_posts')
-        .select('id,name,scheduled_date,status,video_status,graphic_status,caption_status,video_status_at,graphic_status_at,caption_status_at,asset_url,thumbnail_url,caption,caption_alt')
+        .select('id,name,sample,scheduled_date,status,video_status,graphic_status,caption_status,video_status_at,graphic_status_at,caption_status_at,asset_url,thumbnail_url,caption,caption_alt')
         .eq('client', slug).or('video_status.eq."Client Approval",graphic_status.eq."Client Approval",caption_status.eq."Client Approval"').limit(500);
       return res.error ? null : waitingCards(res.data || [], now());
     } catch (_e) { return null; }

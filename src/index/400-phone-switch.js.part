@@ -1,7 +1,7 @@
 import { svArea, svAreaApi } from './040-shared-briefs.js';
-import { CAL_SUPABASE_ANON_KEY, CAL_SUPABASE_URL } from './100-onboarding-staff-controls.js';
 import { currentNav } from './065-core-nav-intake-state.js';
 import { navTo } from './092-core-submit-form-navigation.js';
+import { CAL_SUPABASE_ANON_KEY, CAL_SUPABASE_URL } from './100-onboarding-staff-controls.js';
 import { svPhoneUiListed } from './188-review-stage-switch.js';
 import { _isClientLink, _syncviewClientEntryCapability } from './260-production-refresh-boot.js';
     /* THE NEW PHONE INTERFACE (session Phone Redesign, 2026-12-24), part 1: its switch, always loaded, so it stays tiny.
@@ -65,4 +65,3 @@ import { _isClientLink, _syncviewClientEntryCapability } from './260-production-
         _svpSwitch();
         if (_isClientLink) _svpLink();   // the link may have been refused before this ran
     }
-export { svPhoneForm };

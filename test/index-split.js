@@ -228,10 +228,10 @@ for (const force of ['split', 'parts']) {
   ];
   for (const [from, to, words] of cases) t(squeezeStyles(from) === to, 'styles: ' + words + (squeezeStyles(from) === to ? '' : ' ' + JSON.stringify(squeezeStyles(from))));
   // Read letter by letter, by a second reader: every letter outside comments and spaces is there, in its place.
-  const letters = css => { let out = ''; for (let i = 0; i < css.length;) { const c = css[i];
-    if (c === '"' || c === "'") { let j = i + 1; while (css[j] !== c) j += css[j] === '\\' ? 2 : 1; out += css.slice(i, j + 1); i = j + 1; }
+  const letters = css => { const out = []; for (let i = 0; i < css.length;) { const c = css[i];
+    if (c === '"' || c === "'") { let j = i + 1; while (css[j] !== c) j += css[j] === '\\' ? 2 : 1; out.push(css.slice(i, j + 1)); i = j + 1; }
     else if (c === '/' && css[i + 1] === '*') i = css.indexOf('*/', i + 2) + 2;
-    else { if (!/\s/.test(c)) out += c; else if (!/\s$/.test(out)) out += ' '; i++; } } return out.replace(/ +/g, ' ').trim(); };
+    else { if (!/\s/.test(c)) out.push(c); else if (out[out.length - 1] !== ' ') out.push(' '); i++; } } return out.join('').trim(); };
   const styles = entries.filter(e => e.endsWith('.css.part')).map(e => fs.readFileSync(path.join(SRC, e), 'utf8'));
   t(styles.length > 10 && styles.every(c => letters(c) === letters(squeezeStyles(c))), 'styles: every part of ours says the same afterwards');
   const before = buildWith(false, 'split'), page = phoneStart(before, entries, bufs, true).get('index.html'), plain = phoneStart(before, entries, bufs, false).get('index.html');

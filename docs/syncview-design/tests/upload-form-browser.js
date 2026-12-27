@@ -175,6 +175,28 @@ async function countValue(page) { return page.evaluate(() => document.getElement
 async function note(page) { return page.evaluate(() => (document.getElementById('linearCountNote') || {}).textContent || ''); }
 
 async function behaviour(browser, port) {
+  // Somebody who cannot create work reads it before the form is filled in, not at the last press (27 Dec 2026).
+  for (const role of ['creative', 'smm']) {
+    const { context, page, net } = await harness(browser, port, { staff: true });
+    await open(page, port, 'submit');
+    check(await page.locator('#linearWhoNote').count() === 0, 'an admin sees no line about who can create work');
+    await page.evaluate(r => {
+      const me = _syncviewStaffIdentityForHeaders();
+      _syncviewStaffIdentityForHeaders = () => ({ ...me, role: r, member: { ...me.member, role: r } });
+      navTo('calendar'); navTo('linear');
+    }, role);
+    await page.waitForSelector('#linearClientSearch');
+    const said = await page.locator('#linearWhoNote').allInnerTexts();
+    if (role === 'smm') check(said.length === 0, 'nor does an account manager');
+    else {
+      check(/^Only SMMs and admins can create work\./.test(said.join()), 'an editor or designer reads at the top that they cannot create work');
+      await fillForm(page);
+      await page.locator('#linearSubmitBtn').click();
+      await page.waitForTimeout(300);
+      check(await page.locator('#linearStatus').innerText() === said[0] && !net.intake.length, 'and a press says the same and sends nothing');
+    }
+    await context.close();
+  }
   // The upload link.
   {
     const { context, page, net, errors } = await harness(browser, port);

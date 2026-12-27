@@ -41,6 +41,15 @@ async function press(page, target) {
   await frames(page);
 }
 
+// The words typed here save. Without an answer the save failed, and the red line that puts on the first card moves the
+// board: on a slow machine that landed just after the press and closed the menu it had opened (27 Dec 2026).
+const saves = page => page.route('**/functions/v1/calendar-upsert*', route => {
+  const headers = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*' };
+  if (route.request().method() === 'OPTIONS') return route.fulfill({ status: 204, headers });
+  const { post } = route.request().postDataJSON();
+  return route.fulfill({ status: 200, headers, contentType: 'application/json', body: JSON.stringify({ ok: true, post: { ...post, updated_at: new Date().toISOString() } }) });
+});
+
 (async () => {
   const server = await serveStatic();
   const origin = 'http://127.0.0.1:' + server.address().port;
@@ -49,7 +58,7 @@ async function press(page, target) {
     for (const [width, height] of [[1440, 900], [1366, 768]]) {
       const L = width + 'x' + height + ': ';
       const list = cards(6).map(c => ({ ...c, caption: LONG }));
-      const { ctx, page, errors } = await openSheet(browser, origin, 6, { cards: list, flags: { sheet_fit_v1: { all: true } }, width, height });
+      const { ctx, page, errors } = await openSheet(browser, origin, 6, { cards: list, flags: { sheet_fit_v1: { all: true }, calendar_upsert_ef_clients: { clients: ['testclient'] } }, width, height, before: saves });
       const closed = await open(page);
       const folded = async what => expect(await page.waitForFunction(h => document.querySelector('#calStrip > .cal-card textarea[data-fld="caption"]').offsetHeight === h, closed, { timeout: 3000 }).then(() => true, () => false), L + 'the caption folds again ' + what);
       const menu = page.locator('.cal-fld-status-menu');
@@ -88,6 +97,7 @@ async function press(page, target) {
       await press(page, card(page, 0).locator('.cal-comments-btn'));
       expect(await page.waitForFunction(() => !!document.querySelector('#calNotesShell, .cal-comments-overlay')?.getClientRects().length, null, { timeout: 3000 }).then(() => true, () => false), L + 'Notes opens at the first press');
       await folded('behind the notes');
+      expect(!(await page.locator('#calStrip > .cal-card.is-error').count()), L + 'and everything written was saved');
       expect(errors.length === 0, L + 'no page errors: ' + errors.join(' / '));
       await ctx.close();
     }

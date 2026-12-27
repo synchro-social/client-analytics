@@ -48,16 +48,20 @@ async function api(headers, sql) {
   return { data: r.stdout.trim() ? JSON.parse(r.stdout.trim()) : null, error: null };
 }
 let calls = [];
+let writer = 'staff';   // whose key the made-up sign-in check says it saw
 let beforeSave = null;   // what somebody else does between this save's read and its write
 function createClient(_url, _key, options) {
   const headers = (options && options.global && options.global.headers) || {};
   return {
     from(table) {
-      const where = [];
+      const where = [], by = [];
+      let most = '';
       const q = {
         select() { return q; },
         eq(column, value) { where.push(`"${column}" = ${lit(value)}`); return q; },
-        async rows() { calls.push('read ' + table); return api(headers, `select coalesce(json_agg(t), '[]') from public.${table} t where ${where.join(' and ')}`); },
+        order(column, o) { by.push(`"${column}" ${o.ascending ? 'asc' : 'desc'}`); return q; },
+        limit(n) { most = ' limit ' + n; return q; },
+        async rows() { calls.push('read ' + table); return api(headers, `select coalesce(json_agg(t), '[]') from (select * from public.${table} where ${where.join(' and ')}${by.length ? ' order by ' + by.join() : ''}${most}) t`); },
         async maybeSingle() { const r = await q.rows(); return r.error ? r : { data: r.data[0] || null, error: null }; },
         then(a, b) { return q.rows().then(a, b); },
       };
@@ -74,7 +78,7 @@ function createClient(_url, _key, options) {
 }
 
 async function loadHandler() {
-  const logic = await import(path.join(FN, 'logic.mjs'));
+  const logic = { ...await import(path.join(FN, 'logic.mjs')), ...await import(path.join(FN, '../_shared/client-take-back.mjs')) };
   const src = fs.readFileSync(path.join(FN, 'index.ts'), 'utf8');
   const body = stripTypeScriptTypes(src.replace(/constructor\(readonly status: number, readonly code: string\) \{\s*super\(code\);/,
     'status: number; code: string; constructor(status: number, code: string) { super(code); this.status = status; this.code = code;'))
@@ -83,7 +87,7 @@ async function loadHandler() {
   const names = Object.keys(logic);
   new Function('Deno', 'createClient', 'authorizeBrowserWrite', 'browserWriteAuthResponse', 'normalizeBrowserWriteClient', 'captureGraphicTweakBaseline',
     'scanGraphicTweakResolution', 'shouldScanGraphicTweakResolution', 'thumbnailRevisionV2AllowsClient', 'thumbnailRevisionV2Config', 'withStaffPass', 'console', ...names, body)(
-    { env: { get: () => 'x' }, serve: (h) => { handler = h; } }, createClient, async () => ({ kind: 'staff' }), () => null, (v) => String(v || '').trim().toLowerCase(),
+    { env: { get: () => 'x' }, serve: (h) => { handler = h; } }, createClient, async () => ({ kind: writer }), () => null, (v) => String(v || '').trim().toLowerCase(),
     async () => null, async () => null, () => false, () => false, async () => ({}), (h) => h, { log() {}, warn() {}, error() {} }, ...names.map((n) => logic[n]));
   return async (post, extra = {}) => {
     calls = [];
@@ -221,6 +225,28 @@ const meanwhile = (sql, always) => { beforeSave = async () => { if (!always) bef
     now = row(id);
     ok('three saves at the same moment all land, with all notes', all.every((x) => x.body.ok === true) && noteIds(now.graphic_tweaks).split(',').sort().join() === 'p1,p2,p3'
       && [now.name, now.cta, now.caption].join() === 'by 1,by 2,by 3' && events(id).filter((e) => e.action === 'comment_add').length === 3);
+
+    // A client takes back their own approval of a caption (test/client-take-back.js has the rule).
+    writer = 'client';
+    const minutesAgo = (m) => new Date(Date.now() - m * 60000).toISOString();
+    const approved = (m) => ({ caption: 'Their words', caption_status: 'Approved', caption_status_at: minutesAgo(m), client_caption_approved_at: minutesAgo(m), caption_tweaks: JSON.stringify([note('n1')]) });
+    const takeBack = { caption_status: 'Client Approval', client_caption_approved_at: '' };
+    const said = (m) => cluster.exec(`insert into public.calendar_post_events (client, post_id, ts, role, action, component, from_status, to_status) values ('${CLIENT}', '${id}', now() - interval '${m} minutes', 'client', 'status_change', 'caption', 'Client Approval', 'Approved')`);
+    id = card(approved(2)); said(2);
+    r = await save({ id, ...takeBack }, { take_back: 'caption' });
+    now = row(id);
+    ok('a client takes back a caption: it waits for them again, words and notes stay', r.body.ok === true && now.caption_status === 'Client Approval' && !now.client_caption_approved_at
+      && now.caption === 'Their words' && noteIds(now.caption_tweaks) === 'n1' && events(id).some((e) => e.component === 'caption' && e.to_status === 'Client Approval' && e.role === 'client'));
+    id = card(approved(2)); said(2);
+    meanwhile(`update public.calendar_posts set status = 'Scheduled' where id = '${id}'`);
+    r = await save({ id, ...takeBack }, { take_back: 'caption' });
+    ok('planned by the team in the same moment: refused, and the caption stays approved', r.status === 409 && r.body.reason === 'moved_on' && row(id).caption_status === 'Approved');
+    id = card(approved(11)); said(11);
+    r = await save({ id, ...takeBack }, { take_back: 'caption' });
+    ok('eleven minutes later: refused', r.status === 409 && r.body.reason === 'too_late' && changes(id) === 0);
+    r = await save({ id, caption: 'x' });
+    ok('and a client saves nothing else here', r.status === 403 && row(id).caption === 'Their words');
+    writer = 'staff';
 
     // History that cannot be written.
     cluster.exec('alter table public.calendar_post_events add constraint fixture_no check (false) not valid;');

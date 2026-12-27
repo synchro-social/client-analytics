@@ -672,6 +672,7 @@
     "prod-multiselect-in-parent.js",
     "prod-multiselect-parity.js",
     "prod-not-found-exits-enumerated.js",
+    "prod-open-task-reads-go-on.js",
     "prod-optimistic-rollback.js",
     "prod-picker-pending-write.js",
     "today-clients-assurance.js",
@@ -724,6 +725,7 @@
     "production-write-auth-matrix.js",
     "production-write-card-link.js",
     "production-write-client-comment-front-door.js",
+    "client-take-back.js",
     "client-front-door-delete.js",
     "n8n-finalizer-build-kickoff.js",
     "production-write-drill-coverage.js",
@@ -4044,6 +4046,14 @@
       "required_for_release": true,
       "required_inputs": "Installed repository Playwright and Chromium; every backend call answered locally, no hosted credentials and no live data. Checks, with two tabs of one browser on one client, that every status press is saved and no lock is left behind, and that a tab which keeps a card's lock is named after a minute.",
       "reproduce": "node test/two-tabs-status-save-browser.js (after repository Playwright/Chromium setup)",
+      "ci": "representative"
+    },
+    {
+      "file": "failed-save-stays-in-order-browser.js",
+      "route": "isolated_browser",
+      "required_for_release": true,
+      "required_inputs": "Installed repository Playwright and Chromium; every backend call answered locally, no hosted credentials and no live data. Checks that a status being saved again never goes over a newer pick, and that words or a status that did not save stay on the card when a teammate changes it.",
+      "reproduce": "node test/failed-save-stays-in-order-browser.js (after repository Playwright/Chromium setup)",
       "ci": "representative"
     },
     {

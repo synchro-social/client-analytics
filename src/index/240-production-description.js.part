@@ -721,13 +721,14 @@ import { _prodRender } from './260-production-refresh-boot.js';
             const requestStillCurrent = () => {
                 const liveIssue = _prodIssue(id);
                 return requestToken === _prodState.descriptionRequestTokens.get(id)
-                    && projectionGeneration === _prodState.projectionGeneration
+                    && (projectionGeneration === _prodState.projectionGeneration || projectionGeneration === _prodState.generationCarried)
                     && verificationEpoch === _syncviewStaffVerificationEpoch
                     && identitySignature === _syncviewStaffIdentitySignature(_syncviewStaffIdentityForHeaders())
                     && !!liveIssue
                     && _prodIssueScopeSignature(liveIssue) === scopeSignature;
             };
             state.refreshing = true;
+            state.askedAt = Date.now();
             state.refreshError = '';
             state.refreshSilent = !force;
             if (state.hasValue) state.status = 'stale';
