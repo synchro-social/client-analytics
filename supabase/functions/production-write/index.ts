@@ -91,6 +91,7 @@ import {
   deterministicLinearCreateId,
 } from "../_shared/linear-create-id.mjs";
 import { withStaffPass } from "../_shared/staff-pass.ts";
+import { deliverableTakeBackRefusal } from "../_shared/client-take-back.mjs";
 
 type JsonMap = Record<string, unknown>;
 type Entity = "deliverable" | "batch";
@@ -5041,6 +5042,22 @@ async function recoverCalendarFeedback(
   return json(response, 200);
 }
 
+/* A client's link may put its OWN approval back to client_approval for ten minutes, while nothing else happened to the part
+   (_shared/client-take-back.mjs). Everything it is judged by is read here, from the ledger and the card. */
+async function assertClientTakeBack(supabase: SupabaseClient, existing: JsonMap): Promise<void> {
+  const cardId = clean(existing.card_id);
+  const [events, card] = await Promise.all([
+    supabase.from("deliverable_events").select("action, role, from_status, to_status, ts")
+      .eq("deliverable_id", clean(existing.id)).order("ts", { ascending: false }).order("id", { ascending: false }).limit(50),
+    supabase.from("calendar_posts")
+      .select("id, status, posted_at, video_status, graphic_status, caption_status, title_status, video_deliverable_id, graphic_deliverable_id")
+      .eq("client", clean(existing.client_slug)).eq("id", cardId).maybeSingle(),
+  ]);
+  if (events.error || card.error) throw new GatewayError(503, "entity_lookup_unavailable");
+  const reason = deliverableTakeBackRefusal(existing, events.data as JsonMap[], card.data as JsonMap | null, Date.now());
+  if (reason) throw new GatewayError(409, "take_back_refused", { reason });
+}
+
 async function handleEntityOperation(
   supabase: SupabaseClient,
   req: Request,
@@ -5177,9 +5194,15 @@ async function handleEntityOperation(
   // drawing 46 silent 403 operation_forbidden refusals in one day.
   // reconcileEntityOperation still refuses any client status outside
   // approved/tweak, and a client never reaches the smm_approval probe below.
+  // The one exception: a client takes back their own approval. It is judged below, once this is known not to be the same
+  // request sent again after its answer was lost (then the part is back at client_approval already).
+  const clientTakesBack = operation === "status" && principal.kind === "client" && entity === "deliverable"
+    && surface === "calendar" && body.reconcile_only !== true && nextStatus === "client_approval"
+    && ["approved", "client_approval"].includes(lower(existing.status));
   if (operation === "status"
       && principal.kind === "client"
       && body.reconcile_only !== true
+      && !clientTakesBack
       && !clientOperationAllowed(operation, existing.status, nextStatus)) {
     throw new GatewayError(403, "operation_forbidden");
   }
@@ -5820,7 +5843,7 @@ async function handleEntityOperation(
          real operator action on a row they may also set the due date on. */
       const clientStatusNoop = principal.kind === "client"
         && nextStatus === lower(existing.status);
-      const bumpedDueDate = clientStatusNoop ? "" : overdueStatusBumpDate(existing.due_date);
+      const bumpedDueDate = clientStatusNoop || clientTakesBack ? "" : overdueStatusBumpDate(existing.due_date);
       if (bumpedDueDate && await overdueStatusBumpEnabled(supabase)) {
         patch.due_date = bumpedDueDate;
         payload.due_date = bumpedDueDate;
@@ -5901,7 +5924,12 @@ async function handleEntityOperation(
       dedupExpectation(principal, team, sourceEditedAt, outbound, fingerprint),
     );
     if (!replay) {
-      if (principal.kind === "client"
+      if (clientTakesBack) {
+        await assertClientTakeBack(supabase, existing);
+        // Judged on this very row: the write itself refuses if anything touched it since.
+        event.expected_status = clean(existing.status);
+        event.expected_updated_at = clean(existing.updated_at);
+      } else if (principal.kind === "client"
           && !clientOperationAllowed(operation, existing.status, nextStatus)) {
         throw new GatewayError(403, "operation_forbidden");
       }

@@ -39,6 +39,7 @@ import {
   thumbnailRevisionV2AllowsClient,
   thumbnailRevisionV2Config,
 } from "../_shared/thumbnail-revisions.ts";
+import { cardTakeBackRefusal, cardTakenBackAlready } from "../_shared/client-take-back.mjs";
 
 const CORS: Record<string, string> = {
   "Access-Control-Allow-Origin": "*",
@@ -434,10 +435,21 @@ async function callCommentRpc(supabase: SupabaseClient, client: string, row: Row
   if (error) throw new Error("comment merge failed");
 }
 
-async function writeCalendarRow(supabase: SupabaseClient, client: string, row: Row, existsAlready: boolean): Promise<void> {
+async function writeCalendarRow(supabase: SupabaseClient, client: string, row: Row, existsAlready: boolean, takeBack = ""): Promise<boolean> {
   if (existsAlready) {
-    await callCommentRpc(supabase, client, row);
+    if (!takeBack) await callCommentRpc(supabase, client, row);
     const patch = updatePayload(client, scalarPayloadForExisting(row));
+    if (takeBack) {
+      // Compared and written in one step: a card that moved since it was read is left alone.
+      const { data, error } = await supabase.from("calendar_posts")
+        .update(patch)
+        .eq("client", client)
+        .eq("id", row.id)
+        .eq(takeBack + "_status", "Approved")
+        .select("id");
+      if (error) throw new Error("calendar update failed");
+      return Array.isArray(data) && data.length === 1;
+    }
     const { error } = await supabase.from("calendar_posts")
       .update(patch)
       .eq("client", client)
@@ -448,6 +460,7 @@ async function writeCalendarRow(supabase: SupabaseClient, client: string, row: R
     const { error } = await supabase.from("calendar_posts").insert(insert);
     if (error) throw new Error("calendar create failed");
   }
+  return true;
 }
 
 function commentIds(s: unknown, includeDeleted = false): string[] {
@@ -580,6 +593,21 @@ Deno.serve(async (req: Request) => {
     id = clean(built.row.id);
     actor = await authorizeBrowserWrite(supabase, req, client, "calendar-upsert");
     const existingRead = await readExisting(supabase, client, id);
+    // A client takes back their own approval of a caption or title: judged against the card as it is now, never saved
+    // over anything newer (see _shared/client-take-back.mjs). Only a request that says so is judged.
+    const takeBack = clean(body.take_back);
+    if (takeBack) {
+      if (existingRead.failed) return json({ ok: false, error: "take_back_unavailable" }, 503);
+      if (cardTakenBackAlready(takeBack, existingRead.row)) {
+        outcome = "ok";
+        return json({ ok: true, post: responsePayload(existingRead.row as Row) });
+      }
+      const refusal = cardTakeBackRefusal(takeBack, built.row, existingRead.row, Date.now());
+      if (refusal) {
+        outcome = "denied";
+        return json({ ok: false, error: "take_back_refused", reason: refusal }, 409);
+      }
+    }
     const incomingLink = has(built.row, "linear_issue_id") ? clean(built.row.linear_issue_id) : "";
     const twins = await readLinkTwins(supabase, client, incomingLink);
     const guarded = applyGuards(built.row, existingRead.row, twins, existingRead.failed, Date.now());
@@ -598,7 +626,10 @@ Deno.serve(async (req: Request) => {
     }
     const post = stripPrivate(guarded);
     const existsAlready = !!(existingRead.row && existingRead.row.id);
-    await writeCalendarRow(supabase, client, post, existsAlready);
+    if (!(await writeCalendarRow(supabase, client, post, existsAlready, takeBack))) {
+      outcome = "denied";
+      return json({ ok: false, error: "take_back_refused", reason: "moved_on" }, 409);
+    }
 
     waitUntil(captureGraphicTweakBaseline({
       supabase,
