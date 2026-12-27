@@ -127,9 +127,9 @@ function calendarUpsert(rule) {
   const handler = edge.slice(to, edge.indexOf('\nasync function ensureBatch(', to));
   ok(/const clientTakesBack = operation === "status" && principal\.kind === "client" && entity === "deliverable"\s*&& surface === "calendar" && body\.reconcile_only !== true && nextStatus === "client_approval"\s*&& \["approved", "client_approval"\]\.includes\(lower\(existing\.status\)\);/.test(handler),
     'only a client, on the calendar, from approved back to client approval');
-  ok(/if \(!replay\) \{\s*if \(clientTakesBack\) \{\s*await assertClientTakeBack\(supabase, existing\);[\s\S]{0,140}event\.expected_status = clean\(existing\.status\);\s*event\.expected_updated_at = clean\(existing\.updated_at\);\s*\} else if \(principal\.kind === "client"\s*&& !clientOperationAllowed/.test(handler),
+  ok(/if \(!replay && clientTakesBack\) \{\s*await assertClientTakeBack\(supabase, existing\);[\s\S]{0,140}event\.expected_status = clean\(existing\.status\);\s*event\.expected_updated_at = clean\(existing\.updated_at\);\s*\}\s*if \(!replay\) \{/.test(handler),
     'it is judged at the write, on the row that was read, and the database refuses if the row changed since');
-  ok(/clientStatusNoop \|\| clientTakesBack \? ""/.test(handler), 'taking back never moves a due date');
+  ok(/if \(bumpedDueDate && !clientTakesBack && await/.test(handler), 'taking back never moves a due date');
   const policy = await load('production-write/policy.mjs');
   ok(!policy.clientOperationAllowed('status', 'approved', 'client_approval') && !policy.clientOperationAllowed('status', 'approved', 'tweak'), 'every other door stays closed: the client\'s own two answers are what they were');
 

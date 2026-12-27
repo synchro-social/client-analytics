@@ -5843,8 +5843,8 @@ async function handleEntityOperation(
          real operator action on a row they may also set the due date on. */
       const clientStatusNoop = principal.kind === "client"
         && nextStatus === lower(existing.status);
-      const bumpedDueDate = clientStatusNoop || clientTakesBack ? "" : overdueStatusBumpDate(existing.due_date);
-      if (bumpedDueDate && await overdueStatusBumpEnabled(supabase)) {
+      const bumpedDueDate = clientStatusNoop ? "" : overdueStatusBumpDate(existing.due_date);
+      if (bumpedDueDate && !clientTakesBack && await overdueStatusBumpEnabled(supabase)) {
         patch.due_date = bumpedDueDate;
         payload.due_date = bumpedDueDate;
       }
@@ -5923,13 +5923,15 @@ async function handleEntityOperation(
       dedup,
       dedupExpectation(principal, team, sourceEditedAt, outbound, fingerprint),
     );
+    if (!replay && clientTakesBack) {
+      await assertClientTakeBack(supabase, existing);
+      // Judged on this very row: the write itself refuses if anything touched it since.
+      event.expected_status = clean(existing.status);
+      event.expected_updated_at = clean(existing.updated_at);
+    }
     if (!replay) {
-      if (clientTakesBack) {
-        await assertClientTakeBack(supabase, existing);
-        // Judged on this very row: the write itself refuses if anything touched it since.
-        event.expected_status = clean(existing.status);
-        event.expected_updated_at = clean(existing.updated_at);
-      } else if (principal.kind === "client"
+      if (principal.kind === "client"
+          && !clientTakesBack
           && !clientOperationAllowed(operation, existing.status, nextStatus)) {
         throw new GatewayError(403, "operation_forbidden");
       }
