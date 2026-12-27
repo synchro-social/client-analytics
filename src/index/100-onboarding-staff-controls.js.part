@@ -36,6 +36,7 @@ import {
   _ccSelectHtml, _ccTogglePasswordField, _kasperFallbackToReview, _kasperState
 } from './305-core-kasper-shared.js';
 import { WL_FILTERS_KEY, wlState } from './066-core-workload-state.js';
+import { svPhoneForm } from './400-phone-switch.js';
     /* ============================================================
        CLIENT ONBOARDING MODULE  (standalone, private-link page)
        Reachable ONLY via ?onboarding=<token>. Mirrors ?intake=1: bypasses the
@@ -558,7 +559,7 @@ import { WL_FILTERS_KEY, wlState } from './066-core-workload-state.js';
         window.addEventListener('scroll', _obToggleTop, {passive:true}); _obToggleTop();
       }
       if(!_obDocClickBound){ document.addEventListener('click', _obDocClick); _obDocClickBound=true; }
-      _obWire(); _obThumbPreload(); _obThumbSync(); _obThumbBuildSync(); _obUpdateLikeness(); _obRestoreDraft();
+      _obWire(); _obThumbPreload(); _obThumbSync(); _obThumbBuildSync(); _obUpdateLikeness(); _obRestoreDraft(); svPhoneForm();
     }
 
     function _obToggleTop(){ const b=document.getElementById('obTop'); if(b) b.classList.toggle('show', window.scrollY>300); }
@@ -2637,11 +2638,11 @@ export {
   CALENDAR_UPSERT_EF_URL, CALENDAR_UPSERT_N8N_URL, CAL_SUPABASE_ANON_KEY, CAL_SUPABASE_LIB_URL,
   CAL_SUPABASE_URL, CAPTION_GENERATE_EF_URL, CAPTION_JOB_STATUS_URL, CAPTION_JOB_UPDATE_URL, CAPTION_PROMPTS_GET_URL,
   CAPTION_PROMPTS_SAVE_EF_URL, CLIENT_REVIEW_LINK_URL,
-  CLIENT_TOKEN_VERIFY_URL, OB_VARIANT, PTO_API_TIMEOUT_MS,
+  CLIENT_TOKEN_VERIFY_URL, OB_DRAFT_KEY, OB_VARIANT, PTO_API_TIMEOUT_MS,
   PTO_EF_URL, PTO_FLAG_KEY, SMM_WEEKLY_REPORTS_URL, _svReadWithRetry, SYNCVIEW_CLIENT_ENTRY_PROTOCOL,
   SV_CAR_KEPT_KEY, THUMBNAIL_FOLDER_RESOLVE_EF_URL, THUMBNAIL_REVISION_READ_EF_URL, THUMBNAIL_TITLE_PROMPTS_EF_URL, URGENT_KASPER_SLACK_URL,
-  WORKLOAD_LINEAR_URL, WORKLOAD_PLAN_URL, _obEsc, _obPost, _obReached, _obSetDraftKey, _obSetSubIdKey,
-  _obSetVariant, _obZoom, _ptoAdminOverviewGeneration, _ptoAdminState, _ptoAttr, _ptoBlockWrites,
+  WORKLOAD_LINEAR_URL, WORKLOAD_PLAN_URL, _obEsc, _obPost, _obReached, _obSerialize, _obSetDraftKey, _obSetSubIdKey,
+  _obSetVariant, _obValidate, _obZoom, _ptoAdminOverviewGeneration, _ptoAdminState, _ptoAttr, _ptoBlockWrites,
   _ptoEsc, _ptoFlagChannel, _ptoFlagGeneration, _ptoFlagPromise, _ptoFlagValue,
   _ptoInvalidateOverviewCaches, _ptoNextAdminOverviewGeneration, _ptoNextFlagGeneration,
   _ptoNextOverviewGeneration, _ptoNextQuoteGeneration, _ptoOverviewGeneration, _ptoQuoteGeneration,

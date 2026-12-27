@@ -3503,6 +3503,14 @@
       "ci": "representative"
     },
     {
+      "file": "phone-form-browser.js",
+      "route": "isolated_browser",
+      "required_for_release": true,
+      "required_inputs": "Installed repository Playwright and Chromium (WebKit with PHONE_NEW_ENGINE=webkit); every request that leaves the page is answered locally, made-up answers, nothing is sent anywhere, no hosted credentials and no live data. The onboarding form on a phone: the same answers are sent as from the long page in both funnels, every question is on a page, nothing typed is lost by Back, a reload, the list, a wide window or a lost line, what is missing is said before sending, sizes for a finger, and without the switch the long page.",
+      "reproduce": "node test/phone-form-browser.js (after repository Playwright/Chromium setup)",
+      "ci": "representative"
+    },
+    {
       "file": "phone-client-review-browser.js",
       "route": "isolated_browser",
       "required_for_release": true,
