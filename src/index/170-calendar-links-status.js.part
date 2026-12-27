@@ -3146,6 +3146,7 @@ import { svWhoHtml, svWhoName, svWhoNobody, svWhoPaint, svWhoStarted, svWhoWaits
         const rec = _calUnsentKeys[id];
         if (!rec) return;
         delete rec.vals[field];
+        if (field === 'caption_alt') delete rec.vals.caption_alt_platform;   // its network goes with it
         if (!Object.keys(rec.vals).length) delete _calUnsentKeys[id];
     }
     let _calUnsentWaits = false;   // a change waits for the person who made it to sign in again

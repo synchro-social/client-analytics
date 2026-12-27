@@ -148,6 +148,7 @@ const CASES = {
     await mate(S, page, { caption_alt_platform: 'youtube' });
     const from = S.log.length; await retry(page);
     check((await view(page)).asks && S.card('p_t1').caption_alt_platform === 'youtube' && !sends(S, from).length, '8: Retry asks, and theirs stays (' + S.card('p_t1').caption_alt_platform + ')');
+    check(!(await view(page)).failed, '8: once asked, no Retry is left beside the question to go around it');
     return S;
   },
 };
