@@ -14,3 +14,5 @@
   size fits there. Undo: revert the merge.
 - **27 Dec, later:** the look with real cards found two overlaps on a short picture, both corrected: with four or more networks the
   last icon lay on the color dot, and Play lay on the missing link warning. The same guard watches them.
+- **27 Dec, later still:** with six or more networks the last icons still lay under Play or on the warning (found in review; no card
+  has more than five chosen). All eight have room now, and the guard looks at five and at eight.
