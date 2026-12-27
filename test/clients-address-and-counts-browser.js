@@ -1,4 +1,5 @@
 'use strict';
+require('./helpers/closed-browser');
 /* Four choices of 26 Dec 2026, on the real page in a browser, offline, with made-up clients:
  *   - a client's profile has its own address: opening one writes it, a refresh and a link open it, Back goes back;
  *     an address nobody has shows the landing;
