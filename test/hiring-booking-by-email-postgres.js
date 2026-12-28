@@ -82,6 +82,12 @@ try {
   eq(q(`select count(*) from public.hiring_application_events where event_type = 'interview_booked'`), '1', 'one history entry');
   refuses(book('111', 'b2', 'one@example.invalid'), 'booking_conflict', 'a second booking for a booked applicant is flagged, not overwritten');
 
+  add('web:r', 'r@example.invalid');
+  q(book('999', 'b10', 'r@example.invalid'));
+  q(`update public.hiring_applications set status = 'rejected' where source_contact_id = 'web:r'`);
+  refuses(book('999', 'b10', 'r@example.invalid'), 'application_closed', 'a repeat delivery never undoes a later rejection');
+  eq(row('web:r'), 'rejected|b10|2', 'and the row is left as it was');
+
   add('web:two', 'two@example.invalid', 'video-editor', 'hold');
   refuses(book('222', 'b3', 'two@example.invalid'), 'application_not_found', 'an application for another role is not used');
   eq(q(book('222', 'b3', 'two@example.invalid', 'video-editor')), 'interview_booked', 'an application on hold is found');

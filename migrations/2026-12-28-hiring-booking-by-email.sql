@@ -38,6 +38,10 @@ begin
    where h.interview_booking_id = v_booking_id
      and h.source_event_slug = v_application_slug
    for update;
+  -- A repeat delivery never undoes a later rejection or withdrawal.
+  if found and v_application.status in ('rejected', 'withdrawn') then
+    raise exception using errcode = 'P0001', message = 'application_closed';
+  end if;
 
   if not found then
     select * into v_application
