@@ -130,6 +130,18 @@ const dir = path.join(__dirname, '..', 'supabase', 'functions', 'higgsfield-mcp'
   assert.strictEqual(t.rows[0].status, 'unknown');
   assert.strictEqual(t.rows[0].est_cost_usd, wv.HOLD_USD, 'hold kept when Google may have charged');
 
+  // A Frame.io page link is looked up with the team's access; the stream list copy is never fetched.
+  t = make({ type: 'text/html' });
+  t.d.frameFile = async () => ({ video: { renditions: { efficient: 'https://videos.example.com/manifest/hls', original: 'https://videos.example.com/original' } } });
+  const f1 = t.d.fetch;
+  t.d.fetch = async (u, i) => (u === 'https://videos.example.com/original' ? { ok: true, status: 200, headers: { get: (h) => ({ 'content-length': '1000', 'content-type': 'application/octet-stream' })[h.toLowerCase()] ?? null }, body: { cancel: async () => {} } } : f1(u, i));
+  out = await t.run({ video: 'https://f.io/abc123' });
+  assert.ok(/^Hook/.test(out), out);
+  t.d.frameFile = async () => { throw Object.assign(new Error('folder'), { code: 'folder_link' }); };
+  assert.ok(/^Could not tell which video/.test(await t.run({ video: 'https://next.frame.io/share/11111111-1111-1111-1111-111111111111' })));
+  t.d.frameFile = async () => { throw Object.assign(new Error('This Frame.io share link has expired.'), { code: 'share_expired' }); };
+  assert.ok(/^Could not open that Frame.io link\. This Frame/.test(await t.run({ video: 'https://f.io/abc123' })));
+
   assert.ok(/Give video/.test(await make().run({})));
   console.log('higgsfield-watch-video: ok');
 })().catch((e) => { console.error(e); process.exit(1); });
