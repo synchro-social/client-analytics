@@ -45,7 +45,7 @@ const profiles = [
   { slug: 'offboarded', display_name: 'Off Boarded', instagram_handle: 'h_fff', tiktok_handle: '', youtube_channel_id: '' },
   { slug: 'sidneylaruel', display_name: 'Sidney Test', instagram_handle: 'h_test', tiktok_handle: 'N/A', youtube_channel_id: 'N/A' },
 ];
-const snapshot = (slug, platform, week, followers) => ({ client_slug: slug, platform, week_of: week, followers, status: 'ok' });
+const snapshot = (slug, platform, week, followers) => ({ client_slug: slug, platform, week_of: week, followers, status: 'ok', recorded_at: `${week}T05:10:00+00:00` });
 const seedSnapshots = () => [
   snapshot('abeexample', 'instagram', WEEK, 1100), snapshot('abeexample', 'instagram', PREV, 1000),
   snapshot('abeexample', 'tiktok', WEEK, 520), snapshot('abeexample', 'tiktok', PREV, 500),
@@ -204,6 +204,21 @@ const HEAD = first => `${first}, here's your week on social (${MONTHS[START.getU
   assert.equal(msg('boquiet').text, null);
   assert.deepEqual(msg('boquiet').platform_status, { instagram: 'failed:provider_error' });
   scDown = false; env.YOUTUBE_API_KEY = YT_KEY;
+
+  // an account changed between the two Mondays: that platform's follower number is left out, the others stay
+  const edit = (field, old_value, new_value, days) => ({ slug: 'abeexample', field, old_value, new_value, edited_at: new Date(monday(7).getTime() + days * 86400000 + 14 * 3600000).toISOString() });
+  const followersLine = async (edits) => {
+    reset(); globalThis.__DB.client_profile_edits = edits;
+    await call({ action: 'run', slugs: ['abeexample'] });
+    return msg('abeexample').text.split('\n').find(l => l.startsWith('New followers'));
+  };
+  assert.equal(await followersLine([edit('youtube_channel_id', 'UCold', 'UCaaa', 1)]), 'New followers: +120 (Instagram +100 · TikTok +20)');
+  assert.equal(await followersLine([edit('instagram_handle', 'h_wrong', 'h_aaa', 1)]), 'New followers: +15 (TikTok +20 · YouTube -5)');
+  assert.equal(await followersLine([edit('instagram_handle', 'a', 'b', 1), edit('tiktok_handle', 'a', 'b', 1), edit('youtube_channel_id', 'a', 'b', 1)]), undefined, 'every account changed: no followers line');
+  // changed before last Monday's reading, only re-typed, or another client's change: still the same account
+  assert.equal(await followersLine([edit('instagram_handle', 'h_wrong', 'h_aaa', -3), edit('tiktok_handle', '@T_AAA', 't_aaa', 1), { ...edit('youtube_channel_id', 'a', 'b', 1), slug: 'boquiet' }]),
+    'New followers: +115 (Instagram +100 · TikTok +20 · YouTube -5)');
+  assert(msg('abeexample').text.includes('Views: 5,300'), 'views and the top post are untouched');
 
   // run: slug rules, the test client by name
   reset();
