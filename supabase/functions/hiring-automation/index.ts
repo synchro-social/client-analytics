@@ -220,7 +220,7 @@ function safeRpcCode(error: unknown): string {
   const message = clean((error as { message?: unknown } | null)?.message).toLowerCase();
   const allowed = [
     "invalid_event", "invalid_source_contact", "invalid_applicant", "invalid_source_timestamp",
-    "invalid_answers", "application_not_found", "state_conflict", "recipient_conflict",
+    "invalid_answers", "application_not_found", "application_closed", "state_conflict", "recipient_conflict",
     "invalid_booking", "booking_conflict", "invite_not_found", "claim_conflict",
     "send_already_authorized", "send_not_authorized", "feature_disabled", "invalid_result", "missing_provider_receipt",
     "invalid_failure_code", "invalid_provider_receipt", "wrong_role", "invalid_invite",
@@ -351,12 +351,19 @@ async function recordInvite(client: SupabaseClient, body: JsonMap): Promise<Resp
 }
 
 async function recordBooking(client: SupabaseClient, body: JsonMap): Promise<Response> {
-  const row = firstRow(await rpc<unknown>(client, "hiring_record_interview_booking_v1", {
+  const booking = {
     p_source_event_slug: interviewEventSlugFor(body),
     p_source_contact_id: requiredText(body, "sourceContactId", 512),
     p_booking_id: requiredText(body, "bookingId", 512),
     p_booked_at: optionalTimestamp(body, "bookedAt"),
-  }));
+  };
+  // With an email, v2 also finds website applications and invites sent by hand.
+  const email = optionalText(body, "applicantEmail", 320);
+  const row = firstRow(
+    email
+      ? await rpc<unknown>(client, "hiring_record_interview_booking_v2", { ...booking, p_applicant_email: email })
+      : await rpc<unknown>(client, "hiring_record_interview_booking_v1", booking),
+  );
   if (!row) throw new AutomationError(502, "automation_unavailable");
   return json({
     ok: true,

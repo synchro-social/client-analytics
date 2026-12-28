@@ -92,6 +92,10 @@ ok(/create or replace function public\.hiring_authorize_invite_send_v1/.test(AUT
   && /send_not_authorized/.test(AUTHORIZE_SQL)
   && /return query select false/.test(AUTHORIZE_SQL),
   'the pre-send SQL gate uses a strict flag, a claim-scoped one-shot marker, a sent-state trigger, and a no-send requeue result');
+ok(/optionalText\(body, "applicantEmail", 320\)/.test(SOURCE)
+  && /hiring_record_interview_booking_v2", \{ \.\.\.booking, p_applicant_email: email \}/.test(SOURCE)
+  && /"application_closed"/.test(SOURCE),
+  'a booking with an applicant email uses the email-matching RPC; without one the original RPC is called');
 ok(!/\bfetch\s*\(/.test(SOURCE),
   'the bridge never calls email, messaging, or iClosed providers directly');
 
