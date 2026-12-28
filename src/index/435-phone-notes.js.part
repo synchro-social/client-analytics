@@ -325,7 +325,7 @@ import { svpName, svpOwnStatus, svpSetStatus } from './415-phone-edit.js';
         else if (!N.threads.length) list.push(!N.read && _prodCardCommentsPending(p, 'calendar') ? { k: 'skel', html: _svpNtSkel() } : { k: 'none', cls: 'svp-nt-none', html: '<div class="svp-say"><b>No notes yet</b><span>Write the first one below.</span></div>' });
         if (asks.length) list.push({ k: 'h1', html: '<h2>To change</h2>' }, ...asks.map(block));
         if (rest.length) list.push(...asks.length ? [{ k: 'h2', html: '<h2>Other notes</h2>' }] : [], ...rest.map(block));
-        if (old.length) list.push({ k: 'old', html: `<button type="button" class="svp-row svp-nt-old" data-n="old" aria-expanded="${N.old}">${svpIcon('check')}<span>Done</span><em>${old.length}</em><i>${svpIcon('down', 22)}</i></button>` }, ...N.old ? old.map(block) : []);
+        if (old.length) list.push({ k: 'old', html: `<button type="button" class="svp-row svp-nt-old" data-n="old" aria-expanded="${N.old}">${svpIcon('check')}<span>Done</span><em>${old.length}</em><i>${svpIcon('down', 20)}</i></button>` }, ...N.old ? old.map(block) : []);
         svpBlocks(N.feed, N.scroll, list);
         if (!_isClientLink) _svpNtWaits(_calClientWaits(N.threads.filter(t => t.comp !== 'frame').flatMap(t => [t.root, ...t.replies])));
         _svpNtBox();

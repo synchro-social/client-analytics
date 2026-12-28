@@ -47,7 +47,7 @@ import { svpRimSet } from './450-phone-menu.js';
         board: 'M4 5h4.200v14H4zM9.900 5h4.200v9H9.900zM15.800 5H20v11.500h-4.200z', trend: 'M4 17l5.500-6 4 3.500L20 7M15 7h5v5', tray: 'M4 13l2.500-8h11L20 13v6H4zM4 13h5l1 2.500h4l1-2.500h5', hire: 'M10 4.500a3.800 3.800 0 1 0 0 7.600 3.800 3.800 0 0 0 0-7.600M3 20c.6-3.700 3.300-5.600 7-5.600M18 14v6M15 17h6',
         camera: 'M3.500 8a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-8a2 2 0 0 1-2-2zM15.500 10.500l5-3v9l-5-3', tube: 'M6.500 6h11A3.500 3.500 0 0 1 21 9.500v5a3.500 3.500 0 0 1-3.500 3.500h-11A3.500 3.500 0 0 1 3 14.500v-5A3.500 3.500 0 0 1 6.500 6M10.300 9.500v5l4-2.500z',
     };
-    const svpIcon = (n, s = 24) => `<svg data-n="${n}" width="${s}" height="${s}" viewBox="0 0 24 24" fill="${n === 'play' ? 'currentColor' : 'none'}" stroke="currentColor" stroke-width="${n === 'pause' || n === 'more' ? 3 : 2}" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${SVP_ICON[n]}"/></svg>`;
+    const svpIcon = (n, s = 22) => `<svg data-n="${n}" width="${s}" height="${s}" viewBox="0 0 24 24" fill="${n === 'play' ? 'currentColor' : 'none'}" stroke="currentColor" stroke-width="${n === 'pause' || n === 'more' ? 3 : 2}" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${SVP_ICON[n]}"/></svg>`;
     const svpEsc = s => String(s ?? '').replace(/[&<>"']/g, c => '&#' + c.charCodeAt(0) + ';');
     const svpRoot = () => document.getElementById('svp');
     const svpOne = (sel, root) => (root || svpRoot())?.querySelector(sel);
@@ -191,7 +191,7 @@ import { svpRimSet } from './450-phone-menu.js';
     const svpWord = (p, comp) => svWhoWaits(p, comp) ? 'To do' : svpShown(p, comp);
     // Nobody started any of these parts (each In Progress). A caption has no task, so it has no say in it (180).
     const svpToDo = (p, comps) => { const of = comps.filter(c => c === 'video' || c === 'graphic'); return of.length > 0 && of.every(c => svWhoWaits(p, c)); };
-    const svpBar = (p, comp) => { const s = svpWord(p, comp); return `<button type="button" class="svp-st" data-part="${comp}"${_calCompLinked(p, comp) ? '' : ' data-off'} style="${svpSkin(s)}">${svpIcon(comp, 22)}<span>${COMP_LABELS[comp]}</span><span>${svpEsc(_calStatusLabel(s))}</span></button>`; };
+    const svpBar = (p, comp) => { const s = svpWord(p, comp); return `<button type="button" class="svp-st" data-part="${comp}"${_calCompLinked(p, comp) ? '' : ' data-off'} style="${svpSkin(s)}">${svpIcon(comp, 20)}<span>${COMP_LABELS[comp]}</span><span>${svpEsc(_calStatusLabel(s))}</span></button>`; };
     const svpAskWho = p => { if (!_isClientLink) for (const c of ['video', 'graphic']) svWhoHtml(p, c); };      // read who works on it: Archive says so (180)
     const svpBars = p => svpAskWho(p) || svpParts(p).map(c => svpBar(p, c)).join('');
     const svpTag = (words, status) => `<span class="svp-tag" style="${svpSkin(status)}">${svpEsc(words)}</span>`;
@@ -214,7 +214,7 @@ import { svpRimSet } from './450-phone-menu.js';
             // The first picture of a carousel is still being asked for (191), or could not be: drawn here as soon as it is known, on every screen.
             if (info.carousel && info.carousel.state !== 'ok') addEventListener('sv-carousel-preview', again, { once: true });
             if (off) addEventListener('online', () => info.carousel ? svCarouselLook(p, true) : again(), { once: true });
-            if (wide < 200) { if (wide >= 40 && !waits) box.insertAdjacentHTML('beforeend', `<span class="svp-none is-small">${svpIcon('graphic', 22)}</span>`); return; }
+            if (wide < 200) { if (wide >= 40 && !waits) box.insertAdjacentHTML('beforeend', `<span class="svp-none is-small">${svpIcon('graphic', 20)}</span>`); return; }
             const words = locked ? 'In production' : waits ? '' : off ? 'No internet' : _isClientLink ? 'No picture yet' : info.frameKind === 'frame' ? 'The thumbnail is in Frame.io' : info.carousel?.state === 'not_shared' ? 'The Drive folder is not shared' : p.thumbnail_url ? 'The thumbnail did not open' : 'No thumbnail yet';
             box.insertAdjacentHTML('beforeend', `<span class="svp-none${off && !locked ? ' is-off' : ''}">${waits ? '' : svpIcon('graphic', 30)}${words}</span>`);
         }, far);
@@ -486,7 +486,7 @@ import { svpRimSet } from './450-phone-menu.js';
         const boot = svpOne('.svp-v[data-v=boot]'), find = boot && svpOne('.svp-mg-find input', boot);
         if (find) window.svpEarly.find = { text: find.value, on: document.activeElement === find };       // the search of the early Messages (445)
         boot?.remove();
-        if (_svpHere !== page) { _svpViews[_svpHere]?.hide?.(); svpToastAt(92); }
+        if (_svpHere !== page) { _svpViews[_svpHere]?.hide?.(); svpToastAt(84); }
         const fresh = _svpHere !== page;
         _svpHere = page;
         svpRimSet();

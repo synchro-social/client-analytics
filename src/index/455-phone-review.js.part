@@ -108,7 +108,7 @@ import { svpName } from './415-phone-edit.js';
         function build(id) {
             const c = document.createElement('article'), it = item(id);
             c.className = 'svp-rvc'; c.dataset.id = id;
-            c.innerHTML = `<div class="svp-rvg"></div><div class="svp-rvs"><span class="svp-pic"></span><div class="svp-vid"></div><div class="svp-rvt" tabindex="0"></div><div class="svp-rvn"></div><button type="button" class="svp-rvp" data-r="play" aria-label="Play">${svpIcon('play', 30)}</button></div>${full || o.stay ? '' : `<div class="svp-rvas"><button type="button" class="svp-rva" data-r="back" aria-label="The post before" hidden>${svpIcon('left', 22)}</button><button type="button" class="svp-rva" data-r="on" aria-label="The next post, without an answer" hidden>${svpIcon('left', 22)}</button></div>`}<div class="svp-rvd"></div><nav class="svp-tabs"></nav><div class="svp-rvl"><div class="svp-rvx">${SVP_SCRUB}<div class="svp-rvq" aria-hidden="true"></div></div><div class="svp-rvh"><h2></h2>${full && !o.stay ? '<button type="button" class="svp-rvo" data-r="on"></button>' : '<span class="svp-rvo"></span>'}<p></p><div class="svp-rvi">${o.notes ? `<button type="button" data-r="notes" aria-label="Notes">${svpIcon('msg', 22)}<em></em></button>` : ''}${o.more ? `<button type="button" data-r="more" aria-label="More">${svpIcon('more', 22)}</button>` : ''}</div></div><p class="svp-rvw" role="status" hidden></p><div class="svp-pair"></div></div>`;
+            c.innerHTML = `<div class="svp-rvg"></div><div class="svp-rvs"><span class="svp-pic"></span><div class="svp-vid"></div><div class="svp-rvt" tabindex="0"></div><div class="svp-rvn"></div><button type="button" class="svp-rvp" data-r="play" aria-label="Play">${svpIcon('play', 30)}</button></div>${full || o.stay ? '' : `<div class="svp-rvas"><button type="button" class="svp-rva" data-r="back" aria-label="The post before" hidden>${svpIcon('left', 20)}</button><button type="button" class="svp-rva" data-r="on" aria-label="The next post, without an answer" hidden>${svpIcon('left', 20)}</button></div>`}<div class="svp-rvd"></div><nav class="svp-tabs"></nav><div class="svp-rvl"><div class="svp-rvx">${SVP_SCRUB}<div class="svp-rvq" aria-hidden="true"></div></div><div class="svp-rvh"><h2></h2>${full && !o.stay ? '<button type="button" class="svp-rvo" data-r="on"></button>' : '<span class="svp-rvo"></span>'}<p></p><div class="svp-rvi">${o.notes ? `<button type="button" data-r="notes" aria-label="Notes">${svpIcon('msg', 20)}<em></em></button>` : ''}${o.more ? `<button type="button" data-r="more" aria-label="More">${svpIcon('more', 20)}</button>` : ''}</div></div><p class="svp-rvw" role="status" hidden></p><div class="svp-pair"></div></div>`;
             if (S.pre?.dataset.id === String(id)) { const was = S.pre.closest('.svp-rvc'); if (was) { c.style.cssText = was.style.cssText; c.classList.toggle('is-near', was.classList.contains('is-near')); } svpOne('.svp-pic', c).replaceWith(S.pre); S.pre = null; }       // it is on screen already: it stays, in the same frame
             const card = { id, el: c, face: 'play', saw: {}, news: new Set() }, stage = svpOne('.svp-rvs', c);
             if (full) lows.observe(svpOne('.svp-rvl', c));
@@ -289,7 +289,7 @@ import { svpName } from './415-phone-edit.js';
             S.rest?.();
             S.cur?.player.stop(); [S.cur, S.nxt, ...S.side.map(s => s.card)].forEach(c => c?.el.remove()); S.cur = S.nxt = null; S.side = []; S.part = '';
             el.classList.add('is-end');
-            put(svpOne('.svp-rve', el), o.end ? o.end() : '<b>All done</b>'); svpToastAt(92);
+            put(svpOne('.svp-rve', el), o.end ? o.end() : '<b>All done</b>'); svpToastAt(84);
         }
 
         /* ---- moving ---- */
@@ -548,7 +548,7 @@ import { svpName } from './415-phone-edit.js';
             if (o.bar) el.classList.add('has-bar');
             let a = { cancel() {} };
             layer = svpLayer(el, null, (how, slid) => {
-                shut(); svpToastAt(92); o.onClose?.(how);
+                shut(); svpToastAt(84); o.onClose?.(how);
                 const n = svpNow(el); a.cancel(); land?.();
                 if (how === 'leave' || slid) return;
                 const down = fly(true);

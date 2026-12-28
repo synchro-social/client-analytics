@@ -162,7 +162,7 @@ import { svpKName, svpSmmList, svpSmmReview } from './460-phone-kasper.js';
     function _svpMenuDraw() {
         const M = _svpM;
         if (!M) return;
-        const me = String(svpMe()?.member?.name || '').trim(), cur = svSharedClientGet(), un = _svpUnread(), row = (at, icon, words) => `<button type="button" class="svp-mrow" ${at}>${svpIcon(icon, 26)}<span>${words}</span></button>`;
+        const me = String(svpMe()?.member?.name || '').trim(), cur = svSharedClientGet(), un = _svpUnread(), row = (at, icon, words) => `<button type="button" class="svp-mrow" ${at}>${svpIcon(icon, 24)}<span>${words}</span></button>`;
         const html = `<div class="svp-mface"><span>${svpEsc(me.slice(0, 1).toUpperCase() || '?')}</span>${svpMyFace()}</div><b class="svp-mname">${svpEsc(me.split(/\s+/)[0] || 'SyncView')}</b>
             <h3>Clients</h3><div class="svp-mclients">${_svpMenuNames(cur).map(n => _svpClientHere(n, cur, un)).join('')}</div>
             ${row('data-m="all"', 'search', 'All clients').replace('svp-mrow', 'svp-mrow is-soft')}
@@ -419,7 +419,7 @@ import { svpKName, svpSmmList, svpSmmReview } from './460-phone-kasper.js';
     let _svpClientsRedraw = null;
     function svpClients() {
         if (_isClientLink) return;
-        svpSheet({ label: 'Clients', cls: 'svp-tall', html: `<label class="svp-find">${svpIcon('search', 22)}<input type="text" inputmode="search" enterkeyhint="go" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Search clients" aria-label="Search clients"></label><div class="svp-box svp-clist"></div>`,
+        svpSheet({ label: 'Clients', cls: 'svp-tall', html: `<label class="svp-find">${svpIcon('search', 20)}<input type="text" inputmode="search" enterkeyhint="go" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Search clients" aria-label="Search clients"></label><div class="svp-box svp-clist"></div>`,
             onClose() { _svpClientsRedraw = null; },
             wire(el, sheet) {
                 const input = svpOne('input', el), box = svpOne('.svp-clist', el), of = window.svpOldOf?.(), cur = of ? of.name : svSharedClientGet();   // of: an old page about one client (480)
@@ -604,7 +604,7 @@ import { svpKName, svpSmmList, svpSmmReview } from './460-phone-kasper.js';
         };
         let draw = null;
         load();
-        svpPage({ label: 'Search', from: 'up', cls: 'svp-search', html: `<label class="svp-find">${svpIcon('search', 22)}<input type="text" inputmode="search" enterkeyhint="search" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="${svpEsc(short || queue.length ? 'Posts or clients' : 'Find a client')}" aria-label="Search"></label><div class="svp-scroll svp-found" tabindex="-1"></div>`,
+        svpPage({ label: 'Search', from: 'up', cls: 'svp-search', html: `<label class="svp-find">${svpIcon('search', 20)}<input type="text" inputmode="search" enterkeyhint="search" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="${svpEsc(short || queue.length ? 'Posts or clients' : 'Find a client')}" aria-label="Search"></label><div class="svp-scroll svp-found" tabindex="-1"></div>`,
             onClose() { draw = _svpFindRedraw = null; clearTimeout(soon); },
             wire(el, layer) {
                 const input = svpOne('input', el), box = svpOne('.svp-found', el);

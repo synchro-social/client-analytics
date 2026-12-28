@@ -52,7 +52,7 @@ import { svpNoteWords, svpNotesAsked } from './435-phone-notes.js';
         if (!tpl) { svArea('templates').then(() => svpPostPaint(), () => {}); return ''; }
         const r = tpl.rulesShort(client, team);
         if (!r || r.waiting || !r.groups?.length) return '';
-        return `<details class="svp-jb-rules"><summary class="svp-row">${svpIcon('check')}<span>Rules of this client</span><i>${svpIcon('down', 22)}</i></summary>${r.groups.map(g => `<b>${svpEsc(g.title)}</b><ul>${g.lines.map(l => `<li>${l}</li>`).join('')}</ul>`).join('')}</details>`;
+        return `<details class="svp-jb-rules"><summary class="svp-row">${svpIcon('check')}<span>Rules of this client</span><i>${svpIcon('down', 20)}</i></summary>${r.groups.map(g => `<b>${svpEsc(g.title)}</b><ul>${g.lines.map(l => `<li>${l}</li>`).join('')}</ul>`).join('')}</details>`;
     }
     const _svpJobSkel = '<span class="svp-skel"></span><span class="svp-skel" style="width:72%"></span>';
     const SVP_JOB_HOSTS = ['<div class="svp-jb-ask" hidden></div>', '<div class="svp-jb" hidden><h2>Brief</h2><div class="svp-jb-brief"></div><button type="button" class="svp-jb-more" data-a="brief-all">Show all</button><h2>Files</h2><div class="svp-jb-files"></div><div class="svp-jb-rule"></div></div>'];      // over the statuses, and under them
