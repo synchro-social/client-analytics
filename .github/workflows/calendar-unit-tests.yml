@@ -1023,6 +1023,8 @@ jobs:
           The content Calendar reports what goes wrong, like the review boards and Workload (a refused save and its landing, a reload during a save, a dropped press, an uncaught error, no words)|node test/calendar-reports-browser.js
           The Workload calendar reports what goes wrong, like the review boards (Chromium and WebKit; a dropped second move, a refused move that later lands, a reload during a save, an uncaught error, no words)|WORKLOAD_REPORTS_REQUIRE_WEBKIT=1 node test/workload-reports-browser.js
           Saves and frequent reads ask the browser's permission question once, and no read shows an old answer (Chromium, WebKit and Firefox)|ASK_ONCE_ENGINES=chromium,webkit,firefox node test/calls-ask-once-browser.js
+          The new phone interface in Safari's engine: the colour of its strips, and the very first opening|PHONE_NEW_ENGINE=webkit node test/phone-first-opening-browser.js
+          The new phone interface in Safari's engine: panel down, the review at once, a calm Week and Month, the menu|PHONE_NEW_ENGINE=webkit node test/phone-feedback-dec28-browser.js
           What clients open on a phone, in Chromium and Safari's engine: Month under the tabs, a refused change in sight, the onboarding form's width and field size, Month keeps its place|PHONES_ENGINES=chromium,webkit node test/client-phones-safari-browser.js
           The Alfred review board lists only parts at Alfred Review and Approve hands them to Kasper|node test/alfred-board-browser.js
           Alfred board saves - a committed approval is not shown as Not saved, and change requests are judged at Alfred Review|node test/alfred-board-saves-browser.js

@@ -20,6 +20,7 @@ const { serveStatic } = require('../docs/syncview-design/tests/prod-test-utils.j
 const { open, CLIENT, STAFF, TOKEN } = require('./fixtures/review-stage-fixture.js');
 
 const H = { 'access-control-allow-origin': '*', 'access-control-allow-headers': '*' }, ME = '11111111-2222-4333-8444-555555555555';
+const ENGINE = process.env.PHONE_NEW_ENGINE ? { engine: process.env.PHONE_NEW_ENGINE } : {};
 const failures = [];
 let checks = 0;
 function ok(value, message) { checks++; if (!value) { failures.push(message); console.error('FAIL  ' + message); } else console.log('  ok  ' + message); }
@@ -31,7 +32,7 @@ async function until(read, wanted = Boolean, ms = 9000) { for (const end = Date.
 
 /* A browser that has never been here, with the switch as it is. held: the answer who is signed in waits for go(). */
 async function first(value, { wide = 390, high = 844, query = '', held = false } = {}) {
-  const S = await createEnv({}), t = { S, loads: 0, go: null, seen: 0 };
+  const S = await createEnv(ENGINE), t = { S, loads: 0, go: null, seen: 0 };
   await places(S.ctx);
   await S.ctx.route('**/rest/v1/syncview_runtime_flags**', flag(value));
   const gate = new Promise(done => { t.go = done; });
@@ -112,7 +113,7 @@ async function pixel(page, x, y) {
 }
 const near = (a, b) => !!a && !!b && a.every((v, i) => Math.abs(v - b[i]) <= 4);
 async function strips(theme) {
-  const S = await createEnv({}); await places(S.ctx);
+  const S = await createEnv(ENGINE); await places(S.ctx);
   const page = await S.newPage();
   await page.addInitScript(dark => { try { localStorage.setItem('sv-phone-ui', 'new'); if (dark) localStorage.setItem('syncview_theme', 'dark'); } catch (e) {} }, theme === 'dark');
   await page.setViewportSize({ width: 390, height: 844 }); await S.openCalendar(page);
@@ -137,7 +138,7 @@ async function strips(theme) {
   await S.close();
 }
 async function none() {
-  const S = await createEnv({}), page = await S.newPage(); await page.setViewportSize({ width: 390, height: 844 }); await S.openCalendar(page);
+  const S = await createEnv(ENGINE), page = await S.newPage(); await page.setViewportSize({ width: 390, height: 844 }); await S.openCalendar(page);
   ok(await page.evaluate(() => !document.querySelector('.svp-edge')), 'the page as it was has no strips of ours');
   await S.close();
 }

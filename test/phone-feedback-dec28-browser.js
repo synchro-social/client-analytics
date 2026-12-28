@@ -8,7 +8,7 @@
  *   - Kasper's review opens on the first post at once, the bottom bar stays under it and takes a tap, nothing of the next post
  *     shows, the number is the way to it, Back is the list and stays the list;
  *   - what stands over a playing video has a dark ground, so it is read over a white one too.
- * Real browser, fully offline, made-up people and cards. PHONE_NEW_ENGINE=webkit runs the review part in WebKit.
+ * Real browser, fully offline, made-up people and cards. PHONE_NEW_ENGINE=webkit runs it in WebKit.
  * Run: node test/phone-feedback-dec28-browser.js
  */
 const playwright = require('playwright');
@@ -16,13 +16,14 @@ const { createEnv, sleep } = require('../docs/syncview-design/tests/lost-work-li
 const { serveStatic } = require('../docs/syncview-design/tests/prod-test-utils.js');
 const { open, CLIENT, STAFF } = require('./fixtures/review-stage-fixture.js');
 
+const ENGINE = process.env.PHONE_NEW_ENGINE ? { engine: process.env.PHONE_NEW_ENGINE } : {};
 const failures = [];
 let checks = 0;
 function ok(value, message) { checks++; if (!value) { failures.push(message); console.error('FAIL  ' + message); } else console.log('  ok  ' + message); }
 const useNew = () => { try { localStorage.setItem('sv-phone-ui', 'new'); } catch (e) {} };
 
 async function calendar() {
-  const S = await createEnv({}), page = await S.newPage();
+  const S = await createEnv(ENGINE), page = await S.newPage();
   await S.ctx.route('https://example.invalid/t.jpg*', route => route.fulfill({ status: 200, headers: { 'access-control-allow-origin': '*' }, contentType: 'image/svg+xml', body: '<svg xmlns="http://www.w3.org/2000/svg" width="900" height="1600"><rect width="900" height="1600" fill="tomato"/></svg>' }));
   await page.addInitScript(useNew); await page.setViewportSize({ width: 390, height: 664 }); await S.openCalendar(page);
   await page.waitForFunction(() => document.querySelector('#svp .svp-card .svp-name'), null, { timeout: 20000 }); await sleep(600);
