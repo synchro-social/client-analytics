@@ -286,14 +286,17 @@ async function laptopCases(engineName, browser, origin) {
       expect(r.pageH <= r.inner && r.cardBottom <= r.inner && r.pills === 3, `${L}: whole cards show, down to the last status (${r.cardBottom} of ${r.inner}, page ${r.pageH})`);
       expect(r.shot >= 118 && r.shot < 178 && r.rows === rows, `${L}: the picture gave up height (${r.shot}) and the captions show ${rows} lines (${r.rows})`);
       expect(!r.over.length, `${L}: no button or warning on the picture lies on another (${r.over.slice(0, 3).join(' | ')})`);
-      // Safari's letters are wider than Chromium's: the same picture with room between the letters, so every engine sees it.
-      const wide = await page.addStyleTag({ content: '#calStrip .cal-smm-warn-overlay { letter-spacing: 0.8px; }' });
-      const spaced = await look();
-      expect(!spaced.over.length, `${L}: nor when the letters are wider (${spaced.over.slice(0, 3).join(' | ')})`);
+      // Safari's letters are wider than Chromium's: Chromium looks again with that much room between the letters, so the
+      // fault shows without Safari. Safari has its own wide letters, in every look here; adding room there would count it twice.
+      const wide = engineName === 'Chromium' && await page.addStyleTag({ content: '#calStrip .cal-smm-warn-overlay { letter-spacing: 0.8px; }' });
+      if (wide) {
+        const spaced = await look();
+        expect(!spaced.over.length, `${L}: nor when the letters are wider (${spaced.over.slice(0, 3).join(' | ')})`);
+      }
       await networks(8);
       const all = await look(), icons = await page.evaluate(() => document.querySelector('#calStrip .cal-card-platforms').children.length);
       expect(icons === 8 && all.shot === r.shot && !all.over.length, `${L}: nor with all eight networks (${icons}, ${all.over.slice(0, 3).join(' | ')})`);
-      await wide.evaluate(e => e.remove());
+      if (wide) await wide.evaluate(e => e.remove());
       await networks(5);
       await page.evaluate(() => { document.getElementById('calStrip').scrollLeft = 0; });
       await realWheel(page, 'card', 0, 240);
